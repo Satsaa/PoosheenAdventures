@@ -87,6 +87,27 @@ fn covered(t: &Placed) -> impl Iterator<Item = Point> + use<> {
     (0..i32::from(h)).flat_map(move |y| (0..i32::from(w)).map(move |x| Point::new(at.x + x, at.y + y)))
 }
 
+/// Bridges and stairs that run diagonally are no rectangle of tiles.
+fn slanted(t: &Placed, content: &Content) -> bool {
+    t.facing.diagonal() && content.grown_of(t.thing).is_none() && content.things[Ref::new(t.thing)].span.is_some()
+}
+
+/// The triangles right before (or, `far`, behind) a diagonal span, across all its width.
+fn landing(t: &Placed, far: bool) -> Vec<(Point, Tri)> {
+    let along = if far { f32::from(t.span.0.max(1)) + 0.5 } else { -0.5 };
+    let ((dx, dy), (rx, ry)) = (t.facing.delta(), t.facing.turn(2).delta());
+    // `span` is long and wide here, in halves of a tile's diagonal.
+    (0..t.span.1)
+        .map(|k| {
+            let side = f32::from(k) + 0.5;
+            let x = t.at.x as f32 + 0.5 * (dx as f32 * along + rx as f32 * side);
+            let y = t.at.y as f32 + 0.5 * (dy as f32 * along + ry as f32 * side);
+            let (fx, fy) = (libm::floorf(x), libm::floorf(y));
+            (Point::new(fx as i32, fy as i32), Tri::at(x - fx, y - fy))
+        })
+        .collect()
+}
+
 fn patches(area: &Area, content: &Content, problem: &mut Problem) -> Patches {
     let mut shut = vec![false; area.tiles.len()];
     let mut tile = BTreeMap::new();
@@ -106,6 +127,9 @@ fn patches(area: &Area, content: &Content, problem: &mut Problem) -> Patches {
             continue;
         }
         let thing = &content.things[Ref::new(t.thing)];
+        if slanted(t, content) {
+            continue;
+        }
         let gate = thing.gate.is_some() || bolted(thing);
         let floor = matches!(thing.stands, Stands::Floor);
         for p in covered(t).filter(|p| area.has(*p)) {
@@ -184,6 +208,25 @@ pub fn prove(
     for k in 0..open {
         gates(&world.areas[k], content, |p, d| on(k, p, d), &mut problem);
         spans(&world.areas[k], content, |p, d| on(k, p, d), &mut problem, &mut troubles);
+        for t in world.areas[k].things.iter().filter(|t| slanted(t, content)) {
+            let a = &world.areas[k];
+            let floor = |far: bool| -> BTreeSet<Place> {
+                let near = landing(t, far).into_iter().filter(|(p, _)| a.has(*p));
+                let near = near.map(|(p, u)| all[k].tile.get(&p).copied().unwrap_or(all[k].floor[a.index(p)][u as usize]));
+                near.filter(|f| *f != NONE).collect()
+            };
+            let me = problem.place();
+            for far in [false, true] {
+                let there = floor(far);
+                if there.is_empty() {
+                    let name = &content.things[Ref::new(t.thing)].name;
+                    troubles.push(format!("{name} from {:?} to the {:?} ends before a wall", t.at, t.facing));
+                }
+                for f in there {
+                    problem.way(me, f, Lock::open(), true);
+                }
+            }
+        }
         troubles.extend(pointless(&world.areas[k], content, &all[k]));
         for (from, to, a) in moves(&world.areas[k], content, &all[k]) {
             let fact = a.map_or(u32::MAX, |a| u32::from(a.index));
@@ -374,19 +417,26 @@ fn spans(
 ) {
     for t in area.things.iter().filter(|t| content.grown_of(t.thing).is_none()) {
         let thing = &content.things[Ref::new(t.thing)];
-        if thing.span.is_none() {
+        if thing.span.is_none() || slanted(t, content) {
             continue;
         }
         let open = thing.span.is_some_and(|s| content.spans[s].open);
-        for p in covered(t) {
-            let form = area.tile(p).and_then(crate::field::whole).map(|c| c.form);
-            let good = match thing.stands {
-                Stands::Up => matches!(form, Some(Form::Wall { .. })),
-                _ => matches!(form, Some(Form::Void | Form::Liquid { .. })),
-            };
-            if !good {
-                troubles.push(format!("{} at {p:?} lies on {form:?}", thing.name));
+        // A bank may be cut slantwise under it, but over nothing there is no bridge.
+        let over = covered(t).filter_map(|p| area.tile(p)).flat_map(|t| &t.cells).any(|c| match thing.stands {
+            Stands::Up => matches!(c.form, Form::Wall { .. }),
+            _ => matches!(c.form, Form::Void | Form::Liquid { .. }),
+        });
+        if !over {
+            troubles.push(format!("{} at {:?} lies on bare ground", thing.name, t.at));
+        }
+        // One can step on and off at both ends, if not over all its width.
+        for d in [t.facing, t.facing.opposite()] {
+            let mut rim = covered(t).filter(|p| !covered(t).any(|q| q == p.step(d)));
+            if !open && !rim.any(|p| on(p.step(d), d.opposite()).is_some()) {
+                troubles.push(format!("{} at {:?} ends before a wall", thing.name, t.at));
             }
+        }
+        for p in covered(t) {
             let Some(me) = on(p, Dir8::S) else { continue };
             for d in [t.facing, t.facing.opposite()] {
                 match on(p.step(d), d.opposite()) {
@@ -394,7 +444,6 @@ fn spans(
                         problem.way(me, q, Lock::open(), true);
                     }
                     Some(_) => {}
-                    None if !open => troubles.push(format!("{} at {p:?} ends before a wall", thing.name)),
                     None => {}
                 }
             }
@@ -404,7 +453,7 @@ fn spans(
 
 /// Stairs and bridges nobody would take, because a few steps lead around them.
 fn pointless(area: &Area, content: &Content, f: &Patches) -> Vec<String> {
-    const NEAR: usize = 26;
+    const NEAR: usize = 8;
     let spans: Vec<&Placed> = area
         .things
         .iter()
@@ -416,13 +465,20 @@ fn pointless(area: &Area, content: &Content, f: &Patches) -> Vec<String> {
         if thing.span.is_some_and(|s| content.spans[s].open) {
             continue;
         }
+        if slanted(t, content) {
+            let tiles = |far: bool| landing(t, far).into_iter().map(|l| l.0).filter(|p| area.has(*p)).collect();
+            if let Some(n) = steps(area, f, &tiles(false), &tiles(true), &BTreeSet::new(), NEAR) {
+                out.push(format!("{} at {:?} is walked around in {n} steps", thing.name, t.at));
+            }
+            continue;
+        }
         // All tiers of one flight belong together.
         let mut flight = vec![*t];
         let mut first = true;
         for (d, ahead) in [(t.facing, true), (t.facing.opposite(), false)] {
             let mut at = *t;
             while let Some(next) = spans.iter().find(|s| {
-                s.facing == t.facing && covered(at).any(|p| covered(s).any(|q| q == p.step(d))) && s.at != at.at
+                !slanted(s, content) && s.facing == t.facing && covered(at).any(|p| covered(s).any(|q| q == p.step(d))) && s.at != at.at
             }) {
                 at = next;
                 first &= ahead;
@@ -434,38 +490,50 @@ fn pointless(area: &Area, content: &Content, f: &Patches) -> Vec<String> {
         }
         let on: BTreeSet<Point> = flight.iter().flat_map(|t| covered(t)).collect();
         let off = |d: Dir8| on.iter().map(move |p| p.step(d)).filter(|p| !on.contains(p) && area.has(*p));
-        let mut goal: BTreeSet<Point> = off(t.facing).collect();
-        goal.retain(|p| p.step(t.facing.opposite()) != *p);
-        let mut seen: BTreeSet<Point> = off(t.facing.opposite()).collect();
-        let mut rim: Vec<Point> = seen.iter().copied().collect();
-        let walk = |p: Point| {
-            let i = area.index(p);
-            (f.tile.contains_key(&p), f.floor[i][2] != NONE, area.tiles[i].cells[2].level)
-        };
-        for n in 0..NEAR {
-            if rim.iter().any(|p| goal.contains(p)) {
-                out.push(format!("{} at {:?} is walked around in {n} steps", thing.name, t.at));
-                break;
-            }
-            let mut next = Vec::new();
-            for p in &rim {
-                let (span, _, level) = walk(*p);
-                for d in Dir8::CARDINAL {
-                    let q = p.step(d);
-                    if !area.has(q) || on.contains(&q) || seen.contains(&q) {
-                        continue;
-                    }
-                    let (other, floor, l) = walk(q);
-                    if other || floor && (span || l == level) {
-                        seen.insert(q);
-                        next.push(q);
-                    }
-                }
-            }
-            rim = next;
+        if let Some(n) = steps(area, f, &off(t.facing.opposite()).collect(), &off(t.facing).collect(), &on, NEAR) {
+            out.push(format!("{} at {:?} is walked around in {n} steps", thing.name, t.at));
         }
     }
     out
+}
+
+/// How far one walks from here to there without these tiles, if it is not too far.
+fn steps(
+    area: &Area,
+    f: &Patches,
+    from: &BTreeSet<Point>,
+    to: &BTreeSet<Point>,
+    without: &BTreeSet<Point>,
+    most: usize,
+) -> Option<usize> {
+    let walk = |p: Point| {
+        let i = area.index(p);
+        (f.tile.contains_key(&p), f.floor[i][2] != NONE, area.tiles[i].cells[2].level)
+    };
+    let mut seen = from.clone();
+    let mut rim: Vec<Point> = seen.iter().copied().collect();
+    for n in 0..most {
+        if rim.iter().any(|p| to.contains(p)) {
+            return Some(n);
+        }
+        let mut next = Vec::new();
+        for p in &rim {
+            let (span, _, level) = walk(*p);
+            for d in Dir8::CARDINAL {
+                let q = p.step(d);
+                if !area.has(q) || without.contains(&q) || seen.contains(&q) {
+                    continue;
+                }
+                let (other, floor, l) = walk(q);
+                if other || floor && (span || l == level) {
+                    seen.insert(q);
+                    next.push(q);
+                }
+            }
+        }
+        rim = next;
+    }
+    None
 }
 
 /// Where launches, hooks and abilities that need nothing lead, from every tile where they could make a difference.

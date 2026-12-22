@@ -2,6 +2,7 @@
     name: "Workshop",
     about: "Where things are made.",
     tags: ["home", "workshop"],
+    found: [("home", 0.05), ("forge", 90), ("work", 60)],
     build: Home,
     cells: ((5, 9), (5, 8)),
     symmetric: 0.2,

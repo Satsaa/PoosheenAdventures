@@ -2,14 +2,16 @@
 
 use crate::deep::{Deep, purpose};
 use crate::dress::Staged;
-use crate::field::NONE;
+use crate::field::{Field, NONE};
 use crate::plan::{Delve, Plan, Site};
 use crate::prove::Proof;
 use content::{Ref, Stands, Why};
 use core_::{Dir8, Point, World};
+use land::Land;
 use pact::{Fact, Pass, Settlement, Spot, Stop, TaleAsk, TaleGive, Town, TownAsk, TownGive, Use, What};
+use town::NOBODYS;
 
-/// Whoever builds towns and tells tales. Without them there are none.
+/// Somebody else to build towns or tell tales, to try them out against. Where there is none, `town` and `tale` do.
 #[derive(Clone, Copy, Default)]
 pub struct Neighbours {
     pub town: Option<fn(&TownAsk) -> TownGive>,
@@ -20,7 +22,11 @@ pub struct Neighbours {
 pub struct Towns {
     pub towns: Vec<Town>,
     pub spots: Vec<(u32, Spot)>,
+    /// Houses to be given an inside: their town, what they are for, the tile before the door, and their plan.
+    doors: Vec<(u32, Inhabited)>,
 }
+
+type Inhabited = (Ref<content::settle::Use>, Point, Vec<(i32, i32, i32, i32)>);
 
 /// Where people should live: near the start in any case, elsewhere where the country is kind and roomy.
 fn settlements(plan: &Plan) -> Vec<Settlement> {
@@ -79,9 +85,9 @@ fn settlements(plan: &Plan) -> Vec<Settlement> {
 }
 
 /// Has the towns built and takes them in.
-pub fn towns(plan: &mut Plan, neighbours: &Neighbours) -> Towns {
+pub fn towns(plan: &mut Plan, land: &mut Land, neighbours: &Neighbours) -> Towns {
     let Some(build) = neighbours.town else {
-        return Towns::default();
+        return settle(plan, land);
     };
     let content = plan.content;
     let settlements = settlements(plan);
@@ -123,6 +129,252 @@ pub fn towns(plan: &mut Plan, neighbours: &Neighbours) -> Towns {
         seed: plan.rng.fork("town").next_u64(),
     });
     take_in(plan, field, give)
+}
+
+/// Which ground belongs together, so that no road opens what the plan has shut: where one gets to with just the same
+/// in hand. Tiles with something on them, and those nobody gets to, are no country.
+fn countries(plan: &Plan) -> Vec<u32> {
+    let judged = plan.judge();
+    let mut known: Vec<&graph::solve::Bits> = Vec::new();
+    let of: Vec<u32> = (0..plan.zones.len())
+        .map(|z| {
+            let Some(sure) = judged.sure[z].as_ref().filter(|_| plan.stage[z].is_some()) else {
+                return NOBODYS;
+            };
+            let at = known.iter().position(|k| *k == sure).unwrap_or_else(|| {
+                known.push(sure);
+                known.len() - 1
+            });
+            at as u32
+        })
+        .collect();
+    let f = &plan.fields[0];
+    land::par::map(f.area.tiles.len(), |i| {
+        let p = Point::new(i as i32 % f.area.w, i as i32 / f.area.w);
+        let country = |z: u32| if z == NONE { NOBODYS } else { of[z as usize] };
+        let whole = crate::field::whole(&f.area.tiles[i]).is_some();
+        if whole && f.uses[i] == Use::Taken {
+            return NOBODYS;
+        }
+        match country(f.zone[i]) {
+            // Half tiles, and what was left open between two pieces of ground.
+            NOBODYS => {
+                let level = f.level(p);
+                let near = Dir8::ALL.iter().map(|d| p.step(*d));
+                let mut near = near.filter(|q| f.zone_at(*q) != NONE && f.level(*q) == level);
+                near.next().map_or(NOBODYS, |q| country(f.zone_at(q)))
+            }
+            c => c,
+        }
+    })
+}
+
+/// Settlements and roads by `town`.
+fn settle(plan: &mut Plan, land: &mut Land) -> Towns {
+    let content = plan.content;
+    let rng = plan.rng.fork("town");
+    let seed = rng.nth(0).next_u64();
+    land.area = plan.fields[0].area.clone();
+    let country = countries(plan);
+    let ways = town::Settings::default();
+    let on = |s: &town::Site| {
+        let tile = Point::new(s.at.x, s.at.y);
+        (-4..=4).step_by(2).all(|y| {
+            (-4..=4).step_by(2).all(|x| {
+                let q = Point::new(tile.x + x, tile.y + y);
+                land.area.has(q) && country[land.area.index(q)] != NOBODYS
+            })
+        })
+    };
+    let mut sites = town::sites(seed, land, content, &ways);
+    sites.retain(on);
+    // Somebody lives where everything begins.
+    let home = |s: &town::Site| s.ruin == 0 && plan.fields[0].zone_at(s.at) == plan.home;
+    if !sites.iter().any(home) {
+        let many = town::Settings { density: 12.0, ..ways };
+        let found = town::sites(rng.nth(1).next_u64(), land, content, &many);
+        let far = |s: &town::Site| crate::build::apart(s.at, plan.start);
+        if let Some(s) = found.into_iter().filter(|s| home(s) && on(s)).min_by_key(far) {
+            sites.retain(|o| crate::build::apart(o.at, s.at) > 50);
+            sites.push(s);
+        }
+    }
+    let mut goals = Vec::new();
+    for d in plan.delves.iter().filter(|d| !d.secret) {
+        for s in d.sites.iter().filter(|s| s.field == 0) {
+            let draws = if d.end || !d.holds.is_empty() { 7.0 } else { 3.0 };
+            let at = if s.needs.is_empty() { s.front } else { s.front.step(Dir8::S) };
+            goals.push(town::Goal { at, draws });
+        }
+    }
+    for w in &plan.ways {
+        if let Some(b) = w.built.as_ref().filter(|b| b.field == 0 && b.purpose != crate::plan::Purpose::Reward) {
+            goals.push(town::Goal { at: b.at, draws: 2.0 });
+        }
+    }
+    let made = town::plan_in(seed, land, content, &ways, &goals, sites, Some(&country));
+    build(plan, made)
+}
+
+/// Puts what `town` planned into the plan, as far as it leaves everybody their way.
+fn build(plan: &mut Plan, made: town::Towns) -> Towns {
+    let content = plan.content;
+    let rng = plan.rng.fork("houses");
+    let mut out = Towns::default();
+    let f = &mut plan.fields[0];
+    // What the plan wants free stays so.
+    let kept: Vec<bool> = f.uses.iter().map(|u| *u == Use::Keep).collect();
+    for (p, mask, m) in &made.paint {
+        if let Some(t) = f.area.tile_mut(*p) {
+            for (k, c) in t.cells.iter_mut().enumerate() {
+                if mask >> k & 1 == 1 && c.form == core_::Form::Floor {
+                    c.material = *m;
+                }
+            }
+        }
+        if f.use_at(*p) == Use::Free {
+            f.set(*p, Use::Keep);
+        }
+    }
+    // A narrow plank right beside the bridge of a road is of no use to anyone any more.
+    let new: Vec<&town::Crossing> = made.crossings.iter().filter(|c| !c.known).collect();
+    let open: Vec<(Point, [u32; 2])> = plan
+        .ways
+        .iter()
+        .filter(|w| w.needs.is_empty() && w.back)
+        .filter_map(|w| w.built.as_ref().filter(|b| b.field == 0).map(|b| (b.at, [w.from, w.to])))
+        .collect();
+    let zone = |p: Point| {
+        let around = [(0, 0), (-1, 0), (0, -1), (-1, -1)];
+        let near = around.iter().map(|(x, y)| f.zone_at(Point::new(p.x + x, p.y + y)));
+        near.into_iter().find(|z| *z != NONE)
+    };
+    let joins: Vec<[Option<u32>; 2]> = new.iter().map(|c| [zone(c.from), zone(c.to)]).collect();
+    f.area.things.retain(|t| {
+        let kind = &content.things[Ref::new(t.thing)];
+        if !matches!(kind.stands, Stands::Across | Stands::Up) {
+            return true;
+        }
+        let (w, h) = (i32::from(t.span.0), i32::from(t.span.1));
+        let near = |p: Point| (p.x - t.at.x).abs() <= w + 2 && (p.y - t.at.y).abs() <= h + 2;
+        let Some((_, [a, b])) = open.iter().find(|o| near(o.0)) else {
+            return true;
+        };
+        let over = if kind.stands == Stands::Up { town::Over::Wall } else { town::Over::Water };
+        let middle = Point::new(t.at.x + w / 2, t.at.y + h / 2);
+        let same = |(c, j): (&&town::Crossing, &[Option<u32>; 2])| {
+            let ends = *j == [Some(*a), Some(*b)] || *j == [Some(*b), Some(*a)];
+            ends && c.over == over && crate::build::apart(c.from, middle).max(crate::build::apart(c.to, middle)) <= 10
+        };
+        !new.iter().zip(&joins).any(same)
+    });
+    f.area.things.extend(new.iter().map(|c| c.placed.clone()));
+    for (n, t) in made.towns.iter().enumerate() {
+        let mut doors = Vec::new();
+        for h in &t.houses {
+            let b = &h.building;
+            let (w, d) = (i32::from(b.w), i32::from(b.h));
+            let on = |p: Point| b.cell(p.x - b.at.x, p.y - b.at.y) != 0 && f.area.has(p) && kept[f.area.index(p)];
+            let in_way = (0..d).any(|y| (0..w).any(|x| on(Point::new(b.at.x + x, b.at.y + y))));
+            if in_way || !crate::dress::stays_whole(f, b.at, w, d, |x, y| b.cell(x, y) != 0) {
+                continue;
+            }
+            for y in 0..d {
+                for x in 0..w {
+                    if b.cell(x, y) != 0 {
+                        f.set(Point::new(b.at.x + x, b.at.y + y), Use::Taken);
+                    }
+                }
+            }
+            for p in &h.fronts {
+                f.set(*p, Use::Keep);
+            }
+            f.area.buildings.push(b.clone());
+            let lived = b.ruin == 0 && t.site.ruin == 0;
+            if let (Some(u), Some(front), true) = (h.purpose, h.fronts.first(), lived) {
+                doors.push((u, *front, inside::plot_of(b, 3)));
+            }
+        }
+        for d in &t.docks {
+            f.area.things.push(d.clone());
+        }
+        let kind = &content.settlements[t.site.kind];
+        let mut tags: Vec<String> = kind.tags.iter().map(|t| t.0.clone()).collect();
+        if t.site.ruin > 0 {
+            tags.push("ruined".into());
+        }
+        let middle = t.square.map_or(t.site.at, |(p, w, h)| {
+            Point::new(p.x + i32::from(w) / 2, p.y + i32::from(h) / 2)
+        });
+        let all = t.houses.iter().map(|h| &h.building);
+        let edge = all.fold((middle, middle), |(a, b), h| {
+            let (x, y) = (h.at.x + i32::from(h.w), h.at.y + i32::from(h.h));
+            (Point::new(a.x.min(h.at.x), a.y.min(h.at.y)), Point::new(b.x.max(x), b.y.max(y)))
+        });
+        for l in &t.lots {
+            let kind = &content.plots[l.plot];
+            for what in &kind.tags {
+                out.spots.push((0, Spot { at: l.gate, what: what.0.clone(), town: n as u32 }));
+            }
+        }
+        out.towns.push(Town {
+            name: t.site.name.clone(),
+            middle,
+            bounds: (edge.0.x, edge.0.y, edge.1.x - edge.0.x, edge.1.y - edge.0.y),
+            tags,
+        });
+        out.doors.extend(doors.into_iter().map(|d| (n as u32, d)));
+    }
+    for t in made.towns.iter().flat_map(|t| &t.things).chain(&made.things) {
+        put(f, content, &kept, t);
+    }
+    for (town, (u, front, plot)) in std::mem::take(&mut out.doors) {
+        let zone = plan.fields[0].zone_at(front);
+        let use_ = &content.uses[u];
+        let words: Vec<String> = use_.tags.iter().map(|t| t.0.clone()).collect();
+        let mut r = rng.at(front.x, front.y);
+        let Some(place) = plan.place_for("home", &words, &mut r).filter(|_| zone != NONE) else {
+            continue;
+        };
+        plan.anchor(zone, front);
+        let mut tags = plan.words(zone);
+        tags.extend(words);
+        tags.extend(out.towns[town as usize].tags.iter().cloned());
+        plan.delves.push(Delve {
+            place,
+            why: if use_.open { Why::Trade } else { Why::Home },
+            sites: vec![Site {
+                field: 0,
+                zone,
+                door: front.step(Dir8::N),
+                front,
+                look: Ref::new(0),
+                hole: None,
+                needs: Vec::new(),
+            }],
+            holds: Vec::new(),
+            secret: false,
+            end: false,
+            tags,
+            plot,
+        });
+        plan.homes.push((plan.delves.len() - 1, town));
+    }
+    out
+}
+
+/// A thing of a town, unless something is there or it would shut somebody in.
+fn put(f: &mut Field, content: &content::Content, kept: &[bool], t: &core_::Placed) {
+    let thing = &content.things[Ref::new(t.thing)];
+    let (w, h) = (i32::from(t.span.0.max(1)), i32::from(t.span.1.max(1)));
+    if thing.stands == Stands::Floor && thing.solid {
+        let tiles = || (0..h).flat_map(|y| (0..w).map(move |x| Point::new(t.at.x + x, t.at.y + y)));
+        if tiles().any(|p| f.use_at(p) == Use::Taken || kept[f.area.index(p)]) || !crate::dress::stays_whole(f, t.at, w, h, |_, _| true) {
+            return;
+        }
+        tiles().for_each(|p| f.set(p, Use::Taken));
+    }
+    f.area.things.push(t.clone());
 }
 
 fn take_in(plan: &mut Plan, field: usize, give: TownGive) -> Towns {
@@ -197,6 +449,7 @@ fn take_in(plan: &mut Plan, field: usize, give: TownGive) -> Towns {
     Towns {
         towns: give.towns,
         spots: give.spots.into_iter().map(|s| (field as u32, s)).collect(),
+        doors: Vec::new(),
     }
 }
 
@@ -277,7 +530,7 @@ pub fn facts(
 
 /// Has the people made and puts them in.
 pub fn people(world: &mut World, facts: &[Fact], towns: &Towns, neighbours: &Neighbours, plan: &Plan) {
-    let Some(tell) = neighbours.tale else { return };
+    let tell = neighbours.tale.unwrap_or(tale::real::tell);
     let give = tell(&TaleAsk {
         content: plan.content,
         world,

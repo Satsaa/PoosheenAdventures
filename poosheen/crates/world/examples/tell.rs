@@ -70,6 +70,9 @@ fn main() {
         let ground: usize = p.zones.iter().map(|z| z.tiles.len()).sum();
         let had: usize = p.zones.iter().zip(&p.stage).filter(|z| z.1.is_some()).map(|z| z.0.tiles.len()).sum();
         println!("  {had} of {ground} tiles of ground lie on the way; start {:?} in zone {}", p.start, p.home);
+        for t in made.facts.iter().filter(|f| number("facts", 0) != 0 && matches!(f.what, pact::What::Town(_))) {
+            println!("  town {} ({}) at {},{} round {}", t.name, t.tags.join(" "), t.at.x, t.at.y, t.round);
+        }
         for b in &made.deep.built {
             let d = &p.delves[b.delve];
             if number("facts", 0) != 0 {

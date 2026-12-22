@@ -2,6 +2,7 @@
     name: "House of books",
     about: "Everything anyone wrote down.",
     tags: ["home", "library"],
+    found: [("home", 0.01), ("learned", 300), ("ruling", 20)],
     build: Home,
     cells: ((6, 9), (5, 8)),
     symmetric: 0.8,

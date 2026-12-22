@@ -2,6 +2,7 @@
     name: "Inn",
     about: "Beds for whoever is passing through.",
     tags: ["home", "inn"],
+    found: [("home", 0.01), ("guests", 900)],
     build: Home,
     cells: ((5, 8), (5, 7)),
     symmetric: 0.4,
