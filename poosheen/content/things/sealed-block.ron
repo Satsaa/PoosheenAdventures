@@ -1,0 +1,7 @@
+(
+    name: "Sealed block",
+    tags: ["door", "stone"],
+    models: [("sealed-block", 1)],
+    solid: true,
+    gate: (needs: Spend("boss-key")),
+)

@@ -1,0 +1,6 @@
+(
+    name: "Counter",
+    tags: ["furniture", "shop"],
+    models: [("counter", 1)],
+    solid: true,
+)

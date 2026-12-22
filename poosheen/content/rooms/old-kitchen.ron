@@ -1,0 +1,18 @@
+(
+    name: "Kitchen",
+    about: "A cold stove and hooks without hams.",
+    serves: ["treasure", "room", "key"],
+    only: ["castle", "tower"],
+    weight: 0.7,
+    tension: 0.25,
+    cells: (1, 1),
+    outlines: [(Rect, 1)],
+    symmetric: 0.5,
+    guard: (0.3, 1, 1),
+    puts: [
+        (what: Things([("stove", 1)]), at: Head),
+        (what: Things([("shelf", 2), ("barrel", 2)]), at: North, many: 0.6),
+        (what: Things([("table", 1)]), at: Middle, many: 0.8),
+    ],
+    foes: 0.5,
+)

@@ -1,0 +1,17 @@
+(
+    name: "Entrance hall",
+    about: "It says who built this and that visitors were expected.",
+    serves: ["start"],
+    only: ["dungeon"],
+    cells: (2, 2),
+    outlines: [(Rect, 3), (Octagon, 1)],
+    lay: [(Plain, 3), (Pools, 1)],
+    symmetric: 1,
+    lit: 1.4,
+    guard: (1, 1, 0.5),
+    puts: [
+        (what: Accent, at: Aisle, many: 0.8),
+        (what: Pillar, at: Rows(3, 3), many: 0.8),
+        (what: Things([("banner", 2), ("statue", 1)]), at: North, many: 0.3),
+    ],
+)

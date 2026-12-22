@@ -1,0 +1,7 @@
+(
+    name: "Grate",
+    about: "Lets one see what cannot be reached from here.",
+    tags: ["grate", "metal"],
+    models: [("iron-bars", 1)],
+    solid: true,
+)

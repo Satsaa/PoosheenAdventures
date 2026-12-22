@@ -1,0 +1,25 @@
+// A block with a hole for somebody small. Whiskers twitch inside.
+(
+    front: 0.6,
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.26))),
+        (ramp: "soot"),
+        (ramp: "white"),
+    ],
+    bones: [
+        (name: "whisk", at: (0, 0.36, 0.14)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.49, 0.4, 0.46), 0.03), at: (0, 0, 0.46)),
+        (skin: 1, shape: Drum(r: 0.17, half: 0.5, round: 0.02), at: (0, 0, 0.17), turn: (90, 0, 0), join: Cut),
+        (skin: 1, shape: Box((0.17, 0.5, 0.1), 0), at: (0, 0, 0.08), join: Cut),
+        (bone: "whisk", skin: 2, shape: Limb(to: (0.12, 0, 0.03), from_r: 0.012, to_r: 0.008), at: (0.02, 0, 0), mirror: true),
+        (bone: "whisk", skin: 2, shape: Limb(to: (0.12, 0, -0.03), from_r: 0.012, to_r: 0.008), at: (0.02, 0, 0), mirror: true),
+    ],
+    clips: {
+        "idle": (seconds: 1.4, frames: 8, tracks: [
+            (bone: "whisk", of: Turn, waves: [(amount: (0, 14, 0), turns: 3)]),
+        ]),
+    },
+    views: 1,
+)

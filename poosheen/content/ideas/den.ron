@@ -1,0 +1,20 @@
+(
+    name: "The den",
+    about: "Something sleeps at the end. It is not a heavy sleeper.",
+    tags: [],
+    of: ["cave"],
+    why: [Lair, Quest, Progress],
+    weight: 1,
+    turns_on: Nothing,
+    steps: [
+        Split(way: "way", place: "bones", words: ["larder"]),
+        Mark("end", ["lair"]),
+    ],
+    beats: [
+        (word: "larder", says: "what is left of earlier visitors tells who lives here"),
+        (word: "lair", says: "its owner is at home"),
+    ],
+    parts: [],
+    grounds: [],
+    foes: [],
+)

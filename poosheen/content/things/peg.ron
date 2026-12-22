@@ -1,0 +1,8 @@
+(
+    name: "Peg",
+    about: "Too stout to pass, until somebody hits it on the head.",
+    tags: ["wood"],
+    models: [("peg", 1)],
+    solid: true,
+    gate: (needs: Can("strike")),
+)

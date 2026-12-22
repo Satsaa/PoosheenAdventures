@@ -1,0 +1,18 @@
+(
+    name: "Cistern",
+    about: "Water for the whole place, and an island nobody needs unless there is something on it.",
+    serves: ["key", "treasure", "room", "switch", "lookout"],
+    only: ["dungeon"],
+    tension: 0.35,
+    cells: (2, 4),
+    outlines: [(Rect, 2), (Octagon, 2)],
+    lay: [(Island, 5), (Pool, 2)],
+    symmetric: 0.9,
+    lit: 0.9,
+    guard: (1, 0.6, 1),
+    puts: [
+        (what: Pillar, at: Corners, many: 0.8),
+        (what: Things([("lily-pad", 1)]), at: Afloat, many: 0.08),
+    ],
+    foes: 0.5,
+)

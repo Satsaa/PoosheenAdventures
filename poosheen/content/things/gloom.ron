@@ -1,0 +1,8 @@
+(
+    name: "Gloom",
+    about: "A dark that pushes back, except before a light one carries.",
+    tags: ["dark"],
+    models: [("gloom", 1)],
+    solid: true,
+    gate: (needs: Can("light")),
+)

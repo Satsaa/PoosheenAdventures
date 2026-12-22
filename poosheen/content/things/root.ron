@@ -1,0 +1,6 @@
+(
+    name: "Root",
+    tags: ["cave", "plant", "wooded"],
+    models: [("root", 1)],
+    solid: true,
+)

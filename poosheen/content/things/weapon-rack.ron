@@ -1,0 +1,6 @@
+(
+    name: "Weapon rack",
+    tags: ["furniture", "arms"],
+    models: [("weapon-rack", 1)],
+    solid: true,
+)

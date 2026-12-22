@@ -1,0 +1,18 @@
+(
+    name: "Mess hall",
+    about: "Long tables, set for people who are late by a hundred years.",
+    serves: ["key", "treasure", "room", "switch", "passage"],
+    at: [(at: "castle", weight: 3), (at: "temple", weight: 0.2), (at: "crypt", weight: 0.05)],
+    only: ["castle", "tower", "dungeon"],
+    weight: 0.6,
+    tension: 0.4,
+    cells: (2, 3),
+    outlines: [(Rect, 3)],
+    symmetric: 0.9,
+    guard: (0.2, 2, 0.6),
+    puts: [
+        (what: Things([("hearth", 1)]), at: Head, many: 0.8),
+        (what: Things([("table", 1)]), at: Rows(4, 3), many: 0.95, with: [("bench", (0, 1)), ("bench", (0, -1))]),
+    ],
+    foes: 1,
+)

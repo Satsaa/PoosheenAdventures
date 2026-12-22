@@ -1,0 +1,17 @@
+(
+    name: "Gatehouse",
+    about: "The last who guarded the door left their things.",
+    serves: ["start"],
+    at: [(at: "castle", weight: 2), (at: "temple", weight: 0.2)],
+    only: ["dungeon"],
+    tension: 0.1,
+    cells: (1, 2),
+    outlines: [(Rect, 2), (Tee, 1)],
+    symmetric: 0.8,
+    guard: (0.5, 1.5, 0.5),
+    puts: [
+        (what: Things([("weapon-rack", 2), ("barrel", 1)]), at: North, many: 0.35),
+        (what: Things([("bench", 1)]), at: Sides, many: 0.2),
+        (what: Clutter, at: Corners, many: 0.6),
+    ],
+)

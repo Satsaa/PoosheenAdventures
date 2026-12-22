@@ -1,0 +1,17 @@
+(
+    name: "Balcony",
+    about: "One sees where one wants to go, and that it is not from here.",
+    serves: ["lookout"],
+    only: ["dungeon"],
+    weight: 2,
+    tension: 0.1,
+    cells: (1, 2),
+    outlines: [(Rect, 1), (Long, 1)],
+    lay: [(Canals, 1), (Plain, 2)],
+    symmetric: 0.8,
+    guard: (0.5, 0.3, 1),
+    puts: [
+        (what: Things([("banner", 1)]), at: North, many: 0.3),
+        (what: Pillar, at: Corners, many: 0.6),
+    ],
+)

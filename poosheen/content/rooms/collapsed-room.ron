@@ -1,0 +1,20 @@
+(
+    name: "Collapsed room",
+    about: "Half the ceiling lies on the floor.",
+    serves: ["key", "treasure", "room", "switch", "passage"],
+    at: [(at: "ruin", weight: 3), (at: "crypt", weight: 1.5)],
+    only: ["dungeon"],
+    tension: 0.4,
+    cells: (1, 3),
+    outlines: [(Rect, 2), (Ell, 2), (Tee, 1)],
+    lay: [(Broken, 4), (Plain, 1)],
+    symmetric: 0,
+    dark: 0.15,
+    lit: 0.6,
+    guard: (0.8, 1, 0.6),
+    puts: [
+        (what: Things([("rubble", 3), ("broken-pillar", 1)]), at: Strewn, many: 0.07),
+        (what: Things([("broken-pillar", 1)]), at: Rows(3, 3), many: 0.4),
+    ],
+    foes: 0.7,
+)

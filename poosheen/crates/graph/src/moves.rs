@@ -53,7 +53,23 @@ impl<'a> Land<'a> {
 
 impl Ground for Land<'_> {
     fn cell(&self, p: Point, t: Tri) -> Option<Cell> {
-        self.area.cell(p, t)
+        let cell = self.area.cell(p, t)?;
+        // What shuts a way shuts it for those who fly, too.
+        let shut = self.at(p).any(|t| {
+            let opens = |m: &content::Mechanism| m.does.contains(&content::Effect::Opens);
+            t.solid && (t.gate.is_some() || t.mechanism.as_ref().is_some_and(opens))
+        });
+        Some(if shut {
+            Cell {
+                form: Form::Wall {
+                    face: Dir8::S,
+                    row: 0,
+                },
+                ..cell
+            }
+        } else {
+            cell
+        })
     }
     fn blocked(&self, p: Point) -> bool {
         self.at(p).any(|t| t.solid)

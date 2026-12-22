@@ -1,0 +1,24 @@
+// A slab that trembles over the depth.
+(
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.2))),
+        (ramp: "soot"),
+    ],
+    bones: [
+        (name: "slab", at: (0, 0, 0)),
+    ],
+    parts: [
+        (bone: "slab", skin: 0, shape: Box((0.45, 0.45, 0.05), 0.03), at: (0, 0, 0.05)),
+    ],
+    marks: [
+        (bone: "slab", skin: 1, shape: Box((0.012, 0.3, 0.2), 0), at: (0.05, -0.1, 0), turn: (0, 0, 24)),
+        (bone: "slab", skin: 1, shape: Box((0.012, 0.18, 0.2), 0), at: (-0.16, 0.18, 0), turn: (0, 0, -58)),
+        (bone: "slab", skin: 1, shape: Box((0.012, 0.14, 0.2), 0), at: (0.22, 0.2, 0), turn: (0, 0, 70)),
+    ],
+    clips: {
+        "idle": (seconds: 0.9, frames: 8, tracks: [
+            (bone: "slab", of: Move, waves: [(amount: (0.05, 0, 0), turns: 3)]),
+        ]),
+    },
+    views: 1,
+)

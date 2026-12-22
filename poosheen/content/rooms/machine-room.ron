@@ -1,0 +1,18 @@
+(
+    name: "Machine room",
+    about: "Wheels and chains lead into the walls from here.",
+    serves: ["state", "switch"],
+    only: ["dungeon"],
+    weight: 0.8,
+    tension: 0.4,
+    cells: (1, 2),
+    outlines: [(Rect, 2), (Octagon, 1)],
+    lay: [(Plain, 2), (Canals, 2)],
+    symmetric: 0.8,
+    guard: (1.5, 1, 0.3),
+    puts: [
+        (what: Things([("crate", 1), ("barrel", 1)]), at: Corners, many: 0.7),
+        (what: Lamp, at: Around, many: 0.4),
+    ],
+    foes: 0.4,
+)

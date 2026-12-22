@@ -1,0 +1,17 @@
+(
+    name: "Hoard",
+    about: "Somebody hid this well.",
+    serves: ["hoard", "treasure", "prize", "treasure-room"],
+    only: ["cave"],
+    tension: 0.1,
+    cells: (1, 2),
+    outlines: [(Rect, 2), (Octagon, 1)],
+    lay: [(Plain, 2), (Island, 2), (Dais, 1)],
+    symmetric: 0,
+    lit: 0.6,
+    guard: (0.2, 0.3, 1),
+    puts: [
+        (what: Things([("crate", 1), ("barrel", 1), ("pot", 2)]), at: Corners, many: 0.6),
+        (what: Glow, at: Around, many: 0.6),
+    ],
+)

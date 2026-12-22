@@ -1,0 +1,31 @@
+// A stone block with an iron keyhole.
+(
+    front: 0.35,
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.26))),
+        (ramp: "iron", shine: 0.8, polish: 0.5),
+        (ramp: "soot"),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "glint", at: (0.13, 0.52, 0.54), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.48, 0.44, 0.42), 0.04), at: (0, 0, 0.42)),
+        (skin: 1, shape: Box((0.49, 0.45, 0.045), 0.02), at: (0, 0, 0.72)),
+        (skin: 1, shape: Box((0.49, 0.45, 0.045), 0.02), at: (0, 0, 0.12)),
+        (skin: 1, shape: Box((0.16, 0.04, 0.17), 0.05), at: (0, 0.44, 0.42)),
+        (bone: "glint", skin: 3, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 3, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    marks: [
+        (skin: 2, shape: Ball(0.065), at: (0, 0.47, 0.46), keep: true),
+        (skin: 2, shape: Box((0.028, 0.1, 0.08), 0), at: (0, 0.47, 0.37), keep: true),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 12, tracks: [
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.5, (1.2, 1.2, 1.2)), (0.65, (0.96, 0.96, 0.96)), (0.75, (0, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)

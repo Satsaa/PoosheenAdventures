@@ -9,10 +9,12 @@
 pub mod creature;
 mod defs;
 pub mod formula;
+mod inside;
 pub mod model;
 pub mod mood;
 
 pub use defs::*;
+pub use inside::*;
 pub use model::Model;
 pub use mood::{Mood, Particle};
 
@@ -304,6 +306,10 @@ kinds! {
     particles: Particle,
     moods: Mood,
     rules: Rule,
+    places: Place,
+    themes: Theme,
+    rooms: Purpose,
+    ideas: Idea,
     twists: Twist,
 }
 
