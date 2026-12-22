@@ -248,6 +248,9 @@ pub enum Change {
     Opens(Wanted),
     /// Ways with this word. One that somebody may need stays as it is.
     Shuts(Wanted),
+    /// Liquid comes over its banks, so many tiles far where the ground lies no higher. Everything that hangs
+    /// together still does.
+    Rises(u8),
 }
 
 #[derive(Deserialize, Debug, Clone)]

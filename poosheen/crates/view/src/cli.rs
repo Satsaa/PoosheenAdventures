@@ -20,6 +20,9 @@ view bench [choices]          measure
   --at X,Y          tile in the middle
   --zoom N          2 enlarges twice; 0 is the map at a pixel per tile, -1 at two tiles, -2 at four
   --hour H          0 to 24
+  --day N           days since the world began
+  --event NAME      go to when it next happens, near the middle if it does there soon; may be repeated
+  --still           nobody moves and nothing happens
   --size WxH        of the picture
   --px 16|32        pixels per tile
   --seconds S       moment of all motion
@@ -27,6 +30,8 @@ view bench [choices]          measure
   --shadows         cast shadows
   --no-lamps        without point lights
   --no-particles    without particles
+  --real            bench: a generated world instead of a crowd
+  --play            bench: the clock runs
   --things N        bench: things in view
   --lamps N         bench: lamps in view
   --frames N        bench: frames to time";
@@ -42,6 +47,9 @@ struct Choices {
     things: usize,
     lamps: usize,
     frames: usize,
+    events: Vec<String>,
+    still: bool,
+    real: bool,
 }
 
 fn number<T: std::str::FromStr>(name: &str, v: &str) -> Result<T, String> {
@@ -69,6 +77,9 @@ fn read(args: &[String]) -> Result<Choices, String> {
         things: 2000,
         lamps: 200,
         frames: 120,
+        events: Vec::new(),
+        still: false,
+        real: false,
     };
     let mut args = args.iter();
     while let Some(a) = args.next() {
@@ -94,6 +105,11 @@ fn read(args: &[String]) -> Result<Choices, String> {
                     .ok_or_else(|| format!("no such zoom; there are {ZOOMS:?}"))?;
             }
             "--hour" => s.hour = number(a, next()?)?,
+            "--day" => s.day = number(a, next()?)?,
+            "--event" => c.events.push(next()?.clone()),
+            "--still" => c.still = true,
+            "--real" => c.real = true,
+            "--play" => s.playing = true,
             "--size" => c.size = pair(a, next()?, 'x')?,
             "--world" => c.world = Some(pair(a, next()?, 'x')?),
             "--px" => s.density = number(a, next()?)?,
@@ -127,6 +143,7 @@ fn viewer(c: &Choices, content: Arc<Content>, maker: Arc<dyn Maker>) -> Result<V
     }
     let mut v = Viewer::new(content, maker.clone(), c.settings.clone());
     v.patient = true;
+    v.still = c.still;
     v.resize(c.size.0, c.size.1);
     v.wanted();
     v.made(maker.make(c.settings.seed, &|_| true));
@@ -136,17 +153,27 @@ fn viewer(c: &Choices, content: Arc<Content>, maker: Arc<dyn Maker>) -> Result<V
     if c.area != 0 || c.at.is_some() {
         v.go(c.area, c.at);
     }
+    for e in &c.events {
+        if !v.jump(e) {
+            return Err(format!("\"{e}\" never happens here"));
+        }
+    }
     v.set_seconds(c.seconds);
     Ok(v)
+}
+
+fn worlds(c: &Choices, content: Arc<Content>) -> Worlds {
+    let mut maker = Worlds::new(content);
+    if let Some((w, h)) = c.world {
+        maker.settings.land = land::Settings::sized(w, h);
+    }
+    maker
 }
 
 fn shot(c: &Choices) -> Result<(), String> {
     let out = c.out.as_deref().ok_or("where to? Name a .png file")?;
     let content = content()?;
-    let mut maker = Worlds::new(content.clone());
-    if let Some((w, h)) = c.world {
-        maker.settings.land = land::Settings::sized(w, h);
-    }
+    let maker = worlds(c, content.clone());
     let mut v = viewer(c, content, Arc::new(maker))?;
     let mut off = Offscreen::new()?;
     let canvas = off.canvas(c.size.0, c.size.1);
@@ -159,6 +186,11 @@ fn shot(c: &Choices) -> Result<(), String> {
         .ok_or("no world")?;
     save(Path::new(out), c.size.0, c.size.1, &off.read(&canvas)?)?;
     let s = took.stats;
+    if let Some(date) = v.date() {
+        let on = v.events().into_iter().filter(|e| e.2);
+        let on: Vec<&str> = on.map(|e| e.1).collect();
+        println!("{date}, {:.1} h: {}", v.settings.hour, on.join(", "));
+    }
     println!(
         "{out}: {} sprites, {} pieces, {} lamps, {} dots, drawn by {}",
         s.sprites, s.pieces, s.lamps, s.dots, off.adapter.name
@@ -204,8 +236,15 @@ fn bench(mut c: Choices) -> Result<(), String> {
         things: c.things,
         lamps: c.lamps,
     });
+    let maker: Arc<dyn Maker> = if c.real {
+        Arc::new(worlds(&c, content.clone()))
+    } else {
+        maker
+    };
     let mut v = viewer(&c, content, maker)?;
-    v.go(0, None);
+    if !c.real {
+        v.go(0, None);
+    }
     let mut off = Offscreen::new()?;
     let canvas = off.canvas(c.size.0, c.size.1);
     let view = canvas.create_view(&Default::default());

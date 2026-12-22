@@ -1,6 +1,6 @@
 (
     name: "Market stall",
-    tags: ["shop"],
+    tags: ["shop", "stall"],
     models: [("market-stall", 1), ("market-stall-cloth", 1), ("market-stall-pots", 1)],
     size: (2, 1),
     solid: true,

@@ -1,1 +1,1 @@
-(name: "Scrap of a map", about: "The part with the cross on it is missing.", tags: ["charm"], item: ())
+(name: "Scrap of a map", about: "The part with the cross on it is missing.", tags: ["charm"], models: [("old-map-scrap", 1)], item: ())

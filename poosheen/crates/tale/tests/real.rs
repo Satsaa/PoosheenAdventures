@@ -1,12 +1,14 @@
 //! The same rules in worlds as they are really made.
 
 use content::Content;
-use core_::Form;
+use core_::{Form, World};
 use pa_tale as tale;
+use pact::stage::Stage as _;
 use pact::{TaleAsk, TaleGive};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
-use tale::{Facts, Tale};
+use std::sync::Arc;
+use tale::{Facts, Play, Tale};
 use world::{Made, Neighbours, Settings, make};
 
 thread_local!(static TOLD: RefCell<Option<(Facts, TaleGive)>> = const { RefCell::new(None) });
@@ -47,10 +49,14 @@ fn over(seeds: std::ops::Range<u64>, check: impl Fn(u64) + Sync) {
     });
 }
 
-/// Takes away everything that events may shut, all at once and for good, and has the map walked again by the
+/// Takes away everything that events may shut and puts under water all that a flood may take, all at once and for good, and has the map walked again by the
 /// prover that knows nothing of tales: everybody still gets everywhere, and as early.
-fn shuts_nothing_needed(seed: u64, made: &Made, t: &Tale) {
+fn shuts_nothing_needed(seed: u64, made: &Made, play: &Play) {
+    let t = play.tale();
     let mut world = made.world.clone();
+    for (p, tile) in play.floods() {
+        *world.areas[0].tile_mut(p).expect("on the map") = tile;
+    }
     let open = made.plan.fields.len();
     let mut gone: Vec<(usize, u32)> = Vec::new();
     for (w, _) in t.facts.ways.iter().zip(&t.harmless.shuts).filter(|w| *w.1) {
@@ -84,10 +90,44 @@ fn shuts_nothing_needed(seed: u64, made: &Made, t: &Tale) {
     }
 }
 
+/// Looks at the stage over some days: nobody stands on another's tile, and whoever walks sets one foot before the
+/// other. Answers how many were seen and how many of them walked.
+fn plays_well(seed: u64, world: &World, play: &Play) -> (usize, usize) {
+    let mut out = (0, 0);
+    for step in 0..60 {
+        let t = f64::from(step) * 1.37;
+        for area in 0..world.areas.len() as u32 {
+            let act = play.act(area, t);
+            assert!(act.from <= t && act.until > t, "seed {seed}, hour {t}");
+            assert_eq!(act, play.act(area, t), "seed {seed}, hour {t}");
+            assert!(act.hides.is_sorted());
+            let mut stood = BTreeSet::new();
+            for a in &act.actors {
+                out.0 += 1;
+                let Some(w) = &a.walk else {
+                    let new = stood.insert(a.placed.at);
+                    assert!(new, "seed {seed}, hour {t}: two at {:?}", a.placed.at);
+                    let wet = act.ground.iter().any(|g| g.0 == a.placed.at);
+                    assert!(!wet, "seed {seed}, hour {t}: {a:?} stands in the flood");
+                    continue;
+                };
+                out.1 += 1;
+                assert!(w.from <= w.to && w.to > t - 2.0);
+                for s in w.tiles.windows(2) {
+                    let (a, b) = (s[0].0, s[1].0);
+                    assert!((a.x - b.x).abs().max((a.y - b.y).abs()) == 1);
+                }
+            }
+        }
+    }
+    out
+}
+
 #[test]
 fn tales_fit_real_worlds() {
     let c = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
-    let seen = std::sync::Mutex::new((0, 0, 0, 0, 0));
+    let c = Arc::new(c);
+    let seen = std::sync::Mutex::new((0, 0, 0, 0, 0, 0, 0, 0));
     over(0..8, |seed| {
         let (made, facts, give) = real(seed, &c);
         assert_eq!(facts.flaws(), Vec::<String>::new(), "seed {seed}");
@@ -103,7 +143,11 @@ fn tales_fit_real_worlds() {
         assert_eq!(made.world.grown, again.0.world.grown);
         let t = Tale::tell(facts, &c);
         assert!(t.harmless.holds(&t.facts, &c), "seed {seed}");
-        shuts_nothing_needed(seed, &made, &t);
+        let world = Arc::new(made.world.clone());
+        let play = Play::of(&world, &c).expect("it has a tale");
+        assert_eq!(play.tale().people.len(), t.people.len());
+        shuts_nothing_needed(seed, &made, &play);
+        let (acted, walked) = plays_well(seed, &world, &play);
         // Everybody was put in, on whole ground where nothing else is.
         let mut put = BTreeSet::new();
         for s in t
@@ -141,9 +185,17 @@ fn tales_fit_real_worlds() {
         n.1 += t.people.len();
         n.2 += t.quests.len();
         n.4 += t.harmless.shuts.iter().filter(|s| **s).count();
+        n.5 += acted;
+        n.6 += walked;
+        n.7 += play.floods().count();
         n.3 += t.facts.places.iter().filter(|p| p.within.is_some()).count();
     });
     let n = seen.into_inner().unwrap();
-    println!("places, people, quests, places in towns, ways that may shut: {n:?}");
-    assert!(n.0 > 80 && n.1 > 80 && n.2 > 8 && n.4 > 0, "{n:?}");
+    println!(
+        "places, people, quests, places in towns, ways that may shut, actors seen, walking, floodable tiles: {n:?}"
+    );
+    assert!(
+        n.0 > 80 && n.1 > 80 && n.2 > 8 && n.4 > 0 && n.6 > 50 && n.7 > 500,
+        "{n:?}"
+    );
 }

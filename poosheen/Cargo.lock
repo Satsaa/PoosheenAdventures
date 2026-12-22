@@ -1449,6 +1449,7 @@ dependencies = [
  "pa_core",
  "pa_land",
  "pa_life",
+ "pa_pact",
  "pa_tiles",
  "pa_world",
  "png",

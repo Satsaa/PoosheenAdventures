@@ -5,6 +5,7 @@ use crate::maker::{Maker, Say};
 use crate::scene::Art;
 use content::Content;
 use core_::World;
+use pact::stage::Stage;
 use std::sync::Arc;
 use world::{Neighbours, Settings};
 
@@ -36,5 +37,9 @@ impl Maker for Worlds {
 
     fn art(&self, world: &Arc<World>, px: i32) -> Arc<dyn Art> {
         Arc::new(Looks::of(self.content.clone(), world.grown.clone(), px))
+    }
+
+    fn stage(&self, world: &Arc<World>) -> Option<Arc<dyn Stage>> {
+        world::stage(world, &self.content)
     }
 }

@@ -1,1 +1,1 @@
-(name: "Lucky button", about: "It has four holes, and each has a story.", tags: ["charm"], item: ())
+(name: "Lucky button", about: "It has four holes, and each has a story.", tags: ["charm"], models: [("lucky-button", 1)], item: ())

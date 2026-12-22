@@ -154,6 +154,12 @@ impl Calendar {
         }
     }
 
+    /// Whether there is anywhere it could be.
+    pub fn may_be(&self, event: Ref<Event>) -> bool {
+        let k = self.order.iter().position(|o| *o == event);
+        k.is_some_and(|k| !self.scopes[k].is_empty())
+    }
+
     /// Whether it is felt at a place.
     pub fn covers(&self, scope: Scope, facts: &Facts, p: PlaceId) -> bool {
         match scope {

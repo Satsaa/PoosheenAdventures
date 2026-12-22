@@ -1,1 +1,1 @@
-(name: "Little brass bell", about: "Rings a moment before somebody comes in.", tags: ["charm"], item: ())
+(name: "Little brass bell", about: "Rings a moment before somebody comes in.", tags: ["charm"], models: [("brass-bell", 1)], item: ())

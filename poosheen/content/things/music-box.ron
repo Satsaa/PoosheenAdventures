@@ -1,1 +1,1 @@
-(name: "Music box", about: "Plays the first half of a song.", tags: ["keepsake", "tune"], item: ())
+(name: "Music box", about: "Plays the first half of a song.", tags: ["keepsake", "tune"], models: [("music-box", 1)], item: ())

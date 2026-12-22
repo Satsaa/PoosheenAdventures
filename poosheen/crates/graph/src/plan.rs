@@ -4,6 +4,7 @@
 //! after every step: a step that would let someone get stuck, that puts something needed behind a secret,
 //! or that bars a way nobody needs to take is undone. So a plan is sound at every moment.
 
+use core_::wire::Wire;
 use crate::grammar::{self, Declined, EdgeId, Graph, Item, Match, NodeId, Outcome, Rule};
 use crate::solve::{Got, Lock, Place, Problem, Solution, Solver, Step, Trouble, WayId};
 use content::{Ability, By, Content, Do, Find, Hour, Need, Ref, Sense, Thing, Uses};
@@ -48,6 +49,70 @@ pub enum Bar {
     During(Hour),
     All(Vec<Self>),
     Any(Vec<Self>),
+}
+
+impl Wire for Bar {
+    fn put(&self, out: &mut Vec<u8>) {
+        match self {
+            Self::Open => out.push(0),
+            Self::Can(a) => {
+                out.push(1);
+                a.put(out);
+            }
+            Self::Spend(t) => {
+                out.push(2);
+                t.put(out);
+            }
+            Self::Signal(n) => {
+                out.push(3);
+                n.put(out);
+            }
+            Self::During(h) => out.push(if *h == Hour::Day { 4 } else { 5 }),
+            Self::All(of) => {
+                out.push(6);
+                of.put(out);
+            }
+            Self::Any(of) => {
+                out.push(7);
+                of.put(out);
+            }
+        }
+    }
+    fn get(from: &mut &[u8]) -> Option<Self> {
+        Some(match u8::get(from)? {
+            0 => Self::Open,
+            1 => Self::Can(Wire::get(from)?),
+            2 => Self::Spend(Wire::get(from)?),
+            3 => Self::Signal(Wire::get(from)?),
+            4 => Self::During(Hour::Day),
+            5 => Self::During(Hour::Night),
+            6 => Self::All(Wire::get(from)?),
+            7 => Self::Any(Wire::get(from)?),
+            _ => return None,
+        })
+    }
+}
+
+impl Wire for Gift {
+    fn put(&self, out: &mut Vec<u8>) {
+        match self {
+            Self::Item(t) => {
+                out.push(0);
+                t.put(out);
+            }
+            Self::Signal(n) => {
+                out.push(1);
+                n.put(out);
+            }
+        }
+    }
+    fn get(from: &mut &[u8]) -> Option<Self> {
+        Some(match u8::get(from)? {
+            0 => Self::Item(Wire::get(from)?),
+            1 => Self::Signal(Wire::get(from)?),
+            _ => return None,
+        })
+    }
 }
 
 impl Bar {

@@ -1,1 +1,1 @@
-(name: "Painted egg", about: "Do not ask what is in it. It is an egg.", tags: ["charm"], item: ())
+(name: "Painted egg", about: "Do not ask what is in it. It is an egg.", tags: ["charm"], models: [("painted-egg", 1)], item: ())

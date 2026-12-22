@@ -1,1 +1,1 @@
-(name: "Great pumpkin", about: "Somebody has been talking to it.", tags: ["ware", "harvest"], item: ())
+(name: "Great pumpkin", about: "Somebody has been talking to it.", tags: ["ware", "harvest"], models: [("great-pumpkin", 1)], item: ())

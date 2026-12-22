@@ -1,7 +1,7 @@
 //! The looks of a world as its content says: ground from [`tiles`], things from their models.
 
 use crate::frame::{Fetch, Lamp, Piece, Strip, StripId};
-use crate::scene::{Art, Body};
+use crate::scene::{Art, Body, Clip};
 use crate::things::Things;
 use art::{Bitmap, Palette};
 use content::{Content, Model, Ref, Role, Stands};
@@ -126,6 +126,27 @@ impl Looks {
             0
         };
         Some(Body { up, ..body })
+    }
+
+    /// A thing by itself, wherever it stands.
+    fn seen(&self, thing: &Placed, beside: &[Dir8], clip: &str) -> Option<Body> {
+        if let Some(i) = self.content.grown_of(thing.thing) {
+            return self.things.grown(i, thing.facing, clip);
+        }
+        if usize::from(thing.thing) >= self.content.things.len() {
+            return None;
+        }
+        let kind = &self.content.things[Ref::new(thing.thing)];
+        let folk = kind
+            .actor
+            .as_ref()
+            .is_some_and(|a| matches!(a.role, Role::Hero | Role::Folk));
+        let wears = if folk {
+            self.clothes_of(kind.models.first()?.0, thing.seed)
+        } else {
+            Vec::new()
+        };
+        self.things.body_in(thing, beside, wears, clip)
     }
 
     /// Rows of a building that show in a chunk. A picture may reach over several, and is then laid with each.
@@ -279,23 +300,11 @@ impl Art for Looks {
     }
 
     fn body(&self, area: &Area, thing: &Placed, beside: &[Dir8]) -> Option<Body> {
-        if let Some(i) = self.content.grown_of(thing.thing) {
-            return self.raised(area, thing, self.things.grown(i, thing.facing)?);
-        }
-        if usize::from(thing.thing) >= self.content.things.len() {
-            return None;
-        }
-        let kind = &self.content.things[Ref::new(thing.thing)];
-        let folk = kind
-            .actor
-            .as_ref()
-            .is_some_and(|a| matches!(a.role, Role::Hero | Role::Folk));
-        if !folk {
-            return self.raised(area, thing, self.things.body(thing, beside)?);
-        }
-        let model = kind.models.first()?.0;
-        let wears = self.clothes_of(model, thing.seed);
-        self.raised(area, thing, self.things.body_in(thing, beside, wears)?)
+        self.raised(area, thing, self.seen(thing, beside, "idle")?)
+    }
+
+    fn actor(&self, thing: &Placed, clip: Clip) -> Option<Body> {
+        self.seen(thing, &[], clip.name())
     }
 
     fn lift(&self, area: &Area, at: Point) -> i32 {

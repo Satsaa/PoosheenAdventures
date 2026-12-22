@@ -63,6 +63,8 @@ pub struct Whereabouts {
     pub asleep: bool,
     /// Still on the way from there, and what share of it is behind them.
     pub coming: Option<(PlaceId, Stand, f32)>,
+    /// If so, when they set out and when they are there.
+    pub walks: Option<(Time, Time)>,
 }
 
 /// Tiles a person strolls in an hour of the day: a tile and a half a second when a day takes twelve minutes.
@@ -800,6 +802,7 @@ impl Moment<'_> {
             does: now.does,
             asleep: now.asleep,
             coming: None,
+            walks: None,
         };
         // The last moment something may have sent them on their way.
         let midnight = f64::from(day(t)) * 24.0;
@@ -832,6 +835,7 @@ impl Moment<'_> {
             if share < 1.0 && from.place != out.place {
                 out.asleep = false;
                 out.coming = Some((from.place, from.stand, share as f32));
+                out.walks = Some((since, since + takes));
             }
         }
         out

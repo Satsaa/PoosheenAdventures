@@ -1,1 +1,1 @@
-(name: "Tin whistle", about: "Has one good note, and is saving it.", tags: ["keepsake", "tune"], item: ())
+(name: "Tin whistle", about: "Has one good note, and is saving it.", tags: ["keepsake", "tune"], models: [("tin-whistle", 1)], item: ())
