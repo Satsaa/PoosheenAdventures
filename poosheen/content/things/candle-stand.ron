@@ -1,0 +1,7 @@
+(
+    name: "Candle stand",
+    tags: ["lamp", "furniture"],
+    models: [("candle-stand", 1)],
+    solid: true,
+    light: (color: 0xffc478, reach: 4, height: 1, flicker: 0.25),
+)

@@ -98,8 +98,10 @@ impl<'a> Baker<'a> {
         let clip = self.clip(clip)?;
         let view = self.view(view);
         let at = pose(self.model, clip, time(clip, frame), view, self.camera)[i].at;
-        let [x, y] = self.camera.flat(at).map(|v| (v * self.camera.px).round());
-        let high = (at[2] * self.camera.px).round() as i32;
+        // Halves go up, as in the pose: what rests on one must not jump about it.
+        let whole = |v: f32| (v * self.camera.px + 0.501).floor();
+        let [x, y] = self.camera.flat(at).map(whole);
+        let high = whole(at[2]) as i32;
         Some((Point::new(x as i32, y as i32), high))
     }
 
@@ -136,22 +138,35 @@ impl<'a> Baker<'a> {
             return Vec::new();
         };
         let frame = self.frame(c, view);
-        (0..c.frames)
-            .map(|f| self.drawing(c, f, view, frame).bitmap)
-            .collect()
+        // Bones move by whole pixels, so a sway stands still for a drawing or comes back to where it was.
+        // That is the same drawing again, unless its colors move by themselves.
+        let flows = self.model.skins.iter().any(|s| s.flow.is_some());
+        let mut poses: Vec<Vec<Joint>> = Vec::new();
+        let mut strip: Vec<Bitmap> = Vec::new();
+        for f in 0..c.frames {
+            let now = pose(self.model, c, time(c, f), view, self.camera);
+            let known = poses.iter().position(|then| *then == now);
+            let known = known.filter(|_| !flows);
+            let bitmap = match known {
+                Some(i) => strip[i].clone(),
+                None => self.drawing(c, f, view, frame).bitmap,
+            };
+            strip.push(bitmap);
+            poses.push(now);
+        }
+        strip
     }
 
     fn drawing(&self, clip: &Clip, number: u16, view: Dir8, frame: Frame) -> Drawing {
         let (joints, solids) = self.solids(clip, number, view);
-        let layers: Vec<Layer> = solids
-            .iter()
-            .map(|s| Layer::new(s, self.camera, clip.above))
-            .collect();
         let skin = |s: &Solid| {
             s.pieces
                 .first()
                 .map(|m| &self.model.skins[self.model.parts[m.part].skin])
         };
+        let layers = Layer::all(&solids, self.camera, clip.above, frame, |s| {
+            skin(&solids[s]).is_none_or(|k| k.sheer <= 0.0)
+        });
         let bare: Vec<bool> = solids
             .iter()
             .map(|s| skin(s).is_some_and(|k| k.bare || k.sheer > 0.0))
@@ -181,12 +196,14 @@ impl<'a> Baker<'a> {
         };
         let room = room(&frame);
         let mut bitmap = Bitmap::new(room.w, room.h, room.pivot);
+        let mut lines = lines;
         let mut i = 0;
         for y in frame.y0..frame.y1 {
             for x in frame.x0..frame.x1 {
                 let beyond = |s: usize, x: i32, y: i32| layers[s].beyond(x, y, self.camera);
+                // The line of what lies past the end is the neighbour's, but what it would cover here is not.
+                lines[i] = lines[i].filter(|d| !beyond(d.solid, d.x, d.y));
                 bitmap.texels[i] = match (lines[i], top[i]) {
-                    (Some(d), _) if beyond(d.solid, d.x, d.y) => Texel::default(),
                     (_, Some(s)) if beyond(usize::from(s), x, y) => Texel::default(),
                     (Some(d), here) => paint.line(d, here.map(|h| (usize::from(h), x, y))),
                     (None, Some(s)) => paint.surface(usize::from(s), x, y),
@@ -430,8 +447,8 @@ impl Paint<'_> {
         } else {
             (1 << solid.pieces.len()) - 1
         };
-        let (_, touch) = solid.distance(world, all);
         let near = solid.near(world, all, 0.5 / camera.px);
+        let (_, touch) = solid.distance(world, near);
         // The slope over most of a pixel, so that what is smaller than one does not flicker in the light.
         let e = 0.35 / camera.px;
         let mut normal = [0.0; 3];

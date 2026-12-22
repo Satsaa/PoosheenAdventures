@@ -1,0 +1,18 @@
+(
+    name: "The spring",
+    about: "Clear water with something in it that heals.",
+    tags: [],
+    of: ["cave"],
+    why: [Refuge, Secret],
+    weight: 1,
+    turns_on: Nothing,
+    steps: [
+        Mark("end", ["spring"]),
+    ],
+    beats: [
+        (word: "spring", says: "one leaves here better than one came"),
+    ],
+    parts: [],
+    grounds: [],
+    foes: [],
+)

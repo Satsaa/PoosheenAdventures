@@ -2,6 +2,7 @@
     name: "Song stone",
     about: "Hums a tune when one comes near, and its notes light up one after another.",
     tags: ["stone", "music"],
+    models: [("song-stone", 1)],
     solid: true,
     mechanism: (does: [Tells]),
 )

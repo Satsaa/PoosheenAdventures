@@ -1,0 +1,17 @@
+// Somebody wrote it down, and that is all that holds it up.
+(
+    slot: "weakspot",
+    fit: (weight: 1, only: ["mineral", "ruin", "dungeon", "ghostly", "magic"], suits: [("mineral", 3), ("ghostly", 2), ("magic", 2)], never: ["jelly", "plantlike"]),
+    light: (color: 0x90e0ff, reach: 3.5, power: 0.8),
+    sketch: (
+        skins: [("sign", (any: ["mint", "indigo-glow", "light", "petal-red"], glow: 1.0)), ("slab", (ramp: "slate"))],
+        bones: [(name: "heart")],
+        parts: [(bone: "heart", skin: "slab", shape: Drum(r: 0.17, half: 0.045, round: 0.02), at: (0, 0, 0.02))],
+        marks: [
+            (bone: "heart", skin: "sign", shape: Ring(r: 0.125, tube: 0.016), at: (0, 0, 0.065)),
+            (bone: "heart", skin: "sign", shape: Box((0.016, 0.075, 0.1), 0), at: (0, 0, 0.05)),
+            (bone: "heart", skin: "sign", shape: Box((0.055, 0.016, 0.1), 0), at: (0.02, 0.03, 0.05), turn: (0, 0, 30)),
+            (bone: "heart", skin: "sign", shape: Box((0.045, 0.016, 0.1), 0), at: (-0.02, -0.03, 0.05), turn: (0, 0, 30)),
+        ],
+    ),
+)

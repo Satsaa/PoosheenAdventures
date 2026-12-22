@@ -4,7 +4,7 @@
     fit: (weight: 1, only: ["folk"]),
     words: ["warmblood", "legged", "upright", "handed", "person"],
     ways: [("grazer", 1)],
-    gaits: [("amble", 1)],
+    gaits: [("waddle", 0.8), ("amble", 1)],
     size: (0.92, 1.02),
     sketch: (
         dials: [("bulk", (0, 1)), ("tall", (0, 1)), ("head", (0, 1)), ("legs", (0.05, 0.13)), ("arms", (0, 1)), ("stoop", (0, 1))],
@@ -22,7 +22,7 @@
         bones: [
             (name: "foot", both: true, at: ("bw * 0.50", "0.08 + bd * 0.25", 0.05), phase: "0.5 * (side < 0)"),
             (name: "body", at: (0, 0, "bz")),
-            (name: "head", parent: "body", at: (0, "0.02 + 0.12 * stoop", "bh * 0.66 + hh * (0.68 - 0.25 * stoop)")),
+            (name: "head", parent: "body", at: (0, "0.02 + 0.12 * stoop", "bh * 0.66 + hh * (0.68 - 0.25 * stoop)"), cheat: 35),
             (name: "arm", parent: "body", both: true, at: ("bw * 0.90", "0.10 + 0.04 * stoop", "bh * 0.34")),
             (name: "hand", parent: "arm", at: (0.05, 0.10, "-al")),
         ],

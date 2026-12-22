@@ -1,0 +1,20 @@
+(
+    name: "Cavern",
+    about: "High enough that one cannot see the roof.",
+    serves: ["chamber", "hub", "room"],
+    only: ["cave"],
+    tension: 0.2,
+    cells: (3, 5),
+    outlines: [(Rect, 3), (Ell, 1), (Octagon, 2)],
+    lay: [(Pool, 2), (Broken, 2), (Plain, 1), (Stream, 1)],
+    symmetric: 0,
+    lit: 0.4,
+    guard: (0, 0, 1),
+    puts: [
+        (what: Pillar, at: Strewn, many: 0.025),
+        (what: Things([("light-shaft", 1)]), at: Middle, many: 0.45, with: [("flowers", (1, 1)), ("flowers", (-1, 0))]),
+        (what: Clutter, at: Strewn, many: 0.03),
+        (what: Glow, at: Shore, many: 0.08),
+    ],
+    foes: 0.5,
+)

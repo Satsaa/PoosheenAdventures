@@ -1,0 +1,14 @@
+// A pelt that no blade gets through, hung with ice.
+(
+    slot: "plating",
+    fit: (weight: 1.2, only: ["cold", "forest", "high"], suits: [("warmblood", 4), ("cold", 2)], never: ["fire", "mineral", "jelly", "plantlike", "hot", "water"]),
+    names: ["Shagbacked"],
+    sketch: (
+        skins: [("pelt", (ramp: "bark", grain: Fur(0.06))), ("tuft", (ramp: "cat-pale", grain: Fur(0.06)))],
+        parts: [
+            (skin: "pelt", shape: Egg(("hx * 1.08", "hy * 1.0", "hz * 0.9")), at: (0, "-hy * 0.14", "hz * 0.2")),
+            (skin: "pelt", times: 9, shape: Limb(to: ("hx * 0.16 * cos(i * 36)", "hy * 0.12 * sin(i * 36)", "-hz * (0.5 + 0.12 * (i % 2))"), from_r: "hx * 0.17", to_r: 0.02), at: ("hx * 1.0 * cos(i * 36)", "hy * (0.86 * sin(i * 36) - 0.16)", "hz * 0.36"), join: Soft(0.05)),
+            (skin: "tuft", times: 5, shape: Limb(to: ("hx * 0.12 * (i - 3)", -0.08, "hz * (0.36 - 0.05 * abs(i - 3))"), from_r: "hx * 0.17", to_r: 0.02), at: ("hx * 0.30 * (i - 3)", "-hy * 0.15", "hz * (0.98 - 0.09 * abs(i - 3))"), join: Soft(0.04)),
+        ],
+    ),
+)

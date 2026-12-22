@@ -1,0 +1,16 @@
+(
+    name: "Camp",
+    about: "A ring of stones, still black.",
+    serves: ["camp"],
+    only: ["cave"],
+    cells: (1, 1),
+    outlines: [(Rect, 1)],
+    symmetric: 0,
+    lit: 0,
+    guard: (0, 0, 1),
+    puts: [
+        (what: Things([("campfire", 1)]), at: Middle),
+        (what: Things([("haystack", 1), ("crate", 1), ("barrel", 1)]), at: Corners, many: 0.6),
+        (what: Things([("bench", 1)]), at: Sides, many: 0.12),
+    ],
+)

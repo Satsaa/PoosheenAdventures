@@ -1,0 +1,48 @@
+// A stone plaque with bells in a row.
+(
+    front: 0.9,
+    skins: [
+        (ramp: "pale_stone", grain: Some(Rock(0.3))),
+        (ramp: "slate"),
+        (ramp: "petal-yellow", shine: 0.9, polish: 0.5, glow: 0.3),
+        (ramp: "soot"),
+        (ramp: "gold", shine: 0.9, polish: 0.5),
+        (ramp: "light", glow: 1, bare: true),
+        (ramp: "navy", glow: 1),
+        (ramp: "petal-yellow", glow: 1),
+    ],
+    bones: [
+        (name: "lit", at: (0, 0.05, 0.62), swell: (-1, -1, -1)),
+        (name: "bell", at: (0, 0.1, 0.62)),
+        (name: "glint", at: (-0.38, 0.12, 0.85), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.48, 0.05, 0.27), 0.03), at: (0, 0, 0.62)),
+        (skin: 1, shape: Box((0.43, 0.02, 0.2), 0.01), at: (0, 0.045, 0.62)),
+        (bone: "lit", skin: 7, shape: Box((0.43, 0.024, 0.2), 0.01), at: (0, 0, 0)),
+        (bone: "lit", skin: 6, shape: Box((0.4, 0.03, 0.165), 0.01), at: (0, 0, 0)),
+        (skin: 4, shape: Ball(0.03), at: (0.43, 0.06, 0.83), mirror: true),
+        (skin: 4, shape: Ball(0.03), at: (0.43, 0.06, 0.41), mirror: true),
+        (bone: "bell", skin: 2, shape: Cone(base: 0.075, tip: 0.035, height: 0.12), at: (0, 0, -0.06)),
+        (bone: "bell", skin: 2, shape: Ball(0.036), at: (0, 0, 0.06), join: Soft(0.01)),
+        (bone: "bell", skin: 3, shape: Ball(0.026), at: (0, 0.03, -0.08)),
+        (bone: "glint", skin: 5, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 5, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 10, tracks: [
+            (bone: "bell", of: Turn, keys: [(0, (0, 0, 0)), (0.08, (0, 22, 0)), (0.18, (0, -18, 0)), (0.28, (0, 0, 0)), (1, (0, 0, 0))]),
+            (bone: "glint", of: Swell, keys: [(0.6, (0, 0, 0)), (0.7, (0.8, 0.8, 0.8)), (0.85, (0.64, 0.64, 0.64)), (0.95, (0, 0, 0))]),
+        ]),
+        "tell": (seconds: 2, frames: 10, tracks: [
+            (bone: "lit", of: Swell, keys: [(0, (1, 1, 1))]),
+            (bone: "bell", of: Turn, keys: [(0, (0, 0, 0)), (0.08, (0, 28, 0)), (0.18, (0, -24, 0)), (0.28, (0, 0, 0)), (1, (0, 0, 0))]),
+            (bone: "bell", of: Swell, keys: [(0, (0, 0, 0)), (0.1, (0.5, 0.5, 0.5)), (0.3, (0, 0, 0)), (1, (0, 0, 0))]),
+        ]),
+    },
+    signs: Some((bone: Some("bell"), skins: [2], row: (0.68, 0, 0))),
+    states: {
+        "set": (stays: Some("tell")),
+    },
+    views: 1,
+)

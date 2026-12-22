@@ -1,0 +1,19 @@
+// A ring of candles that nobody lit, and that nobody holds.
+(
+    slot: "shroud",
+    fit: (weight: 0.8, only: ["ghostly", "magic", "robed"], suits: [("ghostly", 5), ("dungeon", 2)], never: ["water", "wet"]),
+    names: ["Candlelit"],
+    light: (color: 0xffd080, reach: 5.0, power: 0.9, flicker: 0.35),
+    sketch: (
+        skins: [("wax", (ramp: "cream", glow: 0.25)), ("dish", (ramp: "brass", shine: 0.8, polish: 0.6))],
+        bones: [
+            (name: "candle{i}", role: "orbit", times: 9, at: ("hx * 1.16 * cos(i * 40 + 10)", "hy * 1.16 * sin(i * 40 + 10)", "hz * (0.18 + 0.12 * (i % 3) * (1 - 0.7 * sin(i * 40 + 10)) - 0.10 * sin(i * 40 + 10))")),
+            (name: "wick{i}", role: "flame", times: 9, parent: "candle{i}", at: (0, 0, "0.15 + 0.04 * (i % 2)")),
+        ],
+        parts: [
+            (bone: "candle{i}", times: 9, skin: "dish", shape: Drum(r: 0.085, half: 0.016, round: 0.008)),
+            (bone: "candle{i}", times: 9, skin: "wax", shape: Drum(r: 0.045, half: "0.075 + 0.02 * (i % 2)", round: 0.015), at: (0, 0, 0.08)),
+            (bone: "wick{i}", times: 9, skin: "flame", shape: Limb(to: (0, 0, 0.12), from_r: 0.042, to_r: 0.006)),
+        ],
+    ),
+)

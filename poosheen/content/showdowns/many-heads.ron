@@ -4,7 +4,7 @@
     fit: (weight: 8, needs: ["many-headed"], only: ["boss", "miniboss"]),
     tall: (3.6, 4.8),
     leans: [("heads", 0.5), ("neck", 0.4)],
-    wears: [("weakspot", ["weak-boil", "weak-eye"]), ("belly", [])],
+    wears: [("weakspot", ["weak-boil", "weak-eye", "weak-ember", "weak-bud"]), ("belly", [])],
     phases: [
         (name: "All together", about: "They strike in turn. The one that sleeps can be hit.", weak: ["head"], opens: ["cut", "strike"], hearts: 0.35, attacks: ["breath", "bite"]),
         (name: "One less", about: "The others blame each other.", loses: ["neck1"], weak: ["head"], opens: ["cut", "burn"], hearts: 0.3, speed: 1.15, attacks: ["spit", "bite"]),

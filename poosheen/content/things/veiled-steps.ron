@@ -2,6 +2,7 @@
     name: "Veiled steps",
     about: "There for as long as the glass still remembers them.",
     tags: ["secret"],
+    models: [("veiled-steps", 1)],
     stands: Across,
     mechanism: (on: [Can("reveal")], does: [Spans], holds: For(6)),
 )

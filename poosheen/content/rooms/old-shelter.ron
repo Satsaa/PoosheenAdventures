@@ -1,0 +1,15 @@
+(
+    name: "Shelter",
+    about: "Dry straw, and the ashes of small fires.",
+    serves: ["camp"],
+    only: ["dungeon"],
+    cells: (1, 1),
+    outlines: [(Rect, 1)],
+    symmetric: 0,
+    lit: 0.6,
+    guard: (0, 0, 1),
+    puts: [
+        (what: Things([("campfire", 1)]), at: Middle),
+        (what: Things([("haystack", 1), ("crate", 1)]), at: Corners, many: 0.7),
+    ],
+)

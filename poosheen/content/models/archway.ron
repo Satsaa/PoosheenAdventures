@@ -1,0 +1,26 @@
+// An open doorway in a wall. A strand of ivy hangs from its lintel.
+(
+    front: 0.8,
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.24))),
+        (ramp: "moss"),
+    ],
+    bones: [
+        (name: "ivy", at: (0.27, 0.14, 0.94)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.075, 0.12, 0.5), 0.02), at: (0.425, -0.02, 0.5), mirror: true),
+        (skin: 0, shape: Box((0.1, 0.15, 0.06), 0.02), at: (0.41, -0.02, 0.06), mirror: true),
+        (skin: 0, shape: Box((0.5, 0.14, 0.1), 0.03), at: (0, -0.02, 1.02)),
+        (skin: 0, shape: Box((0.09, 0.17, 0.13), 0.03), at: (0, -0.01, 1.04)),
+        (bone: "ivy", skin: 1, shape: Limb(to: (0.02, 0, -0.3), from_r: 0.03, to_r: 0.015)),
+        (bone: "ivy", skin: 1, shape: Egg((0.05, 0.03, 0.04)), at: (-0.03, 0.03, -0.12)),
+        (bone: "ivy", skin: 1, shape: Egg((0.05, 0.03, 0.04)), at: (0.05, 0.03, -0.22)),
+    ],
+    clips: {
+        "idle": (seconds: 2, frames: 8, tracks: [
+            (bone: "ivy", of: Turn, waves: [(amount: (0, 12, 0))]),
+        ]),
+    },
+    views: 1,
+)

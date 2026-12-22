@@ -110,6 +110,17 @@ impl Kind for Ramp {
     }
 }
 
+/// One of the signs by which things that must be set in an order are told apart, the same on a flame, a bell and
+/// the plaque that shows them. Which is which number is their place by name; past the last it begins again.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Sign {
+    pub ramp: Ref<Ramp>,
+}
+impl Kind for Sign {
+    const FOLDER: &'static str = "signs";
+}
+
 /// What ground, walls and liquids are made of. How it is drawn is [`Look`], built from general patterns.
 #[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields)]
@@ -464,6 +475,11 @@ impl Kind for Shell {
         if !(0.2..=1.2).contains(&self.roof.pitch) {
             out.push("a roof rises 0.2 to 1.2 tiles a tile".into());
         }
+        if let Some(t) = &self.roof.top
+            && (t.cloths.is_empty() || !(0.0..=1.0).contains(&t.share))
+        {
+            out.push("a level roof needs cloths, and a share of 0 to 1".into());
+        }
     }
 }
 
@@ -488,6 +504,45 @@ pub struct Roof {
     pub pitch: f32,
     #[serde(default = "overhang")]
     pub overhang: f32,
+    /// What is on it where it is level.
+    #[serde(default)]
+    pub top: Option<Top>,
+}
+
+/// Life on a level roof.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Top {
+    /// A raised walk along the low wall, and how wide it is, where the roof is large enough.
+    #[serde(default)]
+    pub walk: Option<(Ref<Material>, f32)>,
+    /// The way up. Every roof with room has one of these.
+    #[serde(default)]
+    pub ways: Vec<(Fixture, f32)>,
+    #[serde(default)]
+    pub things: Vec<(Fixture, f32)>,
+    /// How likely a tile of free roof has one of them, so that large roofs have more.
+    #[serde(default)]
+    pub share: f32,
+    pub wood: Ref<Ramp>,
+    pub clay: Ref<Ramp>,
+    pub leaf: Ref<Ramp>,
+    pub cloths: Vec<(Ref<Ramp>, f32)>,
+}
+
+/// Something that stands on a level roof.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fixture {
+    /// A small house over a stair, with a door to the south.
+    StairHead,
+    Trapdoor,
+    /// A cloth on four posts.
+    Canopy,
+    Crates,
+    Jars,
+    Rug,
+    /// A box with something green in it.
+    Planter,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
@@ -521,6 +576,19 @@ pub struct Windows {
     /// Color of the leaves in them.
     #[serde(default)]
     pub leaf: Option<Ref<Ramp>>,
+    /// Panes with somebody at home behind them.
+    #[serde(default)]
+    pub lit: Option<Lit>,
+}
+
+/// Windows that shine at night.
+#[derive(Deserialize, Debug, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub struct Lit {
+    pub ramp: Ref<Ramp>,
+    /// Share of a town's windows. Each building has more or fewer, and some none.
+    #[serde(default = "half")]
+    pub share: f32,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -654,6 +722,10 @@ pub struct Thing {
     /// How it looks, or several to pick from by weight. Creatures grown by the builder have none.
     #[serde(default)]
     pub models: Vec<(Ref<Model>, f32)>,
+    /// What it sends out, tile by tile: the model of a beam. On every tile it crosses it links to where it
+    /// comes from and where it goes on, so that a mirror bends it. Drawn after what stands on the tile.
+    #[serde(default)]
+    pub beam: Option<Ref<Model>>,
     /// Tiles it covers.
     #[serde(default = "single")]
     pub size: (u8, u8),
@@ -969,8 +1041,11 @@ impl Kind for Rule {
                     ways.extend(way.as_deref());
                 }
                 Do::Cut(w) | Do::Hide(w) => need(&ways, &[w], out),
-                Do::Lock { way, key, .. } => {
+                Do::Lock { way, key, by } => {
                     need(&ways, &[way], out);
+                    if let By::Like(other) = by {
+                        need(&ways, &[other], out);
+                    }
                     if let Some(k) = key {
                         need(&places, &[k], out);
                     }
@@ -1072,6 +1147,8 @@ pub enum By {
     New,
     /// Something done elsewhere.
     Signal,
+    /// Whatever opens this other way opens this one too. Not for keys, which open only one.
+    Like(String),
     Hour(Hour),
 }
 

@@ -174,6 +174,7 @@ impl Stock {
                 step,
                 lean: [0.0; 2],
                 rise: 0.0,
+                glow: 0.0,
             };
             Some(texel(&ink, &FLAT, 0.0, self.material(material)))
         };
@@ -380,6 +381,7 @@ impl Stock {
                 step: 0.0,
                 lean: [0.0; 2],
                 rise: 0.0,
+                glow: 0.0,
             };
             return Some(texel(&ink, &FLAT, 0.0, m));
         }
@@ -407,6 +409,7 @@ impl Stock {
                     step,
                     lean: [0.0; 2],
                     rise: 0.0,
+                    glow: 0.0,
                 },
                 &FLAT,
                 0.0,
@@ -493,6 +496,7 @@ impl Stock {
             step,
             lean: [0.0; 2],
             rise: 1.0,
+            glow: 0.0,
         };
         Some(texel(&ink, &FLAT, 0.0, m))
     }

@@ -1,0 +1,39 @@
+// A little brass owl on wheels. Someone will want it.
+(
+    front: 0.7,
+    skins: [
+        (ramp: "brass", shine: 0.9, polish: 0.5),
+        (ramp: "teal", shine: 0.4, polish: 0.4),
+        (ramp: "petal-white"),
+        (ramp: "soot"),
+        (ramp: "flame"),
+        (ramp: "wood"),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0)),
+        (name: "glint", parent: Some("item"), at: (-0.08, 0.16, 0.46), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (bone: "item", skin: 5, shape: Drum(r: 0.065, half: 0.03, round: 0.01), at: (0.13, 0.08, 0.065), turn: (90, 0, 0), mirror: true),
+        (bone: "item", skin: 0, shape: Egg((0.17, 0.13, 0.19)), at: (0, 0, 0.27)),
+        (bone: "item", skin: 1, shape: Egg((0.06, 0.1, 0.13)), at: (0.15, 0, 0.26), mirror: true),
+        (bone: "item", skin: 0, shape: Cone(base: 0.05, tip: 0, height: 0.1), at: (0.1, 0.02, 0.42), turn: (0, 20, 0), mirror: true, join: Soft(0.03)),
+        (bone: "item", skin: 2, shape: Drum(r: 0.065, half: 0.02, round: 0.01), at: (0.068, 0.125, 0.34), turn: (90, 0, 0), mirror: true),
+        (bone: "item", skin: 3, shape: Drum(r: 0.03, half: 0.02, round: 0), at: (0.062, 0.145, 0.34), turn: (90, 0, 0), mirror: true),
+        (bone: "item", skin: 4, shape: Cone(base: 0.03, tip: 0, height: 0.07), at: (0, 0.15, 0.29), turn: (-120, 0, 0)),
+        (bone: "item", skin: 0, shape: Limb(to: (0.07, 0, 0), from_r: 0.018, to_r: 0.018), at: (0.19, -0.03, 0.18)),
+        (bone: "item", skin: 0, shape: Ring(r: 0.045, tube: 0.016), at: (0.29, -0.03, 0.18), turn: (90, 0, 0)),
+        (bone: "glint", skin: 6, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 6, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.045))]),
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.5, (1, 1, 1)), (0.65, (0.8, 0.8, 0.8)), (0.75, (0, 0, 0))]),
+            (bone: "item", of: Turn, waves: [(amount: (0, 6, 0))]),
+        ]),
+    },
+    grip: (at: (0, 0, 0.1), turn: (-18, -24, 0), floats: Some("item")),
+    views: 1,
+)

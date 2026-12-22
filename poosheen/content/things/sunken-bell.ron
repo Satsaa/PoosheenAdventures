@@ -2,6 +2,7 @@
     name: "Sunken bell",
     about: "Hangs under water. Its ring opens something above.",
     tags: ["water"],
+    models: [("sunken-bell", 1)],
     solid: true,
     stands: Liquid,
     mechanism: (on: [Can("dive")], does: [Signal]),

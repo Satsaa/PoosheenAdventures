@@ -1,0 +1,17 @@
+(
+    name: "Larder",
+    about: "Bones, gnawed. Somebody is well fed.",
+    serves: ["larder", "key"],
+    only: ["cave"],
+    tension: 0.5,
+    cells: (1, 2),
+    outlines: [(Rect, 2), (Ell, 1)],
+    lay: [(Plain, 3), (Broken, 1)],
+    symmetric: 0,
+    lit: 0.3,
+    guard: (0, 2, 0.4),
+    puts: [
+        (what: Things([("bones", 4), ("rubble", 1)]), at: Strewn, many: 0.08),
+    ],
+    foes: 1.2,
+)

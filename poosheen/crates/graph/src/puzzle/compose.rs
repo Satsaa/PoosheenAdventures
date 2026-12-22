@@ -28,6 +28,8 @@ pub struct Ask {
     /// Tags of things and twists, or names of twists, and how much more or less of them. Whoever makes many
     /// puzzles for one place gives the names in [`Puzzle::twists`] of those before less.
     pub theme: Vec<(String, f32)>,
+    /// How long to think, 1 for the usual. Less finds plainer puzzles sooner, for places that need many.
+    pub effort: Option<f32>,
 }
 
 /// Rooms begun for each one made, and rooms looked at in all, more when none of them is good. The best is
@@ -636,11 +638,13 @@ impl<'c> Kit<'c> {
         let mut rng = rng.fork("puzzle");
         let mut pool: Vec<Grown> = Vec::new();
         let full = f64::from(2.0 * wanted(ask.difficulty));
-        for i in 0..MOST {
+        let effort = ask.effort.unwrap_or(1.0);
+        let (looks, most) = ((LOOKS as f32 * effort) as usize, (MOST as f32 * effort) as usize);
+        for i in 0..most {
             let top = pool.iter().map(|g| g.worth).fold(f64::MIN, f64::max);
             // As good as it gets, or good enough for the time it took.
             let good = pool.iter().filter(|g| g.worth >= GOOD * full).count();
-            if good > 3 || i >= LOOKS && top >= 0.45 * full {
+            if good > 3 || i >= looks && top >= 0.45 * full {
                 break;
             }
             // While nothing good is there, rather something else than more of the same.
@@ -866,6 +870,7 @@ mod tests {
                 vec![]
             },
             difficulty: (seed % 10) as f32 / 9.0,
+            effort: None,
             theme: vec![("water".into(), 2.0)],
         };
         (Room::parse(ROOMS[seed as usize % 3]), ask, rng)
@@ -1069,6 +1074,7 @@ mod tests {
                         })
                         .collect(),
                     difficulty: (seed % 10) as f32 / 9.0,
+                    effort: None,
                     theme: t
                         .tags
                         .iter()
@@ -1098,6 +1104,7 @@ mod tests {
                     .map(|a| content.abilities.find(a).unwrap())
                     .collect(),
                 difficulty: 0.5,
+                effort: None,
                 theme: vec![("new".into(), 10.0)],
                 ..Ask::default()
             };

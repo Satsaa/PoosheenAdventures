@@ -1,0 +1,27 @@
+(
+    name: "A family",
+    about: "Children upstairs, noise everywhere.",
+    tags: [],
+    of: ["house"],
+    why: [Home],
+    weight: 1.5,
+    turns_on: Nothing,
+    steps: [
+        Cut("way"),
+        Mark("in", ["living"]),
+        Mark("end", ["cook"]),
+        Join(from: "in", to: "end"),
+        Add("bed", ["sleep"]),
+        Join(from: "in", to: "bed"),
+        Add("kids", ["sleep", "above"]),
+        Join(from: "in", to: "kids"),
+    ],
+    beats: [
+        (word: "living", says: "where everybody is at once"),
+        (word: "cook", says: "it smells good here"),
+        (word: "sleep", says: "somebody sleeps here"),
+    ],
+    parts: [],
+    grounds: [],
+    foes: [],
+)

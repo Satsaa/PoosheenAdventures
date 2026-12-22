@@ -1,0 +1,31 @@
+// A stone with great ears that listen this way and that.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "stone-warm", grain: Some(Rock(0.3))),
+        (ramp: "rose"),
+        (ramp: "soot"),
+    ],
+    bones: [
+        (name: "left", at: (-0.25, 0, 0.66)),
+        (name: "right", at: (0.25, 0, 0.66)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.42, 0.36, 0.36), 0.14), at: (0, 0, 0.36)),
+        (bone: "left", skin: 0, shape: Egg((0.14, 0.06, 0.2)), at: (0, 0, 0.14)),
+        (bone: "right", skin: 0, shape: Egg((0.14, 0.06, 0.2)), at: (0, 0, 0.14)),
+        (bone: "left", skin: 1, shape: Egg((0.08, 0.04, 0.13)), at: (0, 0.04, 0.14)),
+        (bone: "right", skin: 1, shape: Egg((0.08, 0.04, 0.13)), at: (0, 0.04, 0.14)),
+    ],
+    marks: [
+        (skin: 2, shape: Box((0.07, 0.06, 0.015), 0), at: (0.13, 0.36, 0.44), mirror: true, keep: true),
+        (skin: 2, shape: Egg((0.05, 0.06, 0.03)), at: (0, 0.36, 0.26), keep: true),
+    ],
+    clips: {
+        "idle": (seconds: 2, frames: 8, tracks: [
+            (bone: "left", of: Turn, waves: [(amount: (0, 12, 0))]),
+            (bone: "right", of: Turn, waves: [(amount: (0, 12, 0), phase: 0.35)]),
+        ]),
+    },
+    views: 1,
+)

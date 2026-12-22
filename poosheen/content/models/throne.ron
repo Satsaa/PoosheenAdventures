@@ -1,0 +1,32 @@
+// A high seat of gold and crimson. Its jewel glints.
+(
+    front: 0.6,
+    skins: [
+        (ramp: "gold", shine: 0.9, polish: 0.5),
+        (ramp: "crimson", grain: Some(Weave(0.06))),
+        (ramp: "petal-blue", shine: 0.9, polish: 0.7, glow: 0.3),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "glint", at: (0.06, -0.06, 1.24), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.44, 0.38, 0.06), 0.02), at: (0, 0, 0.06)),
+        (skin: 0, shape: Box((0.36, 0.08, 0.56), 0.05), at: (0, -0.24, 0.66)),
+        (skin: 1, shape: Box((0.26, 0.04, 0.38), 0.05), at: (0, -0.15, 0.7)),
+        (skin: 0, shape: Box((0.32, 0.26, 0.13), 0.02), at: (0, 0.02, 0.25)),
+        (skin: 1, shape: Box((0.26, 0.23, 0.05), 0.04), at: (0, 0.04, 0.42)),
+        (skin: 0, shape: Box((0.06, 0.26, 0.2), 0.03), at: (0.35, 0.02, 0.38), mirror: true),
+        (skin: 0, shape: Ball(0.09), at: (0.35, 0.24, 0.62), mirror: true),
+        (skin: 0, shape: Ball(0.08), at: (0.33, -0.22, 1.24), mirror: true),
+        (skin: 2, shape: Egg((0.09, 0.05, 0.1)), at: (0, -0.15, 1.18)),
+        (bone: "glint", skin: 3, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 3, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 12, tracks: [
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.5, (1.2, 1.2, 1.2)), (0.65, (0.96, 0.96, 0.96)), (0.75, (0, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)

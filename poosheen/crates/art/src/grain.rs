@@ -15,9 +15,10 @@ pub struct Relief {
 
 /// Middles are the same every so many cells, far enough apart not to be seen.
 const AROUND: usize = 16;
+const CELLS: usize = AROUND * AROUND * AROUND;
 
 /// Where the middle of each cell is, and a number for it. Looked up millions of times.
-static MIDDLES: LazyLock<Vec<(V3, u32)>> = LazyLock::new(|| {
+static MIDDLES: LazyLock<Box<[(V3, u32); CELLS]>> = LazyLock::new(|| {
     let n = AROUND as i32;
     (0..n * n * n)
         .map(|i| {
@@ -26,25 +27,39 @@ static MIDDLES: LazyLock<Vec<(V3, u32)>> = LazyLock::new(|| {
                 std::array::from_fn(|k| 0.5 + ((h >> (8 * k) & 255) as f32 / 255.0 - 0.5) * 0.6);
             (at, h >> 7)
         })
-        .collect()
+        .collect::<Vec<_>>()
+        .try_into()
+        .unwrap()
 });
+
+/// Rounded down. The usual way calls a library on processors taken at their least, millions of times.
+fn floor(v: f32) -> i32 {
+    let i = v as i32;
+    i - i32::from(v < i as f32)
+}
+
+/// A corner of the eight cells around a point, and the middle in it.
+#[inline(always)]
+fn middle(middles: &[(V3, u32); CELLS], base: [i32; 3], i: i32, p: V3) -> (f32, V3, u32) {
+    let c = [
+        base[0] + (i & 1),
+        base[1] + (i >> 1 & 1),
+        base[2] + (i >> 2),
+    ];
+    let [x, y, z] = c.map(|v| v as usize % AROUND);
+    let (at, h) = middles[(z * AROUND + y) * AROUND + x];
+    let off: V3 = std::array::from_fn(|k| c[k] as f32 + at[k] - p[k]);
+    (off[0] * off[0] + off[1] * off[1] + off[2] * off[2], off, h)
+}
 
 /// The nearest of the scattered middles around `p`, and what is left of the way to the second nearest.
 /// `p` counts in cells.
 fn scattered(p: V3) -> (f32, f32, u32, V3) {
     let middles = &**MIDDLES;
-    let base = p.map(|v| (v - 0.5).floor() as i32);
+    let base = p.map(|v| floor(v - 0.5));
     let (mut near, mut second, mut id, mut to) = (9.0f32, 9.0f32, 0, [0.0; 3]);
     for i in 0..8 {
-        let c = [
-            base[0] + (i & 1),
-            base[1] + (i >> 1 & 1),
-            base[2] + (i >> 2),
-        ];
-        let [x, y, z] = c.map(|v| v.rem_euclid(AROUND as i32) as usize);
-        let (at, h) = middles[(z * AROUND + y) * AROUND + x];
-        let off: V3 = std::array::from_fn(|k| c[k] as f32 + at[k] - p[k]);
-        let d = off[0] * off[0] + off[1] * off[1] + off[2] * off[2];
+        let (d, off, h) = middle(middles, base, i, p);
         if d < near {
             (second, near, id, to) = (near, d, h, off);
         } else {
@@ -66,7 +81,13 @@ pub fn stands_out(grain: Option<Grain>) -> f32 {
 pub fn lift(grain: Option<Grain>, p: V3) -> f32 {
     match grain {
         Some(Grain::Leaves(size)) => {
-            let (near, ..) = scattered(p.map(|v| v / size));
+            let p = p.map(|v| v / size);
+            let base = p.map(|v| floor(v - 0.5));
+            let middles = &**MIDDLES;
+            // Only how near the nearest is.
+            let near = (0..8)
+                .fold(9.0f32, |n, i| n.min(middle(middles, base, i, p).0))
+                .sqrt();
             size * 0.42 * (1.0 - near * near * 1.6).max(0.0)
         }
         _ => 0.0,

@@ -141,6 +141,7 @@ impl Stock {
             step,
             lean: [0.0; 2],
             rise: 0.0,
+            glow: 0.0,
         }
     }
 

@@ -6,13 +6,18 @@ use content::model::{Clip, Motion, Track, V3};
 use core_::geom::Dir8;
 use std::f32::consts::TAU;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Joint {
     pub at: V3,
     pub turn: Mat,
     pub scale: V3,
     /// Nothing of it is drawn farther along its x than this.
     pub ends: Option<f32>,
+}
+
+/// Fine enough not to be seen, and coarse enough that a pose a sway comes back to is the very same one.
+fn grid(v: V3) -> V3 {
+    v.map(|c| (c * 65536.0 + 0.5).floor() / 65536.0)
 }
 
 /// The picture plane: how many pixels to a tile of the model, its size included, and how much of the
@@ -106,6 +111,11 @@ fn joints(model: &Model, clip: Option<(&Clip, f32, Camera)>, view: Dir8) -> Vec<
         3 => -0.6,
         _ => 0.0,
     } * -eighths.signum() as f32;
+    let moved: Vec<(usize, &Track)> = clip.map_or_else(Vec::new, |(c, ..)| {
+        // What moves a bone that is not there, such as a link's when nothing is linked, moves nothing.
+        let tracks = c.tracks.iter().map(|k| (bone(model, &k.bone), k));
+        tracks.filter(|(i, k)| *i > 0 || k.bone == "root").collect()
+    });
     let mut out = Vec::with_capacity(model.bones.len() + 1);
     for i in 0..=model.bones.len() {
         let rest = i.checked_sub(1).map(|i| &model.bones[i]);
@@ -114,7 +124,7 @@ fn joints(model: &Model, clip: Option<(&Clip, f32, Camera)>, view: Dir8) -> Vec<
             rest.map_or((zero, zero, zero), |b| (b.at, b.turn, b.swell));
         let mut tread = zero;
         if let Some((clip, t, _)) = clip {
-            for track in clip.tracks.iter().filter(|k| bone(model, &k.bone) == i) {
+            for (_, track) in moved.iter().filter(|k| k.0 == i) {
                 let v = value(track, clip.once, t);
                 match track.of {
                     Motion::Move => at = add(at, v),
@@ -168,6 +178,9 @@ pub fn pose(model: &Model, clip: &Clip, t: f32, view: Dir8, camera: Camera) -> V
         let [dx, dy] = went.map(|d| (d * camera.px + 0.501).floor() / camera.px - d);
         j.at[0] += dx;
         j.at[2] -= dy;
+        j.at = grid(j.at);
+        j.scale = grid(j.scale);
+        j.turn = Mat(j.turn.0.map(grid));
     }
     now
 }

@@ -1,0 +1,24 @@
+(
+    name: "A small inn",
+    about: "Three beds and a stove.",
+    tags: [],
+    of: ["inn"],
+    why: [Trade, Home, Refuge],
+    weight: 0.6,
+    turns_on: Nothing,
+    steps: [
+        Cut("way"),
+        Mark("in", ["tavern"]),
+        Mark("end", ["guest"]),
+        Join(from: "in", to: "end"),
+        Add("b", ["guest"]),
+        Join(from: "in", to: "b"),
+    ],
+    beats: [
+        (word: "tavern", says: "the keeper sits here"),
+        (word: "guest", says: "a bed for the night"),
+    ],
+    parts: [],
+    grounds: [],
+    foes: [],
+)
