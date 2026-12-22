@@ -1,0 +1,604 @@
+//! The areas themselves.
+
+use super::thing;
+use crate::looks::span_thing;
+use content::Content;
+use core_::{Area, AreaKind, Cell, Dir8, Form, Placed, Point, Rng, Tri};
+use tiles::sketch::{cell, fill, octagon, raise};
+
+pub struct Sketch<'a> {
+    content: &'a Content,
+    rng: Rng,
+}
+
+type Corners = Vec<(i32, i32)>;
+
+fn back(mut p: Corners) -> Corners {
+    p.reverse();
+    p
+}
+
+impl<'a> Sketch<'a> {
+    pub const fn new(content: &'a Content, rng: Rng) -> Self {
+        Self { content, rng }
+    }
+
+    fn m(&self, name: &str) -> u16 {
+        self.content.materials.find(name).map_or(0, |r| r.index)
+    }
+
+    fn floor(&self, name: &str, level: i8) -> Cell {
+        cell(Form::Floor, level, self.m(name))
+    }
+
+    fn liquid(&self, name: &str, depth: u8, level: i8) -> Cell {
+        cell(Form::Liquid { depth }, level, self.m(name))
+    }
+
+    /// Stands at the level of the ground there.
+    fn put(&mut self, a: &mut Area, name: &str, x: i32, y: i32) {
+        self.put_facing(a, name, x, y, Dir8::S);
+    }
+
+    fn put_facing(&mut self, a: &mut Area, name: &str, x: i32, y: i32, facing: Dir8) {
+        let Some(kind) = self.content.things.find(name) else {
+            return;
+        };
+        let level = a.cell(Point::new(x, y), Tri::S).map_or(0, |c| c.level);
+        let seed = self.rng.next_u64();
+        a.things.push(Placed {
+            facing,
+            ..thing(kind.index, x, y, level, seed)
+        });
+    }
+
+    fn row(&mut self, a: &mut Area, name: &str, xs: std::ops::Range<i32>, y: i32) {
+        for x in xs {
+            self.put(a, name, x, y);
+        }
+    }
+
+    fn span(&self, a: &mut Area, name: &str, at: (i32, i32), facing: Dir8, span: (u16, u16)) {
+        if let Some(t) = span_thing(self.content, name) {
+            let level = a
+                .cell(Point::new(at.0, at.1), Tri::S)
+                .map_or(0, |c| c.level);
+            a.things.push(Placed {
+                facing,
+                span,
+                ..thing(t, at.0, at.1, level, 0)
+            });
+        }
+    }
+
+    /// Water straight south through whatever is there: down walls it falls.
+    fn stream(&self, a: &mut Area, xs: std::ops::Range<i32>, ys: std::ops::Range<i32>, of: &str) {
+        let m = self.m(of);
+        if a.flow.is_empty() {
+            a.flow = vec![None; (a.w * a.h) as usize];
+        }
+        for y in ys {
+            for x in xs.clone() {
+                let i = a.index(Point::new(x, y));
+                for c in &mut a.tiles[i].cells {
+                    *c = match c.form {
+                        Form::Wall { row, .. } => {
+                            let flow = Dir8::S;
+                            cell(Form::Fall { flow, row }, c.level, m)
+                        }
+                        _ => cell(Form::Liquid { depth: 1 }, c.level, m),
+                    };
+                }
+                a.flow[i] = Some(Dir8::S);
+            }
+        }
+    }
+
+    /// Scatters things that live on a ground, away from everything that is there already.
+    fn scatter(&mut self, a: &mut Area, on: &str, names: &[(&str, f64)], share: f64) {
+        let ground = self.m(on);
+        let mut taken: Vec<Point> = a.things.iter().map(|t| t.at).collect();
+        for y in 1..a.h - 1 {
+            for x in 1..a.w - 1 {
+                let p = Point::new(x, y);
+                let fits = |q: Point| {
+                    a.tile(q)
+                        .and_then(core_::Tile::whole)
+                        .is_some_and(|c| c.form == Form::Floor && c.material == ground)
+                };
+                if !fits(p) || !fits(Point::new(x, y + 1)) || !self.rng.chance(share) {
+                    continue;
+                }
+                let near = |t: &Point| (t.x - x).abs() < 2 && (-1..=1).contains(&(t.y - y));
+                if taken.iter().any(near) {
+                    continue;
+                }
+                let Some(i) = self.rng.weighted(names.iter().map(|n| n.1)) else {
+                    continue;
+                };
+                self.put(a, names[i].0, x, y);
+                taken.push(p);
+            }
+        }
+    }
+
+    /// Walls with a flat roof, a door and windows. `x`, `y` is where its front left corner stands.
+    fn house(&mut self, a: &mut Area, x: i32, y: i32, wide: i32, wall: &str, roof: &str) {
+        let toe = octagon(x, y - 6, wide, 6, 1);
+        raise(a, &toe, 0, self.m(wall), self.m(roof));
+        let middle = x + wide / 2;
+        self.put(a, "house-door", middle, y - 1);
+        self.put(a, "window", x + 1, y - 1);
+        self.put(a, "window", x + wide - 2, y - 1);
+    }
+}
+
+fn blank(name: &str, kind: AreaKind, w: i32, h: i32, c: Cell) -> Area {
+    let mut a = Area::new(name, kind, w, h);
+    fill(&mut a, &octagon(0, 0, w, h, 0), c);
+    a
+}
+
+/// Things sorted for good, none twice on one tile unless it is set into a wall.
+fn done(mut a: Area) -> Area {
+    a.things.sort_by_key(|t| (t.at.y, t.at.x));
+    a
+}
+
+/// The valley, the door in its cliff, and the hole in its hill.
+pub fn valley(mut s: Sketch) -> (Area, Point, Point) {
+    let mut a = blank("Valley", AreaKind::Surface, 96, 80, s.floor("grass", 0));
+    let (rock, grass) = (s.m("rock"), s.m("grass"));
+    // The high land in the north, with a hill on it.
+    let edge = vec![
+        (-20, -20),
+        (120, -20),
+        (120, 18),
+        (70, 18),
+        (66, 22),
+        (54, 22),
+        (50, 18),
+        (28, 18),
+        (22, 24),
+        (-20, 24),
+    ];
+    raise(&mut a, &edge, 0, rock, grass);
+    raise(
+        &mut a,
+        &octagon(4, 4, 15, 12, 3),
+        1,
+        s.m("mossy_rock"),
+        s.m("forest_floor"),
+    );
+    // Snow in the north-east.
+    fill(&mut a, &octagon(72, -4, 30, 17, 4), s.floor("snow", 1));
+    raise(
+        &mut a,
+        &octagon(80, 0, 14, 10, 3),
+        1,
+        s.m("snow"),
+        s.m("snow"),
+    );
+    // The river, down the cliff, under the bridges and into the sea.
+    s.stream(&mut a, 38..42, 0..60, "water");
+    // The sea in the south with its beach.
+    for (up, c) in [
+        (6, s.floor("sand", 0)),
+        (3, s.liquid("water", 1, 0)),
+        (1, s.liquid("water", 2, 0)),
+        (-2, s.liquid("water", 3, 0)),
+        (-6, s.liquid("water", 4, 0)),
+    ] {
+        let y = 62 - up;
+        let shore = [
+            (-20, y + 4),
+            (10, y + 4),
+            (14, y),
+            (44, y),
+            (48, y + 4),
+            (70, y + 4),
+            (76, y - 2),
+            (120, y - 2),
+            (120, 110),
+            (-20, 110),
+        ];
+        fill(&mut a, &shore, c);
+    }
+    s.stream(&mut a, 38..42, 52..60, "water");
+    // Dry land in the east.
+    fill(&mut a, &octagon(74, 26, 40, 24, 6), s.floor("badlands", 0));
+    raise(
+        &mut a,
+        &octagon(80, 28, 13, 11, 3),
+        0,
+        s.m("badlands"),
+        s.m("badlands"),
+    );
+    // A wood in the west, and a pond.
+    fill(
+        &mut a,
+        &octagon(-4, 28, 18, 22, 5),
+        s.floor("forest_floor", 0),
+    );
+    fill(&mut a, &octagon(52, 44, 9, 6, 2), s.liquid("water", 1, 0));
+    // Paths.
+    let path = s.floor("dirt", 0);
+    fill(&mut a, &octagon(16, 37, 54, 2, 0), path);
+    fill(&mut a, &octagon(25, 20, 2, 18, 0), path);
+    fill(&mut a, &octagon(28, 39, 2, 16, 0), path);
+    fill(&mut a, &octagon(60, 24, 2, 13, 0), path);
+    fill(&mut a, &octagon(26, 34, 9, 7, 2), s.floor("plaza", 0));
+    s.stream(&mut a, 38..42, 36..40, "water");
+    // Again, for the path was laid over its foot.
+    raise(&mut a, &edge, 0, rock, grass);
+    raise(
+        &mut a,
+        &octagon(4, 4, 15, 12, 3),
+        1,
+        s.m("mossy_rock"),
+        s.m("forest_floor"),
+    );
+    fill(&mut a, &octagon(72, -4, 30, 17, 4), s.floor("snow", 1));
+    raise(
+        &mut a,
+        &octagon(80, 0, 14, 10, 3),
+        1,
+        s.m("snow"),
+        s.m("snow"),
+    );
+    s.stream(&mut a, 38..42, 0..24, "water");
+
+    s.span(&mut a, "stairs", (31, 16), Dir8::S, (2, 2));
+    s.span(&mut a, "stone_bridge", (38, 37), Dir8::E, (4, 2));
+    s.span(&mut a, "plank_bridge", (38, 27), Dir8::E, (4, 1));
+    s.span(&mut a, "log_bridge", (38, 10), Dir8::E, (4, 1));
+    s.span(&mut a, "dock", (18, 59), Dir8::S, (2, 6));
+
+    let door = Point::new(60, 21);
+    s.put(&mut a, "boss-door", door.x - 1, door.y);
+    for x in [57, 64] {
+        s.put(&mut a, "torch", x, 23);
+    }
+    let hole = Point::new(86, 38);
+    s.put(&mut a, "locked-door", hole.x, hole.y);
+    s.put(&mut a, "torch", hole.x + 2, hole.y + 1);
+
+    // The village.
+    s.house(&mut a, 15, 34, 6, "castle", "planks");
+    s.house(&mut a, 44, 35, 7, "plaza", "planks");
+    s.put(&mut a, "well", 30, 36);
+    s.put(&mut a, "statue", 27, 35);
+    s.put(&mut a, "market-stall", 32, 42);
+    s.put(&mut a, "shop-stand", 35, 42);
+    s.put(&mut a, "sign", 24, 40);
+    s.put(&mut a, "haystack", 21, 42);
+    s.put(&mut a, "campfire", 22, 46);
+    for (n, x, y) in [
+        ("barrel", 22, 34),
+        ("barrel", 23, 34),
+        ("crate", 22, 35),
+        ("pot", 14, 34),
+        ("pot", 51, 35),
+        ("crate", 43, 35),
+        ("chest", 63, 26),
+        ("banner", 34, 34),
+        ("block", 56, 25),
+    ] {
+        s.put(&mut a, n, x, y);
+    }
+    s.row(&mut a, "fence", 15..21, 45);
+    s.row(&mut a, "fence", 15..21, 49);
+    for y in 46..49 {
+        s.put(&mut a, "fence", 15, y);
+    }
+    s.row(&mut a, "hedge", 44..50, 41);
+    s.row(&mut a, "low-wall", 26..29, 43);
+    for (x, y) in [
+        (25, 36),
+        (36, 36),
+        (36, 39),
+        (43, 36),
+        (52, 39),
+        (24, 31),
+        (33, 47),
+    ] {
+        s.put(&mut a, "torch", x, y);
+    }
+    s.put_facing(&mut a, "poosheen", 31, 39, Dir8::S);
+    for (n, x, y, d) in [
+        ("bober", 29, 38, Dir8::SE),
+        ("toud", 23, 47, Dir8::S),
+        ("monke", 33, 43, Dir8::S),
+        ("bober", 21, 47, Dir8::E),
+        ("poosheen", 40, 37, Dir8::E),
+        ("poosheen", 27, 38, Dir8::E),
+        ("tutel", 25, 60, Dir8::W),
+        ("tutel", 47, 38, Dir8::W),
+        ("poosheen", 19, 62, Dir8::S),
+        ("monke", 58, 25, Dir8::S),
+    ] {
+        s.put_facing(&mut a, n, x, y, d);
+    }
+    s.put(&mut a, "boat", 21, 65);
+    s.put(&mut a, "driftwood", 32, 58);
+    for (x, y) in [(53, 46), (55, 47), (57, 45), (58, 47)] {
+        s.put(&mut a, "lily-pad", x, y);
+    }
+    s.scatter(
+        &mut a,
+        "forest_floor",
+        &[
+            ("tree", 5.0),
+            ("pine", 5.0),
+            ("mushroom", 2.0),
+            ("bush", 1.0),
+            ("dead-tree", 0.7),
+        ],
+        0.4,
+    );
+    s.scatter(
+        &mut a,
+        "grass",
+        &[
+            ("tree", 3.0),
+            ("flowers", 4.0),
+            ("bush", 2.0),
+            ("rock", 1.0),
+            ("launch-flower", 0.3),
+            ("reeds", 0.4),
+        ],
+        0.075,
+    );
+    s.scatter(
+        &mut a,
+        "snow",
+        &[("snow-pine", 5.0), ("snow-bush", 2.0), ("ice-block", 1.0)],
+        0.16,
+    );
+    s.scatter(
+        &mut a,
+        "badlands",
+        &[
+            ("cactus", 4.0),
+            ("rock", 2.0),
+            ("bomb-flower", 1.0),
+            ("dead-tree", 1.0),
+        ],
+        0.1,
+    );
+    s.scatter(
+        &mut a,
+        "sand",
+        &[
+            ("palm", 5.0),
+            ("shell", 3.0),
+            ("driftwood", 1.0),
+            ("rock", 1.0),
+        ],
+        0.12,
+    );
+    (done(a), door, hole)
+}
+
+pub fn sky(mut s: Sketch) -> (Area, Point) {
+    let mut a = Area::new("Islands in the sky", AreaKind::Surface, 48, 34);
+    let up = |p: Corners| -> Corners { p.into_iter().map(|(x, y)| (x + 3, y + 3)).collect() };
+    fill(&mut a, &up(octagon(2, 2, 13, 9, 3)), s.floor("grass", 0));
+    fill(&mut a, &up(octagon(6, 4, 5, 4, 1)), s.liquid("cloud", 1, 0));
+    fill(&mut a, &up(octagon(20, 1, 14, 8, 2)), s.floor("meadow", 0));
+    raise(
+        &mut a,
+        &up(octagon(24, 2, 7, 6, 1)),
+        0,
+        s.m("rock"),
+        s.m("meadow"),
+    );
+    let ruin = [(5, 17), (16, 17), (16, 21), (12, 21), (12, 23), (5, 23)];
+    fill(&mut a, &up(ruin.to_vec()), s.floor("plaza", 0));
+    fill(&mut a, &up(octagon(22, 14, 12, 8, 2)), s.floor("snow", 0));
+    fill(
+        &mut a,
+        &up(octagon(26, 17, 3, 5, 0)),
+        s.liquid("water", 1, 0),
+    );
+    s.span(&mut a, "rope_bridge", (18, 8), Dir8::E, (5, 1));
+    s.span(&mut a, "rock_bridge", (19, 21), Dir8::E, (6, 1));
+    s.span(&mut a, "rope_bridge", (11, 14), Dir8::S, (1, 6));
+    for (n, x, y) in [
+        ("statue", 9, 21),
+        ("torch", 16, 21),
+        ("torch", 16, 7),
+        ("crystal-cluster", 13, 24),
+        ("chest", 30, 6),
+        ("turbo-flower", 24, 10),
+        ("tree", 6, 9),
+        ("crystal-cluster", 34, 20),
+        ("light-pedestal", 15, 22),
+    ] {
+        s.put(&mut a, n, x, y);
+    }
+    s.put_facing(&mut a, "poosheen", 20, 8, Dir8::E);
+    s.put_facing(&mut a, "toud", 12, 22, Dir8::S);
+    s.scatter(
+        &mut a,
+        "grass",
+        &[("tree", 2.0), ("flowers", 3.0), ("launch-flower", 1.0)],
+        0.16,
+    );
+    s.scatter(
+        &mut a,
+        "meadow",
+        &[("flowers", 3.0), ("bush", 1.0), ("tree", 1.0)],
+        0.2,
+    );
+    s.scatter(
+        &mut a,
+        "snow",
+        &[("snow-pine", 2.0), ("snow-bush", 1.0)],
+        0.2,
+    );
+    (done(a), Point::new(12, 21))
+}
+
+fn room(s: &Sketch, a: &mut Area, toe: &[(i32, i32)], wall: &str, floor: &str) {
+    raise(a, &back(toe.to_vec()), 0, s.m(wall), s.m(floor));
+}
+
+pub fn dungeon(mut s: Sketch) -> (Area, Point) {
+    let mut a = Area::new("Dungeon", AreaKind::Built, 44, 24);
+    a.dim = Some(0.4);
+    room(
+        &s,
+        &mut a,
+        &octagon(4, 4, 12, 9, 0),
+        "calm_tiles",
+        "calm_tiles",
+    );
+    fill(&mut a, &octagon(8, 7, 4, 3, 0), s.liquid("water", 1, 0));
+    let ell = [(20, 4), (39, 4), (39, 10), (28, 10), (28, 18), (20, 18)];
+    room(&s, &mut a, &ell, "fierce_tiles", "fierce_tiles");
+    fill(&mut a, &octagon(22, 11, 4, 4, 1), Cell::default());
+    fill(&mut a, &octagon(31, 6, 5, 2, 0), s.liquid("lava", 1, 0));
+    room(
+        &s,
+        &mut a,
+        &octagon(32, 14, 9, 7, 2),
+        "old_tiles",
+        "old_tiles",
+    );
+    room(&s, &mut a, &octagon(4, 17, 11, 4, 0), "castle", "planks");
+    // The way in, and ways that go on.
+    s.put(&mut a, "locked-door", 9, 3);
+    s.put(&mut a, "boss-door", 23, 3);
+    s.put(&mut a, "house-door", 9, 16);
+    s.put(&mut a, "locked-door", 36, 13);
+    for (n, x, y) in [
+        ("torch", 6, 4),
+        ("torch", 13, 4),
+        ("block", 6, 10),
+        ("floor-button", 13, 10),
+        ("pot", 4, 4),
+        ("pot", 5, 4),
+        ("pot", 15, 12),
+        ("chest", 13, 7),
+        ("torch", 21, 5),
+        ("torch", 26, 5),
+        ("crystal-switch", 29, 5),
+        ("eye-target", 37, 5),
+        ("statue", 20, 9),
+        ("statue", 27, 9),
+        ("bomb", 21, 16),
+        ("small-key", 26, 16),
+        ("light-pedestal", 36, 17),
+        ("torch", 34, 15),
+        ("torch", 39, 15),
+        ("chest", 36, 19),
+        ("bed", 5, 17),
+        ("table", 11, 18),
+        ("chair", 10, 18),
+        ("stove", 13, 17),
+        ("shelf", 7, 17),
+        ("rug", 8, 19),
+        ("lantern", 12, 19),
+        ("barrel", 4, 20),
+    ] {
+        s.put(&mut a, n, x, y);
+    }
+    s.put_facing(&mut a, "poosheen", 10, 11, Dir8::S);
+    s.put_facing(&mut a, "bober", 9, 18, Dir8::E);
+    s.put_facing(&mut a, "poosheen", 25, 8, Dir8::SW);
+    (done(a), Point::new(9, 4))
+}
+
+pub fn cave(mut s: Sketch) -> (Area, Point) {
+    let mut a = Area::new("Crystal cave", AreaKind::Cave, 34, 26);
+    a.dim = Some(0.42);
+    let hall = [
+        (7, 5),
+        (24, 5),
+        (28, 9),
+        (28, 15),
+        (26, 17),
+        (22, 17),
+        (20, 19),
+        (20, 20),
+        (18, 22),
+        (9, 22),
+        (5, 18),
+        (5, 7),
+    ];
+    room(&s, &mut a, &hall, "cave_floor", "cave_floor");
+    fill(&mut a, &octagon(9, 14, 7, 6, 2), s.liquid("water", 1, 0));
+    raise(
+        &mut a,
+        &octagon(15, 7, 9, 7, 2),
+        0,
+        s.m("crystal"),
+        s.m("crystal"),
+    );
+    s.put(&mut a, "locked-door", 9, 4);
+    for (n, x, y) in [
+        ("torch", 8, 6),
+        ("torch", 25, 13),
+        ("campfire", 17, 18),
+        ("crystal-cluster", 7, 12),
+        ("crystal-cluster", 18, 9),
+        ("crystal-cluster", 26, 9),
+        ("stalagmite", 6, 9),
+        ("stalagmite", 12, 6),
+        ("stalagmite", 23, 15),
+        ("stalagmite", 8, 19),
+        ("chest", 20, 9),
+        ("rock", 13, 11),
+        ("mushroom", 6, 16),
+    ] {
+        s.put(&mut a, n, x, y);
+    }
+    s.put_facing(&mut a, "poosheen", 11, 9, Dir8::SE);
+    s.put_facing(&mut a, "toud", 16, 19, Dir8::S);
+    (done(a), Point::new(9, 5))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use content::Stands;
+
+    #[test]
+    fn things_stand_where_their_kind_does() {
+        let content = Content::embedded().unwrap();
+        let sketch = |k| Sketch::new(&content, Rng::new(1).nth(k));
+        let areas = [
+            valley(sketch(0)).0,
+            sky(sketch(1)).0,
+            dungeon(sketch(2)).0,
+            cave(sketch(3)).0,
+        ];
+        let mut wrong = Vec::new();
+        for a in &areas {
+            for t in &a.things {
+                if usize::from(t.thing) >= content.things.len() {
+                    continue;
+                }
+                let thing = &content.things[content::Ref::new(t.thing)];
+                let form = a.cell(t.at, Tri::S).map(|c| c.form);
+                let bridged = || a.things.iter().any(|s| s.span != (1, 1));
+                let fits = match thing.stands {
+                    Stands::Floor => {
+                        matches!(form, Some(Form::Floor)) || thing.actor.is_some() && bridged()
+                    }
+                    Stands::Liquid => matches!(form, Some(Form::Liquid { .. })),
+                    Stands::Wall => matches!(form, Some(Form::Wall { .. })),
+                    Stands::Across | Stands::Up => true,
+                };
+                if !fits {
+                    wrong.push(format!(
+                        "{} at {:?} in {}: {form:?}",
+                        thing.name, t.at, a.name
+                    ));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+}

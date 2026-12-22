@@ -8,9 +8,11 @@
 
 mod defs;
 pub mod model;
+pub mod mood;
 
 pub use defs::*;
 pub use model::Model;
+pub use mood::{Mood, Particle};
 
 use serde::{Deserialize, Deserializer, de::DeserializeOwned, de::Error as _};
 use std::cell::RefCell;
@@ -284,6 +286,8 @@ kinds! {
     spans: Span,
     biomes: Biome,
     things: Thing,
+    particles: Particle,
+    moods: Mood,
     rules: Rule,
     twists: Twist,
 }
