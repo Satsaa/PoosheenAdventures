@@ -110,12 +110,20 @@ impl Bits {
     }
 
     /// Writes words `from` a window back: `words` of `h` rows beginning at (x, y) there to (x0, y0) here.
-    pub fn put(&mut self, from: &Self, (x, y): (usize, usize), (x0, y0): (usize, usize), words: usize, h: usize) {
+    pub fn put(
+        &mut self,
+        from: &Self,
+        (x, y): (usize, usize),
+        (x0, y0): (usize, usize),
+        words: usize,
+        h: usize,
+    ) {
         let last = self.last_word();
         for j in 0..h.min(self.h - y0) {
             for i in 0..words.min(self.row - x0) {
                 let mask = if x0 + i + 1 == self.row { last } else { !0 };
-                self.words[(y0 + j) * self.row + x0 + i] = from.words[(y + j) * from.row + x + i] & mask;
+                self.words[(y0 + j) * self.row + x0 + i] =
+                    from.words[(y + j) * from.row + x + i] & mask;
             }
         }
     }
@@ -222,14 +230,6 @@ impl Bits {
         self.octagon(o, true).octagon(o, false)
     }
 
-    /// Grown by a square of `r` corners each way.
-    pub fn grow(&self, r: usize) -> Self {
-        let b = self.clone().sweep((1, 0), 2 * r, true).sweep((0, 1), 2 * r, true);
-        let mut out = Self::new(self.w, self.h);
-        out.or_moved(&b, -(r as i32), -(r as i32));
-        out
-    }
-
     /// Shrunk by a square of `r` corners each way; the frame counts as outside.
     pub fn shrink(&self, r: usize) -> Self {
         let mut out = self.clone();
@@ -270,9 +270,7 @@ impl Bits {
         if n < 3 {
             return 0;
         }
-        (0..4)
-            .map(|k| u8::from(c[k] && c[(k + 1) % 4]) << k)
-            .sum()
+        (0..4).map(|k| u8::from(c[k] && c[(k + 1) % 4]) << k).sum()
     }
 
     /// The word covering `x..x + 64` of a row, `x` a multiple of 64 moved by -1, 0 or 1.
@@ -374,7 +372,9 @@ mod tests {
 
     #[test]
     fn opening_and_closing_round_corners() {
-        let square = Bits::from_fn(100, 70, |x, y| (60..80).contains(&x) && (10..40).contains(&y));
+        let square = Bits::from_fn(100, 70, |x, y| {
+            (60..80).contains(&x) && (10..40).contains(&y)
+        });
         assert_eq!(square.sharp().count(), 4);
         assert!(!square.open(Oct { h: 1, v: 1, d: 2 }).sharp().any());
         let d = disc(20);
@@ -384,8 +384,14 @@ mod tests {
 
     #[test]
     fn grow_undoes_shrink_on_big_shapes() {
-        let square = Bits::from_fn(100, 70, |x, y| (50..80).contains(&x) && (10..40).contains(&y));
-        assert!(square.shrink(3).grow(3) == square);
+        let square = Bits::from_fn(100, 70, |x, y| {
+            (50..80).contains(&x) && (10..40).contains(&y)
+        });
+        let around = Oct { h: 6, v: 6, d: 0 };
+        assert_eq!(
+            square.shrink(3).octagon(around, true).count(),
+            square.count()
+        );
         assert_eq!(square.shrink(3).count(), 24 * 24);
         assert!(square.less(&WALL).plus(&WALL).count() < square.count());
     }

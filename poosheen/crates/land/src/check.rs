@@ -54,7 +54,11 @@ pub struct Breach {
 
 impl fmt::Display for Breach {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{:?} at {},{}: {}", self.rule, self.at.x, self.at.y, self.what)
+        write!(
+            f,
+            "{:?} at {},{}: {}",
+            self.rule, self.at.x, self.at.y, self.what
+        )
     }
 }
 
@@ -73,7 +77,9 @@ const AROUND: [(i32, i32, Tri); 8] = [
 /// First of the triangles in the shape and how many follow, when they are all in one run.
 /// `Err` when there are several runs, `Ok(None)` when all or none are in.
 fn run(inside: [bool; 8]) -> Result<Option<(usize, usize)>, ()> {
-    let starts: Vec<usize> = (0..8).filter(|i| inside[*i] && !inside[(i + 7) % 8]).collect();
+    let starts: Vec<usize> = (0..8)
+        .filter(|i| inside[*i] && !inside[(i + 7) % 8])
+        .collect();
     match starts[..] {
         [] => Ok(None),
         [s] => Ok(Some((s, inside.iter().filter(|b| **b).count()))),
@@ -103,7 +109,11 @@ fn crest(p: Point, a: Dir8, b: Dir8) -> Option<Point> {
     let det = a0 * b1 - a1 * b0;
     if det == 0 {
         let (nx, ny) = a.delta();
-        return Some(if ny == 0 { Point::new(p.x - nx * depth(a), p.y) } else { Point::new(p.x, p.y - ny * depth(a)) });
+        return Some(if ny == 0 {
+            Point::new(p.x - nx * depth(a), p.y)
+        } else {
+            Point::new(p.x, p.y - ny * depth(a))
+        });
     }
     let (x, y) = (a2 * b1 - a1 * b2, a0 * b2 - a2 * b0);
     (x % det == 0 && y % det == 0).then(|| Point::new(x / det, y / det))
@@ -132,7 +142,10 @@ struct Checker<'a> {
 /// Everything about a surface that breaks a rule of the terrain, with its place. Wall geometry and
 /// water are checked for [`AreaKind::Surface`] only.
 pub fn check(area: &Area) -> Vec<Breach> {
-    let mut c = Checker { a: area, out: Vec::new() };
+    let mut c = Checker {
+        a: area,
+        out: Vec::new(),
+    };
     if area.kind == AreaKind::Surface {
         c.corners();
         c.middles();
@@ -150,7 +163,11 @@ pub fn check(area: &Area) -> Vec<Breach> {
 
 impl Checker<'_> {
     fn say(&mut self, rule: Rule, at: Point, what: impl Into<String>) {
-        self.out.push(Breach { rule, at, what: what.into() });
+        self.out.push(Breach {
+            rule,
+            at,
+            what: what.into(),
+        });
     }
 
     fn cells(&self, x: i32, y: i32) -> Option<[Cell; 8]> {
@@ -158,7 +175,9 @@ impl Checker<'_> {
         if x < 1 || y < 1 || x >= self.a.w || y >= self.a.h {
             return None;
         }
-        Some(AROUND.map(|(dx, dy, t)| self.a.tiles[self.a.index(Point::new(x + dx, y + dy))].cells[t as usize]))
+        Some(AROUND.map(|(dx, dy, t)| {
+            self.a.tiles[self.a.index(Point::new(x + dx, y + dy))].cells[t as usize]
+        }))
     }
 
     fn corners(&mut self) {
@@ -166,12 +185,18 @@ impl Checker<'_> {
         for y in 1..self.a.h {
             for x in 1..self.a.w {
                 let p = Point::new(x, y);
-                let Some(cells) = self.cells(x, y) else { continue };
+                let Some(cells) = self.cells(x, y) else {
+                    continue;
+                };
                 if cells.iter().all(|c| *c == cells[0]) && !climbs(cells[0]) {
                     continue;
                 }
                 let low = cells.iter().map(|c| c.level).min().unwrap_or(0);
-                let high = cells.iter().map(|c| c.level + i8::from(climbs(*c))).max().unwrap_or(0);
+                let high = cells
+                    .iter()
+                    .map(|c| c.level + i8::from(climbs(*c)))
+                    .max()
+                    .unwrap_or(0);
                 for level in low..high {
                     self.wall_corner(p, level, cells, &mut covered);
                 }
@@ -187,12 +212,23 @@ impl Checker<'_> {
                 match (c.form, found) {
                     (Form::Wall { face, row }, Some((l, f, r))) => {
                         if (l, f, r) != (c.level, face, row) {
-                            self.say(Rule::Facing, p, format!("{face:?} row {row} level {} should be {f:?} row {r} level {l}", c.level));
+                            self.say(
+                                Rule::Facing,
+                                p,
+                                format!(
+                                    "{face:?} row {row} level {} should be {f:?} row {r} level {l}",
+                                    c.level
+                                ),
+                            );
                         }
                     }
                     (Form::Fall { row, .. }, Some((l, _, r))) => {
                         if (l, r) != (c.level, row) {
-                            self.say(Rule::Facing, p, format!("fall in row {row} should be in {r}"));
+                            self.say(
+                                Rule::Facing,
+                                p,
+                                format!("fall in row {row} should be in {r}"),
+                            );
                         }
                     }
                     (Form::Wall { .. } | Form::Fall { .. }, None) => {
@@ -207,14 +243,31 @@ impl Checker<'_> {
         }
     }
 
-    fn wall_corner(&mut self, p: Point, level: i8, cells: [Cell; 8], covered: &mut HashMap<(Point, Tri), (i8, Dir8, u8)>) {
+    fn wall_corner(
+        &mut self,
+        p: Point,
+        level: i8,
+        cells: [Cell; 8],
+        covered: &mut HashMap<(Point, Tri), (i8, Dir8, u8)>,
+    ) {
         let toe = run(cells.map(|c| on(c, level)));
         let top = run(cells.map(|c| over(c, level)));
         for (what, line) in [("toe", toe), ("crest", top)] {
             match line {
-                Err(()) => self.say(Rule::Turn, p, format!("{what} of the wall on {level} touches itself")),
+                Err(()) => self.say(
+                    Rule::Turn,
+                    p,
+                    format!("{what} of the wall on {level} touches itself"),
+                ),
                 Ok(Some((_, n))) if !(3..=5).contains(&n) => {
-                    self.say(Rule::Turn, p, format!("{what} of the wall on {level} turns {}°", 45 * (n as i32 - 4).abs()));
+                    self.say(
+                        Rule::Turn,
+                        p,
+                        format!(
+                            "{what} of the wall on {level} turns {}°",
+                            45 * (n as i32 - 4).abs()
+                        ),
+                    );
                 }
                 _ => {}
             }
@@ -223,16 +276,32 @@ impl Checker<'_> {
         if let Some((a, b)) = edges(toe).filter(|(a, b)| a.apart(*b) <= 1) {
             let there = crest(p, a, b);
             let same = there.is_some_and(|q| {
-                let same_line = self.cells(q.x, q.y).map(|c| edges(run(c.map(|c| over(c, level)))));
+                let same_line = self
+                    .cells(q.x, q.y)
+                    .map(|c| edges(run(c.map(|c| over(c, level)))));
                 // A straight piece may meet the crest where that turns already.
-                same_line.is_none_or(|s| s.is_some_and(|(c, d)| if a == b { c == a || d == a } else { (c, d) == (a, b) }))
+                same_line.is_none_or(|s| {
+                    s.is_some_and(|(c, d)| {
+                        if a == b {
+                            c == a || d == a
+                        } else {
+                            (c, d) == (a, b)
+                        }
+                    })
+                })
             });
             if !same {
-                self.say(Rule::Wall, p, format!("no crest {a:?}-{b:?} above the toe on {level}"));
+                self.say(
+                    Rule::Wall,
+                    p,
+                    format!("no crest {a:?}-{b:?} above the toe on {level}"),
+                );
             } else if let Some(q) = there {
                 // The stretch from here to the next corner of the toe.
                 let ahead = p.step(b.turn(2));
-                let next = self.cells(ahead.x, ahead.y).and_then(|c| edges(run(c.map(|c| on(c, level)))));
+                let next = self
+                    .cells(ahead.x, ahead.y)
+                    .and_then(|c| edges(run(c.map(|c| on(c, level)))));
                 if let Some((_, e)) = next.filter(|(d, e)| *d == b && d.apart(*e) <= 1)
                     && let Some(r) = crest(ahead, b, e)
                 {
@@ -244,15 +313,26 @@ impl Checker<'_> {
             // And back: each corner of the crest has one of the toe.
             let foot = crest(Point::new(0, 0), a, b).map(|v| Point::new(p.x - v.x, p.y - v.y));
             let same = foot.is_some_and(|q| {
-                self.cells(q.x, q.y).is_none_or(|c| edges(run(c.map(|c| on(c, level)))) == Some((a, b)))
+                self.cells(q.x, q.y)
+                    .is_none_or(|c| edges(run(c.map(|c| on(c, level)))) == Some((a, b)))
             });
             if !same {
-                self.say(Rule::Wall, p, format!("no toe {a:?}-{b:?} below the crest over {level}"));
+                self.say(
+                    Rule::Wall,
+                    p,
+                    format!("no toe {a:?}-{b:?} below the crest over {level}"),
+                );
             }
         }
     }
 
-    fn cover(&mut self, quad: [Point; 4], face: Dir8, level: i8, covered: &mut HashMap<(Point, Tri), (i8, Dir8, u8)>) {
+    fn cover(
+        &mut self,
+        quad: [Point; 4],
+        face: Dir8,
+        level: i8,
+        covered: &mut HashMap<(Point, Tri), (i8, Dir8, u8)>,
+    ) {
         let xs = quad.map(|p| p.x);
         let ys = quad.map(|p| p.y);
         let (nx, ny) = face.delta();
@@ -270,7 +350,11 @@ impl Checker<'_> {
                     }
                     let row = ((line - nx * sx - ny * sy) / 6) as u8;
                     if let Some(old) = covered.insert((Point::new(x, y), t), (level, face, row)) {
-                        self.say(Rule::Wall, Point::new(x, y), format!("walls {old:?} and {face:?} on {level} overlap"));
+                        self.say(
+                            Rule::Wall,
+                            Point::new(x, y),
+                            format!("walls {old:?} and {face:?} on {level} overlap"),
+                        );
                     }
                 }
             }
@@ -285,7 +369,11 @@ impl Checker<'_> {
         match run(cells.map(wet)) {
             Err(()) => self.say(Rule::Turn, p, "water touches itself"),
             Ok(Some((_, n))) if !(3..=5).contains(&n) => {
-                self.say(Rule::Turn, p, format!("bank turns {}°", 45 * (n as i32 - 4).abs()));
+                self.say(
+                    Rule::Turn,
+                    p,
+                    format!("bank turns {}°", 45 * (n as i32 - 4).abs()),
+                );
             }
             _ => {}
         }
@@ -305,7 +393,11 @@ impl Checker<'_> {
                 n == 1 || n == 3 || (n == 2 && b[0] == b[2])
             };
             let levels: BTreeSet<i8> = c.iter().map(|c| c.level).collect();
-            if levels.iter().any(|l| bent(&|c| on(c, *l)) || bent(&|c| over(c, *l))) || (!c.iter().any(|c| climbs(*c)) && bent(&wet)) {
+            if levels
+                .iter()
+                .any(|l| bent(&|c| on(c, *l)) || bent(&|c| over(c, *l)))
+                || (!c.iter().any(|c| climbs(*c)) && bent(&wet))
+            {
                 self.say(Rule::Turn, p, "an edge turns inside the tile");
             }
         }
@@ -343,7 +435,11 @@ impl Checker<'_> {
 
     /// Triangles joined across sides wherever `same` says so, as a number for each and one member of
     /// each piece. Left out are those `keep` refuses.
-    fn pieces_by(&self, keep: impl Fn(usize) -> bool, same: impl Fn(usize, usize) -> bool) -> (Vec<u32>, Vec<usize>) {
+    fn pieces_by(
+        &self,
+        keep: impl Fn(usize) -> bool,
+        same: impl Fn(usize, usize) -> bool,
+    ) -> (Vec<u32>, Vec<usize>) {
         let n = self.a.tiles.len() * 4;
         let mut number = vec![u32::MAX; n];
         let mut first = Vec::new();
@@ -403,7 +499,11 @@ impl Checker<'_> {
         for (i, k) in first.iter().enumerate() {
             if !whole[i] && up[i] != down[i] {
                 let what = if up[i] { "basin" } else { "summit" };
-                found.push((Rule::Summit, self.at(*k).0, format!("{what} without a whole tile")));
+                found.push((
+                    Rule::Summit,
+                    self.at(*k).0,
+                    format!("{what} without a whole tile"),
+                ));
             }
         }
 
@@ -418,7 +518,8 @@ impl Checker<'_> {
                 foot[*n as usize] = foot[*n as usize].min(cell(k).level);
                 // What reaches the frame may go on beyond it.
                 let p = self.at(k).0;
-                out[*n as usize] |= p.x == 0 || p.y == 0 || p.x + 1 == self.a.w || p.y + 1 == self.a.h;
+                out[*n as usize] |=
+                    p.x == 0 || p.y == 0 || p.x + 1 == self.a.w || p.y + 1 == self.a.h;
             }
         }
         // The lowest water of a piece must be water that lies: three by three tiles somewhere.
@@ -443,9 +544,17 @@ impl Checker<'_> {
                 continue;
             }
             if size[i] < 16 {
-                found.push((Rule::Detached, self.at(*k).0, format!("{} triangles of water by themselves", size[i])));
+                found.push((
+                    Rule::Detached,
+                    self.at(*k).0,
+                    format!("{} triangles of water by themselves", size[i]),
+                ));
             } else if !lies[i] {
-                found.push((Rule::Detached, self.at(*k).0, "a river that ends nowhere".into()));
+                found.push((
+                    Rule::Detached,
+                    self.at(*k).0,
+                    "a river that ends nowhere".into(),
+                ));
             }
         }
         for (rule, at, what) in found {
@@ -460,8 +569,14 @@ impl Checker<'_> {
         let narrow = |c: &Self, bank: Point, across: Dir8| {
             let (dx, dy) = across.delta();
             (0..7).any(|i| {
-                let p = Point::new(bank.x + dx * i - i32::from(dx < 0), bank.y + dy * i - i32::from(dy < 0));
-                i > 0 && c.a.tile(p).is_some_and(|t| t.cells.iter().all(|c| !wet(*c)))
+                let p = Point::new(
+                    bank.x + dx * i - i32::from(dx < 0),
+                    bank.y + dy * i - i32::from(dy < 0),
+                );
+                i > 0
+                    && c.a
+                        .tile(p)
+                        .is_some_and(|t| t.cells.iter().all(|c| !wet(*c)))
             })
         };
         let line = |c: &Self, p: Point| {
@@ -474,7 +589,9 @@ impl Checker<'_> {
         for y in 1..self.a.h {
             for x in 1..self.a.w {
                 let mut p = Point::new(x, y);
-                let Some((a, b)) = line(self, p) else { continue };
+                let Some((a, b)) = line(self, p) else {
+                    continue;
+                };
                 if a == b {
                     continue;
                 }
@@ -483,7 +600,9 @@ impl Checker<'_> {
                 let mut face = b;
                 loop {
                     p = p.step(face.turn(2));
-                    let Some((_, next)) = line(self, p) else { break };
+                    let Some((_, next)) = line(self, p) else {
+                        break;
+                    };
                     let turn = (next as i32 - face as i32).rem_euclid(8);
                     if turn == 0 || turn == last {
                         break;
@@ -516,9 +635,14 @@ impl Checker<'_> {
         for (piece, k) in members.iter().zip(&first) {
             let at = self.at(*k).0;
             let c = cell(*k);
-            let Form::Fall { flow, .. } = c.form else { continue };
+            let Form::Fall { flow, .. } = c.form else {
+                continue;
+            };
             let mut wrong = |what: String| found.push((Rule::Fall, at, what));
-            if piece.iter().any(|k| !matches!(cell(*k).form, Form::Fall { flow: f, .. } if f == flow)) {
+            if piece
+                .iter()
+                .any(|k| !matches!(cell(*k).form, Form::Fall { flow: f, .. } if f == flow))
+            {
                 wrong("water falls in several directions".into());
                 continue;
             }
@@ -536,20 +660,37 @@ impl Checker<'_> {
                 let e = lanes.entry(lane(p)).or_insert((i32::MAX, i32::MIN));
                 *e = (e.0.min(along(p)), e.1.max(along(p)));
             }
-            let place = |l: i32, a: i32| if dx == 0 { Point::new(l, a * dy) } else { Point::new(a * dx, l) };
-            let (Some((left, _)), Some((right, _))) = (lanes.first_key_value(), lanes.last_key_value()) else { continue };
+            let place = |l: i32, a: i32| {
+                if dx == 0 {
+                    Point::new(l, a * dy)
+                } else {
+                    Point::new(a * dx, l)
+                }
+            };
+            let (Some((left, _)), Some((right, _))) =
+                (lanes.first_key_value(), lanes.last_key_value())
+            else {
+                continue;
+            };
             let (left, right) = (*left, *right);
             let wetness = |p: Point, level: i8| {
-                self.a.tile(p).is_some_and(|t| t.cells.iter().all(|c| match c.form {
-                    Form::Liquid { .. } => c.level == level,
-                    // Straight into or out of another fall.
-                    Form::Fall { flow: f, .. } => f == flow && (c.level == level || c.level + 1 == level),
-                    _ => false,
-                }))
+                self.a.tile(p).is_some_and(|t| {
+                    t.cells.iter().all(|c| match c.form {
+                        Form::Liquid { .. } => c.level == level,
+                        // Straight into or out of another fall.
+                        Form::Fall { flow: f, .. } => {
+                            f == flow && (c.level == level || c.level + 1 == level)
+                        }
+                        _ => false,
+                    })
+                })
             };
             for (l, (from, to)) in &lanes {
                 if !wetness(place(*l, from - 1), c.level + 1) {
-                    wrong(format!("lane {l} does not start in water on {}", c.level + 1));
+                    wrong(format!(
+                        "lane {l} does not start in water on {}",
+                        c.level + 1
+                    ));
                 }
                 if !wetness(place(*l, to + 1), c.level) {
                     wrong(format!("lane {l} does not end in water on {}", c.level));
@@ -567,7 +708,11 @@ impl Checker<'_> {
             }
             let (p, t) = self.at(k);
             for (q, u) in t.neighbours(p) {
-                if self.a.cell(q, u).is_some_and(|d| matches!(d.form, Form::Wall { .. }) && d.level < c.level) {
+                if self
+                    .a
+                    .cell(q, u)
+                    .is_some_and(|d| matches!(d.form, Form::Wall { .. }) && d.level < c.level)
+                {
                     found.push((Rule::Fall, p, "water at the top of a wall".into()));
                 }
             }
@@ -580,8 +725,18 @@ impl Checker<'_> {
     /// Rivers by the direction their tiles say. A river's banks are straight and parallel between bends,
     /// so its width can be read off wherever it runs along the grid.
     fn flows(&mut self) {
-        let runs = |p: Point, f: Dir8| self.a.flow_at(p) == Some(f) && self.a.tile(p).is_some_and(|t| t.cells.iter().all(|c| wet(*c)));
-        let dry = |p: Point| self.a.tile(p).is_some_and(|t| t.cells.iter().all(|c| !wet(*c)));
+        let runs = |p: Point, f: Dir8| {
+            self.a.flow_at(p) == Some(f)
+                && self
+                    .a
+                    .tile(p)
+                    .is_some_and(|t| t.cells.iter().all(|c| wet(*c)))
+        };
+        let dry = |p: Point| {
+            self.a
+                .tile(p)
+                .is_some_and(|t| t.cells.iter().all(|c| !wet(*c)))
+        };
         let mut found = Vec::new();
         for (i, flow) in self.a.flow.iter().enumerate() {
             let Some(f) = *flow else { continue };
@@ -591,7 +746,11 @@ impl Checker<'_> {
                 continue;
             }
             let q = p.step(f);
-            let level = |p: Point| self.a.tile(p).map(|t| t.cells.iter().filter(|c| wet(**c)).map(|c| c.level).max());
+            let level = |p: Point| {
+                self.a
+                    .tile(p)
+                    .map(|t| t.cells.iter().filter(|c| wet(**c)).map(|c| c.level).max())
+            };
             if let (Some(Some(a)), Some(Some(b))) = (level(p), level(q))
                 && b > a
             {
@@ -618,7 +777,10 @@ impl Checker<'_> {
             };
             let Some(wide) = width(p) else { continue };
             // A stretch that ends here, longer than a spring's pool.
-            let long = std::iter::successors(Some(p), |p| Some(p.step(f.opposite()))).take_while(|p| width(*p) == Some(wide)).take(40).count();
+            let long = std::iter::successors(Some(p), |p| Some(p.step(f.opposite())))
+                .take_while(|p| width(*p) == Some(wide))
+                .take(40)
+                .count();
             if long < wide + 3 || width(q) == Some(wide) {
                 continue;
             }
@@ -648,7 +810,8 @@ impl Checker<'_> {
         let info = &self.a.regions;
         let region = |k: usize| {
             let o = owner(k);
-            info.get(o as usize).map_or(u16::MAX, |r| r.parent.unwrap_or(o))
+            info.get(o as usize)
+                .map_or(u16::MAX, |r| r.parent.unwrap_or(o))
         };
         let cell = |k: usize| self.a.tiles[k / 4].cells[k % 4];
         // The sea is the water joined to the frame, or without an owner.
@@ -657,7 +820,11 @@ impl Checker<'_> {
         for k in 0..n {
             let c = cell(k);
             if owner(k) == u16::MAX && !matches!(c.form, Form::Liquid { .. } | Form::Void) {
-                found.push((Rule::Owner, self.at(k).0, "land without an owner".to_owned()));
+                found.push((
+                    Rule::Owner,
+                    self.at(k).0,
+                    "land without an owner".to_owned(),
+                ));
             }
         }
         let owned = |k: usize| owner(k) != u16::MAX;
@@ -670,7 +837,9 @@ impl Checker<'_> {
                     let me = number[k];
                     if me != u32::MAX && !out[me as usize] {
                         let block = [0, 4, self.a.w as usize * 4, self.a.w as usize * 4 + 4];
-                        out[me as usize] = block.iter().all(|b| (0..4).all(|t| number[k + b + t] == me));
+                        out[me as usize] = block
+                            .iter()
+                            .all(|b| (0..4).all(|t| number[k + b + t] == me));
                     }
                 }
             }
@@ -678,7 +847,10 @@ impl Checker<'_> {
         };
         let wide_island = roomy(&island, islands.len());
 
-        for (what, of) in [("region", &region as &dyn Fn(usize) -> u16), ("part", &owner)] {
+        for (what, of) in [
+            ("region", &region as &dyn Fn(usize) -> u16),
+            ("part", &owner),
+        ] {
             let (number, first) = self.pieces_by(owned, |a, b| of(a) == of(b));
             let wide = roomy(&number, first.len());
             let mut seen: HashMap<(u16, u32), usize> = HashMap::new();
@@ -704,12 +876,15 @@ impl Checker<'_> {
             for (i, k) in first.iter().enumerate() {
                 let at = self.at(*k).0;
                 let name = info.get(of(*k) as usize).map_or("?", |r| r.name.as_str());
-                if let Some(other) = seen.insert((of(*k), island[*k]), i) {
-                    let _ = other;
+                if seen.insert((of(*k), island[*k]), i).is_some() {
                     found.push((Rule::Pieces, at, format!("{what} {name} is in pieces")));
                 }
                 if beside[i].len() == 1 && !open[i] {
-                    found.push((Rule::Enclave, at, format!("{what} {name} lies inside another")));
+                    found.push((
+                        Rule::Enclave,
+                        at,
+                        format!("{what} {name} lies inside another"),
+                    ));
                 }
                 if !wide[i] && wide_island[island[*k] as usize] {
                     found.push((Rule::Sliver, at, format!("{what} {name} is a sliver")));
@@ -718,7 +893,11 @@ impl Checker<'_> {
                     let biome = |r: u16| info.get(r as usize).map(|r| r.biome);
                     for b in &beside[i] {
                         if *b > of(*k) && biome(*b) == biome(of(*k)) {
-                            found.push((Rule::Same, at, format!("{name} beside a region of the same biome")));
+                            found.push((
+                                Rule::Same,
+                                at,
+                                format!("{name} beside a region of the same biome"),
+                            ));
                         }
                     }
                 }
@@ -726,7 +905,9 @@ impl Checker<'_> {
         }
         for y in 1..self.a.h {
             for x in 1..self.a.w {
-                let o = AROUND.map(|(dx, dy, t)| owner(self.a.index(Point::new(x + dx, y + dy)) * 4 + t as usize));
+                let o = AROUND.map(|(dx, dy, t)| {
+                    owner(self.a.index(Point::new(x + dx, y + dy)) * 4 + t as usize)
+                });
                 let all: BTreeSet<u16> = o.iter().copied().collect();
                 if all.len() == 2 && !all.contains(&u16::MAX) {
                     let one = o[0];
@@ -741,7 +922,11 @@ impl Checker<'_> {
             if let Some(parent) = r.parent
                 && !names.insert((parent, r.name.as_str()))
             {
-                found.push((Rule::Name, r.label, format!("second {} in its region", r.name)));
+                found.push((
+                    Rule::Name,
+                    r.label,
+                    format!("second {} in its region", r.name),
+                ));
             }
         }
         for (rule, at, what) in found {

@@ -68,7 +68,11 @@ impl Settings {
         };
         self.w = self.w.clamp(64, 16_000);
         self.h = self.h.clamp(64, 16_000);
-        for v in [&mut self.islandiness, &mut self.straightness, &mut self.influence] {
+        for v in [
+            &mut self.islandiness,
+            &mut self.straightness,
+            &mut self.influence,
+        ] {
             fix(v, 0.0, 1.0);
         }
         for v in [

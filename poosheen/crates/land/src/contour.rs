@@ -38,14 +38,21 @@ pub fn elbows(a: Point, b: Point) -> [Point; 2] {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let n = dx.abs().min(dy.abs());
     let (sx, sy) = (dx.signum() * n, dy.signum() * n);
-    [Point::new(a.x + sx, a.y + sy), Point::new(b.x - sx, b.y - sy)]
+    [
+        Point::new(a.x + sx, a.y + sy),
+        Point::new(b.x - sx, b.y - sy),
+    ]
 }
 
 fn off(p: Point, a: Point, b: Point) -> f32 {
     let (px, py) = ((p.x - a.x) as f32, (p.y - a.y) as f32);
     let (dx, dy) = ((b.x - a.x) as f32, (b.y - a.y) as f32);
     let l = dx * dx + dy * dy;
-    let t = if l > 0.0 { ((px * dx + py * dy) / l).clamp(0.0, 1.0) } else { 0.0 };
+    let t = if l > 0.0 {
+        ((px * dx + py * dy) / l).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     let (ex, ey) = (px - t * dx, py - t * dy);
     ex * ex + ey * ey
 }
@@ -79,7 +86,9 @@ pub fn simplify(ring: &[Point], tolerance: f32) -> Vec<Point> {
         return ring.to_vec();
     }
     // Begin at an end of the shape: a corner that is one in any drawing of it.
-    let first = (0..n).min_by_key(|i| (ring[*i].y + ring[*i].x, ring[*i].y)).unwrap_or(0);
+    let first = (0..n)
+        .min_by_key(|i| (ring[*i].y + ring[*i].x, ring[*i].y))
+        .unwrap_or(0);
     let path: Vec<Point> = (0..=n).map(|i| ring[(first + i) % n]).collect();
     let mut out = Vec::new();
     let mut at = 0;
@@ -90,7 +99,11 @@ pub fn simplify(ring: &[Point], tolerance: f32) -> Vec<Point> {
         let (mut good, mut via) = (1, path[at]);
         let mut bad = limit + 1;
         while bad - good > 1 {
-            let try_ = if bad > limit { (2 * good).min(limit) } else { (good + bad) / 2 };
+            let try_ = if bad > limit {
+                (2 * good).min(limit)
+            } else {
+                (good + bad) / 2
+            };
             match chord(&path[at..=at + try_], tolerance) {
                 Some(m) => (good, via) = (try_, m),
                 None => bad = try_,
@@ -152,7 +165,11 @@ pub fn fill(w: usize, h: usize, chains: &[Vec<Point>]) -> Bits {
 /// Tiles inside a closed chain, negative when the shape is around it.
 fn inside(ring: &[Point]) -> i32 {
     let next = ring.iter().cycle().skip(1);
-    ring.iter().zip(next).map(|(a, b)| a.x * b.y - b.x * a.y).sum::<i32>() / 2
+    ring.iter()
+        .zip(next)
+        .map(|(a, b)| a.x * b.y - b.x * a.y)
+        .sum::<i32>()
+        / 2
 }
 
 /// Fills holes of fewer than `most` tiles that lie in `room` completely.

@@ -19,14 +19,19 @@ pub struct Place {
 }
 
 impl Place {
-    /// How much more (or less) readily something is found here than elsewhere.
+    /// How much more (or less) readily something is found here than elsewhere: the closer the place comes
+    /// to what it likes, the more. What likes extremes is rare in between, what has no likes always 1.
     pub fn suits(&self, likes: &content::Climate) -> f64 {
         let sum = self.warm * likes.warm
             + self.wet * likes.wet
             + self.high * likes.high
             + self.rough * likes.rough
             + self.shore * likes.shore;
-        libm::exp(f64::from(2.4 * sum))
+        let far = [likes.warm, likes.wet, likes.high, likes.rough, likes.shore]
+            .iter()
+            .map(|v| v * v)
+            .sum::<f32>();
+        libm::exp(f64::from(3.8 * (sum - 0.5 * far)))
     }
 }
 

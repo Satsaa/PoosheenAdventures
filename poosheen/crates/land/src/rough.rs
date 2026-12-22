@@ -69,13 +69,20 @@ impl Coast {
         let fall = 0.85 * (r2 * (1.0 - self.flat) + r2 * r2 * self.flat * 0.8);
         let rim = (r2 - 1.35).max(0.0) * 3.0;
         let (u, v) = (x / self.wave, y / self.wave);
-        let (u, v) = (u * self.turn.0 + v * self.turn.1, v * self.turn.0 - u * self.turn.1);
+        let (u, v) = (
+            u * self.turn.0 + v * self.turn.1,
+            v * self.turn.0 - u * self.turn.1,
+        );
         let bend = |n: Noise| 1.5 * (n.fbm(u * 0.9, v * 0.9, 3) - 0.5);
         let (a, b) = (u + bend(self.warp[0]), v + bend(self.warp[1]));
         let mood = self.mood.fbm(x / 230.0 + 5.0, y / 230.0, 2);
         // Some coasts are smooth and some ragged: the fine octaves come and go.
         let broad = self.shelf.fbm(a, b, 2) - 0.5;
-        let fine = self.shelf.fbm(a * 4.0 + 31.0, b * 4.0, self.octaves.saturating_sub(2).max(1)) - 0.5;
+        let fine = self.shelf.fbm(
+            a * 4.0 + 31.0,
+            b * 4.0,
+            self.octaves.saturating_sub(2).max(1),
+        ) - 0.5;
         let ragged = ((mood - 0.35) * 4.0).clamp(0.25, 1.6);
         let mut land = 2.6 * broad + 0.75 * ragged * fine;
         // Winding arms of the sea, of a width that stays the same in worlds of any size.
@@ -83,7 +90,8 @@ impl Coast {
         let arm = (1.0 - 9.0 * (c - 0.5).abs()).max(0.0);
         land -= 0.42 * arm * arm * ((mood - 0.42) * 6.0).clamp(0.0, 1.0);
         // A drowned range: ridges stay above the water as islands, saddles become straits.
-        let drowned = (self.s.islandiness + 0.9 * ((mood - 0.62) * 5.0).clamp(0.0, 1.0) * self.flat).min(1.0);
+        let drowned =
+            (self.s.islandiness + 0.9 * ((mood - 0.62) * 5.0).clamp(0.0, 1.0) * self.flat).min(1.0);
         if drowned > 0.0 {
             let d = libm::powf(drowned, 0.75);
             let ridge = self.broken[0].fbm(x / 88.0 + 0.5 * a, y / 66.0 + 0.5 * b, 3) - 0.5;
@@ -98,11 +106,17 @@ impl Coast {
 pub fn distance(like: &Field, inside: impl Fn(usize) -> bool) -> Vec<f32> {
     let (w, h, p) = (like.w, like.h, like.pitch as f32);
     let diag = p * core::f32::consts::SQRT_2;
-    let mut d: Vec<f32> = (0..w * h).map(|i| if inside(i) { 1e9 } else { 0.0 }).collect();
+    let mut d: Vec<f32> = (0..w * h)
+        .map(|i| if inside(i) { 1e9 } else { 0.0 })
+        .collect();
     for back in [false, true] {
         for j in 0..h {
             for i in 0..w {
-                let k = if back { w * h - 1 - (j * w + i) } else { j * w + i };
+                let k = if back {
+                    w * h - 1 - (j * w + i)
+                } else {
+                    j * w + i
+                };
                 if d[k] == 0.0 {
                     continue;
                 }
@@ -134,7 +148,8 @@ fn fitted(rng: &Rng, s: &Settings) -> Field {
     // Look at a wider sheet than the map, coarsely.
     let n = 256usize.min(s.w.max(s.h) as usize);
     const WIDE: f32 = 1.7;
-    let place = |i: usize, size: f32| ((i as f32 + 0.5) / n as f32 - 0.5) * WIDE * size + 0.5 * size;
+    let place =
+        |i: usize, size: f32| ((i as f32 + 0.5) / n as f32 - 0.5) * WIDE * size + 0.5 * size;
     let mut sheet = vec![0f32; n * n];
     par::chunks(&mut sheet, n, |j, row| {
         for (i, v) in row.iter_mut().enumerate() {
@@ -163,12 +178,16 @@ fn fitted(rng: &Rng, s: &Settings) -> Field {
     let scale = ((x1 - x0) / (0.9 * w)).max((y1 - y0) / (0.9 * h));
     let (cx, cy) = (0.5 * (x0 + x1), 0.5 * (y0 + y1));
     // The room left over goes to one side as often as the other.
-    let slack = |size: f32, a: f32, b: f32, t: f64| (0.9 * size - (b - a) / scale) * (t as f32 - 0.5);
+    let slack =
+        |size: f32, a: f32, b: f32, t: f64| (0.9 * size - (b - a) / scale) * (t as f32 - 0.5);
     let sx = slack(w, x0, x1, draw.range(0.2, 0.8));
     let sy = slack(h, y0, y1, draw.range(0.2, 0.8));
     let (mx, my) = (0.05 * w, 0.05 * h);
     Field::new(s.w, s.h, PITCH, |_, x, y| {
-        let v = coast.at(cx + (x - 0.5 * w - sx) * scale, cy + (y - 0.5 * h - sy) * scale) - sea;
+        let v = coast.at(
+            cx + (x - 0.5 * w - sx) * scale,
+            cy + (y - 0.5 * h - sy) * scale,
+        ) - sea;
         // Rocks too small for the coarse look may lie outside. They sink.
         let out = (mx - x).max(x - (w - mx)).max(my - y).max(y - (h - my));
         if out > 0.0 { v.min(-0.01 * out) } else { v }
@@ -248,7 +267,10 @@ fn features(rng: &Rng, s: &Settings, belt: f64, inland: &Field, height: &mut Fie
         // Of a few places take the one that suits best: hills on high ground, hollows in low.
         let mut best = None;
         for _ in 0..3 {
-            let (x, y) = (r.range(0.0, f64::from(s.w)) as f32, r.range(0.0, f64::from(s.h)) as f32);
+            let (x, y) = (
+                r.range(0.0, f64::from(s.w)) as f32,
+                r.range(0.0, f64::from(s.h)) as f32,
+            );
             if inland.at(x, y) < 4.0 {
                 continue;
             }
@@ -279,7 +301,11 @@ fn features(rng: &Rng, s: &Settings, belt: f64, inland: &Field, height: &mut Fie
                 let f = (1.0 - u * u - v * v).max(0.0);
                 if f > 0.0 && d > 0.0 {
                     // Hollows keep off the shore, or the sea would stand in them.
-                    let keep = if low { ((d - 5.0) / 6.0).clamp(0.0, 1.0) } else { (d / 5.0).min(1.0) };
+                    let keep = if low {
+                        ((d - 5.0) / 6.0).clamp(0.0, 1.0)
+                    } else {
+                        (d / 5.0).min(1.0)
+                    };
                     height.data[k] += amount * f * f * keep;
                 }
             }

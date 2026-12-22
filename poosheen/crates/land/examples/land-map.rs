@@ -10,8 +10,16 @@ use std::{fs::File, io::BufWriter};
 
 fn level(l: i8) -> [f32; 3] {
     let stops = [
-        [70., 110., 86.], [104., 146., 104.], [152., 154., 104.], [164., 150., 122.], [180., 166., 150.],
-        [178., 178., 176.], [180., 192., 206.], [200., 212., 226.], [220., 228., 238.], [240., 244., 250.],
+        [70., 110., 86.],
+        [104., 146., 104.],
+        [152., 154., 104.],
+        [164., 150., 122.],
+        [180., 166., 150.],
+        [178., 178., 176.],
+        [180., 192., 206.],
+        [200., 212., 226.],
+        [220., 228., 238.],
+        [240., 244., 250.],
     ];
     stops[(i32::from(l) + 1).clamp(0, 9) as usize]
 }
@@ -22,7 +30,11 @@ pub fn terrain(a: &Area, p: Point, t: Tri) -> [f32; 3] {
         Form::Void => [0.; 3],
         Form::Floor => level(c.level),
         Form::Wall { face, row } => {
-            let s = if face.southward() { [170., 118., 70.] } else { [84., 62., 50.] };
+            let s = if face.southward() {
+                [170., 118., 70.]
+            } else {
+                [84., 62., 50.]
+            };
             let f = if face.diagonal() { 0.9 } else { 1.0 } * if row == 1 { 1.12 } else { 1.0 };
             s.map(|v| v * f)
         }
@@ -61,11 +73,22 @@ struct Image {
 
 impl Image {
     fn new(w: i32, h: i32) -> Self {
-        Self { w, h, px: vec![20; (w * h * 3) as usize] }
+        Self {
+            w,
+            h,
+            px: vec![20; (w * h * 3) as usize],
+        }
     }
 
     /// Draws a window of the map, `s` pixels per tile, or one pixel per `-s` tiles.
-    fn draw(&mut self, at: (i32, i32), s: i32, from: Point, size: (i32, i32), color: impl Fn(Point, Tri) -> [f32; 3]) {
+    fn draw(
+        &mut self,
+        at: (i32, i32),
+        s: i32,
+        from: Point,
+        size: (i32, i32),
+        color: impl Fn(Point, Tri) -> [f32; 3],
+    ) {
         let (up, down) = (s.max(1), (-s).max(1));
         for y in 0..size.1 * up / down {
             for x in 0..size.0 * up / down {
@@ -89,7 +112,10 @@ impl Image {
         let file = BufWriter::new(File::create(path).unwrap());
         let mut e = png::Encoder::new(file, self.w as u32, self.h as u32);
         e.set_color(png::ColorType::Rgb);
-        e.write_header().unwrap().write_image_data(&self.px).unwrap();
+        e.write_header()
+            .unwrap()
+            .write_image_data(&self.px)
+            .unwrap();
         println!("{path}");
     }
 }
@@ -110,7 +136,10 @@ fn cut(a: &Area, at: Point, size: (i32, i32)) -> Area {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let get = |k: &str| args.iter().find_map(|a| a.strip_prefix(k)?.strip_prefix('=').map(str::to_owned));
+    let get = |k: &str| {
+        args.iter()
+            .find_map(|a| a.strip_prefix(k)?.strip_prefix('=').map(str::to_owned))
+    };
     let num = |k: &str, d: f32| get(k).map_or(d, |v| v.parse().unwrap());
     let out = get("out").unwrap_or_else(|| "out".into());
     let content = Content::embedded().unwrap_or_else(|e| panic!("{}", e.join("\n")));
@@ -135,7 +164,11 @@ fn main() {
         part_variety: num("part_variety", d.part_variety),
     };
     let scale = num("scale", 4.) as i32;
-    let seeds: Vec<u64> = get("seeds").unwrap_or_else(|| "1".into()).split(',').map(|v| v.parse().unwrap()).collect();
+    let seeds: Vec<u64> = get("seeds")
+        .unwrap_or_else(|| "1".into())
+        .split(',')
+        .map(|v| v.parse().unwrap())
+        .collect();
     let columns = num("columns", libm::ceilf(libm::sqrtf(seeds.len() as f32))) as i32;
     let rows = (seeds.len() as i32 + columns - 1) / columns;
     let (x, y) = (num("x", 0.) as i32, num("y", 0.) as i32);
@@ -148,7 +181,11 @@ fn main() {
         let made = land::make(*seed, s, &content, &mut |word, _| {
             if word != last.0 {
                 if get("times").is_some() && !last.0.is_empty() {
-                    println!("  {:>7.0} ms {}", last.1.elapsed().as_secs_f64() * 1e3, last.0);
+                    println!(
+                        "  {:>7.0} ms {}",
+                        last.1.elapsed().as_secs_f64() * 1e3,
+                        last.0
+                    );
                 }
                 last = (word.to_owned(), std::time::Instant::now());
             }
@@ -180,17 +217,33 @@ fn main() {
             let window = cut(a, Point::new(x, y), size);
             let mut set = tiles::Tileset::new(&content, px.parse().unwrap());
             let c = tiles::preview::compose(&mut set, &window, 0.3, tiles::Layer::Front);
-            let colors = tiles::preview::light(&c, &art::Palette::new(&content.ramps), &art::preview::Sky::DAY);
+            let colors = tiles::preview::light(
+                &c,
+                &art::Palette::new(&content.ramps),
+                &art::preview::Sky::DAY,
+            );
             let mut image = Image::new(c.w, c.h);
             for (k, v) in colors.iter().enumerate() {
                 image.px[3 * k..3 * k + 3].copy_from_slice(&v[..3]);
             }
-            image.save(&format!("{out}/{}-{seed}.png", get("name").unwrap_or_else(|| "pixels".into())));
+            image.save(&format!(
+                "{out}/{}-{seed}.png",
+                get("name").unwrap_or_else(|| "pixels".into())
+            ));
             continue;
         }
-        let at = (i as i32 % columns * (px(size.0) + 4), i as i32 / columns * (px(size.1) + 4));
+        let at = (
+            i as i32 % columns * (px(size.0) + 4),
+            i as i32 / columns * (px(size.1) + 4),
+        );
         let map = get("map").unwrap_or_else(|| "terrain".into());
-        let hue = |b: u16| content.biomes.iter().nth(b as usize).map_or([90.; 3], |(_, n, _)| biome(n));
+        let hue = |b: u16| {
+            content
+                .biomes
+                .iter()
+                .nth(b as usize)
+                .map_or([90.; 3], |(_, n, _)| biome(n))
+        };
         sheet.draw(at, scale, Point::new(x, y), size, |p, t| {
             let ground = terrain(a, p, t);
             let o = a.owner[a.index(p)][t as usize];
@@ -198,11 +251,21 @@ fn main() {
             match map.as_str() {
                 "climate" => {
                     let (warm, wet) = land.climate.at(p, c.level);
-                    if o == u16::MAX { ground } else { [250. * warm, 170. - 60. * (warm - 0.5).abs(), 250. * wet] }
+                    if o == u16::MAX {
+                        ground
+                    } else {
+                        [250. * warm, 170. - 60. * (warm - 0.5).abs(), 250. * wet]
+                    }
                 }
                 "regions" | "parts" if o != u16::MAX => {
                     let r = &a.regions[o as usize];
-                    let whole = |o: u16| if map == "parts" { o } else { a.regions[o as usize].parent.unwrap_or(o) };
+                    let whole = |o: u16| {
+                        if map == "parts" {
+                            o
+                        } else {
+                            a.regions[o as usize].parent.unwrap_or(o)
+                        }
+                    };
                     let edge = t.neighbours(p).iter().any(|(q, u)| {
                         a.has(*q) && {
                             let n = a.owner[a.index(*q)][*u as usize];
@@ -224,6 +287,9 @@ fn main() {
         });
     }
     if get("pixels").is_none() {
-        sheet.save(&format!("{out}/{}.png", get("name").unwrap_or_else(|| "terrain".into())));
+        sheet.save(&format!(
+            "{out}/{}.png",
+            get("name").unwrap_or_else(|| "terrain".into())
+        ));
     }
 }

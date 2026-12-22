@@ -21,7 +21,11 @@ fn rules(a: &Area) -> Vec<Rule> {
 
 fn good(a: &Area) {
     let found = check(a);
-    assert!(found.is_empty(), "{}", found.iter().map(|b| format!("{b}\n")).collect::<String>());
+    assert!(
+        found.is_empty(),
+        "{}",
+        found.iter().map(|b| format!("{b}\n")).collect::<String>()
+    );
 }
 
 fn bad(a: &Area, rule: Rule) {
@@ -38,8 +42,18 @@ fn hill() -> Area {
 /// A river three wide from a lake on a hill over its south wall into a lake.
 fn river() -> Area {
     let mut a = plain(34, 40);
-    raise(&mut a, &[(-20, -20), (60, -20), (60, 20), (-20, 20)], 0, 0, 0);
-    fill(&mut a, &octagon(9, 3, 9, 8, 2), cell(Form::Liquid { depth: 1 }, 1, 0));
+    raise(
+        &mut a,
+        &[(-20, -20), (60, -20), (60, 20), (-20, 20)],
+        0,
+        0,
+        0,
+    );
+    fill(
+        &mut a,
+        &octagon(9, 3, 9, 8, 2),
+        cell(Form::Liquid { depth: 1 }, 1, 0),
+    );
     fill(&mut a, &octagon(9, 28, 9, 8, 2), WATER);
     a.flow = vec![None; a.tiles.len()];
     for y in 11..28 {
@@ -79,14 +93,33 @@ fn dry(a: &mut Area, p: Point) {
 }
 
 fn info(name: &str, biome: u16, parent: Option<u16>) -> RegionInfo {
-    RegionInfo { name: name.into(), biome, parent, label: Point::new(3, 3) }
+    RegionInfo {
+        name: name.into(),
+        biome,
+        parent,
+        label: Point::new(3, 3),
+    }
 }
 
 /// Two regions side by side, the left one with two parts above each other.
 fn owned() -> Area {
     let mut a = plain(24, 24);
-    a.regions = vec![info("Glade", 0, Some(3)), info("Dell", 0, Some(3)), info("Moor", 1, Some(4)), info("Green Wood", 0, None), info("Bare Hills", 1, None)];
-    a.owner = (0..24 * 24).map(|i| [if i % 24 >= 12 { 2 } else { u16::from(i / 24 >= 12) }; 4]).collect();
+    a.regions = vec![
+        info("Glade", 0, Some(3)),
+        info("Dell", 0, Some(3)),
+        info("Moor", 1, Some(4)),
+        info("Green Wood", 0, None),
+        info("Bare Hills", 1, None),
+    ];
+    a.owner = (0..24 * 24)
+        .map(|i| {
+            [if i % 24 >= 12 {
+                2
+            } else {
+                u16::from(i / 24 >= 12)
+            }; 4]
+        })
+        .collect();
     a
 }
 
@@ -104,7 +137,28 @@ fn good_walls() {
     raise(&mut a, &pit, -1, 0, 0);
     good(&a);
     let mut a = plain(40, 40);
-    raise(&mut a, &[(6, 4), (30, 4), (34, 8), (34, 26), (30, 30), (25, 30), (21, 26), (21, 20), (18, 17), (16, 17), (12, 21), (6, 21), (3, 18), (3, 7)], 0, 0, 0);
+    raise(
+        &mut a,
+        &[
+            (6, 4),
+            (30, 4),
+            (34, 8),
+            (34, 26),
+            (30, 30),
+            (25, 30),
+            (21, 26),
+            (21, 20),
+            (18, 17),
+            (16, 17),
+            (12, 21),
+            (6, 21),
+            (3, 18),
+            (3, 7),
+        ],
+        0,
+        0,
+        0,
+    );
     good(&a);
 }
 
@@ -140,10 +194,16 @@ fn a_wall_must_be_whole() {
     bad(&a, Rule::Wall);
     // A mitre that does not lead from corner to corner.
     let mut a = hill();
-    let face = Form::Wall { face: Dir8::S, row: 0 };
+    let face = Form::Wall {
+        face: Dir8::S,
+        row: 0,
+    };
     a.tiles[22 * 30 + 9] = core_::Tile::all(cell(face, 0, 0));
     let found = rules(&a);
-    assert!(found.contains(&Rule::Wall) || found.contains(&Rule::Facing), "{found:?}");
+    assert!(
+        found.contains(&Rule::Wall) || found.contains(&Rule::Facing),
+        "{found:?}"
+    );
 }
 
 #[test]
@@ -151,12 +211,18 @@ fn a_wall_says_where_it_looks() {
     let mut a = hill();
     let i = 22 * 30 + 14;
     for c in &mut a.tiles[i].cells {
-        c.form = Form::Wall { face: Dir8::N, row: 0 };
+        c.form = Form::Wall {
+            face: Dir8::N,
+            row: 0,
+        };
     }
     bad(&a, Rule::Facing);
     let mut a = hill();
     for c in &mut a.tiles[i].cells {
-        c.form = Form::Wall { face: Dir8::S, row: 1 };
+        c.form = Form::Wall {
+            face: Dir8::S,
+            row: 1,
+        };
     }
     bad(&a, Rule::Facing);
 }
@@ -179,9 +245,27 @@ fn tiers_do_not_overlap() {
 fn a_summit_has_a_whole_tile() {
     let mut a = plain(20, 20);
     // The toe of a crest one tile across, corners cut to its middle.
-    raise(&mut a, &[(8, 7), (9, 7), (11, 9), (11, 10), (9, 12), (8, 12), (6, 10), (6, 9)], 0, 0, 0);
+    raise(
+        &mut a,
+        &[
+            (8, 7),
+            (9, 7),
+            (11, 9),
+            (11, 10),
+            (9, 12),
+            (8, 12),
+            (6, 10),
+            (6, 9),
+        ],
+        0,
+        0,
+        0,
+    );
     let found = rules(&a);
-    assert!(found.contains(&Rule::Summit) || found.contains(&Rule::Turn), "{found:?}");
+    assert!(
+        found.contains(&Rule::Summit) || found.contains(&Rule::Turn),
+        "{found:?}"
+    );
 }
 
 #[test]
@@ -299,11 +383,21 @@ fn bad_regions() {
     // Inside another.
     let mut a = owned();
     a.regions[4].biome = 2;
-    a.owner = (0..24 * 24).map(|i| [if (8..14).contains(&(i % 24)) && (8..14).contains(&(i / 24)) { 2 } else { 0 }; 4]).collect();
+    a.owner = (0..24 * 24)
+        .map(|i| {
+            [if (8..14).contains(&(i % 24)) && (8..14).contains(&(i / 24)) {
+                2
+            } else {
+                0
+            }; 4]
+        })
+        .collect();
     bad(&a, Rule::Enclave);
     // One tile wide.
     let mut a = owned();
-    a.owner = (0..24 * 24).map(|i| [if i % 24 == 23 { 2 } else { 0 }; 4]).collect();
+    a.owner = (0..24 * 24)
+        .map(|i| [if i % 24 == 23 { 2 } else { 0 }; 4])
+        .collect();
     bad(&a, Rule::Sliver);
     // A single triangle across the border.
     let mut a = owned();

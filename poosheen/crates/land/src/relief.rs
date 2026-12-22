@@ -8,8 +8,8 @@
 use crate::{
     bits::{Bits, Oct, WALL},
     contour,
-    par,
     noise::{Field, Noise},
+    par,
     settings::Settings,
 };
 use core_::{Dir8, Point, Rng, Tri};
@@ -74,7 +74,9 @@ pub(crate) fn mitre(a: Dir8, b: Dir8) -> (i32, i32) {
 impl Run {
     /// Tiles along the toe.
     pub fn len(&self) -> i32 {
-        (self.to.x - self.from.x).abs().max((self.to.y - self.from.y).abs())
+        (self.to.x - self.from.x)
+            .abs()
+            .max((self.to.y - self.from.y).abs())
     }
 
     pub fn is_empty(&self) -> bool {
@@ -141,12 +143,22 @@ pub(crate) fn settle(wanted: &Bits, room: &Bits, wall: Wall, gap: Oct) -> Tier {
     let mut seed = wanted.clone();
     seed.and(room);
     let mut lost = Bits::new(w, h);
-    let mut tier = Tier { inner: Bits::new(w, h), outer: Bits::new(w, h) };
+    let mut tier = Tier {
+        inner: Bits::new(w, h),
+        outer: Bits::new(w, h),
+    };
     let mut dirty: Vec<usize> = (0..across * down).collect();
     for round in 0.. {
         let done = par::map(dirty.len(), |i| {
             let (x, y) = (dirty[i] % across * WIDE, dirty[i] / across * HIGH);
-            let cut = |b: &Bits| b.window(x as i32 - 1, y as i32 - AROUND as i32, WIDE + 2, HIGH + 2 * AROUND);
+            let cut = |b: &Bits| {
+                b.window(
+                    x as i32 - 1,
+                    y as i32 - AROUND as i32,
+                    WIDE + 2,
+                    HIGH + 2 * AROUND,
+                )
+            };
             let mut kept = cut(&seed);
             if !kept.any() {
                 return None;
@@ -165,7 +177,9 @@ pub(crate) fn settle(wanted: &Bits, room: &Bits, wall: Wall, gap: Oct) -> Tier {
         });
         let mut next = std::collections::BTreeSet::new();
         let reach = 1 + round;
-        for (at, (inner, outer, bad)) in dirty.iter().zip(done).filter_map(|(at, d)| Some((*at, d?))) {
+        for (at, (inner, outer, bad)) in
+            dirty.iter().zip(done).filter_map(|(at, d)| Some((*at, d?)))
+        {
             let to = (at % across * WIDE, at / across * HIGH);
             tier.inner.put(&inner, (1, AROUND), to, WIDE, HIGH);
             tier.outer.put(&outer, (1, AROUND), to, WIDE, HIGH);
@@ -176,9 +190,12 @@ pub(crate) fn settle(wanted: &Bits, room: &Bits, wall: Wall, gap: Oct) -> Tier {
                     }
                 }
                 let far = reach + AROUND as i32;
-                let block = |v: i32, size: usize, most: usize| ((v.max(0) as usize) / size).min(most - 1);
+                let block =
+                    |v: i32, size: usize, most: usize| ((v.max(0) as usize) / size).min(most - 1);
                 for y in block(p.y - far, HIGH, down)..=block(p.y + far, HIGH, down) {
-                    for x in block(p.x - far, 64 * WIDE, across)..=block(p.x + far, 64 * WIDE, across) {
+                    for x in
+                        block(p.x - far, 64 * WIDE, across)..=block(p.x + far, 64 * WIDE, across)
+                    {
                         next.insert(y * across + x);
                     }
                 }
@@ -238,7 +255,8 @@ fn above(f: &Field, w: usize, h: usize, level: f32) -> Bits {
         }
         for x in 0..w {
             let i = x / p;
-            let near = |k: usize| samples[k] >= level || samples.get(k + f.w).is_some_and(|v| *v >= level);
+            let near =
+                |k: usize| samples[k] >= level || samples.get(k + f.w).is_some_and(|v| *v >= level);
             if (near(i) || near((i + 1).min(f.w - 1))) && f.at(x as f32, y as f32) >= level {
                 row[x / 64] |= 1 << (x % 64);
             }
@@ -257,7 +275,13 @@ pub(crate) fn make(
     let tolerance = 0.8 + 6.0 * s.straightness * s.straightness;
     let everywhere = Bits::from_fn(w, h, |x, y| x > 1 && y > 1 && x + 2 < w && y + 2 < h);
     let rough = above(shore, w, h, 1e-6);
-    let land = settle(&contour::redraw(&rough, tolerance, 0), &everywhere, Wall::None, STRAIT).inner;
+    let land = settle(
+        &contour::redraw(&rough, tolerance, 0),
+        &everywhere,
+        Wall::None,
+        STRAIT,
+    )
+    .inner;
     if !say(0.1) {
         return None;
     }
@@ -346,9 +370,10 @@ fn runs(shape: &Bits, level: i8, around: bool) -> Vec<Run> {
             }
             // The outline goes on one eighth left or right of here.
             let bend = |at: Point, ahead: bool| {
-                [7, 1].into_iter().map(|t| dir.turn(t)).find(|d| {
-                    edges[*d as usize].at(if ahead { at } else { at.step(d.opposite()) })
-                })
+                [7, 1]
+                    .into_iter()
+                    .map(|t| dir.turn(t))
+                    .find(|d| edges[*d as usize].at(if ahead { at } else { at.step(d.opposite()) }))
             };
             let side = if around { 2 } else { -2 };
             let face = dir.turn(side);
@@ -359,9 +384,21 @@ fn runs(shape: &Bits, level: i8, around: bool) -> Vec<Run> {
             };
             let (a, b) = (crest(p, false), crest(q, true));
             out.push(if around {
-                Run { face, level, from: q, to: p, crest: [b, a] }
+                Run {
+                    face,
+                    level,
+                    from: q,
+                    to: p,
+                    crest: [b, a],
+                }
             } else {
-                Run { face, level, from: p, to: q, crest: [a, b] }
+                Run {
+                    face,
+                    level,
+                    from: p,
+                    to: q,
+                    crest: [a, b],
+                }
             });
         }
     }
@@ -379,7 +416,10 @@ pub(crate) fn covered(run: &Run) -> Vec<(Point, Tri, u8)> {
             a == b || (b.x - a.x) * (y - 6 * a.y) - (b.y - a.y) * (x - 6 * a.x) > 0
         })
     };
-    let (dx, dy) = ((run.to.x - run.from.x).signum(), (run.to.y - run.from.y).signum());
+    let (dx, dy) = (
+        (run.to.x - run.from.x).signum(),
+        (run.to.y - run.from.y).signum(),
+    );
     let (fx, fy) = run.face.delta();
     let level = fx * run.from.x + fy * run.from.y;
     let mut out = Vec::new();
@@ -390,9 +430,15 @@ pub(crate) fn covered(run: &Run) -> Vec<(Point, Tri, u8)> {
         for i in 0..3i32 {
             for side in 0..2 {
                 let (tx, ty) = if run.face.diagonal() {
-                    (b.x + dx.min(0) - fx * (i + side).div_euclid(2), b.y + dy.min(0) - fy * (i + 1 - side).div_euclid(2))
+                    (
+                        b.x + dx.min(0) - fx * (i + side).div_euclid(2),
+                        b.y + dy.min(0) - fy * (i + 1 - side).div_euclid(2),
+                    )
                 } else if side == 0 {
-                    (b.x + dx.min(0) - fx * i - fx.max(0), b.y + dy.min(0) - fy * i - fy.max(0))
+                    (
+                        b.x + dx.min(0) - fx * i - fx.max(0),
+                        b.y + dy.min(0) - fy * i - fy.max(0),
+                    )
                 } else {
                     continue;
                 };
@@ -427,7 +473,12 @@ mod tests {
         });
         let all = Bits::from_fn(60, 60, |_, _| true);
         for around in [false, true] {
-            let t = settle(&crest, &all, if around { Wall::Hollow } else { Wall::Hill }, GAP);
+            let t = settle(
+                &crest,
+                &all,
+                if around { Wall::Hollow } else { Wall::Hill },
+                GAP,
+            );
             let toe = if around { &t.inner } else { &t.outer };
             let mut count = vec![0; 60 * 60 * 4];
             for r in runs(toe, 0, around) {

@@ -63,7 +63,11 @@ fn find(area: &Area) -> (Vec<u32>, Vec<Patch>) {
             let start = Point::new(i as i32 % area.w, i as i32 / area.w);
             let level = area.tiles[i].cells[t as usize].level;
             let me = all.len() as u32;
-            let mut patch = Patch { level, size: 0, at: start };
+            let mut patch = Patch {
+                level,
+                size: 0,
+                at: start,
+            };
             let mut whole = false;
             seen[i] |= 1 << t as u8;
             open.push((start, t));
@@ -71,7 +75,12 @@ fn find(area: &Area) -> (Vec<u32>, Vec<Patch>) {
                 patch.size += 1;
                 let k = area.index(p);
                 let tile = &area.tiles[k];
-                if of[k] == NO_PATCH && tile.cells.iter().all(|c| c.form == Form::Floor && c.level == level) {
+                if of[k] == NO_PATCH
+                    && tile
+                        .cells
+                        .iter()
+                        .all(|c| c.form == Form::Floor && c.level == level)
+                {
                     of[k] = me;
                     if !whole {
                         (patch.at, whole) = (p, true);
@@ -80,7 +89,8 @@ fn find(area: &Area) -> (Vec<u32>, Vec<Patch>) {
                 for (q, u) in t.neighbours(p) {
                     if let Some(c) = area.cell(q, u) {
                         let j = area.index(q);
-                        if c.form == Form::Floor && c.level == level && seen[j] >> u as u8 & 1 == 0 {
+                        if c.form == Form::Floor && c.level == level && seen[j] >> u as u8 & 1 == 0
+                        {
                             seen[j] |= 1 << u as u8;
                             open.push((q, u));
                         }
@@ -111,9 +121,19 @@ pub fn patches(area: &Area, runs: &[Run]) -> Patches {
     };
     let mut found: BTreeMap<(u32, u32, Between), Touch> = BTreeMap::new();
     for dir in [Dir8::E, Dir8::S] {
-        let (lines, long) = if dir == Dir8::E { (area.h, area.w) } else { (area.w, area.h) };
+        let (lines, long) = if dir == Dir8::E {
+            (area.h, area.w)
+        } else {
+            (area.w, area.h)
+        };
         for line in 0..lines {
-            let at = |i: i32| if dir == Dir8::E { Point::new(i, line) } else { Point::new(line, i) };
+            let at = |i: i32| {
+                if dir == Dir8::E {
+                    Point::new(i, line)
+                } else {
+                    Point::new(line, i)
+                }
+            };
             // The last whole ground, and what was seen since.
             let mut last: Option<i32> = None;
             let (mut wet, mut wall) = (false, false);
@@ -131,19 +151,31 @@ pub fn patches(area: &Area, runs: &[Run]) -> Patches {
                     let (a, b) = (of[area.index(at(j))], of[k]);
                     let (la, lb) = (all[a as usize].level, all[b as usize].level);
                     let gap = i - j - 1;
-                    let up = lb > la;
-                    let (from, to, foot, toward) = if la <= lb { (a, b, at(j), dir) } else { (b, a, p, dir.opposite()) };
+                    let (from, to, foot, toward) = if la <= lb {
+                        (a, b, at(j), dir)
+                    } else {
+                        (b, a, p, dir.opposite())
+                    };
                     let between = if wall && !wet && la != lb {
                         let first = foot.step(toward);
-                        run_at(first, la.min(lb)).or_else(|| run_at(first.step(toward), la.min(lb))).map(|run| Between::Wall { run })
+                        run_at(first, la.min(lb))
+                            .or_else(|| run_at(first.step(toward), la.min(lb)))
+                            .map(|run| Between::Wall { run })
                     } else if wet && !wall && la == lb && a != b && gap <= WIDEST {
                         Some(Between::Water)
                     } else {
                         None
                     };
-                    let _ = up;
                     if let Some(between) = between {
-                        let new = Touch { from, to, between, at: foot, toward, gap: gap as u16, long: 1 };
+                        let new = Touch {
+                            from,
+                            to,
+                            between,
+                            at: foot,
+                            toward,
+                            gap: gap as u16,
+                            long: 1,
+                        };
                         found
                             .entry((from, to, between))
                             .and_modify(|t| {
@@ -161,5 +193,9 @@ pub fn patches(area: &Area, runs: &[Run]) -> Patches {
             }
         }
     }
-    Patches { of, all, touches: found.into_values().collect() }
+    Patches {
+        of,
+        all,
+        touches: found.into_values().collect(),
+    }
 }

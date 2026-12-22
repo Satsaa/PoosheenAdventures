@@ -11,7 +11,11 @@ pub fn tiles(name: &str, w: i32, h: i32, r: &Relief) -> Area {
     let mut area = Area::new(name, AreaKind::Surface, 0, 0);
     (area.w, area.h) = (w, h);
     area.tiles = vec![Tile::default(); (w * h) as usize];
-    let cell = |form, level| Cell { form, level, material: 0 };
+    let cell = |form, level| Cell {
+        form,
+        level,
+        material: 0,
+    };
     let sea = cell(Form::Liquid { depth: 1 }, 0);
     par::chunks(&mut area.tiles, w as usize, |y, row| {
         let y = y as i32;
@@ -22,7 +26,15 @@ pub fn tiles(name: &str, w: i32, h: i32, r: &Relief) -> Area {
             if land == 0 {
                 continue;
             }
-            let wall = |level| cell(Form::Wall { face: Dir8::N, row: 0 }, level);
+            let wall = |level| {
+                cell(
+                    Form::Wall {
+                        face: Dir8::N,
+                        row: 0,
+                    },
+                    level,
+                )
+            };
             let mut put = |mask: u8, c: Cell| {
                 for k in 0..4 {
                     if mask >> k & 1 == 1 {
@@ -48,7 +60,11 @@ pub fn tiles(name: &str, w: i32, h: i32, r: &Relief) -> Area {
     });
     let faces = par::gather(r.runs.len(), |i, out| {
         let run = &r.runs[i];
-        out.extend(relief::covered(run).into_iter().map(|(p, t, row)| (p, t, run.face, row)));
+        out.extend(
+            relief::covered(run)
+                .into_iter()
+                .map(|(p, t, row)| (p, t, run.face, row)),
+        );
     });
     for (p, t, face, row) in faces {
         if let Some(tile) = area.tile_mut(p) {

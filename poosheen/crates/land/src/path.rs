@@ -151,7 +151,11 @@ mod tests {
         let (a, b) = (Point::new(0, 0), Point::new(30, 12));
         let line: Vec<_> = (0..=30).map(|x| Point::new(x, x * 12 / 30)).collect();
         let c = Corridor::around(&line, 13, |_| true);
-        let rules = Rules { turn: 40, run: 3, most: 1 };
+        let rules = Rules {
+            turn: 40,
+            run: 3,
+            most: 1,
+        };
         let cost = |_, d: Dir8| Some(if d.diagonal() { 14 } else { 10 });
         let l = route(&c, &[(a, None)], &rules, cost, |p, _| p == b).unwrap();
         assert_eq!((l[0], l[l.len() - 1], l.len()), (a, b, 31));

@@ -56,9 +56,13 @@ impl Land {
 
     /// Whether a tile of land has the sea beside it.
     pub fn coast(&self, p: core_::Point) -> bool {
-        let sea = |q| self.area.tile(q).is_some() && self.area.owner[self.area.index(q)].contains(&u16::MAX);
+        let sea = |q| {
+            self.area.tile(q).is_some() && self.area.owner[self.area.index(q)].contains(&u16::MAX)
+        };
         self.area.tile(p).is_some()
-            && self.area.owner[self.area.index(p)].iter().any(|o| *o != u16::MAX)
+            && self.area.owner[self.area.index(p)]
+                .iter()
+                .any(|o| *o != u16::MAX)
             && (sea(p) || core_::Dir8::CARDINAL.iter().any(|d| sea(p.step(*d))))
     }
 }
@@ -112,7 +116,16 @@ pub fn make(seed: u64, settings: Settings, content: &Content, progress: Progress
     if !step("Sounding the depths", 0.9, 0.9, 0.0) {
         return None;
     }
-    finish::make(&rng.fork("finish"), &s, content, &mut area, &height, &relief, &country, &water);
+    finish::make(
+        &rng.fork("finish"),
+        &s,
+        content,
+        &mut area,
+        &height,
+        &relief,
+        &country,
+        &water,
+    );
     if !step("Surveying", 0.95, 0.95, 0.0) {
         return None;
     }

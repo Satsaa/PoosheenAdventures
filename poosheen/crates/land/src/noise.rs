@@ -77,7 +77,11 @@ impl Field {
         let mut data = vec![0.0; cw * ch];
         par::chunks(&mut data, cw, |j, row| {
             for (i, v) in row.iter_mut().enumerate() {
-                *v = f(j * cw + i, (i as i32 * pitch) as f32, (j as i32 * pitch) as f32);
+                *v = f(
+                    j * cw + i,
+                    (i as i32 * pitch) as f32,
+                    (j as i32 * pitch) as f32,
+                );
             }
         });
         Self {
@@ -123,7 +127,10 @@ mod tests {
             .collect();
         let mean = v.iter().sum::<f32>() / 1e4;
         let spread = (v.iter().map(|x| (x - mean).powi(2)).sum::<f32>() / 1e4).sqrt();
-        assert!((mean - 0.5).abs() < 0.03 && (0.08..0.2).contains(&spread), "{mean} {spread}");
+        assert!(
+            (mean - 0.5).abs() < 0.03 && (0.08..0.2).contains(&spread),
+            "{mean} {spread}"
+        );
     }
 
     #[test]

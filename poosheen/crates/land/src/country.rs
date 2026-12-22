@@ -73,7 +73,7 @@ pub fn make(rng: &Rng, s: &Settings, content: &Content, land: &Rough, air: &Clim
         let place = air.place(
             x,
             y,
-            land.height.at(x, y).max(0.0) * s.hilliness,
+            land.height.at(x, y).max(0.0) * 0.62 * s.hilliness,
             land.rugged.at(x, y),
             land.inland.at(x, y),
         );
@@ -110,7 +110,10 @@ pub fn make(rng: &Rng, s: &Settings, content: &Content, land: &Rough, air: &Clim
         c.near(x, y, |d, b| {
             let weight = libm::expf(-9.0 * (d - nearest));
             let f = &shapes[b as usize];
-            for (a, v) in sum.iter_mut().zip([f.hilliness, f.water, f.rivers, f.depth]) {
+            for (a, v) in sum
+                .iter_mut()
+                .zip([f.hilliness, f.water, f.rivers, f.depth])
+            {
                 *a += weight * v;
             }
             total += weight;
@@ -139,10 +142,16 @@ pub fn shaped(rng: &Rng, s: &Settings, land: &Rough, country: &Country) -> Field
         if f > 1.0 {
             let ridge = 1.0 - (2.0 * crag.fbm(x / 58.0, y / 46.0, 3) - 1.0).abs() * 2.2;
             let steep = (land.inland.data[i] / 14.0).min(1.0);
-            out += (f - 1.0) * steep * (0.2 + 2.9 * ridge.max(0.0) * side.fbm(x / 30.0, y / 30.0, 2));
+            out +=
+                (f - 1.0) * steep * (0.2 + 2.9 * ridge.max(0.0) * side.fbm(x / 30.0, y / 30.0, 2));
         }
-        out *= s.hilliness;
+        // Most land lies on the lowest tiers, broad enough to live on.
+        out *= 0.62 * s.hilliness;
         // Heights are endless in principle, but each tier up is harder won than the one before.
-        if out > 5.0 { 5.0 + 6.0 * (1.0 - libm::expf((5.0 - out) / 9.0)) + 0.04 * (out - 5.0) } else { out }
+        if out > 5.0 {
+            5.0 + 6.0 * (1.0 - libm::expf((5.0 - out) / 9.0)) + 0.04 * (out - 5.0)
+        } else {
+            out
+        }
     })
 }
