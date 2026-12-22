@@ -4,7 +4,7 @@
     weight: 1.8,
     find: [
         Person("asker", (any: ["miner", "young", "traveller", "post"])),
-        Place("cave", (any: ["cave", "falls", "ruin"], never: ["in-town"], near: "asker")),
+        Place("cave", (any: ["cave"], never: ["in-town"], near: "asker")),
         Person("echo", (any: ["hermit", "traveller", "toud", "odd-knoblin", "ghostly-folk", "woodcutter"], stranger: "asker")),
     ],
     asks: ["There is an echo at {cave}. I called 'Hello', and it said 'Yes?' I called 'Who is there?', and it said: 'Nobody. Go on, it was nice.' Is that normal? For an echo? I have been telling it things ever since. Things I tell nobody."],

@@ -8,9 +8,9 @@
         Event("snow", (all: ["cold-weather"])),
         Place("woods", (any: ["trees", "quiet", "graves"], never: ["in-town"], near: "asker", under: "snow")),
     ],
-    asks: ["Whenever {snow} come{snow.s}, there are tracks to my door in the morning, and wood on the step. To the door. None away from it! I live alone, and I have looked under the bed. I do not need the wood explained. I need the FEET explained."],
+    asks: ["Whenever {snow} come{snow.s}, there are tracks to my door in the morning, and wood on the step. To the door. None away from it! Nobody in this house went out, and I have looked under the beds. I do not need the wood explained. I need the FEET explained."],
     steps: [
-        (act: Go("woods"), during: "snow", says: ["Somebody comes out of the trees with an armful of wood, walking backward, very carefully, and humming so as not to laugh. It is {friend}."], log: "Wait at {woods}, {woods.way}, when {snow} come{snow.s}, and see who walks there."),
+        (act: Go("woods"), during: "snow", says: ["Somebody comes along with an armful of wood, walking backward, very carefully, and humming so as not to laugh. It is {friend}."], log: "Wait at {woods}, {woods.way}, when {snow} come{snow.s}, and see who walks there."),
         (act: Talk("friend"), says: ["You SAW? It has to be backward. If they led to my door, I would be thanked, and then there would be soup, and then it would be an arrangement. This way it is only a wonder. Everybody ought to have a wonder."], log: "Speak to {friend}."),
     ],
     ends: [
