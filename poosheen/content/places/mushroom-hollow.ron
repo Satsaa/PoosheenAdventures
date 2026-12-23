@@ -11,4 +11,12 @@
     shortcuts: 0,
     found: [("secret", 0.8), ("reward", 0.8), ("first", 0.3), ("forest", 3), ("bog", 3), ("dry", 0.02), ("cold", 0.2)],
     littered: 1,
+    // Whatever rock it is in, it is mushrooms one comes to see.
+    puts: [
+        (what: Things([("glow-caps", 4), ("mushroom", 3), ("puffballs", 1.5)]), at: Edge, many: 0.4),
+        (what: Things([("glow-mushroom", 2), ("great-mushroom", 2), ("indigo-mushroom", 1)]), at: Edge, many: 0.06),
+        (what: Things([("glow-caps", 3), ("mushroom", 3), ("puffballs", 1)]), at: Strewn, many: 0.06),
+        (what: Things([("shelf-fungus", 1)]), at: Wall, many: 0.5),
+    ],
+    moods: [("cave-spores", 1)],
 )
