@@ -51,9 +51,18 @@ pub struct Laid {
 }
 
 impl Laid {
-    pub fn seen(&self) -> (Ink, Frame) {
+    /// What it shows on a slope that lies like this. Only toward the viewer are all its edges seen in their own light:
+    /// elsewhere they would be mere specks, so there it takes half of its light from the slope, as caps do.
+    pub fn seen(&self, slope: &Frame) -> (Ink, Frame) {
+        let own = if self.cap || slope.out[1] < 0.3 {
+            0.5
+        } else {
+            1.0
+        };
         let frame = Frame {
-            out: self.out.map(|v| f32::from(v) / 127.0),
+            out: core::array::from_fn(|i| {
+                f32::from(self.out[i]) / 127.0 * own + slope.out[i] * (1.0 - own)
+            }),
             along: [1.0, 0.0, 0.0],
             down: [0.0, 1.0, 0.0],
         };
@@ -112,7 +121,13 @@ impl Course {
         // Pixels across a course on the picture for each step inward.
         let shows = (ax * iy - ay * ix).abs() / (ax * ax + ay * ay).sqrt();
         let own = c.h * px / (self.slant * stretch(steep));
-        let long = own.max(least(px) / shows.max(0.01));
+        // From the side the ends of bundles are all there is to straw, so there they are closer.
+        let (own, least) = if c.form == CoverForm::Straw && self.side != super::S {
+            (0.65 * own, 0.8 * least(px))
+        } else {
+            (own, least(px))
+        };
+        let long = own.max(least / shows.max(0.01));
         (long < 1.6 * px).then(|| long.round() as i32)
     }
 
@@ -195,14 +210,19 @@ impl Bed<'_> {
     ) {
         let piece = self.stock.pieces.get(name, self.stock.px);
         let cap = matches!(name, Name::Cap { .. });
-        let straw = matches!(
-            name,
-            Name::Cap { straw: true, .. }
-                | Name::Laid {
-                    form: CoverForm::Straw,
-                    ..
-                }
-        );
+        // Steps by which a line darkens what it lies on: at the lower end of a piece, and beside it. Bundles of straw go
+        // over into each other, and a slope seen from the side has more lines than room for them.
+        let small = self.stock.px < 24;
+        let dark = match name {
+            Name::Laid {
+                form: CoverForm::Straw,
+                side,
+                ..
+            } => (if side == 4 { 3 } else { 1 }, 1),
+            Name::Laid { side: 4, .. } => (3, if small { 1 } else { 2 }),
+            Name::Laid { .. } => (2, 1),
+            Name::Cap { .. } => (2, 1),
+        };
         for (i, dot) in piece.dots.iter().enumerate() {
             if *dot == Dot::None {
                 continue;
@@ -239,12 +259,8 @@ impl Bed<'_> {
                     });
                 }
                 Dot::Line { end } => {
-                    // The line lies in what the piece lies on. Bundles of straw go over into each other.
-                    let dark = match (end, straw) {
-                        (true, _) => 3,
-                        (false, false) => 2,
-                        (false, true) => 1,
-                    };
+                    // The line lies in what the piece lies on.
+                    let dark = if end { dark.0 } else { dark.1 };
                     if let Some(b) = below.as_mut() {
                         if !b.line || end {
                             b.step = (MIDDLE as i8 - dark).min(b.step);
@@ -446,13 +462,13 @@ pub fn ridges(k: &Block, over: f32) -> Vec<Ridge> {
 /// Half the width of a cap, in pixels.
 pub fn cap_half(c: &Cover, px: f32) -> f32 {
     let wide = if c.form == CoverForm::Straw {
-        0.18
+        0.14
     } else {
-        0.125
+        0.095
     };
     match c.form {
         CoverForm::Turf => 0.0,
-        _ => (wide * px).round().max(3.0),
+        _ => (wide * px).round().max(2.0),
     }
 }
 
@@ -460,11 +476,18 @@ impl House<'_> {
     /// How much higher a roof is for the caps on its ridges.
     pub fn capped(&self, k: &Block, x: f32, y: f32) -> f32 {
         let half = self.caps[usize::from(k.tower)];
-        let off = k.slope(x, y).2 / (1.6 * half.max(1.0));
-        if off >= 1.0 {
+        let (side, d, next) = k.slope(x, y);
+        let off = next / (1.6 * half.max(1.0));
+        // Those of hips at the back would only be knobs on its outline.
+        let far = |s: usize| SIDES[s].1 < 0.0;
+        let meets = |s: usize| k.slopes(s) && k.real[s] && k.depth(s, x, y) - d < next + 0.01;
+        let hip = |s: usize| s != side && (s + 4) % 8 != side && far(s) != far(side) && meets(s);
+        if off >= 1.0 || (0..8).any(hip) || far(side) && !meets((side + 4) % 8) {
             0.0
         } else {
-            0.6 * half * (1.0 - off * off)
+            // They begin level with the eaves, or the corners of the roof would have horns.
+            let begun = ((d + self.over) / (3.0 * half.max(1.0))).clamp(0.0, 1.0);
+            0.6 * half * (1.0 - off * off) * begun
         }
     }
 
@@ -533,15 +556,16 @@ impl House<'_> {
         }
         for (i, d) in self.dormers.iter().enumerate() {
             let high = |a: f32| d.base + d.tall + a * dormer::PITCH;
+            let first = HOODS + 2 * i as u16;
             for (east, side) in [(0, super::form::W), (1, super::form::E)] {
                 let x = if east == 1 { d.x } else { -d.x };
                 bed.cover(
                     self,
                     &Slope {
-                        own: HOODS + 2 * i as u16 + east,
+                        own: first + east,
                         side,
                         wall: x + d.half,
-                        over: 2.0,
+                        over: d.over,
                         material: self.choice.roof,
                         seed: self.b.seed ^ i as u32,
                         line: &high,
@@ -549,6 +573,22 @@ impl House<'_> {
                         patched: false,
                     },
                 );
+            }
+            // Its caps, from where it leaves the big roof to its front.
+            let c = cover_of(stock.material(self.choice.roof));
+            let each = (0.26 * self.px).round().max(least(self.px)) as i32;
+            let end = (d.front + d.over) as i32;
+            let z = high(d.half).round() as i32;
+            for n in (1..=(4.0 * self.px) as i32 / each).rev() {
+                let name = Name::Cap {
+                    way: [0, each as i8, 0],
+                    half: d.cap as u8,
+                    straw: c.form == CoverForm::Straw,
+                };
+                let spot = (d.x.round() as i32, end - n * each - z);
+                bed.put(name, spot, self.choice.roof, 0, |o, _, _| {
+                    (first..first + 2).contains(&o)
+                });
             }
         }
         bed.laid
@@ -605,6 +645,44 @@ impl House<'_> {
         }
     }
 
+    /// What grows on its roofs in patches, see [`House::moss`].
+    pub fn mosses(&self, stock: &Stock) -> Vec<(u16, f32, u32)> {
+        let all = self.shell.roof.patches.iter().zip(0x3e4e..);
+        all.filter(|((m, _), _)| cover_of(stock.material(m.index)).form == CoverForm::Turf)
+            .map(|((m, share), dice)| (m.index, *share, dice))
+            .collect()
+    }
+
+    /// What grows on a point of a roof that is not all turf, and how far within its patch that is, 0 to 1.
+    pub fn moss(&self, k: &Block, x: f32, y: f32) -> Option<(u16, f32)> {
+        if k.tower || self.moss.is_empty() {
+            return None;
+        }
+        let p = self.px;
+        let (side, d, _) = k.slope(x, y);
+        let (dx, dy) = SIDES[side];
+        // Of what grows on the far side no more is seen than scraps.
+        if dy < 0.0 {
+            return None;
+        }
+        let u = (x * dy - y * dx) / p;
+        let v = (d + self.over) * stretch(self.steep(k, x, y)) / p;
+        self.moss.iter().find_map(|(m, share, dice)| {
+            let at = |size, dice| noise(u, v, size, [64.0; 2], dice);
+            let n = at(0.8, self.b.seed ^ dice) + 0.2 * at(0.12, self.b.seed ^ dice ^ 0x55);
+            let within = n - (0.95 - 0.9 * share);
+            (within > 0.0).then_some((*m, (within / 0.1).min(1.0)))
+        })
+    }
+
+    /// Pixels by which what grows on a roof stands out of it.
+    pub fn moss_high(&self, k: &Block, x: f32, y: f32) -> f32 {
+        let within = self.moss(k, x, y).map_or(0.0, |m| m.1);
+        // Nothing hangs over the eaves.
+        let begun = ((k.slope(x, y).1 + self.over) / (0.12 * self.px)).clamp(0.0, 1.0);
+        0.09 * self.px * within * (2.0 - within) * begun
+    }
+
     /// What a pixel of a roof shows where something grows on it: the material, and how high that is there.
     pub fn grown(&self, stock: &Stock, h: &At, material: u16) -> Option<(Ink, Frame, u16)> {
         let p = self.px;
@@ -620,16 +698,7 @@ impl House<'_> {
         };
         let at = lie(x, y);
         let turf = |m: u16| cover_of(stock.material(m)).form == CoverForm::Turf;
-        let mut dice = 0x3e4d;
-        let patch = self.shell.roof.patches.iter().find_map(|(m, share)| {
-            dice += 1;
-            if k.tower || !turf(m.index) {
-                return None;
-            }
-            let at = |size, dice| noise(at[0], at[1], size, [64.0; 2], dice);
-            let n = at(0.8, self.b.seed ^ dice) + 0.3 * at(0.12, self.b.seed ^ dice ^ 0x55);
-            (n > 1.0 - 0.9 * share).then_some(m.index)
-        });
+        let patch = self.moss(k, x, y).map(|m| m.0);
         let material = patch.or_else(|| turf(material).then_some(material))?;
         let c = cover_of(stock.material(material));
         // Soft lumps.
@@ -637,7 +706,13 @@ impl House<'_> {
             let [u, v] = lie(x, y);
             let n = noise(u, v, c.w, [64.0; 2], self.b.seed);
             let fine = noise(u, v, 0.09, [64.0; 2], self.b.seed ^ 9);
-            c.thick * p * (n + 0.4 * c.uneven * fine)
+            let lumps = c.thick * p * (n + 0.4 * c.uneven * fine);
+            lumps
+                + if patch.is_some() {
+                    1.5 * self.moss_high(k, x, y)
+                } else {
+                    0.0
+                }
         };
         let lean = |a: f32, b: f32| (a - b) / 1.2;
         let n = [
@@ -646,7 +721,7 @@ impl House<'_> {
             1.0,
         ];
         let len = (n[0] * n[0] + n[1] * n[1] + 1.0).sqrt();
-        let ink = stock.ground_ink(
+        let mut ink = stock.ground_ink(
             material,
             &Spot {
                 u: at[0] + 256.0,
@@ -660,6 +735,15 @@ impl House<'_> {
                 patch: None,
             },
         );
+        if patch.is_some() {
+            // It is a body: dark where it ends down the slope, light where it begins.
+            let bare = |by: f32| self.moss(k, x + dx * by, y + dy * by).is_none();
+            if bare(1.2) {
+                ink.step -= 2.0;
+            } else if bare(-1.2) {
+                ink.step += 1.0;
+            }
+        }
         let frame = Frame {
             out: n.map(|v| v / len),
             along: [1.0, 0.0, 0.0],
@@ -951,6 +1035,45 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// The roof of a window ends in the slope it stands in, and cuts off no hip.
+    #[test]
+    fn dormers_keep_to_their_slope() {
+        let mut seen = 0;
+        for px in [16u16, 32] {
+            let (c, mut stock) = stock(px);
+            let (m, _) = covers(&stock)[0];
+            for line in [RoofLine::Straight, RoofLine::Hat, RoofLine::Broken] {
+                let shell = plain_roof(&c, &mut stock, m, line);
+                stock.shells[usize::from(shell)].roof.dormers = 1.0;
+                for seed in 0..12 {
+                    let mut b = house(4 + (seed % 5) as u8, 4 + (seed % 3) as u8);
+                    (b.shell, b.seed) = (shell, seed);
+                    let house = House::new(&stock, &b, House::masses(&stock, &b));
+                    for d in &house.dormers {
+                        seen += 1;
+                        let wide = (d.half + d.over) as i32;
+                        for (x, back) in
+                            (-wide..=wide).flat_map(|x| (0..3 * i32::from(px)).map(move |y| (x, y)))
+                        {
+                            let (x, y) = (x as f32, d.front - back as f32);
+                            let (i, below) = house.roof(d.x + x, y, false).unwrap();
+                            let side = house.blocks[i].slope(d.x + x, y).0;
+                            let ended = (0..back).any(|n| {
+                                let there = house.roof(d.x + x, d.front - n as f32, false);
+                                there.is_some_and(|(_, z)| z >= d.top(x.abs()))
+                            });
+                            assert!(
+                                ended || below >= d.top(x.abs()) || side == super::super::S,
+                                "{line:?} at {px}, seed {seed}: {x}, {back}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        assert!(seen > 20, "{seen}");
     }
 
     /// Caps lie wherever two slopes meet, and nowhere else.

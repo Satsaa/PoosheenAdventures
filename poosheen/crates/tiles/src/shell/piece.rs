@@ -112,7 +112,14 @@ impl Kit {
     }
 
     /// Its body, and all of that but its lower end once more in the plain skin, so that the end is a light lip.
-    fn lipped(&mut self, lip: f32, all: &[(Shape, [f32; 3], [f32; 3])]) {
+    /// Only toward the viewer, and where there is room: else it would be specks of light.
+    fn lipped(&mut self, side: u8, lip: f32, all: &[(Shape, [f32; 3], [f32; 3])]) {
+        if side != 4 || self.px < 24.0 {
+            for (shape, at, turn) in all {
+                self.part(BODY, *shape, *at, *turn, Join::Soft(0.0));
+            }
+            return;
+        }
         for (shape, at, turn) in all {
             self.part(LIP, *shape, *at, *turn, Join::Soft(0.0));
             self.marks.push(Mark {
@@ -237,17 +244,17 @@ fn bake(name: Name, px: i32) -> Baked {
                         round: 0.6,
                     };
                     let at = [x, -body / 2.0 - short, thick - sunk];
-                    kit.lipped(1.6, &[(pipe, at, [90.0, 0.0, 0.0])]);
+                    kit.lipped(side, 1.6, &[(pipe, at, [90.0, 0.0, 0.0])]);
                     let below = Shape::Box([wide, body, wide], 0.0);
                     kit.part(LIP, below, [x, -body / 2.0, -wide], [0.0; 3], Join::Cut);
                 }
                 CoverForm::Straw => {
-                    // Handfuls, cut to different lengths. Seen from the side there is room for one.
-                    let n = if side == 4 { 3u8 } else { 1 };
+                    // Handfuls, cut to different lengths. Seen from the side there is room for two.
+                    let n = if side == 4 { 3u8 } else { 2 };
                     let third = 2.0 * half / f32::from(n);
                     let all: Vec<_> = (0..n)
                         .map(|i| {
-                            let cut = (2.4 * unit(id, u32::from(i)) * px as f32 / 32.0).round();
+                            let cut = (3.4 * unit(id, u32::from(i)) * px as f32 / 32.0).round();
                             let half = [
                                 third / 2.0 + if n > 1 { 0.4 } else { 0.0 },
                                 body / 2.0,
@@ -258,7 +265,7 @@ fn bake(name: Name, px: i32) -> Baked {
                             (Shape::Box(half, 0.45 * thick), at, [0.0; 3])
                         })
                         .collect();
-                    kit.lipped(2.0, &all);
+                    kit.lipped(side, 2.0, &all);
                 }
                 _ => {
                     let flat = |y0: f32, y1: f32| {
@@ -277,6 +284,7 @@ fn bake(name: Name, px: i32) -> Baked {
                             round: 0.3 * thick,
                         };
                         kit.lipped(
+                            side,
                             1.4,
                             &[
                                 flat(-body, -end),
@@ -284,7 +292,7 @@ fn bake(name: Name, px: i32) -> Baked {
                             ],
                         );
                     } else {
-                        kit.lipped(1.4, &[flat(-body, 0.0)]);
+                        kit.lipped(side, 1.4, &[flat(-body, 0.0)]);
                     }
                 }
             }
@@ -313,27 +321,15 @@ fn bake(name: Name, px: i32) -> Baked {
                 height: body,
             };
             let sunk = 0.35 * half;
-            kit.part(LIP, cap, [0.0, 0.0, -sunk], [90.0, 0.0, 0.0], Join::Hard);
+            kit.part(BODY, cap, [0.0, 0.0, -sunk], [90.0, 0.0, 0.0], Join::Hard);
             let low = Shape::Box([2.0 * half, 2.0 * body, 2.0 * half], 0.0);
             kit.part(
-                LIP,
+                BODY,
                 low,
                 [0.0, 0.0, -2.0 * half - 0.2 * half],
                 [0.0; 3],
                 Join::Cut,
             );
-            kit.marks.push(Mark {
-                bone: "piece".into(),
-                skin: BODY,
-                shape: kit.shape(Shape::Box([2.0 * half, body, 2.0 * half], 0.0)),
-                at: [0.0, -(body + 2.0) / kit.px, 0.0],
-                turn: [0.0; 3],
-                mirror: false,
-                keep: false,
-                on: None,
-                from: 0,
-                glint: None,
-            });
             // Down its length is where it comes from.
             turn = [-degrees(z, flat), 0.0, degrees(x, -y)];
             grain = straw.then_some(Grain::Wood(1.1 / px as f32));

@@ -80,7 +80,8 @@ fn lie_of(k: i32, up: f32) -> i32 {
     if is_water(s) {
         return 4;
     }
-    return select(2, 0, (s >= DRY && s != SPAN) || up > 0.93);
+    // Tiles on a gentle roof look up nearly as much as a level one does.
+    return select(2, 0, (s >= DRY && s != SPAN) || up > select(0.93, 0.985, s == 0));
 }
 
 fn normal_at(p: vec2<i32>) -> vec3<f32> {
@@ -93,6 +94,7 @@ fn normal_at(p: vec2<i32>) -> vec3<f32> {
 fn upright(p: vec2<i32>, n: vec3<f32>) -> bool {
     let z = height(p);
     var same = 0;
+    var up = 0;
     for (var i = 0; i < 4; i++) {
         // Four and eight pixels up and down: boards and sills stand out a little.
         let far = (i & 1) * 4 + 4;
@@ -103,13 +105,12 @@ fn upright(p: vec2<i32>, n: vec3<f32>) -> bool {
         if !inside(q) || (kind(q) & 32) != 0 || kind(q) == 0 {
             continue;
         }
-        if more >= 0 && more <= 1 {
-            return true;
-        }
-        same += select(0, 1, rise == 0 && n.y > 0.6);
+        // One may be chance: the board below its eaves is as far down as a wall.
+        up += select(0, 1, more >= 0 && more <= 1);
+        same += select(0, 1, rise == 0);
     }
-    // A ridge is level too, but not so far.
-    return same > 2;
+    // A ridge is level too, but not so far, and so is a slope that looks aside, whose tiles have ends that do not.
+    return up > 1 || (same > 2 && roof_normal(p, n).y > 0.6);
 }
 
 // How a roof lies, without the edges of its shingles.

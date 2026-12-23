@@ -880,13 +880,19 @@ impl House<'_> {
         let grown = self.grown(stock, h, material).filter(|_| !capped);
         let (mut ink, frame, material) = grown.unwrap_or_else(|| match laid {
             Some(l) => {
-                let (ink, frame) = l.seen();
+                let (ink, frame) = l.seen(&frame);
                 let ramp = stock.material(l.material).ramp.index;
                 (Ink { ramp, ..ink }, frame, l.material)
             }
             // Between the pieces, or where a slope shows too little for any.
             None => (plain(m.ramp.index, MIDDLE - 2.0), frame, material),
         });
+        ink.step -= self.under_dormers(fx, fy, h.z as f32);
+        // The shade of what grows farther up.
+        let over = || self.moss(k, fx - 1.5 * dx, fy - 1.5 * dy).is_some();
+        if !capped && over() && self.moss(k, fx, fy).is_none() {
+            ink.step -= 1.0;
+        }
         // A gutter where two roofs meet.
         if self.valley(h.block as usize, fx, fy) {
             ink.step = 0.0;

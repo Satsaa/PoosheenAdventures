@@ -217,7 +217,9 @@ impl Left {
             while let Some(i) = part.get(next).copied() {
                 next += 1;
                 for o in [i.wrapping_sub(1), i + 1, i.wrapping_sub(w), i + w] {
-                    if there.get(o).is_some_and(|t| *t != 0) && !seen[o] {
+                    // A roof does not hang on a rafter.
+                    let hangs = there[i] == Self::RAFTER && there.get(o) == Some(&Self::ROOF);
+                    if there.get(o).is_some_and(|t| *t != 0) && !seen[o] && !hangs {
                         seen[o] = true;
                         part.push(o);
                     }

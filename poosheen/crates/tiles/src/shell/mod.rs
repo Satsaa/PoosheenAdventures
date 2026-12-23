@@ -299,6 +299,8 @@ struct House<'a> {
     line: RoofLine,
     /// Half the width of the caps on its ridges, of the main roof and of towers. 0 for none.
     caps: [f32; 2],
+    /// What grows on its roofs in patches: the material, the share of the roof, and a number of its own.
+    moss: Vec<(u16, f32, u32)>,
     /// For a ruin, what is left of its roofs.
     left: Option<&'a Left>,
 }
@@ -356,10 +358,12 @@ impl<'a> House<'a> {
             line: Self::line(shell, b),
             sag: shell.roof.sag * 1.4 * unit(hash(b.seed as i32, 11, 0x40b5e), 0),
             caps: [0.0; 2],
+            moss: Vec::new(),
             left: None,
         };
         house.caps = [house.choice.roof, house.choice.tower()]
             .map(|m| cover::cap_half(&cover::cover_of(stock.material(m)), px));
+        house.moss = house.mosses(stock);
         house.chimney = house.place_chimney();
         house.awning = house.place_awning();
         house.walk_wide = house.place_walk();
@@ -588,7 +592,8 @@ impl<'a> House<'a> {
                     kind: Kind::Roof,
                     block: over as u8,
                     low: (height - thick).round() as i32,
-                    high: (height + self.capped(k, fx, fy)).round() as i32,
+                    high: (height + self.capped(k, fx, fy).max(self.moss_high(k, fx, fy))).round()
+                        as i32,
                 }),
                 _ => {
                     // Rafters stay a while longer than what lay on them.
@@ -652,6 +657,8 @@ fn raster(house: &House, frame: &Frame) -> Vec<Option<Hit>> {
         for y in (-edge..h + edge + px / 2).rev() {
             here.clear();
             house.slabs(x, y, &mut here);
+            // Where a steep roof and the wall under it are at one height, the roof is what is seen.
+            here.sort_by_key(|s| s.kind != Kind::Roof);
             for s in &here {
                 let ahead = before
                     .iter()
