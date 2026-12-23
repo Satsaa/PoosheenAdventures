@@ -231,7 +231,8 @@ impl Stock {
             Style::Climb { rock, .. } if self.rock_of(rock).is_none() => None,
             Style::Climb { over, rock } => {
                 let d = self.creep(over, rock, at.at) * loose(at.t);
-                if d < 1.0 {
+                // A pixel or two would only draw a line along the foot.
+                if d < 2.0 {
                     return None;
                 }
                 let mut t = self.grown_to(d, over, at, spot())?;

@@ -135,7 +135,8 @@ impl Stock {
         let wide = self.px + 2 * m;
         let period = ROCK_PERIOD.map(f32::from);
         let own = super::surface::seed(rock) ^ 0xb40;
-        let many = period.map(|v| cells(v, brow.clump));
+        // Closer than they are wide, so that no gap between them shows the straight edge behind.
+        let many = period.map(|v| cells(v, brow.clump * 0.72));
         let cell: [f32; 2] = core::array::from_fn(|i| period[i] / many[i] as f32);
         let plates = brow.hard.then(|| {
             Rock::of(
@@ -166,7 +167,7 @@ impl Stock {
                 let id = hash(i.rem_euclid(many[0]), j.rem_euclid(many[1]), own ^ 0x1f);
                 let jog = |n: u32| 0.5 + 0.5 * (unit(id, n) - 0.5);
                 let at = [(i as f32 + jog(0)) * cell[0], (j as f32 + jog(1)) * cell[1]];
-                let wide = cell[0] * (0.62 + 0.4 * unit(id, 2));
+                let wide = brow.clump * (0.55 + 0.4 * unit(id, 2));
                 let inland = crest.inland(at);
                 let broken = 0.6 * noise(at[0], at[1], 0.9, period, own)
                     + 0.4 * noise(at[0], at[1], 0.3, period, own ^ 3);
@@ -174,7 +175,7 @@ impl Stock {
                 let thick = brow.thick * (0.55 + 0.6 * hangs + 0.25 * unit(id, 3));
                 // Never past what the band can hold.
                 let most = REACH - thick - wide.hypot(thick);
-                let far = (brow.over * calm * hangs - 0.09 * (1.0 - hangs)).min(most);
+                let far = (brow.over * calm * hangs - 0.05 * (1.0 - hangs)).min(most);
                 if inland < -far || inland > wide + 0.1 {
                     continue;
                 }
@@ -275,7 +276,7 @@ impl Stock {
         let Some(c) = near(0, 0) else {
             // Blades that stand up behind the edge of a wall that looks away.
             if brow.blades > 0.0 && edge.way[0] < -0.3 {
-                let tall = brow.blades * p * (0.1 + 1.6 * blade * blade * shaggy);
+                let tall = brow.blades * p * (0.5 * shaggy + 1.3 * blade * blade * shaggy);
                 let tall = tall.round() as i32;
                 let stands =
                     (1..=tall).any(|k| near(0, k).is_some() || s + edge.way[0] * k as f32 <= 0.0);
@@ -302,7 +303,7 @@ impl Stock {
         };
         // Stones of the wall that reach up past it stand before it.
         if let Some(up) = self.before(rock, f32::from(deep), edge.way, at)
-            && up > c.up.max(0.5 / p)
+            && up > c.up
         {
             return None;
         }
@@ -311,7 +312,9 @@ impl Stock {
         let edge_of = |dx: i32, dy: i32| near(dx, dy).is_none();
         let last = edge_of(0, 1) || edge_of(-1, 0) || edge_of(1, 0);
         // From level ground it turns over bit by bit, or a line would say where the tile ends.
-        let turned = (s / (0.1 * p)).clamp(0.0, 1.0) * if brow.blades > 0.0 { 1.0 } else { 0.8 };
+        let begins = 0.16 * p * (noise(at[0], at[1], 0.4, period, own ^ 0x5c) * 1.6 - 0.3);
+        let turned = ((s - begins.max(0.0)) / (0.1 * p)).clamp(0.0, 1.0)
+            * if brow.blades > 0.0 { 1.0 } else { 0.8 };
         let up = [0.0, 0.0, 1.0];
         let facing = sized(core::array::from_fn(|i| {
             up[i] + (c.facing[i] - up[i]) * turned
@@ -383,9 +386,17 @@ impl Stock {
             [at[0], at[1] + top, top],
             sized([out[0], out[1], steep]),
             0.1 * stones.cell[0],
-            |s| s.middle[2] > top && self.crowns(rock, s, top),
+            |s| {
+                if out[1] > 0.0 {
+                    s.middle[2] <= top && unit(s.pile, 45) < 0.3
+                } else {
+                    s.middle[2] > top && self.crowns(rock, s, top)
+                }
+            },
         );
-        (hit.stone != 0).then_some(hit.up - top)
+        let up = hit.up - top;
+        // Before us only what stays under the ground's level, for its top would end along the tile's side.
+        (hit.stone != 0 && (out[1] <= 0.0 || up <= 0.0)).then_some(up)
     }
 }
 

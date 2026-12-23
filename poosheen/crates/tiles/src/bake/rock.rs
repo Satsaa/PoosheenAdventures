@@ -73,7 +73,7 @@ pub struct Stone {
     pub id: u32,
     pub middle: V3,
     /// The same for all that stand over one another, as is `column`, the middle of their cell.
-    pile: u32,
+    pub pile: u32,
     column: [f32; 2],
 }
 
@@ -264,13 +264,15 @@ impl Rock {
             shape: Shape::Broken,
             ..*self
         };
-        let (flat, side) = broken.strike(id, from)?;
+        // Larger than its place, or there were holes between them.
+        let (flat, side) = broken.strike(id, from.map(|v| v / 1.14))?;
+        let flat = flat * 1.14;
         let r = |n: u32| unit(hash(id as i32, n as i32, 0x53), 0);
         let [w, _, h] = self.cell;
         let by = [
-            w * (0.54 + 0.12 * r(0)),
-            w * (0.54 + 0.12 * r(1)),
-            h * (0.52 + 0.12 * r(2)),
+            w * (0.62 + 0.12 * r(0)),
+            w * (0.62 + 0.12 * r(1)),
+            h * (0.6 + 0.12 * r(2)),
         ];
         let a: V3 = core::array::from_fn(|i| from[i] / by[i]);
         let v: V3 = core::array::from_fn(|i| VIEW[i] / by[i]);
@@ -422,7 +424,12 @@ impl Stock {
                 return rock.look(spot, out);
             }
             let hit = rock.look_among(spot, out, 0.1 * rock.cell[0], |s| {
-                self.crowns(w.material, s, 1.0)
+                // One that stood on the edge of a wall that looks at us would be cut off where the ground begins.
+                if dy > 0 {
+                    s.middle[2] <= 1.0
+                } else {
+                    self.crowns(w.material, s, 1.0)
+                }
             });
             if hit.stone == 0 {
                 rock.look(spot, out)
@@ -447,9 +454,9 @@ impl Stock {
             // What hangs over the edge keeps the light off what is under it.
             if ends && up < 0.98 {
                 let under = (1.0 - high(x, y)) * deep / slant - 0.1 * self.broken(w.material, at);
-                let dark = if under < 0.4 {
+                let dark = if under < 0.34 {
                     2.0
-                } else if under < 0.56 {
+                } else if under < 0.5 {
                     1.0
                 } else {
                     0.0
@@ -562,6 +569,8 @@ impl Stock {
                 Body::Rock(rock) => {
                     rock.look_among([x, y + z, z], out, 0.1 * rock.cell[0], |s| {
                         s.middle[2] > 0.12 && keeps(s.middle[0], s.middle[1])
+                            // Not all of a row, or they would stand like a fence.
+                            && unit(s.pile, 44) < 0.7
                             // Where the ground climbs, those behind it are covered.
                             && self.climbs(material, s.column) <= 0.03
                     })
@@ -607,7 +616,7 @@ impl Stock {
         let blade = unit(hash((at[0] * p / 2.0).floor() as i32, 5, 0x79), 1);
         // Only where it climbs or nearly does, or they would dot the line of the foot.
         let near = ((self.climbing(rock, at) + 0.03) * 12.0).clamp(0.0, 1.0);
-        let tufts = if self.material(over).ragged > 0.0 {
+        let tufts = if self.material(over).brow.is_some_and(|b| b.blades > 0.0) {
             0.12 * blade * blade * near
         } else {
             0.0
@@ -629,7 +638,7 @@ impl Stock {
         let period = ROCK_PERIOD.map(f32::from);
         let n = 0.6 * noise(at[0], at[1], 0.7, period, own)
             + 0.4 * noise(at[0], at[1], 0.25, period, own ^ 3);
-        n - 0.45
+        n - 0.42
     }
 
     /// Whether a stone is part of a wall that ends at height `top`: a second row stands on it where the top is broken.
@@ -650,6 +659,10 @@ impl Stock {
         keeps: impl Fn(f32, f32) -> bool,
     ) -> Option<Texel> {
         let p = self.px as f32;
+        if dy > 0 {
+            // There the edge itself hides their feet, and only chips would be left of them.
+            return None;
+        }
         let rock = self.rock_of(material)?;
         // What hangs into the void looks straight out, and its land lies at 0.
         let hangs = deep == 0.0;
@@ -677,7 +690,12 @@ impl Stock {
         };
         let stands = |h: Hit| h.stone != 0 && h.up > top + 0.5 / p;
         let splinter = !stands(near(-3, 0)) && !stands(near(3, 0))
-            || !stands(near(0, -1)) && !stands(near(0, 1));
+            || hits.iter().filter(|h| stands(**h)).count() < 6;
+        // Blades stand before the foot of it, or it would end along the line where the ground does.
+        let blade = unit(hash((at[0] * p / 2.0).floor() as i32, 7, 0x7b), 1);
+        if far * p < 1.0 + 4.0 * blade * blade {
+            return None;
+        }
         if stands(hits[0]) && !splinter {
             let (mut ink, frame, up) = self.rock_ink(material, at, near);
             if [(0, -1), (1, 0), (-1, 0)]

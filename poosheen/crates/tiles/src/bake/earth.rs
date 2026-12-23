@@ -180,7 +180,9 @@ impl Earth {
         let own = hash(k.rem_euclid(self.beds), 21, self.seed);
         let mut hit = Hit {
             near: low,
-            facing: sized(core::array::from_fn(|i| out[i] - lean[i].clamp(-1.6, 1.6))),
+            facing: sized(core::array::from_fn(|i| {
+                out[i] - lean[i].clamp(-1.15, 1.15)
+            })),
             up: at[2],
             stone: own | 1,
             sits: at[2],
@@ -218,7 +220,8 @@ impl Stock {
         let h = hit(0, 0);
         let own = super::surface::seed(material);
         let period = ROCK_PERIOD.map(f32::from);
-        let mut step = MIDDLE + (unit(h.stone, 3) * 2.6 - 1.3).round();
+        // A little lighter than stone, or its dark beds are lost in the dusk.
+        let mut step = MIDDLE + (unit(h.stone, 3) * 2.6 - 0.8).round();
         // Damp and dry places, and grit.
         let damp = noise(at[0], at[1], 0.42, period, own ^ 0x2b);
         if damp > 0.68 {
