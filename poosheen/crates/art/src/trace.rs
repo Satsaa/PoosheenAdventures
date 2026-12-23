@@ -55,6 +55,7 @@ impl Frame {
 pub struct Layer {
     pub frame: Frame,
     pub away: Vec<f32>,
+    sights: Vec<Sight>,
     ends: Option<(V3, f32)>,
 }
 
@@ -110,6 +111,7 @@ impl Layer {
                     y1: 0,
                 },
                 away: Vec::new(),
+                sights: Vec::new(),
                 ends: None,
             };
         };
@@ -117,6 +119,7 @@ impl Layer {
         let mut layer = Self {
             frame,
             away: vec![NOTHING; frame.wide() * frame.high()],
+            sights: Vec::new(),
             ends: solid.ends,
         };
         let away = camera.away();
@@ -148,6 +151,7 @@ impl Layer {
                 i += 1;
             }
         }
+        layer.sights = sights;
         layer.tidy(solid, camera);
         layer
     }
@@ -184,6 +188,42 @@ impl Layer {
             }
         }
     }
+}
+
+/// How far things go on behind a pixel, from where the line of sight meets one of them to where it comes out into the
+/// air, through all that touch on the way. In tiles along that line, to half a pixel.
+pub fn through_all(
+    solids: &[Solid],
+    layers: &[Layer],
+    (x, y): (i32, i32),
+    first: f32,
+    camera: Camera,
+) -> f32 {
+    let (from, away) = (start(x, y, camera), camera.away());
+    let pace = 0.5 / camera.px;
+    let depth_in = |s: usize, t: f32| {
+        let i = layers[s].frame.index(x, y)?;
+        let sight = layers[s].sights.get(i)?;
+        if sight.among == 0 || t < sight.near || t > sight.far {
+            return None;
+        }
+        let (d, _) = solids[s].distance(add(from, mul(away, t)), sight.among);
+        (d <= 0.0).then_some(-d)
+    };
+    let mut t = first + pace;
+    let mut inside = None;
+    for _ in 0..200 {
+        let own = inside.and_then(|s| depth_in(s, t));
+        let Some(d) = own.or_else(|| {
+            let (s, d) = (0..solids.len()).find_map(|s| Some((s, depth_in(s, t)?)))?;
+            inside = Some(s);
+            Some(d)
+        }) else {
+            break;
+        };
+        t += d.max(pace);
+    }
+    t - first
 }
 
 /// Where the line of sight through a pixel's middle crosses the plane y = 0.

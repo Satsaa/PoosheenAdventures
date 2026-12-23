@@ -3,7 +3,7 @@
 
 use crate::frame::{Fetch, Fires, Pose, Strip, StripId};
 use crate::scene::{Acts, Body, Once};
-use crate::shade::footing;
+use crate::shade::{Footing, footing};
 use art::Baker;
 use content::{Content, Model, Ref, Stands, Thing};
 use core_::geom::Dir8;
@@ -39,7 +39,7 @@ struct Guest {
     model: u32,
     light: Option<content::Light>,
     /// See [`footing`].
-    footing: (f32, f32),
+    footing: Footing,
 }
 
 pub struct Things {
@@ -47,7 +47,7 @@ pub struct Things {
     grown: Vec<Grown>,
     px: i32,
     /// How wide each model of the content is on the ground and how high, in tiles.
-    footings: Vec<(f32, f32)>,
+    footings: Vec<Footing>,
     /// Beams of light, by model and the ways they go, a bit each by [`Dir8`].
     beams: BTreeMap<(u16, u8), u32>,
     /// Models put together on the way. They are numbered after those of the content.
@@ -161,7 +161,7 @@ impl Things {
             guest
         })?;
         let model = lock().models[guest.model as usize].clone();
-        let (px, (r, high)) = (self.px, guest.footing);
+        let px = self.px;
         Some(Body {
             strip: number(
                 self.content.models.len() as u32 + guest.model,
@@ -176,10 +176,7 @@ impl Things {
             swap: 0,
             light: guest.light,
             light_at: Point::new(0, 0),
-            casts: guest
-                .light
-                .is_none()
-                .then_some((r * px as f32, high * px as f32)),
+            casts: guest.light.is_none().then_some(guest.footing),
         })
     }
 
@@ -336,10 +333,9 @@ impl Things {
                 },
             ),
             casts: {
-                let (r, high) = self.footings[usize::from(model.index)];
                 let low = !(thing.solid || thing.actor.is_some());
                 let none = low || thing.light.is_some() || thing.stands == Stands::Wall;
-                (!none).then_some((r * px as f32, high * px as f32))
+                (!none).then_some(self.footings[usize::from(model.index)])
             },
         })
     }

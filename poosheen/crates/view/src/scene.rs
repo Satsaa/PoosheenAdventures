@@ -11,7 +11,7 @@ use crate::frame::{
 use crate::guide::{Guide, Part, Parts};
 use crate::kiln::Kiln;
 use crate::rig::Rig;
-use crate::shade::{self, Caster, Memory, Shades, Spot};
+use crate::shade::{self, Caster, Footing, Memory, Shades, Spot};
 use art::Palette;
 use content::mood::Origin;
 use content::{Content, Ref, Role};
@@ -37,9 +37,8 @@ pub struct Body {
     /// Where its light hangs: pixels from `at`, over the ground. How high is said by the light, and what hangs before
     /// `at` is raised by as much, so that on the picture it stays where the flame is.
     pub light_at: Point,
-    /// How wide from its middle and how high it stands in the light of lamps, in pixels. What shines itself, or
-    /// is only looked at, throws no shadow.
-    pub casts: Option<(f32, f32)>,
+    /// How it stands in the light of lamps. What shines itself, or is only looked at, throws no shadow.
+    pub casts: Option<Footing>,
 }
 
 /// What somebody is seen doing.
@@ -672,14 +671,19 @@ impl Scene {
         }
     }
 
-    /// Works out the shadows of lamps as [`Scene::lamps`] gave them. Those nearest to the middle of a box come first,
-    /// and if there are too many the rest has none.
+    /// Works out the shadows of lamps as [`Scene::lamps`] gave them. If there are too many, those farthest from the
+    /// middle of a box have none.
     pub fn shade(&mut self, from: Point, to: Point, lamps: &mut [Lamp], out: &mut Shades) {
         let px = self.studio.art.px();
         out.clear(px);
         let middle = Point::new((from.x + to.x) / 2, (from.y + to.y) / 2);
         let off = |l: &Lamp| (l.at.x - middle.x).pow(2) + (l.at.y - middle.y).pow(2);
-        lamps.sort_by_key(|l| (off(l), l.at.y, l.at.x));
+        if lamps.len() > shade::MOST {
+            lamps.select_nth_unstable_by_key(shade::MOST, |l| (off(l), l.at.y, l.at.x));
+        }
+        // By where they are, not by where one looks: light is added up in this order, and has to come to the same.
+        let many = lamps.len().min(shade::MOST);
+        lamps[..many].sort_by_key(|l| (l.at.y, l.at.x, l.up));
         // Only lamps that move have to be found out about, as all others are remembered.
         let roaming = || {
             let own = self.roaming.iter().map(|&i| &self.things[i as usize]);
@@ -691,15 +695,11 @@ impl Scene {
             .map(|t| Point::new(t.at.x + t.body.light_at.x, t.at.y + t.body.light_at.y))
             .collect();
         let casts = |t: &Standing, l: &Lamp, r: i32| {
-            let (radius, height) = t.body.casts?;
+            let casts = t.body.casts?;
             let near = (t.z - l.z).abs() < px / 2
                 && (t.at.x - l.at.x).abs() < r
                 && (t.at.y - l.at.y).abs() < r;
-            near.then_some(Caster {
-                at: (t.at.x as f32, (t.at.y + t.z) as f32),
-                radius,
-                height,
-            })
+            near.then(|| casts.at(px, (t.at.x as f32, (t.at.y + t.z) as f32)))
         };
         let mut memory = std::mem::take(&mut self.memory);
         for l in lamps.iter().take(shade::MOST) {

@@ -35,7 +35,9 @@ pub struct Caster {
     /// How far south its foot is: map row plus height. Everything here is in pixels of that ground.
     pub at: (f32, f32),
     pub radius: f32,
+    /// How high it is, and above what height it begins: what flies has light under it.
     pub height: f32,
+    pub foot: f32,
 }
 
 /// Where a lamp's light comes from.
@@ -67,8 +69,32 @@ fn along(i: usize) -> (f32, f32) {
     (x / long, y / long)
 }
 
-/// How wide a model is where it stands, and how high, both in tiles. A tree is as wide as its trunk.
-pub fn footing(model: &Model) -> (f32, f32) {
+/// What of a model stands in the light of a lamp, in tiles.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Footing {
+    /// How wide it is where it stands. A tree is as wide as its trunk.
+    pub radius: f32,
+    pub height: f32,
+    /// Where it begins, which for all but those who fly is the ground.
+    pub foot: f32,
+}
+
+impl Footing {
+    /// The same in pixels, at a place.
+    pub fn at(&self, px: i32, at: (f32, f32)) -> Caster {
+        let px = px as f32;
+        Caster {
+            at,
+            radius: self.radius * px,
+            height: self.height * px,
+            foot: self.foot * px,
+        }
+    }
+}
+
+/// Finds the footing of a model. Marks of fire and light are not there, and what is slight beside the foot, such as
+/// a drop above a stone, makes it no higher.
+pub fn footing(model: &Model) -> Footing {
     let place = |bone: &str| {
         let mut at = [0.0f32; 3];
         let mut next = Some(bone.to_owned());
@@ -84,8 +110,12 @@ pub fn footing(model: &Model) -> (f32, f32) {
         }
         at
     };
-    let (mut wide, mut high) = (0.0f32, 0.0f32);
+    // How far each part is off the middle, half its width, its lowest and its highest point.
+    let mut parts: Vec<[f32; 4]> = Vec::new();
     for p in &model.parts {
+        if model.skins[p.skin].is_mark() {
+            continue;
+        }
         let b = place(&p.bone);
         let (r, low, top) = match p.shape {
             Shape::Ball(r) => (r, -r, r),
@@ -101,12 +131,23 @@ pub fn footing(model: &Model) -> (f32, f32) {
             Shape::Blade { half, length, .. } => (half, 0.0, length),
         };
         let z = b[2] + p.at[2];
-        high = high.max(z + top);
-        if z + low < 0.4 {
-            wide = wide.max((b[0] + p.at[0]).abs() + r);
-        }
+        parts.push([(b[0] + p.at[0]).abs(), r, z + low, z + top]);
     }
-    (wide * model.size, high * model.size)
+    let lowest = parts.iter().map(|p| p[2]).fold(f32::MAX, f32::min);
+    let stands = parts.iter().filter(|p| p[2] < lowest.max(0.0) + 0.4);
+    let radius = stands.map(|p| p[0] + p[1]).fold(0.0, f32::max);
+    let bulk = parts.iter().filter(|p| p[1] * 3.0 >= radius);
+    // Legs come off the ground at every step.
+    let foot = if lowest < 0.4 { 0.0 } else { lowest };
+    Footing {
+        radius: radius * model.size,
+        height: bulk.map(|p| p[3]).fold(0.0, f32::max) * model.size,
+        foot: if parts.is_empty() {
+            0.0
+        } else {
+            foot * model.size
+        },
+    }
 }
 
 fn unit(px: i32) -> i32 {
@@ -135,15 +176,20 @@ fn stands_in(row: &mut Row, spot: Spot, c: &Caster, scale: f32) {
     );
     let far = x.hypot(y);
     // What stands on the lamp's own spot is the lamp, or carries it.
-    if far < c.radius * 0.7 + 2.0 || far / scale >= FAR {
+    if c.radius <= 0.0 || far < c.radius * 0.7 + 2.0 || far / scale >= FAR {
         return;
     }
     // Shorter than the light, its shadow ends; and none grows much longer than it is wide, as light from elsewhere
     // fills it. Long ones would cut a fire's light into beams.
     let up = spot.up.max(1) as f32;
+    // Light passes under what is off the ground, and all of it under what is higher than the lamp.
+    if c.foot >= up {
+        return;
+    }
+    let under = far * c.foot / (up - c.foot);
     let most = c.radius * 2.0 + 14.0;
     let long = if c.height < up {
-        (far * c.height / (up - c.height)).min(most)
+        (far * c.height / (up - c.height) - under).min(most)
     } else {
         most
     };
@@ -166,8 +212,8 @@ fn stands_in(row: &mut Row, spot: Spot, c: &Caster, scale: f32) {
         let round = (1.0 - off * off).max(0.0).sqrt();
         cast(
             &mut row[i],
-            to(far + c.radius * 0.35 * round),
-            to(far + 2.0 + long * (0.4 + 0.6 * round)),
+            to(far + under + c.radius * 0.35 * round),
+            to(far + under + 2.0 + long * (0.4 + 0.6 * round)),
         );
     }
 }
@@ -383,6 +429,7 @@ mod tests {
             at: (380.0, 320.0),
             radius: 10.0,
             height: 30.0,
+            foot: 0.0,
         };
         let row_ = row(&meadow(), vec![c], &[]);
         assert_eq!(row_, row(&meadow(), Vec::new(), &[c]), "moving or not");
@@ -397,6 +444,34 @@ mod tests {
                 assert_eq!(*s, CLEAR, "way {i}");
             }
         }
+    }
+
+    #[test]
+    fn light_passes_under_what_flies() {
+        let c = |foot, height| Caster {
+            at: (380.0, 320.0),
+            radius: 10.0,
+            height,
+            foot,
+        };
+        let east = |c: Caster| row(&meadow(), vec![c], &[])[0];
+        let (stands, flies) = (east(c(0.0, 20.0)), east(c(14.0, 20.0)));
+        assert!(flies[0] > stands[0] + 40, "{flies:?} after {stands:?}");
+        assert_eq!(east(c(28.0, 40.0)), CLEAR, "above the lamp");
+    }
+
+    #[test]
+    fn slight_things_do_not_make_a_shadow_longer() {
+        let content = content::Content::embedded().unwrap();
+        for (_, name, model) in content.models.iter() {
+            let f = footing(model);
+            let sound = f.radius >= 0.0 && f.foot >= 0.0 && f.height.is_finite();
+            assert!(sound && f.radius.is_finite(), "{name}: {f:?}");
+        }
+        let high = |name| footing(&content.models[content.models.find(name).unwrap()]).height;
+        // The drop begins at more than that.
+        assert!((0.7..1.0).contains(&high("stalagmite")));
+        assert!(high("tree") > 1.0);
     }
 
     #[test]

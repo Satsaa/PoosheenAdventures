@@ -345,3 +345,33 @@ fn signs_are_known_without_their_color() {
         }
     }
 }
+
+/// Every pixel says how much there is behind it, and what is slight says so wherever it hangs.
+#[test]
+fn pixels_know_how_deep_they_are() {
+    for (_, name, model) in CONTENT.models.iter() {
+        let b = Baker::new(model, 32).bake("idle", 0, Dir8::S);
+        let covered = b.texels.iter().filter(|t| t.cover != Cover::None);
+        for t in covered {
+            assert!(t.deep > 0, "{name} has a pixel without end");
+        }
+    }
+    let stone = &CONTENT.models[CONTENT.models.find("stalagmite").unwrap()];
+    let baker = Baker::new(stone, 32);
+    let mut drops = 0;
+    for frame in 0..10 {
+        let b = baker.bake("idle", frame, Dir8::S);
+        // All above the stone's own tip.
+        let high = b
+            .texels
+            .iter()
+            .filter(|t| t.cover != Cover::None && t.height > 34);
+        for t in high {
+            drops += 1;
+            assert!(t.deep <= 4, "a drop {} pixels deep", t.deep);
+        }
+        let most = b.texels.iter().map(|t| t.deep).max();
+        assert!(most > Some(8), "the stone is only {most:?} deep");
+    }
+    assert!(drops > 0, "nothing drips");
+}

@@ -111,7 +111,7 @@ impl Made {
                         t.shine,
                         t.polish,
                         t.glow,
-                        t.spare,
+                        t.deep,
                     ]);
                 }
             }
@@ -149,7 +149,7 @@ impl Made {
                 shine: t[8],
                 polish: t[9],
                 glow: t[10],
-                spare: t[11],
+                deep: t[11],
             });
             frames.push(Bitmap {
                 w,
@@ -201,7 +201,7 @@ mod tests {
             shine: 8,
             polish: 9,
             glow: 10,
-            spare: 11,
+            deep: 11,
         };
         for strip in [None, Some((2.5, vec![b.clone(), Bitmap::default(), b]))] {
             let made = Made {

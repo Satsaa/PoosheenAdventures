@@ -52,6 +52,9 @@ impl Surface {
     pub const WET: u8 = 15;
     /// The dark outside of a room, where no lamp shines.
     pub const OUTSIDE: u8 = 16;
+    /// Added to any of these: it hangs or stands free, and its pixels say how deep they are. All else is land, which
+    /// goes on without end.
+    pub const FREE: u8 = 32;
 }
 
 /// All pieces known so far, for one density.
@@ -240,7 +243,7 @@ impl Tileset {
         self.keys.get(i as usize)
     }
 
-    /// What a piece is to light and weather, in five bits: see [`Surface`].
+    /// What a piece is to light and weather, in six bits: see [`Surface`].
     pub fn surface(&self, i: u32) -> u8 {
         let known = |m: u16| self.stock.materials.get(usize::from(m));
         let ground = |m: u16| match known(m) {
@@ -261,6 +264,7 @@ impl Tileset {
             }) => water(*material, *depth),
             Some(Key::Ground { material, .. }) => ground(*material),
             Some(Key::Skirt(_)) => Surface::OUTSIDE,
+            Some(Key::Span(_)) => Surface::FREE,
             Some(Key::Band(b)) => match b.style {
                 key::Style::Shoal { liquid, depth } => water(liquid, depth),
                 key::Style::Grow { over, .. } => ground(over),

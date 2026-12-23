@@ -12,6 +12,7 @@ struct Light {
     on: vec4<i32>,
     hue: vec4<f32>,       // own, pixels per tile of the gloom or 0, deep, whether under the sky
     soil: vec4<f32>,      // wet, white with snow, rain, pixels per tile
+    eye: vec4<i32>,       // corner and size of all that is looked at
 };
 @group(0) @binding(0) var<uniform> l: Light;
 @group(0) @binding(1) var paint: texture_2d<f32>;
@@ -23,6 +24,7 @@ struct Light {
 @group(0) @binding(7) var list: texture_2d<u32>;
 @group(0) @binding(8) var shades: texture_2d<u32>;
 @group(0) @binding(9) var gloom: texture_2d<f32>;
+@group(0) @binding(10) var behind_it: texture_2d<f32>;
 
 @vertex
 fn vs(@builtin(vertex_index) v: u32) -> @builtin(position) vec4<f32> {
@@ -45,8 +47,9 @@ fn kind(p: vec2<i32>) -> i32 {
 }
 
 // Whether something stands between a pixel and a light. `way` leads there in space (east, south, up) and is one
-// pixel long on the picture's larger axis; a thing is taken to be about as deep as `THICK`, the land as endless.
-const THICK = 14;
+// pixel long on the picture's larger axis. A pixel is the near end of a stretch of what it shows, along the line of
+// sight, and the ray is stopped only where it passes through that stretch: things say how long it is, land has no end.
+// room.rs knows how far this looks, and that much is drawn beyond the window.
 fn blocked(p: vec2<i32>, z: i32, way: vec3<f32>, most: i32) -> bool {
     let q = vec3<f32>(f32(p.x) + 0.5, f32(p.y) + 0.5, f32(z));
     let d = vec3<f32>(way.x, way.y - way.z, way.z);
@@ -66,9 +69,14 @@ fn blocked(p: vec2<i32>, z: i32, way: vec3<f32>, most: i32) -> bool {
         }
         let over = f32(height(at)) - s.z;
         // Rock throws shadows on itself only where one part clearly stands before another.
-        let least = select(2.5, 3.5, on_wall && (k & 31) >= 1 && (k & 31) <= 8);
+        var least = select(2.5, 3.5, on_wall && (k & 31) >= 1 && (k & 31) <= 8);
+        // What lies on the ground cannot be taken for a part of it, however thin it is.
+        if (k & 32) != 0 && (kind(p) & 32) == 0 {
+            least = 1.0;
+        }
+        let deep = textureLoad(behind_it, at, 0).x * 255.0;
         // Flames throw light, not shadows.
-        if over > least && (over < f32(THICK) || (k & 32) == 0) && textureLoad(rest, at, 0).w < 0.5 {
+        if over > least && (deep == 0.0 || over < deep + way.z) && textureLoad(rest, at, 0).w < 0.5 {
             met += 1;
             // A single pixel in the way of rock is its own roughness.
             if !on_wall || met > 1 {
@@ -653,7 +661,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     color = min(color, vec3<f32>(1.0));
     color += haze * (vec3<f32>(1.0) - color) * 0.4;
     // The eye rests in the middle.
-    let far = (vec2<f32>(p) + 0.5) / vec2<f32>(l.size) - 0.5;
+    let far = (vec2<f32>(p - l.eye.xy) + 0.5) / vec2<f32>(l.eye.zw) - 0.5;
     color *= 1.0 - deep * 0.42 * smoothstep(0.12, 0.5, dot(far, far));
     return Seen(vec4<f32>(color, 1.0), vec4<f32>(shines + haze * 0.16, 1.0));
 }

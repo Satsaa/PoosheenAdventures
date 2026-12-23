@@ -97,7 +97,7 @@ pub struct Piece {
     pub stands: Option<i16>,
     /// Seconds it is ahead of the clock.
     pub ahead: f32,
-    /// What it is to light and weather: see [`tiles::Surface`].
+    /// What it is to light and weather, and whether it has an end below: see [`tiles::Surface`].
     pub surface: u8,
 }
 
@@ -218,6 +218,13 @@ pub struct Light {
     pub rain: f32,
 }
 
+impl Light {
+    /// Where the light comes from that throws shadows, if any does. The light pass asks the same.
+    pub fn casts(&self, shadows: bool) -> Option<[f32; 3]> {
+        (shadows && self.sun_power > 0.02).then_some(self.toward)
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Switches {
     pub lamps: bool,
@@ -242,6 +249,8 @@ pub struct Frame<'a> {
     pub supply: &'a dyn Supply,
     /// World pixel in the picture's top left corner.
     pub corner: Point,
+    /// Corner and size, in world pixels, of what is looked at as a whole. More than this picture where it is a part.
+    pub sight: (Point, (u32, u32)),
     /// Window pixels per world pixel, 1 or more.
     pub zoom: u32,
     pub seconds: f64,

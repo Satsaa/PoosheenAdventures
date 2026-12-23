@@ -324,6 +324,7 @@ impl<'a> Set<'a> {
                 supply: self.yard,
                 soon: &[],
                 corner: Point::new(0, 0),
+                sight: (Point::new(0, 0), SIZE),
                 zoom: 1,
                 seconds: 0.0,
                 light: Light {

@@ -6,7 +6,7 @@ use crate::line::{Drawn, Line, Scene};
 use crate::pose::{Camera, Joint, bone, pose, rest, time};
 use crate::sheet::{Bitmap, Cover, Texel};
 use crate::solid::{Placed, Plan, Solid};
-use crate::trace::{Frame, Layer, NOTHING, start};
+use crate::trace::{Frame, Layer, NOTHING, start, through_all};
 use crate::vec::{add, dot, mul, unit};
 use content::model::{Clip, Grain, Skin, V3};
 use content::{Model, Ramp, Ref, Shed};
@@ -493,7 +493,9 @@ impl Paint<'_> {
         let camera = self.baker.camera;
         let solid = &self.solids[s];
         let away = camera.away();
-        let world = add(start(x, y, camera), mul(away, self.layers[s].at(x, y)));
+        let first = self.layers[s].at(x, y);
+        let world = add(start(x, y, camera), mul(away, first));
+        let through = through_all(self.solids, self.layers, (x, y), first, camera);
         let all = if solid.pieces.len() >= Solid::MOST {
             u64::MAX
         } else {
@@ -556,7 +558,8 @@ impl Paint<'_> {
             shine: byte(skin.shine),
             polish: byte(skin.polish),
             glow: byte(skin.glow),
-            spare: 0,
+            // Models that show more of their front are as deep as they are, not as they look.
+            deep: (through * -away[1] * camera.px).round().clamp(1.0, 255.0) as u8,
         }
     }
 }

@@ -11,6 +11,7 @@ use crate::mood;
 use crate::overview::Overview;
 use crate::render::{Renderer, Stats};
 use crate::rig::Rig;
+use crate::room::Room;
 use crate::scene::{Scene, Studio, Who};
 use crate::shade::Shades;
 use content::mood::Over;
@@ -1239,13 +1240,22 @@ impl Viewer {
             (self.centre.1 * per_tile).round() as i32 - whole.y / 2 + (from.1 / zoom) as i32,
         );
         let end = Point::new(corner.x + size.x, corner.y + size.y);
+        // What is just outside still throws its shadow and its light into the window.
+        let room = Room::new(
+            corner,
+            (size.x as u32, size.y as u32),
+            light.casts(self.settings.shadows),
+            if far.is_none() { px } else { 1 },
+            renderer.largest(),
+        );
+        let (lit_from, lit_to) = (room.lit.from, room.lit.to);
         let lit = self.settings.lamps && light.lamps > 0.0;
         let shaded = lit && self.settings.shadows && far.is_none();
         if lit && far.is_none() {
             let scene = self.scene.as_mut()?;
-            scene.lamps(corner, end, self.seconds, &mut self.lamps);
+            scene.lamps(lit_from, lit_to, self.seconds, &mut self.lamps);
             if shaded {
-                scene.shade(corner, end, &mut self.lamps, &mut self.shades);
+                scene.shade(lit_from, lit_to, &mut self.lamps, &mut self.shades);
             }
         }
         let scene = self.scene.as_ref()?;
@@ -1258,8 +1268,8 @@ impl Viewer {
             if lit {
                 let wide = |v: i32| v.saturating_mul(tiles * px);
                 let (a, b) = (
-                    Point::new(wide(corner.x), wide(corner.y)),
-                    Point::new(wide(end.x), wide(end.y)),
+                    Point::new(wide(lit_from.x), wide(lit_from.y)),
+                    Point::new(wide(lit_to.x), wide(lit_to.y)),
                 );
                 scene.lamps(a, b, 0.0, &mut self.lamps);
                 map.lamps(px, &mut self.lamps);
@@ -1267,9 +1277,9 @@ impl Viewer {
             scene.living(&self.content, tiles, corner, end, &mut self.dots);
             map
         } else {
-            scene.sprites(corner, end, &mut self.sprites);
+            scene.sprites(room.drawn.from, room.drawn.to, &mut self.sprites);
             self.blazes.clear();
-            scene.blazes(corner, end, self.seconds, &mut self.blazes);
+            scene.blazes(lit_from, lit_to, self.seconds, &mut self.blazes);
             {
                 let brought: Vec<(Ref<Particle>, f32)> = self
                     .events
@@ -1291,8 +1301,8 @@ impl Viewer {
                     &self.content.particles,
                     scene,
                     &now,
-                    corner,
-                    end,
+                    lit_from,
+                    lit_to,
                     &mut self.dots,
                 );
             }
@@ -1307,6 +1317,13 @@ impl Viewer {
             &Frame {
                 supply,
                 corner,
+                sight: (
+                    Point::new(
+                        corner.x - (from.0 / zoom) as i32,
+                        corner.y - (from.1 / zoom) as i32,
+                    ),
+                    (whole.x as u32, whole.y as u32),
+                ),
                 zoom,
                 seconds: self.seconds,
                 light,
