@@ -1,0 +1,15 @@
+(
+    name: "Fell grass", ramp: "fell", tags: ["grass", "soft", "wild"], puddles: 0.3, covers: 57, ragged: 0.2, treads: Some("trail"),
+    passes: ["wild"], bares: [("rock", 0.06), ("trail", 0.015)],
+    ground: (layers: [
+        (pattern: Flat),
+        (pattern: Mottle(size: 1.6), ramp: "fell_light", cover: 0.32),
+        (pattern: Tufts(size: 0.18, lean: 0.1), cover: 0.26, stirs: 1),
+        (pattern: Pebbles(size: 0.24), ramp: "rock", cover: 0.03),
+        (pattern: Boulders(size: 0.6), ramp: "rock", cover: 0.012),
+    ]),
+    wall: (layers: [
+        (pattern: Crags(w: 0.5, h: 0.62), ramp: "soil", relief: 0.1),
+        (pattern: Cracks(size: 0.8), cover: 0.16),
+    ]),
+)

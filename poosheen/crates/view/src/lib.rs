@@ -11,6 +11,7 @@ mod away;
 mod bins;
 mod chart;
 mod coming;
+mod country;
 pub mod demo;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod desktop;

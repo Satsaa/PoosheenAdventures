@@ -243,9 +243,16 @@ scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is 
   What `lives` at `"sky"` is found there only.
 - **What grows** has a `habitat`: warmth, wetness and tags of the ground. It thins out over a while beyond these, and
   biomes mix near their borders.
-- **Nothing stands alone or in line.** `strays` is how far a thing may stand from the middle of its tile, and its
-  `company` what grows or lies around it: ferns under a tree, splinters round a boulder. A biome's `dyes` give plants
-  and stones its colors: one rock is red in the badlands and snowed on in the mountains.
+- **Nothing stands alone or in line.** `strays` is how far a thing may stand from the middle of its tile: half a tile for
+  what one walks through, a third for what is in the way. Of a few such places it takes the one farthest from its
+  neighbours (`spread`). A growth's `stands` have loose rims, and `gaps` in them. A thing's `company` is what grows or lies
+  around it, its `litter` the ground it strews about itself: needles under a pine.
+- **Grounds pass into each other.** A material `passes` into those with some tag: no line is drawn between them, each
+  reaches into the other, and scraps and tufts of both lie farther out (`tiles::scraps`). `bares` is other ground that shows
+  in its midst, `treads` what it becomes where ways lead through the wild. A line is left only where something is laid.
+- **A country is known at a glance** by its first `ground`, the `tint` of its light, what is in its `air`, the tree on its
+  skyline and its `dyes`, which give plants and stones its colors: one rock is red in the badlands and snowed on in the
+  mountains. No two share a first ground, a tint or an air. `view places` lists a spot in each.
 - **Heights nothing came of** go back into the ground around them (`flatten`).
 - **The first view** is chosen last: `World::sight` is a tile and a size in tiles that shows well on a small screen, and
   the hero stands at `World::start`.

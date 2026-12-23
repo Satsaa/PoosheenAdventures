@@ -3,6 +3,6 @@
     about: "It has plans.",
     tags: ["plant", "cuttable"],
     models: [("sapling", 1)],
-    strays: 0.28,
+    strays: 0.5,
     habitat: Some((warm: (0.2, 0.95), never: ["cold", "sand", "dry"])),
 )

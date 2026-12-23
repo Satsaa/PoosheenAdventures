@@ -1,8 +1,10 @@
 (
     name: "Meadow",
     tags: ["open", "settled"],
-    ground: [("meadow", 5), ("grass", 2)],
+    ground: [("meadow", 6), ("grass", 1)],
     cliff: "grass",
+    tint: 0xfff4d8,
+    air: [("gold-pollen", 1)],
     dyes: [("stone", "stone-warm"), ("grass", "meadow"), ("leaf", "meadow")],
     likes: (warm: 0.1, high: -0.4, rough: -0.35),
     shapes: (hilliness: 0.45, winding: 1.25, depth: 0.85),

@@ -1,8 +1,10 @@
 (
     name: "Hills",
     tags: ["hills", "open"],
-    ground: [("meadow", 3), ("grass", 2)],
+    ground: [("grass", 5), ("chalk", 0.8), ("meadow", 0.8)],
     cliff: "grass",
+    tint: 0xfffaf0,
+    air: [("blown-down", 1)],
     dyes: [("stone", "pale_stone"), ("moss", "meadow"), ("grass", "meadow")],
     likes: (high: 0.15, rough: 0.6),
     shapes: (hilliness: 1.55, depth: 1.15),

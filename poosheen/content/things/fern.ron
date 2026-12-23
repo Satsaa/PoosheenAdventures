@@ -3,6 +3,6 @@
     about: "It uncurls a little more when nobody is looking.",
     tags: ["plant", "cuttable", "firefly-haunt"],
     models: [("fern", 1)],
-    strays: 0.28,
+    strays: 0.5,
     habitat: Some((wet: (0.3, 1), never: ["cold", "sand", "dry"])),
 )

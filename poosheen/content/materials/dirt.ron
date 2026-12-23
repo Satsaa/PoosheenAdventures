@@ -1,5 +1,6 @@
 (
-    name: "Dirt path", ramp: "soil", tags: ["path"], puddles: 1, covers: 20, ragged: 0.12, bank: 0.1, verge: (build: Trodden, wide: 0.12),
+    name: "Dirt path", ramp: "soil", tags: ["path", "wild"], puddles: 1, covers: 20, ragged: 0.12, bank: 0.1, verge: (build: Trodden, wide: 0.12),
+    passes: ["wild"], bares: [("grass", 0.01)],
     ground: (layers: [
         (pattern: Flat, shade: 1),
         (pattern: Mottle(size: 0.8), ramp: "soil_dusk", cover: 0.35, shade: 1),

@@ -4,6 +4,8 @@
     tags: ["aloft", "clouds"],
     ground: [("cloud_moss", 4), ("cloud_down", 2)],
     cliff: "sunstone",
+    tint: 0xffeefa,
+    air: [("drifting-down", 1)],
     dyes: [("stone", "sunstone"), ("moss", "cloud_moss"), ("grass", "cloud_moss"), ("leaf", "mint")],
     shapes: (hilliness: 0.8, water: 1.5),
     weight: 0,

@@ -3,6 +3,7 @@
 use crate::about::{Card, Hit, Telling};
 use crate::chart::{self, Lettering, Sign};
 use crate::coming::Eyes;
+use crate::country;
 use crate::drift::{Blaze, Moment, drift};
 use crate::frame::{Dot, Frame, Lamp, Light, Overlay, Sprite, Supply, Switches};
 use crate::guide::{Guide, Mark};
@@ -1165,6 +1166,20 @@ impl Viewer {
         self.seconds = s;
     }
 
+    /// The countries in view. None below the ground or on a map.
+    fn country(&self) -> country::Around {
+        let open = self.scene.as_ref().filter(|s| s.area().dim.is_none());
+        let (Some(scene), Zoom::Near(zoom)) = (open, self.zoom()) else {
+            return country::Around::default();
+        };
+        let half = |v: u32| v as f32 / (zoom as i32 * scene.px() * 2) as f32;
+        country::Around::of(
+            scene.area(),
+            (self.centre.0 as f32, self.centre.1 as f32),
+            (half(self.window.0), half(self.window.1)),
+        )
+    }
+
     pub fn light(&self) -> Light {
         let dim = self.scene.as_ref().and_then(|s| s.area().dim);
         if dim.is_some() {
@@ -1174,16 +1189,21 @@ impl Viewer {
             )
         } else {
             let [wet, white] = self.ground;
+            let light = mood::light(
+                &self.content.moods,
+                Over::Sky,
+                self.settings.hour,
+                &self.events,
+            );
+            let tint = self.country().tint(&self.content);
+            let dyed = |c: [f32; 3]| std::array::from_fn(|k| c[k] * tint[k]);
             Light {
                 wet,
                 white,
                 rain: weathered(&self.content, &self.events)[0],
-                ..mood::light(
-                    &self.content.moods,
-                    Over::Sky,
-                    self.settings.hour,
-                    &self.events,
-                )
+                sun: dyed(light.sun),
+                sky: dyed(light.sky),
+                ..light
             }
         }
     }
@@ -1249,6 +1269,7 @@ impl Viewer {
             }
         }
         let scene = self.scene.as_ref()?;
+        let air = self.country().air(&self.content);
         let supply: &dyn Supply = if let Some(tiles) = far {
             if !self.overviews.iter().any(|o| o.tiles == tiles) {
                 self.overviews
@@ -1278,6 +1299,7 @@ impl Viewer {
                         let brings = &self.content.moods[*m].brings;
                         brings.iter().map(move |(p, many)| (*p, many * s))
                     })
+                    .chain(air)
                     .collect();
                 let now = Moment {
                     seconds: self.seconds,

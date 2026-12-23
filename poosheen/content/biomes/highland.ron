@@ -1,9 +1,11 @@
 (
     name: "Highland",
     tags: ["high", "open"],
-    ground: [("meadow", 3), ("mossy_rock", 2), ("rock", 1)],
+    ground: [("fell", 5), ("rock", 1.6)],
     cliff: "rock",
-    dyes: [("stone", "rock"), ("moss", "olive"), ("grass", "meadow"), ("leaf", "olive")],
+    tint: 0xe6f0ff,
+    air: [("high-wind", 1)],
+    dyes: [("stone", "rock"), ("moss", "olive"), ("grass", "fell"), ("leaf", "olive")],
     likes: (high: 0.75, rough: 0.25),
     shapes: (hilliness: 1.5, winding: 0.8, depth: 1.4),
     weight: 0.9,

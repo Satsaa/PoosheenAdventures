@@ -1,0 +1,3 @@
+// Snow that has fallen already and goes on all the same.
+(name: "Spindrift", from: Air, many: 0.4, life: 2.4, starts: (0.05, 0.9), moves: (2.6, 0.3, 0.02), varies: 0.5, strays: (0.15, 0.7),
+ colors: [0x90a8d0, 0xf4faff, 0x90a8d0], glows: 0.35, place: Sky, brought: true)

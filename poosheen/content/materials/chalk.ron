@@ -1,0 +1,15 @@
+(
+    name: "Chalk", ramp: "chalk", tags: ["hard", "stony", "wild"], puddles: 0.2, covers: 26, ragged: 0.1,
+    passes: ["wild"], bares: [("grass", 0.08)],
+    ground: (layers: [
+        (pattern: Flat),
+        (pattern: Mottle(size: 0.8), cover: 0.35, shade: 1),
+        (pattern: Cracks(size: 0.6), cover: 0.35),
+        (pattern: Pebbles(size: 0.24), cover: 0.1, shade: 1),
+        (pattern: Tufts(size: 0.18, lean: 0), ramp: "grass", cover: 0.05, stirs: 1),
+    ]),
+    wall: (layers: [
+        (pattern: Crags(w: 0.5, h: 0.62), relief: 0.1),
+        (pattern: Cracks(size: 0.8), cover: 0.16),
+    ]),
+)

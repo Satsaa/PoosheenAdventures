@@ -3,7 +3,8 @@
     about: "It grew toward the light, and the light kept moving.",
     tags: ["plant", "tree", "twisted", "withering", "bad-air"],
     models: [("crooked-tree", 5), ("leaning-tree", 3), ("weeping-tree", 2)],
-    strays: 0.2,
+    strays: 0.32,
+    litter: Some(("leaf_litter", 1.4)),
     solid: true,
     habitat: Some((warm: (0.36, 0.95), on: ["grass", "wooded", "path"], never: ["cold", "sand", "dry"])),
     company: [
