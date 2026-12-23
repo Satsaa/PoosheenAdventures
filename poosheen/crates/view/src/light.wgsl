@@ -74,16 +74,18 @@ fn kind(p: vec2<i32>) -> i32 {
     return i32(textureLoad(paint, p, 0).w * 255.0 + 0.5);
 }
 
-// Whether something stands between a pixel and a light. `way` leads there in space (east, south, up) and is one
+// How much stands between a pixel and a light, 0 to 1. `way` leads there in space (east, south, up) and is one
 // pixel long on the picture's larger axis. A pixel is the near end of a stretch of what it shows, along the line of
 // sight, and the ray is stopped only where it passes through that stretch: things say how long it is, land has no end.
 // room.rs knows how far this looks, and that much is drawn beyond the window.
-fn blocked(p: vec2<i32>, z: i32, way: vec3<f32>, most: i32) -> bool {
+// All of it or nothing, but for rock in the way of rock (`own_rock`): a cliff is rough, and a hard answer would jump from
+// stone to stone, at every bend and with the hour. There it counts how far the sun is behind the edge, seen from here.
+fn blocked(p: vec2<i32>, z: i32, way: vec3<f32>, most: i32, own_rock: bool) -> f32 {
     let q = vec3<f32>(f32(p.x) + 0.5, f32(p.y) + 0.5, f32(z));
     let d = vec3<f32>(way.x, way.y - way.z, way.z);
     let own = kind(p);
-    let on_wall = (own & 31) >= 1 && (own & 31) <= 8;
     var met = 0;
+    var much = 0.0;
     // The square one is in, and the highest there.
     var here = vec2<i32>(-1);
     var top = 0.0;
@@ -93,7 +95,7 @@ fn blocked(p: vec2<i32>, z: i32, way: vec3<f32>, most: i32) -> bool {
         let s = q + d * f32(i);
         let at = vec2<i32>(floor(s.xy));
         if !inside(at) {
-            return false;
+            return much;
         }
         if any(at / SQUARE != here) {
             here = at / SQUARE;
@@ -116,8 +118,14 @@ fn blocked(p: vec2<i32>, z: i32, way: vec3<f32>, most: i32) -> bool {
             continue;
         }
         let k = kind(at);
-        // Rock throws shadows on itself only where one part clearly stands before another.
-        var least = select(2.5, 3.5, on_wall && (k & 31) >= 1 && (k & 31) <= 8);
+        if own_rock && (k & 32) == 0 {
+            much = max(much, min((over - 1.0) / (2.5 + 0.35 * f32(i)), 1.0));
+            if much >= 1.0 {
+                return 1.0;
+            }
+            continue;
+        }
+        var least = 2.5;
         // What lies on the ground cannot be taken for a part of it, however thin it is.
         if (k & 32) != 0 && (own & 32) == 0 {
             least = 1.0;
@@ -129,12 +137,12 @@ fn blocked(p: vec2<i32>, z: i32, way: vec3<f32>, most: i32) -> bool {
         if deep == 0.0 || over < deep + way.z {
             met += 1;
             // A single pixel in the way of rock is its own roughness.
-            if !on_wall || met > 1 {
-                return true;
+            if !own_rock || met > 1 {
+                return 1.0;
             }
         }
     }
-    return false;
+    return much;
 }
 
 // How much of a lamp's light is gone after `r` pixels in one of the directions of its row. Shadows of things fade out
@@ -323,11 +331,11 @@ fn exposed(p: vec2<i32>, z: i32, side: i32) -> bool {
     return false;
 }
 
-// Patches of sun between the shadows of clouds and crowns, in three steps, drifting slowly. 0 is shade, 1 sun.
-fn patch_of_sun(at: vec2<f32>, off: f32, few: f32) -> f32 {
+// Patches of sun between the shadows of clouds and crowns, in a few steps, drifting slowly. 0 is shade, 1 sun.
+fn patch_of_sun(at: vec2<f32>, off: f32, few: f32, steps: f32) -> f32 {
     let q = at + vec2<f32>(l.air.w * 3.0, l.air.w * 1.2);
     let much = billow(q / vec2<f32>(210.0, 150.0)) * 0.65 + billow(q / vec2<f32>(70.0, 54.0) + 9.0) * 0.35;
-    return clamp(floor((much - few) * 13.0 + off * 0.5 + 0.5), 0.0, 3.0) / 3.0;
+    return clamp(floor((much - few) * 4.33 * steps + off * steps / 6.0 + 0.5), 0.0, steps) / steps;
 }
 
 // The sky under floating land: far clouds in whole pixels and few steps, slower than the land when one looks around.
@@ -496,13 +504,22 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     // How much a cast shadow takes. It goes with the power of the sun or moon, smoothly and not in steps, so that one
     // has faded out before the other's fades in.
     var dark = 0.0;
-    // Where only the bend of a corner turns a wall to the sun, a ray along the flat wall would keep meeting it.
-    let sees = select(facing, dot(straight, l.toward.xyz) - 0.1, bent > 0.03);
-    if filled && l.on.y != 0 && sees > select(0.0, 0.3, what >= 1 && what <= 8) && l.sun.w > 0.02 {
+    let rock = what >= 1 && what <= 8;
+    // Stones of a cliff that lie before its foot or stand out of its top are rock as well.
+    let craggy = rock || what == EDGE && straight.z < 0.9;
+    // The less rock looks toward the sun, the less there is for a shadow to take. So none comes or goes at once when the
+    // sun turns past a face, nor where a wall bends.
+    let takes = select(1.0, smoothstep(0.05, 0.6, min(facing, dot(straight, l.toward.xyz))), craggy);
+    if filled && l.on.y != 0 && facing > 0.0 && takes > 0.0 && l.sun.w > 0.02 {
         let along = max(abs(l.toward.x), max(abs(l.toward.y - l.toward.z), 0.35));
-        if blocked(p, z, l.toward.xyz / along, select(150, 48, without(NO_LONG_SHADOWS))) {
-            dark = smoothstep(0.0, 0.4, l.sun.w);
+        dark = blocked(p, z, l.toward.xyz / along, select(150, 48, without(NO_LONG_SHADOWS)), craggy) * takes;
+        if craggy {
+            // In steps with ragged borders, as all light.
+            let at = vec2<f32>(world);
+            let off = (billow(at / 5.0 + 11.0) - 0.5) * 0.8 + (billow(at / 2.0) - 0.5) * 0.5;
+            dark = clamp(floor(dark * 4.0 + 0.5 + off * min(dark * 8.0, 1.0)), 0.0, 4.0) / 4.0;
         }
+        dark *= smoothstep(0.0, 0.4, l.sun.w);
     }
     var light = (l.sky.w + l.sun.w * facing) * scale;
     // Without a sky what lies level is still told from what stands, if only just.
@@ -513,7 +530,6 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     // Rock faces lean every way and carry the dark of their own cracks in their picture. A roof under snow is no
     // stair of nooks, nor is any slope: it rises by itself.
     let stair = snowed && (what == 0 || what == SPAN) && !level_ground;
-    let rock = what >= 1 && what <= 8;
     if filled && !thing && n.z > 0.9 && !without(NO_FINE) && !rock && !stair && nook(p, z) {
         light -= 0.28;
     }
@@ -633,7 +649,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     var beam = 0.0;
     if filled && deep > 0.0 {
         if l.hue.w > 0.0 {
-            sunny = patch_of_sun(vec2<f32>(f32(world.x), f32(world.y + z)), off, mix(0.50, 0.43, bright));
+            sunny = patch_of_sun(vec2<f32>(f32(world.x), f32(world.y + z)), off, mix(0.50, 0.43, bright), select(3.0, 6.0, craggy));
             beam = sunny * min(l.sun.w, 1.0) * (1.0 - dark);
         } else {
             sunny = 0.0;
@@ -685,9 +701,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             color = mix(ink, in_ramp(1.0, ramp), soft) * (0.35 + 0.65 * tint) * mix(1.0, 0.75, deep);
         } else {
             // On a bend the border between two steps breaks up instead of running straight down.
-            if bent > 0.03 {
-                light += (billow(vec2<f32>(world) / 3.0) - 0.5) * 0.14;
-            }
+            light += (billow(vec2<f32>(world) / 3.0) - 0.5) * min(bent, 0.4) * 0.35;
             var step = band(light);
             let shaded = step < 0.0;
             // Level ground stays readable as the same ground in shade and right under a lamp.
@@ -716,8 +730,12 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             if runs {
                 color = in_sea(own + step, ramp, sea);
             }
-            if shaded && !rim {
-                color *= mix(vec3<f32>(0.90, 0.84, 1.04), vec3<f32>(0.66, 0.54, 0.92), deep);
+            // A cliff has many sides, each lit a little less than the next, and all of one turns as the hour goes. So
+            // there the color of shade comes by degrees, or whole stones would switch from day to night.
+            let shady = select(f32(shaded), floor((1.0 - smoothstep(0.40, 0.78, light)) * 5.0 + 0.5) / 5.0, craggy);
+            let shade_tint = mix(vec3<f32>(1.0), mix(vec3<f32>(0.90, 0.84, 1.04), vec3<f32>(0.66, 0.54, 0.92), deep), shady);
+            if !rim {
+                color *= shade_tint;
             }
             color = stained(color, tint, l.air.z * still, l.hue.x * still);
             if rim {
@@ -728,10 +746,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
                     if runs {
                         plain = in_sea(own + step - raised, ramp, sea);
                     }
-                    if shaded {
-                        plain *= mix(vec3<f32>(0.90, 0.84, 1.04), vec3<f32>(0.66, 0.54, 0.92), deep);
-                    }
-                    color = mix(stained(plain, tint, l.air.z * still, l.hue.x * still), color, l.spell.y);
+                    color = mix(stained(plain * shade_tint, tint, l.air.z * still, l.hue.x * still), color, l.spell.y);
                 }
             }
         }

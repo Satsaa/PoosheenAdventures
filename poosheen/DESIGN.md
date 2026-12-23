@@ -111,6 +111,15 @@ and dark creatures carry one glowing color. So:
 
 The camera looks from the south, high up: a tile of ground is square, a tile of height is a tile up the
 screen. A cliff is two tiles deep toward the viewer and one elsewhere on the surface.
+One that looks north is seen over its own edge, at a flat angle, so on the land it is drawn at three quarters of its tile
+(`tiles::north`): its foot stays where the map has it and the ground above goes on over the rest, with its edge, its falls
+and its stairs. Where several stand on one another each moves up by what those under it have lost. The map, and where one
+walks, know nothing of it. Rooms keep walls of a whole tile.
+
+Rock is one mass, whatever pieces and tiers it is made of: its stones lie in space, a tier up is a tile south, and only
+where a stack begins and ends is there a foot and a lip. The sun leaves rock by degrees (`blocked` in `light.wgsl`): how far
+it is behind an edge counts, not only whether, and least where the rock hardly looks toward it. All else throws and takes
+crisp shadows.
 
 The map is drawn from the area's data in a light of its own (mood `map`): roads, rivers and coasts are never
 lost between two pixels, woods and peaks are small signs. Towns are named first, then countries in large

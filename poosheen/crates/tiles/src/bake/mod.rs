@@ -185,8 +185,15 @@ impl Stock {
                 material,
                 flow,
                 phase,
+                north,
                 mask,
             } => self.tile(*mask, |x, y| {
+                if north
+                    .and_then(|n| n.meet(x, y, self.px))
+                    .is_some_and(|m| m.open)
+                {
+                    return Texel::default();
+                }
                 self.fall_texel(*material, *flow, *phase, x, y, time)
             }),
             Key::Wall(w) if !self.coursed(w.material) => self.rock_wall(w),
