@@ -1,0 +1,3 @@
+// Something down there breathes, and it is green.
+(name: "Marsh breath", from: Air, many: 0.32, life: 9, starts: (0, 0.5), moves: (0.08, 0, 0.13), varies: 0.9, strays: (0.3, 0.12), shape: Fleck(1, 2),
+ colors: [0x506030, 0xa8c060, 0x607038], glows: 0.4, place: Sky, brought: true)

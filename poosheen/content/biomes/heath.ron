@@ -1,8 +1,10 @@
 (
     name: "Heath",
     tags: ["open", "cold", "heath"],
-    ground: [("mossy_rock", 2), ("grass", 3), ("forest_floor", 1)],
+    ground: [("moor", 5), ("mossy_rock", 1), ("fell", 1)],
     cliff: "mossy_rock",
+    tint: 0xf4e8ff,
+    air: [("heath-bells", 1)],
     dyes: [("stone", "masonry"), ("moss", "olive"), ("grass", "straw"), ("leaf", "olive")],
     likes: (warm: -0.35, wet: 0.05, rough: 0.05),
     shapes: (hilliness: 0.95),
@@ -19,4 +21,5 @@
         (names: ["Upland", "High Ground", "Heights"], likes: (high: 0.6)),
         (names: ["Shore", "Strand", "Waterfront"], likes: (shore: 0.7), shapes: (depth: 0.65)),
     ],
+    snow: (keeps: 12),
 )

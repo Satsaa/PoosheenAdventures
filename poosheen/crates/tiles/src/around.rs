@@ -3,6 +3,7 @@
 use crate::caps::Caps;
 use crate::key::{PLAIN, Rim, Style};
 use crate::paint::Trait;
+use crate::scraps::Passes;
 use content::{Layer, Material, Pattern};
 use core_::{Area, Cell, Dir8, Form, Point, Tri};
 
@@ -12,6 +13,7 @@ pub struct Around<'a> {
     pub traits: &'a [Trait],
     /// What lies about on each material.
     pub strewn: &'a [Vec<Layer>],
+    pub passes: &'a Passes,
     pub px: i32,
     pub caps: Caps,
     /// Tiles where stairs and doors stand on walls, and those beside them.
@@ -115,6 +117,12 @@ impl<'a> Around<'a> {
         let above = upper.level == lower.level + 1;
         let below = upper.level + 1 == lower.level;
         match (upper.form, lower.form) {
+            (Floor, Floor) if level && self.passes.between(upper.material, lower.material) => {
+                Some(Style::Pass {
+                    over: upper.material,
+                    strong: self.rank(upper.material) > self.rank(lower.material),
+                })
+            }
             (Floor, Floor) if level && upper.material != lower.material => {
                 (self.rank(upper.material) > self.rank(lower.material)).then_some(Style::Grow {
                     over: upper.material,

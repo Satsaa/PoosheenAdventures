@@ -2,12 +2,14 @@
 
 use crate::field::{Field, NONE};
 use crate::plan::Plan;
+use crate::spread::{Feet, clumped};
 use content::{Content, Growth, Near, Ref, Thing, weigh};
 use core_::{Dir8, Form, Placed, Point, Rng, Tile};
 use pact::Use;
 use std::collections::BTreeMap;
 
-/// Keeps a way free between everything that matters in a zone, winding a little as paths do.
+/// Keeps a way free between everything that matters in a zone, winding a little as paths do. Where many went before,
+/// the ground shows it.
 pub fn paths(plan: &mut Plan) {
     let rng = plan.rng.fork("paths");
     let ways: Vec<Vec<Point>> = land::par::map(plan.zones.len(), |z| {
@@ -24,9 +26,14 @@ pub fn paths(plan: &mut Plan) {
             &rng.nth(z as u64),
         )
     });
+    let worn = plan.rng.fork("worn");
     for (z, way) in ways.into_iter().enumerate() {
         let f = &mut plan.fields[plan.zones[z].field];
         for p in way {
+            // It comes and goes, as every foot chooses its own way where there is room.
+            if f.use_at(p) == Use::Free && stand(&worn, p.x as f32 / 9.0, p.y as f32 / 9.0) > 0.3 {
+                tread(f, plan.content, p);
+            }
             // Two wide, or whoever walks there would bump into things.
             for q in [p, p.step(Dir8::E), p.step(Dir8::S)] {
                 if f.use_at(q) == Use::Free {
@@ -34,6 +41,17 @@ pub fn paths(plan: &mut Plan) {
                 }
             }
         }
+    }
+}
+
+/// Turns a tile into what its ground becomes under many feet.
+fn tread(f: &mut Field, content: &Content, p: Point) {
+    let Some(t) = f.area.tile_mut(p) else { return };
+    let Some(c) = t.whole().filter(|c| c.form == Form::Floor) else {
+        return;
+    };
+    if let Some(m) = content.materials[Ref::new(c.material)].treads {
+        t.cells.iter_mut().for_each(|c| c.material = m.index);
     }
 }
 
@@ -177,6 +195,8 @@ pub fn grow(f: &mut Field, content: &Content, rng: &Rng) {
                     // Thickest in the middle, thin at the rim.
                     let inside = (n - (1.0 - share)) / share.min(0.35);
                     much *= f64::from(inside.clamp(0.0, 1.0));
+                    let n = stand(&own.fork("gaps"), x as f32 / 2.6, y as f32 / 2.6);
+                    much *= f64::from(clumped(n, g.gaps));
                 }
                 let mut r = own.fork("tile").at(x, y as i32);
                 if !r.chance(much.min(0.95)) {
@@ -199,29 +219,38 @@ pub fn grow(f: &mut Field, content: &Content, rng: &Rng) {
         }
         out
     });
+    let mut feet = Feet::of(f, &content.things);
     for (p, t) in rows.into_iter().flatten() {
         let rng = rng.at(p.x, p.y);
-        if put(f, content, Ref::new(t), p, &rng) {
-            company(f, content, Ref::new(t), p, &rng.fork("company"));
+        if put(f, &mut feet, content, Ref::new(t), p, &rng) {
+            company(f, &mut feet, content, Ref::new(t), p, &rng.fork("company"));
         }
     }
 }
 
 /// Puts something that grows where there is room for it. Between the trees there is always a way on: nothing solid
 /// may part the free ground around it.
-fn put(f: &mut Field, content: &Content, t: Ref<Thing>, p: Point, rng: &Rng) -> bool {
+fn put(
+    f: &mut Field,
+    feet: &mut Feet,
+    content: &Content,
+    t: Ref<Thing>,
+    p: Point,
+    rng: &Rng,
+) -> bool {
     let thing = &content.things[t];
     let (w, h) = (i32::from(thing.size.0), i32::from(thing.size.1));
     let fits = (0..h).all(|y| (0..w).all(|x| f.use_at(Point::new(p.x + x, p.y + y)) == Use::Free));
     let puts = fits && !(thing.solid && parts(f, p, w, h));
     if puts {
-        place(f, content, t, p, rng.clone().next_u64());
+        let seed = feet.seed(f, thing, p, rng);
+        place(f, content, t, p, seed);
     }
     puts
 }
 
 /// What comes with it, on ground around it that suits it and is still free. No company of its own comes with that.
-fn company(f: &mut Field, content: &Content, t: Ref<Thing>, p: Point, rng: &Rng) {
+fn company(f: &mut Field, feet: &mut Feet, content: &Content, t: Ref<Thing>, p: Point, rng: &Rng) {
     let thing = &content.things[t];
     let (w, h) = (i32::from(thing.size.0), i32::from(thing.size.1));
     let zone = f.zone_at(p);
@@ -238,7 +267,7 @@ fn company(f: &mut Field, content: &Content, t: Ref<Thing>, p: Point, rng: &Rng)
             if let Some(k) = r.weighted(of)
                 && r.chance(f.suits(content, &content.things[c.of[k].0], q))
             {
-                put(f, content, c.of[k].0, q, &r.nth(n as u64));
+                put(f, feet, content, c.of[k].0, q, &r.nth(n as u64));
             }
         }
     }

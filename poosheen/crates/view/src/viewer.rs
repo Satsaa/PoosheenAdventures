@@ -3,6 +3,7 @@
 use crate::about::{Card, Hit, Telling};
 use crate::chart::{self, Banner, Country, Lettering, Sign, Wish};
 use crate::coming::Eyes;
+use crate::country;
 use crate::drift::{Air, Blaze, Moment, drift, thrown};
 use crate::frame::{Dot, Frame, Lamp, Light, Overlay, Sprite, StripId, Supply};
 use crate::guide::{Guide, Mark};
@@ -16,6 +17,7 @@ use crate::scene::{Scene, Studio, Who};
 use crate::settings::{Graphics, Pace, What};
 use crate::shade::Shades;
 use crate::sky;
+use crate::snow::{Ask, Sky, Snow};
 use content::mood::{Flashes, Over};
 use content::{Content, Mood, Particle, Ref};
 use core_::{Point, World};
@@ -165,8 +167,10 @@ pub struct Viewer {
     /// Time spent since the last picture on what happens.
     asked: Duration,
     events: Vec<(Ref<Mood>, f32)>,
-    /// How wet and how white with snow the ground is by now. Both take their time to come and go.
+    /// How wet the ground is by now, and how white with snow that was laid by hand. Both take their time to come and
+    /// go. All other snow follows from the weather there was.
     ground: [f32; 2],
+    snow: Snow,
     stage: Option<Arc<dyn Stage>>,
     /// What is seen now, and in which area.
     act: Option<(usize, Act)>,
@@ -259,6 +263,7 @@ impl Viewer {
             seconds: 0.0,
             asked: Duration::ZERO,
             ground,
+            snow: Snow::default(),
             events,
             stage: None,
             act: None,
@@ -398,6 +403,11 @@ impl Viewer {
         &self.guide.marks
     }
 
+    /// All that is known of the world beside its map, and who tells its tale.
+    pub fn known(&self) -> (Arc<Guide>, Option<Arc<dyn Stage>>) {
+        (self.guide.clone(), self.stage.clone())
+    }
+
     // Looking around.
 
     fn paint_again(&mut self) {
@@ -438,6 +448,7 @@ impl Viewer {
         self.pointed = None;
         self.told.clear();
         self.act = None;
+        self.snow.clear();
         self.lived = None;
         self.scene = Some(scene);
     }
@@ -1170,7 +1181,17 @@ impl Viewer {
             *strength += (goal - *strength).clamp(-step, step);
             goal > 0.0 || *strength > 0.0
         });
-        let to = weathered(&self.content, &self.events);
+        let laid = |m: Ref<Mood>| {
+            self.settings
+                .events
+                .iter()
+                .any(|n| self.content.moods.find(n) == Some(m))
+        };
+        let by_hand: Vec<_> = self.events.iter().copied().filter(|e| laid(e.0)).collect();
+        let to = [
+            weathered(&self.content, &self.events)[0],
+            weathered(&self.content, &by_hand)[1],
+        ];
         for (is, goal) in self.ground.iter_mut().zip(to) {
             *is += (goal - *is).clamp(-step * 0.15, step * 0.4);
         }
@@ -1242,9 +1263,54 @@ impl Viewer {
         scene.pose_people(self.seconds);
     }
 
+    /// Works out where snow lies in a picture, and how much of it there is at most.
+    fn snows(&mut self, corner: Point, end: Point, px: i32, far: Option<i32>) -> f32 {
+        let time = self.time();
+        let Some(scene) = self.scene.as_ref().filter(|s| s.area().dim.is_none()) else {
+            return 0.0;
+        };
+        let ask = Ask {
+            corner,
+            end,
+            px,
+            far,
+            time,
+            laid: self.ground[1],
+        };
+        let country = |at: Point| scene.snowy(at);
+        let falls = |at: Point, t: Time| {
+            let moods = self.stage.as_ref().filter(|_| t >= 0.0);
+            let moods = moods.map(|s| s.moods(scene.index as u32, at, t));
+            let [wet, white] = weathered(&self.content, &moods.unwrap_or_default());
+            [white, wet]
+        };
+        let sky = Sky {
+            country: &country,
+            falls: &falls,
+        };
+        let near = |a, b| scene.standers(a, b);
+        let land = (scene.area(), scene.land());
+        let sheet = self.snow.sheet(&ask, land, &self.content, &near, &sky);
+        sheet.map_or(0.0, |s| s.most)
+    }
+
     /// Sets the clock that everything moves by.
     pub const fn set_seconds(&mut self, s: f64) {
         self.seconds = s;
+    }
+
+    /// The countries in view. None below the ground or on a map.
+    fn country(&self) -> country::Around {
+        let open = self.scene.as_ref().filter(|s| s.area().dim.is_none());
+        let (Some(scene), Zoom::Near(zoom)) = (open, self.zoom()) else {
+            return country::Around::default();
+        };
+        let half = |v: u32| v as f32 / (zoom as i32 * scene.px() * 2) as f32;
+        country::Around::of(
+            scene.area(),
+            (self.centre.0 as f32, self.centre.1 as f32),
+            (half(self.window.0), half(self.window.1)),
+        )
     }
 
     /// The light of the place one is in, where it has one of its own.
@@ -1267,16 +1333,21 @@ impl Viewer {
             )
         } else {
             let [wet, white] = self.ground;
+            let light = mood::light(
+                &self.content.moods,
+                Over::Sky,
+                self.settings.hour,
+                &self.events,
+            );
+            let tint = self.country().tint(&self.content);
+            let dyed = |c: [f32; 3]| std::array::from_fn(|k| c[k] * tint[k]);
             let light = Light {
                 wet,
                 white,
                 rain: weathered(&self.content, &self.events)[0],
-                ..mood::light(
-                    &self.content.moods,
-                    Over::Sky,
-                    self.settings.hour,
-                    &self.events,
-                )
+                sun: dyed(light.sun),
+                sky: dyed(light.sky),
+                ..light
             };
             match self.flash() {
                 Some((f, now, s)) => sky::lit(light, f, now, s),
@@ -1295,6 +1366,7 @@ impl Viewer {
     /// Everything small in the air of a box of pixels, with the light and the pictures that belong to it.
     fn drift(&mut self, light: &Light, room: &Room) {
         let (from, to) = (room.lit.from, room.lit.to);
+        let air = self.country().air(&self.content);
         let Some(mut scene) = self.scene.take() else {
             return;
         };
@@ -1310,6 +1382,7 @@ impl Viewer {
                 let brings = &self.content.moods[m].brings;
                 brings.iter().map(move |(p, many)| (*p, many * s))
             })
+            .chain(air)
             .collect();
         let now = Moment {
             seconds: self.seconds,
@@ -1377,7 +1450,8 @@ impl Viewer {
         let graphics = &self.settings.graphics;
         let switches = graphics.switches();
         let least = graphics.value(What::Lamps);
-        let light = if self.on_map() {
+        let weather = graphics.on(What::Weather);
+        let mut light = if self.on_map() {
             // A map is there to be read, in any weather and below the ground too.
             let moods = &self.content.moods;
             Light {
@@ -1389,8 +1463,8 @@ impl Viewer {
             if !graphics.on(What::Edges) {
                 light.rim_power = 0.0;
             }
-            if !graphics.on(What::Weather) {
-                (light.wet, light.white, light.rain) = (0.0, 0.0, 0.0);
+            if !weather {
+                (light.wet, light.rain) = (0.0, 0.0);
             }
             light
         };
@@ -1443,6 +1517,12 @@ impl Viewer {
                 );
             }
         }
+        // Lit, so that what is only seen by its glow or its shadow has the snow it has when one looks there.
+        light.white = if weather {
+            self.snows(lit_from, lit_to, px, far)
+        } else {
+            0.0
+        };
         if far.is_none() {
             self.drift(&light, &room);
         }
@@ -1495,6 +1575,7 @@ impl Viewer {
                 soon: if far.is_none() { &self.soon } else { &[] },
                 lamps: &self.lamps,
                 shades: shaded.then_some(&self.shades),
+                snow: (light.white > 0.0).then(|| self.snow.known()),
                 dots: &self.dots,
                 spells: self.scene.as_ref().map_or(&[], Scene::spells),
                 switches,

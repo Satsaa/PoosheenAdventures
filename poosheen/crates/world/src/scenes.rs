@@ -6,6 +6,7 @@ use crate::dress::place;
 use crate::field::{Field, NONE};
 use crate::plan::Plan;
 use crate::sketch::Sketch;
+use crate::spread::Feet;
 use content::{Bit, Ref, Scene, Thing, weigh};
 use core_::{Building, Cell, Form, Point, Rng, Tri};
 use pact::Use;
@@ -235,6 +236,7 @@ pub fn lay_out(
         pool(content, biome.map(|r| r.biome))
     };
     let mut free = Vec::new();
+    let mut feet = Feet::default();
     for y in 0..h {
         for x in 0..w {
             let c = sketch.letter(x, y);
@@ -260,10 +262,12 @@ pub fn lay_out(
                 rng.weighted(of_).map(|i| of[i].0)
             };
             // What is wide goes the other way in a mirrored one.
-            let put = |f: &mut Field, t: Ref<Thing>, rng: &mut Rng| {
+            let mut put = |f: &mut Field, t: Ref<Thing>, rng: &mut Rng| {
                 let wide = i32::from(content.things[t].size.0) - 1;
                 let left = if sketch.mirrored { wide } else { 0 };
-                let n = place(f, content, t, Point::new(p.x - left, p.y), rng.next_u64());
+                let p = Point::new(p.x - left, p.y);
+                let seed = feet.seed(f, &content.things[t], p, &Rng::new(rng.next_u64()));
+                let n = place(f, content, t, p, seed);
                 f.area.things[n].facing = sketch.face(x, y);
                 n as u32
             };

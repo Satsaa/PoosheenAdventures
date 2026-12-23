@@ -1,5 +1,6 @@
 (
-    name: "Snow", ramp: "snowfield", tags: ["cold", "soft"], covers: 80, ragged: 0.2,
+    name: "Snow", ramp: "snowfield", tags: ["cold", "soft", "wild"], covers: 80, ragged: 0.2,
+    passes: ["wild"], bares: [("lichen", 0.012), ("snow_trail", 0.02)], treads: Some("snow_trail"),
     ground: (layers: [
         (pattern: Flat, shade: 1),
         (pattern: Mottle(size: 1.5), ramp: "snowfield_dusk", cover: 0.35, shade: 1),

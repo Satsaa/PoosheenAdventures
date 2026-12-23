@@ -500,6 +500,18 @@ impl House<'_> {
         unit(pane, 7) < self.choice.lit
     }
 
+    /// The block whose wall is drawn at a spot: the one it is deepest in, as for the slabs.
+    fn wall_of(&self, x: f32, y: f32) -> Option<usize> {
+        let walls = self.blocks.iter().enumerate().filter(|(_, k)| !k.tower);
+        walls
+            .map(|(i, k)| (i, k.nearest(x, y).1))
+            .fold(None, |a: Option<(usize, f32)>, b| match a {
+                Some(a) if a.1 >= b.1 => Some(a),
+                _ => Some(b),
+            })
+            .map(|b| b.0)
+    }
+
     /// Lit windows of the ground floor, where nothing of the building stands before them.
     pub fn lights(&self) -> Vec<WindowLight> {
         let mut out = Vec::new();
@@ -507,7 +519,7 @@ impl House<'_> {
             return out;
         };
         let p = self.px;
-        for k in self.blocks.iter().filter(|k| !k.tower) {
+        for (n, k) in self.blocks.iter().enumerate().filter(|(_, k)| !k.tower) {
             for side in [S, SE, SW].into_iter().filter(|s| k.real[*s]) {
                 let run = k.run(side);
                 for bay in (run.0 / p).floor() as i32..(run.1 / p).ceil() as i32 {
@@ -521,7 +533,9 @@ impl House<'_> {
                         i32::from(*dx) == bay && ((f32::from(*dy) + 1.0) * p - y).abs() < 1.0
                     });
                     let free = self.blocks.iter().all(|o| o.nearest(x, y + 1.5).1 <= 0.0);
-                    if door || !free {
+                    // Blocks may share a wall, and only one of them has its windows in it.
+                    let own = self.wall_of(x, y - 0.5) == Some(n);
+                    if door || !free || !own {
                         continue;
                     }
                     out.push(WindowLight {
@@ -533,9 +547,6 @@ impl House<'_> {
                 }
             }
         }
-        // Blocks that share a wall name its windows twice.
-        out.sort_by_key(|l| (l.at.y, l.at.x));
-        out.dedup();
         out
     }
 

@@ -172,21 +172,18 @@ pub fn make(
         .iter()
         .map(|(_, _, b)| b.water.map_or(clear, |m| m.index))
         .collect();
-    let (bed, patch) = (Noise::new(rng.fork("bed")), Noise::new(rng.fork("patch")));
+    let bed = Noise::new(rng.fork("bed"));
     let bed = Field::new(s.w, s.h, 4, |_, x, y| bed.fbm(x / 34.0, y / 34.0, 3));
-    // Shares of the grounds of each biome, as steps from 0 to 1.
+    // The grounds of each biome: the first is all over, each other has patches of its own on it. From what value of its
+    // noise on, so that it takes its share.
     let grounds: Vec<Vec<(f32, u16)>> = content
         .biomes
         .iter()
         .map(|(_, _, b)| {
             let total: f32 = b.ground.iter().map(|g| g.1).sum();
-            let mut sum = 0.0;
             b.ground
                 .iter()
-                .map(|(m, share)| {
-                    sum += share / total.max(1e-6);
-                    (sum, m.index)
-                })
+                .map(|(m, share)| (1.0 - share / total.max(1e-6), m.index))
                 .collect()
         })
         .collect();
@@ -210,8 +207,12 @@ pub fn make(
         // Flattens out toward the floor of the sea.
         1.0 + (floor - 1.0).max(0.0) * (1.0 - libm::expf(-(v - 1.0) / floor.max(1.0)))
     };
-    // Grounds come in patches; the noise is mapped so that shares come out about right.
-    let ground = |x: i32, y: i32| {
+    // The noise is mapped so that shares come out about right.
+    let most = grounds.iter().map(Vec::len).max().unwrap_or(0);
+    let patches: Vec<Noise> = (1..most)
+        .map(|i| Noise::new(rng.fork("patch").nth(i as u64)))
+        .collect();
+    let ground = |patch: &Noise, x: i32, y: i32| {
         let n = patch.fbm(x as f32 / 13.0, y as f32 / 13.0, 2);
         (0.5 + (n - 0.5) * 2.1).clamp(0.0, 0.999)
     };
@@ -232,7 +233,13 @@ pub fn make(
             .enumerate()
             .any(|(x, _)| land.tile(x as i32, yi) != 0);
         let deeps = any_wet.then(|| (line(&deep, yi), line(&deep, yi + 1)));
-        let grounds_at = any_land.then(|| (line(&ground, yi), line(&ground, yi + 1)));
+        let own = |patch| {
+            (
+                line(&|x, y| ground(patch, x, y), yi),
+                line(&|x, y| ground(patch, x, y), yi + 1),
+            )
+        };
+        let grounds_at: Vec<_> = patches.iter().filter(|_| any_land).map(own).collect();
         // The value a triangle gets when shapes are cut from corners: in it when both corners of its
         // side and one more are.
         let cut = |(a, b): &(Vec<f32>, Vec<f32>), x: usize, t: usize| {
@@ -255,11 +262,13 @@ pub fn make(
                         c.material = biome.and_then(|b| cliffs.get(b)).copied().unwrap_or(0)
                     }
                     Form::Floor => {
-                        let v = grounds_at.as_ref().map_or(0.0, |g| cut(g, x, t));
-                        let set = biome.and_then(|b| grounds.get(b));
-                        c.material = set
-                            .and_then(|s| s.iter().find(|(top, _)| v < *top).or(s.last()))
-                            .map_or(0, |g| g.1);
+                        let set = biome.and_then(|b| grounds.get(b)).map_or(&[][..], |s| s);
+                        let patch = set
+                            .iter()
+                            .skip(1)
+                            .zip(&grounds_at)
+                            .find(|((from, _), at)| cut(at, x, t) >= *from);
+                        c.material = patch.map(|p| p.0).or(set.first()).map_or(0, |g| g.1);
                     }
                     Form::Void => {}
                 }

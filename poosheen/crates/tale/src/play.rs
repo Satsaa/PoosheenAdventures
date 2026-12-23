@@ -27,8 +27,9 @@ type Wet = Arc<Vec<(Point, Tile)>>;
 /// What was worked out last, as the next question is mostly about the same.
 #[derive(Default)]
 struct Last {
-    /// The day, with all that goes on from the day before to two days after.
-    days: Option<(u32, Arc<Vec<Happening>>)>,
+    /// The last few days asked for, each with all that goes on from the day before to two days after. More than one,
+    /// as snow asks what the weather was.
+    days: Vec<(u32, Arc<Vec<Happening>>)>,
     wet: Option<(Vec<(u8, u32)>, Wet)>,
     about: Vec<Arc<About>>,
 }
@@ -166,9 +167,7 @@ impl Play {
     /// Everything that goes on around a day.
     fn days(&self, t: Time) -> Arc<Vec<Happening>> {
         let today = day(t.max(0.0));
-        if let Some((d, all)) = &self.last().days
-            && *d == today
-        {
+        if let Some((_, all)) = self.last().days.iter().find(|d| d.0 == today) {
             return all.clone();
         }
         let from = f64::from(today) * 24.0;
@@ -177,7 +176,10 @@ impl Play {
             .calendar
             .during(from - 24.0, from + 72.0, &self.story, t.content);
         let all = Arc::new(all);
-        self.last().days = Some((today, all.clone()));
+        let mut last = self.last();
+        last.days.truncate(2);
+        last.days.insert(0, (today, all.clone()));
+        drop(last);
         all
     }
 
@@ -754,6 +756,10 @@ impl Stage for Play {
         }
         let h = other?;
         Some((when(&h), 0, self.sight(&h)))
+    }
+
+    fn errands(&self) -> Vec<pact::stage::Errand> {
+        self.tale.threads()
     }
 
     fn date(&self, t: Time) -> String {

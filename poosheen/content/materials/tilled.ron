@@ -1,5 +1,5 @@
 (
-    name: "Tilled soil", ramp: "soil_dusk", tags: ["soft", "field"], puddles: 0.8, covers: 21, ragged: 0.06, verge: (build: Trodden, wide: 0.1),
+    name: "Tilled soil", ramp: "soil_dusk", tags: ["soft", "field"], puddles: 0.8, covers: 21, snow: 0.9, ragged: 0.06, verge: (build: Trodden, wide: 0.1),
     ground: (layers: [
         (pattern: Planks(w: 0.33, length: 8), relief: 0.07),
         (pattern: Pebbles(size: 0.2), ramp: "soil", cover: 0.08, shade: 1),

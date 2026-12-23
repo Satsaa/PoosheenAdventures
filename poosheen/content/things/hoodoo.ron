@@ -4,6 +4,7 @@
     tags: ["rock", "stone", "dusty"],
     models: [("hoodoo", 1)],
     strays: 0.16,
+    litter: Some(("sand", 1)),
     solid: true,
     company: [
         (of: [("pebbles", 3), ("hoodoo", 1), ("rock", 0.7), ("dry-brush", 0.6)], many: 1.0, within: 2),

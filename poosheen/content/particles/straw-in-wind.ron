@@ -1,0 +1,3 @@
+// Bits of the whole plain, on their way to the other end of it.
+(name: "Straw in the wind", from: Air, many: 0.15, life: 3.2, starts: (0.2, 1.8), moves: (2, 0.2, 0), varies: 0.5, strays: (0.25, 0.7), shape: Flake,
+ colors: [0xf8e0a0, 0xd8b060, 0xa07840], glows: 0.35, place: Sky, brought: true)

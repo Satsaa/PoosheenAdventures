@@ -1,7 +1,7 @@
 (
     about: "Where the hill shows its bones.",
     at: [("rocky", 1.5)],
-    only: ["high", "heath", "hills", "rocky"],
+    only: ["high", "heath", "rocky"],
     thick: 0.09,
     stands: (0.15, 8),
     near: [(Way, 0.3), (Edge, 1.8)],

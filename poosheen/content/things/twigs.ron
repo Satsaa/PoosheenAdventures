@@ -3,5 +3,5 @@
     about: "They snap under every foot but one.",
     tags: ["wood"],
     models: [("twigs", 1)],
-    strays: 0.28,
+    strays: 0.5,
 )

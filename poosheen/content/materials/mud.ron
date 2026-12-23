@@ -1,5 +1,6 @@
 (
-    name: "Mud", ramp: "mud", tags: ["wet", "path"], puddles: 1, covers: 18, verge: (build: Trodden, wide: 0.12), ragged: 0.16, bank: 0.08, shine: 0.3,
+    name: "Mud", ramp: "mud", tags: ["wet", "path", "wild"], puddles: 1, covers: 18, snow: 0.45, verge: (build: Trodden, wide: 0.12), ragged: 0.16, bank: 0.08, shine: 0.3,
+    passes: ["wild"], bares: [("marsh", 0.03)],
     ground: (layers: [
         (pattern: Flat),
         (pattern: Mottle(size: 0.7), ramp: "mud_dusk", cover: 0.35),

@@ -134,6 +134,9 @@ impl Work<'_> {
             if best.is_empty() && sure {
                 // What the place is not itself without may stand apart, at the end of a path of its own.
                 best = self.places(r, what, &shapes, 4 * near);
+                if best.is_empty() {
+                    best = self.places(r, what, &shapes, FAR - 1);
+                }
             }
         }
         best.sort_by(|a, b| b.worth.total_cmp(&a.worth));

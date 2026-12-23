@@ -1,0 +1,3 @@
+// Somewhere above there is always one that has had enough.
+(name: "Falling leaves", from: Air, many: 0.09, life: 7, starts: (2, 3.4), moves: (0.16, 0.05, -0.42), varies: 0.4, strays: (0.5, 0.36), shape: Flake,
+ colors: [0xa8c860, 0xd8b850, 0xb87840], glows: 0.3, place: Sky, brought: true)

@@ -540,6 +540,14 @@ impl Content {
             .collect()
     }
 
+    /// The files as they are read: every pattern made out for every magic, and no patterns.
+    ///
+    /// # Errors
+    /// Every problem found, each with its file.
+    pub fn worked(files: &[(String, String)]) -> Result<Vec<(String, String)>, Vec<String>> {
+        wrought::work(files, &options()).map(|w| w.0)
+    }
+
     /// The built-in content with some files added or replaced, as (`things/gong.ron`, text): for trying an
     /// entry out without putting it in the folder.
     ///

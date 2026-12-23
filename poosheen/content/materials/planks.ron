@@ -1,4 +1,4 @@
 (
-    name: "Planks", ramp: "timber", tags: ["hard", "laid", "indoors", "wooden"], covers: 13, verge: (build: Beam, wide: 0.13),
+    name: "Planks", ramp: "timber", tags: ["hard", "laid", "indoors", "wooden"], covers: 13, snow: 0.85, verge: (build: Beam, wide: 0.13),
     ground: (layers: [(pattern: Planks(w: 0.25, length: 1.33), relief: 0.02)]),
 )

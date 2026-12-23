@@ -26,6 +26,7 @@ mod seam;
 pub mod sketch;
 mod sky;
 mod slant;
+mod spread;
 mod start;
 mod stuck;
 
@@ -70,6 +71,11 @@ pub struct Made<'c> {
 }
 
 impl Made<'_> {
+    /// Everything that joins two grounds of the finished world. Those of the plan come first, in its order.
+    pub fn ways(&self) -> Vec<pact::Way> {
+        seam::ways(&self.plan, &self.world)
+    }
+
     /// Where the finished map lets somebody come with less than the plan thought everybody there has: the ground, and
     /// what they may lack. Ways the plan does not know of show here first, long before anybody can get stuck by them.
     pub fn unplanned(&self) -> Vec<(u32, graph::solve::Place, Vec<Ref<content::Ability>>)> {

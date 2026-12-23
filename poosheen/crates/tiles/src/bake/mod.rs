@@ -77,6 +77,7 @@ impl Stock {
             }
             Key::Band(b) => band::frames(b.style),
             Key::Wall(_)
+            | Key::Scrap { .. }
             | Key::Cap { .. }
             | Key::Skirt(_)
             | Key::Stair(_)
@@ -156,6 +157,11 @@ impl Stock {
                 variant,
                 lone,
             } => self.strewn(*material, *layer, *variant, *lone, time),
+            Key::Scrap {
+                material,
+                size,
+                shape,
+            } => self.scrap(*material, *size, *shape),
             Key::Liquid {
                 material,
                 phase,

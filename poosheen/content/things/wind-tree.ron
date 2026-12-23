@@ -1,0 +1,13 @@
+(
+    name: "Wind tree",
+    about: "It has pointed inland all its life. Nobody ever went to look.",
+    tags: ["plant", "tree", "twisted"],
+    models: [("leaning-tree", 1)],
+    strays: 0.32,
+    litter: Some(("sand", 1)),
+    solid: true,
+    habitat: Some((warm: (0.05, 1), on: ["grass", "sand"], never: ["cold", "dry"])),
+    company: [
+        (of: [("dune-grass", 2), ("tussock", 1.4), ("twigs", 1)], many: 0.9),
+    ],
+)

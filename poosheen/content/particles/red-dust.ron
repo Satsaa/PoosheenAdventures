@@ -1,0 +1,3 @@
+// It rises by itself where nobody walks.
+(name: "Red dust", from: Air, many: 0.38, life: 6, starts: (0, 1.4), moves: (0.35, 0.03, 0.14), varies: 0.9, strays: (0.3, 0.2), shape: Fleck(1, 2),
+ colors: [0x804030, 0xe08858, 0x804030], glows: 0.25, place: Sky, brought: true)

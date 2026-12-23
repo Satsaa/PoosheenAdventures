@@ -3,7 +3,7 @@
     about: "It leans the way the storms went.",
     tags: ["plant", "tree"],
     models: [("palm", 2), ("torn-palm", 3)],
-    strays: 0.2,
+    strays: 0.32,
     solid: true,
     habitat: Some((warm: (0.5, 1), never: ["cold", "stony"])),
     company: [

@@ -1,5 +1,6 @@
 (
-    name: "Mossy rock", ramp: "masonry", tags: ["hard", "stony", "wooded"], covers: 29, ragged: 0.1,
+    name: "Mossy rock", ramp: "masonry", tags: ["hard", "stony", "wooded", "wild"], covers: 29, ragged: 0.1,
+    passes: ["wild"], bares: [("forest_floor", 0.04), ("trail", 0.02)],
     ground: (layers: [
         (pattern: Flat),
         (pattern: Cracks(size: 0.8), cover: 0.5),

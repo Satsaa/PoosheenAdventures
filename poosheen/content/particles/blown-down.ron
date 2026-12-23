@@ -1,0 +1,3 @@
+// Down of thistles, from one hill to the next.
+(name: "Down on the wind", from: Air, many: 0.07, life: 8, starts: (0.5, 2.4), moves: (0.9, 0.08, 0.02), varies: 0.5, strays: (0.4, 0.25), shape: Fleck(1, 2),
+ colors: [0xf8f4ff, 0xe0d8e8], glows: 0.35, place: Sky, brought: true)

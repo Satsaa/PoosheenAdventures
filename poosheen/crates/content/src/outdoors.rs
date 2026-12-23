@@ -155,6 +155,9 @@ pub struct Growth {
     /// Share of the ground it takes in stands, and how many tiles those are across.
     #[serde(default = "everywhere")]
     pub stands: (f32, f32),
+    /// Share of a stand's ground that is left bare in small gaps. It is the thicker between them.
+    #[serde(default = "gaps")]
+    pub gaps: f32,
     /// Factors for what is within three tiles. Those for a road and a wall's foot hold beside it only, that for a home
     /// further.
     #[serde(default)]
@@ -182,6 +185,9 @@ pub enum Near {
 
 const fn one() -> f32 {
     1.0
+}
+const fn gaps() -> f32 {
+    0.3
 }
 const fn everywhere() -> (f32, f32) {
     (1.0, 0.0)

@@ -3,7 +3,8 @@
     about: "The bark has grown around something.",
     tags: ["plant", "tree", "leafy"],
     models: [("tree", 1)],
-    strays: 0.2,
+    strays: 0.32,
+    litter: Some(("leaf_litter", 1.2)),
     solid: true,
     habitat: Some((warm: (0.36, 0.95), on: ["grass", "wooded", "path"], never: ["cold", "sand", "dry"])),
     company: [
