@@ -1,8 +1,10 @@
 (
     name: "Marsh",
     tags: ["wet", "bog"],
-    ground: [("marsh", 4), ("mud", 1)],
+    ground: [("marsh", 5), ("mud", 1)],
     cliff: "mud",
+    tint: 0xeaf4c4,
+    air: [("marsh-breath", 1)],
     dyes: [("stone", "basalt"), ("moss", "marsh"), ("grass", "marsh"), ("leaf", "marsh"), ("needle", "marsh")],
     water: "swamp",
     likes: (wet: 0.7, high: -0.6, rough: -0.3),

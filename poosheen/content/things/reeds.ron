@@ -3,6 +3,6 @@
     about: "They whisper, and stop when one comes near.",
     tags: ["plant", "waterside", "midges", "boggy", "firefly-haunt"],
     models: [("reeds", 1)],
-    strays: 0.28,
+    strays: 0.5,
     habitat: Some((never: ["cold", "dry"])),
 )

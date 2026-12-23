@@ -3,6 +3,6 @@
     about: "One for each.",
     tags: ["plant", "twisted", "grave", "red-petals"],
     models: [("grave-poppies", 1)],
-    strays: 0.28,
+    strays: 0.5,
     habitat: Some((never: ["cold", "sand", "dry"])),
 )

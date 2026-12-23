@@ -1,0 +1,14 @@
+(
+    name: "Lichen", ramp: "lichen", tags: ["soft", "cold", "wild"], puddles: 0.3, covers: 52, ragged: 0.2, treads: Some("trail"),
+    passes: ["wild"], bares: [("snow", 0.06), ("rock", 0.02)],
+    ground: (layers: [
+        (pattern: Flat),
+        (pattern: Mottle(size: 1.1), ramp: "lichen_rust", cover: 0.3, shade: -1),
+        (pattern: Tufts(size: 0.16, lean: 0.1), ramp: "straw", cover: 0.14, stirs: 1),
+        (pattern: Pebbles(size: 0.24), ramp: "slate", cover: 0.05),
+    ]),
+    wall: (layers: [
+        (pattern: Crags(w: 0.5, h: 0.62), ramp: "soil", relief: 0.1),
+        (pattern: Cracks(size: 0.8), cover: 0.16),
+    ]),
+)

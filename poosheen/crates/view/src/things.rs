@@ -394,10 +394,10 @@ impl Things {
         let lies = on_wall || floor && flat && !joins;
         // Whole pixels, and less toward the viewer than aside, as the ground is seen.
         let astray = {
-            let mut rng = Rng::new(placed.seed).fork("strays");
-            let mut by = |far: f32| (far * px as f32 * (rng.unit() as f32 * 2.0 - 1.0)).round();
-            let (x, y) = (by(thing.strays), by(thing.strays * 0.8));
-            Point::new(x as i32, y as i32)
+            let [x, y] = thing
+                .astray(placed.seed)
+                .map(|v| (v * px as f32).round() as i32);
+            Point::new(x, y)
         };
         Some(Body {
             strip: self.dressed(&outfit, clip, placed.facing),

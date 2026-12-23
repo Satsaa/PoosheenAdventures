@@ -3,6 +3,6 @@
     about: "Good for sitting on, if it agrees.",
     tags: ["plant", "cuttable", "grassy"],
     models: [("tussock", 1)],
-    strays: 0.28,
+    strays: 0.5,
     habitat: Some((never: ["sand"])),
 )

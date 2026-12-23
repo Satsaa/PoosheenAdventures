@@ -4,6 +4,7 @@ use crate::around::{Around, Vertex};
 use crate::key::*;
 use crate::noise::{hash, noise, unit};
 use crate::paint;
+use crate::scraps;
 use crate::span::Strip;
 use core_::{Area, AreaKind, Cell, Dir8, Form, Point, Tile, Tri};
 
@@ -191,6 +192,7 @@ fn surface(a: &Around, p: Point, c: Cell, mask: Mask, amid: bool, out: &mut Vec<
     });
     if c.form == Form::Floor && mask == WHOLE {
         strew(a, p, c, amid, out);
+        scraps::about(a, p, c, out);
     }
 }
 
@@ -229,18 +231,7 @@ fn strew(a: &Around, p: Point, c: Cell, amid: bool, out: &mut Vec<Laid>) {
         for k in 0..n {
             let dice = hash(k as i32, i as i32, dice);
             let by = Point::new((unit(dice, 1) * px) as i32, (unit(dice, 2) * px) as i32);
-            let fits = |[side, up, down]: [f32; 3]| {
-                let tile = |v: i32, by: f32| v + (by / px).floor() as i32;
-                let (x0, x1) = (tile(p.x, by.x as f32 - side), tile(p.x, by.x as f32 + side));
-                let (y0, y1) = (tile(p.y, by.y as f32 - up), tile(p.y, by.y as f32 + down));
-                (x0..=x1).all(|x| {
-                    (y0..=y1).all(|y| {
-                        a.area
-                            .tile(Point::new(x, y))
-                            .is_none_or(|t| t.whole() == Some(c))
-                    })
-                })
-            };
+            let fits = |reach| a.takes(p, by, c.level, c.material, reach);
             // Among its like there is always room, as no group is wider than a tile about its middle.
             let lone = !grouped || !(amid || fits([0.75 * px, 0.6 * px, 0.4 * px]));
             if lone && !amid && !fits(paint::reach(layer, px)) {
@@ -422,7 +413,7 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
     );
     // Later classes lie over earlier ones, and within one the ground that covers more.
     let class = match style {
-        Style::Shoal(_) => 0,
+        Style::Pass { .. } | Style::Shoal(_) => 0,
         Style::Wash(_) => 1,
         Style::Grow { .. } => 2,
         Style::Border(_) | Style::Foot { .. } | Style::Brow { .. } | Style::Climb { .. } => 3,
@@ -445,14 +436,20 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
             ends,
             quiet: (quiet(from), quiet(to)),
             phase: match style {
-                // Stones of walls come back only after a longer way than the ground does.
-                s if s.rocky() => (p.x.rem_euclid(i32::from(WALL_PERIOD)) as u8, phase(p).1),
+                // Stones of walls and what has no edge come back only after a longer way than the ground does.
+                s if s.rocky() || matches!(s, Style::Pass { .. }) => {
+                    (p.x.rem_euclid(i32::from(WALL_PERIOD)) as u8, phase(p).1)
+                }
                 _ => phase(p),
             },
         }),
         at: p,
         by: Point::default(),
-        layer: Layer::Edge,
+        layer: if matches!(style, Style::Pass { .. }) {
+            Layer::Worn
+        } else {
+            Layer::Edge
+        },
         order: class * 0x1_0000 + covers,
         level: upper.level.max(lower.level),
     });

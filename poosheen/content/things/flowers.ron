@@ -3,6 +3,6 @@
     about: "They still turn toward the sun, out of habit.",
     tags: ["plant", "blooming", "firefly-haunt"],
     models: [("flowers", 1)],
-    strays: 0.28,
+    strays: 0.5,
     habitat: Some((never: ["cold", "sand", "dry"])),
 )

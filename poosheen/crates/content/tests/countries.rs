@@ -87,3 +87,42 @@ fn what_grows_or_lies_by_itself_keeps_to_no_grid() {
     stiff.dedup();
     assert!(stiff.is_empty(), "these always stand in line: {stiff:?}");
 }
+
+#[test]
+fn each_country_is_known_at_a_glance() {
+    let content = Content::embedded().unwrap();
+    let (mut leads, mut tints, mut airs) = (Vec::new(), Vec::new(), Vec::new());
+    for (_, name, b) in content.biomes.iter() {
+        let most = b.ground.iter().map(|g| g.1).fold(0.0, f32::max);
+        assert_eq!(
+            b.ground[0].1, most,
+            "{name}: its first ground is not what most of it is"
+        );
+        for (g, _) in &b.ground[1..] {
+            let (first, other) = (&content.materials[b.ground[0].0], &content.materials[*g]);
+            let passes = first.passes_into(other);
+            // What shines by itself stands out of the ground.
+            assert!(
+                passes || other.glow > 0.0,
+                "{name}: a line around {}",
+                other.name
+            );
+        }
+        leads.push(b.ground[0].0.index);
+        tints.push(b.tint);
+        airs.push(b.air.first().map(|a| a.0.index));
+    }
+    let n = leads.len();
+    assert!(!airs.contains(&None), "a country with nothing in its air");
+    leads.sort_unstable();
+    leads.dedup();
+    tints.sort_unstable();
+    tints.dedup();
+    airs.sort_unstable();
+    airs.dedup();
+    assert_eq!(
+        (leads.len(), tints.len(), airs.len()),
+        (n, n, n),
+        "ground, light and air"
+    );
+}

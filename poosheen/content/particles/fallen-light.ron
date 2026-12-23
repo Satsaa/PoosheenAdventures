@@ -1,0 +1,3 @@
+// Starlight comes down here first.
+(name: "Fallen light", from: Air, many: 0.12, life: 5, starts: (0.2, 3), moves: (0.03, 0, -0.2), varies: 0.8, strays: (0.1, 0.2), shape: Spark, blinks: 0.4,
+ colors: [0x6860d0, 0xe0dcff, 0x90a0ff], glows: 1, place: Sky, brought: true)

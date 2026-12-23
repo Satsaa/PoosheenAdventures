@@ -3,6 +3,7 @@
 use crate::about::{Card, Hit, Telling};
 use crate::chart::{self, Banner, Country, Lettering, Sign, Wish};
 use crate::coming::Eyes;
+use crate::country;
 use crate::drift::{Air, Blaze, Moment, drift, thrown};
 use crate::frame::{Dot, Frame, Lamp, Light, Overlay, Sprite, StripId, Supply};
 use crate::guide::{Guide, Mark};
@@ -1247,6 +1248,20 @@ impl Viewer {
         self.seconds = s;
     }
 
+    /// The countries in view. None below the ground or on a map.
+    fn country(&self) -> country::Around {
+        let open = self.scene.as_ref().filter(|s| s.area().dim.is_none());
+        let (Some(scene), Zoom::Near(zoom)) = (open, self.zoom()) else {
+            return country::Around::default();
+        };
+        let half = |v: u32| v as f32 / (zoom as i32 * scene.px() * 2) as f32;
+        country::Around::of(
+            scene.area(),
+            (self.centre.0 as f32, self.centre.1 as f32),
+            (half(self.window.0), half(self.window.1)),
+        )
+    }
+
     /// The light of the place one is in, where it has one of its own.
     fn within(&self) -> Option<Ref<Mood>> {
         self.scene.as_ref()?.area().mood.map(Ref::new)
@@ -1267,16 +1282,21 @@ impl Viewer {
             )
         } else {
             let [wet, white] = self.ground;
+            let light = mood::light(
+                &self.content.moods,
+                Over::Sky,
+                self.settings.hour,
+                &self.events,
+            );
+            let tint = self.country().tint(&self.content);
+            let dyed = |c: [f32; 3]| std::array::from_fn(|k| c[k] * tint[k]);
             let light = Light {
                 wet,
                 white,
                 rain: weathered(&self.content, &self.events)[0],
-                ..mood::light(
-                    &self.content.moods,
-                    Over::Sky,
-                    self.settings.hour,
-                    &self.events,
-                )
+                sun: dyed(light.sun),
+                sky: dyed(light.sky),
+                ..light
             };
             match self.flash() {
                 Some((f, now, s)) => sky::lit(light, f, now, s),
@@ -1295,6 +1315,7 @@ impl Viewer {
     /// Everything small in the air of a box of pixels, with the light and the pictures that belong to it.
     fn drift(&mut self, light: &Light, room: &Room) {
         let (from, to) = (room.lit.from, room.lit.to);
+        let air = self.country().air(&self.content);
         let Some(mut scene) = self.scene.take() else {
             return;
         };
@@ -1310,6 +1331,7 @@ impl Viewer {
                 let brings = &self.content.moods[m].brings;
                 brings.iter().map(move |(p, many)| (*p, many * s))
             })
+            .chain(air)
             .collect();
         let now = Moment {
             seconds: self.seconds,

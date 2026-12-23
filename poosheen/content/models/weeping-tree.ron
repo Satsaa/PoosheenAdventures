@@ -9,6 +9,7 @@
         (ramp: "bark", grain: Some(Wood(0.07))),
         (ramp: "leaf", grain: Some(Leaves(0.13))),
     ],
+    local: [1],
     bones: [
         (name: "crown", at: (0.02, 0, 1.42)),
         (name: "s0", parent: Some("crown"), at: (-0.175, 0.008, 0.03)),

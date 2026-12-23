@@ -16,6 +16,7 @@ mod lay;
 mod noise;
 mod paint;
 pub mod preview;
+mod scraps;
 mod shell;
 pub mod sketch;
 mod span;
@@ -71,6 +72,9 @@ pub struct Tileset {
     things: Vec<Option<u16>>,
     numbers: HashMap<Key, u32, noise::Quickly>,
     buildings: HashMap<Building, u32, noise::Quickly>,
+    passes: scraps::Passes,
+    /// What each thing of the content strews about itself, and how far.
+    litter: Vec<Option<(u16, f32)>>,
     keys: Vec<Key>,
     pieces: Vec<Option<Piece>>,
 }
@@ -96,6 +100,12 @@ impl Tileset {
             })
             .collect();
         Self {
+            passes: scraps::Passes::of(&materials),
+            litter: content
+                .things
+                .iter()
+                .map(|(_, _, t)| t.litter.map(|(m, far)| (m.index, far)))
+                .collect(),
             stock: Stock {
                 px: i32::from(px),
                 materials,
@@ -172,6 +182,7 @@ impl Tileset {
             materials: &self.stock.materials,
             traits: &self.traits,
             strewn: &self.stock.strewn,
+            passes: &self.passes,
             px: self.stock.px,
             caps: caps::Caps::of(
                 area,
@@ -180,6 +191,14 @@ impl Tileset {
             ),
         };
         lay::chunk(area, &around, chunk, CHUNK, &mut laid);
+        for thing in &area.things {
+            let tile = |v: i32| v.div_euclid(CHUNK);
+            if let Some(Some((m, far))) = self.litter.get(usize::from(thing.thing))
+                && Point::new(tile(thing.at.x), tile(thing.at.y)) == chunk
+            {
+                scraps::litter(&around, thing.at, *m, *far, thing.seed as u32, &mut laid);
+            }
+        }
         for thing in &area.things {
             let Some(Some(index)) = self.things.get(thing.thing as usize) else {
                 continue;
@@ -301,11 +320,11 @@ impl Tileset {
             Some(Key::Liquid { material, .. }) => water(*material),
             Some(Key::Fall { .. }) => Surface::FALL,
             Some(Key::Span(_)) => Surface::SPAN | Surface::FREE,
-            Some(Key::Ground { material, .. }) => ground(*material),
+            Some(Key::Ground { material, .. } | Key::Scrap { material, .. }) => ground(*material),
             Some(Key::Skirt(_)) => Surface::OUTSIDE,
             Some(Key::Band(b)) => match b.style {
                 key::Style::Shoal(liquid) => water(liquid),
-                key::Style::Grow { over, .. } => ground(over),
+                key::Style::Grow { over, .. } | key::Style::Pass { over, .. } => ground(over),
                 _ => Surface::EDGE,
             },
             _ => 0,

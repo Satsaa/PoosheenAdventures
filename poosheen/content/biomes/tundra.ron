@@ -1,8 +1,10 @@
 (
     name: "Tundra",
     tags: ["cold", "open"],
-    ground: [("snow", 3), ("mossy_rock", 1)],
+    ground: [("snow", 3), ("lichen", 2)],
     cliff: "rock",
+    tint: 0xd4e6ff,
+    air: [("frozen-air", 1)],
     dyes: [("stone", "slate"), ("moss", "snowfield"), ("grass", "straw"), ("leaf", "rust")],
     likes: (warm: -0.75, wet: -0.35, high: 0.15),
     shapes: (water: 0.8),

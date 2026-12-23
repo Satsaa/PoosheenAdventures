@@ -1,0 +1,14 @@
+(
+    name: "Dry grass", ramp: "prairie", tags: ["grass", "soft", "wild"], puddles: 0.3, covers: 56, ragged: 0.2, treads: Some("trail"),
+    passes: ["wild"], bares: [("trail", 0.05), ("sand", 0.015)],
+    ground: (layers: [
+        (pattern: Flat),
+        (pattern: Mottle(size: 1.8), ramp: "prairie_light", cover: 0.35),
+        (pattern: Tufts(size: 0.24, lean: 0.14), cover: 0.34, stirs: 1),
+        (pattern: Tufts(size: 0.42, lean: 0.12), cover: 0.06, stirs: 1),
+    ]),
+    wall: (layers: [
+        (pattern: Crags(w: 0.5, h: 0.62), ramp: "soil", relief: 0.1),
+        (pattern: Cracks(size: 0.8), cover: 0.16),
+    ]),
+)

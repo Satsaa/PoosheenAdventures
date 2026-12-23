@@ -1,8 +1,10 @@
 (
     name: "Taiga",
     tags: ["forest", "cold", "trees"],
-    ground: [("forest_floor", 3), ("snow", 1), ("grass", 1)],
+    ground: [("needle_floor", 5), ("snow", 1.8), ("forest_floor", 1)],
     cliff: "rock",
+    tint: 0xe0f0f4,
+    air: [("wood-breath", 1)],
     dyes: [("stone", "slate"), ("moss", "needle"), ("grass", "undergrowth"), ("leaf", "ginger")],
     likes: (warm: -0.65, wet: 0.45, high: 0.1),
     words: [
