@@ -120,11 +120,9 @@ pub fn get_strip(all: &[u8]) -> Option<Fetch> {
         }));
     }
     let frames = order.iter().map(|i| own.get(usize::from(*i)).cloned());
-    Some(Fetch::Ready(Strip {
-        rate,
-        frames: frames.collect::<Option<_>>()?,
-    }))
-    .filter(|_| from.is_empty())
+    let frames = frames.collect::<Option<_>>()?;
+    from.is_empty()
+        .then_some(Fetch::Ready(Strip { rate, frames }))
 }
 
 #[cfg(test)]
