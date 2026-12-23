@@ -739,6 +739,10 @@ pub struct Thing {
     /// How it looks, or several to pick from by weight. Creatures grown by the builder have none.
     #[serde(default)]
     pub models: Vec<(Ref<Model>, f32)>,
+    /// How it looks on a wall that looks any way but south, where one sees it from above or from behind. Its front is
+    /// where one comes out.
+    #[serde(default)]
+    pub aside: Option<Ref<Model>>,
     /// What it sends out, tile by tile: the model of a beam. On every tile it crosses it links to where it
     /// comes from and where it goes on, so that a mirror bends it. Drawn after what stands on the tile.
     #[serde(default)]
@@ -785,7 +789,7 @@ impl Kind for Thing {
 pub enum Stands {
     #[default]
     Floor,
-    /// Set into a wall that faces south.
+    /// Set into a wall. One that has no look `aside` only into walls that face south.
     Wall,
     Liquid,
     /// Reaches from one side of a gap to the other, as long as it needs to be.

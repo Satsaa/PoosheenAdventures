@@ -276,6 +276,7 @@ impl<'c> Draft<'c> {
         let entry = Mask::one(spot(self.room.entrance));
         let mut found: Vec<((Mask, Mask), f64)> = Vec::new();
         let ground = inside.or(&target);
+        let flat = main.or(&target).less(&self.room.cut);
         let bare = front.less(&target);
         let twins: Vec<_> = self.zones[1..]
             .iter()
@@ -284,7 +285,12 @@ impl<'c> Draft<'c> {
             .collect();
         let mut consider = |x: i32, y: i32, w: i32, h: i32, liking: f64| {
             let tiles = rect(x, y, w, h);
-            if !ground.covers(&tiles) || goal != tiles.meets(&front) {
+            // The walls of a ledge are not those of the room: whole ground lies between them, all around.
+            let apart = || flat.covers(&rect(x - 2, y - 2, w + 4, h + 4));
+            if !ground.covers(&tiles)
+                || goal != tiles.meets(&front)
+                || edge == Edge::Ledge && !apart()
+            {
                 return;
             }
             let band = rect(x - thick, y - thick, w + 2 * thick, h + 2 * thick)

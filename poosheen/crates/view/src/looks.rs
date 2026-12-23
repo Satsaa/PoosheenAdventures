@@ -123,7 +123,10 @@ impl Looks {
             thing.at.y * self.px + body.at.y,
         );
         let up = if on_floor { self.deck(area, foot) } else { 0 };
-        Some(Body { up, ..body })
+        Some(Body {
+            up: body.up + up,
+            ..body
+        })
     }
 
     /// Bars by themselves run from east to west. In a gap that is open to the east and the west they have to run
@@ -142,8 +145,15 @@ impl Looks {
         across.then(|| vec![Dir8::N, Dir8::S])
     }
 
-    /// A thing by itself, wherever it stands.
-    fn seen(&self, thing: &Placed, beside: &[Dir8], signs: &[u8], clip: &str) -> Option<Body> {
+    /// A thing by itself, on a wall or anywhere else.
+    fn seen(
+        &self,
+        thing: &Placed,
+        walled: bool,
+        beside: &[Dir8],
+        signs: &[u8],
+        clip: &str,
+    ) -> Option<Body> {
         if let Some(i) = self.content.grown_of(thing.thing) {
             return self.things.grown(i, thing.facing, clip);
         }
@@ -158,7 +168,8 @@ impl Looks {
         } else {
             Vec::new()
         };
-        self.things.body_in(thing, beside, wears, signs, clip)
+        self.things
+            .body_in(thing, walled, beside, wears, signs, clip)
     }
 
     /// Rows of a building that show in a chunk. A picture may reach over several, and is then laid with each.
@@ -336,7 +347,13 @@ impl Art for Looks {
     fn body(&self, area: &Area, thing: &Placed, beside: &[Dir8], signs: &[u8]) -> Option<Body> {
         let turned = self.set_in(area, thing, beside);
         let beside = turned.as_ref().map_or(beside, |b| &b[..]);
-        self.raised(area, thing, self.seen(thing, beside, signs, "idle")?)
+        let wall = area.tile(thing.at).and_then(core_::Tile::whole);
+        let walled = wall.is_some_and(|c| matches!(c.form, Form::Wall { .. }));
+        self.raised(
+            area,
+            thing,
+            self.seen(thing, walled, beside, signs, "idle")?,
+        )
     }
 
     fn spread(&self, thing: &Placed, part: Option<&Part>) -> Vec<Point> {
@@ -373,7 +390,7 @@ impl Art for Looks {
     }
 
     fn actor(&self, thing: &Placed, clip: Clip) -> Option<Body> {
-        self.seen(thing, &[], &[], clip.name())
+        self.seen(thing, false, &[], &[], clip.name())
     }
 
     fn lift(&self, area: &Area, at: Point) -> i32 {

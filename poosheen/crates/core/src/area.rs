@@ -49,13 +49,34 @@ impl Tile {
             .all(|c| *c == self.cells[0])
             .then_some(self.cells[0])
     }
+
+    /// The wall, one tile deep, beside raised ground that lies `up` of it. Where that is only diagonally so, at a corner
+    /// that sticks out, two walls meet there, along the line from the corner of the foot to that of the edge.
+    pub fn rising(up: Dir8, wall: Cell) -> Self {
+        let side = |face: Dir8| Cell {
+            form: Form::Wall { face, row: 0 },
+            ..wall
+        };
+        if !up.diagonal() {
+            return Self::all(side(up.opposite()));
+        }
+        // Each half lies toward the side it looks to.
+        let faces = [up.turn(3), up.turn(-3)];
+        Self {
+            cells: Tri::ALL.map(|t| {
+                let own = faces.into_iter().find(|f| *f == t.side());
+                let beside = |f: &Dir8| f.apart(t.side()) == 2;
+                side(own.or_else(|| faces.into_iter().find(beside)).unwrap_or(up))
+            }),
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum AreaKind {
     /// Walls facing south are two tiles deep per tier, others one. Edges turn 45° at most.
     Surface,
-    /// Walls are two tiles deep all around. Rooms float in rock.
+    /// Walls are one tile deep whichever way they face, and turn 45° at most. Rooms float in rock.
     Cave,
     /// Walls are one tile deep whichever way they face. Corners may be square.
     Built,
@@ -220,8 +241,7 @@ impl Area {
                     1
                 }
             }
-            AreaKind::Cave => 2,
-            AreaKind::Built => 1,
+            AreaKind::Cave | AreaKind::Built => 1,
         }
     }
 }

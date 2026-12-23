@@ -1076,16 +1076,16 @@ impl Scene {
 
     /// A way between a tile and where one does not look, or a door or hole. If there is none, only the tile.
     fn way_out(&mut self, tile: Point, eyes: Eyes) -> Vec<Point> {
-        let doors: Vec<Point> = self
-            .world
-            .links
-            .iter()
-            .flat_map(|l| [l.from, l.to])
-            .filter(|e| e.0 as usize == self.index)
-            .map(|e| e.1)
-            .collect();
+        let doors = self.doors();
         self.way_to(tile, |p| !eyes.see(p) || doors.contains(&p))
             .unwrap_or_else(|| vec![tile])
+    }
+
+    fn doors(&self) -> BTreeSet<Point> {
+        let ends = self.world.links.iter().flat_map(|l| [l.from, l.to]);
+        ends.filter(|e| e.0 as usize == self.index)
+            .map(|e| e.1)
+            .collect()
     }
 
     fn way_to(&mut self, from: Point, will_do: impl Fn(Point) -> bool) -> Option<Vec<Point>> {
@@ -1093,7 +1093,7 @@ impl Scene {
             self.blocked = Some(self.solid());
         }
         let blocked = self.blocked.as_ref()?;
-        coming::way(self.area(), blocked, from, will_do)
+        coming::way(self.area(), blocked, &self.doors(), from, will_do)
     }
 
     /// Tiles taken by houses and by what stops feet.

@@ -1,4 +1,4 @@
-//! Caves: chambers of several overlapping hollows, and what is needed for a wall two tiles deep to fit
+//! Caves: chambers of several overlapping hollows, and what is needed for a wall one tile deep to fit
 //! everywhere around them.
 
 use crate::walls::{Shape, octagon};
@@ -49,17 +49,17 @@ pub fn trail(shape: &mut Shape, from: Point, to: Point, wide: i32) {
     }
 }
 
-/// Widens a floor until walls two tiles deep fit around it: rock is nowhere thinner than two walls back to
-/// back, its corners are rounded enough for the crest to follow, and floor is nowhere narrower than three
+/// Widens a floor until walls one tile deep fit around it: rock is nowhere thinner than two walls with a tile
+/// between them, its corners are rounded enough for the crest to follow, and floor is nowhere narrower than three
 /// tiles. Only ever adds floor, so it comes to an end.
 pub fn round_off(shape: &mut Shape) {
-    let rock = octagon(5, 5, 2);
+    let rock = octagon(3, 3, 1);
     let hole = octagon(3, 3, 1);
     loop {
-        // Rock is what five by five blocks of it cover.
+        // Rock is what three by three blocks of it cover.
         let mut solid = Shape::new(shape.w, shape.h);
-        for y in -4..shape.h {
-            for x in -4..shape.w {
+        for y in -2..shape.h {
+            for x in -2..shape.w {
                 if rock
                     .iter()
                     .all(|(dx, dy, b)| shape.get(Point::new(x + dx, y + dy)) & b == 0)
