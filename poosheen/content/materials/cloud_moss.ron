@@ -1,6 +1,7 @@
 (
     name: "Cloud moss", ramp: "cloud_moss", tags: ["aloft", "soft", "wild"], puddles: 0, covers: 63, snow: 0, ragged: 0.22,
     passes: ["wild"], bares: [("cloud_down", 0.03)],
+    brow: Some((thick: 0.17, over: 0.12, clump: 0.28, blades: 0.16, under: Some("sunstone"))),
     ground: (layers: [
         (pattern: Flat),
         (pattern: Mottle(size: 1.5), cover: 0.35, shade: 1),
@@ -11,5 +12,5 @@
     wall: (layers: [
         (pattern: Crags(w: 0.6, h: 0.7), ramp: "sunstone", relief: 0.1),
         (pattern: Cracks(size: 0.8), cover: 0.12),
-    ]),
+    ], form: Some(Slabs(w: 0.7, h: 0.22))),
 )

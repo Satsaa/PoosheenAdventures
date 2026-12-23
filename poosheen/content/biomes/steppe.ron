@@ -2,7 +2,7 @@
     name: "Steppe",
     tags: ["open", "dry", "steppe"],
     ground: [("prairie", 6), ("dirt", 1)],
-    cliff: "badlands",
+    cliff: "prairie",
     tint: 0xffeac4,
     air: [("straw-in-wind", 1)],
     dyes: [("stone", "stone-warm"), ("moss", "prairie"), ("grass", "prairie"), ("leaf", "olive")],

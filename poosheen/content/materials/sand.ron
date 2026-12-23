@@ -1,6 +1,7 @@
 (
     name: "Sand", ramp: "sand", tags: ["sand", "soft", "wild"], puddles: 0, covers: 32, snow: 0.8, ragged: 0.16, bank: 0,
     passes: ["wild"], bares: [("wet_sand", 0.02), ("pale_sand", 0.03)],
+    brow: Some((thick: 0.1, over: 0.14, clump: 0.3)),
     ground: (layers: [
         (pattern: Flat, shade: 1),
         (pattern: Mottle(size: 1.2), ramp: "sand_light", cover: 0.35, shade: 1),
@@ -9,7 +10,7 @@
         (pattern: Boulders(size: 0.6), ramp: "rock", cover: 0.006),
     ]),
     wall: (layers: [
-        (pattern: Crags(w: 0.8, h: 0.4), ramp: "sand", relief: 0.1),
-        (pattern: Cracks(size: 0.8), cover: 0.16),
-    ]),
+        (pattern: Flat, ramp: "sand", shade: -1),
+        (pattern: Mottle(size: 0.6), ramp: "wet_sand", cover: 0.35),
+    ], form: Some(Beds(of: ["sand", "wet_sand", "sand"], h: 0.2, ledge: 0.07, lumps: 0.08, gullies: 0.12))),
 )

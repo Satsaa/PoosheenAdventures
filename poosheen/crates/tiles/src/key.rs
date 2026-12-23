@@ -7,6 +7,9 @@ use core_::{Dir8, Tri};
 pub const GROUND_PERIOD: u8 = 4;
 /// Tiles after which a wall repeats along its length.
 pub const WALL_PERIOD: u8 = 8;
+/// The same for one of grown rock or earth, eastward and southward: more than a view shows of it. Whole numbers of
+/// the other two periods, for ground and water lie along them.
+pub const ROCK_PERIOD: [u8; 2] = [32, 24];
 pub const VARIANTS: u8 = 5;
 /// Arrangements of strewn things.
 pub const HEAPS: u8 = 12;
@@ -199,10 +202,13 @@ pub enum Style {
         rock: u16,
         deep: u8,
     },
-    /// Ground hanging over the top of a wall or into the void. Over `rock` it breaks off unevenly; [`PLAIN`] elsewhere.
+    /// Ground hanging over the top of a wall or into the void. Over `rock` it is a body of its own, see `bake::eave`;
+    /// [`PLAIN`] elsewhere.
     Crest {
         over: u16,
         rock: u16,
+        /// Tiles from its foot to its top, 0 when it hangs into the void.
+        deep: u8,
     },
     /// Ground that climbs unevenly over the foot of a wall of rock.
     Climb {

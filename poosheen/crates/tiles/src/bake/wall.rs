@@ -496,40 +496,6 @@ impl Stock {
         self.sink(o.material, ink, below, 0.0, ONE, &frame)
     }
 
-    /// What grows on floating land droops over its edge, in blades of uneven length.
-    pub(super) fn fringe(&self, material: u16, x: i32, below: f32) -> Option<Texel> {
-        if !self.natural(material) {
-            return None;
-        }
-        let p = self.px as f32;
-        let own = seed(material);
-        let m = self.material(material);
-        let u = (x as f32 + 0.5) / p;
-        let blade = unit(hash(x.div_euclid(2), 3, own), 1);
-        let droops = 0.08
-            + 0.07 * (wave(u, 0.6, f32::from(WALL_PERIOD), own ^ 31) + 1.0)
-            + 0.13 * blade * blade;
-        let fringe = (droops * p).round().max(2.0);
-        if below >= fringe {
-            return None;
-        }
-        let step = if below < 1.0 {
-            MIDDLE + 2.0
-        } else if below >= fringe - 1.0 {
-            MIDDLE - 2.0
-        } else {
-            MIDDLE + (blade * 2.0).round() - 1.0
-        };
-        let ink = Ink {
-            ramp: m.ramp.index,
-            step,
-            lean: [0.0; 2],
-            rise: 0.0,
-            glow: 0.0,
-        };
-        Some(texel(&ink, &FLAT, 0.0, m))
-    }
-
     pub(super) fn sunk(&self, material: u16, ink: Ink, below: f32, frame: &Frame) -> Texel {
         self.sink(material, ink, below, 0.0, ONE, frame)
             .unwrap_or_default()

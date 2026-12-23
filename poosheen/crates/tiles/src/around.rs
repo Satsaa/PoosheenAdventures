@@ -1,7 +1,7 @@
 //! Reading the surroundings of a triangle: what grows over what, and where an edge ends.
 
 use crate::caps::Caps;
-use crate::key::{PLAIN, Rim, Style};
+use crate::key::{GROUND_PERIOD, PLAIN, ROCK_PERIOD, Rim, Style, WALL_PERIOD};
 use crate::paint::Trait;
 use crate::scraps::Passes;
 use content::{Layer, Material};
@@ -104,6 +104,19 @@ impl<'a> Around<'a> {
         self.materials.get(i as usize)
     }
 
+    pub fn is_rock(&self, i: u16) -> bool {
+        self.material(i).is_some_and(rock)
+    }
+
+    /// Tiles after which walls of a material come back, eastward and southward; see [`WALL_PERIOD`].
+    pub fn wall_period(&self, i: u16) -> [i32; 2] {
+        if self.is_rock(i) {
+            ROCK_PERIOD.map(i32::from)
+        } else {
+            [i32::from(WALL_PERIOD), i32::from(GROUND_PERIOD)]
+        }
+    }
+
     fn rank(&self, i: u16) -> (i16, u16) {
         (self.material(i).map_or(0, |m| m.covers), i)
     }
@@ -154,6 +167,7 @@ impl<'a> Around<'a> {
                 (rock != PLAIN || ragged(upper)).then_some(Style::Crest {
                     over: upper.material,
                     rock,
+                    deep: self.area.wall_depth(way),
                 })
             }
             (Floor, Wall { .. }) if level && is_rock(lower) => Some(Style::Climb {
@@ -177,6 +191,7 @@ impl<'a> Around<'a> {
                 } else {
                     PLAIN
                 },
+                deep: 0,
             }),
             (Void, Floor) if way.opposite().southward() && is_rock(lower) => Some(Style::Brow {
                 rock: lower.material,

@@ -149,6 +149,13 @@ that `shows` items (shop stand, rack, table) has bones they lie on. See all with
 - Indoors (`Built` and `Cave`) walls are one tile deep per tier whichever way they face. In `Built` areas
   square corners are allowed and usual. All else is as on the land: a wall runs on until it closes, and a wall
   of one tier never goes on as one of the next. What rises or sinks within a room has a flat tile all around it.
+- **Natural cliffs are bodies in space**, seen by the game's camera pixel by pixel, never drawn for a direction. A
+  material's `wall` says by its `form` what they have grown from: `Slabs`, `Boulders`, `Columns`, `Beds` (soil, clay, mud,
+  sand, sandstone, with stones and roots in them), or else broken stones. A biome's `cliff` names that material: earth
+  where it is soft and green, rock in mountains and on coasts, bedded sandstone in deserts. They lie where the map says and
+  come back only after more tiles than a view shows (`ROCK_PERIOD`).
+- The ground's edge over a cliff is a body too, its `brow`: cushions that roll over and hang down, turf with its earth and
+  roots under it, snow and sand in lumps, hard ground in plates.
 - Rivers are directed lines, from springs or lakes, level or downhill only, joining and sometimes
   forking, to a lake or the sea. Width is whole tiles and grows with the square root of the water
   carried. They keep their width through a fall. A fall starts at the upper ground's tiles, has one

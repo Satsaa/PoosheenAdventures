@@ -9,5 +9,5 @@
     wall: (layers: [
         (pattern: Crags(w: 0.55, h: 0.6), relief: 0.1),
         (pattern: Mottle(size: 0.7), ramp: "undergrowth", cover: 0.22),
-    ]),
+    ], form: Some(Boulders(w: 0.62, h: 0.52))),
 )

@@ -9,7 +9,7 @@
         (pattern: Boulders(size: 0.7), cover: 0.03),
     ]),
     wall: (layers: [
-        (pattern: Crags(w: 0.5, h: 0.62), ramp: "rock", relief: 0.1),
+        (pattern: Crags(w: 0.52, h: 0.44), ramp: "rock", relief: 0.1),
         (pattern: Cracks(size: 0.8), cover: 0.16),
     ]),
 )

@@ -1,6 +1,8 @@
 //! From a piece's name to its pixels.
 
 mod band;
+mod earth;
+mod eave;
 mod rock;
 mod surface;
 mod wall;
@@ -191,6 +193,11 @@ impl Stock {
             }),
             Key::Wall(w) if !self.coursed(w.material) => self.rock_wall(w),
             Key::Wall(w) => self.tile(w.mask, |x, y| self.wall_texel(w, x, y)),
+            Key::Cap {
+                material,
+                phase,
+                mask,
+            } if self.rock_of(*material).is_some() => self.rock_cap(*material, *phase, *mask),
             Key::Cap {
                 material,
                 phase,
