@@ -5,11 +5,11 @@
     weight: 0.8,
     wears: [("villager", [She, He, They])],
     round: [
-        (from: 7, at: Near(["square", "gathering"]), does: "carries a crate to where it is wanted", acts: "carry"),
+        (from: 6.3, at: Near(["square", "gathering"]), does: "carries a crate to where it is wanted", acts: "carry"),
         (from: 10, at: Near(["dock-site", "square"]), does: "carries it back", acts: "carry"),
         (from: 12.5, at: Near(["square"]), does: "sits down, carefully", acts: "sit"),
         (from: 14, at: Near(["square", "gathering"]), does: "carries another, or the same", acts: "carry"),
-        (from: 18.5, at: Near(["inn", "square"]), does: "lifts only a mug"),
+        (from: 18.5, at: Near(["inn", "square"]), does: "lifts only a mug", acts: "sit"),
         (from: 21.5, at: Home, does: "sleeps", asleep: true),
     ],
     wants: [

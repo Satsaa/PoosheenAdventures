@@ -1,0 +1,1 @@
+(name: "Walls to sit on", things: [("sitting-wall", 1)], at: Square, every: 70, care: 0.4, suits: [("ruined", 0.3), ("woods", 0.4), ("swamp", 0)])

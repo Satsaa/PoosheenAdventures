@@ -4,11 +4,12 @@
     age: Old,
     wears: [("grandmother", [She, They])],
     round: [
-        (from: 6, at: Home, does: "is up already"),
+        (from: 6, at: Door, does: "sweeps, so that it is seen", acts: "sweep"),
+        (from: 7.6, at: Home, does: "is up already, as everybody hears"),
         (from: 9.5, at: Near(["well-site", "gathering", "garden"]), does: "tells the well what is wrong with it"),
         (from: 12, at: Home, does: "cooks for eleven"),
         (from: 15, at: Near(["square", "garden"]), does: "knits, and misses nothing", acts: "sit"),
-        (from: 18, at: Home, does: "knits, by ear"),
+        (from: 18, at: Home, does: "knits, by ear", acts: "sit"),
         (from: 20.5, at: Home, does: "sleeps", asleep: true),
     ],
     wants: [

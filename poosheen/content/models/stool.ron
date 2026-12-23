@@ -1,0 +1,17 @@
+// A stool on three legs. Some have a cushion.
+(
+    front: 0.5,
+    kinds: 4,
+    dyes: [(0, ["wood", "timber", "wood-dark"]), (1, ["crimson", "moss", "petal-blue", "clay"])],
+    skins: [
+        (ramp: "wood", grain: Some(Wood(0.05))),
+        (ramp: "crimson"),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (-0.05, -0.04, 0.24), from_r: 0.03, to_r: 0.032), at: (0.19, 0.13, 0.02)),
+        (skin: 0, shape: Limb(to: (0.05, -0.04, 0.24), from_r: 0.03, to_r: 0.032), at: (-0.19, 0.13, 0.02)),
+        (skin: 0, shape: Limb(to: (0, 0.05, 0.24), from_r: 0.03, to_r: 0.032), at: (0, -0.18, 0.02)),
+        (skin: 0, shape: Drum(r: 0.23, half: 0.035, round: 0.015), at: (0, 0, 0.28)),
+        (skin: 1, when: "lot(0, 2) < 0.5", shape: Egg((0.19, 0.18, 0.045)), at: (0, 0, 0.32)),
+    ],
+)

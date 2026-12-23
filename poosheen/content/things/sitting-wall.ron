@@ -1,0 +1,10 @@
+(
+    name: "Sitting wall",
+    about: "Built to keep something in. Now it only holds people up.",
+    tags: ["town"],
+    models: [("sitting-wall", 1)],
+    size: (2, 1),
+    solid: true,
+    low: true,
+    posts: [(at: (0, 0), acts: "sit"), (at: (1, 0), acts: "sit")],
+)

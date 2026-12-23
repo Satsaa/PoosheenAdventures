@@ -300,6 +300,7 @@ impl Scene {
                     hold,
                     dark: false,
                     dusk,
+                    left: false,
                     flashes: false,
                 });
                 wear(one);

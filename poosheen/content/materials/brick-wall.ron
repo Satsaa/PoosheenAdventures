@@ -2,5 +2,5 @@
 (
     name: "Brick wall", ramp: "brick_red", tags: ["built"], covers: 8,
     ground: (layers: [(pattern: Slabs(w: 0.25, h: 0.125, gap: 0.02, stagger: 0.5), relief: 0.04)]),
-    dress: Some((ramp: "timber", foot: 0.08, beam: 0.12)),
+    dress: Some((ramp: "timber", foot: 0.08, beam: 0.12, doorway: Some("timber-doorway"))),
 )

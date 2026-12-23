@@ -5,7 +5,8 @@
     wears: [("smith", [She, He, They])],
     works: ["smithy"],
     round: [
-        (from: 6.5, at: Work, does: "lights the forge"),
+        (from: 6, at: Near(["well-site", "square"]), does: "fetches water for the trough", acts: "fetch-water"),
+        (from: 7.2, at: Work, does: "lights the forge"),
         (from: 8, at: Work, does: "hammers something flat", acts: "work"),
         (from: 12, at: Near(["well-site", "outdoors"]), does: "puts both arms in the water"),
         (from: 13, at: Work, does: "hammers something round", acts: "work"),

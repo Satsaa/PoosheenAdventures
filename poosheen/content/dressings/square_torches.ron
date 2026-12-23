@@ -1,0 +1,1 @@
+(name: "Torches of the square", things: [("torch", 1)], at: Corner, every: 0.9, suits: [("ruined", 0), ("desert", 1), ("swamp", 1), ("mine", 1)], else: 0)

@@ -8,4 +8,5 @@
     windows: (size: (0.44, 0.66), head: Arched, glass: "soot", bars: (1, 1), share: 0.9, lit: (ramp: "window-light", share: 0.5)),
     door: (ramp: "brick_blue", knob: "gold", head: Arched, size: (0.84, 1.2)),
     awning: (cloths: [("plum", 1), ("gold", 1)], likely: 0.7, wide: 3),
+    night: 0.35,
 )

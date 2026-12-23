@@ -2,5 +2,5 @@
 (
     name: "Timber-framed plaster", ramp: "cloth", tags: ["built"], covers: 8,
     ground: (layers: [(pattern: Flat, shade: 1), (pattern: Mottle(size: 0.8), ramp: "cloth_dusk", cover: 0.3, shade: 1), (pattern: Cracks(size: 1), cover: 0.06)]),
-    dress: Some((ramp: "timber", foot: 0.1, beam: 0.12, posts: Some((2, 0.13)))),
+    dress: Some((ramp: "timber", foot: 0.1, beam: 0.12, posts: Some((2, 0.13)), doorway: Some("timber-doorway"))),
 )

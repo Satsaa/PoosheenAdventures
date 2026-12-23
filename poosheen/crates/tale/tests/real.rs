@@ -134,6 +134,17 @@ fn is_lively(seed: u64, world: &World, play: &Play) -> BTreeSet<String> {
             assert_eq!(act.homes.len(), world.areas[0].buildings.len());
             assert!(act.homes.iter().all(|h| (0.0..=1.0).contains(h)));
             let up: f32 = act.homes.iter().sum();
+            if half == 46 {
+                // Dark towns are dead ones.
+                let whole = |b: &&core_::Building| b.ruin == 0;
+                let whole = world.areas[0].buildings.iter().filter(whole).count();
+                let lit = act.homes.iter().filter(|h| **h > 0.0).count();
+                let share = lit as f32 / whole.max(1) as f32;
+                assert!(
+                    whole < 10 || (0.4..0.95).contains(&share),
+                    "seed {seed}: {lit} of {whole} houses are lit at 23"
+                );
+            }
             match half {
                 4..8 => night += up,
                 40..44 => evening += up,
@@ -284,12 +295,7 @@ fn tales_fit_real_worlds() {
         done.lock().unwrap().extend(clips);
         // Everybody was put in, on whole ground where nothing else is.
         let mut put = BTreeSet::new();
-        for s in t
-            .facts
-            .places
-            .iter()
-            .flat_map(|p| p.spots.iter().chain(&p.free))
-        {
+        for s in t.facts.places.iter().flat_map(tale::Place::tiles) {
             let a = &made.world.areas[s.area as usize];
             let cell = a
                 .tile(s.at)
@@ -326,8 +332,20 @@ fn tales_fit_real_worlds() {
     });
     let done = done.into_inner().unwrap();
     for clip in [
-        "walk", "sleep", "graze", "alert", "windup", "attack", "recover", "hurt", "threat", "sell",
+        "walk",
+        "sleep",
+        "graze",
+        "alert",
+        "windup",
+        "attack",
+        "recover",
+        "hurt",
+        "threat",
+        "sell",
         "browse",
+        "open-up",
+        "carry-bread",
+        "fetch-water",
     ] {
         assert!(done.contains(clip), "nobody is seen to {clip}: {done:?}");
     }

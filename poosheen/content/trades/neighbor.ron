@@ -5,13 +5,14 @@
     weight: 2.4,
     wears: [("villager", [She, He, They]), ("sweeper", [She, He, They])],
     round: [
-        (from: 7.5, at: Home, does: "opens the shutters, one by one"),
+        (from: 6.4, at: Near(["well-site", "square"]), does: "fetches water and an opinion", acts: "fetch-water"),
+        (from: 7.8, at: Door, does: "opens the shutters, one by one", acts: "open-up"),
         (from: 9.5, at: Near(["square"]), does: "asks what it costs, and what it cost last year", acts: "browse"),
-        (from: 11, at: Near(["well-site", "gathering"]), does: "fetches water and an opinion"),
+        (from: 11, at: Near(["well-site", "gathering"]), does: "gives the opinion back"),
         (from: 13.5, at: Home, does: "cooks"),
         (from: 15, at: Near(["square", "garden", "outdoors"]), does: "stands about, professionally", acts: "browse"),
         (from: 18, at: Near(["square", "gathering"]), does: "hears it from both sides"),
-        (from: 20, at: Home, does: "has supper by the window"),
+        (from: 20, at: Home, does: "has supper by the window", acts: "sit"),
         (from: 22, at: Home, does: "sleeps", asleep: true),
     ],
     wants: [

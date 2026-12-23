@@ -431,6 +431,8 @@ impl Kind for Dressing {
 pub enum Spot {
     /// Beside a street, not before a door.
     Street,
+    /// Along the main streets, now on one side and now on the other, always as far from one to the next.
+    Avenue,
     /// At the foot of a front wall, beside the door.
     Front,
     /// Right beside the door of a house that somebody lives in.

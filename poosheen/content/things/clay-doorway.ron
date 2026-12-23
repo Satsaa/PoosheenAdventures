@@ -1,0 +1,8 @@
+(
+    name: "Clay doorway",
+    about: "The band is painted again each spring, a little lower.",
+    tags: ["house-doorway"],
+    models: [("clay-doorway", 1)],
+    aside: Some("clay-doorway-aside"),
+    stands: Wall,
+)

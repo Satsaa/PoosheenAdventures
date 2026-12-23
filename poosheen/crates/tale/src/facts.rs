@@ -71,6 +71,15 @@ pub struct Place {
     pub free: Vec<Spot>,
     /// By number of the spot, what is done at it.
     pub posts: BTreeMap<u16, Post>,
+    /// Outside, beside its door.
+    pub step: Option<Spot>,
+}
+
+impl Place {
+    /// All tiles it keeps for somebody.
+    pub fn tiles(&self) -> impl Iterator<Item = &Spot> {
+        self.spots.iter().chain(&self.free).chain(&self.step)
+    }
 }
 
 /// What a spot is for.
@@ -128,13 +137,14 @@ impl Facts {
         match stand {
             crate::Stand::Spot(n) => place.spots.get(usize::from(n)).copied(),
             crate::Stand::Free(n) => place.free.get(usize::from(n)).copied(),
+            crate::Stand::Step => place.step,
         }
     }
 
     pub fn post(&self, p: PlaceId, stand: crate::Stand) -> Option<&Post> {
         match stand {
             crate::Stand::Spot(n) => self.places[p as usize].posts.get(&n),
-            crate::Stand::Free(_) => None,
+            crate::Stand::Free(_) | crate::Stand::Step => None,
         }
     }
 
@@ -197,7 +207,7 @@ impl Facts {
             {
                 out.push(format!("place {i} is within one that is within another"));
             }
-            for s in p.spots.iter().chain(&p.free) {
+            for s in p.tiles() {
                 if let Some(o) = taken.insert(*s, i) {
                     out.push(format!("places {o} and {i} share {s:?}"));
                 }

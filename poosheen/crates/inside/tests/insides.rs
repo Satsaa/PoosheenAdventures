@@ -47,6 +47,10 @@ fn homes_have_built_walls() {
         for (wall, _) in &theme.wall {
             let m = &CONTENT.materials[*wall];
             assert!(m.laid(), "{name} has walls of {}", m.name);
+            // And ways through them that somebody built along with them, whichever way the wall looks.
+            let door = m.dress.and_then(|d| d.doorway).expect("it has a doorway");
+            let door = &CONTENT.things[door];
+            assert!(door.aside.is_some() && door.size == (1, 1), "{}", door.name);
         }
     }
     assert!(many > 3);
@@ -454,8 +458,9 @@ fn every_door_has_a_counterpart() {
             };
             for t in &a.things {
                 let kind = &CONTENT.things[Ref::new(t.thing)];
-                let door =
-                    |tag: &str| ["archway", "door", "hidden"].contains(&tag) || tag == "steps";
+                let door = |tag: &str| {
+                    ["archway", "house-doorway", "door", "hidden"].contains(&tag) || tag == "steps"
+                };
                 if !kind.tags.iter().any(|t| door(&t.0)) {
                     continue;
                 }

@@ -15,7 +15,13 @@ pub fn has_posts(content: &Content, acts: &str) -> bool {
     all.any(|p| p.acts == acts)
 }
 
-/// The spots of an open place: first those at its things, then those for pairs. `many` counts the pairs.
+/// The clips of those who keep a light burning: somebody has to be there, or it is out.
+pub fn keepers(content: &Content) -> BTreeSet<&str> {
+    let all = content.things.iter().flat_map(|t| &t.2.posts);
+    all.filter(|p| p.keeps).map(|p| &p.acts[..]).collect()
+}
+
+/// The spots of a place: first those at its things, then those for `pairs`.
 pub(crate) fn lay(
     ground: &mut Ground,
     things: &[Placed],

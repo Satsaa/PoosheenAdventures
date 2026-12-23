@@ -23,7 +23,7 @@ wire! {
     Notes { facts, cast, guests }
     Facts { seed, regions, places, ways, gifts, start, have, proven }
     Region { name, words }
-    Place { name, sorts, region, ground, within, at, beds, spots, free, posts }
+    Place { name, sorts, region, ground, within, at, beds, spots, free, posts, step }
     Post { acts, facing, mate }
     Spot { area, at }
     Way { ends, from, to, at, span, quiet, bar, drop, secret, sorts, latent }

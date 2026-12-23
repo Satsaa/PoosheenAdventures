@@ -9,4 +9,5 @@
     door: (ramp: "wood", knob: "brass", head: Arched, size: (0.7, 1.05)),
     chimney: ("castle", 0.9),
     climbers: [("leaf", 0.45)],
+    night: 0.2,
 )

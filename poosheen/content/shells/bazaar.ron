@@ -7,4 +7,6 @@
     windows: (size: (0.6, 0.6), head: Arched, glass: "soot", share: 0.8, boxes: [("petal-red", 0.2)], leaf: "leaf", lit: (ramp: "window-light", share: 0.5)),
     door: (ramp: "crimson", knob: "brass", head: Arched, size: (0.76, 1.1)),
     awning: (cloths: [("crimson", 2), ("gold", 1), ("mint", 1), ("plum", 1)], likely: 1, wide: 4),
+    // So that nobody tries the goods at night.
+    night: 0.15,
 )

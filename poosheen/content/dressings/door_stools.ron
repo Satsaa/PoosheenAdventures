@@ -1,0 +1,1 @@
+(name: "Stool by the door", things: [("stool", 1)], at: Front, every: 5, suits: [("ruined", 0), ("store", 0), ("rich", 0.3)])

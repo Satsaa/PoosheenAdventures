@@ -196,8 +196,12 @@ fn hang_on(w: &mut Work, i: usize, t: Ref<Thing>, signal: u32, rng: &mut Rng) {
     }
 }
 
-/// The doorway on a wall. A great one is for ways that nothing bars.
+/// The doorway on a wall: the one that goes with it, or else any. A great one is for ways that nothing bars.
 pub fn frame(w: &Work, great: bool, rng: &mut Rng) -> Option<Ref<Thing>> {
+    let dress = w.content.materials[Ref::new(w.wall)].dress;
+    if let Some(own) = dress.and_then(|d| d.doorway) {
+        return Some(own);
+    }
     let fits: Vec<_> = w
         .content
         .things

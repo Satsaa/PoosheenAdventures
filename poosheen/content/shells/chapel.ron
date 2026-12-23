@@ -8,4 +8,5 @@
     windows: (size: (0.44, 0.9), head: Arched, glass: "petal-violet", bars: (1, 2), share: 1, lit: (ramp: "window-light", share: 0.45)),
     door: (ramp: "wood", knob: "brass", head: Arched, size: (0.8, 1.2)),
     climbers: [("leaf", 0.25)],
+    night: 0.3,
 )

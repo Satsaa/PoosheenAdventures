@@ -7,4 +7,5 @@
     trim: [("gold", 1), ("white", 1)],
     windows: (size: (0.36, 0.7), head: Arched, glass: "petal-violet", bars: (1, 1), share: 0.7, lit: (ramp: "window-light", share: 0.5)),
     door: (ramp: "wood-dark", knob: "brass", head: Arched, size: (0.8, 1.2)),
+    night: 0.3,
 )

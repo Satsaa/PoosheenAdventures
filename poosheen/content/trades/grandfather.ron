@@ -9,7 +9,7 @@
         (from: 13, at: Home, does: "rests both eyes", asleep: true),
         (from: 15, at: Near(["water", "square", "quiet"]), does: "disagrees with a duck"),
         (from: 18, at: Near(["square"]), does: "tells it again", acts: "sit"),
-        (from: 20.5, at: Home, does: "tells the kettle"),
+        (from: 20.5, at: Home, does: "tells the kettle", acts: "sit"),
         (from: 21.5, at: Home, does: "sleeps", asleep: true),
     ],
     wants: [

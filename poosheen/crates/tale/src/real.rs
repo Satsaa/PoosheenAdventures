@@ -28,6 +28,9 @@ const APART: f64 = 24.0;
 /// How far from its middle, in tiles, a thing still belongs to a town.
 const AROUND: i32 = 20;
 
+/// How far from where one comes in, in tiles, something in a house still belongs to it: all of it does.
+const INDOORS: i32 = 99;
+
 /// Such places looked for in a region.
 const FOUND: usize = 6;
 
@@ -738,13 +741,25 @@ impl<'a> Reading<'a> {
         };
         spots.extend(ground.take(f.at, many, 14));
         let free = ground.take(f.at, more, 18);
+        // Beds and what is meant for anybody come first, chairs and the like after them.
+        let mut posts = BTreeMap::new();
+        if within.is_some() && f.area != 0 && !spots.is_empty() {
+            let things = &self.ask.world.areas[f.area as usize].things;
+            let content = self.ask.content;
+            let ground = self.ground(f.area);
+            let (more, own) = posts::lay(ground, things, content, f.at, INDOORS, 0);
+            let first = spots.len() as u16;
+            posts.extend(own.into_iter().map(|(n, p)| (first + n, p)));
+            spots.extend(more);
+        }
         if spots.is_empty() {
             return None;
         }
+        let step = within.filter(|_| f.area != 0).and_then(|_| self.step(at));
         let tile = |at: Point| Spot { area: f.area, at };
         let home = content_has(self.ask.content, sort, "home");
         let beds = if home {
-            1 + r.below(spots.len().min(5)) as u8
+            1 + r.below((spots.len() - posts.len()).clamp(1, 5)) as u8
         } else {
             0
         };
@@ -763,7 +778,8 @@ impl<'a> Reading<'a> {
                 beds,
                 spots: spots.into_iter().map(tile).collect(),
                 free: free.into_iter().map(tile).collect(),
-                posts: BTreeMap::new(),
+                posts,
+                step,
             },
             f.round,
         );
@@ -775,6 +791,30 @@ impl<'a> Reading<'a> {
             });
         }
         Some(id)
+    }
+
+    /// Keeps a tile on the surface beside a door for whoever stands there.
+    fn step(&mut self, door: Point) -> Option<Spot> {
+        let ground = self.ground(0);
+        // One goes in from the first free tile south of it.
+        let front = (0..3)
+            .map(|k| Point::new(door.x, door.y + k))
+            .find(|p| ground.level(*p).is_some())?;
+        let beside = [
+            (1, 0),
+            (-1, 0),
+            (2, 0),
+            (-2, 0),
+            (1, 1),
+            (-1, 1),
+            (2, 1),
+            (-2, 1),
+        ];
+        let at = beside
+            .map(|(x, y)| Point::new(front.x + x, front.y + y))
+            .into_iter()
+            .find(|p| ground.level(*p) == ground.level(front) && ground.takes(*p, None))?;
+        Some(Spot { area: 0, at })
     }
 
     /// What there is in a town besides its houses: where people meet, and what the town says is done where.
@@ -815,7 +855,7 @@ impl<'a> Reading<'a> {
         for (sort, given) in by {
             let at = given.first().copied().unwrap_or(f.at);
             let (reach, pairs, wants) = if Some(sort) == middle {
-                (AROUND - 4, 6, 24)
+                (AROUND - 4, 6, 14)
             } else {
                 (4, 1, 4)
             };
@@ -847,6 +887,7 @@ impl<'a> Reading<'a> {
                     spots: spots.into_iter().map(tile).collect(),
                     free: free.into_iter().map(tile).collect(),
                     posts,
+                    step: None,
                 },
                 f.round,
             );
@@ -938,6 +979,7 @@ impl<'a> Reading<'a> {
                     spots: spots.into_iter().map(tile).collect(),
                     free: free.into_iter().map(tile).collect(),
                     posts: BTreeMap::new(),
+                    step: None,
                 },
                 round,
             );

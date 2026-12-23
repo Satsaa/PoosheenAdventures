@@ -5,7 +5,7 @@
     weight: 1.5,
     wears: [("merchant", [She, He, They])],
     round: [
-        (from: 6.5, at: Near(["square"]), does: "carries out more than will be sold", acts: "carry"),
+        (from: 6, at: Near(["square"]), does: "carries out more than will be sold", acts: "carry"),
         (from: 8, at: Near(["square"]), does: "sells it as fresh", acts: "sell"),
         (from: 13.5, at: Near(["square"]), does: "sells it as ripe", acts: "sell"),
         (from: 18, at: Near(["square"]), does: "sells it as a bargain", acts: "sell"),

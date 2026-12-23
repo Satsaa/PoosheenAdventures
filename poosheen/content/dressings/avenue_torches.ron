@@ -1,0 +1,1 @@
+(name: "Torches of the main street", things: [("torch", 1)], at: Avenue, every: 9, suits: [("ruined", 0), ("desert", 1), ("swamp", 1)], else: 0)

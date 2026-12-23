@@ -1,0 +1,9 @@
+(
+    name: "Stool",
+    about: "Three legs, so it never rocks. It creaks instead.",
+    tags: ["town"],
+    models: [("stool", 1)],
+    solid: true,
+    low: true,
+    posts: [(at: (0, 0), acts: "sit")],
+)

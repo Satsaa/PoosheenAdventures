@@ -1,0 +1,8 @@
+(
+    name: "Stone doorway",
+    about: "Somebody has bumped into it, and somebody has apologised.",
+    tags: ["house-doorway"],
+    models: [("house-stone-doorway", 1)],
+    aside: Some("house-stone-doorway-aside"),
+    stands: Wall,
+)

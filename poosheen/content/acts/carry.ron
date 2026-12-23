@@ -5,12 +5,12 @@
     seconds: 2,
     frames: 12,
     adds: (
-        skins: [("board", (ramp: "wood", grain: Planks(0.08))), ("batten", (ramp: "wood-dark"))],
-        bones: [(name: "crate", role: "crate", at: (0, "wide * 0.42 + 0.12", "tall * 0.36"), swell: (-3, -3, -3))],
+        skins: [("board", (ramp: "straw", grain: Planks(0.09))), ("batten", (ramp: "timber"))],
+        bones: [(name: "crate", role: "crate", at: (0, "wide * 0.42 + 0.14", "tall * 0.36"), swell: (-3, -3, -3))],
         parts: [
-            (bone: "crate", skin: "board", shape: Box((0.17, 0.13, 0.12), 0.012)),
-            (bone: "crate", skin: "batten", shape: Box((0.18, 0.14, 0.018), 0.006), at: (0, 0, 0.1)),
-            (bone: "crate", skin: "batten", shape: Box((0.18, 0.14, 0.018), 0.006), at: (0, 0, -0.1)),
+            (bone: "crate", skin: "board", shape: Box((0.23, 0.15, 0.17), 0.012)),
+            (bone: "crate", skin: "batten", shape: Box((0.245, 0.165, 0.026), 0.006), at: (0, 0, 0.145)),
+            (bone: "crate", skin: "batten", shape: Box((0.245, 0.165, 0.026), 0.006), at: (0, 0, -0.145)),
         ],
     ),
     tracks: [

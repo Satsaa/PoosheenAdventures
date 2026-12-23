@@ -2,5 +2,5 @@
 (
     name: "Green panels", ramp: "cloth", tags: ["built"], covers: 8,
     ground: (layers: [(pattern: Flat, shade: 1), (pattern: Mottle(size: 0.8), ramp: "cloth_dusk", cover: 0.3, shade: 1), (pattern: Cracks(size: 1), cover: 0.06)]),
-    dress: Some((ramp: "wood", foot: 0.07, beam: 0.09, panels: Some(("mint", 0.44)))),
+    dress: Some((ramp: "wood", foot: 0.07, beam: 0.09, panels: Some(("mint", 0.44)), doorway: Some("timber-doorway"))),
 )

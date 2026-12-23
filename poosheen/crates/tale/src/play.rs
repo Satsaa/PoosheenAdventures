@@ -81,7 +81,7 @@ impl Play {
         let surface = world.areas.first()?;
         let (region, _) = countries(surface);
         let places = &tale.facts.places;
-        let taken = || places.iter().flat_map(|p| p.spots.iter().chain(&p.free));
+        let taken = || places.iter().flat_map(crate::Place::tiles);
         let ways = tale.facts.ways.iter().zip(&tale.harmless.shuts);
         let low = ways.filter_map(|(w, shuts)| Some((w.at?.0.area, w.span.filter(|_| *shuts)?)));
         let paths = Paths::new(world.clone(), taken().copied(), low);
@@ -257,7 +257,7 @@ impl Play {
         let here = folk.iter().filter(|w| w.walks.is_none() && !w.asleep);
         let there = here.map(|w| (w.place, w.stand)).collect();
         let hour = crate::calendar::hour(t);
-        out.homes = self.homes.awake(area, &self.world, facts, &folk, hour);
+        out.homes = self.homes.awake(area, &self.world, &self.tale, &folk, hour);
         let out = &mut out.actors;
         for (i, cast) in self.cast.iter().enumerate() {
             let Some((home, thing)) = *cast else { continue };
@@ -577,7 +577,7 @@ fn kept(tale: &Tale, world: &World) -> (BTreeSet<Point>, BTreeSet<Point>) {
         }
     };
     for p in &tale.facts.places {
-        let own = p.spots.iter().chain(&p.free).filter(|s| s.area == 0);
+        let own = p.tiles().filter(|s| s.area == 0);
         own.for_each(|s| near(s.at, 0));
         near(p.at, 1);
     }

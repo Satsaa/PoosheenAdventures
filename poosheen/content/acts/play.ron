@@ -1,10 +1,21 @@
-// Up and down, arms in the air, round an enemy that only they see.
+// Up and down after a ball that has ideas of its own.
 (
     clips: ["play"],
     fit: (needs: ["folk"]),
     seconds: 1.6,
     frames: 16,
+    adds: (
+        skins: [("ball", (any: ["petal-red", "petal-yellow", "petal-blue"], shine: 0.4)), ("stripe", (ramp: "white"))],
+        bones: [(name: "ball", role: "ball", at: ("wide * 0.55 + 0.16", "wide * 0.3 + 0.16", 0.13), swell: (-3, -3, -3))],
+        parts: [
+            (bone: "ball", skin: "ball", shape: Ball(0.125)),
+            (bone: "ball", skin: "stripe", shape: Drum(r: 0.131, half: 0.022, round: 0.01), turn: (24, 20, 0)),
+        ],
+    ),
     tracks: [
+        (role: "ball", of: Swell, keys: [(0, (3, 3, 3))]),
+        (role: "ball", of: Move, keys: [(0, (0, 0, 0)), (0.1, (0, 0, "tall * 0.52")), (0.2, (0, 0, "tall * 0.72")), (0.3, (0, 0, "tall * 0.52")), (0.4, (0, 0, 0)), (0.5, (0.02, 0, "tall * 0.4")), (0.58, (0.02, 0, "tall * 0.52")), (0.68, (0.01, 0, "tall * 0.36")), (0.78, (0, 0, 0)), (0.86, (0, 0, 0.1)), (0.93, (0, 0, 0.06)), (1, (0, 0, 0))]),
+        (role: "ball", of: Turn, keys: [(0, (0, 0, 0)), (1, (0, 360, 0))]),
         (role: "body", of: Move, keys: [(0, (0, 0, -0.03)), (0.12, (0, 0, 0.16)), (0.25, (0.05, 0, -0.03)), (0.37, (0.05, 0, 0.16)), (0.5, (0, 0, -0.03)), (0.66, (0, 0, 0)), (0.75, (0, 0.08, 0)), (0.9, (0, 0, 0)), (1, (0, 0, -0.03))]),
         (role: "foot", of: Move, keys: [(0, (0, 0, 0)), (0.12, (0, 0, 0.14)), (0.25, (0.05, 0, 0)), (0.37, (0.05, 0, 0.14)), (0.5, (0, 0, 0)), (1, (0, 0, 0))]),
         (role: "arm", of: Turn, when: "side < 0", keys: [(0, (20, -40, 0)), (0.12, (10, -110, 0)), (0.25, (20, -40, 0)), (0.37, (10, -110, 0)), (0.55, (30, -10, 0)), (0.66, (120, 0, 0)), (0.75, (70, 0, 0)), (1, (20, -40, 0))]),
