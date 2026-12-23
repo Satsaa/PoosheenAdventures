@@ -6,9 +6,10 @@
     size: (2, 1),
     solid: true,
     light: (color: 0xffc070, reach: 3.4, height: 0.75, power: 0.6, flicker: 0.12, dusk: true),
-    // The seller at the end of the counter, the others before it.
+    // The seller at one end of the counter, the others before it.
     posts: [
         (at: (-1, 0), looks: 3, acts: "sell", keeps: true),
+        (at: (2, 0), looks: 5, acts: "sell", keeps: true),
         (at: (0, 1), looks: 0, acts: "browse"),
         (at: (1, 1), looks: 0, acts: "browse"),
     ],

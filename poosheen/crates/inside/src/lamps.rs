@@ -42,27 +42,35 @@ fn brighten(w: &mut Work, n: NodeId, most: f32, rng: &mut Rng) {
         .filter_map(|g| g.first().copied())
         .collect();
     for _ in 0..MORE {
-        let dark = w.rooms[&n].tiles.iter().map(|p| (gloom(w, k, *p), *p));
-        let Some((much, at)) = dark.max_by(|a, b| a.0.total_cmp(&b.0)) else {
-            return;
-        };
-        if much <= most {
-            return;
-        }
         let Some(lamp) = w.choose(&w.theme.lamps, rng) else {
             return;
         };
-        let reach = w.content.things[lamp].light.map_or(0.0, |l| l.reach);
-        let far = |p: &Point| (p.x - at.x).abs().max((p.y - at.y).abs());
-        // Nearest first, as far as it helps. What has no room there has none later either.
-        places.sort_by_key(|p| (far(p), p.y, p.x));
-        let near = places.iter().take_while(|p| far(p) as f32 <= most * reach);
-        let near: Vec<Point> = near.copied().collect();
+        let reach = most * w.content.things[lamp].light.map_or(0.0, |l| l.reach);
+        let mut dark: Vec<(f32, Point)> = w.rooms[&n]
+            .tiles
+            .iter()
+            .map(|p| (gloom(w, k, *p), *p))
+            .filter(|d| d.0 > most)
+            .collect();
+        dark.sort_by(|a, b| b.0.total_cmp(&a.0));
         let seed = rng.next_u64();
-        let Some(i) = near.iter().position(|p| stand(w, n, lamp, *p, seed)) else {
+        // The darkest first. The midst of a large room is out of reach of every wall, and stays as it is.
+        let set = dark.iter().any(|(_, at)| {
+            let far = |p: &Point| (p.x - at.x).abs().max((p.y - at.y).abs());
+            places.sort_by_key(|p| (far(p), p.y, p.x));
+            let near = places.iter().take_while(|p| far(p) as f32 <= reach);
+            // Never beside another.
+            let near = near.filter(|p| gloom(w, k, **p) > 0.8 * most);
+            let near: Vec<Point> = near.copied().collect();
+            // What has no room there has none later either.
+            let found = near.iter().position(|p| stand(w, n, lamp, *p, seed));
+            let tried = &near[..found.map_or(near.len(), |i| i + 1)];
+            places.retain(|p| !tried.contains(p));
+            found.is_some()
+        });
+        if !set {
             return;
-        };
-        places.drain(..=i);
+        }
     }
 }
 

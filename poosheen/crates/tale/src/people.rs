@@ -727,13 +727,20 @@ fn plan_day(
                 near
             }
         };
-        let seat = options.into_iter().find_map(|p| {
-            if p == home {
-                return Some((p, bed));
-            }
-            seats
-                .take(facts, p, from, to, t.acts.as_deref())
-                .map(|s| (p, s))
+        // What is done at a thing is done where there is one, even if that is a little further.
+        let post = t.acts.as_deref().and_then(|a| {
+            let mut out = options.iter().filter(|p| **p != home);
+            out.find_map(|p| Some((*p, seats.take_post(facts, *p, from, to, a)?)))
+        });
+        let seat = post.or_else(|| {
+            options.into_iter().find_map(|p| {
+                if p == home {
+                    return Some((p, bed));
+                }
+                seats
+                    .take(facts, p, from, to, t.acts.as_deref())
+                    .map(|s| (p, s))
+            })
         });
         let stays = matches!(t.at, Where::Home);
         let seat = seat.or_else(|| match (&t.at, &t.acts) {

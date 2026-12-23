@@ -161,6 +161,16 @@ fn is_lively(seed: u64, world: &World, play: &Play) -> BTreeSet<String> {
         evening > 4.0 * night,
         "seed {seed}: {evening} houses up in the evening, {night} at night"
     );
+    // Where somebody can keep a stall, it is a post of the square, where sellers look for one.
+    let tale = play.tale();
+    for p in &tale.facts.places {
+        let sells = p.posts.values().any(|q| q.acts == "sell");
+        let square = p.sorts.iter().any(|s| {
+            let tags = &tale.content.sites[*s].tags;
+            tags.iter().any(|t| t.0 == "square")
+        });
+        assert!(!sells || square, "seed {seed}: a stall no seller finds");
+    }
     for c in ["talk", "sit"] {
         assert!(clips.contains(c), "seed {seed}: nobody does {c}: {clips:?}");
     }

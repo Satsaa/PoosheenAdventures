@@ -726,6 +726,8 @@ impl<'a> Reading<'a> {
             .iter()
             .filter(|(a, _)| within.is_some() && *a == f.area && f.area != 0);
         let own: Vec<Point> = own.map(|s| s.1.at).collect();
+        let area = &self.ask.world.areas[f.area as usize];
+        let content = self.ask.content;
         let ground = self.ground(f.area);
         let mut spots: Vec<Point> = own
             .into_iter()
@@ -739,13 +741,22 @@ impl<'a> Reading<'a> {
         } else {
             (6, 8)
         };
+        // Whoever just stands about leaves the tiles at stalls and benches to those who come for them.
+        let things = &area.things;
+        let mut posts = if f.area == 0 {
+            posts::tiles(things, content, f.at, AROUND)
+        } else {
+            Vec::new()
+        };
+        posts.retain(|p| ground.kept.insert(*p));
         spots.extend(ground.take(f.at, many, 14));
         let free = ground.take(f.at, more, 18);
+        for p in posts {
+            ground.kept.remove(&p);
+        }
         // Beds and what is meant for anybody come first, chairs and the like after them.
         let mut posts = BTreeMap::new();
         if within.is_some() && f.area != 0 && !spots.is_empty() {
-            let things = &self.ask.world.areas[f.area as usize].things;
-            let content = self.ask.content;
             let ground = self.ground(f.area);
             let (more, own) = posts::lay(ground, things, content, f.at, INDOORS, 0);
             let first = spots.len() as u16;
@@ -852,6 +863,9 @@ impl<'a> Reading<'a> {
                 by.entry(sort).or_insert_with(|| vec![t.at]);
             }
         }
+        // The middle first: what stands about there belongs to it rather than to the well.
+        let mut by: Vec<_> = by.into_iter().collect();
+        by.sort_by_key(|(sort, _)| Some(*sort) != middle);
         for (sort, given) in by {
             let at = given.first().copied().unwrap_or(f.at);
             let (reach, pairs, wants) = if Some(sort) == middle {
