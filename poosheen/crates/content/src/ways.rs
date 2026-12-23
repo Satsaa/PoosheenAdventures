@@ -104,6 +104,8 @@ impl Model {
     fn built(&self, by: V3, at: V3, turn: V3) -> Self {
         const HOLD: &str = "set-in";
         let mut model = self.clone();
+        // It reaches from side to side of its doorway and joins nothing beyond.
+        model.parts.retain(|p| !p.link);
         let all = |by: V3| (by[0] * by[1] * by[2]).cbrt();
         // How each bone is turned at rest, the root first.
         let mut turned: Vec<(&str, Turn)> = vec![("root", Turn::NONE)];

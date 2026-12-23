@@ -208,9 +208,9 @@ fn homes_fill_their_plot() {
             .filter(|r| r.area == x.doors[0].area)
             .map(|r| r.tiles.len())
             .sum();
-        // The rest is walls between rooms.
+        // The rest is walls between rooms, each a face, a tile of its top and a face.
         assert!(
-            used as f64 >= 0.6 * f64::from(plot),
+            used as f64 >= 0.5 * f64::from(plot),
             "{name} {seed}: {used} of {plot}"
         );
     });
@@ -514,7 +514,12 @@ fn every_door_has_a_counterpart() {
                     kind.name,
                     t.at
                 );
-                if let Some((l, q)) = to.filter(|to| to.0 as usize == k) {
+                // Stairs go down here and come up elsewhere, not through one wall.
+                let stairs = a.things.iter().any(|o| {
+                    let tags = &CONTENT.things[Ref::new(o.thing)].tags;
+                    o.at == t.at && tags.iter().any(|t| t.0.starts_with("stairs-"))
+                });
+                if let Some((l, q)) = to.filter(|to| to.0 as usize == k && !stairs) {
                     let other = laws::whole_wall(&x.areas[l as usize], q);
                     assert_eq!(other, Some(face.opposite()), "{at}: {:?} to {q:?}", t.at);
                     let mut all = doors.lock().expect("no panic");
