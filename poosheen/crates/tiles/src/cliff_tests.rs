@@ -82,10 +82,10 @@ fn turf_hangs_unevenly() {
                 continue;
             }
             for x in 0..32 {
-                let column = i32::from(b.pivot.x) + x;
+                let column = b.pivot.x + x;
                 let mut last = -1;
                 for y in 0..32 {
-                    let at = (y + i32::from(b.pivot.y)) * i32::from(b.w) + column;
+                    let at = (y + b.pivot.y) * i32::from(b.w) + column;
                     let there = (0..i32::from(b.w)).contains(&column)
                         && b.texels
                             .get(at as usize)
