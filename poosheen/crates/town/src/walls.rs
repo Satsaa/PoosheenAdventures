@@ -3,8 +3,8 @@
 //! through bars.
 
 use crate::House;
-use crate::shapes::hidden;
 use crate::work::{ALIEN, BUILT, DOOR, PATH, PLOT, SQUARE, STREET, THING, VEIL, WALLED, WAY, Work};
+use content::hidden;
 use content::settle::Walls;
 use content::{Ref, Shell};
 use core_::{Building, Form, Rng};

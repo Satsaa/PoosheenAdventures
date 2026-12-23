@@ -24,10 +24,5 @@
         (skin: 3, shape: Limb(to: (0.1, 0, -0.14), from_r: 0.012, to_r: 0.008), at: (0.2, 0.33, 0.56)),
         (skin: 3, shape: Limb(to: (0.08, 0, -0.12), from_r: 0.012, to_r: 0.008), at: (-0.32, 0.33, 0.44)),
     ],
-    clips: {
-        "idle": (seconds: 3.2, frames: 8, tracks: [
-            (bone: "ring", of: Turn, waves: [(amount: (3, 0, 0))]),
-        ]),
-    },
     views: 1,
 )

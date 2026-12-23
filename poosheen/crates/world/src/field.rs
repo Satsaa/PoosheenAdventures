@@ -1,7 +1,7 @@
 //! Open ground as the plan sees it: which tiles hang together, what lies between, and what is still free.
 
 use content::{Ability, Content, Lay, Move, Ref};
-use core_::{Area, Cell, Dir8, Form, Point, Tri};
+use core_::{Area, Building, Cell, Dir8, Form, Point, Tri};
 use graph::moves::{Ground, Land as Moving, Stand, reach};
 use pact::Use;
 use std::collections::{BTreeMap, BTreeSet};
@@ -115,6 +115,21 @@ impl Field {
             let i = self.area.index(p);
             self.uses[i] = u;
         }
+    }
+
+    /// Keeps what grows or is put down later from standing behind a building that hides it.
+    pub fn shun_behind(&mut self, content: &Content, b: &Building) {
+        for p in content.veiled(b) {
+            if self.use_at(p) == Use::Free {
+                self.set(p, Use::Keep);
+            }
+        }
+    }
+
+    /// All the tiles its buildings hide.
+    pub fn behind(&self, content: &Content) -> BTreeSet<Point> {
+        let all = self.area.buildings.iter();
+        all.flat_map(|b| content.veiled(b)).collect()
     }
 
     pub fn zone_at(&self, p: Point) -> u32 {

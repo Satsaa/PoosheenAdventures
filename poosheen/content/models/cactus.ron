@@ -37,10 +37,5 @@
     marks: [
         (skin: 3, times: "5 + floor(6 * tall)", shape: Ball(0.022), at: ("roll(-0.15, 0.15, 11)", "r", "0.12 + roll(0, 0.9, 12) * max(h, 0.2)")),
     ],
-    clips: {
-        "idle": (seconds: 2.4, frames: 8, tracks: [
-            (bone: "flower", of: Turn, waves: [(amount: (0, 14, 0))]),
-        ]),
-    },
     views: 1,
 )

@@ -4,7 +4,6 @@
 use crate::pen::{self, toward};
 use crate::roads;
 use crate::route::Line;
-use crate::shapes;
 use crate::work::{FAR, ROAD, SQUARE, STREET, Street, USED, WAY, Work};
 use content::Ref;
 use content::settle::{Road, Shape};
@@ -213,7 +212,7 @@ impl Work<'_> {
             .habit(&what.built.0)
             .iter()
             .map(|s| &self.content.shells[s.0])
-            .map(|s| shapes::hidden(s, what.wide.0, what.deep.0, what.floors.0))
+            .map(|s| content::hidden(s, what.wide.0, what.deep.0, what.floors.0))
             .max()
             .map_or(0, i32::from);
         self.walk();

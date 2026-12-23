@@ -23,10 +23,5 @@
         (bone: "m{i}", times: "n", skin: 2, shape: Box((0.5, 0.5, 0.1), 0), at: (0, 0, "big * if(i > 1, roll(0.07, 0.24, 4) - 0.02, 0.31) - 0.08")),
         (bone: "m1", times: "if(lot(0, 7) < 0.7, 6, 0)", skin: 0, shape: Egg(("big * roll(0.035, 0.065, 8)", 0.12, "big * roll(0.035, 0.06, 9)")), at: ("big * (i - 3.5) * 0.09", "big * 0.2", "big * (0.4 + roll(0.03, 0.17, 10) * (0.7 + 0.7 * hat))")),
     ],
-    clips: {
-        "idle": (seconds: 2, frames: 8, tracks: [
-            (bone: "m{i}", times: "n", of: Turn, waves: [(amount: (0, "if(i > 1, 7, 3.5)", 0), phase: "0.23 * i")]),
-        ]),
-    },
     views: 1,
 )

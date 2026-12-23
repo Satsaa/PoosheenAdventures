@@ -1,4 +1,4 @@
-// A woven rug whose fringe stirs.
+// A woven rug with a fringe.
 (
     skins: [
         (ramp: "crimson", grain: Some(Weave(0.08))),
