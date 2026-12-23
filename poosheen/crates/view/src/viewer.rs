@@ -4,7 +4,7 @@ use crate::about::{Card, Hit, Telling};
 use crate::chart::{self, Lettering, Sign};
 use crate::coming::Eyes;
 use crate::drift::{Blaze, Moment, drift};
-use crate::frame::{Dot, Frame, Lamp, Light, Overlay, Sprite, Supply, Switches};
+use crate::frame::{Dot, Frame, Lamp, Light, Overlay, Sprite, Supply};
 use crate::guide::{Guide, Mark};
 use crate::maker::{Found, Maker};
 use crate::mood;
@@ -12,6 +12,7 @@ use crate::overview::Overview;
 use crate::render::{Renderer, Stats};
 use crate::rig::Rig;
 use crate::scene::{Scene, Studio, Who};
+use crate::settings::{Graphics, Pace, What};
 use crate::shade::Shades;
 use content::mood::Over;
 use content::{Content, Mood, Particle, Ref};
@@ -33,14 +34,11 @@ const EVENT: f32 = 3.0;
 #[serde(default)]
 pub struct Settings {
     pub seed: u64,
-    pub density: i32,
     pub hour: f32,
     /// Since the world began.
     pub day: u32,
     pub playing: bool,
-    pub lamps: bool,
-    pub shadows: bool,
-    pub particles: bool,
+    pub graphics: Graphics,
     pub zoom: usize,
     pub events: Vec<String>,
 }
@@ -49,13 +47,10 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             seed: 1,
-            density: 32,
             hour: 17.5,
             day: 0,
             playing: false,
-            lamps: true,
-            shadows: true,
-            particles: true,
+            graphics: Graphics::default(),
             zoom: ZOOMS.iter().position(|z| *z == Zoom::Near(2)).unwrap_or(0),
             events: Vec::new(),
         }
@@ -68,10 +63,12 @@ impl Settings {
         if !matches!(ZOOMS.get(s.zoom), Some(Zoom::Near(_))) {
             s.zoom = Self::default().zoom;
         }
-        if !matches!(s.density, 16 | 32) {
-            s.density = 32;
-        }
         s
+    }
+
+    /// Pixels per tile.
+    pub fn density(&self) -> i32 {
+        self.graphics.value(What::Density) as i32
     }
 
     pub fn write(&self) -> String {
@@ -132,6 +129,7 @@ type Sight = (Point, (u16, u16));
 
 pub struct Viewer {
     pub settings: Settings,
+    pace: Pace,
     /// See [`Renderer::covered`].
     pub covered: bool,
     content: Arc<Content>,
@@ -222,6 +220,7 @@ impl Viewer {
         Self {
             wish: Some(settings.seed),
             settings,
+            pace: Pace::default(),
             covered: false,
             content,
             maker,
@@ -382,7 +381,7 @@ impl Viewer {
 
     fn paint_again(&mut self) {
         let Some(world) = &self.world else { return };
-        let art = self.maker.art(world, self.settings.density);
+        let art = self.maker.art(world, self.settings.density());
         self.studio = Some(if self.away {
             Studio::away(art)
         } else if self.patient {
@@ -488,7 +487,7 @@ impl Viewer {
     fn scale_of(&self, zoom: Zoom) -> f64 {
         match zoom {
             Zoom::Far(tiles, by) => f64::from(by) / f64::from(tiles),
-            Zoom::Near(n) => f64::from(n) * f64::from(self.settings.density),
+            Zoom::Near(n) => f64::from(n) * f64::from(self.settings.density()),
         }
     }
 
@@ -747,7 +746,7 @@ impl Viewer {
             .flat_map(|l| [(l.from, l.to), (l.to, l.from)])
             .filter(|(from, _)| from.0 == area && far(from.1) < reach * reach)
             .min_by(|a, b| far(a.0.1).total_cmp(&far(b.0.1)));
-        let px = f64::from(self.settings.density);
+        let px = f64::from(self.settings.density());
         let at = Point::new((here.0 * px) as i32, (here.1 * px) as i32);
         let hit = self.hit(x, y);
         if let Some(Hit::Who(who)) = hit
@@ -779,7 +778,7 @@ impl Viewer {
     /// The tile and the pixel of the world under a window pixel.
     fn pixel_under(&self, x: f64, y: f64) -> Point {
         let here = self.tile_under(x, y);
-        let px = f64::from(self.settings.density);
+        let px = f64::from(self.settings.density());
         Point::new((here.0 * px).floor() as i32, (here.1 * px).floor() as i32)
     }
 
@@ -797,7 +796,7 @@ impl Viewer {
         {
             return Some(Hit::Who(who));
         }
-        let px = self.settings.density;
+        let px = self.settings.density();
         let tile = Point::new(at.x.div_euclid(px), at.y.div_euclid(px));
         let way = world
             .links
@@ -895,7 +894,7 @@ impl Viewer {
 
     /// The same as [`Viewer::click`] on a tile, wherever one looks. Whether there was anything to switch.
     pub fn tap(&mut self, at: Point) -> bool {
-        let px = self.settings.density;
+        let px = self.settings.density();
         let now = if self.patient { f64::MIN } else { self.seconds };
         let Some(s) = &mut self.scene else {
             return false;
@@ -910,7 +909,7 @@ impl Viewer {
     /// Follows whatever is close to a window pixel.
     pub fn follow_near(&mut self, x: f64, y: f64) {
         let here = self.tile_under(x, y);
-        let px = f64::from(self.settings.density);
+        let px = f64::from(self.settings.density());
         let at = Point::new((here.0 * px) as i32, (here.1 * px) as i32);
         self.follow = self.scene.as_ref().and_then(|s| s.thing_near(at, 8));
     }
@@ -925,15 +924,38 @@ impl Viewer {
 
     // Choices.
 
-    pub const fn flip(&mut self, what: Switch) {
-        let s = &mut self.settings;
-        let it = match what {
-            Switch::Lamps => &mut s.lamps,
-            Switch::Shadows => &mut s.shadows,
-            Switch::Particles => &mut s.particles,
-            Switch::Playing => &mut s.playing,
+    pub fn flip(&mut self, what: Switch) {
+        let all: &[What] = match what {
+            Switch::Lamps => &[What::Lamps],
+            Switch::Shadows => &[What::Sun, What::LampShadows],
+            Switch::Particles => &[What::Particles],
+            Switch::Playing => {
+                self.settings.playing = !self.settings.playing;
+                return;
+            }
         };
-        *it = !*it;
+        self.draw_by(|g| g.flip(all));
+    }
+
+    /// Changes how pictures are drawn.
+    pub fn draw_by<T>(&mut self, change: impl FnOnce(&mut Graphics) -> T) -> T {
+        let before = self.settings.density();
+        let done = change(&mut self.settings.graphics);
+        if self.settings.density() != before {
+            self.begin_again();
+        }
+        self.pace.pause();
+        done
+    }
+
+    /// Hears how long the last picture took, as [`Pace::step`] wants it, and draws more or less if that is wished.
+    pub fn paced(&mut self, took: f64, held: f64, resting: bool) {
+        if !self.settings.graphics.adapts() || self.covered || self.world.is_none() {
+            self.pace.pause();
+            return;
+        }
+        let by = self.pace.step(took, held, resting);
+        self.settings.graphics.shift(by);
     }
 
     /// Beyond midnight it is another day, though never one before the first.
@@ -957,14 +979,6 @@ impl Viewer {
     /// The day in words, where days differ.
     pub fn date(&self) -> Option<String> {
         self.stage.as_ref().map(|s| s.date(self.time()))
-    }
-
-    pub fn set_density(&mut self, px: i32) {
-        if px == self.settings.density || !matches!(px, 16 | 32) {
-            return;
-        }
-        self.settings.density = px;
-        self.begin_again();
     }
 
     pub const fn studio(&self) -> Option<&Studio> {
@@ -1128,7 +1142,9 @@ impl Viewer {
         );
         let watched = (near && !self.patient).then(|| {
             let s = match ZOOMS[self.near.unwrap_or(self.settings.zoom)] {
-                Zoom::Near(n) | Zoom::Far(_, n) => f64::from(n) * f64::from(self.settings.density),
+                Zoom::Near(n) | Zoom::Far(_, n) => {
+                    f64::from(n) * f64::from(self.settings.density())
+                }
             };
             let (w, h) = (
                 f64::from(self.window.0) / s / 2.0,
@@ -1207,6 +1223,15 @@ impl Viewer {
         self.look_up();
         let stage = self.asked + started.elapsed();
         let mut light = self.light();
+        let graphics = &self.settings.graphics;
+        let switches = graphics.switches();
+        if !graphics.on(What::Edges) {
+            light.rim_power = 0.0;
+        }
+        if !graphics.on(What::Weather) {
+            (light.wet, light.white, light.rain) = (0.0, 0.0, 0.0);
+        }
+        let least = graphics.value(What::Lamps);
         if self.on_map() {
             light.deep = 0.0;
             // A map is there to be read, by night and below the ground too.
@@ -1239,11 +1264,11 @@ impl Viewer {
             (self.centre.1 * per_tile).round() as i32 - whole.y / 2 + (from.1 / zoom) as i32,
         );
         let end = Point::new(corner.x + size.x, corner.y + size.y);
-        let lit = self.settings.lamps && light.lamps > 0.0;
-        let shaded = lit && self.settings.shadows && far.is_none();
+        let lit = switches.lamps && light.lamps > 0.0;
+        let shaded = lit && graphics.on(What::LampShadows) && far.is_none();
         if lit && far.is_none() {
             let scene = self.scene.as_mut()?;
-            scene.lamps(corner, end, self.seconds, &mut self.lamps);
+            scene.lamps(corner, end, self.seconds, least, &mut self.lamps);
             if shaded {
                 scene.shade(corner, end, &mut self.lamps, &mut self.shades);
             }
@@ -1261,7 +1286,7 @@ impl Viewer {
                     Point::new(wide(corner.x), wide(corner.y)),
                     Point::new(wide(end.x), wide(end.y)),
                 );
-                scene.lamps(a, b, 0.0, &mut self.lamps);
+                scene.lamps(a, b, 0.0, least, &mut self.lamps);
                 map.lamps(px, &mut self.lamps);
             }
             scene.living(&self.content, tiles, corner, end, &mut self.dots);
@@ -1285,7 +1310,7 @@ impl Viewer {
                     light: &light,
                     brought: &brought,
                     fires: &self.blazes,
-                    bare: !self.settings.particles,
+                    share: self.settings.graphics.value(What::Particles),
                 };
                 drift(
                     &self.content.particles,
@@ -1319,10 +1344,7 @@ impl Viewer {
                 lamps: &self.lamps,
                 shades: shaded.then_some(&self.shades),
                 dots: &self.dots,
-                switches: Switches {
-                    lamps: self.settings.lamps,
-                    shadows: self.settings.shadows,
-                },
+                switches,
                 open: self.scene.as_ref().is_some_and(Scene::floats),
                 overlay,
             },

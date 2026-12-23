@@ -221,7 +221,39 @@ pub struct Light {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Switches {
     pub lamps: bool,
+    /// Whether the sun and the moon cast any. Lamps do where a frame has [`Frame::shades`].
     pub shadows: bool,
+    /// Whether what shines spills over into the air.
+    pub bloom: bool,
+    /// What the light pass goes without, of [`less`].
+    pub less: u32,
+}
+
+impl Default for Switches {
+    /// Everything.
+    fn default() -> Self {
+        Self {
+            lamps: true,
+            shadows: true,
+            bloom: true,
+            less: 0,
+        }
+    }
+}
+
+/// Bits that tell the light pass what to go without. It knows them as `NO_` and the name.
+pub mod less {
+    pub const LONG_SHADOWS: u32 = 2;
+    pub const REFLECTIONS: u32 = 4;
+    pub const SHORES: u32 = 8;
+    pub const FINE: u32 = 16;
+
+    pub const NAMES: [(&str, u32); 4] = [
+        ("LONG_SHADOWS", LONG_SHADOWS),
+        ("REFLECTIONS", REFLECTIONS),
+        ("SHORES", SHORES),
+        ("FINE", FINE),
+    ];
 }
 
 /// Drawn over everything at its own whole-number size: text and the like. RGBA, not premultiplied.

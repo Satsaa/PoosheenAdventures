@@ -6,6 +6,7 @@ use crate::chart::{Lettering, Side};
 use crate::frame::Overlay;
 use crate::guide::Sort;
 use crate::maker::{Found, Maker};
+use crate::settings::{Panel, Press, What};
 use crate::viewer::{Settings, Took, Viewer, Zoom};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -29,6 +30,8 @@ pub struct Desktop {
     /// The first of the places that are listed, while they are.
     places: Option<usize>,
     typing: Option<String>,
+    /// The graphics settings, while they are listed.
+    panel: Option<Panel>,
     shown: (Vec<String>, Vec<Label>),
     overlay: Overlay,
     took: Took,
@@ -65,6 +68,7 @@ impl Desktop {
                 help: false,
                 places: None,
                 typing: None,
+                panel: None,
                 shown: Default::default(),
                 overlay: Overlay::default(),
                 took: Took::default(),
@@ -144,6 +148,11 @@ impl Desktop {
             }
             return out;
         }
+        if let Some(p) = &self.panel {
+            out.push(String::new());
+            out.extend(p.lines(&s.graphics));
+            return out;
+        }
         if !self.help {
             return out;
         }
@@ -165,10 +174,11 @@ impl Desktop {
             format!("[ ]    hour {clock}"),
             format!("n v    day {}", s.day),
             format!("space  clock runs {}", on(s.playing)),
-            format!("l      lights {}", on(s.lamps)),
-            format!("h      shadows {}", on(s.shadows)),
-            format!("p      particles {}", on(s.particles)),
-            format!("x      density {}", s.density),
+            format!("c      graphics {}", s.graphics.preset()),
+            format!("l      lights {}", on(s.graphics.on(What::Lamps))),
+            format!("h      shadows {}", on(s.graphics.on(What::Sun))),
+            format!("p      particles {}", on(s.graphics.on(What::Particles))),
+            format!("x      density {}", s.density()),
             format!("g      seed {}", s.seed),
             "r      another seed".into(),
         ]);
@@ -323,7 +333,30 @@ impl Host for Desktop {
                 None => {}
             }
         }
+        if let Some(p) = &mut self.panel {
+            let press = match key {
+                KeyCode::ArrowUp => Some(Press::Up),
+                KeyCode::ArrowDown => Some(Press::Down),
+                KeyCode::ArrowLeft => Some(Press::Less),
+                KeyCode::ArrowRight => Some(Press::More),
+                KeyCode::Escape => {
+                    self.panel = None;
+                    return true;
+                }
+                _ => None,
+            };
+            if let Some(press) = press {
+                v.draw_by(|g| p.press(press, g));
+                return true;
+            }
+        }
         match key {
+            KeyCode::KeyC => {
+                self.panel = self
+                    .panel
+                    .take()
+                    .map_or_else(|| Some(Panel::default()), |_| None);
+            }
             KeyCode::KeyO => self.places = if self.places.is_some() { None } else { Some(0) },
             KeyCode::KeyG => self.typing = Some(String::new()),
             KeyCode::KeyR => v.rebuild(another(v.settings.seed)),

@@ -52,8 +52,6 @@ header { position: fixed; top: env(safe-area-inset-top); left: env(safe-area-ins
 #rest .row { border-top: 1px solid var(--line); }
 #clock { width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
 #hour { flex: 1; min-width: 0; height: 40px; accent-color: var(--on); }
-.text { font-weight: 600; font-variant-numeric: tabular-nums; }
-#density { margin-left: auto; }
 #date { flex: 1; text-align: center; }
 .strip { overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 88%, transparent); padding-right: 40px; }
 .strip::-webkit-scrollbar { display: none; }

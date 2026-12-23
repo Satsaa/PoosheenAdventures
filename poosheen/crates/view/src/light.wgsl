@@ -8,7 +8,7 @@ struct Light {
     sky: vec4<f32>,       // color, power
     rim: vec4<f32>,       // color, power
     air: vec4<f32>,       // lamps, haze, soak, seconds
-    // lamps on, shadows on, open sky, height of the highest pixel
+    // lamps on, shadows of the sun on, 1 for open sky and the NO_ bits, height of the highest pixel
     on: vec4<i32>,
     hue: vec4<f32>,       // own, pixels per tile of the gloom or 0, deep, whether under the sky
     soil: vec4<f32>,      // wet, white with snow, rain, pixels per tile
@@ -27,6 +27,15 @@ struct Light {
 @vertex
 fn vs(@builtin(vertex_index) v: u32) -> @builtin(position) vec4<f32> {
     return vec4<f32>(f32(v & 1u) * 4.0 - 1.0, f32(v >> 1u) * 4.0 - 1.0, 0.0, 1.0);
+}
+
+// What is left out to save time, in `on.z`; see `less` in frame.rs.
+const NO_LONG_SHADOWS = 2;
+const NO_REFLECTIONS = 4;
+const NO_SHORES = 8;
+const NO_FINE = 16;
+fn without(what: i32) -> bool {
+    return (l.on.z & what) != 0;
 }
 
 const VIEWER = vec3<f32>(0.0, 0.7071, 0.7071);
@@ -369,7 +378,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     let what = k & 31;
     var bent = 0.0;
     let straight = n;
-    if what >= 1 && what <= 8 {
+    if what >= 1 && what <= 8 && !without(NO_FINE) {
         let bend = round_corner(p, z, what);
         bent = length(bend);
         // It turns, but stays as steep.
@@ -414,7 +423,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     let sees = select(facing, dot(straight, l.toward.xyz) - 0.1, bent > 0.03);
     if filled && l.on.y != 0 && sees > select(0.0, 0.3, what >= 1 && what <= 8) && l.sun.w > 0.02 {
         let along = max(abs(l.toward.x), max(abs(l.toward.y - l.toward.z), 0.35));
-        if blocked(p, z, l.toward.xyz / along, 150) {
+        if blocked(p, z, l.toward.xyz / along, select(150, 48, without(NO_LONG_SHADOWS))) {
             dark = smoothstep(0.0, 0.4, l.sun.w);
         }
     }
@@ -424,7 +433,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     // The light from behind is the sky's, and as weak as that is.
     let edge_light = l.rim.w * min(dot(tint, GRAY) * 1.5, 1.0) * (1.0 - 0.5 * dark);
     var gleam = mirror(n, l.toward.xyz) * min(l.sun.w * 1.6, 1.0) * (1.0 - dark);
-    if filled && !thing && n.z > 0.6 && nook(p, z) {
+    if filled && !thing && n.z > 0.6 && !without(NO_FINE) && nook(p, z) {
         light -= 0.28;
     }
 
@@ -450,11 +459,9 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             let far = length(d);
             // Walls and what stands about keep its light from here, and from the air before here.
             var free = 1.0;
-            if l.on.y != 0 {
-                let more = textureLoad(lamps, at + vec2<i32>(2, 0), 0);
-                if more.y > 0.0 {
-                    free -= shade(-d.xy, id, more.y, (f32(z) - spot.z + more.x) / more.y);
-                }
+            let more = textureLoad(lamps, at + vec2<i32>(2, 0), 0);
+            if more.y > 0.0 {
+                free -= shade(-d.xy, id, more.y, (f32(z) - spot.z + more.x) / more.y);
             }
             if filled && (k & 63) == OUTSIDE {
                 free = 0.0;
@@ -524,7 +531,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     let still = 1.0 - lit * lit * 0.5;
 
     var color = vec3<f32>(0.051, 0.035, 0.094);
-    if !filled && l.on.z != 0 {
+    if !filled && (l.on.z & 1) != 0 {
         color = beyond(world, tint);
     }
     if filled {
@@ -589,7 +596,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
         }
         if mirrors && snowed == 0.0 {
             // What stands in water goes on below its line and is lost with the depth.
-            let most = i32(l.soil.w * 0.8);
+            let most = select(i32(l.soil.w * 0.8), 0, without(NO_REFLECTIONS));
             let foot = stands_behind(p, z, most);
             if foot > 0 {
                 let sway = i32(round(sin(f32(world.y) * 0.9 + l.air.w * 2.2) * (0.4 + f32(foot) * 0.05)));
@@ -604,7 +611,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
                     color = mix(color, own_there * mix(vec3<f32>(0.8), color * 1.6, 0.4), much);
                 }
             }
-            if is_water(what) {
+            if is_water(what) && !without(NO_SHORES) {
                 let wave = 1.6 + 0.7 * sin(l.air.w * 1.7 + speck(world / 24) * 6.3);
                 let c = coast(p, z, wave);
                 if c == 2 {
