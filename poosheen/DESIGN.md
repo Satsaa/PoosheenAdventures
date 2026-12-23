@@ -74,6 +74,8 @@ strong silhouettes, few and saturated colors per ramp, deep purple shadows, brig
 earned by what is there (outline, overlap, seam, fold) and stay unbroken; small faces stay readable at
 16 px. Light is live: each pixel has a normal, height and shine; light is banded, never a smooth
 gradient. Point lights and cast shadows can each be switched off.
+What costs time can be turned down: `view/src/settings.rs` has one entry for each graphics setting, and the page, the
+window, `view --set` and `view bench --each` are made from that list.
 
 The world is half dark and a little twisted: eerie, melancholic, beautiful, never gory. Poosheens, their
 people and their homes are the exception: round, warm and lit. Everything else has a dark or crooked note,

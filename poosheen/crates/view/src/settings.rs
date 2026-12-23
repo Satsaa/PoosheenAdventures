@@ -72,7 +72,7 @@ settings! {
         choices: &[to("off", 0.0), to("short", 1.0), to("long", 2.0)],
         usual: Usual::By([0, 1, 1, 2]),
         less: less::LONG_SHADOWS,
-        cost: 0,
+        cost: 74,
     }
     Lamps {
         id: "lamps",
@@ -83,7 +83,7 @@ settings! {
         choices: &[to("off", f32::INFINITY), to("large", 2.9), to("all", 0.0)],
         usual: Usual::By([1, 2, 2, 2]),
         less: 0,
-        cost: 0,
+        cost: 49,
     }
     LampShadows {
         id: "lamp-shadows",
@@ -92,7 +92,7 @@ settings! {
         choices: NO_YES,
         usual: Usual::By([0, 1, 1, 1]),
         less: 0,
-        cost: 0,
+        cost: 32,
     }
     Bloom {
         id: "bloom",
@@ -101,7 +101,7 @@ settings! {
         choices: NO_YES,
         usual: Usual::By([0, 1, 1, 1]),
         less: 0,
-        cost: 0,
+        cost: 3,
     }
     Particles {
         id: "particles",
@@ -111,7 +111,7 @@ settings! {
         choices: &[to("off", 0.0), to("few", 0.4), to("all", 1.0)],
         usual: Usual::By([1, 1, 2, 2]),
         less: 0,
-        cost: 0,
+        cost: 2,
     }
     Reflections {
         id: "reflections",
@@ -120,7 +120,7 @@ settings! {
         choices: NO_YES,
         usual: Usual::By([0, 1, 1, 1]),
         less: less::REFLECTIONS,
-        cost: 0,
+        cost: 3,
     }
     Shores {
         id: "water",
@@ -129,7 +129,7 @@ settings! {
         choices: NO_YES,
         usual: Usual::By([0, 0, 1, 1]),
         less: less::SHORES,
-        cost: 0,
+        cost: 7,
     }
     Weather {
         id: "weather",
@@ -138,7 +138,7 @@ settings! {
         choices: NO_YES,
         usual: Usual::By([0, 1, 1, 1]),
         less: 0,
-        cost: 0,
+        cost: 1,
     }
     Edges {
         id: "edges",
@@ -147,7 +147,7 @@ settings! {
         choices: NO_YES,
         usual: Usual::By([0, 1, 1, 1]),
         less: 0,
-        cost: 0,
+        cost: 1,
     }
     Fine {
         id: "fine",
@@ -156,7 +156,7 @@ settings! {
         choices: NO_YES,
         usual: Usual::By([0, 0, 1, 1]),
         less: less::FINE,
-        cost: 0,
+        cost: 13,
     }
     Rate {
         id: "rate",
