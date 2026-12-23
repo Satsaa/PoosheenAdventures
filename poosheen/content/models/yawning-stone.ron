@@ -29,7 +29,7 @@
     ],
     clips: {
         "idle": (seconds: 3, frames: 12, tracks: [
-            (bone: "brow", of: Move, waves: [(amount: (0, 0, 0.022))]),
+            (bone: "brow", of: Move, waves: [(amount: (0, 0, 0.06))]),
         ]),
     },
     views: 1,
