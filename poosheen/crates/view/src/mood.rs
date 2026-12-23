@@ -12,6 +12,9 @@ struct Said {
     colors: [Option<[f32; 3]>; 3],
 }
 
+/// Darker than anybody waits for.
+const NIGHT: f32 = 2.0;
+
 /// Where the direction is among [`Key::numbers`]: it turns the short way round.
 const FROM: usize = 1;
 
@@ -119,6 +122,13 @@ pub fn light(moods: &Set<Mood>, over: Over, hour: f32, events: &[(Ref<Mood>, f32
         rim_power: n(4, 0.3),
         shift: n(5, 0.0),
         lamps: n(6, 1.0),
+        dusk: if over == Over::Sky {
+            // A storm at night dims the lamps, but nobody puts them out for it. One by day makes people light them.
+            let usual = covering(moods, over).and_then(|m| read(&moods[m], hour).numbers[6]);
+            usual.unwrap_or(1.0).max(n(6, 1.0))
+        } else {
+            NIGHT
+        },
         haze: n(7, 0.0),
         soak: n(8, 0.4),
         own: n(9, 0.0),
@@ -192,6 +202,29 @@ mod tests {
                 last = l;
             }
         }
+    }
+
+    /// Whatever the weather: nobody burns oil at noon, all do at night, and not all houses light up at once.
+    #[test]
+    fn lamps_are_lit_by_the_hour() {
+        use crate::frame::{dusk, is_lit};
+        let c = Content::embedded().unwrap();
+        let lit = |hour: f32, on: &[(Ref<Mood>, f32)]| {
+            let now = light(&c.moods, Over::Sky, hour, on).dusk;
+            (0..200).filter(|s| is_lit(dusk(*s), now)).count()
+        };
+        let events = c.moods.iter().filter(|m| m.2.over == Over::Event);
+        for on in events.map(|m| vec![(m.0, 1.0)]).chain([Vec::new()]) {
+            for night in [21.0, 23.0, 0.0, 2.0, 4.0] {
+                assert_eq!(lit(night, &on), 200, "{on:?} at {night}");
+            }
+        }
+        for day in [9.0, 11.0, 13.0, 15.0] {
+            assert_eq!(lit(day, &[]), 0, "at {day}");
+        }
+        let half = (160..210).filter(|h| (20..180).contains(&lit(*h as f32 / 10.0, &[])));
+        assert!(half.count() >= 5, "they are lit one after the other");
+        assert_eq!(light(&c.moods, Over::Under, 13.0, &[]).dusk, NIGHT);
     }
 
     #[test]

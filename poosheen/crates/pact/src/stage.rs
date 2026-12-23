@@ -113,6 +113,8 @@ pub struct Act {
     pub hides: Arc<Vec<u32>>,
     /// Tiles that are otherwise now. The same list as long as nothing about them changes.
     pub ground: Arc<Vec<(Point, Tile)>>,
+    /// By building of the area, how much of it is awake: 0 where all sleep or are out, 1 with everybody at home and up.
+    pub homes: Vec<f32>,
 }
 
 /// Somebody or something that is not simply part of the map.

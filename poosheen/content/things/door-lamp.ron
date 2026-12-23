@@ -1,0 +1,8 @@
+(
+    name: "Door lamp",
+    about: "So that whoever comes home late finds the keyhole, and is seen looking for it.",
+    tags: ["lamp", "town"],
+    models: [("door-lamp", 1)],
+    solid: true,
+    light: (color: 0xffb860, reach: 3.8, height: 0.75, power: 0.9, flicker: 0.12, dusk: true),
+)

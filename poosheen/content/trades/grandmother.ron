@@ -7,7 +7,7 @@
         (from: 6, at: Home, does: "is up already"),
         (from: 9.5, at: Near(["well-site", "gathering", "garden"]), does: "tells the well what is wrong with it"),
         (from: 12, at: Home, does: "cooks for eleven"),
-        (from: 15, at: Near(["square", "garden"]), does: "knits, and misses nothing"),
+        (from: 15, at: Near(["square", "garden"]), does: "knits, and misses nothing", acts: "sit"),
         (from: 18, at: Home, does: "knits, by ear"),
         (from: 20.5, at: Home, does: "sleeps", asleep: true),
     ],

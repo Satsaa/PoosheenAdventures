@@ -170,6 +170,9 @@ that `shows` items (shop stand, rack, table) has bones they lie on. See all with
 - Between two rooms lie wall, rock, wall; in homes the two walls touch. A way through is a pair of doors, one
   *on* each wall, looking into its room, of the same sort, shut and opened as one. The wall runs on under them. Only
   hollows of a cave that nothing bars may go over into each other as open ground, with walls along both sides.
+- **Homes have walls that somebody built.** What is `built`, laid or boarded has courses, plaster and joinery (`dress`
+  in a material: foot board, beam, posts, panels, a painted row); all else is grown rock, in crags. Only caves,
+  hermitages and dens live between rocks.
 - Towns grow from streets and lots, not from templates: rectangles, L and symmetric plans, diagonals now and
   then, own materials and habits per town, tendencies shared by region. Not limited by cliffs.
 - Beyond the edge of a room or island, walls continue down into the dark; floating ground shows its
@@ -225,6 +228,12 @@ free tiles. `real::facts` reads them out of a finished world; `sketch::world` ma
 - **The stage** is how all this is seen. `pact::stage::Stage` answers for a time what mood lies where, which people and
   creatures stand or walk where, what lies about, what the water covers, and when an event comes. `view` knows only
   that; `Maker::stage` hands it over. `tale::Play` tells the tale again from `World.notes`, as facts are gone by then.
+- **What people do** is a clip named by a turn of their round (`acts`). Things have `posts`: tiles where one sits, sells
+  or looks over what is for sale. What any thing has a post for is done only there. Two who stand face to face talk.
+- **Lamps follow the hour and the people.** `Act::homes` tells how much of each house is awake; a window lights
+  up when enough of it is, once it is dark enough for that house (`frame::dusk`), and its light on the ground and the
+  chimney's smoke with it. A light that says `dusk` keeps to the same rule; under a roof all of them burn. How dark it is
+  follows the day and storms, never how bright a mood makes the lamps.
 - **What people say** is true. Lines are filled from the facts at the time they are said; a forecast is of an event
   the calendar really holds, a hurdle one that is really there. Without a true filling, a line is not said.
 

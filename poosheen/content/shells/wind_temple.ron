@@ -5,7 +5,7 @@
     storey: 2.2,
     roof: (forms: [(Hip, 1)], materials: [("blue_tiles", 1)], pitch: 1.1, overhang: 0.35),
     trim: [("gold", 1)],
-    windows: (size: (0.3, 1.2), head: Arched, glass: "petal-blue", share: 0.35, lit: (ramp: "gold", share: 0.7)),
+    windows: (size: (0.3, 1.2), head: Arched, glass: "petal-blue", share: 0.35, lit: (ramp: "window-light", share: 0.7)),
     door: (ramp: "midnight", knob: "gold", head: Arched, size: (0.9, 1.3)),
     towers: (share: 1, wide: 2, over: 1.6, roof: Hip, materials: [("sunstone", 1)]),
 )

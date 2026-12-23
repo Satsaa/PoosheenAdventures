@@ -1,6 +1,6 @@
 //! Animals and foes as the stage tells of them moment by moment: see [`Stage::roam`]. Only those near by are asked for.
 
-use super::{Body, Clip, Rng, Scene, Standing, Who};
+use super::{Body, Clip, Rng, Scene, Standing, Who, evening};
 use crate::coming::{Eyes, Way};
 use crate::frame::{Lamp, StripId};
 use content::Content;
@@ -285,6 +285,7 @@ impl Scene {
                 self.roaming.push(k as u32);
             }
             Whose::Actor(id) => {
+                let dusk = evening(&self.world, &self.content, p.thing, p.seed);
                 let one = self.alive.others.entry(id).or_insert_with(|| Standing {
                     who: Who::Actor(id),
                     thing: p.thing,
@@ -298,6 +299,7 @@ impl Scene {
                     idle: body.strip,
                     hold,
                     dark: false,
+                    dusk,
                     flashes: false,
                 });
                 wear(one);

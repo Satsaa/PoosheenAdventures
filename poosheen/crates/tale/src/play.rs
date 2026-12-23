@@ -2,8 +2,11 @@
 
 use crate::calendar::{Scope, Story, day, place_weight};
 use crate::facts::{PlaceId, Spot};
+use crate::homes::Homes;
 use crate::notes::{Notes, guest};
 use crate::path::{Leg, Paths};
+use crate::people::{Stand, Whereabouts};
+use crate::posts::{TALK, has_posts};
 use crate::real::countries;
 use crate::wild::{Company, Guest, Wild};
 use crate::{Happening, Now, Shows, Tale, wet};
@@ -52,6 +55,7 @@ pub struct Play {
     cast: Vec<Option<(u32, u32)>>,
     guests: u32,
     paths: Paths,
+    homes: Homes,
     wild: Wild,
     /// The country of each region of the surface.
     region: Vec<u32>,
@@ -136,6 +140,7 @@ impl Play {
             guests: notes.guests,
             world: world.clone(),
             story: Story::default(),
+            homes: Homes::new(world, &tale.facts, &tale.people),
             paths,
             wild,
             region,
@@ -214,25 +219,60 @@ impl Play {
         }
     }
 
+    /// The clip somebody shows where they stand, and which way they look.
+    fn does(
+        &self,
+        w: &Whereabouts,
+        seed: u64,
+        there: &BTreeSet<(PlaceId, Stand)>,
+    ) -> (Option<Arc<str>>, Dir8) {
+        let post = self.tale.facts.post(w.place, w.stand);
+        let own = post.map(|p| &p.acts[..]).filter(|a| !a.is_empty());
+        let wish = w.acts.as_deref();
+        let wish = wish.filter(|a| own == Some(a) || !has_posts(self.tale.content, a));
+        let mate = post.and_then(|p| p.mate).map(Stand::Spot);
+        let talks = mate.is_some_and(|m| there.contains(&(w.place, m)));
+        let clip = own.or(wish).or(talks.then_some(TALK));
+        let facing = match post {
+            Some(p) if own.is_some() || talks => p.facing,
+            // Whoever has nothing to look at looks about.
+            _ => [Dir8::S, Dir8::SE, Dir8::S, Dir8::SW][(seed >> 7) as usize % 4],
+        };
+        (clip.map(Into::into), facing)
+    }
+
     /// The people in an area, and when one of them next arrives somewhere.
-    fn people(&self, area: u32, t: Time, all: &[Happening], out: &mut Vec<Actor>) -> Time {
+    fn people(&self, area: u32, t: Time, all: &[Happening], out: &mut Act) -> Time {
         let moment = self.tale.moment(all, &self.story);
         let facts = &self.tale.facts;
         let mut until = f64::MAX;
+        let folk: Vec<_> = (0..self.cast.len() as u32)
+            .map(|i| moment.whereabouts(i, t))
+            .collect();
+        let here = folk.iter().filter(|w| w.walks.is_none() && !w.asleep);
+        let there = here.map(|w| (w.place, w.stand)).collect();
+        let hour = crate::calendar::hour(t);
+        out.homes = self.homes.awake(area, &self.world, facts, &folk, hour);
+        let out = &mut out.actors;
         for (i, cast) in self.cast.iter().enumerate() {
             let Some((home, thing)) = *cast else { continue };
             let own = &self.world.areas[home as usize].things[thing as usize];
-            let w = moment.whereabouts(i as u32, t);
+            let w = &folk[i];
             let Some(to) = facts.spot(w.place, w.stand) else {
                 continue;
             };
             let id = 1 << 32 | i as u64;
-            let mut add = |walk| {
+            let mut add = |walk: Option<Walk>| {
+                let mut placed = self.placed(own.thing, to, own.seed);
+                let mut clip = None;
+                if walk.is_none() && !w.asleep {
+                    (clip, placed.facing) = self.does(w, own.seed, &there);
+                }
                 out.push(Actor {
                     id,
-                    placed: self.placed(own.thing, to, own.seed),
+                    placed,
                     asleep: w.asleep,
-                    clip: None,
+                    clip,
                     walk,
                 });
             };
@@ -605,7 +645,7 @@ impl Stage for Play {
                 .filter(|c| c.0 == area)
                 .map(|c| c.1),
         );
-        let arrives = self.people(area, t, &all, &mut out.actors);
+        let arrives = self.people(area, t, &all, &mut out);
         let shown = self.tale.shown(&now).into_iter();
         for s in shown.filter(|s| s.spot.area == area) {
             // Creatures go about: see [`Stage::roam`].
@@ -638,8 +678,10 @@ impl Stage for Play {
         out.hides = Arc::new(hides);
         let midnight = f64::from(day(t)) * 24.0;
         let turn = self.turns.iter().map(|h| midnight + f64::from(*h));
+        // Houses nobody knows anything of keep to halves of an hour.
+        let half = (t * 2.0).floor() / 2.0 + 0.5;
         out.until = turn
-            .chain([self.edge(t, &all), arrives])
+            .chain([self.edge(t, &all), arrives, half])
             .filter(|e| *e > t)
             .fold(f64::MAX, f64::min);
         out

@@ -24,7 +24,7 @@ mod tests;
 
 pub use bake::Piece;
 pub use key::{Instance, Key, Layer};
-pub use shell::{Plan, WindowLight};
+pub use shell::{Pane, Plan, WindowLight};
 pub use span::{Strip, height as span_height};
 
 use around::Around;
@@ -270,6 +270,12 @@ impl Tileset {
             return Vec::new();
         }
         shell::lights(&self.stock, b)
+    }
+
+    /// Where the smoke of a building comes out, and how many pixels above the ground, if it has a chimney.
+    pub fn chimney(&self, b: &Building) -> Option<(Point, i32)> {
+        let known = usize::from(b.shell) < self.stock.shells.len();
+        known.then(|| shell::chimney(&self.stock, b)).flatten()
     }
 
     pub fn piece(&self, i: u32) -> Option<&Piece> {

@@ -8,7 +8,7 @@
     roof: (forms: [(Gable, 1)], materials: [("slate_roof", 2), ("red_tiles", 2), ("old_tiles", 1)], lines: [(Broken, 2), (Straight, 1)], dormers: 0.6, pitch: 1.1, overhang: 0.12),
     trim: [("white", 3), ("cream", 1)],
     windows: (
-        size: (0.44, 0.7), head: Arched, glass: "glass", bars: (1, 3), share: 1, lit: (ramp: "gold", share: 0.55),
+        size: (0.44, 0.7), head: Arched, glass: "glass", bars: (1, 3), share: 1, lit: (ramp: "window-light", share: 0.55),
         shutters: [("brick_green", 1), ("navy", 1)],
     ),
     door: (ramp: "brick_green", knob: "brass", head: Arched, size: (0.64, 0.96)),

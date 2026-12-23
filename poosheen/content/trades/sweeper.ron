@@ -1,0 +1,23 @@
+(
+    name: "sweeper",
+    tags: ["grown", "works", "calm"],
+    age: Grown,
+    weight: 0.8,
+    wears: [("sweeper", [She, He, They])],
+    round: [
+        (from: 6, at: Near(["square"]), does: "sweeps yesterday off the square", acts: "sweep"),
+        (from: 10.5, at: Near(["gathering", "outdoors"]), does: "leans on the broom, for its sake"),
+        (from: 12.5, at: Home, does: "eats soup, tidily"),
+        (from: 14.5, at: Near(["square"]), does: "sweeps today together", acts: "sweep"),
+        (from: 18.5, at: Near(["square", "gathering"]), does: "sweeps round people's feet", acts: "sweep"),
+        (from: 21.5, at: Home, does: "sleeps", asleep: true),
+    ],
+    wants: [
+        "a tree that keeps its leaves to itself",
+    ],
+    says: [
+        "Feet.",
+        "One finds all sorts. Last week, a tooth. It was not a small one.",
+        "The wind and I have never been introduced, but we work together.",
+    ],
+)

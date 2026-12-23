@@ -3,7 +3,7 @@
 use crate::caps::Caps;
 use crate::key::{PLAIN, Rim, Style};
 use crate::paint::Trait;
-use content::{Layer, Material, Pattern};
+use content::{Layer, Material};
 use core_::{Area, Cell, Dir8, Form, Point, Tri};
 
 pub struct Around<'a> {
@@ -267,6 +267,5 @@ impl<'a> Around<'a> {
 
 /// Whether walls of it are grown rock, not laid in courses.
 pub fn rock(m: &Material) -> bool {
-    let first = m.wall.as_ref().unwrap_or(&m.ground).layers.first();
-    !first.is_some_and(|l| matches!(l.pattern, Pattern::Slabs { .. } | Pattern::Planks { .. }))
+    !m.laid()
 }

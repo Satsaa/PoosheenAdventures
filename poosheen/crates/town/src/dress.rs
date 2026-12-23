@@ -83,11 +83,12 @@ impl Work<'_> {
     }
 
     pub fn dress(&mut self, gates: &[Point]) {
-        const ORDER: [Spot; 11] = [
+        const ORDER: [Spot; 12] = [
             Spot::Gate,
             Spot::Fork,
             Spot::Corner,
             Spot::Square,
+            Spot::Door,
             Spot::Front,
             Spot::Side,
             Spot::Dock,
@@ -111,7 +112,7 @@ impl Work<'_> {
             for (name, d) in all.iter().filter(|d| d.1.at == spot) {
                 let mut r = rng.fork(name);
                 match spot {
-                    Spot::Front | Spot::Side | Spot::Back => self.at_houses(&mut r, d),
+                    Spot::Door | Spot::Front | Spot::Side | Spot::Back => self.at_houses(&mut r, d),
                     Spot::Square => self.about(&mut r, d),
                     Spot::Corner => self.corners(&mut r, d),
                     Spot::Gate => {
@@ -285,8 +286,17 @@ impl Work<'_> {
             let b = &h.building;
             let (x, y) = self.local(b.at);
             let (w, deep) = (i32::from(b.w), i32::from(b.h));
-            let (door, _) = self.local(h.fronts[0]);
+            let (door, front) = self.local(h.fronts[0]);
+            if d.at == Spot::Door && b.ruin > 0 {
+                continue;
+            }
             let mut spots: Vec<(i32, i32)> = match d.at {
+                // Before a wall, not before a recess.
+                Spot::Door => [door - 1, door + 1]
+                    .into_iter()
+                    .filter(|x| self.has(*x, front - 1, BUILT))
+                    .map(|x| (x, front))
+                    .collect(),
                 Spot::Front => (x..x + w)
                     .filter(|x| (x - door).abs() > 1)
                     .filter_map(|x| {
@@ -300,7 +310,11 @@ impl Work<'_> {
                     .collect(),
                 _ => (x..x + w).map(|x| (x, y - 1)).collect(),
             };
-            let but = if d.at == Spot::Front { 0 } else { VEIL };
+            let but = match d.at {
+                Spot::Door => DOOR,
+                Spot::Front => 0,
+                _ => VEIL,
+            };
             // From a random one on, the first that has room.
             let from = r.below(spots.len().max(1));
             spots.rotate_left(from);

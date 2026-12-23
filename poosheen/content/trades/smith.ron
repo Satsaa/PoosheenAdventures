@@ -6,9 +6,9 @@
     works: ["smithy"],
     round: [
         (from: 6.5, at: Work, does: "lights the forge"),
-        (from: 8, at: Work, does: "hammers something flat"),
+        (from: 8, at: Work, does: "hammers something flat", acts: "work"),
         (from: 12, at: Near(["well-site", "outdoors"]), does: "puts both arms in the water"),
-        (from: 13, at: Work, does: "hammers something round"),
+        (from: 13, at: Work, does: "hammers something round", acts: "work"),
         (from: 18.5, at: Near(["inn", "square"]), does: "does not talk about iron"),
         (from: 21.5, at: Home, does: "sleeps", asleep: true),
     ],

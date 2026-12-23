@@ -4,5 +4,5 @@
     tags: ["lamp", "camp"],
     models: [("campfire", 1)],
     solid: true,
-    light: (color: 0xffa04a, reach: 5, height: 0.4, flicker: 0.4),
+    light: (color: 0xffa04a, reach: 5, height: 0.4, flicker: 0.4, dusk: true),
 )

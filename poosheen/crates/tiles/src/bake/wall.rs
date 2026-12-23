@@ -8,7 +8,7 @@ use crate::key::{
 use crate::noise::{hash, noise, unit, wave};
 use crate::paint::{Ink, MIDDLE, Spot, look};
 use art::Texel;
-use content::Build;
+use content::{Build, Dress};
 use core_::{Dir8, Tri};
 
 /// Pixels from the foot of the row, up the wall as the map measures it: straight, or up the screen for
@@ -136,11 +136,20 @@ impl Stock {
         let rough = rough * self.off_mitre(w.mitre, x, y);
         let from_top = top - up;
         let lip = (p * 0.16 * squeeze.max(0.75)).round() + (rough * p * 0.05).round();
+        if let Some(i) = m
+            .dress
+            .as_ref()
+            .and_then(|d| self.dressed(d, along, up, from_top - lip))
+        {
+            ink = i;
+        }
         match w.top {
             Rim::Ends if from_top < lip => {
                 let edge = from_top < 1.0;
                 ink = Ink {
-                    ramp: self.wall_ramp(w.material),
+                    ramp: m
+                        .dress
+                        .map_or_else(|| self.wall_ramp(w.material), |d| d.ramp.index),
                     step: MIDDLE + if edge { 3.0 } else { 2.0 },
                     lean: [0.0, 0.0],
                     rise: 0.0,
@@ -177,6 +186,86 @@ impl Stock {
             None => {}
         }
         texel(&ink, &frame, base, m)
+    }
+
+    /// The joinery of a wall, if a pixel is on any: `up` pixels from the floor and `down` from the lip. Every board is
+    /// light where the light comes from and dark where it ends, so that it stands out of the wall.
+    fn dressed(&self, d: &Dress, along: f32, up: f32, down: f32) -> Option<Ink> {
+        let p = self.px as f32;
+        let wide = |tiles: f32| (tiles * p).round();
+        let ink = |ramp: u16, step: f32| {
+            Some(Ink {
+                ramp,
+                step,
+                lean: [0.0; 2],
+                rise: 0.0,
+                glow: 0.0,
+            })
+        };
+        // Short darker lines along the wood.
+        let grain = |along: f32, across: f32, ramp: u16| {
+            let own = hash((along / 3.0).floor() as i32, across as i32, u32::from(ramp));
+            if unit(own, 2) < 0.22 { -1.0 } else { 0.0 }
+        };
+        // From its dark end, and where it is along itself.
+        let board = |at: f32, wide: f32, long: f32| {
+            let step = if at < 1.0 {
+                MIDDLE - 2.0
+            } else if at > wide - 1.0 {
+                MIDDLE + 2.0
+            } else {
+                MIDDLE + grain(long, at, d.ramp.index)
+            };
+            ink(d.ramp.index, step)
+        };
+        if up < wide(d.foot) {
+            return board(up, wide(d.foot), along);
+        }
+        if down < wide(d.beam) {
+            return board(wide(d.beam) - down - 0.5, wide(d.beam), along);
+        }
+        if let Some((every, thick)) = d.posts {
+            let (every, thick) = (f32::from(every) * p, wide(thick));
+            let at = (along + (thick / 2.0).floor()).rem_euclid(every);
+            if at < thick {
+                return board(thick - at - 0.5, thick, up);
+            }
+            // Its shadow.
+            if at < thick + 1.0 {
+                return ink(d.ramp.index, 0.0);
+            }
+        }
+        if let Some((ramp, high)) = d.panels {
+            let (high, rail) = (wide(high), wide(0.07).max(2.0));
+            if up < high {
+                if up >= high - rail {
+                    return board(up - high + rail, rail, along);
+                }
+                // Four boards to a tile, whatever its pixels.
+                let one = p / 4.0;
+                let at = along.rem_euclid(one);
+                let own = unit(hash((along / one) as i32, 7, u32::from(ramp.index)), 1);
+                return ink(
+                    ramp.index,
+                    if at < 1.0 {
+                        MIDDLE - 2.0
+                    } else if at < 2.0 {
+                        MIDDLE + 1.0
+                    } else {
+                        let light = if own < 0.3 { MIDDLE - 1.0 } else { MIDDLE };
+                        light + grain(up, along, ramp.index)
+                    },
+                );
+            }
+        }
+        if let Some((ramp, at)) = d.painted {
+            let one = p / 4.0;
+            let off = (along.rem_euclid(one) - one / 2.0).abs() + (up - at * p).abs();
+            if off < one * 0.4 {
+                return ink(ramp.index, MIDDLE);
+            }
+        }
+        None
     }
 
     fn near_mitre(&self, bits: u16, x: i32, y: i32) -> Option<Mitre> {

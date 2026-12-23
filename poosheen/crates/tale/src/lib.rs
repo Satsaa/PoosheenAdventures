@@ -8,10 +8,12 @@
 mod bind;
 pub mod calendar;
 pub mod facts;
+mod homes;
 mod notes;
 mod path;
 pub mod people;
 mod play;
+mod posts;
 pub mod prove;
 pub mod quests;
 pub mod real;
@@ -23,7 +25,7 @@ mod wild;
 
 pub use bind::{Bound, Claim, Frame};
 pub use calendar::{Awaited, Calendar, Happening, Scope, Story, Time, day, hour};
-pub use facts::{Facts, Lies, Place, PlaceId, Region, Spot, Way};
+pub use facts::{Facts, Lies, Place, PlaceId, Post, Region, Spot, Way};
 pub use path::Paths;
 pub use people::{Person, PersonId, Stand, Stay, Whereabouts};
 pub use play::Play;

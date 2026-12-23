@@ -132,6 +132,7 @@ impl Supply for Plain {
             stands: None,
             ahead: 0.0,
             surface: 0,
+            house: None,
         }]
     }
 }
@@ -165,6 +166,7 @@ fn shaded(off: &mut Offscreen, block: [i32; 4], up: f32) -> Vec<Point> {
                     rim_power: 0.0,
                     shift: 0.0,
                     lamps: 0.0,
+                    dusk: 0.0,
                     haze: 0.0,
                     soak: 0.0,
                     own: 0.0,

@@ -1,8 +1,9 @@
 //! The looks of a world as its content says: ground from [`tiles`], things from their models.
 
-use crate::frame::{Fetch, Fires, Lamp, Piece, Strip, StripId};
+use crate::drift::Source;
+use crate::frame::{Fetch, Fires, Home, Lamp, Piece, Strip, StripId, dusk};
 use crate::guide::Part;
-use crate::scene::{Acts, Art, Body, Clip};
+use crate::scene::{Acts, Art, Body, Clip, Ember};
 use crate::things::Things;
 use art::{Bitmap, Palette};
 use content::{Content, Effect, Model, Ref, Role, Stands};
@@ -73,7 +74,7 @@ impl Looks {
         Some(&self.content.spans[span])
     }
 
-    fn piece(&self, i: &Instance, set: &Tileset) -> Piece {
+    fn piece(&self, i: &Instance, set: &Tileset, house: Option<Home>) -> Piece {
         Piece {
             strip: StripId(Things::IDS + i.piece),
             at: Point::new(i.x, i.y),
@@ -82,6 +83,7 @@ impl Looks {
             stands: (i.layer == Layer::Front).then_some((i.order - i.y) as i16),
             ahead: f32::from(i.ahead) / 64.0,
             surface: set.surface(i.piece),
+            house,
         }
     }
 
@@ -297,7 +299,8 @@ impl Art for Looks {
         let of_span = |set: &Tileset, i: &Instance| matches!(set.key(i.piece), Some(Key::Span(_)));
         let mut all = set.lay(area, chunk);
         all.retain(|i| !matches!(set.key(i.piece), Some(Key::Shell { .. })));
-        for b in &area.buildings {
+        let mut houses: HashMap<(u32, i32, i32), Home> = HashMap::new();
+        for (index, b) in area.buildings.iter().enumerate() {
             let rows = self.rows(b, chunk);
             let mut parts = Vec::new();
             for row in rows {
@@ -311,9 +314,15 @@ impl Art for Looks {
                         let mut lots = self.lots.lock().unwrap_or_else(PoisonError::into_inner);
                         lots.entry(*plan)
                             .or_insert_with(|| Arc::new(Plan::new(Plan::of(b))));
+                        let (x, y) = (i.x + b.at.x * self.px, i.y + b.at.y * self.px);
+                        let home = Home {
+                            index: index as u16,
+                            dusk: dusk(u64::from(b.seed)),
+                        };
+                        houses.insert((i.piece, x, y), home);
                         all.push(Instance {
-                            x: i.x + b.at.x * self.px,
-                            y: i.y + b.at.y * self.px,
+                            x,
+                            y,
                             order: i.order + b.at.y * self.px,
                             level: b.level,
                             ..*i
@@ -340,7 +349,9 @@ impl Art for Looks {
             all.extend(parts.into_iter().filter(|i| of_span(&set, i) && home(i)));
         }
         all.sort_by_key(|i| (i.layer, i.order));
-        all.iter().map(|i| self.piece(i, &set)).collect()
+        all.iter()
+            .map(|i| self.piece(i, &set, houses.get(&(i.piece, i.x, i.y)).copied()))
+            .collect()
     }
 
     fn body(&self, area: &Area, thing: &Placed, beside: &[Dir8], signs: &[u8]) -> Option<Body> {
@@ -409,18 +420,41 @@ impl Art for Looks {
         self.deck(area, at)
     }
 
-    fn lamps(&self, area: &Area) -> Vec<Lamp> {
+    fn chimneys(&self, area: &Area) -> Vec<(u16, Source)> {
+        let all = area.buildings.iter().enumerate();
+        all.filter_map(|(i, b)| {
+            let (at, up) = self.baker.chimney(b)?;
+            let source = Source {
+                at,
+                z: i32::from(b.level) * self.px,
+                up,
+                seed: u64::from(b.seed),
+            };
+            Some((i as u16, source))
+        })
+        .collect()
+    }
+
+    fn lamps(&self, area: &Area) -> Vec<Ember> {
         let mut out = Vec::new();
-        for b in &area.buildings {
+        for (i, b) in area.buildings.iter().enumerate() {
+            let home = Home {
+                index: i as u16,
+                dusk: dusk(u64::from(b.seed)),
+            };
             out.extend(self.baker.window_lights(b).into_iter().filter_map(|l| {
                 let color = self.palette.rows.get(usize::from(l.ramp))?[4];
-                Some(Lamp {
+                let lamp = Lamp {
                     at: l.at,
                     z: i32::from(b.level) * self.px,
                     up: l.up,
                     reach: l.reach,
                     color: [0, 1, 2].map(|i| f32::from(color[i]) / 255.0),
-                    power: 0.45,
+                    power: 0.7,
+                };
+                Some(Ember {
+                    lamp,
+                    house: Some((home, l.wakes)),
                 })
             }));
         }

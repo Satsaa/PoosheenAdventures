@@ -9,8 +9,12 @@
         (ramp: "mint", shine: 0.4, polish: 0.5),
         (ramp: "petal-yellow", shine: 0.4, polish: 0.5),
         (ramp: "wood-dark"),
+        (ramp: "iron"),
+        (ramp: "petal-yellow", glow: 1, bare: true),
+        (ramp: "flame", glow: 1, bare: true, sheds: Some("lamplight")),
     ],
     bones: [
+        (name: "lantern", at: (0.22, 0.34, 0.86)),
         (name: "fringe-a", at: (0, 0.4, 0.9)),
         (name: "fringe-b", at: (0, 0.4, 0.9)),
     ],
@@ -46,9 +50,16 @@
         (bone: "fringe-b", skin: 2, shape: Egg((0.12, 0.03, 0.1)), at: (0.375, 0, 0)),
         (bone: "fringe-a", skin: 1, shape: Egg((0.12, 0.03, 0.1)), at: (0.625, 0, 0)),
         (bone: "fringe-b", skin: 2, shape: Egg((0.12, 0.03, 0.1)), at: (0.875, 0, 0)),
+        // A lantern under the awning.
+        (bone: "lantern", skin: 7, shape: Limb(to: (0, 0, 0.1), from_r: 0.014, to_r: 0.014)),
+        (bone: "lantern", skin: 7, shape: Cone(base: 0.085, tip: 0.02, height: 0.05), at: (0, 0, -0.04)),
+        (bone: "lantern", skin: 8, shape: Drum(r: 0.06, half: 0.055, round: 0.02), at: (0, 0, -0.09)),
+        (bone: "lantern", skin: 9, shape: Egg((0.03, 0.03, 0.04)), at: (0, 0.05, -0.09)),
+        (bone: "lantern", skin: 7, shape: Drum(r: 0.075, half: 0.015, round: 0.01), at: (0, 0, -0.155)),
     ],
     clips: {
         "idle": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "lantern", of: Turn, waves: [(amount: (0, 5, 0))]),
             (bone: "fringe-a", of: Move, waves: [(amount: (0, 0.02, 0.035))]),
             (bone: "fringe-b", of: Move, waves: [(amount: (0, 0.02, 0.035), phase: 0.35)]),
         ]),
