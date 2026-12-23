@@ -1,6 +1,10 @@
 // A shell the sea has polished.
 (
     front: 0.6,
+    kinds: 4,
+    dials: [("wide", (0.85, 1.12)), ("high", (0.78, 1.18))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
     skins: [
         (ramp: "rose", shine: 0.6, polish: 0.5),
         (ramp: "petal-white", shine: 0.6, polish: 0.5),

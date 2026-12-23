@@ -631,12 +631,12 @@ fn a_deck_carries_folk_all_the_way_across() {
                 };
                 let strip = tiles::Strip::of(&placed);
                 area.things.push(placed);
-                let decks: Vec<(Point, Strip)> = looks
+                let decks: Vec<(pa_view::Piece, Strip)> = looks
                     .pieces(&area, Point::new(0, 0))
-                    .iter()
+                    .into_iter()
                     .filter(|p| p.layer == tiles::Layer::Deck as u8)
                     .map(|p| match looks.strip(p.strip) {
-                        Fetch::Ready(s) => (p.at, s),
+                        Fetch::Ready(s) => (p, s),
                         _ => panic!("{name} has no deck"),
                     })
                     .collect();
@@ -654,14 +654,17 @@ fn a_deck_carries_folk_all_the_way_across() {
                     };
                     let foot = Point::new(at(strip.from.x, dx, rx), at(strip.from.y, dy, ry));
                     let up = looks.lift(&area, foot);
-                    let there = decks.iter().any(|(at, s)| {
+                    let there = decks.iter().any(|(p, s)| {
                         let b = &s.frames[0];
-                        let (x, y) = (foot.x - at.x + b.pivot.x, foot.y - up - at.y + b.pivot.y);
-                        // Boards have gaps and logs seams, narrower than this. What sags says 0.
+                        let (x, y) = (
+                            foot.x - p.at.x + b.pivot.x,
+                            foot.y - up - p.at.y + b.pivot.y,
+                        );
+                        // Boards have gaps and logs seams, narrower than this.
                         (0..25).any(|i| {
                             b.get(x + i % 5 - 2, y + i / 5 - 2).is_some_and(|t| {
-                                let high = i32::from(t.height);
-                                t.cover != Cover::None && (high - up.max(0)).abs() <= 2
+                                let high = i32::from(t.height) + p.z;
+                                t.cover != Cover::None && (high - up).abs() <= 2
                             })
                         })
                     });
@@ -745,4 +748,41 @@ fn what_is_clicked_is_told_of() {
         }
     }
     assert!(names.len() > 4, "only {names:?} can be pointed at");
+}
+
+#[test]
+fn one_thing_is_many_and_each_country_has_its_own() {
+    let content = content();
+    let things = Things::new(content.clone(), 32);
+    let rock = content.things.find("rock").expect("rocks");
+    let shown = |seed: u64, home: Option<&str>| {
+        let placed = Placed {
+            thing: rock.index,
+            at: Point::new(0, 0),
+            level: 0,
+            facing: Dir8::S,
+            span: (1, 1),
+            seed,
+            role: None,
+        };
+        let home = home.and_then(|h| content.biomes.find(h));
+        let body = things.body_in(&placed, false, &[], home, Vec::new(), &[], "idle");
+        let body = body.expect("a rock");
+        let Fetch::Ready(strip) = things.strip(body.strip) else {
+            panic!("no picture")
+        };
+        assert_eq!(strip.frames.len(), 1, "a rock that moves");
+        (body.strip, body.at, strip.frames[0].clone())
+    };
+    let strips = |home| (0..60).map(move |s| shown(s, home).0);
+    let family = content.models[content.things[rock].models[0].0]
+        .family()
+        .count();
+    let seen = strips(None).collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(seen.len(), family, "each of the family, and no more");
+    let spots = (0..20).map(|s| shown(s, None).1).collect::<Vec<_>>();
+    assert!(spots.iter().any(|p| *p != spots[0]), "all in line");
+    let (red, white) = (shown(1, Some("badlands")), shown(1, Some("mountain")));
+    assert_eq!(red.1, white.1);
+    assert!(red.2 != white.2, "the same rock in the desert and the snow");
 }

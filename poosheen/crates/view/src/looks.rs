@@ -73,15 +73,15 @@ impl Looks {
         Some(&self.content.spans[span])
     }
 
-    fn piece(&self, i: &Instance, surface: u8) -> Piece {
+    fn piece(&self, i: &Instance, set: &Tileset) -> Piece {
         Piece {
             strip: StripId(Things::IDS + i.piece),
             at: Point::new(i.x, i.y),
-            z: i32::from(i.level) * self.px,
+            z: i32::from(i.level) * self.px - set.below(i.piece),
             layer: i.layer as u8,
             stands: (i.layer == Layer::Front).then_some((i.order - i.y) as i16),
             ahead: f32::from(i.ahead) / 64.0,
-            surface,
+            surface: set.surface(i.piece),
         }
     }
 
@@ -151,6 +151,7 @@ impl Looks {
         thing: &Placed,
         walled: bool,
         beside: &[Dir8],
+        home: Option<Ref<content::Biome>>,
         signs: &[u8],
         clip: &str,
     ) -> Option<Body> {
@@ -169,7 +170,7 @@ impl Looks {
             Vec::new()
         };
         self.things
-            .body_in(thing, walled, beside, wears, signs, clip)
+            .body_in(thing, walled, beside, home, wears, signs, clip)
     }
 
     /// Rows of a building that show in a chunk. A picture may reach over several, and is then laid with each.
@@ -339,20 +340,25 @@ impl Art for Looks {
             all.extend(parts.into_iter().filter(|i| of_span(&set, i) && home(i)));
         }
         all.sort_by_key(|i| (i.layer, i.order));
-        all.iter()
-            .map(|i| self.piece(i, set.surface(i.piece)))
-            .collect()
+        all.iter().map(|i| self.piece(i, &set)).collect()
     }
 
     fn body(&self, area: &Area, thing: &Placed, beside: &[Dir8], signs: &[u8]) -> Option<Body> {
         let turned = self.set_in(area, thing, beside);
         let beside = turned.as_ref().map_or(beside, |b| &b[..]);
+        let home = area
+            .has(thing.at)
+            .then(|| area.owner.get(area.index(thing.at)))
+            .flatten()
+            .and_then(|o| area.regions.get(usize::from(o[2])))
+            .filter(|r| usize::from(r.biome) < self.content.biomes.len())
+            .map(|r| Ref::new(r.biome));
         let wall = area.tile(thing.at).and_then(core_::Tile::whole);
         let walled = wall.is_some_and(|c| matches!(c.form, Form::Wall { .. }));
         self.raised(
             area,
             thing,
-            self.seen(thing, walled, beside, signs, "idle")?,
+            self.seen(thing, walled, beside, home, signs, "idle")?,
         )
     }
 
@@ -390,7 +396,7 @@ impl Art for Looks {
     }
 
     fn actor(&self, thing: &Placed, clip: Clip) -> Option<Body> {
-        self.seen(thing, false, &[], &[], clip.name())
+        self.seen(thing, false, &[], None, &[], clip.name())
     }
 
     fn lift(&self, area: &Area, at: Point) -> i32 {

@@ -164,6 +164,8 @@ pub struct Area {
     pub dim: Option<f32>,
     /// By tile, a factor on `dim` for rooms darker than the rest. Empty when all are alike.
     pub shade: Vec<f32>,
+    /// Somebody lives here, so that it is lit as homes are and not as caves.
+    pub home: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -191,6 +193,7 @@ impl Area {
             flow: Vec::new(),
             dim: None,
             shade: Vec::new(),
+            home: false,
         }
     }
 

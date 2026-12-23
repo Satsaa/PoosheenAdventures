@@ -3,4 +3,5 @@
     about: "They were arranged once.",
     tags: ["ruin", "grave", "cave", "flyblown"],
     models: [("bones", 1)],
+    strays: 0.28,
 )

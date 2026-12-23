@@ -26,10 +26,4 @@
         (bone: "board", skin: 3, shape: Box((0.17, 0.1, 0.028), 0), at: (-0.08, 0.05, -0.26)),
         (bone: "board", skin: 3, shape: Box((0.21, 0.1, 0.028), 0), at: (-0.04, 0.05, -0.35)),
     ],
-    clips: {
-        "idle": (seconds: 2.4, frames: 8, tracks: [
-            (bone: "tuft", of: Turn, waves: [(amount: (0, 11, 0))]),
-            (bone: "board", of: Turn, waves: [(amount: (0, 2.2, 0))]),
-        ]),
-    },
 )

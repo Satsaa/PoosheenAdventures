@@ -19,6 +19,7 @@ mod lattice;
 pub mod laws;
 mod make;
 mod scheme;
+mod setpiece;
 mod tell;
 mod trials;
 mod walls;

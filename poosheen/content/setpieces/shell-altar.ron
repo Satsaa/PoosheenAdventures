@@ -1,0 +1,18 @@
+(
+    name: "Shells for the tide",
+    about: "Laid out by size, smallest first.",
+    serves: ["room", "passage", "treasure", "key", "switch", "lookout", "chamber"],
+    only: ["water"],
+    weight: 1,
+    lay: [
+        "s.s.s",
+        ".fAf.",
+        "s.a.s",
+    ],
+    key: {
+        's': Things([("shell", 1)]),
+        'A': Things([("altar", 1), ("shrine", 1)]),
+        'f': Things([("wax-candles", 1)]),
+        'a': Accent,
+    },
+)

@@ -1,7 +1,7 @@
 (
     name: "Hanging cage",
     about: "Do not feed.",
-    tags: ["road", "wrong", "flyblown"],
+    tags: ["road", "wrong", "flyblown", "windblown"],
     models: [("hanging-cage", 1)],
     solid: true,
 )

@@ -1,0 +1,16 @@
+(
+    name: "The frozen choir",
+    about: "Their mouths are open.",
+    serves: ["room", "passage", "treasure", "key", "switch", "lookout", "chamber", "hub"],
+    only: ["ice"],
+    weight: 1,
+    lay: [
+        "i.i.i",
+        ".s.s.",
+        ".....",
+    ],
+    key: {
+        'i': Things([("ice-spire", 1)]),
+        's': Things([("statue", 1)]),
+    },
+)

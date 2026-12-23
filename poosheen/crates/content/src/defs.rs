@@ -473,6 +473,12 @@ pub struct Shell {
     pub sign: f32,
     #[serde(default)]
     pub towers: Option<Towers>,
+    /// Footprints it asks for, whatever the building is for: a round house is not built on an L.
+    #[serde(default)]
+    pub plans: Vec<(crate::settle::Plan, f32)>,
+    /// Leaves that climb the walls: their color, and how likely a building has them.
+    #[serde(default)]
+    pub climbers: Vec<(Ref<Ramp>, f32)>,
 }
 impl Kind for Shell {
     const FOLDER: &'static str = "shells";
@@ -488,6 +494,12 @@ impl Kind for Shell {
         }
         if !(0.2..=1.2).contains(&self.roof.pitch) {
             out.push("a roof rises 0.2 to 1.2 tiles a tile".into());
+        }
+        if self.roof.lines.is_empty() {
+            out.push("a roof needs a line".into());
+        }
+        if !(0.0..=0.4).contains(&self.roof.sag) {
+            out.push("a roof sags by 0 to 0.4 of its height".into());
         }
         if let Some(t) = &self.roof.top
             && (t.cloths.is_empty() || !(0.0..=1.0).contains(&t.share))
@@ -518,6 +530,18 @@ pub struct Roof {
     pub pitch: f32,
     #[serde(default = "overhang")]
     pub overhang: f32,
+    /// How its slopes run from the eaves to the ridge. A town mostly keeps to one of these.
+    #[serde(default = "straight")]
+    pub lines: Vec<(RoofLine, f32)>,
+    /// How far the middle of the ridge has sunk, as a share of the roof's height. Each building has more or less.
+    #[serde(default)]
+    pub sag: f32,
+    /// How likely a bay of a slope to the south has a window of its own in it.
+    #[serde(default)]
+    pub dormers: f32,
+    /// What it was mended with or what grows on it, and the share of the roof that takes.
+    #[serde(default)]
+    pub patches: Vec<(Ref<Material>, f32)>,
     /// What is on it where it is level.
     #[serde(default)]
     pub top: Option<Top>,
@@ -557,6 +581,38 @@ pub enum Fixture {
     Rug,
     /// A box with something green in it.
     Planter,
+}
+
+fn straight() -> Vec<(RoofLine, f32)> {
+    vec![(RoofLine::Straight, 1.0)]
+}
+
+/// The outline of a slope.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoofLine {
+    Straight,
+    /// Steep below and shallow above, with room for another floor.
+    Broken,
+    /// Shallow at the eaves and ever steeper, as a hat.
+    Hat,
+    /// Steep at the eaves and level on top, as a loaf.
+    Round,
+}
+impl RoofLine {
+    /// The share of its height a roof has at a share of the way from wall to ridge, and how steeply it rises there.
+    pub fn at(self, t: f32) -> (f32, f32) {
+        // Below the eaves it goes on as it began.
+        let t0 = t.clamp(0.0, 1.0);
+        let (y, by) = match self {
+            Self::Straight => (t0, 1.0),
+            Self::Broken if t0 < 0.45 => (1.6 * t0, 1.6),
+            Self::Broken => (0.72 + (t0 - 0.45) * 0.28 / 0.55, 0.28 / 0.55),
+            Self::Hat => (0.4 * t0 + 0.6 * t0 * t0, 0.4 + 1.2 * t0),
+            Self::Round => (t0 * (2.0 - t0), 2.0 * (1.0 - t0)),
+        };
+        // An overhang is level enough on every roof for the wall below to be seen.
+        (y + t.min(0.0) * by.min(1.0), by.max(0.05))
+    }
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
@@ -609,6 +665,8 @@ pub struct Lit {
 pub enum Head {
     Square,
     Arched,
+    /// A circle. A door is one that the ground cuts off.
+    Round,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy)]
@@ -659,6 +717,10 @@ pub struct Biome {
     /// What its lakes and ponds are filled with. Water when not given.
     #[serde(default)]
     pub water: Option<Ref<Material>>,
+    /// What plants and stones look like here: each ramp becomes another on their `local` skins, so that one rock is
+    /// red in the badlands and under snow in the tundra.
+    #[serde(default)]
+    pub dyes: Vec<(Ref<Ramp>, Ref<Ramp>)>,
     /// Where it likes to be: each is -1 (dislikes) to 1 (likes), 0 is no opinion.
     #[serde(default)]
     pub likes: Climate,
@@ -750,6 +812,9 @@ pub struct Thing {
     /// Tiles it covers.
     #[serde(default = "single")]
     pub size: (u8, u8),
+    /// How far from the middle of its tiles it may stand, in tiles: what nobody set down there keeps to no grid.
+    #[serde(default)]
+    pub strays: f32,
     /// Whether it blocks walking.
     #[serde(default)]
     pub solid: bool,
@@ -764,6 +829,9 @@ pub struct Thing {
     /// Where it can live at all, for what grows.
     #[serde(default)]
     pub habitat: Option<Habitat>,
+    /// What comes with it where it grows or lies by itself: ferns under a tree, splinters round a boulder.
+    #[serde(default)]
+    pub company: Vec<Company>,
     #[serde(default)]
     pub light: Option<Light>,
     #[serde(default)]
@@ -796,6 +864,21 @@ pub enum Stands {
     Across,
     /// Climbs a wall.
     Up,
+}
+
+/// Things around another.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Company {
+    pub of: Vec<(Ref<Thing>, f32)>,
+    /// How many there are on average.
+    pub many: f32,
+    /// Tiles from it at most.
+    #[serde(default = "beside")]
+    pub within: u8,
+}
+const fn beside() -> u8 {
+    1
 }
 
 /// What a plant needs. Warmth and wetness go from 0 to 1, as the land has them.

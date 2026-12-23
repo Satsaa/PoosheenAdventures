@@ -1,0 +1,10 @@
+(
+    about: "Snow lies where the wind lets go of it.",
+    at: [],
+    only: ["cold"],
+    never: ["path"],
+    thick: 0.25,
+    stands: (0.32, 5),
+    near: [(Foot, 2)],
+    of: [("snowdrift", 8), ("ice-shards", 0.7), ("pebbles", 0.4)],
+)

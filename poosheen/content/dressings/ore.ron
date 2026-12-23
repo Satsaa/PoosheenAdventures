@@ -1,1 +1,1 @@
-(name: "Ore", things: [("mine-cart", 2), ("rock", 1)], at: Street, every: 18, suits: [("mine", 1)], else: 0)
+(name: "Ore", things: [("pebbles", 1.4), ("mine-cart", 2), ("rock", 1)], at: Street, every: 18, suits: [("mine", 1)], else: 0)

@@ -24,11 +24,5 @@
         (bone: "root-0", skin: 2, shape: Limb(to: (0.03, 0, -0.3), from_r: 0.03, to_r: 0.012)),
         (bone: "root-1", skin: 2, shape: Limb(to: (-0.02, 0, -0.2), from_r: 0.03, to_r: 0.012)),
     ],
-    clips: {
-        "idle": (seconds: 2.6, frames: 8, tracks: [
-            (bone: "root-0", of: Turn, waves: [(amount: (0, 14, 0))]),
-            (bone: "root-1", of: Turn, waves: [(amount: (0, 16, 0), phase: 0.4)]),
-        ]),
-    },
     views: 1,
 )

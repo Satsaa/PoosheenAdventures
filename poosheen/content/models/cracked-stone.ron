@@ -1,6 +1,10 @@
 // A standing stone with a crack in it, and light in the crack. The light has been there longer.
 (
     front: 0.6,
+    kinds: 4,
+    dials: [("wide", (0.85, 1.12)), ("high", (0.78, 1.18))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
     skins: [
         (ramp: "slate", grain: Some(Rock(0.28))),
         (ramp: "indigo-glow", glow: 1, bare: true),

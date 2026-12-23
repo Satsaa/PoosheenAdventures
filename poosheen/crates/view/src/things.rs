@@ -4,8 +4,8 @@
 use crate::frame::{Fetch, Fires, Pose, Strip, StripId};
 use crate::scene::{Acts, Body, Once};
 use crate::shade::footing;
-use art::Baker;
-use content::{Content, Model, Ref, Stands, Thing};
+use art::{Baker, Bitmap};
+use content::{Biome, Content, Model, Ref, Stands, Thing};
 use core_::geom::Dir8;
 use core_::{Grown, Placed, Point, Rng};
 use std::collections::{BTreeMap, HashMap};
@@ -19,6 +19,10 @@ const VIEWS: u32 = 8;
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub struct Outfit {
     pub model: Ref<Model>,
+    /// Which of its family.
+    pub member: u8,
+    /// The country whose colors it has, if it has any.
+    pub home: Option<Ref<Biome>>,
     /// Ways to neighbours it reaches out to. Only for models that join.
     pub beside: Vec<Dir8>,
     pub wears: Vec<(String, Ref<Model>)>,
@@ -46,8 +50,8 @@ pub struct Things {
     content: Arc<Content>,
     grown: Vec<Grown>,
     px: i32,
-    /// How wide each model of the content is on the ground and how high, in tiles.
-    footings: Vec<(f32, f32)>,
+    /// How wide each model of the content is on the ground and how high, in tiles, for each of its family.
+    footings: Vec<Vec<(f32, f32)>>,
     /// Beams of light, by model and the ways they go, a bit each by [`Dir8`].
     beams: BTreeMap<(u16, u8), u32>,
     /// Models put together on the way. They are numbered after those of the content.
@@ -84,7 +88,11 @@ impl Things {
         Self {
             grown,
             beams,
-            footings: content.models.iter().map(|m| footing(m.2)).collect(),
+            footings: content
+                .models
+                .iter()
+                .map(|m| m.2.family().map(footing).collect())
+                .collect(),
             content,
             px,
             made: Mutex::new(made),
@@ -109,8 +117,9 @@ impl Things {
 
     /// The same for a model with something on, or with neighbours.
     pub fn dressed(&self, outfit: &Outfit, clip: &str, facing: Dir8) -> StripId {
-        let base = &self.content.models[outfit.model];
-        if outfit.wears.is_empty() && outfit.signs.is_empty() && !base.joins() {
+        let base = self.content.models[outfit.model].member(usize::from(outfit.member));
+        let plain = outfit.member == 0 && outfit.home.is_none();
+        if plain && outfit.wears.is_empty() && outfit.signs.is_empty() && !base.joins() {
             return self.id(outfit.model, clip, facing);
         }
         let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
@@ -122,6 +131,9 @@ impl Things {
                 .map(|s| &self.content.signs[Ref::new(u16::from(*s) % all)])
                 .collect();
             let mut m = base.telling(&signs);
+            if let Some(home) = outfit.home {
+                m = m.at_home(&self.content.biomes[home].dyes);
+            }
             if m.joins() {
                 m = m.joined(&outfit.beside);
             }
@@ -271,24 +283,38 @@ impl Things {
             return Fetch::Never;
         };
         let view = Dir8::ALL[(id.0 % VIEWS) as usize];
-        let frames = Baker::new(model, self.px as u16).strip(name, view);
+        let baked = Baker::new(model, self.px as u16).strip(name, view);
+        // Drawings that are the same share their room on the card, and if all are, one is enough: what moves may be
+        // only its fire.
+        let mut frames: Vec<Arc<Bitmap>> = Vec::with_capacity(baked.len());
+        for b in baked {
+            let known = frames.iter().find(|a| ***a == b).cloned();
+            frames.push(known.unwrap_or_else(|| Arc::new(b)));
+        }
+        let moves = frames.iter().any(|f| !Arc::ptr_eq(f, &frames[0]));
         Fetch::Ready(Strip {
-            rate: frames.len() as f32 / clip.seconds.max(0.01),
-            frames: frames.into_iter().map(Arc::new).collect(),
+            rate: if moves {
+                frames.len() as f32 / clip.seconds.max(0.01)
+            } else {
+                frames.truncate(1);
+                0.0
+            },
+            frames,
         })
     }
 
     /// `beside` says on which sides another of its kind stands.
     pub fn body(&self, placed: &Placed, beside: &[Dir8]) -> Option<Body> {
-        self.body_in(placed, false, beside, Vec::new(), &[], "idle")
+        self.body_in(placed, false, beside, None, Vec::new(), &[], "idle")
     }
 
-    /// The same, wearing something. `walled`: in a doorway, its tile is a wall.
+    /// The same in a country, wearing something. `walled`: in a doorway, its tile is a wall.
     pub fn body_in(
         &self,
         placed: &Placed,
         walled: bool,
         beside: &[Dir8],
+        home: Option<Ref<Biome>>,
         wears: Vec<(String, Ref<Model>)>,
         signs: &[u8],
         clip: &str,
@@ -302,7 +328,12 @@ impl Things {
         let (w, h) = (i32::from(thing.size.0), i32::from(thing.size.1));
         // What is set into a wall stands at its foot, unless it is seen from above and lies on it; everything else in the
         // middle of its tiles.
-        let flat = self.content.models[model].front <= 0.0;
+        let family = &self.content.models[model];
+        let member = Rng::new(placed.seed)
+            .fork("member")
+            .below(family.kin.len() + 1);
+        let shown = family.member(member);
+        let flat = shown.front <= 0.0;
         let on_wall = thing.stands == Stands::Wall && (aside.is_some() || flat);
         let before = walled && placed.facing == Dir8::S;
         let south = if (thing.stands == Stands::Wall || before) && !on_wall {
@@ -318,20 +349,33 @@ impl Things {
         };
         let outfit = Outfit {
             model,
+            member: member as u8,
+            home: home.filter(|h| {
+                let dyes = &self.content.biomes[*h].dyes;
+                let takes = |i: &usize| dyes.iter().any(|(from, _)| *from == shown.skins[*i].ramp);
+                shown.local.iter().any(takes)
+            }),
             beside: beside.to_vec(),
             wears,
-            signs: match self.content.models[model].signs {
+            signs: match shown.signs {
                 Some(_) => signs.to_vec(),
                 None => Vec::new(),
             },
         };
-        let joins = self.content.models[model].joins();
+        let joins = shown.joins();
         // A model seen from straight above that one can walk over is part of the floor.
         let floor = thing.stands == Stands::Floor && !thing.solid;
         let lies = on_wall || floor && flat && !joins;
+        // Whole pixels, and less toward the viewer than aside, as the ground is seen.
+        let astray = {
+            let mut rng = Rng::new(placed.seed).fork("strays");
+            let mut by = |far: f32| (far * px as f32 * (rng.unit() as f32 * 2.0 - 1.0)).round();
+            let (x, y) = (by(thing.strays), by(thing.strays * 0.8));
+            Point::new(x as i32, y as i32)
+        };
         Some(Body {
             strip: self.dressed(&outfit, clip, placed.facing),
-            at: Point::new(w * px / 2, south + up),
+            at: Point::new(w * px / 2 + astray.x, south + up + astray.y),
             up,
             // What is set into a wall shows before it, though both stand on the same line. So does what bars a doorway
             // before its frame.
@@ -353,7 +397,7 @@ impl Things {
                 },
             ),
             casts: {
-                let (r, high) = self.footings[usize::from(model.index)];
+                let (r, high) = self.footings[usize::from(model.index)][member];
                 let low = !(thing.solid || thing.actor.is_some());
                 let none = low || thing.light.is_some() || thing.stands == Stands::Wall;
                 (!none).then_some((r * px as f32, high * px as f32))

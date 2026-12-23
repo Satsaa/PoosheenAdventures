@@ -1,0 +1,8 @@
+(
+    about: "The marsh stands on these.",
+    at: [],
+    only: ["bog"],
+    thick: 0.5,
+    stands: (0.32, 5),
+    of: [("tussock", 6), ("reeds", 3), ("fern", 0.6)],
+)

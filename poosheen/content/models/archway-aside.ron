@@ -21,9 +21,4 @@
         (bone: "ivy", skin: 3, shape: Egg((0.05, 0.04, 0.02)), at: (-0.03, 0.12, 0)),
         (bone: "ivy", skin: 3, shape: Egg((0.05, 0.04, 0.02)), at: (0.05, 0.22, 0)),
     ],
-    clips: {
-        "idle": (seconds: 2, frames: 8, tracks: [
-            (bone: "ivy", of: Turn, waves: [(amount: (0, 0, 12))]),
-        ]),
-    },
 )

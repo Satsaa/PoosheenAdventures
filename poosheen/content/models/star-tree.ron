@@ -1,6 +1,10 @@
 // It keeps what falls into it at night.
 (
     front: 0.5,
+    kinds: 6,
+    dials: [("wide", (0.8, 1.2)), ("high", (0.78, 1.25))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
     skins: [
         (ramp: "midnight", grain: Some(Wood(0.07))),
         (ramp: "indigo-glow", glow: 0.25, grain: Some(Leaves(0.26))),

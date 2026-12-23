@@ -1,0 +1,11 @@
+(
+    name: "Plain folk",
+    about: "One bed, one table, one secret.",
+    weight: 1.6,
+    mess: 0.1,
+    rooms: [
+        ("living", [
+            (what: Things([("flowers", 1)]), at: Corners, many: 0.2),
+        ]),
+    ],
+)

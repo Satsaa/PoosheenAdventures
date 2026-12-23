@@ -655,3 +655,48 @@ fn boats_go_only_where_their_water_does() {
     println!("{seen} boats");
     assert!(seen > 0, "no boat anywhere, so this shows nothing");
 }
+
+#[test]
+fn what_grows_keeps_company() {
+    all(|_, made, wrong| {
+        let (mut hosts, mut kept, mut expected) = (0, 0, 0.0);
+        for a in &made.world.areas[..1] {
+            let mut at: BTreeMap<Point, Vec<u16>> = BTreeMap::new();
+            for t in &a.things {
+                at.entry(t.at).or_default().push(t.thing);
+            }
+            for t in a
+                .things
+                .iter()
+                .filter(|t| CONTENT.grown_of(t.thing).is_none())
+            {
+                let kind = &CONTENT.things[Ref::new(t.thing)];
+                let many: f32 = kind.company.iter().map(|c| c.many).sum();
+                if many < 0.7 {
+                    continue;
+                }
+                let near = kind.company.iter().any(|c| {
+                    let far = i32::from(c.within);
+                    let (w, h) = (i32::from(kind.size.0), i32::from(kind.size.1));
+                    (-far..h + far).any(|y| {
+                        (-far..w + far).any(|x| {
+                            let p = Point::new(t.at.x + x, t.at.y + y);
+                            let there = at.get(&p).filter(|_| (x, y) != (0, 0));
+                            there.is_some_and(|l| {
+                                l.iter().any(|l| c.of.iter().any(|o| o.0.index == *l))
+                            })
+                        })
+                    })
+                });
+                hosts += 1;
+                kept += i32::from(near);
+                // As often as chance has it, if there were always room.
+                expected += 1.0 - f64::from(-many).exp();
+            }
+        }
+        // Some have no room, and not everything lives everywhere.
+        if hosts > 30 && f64::from(kept) < expected * 0.5 {
+            wrong.push(format!("{kept} of {hosts} have company, not {expected:.0}"));
+        }
+    });
+}

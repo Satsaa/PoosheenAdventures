@@ -1,0 +1,8 @@
+(
+    about: "Stones the water has gone over, one at a time.",
+    at: [],
+    only: ["shore", "wet", "grass", "sand"],
+    thick: 0.007,
+    near: [(Water, 8)],
+    of: [("pebbles", 6), ("rock", 0.8)],
+)

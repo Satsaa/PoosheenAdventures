@@ -29,8 +29,9 @@ everything needed to play it must be in it and proven.
    or outline has any other pixel size. Nothing is scaled, rotated or smoothed after baking.
 6. **No curves on the map.** Tiles are squares cut by diagonals ([`Tri`]). Rivers, coasts, walls, borders,
    roads: along tile sides or tile diagonals. Widths are whole tiles.
-7. **Everything moves.** Every model has an idle that visibly changes pixels. Trees sway, water flows,
-   chests glint, torches flicker.
+7. **What has a reason moves.** Plants sway, cloth and what hangs swings, water flows, flames flicker, machines
+   turn, magic breathes, what lives never stands quite still. Pots, crates, rocks, furniture, signs and fences
+   stand still: their models simply have no idle, and are one drawing.
 8. **No faking.** Verify by what the output is, in tests over many seeds *and* by looking at pictures.
    A passing test of a wrong idea is worth nothing. If something is not good enough, say so.
 9. **Same seed, same world**, on every machine and any number of threads: `Rng::fork/at/nth`, `libm`
@@ -74,6 +75,13 @@ strong silhouettes, few and saturated colors per ramp, deep purple shadows, brig
 earned by what is there (outline, overlap, seam, fold) and stay unbroken; small faces stay readable at
 16 px. Light is live: each pixel has a normal, height and shine; light is banded, never a smooth
 gradient. Point lights and cast shadows can each be switched off.
+
+No two trees are twins. A model file with `kinds: 8` is a family of eight: every measure in it may be a formula
+(`"tall * roll(0.4, 1, 2)"`), `dials` are measures spread evenly over the family, `lets` are names for formulas,
+`times` and `when` repeat or leave out bones, parts and marks, `flip` mirrors. `roll(a, b, k)` is chance per
+member and per repeat, `lot(j, k)` chance shared by the member. A thing picks its member by its seed. Keep to
+what changes the outline: count, height, lean, what is broken off. `local` skins take the `dyes` of the biome.
+`cargo run -p pa_art --example art-sheet -- out --family --only pine,rock` shows whole families.
 
 The world is half dark and a little twisted: eerie, melancholic, beautiful, never gory. Poosheens, their
 people and their homes are the exception: round, warm and lit. Everything else has a dark or crooked note,
@@ -239,11 +247,23 @@ scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is 
   What `lives` at `"sky"` is found there only.
 - **What grows** has a `habitat`: warmth, wetness and tags of the ground. It thins out over a while beyond these, and
   biomes mix near their borders.
+- **Nothing stands alone or in line.** `strays` is how far a thing may stand from the middle of its tile, and its
+  `company` what grows or lies around it: ferns under a tree, splinters round a boulder. A biome's `dyes` give plants
+  and stones its colors: one rock is red in the badlands and snowed on in the mountains.
 - **Heights nothing came of** go back into the ground around them (`flatten`).
 - **The first view** is chosen last: `World::sight` is a tile and a size in tiles that shows well on a small screen, and
   the hero stands at `World::start`.
 - **A place** is a file in `places`; its `found` says as what (`first`, `key`, `end`, `secret`, `reward`, `home`) and in
   which country the plan may choose it.
+- **What sets a town apart** is a file in `characters`: gardeners, lamplighters, a crooked place. It adds ways to build,
+  plots, squares, uses and dressings of its own (`dress`) to the kind of settlement it is drawn for, and its tags become
+  words of the town, which dressings, `households` and `themes` can ask for.
+- **A way to build** is a file in `shells`. Roofs have a line (`lines`: `Straight`, `Broken`, `Hat`, `Round`), may `sag`, have
+  `dormers` and `patches`; walls have `climbers`. A shell with `plans` of its own gets those footprints whatever it is for.
+- **Who lives in a home** is a file in `households`: what they have, by what a room serves, and how much of it lies about
+  (`mess`). It is drawn by the use of the house, its town and the country.
+- **A set piece** is a file in `setpieces`: a drawing of things that belong together, for rooms that serve certain words. It is
+  put down whole, where it shuts nobody's way, or not at all, and not twice in a place if there is another.
 - **A scene** is a file in `scenes`: a drawing in letters, a key to them, how `often` and where. What grows by itself is
   a file in `growths`.
 

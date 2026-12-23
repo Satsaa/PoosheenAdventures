@@ -1,0 +1,18 @@
+(
+    name: "War council",
+    about: "They moved the little figures until the door came in.",
+    serves: ["room", "passage", "treasure", "key", "switch", "lookout"],
+    only: ["castle", "tower"],
+    place: Head,
+    lay: [
+        "n...n",
+        ".ccc.",
+        "ctttc",
+        ".ccc.",
+    ],
+    key: {
+        'n': Things([("banner", 1), ("torn-banner", 1)]),
+        'c': Things([("chair", 1)]),
+        't': Things([("table", 1)]),
+    },
+)

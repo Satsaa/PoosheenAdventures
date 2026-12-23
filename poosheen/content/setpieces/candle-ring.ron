@@ -1,0 +1,18 @@
+(
+    name: "Ring of candles",
+    about: "Lit an hour ago at most.",
+    serves: ["room", "passage", "treasure", "key", "switch", "lookout", "start"],
+    at: [(at: "grave", weight: 3), (at: "magic", weight: 2), (at: "home", weight: 0)],
+    weight: 0.7,
+    lay: [
+        " .w. ",
+        ".w.w.",
+        "w.a.w",
+        ".w.w.",
+        " .w. ",
+    ],
+    key: {
+        'w': Things([("wax-candles", 1)]),
+        'a': Accent,
+    },
+)
