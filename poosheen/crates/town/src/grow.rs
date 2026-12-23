@@ -299,7 +299,13 @@ fn grow(
     w.sum();
     w.walk();
     w.fields();
-    let (paint, leaps, ways, gates) = finish(&w);
+    let (mut paint, leaps, ways, gates) = finish(&w);
+    let below = w.soil.len() + w.paths.len();
+    if let Some(m) = paint.get(below).map(|p| p.2) {
+        // Under the streets, like all paths.
+        let late = w.join(&paint[below..]);
+        paint.splice(below..below, late.into_iter().map(|p| (p, 15, m)));
+    }
     w.dress(&gates);
     let crossings = leaps
         .iter()
