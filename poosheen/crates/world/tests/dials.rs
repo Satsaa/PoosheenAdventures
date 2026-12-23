@@ -101,6 +101,12 @@ fn danger_is_felt_in_dungeons_too() {
         (all.len(), all.iter().sum::<f32>() / all.len().max(1) as f32)
     };
     let (calm, usual, deadly) = (strong(0.5), strong(1.0), strong(1.5));
-    assert!(calm.0 < usual.0 && usual.0 < deadly.0, "{calm:?} {usual:?} {deadly:?}");
-    assert!(calm.1 < usual.1 && usual.1 < deadly.1, "{calm:?} {usual:?} {deadly:?}");
+    assert!(
+        calm.0 < usual.0 && usual.0 < deadly.0,
+        "{calm:?} {usual:?} {deadly:?}"
+    );
+    assert!(
+        calm.1 < usual.1 && usual.1 < deadly.1,
+        "{calm:?} {usual:?} {deadly:?}"
+    );
 }

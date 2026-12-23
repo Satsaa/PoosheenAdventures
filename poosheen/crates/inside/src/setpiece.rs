@@ -113,9 +113,8 @@ fn lay(w: &mut Work, n: NodeId, s: &Setpiece, rng: &mut Rng) -> bool {
         }
     }
     let kind = |c: char| kinds.iter().find(|k| k.0 == c).map(|k| k.1);
-    let on_wall = |b: &Tiled| {
-        kind(b.letter).is_some_and(|t| w.content.things[t].stands == Stands::Wall)
-    };
+    let on_wall =
+        |b: &Tiled| kind(b.letter).is_some_and(|t| w.content.things[t].stands == Stands::Wall);
     // The row that lies by the wall: the second when the first is in it.
     let head = i32::from(bits.iter().any(|b| b.at.1 == 0 && on_wall(b)));
     let room = &w.rooms[&n];
