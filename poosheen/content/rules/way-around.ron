@@ -1,0 +1,8 @@
+(
+    name: "Way around",
+    about: "Where one room has followed the other for too long, there are two ways on.",
+    tags: ["grows", "branches"],
+    find: [Place("a", []), Row("a", 4), Way(way: "way", from: "a", to: "b", open: true)],
+    weight: 1.5,
+    then: [Add("other", ["room"]), Join(from: "a", to: "other"), Join(from: "other", to: "b")],
+)

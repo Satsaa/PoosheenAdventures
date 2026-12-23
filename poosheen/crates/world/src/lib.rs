@@ -388,6 +388,7 @@ fn survey<'c>(mut fields: Vec<Field>, content: &'c Content, rng: Rng) -> Plan<'c
         only: None,
         dead: BTreeSet::new(),
         far: std::sync::OnceLock::new(),
+        docks: std::sync::OnceLock::new(),
         fields,
         zones,
         necks,
@@ -521,6 +522,8 @@ fn treats(content: &Content, words: &[String]) -> Vec<(Ref<Thing>, f64)> {
 
 /// Small places off the way: some easily missed, some in plain sight behind what only later finds open.
 fn secrets(plan: &mut Plan) {
+    /// How many are shut until one has what opens them.
+    const BARRED: f64 = 0.65;
     let mut rng = plan.rng.fork("secrets");
     let content = plan.content;
     for z in 0..plan.zones.len() as u32 {
@@ -546,11 +549,21 @@ fn secrets(plan: &mut Plan) {
             let Some(mut s) = plan.site(z, place, role, &mut rng) else {
                 continue;
             };
+            // Whatever was found is to be of use again, and what has been so least, most of all.
             let keys: Vec<_> = plan.keys.iter().map(|k| k.0).collect();
-            if rng.chance(0.75)
-                && let Some(a) = rng.pick(&keys)
+            let wants = keys.iter().map(|a| {
+                if plan.locks(*a) {
+                    let w = plan.wanting(&[*a]);
+                    w * w
+                } else {
+                    0.0
+                }
+            });
+            let wants: Vec<f64> = wants.collect();
+            if rng.chance(BARRED)
+                && let Some(i) = rng.weighted(wants)
             {
-                plan.bar_door(&mut s, *a, &mut rng);
+                plan.bar_door(&mut s, keys[i], &mut rng);
             }
             let holds = rng
                 .weighted(treats.iter().map(|t| t.1))

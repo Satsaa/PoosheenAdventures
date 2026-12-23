@@ -1,0 +1,43 @@
+// A round shaft full to the brim with dark water, laid stones around it. Now and then air comes up.
+(
+    front: 0.2,
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.2))),
+        (ramp: "deep_water", shine: 0.9, polish: 0.7),
+        (ramp: "moss"),
+        (ramp: "glass", glow: 0.7, bare: true),
+        (ramp: "water", shine: 0.8, polish: 0.5),
+    ],
+    bones: [
+        (name: "ring", at: (0.05, 0.03, 0.09)),
+        (name: "bubble", at: (-0.09, 0.06, 0.09), swell: (-0.6, -0.6, -0.6)),
+        (name: "weed", at: (0.3, -0.2, 0.1)),
+    ],
+    parts: [
+        (skin: 1, shape: Drum(r: 0.38, half: 0.03, round: 0), at: (0, 0, 0.05)),
+        (skin: 0, shape: Box((0.17, 0.09, 0.09), 0.05), at: (0, -0.39, 0.09)),
+        (skin: 0, shape: Box((0.15, 0.09, 0.08), 0.05), at: (-0.29, -0.28, 0.08), turn: (0, 0, 44)),
+        (skin: 0, shape: Box((0.15, 0.09, 0.1), 0.05), at: (0.3, -0.27, 0.09), turn: (0, 0, -42)),
+        (skin: 0, shape: Box((0.08, 0.15, 0.08), 0.05), at: (-0.41, 0.01, 0.07)),
+        (skin: 0, shape: Box((0.08, 0.14, 0.07), 0.05), at: (0.42, 0.04, 0.07), turn: (0, 0, -5)),
+        (skin: 0, shape: Box((0.14, 0.08, 0.06), 0.04), at: (-0.28, 0.32, 0.06), turn: (0, 0, -40)),
+        (skin: 0, shape: Box((0.14, 0.08, 0.07), 0.04), at: (0.27, 0.34, 0.06), turn: (0, 0, 38)),
+        (skin: 0, shape: Box((0.13, 0.07, 0.05), 0.04), at: (0, 0.42, 0.05)),
+        (bone: "ring", skin: 4, shape: Ring(r: 0.16, tube: 0.014)),
+        (bone: "bubble", skin: 3, shape: Ball(0.05)),
+        (bone: "weed", skin: 2, shape: Blade(half: 0.045, length: 0.22, thick: 0.03, bend: 0.08), turn: (0, -26, 0)),
+        (bone: "weed", skin: 2, shape: Blade(half: 0.045, length: 0.18, thick: 0.03, bend: 0.06), turn: (0, 14, 0)),
+    ],
+    marks: [
+        (skin: 2, shape: Egg((0.1, 0.08, 0.05)), at: (-0.05, -0.39, 0.18)),
+        (skin: 2, shape: Egg((0.07, 0.08, 0.05)), at: (-0.4, 0.04, 0.14)),
+    ],
+    clips: {
+        "idle": (seconds: 3.2, frames: 16, tracks: [
+            (bone: "ring", of: Swell, waves: [(amount: (0.45, 0.45, 0))]),
+            (bone: "bubble", of: Swell, keys: [(0, (0, 0, 0)), (0.3, (0, 0, 0)), (0.5, (0.7, 0.7, 0.7)), (0.62, (0, 0, 0))]),
+            (bone: "weed", of: Turn, waves: [(amount: (0, 7, 0))]),
+        ]),
+    },
+    views: 1,
+)

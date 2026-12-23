@@ -146,6 +146,37 @@ fn no_dead_end_is_empty() {
     });
 }
 
+/// What is found in a place is asked for there too, if anything in a place can ask for it.
+#[test]
+fn a_find_is_of_use_where_it_lies() {
+    use graph::plan::Bar;
+    let sums = std::sync::Mutex::new((0, 0));
+    each(0..core_::trials(30), |_, _, brief, x| {
+        let grants = |t: &Ref<content::Thing>| {
+            let item = CONTENT.things[*t].item.as_ref();
+            item.map_or(Vec::new(), |i| i.grants.clone())
+        };
+        let new: Vec<_> = brief.holds.iter().flat_map(grants).collect();
+        let gate = |a| {
+            let needs = content::Need::Can(a);
+            let mut all = CONTENT.things.iter().map(|t| t.2);
+            all.any(|t| t.solid && t.gate.as_ref().is_some_and(|g| g.needs == needs))
+        };
+        if !new.iter().any(|a| !brief.have.contains(a) && gate(*a)) {
+            return;
+        }
+        let asked = x.ways.iter().any(|w| match &w.bar {
+            Bar::Can(a) => new.contains(a),
+            _ => false,
+        });
+        let mut s = sums.lock().expect("no panic");
+        *s = (s.0 + 1, s.1 + i32::from(asked));
+    });
+    let (all, asked) = sums.into_inner().expect("no panic");
+    println!("{asked} of {all}");
+    assert!(all > 0 && asked * 10 >= all * 8, "only {asked} of {all}");
+}
+
 #[test]
 fn the_same_seed_gives_the_same_place() {
     for name in briefs::ALL {

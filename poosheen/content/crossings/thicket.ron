@@ -6,6 +6,6 @@
     weight: 2,
     lay: [
         Fill([("twisted-tree", 3), ("thorn-bush", 1)]),
-        Bar([("bramble", 3), ("heavy-stone", 0.7), ("ear-stone", 0.5)]),
+        Bar([("bramble", 3), ("heavy-stone", 0.7), ("ear-stone", 0.5), ("hung-gate", 0.7)]),
     ],
 )

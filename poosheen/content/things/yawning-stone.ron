@@ -1,0 +1,8 @@
+(
+    name: "Yawning stone",
+    about: "Steps aside for whoever throws it something to chew on. It is not choosy.",
+    tags: ["stone"],
+    models: [("yawning-stone", 1)],
+    solid: true,
+    gate: (needs: Can("throw")),
+)

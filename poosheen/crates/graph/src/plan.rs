@@ -10,7 +10,7 @@ use content::{Ability, By, Content, Do, Find, Hour, Need, Ref, Sense, Thing, Use
 use core_::Rng;
 use core_::wire::Wire;
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Site {
@@ -474,6 +474,41 @@ fn only_secret(plan: &Plan, n: NodeId) -> bool {
     d[n.0 as usize] == u32::MAX
 }
 
+/// By the number of each place that lies between two others: how many are in a row there with nothing branching off.
+/// 0 for all others. The start is where one chooses to go in, so it is part of no row.
+pub fn rows(plan: &Plan) -> Vec<u32> {
+    let mut beside: BTreeMap<NodeId, Vec<NodeId>> =
+        plan.nodes().map(|(n, _)| (n, Vec::new())).collect();
+    for (_, e) in plan.edges().filter(|(_, e)| !e.data.sight) {
+        for (a, b) in [(e.from, e.to), (e.to, e.from)] {
+            if let Some(of) = beside.get_mut(&a).filter(|of| a != b && !of.contains(&b)) {
+                of.push(b);
+            }
+        }
+    }
+    let start = plan.nodes().find(|(_, s)| s.start).map(|(n, _)| n);
+    let thin = |n: &NodeId| beside[n].len() <= 2 && Some(*n) != start;
+    let mut out = vec![0; beside.keys().last().map_or(0, |n| n.0 as usize + 1)];
+    let mut seen = BTreeSet::new();
+    for n in beside.keys().filter(|n| thin(n)) {
+        if !seen.insert(*n) {
+            continue;
+        }
+        let mut row = vec![*n];
+        let mut i = 0;
+        while let Some(at) = row.get(i) {
+            let next = beside[at].iter().filter(|m| thin(m) && seen.insert(**m));
+            let next: Vec<NodeId> = next.copied().collect();
+            row.extend(next);
+            i += 1;
+        }
+        for m in row.iter().filter(|m| beside[m].len() == 2) {
+            out[m.0 as usize] = row.len() as u32;
+        }
+    }
+    out
+}
+
 /// What a rule from a file looks at, worked out once for all its matches.
 #[derive(Default)]
 struct View {
@@ -481,6 +516,7 @@ struct View {
     deepest: f64,
     hurdles: f64,
     near: BTreeMap<String, Vec<u32>>,
+    rows: Vec<u32>,
 }
 
 /// A rule of `content/rules` at work.
@@ -547,6 +583,11 @@ impl<'c> DataRule<'c> {
             deepest: f64::from(deepest.unwrap_or(0).max(1)),
             hurdles: barred / f64::max(all, 1.0),
             near,
+            rows: if self.rule.find.iter().any(|f| matches!(f, Find::Row(..))) {
+                rows(plan)
+            } else {
+                Vec::new()
+            },
         }
     }
 
@@ -630,6 +671,12 @@ impl<'c> DataRule<'c> {
                 if let (Some(a), Some(b)) = (nodes[slot(a)], nodes[slot(b)])
                     && plan.distances(a, |e| !e.data.sight)[b.0 as usize] >= *least
                 {
+                    self.bind(plan, i + 1, nodes, edges, out);
+                }
+            }
+            Find::Row(p, least) => {
+                let long = |n: NodeId| self.view.borrow().rows[n.0 as usize] >= *least;
+                if nodes[slot(p)].is_some_and(long) {
                     self.bind(plan, i + 1, nodes, edges, out);
                 }
             }
@@ -1069,6 +1116,38 @@ mod tests {
         for seed in 0..40 {
             let text = |s| describe(&grown(&content, s).0, &content);
             assert_eq!(text(seed), text(seed));
+        }
+    }
+
+    #[test]
+    fn long_rows_are_known_and_can_be_broken_up() {
+        let content = Content::embedded().unwrap();
+        let row = || {
+            let mut plan = super::seed();
+            let first: Vec<EdgeId> = plan.edges().map(|e| e.0).collect();
+            first.into_iter().for_each(|e| plan.cut(e));
+            let (mut at, goal) = (NodeId(0), NodeId(1));
+            for _ in 0..5 {
+                let n = plan.add(Site::default());
+                plan.join(at, n, Path::default());
+                at = n;
+            }
+            plan.join(at, goal, Path::default());
+            plan
+        };
+        let known = rows(&row());
+        // The last one is part of the row, but nothing is to branch off from an end.
+        assert_eq!((known[0], known[1], known[2]), (0, 0, 6));
+        let of = content.rules.iter().map(|r| r.2);
+        let of = of.filter(|r| r.tags.iter().any(|t| t.0 == "branches"));
+        let rules: Vec<DataRule> = of.map(DataRule::new).collect();
+        let rules: Vec<&dyn Rule<Site, Path, Story>> = rules.iter().map(|r| r as _).collect();
+        for seed in 0..20 {
+            let mut plan = row();
+            let mut story = Story::new(&content);
+            grammar::finish(&mut plan, &rules, &mut story, &Rng::new(seed));
+            assert!(rows(&plan).iter().all(|n| *n < 4), "seed {seed}");
+            assert_eq!(flaws(&plan, &story), Vec::<String>::new(), "seed {seed}");
         }
     }
 

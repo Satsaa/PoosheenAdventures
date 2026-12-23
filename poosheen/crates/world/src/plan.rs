@@ -11,7 +11,9 @@
 use crate::build::apart;
 use crate::field::{Between, Field, Gap, NONE, Neck, Zone, asks, ends};
 use crate::slant;
-use content::{Ability, Content, Crossing, Front, Lay, Over, Place, Ref, Thing, Why, weigh};
+use content::{
+    Ability, Content, Crossing, Front, Lay, Over, Place, Ref, Stands, Thing, Why, weigh,
+};
 use core_::{Dir8, Placed, Point, Rng};
 use graph::solve::{Bits, Got, Lock, Problem, Solution, Solver};
 use pact::Use;
@@ -163,6 +165,8 @@ pub struct Plan<'c> {
     pub(crate) dead: BTreeSet<(u16, u32, u32, u16)>,
     /// See [`Plan::far_pairs`]; worked out when first asked for.
     pub(crate) far: std::sync::OnceLock<Vec<(u32, u32, f32)>>,
+    /// See [`Plan::docks`]; worked out when first asked for.
+    pub(crate) docks: std::sync::OnceLock<Vec<BTreeSet<(usize, u32)>>>,
 }
 
 /// A field and a tile of it, twice, and what it takes.
@@ -355,11 +359,12 @@ impl<'c> Plan<'c> {
         // Also in a small land there is something to look for.
         let wished = (whole / STAGE).max(2.0) as u16;
         let mut have: Vec<Can> = Vec::new();
+        // What the last find lets one do: some do more than one thing.
+        let mut key: Vec<Can> = Vec::new();
         let mut before = vec![false; self.zones.len()];
         let mut stage = 0;
         loop {
             let mut rng = self.rng.fork("stage").nth(u64::from(stage));
-            let key = have.last().copied();
             let budget = STAGE * rng.range(0.6, 1.4) * if stage == 0 { 0.6 } else { 1.0 };
             let mut used = false;
             loop {
@@ -367,13 +372,13 @@ impl<'c> Plan<'c> {
                 self.way_back(&have, &seen, &mut rng);
                 let fresh: Vec<bool> = seen.iter().zip(&before).map(|(s, b)| *s && !b).collect();
                 let left = budget - self.area_of(&fresh);
-                if left <= 0.0 && (used || key.is_none()) {
+                if left <= 0.0 && (used || key.is_empty()) {
                     break;
                 }
-                let Some(o) = self.widen(&have, key, &seen, left, !used, &mut rng) else {
+                let Some(o) = self.widen(&have, &key, &seen, left, !used, &mut rng) else {
                     break;
                 };
-                used |= key.is_some_and(|k| self.ways[o].needs.contains(&k));
+                used |= key.iter().any(|k| self.ways[o].needs.contains(k));
             }
             let seen = self.reach(&have);
             for (z, s) in seen.iter().enumerate() {
@@ -387,18 +392,20 @@ impl<'c> Plan<'c> {
             let next = self.next_key(&have, &seen, stage + 1 < wished, &mut rng);
             let holds = next.map(|a| self.item_for(a, &mut rng));
             // The last find has to be used for something, if only to get at the next.
-            let bar = key.filter(|_| !used);
+            let bar = self.lock_of(&key).filter(|_| !used);
             let hidden = self.hide(holds.flatten(), stage, bar, &before, &seen, &mut rng);
             self.stages = stage + 1;
-            let (Some(a), Some(Some(t)), true) = (next, holds, hidden) else {
+            let (Some(_), Some(Some(t)), true) = (next, holds, hidden) else {
                 if next.is_some() {
                     // Nowhere to hide it: the way ends here.
                     self.hide(None, stage, None, &vec![false; seen.len()], &seen, &mut rng);
                 }
                 return Some(());
             };
-            self.keys.push((a, t));
-            have.push(a);
+            let grants = self.content.things[t].item.iter().flat_map(|i| &i.grants);
+            key = grants.copied().filter(|a| !have.contains(a)).collect();
+            self.keys.extend(key.iter().map(|a| (*a, t)));
+            have.extend(&key);
             before = seen;
             stage += 1;
         }
@@ -571,10 +578,24 @@ impl<'c> Plan<'c> {
                         });
                     }
                 };
+                // What goes by water needs the same water on both sides.
+                let afloat = c.lay.iter().any(|l| match l {
+                    Lay::Ends(t, lead) => {
+                        lead.is_some() && self.content.things[*t].stands == Stands::Liquid
+                    }
+                    _ => false,
+                });
+                let docks = |a: u32, b: u32| {
+                    let of = self.docks();
+                    !of[a as usize].is_disjoint(&of[b as usize])
+                };
                 match c.over {
                     Over::Apart(least, most) => {
                         for (a, b, far) in self.far_pairs() {
-                            if (least..=most).contains(far) && pairs(*a, *b) {
+                            if (least..=most).contains(far)
+                                && pairs(*a, *b)
+                                && (!afloat || docks(*a, *b))
+                            {
                                 add(*a, *b, 0.12);
                             }
                         }
@@ -638,6 +659,25 @@ impl<'c> Plan<'c> {
         }
     }
 
+    /// For each zone the waters a dock could be built out into from it, if nothing else stood there.
+    fn docks(&self) -> &[BTreeSet<(usize, u32)>] {
+        self.docks.get_or_init(|| {
+            let mut out = vec![BTreeSet::new(); self.zones.len()];
+            for (k, f) in self.fields.iter().enumerate().filter(|f| !f.1.sky) {
+                let waters = crate::field::bodies(&f.area);
+                for (z, zone) in self.zones.iter().enumerate().filter(|z| z.1.field == k) {
+                    // Only what lies at an edge can lie by the water.
+                    for p in zone.tiles.iter().filter(|p| f.room_at(**p) <= 1) {
+                        if let Some(d) = f.dock(*p, |_| true) {
+                            out[z].insert((k, waters[f.area.index(p.step(d))]));
+                        }
+                    }
+                }
+            }
+            out
+        })
+    }
+
     /// For each pair of large zones how far they are apart.
     fn far_pairs(&self) -> &[(u32, u32, f32)] {
         self.far.get_or_init(|| self.measure())
@@ -674,7 +714,7 @@ impl<'c> Plan<'c> {
     fn widen(
         &mut self,
         have: &[Can],
-        key: Option<Can>,
+        key: &[Can],
         seen: &[bool],
         left: f64,
         teach: bool,
@@ -682,7 +722,7 @@ impl<'c> Plan<'c> {
     ) -> Option<usize> {
         let sure = self.judge().sure;
         let after = |z: u32| {
-            key.is_none_or(|k| {
+            key.first().is_none_or(|k| {
                 sure[z as usize]
                     .as_ref()
                     .is_some_and(|s| s.has(u32::from(k.index)))
@@ -699,7 +739,7 @@ impl<'c> Plan<'c> {
             }
             let bar = o.bar;
             let needs = asks(self.content, &self.content.crossings[o.kind].lay, bar);
-            let new = key.is_some_and(|k| needs.contains(&k));
+            let new = key.iter().any(|k| needs.contains(k));
             // From ground that was open before, only the newest find opens anything, or it would have been
             // open before as well.
             if !new && !after(o.from) {
@@ -749,6 +789,12 @@ impl<'c> Plan<'c> {
         if !left && !more {
             return None;
         }
+        // Stages there still is ground for.
+        let ahead = (self.zones.iter().zip(seen))
+            .filter(|(z, s)| !**s && z.tiles.len() >= LEDGE)
+            .map(|(z, _)| z.tiles.len() as f64)
+            .sum::<f64>()
+            / STAGE;
         let mut weights = Vec::new();
         for (a, _, _) in self.content.abilities.iter() {
             let grants = |t: &Thing| t.item.as_ref().is_some_and(|i| i.grants.contains(&a));
@@ -779,17 +825,20 @@ impl<'c> Plan<'c> {
                 .any(|(t, _)| asks(self.content, &[], Some(*t)).contains(&a));
             let opens = beyond.len() as f64;
             let useful = if left {
-                opens.min(3.0) / 3.0 + if leak > 0.02 { 0.6 } else { 0.0 }
+                opens.min(3.0) / 3.0 + if leak > 0.02 { 1.0 } else { 0.0 }
             } else {
                 f64::from(u8::from(gates))
             };
-            // What opens half the world at once is better found late.
+            // What opens half the world at once is better found late: the more lies ahead, the worse it would be.
             let flood = if leak > 1.6 {
-                libm::pow(1.6 / leak, 2.0)
+                libm::pow(1.6 / leak, (1.0 + ahead / 2.5).min(4.0))
             } else {
                 1.0
             };
-            weights.push(useful * flood);
+            // Whatever comes with others has the chances of all these.
+            let with = self.content.things.iter().filter(|t| grants(t.2));
+            let with = with.map(|t| t.2.item.as_ref().map_or(1, |i| i.grants.len()));
+            weights.push(useful * flood / with.min().unwrap_or(1) as f64);
         }
         rng.weighted(weights).map(|i| Ref::new(i as u16))
     }
@@ -843,11 +892,12 @@ impl<'c> Plan<'c> {
         let end = role == "end";
         // What a door asks for is what makes a place late. The ground it stands on may have been open since the first
         // day: one has gone by it many a time, and wondered.
-        let last = self
-            .keys
-            .last()
+        let found = self.keys.last().map(|k| k.1);
+        let last: Vec<Can> = (self.keys.iter().rev())
+            .take_while(|k| end && Some(k.1) == found)
             .map(|k| k.0)
-            .filter(|a| end && self.locks(*a));
+            .collect();
+        let last = self.lock_of(&last);
         let mut zones: Vec<(u32, f64)> = (0..self.zones.len() as u32)
             .filter(|z| seen[*z as usize] && self.size(*z) >= 40)
             .map(|z| {
@@ -909,8 +959,27 @@ impl<'c> Plan<'c> {
         false
     }
 
+    /// The first of these that a door can be shut with.
+    fn lock_of(&self, of: &[Can]) -> Option<Can> {
+        of.iter().copied().find(|a| self.locks(*a))
+    }
+
+    /// How many ways and doors ask for an ability so far, but for those the land itself has.
+    pub fn asked(&self, a: Can) -> usize {
+        let ways = self.ways.iter().filter(|w| w.built.is_some());
+        let doors = self.delves.iter().flat_map(|d| &d.sites);
+        ways.filter(|w| w.needs.contains(&a)).count()
+            + doors.filter(|s| s.needs.contains(&a)).count()
+    }
+
+    /// How welcome one more way or door is that asks for these: the less they are asked for, the more.
+    pub fn wanting(&self, needs: &[Can]) -> f64 {
+        let least = needs.iter().map(|a| self.asked(*a)).min();
+        least.map_or(1.0, |n| 6.0 / (1.0 + n as f64))
+    }
+
     /// Whether anything keeps a door shut that only this opens.
-    fn locks(&self, a: Can) -> bool {
+    pub fn locks(&self, a: Can) -> bool {
         let gates = self.gates();
         let mut gates = gates.iter();
         gates.any(|(t, _)| asks(self.content, &[], Some(*t)) == [a])
@@ -1353,6 +1422,7 @@ impl<'c> Plan<'c> {
                 };
                 let open = needs.is_empty() && !one_way;
                 o.weight *= saves[&(o.from.min(o.to), o.from.max(o.to))]
+                    * libm::sqrt(self.wanting(&needs).max(1.0))
                     * if one_way {
                         2.0
                     } else if open {
@@ -1372,18 +1442,22 @@ impl<'c> Plan<'c> {
         self.content.things[t].tags.iter().any(|t| t.0 == "one-way")
     }
 
-    /// Ways to ledges that nothing leads to yet, for what may lie there. Gives those that can be got to.
+    /// Ways to ledges that nothing leads to yet, for what may lie there, and to larger ground that was left over: with
+    /// everything in hand there may be one now. Gives those that can be got to.
     pub fn ledges(&mut self) -> Vec<u32> {
+        /// How many of them something comes of.
+        const OFTEN: f64 = 0.75;
         let have: Vec<Can> = self.keys.iter().map(|k| k.0).collect();
         let mut rng = self.rng.fork("ledges");
         let mut out = Vec::new();
         for z in 0..self.zones.len() as u32 {
-            if !(9..LEDGE).contains(&self.size(z)) {
+            let large = self.size(z) >= LEDGE;
+            if self.size(z) < 9 || large && self.stage[z as usize].is_some() {
                 continue;
             }
             let seen = self.reach(&have);
             if !seen[z as usize] {
-                if !rng.chance(0.55) {
+                if !large && !rng.chance(OFTEN) {
                     continue;
                 }
                 let mut all = self.options(&have, Purpose::Reward, |a, b| {
@@ -1394,10 +1468,14 @@ impl<'c> Plan<'c> {
                         std::mem::swap(&mut o.from, &mut o.to);
                     }
                     let c = &self.content.crossings[o.kind];
-                    let easy = asks(self.content, &c.lay, o.bar).is_empty();
-                    o.weight *= if easy { 0.3 } else { 1.0 };
+                    let needs = asks(self.content, &c.lay, o.bar);
+                    o.weight *= if needs.is_empty() {
+                        0.3
+                    } else {
+                        self.wanting(&needs)
+                    };
                     let near = !matches!(c.over, Over::Apart(..) | Over::Sky);
-                    near && !o.bar.is_some_and(|b| self.one_way(b))
+                    (near || large) && !o.bar.is_some_and(|b| self.one_way(b))
                 });
                 if self.build_one(all, Purpose::Reward, &mut rng).is_none() {
                     continue;

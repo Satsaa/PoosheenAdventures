@@ -1,0 +1,7 @@
+(
+    name: "Drowned well",
+    about: "Light comes up from very far below. It is daylight.",
+    tags: ["water", "stone"],
+    models: [("drowned-well", 1)],
+    gate: (needs: Can("dive"), stays: false),
+)

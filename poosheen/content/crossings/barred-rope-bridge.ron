@@ -5,6 +5,6 @@
     weight: 1.5,
     lay: [
         Span("rope-bridge", (1, 1)),
-        Bar([("wind-grille", 2), ("bramble", 1), ("ear-stone", 1), ("heavy-stone", 1), ("phantom-wall", 1)]),
+        Bar([("wind-grille", 2), ("bramble", 1), ("ear-stone", 1), ("heavy-stone", 1), ("phantom-wall", 1), ("hung-gate", 1.5), ("yawning-stone", 0.5)]),
     ],
 )

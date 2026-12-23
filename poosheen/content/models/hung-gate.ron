@@ -1,0 +1,38 @@
+// A slab that hangs in a frame by one cord. Where the cord is knotted, high up, a small gold disc swings.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "timber", grain: Some(Planks(0.2))),
+        (ramp: "stone", grain: Some(Rock(0.24))),
+        (ramp: "iron", shine: 0.7, polish: 0.4),
+        (ramp: "gold", shine: 0.9, polish: 0.6),
+        (ramp: "rope"),
+        (ramp: "soot"),
+    ],
+    bones: [
+        (name: "disc", at: (0, 0.2, 1.16)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.065, 0.12, 0.62), 0.02), at: (0.42, 0, 0.62), mirror: true),
+        (skin: 0, shape: Box((0.49, 0.1, 0.055), 0.02), at: (0, 0, 1.2)),
+        (skin: 2, shape: Box((0.075, 0.13, 0.03), 0.01), at: (0.42, 0, 1.1), mirror: true),
+        (skin: 1, shape: Box((0.35, 0.08, 0.38), 0.03), at: (0, 0, 0.4)),
+        (skin: 2, shape: Box((0.36, 0.1, 0.035), 0.01), at: (0, 0, 0.68)),
+        (skin: 4, shape: Limb(to: (0.12, 0, 0.42), from_r: 0.02, to_r: 0.02), at: (-0.24, 0.05, 0.76)),
+        (skin: 4, shape: Limb(to: (-0.12, 0, 0.42), from_r: 0.02, to_r: 0.02), at: (0.24, 0.05, 0.76)),
+        (bone: "disc", skin: 4, shape: Limb(to: (0, 0, -0.1), from_r: 0.016, to_r: 0.016)),
+        (bone: "disc", skin: 3, shape: Drum(r: 0.12, half: 0.025, round: 0.01), at: (0, 0, -0.2), turn: (90, 0, 0)),
+    ],
+    marks: [
+        (bone: "disc", skin: 5, shape: Ring(r: 0.06, tube: 0.014), at: (0, 0.03, -0.2), turn: (90, 0, 0), keep: true),
+        // Nicks of stones that missed.
+        (skin: 5, shape: Box((0.03, 0.06, 0.012), 0), at: (-0.14, 0.08, 0.5), turn: (0, 30, 0)),
+        (skin: 5, shape: Box((0.025, 0.06, 0.012), 0), at: (0.17, 0.08, 0.34), turn: (0, -24, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 12, tracks: [
+            (bone: "disc", of: Turn, waves: [(amount: (0, 14, 0))]),
+        ]),
+    },
+    views: 1,
+)

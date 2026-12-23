@@ -6,6 +6,6 @@
     weight: 1.2,
     lay: [
         Through([("cave", 4), ("great-cave", 1)]),
-        Bar([("cracked-rock", 3), ("soft-soil", 1), ("gloom", 2), ("mouse-hole", 1.2), ("ear-stone", 0.5)]),
+        Bar([("cracked-rock", 3), ("soft-soil", 1), ("gloom", 2), ("mouse-hole", 1.2), ("ear-stone", 0.5), ("yawning-stone", 0.6), ("steam-vent", 0.4), ("flooded-step", 0.4)]),
     ],
 )

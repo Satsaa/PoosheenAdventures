@@ -1371,6 +1371,7 @@ impl Kind for Rule {
                     places.extend([from.as_str(), to.as_str()]);
                 }
                 Find::Apart(a, b, _) => need(&places, &[a, b], out),
+                Find::Row(p, _) => need(&places, &[p], out),
                 Find::Before(p, w) => {
                     need(&places, &[p], out);
                     need(&ways, &[w], out);
@@ -1438,6 +1439,8 @@ pub enum Find {
     },
     /// Two places at least this many ways from each other.
     Apart(String, String, u32),
+    /// The place lies between two others, in a row of at least so many where nothing branches off.
+    Row(String, u32),
     /// The place can be reached without taking the way.
     Before(String, String),
 }

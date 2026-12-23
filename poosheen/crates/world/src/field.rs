@@ -133,6 +133,24 @@ impl Field {
         }
     }
 
+    /// Which way a dock goes out from a tile of ground, with room for a boat at its end, where the water is `clear`.
+    pub fn dock(&self, p: Point, clear: impl Fn(Point) -> bool) -> Option<Dir8> {
+        const LONG: i32 = 6;
+        let level = self.level(p);
+        let wet = |q: Point| {
+            let c = self.area.tile(q).and_then(whole);
+            c.is_some_and(|c| matches!(c.form, Form::Liquid { .. }) && c.level == level) && clear(q)
+        };
+        let open = |d: &Dir8| {
+            let ((x, y), (sx, sy)) = (d.delta(), d.turn(2).delta());
+            let out = (1..=LONG).all(|n| {
+                (-1..=1).all(|k| wet(Point::new(p.x + x * n + sx * k, p.y + y * n + sy * k)))
+            });
+            out && self.zone_at(p.step(d.opposite())) == self.zone_at(p)
+        };
+        [Dir8::S, Dir8::E, Dir8::W, Dir8::N].into_iter().find(open)
+    }
+
     pub fn level(&self, p: Point) -> i8 {
         self.area.tile(p).map_or(0, |t| t.cells[2].level)
     }
@@ -578,25 +596,65 @@ pub fn free_moves(content: &Content) -> Vec<(Ref<Ability>, &Move)> {
         .collect()
 }
 
+/// Whose ground each half tile is, by triangle: of the zone it hangs on to. [`NONE`] for whole tiles, and for what is
+/// no ground. One lands on these as well.
+fn rims(f: &Field) -> BTreeMap<(Point, Tri), u32> {
+    let floor = |p: Point, t: Tri| {
+        let tile = f.area.tile(p).filter(|t| whole(t).is_none())?;
+        let c = tile.cells[t as usize];
+        (c.form == Form::Floor).then_some(c.level)
+    };
+    let mut out = BTreeMap::new();
+    let mut open = Vec::new();
+    for i in 0..f.area.tiles.len() as i32 {
+        let p = Point::new(i % f.area.w, i / f.area.w);
+        for t in Tri::ALL {
+            let Some(level) = floor(p, t) else { continue };
+            let q = p.step(t.side());
+            if f.zone_at(q) != NONE && f.level(q) == level {
+                out.insert((p, t), f.zone_at(q));
+                open.push((p, t));
+            }
+        }
+    }
+    let mut i = 0;
+    while let Some((p, t)) = open.get(i).copied() {
+        i += 1;
+        let zone = out[&(p, t)];
+        for (q, u) in t.neighbours(p) {
+            if floor(q, u).is_some() && floor(q, u) == floor(p, t) && !out.contains_key(&(q, u)) {
+                out.insert((q, u), zone);
+                open.push((q, u));
+            }
+        }
+    }
+    out
+}
+
 /// Where the land lets one go with nothing but an ability: from, to.
 pub fn leaks(f: &Field, content: &Content) -> BTreeSet<(u32, u32, Ref<Ability>)> {
     let moves = free_moves(content);
     let ground = Moving::new(&f.area, content);
     let w = f.area.w;
+    let rims = rims(f);
+    let zone = |p: Point, t: Tri| match f.zone_at(p) {
+        NONE => rims.get(&(p, t)).copied().unwrap_or(NONE),
+        z => z,
+    };
     let found = land::par::gather(f.area.tiles.len(), |i, out| {
-        let z = f.zone[i];
+        let p = Point::new(i as i32 % w, i as i32 / w);
+        let z = zone(p, Tri::S);
         // Far from any edge every way leads to where one is.
         if z == NONE || f.room[i] > 1 {
             return;
         }
-        let p = Point::new(i as i32 % w, i as i32 / w);
         let from = Stand::on(p, f.level(p));
         for (a, m) in &moves {
             if m.reach == content::Reach::Swim {
                 continue;
             }
             for l in reach(&ground, m, from) {
-                let to = f.zone_at(l.at);
+                let to = zone(l.at, l.tri);
                 if to != NONE && to != z {
                     out.push((z, to, *a));
                     if m.climbs > 0 {

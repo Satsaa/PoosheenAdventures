@@ -1,0 +1,8 @@
+(
+    name: "Sheer slab",
+    about: "Smooth but for a few cracks. Marks of claws end halfway up.",
+    tags: ["stone"],
+    models: [("sheer-slab", 1)],
+    solid: true,
+    gate: (needs: Can("climb")),
+)

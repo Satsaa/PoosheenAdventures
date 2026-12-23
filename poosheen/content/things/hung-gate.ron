@@ -1,0 +1,8 @@
+(
+    name: "Hung gate",
+    about: "A slab on one cord. What holds the knot is far too high for any blade.",
+    tags: ["stone", "wood"],
+    models: [("hung-gate", 1)],
+    solid: true,
+    gate: (needs: Can("shoot")),
+)

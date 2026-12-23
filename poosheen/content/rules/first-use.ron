@@ -1,0 +1,20 @@
+(
+    name: "First use",
+    about: "Two closed doors, and in another corner what opens both.",
+    tags: ["grows", "teaches"],
+    find: [Place("a", []), Place("off", [])],
+    weight: 0.4,
+    minds: [(Ways("a"), -0.7), (Ways("off"), -0.7), (Depth("a"), 0.5)],
+    then: [
+        Add("nook", ["room"]),
+        Join(from: "off", to: "nook"),
+        Add("vault", ["room"]),
+        Join(from: "a", to: "vault", way: "gate"),
+        Lock(way: "gate", by: New, key: "nook"),
+        Put("vault", "treasure"),
+        Add("side", ["room"]),
+        Join(from: "off", to: "side", way: "seen"),
+        Lock(way: "seen", by: Like("gate")),
+        Put("side", "treasure"),
+    ],
+)
