@@ -1,7 +1,7 @@
 //! Windows that stand in the slope of a roof: a small front with a roof of its own, which runs back into the big
 //! one. Matter like the rest, so chimneys and other wings hide them as they should.
 
-use super::cover::{Lie, cover_of, ink, seen};
+use super::cover::Laid;
 use super::form::{E, S, W};
 use super::look::{At, plain};
 use super::{House, Kind, Slab};
@@ -21,13 +21,13 @@ pub struct Dormer {
     pub front: f32,
     pub base: f32,
     /// Height of its walls.
-    tall: f32,
+    pub tall: f32,
     /// Its number for windows. Never that of a bay of the walls.
     id: i32,
 }
 
 /// How steep its own small roof is.
-const PITCH: f32 = 0.85;
+pub const PITCH: f32 = 0.85;
 
 impl House<'_> {
     pub fn place_dormers(&self) -> Vec<Dormer> {
@@ -149,7 +149,7 @@ impl House<'_> {
         )
     }
 
-    pub fn hood(&self, stock: &Stock, h: &At) -> (Ink, Frame, u16) {
+    pub fn hood(&self, stock: &Stock, h: &At, laid: Option<Laid>) -> (Ink, Frame, u16) {
         let d = &self.dormers[h.block as usize];
         let material = self.choice.roof;
         let ramp = stock.material(material).ramp.index;
@@ -173,27 +173,9 @@ impl House<'_> {
         if x.abs() < 1.5 {
             return (plain(ramp, MIDDLE + 2.0), frame, material);
         }
-        let c = cover_of(stock.material(material));
-        let at = (h.x as f32 + 0.5, h.y as f32 + 0.5, h.z as f32);
-        let own = self.b.seed ^ d.id as u32;
-        let s = seen(
-            &c,
-            self.px,
-            own,
-            at,
-            |_, _| 0.0,
-            |x, y| {
-                let aside = (x - d.x).abs();
-                (aside <= d.half + 2.5).then(|| {
-                    let v = (d.half + 2.0 - aside) * len;
-                    let u = if x < d.x { -y } else { y };
-                    (d.base + d.tall + (d.half - aside) * PITCH, Lie { u, v })
-                })
-            },
-        );
-        match s {
-            Some(s) => (ink(stock, material, &c, self.px, &s), s.frame, material),
-            None => (plain(ramp, MIDDLE - 1.0), frame, material),
-        }
+        laid.map_or((plain(ramp, MIDDLE - 1.0), frame, material), |l| {
+            let (ink, frame) = l.seen();
+            (Ink { ramp, ..ink }, frame, material)
+        })
     }
 }

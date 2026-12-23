@@ -4,5 +4,5 @@
         (pattern: Scales(w: 0.33, h: 0.5), relief: 0.03),
         (pattern: Pebbles(size: 0.4), ramp: "snowfield_dusk", cover: 0.15, shade: 1),
     ]),
-    cover: (form: Turf, w: 0.6, h: 0.6, thick: 0.12),
+    cover: (form: Round, w: 0.31, h: 0.42, thick: 0.1, uneven: 0.15),
 )

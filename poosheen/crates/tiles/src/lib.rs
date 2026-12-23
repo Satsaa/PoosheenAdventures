@@ -120,6 +120,7 @@ impl Tileset {
                 spans: content.spans.iter().map(|(_, _, s)| s.clone()).collect(),
                 shells: content.shells.iter().map(|(_, _, s)| s.clone()).collect(),
                 plans: Vec::new(),
+                pieces: shell::Pieces::default(),
             },
             traits: content
                 .materials

@@ -132,6 +132,8 @@ const SHEETS: &[Sheet] = &[
     ("houses", houses),
     ("town", town),
     ("roofs", roofs),
+    ("covers", covers),
+    ("laying", laying),
     ("ruins", ruins),
     ("motion", motion),
     ("gusts", gusts),
@@ -1097,6 +1099,128 @@ fn roofs(s: &mut Studio) {
         a.buildings.push(b);
     }
     s.save("roofs", &a);
+}
+
+/// A building of a shell whose roof is of this material, form and line, and nothing else.
+fn roofed(
+    s: &Studio,
+    material: &str,
+    form: content::RoofForm,
+    line: content::RoofLine,
+) -> (Studio, &'static str) {
+    let name = "shop";
+    let mut content = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
+    let shell = content.shells.find(name).unwrap();
+    let m = content.materials.find(material).unwrap();
+    let roof = &mut content.shells[shell].roof;
+    roof.forms = vec![(form, 1.0)];
+    roof.lines = vec![(line, 1.0)];
+    roof.materials = vec![(m, 1.0)];
+    let set = Tileset::new(&content, s.set.px() as u16);
+    let palette = art::Palette::new(&content.ramps);
+    let out = s.out.clone();
+    let studio = Studio {
+        content,
+        set,
+        palette,
+        out,
+    };
+    (studio, name)
+}
+
+/// Everything that is laid on roofs, on hips and gables of every line. One picture for each material.
+fn covers(s: &mut Studio) {
+    use content::RoofForm::{Gable, Hip};
+    use content::RoofLine::{Broken, Hat, Round, Straight};
+    let all: Vec<String> = s
+        .content
+        .materials
+        .iter()
+        .filter(|(_, _, m)| m.cover.is_some())
+        .map(|(_, n, _)| n.to_owned())
+        .collect();
+    let square: &[&str] = &["#####", "#####", "#####", "##D##"];
+    let cut: &[&str] = &["a###b", "#####", "#####", "c#D#d"];
+    let deep: &[&str] = &["####", "####", "####", "#D##"];
+    for name in &all {
+        let mut strip: Vec<(i32, i32, Vec<[u8; 4]>)> = Vec::new();
+        for (form, line, plan) in [
+            (Hip, Straight, square),
+            (Hip, Hat, square),
+            (Hip, Broken, square),
+            (Hip, Round, square),
+            (Hip, Straight, cut),
+            (Gable, Straight, square),
+            (Gable, Round, deep),
+        ] {
+            let (mut own, shell) = roofed(s, name, form, line);
+            let mut a = blank("cover", AreaKind::Surface, 6, 8, own.floor("sand", 0));
+            // An even seed and one odd, for ridges along both ways where the plan is square.
+            let b = building(
+                &own,
+                shell,
+                (0, 3),
+                plan,
+                1,
+                3,
+                4 + plan.len() as u32 % 2,
+                0,
+            );
+            a.buildings.push(b);
+            let c = preview::compose(&mut own.set, &a, 0.3, Layer::Front);
+            strip.push((c.w, c.h, preview::light(&c, &own.palette, &Sky::DAY)));
+        }
+        let h = strip[0].1;
+        let mut colors = Vec::new();
+        for y in 0..h {
+            for (w, _, c) in &strip {
+                colors.extend_from_slice(&c[(y * w) as usize..((y + 1) * w) as usize]);
+            }
+        }
+        let w = strip.iter().map(|s| s.0).sum();
+        write(&s.out.join(format!("cover-{name}.png")), w, h, &colors);
+    }
+}
+
+/// How long houses take, one after the other from nothing, as in one worker: the first of a kind and all later ones.
+fn laying(s: &mut Studio) {
+    let names: Vec<String> = s
+        .content
+        .shells
+        .iter()
+        .map(|(_, n, _)| n.to_owned())
+        .collect();
+    let mut set = Tileset::new(&s.content, s.set.px() as u16);
+    let plan: &[&str] = &["#######", "#######", "#######", "####   ", "#D##   "];
+    for round in 0..3 {
+        let mut a = blank("laying", AreaKind::Surface, 64, 64, s.floor("sand", 0));
+        for (i, name) in names.iter().enumerate() {
+            let at = (i as i32 % 7 * 9, 3 + i as i32 / 7 * 9);
+            let b = building(s, name, at, plan, 1, 3, 90 + (round * 100 + i) as u32, 0);
+            a.buildings.push(b);
+        }
+        for x in 0..4 {
+            set.lay(&a, Point::new(x % 2, x / 2));
+        }
+        let mut all = std::time::Duration::ZERO;
+        let mut most = all;
+        let mut n = 0;
+        for i in 0..set.len() as u32 {
+            if set.piece(i).is_some() || !matches!(set.key(i), Some(pa_tiles::Key::Shell { .. })) {
+                continue;
+            }
+            let start = Instant::now();
+            set.bake_if(|k, _| k == i);
+            let took = start.elapsed();
+            all += took;
+            most = most.max(took);
+            n += 1;
+        }
+        println!(
+            "{} houses, {n} pieces: {all:?}, the longest {most:?}",
+            names.len()
+        );
+    }
 }
 
 /// Each sort of building falling down, more from left to right.
