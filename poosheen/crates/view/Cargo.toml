@@ -18,6 +18,7 @@ graph.workspace = true
 pact.workspace = true
 art.workspace = true
 tiles.workspace = true
+store.workspace = true
 bytemuck.workspace = true
 serde.workspace = true
 ron.workspace = true
