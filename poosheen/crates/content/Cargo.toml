@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 core_.workspace = true
+store.workspace = true
 libm.workspace = true
 serde.workspace = true
 ron.workspace = true

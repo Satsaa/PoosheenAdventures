@@ -1,0 +1,12 @@
+[package]
+name = "pa_store"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+# Already here for PNG, and all Rust, so a page can use it too.
+miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
+
+[lints]
+workspace = true

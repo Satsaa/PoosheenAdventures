@@ -40,6 +40,10 @@ impl Maker for Worlds {
         })
     }
 
+    fn recipe(&self, seed: u64) -> Option<String> {
+        Some(format!("{seed} {:?}", self.settings))
+    }
+
     fn art(&self, world: &Arc<World>, px: i32) -> Arc<dyn Art> {
         Arc::new(Looks::of(self.content.clone(), world.grown.clone(), px))
     }

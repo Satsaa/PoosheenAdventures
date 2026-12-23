@@ -1332,6 +1332,7 @@ version = "0.1.0"
 dependencies = [
  "libm",
  "pa_core",
+ "pa_store",
  "ron",
  "serde",
 ]
@@ -1403,6 +1404,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa_store"
+version = "0.1.0"
+dependencies = [
+ "miniz_oxide 0.9.1",
+]
+
+[[package]]
 name = "pa_tale"
 version = "0.1.0"
 dependencies = [
@@ -1452,6 +1460,7 @@ dependencies = [
  "pa_land",
  "pa_life",
  "pa_pact",
+ "pa_store",
  "pa_tiles",
  "pa_world",
  "png",
@@ -1476,6 +1485,7 @@ dependencies = [
  "pa_core",
  "pa_graph",
  "pa_pact",
+ "pa_store",
  "pa_view",
  "serde",
  "serde_json",
