@@ -6,5 +6,5 @@
     rank: 20,
     choices: ["fewest", "few", "usual", "many", "most"],
     usual: "usual",
-    turns: [(Islands, [0, 0.07, 0.15, 0.5, 0.9])],
+    turns: [(Islands, [0, 0.07, 0.15, 0.7, 0.9])],
 )
