@@ -35,7 +35,8 @@ pub use plan::{Plan, Purpose};
 pub use prove::Proof;
 pub use seam::Neighbours;
 
-use content::{Content, Ref, Thing, Uses};
+use content::dial::Knob;
+use content::{Content, Recipe, Ref, Thing, Uses};
 use core_::{Area, Form, Point, Rng, Tile, World};
 use deep::Deep;
 use field::{Field, NONE};
@@ -47,8 +48,27 @@ use std::sync::Arc;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Settings {
     pub land: land::Settings,
-    /// How much sky there is, 1 the usual. Creatures, growth and secrets go by what their files say.
+    // Of all others 1 is usual, 0 none, and 2 twice as much on average.
     pub sky: f32,
+    /// How thick trees stand. How likely wooded country is, `land` says.
+    pub woods: f32,
+    pub towns: f32,
+    /// Roads, bridges and shortcuts beyond those that are needed to get everywhere.
+    pub roads: f32,
+    /// Caves and dungeons off the way.
+    pub caves: f32,
+    /// How large those are, and all others.
+    pub depths: f32,
+    /// Landmarks and little scenes.
+    pub scenes: f32,
+    /// How likely a country is to have one, against its having none.
+    pub magic: f32,
+    /// Packs of them on open land, and how dangerous they are.
+    pub foes: f32,
+    pub threat: f32,
+    pub events: f32,
+    /// How many finds the way to the end has, for the land there is.
+    pub tale: f32,
 }
 
 impl Default for Settings {
@@ -56,7 +76,57 @@ impl Default for Settings {
         Self {
             land: land::Settings::default(),
             sky: 1.0,
+            woods: 1.0,
+            towns: 1.0,
+            roads: 1.0,
+            caves: 1.0,
+            depths: 1.0,
+            scenes: 1.0,
+            magic: 1.0,
+            foes: 1.0,
+            threat: 1.0,
+            events: 1.0,
+            tale: 1.0,
         }
+    }
+}
+
+impl Settings {
+    /// These, with what a recipe says otherwise.
+    #[must_use]
+    pub fn by(mut self, recipe: &Recipe, content: &Content) -> Self {
+        for (knob, to) in recipe.turns(content) {
+            self.turn(knob, to);
+        }
+        self
+    }
+
+    pub fn turn(&mut self, knob: Knob, to: f32) {
+        let land = &mut self.land;
+        let what = match knob {
+            Knob::Wide => return land.w = to as i32,
+            Knob::High => return land.h = to as i32,
+            Knob::Woods => {
+                land.woods = to;
+                &mut self.woods
+            }
+            Knob::Islands => &mut land.islandiness,
+            Knob::Lakes => &mut land.waters,
+            Knob::Rivers => &mut land.rivers,
+            Knob::Hills => &mut land.hilliness,
+            Knob::Sky => &mut self.sky,
+            Knob::Towns => &mut self.towns,
+            Knob::Roads => &mut self.roads,
+            Knob::Caves => &mut self.caves,
+            Knob::Depths => &mut self.depths,
+            Knob::Scenes => &mut self.scenes,
+            Knob::Magic => &mut self.magic,
+            Knob::Foes => &mut self.foes,
+            Knob::Threat => &mut self.threat,
+            Knob::Events => &mut self.events,
+            Knob::Tale => &mut self.tale,
+        };
+        *what = to;
     }
 }
 
@@ -134,11 +204,11 @@ pub fn lay_out<'c>(
     )];
     fields[0].air = Some(ground.climate.clone());
     fields.extend(sky::islands(&rng, settings, content));
-    magic::settle(&mut fields, content, &rng);
+    magic::settle(&mut fields, content, &rng, settings.magic);
     if !progress("Looking for ways", 0.24) {
         return None;
     }
-    let mut plan = survey(fields, content, rng);
+    let mut plan = survey(fields, content, rng, *settings);
     plan.grow(&mut |t| progress("Laying out the adventure", 0.28 + 0.2 * t))?;
     Some((ground, plan))
 }
@@ -184,7 +254,7 @@ pub fn make<'c>(
     let sight = start::open(&mut plan, &towns, &staged);
     let growth = plan.rng.fork("growth");
     for (i, f) in plan.fields.iter_mut().enumerate() {
-        dress::grow(f, content, &growth.nth(i as u64));
+        dress::grow(f, content, &growth.nth(i as u64), settings.woods);
     }
     if !progress("Digging caves and dungeons", 0.64) {
         return None;
@@ -321,7 +391,12 @@ fn calm(mut area: Area, content: &Content) -> Area {
 }
 
 /// Everything the plan starts from.
-fn survey<'c>(mut fields: Vec<Field>, content: &'c Content, rng: Rng) -> Plan<'c> {
+fn survey<'c>(
+    mut fields: Vec<Field>,
+    content: &'c Content,
+    rng: Rng,
+    settings: Settings,
+) -> Plan<'c> {
     let (mut zones, mut necks) = (Vec::new(), Vec::new());
     for (i, f) in fields.iter_mut().enumerate() {
         field::zones(f, i, &mut zones, &mut necks);
@@ -367,6 +442,7 @@ fn survey<'c>(mut fields: Vec<Field>, content: &'c Content, rng: Rng) -> Plan<'c
     let landfall = landfalls(&zones, &gaps, &fields);
     let mut plan = Plan {
         content,
+        settings,
         rng,
         gaps,
         ways,
@@ -530,7 +606,7 @@ fn secrets(plan: &mut Plan) {
         if plan.stage[z as usize].is_none() || plan.size(z) < plan::LEDGE {
             continue;
         }
-        let many = rng.poisson(plan.size(z) as f64 / 2100.0);
+        let many = rng.poisson(plan.size(z) as f64 / 2100.0 * f64::from(plan.settings.caves));
         // Nobody goes up into the sky for the view alone.
         let bare = plan.landfall.contains(&z)
             && !plan

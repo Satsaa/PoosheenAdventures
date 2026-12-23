@@ -1,0 +1,10 @@
+(
+    name: "Mountains",
+    icon: "M2 19l7-12 4 7 2-3 7 8z",
+    about: "From plains to cliffs upon cliffs.",
+    under: "Land",
+    rank: 40,
+    choices: ["flat", "low", "usual", "high", "steep"],
+    usual: "usual",
+    turns: [(Hills, [0.4, 0.7, 1, 1.4, 1.9])],
+)

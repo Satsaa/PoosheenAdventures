@@ -1,0 +1,10 @@
+(
+    name: "Size of dungeons",
+    icon: "M4 4h6v6H4zM14 14h6v6h-6zM10 7h7v7",
+    about: "How many rooms a dungeon or cave has.",
+    under: "Places",
+    rank: 100,
+    choices: ["tiny", "small", "usual", "large", "vast"],
+    usual: "usual",
+    turns: [(Depths, [0.3, 0.6, 1, 1.5, 2.2])],
+)
