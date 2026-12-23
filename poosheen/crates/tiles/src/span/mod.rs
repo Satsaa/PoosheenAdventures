@@ -175,6 +175,12 @@ pub fn lay(span: &Span, index: u16, s: &Strip, level: i8, px: i32, out: &mut Vec
     }
 }
 
+/// Pixels below the banks from which the heights of a layer count. Piles and piers go down there. What stands
+/// before whoever walks does not, and is sorted by its foot on the bank.
+pub const fn below(layer: Layer, px: i32) -> i32 {
+    if matches!(layer, Layer::Front) { 0 } else { px }
+}
+
 pub fn climbs(span: &Span) -> bool {
     matches!(span.deck.build, Build::Steps { .. } | Build::Rungs { .. })
 }
@@ -185,7 +191,14 @@ pub fn bake(stock: &Stock, s: &SpanPart) -> Bitmap {
     let part = i32::from(s.part);
     let solids = b.parts(part - 3..=part + 3);
     let round = !matches!(span.rails.map(|r| r.build), Some(Rail::Parapet));
-    solid::draw(stock, &b.place(), &solids, Some(part), round)
+    solid::draw(
+        stock,
+        &b.place(),
+        &solids,
+        Some(part),
+        round,
+        below(s.layer, stock.px),
+    )
 }
 
 #[cfg(test)]
@@ -199,5 +212,6 @@ pub fn bake_whole(stock: &Stock, s: &SpanPart) -> Bitmap {
         &b.parts(0..=i32::from(s.long)),
         None,
         round,
+        below(s.layer, stock.px),
     )
 }

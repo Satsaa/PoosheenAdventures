@@ -38,7 +38,6 @@ pub enum Key {
     },
     Liquid {
         material: u16,
-        depth: u8,
         phase: Phase,
         flow: Option<Dir8>,
         /// Sides beyond which the liquid runs another way: strokes keep clear of them.
@@ -182,11 +181,8 @@ pub enum Style {
     },
     /// Liquid against a wall.
     Wash(u16),
-    /// Shallower liquid over deeper, by the depth of the shallower.
-    Shoal {
-        liquid: u16,
-        depth: u8,
-    },
+    /// One liquid over another.
+    Shoal(u16),
     /// The foot of a wall of rock, whose stones stand out onto the ground. `deep` tiles lie between its foot and top.
     Foot {
         rock: u16,

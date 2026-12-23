@@ -235,7 +235,7 @@ impl Stock {
                     None
                 }
             }
-            Style::Shoal { liquid, depth } => {
+            Style::Shoal(liquid) => {
                 let around = |size, s| noise(at.at[0], at.at[1], size, PERIOD, s);
                 let swell = libm::sinf(TAU * (at.time + around(1.0, 7))) * 0.03 * p;
                 let wander = (around(0.33, seed(liquid)) - 0.5) * 0.2 * p;
@@ -243,7 +243,7 @@ impl Stock {
                 if at.s > d {
                     return None;
                 }
-                let ink = self.liquid_ink(liquid, depth, &spot());
+                let ink = self.liquid_ink(liquid, &spot());
                 Some(texel(&ink, &FLAT, 0.0, self.material(liquid)))
             }
             Style::Shore { land, liquid } => {
@@ -291,7 +291,7 @@ impl Stock {
                 let d =
                     p * (0.13 + 0.09 * lobe(0.5, sway) + 0.05 * lobe(0.31, 0.2 - sway) + 0.05 * n);
                 if at.s <= d - p * 0.08 {
-                    let ink = self.liquid_ink(liquid, 1, &spot());
+                    let ink = self.liquid_ink(liquid, &spot());
                     let ink = Ink {
                         step: ink.step + if at.s > d * 0.45 { 1.0 } else { 0.0 },
                         ..ink

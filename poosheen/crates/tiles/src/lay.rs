@@ -133,7 +133,7 @@ fn surface(a: &Around, p: Point, c: Cell, mask: Mask, amid: bool, out: &mut Vec<
     let kind = a.traits[c.material as usize];
     let dice = (hash(p.x, p.y, 0x7a) % u32::from(VARIANTS)) as u8;
     let key = match c.form {
-        Form::Liquid { depth } => {
+        Form::Liquid { .. } => {
             let flow = a.area.flow_at(p);
             let mut calm = 0;
             for t in Tri::ALL {
@@ -144,7 +144,6 @@ fn surface(a: &Around, p: Point, c: Cell, mask: Mask, amid: bool, out: &mut Vec<
             }
             Key::Liquid {
                 material: c.material,
-                depth,
                 phase: phase(p),
                 flow,
                 calm,
@@ -423,7 +422,7 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
     );
     // Later classes lie over earlier ones, and within one the ground that covers more.
     let class = match style {
-        Style::Shoal { .. } => 0,
+        Style::Shoal(_) => 0,
         Style::Wash(_) => 1,
         Style::Grow { .. } => 2,
         Style::Border(_) | Style::Foot { .. } | Style::Brow { .. } | Style::Climb { .. } => 3,
