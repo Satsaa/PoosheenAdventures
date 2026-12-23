@@ -959,10 +959,16 @@ impl<'c> Plan<'c> {
 
     /// Something stands before a door that only this ability gets out of the way.
     pub fn bar_door(&mut self, s: &mut Site, a: Can, rng: &mut Rng) {
+        let words = self.fields[s.field].words(self.content, s.front);
         let gates: Vec<_> = self
             .gates()
             .into_iter()
             .filter(|(t, _)| asks(self.content, &[], Some(*t)) == [a])
+            // What lives somewhere bars no doors elsewhere.
+            .filter(|(t, _)| {
+                let lives = &self.content.things[*t].lives;
+                lives.is_empty() || lives.iter().any(|l| words.contains(&l.at.0))
+            })
             .collect();
         if s.hole.is_some() {
             return;

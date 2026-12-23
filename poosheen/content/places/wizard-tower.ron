@@ -10,5 +10,5 @@
     rules: [("hurdle", 1), ("secret", 1.2), ("reward", 1), ("puzzle", 1.6), ("drop", 1.2)],
     shortcuts: 0.3,
     // Only where there is magic in the ground.
-    found: [("key", 0.02), ("reward", 0.01), ("end", 0.004), ("spellbound", 120)],
+    found: [("key", 0.02), ("reward", 0.01), ("end", 0.004), ("spellbound", 100)],
 )
