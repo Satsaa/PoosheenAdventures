@@ -5,6 +5,7 @@ use crate::{CHUNK, Tileset};
 use art::preview::{Sky, lit};
 use art::{Palette, Texel, sheet::Cover};
 use core_::{Area, Point};
+use std::collections::BTreeSet;
 
 pub struct Canvas {
     pub w: i32,
@@ -22,7 +23,9 @@ pub fn compose(set: &mut Tileset, area: &Area, time: f32, last: Layer) -> Canvas
             all.extend(set.lay(area, Point::new(x, y)));
         }
     }
-    set.bake();
+    all.retain(|i| i.layer <= last);
+    let shown: BTreeSet<u32> = all.iter().map(|i| i.piece).collect();
+    set.bake_if(|i, _| shown.contains(&i));
     all.sort_by_key(|i| (i.layer, i.order));
     let (w, h) = (area.w * set.px(), area.h * set.px());
     let mut c = Canvas {
@@ -31,7 +34,7 @@ pub fn compose(set: &mut Tileset, area: &Area, time: f32, last: Layer) -> Canvas
         texels: vec![Texel::default(); (w * h) as usize],
         ground: vec![0; (w * h) as usize],
     };
-    for i in all.iter().filter(|i| i.layer <= last) {
+    for i in &all {
         let Some(piece) = set.piece(i.piece) else {
             continue;
         };

@@ -523,7 +523,7 @@ mod tests {
 
     #[test]
     fn a_launch_lands_at_its_exact_distance_in_every_bearing() {
-        let c = Content::embedded().unwrap();
+        let c = crate::known();
         let a = area(&["..............."; 15], &c);
         let land = Land::new(&a, &c);
         let from = Stand::on(Point::new(7, 7), 0);
@@ -557,7 +557,7 @@ mod tests {
 
     #[test]
     fn flight_agrees_with_sampling_on_random_ground() {
-        let c = Content::embedded().unwrap();
+        let c = crate::known();
         let m = named(&c, "launch");
         for seed in 0..25 {
             let mut r = Rng::new(seed);
@@ -606,7 +606,7 @@ mod tests {
 
     #[test]
     fn launches_climb_at_reduced_range() {
-        let c = Content::embedded().unwrap();
+        let c = crate::known();
         let a = area(
             &[
                 "111111111",
@@ -648,7 +648,7 @@ mod tests {
 
     #[test]
     fn a_hook_flies_over_nothing_to_its_post_and_not_through_walls() {
-        let c = Content::embedded().unwrap();
+        let c = crate::known();
         let hook = named(&c, "hook");
         let go = |row: &str| {
             let a = area(&[row], &c);
@@ -667,7 +667,7 @@ mod tests {
 
     #[test]
     fn swimming_gets_to_every_shore_of_calm_water() {
-        let c = Content::embedded().unwrap();
+        let c = crate::known();
         let a = area(&[".~~.#.", ".~~~~.", "...  ."], &c);
         let l = tiles(&reach(
             &Wet(Land::new(&a, &c)),
@@ -680,7 +680,7 @@ mod tests {
 
     #[test]
     fn walking_minds_diagonals() {
-        let c = Content::embedded().unwrap();
+        let c = crate::known();
         // The cut tile is floor to the south and east only.
         let a = area(&[". .", "./.", "..."], &c);
         let w = walk(&Land::new(&a, &c), (Point::new(1, 1), Tri::E));

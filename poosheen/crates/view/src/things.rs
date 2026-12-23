@@ -72,6 +72,7 @@ pub struct Things {
     /// Models put together on the way. They are numbered after those of the content.
     made: Mutex<Wardrobe>,
     fires: Mutex<HashMap<StripId, Option<Arc<Fires>>>>,
+    rooms: Mutex<HashMap<StripId, Option<[i32; 4]>>>,
 }
 
 impl Things {
@@ -117,6 +118,7 @@ impl Things {
             px,
             made: Mutex::new(made),
             fires: Mutex::default(),
+            rooms: Mutex::default(),
         }
     }
 
@@ -301,6 +303,27 @@ impl Things {
 
     pub fn strip(&self, id: StripId) -> Fetch {
         self.with(id, |m| self.baked(m, id)).unwrap_or(Fetch::Never)
+    }
+
+    /// How far a picture reaches from its pivot: left, up, right, down. It follows from the bones as well.
+    pub fn room(&self, id: StripId) -> Option<[i32; 4]> {
+        if id.0 >= Self::IDS {
+            return None;
+        }
+        let known = || self.rooms.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(r) = known().get(&id) {
+            return *r;
+        }
+        let found = self.with(id, |m| {
+            let name = m.clips.keys().nth((id.0 / VIEWS % CLIPS) as usize)?;
+            let view = Dir8::ALL[(id.0 % VIEWS) as usize];
+            let r = Baker::new(m, self.px as u16).room(name, view);
+            let (x, y) = (r.pivot.x, r.pivot.y);
+            Some([x, y, i32::from(r.w) - x, i32::from(r.h) - y])
+        });
+        let found = found.flatten();
+        known().insert(id, found);
+        found
     }
 
     /// What burns on a picture. It follows from the bones alone, so it is there at once.

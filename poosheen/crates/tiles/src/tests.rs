@@ -5,14 +5,19 @@ use crate::bake::{Stock, triangle};
 use crate::key::*;
 use crate::preview::compose;
 use crate::sketch::{cell, crest, fill, octagon, raise};
-use crate::{CHUNK, Tileset, bake, paint, span};
+use crate::{CHUNK, NEAR, Tileset, bake, paint, span};
 use art::sheet::Cover;
 use content::{Content, Pattern};
 use core_::{Area, AreaKind, Building, Cell, Dir8, Form, Placed, Point, Rng, Tri};
 use std::collections::HashMap;
+use std::sync::{Arc, LazyLock};
 
-fn content() -> Content {
-    Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")))
+/// Read once for all tests, as nobody changes it.
+fn content() -> Arc<Content> {
+    static CONTENT: LazyLock<Arc<Content>> = LazyLock::new(|| {
+        Arc::new(Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n"))))
+    });
+    CONTENT.clone()
 }
 
 fn dry(c: &Content) -> Vec<u16> {
@@ -496,7 +501,7 @@ fn strewn_things_keep_to_their_ground() {
     let (mut count, mut across) = (0, 0);
     for a in (0..8).flat_map(|s| [hills(&c, s), noise(&c, s)]) {
         let laid = lay_all(&mut set, &a);
-        set.bake();
+        set.bake_if(|_, k| matches!(k, Key::Strew { .. }));
         for i in &laid {
             let Some(Key::Strew { material, .. }) = set.key(i.piece) else {
                 continue;
@@ -707,6 +712,47 @@ fn every_triangle_is_covered_once() {
     }
 }
 
+/// Whoever draws only asks for pieces so near to what is in view.
+#[test]
+fn ground_stays_near_its_spot() {
+    let c = content();
+    let mut set = Tileset::new(&c, 16);
+    for a in &areas(&c) {
+        let all = lay_all(&mut set, a);
+        // Pieces of one sort are about as large, so a few of each will do.
+        let mut seen: HashMap<_, usize> = HashMap::new();
+        let mut some = Vec::new();
+        for i in all.iter().filter(|i| i.layer < Layer::Support) {
+            let key = set.key(i.piece).unwrap();
+            let sort = match key {
+                Key::Band(b) => (
+                    core::mem::discriminant(key),
+                    Some(core::mem::discriminant(&b.style)),
+                ),
+                _ => (core::mem::discriminant(key), None),
+            };
+            let n = seen.entry(sort).or_default();
+            *n += 1;
+            if *n <= 24 {
+                some.push(i.piece);
+            }
+        }
+        set.bake_if(|i, _| some.contains(&i));
+        for i in some {
+            let far = NEAR * 16;
+            for b in &set.piece(i).unwrap().frames {
+                let (left, up) = (b.pivot.x, b.pivot.y);
+                let (right, down) = (i32::from(b.w) - left, i32::from(b.h) - up);
+                assert!(
+                    left.max(up).max(right).max(down) <= far,
+                    "{:?} reaches {left} {up} {right} {down}",
+                    set.key(i)
+                );
+            }
+        }
+    }
+}
+
 /// Where bands of one sort meet at a corner, they neither overlap nor leave a gap: beside every shore pixel
 /// the first pixel of liquid is drawn by exactly one of them.
 #[test]
@@ -721,7 +767,7 @@ fn bands_meet_in_mitres() {
                 all.extend(set.lay(a, Point::new(x, y)));
             }
         }
-        set.bake();
+        set.bake_if(|_, k| matches!(k, Key::Band(_)));
         let mut by_style: HashMap<Style, Vec<u8>> = HashMap::new();
         for i in &all {
             let Some(Key::Band(b)) = set.key(i.piece) else {

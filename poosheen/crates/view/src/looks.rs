@@ -284,6 +284,21 @@ impl Art for Looks {
         })
     }
 
+    fn room(&self, id: StripId) -> Option<[i32; 4]> {
+        let Some(piece) = id.0.checked_sub(Things::IDS) else {
+            return self.things.room(id);
+        };
+        let set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(&Key::Shell { plan, part, .. }) = set.key(piece) else {
+            return None;
+        };
+        drop(set);
+        let lots = self.lots.lock().unwrap_or_else(PoisonError::into_inner);
+        let plan = lots.get(&plan)?.clone();
+        drop(lots);
+        Some(self.baker.building_room(&plan, part))
+    }
+
     fn fires(&self, id: StripId) -> Option<Arc<Fires>> {
         self.things.fires(id)
     }

@@ -1020,7 +1020,7 @@ mod tests {
 
     #[test]
     fn grown_plans_are_sound_and_can_be_walked() {
-        let content = Content::embedded().unwrap();
+        let content = crate::known();
         let (mut used, mut declined) = (BTreeMap::<String, u32>::new(), BTreeMap::<_, u32>::new());
         for seed in 0..300 {
             let (plan, story) = grown(&content, seed);
@@ -1048,7 +1048,7 @@ mod tests {
 
     #[test]
     fn every_end_has_a_reason() {
-        let content = Content::embedded().unwrap();
+        let content = crate::known();
         for seed in 0..300 {
             let (plan, _) = grown(&content, seed);
             for (n, s) in plan.nodes() {
@@ -1065,7 +1065,7 @@ mod tests {
 
     #[test]
     fn same_seed_same_plan() {
-        let content = Content::embedded().unwrap();
+        let content = crate::known();
         for seed in 0..40 {
             let text = |s| describe(&grown(&content, s).0, &content);
             assert_eq!(text(seed), text(seed));
@@ -1074,7 +1074,7 @@ mod tests {
 
     #[test]
     fn what_the_land_cannot_carry_is_not_asked_of_it() {
-        let content = Content::embedded().unwrap();
+        let content = crate::known();
         let only = |_: EdgeId, b: &Bar| f64::from(u8::from(matches!(b, Bar::Can(_))));
         for seed in 0..60 {
             let mut plan = super::seed();

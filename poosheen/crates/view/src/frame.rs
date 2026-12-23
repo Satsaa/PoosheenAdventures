@@ -80,8 +80,16 @@ pub trait Supply {
     fn chunk(&self) -> i32 {
         CHUNK
     }
+    /// Tiles from its spot that a piece below bridges and houses may show at.
+    fn reach(&self) -> i32 {
+        self.chunk()
+    }
     fn palette(&self) -> &Palette;
     fn strip(&self, id: StripId) -> Fetch;
+    /// How far a picture reaches from its pivot, or more: left, up, right, down. Told before it is made, if at all.
+    fn room(&self, _id: StripId) -> Option<[i32; 4]> {
+        None
+    }
     /// The ground, walls and water whose north-west corner lies in a chunk, in any order.
     fn pieces(&self, chunk: Point) -> Vec<Piece>;
     /// Ramps to exchange, as (worn, wanted), for a [`Sprite::swap`] other than 0. At most [`MAX_SWAPS`].

@@ -29,12 +29,18 @@ const SWAP_ROWS: u32 = 1024;
 const MISSES: u32 = 8;
 /// Tiles that pieces may stick out of their chunk.
 const OVERHANG: i32 = 4;
+/// Tiles around what is drawn whose ground is made ahead, so that a walk finds it there. More would fill the card
+/// with what nobody may ever see: a chunk is much larger than a window.
+const LOOKOUT: i32 = 10;
 /// Strip clocks turn over at this many seconds, to keep their fractions exact.
 const CLOCK: f64 = 3600.0;
 const LAYER: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /// How far each pixel goes on behind what is seen.
 const DEEP: wgpu::TextureFormat = wgpu::TextureFormat::R8Unorm;
+/// What there is in each square of so many pixels: see `tops.wgsl`.
+const TOPS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Uint;
+const SQUARE: u32 = 8;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -121,16 +127,45 @@ struct Chunk {
     /// Where the pieces of each layer end, and last those that stand.
     ends: [u32; LAYERS + 1],
     pieces: Vec<Piece>,
+    /// How far each reaches from its spot: left, up, right, down. `None` where nobody knows.
+    rooms: Vec<Option<[i32; 4]>>,
     /// Which slots the buffer was made of, as one number.
     shown: Option<u64>,
     used_at: u64,
     highest: i32,
 }
 
+impl Chunk {
+    fn new(supply: &dyn Supply, at: Point) -> Self {
+        let mut pieces = supply.pieces(at);
+        pieces.sort_by_key(shelf);
+        let low = [supply.reach() * supply.px(); 4];
+        // Parts of bridges and houses may hang far from their spot.
+        let far = |p: &Piece| p.layer >= tiles::Layer::Support as u8;
+        let room = |p: &Piece| {
+            if far(p) {
+                supply.room(p.strip)
+            } else {
+                Some(low)
+            }
+        };
+        Self {
+            buffer: None,
+            ends: [0; LAYERS + 1],
+            rooms: pieces.iter().map(room).collect(),
+            pieces,
+            shown: None,
+            used_at: 0,
+            highest: 0,
+        }
+    }
+}
+
 struct Targets {
     size: (u32, u32),
     layers: [wgpu::TextureView; 4],
     depth: wgpu::TextureView,
+    tops: wgpu::TextureView,
     picture: wgpu::Texture,
     picture_view: wgpu::TextureView,
     /// What of it shines, and two quarter-sized pictures to spread that in.
@@ -178,6 +213,9 @@ pub const PATIENCE: Duration = Duration::from_millis(4);
 const EVENING: f32 = 0.2;
 /// What a frame may spend on pictures nobody sees yet.
 const AHEAD: Duration = Duration::from_millis(1);
+/// How many pictures may be wished for ahead at once. Whoever makes them takes the latest wish first and does not hear
+/// that an old one has become urgent, so there must be few it could lie under.
+const OPEN: usize = 12;
 
 pub struct Renderer {
     device: wgpu::Device,
@@ -194,6 +232,7 @@ pub struct Renderer {
 
     lay: wgpu::RenderPipeline,
     draw: wgpu::RenderPipeline,
+    tops: wgpu::RenderPipeline,
     light: wgpu::RenderPipeline,
     dots: wgpu::RenderPipeline,
     spread: wgpu::RenderPipeline,
@@ -220,6 +259,8 @@ pub struct Renderer {
     /// How much magic lies on which tile, and what each kind looks like now.
     aura: wgpu::Texture,
     aura_of: Option<u64>,
+    /// Between the lowest tile of it and the highest.
+    aura_tiers: i32,
     spells: wgpu::Texture,
     spells_known: Vec<Spell>,
     shore: wgpu::Texture,
@@ -248,6 +289,8 @@ pub struct Renderer {
     failed: BTreeMap<Key, (u32, u64)>,
     /// How many did not in this frame.
     misses: u32,
+    /// What may come into view next and is not there yet.
+    later: Vec<crate::StripId>,
     /// Height of the highest pixel in view: no shadow comes from above it.
     highest: i32,
 }
@@ -255,6 +298,7 @@ pub struct Renderer {
 struct Groups {
     lay: wgpu::BindGroup,
     draw: wgpu::BindGroup,
+    tops: wgpu::BindGroup,
     light: wgpu::BindGroup,
     dots: wgpu::BindGroup,
     bloom: [wgpu::BindGroup; 4],
@@ -441,6 +485,23 @@ fn shader(name: &str, built_in: &'static str) -> Cow<'static, str> {
     }
 }
 
+/// Whether there is any magic on the ground that is seen in a box of pixels, which is drawn as much further up as it is
+/// high. Where there is none, no pixel has to look for it.
+/// `tiers` are between the lowest land and the highest.
+fn magic_near((across, much): (u32, &[[u8; 4]]), tiers: i32, lit: &Rect, px: i32) -> bool {
+    // Tiles around: light goes softly from one to the next, and a tree is far higher than its tile.
+    const MORE: i32 = 16;
+    let across = across.max(1) as usize;
+    let down = much.len() / across;
+    let span = |from: i32, to: i32, more: (i32, i32), most: usize| {
+        let at = |v: i32| (v.max(0) as usize).min(most);
+        at(from.div_euclid(px) - more.0)..at(to.div_euclid(px) + more.1 + 1)
+    };
+    let mut ys = span(lit.from.y, lit.to.y, (MORE + tiers, MORE + tiers), down);
+    let xs = span(lit.from.x, lit.to.x, (2, 2), across);
+    ys.any(|y| much[y * across..][xs.clone()].iter().any(|a| a[0] > 0))
+}
+
 impl Renderer {
     /// `format` is that of the views given to [`Self::render`].
     pub fn new(device: wgpu::Device, queue: wgpu::Queue, format: wgpu::TextureFormat) -> Self {
@@ -479,6 +540,17 @@ impl Renderer {
                 },
             )
         });
+        let tops = pipeline(
+            &device,
+            &PipelineSpec {
+                label: "tops",
+                source: &shader("tops.wgsl", include_str!("tops.wgsl")),
+                buffers: &[],
+                targets: &[plain(TOPS)],
+                depth: None,
+                strip: false,
+            },
+        );
         let light = pipeline(
             &device,
             &PipelineSpec {
@@ -603,6 +675,7 @@ impl Renderer {
             gloom_of: None,
             aura: data_texture(&device, "aura", (1, 1), F::Rgba8Uint),
             aura_of: None,
+            aura_tiers: 0,
             spells: data_texture(&device, "spells", (3, 1), F::Rgba32Float),
             spells_known: Vec::new(),
             shore: data_texture(&device, "shore", (1, 1), F::Rgba8Uint),
@@ -621,6 +694,7 @@ impl Renderer {
             overlay_version: None,
             lay,
             draw,
+            tops,
             light,
             dots,
             spread,
@@ -638,6 +712,7 @@ impl Renderer {
             tight: false,
             failed: BTreeMap::new(),
             misses: 0,
+            later: Vec::new(),
             highest: 0,
             device,
             queue,
@@ -762,6 +837,11 @@ impl Renderer {
             ]
             .map(|(l, format)| view(&make(l, format, size))),
             depth: view(&make("depth", DEPTH, size)),
+            tops: view(&make(
+                "tops",
+                TOPS,
+                (size.0.div_ceil(SQUARE), size.1.div_ceil(SQUARE)),
+            )),
             picture_view: view(&picture),
             shines: view(&make("shines", LAYER, size)),
             bloom: ["bloom", "bloom aside"].map(|l| view(&make(l, LAYER, quarter))),
@@ -806,6 +886,10 @@ impl Renderer {
         };
         if self.aura_of != Some(frame.supply.land()) {
             self.aura_of = Some(frame.supply.land());
+            let (low, high) = much
+                .iter()
+                .fold((255, 0), |(low, high), a| (a[2].min(low), a[2].max(high)));
+            self.aura_tiers = i32::from(high) - i32::from(low);
             let most = self.device.limits().max_texture_dimension_2d;
             let across = across.max(1);
             let size = (
@@ -998,46 +1082,49 @@ impl Renderer {
                     }
                     laid = true;
                 }
-                let mut chunk = self.chunks.remove(&key).unwrap_or_else(|| Chunk {
-                    buffer: None,
-                    ends: [0; LAYERS + 1],
-                    pieces: {
-                        let mut all = supply.pieces(key.1);
-                        all.sort_by_key(shelf);
-                        all
-                    },
-                    shown: None,
-                    used_at: 0,
-                    highest: 0,
-                });
+                let mut chunk = self
+                    .chunks
+                    .remove(&key)
+                    .unwrap_or_else(|| Chunk::new(supply, key.1));
                 chunk.used_at = self.now;
                 let mut waiting = 0;
+                // Pieces so many tiles around what is drawn. By whole tiles, as each change of the list is a new buffer.
                 let edge = supply.px();
-                let inside = |p: &crate::Piece| {
-                    let (x, y) = (p.at.x - corner.x, p.at.y - corner.y);
-                    x > -edge && y > -edge && x < size.0 as i32 + edge && y < size.1 as i32 + edge
+                let down = |v: i32| v.div_euclid(edge);
+                let (low, high) = (
+                    (down(corner.x), down(corner.y)),
+                    (
+                        down(corner.x + size.0 as i32) + 1,
+                        down(corner.y + size.1 as i32) + 1,
+                    ),
+                );
+                let around = |p: &crate::Piece, r: [i32; 4], by: i32| {
+                    p.at.x + r[2] > (low.0 - by) * edge
+                        && p.at.y + r[3] > (low.1 - by) * edge
+                        && p.at.x - r[0] < (high.0 + by) * edge
+                        && p.at.y - r[1] < (high.1 + by) * edge
                 };
-                // Whether any of it can be in view. Parts of bridges and houses may hang far from their pivot, and are few.
-                let near = |p: &crate::Piece| {
-                    let far = 2 * edge;
-                    let (x, y) = (p.at.x - corner.x, p.at.y - corner.y);
-                    p.layer >= tiles::Layer::Support as u8
-                        || x > -far
-                            && y > -far
-                            && x < size.0 as i32 + far
-                            && y < size.1 as i32 + far
-                };
+                let inside = |p: &crate::Piece| around(p, [edge; 4], 0);
+                let ahead = self.patience.is_some() && !self.tight;
                 // Asking for each also keeps its page from being dropped while it is in view.
                 let mut spots = Vec::with_capacity(chunk.pieces.len());
-                let mut last: Option<(crate::StripId, Option<Place>)> = None;
-                for p in &chunk.pieces {
-                    // Where there is no room to spare, only what is seen gets any.
-                    if self.tight && !near(p) {
+                let mut last: Option<(crate::StripId, bool, Option<Place>)> = None;
+                for (p, room) in chunk.pieces.iter().zip(&chunk.rooms) {
+                    // Whether any of it can be in view.
+                    let near = room.is_none_or(|r| around(p, r, 0));
+                    if !near && !(ahead && room.is_none_or(|r| around(p, r, LOOKOUT))) {
                         spots.push(None);
                         continue;
                     }
                     let place = match last {
-                        Some((id, place)) if id == p.strip => place,
+                        Some((id, was, place)) if id == p.strip && (was || !near) => place,
+                        _ if !near => {
+                            let known = self.atlas.find((supply.realm(), p.strip), self.now);
+                            if known.is_none() {
+                                self.later.push(p.strip);
+                            }
+                            known
+                        }
                         _ if self.pressed && self.patience.is_some() && !inside(p) => {
                             let known = self.atlas.find((supply.realm(), p.strip), self.now);
                             waiting += usize::from(known.is_none());
@@ -1050,7 +1137,7 @@ impl Renderer {
                             place
                         }
                     };
-                    last = Some((p.strip, place));
+                    last = Some((p.strip, near, place));
                     spots.push(place);
                 }
                 let shown = spots.iter().fold(1, |n: u64, s| {
@@ -1135,6 +1222,24 @@ impl Renderer {
             if x < -page || y < -page || x > size.0 as i32 + page || y > size.1 as i32 + page {
                 continue;
             }
+            let outside = |r: [i32; 4]| {
+                x + r[2] <= 0
+                    || y + r[3] <= 0
+                    || x - r[0] >= size.0 as i32
+                    || y - r[1] >= size.1 as i32
+            };
+            // What nobody will see is not worth making yet, and where it is one knows before.
+            if self
+                .atlas
+                .find((frame.supply.realm(), s.strip), self.now)
+                .is_none()
+                && frame.supply.room(s.strip).is_some_and(outside)
+            {
+                if self.patience.is_some() && !self.tight {
+                    self.later.push(s.strip);
+                }
+                continue;
+            }
             let mut hold = s.hold;
             let mut place = self.get(frame.supply, s.strip, started, waiting);
             if let (None, Some(b)) = (place, s.before) {
@@ -1142,12 +1247,7 @@ impl Renderer {
                 place = self.get(frame.supply, b, started, waiting);
             }
             let Some(place) = place else { continue };
-            let r = place.reach;
-            if x + r[2] <= 0
-                || y + r[3] <= 0
-                || x - r[0] >= size.0 as i32
-                || y - r[1] >= size.1 as i32
-            {
+            if outside(place.reach) {
                 continue;
             }
             self.swap(frame.supply, s.swap);
@@ -1310,7 +1410,7 @@ impl Renderer {
         let spell = frame
             .supply
             .aura()
-            .filter(|_| shows)
+            .filter(|a| shows && magic_near(*a, self.aura_tiers, &room.lit, frame.supply.px()))
             .map_or(0.0, |_| frame.supply.px() as f32);
         let and = |c: [f32; 3], w: f32| [c[0], c[1], c[2], w];
         self.queue.write_buffer(
@@ -1426,6 +1526,16 @@ impl Renderer {
         self.groups = Some(Groups {
             lay: bind(&self.lay, &self.view_data, &pictures),
             draw: bind(&self.draw, &self.view_data, &pictures),
+            tops: self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: None,
+                layout: &self.tops.get_bind_group_layout(0),
+                entries: &[(0, &t.layers[0]), (1, &t.layers[2])].map(|(binding, v)| {
+                    wgpu::BindGroupEntry {
+                        binding,
+                        resource: wgpu::BindingResource::TextureView(v),
+                    }
+                }),
+            }),
             light: bind_more(
                 &self.light,
                 &self.light_data,
@@ -1444,7 +1554,7 @@ impl Renderer {
                     &tex(&self.aura),
                     &tex(&self.spells),
                 ],
-                &[(14, &tex(&self.snow))],
+                &[(14, &tex(&self.snow)), (15, &t.tops)],
             ),
             dots: bind(&self.dots, &self.view_data, &[]),
             bloom: [
@@ -1502,14 +1612,25 @@ impl Renderer {
         if !things_first {
             sprites = self.sprites(frame, room.drawn, started, &mut waiting);
         }
-        let (mut later, begun) = (0, Instant::now());
-        for id in frame.soon {
+        let begun = Instant::now();
+        let mut ahead = std::mem::take(&mut self.later);
+        // Things came last and go first: they may walk into view, and the ground does not.
+        let mut open: Vec<crate::StripId> = Vec::with_capacity(OPEN);
+        for id in frame.soon.iter().chain(ahead.iter().rev()) {
             // They only take what room and time are left.
-            if waiting > 0 || self.full || begun.elapsed() > AHEAD {
+            if waiting > 0 || self.full || open.len() == OPEN || begun.elapsed() > AHEAD {
                 break;
             }
-            self.get(frame.supply, *id, started, &mut later);
+            let mut later = 0;
+            if !open.contains(id) {
+                self.get(frame.supply, *id, started, &mut later);
+            }
+            if later > 0 {
+                open.push(*id);
+            }
         }
+        ahead.clear();
+        self.later = ahead;
         let lamps = self.lamps(frame, room.drawn.from, room.size);
         let dots = self.dots(frame.dots);
         self.uniforms(frame, &room);
@@ -1613,9 +1734,22 @@ impl Renderer {
         }
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("tops"),
+                color_attachments: &[attachment(&t.tops)],
+                timestamp_writes: time(Pass::Light, true, false),
+                ..Default::default()
+            });
+            let [_, _, w, h] = drawn;
+            only(&mut pass, [0, 0, w.div_ceil(SQUARE), h.div_ceil(SQUARE)]);
+            pass.set_pipeline(&self.tops);
+            pass.set_bind_group(0, &g.tops, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("light"),
                 color_attachments: &[attachment(&t.picture_view), shines()],
-                timestamp_writes: times(Pass::Light),
+                timestamp_writes: time(Pass::Light, false, true),
                 ..Default::default()
             });
             only(&mut pass, lit);
