@@ -1,0 +1,10 @@
+(
+    name: "Towns",
+    icon: "M4 11l8-7 8 7M6 10v10h12V10M10 20v-6h4v6",
+    about: "How many towns and villages there are. One is always near where it all begins.",
+    under: "Places",
+    rank: 70,
+    choices: ["one", "few", "usual", "many", "most"],
+    usual: "usual",
+    turns: [(Towns, [0, 0.5, 1, 1.7, 2.6])],
+)

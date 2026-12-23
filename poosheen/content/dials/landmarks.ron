@@ -1,0 +1,10 @@
+(
+    name: "Landmarks",
+    icon: "M12 21c-4-5-6-8-6-11a6 6 0 0 1 12 0c0 3-2 6-6 11zM12 10h.01",
+    about: "Strange trees, old stones, camps and whatever else one stops for.",
+    under: "Places",
+    rank: 110,
+    choices: ["few", "some", "usual", "many", "most"],
+    usual: "usual",
+    turns: [(Scenes, [0, 0.5, 1, 1.8, 3])],
+)

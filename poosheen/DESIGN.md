@@ -354,6 +354,11 @@ The owner's list of thoughts (GitHub issues). Ideas, not orders:
 facts. In order: land, sky, zones (whole ground of one level) and the gaps between them, the plan, secrets, towns,
 scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is the `Maker` that shows them.
 
+- **How a world is to be** is said by dials, one file each in `dials`: its choices in words, the `usual` one, and which `Knob`s
+  they turn how far. `world::Settings` holds the numbers. A new dial for a knob there is needs no Rust: page, `--dial towns=many`
+  and tests take it from the file; a new knob is one line in `Knob`, `Settings::turn` and `tests/shared/knobs.rs`, which
+  measures what it does. The usual choice never changes a world. A `Recipe`, `7 towns=many`, is all it takes to make
+  one again. `cargo run --release -p pa_world --example dials` tells what each choice does and whether worlds stay whole.
 - **The plan** opens zones stage by stage. Each stage begins with something found and ends with a place that holds the
   next. What everybody at a place has for sure, `Plan::peers`, decides where a new way does no harm: a shortcut, a
   street or an open neck only joins ground one already gets about on with that. `prove` then walks the finished map

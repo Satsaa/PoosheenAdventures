@@ -1,0 +1,10 @@
+(
+    name: "Main tale",
+    icon: "M12 6.5C10 5 7 4.5 4 5v13.5c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5V20",
+    about: "How much has to be found, one thing after the other, before the end opens.",
+    under: "Life",
+    rank: 150,
+    choices: ["short", "brief", "usual", "long", "epic"],
+    usual: "usual",
+    turns: [(Tale, [0.35, 0.6, 1, 1.6, 2.4])],
+)

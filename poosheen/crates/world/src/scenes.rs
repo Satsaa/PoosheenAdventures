@@ -116,7 +116,7 @@ pub fn scenes(plan: &mut Plan, reached: &[bool]) -> Vec<Staged> {
                 .collect();
             let all: f64 = first.iter().sum();
             let area = tiles.len() as f64 / 1000.0;
-            let mut many = rng.poisson(area * all);
+            let mut many = rng.poisson(area * all * f64::from(plan.settings.scenes));
             if lonely && k == 0 {
                 many = many.max(1);
             }

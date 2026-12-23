@@ -44,7 +44,7 @@ pub fn measure(
         }
     };
     let found = timed("making the world", || {
-        let found = maker.make(settings.seed, &|word, _| {
+        let found = maker.follow(&settings.recipe(), &|word, _| {
             step(word);
             true
         });

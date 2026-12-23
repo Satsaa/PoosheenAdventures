@@ -320,6 +320,7 @@ impl<'a> Reading<'a> {
     fn new(ask: &'a TaleAsk<'a>) -> Self {
         let mut out = Facts {
             seed: ask.seed,
+            events: Some(ask.events),
             ..Facts::default()
         };
         let mut region = Vec::new();

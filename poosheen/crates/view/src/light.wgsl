@@ -17,7 +17,7 @@ struct Light {
     // Bands of light, see sky.wgsl: power, tiles apart, tiles a second. Last how much more what shines spills over.
     veil: vec4<f32>,
     veil_colors: array<vec4<f32>, 3>,
-    spell: vec4<f32>,     // pixels per tile where there is magic, or 0
+    spell: vec4<f32>,     // pixels per tile where there is magic, or 0; how hard light on edges is, 0 to 1
     sea: vec4<f32>,       // pixels between the points of the shore, or 0
     snow: vec4<i32>,      // corner of the sheet of snow, pixels per spot of it or 0
 };
@@ -711,9 +711,11 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             // From behind, on the side the sun is not.
             let behind = normalize(vec3<f32>(clamp(-l.toward.x * 2.0, -0.62, 0.62), -0.62, 0.35));
             let rim = edge_light > 0.0 && dot(n, behind) > 0.80;
+            let before = step;
             if rim {
                 step = max(step + 1.0, 0.0);
             }
+            let raised = step - before;
             if shine > 0.1 && gleam > 0.86 + 0.11 * polish {
                 if thing {
                     step += 1.0 + floor(shine * 2.0 + 0.5);
@@ -737,6 +739,17 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             color = stained(color, tint, l.air.z * still, l.hue.x * still);
             if rim {
                 color = mix(color, l.rim.xyz, edge_light * 0.3);
+                if l.spell.y < 1.0 {
+                    // Softer, it lies between that and what the edge would be without.
+                    var plain = in_ramp(own + step - raised, ramp);
+                    if runs {
+                        plain = in_sea(own + step - raised, ramp, sea);
+                    }
+                    if shaded {
+                        plain *= mix(vec3<f32>(0.90, 0.84, 1.04), vec3<f32>(0.66, 0.54, 0.92), deep);
+                    }
+                    color = mix(stained(plain, tint, l.air.z * still, l.hue.x * still), color, l.spell.y);
+                }
             }
         }
         if pool {
@@ -807,7 +820,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             let side = select(1, -1, l.toward.x > 0.0);
             if thing && edge_light > 0.0 && glow < 0.1 && exposed(p, z, side) {
                 let edge = select(l.rim.xyz, vec3<f32>(1.0, 0.92, 0.56), shine > 0.5);
-                color = mix(color, edge, clamp(edge_light, 0.0, 1.0) * deep * 0.7);
+                color = mix(color, edge, clamp(edge_light, 0.0, 1.0) * deep * 0.7 * l.spell.y);
             }
         }
         if free < 0.99 {
