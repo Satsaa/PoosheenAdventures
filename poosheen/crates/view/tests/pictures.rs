@@ -10,8 +10,11 @@ use pa_view::settings::{self, Setting, What};
 use pa_view::{
     Art, Dot, DotShape, Fetch, Frame, Lamp, Light, Looks, Maker, Oven, Piece, Scene, Settings,
     Sprite, Strip, StripId, Studio, Supply, Switch, Switches, Things, Veil, Viewer, ZOOMS, Zoom,
+    kept,
 };
+use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use store::Folder;
 
 const SIZE: (u32, u32) = (256, 192);
 
@@ -149,7 +152,8 @@ fn a_moment_always_looks_the_same() {
     assert!(look(&mut fresh, &mut v) == once, "a new start looks new");
 }
 
-/// Someone else with the same world makes the same pictures from the questions alone.
+/// Someone else who knows nothing of the world makes the same pictures from their recipes, and so does whoever reads
+/// them from the disk.
 #[test]
 fn pictures_made_away_are_the_same() {
     let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
@@ -158,9 +162,10 @@ fn pictures_made_away_are_the_same() {
     let mut v = viewer(12.0, here, (640, 480));
     let mut away = viewer(12.0, here, (640, 480));
     away.leave_pictures(true);
-    let maker = Demo { content: content() };
-    let world = Arc::new(maker.make(1, &|_, _| true).expect("a world").world);
-    let oven = Oven::new(world.clone(), Arc::default(), maker.art(&world, 32));
+    let mut oven = Oven::new(content());
+    let folder = std::env::temp_dir().join(format!("pa-view-{}", std::process::id()));
+    let store = Folder::open(folder.clone(), 1, 1 << 30);
+    let mut names = HashMap::new();
     // Two areas, so that there is something to keep apart. The second visit asks nothing new.
     for (area, at) in [(0, (47, 34)), (2, (10, 8)), (0, (47, 34))] {
         for v in [&mut v, &mut away] {
@@ -169,12 +174,28 @@ fn pictures_made_away_are_the_same() {
         let mut made = 0;
         loop {
             look(&mut off, &mut away);
-            let left = away.studio().and_then(|s| s.away.clone()).expect("away");
-            left.asked().into_iter().for_each(|a| oven.hear(a));
+            let studio = away.studio().expect("a world").clone();
+            let left = studio.orders.expect("someone else");
             let mut any = false;
-            while let Some(id) = left.wish() {
-                left.done(id, oven.strip(id));
-                (any, made) = (true, made + 1);
+            // Those of a kin come together, so there may be several.
+            loop {
+                let ids = left.take(1);
+                if ids.is_empty() {
+                    break;
+                }
+                for id in ids {
+                    let recipe = studio.art.recipe(id).expect("a recipe");
+                    let name = kept::picture(32, &recipe);
+                    let bytes = kept::put_strip(&oven.bake(32, &recipe));
+                    store.put(name, &bytes, kept::STEP);
+                    left.done(id, kept::get_strip(&bytes).expect("a picture"));
+                    // Pictures of one name are one.
+                    let known = names
+                        .entry(name)
+                        .or_insert_with(|| (recipe.clone(), bytes.clone()));
+                    assert!(*known == (recipe, bytes), "{id:?}");
+                    (any, made) = (true, made + 1);
+                }
             }
             if !any {
                 break;
@@ -189,6 +210,57 @@ fn pictures_made_away_are_the_same() {
             "area {area} looks different"
         );
     }
+    store.flush();
+    let again = Folder::open(folder.clone(), 1, 1 << 30);
+    assert!(
+        names
+            .iter()
+            .all(|(n, (_, bytes))| again.find(*n).as_ref() == Some(bytes))
+    );
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+/// The window's way: threads make the pictures and keep them, and the next time none has to be made.
+#[test]
+fn pictures_made_away_and_kept_are_the_same() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let (here, at) = (Zoom::Near(1), Some(Point::new(47, 34)));
+    let mut v = viewer(12.0, here, (320, 240));
+    v.go(0, at);
+    let whole = look(&mut off, &mut v);
+    let folder = std::env::temp_dir().join(format!("pa-days-{}", std::process::id()));
+    let size = || {
+        let files = std::fs::read_dir(&folder).into_iter().flatten().flatten();
+        files
+            .map(|f| f.metadata().map_or(0, |m| m.len()))
+            .sum::<u64>()
+    };
+    let mut kept = Vec::new();
+    for day in 0..2 {
+        let store = Arc::new(Folder::open(folder.clone(), 1, 1 << 30));
+        let mut v = viewer(12.0, here, (320, 240));
+        v.patient = false;
+        v.keep_in(store.clone());
+        v.patient = true;
+        v.go(0, at);
+        v.set_seconds(3.0);
+        // Until nothing is missing any more, seen or not, or the days would keep different things.
+        let canvas = off.canvas(320, 240);
+        let view = canvas.create_view(&Default::default());
+        let done = (0..2000).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            let took = v.draw(&mut off.renderer, &view, None).expect("a world");
+            took.stats.waiting == 0
+        });
+        assert!(done, "on day {day} something never comes");
+        assert!(look(&mut off, &mut v) == whole, "day {day} looks different");
+        drop(v);
+        store.flush();
+        kept.push(size());
+    }
+    assert!(kept[0] > 0 && kept[0] == kept[1], "made again: {kept:?}");
+    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]

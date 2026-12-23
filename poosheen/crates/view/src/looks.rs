@@ -3,11 +3,13 @@
 use crate::drift::Source;
 use crate::frame::{Fetch, Fires, Home, Lamp, Piece, Strip, StripId, dusk};
 use crate::guide::Part;
+use crate::recipe::Recipe;
 use crate::scene::{Acts, Art, Body, Clip, Ember};
 use crate::things::Things;
 use art::{Bitmap, Palette};
 use content::{Content, Effect, Model, Ref, Role, Stands};
 use core_::geom::Dir8;
+use core_::wire::write;
 use core_::{Area, Building, Form, Grown, Placed, Point, Rng, Tri};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -24,6 +26,8 @@ pub struct Looks {
     baker: Tileset,
     /// By the number of its plan. Names of buildings mean something only to tiles that have laid them.
     lots: Mutex<HashMap<u32, Arc<Plan>>>,
+    /// Buildings that recipes asked for, the last at the end.
+    built: Mutex<Vec<Arc<Plan>>>,
     /// What can be worn: the bone it goes on, and its model.
     clothes: Vec<(String, Ref<Model>)>,
 }
@@ -59,6 +63,7 @@ impl Looks {
             set: Mutex::new(set),
             baker: Tileset::new(&content, px as u16),
             lots: Mutex::default(),
+            built: Mutex::default(),
             clothes,
             content,
         }
@@ -232,13 +237,67 @@ impl Looks {
         })
     }
 
+    fn key(&self, piece: u32) -> Option<Key> {
+        let set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
+        set.key(piece).copied()
+    }
+
+    fn lot(&self, plan: u32) -> Option<Arc<Plan>> {
+        let lots = self.lots.lock().unwrap_or_else(PoisonError::into_inner);
+        lots.get(&plan).cloned()
+    }
+
+    /// Makes a picture from its recipe alone.
+    pub fn bake(&self, recipe: &Recipe) -> Fetch {
+        match recipe {
+            Recipe::Tile(key) => self.tile(key),
+            Recipe::House { like, row, part } => self.house(&self.plan(like), *row, *part),
+            Recipe::Model { look, clip, view } => self.things.bake(look, clip, *view),
+        }
+    }
+
+    pub const fn density(&self) -> i32 {
+        self.px
+    }
+
+    /// See [`Things::remembers`].
+    pub fn remembers(&self) -> usize {
+        self.things.remembers()
+    }
+
+    /// The plan of a building, kept for a while: its strips are asked for one after the other.
+    fn plan(&self, like: &Building) -> Arc<Plan> {
+        const KEPT: usize = 8;
+        let mut built = self.built.lock().unwrap_or_else(PoisonError::into_inner);
+        let known = built.iter().position(|p| p.building == *like);
+        let plan = known.map_or_else(|| Arc::new(Plan::new(like.clone())), |i| built.remove(i));
+        built.push(plan.clone());
+        if built.len() > KEPT {
+            built.remove(0);
+        }
+        plan
+    }
+
+    fn tile(&self, key: &Key) -> Fetch {
+        let baked = self.baker.picture(key);
+        Fetch::Ready(Strip {
+            rate: if baked.frames.len() > 1 {
+                baked.frames.len() as f32 / baked.seconds
+            } else {
+                0.0
+            },
+            frames: baked.frames.into_iter().map(Arc::new).collect(),
+        })
+    }
+
+    fn house(&self, plan: &Plan, row: u8, part: u8) -> Fetch {
+        let made = self.building(plan, row, part);
+        made.map_or(Fetch::Never, |b| Fetch::Ready(Strip::still(b)))
+    }
+
     /// One strip of a building is made at a time, and all its rows with it.
-    fn building(&self, plan: u32, row: u8, part: u8) -> Option<Bitmap> {
-        let plan = {
-            let lots = self.lots.lock().unwrap_or_else(PoisonError::into_inner);
-            lots.get(&plan)?.clone()
-        };
-        let mut out = self.baker.building(&plan, row, part)?;
+    fn building(&self, plan: &Plan, row: u8, part: u8) -> Option<Bitmap> {
+        let mut out = self.baker.building(plan, row, part)?;
         // A pane somebody sits behind shines at night only. A pixel has one color, so the other goes beside it.
         let shells = &self.content.shells;
         let shell = usize::from(plan.building.shell);
@@ -299,26 +358,36 @@ impl Art for Looks {
         let Some(piece) = id.0.checked_sub(Things::IDS) else {
             return self.things.strip(id);
         };
-        let key = {
-            let set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
-            set.key(piece).copied()
-        };
-        if let Some(Key::Shell { plan, row, part }) = key {
-            return self
-                .building(plan, row, part)
-                .map_or(Fetch::Never, |b| Fetch::Ready(Strip::still(b)));
+        match self.key(piece) {
+            None => Fetch::Never,
+            Some(Key::Shell { plan, row, part }) => self
+                .lot(plan)
+                .map_or(Fetch::Never, |p| self.house(&p, row, part)),
+            Some(key) => self.tile(&key),
         }
-        key.map_or(Fetch::Never, |k| {
-            let baked = self.baker.picture(&k);
-            Fetch::Ready(Strip {
-                rate: if baked.frames.len() > 1 {
-                    baked.frames.len() as f32 / baked.seconds
-                } else {
-                    0.0
+    }
+
+    fn recipe(&self, id: StripId) -> Option<Vec<u8>> {
+        let recipe = match id.0.checked_sub(Things::IDS) {
+            None => self.things.recipe(id)?,
+            Some(piece) => match self.key(piece)? {
+                Key::Shell { plan, row, part } => Recipe::House {
+                    like: self.lot(plan)?.building.clone(),
+                    row,
+                    part,
                 },
-                frames: baked.frames.into_iter().map(Arc::new).collect(),
-            })
-        })
+                key => Recipe::Tile(key),
+            },
+        };
+        Some(write(&recipe))
+    }
+
+    fn kin(&self, id: StripId) -> Option<u64> {
+        // A strip of a building is worked out as a whole, whichever of its rows is asked for.
+        match self.key(id.0.checked_sub(Things::IDS)?)? {
+            Key::Shell { plan, part, .. } => Some(u64::from(plan) << 8 | u64::from(part)),
+            _ => None,
+        }
     }
 
     fn room(&self, id: StripId) -> Option<[i32; 4]> {

@@ -2,6 +2,7 @@
 //! only has to know the ground.
 
 use crate::frame::{Fetch, Fires, Pose, Strip, StripId};
+use crate::recipe::{Look, Recipe};
 use crate::scene::{Acts, Body, Once};
 use crate::shade::{Footing, footing};
 use crate::snow::crown;
@@ -9,6 +10,7 @@ use art::{Baker, Bitmap};
 use content::ways::{Opening, Seen};
 use content::{Biome, Content, Model, Ref, Stands, Thing};
 use core_::geom::Dir8;
+use core_::wire::write;
 use core_::{Grown, Placed, Point, Rng};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -37,7 +39,7 @@ pub struct Outfit {
     pub signs: Vec<u8>,
     /// The wall it goes through or stands in the doorway of, in tenths of a tile: how high and how wide, and how it is
     /// seen there.
-    pub set: Option<(u8, u8, Seen)>,
+    pub set: Option<((u8, u8), Seen)>,
 }
 
 #[derive(Default)]
@@ -47,6 +49,17 @@ struct Wardrobe {
     /// And in which form: see [`Clip::named`](crate::Clip::named).
     grown: BTreeMap<(usize, String), Option<Guest>>,
     models: Vec<Arc<Model>>,
+    /// How to come by each of them again.
+    looks: Vec<Look>,
+    /// Those that were made for a recipe, by its look.
+    asked: HashMap<Vec<u8>, Option<Arc<Model>>>,
+}
+
+impl Wardrobe {
+    fn push(&mut self, model: Model, look: Look) {
+        self.models.push(Arc::new(model));
+        self.looks.push(look);
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -93,16 +106,15 @@ impl Things {
         let mut beams = BTreeMap::new();
         for model in content.things.iter().filter_map(|t| t.2.beam) {
             for ways in 1..=u8::MAX {
-                let all: Vec<Dir8> = Dir8::ALL
-                    .into_iter()
-                    .filter(|d| ways & 1 << *d as u8 != 0)
-                    .collect();
+                let all = ways_of(ways);
                 if all.iter().any(|d| d.diagonal()) || beams.contains_key(&(model.index, ways)) {
                     continue;
                 }
                 beams.insert((model.index, ways), made.models.len() as u32);
-                made.models
-                    .push(Arc::new(content.models[model].joined(&all)));
+                made.push(
+                    content.models[model].joined(&all),
+                    Look::Beam { model, ways },
+                );
             }
         }
         Self {
@@ -152,39 +164,91 @@ impl Things {
         let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
         let next = made.models.len() as u32;
         let i = made.names.get(outfit).copied().unwrap_or_else(|| {
-            let all = self.content.signs.len() as u16;
-            let signs = outfit.signs.iter().filter(|_| all > 0);
-            let signs: Vec<_> = signs
-                .map(|s| &self.content.signs[Ref::new(u16::from(*s) % all)])
-                .collect();
-            let mut m = base.telling(&signs);
-            if let Some(home) = outfit.home {
-                m = m.at_home(&self.content.biomes[home].dyes);
-            }
-            if m.joins() {
-                m = m.joined(&outfit.beside);
-            }
-            for (bone, other) in &outfit.wears {
-                m = m.wearing(bone, &self.content.models[*other]);
-            }
-            for (bone, other, size, upright) in &outfit.shows {
-                let mut other = self.content.models[*other].clone();
-                if *upright {
-                    other = other.upright();
-                }
-                m = m.showing(bone, &other, f32::from(*size) / 100.0);
-            }
-            if let Some((wall, wide, view)) = outfit.set {
-                let tiles = |v: u8| f32::from(v) / 10.0;
-                let (wall, wide) = (tiles(wall), tiles(wide));
-                m = m.set_in(art::measure_way(&m), &Opening { wall, wide, view });
-            }
-            made.models.push(Arc::new(m));
+            made.push(self.put_on(outfit), Look::Dressed(outfit.clone()));
             made.names.insert(outfit.clone(), next);
             next
         });
         let first = self.content.models.len() as u32;
         number(first + i, &made.models[i as usize], clip, facing)
+    }
+
+    fn put_on(&self, outfit: &Outfit) -> Model {
+        let base = self.content.models[outfit.model].member(usize::from(outfit.member));
+        let all = self.content.signs.len() as u16;
+        let signs = outfit.signs.iter().filter(|_| all > 0);
+        let signs: Vec<_> = signs
+            .map(|s| &self.content.signs[Ref::new(u16::from(*s) % all)])
+            .collect();
+        let mut m = base.telling(&signs);
+        if let Some(home) = outfit.home {
+            m = m.at_home(&self.content.biomes[home].dyes);
+        }
+        if m.joins() {
+            m = m.joined(&outfit.beside);
+        }
+        for (bone, other) in &outfit.wears {
+            m = m.wearing(bone, &self.content.models[*other]);
+        }
+        for (bone, other, size, upright) in &outfit.shows {
+            let mut other = self.content.models[*other].clone();
+            if *upright {
+                other = other.upright();
+            }
+            m = m.showing(bone, &other, f32::from(*size) / 100.0);
+        }
+        if let Some(((wall, wide), view)) = outfit.set {
+            let tiles = |v: u8| f32::from(v) / 10.0;
+            let (wall, wide) = (tiles(wall), tiles(wide));
+            m = m.set_in(art::measure_way(&m), &Opening { wall, wide, view });
+        }
+        m
+    }
+
+    /// Of what a picture is made: see [`Recipe`].
+    pub fn recipe(&self, id: StripId) -> Option<Recipe> {
+        let clip = self.with(id, |m| m.clips.keys().nth(clip_of(id)).cloned())??;
+        let model = (id.0 / (CLIPS * VIEWS)) as usize;
+        let look = match model.checked_sub(self.content.models.len()) {
+            None => Look::Plain(Ref::new(model as u16)),
+            Some(i) => {
+                let made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
+                made.looks.get(i)?.clone()
+            }
+        };
+        Some(Recipe::Model {
+            look,
+            clip,
+            view: view_of(id),
+        })
+    }
+
+    /// The picture of a recipe. It is the same as the one whose recipe it is.
+    pub fn bake(&self, look: &Look, clip: &str, view: Dir8) -> Fetch {
+        let lock = || self.made.lock().unwrap_or_else(PoisonError::into_inner);
+        let key = write(look);
+        let known = lock().asked.get(&key).cloned();
+        let model = known.unwrap_or_else(|| {
+            let model = match look {
+                Look::Plain(m) => Some(self.content.models[*m].clone()),
+                Look::Dressed(outfit) => Some(self.put_on(outfit)),
+                Look::Beam { model, ways } => {
+                    Some(self.content.models[*model].joined(&ways_of(*ways)))
+                }
+                Look::Grown { who, form } => {
+                    life::creature(who, &self.content).map(|c| formed(c, form))
+                }
+            };
+            let model = model.map(Arc::new);
+            lock().asked.insert(key, model.clone());
+            model
+        });
+        model.map_or(Fetch::Never, |m| self.baked(&m, clip, view))
+    }
+
+    /// How many models were made for recipes.
+    pub fn remembers(&self) -> usize {
+        let made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
+        made.asked.len()
     }
 
     /// A creature of the world, by its number there.
@@ -196,7 +260,8 @@ impl Things {
         let had = known(&lock());
         let guest = had.unwrap_or_else(|| {
             // Growing takes a moment, and others want their pictures meanwhile.
-            let creature = life::creature(self.grown.get(i)?, &self.content);
+            let who = self.grown.get(i)?;
+            let creature = life::creature(who, &self.content);
             // What flies off it leaves its lantern behind.
             let light = creature.as_ref().and_then(|c| c.light);
             let light = light.filter(|_| !form.starts_with(SHOT));
@@ -213,7 +278,11 @@ impl Things {
             }
             let guest = creature.map(|c| {
                 let snow = c.model.snow.unwrap_or(LIVING);
-                made.models.push(Arc::new(formed(c, form)));
+                let look = Look::Grown {
+                    who: who.clone(),
+                    form: form.to_owned(),
+                };
+                made.push(formed(c, form), look);
                 let model = made.models.len() - 1;
                 Guest {
                     model: model as u32,
@@ -305,13 +374,17 @@ impl Things {
     /// Drawings and seconds of a picture that need not be made yet.
     pub fn lasts(&self, id: StripId) -> Option<(u16, f32)> {
         self.with(id, |m| {
-            let clip = m.clips.values().nth((id.0 / VIEWS % CLIPS) as usize)?;
+            let clip = m.clips.values().nth(clip_of(id))?;
             Some((clip.frames, clip.seconds))
         })?
     }
 
     pub fn strip(&self, id: StripId) -> Fetch {
-        self.with(id, |m| self.baked(m, id)).unwrap_or(Fetch::Never)
+        let baked = self.with(id, |m| {
+            let clip = m.clips.keys().nth(clip_of(id))?;
+            Some(self.baked(m, clip, view_of(id)))
+        });
+        baked.flatten().unwrap_or(Fetch::Never)
     }
 
     /// How far a picture reaches from its pivot: left, up, right, down. It follows from the bones as well.
@@ -324,8 +397,8 @@ impl Things {
             return *r;
         }
         let found = self.with(id, |m| {
-            let name = m.clips.keys().nth((id.0 / VIEWS % CLIPS) as usize)?;
-            let view = Dir8::ALL[(id.0 % VIEWS) as usize];
+            let name = m.clips.keys().nth(clip_of(id))?;
+            let view = view_of(id);
             let r = Baker::new(m, self.px as u16).room(name, view);
             let (x, y) = (r.pivot.x, r.pivot.y);
             Some([x, y, i32::from(r.w) - x, i32::from(r.h) - y])
@@ -345,8 +418,8 @@ impl Things {
             return f.clone();
         }
         let found = self.with(id, |m| {
-            let (name, clip) = m.clips.iter().nth((id.0 / VIEWS % CLIPS) as usize)?;
-            let view = Dir8::ALL[(id.0 % VIEWS) as usize];
+            let (name, clip) = m.clips.iter().nth(clip_of(id))?;
+            let view = view_of(id);
             let frames = Baker::new(m, self.px as u16).fires(name, view);
             let any = frames.iter().any(|f| !f.is_empty());
             any.then(|| {
@@ -361,11 +434,10 @@ impl Things {
         found
     }
 
-    fn baked(&self, model: &Model, id: StripId) -> Fetch {
-        let Some((name, clip)) = model.clips.iter().nth((id.0 / VIEWS % CLIPS) as usize) else {
+    fn baked(&self, model: &Model, name: &str, view: Dir8) -> Fetch {
+        let Some(clip) = model.clips.get(name) else {
             return Fetch::Never;
         };
-        let view = Dir8::ALL[(id.0 % VIEWS) as usize];
         let baked = Baker::new(model, self.px as u16).strip(name, view);
         // Drawings that are the same share their room on the card, and if all are, one is enough: what moves may be
         // only its fire.
@@ -435,9 +507,9 @@ impl Things {
             };
             // Outside, a cliff is much higher than whatever is put in the way of its door.
             let high = if bars { high.min(1.5) } else { high };
-            ((high * 10.0) as u8, (wide * 10.0) as u8, view)
+            (((high * 10.0) as u8, (wide * 10.0) as u8), view)
         });
-        let laid = set.is_some_and(|s| s.2 == Seen::LaidDown);
+        let laid = set.is_some_and(|s| s.1 == Seen::LaidDown);
         let on_wall = laid || thing.stands == Stands::Wall && (aside.is_some() || flat);
         let before = walled && placed.facing == Dir8::S;
         // What is set into a wall stands at its foot, unless it is seen from above and lies on it; everything else in the
@@ -569,6 +641,20 @@ fn formed(c: life::Creature, form: &str) -> Model {
         Some(model) => model,
         None => c.model.formed(form).unwrap_or(c.model),
     }
+}
+
+const fn clip_of(id: StripId) -> usize {
+    (id.0 / VIEWS % CLIPS) as usize
+}
+
+const fn view_of(id: StripId) -> Dir8 {
+    Dir8::ALL[(id.0 % VIEWS) as usize]
+}
+
+/// Ways, from a bit for each.
+fn ways_of(bits: u8) -> Vec<Dir8> {
+    let all = Dir8::ALL.into_iter();
+    all.filter(|d| bits & 1 << *d as u8 != 0).collect()
 }
 
 fn number(model: u32, m: &Model, clip: &str, facing: Dir8) -> StripId {

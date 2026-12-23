@@ -1,7 +1,7 @@
 //! Names of pieces. A key holds everything a piece's pixels depend on, and nothing else, so equal
 //! surroundings share a piece and a piece can be baked anywhere, at any time, in any order.
 
-use core_::{Dir8, Tri};
+use core_::{Dir8, Tri, wire, wire_choices};
 
 /// Tiles after which any ground repeats. Variants hide it.
 pub const GROUND_PERIOD: u8 = 4;
@@ -317,4 +317,62 @@ pub struct Instance {
     pub frames: u8,
     /// How far its loop is ahead of the world's time, in 64ths of a second, so that wind goes through a meadow.
     pub ahead: u16,
+}
+
+// A key is all it takes to bake a piece elsewhere, or to find it again later.
+wire! {
+    Wall { material, face, row, depth, units, phase, drift, top, foot, mitre, mask }
+    Skirt { material, face, row, phase, drift, mask }
+    Hang { left, right, phase, drift, mask }
+    Over { material, edge, down, goes, pours, laid }
+    Band { style, tri, edge, ends, quiet, phase }
+    Stair { span, material, face, row, depth, left, right, foot, top, phase, mask }
+    SpanPart { span, facing, long, wide, part, layer }
+}
+wire_choices! {
+    Key {
+        0 Ground { material, phase, variant, patch, mask },
+        1 Strew { material, layer, variant, lone },
+        2 Scrap { material, size, shape },
+        3 Liquid { material, phase, flow, calm, variant, mask },
+        4 Fall { material, flow, phase, mask },
+        5 Wall(w),
+        6 Cap { material, phase, mask },
+        7 Skirt(s),
+        8 Hang(h),
+        9 Band(b),
+        10 Stair(s),
+        11 Span(s),
+        12 Shell { plan, row, part },
+    }
+    Rim { 0 Ends, 1 Goes }
+    Edge { 0 Side, 1 Falling, 2 Rising }
+    Style {
+        0 Grow { over, under },
+        1 Pass { over, strong },
+        2 Shore { land, liquid },
+        3 Wash(m),
+        4 Shoal(m),
+        5 Foot { rock, deep },
+        6 Crest { over, rock },
+        7 Climb { over, rock },
+        8 Brow { rock, deep },
+        9 Border(m),
+        10 Froth(m),
+        11 Brink(m),
+        12 Spray(m),
+        13 Spill(m),
+        14 Mist(m),
+    }
+    Layer {
+        0 Ground,
+        1 Worn,
+        2 Strew,
+        3 Edge,
+        4 Stair,
+        5 Support,
+        6 Deck,
+        7 Back,
+        8 Front,
+    }
 }

@@ -1,26 +1,26 @@
-//! Makes pictures on other threads, latest wish first: what just came into view is wanted most.
+//! Makes the pictures of [`Orders`] on other threads, or takes them from the disk.
 
 #[cfg(target_arch = "wasm32")]
-pub use none::Kiln;
+pub use none::{Kiln, Store};
 #[cfg(not(target_arch = "wasm32"))]
-pub use threads::Kiln;
+pub use threads::{Kiln, Store};
 
 #[cfg(target_arch = "wasm32")]
 mod none {
-    use crate::frame::{Fetch, StripId};
+    use crate::orders::Orders;
     use crate::scene::Art;
     use std::sync::Arc;
+
+    /// A page keeps nothing by itself: a worker of its does.
+    #[derive(Clone)]
+    pub enum Store {}
 
     /// A page has no threads to spare; the renderer's patience spreads the work over frames instead.
     pub struct Kiln;
 
     impl Kiln {
-        pub const fn new(_: &Arc<dyn Art>) -> Option<Self> {
+        pub const fn new(_: &Arc<dyn Art>, _: &Arc<Orders>, _: Option<Store>) -> Option<Self> {
             None
-        }
-
-        pub const fn ask(&self, _: StripId) -> Fetch {
-            Fetch::Never
         }
     }
 }
@@ -28,94 +28,76 @@ mod none {
 #[cfg(not(target_arch = "wasm32"))]
 mod threads {
     use crate::frame::{Fetch, StripId};
+    use crate::kept;
+    use crate::orders::{Orders, Work};
     use crate::scene::Art;
-    use std::collections::HashMap;
-    use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+    use std::sync::Arc;
+    use std::time::Duration;
+    use store::Folder;
 
-    #[derive(Default)]
-    struct Work {
-        wishes: Vec<StripId>,
-        /// `None` while it is wished for or being made.
-        known: HashMap<StripId, Option<Fetch>>,
-        over: bool,
-    }
+    pub type Store = Arc<Folder>;
 
-    #[derive(Default)]
-    struct Shared {
-        work: Mutex<Work>,
-        more: Condvar,
-    }
-
-    impl Shared {
-        fn lock(&self) -> MutexGuard<'_, Work> {
-            // A maker that panicked has only lost its own picture.
-            self.work.lock().unwrap_or_else(PoisonError::into_inner)
-        }
-    }
+    /// How many pictures a thread takes at once, and how long it has to have nothing to do before what is new is
+    /// written down.
+    const HANDS: usize = 4;
+    const REST: Duration = Duration::from_secs(2);
 
     pub struct Kiln {
-        shared: Arc<Shared>,
+        orders: Arc<Orders>,
     }
 
     impl Kiln {
-        pub fn new(art: &Arc<dyn Art>) -> Option<Self> {
-            let shared = Arc::new(Shared::default());
+        pub fn new(art: &Arc<dyn Art>, orders: &Arc<Orders>, store: Option<Store>) -> Option<Self> {
+            // A few are enough, and the rest of the machine has its own to do.
             let spare = std::thread::available_parallelism().map_or(1, |n| n.get() / 2);
             let mut any = false;
             for _ in 0..spare.clamp(1, 3) {
-                let (shared, art) = (shared.clone(), art.clone());
+                let (orders, art, store) = (orders.clone(), art.clone(), store.clone());
                 any |= std::thread::Builder::new()
                     .name("kiln".into())
-                    .spawn(move || work(&shared, &*art))
+                    .spawn(move || work(&orders, &*art, store.as_deref()))
                     .is_ok();
             }
-            any.then_some(Self { shared })
+            any.then(|| Self {
+                orders: orders.clone(),
+            })
         }
+    }
 
-        /// The picture if it is done, handed out once; else it is wished for.
-        pub fn ask(&self, id: StripId) -> Fetch {
-            let mut w = self.shared.lock();
-            match w.known.get_mut(&id) {
-                Some(None) => Fetch::Later,
-                Some(done) => {
-                    let done = done.take().unwrap_or(Fetch::Never);
-                    w.known.remove(&id);
-                    done
+    fn work(orders: &Orders, art: &dyn Art, store: Option<&Folder>) {
+        loop {
+            match orders.wait(HANDS, REST) {
+                Work::Over => return,
+                Work::Rest => {
+                    if let Some(s) = store {
+                        s.flush();
+                    }
                 }
-                None => {
-                    w.known.insert(id, None);
-                    w.wishes.push(id);
-                    drop(w);
-                    self.shared.more.notify_one();
-                    Fetch::Later
+                Work::Make(ids) => {
+                    for id in ids {
+                        orders.done(id, picture(art, store, id));
+                    }
                 }
             }
         }
     }
 
-    fn work(shared: &Shared, art: &dyn Art) {
-        loop {
-            let id = {
-                let mut w = shared.lock();
-                loop {
-                    if w.over {
-                        return;
-                    }
-                    if let Some(id) = w.wishes.pop() {
-                        break id;
-                    }
-                    w = shared.more.wait(w).unwrap_or_else(PoisonError::into_inner);
-                }
-            };
-            let done = art.strip(id);
-            shared.lock().known.insert(id, Some(done));
-        }
+    fn picture(art: &dyn Art, store: Option<&Folder>, id: StripId) -> Fetch {
+        let name = store.and_then(|s| Some((s, kept::picture(art.px(), &art.recipe(id)?))));
+        let Some((store, name)) = name else {
+            return art.strip(id);
+        };
+        let found = store.find(name).and_then(|b| kept::get_strip(&b));
+        found.unwrap_or_else(|| {
+            let made = art.strip(id);
+            store.put(name, &kept::put_strip(&made), kept::STEP);
+            made
+        })
     }
 
     impl Drop for Kiln {
         fn drop(&mut self) {
-            self.shared.lock().over = true;
-            self.shared.more.notify_all();
+            self.orders.close();
         }
     }
 }

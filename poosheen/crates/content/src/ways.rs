@@ -58,6 +58,14 @@ pub enum Seen {
     LaidDown,
 }
 
+core_::wire_choices! {
+    Seen {
+        0 Upright,
+        1 Lying,
+        2 LaidDown,
+    }
+}
+
 /// By how much across and up something changes that is so wide and high.
 fn shares(wide: f32, high: f32, o: &Opening) -> (f32, f32) {
     let up = high.clamp(LOW * o.wall, REACH * o.wall) / high.max(0.01);
