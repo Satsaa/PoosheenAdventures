@@ -1,0 +1,3 @@
+// Off a bowl or a loaf. Thin, and straight up while nobody comes near.
+(name: "Item steam", from: Mark("item-steam"), many: 60, life: 2.2, starts: (0, 0.2), spread: 0.6, moves: (0.06, 0, 0.5), varies: 0.4, strays: (0.12, 0.5), shape: Fleck(1, 2),
+ colors: [0xf0ece8, 0xd0c8d0, 0x988ca0], glows: 0.25)

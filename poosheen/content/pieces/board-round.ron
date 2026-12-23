@@ -1,0 +1,4 @@
+(slot: "board", fit: (suits: [("buckler", 9)]), sketch: (skins: [("face", (like: "wood", grain: Planks(0.13)))], parts: [
+    (skin: "face", shape: Drum(r: 0.27, half: 0.03, round: 0.02), turn: (90, 0, 0)),
+    (skin: "trim", shape: Ring(r: 0.265, tube: 0.034), turn: (90, 0, 0)),
+], sockets: [(name: "boss", at: (0, 0.04, 0), takes: ["boss"])]))

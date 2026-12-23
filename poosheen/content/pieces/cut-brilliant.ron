@@ -1,0 +1,5 @@
+// Flat on top, a point below, tilted as it came to rest.
+(slot: "cut", fit: (suits: [("jewel", 3), ("shard", 0), ("crystal", 0.2)]), sketch: (bones: [(name: "lean", at: (0, 0, 0.03), turn: (0, 16, 0))], parts: [
+    (bone: "lean", skin: "gem", shape: Cone(base: 0.01, tip: 0.2, height: 0.2)),
+    (bone: "lean", skin: "gem", shape: Cone(base: 0.2, tip: 0.125, height: 0.08), at: (0, 0, 0.2), join: Soft(0.004)),
+]))

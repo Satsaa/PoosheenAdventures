@@ -12,7 +12,7 @@
     bones: [
         (name: "item", at: (0, 0, 0)),
         (name: "spoon", parent: Some("item"), at: (0, 0.08, 0.16), turn: (0, 24, 0)),
-        (name: "glint", parent: Some("item"), at: (0.16, 0.2, 0.62), swell: (-1, -1, -1)),
+        (name: "glint", parent: Some("item"), at: (0.16, 0.2, 0.62), swell: (-1, -1, -1), upright: true),
     ],
     parts: [
         (bone: "item", skin: 1, shape: Box((0.3, 0.2, 0.075), 0.07), at: (0, 0, 0.08)),
@@ -28,10 +28,8 @@
         (bone: "spoon", skin: 4, shape: Egg((0.075, 0.1, 0.11)), at: (0, 0.03, 0.45)),
     ],
     clips: {
-        "idle": (seconds: 2.4, frames: 12, tracks: [
-            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.03))]),
-            (bone: "spoon", of: Turn, waves: [(amount: (0, 4, 0))]),
-            (bone: "glint", of: Swell, keys: [(0.35, (0, 0, 0)), (0.45, (1.6, 1.6, 1.6)), (0.6, (1.28, 1.28, 1.28)), (0.7, (0, 0, 0))]),
+        "idle": (seconds: 5, frames: 25, tracks: [
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.45, (0.6, 0.6, 0.6)), (0.5, (1, 1, 1)), (0.55, (0.6, 0.6, 0.6)), (0.6, (0, 0, 0))]),
         ]),
     },
     grip: (at: (0, 0, 0.12), turn: (-8, -14, 0), floats: Some("item")),

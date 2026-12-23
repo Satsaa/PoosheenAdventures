@@ -1,0 +1,1 @@
+(plays: ["cover"], fit: (suits: [("magic", 4)], weight: 0.5), skin: (ramp: "violet", shine: 0.25, grain: Leather(0.09)))

@@ -1,0 +1,19 @@
+(
+    fit: (only: ["crown", "tiara", "circlet", "diadem"]),
+    front: 0.45,
+    hold: (at: (0, 0, 0), turn: (0, 0, 0)),
+    glint: (0.1, 0.26, 0.24),
+    sketch: (
+        dials: [("points", (4.6, 7.4))],
+        lets: [("n", "round(points)"), ("low", "min(1, circlet + tiara)")],
+        parts: [
+            (skin: "trim", shape: Drum(r: 0.25, half: "0.085 - 0.03 * low", round: 0.015), at: (0, 0, 0.09)),
+            (skin: "hollow", shape: Drum(r: 0.2, half: 0.12, round: 0), at: (0, 0, 0.2), join: Cut),
+            (times: "n * 2 - 1", skin: "trim", shape: Cone(base: 0.055, tip: 0.008, height: "0.13 - 0.03 * low"), at: ("0.23 * sin(i * 180 / n)", "0.23 * cos(i * 180 / n)", 0.15), join: Soft(0.02), when: "(i % 2) < 0.5"),
+            (skin: "trim", shape: Cone(base: 0.055, tip: 0.008, height: 0.16), at: (0, 0.23, 0.15), join: Soft(0.02)),
+            (skin: "gem", shape: Egg((0.05, 0.03, 0.05)), at: (0, 0.25, 0.1)),
+            (skin: "gem", shape: Egg((0.034, 0.034, 0.036)), at: (0.17, 0.18, 0.1), mirror: true, when: "fine - 0.3"),
+        ],
+        skins: [("hollow", (like: "lining"))],
+    ),
+)

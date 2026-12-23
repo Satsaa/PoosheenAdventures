@@ -1,0 +1,1 @@
+(plays: ["gem"], fit: (suits: [("emerald", 9999), ("venom", 6)]), skin: (ramp: "turtle", shine: 0.95, polish: 0.5, glow: 0.2, grain: Facets(0.11)))

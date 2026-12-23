@@ -1,0 +1,1 @@
+(slot: "guard", fit: (weight: 0.7), sketch: (parts: [(skin: "trim", shape: Drum(r: 0.1, half: 0.024, round: 0.015))]))

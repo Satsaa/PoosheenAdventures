@@ -1,0 +1,1 @@
+(slot: "lid", sketch: (parts: [(skin: "wood", shape: Drum(r: "hx * 1.1", half: 0.035, round: 0.015), at: (0, 0, 0.015))]))

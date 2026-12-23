@@ -1,0 +1,1 @@
+(plays: ["metal"], fit: (only: ["old"], weight: 1.6, suits: [("rusty", 9999), ("iron", 9999), ("fine", 0.3), ("magic", 0.3)]), skin: (ramp: "rust", shine: 0.25, grain: Rock(0.09)))

@@ -1,19 +1,26 @@
 // A piece of a star, point down in the ground.
 (
     front: 0.5,
-    skins: [(ramp: "sun", glow: 1, bare: true), (ramp: "sun", glow: 1, bare: true, sheds: Some("star-dust"))],
-    bones: [(name: "star", at: (0, 0, 0.34))],
+    skins: [(ramp: "sun", glow: 0.35, shine: 0.9, polish: 0.5, grain: Facets(0.13)), (ramp: "sun", glow: 1, bare: true, sheds: Some("star-dust")),
+        (ramp: "light", glow: 1, bare: true),
+        (ramp: "sun", glow: 1),
+    ],
+    bones: [(name: "star", at: (0, 0, 0.26), turn: (0, 14, 0)),
+        (name: "glint", parent: "star", at: (-0.06, 0.18, 0.3), swell: (-1, -1, -1), upright: true),
+    ],
     parts: [
         (bone: "star", skin: 0, shape: Cone(base: 0.13, tip: 0, height: 0.32)),
         (bone: "star", skin: 0, shape: Cone(base: 0.13, tip: 0, height: 0.3), turn: (0, 72, 0)),
         (bone: "star", skin: 0, shape: Cone(base: 0.13, tip: 0, height: 0.3), turn: (0, -72, 0)),
         (bone: "star", skin: 0, shape: Cone(base: 0.13, tip: 0, height: 0.3), turn: (0, 144, 0)),
         (bone: "star", skin: 0, shape: Cone(base: 0.13, tip: 0, height: 0.3), turn: (0, -144, 0)),
+        (bone: "star", skin: 3, shape: Egg((0.09, 0.15, 0.09))),
         (skin: 1, shape: Ball(0.3), at: (0, 0, 0.4)),
+        (bone: "glint", skin: 2, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 2, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
     ],
-    clips: {"idle": (seconds: 1.6, frames: 8, tracks: [
-        (bone: "star", of: Turn, waves: [(amount: (0, 10, 0))]),
-        (bone: "star", of: Move, waves: [(amount: (0, 0, 0.03))]),
-    ])},
+    clips: {"idle": (seconds: 5, frames: 20, tracks: [
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.45, (0.6, 0.6, 0.6)), (0.5, (1, 1, 1)), (0.55, (0.6, 0.6, 0.6)), (0.6, (0, 0, 0))]),
+        ])},
     views: 1,
 )

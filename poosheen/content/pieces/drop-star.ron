@@ -1,0 +1,4 @@
+(slot: "drop", fit: (weight: 0.6, suits: [("star", 9), ("sun", 6)]), sketch: (parts: [
+    (times: 5, skin: "trim", shape: Cone(base: 0.055, tip: 0.005, height: 0.14), turn: (0, "i * 72", 0), join: Soft(0.01)),
+    (skin: "gem", shape: Ball(0.05), at: (0, 0.03, 0)),
+]))

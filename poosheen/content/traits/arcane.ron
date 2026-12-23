@@ -1,0 +1,2 @@
+// Magic that says nothing of its kind.
+(of: ["enchanted", "arcane", "rune", "runes", "spell", "witch", "wizard"], words: ["magic"], light: (color: 0xc090ff, reach: 1.8, height: 0.4, power: 0.5))

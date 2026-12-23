@@ -1,0 +1,5 @@
+(slot: "setting", fit: (weight: 0.6, suits: [("fine", 3), ("poor", 0)]), sketch: (parts: [
+    (skin: "gem", shape: Ball(0.072), at: (0, 0.03, 0.05)),
+    (skin: "gem", shape: Ball(0.048), at: (0.1, 0.03, 0.005), mirror: true),
+    (skin: "trim", shape: Box((0.09, 0.03, 0.025), 0.02), at: (0, 0, 0.0)),
+]))

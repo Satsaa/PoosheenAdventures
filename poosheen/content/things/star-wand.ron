@@ -1,0 +1,1 @@
+(name: "Star wand", about: "Points up by itself.", tags: ["wonder", "treasure"], item: (make: (looks: 2)))

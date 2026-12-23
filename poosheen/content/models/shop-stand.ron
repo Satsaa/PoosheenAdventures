@@ -11,6 +11,8 @@
     ],
     bones: [
         (name: "tag", at: (0.2, 0.34, 0.3)),
+        // What is on sale.
+        (name: "ware", at: (0, 0.02, 0.5)),
     ],
     parts: [
         (skin: 0, shape: Box((0.36, 0.28, 0.19), 0.015), at: (0, 0, 0.19)),

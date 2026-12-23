@@ -1,0 +1,1 @@
+(name: "Broom", about: "It only sweeps. Officially.", tags: ["ware"], item: (make: (looks: 2)))

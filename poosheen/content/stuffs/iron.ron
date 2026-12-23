@@ -1,0 +1,1 @@
+(plays: ["metal", "ore-iron"], fit: (suits: [("iron", 9999), ("fine", 0.3), ("poor", 2), ("magic", 0.4)]), skin: (ramp: "iron", shine: 0.8, polish: 0.4, grain: Hammered(0.09)))

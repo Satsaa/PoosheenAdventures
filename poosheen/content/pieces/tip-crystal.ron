@@ -1,0 +1,9 @@
+(slot: "tip", fit: (suits: [("frost", 5), ("storm", 3)], never: ["spear", "pike", "trident", "cane", "broom"]), sketch: (
+    skins: [("shard", (like: "magic", glow: 0.55, shine: 0.95, polish: 0.5, grain: Facets(0.09)))],
+    parts: [
+        (skin: "shard", shape: Limb(to: (0, 0, 0.12), from_r: 0.05, to_r: 0.07), at: (0, 0, 0.03)),
+        (skin: "shard", shape: Limb(to: (0, 0, 0.1), from_r: 0.07, to_r: 0.006), at: (0, 0, 0.15), join: Soft(0.02)),
+        (skin: "shard", shape: Limb(to: (0.09, 0, 0.09), from_r: 0.036, to_r: 0.006), at: (0.02, 0, 0.03)),
+        (skin: "trim", shape: Drum(r: 0.055, half: 0.03, round: 0.012), at: (0, 0, 0.01)),
+    ],
+))

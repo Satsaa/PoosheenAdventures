@@ -1,0 +1,23 @@
+// A handle with something heavy at the end.
+(
+    fit: (only: ["axe", "hatchet", "mace", "hammer", "maul", "mallet", "pick", "pickaxe", "sickle", "club", "cudgel"]),
+    words: ["arms"],
+    front: 0.7,
+    size: (1.1, 1.25),
+    lies: (0, 40, 0),
+    hold: (at: (0, 0, 0.15)),
+    glint: (0.1, 0.1, "long"),
+    sketch: (
+        dials: [("reach", (0.48, 0.58)), ("bend", (-1, 1))],
+        lets: [("long", "reach - 0.1 * min(1, sickle + hatchet)")],
+        parts: [
+            (skin: "wood", shape: Limb(to: ("0.02 * bend", 0, "long * 0.5"), from_r: 0.034, to_r: 0.032), at: (0, 0, 0.04)),
+            (skin: "wood", shape: Limb(to: ("-0.02 * bend", 0, "long * 0.5"), from_r: 0.032, to_r: 0.032), at: ("0.02 * bend", 0, "0.04 + long * 0.5"), join: Soft(0.01)),
+            (skin: "wrap", shape: Drum(r: 0.044, half: 0.065, round: 0.01), at: (0, 0, 0.13), when: "fine - 0.3"),
+        ],
+        sockets: [
+            (name: "head", at: (0, 0, "0.02 + long"), takes: ["head"]),
+            (name: "aura", at: (0, 0.02, "long"), takes: ["aura"], chance: "magic", dims: (0.16, 0.06, 0.13)),
+        ],
+    ),
+)

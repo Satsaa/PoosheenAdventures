@@ -1,0 +1,1 @@
+(plays: ["ore"], fit: (only: ["iron"], weight: 9), skin: (ramp: "iron", shine: 0.5, polish: 0.3, grain: Facets(0.12)))

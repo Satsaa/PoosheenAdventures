@@ -1,0 +1,5 @@
+(slot: "head", fit: (only: ["hammer", "maul"]), sketch: (parts: [
+    (skin: "metal", shape: Box((0.1, 0.075, 0.075), 0.02)),
+    (skin: "metal", shape: Drum(r: 0.095, half: 0.03, round: 0.015), at: (0.12, 0, 0), turn: (0, 90, 0)),
+    (skin: "metal", shape: Cone(base: 0.075, tip: 0.02, height: 0.12), at: (-0.08, 0, 0), turn: (0, -90, 0), join: Soft(0.01)),
+], marks: [(skin: "magic", shape: Ball(0.035), at: (0, 0.08, 0), when: "magic")]))

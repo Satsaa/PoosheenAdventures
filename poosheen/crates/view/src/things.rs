@@ -15,6 +15,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 const CLIPS: u32 = 64;
 const VIEWS: u32 = 8;
 
+/// Where an item is on a stand, which look of it, how big in hundredths, and whether upright.
+type Shown = (String, Ref<Model>, u16, bool);
+
 /// A model as it is seen: what it wears, on which bone, and where its like stands beside it.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub struct Outfit {
@@ -22,6 +25,8 @@ pub struct Outfit {
     /// Ways to neighbours it reaches out to. Only for models that join.
     pub beside: Vec<Dir8>,
     pub wears: Vec<(String, Ref<Model>)>,
+    /// What lies on it to be seen.
+    pub shows: Vec<Shown>,
     /// Signs it shows, by their numbers. Only for models that have room for them.
     pub signs: Vec<u8>,
 }
@@ -110,7 +115,8 @@ impl Things {
     /// The same for a model with something on, or with neighbours.
     pub fn dressed(&self, outfit: &Outfit, clip: &str, facing: Dir8) -> StripId {
         let base = &self.content.models[outfit.model];
-        if outfit.wears.is_empty() && outfit.signs.is_empty() && !base.joins() {
+        let bare = outfit.wears.is_empty() && outfit.shows.is_empty();
+        if bare && outfit.signs.is_empty() && !base.joins() {
             return self.id(outfit.model, clip, facing);
         }
         let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
@@ -127,6 +133,13 @@ impl Things {
             }
             for (bone, other) in &outfit.wears {
                 m = m.wearing(bone, &self.content.models[*other]);
+            }
+            for (bone, other, size, upright) in &outfit.shows {
+                let mut other = self.content.models[*other].clone();
+                if *upright {
+                    other = other.upright();
+                }
+                m = m.showing(bone, &other, f32::from(*size) / 100.0);
             }
             made.models.push(Arc::new(m));
             made.names.insert(outfit.clone(), next);
@@ -304,10 +317,12 @@ impl Things {
         } else {
             h * px / 2
         };
+        let shown = self.shown(thing, placed.seed);
         let outfit = Outfit {
             model,
             beside: beside.to_vec(),
             wears,
+            shows: shown.iter().map(|s| s.0.clone()).collect(),
             signs: match self.content.models[model].signs {
                 Some(_) => signs.to_vec(),
                 None => Vec::new(),
@@ -325,7 +340,7 @@ impl Things {
             sort: i16::from(thing.stands == Stands::Wall),
             pose: if lies { Pose::Lies } else { Pose::Stands },
             swap: 0,
-            light: thing.light,
+            light: thing.light.or_else(|| shown.iter().find_map(|s| s.1)),
             // Out of the wall, or it would light nothing of it but the stones it is set into.
             light_at: Point::new(
                 0,
@@ -342,6 +357,29 @@ impl Things {
                 (!none).then_some((r * px as f32, high * px as f32))
             },
         })
+    }
+
+    /// Items that lie on a thing to be seen, always the same on the same one, and the light each gives.
+    fn shown(&self, thing: &Thing, seed: u64) -> Vec<(Shown, Option<content::Light>)> {
+        let rng = Rng::new(seed).fork("shows");
+        let place = |(i, s): (usize, &content::Shows)| {
+            let mut rng = rng.nth(i as u64);
+            if !rng.chance(f64::from(s.chance)) {
+                return None;
+            }
+            let fits = |t: &Thing| {
+                let asked = t.tags.iter().any(|t| s.any.iter().any(|w| w.0 == t.0));
+                t.item.is_some() && !t.models.is_empty() && asked
+            };
+            let all = self.content.things.iter().map(|t| t.2);
+            let all: Vec<_> = all.filter(|t| fits(t)).collect();
+            let item = rng.pick(&all)?;
+            let look = rng.weighted(item.models.iter().map(|m| f64::from(m.1)))?;
+            let size = (s.size * 100.0).round() as u16;
+            let shown = (s.bone.clone(), item.models[look].0, size, s.upright);
+            Some((shown, item.light))
+        };
+        thing.shows.iter().enumerate().filter_map(place).collect()
     }
 
     /// Ramp and tone of trees on the overview: their most seen skin.

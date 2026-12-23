@@ -12,7 +12,7 @@
     ],
     bones: [
         (name: "item", at: (0, 0, 0)),
-        (name: "glint", parent: Some("item"), at: (-0.08, 0.16, 0.46), swell: (-1, -1, -1)),
+        (name: "glint", parent: Some("item"), at: (-0.08, 0.16, 0.46), swell: (-1, -1, -1), upright: true),
     ],
     parts: [
         (bone: "item", skin: 5, shape: Drum(r: 0.065, half: 0.03, round: 0.01), at: (0.13, 0.08, 0.065), turn: (90, 0, 0), mirror: true),
@@ -28,10 +28,8 @@
         (bone: "glint", skin: 6, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
     ],
     clips: {
-        "idle": (seconds: 1.6, frames: 8, tracks: [
-            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.045))]),
-            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.5, (1, 1, 1)), (0.65, (0.8, 0.8, 0.8)), (0.75, (0, 0, 0))]),
-            (bone: "item", of: Turn, waves: [(amount: (0, 6, 0))]),
+        "idle": (seconds: 5, frames: 25, tracks: [
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.45, (0.6, 0.6, 0.6)), (0.5, (1, 1, 1)), (0.55, (0.6, 0.6, 0.6)), (0.6, (0, 0, 0))]),
         ]),
     },
     grip: (at: (0, 0, 0.1), turn: (-18, -24, 0), floats: Some("item")),

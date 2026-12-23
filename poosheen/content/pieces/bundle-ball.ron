@@ -1,0 +1,6 @@
+(slot: "bundle", fit: (only: ["yarn", "wool"], weight: 2), sketch: (parts: [
+    (skin: "cloth", shape: Ball(0.19), at: (0, 0, 0.18)),
+    (skin: "cloth", shape: Limb(to: (0.16, 0.04, -0.01), from_r: 0.022, to_r: 0.02), at: (0.12, 0.14, 0.025)),
+], marks: [
+    (times: 3, skin: "string", shape: Ring(r: 0.18, tube: 0.012), at: (0, 0, 0.18), turn: ("40 + i * 9", "i * 22", 0)),
+]))

@@ -1,0 +1,5 @@
+(slot: "head", fit: (only: ["mace", "cudgel", "club"], suits: [("poor", 3)]), sketch: (parts: [
+    (skin: "metal", shape: Ball(0.115)),
+    (times: 5, skin: "trim", shape: Cone(base: 0.034, tip: 0.004, height: 0.075), at: ("0.1 * sin(i * 72 - 72)", 0.02, "0.1 * cos(i * 72 - 72)"), turn: (0, "i * 72 - 72", 0)),
+    (skin: "trim", shape: Ball(0.03), at: (0, 0.11, 0)),
+]))

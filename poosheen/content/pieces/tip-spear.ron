@@ -1,0 +1,5 @@
+(slot: "tip", fit: (only: ["spear", "pike"]), words: ["arms"], sketch: (dials: [("leaf", (0, 1))], parts: [
+    (skin: "metal", shape: Blade(half: "0.06 + 0.03 * leaf", length: "0.26 - 0.05 * leaf", thick: 0.014, bend: 0), turn: (0, 0, 24), mirror: true, join: Soft(0.004)),
+    (skin: "trim", shape: Drum(r: 0.05, half: 0.026, round: 0.01), at: (0, 0, -0.01)),
+    (skin: "cloth", shape: Limb(to: (0.05, 0.02, -0.12), from_r: 0.03, to_r: 0.018), at: (0.02, 0.02, -0.04), when: "leaf - 0.4"),
+]))

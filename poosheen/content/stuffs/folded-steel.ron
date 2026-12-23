@@ -1,0 +1,1 @@
+(plays: ["metal"], fit: (suits: [("steel", 9999), ("fine", 3), ("magic", 1.5), ("old", 0.5)], never: ["poor"]), skin: (ramp: "iron", shine: 0.85, polish: 0.5, grain: Folded(0.05)))

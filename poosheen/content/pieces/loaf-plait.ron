@@ -1,0 +1,3 @@
+(slot: "loaf", fit: (suits: [("fine", 2), ("poor", 0.4)]), sketch: (parts: [
+    (times: 5, skin: "crust", shape: Egg((0.085, 0.13, 0.11)), at: ("-0.27 + 0.09 * i", 0, "0.11 - 0.012 * abs(i - 3)"), turn: (0, "if((i % 2) > 0.5, 24, -24)", 0)),
+]))

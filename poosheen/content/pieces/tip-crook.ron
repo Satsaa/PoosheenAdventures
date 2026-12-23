@@ -1,0 +1,4 @@
+(slot: "tip", fit: (only: ["cane"]), sketch: (parts: [
+    (times: 6, skin: "wood", shape: Ball(0.034), at: ("0.07 - 0.07 * cos(i * 36 - 36)", 0, "0.07 * sin(i * 36 - 36)"), join: Soft(0.03)),
+    (skin: "trim", shape: Drum(r: 0.042, half: 0.018, round: 0.01), at: (0, 0, -0.04)),
+]))

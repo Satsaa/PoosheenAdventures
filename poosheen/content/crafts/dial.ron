@@ -1,0 +1,16 @@
+// A small round thing with a face and a hand on it, which has a reason to move.
+(
+    fit: (only: ["watch", "compass", "clock"]),
+    front: 0.65,
+    lies: (-18, 0, 0),
+    hold: (at: (0, 0, 0.18), size: 0.6),
+    glint: (-0.09, 0.12, 0.28),
+    sketch: (bones: [(name: "hand", at: (0, 0.06, 0.2))], parts: [
+        (skin: "trim", shape: Drum(r: 0.2, half: 0.04, round: 0.025), at: (0, 0, 0.2), turn: (90, 0, 0)),
+        (skin: "face", shape: Drum(r: 0.148, half: 0.02, round: 0.005), at: (0, 0.035, 0.2), turn: (90, 0, 0)),
+        (skin: "trim", shape: Ring(r: 0.045, tube: 0.022), at: (0, 0, 0.44), turn: (90, 0, 0)),
+        (bone: "hand", skin: "wax", shape: Limb(to: (0, 0, 0.1), from_r: 0.024, to_r: 0.006)),
+        (bone: "hand", skin: "ink", shape: Limb(to: (0, 0, -0.08), from_r: 0.024, to_r: 0.006), when: "compass"),
+    ], skins: [("face", (like: "paper", grain: Weave(9)))]),
+    tracks: [(bone: "hand", of: Turn, keys: [(0, (0, 20, 0)), (0.3, (0, 20, 0)), (0.4, (0, 44, 0)), (0.5, (0, 30, 0)), (0.9, (0, 30, 0)), (1, (0, 20, 0))])],
+)

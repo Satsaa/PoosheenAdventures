@@ -1,0 +1,1 @@
+(name: "Cloak", about: "Has four pockets, and one of them is a mystery.", tags: ["ware", "apparel"], item: (make: (looks: 5)))

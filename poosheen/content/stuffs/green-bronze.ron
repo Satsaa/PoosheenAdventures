@@ -1,0 +1,1 @@
+(plays: ["metal", "trim"], fit: (only: ["old"], suits: [("bronze", 9999), ("sea", 4)]), skin: (ramp: "teal", shine: 0.45, polish: 0.3, grain: Hammered(0.09)))

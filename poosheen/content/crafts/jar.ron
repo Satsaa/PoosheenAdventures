@@ -1,0 +1,18 @@
+(
+    fit: (only: ["jar", "pot", "urn", "jam", "spice", "salve", "ointment", "pickles", "preserve"]),
+    hold: (at: (0, 0, 0.12), turn: (-8, -14, 0), size: 0.8),
+    glint: (-0.1, 0.2, 0.3),
+    sketch: (
+        dials: [("belly", (0.17, 0.215)), ("tall", (0.13, 0.18))],
+        parts: [
+            (skin: "ceramic", shape: Egg(("belly", "belly", "tall * 1.15")), at: (0, 0, "tall * 1.1")),
+            (skin: "ceramic", shape: Drum(r: "belly * 0.66", half: "tall * 0.4", round: 0.02), at: (0, 0, "tall * 1.8"), join: Soft(0.05)),
+            (skin: "ceramic", shape: Drum(r: "belly * 0.62", half: 0.03, round: 0.01), at: (0, 0, 0.03), join: Soft(0.03)),
+        ],
+        marks: [(skin: "slip", shape: Box((1, 1, 0.028), 0), at: (0, 0, "tall * 1.15"), when: "fine - 0.3"), (skin: "slip", shape: Box((1, 1, 0.014), 0), at: (0, 0, "tall * 0.75"), when: "fine - 0.6")],
+        sockets: [
+            (name: "lid", at: (0, 0, "tall * 2.2"), takes: ["lid"], dims: ("belly * 0.72", 0, 0)),
+            (name: "tag", at: (0, "belly * 0.98", "tall * 1.1"), takes: ["tag"], chance: 0.35),
+        ],
+    ),
+)

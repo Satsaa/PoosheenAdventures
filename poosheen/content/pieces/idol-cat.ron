@@ -1,0 +1,8 @@
+// Sits very straight. Somebody knew poosheens a long time ago.
+(slot: "idol", sketch: (parts: [
+    (skin: "trim", shape: Box((0.17, 0.12, 0.035), 0.015), at: (0, 0, 0.035)),
+    (skin: "carving", shape: Limb(to: (0, 0, 0.17), from_r: 0.13, to_r: 0.085), at: (0, 0, 0.18)),
+    (skin: "carving", shape: Egg((0.115, 0.1, 0.095)), at: (0, 0.02, 0.43), join: Soft(0.02)),
+    (skin: "carving", shape: Cone(base: 0.045, tip: 0.006, height: 0.1), at: (0.07, 0.01, 0.48), turn: (0, 14, 0), mirror: true, join: Soft(0.02)),
+    (skin: "trim", shape: Drum(r: 0.09, half: 0.02, round: 0.01), at: (0, 0.01, 0.34)),
+], marks: [(skin: "gaze", shape: Ball(0.026), at: (0.045, 0.11, 0.44), mirror: true, keep: true)], skins: [("gaze", (like: "magic", glow: 1))]))

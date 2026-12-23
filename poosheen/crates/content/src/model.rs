@@ -123,7 +123,7 @@ pub struct Grip {
     pub turn: V3,
     /// Hangs straight down however the limb is turned: a lantern.
     pub upright: bool,
-    /// A bone that moves only while it lies about, not while worn: what it bobs on.
+    /// A bone that is turned and moves only while it lies about, not while worn: how it leans, and what it bobs on.
     pub floats: Option<String>,
 }
 
@@ -200,7 +200,29 @@ impl Model {
     /// a part of the body. The other is worn in its form `worn` if it has one, grows with the bone, and
     /// goes on with its idle in every clip. Hiding the bone hides it too.
     pub fn wearing(&self, bone: &str, other: &Self) -> Self {
-        let other = &other.formed("worn").unwrap_or_else(|| other.clone());
+        let other = other.formed("worn").unwrap_or_else(|| other.clone());
+        self.with(bone, &other.upright())
+    }
+
+    /// This model as it is made, not as it lies about.
+    pub fn upright(mut self) -> Self {
+        let lies = self.grip.floats.clone();
+        for b in self.bones.iter_mut().filter(|b| Some(&b.name) == lies.as_ref()) {
+            (b.at, b.turn) = ([0.0; 3], [0.0; 3]);
+        }
+        self
+    }
+
+    /// This model with another lying on one of its bones, this many times as big: wares on a stand. It lies there as it
+    /// would on the ground.
+    pub fn showing(&self, bone: &str, other: &Self, size: f32) -> Self {
+        let mut other = other.clone();
+        other.size *= size;
+        other.grip = Grip::default();
+        self.with(bone, &other)
+    }
+
+    fn with(&self, bone: &str, other: &Self) -> Self {
         let mut model = self.clone();
         let size = other.size / self.size;
         let far = |v: V3| v.map(|c| c * size);
@@ -673,7 +695,8 @@ pub struct Flow {
     pub turns: u8,
 }
 
-/// Each with its size in tiles: of a hair, a scale, a streak, a stone, a thread, a board, a tuft.
+/// Each with its size in tiles: of a hair, a scale, a streak, a stone, a thread, a board, a tuft, a dent, a wave, a
+/// face, a crease.
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
 pub enum Grain {
     Fur(f32),
@@ -685,6 +708,14 @@ pub enum Grain {
     Planks(f32),
     /// Tufts of leaves. They stand out, so the outline is scalloped too.
     Leaves(f32),
+    /// Beaten metal: shallow dents side by side, without lines.
+    Hammered(f32),
+    /// Metal folded many times: pale and dark in waves across it.
+    Folded(f32),
+    /// Cut or grown in flat faces with bright edges.
+    Facets(f32),
+    /// Hide with creases and pores.
+    Leather(f32),
 }
 
 #[derive(Deserialize, Debug, Clone, Default)]
@@ -795,6 +826,40 @@ pub enum Shape<N = f32> {
 }
 
 impl Shape {
+    /// How far it goes one way from its own middle, in the space it is made in.
+    pub fn reach(&self, way: V3) -> f32 {
+        let across = |x: f32, y: f32| libm::sqrtf(x * x + y * y);
+        let flat = across(way[0], way[1]);
+        let long = across(flat, way[2]);
+        let to = |p: V3| p[0] * way[0] + p[1] * way[1] + p[2] * way[2];
+        match *self {
+            Self::Ball(r) => r * long,
+            Self::Egg(h) => across(across(h[0] * way[0], h[1] * way[1]), h[2] * way[2]),
+            Self::Box(h, round) => {
+                let round = round.min(h[0]).min(h[1]).min(h[2]);
+                let edge: f32 = (0..3).map(|i| (h[i] - round) * way[i].abs()).sum();
+                edge + round * long
+            }
+            Self::Limb {
+                to: end,
+                from_r,
+                to_r,
+            } => (from_r * long).max(to(end) + to_r * long),
+            Self::Drum { r, half, .. } => r * flat + half * way[2].abs(),
+            Self::Cone { base, tip, height } => (base * flat).max(tip * flat + height * way[2]),
+            Self::Ring { r, tube } => r * flat + tube * long,
+            Self::Blade {
+                half,
+                length,
+                thick,
+                bend,
+            } => {
+                let root = half * way[0].abs();
+                root.max(to([0.0, bend, length])) + thick * way[1].abs()
+            }
+        }
+    }
+
     /// The same shape, this many times as large.
     pub fn times(self, by: f32) -> Self {
         let all = |v: V3| v.map(|c| c * by);

@@ -1,18 +1,18 @@
-//! The words a design has gathered, and how well an entry goes with them.
+//! The words a design has gathered, of a creature or of an item, and how well an entry goes with them.
 
-use content::creature::Fit;
-use content::formula::Word;
+use crate::creature::Fit;
+use crate::formula::Word;
 
 /// A set of words. What is chosen adds its own, so later choices tell the same story.
 #[derive(Clone, Debug, Default)]
 pub struct Words(Vec<u64>);
 
 impl Words {
-    pub(crate) fn keys(&self) -> &[u64] {
+    pub fn keys(&self) -> &[u64] {
         &self.0
     }
 
-    pub(crate) fn of(mut keys: Vec<u64>) -> Self {
+    pub fn of(mut keys: Vec<u64>) -> Self {
         keys.sort_unstable();
         keys.dedup();
         Self(keys)
@@ -26,7 +26,7 @@ impl Words {
         words.iter().for_each(|w| self.put(w.key));
     }
 
-    fn put(&mut self, key: u64) {
+    pub fn put(&mut self, key: u64) {
         if let Err(at) = self.0.binary_search(&key) {
             self.0.insert(at, key);
         }

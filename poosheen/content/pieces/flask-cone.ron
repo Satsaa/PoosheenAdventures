@@ -1,0 +1,7 @@
+(slot: "flask", sketch: (parts: [
+    (skin: "glass", shape: Cone(base: 0.2, tip: 0.065, height: 0.34), at: (0, 0, 0.03)),
+    (skin: "glass", shape: Drum(r: 0.2, half: 0.035, round: 0.03), at: (0, 0, 0.035), join: Soft(0.02)),
+    (skin: "glass", shape: Drum(r: 0.062, half: 0.06, round: 0.01), at: (0, 0, 0.4), join: Soft(0.02)),
+    (skin: "glass", shape: Ring(r: 0.062, tube: 0.026), at: (0, 0, 0.46)),
+], marks: [(skin: "liquid", shape: Box((1, 1, "0.15 * full"), 0), at: (0, 0, "0.15 * full"))],
+ sockets: [(name: "stopper", at: (0, 0, 0.47), takes: ["stopper"])]))

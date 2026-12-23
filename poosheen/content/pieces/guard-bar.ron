@@ -1,0 +1,4 @@
+(slot: "guard", sketch: (dials: [("span", (0.1, 0.16))], lets: [("w", "span * (1 - 0.4 * small)")], parts: [
+    (skin: "trim", shape: Box(("w", 0.045, 0.03), 0.02)),
+    (skin: "trim", shape: Ball(0.042), at: ("w", 0, 0), mirror: true, when: "fine - 0.4"),
+]))

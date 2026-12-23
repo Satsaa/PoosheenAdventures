@@ -1,0 +1,5 @@
+(slot: "tip", fit: (weight: 0.5, suits: [("star", 9), ("poor", 0.2)], never: ["spear", "pike", "trident", "cane", "broom"]), sketch: (parts: [
+    (skin: "trim", shape: Drum(r: 0.13, half: 0.03, round: 0.02), at: (0, 0, 0.13), turn: (90, 0, 0)),
+    (skin: "trim", shape: Ball(0.1), at: (0.045, 0, 0.17), join: Cut),
+    (skin: "spark", shape: Ball(0.04), at: (0.05, 0.02, 0.17)),
+], skins: [("spark", (like: "magic"))]))

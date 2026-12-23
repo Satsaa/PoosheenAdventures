@@ -1,0 +1,9 @@
+(slot: "head", fit: (only: ["axe"], weight: 0.6, suits: [("fine", 2), ("poor", 0.3)]), sketch: (parts: [
+    (skin: "metal", shape: Drum(r: 0.2, half: 0.03, round: 0.02), at: (0, 0, -0.04), turn: (90, 0, 0)),
+    (skin: "metal", shape: Ball(0.13), at: (0, 0, 0.16), join: Cut),
+    (skin: "metal", shape: Ball(0.13), at: (0, 0, -0.24), join: Cut),
+    (skin: "trim", shape: Box((0.045, 0.06, 0.08), 0.015), at: (0, 0, -0.03)),
+], marks: [
+    (skin: "bevel", shape: Ring(r: 0.2, tube: 0.034), at: (0, 0, -0.04), turn: (90, 0, 0)),
+    (skin: "magic", shape: Ball(0.03), at: (0.1, 0.02, -0.04), mirror: true, when: "magic"),
+], skins: [("bevel", (like: "metal", shine: 1, polish: 0.1))]))

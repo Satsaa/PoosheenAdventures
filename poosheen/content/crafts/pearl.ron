@@ -1,0 +1,17 @@
+// A pearl in half of the shell it came in, because a pearl alone is a ball.
+(
+    fit: (only: ["pearl"]),
+    front: 0.6,
+    hold: (at: (0, 0, 0.12), size: 0.75),
+    glint: (-0.04, 0.2, 0.24),
+    sketch: (
+        dials: [("r", (0.075, 0.115)), ("lid", (0, 1)), ("aside", (-0.04, 0.04))],
+        skins: [("inside", (like: "nacre", ramp: "petal-white", shine: 0.9, polish: 0.5))],
+        parts: [
+            (skin: "nacre", shape: Egg((0.23, 0.17, 0.09)), at: (0, 0, 0.09)),
+            (skin: "inside", shape: Egg((0.2, 0.14, 0.05)), at: (0, 0.015, 0.145)),
+            (times: 5, skin: "nacre", shape: Limb(to: ("0.075 * (i - 3)", -0.03, "0.2 - 0.02 * abs(i - 3)"), from_r: 0.03, to_r: 0.055), at: ("0.03 * (i - 3)", -0.13, 0.14), join: Soft(0.006), when: "lid - 0.4"),
+            (skin: "pearl", shape: Ball("r"), at: ("aside", 0.04, "0.15 + r")),
+        ],
+    ),
+)

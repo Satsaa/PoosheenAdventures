@@ -2,7 +2,7 @@
 
 use crate::design::choose;
 use crate::judge;
-use crate::words::Words;
+use content::Words;
 use crate::{Creature, grow};
 use content::creature::{Breed, Plan, Showdown, Variant, Way};
 use content::{Content, Hour, Ref, Role};
