@@ -1,0 +1,25 @@
+// A wooden mouse on wheels, large enough to be ridden by whoever is small enough.
+(
+    front: 0.5,
+    kinds: 4,
+    dials: [("size", (0.94, 1.08))],
+    size: "size",
+    flip: "who % 2",
+    dyes: [(0, ["ash-white", "rose", "petal-blue", "wood"]), (1, ["crimson", "mint", "petal-yellow"])],
+    skins: [
+        (ramp: "ash-white"), (ramp: "crimson"), (ramp: "rose"), (ramp: "soot"), (ramp: "wood", grain: Some(Wood(0.05))), (ramp: "rope"),
+    ],
+    parts: [
+        (skin: 4, shape: Box((0.33, 0.14, 0.025), 0.01), at: (0, 0, 0.11)),
+        (skin: 1, times: 2, shape: Drum(r: 0.085, half: 0.03, round: 0.01), at: ("-0.69 + 0.46 * i", 0.17, 0.09), turn: (90, 0, 0)),
+        (skin: 0, shape: Egg((0.27, 0.16, 0.17)), at: (-0.04, 0, 0.3)),
+        (skin: 0, shape: Egg((0.15, 0.12, 0.12)), at: (0.24, 0.02, 0.36), join: Soft(0.05)),
+        (skin: 0, shape: Drum(r: 0.1, half: 0.02, round: 0.015), at: (0.15, 0.1, 0.52), turn: (90, 0, 0)),
+        (skin: 2, shape: Drum(r: 0.06, half: 0.02, round: 0.01), at: (0.15, 0.115, 0.52), turn: (90, 0, 0)),
+        (skin: 3, shape: Ball(0.035), at: (0.39, 0.03, 0.36)),
+        (skin: 1, shape: Box((0.11, 0.17, 0.02), 0.01), at: (-0.09, 0, 0.47)),
+        (skin: 5, shape: Limb(to: (-0.13, 0.04, 0.12), from_r: 0.022, to_r: 0.014), at: (-0.29, 0, 0.32)),
+    ],
+    marks: [(skin: 3, shape: Ball(0.026), at: (0.28, 0.13, 0.4), keep: true)],
+    views: 1,
+)

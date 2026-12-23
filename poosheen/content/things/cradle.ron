@@ -1,0 +1,7 @@
+(
+    name: "Cradle",
+    about: "Whoever sleeps in it has the largest ears in the house.",
+    tags: ["furniture", "cosy"],
+    models: [("cradle", 1)],
+    solid: true,
+)

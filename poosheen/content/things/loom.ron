@@ -1,0 +1,8 @@
+(
+    name: "Loom",
+    about: "The pattern goes on past the edge. One can see where, by candlelight.",
+    tags: ["furniture", "weaver"],
+    models: [("loom", 1)],
+    size: (2, 1),
+    solid: true,
+)

@@ -87,7 +87,7 @@ pub enum Mouth {
 }
 
 /// The ground plan of what stands within a building of the surface, for [`Brief::plot`]. Rooms need more floor
-/// than their outside shows, so each of its tiles becomes `grow` by `grow` of them.
+/// than their outside shows, so two of its tiles in a row become `grow` of them.
 pub fn plot_of(building: &Building, grow: i32) -> Vec<(i32, i32, i32, i32)> {
     let (w, h) = (i32::from(building.w), i32::from(building.h));
     let mut open: Vec<(i32, i32, i32, i32)> = Vec::new();
@@ -117,7 +117,12 @@ pub fn plot_of(building: &Building, grow: i32) -> Vec<(i32, i32, i32, i32)> {
         }
     }
     done.extend(open);
+    // Its edges grow, so that pieces that touched still do.
+    let edge = |e: i32| e * grow / 2;
     done.iter()
-        .map(|r| (r.0 * grow, r.1 * grow, r.2 * grow, r.3 * grow))
+        .map(|r| {
+            let (x, y) = (edge(r.0), edge(r.1));
+            (x, y, edge(r.0 + r.2) - x, edge(r.1 + r.3) - y)
+        })
         .collect()
 }

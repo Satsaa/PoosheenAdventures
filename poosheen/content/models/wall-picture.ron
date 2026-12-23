@@ -1,0 +1,30 @@
+// A picture in a frame: a great-aunt, a hill under the moon, or a fish.
+(
+    front: 0.88,
+    kinds: 9,
+    dials: [("wide", (0.24, 0.32)), ("high", (0.26, 0.2))],
+    lets: [("sort", "floor(who % 3)")],
+    dyes: [(0, ["gold", "wood", "wood-dark", "brass"]), (1, ["midnight", "teal", "plum", "moss"]), (2, ["ginger", "ash-white", "cream", "cat-fur"])],
+    skins: [
+        (ramp: "gold", shine: 0.5, polish: 0.4), (ramp: "midnight"), (ramp: "ginger"), (ramp: "soot"), (ramp: "petal-yellow"), (ramp: "leaf"), (ramp: "petal-blue"), (ramp: "crimson"),
+    ],
+    parts: [
+        (skin: 0, shape: Box(("wide + 0.05", 0.04, "high + 0.05"), 0.02), at: (0, 0.03, 0.56)),
+        (skin: 1, shape: Box(("wide", 0.02, "high"), 0), at: (0, 0.065, 0.56)),
+    ],
+    marks: [
+        // A face, that may well be yours one day.
+        (skin: 7, when: "sort < 0.5", shape: Egg((0.17, 0.2, 0.1)), at: (0, 0.08, "0.56 - high")),
+        (skin: 2, when: "sort < 0.5", shape: Egg((0.12, 0.2, 0.1)), at: (0, 0.08, 0.55)),
+        (skin: 2, when: "sort < 0.5", shape: Box((0.045, 0.2, 0.045), 0), at: (0.07, 0.08, 0.64), turn: (0, 35, 0), mirror: true),
+        (skin: 3, when: "sort < 0.5", shape: Ball(0.022), at: (0.05, 0.085, 0.56), mirror: true, keep: true),
+        // A hill at night.
+        (skin: 4, when: "(sort > 0.5) * (sort < 1.5)", shape: Egg((0.06, 0.2, 0.06)), at: ("wide * 0.45", 0.08, "0.56 + high * 0.4")),
+        (skin: 5, when: "(sort > 0.5) * (sort < 1.5)", shape: Egg(("wide * 0.95", 0.1, "high * 0.65")), at: ("wide * -0.2", 0.03, "0.56 - high")),
+        // A fish somebody was proud of.
+        (skin: 6, when: "sort > 1.5", shape: Egg((0.15, 0.2, 0.07)), at: (-0.03, 0.08, 0.56)),
+        (skin: 6, when: "sort > 1.5", shape: Box((0.055, 0.2, 0.055), 0), at: (0.15, 0.08, 0.56), turn: (0, 45, 0)),
+        (skin: 3, when: "sort > 1.5", shape: Ball(0.022), at: (-0.11, 0.085, 0.58), keep: true),
+    ],
+    views: 1,
+)

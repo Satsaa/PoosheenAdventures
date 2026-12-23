@@ -1,0 +1,17 @@
+// Bundles of herbs on a rail, heads down.
+(
+    front: 0.85,
+    kinds: 5,
+    dials: [("many", (3, 5))],
+    dyes: [(1, ["leaf", "moss", "olive"]), (2, ["petal-violet", "petal-yellow", "rose"])],
+    skins: [
+        (ramp: "wood-dark"), (ramp: "leaf", grain: Some(Leaves(0.05))), (ramp: "petal-violet", grain: Some(Leaves(0.05))), (ramp: "straw"), (ramp: "crimson"),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (0.88, 0, 0), from_r: 0.028, to_r: 0.028), at: (-0.44, 0.08, 0.86)),
+        (skin: 3, times: "round(many)", shape: Limb(to: (0, 0, -0.14), from_r: 0.03, to_r: 0.045), at: ("-0.4 + 0.8 * (i - 0.5) / round(many)", 0.1, 0.84)),
+        (skin: "if(roll(0, 1, 1) < 0.5, 1, 2)", times: "round(many)", shape: Egg((0.075, 0.05, "roll(0.12, 0.17, 2)")), at: ("-0.4 + 0.8 * (i - 0.5) / round(many)", 0.1, 0.58)),
+        (skin: 4, times: "round(many)", shape: Drum(r: 0.045, half: 0.018, round: 0.01), at: ("-0.4 + 0.8 * (i - 0.5) / round(many)", 0.1, 0.72)),
+    ],
+    views: 1,
+)

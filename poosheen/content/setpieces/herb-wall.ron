@@ -1,0 +1,18 @@
+(
+    name: "Flasks and herbs",
+    about: "Left for people, right for the others.",
+    serves: ["living", "cook", "sleep", "study"],
+    only: ["witching"],
+    weight: 8,
+    place: Head,
+    lay: [
+        "hxh",
+        "F.G",
+    ],
+    key: {
+        'h': Things([("hanging-herbs", 1)]),
+        'x': Things([("hanging-herbs", 2), ("wall-picture", 1)]),
+        'F': Things([("flask-shelf", 1)]),
+        'G': Things([("flask-shelf", 1)]),
+    },
+)

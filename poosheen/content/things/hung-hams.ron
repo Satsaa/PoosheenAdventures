@@ -1,0 +1,7 @@
+(
+    name: "Hams and sausages",
+    about: "One is missing since Tuesday. Everybody knows, and nobody says it.",
+    tags: ["house", "kitchen"],
+    models: [("hung-hams", 1)],
+    stands: Wall,
+)

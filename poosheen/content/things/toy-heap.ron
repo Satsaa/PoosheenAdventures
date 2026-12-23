@@ -1,0 +1,6 @@
+(
+    name: "Toys on the floor",
+    about: "Stepped on in the dark, they win.",
+    tags: ["furniture", "childish", "cosy"],
+    models: [("toy-heap", 1)],
+)

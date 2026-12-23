@@ -1,0 +1,24 @@
+(
+    name: "The desk and the world",
+    about: "The pin in the globe is where the reader has never been.",
+    serves: ["study", "living"],
+    at: [(at: "reading", weight: 5)],
+    only: ["home"],
+    weight: 0.6,
+    lay: [
+        "G.B",
+        " D ",
+        ".c.",
+    ],
+    under: [
+        "",
+        "r",
+    ],
+    key: {
+        'G': Things([("star-globe", 1)]),
+        'B': Things([("book-pile", 1)]),
+        'D': Things([("desk", 1)]),
+        'c': Things([("chair", 1)]),
+        'r': Things([("great-rug", 1)]),
+    },
+)

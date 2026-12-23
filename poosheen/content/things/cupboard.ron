@@ -1,0 +1,7 @@
+(
+    name: "Cupboard",
+    about: "The good plates, for visitors. They are still waiting.",
+    tags: ["furniture", "kitchen"],
+    models: [("cupboard", 1)],
+    solid: true,
+)

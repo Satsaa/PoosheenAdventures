@@ -1,0 +1,18 @@
+// A box heaped with coal, and a shovel in it.
+(
+    front: 0.4,
+    kinds: 4,
+    dials: [("heap", (0.1, 0.18))],
+    flip: "who % 2",
+    dyes: [(0, ["wood", "timber", "wood-dark"])],
+    skins: [(ramp: "wood", grain: Some(Planks(0.12))), (ramp: "soot", shine: 0.6), (ramp: "iron", shine: 0.7, polish: 0.4), (ramp: "wood-dark")],
+    parts: [
+        (skin: 0, shape: Box((0.38, 0.28, 0.15), 0.02), at: (0, 0, 0.15)),
+        (skin: 1, shape: Egg((0.31, 0.22, "heap")), at: (0, 0, 0.3)),
+        (skin: 1, times: 9, shape: Box((0.055, 0.05, 0.05), 0.02), at: ("roll(-0.24, 0.24, 1)", "roll(-0.15, 0.17, 2)", "0.33 + roll(0, 0.08, 3)"), turn: ("roll(0, 60, 4)", "roll(0, 60, 5)", 0)),
+        (skin: 3, shape: Limb(to: (0.16, -0.06, 0.34), from_r: 0.024, to_r: 0.024), at: (0.12, 0, 0.4)),
+        (skin: 2, shape: Box((0.075, 0.02, 0.09), 0.01), at: (0.1, 0.02, 0.38), turn: (0, 24, 0)),
+    ],
+    marks: [(skin: 2, shape: Box((0.6, 0.6, 0.02), 0), at: (0, 0, 0.07))],
+    views: 1,
+)

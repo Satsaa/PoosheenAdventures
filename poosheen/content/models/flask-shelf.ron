@@ -1,0 +1,25 @@
+// A shelf of jars and flasks. Some give light, one looks back.
+(
+    front: 0.7,
+    kinds: 5,
+    dials: [("wide", (0.94, 1.05)), ("high", (0.92, 1.06))],
+    stretch: ("wide", 1, "high"),
+    dyes: [(0, ["wood-dark", "wood", "timber"])],
+    skins: [
+        (ramp: "wood-dark", grain: Some(Wood(0.08))), (ramp: "soot"),
+        (ramp: "toxic", shine: 0.8, glow: 0.7), (ramp: "magenta", shine: 0.8, glow: 0.7), (ramp: "teal", shine: 0.8, glow: 0.7), (ramp: "clay", shine: 0.4), (ramp: "cream"), (ramp: "bone"),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.44, 0.15, 0.54), 0.015), at: (0, 0, 0.54)),
+        (skin: 1, shape: Box((0.37, 0.3, 0.14), 0), at: (0, 0.25, 0.86), join: Cut),
+        (skin: 1, shape: Box((0.37, 0.3, 0.14), 0), at: (0, 0.25, 0.52), join: Cut),
+        (skin: 1, shape: Box((0.37, 0.3, 0.12), 0), at: (0, 0.25, 0.2), join: Cut),
+        (skin: "2 + floor(roll(0, 3.99, 1))", times: 4, shape: Egg((0.068, 0.06, "roll(0.06, 0.08, 2)")), at: ("-0.44 + 0.176 * i", 0.07, 0.8)),
+        (skin: 6, times: 4, shape: Drum(r: 0.026, half: 0.04, round: 0.005), at: ("-0.44 + 0.176 * i", 0.07, 0.89)),
+        (skin: "2 + floor(roll(0, 3.99, 3))", times: 3, shape: Drum(r: "roll(0.06, 0.08, 4)", half: "roll(0.05, 0.09, 5)", round: 0.02), at: ("-0.48 + 0.24 * i", 0.07, 0.47)),
+        (skin: 7, when: "lot(0, 6) < 0.7", shape: Egg((0.09, 0.08, 0.085)), at: (0.18, 0.08, 0.17)),
+        (skin: 5, shape: Egg((0.1, 0.08, 0.09)), at: (-0.15, 0.08, 0.17)),
+    ],
+    marks: [(skin: 1, when: "lot(0, 6) < 0.7", shape: Ball(0.024), at: ("0.18 + 0.035", 0.15, 0.18)), (skin: 1, when: "lot(0, 6) < 0.7", shape: Ball(0.024), at: ("0.18 - 0.035", 0.15, 0.18))],
+    views: 1,
+)

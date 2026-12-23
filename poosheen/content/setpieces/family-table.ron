@@ -1,0 +1,18 @@
+(
+    name: "The family table",
+    about: "Everybody has a place. The cat hairs on it say whose.",
+    serves: ["living", "cook"],
+    at: [(at: "childish", weight: 3)],
+    only: ["home"],
+    weight: 1.2,
+    lay: [
+        " cc ",
+        "cT b",
+        " cc ",
+    ],
+    key: {
+        'c': Things([("chair", 1)]),
+        'b': Things([("chair", 2), ("stool", 1)]),
+        'T': Things([("long-table", 1)]),
+    },
+)

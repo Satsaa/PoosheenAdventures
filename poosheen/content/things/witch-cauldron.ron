@@ -1,0 +1,8 @@
+(
+    name: "Cauldron",
+    about: "It is only soup, she says, before anybody has asked.",
+    tags: ["furniture", "herbal"],
+    models: [("witch-cauldron", 1)],
+    light: (color: 0xa4d83c, reach: 3, height: 0.5, power: 0.8, flicker: 0.15),
+    solid: true,
+)

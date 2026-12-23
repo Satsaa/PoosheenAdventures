@@ -1,0 +1,17 @@
+(
+    name: "Bath night",
+    about: "Announced a week ahead. By then everybody has somewhere to be.",
+    serves: ["sleep", "cook", "guest"],
+    only: ["home"],
+    weight: 0.8,
+    lay: [
+        "F .",
+        "T s",
+        "...",
+    ],
+    key: {
+        'F': Things([("folding-screen", 1)]),
+        'T': Things([("bath-tub", 1)]),
+        's': Things([("stool", 1)]),
+    },
+)

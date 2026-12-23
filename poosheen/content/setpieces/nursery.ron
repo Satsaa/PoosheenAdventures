@@ -1,0 +1,17 @@
+(
+    name: "The smallest of the house",
+    about: "Everybody walks on their toes, and somebody sings very badly.",
+    serves: ["sleep", "living"],
+    at: [(at: "childish", weight: 7)],
+    only: ["home"],
+    weight: 0.45,
+    lay: [
+        "Ka",
+        "o.",
+    ],
+    key: {
+        'K': Things([("cradle", 9), ("rocking-cradle", 0.3)]),
+        'a': Things([("armchair", 2), ("chair", 1)]),
+        'o': Things([("toy-heap", 1)]),
+    },
+)

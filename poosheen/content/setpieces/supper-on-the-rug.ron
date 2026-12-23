@@ -1,0 +1,20 @@
+(
+    name: "Supper on the rug",
+    about: "Chairs are for visitors.",
+    serves: ["living"],
+    only: ["home"],
+    lay: [
+        "u.v",
+        " t ",
+        "v.u",
+    ],
+    under: [
+        "r",
+    ],
+    key: {
+        'u': Things([("floor-cushion", 1)]),
+        'v': Things([("floor-cushion", 1)]),
+        't': Things([("tea-table", 1)]),
+        'r': Things([("round-rug", 3), ("great-rug", 2)]),
+    },
+)

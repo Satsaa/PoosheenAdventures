@@ -1,0 +1,21 @@
+// A basket of wool in every color, with needles, and one ball that got away.
+(
+    front: 0.45,
+    kinds: 5,
+    dials: [("r", (0.23, 0.28))],
+    flip: "who % 2",
+    dyes: [(1, ["crimson", "petal-violet", "navy"]), (2, ["mint", "petal-yellow", "rose"]), (3, ["petal-blue", "flame", "teal"])],
+    skins: [(ramp: "straw", grain: Some(Weave(0.06))), (ramp: "crimson", grain: Some(Weave(0.05))), (ramp: "mint", grain: Some(Weave(0.05))), (ramp: "petal-blue", grain: Some(Weave(0.05))), (ramp: "wood")],
+    parts: [
+        (skin: 0, shape: Cone(base: "r * 0.8", tip: "r", height: 0.2), at: (-0.07, -0.05, 0.01)),
+        (skin: 0, shape: Ring(r: "r", tube: 0.035), at: (-0.07, -0.05, 0.21)),
+        (skin: 1, shape: Ball(0.12), at: (-0.17, -0.06, 0.26)),
+        (skin: 2, shape: Ball(0.11), at: (0.04, -0.09, 0.26)),
+        (skin: 3, shape: Ball(0.1), at: (-0.05, 0.06, 0.27)),
+        (skin: 4, shape: Limb(to: (0.14, 0, 0.24), from_r: 0.014, to_r: 0.012), at: (-0.06, -0.06, 0.32)),
+        (skin: 4, shape: Limb(to: (-0.16, 0, 0.22), from_r: 0.014, to_r: 0.012), at: (-0.02, -0.05, 0.32)),
+        (skin: "1 + floor(lot(0, 1) * 2.99)", shape: Ball(0.08), at: (0.3, 0.2, 0.08)),
+        (skin: "1 + floor(lot(0, 1) * 2.99)", shape: Limb(to: (-0.16, -0.02, 0), from_r: 0.014, to_r: 0.014), at: (0.26, 0.26, 0.02)),
+    ],
+    views: 1,
+)

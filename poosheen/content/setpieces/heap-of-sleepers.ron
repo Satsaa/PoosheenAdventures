@@ -1,0 +1,21 @@
+(
+    name: "A heap of sleepers",
+    about: "They start in four baskets and end in one.",
+    serves: ["sleep"],
+    at: [(at: "childish", weight: 5)],
+    only: ["home"],
+    weight: 0.4,
+    lay: [
+        "k.l",
+        "...",
+        "l.k",
+    ],
+    under: [
+        "r",
+    ],
+    key: {
+        'k': Things([("sleeping-basket", 1)]),
+        'l': Things([("sleeping-basket", 2), ("floor-cushion", 1)]),
+        'r': Things([("round-rug", 3), ("great-rug", 2)]),
+    },
+)

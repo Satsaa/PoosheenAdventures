@@ -1,0 +1,7 @@
+(
+    name: "Scratching post",
+    about: "Cheaper than another sofa.",
+    tags: ["furniture", "cosy"],
+    models: [("scratching-post", 1)],
+    solid: true,
+)

@@ -1,0 +1,35 @@
+// A plant in a pot: a bushy one, one with long leaves, or one in flower.
+(
+    front: 0.5,
+    kinds: 9,
+    dials: [("tall", (0.2, 0.42)), ("fat", (0.17, 0.23))],
+    lets: [("sort", "floor(who % 3)")],
+    flip: "who % 2",
+    dyes: [(0, ["clay", "petal-blue", "stone-warm", "teal"]), (1, ["leaf", "moss", "olive"]), (3, ["petal-red", "petal-yellow", "petal-violet", "rose"])],
+    skins: [
+        (ramp: "clay", shine: 0.3, polish: 0.4),
+        (ramp: "leaf", grain: Some(Leaves(0.06))),
+        (ramp: "mud"),
+        (ramp: "petal-red"),
+        (ramp: "leaf"),
+        (ramp: "wood-dark"),
+    ],
+    parts: [
+        (skin: 0, shape: Cone(base: "fat * 0.7", tip: "fat", height: 0.26), at: (0, 0, 0.02)),
+        (skin: 0, shape: Drum(r: "fat + 0.03", half: 0.03, round: 0.015), at: (0, 0, 0.28)),
+        (skin: 2, shape: Drum(r: "fat - 0.02", half: 0.01, round: 0), at: (0, 0, 0.312)),
+        // Bushy, on a stem.
+        (skin: 5, when: "sort < 0.5", shape: Limb(to: (0.02, 0, "tall"), from_r: 0.03, to_r: 0.025), at: (0, 0, 0.3)),
+        (skin: 1, when: "sort < 0.5", times: 4, shape: Ball("roll(0.13, 0.18, 1)"), at: ("0.13 * sin(i * 90)", "0.06 * cos(i * 90)", "0.38 + tall + roll(-0.05, 0.1, 2)")),
+        // Long leaves in all directions.
+        (skin: 4, when: "(sort > 0.5) * (sort < 1.5)", times: 9, shape: Blade(half: 0.05, length: "tall + roll(0.12, 0.26, 3)", thick: 0.02, bend: "roll(-0.1, 0.12, 4)"), at: ("roll(-0.06, 0.06, 5)", "roll(-0.05, 0.05, 6)", 0.3), turn: (0, "-60 + 13 * (i - 1) + roll(-6, 6, 7)", 0)),
+        // In flower.
+        (skin: 1, when: "sort > 1.5", shape: Egg((0.2, 0.16, 0.13)), at: (0, 0, 0.4)),
+        (skin: 4, when: "sort > 1.5", times: 5, shape: Limb(to: ("0.07 * (i - 3)", 0, "tall * roll(0.7, 1, 8)"), from_r: 0.014, to_r: 0.012), at: ("0.04 * (i - 3)", 0.02, 0.42)),
+        (skin: 3, when: "sort > 1.5", times: 5, shape: Ball(0.065), at: ("0.11 * (i - 3)", 0.03, "0.44 + tall * roll(0.7, 1, 8)")),
+    ],
+    marks: [
+        (skin: 5, when: "lot(0, 9) < 0.4", shape: Box((0.4, 0.4, 0.016), 0), at: (0, 0, 0.17)),
+    ],
+    views: 1,
+)

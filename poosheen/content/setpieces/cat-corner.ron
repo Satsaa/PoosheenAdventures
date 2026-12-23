@@ -1,0 +1,16 @@
+(
+    name: "A corner for claws and naps",
+    about: "Used in this order, eight times a day.",
+    serves: ["living", "sleep", "guest"],
+    only: ["home"],
+    place: Anywhere,
+    lay: [
+        "p.k",
+        ".u.",
+    ],
+    key: {
+        'p': Things([("scratching-post", 1)]),
+        'k': Things([("sleeping-basket", 1)]),
+        'u': Things([("floor-cushion", 1), ("toy-heap", 1)]),
+    },
+)

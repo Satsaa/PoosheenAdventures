@@ -1,0 +1,29 @@
+// A standing loom with a cloth half done.
+(
+    front: 0.65,
+    kinds: 5,
+    dials: [("done", (0.2, 0.36))],
+    dyes: [(0, ["wood", "timber", "wood-dark"]), (1, ["crimson", "teal", "plum", "moss", "navy"]), (2, ["straw", "rose", "cream"])],
+    skins: [
+        (ramp: "wood", grain: Some(Wood(0.06))),
+        (ramp: "crimson", grain: Some(Weave(0.06))),
+        (ramp: "straw", grain: Some(Weave(0.06))),
+        (ramp: "cream"),
+        (ramp: "soot"),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.09, 0.22, 0.04), 0.015), at: (0.76, 0, 0.04), mirror: true),
+        (skin: 0, shape: Box((0.05, 0.05, 0.5), 0.015), at: (0.76, 0, 0.52), mirror: true),
+        (skin: 4, shape: Box((0.7, 0.01, 0.4), 0), at: (0, -0.03, 0.55)),
+        (skin: 3, times: 17, shape: Limb(to: (0, 0, 0.72), from_r: 0.011, to_r: 0.011), at: ("-0.72 + 0.08 * i", 0, 0.2)),
+        (skin: 1, shape: Box((0.66, 0.025, "done"), 0.01), at: (0, 0.01, "0.2 + done")),
+        (skin: 0, shape: Limb(to: (1.7, 0, 0), from_r: 0.05, to_r: 0.05), at: (-0.85, 0, 0.98)),
+        (skin: 0, shape: Limb(to: (1.7, 0, 0), from_r: 0.05, to_r: 0.05), at: (-0.85, 0.03, 0.19)),
+        (skin: 0, shape: Limb(to: (1.4, 0, 0), from_r: 0.022, to_r: 0.022), at: (-0.7, 0.05, "0.27 + 2 * done")),
+    ],
+    marks: [
+        (skin: 2, times: 2, shape: Box((0.7, 0.1, 0.022), 0), at: (0, 0.01, "0.2 + done * (0.5 * i - 0.05)")),
+        (skin: 2, times: 5, shape: Box((0.055, 0.1, 0.055), 0), at: ("-0.75 + 0.25 * i", 0.01, "0.2 + done * 1.5"), turn: (0, 45, 0)),
+    ],
+    views: 1,
+)

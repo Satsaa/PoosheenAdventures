@@ -1,0 +1,7 @@
+(
+    name: "Box of coal",
+    about: "Every morning there is a paw print in it, and none that lead there.",
+    tags: ["furniture", "craft"],
+    models: [("coal-box", 1)],
+    solid: true,
+)

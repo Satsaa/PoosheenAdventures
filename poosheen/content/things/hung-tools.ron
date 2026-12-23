@@ -1,0 +1,7 @@
+(
+    name: "Tools on the wall",
+    about: "Each has its outline drawn behind it. One outline has claws.",
+    tags: ["house", "craft"],
+    models: [("hung-tools", 1)],
+    stands: Wall,
+)

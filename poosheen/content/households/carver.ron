@@ -1,17 +1,18 @@
 (
     name: "A carver",
     about: "He is almost done. He has been almost done for years.",
+    tags: ["carving"],
     at: [(at: "stone-setters", weight: 6), (at: "woodcutters", weight: 3)],
     weight: 0.35,
     mess: 0.4,
     drops: [("rubble", 2), ("loose-stones", 2)],
     rooms: [
         ("living", [
-            (what: Things([("statue", 2), ("broken-pillar", 1), ("fallen-statue", 1)]), at: Strewn, many: 0.02, least: 2),
+            (what: Things([("half-carved", 3), ("statue", 1)]), at: Strewn, many: 0.015, least: 1),
             (what: Things([("woodpile", 1)]), at: Sides, many: 0.25),
         ]),
         ("sleep", [
-            (what: Things([("statue", 1)]), at: Corners, many: 0.35),
+            (what: Things([("half-carved", 2), ("statue", 1)]), at: Corners, many: 0.35),
         ]),
     ],
 )

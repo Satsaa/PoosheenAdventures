@@ -1,0 +1,17 @@
+(
+    name: "The kitchen table",
+    about: "More is decided here than in the town hall.",
+    serves: ["cook"],
+    only: ["home"],
+    weight: 1.4,
+    lay: [
+        "c..",
+        "T .",
+        "c.g",
+    ],
+    key: {
+        'c': Things([("stool", 1)]),
+        'T': Things([("long-table", 1)]),
+        'g': Things([("grain-sacks", 1), ("butter-churn", 1)]),
+    },
+)

@@ -1,0 +1,10 @@
+(
+    name: "Long table",
+    about: "There is always one more place than there are chairs.",
+    tags: ["furniture"],
+    models: [("long-table", 1)],
+    size: (2, 1),
+    shows: [(bone: "left", any: ["savoury"], chance: 0.7, size: 0.65), (bone: "right", any: ["sweet"], chance: 0.6, size: 0.65)],
+    light: (color: 0xffc070, reach: 3, height: 0.8, flicker: 0.3),
+    solid: true,
+)

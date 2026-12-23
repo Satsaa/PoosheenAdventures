@@ -1,0 +1,19 @@
+// A tall churn, and a dish with what came of it.
+(
+    front: 0.5,
+    kinds: 3,
+    dials: [("tall", (0.44, 0.54))],
+    flip: "who % 2",
+    dyes: [(0, ["wood", "timber", "wood-dark"])],
+    skins: [(ramp: "wood", grain: Some(Planks(0.1))), (ramp: "iron", shine: 0.7, polish: 0.4), (ramp: "wood-dark"), (ramp: "petal-white"), (ramp: "petal-yellow")],
+    parts: [
+        (skin: 0, shape: Cone(base: 0.2, tip: 0.14, height: "tall"), at: (-0.08, -0.04, 0.01)),
+        (skin: 2, shape: Drum(r: 0.155, half: 0.025, round: 0.01), at: (-0.08, -0.04, "tall + 0.03")),
+        (skin: 2, shape: Limb(to: (0, 0, 0.34), from_r: 0.024, to_r: 0.024), at: (-0.08, -0.04, "tall + 0.04")),
+        (skin: 2, shape: Limb(to: (0.14, 0, 0), from_r: 0.026, to_r: 0.026), at: (-0.15, -0.04, "tall + 0.36")),
+        (skin: 3, shape: Drum(r: 0.13, half: 0.015, round: 0.01), at: (0.26, 0.17, 0.02)),
+        (skin: 4, shape: Box((0.075, 0.05, 0.045), 0.015), at: (0.26, 0.17, 0.08), turn: (0, 0, 15)),
+    ],
+    marks: [(skin: 1, times: 2, shape: Box((0.5, 0.5, 0.02), 0), at: (0, 0, "tall * (0.6 * i - 0.35)"))],
+    views: 1,
+)

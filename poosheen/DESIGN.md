@@ -417,7 +417,9 @@ scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is 
 - **Who lives in a home** is a file in `households`: what they have, by what a room serves, and how much of it lies about
   (`mess`). It is drawn by the use of the house, its town and the country.
 - **A set piece** is a file in `setpieces`: a drawing of things that belong together, for rooms that serve certain words. It is
-  put down whole, where it shuts nobody's way, or not at all, and not twice in a place if there is another.
+  put down whole, where it shuts nobody's way, or not at all, and not twice in a place if there is another. A room has at
+  most one, or one more for every so many tiles if its file says so (`pieces`): then its middle is used too. `under` draws
+  what lies flat beneath, a rug. A household's `tags` are what its own set pieces ask for (`only: ["brewing"]`).
 - **A scene** is a file in `scenes`: how `often` and where, a key of letters, and drawings in those letters, by hand (`lay`,
   `lays`) or `grown`: steps such as `Patch`, `Ring`, `Rows`, `Strew`, `Trail` that draw another one each time. A letter may
   mean something else by country (`By`) or by how far gone the place is (`Worn`, with `decay`). A world has few of each:

@@ -1,0 +1,18 @@
+(
+    name: "The winter garden",
+    about: "Somewhere in the middle there is a chair.",
+    serves: ["living", "sleep"],
+    only: ["gardening"],
+    weight: 8,
+    lay: [
+        "pfq",
+        ".a.",
+        "q.p",
+    ],
+    key: {
+        'p': Things([("potted-plant", 1)]),
+        'q': Things([("potted-plant", 1)]),
+        'f': Things([("flower-bed", 2), ("potted-plant", 1)]),
+        'a': Things([("armchair", 1)]),
+    },
+)

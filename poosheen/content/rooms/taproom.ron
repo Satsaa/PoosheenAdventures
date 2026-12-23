@@ -7,10 +7,12 @@
     outlines: [(Rect, 3), (Ell, 1)],
     symmetric: 0.6,
     lit: 1.5,
+    pieces: 45,
     guard: (0, 0, 1),
     puts: [
         (what: Things([("window", 1)]), at: Wall, many: 0.55),
         (what: Things([("hearth", 1)]), at: Head, many: 0.9),
+        (what: Things([("hung-pans", 1), ("hung-hams", 2), ("wall-picture", 1)]), at: Wall, many: 0.35),
         (what: Things([("barrel", 3), ("counter", 2)]), at: North, many: 0.6),
         (what: Things([("table", 1)]), at: Rows(4, 3), many: 0.85, with: [("chair", (-1, 0)), ("chair", (1, 0))]),
         (what: Things([("barrel", 1), ("pot", 1)]), at: Corners, many: 0.6),

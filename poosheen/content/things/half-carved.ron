@@ -1,0 +1,7 @@
+(
+    name: "Half a statue",
+    about: "The face came first. It has been watching the rest ever since.",
+    tags: ["furniture", "carved"],
+    models: [("half-carved", 1)],
+    solid: true,
+)

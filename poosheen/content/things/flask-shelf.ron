@@ -1,0 +1,8 @@
+(
+    name: "Shelf of flasks",
+    about: "The labels are honest. That is the worst of it.",
+    tags: ["furniture", "herbal"],
+    models: [("flask-shelf", 1)],
+    light: (color: 0x8cd8c0, reach: 1.8, height: 0.7, power: 0.5),
+    solid: true,
+)

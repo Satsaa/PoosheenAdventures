@@ -1,0 +1,20 @@
+// A screen of three leaves, painted, with something thrown over it.
+(
+    front: 0.65,
+    kinds: 5,
+    dials: [("high", (0.94, 1.06))],
+    stretch: (1, 1, "high"),
+    flip: "who % 2",
+    dyes: [(1, ["teal", "plum", "navy", "crimson", "moss"]), (2, ["rose", "petal-yellow", "cream"]), (3, ["cream", "rose", "mint"])],
+    skins: [(ramp: "wood-dark"), (ramp: "teal"), (ramp: "rose"), (ramp: "cream", grain: Some(Weave(0.05))), (ramp: "petal-yellow")],
+    parts: [
+        (skin: 0, times: 3, shape: Box((0.29, 0.03, 0.46), 0.015), at: ("-1.12 + 0.56 * i", "if(i % 2 > 0.5, -0.04, 0.06)", 0.5), turn: (0, 0, "if(i % 2 > 0.5, 18, -18)")),
+        (skin: 1, times: 3, shape: Box((0.24, 0.035, 0.4), 0), at: ("-1.12 + 0.56 * i", "if(i % 2 > 0.5, -0.035, 0.065)", 0.51), turn: (0, 0, "if(i % 2 > 0.5, 18, -18)")),
+        (skin: 3, when: "lot(0, 1) < 0.7", shape: Box((0.17, 0.07, 0.19), 0.03), at: (0.56, -0.02, 0.82), turn: (0, 0, 18)),
+    ],
+    marks: [
+        (skin: 4, shape: Ball(0.12), at: (0, 0.1, 0.74)),
+        (skin: 2, times: 9, shape: Egg((0.055, 0.2, 0.04)), at: ("roll(-0.76, 0.76, 2)", 0.05, "roll(0.18, 0.6, 3)"), turn: (0, "roll(-40, 40, 4)", 0)),
+    ],
+    views: 1,
+)

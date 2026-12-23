@@ -1,0 +1,7 @@
+(
+    name: "Net on the wall",
+    about: "Mended so often that there is more knot than net.",
+    tags: ["house", "fishing"],
+    models: [("wall-net", 1)],
+    stands: Wall,
+)

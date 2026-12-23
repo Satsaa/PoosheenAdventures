@@ -1,6 +1,7 @@
 (
     name: "People of the forge",
     about: "Even the cradle is made of iron.",
+    tags: ["smithing"],
     of: ["forge", "mine"],
     at: [(at: "forge", weight: 12)],
     weight: 1.5,

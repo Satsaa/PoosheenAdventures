@@ -1,0 +1,18 @@
+(
+    name: "Milk and flour",
+    about: "The smallest is allowed to stir. That is why it takes so long.",
+    serves: ["cook", "store"],
+    at: [(at: "herding", weight: 5)],
+    only: ["home"],
+    weight: 0.8,
+    place: Anywhere,
+    lay: [
+        "cg",
+        ".b",
+    ],
+    key: {
+        'c': Things([("butter-churn", 1)]),
+        'g': Things([("grain-sacks", 1)]),
+        'b': Things([("barrel", 1), ("crate", 1), ("pot", 1)]),
+    },
+)

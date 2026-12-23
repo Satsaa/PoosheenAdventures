@@ -9,6 +9,9 @@
     guard: (0, 0, 1),
     puts: [
         (what: Things([("window", 1)]), at: Wall, many: 0.55),
-        (what: Things([("pot", 1), ("bench", 1), ("shelf", 1)]), at: North, many: 0.3),
+        (what: Things([("wall-picture", 1)]), at: Wall, many: 0.5),
+        (what: Things([("tall-clock", 1), ("potted-plant", 2), ("bench", 1), ("shelf", 1)]), at: North, many: 0.4),
+        (what: Things([("potted-plant", 3), ("bench", 2), ("wardrobe", 1), ("scratching-post", 1)]), at: Sides, many: 0.16),
+        (what: Things([("great-rug", 1), ("rug", 1)]), at: Middle, many: 0.8),
     ],
 )

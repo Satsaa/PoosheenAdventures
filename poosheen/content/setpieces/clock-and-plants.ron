@@ -1,0 +1,17 @@
+(
+    name: "The clock between the plants",
+    about: "The plants grow a little toward it at every full hour.",
+    serves: ["living", "study"],
+    only: ["home"],
+    weight: 0.8,
+    place: Head,
+    lay: [
+        "pCq",
+        "...",
+    ],
+    key: {
+        'p': Things([("potted-plant", 1)]),
+        'q': Things([("potted-plant", 1)]),
+        'C': Things([("tall-clock", 1)]),
+    },
+)

@@ -6,13 +6,15 @@
     cells: (1, 1),
     outlines: [(Rect, 1)],
     symmetric: 0,
+    pieces: 24,
     guard: (0, 0, 1),
     puts: [
         (what: Things([("window", 1)]), at: Wall, many: 0.55),
         (what: Things([("stove", 1)]), at: Head),
-        (what: Things([("shelf", 2), ("barrel", 2), ("crate", 1), ("pot", 2)]), at: North, many: 0.65),
+        (what: Things([("cupboard", 4), ("shelf", 1), ("barrel", 1), ("grain-sacks", 2), ("pot", 1)]), at: North, many: 0.6),
+        (what: Things([("hung-pans", 2), ("hanging-herbs", 2), ("hung-hams", 1)]), at: Wall, many: 0.6),
         (what: Things([("table", 1)]), at: Middle, many: 0.95, with: [("chair", (-1, 0))]),
-        (what: Things([("barrel", 1), ("crate", 1)]), at: Sides, many: 0.2),
+        (what: Things([("barrel", 1), ("grain-sacks", 1), ("butter-churn", 1)]), at: Sides, many: 0.2),
         (what: Things([("pot", 2), ("barrel", 1)]), at: Corners, many: 0.5),
     ],
 )

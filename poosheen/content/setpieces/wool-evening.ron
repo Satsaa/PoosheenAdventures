@@ -1,0 +1,16 @@
+(
+    name: "An evening with wool",
+    about: "Something is being knitted. It has five sleeves so far.",
+    serves: ["living", "sleep"],
+    only: ["home"],
+    weight: 0.8,
+    lay: [
+        "aw",
+        ".u",
+    ],
+    key: {
+        'a': Things([("armchair", 1)]),
+        'w': Things([("wool-basket", 1)]),
+        'u': Things([("floor-cushion", 2), ("stool", 1), ("sleeping-basket", 1)]),
+    },
+)

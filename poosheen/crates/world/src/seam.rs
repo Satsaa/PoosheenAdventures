@@ -489,7 +489,7 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
             f.area.buildings.push(b.clone());
             let lived = b.ruin == 0 && t.site.ruin == 0;
             if let (Some(u), Some(front), true) = (h.purpose, h.fronts.first(), lived) {
-                doors.push((u, *front, inside::plot_of(&b, 3)));
+                doors.push((u, *front, inside::plot_of(&b, 5)));
             }
         }
         for d in &t.docks {

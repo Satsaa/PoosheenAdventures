@@ -1,6 +1,7 @@
 (
     name: "A herder",
     about: "The best place by the fire belongs to somebody with four legs.",
+    tags: ["herding"],
     of: ["farm", "rural", "small"],
     at: [(at: "herders", weight: 5), (at: "farm", weight: 2.5)],
     weight: 0.7,
@@ -8,8 +9,8 @@
     drops: [("tall-grass", 3), ("pot", 1), ("bones", 0.3)],
     rooms: [
         ("living", [
-            (what: Things([("haystack", 1)]), at: Corners, many: 0.8),
-            (what: Things([("trough", 1)]), at: Sides, many: 0.2, least: 1),
+            (what: Things([("haystack", 1)]), at: Corners, many: 0.4),
+            (what: Things([("trough", 1)]), at: Sides, many: 0.08),
         ]),
         ("sleep", [
             (what: Things([("haystack", 1)]), at: Corners, many: 0.6),

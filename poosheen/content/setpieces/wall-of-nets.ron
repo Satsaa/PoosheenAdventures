@@ -1,0 +1,18 @@
+(
+    name: "A wall of nets",
+    about: "It drips, though nobody was out today.",
+    serves: ["living", "sleep", "cook", "store"],
+    only: ["fishing"],
+    weight: 8,
+    place: Head,
+    lay: [
+        "NMN",
+        "b.x",
+    ],
+    key: {
+        'N': Things([("wall-net", 1)]),
+        'M': Things([("wall-net", 1)]),
+        'b': Things([("barrel", 1)]),
+        'x': Things([("crate", 2), ("barrel", 1)]),
+    },
+)

@@ -1,0 +1,17 @@
+(
+    name: "Where one dresses",
+    about: "Everything in it fits somebody else.",
+    serves: ["sleep", "guest"],
+    only: ["home"],
+    weight: 0.9,
+    place: Head,
+    lay: [
+        "W.F",
+        ".u..",
+    ],
+    key: {
+        'W': Things([("wardrobe", 1)]),
+        'F': Things([("folding-screen", 1)]),
+        'u': Things([("stool", 2), ("floor-cushion", 1)]),
+    },
+)

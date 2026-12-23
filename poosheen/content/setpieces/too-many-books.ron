@@ -1,0 +1,17 @@
+(
+    name: "Too many books",
+    about: "There is a path through them. It is called the short way.",
+    serves: ["living", "sleep", "study", "books"],
+    only: ["reading"],
+    weight: 7,
+    lay: [
+        "B.C",
+        ".a.",
+        "C.B",
+    ],
+    key: {
+        'B': Things([("book-pile", 1)]),
+        'C': Things([("book-pile", 1)]),
+        'a': Things([("armchair", 1)]),
+    },
+)

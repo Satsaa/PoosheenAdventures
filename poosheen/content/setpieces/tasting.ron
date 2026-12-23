@@ -1,0 +1,18 @@
+(
+    name: "Only a taste",
+    about: "The notes get harder to read toward the bottom.",
+    serves: ["living", "cook", "sleep"],
+    only: ["brewing"],
+    weight: 6,
+    place: Head,
+    lay: [
+        "bbb",
+        "s.s",
+        " t ",
+    ],
+    key: {
+        'b': Things([("barrel", 1)]),
+        's': Things([("stool", 1)]),
+        't': Things([("tea-table", 1)]),
+    },
+)

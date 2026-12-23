@@ -1,0 +1,20 @@
+(
+    name: "Where it is all sown",
+    about: "They are spoken to every morning, by name.",
+    serves: ["living", "sleep", "cook"],
+    only: ["gardening"],
+    weight: 8,
+    place: Head,
+    lay: [
+        "h  ",
+        "T p",
+        "s.f",
+    ],
+    key: {
+        'h': Things([("hanging-herbs", 1)]),
+        'T': Things([("seed-table", 1)]),
+        'p': Things([("potted-plant", 1)]),
+        's': Things([("stool", 1)]),
+        'f': Things([("potted-plant", 2), ("flower-bed", 1)]),
+    },
+)

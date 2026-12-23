@@ -1,0 +1,21 @@
+(
+    name: "The rehearsal",
+    about: "They know one song, and it has an end in sight.",
+    serves: ["living", "sleep"],
+    only: ["tuneful-folk"],
+    weight: 8,
+    lay: [
+        ".h.",
+        "u.v",
+        ".u.",
+    ],
+    under: [
+        "r",
+    ],
+    key: {
+        'h': Things([("floor-harp", 1)]),
+        'u': Things([("stool", 1)]),
+        'v': Things([("floor-cushion", 1)]),
+        'r': Things([("round-rug", 3), ("great-rug", 2)]),
+    },
+)

@@ -1,0 +1,7 @@
+(
+    name: "Round rug",
+    about: "Whoever lies down in the middle of it does not get up before supper.",
+    tags: ["furniture", "cosy"],
+    models: [("round-rug", 1)],
+    size: (3, 3),
+)

@@ -1,0 +1,8 @@
+(
+    name: "Mouse on wheels",
+    about: "It has been caught a thousand times and does not hold it against anybody.",
+    tags: ["furniture", "childish"],
+    models: [("wheel-mouse", 1)],
+    posts: [(at: (0, 0), acts: "sit")],
+    solid: true,
+)

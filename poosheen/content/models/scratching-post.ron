@@ -1,0 +1,20 @@
+// A post wound with rope, torn where one gets hold of it best, with a perch and a ball.
+(
+    front: 0.55,
+    kinds: 5,
+    dials: [("tall", (0.62, 0.86)), ("torn", (0, 1))],
+    flip: "who % 2",
+    dyes: [(1, ["crimson", "teal", "plum", "moss"]), (3, ["petal-yellow", "rose", "mint"])],
+    skins: [(ramp: "rope", grain: Some(Weave(0.04))), (ramp: "crimson", grain: Some(Weave(0.05))), (ramp: "wood"), (ramp: "petal-yellow"), (ramp: "wood-dark")],
+    parts: [
+        (skin: 2, shape: Box((0.3, 0.26, 0.04), 0.02), at: (0, 0, 0.04)),
+        (skin: 0, shape: Drum(r: 0.085, half: "tall * 0.5", round: 0.01), at: (0, 0, "0.06 + tall * 0.5")),
+        (skin: 1, shape: Drum(r: 0.25, half: 0.045, round: 0.03), at: (0, 0, "0.1 + tall")),
+        (skin: 4, shape: Limb(to: (0, 0, -0.2), from_r: 0.01, to_r: 0.01), at: (0.21, 0.06, "0.08 + tall")),
+        (skin: 3, shape: Ball(0.058), at: (0.21, 0.06, "tall - 0.15")),
+    ],
+    marks: [
+        (skin: 4, times: "2 + floor(torn * 3)", shape: Box((0.011, 0.2, "roll(0.05, 0.11, 1)"), 0), at: ("-0.06 + 0.035 * i", 0.08, "0.06 + tall * 0.55"), turn: (0, 14, 0)),
+    ],
+    views: 1,
+)

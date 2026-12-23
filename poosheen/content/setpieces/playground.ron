@@ -1,0 +1,23 @@
+(
+    name: "Where they play",
+    about: "No grown-up may step on the rug. It is the sea.",
+    serves: ["sleep", "living"],
+    at: [(at: "childish", weight: 8)],
+    only: ["home"],
+    weight: 0.4,
+    lay: [
+        "o.m",
+        ".u.",
+        "x.o",
+    ],
+    under: [
+        "r",
+    ],
+    key: {
+        'o': Things([("toy-heap", 1)]),
+        'm': Things([("wheel-mouse", 1)]),
+        'u': Things([("floor-cushion", 1)]),
+        'x': Things([("crate", 1), ("toy-heap", 2)]),
+        'r': Things([("round-rug", 3), ("great-rug", 2)]),
+    },
+)

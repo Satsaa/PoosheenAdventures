@@ -1,0 +1,23 @@
+// Blocks built up and fallen down, a ball, and somebody of rags who watched it happen.
+(
+    front: 0.35,
+    kinds: 6,
+    dials: [("built", (0, 1))],
+    flip: "who % 2",
+    dyes: [(0, ["crimson", "petal-blue", "petal-yellow"]), (1, ["petal-yellow", "mint", "rose"]), (2, ["petal-blue", "crimson", "petal-violet"])],
+    skins: [
+        (ramp: "crimson"), (ramp: "petal-yellow"), (ramp: "petal-blue"), (ramp: "petal-white"), (ramp: "wood"),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.075, 0.075, 0.075), 0.01), at: (-0.2, -0.1, 0.075), turn: (0, 0, "roll(-20, 20, 1)")),
+        (skin: 1, shape: Box((0.075, 0.075, 0.075), 0.01), at: (-0.02, -0.12, 0.075), turn: (0, 0, "roll(-20, 20, 2)")),
+        (skin: 2, shape: Box((0.075, 0.075, 0.075), 0.01), at: ("if(built > 0.4, -0.11, 0.2)", "if(built > 0.4, -0.11, -0.16)", "if(built > 0.4, 0.225, 0.075)"), turn: (0, 0, "roll(-20, 20, 3)")),
+        (skin: 4, shape: Cone(base: 0.08, tip: 0.01, height: 0.13), at: ("if(built > 0.7, -0.11, -0.28)", "if(built > 0.7, -0.11, 0.16)", "if(built > 0.7, 0.3, 0)")),
+        (skin: 2, shape: Ball("0.09 + 0.03 * lot(0, 5)"), at: ("0.22 + 0.06 * lot(0, 6)", 0.12, 0.1)),
+        (skin: 0, when: "lot(0, 7) < 0.6", shape: Drum(r: 0.06, half: 0.04, round: 0.01), at: (-0.02, 0.18, 0.04)),
+    ],
+    marks: [
+        (skin: 3, shape: Box((0.3, 0.3, 0.022), 0), at: ("0.22 + 0.06 * lot(0, 6)", 0.12, 0.11), turn: (0, 24, 0)),
+    ],
+    views: 1,
+)

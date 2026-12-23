@@ -1,0 +1,7 @@
+(
+    name: "Spinning wheel",
+    about: "The thread is finer than what goes in, and nobody asks what does.",
+    tags: ["furniture", "cosy", "weaver"],
+    models: [("spinning-wheel", 1)],
+    solid: true,
+)

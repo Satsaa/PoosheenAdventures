@@ -1,0 +1,7 @@
+(
+    name: "Wardrobe",
+    about: "It is not locked. It is held shut.",
+    tags: ["furniture"],
+    models: [("wardrobe", 1)],
+    solid: true,
+)

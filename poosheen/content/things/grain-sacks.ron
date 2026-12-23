@@ -1,0 +1,7 @@
+(
+    name: "Sacks of flour",
+    about: "The mice have written a thank-you note.",
+    tags: ["container", "kitchen"],
+    models: [("grain-sacks", 1)],
+    solid: true,
+)

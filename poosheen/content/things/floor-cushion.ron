@@ -1,0 +1,8 @@
+(
+    name: "Floor cushion",
+    about: "Kneaded flat every evening.",
+    tags: ["furniture", "cosy"],
+    models: [("floor-cushion", 1)],
+    posts: [(at: (0, 0), acts: "sit")],
+    solid: true,
+)

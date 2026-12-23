@@ -1,0 +1,7 @@
+(
+    name: "Globe",
+    about: "It shows the world as it was. Some of it is scratched out.",
+    tags: ["furniture", "study"],
+    models: [("star-globe", 1)],
+    solid: true,
+)

@@ -1,0 +1,7 @@
+(
+    name: "Pile of books",
+    about: "To be read by winter. Which winter is not written anywhere.",
+    tags: ["furniture", "study"],
+    models: [("book-pile", 1)],
+    solid: true,
+)

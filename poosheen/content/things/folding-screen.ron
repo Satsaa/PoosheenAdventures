@@ -1,0 +1,8 @@
+(
+    name: "Folding screen",
+    about: "There is a tail showing. One pretends not to see it.",
+    tags: ["furniture"],
+    models: [("folding-screen", 1)],
+    size: (2, 1),
+    solid: true,
+)

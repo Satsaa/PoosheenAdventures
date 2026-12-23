@@ -1,0 +1,24 @@
+// Pans and a ladle on hooks.
+(
+    front: 0.85,
+    kinds: 4,
+    dials: [("fat", (0.1, 0.13))],
+    flip: "who % 2",
+    dyes: [(1, ["brass", "iron", "rust"])],
+    skins: [
+        (ramp: "wood-dark"), (ramp: "brass", shine: 0.9, polish: 0.5), (ramp: "iron", shine: 0.7, polish: 0.4), (ramp: "soot"),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.44, 0.03, 0.04), 0.01), at: (0, 0.05, 0.86)),
+        (skin: 1, shape: Limb(to: (0, 0, 0.26), from_r: 0.022, to_r: 0.02), at: (-0.27, 0.1, 0.6)),
+        (skin: 1, shape: Drum(r: "fat + 0.03", half: 0.025, round: 0.01), at: (-0.27, 0.1, 0.48), turn: (90, 0, 0)),
+        (skin: 2, shape: Limb(to: (0, 0, 0.24), from_r: 0.022, to_r: 0.02), at: (0.03, 0.1, 0.62)),
+        (skin: 2, shape: Drum(r: "fat", half: 0.025, round: 0.01), at: (0.03, 0.1, 0.52), turn: (90, 0, 0)),
+        (skin: 1, shape: Limb(to: (0, 0, 0.32), from_r: 0.02, to_r: 0.018), at: (0.29, 0.1, 0.52)),
+        (skin: 1, shape: Ball(0.062), at: (0.29, 0.11, 0.48)),
+    ],
+    marks: [
+        (skin: 3, shape: Drum(r: "fat - 0.02", half: 0.1, round: 0), at: (-0.27, 0.16, 0.48), turn: (90, 0, 0)),
+    ],
+    views: 1,
+)

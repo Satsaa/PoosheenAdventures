@@ -1,0 +1,30 @@
+// A small round table with a pot of tea and a cup for each.
+(
+    front: 0.35,
+    kinds: 6,
+    dials: [("wide", (0.92, 1.1)), ("high", (0.94, 1.06))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
+    dyes: [(0, ["wood", "timber", "wood-dark"]), (2, ["petal-white", "rose", "mint", "cream"]), (3, ["petal-blue", "clay", "teal"])],
+    skins: [
+        (ramp: "wood", grain: Some(Wood(0.06))),
+        (ramp: "wood-dark"),
+        (ramp: "petal-white", grain: Some(Weave(0.05))),
+        (ramp: "petal-blue", shine: 0.7, polish: 0.5),
+        (ramp: "chocolate"),
+    ],
+    bones: [(name: "bite", at: (0.15, -0.1, 0.45))],
+    parts: [
+        (skin: 1, shape: Limb(to: (0.17, 0.12, -0.12), from_r: 0.035, to_r: 0.03), at: (0, 0, 0.16), mirror: true),
+        (skin: 1, shape: Limb(to: (0, 0, 0.3), from_r: 0.05, to_r: 0.04), at: (0, 0, 0.1)),
+        (skin: 0, shape: Drum(r: 0.36, half: 0.03, round: 0.015), at: (0, 0, 0.4)),
+        (skin: 2, when: "lot(0, 1) < 0.65", shape: Drum(r: 0.27, half: 0.012, round: 0.01), at: (0, 0, 0.435)),
+        (skin: 3, shape: Egg((0.1, 0.09, 0.085)), at: (-0.09, -0.08, 0.51)),
+        (skin: 3, shape: Limb(to: (0.08, 0, 0.06), from_r: 0.026, to_r: 0.018), at: (-0.01, -0.08, 0.5)),
+        (skin: 3, shape: Ring(r: 0.05, tube: 0.016), at: (-0.2, -0.08, 0.52), turn: (90, 0, 0)),
+        (skin: 3, shape: Ball(0.024), at: (-0.09, -0.08, 0.61)),
+        (skin: 3, times: "1 + round(lot(0, 3))", shape: Drum(r: 0.05, half: 0.035, round: 0.012), at: ("0.36 - 0.24 * i", "0.1 + 0.04 * i", 0.48)),
+        (skin: 4, times: "1 + round(lot(0, 3))", shape: Drum(r: 0.034, half: 0.006, round: 0), at: ("0.36 - 0.24 * i", "0.1 + 0.04 * i", 0.516)),
+    ],
+    views: 1,
+)

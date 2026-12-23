@@ -1,0 +1,18 @@
+(
+    name: "The day's catch",
+    about: "One of them is not a fish, but it was in the net.",
+    serves: ["living", "cook", "store"],
+    only: ["fishing"],
+    weight: 8,
+    lay: [
+        "F .",
+        "s.b",
+        ".x.",
+    ],
+    key: {
+        'F': Things([("fish-rack", 1)]),
+        's': Things([("stool", 1)]),
+        'b': Things([("barrel", 1)]),
+        'x': Things([("driftwood", 1), ("shell", 1)]),
+    },
+)

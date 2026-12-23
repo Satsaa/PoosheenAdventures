@@ -1,0 +1,21 @@
+(
+    name: "Tea for two",
+    about: "One of them has not come for years. The cup is filled all the same.",
+    serves: ["living", "guest", "study"],
+    only: ["home"],
+    weight: 1.4,
+    lay: [
+        "...",
+        "atb",
+        "...",
+    ],
+    under: [
+        "r",
+    ],
+    key: {
+        'a': Things([("armchair", 1)]),
+        'b': Things([("armchair", 3), ("chair", 1)]),
+        't': Things([("tea-table", 1)]),
+        'r': Things([("round-rug", 3), ("great-rug", 2)]),
+    },
+)

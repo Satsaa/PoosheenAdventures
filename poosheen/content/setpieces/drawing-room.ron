@@ -1,0 +1,22 @@
+(
+    name: "The drawing room",
+    about: "Nobody has ever drawn in it.",
+    serves: ["living", "guest"],
+    only: ["wealth"],
+    weight: 8,
+    lay: [
+        "a.b",
+        " t ",
+        "p.p",
+    ],
+    under: [
+        "r",
+    ],
+    key: {
+        'a': Things([("armchair", 1)]),
+        'b': Things([("armchair", 1)]),
+        't': Things([("tea-table", 1)]),
+        'p': Things([("potted-plant", 1)]),
+        'r': Things([("round-rug", 3), ("great-rug", 2)]),
+    },
+)

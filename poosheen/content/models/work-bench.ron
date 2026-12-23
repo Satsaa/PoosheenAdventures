@@ -1,0 +1,33 @@
+// A long bench with a vice, tools, shavings and something half made.
+(
+    front: 0.35,
+    kinds: 6,
+    dials: [("high", (0.94, 1.06)), ("sort", (0, 1))],
+    stretch: (1, 1, "high"),
+    flip: "who % 2",
+    dyes: [(0, ["wood", "timber", "wood-dark"])],
+    skins: [
+        (ramp: "wood", grain: Some(Planks(0.2))), (ramp: "wood-dark"), (ramp: "iron", shine: 0.7, polish: 0.4), (ramp: "cream"), (ramp: "crimson"), (ramp: "brass", shine: 0.9, polish: 0.5),
+    ],
+    parts: [
+        (skin: 1, shape: Box((0.07, 0.26, 0.2), 0.01), at: (0.76, 0, 0.2), mirror: true),
+        (skin: 1, shape: Box((0.76, 0.18, 0.025), 0.01), at: (0, 0, 0.14)),
+        (skin: 0, shape: Box((0.93, 0.33, 0.05), 0.015), at: (0, 0, 0.44)),
+        (skin: 2, shape: Box((0.08, 0.07, 0.06), 0.015), at: (0.68, 0.22, 0.54)),
+        (skin: 2, shape: Limb(to: (0.2, 0, 0), from_r: 0.016, to_r: 0.016), at: (0.58, 0.33, 0.52)),
+        // Shavings.
+        (skin: 3, times: 6, shape: Ring(r: 0.03, tube: 0.012), at: ("roll(-0.3, 0.4, 1)", "roll(-0.2, 0.24, 2)", 0.5), turn: ("roll(30, 90, 3)", 0, 0)),
+        // A bird that lacks its other wing, or wheels that turn nothing yet.
+        (skin: 3, when: "sort < 0.5", shape: Egg((0.12, 0.08, 0.09)), at: (-0.05, 0, 0.58)),
+        (skin: 3, when: "sort < 0.5", shape: Ball(0.065), at: (0.07, 0, 0.68)),
+        (skin: 3, when: "sort < 0.5", shape: Cone(base: 0.022, tip: 0.005, height: 0.07), at: (0.12, 0, 0.68), turn: (0, 90, 0)),
+        (skin: 5, when: "sort > 0.5", shape: Drum(r: 0.12, half: 0.025, round: 0.01), at: (-0.08, -0.06, 0.62), turn: (70, 0, 0)),
+        (skin: 5, when: "sort > 0.5", shape: Drum(r: 0.075, half: 0.02, round: 0.01), at: (0.12, 0.06, 0.52)),
+        // A mallet and a saw.
+        (skin: 1, shape: Limb(to: (0.2, 0.09, 0), from_r: 0.022, to_r: 0.022), at: (-0.62, 0.08, 0.51)),
+        (skin: 1, shape: Box((0.05, 0.085, 0.05), 0.015), at: (-0.64, 0.07, 0.54), turn: (0, 0, 24)),
+        (skin: 2, shape: Box((0.17, 0.05, 0.01), 0), at: (-0.54, -0.18, 0.5), turn: (0, 0, -8)),
+        (skin: 4, shape: Box((0.045, 0.05, 0.025), 0.01), at: (-0.74, -0.15, 0.51), turn: (0, 0, -8)),
+    ],
+    views: 1,
+)

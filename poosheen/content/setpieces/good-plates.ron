@@ -1,0 +1,17 @@
+(
+    name: "The good plates",
+    about: "Behind them somebody keeps the letters.",
+    serves: ["living", "cook"],
+    only: ["home"],
+    weight: 0.9,
+    place: Head,
+    lay: [
+        " i ",
+        "D.p",
+    ],
+    key: {
+        'i': Things([("wall-picture", 1), ("hung-pans", 1)]),
+        'D': Things([("cupboard", 1)]),
+        'p': Things([("potted-plant", 2), ("grain-sacks", 1)]),
+    },
+)
