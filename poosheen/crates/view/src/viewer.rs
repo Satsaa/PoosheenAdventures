@@ -399,6 +399,11 @@ impl Viewer {
         &self.guide.marks
     }
 
+    /// All that is known of the world beside its map, and who tells its tale.
+    pub fn known(&self) -> (Arc<Guide>, Option<Arc<dyn Stage>>) {
+        (self.guide.clone(), self.stage.clone())
+    }
+
     // Looking around.
 
     fn paint_again(&mut self) {

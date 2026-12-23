@@ -1473,6 +1473,8 @@ dependencies = [
  "pa_art",
  "pa_content",
  "pa_core",
+ "pa_graph",
+ "pa_pact",
  "pa_view",
  "serde",
  "serde_json",

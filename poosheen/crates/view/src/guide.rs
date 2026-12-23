@@ -1,5 +1,6 @@
 //! What is known of a world beside its map: where to go, and how the parts of its puzzles belong together.
 
+use crate::inspect::Nets;
 use content::{Content, Effect, Kind, Ref, Role};
 use core_::{Point, wire, wire::Wire};
 use std::collections::BTreeMap;
@@ -97,19 +98,23 @@ pub struct Guide {
     /// By area.
     pub parts: BTreeMap<u32, Parts>,
     pub spots: Vec<Spot>,
+    /// How it all hangs together.
+    pub nets: Nets,
 }
 
 wire! {
     Mark { name, sort, about, at, door, inside }
     Spot { folder, entry, at, thing }
     Part { at, tiles, signs, hears, tells, turn, set }
-    Guide { marks, parts, spots }
+    Guide { marks, parts, spots, nets }
 }
 
 impl Guide {
     pub fn of(made: &Made, content: &Content) -> Self {
+        let marks = marks(made, content);
         Self {
-            marks: marks(made, content),
+            nets: Nets::of(made, content, &marks),
+            marks,
             parts: parts(made, content),
             spots: spots(made, content),
         }

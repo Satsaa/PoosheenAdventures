@@ -748,6 +748,10 @@ impl Stage for Play {
         Some((when(&h), 0, self.sight(&h)))
     }
 
+    fn errands(&self) -> Vec<pact::stage::Errand> {
+        self.tale.threads()
+    }
+
     fn date(&self, t: Time) -> String {
         let d = day(t.max(0.0));
         let season = match Season::of(d) {
