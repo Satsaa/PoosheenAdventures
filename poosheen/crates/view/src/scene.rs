@@ -6,14 +6,14 @@ use crate::away::{Asked, Away, turned};
 use crate::coming::{self, Eyes, Way};
 use crate::drift::{Around, Blaze, Flying, Ground, Source};
 use crate::frame::{
-    CHUNK, Dot, DotShape, Fetch, Fires, Lamp, Piece, Pose, Shore, Sprite, StripId, Supply,
+    CHUNK, Dot, DotShape, Fetch, Fires, Lamp, Piece, Pose, Shore, Spell, Sprite, StripId, Supply,
 };
 use crate::guide::{Guide, Part, Parts};
 use crate::kiln::Kiln;
 use crate::rig::Rig;
 use crate::shade::{self, Caster, Footing, Memory, Shades, Spot};
 use art::Palette;
-use content::mood::Origin;
+use content::mood::{Mood, Origin};
 use content::{Content, Ref, Role};
 use core_::{Area, Cell, Dir8, Form, Placed, Point, Rng, Tile, Tri, World};
 use pact::stage::{Act, Actor, Time};
@@ -337,6 +337,11 @@ pub fn bodies<'a>(
 
 /// One area, ready to be looked at.
 pub struct Scene {
+    /// How much magic lies on each tile, and which, see [`content::magic::auras`], and how high the tile is.
+    aura: Vec<[u8; 4]>,
+    /// Which kinds there are at all, and how each is just now.
+    here: Vec<bool>,
+    spells: Vec<Spell>,
     pub world: Arc<World>,
     pub index: usize,
     pub studio: Studio,
@@ -485,10 +490,32 @@ impl Scene {
             embers.push(l);
         }
         embers.sort_by_key(|l| (l.at.y, l.at.x));
+        let aura = content::magic::auras(area, &content.things);
+        let mut spells = vec![Spell::default(); content.magics.len()];
+        for (much, of) in &aura {
+            if *much > 0 {
+                spells[usize::from(*of)].much = 1.0;
+            }
+        }
+        let high = |i: usize| {
+            let p = Point::new(i as i32 % area.w, i as i32 / area.w);
+            let level = area.cell(p, Tri::S).map_or(0, |c| i32::from(c.level));
+            (level + 128).clamp(0, 255) as u8
+        };
+        let aura = aura
+            .iter()
+            .enumerate()
+            .map(|(i, a)| [a.0, a.1, high(i), 0])
+            .collect();
+        // Of what is not here nothing needs to be looked for.
+        let here = spells.iter().map(|s| s.much > 0.0).collect();
         let mut scene = Self {
             alive: Alive::new(&content),
             show: Vec::new(),
             index,
+            aura,
+            here,
+            spells,
             studio,
             content,
             land: next_id(),
@@ -715,6 +742,49 @@ impl Scene {
         }
     }
 
+    /// Tells what hour it is and what goes on, for all magic that goes by it.
+    pub fn wake(&mut self, t: Time, events: &[(Ref<Mood>, f32)]) {
+        let px = self.studio.art.px() as f32;
+        let now = self.content.magics.iter().map(|(r, _, m)| {
+            if !self.here[usize::from(r.index)] {
+                return Spell::default();
+            }
+            let v = &m.veil;
+            let stirred = events.iter().filter_map(|(e, share)| {
+                let (of, much) = self.content.moods[*e].stirs?;
+                (of == r).then_some(much * share)
+            });
+            Spell {
+                color: [16, 8, 0].map(|s| (m.colors.glow >> s & 255) as f32 / 255.0),
+                much: stirred.fold(m.strength(t), f32::max),
+                veins: v.veins,
+                wide: v.wide * px,
+                rings: v.rings,
+                beats: v.beats,
+                creeps: v.creeps * px,
+                pad: [0.0; 3],
+            }
+        });
+        self.spells = now.collect();
+    }
+
+    /// How each magic is just now, if it is here at all.
+    pub fn spells(&self) -> &[Spell] {
+        &self.spells
+    }
+
+    /// How bright a thing shines by the magic in it. It never goes out for good.
+    fn awake(&self, thing: u16) -> f32 {
+        const ASLEEP: f32 = 0.3;
+        let known = usize::from(thing) < self.content.things.len();
+        let aura = known
+            .then(|| self.content.things[Ref::new(thing)].aura)
+            .flatten();
+        aura.map_or(1.0, |a| {
+            ASLEEP + (1.0 - ASLEEP) * self.spells[usize::from(a.of.index)].much
+        })
+    }
+
     /// Those that reach at least so many tiles when they burn steadily.
     pub fn lamps(&self, from: Point, to: Point, seconds: f64, least: f32, out: &mut Vec<Lamp>) {
         let px = self.studio.art.px() as f32;
@@ -757,7 +827,7 @@ impl Scene {
                 up,
                 reach,
                 color: [16, 8, 0].map(|s| (l.color >> s & 255) as f32 / 255.0),
-                power: l.power * (1.0 - 0.4 * low),
+                power: l.power * (1.0 - 0.4 * low) * self.awake(t.thing),
             });
         }
     }
@@ -1541,6 +1611,10 @@ impl Supply for Scene {
     fn gloom(&self) -> Option<(u32, &[f32])> {
         let a = self.area();
         (!a.shade.is_empty()).then_some((a.w as u32, &a.shade))
+    }
+
+    fn aura(&self) -> Option<(u32, &[[u8; 4]])> {
+        (!self.aura.is_empty()).then_some((self.area().w as u32, &self.aura))
     }
 
     fn shore(&self) -> Option<Shore> {

@@ -1,0 +1,39 @@
+// Mushrooms of its own color. They stand in rings, and one had better ask first.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "~-stone", grain: Some(Rock(0.2))),
+        (ramp: "~-glow", glow: 0.9),
+        (ramp: "~-dim", glow: 0.55),
+        (ramp: "~-leaf", grain: Some(Leaves(0.1))),
+        (ramp: "brass", shine: 0.9, polish: 0.5),
+        // Light that climbs through the writing.
+        (ramp: "~-glow", glow: 0.85, flow: Some((ramps: ["~-glow", "~-glow", "~-dim", "~-dim"], band: 0.22))),
+        (ramp: "~-glow", glow: 1, bare: true, sheds: Some("~-motes")),
+    ],
+    bones: [(name: "a", at: (-0.1, -0.02, 0.4)), (name: "b", at: (0.22, 0.12, 0.24)), (name: "c", at: (-0.26, 0.2, 0.14))],
+    parts: [
+        (skin: 0, shape: Limb(to: (0, 0, 0.36), from_r: 0.07, to_r: 0.05), at: (-0.1, -0.02, 0.02)),
+        (bone: "a", skin: 2, shape: Egg((0.19, 0.18, 0.05)), at: (0, 0, -0.02)),
+        (bone: "a", skin: 3, shape: Egg((0.22, 0.21, 0.13)), at: (0, 0, 0.04)),
+        (skin: 0, shape: Limb(to: (0.02, 0, 0.18), from_r: 0.05, to_r: 0.035), at: (0.2, 0.12, 0.02)),
+        (bone: "b", skin: 2, shape: Egg((0.12, 0.11, 0.04)), at: (0, 0, -0.02)),
+        (bone: "b", skin: 3, shape: Egg((0.145, 0.14, 0.09)), at: (0, 0, 0.02)),
+        (skin: 0, shape: Limb(to: (0, 0, 0.1), from_r: 0.035, to_r: 0.025), at: (-0.26, 0.2, 0.02)),
+        (bone: "c", skin: 3, shape: Egg((0.09, 0.09, 0.06))),
+        (skin: 6, shape: Egg((0.25, 0.22, 0.05)), at: (0, 0, 0.36)),
+    ],
+    marks: [
+        (bone: "a", skin: 1, shape: Ball(0.045), at: (-0.08, 0.17, 0.08)),
+        (bone: "a", skin: 1, shape: Ball(0.035), at: (0.08, 0.16, 0.11)),
+        (bone: "a", skin: 1, shape: Ball(0.035), at: (0.0, 0.1, 0.16)),
+        (bone: "b", skin: 1, shape: Ball(0.035), at: (0.02, 0.1, 0.07)),
+        (bone: "c", skin: 1, shape: Ball(0.025), at: (0, 0.07, 0.03)),
+    ],
+    clips: {"idle": (seconds: 2.8, frames: 8, tracks: [
+        (bone: "a", of: Swell, waves: [(amount: (0.07, 0.07, 0.1))]),
+        (bone: "b", of: Swell, waves: [(amount: (0.1, 0.1, 0.14), phase: 0.35)]),
+        (bone: "c", of: Swell, waves: [(amount: (0.12, 0.12, 0.16), phase: 0.7)]),
+    ])},
+    views: 1,
+)

@@ -834,6 +834,9 @@ pub struct Thing {
     pub company: Vec<Company>,
     #[serde(default)]
     pub light: Option<Light>,
+    /// Magic that comes from it.
+    #[serde(default)]
+    pub aura: Option<crate::Aura>,
     #[serde(default)]
     pub item: Option<Item>,
     #[serde(default)]

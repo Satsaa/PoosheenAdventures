@@ -1,0 +1,8 @@
+(
+    name: "$Called gate",
+    about: "$bars",
+    over: Neck,
+    only: ["~-land"],
+    weight: 3,
+    lay: [Fill([("~-menhir", 1)]), Bar([("~-gate", 1)])],
+)

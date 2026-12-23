@@ -1,0 +1,9 @@
+(
+    name: "$Called tree",
+    about: "Its roots found something down there, and it has been awake ever since.",
+    tags: ["tree", "~", "spellbound"],
+    models: [("~-tree", 1)],
+    solid: true,
+    light: (color: $glow, reach: 2.6, height: 1, power: 0.55),
+    aura: (of: "~", reach: 3.5, power: 0.4),
+)

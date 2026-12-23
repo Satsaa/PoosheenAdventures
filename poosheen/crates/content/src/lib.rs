@@ -15,19 +15,23 @@ pub mod habit;
 mod inside;
 pub mod item;
 pub mod kin;
+pub mod magic;
 pub mod model;
 pub mod mood;
 mod outdoors;
 pub mod pages;
+pub mod script;
 pub mod settle;
 pub mod tale;
 mod words;
+mod wrought;
 
 pub use cluster::*;
 pub use craft::reach;
 pub use defs::*;
 pub use inside::*;
 pub use item::{Craft, Make, Piece, Stuff, Trait};
+pub use magic::{Aura, Magic};
 pub use model::Model;
 pub use mood::{Mood, Particle};
 pub use outdoors::*;
@@ -321,9 +325,12 @@ fn line(text: &str, problem: &str) -> String {
     })
 }
 
+fn options() -> ron::Options {
+    ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME)
+}
+
 fn read<T: Kind>(files: &[(String, String)], problems: &mut Vec<String>) -> Set<T> {
-    let options =
-        ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+    let options = options();
     let mut found: Vec<(&str, &str, &str)> = files
         .iter()
         .filter(|(p, _)| p.split('/').next() == Some(T::FOLDER))
@@ -378,6 +385,8 @@ macro_rules! kinds {
             }
 
             fn reading(files: &[(String, String)], trace: bool) -> Result<(Self, Vec<pages::Link>), Vec<String>> {
+                let (files, patterns) = wrought::work(files, &options())?;
+                let files = &files[..];
                 let mut reading = Reading { trace: trace.then(Vec::new), ..Reading::default() };
                 let folders = [$(<$kind as Kind>::FOLDER),*];
                 let mut problems = Vec::new();
@@ -413,7 +422,20 @@ macro_rules! kinds {
                     content.craft(&mut problems);
                 }
                 // A failed entry shifts the numbers after it, so a set with problems is never handed out.
-                if problems.is_empty() { Ok((content, reading.trace.unwrap_or_default())) } else { Err(problems) }
+                if problems.is_empty() {
+                    let mut content = content;
+                    let magics = &content.magics;
+                    content.models.entries.iter_mut().for_each(|m| script::engrave(m, magics));
+                    return Ok((content, reading.trace.unwrap_or_default()));
+                }
+                // What is wrong with something made from a pattern is wrong with the pattern.
+                for p in &mut problems {
+                    let made = p.split(':').next().and_then(|n| Some((n.len(), patterns.get(n)?)));
+                    if let Some((long, of)) = made {
+                        p.replace_range(..long, of);
+                    }
+                }
+                Err(problems)
             }
         }
     };
@@ -445,6 +467,7 @@ kinds! {
     habits: habit::Habit,
     particles: Particle,
     moods: Mood,
+    magics: Magic,
     rules: Rule,
     sites: tale::Site,
     events: tale::Event,

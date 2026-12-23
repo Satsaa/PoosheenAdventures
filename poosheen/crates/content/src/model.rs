@@ -47,6 +47,9 @@ pub struct Model {
     pub states: BTreeMap<String, State>,
     /// Shows signs, one or a row of them: see [`Model::telling`].
     pub signs: Option<Signs>,
+    /// Signs of a magic, written on it once all is read: see [`crate::script`].
+    #[serde(default)]
+    pub runes: Vec<crate::script::Rune>,
     /// Links along the sides of tiles only, not across their corners: floor, bars.
     pub square: bool,
     /// Goes straight from side to side of its tile, east to west unless its neighbours are north and south:
@@ -139,6 +142,7 @@ impl Default for Model {
             grip: Grip::default(),
             states: BTreeMap::new(),
             signs: None,
+            runes: Vec::new(),
             square: false,
             runs: false,
             kin: Arc::default(),
@@ -564,6 +568,14 @@ impl Model {
             }
         }
         let named = self.marks.iter().filter_map(|m| m.on.as_ref());
+        for r in &self.runes {
+            if !bone(&r.bone) {
+                out.push(format!("no bone {}", r.bone));
+            }
+            if r.skin >= self.skins.len() {
+                out.push(format!("no skin {}", r.skin));
+            }
+        }
         for on in named.chain(self.parts.iter().filter_map(|p| p.toward.as_ref())) {
             if !bone(on) {
                 out.push(format!("no bone {on}"));

@@ -395,6 +395,7 @@ impl<'a> Set<'a> {
                 sprites: &self.sprites,
                 lamps: &self.lamps,
                 shades: None,
+                spells: &[],
                 dots: &self.dots,
                 switches: Switches {
                     shadows: self.shadows,

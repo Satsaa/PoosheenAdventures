@@ -1,0 +1,34 @@
+// Where it comes from: a stump of old stone, and over it a sign that needs nothing to hang from.
+(
+    front: 0.4,
+    skins: [
+        (ramp: "~-stone", grain: Some(Rock(0.2))),
+        (ramp: "~-glow", glow: 0.9),
+        (ramp: "~-dim", glow: 0.55),
+        (ramp: "~-leaf", grain: Some(Leaves(0.1))),
+        (ramp: "brass", shine: 0.9, polish: 0.5),
+        // Light that climbs through the writing.
+        (ramp: "~-glow", glow: 0.85, flow: Some((ramps: ["~-glow", "~-glow", "~-dim", "~-dim"], band: 0.22))),
+        (ramp: "~-glow", glow: 1, bare: true, sheds: Some("~-motes")),
+    ],
+    bones: [(name: "core", at: (0, 0, 1.0)), (name: "a", at: (0, 0, 1.0)), (name: "b", at: (0, 0, 0.96), turn: (0, 0, 180))],
+    parts: [
+        (skin: 0, shape: Drum(r: 0.4, half: 0.07, round: 0.03), at: (0, 0, 0.07)),
+        (skin: 0, shape: Drum(r: 0.24, half: 0.15, round: 0.04), at: (0, 0, 0.28), join: Soft(0.05)),
+        (skin: 0, shape: Drum(r: 0.32, half: 0.05, round: 0.03), at: (0, 0, 0.46)),
+        (skin: 2, shape: Drum(r: 0.2, half: 0.02, round: 0), at: (0, 0, 0.51)),
+        ..$core,
+        (bone: "a", skin: 0, shape: Egg((0.05, 0.05, 0.07)), at: (0.4, 0, -0.1)),
+        (bone: "b", skin: 0, shape: Egg((0.06, 0.05, 0.05)), at: (0.38, 0, 0)),
+        (skin: 6, shape: Ball(0.4), at: (0, 0, 0.8)),
+    ],
+    runes: [
+        (of: "~", sign: 7, skin: 5, at: (0, 0.2, 0.27), size: 0.095, carved: 0.3),
+    ],
+    clips: {"idle": (seconds: 3.2, frames: 12, tracks: [
+        (bone: "core", of: Move, waves: [(amount: (0, 0, 0.05))]),
+        (bone: "a", of: Turn, keys: [(0, (0, 0, 0)), (0.25, (0, 0, 90)), (0.5, (0, 0, 180)), (0.75, (0, 0, 270)), (1, (0, 0, 360))]),
+        (bone: "b", of: Turn, keys: [(0, (0, 0, 0)), (0.25, (0, 0, 90)), (0.5, (0, 0, 180)), (0.75, (0, 0, 270)), (1, (0, 0, 360))]),
+    ])},
+    views: 1,
+)

@@ -1,0 +1,48 @@
+(
+    name: "Song",
+    about: "It was sung here so often that the ground knows it by heart, and goes on alone.",
+    colors: (glow: 0xffc65c, stone: 0x86755e, leaf: 0x6e7c46),
+    script: (pen: Round, grid: (3, 4), strokes: (1, 3), stem: 1, dots: 0.9, nib: 0.13),
+    veil: (veins: 0.15, wide: 2.5, rings: 4, beats: 0.55, creeps: 0.02),
+    wakes: [(4, 0.4), (6.5, 1), (12, 0.6), (19, 1), (23, 0.5)],
+    often: 0.08,
+    at: [("settled", 1.6), ("hills", 1.6), ("trees", 1.2), ("aloft", 1.6)],
+    hums: ("A tune one nearly knows.", "Four voices, and one of them is always about to come in."),
+    words: {
+        "called": "singing",
+        "opens": Can("chime"),
+        "bars": "It sings the first line, and waits for the second.",
+        "token": "Note that was left over",
+        "lore": "It is a song with all of the verses and none of the tune.",
+        // Three bells, or what a bell leaves in the air.
+        "core": [
+            (bone: "core", skin: 4, shape: Cone(base: 0.16, tip: 0.07, height: 0.2), at: (0, 0, -0.12)),
+            (bone: "core", skin: 4, shape: Ball(0.08), at: (0, 0, 0.08), join: Soft(0.03)),
+            (bone: "core", skin: 1, shape: Ball(0.05), at: (0, 0.04, -0.15)),
+            (bone: "core", skin: 1, shape: Ring(r: 0.26, tube: 0.018), at: (0, 0, -0.04)),
+        ],
+        // Pipes of an organ.
+        "menhir": [
+            (skin: 0, shape: Drum(r: 0.13, half: 0.62, round: 0.03), at: (0, 0.02, 0.62)),
+            (skin: 0, shape: Drum(r: 0.1, half: 0.46, round: 0.03), at: (0.21, 0, 0.46)),
+            (skin: 0, shape: Drum(r: 0.1, half: 0.37, round: 0.03), at: (-0.21, 0, 0.37)),
+            (skin: 2, shape: Drum(r: 0.08, half: 0.01, round: 0), at: (0, 0.02, 1.25)),
+            (skin: 2, shape: Drum(r: 0.06, half: 0.01, round: 0), at: (0.21, 0, 0.93)),
+            (skin: 2, shape: Drum(r: 0.06, half: 0.01, round: 0), at: (-0.21, 0, 0.75)),
+        ],
+        "bloom": [
+            (bone: "head", skin: 1, shape: Cone(base: 0.095, tip: 0.035, height: 0.12), at: (0.05, 0, -0.1), turn: (0, -24, 0)),
+            (bone: "head", skin: 2, shape: Ball(0.022), at: (0.09, 0.02, -0.12)),
+        ],
+        "moves": (0, 0, 0.8), "strays": (0.22, 0.6), "blinks": 0.25,
+        "gust": (0.4, 0, 0.35), "gust-many": 0.55,
+        "storm": "Great choir", "the-storm": "the great choir",
+        "storm-about": "All of the stones come in at once. It is not loud, but one cannot think of anything else.",
+        "storm-sign": "The birds have stopped, politely, as one does before a concert.",
+        "storm-starts": (18, 21),
+        "storm-says": ["Hush. This is the part with the hills in it."],
+        "storm-after": ["I have had it in my head all day. I think that it has also had me."],
+        "floor": "sun_slabs",
+        "circle": 2, "ring": 1.2, "scar": 0.2, "moment": 0.3,
+    },
+)

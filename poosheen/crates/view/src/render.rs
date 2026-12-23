@@ -2,7 +2,9 @@
 
 use crate::atlas::{Atlas, Key, Place};
 use crate::bins::{BIN, Bins};
-use crate::frame::{Dot, DotShape, Fetch, Frame, MAX_SWAPS, Overlay, Piece, Pose, Sprite, Supply};
+use crate::frame::{
+    Dot, DotShape, Fetch, Frame, MAX_SWAPS, Overlay, Piece, Pose, Spell, Sprite, Supply,
+};
 use crate::room::{Rect, Room};
 use crate::shade::{self, Shades};
 use crate::shore;
@@ -79,6 +81,7 @@ struct LightData {
     shade: [f32; 4],
     veil: [f32; 4],
     veil_colors: [[f32; 4]; 3],
+    spell: [f32; 4],
     sea: [f32; 4],
 }
 
@@ -212,6 +215,11 @@ pub struct Renderer {
     gloom: wgpu::Texture,
     /// The ground it belongs to.
     gloom_of: Option<u64>,
+    /// How much magic lies on which tile, and what each kind looks like now.
+    aura: wgpu::Texture,
+    aura_of: Option<u64>,
+    spells: wgpu::Texture,
+    spells_known: Vec<Spell>,
     shore: wgpu::Texture,
     /// The ground it belongs to, and whether that has any liquid.
     shore_of: Option<(u64, bool)>,
@@ -577,6 +585,10 @@ impl Renderer {
             shades_known: Shades::default(),
             gloom: data_texture(&device, "gloom", (1, 1), F::R8Unorm),
             gloom_of: None,
+            aura: data_texture(&device, "aura", (1, 1), F::Rgba8Uint),
+            aura_of: None,
+            spells: data_texture(&device, "spells", (3, 1), F::Rgba32Float),
+            spells_known: Vec::new(),
             shore: data_texture(&device, "shore", (1, 1), F::Rgba8Uint),
             shore_of: None,
             list: data_texture(&device, "list", (LIST_WIDTH, 8), F::R32Uint),
@@ -767,6 +779,51 @@ impl Renderer {
             .collect();
         write_rows(&self.queue, &self.gloom, &bytes, size.0, 1);
         self.groups = None;
+    }
+
+    /// Where there is magic, and how it is just now.
+    fn magic(&mut self, frame: &Frame) {
+        let Some((across, much)) = frame.supply.aura() else {
+            return;
+        };
+        if self.aura_of != Some(frame.supply.land()) {
+            self.aura_of = Some(frame.supply.land());
+            let most = self.device.limits().max_texture_dimension_2d;
+            let across = across.max(1);
+            let size = (
+                across.min(most),
+                (much.len() as u32 / across).clamp(1, most),
+            );
+            self.aura = data_texture(&self.device, "aura", size, wgpu::TextureFormat::Rgba8Uint);
+            let bytes: Vec<u8> = much
+                .chunks_exact(across as usize)
+                .take(size.1 as usize)
+                .flat_map(|row| &row[..size.0 as usize])
+                .flatten()
+                .copied()
+                .collect();
+            write_rows(&self.queue, &self.aura, &bytes, size.0, 4);
+            self.groups = None;
+        }
+        if self.spells_known != frame.spells && !frame.spells.is_empty() {
+            if self.spells_known.len() != frame.spells.len() {
+                self.spells = data_texture(
+                    &self.device,
+                    "spells",
+                    (3, frame.spells.len() as u32),
+                    wgpu::TextureFormat::Rgba32Float,
+                );
+                self.groups = None;
+            }
+            self.spells_known = frame.spells.to_vec();
+            write_rows(
+                &self.queue,
+                &self.spells,
+                bytemuck::cast_slice(frame.spells),
+                3,
+                16,
+            );
+        }
     }
 
     /// How deep the water is.
@@ -1205,6 +1262,12 @@ impl Renderer {
             .supply
             .gloom()
             .map_or(0.0, |_| frame.supply.px() as f32);
+        let shows = frame.switches.lamps && !frame.spells.is_empty();
+        let spell = frame
+            .supply
+            .aura()
+            .filter(|_| shows)
+            .map_or(0.0, |_| frame.supply.px() as f32);
         let and = |c: [f32; 3], w: f32| [c[0], c[1], c[2], w];
         self.queue.write_buffer(
             &self.light_data,
@@ -1234,6 +1297,7 @@ impl Renderer {
                 shade: and(l.shade.0, l.shade.1),
                 veil: [l.veil.power, l.veil.apart, l.veil.wanders, l.kindles],
                 veil_colors: l.veil.colors.map(|c| and(c, 0.0)),
+                spell: [spell, 0.0, 0.0, 0.0],
                 sea: [
                     if self.shore_of.is_some_and(|s| s.1) {
                         (frame.supply.px() / shore::POINTS) as f32
@@ -1321,6 +1385,8 @@ impl Renderer {
                     &tex(&self.gloom),
                     &tex(&self.shore),
                     &t.layers[3],
+                    &tex(&self.aura),
+                    &tex(&self.spells),
                 ],
             ),
             dots: bind(&self.dots, &self.view_data, &[]),
@@ -1360,6 +1426,7 @@ impl Renderer {
         self.targets(room.size);
         self.palette(frame.supply);
         self.gloom(frame.supply);
+        self.magic(frame);
         self.shore(frame.supply);
         self.overlay(frame.overlay);
         let mut waiting = 0;

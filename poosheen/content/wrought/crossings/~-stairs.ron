@@ -1,0 +1,8 @@
+(
+    name: "$Called stairs",
+    about: "Stairs that belong to somebody, and a gate that says so.",
+    over: Wall(1, 2),
+    only: ["~-land"],
+    weight: 5,
+    lay: [Span("stairs", (1, 2)), Bar([("~-gate", 1)])],
+)

@@ -33,6 +33,9 @@ pub struct Mood {
     /// Light from above that moves over the land.
     #[serde(default)]
     pub veils: Option<Veils>,
+    /// A magic that boils over while it lasts, and by how much: 1 is as strong as it ever is by itself.
+    #[serde(default)]
+    pub stirs: Option<(Ref<crate::Magic>, f32)>,
     /// Light that is there for a moment.
     #[serde(default)]
     pub flashes: Option<Flashes>,
@@ -284,6 +287,9 @@ pub struct Particle {
     /// A thing that is seen in its place for so much of its life, 0 to 1: a paper lantern, until it is only a star.
     #[serde(default)]
     pub carries: Option<(Ref<Thing>, f32)>,
+    /// There are as many of it as this magic is strong at the hour.
+    #[serde(default)]
+    pub of: Option<Ref<crate::Magic>>,
 }
 
 /// The light of a particle.

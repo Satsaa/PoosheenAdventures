@@ -1,7 +1,7 @@
 //! Small things in the air. Where each one is follows from the clock alone, so nothing is stored, a moment always
 //! looks the same, and a place left and come back to has not stood still.
 
-use crate::frame::{Dot, DotShape, Lamp, Light};
+use crate::frame::{Dot, DotShape, Lamp, Light, Spell};
 use content::mood::{Origin, Place, Shape, Shine};
 use content::{Particle, Ref, Set, Thing};
 use core_::{Point, Rng};
@@ -65,6 +65,8 @@ pub struct Moment<'a> {
     pub light: &'a Light,
     /// What moods bring, with their strength.
     pub brought: &'a [(Ref<Particle>, f32)],
+    /// How strong each magic is that is here.
+    pub spells: &'a [Spell],
     /// Whatever burns in view.
     pub fires: &'a [Blaze],
     /// How many there are of all there could be, 0 to 1. Fires have all of theirs: without, they would not be there.
@@ -152,7 +154,14 @@ pub fn drift(
                 .fold(0.0, f32::max)
         } else {
             1.0
-        } * about(kind.hours, now.hour);
+        } * about(kind.hours, now.hour)
+            * kind.of.map_or(1.0, |m| {
+                if now.only.is_some() {
+                    1.0
+                } else {
+                    now.spells.get(usize::from(m.index)).map_or(0.0, |s| s.much)
+                }
+            });
         let burns = match &kind.from {
             Origin::Mark(word) => Some(word.0.as_str()),
             _ => None,
@@ -731,6 +740,7 @@ mod tests {
             light: &light,
             brought: &c.moods[mood].brings,
             fires: &[],
+            spells: &[],
             share: 1.0,
             only: None,
         };
@@ -772,8 +782,9 @@ mod tests {
                     light: &crate::mood::light(&c.moods, content::mood::Over::Sky, 0.0, &[]),
                     brought: &[],
                     fires: &[],
+                    spells: &[],
                     share: 1.0,
-            only: None,
+                    only: None,
                 };
                 let mut out = Air::default();
                 let one = Particles {

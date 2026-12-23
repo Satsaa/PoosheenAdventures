@@ -1,0 +1,37 @@
+(
+    name: "What it washes up",
+    about: "After a storm that was no weather, there are pieces lying about. Somebody wants one, and somebody wants it put back.",
+    weight: 1.8,
+    find: [
+        Person("asker", (any: ["wizard", "magic", "learned", "rascal"])),
+        Event("storm", (all: ["spell-storm"])),
+        Place("source", (any: ["spellbound"], never: ["in-town"], under: "storm")),
+        Person("elder", (any: ["old", "wise"], stranger: "asker")),
+        Thing("piece", (all: ["spell-piece"])),
+    ],
+    asks: ["Some night {storm} come{storm.s} over {source}, and in the morning there are bits of it in the grass. I want ONE bit. I would go myself, but the last time I went I was the age I am now, and that was forty years ago."],
+    rumours: ["Do not pick up what lies about after {storm}. My uncle did. He is well. He is only a little to the left of where he stands."],
+    steps: [
+        (act: Take("piece", "source"), during: "storm", says: ["It lies there as if it had been put down for a moment. When you pick it up, the stones all stop humming, and wait."], log: "Be at {source}, {source.way}, when {storm} come{storm.s}, and pick up what it leaves."),
+        (act: Talk("elder"), says: ["Show me. ...Yes. My mother had one on the shelf. It was good company. But the hill was never quite right again, until she put it back."], log: "Ask {elder} what one does with such a thing."),
+    ],
+    ends: [
+        (
+            choice: "Bring it to {asker}, as promised.",
+            steps: [(act: Give(what: "piece", to: "asker"), says: ["Look at it! It does nothing at all, and it does it so WELL."])],
+            says: ["I keep it under a cup. In the evening I lift the cup, and we look at each other."],
+            pays: 1.3,
+            later: ["{asker} has something under a cup, and will not say what. The cup hums."],
+        ),
+        (
+            choice: "Put it back where it lay, and say so.",
+            steps: [
+                (act: Go("source"), says: ["You put it down. For a while nothing happens. Then the stones go on, from the very note where they had stopped."], log: "Put it back at {source}."),
+                (act: Talk("asker"), says: ["You put it BACK? You had it in your hand, and you... How did they sound, when you did?"]),
+            ],
+            says: ["Hum it to me again. Yes. I believe I would rather have that than the thing."],
+            pays: 1.1,
+            later: ["{asker} hums all day now, always the same bit. It does not get worse, oddly."],
+        ),
+    ],
+)

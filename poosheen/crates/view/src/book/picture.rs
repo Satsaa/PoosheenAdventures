@@ -771,6 +771,7 @@ impl Show {
                     hour,
                     light: &light,
                     brought,
+                    spells: &[],
                     fires,
                     share: 1.0,
                     only,

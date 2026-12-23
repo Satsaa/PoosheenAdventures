@@ -1,0 +1,18 @@
+(
+    name: "$Called shrine",
+    about: "Put up for a small piece of something great. People leave things here.",
+    often: 0.124,
+    at: [("~-land", $shrine), ("ledge", 3)],
+    only: ["~-land"],
+    lay: [
+        "f.h.f",
+        ".....",
+        "c...s",
+    ],
+    key: {
+        'h': Any([("~-shrine", 1)]),
+        'f': Any([("~-sprout", 1)], 0.8),
+        's': Any([("~-menhir", 1)], 0.6),
+        'c': Prize([("pot", 1), ("chest", 1)]),
+    },
+)

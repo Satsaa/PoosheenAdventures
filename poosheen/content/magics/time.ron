@@ -1,0 +1,48 @@
+(
+    name: "Time",
+    about: "An hour was lost here. It has been looking for its day ever since.",
+    colors: (glow: 0xf0a050, stone: 0x827064, leaf: 0x7a6a48),
+    script: (pen: Square, grid: (4, 4), strokes: (4, 6), mirrored: 0.2, nib: 0.11),
+    veil: (veins: 0.2, wide: 2, rings: 6, beats: -1, creeps: 0),
+    // It strikes four times a day.
+    wakes: [(0, 1), (3, 0.5), (6, 1), (9, 0.5), (12, 1), (15, 0.5), (18, 1), (21, 0.5)],
+    often: 0.07,
+    at: [("dry", 2), ("rocky", 1.5), ("open", 1.2), ("bog", 0.5)],
+    hums: ("Ticking, but not evenly.", "Sand that runs, and now and then somebody turns the glass."),
+    words: {
+        "called": "belated",
+        "opens": Can("lift"),
+        "bars": "Its weight has run down. Somebody has to lift it back up.",
+        "token": "Minute that nobody missed",
+        "lore": "It says what will happen here. All of it already has.",
+        // An hourglass.
+        "core": [
+            (bone: "core", skin: 1, shape: Cone(base: 0.02, tip: 0.13, height: 0.17), at: (0, 0, 0)),
+            (bone: "core", skin: 1, shape: Cone(base: 0.13, tip: 0.02, height: 0.17), at: (0, 0, -0.17)),
+            (bone: "core", skin: 4, shape: Drum(r: 0.17, half: 0.022, round: 0.01), at: (0, 0, 0.19)),
+            (bone: "core", skin: 4, shape: Drum(r: 0.17, half: 0.022, round: 0.01), at: (0, 0, -0.19)),
+        ],
+        // Steps up to nothing: a stone with less of it the higher one looks.
+        "menhir": [
+            (skin: 0, shape: Box((0.27, 0.17, 0.24), 0.02), at: (0, 0, 0.24)),
+            (skin: 0, shape: Box((0.21, 0.14, 0.24), 0.02), at: (-0.05, 0, 0.7)),
+            (skin: 0, shape: Box((0.14, 0.11, 0.18), 0.02), at: (0.01, 0, 1.1)),
+            (skin: 4, shape: Limb(to: (0.2, 0, 0.16), from_r: 0.018, to_r: 0.018), at: (0.02, 0, 1.24)),
+        ],
+        "bloom": [
+            (bone: "head", skin: 2, shape: Ring(r: 0.09, tube: 0.02), at: (0, 0, 0.05), turn: (90, 0, 0)),
+            (bone: "head", skin: 1, shape: Limb(to: (0, 0, 0.07), from_r: 0.014, to_r: 0.014), at: (0, 0, 0.05)),
+            (bone: "head", skin: 1, shape: Limb(to: (0.05, 0, 0), from_r: 0.014, to_r: 0.014), at: (0, 0, 0.05)),
+        ],
+        "shape": Dot, "moves": (0, 0, -0.45), "strays": (0.02, 0.2), "turns": 0.1,
+        "gust": (0.8, 0.05, 0), "gust-shape": Dot, "gust-many": 0.9,
+        "storm": "Thirteenth hour", "the-storm": "the thirteenth hour",
+        "storm-about": "Between one stroke and the next there is one more. A good deal fits into it.",
+        "storm-sign": "The clock has struck, and then taken it back.",
+        "storm-starts": (12, 24),
+        "storm-says": ["I have finished everything I had to do tomorrow. Now what?"],
+        "storm-after": ["I am a day older than yesterday. Usually it is less."],
+        "floor": "old_tiles",
+        "moment": 2, "circle": 1.2, "well": 0.4, "ring": 0.1, "garden": 0.3, "grove": 0.5,
+    },
+)

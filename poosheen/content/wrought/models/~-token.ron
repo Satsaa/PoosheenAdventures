@@ -1,0 +1,25 @@
+// A small piece of it that lets itself be carried.
+(
+    front: 0.7,
+    skins: [
+        (ramp: "~-stone", grain: Some(Rock(0.2))),
+        (ramp: "~-glow", glow: 0.9),
+        (ramp: "~-dim", glow: 0.55),
+        (ramp: "~-leaf", grain: Some(Leaves(0.1))),
+        (ramp: "brass", shine: 0.9, polish: 0.5),
+        // Light that climbs through the writing.
+        (ramp: "~-glow", glow: 0.85, flow: Some((ramps: ["~-glow", "~-glow", "~-dim", "~-dim"], band: 0.22))),
+        (ramp: "~-glow", glow: 1, bare: true, sheds: Some("~-motes")),
+    ],
+    bones: [(name: "item", at: (0, 0, 0)), (name: "core", parent: Some("item"), at: (0, 0, 0.32))],
+    parts: [
+        ..$core,
+        (skin: 6, shape: Ball(0.18), at: (0, 0, 0.3)),
+    ],
+    clips: {"idle": (seconds: 2.4, frames: 12, tracks: [
+        (bone: "item", of: Move, waves: [(amount: (0, 0, 0.035))]),
+        (bone: "core", of: Turn, waves: [(amount: (0, 9, 0))]),
+    ])},
+    grip: (at: (0, 0, 0.12), floats: Some("item")),
+    views: 1,
+)

@@ -1,0 +1,4 @@
+// The air around a source is never quite empty.
+(name: "$Called air", from: Things("~-source"), many: 34, life: 5, starts: (0, 0.8), spread: 5.5,
+ moves: $moves, falls: 0, strays: $strays, blinks: $blinks, varies: 0.8, shape: $shape,
+ colors: [$glow, $pale, $glow, $dim], glows: 1, of: "~")

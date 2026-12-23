@@ -1,0 +1,21 @@
+(
+    name: "$Called stillness",
+    about: "It all happened at once, and then it did not go on. What they fought over is still there.",
+    often: 0.136,
+    at: [("~-land", $moment), ("ledge", 0)],
+    only: ["~-land"],
+    landmark: true,
+    lay: [
+        " .o...o. ",
+        "o...q...o",
+        "...   ...",
+        "..c   ...",
+        "o..   ..o",
+        " ..o..o. ",
+    ],
+    key: {
+        'q': Any([("~-moment", 1)]),
+        'o': Any([("~-floater", 3), ("~-staff", 1)], 0.8),
+        'c': Prize([("chest", 1)]),
+    },
+)

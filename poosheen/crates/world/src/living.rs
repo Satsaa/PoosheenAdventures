@@ -3,6 +3,7 @@
 use crate::build::apart;
 use crate::deep::Deep;
 use crate::dress::Staged;
+use crate::magic::Touch;
 use crate::plan::Plan;
 use content::{Content, Role};
 use core_::{Dir8, Form, Grown, Placed, Point, Rng, World};
@@ -74,6 +75,9 @@ pub fn peaceful(towns: &[Town], field: usize, p: Point) -> bool {
 pub fn settle(plan: &Plan, staged: &[Staged], towns: &[Town], cast: &mut Cast, world: &mut World) {
     let content = plan.content;
     let root = plan.rng.fork("life");
+    let magic: Vec<Touch> = (0..plan.fields.len())
+        .map(|k| Touch::of(&world.areas[k], content))
+        .collect();
     // Every region that has ground one can get to, with a tile of it and how far along it lies.
     let mut regions: BTreeMap<(usize, u16), (Point, f32, usize)> = BTreeMap::new();
     for (z, zone) in plan.zones.iter().enumerate() {
@@ -180,7 +184,13 @@ pub fn settle(plan: &Plan, staged: &[Staged], towns: &[Town], cast: &mut Cast, w
                         && taken.iter().all(|t| apart(*t, q) > 1);
                     if free {
                         taken.push(q);
-                        let t = cast.one(s, rng.below(FACES) as u64, content);
+                        let mut own = root.fork("touched").at(q.x, q.y);
+                        let other = magic[zone.field].on(s, q, &mut own, content);
+                        let t = cast.one(
+                            other.as_ref().unwrap_or(s),
+                            rng.below(FACES) as u64,
+                            content,
+                        );
                         world.areas[zone.field]
                             .things
                             .push(placed(t, q, zone.level, &mut rng));
@@ -207,7 +217,9 @@ pub fn settle(plan: &Plan, staged: &[Staged], towns: &[Town], cast: &mut Cast, w
                 } else {
                     rng.below(FACES) as u64
                 };
-                let t = cast.one(who, member, content);
+                let mut own = root.fork("touched").at(p.x, p.y);
+                let other = magic[s.field].on(who, *p, &mut own, content);
+                let t = cast.one(other.as_ref().unwrap_or(who), member, content);
                 world.areas[s.field]
                     .things
                     .push(placed(t, *p, level, &mut rng));

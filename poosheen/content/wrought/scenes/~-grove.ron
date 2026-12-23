@@ -1,0 +1,24 @@
+(
+    name: "$Called grove",
+    about: "The trees stand around it as people stand around a fire, and one of them has hidden something.",
+    often: 0.155,
+    at: [("~-land", $grove), ("ledge", 0), ("trees", 2), ("dry", 0.3)],
+    only: ["~-land"],
+    landmark: true,
+    lay: [
+        "  t...t  ",
+        " ..f.f.. ",
+        "t.......t",
+        "..f.h.f..",
+        " ..k..c. ",
+        " t.....t ",
+    ],
+    key: {
+        't': Any([("~-tree", 1)]),
+        'f': Any([("~-sprout", 2), ("~-cap", 1)], 0.8),
+        'h': Any([("~-heart", 2), ("~-moment", 1)]),
+        'k': Critter,
+        'c': Prize([("chest", 2), ("pot", 1)]),
+    },
+    line: Some((of: "~-ley", every: 2, far: 34)),
+)

@@ -567,6 +567,9 @@ pub enum Strikes {
 #[serde(deny_unknown_fields)]
 pub struct Variant {
     pub names: Vec<String>,
+    /// Those who live where this magic lies become so.
+    #[serde(default)]
+    pub of: Option<Ref<crate::Magic>>,
     #[serde(default)]
     pub fit: Fit,
     #[serde(default)]
