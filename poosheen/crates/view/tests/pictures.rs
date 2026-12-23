@@ -660,11 +660,11 @@ fn a_deck_carries_folk_all_the_way_across() {
                             foot.x - p.at.x + b.pivot.x,
                             foot.y - up - p.at.y + b.pivot.y,
                         );
-                        // Boards have gaps and logs seams, narrower than this. What sags says 0.
+                        // Boards have gaps and logs seams, narrower than this.
                         (0..25).any(|i| {
                             b.get(x + i % 5 - 2, y + i / 5 - 2).is_some_and(|t| {
                                 let high = i32::from(t.height) + p.z;
-                                t.cover != Cover::None && (high - up.max(0)).abs() <= 2
+                                t.cover != Cover::None && (high - up).abs() <= 2
                             })
                         })
                     });

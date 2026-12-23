@@ -1279,7 +1279,7 @@ fn depth_has_no_edge_of_its_own() {
         let of = |depth| cell(Form::Liquid { depth }, 0, m);
         fill(&mut a, &octagon(0, 0, 8, 8, 0), of(1));
         let shallow = set.lay(&a, Point::default());
-        fill(&mut a, &octagon(2, 2, 4, 4, 1), of(3));
+        fill(&mut a, &octagon(2, 2, 4, 4, 0), of(3));
         assert_eq!(shallow.len(), set.lay(&a, Point::default()).len());
     }
 }
