@@ -189,6 +189,31 @@ To add one, write the file and run `./check.py content tale`. Unknown names, tag
 they were had, and events that bring themselves about are reported with file and line. A new shape or event needs no
 Rust. Look at it with `cargo run -p pa_tale --example tales -- SEED 5 quests` (0 instead of 5 for a real world, `sorts` for what there is of everything).
 
+## Wild creatures
+
+`tale::wild` says where every animal and foe is at any moment and what it does, from the clock alone. `Stage::roam` is
+asked for those near the view, by a `Clock`: the hour, which may be held, and seconds, which always go on. Nature goes by
+the seconds and sleeps by the hour.
+
+- **Ground of its own.** Those of a kind that live together are a pack. Tiles go to the pack that gets there first, as far
+  as its way of life ranges (`range` in `ways`), over ground of one kind and level where nothing stands and nobody else
+  has business. So packs are never in each other's way, nor in walls, water, doors or streets. Those who hunt and those they
+  hunt are told together and share their ground.
+- **Turns.** The time of a pack is cut into turns of 8 to 23 seconds. In each it takes up one habit, drawn by the number of
+  the turn. Where everybody stands when it ends follows from that habit alone, and the next begins there. So nothing before
+  has to be worked out, nobody jumps, and the same moment always looks the same.
+- **A habit** is a file in `habits`: who has it (`fit`, by the words of the species, its temper, how it gets about), at what
+  `hours`, how `many` it takes, where everybody `ends`, and `beats`: what the first, the second, the prey and all others do
+  at the same time. `Go`, `Do` a clip, `Strike` (one of its attacks, whatever it has), `Takes` a blow as it lands.
+  What is short is drawn out and what is long hurried until it fills the turn.
+- **Great ones** go through their phases, each in its form, with the attacks of that phase. Habits `between` phases show how
+  one breaks and how it begins again.
+- **Any clip will do.** A new act in `acts` with a new name in `clips` can be named by a habit at once. An `Actor` and a
+  `Pose` name clips as models do, with a form after an `@`: `walk@phase-2`, `idle@shot-1`. See any of them with
+  `view shot --clip windup,attack,recover`, and moments of a scene with `--seconds 3,5,7`.
+- **Foes keep out of towns.** `world::living::peaceful` is a town that is no ruin and what lies around it. Only events bring
+  foes there. Guests of events live like all others, on what ground is left.
+
 ## Ideas for content
 
 The owner's list of thoughts (GitHub issues). Ideas, not orders:

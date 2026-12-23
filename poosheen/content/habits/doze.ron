@@ -1,0 +1,7 @@
+(
+    about: "Sleeps the day away, for the night is when it lives.",
+    fit: (weight: 5, only: ["lurking"], never: ["rooted", "burrower", "below", "boss", "miniboss", "wades"]),
+    hours: Some((7, 17)),
+    ends: Home,
+    beats: [(all: Go()), (all: Do(clips: ["sleep"], lasts: (6, 12)))],
+)

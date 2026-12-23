@@ -1,0 +1,13 @@
+(
+    about: "A friendly fight. Blows are given and taken, and nobody minds.",
+    fit: (weight: 6, needs: ["foe"], suits: [("fierce", 1.5)], never: ["rooted"]),
+    many: 2,
+    ends: Facing(0.6),
+    beats: [
+        (all: Go()),
+        (first: Do(clips: ["threat"], lasts: (0.8, 1.5)), all: Do(clips: ["idle"], lasts: (0.5, 1))),
+        (first: Strike, second: Takes(["hurt"]), all: Do(clips: ["threat"], lasts: (0.5, 1))),
+        (second: Strike, first: Takes(["hurt"]), all: Do(clips: ["threat"], lasts: (0.5, 1))),
+        (all: Do(clips: ["idle"], lasts: (0.5, 1.5))),
+    ],
+)

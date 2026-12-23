@@ -1,0 +1,10 @@
+(
+    about: "Fights the air, and wins.",
+    fit: (weight: 3, needs: ["foe"], suits: [("rooted", 0.7)]),
+    beats: [
+        (all: Go()),
+        (first: Strike, all: Do(clips: ["idle"], lasts: (0.5, 1))),
+        (second: Strike, all: Do(clips: ["idle"], lasts: (0.6, 1.6))),
+        (first: Strike, all: Do(clips: ["idle"], lasts: (0.5, 1))),
+    ],
+)

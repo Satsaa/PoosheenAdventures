@@ -1,7 +1,8 @@
 //! What comes out.
 
 use content::creature::{Arena, Moves, Phase, Senses, Strikes, Temper, Weakness};
-use content::{Light, Model, Role};
+use content::creature::Attack;
+use content::{Light, Model, Ref, Role};
 
 #[derive(Clone, Debug)]
 pub struct Creature {
@@ -49,6 +50,7 @@ pub struct Going {
 /// An attack as this one does it, sized.
 #[derive(Clone, Debug)]
 pub struct Strike {
+    pub of: Ref<Attack>,
     pub name: String,
     pub hits: Strikes,
     pub windup: String,

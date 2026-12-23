@@ -1,0 +1,10 @@
+(
+    about: "Was that a noise? It looks up, moves off a little and calms down.",
+    fit: (weight: 1.2, only: ["timid", "watchful", "curious"], never: ["rooted", "boss", "miniboss"]),
+    beats: [
+        (all: Do(clips: ["idle"], lasts: (0.5, 2))),
+        (all: Do(clips: ["alert"])),
+        (all: Go(pace: 1.6)),
+        (all: Do(clips: ["idle"], lasts: (1, 3))),
+    ],
+)

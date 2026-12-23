@@ -269,7 +269,7 @@ impl Bakers {
             well &= self.tell(&match asked {
                 Asked::Things(area) => Job::Things(area),
                 Asked::Ground(area, chunk) => Job::Ground(area, chunk),
-                Asked::Actor(who, clip) => Job::Actor(who, clip as u8),
+                Asked::Actor(who, clip) => Job::Actor(who, clip.name().into()),
                 Asked::Turn(area, tiles, gone) => Job::Turn(area, tiles.to_vec(), gone),
             });
         }
@@ -360,7 +360,7 @@ impl Baker {
             (Job::Things(area), Some(o)) => o.hear(Asked::Things(area)),
             (Job::Ground(area, chunk), Some(o)) => o.hear(Asked::Ground(area, chunk)),
             (Job::Actor(who, clip), Some(o)) => {
-                o.hear(Asked::Actor(who, *Clip::ALL.get(usize::from(clip))?));
+                o.hear(Asked::Actor(who, Clip::named(&clip)));
             }
             (Job::Turn(area, tiles, gone), Some(o)) => {
                 o.hear(Asked::Turn(area, Arc::new(tiles), gone));

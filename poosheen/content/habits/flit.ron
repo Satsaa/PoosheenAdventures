@@ -1,0 +1,12 @@
+(
+    about: "Is never where it was a moment ago.",
+    fit: (weight: 4, needs: ["airborne"], suits: [("ghostly", 0.3)]),
+    ends: Around(4),
+    beats: [
+        (all: Go(pace: 1.2, part: 0.35)),
+        (all: Do(clips: ["idle"], lasts: (0.2, 1))),
+        (all: Go(pace: 1.4, part: 0.6)),
+        (all: Do(clips: ["idle"], lasts: (0.2, 1))),
+        (all: Go(pace: 1.2)),
+    ],
+)

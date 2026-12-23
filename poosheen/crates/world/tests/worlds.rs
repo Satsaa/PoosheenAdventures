@@ -303,6 +303,21 @@ fn people_meet_where_the_towns_have_room_for_it() {
                 "nobody can stand at {p:?}"
             );
         }
+        // Foes have their homes well away from where people live.
+        let foes = area.things.iter().filter(|t| {
+            let grown = CONTENT.grown_of(t.thing);
+            let rank = grown.and_then(|i| ask.world.grown.get(i)).map(|g| g.rank);
+            rank.is_some_and(|r| r == content::Role::Enemy as u8)
+        });
+        for f in foes {
+            let near = |p: &&Point| (p.x - f.at.x).abs().max((p.y - f.at.y).abs()) < 12;
+            let near = meet.iter().find(near);
+            assert!(
+                near.is_none(),
+                "a foe at {:?} by the square at {near:?}",
+                f.at
+            );
+        }
         let facts = tale::real::facts(ask);
         let square = |p: &&tale::Place| {
             p.sorts

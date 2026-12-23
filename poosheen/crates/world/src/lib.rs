@@ -214,7 +214,7 @@ pub fn make<'c>(
         return None;
     }
     let mut cast = living::Cast::default();
-    living::settle(&plan, &staged, &mut cast, &mut world);
+    living::settle(&plan, &staged, &towns.towns, &mut cast, &mut world);
     living::haunt(&plan, &deep, &mut cast, &mut world);
     world.grown = cast.grown;
     start::hero(&plan, &mut world);

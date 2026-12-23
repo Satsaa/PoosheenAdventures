@@ -4,7 +4,7 @@ use crate::about::{Card, Hit, Telling};
 use crate::chart::{self, Lettering, Sign};
 use crate::coming::Eyes;
 use crate::drift::{Blaze, Moment, drift};
-use crate::frame::{Dot, Frame, Lamp, Light, Overlay, Sprite, Supply, Switches};
+use crate::frame::{Dot, Frame, Lamp, Light, Overlay, Sprite, StripId, Supply, Switches};
 use crate::guide::{Guide, Mark};
 use crate::maker::{Found, Maker};
 use crate::mood;
@@ -16,7 +16,7 @@ use crate::shade::Shades;
 use content::mood::Over;
 use content::{Content, Mood, Particle, Ref};
 use core_::{Point, World};
-use pact::stage::{Act, Stage, Time};
+use pact::stage::{Act, Clock, Stage, Time};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -168,6 +168,10 @@ pub struct Viewer {
     stage: Option<Arc<dyn Stage>>,
     /// What is seen now, and in which area.
     act: Option<(usize, Act)>,
+    /// When and where nature was looked at last: area, hour and second.
+    lived: Option<(usize, Time, f64)>,
+    /// Clips everybody shows in turn, instead of what they would do.
+    pub show: Vec<String>,
     /// Names and titles of what can happen.
     calendar: Vec<pact::stage::Event>,
     /// Those of them that go on here.
@@ -182,6 +186,7 @@ pub struct Viewer {
     wish: Option<u64>,
     stop: bool,
     sprites: Vec<Sprite>,
+    soon: Vec<StripId>,
     lamps: Vec<Lamp>,
     shades: Shades,
     dots: Vec<Dot>,
@@ -246,6 +251,8 @@ impl Viewer {
             events,
             stage: None,
             act: None,
+            lived: None,
+            show: Vec::new(),
             calendar: Vec::new(),
             on: Vec::new(),
             page: 0,
@@ -254,6 +261,7 @@ impl Viewer {
             share: 0.0,
             stop: false,
             sprites: Vec::new(),
+            soon: Vec::new(),
             lamps: Vec::new(),
             shades: Shades::default(),
             dots: Vec::new(),
@@ -417,6 +425,7 @@ impl Viewer {
         self.pointed = None;
         self.told.clear();
         self.act = None;
+        self.lived = None;
         self.scene = Some(scene);
     }
 
@@ -1126,22 +1135,20 @@ impl Viewer {
             ZOOMS[self.near.unwrap_or(self.settings.zoom)],
             Zoom::Near(_)
         );
-        let watched = (near && !self.patient).then(|| {
-            let s = match ZOOMS[self.near.unwrap_or(self.settings.zoom)] {
-                Zoom::Near(n) | Zoom::Far(_, n) => f64::from(n) * f64::from(self.settings.density),
-            };
-            let (w, h) = (
-                f64::from(self.window.0) / s / 2.0,
-                f64::from(self.window.1) / s / 2.0,
-            );
-            let (x, y) = self.centre;
-            // The great reach over the edge of the picture with their bodies.
-            let eyes = Eyes {
-                from: Point::new((x - w) as i32 - 2, (y - h) as i32 - 2),
-                to: Point::new((x + w) as i32 + 2, (y + h) as i32 + 3),
-            };
-            (eyes, self.seconds)
-        });
+        let s = match ZOOMS[self.near.unwrap_or(self.settings.zoom)] {
+            Zoom::Near(n) | Zoom::Far(_, n) => f64::from(n) * f64::from(self.settings.density),
+        };
+        let (w, h) = (
+            f64::from(self.window.0) / s / 2.0,
+            f64::from(self.window.1) / s / 2.0,
+        );
+        let (x, y) = self.centre;
+        // The great reach over the edge of the picture with their bodies.
+        let eyes = Eyes {
+            from: Point::new((x - w) as i32 - 2, (y - h) as i32 - 2),
+            to: Point::new((x + w) as i32 + 2, (y + h) as i32 + 3),
+        };
+        let watched = (near && !self.patient).then_some((eyes, self.seconds));
         let holds = |(area, a): &(usize, Act)| *area == index && t >= a.from && t < a.until;
         if !self.act.as_ref().is_some_and(holds) {
             let act = stage.act(index as u32, t);
@@ -1158,6 +1165,28 @@ impl Viewer {
             self.act = Some((index, act));
         }
         scene.walk(t, self.settings.playing || self.patient, watched);
+        scene.show(&self.show);
+        if near {
+            let clock = Clock {
+                hour: t,
+                seconds: self.seconds,
+                pace: if self.settings.playing {
+                    24.0 / DAY
+                } else {
+                    0.0
+                },
+            };
+            // Only what follows on what was seen a moment ago is a surprise.
+            let lived = self.lived.replace((index, t, self.seconds));
+            let follows = lived.is_some_and(|(area, hour, seconds)| {
+                area == index
+                    && (0.0..0.25).contains(&(t - hour))
+                    && (0.0..1.0).contains(&(self.seconds - seconds))
+            });
+            let follows = follows && watched.is_some();
+            scene.live(&**stage, &clock, eyes, follows, !self.patient);
+        }
+        scene.pose_people(self.seconds);
     }
 
     /// Sets the clock that everything moves by.
@@ -1245,10 +1274,12 @@ impl Viewer {
             let scene = self.scene.as_mut()?;
             scene.lamps(corner, end, self.seconds, &mut self.lamps);
             if shaded {
-                scene.shade(corner, end, &mut self.lamps, &mut self.shades);
+                scene.shade(corner, end, self.seconds, &mut self.lamps, &mut self.shades);
             }
         }
+        self.soon.clear();
         let scene = self.scene.as_ref()?;
+        self.soon.extend(scene.soon());
         let supply: &dyn Supply = if let Some(tiles) = far {
             if !self.overviews.iter().any(|o| o.tiles == tiles) {
                 self.overviews
@@ -1311,11 +1342,7 @@ impl Viewer {
                 seconds: self.seconds,
                 light,
                 sprites: &self.sprites,
-                soon: if far.is_none() {
-                    self.scene.as_ref().map_or(&[], Scene::soon)
-                } else {
-                    &[]
-                },
+                soon: if far.is_none() { &self.soon } else { &[] },
                 lamps: &self.lamps,
                 shades: shaded.then_some(&self.shades),
                 dots: &self.dots,

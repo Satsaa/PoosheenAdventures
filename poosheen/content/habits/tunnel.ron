@@ -1,0 +1,11 @@
+(
+    about: "Goes from here to there below the ground.",
+    fit: (weight: 6, needs: ["burrower"], never: ["rooted", "wades"]),
+    beats: [
+        (all: Do(clips: ["idle"], lasts: (0.5, 2))),
+        (all: Do(clips: ["burrow"])),
+        (all: Go(pace: 0.8, clip: Some("tunnel"))),
+        (all: Do(clips: ["spawn"])),
+        (all: Do(clips: ["idle"], lasts: (1, 3))),
+    ],
+)

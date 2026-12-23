@@ -9,6 +9,7 @@
 pub mod creature;
 mod defs;
 pub mod formula;
+pub mod habit;
 mod inside;
 pub mod model;
 pub mod mood;
@@ -383,6 +384,7 @@ kinds! {
     kits: creature::Kit,
     breeds: creature::Breed,
     showdowns: creature::Showdown,
+    habits: habit::Habit,
     particles: Particle,
     moods: Mood,
     rules: Rule,
