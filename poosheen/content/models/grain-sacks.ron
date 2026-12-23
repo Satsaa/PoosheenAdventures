@@ -1,0 +1,20 @@
+// Sacks, tied or open, one leaning on the other.
+(
+    front: 0.45,
+    kinds: 5,
+    dials: [("fat", (0.92, 1.08))],
+    flip: "who % 2",
+    dyes: [(0, ["cloth", "straw", "rope"])],
+    skins: [(ramp: "cloth", grain: Some(Weave(0.05))), (ramp: "rope"), (ramp: "white"), (ramp: "crimson")],
+    parts: [
+        (skin: 0, shape: Egg(("0.24 * fat", 0.2, 0.29)), at: (-0.17, -0.07, 0.26)),
+        (skin: 0, shape: Cone(base: 0.07, tip: 0.13, height: 0.12), at: (-0.17, -0.07, 0.52)),
+        (skin: 1, shape: Ring(r: 0.075, tube: 0.025), at: (-0.17, -0.07, 0.53)),
+        (skin: 0, shape: Egg(("0.23 * fat", 0.2, 0.22)), at: (0.18, 0.09, 0.2)),
+        (skin: 0, shape: Ring(r: 0.15, tube: 0.045), at: (0.18, 0.09, 0.37)),
+        (skin: 2, shape: Egg((0.14, 0.12, 0.06)), at: (0.18, 0.09, 0.38)),
+        (skin: 1, when: "lot(0, 1) < 0.6", shape: Limb(to: (0.08, 0, 0.18), from_r: 0.045, to_r: 0.018), at: (0.2, 0.09, 0.4)),
+    ],
+    marks: [(skin: 3, shape: Box((0.07, 0.2, 0.012), 0), at: (-0.19, 0.12, 0.25)), (skin: 3, shape: Box((0.05, 0.2, 0.012), 0), at: (-0.19, 0.12, 0.2))],
+    views: 1,
+)

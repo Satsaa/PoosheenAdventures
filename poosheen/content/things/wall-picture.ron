@@ -1,0 +1,7 @@
+(
+    name: "Picture",
+    about: "The one in it looks like somebody here, but nobody will say who.",
+    tags: ["house", "cosy"],
+    models: [("wall-picture", 1)],
+    stands: Wall,
+)

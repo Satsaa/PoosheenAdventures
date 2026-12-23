@@ -253,15 +253,18 @@ fn homes_fit_their_building() {
             seed: 0,
             ruin: 0,
         };
-        let plot = plot_of(&b, 3);
-        let covered: usize = rows
-            .iter()
-            .flat_map(|r| r.bytes())
-            .filter(|c| *c != b'.')
-            .count();
+        let plot = plot_of(&b, 5);
+        // Two tiles outside are five inside, whichever way one goes.
+        let long = |k: usize| (k + 1) * 5 / 2 - k * 5 / 2;
+        let floor: usize = (0..)
+            .zip(rows.iter())
+            .flat_map(|(y, r)| (0..).zip(r.bytes()).map(move |(x, c)| (x, y, c)))
+            .filter(|t| t.2 != b'.')
+            .map(|(x, y, _)| long(x) * long(y))
+            .sum();
         assert_eq!(
             plot.iter().map(|r| r.2 * r.3).sum::<i32>(),
-            9 * covered as i32,
+            floor as i32,
             "plan {i}: {plot:?}"
         );
         for place in ["house", "shop", "workshop", "inn"] {
@@ -282,9 +285,9 @@ fn homes_fit_their_building() {
                     .filter(|r| r.area == x.doors[0].area)
                     .map(|r| r.tiles.len())
                     .sum();
-                let share = used as f64 / (9 * covered) as f64;
-                // A corner too narrow to stand in is made wider.
-                let most = if i == 0 { 1.0 } else { 1.25 };
+                let share = used as f64 / floor as f64;
+                // A corner too narrow to stand in is made wider, and that counts for much in a small house.
+                let most = if i == 0 { 1.0 } else { 1.5 };
                 assert!(
                     (0.5..=most).contains(&share),
                     "{place} on plan {i}, seed {seed}: {share} of {}x{}",

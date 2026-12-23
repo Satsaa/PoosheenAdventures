@@ -1,0 +1,22 @@
+(
+    name: "A bed with everything in reach",
+    about: "Water, a candle, and something heavy, just in case.",
+    serves: ["sleep", "guest"],
+    only: ["home"],
+    weight: 1.5,
+    place: Head,
+    lay: [
+        "nBn",
+        " . ",
+        "...",
+    ],
+    under: [
+        "",
+        "r",
+    ],
+    key: {
+        'B': Things([("bed", 1)]),
+        'n': Things([("tea-table", 1), ("book-pile", 1), ("potted-plant", 1)]),
+        'r': Things([("great-rug", 1)]),
+    },
+)

@@ -1,0 +1,23 @@
+(
+    name: "Two beds, one rug",
+    about: "They have stopped arguing about the window.",
+    serves: ["sleep", "guest"],
+    only: ["home"],
+    weight: 1.3,
+    place: Head,
+    lay: [
+        "BnC",
+        " . ",
+        "...",
+    ],
+    under: [
+        "",
+        "r",
+    ],
+    key: {
+        'B': Things([("bed", 1)]),
+        'C': Things([("bed", 1)]),
+        'n': Things([("candle-stand", 1), ("tea-table", 1)]),
+        'r': Things([("great-rug", 1)]),
+    },
+)

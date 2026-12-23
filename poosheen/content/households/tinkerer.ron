@@ -1,0 +1,18 @@
+(
+    name: "A tinkerer",
+    about: "What stands still here is broken. What moves is, too.",
+    tags: ["tinkering"],
+    at: [(at: "forge", weight: 2), (at: "learned", weight: 1.5), (at: "urban", weight: 1.5)],
+    weight: 0.5,
+    mess: 0.2,
+    drops: [("crate", 1), ("wheel-mouse", 1)],
+    rooms: [
+        ("living", [
+            (what: Things([("hung-tools", 1)]), at: Wall, many: 0.3),
+            (what: Things([("tall-clock", 1)]), at: North, many: 0.12),
+        ]),
+        ("sleep", [
+            (what: Things([("tall-clock", 1)]), at: North, many: 0.15),
+        ]),
+    ],
+)

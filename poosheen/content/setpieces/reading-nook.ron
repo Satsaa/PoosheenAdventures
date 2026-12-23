@@ -7,11 +7,12 @@
     place: Head,
     lay: [
         "SSw",
-        "c..",
+        "a.B",
     ],
     key: {
         'S': Things([("shelf", 1)]),
         'w': Things([("wax-candles", 1), ("candle-stand", 1)]),
-        'c': Things([("chair", 1)]),
+        'a': Things([("armchair", 1)]),
+        'B': Things([("book-pile", 2), ("tea-table", 1)]),
     },
 )

@@ -7,11 +7,14 @@
     outlines: [(Rect, 1)],
     symmetric: 0,
     lit: 1.1,
+    pieces: 24,
     guard: (0, 0, 1),
     puts: [
         (what: Things([("window", 1)]), at: Wall, many: 0.55),
         (what: Things([("desk", 1)]), at: Middle, with: [("chair", (0, 1))]),
-        (what: Things([("shelf", 4), ("crate", 1)]), at: North, many: 0.7),
+        (what: Things([("shelf", 5), ("star-globe", 1), ("tall-clock", 0.7)]), at: North, many: 0.65),
         (what: Things([("rug", 1)]), at: Middle, many: 0.5),
+        (what: Things([("book-pile", 2), ("potted-plant", 1)]), at: Sides, many: 0.2),
+        (what: Things([("wall-picture", 1)]), at: Wall, many: 0.25),
     ],
 )

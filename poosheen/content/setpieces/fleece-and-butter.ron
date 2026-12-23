@@ -1,0 +1,16 @@
+(
+    name: "Fleece and butter",
+    about: "Everything here has been licked at least once.",
+    serves: ["living", "cook"],
+    only: ["herding"],
+    weight: 6,
+    lay: [
+        "cW",
+        ".w",
+    ],
+    key: {
+        'c': Things([("butter-churn", 1)]),
+        'W': Things([("spinning-wheel", 1)]),
+        'w': Things([("wool-basket", 1)]),
+    },
+)

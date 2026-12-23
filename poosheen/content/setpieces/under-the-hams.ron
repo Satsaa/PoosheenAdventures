@@ -1,0 +1,19 @@
+(
+    name: "Under the hams",
+    about: "A chair stands right below them, and nobody knows how it got there.",
+    serves: ["cook", "store"],
+    only: ["home"],
+    weight: 1.4,
+    place: Head,
+    lay: [
+        "MPN",
+        "g.c",
+    ],
+    key: {
+        'M': Things([("hung-hams", 1)]),
+        'N': Things([("hung-hams", 1), ("hanging-herbs", 1)]),
+        'P': Things([("hung-pans", 1)]),
+        'g': Things([("grain-sacks", 1)]),
+        'c': Things([("stool", 1), ("barrel", 1)]),
+    },
+)

@@ -202,6 +202,9 @@ pub struct Purpose {
     pub guard: (f32, f32, f32),
     #[serde(default)]
     pub puts: Vec<Put>,
+    /// Tiles of floor for each set piece after the first. 0 for never more than one.
+    #[serde(default)]
+    pub pieces: f32,
     /// How many foes wait here, 1 for the usual few.
     #[serde(default)]
     pub foes: f32,
@@ -287,6 +290,7 @@ pub struct Put {
 pub struct Household {
     pub name: String,
     pub about: String,
+    /// Set pieces ask for these: what is only to be found with such people.
     #[serde(default)]
     pub tags: Vec<Tag>,
     /// Tags of the place, its use, its town and the country, of which one must be met. Any home when empty.
@@ -336,7 +340,7 @@ pub struct Setpiece {
     pub tags: Vec<Tag>,
     /// Words of the plan that rooms with it serve.
     pub serves: Vec<Wanted>,
-    /// Factors by tags of the place, its theme and its biome.
+    /// Factors by tags of the place, its theme, its biome and the household.
     #[serde(default)]
     pub at: Vec<Lives>,
     /// Only where one of these tags is met.
@@ -347,14 +351,17 @@ pub struct Setpiece {
     #[serde(default)]
     pub place: Lie,
     /// Rows of tiles, seen from above. `.` is ground that stays free, a space may be anything, and every other letter
-    /// is explained in `key`.
+    /// is explained in `key`. What is set into walls goes into a row of its own above the one by the wall.
     pub lay: Vec<String>,
+    /// What lies flat beneath all that, in the same tiles and letters: a rug under a table.
+    #[serde(default)]
+    pub under: Vec<String>,
     pub key: BTreeMap<char, What>,
 }
 impl Kind for Setpiece {
     const FOLDER: &'static str = "setpieces";
     fn problems(&self, out: &mut Vec<String>) {
-        for c in self.lay.iter().flat_map(|r| r.chars()) {
+        for c in self.lay.iter().chain(&self.under).flat_map(|r| r.chars()) {
             if !matches!(c, ' ' | '.') && !self.key.contains_key(&c) {
                 out.push(format!("'{c}' is not explained"));
             }

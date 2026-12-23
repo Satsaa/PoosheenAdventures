@@ -1,0 +1,7 @@
+(
+    name: "Tall clock",
+    about: "It strikes thirteen now and then, to see who is listening.",
+    tags: ["furniture"],
+    models: [("tall-clock", 1)],
+    solid: true,
+)

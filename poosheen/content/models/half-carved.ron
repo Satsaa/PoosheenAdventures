@@ -1,0 +1,21 @@
+// A block of wood out of which a cat has come as far as the shoulders.
+(
+    front: 0.55,
+    kinds: 4,
+    dials: [("out", (0.34, 0.5))],
+    flip: "who % 2",
+    dyes: [(0, ["wood", "timber", "stone-warm", "wood"])],
+    skins: [(ramp: "wood", grain: Some(Wood(0.08))), (ramp: "wood"), (ramp: "soot"), (ramp: "cream"), (ramp: "iron", shine: 0.7)],
+    parts: [
+        (skin: 0, shape: Box((0.27, 0.23, "out"), 0.03), at: (0, 0, "out")),
+        (skin: 1, shape: Egg((0.2, 0.17, 0.17)), at: (0, 0.03, "2 * out + 0.12")),
+        (skin: 1, shape: Cone(base: 0.075, tip: 0.012, height: 0.15), at: (0.12, 0.02, "2 * out + 0.22"), turn: (0, 12, 0), mirror: true, join: Soft(0.03)),
+        (skin: 3, times: 5, shape: Ring(r: 0.03, tube: 0.012), at: ("roll(-0.38, 0.38, 1)", "roll(0.28, 0.38, 2)", 0.03), turn: ("roll(0, 60, 3)", 0, 0)),
+        (skin: 4, shape: Limb(to: (0.03, 0.05, 0.12), from_r: 0.016, to_r: 0.025), at: (0.17, 0.2, "2 * out - 0.06")),
+    ],
+    marks: [
+        (skin: 2, shape: Egg((0.036, 0.1, 0.014)), at: (0.075, 0.18, "2 * out + 0.14"), mirror: true, keep: true),
+        (skin: 2, shape: Box((0.012, 0.3, "out * 0.7"), 0), at: ("roll(-0.12, 0.12, 4)", 0.2, "out * 0.7"), turn: (0, "roll(-14, 14, 5)", 0)),
+    ],
+    views: 1,
+)

@@ -1,0 +1,18 @@
+(
+    name: "The carver's bench",
+    about: "The shavings are swept up on feast days.",
+    serves: ["living", "sleep", "craft", "store"],
+    only: ["carving"],
+    weight: 8,
+    place: Head,
+    lay: [
+        "uu",
+        "W ",
+        "s.",
+    ],
+    key: {
+        'u': Things([("hung-tools", 1)]),
+        'W': Things([("work-bench", 1)]),
+        's': Things([("stool", 1)]),
+    },
+)

@@ -1,0 +1,19 @@
+// A ham, a string of sausages and some onions, out of reach of most.
+(
+    front: 0.85,
+    kinds: 4,
+    dials: [("fat", (0.1, 0.135))],
+    flip: "who % 2",
+    skins: [
+        (ramp: "wood-dark"), (ramp: "crust", shine: 0.4), (ramp: "rose"), (ramp: "cream"), (ramp: "straw"), (ramp: "rope"),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (0.88, 0, 0), from_r: 0.03, to_r: 0.03), at: (-0.44, 0.08, 0.88)),
+        (skin: 5, shape: Limb(to: (0, 0, -0.16), from_r: 0.015, to_r: 0.015), at: (-0.26, 0.1, 0.86)),
+        (skin: 3, shape: Limb(to: (0, 0, -0.1), from_r: 0.025, to_r: 0.025), at: (-0.26, 0.1, 0.74)),
+        (skin: 1, shape: Egg(("fat", 0.08, "fat * 1.4")), at: (-0.26, 0.1, 0.54)),
+        (skin: 2, times: 4, shape: Egg((0.04, 0.04, 0.075)), at: ("0.04 + 0.03 * (i % 2)", 0.1, "0.9 - 0.13 * i"), turn: (0, "if(i % 2 > 0.5, 16, -16)", 0)),
+        (skin: 4, times: "2 + round(lot(0, 1) * 2)", shape: Ball(0.058), at: ("0.31 + 0.035 * (2 * (i % 2) - 1)", 0.1, "0.86 - 0.095 * i")),
+    ],
+    views: 1,
+)

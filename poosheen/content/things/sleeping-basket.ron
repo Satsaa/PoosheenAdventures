@@ -1,0 +1,8 @@
+(
+    name: "Sleeping basket",
+    about: "There is a bed too. Nobody uses it.",
+    tags: ["furniture", "cosy"],
+    models: [("sleeping-basket", 1)],
+    posts: [(at: (0, 0), acts: "sit")],
+    solid: true,
+)

@@ -1,0 +1,17 @@
+(
+    name: "For show",
+    about: "Dusted by somebody who is not allowed to look at it.",
+    serves: ["living", "sleep", "guest"],
+    only: ["wealth"],
+    weight: 8,
+    place: Head,
+    lay: [
+        "i j",
+        "s.s",
+    ],
+    key: {
+        'i': Things([("wall-picture", 1)]),
+        'j': Things([("wall-picture", 1)]),
+        's': Things([("statue", 1), ("potted-plant", 1)]),
+    },
+)

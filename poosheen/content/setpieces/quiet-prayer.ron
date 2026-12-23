@@ -1,0 +1,17 @@
+(
+    name: "A corner for prayer",
+    about: "The names are read out every evening, and it takes longer every year.",
+    serves: ["living", "sleep"],
+    only: ["praying"],
+    weight: 8,
+    place: Head,
+    lay: [
+        "wAw",
+        ".u.",
+    ],
+    key: {
+        'w': Things([("wax-candles", 1)]),
+        'A': Things([("shrine", 1), ("altar", 1)]),
+        'u': Things([("floor-cushion", 1)]),
+    },
+)

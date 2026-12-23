@@ -6,7 +6,7 @@ use crate::lamps;
 use crate::make::{NOBODY, Work};
 use crate::scheme::lives;
 use content::{Built, Household, Put, Ref, Spot, Stands, Thing, What};
-use core_::{Cell, Dir8, Form, Point, Rng, Tile};
+use core_::{Cell, Dir8, Form, Placed, Point, Rng, Tile};
 use graph::grammar::NodeId;
 
 pub fn furnish_all(w: &mut Work) {
@@ -22,7 +22,7 @@ pub fn furnish_all(w: &mut Work) {
         let riddle = w.riddles.iter().any(|r| r.node == n.0);
         // So does a fight.
         if !riddle && !w.lords.contains_key(&n) {
-            crate::setpiece::stage(w, n, &mut pieces, &mut rng.fork("piece"));
+            crate::setpiece::stage(w, n, household, &mut pieces, &mut rng.fork("piece"));
         }
         if let Some(h) = household {
             let words = w.cast.part[&n].words.clone();
@@ -262,6 +262,14 @@ fn place(w: &mut Work, n: NodeId, put: &Put, rng: &mut Rng) {
             }
         }
         return;
+    }
+    // There is one head and one middle. What a set piece has there already is not put beside it once more.
+    if let (Spot::Head | Spot::Middle, What::Things(of)) = (put.at, &put.what) {
+        let c = &w.rooms[&n];
+        let there = |t: &Placed| c.has(t.at) && of.iter().any(|o| o.0.index == t.thing);
+        if w.planes[c.plane].area.things.iter().any(there) {
+            return;
+        }
     }
     // Rows and corners are of one kind. What is strewn about is not.
     let mut same = pick(w, &put.what, rng);

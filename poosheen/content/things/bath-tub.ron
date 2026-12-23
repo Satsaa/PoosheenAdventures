@@ -1,0 +1,8 @@
+(
+    name: "Bath tub",
+    about: "Nobody in this house admits to using it.",
+    tags: ["furniture", "cosy"],
+    models: [("bath-tub", 1)],
+    size: (2, 1),
+    solid: true,
+)

@@ -1,0 +1,7 @@
+(
+    name: "Basket of wool",
+    about: "Eleven balls. There were twelve, and somebody looks innocent.",
+    tags: ["furniture", "cosy", "weaver"],
+    models: [("wool-basket", 1)],
+    solid: true,
+)

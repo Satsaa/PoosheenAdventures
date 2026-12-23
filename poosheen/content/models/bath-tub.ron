@@ -1,0 +1,35 @@
+// A wooden tub with iron hoops, full to the brim, with foam, and a wooden duck or a towel.
+(
+    front: 0.35,
+    kinds: 4,
+    dials: [("wide", (0.94, 1.04)), ("foam", (0, 1))],
+    stretch: ("wide", 1, 1),
+    flip: "who % 2",
+    dyes: [(0, ["wood", "timber"]), (3, ["rose", "mint", "cream", "petal-yellow"])],
+    skins: [
+        (ramp: "wood", grain: Some(Planks(0.13))),
+        (ramp: "iron", shine: 0.7, polish: 0.4),
+        (ramp: "glass", shine: 0.9, polish: 0.5),
+        (ramp: "rose", grain: Some(Weave(0.05))),
+        (ramp: "white"),
+        (ramp: "petal-yellow"),
+        (ramp: "flame"),
+        (ramp: "wood-dark"),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.8, 0.36, 0.23), 0.2), at: (0, 0, 0.23)),
+        (skin: 0, shape: Box((0.78, 0.34, 0.1), 0.02), at: (0, 0, 0.1), join: Soft(0.03)),
+        (skin: 7, shape: Box((0.72, 0.28, 0.2), 0.15), at: (0, 0, 0.52), join: Cut),
+        (skin: 2, shape: Box((0.7, 0.26, 0.02), 0.01), at: (0, 0, 0.37)),
+        (skin: 4, times: "3 + floor(foam * 5)", shape: Egg((0.12, 0.09, "roll(0.05, 0.08, 1)")), at: ("roll(-0.52, 0.1, 2)", "roll(-0.12, 0.12, 3)", 0.4)),
+        (skin: 5, when: "lot(0, 4) < 0.6", shape: Egg((0.075, 0.055, 0.05)), at: (0.36, 0.04, 0.42)),
+        (skin: 5, when: "lot(0, 4) < 0.6", shape: Ball(0.045), at: (0.41, 0.04, 0.49)),
+        (skin: 6, when: "lot(0, 4) < 0.6", shape: Cone(base: 0.018, tip: 0.008, height: 0.05), at: (0.45, 0.04, 0.485), turn: (0, 90, 0)),
+        (skin: 3, when: "lot(0, 5) < 0.7", shape: Box((0.14, 0.025, 0.14), 0.015), at: (-0.4, 0.38, 0.36)),
+    ],
+    marks: [
+        (skin: 1, shape: Box((1, 1, 0.022), 0), at: (0, 0, 0.12)),
+        (skin: 1, shape: Box((1, 1, 0.022), 0), at: (0, 0, 0.33)),
+    ],
+    views: 1,
+)

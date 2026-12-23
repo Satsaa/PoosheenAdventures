@@ -1,0 +1,18 @@
+(
+    name: "Almost done",
+    about: "They have been promised ears by the end of the month.",
+    serves: ["living", "sleep", "store", "craft"],
+    only: ["carving"],
+    weight: 8,
+    lay: [
+        "h.g",
+        ".l.",
+        "w.h",
+    ],
+    key: {
+        'h': Things([("half-carved", 1)]),
+        'g': Things([("half-carved", 1)]),
+        'l': Things([("loose-stones", 2), ("rubble", 1)]),
+        'w': Things([("woodpile", 1)]),
+    },
+)

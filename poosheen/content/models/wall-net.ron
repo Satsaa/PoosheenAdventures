@@ -1,0 +1,17 @@
+// A net hung up with its floats, a star and a shell in it.
+(
+    front: 0.85,
+    kinds: 4,
+    dials: [("sag", (0.06, 0.14))],
+    flip: "who % 2",
+    dyes: [(1, ["crimson", "petal-yellow", "teal"])],
+    skins: [(ramp: "rope"), (ramp: "crimson"), (ramp: "flame"), (ramp: "wood-dark")],
+    parts: [
+        (skin: 0, times: 3, shape: Limb(to: (0.28, 0, "-0.52 + sag"), from_r: 0.014, to_r: 0.014), at: ("-0.66 + 0.24 * i", 0.07, 0.85)),
+        (skin: 0, times: 3, shape: Limb(to: (-0.28, 0, "-0.52 + sag"), from_r: 0.014, to_r: 0.014), at: ("-0.3 + 0.24 * i", 0.075, 0.85)),
+        (skin: 0, shape: Limb(to: (0.86, 0, 0), from_r: 0.024, to_r: 0.024), at: (-0.43, 0.08, 0.86)),
+        (skin: 1, times: 4, shape: Ball(0.052), at: ("-0.6 + 0.24 * i", 0.1, "0.86 - sag * 0.4")),
+        (skin: 2, times: 5, shape: Limb(to: ("0.09 * sin(i * 72)", 0, "0.09 * cos(i * 72)"), from_r: 0.03, to_r: 0.012), at: (0.13, 0.11, 0.58)),
+    ],
+    views: 1,
+)

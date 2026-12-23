@@ -1,0 +1,8 @@
+(
+    name: "Armchair",
+    about: "It has given up its shape and taken that of a cat.",
+    tags: ["furniture", "cosy"],
+    models: [("armchair", 1)],
+    posts: [(at: (0, 0), acts: "sit")],
+    solid: true,
+)

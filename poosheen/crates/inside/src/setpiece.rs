@@ -4,18 +4,26 @@ use crate::furnish::{all_passable, covered, fits, pick};
 use crate::ground::paint;
 use crate::make::Work;
 use crate::scheme::lives;
-use content::{Built, Lie, Ref, Setpiece, Stands, Thing, What};
+use content::{Built, Household, Lie, Ref, Setpiece, Stands, Thing, What};
 use core_::{Cell, Dir8, Form, Point, Rng, Tile};
 use graph::grammar::NodeId;
 
 /// What leaves a room as its purpose has it, against the weights of all set pieces that suit it.
 const NONE: f64 = 0.8;
 
-/// Gives a room at most one of them. `used` are those the place has already: it hardly ever has the same twice.
-pub fn stage(w: &mut Work, n: NodeId, used: &mut Vec<Ref<Setpiece>>, rng: &mut Rng) {
+/// Gives a room at most one of them, or as many as its purpose says for its size. `used` are those the place has
+/// already: it hardly ever has the same twice.
+pub fn stage(
+    w: &mut Work,
+    n: NodeId,
+    household: Option<&Household>,
+    used: &mut Vec<Ref<Setpiece>>,
+    rng: &mut Rng,
+) {
     let words = &w.cast.part[&n].words;
     let has = |t: &str| {
-        w.brief.has_word(w.content, t)
+        household.is_some_and(|h| h.tags.iter().any(|x| x.0 == t))
+            || w.brief.has_word(w.content, t)
             || w.theme.tags.iter().any(|x| x.0 == t)
             || w.idea.tags.iter().any(|x| x.0 == t)
     };
@@ -30,16 +38,24 @@ pub fn stage(w: &mut Work, n: NodeId, used: &mut Vec<Ref<Setpiece>>, rng: &mut R
             (r, f64::from(s.weight) * lives(&s.at, has) * again)
         })
         .collect();
+    let each = w.content.rooms[w.rooms[&n].purpose].pieces;
+    let mut left = 1 + if each > 0.0 {
+        (w.rooms[&n].tiles.len() as f32 / each) as usize
+    } else {
+        0
+    };
+    // A room that is to be full of them does not go without.
+    let none = if each > 0.0 { 0.0 } else { NONE };
     // One that has no room makes way for another.
-    while !of.is_empty() {
-        let weights = of.iter().map(|o| o.1).chain([NONE]);
+    while left > 0 && !of.is_empty() {
+        let weights = of.iter().map(|o| o.1).chain([none]);
         let Some(i) = rng.weighted(weights).filter(|i| *i < of.len()) else {
             return;
         };
         let (r, _) = of.swap_remove(i);
         if lay(w, n, &w.content.setpieces[r], rng) {
             used.push(r);
-            return;
+            left -= 1;
         }
     }
 }
@@ -51,48 +67,72 @@ enum Bit<'c> {
     Of(&'c What),
 }
 
+/// A tile of a drawing.
+struct Tiled<'c> {
+    at: (i32, i32),
+    letter: char,
+    bit: Bit<'c>,
+    /// It is of what lies beneath the rest.
+    under: bool,
+}
+
 fn lay(w: &mut Work, n: NodeId, s: &Setpiece, rng: &mut Rng) -> bool {
-    let bits: Vec<(i32, i32, char, Bit)> = (0..)
-        .zip(&s.lay)
-        .flat_map(|(y, row)| (0..).zip(row.chars()).map(move |(x, c)| (x, y, c)))
-        .filter(|b| b.2 != ' ')
-        .map(|(x, y, c)| {
-            let bit = match s.key.get(&c) {
-                None => Bit::Free,
-                Some(What::Accent) => Bit::Accent,
-                Some(what) => Bit::Of(what),
-            };
-            (x, y, c, bit)
-        })
-        .collect();
+    let read = |rows: &[String], under: bool| {
+        let mut out = Vec::new();
+        for (y, row) in (0..).zip(rows) {
+            for (x, letter) in (0..).zip(row.chars()).filter(|c| c.1 != ' ') {
+                let bit = match s.key.get(&letter) {
+                    // Beneath it nothing is left free: that is said above.
+                    None if under => continue,
+                    None => Bit::Free,
+                    Some(What::Accent) => Bit::Accent,
+                    Some(what) => Bit::Of(what),
+                };
+                out.push(Tiled {
+                    at: (x, y),
+                    letter,
+                    bit,
+                    under,
+                });
+            }
+        }
+        out
+    };
+    let mut bits = read(&s.under, true);
+    bits.extend(read(&s.lay, false));
     // Those of one letter are alike.
     let mut kinds: Vec<(char, Ref<Thing>)> = Vec::new();
-    for (_, _, c, bit) in &bits {
-        if let Bit::Of(what) = bit
-            && !kinds.iter().any(|k| k.0 == *c)
+    for b in &bits {
+        if let Bit::Of(what) = b.bit
+            && !kinds.iter().any(|k| k.0 == b.letter)
         {
             let Some(t) = pick(w, what, rng) else {
                 return false;
             };
-            kinds.push((*c, t));
+            kinds.push((b.letter, t));
         }
     }
     let kind = |c: char| kinds.iter().find(|k| k.0 == c).map(|k| k.1);
+    let on_wall = |b: &Tiled| {
+        kind(b.letter).is_some_and(|t| w.content.things[t].stands == Stands::Wall)
+    };
+    // The row that lies by the wall: the second when the first is in it.
+    let head = i32::from(bits.iter().any(|b| b.at.1 == 0 && on_wall(b)));
     let room = &w.rooms[&n];
     let (wide, high) = (
-        bits.iter().map(|b| b.0 + 1).max().unwrap_or(1),
+        bits.iter().map(|b| b.at.0 + 1).max().unwrap_or(1),
         s.lay.len() as i32,
     );
     let middle = (room.axis(), 2 * room.at.y + room.size.1 - 1);
     let mut spots: Vec<(i64, Point)> = room
         .tiles
         .iter()
-        .map(|p| Point::new(p.x - wide / 2, p.y))
+        .map(|p| Point::new(p.x - wide / 2, p.y - head))
         .filter(|o| match s.place {
             Lie::Head => bits
                 .iter()
-                .filter(|b| b.1 == 0)
-                .all(|b| walled(w, n, Point::new(o.x + b.0, o.y))),
+                .filter(|b| b.at.1 == head)
+                .all(|b| walled(w, n, Point::new(o.x + b.at.0, o.y + head))),
             _ => true,
         })
         .map(|o| {
@@ -108,24 +148,24 @@ fn lay(w: &mut Work, n: NodeId, s: &Setpiece, rng: &mut Rng) -> bool {
         .collect();
     spots.sort_unstable();
     let good = spots.into_iter().map(|s| s.1).find(|o| {
-        bits.iter().all(|(x, y, c, bit)| {
-            let p = Point::new(o.x + x, o.y + y);
-            match bit {
-                Bit::Of(_) => kind(*c).is_some_and(|t| fits(w, n, t, p)),
+        bits.iter().all(|b| {
+            let p = Point::new(o.x + b.at.0, o.y + b.at.1);
+            match b.bit {
+                Bit::Of(_) => kind(b.letter).is_some_and(|t| fits(w, n, t, p)),
                 _ => free(w, n, p),
             }
         })
     });
     let Some(o) = good else { return false };
-    let at = |b: &(i32, i32, char, Bit)| Point::new(o.x + b.0, o.y + b.1);
+    let at = |b: &Tiled| Point::new(o.x + b.at.0, o.y + b.at.1);
     // Nobody's way may be shut by it, and it may not stand in its own.
     let mut shut: Vec<Point> = Vec::new();
     let mut all: Vec<Point> = Vec::new();
     for b in &bits {
-        match kind(b.2) {
+        match kind(b.letter) {
             Some(t) => {
                 let thing = &w.content.things[t];
-                if thing.stands != Stands::Wall {
+                if thing.stands != Stands::Wall && !b.under {
                     all.extend(covered(thing, at(b)));
                 }
                 if thing.solid && thing.stands == Stands::Floor {
@@ -145,16 +185,10 @@ fn lay(w: &mut Work, n: NodeId, s: &Setpiece, rng: &mut Rng) -> bool {
     let seed = rng.next_u64();
     for b in &bits {
         let p = at(b);
-        match (&b.3, kind(b.2)) {
+        match (&b.bit, kind(b.letter)) {
             (Bit::Of(_), Some(t)) => {
-                w.planes[k].put(
-                    w.content,
-                    t,
-                    p,
-                    Dir8::S,
-                    seed ^ (b.0 + 64 * b.1) as u64,
-                    None,
-                );
+                let own = seed ^ (b.at.0 + 64 * b.at.1) as u64;
+                w.planes[k].put(w.content, t, p, Dir8::S, own, None);
             }
             (Bit::Accent, _) => {
                 paint(w, n, p);

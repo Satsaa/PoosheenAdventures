@@ -1,0 +1,20 @@
+// A small harp on a foot, with strings that shine.
+(
+    front: 0.65,
+    kinds: 3,
+    dials: [("high", (0.95, 1.05))],
+    stretch: (1, 1, "high"),
+    flip: "who % 2",
+    dyes: [(0, ["wood", "gold", "wood-dark"])],
+    skins: [(ramp: "wood", shine: 0.4, polish: 0.4), (ramp: "straw", shine: 0.8), (ramp: "brass", shine: 0.9, polish: 0.5)],
+    parts: [
+        (skin: 0, shape: Box((0.26, 0.15, 0.045), 0.02), at: (0, 0, 0.045)),
+        (skin: 1, times: 6, shape: Limb(to: ("0.02 * i", 0, "0.44 + 0.05 * i"), from_r: 0.009, to_r: 0.009), at: ("0.2 - 0.075 * i", 0, "0.42 - 0.045 * i")),
+        (skin: 0, shape: Limb(to: (0.42, 0, 0.42), from_r: 0.075, to_r: 0.05), at: (-0.2, 0, 0.1)),
+        (skin: 0, shape: Limb(to: (0, 0, 0.86), from_r: 0.045, to_r: 0.045), at: (-0.24, 0, 0.1)),
+        (skin: 0, shape: Limb(to: (0.24, 0, -0.14), from_r: 0.05, to_r: 0.045), at: (-0.24, 0, 0.97)),
+        (skin: 0, shape: Limb(to: (0.22, 0, -0.28), from_r: 0.045, to_r: 0.045), at: (0, 0, 0.83), join: Soft(0.03)),
+        (skin: 2, shape: Ball(0.075), at: (-0.25, 0, 1.0)),
+    ],
+    views: 1,
+)

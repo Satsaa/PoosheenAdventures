@@ -1,0 +1,16 @@
+(
+    name: "All the clocks",
+    about: "No two agree. The third from the left is right, but it does not know.",
+    serves: ["living", "sleep", "store"],
+    only: ["tinkering"],
+    weight: 6,
+    place: Head,
+    lay: [
+        "C.D.C",
+        ".....",
+    ],
+    key: {
+        'C': Things([("tall-clock", 1)]),
+        'D': Things([("tall-clock", 1)]),
+    },
+)

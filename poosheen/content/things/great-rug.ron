@@ -1,0 +1,7 @@
+(
+    name: "Large rug",
+    about: "It took three winters, and one can tell where the third began.",
+    tags: ["furniture", "cosy"],
+    models: [("great-rug", 1)],
+    size: (3, 2),
+)

@@ -1,0 +1,16 @@
+(
+    name: "A little music",
+    about: "Three can play, and one can keep quiet, which is harder.",
+    serves: ["living", "guest"],
+    only: ["home"],
+    weight: 0.3,
+    lay: [
+        "h.u",
+        ".v.",
+    ],
+    key: {
+        'h': Things([("floor-harp", 1)]),
+        'u': Things([("floor-cushion", 2), ("stool", 1), ("sleeping-basket", 1)]),
+        'v': Things([("floor-cushion", 1)]),
+    },
+)

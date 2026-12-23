@@ -1,0 +1,26 @@
+// A spinning wheel with its distaff full of wool.
+(
+    front: 0.6,
+    kinds: 4,
+    dials: [("r", (0.23, 0.27))],
+    flip: "who % 2",
+    dyes: [(0, ["wood", "timber", "wood-dark"]), (1, ["cream", "rose", "mint", "petal-violet"])],
+    skins: [
+        (ramp: "wood", grain: Some(Wood(0.05))),
+        (ramp: "cream", grain: Some(Weave(0.05))),
+        (ramp: "wood-dark"),
+    ],
+    parts: [
+        (skin: 2, shape: Limb(to: (0.06, 0.06, -0.26), from_r: 0.03, to_r: 0.025), at: (0.24, 0.05, 0.28)),
+        (skin: 2, shape: Limb(to: (-0.05, 0.06, -0.2), from_r: 0.03, to_r: 0.025), at: (-0.28, 0.05, 0.22)),
+        (skin: 2, shape: Limb(to: (0, -0.12, -0.22), from_r: 0.03, to_r: 0.025), at: (0, -0.05, 0.24)),
+        (skin: 0, shape: Box((0.36, 0.09, 0.03), 0.015), at: (-0.02, 0, 0.26), turn: (0, -8, 0)),
+        (skin: 0, times: 4, shape: Limb(to: ("2 * r * cos(i * 45)", 0, "2 * r * sin(i * 45)"), from_r: 0.014, to_r: 0.014), at: ("0.14 - r * cos(i * 45)", 0.02, "0.56 - r * sin(i * 45)")),
+        (skin: 0, shape: Ring(r: "r", tube: 0.036), at: (0.14, 0.02, 0.56), turn: (90, 0, 0)),
+        (skin: 2, shape: Ball(0.05), at: (0.14, 0.06, 0.56)),
+        (skin: 0, shape: Limb(to: (0, 0, 0.5), from_r: 0.025, to_r: 0.02), at: (-0.3, 0, 0.24)),
+        (skin: 1, shape: Egg((0.09, 0.08, 0.14)), at: (-0.3, 0, 0.74)),
+        (skin: 1, shape: Limb(to: (0.2, 0.03, -0.12), from_r: 0.012, to_r: 0.012), at: (-0.26, 0.05, 0.62)),
+    ],
+    views: 1,
+)

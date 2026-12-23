@@ -1,0 +1,8 @@
+(
+    name: "Table of seedlings",
+    about: "Each has a name on a stick. They are the names of neighbours.",
+    tags: ["furniture", "plant"],
+    models: [("seed-table", 1)],
+    size: (2, 1),
+    solid: true,
+)

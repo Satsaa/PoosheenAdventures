@@ -1,0 +1,7 @@
+(
+    name: "Harp",
+    about: "It is tuned to the wind in the chimney.",
+    tags: ["furniture", "tuneful"],
+    models: [("floor-harp", 1)],
+    solid: true,
+)

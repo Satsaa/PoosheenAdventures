@@ -1,0 +1,19 @@
+(
+    name: "The other chair",
+    about: "It is turned a little toward the door.",
+    serves: ["living", "sleep"],
+    only: ["mourning"],
+    weight: 7,
+    lay: [
+        "a.a",
+        ".v.",
+    ],
+    under: [
+        "r",
+    ],
+    key: {
+        'a': Things([("armchair", 1)]),
+        'v': Things([("wilted-flowers", 1)]),
+        'r': Things([("great-rug", 1)]),
+    },
+)

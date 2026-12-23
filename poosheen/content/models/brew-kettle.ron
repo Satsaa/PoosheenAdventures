@@ -1,0 +1,26 @@
+// A fat copper kettle over a small fire, with a pipe that goes its own way.
+(
+    front: 0.5,
+    kinds: 4,
+    dials: [("fat", (0.94, 1.06))],
+    flip: "who % 2",
+    dyes: [(0, ["rust", "brass", "flame"])],
+    skins: [
+        (ramp: "rust", shine: 1, polish: 0.5), (ramp: "brass", shine: 0.9, polish: 0.5), (ramp: "stone-warm", grain: Some(Rock(0.16))), (ramp: "soot"),
+        (ramp: "flame", glow: 1, bare: true, sheds: Some("fire")), (ramp: "cloud", glow: 1, bare: true, sheds: Some("kettle")),
+    ],
+    bones: [(name: "fire", at: (0, 0.27, 0.08))],
+    parts: [
+        (skin: 2, shape: Drum(r: 0.36, half: 0.12, round: 0.03), at: (0, 0, 0.12)),
+        (skin: 3, shape: Box((0.14, 0.14, 0.09), 0.03), at: (0, 0.32, 0.1), join: Cut),
+        (skin: 0, shape: Egg(("0.36 * fat", "0.33 * fat", 0.3)), at: (0, 0, 0.5)),
+        (skin: 1, shape: Drum(r: "0.36 * fat", half: 0.028, round: 0.01), at: (0, 0, 0.5)),
+        (skin: 0, shape: Cone(base: 0.17, tip: 0.05, height: 0.24), at: (0, 0, 0.76), join: Soft(0.05)),
+        (skin: 0, shape: Limb(to: (0.26, 0, 0.05), from_r: 0.05, to_r: 0.04), at: (0, 0, 1.0)),
+        (skin: 0, shape: Limb(to: (0.14, 0.05, -0.4), from_r: 0.04, to_r: 0.03), at: (0.26, 0, 1.05)),
+        (skin: 5, shape: Ball(0.04), at: (0.4, 0.05, 0.68)),
+        (bone: "fire", skin: 4, shape: Limb(to: (0, 0, 0.13), from_r: 0.07, to_r: 0.012)),
+    ],
+    clips: {"idle": (seconds: 0.9, frames: 8, tracks: [(bone: "fire", of: Turn, waves: [(amount: (0, 16, 0))]), (bone: "fire", of: Swell, waves: [(amount: (0, 0, 0.4), turns: 2, phase: 0.2)])])},
+    views: 1,
+)

@@ -1,0 +1,7 @@
+(
+    name: "Butter churn",
+    about: "An hour of work, and a minute of toast.",
+    tags: ["furniture", "kitchen", "farm"],
+    models: [("butter-churn", 1)],
+    solid: true,
+)

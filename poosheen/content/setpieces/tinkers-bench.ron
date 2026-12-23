@@ -1,0 +1,20 @@
+(
+    name: "Wheels, springs and a cat hair",
+    about: "It moves already. It only does not know yet where to.",
+    serves: ["living", "sleep", "craft", "store"],
+    only: ["tinkering"],
+    weight: 8,
+    place: Head,
+    lay: [
+        "uv.",
+        "W g",
+        "s..",
+    ],
+    key: {
+        'u': Things([("hung-tools", 1)]),
+        'v': Things([("hung-tools", 1)]),
+        'W': Things([("work-bench", 1)]),
+        'g': Things([("star-globe", 1), ("wheel-mouse", 1)]),
+        's': Things([("stool", 1)]),
+    },
+)

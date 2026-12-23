@@ -1,0 +1,15 @@
+// Books in a pile that leans, with a cup on the top or a candle end.
+(
+    front: 0.45,
+    kinds: 7,
+    dials: [("many", (3, 8))],
+    flip: "who % 2",
+    skins: [(ramp: "crimson"), (ramp: "petal-blue"), (ramp: "moss"), (ramp: "petal-violet"), (ramp: "cream"), (ramp: "clay", shine: 0.5)],
+    parts: [
+        (skin: 4, times: "round(many)", shape: Box((0.18, 0.135, 0.032), 0), at: ("-0.1 + roll(-0.03, 0.03, 1)", "roll(-0.02, 0.02, 2)", "0.045 + 0.09 * (i - 1)"), turn: (0, 0, "roll(-16, 16, 3)")),
+        (skin: "floor(roll(0, 3.99, 4))", times: "round(many)", shape: Box((0.2, 0.15, 0.013), 0.005), at: ("-0.1 + roll(-0.03, 0.03, 1)", "roll(-0.02, 0.02, 2)", "0.08 + 0.09 * (i - 1)"), turn: (0, 0, "roll(-16, 16, 3)")),
+        (skin: "floor(roll(0, 3.99, 5))", times: 2, shape: Box((0.15, 0.115, 0.042), 0.01), at: (0.24, 0.1, "0.045 + 0.09 * (i - 1)"), turn: (0, 0, "roll(-30, 30, 6)")),
+        (skin: 5, when: "lot(0, 7) < 0.6", shape: Drum(r: 0.055, half: 0.05, round: 0.015), at: (-0.1, 0, "0.05 + 0.09 * round(many)")),
+    ],
+    views: 1,
+)

@@ -1,0 +1,7 @@
+(
+    name: "Pans on the wall",
+    about: "They ring when somebody lies.",
+    tags: ["house", "kitchen"],
+    models: [("hung-pans", 1)],
+    stands: Wall,
+)

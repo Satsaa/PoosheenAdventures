@@ -1,19 +1,20 @@
 (
     name: "Somebody who reads",
     about: "The books have the good chairs.",
+    tags: ["reading"],
     at: [(at: "learned", weight: 12), (at: "star-gazers", weight: 3), (at: "monastery", weight: 2), (at: "poor", weight: 0.3)],
     weight: 0.6,
     mess: 0.2,
     drops: [("wax-candles", 2), ("pot", 1)],
     rooms: [
         ("any", [
-            (what: Things([("shelf", 1)]), at: North, many: 0.8),
+            (what: Things([("shelf", 1)]), at: North, many: 0.5),
         ]),
         ("living", [
-            (what: Things([("desk", 1)]), at: Sides, many: 0.3, least: 1, with: [("chair", (1, 0))]),
+            (what: Things([("desk", 1)]), at: Sides, many: 0.12, with: [("chair", (1, 0))]),
         ]),
         ("study", [
-            (what: Things([("shelf", 1)]), at: Rows(3, 3), many: 0.6),
+            (what: Things([("book-pile", 1)]), at: Strewn, many: 0.04),
             (what: Things([("wax-candles", 1)]), at: Corners, many: 0.7),
         ]),
     ],

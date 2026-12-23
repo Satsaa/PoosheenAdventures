@@ -1,0 +1,27 @@
+// A cauldron on three legs over embers, and what boils in it has a color of its own.
+(
+    front: 0.5,
+    kinds: 3,
+    dials: [("fat", (0.95, 1.05))],
+    flip: "who % 2",
+    dyes: [(2, ["toxic", "magenta", "teal"]), (5, ["toxic", "magenta", "teal"])],
+    skins: [
+        (ramp: "iron", shine: 0.5, polish: 0.3), (ramp: "soot"), (ramp: "toxic", shine: 0.5, polish: 0.4, glow: 0.8), (ramp: "ember", glow: 1), (ramp: "wood", grain: Some(Wood(0.05))),
+        (ramp: "toxic", glow: 1, bare: true, sheds: Some("brew")),
+    ],
+    bones: [(name: "brew", at: (0, 0, 0.6)), (name: "ladle", at: (0.05, -0.04, 0.58))],
+    parts: [
+        (skin: 3, times: 5, shape: Egg((0.07, 0.05, 0.045)), at: ("-0.27 + 0.09 * i", "0.12 + 0.05 * (i % 2)", 0.04)),
+        (skin: 0, shape: Limb(to: (0.05, 0.05, -0.2), from_r: 0.045, to_r: 0.035), at: (0.2, 0.12, 0.23), mirror: true),
+        (skin: 0, shape: Egg(("0.34 * fat", "0.31 * fat", 0.27)), at: (0, 0, 0.4)),
+        (skin: 1, shape: Drum(r: 0.25, half: 0.1, round: 0), at: (0, 0, 0.68), join: Cut),
+        (skin: 0, shape: Ring(r: 0.27, tube: 0.045), at: (0, 0, 0.6)),
+        (bone: "brew", skin: 2, shape: Drum(r: 0.245, half: 0.012, round: 0), at: (0, 0, 0)),
+        (bone: "brew", skin: 2, shape: Ball(0.055), at: (-0.09, 0.05, 0.01)),
+        (bone: "brew", skin: 2, shape: Ball(0.04), at: (0.1, 0.1, 0.01)),
+        (bone: "ladle", skin: 4, shape: Limb(to: (0.2, -0.05, 0.4), from_r: 0.022, to_r: 0.026)),
+        (skin: 5, shape: Box((0.2, 0.01, 0.01), 0), at: (0, 0, 0.62)),
+    ],
+    clips: {"idle": (seconds: 2.4, frames: 12, tracks: [(bone: "brew", of: Swell, waves: [(amount: (0, 0, 0.35), turns: 2)]), (bone: "ladle", of: Turn, waves: [(amount: (0, 7, 0))])])},
+    views: 1,
+)

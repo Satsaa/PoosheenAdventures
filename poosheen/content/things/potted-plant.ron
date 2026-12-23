@@ -1,0 +1,7 @@
+(
+    name: "Potted plant",
+    about: "It leans toward the window at day, and toward the bed at night.",
+    tags: ["furniture", "plant"],
+    models: [("potted-plant", 1)],
+    solid: true,
+)

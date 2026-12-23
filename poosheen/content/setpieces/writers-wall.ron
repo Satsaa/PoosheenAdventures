@@ -1,0 +1,17 @@
+(
+    name: "A wall to think at",
+    about: "There was a plan in this once.",
+    serves: ["study"],
+    only: ["home"],
+    place: Head,
+    lay: [
+        "iSj",
+        "B.B",
+    ],
+    key: {
+        'i': Things([("wall-picture", 1)]),
+        'j': Things([("wall-picture", 1)]),
+        'S': Things([("hanging-herbs", 1), ("wall-picture", 2)]),
+        'B': Things([("book-pile", 1)]),
+    },
+)

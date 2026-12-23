@@ -1,0 +1,17 @@
+(
+    name: "What is on the fire",
+    about: "The candles are for the smell, she says.",
+    serves: ["living", "cook", "sleep", "study"],
+    only: ["witching"],
+    weight: 8,
+    lay: [
+        "w.w",
+        " C ",
+        "w.f",
+    ],
+    key: {
+        'w': Things([("wax-candles", 1)]),
+        'C': Things([("witch-cauldron", 1)]),
+        'f': Things([("stool", 2), ("mushroom", 1)]),
+    },
+)

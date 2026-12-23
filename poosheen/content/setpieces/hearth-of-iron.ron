@@ -1,0 +1,19 @@
+(
+    name: "Anvil and coal",
+    about: "The neighbours have stopped knocking. One would not hear it.",
+    serves: ["living", "craft", "store"],
+    only: ["smithing"],
+    weight: 8,
+    lay: [
+        "c.b",
+        " A ",
+        "q.s",
+    ],
+    key: {
+        'c': Things([("coal-box", 1)]),
+        'b': Things([("barrel", 1)]),
+        'A': Things([("anvil", 1)]),
+        'q': Things([("coal-box", 1), ("barrel", 1)]),
+        's': Things([("stool", 1)]),
+    },
+)

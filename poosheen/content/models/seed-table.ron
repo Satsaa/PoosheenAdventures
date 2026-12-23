@@ -1,0 +1,23 @@
+// A low table with pots and a tray of seedlings, a can and spilled earth.
+(
+    front: 0.35,
+    kinds: 5,
+    dials: [("grown", (0.06, 0.16))],
+    flip: "who % 2",
+    dyes: [(0, ["wood", "timber", "wood-dark"]), (5, ["petal-red", "petal-yellow", "petal-violet"])],
+    skins: [(ramp: "wood", grain: Some(Planks(0.2))), (ramp: "wood-dark"), (ramp: "clay"), (ramp: "mud"), (ramp: "leaf"), (ramp: "petal-red"), (ramp: "teal", shine: 0.6, polish: 0.4)],
+    parts: [
+        (skin: 1, shape: Box((0.05, 0.22, 0.17), 0.01), at: (0.8, 0, 0.17), mirror: true),
+        (skin: 0, shape: Box((0.93, 0.32, 0.04), 0.015), at: (0, 0, 0.37)),
+        (skin: 1, shape: Box((0.33, 0.2, 0.05), 0.01), at: (-0.45, 0, 0.45)),
+        (skin: 3, shape: Box((0.29, 0.16, 0.02), 0), at: (-0.45, 0, 0.49)),
+        (skin: 4, times: 8, shape: Egg((0.045, 0.035, "grown * roll(0.6, 1, 1)")), at: ("-0.84 + 0.155 * ((i - 1) % 4 + 1)", "-0.18 + 0.18 * floor((i - 1) / 4 + 0.5)", "0.5 + grown * 0.6")),
+        (skin: 2, times: 3, shape: Cone(base: 0.065, tip: 0.09, height: 0.13), at: ("-0.12 + 0.21 * i", "-0.12 + 0.1 * (i % 2)", 0.41)),
+        (skin: 4, times: 3, shape: Egg((0.1, 0.08, "0.05 + grown * 0.7")), at: ("-0.12 + 0.21 * i", "-0.12 + 0.1 * (i % 2)", "0.58 + grown * 0.4")),
+        (skin: 5, times: 3, when: "roll(0, 1, 2) < 0.7", shape: Ball(0.05), at: ("-0.1 + 0.21 * i", "-0.07 + 0.1 * (i % 2)", "0.66 + grown")),
+        (skin: 6, shape: Drum(r: 0.095, half: 0.09, round: 0.02), at: (0.75, 0.05, 0.5)),
+        (skin: 6, shape: Limb(to: (-0.17, 0.05, 0.12), from_r: 0.025, to_r: 0.03), at: (0.68, 0.08, 0.47)),
+        (skin: 6, shape: Ring(r: 0.07, tube: 0.016), at: (0.78, 0.05, 0.6), turn: (90, 0, 0)),
+    ],
+    views: 1,
+)

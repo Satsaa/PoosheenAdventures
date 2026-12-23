@@ -1,0 +1,17 @@
+(
+    name: "The kettle that hums",
+    about: "Three barrels wait beside it with open mouths.",
+    serves: ["living", "cook", "tavern", "store", "craft"],
+    only: ["brewing"],
+    weight: 8,
+    lay: [
+        "b.b",
+        ".K.",
+        "s.b",
+    ],
+    key: {
+        'b': Things([("barrel", 1)]),
+        'K': Things([("brew-kettle", 1)]),
+        's': Things([("stool", 1)]),
+    },
+)

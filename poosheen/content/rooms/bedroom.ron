@@ -7,13 +7,15 @@
     outlines: [(Rect, 1)],
     symmetric: 0,
     lit: 0.8,
+    pieces: 18,
     guard: (0, 0, 1),
     puts: [
         (what: Things([("window", 1)]), at: Wall, many: 0.55),
         (what: Things([("bed", 1)]), at: Corners, many: 0.4, least: 1),
-        (what: Things([("shelf", 2), ("crate", 1)]), at: North, many: 0.35),
+        (what: Things([("wardrobe", 3), ("shelf", 2), ("potted-plant", 1), ("crate", 0.5)]), at: North, many: 0.35),
+        (what: Things([("wall-picture", 1)]), at: Wall, many: 0.25),
         (what: Things([("rug", 1)]), at: Middle, many: 0.8),
         (what: Things([("desk", 1)]), at: Sides, many: 0.1, with: [("chair", (1, 0))]),
-        (what: Things([("pot", 1), ("crate", 1)]), at: Corners, many: 0.5),
+        (what: Things([("potted-plant", 2), ("sleeping-basket", 1), ("crate", 1)]), at: Corners, many: 0.5),
     ],
 )

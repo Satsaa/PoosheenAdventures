@@ -1,0 +1,17 @@
+(
+    name: "Flour, and who guards it",
+    about: "Two sacks more than last week. Nobody asks.",
+    serves: ["store", "cook"],
+    only: ["home"],
+    weight: 0.8,
+    place: Anywhere,
+    lay: [
+        "gx",
+        "bg",
+    ],
+    key: {
+        'g': Things([("grain-sacks", 1)]),
+        'x': Things([("crate", 1)]),
+        'b': Things([("barrel", 1)]),
+    },
+)

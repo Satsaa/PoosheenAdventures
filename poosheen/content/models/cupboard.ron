@@ -1,0 +1,28 @@
+// A dresser with plates standing in it and jugs on top.
+(
+    front: 0.7,
+    kinds: 5,
+    dials: [("wide", (0.94, 1.05)), ("high", (0.94, 1.06))],
+    stretch: ("wide", 1, "high"),
+    flip: "who % 2",
+    dyes: [(0, ["wood", "timber", "wood-dark"]), (1, ["petal-white", "cream", "mint"]), (2, ["petal-blue", "crimson", "teal"])],
+    skins: [
+        (ramp: "wood", grain: Some(Wood(0.08))), (ramp: "petal-white", shine: 0.5), (ramp: "petal-blue", shine: 0.5), (ramp: "soot"), (ramp: "wood-dark"), (ramp: "brass"),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.44, 0.2, 0.22), 0.015), at: (0, 0.02, 0.22)),
+        (skin: 4, shape: Box((0.47, 0.24, 0.025), 0.01), at: (0, 0.02, 0.46)),
+        (skin: 0, shape: Box((0.42, 0.11, 0.33), 0.01), at: (0, -0.08, 0.8)),
+        (skin: 3, shape: Box((0.36, 0.2, 0.12), 0), at: (0, 0.12, 0.95), join: Cut),
+        (skin: 3, shape: Box((0.36, 0.2, 0.11), 0), at: (0, 0.12, 0.65), join: Cut),
+        (skin: 1, times: 3, shape: Drum(r: 0.092, half: 0.012, round: 0.005), at: ("-0.46 + 0.23 * i", -0.02, 0.93), turn: (80, 0, 0)),
+        (skin: 2, times: 3, shape: Drum(r: 0.05, half: 0.055, round: 0.015), at: ("-0.44 + 0.22 * i + roll(-0.03, 0.03, 1)", 0, 0.6)),
+        (skin: 2, when: "lot(0, 2) < 0.6", shape: Egg((0.08, 0.07, 0.09)), at: (-0.22, -0.06, 1.2)),
+        (skin: 5, shape: Ball(0.024), at: (0.06, 0.23, 0.24), mirror: true),
+    ],
+    marks: [
+        (skin: 3, shape: Box((0.011, 0.1, 0.19), 0), at: (0, 0.22, 0.22)),
+        (skin: 2, times: 3, shape: Drum(r: 0.045, half: 0.1, round: 0), at: ("-0.46 + 0.23 * i", 0, 0.93), turn: (80, 0, 0)),
+    ],
+    views: 1,
+)

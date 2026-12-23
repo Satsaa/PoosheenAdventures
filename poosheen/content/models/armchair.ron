@@ -1,0 +1,30 @@
+// A deep armchair. Some have a blanket over the back, some a patch, all have been sat in for years.
+(
+    front: 0.5,
+    kinds: 8,
+    dials: [("wide", (0.94, 1.08)), ("high", (0.92, 1.1))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
+    dyes: [(0, ["crimson", "moss", "navy", "plum", "teal", "clay"]), (2, ["cream", "straw", "rose"]), (3, ["mint", "cream", "petal-violet"])],
+    skins: [
+        (ramp: "crimson", grain: Some(Weave(0.07))),
+        (ramp: "wood-dark"),
+        (ramp: "cream"),
+        (ramp: "mint", grain: Some(Weave(0.05))),
+        (ramp: "soot"),
+    ],
+    parts: [
+        (skin: 1, shape: Drum(r: 0.04, half: 0.05, round: 0.01), at: (0.27, 0.2, 0.05), mirror: true),
+        (skin: 0, shape: Box((0.3, 0.09, 0.33), 0.08), at: (0, -0.2, 0.45)),
+        (skin: 0, shape: Box((0.3, 0.25, 0.12), 0.05), at: (0, 0.01, 0.2)),
+        (skin: 2, shape: Box((0.2, 0.2, 0.055), 0.05), at: (0, 0.06, 0.35)),
+        (skin: 0, shape: Box((0.075, 0.24, 0.11), 0.07), at: (0.29, 0.02, 0.38), mirror: true),
+        (skin: 3, when: "lot(0, 1) < 0.45", shape: Box((0.12, 0.11, 0.2), 0.06), at: (0.12, -0.18, 0.63)),
+        (skin: 2, when: "lot(0, 1) > 0.6", shape: Box((0.11, 0.06, 0.1), 0.05), at: (-0.08, -0.06, 0.47), turn: (-12, 14, 0)),
+    ],
+    marks: [
+        (skin: 4, times: 2, shape: Ball(0.022), at: ("-0.33 + 0.22 * i", -0.11, 0.62)),
+        (skin: 3, when: "lot(0, 2) < 0.4", shape: Box((0.055, 0.1, 0.05), 0), at: (0.29, 0.24, 0.3), turn: (0, 10, 0)),
+    ],
+    views: 1,
+)

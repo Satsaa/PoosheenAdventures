@@ -1,12 +1,13 @@
 (
     name: "People who pray",
     about: "There is a candle for everybody they know.",
+    tags: ["praying"],
     at: [(at: "holy", weight: 9), (at: "pious", weight: 5), (at: "monastery", weight: 5)],
     weight: 0.35,
     rooms: [
         ("living", [
-            (what: Things([("altar", 1)]), at: North, many: 0.2, least: 1),
-            (what: Things([("wax-candles", 1)]), at: Sides, many: 0.3),
+            (what: Things([("altar", 1)]), at: North, many: 0.05),
+            (what: Things([("wax-candles", 1)]), at: Sides, many: 0.15),
         ]),
         ("sleep", [
             (what: Things([("wax-candles", 1)]), at: Corners, many: 0.8),

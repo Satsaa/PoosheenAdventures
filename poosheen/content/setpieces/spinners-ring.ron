@@ -1,0 +1,22 @@
+(
+    name: "The spinners",
+    about: "One tells, one spins, one falls asleep.",
+    serves: ["living", "sleep"],
+    only: ["weaving"],
+    weight: 8,
+    lay: [
+        "S.a",
+        " w ",
+        "u.S",
+    ],
+    under: [
+        "r",
+    ],
+    key: {
+        'S': Things([("spinning-wheel", 1)]),
+        'a': Things([("armchair", 1)]),
+        'w': Things([("wool-basket", 1)]),
+        'u': Things([("floor-cushion", 1)]),
+        'r': Things([("round-rug", 3), ("great-rug", 2)]),
+    },
+)

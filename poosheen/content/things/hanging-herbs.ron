@@ -1,0 +1,7 @@
+(
+    name: "Herbs hung to dry",
+    about: "Thyme, sage, and one that is not in any book.",
+    tags: ["house", "herbal"],
+    models: [("hanging-herbs", 1)],
+    stands: Wall,
+)

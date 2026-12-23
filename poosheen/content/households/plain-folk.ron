@@ -5,7 +5,7 @@
     mess: 0.1,
     rooms: [
         ("living", [
-            (what: Things([("flowers", 1)]), at: Corners, many: 0.2),
+            (what: Things([("potted-plant", 1)]), at: Corners, many: 0.2),
         ]),
     ],
 )

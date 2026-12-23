@@ -1,0 +1,8 @@
+(
+    name: "Tea table",
+    about: "The pot is warm. It is always warm.",
+    tags: ["furniture", "cosy"],
+    models: [("tea-table", 1)],
+    shows: [(bone: "bite", any: ["sweet"], chance: 0.35, size: 0.55)],
+    solid: true,
+)

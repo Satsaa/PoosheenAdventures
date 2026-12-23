@@ -1,0 +1,20 @@
+(
+    name: "It might be of use",
+    about: "The one at the bottom is the one that is needed.",
+    serves: ["living", "sleep", "cook", "store"],
+    only: ["hoarding"],
+    weight: 6,
+    place: Anywhere,
+    lay: [
+        "xCs",
+        ".Bx",
+        "p..",
+    ],
+    key: {
+        'x': Things([("crate", 1)]),
+        'C': Things([("tall-clock", 1), ("wardrobe", 1)]),
+        's': Things([("grain-sacks", 1)]),
+        'B': Things([("book-pile", 1)]),
+        'p': Things([("pot", 1), ("toy-heap", 1)]),
+    },
+)
