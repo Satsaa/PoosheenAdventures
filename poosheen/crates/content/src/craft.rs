@@ -57,7 +57,10 @@ impl Content {
             }
             own.sort();
             own.dedup();
-            problems.extend(own.into_iter().map(|p| format!("things/{name}.ron, made: {p}")));
+            problems.extend(
+                own.into_iter()
+                    .map(|p| format!("things/{name}.ron, made: {p}")),
+            );
             let thing = &mut self.things[r];
             thing.light = thing.light.or(light);
         }
@@ -79,7 +82,10 @@ fn looks(content: &Content, name: &str, thing: &Thing) -> Vec<Result<Look, Strin
     let mut words = Words::default();
     let split = |t: &str| -> Vec<String> {
         let parts = t.split(|c: char| !c.is_alphanumeric());
-        parts.filter(|w| !w.is_empty()).map(str::to_lowercase).collect()
+        parts
+            .filter(|w| !w.is_empty())
+            .map(str::to_lowercase)
+            .collect()
     };
     let grants = item.iter().flat_map(|i| &i.grants);
     let said = thing.tags.iter().map(|t| t.0.as_str());
@@ -115,15 +121,18 @@ fn looks(content: &Content, name: &str, thing: &Thing) -> Vec<Result<Look, Strin
         one
     });
     let craft = make.craft.or_else(|| {
-        named.chain([words.clone()]).enumerate().find_map(|(i, words)| {
-            let mut rng = rng.fork("craft");
-            let mut none = Dealt::new();
-            deal(&content.crafts, &words, &mut rng, "", &mut none, |_, c| {
-                // One that takes anything waits until all has been said.
-                let last = i == split(&thing.name).len() + split(name).len();
-                (last || !c.fit.only.is_empty()).then_some(&c.fit)
+        named
+            .chain([words.clone()])
+            .enumerate()
+            .find_map(|(i, words)| {
+                let mut rng = rng.fork("craft");
+                let mut none = Dealt::new();
+                deal(&content.crafts, &words, &mut rng, "", &mut none, |_, c| {
+                    // One that takes anything waits until all has been said.
+                    let last = i == split(&thing.name).len() + split(name).len();
+                    (last || !c.fit.only.is_empty()).then_some(&c.fit)
+                })
             })
-        })
     });
     let Some(craft) = craft else {
         return vec![Err("no craft suits it".into())];
@@ -347,7 +356,13 @@ impl<'a> Bench<'a> {
             bone: GLINT.into(),
             of: Motion::Swell,
             waves: Vec::new(),
-            keys: vec![key(-0.1, 0.0), key(-0.05, 0.6), key(0.0, 1.0), key(0.05, 0.6), key(0.1, 0.0)],
+            keys: vec![
+                key(-0.1, 0.0),
+                key(-0.05, 0.6),
+                key(0.0, 1.0),
+                key(0.05, 0.6),
+                key(0.1, 0.0),
+            ],
         });
     }
 
@@ -503,9 +518,14 @@ impl<'a> Bench<'a> {
             s.takes.iter().any(|t| t.key == q.slot.key) && (given.is_empty() || given.contains(&r))
         };
         let words = &self.words;
-        let piece = deal(&content.pieces, words, &mut rng, &path, self.dealt, |r, q| {
-            takes(r, q).then_some(&q.fit)
-        });
+        let piece = deal(
+            &content.pieces,
+            words,
+            &mut rng,
+            &path,
+            self.dealt,
+            |r, q| takes(r, q).then_some(&q.fit),
+        );
         // One that was asked for goes in, suited or not.
         let Some(piece) = piece.or_else(|| rng.pick(&given).copied()) else {
             return;
@@ -571,9 +591,14 @@ impl<'a> Bench<'a> {
         let place = format!("stuff {}", role.text);
         let words = &self.words;
         let found = if given.is_empty() {
-            deal(&content.stuffs, words, &mut rng, &place, self.dealt, |_, s| {
-                s.plays.iter().any(|w| w.key == role.key).then_some(&s.fit)
-            })
+            deal(
+                &content.stuffs,
+                words,
+                &mut rng,
+                &place,
+                self.dealt,
+                |_, s| s.plays.iter().any(|w| w.key == role.key).then_some(&s.fit),
+            )
         } else {
             given.get((self.look as usize) % given.len()).copied()
         };
@@ -598,7 +623,10 @@ impl<'a> Bench<'a> {
         let role = mine.like.as_ref().or((!said).then_some(name));
         let stuff = role.and_then(|r| self.stuff(r));
         if stuff.is_none() && !said {
-            self.missing = Some(format!("nothing plays \"{}\" on it", role.unwrap_or(name).text));
+            self.missing = Some(format!(
+                "nothing plays \"{}\" on it",
+                role.unwrap_or(name).text
+            ));
         }
         let cover = stuff.map_or(&plain, |s| &s.skin);
         // The same stuff has the same color wherever it is on an item.
@@ -687,5 +715,10 @@ pub fn reach(model: &Model, way: V3) -> f32 {
         let other = far + dot(back, p.at) + p.shape.reach(seen(&turning(p.turn), back));
         Some(if p.mirror { own.max(other) } else { own })
     };
-    model.parts.iter().filter_map(part).reduce(f32::max).unwrap_or(0.0)
+    model
+        .parts
+        .iter()
+        .filter_map(part)
+        .reduce(f32::max)
+        .unwrap_or(0.0)
 }

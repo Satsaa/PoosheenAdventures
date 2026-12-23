@@ -4,5 +4,5 @@
     tags: ["furniture", "shop"],
     models: [("counter", 1)],
     solid: true,
-    shows: [(bone: "ware", any: ["ware", "brew"], chance: 0.6, size: 0.75)],
+    shows: [(bone: "ware", any: ["ware", "brew"], chance: 0.6, size: 0.95)],
 )

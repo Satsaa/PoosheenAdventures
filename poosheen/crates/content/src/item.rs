@@ -5,7 +5,7 @@
 //! make of them ("ember" means fire, "worn" means old), then what every choice adds. So a file with nothing but a
 //! name is enough, and a new blade or metal shows up on all that it suits.
 
-use crate::creature::{Fit, N3, SkinSketch, Sketch};
+use crate::creature::{Fit, N3, Sketch, SkinSketch};
 use crate::formula::Word;
 use crate::model::{Track, V3};
 use crate::{Kind, Light, Ref};
@@ -148,7 +148,8 @@ impl Kind for Trait {
 /// Items have no left and right side of their own and no gait, so some of what a sketch can say means nothing here.
 fn plain(s: &Sketch, out: &mut Vec<String>) {
     s.problems(out);
-    let bone = |b: &crate::creature::BoneSketch| b.both || b.phase.is_some() || !b.follows.is_empty();
+    let bone =
+        |b: &crate::creature::BoneSketch| b.both || b.phase.is_some() || !b.follows.is_empty();
     if s.bones.iter().any(bone) || s.sockets.iter().any(|s| s.both || s.side.is_some()) {
         out.push("an item has no sides: mirror its parts instead".into());
     }

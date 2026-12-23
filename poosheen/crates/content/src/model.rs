@@ -207,7 +207,11 @@ impl Model {
     /// This model as it is made, not as it lies about.
     pub fn upright(mut self) -> Self {
         let lies = self.grip.floats.clone();
-        for b in self.bones.iter_mut().filter(|b| Some(&b.name) == lies.as_ref()) {
+        for b in self
+            .bones
+            .iter_mut()
+            .filter(|b| Some(&b.name) == lies.as_ref())
+        {
             (b.at, b.turn) = ([0.0; 3], [0.0; 3]);
         }
         self

@@ -17,9 +17,9 @@ pub mod judge;
 mod motion;
 mod species;
 
+pub use content::Words;
 pub use creature::{Creature, Going, Stage, Strike};
 pub use species::{Circumstances, Species, best_of, plan_for, rank_word, region};
-pub use content::Words;
 
 use content::creature::Plan;
 use content::{Content, Ref};

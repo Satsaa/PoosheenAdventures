@@ -19,8 +19,8 @@ pub mod settle;
 pub mod tale;
 mod words;
 
-pub use defs::*;
 pub use craft::reach;
+pub use defs::*;
 pub use inside::*;
 pub use item::{Craft, Make, Piece, Stuff, Trait};
 pub use model::Model;
