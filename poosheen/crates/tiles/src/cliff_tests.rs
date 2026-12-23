@@ -44,7 +44,7 @@ fn cliffs_do_not_repeat() {
             let (mut n, mut twice) = (0, 0);
             for (k, b) in laid(&mut set, &a) {
                 let Key::Wall(w) = k else { continue };
-                if w.face != face || w.row != 0 || w.mask != WHOLE {
+                if w.face != face || w.row != 0 || (w.mask != WHOLE && !face.diagonal()) {
                     continue;
                 }
                 n += 1;
