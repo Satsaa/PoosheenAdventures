@@ -443,9 +443,11 @@ export async function make(page) {
     let before = 0;
     while (show && dialog.open) {
       const now = await new Promise(requestAnimationFrame);
+      const s = show;
+      // The page may have been left in the meantime.
+      if (!s) break;
       if (now - before < 60) continue;
       before = now;
-      const s = show;
       const p = picture(await ask("frame", (now - s.since) / 1000, 30).catch(() => null));
       if (!p || s !== show) continue;
       const box = stage.parentElement;
@@ -519,8 +521,11 @@ export async function make(page) {
       if (entry) {
         trail = [];
         await open(entry);
-      } else if (told && !playing) {
-        play();
+      } else if (told) {
+        if (!playing) play();
+      } else if (WIDE.matches && seen.length) {
+        // Room for a page that would stand empty.
+        await open(seen[0].id);
       }
       drawRows();
       drawThumbs();
