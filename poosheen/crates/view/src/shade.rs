@@ -468,10 +468,17 @@ mod tests {
             let sound = f.radius >= 0.0 && f.foot >= 0.0 && f.height.is_finite();
             assert!(sound && f.radius.is_finite(), "{name}: {f:?}");
         }
-        let high = |name| footing(&content.models[content.models.find(name).unwrap()]).height;
-        // The drop begins at more than that.
-        assert!((0.7..1.0).contains(&high("stalagmite")));
-        assert!(high("tree") > 1.0);
+        // Nor does a drop that hangs above it make a stone any higher.
+        let mut stone = content.models[content.models.find("stalagmite").unwrap()].clone();
+        let alone = footing(&stone);
+        stone.parts.push(content::model::Part {
+            shape: Shape::Ball(0.04),
+            at: [0.0, 0.0, 2.0],
+            ..stone.parts[0].clone()
+        });
+        assert_eq!(footing(&stone), alone);
+        let tree = &content.models[content.models.find("tree").unwrap()];
+        assert!(footing(tree).height > 1.0);
     }
 
     #[test]

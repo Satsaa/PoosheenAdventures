@@ -3,6 +3,10 @@
     about: "Its leaves come down as a very light rain.",
     tags: ["plant", "tree", "sky", "downfluff"],
     models: [("cloud-tree", 1)],
+    strays: 0.2,
     solid: true,
     habitat: Some((on: ["aloft"])),
+    company: [
+        (of: [("flowers", 1), ("star-lily", 0.7), ("sapling", 0.5)], many: 0.8),
+    ],
 )

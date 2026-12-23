@@ -3,6 +3,7 @@
     about: "A tree once, a lodging house now.",
     tags: ["plant", "twisted", "glow", "sporing"],
     models: [("shelf-stump", 1)],
+    strays: 0.28,
     solid: true,
     light: Some((color: 0x7fe0b0, reach: 1.6, height: 0.4, power: 0.45)),
     habitat: Some((never: ["cold", "sand", "dry"])),

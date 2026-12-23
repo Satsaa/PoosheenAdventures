@@ -1,0 +1,8 @@
+(
+    about: "One or two that got as far as this.",
+    at: [],
+    only: ["hot"],
+    never: ["shore"],
+    thick: 0.002,
+    of: [("hoodoo", 1)],
+)

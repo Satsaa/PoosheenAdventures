@@ -1,37 +1,41 @@
-// Heather, more flower than leaf.
+// Heather, more flower than leaf. Here in cushions, there in a drift.
 (
     front: 0.5,
+    kinds: 8,
+    dials: [("big", (0.75, 1.25)), ("tall", (0, 1)), ("rich", (0, 1))],
+    lets: [
+        ("w", "0.3 * big * (1.12 - 0.24 * tall)"),
+        ("h", "0.13 * big * (0.75 + 0.5 * tall)"),
+        ("n", "2 + floor(lot(0, 1) * 3.4)"),
+        ("side", "if(lot(0, 2) < 0.5, -1, 1)"),
+    ],
     skins: [
         (ramp: "moss", grain: Some(Leaves(0.13))),
         (ramp: "petal-violet"),
+        (ramp: "bark"),
     ],
+    local: [0],
     bones: [
-        (name: "mass", at: (0, 0, 0.04)),
-        (name: "top", parent: Some("mass"), at: (0, 0, 0.18)),
+        (name: "mass", at: (0, 0, 0.06)),
+        (name: "top", parent: Some("mass"), at: ("side * w * 0.25", 0, "h * 1.35")),
     ],
     parts: [
-        (bone: "mass", skin: 0, shape: Egg((0.36, 0.28, 0.14)), at: (0, 0, 0.11)),
-        (bone: "mass", skin: 0, shape: Egg((0.16, 0.15, 0.12)), at: (0.26, 0.08, 0.08), mirror: true, join: Soft(0.05)),
-        (bone: "top", skin: 0, shape: Egg((0.22, 0.18, 0.12)), join: Soft(0.06)),
-        (bone: "mass", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (-0.3, 0.16, 0.14)),
-        (bone: "mass", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (-0.2, 0.24, 0.08)),
-        (bone: "mass", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (-0.1, 0.27, 0.16)),
-        (bone: "mass", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (0.02, 0.28, 0.07)),
-        (bone: "mass", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (0.14, 0.26, 0.16)),
-        (bone: "mass", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (0.25, 0.2, 0.08)),
-        (bone: "mass", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (0.33, 0.13, 0.15)),
-        (bone: "mass", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (-0.24, 0.1, 0.25)),
-        (bone: "mass", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (0.24, 0.1, 0.25)),
-        (bone: "top", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (-0.14, 0.13, 0.05)),
-        (bone: "top", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (0, 0.17, 0.03)),
-        (bone: "top", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (0.14, 0.13, 0.06)),
-        (bone: "top", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (-0.06, 0.1, 0.12)),
-        (bone: "top", skin: 1, shape: Egg((0.075, 0.06, 0.08)), at: (0.07, 0.1, 0.12)),
+        (skin: 2, shape: Limb(to: (0, 0, 0.2), from_r: 0.07, to_r: 0.07)),
+        (bone: "mass", skin: 0, shape: Egg(("w", "w * 0.85", "h * 0.85")), at: (0, 0, "h * 0.8")),
+        // Clumps round its foot, no two bushes with the same.
+        (bone: "mass", times: "n", skin: 0, shape: Egg(("w * roll(0.42, 0.68, 1)", "w * 0.5", "h * roll(0.42, 0.72, 2)")), at: ("w * (i - (n + 1) / 2) * 1.7 / n + roll(-0.05, 0.05, 3)", "w * roll(0.1, 0.45, 4)", "h * roll(0.45, 0.8, 5)"), join: Soft(0.05)),
+        (bone: "top", skin: 0, shape: Egg(("w * 0.66", "w * 0.6", "h * 0.62")), join: Soft(0.07)),
+        (bone: "top", when: "tall > 0.5", skin: 0, shape: Egg(("w * 0.4", "w * 0.4", "h * 0.45")), at: ("-side * w * 0.3", 0, "h * 0.62"), join: Soft(0.05)),
+        // A few twigs that got away.
+        (bone: "top", times: "floor(lot(0, 6) * 3)", skin: 2, shape: Limb(to: ("roll(-0.16, 0.16, 7)", 0, "roll(0.12, 0.24, 8)"), from_r: 0.026, to_r: 0.01), at: ("w * roll(-0.4, 0.4, 9)", 0, "h * 0.4")),
+        (bone: "mass", times: "8 + round(rich * 8)", skin: 1, shape: Egg((0.07, 0.055, "roll(0.05, 0.095, 10)")), at: ("w * (i - (n + 1) / 2) * 2.1 / n + roll(-0.03, 0.03, 11)", "w * roll(0.72, 0.95, 12)", "h * roll(0.4, 1.3, 13)")),
+        (bone: "top", times: "2 + round(rich * 3)", skin: 1, shape: Egg((0.07, 0.055, 0.08)), at: ("w * roll(-0.55, 0.55, 14)", "w * 0.5", "h * roll(0, 0.6, 15)")),
     ],
     clips: {
         "idle": (seconds: 2.4, frames: 8, tracks: [
-            (bone: "mass", of: Turn, waves: [(amount: (0, 2, 0))]),
+            (bone: "mass", of: Turn, waves: [(amount: (0, 2.2, 0))]),
             (bone: "top", of: Turn, waves: [(amount: (0, 6, 0), phase: -0.1)]),
+            (bone: "top", of: Move, waves: [(amount: (0.03, 0, 0), phase: -0.1)]),
         ]),
         "cut": (seconds: 0.4, frames: 5, once: true, tracks: [
             (bone: "mass", of: Swell, keys: [(0, (0, 0, 0)), (0.3, (0.2, 0.2, -0.3)), (1, (-0.5, -0.5, -0.8))]),

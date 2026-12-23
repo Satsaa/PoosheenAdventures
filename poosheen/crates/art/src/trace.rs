@@ -74,6 +74,12 @@ impl Layer {
         self.frame.index(x, y).map_or(NOTHING, |i| self.away[i])
     }
 
+    /// The members the line of sight through a pixel may meet farther away than `first`, a bit each.
+    pub fn among(&self, x: i32, y: i32, first: f32) -> u64 {
+        let sight = self.frame.index(x, y).and_then(|i| self.sights.get(i));
+        sight.filter(|s| s.far > first).map_or(0, |s| s.among)
+    }
+
     /// Layers of all solids. The nearest are looked at first, so that what they hide need not be.
     pub fn all(
         solids: &[Solid],
@@ -190,42 +196,6 @@ impl Layer {
     }
 }
 
-/// How far things go on behind a pixel, from where the line of sight meets one of them to where it comes out into the
-/// air, through all that touch on the way. In tiles along that line, to half a pixel.
-pub fn through_all(
-    solids: &[Solid],
-    layers: &[Layer],
-    (x, y): (i32, i32),
-    first: f32,
-    camera: Camera,
-) -> f32 {
-    let (from, away) = (start(x, y, camera), camera.away());
-    let pace = 0.5 / camera.px;
-    let depth_in = |s: usize, t: f32| {
-        let i = layers[s].frame.index(x, y)?;
-        let sight = layers[s].sights.get(i)?;
-        if sight.among == 0 || t < sight.near || t > sight.far {
-            return None;
-        }
-        let (d, _) = solids[s].distance(add(from, mul(away, t)), sight.among);
-        (d <= 0.0).then_some(-d)
-    };
-    let mut t = first + pace;
-    let mut inside = None;
-    for _ in 0..200 {
-        let own = inside.and_then(|s| depth_in(s, t));
-        let Some(d) = own.or_else(|| {
-            let (s, d) = (0..solids.len()).find_map(|s| Some((s, depth_in(s, t)?)))?;
-            inside = Some(s);
-            Some(d)
-        }) else {
-            break;
-        };
-        t += d.max(pace);
-    }
-    t - first
-}
-
 /// Where the line of sight through a pixel's middle crosses the plane y = 0.
 pub fn start(x: i32, y: i32, camera: Camera) -> V3 {
     [
@@ -309,7 +279,7 @@ impl Hull {
 }
 
 /// Where a line passes through a ball around the origin.
-fn through(from: V3, way: V3, r: f32) -> Option<(f32, f32)> {
+pub fn through(from: V3, way: V3, r: f32) -> Option<(f32, f32)> {
     let (a, b, c) = (dot(way, way), dot(from, way), dot(from, from) - r * r);
     if a < 1e-9 {
         return (c <= 0.0).then_some((f32::MIN, f32::MAX));

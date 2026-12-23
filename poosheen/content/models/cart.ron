@@ -27,10 +27,5 @@
         (bone: "wisp", skin: 2, shape: Blade(half: 0.03, length: 0.26, thick: 0.03, bend: 0.06), turn: (0, -30, 0)),
         (bone: "wisp", skin: 2, shape: Blade(half: 0.03, length: 0.24, thick: 0.03, bend: 0.06), at: (0.08, 0, 0), turn: (0, 15, 0)),
     ],
-    clips: {
-        "idle": (seconds: 2, frames: 8, tracks: [
-            (bone: "wisp", of: Turn, waves: [(amount: (0, 14, 0))]),
-        ]),
-    },
     views: 1,
 )

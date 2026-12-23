@@ -1,12 +1,13 @@
 //! One drawing of a model.
 
+use crate::depth::Behind;
 use crate::face::stamps;
 use crate::grain::relief;
 use crate::line::{Drawn, Line, Scene};
 use crate::pose::{Camera, Joint, bone, pose, rest, time};
 use crate::sheet::{Bitmap, Cover, Texel};
 use crate::solid::{Placed, Plan, Solid};
-use crate::trace::{Frame, Layer, NOTHING, start, through_all};
+use crate::trace::{Frame, Layer, NOTHING, start};
 use crate::vec::{add, dot, mul, unit};
 use content::model::{Clip, Grain, Skin, V3};
 use content::{Model, Ramp, Ref, Shed};
@@ -193,10 +194,14 @@ impl<'a> Baker<'a> {
         // Bones move by whole pixels, so a sway stands still for a drawing or comes back to where it was.
         // That is the same drawing again, unless its colors move by themselves.
         let flows = self.model.skins.iter().any(|s| s.flow.is_some());
+        // Bones that carry nothing but a flame do not count: that is on no picture.
+        let seen = self.seen();
         let mut poses: Vec<Vec<Joint>> = Vec::new();
         let mut strip: Vec<Bitmap> = Vec::new();
         for f in 0..c.frames {
-            let now = pose(self.model, c, time(c, f), view, self.camera);
+            let mut now = pose(self.model, c, time(c, f), view, self.camera);
+            let mut on = seen.iter();
+            now.retain(|_| on.next().copied().unwrap_or(false));
             let known = poses.iter().position(|then| *then == now);
             let known = known.filter(|_| !flows);
             let bitmap = match known {
@@ -207,6 +212,22 @@ impl<'a> Baker<'a> {
             poses.push(now);
         }
         strip
+    }
+
+    /// Which joints decide how a drawing looks.
+    fn seen(&self) -> Vec<bool> {
+        let mut seen = vec![false; self.model.bones.len() + 1];
+        let mut see = |name: &str| seen[bone(self.model, name)] = true;
+        let drawn = |p: &&content::model::Part| !self.model.skins[p.skin].is_mark();
+        for p in self.model.parts.iter().filter(drawn) {
+            see(&p.bone);
+            p.toward.iter().for_each(|b| see(b));
+        }
+        for m in &self.model.marks {
+            see(&m.bone);
+            m.on.iter().for_each(|b| see(b));
+        }
+        seen
     }
 
     fn drawing(&self, clip: &Clip, number: u16, view: Dir8, frame: Frame) -> Drawing {
@@ -243,6 +264,7 @@ impl<'a> Baker<'a> {
             baker: self,
             solids: &solids,
             layers: &layers,
+            behind: Behind::new(&solids, self.camera),
             marks: self.marks(&joints),
             time: time(clip, number),
         };
@@ -451,6 +473,7 @@ struct Paint<'a> {
     baker: &'a Baker<'a>,
     solids: &'a [Solid],
     layers: &'a [Layer],
+    behind: Behind,
     marks: Vec<(usize, usize, Placed)>,
     /// Of the clip, 0 to 1.
     time: f32,
@@ -495,7 +518,9 @@ impl Paint<'_> {
         let away = camera.away();
         let first = self.layers[s].at(x, y);
         let world = add(start(x, y, camera), mul(away, first));
-        let through = through_all(self.solids, self.layers, (x, y), first, camera);
+        let through = self
+            .behind
+            .through_all(self.solids, self.layers, (x, y), first);
         let all = if solid.pieces.len() >= Solid::MOST {
             u64::MAX
         } else {

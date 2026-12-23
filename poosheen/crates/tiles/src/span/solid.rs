@@ -173,13 +173,14 @@ impl Place {
     }
 }
 
-/// The pixels of a span that belong to one of its parts, or to any.
+/// The pixels of a span that belong to one of its parts, or to any. Heights count from `below` its banks.
 pub fn draw(
     stock: &Stock,
     place: &Place,
     solids: &[Solid],
     part: Option<i32>,
     lines: bool,
+    below: i32,
 ) -> Bitmap {
     let empty = || Bitmap::new(1, 1, Point::new(0, 0));
     let bounds = |s: &Solid| {
@@ -272,7 +273,7 @@ pub fn draw(
             let edge = ends(0, 1) || (lines && s.group >= 200 && (ends(1, 0) || ends(-1, 0)));
             out.texels[i] = art::Texel {
                 deep: deep(&mut met[i], hit.z),
-                ..shade(stock, place, s, hit, edge)
+                ..shade(stock, place, s, hit, edge, below as f32)
             };
         }
     }
@@ -291,7 +292,7 @@ fn deep(met: &mut [[f32; 2]], top: f32) -> u8 {
     (top - low).round().clamp(1.0, 255.0) as u8
 }
 
-fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool) -> art::Texel {
+fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool, below: f32) -> art::Texel {
     let p = stock.px as f32;
     let m = stock.material(s.material);
     let toward = |v: [f32; 2]| {
@@ -332,7 +333,10 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool) -> art:
     };
     let ramp = stock.wall_ramp(s.material);
     if edge {
-        return line(ramp, &frame);
+        return art::Texel {
+            height: (hit.z + below).round().max(0.0) as u8,
+            ..line(ramp, &frame)
+        };
     }
     let top = matches!(hit.side, Side::Top);
     let mut ink = Ink {
@@ -475,5 +479,5 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool) -> art:
         }
     }
     ink.step += s.shade;
-    texel(&ink, &frame, hit.z.max(0.0), m)
+    texel(&ink, &frame, hit.z + below, m)
 }

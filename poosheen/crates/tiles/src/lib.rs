@@ -42,8 +42,10 @@ pub struct Surface;
 impl Surface {
     /// A wall, by the way it looks: eight numbers.
     pub const WALL: u8 = 1;
-    /// Water, by its depth: three.
+    /// Liquid that mirrors, liquid that glows, and liquid that falls.
     pub const WATER: u8 = 9;
+    pub const MELT: u8 = 10;
+    pub const FALL: u8 = 11;
     /// Where water meets land.
     pub const EDGE: u8 = 12;
     /// Ground on which rain leaves no puddles, a few, or many.
@@ -52,6 +54,10 @@ impl Surface {
     pub const WET: u8 = 15;
     /// The dark outside of a room, where no lamp shines.
     pub const OUTSIDE: u8 = 16;
+    /// A bridge or a dock: over the water but for its piles.
+    pub const SPAN: u8 = 17;
+    /// Liquid that mirrors, but is too thick to foam.
+    pub const MIRE: u8 = 18;
     /// Added to any of these: it hangs or stands free, and its pixels say how deep they are. All else is land, which
     /// goes on without end.
     pub const FREE: u8 = 32;
@@ -130,7 +136,38 @@ impl Tileset {
     /// chunk's sides by up to half a tile, spans by more. Bakes nothing.
     pub fn lay(&mut self, area: &Area, chunk: Point) -> Vec<Instance> {
         let mut laid = Vec::with_capacity((CHUNK * CHUNK) as usize * 3 / 2);
+        let (from, to) = (
+            Point::new(chunk.x * CHUNK - 2, chunk.y * CHUNK - 2),
+            Point::new((chunk.x + 1) * CHUNK + 2, (chunk.y + 1) * CHUNK + 2),
+        );
+        let walls = |p: Point| {
+            area.has(p)
+                && area.tiles[area.index(p)]
+                    .cells
+                    .iter()
+                    .any(|c| matches!(c.form, core_::Form::Wall { .. }))
+        };
+        let mut trod = Vec::new();
+        for thing in &area.things {
+            let far = 2 + i32::from(thing.span.0.max(thing.span.1));
+            if thing.at.x < from.x - far
+                || thing.at.y < from.y - far
+                || thing.at.x > to.x + far
+                || thing.at.y > to.y + far
+            {
+                continue;
+            }
+            let on = Strip::of(thing).tiles();
+            if on.iter().any(|(p, _)| walls(*p)) {
+                for (p, _) in on {
+                    trod.extend((0..9).map(|i| Point::new(p.x + i % 3 - 1, p.y + i / 3 - 1)));
+                }
+            }
+        }
+        trod.sort_unstable_by_key(|p| (p.y, p.x));
+        trod.dedup();
         let around = Around {
+            trod,
             area,
             materials: &self.stock.materials,
             traits: &self.traits,
@@ -253,23 +290,32 @@ impl Tileset {
             Some(_) => Surface::WET,
             None => 0,
         };
-        let water = |m: u16, depth: u8| match known(m) {
-            Some(m) if m.glow <= 0.0 => Surface::WATER + depth.min(2),
-            _ => 0,
+        let water = |m: u16| match known(m) {
+            Some(m) if m.glow > 0.0 => Surface::MELT,
+            Some(m) if m.liquid.is_some_and(|l| l.foam.is_none()) => Surface::MIRE,
+            Some(_) => Surface::WATER,
+            None => 0,
         };
         match self.keys.get(i as usize) {
             Some(Key::Wall(w)) => Surface::WALL + w.face as u8,
-            Some(Key::Liquid {
-                material, depth, ..
-            }) => water(*material, *depth),
+            Some(Key::Liquid { material, .. }) => water(*material),
+            Some(Key::Fall { .. }) => Surface::FALL,
+            Some(Key::Span(_)) => Surface::SPAN | Surface::FREE,
             Some(Key::Ground { material, .. }) => ground(*material),
             Some(Key::Skirt(_)) => Surface::OUTSIDE,
-            Some(Key::Span(_)) => Surface::FREE,
             Some(Key::Band(b)) => match b.style {
-                key::Style::Shoal { liquid, depth } => water(liquid, depth),
+                key::Style::Shoal(liquid) => water(liquid),
                 key::Style::Grow { over, .. } => ground(over),
                 _ => Surface::EDGE,
             },
+            _ => 0,
+        }
+    }
+
+    /// Pixels a piece reaches below the ground it belongs to: its heights count from that far down.
+    pub fn below(&self, i: u32) -> i32 {
+        match self.keys.get(i as usize) {
+            Some(Key::Span(s)) => span::below(s.layer, self.stock.px),
             _ => 0,
         }
     }

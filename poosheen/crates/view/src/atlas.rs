@@ -4,6 +4,7 @@
 use crate::frame::{Strip, StripId};
 use art::{Bitmap, Texel};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// Side of a page. Every page is three layers of the array texture, as a [`Texel`] is three RGBA8.
 pub const PAGE: u32 = 1024;
@@ -130,6 +131,8 @@ struct Spot {
     w: u32,
     h: u32,
     pivot: (i32, i32),
+    /// It is the same as an earlier drawing of its strip, and lies there.
+    again: bool,
 }
 
 struct Entry {
@@ -239,7 +242,7 @@ impl Atlas {
 
     fn drop_entry(&mut self, key: Key) {
         if let Some(e) = self.entries.remove(&key) {
-            for s in e.spots {
+            for s in e.spots.iter().filter(|s| !s.again) {
                 self.pages[s.page].give(s.x, s.y, s.w);
             }
             let (mut start, mut len) = (e.slot, e.frames);
@@ -362,6 +365,18 @@ impl Atlas {
         };
         self.entries.insert(key, entry);
         for (i, b) in strip.frames.iter().take(frames as usize).enumerate() {
+            // A sway that comes by where it was takes no more room for it.
+            if let Some(k) = strip.frames[..i].iter().position(|a| Arc::ptr_eq(a, b))
+                && let Some(e) = self.entries.get_mut(&key)
+            {
+                let again = Spot {
+                    again: true,
+                    ..e.spots[k]
+                };
+                e.spots.push(again);
+                self.note(queue, &self.entries[&key], i);
+                continue;
+            }
             let (w, h) = (u32::from(b.w).min(PAGE), u32::from(b.h).min(PAGE));
             let r = [
                 b.pivot.x,
@@ -404,6 +419,7 @@ impl Atlas {
                 w,
                 h,
                 pivot: (b.pivot.x, b.pivot.y),
+                again: false,
             };
             self.upload(queue, b, (x, y), (w, h), p as u32);
             if let Some(e) = self.entries.get_mut(&key) {
@@ -454,14 +470,16 @@ impl Atlas {
     /// strewn over all pages, and none has a gap for a large one, however much is free.
     fn clear_page(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) -> bool {
         let mut taken = vec![0; self.pages.len()];
-        for s in self.entries.values().flat_map(|e| &e.spots) {
+        let own = self.entries.values().flat_map(|e| &e.spots);
+        for s in own.filter(|s| !s.again) {
             taken[s.page] += s.w * s.h;
         }
         let Some(from) = (0..taken.len()).min_by_key(|p| taken[*p]) else {
             return false;
         };
         let all = self.entries.iter().flat_map(|(k, e)| {
-            let on = e.spots.iter().enumerate().filter(|(_, s)| s.page == from);
+            let own = |s: &Spot| s.page == from && !s.again;
+            let on = e.spots.iter().enumerate().filter(move |(_, s)| own(s));
             on.map(|(i, s)| (*k, i, *s))
         });
         let mut moves: Vec<(Key, usize, Spot)> = all.collect();
@@ -499,13 +517,21 @@ impl Atlas {
             }
         }
         queue.submit([encoder.finish()]);
-        for ((key, i, _), (page, (x, y))) in moves.into_iter().zip(goes) {
-            if let Some(e) = self.entries.get_mut(&key) {
-                let s = &mut e.spots[i];
+        for ((key, i, was), (page, (x, y))) in moves.into_iter().zip(goes) {
+            let Some(e) = self.entries.get_mut(&key) else {
+                continue;
+            };
+            // With it go the drawings that are the same.
+            let same = |s: &Spot| s.again && (s.page, s.x, s.y) == (was.page, was.x, was.y);
+            let all: Vec<usize> = (0..e.spots.len())
+                .filter(|k| *k == i || same(&e.spots[*k]))
+                .collect();
+            for k in &all {
+                let s = &mut e.spots[*k];
                 (s.page, s.x, s.y) = (page, x, y);
             }
-            if let Some(e) = self.entries.get(&key) {
-                self.note(queue, e, i);
+            for k in all {
+                self.note(queue, &self.entries[&key], k);
             }
         }
         self.pages[from] = Page::default();

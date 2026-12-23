@@ -3,5 +3,9 @@
     about: "It has not noticed yet.",
     tags: ["plant", "tree", "withering"],
     models: [("dead-tree", 3), ("grasping-tree", 2)],
+    strays: 0.2,
     solid: true,
+    company: [
+        (of: [("twigs", 4), ("tussock", 1), ("dry-brush", 1.5)], many: 0.9),
+    ],
 )

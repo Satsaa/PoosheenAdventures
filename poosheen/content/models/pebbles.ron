@@ -1,0 +1,23 @@
+// Stones as they come to lie: one or two that count, and what broke off them.
+(
+    front: 0.3,
+    kinds: 8,
+    dials: [("big", (0.09, 0.19)), ("many", (2, 6.4))],
+    lets: [("x", "roll(-0.14, 0.14, 1)"), ("y", "roll(-0.1, 0.1, 2)")],
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.16))),
+        (ramp: "moss"),
+        (ramp: "grass"),
+    ],
+    local: [0, 1, 2],
+    parts: [
+        (skin: 0, shape: Box(("big", "big * 0.75", "big * 0.6"), "big * 0.35"), at: ("x", "y", "big * 0.4"), turn: ("roll(-12, 12, 3)", "roll(-16, 16, 4)", "roll(0, 90, 5)")),
+        // Smaller the further off.
+        (skin: 0, times: "many", shape: Box(("big * roll(0.3, 0.62, 6)", "big * roll(0.28, 0.5, 7)", "big * roll(0.2, 0.4, 8)"), "big * 0.16"), at: ("x + big * roll(1, 2, 9) * cos(360 * i / n + roll(-30, 30, 10))", "y + big * roll(0.9, 1.6, 9) * sin(360 * i / n + roll(-30, 30, 10))", "big * 0.15"), turn: (0, "roll(-10, 10, 11)", "roll(0, 90, 12)")),
+        (skin: 2, times: "floor(lot(0, 13) * 4)", shape: Blade(half: 0.036, length: "roll(0.1, 0.2, 14)", thick: 0.03, bend: 0.03), at: ("x - big + 0.05 * i", "y + big * 0.8", 0), turn: (0, "roll(-24, 24, 15)", 0)),
+    ],
+    marks: [
+        (skin: 1, when: "lot(0, 16) < 0.5", shape: Egg(("big * 0.7", "big * 0.6", "big * 0.4")), at: ("x - big * 0.3", "y - big * 0.2", "big * 0.95")),
+    ],
+    views: 1,
+)

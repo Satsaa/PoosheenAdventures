@@ -78,24 +78,27 @@ impl Room {
             from: corner,
             to: Point::new(corner.x + window.0 as i32, corner.y + window.1 as i32),
         };
-        // Light on a pixel also asks what is around it: rock that turns, up to half a tile away, and in water
-        // whatever stands within a tile to the north, as high again.
-        let (side, north) = (px * 5 / 8 + 6, px * 7 / 4 + 2);
+        // Light on a pixel also asks what is around it: rock that turns, up to half a tile away, and `water.wgsl`
+        // what shows in water, twice its `TALL` to the north, and whether there is water below a pile, a tile south.
+        let (side, north, south_of) = (px * 5 / 8 + 6, px * 4 + 4, px * 5 / 4 + 4);
         let [east, south] = toward.map_or([0; 2], |t| {
             let step = ray(t);
             step.map(|v| (v * RAY as f32) as i32 + v.signum() as i32)
         });
         let around = [
-            side + (-east).max(0),
-            north + (-south).max(0),
-            side + east.max(0),
-            side + south.max(0),
+            side.max(-east),
+            north.max(-south),
+            side.max(east),
+            south_of.max(south),
         ];
         let lit = seen.wider([GLOW; 4]).on_grid();
         let drawn = lit.wider(around).on_grid();
-        let all = 2 * GLOW + RAY + 1 + 4 * GRID;
-        let hold = |n: u32, more: i32| (n + (all + more) as u32).min(most);
-        let size = (hold(window.0, 2 * side), hold(window.1, side + north));
+        // The sun is on one side only, whichever.
+        let ray = RAY + 1;
+        let across = side + side.max(ray);
+        let down = (north.max(ray) + south_of).max(north + south_of.max(ray));
+        let hold = |n: u32, more: i32| (n + (2 * GLOW + 4 * GRID + more) as u32).min(most);
+        let size = (hold(window.0, across), hold(window.1, down));
         Self {
             seen,
             lit,

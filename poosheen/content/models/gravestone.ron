@@ -1,37 +1,51 @@
-// A stone with a name worn off, and flowers someone still brings.
+// A stone with a name worn off: round, square, pointed or a cross, some broken, some mossy. To a few somebody still
+// brings flowers.
 (
     front: 0.6,
+    kinds: 12,
+    dials: [("tall", (0.75, 1.2)), ("wide", (0.8, 1.15)), ("moss", (0, 1)), ("lean", (-1, 1))],
+    lets: [
+        ("sort", "who % 4"),
+        ("w", "0.22 * wide"),
+        ("h", "0.22 * tall"),
+        ("broken", "(lot(0, 1) < 0.35) * (sort < 3)"),
+        ("side", "if(lot(0, 2) < 0.5, -1, 1)"),
+    ],
     skins: [
         (ramp: "stone", grain: Some(Rock(0.3))),
         (ramp: "slate"),
         (ramp: "moss"),
         (ramp: "petal-white"),
+        (ramp: "grass"),
+        (ramp: "soot"),
     ],
+    dyes: [(3, ["petal-white", "wilt-red", "wilt-violet"])],
+    local: [2, 4],
     bones: [
-        (name: "tuft", at: (-0.24, 0.16, 0)),
-        (name: "flower", at: (0.2, 0.2, 0)),
+        (name: "stone", at: (0, 0, 0.06), turn: (0, "lean * abs(lean) * 9", 0)),
     ],
     parts: [
-        (skin: 0, shape: Box((0.34, 0.16, 0.05), 0.03), at: (0, 0, 0.05)),
-        (skin: 0, shape: Box((0.25, 0.08, 0.24), 0.03), at: (0, 0, 0.32)),
-        (skin: 0, shape: Drum(r: 0.25, half: 0.08, round: 0.02), at: (0, 0, 0.54), turn: (90, 0, 0), join: Soft(0.01)),
-        (bone: "tuft", skin: 2, shape: Blade(half: 0.045, length: 0.24, thick: 0.03, bend: 0.04)),
-        (bone: "tuft", skin: 2, shape: Blade(half: 0.045, length: 0.2, thick: 0.03, bend: 0.04), at: (0.06, 0.02, 0), turn: (0, 28, 0)),
-        (bone: "tuft", skin: 2, shape: Blade(half: 0.045, length: 0.19, thick: 0.03, bend: 0.04), at: (-0.06, 0.02, 0), turn: (0, -28, 0)),
-        (bone: "flower", skin: 2, shape: Limb(to: (0, 0, 0.16), from_r: 0.018, to_r: 0.018)),
-        (bone: "flower", skin: 3, shape: Ball(0.06), at: (0, 0.02, 0.2)),
+        (skin: 0, shape: Box(("w + 0.09", 0.16, 0.05), 0.03), at: (0, 0, 0.05)),
+        (bone: "stone", skin: 0, when: "sort < 3", shape: Box(("w", 0.08, "h"), 0.025), at: (0, 0, "h")),
+        (bone: "stone", skin: 0, when: "(sort < 1) * (1 - broken)", shape: Drum(r: "w", half: 0.08, round: 0.02), at: (0, 0, "2 * h"), turn: (90, 0, 0), join: Soft(0.01)),
+        (bone: "stone", skin: 0, when: "(sort > 0) * (sort < 2) * (1 - broken)", shape: Box(("w * 0.71", 0.075, "w * 0.71"), 0.015), at: (0, 0, "2 * h"), turn: (0, 45, 0), join: Soft(0.01)),
+        (bone: "stone", skin: 0, when: "(sort > 1) * (sort < 3) * (1 - broken)", shape: Box(("w + 0.035", 0.1, 0.04), 0.015), at: (0, 0, "2 * h + 0.03")),
+        // A cross.
+        (bone: "stone", skin: 0, when: "sort > 2", shape: Box((0.075, 0.07, "h * 1.6"), 0.02), at: (0, 0, "h * 1.6")),
+        (bone: "stone", skin: 0, when: "sort > 2", shape: Box(("w * 0.95", 0.068, 0.07), 0.02), at: (0, 0, "h * 2.2"), join: Soft(0.01)),
+        // Broken off aslant, and what came off lies before it.
+        (bone: "stone", skin: 0, when: "broken", shape: Box((0.5, 0.5, 0.2), 0), at: (0, 0, "2 * h + 0.13"), turn: (0, "side * 21", 0), join: Cut),
+        (skin: 0, when: "broken", shape: Box(("w * 0.6", 0.09, 0.05), 0.025), at: ("side * 0.16", 0.26, 0.05), turn: (0, 0, "side * 25")),
+        (skin: 4, times: "floor(lot(0, 3) * 6)", shape: Blade(half: 0.04, length: "roll(0.12, 0.25, 4)", thick: 0.03, bend: 0.04), at: ("-side * (w + 0.02) + 0.055 * (i - 3)", 0.17, 0), turn: (0, "(i - 3) * 13", 0)),
+        (skin: 4, when: "lot(0, 5) < 0.35", times: 2, shape: Limb(to: (0, 0, "roll(0.1, 0.17, 6)"), from_r: 0.018, to_r: 0.018), at: ("side * 0.18 + 0.1 * (i - 1.5)", 0.22, 0)),
+        (skin: 3, when: "lot(0, 5) < 0.35", times: 2, shape: Ball(0.055), at: ("side * 0.18 + 0.1 * (i - 1.5)", 0.24, "roll(0.1, 0.17, 6) + 0.04")),
     ],
     marks: [
-        (skin: 1, shape: Box((0.03, 0.3, 0.13), 0), at: (0, 0.1, 0.5)),
-        (skin: 1, shape: Box((0.1, 0.3, 0.03), 0), at: (0, 0.1, 0.55)),
-        (skin: 1, shape: Box((0.15, 0.3, 0.014), 0), at: (0, 0.1, 0.27)),
-        (skin: 2, shape: Egg((0.12, 0.2, 0.07)), at: (0.2, 0, 0.76)),
+        (bone: "stone", skin: 1, when: "sort < 3", times: "2 - broken", shape: Box(("w * roll(0.4, 0.68, 7)", 0.3, 0.014), 0), at: (0, 0.1, "h * (0.4 + 0.5 * i)")),
+        (bone: "stone", skin: 1, when: "(sort < 2) * (1 - broken)", shape: Box((0.022, 0.3, 0.085), 0), at: (0, 0.1, "2 * h")),
+        (bone: "stone", skin: 1, when: "(sort < 2) * (1 - broken)", shape: Box((0.07, 0.3, 0.022), 0), at: (0, 0.1, "2 * h + 0.03")),
+        (bone: "stone", skin: 5, when: "lot(0, 8) < 0.4", shape: Box((0.011, 0.3, 0.13), 0), at: ("side * w * 0.55", 0.1, "h * 1.1"), turn: (0, "side * 32", 0)),
+        (bone: "stone", skin: 2, times: "floor(moss * 5)", shape: Egg(("roll(0.06, 0.15, 9)", 0.2, "roll(0.04, 0.1, 10)")), at: ("w * roll(-1, 1, 11)", 0, "h * if(roll(0, 1, 12) < 0.6, roll(1.8, 2.7, 13), roll(0, 0.5, 13))")),
     ],
-    clips: {
-        "idle": (seconds: 2, frames: 8, tracks: [
-            (bone: "tuft", of: Turn, waves: [(amount: (0, 11, 0))]),
-            (bone: "flower", of: Turn, waves: [(amount: (0, 14, 0), phase: 0.2)]),
-        ]),
-    },
     views: 1,
 )

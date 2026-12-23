@@ -1,6 +1,10 @@
 // A leaning palm with nuts under its crown.
 (
     front: 0.5,
+    kinds: 6,
+    dials: [("wide", (0.8, 1.2)), ("high", (0.78, 1.25))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
     skins: [
         (ramp: "bark", grain: Some(Scales(0.16))),
         (ramp: "frond", shine: 0.2, polish: 0.3, grain: Some(Wood(0.05))),

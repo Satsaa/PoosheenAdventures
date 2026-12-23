@@ -1,0 +1,9 @@
+(
+    about: "It rolls when it is tired of a place.",
+    at: [],
+    only: ["dry"],
+    thick: 0.075,
+    stands: (0.5, 7),
+    near: [(Way, 0.5)],
+    of: [("dry-brush", 6), ("aloe", 1.6), ("pebbles", 1.4), ("bones", 0.15)],
+)

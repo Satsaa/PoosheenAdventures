@@ -1,8 +1,9 @@
 //! What must hold for every model there is, whatever it looks like.
 
+use content::model::{Join, Part, Shape};
 use content::{Content, Model};
 use core_::geom::Dir8;
-use pa_art::{Baked, Baker, Baking, Bitmap, Cover, Line, bake_model};
+use pa_art::{Baked, Baker, Baking, Bitmap, Cover, Line, Texel, bake_model};
 use std::sync::LazyLock;
 
 static CONTENT: LazyLock<Content> =
@@ -48,7 +49,7 @@ fn put_together() -> Vec<(String, Model)> {
     held.chain(linked).chain(told).collect()
 }
 
-/// Every model and every form of it.
+/// Every model, the last of its family, which differs from it in all it can, and every form of it.
 fn models() -> Vec<(String, Model)> {
     CONTENT
         .models
@@ -58,7 +59,10 @@ fn models() -> Vec<(String, Model)> {
                 .forms
                 .keys()
                 .map(move |f| (format!("{name} ({f})"), m.formed(f).unwrap()));
-            std::iter::once((name.to_owned(), m.clone())).chain(forms)
+            let last = m.kin.last().map(|k| (format!("{name} (last)"), k.clone()));
+            std::iter::once((name.to_owned(), m.clone()))
+                .chain(last)
+                .chain(forms)
         })
         .chain(put_together())
         .collect()
@@ -172,7 +176,7 @@ fn differing(a: &Bitmap, b: &Bitmap) -> usize {
 }
 
 #[test]
-fn idles_visibly_move_and_drawings_of_a_clip_share_their_room() {
+fn what_moves_does_so_visibly_and_drawings_of_a_clip_share_their_room() {
     for (name, m) in models() {
         for px in SIZES {
             let baked = bake_model(&m, px);
@@ -193,11 +197,45 @@ fn idles_visibly_move_and_drawings_of_a_clip_share_their_room() {
                 if clip == "idle" {
                     let most = strip.iter().map(|b| differing(first, b)).max().unwrap();
                     assert!(
-                        burns || most >= 4,
+                        burns || most >= 4 || m.is_still(),
                         "{name} at {px}, view {view}: idle moves {most} pixels"
                     );
                 }
             }
+        }
+    }
+}
+
+/// What lives, grows, hangs in the wind, runs or burns moves. All else may stand still, and then is one drawing.
+#[test]
+fn what_has_a_reason_to_move_does() {
+    const MOVES: [&str; 3] = ["plant", "windblown", "critter"];
+    for (_, name, t) in CONTENT.things.iter() {
+        let moves = t.actor.is_some() || t.tags.iter().any(|t| MOVES.contains(&t.0.as_str()));
+        for m in t.models.iter().flat_map(|m| CONTENT.models[m.0].family()) {
+            let burns = m.skins.iter().any(content::model::Skin::is_mark);
+            assert!(
+                !moves || burns || !m.is_still(),
+                "{name} has every reason to move, and stands still"
+            );
+            if m.is_still() {
+                let drawn = Baker::new(m, 16).strip("idle", Dir8::S).len();
+                assert_eq!(drawn, 1, "{name} stands still in {drawn} drawings");
+            }
+        }
+    }
+}
+
+/// Those of one family can be told apart.
+#[test]
+fn a_family_is_no_row_of_twins() {
+    for (_, name, m) in CONTENT.models.iter() {
+        let seen: Vec<_> = m
+            .family()
+            .map(|m| Baker::new(m, 32).bake("idle", 0, Dir8::S))
+            .collect();
+        for (i, a) in seen.iter().enumerate() {
+            assert!(!seen[..i].contains(a), "{name}: two are the same");
         }
     }
 }
@@ -356,22 +394,20 @@ fn pixels_know_how_deep_they_are() {
             assert!(t.deep > 0, "{name} has a pixel without end");
         }
     }
-    let stone = &CONTENT.models[CONTENT.models.find("stalagmite").unwrap()];
-    let baker = Baker::new(stone, 32);
-    let mut drops = 0;
-    for frame in 0..10 {
-        let b = baker.bake("idle", frame, Dir8::S);
-        // All above the stone's own tip.
-        let high = b
-            .texels
-            .iter()
-            .filter(|t| t.cover != Cover::None && t.height > 34);
-        for t in high {
-            drops += 1;
-            assert!(t.deep <= 4, "a drop {} pixels deep", t.deep);
-        }
-        let most = b.texels.iter().map(|t| t.deep).max();
-        assert!(most > Some(8), "the stone is only {most:?} deep");
+    // A drop that hangs in the air above something wide.
+    let mut stone = CONTENT.models[CONTENT.models.find("stalagmite").unwrap()].clone();
+    stone.parts.push(Part {
+        shape: Shape::Ball(0.04),
+        at: [0.0, 0.0, 2.0],
+        join: Join::Hard,
+        ..stone.parts[0].clone()
+    });
+    let b = Baker::new(&stone, 32).bake("idle", 0, Dir8::S);
+    let drop = |t: &&Texel| t.cover != Cover::None && t.height > 56;
+    assert!(b.texels.iter().any(|t| drop(&t)), "there is no drop");
+    for t in b.texels.iter().filter(drop) {
+        assert!(t.deep <= 4, "a drop {} pixels deep", t.deep);
     }
-    assert!(drops > 0, "nothing drips");
+    let most = b.texels.iter().map(|t| t.deep).max();
+    assert!(most > Some(8), "the stone is only {most:?} deep");
 }

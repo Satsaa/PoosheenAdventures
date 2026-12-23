@@ -6,6 +6,7 @@
 //! baked. [`preview`] lights a drawing the way the game is meant to look.
 
 mod bake;
+mod depth;
 mod face;
 mod grain;
 mod line;
