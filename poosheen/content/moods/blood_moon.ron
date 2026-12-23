@@ -1,9 +1,11 @@
 (
     name: "Blood moon",
-    about: "The moon hangs low and red, and everything throws a long shadow.",
+    about: "The moon hangs low and red. What it reaches is red, and what it does not is colder than on other nights.",
     over: Event,
     keys: [
-        (at: 0, sun: 0xff4038, sun_power: 0.88, from: 242, up: 24, sky: 0x983060, sky_power: 0.42, rim: 0xff5848, rim_power: 1, lamps: 0.7, haze: 0.4, soak: 0.72, own: 0.32),
+        (at: 0, sun: 0xff4838, sun_power: 0.95, from: 242, up: 26, sky: 0x5848c0, sky_power: 0.40, rim: 0xff5040, rim_power: 1, lamps: 0.8, haze: 0.6, soak: 0.40, own: 0.34, deep: 0.7),
     ],
-    brings: [("ash", 1)],
+    shade: Some((0x3860c8, 0.85)),
+    kindles: 1.2,
+    brings: [("blood-ash", 1), ("blood-motes", 1), ("blood-eyes", 1)],
 )

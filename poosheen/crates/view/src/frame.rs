@@ -221,6 +221,31 @@ pub struct Light {
     pub wet: f32,
     pub white: f32,
     pub rain: f32,
+    /// The color of what this light does not reach, and how far that goes toward it.
+    pub shade: ([f32; 3], f32),
+    /// How much more than usual spills over of what shines by itself.
+    pub kindles: f32,
+    pub veil: Veil,
+}
+
+/// Bands of light that wander over the land. None of them at a power of 0.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Veil {
+    /// From the sharp edge of a band to where it fades.
+    pub colors: [[f32; 3]; 3],
+    pub power: f32,
+    /// Tiles from one to the next, and tiles a second.
+    pub apart: f32,
+    pub wanders: f32,
+}
+
+impl Veil {
+    pub const NONE: Self = Self {
+        colors: [[0.0; 3]; 3],
+        power: 0.0,
+        apart: 1.0,
+        wanders: 0.0,
+    };
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

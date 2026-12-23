@@ -92,6 +92,15 @@ function drawSigns(s) {
     b.style.translate = `${x * by}px ${y * by}px`;
   });
 }
+function drawCountries(s) {
+  list($("countries"), s.map ? s.countries : [], ([lines, x, y]) => {
+    const p = document.createElement("p");
+    p.append(...lines.flatMap((l, i) => (i ? [document.createElement("br"), l] : [l])));
+    const by = canvas.clientWidth / canvas.width;
+    p.style.translate = `calc(${x * by}px - 50%) calc(${y * by}px - 50%)`;
+    return p;
+  });
+}
 function drawPlaces(s) {
   list($("sorts"), [...known.sorts, "area"].map((n) => [n, n === sort]), ([name, on]) => {
     const b = document.createElement("button");
@@ -255,6 +264,7 @@ function show() {
   }
   press("map", s.map);
   drawSigns(s);
+  drawCountries(s);
   $("lands").hidden = !s.map || known.lands.length < 2;
   list($("lands"), known.lands.map(([i, name]) => [i, name, i === s.area]), ([i, name, on]) => {
     const b = document.createElement("button");

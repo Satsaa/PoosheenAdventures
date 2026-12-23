@@ -1,0 +1,2 @@
+(name: "Ash of a star", from: Others, many: 0, life: 3.2, spread: 0.6, moves: (0.15, 0, 0.8), varies: 0.7, gathers: -1.2, strays: (0.15, 0.25),
+ colors: [0xb0a8d8, 0x8880b8, 0x605890], glows: 0.5)

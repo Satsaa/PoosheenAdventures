@@ -1,0 +1,3 @@
+// Wet ground that has been struck.
+(name: "Steam of lightning", from: Others, many: 0, life: 1.1, spread: 0.6, moves: (0.3, 0, 1.4), varies: 0.7, gathers: -1, strays: (0.1, 0.6),
+ colors: [0xe0ecff, 0xa8bce0, 0x7888b0], glows: 0.5)

@@ -12,6 +12,10 @@ struct Light {
     on: vec4<i32>,
     hue: vec4<f32>,       // own, pixels per tile of the gloom or 0, deep, whether under the sky
     soil: vec4<f32>,      // wet, white with snow, rain, pixels per tile
+    shade: vec4<f32>,     // color of what the light does not reach, how far it goes there
+    // Bands of light, see sky.wgsl: power, tiles apart, tiles a second. Last how much more what shines spills over.
+    veil: vec4<f32>,
+    veil_colors: array<vec4<f32>, 3>,
     sea: vec4<f32>,       // pixels between the points of the shore, or 0
 };
 @group(0) @binding(0) var<uniform> l: Light;
@@ -341,7 +345,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
         if what == DAMP || what == WET {
             // The same hollows fill first and dry last.
             let hollow = billow(at / vec2<f32>(26.0, 17.0) + 71.0) * 0.75 + billow(at / vec2<f32>(8.0, 6.0)) * 0.25;
-            let deep_in = hollow - 1.0 + l.soil.x * select(0.58, 0.72, what == WET);
+            let deep_in = hollow - 1.0 + l.soil.x * select(0.38, 0.48, what == WET);
             pool = deep_in > 0.0;
             brim = deep_in < 0.018;
             damp = smoothstep(-0.14, 0.0, deep_in) * smoothstep(0.1, 0.5, l.soil.x);
@@ -451,7 +455,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     }
     var off = 0.0;
     let deep = l.hue.z;
-    if fire + fog > 0.0 || free < 0.99 || deep > 0.0 {
+    if fire + fog > 0.0 || free < 0.99 || deep > 0.0 || l.veil.x > 0.0 {
         off = ragged(world, select(3.0, a.z * 6.0, filled && (k & 64) != 0));
     }
     let lit = stepped(min(fire * 2.0, 1.0), off);
@@ -479,6 +483,24 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             // Shapes are modelled harder than the land behind them.
             light = 0.92 + (light - 0.92) * (1.0 + 0.5 * deep);
         }
+    }
+    // What the light of the hour does not reach has a color of its own.
+    if l.shade.w > 0.0 {
+        let away = max(dark, (1.0 - sunny) * 0.75) * (1.0 - lit) * l.shade.w;
+        tint = mix(tint, l.shade.xyz * max(dot(tint, GRAY), 0.25) / max(dot(l.shade.xyz, GRAY), 0.1), away);
+    }
+    var hung = vec4<f32>(0.0);
+    if l.veil.x > 0.0 {
+        var spot = vec2<f32>(f32(world.x), f32(world.y + z));
+        if mirrors {
+            // Water throws back what hangs over it, drawn long and broken by its waves.
+            spot += vec2<f32>(sin(f32(world.y) * 0.7 + l.air.w * 1.6) * 3.0, 0.0);
+        }
+        hung = veil(spot, off);
+        hung.w *= 1.0 - lit * 0.6;
+        light += hung.w * 0.16 * max(n.z, 0.3);
+        tint += hung.xyz * hung.w * 0.45;
+        sunny = max(sunny, min(hung.w * 1.3, 1.0));
     }
     // What the hour alone does to colors gives way where lamps take over.
     let still = 1.0 - lit * lit * 0.5;
@@ -549,7 +571,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             // Through it one sees the ground, dark with wet.
             let above = stained(sky, tint, l.air.z * still, l.hue.x * still);
             let bottom = stained(in_ramp(max(own - 1.0, 0.0), ramp), tint, l.air.z * still, l.hue.x * still) * 0.8;
-            color = mix(bottom, above, select(0.8, 0.0, brim));
+            color = mix(bottom, above, select(0.65, 0.0, brim));
         } else if l.soil.x > 0.0 && what >= DRY && what != MIRE {
             // Wet ground is darker and deeper in color.
             let wet = mix(vec3<f32>(dot(color, GRAY)), color, 1.25) * 0.72;
@@ -569,6 +591,16 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             }
         } else if thing || what == 0 || what == SPAN {
             color = standing(color, p, z, k, world, tint, still);
+        }
+        if hung.w > 0.0 {
+            // Snow and water show it as it is, other ground only as far as it has anything to show it with.
+            let shows = select(select(0.08, 0.28, snowed > 0.0), 0.20, mirrors);
+            color += hung.xyz * hung.w * shows;
+            shines += hung.xyz * hung.w * shows * 0.35;
+        }
+        if l.soil.x > 0.5 && l.sun.w > 1.0 && dark < 0.5 && (gleam > 0.90 || pool) && what >= DRY {
+            // Lightning runs along everything wet.
+            color = mix(color, l.sun.xyz, 0.35 * l.soil.x);
         }
         // Lamps shine into shadows.
         color *= mix(vec3<f32>(1.0), vec3<f32>(0.50, 0.46, 0.66), dark * (1.0 - lit * 0.8));
@@ -600,7 +632,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
                 hot = in_sea(own + glow, ramp, sea);
             }
             color = mix(color, hot, min(glow * 1.5, 1.0));
-            shines = max(shines, color * min(glow * 1.6, 1.0));
+            shines = max(shines, color * min(glow * 1.6, 1.0)) * (1.0 + l.veil.w);
         }
     }
     color = min(color, vec3<f32>(1.0));

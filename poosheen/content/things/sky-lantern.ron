@@ -1,0 +1,6 @@
+(
+    name: "Sky lantern",
+    about: "Paper, a candle, and a name on the inside where only the light reads it.",
+    tags: ["sky-lantern"],
+    models: [("sky-lantern", 1)],
+)

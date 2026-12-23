@@ -1,6 +1,6 @@
 //! Light and weather: how the world is lit through a day, and the small things that drift in the air.
 
-use crate::{Kind, Ref, Sheds, Wanted};
+use crate::{Kind, Ref, Sheds, Thing, Wanted};
 use serde::Deserialize;
 
 /// A mood of light. One that covers a place is a whole day of looks; an event is laid over it and says
@@ -23,10 +23,68 @@ pub struct Mood {
     /// How much of all that lies open it covers with snow, 0 to 1.
     #[serde(default)]
     pub whitens: f32,
+    /// The color of what its light does not reach, and how far that goes toward it, 0 to 1: blue shadows under a red
+    /// moon.
+    #[serde(default)]
+    pub shade: Option<(u32, f32)>,
+    /// How much more than usual whatever shines by itself spills over: eyes, lamps, embers. 0 is as usual.
+    #[serde(default)]
+    pub kindles: f32,
+    /// Light from above that moves over the land.
+    #[serde(default)]
+    pub veils: Option<Veils>,
+    /// Light that is there for a moment.
+    #[serde(default)]
+    pub flashes: Option<Flashes>,
+}
+
+/// Bands of light that wind over the land, one after the other, and wander. They have a sharp edge to the south and
+/// fade to the north, as curtains do that hang over the land. Water and snow show them best.
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Veils {
+    /// From the sharp edge to where it fades, up to [`Veils::COLORS`] of them.
+    pub colors: Vec<u32>,
+    /// 1 is about as bright as a lamp close by.
+    pub power: f32,
+    /// Tiles from one band to the next.
+    pub apart: f32,
+    /// Tiles a second.
+    pub wanders: f32,
+}
+
+impl Veils {
+    pub const COLORS: usize = 3;
+}
+
+/// Lightning: for a moment the land is lit from one side, with hard shadows. Never more than two beats at a time and
+/// then a pause, as quicker flicker is a danger to some who look.
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Flashes {
+    pub color: u32,
+    /// As that of a sun.
+    pub power: f32,
+    /// Seconds from one to the next, on average.
+    pub every: f32,
+    /// How many of a flash come down, on average, on a square of [`Flashes::FIELD`] tiles a side.
+    #[serde(default)]
+    pub strikes: f32,
+    /// What flies about where one came down, and how many of them.
+    #[serde(default)]
+    pub throws: Vec<(Ref<Particle>, f32)>,
+}
+
+impl Flashes {
+    pub const FIELD: i32 = 32;
+    /// The shortest pause.
+    pub const PAUSE: f32 = 3.0;
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Over {
+    /// The map: what it is seen in, whatever the weather is.
+    Map,
     /// Everything under the open sky.
     Sky,
     /// Everything no sky reaches.
@@ -104,6 +162,29 @@ impl Kind for Mood {
             if !(0.0..=1.0).contains(&v) {
                 out.push("`wets` and `whitens` go from 0 to 1".into());
             }
+        }
+        if self.shade.is_some_and(|s| !(0.0..=1.0).contains(&s.1)) {
+            out.push("`shade` goes from 0 to 1".into());
+        }
+        if self
+            .veils
+            .as_ref()
+            .is_some_and(|v| !(1..=Veils::COLORS).contains(&v.colors.len()) || v.apart < 1.0)
+        {
+            out.push(format!(
+                "`veils` have 1 to {} colors and are a tile apart or more",
+                Veils::COLORS
+            ));
+        }
+        if self
+            .flashes
+            .as_ref()
+            .is_some_and(|f| f.every < Flashes::PAUSE)
+        {
+            out.push(format!(
+                "`flashes` come every {} seconds at most",
+                Flashes::PAUSE
+            ));
         }
         if self.keys.is_empty() {
             out.push("a mood needs at least one key".into());
@@ -190,6 +271,29 @@ pub struct Particle {
     /// Comes only with a mood that brings it.
     #[serde(default)]
     pub brought: bool,
+    /// Lights what is around it. For few and rare ones, as each is a lamp.
+    #[serde(default)]
+    pub light: Option<Shine>,
+    /// What it leaves behind on its way, and how many a second. Those leave nothing themselves.
+    #[serde(default)]
+    pub trails: Vec<(Ref<Particle>, f32)>,
+    /// What comes of it where it meets the ground: how many, and over how many seconds. Its light stays there and
+    /// goes out until its life is over.
+    #[serde(default)]
+    pub lands: Vec<(Ref<Particle>, f32, f32)>,
+    /// A thing that is seen in its place for so much of its life, 0 to 1: a paper lantern, until it is only a star.
+    #[serde(default)]
+    pub carries: Option<(Ref<Thing>, f32)>,
+}
+
+/// The light of a particle.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Shine {
+    pub color: u32,
+    /// Tiles.
+    pub reach: f32,
+    pub power: f32,
 }
 
 #[derive(Deserialize, Debug, Clone, PartialEq)]
@@ -207,6 +311,9 @@ pub enum Origin {
     Things(Wanted),
     /// The foot of falls.
     Falls,
+    /// Only what others leave behind or throw up, see [`Particle::trails`], [`Particle::lands`] and
+    /// [`Flashes::throws`].
+    Others,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -259,6 +366,13 @@ impl Kind for Particle {
         }
         if self.life <= 0.0 || self.many < 0.0 {
             out.push("it needs a life longer than 0 and no fewer than none".into());
+        }
+        // Each of them is a lamp or a picture, and a screen has some five hundred tiles.
+        if self.from == Origin::Air
+            && self.many > 0.02
+            && (self.light.is_some() || self.carries.is_some())
+        {
+            out.push("what lights or carries something in the air must be rarer".into());
         }
     }
 }

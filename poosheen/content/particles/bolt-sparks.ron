@@ -1,0 +1,2 @@
+(name: "Sparks of lightning", from: Others, many: 0, life: 0.9, spread: 0.3, moves: (0, 0, 4.2), varies: 0.9, falls: 9, gathers: -4,
+ colors: [0xffffff, 0xd8f0ff, 0x90c0ff, 0x6078f0, 0x5040a0], glows: 1)

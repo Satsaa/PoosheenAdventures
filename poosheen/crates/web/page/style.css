@@ -78,6 +78,13 @@ header { position: fixed; top: env(safe-area-inset-top); left: env(safe-area-ins
 #signs span { display: none; position: absolute; top: 3px; padding: 0 4px; font-size: 12px; line-height: 18px; white-space: nowrap; color: var(--text); text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 6px #000; }
 #signs [data-side="east"] span { display: block; left: 100%; }
 #signs [data-side="west"] span { display: block; right: 100%; }
+#signs [data-side="north"] span, #signs [data-side="south"] span { display: block; left: 50%; translate: -50% 0; }
+#signs [data-side="north"] span { top: auto; bottom: 100%; }
+#signs [data-side="south"] span { top: 100%; }
+#signs .town span { font-weight: 600; font-size: 13px; color: #fff2d0; }
+#countries { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+#countries p { position: absolute; left: 0; top: 0; margin: 0; text-align: center; white-space: nowrap; font: 600 16px/23px Georgia, "Times New Roman", serif; letter-spacing: .16em; text-indent: .16em; text-transform: uppercase; color: #fff8e4d9; text-shadow: 0 0 3px #1a1430, 0 0 3px #1a1430, 0 1px 8px #1a1430; }
+@media (max-width: 599px) { #countries p { font-size: 11.5px; line-height: 17px; } }
 #signs .here { left: -7px; top: -7px; width: 14px; height: 14px; padding: 0; background: #fff; border: 3px solid #100e1e; border-radius: 50%; }
 #lands { position: fixed; top: calc(56px + env(safe-area-inset-top)); left: 8px; right: 8px; width: fit-content; max-width: calc(100vw - 16px); display: flex; overflow-x: auto; background: var(--back); border-radius: 10px; }
 #lands button { flex: none; height: 40px; padding: 0 12px; }

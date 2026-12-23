@@ -1,14 +1,14 @@
 //! The tale on its stage: what is to be seen of it where and when, for a viewer that knows only [`pact::stage`].
 
-use crate::calendar::{Scope, Story, day};
+use crate::calendar::{Scope, Story, day, place_weight};
 use crate::facts::{PlaceId, Spot};
 use crate::notes::{Notes, guest};
 use crate::path::{Leg, Paths};
 use crate::real::countries;
 use crate::wild::{Company, Guest, Wild};
 use crate::{Happening, Now, Shows, Tale, wet};
-use content::tale::{Change, Phase, SEASON, Season};
-use content::{Content, Mood, Ref};
+use content::tale::{Change, Goes, Phase, SEASON, Season};
+use content::{Content, Mood, Ref, Role};
 use core_::wire::read;
 use core_::{Dir8, Placed, Point, Tile, World};
 use pact::stage::{Act, Actor, Clock, Event, Person, Pose, Stage, Time, Walk};
@@ -329,6 +329,48 @@ impl Play {
         made
     }
 
+    /// What events hang on the doors of houses.
+    fn doors(&self, now: &Now, area: u32, out: &mut Vec<Actor>) {
+        let all = self.tale.changes(now).filter_map(|(h, c)| match c {
+            Change::Doors { what, share } => Some((h, what, *share)),
+            _ => None,
+        });
+        let things = &self.tale.content.things;
+        for (n, (h, what, share)) in all.enumerate() {
+            let fits = things
+                .iter()
+                .filter(|t| t.2.tags.iter().any(|t| t.0 == what.0));
+            let fits: Vec<u16> = fits.map(|t| t.0.index).collect();
+            let houses = self.world.areas[area as usize].buildings.iter();
+            for (i, b) in houses.enumerate().filter(|(_, b)| b.ruin == 0) {
+                for (k, (x, y)) in b.doors.iter().enumerate() {
+                    let at = Point::new(b.at.x + i32::from(*x), b.at.y + i32::from(*y));
+                    let mut own = Rng::new(h.seed).fork("doors").nth(n as u64).at(at.x, at.y);
+                    if !own.chance(f64::from(share)) || self.felt(h.scope, area, at) < 0.5 {
+                        continue;
+                    }
+                    let Some(thing) = own.pick(&fits) else {
+                        continue;
+                    };
+                    out.push(Actor {
+                        id: 5 << 32 | (n as u64) << 28 | (i as u64) << 4 | k as u64 & 15,
+                        placed: Placed {
+                            thing: *thing,
+                            at,
+                            level: b.level,
+                            facing: Dir8::S,
+                            span: (1, 1),
+                            seed: own.next_u64(),
+                            role: None,
+                        },
+                        asleep: false,
+                        walk: None,
+                    });
+                }
+            }
+        }
+    }
+
     /// The tiles under water.
     fn flood(&self, now: &Now) -> Wet {
         let mut key: Vec<(u8, u32)> = Vec::new();
@@ -358,7 +400,67 @@ impl Play {
         wet
     }
 
-    /// Where to look when an event comes: at a flood, else at the first place of its country.
+    /// Where most of what an event brings is to be seen among some places, if it is anywhere.
+    fn busiest(&self, h: &Happening, of: &dyn Fn(PlaceId) -> bool) -> Option<Point> {
+        let (facts, content) = (&self.tale.facts, self.tale.content);
+        // As many as gather there, and only the first place of a town that suits, as it is where all go.
+        let gather = |p: PlaceId, words: &[content::Wanted]| {
+            let suits = |q: PlaceId| {
+                let place = &facts.places[q as usize];
+                let has = words.iter().any(|w| facts.has(content, q, &w.0));
+                has && place.beds == 0 && !place.spots.is_empty()
+            };
+            let town = facts.top(p);
+            let mut all = 0..facts.places.len() as u32;
+            if !suits(p) || all.find(|q| facts.top(*q) == town && suits(*q)) != Some(p) {
+                return 0.0;
+            }
+            let people = self.tale.people.iter();
+            let people = people.filter(|q| facts.top(q.home) == town).count();
+            people.min(facts.places[p as usize].spots.len()) as f32
+        };
+        let mut found: BTreeMap<PlaceId, f32> = BTreeMap::new();
+        for p in (0..facts.places.len() as u32).filter(|p| of(*p)) {
+            let place = &facts.places[p as usize];
+            if place.spots.iter().chain(&place.free).any(|s| s.area != 0) {
+                continue;
+            }
+            for c in &content.events[h.event].changes {
+                let much = match c {
+                    Change::Folk {
+                        goes: Goes::To(words),
+                        ..
+                    } => gather(p, words),
+                    Change::Appear { many, at, .. } | Change::Shows { many, at, .. } => {
+                        let room = place.free.len() as f32;
+                        (many * place_weight(at, facts, content, p) as f32).min(room)
+                    }
+                    _ => 0.0,
+                };
+                *found.entry(p).or_default() += much;
+            }
+        }
+        let start = self.world.start;
+        let near = |p: PlaceId| {
+            let at = facts.places[p as usize].at;
+            -libm::hypot(f64::from(at.x - start.x), f64::from(at.y - start.y))
+        };
+        let best = found.into_iter().filter(|f| f.1 > 0.5);
+        let best = best.max_by(|a, b| a.1.total_cmp(&b.1).then(near(a.0).total_cmp(&near(b.0))));
+        best.map(|(p, _)| {
+            // In the middle of those who stand there.
+            let place = &facts.places[p as usize];
+            let many = place.spots.len() as i32;
+            let sum = |of: &dyn Fn(Point) -> i32| place.spots.iter().map(|s| of(s.at)).sum::<i32>();
+            if many == 0 {
+                place.at
+            } else {
+                Point::new(sum(&|p| p.x) / many, sum(&|p| p.y) / many)
+            }
+        })
+    }
+
+    /// Where to look when an event comes: at a flood, where most of it is seen, else at the first place of its country.
     fn sight(&self, h: &Happening) -> Point {
         let facts = &self.tale.facts;
         let first = |of: &dyn Fn(PlaceId) -> bool| {
@@ -368,7 +470,10 @@ impl Play {
         let changes = &self.tale.content.events[h.event].changes;
         let r = match h.scope {
             Scope::Place(p) => return facts.places[facts.top(p) as usize].at,
-            Scope::World => return self.world.start,
+            Scope::World => {
+                let busiest = self.busiest(h, &|_| true);
+                return busiest.unwrap_or(self.world.start);
+            }
             Scope::Region(r) => r,
         };
         let here = |p: PlaceId| facts.places[p as usize].region == r;
@@ -382,6 +487,9 @@ impl Play {
             let near = wet.iter().map(|w| w.0);
             let near = near.min_by_key(|p| (p.x - by.x).pow(2) + (p.y - by.y).pow(2));
             return near.unwrap_or(by);
+        }
+        if let Some(at) = self.busiest(h, &here) {
+            return at;
         }
         let label = || {
             let (_, tops) = countries(&self.world.areas[0]);
@@ -511,6 +619,7 @@ impl Stage for Play {
                 walk: None,
             });
         }
+        self.doors(&now, area, &mut out.actors);
         if area == 0 {
             out.ground = self.flood(&now);
         }
