@@ -1,0 +1,34 @@
+// The bolted gate in a wall that looks any way but at the viewer, seen from above.
+(
+    skins: [
+        (ramp: "timber", grain: Some(Planks(0.2))),
+        (ramp: "iron", shine: 0.7, polish: 0.4),
+        (ramp: "gold", shine: 0.8, polish: 0.5),
+    ],
+    bones: [
+        (name: "door", at: (0, 0, 0)),
+        (name: "bolt", parent: Some("door"), at: (0, 0.06, 0.12)),
+    ],
+    parts: [
+        (bone: "door", skin: 0, shape: Box((0.33, 0.36, 0.025), 0.01), at: (0, 0.06, 0.05)),
+        (bone: "door", skin: 1, shape: Box((0.34, 0.035, 0.035), 0.01), at: (0, -0.18, 0.06)),
+        (bone: "door", skin: 1, shape: Box((0.34, 0.035, 0.035), 0.01), at: (0, 0.32, 0.06)),
+        (bone: "bolt", skin: 2, shape: Box((0.26, 0.05, 0.03), 0.02)),
+        (bone: "bolt", skin: 2, shape: Ball(0.06), at: (-0.1, 0.06, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 1.6, frames: 8, tracks: [
+            (bone: "bolt", of: Move, waves: [(amount: (0.035, 0, 0))]),
+        ]),
+        "open": (seconds: 0.8, frames: 8, once: true, tracks: [
+            (bone: "bolt", of: Move, keys: [(0, (0, 0, 0)), (0.35, (0.2, 0, 0))]),
+            (bone: "door", of: Swell, keys: [(0.4, (0, 0, 0)), (1, (-1, -1, -1))]),
+            (bone: "bolt", of: Swell, keys: [(0.4, (0, 0, 0)), (1, (-1, -1, -1))]),
+        ]),
+        "opened": (seconds: 1.6, frames: 2, tracks: [
+            (bone: "door", of: Swell, keys: [(0, (-1, -1, -1))]),
+            (bone: "bolt", of: Swell, keys: [(0, (-1, -1, -1))]),
+        ]),
+    },
+    states: {"set": (enters: Some("open"), stays: Some("opened"))},
+)

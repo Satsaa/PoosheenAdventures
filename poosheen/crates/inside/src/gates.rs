@@ -2,7 +2,7 @@
 //! the right ability, or a change of the whole place, gets one over.
 
 use crate::cast::asks;
-use crate::make::{Hole, NOBODY, Plane, Work, open_way, stands_in_passage, state_thing};
+use crate::make::{Hole, NOBODY, Plane, Work, open_way, state_thing};
 use crate::scheme::{crossings, stoppers};
 use content::{Ability, Built, Effect, Move, Reach, Ref, Stands, Thing};
 use core_::{Cell, Dir8, Form, Point, Rng, Tile};
@@ -143,99 +143,92 @@ pub fn bar_all(w: &mut Work) {
             // Nothing here can carry it, so the way stays open. The plan is put in order afterwards.
             w.plan.change_edge(e, |p| p.bar = Bar::Open);
         }
-        // A hidden way is not to be seen.
-        if let (Some(i), false) = (i, path.secret) {
+        if let Some(i) = i {
             let open = path.bar == Bar::Open && !path.sight && !path.drop;
             frames(w, i, done && !open, &mut rng);
         }
     }
 }
 
-/// The tiles across a passage where something in it goes: on the wall that faces the viewer when there is
-/// one, else on the side one comes from.
-fn across(h: &Hole, grown: bool) -> (Vec<Point>, Dir8) {
-    let last = h.rows.len() - 1;
-    let k = match h.dir {
-        _ if grown => last / 2,
-        Dir8::N => 0,
-        Dir8::S => last,
-        _ => 0,
-    };
-    (h.rows[k].clone(), h.dir.opposite())
-}
-
-/// Puts one thing in the middle of a passage and narrows the rest.
-fn plug(w: &mut Work, i: usize, t: Ref<Thing>, role: Option<u32>, rng: &mut Rng) -> u32 {
-    let grown = w.place.build == Built::Cavern;
-    let (tiles, facing) = across(&w.holes[i], grown);
+/// Sets a thing into a way: at both ends, so that it is seen from both rooms, or across the middle of one that is open,
+/// where pillars narrow what it leaves free. Gives the numbers of all that were set.
+fn hang(w: &mut Work, i: usize, t: Ref<Thing>, role: Option<u32>, rng: &mut Rng) -> Vec<u32> {
     let k = w.holes[i].plane;
-    let size = i32::from(w.content.things[t].size.0);
-    if size as usize == tiles.len() && size > 1 {
-        return w.planes[k].put(w.content, t, tiles[0], facing, rng.next_u64(), role);
-    }
-    let middle = tiles[(tiles.len() - 1) / 2];
-    for p in tiles.iter().filter(|p| **p != middle) {
-        let pillar = w.choose(&w.theme.pillars, rng);
-        if let Some(s) = pillar {
-            w.planes[k].put(w.content, s, *p, Dir8::S, rng.next_u64(), None);
+    let size = usize::from(w.content.things[t].size.0);
+    if !w.holes[i].open && size == 1 {
+        // A door of one tile leaves the wall beside it whole.
+        for r in &mut w.holes[i].rows {
+            r.truncate(1);
         }
-        w.planes[k].block(*p);
     }
-    w.planes[k].put(w.content, t, middle, facing, rng.next_u64(), role)
+    let seed = rng.next_u64();
+    let mut out = Vec::new();
+    for (tiles, facing) in w.holes[i].seats() {
+        let at = if size == tiles.len() {
+            tiles[0]
+        } else {
+            tiles[(tiles.len() - 1) / 2]
+        };
+        for p in tiles.iter().filter(|p| size == 1 && **p != at) {
+            if let Some(s) = w.choose(&w.theme.pillars, rng) {
+                w.planes[k].put(w.content, s, *p, Dir8::S, rng.next_u64(), None);
+            }
+            w.planes[k].block(*p);
+        }
+        out.push(w.planes[k].put(w.content, t, at, facing, seed, role));
+    }
+    out
 }
 
 fn fill(w: &mut Work, i: usize, tag: &str, rng: &mut Rng) -> bool {
-    let Some(t) = w.tagged(tag, rng) else {
-        return false;
-    };
-    let grown = w.place.build == Built::Cavern;
-    let (tiles, facing) = across(&w.holes[i], grown);
-    let k = w.holes[i].plane;
-    for p in tiles {
-        w.planes[k].put(w.content, t, p, facing, rng.next_u64(), None);
+    let t = w.tagged(tag, rng);
+    if let Some(t) = t {
+        hang(w, i, t, None, rng);
     }
-    true
+    t.is_some()
 }
 
-/// Frames a way through a wall at both ends, so that each room sees a door: also where nothing bars it, and at the
-/// end away from what does. `barred` says that one end has something in it already.
+/// Sets something that waits for a signal into a way.
+fn hang_on(w: &mut Work, i: usize, t: Ref<Thing>, signal: u32, rng: &mut Rng) {
+    let k = w.holes[i].plane;
+    for n in hang(w, i, t, Some(signal), rng) {
+        w.hear(signal, k, n);
+    }
+}
+
+/// The doorway on a wall. A great one is for ways that nothing bars.
+pub fn frame(w: &Work, great: bool, rng: &mut Rng) -> Option<Ref<Thing>> {
+    let fits: Vec<_> = w
+        .content
+        .things
+        .iter()
+        .filter(|(_, _, t)| {
+            let has = |tag: &str| t.tags.iter().any(|x| x.0 == tag);
+            t.size == (1, 1) && has("archway") && (great || !has("great"))
+        })
+        .map(|(r, _, _)| (r, 1.0))
+        .collect();
+    w.choose(&fits, rng)
+}
+
+/// Shows a way through a wall at both ends, the same from either room. What bars it stands in the doorway, unless it is
+/// a door itself.
 fn frames(w: &mut Work, i: usize, barred: bool, rng: &mut Rng) {
     let h = &w.holes[i];
-    if w.place.build == Built::Cavern || h.rows[0].len() != 1 {
+    let things = &w.planes[h.plane].area.things;
+    let set = |p: &Point| {
+        let on = |t: &&core_::Placed| {
+            (t.at.x..t.at.x + i32::from(t.span.0)).contains(&p.x) && t.at.y == p.y
+        };
+        let mut here = things.iter().filter(on);
+        here.any(|t| w.content.things[Ref::new(t.thing)].stands == Stands::Wall)
+    };
+    if h.open || h.rows[0].iter().all(set) {
         return;
     }
-    let tag = if matches!(h.dir, Dir8::N | Dir8::S) {
-        "archway"
-    } else {
-        "side-archway"
-    };
-    let near = across(h, false).0[0];
-    let mut ends = vec![h.rows[0][0], h.rows[h.rows.len() - 1][0]];
-    if h.rows.len() < 3 {
-        // The walls of a home are thin, and one frame fills them.
-        ends = vec![near];
-    }
-    if barred {
-        ends.retain(|p| *p != near);
-    }
-    let k = h.plane;
-    let front = h.rows.iter().map(|r| r[0].y).max();
-    for at in ends {
-        // A great gate belongs where its front is seen, and one is enough for a way.
-        let great = !barred && Some(at.y) == front;
-        let fits: Vec<_> = w
-            .content
-            .things
-            .iter()
-            .filter(|(_, _, t)| {
-                let has = |tag: &str| t.tags.iter().any(|x| x.0 == tag);
-                t.size == (1, 1) && has(tag) && (great || !has("great"))
-            })
-            .map(|(r, _, _)| (r, 1.0))
-            .collect();
-        if let Some(t) = w.choose(&fits, rng) {
-            w.planes[k].put(w.content, t, at, Dir8::S, rng.next_u64(), None);
-        }
+    let great = !barred && w.place.build != Built::Cavern && matches!(h.dir, Dir8::N | Dir8::S);
+    if let Some(t) = frame(w, great, rng) {
+        hang(w, i, t, None, rng);
     }
 }
 
@@ -252,9 +245,16 @@ fn hearing(w: &Work) -> Vec<(Ref<Thing>, f32)> {
         .collect()
 }
 
-fn stopper(w: &Work, bar: &Bar, dir: Dir8, wide: usize, rng: &mut Rng) -> Option<Ref<Thing>> {
+fn stopper(w: &Work, bar: &Bar, h: &Hole, rng: &mut Rng) -> Option<Ref<Thing>> {
+    let wide = if h.open { 1 } else { h.rows[0].len() };
+    // Doors are for walls, and one there is to be seen from all sides.
+    let stands = |t: &Thing| match t.stands {
+        Stands::Floor => true,
+        Stands::Wall => !h.open && t.aside.is_some(),
+        _ => false,
+    };
     let fits: Vec<(Ref<Thing>, f32)> = stoppers(w.content, |_| true)
-        .filter(|(_, t)| asks(t.gate.as_ref(), bar) && stands_in_passage(t, dir))
+        .filter(|(_, t)| asks(t.gate.as_ref(), bar) && stands(t))
         .filter(|(_, t)| t.size.1 == 1 && usize::from(t.size.0) <= wide)
         // What fills the way is best, and a real door looks better than a block.
         .map(|(r, t)| {
@@ -270,8 +270,6 @@ fn stopper(w: &Work, bar: &Bar, dir: Dir8, wide: usize, rng: &mut Rng) -> Option
 }
 
 fn shut(w: &mut Work, i: usize, bar: &Bar, rng: &mut Rng) -> bool {
-    let (dir, wide) = (w.holes[i].dir, w.holes[i].rows[0].len());
-    let grown = w.place.build == Built::Cavern;
     match bar {
         Bar::Signal(s) => {
             if *s < w.scheme_states
@@ -282,16 +280,7 @@ fn shut(w: &mut Work, i: usize, bar: &Bar, rng: &mut Rng) -> bool {
             let Some(t) = w.choose(&hearing(w), rng) else {
                 return false;
             };
-            let (tiles, k) = (across(&w.holes[i], grown).0, w.holes[i].plane);
-            if grown || tiles.len() == 1 {
-                let n = plug(w, i, t, Some(*s), rng);
-                w.hear(*s, k, n);
-            } else {
-                for p in tiles {
-                    let n = w.planes[k].put(w.content, t, p, dir, rng.next_u64(), Some(*s));
-                    w.hear(*s, k, n);
-                }
-            }
+            hang_on(w, i, t, *s, rng);
             true
         }
         Bar::Can(a) => {
@@ -302,23 +291,19 @@ fn shut(w: &mut Work, i: usize, bar: &Bar, rng: &mut Rng) -> bool {
             {
                 return true;
             }
-            match stopper(w, bar, dir, 1, rng) {
-                Some(t) => {
-                    plug(w, i, t, None, rng);
-                    true
-                }
-                None => false,
-            }
+            bolt(w, i, bar, rng)
         }
-        Bar::Spend(_) => match stopper(w, bar, dir, wide, rng) {
-            Some(t) => {
-                plug(w, i, t, None, rng);
-                true
-            }
-            None => false,
-        },
+        Bar::Spend(_) => bolt(w, i, bar, rng),
         _ => false,
     }
+}
+
+fn bolt(w: &mut Work, i: usize, bar: &Bar, rng: &mut Rng) -> bool {
+    let t = stopper(w, bar, &w.holes[i], rng);
+    if let Some(t) = t {
+        hang(w, i, t, None, rng);
+    }
+    t.is_some()
 }
 
 /// The same for stairs, whose one door has one tile before it.
@@ -423,8 +408,7 @@ fn change(w: &mut Work, i: usize, t: Ref<Thing>, signal: u32, rng: &mut Rng) -> 
     let thing = &w.content.things[t];
     let k = w.holes[i].plane;
     if opens(thing) {
-        let n = plug(w, i, t, Some(signal), rng);
-        w.hear(signal, k, n);
+        hang_on(w, i, t, signal, rng);
         return true;
     }
     let does = thing.mechanism.iter().flat_map(|m| &m.does);

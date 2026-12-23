@@ -3,6 +3,7 @@
 //! stands between two patches a way with what it asks for, and the solver says what is wrong.
 
 use crate::Threshold;
+use crate::laws;
 use crate::make::Work;
 use content::{Ability, Effect, Need, Ref, Uses};
 use core_::{Dir8, Form, Point, Tile};
@@ -203,7 +204,7 @@ pub fn check(w: &Work, doors: &[Threshold]) -> (Verdict, BTreeSet<NodeId>) {
                     one_way = true;
                 }
             }
-            shut |= h.rows.iter().any(|row| blocked(w, k, row));
+            shut |= h.seats().iter().any(|(row, _)| blocked(w, k, row));
             if !shut {
                 asked(&mut problem, a, b, need, !one_way, name);
             }
@@ -520,6 +521,21 @@ pub fn check(w: &Work, doors: &[Threshold]) -> (Verdict, BTreeSet<NodeId>) {
             }
         }
     }
+    // No room is to blame for these: they hold by the way walls are made, or not at all.
+    for (k, plane) in w.planes.iter().enumerate() {
+        let on = |t: String| format!("on floor {k}, {t}");
+        troubles.extend(laws::walls(&plane.area).into_iter().map(on));
+        for h in w.holes.iter().filter(|h| h.plane == k && !h.open) {
+            let last = &h.rows[h.rows.len() - 1];
+            for (a, b) in h.rows[0].iter().zip(last) {
+                troubles.extend(
+                    laws::doors(&plane.area, content, [*a, *b], h.dir)
+                        .into_iter()
+                        .map(on),
+                );
+            }
+        }
+    }
     troubles.sort();
     troubles.dedup();
     (
@@ -572,7 +588,7 @@ fn blocked(w: &Work, k: usize, row: &[Point]) -> bool {
                 || crate::gates::opens(thing)
                 || thing.tags.iter().any(|x| x.0 == "one-way"))
     });
-    !opens && row.iter().all(|p| !plane.walk(*p))
+    !opens && row.iter().all(|p| plane.solid[plane.area.index(*p)])
 }
 
 /// Whether a tile has a gap beside it, from where one could set off.

@@ -274,7 +274,7 @@ impl Puzzle {
     }
 
     /// Writes ground and parts into an area. `make` turns ground of the puzzle into a cell of the area. The
-    /// level of a ledge, and level and face of the walls around it, are set here.
+    /// level of a ledge and the walls around it are set here.
     pub fn apply(&self, area: &mut Area, corner: Point, seed: u64, make: impl Fn(Ground) -> Cell) {
         let place = |p: Point| Point::new(p.x + corner.x, p.y + corner.y);
         let area_level = area
@@ -299,39 +299,21 @@ impl Puzzle {
                     Some(Form::Liquid { .. }) => Ground::Liquid,
                     _ => Ground::Wall,
                 };
-                // What rises beside a ledge rises from it.
-                let beside = |g| {
-                    Dir8::ALL
-                        .into_iter()
-                        .filter(move |d| self.room.at(p.step(*d)) == g)
-                };
-                let old = if new == Ground::Wall && beside(Ground::Ledge).next().is_some() {
-                    let low = |d| self.room.at(p.step(d)) == Ground::Floor;
-                    if !Dir8::CARDINAL.into_iter().any(low) {
-                        for c in &mut t.cells {
-                            c.level = area_level + 1;
-                        }
-                    }
-                    new
-                } else {
-                    old
-                };
                 if old != new && !self.room.cut.has(spot(p)) {
                     let mut cell = make(new);
                     if new == Ground::Ledge {
                         cell.level = area_level + 1;
                     }
-                    if new == Ground::Cliff {
-                        // It looks away from the ledge, at corners from both of its sides.
+                    *t = if new == Ground::Cliff {
+                        cell.level = area_level;
                         let up = Dir8::CARDINAL.into_iter().chain(Dir8::ALL);
                         let up = up
                             .into_iter()
                             .find(|d| self.room.at(p.step(*d)) == Ground::Ledge);
-                        let face = up.unwrap_or(Dir8::N).opposite();
-                        cell.form = Form::Wall { face, row: 0 };
-                        cell.level = area_level;
-                    }
-                    *t = Tile::all(cell);
+                        Tile::rising(up.unwrap_or(Dir8::N), cell)
+                    } else {
+                        Tile::all(cell)
+                    };
                 }
             }
         }

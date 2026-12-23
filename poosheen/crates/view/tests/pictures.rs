@@ -813,7 +813,7 @@ fn one_thing_is_many_and_each_country_has_its_own() {
             role: None,
         };
         let home = home.and_then(|h| content.biomes.find(h));
-        let body = things.body_in(&placed, &[], home, Vec::new(), &[], "idle");
+        let body = things.body_in(&placed, false, &[], home, Vec::new(), &[], "idle");
         let body = body.expect("a rock");
         let Fetch::Ready(strip) = things.strip(body.strip) else {
             panic!("no picture")

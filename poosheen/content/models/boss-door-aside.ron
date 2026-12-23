@@ -1,0 +1,40 @@
+// The boss door from behind and above: its lintel lies on the edge of the wall, and the face looks up.
+(
+    skins: [
+        (ramp: "slate", shine: 0.4, polish: 0.4, grain: Some(Rock(0.4))),
+        (ramp: "gold", shine: 0.9, polish: 0.5),
+        (ramp: "soot"),
+        (ramp: "petal-red", glow: 1),
+        (ramp: "stone", grain: Some(Rock(0.3))),
+    ],
+    bones: [
+        (name: "door", at: (0, 0, 0)),
+        (name: "eyes", parent: Some("door"), at: (0, 0.02, 0.19)),
+    ],
+    parts: [
+        (skin: 2, shape: Box((0.84, 0.42, 0.012), 0), at: (0, 0.06, 0.01)),
+        (skin: 4, shape: Box((0.09, 0.44, 0.06), 0.02), at: (0.91, 0.06, 0.06), mirror: true),
+        (skin: 4, shape: Box((1.0, 0.1, 0.09), 0.03), at: (0, -0.4, 0.09)),
+        (bone: "door", skin: 0, shape: Box((0.8, 0.36, 0.03), 0.01), at: (0, 0.06, 0.05)),
+        (bone: "door", skin: 1, shape: Box((0.8, 0.03, 0.035), 0.01), at: (0, 0.36, 0.06)),
+        (bone: "door", skin: 1, shape: Box((0.8, 0.03, 0.035), 0.01), at: (0, -0.22, 0.06)),
+        (bone: "door", skin: 1, shape: Box((0.035, 0.36, 0.04), 0.01), at: (0.72, 0.06, 0.06), mirror: true),
+        (bone: "door", skin: 1, shape: Egg((0.32, 0.23, 0.08)), at: (0, 0.05, 0.1)),
+        (bone: "door", skin: 1, shape: Limb(to: (0.24, -0.1, 0), from_r: 0.07, to_r: 0.02), at: (0.26, -0.03, 0.1), mirror: true),
+        (bone: "eyes", skin: 3, shape: Egg((0.06, 0.045, 0.02)), at: (0.13, 0, 0), mirror: true),
+    ],
+    clips: {
+        "idle": (seconds: 3.2, frames: 16, tracks: [
+            (bone: "eyes", of: Move, keys: [(0.1, (0, 0, 0)), (0.2, (0.05, 0, 0)), (0.4, (0.05, 0, 0)), (0.5, (-0.05, 0, 0)), (0.7, (-0.05, 0, 0)), (0.8, (0, 0, 0))]),
+        ]),
+        "open": (seconds: 1.4, frames: 12, once: true, tracks: [
+            (bone: "door", of: Swell, keys: [(0.2, (0, 0, 0)), (1, (-1, -1, -1))]),
+            (bone: "eyes", of: Swell, keys: [(0, (0.6, 0.6, 0.6)), (0.3, (-1, -1, -1))]),
+        ]),
+        "opened": (seconds: 2, frames: 2, tracks: [
+            (bone: "door", of: Swell, keys: [(0, (-1, -1, -1))]),
+            (bone: "eyes", of: Swell, keys: [(0, (-1, -1, -1))]),
+        ]),
+    },
+    states: {"set": (enters: Some("open"), stays: Some("opened"))},
+)

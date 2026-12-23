@@ -3,5 +3,6 @@
     about: "Whatever wall it belonged to has gone ahead without it.",
     tags: ["archway", "stone"],
     models: [("archway", 1)],
+    aside: Some("archway-aside"),
     stands: Wall,
 )

@@ -137,8 +137,9 @@ that `shows` items (shop stand, rack, table) has bones they lie on. See all with
   crest corner, on tile sides or diagonals. A wall never just stops, except at the map's edge. Tiers
   nest; walls of two tiers may touch (double, triple cliffs) but never overlap. A summit or basin has at least
   one whole flat tile. Doors and stairs sit *on* wall tiles. Grass and a tundra wall can share a tile.
-- `Built` areas: walls one deep whichever way they face, square corners allowed and usual. `Cave` areas:
-  walls two deep all around, turning walls join from the middle.
+- Indoors (`Built` and `Cave`) walls are one tile deep per tier whichever way they face. In `Built` areas
+  square corners are allowed and usual. All else is as on the land: a wall runs on until it closes, and a wall
+  of one tier never goes on as one of the next. What rises or sinks within a room has a flat tile all around it.
 - Rivers are directed lines, from springs or lakes, level or downhill only, joining and sometimes
   forking, to a lake or the sea. Width is whole tiles and grows with the square root of the water
   carried. They keep their width through a fall. A fall starts at the upper ground's tiles, has one
@@ -166,6 +167,9 @@ that `shows` items (shop stand, rack, table) has bones they lie on. See all with
 - Dungeons are reached after a hurdle and lead somewhere or hold something. They may have several
   entrances and join places. Rooms sit close together, chambers share one base height. Dark rooms
   cluster, and only their inside is dark. Room names are not shown.
+- Between two rooms lie wall, rock, wall; in homes the two walls touch. A way through is a pair of doors, one
+  *on* each wall, looking into its room, of the same sort, shut and opened as one. The wall runs on under them. Only
+  hollows of a cave that nothing bars may go over into each other as open ground, with walls along both sides.
 - Towns grow from streets and lots, not from templates: rectangles, L and symmetric plans, diagonals now and
   then, own materials and habits per town, tendencies shared by region. Not limited by cliffs.
 - Beyond the edge of a room or island, walls continue down into the dark; floating ground shows its

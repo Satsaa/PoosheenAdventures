@@ -1,6 +1,7 @@
 //! What one does in a room for what lies there: a puzzle on its real tiles, a fight, or just finding it.
 
 use crate::ground;
+use crate::laws::whole_wall;
 use crate::make::{Chamber, NOBODY, Work, nook, state_thing};
 use crate::{Riddle, Slot, Treasure};
 use content::{Built, Effect, Holds, Ref, Role, Thing, Trigger, Uses};
@@ -294,7 +295,10 @@ fn alone(w: &Work, c: &Chamber, door: Option<Point>, taken: &[Point]) -> (Area, 
             let own = c.has(q);
             let t = if own && (from.solid[from.area.index(q)] || taken.contains(&q)) {
                 Tile::all(wall)
-            } else if own || Some(q) == door {
+            } else if Some(q) == door {
+                // One gets onto it, as nobody does onto the wall it is set on.
+                Tile::all(w.ground())
+            } else if own {
                 from.area.tile(q).copied().unwrap_or(Tile::all(wall))
             } else {
                 Tile::all(wall)
@@ -466,27 +470,6 @@ fn write(w: &mut Work, n: NodeId, p: Puzzle, corner: Point, rng: &mut Rng) {
             }
         }
     }
-    // The wall of the room beside a ledge rises from it, not from the floor below.
-    for (y, x) in (0..p.room.h).flat_map(|y| (0..p.room.w).map(move |x| (y, x))) {
-        let l = Point::new(x, y);
-        let beside = |g| Dir8::ALL.into_iter().any(|d| p.room.at(l.step(d)) == g);
-        let low = || {
-            Dir8::CARDINAL
-                .into_iter()
-                .any(|d| p.room.at(l.step(d)) == Ground::Floor)
-        };
-        if p.room.at(l) == Ground::Wall
-            && beside(Ground::Ledge)
-            && !low()
-            && let Some(t) = w.planes[k].area.tile_mut(own(l))
-        {
-            for c in &mut t.cells {
-                if matches!(c.form, Form::Wall { .. }) {
-                    c.level = 1;
-                }
-            }
-        }
-    }
     slivers(w, n);
     for part in &p.parts {
         let (mut lo, mut hi) = (part.at, part.at);
@@ -500,17 +483,20 @@ fn write(w: &mut Work, n: NodeId, p: Puzzle, corner: Point, rng: &mut Rng) {
             .map(|h| h.0)
             .or(part.tells)
             .map(|s| first + u32::from(s));
-        let i = w.planes[k].span(
-            w.content,
-            part.thing,
-            own(lo),
-            part.facing,
-            span,
-            rng.next_u64(),
-            role,
-        );
-        if let Some((s, _)) = part.hears {
-            w.hear(first + u32::from(s), k, i);
+        // What shuts a door shuts it at both ends.
+        let doors = w.holes.iter().filter(|h| h.plane == k);
+        let other = doors.into_iter().find_map(|h| h.counterpart(own(lo)));
+        let mut at = vec![(own(lo), part.facing)];
+        if let (Some(q), Some(out)) = (other, whole_wall(&w.planes[k].area, own(lo))) {
+            at = vec![(own(lo), out), (q, out.opposite())];
+        }
+        let seed = rng.next_u64();
+        let mut i = 0;
+        for (p, facing) in at.into_iter().rev() {
+            i = w.planes[k].span(w.content, part.thing, p, facing, span, seed, role);
+            if let Some((s, _)) = part.hears {
+                w.hear(first + u32::from(s), k, i);
+            }
         }
         if let Some(s) = part.tells {
             w.tell(first + u32::from(s), k, i);
@@ -540,7 +526,7 @@ fn write(w: &mut Work, n: NodeId, p: Puzzle, corner: Point, rng: &mut Rng) {
 
 /// Makes a tile part of a ledge or of the wall up to it.
 fn raise(w: &mut Work, k: usize, at: Point, near: impl Fn(Dir8) -> Ground, to: Ground) {
-    let (wall, ground) = (w.wall, w.ground());
+    let ground = w.ground();
     let Some(t) = w.planes[k].area.tile_mut(at) else {
         return;
     };
@@ -548,17 +534,15 @@ fn raise(w: &mut Work, k: usize, at: Point, near: impl Fn(Dir8) -> Ground, to: G
         *t = Tile::all(Cell { level: 1, ..ground });
         return;
     }
-    // It looks away from the ledge, at corners from both of its sides.
     let up = Dir8::CARDINAL
         .into_iter()
         .chain(Dir8::ALL)
         .find(|d| near(*d) == Ground::Ledge);
-    let face = up.unwrap_or(Dir8::N).opposite();
-    *t = Tile::all(Cell {
-        form: Form::Wall { face, row: 0 },
-        level: 0,
-        material: wall,
-    });
+    let wall = Cell {
+        material: w.wall,
+        ..ground
+    };
+    *t = Tile::rising(up.unwrap_or(Dir8::N), wall);
 }
 
 /// Bits of floor in cut corners take the ground of the gap beside them.

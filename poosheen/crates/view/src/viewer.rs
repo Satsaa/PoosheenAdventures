@@ -218,6 +218,12 @@ fn weathered(content: &Content, events: &[(Ref<Mood>, f32)]) -> [f32; 2] {
     })
 }
 
+/// A door from room to room within a place. The thing that stands there tells of it, or keeps it hidden.
+fn own_door(world: &World, l: &core_::Link) -> bool {
+    let kind = world.areas.get(l.from.0 as usize).map(|a| a.kind);
+    l.from.0 == l.to.0 && kind != Some(core_::AreaKind::Surface)
+}
+
 impl Viewer {
     pub fn new(content: Arc<Content>, maker: Arc<dyn Maker>, settings: Settings) -> Self {
         let events: Vec<(Ref<Mood>, f32)> = settings
@@ -771,6 +777,7 @@ impl Viewer {
         let way = world
             .links
             .iter()
+            .filter(|l| !own_door(world, l))
             .flat_map(|l| [(l.from, l.to), (l.to, l.from)])
             .filter(|(from, _)| from.0 == area && far(from.1) < reach * reach)
             .min_by(|a, b| far(a.0.1).total_cmp(&far(b.0.1)));
@@ -829,6 +836,7 @@ impl Viewer {
         let way = world
             .links
             .iter()
+            .filter(|l| !own_door(world, l))
             .flat_map(|l| [(l.from, l.to), (l.to, l.from)])
             .find(|(from, _)| {
                 // Doors are drawn above their tile.

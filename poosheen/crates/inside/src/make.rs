@@ -3,14 +3,13 @@
 use crate::brief::{Brief, Mouth};
 use crate::cast::{Cast, asks, cast};
 use crate::lattice::{self, Join, Lattice, Layout, Taken, Wish};
+use crate::laws::whole_wall;
 use crate::scheme::{self, Scheme, lives, stoppers};
 use crate::walls::{Shape, enclose, octagon};
 use crate::{Inside, Riddle, Room, Signal, Slot, Threshold, Treasure, Way};
 use crate::{cave, check, furnish, gates, tell, trials};
-use content::{
-    Built, Content, Hinge, Idea, Need, Outline, Place, Purpose, Ref, Stands, Theme, Thing,
-};
-use core_::{Area, AreaKind, Cell, Dir8, Form, Link, Placed, Point, Rng, Tile, Tri};
+use content::{Built, Content, Hinge, Idea, Need, Outline, Place, Purpose, Ref, Theme, Thing};
+use core_::{Area, AreaKind, Cell, Dir8, Form, Link, Placed, Point, Rng, Tri};
 use graph::grammar::{EdgeId, NodeId};
 use graph::plan::{Bar, Path, Plan, Story, Worked, flaws};
 use std::collections::{BTreeMap, BTreeSet};
@@ -214,18 +213,47 @@ impl Chamber {
     }
 }
 
-/// A way through a wall.
+/// A way between two rooms side by side. The walls run on through it: at each end it is a door set on the wall tile
+/// there, with rock between the two. Only what is `open` is floor from end to end, as one hollow of a cave goes over
+/// into the next, and then walls run along it.
 pub struct Hole {
     pub edge: EdgeId,
     pub plane: usize,
     pub a: NodeId,
     pub b: NodeId,
+    pub open: bool,
     /// From a to b.
     pub dir: Dir8,
     /// Row by row from a's side to b's.
     pub rows: Vec<Vec<Point>>,
     pub front_a: Point,
     pub front_b: Point,
+}
+
+impl Hole {
+    /// Where something is set to bar it or to show it, with the way it looks: at both ends, or across the middle of
+    /// one that is open.
+    pub fn seats(&self) -> Vec<(Vec<Point>, Dir8)> {
+        let last = self.rows.len() - 1;
+        if self.open {
+            return vec![(self.rows[last / 2].clone(), self.dir.opposite())];
+        }
+        vec![
+            (self.rows[0].clone(), self.dir.opposite()),
+            (self.rows[last].clone(), self.dir),
+        ]
+    }
+
+    /// The other end of the door on a tile.
+    pub fn counterpart(&self, p: Point) -> Option<Point> {
+        let (a, b) = (&self.rows[0], &self.rows[self.rows.len() - 1]);
+        let mut pairs = a.iter().zip(b).filter(|_| !self.open);
+        pairs.find_map(|(a, b)| match p {
+            _ if p == *a => Some(*b),
+            _ if p == *b => Some(*a),
+            _ => None,
+        })
+    }
 }
 
 pub struct Work<'c> {
@@ -522,7 +550,6 @@ fn bars(plan: &Plan) -> Vec<(EdgeId, Bar, bool)> {
 /// way through is a short tunnel with a door to each room. The thin walls of a home stand back to back.
 const fn between(place: &Place) -> i32 {
     match place.build {
-        Built::Cavern => 5,
         Built::Home => 2,
         _ => 3,
     }
@@ -627,7 +654,10 @@ fn carve(w: &mut Work, l: &Lattice, mouths: &[NodeId]) -> Vec<Threshold> {
             if !here || !laid {
                 continue;
             }
-            let wide = wideness(w, &x.data, x.from, x.to);
+            let d = &x.data;
+            // One hollow goes over into the next where nothing is to stand between them.
+            let open = grown && d.bar == Bar::Open && !d.secret && !d.sight && !d.drop;
+            let wide = if open { 3 } else { wideness(w, d) };
             let mut r = w.rng.fork("hole").nth(u64::from(e.0));
             if let Some((dir, rows)) = pierce(
                 &boxes,
@@ -640,7 +670,7 @@ fn carve(w: &mut Work, l: &Lattice, mouths: &[NodeId]) -> Vec<Threshold> {
                 &holes,
                 &mut r,
             ) {
-                holes.push(hole(e, k, x.from, x.to, dir, rows));
+                holes.push(hole(e, k, x.from, x.to, open, dir, rows));
             }
         }
         if grown {
@@ -654,13 +684,6 @@ fn carve(w: &mut Work, l: &Lattice, mouths: &[NodeId]) -> Vec<Threshold> {
         claim(&mut plane, &shape, &boxes, &holes);
         for h in &holes {
             for p in h.rows.iter().flatten() {
-                if let Some(t) = plane.area.tile_mut(*p) {
-                    *t = Tile::all(Cell {
-                        form: Form::Floor,
-                        level: 0,
-                        material: floor,
-                    });
-                }
                 let i = plane.area.index(*p);
                 plane.owner[i] = NOBODY;
                 plane.kept[i] = true;
@@ -728,6 +751,7 @@ fn hole(
     plane: usize,
     a: NodeId,
     b: NodeId,
+    open: bool,
     dir: Dir8,
     rows: Vec<Vec<Point>>,
 ) -> Hole {
@@ -743,6 +767,7 @@ fn hole(
         plane,
         a,
         b,
+        open,
         dir,
         rows,
         front_a,
@@ -750,7 +775,7 @@ fn hole(
     }
 }
 
-/// Breaks through between two finished rooms that lie side by side.
+/// Finds a place for doors between two finished rooms that lie side by side.
 pub fn open_way(w: &mut Work, e: EdgeId, a: NodeId, b: NodeId) -> bool {
     let k = w.rooms[&a].plane;
     let mut rng = w.rng.fork("break").nth(u64::from(e.0));
@@ -768,16 +793,12 @@ pub fn open_way(w: &mut Work, e: EdgeId, a: NodeId, b: NodeId) -> bool {
     ) else {
         return false;
     };
-    let h = hole(e, k, a, b, dir, rows);
+    let h = hole(e, k, a, b, false, dir, rows);
     let taken = |p: Point| w.planes[k].is_kept(p);
     if h.rows.iter().flatten().any(|p| taken(*p)) || taken(h.front_a) || taken(h.front_b) {
         return false;
     }
-    let ground = w.ground();
     for p in h.rows.iter().flatten() {
-        if let Some(t) = w.planes[k].area.tile_mut(*p) {
-            *t = Tile::all(ground);
-        }
         w.planes[k].keep(*p);
     }
     for (n, front, out) in [(a, h.front_a, dir), (b, h.front_b, dir.opposite())] {
@@ -793,21 +814,14 @@ pub fn open_way(w: &mut Work, e: EdgeId, a: NodeId, b: NodeId) -> bool {
     true
 }
 
-/// Tiles a way is across: two for great doors and between great rooms.
-fn wideness(w: &Work, path: &Path, a: NodeId, b: NodeId) -> i32 {
-    let hub = |n: NodeId| {
-        w.cast.part[&n]
-            .words
-            .iter()
-            .any(|x| x == "hub" || x == "start")
-    };
+/// Tiles a door is across: two for great ones.
+fn wideness(w: &Work, path: &Path) -> i32 {
     match &path.bar {
         Bar::Spend(_) => stoppers(w.content, |n| matches!(n, Need::Spend(_)))
             .filter(|(_, t)| asks(t.gate.as_ref(), &path.bar))
             .map(|(_, t)| i32::from(t.size.0))
             .max()
             .unwrap_or(1),
-        Bar::Open if hub(a) && hub(b) && !path.secret && !path.drop => 2,
         _ => 1,
     }
 }
@@ -856,9 +870,11 @@ fn pierce(
             boxes[(p.y * w + p.x) as usize]
         }
     };
-    let (wide, side) = if grown { (3, 1) } else { (wide, 1) };
+    let side = 1;
     let mut best: Vec<(f64, Dir8, Vec<Vec<Point>>)> = Vec::new();
-    for dir in Dir8::CARDINAL {
+    // Great doors are seen from their front or from behind.
+    let level = |d: &Dir8| wide != 2 || matches!(d, Dir8::N | Dir8::S);
+    for dir in Dir8::CARDINAL.into_iter().filter(level) {
         let along = dir.turn(2);
         let along = if matches!(along, Dir8::S | Dir8::E) {
             along
@@ -881,10 +897,10 @@ fn pierce(
                     continue;
                 }
                 let near = holes.iter().any(|o| {
-                    o.rows
-                        .iter()
-                        .flatten()
-                        .any(|q| (q.x - p.x).abs() + (q.y - p.y).abs() < 3)
+                    o.rows.iter().flatten().any(|q| {
+                        let far = |p: Point| (q.x - p.x).abs() + (q.y - p.y).abs();
+                        (0..wide).any(|k| far(slide(p, k)) < 3)
+                    })
                 });
                 if near {
                     continue;
@@ -904,11 +920,6 @@ fn pierce(
                     rng.unit() * 3.0
                 } else {
                     -off + 0.01 * rng.unit()
-                        + if wide > 1 && matches!(dir, Dir8::N | Dir8::S) {
-                            3.0
-                        } else {
-                            0.0
-                        }
                 };
                 let rows = (1..=gap)
                     .map(|d| {
@@ -925,7 +936,7 @@ fn pierce(
     }
     let top = best.iter().map(|b| b.0).fold(f64::MIN, f64::max);
     let found = best.into_iter().find(|b| b.0 >= top).map(|b| (b.1, b.2));
-    if found.is_none() && wide > 1 && !grown {
+    if found.is_none() && wide == 2 {
         return pierce(boxes, w, h, (a, b), gap, 1, grown, holes, rng);
     }
     found
@@ -992,16 +1003,15 @@ fn grow(
         }
     }
     for h in holes {
-        for r in &h.rows {
-            for p in r {
-                shape.set(*p, crate::walls::WHOLE);
-            }
+        for p in h.rows.iter().flatten().filter(|_| h.open) {
+            shape.set(*p, crate::walls::WHOLE);
         }
-        // Into the hollows on both sides.
-        for (f, d) in [(h.front_a, h.dir.opposite()), (h.front_b, h.dir)] {
-            shape.octagon(f.x - 1, f.y - 1, 3, 3, 0);
-            let g = f.step(d);
-            shape.octagon(g.x - 1, g.y - 1, 3, 3, 1);
+        // Into the hollows on both sides. With whole corners it would be widened, into the rock behind a door too.
+        let last = &h.rows[h.rows.len() - 1];
+        for (row, d) in [(&h.rows[0], h.dir.opposite()), (last, h.dir)] {
+            for g in row.iter().map(|p| p.step(d).step(d)) {
+                shape.octagon(g.x - 1, g.y - 1, 3, 3, 1);
+            }
         }
     }
     cave::round_off(shape);
@@ -1088,24 +1098,13 @@ fn chambers(w: &mut Work, l: &Lattice) {
 fn south_wall(w: &Work, n: NodeId) -> Option<Point> {
     let c = &w.rooms[&n];
     let plane = &w.planes[c.plane];
-    let deep = i32::from(plane.area.wall_depth(Dir8::N));
     let level = |p: Point| {
+        let q = p.step(Dir8::S);
         c.has(p)
-            && (1..=deep + 1).all(|d| {
-                let q = Point::new(p.x, p.y + d);
-                plane.owner(q) == NOBODY && !plane.is_kept(q)
-            })
-            && (1..=deep).all(|d| {
-                let q = Point::new(p.x, p.y + d);
-                let wall = plane.area.tile(q).and_then(Tile::whole);
-                matches!(
-                    wall,
-                    Some(Cell {
-                        form: Form::Wall { face: Dir8::N, .. },
-                        ..
-                    })
-                )
-            })
+            && whole_wall(&plane.area, q) == Some(Dir8::N)
+            && [q, q.step(Dir8::S)]
+                .into_iter()
+                .all(|q| plane.owner(q) == NOBODY && !plane.is_kept(q))
     };
     c.tiles
         .iter()
@@ -1124,16 +1123,9 @@ fn north_wall(w: &Work, n: NodeId) -> Option<Point> {
     let c = &w.rooms[&n];
     let plane = &w.planes[c.plane];
     let level = |p: Point| {
-        let wall = plane.area.tile(p.step(Dir8::N)).and_then(Tile::whole);
         c.has(p)
             && c.has(p.step(Dir8::S))
-            && matches!(
-                wall,
-                Some(Cell {
-                    form: Form::Wall { face: Dir8::S, .. },
-                    ..
-                })
-            )
+            && whole_wall(&plane.area, p.step(Dir8::N)) == Some(Dir8::S)
     };
     c.tiles
         .iter()
@@ -1151,24 +1143,21 @@ fn north_wall(w: &Work, n: NodeId) -> Option<Point> {
         })
 }
 
-/// Cuts a way south out of a room. Gives the tile one stands on and the one that leads out.
-fn cut_south(w: &mut Work, n: NodeId, p: Point) -> Point {
+/// Sets a door on the wall south of a tile of a room, for a way that leads elsewhere, with what shows of that. Gives
+/// the tile it is on.
+fn door_south(w: &mut Work, n: NodeId, p: Point, shows: &str, seed: u64, rng: &mut Rng) -> Point {
     let k = w.rooms[&n].plane;
-    let ground = w.ground();
-    let plane = &mut w.planes[k];
-    let deep = i32::from(plane.area.wall_depth(Dir8::N));
-    for d in 1..=deep {
-        let q = Point::new(p.x, p.y + d);
-        if let Some(t) = plane.area.tile_mut(q) {
-            *t = Tile::all(ground);
-        }
-        plane.keep(q);
+    let out = p.step(Dir8::S);
+    let both = [gates::frame(w, false, rng), w.tagged(shows, rng)];
+    for t in both.into_iter().flatten() {
+        w.planes[k].put(w.content, t, out, Dir8::N, seed, None);
     }
-    plane.keep(p);
+    w.planes[k].keep(out);
+    w.planes[k].keep(p);
     if let Some(c) = w.rooms.get_mut(&n) {
         c.fronts.insert(0, (p, Dir8::S));
     }
-    Point::new(p.x, p.y + deep)
+    out
 }
 
 /// Some free tile, for what must stand in a room somewhere: a corner away from doors.
@@ -1247,13 +1236,7 @@ fn stairs(w: &mut Work, l: &Lattice, lost: &[EdgeId]) {
         }
         let south = if tunnel { None } else { south_wall(w, b) };
         let to = match south {
-            Some(p) => {
-                let out = cut_south(w, b, p);
-                if let Some(t) = w.tagged("steps-out", &mut rng) {
-                    w.planes[there].put(w.content, t, out, Dir8::S, seed, None);
-                }
-                out
-            }
+            Some(p) => door_south(w, b, p, "steps-out", seed, &mut rng),
             None => {
                 let (door, front) = climb(w, b, tunnel, seed, &mut rng);
                 if let Some(c) = w.rooms.get_mut(&b) {
@@ -1306,10 +1289,7 @@ fn threshold(w: &mut Work, n: NodeId, i: usize) -> Threshold {
     if mouth == Mouth::Door
         && let Some(p) = south_wall(w, n)
     {
-        let out = cut_south(w, n, p);
-        if let Some(t) = w.tagged("way-out", &mut rng) {
-            w.planes[k].put(w.content, t, out, Dir8::S, seed, None);
-        }
+        let out = door_south(w, n, p, "way-out", seed, &mut rng);
         return Threshold {
             area: k as u32,
             at: p,
@@ -1408,10 +1388,6 @@ pub fn state_thing(idea: &Idea) -> Option<Ref<Thing>> {
         Hinge::State(t) => Some(t),
         _ => None,
     }
-}
-
-pub fn stands_in_passage(t: &Thing, dir: Dir8) -> bool {
-    t.stands == Stands::Floor || t.stands == Stands::Wall && matches!(dir, Dir8::N | Dir8::S)
 }
 
 pub fn finished_rooms(w: &Work) -> Vec<Room> {

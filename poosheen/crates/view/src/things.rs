@@ -329,13 +329,14 @@ impl Things {
 
     /// `beside` says on which sides another of its kind stands.
     pub fn body(&self, placed: &Placed, beside: &[Dir8]) -> Option<Body> {
-        self.body_in(placed, beside, None, Vec::new(), &[], "idle")
+        self.body_in(placed, false, beside, None, Vec::new(), &[], "idle")
     }
 
-    /// The same in a country, wearing something.
+    /// The same in a country, wearing something. `walled`: in a doorway, its tile is a wall.
     pub fn body_in(
         &self,
         placed: &Placed,
+        walled: bool,
         beside: &[Dir8],
         home: Option<Ref<Biome>>,
         wears: Vec<(String, Ref<Model>)>,
@@ -345,21 +346,32 @@ impl Things {
         let thing = self.known(placed.thing)?;
         let weights = thing.models.iter().map(|m| f64::from(m.1));
         let pick = Rng::new(placed.seed).fork("look").weighted(weights)?;
-        let model = thing.models[pick].0;
+        let aside = thing.aside.filter(|_| walled && placed.facing != Dir8::S);
+        let model = aside.unwrap_or(thing.models[pick].0);
         let px = self.px;
         let (w, h) = (i32::from(thing.size.0), i32::from(thing.size.1));
-        // What is set into a wall stands at its foot; everything else in the middle of its tiles.
-        let south = if thing.stands == Stands::Wall {
-            h * px
-        } else {
-            h * px / 2
-        };
         let shown = self.shown(thing, placed);
         let family = &self.content.models[model];
         let member = Rng::new(placed.seed)
             .fork("member")
             .below(family.kin.len() + 1);
         let look = family.member(member);
+        let flat = look.front <= 0.0;
+        let on_wall = thing.stands == Stands::Wall && (aside.is_some() || flat);
+        let before = walled && placed.facing == Dir8::S;
+        // What is set into a wall stands at its foot, unless it is seen from above and lies on it; everything else in the
+        // middle of its tiles.
+        let south = if (thing.stands == Stands::Wall || before) && !on_wall {
+            h * px
+        } else {
+            h * px / 2
+        };
+        // The stones of a wall rise to a tile above its foot, and hide what is lower.
+        let up = if walled && (on_wall || !before) {
+            px
+        } else {
+            0
+        };
         let outfit = Outfit {
             model,
             member: member as u8,
@@ -379,7 +391,7 @@ impl Things {
         let joins = look.joins();
         // A model seen from straight above that one can walk over is part of the floor.
         let floor = thing.stands == Stands::Floor && !thing.solid;
-        let lies = floor && look.front <= 0.0 && !joins;
+        let lies = on_wall || floor && flat && !joins;
         // Whole pixels, and less toward the viewer than aside, as the ground is seen.
         let astray = {
             let mut rng = Rng::new(placed.seed).fork("strays");
@@ -389,10 +401,15 @@ impl Things {
         };
         Some(Body {
             strip: self.dressed(&outfit, clip, placed.facing),
-            at: Point::new(w * px / 2 + astray.x, south + astray.y),
-            up: 0,
-            // What is set into a wall shows before it, though both stand on the same line.
-            sort: i16::from(thing.stands == Stands::Wall),
+            at: Point::new(w * px / 2 + astray.x, south + up + astray.y),
+            up,
+            // What is set into a wall shows before it, though both stand on the same line. So does what bars a doorway
+            // before its frame.
+            sort: match thing.stands {
+                Stands::Wall => 1,
+                _ if before => 2,
+                _ => 0,
+            },
             pose: if lies { Pose::Lies } else { Pose::Stands },
             swap: 0,
             light: thing.light.or_else(|| shown.iter().find_map(|s| s.1)),

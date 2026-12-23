@@ -8,8 +8,8 @@ use core_::Point;
 use pa_view::demo::Demo;
 use pa_view::offscreen::Offscreen;
 use pa_view::{
-    Fetch, Frame, Light, Maker, Piece, Settings, Sprite, Strip, StripId, Supply, Switches, Veil, Viewer,
-    ZOOMS, Zoom,
+    Fetch, Frame, Light, Maker, Piece, Settings, Sprite, Strip, StripId, Supply, Switches, Veil,
+    Viewer, ZOOMS, Zoom,
 };
 use std::sync::{Arc, Mutex, PoisonError};
 

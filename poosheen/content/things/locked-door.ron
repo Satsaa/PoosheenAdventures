@@ -3,6 +3,7 @@
     about: "A small key would do.",
     tags: ["door"],
     models: [("locked-door", 1)],
+    aside: Some("locked-door-aside"),
     solid: true,
     stands: Wall,
     gate: (needs: Spend("small-key")),
