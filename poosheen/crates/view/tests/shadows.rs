@@ -11,15 +11,18 @@ use pa_view::{
     Fetch, Frame, Light, Maker, Piece, Settings, Sprite, Strip, StripId, Supply, Switches, Veil,
     Viewer, ZOOMS, Zoom,
 };
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 /// Software drawing already uses every core, so pictures take turns.
 static TURN: Mutex<()> = Mutex::new(());
 
 type Rgba = Vec<[u8; 4]>;
 
+/// Read once for all tests, as nobody changes it.
 fn content() -> Arc<Content> {
-    Arc::new(Content::embedded().expect("content"))
+    static CONTENT: LazyLock<Arc<Content>> =
+        LazyLock::new(|| Arc::new(Content::embedded().expect("content")));
+    CONTENT.clone()
 }
 
 fn pixels(bytes: &[u8]) -> Rgba {
@@ -132,6 +135,7 @@ impl Supply for Plain {
             stands: None,
             ahead: 0.0,
             surface: 0,
+            house: None,
         }]
     }
 }
@@ -165,6 +169,7 @@ fn shaded(off: &mut Offscreen, block: [i32; 4], up: f32) -> Vec<Point> {
                     rim_power: 0.0,
                     shift: 0.0,
                     lamps: 0.0,
+                    dusk: 0.0,
                     haze: 0.0,
                     soak: 0.0,
                     own: 0.0,

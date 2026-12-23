@@ -1,13 +1,15 @@
 (
     name: "$Called shrine",
+    names: [("Shrine of the {beast}", 1), ("{given}'s $Called Shrine", 1), ("The {mood} Shrine", 1), ("{old}{end} Shrine", 1)],
     about: "Put up for a small piece of something great. People leave things here.",
     often: 0.124,
     at: [("~-land", $shrine), ("ledge", 3)],
     only: ["~-land"],
-    lay: [
-        "f.h.f",
-        ".....",
-        "c...s",
+    lays: [
+        ["f.h.f", ".....", "c...s"],
+        ["s.h.s", ".....", ".f.f.", "..c.."],
+        [".fhf.", "s...s", "..c.."],
+        ["f.h", "...", "c.s"],
     ],
     key: {
         'h': Any([("~-shrine", 1)]),

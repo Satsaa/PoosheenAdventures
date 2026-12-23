@@ -1,0 +1,8 @@
+(
+    name: "Boarded up",
+    about: "Somebody did not want anybody to come in. Or out.",
+    tags: ["wood"],
+    models: [("hurdle", 1)],
+    solid: true,
+    gate: (needs: Can("strike")),
+)

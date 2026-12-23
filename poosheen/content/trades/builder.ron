@@ -6,7 +6,7 @@
     works: ["workshop"],
     round: [
         (from: 7, at: Work, does: "measures twice"),
-        (from: 9, at: Work, does: "cuts once, and says a word"),
+        (from: 9, at: Work, does: "cuts once, and says a word", acts: "work"),
         (from: 12, at: Near(["square", "outdoors"]), does: "looks at other people's roofs and shakes a head"),
         (from: 13.5, at: Work, does: "planes a board that was fine already"),
         (from: 18, at: Near(["inn", "square"]), does: "draws bridges on the table"),

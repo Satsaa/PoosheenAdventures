@@ -18,8 +18,10 @@ pub mod kin;
 pub mod magic;
 pub mod model;
 pub mod mood;
+pub mod naming;
 mod outdoors;
 pub mod pages;
+mod scene;
 pub mod script;
 pub mod settle;
 pub mod tale;
@@ -34,7 +36,9 @@ pub use item::{Craft, Make, Piece, Stuff, Trait};
 pub use magic::{Aura, Magic};
 pub use model::Model;
 pub use mood::{Mood, Particle};
+pub use naming::Wordbook;
 pub use outdoors::*;
+pub use scene::*;
 pub use words::Words;
 
 use serde::{Deserialize, Deserializer, de::DeserializeOwned, de::Error as _};
@@ -474,6 +478,8 @@ kinds! {
     trades: tale::Trade,
     figures: tale::Figure,
     names: tale::Naming,
+    wordbooks: Wordbook,
+    inscriptions: tale::Inscription,
     lines: tale::Lines,
     quests: tale::Quest,
     means: tale::Means,

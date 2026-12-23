@@ -1,0 +1,10 @@
+(
+    name: "Ground that looks back", names: [("The {mood} Field", 2), ("{old}{end} Lids", 2), ("The {dark} Meadow", 2)],
+    about: "Walk on the grass. Please do walk on the grass.",
+    tags: ["wrong"], often: 0.035, story: true, at: [("start", 0), ("settled", 0.2), ("bog", 2), ("far", 2), ("cold", 0.7), ("ledge", 0.4)],
+    grown: [
+        (1, [Patch(wide: (3, 5), deep: (2.4, 3.6), ragged: 0.6), Strew(of: 'e', many: (4, 9)), Strew(of: 'g', many: (2, 6))]),
+        (0.7, [Patch(wide: (2.6, 3.4), deep: (2.2, 3), ragged: 0.3), At(of: 's', at: (0, 0)), Ring(of: 'e', far: (2, 2.8), every: (1.6, 2.4), flat: 0.85, gaps: 0.15)]),
+    ],
+    key: {'e': Any([("ground-eye", 1)]), 'g': Any([("grave-poppies", 1), ("tussock", 1), ("finger-fungus", 1)]), 's': Any([("scarecrow", 1), ("standing-stone", 1), ("mirror", 0.3)])},
+)

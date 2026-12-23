@@ -1,0 +1,7 @@
+(
+    name: "Wishing pole",
+    about: "One ties a ribbon to it and says nothing to anybody. The knots are all different.",
+    tags: ["warm", "wonder", "windblown"],
+    models: [("ribbon-pole", 1)],
+    solid: true,
+)

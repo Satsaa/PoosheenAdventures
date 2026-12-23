@@ -547,3 +547,29 @@ fn code_names_no_entry() {
         }
     }
 }
+
+/// Only some of a handful are looked at closely, and still it is the best that is taken.
+#[test]
+fn the_best_of_a_handful_is_the_best() {
+    let c = &*CONTENT;
+    let palette = art::Palette::new(&c.ramps);
+    for (i, (plan, name, _)) in c.plans.iter().enumerate() {
+        let at = circumstances(i % LANDS.len(), Role::Enemy, 0.4);
+        let of = |seed| Species::new(plan, &at, seed, c);
+        let beside = [judge::look(&of(3).member(0, c).model, &palette)];
+        let (best, look) = pa_life::best_of(plan, &at, i as u64, 4, &beside, c);
+        let score = |l: &judge::Look| l.score() + l.apart(&beside[0]).min(1.0);
+        let root = Rng::new(i as u64).fork("handful");
+        let all = (0..4).map(|k| {
+            let seed = root.nth(k).next_u64();
+            (
+                seed,
+                score(&judge::look(&of(seed).member(0, c).model, &palette)),
+            )
+        });
+        let all: Vec<_> = all.collect();
+        let most = all.iter().map(|a| a.1).fold(f32::MIN, f32::max);
+        let first = all.iter().find(|a| a.1 == most).expect("one of them");
+        assert_eq!((best.seed, score(&look)), *first, "{name}");
+    }
+}

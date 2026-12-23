@@ -1,18 +1,15 @@
 (
     name: "$Called stones",
+    names: [("{old}{end} Stones", 1), ("$Called Stones of {given}", 1), ("The {mood} Stones", 1), ("{land} Stones", 1)],
     about: "They were set up around it to keep it in. Something was put in with it.",
     often: 0.155,
     at: [("~-land", $circle), ("ledge", 0), ("trees", 0.7)],
     only: ["~-land"],
     landmark: true,
-    lay: [
-        "   s.s   ",
-        " s.....s ",
-        " ....... ",
-        "s...h...s",
-        " ....... ",
-        " s..c..s ",
-        "   ...   ",
+    grown: [
+        (1, [Patch(wide: (3.6, 5), deep: (3, 4)), At(of: 'h', at: (0, 0)), Ring(of: 's', far: (3.2, 4.6), every: (2, 2.8), flat: 0.8, gaps: 0.12), Beside(of: 'c', what: 'h')]),
+        (0.8, [Patch(wide: (3, 4), deep: (3.6, 4.6)), At(of: 'h', at: (0, -2)), Rows(of: 's', many: (2, 2), rows: (3, 4), every: (2, 2), gaps: 0.1), Strew(of: 'c', many: (1, 1))]),
+        (0.6, [Patch(wide: (4.4, 5.4), deep: (3.4, 4.2)), At(of: 'h', at: (0, 0)), Ring(of: 's', far: (1.8, 2.2), every: (1.6, 2.2), flat: 0.9, gaps: 0.2), Ring(of: 's', far: (4, 4.8), every: (2.4, 3), flat: 0.8, gaps: 0.2), Beside(of: 'c', what: 'h')]),
     ],
     key: {
         's': Any([("~-menhir", 1)], 0.9),

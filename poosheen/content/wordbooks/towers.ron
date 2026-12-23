@@ -1,0 +1,11 @@
+(
+    about: "Too high for a house and too thin for a castle.",
+    of: ["tower"],
+    words: {"spire": ["Tower", "Spire", "Needle", "Finger", "Lookout", "Chimney"]},
+    forms: {
+        "tower": [
+            ("{given}'s {spire}", 3), ("{old}{end} {spire}", 3), ("The {mood} {spire}", 3), ("{like} {spire}", 2),
+            ("The {who}'s {spire}", 2),
+        ],
+    },
+)

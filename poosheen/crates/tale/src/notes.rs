@@ -1,6 +1,6 @@
 //! What a world remembers of its tale, so that whoever shows it can have the same one told again.
 
-use crate::facts::{Facts, Lies, Place, Proven, Region, Spot, Way};
+use crate::facts::{Facts, Lies, Place, Post, Proven, Region, Spot, Way};
 use content::creature::{Breed, Variant};
 use content::tale::Change;
 use content::{Content, Ref, Role};
@@ -23,7 +23,8 @@ wire! {
     Notes { facts, cast, guests }
     Facts { seed, regions, places, ways, gifts, start, have, proven }
     Region { name, words }
-    Place { name, sorts, region, ground, within, at, beds, spots, free }
+    Place { name, sorts, region, ground, within, at, beds, spots, free, posts }
+    Post { acts, facing, mate }
     Spot { area, at }
     Way { ends, from, to, at, span, quiet, bar, drop, secret, sorts, latent }
     Lies { what, at, sold }

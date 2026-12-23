@@ -5,14 +5,19 @@ use crate::bake::{Stock, triangle};
 use crate::key::*;
 use crate::preview::compose;
 use crate::sketch::{cell, crest, fill, octagon, raise};
-use crate::{CHUNK, Tileset, bake, paint, span};
+use crate::{CHUNK, NEAR, Tileset, bake, paint, span};
 use art::sheet::Cover;
 use content::{Content, Pattern};
 use core_::{Area, AreaKind, Building, Cell, Dir8, Form, Placed, Point, Rng, Tri};
 use std::collections::HashMap;
+use std::sync::{Arc, LazyLock};
 
-fn content() -> Content {
-    Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")))
+/// Read once for all tests, as nobody changes it.
+fn content() -> Arc<Content> {
+    static CONTENT: LazyLock<Arc<Content>> = LazyLock::new(|| {
+        Arc::new(Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n"))))
+    });
+    CONTENT.clone()
 }
 
 fn dry(c: &Content) -> Vec<u16> {
@@ -496,7 +501,7 @@ fn strewn_things_keep_to_their_ground() {
     let (mut count, mut across) = (0, 0);
     for a in (0..8).flat_map(|s| [hills(&c, s), noise(&c, s)]) {
         let laid = lay_all(&mut set, &a);
-        set.bake();
+        set.bake_if(|_, k| matches!(k, Key::Strew { .. }));
         for i in &laid {
             let Some(Key::Strew { material, .. }) = set.key(i.piece) else {
                 continue;
@@ -707,6 +712,47 @@ fn every_triangle_is_covered_once() {
     }
 }
 
+/// Whoever draws only asks for pieces so near to what is in view.
+#[test]
+fn ground_stays_near_its_spot() {
+    let c = content();
+    let mut set = Tileset::new(&c, 16);
+    for a in &areas(&c) {
+        let all = lay_all(&mut set, a);
+        // Pieces of one sort are about as large, so a few of each will do.
+        let mut seen: HashMap<_, usize> = HashMap::new();
+        let mut some = Vec::new();
+        for i in all.iter().filter(|i| i.layer < Layer::Support) {
+            let key = set.key(i.piece).unwrap();
+            let sort = match key {
+                Key::Band(b) => (
+                    core::mem::discriminant(key),
+                    Some(core::mem::discriminant(&b.style)),
+                ),
+                _ => (core::mem::discriminant(key), None),
+            };
+            let n = seen.entry(sort).or_default();
+            *n += 1;
+            if *n <= 24 {
+                some.push(i.piece);
+            }
+        }
+        set.bake_if(|i, _| some.contains(&i));
+        for i in some {
+            let far = NEAR * 16;
+            for b in &set.piece(i).unwrap().frames {
+                let (left, up) = (b.pivot.x, b.pivot.y);
+                let (right, down) = (i32::from(b.w) - left, i32::from(b.h) - up);
+                assert!(
+                    left.max(up).max(right).max(down) <= far,
+                    "{:?} reaches {left} {up} {right} {down}",
+                    set.key(i)
+                );
+            }
+        }
+    }
+}
+
 /// Where bands of one sort meet at a corner, they neither overlap nor leave a gap: beside every shore pixel
 /// the first pixel of liquid is drawn by exactly one of them.
 #[test]
@@ -721,7 +767,7 @@ fn bands_meet_in_mitres() {
                 all.extend(set.lay(a, Point::new(x, y)));
             }
         }
-        set.bake();
+        set.bake_if(|_, k| matches!(k, Key::Band(_)));
         let mut by_style: HashMap<Style, Vec<u8>> = HashMap::new();
         for i in &all {
             let Some(Key::Band(b)) = set.key(i.piece) else {
@@ -1088,12 +1134,13 @@ fn families_keep_their_habits() {
     }
 }
 
-/// Panes shine in some windows of some houses, never in ruins, and lights lie on open ground before them.
+/// Panes shine in some windows, more of them the more of the house is up, never in ruins, and lights lie on open
+/// ground before them.
 #[test]
 fn windows_shine_here_and_there() {
     let c = content();
     let mut set = Tileset::new(&c, 16);
-    let (mut lit, mut dark, mut lamps) = (0, 0, 0);
+    let (mut lit, mut lamps) = (0, 0);
     let mut rng = Rng::new(3);
     for (r, name, shell) in c.shells.iter() {
         assert!(
@@ -1126,22 +1173,39 @@ fn windows_shine_here_and_there() {
             };
             assert!(!shines(&ruin), "{name}: somebody lives in a ruin");
             let shining = shines(&whole);
-            if shining {
-                lit += 1;
-            } else {
-                dark += 1;
-            }
+            lit += i32::from(shining);
             assert!(set.window_lights(&ruin).is_empty());
-            for l in set.window_lights(&whole) {
+            let lights = set.window_lights(&whole);
+            // One is lit as soon as anybody is up.
+            assert!(
+                lights.is_empty() || lights.iter().any(|l| l.wakes == 1),
+                "{name}"
+            );
+            for l in lights {
                 lamps += 1;
-                assert!(shining, "{name}: light from no window");
+                assert!((1..=crate::Pane::LAST).contains(&l.wakes), "{name}");
+                assert!(
+                    shining,
+                    "{name} {seed}: light from no window: {l:?} {whole:?}"
+                );
                 let at = |v: i32| v.div_euclid(16);
                 let (x, y) = (at(l.at.x) - whole.at.x, at(l.at.y) - whole.at.y);
                 assert_ne!(whole.cell(x, y), 15, "{name}: a light inside the house");
             }
         }
     }
-    assert!(lit > 20 && dark > 8 && lamps > 40, "{lit} {dark} {lamps}");
+    assert!(lit > 20 && lamps > 40, "{lit} {lamps}");
+}
+
+#[test]
+fn a_pane_says_what_it_was_told() {
+    for wakes in 1..=crate::Pane::LAST {
+        for dark in 0..7 {
+            let p = crate::Pane { wakes, dark };
+            let back = crate::Pane::of(p.code());
+            assert_eq!((back.wakes, back.dark), (wakes, dark));
+        }
+    }
 }
 
 /// The roofs of a town are of one or two sorts, but for a rare one.

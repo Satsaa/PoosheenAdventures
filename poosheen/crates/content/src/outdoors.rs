@@ -1,11 +1,10 @@
-//! What the open land is furnished with: ways across, how places show themselves, what grows, and small scenes.
+//! What the open land is furnished with: ways across, how places show themselves, and what grows.
 //!
 //! Factors by words (`at`) are multiplied for every word met, and 1 when none is. The words are tags of the biome
 //! around, `"high"` and `"shore"` by the lie of the land, and what each kind says below.
 
-use crate::{Kind, Material, Place, Ref, Shell, Tag, Thing, Wanted};
+use crate::{Kind, Place, Ref, Scene, Shell, Tag, Thing, Wanted};
 use serde::Deserialize;
-use std::collections::BTreeMap;
 
 pub type Factors = Vec<(String, f32)>;
 
@@ -101,6 +100,11 @@ pub struct Front {
     /// On both sides of the way in, two tiles from it.
     #[serde(default)]
     pub beside: Vec<(Ref<Thing>, f32)>,
+    /// More of them, further out and along the wall, so many on each side: what says from afar what sort of place it is.
+    #[serde(default)]
+    pub flanks: Vec<(Ref<Thing>, f32)>,
+    #[serde(default)]
+    pub flanked: (u8, u8),
     /// Set into the wall over the way in, as the sails of a mill are.
     #[serde(default)]
     pub over: Option<Ref<Thing>>,
@@ -177,91 +181,6 @@ pub enum Near {
     Home,
     /// Where this magic lies on the ground: as much as there is of it, and nothing without.
     Magic(Ref<crate::Magic>),
-}
-
-/// Some things that belong together and tell something.
-#[derive(Deserialize, Debug, Clone)]
-#[serde(deny_unknown_fields)]
-pub struct Scene {
-    pub name: String,
-    /// What happened or happens here, or what it is good for.
-    pub about: String,
-    #[serde(default)]
-    pub tags: Vec<Tag>,
-    /// More words: `"start"`, `"far"`, `"end"` for ground that leads nowhere else.
-    #[serde(default)]
-    pub at: Factors,
-    #[serde(default)]
-    pub only: Vec<String>,
-    /// How many to a thousand tiles of such ground.
-    pub often: f32,
-    /// Seen from afar: keeps away from others like it, and paths lead to it.
-    #[serde(default)]
-    pub landmark: bool,
-    /// Rows of tiles, seen from above. `.` is free ground that stays free, a space may be anything, and every other
-    /// letter is explained in `key`.
-    pub lay: Vec<String>,
-    #[serde(default)]
-    pub key: BTreeMap<char, Bit>,
-    /// Ground under all of it but the spaces.
-    #[serde(default)]
-    pub ground: Option<Ref<Material>>,
-    #[serde(default)]
-    pub ruins: Vec<Ruin>,
-    /// A line of these runs from its middle to another scene that has the same, or to the way that passes it.
-    #[serde(default)]
-    pub line: Option<Line>,
-}
-
-/// Something laid in a line through the country, so that one place leads to the next.
-#[derive(Deserialize, Debug, Clone, Copy)]
-#[serde(deny_unknown_fields)]
-pub struct Line {
-    pub of: Ref<Thing>,
-    /// One in so many tiles.
-    pub every: u8,
-    /// Tiles it goes at most.
-    pub far: u8,
-}
-
-impl Kind for Scene {
-    const FOLDER: &'static str = "scenes";
-    fn problems(&self, out: &mut Vec<String>) {
-        for c in self.lay.iter().flat_map(|r| r.chars()) {
-            if !matches!(c, ' ' | '.') && !self.key.contains_key(&c) {
-                out.push(format!("'{c}' is not explained"));
-            }
-        }
-        if self.lay.is_empty() {
-            out.push("a scene needs rows".into());
-        }
-    }
-}
-
-#[derive(Deserialize, Debug, Clone)]
-pub enum Bit {
-    /// One of these, and how likely there is one at all.
-    Any(Vec<(Ref<Thing>, f32)>, #[serde(default = "one")] f32),
-    /// The same with something worth finding in it.
-    Prize(Vec<(Ref<Thing>, f32)>),
-    /// A foe of this country, or its champion.
-    Foe,
-    Champion,
-    /// One of its harmless animals.
-    Critter,
-    /// Water of this country, a tile deep.
-    Pool,
-}
-
-/// A building of a scene: where in its rows, how large, and how much of it has fallen in, in percent.
-#[derive(Deserialize, Debug, Clone)]
-#[serde(deny_unknown_fields)]
-pub struct Ruin {
-    pub shells: Vec<(Ref<Shell>, f32)>,
-    pub at: (u8, u8),
-    pub size: (u8, u8),
-    #[serde(default)]
-    pub ruin: (u8, u8),
 }
 
 const fn one() -> f32 {

@@ -1,0 +1,11 @@
+(
+    name: "Where it practises",
+    about: "It has nearly got it right.",
+    traces: Some((only: ["magic", "robed", "one-eyed"], weight: 0.4)),
+    weight: 1,
+    by: [(Open, 1), (Edge, 1)],
+    things: [
+        (what: Things([("rune-ring", 1)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("wax-candles", 1)]), many: (1, 2), far: (1, 1)),
+    ],
+)

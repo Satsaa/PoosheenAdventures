@@ -1,0 +1,8 @@
+(
+    name: "Door without a house",
+    about: "One can walk all the way round it. From behind there is nothing. From the front somebody is making supper.",
+    tags: ["wrong", "wonder"],
+    models: [("lone-door", 1)],
+    solid: true,
+    light: Some((color: 0xffc070, reach: 3.4, height: 0.6, power: 0.85, flicker: 0.1)),
+)

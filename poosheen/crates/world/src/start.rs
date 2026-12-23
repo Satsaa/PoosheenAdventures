@@ -1,9 +1,9 @@
 //! The first sight of a world: where the hero stands when it opens, and what is seen around him.
 
 use crate::build::apart;
-use crate::dress::Staged;
 use crate::field::{Field, NONE};
 use crate::plan::Plan;
+use crate::scenes::Staged;
 use crate::seam::Towns;
 use content::{Ref, Role, Stands};
 use core_::{Form, Placed, Point, World};

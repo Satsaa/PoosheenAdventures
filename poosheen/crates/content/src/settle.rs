@@ -433,6 +433,8 @@ pub enum Spot {
     Street,
     /// At the foot of a front wall, beside the door.
     Front,
+    /// Right beside the door of a house that somebody lives in.
+    Door,
     /// Beside a house.
     Side,
     /// Behind a house, half hidden by it.

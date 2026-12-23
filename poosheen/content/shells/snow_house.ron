@@ -6,7 +6,7 @@
     storey: 1.1,
     roof: (forms: [(Gable, 1), (Hip, 1)], materials: [("snowy_roof", 1)], lines: [(Round, 2), (Hat, 1)], sag: 0.08, dormers: 0.2, pitch: 0.95, overhang: 0.32),
     trim: [("brick_blue", 2), ("roof-red", 1)],
-    windows: (size: (0.36, 0.36), head: Round, glass: "petal-yellow", bars: (1, 1), share: 0.7, lit: (ramp: "gold", share: 0.7)),
+    windows: (size: (0.36, 0.36), head: Round, glass: "glass", bars: (1, 1), share: 0.7, lit: (ramp: "window-light", share: 0.7)),
     door: (ramp: "brick_blue", knob: "iron", head: Arched, size: (0.66, 0.92)),
     chimney: ("fieldstone", 1),
 )

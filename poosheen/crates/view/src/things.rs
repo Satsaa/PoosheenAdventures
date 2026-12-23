@@ -49,6 +49,8 @@ struct Wardrobe {
 struct Guest {
     model: u32,
     light: Option<content::Light>,
+    /// How far before its feet the light hangs, in dots.
+    front: i32,
     /// See [`footing`].
     footing: Footing,
     snow: f32,
@@ -70,6 +72,7 @@ pub struct Things {
     /// Models put together on the way. They are numbered after those of the content.
     made: Mutex<Wardrobe>,
     fires: Mutex<HashMap<StripId, Option<Arc<Fires>>>>,
+    rooms: Mutex<HashMap<StripId, Option<[i32; 4]>>>,
 }
 
 impl Things {
@@ -115,6 +118,7 @@ impl Things {
             px,
             made: Mutex::new(made),
             fires: Mutex::default(),
+            rooms: Mutex::default(),
         }
     }
 
@@ -187,6 +191,13 @@ impl Things {
             // What flies off it leaves its lantern behind.
             let light = creature.as_ref().and_then(|c| c.light);
             let light = light.filter(|_| !form.starts_with(SHOT));
+            let girth = creature.as_ref().map_or(0.0, |c| c.girth);
+            // It makes a difference only where there is much of it.
+            let front = if girth > 0.7 {
+                (girth * self.px as f32) as i32
+            } else {
+                0
+            };
             let mut made = lock();
             if let Some(g) = known(&made) {
                 return g;
@@ -198,6 +209,7 @@ impl Things {
                 Guest {
                     model: model as u32,
                     light,
+                    front,
                     footing: footing(&made.models[model]),
                     snow,
                 }
@@ -220,7 +232,8 @@ impl Things {
             pose: Pose::Stands,
             swap: 0,
             light: guest.light,
-            light_at: Point::new(0, 0),
+            // In front of the body, not within it, or it would light only what is behind.
+            light_at: Point::new(0, guest.front),
             casts: guest.light.is_none().then_some(guest.footing),
             crown: 0.0,
             snow: guest.snow,
@@ -290,6 +303,27 @@ impl Things {
 
     pub fn strip(&self, id: StripId) -> Fetch {
         self.with(id, |m| self.baked(m, id)).unwrap_or(Fetch::Never)
+    }
+
+    /// How far a picture reaches from its pivot: left, up, right, down. It follows from the bones as well.
+    pub fn room(&self, id: StripId) -> Option<[i32; 4]> {
+        if id.0 >= Self::IDS {
+            return None;
+        }
+        let known = || self.rooms.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(r) = known().get(&id) {
+            return *r;
+        }
+        let found = self.with(id, |m| {
+            let name = m.clips.keys().nth((id.0 / VIEWS % CLIPS) as usize)?;
+            let view = Dir8::ALL[(id.0 % VIEWS) as usize];
+            let r = Baker::new(m, self.px as u16).room(name, view);
+            let (x, y) = (r.pivot.x, r.pivot.y);
+            Some([x, y, i32::from(r.w) - x, i32::from(r.h) - y])
+        });
+        let found = found.flatten();
+        known().insert(id, found);
+        found
     }
 
     /// What burns on a picture. It follows from the bones alone, so it is there at once.

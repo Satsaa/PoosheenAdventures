@@ -318,7 +318,7 @@ addEventListener("error", () => failed("The picture stopped. Load the page again
 
 // How workers are to be had: from their own files, or, in a frame that counts as nobody's, from a copy of them. Where
 // neither works there is no answer, and the page does everything by itself.
-async function workers() {
+async function workers(compiled) {
   const files = ["worker.js", "bake.js", "book-worker.js"];
   const own = (name) => new Worker(new URL(name, import.meta.url), { type: "module" });
   const text = async (name) => (await fetch(new URL(name, import.meta.url))).text();
@@ -333,15 +333,28 @@ async function workers() {
   };
   const works = (hire) => new Promise((done) => {
     const w = hire(files[0]);
-    const end = (yes) => { w.terminate(); done(yes); };
+    const late = setTimeout(() => end(false), 5000);
+    const end = (yes) => {
+      clearTimeout(late);
+      w.onmessage = w.onerror = null;
+      if (!yes) w.terminate();
+      done(yes ? w : null);
+    };
     w.onmessage = () => end(true);
     w.onerror = (e) => { e.preventDefault(); end(false); };
-    setTimeout(end, 5000, false);
   });
   for (const way of [async () => own, copies]) {
     try {
       const hire = await way();
-      if (await works(hire)) return hire;
+      let first = await works(hire);
+      if (!first) continue;
+      // The one that was tried makes the first world, and gets ready for it meanwhile.
+      first.postMessage(await compiled);
+      return (name) => {
+        const w = name === files[0] && first ? first : hire(name);
+        if (w === first) first = null;
+        return w;
+      };
     } catch {
       // Not this way.
     }
@@ -351,12 +364,17 @@ async function workers() {
 try {
   // Compiled once, for the page and its workers.
   // Not every server says that this is a program, which streaming insists on.
-  const file = await fetch(new URL("./view_bg.wasm", import.meta.url));
-  if (!file.ok) throw new Error(`the program did not load (${file.status})`);
-  program = await WebAssembly.compile(await file.arrayBuffer());
+  const load = async () => {
+    const file = await fetch(new URL("./view_bg.wasm", import.meta.url));
+    if (!file.ok) throw new Error(`the program did not load (${file.status})`);
+    return WebAssembly.compile(await file.arrayBuffer());
+  };
+  const compiled = load();
+  const hired = workers(compiled);
+  program = await compiled;
   await init({ module_or_path: program });
   drawSettings = settings(wish);
-  hire = await workers();
+  hire = await hired;
   start(canvas, program, hire);
   canvas.focus();
   requestAnimationFrame(show);

@@ -750,6 +750,7 @@ impl Show {
             rim_power: 0.0,
             shift: 0.0,
             lamps: 1.0,
+            dusk: 2.0,
             haze: 0.0,
             soak: 1.0,
             own: 0.0,

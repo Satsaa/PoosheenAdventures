@@ -1,20 +1,16 @@
 (
     name: "Cloud orchard",
+    names: [("{given}'s Rows", 2), ("The {mood} Orchard", 3), ("{old}{end} Orchard", 1)],
     about: "Somebody planted these in rows, and somebody still rakes.",
-    often: 0.2,
+    often: 0.16, story: true,
     at: [("ledge", 0), ("clouds", 3)],
     only: ["aloft"],
-    lay: [
-        "t..t..t",
-        ".......",
-        ".......",
-        "t..c..t",
-        ".......",
-        ".......",
-        "t..t..t",
+    grown: [
+        (1, [Patch(wide: (3.4, 5.4), deep: (3, 4.4), ragged: 0.2), Rows(of: 't', many: (3, 4), rows: (2, 4), every: (3, 3), gaps: 0.12), Strew(of: 'k', many: (1, 1))]),
     ],
     key: {
-        't': Any([("cloud-tree", 1)]),
-        'c': Prize([("chest", 1)]),
+        't': Any([("cloud-tree", 5), ("star-tree", 1)]),
+        'k': Keepsake,
     },
+    keepsakes: ["yard-broom", "cloud-pearl"],
 )

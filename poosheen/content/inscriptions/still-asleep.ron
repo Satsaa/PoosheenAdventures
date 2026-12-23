@@ -1,0 +1,10 @@
+(
+    about: "Stones that know whoever put them up well enough to say where they are to be found.",
+    on: ["grave", "epitaph"],
+    find: [Person("kin", (kin: Some((Child, "me"))))],
+    says: [
+        "Left to {kin}: the clock, the cat, and the last word.",
+        "For {kin} to read when {kin.they} {kin.are} older. Not yet.",
+        "Rest. {me} {me.have} the shop now, and {kin} {kin.have} your nose.",
+    ],
+)

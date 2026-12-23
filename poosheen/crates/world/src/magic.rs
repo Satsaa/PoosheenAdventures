@@ -2,9 +2,10 @@
 //! does to those who live near it.
 
 use crate::build::apart;
-use crate::dress::{Staged, parts, place};
+use crate::dress::{parts, place};
 use crate::field::{Field, NONE};
 use crate::plan::Plan;
+use crate::scenes::Staged;
 use content::creature::Variant;
 use content::{Content, Magic, Ref, weigh};
 use core_::{Area, Point, Rng};

@@ -1,0 +1,6 @@
+(
+    name: "Lid in the ground",
+    about: "Walk softly. It has only just dropped off.",
+    tags: ["wrong", "watching"],
+    models: [("ground-eye", 1)],
+)

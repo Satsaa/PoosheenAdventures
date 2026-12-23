@@ -1,0 +1,14 @@
+(
+    name: "Lucky cat", names: [("{given}'s Lucky Cat", 2), ("The {mood} Cat", 3), ("Our Cat of {old}{end}", 2)],
+    about: "One rubs its nose in passing. There is a dip in the ground from everybody who has stood here to do it.",
+    tags: ["warm", "shrine"], often: 0.035, landmark: true, story: true,
+    at: [("settled", 3), ("start", 2), ("open", 1.4), ("bog", 0.3), ("ledge", 0)],
+    grown: [
+        (1, [Patch(wide: (1.8, 2.8), deep: (1.6, 2.2), ragged: 0.3), At(of: 'c', at: (0, 0)), Beside(of: 'o', what: 'c'), Strew(of: 'f', many: (2, 6), far: (1.4, 4)), Trail(of: 't', from: 'o', long: (5, 9), winds: 0.3)]),
+        (0.7, [Patch(wide: (2.4, 3), deep: (2, 2.6), ragged: 0.2), At(of: 'c', at: (0, -1)), Beside(of: 'o', what: 'c'), Rows(of: 'f', many: (2, 2), rows: (2, 3), every: (2, 3)), Strew(of: 'b', many: (1, 1))]),
+    ],
+    key: {
+        'c': Any([("lucky-cat", 1)]), 'o': Any([("pot", 1), ("wax-candles", 2), ("goat-cheese", 1)]), 'b': Any([("bench", 1)]),
+        'f': Any([("flower-bed", 1), ("flowers", 3)]), 't': Any([("paw-prints", 1)]),
+    },
+)

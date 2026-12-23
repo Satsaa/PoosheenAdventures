@@ -1,0 +1,7 @@
+(
+    name: "Very large ball of wool",
+    about: "Knitted, it would be a jersey for a hill.",
+    tags: ["warm", "toy"],
+    models: [("great-yarn", 1)],
+    solid: true,
+)

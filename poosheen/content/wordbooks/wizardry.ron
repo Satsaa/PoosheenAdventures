@@ -1,0 +1,10 @@
+(
+    about: "Wizards name their towers themselves. It shows.",
+    of: ["wizardry"],
+    weight: 2,
+    words: {
+        "wizard": ["Abracax", "Mirabilis", "Oswin the Vague", "Professor Quince", "Hexa Thrum", "Zebulon", "Old Marrow"],
+        "study": ["Study", "Observatory", "Experiment", "Laboratory", "Miscalculation"],
+    },
+    forms: {"wizardry": [("{wizard}'s {study}", 5), ("The {mood} {study}", 2), ("{study} of {wizard}", 1)]},
+)

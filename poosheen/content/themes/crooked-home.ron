@@ -6,7 +6,7 @@
     at: [("crooked-place", 12), ("poor", 2), ("hermit", 3), ("bog", 2), ("round-folk", 0)],
     weight: 0.3,
     floor: [("clapboard", 1), ("dirt", 1), ("planks", 1)],
-    wall: [("logs", 1), ("mossy_rock", 1)],
+    wall: [("log-wall", 2), ("burrow-earth", 1)],
     accent: [("dirt", 1)],
     liquid: [("swamp", 1)],
     chasms: 0,
@@ -17,7 +17,7 @@
     divider: "low-wall",
     bridge: "plank-bridge",
     stairs: "stairs",
-    dim: (0.5, 0.6),
+    dim: (0.72, 0.8),
     words: ["Creaking", "Leaning", "Whispering", "Sleepless"],
     moods: [("home", 1)],
 )

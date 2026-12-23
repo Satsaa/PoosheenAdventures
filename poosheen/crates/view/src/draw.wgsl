@@ -5,7 +5,7 @@ struct View {
     corner: vec2<i32>,
     size: vec2<i32>,
     seconds: f32,
-    // Whether windows are lit.
+    // How dark people find it, 0 without lamps: see `Light::dusk`.
     evening: f32,
 };
 @group(0) @binding(0) var<uniform> view: View;
@@ -18,7 +18,8 @@ struct Inst {
     // Height of its ground, sorting row from `at.y`.
     @location(1) zs: vec2<i32>,
     @location(2) slot: u32,
-    // Seconds ahead in 1/64, drawing to hold or 0xffff.
+    // Seconds ahead in 1/64, and for a thing the highest bit if its light is out; drawing to hold or 0xffff. For a house,
+    // which holds still: how much of it is awake, and times 256 when it lights its lamps.
     @location(3) play: vec2<u32>,
     // Layer, 1 stands | 2 is a thing | 4 times its surface | 128 ends below, swap low and high.
     @location(4) misc: vec4<u32>,
@@ -30,6 +31,7 @@ struct Flat {
     // Page layer, height, sorting row on the picture, layer and flags.
     @location(1) @interpolate(flat) info: vec4<i32>,
     @location(2) @interpolate(flat) swap: u32,
+    @location(3) @interpolate(flat) lamps: u32,
 };
 
 @vertex
@@ -39,7 +41,7 @@ fn vs(@builtin(vertex_index) v: u32, i: Inst) -> Flat {
     let head = textureLoad(strips, vec2<i32>(col + 1, row), 0);
     let count = max(head.w & 1023, 1);
     let rate = f32(head.w >> 10u) / 256.0;
-    var frame = i32(floor((view.seconds + f32(i.play.x) / 64.0) * rate)) % count;
+    var frame = i32(floor((view.seconds + f32(i.play.x & 0x7fffu) / 64.0) * rate)) % count;
     if i.play.y != 0xffffu {
         frame = min(i32(i.play.y), count - 1);
     }
@@ -57,6 +59,7 @@ fn vs(@builtin(vertex_index) v: u32, i: Inst) -> Flat {
         i.at.y + i.zs.y - view.corner.y,
         i32(i.misc.x) | (i32(i.misc.y) << 8u),
     );
+    out.lamps = i.play.x;
     out.swap = i.misc.z | (i.misc.w << 8u);
     return out;
 }
@@ -81,14 +84,27 @@ fn fs(in: Flat) -> Layers {
     let b = textureLoad(atlas, t, in.info.x + 1, 0);
     var c = textureLoad(atlas, t, in.info.x + 2, 0);
     let flags = i32(u32(in.info.w) >> 8u);
-    // Things and what hangs free say how deep they are. By day a lit pane of a house is glass like any other, of the
-    // ramp named here.
+    // Things and what hangs free say how deep they are. A pane of a house that may be lit names its glass there, and
+    // where it would say how it glows, when it does and how it looks dark: see `tiles::Pane`.
     let free = (flags & 130) != 0;
     let glass = select(u32(c.w * 255.0 + 0.5), 0u, free);
-    if glass != 0u && view.evening == 0.0 {
-        a.x = f32(glass - 1u) / 255.0;
-        a.y = 0.0;
+    if glass != 0u {
+        let pane = u32(c.z * 255.0 + 0.5);
+        let up = in.lamps & 15u;
+        let dusk = f32(in.lamps >> 8u) / 200.0;
+        if view.evening > dusk && up >= ((pane >> 3u) & 15u) {
+            c.z = 1.0;
+        } else {
+            a.x = f32(glass - 1u) / 255.0;
+            a.y = 0.0;
+            a.z = f32(pane & 7u) / 6.0;
+            c.z = 0.0;
+        }
+    }
+    // A lamp that is out is cold glass, and what is left of a flame is ash.
+    if (flags & 2) != 0 && (in.lamps & 0x8000u) != 0u && c.z > 0.0 {
         c.z = 0.0;
+        a.z = a.z * 0.25;
     }
     let stands = (flags & 1) != 0;
     if in.swap != 0u {
@@ -113,7 +129,8 @@ fn fs(in: Flat) -> Layers {
     }
     key += f32(in.info.w & 7);
     if (flags & 3) == 2 {
-        key += 40.0;
+        // What lies on the ground is part of it, however deep it is carved: whoever stands on it stands before it.
+        key = min(key, f32(in.info.y * 16 + 15)) + 40.0;
     }
     var out: Layers;
     let solid = a.w > 0.75;

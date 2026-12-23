@@ -1,3 +1,4 @@
+use crate::start;
 use content::Content;
 use core_::Point;
 use pa_view::app;
@@ -47,6 +48,7 @@ view places [choices]         where towns, dungeons, bosses and puzzles are
   --lamps N         bench: lamps in view
   --frames N        bench: frames to time
   --each            bench: what each graphics setting and preset costs
+  --start           bench: what there is to wait for before the first picture
 
   The folder CONTENT names is read instead of the entries built in, and the shaders in SHADERS likewise.";
 
@@ -78,6 +80,7 @@ struct Choices {
     still: bool,
     real: bool,
     each: bool,
+    start: bool,
 }
 
 fn help() -> String {
@@ -124,6 +127,7 @@ fn read(args: &[String]) -> Result<Choices, String> {
         still: false,
         real: false,
         each: false,
+        start: false,
     };
     let mut args = args.iter();
     while let Some(a) = args.next() {
@@ -175,6 +179,7 @@ fn read(args: &[String]) -> Result<Choices, String> {
                 s.graphics.say(next()?)?;
             }
             "--each" => c.each = true,
+            "--start" => c.start = true,
             "--seconds" => {
                 let all = next()?.split(',').map(|s| number(a, s));
                 c.seconds = all.collect::<Result<_, _>>()?;
@@ -622,6 +627,9 @@ fn bench(mut c: Choices) -> Result<(), String> {
     }
     if !std::env::args().any(|a| a == "--hour") {
         c.settings.hour = 22.0;
+    }
+    if c.start {
+        return start::measure(content, &c.settings, c.size, (c.area, c.at));
     }
     let frames = c.frames.max(10);
     let near = match ZOOMS[c.settings.zoom] {

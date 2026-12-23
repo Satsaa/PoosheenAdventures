@@ -6,10 +6,11 @@
     round: [
         (from: 7.5, at: Home, does: "says that the shoes are gone"),
         (from: 8.5, at: Near(["school", "outdoors"]), does: "learns the opposite of what is taught"),
-        (from: 13, at: Near(["square", "well-site"]), does: "is a dragon"),
+        (from: 12, at: Near(["square", "well-site"]), does: "is a dragon", acts: "play"),
         (from: 15.5, at: Near(["water", "trees", "garden"]), does: "is not allowed to be here"),
-        (from: 18.5, at: Home, does: "has washed those hands"),
-        (from: 20, at: Home, does: "sleeps", asleep: true),
+        (from: 17.5, at: Near(["square", "gathering"]), does: "is a dragon for five more minutes", acts: "play"),
+        (from: 19.5, at: Home, does: "has washed those hands"),
+        (from: 20.5, at: Home, does: "sleeps", asleep: true),
     ],
     wants: [
         "a sword",

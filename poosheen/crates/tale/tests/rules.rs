@@ -48,7 +48,8 @@ fn made_up_worlds_are_sound() {
 #[test]
 fn no_event_blocks_the_main_way() {
     let changed = std::sync::Mutex::new((0, 0, 0, 0));
-    over(0..core_::trials(60), |seed| {
+    // Always as many worlds: in fewer, no shop may happen to lack anything.
+    over(0..60, |seed| {
         let t = told(seed, 5);
         assert!(t.harmless.holds(&t.facts, t.content), "seed {seed}");
         // And at any moment, what is open is no less than that.

@@ -18,9 +18,12 @@ pub mod field;
 mod flatten;
 pub mod living;
 pub mod magic;
+mod naming;
 pub mod plan;
 pub mod prove;
+pub mod scenes;
 mod seam;
+pub mod sketch;
 mod sky;
 mod slant;
 mod spread;
@@ -62,7 +65,7 @@ pub struct Made<'c> {
     pub world: World,
     pub plan: Plan<'c>,
     pub deep: Deep,
-    pub staged: Vec<dress::Staged>,
+    pub staged: Vec<scenes::Staged>,
     pub proof: Proof,
     pub facts: Vec<pact::Fact>,
 }
@@ -168,7 +171,7 @@ pub fn make<'c>(
     if !progress("Raising towns", 0.52) {
         return None;
     }
-    let towns = seam::towns(&mut plan, &mut ground, neighbours);
+    let mut towns = seam::towns(&mut plan, &mut ground, neighbours);
     if !progress("Planting trees", 0.56) {
         return None;
     }
@@ -176,7 +179,7 @@ pub fn make<'c>(
     let mut reached: Vec<bool> = plan.stage.iter().map(Option::is_some).collect();
     ledges.iter().for_each(|z| reached[*z as usize] = true);
     let mut staged = std::mem::take(&mut plan.courts);
-    staged.extend(dress::scenes(&mut plan, &reached));
+    staged.extend(scenes::scenes(&mut plan, &reached));
     magic::lines(&mut plan, &staged);
     let sight = start::open(&mut plan, &towns, &staged);
     let growth = plan.rng.fork("growth");
@@ -201,6 +204,7 @@ pub fn make<'c>(
             back: true,
         });
     }
+    naming::name(&mut plan, &mut world, &mut towns, &mut deep, &mut staged);
     prizes(&plan, &staged, &mut deep);
     if !progress("Walking every way", 0.72) {
         return None;
@@ -378,6 +382,7 @@ fn survey<'c>(mut fields: Vec<Field>, content: &'c Content, rng: Rng) -> Plan<'c
         anchors: vec![Vec::new(); zones.len()],
         homes: Vec::new(),
         courts: Vec::new(),
+        kept: BTreeSet::new(),
         said,
         shut: BTreeSet::new(),
         only: None,
@@ -640,7 +645,7 @@ fn bury(plan: &mut Plan) {
 }
 
 /// What lies in the chests of scenes.
-fn prizes(plan: &Plan, staged: &[dress::Staged], deep: &mut Deep) {
+fn prizes(plan: &Plan, staged: &[scenes::Staged], deep: &mut Deep) {
     let mut rng = plan.rng.fork("prizes");
     for s in staged {
         for p in &s.prizes {

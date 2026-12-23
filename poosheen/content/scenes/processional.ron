@@ -2,19 +2,15 @@
     name: "Avenue of statues",
     about: "They all look at whoever comes, and none of them at each other.",
     often: 0,
-    lay: [
-        "f.....f",
-        ".......",
-        "s.....s",
-        ".......",
-        "s.....s",
-        ".......",
-        "s.....s",
-        ".......",
+    decay: (0, 0.8),
+    lays: [
+        ["f.....f", ".......", "s.....s", ".......", "s.....s", ".......", "s.....s", "......."],
+        ["s.....s", "f.....f", "s.....s", ".......", "s.....s", "f.....f", "s.....s", "......."],
+        ["f.......f", ".s.....s.", ".........", "f.......f", ".s.....s.", ".........", "f.......f", "........."],
     ],
     key: {
-        'f': Any([("fire-bowl", 1)]),
-        's': Any([("statue", 4), ("chained-statue", 1.5), ("broken-pillar", 1), ("fallen-statue", 0.7)], 0.95),
+        'f': Worn([("fire-bowl", 1)], [("cold-lamp", 1), ("rubble", 1)]),
+        's': Worn([("statue", 1)], [("chained-statue", 1.5), ("broken-pillar", 1), ("fallen-statue", 1), ("weeping-statue", 0.7)]),
     },
     ground: Some("plaza"),
 )

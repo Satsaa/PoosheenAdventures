@@ -1,0 +1,10 @@
+(
+    about: "Everybody has seen it shine. Everybody has a different price in mind.",
+    of: ["glitter"],
+    words: {
+        "gem": ["Opal", "Beryl", "Garnet", "Amethyst", "Topaz", "Jasper", "Moonstone"],
+        "hole": ["Vault", "Chandelier", "Jewel Box", "Choir"],
+        "who": ["Magpie", "Dragon's Aunt", "Jeweller"],
+    },
+    forms: {"glitter": [("{gem} {hole}", 6), ("{given}'s {gem}s", 2), ("The {who}'s {hole}", 3)]},
+)

@@ -1,0 +1,32 @@
+// Mushrooms have pushed the rock apart, and stand around the hole like people at a well.
+(
+    front: 0.8,
+    kinds: 6,
+    dials: [("wide", (0.46, 0.6)), ("high", (0.85, 1.05))],
+    skins: [
+        (ramp: "soot"), (ramp: "stone", grain: Some(Rock(0.28))), (ramp: "mushroom", glow: 0.35), (ramp: "cream"), (ramp: "moss"), (ramp: "mint", glow: 0.9), (ramp: "undergrowth", grain: Some(Rock(0.12))),
+    ],
+    dyes: [(2, ["mushroom", "indigo-glow", "petal-violet", "crimson"])],
+    local: [1, 4],
+    bones: [(name: "cap{i}", times: 6, at: ("(wide + 0.3 + 0.16 * (i % 3)) * (floor(i / 3) * 2 - 1)", "0.16 + 0.1 * (i % 3)", "roll(0.9, 1.2, 1) - 0.36 * (i % 3)"))],
+    parts: [
+        (skin: 0, shape: Box(("wide", 0.05, "high * 0.5"), 0.02), at: (0, 0.03, "high * 0.5")),
+        (skin: 0, shape: Egg(("wide", 0.05, 0.32)), at: (0, 0.03, "high * 0.95")),
+        (skin: 1, times: 11, shape: Egg(("roll(0.17, 0.25, 2)", 0.2, "roll(0.15, 0.22, 3)")), at: ("(wide + 0.14) * cos(i * 18)", 0.04, "high * 0.4 + (high * 0.6 + 0.34) * sin(i * 18)")),
+        (skin: 6, shape: Egg(("wide + 0.3", 0.24, 0.16)), at: (0, 0.02, "high + 0.42")),
+        // Shelves of them over the way in, the largest in the middle.
+        (skin: 2, times: 3, shape: Egg(("0.42 - 0.1 * abs(i - 1)", 0.28, 0.13)), at: ("0.46 * (i - 1)", 0.12, "high + 0.66 - 0.13 * abs(i - 1)")),
+        (skin: 3, times: 3, shape: Egg(("0.36 - 0.1 * abs(i - 1)", 0.24, 0.05)), at: ("0.46 * (i - 1)", 0.14, "high + 0.57 - 0.13 * abs(i - 1)")),
+        (skin: 3, times: 6, shape: Limb(to: ("0.05 * ((i % 2) * 2 - 1)", 0, "roll(0.9, 1.2, 1) - 0.36 * (i % 3)"), from_r: "0.1 - 0.02 * (i % 3)", to_r: "0.07 - 0.014 * (i % 3)"), at: ("(wide + 0.3 + 0.16 * (i % 3)) * (floor(i / 3) * 2 - 1) - 0.05 * ((i % 2) * 2 - 1)", "0.16 + 0.1 * (i % 3)", 0)),
+        (bone: "cap{i}", times: 6, skin: 2, shape: Egg(("0.31 - 0.06 * (i % 3)", "0.27 - 0.05 * (i % 3)", "0.17 - 0.03 * (i % 3)")), at: (0, 0, 0.03)),
+        (bone: "cap{i}", times: 6, skin: 3, shape: Egg(("0.25 - 0.05 * (i % 3)", "0.22 - 0.04 * (i % 3)", 0.045)), at: (0, 0.02, -0.05)),
+        (skin: 5, times: 6, shape: Ball("roll(0.03, 0.055, 4)"), at: ("(wide + roll(0, 0.7, 5)) * ((i % 2) * 2 - 1)", 0.4, 0.05)),
+    ],
+    marks: [
+        (skin: 5, times: 5, shape: Ball("roll(0.03, 0.06, 6)"), at: ("roll(-0.6, 0.6, 7)", 0.3, "high + roll(0.58, 0.8, 8)")),
+        (bone: "cap{i}", times: 6, skin: 5, shape: Ball(0.04), at: ("roll(-0.14, 0.14, 9)", 0.2, "roll(0.05, 0.15, 10)")),
+        (skin: 4, times: 4, shape: Egg((0.17, 0.4, 0.07)), at: ("roll(-0.8, 0.8, 11)", 0, "high + 0.4")),
+    ],
+    clips: {"idle": (seconds: 4, frames: 12, tracks: [(bone: "cap{i}", times: 6, of: Swell, waves: [(amount: (0.03, 0.03, 0.06), phase: "0.16 * i")])])},
+    views: 1,
+)

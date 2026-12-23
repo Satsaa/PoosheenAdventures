@@ -1,0 +1,30 @@
+// A checked blanket with everything on it: a pie with a slice gone, a jug, a cup each. The steam has not stopped.
+(
+    front: 0.15,
+    kinds: 4,
+    skins: [
+        (ramp: "cream", grain: Some(Weave(0.08))), (ramp: "crimson"), (ramp: "straw", grain: Some(Weave(0.05))), (ramp: "crust", grain: Some(Rock(0.06))),
+        (ramp: "plum"), (ramp: "petal-blue", shine: 0.5), (ramp: "white", bare: true, sheer: 0.5, glow: 0.3), (ramp: "petal-red"),
+    ],
+    dyes: [(1, ["crimson", "petal-blue", "mint", "petal-yellow"])],
+    bones: [(name: "steam", at: (0.05, 0.02, 0.14))],
+    parts: [
+        (skin: 0, shape: Box((0.92, 0.5, 0.014), 0.01), at: (0, 0, 0.014)),
+        (skin: 2, shape: Box((0.17, 0.13, 0.11), 0.03), at: (-0.58, -0.2, 0.12)),
+        (skin: 2, shape: Ring(r: 0.14, tube: 0.02), at: (-0.58, -0.2, 0.22), turn: (90, 0, 0)),
+        (skin: 7, shape: Ball(0.055), at: (-0.62, -0.12, 0.24)), (skin: 7, shape: Ball(0.05), at: (-0.53, -0.14, 0.24)),
+        (skin: 3, shape: Drum(r: 0.17, half: 0.04, round: 0.03), at: (0.05, 0, 0.06)),
+        (skin: 4, shape: Drum(r: 0.13, half: 0.02, round: 0.01), at: (0.05, 0, 0.095)),
+        (skin: 5, shape: Drum(r: 0.07, half: 0.09, round: 0.04), at: (0.5, -0.24, 0.11)),
+        (skin: 5, shape: Ring(r: 0.05, tube: 0.016), at: (0.59, -0.24, 0.12), turn: (90, 0, 0)),
+        (skin: 5, times: 3, shape: Drum(r: 0.045, half: 0.035, round: 0.012), at: ("-0.3 + 0.42 * i", "0.3 - 0.06 * (i % 2)", 0.05)),
+        (bone: "steam", skin: 6, shape: Limb(to: (0.03, 0, 0.16), from_r: 0.02, to_r: 0.012)),
+        (bone: "steam", skin: 6, shape: Limb(to: (-0.03, 0, 0.13), from_r: 0.016, to_r: 0.01), at: (-0.07, 0.02, 0.01)),
+    ],
+    marks: [
+        (skin: 1, times: 5, shape: Box((0.05, 0.6, 0.02), 0), at: ("-0.72 + 0.36 * i", 0, 0.02)),
+        (skin: 1, times: 3, shape: Box((1, 0.05, 0.02), 0), at: (0, "-0.33 + 0.33 * i", 0.02)),
+    ],
+    clips: {"idle": (seconds: 2.4, frames: 10, tracks: [(bone: "steam", of: Swell, waves: [(amount: (0, 0, 0.35))]), (bone: "steam", of: Turn, waves: [(amount: (0, 10, 0), phase: 0.3)])])},
+    views: 1,
+)

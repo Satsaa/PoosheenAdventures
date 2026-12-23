@@ -1,0 +1,14 @@
+(
+    about: "Miners name a pit for luck, or for whoever did not have any.",
+    of: ["mine"],
+    words: {
+        "pit": ["Pit", "Shaft", "Lode", "Diggings", "Seam", "Drift", "Level"],
+        "lucky": ["Good Hope", "Third Time", "No Complaints", "Payday", "Nearly There", "Mother's Pride", "Next Week"],
+    },
+    forms: {
+        "mine": [
+            ("{given}'s {pit}", 3), ("{old}{end} {pit}", 3), ("{lucky} {pit}", 4), ("{pit} Number Seven", 0.7),
+            ("The {mood} {pit}", 2), ("{family} {pit}", 2), ("{land} {pit}", 2),
+        ],
+    },
+)

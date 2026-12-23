@@ -1,0 +1,10 @@
+(
+    about: "Wide country with much sky, where one names what stands out.",
+    of: ["open", "heath", "steppe", "settled"],
+    words: {
+        "beast": ["Lapwing", "Skylark", "Partridge", "Mole", "Goose"],
+        "thing": ["Haystack", "Scythe", "Bonnet", "Milk Churn"],
+        "home": ["leigh", "acre", "field", "down"],
+        "did": ["Flew a Kite", "Fell Asleep", "Chased a Hat"],
+    },
+)

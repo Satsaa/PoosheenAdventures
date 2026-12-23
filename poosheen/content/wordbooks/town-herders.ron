@@ -1,0 +1,3 @@
+(about: "More legs than names.", of: ["herders"], weight: 2,
+    words: {"thing": ["Crook", "Fleece", "Butter", "Cowbell"], "beast": ["Ewe", "Goat", "Lamb", "Calf"], "stop": ["Pen", "Paddock", "Milking"]},
+    forms: {"town": [("{beast}{home}", 3), ("{thing}{home}", 1.5), ("{given}'s {stop}", 1)]})

@@ -9,6 +9,8 @@
     hums: ("A crackle, and long after it a roll that never arrives.", "The air ticks. One's hair stands up to listen."),
     words: {
         "called": "thundering",
+        "spells": ["Thundering", "Struck", "Crackling", "Rumbling", "Forked"],
+        "powers": ["Angry Uncle", "Seventh Thunder", "Copper Sky"],
         "opens": Can("strike"),
         "bars": "It wants to be hit, hard, and then it will talk.",
         "token": "Bottled thunder",

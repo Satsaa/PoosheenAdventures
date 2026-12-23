@@ -1,0 +1,7 @@
+(
+    name: "Bell tree",
+    about: "One bell for each who did not come home. Two of them have been taken down again, with cake.",
+    tags: ["grief", "wonder", "windblown"],
+    models: [("bell-tree", 1)],
+    solid: true,
+)

@@ -27,6 +27,10 @@ pub trait Stage: Send + Sync {
     fn person(&self, _actor: u64, _t: Time) -> Option<Person> {
         None
     }
+    /// What is written on a thing of an area, by its number there.
+    fn written(&self, _area: u32, _thing: u32) -> Option<String> {
+        None
+    }
     /// What there is to do beside the way of the adventure, and what happens to the ways of the land. For people who
     /// look at how a world hangs together: whoever plays it finds out by themselves.
     fn errands(&self) -> Vec<Errand> {
@@ -140,6 +144,8 @@ pub struct Act {
     pub hides: Arc<Vec<u32>>,
     /// Tiles that are otherwise now. The same list as long as nothing about them changes.
     pub ground: Arc<Vec<(Point, Tile)>>,
+    /// By building of the area, how much of it is awake: 0 where all sleep or are out, 1 with everybody at home and up.
+    pub homes: Vec<f32>,
 }
 
 /// Somebody or something that is not simply part of the map.

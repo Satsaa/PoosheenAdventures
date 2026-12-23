@@ -1,7 +1,7 @@
 //! What a building's surfaces show: courses, beams, windows, doors, shingles.
 
 use super::form::{E, N, S, SE, SIDES, SW, W};
-use super::{Hit, House, Kind, WindowLight, index, pick};
+use super::{Hit, House, Kind, Pane, WindowLight, index, pick};
 use crate::bake::{FLAT, Frame, Stock, facing};
 use crate::noise::{hash, noise, unit};
 use crate::paint::{Ink, MIDDLE, Spot, look};
@@ -20,7 +20,7 @@ pub struct Choice {
     cloth: u16,
     sign: bool,
     climber: Option<u16>,
-    /// Share of its windows that are lit.
+    /// Share of its windows that are ever lit.
     lit: f32,
 }
 
@@ -77,13 +77,12 @@ impl Choice {
                 .map_or(0, |a| index(pick(&a.cloths, own(7)))),
             sign: unit(own(8), 0) < shell.sign && b.ruin < 30,
             climber: maybe(&shell.climbers, 12),
-            // Now and then nobody is at home. The others make up for it.
             lit: shell
                 .windows
                 .as_ref()
                 .and_then(|w| w.lit)
-                .filter(|_| b.ruin == 0 && unit(own(10), 0) > 0.2)
-                .map_or(0.0, |l| (l.share * (0.5 + unit(own(10), 1))).min(0.75)),
+                .filter(|_| b.ruin == 0)
+                .map_or(0.0, |l| (l.share * (0.7 + 0.6 * unit(own(10), 1))).min(1.0)),
         }
     }
 }
@@ -496,34 +495,32 @@ impl House<'_> {
         hash(bay, i32::from(floor), self.b.seed ^ 0x3b)
     }
 
-    pub fn is_lit(&self, pane: u32) -> bool {
-        unit(pane, 7) < self.choice.lit
+    /// When a window is lit as more and more of those at home are up: 1 is first, [`Pane::LAST`] last. None for
+    /// one that stays dark.
+    pub fn wakes(&self, pane: u32) -> Option<u8> {
+        let lit = self.choice.lit;
+        if lit <= 0.0 {
+            return None;
+        }
+        // Whoever is alone sits by a window that is seen.
+        if Some(pane) == self.first {
+            return Some(1);
+        }
+        let last = f32::from(Pane::LAST);
+        let u = unit(pane, 7);
+        (u < lit).then(|| (u / lit * last).ceil().clamp(1.0, last) as u8)
     }
 
-    /// The block whose wall is drawn at a spot: the one it is deepest in, as for the slabs.
-    fn wall_of(&self, x: f32, y: f32) -> Option<usize> {
-        let walls = self.blocks.iter().enumerate().filter(|(_, k)| !k.tower);
-        walls
-            .map(|(i, k)| (i, k.nearest(x, y).1))
-            .fold(None, |a: Option<(usize, f32)>, b| match a {
-                Some(a) if a.1 >= b.1 => Some(a),
-                _ => Some(b),
-            })
-            .map(|b| b.0)
-    }
-
-    /// Lit windows of the ground floor, where nothing of the building stands before them.
-    pub fn lights(&self) -> Vec<WindowLight> {
+    /// The windows of the ground floor where nothing of the building stands before them: which pane, and where its
+    /// wall meets the ground.
+    fn fronts(&self) -> Vec<(u32, f32, f32)> {
         let mut out = Vec::new();
-        let Some(ramp) = self.shell.windows.as_ref().and_then(|w| w.lit) else {
-            return out;
-        };
         let p = self.px;
-        for (n, k) in self.blocks.iter().enumerate().filter(|(_, k)| !k.tower) {
+        for (n, k) in self.blocks.iter().enumerate().filter(|k| !k.1.tower) {
             for side in [S, SE, SW].into_iter().filter(|s| k.real[*s]) {
                 let run = k.run(side);
                 for bay in (run.0 / p).floor() as i32..(run.1 / p).ceil() as i32 {
-                    if !self.has_window(bay, 0, run) || !self.is_lit(self.pane(bay, 0)) {
+                    if !self.has_window(bay, 0, run) {
                         continue;
                     }
                     let x = (bay as f32 + 0.5) * p;
@@ -532,21 +529,46 @@ impl House<'_> {
                     let door = self.b.doors.iter().any(|(dx, dy)| {
                         i32::from(*dx) == bay && ((f32::from(*dy) + 1.0) * p - y).abs() < 1.0
                     });
-                    let free = self.blocks.iter().all(|o| o.nearest(x, y + 1.5).1 <= 0.0);
-                    // Blocks may share a wall, and only one of them has its windows in it.
-                    let own = self.wall_of(x, y - 0.5) == Some(n);
-                    if door || !free || !own {
-                        continue;
-                    }
-                    out.push(WindowLight {
-                        at: Point::new(x as i32, (y + 0.3 * p) as i32),
-                        up: (0.5 * p) as i32,
-                        reach: 2.2 * p,
-                        ramp: ramp.ramp.index,
+                    // A wing further south hides it as well, if it is as near as it is high.
+                    let far = ((self.shell.storey + 1.0) * 2.0).ceil() as i32;
+                    let free = (0..=far).all(|n| {
+                        let y = y + 1.5 + n as f32 * 0.5 * p;
+                        self.blocks.iter().all(|o| o.nearest(x, y).1 <= 0.0)
                     });
+                    // Neither another block's wall nor behind a tower that stands in it.
+                    let own = self.deepest(x, y - 0.5, false).0 == n
+                        && self.deepest(x, y - 0.5, true).1 <= 0.0;
+                    if own && !door && free {
+                        out.push((self.pane(bay, 0), x, y));
+                    }
                 }
             }
         }
+        out
+    }
+
+    /// The one that is lit first.
+    pub fn first_pane(&self) -> Option<u32> {
+        self.fronts().into_iter().map(|f| f.0).min()
+    }
+
+    /// Those that are ever lit.
+    pub fn lights(&self) -> Vec<WindowLight> {
+        let Some(ramp) = self.shell.windows.as_ref().and_then(|w| w.lit) else {
+            return Vec::new();
+        };
+        let p = self.px;
+        let lit = |(pane, x, y): (u32, f32, f32)| {
+            Some(WindowLight {
+                at: Point::new(x as i32, (y + 0.3 * p) as i32),
+                up: (0.5 * p) as i32,
+                reach: 2.8 * p,
+                ramp: ramp.ramp.index,
+                wakes: self.wakes(pane)?,
+            })
+        };
+        let mut out: Vec<WindowLight> = self.fronts().into_iter().filter_map(lit).collect();
+        out.sort_by_key(|l| (l.at.y, l.at.x));
         out
     }
 
@@ -591,20 +613,9 @@ impl House<'_> {
             if bar(x + half, 2.0 * half, nx) || bar(y, tall, ny) {
                 return Some(plain(trim, MIDDLE));
             }
-            if let Some(l) = w.lit.filter(|_| self.is_lit(id)) {
-                // Brighter toward the lamp in the room.
-                let step = if arch(x, y + 1.5, 0.0) { 0.0 } else { -1.0 };
-                return Some(Ink {
-                    glow: 1.0,
-                    ..plain(
-                        l.ramp.index,
-                        MIDDLE - 1.0 + step + if y < tall * 0.6 { 1.0 } else { 0.0 },
-                    )
-                });
-            }
             // Dark under the lintel, and a gleam across the panes.
             let gleam = (x + half + y - (0.3 + 0.3 * unit(id, 2)) * (half * 2.0 + tall)).abs();
-            let step = if !arch(x, y + 1.5, 0.0) {
+            let dark = if !arch(x, y + 1.5, 0.0) {
                 0.0
             } else if gleam < p * 0.05 {
                 MIDDLE + 2.0
@@ -613,7 +624,19 @@ impl House<'_> {
             } else {
                 MIDDLE - 1.0
             };
-            return Some(plain(w.glass.index, step));
+            if let Some((l, wakes)) = w.lit.zip(self.wakes(id)) {
+                // Brighter toward the lamp in the room.
+                let step = if arch(x, y + 1.5, 0.0) { 0.0 } else { -1.0 };
+                let dark = dark as u8;
+                return Some(Ink {
+                    glow: f32::from(Pane { wakes, dark }.code()) / 255.0,
+                    ..plain(
+                        l.ramp.index,
+                        MIDDLE - 1.0 + step + if y < tall * 0.6 { 1.0 } else { 0.0 },
+                    )
+                });
+            }
+            return Some(plain(w.glass.index, dark));
         }
         let frame = (p / 16.0).round().max(1.0);
         // The sill stands out below.

@@ -1,0 +1,6 @@
+// Earth, smoothed and rubbed with oil until it shines a little, held up by round posts.
+(
+    name: "Burrow earth", ramp: "soil", tags: ["built"], covers: 8,
+    ground: (layers: [(pattern: Flat, shade: 1), (pattern: Mottle(size: 0.8), ramp: "soil_dusk", cover: 0.3, shade: 1), (pattern: Cracks(size: 1), cover: 0.06)]),
+    dress: Some((ramp: "timber", foot: 0.12, beam: 0.1, posts: Some((4, 0.16)))),
+)

@@ -1,18 +1,19 @@
 (
     name: "Hives on the heath",
+    names: [("{given}'s Hives", 3), ("The {mood} Bees", 2), ("{land} Hives", 2)],
     about: "Heather honey. The bees do the work, somebody does the worrying.",
-    often: 0.14,
+    often: 0.12, story: true,
     at: [("ledge", 0), ("settled", 2)],
     only: ["heath"],
-    lay: [
-        "h.h.h.h",
-        ".b.b.b.",
-        ".......",
-        "h..e..h",
+    grown: [
+        (1, [Patch(wide: (3, 4.5), deep: (2, 2.6), ragged: 0.4), Rows(of: 'b', many: (3, 5), rows: (1, 2), every: (2, 2), gaps: 0.1, off: 0.15), Beside(of: 'e', what: 'b'), Strew(of: 'h', many: (4, 8)), Maybe(0.6, Strew(of: 'k', many: (1, 1)))]),
+        (1, [Patch(wide: (3.4, 4.2), deep: (2.6, 3.4), ragged: 0.3), Ring(of: 'b', far: (2, 3), flat: 0.7, gaps: 0.2), At(of: 'e', at: (0, 0)), Strew(of: 'h', many: (3, 7)), Maybe(0.6, Strew(of: 'k', many: (1, 1)))]),
     ],
     key: {
-        'h': Any([("heather", 1)]),
-        'b': Any([("barrel", 2), ("pot", 1)]),
+        'h': Any([("heather", 3), ("flowers", 1)]),
+        'b': Any([("beehive", 1)]),
         'e': Any([("bench", 1)]),
+        'k': Keepsake,
     },
+    keepsakes: ["honey-jar"],
 )

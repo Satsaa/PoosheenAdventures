@@ -12,7 +12,7 @@ use core_::{Area, Form, Placed, Point, Rng};
 pub fn survey<'a>(area: &'a Area, content: &Content) -> Ground<'a> {
     let mut g = Ground::new(area, Point::default(), area.w, area.h);
     let known = content.things.len();
-    let mut spans = Vec::new();
+    let (mut spans, mut doors) = (Vec::new(), Vec::new());
     for p in &area.things {
         if usize::from(p.thing) >= known {
             continue;
@@ -29,6 +29,13 @@ pub fn survey<'a>(area: &'a Area, content: &Content) -> Ground<'a> {
                     }
                 }
             }
+            // Where one goes into a wall, nobody goes up it.
+            Stands::Wall => doors.push(Strip {
+                from: Point::new(p.at.x, p.at.y + 1),
+                facing: core_::Dir8::N,
+                long: 2,
+                wide: 1,
+            }),
             _ => {}
         }
     }
@@ -46,6 +53,7 @@ pub fn survey<'a>(area: &'a Area, content: &Content) -> Ground<'a> {
     for s in spans {
         g.know(s);
     }
+    doors.iter().for_each(|s| g.ask(s));
     g
 }
 

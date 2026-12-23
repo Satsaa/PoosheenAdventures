@@ -1,18 +1,17 @@
 (
     name: "Crystal garden",
+    names: [("The {mood} Choir", 2), ("{given}'s Shards", 1), ("{old}{end} Crystals", 2), ("The Chimes of {old}{end}", 2)],
     about: "They hum when the wind is from the north.",
-    often: 0.07,
+    often: 0.045, landmark: true,
     at: [("high", 2), ("sky", 2), ("settled", 0.1), ("start", 0), ("trees", 0.4), ("beach", 0), ("ledge", 0.4)],
-    landmark: true,
-    lay: [
-        "x..x..x",
-        ".......",
-        "x..c..x",
-        ".......",
-        "..x.x..",
+    grown: [
+        (1, [Patch(wide: (3, 4.4), deep: (2.2, 3.4), ragged: 0.4), Ring(of: 'x', far: (2.4, 3.8), every: (1.6, 2.6), flat: 0.75, gaps: 0.25), Strew(of: 's', many: (2, 6)), Maybe(0.4, At(of: 'c', at: (0, 0)))]),
+        (1, [Patch(wide: (2.6, 3.4), deep: (2, 2.6), ragged: 0.5), At(of: 'g', at: (0, 0)), Strew(of: 'x', many: (3, 7), far: (1.5, 4)), Strew(of: 's', many: (3, 7))]),
     ],
     key: {
         'x': Any([("crystal-cluster", 1)]),
+        's': Any([("crystal-shards", 1)]),
+        'g': Any([("great-crystal", 1)]),
         'c': Prize([("chest", 1)]),
     },
 )

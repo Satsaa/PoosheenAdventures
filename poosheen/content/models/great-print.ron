@@ -1,0 +1,12 @@
+// One foot, as long as a bed, with three toes and what is on them.
+(
+    kinds: 2,
+    lets: [("side", "if(who % 2 < 1, -1, 1) * 0.1")],
+    skins: [(ramp: "soil_dusk", bare: true), (ramp: "soot", bare: true)],
+    parts: [
+        (skin: 0, shape: Egg((0.23, 0.2, 0.014)), at: ("side", -0.16, 0.005)),
+        (skin: 0, times: 3, shape: Egg((0.085, 0.16, 0.014)), at: ("side + 0.19 * (i - 1)", "0.14 - 0.05 * abs(i - 1)", 0.005), turn: (0, 0, "-16 * (i - 1)")),
+        (skin: 1, times: 3, shape: Egg((0.022, 0.06, 0.014)), at: ("side + 0.255 * (i - 1)", "0.36 - 0.07 * abs(i - 1)", 0.006), turn: (0, 0, "-22 * (i - 1)")),
+    ],
+    views: 8,
+)

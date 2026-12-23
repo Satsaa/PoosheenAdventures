@@ -1,0 +1,14 @@
+// Whatever they hold goes from one side to the other, close to the ground.
+(
+    clips: ["sweep"],
+    fit: (needs: ["folk", "works"]),
+    seconds: 1.4,
+    frames: 12,
+    tracks: [
+        (role: "arm", of: Turn, when: "side < 0", keys: [(0, (34, 0, -30)), (0.45, (40, 0, 34)), (0.6, (56, 0, 30)), (0.9, (50, 0, -28)), (1, (34, 0, -30))]),
+        (role: "arm", of: Turn, when: "side > 0", keys: [(0, (50, 0, -22)), (0.45, (50, 0, 18)), (0.9, (54, 0, -20)), (1, (50, 0, -22))]),
+        (role: "held", of: Turn, keys: [(0, (150, 0, 0))]),
+        (role: "body", of: Turn, keys: [(0, (-9, 0, -10)), (0.45, (-9, 0, 12)), (0.9, (-5, 0, -8)), (1, (-9, 0, -10))]),
+        (role: "head", of: Turn, keys: [(0, (-8, 0, 4)), (0.45, (-8, 0, -4)), (1, (-8, 0, 4))]),
+    ],
+)

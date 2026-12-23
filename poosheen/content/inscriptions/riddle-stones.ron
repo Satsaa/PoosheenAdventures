@@ -1,0 +1,11 @@
+(
+    about: "The answer to each is a real place, which is more than one can say of most riddles.",
+    on: ["riddle"],
+    find: [Place("answer", (any: ["pond", "glade", "hilltop", "cave", "field", "falls", "beachside", "graves", "orchard", "mine", "shrine", "ruin"]))],
+    says: [
+        "ANSWER ME AND PASS: {answer.riddle}",
+        "SAY WHAT IT IS: {answer.riddle} And beneath, scratched with a knife: 'lies {answer.way}. Tell nobody.'",
+        "I ASK YOU THIS: {answer.riddle} The last word has been worn smooth by a finger.",
+        "ONCE MORE, SLOWLY: {answer.riddle} And beneath, small: '{me} was here, and thought so too.'",
+    ],
+)

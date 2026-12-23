@@ -1,0 +1,7 @@
+(
+    name: "Sand castle",
+    about: "The king is out swimming.",
+    tags: ["warm", "watery"],
+    models: [("sand-castle", 1)],
+    solid: true,
+)

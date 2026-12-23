@@ -1,0 +1,23 @@
+// Sixteen rays, for a lord nobody had a sign for.
+(
+    skins: [
+        (ramp: "slate", grain: Some(Rock(0.34))),
+        (ramp: "pale_stone", grain: Some(Rock(0.2))),
+        (ramp: "brass", shine: 0.7, grain: Some(Rock(0.12))),
+        (ramp: "stone-warm", grain: Some(Rock(0.16))),
+        (ramp: "sun", glow: 0.75),
+    ],
+    bones: [],
+    parts: [
+        (skin: 0, shape: Drum(r: 2.32, half: 0.008, round: 0)),
+        (skin: 1, shape: Ring(r: 2.3, tube: 0.05), at: (0, 0, 0.01)),
+        (skin: 1, shape: Ring(r: 2.04, tube: 0.022), at: (0, 0, 0.01)),
+        (skin: 1, times: 16, shape: Box((0.035, 0.1, 0.01), 0), at: ("2.17 * cos(i * 22.5)", "2.17 * sin(i * 22.5)", 0.01), turn: (0, 0, "i * 22.5 + 90")),
+        (skin: 3, times: 8, shape: Limb(to: ("1.05 * cos(i * 45)", "1.05 * sin(i * 45)", 0), from_r: 0.24, to_r: 0.012), at: ("0.78 * cos(i * 45)", "0.78 * sin(i * 45)", 0)),
+        (skin: 2, times: 8, shape: Limb(to: ("0.75 * cos(i * 45 + 22.5)", "0.75 * sin(i * 45 + 22.5)", 0), from_r: 0.17, to_r: 0.012), at: ("0.8 * cos(i * 45 + 22.5)", "0.8 * sin(i * 45 + 22.5)", 0)),
+        (skin: 0, shape: Drum(r: 0.76, half: 0.26, round: 0)),
+        (skin: 2, shape: Ring(r: 0.62, tube: 0.06), at: (0, 0, 0.24)),
+        (skin: 4, shape: Drum(r: 0.3, half: 0.28, round: 0)),
+    ],
+    views: 1,
+)

@@ -1,0 +1,7 @@
+(
+    name: "Bells for the missing", names: [("The {mood} Bells", 3), ("{old}{end} Bells", 2), ("{given} Is Late", 1)],
+    about: "One for each who went away and has not come home. When somebody does, there is a feast, and one bell less.",
+    tags: ["mourning"], often: 0.035, landmark: true, story: true, at: [("shore", 2), ("settled", 1.6), ("hills", 1.4), ("bog", 0.6), ("ledge", 1.2)],
+    grown: [(1, [Patch(wide: (2.2, 3.2), deep: (1.8, 2.6), ragged: 0.3), At(of: 't', at: (0, 0)), Strew(of: 'b', many: (1, 2)), Ring(of: 'c', far: (1.6, 2.4), every: (1.6, 2.6), gaps: 0.45), Trail(of: 'p', long: (5, 10), winds: 0.2)])],
+    key: {'t': Any([("bell-tree", 1)]), 'b': Any([("bench", 1)]), 'c': Any([("wax-candles", 2), ("cairn", 1), ("flowers", 1)]), 'p': Any([("footprints", 1)])},
+)

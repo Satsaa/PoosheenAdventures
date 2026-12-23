@@ -7,7 +7,7 @@
     round: [
         (from: 3.5, at: Work, does: "kneads dough"),
         (from: 7, at: Work, does: "sells the first loaves"),
-        (from: 14, at: Near(["square"]), does: "sits down for once"),
+        (from: 14, at: Near(["square"]), does: "sits down for once", acts: "sit"),
         (from: 16, at: Home, does: "naps"),
         (from: 18, at: Work, does: "sets the dough for tomorrow"),
         (from: 20, at: Home, does: "sleeps", asleep: true),

@@ -1,0 +1,20 @@
+// A tooth as high as a door, or rather, part of one.
+(
+    front: 0.5,
+    kinds: 8,
+    dials: [("tall", (0.6, 1.25)), ("wide", (0.8, 1.15)), ("lean", (-10, 10))],
+    lets: [("h", "0.95 * tall"), ("broken", "lot(0, 1) < 0.25")],
+    skins: [(ramp: "bone", grain: Some(Rock(0.4))), (ramp: "maw", grain: Some(Rock(0.12))), (ramp: "soot"), (ramp: "straw")],
+    bones: [(name: "tooth", at: (0, 0, 0), turn: (0, "lean", 0))],
+    parts: [
+        (bone: "tooth", skin: 0, shape: Cone(base: "0.25 * wide", tip: "0.15 * wide", height: "h * 0.55")),
+        (bone: "tooth", skin: 0, shape: Cone(base: "0.15 * wide", tip: 0.02, height: "h * 0.55"), at: (0, 0, "h * 0.55"), turn: (0, "lean * 0.8", 0), join: Soft(0.03)),
+        (bone: "tooth", skin: 0, when: "broken", shape: Box((0.4, 0.4, 0.4), 0), at: (0, 0, "h * 0.62 + 0.4"), turn: (0, 24, 0), join: Cut),
+        (skin: 1, shape: Egg(("0.36 * wide", 0.28, 0.14)), at: (0, 0.03, 0)),
+    ],
+    marks: [
+        (bone: "tooth", skin: 3, shape: Box((0.4, 0.4, "h * 0.13"), 0), at: (0, 0, "h * 0.12")),
+        (bone: "tooth", skin: 2, when: "lot(0, 2) < 0.6", shape: Box((0.013, 0.4, "h * 0.2"), 0), at: ("0.08 * wide", 0.1, "h * 0.42"), turn: (0, 12, 0)),
+    ],
+    views: 1,
+)

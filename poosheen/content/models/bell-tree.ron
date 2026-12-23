@@ -1,0 +1,24 @@
+// A dead tree with a bell for everybody who did not come home. They ring by turns, and never all.
+(
+    front: 0.5,
+    kinds: 4,
+    lets: [("n", "6")],
+    skins: [(ramp: "dry-bark", grain: Some(Wood(0.07))), (ramp: "brass", shine: 0.9, polish: 0.5), (ramp: "rope"), (ramp: "soot"), (ramp: "crimson")],
+    bones: [(name: "b{i}", times: "n", at: ("0.2 * (i - 2.5)", 0.1, "0.96 + 0.22 * abs(i - 2.5)"))],
+    parts: [
+        (skin: 0, shape: Limb(to: (0.06, 0, 0.66), from_r: 0.15, to_r: 0.11), at: (0, 0, 0.02)),
+        (skin: 0, shape: Limb(to: (-0.1, 0, 0.6), from_r: 0.11, to_r: 0.08), at: (0.06, 0, 0.68), join: Soft(0.03)),
+        (skin: 0, shape: Limb(to: (0.5, 0.06, 0.62), from_r: 0.07, to_r: 0.03), at: (0.02, 0, 0.92), join: Soft(0.04)),
+        (skin: 0, shape: Limb(to: (-0.52, 0.06, 0.56), from_r: 0.07, to_r: 0.03), at: (0.02, 0, 1.0), join: Soft(0.04)),
+        (skin: 0, shape: Limb(to: (0.32, 0, 0.1), from_r: 0.035, to_r: 0.016), at: (0.5, 0.06, 1.52), join: Soft(0.02)),
+        (skin: 0, shape: Limb(to: (-0.3, 0, 0.12), from_r: 0.035, to_r: 0.016), at: (-0.48, 0.06, 1.54), join: Soft(0.02)),
+        (skin: 0, shape: Limb(to: (0.12, 0, 0.6), from_r: 0.07, to_r: 0.02), at: (-0.04, 0, 1.28), join: Soft(0.03)),
+        (skin: 0, times: 4, shape: Limb(to: ("0.3 * cos(i * 82 + 10)", "0.16 * sin(i * 82 + 10)", -0.1), from_r: 0.08, to_r: 0.03), at: ("0.08 * cos(i * 82 + 10)", 0, 0.12), join: Soft(0.05)),
+        (bone: "b{i}", times: "n", skin: 2, shape: Limb(to: (0, 0, "-roll(0.12, 0.42, 3)"), from_r: 0.014, to_r: 0.014)),
+        (bone: "b{i}", times: "n", skin: 1, shape: Cone(base: 0.078, tip: 0.035, height: 0.12), at: (0, 0, "-roll(0.12, 0.42, 3) - 0.12")),
+        (bone: "b{i}", times: "n", skin: 3, shape: Ball(0.022), at: (0, 0, "-roll(0.12, 0.42, 3) - 0.13")),
+        (bone: "b{i}", times: "n", skin: 4, when: "roll(0, 1, 4) < 0.4", shape: Limb(to: (0.05, 0.02, -0.12), from_r: 0.02, to_r: 0.01), at: (0, 0.02, "-roll(0.12, 0.42, 3)")),
+    ],
+    clips: {"idle": (seconds: 6, frames: 24, tracks: [(bone: "b{i}", times: "n", of: Turn, waves: [(amount: (0, 9, 0), turns: 2, phase: "0.17 * i"), (amount: (0, 5, 0), turns: 3, phase: "0.31 * i")])])},
+    views: 1,
+)

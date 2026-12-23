@@ -1,0 +1,9 @@
+(
+    name: "Sign of the wings",
+    about: "Below it, the floor is swept clean every night.",
+    tags: ["stone"],
+    models: [("emblem-wings", 1)],
+    size: (5, 5),
+    light: Some((color: 0x9cc8f4, reach: 3.4, height: 0.25, power: 0.45)),
+    emblem: Some((weight: 3, only: ["flyer", "swooper"])),
+)

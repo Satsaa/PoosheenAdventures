@@ -6,7 +6,7 @@
     works: ["general-shop"],
     round: [
         (from: 8, at: Work, does: "dusts the good shelf"),
-        (from: 12.5, at: Near(["square"]), does: "eats standing up, watching the shop"),
+        (from: 12.5, at: Near(["square"]), does: "eats standing up, watching the shop", acts: "sit"),
         (from: 13.5, at: Work, does: "counts the coins again"),
         (from: 18, at: Near(["inn", "square"]), does: "complains about prices"),
         (from: 21, at: Home, does: "sleeps", asleep: true),

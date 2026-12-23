@@ -1,0 +1,9 @@
+(
+    name: "Boot with a chimney",
+    about: "A family of nine. The mat says to wipe one's shoes, and everybody there finds that very funny.",
+    tags: ["warm", "home"],
+    models: [("boot-house", 1)],
+    size: (2, 1),
+    solid: true,
+    light: Some((color: 0xffc878, reach: 2.6, height: 0.5, power: 0.8, flicker: 0.1)),
+)

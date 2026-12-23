@@ -1,0 +1,7 @@
+(
+    name: "Lucky cat",
+    about: "One rubs its nose. Nobody knows what happens to those who do not, as nobody has dared.",
+    tags: ["warm", "shrine", "stone"],
+    models: [("lucky-cat", 1)],
+    solid: true,
+)

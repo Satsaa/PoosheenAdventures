@@ -1,0 +1,19 @@
+(
+    about: "Whoever they prayed to had many names, and liked them long.",
+    of: ["holy"],
+    words: {
+        "house": ["Temple", "Sanctum", "Cloister", "Oratory", "Basilica", "Nave"],
+        "god": [
+            "Mother of Moths", "Listening God", "Nine Bells", "Lady Who Waits", "Great Purr", "Lidless Saint",
+            "Keeper of Crumbs", "Sleeper Below", "Two-Faced Hen", "God Nobody Invited", "Small Hours",
+            "Unlit Candle", "Hand That Feeds", "Third Eye", "Long Tail",
+        ],
+        "saint": ["Ansgar", "Ottilie", "Moll", "Erasmus", "Quill", "Hedwig", "Pancras", "Ulla", "Crispin", "Bede"],
+    },
+    forms: {
+        "holy": [
+            ("{house} of the {god}", 6), ("{house} of Saint {saint}", 3), ("Saint {saint}'s {house}", 2),
+            ("The {mood} {house}", 1.5), ("{like} {house}", 2), ("{old}{end} {house}", 1),
+        ],
+    },
+)

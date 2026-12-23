@@ -1,0 +1,8 @@
+(
+    name: "Honest stand", names: [("{given}'s Honest Stall", 3), ("The {mood} Stall", 2)],
+    about: "Take what you like, leave what you think. Somebody has left a button, and somebody else has left change for it.",
+    tags: ["warm"], often: 0.025, story: true, at: [("settled", 3), ("start", 2), ("bog", 0.3), ("sky", 0), ("ledge", 0)],
+    grown: [(1, [Patch(wide: (2.2, 3), deep: (1.6, 2.2), ragged: 0.4), At(of: 's', at: (0, -1)), Strew(of: 'b', many: (2, 5)), Beside(of: 'z', what: 's')])],
+    key: {'s': Any([("market-stall", 1)]), 'b': Any([("crate", 1), ("barrel", 1), ("pumpkin", 2), ("sign", 1)]), 'z': Keepsake},
+    keepsakes: ["lucky-button"],
+)

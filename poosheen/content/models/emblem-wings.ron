@@ -1,0 +1,24 @@
+// Two wings, spread as wide as the slab allows.
+(
+    skins: [
+        (ramp: "slate", grain: Some(Rock(0.34))),
+        (ramp: "pale_stone", grain: Some(Rock(0.2))),
+        (ramp: "slate", shine: 0.3),
+        (ramp: "pale_stone", grain: Some(Rock(0.12))),
+        (ramp: "sky", glow: 0.8),
+    ],
+    bones: [],
+    parts: [
+        (skin: 0, shape: Drum(r: 2.32, half: 0.008, round: 0)),
+        (skin: 1, shape: Ring(r: 2.3, tube: 0.05), at: (0, 0, 0.01)),
+        (skin: 1, shape: Ring(r: 2.04, tube: 0.022), at: (0, 0, 0.01)),
+        (skin: 1, times: 16, shape: Box((0.035, 0.1, 0.01), 0), at: ("2.17 * cos(i * 22.5)", "2.17 * sin(i * 22.5)", 0.01), turn: (0, 0, "i * 22.5 + 90")),
+        (skin: 3, times: 6, mirror: true, shape: Limb(to: ("1.25 * cos(i * 21 - 62)", "1.25 * sin(i * 21 - 62)", 0), from_r: 0.2, to_r: 0.05), at: ("0.42 + 0.06 * i", "-0.3 + 0.07 * i", 0)),
+        (skin: 0, times: 6, mirror: true, shape: Limb(to: ("1.0 * cos(i * 21 - 62)", "1.0 * sin(i * 21 - 62)", 0), from_r: 0.02, to_r: 0.012), at: ("0.5 + 0.06 * i", "-0.3 + 0.07 * i", 0.19)),
+        (skin: 1, shape: Egg((0.36, 0.7, 0.24)), at: (0, 0.1, 0)),
+        (skin: 0, shape: Egg((0.24, 0.56, 0.26)), at: (0, 0.12, 0)),
+        (skin: 4, shape: Egg((0.11, 0.05, 0.3)), at: (0.13, -0.16, 0), turn: (0, 0, 20), mirror: true),
+        (skin: 4, shape: Drum(r: 0.1, half: 0.29, round: 0), at: (0, 0.36, 0)),
+    ],
+    views: 1,
+)

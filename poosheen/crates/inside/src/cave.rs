@@ -11,6 +11,15 @@ use graph::grammar::NodeId;
 /// else as such places are.
 pub fn style(w: &Work, n: NodeId) -> Hollow {
     let room = &w.content.rooms[w.cast.part[&n].purpose];
+    // A fight needs all the floor it asked for.
+    if w.lords.contains_key(&n) {
+        return Hollow {
+            roomy: (0.94, 1.0),
+            chambers: (0.0, 0.3),
+            ways: (4, 5),
+            winds: 0.0,
+        };
+    }
     room.hollow
         .or(w.theme.hollow)
         .or(w.place.hollow)

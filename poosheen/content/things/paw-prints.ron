@@ -1,0 +1,6 @@
+(
+    name: "Small paw prints",
+    about: "In a line, then in a circle, then in a line. There must have been a butterfly.",
+    tags: ["tracks"],
+    models: [("paw-prints", 1)],
+)

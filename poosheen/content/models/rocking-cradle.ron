@@ -1,0 +1,20 @@
+// A cradle under a veil. It rocks, and something in it holds a very small lantern.
+(
+    front: 0.45,
+    skins: [(ramp: "wood-dark", grain: Some(Planks(0.07))), (ramp: "ghost", sheer: 0.35), (ramp: "cream", grain: Some(Weave(0.05))), (ramp: "teal", glow: 1, bare: true), (ramp: "iron", shine: 0.6)],
+    bones: [(name: "crib", at: (0, 0, 0.1)), (name: "toy", parent: Some("crib"), at: (0.02, 0.1, 0.94))],
+    parts: [
+        (bone: "crib", skin: 0, shape: Limb(to: (0.5, 0, 0), from_r: 0.04, to_r: 0.04), at: (-0.25, 0.2, -0.04)),
+        (bone: "crib", skin: 0, shape: Limb(to: (0.5, 0, 0), from_r: 0.04, to_r: 0.04), at: (-0.25, -0.2, -0.04)),
+        (bone: "crib", skin: 0, shape: Box((0.3, 0.2, 0.15), 0.03), at: (0, 0, 0.17)),
+        (bone: "crib", skin: 2, shape: Egg((0.26, 0.17, 0.1)), at: (0, 0, 0.32)),
+        (bone: "crib", skin: 3, shape: Ball(0.05), at: (0.05, 0.06, 0.38)),
+        (bone: "crib", skin: 4, shape: Limb(to: (0.06, 0.06, 0.72), from_r: 0.018, to_r: 0.014), at: (-0.28, -0.14, 0.28)),
+        (bone: "crib", skin: 4, shape: Limb(to: (0.24, 0.18, -0.04), from_r: 0.014, to_r: 0.012), at: (-0.22, -0.08, 1.0)),
+        (bone: "crib", skin: 1, shape: Cone(base: 0.27, tip: 0.05, height: 0.56), at: (-0.14, -0.04, 0.4)),
+        (bone: "toy", skin: 4, shape: Limb(to: (0, 0, -0.16), from_r: 0.008, to_r: 0.008)),
+        (bone: "toy", skin: 2, shape: Ball(0.035), at: (0, 0, -0.18)),
+    ],
+    clips: {"idle": (seconds: 2.6, frames: 14, tracks: [(bone: "crib", of: Turn, waves: [(amount: (0, 9, 0))]), (bone: "toy", of: Turn, waves: [(amount: (0, 24, 0), phase: 0.3)])])},
+    views: 1,
+)

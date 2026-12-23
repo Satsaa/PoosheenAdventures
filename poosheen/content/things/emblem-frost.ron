@@ -1,0 +1,9 @@
+(
+    name: "Sign of the frost",
+    about: "Six arms. Somebody counted while they still could.",
+    tags: ["stone"],
+    models: [("emblem-frost", 1)],
+    size: (5, 5),
+    light: Some((color: 0x82c2e8, reach: 3.4, height: 0.25, power: 0.45)),
+    emblem: Some((weight: 6, only: ["ice"], suits: [("fiery", 0.1)])),
+)

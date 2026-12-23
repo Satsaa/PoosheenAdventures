@@ -1,21 +1,17 @@
 (
     name: "Meeting tree",
+    names: [("{given}'s Shade", 2), ("The {mood} Council", 2), ("{old}{end} Tree", 2)],
     about: "Everything that matters out here was decided in this shade.",
-    often: 0.14,
+    often: 0.12, landmark: true, story: true,
     at: [("ledge", 0), ("settled", 2)],
     only: ["steppe"],
-    landmark: true,
-    lay: [
-        "g.....g",
-        "...a...",
-        ".b...b.",
-        ".......",
-        "g..k..g",
+    grown: [
+        (1, [Patch(wide: (3, 4), deep: (2.4, 3), ragged: 0.3), At(of: 'a', at: (0, -1)), Ring(of: 'b', far: (2, 2.8), every: (1.8, 2.8), gaps: 0.35), Beside(of: 'k', what: 'a'), Strew(of: 'g', many: (3, 7), far: (2.5, 5))]),
     ],
     key: {
         'g': Any([("tall-grass", 1)]),
         'a': Any([("acacia", 1)]),
-        'b': Any([("bench", 1)]),
-        'k': Any([("campfire", 1)]),
+        'b': Any([("bench", 1), ("stump", 2), ("rug", 0.7)]),
+        'k': Any([("campfire", 2), ("table", 1), ("ribbon-pole", 1)]),
     },
 )

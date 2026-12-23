@@ -123,6 +123,39 @@ fn plays_well(seed: u64, world: &World, play: &Play) -> (usize, usize) {
     out
 }
 
+/// Windows tell who is home, and people do things where there is room for them. Answers what is seen of that.
+fn is_lively(seed: u64, world: &World, play: &Play) -> BTreeSet<String> {
+    let (mut night, mut evening) = (0.0, 0.0);
+    let mut clips: BTreeSet<String> = BTreeSet::new();
+    for day in 0..4 {
+        for half in 0..48 {
+            let hour = f64::from(half) / 2.0;
+            let act = play.act(0, f64::from(day) * 24.0 + hour);
+            assert_eq!(act.homes.len(), world.areas[0].buildings.len());
+            assert!(act.homes.iter().all(|h| (0.0..=1.0).contains(h)));
+            let up: f32 = act.homes.iter().sum();
+            match half {
+                4..8 => night += up,
+                40..44 => evening += up,
+                _ => {}
+            }
+            clips.extend(
+                act.actors
+                    .iter()
+                    .filter_map(|a| a.clip.as_deref().map(Into::into)),
+            );
+        }
+    }
+    assert!(
+        evening > 4.0 * night,
+        "seed {seed}: {evening} houses up in the evening, {night} at night"
+    );
+    for c in ["talk", "sit"] {
+        assert!(clips.contains(c), "seed {seed}: nobody does {c}: {clips:?}");
+    }
+    clips
+}
+
 /// Watches the wild for a while: everybody is on ground of one kind and height, goes without a jump, and is in the same
 /// place whenever one asks for the same moment. Answers the clips that were seen, and how many got anywhere.
 fn lives_well(
@@ -243,6 +276,8 @@ fn tales_fit_real_worlds() {
         let play = Play::of(&world, &c).expect("it has a tale");
         assert_eq!(play.tale().people.len(), t.people.len());
         shuts_nothing_needed(seed, &made, &play);
+        let acts = is_lively(seed, &world, &play);
+        done.lock().unwrap().extend(acts);
         let (acted, walked) = plays_well(seed, &world, &play);
         let (clips, moved) = lives_well(seed, &world, &play, &c);
         assert!(moved > 500, "seed {seed}: nobody moves");
@@ -291,7 +326,8 @@ fn tales_fit_real_worlds() {
     });
     let done = done.into_inner().unwrap();
     for clip in [
-        "walk", "sleep", "graze", "alert", "windup", "attack", "recover", "hurt", "threat",
+        "walk", "sleep", "graze", "alert", "windup", "attack", "recover", "hurt", "threat", "sell",
+        "browse",
     ] {
         assert!(done.contains(clip), "nobody is seen to {clip}: {done:?}");
     }

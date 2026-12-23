@@ -1,16 +1,18 @@
 (
     name: "Statue",
+    names: [("{given} of {old}{end}", 3), ("The {mood} {who}", 3), ("The Founder", 0.5), ("Saint Somebody", 0.3)],
     about: "It looks toward something. Whoever follows its eyes is on the way.",
-    often: 0.05,
+    often: 0.035, landmark: true, story: true,
     at: [("trees", 1.4), ("ledge", 0)],
-    landmark: true,
-    lay: [
-        "f.f",
-        ".s.",
-        "f.f",
+    decay: (0, 1),
+    grown: [
+        (1, [Patch(wide: (1.4, 2.4), deep: (1.4, 2), ragged: 0.2), At(of: 's', at: (0, 0)), Ring(of: 'f', far: (1.4, 2.2), gaps: 0.4)]),
+        (0.7, [Patch(wide: (2.4, 3.2), deep: (2, 2.6), ragged: 0.2), At(of: 's', at: (0, -1)), Rows(of: 'h', many: (2, 2), rows: (2, 3), every: (2, 3)), Beside(of: 'f', what: 's')]),
     ],
     key: {
-        'f': Any([("grave-poppies", 2), ("thorn-bush", 1)], 0.8),
-        's': Any([("statue", 3), ("chained-statue", 2), ("fallen-statue", 1)]),
+        'f': Worn([("flower-bed", 2), ("flowers", 2)], [("grave-poppies", 2), ("thorn-bush", 1), ("wilted-flowers", 2)]),
+        'h': Worn([("hedge", 1)], [("thorn-bush", 1), ("rubble", 1)]),
+        's': Worn([("statue", 1)], [("chained-statue", 1), ("fallen-statue", 1), ("weeping-statue", 1)]),
     },
+    grounds: [("cobble", 1), ("plaza", 1), ("old_tiles", 1)],
 )

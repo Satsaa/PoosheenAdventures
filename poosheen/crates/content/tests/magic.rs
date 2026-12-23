@@ -67,7 +67,7 @@ fn places_of_magic_are_worth_the_way() {
         let own = s.only.iter().any(|w| w.ends_with("-land"));
         let gives = s.key.values().any(|b| matches!(b, Bit::Prize(_)));
         assert!(
-            !own || gives || courts.contains(&r),
+            !own || gives || s.story || courts.contains(&r),
             "{name} is for nothing"
         );
     }

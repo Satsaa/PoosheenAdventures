@@ -1,19 +1,19 @@
 (
     name: "Wreck",
+    names: [("Wreck of the {mood} {beast}", 3), ("Wreck of the {given}", 3), ("The {thing} and {beast}", 1)],
     about: "It came here in a storm. The captain walked home.",
-    often: 0.12,
+    tags: ["shipwreck"],
+    often: 0.11, landmark: true,
     only: ["sand", "shore"],
-    landmark: true,
-    lay: [
-        " d.dd. ",
-        "d....d.",
-        ".b.c..d",
-        "..d.k..",
+    grown: [
+        (1, [Patch(wide: (3.6, 5), deep: (2, 3), ragged: 0.5), At(of: 's', at: (-1, 0)), Strew(of: 'd', many: (3, 7)), Strew(of: 'b', many: (2, 4)), Maybe(0.4, Strew(of: 'c', many: (1, 1))), Trail(of: 't', from: 'b', long: (6, 14), winds: 0.15)]),
+        (0.7, [Patch(wide: (3, 4.6), deep: (2, 2.8), ragged: 0.6), Strew(of: 'd', many: (5, 9)), Strew(of: 'b', many: (2, 5)), Strew(of: 'c', many: (1, 1)), Trail(of: 't', from: 'b', long: (6, 14), winds: 0.15)]),
     ],
     key: {
+        's': Any([("ship-bow", 1)]),
         'd': Any([("driftwood", 1)]),
-        'b': Any([("barrel", 1)]),
-        'k': Any([("crate", 1), ("barrel", 1)]),
+        'b': Any([("crate", 1), ("barrel", 2), ("torn-banner", 0.3)]),
+        't': Any([("footprints", 1)]),
         'c': Prize([("chest", 1)]),
     },
 )

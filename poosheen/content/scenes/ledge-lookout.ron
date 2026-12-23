@@ -1,14 +1,17 @@
 (
     name: "Lookout",
+    names: [("{given}'s Lookout", 3), ("{land} Lookout", 2), ("Where {given} {did}", 2)],
     about: "Somebody sat here and watched the way, and left something for the next.",
-    often: 0.5,
+    tags: ["view"],
+    often: 0.5, again: 0.7, story: true,
     only: ["ledge"],
-    lay: [
-        "b.c",
-        "...",
-    ],
+    lays: [["b.k", "..."], ["b.", "p."], ["r.b", ".p."], [".b.", "z.."]],
     key: {
-        'b': Any([("bench", 1), ("sign", 1)]),
-        'c': Prize([("chest", 2), ("pot", 1)]),
+        'b': Any([("bench", 2), ("sign", 1), ("stump", 1)]),
+        'k': Any([("pot", 1), ("cairn", 2), ("campfire", 0.6)]),
+        'r': Any([("ribbon-pole", 1), ("candle-stand", 1), ("cairn", 1)]),
+        'p': Any([("footprints", 1), ("paw-prints", 1)]),
+        'z': Keepsake,
     },
+    keepsakes: ["jay-feather"],
 )

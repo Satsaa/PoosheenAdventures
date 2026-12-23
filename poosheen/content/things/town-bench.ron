@@ -5,4 +5,5 @@
     models: [("town-bench", 1)],
     size: (2, 1),
     solid: true,
+    posts: [(at: (0, 0), acts: "sit"), (at: (1, 0), acts: "sit")],
 )

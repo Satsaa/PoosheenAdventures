@@ -1,0 +1,8 @@
+(
+    name: "Very large nest",
+    about: "The eggs are warm. Whoever keeps them warm has only gone for food.",
+    tags: ["wrong", "beasts"],
+    models: [("great-nest", 1)],
+    size: (2, 2),
+    solid: true,
+)

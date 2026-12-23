@@ -1,0 +1,10 @@
+(
+    name: "the place of farewell",
+    about: "Where one goes to miss somebody.",
+    tags: ["mourning", "quiet", "wild"],
+    seen: ["grave", "farewell", "missing", "went"],
+    weight: 0.9,
+    riddles: [
+        "Everybody who comes here has brought something for somebody who does not come.",
+    ],
+)

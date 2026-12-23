@@ -1,0 +1,8 @@
+(
+    name: "Slime",
+    about: "It is still wet. It is always still wet.",
+    tags: ["wrong"],
+    models: [("slime-trail", 1)],
+    strays: 0.2,
+    light: Some((color: 0x8ce08c, reach: 1.4, height: 0.1, power: 0.35)),
+)

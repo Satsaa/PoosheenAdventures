@@ -1,0 +1,11 @@
+(
+    about: "Where a name is mostly about water, or the lack of it.",
+    of: ["dry", "hot"],
+    words: {
+        "beast": ["Lizard", "Jackal", "Vulture", "Camel", "Gecko"],
+        "thing": ["Waterskin", "Empty Cup", "Parasol", "Dice"],
+        "home": ["wells", "gulch", "sands"],
+        "did": ["Drank the Last of It", "Saw a Lake", "Sold the Camel"],
+        "mood": ["Thirsty", "Sunstruck", "Shimmering"],
+    },
+)

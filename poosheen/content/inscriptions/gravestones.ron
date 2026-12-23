@@ -1,0 +1,22 @@
+(
+    about: "Cut by the family, who paid by the letter and took their time.",
+    on: ["grave", "epitaph"],
+    says: [
+        "Here lies a {me.family}, who said it was only a puddle.",
+        "{me.family}. One of us. Put up by {me.full}, who got the good chair.",
+        "Grandmother {me.family}. She was right about the bridge.",
+        "A {me.family} lies here, facing the kitchen, as asked.",
+        "To the best of all {me.family}s. You know who you are. So do the others.",
+        "'I am coming.' Said every day by a {me.family}, for sixty years.",
+        "The first {me.family}. There is room for more, and no hurry at all.",
+        "Uncle {me.family}. He is not in there. We put it up so that he sees it, if he comes by.",
+        "Quiet at last, writes {me}, and I would give the house to hear it all again.",
+        "A small {me.family}. The spring was very long that year.",
+        "{me} brings the flowers. Please do not water them. They like to do it themselves.",
+        "Here lies who asked the stone, and answered 'a door'. It was not a door.",
+        "Do not wake.",
+        "It says nothing here but a tally of days, and it was added to this morning.",
+        "HERE LIES. The name has been left out, and there is a chisel on a string.",
+        "The letters are on the inside.",
+    ],
+)

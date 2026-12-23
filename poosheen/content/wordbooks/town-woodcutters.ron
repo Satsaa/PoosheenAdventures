@@ -1,0 +1,3 @@
+(about: "Every name there has been a tree.", of: ["woodcutters"], weight: 2,
+    words: {"thing": ["Axe", "Timber", "Chip", "Sawdust", "Plank"], "stop": ["Clearing", "Woodpile", "Stump"]},
+    forms: {"town": [("{thing}{home}", 3), ("{given}'s {stop}", 1.5)]})

@@ -1,0 +1,10 @@
+(
+    name: "the watched place",
+    about: "Nothing is wrong here. That is what everybody says of it, and rather fast.",
+    tags: ["watched", "wrong-place", "wild"],
+    seen: ["tall", "watched", "teeth", "looks", "scarecrows", "cradle", "puppet"],
+    weight: 0.6,
+    riddles: [
+        "You came to look at it. So did it.",
+    ],
+)

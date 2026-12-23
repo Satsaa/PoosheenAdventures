@@ -1468,6 +1468,8 @@ impl Viewer {
             }
             light
         };
+        let scene = self.scene.as_mut()?;
+        scene.darken(light.dusk);
         let scene = self.scene.as_ref()?;
         let px = scene.px();
         if let Some(p) = self.follow.and_then(|f| scene.spot(f)) {

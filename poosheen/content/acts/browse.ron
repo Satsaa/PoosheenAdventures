@@ -1,0 +1,12 @@
+// Bends over what lies there, reaches for one of them, thinks better of it.
+(
+    clips: ["browse"],
+    fit: (needs: ["folk"]),
+    seconds: 4,
+    frames: 20,
+    tracks: [
+        (role: "body", of: Turn, keys: [(0, (0, 0, 0)), (0.15, (-12, 0, 6)), (0.45, (-12, 0, -6)), (0.65, (-3, 0, 0)), (1, (0, 0, 0))]),
+        (role: "head", of: Turn, keys: [(0, (0, 0, 0)), (0.15, (-10, 0, 12)), (0.45, (-10, 0, -12)), (0.65, (6, 5, 0)), (0.85, (4, -5, 0)), (1, (0, 0, 0))]),
+        (role: "arm", of: Turn, when: "side > 0", keys: [(0, (8, 0, 0)), (0.18, (10, 0, 0)), (0.3, (72, 0, 0)), (0.45, (66, 0, 0)), (0.6, (120, 18, 0)), (0.85, (120, 18, 0)), (1, (8, 0, 0))]),
+    ],
+)

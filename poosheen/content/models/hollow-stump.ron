@@ -1,6 +1,9 @@
-// What is left of a great tree, hollow all the way down. A fern grows on its rim.
+// What is left of a great tree, hollow all the way down. One side of it still stands, as high as a house door, and
+// a fern grows on its rim.
 (
     front: 0.5,
+    kinds: 8,
+    dials: [("tall", (0.7, 1.35)), ("side", (-0.24, 0.24)), ("age", (0, 1))],
     skins: [
         (ramp: "bark", grain: Some(Rock(0.2))),
         (ramp: "soot"),
@@ -12,21 +15,19 @@
         (name: "fern", at: (-0.36, 0.1, 0.36)),
     ],
     parts: [
-        (skin: 0, shape: Drum(r: 0.45, half: 0.18, round: 0.05), at: (0, 0, 0.18)),
-        (skin: 0, shape: Cone(base: 0.16, tip: 0.1, height: 0.62), at: (0.2, -0.36, 0), join: Soft(0.08)),
-        (skin: 0, shape: Limb(to: (0.2, 0.12, -0.06), from_r: 0.13, to_r: 0.05), at: (0.32, 0.22, 0.08), join: Soft(0.05)),
-        (skin: 0, shape: Limb(to: (-0.16, 0.16, -0.06), from_r: 0.13, to_r: 0.05), at: (-0.28, 0.26, 0.08), join: Soft(0.05)),
-        (skin: 2, shape: Drum(r: 0.37, half: 0.03, round: 0.01), at: (0, 0, 0.355)),
-        (skin: 1, shape: Drum(r: 0.31, half: 0.34, round: 0.01), at: (0, 0, 0.36), join: Cut),
-        (skin: 4, shape: Egg((0.09, 0.08, 0.035)), at: (0.28, 0.42, 0.2)),
-        (skin: 4, shape: Egg((0.07, 0.06, 0.03)), at: (0.36, 0.36, 0.3)),
-        (bone: "fern", skin: 3, shape: Blade(half: 0.05, length: 0.26, thick: 0.03, bend: 0.05)),
-        (bone: "fern", skin: 3, shape: Blade(half: 0.05, length: 0.22, thick: 0.03, bend: 0.05), turn: (0, 38, 0)),
-        (bone: "fern", skin: 3, shape: Blade(half: 0.05, length: 0.22, thick: 0.03, bend: 0.05), turn: (0, -38, 0)),
+        (skin: 0, shape: Drum(r: 0.47, half: 0.18, round: 0.05), at: (0, 0, 0.18)),
+        // The back of the trunk, torn off in splinters, the highest where the wind did not get at it.
+        (skin: 0, times: 5, shape: Cone(base: "roll(0.15, 0.2, 1)", tip: 0.045, height: "tall * (1 - 1.1 * abs(0.17 * (i - 2) - side)) + roll(-0.12, 0.1, 2)"), at: ("0.17 * (i - 2)", "-0.4 + 0.045 * abs(i - 2) * abs(i - 2)", 0), turn: (0, "roll(-5, 5, 3)", 0), join: Soft(0.08)),
+        (skin: 0, shape: Limb(to: ("if(side > 0, 0.34, -0.34)", 0, 0.2), from_r: 0.075, to_r: 0.03), at: ("side", -0.38, "tall * 0.72"), join: Soft(0.05)),
+        (skin: 0, times: 5, shape: Limb(to: ("roll(0.7, 1.1, 4) * 0.13 * (i - 2)", "0.2 - 0.05 * abs(i - 2)", -0.06), from_r: 0.13, to_r: 0.045), at: ("0.19 * (i - 2)", "0.32 - 0.07 * abs(i - 2)", 0.08), join: Soft(0.05)),
+        (skin: 2, shape: Drum(r: 0.38, half: 0.03, round: 0.01), at: (0, 0, 0.355)),
+        (skin: 1, shape: Drum(r: 0.32, half: 0.34, round: 0.01), at: (0, 0, 0.36), join: Cut),
+        (skin: 4, times: "floor(2 + age * 4)", shape: Egg(("roll(0.06, 0.1, 5)", 0.07, 0.035)), at: ("if(side > 0, -1, 1) * roll(0.2, 0.42, 6)", "roll(0.34, 0.44, 7)", "0.12 + 0.08 * i")),
+        (bone: "fern", skin: 3, times: 3, shape: Blade(half: 0.05, length: "roll(0.2, 0.3, 8)", thick: 0.03, bend: 0.05), turn: (0, "38 * (i - 1)", 0)),
     ],
     marks: [
         (skin: 3, shape: Egg((0.16, 0.14, 0.1)), at: (-0.3, 0.2, 0.36)),
-        (skin: 3, shape: Egg((0.1, 0.1, 0.12)), at: (0.24, -0.3, 0.6)),
+        (skin: 3, times: "floor(1 + age * 4)", shape: Egg(("roll(0.08, 0.16, 9)", 0.14, "roll(0.08, 0.16, 10)")), at: ("roll(-0.36, 0.36, 11)", -0.3, "roll(0.4, 0.9, 12)")),
     ],
     views: 1,
 )

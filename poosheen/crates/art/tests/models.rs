@@ -231,15 +231,19 @@ fn what_has_a_reason_to_move_does() {
 /// Those of one family can be told apart.
 #[test]
 fn a_family_is_no_row_of_twins() {
+    let mut twins = Vec::new();
     for (_, name, m) in CONTENT.models.iter() {
         let seen: Vec<_> = m
             .family()
             .map(|m| Baker::new(m, 32).bake("idle", 0, Dir8::S))
             .collect();
         for (i, a) in seen.iter().enumerate() {
-            assert!(!seen[..i].contains(a), "{name}: two are the same");
+            if let Some(k) = seen[..i].iter().position(|b| b == a) {
+                twins.push(format!("{name}: {k} and {i}"));
+            }
         }
     }
+    assert!(twins.is_empty(), "the same twice: {twins:#?}");
 }
 
 #[test]

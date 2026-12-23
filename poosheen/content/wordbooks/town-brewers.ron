@@ -1,0 +1,3 @@
+(about: "Brewers: one smells it before one reads it.", of: ["brewers"], weight: 2,
+    words: {"thing": ["Barrel", "Hop", "Mash", "Tankard", "Cork"], "stop": ["Tap", "Brewhouse", "Cellar"]},
+    forms: {"town": [("{thing}{home}", 3), ("{given}'s {stop}", 1.5)]})

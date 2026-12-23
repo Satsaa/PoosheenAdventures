@@ -1,0 +1,3 @@
+(about: "They are proud of never having seen the dark.", of: ["lamplighters"], weight: 2,
+    words: {"thing": ["Wick", "Lamp", "Taper", "Glim", "Match"], "stop": ["Vigil", "Evening", "Long Light"]},
+    forms: {"town": [("{thing}{home}", 3), ("{given}'s {stop}", 1.5)]})

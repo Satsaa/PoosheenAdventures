@@ -6,7 +6,8 @@ use crate::away::{Asked, Away, turned};
 use crate::coming::{self, Eyes, Way};
 use crate::drift::{Around, Blaze, Flying, Ground, Source};
 use crate::frame::{
-    CHUNK, Dot, DotShape, Fetch, Fires, Lamp, Piece, Pose, Shore, Spell, Sprite, StripId, Supply,
+    CHUNK, Dot, DotShape, Fetch, Fires, Home, Lamp, Piece, Pose, Shore, Spell, Sprite, StripId,
+    Supply, dusk, is_lit,
 };
 use crate::guide::{Guide, Part, Parts};
 use crate::kiln::Kiln;
@@ -121,6 +122,10 @@ pub trait Art: Send + Sync {
     fn palette(&self) -> &Palette;
     /// Makes a picture. May take its time: windows call it on other threads where there are any.
     fn strip(&self, id: StripId) -> Fetch;
+    /// How far a picture reaches from its pivot, before it is made: left, up, right, down. Asked in every frame.
+    fn room(&self, _id: StripId) -> Option<[i32; 4]> {
+        None
+    }
     /// The ground of a chunk of [`CHUNK`] tiles, placed in pixels of the area.
     fn pieces(&self, area: &Area, chunk: Point) -> Vec<Piece>;
     /// A thing, or `None` for one that is not seen. `beside` says on which sides another of its kind stands,
@@ -158,7 +163,11 @@ pub trait Art: Send + Sync {
         0
     }
     /// Steady lamps that are no things, such as lit windows, placed in pixels of the area.
-    fn lamps(&self, _area: &Area) -> Vec<Lamp> {
+    fn lamps(&self, _area: &Area) -> Vec<Ember> {
+        Vec::new()
+    }
+    /// Where the smoke of houses comes out, with their numbers.
+    fn chimneys(&self, _area: &Area) -> Vec<(u16, Source)> {
         Vec::new()
     }
     /// Ramp and tone of ground on the overview. Without an answer, the material's own ramp.
@@ -169,6 +178,13 @@ pub trait Art: Send + Sync {
     fn dab_thing(&self, _thing: &Placed) -> Option<(u16, u8)> {
         None
     }
+}
+
+/// A lamp that is no thing. One behind a window is lit with it: see [`tiles::Pane::wakes`].
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Ember {
+    pub lamp: Lamp,
+    pub house: Option<(Home, u8)>,
 }
 
 /// One of the things of an area, by its number there, or one of those that act on it.
@@ -197,6 +213,8 @@ struct Standing {
     hold: Option<u16>,
     /// Its light is out.
     dark: bool,
+    /// Its [`dusk`], if it is only lit when it is dark.
+    dusk: Option<u8>,
     /// What it sheds now lights up what is around: see [`Scene::flash`].
     flashes: bool,
 }
@@ -253,6 +271,21 @@ fn ember(content: &Content, palette: &Palette, cell: &Cell) -> Option<Lamp> {
         color: [0, 1, 2].map(|i| f32::from(color[i]) / 255.0),
         power: m.glow * 0.6,
     })
+}
+
+/// When something is lit, if it is not always: lamps that say so, and those that people carry.
+fn evening(world: &World, content: &Content, thing: u16, seed: u64) -> Option<u8> {
+    let own = match content.grown_of(thing) {
+        Some(i) => world.grown.get(i)?.rank == Role::Folk as u8,
+        None => {
+            let known = usize::from(thing) < content.things.len();
+            known
+                && content.things[Ref::new(thing)]
+                    .light
+                    .is_some_and(|l| l.dusk)
+        }
+    };
+    own.then(|| dusk(seed))
 }
 
 fn next_id() -> u64 {
@@ -358,7 +391,12 @@ pub struct Scene {
     across: i32,
     falls: Vec<Source>,
     /// Light that glowing ground and lit windows give, sorted by row.
-    embers: Vec<Lamp>,
+    embers: Vec<Ember>,
+    chimneys: Vec<(u16, Source)>,
+    /// See [`Supply::homes`].
+    homes: (u64, Vec<u8>),
+    /// See [`Light::dusk`].
+    night: f32,
     farthest: i32,
     /// The things that roam.
     roaming: Vec<u32>,
@@ -436,6 +474,7 @@ impl Scene {
                 idle: body.strip,
                 hold: None,
                 dark: false,
+                dusk: evening(&world, &content, t.thing, t.seed),
                 flashes: false,
             });
         }
@@ -477,7 +516,10 @@ impl Scene {
                         ..l
                     };
                     farthest = farthest.max((l.reach * 1.5) as i32 + px);
-                    embers.push(l);
+                    embers.push(Ember {
+                        lamp: l,
+                        house: None,
+                    });
                 }
                 if let Some(Form::Fall { row: 0, .. }) = area.cell(p, Tri::S).map(|c| c.form) {
                     let level = area.cell(p, Tri::S).map_or(0, |c| c.level);
@@ -491,10 +533,11 @@ impl Scene {
             }
         }
         for l in studio.art.lamps(area) {
-            farthest = farthest.max((l.reach * 1.5) as i32 + px);
+            farthest = farthest.max((l.lamp.reach * 1.5) as i32 + px);
             embers.push(l);
         }
-        embers.sort_by_key(|l| (l.at.y, l.at.x));
+        embers.sort_by_key(|l| (l.lamp.at.y, l.lamp.at.x));
+        let chimneys = studio.art.chimneys(area);
         let aura = content::magic::auras(area, &content.things);
         let mut spells = vec![Spell::default(); content.magics.len()];
         for (much, of) in &aura {
@@ -529,6 +572,9 @@ impl Scene {
             across,
             falls,
             embers,
+            chimneys,
+            homes: (0, Vec::new()),
+            night: f32::MAX,
             farthest,
             roaming,
             memory: Memory::default(),
@@ -657,6 +703,7 @@ impl Scene {
             hold: t.hold,
             ahead: t.ahead,
             before: (t.idle != t.body.strip).then_some(t.idle),
+            out: self.is_out(t),
             snow: t.body.snow,
         }));
     }
@@ -697,6 +744,7 @@ impl Scene {
         let rows = &self.studio.art.palette().rows;
         let stands = self
             .near(a, b)
+            .filter(|t| !self.is_out(t))
             .map(|t| (t.body.strip, t.at, t.z, t.seed, t.ahead, t.hold));
         // Light on its way sheds as well, each tile of it on its own.
         let rays = self
@@ -813,6 +861,21 @@ impl Scene {
         self.spells = now.collect();
     }
 
+    /// Tells how dark people find it, see [`Light::dusk`].
+    pub const fn darken(&mut self, night: f32) {
+        self.night = night;
+    }
+
+    fn is_out(&self, t: &Standing) -> bool {
+        t.dusk.is_some_and(|d| !is_lit(d, self.night))
+    }
+
+    /// Whether a window is lit.
+    fn shines(&self, home: Home, wakes: u8) -> bool {
+        let up = self.homes.1.get(usize::from(home.index));
+        is_lit(home.dusk, self.night) && up.is_none_or(|up| *up >= wakes)
+    }
+
     /// How each magic is just now, if it is here at all.
     pub fn spells(&self) -> &[Spell] {
         &self.spells
@@ -835,11 +898,13 @@ impl Scene {
         let px = self.studio.art.px() as f32;
         let first = self
             .embers
-            .partition_point(|l| l.at.y < from.y - self.farthest);
+            .partition_point(|l| l.lamp.at.y < from.y - self.farthest);
         out.extend(
             self.embers[first..]
                 .iter()
-                .take_while(|l| l.at.y <= to.y + self.farthest)
+                .take_while(|l| l.lamp.at.y <= to.y + self.farthest)
+                .filter(|l| l.house.is_none_or(|(h, wakes)| self.shines(h, wakes)))
+                .map(|l| l.lamp)
                 .filter(|l| {
                     let r = l.reach as i32;
                     l.reach >= least * px && l.at.x + r >= from.x && l.at.x - r <= to.x
@@ -851,7 +916,11 @@ impl Scene {
             Point::new(to.x + f, to.y + f),
         );
         for t in self.near(a, b) {
-            let Some(l) = t.body.light.filter(|l| !t.dark && l.reach >= least) else {
+            let Some(l) = t
+                .body
+                .light
+                .filter(|l| !t.dark && !self.is_out(t) && l.reach >= least)
+            else {
                 out.extend(self.flash(t, seconds));
                 continue;
             };
@@ -906,7 +975,8 @@ impl Scene {
         };
         let carried: Vec<Point> = roaming()
             .filter_map(|t| {
-                let own = t.body.light.map(|_| t.body.light_at);
+                let own = t.body.light.filter(|_| !self.is_out(t));
+                let own = own.map(|_| t.body.light_at);
                 let own = own.map(|l| Point::new(t.at.x + l.x, t.at.y + l.y));
                 own.or_else(|| self.flash(t, seconds).map(|l| l.at))
             })
@@ -1235,6 +1305,11 @@ impl Scene {
             self.hides = act.hides.clone();
             self.memory.forget();
         }
+        let last = f32::from(tiles::Pane::LAST);
+        let homes: Vec<u8> = act.homes.iter().map(|h| (h * last).ceil() as u8).collect();
+        if self.homes.1 != homes {
+            self.homes = (next_id(), homes);
+        }
         self.staged = act.ground.clone();
         self.lay();
         if let Some((eyes, now)) = watched {
@@ -1271,6 +1346,12 @@ impl Scene {
                 idle: body.strip,
                 hold: None,
                 dark: false,
+                dusk: evening(
+                    &self.world,
+                    &self.content,
+                    actor.placed.thing,
+                    actor.placed.seed,
+                ),
                 flashes: false,
             };
             self.set_foot(&mut now, foot, actor.placed.level);
@@ -1670,8 +1751,16 @@ impl Supply for Scene {
         self.studio.art.px()
     }
 
+    fn reach(&self) -> i32 {
+        tiles::NEAR
+    }
+
     fn palette(&self) -> &Palette {
         self.studio.art.palette()
+    }
+
+    fn room(&self, id: StripId) -> Option<[i32; 4]> {
+        self.studio.art.room(id)
     }
 
     fn strip(&self, id: StripId) -> Fetch {
@@ -1702,6 +1791,10 @@ impl Supply for Scene {
         }
     }
 
+    fn homes(&self) -> (u64, &[u8]) {
+        (self.homes.0, &self.homes.1)
+    }
+
     fn swap(&self, id: u16) -> Vec<(u16, u16)> {
         self.studio.art.swap(id)
     }
@@ -1730,7 +1823,16 @@ impl Around for Scene {
         match of {
             Origin::Air | Origin::Liquid | Origin::Mark(_) | Origin::Others => {}
             Origin::Falls => out.extend(self.falls.iter().filter(|s| inside(s.at))),
+            Origin::Chimneys => {
+                let up = |i: u16| self.homes.1.get(usize::from(i)).is_none_or(|up| *up > 1);
+                // The smoke is as far up the picture as the roof is high.
+                let all = self.chimneys.iter().filter(|c| up(c.0)).map(|c| c.1);
+                out.extend(all.filter(|s| inside(Point::new(s.at.x, s.at.y - s.up))));
+            }
             Origin::Flames(least) => out.extend(self.near(from, to).filter_map(|t| {
+                if self.is_out(t) {
+                    return None;
+                }
                 let l = t.body.light.filter(|l| l.flicker >= *least)?;
                 let fires = self.studio.art.fires(t.body.strip)?;
                 fires

@@ -1,0 +1,7 @@
+(
+    name: "Ring of teeth", names: [("The {dark} Yawn", 3), ("{old}{end}'s Maw", 2), ("Say Ah", 0.4)],
+    about: "Something is lying in the middle that anybody would like to have. That is what it is for.",
+    tags: ["wrong"], often: 0.03, again: 0.25, landmark: true, at: [("start", 0), ("settled", 0), ("far", 2), ("dry", 1.5), ("bog", 1.5), ("sky", 0.3), ("ledge", 0)],
+    grown: [(1, [Patch(wide: (3, 4.4), deep: (2.4, 3.4)), Ring(of: 't', far: (2.8, 4.2), every: (1.2, 1.7), flat: 0.8, gaps: 0.1), At(of: 'c', at: (0, 0)), Strew(of: 'b', many: (1, 4))])],
+    key: {'t': Any([("great-tooth", 1)]), 'c': Prize([("chest", 1)]), 'b': Any([("bones", 1)])},
+)

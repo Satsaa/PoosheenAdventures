@@ -1,0 +1,7 @@
+(
+    name: "Riddle stone",
+    about: "It has asked everybody who came by. It is not in a hurry.",
+    tags: ["riddle", "old-stones", "stone", "watching"],
+    models: [("riddle-stone", 1)],
+    solid: true,
+)

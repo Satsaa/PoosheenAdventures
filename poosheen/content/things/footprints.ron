@@ -1,0 +1,6 @@
+(
+    name: "Footprints",
+    about: "Somebody went this way, and has not come back by it.",
+    tags: ["tracks"],
+    models: [("footprints", 1)],
+)

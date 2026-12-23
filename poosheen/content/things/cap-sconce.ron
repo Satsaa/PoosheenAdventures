@@ -1,0 +1,10 @@
+(
+    name: "Wall caps",
+    about: "They came for the damp and stayed for the company.",
+    tags: ["wall-lamp", "plant", "glow"],
+    lives: [(at: "mushrooms", weight: 12), (at: "wooded", weight: 3), (at: "plant", weight: 5)],
+    models: [("cap-sconce", 1)],
+    aside: Some("cap-sconce-aside"),
+    stands: Wall,
+    light: (color: 0x90e4b0, reach: 4.5, height: 1.1, power: 1, flicker: 0.08),
+)

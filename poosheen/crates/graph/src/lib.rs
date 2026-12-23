@@ -11,3 +11,12 @@ pub mod moves;
 pub mod plan;
 pub mod puzzle;
 pub mod solve;
+
+/// The content, read once for all tests, as nobody changes it.
+#[cfg(test)]
+pub(crate) fn known() -> std::sync::Arc<content::Content> {
+    use std::sync::{Arc, LazyLock};
+    static CONTENT: LazyLock<Arc<content::Content>> =
+        LazyLock::new(|| Arc::new(content::Content::embedded().unwrap()));
+    CONTENT.clone()
+}

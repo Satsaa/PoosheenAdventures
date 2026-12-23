@@ -1,0 +1,12 @@
+(
+    about: "Named from a boat, as a rule, and shouted.",
+    of: ["shore", "harbour", "beach"],
+    words: {
+        "beast": ["Seal", "Puffin", "Crab", "Heron", "Herring", "Pelican"],
+        "thing": ["Anchor", "Net", "Oar", "Bottle", "Buoy"],
+        "home": ["mouth", "haven", "quay", "sands", "pool"],
+        "who": ["Lighthouse Keeper", "Fishwife", "Castaway", "Mate"],
+        "did": ["Came Ashore", "Missed the Boat", "Swam Home"],
+    },
+    forms: {"town": [("Port {old}{end}", 1.5), ("{given}'s Landing", 1)]},
+)

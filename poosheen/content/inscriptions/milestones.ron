@@ -1,0 +1,16 @@
+(
+    about: "How far, and what somebody has scratched below it.",
+    on: ["road"],
+    find: [Place("there", (any: ["town", "ruin", "old-stones", "graves", "pond", "cave"]))],
+    says: [
+        "To {there}, {there.way}. Below it, scratched: 'and back again, sadly'.",
+        "{there}: {there.way}. Below it, scratched: 'do not'.",
+        "{there}, {there.way}. The figure has been corrected three times, each time upward.",
+        "{there}: {there.way}. Below it, in a child's hand: 'are we there yet'.",
+        "{there}, {there.way}. Somebody has added 'it is nice', and somebody else 'it was'.",
+        "For {there} go {there.way}. For somewhere better, stay a while and think.",
+        "{there}: {there.way}. The other side says the same, and points at you.",
+        "{there}, {there.way}. Paid for by {me.full}, who would like that to be known.",
+        "To {there}, {there.way}. Rest here. {me} did, and look at {me.them} now.",
+    ],
+)

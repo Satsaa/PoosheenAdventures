@@ -12,6 +12,10 @@ use std::collections::BTreeMap;
 
 /// Tiles of floor to one group, where much lies about.
 const ROOM: f64 = 11.0;
+/// How much lies about at least where a lord lives.
+const TRACES: f64 = 0.45;
+/// How much rather that is of the lord than of the place.
+const OWN: f64 = 6.0;
 /// Tiles of floor to one patch of other ground.
 const PATCH: f64 = 34.0;
 
@@ -19,7 +23,10 @@ const PATCH: f64 = 34.0;
 pub fn strew(w: &mut Work, n: NodeId, told: &mut Vec<Ref<Cluster>>) {
     let c = &w.rooms[&n];
     let purpose = &w.content.rooms[c.purpose];
-    let much = f64::from(w.place.littered * purpose.littered);
+    let lord = w.lords.get(&n).cloned();
+    // Whoever rules a room has left something of itself in it, however tidy the place is.
+    let own = if lord.is_some() { TRACES } else { 0.0 };
+    let much = f64::from(w.place.littered * purpose.littered).max(own);
     // The floor of a puzzle says what it has to say already.
     if much <= 0.0 || w.riddles.iter().any(|r| r.node == n.0) {
         return;
@@ -49,8 +56,18 @@ pub fn strew(w: &mut Work, n: NodeId, told: &mut Vec<Ref<Cluster>>) {
         .content
         .clusters
         .iter()
-        .filter(|(r, _, x)| x.only.iter().any(|o| suits(&o.0)) && !(x.once && told.contains(r)))
-        .map(|(r, _, x)| (r, f64::from(x.weight) * crate::scheme::lives(&x.at, suits)))
+        .filter(|(r, _, x)| !(x.once && told.contains(r)))
+        .map(|(r, _, x)| {
+            let here = match &x.traces {
+                Some(of) => lord.as_ref().map_or(0.0, |l| OWN * l.suits(of)),
+                None if x.only.iter().any(|o| suits(&o.0)) => 1.0,
+                None => 0.0,
+            };
+            (
+                r,
+                here * f64::from(x.weight) * crate::scheme::lives(&x.at, suits),
+            )
+        })
         .collect();
     // Where a middle may be, asked for once a room.
     let mut free: BTreeMap<String, Vec<Point>> = BTreeMap::new();

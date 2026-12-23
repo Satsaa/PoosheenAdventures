@@ -1,0 +1,9 @@
+(
+    name: "Sign of the bloom",
+    about: "The petals are stone. The scent is not.",
+    tags: ["stone"],
+    models: [("emblem-bloom", 1)],
+    size: (5, 5),
+    light: Some((color: 0xffc070, reach: 3.4, height: 0.25, power: 0.45)),
+    emblem: Some((weight: 5, only: ["plantlike", "rooted"])),
+)

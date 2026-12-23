@@ -1,0 +1,11 @@
+(
+    about: "Up where one has breath for short names only.",
+    of: ["high", "rocky", "hills"],
+    words: {
+        "beast": ["Goat", "Eagle", "Raven", "Marmot", "Ram"],
+        "thing": ["Rope", "Horn", "Cairn", "Pickaxe"],
+        "home": ["crag", "tor", "pike", "scar", "cliff"],
+        "did": ["Saw the Sea", "Shouted Back", "Ran Out of Rope"],
+        "mood": ["Windswept", "Dizzy", "Echoing"],
+    },
+)

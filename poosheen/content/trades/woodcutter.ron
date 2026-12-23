@@ -9,7 +9,7 @@
     round: [
         (from: 6, at: Work, does: "asks the tree first"),
         (from: 12, at: Work, does: "shares a sandwich with a squirrel, reluctantly"),
-        (from: 13, at: Work, does: "splits logs into smaller logs"),
+        (from: 13, at: Work, does: "splits logs into smaller logs", acts: "work"),
         (from: 18, at: Near(["inn", "gathering"]), does: "smells of pine at everybody"),
         (from: 21.5, at: Home, does: "sleeps", asleep: true),
     ],

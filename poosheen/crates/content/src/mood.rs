@@ -317,6 +317,8 @@ pub enum Origin {
     Things(Wanted),
     /// The foot of falls.
     Falls,
+    /// Chimneys of houses with somebody up in them.
+    Chimneys,
     /// Only what others leave behind or throw up, see [`Particle::trails`], [`Particle::lands`] and
     /// [`Flashes::throws`].
     Others,

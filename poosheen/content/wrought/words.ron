@@ -3,6 +3,8 @@
 {
     // In names and sentences.
     "called": "spellbound",
+    "spells": ["Spellbound", "Bewitched", "Uncanny"],
+    "powers": ["Unknown Hand", "Forgotten Spell"],
     "opens": Can("light"),
     "bars": "It hums a little, and lets nobody by.",
     "token": "Piece of a spell",

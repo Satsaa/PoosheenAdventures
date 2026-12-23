@@ -1,0 +1,7 @@
+(
+    name: "Tea on a stump",
+    about: "Three seats and three thimbles, and all of it at the height of one's ankle.",
+    tags: ["warm", "festive"],
+    models: [("tea-stump", 1)],
+    solid: true,
+)

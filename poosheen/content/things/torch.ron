@@ -4,5 +4,5 @@
     tags: ["lamp"],
     models: [("torch", 1)],
     solid: true,
-    light: (color: 0xffa850, reach: 4.5, height: 0.9, flicker: 0.35),
+    light: (color: 0xffa850, reach: 4.5, height: 0.9, flicker: 0.35, dusk: true),
 )

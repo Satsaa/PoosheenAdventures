@@ -153,7 +153,9 @@ pub struct Plan<'c> {
     /// Houses of towns: the number of the delve and that of the town.
     pub homes: Vec<(usize, u32)>,
     /// What was laid out before entrances.
-    pub courts: Vec<crate::dress::Staged>,
+    pub courts: Vec<crate::scenes::Staged>,
+    /// Keepsakes that stand somewhere already.
+    pub kept: crate::scenes::Kept,
     /// Words of each zone, as they hold at its heart.
     pub said: Vec<Vec<String>>,
     /// Necks that are shut.
@@ -1026,19 +1028,45 @@ impl<'c> Plan<'c> {
         rng.weighted(weights).map(|i| Ref::new(i as u16))
     }
 
-    /// Something stands before a door that only this ability gets out of the way.
-    pub fn bar_door(&mut self, s: &mut Site, a: Can, rng: &mut Rng) {
-        let words = self.fields[s.field].words(self.content, s.front);
-        let gates: Vec<_> = self
-            .gates()
+    /// What stands before a door in the place of something else that asks for the same, if that looks wrong there.
+    pub fn at_door(&self, bar: Ref<Thing>, field: usize, at: Point, rng: &mut Rng) -> Ref<Thing> {
+        let doors = |t: Ref<Thing>| {
+            self.content.things[t]
+                .gate
+                .as_ref()
+                .is_some_and(|g| g.doors)
+        };
+        if doors(bar) {
+            return bar;
+        }
+        let gates = self.door_bars(&asks(self.content, &[], Some(bar)), field, at);
+        rng.weighted(gates.iter().map(|g| f64::from(g.1)))
+            .map_or(bar, |i| gates[i].0)
+    }
+
+    /// What may stand before a door there and asks for just this.
+    fn door_bars(&self, needs: &[Can], field: usize, at: Point) -> Vec<(Ref<Thing>, f32)> {
+        let words = self.fields[field].words(self.content, at);
+        self.gates()
             .into_iter()
-            .filter(|(t, _)| asks(self.content, &[], Some(*t)) == [a])
+            .filter(|(t, _)| asks(self.content, &[], Some(*t)) == needs)
+            .filter(|(t, _)| {
+                self.content.things[*t]
+                    .gate
+                    .as_ref()
+                    .is_some_and(|g| g.doors)
+            })
             // What lives somewhere bars no doors elsewhere.
             .filter(|(t, _)| {
                 let lives = &self.content.things[*t].lives;
                 lives.is_empty() || lives.iter().any(|l| words.contains(&l.at.0))
             })
-            .collect();
+            .collect()
+    }
+
+    /// Something stands before a door that only this ability gets out of the way.
+    pub fn bar_door(&mut self, s: &mut Site, a: Can, rng: &mut Rng) {
+        let gates = self.door_bars(&[a], s.field, s.front);
         if s.hole.is_some() {
             return;
         }

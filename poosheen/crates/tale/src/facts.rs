@@ -2,7 +2,7 @@
 
 use content::tale::Site;
 use content::{Ability, Content, Ref};
-use core_::Point;
+use core_::{Dir8, Point};
 use graph::grammar::{EdgeId, NodeId};
 use graph::plan::{self, Bar, Gift, Plan, Worked};
 use graph::solve::Trouble;
@@ -69,6 +69,18 @@ pub struct Place {
     pub spots: Vec<Spot>,
     /// Other free tiles, for what a quest or an event puts there.
     pub free: Vec<Spot>,
+    /// By number of the spot, what is done at it.
+    pub posts: BTreeMap<u16, Post>,
+}
+
+/// What a spot is for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Post {
+    /// The clip of whoever has it. Empty where two talk, which they do when both are there.
+    pub acts: String,
+    pub facing: Dir8,
+    /// The spot of the other.
+    pub mate: Option<u16>,
 }
 
 /// A way between two grounds.
@@ -116,6 +128,13 @@ impl Facts {
         match stand {
             crate::Stand::Spot(n) => place.spots.get(usize::from(n)).copied(),
             crate::Stand::Free(n) => place.free.get(usize::from(n)).copied(),
+        }
+    }
+
+    pub fn post(&self, p: PlaceId, stand: crate::Stand) -> Option<&Post> {
+        match stand {
+            crate::Stand::Spot(n) => self.places[p as usize].posts.get(&n),
+            crate::Stand::Free(_) => None,
         }
     }
 
@@ -168,6 +187,8 @@ impl Facts {
             if p.region as usize >= self.regions.len() {
                 out.push(format!("place {i} lies in no region"));
             }
+            let posts = crate::posts::flaws(&p.posts, p.spots.len());
+            out.extend(posts.into_iter().map(|f| format!("place {i}: {f}")));
             if p.sorts.is_empty() {
                 out.push(format!("place {i} is of no sort"));
             }

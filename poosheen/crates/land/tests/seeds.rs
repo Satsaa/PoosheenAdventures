@@ -3,9 +3,14 @@
 
 use content::Content;
 use pa_land::{self as land, Land, Settings};
+use std::sync::{Arc, LazyLock};
 
-fn content() -> Content {
-    Content::embedded().unwrap_or_else(|e| panic!("{}", e.join("\n")))
+/// Read once for all tests, as nobody changes it.
+fn content() -> Arc<Content> {
+    static CONTENT: LazyLock<Arc<Content>> = LazyLock::new(|| {
+        Arc::new(Content::embedded().unwrap_or_else(|e| panic!("{}", e.join("\n"))))
+    });
+    CONTENT.clone()
 }
 
 fn make(seed: u64, s: Settings, content: &Content) -> Land {

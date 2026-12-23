@@ -1,20 +1,14 @@
 (
     name: "Fallen house",
+    names: [("{family}'s House", 4), ("{given}'s House", 2), ("The {mood} House", 1)],
     about: "The roof went first. Whoever lived here hid what they could not carry.",
-    often: 0.05,
+    often: 0.04, again: 0.5, landmark: true,
     at: [("settled", 2), ("sky", 0.3), ("ledge", 0)],
-    landmark: true,
-    lay: [
-        "       ",
-        "       ",
-        "       ",
-        "       ",
-        ".....c.",
-        "..p....",
-    ],
+    lay: ["       g", "       .", "       .", "       .", ".....c.g", "..p....."],
     key: {
-        'c': Prize([("chest", 1)]),
-        'p': Any([("pot", 1), ("crate", 1)]),
+        'c': Prize([("chest", 1), ("pot", 1)]),
+        'p': Any([("pot", 1), ("crate", 1), ("table", 0.5)]),
+        'g': Any([("wilted-flowers", 2), ("thorn-bush", 1), ("fresh-grave", 0.5), ("fence", 1)], 0.7),
     },
     ruins: [(shells: [("cottage", 1), ("farmhouse", 1)], at: (1, 0), size: (5, 4), ruin: (40, 80))],
 )

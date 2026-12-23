@@ -43,6 +43,8 @@ pub struct Stay {
     pub stand: Stand,
     pub does: String,
     pub asleep: bool,
+    /// The clip that shows it, if it is one of those that not everybody does everywhere.
+    pub acts: Option<String>,
 }
 
 /// One of the tiles of a place, which nobody else has at that time.
@@ -61,6 +63,8 @@ pub struct Whereabouts {
     pub stand: Stand,
     pub does: String,
     pub asleep: bool,
+    /// See [`Stay::acts`].
+    pub acts: Option<String>,
     /// Still on the way from there, and what share of it is behind them.
     pub coming: Option<(PlaceId, Stand, f32)>,
     /// If so, when they set out and when they are there.
@@ -109,8 +113,16 @@ impl Person {
 struct Seats(BTreeMap<(PlaceId, u16), Vec<(f32, f32)>>);
 
 impl Seats {
-    /// A free one from an hour to another, round midnight if need be.
-    fn take(&mut self, facts: &Facts, p: PlaceId, from: f32, to: f32) -> Option<Stand> {
+    /// A free one from an hour to another, round midnight if need be. One with a post for what they do if there is any,
+    /// and none that is for something else.
+    fn take(
+        &mut self,
+        facts: &Facts,
+        p: PlaceId,
+        from: f32,
+        to: f32,
+        acts: Option<&str>,
+    ) -> Option<Stand> {
         let place = &facts.places[p as usize];
         let many = place.spots.len().max(usize::from(place.beds)) as u16;
         let parts = if from < to {
@@ -125,7 +137,14 @@ impl Seats {
                     .all(|a| parts.iter().all(|b| a.1 <= b.0 || b.1 <= a.0))
             })
         };
-        let s = (0..many).find(free)?;
+        let suits = |s: &u16| match place.posts.get(s).map(|p| &p.acts[..]) {
+            Some(own) if Some(own) == acts => Some(0),
+            // Whoever is busy leaves the pairs to those who are not.
+            None | Some("") => Some(1 + u8::from(acts.is_some() && place.posts.contains_key(s))),
+            Some(_) => None,
+        };
+        let all = (0..many).filter(free).filter_map(|s| Some((suits(&s)?, s)));
+        let (_, s) = all.min()?;
         self.0.entry((p, s)).or_default().extend(parts);
         Some(Stand::Spot(s))
     }
@@ -232,7 +251,7 @@ fn figures(
         };
         for (i, home) in homes.into_iter().enumerate() {
             let mut r = rng.fork("one").nth(i as u64);
-            let Some(bed) = seats.take(facts, home, 0.0, 24.0) else {
+            let Some(bed) = seats.take(facts, home, 0.0, 24.0, None) else {
                 continue;
             };
             let round = plan_day(
@@ -336,7 +355,7 @@ fn household(
             Some(Kin::Partner) if r.chance(0.3) => breed(&mut r).unwrap_or(own),
             _ => own,
         };
-        let Some(bed) = seats.take(facts, home, 0.0, 24.0) else {
+        let Some(bed) = seats.take(facts, home, 0.0, 24.0, None) else {
             break;
         };
         let mut pronoun = match r.weighted([1.0, 1.0, 0.08]) {
@@ -375,6 +394,7 @@ fn household(
                 stand: bed,
                 does: String::new(),
                 asleep: false,
+                acts: None,
             }],
         });
         if i == 0 {
@@ -650,10 +670,28 @@ fn plan_day(
             if p == home {
                 return Some((p, bed));
             }
-            seats.take(facts, p, from, to).map(|s| (p, s))
+            seats
+                .take(facts, p, from, to, t.acts.as_deref())
+                .map(|s| (p, s))
         });
         let stays = matches!(t.at, Where::Home);
         let (place, stand) = seat.unwrap_or((home, bed));
+        // Not all go to bed when they come home, and some never when they should.
+        let late = r.range(-0.4, 2.6).max(0.0) as f32;
+        let wait = (to - from).rem_euclid(24.0);
+        let from = if t.asleep && stays && late > 0.2 && late < wait * 0.5 {
+            out.push(Stay {
+                from,
+                place,
+                stand,
+                does: "sits up a little longer".into(),
+                asleep: false,
+                acts: None,
+            });
+            (from + late).rem_euclid(24.0)
+        } else {
+            from
+        };
         out.push(Stay {
             from,
             place,
@@ -664,6 +702,7 @@ fn plan_day(
                 t.does.clone()
             },
             asleep: t.asleep,
+            acts: t.acts.clone().filter(|_| seat.is_some()),
         });
     }
     out.sort_by(|a, b| a.from.total_cmp(&b.from));
@@ -703,6 +742,7 @@ impl Moment<'_> {
                 stand: h.stand,
                 does: h.does.clone(),
                 asleep: h.asleep,
+                acts: None,
             };
         }
         let usual = me.usual(hour(t));
@@ -713,6 +753,7 @@ impl Moment<'_> {
             stand: me.bed,
             does: does.into(),
             asleep: usual.asleep,
+            acts: None,
         };
         for h in self.on.iter().filter(|h| h.on(t)) {
             let here = match h.scope {
@@ -801,6 +842,7 @@ impl Moment<'_> {
             stand: now.stand,
             does: now.does,
             asleep: now.asleep,
+            acts: now.acts,
             coming: None,
             walks: None,
         };

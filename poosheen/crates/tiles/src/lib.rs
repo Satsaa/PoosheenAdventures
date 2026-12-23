@@ -25,7 +25,7 @@ mod tests;
 
 pub use bake::Piece;
 pub use key::{Instance, Key, Layer};
-pub use shell::{Plan, WindowLight};
+pub use shell::{Pane, Plan, WindowLight};
 pub use span::{Strip, height as span_height};
 
 use around::Around;
@@ -36,6 +36,9 @@ use std::collections::HashMap;
 
 /// Tiles along a chunk's side.
 pub const CHUNK: i32 = 32;
+/// No piece below [`Layer::Support`] has a pixel farther than so many tiles from its spot, so the rest need not be
+/// asked for.
+pub const NEAR: i32 = 2;
 
 /// Numbers of [`Tileset::surface`], which the light reads.
 pub struct Surface;
@@ -258,8 +261,14 @@ impl Tileset {
 
     /// Bakes every piece that was laid and is not there yet, and says which those are, for the atlas.
     pub fn bake(&mut self) -> Vec<u32> {
+        self.bake_if(|_, _| true)
+    }
+
+    /// The same for some of them, by number and name.
+    pub fn bake_if(&mut self, wanted: impl Fn(u32, &Key) -> bool) -> Vec<u32> {
         let missing: Vec<u32> = (0..self.keys.len() as u32)
             .filter(|i| self.pieces[*i as usize].is_none())
+            .filter(|i| wanted(*i, &self.keys[*i as usize]))
             .collect();
         for (i, piece) in bake_all(&self.stock, &self.keys, &missing) {
             self.pieces[i as usize] = Some(piece);
@@ -283,12 +292,23 @@ impl Tileset {
         plan.picture(&self.stock, row, part)
     }
 
+    /// How far a strip of a building may reach from the building's spot, without drawing it: left, up, right, down.
+    pub fn building_room(&self, plan: &Plan, part: u8) -> [i32; 4] {
+        plan.room(&self.stock, part)
+    }
+
     /// The lit windows of a building's ground floor that light the ground before them.
     pub fn window_lights(&self, b: &Building) -> Vec<WindowLight> {
         if usize::from(b.shell) >= self.stock.shells.len() {
             return Vec::new();
         }
         shell::lights(&self.stock, b)
+    }
+
+    /// Where the smoke of a building comes out, and how many pixels above the ground, if it has a chimney.
+    pub fn chimney(&self, b: &Building) -> Option<(Point, i32)> {
+        let known = usize::from(b.shell) < self.stock.shells.len();
+        known.then(|| shell::chimney(&self.stock, b)).flatten()
     }
 
     pub fn piece(&self, i: u32) -> Option<&Piece> {

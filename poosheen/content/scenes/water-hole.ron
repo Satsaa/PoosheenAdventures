@@ -1,22 +1,18 @@
 (
     name: "Water hole",
+    names: [("{beast} Water", 3), ("The {mood} Truce", 2), ("{given}'s Water", 1)],
     about: "At dusk everybody drinks here, and for that long nobody eats anybody.",
-    often: 0.14,
+    often: 0.12, story: true, again: 0.6,
     at: [("ledge", 0)],
     only: ["steppe"],
-    lay: [
-        " g.a.g ",
-        "g.www.g",
-        ".wwwww.",
-        "cwwwwwc",
-        ".wwwww.",
-        "g.www.g",
-        " g.c.g ",
+    grown: [
+        (1, [Patch(wide: (3.6, 5), deep: (2.8, 3.8), ragged: 0.4), Patch(of: 'w', wide: (1.8, 3), deep: (1.4, 2.2), ragged: 0.3), Beside(of: 'c', what: 'w'), Strew(of: 'c', many: (1, 2), far: (3, 5)), Strew(of: 'g', many: (4, 9), far: (3, 6)), Strew(of: 'a', many: (0, 2), far: (3, 5)), Trail(of: 't', from: 'c', long: (6, 12), winds: 0.3)]),
     ],
     key: {
         'g': Any([("tall-grass", 1)]),
         'a': Any([("acacia", 1)]),
         'w': Pool,
         'c': Critter,
+        't': Any([("paw-prints", 3), ("great-print", 1)]),
     },
 )

@@ -1,0 +1,3 @@
+(about: "Nothing there is straight, the name least.", of: ["crooked-place"], weight: 2,
+    words: {"lean": ["Askew", "Leaning", "Tilt", "Skew", "Wobble", "Slant"], "stop": ["Elbow", "Knuckle", "Slouch"]},
+    forms: {"town": [("{lean}{home}", 3), ("{lean} {stop}", 1.5)]})

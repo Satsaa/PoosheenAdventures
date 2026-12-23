@@ -176,9 +176,22 @@ that `shows` items (shop stand, rack, table) has bones they lie on. See all with
 - Dungeons are reached after a hurdle and lead somewhere or hold something. They may have several
   entrances and join places. Rooms sit close together, chambers share one base height. Dark rooms
   cluster, and only their inside is dark. Room names are not shown.
+- **The room of a lord is made for its fight.** Who rules a room is known before the place is laid out
+  (`inside::lord`), and `arena` of its showdown is what the room becomes: size, round or not, water, an edge to fall
+  over, pillars, what it `holds` (any tag of a thing, a mechanism or a ground). It stands a third of the way in, clear
+  of the walls and with room above for its height; the reward lies beside it. Under it lies its sign: a thing with
+  `emblem`, which says by the words of creatures whom it suits. What it left behind is a cluster with `traces` for such
+  words in place of `only`. Great lamps (tag `great-lamp`) stand at its sides and lamps hang on the wall behind it, and
+  its own light comes from the middle of its body: a lord is seen by its shape even in a `dark` arena.
+- Lamps hang beside doors first (tag `wall-lamp`, with a look `aside` for the other walls), stand around what matters
+  next, and then where it is darkest. Between them it stays dark. `lives` says where a sort of lamp belongs.
 - Between two rooms lie wall, rock, wall; in homes the two walls touch. A way through is a pair of doors, one
   *on* each wall, looking into its room, of the same sort, shut and opened as one. The wall runs on under them. Only
-  hollows of a cave that nothing bars may go over into each other as open ground, with walls along both sides.
+  hollows of a cave that nothing bars may go over into each other as open ground, with walls along both sides. No door
+  or gate is higher than its wall and the rock behind it.
+- **Homes have walls that somebody built.** What is `built`, laid or boarded has courses, plaster and joinery (`dress`
+  in a material: foot board, beam, posts, panels, a painted row); all else is grown rock, in crags. Only caves,
+  hermitages and dens live between rocks.
 - Towns grow from streets and lots, not from templates: rectangles, L and symmetric plans, diagonals now and
   then, own materials and habits per town, tendencies shared by region. Not limited by cliffs.
 - Beyond the edge of a room or island, walls continue down into the dark; floating ground shows its
@@ -236,6 +249,12 @@ free tiles. `real::facts` reads them out of a finished world; `sketch::world` ma
 - **The stage** is how all this is seen. `pact::stage::Stage` answers for a time what mood lies where, which people and
   creatures stand or walk where, what lies about, what the water covers, and when an event comes. `view` knows only
   that; `Maker::stage` hands it over. `tale::Play` tells the tale again from `World.notes`, as facts are gone by then.
+- **What people do** is a clip named by a turn of their round (`acts`). Things have `posts`: tiles where one sits, sells
+  or looks over what is for sale. What any thing has a post for is done only there. Two who stand face to face talk.
+- **Lamps follow the hour and the people.** `Act::homes` tells how much of each house is awake; a window lights
+  up when enough of it is, once it is dark enough for that house (`frame::dusk`), and its light on the ground and the
+  chimney's smoke with it. A light that says `dusk` keeps to the same rule; under a roof all of them burn. How dark it is
+  follows the day and storms, never how bright a mood makes the lamps.
 - **What people say** is true. Lines are filled from the facts at the time they are said; a forecast is of an event
   the calendar really holds, a hurdle one that is really there. Without a true filling, a line is not said.
 
@@ -334,7 +353,9 @@ scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is 
 - **A way in** is a file in `fronts`, for the places its `of` names: in a wall, a house, a hole, or the body of a thing
   (a hollow oak, a skull). Its `at` also knows the role of the place (`first`, `key`, `end`, `way`, `secret`, `reward`),
   so that great places get great fronts, its `court` names scenes laid out before it, and `over` a thing for the wall
-  above the door. Roads end at the gate of that.
+  above the door. Roads end at the gate of that. What sort of place it is shows from afar: each has a mouth of its own,
+  and `flanks`, `flanked` so many on each side, for what lies along the wall. A gate that would look odd at a door says
+  `doors: false`; another with the same `needs` stands there instead.
 - **The sky** is a group of small islands, each of one biome tagged `aloft`. Land never draws these: their weight is 0.
   What `lives` at `"sky"` is found there only.
 - **What grows** has a `habitat`: warmth, wetness and tags of the ground. It thins out over a while beyond these, and
@@ -363,8 +384,17 @@ scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is 
   (`mess`). It is drawn by the use of the house, its town and the country.
 - **A set piece** is a file in `setpieces`: a drawing of things that belong together, for rooms that serve certain words. It is
   put down whole, where it shuts nobody's way, or not at all, and not twice in a place if there is another.
-- **A scene** is a file in `scenes`: a drawing in letters, a key to them, how `often` and where. What grows by itself is
-  a file in `growths`.
+- **A scene** is a file in `scenes`: how `often` and where, a key of letters, and drawings in those letters, by hand (`lay`,
+  `lays`) or `grown`: steps such as `Patch`, `Ring`, `Rows`, `Strew`, `Trail` that draw another one each time. A letter may
+  mean something else by country (`By`) or by how far gone the place is (`Worn`, with `decay`). A world has few of each:
+  every further one is only `again` times as likely, and no `keepsakes` come up twice. Those worth the way without a
+  prize say so (`story`): a chest at the end of everything makes everything the same.
+- **What is written** on stones is a file in `inscriptions`. It is found like lines are (`find`), so what it says of people
+  and ways is true, and no two stones of a world say the same.
+- **What places are called** is a file in `wordbooks`: `forms` by sort of place, with `words` to go into them, for whatever
+  country, magic, sort of place or character of a town its `of` names. All that hold are mixed. `content::Namer` gives
+  no name twice in a world and none that says a thing twice ("Tidal Tide temple"). A scene brings forms of its own (`names`).
+- **What grows** by itself is a file in `growths`.
 
 `cargo run -p pa_world --example tell -- seeds=1,2 w=300 h=220 facts=1 ways=1 look=0,60,70,20` tells what a world is
 like, and `!` lines what is wrong with it.

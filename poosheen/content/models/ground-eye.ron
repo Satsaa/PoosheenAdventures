@@ -1,0 +1,28 @@
+// A lid in the ground, with grass for lashes. It opens when it has been quiet long enough.
+(
+    front: 0.12,
+    kinds: 5,
+    dials: [("wide", (0.85, 1.2))],
+    skins: [(ramp: "soil", grain: Some(Rock(0.1))), (ramp: "cream", shine: 0.7, polish: 0.7), (ramp: "sun", glow: 0.9), (ramp: "soot"), (ramp: "grass"), (ramp: "mud", grain: Some(Rock(0.08)))],
+    dyes: [(2, ["sun", "teal", "toxic", "ember"])],
+    local: [4],
+    bones: [(name: "ball", at: (0, 0, 0.06)), (name: "lid", at: (0, -0.2, 0.1)), (name: "low", at: (0, 0.2, 0.08))],
+    parts: [
+        (skin: 0, shape: Egg(("0.46 * wide", 0.34, 0.1)), at: (0, 0, 0)),
+        (bone: "ball", skin: 1, shape: Egg(("0.33 * wide", 0.21, 0.09)), at: (0, 0, 0)),
+        (bone: "lid", skin: 5, shape: Egg(("0.36 * wide", 0.21, 0.075)), at: (0, 0.13, 0.02)),
+        (bone: "low", skin: 5, shape: Egg(("0.35 * wide", 0.09, 0.06)), at: (0, 0, 0)),
+        (skin: 4, times: 9, shape: Blade(half: 0.035, length: "roll(0.14, 0.28, 1)", thick: 0.025, bend: -0.05), at: ("wide * 0.095 * (i - 4)", "-0.3 + 0.012 * (i - 4) * (i - 4)", 0.03), turn: (0, "(i - 4) * 11", 0)),
+        (skin: 4, times: 7, shape: Blade(half: 0.03, length: "roll(0.08, 0.15, 2)", thick: 0.025, bend: 0.05), at: ("wide * 0.11 * (i - 3)", "0.33 - 0.014 * (i - 3) * (i - 3)", 0.01), turn: (0, "(i - 3) * 13", 0)),
+    ],
+    marks: [
+        (bone: "ball", skin: 2, shape: Ball(0.135), at: (0, 0, 0.06), keep: true),
+        (bone: "ball", skin: 3, shape: Egg((0.035, 0.12, 0.2)), at: (0, 0, 0.06), keep: true),
+    ],
+    clips: {"idle": (seconds: 10, frames: 40, tracks: [
+        (bone: "lid", of: Swell, keys: [(0, (0, 0, 0)), (0.3, (0, 0, 0)), (0.36, (0, -0.75, 0)), (0.55, (0, -0.75, 0)), (0.57, (0, 0, 0)), (0.59, (0, -0.75, 0)), (0.86, (0, -0.75, 0)), (0.92, (0, 0, 0))]),
+        (bone: "lid", of: Move, keys: [(0.3, (0, 0, 0)), (0.36, (0, -0.1, 0)), (0.55, (0, -0.1, 0)), (0.57, (0, 0, 0)), (0.59, (0, -0.1, 0)), (0.86, (0, -0.1, 0)), (0.92, (0, 0, 0))]),
+        (bone: "ball", of: Move, keys: [(0.4, (0, 0, 0)), (0.44, (-0.05, 0, 0)), (0.62, (-0.05, 0, 0)), (0.66, (0.05, 0, 0)), (0.8, (0.05, 0, 0)), (0.84, (0, 0, 0))]),
+    ])},
+    views: 1,
+)

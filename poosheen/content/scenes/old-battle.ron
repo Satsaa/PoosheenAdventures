@@ -1,22 +1,21 @@
 (
     name: "Old battlefield",
+    names: [("Battle of {old}{end}", 4), ("Field of the {mood} {thing}s", 1), ("The {who}s' War", 1)],
     about: "Nobody won. One can tell from the banners, which are from both sides.",
-    often: 0.05,
+    tags: ["quiet"],
+    often: 0.04, landmark: true, story: true,
     at: [("start", 0), ("settled", 0.3), ("sky", 0), ("beach", 0.2), ("ledge", 0.3), ("open", 1.6), ("dry", 1.4)],
-    landmark: true,
-    lay: [
-        "b.p..r ",
-        ".......",
-        "p.e.b..",
-        ".....p.",
-        "r .b...",
-        "..F..b ",
+    grown: [
+        (1, [Patch(wide: (4.4, 6.6), deep: (3, 4.4), ragged: 0.6), Strew(of: 'b', many: (3, 6)), Strew(of: 'p', many: (4, 8)), Strew(of: 'e', many: (1, 2)), Maybe(0.5, Strew(of: 'r', many: (1, 1))), Maybe(0.6, Strew(of: 'z', many: (1, 1))), Maybe(0.6, Strew(of: 'F', many: (1, 3)))]),
+        (0.6, [Patch(wide: (5, 6.6), deep: (2.4, 3.2), ragged: 0.4), Rows(of: 'b', many: (3, 5), rows: (2, 2), every: (3, 3), gaps: 0.25, off: 0.4), Strew(of: 'p', many: (5, 9)), Strew(of: 'e', many: (1, 1)), Maybe(0.6, Strew(of: 'z', many: (1, 1)))]),
     ],
     key: {
-        'b': Any([("torn-banner", 4), ("bones", 1)], 0.85),
+        'b': Any([("torn-banner", 4), ("bones", 1), ("broken-cart", 0.4)], 0.9),
         'p': Any([("grave-poppies", 3), ("bones", 1)], 0.9),
         'e': Any([("ember-pit", 1)]),
         'r': Any([("great-ribs", 1)]),
+        'z': Keepsake,
         'F': Foe,
     },
+    keepsakes: ["war-seal", "old-saber", "round-shield"],
 )

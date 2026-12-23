@@ -44,6 +44,9 @@ mod native {
         wasm_bindgen_cli_support::Bindgen::new()
             .input_path(target.join(TARGET).join("release/pa_web.wasm"))
             .omit_default_module_path(false)
+            // Names of functions are for debuggers only, and were a sixth of the page.
+            .remove_name_section(true)
+            .remove_producers_section(true)
             .web(true)
             .and_then(|b| b.typescript(false).out_name("view").generate(out))
             .map_err(|e| format!("{e:#}"))?;

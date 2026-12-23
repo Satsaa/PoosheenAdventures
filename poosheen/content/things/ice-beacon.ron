@@ -1,0 +1,9 @@
+(
+    name: "Light in the ice",
+    about: "It went in one winter and is still looking for the way out.",
+    tags: ["great-lamp", "ice", "cold", "glow"],
+    lives: [(at: "cold", weight: 14), (at: "ice", weight: 4)],
+    models: [("ice-beacon", 1)],
+    solid: true,
+    light: (color: 0x9cdcf8, reach: 7, height: 1.3, power: 1, flicker: 0.08),
+)

@@ -1,0 +1,18 @@
+// A ball of wool as high as a Poosheen, with the end of it leading off into the grass.
+(
+    front: 0.45,
+    kinds: 6,
+    dials: [("big", (0.85, 1.15))],
+    lets: [("r", "0.36 * big")],
+    skins: [(ramp: "rose", grain: Some(Weave(0.05))), (ramp: "crimson")],
+    dyes: [(0, ["rose", "petal-blue", "mint", "petal-yellow", "petal-violet", "crimson"]), (1, ["crimson", "navy", "teal", "flame", "plum", "maw"])],
+    parts: [
+        (skin: 0, shape: Ball("r"), at: (0, 0, "r")),
+        (skin: 0, times: 4, shape: Limb(to: ("roll(0.12, 0.2, 1)", "roll(-0.08, 0.1, 2)", 0), from_r: 0.024, to_r: 0.024), at: ("r * 0.8 + 0.13 * i - 0.05", "0.16 + 0.05 * (i % 2)", 0.02)),
+    ],
+    marks: [
+        (skin: 1, times: 6, shape: Box(("r * 1.2", 0.8, 0.011), 0), at: (0, 0, "r * (0.55 + 0.17 * i)"), turn: (0, "38 + roll(-4, 4, 3)", 0)),
+        (skin: 1, times: 4, shape: Box(("r * 0.55", 0.8, 0.011), 0), at: ("r * 0.45", 0, "r * (0.9 + 0.2 * i)"), turn: (0, "-46 + roll(-5, 5, 4)", 0)),
+    ],
+    views: 1,
+)

@@ -1,17 +1,15 @@
 (
     name: "$Called stillness",
+    names: [("The {mood} Moment", 2), ("{given}'s $Called Second", 1), ("{number} Heartbeats", 1)],
     about: "It all happened at once, and then it did not go on. What they fought over is still there.",
     often: 0.136,
     at: [("~-land", $moment), ("ledge", 0)],
     only: ["~-land"],
     landmark: true,
-    lay: [
-        " .o...o. ",
-        "o...q...o",
-        "...   ...",
-        "..c   ...",
-        "o..   ..o",
-        " ..o..o. ",
+    lays: [
+        [" .o...o. ", "o...q...o", "...   ...", "..c   ...", "o..   ..o", " ..o..o. "],
+        ["o..q...o", "...   ..", ".o.   .o", "...   ..", " .o..c. "],
+        [" o..o..o ", ".........", "o...q...o", "...   ...", "...   .c.", "o..   ..o"],
     ],
     key: {
         'q': Any([("~-moment", 1)]),

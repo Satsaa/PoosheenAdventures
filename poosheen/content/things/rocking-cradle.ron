@@ -1,0 +1,8 @@
+(
+    name: "Cradle",
+    about: "It rocks by itself. If one stops it, it waits, and then one hears a small sigh.",
+    tags: ["wrong", "furniture"],
+    models: [("rocking-cradle", 1)],
+    solid: true,
+    light: Some((color: 0x70e0c8, reach: 2, height: 0.4, power: 0.7, flicker: 0.1)),
+)

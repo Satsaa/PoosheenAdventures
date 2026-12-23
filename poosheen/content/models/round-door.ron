@@ -1,0 +1,31 @@
+// A round green door in the rock, with a lamp, a mat and a chimney. Somebody lives here and is fond of it.
+(
+    front: 0.8,
+    kinds: 4,
+    skins: [
+        (ramp: "mint", grain: Some(Planks(0.12))), (ramp: "stone-warm", grain: Some(Rock(0.2))), (ramp: "brass", shine: 0.9, polish: 0.5), (ramp: "light", glow: 1),
+        (ramp: "wood-dark", grain: Some(Wood(0.08))), (ramp: "straw", grain: Some(Weave(0.05))), (ramp: "grass"), (ramp: "petal-red"), (ramp: "clay"), (ramp: "white", bare: true, sheer: 0.5),
+    ],
+    dyes: [(0, ["mint", "crimson", "petal-blue", "petal-yellow"]), (7, ["petal-red", "petal-yellow", "petal-violet"])],
+    local: [6],
+    bones: [(name: "lamp", at: (0.76, 0.24, 1.2)), (name: "smoke", at: (-0.66, 0, 2.02))],
+    parts: [
+        (skin: 1, times: 15, shape: Box(("roll(0.1, 0.13, 1)", 0.13, 0.09), 0.04), at: ("0.65 * cos(i * 24)", 0.04, "0.62 + 0.65 * sin(i * 24)"), turn: (0, "90 - i * 24", 0)),
+        (skin: 0, shape: Drum(r: 0.57, half: 0.05, round: 0.02), at: (0, 0.06, 0.62), turn: (90, 0, 0)),
+        (skin: 4, shape: Box((0.55, 0.025, 0.035), 0.01), at: (0, 0.12, 0.38)), (skin: 4, shape: Box((0.55, 0.025, 0.035), 0.01), at: (0, 0.12, 0.88)),
+        (skin: 2, shape: Ball(0.05), at: (0.36, 0.16, 0.62)),
+        (skin: 1, shape: Box((0.5, 0.2, 0.045), 0.03), at: (0, 0.24, 0.04)), (skin: 5, shape: Box((0.3, 0.12, 0.012), 0.01), at: (0, 0.44, 0.02)),
+        // A window to each side, the left with a box of flowers.
+        (skin: 1, shape: Ring(r: 0.17, tube: 0.05), at: (-1.02, 0.06, 0.86), turn: (90, 0, 0)), (skin: 3, shape: Drum(r: 0.15, half: 0.03, round: 0.01), at: (-1.02, 0.04, 0.86), turn: (90, 0, 0)),
+        (skin: 4, shape: Limb(to: (0.3, 0, 0), from_r: 0.014, to_r: 0.014), at: (-1.17, 0.1, 0.86)), (skin: 4, shape: Limb(to: (0, 0, 0.3), from_r: 0.014, to_r: 0.014), at: (-1.02, 0.1, 0.71)),
+        (skin: 4, shape: Box((0.21, 0.07, 0.05), 0.02), at: (-1.02, 0.15, 0.6)), (skin: 7, times: 4, shape: Ball(0.05), at: ("-1.16 + 0.093 * i", 0.17, "0.68 + 0.03 * (i % 2)")),
+        (skin: 8, shape: Drum(r: 0.1, half: 0.17, round: 0.03), at: (-0.66, 0, 1.76)), (skin: 8, shape: Drum(r: 0.13, half: 0.03, round: 0.02), at: (-0.66, 0, 1.94)),
+        (skin: 4, shape: Limb(to: (0.14, 0.16, 0), from_r: 0.02, to_r: 0.016), at: (0.64, 0.06, 1.24)),
+        (bone: "lamp", skin: 2, shape: Cone(base: 0.075, tip: 0.02, height: 0.07), at: (0, 0, -0.1)), (bone: "lamp", skin: 3, shape: Ball(0.062), at: (0, 0, -0.15)),
+        (bone: "smoke", skin: 9, shape: Egg((0.08, 0.06, 0.06))), (bone: "smoke", skin: 9, shape: Egg((0.11, 0.07, 0.08)), at: (0.09, 0, 0.18)),
+        (skin: 6, times: 10, shape: Blade(half: 0.045, length: "roll(0.12, 0.28, 2)", thick: 0.03, bend: 0.04), at: ("(0.62 + 0.11 * floor(i / 2)) * ((i % 2) * 2 - 1)", 0.34, 0), turn: (0, "roll(-20, 20, 3)", 0)),
+        (skin: 7, times: 4, shape: Ball(0.045), at: ("(0.7 + 0.2 * floor(i / 2)) * ((i % 2) * 2 - 1)", 0.36, 0.18)),
+    ],
+    clips: {"idle": (seconds: 3, frames: 10, tracks: [(bone: "lamp", of: Turn, waves: [(amount: (0, 7, 0))]), (bone: "smoke", of: Move, waves: [(amount: (0.05, 0, 0.05))])])},
+    views: 1,
+)

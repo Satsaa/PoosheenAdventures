@@ -1,0 +1,10 @@
+(
+    name: "Lamps into the bog", names: [("{given}'s Shortcut", 3), ("The {mood} Lamps", 2), ("This Way, This Way", 0.6)],
+    about: "Somebody has hung them up so that one finds the way. Somebody who lives at the bottom of the pool.",
+    tags: ["wrong"], often: 0.09, story: true, only: ["wet"], at: [("bog", 2)],
+    grown: [(1, [Patch(wide: (2.4, 3.4), deep: (2, 2.6), ragged: 0.4), Patch(of: 'w', wide: (1.4, 2.2), deep: (1.1, 1.7), ragged: 0.3), Strew(of: 'r', many: (3, 6)), Beside(of: 'b', what: 'w'), Trail(of: 'l', from: 'w', long: (12, 22), every: 4, winds: 0.15), Trail(of: 't', from: 'w', long: (8, 14), winds: 0.15)])],
+    key: {
+        'w': Pool, 'r': Any([("reeds", 1), ("cotton-grass", 1)]), 'l': Any([("cold-lamp", 1)]), 'b': Any([("dead-lamp", 1)]),
+        't': Any([("footprints", 1)], 0.9),
+    },
+)

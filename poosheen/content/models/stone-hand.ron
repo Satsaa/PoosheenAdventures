@@ -1,0 +1,24 @@
+// A hand of stone as high as a man, that comes out of the ground and holds nothing any more.
+(
+    front: 0.55,
+    kinds: 5,
+    dials: [("close", (0, 1)), ("tilt", (-9, 9))],
+    skins: [(ramp: "pale_stone", grain: Some(Rock(0.3))), (ramp: "moss"), (ramp: "soot"), (ramp: "stone")],
+    local: [1, 3],
+    bones: [(name: "palm", at: (0, 0, 0), turn: (0, "tilt", 0))],
+    parts: [
+        (skin: 3, times: 7, shape: Box(("roll(0.1, 0.2, 1)", 0.12, "roll(0.06, 0.12, 2)"), 0.05), at: ("0.56 * cos(i * 51)", "0.3 * sin(i * 51) + 0.03", 0.05), turn: (0, "roll(-15, 15, 3)", "roll(0, 90, 4)")),
+        (bone: "palm", skin: 0, shape: Limb(to: (0, 0, 0.42), from_r: 0.24, to_r: 0.27), at: (0, -0.02, -0.02)),
+        (bone: "palm", skin: 0, shape: Box((0.36, 0.17, 0.3), 0.13), at: (0, 0, 0.68), join: Soft(0.08)),
+        (bone: "palm", skin: 0, times: 4, shape: Limb(to: ("0.04 * (i - 1.5)", "0.06 + 0.1 * close", "0.3 - 0.04 * abs(i - 1.5)"), from_r: 0.093, to_r: 0.083), at: ("0.19 * (i - 1.5)", 0, 0.9), join: Soft(0.03)),
+        (bone: "palm", skin: 0, times: 4, when: "roll(0, 1, 5) < 0.8", shape: Limb(to: ("0.02 * (i - 1.5)", "0.1 + 0.16 * close", "0.26 - 0.2 * close"), from_r: 0.083, to_r: 0.062), at: ("0.23 * (i - 1.5)", "0.06 + 0.1 * close", "1.2 - 0.04 * abs(i - 1.5)"), join: Soft(0.02)),
+        (bone: "palm", skin: 0, shape: Limb(to: (0.2, 0.08, 0.2), from_r: 0.11, to_r: 0.09), at: (0.28, 0.04, 0.54), join: Soft(0.05)),
+        (bone: "palm", skin: 0, shape: Limb(to: (0.04, 0.09, 0.2), from_r: 0.09, to_r: 0.065), at: (0.48, 0.12, 0.74), join: Soft(0.02)),
+    ],
+    marks: [
+        (bone: "palm", skin: 2, shape: Box((0.2, 0.1, 0.012), 0), at: (-0.04, 0.17, 0.66), turn: (0, 18, 0)),
+        (bone: "palm", skin: 2, shape: Box((0.16, 0.1, 0.012), 0), at: (0.05, 0.17, 0.77), turn: (0, -12, 0)),
+        (bone: "palm", skin: 1, times: 5, shape: Egg(("roll(0.08, 0.17, 6)", 0.3, "roll(0.05, 0.14, 7)")), at: ("roll(-0.3, 0.3, 8)", 0, "roll(0, 1.2, 9)")),
+    ],
+    views: 1,
+)

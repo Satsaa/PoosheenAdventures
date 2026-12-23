@@ -1,0 +1,19 @@
+// What is left where something soft has lain, with bubbles in it.
+(
+    kinds: 6,
+    skins: [
+        (ramp: "mint", shine: 0.95, polish: 0.7, glow: 0.12),
+        (ramp: "mint", glow: 0.5, shine: 0.9),
+    ],
+    bones: [(name: "pop", at: ("roll(-0.2, 0.2, 1)", "roll(-0.12, 0.12, 2)", 0.02))],
+    parts: [
+        (skin: 0, shape: Egg(("roll(0.28, 0.4, 3)", "roll(0.2, 0.3, 4)", 0.03))),
+        (skin: 0, times: 4, shape: Egg(("roll(0.1, 0.2, 5)", "roll(0.08, 0.16, 6)", 0.026)), at: ("0.3 * cos(i * 90 + roll(-30, 30, 7))", "0.22 * sin(i * 90 + roll(-30, 30, 7))", 0), join: Soft(0.04)),
+        (skin: 0, times: 3, shape: Egg((0.05, 0.045, 0.02)), at: ("roll(-0.46, 0.46, 8)", "roll(-0.4, 0.4, 9)", 0)),
+        (bone: "pop", skin: 1, shape: Ball(0.05)),
+    ],
+    clips: {"idle": (seconds: 3, frames: 10, tracks: [
+        (bone: "pop", of: Swell, keys: [(0, (-1, -1, -1)), (0.3, (-0.4, -0.4, -0.4)), (0.6, (0.3, 0.3, 0.3)), (0.66, (-1, -1, -1))]),
+    ])},
+    views: 1,
+)
