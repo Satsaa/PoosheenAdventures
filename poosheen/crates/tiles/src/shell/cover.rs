@@ -291,12 +291,15 @@ impl Bed<'_> {
             };
             let bent = ((steep(at.max(0), n) / QUARTER).round()).clamp(0.0, 40.0) as u8;
             let d = at as f32 * course.slant;
-            // Crooked ones are not laid in any order, others by halves.
-            let shift = if c.uneven > 0.3 {
-                (unit(hash(row, 3, seed), 0) * course.wide as f32) as i32
+            // By halves, and crooked ones by a little more or less. No gap may lie over that of the course below, or the
+            // roof under them would show.
+            let astray = if c.uneven > 0.3 {
+                let most = (course.wide / 2 - 1) / 2;
+                (unit(hash(row, 3, seed), 0) * (2 * most + 1) as f32) as i32 - most
             } else {
-                row.rem_euclid(2) * (course.wide / 2)
+                0
             };
+            let shift = row.rem_euclid(2) * (course.wide / 2) + astray;
             let base = course.point(s.wall, at, shift);
             // Those that can reach the picture, by the way along which they lie most plainly.
             let [ax, ay] = course.along.map(|v| v * course.wide);
@@ -900,11 +903,10 @@ mod tests {
     /// No roof has a hole between its pieces, whatever its line, and each of them lies the way its slope does.
     #[test]
     fn roofs_are_covered() {
+        let mut wrong = Vec::new();
         for px in [16u16, 32] {
             let (c, mut stock) = stock(px);
-            for (m, cover) in covers(&stock) {
-                // Crooked ones leave a gap here and there.
-                let gaps = if cover.uneven > 0.3 { 3 } else { 1 };
+            for (m, _) in covers(&stock) {
                 for line in [
                     RoofLine::Straight,
                     RoofLine::Hat,
@@ -913,6 +915,7 @@ mod tests {
                 ] {
                     let mut b = house(6, 5);
                     b.shell = plain_roof(&c, &mut stock, m, line);
+                    let mut down = [(0.0f32, 0.0f32); 8];
                     for part in 0..Plan::parts(&b) {
                         let (_, own, laid) = strip(&stock, &b, i32::from(part));
                         for side in [2usize, 4, 6] {
@@ -920,25 +923,34 @@ mod tests {
                             let mine: Vec<_> =
                                 mine.filter(|(o, _)| **o == number(0, side)).collect();
                             let bare = mine.iter().filter(|(_, l)| l.is_none()).count();
-                            assert!(
-                                bare * 100 <= gaps * mine.len(),
-                                "{} {line:?} at {px}, side {side}: {bare} of {} bare",
-                                stock.material(m).name,
-                                mine.len()
-                            );
+                            if bare * 100 > mine.len() {
+                                wrong.push(format!(
+                                    "{} {line:?} at {px}, side {side}: {bare} of {} bare",
+                                    stock.material(m).name,
+                                    mine.len()
+                                ));
+                            }
                             let (dx, dy) = SIDES[side];
-                            let down: Vec<f32> = mine
-                                .iter()
-                                .filter_map(|(_, l)| l.filter(|l| !l.cap))
-                                .map(|l| f32::from(l.out[0]) * dx + f32::from(l.out[1]) * dy)
-                                .collect();
-                            let mean = down.iter().sum::<f32>() / down.len().max(1) as f32;
-                            assert!(down.is_empty() || mean > 10.0, "side {side}: {mean}");
+                            for l in mine.iter().filter_map(|(_, l)| l.filter(|l| !l.cap)) {
+                                down[side].0 += f32::from(l.out[0]) * dx + f32::from(l.out[1]) * dy;
+                                down[side].1 += 1.0;
+                            }
+                        }
+                    }
+                    // All of a slope together: near the top of a bent roof they lie almost level.
+                    for side in [2usize, 4, 6] {
+                        let mean = down[side].0 / down[side].1;
+                        if mean.is_nan() || mean < 10.0 {
+                            wrong.push(format!(
+                                "{} {line:?} at {px}, side {side} lies by {mean}",
+                                stock.material(m).name
+                            ));
                         }
                     }
                 }
             }
         }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
     /// Caps lie wherever two slopes meet, and nowhere else.
