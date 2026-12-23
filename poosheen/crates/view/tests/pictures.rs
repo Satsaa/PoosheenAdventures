@@ -10,8 +10,11 @@ use pa_view::settings::{self, Setting, What};
 use pa_view::{
     Art, Dot, DotShape, Fetch, Frame, Lamp, Light, Looks, Maker, Oven, Piece, Scene, Settings,
     Sprite, Strip, StripId, Studio, Supply, Switch, Switches, Things, Veil, Viewer, ZOOMS, Zoom,
+    kept,
 };
+use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use store::Folder;
 
 const SIZE: (u32, u32) = (256, 192);
 
@@ -149,7 +152,8 @@ fn a_moment_always_looks_the_same() {
     assert!(look(&mut fresh, &mut v) == once, "a new start looks new");
 }
 
-/// Someone else with the same world makes the same pictures from the questions alone.
+/// Someone else who knows nothing of the world makes the same pictures from their recipes, and so does whoever reads
+/// them from the disk.
 #[test]
 fn pictures_made_away_are_the_same() {
     let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
@@ -158,9 +162,10 @@ fn pictures_made_away_are_the_same() {
     let mut v = viewer(12.0, here, (640, 480));
     let mut away = viewer(12.0, here, (640, 480));
     away.leave_pictures(true);
-    let maker = Demo { content: content() };
-    let world = Arc::new(maker.make(1, &|_, _| true).expect("a world").world);
-    let oven = Oven::new(world.clone(), Arc::default(), maker.art(&world, 32));
+    let mut oven = Oven::new(content());
+    let folder = std::env::temp_dir().join(format!("pa-view-{}", std::process::id()));
+    let store = Folder::open(folder.clone(), 1, 1 << 30);
+    let mut names = HashMap::new();
     // Two areas, so that there is something to keep apart. The second visit asks nothing new.
     for (area, at) in [(0, (47, 34)), (2, (10, 8)), (0, (47, 34))] {
         for v in [&mut v, &mut away] {
@@ -169,11 +174,20 @@ fn pictures_made_away_are_the_same() {
         let mut made = 0;
         loop {
             look(&mut off, &mut away);
-            let left = away.studio().and_then(|s| s.away.clone()).expect("away");
-            left.asked().into_iter().for_each(|a| oven.hear(a));
+            let studio = away.studio().expect("a world").clone();
+            let left = studio.orders.expect("someone else");
             let mut any = false;
-            while let Some(id) = left.wish() {
-                left.done(id, oven.strip(id));
+            while let Some(id) = left.take(1).pop() {
+                let recipe = studio.art.recipe(id).expect("a recipe");
+                let name = kept::picture(32, &recipe);
+                let bytes = kept::put_strip(&oven.bake(32, &recipe));
+                store.put(name, &bytes, kept::STEP);
+                left.done(id, kept::get_strip(&bytes).expect("a picture"));
+                // Pictures of one name are one.
+                let known = names
+                    .entry(name)
+                    .or_insert_with(|| (recipe.clone(), bytes.clone()));
+                assert!(*known == (recipe, bytes), "{id:?}");
                 (any, made) = (true, made + 1);
             }
             if !any {
@@ -189,6 +203,14 @@ fn pictures_made_away_are_the_same() {
             "area {area} looks different"
         );
     }
+    store.flush();
+    let again = Folder::open(folder.clone(), 1, 1 << 30);
+    assert!(
+        names
+            .iter()
+            .all(|(n, (_, bytes))| again.find(*n).as_ref() == Some(bytes))
+    );
+    let _ = std::fs::remove_dir_all(folder);
 }
 
 #[test]

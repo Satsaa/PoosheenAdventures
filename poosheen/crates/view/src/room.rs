@@ -27,6 +27,12 @@ impl Rect {
         }
     }
 
+    /// How far a spot is from the middle.
+    pub fn far(&self, at: Point) -> i32 {
+        let off = |from: i32, to: i32, v: i32| (v - (from + to) / 2).abs();
+        off(self.from.x, self.to.x, at.x).max(off(self.from.y, self.to.y, at.y))
+    }
+
     /// The same as left, top, width and height, seen from a corner.
     pub const fn within(&self, corner: Point) -> [u32; 4] {
         [

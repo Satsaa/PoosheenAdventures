@@ -1,8 +1,10 @@
-//! Values as bytes, to pass between programs that are the same build: a page and its workers. Such bytes are never
-//! kept, so the format needs no version.
+//! Values as bytes, to pass between programs that are the same build: a page and its workers. Such bytes are
+//! only ever kept under the fingerprint of the build that wrote them, so the format needs no version.
 
 use crate::area::RegionInfo;
-use crate::{Area, AreaKind, Building, Cell, Dir8, Form, Grown, Link, Placed, Point, Tile, World};
+use crate::{
+    Area, AreaKind, Building, Cell, Dir8, Form, Grown, Link, Placed, Point, Tile, Tri, World,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub trait Wire: Sized {
@@ -41,6 +43,37 @@ macro_rules! wire {
             }
         }
     )*};
+}
+
+/// Choices, each with its number. A new one does not compile until it is added.
+#[macro_export]
+macro_rules! wire_choices {
+    ($($t:ident { $($n:literal $v:ident $({ $($f:ident),* })? $(( $($g:ident),* ))?),* $(,)? })*) => {$(
+        impl $crate::wire::Wire for $t {
+            fn put(&self, out: &mut Vec<u8>) {
+                match self {
+                    $(Self::$v $({ $($f),* })? $(( $($g),* ))? => {
+                        out.push($n);
+                        $($($crate::wire::Wire::put($f, out);)*)?
+                        $($($crate::wire::Wire::put($g, out);)*)?
+                    })*
+                }
+            }
+            fn get(from: &mut &[u8]) -> Option<Self> {
+                Some(match <u8 as $crate::wire::Wire>::get(from)? {
+                    $($n => {
+                        $($(let $f = $crate::wire::Wire::get(from)?;)*)?
+                        $($(let $g = $crate::wire::Wire::get(from)?;)*)?
+                        Self::$v $({ $($f),* })? $(( $($g),* ))?
+                    })*
+                    _ => return None,
+                })
+            }
+        }
+    )*};
+}
+wire_choices! {
+    Tri { 0 N, 1 E, 2 S, 3 W }
 }
 wire! {
     Point { x, y }
@@ -127,6 +160,18 @@ impl<A: Wire, B: Wire> Wire for (A, B) {
     }
     fn get(from: &mut &[u8]) -> Option<Self> {
         Some((A::get(from)?, B::get(from)?))
+    }
+}
+
+impl<A: Wire, B: Wire, C: Wire, D: Wire> Wire for (A, B, C, D) {
+    fn put(&self, out: &mut Vec<u8>) {
+        self.0.put(out);
+        self.1.put(out);
+        self.2.put(out);
+        self.3.put(out);
+    }
+    fn get(from: &mut &[u8]) -> Option<Self> {
+        Some((A::get(from)?, B::get(from)?, C::get(from)?, D::get(from)?))
     }
 }
 

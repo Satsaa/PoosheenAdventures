@@ -319,7 +319,7 @@ addEventListener("error", () => failed("The picture stopped. Load the page again
 // How workers are to be had: from their own files, or, in a frame that counts as nobody's, from a copy of them. Where
 // neither works there is no answer, and the page does everything by itself.
 async function workers(compiled) {
-  const files = ["worker.js", "bake.js", "book-worker.js"];
+  const files = ["worker.js", "bake.js", "keep.js", "book-worker.js"];
   const own = (name) => new Worker(new URL(name, import.meta.url), { type: "module" });
   const text = async (name) => (await fetch(new URL(name, import.meta.url))).text();
   const copies = async () => {

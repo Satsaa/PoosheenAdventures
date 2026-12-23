@@ -86,6 +86,11 @@ pub trait Supply {
     }
     fn palette(&self) -> &Palette;
     fn strip(&self, id: StripId) -> Fetch;
+    /// The same, for one that is so far from the middle of the view: of those that are still to be made the nearest
+    /// go first.
+    fn wanted(&self, id: StripId, _far: i32) -> Fetch {
+        self.strip(id)
+    }
     /// How far a picture reaches from its pivot, or more: left, up, right, down. Told before it is made, if at all.
     fn room(&self, _id: StripId) -> Option<[i32; 4]> {
         None

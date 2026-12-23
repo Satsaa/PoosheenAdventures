@@ -3,10 +3,11 @@
 use content::Content;
 use core_::{Point, wire};
 use pa_view::offscreen::Offscreen;
-use pa_view::{CHUNK, Fetch, Found, Maker, Settings, StripId, Things, Viewer, Worlds};
+use pa_view::{CHUNK, Fetch, Found, Maker, Settings, StripId, Things, Viewer, Worlds, kept};
 use std::cell::RefCell;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use store::{Head, Name, Pack, Squeezed};
 
 fn show(what: &str, took: Duration) {
     println!("{:>9.1} ms  {what}", took.as_secs_f64() * 1e3);
@@ -53,9 +54,8 @@ pub fn measure(
     let found = found.ok_or("no world")?;
     let bytes = timed("packing it", || wire::write(&found));
     println!("              {} kB", bytes.len() / 1000);
-    let found: Option<Found> = timed("unpacking it, as each baker does too", || {
-        wire::read(&bytes)
-    });
+    let found: Option<Found> = timed("unpacking it", || wire::read(&bytes));
+    squeezed("the world", &[(bytes, 1)]);
     let world = found.as_ref().map(|f| f.world.clone()).ok_or("no world")?;
     let mut v = Viewer::new(content, maker, settings.clone());
     v.patient = true;
@@ -67,7 +67,7 @@ pub fn measure(
     let canvas = off.canvas(w, h);
     let view = canvas.create_view(&Default::default());
     let studio = v.studio().ok_or("no world")?;
-    let (art, away) = (studio.art.clone(), studio.away.clone().ok_or("no list")?);
+    let (art, orders) = (studio.art.clone(), studio.orders.clone().ok_or("no list")?);
     let ground = world.areas.get(area).ok_or("no such area")?;
     let middle = at.unwrap_or(world.start);
     let home = Point::new(middle.x.div_euclid(CHUNK), middle.y.div_euclid(CHUNK));
@@ -78,12 +78,12 @@ pub fn measure(
     timed("making its pictures, by one thread", || {
         loop {
             let before = made.len();
-            while let Some(id) = away.wish() {
+            while let Some(id) = orders.take(1).pop() {
                 let started = Instant::now();
                 let picture = art.strip(id);
                 let took = started.elapsed();
                 made.push((took, id, drawings(&picture)));
-                away.done(id, picture);
+                orders.done(id, picture);
             }
             // What is there may show what else is needed.
             let left = draw().map_or(0, |s| s.waiting);
@@ -92,6 +92,10 @@ pub fn measure(
             }
         }
     });
+    let pictures = made
+        .iter()
+        .map(|(_, id, _)| (kept::put_strip(&art.strip(*id)), kept::STEP));
+    squeezed("its pictures", &pictures.collect::<Vec<_>>());
     tell(made);
     let s = draw().ok_or("no picture")?;
     println!(
@@ -100,6 +104,26 @@ pub fn measure(
     );
     timed("a whole frame", &mut draw);
     Ok(())
+}
+
+/// What it costs to keep something, and to have it back.
+fn squeezed(what: &str, all: &[(Vec<u8>, u8)]) {
+    let pack = timed(&format!("squeezing {what}"), || {
+        let things = all.iter().enumerate();
+        let things = things.filter_map(|(i, (b, step))| Squeezed::new(i as Name, b, *step));
+        Pack::new(0, &things.collect::<Vec<_>>())
+    });
+    timed(&format!("finding {what} again"), || {
+        let head = Head::read(&pack.bytes, 0).unwrap_or_default();
+        let found = head.entries.iter().filter_map(|e| e.read_in(&pack.bytes));
+        println!("              {} of {}", found.count(), all.len());
+    });
+    let raw: usize = all.iter().map(|a| a.0.len()).sum();
+    println!(
+        "              {} kB of {}",
+        pack.bytes.len() / 1000,
+        raw / 1000
+    );
 }
 
 /// How many different drawings a picture has, and how many pixels.
