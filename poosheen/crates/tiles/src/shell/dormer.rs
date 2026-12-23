@@ -72,7 +72,8 @@ impl House<'_> {
                 if unit(hash(m, 31, self.b.seed), 0) >= likely * 1.6 {
                     continue;
                 }
-                let Some(x) = self.room_for(k, bay, half + over, front, tall + half * PITCH) else {
+                let high = [tall + half * PITCH + 0.6 * cap, tall - over * PITCH];
+                let Some(x) = self.room_for(k, bay, half + over, front, high) else {
                     continue;
                 };
                 let Some((_, base)) = self.roof(x, front, false) else {
@@ -104,8 +105,8 @@ impl House<'_> {
 
     /// The middle of a window over a bay, or as little nearer to the middle of the house as it takes for its roof to end
     /// in the one slope it stands in, clear of hips and of the ridge. `wide` is half of all its width, and `high`
-    /// that of its own ridge.
-    fn room_for(&self, k: &Block, bay: i32, wide: f32, front: f32, high: f32) -> Option<f32> {
+    /// the heights of its own ridge with the cap on it and of its eaves.
+    fn room_for(&self, k: &Block, bay: i32, wide: f32, front: f32, high: [f32; 2]) -> Option<f32> {
         let p = self.px;
         let middle = (k.sides[E] - k.sides[W]) / 2.0;
         let there = -k.sides[W] + (bay as f32 + 0.5) * p;
@@ -135,12 +136,11 @@ impl House<'_> {
                 }
                 false
             };
-            let eaves = high - wide * PITCH;
             level(x - wide)
                 && level(x + wide)
-                && ends(x, high, 0.0)
-                && ends(x - wide, eaves, -aside)
-                && ends(x + wide, eaves, aside)
+                && ends(x, high[0], 0.0)
+                && ends(x - wide, high[1], -aside)
+                && ends(x + wide, high[1], aside)
         };
         let far = (middle - there).abs();
         let way = (middle - there).signum();
