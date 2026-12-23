@@ -29,11 +29,28 @@ pub struct Staged {
     pub critters: Vec<Point>,
 }
 
+/// For each scene the same one of every magic, itself among them.
+fn kin(content: &Content) -> Vec<Vec<usize>> {
+    let bare = |name: &str| {
+        let own = |(_, magic, _): (_, &str, _)| {
+            Some(name.strip_prefix(magic)?.strip_prefix('-')?.to_owned())
+        };
+        content.magics.iter().find_map(own)
+    };
+    let all: Vec<Option<String>> = content.scenes.iter().map(|s| bare(s.1)).collect();
+    let of = |(i, own): (usize, &Option<String>)| match own {
+        None => vec![i],
+        Some(_) => (0..all.len()).filter(|k| all[*k] == *own).collect(),
+    };
+    all.iter().enumerate().map(of).collect()
+}
+
 /// Puts scenes on the land, as densely as their files say, and one in every corner that has no other reason to be.
 pub fn scenes(plan: &mut Plan, reached: &[bool]) -> Vec<Staged> {
     let mut out = Vec::new();
     let content = plan.content;
     let mut seen = vec![0i32; content.scenes.len()];
+    let kin = kin(content);
     for s in &plan.courts {
         seen[usize::from(s.scene.index)] += 1;
     }
@@ -109,13 +126,15 @@ pub fn scenes(plan: &mut Plan, reached: &[bool]) -> Vec<Staged> {
                     .scenes
                     .iter()
                     .zip(&first)
-                    .zip(&seen)
-                    .map(|(((_, _, s), w), seen)| {
+                    .zip(seen.iter().zip(&kin))
+                    .map(|(((_, _, s), w), (own, kin))| {
                         let worth = s.story || s.gives();
                         if need && !worth {
                             return 0.0;
                         }
-                        w * libm::pow(f64::from(s.again), f64::from(*seen))
+                        // The same under another magic is half an echo.
+                        let all: i32 = kin.iter().map(|k| seen[*k]).sum();
+                        w * libm::pow(f64::from(s.again), f64::from(*own + all) / 2.0)
                     })
                     .collect();
                 // Where there is little that has not been told, there is less of it: emptiness is better than an echo.

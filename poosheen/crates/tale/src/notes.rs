@@ -28,7 +28,7 @@ wire! {
     Spot { area, at }
     Way { ends, from, to, at, span, quiet, bar, drop, secret, sorts, latent }
     Lies { what, at, sold }
-    Proven { round, can, have }
+    Proven { round, can, need }
 }
 
 type Guest = (Ref<Breed>, Role, Option<Ref<Variant>>);
