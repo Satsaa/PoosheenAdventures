@@ -62,6 +62,8 @@ pub struct Fact {
     pub round: u16,
     /// What everybody has who gets here, whichever way they came. Nothing that needs more may be asked of them here.
     pub have: Vec<Ref<Ability>>,
+    /// What nobody is on its ground without. Of what they have, they may have left lying what is not here.
+    pub need: Vec<Ref<Ability>>,
     /// Easily missed: hint at it, never need it.
     pub secret: bool,
     /// What can be taken here.

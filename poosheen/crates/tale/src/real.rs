@@ -377,6 +377,7 @@ impl<'a> Reading<'a> {
                 }
             }
         }
+        let mut need: BTreeMap<usize, BTreeSet<_>> = BTreeMap::new();
         for f in ask.facts.iter().filter(|f| !f.secret) {
             match f.what {
                 What::Home(n) => {
@@ -391,17 +392,22 @@ impl<'a> Reading<'a> {
                 What::Start | What::Town(_) | What::Region | What::Lair(_) => {}
             }
             let land = self.land(f.ground) as usize;
-            if self.proven.have.len() <= land {
-                self.proven.have.resize(land + 1, BTreeSet::new());
-            }
-            // True of the ground if it is true anywhere on it, for all of it is walked freely.
+            // Bushes and walls may part a ground: only what is true all over it is sure.
             if f.ground.is_some() {
-                self.proven.have[land].extend(&f.have);
+                let own: BTreeSet<_> = f.need.iter().copied().collect();
+                let all = need.entry(land).or_insert_with(|| own.clone());
+                all.retain(|a| own.contains(a));
             }
             for a in &f.have {
                 let had = self.proven.can.entry(*a).or_insert(f.round);
                 *had = f.round.min(*had);
             }
+        }
+        for (land, all) in need {
+            if self.proven.need.len() <= land {
+                self.proven.need.resize(land + 1, BTreeSet::new());
+            }
+            self.proven.need[land] = all;
         }
         self.country();
         self.ways();
