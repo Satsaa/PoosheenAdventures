@@ -88,8 +88,9 @@ pub fn lit(mut light: Light, f: &Flashes, now: Flash, strength: f32) -> Light {
     // The moon is no match for it, so the shadows are all its own.
     light.sun = std::array::from_fn(|i| mix(light.sun[i], color[i], by.sqrt()));
     light.sun_power = mix(light.sun_power * 0.2, f.power, by);
-    light.sky = std::array::from_fn(|i| mix(light.sky[i], color[i], by * 0.6));
-    light.sky_power = mix(light.sky_power, light.sky_power.max(0.62), by);
+    // Hard shadows: what it does not reach stays as dark as it was.
+    light.sky = std::array::from_fn(|i| mix(light.sky[i], color[i], by * 0.35));
+    light.sky_power = mix(light.sky_power, 0.46, by);
     light.rim = std::array::from_fn(|i| mix(light.rim[i], color[i], by));
     light.rim_power = mix(light.rim_power, 1.0, by);
     light.soak *= 1.0 - 0.5 * by;
@@ -213,7 +214,7 @@ pub fn bolt(
         up: px,
         reach: 9.0 * unit,
         color: [r, g, b],
-        power: 1.3 * now.bright.sqrt(),
+        power: 0.9 * now.bright.sqrt(),
     });
 }
 

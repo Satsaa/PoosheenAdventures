@@ -273,7 +273,7 @@ fn name_countries(
         let most = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0);
         let (long, high) = (most as f64 * how.large.0, lines.len() as f64 * how.large.1);
         // A name much wider than its country would seem to be that of another.
-        if long > f64::from(c.tiles).sqrt() * scale * 1.25 {
+        if long > f64::from(c.tiles).sqrt() * scale * 1.4 {
             continue;
         }
         let rect = |p: &Point| {

@@ -9,6 +9,6 @@
         (at: 20.5, sun_power: 0.10, sky: 0x5c70b8, sky_power: 0.84, rim: 0xc8e0ff, rim_power: 1, lamps: 1, haze: 0.8, deep: 0.55),
     ],
     wets: 1,
-    flashes: Some((color: 0xd4e4ff, power: 1.35, every: 7, strikes: 0.7, throws: [("bolt-sparks", 90), ("bolt-steam", 50)])),
+    flashes: Some((color: 0xd4e4ff, power: 1.2, every: 7, strikes: 0.7, throws: [("bolt-sparks", 90), ("bolt-steam", 50)])),
     brings: [("downpour", 1), ("rain-splash", 1.4), ("blown-leaves", 0.3)],
 )

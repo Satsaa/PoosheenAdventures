@@ -416,7 +416,8 @@ impl Overview {
         const LEAST: usize = 3;
         let per = self.tiles * px;
         let mut lots: BTreeMap<(i32, i32), Vec<Lamp>> = BTreeMap::new();
-        for l in lamps.drain(..) {
+        // Warm ones: what glows green or blue in the woods is nobody's home.
+        for l in lamps.drain(..).filter(|l| l.color[0] > l.color[1]) {
             let (x, y) = (l.at.x.div_euclid(per), l.at.y.div_euclid(per));
             let lot = (y.div_euclid(TOGETHER), x.div_euclid(TOGETHER));
             let at = Point::new(x, y);

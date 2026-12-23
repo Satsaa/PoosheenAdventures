@@ -538,10 +538,13 @@ impl Host for Page {
         let s = &v.settings;
         // As large as the page draws them.
         let dots = self.dots();
+        // The same width as in style.css.
+        let small = self.canvas.client_width() < 600;
+        let large = if small { (11.0, 17.0) } else { (15.0, 23.0) };
         let how = Lettering {
-            letter: (7.0 * dots, 18.0 * dots),
+            letter: (7.5 * dots, 18.0 * dots),
             mark: 24.0 * dots,
-            large: (15.0 * dots, 23.0 * dots),
+            large: (large.0 * dots, large.1 * dots),
         };
         let (signs, banners) = v.signs(how);
         let state = State {
