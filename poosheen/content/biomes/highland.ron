@@ -1,6 +1,6 @@
 (
     name: "Highland",
-    tags: ["high", "open"],
+    tags: ["fells", "high", "open"],
     ground: [("fell", 5), ("rock", 1.6)],
     cliff: "rock",
     tint: 0xe6f0ff,

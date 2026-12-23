@@ -1,7 +1,7 @@
 (
     name: "Hills",
     tags: ["hills", "open"],
-    ground: [("grass", 5), ("chalk", 0.8), ("meadow", 0.8)],
+    ground: [("grass", 5), ("chalk", 1.4), ("meadow", 0.8)],
     cliff: "grass",
     tint: 0xfffaf0,
     air: [("blown-down", 1)],
