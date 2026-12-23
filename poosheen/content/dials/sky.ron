@@ -1,0 +1,10 @@
+(
+    name: "Islands in the sky",
+    icon: "M5 9h14l-4 6-3 5-3-5zM8 5h8",
+    about: "How many islands hang over the land.",
+    under: "Land",
+    rank: 60,
+    choices: ["none", "few", "usual", "many", "most"],
+    usual: "usual",
+    turns: [(Sky, [0, 0.5, 1, 1.8, 2.8])],
+)

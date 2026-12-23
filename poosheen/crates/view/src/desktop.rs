@@ -10,7 +10,7 @@ use crate::maker::{Found, Maker, Say};
 use crate::settings::{Panel, Press, What};
 use crate::viewer::{Settings, Took, Viewer, Zoom};
 use ::store::Folder;
-use content::Content;
+use content::{Content, Recipe};
 use core_::wire;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -67,13 +67,18 @@ pub fn store(content: &Content) -> Option<Arc<Folder>> {
 }
 
 /// A world of an earlier day, or a new one, which is then kept.
-fn kept_or_made(maker: &dyn Maker, store: Option<&Folder>, seed: u64, say: Say) -> Option<Found> {
-    let place = store.and_then(|s| Some((s, kept::world(&maker.recipe(seed)?))));
+fn kept_or_made(
+    maker: &dyn Maker,
+    store: Option<&Folder>,
+    recipe: &Recipe,
+    say: Say,
+) -> Option<Found> {
+    let place = store.and_then(|s| Some((s, kept::world(&maker.recipe(recipe)?))));
     let found = place.and_then(|(s, name)| wire::read(&s.find(name)?));
     if found.is_some() {
         return found;
     }
-    let made = maker.make(seed, say);
+    let made = maker.follow(recipe, say);
     if let (Some(made), Some((store, name))) = (&made, place) {
         store.put(name, &wire::write(made), 1);
         store.flush();
@@ -129,7 +134,7 @@ impl Desktop {
         }
     }
 
-    fn start(&mut self, seed: u64) {
+    fn start(&mut self, recipe: Recipe) {
         let (send, done) = channel();
         let making = Making {
             word: Arc::default(),
@@ -144,7 +149,7 @@ impl Desktop {
                 !stop.load(Ordering::Relaxed)
             };
             // Nobody listens any more when the window is closed meanwhile.
-            let _ = send.send(kept_or_made(&*maker, store.as_deref(), seed, &say));
+            let _ = send.send(kept_or_made(&*maker, store.as_deref(), &recipe, &say));
         };
         // Without a thread the channel closes, which reads as given up.
         if let Err(e) = std::thread::Builder::new().name("maker".into()).spawn(work) {
@@ -266,8 +271,8 @@ impl Host for Desktop {
                 }
                 Err(TryRecvError::Empty) => {}
             }
-        } else if let Some(seed) = v.wanted() {
-            self.start(seed);
+        } else if let Some(recipe) = v.wanted() {
+            self.start(recipe);
         }
         // Not while the clock runs, which would write a file every frame.
         let quiet = Settings {

@@ -8,6 +8,7 @@ use super::{Frame, Stock, line, texel};
 use crate::around::{ANGLE, STOPS};
 use crate::key::{Band, ROCK_PERIOD, Style};
 use crate::noise::{cells, hash, noise, unit};
+use crate::north::COVERED;
 use crate::paint::{Ink, MIDDLE, Spot};
 use art::Texel;
 use content::{Brow, Form};
@@ -130,6 +131,12 @@ impl Stock {
             (true, true) => 0.15,
             (false, false) => 1.0,
             _ => 0.5,
+        };
+        // Less of it over a wall that is drawn lower, or little were left of that.
+        let calm = if b.moved == (0, 0) {
+            calm
+        } else {
+            calm * COVERED
         };
         let m = self.px / 2;
         let wide = self.px + 2 * m;
@@ -302,7 +309,7 @@ impl Stock {
             return Some(texel(&ink(root.index, step), &super::FLAT, 0.0, ground));
         };
         // Stones of the wall that reach up past it stand before it.
-        if let Some(up) = self.before(rock, f32::from(deep), edge.way, at)
+        if let Some(up) = self.before((rock, b.lies), f32::from(deep) / 4.0, edge.way, at)
             && up > c.up
         {
             return None;
@@ -376,8 +383,14 @@ impl Stock {
     }
 
     /// How high over the ground what one sees of the wall itself is here, if it is of stones.
-    fn before(&self, rock: u16, deep: f32, way: [f32; 2], at: [f32; 2]) -> Option<f32> {
-        let stones = self.rock_of(rock)?;
+    fn before(
+        &self,
+        (rock, lies): (u16, u8),
+        deep: f32,
+        way: [f32; 2],
+        at: [f32; 2],
+    ) -> Option<f32> {
+        let stones = self.rock_of(rock)?.lying(i32::from(lies));
         // The lower ground is on the right of an edge.
         let out = [-way[1], way[0]].map(|v| if v.abs() < 0.1 { 0.0 } else { v.signum() });
         let top = if deep == 0.0 { 0.0 } else { 1.0 };

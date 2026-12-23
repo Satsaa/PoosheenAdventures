@@ -1,0 +1,10 @@
+(
+    name: "Events",
+    icon: "M13 3L5 14h6l-1 7 9-12h-6z",
+    about: "How often something happens: storms, markets, a blood moon.",
+    under: "Life",
+    rank: 140,
+    choices: ["rare", "seldom", "usual", "often", "always"],
+    usual: "usual",
+    turns: [(Events, [0.2, 0.5, 1, 1.8, 3])],
+)

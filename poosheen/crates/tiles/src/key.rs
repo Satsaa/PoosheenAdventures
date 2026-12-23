@@ -1,6 +1,7 @@
 //! Names of pieces. A key holds everything a piece's pixels depend on, and nothing else, so equal
 //! surroundings share a piece and a piece can be baked anywhere, at any time, in any order.
 
+use crate::north::{North, Slope};
 use core_::{Dir8, Tri, wire, wire_choices};
 
 /// Tiles after which any ground repeats. Variants hide it.
@@ -58,6 +59,7 @@ pub enum Key {
         material: u16,
         flow: Dir8,
         phase: Phase,
+        north: Option<North>,
         mask: Mask,
     },
     Wall(Wall),
@@ -86,8 +88,8 @@ pub enum Key {
 pub enum Rim {
     /// At ground: a lip above, a dark foot below.
     Ends,
-    /// Into the wall of the next tier.
-    Goes,
+    /// Into the wall of the next tier, which is of this material.
+    Goes(u16),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -101,6 +103,10 @@ pub struct Wall {
     pub phase: u8,
     /// Where the tile is across the wall's length, for its stones lie as the map does.
     pub drift: u8,
+    /// Its level, as far as its stones come back: they go on from one tier into the next.
+    pub lies: u8,
+    /// Set where a cliff that looks away from the viewer is near.
+    pub north: Option<North>,
     pub top: Rim,
     pub foot: Rim,
     /// Two bits for each of the eight edges of the tile's triangles, see [`Mitre`].
@@ -173,6 +179,12 @@ pub struct Band {
     pub ends: (u8, u8),
     /// Whether a stair or door lies past an end, so that nothing may lie loose there.
     pub quiet: (bool, bool),
+    /// Quarters of a tile it has moved up the picture, at the west and at the east side of its tile.
+    pub moved: (u8, u8),
+    /// Quarters of a tile it is longer at its ends than its edge is.
+    pub more: (i8, i8),
+    /// The level of the rock it shows, as in [`Wall`].
+    pub lies: u8,
     pub phase: Phase,
 }
 
@@ -197,7 +209,8 @@ pub enum Style {
     Wash(u16),
     /// One liquid over another.
     Shoal(u16),
-    /// The foot of a wall of rock, whose stones stand out onto the ground. `deep` tiles lie between its foot and top.
+    /// The foot of a wall of rock, whose stones stand out onto the ground. `deep` quarters of a tile lie between its foot
+    /// and top.
     Foot {
         rock: u16,
         deep: u8,
@@ -214,6 +227,8 @@ pub enum Style {
     Climb {
         over: u16,
         rock: u16,
+        /// Whether that wall is one of those drawn lower.
+        low: bool,
     },
     /// Border of floating ground where its underside is not seen.
     Border(u16),
@@ -244,6 +259,9 @@ impl Style {
             (Self::Grow { over: a, .. }, Self::Grow { over: b, .. })
             | (Self::Pass { over: a, .. }, Self::Pass { over: b, .. })
             | (Self::Crest { over: a, .. }, Self::Crest { over: b, .. }) => a == b,
+            // However steep the two are.
+            (Self::Foot { rock: a, .. }, Self::Foot { rock: b, .. })
+            | (Self::Climb { rock: a, .. }, Self::Climb { rock: b, .. }) => a == b,
             _ => self == other,
         }
     }
@@ -264,6 +282,7 @@ pub struct Stair {
     pub foot: bool,
     pub top: bool,
     pub phase: u8,
+    pub north: Option<North>,
     pub mask: Mask,
 }
 
@@ -319,12 +338,13 @@ pub struct Instance {
 
 // A key is all it takes to bake a piece elsewhere, or to find it again later.
 wire! {
-    Wall { material, face, row, depth, units, phase, drift, top, foot, mitre, mask }
+    Wall { material, face, row, depth, units, phase, drift, lies, north, top, foot, mitre, mask }
+    North { tiles }
     Skirt { material, face, row, phase, drift, mask }
     Hang { left, right, phase, drift, mask }
     Over { material, edge, down, goes, pours, laid }
-    Band { style, tri, edge, ends, quiet, phase }
-    Stair { span, material, face, row, depth, left, right, foot, top, phase, mask }
+    Band { style, tri, edge, ends, quiet, moved, more, lies, phase }
+    Stair { span, material, face, row, depth, left, right, foot, top, phase, north, mask }
     SpanPart { span, facing, long, wide, part, layer }
 }
 wire_choices! {
@@ -333,7 +353,7 @@ wire_choices! {
         1 Strew { material, layer, variant, lone },
         2 Scrap { material, size, shape },
         3 Liquid { material, phase, flow, calm, variant, mask },
-        4 Fall { material, flow, phase, mask },
+        4 Fall { material, flow, phase, north, mask },
         5 Wall(w),
         6 Cap { material, phase, mask },
         7 Skirt(s),
@@ -343,7 +363,12 @@ wire_choices! {
         11 Span(s),
         12 Shell { plan, row, part },
     }
-    Rim { 0 Ends, 1 Goes }
+    Rim { 0 Ends, 1 Goes(m) }
+    Slope {
+        0 Other,
+        1 Open(tier),
+        2 Steep { face, row, depth, tier, material, moved, falls },
+    }
     Edge { 0 Side, 1 Falling, 2 Rising }
     Style {
         0 Grow { over, under },
@@ -353,7 +378,7 @@ wire_choices! {
         4 Shoal(m),
         5 Foot { rock, deep },
         6 Crest { over, rock, deep },
-        7 Climb { over, rock },
+        7 Climb { over, rock, low },
         9 Border(m),
         10 Froth(m),
         11 Brink(m),

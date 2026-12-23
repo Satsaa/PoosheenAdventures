@@ -129,12 +129,18 @@ fn stand(rng: &Rng, x: f32, y: f32) -> f32 {
     1.0 / (1.0 + libm::expf(-1.7 * t))
 }
 
-/// Everything that grows, on all ground that is still free.
-pub fn grow(f: &mut Field, content: &Content, rng: &Rng) {
+/// Everything that grows, on all ground that is still free. `woods` says how thick trees stand, 1 being usual.
+pub fn grow(f: &mut Field, content: &Content, rng: &Rng, woods: f32) {
     let growths: Vec<(&Growth, Rng)> = content
         .growths
         .iter()
         .map(|(_, name, g)| (g, rng.fork(name)))
+        .collect();
+    let tree = |t: Ref<Thing>| content.things[t].tags.iter().any(|t| t.0 == "tree");
+    // By growth.
+    let thick: Vec<f64> = (growths.iter())
+        .map(|(g, _)| g.of.iter().any(|o| tree(o.0)))
+        .map(|trees| if trees { f64::from(woods) } else { 1.0 })
         .collect();
     let (w, h) = (f.area.w, f.area.h);
     let near = Nearby::of(f, content);
@@ -179,7 +185,11 @@ pub fn grow(f: &mut Field, content: &Content, rng: &Rng) {
                             weigh(&g.at, has) * f64::from(g.thick)
                         }
                     };
-                    growths.iter().map(|(g, _)| fit(g)).collect()
+                    growths
+                        .iter()
+                        .zip(&thick)
+                        .map(|((g, _), by)| fit(g) * by)
+                        .collect()
                 });
             for ((g, own), fit) in growths.iter().zip(fits.iter()) {
                 if *fit <= 0.0 {

@@ -99,7 +99,7 @@ pub fn settle(plan: &Plan, staged: &[Staged], towns: &[Town], cast: &mut Cast, w
             .fork("region")
             .nth(u64::from(region) + ((field as u64) << 32));
         let tags = f.words(content, at);
-        let threat = 0.08 + 0.8 * along;
+        let threat = ((0.08 + 0.8 * along) * plan.settings.threat).min(1.0);
         let of = |rank, tags: Vec<String>, many, seed| {
             let c = Circumstances {
                 tags,
@@ -149,8 +149,9 @@ pub fn settle(plan: &Plan, staged: &[Staged], towns: &[Town], cast: &mut Cast, w
         let mut taken: Vec<Point> = Vec::new();
         let anchors = &plan.anchors[z];
         // Packs of foes keep off doors, stairs and people.
-        for (often, foe) in [(150.0, true), (190.0, false)] {
-            for _ in 0..rng.poisson(zone.tiles.len() as f64 / often) {
+        let foes = f64::from(plan.settings.foes);
+        for (often, foe, much) in [(150.0, true, foes), (190.0, false, 1.0)] {
+            for _ in 0..rng.poisson(zone.tiles.len() as f64 / often * much) {
                 let p = zone.tiles[rng.below(zone.tiles.len())];
                 let Some(folk) = home(zone.field, p) else {
                     continue;

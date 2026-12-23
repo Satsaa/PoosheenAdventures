@@ -104,6 +104,28 @@ fn ground(a: &Around, p: Point, tile: &Tile, out: &mut Vec<Laid>) {
             _ => surface(a, p, c, mask, false, out),
         }
     }
+    // Under a cliff that looks north lies the ground above it, as the cliff leaves some of its tile free.
+    let mut done: Mask = 0;
+    let over = Tri::ALL.map(|t| a.over(p, t));
+    for t in Tri::ALL {
+        let Some(c) = over[t as usize].filter(|_| done & 1 << t as u8 == 0) else {
+            continue;
+        };
+        let same = |u: &&Tri| over[**u as usize] == Some(c);
+        let mask = Tri::ALL
+            .iter()
+            .filter(same)
+            .fold(0, |m, u| m | 1 << *u as u8);
+        done |= mask;
+        out.push(Laid {
+            key: level_key(a, p, c, mask, 0),
+            at: p,
+            by: Point::default(),
+            layer: Layer::Ground,
+            order: -1,
+            level: c.level,
+        });
+    }
 }
 
 /// The corners of a tile a broad patch lies over. Only where all four tiles about a corner are alike, so
@@ -138,10 +160,11 @@ fn patches(a: &Around, p: Point, c: Cell, amid: bool) -> u8 {
     bits
 }
 
-fn surface(a: &Around, p: Point, c: Cell, mask: Mask, amid: bool, out: &mut Vec<Laid>) {
+/// The piece of level ground, liquid or fall on a tile.
+fn level_key(a: &Around, p: Point, c: Cell, mask: Mask, patch: u8) -> Key {
     let kind = a.traits[c.material as usize];
     let dice = (hash(p.x, p.y, 0x7a) % u32::from(VARIANTS)) as u8;
-    let key = match c.form {
+    match c.form {
         Form::Liquid { .. } => {
             let flow = a.area.flow_at(p);
             let mut calm = 0;
@@ -168,14 +191,10 @@ fn surface(a: &Around, p: Point, c: Cell, mask: Mask, amid: bool, out: &mut Vec<
             material: c.material,
             flow,
             phase: phase(p),
+            north: a.north(p, c.level),
             mask,
         },
         _ => {
-            let patch = if mask == WHOLE {
-                patches(a, p, c, amid)
-            } else {
-                0
-            };
             let (x, y) = phase(p);
             Key::Ground {
                 material: c.material,
@@ -189,9 +208,17 @@ fn surface(a: &Around, p: Point, c: Cell, mask: Mask, amid: bool, out: &mut Vec<
                 mask,
             }
         }
+    }
+}
+
+fn surface(a: &Around, p: Point, c: Cell, mask: Mask, amid: bool, out: &mut Vec<Laid>) {
+    let patch = if mask == WHOLE && c.form == Form::Floor {
+        patches(a, p, c, amid)
+    } else {
+        0
     };
     out.push(Laid {
-        key,
+        key: level_key(a, p, c, mask, patch),
         at: p,
         by: Point::default(),
         layer: Layer::Ground,
@@ -286,6 +313,11 @@ fn on_wall(a: &Around, p: Point, face: Dir8, material: u16) -> (u8, u8) {
     (along.rem_euclid(long) as u8, across.rem_euclid(wide) as u8)
 }
 
+/// A level, as far as stones come back.
+const fn lies(level: i8) -> u8 {
+    level.rem_euclid(ROCK_PERIOD[1] as i8) as u8
+}
+
 fn walls(a: &Around, p: Point, c: Cell, face: Dir8, row: u8, mask: Mask, out: &mut Vec<Laid>) {
     // The two halves of a diagonal wall's tile can end differently.
     let far = Tri::toward(face).iter().fold(0, |m, t| m | 1 << *t as u8);
@@ -294,6 +326,7 @@ fn walls(a: &Around, p: Point, c: Cell, face: Dir8, row: u8, mask: Mask, out: &m
     } else {
         [mask, 0]
     };
+    let north = a.north(p, c.level);
     let key = |mask: Mask| {
         let t = Tri::ALL.into_iter().find(|t| mask & (1 << *t as u8) != 0)?;
         let units = units(a.area.kind);
@@ -306,6 +339,8 @@ fn walls(a: &Around, p: Point, c: Cell, face: Dir8, row: u8, mask: Mask, out: &m
             units,
             phase,
             drift,
+            lies: lies(c.level),
+            north,
             top: a.beyond(p, t, true),
             foot: a.beyond(p, t, false),
             mitre: mitres(a, p, c, face, mask),
@@ -327,7 +362,8 @@ fn walls(a: &Around, p: Point, c: Cell, face: Dir8, row: u8, mask: Mask, out: &m
             by: Point::default(),
             layer: Layer::Ground,
             order: 0,
-            level: c.level,
+            // On top of another its stones may lie deeper than its foot, so it counts its heights from below.
+            level: c.level - i8::from(k.foot != Rim::Ends),
         });
     }
 }
@@ -416,6 +452,17 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
         a.end(from, (p, t), style, true),
         a.end(to, (p, t), style, false),
     );
+    // What lies at the top of a cliff that looks north has moved with it; an edge that ends there grows or shrinks.
+    let (mut moved, mut more) = ((0, 0), (0, 0));
+    if let (Vertex::Corner(v), Vertex::Corner(w)) = (from, to)
+        && v.x == w.x
+    {
+        let at = |c: Point| a.corner_moved(c, upper, lower) as i8;
+        let down = if w.y > v.y { 1 } else { -1 };
+        more = (at(v) * down, -at(w) * down);
+    } else {
+        moved = a.edge_moved((p, lower), (q, upper));
+    }
     // Later classes lie over earlier ones, and within one the ground that covers more.
     let class = match style {
         Style::Pass { .. } | Style::Shoal(_) => 0,
@@ -443,6 +490,14 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
                 (true, true)
             } else {
                 (quiet(from), quiet(to))
+            },
+            moved,
+            more,
+            // What hangs into the void has no tiers.
+            lies: match (style, upper.form, lower.form) {
+                (Style::Foot { .. }, Form::Wall { .. }, _) => lies(upper.level),
+                (Style::Crest { .. }, _, Form::Wall { .. }) if style.rocky() => lies(lower.level),
+                _ => 0,
             },
             phase: match style {
                 s if s.rocky() => rocky_phase(p),
@@ -813,6 +868,7 @@ pub fn stairs(a: &Around, span: u16, strip: &Strip, chunk: Point, size: i32, out
                     p.x
                 })
                 .rem_euclid(i32::from(WALL_PERIOD)) as u8,
+                north: a.north(p, c.level),
                 mask: bit,
             };
             match keys

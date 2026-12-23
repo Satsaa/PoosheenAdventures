@@ -1,0 +1,10 @@
+(
+    name: "Magic",
+    icon: "M12 3l2.2 6.3L21 12l-6.8 2.7L12 21l-2.2-6.3L3 12l6.8-2.7z",
+    about: "How many countries have magic in the ground.",
+    under: "Life",
+    rank: 120,
+    choices: ["none", "little", "usual", "much", "everywhere"],
+    usual: "usual",
+    turns: [(Magic, [0, 0.4, 1, 3, 12])],
+)

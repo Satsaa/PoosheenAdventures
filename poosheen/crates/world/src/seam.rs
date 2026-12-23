@@ -214,7 +214,8 @@ fn settle(plan: &mut Plan, land: &mut Land) -> Towns {
     land.area = plan.fields[0].area.clone();
     let country = countries(plan);
     let ways = town::Settings {
-        density: 1.7,
+        density: 1.7 * plan.settings.towns,
+        loops: plan.settings.roads,
         ..town::Settings::default()
     };
     // How much of the ground around a site belongs to one country with it, of 25 tiles.
@@ -1216,6 +1217,7 @@ pub fn people(
         ways: &ways,
         spots: &towns.spots,
         seed: plan.rng.fork("tale").next_u64(),
+        events: plan.settings.events,
     });
     for (a, t) in give.things {
         if let Some(a) = world.areas.get_mut(a as usize) {

@@ -64,6 +64,7 @@ const FOLDERS: &[(&str, &str)] = &[
     ("scenes", "Landmarks"),
     ("wordbooks", "Books of names"),
     ("inscriptions", "Writing on stones"),
+    ("dials", "Settings of a world"),
 ];
 
 #[derive(Clone, PartialEq, Debug)]

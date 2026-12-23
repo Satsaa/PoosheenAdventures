@@ -8,7 +8,6 @@ use crate::key::ROCK_PERIOD;
 use crate::noise::{cells, hash, noise, unit};
 use crate::paint::{Ink, MIDDLE};
 use content::Form;
-use core_::Dir8;
 
 /// How far the foot runs out onto the ground.
 const FLARE: f32 = 0.15;
@@ -25,6 +24,8 @@ pub struct Earth {
     seed: u32,
     stones: Option<(Rock, u16, f32)>,
     roots: Option<(u16, f32)>,
+    /// As that of [`Rock`]: tiles that all of it lies farther south.
+    lies: f32,
 }
 
 /// Where a wall of earth comes to an end.
@@ -77,7 +78,16 @@ impl Earth {
             stones: stones
                 .map(|(ramp, share)| (Rock::new(0.3, 0.27, seed ^ 0x57), ramp.index, share)),
             roots: roots.map(|(ramp, share)| (ramp.index, share)),
+            lies: 0.0,
         })
+    }
+
+    /// The same earth as it is so many tiers up.
+    pub fn lying(self, tiers: i32) -> Self {
+        Self {
+            lies: tiers as f32,
+            ..self
+        }
     }
 
     /// The bed at a place, and how far up in it that is, 0 to 1.
@@ -143,6 +153,7 @@ impl Earth {
 
     /// The first of it on the way from the viewer to a spot on a wall that looks along `out`.
     pub fn look(&self, spot: V3, out: V3, ends: Ends) -> Hit {
+        let spot = [spot[0], spot[1] + self.lies, spot[2]];
         let on = |t: f32| [spot[0], spot[1] + t, spot[2] + t];
         let way = dot(VIEW, out).max(0.2);
         // Less than nothing inside.
@@ -288,14 +299,13 @@ impl Stock {
     pub(super) fn root(
         &self,
         earth: &Earth,
-        face: Dir8,
+        [dx, dy]: [i32; 2],
         deep: f32,
         h: &Hit,
         at: V3,
     ) -> Option<Ink> {
         let (ramp, share) = earth.roots?;
         let p = self.px as f32;
-        let (dx, dy) = face.delta();
         let below = 1.0 - at[2];
         // Up along the fall line to where it came out.
         let run = (deep - dy as f32) * below / (dx * dx + dy * dy) as f32;

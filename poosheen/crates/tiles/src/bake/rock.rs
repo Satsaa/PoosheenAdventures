@@ -4,13 +4,16 @@
 
 use super::earth::{Earth, Ends};
 use super::{Frame, Stock, texel};
-use crate::key::{Hang, Mask, Phase, ROCK_PERIOD, Rim, Skirt, Wall};
+use crate::key::{Hang, Mask, Phase, ROCK_PERIOD, Rim, Skirt, WALL_PERIOD, Wall};
 use crate::noise::{Quickly, hash, noise, unit};
+use crate::north;
 use crate::paint::{Ink, MIDDLE};
 use art::{Bitmap, Texel};
 use content::{Form, Pattern};
 use core::f32::consts::TAU;
 use core_::Dir8;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 pub type V3 = [f32; 3];
 
@@ -37,6 +40,9 @@ pub struct Rock {
     pub cell: V3,
     seed: u32,
     shape: Shape,
+    /// Tiles that all of it lies farther south. Whoever stands a tier higher sees the stones over those below, and
+    /// one tier up on the picture is one tile south in space, so walls on one another go on without a seam.
+    lies: f32,
 }
 
 /// What its stones are like.
@@ -103,6 +109,15 @@ impl Rock {
             cell: core::array::from_fn(|i| periods[i] / many[i] as f32),
             seed,
             shape,
+            lies: 0.0,
+        }
+    }
+
+    /// The same rock as it is so many tiers up.
+    pub fn lying(self, tiers: i32) -> Self {
+        Self {
+            lies: tiers as f32,
+            ..self
         }
     }
 
@@ -119,6 +134,7 @@ impl Rock {
         beyond: f32,
         holds: impl Fn(&Stone) -> bool,
     ) -> Hit {
+        let spot = [spot[0], spot[1] + self.lies, spot[2]];
         let mut best = Hit {
             near: -0.3,
             facing: out,
@@ -175,13 +191,13 @@ impl Rock {
                         && near > best.near
                         && holds(&Stone {
                             id,
-                            middle,
+                            middle: [middle[0], middle[1] - self.lies, middle[2]],
                             pile: hash(
                                 i.rem_euclid(self.many[0]),
                                 j.rem_euclid(self.many[1]),
                                 self.seed ^ 5,
                             ),
-                            column: [(i as f32 + 0.5) * c[0], (j as f32 + 0.5) * c[1]],
+                            column: [(i as f32 + 0.5) * c[0], (j as f32 + 0.5) * c[1] - self.lies],
                         })
                     {
                         best = Hit {
@@ -293,6 +309,23 @@ impl Rock {
     }
 }
 
+/// The wall at a pixel.
+struct Standing {
+    way: [i32; 2],
+    /// Tiles from its foot to its top.
+    deep: f32,
+    material: u16,
+    tier: i8,
+    /// In tiers.
+    up: f32,
+    open: bool,
+    ends: bool,
+    /// Of what ground covers of others, how much it does here.
+    covered: f32,
+    /// As in [`north::Met`].
+    ledge: f32,
+}
+
 /// The pixels around one that say how it is shaded.
 const NEAR: [(i32, i32); 9] = [
     (0, 0),
@@ -312,10 +345,20 @@ enum Body {
     Earth(Earth),
 }
 
+impl Body {
+    /// As it is so many tiers up, see [`Rock`].
+    fn lying(self, tiers: i32) -> Self {
+        match self {
+            Self::Rock(r) => Self::Rock(r.lying(tiers)),
+            Self::Earth(e) => Self::Earth(e.lying(tiers)),
+        }
+    }
+}
+
 /// The bodies of a wall seen on the ground before its foot, each pixel looked at once.
 pub struct Afoot {
     body: Body,
-    seen: std::cell::RefCell<std::collections::HashMap<(i32, i32), Hit, Quickly>>,
+    seen: RefCell<std::collections::HashMap<(i32, i32), Hit, Quickly>>,
 }
 
 /// What is seen on a tile and a little around it.
@@ -384,73 +427,87 @@ impl Stock {
     pub fn rock_wall(&self, w: &Wall) -> Bitmap {
         let px = self.px;
         let p = px as f32;
-        let body = self.body(w.material);
-        let (dx, dy) = w.face.delta();
-        let deep = f32::from(w.depth);
-        let out = sized([dx as f32, dy as f32, deep - dy as f32]);
         let (east, south) = if matches!(w.face, Dir8::E | Dir8::W) {
             (i32::from(w.drift) * px, i32::from(w.phase) * px)
         } else {
             (i32::from(w.phase) * px, i32::from(w.drift) * px)
         };
-        // How high on the wall's plane a pixel is, in tiles. Beyond the tile it goes on as it does here.
-        let high = |x: i32, y: i32| {
-            let (cx, cy) = (x.clamp(0, px - 1), y.clamp(0, px - 1));
-            let up = self.wall_place(w, cx, cy)[1] - (dx * (x - cx) + dy * (y - cy)) as f32;
-            up / p / deep
+        // What stands on another wall goes on into it.
+        let goes = f32::from(u8::from(w.foot != Rim::Ends));
+        // Of each material and tier that shows on the tile, made when it is first met.
+        let bodies = RefCell::new(Vec::<((u16, i8), Rc<Body>)>::new());
+        let body = |s: &Standing| {
+            let which = (s.material, s.tier);
+            let mut all = bodies.borrow_mut();
+            if let Some((_, b)) = all.iter().find(|(k, _)| *k == which) {
+                return Rc::clone(b);
+            }
+            let tiers = i32::from(w.lies) + i32::from(s.tier);
+            let b = Rc::new(self.body(s.material).lying(tiers));
+            all.push((which, Rc::clone(&b)));
+            b
         };
-        let spot = |x: i32, y: i32| {
-            let z = high(x, y);
+        let spot = |s: &Standing, x: i32, y: i32| {
             [
                 ((east + x) as f32 + 0.5) / p,
-                ((south + y) as f32 + 0.5) / p + z,
-                z,
+                ((south + y) as f32 + 0.5) / p + s.up,
+                s.up,
             ]
         };
-        let ends = w.top == Rim::Ends;
         let seen = Seen::with(px, |x, y| {
-            let spot = spot(x, y);
-            let rock = match &body {
-                Body::Rock(rock) => rock,
-                Body::Earth(earth) => {
-                    let ends = Ends {
-                        foot: w.foot == Rim::Ends,
-                        top: ends,
-                    };
-                    return earth.look(spot, out, ends);
-                }
+            let s = self.standing(w, x, y);
+            let [dx, dy] = s.way;
+            let out = sized([dx as f32, dy as f32, s.deep - dy as f32]);
+            let spot = spot(&s, x, y);
+            let body = body(&s);
+            let ends = Ends {
+                foot: s.tier == 0 && w.foot == Rim::Ends,
+                top: s.ends,
             };
-            if !ends {
+            let rock = match &*body {
+                Body::Rock(rock) => rock,
+                Body::Earth(earth) => return earth.look(spot, out, ends),
+            };
+            if !s.ends {
                 return rock.look(spot, out);
             }
             // One that stood on the edge would be cut off where the ground begins.
-            let hit = rock.look_among(spot, out, 0.1 * rock.cell[0], |s| s.middle[2] <= 1.0);
+            let hit = rock.look_among(spot, out, 0.1 * rock.cell[0], |k| k.middle[2] <= 1.0);
             if hit.stone == 0 {
                 rock.look(spot, out)
             } else {
                 hit
             }
         });
-        let slant = ((dx * dx + dy * dy) as f32).sqrt();
         self.tile(w.mask, |x, y| {
+            let s = self.standing(w, x, y);
+            if s.open {
+                return Texel::default();
+            }
             let at = [(east + x) as f32 / p, (south + y) as f32 / p];
             let (mut ink, frame, up) =
-                self.rock_ink(w.material, at, |ox, oy| seen.at(x + ox, y + oy));
-            if ends
-                && let Body::Earth(earth) = &body
+                self.rock_ink(s.material, at, |ox, oy| seen.at(x + ox, y + oy));
+            let slant = ((s.way[0].abs() + s.way[1].abs()) as f32).sqrt();
+            let under = (1.0 - s.up) * s.deep / slant;
+            // Along a ledge that only just opens no band covers the edge.
+            if s.ledge > 0.0 && s.ends && under < 0.1 * s.covered {
+                return Texel::default();
+            }
+            if s.ends
+                && let Body::Earth(earth) = &*body(&s)
                 && let hit = seen.at(x, y)
-                && let on = spot(x, y)
+                && let on = spot(&s, x, y)
                 && let on = [on[0], on[1] + hit.near, on[2] + hit.near]
-                && let Some(root) = self.root(earth, w.face, deep, &hit, on)
+                && let Some(root) = self.root(earth, s.way, s.deep, &hit, on)
             {
                 ink = root;
             }
             // What hangs over the edge keeps the light off what is under it.
-            if ends && up < 0.98 {
-                let under = (1.0 - high(x, y)) * deep / slant - 0.1 * self.broken(w.material, at);
-                let dark = if under < 0.34 {
+            if s.ends && up < 0.98 {
+                let under = under - 0.1 * self.broken(s.material, at);
+                let dark = if under < 0.34 * s.covered {
                     2.0
-                } else if under < 0.5 {
+                } else if under < 0.5 * s.covered {
                     1.0
                 } else {
                     0.0
@@ -458,13 +515,21 @@ impl Stock {
                 ink.step = (ink.step - dark).max(0.0);
             }
             // Where the ground may climb over the foot, the rock does not stand in its way.
-            let foot = high(x, y) * deep * p / slant;
-            let up = if foot < (self.climbs(w.material, at) + 0.1) * p + 1.0 {
+            let foot = s.up * s.deep * p / slant;
+            let stands = s.tier == 0 && w.foot == Rim::Ends;
+            let climbs = if s.way == [0, -1] {
                 0.0
             } else {
-                up.clamp(0.0, 1.0)
+                self.climbs(s.material, at) * s.covered
             };
-            texel(&ink, &frame, up * p, self.material(w.material))
+            let up = if stands && foot < (climbs + 0.1) * p + 1.0 {
+                0.0
+            } else {
+                // Stones reach over the line between two tiers, but not out of the top.
+                let most = if s.ends { 1.0 } else { 1.5 };
+                (up.min(most) + f32::from(s.tier) + goes).max(0.0)
+            };
+            texel(&ink, &frame, up * p, self.material(s.material))
         })
     }
 
@@ -488,6 +553,58 @@ impl Stock {
             ink.step = (ink.step * 0.4).floor();
             texel(&ink, &frame, 0.0, self.material(material))
         })
+    }
+
+    /// Which wall a pixel shows, and how high on it that is. Beyond the tile it goes on as it does at its side.
+    fn standing(&self, w: &Wall, x: i32, y: i32) -> Standing {
+        let px = self.px;
+        let (cx, cy) = (x.clamp(0, px - 1), y.clamp(0, px - 1));
+        let met = w.north.and_then(|n| n.meet(cx, cy, px));
+        let (face, material) = met.map_or((w.face, w.material), |m| (m.face, m.material));
+        let north = north::looks_north(face);
+        let depth = if face == w.face { w.depth } else { 1 };
+        let deep = north::deep(face, depth, w.north.is_some());
+        let up = met.map_or_else(
+            || self.wall_place(w, cx, cy)[1] / px as f32 / f32::from(w.depth),
+            |m| m.up,
+        );
+        let (dx, dy) = face.delta();
+        // Rock of another sort on top reaches down into this in tongues, so that no line runs between them.
+        let material = match w.top {
+            Rim::Goes(over)
+                if met.is_none_or(|m| m.tier == 0) && over != material && !self.coursed(over) =>
+            {
+                let along = if dy == 0 { y } else { x };
+                let along = (i32::from(w.phase) * px + along) as f32 / px as f32;
+                let period = [f32::from(WALL_PERIOD), 1.0];
+                let n = 0.6 * noise(along, 0.5, 0.45, period, 0x70e)
+                    + 0.4 * noise(along, 0.5, 0.14, period, 0x70f);
+                if up > 1.0 - 0.7 * (n - 0.15).max(0.0) {
+                    over
+                } else {
+                    material
+                }
+            }
+            _ => material,
+        };
+        Standing {
+            way: [dx, dy],
+            deep,
+            material,
+            tier: met.map_or(0, |m| m.tier),
+            up: up - (dx * (x - cx) + dy * (y - cy)) as f32 / px as f32 / deep,
+            open: met.is_some_and(|m| m.open),
+            covered: match met {
+                Some(m) if north && m.ledge > 0.0 => north::COVERED * m.ledge,
+                Some(_) if north => north::COVERED,
+                _ => 1.0,
+            },
+            ledge: met.map_or(0.0, |m| m.ledge),
+            ends: match met {
+                Some(m) if north => m.ends,
+                _ => w.top == Rim::Ends,
+            },
+        }
     }
 
     /// The outside of a room: the same rock, sinking into the dark.
@@ -522,10 +639,10 @@ impl Stock {
         })
     }
 
-    pub fn afoot(&self, material: u16) -> Afoot {
+    pub fn afoot(&self, material: u16, lies: u8) -> Afoot {
         Afoot {
-            body: self.body(material),
-            seen: std::cell::RefCell::default(),
+            body: self.body(material).lying(i32::from(lies)),
+            seen: RefCell::default(),
         }
     }
 
@@ -567,7 +684,8 @@ impl Stock {
                         keeps([s.middle[0], s.middle[1]], 0.0)
                             // Not all of a row, or they would stand like a fence. Of a wall that looks away
                             // they are the outline, and one left out would end straight at the foot.
-                            && (dy < 0 || s.middle[2] > 0.12 && unit(s.pile, 44) < 0.7)
+                            && s.middle[2] > if dy < 0 { 0.02 } else { 0.12 }
+&& (dy < 0 || unit(s.pile, 44) < 0.7)
                             // Where the ground climbs, those behind it are covered.
                             && (north || self.climbs(material, s.column) <= 0.03)
                     })
@@ -584,7 +702,11 @@ impl Stock {
         let m = self.material(material);
         if stands(hits[0]) {
             let (mut ink, frame, up) = self.rock_ink(material, at, near);
-            if !stands(near(0, 1)) || !stands(near(1, 0)) || !stands(near(-1, 0)) {
+            // No line where it goes on into the wall.
+            let ends = |(x, y): (i32, i32)| {
+                !stands(near(x, y)) && far + (dx * x + dy * y) as f32 / p > 0.0
+            };
+            if [(0, 1), (1, 0), (-1, 0)].into_iter().any(ends) {
                 ink.step = 0.0;
             }
             return Some(texel(&ink, &frame, up.min(1.0) * p, m));
@@ -593,7 +715,12 @@ impl Stock {
             return Some(t);
         }
         // Where the ground meets the stone it is as dark as a line.
-        (stands(near(0, -1)) || far * p < 1.0 && (north || self.climbs(material, at) * p < 1.0))
+        let meets = if north {
+            stands(near(0, 1))
+        } else {
+            self.climbs(material, at) * p < 1.0
+        };
+        (stands(near(0, -1)) || far * p < 1.0 && meets)
             .then(|| super::line(self.wall_ramp(material), &super::FLAT))
     }
 
@@ -662,8 +789,8 @@ impl Stock {
                 // Beyond a wall that looks away a stone is seen as far off as it is high, and it has to
                 // fit between the wall and the end of the strip, or it is cut off straight.
                 let round = 0.5 * rock.cell[0] * slant;
-                let fits =
-                    dy >= 0 || off > 0.8 * round && off + s.middle[2] + 1.1 * round < 0.47 * slant;
+                let end = if dx == 0 { 0.97 } else { 0.47 * slant };
+                let fits = dy >= 0 || off > 0.8 * round && off + s.middle[2] + 1.1 * round < end;
                 (0.0..rock.cell[2]).contains(&s.middle[2])
                     && off > -0.1
                     && keeps([x, y], 0.5 * rock.cell[0])

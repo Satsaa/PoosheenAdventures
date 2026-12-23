@@ -123,9 +123,8 @@ pub fn make(rng: &Rng, s: &Settings, content: &Content, land: &Rough, air: &Clim
             .enumerate()
             .filter(|(_, (_, _, b))| b.weight > 0.0)
             .map(|(i, (_, _, b))| {
-                let score = libm::logf(b.weight)
-                    + place.liking(&b.likes)
-                    + leaning.at(i, rarity(b.weight), x, y);
+                let score =
+                    s.likely(b) + place.liking(&b.likes) + leaning.at(i, rarity(b.weight), x, y);
                 (score, i)
             })
             .max_by(|a, b| a.0.total_cmp(&b.0))

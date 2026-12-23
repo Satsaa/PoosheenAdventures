@@ -1,0 +1,10 @@
+(
+    name: "Roads and bridges",
+    icon: "M8 21L10 3M16 21L14 3M12 5v2M12 11v2M12 17v2",
+    about: "How many ways there are beside those one needs.",
+    under: "Places",
+    rank: 80,
+    choices: ["few", "some", "usual", "many", "most"],
+    usual: "usual",
+    turns: [(Roads, [0, 0.5, 1, 1.8, 3])],
+)

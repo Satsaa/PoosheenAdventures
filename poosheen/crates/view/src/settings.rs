@@ -144,8 +144,9 @@ settings! {
         id: "edges",
         name: "Light on edges",
         icon: "M5 20V10a7 7 0 0 1 7-7M9 20V11a4 4 0 0 1 8 0v9z",
-        choices: NO_YES,
-        usual: Usual::By([0, 1, 1, 1]),
+        // How much of the full light there is on them.
+        choices: &[to("off", 0.0), to("dim", 0.35), to("medium", 0.65), to("hard", 1.0)],
+        usual: Usual::By([0, 3, 3, 3]),
         less: 0,
         cost: 1,
     }
@@ -193,8 +194,10 @@ impl Setting {
         self.choices.len() - 1
     }
 
+    /// "on" is all of it, also where there are steps by now: so it was remembered before.
     fn named(&self, choice: &str) -> Option<usize> {
-        self.choices.iter().position(|c| c.name == choice)
+        let there = self.choices.iter().position(|c| c.name == choice);
+        there.or_else(|| (choice == "on").then(|| self.most()))
     }
 }
 
@@ -409,6 +412,7 @@ impl Graphics {
             lamps: self.on(What::Lamps),
             shadows: self.on(What::Sun),
             bloom: self.on(What::Bloom),
+            edges: (self.value(What::Edges) * 100.0).round() as u8,
             less: bits.fold(0, |all, s| all | s.less),
         }
     }
@@ -663,6 +667,12 @@ mod tests {
         let g: Graphics = ron::from_str(old).expect("the rest");
         assert_eq!(g.level(), Level::Low);
         assert!(g.on(What::Lamps));
+        // There was only on and off.
+        for (was, is) in [("on", 1.0), ("off", 0.0)] {
+            let old = format!("(preset:Some(Low),own:{{\"edges\":\"{was}\"}})");
+            let g: Graphics = ron::from_str(&old).expect("edges");
+            assert_eq!(g.value(What::Edges), is);
+        }
     }
 
     #[test]
