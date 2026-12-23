@@ -25,6 +25,7 @@ mod scene;
 pub mod script;
 pub mod settle;
 pub mod tale;
+pub mod ways;
 mod words;
 mod wrought;
 

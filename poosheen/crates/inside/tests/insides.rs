@@ -528,6 +528,52 @@ fn every_door_has_a_counterpart() {
     assert!(all[&(Dir8::E as u8)] == all[&(Dir8::W as u8)], "{all:?}");
 }
 
+/// Spears, webs, boulders and locks fill the doorway, on both sides of the wall, and nothing waits a tile before it.
+#[test]
+fn what_bars_a_way_stands_in_its_door() {
+    let seen = std::sync::Mutex::new(BTreeMap::<u8, u32>::new());
+    each(0..core_::trials(60), |name, seed, _, x| {
+        let at = format!("{name} {seed}");
+        for (k, a) in x.areas.iter().enumerate() {
+            assert_eq!(
+                laws::before_doors(a, &CONTENT),
+                Vec::<String>::new(),
+                "{at}"
+            );
+            for t in &a.things {
+                let kind = &CONTENT.things[Ref::new(t.thing)];
+                let Some(face) = laws::whole_wall(a, t.at).filter(|_| kind.bars()) else {
+                    continue;
+                };
+                assert_eq!(t.facing, face, "{at}: {} at {:?}", kind.name, t.at);
+                // What opens one end opens the other, so both have the same.
+                let ends = x
+                    .links
+                    .iter()
+                    .flat_map(|l| [(l.from, l.to), (l.to, l.from)]);
+                for (_, (l, q)) in ends.filter(|e| e.0 == (k as u32, t.at)) {
+                    let there = &x.areas[l as usize];
+                    let same = |o: &&Placed| o.at == q && o.thing == t.thing && o.role == t.role;
+                    assert!(
+                        laws::whole_wall(there, q).is_none()
+                            || there.things.iter().any(|o| same(&o)),
+                        "{at}: {} at {:?} bars one side only",
+                        kind.name,
+                        t.at
+                    );
+                }
+                *seen
+                    .lock()
+                    .expect("no panic")
+                    .entry(face as u8)
+                    .or_default() += 1;
+            }
+        }
+    });
+    let seen = seen.into_inner().expect("no panic");
+    assert_eq!(seen.len(), 4, "some way is never barred: {seen:?}");
+}
+
 fn cell_of(form: Form, level: i8) -> Tile {
     Tile::all(Cell {
         form,
@@ -659,6 +705,20 @@ fn the_laws_catch_a_door_without_a_counterpart() {
     assert_eq!(bad(&a), Vec::<String>::new());
     a.things[1].facing = Dir8::N;
     assert!(!bad(&a).is_empty());
+    a.things[1].facing = Dir8::S;
+    // The top of the wall between them is whole, and one tile wide.
+    let mut open = a.clone();
+    set(&mut open, 7, 13, cell_of(Form::Floor, 0));
+    assert!(!bad(&open).is_empty());
+    assert!(!laws::doors(&a, &CONTENT, [p, Point::new(7, 13)], Dir8::S).is_empty());
+    // Bars belong in the door, not on the floor before it.
+    let mut bars = a.things[0].clone();
+    bars.thing = CONTENT.things.find("iron-bars").expect("it is there").index;
+    a.things.push(bars.clone());
+    assert_eq!(laws::before_doors(&a, &CONTENT), Vec::<String>::new());
+    bars.at = p.step(Dir8::N);
+    a.things.push(bars);
+    assert!(!laws::before_doors(&a, &CONTENT).is_empty());
 }
 
 /// Drawings of things that belong together turn up all over, whole, and homes are not furnished alike.

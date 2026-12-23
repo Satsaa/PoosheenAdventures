@@ -178,24 +178,52 @@ fn a_new_showdown_is_one_file() {
     assert!(seen.get() > 0, "nobody took it");
 }
 
-/// Behind a wall lies one tile of rock, and behind that another room.
+/// Whatever leads through a wall ends below its rim, on whichever side, and so does what bars it. It fills most of the
+/// face, and is no wider than its tiles leave room for.
 #[test]
-fn doors_stay_on_their_wall() {
+fn doors_end_below_the_rim() {
+    use content::ways::{Opening, REACH, Seen};
+    let mut many = 0;
     for (_, name, t) in CONTENT.things.iter() {
-        if t.aside.is_none() || t.stands != Stands::Wall {
+        let bars = t.bars() && t.stands == Stands::Floor && t.size == (1, 1);
+        if !bars && !t.is_way() {
             continue;
         }
-        for (r, _) in &t.models {
-            let [west, north, east, _] = art::measure(&CONTENT.models[*r]);
-            let wide = f32::from(t.size.0) + 1.3;
-            assert!(east - west < wide, "{name} is {} wide", east - west);
-            assert!(
-                north > -1.75,
-                "{name} is {} high and stands in the next room",
-                -north
-            );
+        many += 1;
+        let wide = if bars { 1.0 } else { f32::from(t.size.0) + 0.6 };
+        let mut looks: Vec<(_, Seen)> = t.models.iter().map(|m| (m.0, Seen::Upright)).collect();
+        if bars {
+            looks.extend(t.models.iter().map(|m| (m.0, Seen::LaidDown)));
+        }
+        looks.extend(t.aside.filter(|_| !bars).map(|m| (m, Seen::Lying)));
+        for (r, view) in looks {
+            for m in CONTENT.models[r].family() {
+                let o = Opening {
+                    wall: 1.0,
+                    wide,
+                    view,
+                };
+                let set = m.set_in(art::measure_way(m), &o);
+                let [west, north, east, _] = art::measure_way(&set);
+                let high = if view == Seen::Upright {
+                    -north
+                } else {
+                    0.5 - north
+                };
+                // What is round or stands out a little from the wall is seen a bit higher.
+                assert!(
+                    (0.5..REACH + 0.09).contains(&high),
+                    "{name}, {view:?}, reaches {high} up its wall"
+                );
+                assert!(
+                    east - west < wide + 0.1,
+                    "{name}, {view:?}, is {} wide",
+                    east - west
+                );
+            }
         }
     }
+    assert!(many > 20);
 }
 
 /// Where one can go on is not lost in the dark: nearly every door has light on it.

@@ -358,11 +358,11 @@ pub fn prove(
             };
             // A door in something large is at its foot, as in a wall.
             let body = here(&|t| t.solid && t.gate.is_none() && t.size.0 > 1);
-            if matches!(form, Some(Form::Wall { .. })) || built || body {
-                around.extend(on(k, p.step(Dir8::S), Dir8::N));
-            } else if here(&bars) {
-                // Whoever wants into this hole has to do with what lies on it.
+            if here(&bars) {
+                // Whoever wants in there has to do with what stands in the door, or lies on the hole.
                 around.extend(on(k, p, Dir8::S));
+            } else if matches!(form, Some(Form::Wall { .. })) || built || body {
+                around.extend(on(k, p.step(Dir8::S), Dir8::N));
             } else {
                 // A boat is boarded from its dock, not from whatever bank is near as well.
                 let dock = |q: Point| all[k].tile.contains_key(&q);

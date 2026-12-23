@@ -147,6 +147,12 @@ fn nothing_stands_in_a_wall_the_water_or_a_house() {
                 if kind.stands != Stands::Floor || !kind.solid {
                     continue;
                 }
+                // What bars a way in stands in its door, and nothing else does.
+                let sites = made.plan.delves.iter().flat_map(|d| &d.sites);
+                let mut doors = sites.filter(|s| s.field == k).map(|s| s.door);
+                if kind.bars() && doors.any(|d| d == t.at) {
+                    continue;
+                }
                 for y in 0..i32::from(t.span.1.max(1)) {
                     for x in 0..i32::from(t.span.0.max(1)) {
                         let p = Point::new(t.at.x + x, t.at.y + y);
@@ -196,6 +202,25 @@ fn ways_in_are_free() {
                         s.front
                     ));
                 }
+            }
+        }
+    });
+}
+
+/// What has to be got out of the way stands in the door of a cave, a castle or a skull, and the ground before it is free.
+#[test]
+fn what_bars_a_place_stands_in_its_door() {
+    all(|_, made, wrong| {
+        let sites = made.plan.delves.iter().flat_map(|d| &d.sites);
+        for s in sites.filter(|s| s.hole.is_none() && !s.needs.is_empty()) {
+            let on = |p: Point| {
+                made.world.areas[s.field].things.iter().any(|t| {
+                    let known = CONTENT.grown_of(t.thing).is_none();
+                    known && t.at == p && CONTENT.things[Ref::new(t.thing)].bars()
+                })
+            };
+            if !on(s.door) || on(s.front) {
+                wrong.push(format!("what bars the door at {:?} is not in it", s.door));
             }
         }
     });

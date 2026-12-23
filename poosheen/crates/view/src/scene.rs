@@ -24,6 +24,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 mod alive;
+mod doors;
 use alive::Alive;
 
 /// How a thing looks and shines.
@@ -422,6 +423,7 @@ pub struct Scene {
     /// Actors as they were seen before.
     known: HashMap<(u16, u64, Clip, Dir8), Option<Body>>,
     alive: Alive,
+    doors: doors::Doors,
     /// See [`Scene::show`].
     show: Vec<Clip>,
 }
@@ -562,6 +564,7 @@ impl Scene {
         let here = spells.iter().map(|s| s.much > 0.0).collect();
         let mut scene = Self {
             alive: Alive::new(&content),
+            doors: doors::Doors::of(&world, index, &content, &things, px),
             show: Vec::new(),
             index,
             aura,
@@ -913,6 +916,7 @@ impl Scene {
                     l.reach >= least * px && l.at.x + r >= from.x && l.at.x - r <= to.x
                 }),
         );
+        self.through_doors(from, to, least * px, out);
         let f = self.farthest;
         let (a, b) = (
             Point::new(from.x - f, from.y - f),
@@ -1722,6 +1726,9 @@ impl Scene {
             );
             let level = if part < 0.5 { from.1 } else { to.1 };
             self.set_foot(&mut a.now, foot, level);
+            if self.area().kind != core_::AreaKind::Surface {
+                a.now.z -= doors::under(self.area(), from.0, to.0, part, px);
+            }
         }
         self.cast = cast;
     }

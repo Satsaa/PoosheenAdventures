@@ -555,8 +555,7 @@ impl Plan<'_> {
             return None;
         };
         if let Some(b) = bar.map(|b| self.at_door(b, a.field, a.front, rng)) {
-            self.put(a.field, b, a.front, rng.next_u64());
-            self.fields[a.field].set(a.front, Use::Taken);
+            self.put(a.field, b, a.door, rng.next_u64());
             a.needs = asks(self.content, &[], Some(b));
         }
         let at = a.front;

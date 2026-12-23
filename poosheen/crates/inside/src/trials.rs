@@ -324,7 +324,8 @@ fn quest(w: &Work, n: NodeId, gifts: &[Gift], hard: f32, rng: &Rng) -> Option<Qu
     if w.plain.contains(&n) || c.size.0 > 30 || c.size.1 > 30 || w.place.build == Built::Home {
         return None;
     }
-    // The way on, leading further in. What bars it already stands behind the puzzle.
+    // The way on, leading further in. One that is barred already needs nothing more, and has no room for it: whatever
+    // bars a way stands in its door.
     let on = gifts.is_empty().then(|| {
         let deep = |m: NodeId| w.cast.part[&m].depth;
         w.holes
@@ -333,14 +334,11 @@ fn quest(w: &Work, n: NodeId, gifts: &[Gift], hard: f32, rng: &Rng) -> Option<Qu
             .filter(|h| {
                 w.plan.edge(h.edge).is_some_and(|e| {
                     let d = &e.data;
-                    !d.secret && !d.sight && !d.drop
+                    d.bar == Bar::Open && !d.secret && !d.sight && !d.drop
                 })
             })
             .max_by(|a, b| deep(a.b).total_cmp(&deep(b.b)))
-            .map(|h| {
-                let open = w.plan.edge(h.edge).is_some_and(|e| e.data.bar == Bar::Open);
-                (if open { h.rows[0][0] } else { h.front_a }, h.front_a)
-            })
+            .map(|h| (h.rows[0][0], h.front_a))
     });
     let (goal, front) = match on {
         Some(Some((door, front))) => (door, front),

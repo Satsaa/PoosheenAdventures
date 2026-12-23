@@ -2,7 +2,7 @@
 
 use crate::brief::{Brief, Mouth};
 use crate::cast::{Cast, asks, cast};
-use crate::lattice::{self, Join, Lattice, Layout, Taken, Wish};
+use crate::lattice::{self, Join, Lattice, Layout, Taken, WALL, Wish};
 use crate::laws::whole_wall;
 use crate::lord::{self, Lord};
 use crate::scheme::{self, Scheme, lives, stoppers};
@@ -571,15 +571,6 @@ fn bars(plan: &Plan) -> Vec<(EdgeId, Bar, bool)> {
         .collect()
 }
 
-/// Tiles from floor to floor of two rooms side by side: the wall of each, and one of rock between them, so that a
-/// way through is a short tunnel with a door to each room. The thin walls of a home stand back to back.
-const fn between(place: &Place) -> i32 {
-    match place.build {
-        Built::Home => 2,
-        _ => 3,
-    }
-}
-
 /// Column and row positions of a floor.
 struct Sheet {
     x: BTreeMap<i32, i32>,
@@ -624,7 +615,7 @@ fn sheet(f: &lattice::Floor, gap: i32) -> Sheet {
 /// Cuts rooms and ways out of the dark and walls them in. Gives where each entrance comes out.
 fn carve(w: &mut Work, l: &Lattice, mouths: &[NodeId]) -> Vec<Threshold> {
     let grown = w.place.build == Built::Cavern;
-    let gap = between(w.place);
+    let gap = WALL;
     let kind = if grown {
         AreaKind::Cave
     } else {
@@ -815,7 +806,7 @@ pub fn open_way(w: &mut Work, e: EdgeId, a: NodeId, b: NodeId) -> bool {
         area.w,
         area.h,
         (a.0, b.0),
-        between(w.place),
+        WALL,
         1,
         false,
         &w.holes,
@@ -1316,10 +1307,7 @@ fn climb(w: &mut Work, n: NodeId, lower: bool, seed: u64, rng: &mut Rng) -> (Poi
         w.planes[k].put(w.content, t, at, Dir8::S, seed, None);
     }
     w.planes[k].keep(before);
-    if at != before {
-        // What shuts the door stands there, and one comes to it from below.
-        w.planes[k].keep(before.step(Dir8::S));
-    }
+    w.planes[k].keep(at);
     (at, (before, Dir8::N))
 }
 

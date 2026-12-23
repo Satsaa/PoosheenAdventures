@@ -19,7 +19,7 @@ mod trace;
 mod vec;
 mod whole;
 
-pub use bake::{Baker, Drawing, Fire, Room, measure};
+pub use bake::{Baker, Drawing, Fire, Room, measure, measure_way};
 pub use line::Line;
 pub use sheet::{Bitmap, Cover, Palette, Texel};
 pub use whole::{Baked, Baking, bake_model};
