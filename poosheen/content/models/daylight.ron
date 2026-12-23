@@ -1,22 +1,10 @@
-// Light from outside that falls in through a door.
+// Light from outside that falls in through a door. The thing gives the light itself; here is only the dust that turns in it.
 (
     skins: [
-        (ramp: "light", glow: 0.9, bare: true, sheer: 0.45),
-        (ramp: "light", glow: 0.7, bare: true, sheer: 0.72),
         (ramp: "light", glow: 1, bare: true, sheds: Some("shaft-dust")),
     ],
-    bones: [
-        (name: "beam", at: (0, 0, 0)),
-    ],
     parts: [
-        (skin: 0, shape: Box((0.4, 0.45, 0.01), 0), at: (0, 0.05, 0.01)),
-        (bone: "beam", skin: 1, shape: Box((0.32, 0.42, 0.01), 0), at: (0, -0.42, 0.012)),
-        (skin: 2, shape: Box((0.36, 0.01, 0.01), 0), at: (0, -0.1, 0.01)),
+        (skin: 0, shape: Box((0.36, 0.01, 0.01), 0), at: (0, -0.1, 0.01)),
     ],
-    clips: {
-        "idle": (seconds: 3, frames: 8, tracks: [
-            (bone: "beam", of: Swell, waves: [(amount: (0.12, 0.2, 0))]),
-        ]),
-    },
     views: 1,
 )

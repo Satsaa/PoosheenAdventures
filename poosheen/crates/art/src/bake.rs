@@ -405,10 +405,25 @@ impl<'a> Baker<'a> {
 
 /// Left, top, right and bottom of a model at rest on the picture, in tiles from where it stands.
 pub fn measure(model: &Model) -> [f32; 4] {
+    around(model, |_| true)
+}
+
+/// The same of a way in, whose height is that of the arch over its middle: a chimney or whatever grows beside it does not
+/// make a door higher.
+pub fn measure_way(model: &Model) -> [f32; 4] {
+    const MIDDLE: f32 = 0.2;
+    let [left, _, right, bottom] = measure(model);
+    let middle = MIDDLE / model.size.max(0.01);
+    let [_, top, _, _] = around(model, |r| r[0] < middle && r[2] > -middle);
+    [left, top, right, bottom]
+}
+
+fn around(model: &Model, counts: impl Fn(&[f32; 4]) -> bool) -> [f32; 4] {
     let camera = Camera::new(model, 32);
     Solid::all(model, &Plan::new(model, false), &rest(model), camera)
         .iter()
         .filter_map(|s| s.reach(camera))
+        .filter(counts)
         .reduce(|a, b| {
             [
                 a[0].min(b[0]),
