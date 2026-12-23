@@ -152,11 +152,46 @@ impl Looks {
         across.then(|| vec![Dir8::N, Dir8::S])
     }
 
+    /// How high the wall is that a thing is set in, if it is in one. The doors of houses are no taller than a storey lets
+    /// them be, nor are those in the foot of something large.
+    fn wall_at(&self, area: &Area, thing: &Placed) -> Option<f32> {
+        /// So high that what bars such a door fills it: see [`content::ways::REACH`].
+        const HOUSE: f32 = 1.5;
+        if let Some(Form::Wall { face, .. }) = area.tile(thing.at)?.whole().map(|c| c.form) {
+            // Of a wall that looks elsewhere no more is seen than the tile it takes.
+            return Some(f32::from(area.wall_depth(face)));
+        }
+        let bars = |t: &Placed| {
+            let known = usize::from(t.thing) < self.content.things.len();
+            known && self.content.things[Ref::new(t.thing)].bars()
+        };
+        if !bars(thing) {
+            return None;
+        }
+        let within = |at: Point, w: i32, h: i32| {
+            (0..w).contains(&(thing.at.x - at.x)) && (0..h).contains(&(thing.at.y - at.y))
+        };
+        let house = area
+            .buildings
+            .iter()
+            .any(|b| b.cell(thing.at.x - b.at.x, thing.at.y - b.at.y) != 0);
+        let body = || {
+            area.things.iter().any(|t| {
+                usize::from(t.thing) < self.content.things.len()
+                    && self.content.things[Ref::new(t.thing)].solid
+                    && t.span.0 > 1
+                    && !bars(t)
+                    && within(t.at, i32::from(t.span.0), i32::from(t.span.1))
+            })
+        };
+        (house || body()).then_some(HOUSE)
+    }
+
     /// A thing by itself, on a wall or anywhere else.
     fn seen(
         &self,
         thing: &Placed,
-        walled: bool,
+        wall: Option<f32>,
         beside: &[Dir8],
         home: Option<Ref<content::Biome>>,
         signs: &[u8],
@@ -177,7 +212,7 @@ impl Looks {
             Vec::new()
         };
         self.things
-            .body_in(thing, walled, beside, home, wears, signs, clip)
+            .body_in(thing, wall, beside, home, wears, signs, clip)
     }
 
     /// Rows of a building that show in a chunk. A picture may reach over several, and is then laid with each.
@@ -439,7 +474,12 @@ impl Art for Looks {
     }
 
     fn body(&self, area: &Area, thing: &Placed, beside: &[Dir8], signs: &[u8]) -> Option<Body> {
-        let turned = self.set_in(area, thing, beside);
+        let wall = self.wall_at(area, thing);
+        // In a doorway it goes from side to side of it, whichever way that looks.
+        let turned = match wall {
+            Some(_) => Some(Vec::new()),
+            None => self.set_in(area, thing, beside),
+        };
         let beside = turned.as_ref().map_or(beside, |b| &b[..]);
         let home = area
             .has(thing.at)
@@ -448,12 +488,10 @@ impl Art for Looks {
             .and_then(|o| area.regions.get(usize::from(o[2])))
             .filter(|r| usize::from(r.biome) < self.content.biomes.len())
             .map(|r| Ref::new(r.biome));
-        let wall = area.tile(thing.at).and_then(core_::Tile::whole);
-        let walled = wall.is_some_and(|c| matches!(c.form, Form::Wall { .. }));
         self.raised(
             area,
             thing,
-            self.seen(thing, walled, beside, home, signs, "idle")?,
+            self.seen(thing, wall, beside, home, signs, "idle")?,
         )
     }
 
@@ -497,7 +535,7 @@ impl Art for Looks {
     }
 
     fn actor(&self, thing: &Placed, clip: Clip) -> Option<Body> {
-        self.seen(thing, false, &[], None, &[], clip.name())
+        self.seen(thing, None, &[], None, &[], clip.name())
     }
 
     fn lift(&self, area: &Area, at: Point) -> i32 {

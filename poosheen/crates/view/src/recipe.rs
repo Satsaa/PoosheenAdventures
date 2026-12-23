@@ -45,7 +45,7 @@ pub enum Look {
 }
 
 wire! {
-    Outfit { model, member, home, beside, wears, shows, signs }
+    Outfit { model, member, home, beside, wears, shows, signs, set }
 }
 wire_choices! {
     Recipe {
