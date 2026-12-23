@@ -205,10 +205,19 @@ fn doors_end_below_the_rim() {
                 };
                 let set = m.set_in(art::measure_way(m), &o);
                 let [west, north, east, _] = art::measure_way(&set);
-                let high = if view == Seen::Upright {
-                    -north
-                } else {
-                    0.5 - north
+                let high = match view {
+                    Seen::Upright => -north,
+                    Seen::Lying => 0.5 - north,
+                    // What is thick is seen farther up the picture, whichever way its wall looks: of two that look at
+                    // each other, one seems to reach higher and the other lower than it does.
+                    Seen::LaidDown => {
+                        let mut back = set.clone();
+                        let hold = &mut back.bones[0];
+                        hold.turn[2] = 180.0;
+                        hold.at[1] = -hold.at[1];
+                        let [_, _, _, south] = art::measure(&back);
+                        0.5 + (south - north) / 2.0
+                    }
                 };
                 // What is round or stands out a little from the wall is seen a bit higher.
                 assert!(
