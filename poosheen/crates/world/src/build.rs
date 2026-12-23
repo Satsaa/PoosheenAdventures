@@ -4,17 +4,38 @@ use crate::field::{Between, Gap, NONE, asks};
 use crate::plan::{Built, Delve, Plan, Purpose, Site, Way, fits};
 use crate::sketch::Sketch;
 use content::{
-    Content, Crossing, Effect, Front, Lay, Place, Ref, Scene, Setting, Shell, Stands, Thing, Why,
-    weigh,
+    Content, Crossing, Effect, Front, Lay, Move, Place, Reach, Ref, Scene, Setting, Shell, Stands,
+    Thing, Why, weigh,
 };
 use core_::{Building, Cell, Dir8, Form, Placed, Point, Rng, Tri};
-use graph::moves::{Land as Moving, Stand, reach};
+use graph::moves::{Ground, Land as Moving, Stand, reach};
 use pact::Use;
 use std::collections::BTreeSet;
 
 const fn along(p: Point, d: Dir8, n: i32) -> Point {
     let (x, y) = d.delta();
     Point::new(p.x + x * n, p.y + y * n)
+}
+
+/// Ground on which one more thing stood that a hook holds on to.
+struct Posted<'a> {
+    land: Moving<'a>,
+    post: Point,
+}
+
+impl Ground for Posted<'_> {
+    fn cell(&self, p: Point, t: Tri) -> Option<Cell> {
+        self.land.cell(p, t)
+    }
+    fn blocked(&self, p: Point) -> bool {
+        p == self.post || self.land.blocked(p)
+    }
+    fn swimmable(&self, c: Cell) -> bool {
+        self.land.swimmable(c)
+    }
+    fn holds(&self, p: Point, m: &Move) -> bool {
+        p == self.post || self.land.holds(p, m)
+    }
 }
 
 pub fn apart(a: Point, b: Point) -> i32 {
@@ -479,15 +500,43 @@ impl Plan<'_> {
         }
         // Pulled along the line, one ends before what holds.
         let p = far.step(dir);
-        let reach = content.moves.iter().filter_map(|(_, _, m)| {
-            let holds = m.to.iter().any(|w| kind.tags.iter().any(|t| t.0 == w.0));
-            match m.reach {
-                content::Reach::Cross(r) if holds => Some(r),
+        let holds = |m: &&Move| {
+            let known = |w: &content::Wanted| kind.tags.iter().any(|t| t.0 == w.0);
+            m.to.iter().any(known)
+        };
+        let moves: Vec<(&Move, f32)> = (content.moves.iter().map(|m| m.2).filter(holds))
+            .filter_map(|m| match m.reach {
+                Reach::Cross(r) => Some((m, r)),
                 _ => None,
-            }
-        });
+            })
+            .collect();
         let long = f32::from(s.lines[0].len) + 2.0;
-        (reach.fold(0.0, f32::max) >= long && free(p)).then_some(p)
+        if moves.iter().map(|m| m.1).fold(0.0, f32::max) < long || !free(p) {
+            return None;
+        }
+        // It holds whoever aims at it, so it must be out of reach from all other ground: nobody planned that way.
+        let ground = Posted {
+            land: Moving::new(&f.area, content),
+            post: p,
+        };
+        let ours = |q: Point| {
+            let own = |q: Point| [f.zone_at(near), f.zone_at(far)].contains(&f.zone_at(q));
+            // Half tiles are nobody's, and belong to the ground they hang on to.
+            own(q) || f.zone_at(q) == NONE && Dir8::CARDINAL.iter().any(|d| own(q.step(*d)))
+        };
+        let others = moves.iter().any(|(m, r)| {
+            Dir8::CARDINAL.iter().any(|d| {
+                (1..=*r as i32).any(|n| {
+                    let q = along(p, *d, n);
+                    let floor = ground
+                        .cell(q, Tri::S)
+                        .is_some_and(|c| c.form == Form::Floor);
+                    let to = |l: &graph::moves::Landing| apart(l.at, p) == 1;
+                    floor && !ours(q) && reach(&ground, m, Stand::on(q, f.level(q))).iter().any(to)
+                })
+            })
+        });
+        (!others).then_some(p)
     }
 
     fn tunnel(
