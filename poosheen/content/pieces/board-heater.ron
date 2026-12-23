@@ -1,0 +1,14 @@
+// Painted in two colors, as houses do.
+(slot: "board", fit: (suits: [("fine", 2)], never: ["buckler", "round"]), sketch: (
+    skins: [("half", (like: "cover", shine: 0.35, grain: Weave(0.2)))],
+    parts: [
+        (skin: "trim", shape: Box((0.25, 0.026, 0.14), 0.02), at: (0, -0.01, 0.13)),
+        (skin: "trim", shape: Limb(to: (0.17, 0, 0.26), from_r: 0.03, to_r: 0.08), at: (0, -0.03, -0.27), mirror: true, join: Soft(0.03)),
+        (skin: "trim", shape: Box((0.13, 0.02, 0.14), 0.02), at: (0, -0.01, -0.06), join: Soft(0.03)),
+        (skin: "cover", shape: Box((0.21, 0.03, 0.1), 0.02), at: (0, 0.01, 0.13)),
+        (skin: "cover", shape: Limb(to: (0.14, 0, 0.24), from_r: 0.02, to_r: 0.07), at: (0, 0, -0.24), mirror: true, join: Soft(0.03)),
+        (skin: "cover", shape: Box((0.11, 0.03, 0.13), 0.02), at: (0, 0.01, -0.05), join: Soft(0.03)),
+    ],
+    marks: [(skin: "slip", shape: Box((0.045, 0.3, 0.5), 0), when: "fine - 0.5"), (skin: "slip", shape: Box((0.5, 0.3, 0.04), 0), at: (0, 0, 0.1), when: "fine - 0.75")],
+    sockets: [(name: "boss", at: (0, 0.04, 0.07), takes: ["boss"], chance: "1.2 - fine")],
+))

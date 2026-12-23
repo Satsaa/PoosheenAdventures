@@ -10,7 +10,7 @@
         (ramp: "soot"),
     ],
     bones: [
-        (name: "item", at: (0, 0, 0)),
+        (name: "item", at: (0, 0, -0.087)),
         (name: "l", parent: Some("item"), at: (-0.145, 0, 0.24)),
         (name: "r_", parent: Some("item"), at: (0.145, 0, 0.24)),
         (name: "chain", parent: Some("item"), at: (0, -0.02, 0.44)),
@@ -41,11 +41,9 @@
         (bone: "r_", skin: 4, shape: Ball(0.015), at: (0.025, 0.09, 0), mirror: true),
     ],
     clips: {
-        "idle": (seconds: 2.4, frames: 12, tracks: [
-            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.03))]),
-            (bone: "l", of: Turn, keys: [(0.4, (0, 0, 0)), (0.5, (0, 0, -28)), (0.6, (0, 0, 0))]),
-            (bone: "r_", of: Turn, keys: [(0.4, (0, 0, 0)), (0.5, (0, 0, 28)), (0.6, (0, 0, 0))]),
-            (bone: "chain", of: Turn, waves: [(amount: (0, 8, 0))]),
+        "idle": (seconds: 5, frames: 25, tracks: [
+            (bone: "l", of: Turn, keys: [(0.452, (0, 0, 0)), (0.5, (0, 0, -28)), (0.548, (0, 0, 0))]),
+            (bone: "r_", of: Turn, keys: [(0.452, (0, 0, 0)), (0.5, (0, 0, 28)), (0.548, (0, 0, 0))]),
         ]),
     },
     grip: (at: (0, 0, 0.12), turn: (-8, -14, 0), floats: Some("item")),

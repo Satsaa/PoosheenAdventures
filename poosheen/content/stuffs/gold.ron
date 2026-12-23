@@ -1,0 +1,1 @@
+(plays: ["metal", "trim"], fit: (only: ["fine", "treasure", "sun", "golden", "gilded", "royal"], suits: [("golden", 9999), ("treasure", 2), ("sun", 3)]), skin: (ramp: "gold", shine: 0.95, polish: 0.5))

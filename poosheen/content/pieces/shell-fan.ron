@@ -1,0 +1,4 @@
+(slot: "shell", fit: (suits: [("spiral", 0), ("conch", 0)]), sketch: (parts: [
+    (times: 7, skin: "nacre", shape: Limb(to: ("0.23 * sin(i * 22 - 88)", 0, "0.26 * cos(i * 22 - 88) + 0.02"), from_r: 0.03, to_r: 0.058), at: (0, "0.02 * cos(i * 22 - 88)", 0.09), join: Soft(0.006)),
+    (skin: "nacre", shape: Box((0.085, 0.05, 0.035), 0.025), at: (0, 0, 0.045)),
+], marks: [(skin: "band", shape: Ring(r: 0.2, tube: 0.018), at: (0, 0, 0.08), turn: (90, 0, 0))], skins: [("band", (like: "slip"))]))

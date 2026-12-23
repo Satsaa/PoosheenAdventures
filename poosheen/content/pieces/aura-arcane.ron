@@ -1,0 +1,1 @@
+(slot: "aura", fit: (weight: 0.01), sketch: (skins: [("breath", (like: "magic", sheds: "item-star"))], parts: [(skin: "breath", shape: Egg(("hx", "hy", "hz")))]))

@@ -1,0 +1,1 @@
+(slot: "bow", sketch: (parts: [(skin: "metal", shape: Ring(r: 0.095, tube: 0.04), at: (0, 0, 0.09), turn: (90, 0, 0)), (skin: "metal", shape: Drum(r: 0.055, half: 0.022, round: 0.01), at: (0, 0, -0.05))]))

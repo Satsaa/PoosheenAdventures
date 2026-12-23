@@ -1,0 +1,1 @@
+(plays: ["magic"], fit: (only: ["star"], weight: 20), skin: (ramp: "indigo-glow", glow: 1))

@@ -1,0 +1,1 @@
+(name: "Bunch of herbs", about: "Bitter, so it must be good for something.", tags: ["ware", "brew"], item: (make: (looks: 4)))

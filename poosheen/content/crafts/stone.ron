@@ -1,0 +1,11 @@
+// A cut stone, or one as it grew.
+(
+    fit: (only: ["gem", "jewel", "crystal", "shard", "ruby", "sapphire", "emerald", "amethyst", "topaz", "onyx", "prism"]),
+    hold: (at: (0, 0, 0.15), size: 0.8),
+    size: (0.95, 1.1),
+    glint: (-0.05, 0.14, 0.3),
+    sketch: (sockets: [
+        (name: "cut", takes: ["cut"]),
+        (name: "aura", at: (0, 0.05, 0.25), takes: ["aura"], chance: "magic", dims: (0.17, 0.08, 0.18)),
+    ]),
+)

@@ -1,0 +1,1 @@
+(plays: ["wrap", "string"], fit: (suits: [("poor", 2.5), ("fine", 0.4)]), skin: (ramp: "straw", grain: Weave(0.03)))

@@ -1,0 +1,4 @@
+(slot: "loaf", fit: (suits: [("bun", 5), ("scone", 5)]), sketch: (parts: [(skin: "crust", shape: Egg((0.23, 0.21, 0.16)), at: (0, 0, 0.14))], marks: [
+    (skin: "crumb", shape: Box((0.15, 0.3, 0.016), 0), at: (0, 0.02, 0.25), turn: (0, 38, 0)),
+    (skin: "crumb", shape: Box((0.15, 0.3, 0.016), 0), at: (0, 0.02, 0.25), turn: (0, -38, 0)),
+]))

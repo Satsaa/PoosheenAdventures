@@ -1,0 +1,6 @@
+(slot: "flask", fit: (suits: [("medicine", 5), ("remedy", 2)]), sketch: (parts: [
+    (skin: "glass", shape: Box((0.17, 0.1, 0.16), 0.05), at: (0, 0, 0.16)),
+    (skin: "glass", shape: Drum(r: 0.06, half: 0.06, round: 0.01), at: (0, 0, 0.36), join: Soft(0.03)),
+    (skin: "glass", shape: Ring(r: 0.06, tube: 0.026), at: (0, 0, 0.42)),
+], marks: [(skin: "liquid", shape: Box((1, 1, "0.16 * full"), 0), at: (0, 0, "0.16 * full"))],
+ sockets: [(name: "stopper", at: (0, 0, 0.43), takes: ["stopper"]), (name: "tag", at: (0, 0.11, 0.16), takes: ["tag"], chance: 0.7)]))

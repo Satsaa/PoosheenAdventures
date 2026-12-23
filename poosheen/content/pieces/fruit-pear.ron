@@ -1,0 +1,6 @@
+(slot: "fruit", fit: (only: ["pear", "quince", "fig"]), sketch: (parts: [
+    (skin: "peel", shape: Ball(0.17), at: (0, 0, 0.165)),
+    (skin: "peel", shape: Ball(0.095), at: (0.02, 0, 0.34), join: Soft(0.09)),
+    (skin: "wood", shape: Limb(to: (0.03, 0, 0.08), from_r: 0.018, to_r: 0.022), at: (0.02, 0, 0.42)),
+    (skin: "leaf", shape: Egg((0.075, 0.03, 0.034)), at: (0.11, 0.02, 0.46), turn: (0, 16, 0)),
+]))

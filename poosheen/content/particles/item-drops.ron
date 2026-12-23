@@ -1,0 +1,2 @@
+(name: "Item drops", from: Mark("item-venom"), many: 12, life: 1.0, starts: (0, 0.8), spread: 0.8, falls: 5, shape: Dot,
+ tones: [6, 5, 4], glows: 0.9)

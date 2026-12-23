@@ -1,0 +1,5 @@
+(slot: "setting", sketch: (parts: [
+    (skin: "trim", shape: Egg((0.12, 0.06, 0.09)), at: (0, 0, 0.05)),
+    (skin: "gem", shape: Egg((0.08, 0.05, 0.055)), at: (0, 0.035, 0.05), when: "1 - magic"),
+    (skin: "magic", shape: Egg((0.08, 0.05, 0.055)), at: (0, 0.035, 0.05), when: "magic"),
+]))

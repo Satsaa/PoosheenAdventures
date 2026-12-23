@@ -1,1 +1,1 @@
-(name: "Pot of hot soup", about: "Hot now.", tags: ["hot-meal"], models: [("pot", 1)], item: ())
+(name: "Pot of hot soup", about: "Hot now.", tags: ["hot-meal"], item: ())

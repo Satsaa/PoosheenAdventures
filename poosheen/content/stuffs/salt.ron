@@ -1,0 +1,1 @@
+(plays: ["ore"], fit: (only: ["salt", "sugar"], weight: 9), skin: (ramp: "petal-white", shine: 0.6, polish: 0.5, grain: Facets(0.1)))

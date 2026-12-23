@@ -1,0 +1,1 @@
+(name: "Green tonic", about: "Good for what you do not have yet.", tags: ["brew", "ware"], item: (make: (stuffs: [("liquid", ["green-liquor", "mint-liquor"])])))

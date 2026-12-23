@@ -1,0 +1,4 @@
+// Two flat faces that meet in the middle, so one is lit and the other is not.
+(slot: "edge", fit: (never: ["saber", "cutlass", "knife"]), sketch: (parts: [
+    (skin: "metal", shape: Blade(half: "wide", length: "long", thick: 0.014, bend: 0), turn: (0, 0, 24), mirror: true, join: Soft(0.004)),
+], marks: [(skin: "magic", shape: Box((0.012, 0.2, "long * 0.3"), 0), at: (0, 0, "long * 0.4"), when: "magic")]))

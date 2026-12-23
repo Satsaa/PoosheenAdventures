@@ -1,0 +1,10 @@
+(slot: "sheet", fit: (suits: [("fine", 3), ("magic", 3), ("poor", 0.2)]), sketch: (parts: [
+    (skin: "paper", shape: Limb(to: (0.3, 0, 0), from_r: 0.075, to_r: 0.075), at: (-0.15, 0, 0.3)),
+    (skin: "paper", shape: Box((0.17, 0.015, 0.12), 0.01), at: (0, 0.04, 0.17)),
+    (skin: "wood", shape: Limb(to: (0.07, 0, 0), from_r: 0.03, to_r: 0.03), at: (0.18, 0, 0.3), mirror: true),
+    (skin: "trim", shape: Ball(0.045), at: (0.26, 0, 0.3), mirror: true),
+], marks: [
+    (skin: "ink", shape: Box((0.1, 0.2, 0.018), 0), at: (0, 0.05, 0.2), when: "1 - magic"),
+    (skin: "ink", shape: Box((0.07, 0.2, 0.018), 0), at: (-0.02, 0.05, 0.115)),
+    (skin: "magic", shape: Ball(0.045), at: (0, 0.05, 0.19), keep: true, when: "magic"),
+]))

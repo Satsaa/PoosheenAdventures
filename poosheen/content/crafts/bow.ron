@@ -1,0 +1,20 @@
+(
+    fit: (only: ["bow", "longbow", "shortbow"]),
+    words: ["arms"],
+    front: 0.7,
+    size: (1.0, 1.15),
+    lies: (0, 32, 0),
+    hold: (at: (0.13, 0, 0.4), turn: (0, -10, 0)),
+    glint: (0.12, 0.08, 0.6),
+    sketch: (
+        dials: [("arc", (0.13, 0.19)), ("recurve", (0, 1))],
+        parts: [
+            (times: 9, skin: "string", shape: Limb(to: (0, 0, 0.085), from_r: 0.008, to_r: 0.008), at: (-0.03, 0, "0.02 + 0.083 * (i - 1)"), join: Soft(0.005)),
+            (times: 8, skin: "wood", shape: Limb(to: ("arc * (sin(i * 22.5) - sin(i * 22.5 - 22.5))", 0, 0.095), from_r: "0.02 + 0.018 * sin(i * 22.5 - 11)", to_r: "0.02 + 0.018 * sin(i * 22.5 - 11)"), at: ("arc * sin(i * 22.5 - 22.5) - 0.03", 0, "0.02 + 0.095 * (i - 1)"), join: Soft(0.02)),
+            (skin: "wrap", shape: Drum(r: 0.048, half: 0.07, round: 0.01), at: ("arc - 0.032", 0, 0.4)),
+            (skin: "trim", shape: Limb(to: ("-0.05 * recurve", 0, 0.05), from_r: 0.028, to_r: 0.012), at: (-0.03, 0, 0.78)),
+            (skin: "trim", shape: Limb(to: ("-0.05 * recurve", 0, -0.05), from_r: 0.028, to_r: 0.012), at: (-0.03, 0, 0.02)),
+        ],
+        sockets: [(name: "aura", at: ("arc * 0.6", 0.02, 0.4), takes: ["aura"], chance: "magic", dims: (0.12, 0.05, 0.36))],
+    ),
+)

@@ -1,0 +1,8 @@
+(
+    fit: (only: ["apple", "pear", "plum", "berry", "berries", "cherry", "peach", "lemon", "quince", "fig", "grape", "grapes", "fruit"]),
+    words: ["food"],
+    front: 0.5,
+    hold: (at: (0, 0, 0.12), size: 0.7),
+    glint: (-0.07, 0.16, 0.27),
+    sketch: (sockets: [(name: "shape", takes: ["fruit"])]),
+)

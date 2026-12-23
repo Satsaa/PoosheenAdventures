@@ -11,7 +11,7 @@
     ],
     bones: [
         (name: "cherry", at: (0, 0, 0.58)),
-        (name: "glint", parent: Some("cherry"), at: (0.05, 0.1, 0.05), swell: (-1, -1, -1)),
+        (name: "glint", parent: Some("cherry"), at: (0.05, 0.1, 0.05), swell: (-1, -1, -1), upright: true),
     ],
     parts: [
         (skin: 4, shape: Drum(r: 0.42, half: 0.02, round: 0.01), at: (0, 0, 0.03)),
@@ -30,10 +30,8 @@
         (bone: "glint", skin: 5, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
     ],
     clips: {
-        "idle": (seconds: 1.6, frames: 8, tracks: [
-            (bone: "cherry", of: Turn, waves: [(amount: (0, 12, 0))]),
-            (bone: "cherry", of: Move, waves: [(amount: (0, 0, 0.03), turns: 2)]),
-            (bone: "glint", of: Swell, keys: [(0.3, (0, 0, 0)), (0.4, (1, 1, 1)), (0.55, (0.8, 0.8, 0.8)), (0.65, (0, 0, 0))]),
+        "idle": (seconds: 5, frames: 25, tracks: [
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.45, (0.6, 0.6, 0.6)), (0.5, (1, 1, 1)), (0.55, (0.6, 0.6, 0.6)), (0.6, (0, 0, 0))]),
         ]),
     },
     views: 1,

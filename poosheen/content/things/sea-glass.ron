@@ -1,1 +1,1 @@
-(name: "Piece of sea glass", about: "A bottle that has thought things over.", tags: ["curio"], models: [("crystal-cluster", 1)], item: ())
+(name: "Piece of sea glass", about: "A bottle that has thought things over.", tags: ["curio"], item: (make: (craft: "lump", looks: 4, pieces: [("lump", ["lump-worn"])], stuffs: [("ore", ["worn-green-glass", "worn-blue-glass", "worn-white-glass"])])))

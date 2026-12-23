@@ -1,0 +1,7 @@
+// The rock it came in, broken open.
+(slot: "lump", fit: (never: ["clay", "coal", "salt", "amber", "nugget"]), sketch: (dials: [("side", (-1, 1)), ("rich", (0.8, 1.25))], parts: [
+    (skin: "matrix", shape: Egg((0.23, 0.18, 0.15)), at: ("-0.02 * side", 0, 0.13)),
+    (skin: "matrix", shape: Ball(0.11), at: ("if(side > 0, 0.15, -0.15)", 0.03, 0.1), join: Soft(0.03)),
+    (skin: "ore", shape: Egg(("0.12 * rich", 0.07, "0.09 * rich")), at: ("-0.05 * side", 0.12, 0.18)),
+    (skin: "ore", shape: Ball("0.055 * rich"), at: ("if(side > 0, 0.14, -0.14)", 0.12, 0.12)),
+], marks: [(skin: "patina", shape: Egg((0.05, 0.2, 0.035)), at: ("-0.16 * side", 0.12, 0.1), when: "copper + iron")]))

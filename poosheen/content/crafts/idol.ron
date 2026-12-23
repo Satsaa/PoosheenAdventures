@@ -1,0 +1,8 @@
+(
+    fit: (only: ["idol", "figurine", "statuette", "relic", "totem", "fetish"]),
+    front: 0.6,
+    hold: (at: (0, 0, 0.2), size: 0.75),
+    size: (1.0, 1.12),
+    glint: (-0.05, 0.16, 0.42),
+    sketch: (sockets: [(name: "shape", takes: ["idol"]), (name: "aura", at: (0, 0.08, 0.3), takes: ["aura"], chance: "magic", dims: (0.17, 0.06, 0.24))]),
+)

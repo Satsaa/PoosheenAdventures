@@ -1,0 +1,26 @@
+// Whatever is held at one end and cuts with the other. `long` and `wide` are the measures of its blade.
+(
+    fit: (only: ["sword", "blade", "saber", "dagger", "knife", "dirk", "cutlass", "rapier"]),
+    words: ["arms"],
+    front: 0.7,
+    size: (1.12, 1.24),
+    lies: (0, 42, 0),
+    hold: (at: (0, 0, 0.12)),
+    glint: ("0.02", 0.04, "top + long * 0.7"),
+    sketch: (
+        dials: [("stout", (0, 1))],
+        lets: [
+            ("small", "min(1, dagger + knife + dirk)"),
+            ("top", "0.2 - 0.02 * small"),
+            ("long", "if(small > 0, 0.31, 0.5) + 0.06 * fine"),
+            ("wide", "0.058 + 0.026 * stout - 0.018 * rapier"),
+        ],
+        parts: [(skin: "wrap", shape: Limb(to: (0, 0, "top - 0.06"), from_r: 0.034, to_r: 0.036), at: (0, 0, 0.06))],
+        sockets: [
+            (name: "pommel", at: (0, 0, 0.05), takes: ["pommel"], chance: "1 - 0.6 * small"),
+            (name: "edge", at: (0, 0, "top"), takes: ["edge"]),
+            (name: "guard", at: (0, 0, "top"), takes: ["guard"]),
+            (name: "aura", at: (0, 0.02, "top + long * 0.55"), takes: ["aura"], chance: "magic", dims: (0.1, 0.05, "long * 0.45")),
+        ],
+    ),
+)

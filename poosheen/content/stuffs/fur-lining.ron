@@ -1,0 +1,1 @@
+(plays: ["lining"], fit: (suits: [("warm", 9), ("winter", 9)], weight: 0.3), skin: (ramp: "fur-pale", grain: Fur(0.03)))

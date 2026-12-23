@@ -1,0 +1,7 @@
+// A roll with its end hanging out.
+(slot: "bundle", fit: (never: ["yarn", "wool"]), sketch: (parts: [
+    (skin: "cloth", shape: Drum(r: 0.13, half: 0.22, round: 0.03), at: (0, 0, 0.15), turn: (0, 90, 0)),
+    (skin: "cloth", shape: Box((0.2, 0.07, 0.022), 0.02), at: (0, 0.17, 0.03)),
+    (skin: "string", shape: Drum(r: 0.137, half: 0.016, round: 0.01), at: (0.1, 0, 0.15), turn: (0, 90, 0)),
+    (skin: "string", shape: Drum(r: 0.137, half: 0.016, round: 0.01), at: (-0.1, 0, 0.15), turn: (0, 90, 0)),
+]))

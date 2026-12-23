@@ -1,6 +1,6 @@
 //! The kinds of entries that several parts of the program share.
 
-use crate::{Kind, Model, Ref, Tag, Wanted};
+use crate::{Kind, Make, Model, Ref, Tag, Wanted};
 use serde::Deserialize;
 
 /// Something the player can do: cut, lift, float, light the dark. Items grant them, obstacles need them.
@@ -837,6 +837,9 @@ pub struct Thing {
     /// Can contain an item.
     #[serde(default)]
     pub holds: bool,
+    /// Items that lie on it to be seen. Its model has the bones they lie on.
+    #[serde(default)]
+    pub shows: Vec<Shows>,
     #[serde(default)]
     pub mechanism: Option<Mechanism>,
     #[serde(default)]
@@ -847,6 +850,24 @@ pub struct Thing {
 }
 impl Kind for Thing {
     const FOLDER: &'static str = "things";
+}
+
+/// A place for an item on a stand, a rack, a table.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Shows {
+    pub bone: String,
+    /// Items with one of these tags, as likely as each other.
+    pub any: Vec<Wanted>,
+    /// How often something is there.
+    #[serde(default = "one")]
+    pub chance: f32,
+    /// How big it is there, as a factor.
+    #[serde(default = "one")]
+    pub size: f32,
+    /// Stands as it is made rather than as it lies on the ground: a sword in a rack.
+    #[serde(default)]
+    pub upright: bool,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -946,6 +967,10 @@ pub struct Item {
     pub worn: Option<String>,
     #[serde(default)]
     pub uses: Uses,
+    /// How it is made, for one without a model. It may say nothing: then its words decide. With models and this as
+    /// well it has both.
+    #[serde(default)]
+    pub make: Option<Make>,
 }
 
 /// What becomes of an item that is used.

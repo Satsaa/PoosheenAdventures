@@ -1,0 +1,21 @@
+(
+    fit: (only: ["soup", "stew", "porridge", "bowl", "broth", "chowder"]),
+    words: ["food"],
+    front: 0.35,
+    hold: (at: (0, 0, 0.1), turn: (0, 0, 0), size: 0.75),
+    glint: (-0.14, 0.18, 0.2),
+    sketch: (
+        dials: [("deep", (0.17, 0.22))],
+        parts: [
+            (skin: "ceramic", shape: Drum(r: 0.12, half: 0.024, round: 0.01), at: (0, 0, 0.024)),
+            (skin: "ceramic", shape: Cone(base: 0.13, tip: 0.25, height: "deep"), at: (0, 0, 0.03)),
+            (skin: "ceramic", shape: Ring(r: 0.24, tube: 0.028), at: (0, 0, "deep + 0.03"), join: Soft(0.01)),
+            (skin: "broth", shape: Egg((0.225, 0.225, 0.03)), at: (0, 0, "deep + 0.025")),
+            (skin: "leaf", shape: Egg((0.04, 0.05, 0.02)), at: (0.08, 0.05, "deep + 0.05")),
+            (skin: "root", shape: Egg((0.05, 0.05, 0.03)), at: (-0.07, 0.07, "deep + 0.045")),
+            (skin: "wood", shape: Limb(to: (0.17, -0.06, 0.2), from_r: 0.026, to_r: 0.034), at: (0.08, -0.06, "deep + 0.03")),
+        ],
+        marks: [(skin: "slip", shape: Box((1, 1, 0.024), 0), at: (0, 0, "deep * 0.7"), when: "fine - 0.35")],
+        sockets: [(name: "steam", at: (0, 0, "deep + 0.08"), takes: ["steam"], chance: "max(steaming, 0.6)", dims: (0.15, 0.06, 0.04))],
+    ),
+)

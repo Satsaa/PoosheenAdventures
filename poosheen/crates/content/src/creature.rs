@@ -789,7 +789,7 @@ impl Sketch {
         }
     }
 
-    fn problems(&self, out: &mut Vec<String>) {
+    pub(crate) fn problems(&self, out: &mut Vec<String>) {
         for (name, (a, b)) in &self.dials {
             if a > b {
                 out.push(format!("dial {name} goes from more to less"));

@@ -1,0 +1,1 @@
+(slot: "title", sketch: (parts: [(skin: "paper", shape: Box((0.09, 0.012, 0.055), 0.01), at: (0, 0, 0.06))], marks: [(skin: "ink", shape: Box((0.055, 0.1, 0.01), 0), at: (0, 0, 0.06), keep: true, from: 24)]))

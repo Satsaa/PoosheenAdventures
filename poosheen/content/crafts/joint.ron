@@ -1,0 +1,13 @@
+(
+    fit: (only: ["ham", "meat", "drumstick", "roast", "mutton"]),
+    words: ["food"],
+    front: 0.55,
+    lies: (0, 34, 0),
+    hold: (at: (0, 0, 0.05), size: 0.8),
+    glint: (-0.06, 0.16, 0.42),
+    sketch: (parts: [
+        (skin: "bone", shape: Limb(to: (0, 0, 0.22), from_r: 0.034, to_r: 0.034), at: (0, 0, 0.07)),
+        (skin: "bone", shape: Ball(0.044), at: (0.032, 0, 0.05), mirror: true, join: Soft(0.02)),
+        (skin: "meat", shape: Limb(to: (0.02, 0, 0.17), from_r: 0.08, to_r: 0.165), at: (0, 0, 0.23)),
+    ], marks: [(skin: "crumb", shape: Ball(0.07), at: (0.06, 0.15, 0.45))]),
+)

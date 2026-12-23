@@ -8,7 +8,7 @@
     ],
     bones: [
         (name: "item", at: (0, 0, 0)),
-        (name: "glint", parent: Some("item"), at: (-0.3, 0.4, 0.2), swell: (-1, -1, -1)),
+        (name: "glint", parent: Some("item"), at: (-0.3, 0.4, 0.2), swell: (-1, -1, -1), upright: true),
     ],
     parts: [
         (bone: "item", skin: 0, shape: Ring(r: 0.47, tube: 0.095), at: (0, 0, 0.12)),
@@ -20,9 +20,8 @@
         (bone: "item", skin: 1, shape: Box((0.8, 0.13, 0.4), 0), at: (0, 0, 0.12)),
     ],
     clips: {
-        "idle": (seconds: 1.6, frames: 8, tracks: [
-            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.045))]),
-            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.5, (1, 1, 1)), (0.65, (0.8, 0.8, 0.8)), (0.75, (0, 0, 0))]),
+        "idle": (seconds: 5, frames: 25, tracks: [
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.45, (0.6, 0.6, 0.6)), (0.5, (1, 1, 1)), (0.55, (0.6, 0.6, 0.6)), (0.6, (0, 0, 0))]),
         ]),
     },
     grip: (at: (0, -0.02, 0.18), turn: (0, 0, 0), floats: Some("item")),

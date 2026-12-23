@@ -1,0 +1,15 @@
+(
+    fit: (only: ["pouch", "purse", "bag", "sack", "satchel"]),
+    front: 0.5,
+    hold: (at: (0, 0, 0.34), size: 0.75),
+    glint: (0.06, 0.2, 0.16),
+    sketch: (dials: [("fat", (0.16, 0.21))], parts: [
+        (skin: "leather", shape: Egg(("fat", "fat * 0.85", 0.165)), at: (0, 0, 0.155)),
+        (skin: "leather", shape: Cone(base: 0.05, tip: 0.115, height: 0.1), at: (0, 0, 0.32), join: Soft(0.04)),
+        (skin: "string", shape: Drum(r: 0.07, half: 0.022, round: 0.01), at: (0, 0, 0.32)),
+        (skin: "string", shape: Limb(to: (0.06, 0.03, -0.11), from_r: 0.016, to_r: 0.02), at: (0.05, 0.07, 0.31)),
+        (skin: "cloth", shape: Box((0.055, 0.02, 0.05), 0.008), at: ("fat * -0.35", "fat * 0.78", 0.13), turn: (0, 12, 0), when: "poor + (fine < 0.4)"),
+        (skin: "trim", shape: Drum(r: 0.05, half: 0.014, round: 0.008), at: (0.17, 0.12, 0.02), when: "purse"),
+        (skin: "trim", shape: Drum(r: 0.05, half: 0.014, round: 0.008), at: (0.23, 0.05, 0.02), when: "purse"),
+    ]),
+)

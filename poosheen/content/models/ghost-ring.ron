@@ -11,7 +11,7 @@
     bones: [
         (name: "item", at: (0, 0, 0)),
         (name: "gem", parent: Some("item"), at: (0, 0, 0.56)),
-        (name: "glint", parent: Some("item"), at: (0.05, 0.12, 0.6), swell: (-1, -1, -1)),
+        (name: "glint", parent: Some("item"), at: (0.05, 0.12, 0.6), swell: (-1, -1, -1), upright: true),
     ],
     parts: [
         (bone: "item", skin: 0, shape: Ring(r: 0.2, tube: 0.05), at: (0, 0, 0.28), turn: (90, 0, 0)),
@@ -24,7 +24,6 @@
     ],
     clips: {
         "idle": (seconds: 2.4, frames: 12, tracks: [
-            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.03))]),
             (bone: "gem", of: Swell, waves: [(amount: (0.12, 0, 0.12))]),
             (bone: "glint", of: Swell, keys: [(0.55, (0, 0, 0)), (0.65, (1, 1, 1)), (0.8, (0.8, 0.8, 0.8)), (0.9, (0, 0, 0))]),
         ]),

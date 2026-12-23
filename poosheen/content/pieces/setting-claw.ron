@@ -1,0 +1,5 @@
+(slot: "setting", sketch: (parts: [
+    (skin: "gem", shape: Ball(0.09), at: (0, 0.01, 0.075), when: "1 - magic"),
+    (skin: "magic", shape: Ball(0.09), at: (0, 0.01, 0.075), when: "magic"),
+    (skin: "trim", shape: Limb(to: (0.06, 0.02, 0.08), from_r: 0.03, to_r: 0.018), at: (0.03, 0.03, 0), mirror: true),
+]))

@@ -1,0 +1,1 @@
+(name: "Ash bow", about: "Hums when it is left alone.", tags: ["weapon"], item: (make: (looks: 4)))

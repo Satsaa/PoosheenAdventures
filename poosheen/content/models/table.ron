@@ -16,6 +16,7 @@
     ],
     dyes: [(0, ["wood", "timber", "wood-dark"])],
     bones: [
+        (name: "meal", at: (-0.2, 0.08, 0.51)),
         (name: "flame", at: (0.1, -0.05, 0.62)),
         (name: "wick", parent: Some("flame"), at: (0, 0, 0)),
     ],

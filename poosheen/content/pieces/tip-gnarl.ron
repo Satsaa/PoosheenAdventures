@@ -1,0 +1,7 @@
+// The branch simply went on growing.
+(slot: "tip", fit: (weight: 0.8, suits: [("fine", 0.4), ("poor", 2)], never: ["spear", "pike", "trident", "cane", "broom", "scepter", "rod"]), sketch: (parts: [
+    (times: 7, skin: "wood", shape: Ball("0.042 - 0.003 * i"), at: ("0.075 - 0.075 * cos(i * 42 - 42) * (1.1 - 0.07 * i)", 0, "0.02 + 0.09 * sin(i * 42 - 42) * (1.1 - 0.07 * i) + 0.06"), join: Soft(0.03)),
+    (skin: "wood", shape: Limb(to: (0, 0, 0.09), from_r: 0.036, to_r: 0.038), at: (0, 0, -0.01), join: Soft(0.02)),
+    (skin: "spark", shape: Ball(0.034), at: (0.07, 0.03, 0.08)),
+    (skin: "leaf", shape: Egg((0.05, 0.015, 0.026)), at: (-0.05, 0.02, 0.05), turn: (0, 30, 0), when: "1 - magic"),
+], skins: [("spark", (like: "magic"))]))

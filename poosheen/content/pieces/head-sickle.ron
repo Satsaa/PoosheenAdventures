@@ -1,0 +1,5 @@
+(slot: "head", fit: (only: ["sickle"]), sketch: (parts: [
+    (times: 6, skin: "metal", shape: Box(("0.045 - 0.004 * i", 0.018, 0.055), 0.01), at: ("0.17 - 0.17 * cos(i * 34 - 34)", 0, "0.17 * sin(i * 34 - 34)"), turn: (0, "i * 34 - 34", 0), join: Soft(0.02)),
+    (skin: "metal", shape: Limb(to: (-0.02, 0, -0.07), from_r: 0.02, to_r: 0.004), at: (0.34, 0, -0.03), join: Soft(0.02)),
+    (skin: "trim", shape: Drum(r: 0.042, half: 0.024, round: 0.01), at: (0, 0, -0.03)),
+]))

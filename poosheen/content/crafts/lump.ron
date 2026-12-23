@@ -1,0 +1,7 @@
+(
+    fit: (only: ["lump", "ore", "clay", "coal", "stone", "nugget", "salt", "pebble", "amber", "chunk"]),
+    front: 0.45,
+    hold: (at: (0, 0, 0.12), size: 0.7),
+    glint: (-0.06, 0.2, 0.24),
+    sketch: (sockets: [(name: "shape", takes: ["lump"])]),
+)

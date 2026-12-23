@@ -1,0 +1,6 @@
+(slot: "cut", fit: (suits: [("shard", 9), ("crystal", 4), ("jewel", 0.2)]), sketch: (parts: [
+    (skin: "gem", shape: Limb(to: (0.02, 0, 0.2), from_r: 0.09, to_r: 0.12), at: (0, 0, 0.08)),
+    (skin: "gem", shape: Limb(to: (0.02, 0, 0.17), from_r: 0.12, to_r: 0.008), at: (0.02, 0, 0.28), join: Soft(0.02)),
+    (skin: "gem", shape: Limb(to: (0.16, 0.02, 0.16), from_r: 0.06, to_r: 0.006), at: (0.05, 0.04, 0.05)),
+    (skin: "gem", shape: Limb(to: (-0.13, 0.02, 0.12), from_r: 0.055, to_r: 0.006), at: (-0.04, 0.05, 0.05)),
+]))

@@ -1,0 +1,1 @@
+(name: "Cave crystal", about: "It grew a finger's width while the caves were empty.", tags: ["jewel", "curio"], item: (make: (looks: 5)))

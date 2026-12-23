@@ -1,0 +1,3 @@
+// A blade that was in the fire too long: one ember now, one then, and none of them in a hurry.
+(name: "Item embers", from: Mark("item-fire"), many: 60, life: 1.7, starts: (0, 1.4), spread: 0.9, moves: (0.1, 0, 1.0), varies: 0.8, strays: (0.2, 0.6), shape: Dot,
+ tones: [6, 5, 4, 3, 2], glows: 1)
