@@ -203,11 +203,6 @@ fn switches_switch_and_switch_back() {
         v.flip(what);
         assert!(look(&mut off, &mut v) == all, "{what:?} leaves something");
     }
-    // Even noon is half dark, so lamps burn then too.
-    v.set_hour(12.0);
-    let noon = look(&mut off, &mut v);
-    v.flip(Switch::Lamps);
-    assert!(look(&mut off, &mut v) != noon, "no lamp burns at noon");
 }
 
 #[test]

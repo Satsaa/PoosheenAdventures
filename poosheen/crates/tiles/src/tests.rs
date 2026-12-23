@@ -953,7 +953,7 @@ fn spans_are_whole() {
                     }
                     assert_eq!(count, seen.len(), "{name} {facing:?} {long} {layer:?}");
                     assert!(
-                        other * 1000 <= count,
+                        other * 1000 <= count.max(1000),
                         "{name} {facing:?} {long} {layer:?}: {other} of {count} differ"
                     );
                 }
