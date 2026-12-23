@@ -1,13 +1,14 @@
 (
     name: "Mud", ramp: "mud", tags: ["wet", "path", "wild"], puddles: 1, covers: 18, snow: 0.45, verge: (build: Trodden, wide: 0.12), ragged: 0.16, bank: 0.08, shine: 0.3,
     passes: ["wild"], bares: [("marsh", 0.03)],
+    brow: Some((thick: 0.1, over: 0.09, clump: 0.27, under: Some("mud_dusk"), roots: Some("bark"))),
     ground: (layers: [
         (pattern: Flat),
         (pattern: Mottle(size: 0.7), ramp: "mud_dusk", cover: 0.35),
         (pattern: Ripples(size: 0.5), cover: 0.3),
     ]),
     wall: (layers: [
-        (pattern: Crags(w: 0.5, h: 0.62), ramp: "mud", relief: 0.1),
-        (pattern: Cracks(size: 0.8), cover: 0.16),
-    ]),
+        (pattern: Flat, ramp: "mud", shade: -1),
+        (pattern: Mottle(size: 0.6), ramp: "mud_dusk", cover: 0.35),
+    ], form: Some(Beds(of: ["mud", "mud_dusk", "mud"], h: 0.45, ledge: 0.05, lumps: 0.15, gullies: 0.16, stones: Some(("slate", 0.06)), roots: Some(("dry-bark", 0.45))))),
 )

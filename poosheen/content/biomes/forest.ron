@@ -2,7 +2,7 @@
     name: "Forest",
     tags: ["forest", "trees"],
     ground: [("forest_floor", 5), ("grass", 1)],
-    cliff: "mossy_rock",
+    cliff: "forest_floor",
     tint: 0xe2fade,
     air: [("falling-leaves", 1)],
     likes: (warm: 0.1, wet: 0.5),

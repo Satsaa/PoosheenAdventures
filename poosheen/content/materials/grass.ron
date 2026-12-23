@@ -1,6 +1,7 @@
 (
     name: "Grass", ramp: "grass", tags: ["grass", "soft", "wild"], puddles: 0.3, covers: 60, ragged: 0.2,
     passes: ["wild"], bares: [("trail", 0.02), ("forest_floor", 0.02)], treads: Some("trail"),
+    brow: Some((thick: 0.17, over: 0.12, clump: 0.27, blades: 0.2, under: Some("soil_dusk"), roots: Some("bark"))),
     ground: (layers: [
         (pattern: Flat),
         (pattern: Mottle(size: 1.6), ramp: "grass_light", cover: 0.3),
@@ -11,7 +12,7 @@
         (pattern: Boulders(size: 0.6), ramp: "rock", cover: 0.005),
     ]),
     wall: (layers: [
-        (pattern: Crags(w: 0.5, h: 0.62), ramp: "soil", relief: 0.1),
-        (pattern: Cracks(size: 0.8), cover: 0.16),
-    ]),
+        (pattern: Flat, ramp: "soil", shade: -1),
+        (pattern: Mottle(size: 0.6), ramp: "soil_dusk", cover: 0.35),
+    ], form: Some(Beds(of: ["soil", "soil_dusk", "soil", "mud"], h: 0.26, ledge: 0.1, lumps: 0.1, gullies: 0.06, stones: Some(("rock", 0.11)), roots: Some(("bark", 0.35))))),
 )

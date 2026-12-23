@@ -2,7 +2,7 @@
     name: "Heath",
     tags: ["open", "cold", "heath"],
     ground: [("moor", 5), ("mossy_rock", 1), ("fell", 1)],
-    cliff: "mossy_rock",
+    cliff: "moor",
     tint: 0xf4e8ff,
     air: [("heath-bells", 1)],
     dyes: [("stone", "masonry"), ("moss", "olive"), ("grass", "straw"), ("leaf", "olive")],

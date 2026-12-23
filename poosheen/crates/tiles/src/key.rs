@@ -8,6 +8,9 @@ use core_::{Dir8, Tri, wire, wire_choices};
 pub const GROUND_PERIOD: u8 = 4;
 /// Tiles after which a wall repeats along its length.
 pub const WALL_PERIOD: u8 = 8;
+/// The same for one of grown rock or earth, eastward and southward: more than a view shows of it. Whole numbers of
+/// the other two periods, for ground and water lie along them.
+pub const ROCK_PERIOD: [u8; 2] = [32, 24];
 pub const VARIANTS: u8 = 5;
 /// Arrangements of strewn things.
 pub const HEAPS: u8 = 12;
@@ -212,10 +215,13 @@ pub enum Style {
         rock: u16,
         deep: u8,
     },
-    /// Ground hanging over the top of a wall or into the void. Over `rock` it breaks off unevenly; [`PLAIN`] elsewhere.
+    /// Ground hanging over the top of a wall or into the void. Over `rock` it is a body of its own, see `bake::eave`;
+    /// [`PLAIN`] elsewhere.
     Crest {
         over: u16,
         rock: u16,
+        /// Tiles from its foot to its top, 0 when it hangs into the void.
+        deep: u8,
     },
     /// Ground that climbs unevenly over the foot of a wall of rock.
     Climb {
@@ -223,12 +229,6 @@ pub enum Style {
         rock: u16,
         /// Whether that wall is one of those drawn lower.
         low: bool,
-    },
-    /// The top of a wall of rock, `deep` quarters of a tile from its foot, whose stones stand out of the ground above. 0 deep when
-    /// it hangs into the void.
-    Brow {
-        rock: u16,
-        deep: u8,
     },
     /// Border of floating ground where its underside is not seen.
     Border(u16),
@@ -249,10 +249,8 @@ pub const PLAIN: u16 = u16::MAX;
 impl Style {
     /// Whether it shows the stones of a wall, or ground broken off over them.
     pub fn rocky(self) -> bool {
-        matches!(
-            self,
-            Self::Foot { .. } | Self::Brow { .. } | Self::Climb { .. }
-        ) || matches!(self, Self::Crest { rock, .. } if rock != PLAIN)
+        matches!(self, Self::Foot { .. } | Self::Climb { .. })
+            || matches!(self, Self::Crest { rock, .. } if rock != PLAIN)
     }
 
     /// Whether two bands are one that goes on around a corner.
@@ -263,7 +261,6 @@ impl Style {
             | (Self::Crest { over: a, .. }, Self::Crest { over: b, .. }) => a == b,
             // However steep the two are.
             (Self::Foot { rock: a, .. }, Self::Foot { rock: b, .. })
-            | (Self::Brow { rock: a, .. }, Self::Brow { rock: b, .. })
             | (Self::Climb { rock: a, .. }, Self::Climb { rock: b, .. }) => a == b,
             _ => self == other,
         }
@@ -380,9 +377,8 @@ wire_choices! {
         3 Wash(m),
         4 Shoal(m),
         5 Foot { rock, deep },
-        6 Crest { over, rock },
+        6 Crest { over, rock, deep },
         7 Climb { over, rock, low },
-        8 Brow { rock, deep },
         9 Border(m),
         10 Froth(m),
         11 Brink(m),
