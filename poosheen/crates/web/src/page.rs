@@ -178,7 +178,7 @@ impl Page {
         }
     }
 
-    fn seek(&mut self, v: &mut Viewer) {
+    fn seek(&mut self) {
         let Some((seed, name, since)) = self.seeking else {
             return;
         };
@@ -189,10 +189,10 @@ impl Page {
         };
         self.seeking = None;
         match found.and_then(|bytes| Some((wire::read(&bytes)?, bytes))) {
+            // Moving in takes a while too, and gets a frame of its own.
             Some((world, bytes)) => {
-                self.world = Rc::new(bytes);
-                v.made(Some(world));
-                self.tell(v);
+                let word = Word::Done(Some((Box::new(world), Rc::new(bytes))));
+                self.words.borrow_mut().push(word);
             }
             None => self.make(seed),
         }
@@ -411,7 +411,7 @@ impl Host for Page {
             }
         }
         self.workers.turn(v);
-        self.seek(v);
+        self.seek();
         self.alone(v);
         if self.worker.is_none()
             && self.alone.is_none()

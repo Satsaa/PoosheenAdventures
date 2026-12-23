@@ -220,6 +220,49 @@ fn pictures_made_away_are_the_same() {
     let _ = std::fs::remove_dir_all(folder);
 }
 
+/// The window's way: threads make the pictures and keep them, and the next time none has to be made.
+#[test]
+fn pictures_made_away_and_kept_are_the_same() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let (here, at) = (Zoom::Near(1), Some(Point::new(47, 34)));
+    let mut v = viewer(12.0, here, (320, 240));
+    v.go(0, at);
+    let whole = look(&mut off, &mut v);
+    let folder = std::env::temp_dir().join(format!("pa-days-{}", std::process::id()));
+    let size = || {
+        let files = std::fs::read_dir(&folder).into_iter().flatten().flatten();
+        files
+            .map(|f| f.metadata().map_or(0, |m| m.len()))
+            .sum::<u64>()
+    };
+    let mut kept = Vec::new();
+    for day in 0..2 {
+        let store = Arc::new(Folder::open(folder.clone(), 1, 1 << 30));
+        let mut v = viewer(12.0, here, (320, 240));
+        v.patient = false;
+        v.keep_in(store.clone());
+        v.patient = true;
+        v.go(0, at);
+        v.set_seconds(3.0);
+        // Until nothing is missing any more, seen or not, or the days would keep different things.
+        let canvas = off.canvas(320, 240);
+        let view = canvas.create_view(&Default::default());
+        let done = (0..2000).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            let took = v.draw(&mut off.renderer, &view, None).expect("a world");
+            took.stats.waiting == 0
+        });
+        assert!(done, "on day {day} something never comes");
+        assert!(look(&mut off, &mut v) == whole, "day {day} looks different");
+        drop(v);
+        store.flush();
+        kept.push(size());
+    }
+    assert!(kept[0] > 0 && kept[0] == kept[1], "made again: {kept:?}");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 #[test]
 fn switches_switch_and_switch_back() {
     let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
