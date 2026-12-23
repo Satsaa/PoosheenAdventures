@@ -431,8 +431,10 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     // The light from behind is the sky's, and as weak as that is.
     let edge_light = l.rim.w * min(dot(tint, GRAY) * 1.5, 1.0) * (1.0 - 0.5 * dark);
     var gleam = mirror(n, l.toward.xyz) * min(l.sun.w * 1.6, 1.0) * (1.0 - dark);
-    // A roof under snow is no stair of nooks.
-    if filled && !thing && n.z > 0.6 && !(snowed && what == 0 && !level_ground) && nook(p, z) {
+    // Rock faces lean every way and carry the dark of their own cracks in their picture. A roof under snow is no
+    // stair of nooks.
+    let stair = snowed && what == 0 && !level_ground;
+    if filled && !thing && n.z > 0.6 && !(what >= 1 && what <= 8) && !stair && nook(p, z) {
         light -= 0.28;
     }
 
