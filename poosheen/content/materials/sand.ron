@@ -1,5 +1,5 @@
 (
-    name: "Sand", ramp: "sand", tags: ["sand", "soft"], puddles: 0, covers: 32, ragged: 0.16, bank: 0,
+    name: "Sand", ramp: "sand", tags: ["sand", "soft"], puddles: 0, covers: 32, snow: 0.8, ragged: 0.16, bank: 0,
     ground: (layers: [
         (pattern: Flat, shade: 1),
         (pattern: Mottle(size: 1.2), ramp: "sand_light", cover: 0.35, shade: 1),

@@ -13,6 +13,7 @@ use crate::render::{Renderer, Stats};
 use crate::rig::Rig;
 use crate::scene::{Scene, Studio, Who};
 use crate::shade::Shades;
+use crate::snow::{Ask, Sky, Snow};
 use content::mood::Over;
 use content::{Content, Mood, Particle, Ref};
 use core_::{Point, World};
@@ -163,8 +164,10 @@ pub struct Viewer {
     /// Time spent since the last picture on what happens.
     asked: Duration,
     events: Vec<(Ref<Mood>, f32)>,
-    /// How wet and how white with snow the ground is by now. Both take their time to come and go.
+    /// How wet the ground is by now, and how white with snow that was laid by hand. Both take their time to come and
+    /// go. All other snow follows from the weather there was.
     ground: [f32; 2],
+    snow: Snow,
     stage: Option<Arc<dyn Stage>>,
     /// What is seen now, and in which area.
     act: Option<(usize, Act)>,
@@ -243,6 +246,7 @@ impl Viewer {
             seconds: 0.0,
             asked: Duration::ZERO,
             ground,
+            snow: Snow::default(),
             events,
             stage: None,
             act: None,
@@ -417,6 +421,7 @@ impl Viewer {
         self.pointed = None;
         self.told.clear();
         self.act = None;
+        self.snow.clear();
         self.scene = Some(scene);
     }
 
@@ -1108,7 +1113,17 @@ impl Viewer {
             *strength += (goal - *strength).clamp(-step, step);
             goal > 0.0 || *strength > 0.0
         });
-        let to = weathered(&self.content, &self.events);
+        let laid = |m: Ref<Mood>| {
+            self.settings
+                .events
+                .iter()
+                .any(|n| self.content.moods.find(n) == Some(m))
+        };
+        let by_hand: Vec<_> = self.events.iter().copied().filter(|e| laid(e.0)).collect();
+        let to = [
+            weathered(&self.content, &self.events)[0],
+            weathered(&self.content, &by_hand)[1],
+        ];
         for (is, goal) in self.ground.iter_mut().zip(to) {
             *is += (goal - *is).clamp(-step * 0.15, step * 0.4);
         }
@@ -1160,6 +1175,37 @@ impl Viewer {
         scene.walk(t, self.settings.playing || self.patient, watched);
     }
 
+    /// Works out where snow lies in a picture, and how much of it there is at most.
+    fn snows(&mut self, corner: Point, end: Point, px: i32, far: Option<i32>) -> f32 {
+        let time = self.time();
+        let Some(scene) = self.scene.as_ref().filter(|s| s.area().dim.is_none()) else {
+            return 0.0;
+        };
+        let ask = Ask {
+            corner,
+            end,
+            px,
+            far,
+            time,
+            laid: self.ground[1],
+        };
+        let country = |at: Point| scene.snowy(at);
+        let falls = |at: Point, t: Time| {
+            let moods = self.stage.as_ref().filter(|_| t >= 0.0);
+            let moods = moods.map(|s| s.moods(scene.index as u32, at, t));
+            let [wet, white] = weathered(&self.content, &moods.unwrap_or_default());
+            [white, wet]
+        };
+        let sky = Sky {
+            country: &country,
+            falls: &falls,
+        };
+        let near = |a, b| scene.standers(a, b);
+        let land = (scene.area(), scene.land());
+        let sheet = self.snow.sheet(&ask, land, &self.content, &near, &sky);
+        sheet.map_or(0.0, |s| s.most)
+    }
+
     /// Sets the clock that everything moves by.
     pub const fn set_seconds(&mut self, s: f64) {
         self.seconds = s;
@@ -1173,10 +1219,8 @@ impl Viewer {
                 dim,
             )
         } else {
-            let [wet, white] = self.ground;
             Light {
-                wet,
-                white,
+                wet: self.ground[0],
                 rain: weathered(&self.content, &self.events)[0],
                 ..mood::light(
                     &self.content.moods,
@@ -1248,6 +1292,7 @@ impl Viewer {
                 scene.shade(corner, end, &mut self.lamps, &mut self.shades);
             }
         }
+        light.white = self.snows(corner, end, px, far);
         let scene = self.scene.as_ref()?;
         let supply: &dyn Supply = if let Some(tiles) = far {
             if !self.overviews.iter().any(|o| o.tiles == tiles) {
@@ -1318,6 +1363,7 @@ impl Viewer {
                 },
                 lamps: &self.lamps,
                 shades: shaded.then_some(&self.shades),
+                snow: (light.white > 0.0).then(|| self.snow.known()),
                 dots: &self.dots,
                 switches: Switches {
                     lamps: self.settings.lamps,

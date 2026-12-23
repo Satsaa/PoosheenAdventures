@@ -159,6 +159,10 @@ pub struct Material {
     /// How readily rain stands on it, 0 to 1. 0 for what lets it through.
     #[serde(default = "puddles")]
     pub puddles: f32,
+    /// How well fallen snow stays on it: 1 for most, less where many tread or stones are warm, 0 for none. Of a
+    /// liquid, how readily it freezes over along its shore. On what glows it never stays.
+    #[serde(default = "one")]
+    pub snow: f32,
     /// What it has along its edge where another ground grows over it. Makes a path of a patch.
     #[serde(default)]
     pub verge: Option<Verge>,
@@ -178,6 +182,11 @@ impl Layer {
 }
 impl Kind for Material {
     const FOLDER: &'static str = "materials";
+    fn problems(&self, out: &mut Vec<String>) {
+        if !(0.0..=1.5).contains(&self.snow) {
+            out.push("`snow` goes from 0 to 1.5".into());
+        }
+    }
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
@@ -671,9 +680,34 @@ pub struct Biome {
     pub words: Vec<String>,
     #[serde(default)]
     pub parts: Vec<Part>,
+    #[serde(default)]
+    pub snow: Snowy,
 }
 impl Kind for Biome {
     const FOLDER: &'static str = "biomes";
+    fn problems(&self, out: &mut Vec<String>) {
+        if !(0.0..=1.0).contains(&self.snow.lies) || self.snow.keeps <= 0.0 {
+            out.push("snow `lies` from 0 to 1 and `keeps` for more than 0 hours".into());
+        }
+    }
+}
+
+/// What a country does with snow.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(deny_unknown_fields, default)]
+pub struct Snowy {
+    /// How much always lies there, 0 to 1, whatever the weather.
+    pub lies: f32,
+    /// Hours until a full cover that fell there has melted.
+    pub keeps: f32,
+}
+impl Default for Snowy {
+    fn default() -> Self {
+        Self {
+            lies: 0.0,
+            keeps: 6.0,
+        }
+    }
 }
 
 /// A sort of subregion.

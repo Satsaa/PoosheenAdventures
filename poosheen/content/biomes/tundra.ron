@@ -18,4 +18,5 @@
         (names: ["Upland", "High Ground", "Heights"], likes: (high: 0.6)),
         (names: ["Shore", "Strand", "Waterfront"], likes: (shore: 0.7), shapes: (depth: 0.65)),
     ],
+    snow: (lies: 0.5, keeps: 30),
 )

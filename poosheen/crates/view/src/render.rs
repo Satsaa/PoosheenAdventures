@@ -4,6 +4,7 @@ use crate::atlas::{Atlas, Key, Place};
 use crate::bins::{BIN, Bins};
 use crate::frame::{Dot, DotShape, Fetch, Frame, MAX_SWAPS, Overlay, Piece, Pose, Sprite, Supply};
 use crate::shade::{self, Shades};
+use crate::snow::Sheet;
 use art::Palette;
 use bytemuck::{Pod, Zeroable};
 use core_::Point;
@@ -71,6 +72,7 @@ struct LightData {
     on: [i32; 4],
     hue: [f32; 4],
     soil: [f32; 4],
+    snow: [i32; 4],
 }
 
 #[repr(C)]
@@ -177,6 +179,9 @@ pub struct Renderer {
     gloom: wgpu::Texture,
     /// The ground it belongs to.
     gloom_of: Option<u64>,
+    /// Where snow lies, and which sheet of it that is.
+    snow: wgpu::Texture,
+    snow_of: u64,
     list: wgpu::Texture,
     overlay: wgpu::Texture,
     targets: Option<Targets>,
@@ -275,6 +280,15 @@ fn shelf(p: &crate::Piece) -> usize {
         LAYERS
     } else {
         usize::from(p.layer).min(LAYERS - 1)
+    }
+}
+
+/// What a thing is to snow, where the ground has its [`tiles::Surface`]: 0 where all of it stays, then 17 to 31 for
+/// less and less. The numbers between are what the ground says of itself, so that nothing is taken for a cliff.
+fn thaws(snow: f32) -> u8 {
+    match ((1.0 - snow.clamp(0.0, 1.0)) * 15.0).round() as u8 {
+        0 => 0,
+        n => 16 + n,
     }
 }
 
@@ -423,7 +437,12 @@ impl Renderer {
             &device,
             &PipelineSpec {
                 label: "light",
-                source: &shader("light.wgsl", include_str!("light.wgsl")),
+                // They share what they know of the layers.
+                source: &[
+                    shader("light.wgsl", include_str!("light.wgsl")),
+                    shader("snow.wgsl", include_str!("snow.wgsl")),
+                ]
+                .concat(),
                 buffers: &[],
                 targets: &[plain(LAYER), plain(LAYER)],
                 depth: None,
@@ -533,6 +552,8 @@ impl Renderer {
             shades_known: Shades::default(),
             gloom: data_texture(&device, "gloom", (1, 1), F::R8Unorm),
             gloom_of: None,
+            snow: data_texture(&device, "snow", (1, 1), F::Rg8Unorm),
+            snow_of: 0,
             list: data_texture(&device, "list", (LIST_WIDTH, 8), F::R32Uint),
             overlay: data_texture(&device, "overlay", (1, 1), F::Rgba8Unorm),
             atlas,
@@ -715,6 +736,27 @@ impl Renderer {
             .collect();
         write_rows(&self.queue, &self.gloom, &bytes, size.0, 1);
         self.groups = None;
+    }
+
+    /// How much snow lies where.
+    fn snow(&mut self, sheet: &Sheet) {
+        if self.snow_of == sheet.version {
+            return;
+        }
+        self.snow_of = sheet.version;
+        let across = sheet.across.max(1);
+        let size = (across, (sheet.spots.len() as u32 / across).max(1));
+        if (self.snow.width(), self.snow.height()) != size {
+            self.snow = data_texture(&self.device, "snow", size, wgpu::TextureFormat::Rg8Unorm);
+            self.groups = None;
+        }
+        write_rows(
+            &self.queue,
+            &self.snow,
+            bytemuck::cast_slice(&sheet.spots),
+            across,
+            2,
+        );
     }
 
     fn palette(&mut self, supply: &dyn Supply) {
@@ -983,7 +1025,12 @@ impl Renderer {
                     (s.ahead.max(0.0) * 64.0) as u32 as u16,
                     hold.unwrap_or(u16::MAX),
                 ],
-                misc: [0, 2 | stands, s.swap as u8, (s.swap >> 8) as u8],
+                misc: [
+                    0,
+                    2 | stands | thaws(s.snow) << 2,
+                    s.swap as u8,
+                    (s.swap >> 8) as u8,
+                ],
             });
         }
         fill_buffer(
@@ -1147,6 +1194,7 @@ impl Renderer {
                 ],
                 hue: [l.own, gloom, l.deep, f32::from(u8::from(l.open))],
                 soil: [l.wet, l.white, l.rain, frame.supply.px() as f32],
+                snow: frame.snow.map_or([0; 4], |s| [s.at.x, s.at.y, s.wide, 0]),
             }),
         );
         self.show_uniform(frame.zoom.max(1), frame.overlay);
@@ -1219,6 +1267,7 @@ impl Renderer {
                     &tex(&self.list),
                     &tex(&self.shades),
                     &tex(&self.gloom),
+                    &tex(&self.snow),
                 ],
             ),
             dots: bind(&self.dots, &self.view_data, &[]),
@@ -1257,6 +1306,9 @@ impl Renderer {
         self.targets(size);
         self.palette(frame.supply);
         self.gloom(frame.supply);
+        if let Some(s) = frame.snow {
+            self.snow(s);
+        }
         self.overlay(frame.overlay);
         let mut waiting = 0;
         self.highest = i32::MIN;

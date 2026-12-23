@@ -1,5 +1,5 @@
 (
-    name: "Marsh", ramp: "marsh", tags: ["wet", "soft"], covers: 45, ragged: 0.24, bank: 0.08,
+    name: "Marsh", ramp: "marsh", tags: ["wet", "soft"], covers: 45, snow: 0.6, ragged: 0.24, bank: 0.08,
     ground: (layers: [
         (pattern: Flat),
         (pattern: Mottle(size: 0.8), ramp: "marsh_dusk", cover: 0.42),

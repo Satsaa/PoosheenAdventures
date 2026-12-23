@@ -348,6 +348,7 @@ impl<'a> Set<'a> {
                 sprites: &self.sprites,
                 lamps: &self.lamps,
                 shades: None,
+                snow: None,
                 dots: &self.dots,
                 switches: Switches {
                     lamps: true,

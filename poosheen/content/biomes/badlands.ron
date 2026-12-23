@@ -17,4 +17,5 @@
         (names: ["Vale", "Hollow", "Dell", "Valley"], likes: (high: -0.5)),
         (names: ["Upland", "High Ground", "Heights"], likes: (high: 0.6)),
     ],
+    snow: (keeps: 2),
 )

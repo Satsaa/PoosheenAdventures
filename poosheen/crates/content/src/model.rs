@@ -60,6 +60,9 @@ pub struct Model {
     /// bars, that leave no way around them. Turns and crossings link to their neighbours only.
     #[serde(default)]
     pub runs: bool,
+    /// How well fallen snow stays on it, 0 to 1. Unsaid it is all for things and little for whoever is warm.
+    #[serde(default)]
+    pub snow: Option<f32>,
 }
 
 /// How a model gets into a state, is in it, and leaves it again. All are names of clips.
@@ -144,6 +147,7 @@ impl Default for Model {
             signs: None,
             square: false,
             runs: false,
+            snow: None,
         }
     }
 }
@@ -485,6 +489,9 @@ impl Kind for Model {
     const FOLDER: &'static str = "models";
 
     fn problems(&self, out: &mut Vec<String>) {
+        if self.snow.is_some_and(|s| !(0.0..=1.0).contains(&s)) {
+            out.push("`snow` goes from 0 to 1".into());
+        }
         let bone = |n: &str| {
             n == "root" || n == LINK && self.joins() || self.bones.iter().any(|b| b.name == n)
         };

@@ -1,5 +1,5 @@
 (
-    name: "Ice", ramp: "ice", tags: ["cold", "slippery", "hard"], covers: 10, shine: 0.8, bank: 0.08,
+    name: "Ice", ramp: "ice", tags: ["cold", "slippery", "hard"], covers: 10, snow: 0.6, shine: 0.8, bank: 0.08,
     ground: (layers: [
         (pattern: Flat),
         (pattern: Mottle(size: 1.1), ramp: "ice_light", cover: 0.4),

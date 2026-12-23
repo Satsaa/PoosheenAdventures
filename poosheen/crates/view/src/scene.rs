@@ -12,9 +12,10 @@ use crate::guide::{Guide, Part, Parts};
 use crate::kiln::Kiln;
 use crate::rig::Rig;
 use crate::shade::{self, Caster, Memory, Shades, Spot};
+use crate::snow::Stander;
 use art::Palette;
 use content::mood::Origin;
-use content::{Content, Ref, Role};
+use content::{Content, Ref, Role, Snowy};
 use core_::{Area, Cell, Dir8, Form, Placed, Point, Rng, Tile, Tri, World};
 use pact::stage::{Act, Actor, Time};
 use std::collections::{BTreeSet, HashMap};
@@ -40,6 +41,10 @@ pub struct Body {
     /// How wide from its middle and how high it stands in the light of lamps, in pixels. What shines itself, or
     /// is only looked at, throws no shadow.
     pub casts: Option<(f32, f32)>,
+    /// Tiles from its middle that it keeps snow off the ground.
+    pub crown: f32,
+    /// See [`Sprite::snow`].
+    pub snow: f32,
 }
 
 /// What somebody is seen doing.
@@ -508,6 +513,45 @@ impl Scene {
             .map(|&i| &self.things[i as usize])
     }
 
+    /// What of the things in a box of tiles matters to snow. Whoever walks about does not.
+    pub fn standers(&self, from: Point, to: Point) -> Vec<Stander> {
+        let px = self.studio.art.px();
+        let wide = |p: Point| Point::new(p.x * px, p.y * px);
+        let (from, to) = (wide(from), wide(to));
+        let tiles = |v: i32| v as f32 / px as f32;
+        self.still(from, to)
+            .filter(|t| !t.roams && !t.gone)
+            .filter(|t| t.at.x >= from.x && t.at.x < to.x && t.at.y >= from.y && t.at.y < to.y)
+            .map(|t| {
+                // Flames are warm, and what else shines is not.
+                let fire = t.body.light.filter(|l| {
+                    let [r, b] = [l.color >> 16 & 255, l.color & 255];
+                    l.flicker > 0.1 && r > b + b / 3
+                });
+                Stander {
+                    at: (tiles(t.at.x), tiles(t.at.y + t.body.up)),
+                    level: (t.z - t.body.up).div_euclid(px) as i8,
+                    foot: t.body.casts.map_or(0.0, |c| c.0 / px as f32),
+                    crown: t.body.crown,
+                    warmth: fire.map_or(0.0, |l| l.reach * 0.35),
+                }
+            })
+            .filter(|s| s.foot + s.crown + s.warmth > 0.0)
+            .collect()
+    }
+
+    /// What the country at a tile does with snow.
+    pub fn snowy(&self, at: Point) -> Snowy {
+        let area = self.area();
+        let owner = || {
+            let owner = area.has(at).then(|| area.owner.get(area.index(at)))??;
+            let biome = area.regions.get(usize::from(owner[0]))?.biome;
+            let known = usize::from(biome) < self.content.biomes.len();
+            known.then(|| self.content.biomes[Ref::new(biome)].snow)
+        };
+        owner().unwrap_or_default()
+    }
+
     /// Things that may show in a box of pixels.
     pub fn sprites(&self, from: Point, to: Point, out: &mut Vec<Sprite>) {
         // Tall things show above their spot, wide ones beside it.
@@ -534,6 +578,7 @@ impl Scene {
             hold: t.hold,
             ahead: t.ahead,
             before: (t.idle != t.body.strip).then_some(t.idle),
+            snow: t.body.snow,
         }));
     }
 
