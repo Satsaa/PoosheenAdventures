@@ -73,10 +73,11 @@ fn wind(
     shape: &mut Shape,
     from: Point,
     to: Point,
-    (x, y, w, h): (i32, i32, i32, i32),
+    room: (i32, i32, i32, i32),
     style: &Hollow,
     rng: &mut Rng,
 ) {
+    let (x, y, w, h) = room;
     let wide =
         i32::from(style.ways.0) + rng.below(usize::from(style.ways.1 - style.ways.0) + 1) as i32;
     let far = (to.x - from.x).abs().max((to.y - from.y).abs());
@@ -96,18 +97,26 @@ fn wind(
             inside(along(from.x, to.x) + off(), x, w),
             inside(along(from.y, to.y) + off(), y, h),
         );
-        trail(shape, at, next, wide);
+        trail(shape, at, next, wide, room);
         at = next;
     }
-    trail(shape, at, to, wide);
+    trail(shape, at, to, wide, room);
 }
 
-/// A passage between two tiles, straight along sides and diagonals, `wide` tiles across.
-pub fn trail(shape: &mut Shape, from: Point, to: Point, wide: i32) {
+/// A passage between two tiles, straight along sides and diagonals, `wide` tiles across. It keeps within a box: beyond
+/// that lies the rock that parts rooms, which doors are set in.
+pub fn trail(
+    shape: &mut Shape,
+    from: Point,
+    to: Point,
+    wide: i32,
+    (x, y, w, h): (i32, i32, i32, i32),
+) {
     let mut at = from;
-    let r = wide / 2;
+    let wide = wide.min(w).min(h);
+    let inside = |v: i32, least: i32, long: i32| (v - wide / 2).clamp(least, least + long - wide);
     loop {
-        shape.octagon(at.x - r, at.y - r, wide, wide, 1);
+        shape.octagon(inside(at.x, x, w), inside(at.y, y, h), wide, wide, 1);
         if at == to {
             return;
         }

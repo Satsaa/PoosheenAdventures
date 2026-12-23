@@ -1,0 +1,3 @@
+// Warm stone gives off a little of the noon.
+(name: "Sparks of noon", from: Air, many: 0.14, life: 4, starts: (0, 1.2), moves: (0.04, 0, 0.35), varies: 0.8, strays: (0.12, 0.4),
+ colors: [0xc08030, 0xffe890, 0xffc050], glows: 0.9, place: Sky, brought: true)

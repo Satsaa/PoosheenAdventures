@@ -4,6 +4,8 @@
     tags: ["aloft", "stars", "magic"],
     ground: [("star_moss", 5), ("crystal", 1)],
     cliff: "star_moss",
+    tint: 0xdcd6ff,
+    air: [("fallen-light", 1)],
     dyes: [("stone", "midnight"), ("moss", "star_moss"), ("grass", "star_moss"), ("leaf", "violet")],
     shapes: (hilliness: 1.1, water: 1),
     weight: 0,

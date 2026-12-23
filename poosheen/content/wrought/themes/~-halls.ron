@@ -20,5 +20,6 @@
     dim: (0.5, 0.65),
     likes: [("light", 1.5), ("magic", 2)],
     foes: ["magic"],
+    moods: [("~-halls", 1)],
     words: ["$Called", "Whispering", "Learned", "Locked"],
 )

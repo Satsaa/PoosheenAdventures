@@ -3,7 +3,8 @@
     about: "The marks on its bark are eyes only from some sides.",
     tags: ["plant", "tree", "leafy"],
     models: [("birch", 1)],
-    strays: 0.2,
+    strays: 0.32,
+    litter: Some(("leaf_litter", 1.1)),
     solid: true,
     habitat: Some((warm: (0.05, 0.62), never: ["cold", "sand", "dry"])),
     company: [

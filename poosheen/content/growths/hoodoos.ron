@@ -3,8 +3,8 @@
     at: [],
     only: ["dry"],
     never: ["open", "steppe"],
-    thick: 0.2,
-    stands: (0.17, 7),
+    thick: 0.26,
+    stands: (0.26, 7),
     near: [(Way, 0.4)],
     of: [("hoodoo", 6), ("rock", 1.5), ("pebbles", 1)],
 )

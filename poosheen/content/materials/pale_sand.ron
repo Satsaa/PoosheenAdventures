@@ -1,0 +1,15 @@
+(
+    name: "Beach sand", ramp: "pale_sand", tags: ["sand", "soft", "wild"], puddles: 0, covers: 31, ragged: 0.16, bank: 0,
+    passes: ["wild"], bares: [("sand", 0.03), ("wet_sand", 0.012)],
+    ground: (layers: [
+        (pattern: Flat),
+        (pattern: Mottle(size: 1.3), ramp: "pale_sand_light", cover: 0.35),
+        (pattern: Ripples(size: 0.5), cover: 0.3),
+        (pattern: Pebbles(size: 0.2), ramp: "coral", cover: 0.006),
+        (pattern: Pebbles(size: 0.2), ramp: "white", cover: 0.01),
+    ]),
+    wall: (layers: [
+        (pattern: Crags(w: 0.8, h: 0.4), ramp: "pale_sand", relief: 0.1),
+        (pattern: Cracks(size: 0.8), cover: 0.16),
+    ]),
+)

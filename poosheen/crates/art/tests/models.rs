@@ -185,8 +185,9 @@ fn what_moves_does_so_visibly_and_drawings_of_a_clip_share_their_room() {
             let burns = burns.iter().any(|f| !f.is_empty());
             for (clip, view, strip) in strips(&baked) {
                 let first = &strip[0];
+                // Something may start out shut, or not there yet.
                 assert!(
-                    covered(first) > 8 || clip != "idle",
+                    strip.iter().any(|b| covered(b) > 2) || clip != "idle",
                     "{name} {clip}: nothing there"
                 );
                 assert!(

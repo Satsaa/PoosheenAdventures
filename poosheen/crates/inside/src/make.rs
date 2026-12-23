@@ -1000,8 +1000,12 @@ fn grow(
         let y0 = rects.iter().map(|r| r.1).min().unwrap_or(0);
         let x1 = rects.iter().map(|r| r.0 + r.2).max().unwrap_or(0);
         let y1 = rects.iter().map(|r| r.1 + r.3).max().unwrap_or(0);
-        let area: i32 = lot.cells.iter().map(|c| f.column(c.0) * f.row(c.1)).sum();
-        if area * 5 >= (x1 - x0) * (y1 - y0) * 3 {
+        // Where cells are missing from the box, others may live.
+        let across = |of: fn(&(i32, i32)) -> i32| {
+            let all: std::collections::BTreeSet<i32> = lot.cells.iter().map(of).collect();
+            all.len()
+        };
+        if lot.cells.len() == across(|c| c.0) * across(|c| c.1) {
             let all = (x0, y0, x1 - x0, y1 - y0);
             cave::hollow(shape, all, &anchors, &style, &mut rng);
         } else {
@@ -1009,6 +1013,7 @@ fn grow(
             let middle = |c: &(i32, i32)| {
                 Point::new(s.x[&c.0] + f.column(c.0) / 2, s.y[&c.1] + f.row(c.1) / 2)
             };
+            let rect = |c: &(i32, i32)| (s.x[&c.0], s.y[&c.1], f.column(c.0), f.row(c.1));
             for (i, c) in lot.cells.iter().enumerate() {
                 let own: Vec<Point> = anchors
                     .iter()
@@ -1021,12 +1026,17 @@ fn grow(
                     })
                     .copied()
                     .collect();
-                let r = (s.x[&c.0], s.y[&c.1], f.column(c.0), f.row(c.1));
+                let r = rect(c);
                 let own = [&own[..], &[middle(c)]].concat();
                 cave::hollow(shape, r, &own, &style, &mut rng);
                 for d in lot.cells.iter().skip(i + 1) {
                     if (c.0 - d.0).abs() + (c.1 - d.1).abs() == 1 {
-                        cave::trail(shape, middle(c), middle(d), 3 + rng.below(3) as i32);
+                        let wide = 3 + rng.below(3) as i32;
+                        let (a, b) = (rect(c), rect(d));
+                        let (x, y) = (a.0.min(b.0), a.1.min(b.1));
+                        let (x1, y1) = ((a.0 + a.2).max(b.0 + b.2), (a.1 + a.3).max(b.1 + b.3));
+                        let both = (x, y, x1 - x, y1 - y);
+                        cave::trail(shape, middle(c), middle(d), wide, both);
                     }
                 }
             }

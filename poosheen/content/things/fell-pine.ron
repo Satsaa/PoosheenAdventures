@@ -1,0 +1,13 @@
+(
+    name: "Fell pine",
+    about: "It bows to everybody. It is not politeness.",
+    tags: ["plant", "tree", "needled", "twisted"],
+    models: [("bowed-pine", 5), ("gaunt-pine", 1)],
+    strays: 0.32,
+    litter: Some(("needle_floor", 1.2)),
+    solid: true,
+    habitat: Some((warm: (0, 0.75), never: ["sand", "dry"])),
+    company: [
+        (of: [("tussock", 2), ("pebbles", 2), ("twigs", 1)], many: 0.8),
+    ],
+)

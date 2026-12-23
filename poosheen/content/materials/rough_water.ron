@@ -1,5 +1,5 @@
 (
-    name: "Rough water", ramp: "water", covers: 4, tags: ["water", "rough"], shine: 0.7,
+    name: "Rough water", ramp: "water", covers: 4, snow: 0.3, tags: ["water", "rough"], shine: 0.7,
     liquid: (speed: 1.6, swimmable: false, foam: "foam", darkens: 0.8),
     ground: (layers: [
         (pattern: Flat),

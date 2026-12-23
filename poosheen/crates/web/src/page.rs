@@ -208,6 +208,7 @@ impl Page {
             s.places = text.to_string();
             s.world = self.world.clone();
         });
+        crate::graph::keep(v);
         self.made += 1;
     }
 

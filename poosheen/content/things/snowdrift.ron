@@ -3,6 +3,6 @@
     about: "There was something here for the wind to lean on.",
     tags: ["snow"],
     models: [("snowdrift", 1)],
-    strays: 0.28,
+    strays: 0.5,
     habitat: Some((on: ["cold"])),
 )

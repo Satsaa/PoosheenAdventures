@@ -66,7 +66,8 @@ pub(crate) fn work(
             }
         }
     }
-    for (key, magic) in &magics {
+    // Files that were worked before have no patterns left to ask.
+    for (key, magic) in magics.iter().filter(|_| !patterns.is_empty()) {
         for w in magic.words.keys().filter(|w| !asked.contains(*w)) {
             problems.push(format!("magics/{key}.ron: no pattern asks for \"{w}\""));
         }

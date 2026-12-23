@@ -3,7 +3,7 @@
     about: "They grow at night, with a sound like small bells.",
     tags: ["ice", "cold"],
     models: [("ice-shards", 1)],
-    strays: 0.2,
+    strays: 0.32,
     solid: true,
     habitat: Some((on: ["cold", "stony"], warm: (0, 0.4))),
     company: [

@@ -1,5 +1,6 @@
 (
-    name: "Cloud down", ramp: "cloud", tags: ["aloft", "soft", "downy"], puddles: 0, covers: 66, ragged: 0.24,
+    name: "Cloud down", ramp: "cloud", tags: ["aloft", "soft", "downy", "wild"], puddles: 0, covers: 66, snow: 0, ragged: 0.24,
+    passes: ["wild"], bares: [("cloud_moss", 0.02)],
     ground: (layers: [
         (pattern: Flat, shade: 1),
         (pattern: Mottle(size: 1.2), cover: 0.45, shade: 1, stirs: 1),
