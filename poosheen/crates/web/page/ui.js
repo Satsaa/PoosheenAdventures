@@ -1,4 +1,4 @@
-import init, { start, act, state, places } from "./view.js";
+import init, { start, act, state, places, world } from "./view.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("world");
@@ -217,6 +217,8 @@ function drawCard(s) {
   card.querySelector("h2").textContent = c.name;
   card.querySelector("small").textContent = c.kind;
   card.querySelector("p").textContent = c.about;
+  $("read-picked").hidden = !c.entry;
+  $("read-picked").onclick = () => read(c.entry);
   $("follow-picked").hidden = !c.roams;
   press("follow-picked", s.following);
   list(card.querySelector("dl"), c.facts, ([what, that]) => {
@@ -233,6 +235,25 @@ function drawCard(s) {
     return li;
   });
 }
+
+// The book of everything is only fetched when somebody opens it.
+let book;
+let hire;
+let program;
+async function read(entry = "") {
+  book ??= import("./book.js").then((m) => m.make({
+    hire, program, world, wish,
+    made: () => made,
+    time: () => JSON.parse(last).time,
+  }));
+  try {
+    (await book).open(entry);
+  } catch (e) {
+    book = undefined;
+    console.error(e);
+  }
+}
+$("book-open").onclick = () => read();
 
 let last = "";
 function show(now) {
@@ -304,7 +325,7 @@ addEventListener("error", () => failed("The picture stopped. Load the page again
 // How workers are to be had: from their own files, or, in a frame that counts as nobody's, from a copy of them. Where
 // neither works there is no answer, and the page does everything by itself.
 async function workers() {
-  const files = ["worker.js", "bake.js"];
+  const files = ["worker.js", "bake.js", "book-worker.js"];
   const own = (name) => new Worker(new URL(name, import.meta.url), { type: "module" });
   const text = async (name) => (await fetch(new URL(name, import.meta.url))).text();
   const copies = async () => {
@@ -338,9 +359,10 @@ try {
   // Not every server says that this is a program, which streaming insists on.
   const file = await fetch(new URL("./view_bg.wasm", import.meta.url));
   if (!file.ok) throw new Error(`the program did not load (${file.status})`);
-  const program = await WebAssembly.compile(await file.arrayBuffer());
+  program = await WebAssembly.compile(await file.arrayBuffer());
   await init({ module_or_path: program });
-  start(canvas, program, await workers());
+  hire = await workers();
+  start(canvas, program, hire);
   canvas.focus();
   requestAnimationFrame(show);
 } catch (e) {

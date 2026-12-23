@@ -1,0 +1,529 @@
+// The encyclopedia: everything in the world that is shown. What it says and draws comes from the program (`Book`), in a
+// worker of its own where there may be one; nothing here knows any entry, and only the icons know kinds.
+
+const ROW = 56;
+const WIDE = matchMedia("(min-width: 800px)");
+const SVG = "http://www.w3.org/2000/svg";
+
+const ICONS = {
+  all: "M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z",
+  creature: "M6 19v-7a6 6 0 0 1 12 0v7l-3-2-3 2-3-2zM10 11h.01M14 11h.01",
+  boss: "M4 8l4 3 4-6 4 6 4-3-2 10H6zM6 21h12",
+  person: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20c1-4 4-5.5 7.5-5.5s6.5 1.5 7.5 5.5",
+  item: "M5 9h14l-1 11H6zM8.5 9a3.5 3.5 0 0 1 7 0",
+  plant: "M12 21v-9M12 12c0-4-3-6-7-6 0 4 3 6 7 6zM12 15c0-4 3-6 7-6 0 4-3 6-7 6z",
+  thing: "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8",
+  "puzzle-part": "M5 20h14M8 20v-4h8v4M12 16l4-10M16 6h.01",
+  barrier: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
+  "way-across": "M3 9c6 5 12 5 18 0M3 9v8M21 9v8M8 12v5M12 13v4M16 12v5M3 17h18",
+  mark: "M12 21c-4-5-6-8-6-11a6 6 0 0 1 12 0c0 3-2 6-6 11zM12 10h.01",
+  region: "M9 4L3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20",
+  biomes: "M3 19l6-10 4 6 2-3 6 7zM17 7h.01",
+  materials: "M4 6h16v12H4zM4 12h16M10 6v6M15 12v6",
+  shells: "M4 11l8-7 8 7M6 10v10h12V10M10 20v-6h4v6",
+  abilities: "M13 3L5 14h6l-1 7 8-11h-6z",
+  events: "M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10z",
+  quests: "M7 4h11v16H7a2 2 0 0 1 0-4h11M10 8h5M10 12h5",
+  twists: "M5 9h4a2.5 2.5 0 1 1 5 0h5v4a2.5 2.5 0 1 0 0 5v2H5z",
+  particles: "M7 4v6M4 7h6M16 9v8M12 13h8M7 16v4M5 18h4",
+  "": "M6 4h8l4 4v12H6zM14 4v4h4",
+  back: "M14 5l-7 7 7 7",
+  next: "M10 5l7 7-7 7",
+  close: "M6 6l12 12M18 6L6 18",
+  left: "M19 14c0-4-3-6-8-6H5M9 4L5 8l4 4",
+  right: "M5 14c0-4 3-6 8-6h6M15 4l4 4-4 4",
+  go: "M12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM12 2v5M12 17v5M2 12h5M17 12h5",
+};
+const icon = (name) => {
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(SVG, "path");
+  path.setAttribute("d", ICONS[name] ?? ICONS[""]);
+  svg.append(path);
+  return svg;
+};
+const make_ = (tag, set = {}, ...children) => {
+  const e = Object.assign(document.createElement(tag), set);
+  e.append(...children);
+  return e;
+};
+const button = (name, label, onclick) => {
+  const b = make_("button", { className: "icon", title: label, onclick }, icon(name));
+  b.setAttribute("aria-label", label);
+  return b;
+};
+
+// Asks the program. Questions are answered in turn.
+async function asker({ hire, program }) {
+  const worker = hire?.("book-worker.js");
+  if (!worker) {
+    const { Book } = await import("./view.js");
+    const book = new Book();
+    return async (what, ...of) => {
+      // The page gets a breath between two questions, as it has to do all by itself.
+      await new Promise((done) => setTimeout(done));
+      return book[what](...of) ?? null;
+    };
+  }
+  let n = 0;
+  const waits = new Map();
+  worker.onmessage = ({ data: [i, made, wrong] }) => {
+    const { done, fail } = waits.get(i);
+    waits.delete(i);
+    wrong ? fail(new Error(wrong)) : done(made);
+  };
+  worker.onerror = (e) => {
+    e.preventDefault();
+    for (const { fail } of waits.values()) fail(new Error(e.message));
+    waits.clear();
+  };
+  worker.postMessage(program);
+  return (what, ...of) => new Promise((done, fail) => {
+    waits.set(++n, { done, fail });
+    worker.postMessage([n, what, of]);
+  });
+}
+
+// A picture as the program sends it.
+function picture(bytes) {
+  if (!bytes) return null;
+  const [w, h, waiting] = new Uint32Array(bytes.buffer, bytes.byteOffset, 3);
+  const pixels = new Uint8ClampedArray(bytes.buffer, bytes.byteOffset + 12, w * h * 4);
+  return { w, h, waiting, data: new ImageData(pixels, w, h) };
+}
+// Shows it, every pixel of it as so many whole ones of the screen as fit.
+function paint(canvas, p, w, h, most = 99) {
+  const dots = devicePixelRatio || 1;
+  const times = Math.max(1, Math.min(most, Math.floor(Math.min(w * dots / p.w, h * dots / p.h))));
+  if (canvas.width !== p.w || canvas.height !== p.h) {
+    canvas.width = p.w;
+    canvas.height = p.h;
+  }
+  canvas.style.width = `${p.w * times / dots}px`;
+  canvas.style.height = `${p.h * times / dots}px`;
+  canvas.getContext("2d").putImageData(p.data, 0, 0);
+}
+
+export async function make(page) {
+  const style = make_("link", { rel: "stylesheet", href: new URL("./book.css", import.meta.url).href });
+  await new Promise((done) => {
+    style.onload = style.onerror = done;
+    document.head.append(style);
+  });
+
+  const search = make_("input", { type: "search", placeholder: "Search", autocomplete: "off", spellcheck: false });
+  search.setAttribute("aria-label", "Search");
+  const back = button("back", "Back", () => goBack());
+  const close = button("close", "Close", () => dialog.close());
+  const strip = make_("nav");
+  strip.setAttribute("aria-label", "Kinds");
+  const inner = make_("div");
+  const rows = make_("div", { className: "rows", tabIndex: 0 }, inner);
+  rows.setAttribute("role", "listbox");
+  rows.setAttribute("aria-label", "Entries");
+  const none = make_("p", { className: "none", hidden: true, textContent: "Nothing" });
+  const article = make_("article", { tabIndex: -1 });
+  const dialog = make_("dialog", { id: "book" },
+    make_("div", { className: "top" }, back, search, close), strip, rows, none, article);
+  dialog.setAttribute("aria-label", "Encyclopedia");
+  document.body.append(dialog);
+
+  const ask = await asker(page);
+
+  // What there is.
+  let kinds = [];
+  let titles = new Map();
+  let entries = [];
+  let kind = "";
+  let seen = [];
+  let active = 0;
+  let known = null;
+  let whole = Promise.resolve();
+  let trail = [];
+  let told = null;
+
+  const take = (more) => {
+    for (const e of more) {
+      e.find = `${e.name} ${titles.get(e.kind) ?? ""} ${e.tags}`.toLowerCase();
+      e.low = e.name.toLowerCase();
+    }
+    entries = entries.concat(more.filter((e) => e.name));
+    const place = new Map(kinds.map((k, i) => [k.key, i]));
+    entries.sort((a, b) => place.get(a.kind) - place.get(b.kind) || (a.low < b.low ? -1 : a.low > b.low ? 1 : 0));
+    drawKinds();
+    sift(true);
+  };
+  // Reads a world, if it is another than the last one.
+  async function load() {
+    const now = page.made();
+    if (known === now) return;
+    known = now;
+    entries = [];
+    thumbs.clear();
+    wanted.length = 0;
+    trail = [];
+    leave();
+    dialog.classList.add("busy");
+    await ask("open", page.world());
+    const first = JSON.parse(await ask("index", 0));
+    kinds = first.kinds;
+    titles = new Map(kinds.map((k) => [k.key, k.title]));
+    take(first.entries);
+    whole = (async () => {
+      for (let step = 1; known === now; step++) {
+        const more = await ask("index", step);
+        if (!more || known !== now) break;
+        take(JSON.parse(more).entries);
+      }
+      dialog.classList.remove("busy");
+    })();
+  }
+
+  // Kinds.
+  function drawKinds() {
+    const many = new Map();
+    for (const e of entries) many.set(e.kind, (many.get(e.kind) ?? 0) + 1);
+    const chip = (key, title, n) => {
+      const b = make_("button", {
+        title,
+        onclick: () => {
+          kind = key;
+          for (const c of strip.children) c.setAttribute("aria-pressed", c.dataset?.kind === key);
+          sift();
+          if (!WIDE.matches) leave();
+        },
+      }, icon(key || "all"), make_("span", { textContent: title }), make_("small", { textContent: n }));
+      b.dataset.kind = key;
+      b.setAttribute("aria-pressed", key === kind);
+      return b;
+    };
+    const there = kinds.filter((k) => many.has(k.key));
+    const chips = (main) => there.filter((k) => k.main === main).map((k) => chip(k.key, k.title, many.get(k.key)));
+    strip.replaceChildren(chip("", "All", entries.length), ...chips(true), make_("hr"), ...chips(false));
+  }
+
+  // The list. Only the rows in sight are there.
+  function sift(stay = false) {
+    const text = search.value.trim().toLowerCase();
+    const own = entries.filter((e) => !kind || e.kind === kind);
+    if (text.startsWith("#")) {
+      seen = own.filter((e) => ` ${e.tags} `.includes(` ${text.slice(1)} `));
+    } else if (text) {
+      const words = text.split(/\s+/);
+      seen = own.filter((e) => words.every((w) => e.find.includes(w)));
+      // Names that begin so, names that have it, and the rest.
+      const rank = (e) => (e.low.startsWith(text) ? 0 : e.low.includes(text) ? 1 : 2);
+      seen = seen.map((e) => [rank(e), e]).sort((a, b) => a[0] - b[0]).map((s) => s[1]);
+    } else {
+      seen = own;
+    }
+    inner.style.height = `${seen.length * ROW}px`;
+    none.hidden = seen.length > 0 || dialog.classList.contains("busy");
+    if (!stay) {
+      active = 0;
+      rows.scrollTop = 0;
+    }
+    drawRows();
+  }
+  const pool = new Map();
+  function drawRows() {
+    const from = Math.max(0, Math.floor(rows.scrollTop / ROW) - 3);
+    const to = Math.min(seen.length, Math.ceil((rows.scrollTop + rows.clientHeight) / ROW) + 3);
+    const keep = new Set();
+    for (let i = from; i < to; i++) {
+      const e = seen[i];
+      keep.add(e.id);
+      let row = pool.get(e.id);
+      if (!row) {
+        row = make_("div", { id: `b-${e.id}`, onclick: () => open(e.id) },
+          make_("i", {}, make_("canvas")),
+          make_("span", {}, make_("b", { textContent: e.name }), make_("small", { textContent: titles.get(e.kind) })),
+          make_("small", { textContent: e.count ?? "" }));
+        row.setAttribute("role", "option");
+        pool.set(e.id, row);
+        inner.append(row);
+        thumb(e.id, row);
+      }
+      row.style.translate = `0 ${i * ROW}px`;
+      row.classList.toggle("active", i === active);
+      row.setAttribute("aria-selected", e.id === told?.id);
+      row.setAttribute("aria-setsize", seen.length);
+      row.setAttribute("aria-posinset", i + 1);
+    }
+    for (const [id, row] of pool) {
+      if (!keep.has(id)) {
+        row.remove();
+        pool.delete(id);
+      }
+    }
+    if (seen[active]) rows.setAttribute("aria-activedescendant", `b-${seen[active].id}`);
+  }
+  let due = false;
+  rows.onscroll = () => {
+    if (due) return;
+    due = true;
+    requestAnimationFrame(() => { due = false; drawRows(); });
+  };
+  new ResizeObserver(() => drawRows()).observe(rows);
+
+  // Small pictures, one at a time, what came into view last first. Those that left it again are not made.
+  const thumbs = new Map();
+  const wanted = [];
+  let making = false;
+  function thumb(id, row) {
+    if (thumbs.has(id)) {
+      const p = thumbs.get(id);
+      if (p) paint(row.querySelector("canvas"), p, 48, 48, 3 * (devicePixelRatio || 1));
+    } else {
+      wanted.push(id);
+      drawThumbs();
+    }
+  }
+  async function drawThumbs() {
+    if (making) return;
+    making = true;
+    while (wanted.length && dialog.open) {
+      const id = wanted.pop();
+      if (!pool.has(id) || thumbs.has(id)) continue;
+      const now = known;
+      const p = picture(await ask("thumb", id).catch(() => null));
+      if (now !== known) continue;
+      thumbs.set(id, p);
+      const row = pool.get(id);
+      if (row) thumb(id, row);
+    }
+    making = false;
+  }
+
+  // A page.
+  let run = 0;
+  let show = null;
+  function leave() {
+    run++;
+    show = null;
+    told = null;
+    dialog.classList.remove("reading");
+    article.replaceChildren();
+    back.hidden = true;
+  }
+  function goBack() {
+    trail.pop();
+    const to = trail.pop();
+    if (to) open(to);
+    else {
+      leave();
+      drawRows();
+      rows.focus();
+    }
+  }
+  async function open(id) {
+    const mine = ++run;
+    let text = await ask("entry", id, page.time());
+    if (!text) {
+      // Somebody who is not known of yet.
+      await whole;
+      text = await ask("entry", id, page.time());
+    }
+    if (mine !== run) return;
+    if (!text) return;
+    told = JSON.parse(text);
+    if (trail.at(-1) !== told.id) trail.push(told.id);
+    back.hidden = WIDE.matches && trail.length < 2;
+    dialog.classList.add("reading");
+    const at = seen.findIndex((e) => e.id === told.id);
+    if (at >= 0) active = at;
+    drawRows();
+    drawPage(told);
+    look({ variant: 0, clip: "", view: 4 });
+  }
+
+  const link = ([text, to]) => {
+    if (to.startsWith("0x")) {
+      const s = make_("i", { className: "color" });
+      s.style.background = `#${to.slice(2)}`;
+      return s;
+    }
+    if (!to) return make_("span", { textContent: text });
+    const act = to.startsWith("#") ? () => { search.value = to; kind = ""; drawKinds(); sift(); if (!WIDE.matches) leave(); } : () => open(to);
+    return make_("button", { className: to.startsWith("#") ? "link tag" : "link", textContent: text, onclick: act });
+  };
+  let stage;
+  let looks;
+  function drawPage(t) {
+    stage = make_("canvas");
+    looks = make_("div", { className: "looks" });
+    const facts = make_("dl");
+    for (const [what, values] of t.facts) {
+      const dd = make_("dd");
+      values.forEach((v, i) => {
+        if (i) dd.append(values.every((x) => x.length === 1 && x[0][1].startsWith("0x")) ? "" : ", ");
+        v.forEach((bit, k) => dd.append(k ? " " : "", link(bit)));
+      });
+      facts.append(make_("div", {}, make_("dt", { textContent: what }), dd));
+    }
+    const groups = t.groups.map((g) => {
+      const all = make_("p", { className: "links" }, ...g.of.map(([id, name]) => link([name, id])));
+      if (g.all > g.of.length) all.append(make_("small", { textContent: `+${g.all - g.of.length}` }));
+      return make_("section", {}, make_("h3", {}, g.title, make_("small", { textContent: g.all })), all);
+    });
+    const places = make_("div", { className: "go" });
+    if (t.count !== null) places.append(make_("span", { textContent: `${t.count.toLocaleString("en")} ${t.unit || "in this world"}` }));
+    if (t.spots.length || t.event) {
+      let at = goes.get(t.id) ?? 0;
+      const b = make_("button", { title: "Go there", onclick: () => {
+        goes.set(t.id, at + 1);
+        if (t.event) page.wish("event", t.event);
+        else page.wish("goto", t.spots[at % t.spots.length].join(","));
+        dialog.close();
+      } }, icon("go"), t.event ? "Go to the next" : t.spots.length > 1 ? `Go to ${at % t.spots.length + 1} of ${t.spots.length}` : "Go there");
+      places.append(b);
+    }
+    const said = t.says.map((s) => make_("li", { textContent: `“${s}”` }));
+    article.replaceChildren(
+      make_("div", { className: "stage" }, stage), looks,
+      make_("h2", {}, t.name, make_("small", { textContent: t.title })),
+      make_("p", { textContent: t.about }), places, facts, make_("ul", {}, ...said), ...groups);
+    article.scrollTop = 0;
+  }
+  // How often one went to each, so that the next time leads to another.
+  const goes = new Map();
+
+  // The stage. `look` asks for something to be on it; then picture follows picture, never one before the last is there.
+  async function look(how) {
+    const mine = run;
+    const id = told.id;
+    const got = await ask("show", id, how.variant, how.clip, how.view);
+    if (mine !== run) return;
+    article.querySelector(".stage").hidden = !got;
+    looks.hidden = !got;
+    if (!got) {
+      show = null;
+      return;
+    }
+    const fresh = !show || show.id !== id;
+    show = { ...JSON.parse(got), id, view: how.view, since: performance.now() };
+    if (fresh) article.querySelector(".stage").classList.remove("there");
+    drawLooks();
+    if (!playing) play();
+  }
+  const turn = (by) => show && show.views > 1 && look({ ...show, view: (show.view + by + 8) % 8 });
+  const other = (by) => show && show.variants.length > 1
+    && look({ ...show, variant: (show.variant + by + show.variants.length) % show.variants.length });
+  function drawLooks() {
+    const s = show;
+    const parts = [];
+    if (s.views > 1) {
+      parts.push(make_("div", {}, button("left", "Turn left", () => turn(1)), button("right", "Turn right", () => turn(-1))));
+    }
+    if (s.variants.length > 1) {
+      const name = s.variants[s.variant];
+      parts.push(make_("div", {}, button("back", "The one before", () => other(-1)),
+        make_("span", { textContent: `${name ? `${name} ` : ""}${s.variant + 1}/${s.variants.length}` }),
+        button("next", "The next one", () => other(1))));
+    }
+    if (s.clips.length > 1) {
+      const all = s.clips.map((c, i) => {
+        const b = make_("button", { textContent: s.titles[i], onclick: () => look({ ...show, clip: c }) });
+        b.setAttribute("aria-pressed", c === s.clip);
+        return b;
+      });
+      const clips = make_("div", { className: "clips" }, ...all);
+      const before = looks.querySelector(".clips")?.scrollLeft ?? 0;
+      parts.push(clips);
+      looks.replaceChildren(...parts);
+      clips.scrollLeft = before;
+      return;
+    }
+    looks.replaceChildren(...parts);
+  }
+  let playing = false;
+  async function play() {
+    playing = true;
+    let before = 0;
+    while (show && dialog.open) {
+      const now = await new Promise(requestAnimationFrame);
+      if (now - before < 60) continue;
+      before = now;
+      const s = show;
+      const p = picture(await ask("frame", (now - s.since) / 1000, 30).catch(() => null));
+      if (!p || s !== show) continue;
+      const box = stage.parentElement;
+      paint(stage, p, box.clientWidth, box.clientHeight, 8 * (devicePixelRatio || 1));
+      box.classList.add("there");
+      if (p.waiting) s.since = Math.min(s.since, performance.now());
+    }
+    playing = false;
+  }
+
+  // Keys.
+  const move = (by) => {
+    if (!seen.length) return;
+    active = Math.max(0, Math.min(seen.length - 1, active + by));
+    const top = active * ROW;
+    if (top < rows.scrollTop) rows.scrollTop = top;
+    if (top + ROW > rows.scrollTop + rows.clientHeight) rows.scrollTop = top + ROW - rows.clientHeight;
+    drawRows();
+  };
+  dialog.onkeydown = (e) => {
+    // The world has keys of its own.
+    e.stopPropagation();
+    const typing = e.target === search;
+    const listing = typing || e.target === rows;
+    const page_ = Math.max(1, Math.floor(rows.clientHeight / ROW) - 1);
+    const steps = { ArrowDown: 1, ArrowUp: -1, PageDown: page_, PageUp: -page_ };
+    if (!typing && (e.key === "/" || (e.key === "f" && (e.ctrlKey || e.metaKey)))) {
+      if (!WIDE.matches) leave();
+      search.focus();
+      search.select();
+    } else if (listing && e.key in steps) {
+      move(steps[e.key]);
+    } else if (e.target === rows && (e.key === "Home" || e.key === "End")) {
+      move(e.key === "Home" ? -seen.length : seen.length);
+    } else if (listing && e.key === "Enter") {
+      if (seen[active]) open(seen[active].id).then(() => !typing && article.focus());
+    } else if (!typing && e.key === "Backspace") {
+      if (told) goBack();
+    } else if (!typing && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      turn(e.key === "ArrowLeft" ? 1 : -1);
+    } else {
+      return;
+    }
+    e.preventDefault();
+  };
+  dialog.oncancel = (e) => {
+    if (told && !WIDE.matches) {
+      e.preventDefault();
+      goBack();
+    } else if (search.value) {
+      e.preventDefault();
+      search.value = "";
+      sift();
+    }
+  };
+  dialog.onclick = (e) => {
+    if (e.target === dialog) dialog.close();
+  };
+  search.oninput = () => {
+    if (!WIDE.matches) leave();
+    sift();
+  };
+  WIDE.onchange = () => { back.hidden = !told || (WIDE.matches && trail.length < 2); drawRows(); };
+
+  return {
+    async open(entry) {
+      if (!dialog.open) dialog.showModal();
+      if (WIDE.matches) search.focus();
+      else rows.focus();
+      await load();
+      if (entry) {
+        trail = [];
+        await open(entry);
+      } else if (told && !playing) {
+        play();
+      }
+      drawRows();
+      drawThumbs();
+    },
+  };
+}

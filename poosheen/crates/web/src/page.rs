@@ -2,12 +2,13 @@
 
 use crate::wire::{self, Job, Made};
 use content::Content;
+use core_::Point;
 use js_sys::{Array, Uint8Array};
 use pa_view::about::Card;
 use pa_view::app::{self, Host};
 use pa_view::{
     Asked, Clip, Fetch, Found, Lettering, Maker, Oven, Settings, Side, Sort, Strip, StripId,
-    Switch, Took, Viewer, Worlds, ZOOMS,
+    Switch, Took, Viewer, Who, Worlds, ZOOMS,
 };
 use serde::Serialize;
 use std::cell::RefCell;
@@ -46,6 +47,7 @@ struct Shared {
     wishes: Vec<(String, String)>,
     state: String,
     places: String,
+    world: Rc<Vec<u8>>,
 }
 
 thread_local! {
@@ -60,6 +62,8 @@ struct State<'a> {
     zoom: usize,
     zooms: usize,
     hour: f32,
+    /// Hours since the world began.
+    time: f64,
     date: Option<String>,
     playing: bool,
     lamps: bool,
@@ -161,7 +165,9 @@ impl Page {
             return;
         }
         self.alone = None;
-        v.made(self.maker.make(seed, &|_, _| true));
+        let found = self.maker.make(seed, &|_, _| true);
+        self.world = Rc::new(found.as_ref().map_or_else(Vec::new, wire::write));
+        v.made(found);
         self.tell(v);
     }
 
@@ -174,7 +180,10 @@ impl Page {
             .collect();
         let sorts = Sort::ALL.map(Sort::name);
         let text = serde_json::json!({ "marks": marks, "sorts": sorts, "lands": v.lands() });
-        SHARED.with_borrow_mut(|s| s.places = text.to_string());
+        SHARED.with_borrow_mut(|s| {
+            s.places = text.to_string();
+            s.world = self.world.clone();
+        });
         self.made += 1;
     }
 
@@ -433,6 +442,20 @@ fn grant(v: &mut Viewer, what: &str, value: &str) {
                 v.visit(i);
             }
         }
+        "goto" => {
+            // Area, east, south, and who is there, as the book gives them.
+            let mut of = value.split(',');
+            let mut next = || of.next().unwrap_or_default();
+            let (area, x, y, who) = (next().parse(), next().parse(), next().parse(), next());
+            let who = match who.split_at_checked(1) {
+                Some(("t", n)) => n.parse().ok().map(Who::Thing),
+                Some(("a", n)) => n.parse().ok().map(Who::Actor),
+                _ => None,
+            };
+            if let (Ok(area), Ok(x), Ok(y)) = (area, x, y) {
+                v.visit_at((area, Point::new(x, y)), who);
+            }
+        }
         "follow" => {
             if v.following().is_some() {
                 v.follow(None);
@@ -547,6 +570,7 @@ impl Host for Page {
             zoom: s.zoom,
             zooms: ZOOMS.len(),
             hour: s.hour,
+            time: v.time(),
             date: v.date(),
             playing: s.playing,
             lamps: s.lamps,
@@ -649,6 +673,12 @@ pub fn state() -> String {
 #[wasm_bindgen]
 pub fn places() -> String {
     SHARED.with_borrow(|s| s.places.clone())
+}
+
+/// The world that is shown, as the book reads it.
+#[wasm_bindgen]
+pub fn world() -> Vec<u8> {
+    SHARED.with_borrow(|s| s.world.to_vec())
 }
 
 /// Makes a world, in a worker. `say` hears what is being done.

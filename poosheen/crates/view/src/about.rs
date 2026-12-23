@@ -33,6 +33,8 @@ pub struct Card {
     pub says: Vec<String>,
     /// Whether it gets about, so that one may want to follow it.
     pub roams: bool,
+    /// Its page in the [book](crate::book).
+    pub entry: String,
 }
 
 /// Which pixels of the drawings of a strip are there.
@@ -143,7 +145,7 @@ pub struct Telling<'a> {
     pub time: Time,
 }
 
-fn capital(s: &str) -> String {
+pub(crate) fn capital(s: &str) -> String {
     let mut c = s.chars();
     c.next()
         .map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
@@ -158,6 +160,89 @@ fn listed(all: &[String], last: &str) -> String {
     }
 }
 
+/// What there is to tell of a creature, wherever it is.
+pub fn of_creature(c: &life::Creature, content: &Content) -> Card {
+    let kind = match c.rank {
+        Role::Hero => "Hero",
+        Role::Folk => "Villager",
+        Role::Critter => "Animal",
+        Role::Enemy => "Enemy",
+        Role::Miniboss => "Miniboss",
+        Role::Boss => "Boss",
+    };
+    let hostile = matches!(c.rank, Role::Enemy | Role::Miniboss | Role::Boss);
+    let mut facts = Vec::new();
+    if c.rank != Role::Folk {
+        let temper = match c.temper {
+            Temper::Timid => "Runs away",
+            Temper::Calm => "Minds its own business until it is hit",
+            Temper::Curious => "Comes to look",
+            Temper::Watchful => "Attacks whoever comes too near",
+            Temper::Lurking => "Waits unseen for whoever comes near",
+            Temper::Fierce => "Hunts whatever it notices",
+        };
+        facts.push(("Behavior", temper.to_owned()));
+    }
+    if hostile {
+        let strikes: Vec<String> = c
+            .strikes
+            .iter()
+            .map(|s| {
+                let how = match s.hits {
+                    Strikes::Reach { .. } => "up close",
+                    Strikes::Lunge { .. } => "a leap",
+                    Strikes::Charge { .. } => "a charge",
+                    Strikes::Ring { .. } => "all around",
+                    Strikes::Shot { .. } => "from afar",
+                    _ => return s.name.clone(),
+                };
+                format!("{} ({how})", s.name)
+            })
+            .collect();
+        facts.push(("Attacks", strikes.join(", ")));
+        let helps: Vec<String> = c
+            .weakness
+            .to
+            .iter()
+            .map(|a| content.abilities[*a].name.to_lowercase())
+            .collect();
+        facts.push(("Weakness", c.weakness.about.clone()));
+        facts.push(("What helps", capital(&listed(&helps, "or"))));
+        facts.push(("Hearts", format!("{}", f32::from(c.hearts) / 4.0)));
+    }
+    if let Some(s) = &c.stage {
+        facts.push(("The fight", s.about.clone()));
+    }
+    Card {
+        name: c.name.clone(),
+        kind: kind.into(),
+        about: c.about.clone(),
+        facts,
+        says: c.says.iter().take(1).cloned().collect(),
+        roams: true,
+        ..Card::default()
+    }
+}
+
+/// What sort of thing it is, by the parts it has. Nothing for what simply stands about.
+pub fn sort_of(t: &content::Thing) -> &'static str {
+    if t.item.is_some() {
+        "Item"
+    } else if t.gate.is_some() {
+        "Barrier"
+    } else if t.mechanism.is_some() {
+        "Puzzle part"
+    } else if matches!(t.stands, Stands::Across | Stands::Up) {
+        "Way across"
+    } else if t.habitat.is_some() {
+        "Plant"
+    } else if t.actor.is_some() {
+        "Somebody"
+    } else {
+        ""
+    }
+}
+
 impl Telling<'_> {
     fn here(&self) -> &Area {
         &self.world.areas[self.area]
@@ -165,7 +250,7 @@ impl Telling<'_> {
 
     pub fn card(&self, hit: Hit, who: Option<(u16, u64)>) -> Card {
         let mut card = match (hit, who) {
-            (Hit::Who(w), Some((thing, seed))) => self.who(w, thing, seed),
+            (Hit::Who(w), Some((thing, _))) => self.who(w, thing),
             (Hit::Way(_, to), _) => self.way(to),
             (Hit::Building(i), _) => self.building(i),
             (Hit::Ground(p), _) => self.ground(p),
@@ -175,7 +260,7 @@ impl Telling<'_> {
         card
     }
 
-    fn who(&self, who: Who, thing: u16, seed: u64) -> Card {
+    fn who(&self, who: Who, thing: u16) -> Card {
         if let (Who::Actor(id), Some(stage)) = (who, self.stage)
             && let Some(p) = stage.person(id, self.time)
         {
@@ -186,105 +271,31 @@ impl Telling<'_> {
                 facts: vec![("Now", capital(&p.does)), ("At", capital(&p.at))],
                 says: p.says,
                 roams: true,
+                entry: format!("person/{id}"),
             };
         }
         if let Some(i) = self.content.grown_of(thing) {
-            return self.creature(i, seed);
+            let grown = self.world.grown.get(i);
+            let creature = grown.and_then(|g| life::creature(g, self.content));
+            return Card {
+                entry: format!("creature/{i}"),
+                ..creature.map_or_else(Card::default, |c| of_creature(&c, self.content))
+            };
         }
         if usize::from(thing) >= self.content.things.len() {
             let span = usize::from(thing) - self.content.things.len();
             let name = self.content.spans.iter().nth(span).map(|s| s.1);
             return Card {
                 name: capital(&name.unwrap_or_default().replace(['-', '_'], " ")),
+                entry: format!("spans/{}", name.unwrap_or_default()),
                 ..Card::default()
             };
         }
         self.thing(Ref::new(thing))
     }
 
-    fn creature(&self, i: usize, _seed: u64) -> Card {
-        let found = self.world.grown.get(i);
-        let Some(c) = found.and_then(|g| life::creature(g, self.content)) else {
-            return Card::default();
-        };
-        let kind = match c.rank {
-            Role::Hero => "Hero",
-            Role::Folk => "Villager",
-            Role::Critter => "Animal",
-            Role::Enemy => "Enemy",
-            Role::Miniboss => "Miniboss",
-            Role::Boss => "Boss",
-        };
-        let hostile = matches!(c.rank, Role::Enemy | Role::Miniboss | Role::Boss);
-        let mut facts = Vec::new();
-        if c.rank != Role::Folk {
-            let temper = match c.temper {
-                Temper::Timid => "Runs away",
-                Temper::Calm => "Minds its own business until it is hit",
-                Temper::Curious => "Comes to look",
-                Temper::Watchful => "Attacks whoever comes too near",
-                Temper::Lurking => "Waits unseen for whoever comes near",
-                Temper::Fierce => "Hunts whatever it notices",
-            };
-            facts.push(("Behavior", temper.to_owned()));
-        }
-        if hostile {
-            let strikes: Vec<String> = c
-                .strikes
-                .iter()
-                .map(|s| {
-                    let how = match s.hits {
-                        Strikes::Reach { .. } => "up close",
-                        Strikes::Lunge { .. } => "a leap",
-                        Strikes::Charge { .. } => "a charge",
-                        Strikes::Ring { .. } => "all around",
-                        Strikes::Shot { .. } => "from afar",
-                        _ => return s.name.clone(),
-                    };
-                    format!("{} ({how})", s.name)
-                })
-                .collect();
-            facts.push(("Attacks", strikes.join(", ")));
-            let helps: Vec<String> = c
-                .weakness
-                .to
-                .iter()
-                .map(|a| self.content.abilities[*a].name.to_lowercase())
-                .collect();
-            facts.push(("Weakness", c.weakness.about.clone()));
-            facts.push(("What helps", capital(&listed(&helps, "or"))));
-            facts.push(("Hearts", format!("{}", f32::from(c.hearts) / 4.0)));
-        }
-        if let Some(s) = &c.stage {
-            facts.push(("The fight", s.about.clone()));
-        }
-        Card {
-            name: c.name,
-            kind: kind.into(),
-            about: c.about,
-            facts,
-            says: c.says.into_iter().take(1).collect(),
-            roams: true,
-        }
-    }
-
     fn thing(&self, r: Ref<content::Thing>) -> Card {
         let t = &self.content.things[r];
-        let kind = if t.item.is_some() {
-            "Item"
-        } else if t.gate.is_some() {
-            "Barrier"
-        } else if t.mechanism.is_some() {
-            "Puzzle part"
-        } else if matches!(t.stands, Stands::Across | Stands::Up) {
-            "Way across"
-        } else if t.habitat.is_some() {
-            "Plant"
-        } else if t.actor.is_some() {
-            "Somebody"
-        } else {
-            ""
-        };
         let mut facts = Vec::new();
         if let Some(g) = &t.gate {
             facts.push(("Needs", capital(&self.need(&g.needs))));
@@ -305,9 +316,10 @@ impl Telling<'_> {
         }
         Card {
             name: t.name.clone(),
-            kind: kind.into(),
+            kind: sort_of(t).into(),
             about: t.about.clone(),
             facts,
+            entry: format!("things/{}", self.content.things.name(r)),
             ..Card::default()
         }
     }
@@ -331,11 +343,11 @@ impl Telling<'_> {
 
     fn way(&self, (area, at): (u32, Point)) -> Card {
         let to = &self.world.areas[area as usize];
-        let mark = self
-            .guide
-            .marks
-            .iter()
-            .find(|m| area != 0 && m.at.0 == area && m.door.is_some());
+        let marks = self.guide.marks.iter();
+        let found = marks
+            .enumerate()
+            .find(|(_, m)| area != 0 && m.at.0 == area && m.door.is_some());
+        let mark = found.map(|f| f.1);
         let place = place(to, at);
         let name = mark.map_or(&to.name, |m| &m.name).clone();
         Card {
@@ -347,20 +359,17 @@ impl Telling<'_> {
                 .into_iter()
                 .collect(),
             name,
+            entry: found.map_or_else(String::new, |f| format!("mark/{}", f.0)),
             ..Card::default()
         }
     }
 
     fn building(&self, i: usize) -> Card {
         let b = &self.here().buildings[i];
-        let name = self
-            .content
-            .shells
-            .iter()
-            .nth(usize::from(b.shell))
-            .map(|s| s.2.name.clone());
+        let shell = self.content.shells.iter().nth(usize::from(b.shell));
         Card {
-            name: name.unwrap_or_default(),
+            name: shell.map(|s| s.2.name.clone()).unwrap_or_default(),
+            entry: shell.map_or_else(String::new, |s| format!("shells/{}", s.1)),
             kind: "Building".into(),
             facts: vec![
                 ("Floors", b.floors.max(1).to_string()),
@@ -375,13 +384,7 @@ impl Telling<'_> {
         let Some(c) = here.tile(p).map(|t| t.cells[2]) else {
             return Card::default();
         };
-        let name = self
-            .content
-            .materials
-            .iter()
-            .nth(usize::from(c.material))
-            .map(|m| m.2.name.clone())
-            .unwrap_or_default();
+        let material = self.content.materials.iter().nth(usize::from(c.material));
         let mut facts = Vec::new();
         let kind = match c.form {
             Form::Void => return Card::default(),
@@ -398,7 +401,8 @@ impl Telling<'_> {
         };
         facts.push(("Where", place(here, p)));
         Card {
-            name,
+            name: material.map(|m| m.2.name.clone()).unwrap_or_default(),
+            entry: material.map_or_else(String::new, |m| format!("materials/{}", m.1)),
             kind: kind.into(),
             facts,
             ..Card::default()
