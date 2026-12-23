@@ -155,10 +155,8 @@ impl Studio {
             "things" => self.of_thing(&c.things[Ref::new(index)]),
             "models" => {
                 let r = Ref::new(index);
-                let m = joined(&c.models[r]);
-                m.into_iter()
-                    .map(|(n, m)| (name(n), Source::model(m)))
-                    .collect()
+                let all = c.models[r].family().flat_map(joined);
+                all.map(|(n, m)| (name(n), Source::model(m))).collect()
             }
             "breeds" => {
                 let breed = &c.breeds[Ref::new(index)];
@@ -199,20 +197,22 @@ impl Studio {
             .iter()
             .map(|m| m.0)
             .chain(t.beam.filter(|_| t.models.is_empty()));
+        let several = t.models.len() > 1;
         let mut out = Vec::new();
         for r in models {
-            for (how, m) in joined(&self.content.models[r]) {
+            // All its file makes, in all ways it stands.
+            for (how, m) in self.content.models[r].family().flat_map(joined) {
                 let source = Source::Model {
                     model: Arc::new(m),
                     light: t.light,
                     tags: t.tags.iter().map(|t| t.0.clone()).collect(),
                 };
-                out.push((how.to_owned(), source));
-            }
-        }
-        if out.len() > 1 && out.iter().all(|o| o.0.is_empty()) {
-            for (o, m) in out.iter_mut().zip(&t.models) {
-                o.0 = super::words::plain(self.content.models.name(m.0));
+                let name = if how.is_empty() && several {
+                    super::words::plain(self.content.models.name(r))
+                } else {
+                    how.to_owned()
+                };
+                out.push((name, source));
             }
         }
         out
