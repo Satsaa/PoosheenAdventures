@@ -311,7 +311,7 @@ impl House<'_> {
             let c = cover_of(stock.material(material));
             let at = self.lie(k, x, y);
             material = self
-                .mended(at.v / (c.h * p), at.u / (c.w * p), &c)
+                .mended(stock, at.v / (c.h * p), at.u / (c.w * p), &c)
                 .unwrap_or(material);
         }
         let c = cover_of(stock.material(material));

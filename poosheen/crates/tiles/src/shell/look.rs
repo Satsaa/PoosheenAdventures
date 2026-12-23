@@ -1,11 +1,12 @@
 //! What a building's surfaces show: courses, beams, windows, doors, shingles.
 
+use super::cover::cover_of;
 use super::form::{S, SE, SIDES, SW};
 use super::{Hit, House, Kind, Pane, WindowLight, index, pick};
 use crate::bake::{FLAT, Frame, Stock, facing};
 use crate::noise::{hash, noise, unit};
 use crate::paint::{Ink, MIDDLE, Spot, look};
-use content::{Head, RoofForm, Shell};
+use content::{CoverForm, Head, RoofForm, Shell};
 use core_::{Building, Dir8, Point};
 
 /// What a family and a building chose where their shell leaves a choice.
@@ -888,13 +889,24 @@ impl House<'_> {
         (ink, frame, material)
     }
 
-    /// What a piece of the roof was mended with, or what grows there. By courses and pieces, not by the pixel.
-    pub fn mended(&self, course: f32, piece: f32, c: &content::Cover) -> Option<u16> {
+    /// What a piece of the roof was mended with, by whole pieces, or what grows there, which knows nothing of them.
+    pub fn mended(
+        &self,
+        stock: &Stock,
+        course: f32,
+        piece: f32,
+        c: &content::Cover,
+    ) -> Option<u16> {
         let v = course.floor();
         let u = (piece + 0.5 * v.rem_euclid(2.0)).floor();
         let mut dice = 0x3e4d;
         self.shell.roof.patches.iter().find_map(|(m, share)| {
             dice += 1;
+            if cover_of(stock.material(m.index)).form == CoverForm::Turf {
+                let at = |size, dice| noise(piece * c.w, course * c.h, size, [64.0; 2], dice);
+                let n = at(0.8, self.b.seed ^ dice) + 0.3 * at(0.12, self.b.seed ^ dice ^ 0x55);
+                return (n > 1.0 - 0.9 * share).then_some(m.index);
+            }
             let n = noise(u * c.w, v * c.h, 0.7, [64.0; 2], self.b.seed ^ dice);
             // Single ones come off at its edge.
             let frayed = 0.24 * unit(hash(u as i32, v as i32, self.b.seed ^ dice), 1);
@@ -906,31 +918,30 @@ impl House<'_> {
     fn climber(&self, fx: f32, z: f32) -> Option<Ink> {
         let green = self.choice.climber?;
         let p = self.px;
+        // Leaves of three pixels, each row set off against the next, so that they make no stripes.
+        let leaf = |x: f32, z: f32| {
+            let col = (x / 3.0).floor();
+            let up = z + 3.0 * unit(hash(col as i32, 5, self.b.seed), 1);
+            let row = (up / 3.0).floor();
+            (
+                hash(col as i32, row as i32, self.b.seed),
+                x - col * 3.0,
+                up - row * 3.0,
+            )
+        };
         let here = |x: f32, z: f32| {
             let n = noise(x / p, z / (2.0 * p), 0.9, [64.0; 2], self.b.seed ^ 0x1f7);
-            let leaf = unit(
-                hash(
-                    (x / 3.0).floor() as i32,
-                    (z / 3.0).floor() as i32,
-                    self.b.seed,
-                ),
-                2,
-            );
-            n + 0.18 * leaf > 0.5 + 0.16 * z / p
+            n + 0.18 * unit(leaf(x, z).0, 2) > 0.5 + 0.16 * z / p
         };
         if !here(fx, z) {
             return None;
         }
-        // Each leaf is lit from above and dark below, where the next one begins.
-        let leaf = hash(
-            (fx / 3.0).floor() as i32,
-            (z / 3.0).floor() as i32,
-            self.b.seed,
-        );
-        let tone = 1.5 * (unit(leaf, 3) - 0.5);
-        let step = if !here(fx, z - 1.0) || !here(fx + 1.0, z) {
+        // Each is lit from above and the left, and dark where the next one begins.
+        let (own, x, up) = leaf(fx, z);
+        let tone = 2.0 * (unit(own, 3) - 0.5);
+        let step = if !here(fx, z - 1.0) || !here(fx + 1.0, z) || up < 1.0 && x > 1.0 {
             MIDDLE - 2.0
-        } else if (z as i32).rem_euclid(3) == 2 {
+        } else if up >= 2.0 && x < 2.0 {
             MIDDLE + 1.0 + tone
         } else {
             MIDDLE - 0.5 + tone
