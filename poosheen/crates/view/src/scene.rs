@@ -692,7 +692,9 @@ impl Scene {
         }
     }
 
-    pub fn lamps(&self, from: Point, to: Point, seconds: f64, out: &mut Vec<Lamp>) {
+    /// Those that reach at least so many tiles when they burn steadily.
+    pub fn lamps(&self, from: Point, to: Point, seconds: f64, least: f32, out: &mut Vec<Lamp>) {
+        let px = self.studio.art.px() as f32;
         let first = self
             .embers
             .partition_point(|l| l.at.y < from.y - self.farthest);
@@ -702,17 +704,16 @@ impl Scene {
                 .take_while(|l| l.at.y <= to.y + self.farthest)
                 .filter(|l| {
                     let r = l.reach as i32;
-                    l.at.x + r >= from.x && l.at.x - r <= to.x
+                    l.reach >= least * px && l.at.x + r >= from.x && l.at.x - r <= to.x
                 }),
         );
-        let px = self.studio.art.px() as f32;
         let f = self.farthest;
         let (a, b) = (
             Point::new(from.x - f, from.y - f),
             Point::new(to.x + f, to.y + f),
         );
         for t in self.near(a, b) {
-            let Some(l) = t.body.light.filter(|_| !t.dark) else {
+            let Some(l) = t.body.light.filter(|l| !t.dark && l.reach >= least) else {
                 out.extend(self.flash(t, seconds));
                 continue;
             };

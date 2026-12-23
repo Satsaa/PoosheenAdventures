@@ -217,12 +217,13 @@ fn main() {
         };
         let maker = Arc::new(Ready(world, content.clone()));
         let near = Zoom::Near(num("zoom", 1.) as u32);
-        let looks = view::Settings {
-            density: num("px", 16.) as i32,
+        let mut looks = view::Settings {
             hour: num("hour", 10.),
             zoom: ZOOMS.iter().position(|z| *z == near).unwrap(),
             ..Default::default()
         };
+        let px = num("px", 16.) as u32;
+        looks.graphics.say(&format!("density={px}")).unwrap();
         let mut v = Viewer::new(content.clone(), maker.clone(), looks);
         v.patient = true;
         v.resize(size.0, size.1);

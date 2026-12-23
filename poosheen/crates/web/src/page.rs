@@ -5,6 +5,7 @@ use content::Content;
 use js_sys::{Array, Uint8Array};
 use pa_view::about::Card;
 use pa_view::app::{self, Host};
+use pa_view::settings::{self, Graphics};
 use pa_view::{
     Asked, Clip, Fetch, Found, Lettering, Maker, Oven, Settings, Side, Sort, Strip, StripId,
     Switch, Took, Viewer, Worlds, ZOOMS,
@@ -52,6 +53,28 @@ thread_local! {
     static SHARED: RefCell<Shared> = RefCell::default();
 }
 
+/// What holds of the graphics settings.
+#[derive(Serialize, Default)]
+struct Chosen {
+    preset: &'static str,
+    level: &'static str,
+    /// The number of each choice, and whether it was made on its own.
+    at: Vec<(usize, bool)>,
+}
+
+impl Chosen {
+    fn of(g: &Graphics) -> Self {
+        let at = settings::ALL
+            .iter()
+            .map(|s| (g.at(s.what), g.is_own(s.what)));
+        Self {
+            preset: g.preset(),
+            level: g.level().name(),
+            at: at.collect(),
+        }
+    }
+}
+
 #[derive(Serialize, Default)]
 struct State<'a> {
     areas: Vec<&'a str>,
@@ -62,9 +85,8 @@ struct State<'a> {
     hour: f32,
     date: Option<String>,
     playing: bool,
-    lamps: bool,
-    shadows: bool,
-    particles: bool,
+    /// Of the settings in the order of [`graphics`].
+    graphics: Chosen,
     density: i32,
     seed: String,
     events: Vec<(&'a str, &'a str, bool)>,
@@ -263,7 +285,7 @@ impl Bakers {
         let mut well = !self.workers.is_empty();
         if well && realm != self.told {
             self.told = realm;
-            well = self.tell(&Job::World(realm, v.settings.density, world.to_vec()));
+            well = self.tell(&Job::World(realm, v.settings.density(), world.to_vec()));
         }
         for asked in away.asked() {
             well &= self.tell(&match asked {
@@ -394,9 +416,9 @@ fn grant(v: &mut Viewer, what: &str, value: &str) {
         (f64::from(w) / 2.0, f64::from(h) / 2.0)
     };
     match what {
-        "lamps" => v.flip(Switch::Lamps),
-        "shadows" => v.flip(Switch::Shadows),
-        "particles" => v.flip(Switch::Particles),
+        // Words the page made up from what it was told do exist.
+        "preset" => _ = v.draw_by(|g| g.choose(value)),
+        "set" => _ = v.draw_by(|g| g.say(value)),
         "playing" => v.flip(Switch::Playing),
         "covered" => v.covered = !value.is_empty(),
         "event" => {
@@ -409,7 +431,6 @@ fn grant(v: &mut Viewer, what: &str, value: &str) {
             }
         }
         "day" => v.set_hour(v.settings.hour + 24.0 * number().unwrap_or(0.0) as f32),
-        "density" => v.set_density(if v.settings.density == 32 { 16 } else { 32 }),
         "zoom" => {
             let (x, y) = middle(v);
             v.step_zoom(number().unwrap_or(0.0) as i32, x, y);
@@ -549,10 +570,8 @@ impl Host for Page {
             hour: s.hour,
             date: v.date(),
             playing: s.playing,
-            lamps: s.lamps,
-            shadows: s.shadows,
-            particles: s.particles,
-            density: s.density,
+            graphics: Chosen::of(&s.graphics),
+            density: s.density(),
             seed: s.seed.to_string(),
             events: v.events(),
             progress: v.progress(),
@@ -583,6 +602,15 @@ impl Host for Page {
         };
         let text = serde_json::to_string(&state).unwrap_or_default();
         SHARED.with_borrow_mut(|s| s.state = text);
+    }
+
+    fn hand(&self) -> bool {
+        web_sys::window().is_some_and(|w| {
+            let side = |v: Result<JsValue, JsValue>| v.ok().and_then(|v| v.as_f64());
+            let sides = [side(w.inner_width()), side(w.inner_height())];
+            // Large ones that can be touched are computers more often than not.
+            w.navigator().max_touch_points() > 0 && sides.iter().flatten().any(|s| *s < 600.0)
+        })
     }
 
     fn wished(&self) -> bool {
@@ -631,6 +659,12 @@ pub fn start(
     let mut viewer = Viewer::new(content.clone(), maker(content), saved);
     viewer.leave_pictures(true);
     app::run(host, viewer).map_err(|e| JsError::new(&e))
+}
+
+/// The graphics settings there are, and what one can choose as a whole, as JSON.
+#[wasm_bindgen]
+pub fn graphics() -> String {
+    serde_json::json!({ "presets": settings::PRESETS, "settings": settings::ALL }).to_string()
 }
 
 /// Wishes something of the viewer.

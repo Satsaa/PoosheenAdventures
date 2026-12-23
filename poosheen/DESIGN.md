@@ -75,6 +75,8 @@ strong silhouettes, few and saturated colors per ramp, deep purple shadows, brig
 earned by what is there (outline, overlap, seam, fold) and stay unbroken; small faces stay readable at
 16 px. Light is live: each pixel has a normal, height and shine; light is banded, never a smooth
 gradient. Point lights and cast shadows can each be switched off.
+What costs time can be turned down: `view/src/settings.rs` has one entry for each graphics setting, and the page, the
+window, `view --set` and `view bench --each` are made from that list.
 
 No two trees are twins. A model file with `kinds: 8` is a family of eight: every measure in it may be a formula
 (`"tall * roll(0.4, 1, 2)"`), `dials` are measures spread evenly over the family, `lets` are names for formulas,

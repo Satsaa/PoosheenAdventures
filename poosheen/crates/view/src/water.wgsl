@@ -100,7 +100,7 @@ struct Image {
 // it passes behind is no obstacle; what lies behind may still be seen. What is not as high as `least` is only rough
 // ground.
 fn image(p: vec2<i32>, z: i32, sway: i32, least: i32) -> Image {
-    let most = min(i32(l.soil.w * TALL), l.on.w - z + i32(drop_of_span()));
+    let most = select(min(i32(l.soil.w * TALL), l.on.w - z + i32(drop_of_span())), 0, without(NO_REFLECTIONS));
     var foot = -1;
     for (var up = 1; up <= most; up++) {
         let q = p + vec2<i32>(sway, -2 * up);
@@ -265,7 +265,7 @@ fn watered(
     if !pool {
         // Waves run up the shore where the water behind them is wide and deep.
         let open = smoothstep(0.02, 0.2, d.steps) * smoothstep(0.25, 0.5, d.far) * (1.0 - smoothstep(1.0, 1.9, d.far));
-        if open > 0.0 {
+        if open > 0.0 && !without(NO_SHORES) {
             let t = d.far * 1.1 + l.air.w * 0.16 + billow(at / 40.0) * 1.5;
             if fract(t) < 0.075 && billow(at / 7.0 + floor(t) * 9.0) > 1.0 - open * 0.55 {
                 color = mix(color, foam(ramp, tint, still), 0.55);
@@ -281,7 +281,10 @@ fn watered(
                 color = mix(color, bright, 0.5 * min(l.sun.w * 1.5 + 0.15, 1.0));
             }
         }
-        let c = coast(p, z, swell(world));
+        var c = 0;
+        if !without(NO_SHORES) {
+            c = coast(p, z, swell(world));
+        }
         if c == 2 {
             color = stained(between(own + 1.0, ramp), tint, l.air.z * still, l.hue.x * still);
         } else if c == 1 && surface(p) == WATER && billow(at / 4.0 + 11.0) > 0.36 {

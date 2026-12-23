@@ -57,8 +57,8 @@ pub struct Moment<'a> {
     pub brought: &'a [(Ref<Particle>, f32)],
     /// Whatever burns in view.
     pub fires: &'a [Blaze],
-    /// Nothing but those: without its particles a fire would not be there.
-    pub bare: bool,
+    /// How many there are of all there could be, 0 to 1. Fires have all of theirs: without, they would not be there.
+    pub share: f32,
 }
 
 /// How much of a particle is about, 0 to 1, given its hours. Comes and goes over half an hour.
@@ -118,7 +118,8 @@ pub fn drift(
             Origin::Mark(word) => Some(word.0.as_str()),
             _ => None,
         };
-        if !place || strength <= 0.0 || now.bare && burns.is_none() {
+        let strength = strength * if burns.is_some() { 1.0 } else { now.share };
+        if !place || strength <= 0.0 {
             continue;
         }
         let root = Rng::new(0).fork(name);

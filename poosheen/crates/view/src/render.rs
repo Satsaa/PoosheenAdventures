@@ -126,11 +126,36 @@ struct Targets {
     heads: wgpu::Texture,
 }
 
+/// The parts of a picture whose time is taken.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Pass {
+    Pictures,
+    Light,
+    Dots,
+    Bloom,
+    Enlarge,
+}
+
+impl Pass {
+    pub const ALL: [Self; 5] = [
+        Self::Pictures,
+        Self::Light,
+        Self::Dots,
+        Self::Bloom,
+        Self::Enlarge,
+    ];
+}
+
 struct Timer {
     set: wgpu::QuerySet,
     resolve: wgpu::Buffer,
     read: wgpu::Buffer,
+    /// Those the last frame had. Only what was written may be read.
+    parts: Vec<Pass>,
 }
+
+/// Bytes of a beginning and an end for each part.
+const TIMES: u64 = Pass::ALL.len() as u64 * 16;
 
 /// Pages of pictures a card has to hold at most, of twelve megabytes each. A page is a guest on somebody's device.
 const PAGES: usize = if cfg!(target_arch = "wasm32") { 16 } else { 24 };
@@ -499,7 +524,7 @@ impl Renderer {
                 let buffer = |usage| {
                     device.create_buffer(&wgpu::BufferDescriptor {
                         label: Some("times"),
-                        size: 64,
+                        size: TIMES,
                         usage: usage | wgpu::BufferUsages::COPY_DST,
                         mapped_at_creation: false,
                     })
@@ -508,12 +533,13 @@ impl Renderer {
                     set: device.create_query_set(&wgpu::QuerySetDescriptor {
                         label: Some("times"),
                         ty: wgpu::QueryType::Timestamp,
-                        count: 8,
+                        count: Pass::ALL.len() as u32 * 2,
                     }),
                     resolve: buffer(
                         wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC,
                     ),
                     read: buffer(wgpu::BufferUsages::MAP_READ),
+                    parts: Vec::new(),
                 }
             });
         // 24 pages are 288 MB, which only a very varied stretch of world ever fills.
@@ -1183,7 +1209,7 @@ impl Renderer {
                 on: [
                     i32::from(frame.switches.lamps && l.lamps > 0.0),
                     i32::from(frame.switches.shadows),
-                    i32::from(frame.open),
+                    i32::from(frame.open) | frame.switches.less as i32,
                     self.highest,
                 ],
                 hue: [l.own, gloom, l.deep, f32::from(u8::from(l.open))],
@@ -1357,18 +1383,34 @@ impl Renderer {
             return stats;
         }
 
+        let bloom = frame.switches.bloom;
+        let mut parts = Pass::ALL.to_vec();
+        parts.retain(|p| (*p != Pass::Dots || dots > 0) && (*p != Pass::Bloom || bloom));
+        if let Some(t) = &mut self.timer {
+            t.parts.clone_from(&parts);
+        }
         let (Some(t), Some(g)) = (&self.targets, &self.groups) else {
             return stats;
         };
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        let times = |pass: u32| {
-            self.timer
-                .as_ref()
-                .map(|t| wgpu::RenderPassTimestampWrites {
-                    query_set: &t.set,
-                    beginning_of_pass_write_index: Some(pass * 2),
-                    end_of_pass_write_index: Some(pass * 2 + 1),
-                })
+        // A part may be several passes, of which the first begins and the last ends it.
+        let time = |part: Pass, first: bool, last: bool| {
+            let at = parts.iter().position(|p| *p == part)? as u32 * 2;
+            let timer = self.timer.as_ref()?;
+            (first || last).then_some(wgpu::RenderPassTimestampWrites {
+                query_set: &timer.set,
+                beginning_of_pass_write_index: first.then_some(at),
+                end_of_pass_write_index: last.then_some(at + 1),
+            })
+        };
+        let times = |part: Pass| time(part, true, true);
+        // Where nothing spills over, what shines need not be kept.
+        let shines = || {
+            let mut a = attachment(&t.shines);
+            if let Some(a) = a.as_mut().filter(|_| !bloom) {
+                a.ops.store = wgpu::StoreOp::Discard;
+            }
+            a
         };
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -1386,7 +1428,7 @@ impl Renderer {
                     }),
                     stencil_ops: None,
                 }),
-                timestamp_writes: times(0),
+                timestamp_writes: times(Pass::Pictures),
                 ..Default::default()
             });
             pass.set_pipeline(&self.lay);
@@ -1414,8 +1456,8 @@ impl Renderer {
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("light"),
-                color_attachments: &[attachment(&t.picture_view), attachment(&t.shines)],
-                timestamp_writes: times(1),
+                color_attachments: &[attachment(&t.picture_view), shines()],
+                timestamp_writes: times(Pass::Light),
                 ..Default::default()
             });
             pass.set_pipeline(&self.light);
@@ -1425,7 +1467,10 @@ impl Renderer {
         if dots > 0 {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("dots"),
-                color_attachments: &[onto(&t.picture_view), onto(&t.shines)],
+                color_attachments: &[
+                    onto(&t.picture_view),
+                    if bloom { onto(&t.shines) } else { shines() },
+                ],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &t.depth,
                     depth_ops: Some(wgpu::Operations {
@@ -1434,6 +1479,7 @@ impl Renderer {
                     }),
                     stencil_ops: None,
                 }),
+                timestamp_writes: times(Pass::Dots),
                 ..Default::default()
             });
             pass.set_pipeline(&self.dots);
@@ -1441,24 +1487,24 @@ impl Renderer {
             pass.set_vertex_buffer(0, self.dot_buffer.slice(..));
             pass.draw(0..4, 0..dots);
         }
-        for (i, to) in [&t.bloom[0], &t.bloom[1], &t.bloom[0], &t.picture_view]
-            .into_iter()
-            .enumerate()
-        {
+        let steps = [&t.bloom[0], &t.bloom[1], &t.bloom[0], &t.picture_view];
+        for (i, to) in steps.into_iter().enumerate().filter(|_| bloom) {
             let last = i == 3;
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("bloom"),
                 color_attachments: &[if last { onto(to) } else { attachment(to) }],
+                timestamp_writes: time(Pass::Bloom, i == 0, last),
                 ..Default::default()
             });
             pass.set_pipeline(if last { &self.spill } else { &self.spread });
             pass.set_bind_group(0, &g.bloom[i], &[]);
             pass.draw(0..3, 0..1);
         }
-        self.show(&mut encoder, view, g, times(2));
+        self.show(&mut encoder, view, g, times(Pass::Enlarge));
         if let Some(t) = &self.timer {
-            encoder.resolve_query_set(&t.set, 0..6, &t.resolve, 0);
-            encoder.copy_buffer_to_buffer(&t.resolve, 0, &t.read, 0, 48);
+            let n = t.parts.len() as u32;
+            encoder.resolve_query_set(&t.set, 0..n * 2, &t.resolve, 0);
+            encoder.copy_buffer_to_buffer(&t.resolve, 0, &t.read, 0, u64::from(n) * 16);
         }
         self.queue.submit([encoder.finish()]);
         stats.cpu = started.elapsed();
@@ -1506,19 +1552,23 @@ impl Renderer {
         self.targets.as_ref().map(|t| &t.picture)
     }
 
-    /// Time the card took for the last frame: pictures, light, showing. Waits for it, so only for measuring.
+    /// Time the card took for each of [`Pass::ALL`] in the last frame. Waits for it, so only for measuring.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn card_time(&self) -> Option<[Duration; 3]> {
+    pub fn card_time(&self) -> Option<[Duration; Pass::ALL.len()]> {
         let t = self.timer.as_ref()?;
-        let slice = t.read.slice(..48);
+        let bytes = t.parts.len() as u64 * 16;
+        let slice = t.read.slice(..bytes);
         slice.map_async(wgpu::MapMode::Read, |_| {});
         self.device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
         let raw: Vec<u64> = bytemuck::pod_collect_to_vec(&slice.get_mapped_range().ok()?);
         t.read.unmap();
         let tick = f64::from(self.queue.get_timestamp_period());
-        Some(std::array::from_fn(|i| {
-            let ticks = raw[i * 2 + 1].saturating_sub(raw[i * 2]);
-            Duration::from_nanos((ticks as f64 * tick) as u64)
+        Some(Pass::ALL.map(|p| {
+            let at = t.parts.iter().position(|o| *o == p);
+            at.map_or(Duration::ZERO, |i| {
+                let ticks = raw[i * 2 + 1].saturating_sub(raw[i * 2]);
+                Duration::from_nanos((ticks as f64 * tick) as u64)
+            })
         }))
     }
 }

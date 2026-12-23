@@ -8,7 +8,7 @@ struct Light {
     sky: vec4<f32>,       // color, power
     rim: vec4<f32>,       // color, power
     air: vec4<f32>,       // lamps, haze, soak, seconds
-    // lamps on, shadows on, open sky, height of the highest pixel
+    // lamps on, shadows of the sun on, 1 for open sky and the NO_ bits, height of the highest pixel
     on: vec4<i32>,
     hue: vec4<f32>,       // own, pixels per tile of the gloom or 0, deep, whether under the sky
     soil: vec4<f32>,      // wet, white with snow, rain, pixels per tile
@@ -28,6 +28,15 @@ struct Light {
 @vertex
 fn vs(@builtin(vertex_index) v: u32) -> @builtin(position) vec4<f32> {
     return vec4<f32>(f32(v & 1u) * 4.0 - 1.0, f32(v >> 1u) * 4.0 - 1.0, 0.0, 1.0);
+}
+
+// What is left out to save time, in `on.z`; see `less` in frame.rs.
+const NO_LONG_SHADOWS = 2;
+const NO_REFLECTIONS = 4;
+const NO_SHORES = 8;
+const NO_FINE = 16;
+fn without(what: i32) -> bool {
+    return (l.on.z & what) != 0;
 }
 
 const VIEWER = vec3<f32>(0.0, 0.7071, 0.7071);
@@ -314,7 +323,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     let what = k & 31;
     var bent = 0.0;
     let straight = n;
-    if what >= 1 && what <= 8 {
+    if what >= 1 && what <= 8 && !without(NO_FINE) {
         let bend = round_corner(p, z, what);
         bent = length(bend);
         // It turns, but stays as steep.
@@ -362,7 +371,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     let sees = select(facing, dot(straight, l.toward.xyz) - 0.1, bent > 0.03);
     if filled && l.on.y != 0 && sees > select(0.0, 0.3, what >= 1 && what <= 8) && l.sun.w > 0.02 {
         let along = max(abs(l.toward.x), max(abs(l.toward.y - l.toward.z), 0.35));
-        if blocked(p, z, l.toward.xyz / along, 150) {
+        if blocked(p, z, l.toward.xyz / along, select(150, 48, without(NO_LONG_SHADOWS))) {
             dark = smoothstep(0.0, 0.4, l.sun.w);
         }
     }
@@ -373,7 +382,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     let edge_light = l.rim.w * min(dot(tint, GRAY) * 1.5, 1.0) * (1.0 - 0.5 * dark);
     var gleam = mirror(n, l.toward.xyz) * min(l.sun.w * 1.6, 1.0) * (1.0 - dark);
     // Rock faces lean every way and carry the dark of their own cracks in their picture.
-    if filled && !thing && n.z > 0.6 && !(what >= 1 && what <= 8) && nook(p, z) {
+    if filled && !thing && n.z > 0.6 && !without(NO_FINE) && !(what >= 1 && what <= 8) && nook(p, z) {
         light -= 0.28;
     }
 
@@ -400,11 +409,9 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             let far = length(d);
             // Walls and what stands about keep its light from here, and from the air before here.
             var free = 1.0;
-            if l.on.y != 0 {
-                let more = textureLoad(lamps, at + vec2<i32>(2, 0), 0);
-                if more.y > 0.0 {
-                    free -= shade(-d.xy, id, more.y, (f32(z) - spot.z + more.x) / more.y);
-                }
+            let more = textureLoad(lamps, at + vec2<i32>(2, 0), 0);
+            if more.y > 0.0 {
+                free -= shade(-d.xy, id, more.y, (f32(z) - spot.z + more.x) / more.y);
             }
             if filled && (k & 63) == OUTSIDE {
                 free = 0.0;
@@ -423,7 +430,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             if far >= spot.w {
                 continue;
             }
-            if mirrors {
+            if mirrors && !without(NO_REFLECTIONS) {
                 shimmer += what.xyz * power * free * flame_in_water(vec2<f32>(world), z, spot);
             }
             // Falls off fast at first and runs out gently.
@@ -477,7 +484,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     let still = 1.0 - lit * lit * 0.5;
 
     var color = vec3<f32>(0.051, 0.035, 0.094);
-    if !filled && l.on.z != 0 {
+    if !filled && (l.on.z & 1) != 0 {
         color = beyond(world, tint);
     }
     if filled {
