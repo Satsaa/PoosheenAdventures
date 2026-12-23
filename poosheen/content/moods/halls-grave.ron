@@ -3,7 +3,7 @@
     about: "Yellow where a candle stands, and sallow where none does.",
     over: Within,
     keys: [
-        (at: 0, sky: 0xa8a07c, sky_power: 0.62, lamps: 1.35, haze: 1.2, own: 0.2, deep: 0.8),
+        (at: 0, sky: 0xa8a07c, sky_power: 0.62, rim: 0xd3cfbd, rim_power: 0.9, lamps: 1.35, haze: 1.2, own: 0.2, deep: 0.8),
     ],
     brings: [("pale-drift", 0.5), ("cave-dust", 0.6)],
 )

@@ -1,0 +1,9 @@
+(
+    name: "Great crystal light",
+    about: "It is brighter while somebody is lying.",
+    tags: ["great-lamp", "crystal", "magic", "glow"],
+    lives: [(at: "crystal", weight: 10), (at: "magic", weight: 6)],
+    models: [("crystal-beacon", 1)],
+    solid: true,
+    light: (color: 0xb088f4, reach: 7, height: 1.2, power: 1, flicker: 0.06),
+)

@@ -1,0 +1,9 @@
+(
+    name: "Sign of the fire",
+    about: "It is warm. It should not be, after so long.",
+    tags: ["stone"],
+    models: [("emblem-flame", 1)],
+    size: (5, 5),
+    light: Some((color: 0xff8438, reach: 3.4, height: 0.25, power: 0.45)),
+    emblem: Some((weight: 7, only: ["fiery", "burning"])),
+)

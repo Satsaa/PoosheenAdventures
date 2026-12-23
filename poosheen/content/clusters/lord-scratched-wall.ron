@@ -1,0 +1,11 @@
+(
+    name: "Where it tried the wall",
+    about: "It did not get out. It made its point.",
+    traces: Some((only: ["clawed", "clawed-hands", "jawed", "horned"])),
+    weight: 0.8,
+    by: [(Wall, 1)],
+    things: [
+        (what: Things([("claw-marks", 1)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("claw-marks", 1)]), many: (0, 1), far: (1, 2)),
+    ],
+)

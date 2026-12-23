@@ -1,7 +1,7 @@
 (
     name: "Fallen statue",
     about: "Toppled. It has kept its dignity and one eye.",
-    tags: ["ruin", "stone", "wrong"],
+    tags: ["fallen", "ruin", "stone", "wrong"],
     models: [("fallen-statue", 1)],
     solid: true,
     light: Some((color: 0x66d8d8, reach: 1.6, height: 0.3, power: 0.5)),

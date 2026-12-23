@@ -1,0 +1,11 @@
+(
+    name: "What fell off it",
+    about: "They hum the same note.",
+    traces: Some((only: ["crystalline"], weight: 3)),
+    weight: 1,
+    by: [(Edge, 2), (Corners, 2)],
+    things: [
+        (what: Things([("crystal-cluster", 1)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("crystal-shards", 1)]), many: (2, 4), far: (1, 2)),
+    ],
+)

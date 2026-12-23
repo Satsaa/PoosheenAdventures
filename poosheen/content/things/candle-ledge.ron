@@ -1,0 +1,10 @@
+(
+    name: "Ledge of candles",
+    about: "One for each who went in. It is not said which went out.",
+    tags: ["wall-lamp"],
+    lives: [(at: "grave", weight: 8), (at: "old", weight: 2), (at: "holy", weight: 4), (at: "magic", weight: 2), (at: "haunted", weight: 4)],
+    models: [("candle-ledge", 1)],
+    aside: Some("candle-ledge-aside"),
+    stands: Wall,
+    light: (color: 0xffcc80, reach: 4.2, height: 1.1, power: 1, flicker: 0.22),
+)

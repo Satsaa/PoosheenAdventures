@@ -1,0 +1,24 @@
+// A flower seen from above, and the thorns it keeps for visitors.
+(
+    skins: [
+        (ramp: "slate", grain: Some(Rock(0.34))),
+        (ramp: "pale_stone", grain: Some(Rock(0.2))),
+        (ramp: "leaf", grain: Some(Rock(0.16))),
+        (ramp: "magenta", grain: Some(Rock(0.16))),
+        (ramp: "sun", glow: 0.8),
+    ],
+    bones: [],
+    parts: [
+        (skin: 0, shape: Drum(r: 2.32, half: 0.008, round: 0)),
+        (skin: 1, shape: Ring(r: 2.3, tube: 0.05), at: (0, 0, 0.01)),
+        (skin: 1, shape: Ring(r: 2.04, tube: 0.022), at: (0, 0, 0.01)),
+        (skin: 2, shape: Ring(r: 1.78, tube: 0.075), at: (0, 0, 0.004)),
+        (skin: 2, times: 14, shape: Limb(to: ("-0.24 * cos(i * 25.714 + 50)", "-0.24 * sin(i * 25.714 + 50)", 0), from_r: 0.085, to_r: 0.012), at: ("1.76 * cos(i * 25.714)", "1.76 * sin(i * 25.714)", 0.004)),
+        (skin: 2, times: 7, shape: Egg((0.3, 0.14, 0.014)), at: ("1.98 * cos(i * 51.43 + 12)", "1.98 * sin(i * 51.43 + 12)", 0), turn: (0, 0, "i * 51.43 + 60")),
+        (skin: 3, times: 8, shape: Egg((0.54, 0.33, 0.02)), at: ("0.88 * cos(i * 45)", "0.88 * sin(i * 45)", 0), turn: (0, 0, "i * 45")),
+        (skin: 0, times: 8, shape: Limb(to: ("0.5 * cos(i * 45)", "0.5 * sin(i * 45)", 0), from_r: 0.03, to_r: 0.012), at: ("0.72 * cos(i * 45)", "0.72 * sin(i * 45)", 0.01)),
+        (skin: 1, times: 6, shape: Egg((0.3, 0.2, 0.034)), at: ("0.42 * cos(i * 60 + 22)", "0.42 * sin(i * 60 + 22)", 0), turn: (0, 0, "i * 60 + 22")),
+        (skin: 4, shape: Drum(r: 0.24, half: 0.04, round: 0)),
+    ],
+    views: 1,
+)

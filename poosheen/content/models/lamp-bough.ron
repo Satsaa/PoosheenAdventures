@@ -1,0 +1,36 @@
+// A root that came through the ceiling, turned round, and put out fruit that shines.
+(
+    front: 0.55,
+    skins: [
+        (ramp: "bark", grain: Some(Wood(0.06))),
+        (ramp: "moss", grain: Some(Leaves(0.1))),
+        (ramp: "petal-yellow", glow: 0.9),
+        (ramp: "light", glow: 1, bare: true, sheds: Some("glow-spores")),
+    ],
+    bones: [
+        (name: "a", at: (0.38, 0.12, 1.2)),
+        (name: "b", at: (-0.3, 0.16, 1.02)),
+        (name: "c", at: (0.05, 0.16, 1.48)),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (-0.1, 0, 0.75), from_r: 0.17, to_r: 0.11), at: (0.06, 0, 0.02)),
+        (skin: 0, shape: Limb(to: (0.14, 0, 0.62), from_r: 0.11, to_r: 0.07), at: (-0.04, 0, 0.77), join: Soft(0.04)),
+        (skin: 0, shape: Limb(to: (0.36, 0.06, 0.28), from_r: 0.07, to_r: 0.03), at: (0, 0, 1.0), join: Soft(0.03)),
+        (skin: 0, shape: Limb(to: (-0.3, 0.08, 0.28), from_r: 0.07, to_r: 0.03), at: (-0.02, 0, 0.82), join: Soft(0.03)),
+        (skin: 0, shape: Limb(to: (0.24, 0.1, -0.06), from_r: 0.08, to_r: 0.02), at: (0.1, 0.04, 0.08), mirror: true),
+        (skin: 1, shape: Egg((0.2, 0.14, 0.09)), at: (0.1, 0.03, 1.46)),
+        (skin: 1, shape: Egg((0.13, 0.1, 0.07)), at: (-0.3, 0.06, 1.14)),
+        (skin: 1, shape: Egg((0.12, 0.09, 0.06)), at: (0.36, 0.05, 1.32)),
+        (bone: "a", skin: 2, shape: Egg((0.11, 0.1, 0.14)), at: (0, 0, -0.08)),
+        (bone: "b", skin: 2, shape: Egg((0.12, 0.11, 0.15)), at: (0, 0, -0.1)),
+        (bone: "c", skin: 2, shape: Egg((0.13, 0.11, 0.16)), at: (0, 0, -0.14)),
+        (bone: "b", skin: 3, shape: Ball(0.06), at: (0, 0.06, -0.1)),
+        (bone: "c", skin: 3, shape: Ball(0.07), at: (0, 0.06, -0.14)),
+    ],
+    clips: {"idle": (seconds: 3, frames: 10, tracks: [
+        (bone: "a", of: Turn, waves: [(amount: (0, 11, 0))]),
+        (bone: "b", of: Turn, waves: [(amount: (0, 9, 0), phase: 0.35)]),
+        (bone: "c", of: Turn, waves: [(amount: (0, 7, 0), phase: 0.6)]),
+    ])},
+    views: 1,
+)

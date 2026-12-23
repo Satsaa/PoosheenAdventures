@@ -1,6 +1,7 @@
 // Two tiles of dark metal with a face that watches who comes.
 (
     front: 0.8,
+    size: 0.94,
     skins: [
         (ramp: "slate", shine: 0.4, polish: 0.4, grain: Some(Rock(0.4))),
         (ramp: "gold", shine: 0.9, polish: 0.5),

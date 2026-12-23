@@ -48,6 +48,8 @@ struct Wardrobe {
 struct Guest {
     model: u32,
     light: Option<content::Light>,
+    /// How far before its feet the light hangs, in dots.
+    front: i32,
     /// See [`footing`].
     footing: Footing,
 }
@@ -175,6 +177,13 @@ impl Things {
             // What flies off it leaves its lantern behind.
             let light = creature.as_ref().and_then(|c| c.light);
             let light = light.filter(|_| !form.starts_with(SHOT));
+            let girth = creature.as_ref().map_or(0.0, |c| c.girth);
+            // It makes a difference only where there is much of it.
+            let front = if girth > 0.7 {
+                (girth * self.px as f32) as i32
+            } else {
+                0
+            };
             let mut made = lock();
             if let Some(g) = known(&made) {
                 return g;
@@ -185,6 +194,7 @@ impl Things {
                 Guest {
                     model: model as u32,
                     light,
+                    front,
                     footing: footing(&made.models[model]),
                 }
             });
@@ -206,7 +216,8 @@ impl Things {
             pose: Pose::Stands,
             swap: 0,
             light: guest.light,
-            light_at: Point::new(0, 0),
+            // In front of the body, not within it, or it would light only what is behind.
+            light_at: Point::new(0, guest.front),
             casts: guest.light.is_none().then_some(guest.footing),
         })
     }

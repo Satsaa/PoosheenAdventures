@@ -1,0 +1,9 @@
+(
+    name: "Fire chimney",
+    about: "The mountain is using it to see who came in.",
+    tags: ["great-lamp", "fire", "rock"],
+    lives: [(at: "hot", weight: 12), (at: "fire", weight: 4)],
+    models: [("fire-chimney", 1)],
+    solid: true,
+    light: (color: 0xff7c34, reach: 7.5, height: 1.5, power: 1, flicker: 0.3),
+)

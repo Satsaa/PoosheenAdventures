@@ -3,7 +3,7 @@
     about: "What light there is has come down through leaves and moss.",
     over: Within,
     keys: [
-        (at: 0, sky: 0x7cb884, sky_power: 0.62, lamps: 1.2, haze: 1, own: 0.3, deep: 0.72),
+        (at: 0, sky: 0x7cb884, sky_power: 0.62, rim: 0xbddbc1, rim_power: 0.6, lamps: 1.2, haze: 1, own: 0.3, deep: 0.72),
     ],
     brings: [("green-breath", 1), ("cave-dust", 0.4)],
 )

@@ -834,6 +834,9 @@ pub struct Thing {
     pub company: Vec<Company>,
     #[serde(default)]
     pub light: Option<Light>,
+    /// The sign of a lord with such words, laid into the floor of its hall.
+    #[serde(default)]
+    pub emblem: Option<crate::creature::Fit>,
     /// Magic that comes from it.
     #[serde(default)]
     pub aura: Option<crate::Aura>,

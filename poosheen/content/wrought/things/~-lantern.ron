@@ -1,0 +1,10 @@
+(
+    name: "$Called lantern",
+    about: "It burns, if that is what it does, for whoever is at home.",
+    tags: ["great-lamp", "~", "spellbound"],
+    lives: [(at: "~-land", weight: 60)],
+    models: [("~-lantern", 1)],
+    solid: true,
+    light: (color: $glow, reach: 7, height: 1.3, power: 1),
+    aura: (of: "~", reach: 4, power: 0.5),
+)

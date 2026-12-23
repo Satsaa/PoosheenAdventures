@@ -167,9 +167,19 @@ that `shows` items (shop stand, rack, table) has bones they lie on. See all with
 - Dungeons are reached after a hurdle and lead somewhere or hold something. They may have several
   entrances and join places. Rooms sit close together, chambers share one base height. Dark rooms
   cluster, and only their inside is dark. Room names are not shown.
+- **The room of a lord is made for its fight.** Who rules a room is known before the place is laid out
+  (`inside::lord`), and `arena` of its showdown is what the room becomes: size, round or not, water, an edge to fall
+  over, pillars, what it `holds` (any tag of a thing, a mechanism or a ground). It stands a third of the way in, clear
+  of the walls and with room above for its height; the reward lies beside it. Under it lies its sign: a thing with
+  `emblem`, which says by the words of creatures whom it suits. What it left behind is a cluster with `traces` for such
+  words in place of `only`. Great lamps (tag `great-lamp`) stand at its sides and lamps hang on the wall behind it, and
+  its own light comes from the middle of its body: a lord is seen by its shape even in a `dark` arena.
+- Lamps hang beside doors first (tag `wall-lamp`, with a look `aside` for the other walls), stand around what matters
+  next, and then where it is darkest. Between them it stays dark. `lives` says where a sort of lamp belongs.
 - Between two rooms lie wall, rock, wall; in homes the two walls touch. A way through is a pair of doors, one
   *on* each wall, looking into its room, of the same sort, shut and opened as one. The wall runs on under them. Only
-  hollows of a cave that nothing bars may go over into each other as open ground, with walls along both sides.
+  hollows of a cave that nothing bars may go over into each other as open ground, with walls along both sides. No door
+  or gate is higher than its wall and the rock behind it.
 - Towns grow from streets and lots, not from templates: rectangles, L and symmetric plans, diagonals now and
   then, own materials and habits per town, tendencies shared by region. Not limited by cliffs.
 - Beyond the edge of a room or island, walls continue down into the dark; floating ground shows its

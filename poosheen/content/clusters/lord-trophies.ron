@@ -1,0 +1,11 @@
+(
+    name: "Trophies",
+    about: "From those who came before you, in the order they came.",
+    traces: Some((only: ["armed", "handed", "bossy"], suits: [("bossy", 2), ("ghostly", 0.4)])),
+    weight: 1,
+    by: [(North, 3), (Edge, 1)],
+    things: [
+        (what: Things([("weapon-rack", 2), ("bone-totem", 1.4), ("torn-banner", 1.4)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("bones", 2), ("torn-banner", 1), ("crate", 1)]), many: (1, 2), far: (1, 2)),
+    ],
+)

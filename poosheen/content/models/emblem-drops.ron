@@ -1,0 +1,25 @@
+// Rings in water, and the drop that made them.
+(
+    skins: [
+        (ramp: "slate", grain: Some(Rock(0.34))),
+        (ramp: "pale_stone", grain: Some(Rock(0.2))),
+        (ramp: "mint", grain: Some(Rock(0.12))),
+        (ramp: "teal", grain: Some(Rock(0.16))),
+        (ramp: "mint", glow: 0.8),
+    ],
+    bones: [(name: "drop", at: (0, 0, 0))],
+    parts: [
+        (skin: 0, shape: Drum(r: 2.32, half: 0.008, round: 0)),
+        (skin: 1, shape: Ring(r: 2.3, tube: 0.05), at: (0, 0, 0.01)),
+        (skin: 1, shape: Ring(r: 2.04, tube: 0.022), at: (0, 0, 0.01)),
+        (skin: 1, times: 16, shape: Box((0.035, 0.1, 0.01), 0), at: ("2.17 * cos(i * 22.5)", "2.17 * sin(i * 22.5)", 0.01), turn: (0, 0, "i * 22.5 + 90")),
+        (skin: 3, shape: Ring(r: 1.68, tube: 0.12), at: (0, 0, -0.05)),
+        (skin: 2, shape: Ring(r: 1.22, tube: 0.11), at: (0, 0, -0.04)),
+        (skin: 3, shape: Ring(r: 0.82, tube: 0.09), at: (0, 0, -0.03)),
+        (skin: 2, times: 9, shape: Egg(("0.08 + 0.05 * abs(sin(i * 70))", "0.08 + 0.05 * abs(sin(i * 70))", 0.08)), at: ("1.45 * cos(i * 40)", "1.45 * sin(i * 40)", 0)),
+        (bone: "drop", skin: 4, shape: Egg((0.44, 0.38, 0.05))),
+        (skin: 0, shape: Egg((0.05, 0.1, 0.09)), at: (0.14, -0.02, 0), mirror: true),
+    ],
+    clips: {"idle": (seconds: 3.4, frames: 12, tracks: [(bone: "drop", of: Swell, waves: [(amount: (0.12, 0.12, 0))])])},
+    views: 1,
+)

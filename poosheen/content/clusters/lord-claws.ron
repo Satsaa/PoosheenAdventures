@@ -1,0 +1,12 @@
+(
+    name: "Where it paced",
+    about: "Round and round, and once straight at the wall.",
+    traces: Some((only: ["clawed", "clawed-hands", "jawed", "fierce"])),
+    weight: 1,
+    by: [(Open, 2), (Edge, 1)],
+    things: [
+        (what: Things([("raked-floor", 1)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("raked-floor", 1)]), many: (1, 2), far: (1, 2)),
+        (what: Things([("rubble", 1), ("gravel", 2)]), many: (0, 1), far: (1, 2)),
+    ],
+)

@@ -295,7 +295,8 @@ pub fn haunt(plan: &Plan, deep: &Deep, cast: &mut Cast, world: &mut World) {
     let root = plan.rng.fork("haunt");
     // All of one place that are wanted alike are of a few kinds.
     let mut groups: BTreeMap<(usize, Role, Vec<String>), Vec<&Slot>> = BTreeMap::new();
-    for (i, s) in &deep.slots {
+    // Those a room was made for are known already.
+    for (i, s) in deep.slots.iter().filter(|(_, s)| s.who.is_none()) {
         groups
             .entry((*i, s.rank, s.wants.clone()))
             .or_default()
@@ -332,15 +333,27 @@ pub fn haunt(plan: &Plan, deep: &Deep, cast: &mut Cast, world: &mut World) {
                 continue;
             };
             let lord = matches!(rank, Role::Boss | Role::Miniboss);
-            let t = cast.one(who, if lord { 0 } else { rng.below(FACES) as u64 }, content);
-            let area = &mut world.areas[s.area as usize];
-            let level = area.tile(s.at).map_or(0, |t| t.cells[2].level);
-            let mut p = placed(t, s.at, level, &mut rng);
-            p.role = s.signal;
-            if lord {
-                p.facing = Dir8::S;
-            }
-            area.things.push(p);
+            let member = if lord { 0 } else { rng.below(FACES) as u64 };
+            let t = cast.one(who, member, content);
+            wait(t, s, world, &mut rng);
         }
     }
+    for (i, (_, s)) in deep.slots.iter().enumerate() {
+        if let Some(who) = s.who.as_ref().and_then(|g| Species::of(g, content)) {
+            let t = cast.one(&who, 0, content);
+            wait(t, s, world, &mut root.fork("lord").nth(i as u64));
+        }
+    }
+}
+
+/// Puts somebody where they are waited for.
+fn wait(thing: u16, s: &Slot, world: &mut World, rng: &mut Rng) {
+    let area = &mut world.areas[s.area as usize];
+    let level = area.tile(s.at).map_or(0, |t| t.cells[2].level);
+    let mut p = placed(thing, s.at, level, rng);
+    p.role = s.signal;
+    if matches!(s.rank, Role::Boss | Role::Miniboss) {
+        p.facing = Dir8::S;
+    }
+    area.things.push(p);
 }

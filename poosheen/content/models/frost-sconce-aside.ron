@@ -1,0 +1,19 @@
+// The same from above, on the edge of the wall.
+(
+    skins: [
+        (ramp: "slate", grain: Some(Rock(0.2))),
+        (ramp: "ice", glow: 0.7, shine: 0.6, polish: 0.4),
+        (ramp: "ice", glow: 1),
+        (ramp: "ice", glow: 1, bare: true, sheds: Some("frost")),
+    ],
+    bones: [(name: "light", at: (0, 0.34, 0.08))],
+    parts: [
+        (skin: 0, shape: Box((0.2, 0.09, 0.05), 0.03), at: (0, 0.14, 0.03)),
+        (skin: 0, shape: Drum(r: 0.19, half: 0.03, round: 0.02), at: (0, 0.32, 0.02)),
+        (bone: "light", skin: 1, shape: Cone(base: 0.1, tip: 0, height: 0.3)),
+        (bone: "light", skin: 1, shape: Cone(base: 0.075, tip: 0, height: 0.24), at: (0.06, 0.02, 0), turn: (0, 40, 0), mirror: true),
+        (bone: "light", skin: 2, shape: Egg((0.05, 0.05, 0.06)), at: (0, 0.06, 0.08)),
+        (bone: "light", skin: 3, shape: Ball(0.08), at: (0, 0.02, 0.1)),
+    ],
+    clips: {"idle": (seconds: 3, frames: 10, tracks: [(bone: "light", of: Swell, waves: [(amount: (0.07, 0.07, 0.07))])])},
+)

@@ -1,0 +1,10 @@
+(
+    name: "Frost sconce",
+    about: "Whoever hung it here wore gloves. They are still on it.",
+    tags: ["wall-lamp", "ice", "cold", "glow"],
+    lives: [(at: "cold", weight: 10), (at: "ice", weight: 3)],
+    models: [("frost-sconce", 1)],
+    aside: Some("frost-sconce-aside"),
+    stands: Wall,
+    light: (color: 0x9cd4f8, reach: 4.5, height: 1.1, power: 1, flicker: 0.08),
+)

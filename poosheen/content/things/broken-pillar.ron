@@ -1,7 +1,7 @@
 (
     name: "Broken pillar",
     about: "It holds up nothing now, and does it well.",
-    tags: ["pillar", "ruin", "stone"],
+    tags: ["fallen", "pillar", "ruin", "stone"],
     models: [("broken-pillar", 1)],
     solid: true,
 )

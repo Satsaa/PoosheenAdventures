@@ -3,6 +3,7 @@
     about: "Somebody keeps these burning down here.",
     tags: ["wall-lamp"],
     models: [("wall-torch", 1)],
+    aside: Some("wall-torch-aside"),
     stands: Wall,
-    light: (color: 0xffa850, reach: 4, height: 1.1, flicker: 0.35),
+    light: (color: 0xffa850, reach: 4.5, height: 1.1, flicker: 0.35),
 )
