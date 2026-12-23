@@ -11,7 +11,7 @@ use pa_view::{
     Art, Dot, DotShape, Fetch, Frame, Lamp, Light, Looks, Maker, Oven, Piece, Scene, Settings,
     Sprite, Strip, StripId, Studio, Supply, Switch, Switches, Things, Veil, Viewer, ZOOMS, Zoom,
 };
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 const SIZE: (u32, u32) = (256, 192);
 
@@ -20,8 +20,11 @@ type Rgba = Vec<[u8; 4]>;
 /// Software drawing already uses every core, so pictures take turns.
 static TURN: Mutex<()> = Mutex::new(());
 
+/// Read once for all tests, as nobody changes it.
 fn content() -> Arc<Content> {
-    Arc::new(Content::embedded().expect("content"))
+    static CONTENT: LazyLock<Arc<Content>> =
+        LazyLock::new(|| Arc::new(Content::embedded().expect("content")));
+    CONTENT.clone()
 }
 
 fn pixels(bytes: &[u8]) -> Rgba {

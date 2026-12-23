@@ -116,6 +116,10 @@ pub trait Art: Send + Sync {
     fn palette(&self) -> &Palette;
     /// Makes a picture. May take its time: windows call it on other threads where there are any.
     fn strip(&self, id: StripId) -> Fetch;
+    /// How far a picture reaches from its pivot, before it is made: left, up, right, down. Asked in every frame.
+    fn room(&self, _id: StripId) -> Option<[i32; 4]> {
+        None
+    }
     /// The ground of a chunk of [`CHUNK`] tiles, placed in pixels of the area.
     fn pieces(&self, area: &Area, chunk: Point) -> Vec<Piece>;
     /// A thing, or `None` for one that is not seen. `beside` says on which sides another of its kind stands,
@@ -1625,8 +1629,16 @@ impl Supply for Scene {
         self.studio.art.px()
     }
 
+    fn reach(&self) -> i32 {
+        2
+    }
+
     fn palette(&self) -> &Palette {
         self.studio.art.palette()
+    }
+
+    fn room(&self, id: StripId) -> Option<[i32; 4]> {
+        self.studio.art.room(id)
     }
 
     fn strip(&self, id: StripId) -> Fetch {

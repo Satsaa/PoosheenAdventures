@@ -5,6 +5,8 @@ use content::Model;
 use core_::geom::Dir8;
 
 const GRID: usize = 12;
+/// Pixels per tile it is looked at with.
+const SMALL: u16 = 16;
 
 /// What the eye gets of a creature at 16 pixels a tile, seen from the front.
 #[derive(Clone, Debug)]
@@ -28,7 +30,20 @@ fn shown(b: &Bitmap) -> impl Iterator<Item = (i32, i32, &Texel)> {
 
 /// How many pixels of its eyes are to be seen from a side.
 pub fn face(model: &Model, px: u16, view: Dir8) -> usize {
-    let mut blind = model.clone();
+    blind(model).map_or(0, |b| {
+        eyes(&Baker::new(model, px).bake("idle", 0, view), &b, px, view)
+    })
+}
+
+/// The pixels in which a drawing differs from the same without eyes.
+fn eyes(seen: &Bitmap, blind: &Model, px: u16, view: Dir8) -> usize {
+    let b = Baker::new(blind, px).bake("idle", 0, view);
+    let pairs = seen.texels.iter().zip(&b.texels);
+    pairs.filter(|(p, q)| p != q).count()
+}
+
+/// The same without its eyes, if it has any.
+fn blind(model: &Model) -> Option<Model> {
     // Eyes are what glints, what is on the same bone, and marks with the same skins.
     let eyes: Vec<String> = model
         .marks
@@ -36,6 +51,10 @@ pub fn face(model: &Model, px: u16, view: Dir8) -> usize {
         .filter(|m| m.glint.is_some())
         .map(|m| m.bone.clone())
         .collect();
+    if eyes.is_empty() {
+        return None;
+    }
+    let mut blind = model.clone();
     let skins: Vec<usize> = model
         .marks
         .iter()
@@ -46,17 +65,18 @@ pub fn face(model: &Model, px: u16, view: Dir8) -> usize {
         .marks
         .retain(|m| !eyes.contains(&m.bone) && !skins.contains(&m.skin));
     blind.parts.retain(|p| !eyes.contains(&p.bone));
-    let a = Baker::new(model, px).bake("idle", 0, view);
-    let b = Baker::new(&blind, px).bake("idle", 0, view);
-    a.texels
-        .iter()
-        .zip(&b.texels)
-        .filter(|(p, q)| p != q)
-        .count()
+    Some(blind)
 }
 
 pub fn look(model: &Model, palette: &Palette) -> Look {
-    let b = Baker::new(model, 16).bake("idle", 0, Dir8::S);
+    let (mut out, front) = glance(model, palette);
+    out.face = faces(model, &front);
+    out
+}
+
+/// All but the face, which is dear to find out about, and the picture from the front.
+pub fn glance(model: &Model, palette: &Palette) -> (Look, Bitmap) {
+    let b = Baker::new(model, SMALL).bake("idle", 0, Dir8::S);
     let mut out = Look {
         compact: 0.0,
         face: 0.0,
@@ -71,7 +91,7 @@ pub fn look(model: &Model, palette: &Palette) -> Look {
         n += 1.0;
     }
     if n == 0.0 {
-        return out;
+        return (out, b);
     }
     let (w, h) = ((x1 - x0 + 1) as f32, (y1 - y0 + 1) as f32);
     out.compact = n / (w * h);
@@ -99,10 +119,22 @@ pub fn look(model: &Model, palette: &Palette) -> Look {
     if let Some(last) = tones.len().checked_sub(1) {
         out.contrast = tones[last * 9 / 10] - tones[last / 10];
     }
-    let sides = [Dir8::S, Dir8::SE, Dir8::SW];
-    let seen = sides.iter().filter(|v| face(model, 16, **v) > 0).count();
-    out.face = seen as f32 / sides.len() as f32;
-    out
+    (out, b)
+}
+
+/// The share of its eyes that is to be seen, given its picture from the front.
+pub fn faces(model: &Model, front: &Bitmap) -> f32 {
+    let Some(blind) = blind(model) else {
+        return 0.0;
+    };
+    if front.texels.iter().all(|t| t.cover == Cover::None) {
+        return 0.0;
+    }
+    let baker = Baker::new(model, SMALL);
+    let aside = [Dir8::SE, Dir8::SW].into_iter();
+    let aside = aside.filter(|v| eyes(&baker.bake("idle", 0, *v), &blind, SMALL, *v) > 0);
+    let seen = usize::from(eyes(front, &blind, SMALL, Dir8::S) > 0) + aside.count();
+    seen as f32 / 3.0
 }
 
 impl Look {

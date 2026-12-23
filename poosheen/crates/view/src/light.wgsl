@@ -33,6 +33,16 @@ struct Light {
 @group(0) @binding(11) var behind_it: texture_2d<f32>;
 @group(0) @binding(12) var aura: texture_2d<u32>;
 @group(0) @binding(13) var spells: texture_2d<f32>;
+// What there is in each square of so many pixels, see tops.wgsl. It only ever saves looking: without it all would look
+// the same.
+@group(0) @binding(14) var tops: texture_2d<u32>;
+const SQUARE = 8;
+const STANDS = 1u;
+const LIQUID = 2u;
+const LAND = 4u;
+fn square(at: vec2<i32>) -> vec3<u32> {
+    return textureLoad(tops, at / SQUARE, 0).xyz;
+}
 
 @vertex
 fn vs(@builtin(vertex_index) v: u32) -> @builtin(position) vec4<f32> {
@@ -70,8 +80,12 @@ fn kind(p: vec2<i32>) -> i32 {
 fn blocked(p: vec2<i32>, z: i32, way: vec3<f32>, most: i32) -> bool {
     let q = vec3<f32>(f32(p.x) + 0.5, f32(p.y) + 0.5, f32(z));
     let d = vec3<f32>(way.x, way.y - way.z, way.z);
-    let on_wall = (kind(p) & 31) >= 1 && (kind(p) & 31) <= 8;
+    let own = kind(p);
+    let on_wall = (own & 31) >= 1 && (own & 31) <= 8;
     var met = 0;
+    // The square one is in, and the highest there.
+    var here = vec2<i32>(-1);
+    var top = 0.0;
     // Above all there is nothing is in the way.
     let steps = min(most, i32(f32(l.on.w - z) / max(way.z, 0.01)) + 1);
     for (var i = 2; i <= steps; i++) {
@@ -80,20 +94,38 @@ fn blocked(p: vec2<i32>, z: i32, way: vec3<f32>, most: i32) -> bool {
         if !inside(at) {
             return false;
         }
-        let k = kind(at);
-        if k == 0 {
+        if any(at / SQUARE != here) {
+            here = at / SQUARE;
+            top = f32(i32(square(at).x) - 8192);
+        }
+        if top - s.z <= 1.0 && way.z >= 0.0 {
+            // Over all there is in this square, so on to its last pixel on the way. A hair's breadth is left at its
+            // border, where rounding could put a pixel into the next.
+            let corner = vec2<f32>(here * SQUARE);
+            let left = select(s.xy - corner, corner + f32(SQUARE) - s.xy, d.xy > vec2<f32>(0.0)) - 0.01;
+            let on = left / max(abs(d.xy), vec2<f32>(0.00001));
+            i += i32(clamp(min(on.x, on.y), 0.0, 1000.0));
             continue;
         }
-        let over = f32(height(at)) - s.z;
+        let r = textureLoad(rest, at, 0);
+        let over = f32(i32(r.x * 255.0 + 0.5) + i32(r.y * 255.0 + 0.5) * 256 - 8192) - s.z;
+        // Less is never in the way. Nor is a pixel with nothing on it, which counts as low as can be. Flames throw
+        // light, not shadows.
+        if over <= 1.0 || r.w >= 0.5 {
+            continue;
+        }
+        let k = kind(at);
         // Rock throws shadows on itself only where one part clearly stands before another.
         var least = select(2.5, 3.5, on_wall && (k & 31) >= 1 && (k & 31) <= 8);
         // What lies on the ground cannot be taken for a part of it, however thin it is.
-        if (k & 32) != 0 && (kind(p) & 32) == 0 {
+        if (k & 32) != 0 && (own & 32) == 0 {
             least = 1.0;
         }
+        if over <= least {
+            continue;
+        }
         let deep = textureLoad(behind_it, at, 0).x * 255.0;
-        // Flames throw light, not shadows.
-        if over > least && (deep == 0.0 || over < deep + way.z) && textureLoad(rest, at, 0).w < 0.5 {
+        if deep == 0.0 || over < deep + way.z {
             met += 1;
             // A single pixel in the way of rock is its own roughness.
             if !on_wall || met > 1 {
@@ -391,10 +423,11 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     let p = vec2<i32>(floor(pos.xy));
     let a = textureLoad(paint, p, 0);
     let k = i32(a.w * 255.0 + 0.5);
+    let c = textureLoad(rest, p, 0);
     let world = p + l.corner;
     let filled = k != 0;
     let thing = (k & 32) != 0;
-    let z = height(p);
+    let z = i32(c.x * 255.0 + 0.5) + i32(c.y * 255.0 + 0.5) * 256 - 8192;
 
     var n = vec3<f32>(0.0, 0.0, 1.0);
     var shine = 0.0;
@@ -402,7 +435,6 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     var glow = 0.0;
     if filled {
         let b = textureLoad(normals, p, 0);
-        let c = textureLoad(rest, p, 0);
         n = normalize(b.xyz * 255.0 - 128.0);
         shine = b.w;
         polish = c.z;
@@ -496,6 +528,13 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             let power = what.w * l.air.x;
             let d = spot.xyz - here;
             let far = length(d);
+            // The air around the lamp, as seen on the picture.
+            let off = vec2<f32>(f32(world.x) + 0.5 - spot.x, f32(world.y) + 0.5 - (spot.y - spot.z));
+            let away = 1.0 - length(off) / spot.w * 1.9;
+            // Its square holds many pixels it does not get to.
+            if away <= 0.0 && (!filled || far >= spot.w) {
+                continue;
+            }
             // Walls and what stands about keep its light from here, and from the air before here.
             var free = 1.0;
             let more = textureLoad(lamps, at + vec2<i32>(2, 0), 0);
@@ -505,9 +544,9 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             if filled && (k & 63) == OUTSIDE {
                 free = 0.0;
             }
-            // The air around the lamp, as seen on the picture.
-            let off = vec2<f32>(f32(world.x) + 0.5 - spot.x, f32(world.y) + 0.5 - (spot.y - spot.z));
-            let away = 1.0 - length(off) / spot.w * 1.9;
+            if free <= 0.0 {
+                continue;
+            }
             if away > 0.0 {
                 let glows = away * away * power * free;
                 fog += glows;

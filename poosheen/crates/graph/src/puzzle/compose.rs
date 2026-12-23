@@ -859,7 +859,7 @@ mod tests {
     use crate::puzzle::{Ground, Part, mask::Mask};
     use core_::{Area, AreaKind, Cell, Dir8, Form, Point, Tile};
     use std::collections::{BTreeMap, BTreeSet};
-    use std::sync::LazyLock;
+    use std::sync::{Arc, LazyLock};
 
     const ROOMS: [&str; 3] = [
         "######G########\n#.............#\n#.............#\n#.............#\n#.............#\n#.............#\n#.............#\n#.............#\n#######I#######",
@@ -894,7 +894,7 @@ mod tests {
 
     type Made = Vec<(u64, Option<Puzzle>)>;
 
-    static CONTENT: LazyLock<Content> = LazyLock::new(|| Content::embedded().unwrap());
+    static CONTENT: LazyLock<Arc<Content>> = LazyLock::new(crate::known);
 
     fn made(seeds: std::ops::Range<u64>) -> Made {
         const HANDS: u64 = 6;
@@ -1042,7 +1042,7 @@ mod tests {
 
     #[test]
     fn same_seed_same_puzzle() {
-        let content = Content::embedded().unwrap();
+        let content = crate::known();
         let kit = Kit::new(&content);
         for seed in 0..12 {
             let (room, ask, rng) = asked(&content, seed);
@@ -1217,7 +1217,7 @@ mod tests {
 
     #[test]
     fn a_puzzle_goes_into_an_area() {
-        let content = Content::embedded().unwrap();
+        let content = crate::known();
         let cell = |form| Cell {
             form,
             level: 2,

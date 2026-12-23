@@ -10,9 +10,14 @@ use art::sheet::Cover;
 use content::{Content, Pattern};
 use core_::{Area, AreaKind, Building, Cell, Dir8, Form, Placed, Point, Rng, Tri};
 use std::collections::HashMap;
+use std::sync::{Arc, LazyLock};
 
-fn content() -> Content {
-    Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")))
+/// Read once for all tests, as nobody changes it.
+fn content() -> Arc<Content> {
+    static CONTENT: LazyLock<Arc<Content>> = LazyLock::new(|| {
+        Arc::new(Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n"))))
+    });
+    CONTENT.clone()
 }
 
 fn dry(c: &Content) -> Vec<u16> {
@@ -496,7 +501,7 @@ fn strewn_things_keep_to_their_ground() {
     let (mut count, mut across) = (0, 0);
     for a in (0..8).flat_map(|s| [hills(&c, s), noise(&c, s)]) {
         let laid = lay_all(&mut set, &a);
-        set.bake();
+        set.bake_if(|_, k| matches!(k, Key::Strew { .. }));
         for i in &laid {
             let Some(Key::Strew { material, .. }) = set.key(i.piece) else {
                 continue;
@@ -715,7 +720,7 @@ fn bands_meet_in_mitres() {
                 all.extend(set.lay(a, Point::new(x, y)));
             }
         }
-        set.bake();
+        set.bake_if(|_, k| matches!(k, Key::Band(_)));
         let mut by_style: HashMap<Style, Vec<u8>> = HashMap::new();
         for i in &all {
             let Some(Key::Band(b)) = set.key(i.piece) else {

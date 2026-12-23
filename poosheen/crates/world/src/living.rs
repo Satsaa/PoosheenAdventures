@@ -244,11 +244,13 @@ fn waters<'a>(
     world: &mut World,
     root: &Rng,
 ) {
+    let drops = root.fork("water");
     for (k, f) in plan.fields.iter().enumerate() {
+        let drops = drops.nth(k as u64);
         for y in 1..f.area.h - 1 {
             for x in 1..f.area.w - 1 {
                 let p = Point::new(x, y);
-                let mut rng = root.fork("water").nth(k as u64).at(x, y);
+                let mut rng = drops.at(x, y);
                 if !rng.chance(0.012) {
                     continue;
                 }

@@ -6,9 +6,14 @@ use core_::{Area, Form, Placed, Point, Rng, Tri};
 use land::Land;
 use pa_town::{self as town, Goal, Over, Settings, Strip, Towns, pen};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::sync::{Arc, LazyLock};
 
-fn content() -> Content {
-    Content::embedded().unwrap_or_else(|e| panic!("{}", e.join("\n")))
+/// Read once for all tests, as nobody changes it.
+fn content() -> Arc<Content> {
+    static CONTENT: LazyLock<Arc<Content>> = LazyLock::new(|| {
+        Arc::new(Content::embedded().unwrap_or_else(|e| panic!("{}", e.join("\n"))))
+    });
+    CONTENT.clone()
 }
 
 fn seeds() -> u64 {

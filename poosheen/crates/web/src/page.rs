@@ -12,7 +12,7 @@ use pa_view::{
     Switch, Took, Viewer, Who, Worlds, ZOOMS,
 };
 use serde::Serialize;
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -29,10 +29,26 @@ fn maker(content: Arc<Content>) -> Arc<dyn Maker> {
     Arc::new(Worlds::new(content))
 }
 
+/// Read once by the page and once by each worker, as they share no memory.
 fn content() -> Result<Arc<Content>, JsError> {
-    Content::embedded()
-        .map(Arc::new)
-        .map_err(|p| JsError::new(&p.join("\n")))
+    thread_local! {
+        static CONTENT: OnceCell<Arc<Content>> = const { OnceCell::new() };
+    }
+    CONTENT.with(|known| {
+        if let Some(c) = known.get() {
+            return Ok(c.clone());
+        }
+        let c = Content::embedded().map_err(|p| JsError::new(&p.join("\n")))?;
+        Ok(known.get_or_init(|| Arc::new(c)).clone())
+    })
+}
+
+/// Reads the content ahead, in a worker that does not yet know what it will be asked for. What is wrong with it is
+/// said when it is needed.
+#[wasm_bindgen]
+pub fn warm() {
+    console_error_panic_hook::set_once();
+    let _ = content();
 }
 
 /// What the worker says.
@@ -662,6 +678,8 @@ pub fn start(
     hire: Option<js_sys::Function>,
 ) -> Result<(), JsError> {
     console_error_panic_hook::set_once();
+    // First, so that they read the content while the page does.
+    let bakers = Bakers::hire(hire.as_ref(), &program);
     let content = content()?;
     let storage = web_sys::window().and_then(|w| w.local_storage().ok().flatten());
     let saved = storage
@@ -675,7 +693,7 @@ pub fn start(
         worker: None,
         words: Rc::default(),
         world: Rc::default(),
-        bakers: Bakers::hire(hire.as_ref(), &program),
+        bakers,
         hire,
         alone: None,
         maker: maker(content.clone()),
