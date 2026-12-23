@@ -902,9 +902,9 @@ mod tests {
     fn roofs_are_covered() {
         for px in [16u16, 32] {
             let (c, mut stock) = stock(px);
-            for (m, c) in covers(&stock) {
+            for (m, cover) in covers(&stock) {
                 // Crooked ones leave a gap here and there.
-                let gaps = if c.uneven > 0.3 { 3 } else { 1 };
+                let gaps = if cover.uneven > 0.3 { 3 } else { 1 };
                 for line in [
                     RoofLine::Straight,
                     RoofLine::Hat,
