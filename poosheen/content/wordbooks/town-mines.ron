@@ -1,0 +1,3 @@
+(about: "A town that came for what is under it.", of: ["mine"], weight: 1.5,
+    words: {"thing": ["Ore", "Pick", "Lode", "Cinder", "Slag"], "stop": ["Diggings", "Shaft", "Payday"]},
+    forms: {"town": [("{thing}{home}", 3), ("{given}'s {stop}", 2)]})

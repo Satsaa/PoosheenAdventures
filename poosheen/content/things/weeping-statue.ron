@@ -1,0 +1,7 @@
+(
+    name: "Weeping statue",
+    about: "It has not rained for a week.",
+    tags: ["ruin", "stone", "grief"],
+    models: [("weeping-statue", 1)],
+    solid: true,
+)

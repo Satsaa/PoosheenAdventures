@@ -291,7 +291,13 @@ impl Telling<'_> {
                 ..Card::default()
             };
         }
-        self.thing(Ref::new(thing))
+        let mut card = self.thing(Ref::new(thing));
+        if let (Who::Thing(i), Some(stage)) = (who, self.stage)
+            && let Some(text) = stage.written(self.area as u32, i as u32)
+        {
+            card.facts.push(("It reads", text));
+        }
+        card
     }
 
     fn thing(&self, r: Ref<content::Thing>) -> Card {

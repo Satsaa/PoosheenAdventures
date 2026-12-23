@@ -1,0 +1,9 @@
+(
+    about: "Timbers, a lamp, and the end of the rails.",
+    of: ["mine"],
+    weight: 40,
+    build: Wall("mine-mouth", 3),
+    beside: [("mine-cart", 2), ("pit-prop", 2), ("woodpile", 1)],
+    flanks: [("rubble", 3), ("crate", 1), ("barrel", 1), ("ore-vein", 0.5), ("woodpile", 0.5)],
+    flanked: (0, 2),
+)

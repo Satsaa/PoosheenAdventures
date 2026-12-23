@@ -4,5 +4,5 @@
     tags: ["wood"],
     models: [("peg", 1)],
     solid: true,
-    gate: (needs: Can("strike")),
+    gate: (needs: Can("strike"), doors: false),
 )

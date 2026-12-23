@@ -1,0 +1,7 @@
+(
+    name: "Lair",
+    about: "The bones outside are all very clean. It is a tidy animal, then.",
+    tags: ["cave-mouth", "stone", "beasts", "watching"],
+    models: [("lair-mouth", 1)],
+    stands: Wall,
+)

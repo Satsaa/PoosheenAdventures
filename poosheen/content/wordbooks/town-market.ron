@@ -1,0 +1,3 @@
+(about: "Everything has its price there, the name was extra.", of: ["market-place"], weight: 2,
+    words: {"thing": ["Penny", "Bargain", "Basket", "Farthing"], "stop": ["Market", "Exchange", "Cross", "Fair"]},
+    forms: {"town": [("{old}{end} {stop}", 3), ("{thing}{home}", 2), ("Chipping {old}{end}", 1)]})

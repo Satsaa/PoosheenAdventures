@@ -1,0 +1,7 @@
+(
+    name: "Fresh grave",
+    about: "Whoever dug it had only their hands, and took care all the same.",
+    tags: ["epitaph", "grief"],
+    models: [("fresh-grave", 1)],
+    solid: true,
+)

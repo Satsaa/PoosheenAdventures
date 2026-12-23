@@ -2,9 +2,9 @@
 
 use crate::build::apart;
 use crate::deep::Deep;
-use crate::dress::Staged;
 use crate::magic::Touch;
 use crate::plan::Plan;
+use crate::scenes::Staged;
 use content::{Content, Role};
 use core_::{Dir8, Form, Grown, Placed, Point, Rng, World};
 use inside::Slot;

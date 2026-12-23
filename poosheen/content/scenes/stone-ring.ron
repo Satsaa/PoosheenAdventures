@@ -1,20 +1,20 @@
 (
     name: "Ring of stones",
-    about: "Somebody set these up to know when summer comes. Something is buried where the light falls.",
-    often: 0.05,
+    names: [("The {mood} Dancers", 2), ("{given} and Company", 1), ("{old}{end} Stones", 3), ("The {who}s", 1), ("{number} Sisters", 2)],
+    about: "Somebody set these up to know when summer comes. They have been a little late ever since.",
+    tags: ["old-stones", "stone-circle"],
+    often: 0.045, landmark: true, story: true,
     at: [("open", 2), ("hills", 2), ("trees", 0.5), ("ledge", 0)],
-    landmark: true,
-    lay: [
-        "  r.r  ",
-        " r...r ",
-        "r.....r",
-        "...c...",
-        "r.....r",
-        " r...r ",
-        "  r.r  ",
+    decay: (0, 0.9),
+    grown: [
+        (1, [Patch(wide: (3, 5), deep: (2.6, 4), ragged: 0.1), Ring(of: 'r', far: (2.8, 4.6), every: (1.5, 2.6), flat: 0.8, gaps: 0.1), Maybe(0.6, At(of: 'a', at: (0, 0)))]),
+        (0.8, [Patch(wide: (4.4, 5.6), deep: (3.4, 4.4)), Ring(of: 'r', far: (4, 5), every: (1.6, 2.2), flat: 0.8, gaps: 0.15), Ring(of: 's', far: (2, 2.4), every: (1.4, 2), flat: 0.8, gaps: 0.2), At(of: 'a', at: (0, 0))]),
+        (0.8, [Patch(wide: (2.4, 3.2), deep: (2, 2.6), ragged: 0.2), Ring(of: 'r', far: (2, 2.8), every: (1.6, 2.2), flat: 0.8), Trail(of: 's', long: (8, 16), every: 3)]),
+        (0.5, [Patch(wide: (3.6, 5.6), deep: (1.2, 1.6), ragged: 0.2), Rows(of: 'r', many: (3, 6), rows: (1, 2), every: (2, 2), gaps: 0.1, off: 0.15)]),
     ],
     key: {
-        'r': Any([("rock", 1)]),
-        'c': Prize([("chest", 1)]),
+        'r': Worn([("standing-stone", 1)], [("standing-stone", 2), ("rock", 1)]),
+        's': Worn([("rock", 1), ("cairn", 1)], [("pebbles", 1), ("rubble", 1)]),
+        'a': Any([("altar", 1), ("campfire", 0.6), ("ribbon-pole", 0.8), ("grave-poppies", 1)]),
     },
 )

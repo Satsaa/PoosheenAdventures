@@ -1,0 +1,8 @@
+(
+    name: "Round door",
+    about: "There is a mat. It says 'Oh. It is you.'",
+    tags: ["cave-mouth", "warm", "home"],
+    models: [("round-door", 1)],
+    stands: Wall,
+    light: Some((color: 0xffc878, reach: 5, height: 1, power: 0.95, flicker: 0.08)),
+)

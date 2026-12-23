@@ -1,0 +1,10 @@
+(
+    about: "There is one, and it has never had visitors who said what it is called.",
+    of: ["ice-palace"],
+    weight: 3,
+    words: {
+        "hall": ["Winterhall", "Crystal Court", "Frozen Ballroom", "White Audience", "Icicle Throne"],
+        "royal": ["Snow Queen", "Pale Prince", "Glass Duchess", "Hushed King"],
+    },
+    forms: {"ice-palace": [("{hall}", 1), ("{hall} of the {royal}", 5), ("The {royal}'s {sort}", 3)]},
+)

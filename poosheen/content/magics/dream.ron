@@ -10,6 +10,8 @@
     hums: ("Somebody breathes, very slowly, a long way below.", "Half a lullaby. It is always the same half."),
     words: {
         "called": "dreaming",
+        "spells": ["Dreaming", "Drowsing", "Lulled", "Half-remembered", "Murmured"],
+        "powers": ["Great Sleeper", "Second Pillow", "Unfinished Dream"],
         "opens": Can("reveal"),
         "bars": "It is only there for those who believe it.",
         "token": "End of a dream",

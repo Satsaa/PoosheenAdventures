@@ -1,0 +1,14 @@
+(
+    about: "Halls under the ground, made by somebody who had a reason not to use the top.",
+    of: ["deep"],
+    words: {
+        "hall": ["Halls", "Dungeon", "Labyrinth", "Undercroft", "Oubliette", "Depths", "Corridors"],
+        "warden": ["Warden", "Turnkey", "Minotaur's Aunt", "Architect", "Locksmith", "Prisoner Nobody Counted"],
+    },
+    forms: {
+        "deep": [
+            ("{hall} of the {warden}", 3), ("{like} {hall}", 2.5), ("{old}{end} {hall}", 2.5), ("The {dark} {hall}", 2),
+            ("{land} {hall}", 1), ("{given}'s {hall}", 0.6),
+        ],
+    },
+)

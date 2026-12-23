@@ -13,7 +13,7 @@ use core_::wire::read;
 use core_::{Dir8, Placed, Point, Rng, Tile, World};
 use pact::stage::{Act, Actor, Clock, Event, Person, Pose, Stage, Time, Walk};
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 /// Tiles around a place in which what goes on there is felt fully, and in which it is felt at all.
 const NEAR: f64 = 18.0;
@@ -60,6 +60,8 @@ pub struct Play {
     /// By how far liquid rises, and by country.
     wet: BTreeMap<u8, BTreeMap<u32, Vec<(Point, Tile)>>>,
     last: Mutex<Last>,
+    /// What stands on stones, once somebody reads one.
+    written: OnceLock<BTreeMap<u32, String>>,
 }
 
 impl Play {
@@ -142,6 +144,7 @@ impl Play {
             turns,
             wet,
             last: Mutex::default(),
+            written: OnceLock::new(),
             tale,
         })
     }
@@ -684,6 +687,11 @@ impl Stage for Play {
                 .map(|s| s.text)
                 .collect(),
         })
+    }
+
+    fn written(&self, area: u32, thing: u32) -> Option<String> {
+        let all = self.written.get_or_init(|| self.tale.written(&self.world));
+        all.get(&thing).filter(|_| area == 0).cloned()
     }
 
     fn moods(&self, area: u32, at: Point, t: Time) -> Vec<(Ref<Mood>, f32)> {

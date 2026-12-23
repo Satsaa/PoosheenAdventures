@@ -1,0 +1,7 @@
+(
+    name: "Those who went on", names: [("{given}'s Party", 3), ("The {mood} March", 2)],
+    about: "They all look ahead. The one in front has an arm up, to say that it is not far now.",
+    tags: ["mourning"], often: 0.06, again: 0.2, landmark: true, story: true, only: ["cold"], at: [("start", 0), ("settled", 0.2), ("ledge", 0)],
+    grown: [(1, [Patch(wide: (1.4, 2.2), deep: (1.2, 1.8), ragged: 0.5), Strew(of: 'k', many: (1, 2)), Trail(of: 'g', long: (7, 13), every: 2, winds: 0.12, to: 'l'), Strew(of: 'd', many: (1, 4))])],
+    key: {'g': Any([("frozen-guest", 1)]), 'l': Any([("candle-stand", 1), ("cold-lamp", 1)]), 'k': Any([("broken-cart", 1), ("crate", 1)]), 'd': Any([("snowdrift", 1)])},
+)

@@ -1,0 +1,27 @@
+// The rock has split like a geode, and what was in it has come out to look.
+(
+    front: 0.8,
+    kinds: 6,
+    dials: [("wide", (0.42, 0.56)), ("high", (0.95, 1.2)), ("big", (0.85, 1.2))],
+    skins: [
+        (ramp: "midnight"), (ramp: "stone", grain: Some(Rock(0.28))), (ramp: "crystal", shine: 1, polish: 0.6, glow: 0.5, grain: Some(Facets(0.2))),
+        (ramp: "crystal", shine: 1, polish: 0.6, glow: 0.8), (ramp: "violet", glow: 0.7, bare: true, sheer: 0.4),
+    ],
+    dyes: [(2, ["crystal", "teal", "magenta"]), (3, ["crystal", "teal", "magenta"]), (4, ["violet", "teal", "magenta"])],
+    local: [1],
+    bones: [(name: "gleam", at: (0, 0.06, "high * 0.45"))],
+    parts: [
+        (skin: 0, shape: Box(("wide", 0.05, "high * 0.5"), 0.02), at: (0, 0.03, "high * 0.5")),
+        (skin: 0, shape: Cone(base: "wide", tip: 0.06, height: 0.44), at: (0, 0.03, "high * 0.98")),
+        (bone: "gleam", skin: 4, shape: Egg(("wide * 0.55", 0.03, "high * 0.36"))),
+        (skin: 1, times: 5, shape: Box(("roll(0.2, 0.28, 1)", 0.22, "roll(0.2, 0.28, 2)"), 0.09), at: ("-(wide + 0.24 - 0.02 * i)", 0.04, "0.2 + 0.3 * i"), turn: (0, "roll(-16, 16, 3)", 0)),
+        (skin: 1, times: 5, shape: Box(("roll(0.2, 0.28, 4)", 0.22, "roll(0.2, 0.28, 5)"), 0.09), at: ("wide + 0.24 - 0.02 * i", 0.04, "0.2 + 0.3 * i"), turn: (0, "roll(-16, 16, 6)", 0)),
+        (skin: 1, shape: Box((0.44, 0.22, 0.17), 0.09), at: (0, 0.02, "high + 0.56"), turn: (0, "roll(-10, 10, 7)", 0)),
+        // They point away from the dark, all the way round.
+        (skin: 2, times: 9, shape: Cone(base: "big * roll(0.09, 0.14, 8)", tip: 0.015, height: "big * roll(0.36, 0.72, 9)"), at: ("(wide + 0.12) * sin(-104 + 26 * i)", "0.14 + 0.03 * (i % 2)", "high * 0.55 + (high * 0.45 + 0.24) * cos(-104 + 26 * i)"), turn: (0, "-104 + 26 * i + roll(-12, 12, 10)", 0)),
+        (skin: 3, times: 8, shape: Cone(base: "big * roll(0.05, 0.08, 11)", tip: 0.01, height: "big * roll(0.2, 0.36, 12)"), at: ("(wide + 0.1) * sin(-91 + 26 * i)", 0.24, "high * 0.55 + (high * 0.45 + 0.2) * cos(-91 + 26 * i)"), turn: (-14, "-91 + 26 * i + roll(-14, 14, 13)", 0)),
+        (skin: 3, times: 6, shape: Cone(base: "roll(0.05, 0.09, 14)", tip: 0.01, height: "roll(0.14, 0.4, 15)"), at: ("(wide + roll(0.14, 0.66, 16)) * ((i % 2) * 2 - 1)", "roll(0.3, 0.42, 17)", 0), turn: (0, "roll(-24, 24, 18)", 0)),
+    ],
+    clips: {"idle": (seconds: 5, frames: 12, tracks: [(bone: "gleam", of: Swell, waves: [(amount: (0.18, 0, 0.12))])])},
+    views: 1,
+)

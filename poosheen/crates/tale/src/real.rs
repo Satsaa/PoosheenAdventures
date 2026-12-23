@@ -5,6 +5,7 @@ use crate::calendar::{Story, Time};
 use crate::facts::{Facts, Lies, Place, PlaceId, Proven, Region, Spot, Way};
 use crate::notes::{self, Notes};
 use crate::people::Person;
+use content::naming::{Namer, Unnamed};
 use content::tale::Looks;
 use content::{Content, Ref, Role};
 use core_::wire::write;
@@ -245,7 +246,7 @@ struct Reading<'a> {
     lone: u32,
     /// Which region of the story a region of the surface belongs to.
     region: Vec<u32>,
-    names: BTreeSet<String>,
+    names: Namer<'a>,
     out: Facts,
     proven: Proven,
 }
@@ -257,6 +258,11 @@ impl<'a> Reading<'a> {
             ..Facts::default()
         };
         let mut region = Vec::new();
+        let mut names = Namer::new(ask.content);
+        for a in ask.world.areas.iter().filter(|a| !a.regions.is_empty()) {
+            a.regions.iter().for_each(|r| _ = names.know(&r.name));
+        }
+        ask.facts.iter().for_each(|f| _ = names.know(&f.name));
         if let Some(surface) = ask.world.areas.first() {
             let (own, tops) = countries(surface);
             region = own;
@@ -281,7 +287,7 @@ impl<'a> Reading<'a> {
             lands: BTreeMap::new(),
             lone: 0,
             region,
-            names: BTreeSet::new(),
+            names,
             out,
             proven: Proven::default(),
         }
@@ -487,26 +493,26 @@ impl<'a> Reading<'a> {
     /// A name nobody else has, from the words of the country.
     fn name(&mut self, region: u32, sort: Ref<content::tale::Site>, r: &mut Rng) -> String {
         let site = &self.ask.content.sites[sort];
-        let bare = site.name.trim_start_matches("the ");
-        let words = &self.out.regions[region as usize].name;
+        let bare = crate::sketch::title(site.name.trim_start_matches("the "));
+        let tags = self.ask.content.sites[sort].tags.iter();
+        let country = &self.out.regions[region as usize].words;
         let biome = self.ask.content.biomes.iter().find(|b| {
             let own: Vec<_> = b.2.tags.iter().map(|t| &t.0).collect();
             own.iter()
                 .copied()
                 .eq(&self.out.regions[region as usize].words)
         });
-        let mut all: Vec<String> = biome.map(|b| b.2.words.clone()).unwrap_or_default();
-        all.extend(words.split(' ').next().map(str::to_owned));
-        all.retain(|w| !w.is_empty() && !bare.contains(&w.to_lowercase()));
-        shuffle(&mut all, r);
-        let full = all
-            .iter()
-            .map(|w| format!("{w} {}", crate::sketch::title(bare)));
-        let free = full.into_iter().find(|n| !self.names.contains(n));
-        // All taken: it is only ever spoken of by what it is, and by the way there.
-        let name = free.unwrap_or_default();
-        self.names.insert(name.clone());
-        name
+        let of = Unnamed {
+            sort: &bare,
+            kinds: vec!["wild"],
+            words: tags
+                .map(|t| t.0.as_str())
+                .chain(country.iter().map(String::as_str))
+                .collect(),
+            own: vec![("land", biome.map_or(&[][..], |b| &b.2.words[..]))],
+            ..Unnamed::default()
+        };
+        self.names.name(&of, r)
     }
 
     /// The place on a ground that is nearest to somewhere, if there is any.
@@ -655,7 +661,7 @@ impl<'a> Reading<'a> {
         let at = self.outside(f.area, f.at);
         let region = self.region_at(at);
         let mut r = self.rng.fork("place").at(at.x, at.y).nth(u64::from(f.area));
-        let low = f.name.to_lowercase();
+        let low = f.sort.to_lowercase();
         let named: Vec<String> = low.split([' ', '-']).map(str::to_owned).collect();
         // Whoever named a town may have called it anything.
         let named = if matches!(f.what, What::Town(_)) {
@@ -673,18 +679,15 @@ impl<'a> Reading<'a> {
         };
         let sort = self.sort(&named, &near, within.is_some(), region, &mut r)?;
         let given = matches!(f.what, What::Town(_)) && !f.name.is_empty();
-        let sight = self.ask.content.sites[sort]
-            .seen
-            .iter()
-            .any(|w| w == "landmark");
-        let name = if given {
-            f.name.clone()
-        } else if within.is_some() {
+        let name = if within.is_some() {
             String::new()
-        } else if sight {
-            format!("the {low}")
-        } else {
+        } else if f.name.is_empty() {
             self.name(region, sort, &mut r)
+        } else {
+            // In the middle of a sentence.
+            f.name
+                .strip_prefix("The ")
+                .map_or_else(|| f.name.clone(), |n| format!("the {n}"))
         };
         let own = self
             .ask

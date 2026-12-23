@@ -1,0 +1,7 @@
+(
+    name: "Door by itself", names: [("{given}'s Door", 3), ("Number {number}", 2), ("The {mood} Door", 2)],
+    about: "The tracks go in. There is a doormat, and a bottle of milk that is changed every morning.",
+    tags: ["wrong"], often: 0.03, again: 0.12, landmark: true, story: true, at: [("start", 0.3), ("ledge", 1.5), ("sky", 1.5)],
+    grown: [(1, [Patch(wide: (1.6, 2.6), deep: (1.4, 2.2), ragged: 0.3), At(of: 'd', at: (0, -1)), Maybe(0.7, Strew(of: 'l', many: (1, 2))), Trail(of: 't', from: 'd', long: (8, 16), winds: 0.2)])],
+    key: {'d': Any([("lone-door", 1)]), 'l': Any([("flower-bed", 1), ("street-lamp", 1)]), 't': Any([("footprints", 1)])},
+)

@@ -11,6 +11,8 @@
     hums: ("One long note, as of a finger on the rim of a glass.", "The same note, and under it water that comes in and goes out."),
     words: {
         "called": "moonlit",
+        "spells": ["Moonlit", "Silvered", "Tidebound", "Waning", "Pale-eyed"],
+        "powers": ["Thirteenth Moon", "Missing Night", "Moon's Reflection"],
         "opens": Can("light"),
         "bars": "It opens to whoever brings a light. She likes to be answered.",
         "token": "Drop of moonlight",

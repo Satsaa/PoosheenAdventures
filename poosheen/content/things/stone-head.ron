@@ -1,0 +1,8 @@
+(
+    name: "Sunken head",
+    about: "It was a statue. Something pushed it down, or it was built to stand in a hole.",
+    tags: ["ruin", "stone", "watching"],
+    models: [("stone-head", 1)],
+    size: (2, 1),
+    solid: true,
+)

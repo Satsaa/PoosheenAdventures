@@ -1,22 +1,19 @@
 (
     name: "Garden above the clouds",
+    names: [("{given}'s Garden", 2), ("The {mood} Garden", 2), ("Garden of the {beast}", 2)],
     about: "Watered by whatever rains upward.",
-    often: 0.12,
+    often: 0.12, landmark: true, story: true,
     at: [("ledge", 0)],
     only: ["sky"],
-    landmark: true,
-    lay: [
-        "hh.f.hh",
-        "h.....h",
-        "..w....",
-        "f.....f",
-        ".......",
-        "h.....h",
-        "hh.f.hh",
+    decay: (0, 0.6),
+    lays: [
+        ["hh.f.hh", "h.....h", "..w....", "f.....f", ".......", "h.....h", "hh.f.hh"],
+        [" hh.hh ", "h.f.f.h", "h.....h", "...w...", "h.....h", "h.f.f.h", " hh.hh "],
+        ["hhhh.hhhh", "h.f...f.h", "...h.h...", "h.f.w.f.h", "...h.h...", "h.f...f.h", "hhhh.hhhh"],
     ],
     key: {
-        'h': Any([("hedge", 1)]),
-        'f': Any([("flower-bed", 2), ("flowers", 1)]),
-        'w': Any([("fountain", 1)]),
+        'h': Worn([("hedge", 1)], [("bramble", 1), ("dead-tree", 1)]),
+        'f': Worn([("flower-bed", 2), ("flowers", 1)], [("wilted-flowers", 1)]),
+        'w': Worn([("fountain", 1)], [("star-tree", 1)]),
     },
 )

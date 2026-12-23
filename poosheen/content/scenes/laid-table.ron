@@ -1,0 +1,8 @@
+(
+    name: "Table laid for somebody", names: [("{given}'s Supper", 3), ("The {mood} Supper", 3)],
+    about: "The soup is hot. All the chairs but one have been pushed back.",
+    tags: ["wrong"], often: 0.03, again: 0.15, story: true, at: [("start", 0.3), ("settled", 1.3), ("trees", 1.4), ("bog", 0.6), ("ledge", 0.5)],
+    grown: [(1, [Patch(wide: (2.4, 3.2), deep: (2, 2.6), ragged: 0.2), At(of: 'a', at: (0, 0)), Maybe(0.5, At(of: 'a', at: (1, 0))), Ring(of: 'c', far: (1.6, 1.9), every: (1.6, 2.2), gaps: 0.2), Strew(of: 'l', many: (1, 3), far: (2, 4)), Beside(of: 'z', what: 'a')])],
+    key: {'a': Any([("table", 1)]), 'c': Any([("chair", 1)]), 'l': Any([("candle-stand", 2), ("wax-candles", 1)]), 'z': Keepsake},
+    keepsakes: ["great-ham", "cherry-pie"],
+)

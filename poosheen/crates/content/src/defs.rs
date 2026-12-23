@@ -1001,6 +1001,9 @@ pub struct Gate {
     /// Stays open once opened.
     #[serde(default = "yes")]
     pub stays: bool,
+    /// Looks right before a door. What does not only bars ways in the open.
+    #[serde(default = "yes")]
+    pub doors: bool,
 }
 
 /// A part of a puzzle, described only by what sets it and what it does. The puzzle builder wires any

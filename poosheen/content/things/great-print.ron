@@ -1,0 +1,6 @@
+(
+    name: "A very large footprint",
+    about: "One could lie down in it. It is not recommended.",
+    tags: ["tracks", "wrong"],
+    models: [("great-print", 1)],
+)

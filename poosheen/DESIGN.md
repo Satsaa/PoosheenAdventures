@@ -318,7 +318,9 @@ scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is 
 - **A way in** is a file in `fronts`, for the places its `of` names: in a wall, a house, a hole, or the body of a thing
   (a hollow oak, a skull). Its `at` also knows the role of the place (`first`, `key`, `end`, `way`, `secret`, `reward`),
   so that great places get great fronts, its `court` names scenes laid out before it, and `over` a thing for the wall
-  above the door. Roads end at the gate of that.
+  above the door. Roads end at the gate of that. What sort of place it is shows from afar: each has a mouth of its own,
+  and `flanks`, `flanked` so many on each side, for what lies along the wall. A gate that would look odd at a door says
+  `doors: false`; another with the same `needs` stands there instead.
 - **The sky** is a group of small islands, each of one biome tagged `aloft`. Land never draws these: their weight is 0.
   What `lives` at `"sky"` is found there only.
 - **What grows** has a `habitat`: warmth, wetness and tags of the ground. It thins out over a while beyond these, and
@@ -340,8 +342,17 @@ scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is 
   (`mess`). It is drawn by the use of the house, its town and the country.
 - **A set piece** is a file in `setpieces`: a drawing of things that belong together, for rooms that serve certain words. It is
   put down whole, where it shuts nobody's way, or not at all, and not twice in a place if there is another.
-- **A scene** is a file in `scenes`: a drawing in letters, a key to them, how `often` and where. What grows by itself is
-  a file in `growths`.
+- **A scene** is a file in `scenes`: how `often` and where, a key of letters, and drawings in those letters, by hand (`lay`,
+  `lays`) or `grown`: steps such as `Patch`, `Ring`, `Rows`, `Strew`, `Trail` that draw another one each time. A letter may
+  mean something else by country (`By`) or by how far gone the place is (`Worn`, with `decay`). A world has few of each:
+  every further one is only `again` times as likely, and no `keepsakes` come up twice. Those worth the way without a
+  prize say so (`story`): a chest at the end of everything makes everything the same.
+- **What is written** on stones is a file in `inscriptions`. It is found like lines are (`find`), so what it says of people
+  and ways is true, and no two stones of a world say the same.
+- **What places are called** is a file in `wordbooks`: `forms` by sort of place, with `words` to go into them, for whatever
+  country, magic, sort of place or character of a town its `of` names. All that hold are mixed. `content::Namer` gives
+  no name twice in a world and none that says a thing twice ("Tidal Tide temple"). A scene brings forms of its own (`names`).
+- **What grows** by itself is a file in `growths`.
 
 `cargo run -p pa_world --example tell -- seeds=1,2 w=300 h=220 facts=1 ways=1 look=0,60,70,20` tells what a world is
 like, and `!` lines what is wrong with it.

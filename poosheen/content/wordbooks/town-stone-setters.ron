@@ -1,0 +1,3 @@
+(about: "They build to last, and have moved the name twice.", of: ["stone-setters"], weight: 2,
+    words: {"thing": ["Chisel", "Flint", "Slab", "Plumb", "Keystone"], "stop": ["Wall", "Quarry", "Threshold"]},
+    forms: {"town": [("{thing}{home}", 3), ("{old}{end} {stop}", 1.5)]})

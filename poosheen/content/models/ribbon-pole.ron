@@ -1,0 +1,21 @@
+// A bent pole with a ribbon for every wish. The oldest have faded. They were granted first.
+(
+    front: 0.6,
+    kinds: 6,
+    dials: [("bend", (-0.14, 0.14)), ("many", (5, 9))],
+    skins: [(ramp: "wood", grain: Some(Wood(0.06))), (ramp: "crimson"), (ramp: "petal-blue"), (ramp: "petal-yellow"), (ramp: "cloth"), (ramp: "stone", grain: Some(Rock(0.2))), (ramp: "brass", shine: 0.9)],
+    local: [5],
+    bones: [(name: "r{i}", times: "floor(many)", at: ("bend * (0.3 + 0.9 * i / n) + 0.05 * ((i % 2) * 2 - 1)", 0.05, "0.6 + 1.05 * i / n"))],
+    parts: [
+        (skin: 5, times: 6, shape: Box(("roll(0.07, 0.12, 1)", 0.08, 0.07), 0.04), at: ("0.2 * cos(i * 60)", "0.15 * sin(i * 60)", 0.06), turn: (0, 0, "roll(0, 90, 2)")),
+        (skin: 0, shape: Limb(to: ("bend", 0, 0.9), from_r: 0.055, to_r: 0.045)),
+        (skin: 0, shape: Limb(to: ("bend * 0.4", 0, 0.85), from_r: 0.045, to_r: 0.03), at: ("bend", 0, 0.9), join: Soft(0.02)),
+        (skin: 6, shape: Ball(0.055), at: ("bend * 1.4", 0, 1.8)),
+        (bone: "r{i}", times: "floor(many)", skin: 1, when: "i % 4 < 1", shape: Limb(to: ("roll(0.26, 0.42, 3)", 0.02, "-roll(0.02, 0.16, 4)"), from_r: 0.032, to_r: 0.018)),
+        (bone: "r{i}", times: "floor(many)", skin: 2, when: "abs(i % 4 - 1) < 1", shape: Limb(to: ("roll(0.26, 0.42, 3)", 0.02, "-roll(0.02, 0.16, 4)"), from_r: 0.032, to_r: 0.018)),
+        (bone: "r{i}", times: "floor(many)", skin: 3, when: "abs(i % 4 - 2) < 1", shape: Limb(to: ("roll(0.26, 0.42, 3)", 0.02, "-roll(0.02, 0.16, 4)"), from_r: 0.032, to_r: 0.018)),
+        (bone: "r{i}", times: "floor(many)", skin: 4, when: "i % 4 > 2", shape: Limb(to: ("roll(0.26, 0.42, 3)", 0.02, "-roll(0.02, 0.16, 4)"), from_r: 0.032, to_r: 0.018)),
+    ],
+    clips: {"idle": (seconds: 2, frames: 10, tracks: [(bone: "r{i}", times: "floor(many)", of: Turn, waves: [(amount: (0, 13, 8), phase: "0.13 * i"), (amount: (0, 6, 0), turns: 2, phase: "0.21 * i")])])},
+    views: 1,
+)

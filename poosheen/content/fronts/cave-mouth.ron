@@ -3,4 +3,6 @@
     of: ["cave"],
     weight: 5,
     build: Wall("cave-mouth", 3),
+    flanks: [("rock", 3), ("rubble", 1.5), ("cairn", 0.7), ("fern", 1), ("dead-tree", 0.5)],
+    flanked: (0, 2),
 )

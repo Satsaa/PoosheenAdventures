@@ -1,0 +1,9 @@
+(
+    name: "Place of farewell", names: [("The {who}'s Tears", 3), ("{given}'s {grief}", 3), ("The {mood} Mourner", 2)],
+    about: "It was put up for everybody who did not get a stone. It weeps at night, and is quite dry by breakfast.",
+    tags: ["mourning", "quiet"], often: 0.03, landmark: true, story: true, at: [("bog", 1.6), ("forest", 1.4), ("start", 0.3), ("ledge", 0)],
+    decay: (0, 0.8),
+    grown: [(1, [Patch(wide: (2.4, 3.4), deep: (2, 3), ragged: 0.3), At(of: 's', at: (0, 0)), Ring(of: 'c', far: (1.8, 2.8), every: (1.2, 1.9), gaps: 0.4), Maybe(0.4, Patch(of: 'w', wide: (0.6, 1.4), deep: (0.6, 0.9), at: (0, 2)))])],
+    key: {'s': Any([("weeping-statue", 1)]), 'c': Worn([("wax-candles", 2), ("flowers", 1)], [("wilted-flowers", 2), ("grave-poppies", 2)]), 'w': Pool},
+    grounds: [("old_tiles", 1), ("cobble", 1)],
+)

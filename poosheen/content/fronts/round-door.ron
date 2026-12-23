@@ -1,0 +1,9 @@
+(
+    about: "Somebody lives here, and is fond of it.",
+    of: ["refuge"],
+    weight: 40,
+    build: Wall("round-door", 3),
+    beside: [("bench", 2), ("woodpile", 2), ("flower-bed", 2), ("washing-line", 1)],
+    flanks: [("pumpkin", 1), ("flowers", 3), ("barrel", 1), ("sapling", 1)],
+    flanked: (1, 2),
+)

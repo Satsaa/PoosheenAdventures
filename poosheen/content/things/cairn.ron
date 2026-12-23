@@ -1,0 +1,7 @@
+(
+    name: "Cairn",
+    about: "Take none away. Everybody knows somebody who did.",
+    tags: ["old-stones", "stone"],
+    models: [("cairn", 1)],
+    solid: true,
+)

@@ -20,6 +20,7 @@ pub mod sketch;
 mod voices;
 mod wet;
 mod wild;
+mod written;
 
 pub use bind::{Bound, Claim, Frame};
 pub use calendar::{Awaited, Calendar, Happening, Scope, Story, Time, day, hour};

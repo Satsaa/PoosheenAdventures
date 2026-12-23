@@ -1,0 +1,11 @@
+(
+    name: "Boot with a chimney", names: [("{family} Boot", 3), ("Size Four Hundred", 0.6), ("{given}'s Boot", 2)],
+    about: "Somebody very large walked by here once, on one foot. Ever since, rents have been low.",
+    tags: ["warm"], often: 0.03, again: 0.1, landmark: true, story: true,
+    at: [("settled", 2), ("trees", 1.4), ("cold", 0.4), ("dry", 0.3), ("ledge", 0)],
+    grown: [(1, [Patch(wide: (2.8, 4), deep: (1.8, 2.4), ragged: 0.4), At(of: 'b', at: (0, -1)), Strew(of: 'g', many: (3, 6)), Strew(of: 'l', many: (1, 2)), Trail(of: 't', long: (5, 9), winds: 0.4)])],
+    key: {
+        'b': Any([("boot-house", 1)]), 'g': Any([("cabbage", 2), ("pumpkin", 2), ("flowers", 2), ("mushroom", 1)]),
+        'l': Any([("washing-line", 1), ("woodpile", 1)]), 't': Any([("paw-prints", 1)]),
+    },
+)

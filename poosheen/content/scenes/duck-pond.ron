@@ -1,19 +1,18 @@
 (
     name: "Pond",
-    about: "Too small for a name.",
-    often: 0.08,
+    names: [("{given}'s Pond", 3), ("{beast} Pond", 2), ("The {mood} Pond", 1), ("{thing} Pond", 1)],
+    about: "Too small for a map.",
+    often: 0.07, story: true, again: 0.6,
     at: [("settled", 2), ("wet", 1.5), ("dry", 0), ("cold", 0.2), ("rocky", 0.2), ("sky", 0.5)],
     only: ["grass"],
-    lay: [
-        " h.... ",
-        "..www.h",
-        "..www..",
-        "h.wwK. ",
-        " ..h.. ",
+    grown: [
+        (1, [Patch(wide: (3, 4.4), deep: (2.4, 3.2), ragged: 0.4), Patch(of: 'w', wide: (1.6, 2.8), deep: (1.2, 2), ragged: 0.4), Beside(of: 'K', what: 'w'), Strew(of: 'h', many: (4, 9), far: (2, 5)), Maybe(0.4, Strew(of: 'b', many: (1, 1), far: (2, 4)))]),
+        (0.7, [Patch(wide: (3.4, 4.6), deep: (2.4, 3), ragged: 0.4), Patch(of: 'w', wide: (1, 1.6), deep: (1, 1.4), at: (-2, 0)), Patch(of: 'w', wide: (1, 1.6), deep: (1, 1.4), at: (1, 0)), Beside(of: 'K', what: 'w'), Strew(of: 'h', many: (4, 9))]),
     ],
     key: {
         'w': Pool,
-        'h': Any([("reeds", 3), ("flowers", 1)]),
+        'h': Any([("reeds", 3), ("flowers", 1), ("fern", 1)]),
+        'b': Any([("bench", 1)]),
         'K': Critter,
     },
 )

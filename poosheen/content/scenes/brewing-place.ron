@@ -1,19 +1,21 @@
 (
     name: "Where somebody brewed",
+    names: [("{given}'s Last Brew", 3), ("The Spill", 1), ("{who}'s Kitchen", 2), ("The {mood} Kettles", 2)],
     about: "Whatever it was meant to become, it became something.",
-    often: 0.04,
+    often: 0.035,
     at: [("start", 0), ("settled", 0.3), ("sky", 0), ("beach", 0.2), ("ledge", 0.3), ("bog", 3), ("trees", 1.4)],
-    lay: [
-        " r... ",
-        "...k..",
-        ".m..h.",
-        "..k.. ",
-        " ..m. ",
+    story: true,
+    grown: [
+        (1, [Patch(wide: (2.6, 3.6), deep: (2, 2.8), ragged: 0.5), At(of: 'k', at: (0, 0)), Strew(of: 'k', many: (0, 2), far: (2, 3)), Strew(of: 'r', many: (1, 2), far: (2, 4)), Ring(of: 'm', far: (2.4, 3.4), every: (1.4, 2.2), gaps: 0.5), Beside(of: 'b', what: 'k'), Maybe(0.7, Trail(of: 't', long: (5, 11), winds: 0.35, to: 'z'))]),
+        (1, [Patch(wide: (3, 4), deep: (1.6, 2.2), ragged: 0.4), Rows(of: 'k', many: (2, 3), rows: (1, 1), every: (2, 3), off: 0.4), Strew(of: 'r', many: (1, 1)), Strew(of: 'm', many: (3, 7)), Strew(of: 'b', many: (1, 1)), Maybe(0.5, Trail(of: 't', long: (5, 9), winds: 0.35, to: 'z'))]),
     ],
     key: {
         'r': Any([("charm-rope", 1)]),
         'k': Any([("spilled-cauldron", 1)]),
         'm': Any([("finger-fungus", 2), ("glow-bells", 2), ("mushroom", 1)]),
-        'h': Prize([("pot", 2), ("chest", 1)]),
+        'b': Any([("strange-brew", 1), ("pot", 3), ("crate", 1)]),
+        't': Any([("paw-prints", 1)], 0.9),
+        'z': Keepsake,
     },
+    keepsakes: ["spice-tin"],
 )

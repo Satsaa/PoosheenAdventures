@@ -10,6 +10,8 @@
     hums: ("A ringing, as after a toast.", "Very small cracks, one after the other. They never get to the end."),
     words: {
         "called": "glazed",
+        "spells": ["Glazed", "Brittle", "See-through", "Facetted", "Chiming"],
+        "powers": ["Granted Wish", "Still Hour", "Woman in the Pane"],
         "opens": Can("break"),
         "bars": "One can see right through it. That is as far as one gets without breaking something.",
         "token": "Splinter that shows yesterday",

@@ -1,0 +1,28 @@
+// A fat cat of stone that sits with a paw up. Its nose shines, from everybody who has ever gone by.
+(
+    front: 0.55,
+    kinds: 4,
+    dials: [("fat", (0.94, 1.12)), ("moss", (0, 1))],
+    skins: [(ramp: "stone-warm", grain: Some(Rock(0.4))), (ramp: "stone-warm"), (ramp: "gold", shine: 1, polish: 0.5, glow: 0.2), (ramp: "soot"), (ramp: "moss"), (ramp: "crimson", grain: Some(Weave(0.05))), (ramp: "stone", grain: Some(Rock(0.24))), (ramp: "petal-yellow")],
+    local: [4, 6],
+    parts: [
+        (skin: 6, shape: Box((0.48, 0.36, 0.07), 0.03), at: (0, 0, 0.07)),
+        (skin: 0, shape: Egg(("0.41 * fat", 0.33, 0.36)), at: (0, -0.02, 0.44)),
+        (skin: 1, shape: Egg(("0.34 * fat", 0.27, 0.26)), at: (0, 0.03, 0.96)),
+        (skin: 1, shape: Cone(base: 0.11, tip: 0.02, height: 0.2), at: (0.19, 0.02, 1.12), turn: (0, 12, 0), mirror: true, join: Soft(0.03)),
+        (skin: 1, shape: Egg((0.11, 0.05, 0.065)), at: (0.05, 0.28, 0.88), mirror: true, join: Soft(0.02)),
+        (skin: 2, shape: Egg((0.042, 0.035, 0.032)), at: (0, 0.33, 0.93)),
+        (skin: 5, shape: Ring(r: "0.27 * fat", tube: 0.04), at: (0, 0.02, 0.73)),
+        (skin: 2, shape: Ball(0.055), at: (0, 0.3, 0.68)),
+        (skin: 1, shape: Egg((0.12, 0.14, 0.08)), at: (0.2, 0.28, 0.2), mirror: true),
+        (skin: 1, shape: Limb(to: (0.12, 0.1, 0.3), from_r: 0.1, to_r: 0.1), at: (0.3, 0.12, 0.6)),
+        (skin: 0, shape: Limb(to: (-0.24, 0.12, 0.1), from_r: 0.09, to_r: 0.07), at: (-0.3, -0.12, 0.2), join: Soft(0.04)),
+        (skin: 7, times: 4, shape: Drum(r: 0.035, half: 0.01, round: 0.005), at: ("-0.18 + 0.11 * i", 0.4, 0.15), turn: ("roll(0, 12, 1)", 0, 0)),
+    ],
+    marks: [
+        (skin: 3, shape: Egg((0.055, 0.1, 0.017)), at: (0.14, 0.28, 1.0), turn: (0, 14, 0), mirror: true, keep: true),
+        (skin: 3, shape: Box((0.04, 0.1, 0.012), 0), at: (0.04, 0.32, 0.85), turn: (0, 22, 0), mirror: true, keep: true),
+        (skin: 4, times: "floor(moss * 5)", shape: Egg(("roll(0.08, 0.17, 2)", 0.4, "roll(0.05, 0.12, 3)")), at: ("roll(-0.4, 0.4, 4)", -0.12, "roll(0.3, 1.1, 5)")),
+    ],
+    views: 1,
+)

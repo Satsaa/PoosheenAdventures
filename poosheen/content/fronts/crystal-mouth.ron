@@ -1,0 +1,8 @@
+(
+    about: "The rock has split like a geode.",
+    of: ["glitter"],
+    weight: 40,
+    build: Wall("crystal-mouth", 3),
+    flanks: [("crystal-cluster", 3), ("crystal-shards", 2)],
+    flanked: (1, 2),
+)

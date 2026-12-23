@@ -1,0 +1,8 @@
+(
+    name: "Glitter cave",
+    about: "It shines out of there at night. It is not the crystals that are looking for company.",
+    tags: ["cave-mouth", "crystal", "stone"],
+    models: [("crystal-mouth", 1)],
+    stands: Wall,
+    light: Some((color: 0xb088f0, reach: 5, height: 0.8, power: 0.95)),
+)

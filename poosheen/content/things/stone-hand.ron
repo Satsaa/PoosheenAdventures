@@ -1,0 +1,7 @@
+(
+    name: "Hand of stone",
+    about: "The rest of it is down there somewhere, and one hopes that it is stone as well.",
+    tags: ["ruin", "stone", "wrong"],
+    models: [("stone-hand", 1)],
+    solid: true,
+)

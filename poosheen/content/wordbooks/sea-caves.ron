@@ -1,0 +1,9 @@
+(
+    about: "The sea has been in there. It has not quite left.",
+    of: ["flooded"],
+    words: {
+        "beast": ["Crab", "Seal", "Cormorant", "Eel", "Whelk", "Octopus"],
+        "hole": ["Cove", "Grotto", "Gurgle", "Sluice", "Cistern"],
+        "who": ["Smuggler", "Drowned Cook", "Mermaid", "Harbourmaster", "Pilot"],
+    },
+)

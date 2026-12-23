@@ -1,0 +1,36 @@
+// A boulder with a face that is thinking. Now and then one eye opens, to see whether anybody has an answer yet.
+(
+    front: 0.5,
+    kinds: 4,
+    dials: [("wide", (0.92, 1.12)), ("moss", (0.4, 1))],
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.34))), (ramp: "moss"), (ramp: "soot"), (ramp: "sun", glow: 0.9),
+        (ramp: "grass"), (ramp: "stone"),
+    ],
+    local: [0, 1, 4, 5],
+    bones: [(name: "face", at: (0, 0, 0)), (name: "eye", at: (0.24, 0.5, 0.72), swell: (0, 0, -1)), (name: "tuft", at: (-0.1, 0, 1.24))],
+    parts: [
+        (bone: "face", skin: 0, shape: Egg(("0.62 * wide", 0.46, 0.62)), at: (0, 0, 0.6)),
+        (skin: 0, shape: Box(("0.5 * wide", 0.36, 0.2), 0.14), at: (0, 0.05, 0.2), join: Soft(0.08)),
+        (skin: 5, shape: Egg((0.11, 0.13, 0.2)), at: (0, 0.44, 0.54), join: Soft(0.05)),
+        (bone: "face", skin: 5, shape: Egg((0.17, 0.1, 0.055)), at: (0.24, 0.42, 0.84), turn: (0, 10, 0), mirror: true, join: Soft(0.03)),
+        (skin: 1, shape: Limb(to: (0.2, 0, 0.03), from_r: 0.05, to_r: 0.035), at: (0.13, 0.5, 0.88), mirror: true),
+        (skin: 5, shape: Limb(to: (0.36, 0, 0), from_r: 0.045, to_r: 0.045), at: (-0.18, 0.44, 0.26), join: Soft(0.03)),
+        (skin: 0, shape: Box((0.16, 0.14, 0.12), 0.06), at: (0.66, 0.2, 0.1), turn: (0, 12, 20)),
+        (skin: 0, shape: Box((0.12, 0.12, 0.09), 0.05), at: (-0.68, 0.28, 0.08), turn: (0, -12, 40)),
+        (bone: "tuft", skin: 4, times: 5, shape: Blade(half: 0.045, length: "roll(0.16, 0.32, 1)", thick: 0.03, bend: 0.05), at: ("0.06 * (i - 2)", 0, -0.05), turn: (0, "(i - 2) * 18", 0)),
+        (skin: 4, times: 6, shape: Blade(half: 0.045, length: "roll(0.14, 0.3, 2)", thick: 0.03, bend: 0.04), at: ("-0.6 + 0.24 * i", "0.42 + 0.05 * (i % 2)", 0), turn: (0, "roll(-20, 20, 3)", 0)),
+    ],
+    marks: [
+        (skin: 2, shape: Box((0.1, 0.1, 0.014), 0), at: (0.24, 0.48, 0.71), mirror: true, keep: true),
+        (skin: 2, shape: Box((0.17, 0.1, 0.016), 0), at: (0, 0.48, 0.33), keep: true),
+        (bone: "eye", skin: 3, shape: Egg((0.08, 0.14, 0.05)), at: (0, 0, 0), on: Some("face"), keep: true),
+        (skin: 1, times: "floor(moss * 7)", shape: Egg(("roll(0.1, 0.22, 4)", 0.3, "roll(0.05, 0.13, 5)")), at: ("roll(-0.5, 0.5, 6)", -0.05, "roll(0.95, 1.2, 7)")),
+    ],
+    clips: {"idle": (seconds: 8, frames: 32, tracks: [
+        (bone: "eye", of: Swell, keys: [(0, (0, 0, 0)), (0.55, (0, 0, 0)), (0.6, (0, 0, 1)), (0.78, (0, 0, 1)), (0.82, (0, 0, 0))]),
+        (bone: "eye", of: Move, keys: [(0.62, (0, 0, 0)), (0.68, (-0.02, 0, 0)), (0.76, (0.02, 0, 0)), (0.8, (0, 0, 0))]),
+        (bone: "tuft", of: Turn, waves: [(amount: (0, 5, 0), turns: 2)]),
+    ])},
+    views: 1,
+)

@@ -1,0 +1,7 @@
+(
+    name: "Cradle in the wood", names: [("{given}'s Lullaby", 3), ("Hush, {given}", 2)],
+    about: "Somebody has put it where it is quiet. Somebody hums to it, at the edge of hearing, and stops when one stops.",
+    tags: ["wrong", "quiet"], often: 0.05, again: 0.1, story: true, only: ["trees"], at: [("start", 0), ("settled", 0.4)],
+    grown: [(1, [Patch(wide: (1.8, 2.8), deep: (1.6, 2.4), ragged: 0.3), At(of: 'c', at: (0, 0)), Ring(of: 'm', far: (1.8, 2.8), every: (1.2, 2), gaps: 0.45), Trail(of: 't', from: 'c', long: (6, 12), winds: 0.3)])],
+    key: {'c': Any([("rocking-cradle", 1)]), 'm': Any([("glow-bells", 2), ("grave-poppies", 1), ("wax-candles", 1)]), 't': Any([("paw-prints", 1)])},
+)

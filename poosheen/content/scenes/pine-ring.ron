@@ -1,17 +1,17 @@
 (
     name: "Ring of pines",
+    names: [("The {mood} Pines", 3), ("{given}'s Pines", 2), ("{old}{end} Pines", 2)],
     about: "They grew around it, or were planted so.",
-    often: 0.06,
+    often: 0.045, story: true,
     only: ["cold"],
-    lay: [
-        " ttt ",
-        "t...t",
-        "t.c.t",
-        "t...t",
-        " t.t ",
+    grown: [
+        (1, [Patch(wide: (3, 4), deep: (2.6, 3.4), ragged: 0.1), Ring(of: 't', far: (3, 3.8), every: (1.2, 1.7), flat: 0.85, gaps: 0.15), At(of: 'c', at: (0, 0))]),
+        (1, [Patch(wide: (3, 4), deep: (2.6, 3.4), ragged: 0.1), Ring(of: 't', far: (3, 3.8), every: (1.2, 1.7), flat: 0.85, gaps: 0.2), At(of: 's', at: (0, 0)), Trail(of: 'p', long: (6, 14), winds: 0.3)]),
     ],
     key: {
         't': Any([("snow-pine", 3), ("pine", 2)]),
         'c': Prize([("chest", 1)]),
+        's': Any([("standing-stone", 2), ("campfire", 1), ("frozen-guest", 0.8)]),
+        'p': Any([("footprints", 1)]),
     },
 )

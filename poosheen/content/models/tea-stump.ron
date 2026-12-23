@@ -1,0 +1,24 @@
+// A stump laid for tea: a pot, thimbles for cups, one cake among all.
+(
+    front: 0.4,
+    kinds: 4,
+    skins: [(ramp: "bark", grain: Some(Wood(0.06))), (ramp: "wood"), (ramp: "petal-blue", shine: 0.7, polish: 0.4), (ramp: "cream", shine: 0.5), (ramp: "rose"), (ramp: "crust"), (ramp: "white", bare: true, sheer: 0.5), (ramp: "mushroom"), (ramp: "petal-white")],
+    dyes: [(2, ["petal-blue", "rose", "mint", "petal-yellow"])],
+    bones: [(name: "steam", at: (0.2, -0.06, 0.64))],
+    parts: [
+        (skin: 0, shape: Drum(r: 0.34, half: 0.17, round: 0.03), at: (0, 0, 0.17)),
+        (skin: 1, shape: Drum(r: 0.31, half: 0.02, round: 0.01), at: (0, 0, 0.345)),
+        (skin: 0, times: 4, shape: Limb(to: ("0.22 * cos(i * 84 + 12)", "0.14 * sin(i * 84 + 12)", -0.08), from_r: 0.08, to_r: 0.03), at: ("0.28 * cos(i * 84 + 12)", "0.24 * sin(i * 84 + 12)", 0.1), join: Soft(0.04)),
+        (skin: 2, shape: Egg((0.095, 0.085, 0.08)), at: (-0.13, -0.06, 0.44)),
+        (skin: 2, shape: Limb(to: (-0.09, 0, 0.07), from_r: 0.022, to_r: 0.014), at: (-0.21, -0.05, 0.43)),
+        (skin: 2, shape: Ball(0.022), at: (-0.13, -0.06, 0.53)),
+        (skin: 5, shape: Drum(r: 0.085, half: 0.035, round: 0.015), at: (0.09, -0.08, 0.4)),
+        (skin: 4, shape: Drum(r: 0.08, half: 0.018, round: 0.01), at: (0.09, -0.08, 0.45)),
+        (skin: 3, times: 3, shape: Drum(r: 0.036, half: 0.028, round: 0.01), at: ("-0.16 + 0.16 * i", "0.12 + 0.05 * (i % 2)", 0.39)),
+        (skin: 7, times: 3, shape: Egg((0.11, 0.1, 0.06)), at: ("0.55 * cos(i * 72 + 18)", "0.42 * sin(i * 72 + 18)", 0.15)),
+        (skin: 8, times: 3, shape: Drum(r: 0.035, half: 0.06, round: 0.01), at: ("0.55 * cos(i * 72 + 18)", "0.42 * sin(i * 72 + 18)", 0.06)),
+        (bone: "steam", skin: 6, shape: Limb(to: (0.03, 0, 0.13), from_r: 0.016, to_r: 0.01), at: (-0.52, 0, -0.1)),
+    ],
+    clips: {"idle": (seconds: 2.4, frames: 8, tracks: [(bone: "steam", of: Turn, waves: [(amount: (0, 6, 0))]), (bone: "steam", of: Swell, waves: [(amount: (0, 0, 0.4), phase: 0.3)])])},
+    views: 1,
+)

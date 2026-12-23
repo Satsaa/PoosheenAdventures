@@ -10,6 +10,8 @@
     hums: ("A tune one nearly knows.", "Four voices, and one of them is always about to come in."),
     words: {
         "called": "singing",
+        "spells": ["Singing", "Humming", "Refrained", "Off-key", "Echoing"],
+        "powers": ["Lost Verse", "Choir Without Mouths", "Last Note"],
         "opens": Can("chime"),
         "bars": "It sings the first line, and waits for the second.",
         "token": "Note that was left over",

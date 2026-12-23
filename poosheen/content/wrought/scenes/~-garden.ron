@@ -1,16 +1,14 @@
 (
     name: "$Called garden",
+    names: [("{given}'s $Called Garden", 2), ("The {mood} Garden", 1), ("{who}'s Beds", 1)],
     about: "Somebody planted it the usual way up. The harvest is under it.",
     often: 0.136,
     at: [("~-land", $garden), ("ledge", 0)],
     only: ["~-land"],
     landmark: true,
-    lay: [
-        " f.gg..f ",
-        "s.......s",
-        ".gg.h.gg.",
-        ".........",
-        " f..c..f ",
+    grown: [
+        (1, [Patch(wide: (3.4, 4.8), deep: (2.4, 3.2), ragged: 0.3), At(of: 'h', at: (0, 0)), Strew(of: 'f', many: (3, 7)), Rows(of: 's', many: (2, 2), rows: (1, 2), every: (3, 4)), Strew(of: 'g', many: (1, 4)), Beside(of: 'c', what: 'h')]),
+        (1, [Patch(wide: (3.4, 4.4), deep: (2.8, 3.4), ragged: 0.2), At(of: 'h', at: (0, 0)), Ring(of: 'f', far: (1.8, 2.4), every: (1.2, 1.8), gaps: 0.25), Ring(of: 's', far: (3.4, 4), every: (4, 6), flat: 0.8), Strew(of: 'g', many: (1, 3)), Strew(of: 'c', many: (1, 1))]),
     ],
     key: {
         'g': Any([("~-floater", 1)], 0.35),

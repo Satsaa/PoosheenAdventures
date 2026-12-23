@@ -11,6 +11,8 @@
     hums: ("Ticking, but not evenly.", "Sand that runs, and now and then somebody turns the glass."),
     words: {
         "called": "belated",
+        "spells": ["Belated", "Yesterday's", "Slowed", "Premature", "Repeated"],
+        "powers": ["Thirteenth Hour", "Day Before", "Stopped Clock"],
         "opens": Can("lift"),
         "bars": "Its weight has run down. Somebody has to lift it back up.",
         "token": "Minute that nobody missed",

@@ -1,19 +1,17 @@
 (
     name: "The champion's ground",
+    names: [("The {dark} Champion's Ground", 2), ("{old}{end} Lists", 2), ("Where {given} Stood", 2), ("The Last {thing}", 1)],
     about: "Nobody comes through here without being looked at.",
-    often: 0.035,
+    often: 0.035, again: 0.6, landmark: true,
     at: [("start", 0), ("far", 2.5), ("ledge", 0)],
-    landmark: true,
-    lay: [
-        "r.......r",
-        ".........",
-        "....C....",
-        ".........",
-        ".........",
-        "r...c...r",
+    decay: (0, 1),
+    grown: [
+        (1, [Patch(wide: (4, 5.4), deep: (3, 4), ragged: 0.25), Ring(of: 'r', far: (3.6, 4.8), every: (2, 3), flat: 0.75, gaps: 0.2), At(of: 'C', at: (0, -1)), Strew(of: 'b', many: (2, 5)), At(of: 'c', at: (0, 2))]),
+        (1, [Patch(wide: (4.4, 5.6), deep: (2.6, 3.4), ragged: 0.3), At(of: 'C', at: (0, 0)), Rows(of: 'r', many: (4, 5), rows: (2, 2), every: (2, 3), gaps: 0.2), Strew(of: 'b', many: (2, 4)), Beside(of: 'c', what: 'C')]),
     ],
     key: {
-        'r': Any([("rock", 2), ("bones", 1)]),
+        'r': Worn([("torn-banner", 1), ("bone-totem", 2)], [("rock", 2), ("broken-pillar", 1)]),
+        'b': Any([("bones", 3), ("bone-heap", 0.4), ("rubble", 1)]),
         'C': Champion,
         'c': Prize([("chest", 1)]),
     },

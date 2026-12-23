@@ -1,0 +1,11 @@
+(
+    about: "Where words freeze and are heard in spring.",
+    of: ["cold"],
+    words: {
+        "beast": ["Elk", "Snow Goose", "Wolf", "Ptarmigan", "Lemming"],
+        "thing": ["Icicle", "Sledge", "Snowshoe", "Muffler"],
+        "home": ["fell", "vik", "heim", "stad"],
+        "did": ["Froze Mid-Sentence", "Lit a Fire", "Lost Count of the Nights"],
+        "mood": ["Snowbound", "Shivering", "Long-dark"],
+    },
+)

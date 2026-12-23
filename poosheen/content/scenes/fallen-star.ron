@@ -1,20 +1,16 @@
 (
     name: "Where a star came down",
+    names: [("{given}'s Star", 2), ("The {mood} Star", 3), ("Star of {old}{end}", 1)],
     about: "The ground has not got over it yet.",
-    often: 0.14,
+    often: 0.12, landmark: true,
     at: [("ledge", 0), ("stars", 3)],
     only: ["aloft"],
-    landmark: true,
-    lay: [
-        "..l.l..",
-        ".x...x.",
-        "l..*..l",
-        ".x...x.",
-        "..l.l..",
+    grown: [
+        (1, [Patch(wide: (3, 4.4), deep: (2.4, 3.2), ragged: 0.4), At(of: '*', at: (0, 0)), Ring(of: 'x', far: (1.6, 2.2), gaps: 0.35), Ring(of: 'l', far: (2.6, 3.6), flat: 0.8, gaps: 0.45)]),
     ],
     key: {
         'l': Any([("star-lily", 1)]),
-        'x': Any([("crystal-cluster", 2), ("star-lily", 1)]),
+        'x': Any([("crystal-cluster", 2), ("crystal-shards", 1)]),
         '*': Prize([("chest", 1)]),
     },
     ground: Some("crystal"),

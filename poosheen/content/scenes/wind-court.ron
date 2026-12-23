@@ -2,14 +2,9 @@
     name: "Court of the winds",
     about: "The stones wait on both sides, like everybody else.",
     often: 0,
-    lay: [
-        "f.......f",
-        ".........",
-        "l.......l",
-        ".........",
-        "f.......f",
-        ".........",
-        "l.......l",
+    lays: [
+        ["f.......f", ".........", "l.......l", ".........", "f.......f", ".........", "l.......l"],
+        ["l.f...f.l", ".........", "f.......f", ".........", "l.......l", ".........", "f.......f", "........."],
     ],
     key: {
         'f': Any([("wind-streamer", 2), ("floating-stone", 1)]),

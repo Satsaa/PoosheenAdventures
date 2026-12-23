@@ -1,0 +1,27 @@
+// A kite that came down on a pole, or a pole that caught a kite. Its tail has not given up.
+(
+    front: 0.75,
+    kinds: 5,
+    skins: [(ramp: "wood", grain: Some(Wood(0.06))), (ramp: "crimson", grain: Some(Weave(0.06))), (ramp: "petal-yellow", grain: Some(Weave(0.06))), (ramp: "rope"), (ramp: "soot"), (ramp: "petal-blue")],
+    dyes: [(1, ["crimson", "petal-blue", "petal-violet", "mint", "flame"])],
+    bones: [(name: "kite", at: (0.04, 0.08, 1.3), turn: (0, "roll(-34, 34, 1)", 0)), (name: "tail", parent: Some("kite"), at: (0, 0, -0.42)), (name: "tail-2", parent: Some("tail"), at: (0.05, 0, -0.24))],
+    parts: [
+        (skin: 0, shape: Limb(to: (0.05, 0, 1.5), from_r: 0.05, to_r: 0.035)),
+        (skin: 0, shape: Limb(to: (0.24, 0, 0.16), from_r: 0.03, to_r: 0.015), at: (0.03, 0, 1.02)),
+        (bone: "kite", skin: 1, shape: Box((0.225, 0.015, 0.225), 0.01), at: (0, 0, 0.02), turn: (0, 45, 0)),
+        (bone: "kite", skin: 2, shape: Box((0.1, 0.02, 0.1), 0.01), at: (0, 0.01, 0.08), turn: (0, 45, 0)),
+        (bone: "kite", skin: 0, shape: Limb(to: (0, 0, 0.72), from_r: 0.014, to_r: 0.014), at: (0, 0.03, -0.34)),
+        (bone: "kite", skin: 0, shape: Limb(to: (0.6, 0, 0), from_r: 0.014, to_r: 0.014), at: (-0.3, 0.03, 0.04)),
+        (bone: "tail", skin: 3, shape: Limb(to: (0.05, 0, -0.24), from_r: 0.013, to_r: 0.013), at: (0, 0, 0.1)),
+        (bone: "tail", skin: 5, shape: Egg((0.07, 0.02, 0.035)), at: (0.02, 0.01, -0.04), turn: (0, 20, 0)),
+        (bone: "tail-2", skin: 3, shape: Limb(to: (-0.04, 0, -0.26), from_r: 0.013, to_r: 0.01)),
+        (bone: "tail-2", skin: 1, shape: Egg((0.07, 0.02, 0.035)), at: (0, 0.01, -0.02), turn: (0, -20, 0)),
+        (bone: "tail-2", skin: 5, shape: Egg((0.06, 0.02, 0.03)), at: (-0.03, 0.01, -0.2), turn: (0, 20, 0)),
+    ],
+    marks: [(bone: "kite", skin: 4, shape: Ball(0.022), at: (0.045, 0.04, 0.11), mirror: true, keep: true)],
+    clips: {"idle": (seconds: 2.4, frames: 10, tracks: [
+        (bone: "kite", of: Turn, waves: [(amount: (0, 5, 0)), (amount: (0, 2, 0), turns: 3)]),
+        (bone: "tail", of: Turn, waves: [(amount: (0, 20, 0), phase: 0.2)]), (bone: "tail-2", of: Turn, waves: [(amount: (0, 26, 0), phase: 0.4)]),
+    ])},
+    views: 1,
+)

@@ -27,6 +27,10 @@ pub trait Stage: Send + Sync {
     fn person(&self, _actor: u64, _t: Time) -> Option<Person> {
         None
     }
+    /// What is written on a thing of an area, by its number there.
+    fn written(&self, _area: u32, _thing: u32) -> Option<String> {
+        None
+    }
     /// The day in words: "day 12 of spring, full moon".
     fn date(&self, t: Time) -> String;
 }

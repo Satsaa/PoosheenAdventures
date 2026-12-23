@@ -1,0 +1,8 @@
+(
+    name: "Kingdom of sand", names: [("Kingdom of {given}", 4), ("The {mood} Kingdom", 2)],
+    about: "Two houses that are at war, and stop for lunch.",
+    tags: ["warm"], often: 0.12, story: true, only: ["beach"],
+    grown: [(1, [Patch(wide: (2.6, 4), deep: (1.8, 2.6), ragged: 0.5), Strew(of: 's', many: (2, 5)), Strew(of: 'd', many: (1, 4)), Maybe(0.7, Strew(of: 'z', many: (1, 1))), Trail(of: 't', from: 's', long: (6, 12), winds: 0.5)])],
+    key: {'s': Any([("sand-castle", 1)]), 'd': Any([("shell", 2), ("driftwood", 1)]), 't': Any([("paw-prints", 1)]), 'z': Keepsake},
+    keepsakes: ["spiral-shell"],
+)

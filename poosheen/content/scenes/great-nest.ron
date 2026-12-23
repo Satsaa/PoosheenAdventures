@@ -1,0 +1,7 @@
+(
+    name: "Nest", names: [("{given}'s Clutch", 2), ("The {dark} Nest", 2), ("Mother {old}'s Nest", 2)],
+    about: "It is made of trees. Not of branches.",
+    tags: ["beasts"], often: 0.035, again: 0.25, landmark: true, story: true, at: [("start", 0), ("settled", 0.2), ("high", 3), ("rocky", 2), ("steppe", 1.5), ("ledge", 2), ("bog", 0.4)],
+    grown: [(1, [Patch(wide: (2.6, 3.6), deep: (2.2, 3), ragged: 0.4), At(of: 'n', at: (0, 0)), Strew(of: 'b', many: (2, 6)), Trail(of: 't', from: 'b', long: (8, 15), every: 2, winds: 0.12)])],
+    key: {'n': Any([("great-nest", 1)]), 'b': Any([("bones", 2), ("twigs", 2)]), 't': Any([("great-print", 1)])},
+)

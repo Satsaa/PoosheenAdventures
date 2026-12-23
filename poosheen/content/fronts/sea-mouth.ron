@@ -1,0 +1,8 @@
+(
+    about: "An arch the sea has gnawed out.",
+    of: ["flooded"],
+    weight: 40,
+    build: Wall("sea-mouth", 3),
+    flanks: [("barnacle-rock", 3), ("driftwood", 1.5), ("anemones", 1), ("reeds", 1)],
+    flanked: (1, 2),
+)

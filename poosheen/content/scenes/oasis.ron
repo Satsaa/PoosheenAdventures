@@ -1,18 +1,16 @@
 (
     name: "Water hole",
+    names: [("{given}'s Water", 3), ("{beast} Wells", 2), ("The {mood} Spring", 2), ("Thank Goodness", 0.5)],
     about: "Everything that lives here comes here once a day.",
-    often: 0.12,
+    often: 0.12, story: true, again: 0.6,
     only: ["dry"],
-    lay: [
-        "  p.p  ",
-        " .www.p",
-        "p.www..",
-        " .www. ",
-        "  K.. p",
+    grown: [
+        (1, [Patch(wide: (3.2, 4.6), deep: (2.4, 3.4), ragged: 0.4), Patch(of: 'w', wide: (1.4, 2.6), deep: (1.2, 2), ragged: 0.3), Beside(of: 'K', what: 'w'), Strew(of: 'p', many: (4, 8), far: (2, 5)), Maybe(0.35, Strew(of: 'j', many: (1, 2), far: (2, 5)))]),
     ],
     key: {
         'w': Pool,
-        'p': Any([("palm", 3), ("bush", 1)]),
+        'p': Any([("palm", 3), ("bush", 1), ("aloe", 1)]),
+        'j': Any([("pot", 2), ("cart", 1), ("trough", 1)]),
         'K': Critter,
     },
 )

@@ -10,6 +10,8 @@
     hums: ("All other sounds, a little further away.", "Nothing. One notices that one is holding one's breath."),
     words: {
         "called": "hollow",
+        "spells": ["Hollow", "Missing", "Unremembered", "Starless", "Erased"],
+        "powers": ["Nothing in Particular", "Hole in the Sky", "One Who Is Not There"],
         "opens": Can("throw"),
         "bars": "It takes whatever is thrown to it, and lets by whoever has paid.",
         "token": "Pocketful of nothing",

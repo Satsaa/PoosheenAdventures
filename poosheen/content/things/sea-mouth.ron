@@ -1,0 +1,8 @@
+(
+    name: "Sea cave",
+    about: "It breathes in, and out, twice a day.",
+    tags: ["cave-mouth", "stone", "water"],
+    models: [("sea-mouth", 1)],
+    stands: Wall,
+    light: Some((color: 0x58d8d0, reach: 4, height: 0.5, power: 0.7)),
+)

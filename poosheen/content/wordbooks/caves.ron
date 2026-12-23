@@ -1,0 +1,14 @@
+(
+    about: "Holes in the ground, by those who went in and those who thought better of it.",
+    words: {
+        "hole": ["Hole", "Hollow", "Grotto", "Delve", "Den", "Gullet", "Cellar", "Burrow", "Crack", "Throat"],
+        "goes": ["Breathes", "Goes Nowhere", "Hums", "Moved", "Was Not There", "Answers", "Sleeps"],
+    },
+    forms: {
+        "natural": [
+            ("{like} {hole}", 2.5), ("{land} {hole}", 2), ("{given}'s {hole}", 1), ("{old}{end} {hole}", 1.2),
+            ("The {beast}'s {hole}", 1.2), ("{mood} {hole}", 0.8), ("{dark} {hole}", 0.8), ("{who}'s {hole}", 0.8),
+            ("The {hole} That {goes}", 0.5),
+        ],
+    },
+)

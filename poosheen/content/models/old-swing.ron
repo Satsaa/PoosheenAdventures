@@ -1,0 +1,21 @@
+// A beam between two crooked trunks, and a swing on it. It swings. There is no wind.
+(
+    front: 0.6,
+    kinds: 3,
+    skins: [(ramp: "bark", grain: Some(Wood(0.07))), (ramp: "wood", grain: Some(Planks(0.08))), (ramp: "rope"), (ramp: "moss")],
+    local: [3],
+    bones: [(name: "swing", at: (0, 0.02, 1.5))],
+    parts: [
+        (skin: 0, shape: Limb(to: (-0.1, 0, 1.5), from_r: 0.1, to_r: 0.07), at: (0.78, 0, 0)),
+        (skin: 0, shape: Limb(to: (0.06, 0, 1.54), from_r: 0.1, to_r: 0.07), at: (-0.78, 0, 0)),
+        (skin: 0, shape: Limb(to: (0.26, 0, 0.3), from_r: 0.05, to_r: 0.02), at: (0.72, 0, 1.4), join: Soft(0.03)),
+        (skin: 0, shape: Limb(to: (-0.2, 0, 0.34), from_r: 0.05, to_r: 0.02), at: (-0.73, 0, 1.42), join: Soft(0.03)),
+        (skin: 0, shape: Limb(to: (1.72, 0, -0.03), from_r: 0.055, to_r: 0.06), at: (-0.87, 0.02, 1.52)),
+        (skin: 2, shape: Ring(r: 0.08, tube: 0.026), at: (0.69, 0.01, 1.5), turn: (0, 90, 0), mirror: true),
+        (bone: "swing", skin: 2, shape: Limb(to: (0, 0, -1.12), from_r: 0.016, to_r: 0.016), at: (0.23, 0, 0), mirror: true),
+        (bone: "swing", skin: 1, shape: Box((0.3, 0.1, 0.024), 0.01), at: (0, 0, -1.12)),
+    ],
+    marks: [(skin: 3, times: 4, shape: Egg((0.12, 0.2, 0.06)), at: ("roll(-0.8, 0.8, 1)", 0, 1.58))],
+    clips: {"idle": (seconds: 3, frames: 16, tracks: [(bone: "swing", of: Turn, waves: [(amount: (17, 5, 0))])])},
+    views: 1,
+)

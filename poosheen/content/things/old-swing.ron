@@ -1,0 +1,8 @@
+(
+    name: "Swing",
+    about: "It swings when nobody is on it. When somebody is, it stops, out of politeness.",
+    tags: ["toy", "wrong", "windblown"],
+    models: [("old-swing", 1)],
+    size: (2, 1),
+    solid: true,
+)

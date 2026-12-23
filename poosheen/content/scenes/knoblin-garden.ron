@@ -1,0 +1,8 @@
+(
+    name: "Knoblin's garden", names: [("{given}'s Cabbages", 2), ("The {mood} Allotment", 3)],
+    about: "Rows as straight as a sword, and around it everything a Knoblin thinks will scare off a rabbit.",
+    tags: ["warm"], often: 0.025, story: true, at: [("far", 2), ("settled", 0.5), ("dry", 0.2), ("sky", 0), ("ledge", 0), ("cold", 0.3)],
+    grown: [(1, [Patch(wide: (3, 4.2), deep: (2, 3), ragged: 0.1), Rows(of: 'c', many: (3, 5), rows: (2, 3), every: (1, 2), gaps: 0.1), Ring(of: 'w', far: (3.6, 4.6), every: (1.4, 2.2), flat: 0.75, gaps: 0.25), Strew(of: 'z', many: (1, 1))])],
+    key: {'c': Any([("cabbage", 3), ("pumpkin", 1)]), 'w': Any([("fence", 3), ("bone-totem", 1), ("scarecrow", 0.6)]), 'z': Keepsake},
+    keepsakes: ["garden-turnip", "knights-sword"],
+)

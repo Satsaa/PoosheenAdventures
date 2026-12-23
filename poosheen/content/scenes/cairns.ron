@@ -1,20 +1,19 @@
 (
     name: "Cairns in the mist",
+    names: [("{given}'s Cairns", 2), ("The {mood} Cairns", 2), ("{old}{end} Cairns", 2), ("The Count of {given}", 1)],
     about: "Whoever passes adds a stone. Nobody can say who began.",
-    often: 0.12,
+    tags: ["old-stones"],
+    often: 0.1, story: true, landmark: true,
     at: [("ledge", 0), ("hills", 2), ("far", 1.5)],
     only: ["heath"],
-    landmark: true,
-    lay: [
-        "r..r..r",
-        ".......",
-        "h..c..h",
-        ".......",
-        "r..r..r",
+    grown: [
+        (1, [Patch(wide: (3.4, 5), deep: (2.4, 3.4), ragged: 0.4), Rows(of: 'r', many: (3, 5), rows: (2, 3), every: (2, 3), gaps: 0.25, off: 0.4), Strew(of: 'h', many: (3, 7)), Maybe(0.6, Beside(of: 'z', what: 'r'))]),
+        (1, [Patch(wide: (2, 3), deep: (2, 3), ragged: 0.4), At(of: 'r', at: (0, 0)), Strew(of: 'h', many: (2, 5)), Trail(of: 'r', long: (12, 22), every: 3, winds: 0.2, to: 'z')]),
     ],
     key: {
-        'r': Any([("rock", 3), ("stalagmite", 1)]),
-        'h': Any([("heather", 1)]),
-        'c': Prize([("chest", 1)]),
+        'r': Any([("cairn", 1)]),
+        'h': Any([("heather", 3)]),
+        'z': Keepsake,
     },
+    keepsakes: ["grave-light", "remembrance-lantern"],
 )

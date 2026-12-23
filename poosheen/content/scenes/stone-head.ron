@@ -1,0 +1,7 @@
+(
+    name: "Sunken head", names: [("The {mood} King", 3), ("King {given} the Deep", 2), ("The {who} of {old}{end}", 1)],
+    about: "It looks at the same spot as ever. Whatever stood there has been gone for a thousand years.",
+    tags: ["ruined"], often: 0.035, again: 0.2, landmark: true, story: true, at: [("start", 0.2), ("sand", 2), ("dry", 1.6), ("forest", 1.4), ("bog", 1.3), ("ledge", 0)],
+    grown: [(1, [Patch(wide: (3, 4.2), deep: (2, 3), ragged: 0.5), At(of: 'h', at: (0, -1)), Strew(of: 'r', many: (2, 6)), Beside(of: 'o', what: 'h'), Maybe(0.6, Trail(of: 'b', from: 'h', long: (8, 14), every: 3))])],
+    key: {'h': Any([("stone-head", 1)]), 'r': Any([("rubble", 3), ("fern", 1), ("broken-pillar", 1)]), 'o': Any([("wax-candles", 2), ("bones", 1), ("cave-nest", 1)]), 'b': Any([("broken-pillar", 1), ("rubble", 1)])},
+)

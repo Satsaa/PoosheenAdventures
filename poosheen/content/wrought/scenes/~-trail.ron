@@ -1,0 +1,21 @@
+(
+    name: "$Called tracks",
+    names: [("Where {given} Was Changed", 2), ("The {mood} Steps", 1), ("{given}'s Last Mile", 1)],
+    about: "Boots, for a good while. Then paws. Then something that did not need to touch the ground at every step.",
+    often: 0.11,
+    at: [("ledge", 0), ("start", 0)],
+    only: ["~-land"],
+    story: true,
+    grown: [
+        (1, [Patch(wide: (1.8, 2.6), deep: (1.6, 2.2), ragged: 0.3), At(of: 'h', at: (0, 0)), Ring(of: 'f', far: (1.6, 2.4), gaps: 0.45), Strew(of: 'o', many: (1, 2)), Trail(of: 't', from: 'h', long: (6, 11), winds: 0.2, to: 's'), Trail(of: 'p', long: (5, 9), every: 2, winds: 0.4)]),
+    ],
+    key: {
+        'h': Any([("~-shrine", 1), ("~-hanging", 1)]),
+        'f': Any([("~-sprout", 1)]),
+        'o': Any([("~-floater", 1)]),
+        's': Any([("~-menhir", 2), ("fresh-grave", 1)]),
+        't': Any([("footprints", 1)]),
+        'p': Any([("paw-prints", 2), ("great-print", 1)]),
+    },
+    line: Some((of: "~-ley", every: 2, far: 30)),
+)

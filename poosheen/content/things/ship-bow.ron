@@ -1,0 +1,8 @@
+(
+    name: "Half a ship",
+    about: "The other half has gone on. They still write.",
+    tags: ["ruin", "shipwreck", "wood"],
+    models: [("ship-bow", 1)],
+    size: (3, 1),
+    solid: true,
+)

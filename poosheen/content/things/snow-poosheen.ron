@@ -1,0 +1,7 @@
+(
+    name: "Snow Poosheen",
+    about: "Whoever made it gave it their own scarf, and went home with a cold and no regrets.",
+    tags: ["warm", "watching"],
+    models: [("snow-poosheen", 1)],
+    solid: true,
+)
