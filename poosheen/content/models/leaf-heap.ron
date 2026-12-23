@@ -1,0 +1,13 @@
+// Leaves blown together, year upon year.
+(
+    front: 0.3,
+    kinds: 6,
+    dials: [("wide", (0.22, 0.4)), ("high", (0.06, 0.17))],
+    skins: [(ramp: "leaf_litter", grain: Some(Leaves(0.09))), (ramp: "clay"), (ramp: "straw")],
+    parts: [
+        (skin: 0, shape: Egg(("wide", "wide * 0.7", "high")), at: (0, 0, 0.02)),
+        (skin: 0, shape: Egg(("wide * 0.55", "wide * 0.42", "high * 0.7")), at: ("wide * roll(-0.8, 0.8, 1)", "wide * 0.35", 0.02), join: Soft(0.06)),
+        (skin: "1 + (roll(0, 1, 2) < 0.4)", times: 7, shape: Egg((0.055, 0.035, 0.018)), at: ("wide * roll(-1.2, 1.2, 3)", "wide * roll(-0.4, 0.9, 4)", "0.03 + high * roll(0, 0.7, 5)"), turn: (0, 0, "roll(0, 180, 6)")),
+    ],
+    views: 1,
+)

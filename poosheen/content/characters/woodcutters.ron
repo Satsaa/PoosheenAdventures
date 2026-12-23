@@ -1,0 +1,16 @@
+(
+    name: "Woodcutters",
+    about: "One wakes to axes here, and falls asleep to saws.",
+    tags: ["woodcutters"],
+    weight: 1.2,
+    of: ["village", "small", "woods"],
+    country: [("trees", 3), ("dry", 0), ("open", 0.5)],
+    builds: [("timber", 5)],
+    plots: [("wood_yard", 3.5)],
+    dress: [
+        (name: "Wood everywhere", things: [("woodpile", 1)], at: Side, every: 1.2, group: (1, 2)),
+        (name: "Wood for the square", things: [("campfire", 1)], at: Heart, every: 0.3),
+        (name: "Carved watchers", things: [("shelf-stump", 1)], at: Gate, every: 1.2, group: (2, 2)),
+        (name: "Stumps", things: [("shelf-stump", 1), ("woodpile", 1)], at: Green, every: 60),
+    ],
+)

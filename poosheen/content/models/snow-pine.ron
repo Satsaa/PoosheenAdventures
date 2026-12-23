@@ -1,36 +1,46 @@
-// A pine under snow.
+// A pine under snow, no two of them bearing the same.
 (
-    front: 0.6,
+    front: 0.55,
+    kinds: 8,
+    dials: [("tall", (0.62, 1.42)), ("broad", (0.82, 1.15)), ("bare", (0, 1)), ("lean", (-1, 1))],
+    lets: [
+        ("n", "round(2.3 + 2.4 * tall)"),
+        ("wide", "0.5 * broad * (0.62 + 0.38 * tall)"),
+        ("step", "(0.3 + 0.12 * tall) * (1.08 - 0.1 * broad)"),
+        ("foot", "0.16 + 0.2 * tall + 0.3 * bare * (tall > 0.85)"),
+        ("thick", "0.09 + 0.05 * tall"),
+        ("spread", "0.2 + 0.09 * tall"),
+        // Lightning took the top of some.
+        ("snag", "(lot(0, 40) < 0.2) * (tall > 0.8)"),
+    ],
     skins: [
         (ramp: "bark", grain: Some(Wood(0.06))),
-        (ramp: "needle", grain: Some(Leaves(0.2))),
+        (ramp: "needle", grain: Some(Leaves(0.19))),
         (ramp: "snow", grain: Some(Leaves(0.2))),
     ],
+    local: [1],
     bones: [
-        (name: "low", at: (0, 0, 0.36)),
-        (name: "middle", parent: Some("low"), at: (0, 0, 0.45)),
-        (name: "high", parent: Some("middle"), at: (0, 0, 0.42)),
-        (name: "tip", parent: Some("high"), at: (0, 0, 0.38)),
+        (name: "t0", at: ("0.03 * lean", 0, "foot - step")),
+        (name: "t{i}", parent: Some("t{i-1}"), times: "n", at: ("0.035 * lean + roll(-0.025, 0.025, 1)", 0, "step * (1.06 - 0.12 * i / n)")),
     ],
     parts: [
-        (skin: 0, shape: Limb(to: (0, 0, 0.5), from_r: 0.14, to_r: 0.12), at: (0, 0, 0.1)),
-        (bone: "low", skin: 1, shape: Cone(base: 0.56, tip: 0.14, height: 0.62)),
-        (bone: "middle", skin: 1, shape: Cone(base: 0.46, tip: 0.1, height: 0.58)),
-        (bone: "high", skin: 1, shape: Cone(base: 0.34, tip: 0.06, height: 0.52)),
-        (bone: "tip", skin: 1, shape: Cone(base: 0.21, tip: 0.0, height: 0.44)),
+        (skin: 0, shape: Limb(to: ("0.03 * lean", 0, "foot + step"), from_r: "thick", to_r: "thick * 0.8"), at: (0, 0, 0.09)),
+        // Roots that hold on to the ground.
+        (skin: 0, times: 4, shape: Limb(to: ("spread * cos(i * 82 + roll(-22, 22, 21))", "spread * 0.5 * sin(i * 82 + roll(-22, 22, 21))", -0.12), from_r: "thick * 0.62", to_r: 0.035), at: ("thick * 0.5 * cos(i * 82)", "thick * 0.3 * sin(i * 82)", 0.17), join: Soft(0.06)),
+        (skin: 0, when: "bare > 0.4", shape: Limb(to: ("if(lean > 0, 0.2, -0.2)", 0, 0.05), from_r: 0.035, to_r: 0.014), at: (0, 0, "foot * 0.8")),
+        // Below the skirt the boughs hang out, each as far as it likes.
+        (bone: "t{i}", times: "n", skin: 1, when: "(1 - snag * (i > n - 1)) * (roll(0, 1, 2) > 0.09)", shape: Cone(base: "wide * (1 - 0.82 * (i - 1) / n) * roll(0.86, 1.06, 3)", tip: "wide * 0.24 * (1 - i / n)", height: "step * 1.5"), turn: (0, "roll(-6, 6, 4)", 0)),
+        (bone: "t{i}", times: "n - 1", skin: 1, shape: Limb(to: ("wide * (1 - 0.8 * (i - 1) / n) * roll(0.45, 0.72, 5)", 0.1, "-step * roll(0.02, 0.3, 6)"), from_r: "0.11 * wide / 0.5", to_r: 0.035), at: ("wide * (1 - 0.8 * (i - 1) / n) * 0.5", 0.04, "step * 0.2"), join: Soft(0.04)),
+        (bone: "t{i}", times: "n - 1", skin: 1, shape: Limb(to: ("-wide * (1 - 0.8 * (i - 1) / n) * roll(0.45, 0.72, 7)", 0.1, "-step * roll(0.02, 0.3, 8)"), from_r: "0.11 * wide / 0.5", to_r: 0.035), at: ("-wide * (1 - 0.8 * (i - 1) / n) * 0.5", 0.04, "step * 0.2"), join: Soft(0.04)),
+        (bone: "t{n}", skin: 0, when: "snag", shape: Limb(to: ("0.06 * lean", 0, "step * 0.9"), from_r: 0.05, to_r: 0.012), at: (0, 0, "-step * 0.2")),
     ],
     marks: [
-        // Snow on every skirt, down to its fringe.
-        (bone: "low", skin: 2, shape: Cone(base: 0.64, tip: 0.5, height: 0.6), at: (0, 0, 0.17)),
-        (bone: "middle", skin: 2, shape: Cone(base: 0.54, tip: 0.5, height: 0.6), at: (0, 0, 0.16)),
-        (bone: "high", skin: 2, shape: Cone(base: 0.44, tip: 0.4, height: 0.6), at: (0, 0, 0.15)),
-        (bone: "tip", skin: 2, shape: Cone(base: 0.4, tip: 0.4, height: 0.6), at: (0, 0, 0.13)),
+        // Snow on every skirt, down to its fringe, where it has not slid off.
+        (bone: "t{i}", times: "n", skin: 2, when: "roll(0, 1, 30) > 0.12", shape: Egg(("wide * (1.12 - 0.9 * (i - 1) / n) * roll(0.7, 1.1, 31)", 0.7, "step * roll(0.42, 0.72, 32)")), at: ("roll(-0.09, 0.09, 33)", 0, "step * 0.98")),
     ],
     clips: {
         "idle": (seconds: 3.2, frames: 8, tracks: [
-            (bone: "middle", of: Move, waves: [(amount: (0.02, 0, 0))]),
-            (bone: "high", of: Move, waves: [(amount: (0.035, 0, 0), phase: -0.08)]),
-            (bone: "tip", of: Move, waves: [(amount: (0.045, 0, 0), phase: -0.16)]),
+            (bone: "t{i}", times: "n", of: Move, waves: [(amount: ("0.05 * (0.4 + i / n) / n * 2.2", 0, 0), phase: "-0.05 * i")]),
         ]),
     },
     views: 1,

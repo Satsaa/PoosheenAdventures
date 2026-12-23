@@ -1,0 +1,17 @@
+(
+    name: "What the roots took",
+    about: "A garden nobody planted, on a floor nobody swept.",
+    serves: ["room", "passage", "treasure", "key", "switch", "lookout", "chamber"],
+    only: ["wooded"],
+    weight: 1.2,
+    lay: [
+        " gf ",
+        "fRf.",
+        ".fg ",
+    ],
+    key: {
+        'g': Things([("tall-grass", 2), ("flowers", 1)]),
+        'f': Things([("flowers", 1), ("mushroom", 1)]),
+        'R': Things([("root", 2), ("bush", 1)]),
+    },
+)

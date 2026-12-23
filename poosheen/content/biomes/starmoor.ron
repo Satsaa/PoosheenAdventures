@@ -4,6 +4,7 @@
     tags: ["aloft", "stars", "magic"],
     ground: [("star_moss", 5), ("crystal", 1)],
     cliff: "star_moss",
+    dyes: [("stone", "midnight"), ("moss", "star_moss"), ("grass", "star_moss"), ("leaf", "violet")],
     shapes: (hilliness: 1.1, water: 1),
     weight: 0,
     words: ["Midnight", "Comet", "Silent", "Twinkling", "Owl's", "Lantern", "Seventh", "Sleepless", "Fallen", "Moth", "Indigo", "Wishing"],

@@ -3,7 +3,7 @@
 use crate::ground::Ground;
 use crate::route::Line;
 use crate::{House, Lot, Site};
-use content::settle::{Road, Settlement};
+use content::settle::{Dressing, Road, Settlement};
 use content::{Content, Ref, Tag};
 use core_::{Placed, Point, Rng};
 use std::collections::VecDeque;
@@ -122,6 +122,8 @@ pub struct Work<'a> {
     /// By sense: 0 to 1 at each tile, for the ones that do not change as it grows.
     pub water: Vec<f32>,
     pub family: u32,
+    /// What only stands about in places like this one.
+    pub own: &'a [Dressing],
 }
 
 impl Work<'_> {
@@ -256,6 +258,69 @@ impl Work<'_> {
             };
             last = next;
             (x, y) = (x + next.0, y + next.1);
+        }
+    }
+
+    /// Lays paths for doors that lead to a street only by its marks: where a road leaps over a cliff there is none
+    /// on the ground. `streets` is what is really laid. Gives the tiles that are new.
+    pub fn join(&mut self, streets: &[(Point, u8, u16)]) -> Vec<Point> {
+        let laid: Vec<usize> = streets
+            .iter()
+            .filter_map(|p| {
+                let (x, y) = self.local(p.0);
+                self.tile(x, y)
+            })
+            .collect();
+        let (mut joined, mut from) = (vec![false; self.marks.len()], Vec::new());
+        self.spread(&laid, PATH | SQUARE, |j, _| joined[j] = true);
+        self.spread(&laid, WAY | DOOR | GOAL, |j, i| from.push((j, i)));
+        let back: std::collections::BTreeMap<usize, usize> = from.into_iter().collect();
+        let mut new = Vec::new();
+        for k in 0..self.houses.len() {
+            for f in self.houses[k].fronts.clone() {
+                let (x, y) = self.local(f);
+                let Some(mut i) = self.tile(x, y).filter(|i| !joined[*i]) else {
+                    continue;
+                };
+                while let Some(next) = back.get(&i).filter(|n| **n != i) {
+                    self.marks[i] |= PATH;
+                    new.push(self.g.point(i));
+                    i = *next;
+                }
+            }
+        }
+        new
+    }
+
+    /// Goes over ground that nothing uses but in the ways of `but`, and tells each tile with the one before it.
+    /// Tiles it begins at come from themselves.
+    fn spread(&self, begin: &[usize], but: u16, mut tell: impl FnMut(usize, usize)) {
+        let only_ways = but & DOOR == 0;
+        let mut seen = vec![false; self.marks.len()];
+        let mut line: VecDeque<usize> = VecDeque::new();
+        for i in begin {
+            if !std::mem::replace(&mut seen[*i], true) {
+                tell(*i, *i);
+                line.push_back(*i);
+            }
+        }
+        while let Some(i) = line.pop_front() {
+            let (x, y) = (i as i32 % self.g.w, i as i32 / self.g.w);
+            for (dx, dy) in [(0, 1), (1, 0), (-1, 0), (0, -1)] {
+                let Some(j) = self.tile(x + dx, y + dy).filter(|j| !seen[*j]) else {
+                    continue;
+                };
+                let may = if only_ways {
+                    self.marks[j] & but != 0
+                } else {
+                    self.open(x + dx, y + dy, but)
+                };
+                if may && self.g.level[j] == self.g.level[i] {
+                    seen[j] = true;
+                    tell(j, i);
+                    line.push_back(j);
+                }
+            }
         }
     }
 }

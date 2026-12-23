@@ -1,0 +1,31 @@
+// A trunk that lies where it fell. It takes longer to go than it took to grow.
+(
+    front: 0.35,
+    kinds: 8,
+    dials: [("long", (0.6, 0.95)), ("thick", (0.12, 0.2)), ("old", (0, 1)), ("lie", (-14, 14))],
+    lets: [("hollow", "lot(0, 1) < 0.5"), ("n", "floor(lot(0, 2) * 4)")],
+    skins: [
+        (ramp: "bark", grain: Some(Wood(0.07))),
+        (ramp: "wood"),
+        (ramp: "soot"),
+        (ramp: "moss"),
+        (ramp: "wilt-red"),
+        (ramp: "leaf"),
+    ],
+    local: [3, 5],
+    turn: (0, 0, "lie"),
+    flip: "who % 2",
+    parts: [
+        (skin: 0, shape: Limb(to: ("long * 2", 0, 0), from_r: "thick", to_r: "thick * 0.8"), at: ("-long", 0, "thick * 0.85")),
+        (skin: 1, shape: Box((0.3, 0.5, 0.5), 0), at: ("long + 0.27", 0, "thick"), join: Cut),
+        (skin: 2, when: "hollow", shape: Limb(to: (0.3, 0, 0), from_r: "thick * 0.55", to_r: "thick * 0.55"), at: ("long - 0.2", 0, "thick * 0.9"), join: Cut),
+        // Where boughs broke off.
+        (skin: 0, times: "n", shape: Limb(to: ("roll(-0.12, 0.12, 3)", "roll(-0.05, 0.1, 4)", "roll(0.1, 0.24, 5)"), from_r: 0.055, to_r: 0.03), at: ("long * (1.6 * i / (n + 1) - 0.9)", 0, "thick * 1.5"), join: Soft(0.03)),
+        (skin: 4, times: "floor(lot(0, 6) * old * 5)", shape: Egg((0.06, 0.055, 0.04)), at: ("long * roll(-0.8, 0.7, 7)", "thick * 0.7", "thick * roll(1.2, 1.9, 8)")),
+        (skin: 5, times: 4, when: "old > 0.4", shape: Blade(half: 0.045, length: "roll(0.13, 0.26, 9)", thick: 0.03, bend: 0.05), at: ("long * -0.55 + 0.06 * i", "thick + 0.03", 0), turn: (0, "(i - 2.5) * 24", 0)),
+    ],
+    marks: [
+        (skin: 3, times: "floor(old * 7)", shape: Egg(("roll(0.1, 0.26, 10)", 0.14, 0.07)), at: ("long * roll(-0.9, 0.8, 11)", "roll(-0.08, 0.05, 12)", "thick * 1.75")),
+    ],
+    views: 1,
+)

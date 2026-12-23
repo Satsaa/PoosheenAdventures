@@ -22,10 +22,5 @@
         (bone: "gem", skin: 4, shape: Cone(base: 0.05, tip: 0, height: 0.16), at: (0, 0, 0), turn: (0, 20, 0)),
         (skin: 1, shape: Ring(r: 0.09, tube: 0.04), at: (0.22, 0.32, 0.12), mirror: true, turn: (90, 0, 0)),
     ],
-    clips: {
-        "idle": (seconds: 2, frames: 8, tracks: [
-            (bone: "gem", of: Swell, waves: [(amount: (0.3, 0.3, 0.3))]),
-        ]),
-    },
     views: 1,
 )

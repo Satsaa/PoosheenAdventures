@@ -3,5 +3,6 @@
     about: "It has been further than you.",
     tags: ["beach"],
     models: [("driftwood", 1)],
+    strays: 0.28,
     solid: true,
 )

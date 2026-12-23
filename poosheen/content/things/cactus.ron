@@ -3,6 +3,10 @@
     about: "Keeps its water and its distance.",
     tags: ["plant", "dusty"],
     models: [("cactus", 1)],
+    strays: 0.2,
     solid: true,
     habitat: Some((on: ["sand", "dry"])),
+    company: [
+        (of: [("cactus", 0.8), ("pebbles", 1), ("dry-brush", 1), ("aloe", 0.6)], many: 0.7, within: 2),
+    ],
 )

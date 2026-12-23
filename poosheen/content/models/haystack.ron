@@ -1,6 +1,10 @@
-// Hay with a fork in it.
+// Hay, in heaps of all heights. Some still have the fork in them.
 (
     front: 0.5,
+    kinds: 6,
+    dials: [("wide", (0.8, 1.1)), ("high", (0.72, 1.15))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
     skins: [
         (ramp: "straw", grain: Some(Leaves(0.15))),
         (ramp: "wood-dark"),
@@ -12,18 +16,12 @@
         (name: "fork", at: (0.17, 0.12, 0.3), turn: (0, 16, 0)),
     ],
     parts: [
-        (bone: "fork", skin: 1, shape: Limb(to: (0, 0, 0.62), from_r: 0.028, to_r: 0.028)),
+        (bone: "fork", when: "lot(0, 1) < 0.4", skin: 1, shape: Limb(to: (0, 0, 0.62), from_r: 0.028, to_r: 0.028)),
         (skin: 0, shape: Cone(base: 0.4, tip: 0.26, height: 0.3), at: (0, 0, 0.06)),
         (skin: 0, shape: Cone(base: 0.3, tip: 0.06, height: 0.42), at: (0, -0.02, 0.34), join: Soft(0.04)),
         (bone: "wisp", skin: 3, shape: Blade(half: 0.03, length: 0.26, thick: 0.025, bend: 0.06), at: (0, 0, 0), turn: (0, -50, 0)),
         (bone: "wisp", skin: 3, shape: Blade(half: 0.03, length: 0.24, thick: 0.025, bend: 0.06), at: (0.02, 0.02, 0), turn: (0, -20, 0)),
         (bone: "wisp", skin: 3, shape: Blade(half: 0.03, length: 0.2, thick: 0.025, bend: 0.06), at: (0.44, 0.05, 0.02), turn: (0, 55, 0)),
     ],
-    clips: {
-        "idle": (seconds: 2, frames: 8, tracks: [
-            (bone: "wisp", of: Turn, waves: [(amount: (0, 12, 0))]),
-            (bone: "fork", of: Turn, waves: [(amount: (0, 3, 0))]),
-        ]),
-    },
     views: 1,
 )

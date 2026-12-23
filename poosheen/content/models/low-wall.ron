@@ -1,23 +1,19 @@
-// A low wall of field stones that goes on to its neighbours.
+// A low wall of field stones that goes on to its neighbours. Here and there one stands out, or moss has it.
 (
+    kinds: 4,
     skins: [
         (ramp: "stone-warm", grain: Some(Rock(0.2))),
         (ramp: "moss"),
     ],
-    bones: [
-        (name: "tuft", at: (0.1, 0.17, 0)),
-    ],
     parts: [
         (skin: 0, shape: Box((0.25, 0.12, 0.19), 0), at: (0.25, 0, 0.19), mirror: true, link: true),
-        (skin: 0, shape: Drum(r: 0.19, half: 0.23, round: 0.05), at: (0, 0, 0.23)),
-        (bone: "tuft", skin: 1, shape: Blade(half: 0.045, length: 0.24, thick: 0.03, bend: 0.04)),
-        (bone: "tuft", skin: 1, shape: Blade(half: 0.045, length: 0.2, thick: 0.03, bend: 0.04), at: (0.06, 0.02, 0), turn: (0, 28, 0)),
-        (bone: "tuft", skin: 1, shape: Blade(half: 0.045, length: 0.19, thick: 0.03, bend: 0.04), at: (-0.06, 0.02, 0), turn: (0, -28, 0)),
+        (skin: 0, shape: Drum(r: "roll(0.16, 0.2, 7)", half: 0.23, round: 0.05), at: (0, 0, 0.23)),
+        (skin: 0, times: "1 + floor(lot(0, 1) * 3)", shape: Box(("roll(0.07, 0.13, 2)", "roll(0.07, 0.11, 3)", "roll(0.05, 0.08, 4)"), 0.035), at: ("roll(-0.08, 0.08, 5)", 0, "0.4 + 0.05 * i"), turn: (0, 0, "roll(0, 90, 6)")),
+        (skin: 1, times: "floor(lot(0, 20) * 6)", shape: Blade(half: 0.042, length: "roll(0.12, 0.26, 21)", thick: 0.03, bend: 0.04), at: ("0.055 * (i - n / 2) + lot(0, 22) * 0.36 - 0.18", 0.19, 0), turn: (0, "(i - n / 2 - 0.5) * 15", 0)),
     ],
-    clips: {
-        "idle": (seconds: 2, frames: 8, tracks: [
-            (bone: "tuft", of: Turn, waves: [(amount: (0, 11, 0))]),
-        ]),
-    },
+    local: [1],
+    marks: [
+        (skin: 1, times: "floor(lot(0, 8) * 4)", shape: Egg((0.09, 0.25, 0.06)), at: ("roll(-0.12, 0.12, 9)", 0, "roll(0.3, 0.5, 10)")),
+    ],
     views: 1,
 )

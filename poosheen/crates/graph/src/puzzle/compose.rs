@@ -217,6 +217,14 @@ impl<'c> Kit<'c> {
         f64::from(liked.map(|(_, f)| f).product::<f32>())
     }
 
+    /// The same wish, for things akin to one that is there already.
+    fn like(&self, ask: &Ask, thing: Ref<Thing>) -> Ask {
+        let mut ask = ask.clone();
+        let tags = self.content.things[thing].tags.iter();
+        ask.theme.extend(tags.map(|t| (t.0.clone(), 4.0)));
+        ask
+    }
+
     /// Some usable thing of one of these sorts, and which of them it is.
     fn choose(
         &self,
@@ -484,7 +492,12 @@ impl<'c> Kit<'c> {
             }
             Turn::Beam { to, mirrors } => {
                 let i = named(&n.parts, to)?;
-                let lamp = *rng.pick(&self.lamps)?;
+                // One that belongs in such a place, rather than any.
+                let ask = &self.like(ask, d.parts[i].thing);
+                let suits = |t: &Ref<Thing>| Self::theme(ask, &self.content.things[*t].tags);
+                let lamp = self.lamps[rng.weighted(self.lamps.iter().map(suits))?];
+                // And mirrors made by whoever made the lamp.
+                let ask = &self.like(ask, lamp);
                 let (mirror, _) = self.choose(d, &[Sort::Mirror], |_, _| true, ask, rng)?;
                 let most = usize::from(*mirrors).max(1);
                 let k = most - rng.below(most.div_ceil(2));

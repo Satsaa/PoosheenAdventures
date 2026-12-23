@@ -5,5 +5,5 @@
     thick: 0.4,
     stands: (0.45, 10),
     near: [(Way, 0.4)],
-    of: [("tall-grass", 1)],
+    of: [("tall-grass", 6), ("tussock", 1.6)],
 )

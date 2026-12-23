@@ -1,0 +1,19 @@
+(
+    name: "Hall of candles",
+    about: "Hundreds of them, all burnt down to the same height.",
+    serves: ["room", "passage", "treasure", "key", "switch", "lookout"],
+    at: [(at: "grave", weight: 2), (at: "holy", weight: 1.5)],
+    only: ["crypt", "temple"],
+    weight: 0.6,
+    tension: 0.3,
+    cells: (1, 2),
+    outlines: [(Octagon, 2), (Rect, 1)],
+    symmetric: 1,
+    lit: 0.3,
+    puts: [
+        (what: Things([("wax-candles", 1)]), at: Rows(2, 2), many: 0.7),
+        (what: Accent, at: Aisle),
+        (what: Things([("altar", 1), ("chained-statue", 1)]), at: Head, many: 0.8),
+    ],
+    foes: 0.5,
+)

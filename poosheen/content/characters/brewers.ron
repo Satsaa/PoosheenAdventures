@@ -1,0 +1,17 @@
+(
+    name: "Brewers",
+    about: "The air alone makes one cheerful.",
+    tags: ["brewers"],
+    weight: 0.9,
+    of: ["village", "town", "castle"],
+    country: [("bog", 0.6)],
+    wealth: 0.2,
+    has: [(what: "inn", likely: 0.98, per: 10)],
+    plots: [("hop_field", 2.5), ("yard_store", 2)],
+    dress: [
+        (name: "Barrels", things: [("barrel", 1)], at: Side, every: 1.3, group: (2, 3)),
+        (name: "Barrels at the door", things: [("barrel", 1)], at: Front, every: 1.6, group: (1, 2)),
+        (name: "Long tables", things: [("table", 2), ("town-bench", 2)], at: Square, every: 20),
+        (name: "The kettle", things: [("spilled-cauldron", 1), ("fountain", 1)], at: Heart, every: 0.4),
+    ],
+)

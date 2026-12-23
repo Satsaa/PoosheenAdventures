@@ -11,7 +11,15 @@ pub fn hidden(shell: &Shell, w: u8, h: u8, floors: u8) -> u8 {
         RoofForm::Flat { parapet, .. } => *parapet,
         // Seen from the south a slope going up toward the north hides itself, but an upright end does not.
         RoofForm::Gable if h >= w => shell.roof.pitch * f32::from(w) / 2.0,
-        _ => (shell.roof.pitch - 1.0).max(0.0) * f32::from(h) / 2.0,
+        // How far the roof stands above its own north side, wherever that is most.
+        _ => {
+            let half = f32::from(w.min(h)) / 2.0;
+            let lines = shell.roof.lines.iter();
+            lines
+                .flat_map(|(line, _)| (0..=8).map(|i| (*line, i as f32 / 8.0)))
+                .map(|(line, t)| half * (shell.roof.pitch * line.at(t).0 - t))
+                .fold(0.0, f32::max)
+        }
     };
     let top = shell
         .roof
@@ -148,6 +156,22 @@ pub fn cut(r: &mut Rng, plan: Plan, w: i32, h: i32) -> Shape {
             }
             s
         }
+        Plan::Round if w >= 5 && h >= 4 => {
+            let mut s = whole(r, true);
+            // As near to a circle as tiles and their diagonals come, with wall on both sides of the door.
+            let by = (w.min(h) / 3).min((w - 3) / 2).max(1);
+            for y in 0..by {
+                for x in 0..by - y {
+                    let part = |keep: u8| if x + y + 1 == by { keep } else { 0 };
+                    let mut set = |x: i32, y: i32, v: u8| s.cells[(y * w + x) as usize] = v;
+                    set(x, y, part(0b0110));
+                    set(w - 1 - x, y, part(0b1100));
+                    set(x, h - 1 - y, part(0b0011));
+                    set(w - 1 - x, h - 1 - y, part(0b1001));
+                }
+            }
+            s
+        }
         Plan::Rectangle => whole(r, false),
         _ => whole(r, true),
     }
@@ -166,11 +190,12 @@ mod tests {
             Plan::Cross,
             Plan::Tee,
             Plan::Cut,
+            Plan::Round,
         ];
         for seed in 0..3000 {
             let mut r = Rng::new(seed);
             let (w, h) = (3 + r.below(14) as i32, 2 + r.below(10) as i32);
-            let s = cut(&mut r, plans[seed as usize % 6], w, h);
+            let s = cut(&mut r, plans[seed as usize % plans.len()], w, h);
             let at = |x: i32, y: i32| {
                 if x < 0 || y < 0 || x >= s.w || y >= s.h {
                     0

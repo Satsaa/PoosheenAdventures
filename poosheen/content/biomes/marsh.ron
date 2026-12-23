@@ -3,6 +3,7 @@
     tags: ["wet", "bog"],
     ground: [("marsh", 4), ("mud", 1)],
     cliff: "mud",
+    dyes: [("stone", "basalt"), ("moss", "marsh"), ("grass", "marsh"), ("leaf", "marsh"), ("needle", "marsh")],
     water: "swamp",
     likes: (wet: 0.7, high: -0.6, rough: -0.3),
     shapes: (hilliness: 0.35, water: 2.2, rivers: 1.3, winding: 1.5, depth: 0.65),

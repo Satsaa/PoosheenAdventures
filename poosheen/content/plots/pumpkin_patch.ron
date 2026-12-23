@@ -1,0 +1,3 @@
+(name: "Pumpkin patch", tags: ["field"], wide: (4, 7), deep: (4, 6), ground: "tilled",
+    border: [("fence", 2), ("hedge", 1)],
+    rows: [(things: [("pumpkin", 1)], every: (2, 1), share: 0.75), (things: [("scarecrow", 1)], every: (3, 3), share: 0.25)])

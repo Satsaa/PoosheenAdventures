@@ -14,6 +14,8 @@ pub struct Around<'a> {
     pub strewn: &'a [Vec<Layer>],
     pub px: i32,
     pub caps: Caps,
+    /// Tiles where stairs and doors stand on walls, and those beside them.
+    pub trod: Vec<Point>,
 }
 
 /// Set on an end when the band has the pixels right on the line where it ends. Of two that share a line,
@@ -108,6 +110,7 @@ impl<'a> Around<'a> {
     pub fn style(&self, upper: Cell, lower: Cell, way: Dir8) -> Option<Style> {
         use Form::{Fall, Floor, Liquid, Void, Wall};
         let ragged = |c: Cell| self.material(c.material).is_some_and(|m| m.ragged > 0.0);
+        let is_rock = |c: Cell| self.material(c.material).is_some_and(rock);
         let level = upper.level == lower.level;
         let above = upper.level == lower.level + 1;
         let below = upper.level + 1 == lower.level;
@@ -125,32 +128,52 @@ impl<'a> Around<'a> {
                 land: upper.material,
                 liquid: lower.material,
             }),
-            (Liquid { depth: a }, Liquid { depth: b }) if level => {
-                let over = if upper.material == lower.material {
-                    a < b
-                } else {
-                    self.rank(upper.material) > self.rank(lower.material)
-                };
-                over.then_some(Style::Shoal {
-                    liquid: upper.material,
-                    depth: a,
-                })
-            }
+            // How deep a liquid is has no edge: the light fades it, see `view::shore`.
+            (Liquid { .. }, Liquid { .. }) if level => (self.rank(upper.material)
+                > self.rank(lower.material))
+            .then_some(Style::Shoal(upper.material)),
             (Wall { .. }, Liquid { .. }) if level || below => Some(Style::Wash(lower.material)),
-            (Wall { .. }, Floor) if level && self.material(upper.material).is_some_and(rock) => {
-                Some(Style::Foot {
-                    rock: upper.material,
-                    deep: self.area.wall_depth(way),
+            (Wall { .. }, Floor) if level && is_rock(upper) => Some(Style::Foot {
+                rock: upper.material,
+                deep: self.area.wall_depth(way),
+            }),
+            (Floor, Wall { .. }) if above => {
+                let rock = if is_rock(lower) {
+                    lower.material
+                } else {
+                    PLAIN
+                };
+                (rock != PLAIN || ragged(upper)).then_some(Style::Crest {
+                    over: upper.material,
+                    rock,
                 })
             }
-            (Floor, Wall { .. }) if above && ragged(upper) => Some(Style::Crest(upper.material)),
+            (Floor, Wall { .. }) if level && is_rock(lower) => Some(Style::Climb {
+                over: upper.material,
+                rock: lower.material,
+            }),
+            (Wall { .. }, Floor) if below && is_rock(upper) => Some(Style::Brow {
+                rock: upper.material,
+                deep: self.area.wall_depth(way.opposite()),
+            }),
             (Fall { .. }, Liquid { .. }) if level => Some(Style::Froth(lower.material)),
             (Liquid { .. }, Fall { .. }) if level => Some(Style::Mist(lower.material)),
             (Fall { .. }, Wall { .. }) if level => Some(Style::Spill(upper.material)),
             (Liquid { .. }, Fall { .. }) if above => Some(Style::Brink(lower.material)),
             (Floor, Fall { .. }) => Some(Style::Spray(lower.material)),
             (Floor, Void) if !way.southward() => Some(Style::Border(upper.material)),
-            (Floor, Void) if ragged(upper) => Some(Style::Crest(upper.material)),
+            (Floor, Void) if ragged(upper) || is_rock(upper) => Some(Style::Crest {
+                over: upper.material,
+                rock: if is_rock(upper) {
+                    upper.material
+                } else {
+                    PLAIN
+                },
+            }),
+            (Void, Floor) if way.opposite().southward() && is_rock(lower) => Some(Style::Brow {
+                rock: lower.material,
+                deep: 0,
+            }),
             _ => None,
         }
     }
