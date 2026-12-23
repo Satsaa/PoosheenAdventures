@@ -423,14 +423,8 @@ impl Stock {
             if !ends {
                 return rock.look(spot, out);
             }
-            let hit = rock.look_among(spot, out, 0.1 * rock.cell[0], |s| {
-                // One that stood on the edge of a wall that looks at us would be cut off where the ground begins.
-                if dy > 0 {
-                    s.middle[2] <= 1.0
-                } else {
-                    self.crowns(w.material, s, 1.0)
-                }
-            });
+            // One that stood on the edge would be cut off where the ground begins.
+            let hit = rock.look_among(spot, out, 0.1 * rock.cell[0], |s| s.middle[2] <= 1.0);
             if hit.stone == 0 {
                 rock.look(spot, out)
             } else {
@@ -600,8 +594,8 @@ impl Stock {
             .then(|| super::line(self.wall_ramp(material), &super::FLAT))
     }
 
-    /// How the top of rock breaks by the place on the map: where it is above 0 the ground hangs over it, below 0 stones
-    /// stand out of the ground. Up to 1 either way.
+    /// How the top of rock breaks by the place on the map: the higher, the farther its shadow reaches down. Up to 1
+    /// either way.
     fn broken(&self, material: u16, at: [f32; 2]) -> f32 {
         let own = super::surface::seed(material) ^ 0xb40;
         let period = ROCK_PERIOD.map(f32::from);
@@ -639,79 +633,6 @@ impl Stock {
         let n = 0.6 * noise(at[0], at[1], 0.7, period, own)
             + 0.4 * noise(at[0], at[1], 0.25, period, own ^ 3);
         n - 0.42
-    }
-
-    /// Whether a stone is part of a wall that ends at height `top`: a second row stands on it where the top is broken.
-    pub(super) fn crowns(&self, material: u16, s: &Stone, top: f32) -> bool {
-        let over = s.middle[2] - top;
-        over <= 0.0
-            || (over < 0.4 && unit(s.pile, 43) < 0.75 && self.broken(material, s.column) < -0.15)
-    }
-
-    /// A pixel of ground `far` tiles behind the top of a wall that looks along `dx, dy`, where a stone stands out of it.
-    pub fn rock_brow(
-        &self,
-        material: u16,
-        deep: f32,
-        [dx, dy]: [i32; 2],
-        at: [f32; 2],
-        far: f32,
-        keeps: impl Fn(f32, f32) -> bool,
-    ) -> Option<Texel> {
-        let p = self.px as f32;
-        if dy > 0 {
-            // There the edge itself hides their feet, and only chips would be left of them.
-            return None;
-        }
-        let rock = self.rock_of(material)?;
-        // What hangs into the void looks straight out, and its land lies at 0.
-        let hangs = deep == 0.0;
-        let top = if hangs { 0.0 } else { 1.0 };
-        let steep = if hangs { 0.0 } else { deep - dy as f32 };
-        let out = sized([dx as f32, dy as f32, steep]);
-        let slant = ((dx * dx + dy * dy) as f32).sqrt();
-        let hits: [Hit; NEAR.len()] = core::array::from_fn(|i| {
-            let (ox, oy) = NEAR[i];
-            let spot = [at[0] + ox as f32 / p, at[1] + oy as f32 / p + top, top];
-            rock.look_among(spot, out, 0.1 * rock.cell[0], |s| {
-                // On the ground here, as the picture has it.
-                let [x, y] = [s.middle[0], s.middle[1] - top];
-                let inland = far - (dx as f32 * (x - at[0]) + dy as f32 * (y - at[1]));
-                // Farther in, what lies along the edge would stand before them.
-                inland < 0.06 * slant
-                    && self.crowns(material, s, top)
-                    && self.broken(material, s.column) < 0.15
-                    && keeps(x, y)
-            })
-        });
-        let near = |x: i32, y: i32| {
-            let i = NEAR.iter().position(|n| *n == (x, y));
-            hits[i.expect("one of those looked at")]
-        };
-        let stands = |h: Hit| h.stone != 0 && h.up > top + 0.5 / p;
-        let splinter = !stands(near(-3, 0)) && !stands(near(3, 0))
-            || hits.iter().filter(|h| stands(**h)).count() < 6;
-        // Blades stand before the foot of it, or it would end along the line where the ground does.
-        let blade = unit(hash((at[0] * p / 2.0).floor() as i32, 7, 0x7b), 1);
-        if far * p < 1.0 + 4.0 * blade * blade {
-            return None;
-        }
-        if stands(hits[0]) && !splinter {
-            let (mut ink, frame, up) = self.rock_ink(material, at, near);
-            if [(0, -1), (1, 0), (-1, 0)]
-                .iter()
-                .any(|(x, y)| !stands(near(*x, *y)))
-            {
-                ink.step = 0.0;
-            }
-            return Some(texel(
-                &ink,
-                &frame,
-                (up - top).clamp(0.0, 1.0) * p,
-                self.material(material),
-            ));
-        }
-        None
     }
 
     /// Broken pieces that lie before a wall's foot: in heaps here and there, the larger the nearer.

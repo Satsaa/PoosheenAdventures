@@ -403,12 +403,7 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
         return;
     };
     let trod = a.trod.contains(&p) || a.trod.contains(&q);
-    if trod
-        && matches!(
-            style,
-            Style::Foot { .. } | Style::Brow { .. } | Style::Climb { .. }
-        )
-    {
+    if trod && matches!(style, Style::Foot { .. } | Style::Climb { .. }) {
         return;
     }
     let quiet = |v: Vertex| match v {
@@ -426,7 +421,7 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
         Style::Pass { .. } | Style::Shoal(_) => 0,
         Style::Wash(_) => 1,
         Style::Grow { .. } => 2,
-        Style::Border(_) | Style::Foot { .. } | Style::Brow { .. } | Style::Climb { .. } => 3,
+        Style::Border(_) | Style::Foot { .. } | Style::Climb { .. } => 3,
         Style::Brink(_) => 4,
         Style::Shore { .. } => 5,
         Style::Froth(_) => 6,

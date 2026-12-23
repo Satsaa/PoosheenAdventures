@@ -23,7 +23,6 @@ pub const fn frames(style: Style) -> u8 {
         | Style::Crest { .. }
         | Style::Border(_)
         | Style::Foot { .. }
-        | Style::Brow { .. }
         | Style::Climb { .. } => 1,
         _ => FLOW_FRAMES,
     }
@@ -295,8 +294,7 @@ impl Stock {
                 }
                 self.foam_line(liquid, s - bank, at)
             }
-            Style::Foot { rock, deep } => self.foot(rock, deep, edge, at, afoot, keeps),
-            Style::Brow { rock, deep } => self.foot(rock, deep, edge, at, None, keeps),
+            Style::Foot { rock, deep } => self.foot(rock, deep, edge, at, afoot?, keeps),
             Style::Wash(liquid) => self.foam_line(liquid, at.s, at),
             Style::Froth(liquid) => self.froth(liquid, at),
             Style::Mist(liquid) => self.mist(liquid, at),
@@ -369,14 +367,14 @@ impl Stock {
     }
 
     /// The stones of a wall that stand out farther than its foot, and the dark they stand in.
-    /// The same above it, where they stand out of the ground at its top, without `afoot`. `keeps` says where stones may lie.
+    /// `keeps` says where stones may lie.
     fn foot(
         &self,
         rock: u16,
         deep: u8,
         edge: &Line,
         at: &At,
-        afoot: Option<&Afoot>,
+        afoot: &Afoot,
         keeps: impl Fn(f32, f32) -> bool,
     ) -> Option<Texel> {
         let p = self.px as f32;
@@ -389,11 +387,7 @@ impl Stock {
             1.0
         };
         let far = at.s * slant / p;
-        if let Some(afoot) = afoot {
-            self.rock_foot(afoot, rock, f32::from(deep), way, at.at, far, keeps)
-        } else {
-            self.rock_brow(rock, f32::from(deep), way.map(|v| -v), at.at, far, keeps)
-        }
+        self.rock_foot(afoot, rock, f32::from(deep), way, at.at, far, keeps)
     }
 
     /// What a way has along its edge. Grass that wanders over it hides some.

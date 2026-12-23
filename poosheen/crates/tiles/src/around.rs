@@ -174,10 +174,6 @@ impl<'a> Around<'a> {
                 over: upper.material,
                 rock: lower.material,
             }),
-            (Wall { .. }, Floor) if below && is_rock(upper) => Some(Style::Brow {
-                rock: upper.material,
-                deep: self.area.wall_depth(way.opposite()),
-            }),
             (Fall { .. }, Liquid { .. }) if level => Some(Style::Froth(lower.material)),
             (Liquid { .. }, Fall { .. }) if level => Some(Style::Mist(lower.material)),
             (Fall { .. }, Wall { .. }) if level => Some(Style::Spill(upper.material)),
@@ -191,10 +187,6 @@ impl<'a> Around<'a> {
                 } else {
                     PLAIN
                 },
-                deep: 0,
-            }),
-            (Void, Floor) if way.opposite().southward() && is_rock(lower) => Some(Style::Brow {
-                rock: lower.material,
                 deep: 0,
             }),
             _ => None,

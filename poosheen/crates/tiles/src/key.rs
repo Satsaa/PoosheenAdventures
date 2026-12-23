@@ -215,12 +215,6 @@ pub enum Style {
         over: u16,
         rock: u16,
     },
-    /// The top of a wall of rock, `deep` tiles from its foot, whose stones stand out of the ground above. 0 deep when
-    /// it hangs into the void.
-    Brow {
-        rock: u16,
-        deep: u8,
-    },
     /// Border of floating ground where its underside is not seen.
     Border(u16),
     /// Foot of a fall.
@@ -240,10 +234,8 @@ pub const PLAIN: u16 = u16::MAX;
 impl Style {
     /// Whether it shows the stones of a wall, or ground broken off over them.
     pub fn rocky(self) -> bool {
-        matches!(
-            self,
-            Self::Foot { .. } | Self::Brow { .. } | Self::Climb { .. }
-        ) || matches!(self, Self::Crest { rock, .. } if rock != PLAIN)
+        matches!(self, Self::Foot { .. } | Self::Climb { .. })
+            || matches!(self, Self::Crest { rock, .. } if rock != PLAIN)
     }
 
     /// Whether two bands are one that goes on around a corner.

@@ -386,17 +386,11 @@ impl Stock {
             [at[0], at[1] + top, top],
             sized([out[0], out[1], steep]),
             0.1 * stones.cell[0],
-            |s| {
-                if out[1] > 0.0 {
-                    s.middle[2] <= top && unit(s.pile, 45) < 0.3
-                } else {
-                    s.middle[2] > top && self.crowns(rock, s, top)
-                }
-            },
+            |s| s.middle[2] <= top && unit(s.pile, 45) < 0.3,
         );
         let up = hit.up - top;
-        // Before us only what stays under the ground's level, for its top would end along the tile's side.
-        (hit.stone != 0 && (out[1] <= 0.0 || up <= 0.0)).then_some(up)
+        // What is higher than the ground would end along the tile's side.
+        (hit.stone != 0 && up <= 0.0).then_some(up)
     }
 }
 
