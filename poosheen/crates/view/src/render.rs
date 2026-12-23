@@ -213,6 +213,9 @@ pub const PATIENCE: Duration = Duration::from_millis(4);
 const EVENING: f32 = 0.2;
 /// What a frame may spend on pictures nobody sees yet.
 const AHEAD: Duration = Duration::from_millis(1);
+/// How many pictures may be wished for ahead at once. Whoever makes them takes the latest wish first and does not hear
+/// that an old one has become urgent, so there must be few it could lie under.
+const OPEN: usize = 12;
 
 pub struct Renderer {
     device: wgpu::Device,
@@ -1609,14 +1612,22 @@ impl Renderer {
         if !things_first {
             sprites = self.sprites(frame, room.drawn, started, &mut waiting);
         }
-        let (mut later, begun) = (0, Instant::now());
+        let begun = Instant::now();
         let mut ahead = std::mem::take(&mut self.later);
-        for id in frame.soon.iter().chain(&ahead) {
+        // Things came last and go first: they may walk into view, and the ground does not.
+        let mut open: Vec<crate::StripId> = Vec::with_capacity(OPEN);
+        for id in frame.soon.iter().chain(ahead.iter().rev()) {
             // They only take what room and time are left.
-            if waiting > 0 || self.full || begun.elapsed() > AHEAD {
+            if waiting > 0 || self.full || open.len() == OPEN || begun.elapsed() > AHEAD {
                 break;
             }
-            self.get(frame.supply, *id, started, &mut later);
+            let mut later = 0;
+            if !open.contains(id) {
+                self.get(frame.supply, *id, started, &mut later);
+            }
+            if later > 0 {
+                open.push(*id);
+            }
         }
         ahead.clear();
         self.later = ahead;
