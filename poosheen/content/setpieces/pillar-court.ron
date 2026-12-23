@@ -1,0 +1,18 @@
+(
+    name: "Four pillars",
+    about: "They carry nothing, and never did.",
+    serves: ["room", "passage", "treasure", "key", "switch", "lookout", "hub", "start"],
+    only: ["dungeon"],
+    weight: 0.8,
+    lay: [
+        "p...p",
+        ".aaa.",
+        ".aaa.",
+        ".aaa.",
+        "p...p",
+    ],
+    key: {
+        'p': Pillar,
+        'a': Accent,
+    },
+)

@@ -3,7 +3,7 @@
     walls: [("plaster", 3), ("fieldstone", 1)],
     plinth: ("fieldstone", 0.22),
     frame: (material: "planks", braces: 0.5, ground_too: true),
-    roof: (forms: [(Gable, 3), (Hip, 1)], materials: [("thatch", 3), ("red_tiles", 2), ("shingles", 1)], pitch: 0.7, overhang: 0.25),
+    roof: (forms: [(Gable, 3), (Hip, 1)], materials: [("thatch", 3), ("red_tiles", 2), ("shingles", 1)], lines: [(Straight, 3), (Round, 1.5), (Hat, 1)], sag: 0.12, dormers: 0.3, patches: [("meadow", 0.12)], pitch: 0.7, overhang: 0.25),
     trim: [("wood", 3), ("wood-dark", 1)],
     windows: (
         size: (0.5, 0.5), head: Square, glass: "glass", bars: (1, 1), share: 0.8, lit: (ramp: "gold", share: 0.5),
@@ -13,4 +13,5 @@
     door: (ramp: "wood", knob: "brass", head: Arched),
     chimney: ("fieldstone", 0.8),
     sign: 0.1,
+    climbers: [("leaf", 0.25)],
 )

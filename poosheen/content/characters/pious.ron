@@ -1,0 +1,16 @@
+(
+    name: "Pious place",
+    about: "Bells at dawn, bells at dusk, and candles for whoever did not come back.",
+    tags: ["pious"],
+    weight: 0.9,
+    of: ["village", "town", "monastery", "castle"],
+    care: 0.4,
+    has: [(what: "temple", likely: 0.98)],
+    plots: [("graveyard", 1.5), ("cloister_garden", 1.5)],
+    dress: [
+        (name: "Shrines", things: [("shrine", 1)], at: Fork, every: 1.8),
+        (name: "Candles", things: [("wax-candles", 1)], at: Street, every: 28, group: (1, 2)),
+        (name: "The saint", things: [("statue", 1)], at: Heart, every: 0.2),
+        (name: "Banners", things: [("banner", 1)], at: Gate, every: 1, group: (2, 2)),
+    ],
+)

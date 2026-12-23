@@ -1,0 +1,29 @@
+// A bed, two tiles long.
+(
+    front: 0.1,
+    skins: [
+        (ramp: "wood", grain: Some(Planks(0.2))),
+        (ramp: "petal-white"),
+        (ramp: "straw", grain: Some(Weave(0.16))),
+        (ramp: "wood-dark"),
+    ],
+    bones: [
+        (name: "blanket", at: (0, 0.25, 0.28)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.44, 0.9, 0.1), 0.015), at: (0, 0, 0.16)),
+        (skin: 0, shape: Box((0.46, 0.05, 0.34), 0.04), at: (0, -0.88, 0.34)),
+        (skin: 3, shape: Box((0.46, 0.05, 0.2), 0.04), at: (0, 0.88, 0.2)),
+        (skin: 1, shape: Box((0.4, 0.82, 0.07), 0.05), at: (0, 0, 0.28)),
+        (skin: 1, shape: Egg((0.28, 0.16, 0.09)), at: (0, -0.62, 0.38)),
+        (bone: "blanket", skin: 2, shape: Box((0.43, 0.56, 0.09), 0.06), at: (0, 0.02, 0.02)),
+        (bone: "blanket", skin: 1, shape: Box((0.43, 0.09, 0.1), 0.05), at: (0, -0.52, 0.02)),
+    ],
+    clips: {
+        "idle": (seconds: 2.8, frames: 8, tracks: [
+            (bone: "blanket", of: Swell, waves: [(amount: (0, 0, 0.35))]),
+            (bone: "blanket", of: Move, waves: [(amount: (0, 0.02, 0.02))]),
+        ]),
+    },
+    views: 1,
+)

@@ -4,7 +4,7 @@
     upper: [("plaster", 3), ("brick", 1)],
     plinth: ("castle", 0.16),
     frame: (material: "planks", braces: 0.6),
-    roof: (forms: [(Gable, 2), (Hip, 2)], materials: [("red_tiles", 2), ("blue_tiles", 2), ("green_tiles", 1), ("slate_roof", 1)], pitch: 0.75, overhang: 0.18),
+    roof: (forms: [(Gable, 2), (Hip, 2)], materials: [("red_tiles", 2), ("blue_tiles", 2), ("green_tiles", 1), ("slate_roof", 1)], lines: [(Straight, 2), (Broken, 1.5), (Hat, 0.7)], dormers: 0.5, pitch: 0.75, overhang: 0.18),
     trim: [("white", 2), ("wood", 1), ("wood-dark", 1)],
     windows: (
         size: (0.5, 0.62), head: Square, glass: "glass", bars: (1, 2), share: 0.95, lit: (ramp: "gold", share: 0.5),
@@ -15,4 +15,5 @@
     chimney: ("brick", 0.7),
     awning: (cloths: [("roof-red", 2), ("brick_blue", 2), ("mint", 1)], likely: 0.5, wide: 3),
     sign: 0.6,
+    climbers: [("leaf", 0.2)],
 )

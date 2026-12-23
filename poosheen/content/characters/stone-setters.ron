@@ -1,0 +1,16 @@
+(
+    name: "Stone setters",
+    about: "Somebody's grandfather carved a statue, and then nobody could stop.",
+    tags: ["stone-setters"],
+    weight: 0.8,
+    of: ["village", "town", "mine", "castle", "desert"],
+    country: [("rocky", 2.5), ("high", 1.6), ("bog", 0.2)],
+    care: 0.3,
+    plots: [("stone_yard", 3)],
+    dress: [
+        (name: "Statues", things: [("statue", 3), ("fallen-statue", 1), ("broken-pillar", 1)], at: Fork, every: 1.6),
+        (name: "Statues on the square", things: [("statue", 1)], at: Corner, every: 0.8),
+        (name: "Milestones", things: [("milestone", 1)], at: Street, every: 34),
+        (name: "Pillars at the gate", things: [("pillar", 1)], at: Gate, every: 1, group: (2, 2)),
+    ],
+)

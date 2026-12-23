@@ -571,14 +571,26 @@ impl Scene {
             Point::new(to.x + 4 * px, to.y + 8 * px),
         );
         let rows = &self.studio.art.palette().rows;
-        for t in self.near(a, b) {
-            let Some(fires) = self.studio.art.fires(t.body.strip) else {
+        let stands = self
+            .near(a, b)
+            .map(|t| (t.body.strip, t.at, t.z, t.seed, t.ahead, t.hold));
+        // Light on its way sheds as well, each tile of it on its own.
+        let rays = self
+            .beams
+            .iter()
+            .filter(|(p, ..)| p.x >= a.x && p.x <= b.x && p.y >= a.y && p.y <= b.y)
+            .map(|(at, z, strip)| {
+                let seed = Rng::new(0).at(at.x, at.y).next_u64();
+                (*strip, *at, *z, seed, 0.0, None)
+            });
+        for (strip, at, z, seed, ahead, hold) in stands.chain(rays) {
+            let Some(fires) = self.studio.art.fires(strip) else {
                 continue;
             };
             let many = fires.frames.len();
             // As the card picks the drawing.
-            let now = (seconds + f64::from(t.ahead)) * f64::from(fires.rate);
-            let i = match t.hold {
+            let now = (seconds + f64::from(ahead)) * f64::from(fires.rate);
+            let i = match hold {
                 Some(h) => usize::from(h).min(many - 1),
                 None => now as usize % many,
             };
@@ -588,10 +600,10 @@ impl Scene {
                 };
                 out.push(Blaze {
                     from: Source {
-                        at: Point::new(t.at.x + f.foot.x, t.at.y + BEFORE),
-                        z: t.z,
+                        at: Point::new(at.x + f.foot.x, at.y + BEFORE),
+                        z,
                         up: BEFORE - f.foot.y,
-                        seed: t.seed.wrapping_add(n as u64),
+                        seed: seed.wrapping_add(n as u64),
                     },
                     sheds: f.sheds.as_ref().map(|s| s.0.as_str().into()),
                     half: f.half,

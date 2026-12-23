@@ -1,0 +1,19 @@
+(
+    name: "Crooked place",
+    about: "The houses lean together as if they had something to say about you.",
+    tags: ["crooked-place"],
+    weight: 0.9,
+    of: ["village", "small", "swamp", "town"],
+    country: [("bog", 2.5), ("forest", 1.8), ("cold", 1.3), ("dry", 0.1)],
+    wealth: -0.5,
+    care: -0.7,
+    builds: [("crooked", 9)],
+    plots: [("graveyard", 1), ("wild_garden", 1.5)],
+    dress: [
+        (name: "Watchers", things: [("watching-hollow", 1), ("straw-watcher", 1), ("scarecrow", 1)], at: Green, every: 160),
+        (name: "Dead trees", things: [("dead-tree", 2), ("twisted-tree", 2)], at: Back, every: 2),
+        (name: "Cages", things: [("hanging-cage", 1)], at: Fork, every: 1.6),
+        (name: "Charms", things: [("charm-rope", 1), ("bone-totem", 1)], at: Side, every: 4),
+        (name: "The tree in the middle", things: [("hollow-tree", 1), ("chained-statue", 1)], at: Heart, every: 0.25),
+    ],
+)

@@ -1,0 +1,18 @@
+(
+    name: "Gallery of names",
+    about: "Every stone has a name on it, and the last one is still blank.",
+    serves: ["room", "passage", "treasure", "key", "switch"],
+    at: [(at: "grave", weight: 3)],
+    only: ["crypt", "grave"],
+    tension: 0.4,
+    cells: (1, 3),
+    outlines: [(Long, 3), (Rect, 1)],
+    symmetric: 0.9,
+    lit: 0.7,
+    puts: [
+        (what: Things([("gravestone", 3), ("crooked-grave", 1)]), at: Sides, many: 0.6),
+        (what: Things([("wax-candles", 1)]), at: Rows(4, 3), many: 0.6),
+        (what: Things([("statue", 1)]), at: Head, many: 0.7),
+    ],
+    foes: 0.8,
+)

@@ -1,0 +1,16 @@
+(
+    name: "A game of cards",
+    about: "Everybody at the table has the same ace.",
+    serves: ["living", "tavern"],
+    only: ["home"],
+    weight: 0.8,
+    lay: [
+        ".c.",
+        "ctc",
+        ".c.",
+    ],
+    key: {
+        'c': Things([("chair", 1)]),
+        't': Things([("table", 1)]),
+    },
+)

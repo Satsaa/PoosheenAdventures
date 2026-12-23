@@ -224,7 +224,7 @@ fn mixed(points: &[Point], across: usize) -> Vec<(u16, f32)> {
                 .into_iter()
                 .flatten()
                 .find(|r| Some(*r) != points[i].ramp),
-            Some(k) => Some(out[k].0).filter(|_| out[k].1 > 0.0),
+            Some(k) => (out[k].1 > 0.0).then_some(out[k].0),
         };
         if let Some(r) = other {
             let t = f32::from(far) / f32::from(MIXES);

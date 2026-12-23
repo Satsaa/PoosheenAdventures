@@ -1,0 +1,16 @@
+(
+    name: "Ring of embers",
+    about: "Something large lay down here, and the stone remembers.",
+    serves: ["room", "passage", "treasure", "key", "switch", "lookout", "chamber", "hub"],
+    only: ["fire"],
+    weight: 1,
+    lay: [
+        " e.e ",
+        "e.a.e",
+        " e.e ",
+    ],
+    key: {
+        'e': Things([("ember-crack", 1)]),
+        'a': Accent,
+    },
+)

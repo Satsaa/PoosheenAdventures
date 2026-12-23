@@ -19,6 +19,7 @@ pub struct Choice {
     boxes: Option<u16>,
     cloth: u16,
     sign: bool,
+    climber: Option<u16>,
     /// Share of its windows that are lit.
     lit: f32,
 }
@@ -75,6 +76,7 @@ impl Choice {
                 .as_ref()
                 .map_or(0, |a| index(pick(&a.cloths, own(7)))),
             sign: unit(own(8), 0) < shell.sign && b.ruin < 30,
+            climber: maybe(&shell.climbers, 12),
             // Now and then nobody is at home. The others make up for it.
             lit: shell
                 .windows
@@ -185,6 +187,8 @@ impl House<'_> {
                 (ink, FLAT, self.rubble())
             }
             Kind::Thing => self.thing(stock, h),
+            Kind::Dormer => self.dormer_wall(stock, h),
+            Kind::Hood => self.hood(stock, h),
             Kind::Rafter => (
                 plain(self.beam(), MIDDLE - if h.under > 0 { 2.0 } else { 0.0 }),
                 FLAT,
@@ -282,12 +286,16 @@ impl House<'_> {
             // The door goes through it.
             return self
                 .opening(h, k.tower, floor, up, (from, to), side)
+                .or_else(|| self.climber(fx, z))
                 .map_or((ink, frame, m.index), |i| (i, frame, m.index));
         }
         if z < 1.0 {
             ink.step = 0.0;
         }
         if let Some(i) = self.opening(h, k.tower, floor, up, (from, to), side) {
+            return (i, frame, material);
+        }
+        if let Some(i) = self.climber(fx, z) {
             return (i, frame, material);
         }
         if let Some(i) = self.frame(h, floor, up, (from, to), k.tower) {
@@ -484,11 +492,11 @@ impl House<'_> {
     }
 
     /// A number for each window.
-    fn pane(&self, bay: i32, floor: u8) -> u32 {
+    pub fn pane(&self, bay: i32, floor: u8) -> u32 {
         hash(bay, i32::from(floor), self.b.seed ^ 0x3b)
     }
 
-    fn is_lit(&self, pane: u32) -> bool {
+    pub fn is_lit(&self, pane: u32) -> bool {
         unit(pane, 7) < self.choice.lit
     }
 
@@ -531,7 +539,7 @@ impl House<'_> {
         out
     }
 
-    fn window(&self, x: f32, up: f32, bay: i32, floor: u8, tower: bool) -> Option<Ink> {
+    pub fn window(&self, x: f32, up: f32, bay: i32, floor: u8, tower: bool) -> Option<Ink> {
         let w = self.shell.windows.as_ref()?;
         let p = self.px;
         let storey = self.shell.storey * p;
@@ -552,6 +560,10 @@ impl House<'_> {
                 Head::Arched => {
                     let over = y - (top - half);
                     over <= 0.0 || over * over + x * x <= half * half
+                }
+                Head::Round => {
+                    let (r, up) = (tall / 2.0, y - tall / 2.0);
+                    x * x + up * up <= (r + grow) * (r + grow)
                 }
             }
         };
@@ -652,6 +664,23 @@ impl House<'_> {
         None
     }
 
+    /// Whether a point is within the outline of a door, `half` to each side and `top` high.
+    fn door_holds(&self, x: f32, up: f32, half: f32, top: f32) -> bool {
+        match self.shell.door.head {
+            Head::Square => true,
+            Head::Arched => {
+                let over = up - (top - half);
+                over <= 0.0 || over * over * 1.6 + x * x <= half * half
+            }
+            // As wide as it gets a little above the ground, which cuts it off.
+            Head::Round => {
+                let r = top * 0.56;
+                let (x, y) = (x / half, (up - (top - r)) / r);
+                x * x + y * y <= 1.0
+            }
+        }
+    }
+
     fn door(&self, x: f32, up: f32) -> Option<Ink> {
         let d = &self.shell.door;
         let p = self.px;
@@ -662,8 +691,7 @@ impl House<'_> {
             if x.abs() >= half || up >= top {
                 return false;
             }
-            let over = up - (top - half);
-            d.head == Head::Square || over <= 0.0 || over * over * 1.6 + x * x <= half * half
+            self.door_holds(x, up, half, top)
         };
         let frame = (p * 0.09).round().max(1.0);
         if within(0.0) {
@@ -676,11 +704,7 @@ impl House<'_> {
             let step = if up < 1.0
                 || !{
                     let up = up + 2.0;
-                    up < tall
-                        && (d.head == Head::Square || {
-                            let over = up - (tall - half);
-                            over <= 0.0 || over * over * 1.6 + x * x <= half * half
-                        })
+                    up < tall && self.door_holds(x, up, half, tall)
                 } {
                 0.0
             } else if hinge {
@@ -786,7 +810,7 @@ impl House<'_> {
         let (side, d, ridge) = k.slope(fx, fy);
         let (end, verge) = k.verge(fx, fy);
         let (dx, dy) = SIDES[side];
-        let pitch = if k.tower { 1.3 } else { self.shell.roof.pitch };
+        let pitch = self.steep(k, fx, fy);
         let len = (1.0 + pitch * pitch).sqrt();
         let frame = Frame {
             out: [dx * pitch / len, dy * pitch / len, 1.0 / len],
@@ -814,10 +838,11 @@ impl House<'_> {
         }
         // Rows run level across the front, the back and all sides of a spire, and up the sides of a house, where the
         // pattern is turned by a quarter. Along both it goes by the pixel on the picture, so it is never sheared.
-        let seen = fy - d * pitch;
+        let rise = self.rise(k, fx, fy);
+        let seen = fy - rise;
         let (down, along) = match side {
             E | W if !k.tower => (d, seen),
-            N => (d * (1.0 - pitch), fx),
+            N => (d - rise, fx),
             _ => (k.sides[S] - seen, fx),
         };
         // Above its lower edge by whole rows, the pattern's own bottom to the eaves.
@@ -825,6 +850,13 @@ impl House<'_> {
             material,
             &self.spot(along, 256.0 * p - (down + self.over) - 1.0),
         );
+        if !k.tower {
+            let own = self.mended(down, along);
+            if let Some(m) = own {
+                let at = self.spot(along, 256.0 * p - (down + self.over) - 1.0);
+                ink = stock.ground_ink(m, &at);
+            }
+        }
         // Caps over the ridge and the hips, a gutter where two roofs meet.
         let cap = (p * 0.1).max(2.0);
         if ridge < cap {
@@ -850,6 +882,58 @@ impl House<'_> {
             ink.step = 0.0;
         }
         (ink, frame, material)
+    }
+
+    /// What a piece of the roof was mended with, or what grows there. By courses and shingles, not by the pixel.
+    fn mended(&self, down: f32, along: f32) -> Option<u16> {
+        // Courses of shingles, each shifted against the one above.
+        let v = (down * 8.0 / self.px).floor();
+        let shift = 7.0 * unit(hash(v as i32, 5, self.b.seed), 0);
+        let u = ((along + shift) * 6.0 / self.px).floor();
+        let mut dice = 0x3e4d;
+        self.shell.roof.patches.iter().find_map(|(m, share)| {
+            dice += 1;
+            let n = noise(u / 6.0, v / 8.0, 0.7, [64.0; 2], self.b.seed ^ dice);
+            // Single ones come off at its edge.
+            let frayed = 0.24 * unit(hash(u as i32, v as i32, self.b.seed ^ dice), 1);
+            (n + frayed > 1.03 - share).then_some(m.index)
+        })
+    }
+
+    /// Leaves on a wall: thick at the ground, thinner the higher they got.
+    fn climber(&self, fx: f32, z: f32) -> Option<Ink> {
+        let green = self.choice.climber?;
+        let p = self.px;
+        let here = |x: f32, z: f32| {
+            let n = noise(x / p, z / (2.0 * p), 0.9, [64.0; 2], self.b.seed ^ 0x1f7);
+            let leaf = unit(
+                hash(
+                    (x / 3.0).floor() as i32,
+                    (z / 3.0).floor() as i32,
+                    self.b.seed,
+                ),
+                2,
+            );
+            n + 0.18 * leaf > 0.5 + 0.16 * z / p
+        };
+        if !here(fx, z) {
+            return None;
+        }
+        // Each leaf is lit from above and dark below, where the next one begins.
+        let leaf = hash(
+            (fx / 3.0).floor() as i32,
+            (z / 3.0).floor() as i32,
+            self.b.seed,
+        );
+        let tone = 1.5 * (unit(leaf, 3) - 0.5);
+        let step = if !here(fx, z - 1.0) || !here(fx + 1.0, z) {
+            MIDDLE - 2.0
+        } else if (z as i32).rem_euclid(3) == 2 {
+            MIDDLE + 1.0 + tone
+        } else {
+            MIDDLE - 0.5 + tone
+        };
+        Some(plain(green, step))
     }
 
     /// Whether another block's roof comes to the same height here.

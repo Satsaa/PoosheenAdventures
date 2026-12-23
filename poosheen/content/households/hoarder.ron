@@ -1,0 +1,14 @@
+(
+    name: "A hoarder",
+    about: "Nothing is ever thrown away. It might be needed, or it might mind.",
+    weight: 0.8,
+    mess: 0.8,
+    drops: [("pot", 3), ("crate", 1), ("shell", 1), ("bones", 0.3), ("rubble", 0.4)],
+    rooms: [
+        ("any", [
+            (what: Things([("crate", 3), ("barrel", 2), ("shelf", 2)]), at: North, many: 0.75),
+            (what: Things([("crate", 3), ("barrel", 2), ("pot", 1)]), at: Sides, many: 0.55),
+            (what: Things([("crate", 1), ("barrel", 1)]), at: Corners, many: 0.9),
+        ]),
+    ],
+)
