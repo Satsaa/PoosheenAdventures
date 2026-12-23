@@ -14,6 +14,8 @@ use content::Edging;
 use core::f32::consts::{PI, TAU};
 use core_::{Point, Tri};
 
+/// The end of a strip that goes on straight, in sixteenths of a turn.
+const STRAIGHT: u8 = 4;
 const PERIOD: [f32; 2] = [GROUND_PERIOD as f32; 2];
 
 pub const fn frames(style: Style) -> u8 {
@@ -207,9 +209,19 @@ impl Stock {
             };
             near(b.quiet.0, t) * near(b.quiet.1, edge.long - t)
         };
-        let keeps = |x: f32, y: f32| {
-            let t = at.t + ((x - at.at[0]) * edge.way[0] + (y - at.at[1]) * edge.way[1]) * p;
+        // Whether something so many tiles round lies in this strip, not cut by the turn at either end.
+        let keeps = |[x, y]: [f32; 2], round: f32| {
+            let (dx, dy) = ((x - at.at[0]) * p, (y - at.at[1]) * p);
+            let t = at.t + dx * edge.way[0] + dy * edge.way[1];
+            let s = at.s + dy * edge.way[0] - dx * edge.way[1];
+            let inside = |end: u8, t: f32| {
+                let a = f32::from(end & ANGLE) * PI / 8.0;
+                // Straight on it is the same stone in the next strip.
+                end & (ANGLE | STOPS) == STRAIGHT
+                    || t * libm::sinf(a) - s * libm::cosf(a) >= round * p
+            };
             loose(t) > 0.6
+                && (round <= 0.0 || inside(b.ends.0, t) && inside(b.ends.1, edge.long - t))
         };
         match b.style {
             Style::Grow { over, under } => self
@@ -228,6 +240,9 @@ impl Stock {
                 })
             }
             Style::Climb { rock, .. } if self.rock_of(rock).is_none() => None,
+            // The stones of a wall that looks away stand up before the ground beyond it. This strip lies on
+            // the wall, so there it goes the other way.
+            Style::Climb { .. } if at.south > 0.9 => None,
             Style::Climb { over, rock } => {
                 let d = self.creep(over, rock, at.at) * loose(at.t);
                 // A pixel or two would only draw a line along the foot.
@@ -375,7 +390,7 @@ impl Stock {
         edge: &Line,
         at: &At,
         afoot: &Afoot,
-        keeps: impl Fn(f32, f32) -> bool,
+        keeps: impl Fn([f32; 2], f32) -> bool,
     ) -> Option<Texel> {
         let p = self.px as f32;
         let out = [-edge.way[1], edge.way[0]];

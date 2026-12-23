@@ -538,10 +538,12 @@ impl Stock {
         [dx, dy]: [i32; 2],
         at: [f32; 2],
         far: f32,
-        keeps: impl Fn(f32, f32) -> bool,
+        keeps: impl Fn([f32; 2], f32) -> bool,
     ) -> Option<Texel> {
         let p = self.px as f32;
         let out = sized([dx as f32, dy as f32, deep - dy as f32]);
+        // The ground does not climb over the foot of a wall that looks away.
+        let north = dx == 0 && dy < 0;
         let pixel = at.map(|v| (v * p).floor() as i32);
         let hits: [Hit; NEAR.len()] = core::array::from_fn(|i| {
             let (ox, oy) = NEAR[i];
@@ -554,7 +556,7 @@ impl Stock {
             let hit = match &afoot.body {
                 Body::Earth(earth) => {
                     let ends = Ends {
-                        foot: keeps(x, y),
+                        foot: keeps([x, y], 0.0),
                         top: false,
                     };
                     earth.look([x, y + z, z], out, ends)
@@ -562,11 +564,12 @@ impl Stock {
                 // Those whose middle is in the ground would show no more than a tip.
                 Body::Rock(rock) => {
                     rock.look_among([x, y + z, z], out, 0.1 * rock.cell[0], |s| {
-                        s.middle[2] > 0.12 && keeps(s.middle[0], s.middle[1])
-                            // Not all of a row, or they would stand like a fence.
-                            && unit(s.pile, 44) < 0.7
+                        keeps([s.middle[0], s.middle[1]], 0.0)
+                            // Not all of a row, or they would stand like a fence. Of a wall that looks away
+                            // they are the outline, and one left out would end straight at the foot.
+                            && (dy < 0 || s.middle[2] > 0.12 && unit(s.pile, 44) < 0.7)
                             // Where the ground climbs, those behind it are covered.
-                            && self.climbs(material, s.column) <= 0.03
+                            && (north || self.climbs(material, s.column) <= 0.03)
                     })
                 }
             };
@@ -590,7 +593,7 @@ impl Stock {
             return Some(t);
         }
         // Where the ground meets the stone it is as dark as a line.
-        (stands(near(0, -1)) || far * p < 1.0 && self.climbs(material, at) * p < 1.0)
+        (stands(near(0, -1)) || far * p < 1.0 && (north || self.climbs(material, at) * p < 1.0))
             .then(|| super::line(self.wall_ramp(material), &super::FLAT))
     }
 
@@ -642,7 +645,7 @@ impl Stock {
         [dx, dy]: [i32; 2],
         at: [f32; 2],
         far: f32,
-        keeps: impl Fn(f32, f32) -> bool,
+        keeps: impl Fn([f32; 2], f32) -> bool,
     ) -> Option<Texel> {
         let p = self.px as f32;
         let own = super::surface::seed(material);
@@ -656,10 +659,16 @@ impl Stock {
                 let [x, y] = s.column;
                 let off = far + (dx as f32 * (x - at[0]) + dy as f32 * (y - at[1]));
                 let heap = noise(x, y, 0.8, period, own ^ 71);
+                // Beyond a wall that looks away a stone is seen as far off as it is high, and it has to
+                // fit between the wall and the end of the strip, or it is cut off straight.
+                let round = 0.5 * rock.cell[0] * slant;
+                let fits =
+                    dy >= 0 || off > 0.8 * round && off + s.middle[2] + 1.1 * round < 0.47 * slant;
                 (0.0..rock.cell[2]).contains(&s.middle[2])
                     && off > -0.1
-                    && keeps(x, y)
+                    && keeps([x, y], 0.5 * rock.cell[0])
                     && self.climbs(material, s.column) <= 0.05
+                    && fits
                     && off < 0.34 * slant
                     // Of a wall that looks away from the viewer little else is seen of the foot.
                     && unit(s.pile, 41)
