@@ -1490,7 +1490,10 @@ fn north_cliffs_are_lower_and_whole() {
             let laid = lay_all(&mut set, &a);
             let mut up = vec![None; (a.w * a.h * N * N) as usize];
             for i in &laid {
-                let Some(Key::Wall(w)) = set.key(i.piece) else {
+                let key = set.key(i.piece).copied();
+                let sent = key.map(|k| core_::wire::write(&k));
+                assert_eq!(sent.and_then(|b| core_::wire::read(&b)), key);
+                let Some(Key::Wall(w)) = &key else {
                     continue;
                 };
                 for (x, y) in (0..N * N).map(|k| (k % N, k / N)) {

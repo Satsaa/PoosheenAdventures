@@ -374,7 +374,11 @@ fn read<T: Kind>(files: &[(String, String)], problems: &mut Vec<String>) -> Set<
 macro_rules! kinds {
     ($($field:ident: $kind:ty),* $(,)?) => {
         /// The loaded content.
-        pub struct Content { $(pub $field: Set<$kind>),* }
+        pub struct Content {
+            /// The fingerprint of the files it was read from.
+            pub mark: store::Mark,
+            $(pub $field: Set<$kind>),*
+        }
 
         impl Content {
             /// From paths under the content folder and their text.
@@ -391,6 +395,7 @@ macro_rules! kinds {
             }
 
             fn reading(files: &[(String, String)], trace: bool) -> Result<(Self, Vec<pages::Link>), Vec<String>> {
+                let mark = Self::mark_of(files);
                 let (files, patterns) = wrought::work(files, &options())?;
                 let files = &files[..];
                 let mut reading = Reading { trace: trace.then(Vec::new), ..Reading::default() };
@@ -405,7 +410,7 @@ macro_rules! kinds {
                 }
                 reading.names.values_mut().for_each(|n| n.sort_unstable());
                 READING.set(reading);
-                let mut content = Self { $($field: read::<$kind>(files, &mut problems)),* };
+                let mut content = Self { mark, $($field: read::<$kind>(files, &mut problems)),* };
                 let reading = READING.take();
                 for (word, file) in &reading.wanted {
                     if !reading.offered.contains(word) {
@@ -540,6 +545,13 @@ impl Content {
             .iter()
             .map(|(p, t)| ((*p).to_owned(), (*t).to_owned()))
             .collect()
+    }
+
+    /// The fingerprint of some files, as [`Content::mark`] has it.
+    pub fn mark_of(files: &[(String, String)]) -> store::Mark {
+        let all = files.iter().flat_map(|(path, text)| [path, text]);
+        let all = all.flat_map(|t| store::digest(t.as_bytes()).to_le_bytes());
+        store::digest(&all.collect::<Vec<u8>>())
     }
 
     /// The files as they are read: every pattern made out for every magic, and no patterns.

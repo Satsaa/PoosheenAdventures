@@ -20,9 +20,10 @@ pub const COVERED: f32 = 0.6;
 const MOST: u8 = 3;
 
 /// What lies on a triangle, as far as it matters here. Tiers count from the one the piece is of.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub enum Slope {
     /// Nothing that shows.
+    #[default]
     Other,
     /// Level ground or water.
     Open(i8),
@@ -40,7 +41,9 @@ pub enum Slope {
 
 /// The triangles of a tile and of the next one south.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub struct North(pub [[Slope; 4]; 2]);
+pub struct North {
+    pub tiles: [[Slope; 4]; 2],
+}
 
 /// The rock at a pixel.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -135,7 +138,7 @@ impl North {
         let find = |y: i32| {
             let (k, t) = (y / px, triangle(x, y % px, px));
             Plane {
-                slope: self.0[k as usize][t as usize],
+                slope: self.tiles[k as usize][t as usize],
                 t,
                 k,
             }
@@ -305,7 +308,7 @@ impl Around<'_> {
         if !tiles.iter().any(near) {
             return None;
         }
-        Some(North(tiles.map(|q| {
+        let tiles = tiles.map(|q| {
             Tri::ALL.map(|t| {
                 let c = self.cell(q, t);
                 let tier = c.level - level;
@@ -330,7 +333,8 @@ impl Around<'_> {
                     Form::Void => Slope::Other,
                 }
             })
-        })))
+        });
+        Some(North { tiles })
     }
 
     /// The ground that goes on over the upper part of a cliff that looks north, seen from a triangle of it.

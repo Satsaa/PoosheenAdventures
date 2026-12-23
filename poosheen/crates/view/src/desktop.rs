@@ -5,9 +5,13 @@ use crate::app::Host;
 use crate::chart::{Banner, Lettering, Side};
 use crate::frame::Overlay;
 use crate::guide::Sort;
-use crate::maker::{Found, Maker};
+use crate::kept;
+use crate::maker::{Found, Maker, Say};
 use crate::settings::{Panel, Press, What};
 use crate::viewer::{Settings, Took, Viewer, Zoom};
+use ::store::Folder;
+use content::Content;
+use core_::wire;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
@@ -25,6 +29,8 @@ pub struct Desktop {
     maker: Arc<dyn Maker>,
     making: Option<Making>,
     file: Option<PathBuf>,
+    /// Worlds and pictures of earlier days.
+    store: Option<Arc<Folder>>,
     saved: Settings,
     help: bool,
     /// The first of the places that are listed, while they are.
@@ -39,12 +45,43 @@ pub struct Desktop {
     cpu: f64,
 }
 
+fn env(name: &str) -> Option<PathBuf> {
+    let set = std::env::var_os(name).filter(|v| !v.is_empty());
+    set.map(PathBuf::from)
+}
+
+/// Bytes that worlds and pictures of earlier days may take on the disk.
+const KEPT: u64 = 512 << 20;
+
+/// What was kept for this program with this content, in the folder of the user for what may be thrown away any time.
+pub fn store(content: &Content) -> Option<Arc<Folder>> {
+    let folder = env("XDG_CACHE_HOME")
+        .or_else(|| env("LOCALAPPDATA"))
+        .or_else(|| env("HOME").map(|h| h.join(".cache")))?;
+    let folder = folder.join("poosheen");
+    Some(Arc::new(Folder::open(
+        folder,
+        kept::mark(content.mark),
+        KEPT,
+    )))
+}
+
+/// A world of an earlier day, or a new one, which is then kept.
+fn kept_or_made(maker: &dyn Maker, store: Option<&Folder>, seed: u64, say: Say) -> Option<Found> {
+    let place = store.and_then(|s| Some((s, kept::world(&maker.recipe(seed)?))));
+    let found = place.and_then(|(s, name)| wire::read(&s.find(name)?));
+    if found.is_some() {
+        return found;
+    }
+    let made = maker.make(seed, say);
+    if let (Some(made), Some((store, name))) = (&made, place) {
+        store.put(name, &wire::write(made), 1);
+        store.flush();
+    }
+    made
+}
+
 fn settings_file() -> Option<PathBuf> {
-    let env = |n| {
-        std::env::var_os(n)
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-    };
     let folder = env("XDG_CONFIG_HOME")
         .or_else(|| env("APPDATA"))
         .or_else(|| env("HOME").map(|h| h.join(".config")))?;
@@ -53,7 +90,7 @@ fn settings_file() -> Option<PathBuf> {
 
 impl Desktop {
     /// The settings of last time, and a host that keeps them.
-    pub fn new(maker: Arc<dyn Maker>) -> (Self, Settings) {
+    pub fn new(maker: Arc<dyn Maker>, store: Option<Arc<Folder>>) -> (Self, Settings) {
         let file = settings_file();
         let saved = file
             .as_ref()
@@ -64,6 +101,7 @@ impl Desktop {
                 maker,
                 making: None,
                 file,
+                store,
                 saved: saved.clone(),
                 help: false,
                 places: None,
@@ -98,6 +136,7 @@ impl Desktop {
             stop: Arc::default(),
             done,
         };
+        let store = self.store.clone();
         let (word, stop, maker) = (making.word.clone(), making.stop.clone(), self.maker.clone());
         let work = move || {
             let say = |w: &str, share: f32| {
@@ -105,7 +144,7 @@ impl Desktop {
                 !stop.load(Ordering::Relaxed)
             };
             // Nobody listens any more when the window is closed meanwhile.
-            let _ = send.send(maker.make(seed, &say));
+            let _ = send.send(kept_or_made(&*maker, store.as_deref(), seed, &say));
         };
         // Without a thread the channel closes, which reads as given up.
         if let Err(e) = std::thread::Builder::new().name("maker".into()).spawn(work) {

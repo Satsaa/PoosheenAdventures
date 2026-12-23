@@ -776,20 +776,26 @@ impl Plan<'_> {
                     }
                 }
             }
+            let mut wide = 0;
             if let Some(i) = rng.weighted(front.beside.iter().map(|b| f64::from(b.1))) {
-                for x in [-2, 2] {
-                    let q = Point::new(before.x + x, before.y);
+                let t = front.beside[i].0;
+                wide = i32::from(content.things[t].size.0);
+                for side in [-1, 1] {
+                    let (q, tiles) = self.aside(t, before, side, 2);
                     let f = &self.fields[field];
-                    if f.use_at(q) == Use::Free
-                        && f.room_at(q) > 0
-                        && !crate::dress::parts(f, q, 1, 1)
+                    if tiles
+                        .iter()
+                        .all(|p| f.use_at(*p) == Use::Free && f.room_at(*p) > 0)
+                        && !crate::dress::parts(f, q, wide, tiles.len() as i32 / wide)
                     {
-                        self.put(field, front.beside[i].0, q, rng.next_u64());
-                        self.fields[field].set(q, Use::Taken);
+                        self.put(field, t, q, rng.next_u64());
+                        for p in tiles {
+                            self.fields[field].set(p, Use::Taken);
+                        }
                     }
                 }
             }
-            self.flank(field, front, before, rng);
+            self.flank(field, front, before, 2 + wide, rng);
             if let Some(t) = front.over {
                 self.put(field, t, door, rng.next_u64());
             }
@@ -808,30 +814,47 @@ impl Plan<'_> {
         None
     }
 
-    /// What tells from afar which sort of place it is, along the foot of the wall on both sides of the way in. Each has
-    /// its own on either side, for nobody has lined them up.
-    fn flank(&mut self, field: usize, front: &Front, before: Point, rng: &mut Rng) {
+    /// Where a thing goes that stands beside a door, so many tiles from the way in at its nearest, and all its tiles.
+    fn aside(&self, t: Ref<Thing>, before: Point, side: i32, far: i32) -> (Point, Vec<Point>) {
+        let (w, h) = self.content.things[t].size;
+        let (w, h) = (i32::from(w), i32::from(h));
+        let x = if side < 0 { 1 - far - w } else { far };
+        let at = Point::new(before.x + x, before.y);
+        let tiles = (0..h).flat_map(|y| (0..w).map(move |x| Point::new(at.x + x, at.y + y)));
+        (at, tiles.collect())
+    }
+
+    /// What tells from afar which sort of place it is, along the foot of the wall on both sides of the way in, from so
+    /// many tiles off. Each has its own on either side, for nobody has lined them up.
+    fn flank(&mut self, field: usize, front: &Front, before: Point, from: i32, rng: &mut Rng) {
         for side in [-1, 1] {
             let (least, most) = front.flanked;
             let many = i32::from(least) + rng.below(usize::from(most - least) + 1) as i32;
-            for n in 0..many {
-                let x = 2 + n + i32::from(!front.beside.is_empty());
-                let q = Point::new(before.x + side * x, before.y);
+            let mut far = from;
+            for _ in 0..many {
+                let q = Point::new(before.x + side * far, before.y);
                 let f = &self.fields[field];
                 let suits = front
                     .flanks
                     .iter()
                     .map(|o| f64::from(o.1) * f.suits(self.content, &self.content.things[o.0], q));
                 let Some(i) = rng.weighted(suits.collect::<Vec<_>>()) else {
+                    far += 1;
                     continue;
                 };
                 let t = front.flanks[i].0;
-                let solid = self.content.things[t].solid;
-                if f.use_at(q) == Use::Free && !(solid && crate::dress::parts(f, q, 1, 1)) {
-                    self.put(field, t, q, rng.next_u64());
-                    let taken = if solid { Use::Taken } else { Use::Keep };
-                    self.fields[field].set(q, taken);
+                let thing = &self.content.things[t];
+                let (w, h) = (i32::from(thing.size.0), i32::from(thing.size.1));
+                let (at, tiles) = self.aside(t, before, side, far);
+                let free = tiles.iter().all(|p| f.use_at(*p) == Use::Free);
+                if free && !(thing.solid && crate::dress::parts(f, at, w, h)) {
+                    let taken = if thing.solid { Use::Taken } else { Use::Keep };
+                    self.put(field, t, at, rng.next_u64());
+                    for p in tiles {
+                        self.fields[field].set(p, taken);
+                    }
                 }
+                far += w;
             }
         }
     }

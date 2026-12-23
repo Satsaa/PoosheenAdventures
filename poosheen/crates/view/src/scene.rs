@@ -2,7 +2,6 @@
 //! from the map alone (lamps, particles, what is in view) is worked out here.
 
 use crate::about::{Mask, has_mask};
-use crate::away::{Asked, Away, turned};
 use crate::coming::{self, Eyes, Way};
 use crate::drift::{Around, Blaze, Flying, Ground, Source};
 use crate::frame::{
@@ -10,7 +9,8 @@ use crate::frame::{
     Supply, dusk, is_lit,
 };
 use crate::guide::{Guide, Part, Parts};
-use crate::kiln::Kiln;
+use crate::kiln::{Kiln, Store};
+use crate::orders::Orders;
 use crate::rig::Rig;
 use crate::shade::{self, Caster, Footing, Memory, Shades, Spot};
 use crate::snow::Stander;
@@ -122,6 +122,15 @@ pub trait Art: Send + Sync {
     fn palette(&self) -> &Palette;
     /// Makes a picture. May take its time: windows call it on other threads where there are any.
     fn strip(&self, id: StripId) -> Fetch;
+    /// What the picture is made from, as the bytes of a [`Recipe`](crate::Recipe). Without one only this very art can make
+    /// it, and it is not kept for another day.
+    fn recipe(&self, _id: StripId) -> Option<Vec<u8>> {
+        None
+    }
+    /// A number that pictures share which are best made together.
+    fn kin(&self, _id: StripId) -> Option<u64> {
+        None
+    }
     /// How far a picture reaches from its pivot, before it is made: left, up, right, down. Asked in every frame.
     fn room(&self, _id: StripId) -> Option<[i32; 4]> {
         None
@@ -300,17 +309,22 @@ fn next_id() -> u64 {
 pub struct Studio {
     pub art: Arc<dyn Art>,
     pub realm: u64,
-    kiln: Option<Arc<Kiln>>,
-    pub away: Option<Arc<Away>>,
+    /// What is wanted of others. Without them pictures are made the moment they are asked for.
+    pub orders: Option<Arc<Orders>>,
+    /// Lives as long as anybody wants pictures.
+    _kiln: Option<Arc<Kiln>>,
     /// Of all pictures of things handed out so far.
     masks: Arc<Mutex<HashMap<StripId, Arc<Mask>>>>,
 }
 
 impl Studio {
-    /// Makes pictures on other threads, where there are threads.
-    pub fn new(art: Arc<dyn Art>) -> Self {
+    /// Makes pictures on other threads, where there are threads, or finds them in a store.
+    pub fn new(art: Arc<dyn Art>, store: Option<Store>) -> Self {
+        let orders = Arc::default();
+        let kiln = Kiln::new(&art, &orders, store).map(Arc::new);
         Self {
-            kiln: Kiln::new(&art).map(Arc::new),
+            orders: kiln.is_some().then_some(orders),
+            _kiln: kiln,
             ..Self::patient(art)
         }
     }
@@ -320,25 +334,36 @@ impl Studio {
         Self {
             art,
             realm: next_id(),
-            kiln: None,
-            away: None,
+            orders: None,
+            _kiln: None,
             masks: Arc::default(),
         }
     }
 
-    /// Leaves all pictures to someone else: see [`Away`].
+    /// Leaves all pictures to someone else, who watches the orders.
     pub fn away(art: Arc<dyn Art>) -> Self {
         Self {
-            away: Some(Arc::default()),
+            orders: Some(Arc::default()),
             ..Self::patient(art)
         }
     }
+}
 
-    fn note(&self, asked: Asked) {
-        if let Some(a) = &self.away {
-            a.note(asked);
+/// An area with some tiles otherwise and some things gone.
+fn turned(area: &Area, tiles: &[(Point, Tile)], gone: &[u32]) -> Area {
+    let mut out = area.clone();
+    for (p, t) in tiles {
+        if let Some(own) = out.tile_mut(*p) {
+            *own = *t;
         }
     }
+    for i in gone {
+        // Its place in the list stays, so that all others keep their numbers.
+        if let Some(t) = out.things.get_mut(*i as usize) {
+            t.thing = u16::MAX;
+        }
+    }
+    out
 }
 
 /// Everything that is seen of an area's things, with its index there, once for each tile it is seen at.
@@ -449,7 +474,6 @@ impl Scene {
         let mut things = Vec::new();
         let mut farthest = 0;
         let mut roaming = Vec::new();
-        studio.note(Asked::Things(index as u32));
         for (i, t, body) in bodies(area, &*studio.art, guide.parts(index)) {
             let at = Point::new(t.at.x * px + body.at.x, t.at.y * px + body.at.y - body.up);
             let chunk = (at.y.div_euclid(px * CHUNK) * across + at.x.div_euclid(px * CHUNK))
@@ -1232,8 +1256,6 @@ impl Scene {
         }
         let bare = ground.is_empty() && gone.is_empty();
         self.turned = (!bare).then(|| turned(own, &ground, &gone));
-        self.studio
-            .note(Asked::Turn(self.index as u32, ground.clone(), gone.clone()));
         self.turn = (ground, gone);
         // All ground is laid anew under this name.
         self.land = next_id();
@@ -1666,7 +1688,6 @@ impl Scene {
             ..who.clone()
         };
         let body = self.studio.art.actor(&who, clip);
-        self.studio.note(Asked::Actor(who, clip));
         self.known.insert(key, body);
         body
     }
@@ -1685,7 +1706,7 @@ impl Scene {
         self.come_and_go(&mut cast, watched);
         for a in &mut cast {
             let Some(w) = &a.actor.walk else { continue };
-            a.now.gone = w.passes && !(w.from..=w.to).contains(&t) || w.tiles.is_empty();
+            a.now.gone = t < w.from || w.passes && t > w.to || w.tiles.is_empty();
             if a.now.gone {
                 continue;
             }
@@ -1794,11 +1815,14 @@ impl Supply for Scene {
     }
 
     fn strip(&self, id: StripId) -> Fetch {
+        self.wanted(id, 0)
+    }
+
+    fn wanted(&self, id: StripId, far: i32) -> Fetch {
         let s = &self.studio;
-        let got = match (&s.away, &s.kiln) {
-            (Some(a), _) => a.ask(id),
-            (_, Some(k)) => k.ask(id),
-            _ => s.art.strip(id),
+        let got = match &s.orders {
+            Some(o) => o.ask(id, far, || s.art.kin(id)),
+            None => s.art.strip(id),
         };
         if let Fetch::Ready(strip) = &got
             && has_mask(id)
@@ -1814,7 +1838,6 @@ impl Supply for Scene {
         let some =
             chunk.x >= 0 && chunk.y >= 0 && chunk.x * CHUNK < area.w && chunk.y * CHUNK < area.h;
         if some {
-            self.studio.note(Asked::Ground(self.index as u32, chunk));
             self.studio.art.pieces(area, chunk)
         } else {
             Vec::new()
@@ -1909,6 +1932,7 @@ mod tests {
     use super::*;
     use crate::looks::Looks;
     use core_::AreaKind;
+    use pact::stage::Walk;
 
     #[test]
     fn nobody_comes_or_goes_before_ones_eyes() {
@@ -1985,5 +2009,23 @@ mod tests {
         // Who has not been looking on finds them there.
         scene.play(&with, None);
         assert_eq!(tile(&scene), Some(Point::new(30, 30)));
+
+        // Whoever is still on the way here does not wait at the door until they have come.
+        let mut comes = with.clone();
+        let tiles = (25..=30).map(|y| (Point::new(30, y), 0)).collect();
+        comes.actors[0].walk = Some(Walk {
+            from: 10.0,
+            to: 11.0,
+            tiles: Arc::new(tiles),
+            passes: false,
+        });
+        scene.play(&comes, None);
+        let mut at = |t: Time| {
+            scene.walk(t, true, None);
+            tile(&scene)
+        };
+        assert_eq!(at(9.0), None);
+        assert_eq!(at(10.0), Some(Point::new(30, 25)));
+        assert_eq!(at(12.0), Some(Point::new(30, 30)));
     }
 }
