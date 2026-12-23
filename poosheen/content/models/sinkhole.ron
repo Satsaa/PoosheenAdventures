@@ -30,9 +30,5 @@
         (skin: 3, shape: Egg((0.1, 0.08, 0.05)), at: (0.04, -0.4, 0.2)),
         (skin: 3, shape: Egg((0.07, 0.08, 0.05)), at: (0.42, 0, 0.15)),
     ],
-    clips: {"idle": (seconds: 2, frames: 8, tracks: [
-        (bone: "left", of: Turn, waves: [(amount: (0, 13, 0))]),
-        (bone: "right", of: Turn, waves: [(amount: (0, 13, 0), phase: 0.3)]),
-    ])},
     views: 1,
 )

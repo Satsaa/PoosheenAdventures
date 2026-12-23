@@ -749,3 +749,40 @@ fn what_is_clicked_is_told_of() {
     }
     assert!(names.len() > 4, "only {names:?} can be pointed at");
 }
+
+#[test]
+fn one_thing_is_many_and_each_country_has_its_own() {
+    let content = content();
+    let things = Things::new(content.clone(), 32);
+    let rock = content.things.find("rock").expect("rocks");
+    let shown = |seed: u64, home: Option<&str>| {
+        let placed = Placed {
+            thing: rock.index,
+            at: Point::new(0, 0),
+            level: 0,
+            facing: Dir8::S,
+            span: (1, 1),
+            seed,
+            role: None,
+        };
+        let home = home.and_then(|h| content.biomes.find(h));
+        let body = things.body_in(&placed, &[], home, Vec::new(), &[], "idle");
+        let body = body.expect("a rock");
+        let Fetch::Ready(strip) = things.strip(body.strip) else {
+            panic!("no picture")
+        };
+        assert_eq!(strip.frames.len(), 1, "a rock that moves");
+        (body.strip, body.at, strip.frames[0].clone())
+    };
+    let strips = |home| (0..60).map(move |s| shown(s, home).0);
+    let family = content.models[content.things[rock].models[0].0]
+        .family()
+        .count();
+    let seen = strips(None).collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(seen.len(), family, "each of the family, and no more");
+    let spots = (0..20).map(|s| shown(s, None).1).collect::<Vec<_>>();
+    assert!(spots.iter().any(|p| *p != spots[0]), "all in line");
+    let (red, white) = (shown(1, Some("badlands")), shown(1, Some("mountain")));
+    assert_eq!(red.1, white.1);
+    assert!(red.2 != white.2, "the same rock in the desert and the snow");
+}

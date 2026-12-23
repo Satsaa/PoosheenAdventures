@@ -1,24 +1,21 @@
-// Fallen stones. A pebble has not settled yet.
+// Fallen stones, as they came down: dressed ones with a corner left, and gravel.
 (
     front: 0.3,
+    kinds: 8,
+    dials: [("big", (0.75, 1.2)), ("many", (2, 6.4))],
     skins: [
         (ramp: "stone", grain: Some(Rock(0.26))),
         (ramp: "slate", grain: Some(Rock(0.2))),
+        (ramp: "moss"),
     ],
-    bones: [
-        (name: "pebble", at: (0.26, 0.28, 0.06)),
-    ],
+    local: [0, 2],
     parts: [
-        (skin: 0, shape: Box((0.2, 0.17, 0.13), 0.05), at: (-0.14, -0.08, 0.13), turn: (0, 0, 18)),
-        (skin: 1, shape: Box((0.14, 0.13, 0.1), 0.04), at: (0.2, 0.02, 0.1), turn: (0, 0, -24)),
-        (skin: 0, shape: Box((0.11, 0.1, 0.07), 0.03), at: (-0.02, 0.22, 0.07), turn: (0, 0, 40)),
-        (bone: "pebble", skin: 1, shape: Ball(0.055)),
+        // The first is the largest and lies at the back.
+        (times: "round(many)", skin: "roll(0, 1, 1) < 0.35", shape: Box(("big * if(i > 1, roll(0.07, 0.17, 2), 0.2)", "big * if(i > 1, roll(0.07, 0.14, 3), 0.17)", "big * if(i > 1, roll(0.05, 0.1, 4), 0.14)"), 0.035), at: ("if(i > 1, roll(-0.34, 0.34, 5), roll(-0.12, 0.12, 5))", "if(i > 1, roll(-0.02, 0.3, 6), -0.1)", "big * if(i > 1, 0.06, 0.13)"), turn: ("roll(-9, 9, 7)", "roll(-16, 16, 8)", "roll(0, 90, 9)")),
+        (times: "2 + floor(lot(0, 10) * 4)", skin: "roll(0, 1, 11) < 0.5", shape: Ball("roll(0.03, 0.055, 12)"), at: ("roll(-0.4, 0.4, 13)", "roll(0.05, 0.34, 14)", 0.03)),
     ],
-    clips: {
-        "idle": (seconds: 1.6, frames: 8, tracks: [
-            (bone: "pebble", of: Move, waves: [(amount: (0.035, 0, 0))]),
-            (bone: "pebble", of: Turn, waves: [(amount: (0, 40, 0))]),
-        ]),
-    },
+    marks: [
+        (skin: 2, times: 3, when: "lot(0, 15) < 0.5", shape: Egg((0.11, 0.12, 0.05)), at: ("roll(-0.25, 0.25, 16)", "roll(-0.2, 0.1, 17)", "big * 0.26")),
+    ],
     views: 1,
 )

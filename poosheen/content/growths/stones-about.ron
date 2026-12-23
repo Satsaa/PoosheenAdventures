@@ -1,0 +1,8 @@
+(
+    about: "Small stones, everywhere, as if there had once been a big one.",
+    at: [],
+    only: ["hard", "rocky", "dry", "high", "steppe"],
+    never: ["indoors", "path"],
+    thick: 0.008,
+    of: [("pebbles", 1)],
+)

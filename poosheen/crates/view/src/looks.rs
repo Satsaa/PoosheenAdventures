@@ -143,7 +143,14 @@ impl Looks {
     }
 
     /// A thing by itself, wherever it stands.
-    fn seen(&self, thing: &Placed, beside: &[Dir8], signs: &[u8], clip: &str) -> Option<Body> {
+    fn seen(
+        &self,
+        thing: &Placed,
+        beside: &[Dir8],
+        home: Option<Ref<content::Biome>>,
+        signs: &[u8],
+        clip: &str,
+    ) -> Option<Body> {
         if let Some(i) = self.content.grown_of(thing.thing) {
             return self.things.grown(i, thing.facing, clip);
         }
@@ -158,7 +165,7 @@ impl Looks {
         } else {
             Vec::new()
         };
-        self.things.body_in(thing, beside, wears, signs, clip)
+        self.things.body_in(thing, beside, home, wears, signs, clip)
     }
 
     /// Rows of a building that show in a chunk. A picture may reach over several, and is then laid with each.
@@ -334,7 +341,14 @@ impl Art for Looks {
     fn body(&self, area: &Area, thing: &Placed, beside: &[Dir8], signs: &[u8]) -> Option<Body> {
         let turned = self.set_in(area, thing, beside);
         let beside = turned.as_ref().map_or(beside, |b| &b[..]);
-        self.raised(area, thing, self.seen(thing, beside, signs, "idle")?)
+        let home = area
+            .has(thing.at)
+            .then(|| area.owner.get(area.index(thing.at)))
+            .flatten()
+            .and_then(|o| area.regions.get(usize::from(o[2])))
+            .filter(|r| usize::from(r.biome) < self.content.biomes.len())
+            .map(|r| Ref::new(r.biome));
+        self.raised(area, thing, self.seen(thing, beside, home, signs, "idle")?)
     }
 
     fn spread(&self, thing: &Placed, part: Option<&Part>) -> Vec<Point> {
@@ -371,7 +385,7 @@ impl Art for Looks {
     }
 
     fn actor(&self, thing: &Placed, clip: Clip) -> Option<Body> {
-        self.seen(thing, &[], &[], clip.name())
+        self.seen(thing, &[], None, &[], clip.name())
     }
 
     fn lift(&self, area: &Area, at: Point) -> i32 {

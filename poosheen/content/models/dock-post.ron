@@ -17,10 +17,5 @@
         (bone: "rope", skin: 1, shape: Limb(to: (0.05, 0.03, -0.26), from_r: 0.03, to_r: 0.03)),
         (bone: "rope", skin: 1, shape: Ball(0.045), at: (0.05, 0.03, -0.28)),
     ],
-    clips: {
-        "idle": (seconds: 2, frames: 8, tracks: [
-            (bone: "rope", of: Turn, waves: [(amount: (0, 13, 0))]),
-        ]),
-    },
     views: 1,
 )

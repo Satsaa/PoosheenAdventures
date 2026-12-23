@@ -3,6 +3,10 @@
     about: "Everybody for miles around knows this tree.",
     tags: ["plant", "tree", "dusty"],
     models: [("acacia", 1), ("torn-acacia", 2)],
+    strays: 0.2,
     solid: true,
     habitat: Some((warm: (0.5, 1), wet: (0, 0.6), never: ["cold", "bog"])),
+    company: [
+        (of: [("tall-grass", 3), ("twigs", 1), ("dry-brush", 1)], many: 1.2, within: 2),
+    ],
 )

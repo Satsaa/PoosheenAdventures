@@ -1,6 +1,10 @@
 // Deep red with black hearts. They come up where somebody is remembered, or should be.
 (
     front: 0.7,
+    kinds: 6,
+    dials: [("wide", (0.8, 1.15)), ("high", (0.72, 1.25))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
     skins: [
         (ramp: "marsh"),
         (ramp: "crimson"),

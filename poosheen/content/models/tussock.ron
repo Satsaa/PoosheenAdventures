@@ -1,0 +1,22 @@
+// Grass that grows in a knot and stands up to the wind.
+(
+    front: 0.6,
+    kinds: 8,
+    dials: [("big", (0.6, 1.3)), ("many", (8, 14.4)), ("wind", (-12, 14)), ("open", (50, 95))],
+    lets: [("n", "round(many)")],
+    skins: [(ramp: "grass"), (ramp: "straw")],
+    local: [0, 1],
+    bones: [
+        (name: "b{i}", times: "n", at: ("0.36 * big * ((i - 0.5) / n - 0.5)", "roll(-0.08, 0.12, 1)", 0.02), turn: (0, "open * ((i - 0.5) / n - 0.5) + roll(-10, 10, 2) + wind", 0)),
+    ],
+    parts: [
+        (skin: 0, shape: Egg(("0.17 * big", 0.13, "0.09 * big")), at: (0, 0, 0.04)),
+        (bone: "b{i}", times: "n", skin: "roll(0, 1, 3) < 0.3", shape: Blade(half: 0.045, length: "big * roll(0.3, 0.5, 4) * (1.15 - abs((i - 0.5) / n - 0.5))", thick: 0.03, bend: 0.12)),
+    ],
+    clips: {
+        "idle": (seconds: 2.2, frames: 8, tracks: [
+            (bone: "b{i}", times: "n", of: Turn, waves: [(amount: (0, 6, 0), phase: "-0.25 * i / n")]),
+        ]),
+    },
+    views: 1,
+)

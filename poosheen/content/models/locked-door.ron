@@ -32,9 +32,6 @@
         (bone: "lock", skin: 3, shape: Egg((0.032, 0.05, 0.055)), at: (0, 0.06, -0.12), keep: true),
     ],
     clips: {
-        "idle": (seconds: 1.8, frames: 8, tracks: [
-            (bone: "lock", of: Turn, waves: [(amount: (0, 8, 0))]),
-        ]),
         "open": (seconds: 0.8, frames: 8, once: true, above: Some(0), tracks: [
             (bone: "lock", of: Move, keys: [(0, (0, 0, 0)), (0.3, (0, 0.05, -0.42))]),
             (bone: "lock", of: Swell, keys: [(0.35, (0, 0, 0)), (0.5, (-1, -1, -1))]),
@@ -42,12 +39,7 @@
             (bone: "door", of: Move, keys: [(0.4, (0, 0, 0)), (1, (0, 0, -1.05))]),
             (bone: "chain", of: Swell, keys: [(0.35, (0, 0, 0)), (0.6, (1, 1, 1))]),
         ]),
-        "opened": (seconds: 1.8, frames: 8, tracks: [
-            (bone: "door", of: Swell, keys: [(0, (-1, -1, -1))]),
-            (bone: "chain", of: Swell, keys: [(0, (1, 1, 1))]),
-            (bone: "chain", of: Turn, waves: [(amount: (0, 12, 0))]),
-        ]),
     },
     views: 1,
-    states: {"set": (enters: Some("open"), stays: Some("opened"))},
+    states: {"set": (enters: Some("open"))},
 )

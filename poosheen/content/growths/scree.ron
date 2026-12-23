@@ -4,5 +4,5 @@
     thick: 0.045,
     stands: (0.4, 5),
     near: [(Foot, 3.5), (Way, 0.4)],
-    of: [("rock", 5), ("rubble", 1)],
+    of: [("rock", 3), ("pebbles", 4), ("rubble", 0.5), ("crag", 0.25)],
 )

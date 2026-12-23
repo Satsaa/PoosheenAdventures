@@ -1,0 +1,19 @@
+// Snow the wind has put down: steep where it comes from, long where it goes, over what it has not quite hidden.
+(
+    front: 0.35,
+    kinds: 8,
+    dials: [("wide", (0.24, 0.46)), ("high", (0.1, 0.24)), ("ridge", (-0.12, 0.14))],
+    lets: [("under", "lot(0, 1)")],
+    skins: [(ramp: "snowfield", bare: true), (ramp: "dry-bark"), (ramp: "stone", grain: Some(Rock(0.2)))],
+    local: [2],
+    flip: "who % 2",
+    parts: [
+        (skin: 1, when: "under < 0.45", times: "2 + floor(lot(0, 2) * 3)", shape: Limb(to: ("roll(-0.16, 0.16, 2)", 0, "high + roll(0.1, 0.3, 3)"), from_r: 0.024, to_r: 0.01), at: ("wide * roll(-0.5, 0.5, 4)", "roll(-0.08, 0.05, 5)", 0.02)),
+        (skin: 2, when: "under > 0.6", shape: Box(("wide * 0.42", 0.13, "high * 0.8"), 0.07), at: ("-wide * 0.35", -0.05, "high * 0.75"), turn: (0, "roll(-14, 14, 6)", "roll(0, 60, 7)")),
+        (skin: 0, shape: Egg(("wide * 0.62", 0.17, "high")), at: ("-wide * 0.3", 0, 0), turn: (0, 0, "roll(-14, 14, 8)")),
+        (skin: 0, shape: Egg(("wide * 0.6", 0.13, "high * 0.62")), at: ("wide * 0.4", "ridge", 0), turn: (0, 0, "roll(4, 26, 9)"), join: Soft(0.06)),
+        (skin: 0, shape: Egg(("wide * 0.5", 0.09, "high * 0.3")), at: ("wide * 1", "ridge * 1.9", 0), turn: (0, 0, "roll(4, 26, 10)"), join: Soft(0.06)),
+        (skin: 0, when: "lot(0, 11) < 0.6", shape: Egg(("wide * 0.4", 0.11, "high * 0.45")), at: ("-wide * 0.6", 0.14, 0), join: Soft(0.05)),
+    ],
+    views: 1,
+)

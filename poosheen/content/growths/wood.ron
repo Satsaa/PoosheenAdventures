@@ -5,5 +5,5 @@
     thick: 0.42,
     stands: (0.62, 13),
     near: [(Way, 0.35), (Water, 0.7)],
-    of: [("twisted-tree", 6), ("pine", 6), ("snow-pine", 5), ("tree", 0.5), ("thorn-bush", 0.9), ("dead-tree", 0.5), ("hollow-tree", 0.2), ("split-tree", 0.1)],
+    of: [("twisted-tree", 5.4), ("pine", 6), ("snow-pine", 5), ("birch", 1.8), ("tree", 0.5), ("sapling", 0.7), ("thorn-bush", 0.7), ("dead-tree", 0.5), ("hollow-tree", 0.2), ("split-tree", 0.1)],
 )

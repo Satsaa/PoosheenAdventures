@@ -6,5 +6,5 @@
     thick: 0.06,
     stands: (0.5, 5),
     near: [(Foot, 2.2), (Edge, 1)],
-    of: [("thorn-bush", 2), ("bush", 1), ("wilted-flowers", 1), ("eyed-bush", 0.1), ("rock", 1)],
+    of: [("thorn-bush", 1.6), ("bush", 1), ("fern", 1.4), ("wilted-flowers", 0.8), ("eyed-bush", 0.1), ("rock", 0.7), ("sapling", 0.6)],
 )
