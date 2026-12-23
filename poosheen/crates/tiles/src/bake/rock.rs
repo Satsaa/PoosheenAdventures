@@ -46,6 +46,16 @@ pub struct Hit {
     pub up: f32,
     /// The stone, or 0 for the dark between them.
     pub stone: u32,
+    /// How high the stone's middle is.
+    pub sits: f32,
+}
+
+/// A stone's place among the others.
+struct Stone {
+    middle: V3,
+    /// The same for all that stand over one another, as is `column`, the middle of their cell.
+    pile: u32,
+    column: [f32; 2],
 }
 
 impl Rock {
@@ -63,16 +73,17 @@ impl Rock {
 
     /// The first stone on the way from the viewer to a spot on a wall that looks along `out`.
     pub fn look(&self, spot: V3, out: V3) -> Hit {
-        self.look_among(spot, out, |_, _| true)
+        self.look_among(spot, out, 0.1 * self.cell[0], |_| true)
     }
 
-    /// The same where only some stones hold, by their middle and a number of their own.
-    fn look_among(&self, spot: V3, out: V3, holds: impl Fn(V3, u32) -> bool) -> Hit {
+    /// The same where only some stones hold, and none whose middle is more than `beyond` outside.
+    fn look_among(&self, spot: V3, out: V3, beyond: f32, holds: impl Fn(&Stone) -> bool) -> Hit {
         let mut best = Hit {
             near: -0.3,
             facing: out,
             up: spot[2] - 0.3,
             stone: 0,
+            sits: spot[2],
         };
         let c = self.cell;
         let round = (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt() * 0.62;
@@ -95,7 +106,7 @@ impl Rock {
                     let from = sub(spot, middle);
                     // Only what is part of the wall: those outside have fallen off.
                     let depth = -dot(from, out);
-                    if depth > 0.1 * c[0] || depth < -round {
+                    if depth > beyond || depth < -round {
                         continue;
                     }
                     let along = dot(from, VIEW) * 0.5;
@@ -105,13 +116,22 @@ impl Rock {
                     }
                     if let Some((near, facing)) = self.strike(id, from)
                         && near > best.near
-                        && holds(middle, id)
+                        && holds(&Stone {
+                            middle,
+                            pile: hash(
+                                i.rem_euclid(self.many[0]),
+                                j.rem_euclid(self.many[1]),
+                                self.seed ^ 5,
+                            ),
+                            column: [(i as f32 + 0.5) * c[0], (j as f32 + 0.5) * c[1]],
+                        })
                     {
                         best = Hit {
                             near,
                             facing,
                             up: spot[2] + near,
                             stone: id | 1,
+                            sits: middle[2],
                         };
                     }
                 }
@@ -309,7 +329,9 @@ impl Stock {
             let z = -(far + (dx * ox + dy * oy) as f32 / p) / deep;
             let (x, y) = (at[0] + ox as f32 / p, at[1] + oy as f32 / p);
             // Those whose middle is in the ground would show no more than a tip.
-            rock.look_among([x, y + z, z], out, |c, _| c[2] > 0.12)
+            rock.look_among([x, y + z, z], out, 0.1 * rock.cell[0], |s| {
+                s.middle[2] > 0.12
+            })
         });
         let near = |x: i32, y: i32| {
             let i = NEAR.iter().position(|n| *n == (x, y));
@@ -324,9 +346,52 @@ impl Stock {
             }
             return Some(texel(&ink, &frame, up.min(1.0) * p, m));
         }
+        if let Some(t) = self.scree(material, [dx, dy], at, far) {
+            return Some(t);
+        }
         // Where the ground meets the stone it is as dark as a line.
         (stands(near(0, -1)) || far * p < 1.0)
             .then(|| super::line(self.wall_ramp(material), &super::FLAT))
+    }
+
+    /// Broken pieces that lie before a wall's foot: in heaps here and there, the larger the nearer.
+    fn scree(&self, material: u16, [dx, dy]: [i32; 2], at: [f32; 2], far: f32) -> Option<Texel> {
+        let p = self.px as f32;
+        let own = super::surface::seed(material);
+        let rock = Rock::new(0.3, 0.32, own ^ 0x5c4);
+        let period = [f32::from(WALL_PERIOD), f32::from(GROUND_PERIOD)];
+        let slant = ((dx * dx + dy * dy) as f32).sqrt();
+        let hits: [Hit; NEAR.len()] = core::array::from_fn(|i| {
+            let (ox, oy) = NEAR[i];
+            let spot = [at[0] + ox as f32 / p, at[1] + oy as f32 / p, 0.0];
+            rock.look_among(spot, [0.0, 0.0, 1.0], rock.cell[2], |s| {
+                let [x, y] = s.column;
+                let off = far + (dx as f32 * (x - at[0]) + dy as f32 * (y - at[1]));
+                let heap = noise(x, y, 0.8, period, own ^ 71);
+                (0.0..rock.cell[2]).contains(&s.middle[2])
+                    && off > -0.1
+                    && off < 0.34 * slant
+                    && unit(s.pile, 41) < (heap - 0.3) * 2.2 - off / slant * 1.2
+            })
+        });
+        let near = |x: i32, y: i32| {
+            let i = NEAR.iter().position(|n| *n == (x, y));
+            hits[i.expect("one of those looked at")]
+        };
+        let lies = |h: Hit| h.stone != 0 && h.up > 0.0;
+        if lies(hits[0]) {
+            let (mut ink, frame, up) = self.rock_ink(material, at, near);
+            if !lies(near(0, 1)) || !lies(near(1, 0)) || !lies(near(-1, 0)) {
+                ink.step = 0.0;
+            }
+            return Some(texel(
+                &ink,
+                &frame,
+                up.min(0.3) * p,
+                self.material(material),
+            ));
+        }
+        lies(near(0, -1)).then(|| super::line(self.wall_ramp(material), &super::FLAT))
     }
 
     /// What hangs below a floating edge: under a laid floor its rock sinks into the dark; under land in the sky stones
@@ -362,13 +427,15 @@ impl Stock {
                     ((east + x) as f32 + 0.5) / p,
                     ((south + y) as f32 + 0.5) / p,
                 ];
-                rock.look_among([at[0], at[1] + z, z], out, |c, id| {
+                rock.look_among([at[0], at[1] + z, z], out, 0.1 * rock.cell[0], |s| {
                     if !floats {
                         return true;
                     }
-                    let long = noise(c[0], c[1], 0.9, period, own ^ 22);
-                    (west..=east_end).contains(&c[0])
-                        && -c[2] < 0.55 + 1.6 * long * long + 0.5 * unit(id, 40)
+                    // Whole piles end at one depth, so what hangs always hangs on something.
+                    let [x, y] = s.column;
+                    let long = noise(x, y, 0.9, period, own ^ 22);
+                    (west..=east_end).contains(&x)
+                        && -s.middle[2] < 0.55 + 1.6 * long * long + 0.5 * unit(s.pile, 40)
                 })
             });
             Some((o, hits, face))
@@ -409,7 +476,8 @@ impl Stock {
             {
                 return super::line(ink.ramp, &frame);
             }
-            ink.step = (ink.step - (below / p * 0.9).floor()).max(1.0);
+            // Darker stone by stone, not along a line across them.
+            ink.step = (ink.step - (-near(0, 0).sits * 0.9).floor().max(0.0)).max(1.0);
             texel(&ink, &frame, 0.0, self.material(o.material))
         })
     }
