@@ -53,7 +53,7 @@ fn main() {
                 .collect();
             let took = watch.elapsed() / seeds.len() as u32;
             println!("{name}={choice}: {} in {took:.1?}", says.join(", "));
-            troubles.iter().take(4).for_each(|t| println!("!   {t}"));
+            troubles.iter().take(40).for_each(|t| println!("!   {t}"));
         }
     }
 }
