@@ -6,5 +6,5 @@
     wall: (layers: [
         (pattern: Crags(w: 0.28, h: 1.33), ramp: "basalt", relief: 0.1),
         (pattern: Cracks(size: 0.8), cover: 0.16),
-    ]),
+    ], form: Some(Columns(w: 0.34))),
 )

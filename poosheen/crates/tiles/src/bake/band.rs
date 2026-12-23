@@ -1,6 +1,7 @@
 //! Strips along edges. Each is drawn by its distance from the edge, `s`, and the place along it, `t`, and
 //! cut at both ends where the strip of the next edge takes over.
 
+use super::rock::Afoot;
 use super::surface::seed;
 use super::{FLAT, FLOW_FRAMES, Stock, line, offset, texel};
 use crate::around::{ANGLE, STOPS, TIES};
@@ -14,6 +15,8 @@ use content::Edging;
 use core::f32::consts::{PI, TAU};
 use core_::{Point, Tri};
 
+/// The end of a strip that goes on straight, in sixteenths of a turn.
+const STRAIGHT: u8 = 4;
 const PERIOD: [f32; 2] = [GROUND_PERIOD as f32; 2];
 
 pub const fn frames(style: Style) -> u8 {
@@ -23,17 +26,16 @@ pub const fn frames(style: Style) -> u8 {
         | Style::Crest { .. }
         | Style::Border(_)
         | Style::Foot { .. }
-        | Style::Brow { .. }
         | Style::Climb { .. } => 1,
         _ => FLOW_FRAMES,
     }
 }
 
 /// An edge in pixels of its tile, with the lower ground on its right.
-struct Line {
-    from: [f32; 2],
-    way: [f32; 2],
-    long: f32,
+pub(super) struct Line {
+    pub from: [f32; 2],
+    pub way: [f32; 2],
+    pub long: f32,
 }
 
 impl Line {
@@ -56,7 +58,7 @@ impl Line {
     }
 
     /// Along and to the right.
-    fn place(&self, x: f32, y: f32) -> (f32, f32) {
+    pub fn place(&self, x: f32, y: f32) -> (f32, f32) {
         let (dx, dy) = (x - self.from[0], y - self.from[1]);
         (
             dx * self.way[0] + dy * self.way[1],
@@ -106,6 +108,16 @@ impl Stock {
         let least = |end: u8| if end & TIES == 0 { 1e-3 } else { -1e-3 };
         let (from, to) = (turn(b.ends.0), turn(b.ends.1));
         let (ox, oy) = offset(b.phase, self.px);
+        let line = Line {
+            from: core::array::from_fn(|i| edge.from[i] - edge.way[i] * more[0]),
+            way: edge.way,
+            long: (edge.long + more[0] + more[1]).max(0.0),
+        };
+        let eave = self.eave(b, &line);
+        let afoot = match b.style {
+            Style::Foot { rock, .. } => Some(self.afoot(rock, b.lies)),
+            _ => None,
+        };
         for y in -m - room..self.px + m {
             for x in -m..self.px + m {
                 // It is measured from where its edge is on the map, but shows what belongs to where it is seen.
@@ -146,7 +158,13 @@ impl Stock {
                     time,
                     south: edge.way[0],
                 };
-                if let Some(texel) = self.band_texel(b, &edge, &at) {
+                let texel = if let Some(e) = &eave {
+                    let spot = self.spot((0, 0), at.x, at.y, 0, time);
+                    self.eave_texel(e, b, &edge, [x, y + up], at.at, s, &spot)
+                } else {
+                    self.band_texel(b, &edge, &at, afoot.as_ref())
+                };
+                if let Some(texel) = texel {
                     out.texels[((y + m + room) * i32::from(size) + x + m) as usize] = texel;
                 }
             }
@@ -187,7 +205,7 @@ impl Stock {
             .max(round(b.ends.1, edge.long - t))
     }
 
-    fn band_texel(&self, b: &Band, edge: &Line, at: &At) -> Option<Texel> {
+    fn band_texel(&self, b: &Band, edge: &Line, at: &At, afoot: Option<&Afoot>) -> Option<Texel> {
         let p = self.px as f32;
         let spot = || self.spot((0, 0), at.x, at.y, 0, at.time);
         let flat = |ramp: u16, step: f32, material: u16| {
@@ -211,9 +229,19 @@ impl Stock {
             };
             near(b.quiet.0, t) * near(b.quiet.1, edge.long - t)
         };
-        let keeps = |x: f32, y: f32| {
-            let t = at.t + ((x - at.at[0]) * edge.way[0] + (y - at.at[1]) * edge.way[1]) * p;
+        // Whether something so many tiles round lies in this strip, not cut by the turn at either end.
+        let keeps = |[x, y]: [f32; 2], round: f32| {
+            let (dx, dy) = ((x - at.at[0]) * p, (y - at.at[1]) * p);
+            let t = at.t + dx * edge.way[0] + dy * edge.way[1];
+            let s = at.s + dy * edge.way[0] - dx * edge.way[1];
+            let inside = |end: u8, t: f32| {
+                let a = f32::from(end & ANGLE) * PI / 8.0;
+                // Straight on it is the same stone in the next strip.
+                end & (ANGLE | STOPS) == STRAIGHT
+                    || t * libm::sinf(a) - s * libm::cosf(a) >= round * p
+            };
             loose(t) > 0.6
+                && (round <= 0.0 || inside(b.ends.0, t) && inside(b.ends.1, edge.long - t))
         };
         match b.style {
             Style::Grow { over, under } => self
@@ -231,21 +259,21 @@ impl Stock {
                     )
                 })
             }
+            Style::Climb { rock, .. } if self.rock_of(rock).is_none() => None,
+            // The stones of a wall that looks away stand up before the ground beyond it. This strip lies on
+            // the wall, so there it goes the other way.
+            Style::Climb { .. } if at.south > 0.9 => None,
             Style::Climb { over, rock, low } => {
                 let share = if low { COVERED } else { 1.0 };
                 let d = self.creep(over, rock, at.at) * loose(at.t) * share;
-                if d < 1.0 {
+                // A pixel or two would only draw a line along the foot.
+                if d < 2.0 {
                     return None;
                 }
                 let mut t = self.grown_to(d, over, at, spot())?;
                 // The rock it covers is baked as low as the ground, see `rock_wall`.
                 t.height = 1;
                 Some(t)
-            }
-            Style::Crest { over, rock } if rock != PLAIN => {
-                let share = if b.moved == (0, 0) { 1.0 } else { COVERED };
-                let d = self.lip(over, rock, at.at) * loose(at.t) * share;
-                self.grown_to(d, over, at, spot())
             }
             Style::Crest { over, .. } => self.grown(over, b, edge, at, spot()),
             Style::Border(material) => {
@@ -302,8 +330,7 @@ impl Stock {
                 }
                 self.foam_line(liquid, s - bank, at)
             }
-            Style::Foot { rock, deep } => self.foot((rock, b.lies), deep, edge, at, false, keeps),
-            Style::Brow { rock, deep } => self.foot((rock, b.lies), deep, edge, at, true, keeps),
+            Style::Foot { rock, deep } => self.foot(rock, deep, edge, at, afoot?, keeps),
             Style::Wash(liquid) => self.foam_line(liquid, at.s, at),
             Style::Froth(liquid) => self.froth(liquid, at),
             Style::Mist(liquid) => self.mist(liquid, at),
@@ -376,15 +403,15 @@ impl Stock {
     }
 
     /// The stones of a wall that stand out farther than its foot, and the dark they stand in.
-    /// The same above it, where they stand out of the ground at its top. `keeps` says where stones may lie.
+    /// `keeps` says where stones may lie.
     fn foot(
         &self,
-        (rock, lies): (u16, u8),
+        rock: u16,
         deep: u8,
         edge: &Line,
         at: &At,
-        above: bool,
-        keeps: impl Fn(f32, f32) -> bool,
+        afoot: &Afoot,
+        keeps: impl Fn([f32; 2], f32) -> bool,
     ) -> Option<Texel> {
         let p = self.px as f32;
         let out = [-edge.way[1], edge.way[0]];
@@ -396,13 +423,7 @@ impl Stock {
             1.0
         };
         let far = at.s * slant / p;
-        let deep = f32::from(deep) / 4.0;
-        let stones = self.rock_of(rock).lying(i32::from(lies));
-        if above {
-            self.rock_brow(&stones, rock, deep, way.map(|v| -v), at.at, far, keeps)
-        } else {
-            self.rock_foot(&stones, rock, deep, way, at.at, far, keeps)
-        }
+        self.rock_foot(afoot, rock, f32::from(deep) / 4.0, way, at.at, far, keeps)
     }
 
     /// What a way has along its edge. Grass that wanders over it hides some.

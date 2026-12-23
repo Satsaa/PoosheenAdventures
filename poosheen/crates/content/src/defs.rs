@@ -141,6 +141,9 @@ pub struct Material {
     /// Its cliffs and walls. Without one it cannot be raised.
     #[serde(default)]
     pub wall: Option<Look>,
+    /// How it ends over a cliff. Left out, it breaks off in thin plates.
+    #[serde(default)]
+    pub brow: Option<Brow>,
     /// Which of two materials grows over the other where they meet. Higher covers lower.
     pub covers: i16,
     /// How far, in tiles, the edge wanders where it covers, 0 for laid stone. The tile corners stay put.
@@ -279,6 +282,49 @@ impl Kind for Material {
         if !(0.0..=1.5).contains(&self.snow) {
             out.push("`snow` goes from 0 to 1.5".into());
         }
+        if self.ground.form.is_some() {
+            out.push("only a wall has a `form`".into());
+        }
+        if let Some(form) = self.wall.as_ref().and_then(|w| w.form.as_ref()) {
+            if self.laid() {
+                out.push("a wall that somebody built has no `form`".into());
+            }
+            let sizes = match form {
+                Form::Slabs { w, h } | Form::Boulders { w, h } => vec![*w, *h],
+                Form::Columns { w } => vec![*w],
+                Form::Beds { h, .. } => vec![*h],
+            };
+            if sizes.iter().any(|s| !(0.1..=1.0).contains(s)) {
+                out.push("the bodies of a wall are 0.1 to 1 tile large".into());
+            }
+            if let Form::Beds {
+                of,
+                ledge,
+                lumps,
+                gullies,
+                ..
+            } = form
+            {
+                if of.is_empty() {
+                    out.push("beds are of something".into());
+                }
+                // More would reach over the ground beside it.
+                if ledge + lumps > 0.35 || *gullies > 0.3 {
+                    out.push("beds stand out 0.35 tiles at most, gullies cut in 0.3".into());
+                }
+            }
+        }
+        if let Some(b) = self.brow
+            && !((0.04..=0.3).contains(&b.thick)
+                && (0.15..=0.5).contains(&b.clump)
+                && (0.0..=0.3).contains(&b.over)
+                && (0.0..=0.3).contains(&b.blades))
+        {
+            out.push(
+                "a brow is 0.04 to 0.3 thick in clumps of 0.15 to 0.5, and hangs over 0.3 at most"
+                    .into(),
+            );
+        }
         let Some(d) = self.dress else { return };
         if !self.laid() {
             out.push("only a wall that somebody built has joinery on it".into());
@@ -343,6 +389,65 @@ pub struct Liquid {
 #[serde(deny_unknown_fields)]
 pub struct Look {
     pub layers: Vec<Layer>,
+    /// What a wall that nobody built has grown from. Left out, it is broken stones as large as its first pattern.
+    #[serde(default)]
+    pub form: Option<Form>,
+}
+
+/// The bodies a natural wall is made of. Sizes are in tiles; a wall is one high.
+#[derive(Deserialize, Debug, Clone)]
+pub enum Form {
+    /// Flat stones lying on one another in even layers.
+    Slabs { w: f32, h: f32 },
+    /// Worn round.
+    Boulders { w: f32, h: f32 },
+    /// Six-sided pillars, side by side.
+    Columns { w: f32 },
+    /// One body in beds that lie on one another: soil, clay, mud, sand or sandstone.
+    Beds {
+        /// What the beds are of. Each takes one of them by chance.
+        of: Vec<Ref<Ramp>>,
+        /// How thick a bed is.
+        h: f32,
+        /// How far hard beds stand out over soft ones.
+        #[serde(default)]
+        ledge: f32,
+        /// How lumpy the face is.
+        #[serde(default)]
+        lumps: f32,
+        /// How deep water has cut into it on its way down.
+        #[serde(default)]
+        gullies: f32,
+        /// Stones that stick in it, and how many of all places have one.
+        #[serde(default)]
+        stones: Option<(Ref<Ramp>, f32)>,
+        /// Roots that come out under its top, and how many of all places have one.
+        #[serde(default)]
+        roots: Option<(Ref<Ramp>, f32)>,
+    },
+}
+
+/// The edge of a ground over a drop: bodies of it that roll over and hang down. Sizes are in tiles.
+#[derive(Deserialize, Debug, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub struct Brow {
+    /// How thick it lies.
+    pub thick: f32,
+    /// How far it reaches out where it reaches farthest.
+    pub over: f32,
+    /// How wide one of its bodies is.
+    pub clump: f32,
+    /// Broken plates instead of round cushions.
+    #[serde(default)]
+    pub hard: bool,
+    /// How long the blades are that hang from it.
+    #[serde(default)]
+    pub blades: f32,
+    /// What shows under it, and what hangs out of that.
+    #[serde(default)]
+    pub under: Option<Ref<Ramp>>,
+    #[serde(default)]
+    pub roots: Option<Ref<Ramp>>,
 }
 
 #[derive(Deserialize, Debug, Clone)]

@@ -1,6 +1,7 @@
 (
     name: "Lichen", ramp: "lichen", tags: ["soft", "cold", "wild"], puddles: 0.3, covers: 52, ragged: 0.2, treads: Some("trail"),
     passes: ["wild"], bares: [("snow", 0.06), ("rock", 0.02)],
+    brow: Some((thick: 0.17, over: 0.12, clump: 0.28, blades: 0.13, under: Some("soil_dusk"), roots: Some("bark"))),
     ground: (layers: [
         (pattern: Flat),
         (pattern: Mottle(size: 1.1), ramp: "lichen_rust", cover: 0.3, shade: -1),
@@ -8,7 +9,7 @@
         (pattern: Pebbles(size: 0.24), ramp: "slate", cover: 0.05),
     ]),
     wall: (layers: [
-        (pattern: Crags(w: 0.5, h: 0.62), ramp: "soil", relief: 0.1),
-        (pattern: Cracks(size: 0.8), cover: 0.16),
-    ]),
+        (pattern: Flat, ramp: "soil", shade: -1),
+        (pattern: Mottle(size: 0.6), ramp: "soil_dusk", cover: 0.35),
+    ], form: Some(Beds(of: ["soil_dusk", "soil", "mud"], h: 0.3, ledge: 0.09, lumps: 0.13, gullies: 0.05, stones: Some(("rock", 0.13)), roots: Some(("bark", 0.6))))),
 )

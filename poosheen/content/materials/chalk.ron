@@ -11,5 +11,5 @@
     wall: (layers: [
         (pattern: Crags(w: 0.5, h: 0.62), relief: 0.1),
         (pattern: Cracks(size: 0.8), cover: 0.16),
-    ]),
+    ], form: Some(Slabs(w: 0.75, h: 0.3))),
 )

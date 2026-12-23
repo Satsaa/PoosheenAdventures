@@ -1,13 +1,14 @@
 (
     name: "Dirt path", ramp: "soil", tags: ["path", "wild"], puddles: 1, covers: 20, snow: 0.6, ragged: 0.12, bank: 0.1, verge: (build: Trodden, wide: 0.12),
     passes: ["wild"], bares: [("grass", 0.01)],
+    brow: Some((thick: 0.1, over: 0.09, clump: 0.27, under: Some("soil_dusk"), roots: Some("bark"))),
     ground: (layers: [
         (pattern: Flat, shade: 1),
         (pattern: Mottle(size: 0.8), ramp: "soil_dusk", cover: 0.35, shade: 1),
         (pattern: Pebbles(size: 0.25), cover: 0.12, shade: 1),
     ]),
     wall: (layers: [
-        (pattern: Crags(w: 0.5, h: 0.62), ramp: "soil", relief: 0.1),
-        (pattern: Cracks(size: 0.8), cover: 0.16),
-    ]),
+        (pattern: Flat, ramp: "soil", shade: -1),
+        (pattern: Mottle(size: 0.6), ramp: "soil_dusk", cover: 0.35),
+    ], form: Some(Beds(of: ["soil", "soil_dusk", "soil", "clay_dusk"], h: 0.26, ledge: 0.1, lumps: 0.1, gullies: 0.06, stones: Some(("rock", 0.11)), roots: Some(("bark", 0.35))))),
 )

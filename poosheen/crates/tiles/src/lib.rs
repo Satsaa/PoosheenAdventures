@@ -11,6 +11,8 @@
 mod around;
 mod bake;
 mod caps;
+#[cfg(test)]
+mod cliff_tests;
 pub mod key;
 mod lay;
 mod noise;

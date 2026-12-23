@@ -1,13 +1,14 @@
 (
     name: "Trodden snow", ramp: "snowfield_dusk", tags: ["soft", "cold", "trodden", "wild"], puddles: 0.3, covers: 79, ragged: 0.2,
     passes: ["wild"],
+    brow: Some((thick: 0.17, over: 0.12, clump: 0.28)),
     ground: (layers: [
         (pattern: Flat, shade: -1),
         (pattern: Mottle(size: 0.5), ramp: "snowfield", cover: 0.35, shade: -1),
         (pattern: Pebbles(size: 0.2), ramp: "slate", cover: 0.03),
     ]),
     wall: (layers: [
-        (pattern: Crags(w: 0.5, h: 0.62), ramp: "soil", relief: 0.1),
-        (pattern: Cracks(size: 0.8), cover: 0.16),
-    ]),
+        (pattern: Flat, ramp: "soil", shade: -1),
+        (pattern: Mottle(size: 0.6), ramp: "soil_dusk", cover: 0.35),
+    ], form: Some(Beds(of: ["soil_dusk", "soil", "mud"], h: 0.3, ledge: 0.09, lumps: 0.13, gullies: 0.05, stones: Some(("rock", 0.13)), roots: Some(("bark", 0.6))))),
 )

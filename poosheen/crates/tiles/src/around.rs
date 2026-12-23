@@ -1,7 +1,7 @@
 //! Reading the surroundings of a triangle: what grows over what, and where an edge ends.
 
 use crate::caps::Caps;
-use crate::key::{PLAIN, Rim, Style};
+use crate::key::{GROUND_PERIOD, PLAIN, ROCK_PERIOD, Rim, Style, WALL_PERIOD};
 use crate::north;
 use crate::paint::Trait;
 use crate::scraps::Passes;
@@ -105,6 +105,19 @@ impl<'a> Around<'a> {
         self.materials.get(i as usize)
     }
 
+    pub fn is_rock(&self, i: u16) -> bool {
+        self.material(i).is_some_and(rock)
+    }
+
+    /// Tiles after which walls of a material come back, eastward and southward; see [`WALL_PERIOD`].
+    pub fn wall_period(&self, i: u16) -> [i32; 2] {
+        if self.is_rock(i) {
+            ROCK_PERIOD.map(i32::from)
+        } else {
+            [i32::from(WALL_PERIOD), i32::from(GROUND_PERIOD)]
+        }
+    }
+
     /// Quarters of a tile between the foot and the top of a wall as it is drawn.
     fn quarters(&self, face: Dir8) -> u8 {
         (north::deep(face, self.area.wall_depth(face), self.lowers()) * 4.0) as u8
@@ -160,16 +173,13 @@ impl<'a> Around<'a> {
                 (rock != PLAIN || ragged(upper)).then_some(Style::Crest {
                     over: upper.material,
                     rock,
+                    deep: self.quarters(way),
                 })
             }
             (Floor, Wall { .. }) if level && is_rock(lower) => Some(Style::Climb {
                 over: upper.material,
                 rock: lower.material,
                 low: self.lowers() && north::looks_north(way.opposite()),
-            }),
-            (Wall { .. }, Floor) if below && is_rock(upper) => Some(Style::Brow {
-                rock: upper.material,
-                deep: self.quarters(way.opposite()),
             }),
             (Fall { .. }, Liquid { .. }) if level => Some(Style::Froth(lower.material)),
             (Liquid { .. }, Fall { .. }) if level => Some(Style::Mist(lower.material)),
@@ -184,9 +194,6 @@ impl<'a> Around<'a> {
                 } else {
                     PLAIN
                 },
-            }),
-            (Void, Floor) if way.opposite().southward() && is_rock(lower) => Some(Style::Brow {
-                rock: lower.material,
                 deep: 0,
             }),
             _ => None,

@@ -43,6 +43,14 @@ const fn phase(p: Point) -> Phase {
     (p.x.rem_euclid(n) as u8, p.y.rem_euclid(n) as u8)
 }
 
+const fn rocky_phase(p: Point) -> Phase {
+    let [w, h] = ROCK_PERIOD;
+    (
+        p.x.rem_euclid(w as i32) as u8,
+        p.y.rem_euclid(h as i32) as u8,
+    )
+}
+
 /// The usual case: a tile among its like.
 fn plain(a: &Around, p: Point, c: Cell, out: &mut Vec<Laid>) -> Option<()> {
     if !matches!(c.form, Form::Floor | Form::Liquid { .. } | Form::Void) {
@@ -288,18 +296,26 @@ const fn units(kind: AreaKind) -> u8 {
     }
 }
 
-/// Where a tile is across the length of a wall: from west to east on one that runs south.
-const fn drift(p: Point, face: Dir8) -> u8 {
-    if matches!(face, Dir8::E | Dir8::W) {
-        p.x.rem_euclid(WALL_PERIOD as i32) as u8
+/// Where a tile is along a wall and across its length, as its stones count: from west to east across one that runs
+/// south.
+fn on_wall(a: &Around, p: Point, face: Dir8, material: u16) -> (u8, u8) {
+    let [long, wide] = a.wall_period(material);
+    let turned = matches!(face, Dir8::E | Dir8::W);
+    // Grown rock lies as the map does; courses follow the wall.
+    let [long, wide] = if turned && a.is_rock(material) {
+        [wide, long]
+    } else if turned {
+        [long, long]
     } else {
-        p.y.rem_euclid(GROUND_PERIOD as i32) as u8
-    }
+        [long, wide]
+    };
+    let (along, across) = if turned { (p.y, p.x) } else { (p.x, p.y) };
+    (along.rem_euclid(long) as u8, across.rem_euclid(wide) as u8)
 }
 
 /// A level, as far as stones come back.
 const fn lies(level: i8) -> u8 {
-    level.rem_euclid(GROUND_PERIOD as i8) as u8
+    level.rem_euclid(ROCK_PERIOD[1] as i8) as u8
 }
 
 fn walls(a: &Around, p: Point, c: Cell, face: Dir8, row: u8, mask: Mask, out: &mut Vec<Laid>) {
@@ -314,19 +330,15 @@ fn walls(a: &Around, p: Point, c: Cell, face: Dir8, row: u8, mask: Mask, out: &m
     let key = |mask: Mask| {
         let t = Tri::ALL.into_iter().find(|t| mask & (1 << *t as u8) != 0)?;
         let units = units(a.area.kind);
-        let along = if matches!(face, Dir8::E | Dir8::W) {
-            p.y
-        } else {
-            p.x
-        };
+        let (phase, drift) = on_wall(a, p, face, c.material);
         Some(Wall {
             material: c.material,
             face,
             row,
             depth: a.area.wall_depth(face),
             units,
-            phase: along.rem_euclid(i32::from(WALL_PERIOD)) as u8,
-            drift: drift(p, face),
+            phase,
+            drift,
             lies: lies(c.level),
             north,
             top: a.beyond(p, t, true),
@@ -427,16 +439,9 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
         return;
     };
     let trod = a.trod.contains(&p) || a.trod.contains(&q);
-    let style = match style {
-        Style::Foot { .. } | Style::Brow { .. } | Style::Climb { .. } if trod => return,
-        Style::Crest { over, .. } if trod => {
-            if a.material(over).is_none_or(|m| m.ragged <= 0.0) {
-                return;
-            }
-            Style::Crest { over, rock: PLAIN }
-        }
-        s => s,
-    };
+    if trod && matches!(style, Style::Foot { .. } | Style::Climb { .. }) {
+        return;
+    }
     let quiet = |v: Vertex| match v {
         Vertex::Corner(c) if style.rocky() => [(0, 0), (-1, 0), (0, -1), (-1, -1)]
             .iter()
@@ -463,7 +468,7 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
         Style::Pass { .. } | Style::Shoal(_) => 0,
         Style::Wash(_) => 1,
         Style::Grow { .. } => 2,
-        Style::Border(_) | Style::Foot { .. } | Style::Brow { .. } | Style::Climb { .. } => 3,
+        Style::Border(_) | Style::Foot { .. } | Style::Climb { .. } => 3,
         Style::Brink(_) => 4,
         Style::Shore { .. } => 5,
         Style::Froth(_) => 6,
@@ -481,21 +486,23 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
             tri: t,
             edge,
             ends,
-            quiet: (quiet(from), quiet(to)),
+            quiet: if trod && style.rocky() {
+                (true, true)
+            } else {
+                (quiet(from), quiet(to))
+            },
             moved,
             more,
-            lies: match style {
-                Style::Foot { .. } | Style::Brow { .. } => {
-                    let wall = matches!(upper.form, Form::Wall { .. });
-                    lies(if wall { upper.level } else { lower.level })
-                }
+            // What hangs into the void has no tiers.
+            lies: match (style, upper.form, lower.form) {
+                (Style::Foot { .. }, Form::Wall { .. }, _) => lies(upper.level),
+                (Style::Crest { .. }, _, Form::Wall { .. }) if style.rocky() => lies(lower.level),
                 _ => 0,
             },
             phase: match style {
-                // Stones of walls and what has no edge come back only after a longer way than the ground does.
-                s if s.rocky() || matches!(s, Style::Pass { .. }) => {
-                    (p.x.rem_euclid(i32::from(WALL_PERIOD)) as u8, phase(p).1)
-                }
+                s if s.rocky() => rocky_phase(p),
+                // What has no edge comes back only after a longer way than the ground does.
+                Style::Pass { .. } => (p.x.rem_euclid(i32::from(WALL_PERIOD)) as u8, phase(p).1),
                 _ => phase(p),
             },
         }),
@@ -512,32 +519,43 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
 }
 
 fn void(a: &Around, p: Point, mask: Mask, out: &mut Vec<Laid>) {
-    let mut left = mask;
+    let mut open = mask;
     let mut hangs: Vec<Hang> = Vec::new();
     for t in Tri::ALL {
         let bit = 1 << t as u8;
         if mask & bit == 0 {
             continue;
         }
+        let left = if t == Tri::E {
+            None
+        } else {
+            over(a, p, t, false)
+        };
+        let right = if t == Tri::W {
+            None
+        } else {
+            over(a, p, t, true)
+        };
+        let rock = [left, right]
+            .iter()
+            .flatten()
+            .any(|o| !o.pours && a.is_rock(o.material));
+        let (phase, drift) = if rock {
+            rocky_phase(p)
+        } else {
+            (p.x.rem_euclid(i32::from(WALL_PERIOD)) as u8, phase(p).1)
+        };
         let hang = Hang {
-            left: if t == Tri::E {
-                None
-            } else {
-                over(a, p, t, false)
-            },
-            right: if t == Tri::W {
-                None
-            } else {
-                over(a, p, t, true)
-            },
-            phase: p.x.rem_euclid(i32::from(WALL_PERIOD)) as u8,
-            drift: p.y.rem_euclid(i32::from(GROUND_PERIOD)) as u8,
+            left,
+            right,
+            phase,
+            drift,
             mask: bit,
         };
         if hang.left.is_none() && hang.right.is_none() {
             continue;
         }
-        left &= !bit;
+        open &= !bit;
         let fits = |x: Option<Over>, y: Option<Over>| x.is_none() || y.is_none() || x == y;
         match hangs
             .iter_mut()
@@ -553,24 +571,28 @@ fn void(a: &Around, p: Point, mask: Mask, out: &mut Vec<Laid>) {
     }
     let mut keys: Vec<Key> = hangs.into_iter().map(Key::Hang).collect();
     let (cap, material) = a.caps.at(p);
-    let cap = cap & left;
+    let cap = cap & open;
     if cap != 0 {
-        left &= !cap;
+        open &= !cap;
         keys.push(Key::Cap {
             material,
-            phase: phase(p),
+            phase: if a.is_rock(material) {
+                rocky_phase(p)
+            } else {
+                phase(p)
+            },
             mask: cap,
         });
     }
     let mut skirts: Vec<Skirt> = Vec::new();
     // Between two rooms the tile's middle decides whose dark it is, or the line would be saw-toothed.
-    let whose = if left == 0 {
+    let whose = if open == 0 {
         None
     } else {
         nearest(a, p, (3, 3), |_, _| true)
     };
     for t in Tri::ALL {
-        if left & (1 << t as u8) == 0 {
+        if open & (1 << t as u8) == 0 {
             continue;
         }
         let Some(s) = skirt(a, p, t, whose) else {
@@ -701,18 +723,14 @@ fn skirt(a: &Around, p: Point, t: Tri, whose: Option<(i32, Dir8, u16)>) -> Optio
     let (d, face, material) = nearest(a, p, middle(t), |face, material| {
         whose.is_none_or(|(d, first, owner)| d <= 0 || (material == owner && face.apart(first) < 3))
     })?;
+    let (phase, drift) = on_wall(a, p, face, material);
     Some(Skirt {
         material,
         face,
         // `d` is in twelfths of a tile.
         row: (if face.diagonal() { d / 6 } else { d / 12 }) as u8,
-        phase: (if matches!(face, Dir8::E | Dir8::W) {
-            p.y
-        } else {
-            p.x
-        })
-        .rem_euclid(i32::from(WALL_PERIOD)) as u8,
-        drift: drift(p, face),
+        phase,
+        drift,
         mask: 1 << t as u8,
     })
 }

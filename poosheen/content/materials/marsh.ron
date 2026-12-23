@@ -1,6 +1,7 @@
 (
     name: "Marsh", ramp: "marsh", tags: ["wet", "soft", "wild"], covers: 45, snow: 0.6, ragged: 0.24, bank: 0.08,
     passes: ["wild"], bares: [("mud", 0.035), ("trail", 0.03)], treads: Some("trail"),
+    brow: Some((thick: 0.16, over: 0.12, clump: 0.27, blades: 0.22, under: Some("mud_dusk"), roots: Some("dry-bark"))),
     ground: (layers: [
         (pattern: Flat),
         (pattern: Mottle(size: 0.8), ramp: "marsh_dusk", cover: 0.42),
@@ -8,7 +9,7 @@
         (pattern: Tufts(size: 0.6, lean: 0.05), cover: 0.05, stirs: 1),
     ]),
     wall: (layers: [
-        (pattern: Crags(w: 0.5, h: 0.62), ramp: "mud", relief: 0.1),
-        (pattern: Cracks(size: 0.8), cover: 0.16),
-    ]),
+        (pattern: Flat, ramp: "mud", shade: -1),
+        (pattern: Mottle(size: 0.6), ramp: "mud_dusk", cover: 0.35),
+    ], form: Some(Beds(of: ["mud", "mud_dusk", "mud"], h: 0.45, ledge: 0.05, lumps: 0.15, gullies: 0.16, stones: Some(("slate", 0.06)), roots: Some(("dry-bark", 0.45))))),
 )
