@@ -742,7 +742,11 @@ fn bands_meet_in_mitres() {
         for (style, count) in &by_style {
             if a.name == "hills" {
                 // Edges far from each other: whatever overlapped would be two ends of one corner.
-                assert!(count.iter().all(|n| *n <= 1), "area {i}: {style:?} twice");
+                let twice: Vec<_> = (0..w * h)
+                    .filter(|k| count[*k as usize] > 1)
+                    .map(|k| (k % w, k / w))
+                    .collect();
+                assert!(twice.is_empty(), "area {i}: {style:?} twice at {twice:?}");
             }
             let Style::Shore { land, liquid } = *style else {
                 continue;
