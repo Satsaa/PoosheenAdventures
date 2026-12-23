@@ -1,0 +1,8 @@
+(
+    name: "Dry brush",
+    about: "Not dead. Waiting.",
+    tags: ["plant", "cuttable", "dusty"],
+    models: [("dry-brush", 1)],
+    strays: 0.28,
+    habitat: Some((wet: (0, 0.7), never: ["bog"])),
+)

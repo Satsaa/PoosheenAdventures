@@ -1,35 +1,31 @@
-// Two mushrooms leaning on each other.
+// Mushrooms that come up together: round caps, tall hats, flat plates, and always some that are only starting.
 (
     front: 0.5,
+    kinds: 10,
+    dials: [("big", (0.6, 1.2)), ("hat", (0, 1)), ("many", (1, 5.4))],
+    lets: [("n", "round(many)")],
     skins: [
         (ramp: "ash-white"),
         (ramp: "wilt-red", shine: 0.4, polish: 0.4),
         (ramp: "fur-pale"),
     ],
+    dyes: [(1, ["wilt-red", "fur-pale", "clay", "wilt-violet", "mushroom"])],
     bones: [
-        (name: "big", at: (-0.06, 0, 0)),
-        (name: "small", at: (0.24, 0.12, 0)),
+        // The first is the biggest.
+        (name: "m{i}", times: "n", at: ("if(i > 1, roll(-0.36, 0.36, 1), roll(-0.1, 0.1, 1))", "if(i > 1, roll(0, 0.24, 2), -0.04)", 0), turn: (0, "roll(-10, 10, 3)", 0)),
     ],
     parts: [
-        (bone: "big", skin: 2, shape: Limb(to: (0, 0, 0.3), from_r: 0.1, to_r: 0.085), at: (0, 0, 0.06)),
-        (bone: "big", skin: 1, shape: Egg((0.3, 0.28, 0.21)), at: (0, 0, 0.4)),
-        (bone: "big", skin: 2, shape: Box((0.5, 0.5, 0.2), 0), at: (0, 0, 0.17), join: Cut),
-        (bone: "big", skin: 2, shape: Limb(to: (0, 0, 0.3), from_r: 0.085, to_r: 0.08), at: (0, 0, 0.08)),
-        (bone: "small", skin: 2, shape: Limb(to: (0, 0, 0.12), from_r: 0.05, to_r: 0.05), at: (0, 0, 0.04)),
-        (bone: "small", skin: 1, shape: Egg((0.14, 0.13, 0.1)), at: (0, 0, 0.2)),
+        (bone: "m{i}", times: "n", skin: 2, shape: Limb(to: (0, 0, "big * if(i > 1, roll(0.07, 0.24, 4), 0.34)"), from_r: "big * if(i > 1, 0.055, 0.1)", to_r: "big * if(i > 1, 0.045, 0.08)"), at: (0, 0, 0.04)),
+        (bone: "m{i}", times: "n", skin: 1, shape: Egg(("big * if(i > 1, roll(0.09, 0.17, 5), 0.3) * (1.15 - 0.4 * hat)", "big * if(i > 1, 0.13, 0.27)", "big * if(i > 1, roll(0.08, 0.12, 6), 0.19) * (0.7 + 0.7 * hat)")), at: (0, 0, "big * if(i > 1, roll(0.07, 0.24, 4) + 0.05, 0.4)")),
     ],
     marks: [
-        (bone: "big", skin: 0, shape: Egg((0.06, 0.09, 0.06)), at: (-0.13, 0.2, 0.5)),
-        (bone: "big", skin: 0, shape: Egg((0.05, 0.09, 0.05)), at: (0.1, 0.22, 0.44)),
-        (bone: "big", skin: 0, shape: Egg((0.055, 0.09, 0.055)), at: (0.02, 0.1, 0.59)),
-        (bone: "big", skin: 0, shape: Egg((0.045, 0.09, 0.045)), at: (0.22, 0.08, 0.5)),
-        (bone: "big", skin: 0, shape: Egg((0.04, 0.09, 0.04)), at: (-0.25, 0.08, 0.42)),
-        (bone: "small", skin: 0, shape: Ball(0.035), at: (0.02, 0.11, 0.24)),
+        // Pale below the rim, and spotted above on most.
+        (bone: "m{i}", times: "n", skin: 2, shape: Box((0.5, 0.5, 0.1), 0), at: (0, 0, "big * if(i > 1, roll(0.07, 0.24, 4) - 0.02, 0.31) - 0.08")),
+        (bone: "m1", times: "if(lot(0, 7) < 0.7, 6, 0)", skin: 0, shape: Egg(("big * roll(0.035, 0.065, 8)", 0.12, "big * roll(0.035, 0.06, 9)")), at: ("big * (i - 3.5) * 0.09", "big * 0.2", "big * (0.4 + roll(0.03, 0.17, 10) * (0.7 + 0.7 * hat))")),
     ],
     clips: {
         "idle": (seconds: 2, frames: 8, tracks: [
-            (bone: "big", of: Turn, waves: [(amount: (0, 3.5, 0))]),
-            (bone: "small", of: Turn, waves: [(amount: (0, 8, 0), phase: 0.3)]),
+            (bone: "m{i}", times: "n", of: Turn, waves: [(amount: (0, "if(i > 1, 7, 3.5)", 0), phase: "0.23 * i")]),
         ]),
     },
     views: 1,

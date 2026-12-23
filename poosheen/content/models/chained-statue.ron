@@ -47,9 +47,6 @@
     clips: {
         "idle": (seconds: 3, frames: 12, tracks: [
             (bone: "eyes", of: Swell, waves: [(amount: (0.25, 0.25, 0.25))]),
-            (bone: "left", of: Turn, waves: [(amount: (0, 4, 0))]),
-            (bone: "right", of: Turn, waves: [(amount: (0, 4, 0), phase: 0.3)]),
-            (bone: "cat", of: Move, keys: [(0.6, (0, 0, 0)), (0.66, (0.03, 0, 0)), (0.72, (-0.03, 0, 0)), (0.78, (0.02, 0, 0)), (0.84, (0, 0, 0))]),
         ]),
     },
     views: 1,

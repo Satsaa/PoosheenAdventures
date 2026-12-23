@@ -1,0 +1,23 @@
+// Gray twigs with a few gray leaves. Rain would change everything.
+(
+    front: 0.5,
+    kinds: 8,
+    dials: [("big", (0.65, 1.2)), ("many", (4, 8.4)), ("leafy", (0, 0.9))],
+    lets: [("n", "round(many)")],
+    skins: [(ramp: "dry-bark"), (ramp: "olive", grain: Some(Leaves(0.1)))],
+    local: [1],
+    bones: [
+        (name: "b{i}", times: "n", at: (0, "roll(-0.04, 0.05, 1)", 0.02), turn: (0, "125 * ((i - 0.5) / n - 0.5) + roll(-8, 8, 2)", 0)),
+    ],
+    parts: [
+        (bone: "b{i}", times: "n", skin: 0, shape: Limb(to: ("roll(-0.05, 0.05, 3)", 0, "big * roll(0.24, 0.42, 4)"), from_r: 0.032, to_r: 0.013)),
+        (bone: "b{i}", times: "n", skin: 0, shape: Limb(to: ("roll(-0.13, 0.13, 5)", 0, "big * 0.13"), from_r: 0.02, to_r: 0.01), at: (0, 0, "big * 0.18"), join: Soft(0.02)),
+        (bone: "b{i}", times: "n", skin: 1, when: "roll(0, 1, 6) < leafy", shape: Egg(("roll(0.06, 0.11, 7)", 0.07, "roll(0.045, 0.075, 8)")), at: ("roll(-0.05, 0.05, 3)", 0.02, "big * roll(0.24, 0.42, 4)")),
+    ],
+    clips: {
+        "idle": (seconds: 2, frames: 8, tracks: [
+            (bone: "b{i}", times: "n", of: Turn, waves: [(amount: (0, 4.5, 0), phase: "-0.07 * i")]),
+        ]),
+    },
+    views: 1,
+)

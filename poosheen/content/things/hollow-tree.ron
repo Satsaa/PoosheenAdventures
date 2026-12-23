@@ -3,7 +3,11 @@
     about: "Knock, by all means. Do not wait for an answer.",
     tags: ["plant", "tree", "twisted", "glow", "bad-air"],
     models: [("hollow-tree", 1)],
+    strays: 0.2,
     solid: true,
     light: Some((color: 0xffc84a, reach: 1.4, height: 0.5, power: 0.45, flicker: 0.2)),
     habitat: Some((never: ["cold", "sand", "dry"])),
+    company: [
+        (of: [("fern", 2), ("mushroom", 3), ("twigs", 1)], many: 1.8),
+    ],
 )

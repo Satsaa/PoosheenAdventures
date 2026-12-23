@@ -1,0 +1,30 @@
+// What was left of a tree: sawn or snapped, old ones mossy, some with a shoot that will not give up.
+(
+    front: 0.45,
+    kinds: 8,
+    dials: [("wide", (0.15, 0.27)), ("high", (0.12, 0.42)), ("old", (0, 1))],
+    lets: [("snapped", "lot(0, 1) < 0.45"), ("shoot", "lot(0, 2) < 0.35"), ("side", "if(lot(0, 3) < 0.5, -1, 1)")],
+    skins: [
+        (ramp: "bark", grain: Some(Wood(0.06))),
+        (ramp: "straw"),
+        (ramp: "moss"),
+        (ramp: "wood"),
+        (ramp: "fur-pale"),
+    ],
+    local: [2],
+    parts: [
+        (skin: 0, shape: Cone(base: "wide * 1.15", tip: "wide * 0.95", height: "high"), at: (0, 0, 0.03)),
+        (skin: 0, times: 5, shape: Limb(to: ("(wide + 0.17) * cos(i * 72 + roll(-20, 20, 4))", "(wide + 0.1) * 0.7 * sin(i * 72 + roll(-20, 20, 4))", -0.04), from_r: "wide * 0.45", to_r: 0.03), at: (0, 0, 0.07), join: Soft(0.06)),
+        (skin: 3, when: "1 - snapped", shape: Drum(r: "wide * 0.86", half: 0.012, round: 0), at: (0, 0, "high + 0.03")),
+        (skin: 1, when: "1 - snapped", shape: Ring(r: "wide * 0.45", tube: 0.012), at: (0, 0, "high + 0.045")),
+        (skin: 0, when: "snapped", times: 5, shape: Cone(base: "wide * 0.42", tip: 0.01, height: "roll(0.08, 0.3, 5)"), at: ("wide * 0.6 * cos(i * 72)", "wide * 0.5 * sin(i * 72)", "high - 0.02"), join: Soft(0.03)),
+        // Shelves of fungus.
+        (skin: 4, times: "floor(lot(0, 6) * old * 5)", shape: Egg(("roll(0.05, 0.09, 7)", 0.06, 0.022)), at: ("side * wide * roll(0.2, 0.95, 8)", "wide * 0.85", "high * roll(0.3, 0.9, 9)")),
+        (skin: 2, when: "shoot", shape: Limb(to: ("side * 0.08", 0, 0.22), from_r: 0.02, to_r: 0.012), at: ("side * wide * 0.8", 0.08, 0.1)),
+        (skin: 2, when: "shoot", times: 3, shape: Egg((0.06, 0.03, 0.03)), at: ("side * wide * 0.8 + side * 0.08 + 0.055 * (i - 2)", 0.1, "0.26 + 0.05 * (i % 2)"), turn: (0, "(i - 2) * 40", 0)),
+    ],
+    marks: [
+        (skin: 2, times: "floor(old * 5)", shape: Egg(("roll(0.05, 0.12, 10)", 0.3, "roll(0.04, 0.1, 11)")), at: ("wide * roll(-1.1, 1.1, 12)", "wide * 0.5", "high * roll(0, 1.1, 13)")),
+    ],
+    views: 1,
+)

@@ -26,11 +26,5 @@
         (bone: "top", skin: 2, shape: Box((0.18, 0.1, 0.017), 0), at: (0.18, 0.06, 0.92)),
         (skin: 2, shape: Box((0.15, 0.1, 0.017), 0), at: (-0.16, 0.06, 0.66)),
     ],
-    clips: {
-        "idle": (seconds: 2, frames: 8, tracks: [
-            (bone: "tuft", of: Turn, waves: [(amount: (0, 9, 0))]),
-            (bone: "top", of: Turn, waves: [(amount: (0, 1.5, 0))]),
-        ]),
-    },
     views: 1,
 )

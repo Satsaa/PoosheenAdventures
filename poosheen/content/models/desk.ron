@@ -1,6 +1,10 @@
 // A desk with an open book. A page lifts.
 (
     front: 0.3,
+    kinds: 4,
+    dials: [("wide", (0.93, 1.06)), ("high", (0.92, 1.08))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
     skins: [
         (ramp: "wood-dark", grain: Some(Planks(0.2))),
         (ramp: "white"),
@@ -18,10 +22,5 @@
         (skin: 2, shape: Drum(r: 0.05, half: 0.05, round: 0.01), at: (-0.32, -0.1, 0.52)),
         (skin: 3, shape: Limb(to: (0.1, 0, 0.16), from_r: 0.014, to_r: 0.02), at: (-0.32, -0.1, 0.56)),
     ],
-    clips: {
-        "idle": (seconds: 2.4, frames: 8, tracks: [
-            (bone: "page", of: Turn, waves: [(amount: (0, -28, 0))]),
-        ]),
-    },
     views: 1,
 )

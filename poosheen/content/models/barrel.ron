@@ -1,28 +1,34 @@
-// A barrel with iron hoops. Light runs along them.
+// A barrel with iron hoops: a keg or a tun, shut, open with something in it, or with a stave sprung.
 (
     front: 0.4,
+    kinds: 8,
+    dials: [("fat", (0.29, 0.38)), ("tall", (0.56, 0.86))],
+    lets: [
+        ("open", "lot(0, 1) < 0.4"),
+        ("wet", "lot(0, 2) < 0.6"),
+        ("rust", "lot(0, 3) < 0.35"),
+        ("side", "if(lot(0, 4) < 0.5, -1, 1)"),
+    ],
     skins: [
-        (ramp: "wood", shine: 0.15, grain: Some(Planks(0.2))),
+        (ramp: "wood", shine: 0.15, grain: Some(Planks(0.17))),
         (ramp: "iron", shine: 0.8, polish: 0.5),
-        (ramp: "light", glow: 1, bare: true),
         (ramp: "wood-dark", grain: Some(Planks(0.2))),
+        (ramp: "soot"),
+        (ramp: "petal-blue", shine: 0.8, polish: 0.6),
+        (ramp: "rust"),
     ],
-    bones: [(name: "glint", at: (-0.18, 0.32, 0.5), swell: (-1, -1, -1))],
+    dyes: [(0, ["wood", "timber", "wood-dark"])],
     parts: [
-        (skin: 0, shape: Egg((0.36, 0.36, 0.62)), at: (0, 0, 0.34)),
-        (skin: 3, shape: Box((0.6, 0.6, 0.3), 0), at: (0, 0, 0.97), join: Cut),
+        (skin: 0, shape: Egg(("fat", "fat", "tall * 0.92")), at: (0, 0, "tall * 0.5")),
+        (skin: 2, shape: Box((0.6, 0.6, 0.3), 0), at: (0, 0, "tall + 0.3"), join: Cut),
         (skin: 0, shape: Box((0.6, 0.6, 0.3), 0), at: (0, 0, -0.3), join: Cut),
-        (skin: 1, shape: Ring(r: 0.315, tube: 0.035), at: (0, 0, 0.62)),
-        (skin: 1, shape: Drum(r: 0.365, half: 0.04, round: 0.01), at: (0, 0, 0.24)),
-        // A star of light that comes and goes.
-        (bone: "glint", skin: 2, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
-        (bone: "glint", skin: 2, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+        (skin: 3, when: "open", shape: Drum(r: "fat * 0.74", half: 0.14, round: 0), at: (0, 0, "tall"), join: Cut),
+        (skin: 4, when: "open * wet", shape: Drum(r: "fat * 0.72", half: 0.01, round: 0), at: (0, 0, "tall - 0.07")),
+        (skin: "if(rust, 5, 1)", shape: Ring(r: "fat * 0.87", tube: 0.034), at: (0, 0, "tall * 0.94")),
+        (skin: "if(rust, 5, 1)", shape: Drum(r: "fat * 1.01", half: 0.036, round: 0.01), at: (0, 0, "tall * 0.34")),
+        (skin: "if(rust, 5, 1)", when: "tall > 0.68", shape: Drum(r: "fat * 1.01", half: 0.03, round: 0.01), at: (0, 0, "tall * 0.68")),
+        // The bung, or a tap.
+        (skin: 2, when: "1 - open", shape: Drum(r: 0.05, half: 0.03, round: 0.01), at: ("side * fat * 0.4", "fat * 0.9", "tall * 0.5"), turn: (90, 0, 0)),
     ],
-    clips: {
-        "idle": (seconds: 2.4, frames: 12, tracks: [
-            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.50, (1, 1, 1)), (0.60, (0, 0, 0))]),
-            (bone: "glint", of: Move, keys: [(0.4, (0, 0, 0)), (0.6, (0.12, 0.03, 0)), (0.8, (0, 0, 0))]),
-        ]),
-    },
     views: 1,
 )

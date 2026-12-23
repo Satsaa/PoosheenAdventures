@@ -13,7 +13,7 @@
     lamps: [("fire-bowl", 3), ("torch", 1)],
     glow: [("ember-pit", 1), ("ember-crack", 1)],
     pillars: [("pillar", 2), ("chained-statue", 1.5)],
-    clutter: [("ember-pit", 1), ("pot", 3), ("rubble", 2), ("bones", 1), ("barrel", 1)],
+    clutter: [("pebbles", 1), ("ember-pit", 1), ("pot", 3), ("rubble", 2), ("bones", 1), ("barrel", 1)],
     divider: "low-wall",
     bridge: "stone-bridge",
     stairs: "stairs",

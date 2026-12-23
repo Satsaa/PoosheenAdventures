@@ -23,10 +23,5 @@
         (bone: "glint", skin: 3, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
         (bone: "glint", skin: 3, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
     ],
-    clips: {
-        "idle": (seconds: 2.4, frames: 12, tracks: [
-            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.5, (1.2, 1.2, 1.2)), (0.65, (0.96, 0.96, 0.96)), (0.75, (0, 0, 0))]),
-        ]),
-    },
     views: 1,
 )

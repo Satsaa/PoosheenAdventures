@@ -4,6 +4,7 @@
     tags: ["aloft", "clouds"],
     ground: [("cloud_moss", 4), ("cloud_down", 2)],
     cliff: "sunstone",
+    dyes: [("stone", "sunstone"), ("moss", "cloud_moss"), ("grass", "cloud_moss"), ("leaf", "mint")],
     shapes: (hilliness: 0.8, water: 1.5),
     weight: 0,
     words: ["Drowsy", "Feather", "Drifting", "Lamb's", "High", "Hushed", "Dawn", "Pillow", "Lark's", "Milk", "Soft", "Weightless"],

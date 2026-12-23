@@ -1,0 +1,8 @@
+(
+    about: "What a wood lets fall, and what it lets lie.",
+    at: [],
+    only: ["trees"],
+    never: ["path"],
+    thick: 0.055,
+    of: [("twigs", 5), ("leaf-heap", 3), ("fallen-log", 1.4), ("stump", 1.6), ("pebbles", 0.6)],
+)
