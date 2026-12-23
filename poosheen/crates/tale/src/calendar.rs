@@ -97,6 +97,8 @@ pub struct Calendar {
     yields: Vec<Vec<usize>>,
     /// The region of each place.
     regions: Vec<u32>,
+    /// By event: its chance a day where nothing speaks for or against it.
+    usual: Vec<f64>,
     seed: Rng,
 }
 
@@ -135,6 +137,7 @@ impl Calendar {
                 .collect()
         });
         Self {
+            usual: order.iter().map(|r| facts.chance(&all[*r])).collect(),
             scopes: scopes.collect(),
             causes: causes.collect(),
             yields: yields.collect(),
@@ -253,7 +256,7 @@ impl Calendar {
                         if here && day(at) == d {
                             // How well it goes with the place still counts.
                             let fits = if e.chance > 0.0 {
-                                chance / f64::from(e.chance)
+                                chance / self.usual[k]
                             } else {
                                 *chance
                             };
@@ -409,11 +412,7 @@ pub fn suits_day(when: &[When], d: u32, at: Time, story: &Story) -> bool {
 fn places(e: &Event, facts: &Facts, content: &Content) -> Vec<(Scope, f64)> {
     // A likely place cannot be more than certain.
     let chance = |w: f64| {
-        let own = if e.chance > 0.0 {
-            f64::from(e.chance)
-        } else {
-            1.0
-        };
+        let own = if e.chance > 0.0 { facts.chance(e) } else { 1.0 };
         (w * own).min(1.0)
     };
     match &e.at {

@@ -1,6 +1,8 @@
 import { workers } from "./hire.js";
 import init, { start, act, state, places, world } from "./view.js";
 import { settings } from "./settings.js";
+import { create } from "./create.js";
+import { tabs } from "./tabs.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("world");
@@ -14,19 +16,14 @@ for (const b of document.querySelectorAll("[data-act]")) {
   b.onclick = () => wish(b.dataset.act, b.dataset.value);
 }
 $("hour").oninput = (e) => wish("hour", e.target.value);
-$("grow").onsubmit = (e) => {
-  e.preventDefault();
-  if ($("seed").value) wish("seed", $("seed").value);
-  $("seed").blur();
-};
-$("dice").onclick = () => wish("seed", Math.floor(Math.random() * 100000));
-
 // The sheet opens by a tap on its handle or by pulling it. A pull ends in a click too, which must not undo it.
 const sheet = $("sheet");
 const open = (yes) => {
   sheet.classList.toggle("open", yes);
   $("more").setAttribute("aria-expanded", yes);
+  marks(yes);
 };
+const marks = tabs(open);
 let from = 0;
 let way = 0;
 $("more").onpointerdown = (e) => {
@@ -41,12 +38,6 @@ $("more").onpointerup = (e) => {
 $("more").onclick = () => {
   if (Math.abs(way) <= 12) open(!sheet.classList.contains("open"));
   way = 0;
-};
-
-$("places").onclick = () => {
-  const there = sheet.classList.contains("open");
-  open(!there);
-  if (!there) $("sorts").scrollIntoView({ block: "start" });
 };
 
 // Marks on the map, and the list of places by their sort. The last sort is every area there is.
@@ -230,6 +221,7 @@ function drawCard(s) {
 }
 
 let drawSettings;
+let drawCreate;
 
 // The book of everything is only fetched when somebody opens it.
 let book;
@@ -269,6 +261,7 @@ function show() {
   }
   press("playing", s.playing);
   drawSettings(s.graphics);
+  drawCreate(s);
   press("follow", s.following);
   $("back").hidden = !s.back;
   $("place").textContent = s.areas[s.area] ?? "";
@@ -277,7 +270,6 @@ function show() {
   $("clock").textContent = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
   $("days").hidden = s.date === null;
   $("date").textContent = s.date ?? "";
-  if (document.activeElement !== $("seed")) $("seed").value = s.seed;
   covering(s);
   drawMaking(s);
   drawCard(s);
@@ -330,6 +322,7 @@ try {
   program = await compiled;
   await init({ module_or_path: program });
   drawSettings = settings(wish);
+  drawCreate = create(wish);
   hire = await hired;
   start(canvas, program, hire);
   canvas.focus();

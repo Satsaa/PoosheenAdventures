@@ -1,5 +1,5 @@
 use crate::start;
-use content::Content;
+use content::{Content, dial};
 use core_::Point;
 use pa_view::app;
 use pa_view::demo;
@@ -19,6 +19,7 @@ view places [choices]         where towns, dungeons, bosses and puzzles are
 
   --seed N          world
   --world WxH       tiles of the land
+  --dial NAME=CHOICE  how the world is made, of those below; may be repeated
   --area N          0 is the surface
   --at X,Y          tile in the middle
   --zoom N          2 enlarges twice; 0 is the map at a pixel per tile, -1 at two tiles, -2 at four
@@ -63,6 +64,7 @@ struct Choices {
     seconds: Vec<f64>,
     clips: Vec<String>,
     world: Option<(i32, i32)>,
+    dials: Vec<String>,
     out: Option<String>,
     things: usize,
     lamps: usize,
@@ -84,8 +86,10 @@ struct Choices {
 }
 
 fn help() -> String {
+    // The content says itself what is wrong with it, when it is needed.
+    let dials = content().map_or_else(|_| String::new(), |c| dial::list(&c));
     format!(
-        "{HELP}\n\ngraphics, a star marks what is usual here:\n{}",
+        "{HELP}\n\ndials, a star marks what is usual:\n{dials}\ngraphics, a star marks what is usual here:\n{}",
         settings::list()
     )
 }
@@ -112,6 +116,7 @@ fn read(args: &[String]) -> Result<Choices, String> {
         seconds: vec![3.0],
         clips: Vec::new(),
         world: None,
+        dials: Vec::new(),
         out: None,
         things: 2000,
         lamps: 200,
@@ -171,6 +176,7 @@ fn read(args: &[String]) -> Result<Choices, String> {
             "--play" => s.playing = true,
             "--size" => c.size = pair(a, next()?, 'x')?,
             "--world" => c.world = Some(pair(a, next()?, 'x')?),
+            "--dial" => c.dials.push(next()?.clone()),
             "--px" => {
                 s.graphics.say(&format!("density={}", next()?))?;
             }
@@ -252,12 +258,13 @@ fn viewer(
             return Err(format!("no mood \"{e}\""));
         }
     }
+    let recipe = c.settings.recipe();
     let mut v = Viewer::new(content, maker.clone(), c.settings.clone());
     v.patient = patient;
     v.still = c.still;
     v.resize(c.size.0, c.size.1);
     v.wanted();
-    v.made(maker.make(c.settings.seed, &|_, _| true));
+    v.made(maker.follow(&recipe, &|_, _| true));
     if c.area >= v.areas().0.len() {
         return Err(format!("there are areas 0 to {}", v.areas().0.len() - 1));
     }
@@ -283,6 +290,18 @@ fn viewer(
     v.show.clone_from(&c.clips);
     v.set_seconds(c.seconds[0]);
     Ok(v)
+}
+
+/// Takes in what was said of how the world is made, which only the content knows the words for.
+fn turned(mut c: Choices) -> Result<Choices, String> {
+    if !c.dials.is_empty() {
+        let (content, mut recipe) = (content()?, c.settings.recipe());
+        for d in &c.dials {
+            recipe.say(d, &content)?;
+        }
+        c.settings.dials = recipe.dials;
+    }
+    Ok(c)
 }
 
 fn worlds(c: &Choices, content: Arc<Content>) -> Worlds {
@@ -376,7 +395,7 @@ fn places(c: &Choices) -> Result<(), String> {
     let content = content()?;
     let maker = worlds(c, content.clone());
     let found = maker
-        .make(c.settings.seed, &|_, _| true)
+        .follow(&c.settings.recipe(), &|_, _| true)
         .ok_or("no world")?;
     if let Some(tag) = &c.tag {
         for (i, a) in found.world.areas.iter().enumerate() {
@@ -722,9 +741,9 @@ fn window() -> Result<(), String> {
 pub fn run(args: Vec<String>) -> Result<(), String> {
     match args.first().map(String::as_str) {
         None => window(),
-        Some("shot") => shot(&read(&args[1..])?),
-        Some("bench") => bench(read(&args[1..])?),
-        Some("places") => places(&read(&args[1..])?),
+        Some("shot") => shot(&turned(read(&args[1..])?)?),
+        Some("bench") => bench(turned(read(&args[1..])?)?),
+        Some("places") => places(&turned(read(&args[1..])?)?),
         Some("help" | "--help" | "-h") => {
             println!("{}", help());
             Ok(())

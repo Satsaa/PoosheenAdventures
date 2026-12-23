@@ -2,7 +2,7 @@
 
 use crate::crew::{Workers, hire, keep_world};
 use crate::wire;
-use content::Content;
+use content::{Content, Recipe, dial};
 use core_::Point;
 use js_sys::{Array, Uint8Array};
 use pa_view::about::Card;
@@ -13,6 +13,7 @@ use pa_view::{
 };
 use serde::Serialize;
 use std::cell::{OnceCell, RefCell};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use store::Name;
@@ -109,6 +110,8 @@ struct State<'a> {
     graphics: Chosen,
     density: i32,
     seed: String,
+    /// What was chosen of [`dials`] for the world that is shown.
+    dials: Option<&'a BTreeMap<String, String>>,
     events: Vec<(&'a str, &'a str, bool)>,
     progress: Option<&'a str>,
     /// Hundredths.
@@ -149,14 +152,14 @@ struct Page {
     /// Begins a worker by the name of its file, where the page may have any.
     hire: Option<js_sys::Function>,
     /// A world the page has to make by itself, and after how many more frames, so that it can say so first.
-    alone: Option<(u64, u8)>,
+    alone: Option<(Recipe, u8)>,
     worker: Option<Busy>,
     words: Rc<RefCell<Vec<Word>>>,
     /// The world that is shown, as it came.
     world: Rc<Vec<u8>>,
     workers: Workers,
     /// A world that may be there from an earlier day, and since when one looks for it.
-    seeking: Option<(u64, Name, Instant)>,
+    seeking: Option<(Recipe, Name, Instant)>,
     maker: Arc<dyn Maker>,
     made: u32,
     cpu: f64,
@@ -166,45 +169,47 @@ struct Page {
 const LOOKING: f64 = 4.0;
 
 impl Page {
-    fn name(&self, seed: u64) -> Option<Name> {
-        self.maker.recipe(seed).map(|r| kept::world(&r))
+    fn name(&self, recipe: &Recipe) -> Option<Name> {
+        self.maker.recipe(recipe).map(|r| kept::world(&r))
     }
 
     /// Looks for a world, and makes it if nobody has it.
-    fn start(&mut self, seed: u64) {
-        match self.name(seed).filter(|n| self.workers.seek(*n)) {
-            Some(name) => self.seeking = Some((seed, name, Instant::now())),
-            None => self.make(seed),
+    fn start(&mut self, recipe: Recipe) {
+        match self.name(&recipe).filter(|n| self.workers.seek(*n)) {
+            Some(name) => self.seeking = Some((recipe, name, Instant::now())),
+            None => self.make(recipe),
         }
     }
 
     fn seek(&mut self) {
-        let Some((seed, name, since)) = self.seeking else {
+        let Some((recipe, name, since)) = self.seeking.take() else {
             return;
         };
         let found = match self.workers.sought(name) {
             Some(found) => found.map(|b| b.to_vec()),
-            None if since.elapsed().as_secs_f64() < LOOKING => return,
+            None if since.elapsed().as_secs_f64() < LOOKING => {
+                self.seeking = Some((recipe, name, since));
+                return;
+            }
             None => None,
         };
-        self.seeking = None;
         match found.and_then(|bytes| Some((wire::read(&bytes)?, bytes))) {
             // Moving in takes a while too, and gets a frame of its own.
             Some((world, bytes)) => {
                 let word = Word::Done(Some((Box::new(world), Rc::new(bytes))));
                 self.words.borrow_mut().push(word);
             }
-            None => self.make(seed),
+            None => self.make(recipe),
         }
     }
 
-    fn make(&mut self, seed: u64) {
+    fn make(&mut self, recipe: Recipe) {
         let Some(worker) = hire(self.hire.as_ref(), "worker.js") else {
-            self.alone = Some((seed, 3));
+            self.alone = Some((recipe, 3));
             return;
         };
         let words = self.words.clone();
-        let keeps = self.name(seed).zip(self.workers.keeper());
+        let keeps = self.name(&recipe).zip(self.workers.keeper());
         let heard = Closure::<dyn FnMut(MessageEvent)>::new(move |e: MessageEvent| {
             let data = e.data();
             let word = if let Some(said) = data.dyn_ref::<Array>() {
@@ -229,7 +234,7 @@ impl Page {
         worker.set_onerror(Some(broke.as_ref().unchecked_ref()));
         let told = worker
             .post_message(&self.program)
-            .and_then(|()| worker.post_message(&seed.to_string().into()));
+            .and_then(|()| worker.post_message(&recipe.to_string().into()));
         if told.is_err() {
             self.words.borrow_mut().push(Word::Done(None));
         }
@@ -238,16 +243,15 @@ impl Page {
 
     /// Makes a world where no worker may, which stops the picture meanwhile.
     fn alone(&mut self, v: &mut Viewer) {
-        let Some((seed, wait)) = self.alone else {
+        let Some((recipe, wait)) = self.alone.take() else {
             return;
         };
         if wait > 0 {
             v.said("Making a world", 0.0);
-            self.alone = Some((seed, wait - 1));
+            self.alone = Some((recipe, wait - 1));
             return;
         }
-        self.alone = None;
-        let found = self.maker.make(seed, &|_, _| true);
+        let found = self.maker.follow(&recipe, &|_, _| true);
         self.world = Rc::new(found.as_ref().map_or_else(Vec::new, wire::write));
         v.made(found);
         self.tell(v);
@@ -349,6 +353,11 @@ fn grant(v: &mut Viewer, what: &str, value: &str) {
                 v.rebuild(seed);
             }
         }
+        "make" => {
+            if let Some(recipe) = Recipe::read(value) {
+                v.remake(recipe);
+            }
+        }
         "stop" => v.give_up(),
         _ => {}
     }
@@ -416,9 +425,9 @@ impl Host for Page {
         if self.worker.is_none()
             && self.alone.is_none()
             && self.seeking.is_none()
-            && let Some(seed) = v.wanted()
+            && let Some(recipe) = v.wanted()
         {
-            self.start(seed);
+            self.start(recipe);
         }
         let now = Settings {
             hour: if v.settings.playing {
@@ -471,6 +480,7 @@ impl Host for Page {
             graphics: Chosen::of(&s.graphics),
             density: s.density(),
             seed: s.seed.to_string(),
+            dials: Some(&s.dials),
             events: v.events(),
             progress: v.progress(),
             share: (v.share() * 100.0) as u8,
@@ -560,6 +570,22 @@ pub fn graphics() -> String {
     serde_json::json!({ "presets": settings::PRESETS, "settings": settings::ALL }).to_string()
 }
 
+/// What one can say about how a world is made, as JSON.
+///
+/// # Errors
+/// When the content is broken.
+#[wasm_bindgen]
+pub fn dials() -> Result<String, JsError> {
+    let content = content()?;
+    let all = dial::dials(&content).into_iter().map(|(_, id, d)| {
+        serde_json::json!({
+            "id": id, "name": d.name, "icon": d.icon, "about": d.about, "under": d.under,
+            "choices": d.choices, "usual": d.middle(),
+        })
+    });
+    Ok(serde_json::Value::from_iter(all).to_string())
+}
+
 /// Wishes something of the viewer.
 #[wasm_bindgen]
 pub fn act(what: String, value: String) {
@@ -584,18 +610,18 @@ pub fn world() -> Vec<u8> {
     SHARED.with_borrow(|s| s.world.to_vec())
 }
 
-/// Makes a world, in a worker. `say` hears what is being done.
+/// Makes a world by the text of a [`Recipe`], in a worker. `say` hears what is being done.
 ///
 /// # Errors
 /// When the content is broken.
 #[wasm_bindgen]
-pub fn make(seed: &str, say: &js_sys::Function) -> Result<Vec<u8>, JsError> {
+pub fn make(recipe: &str, say: &js_sys::Function) -> Result<Vec<u8>, JsError> {
     console_error_panic_hook::set_once();
     let tell = |w: &str, share: f32| {
         let _ = say.call2(&JsValue::NULL, &w.into(), &share.into());
         true
     };
     Ok(maker(content()?)
-        .make(seed.parse().unwrap_or(1), &tell)
+        .follow(&Recipe::read(recipe).unwrap_or(Recipe::of(1)), &tell)
         .map_or_else(Vec::new, |w| wire::write(&w)))
 }

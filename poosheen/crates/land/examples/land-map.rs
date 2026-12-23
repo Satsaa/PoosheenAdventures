@@ -223,6 +223,7 @@ fn main() {
         straightness: num("straightness", d.straightness),
         influence: num("influence", d.influence),
         hilliness: num("hilliness", d.hilliness),
+        woods: num("woods", d.woods),
         water_depth: num("water_depth", d.water_depth),
         waters: num("waters", d.waters),
         water_size: num("water_size", d.water_size),

@@ -1,6 +1,6 @@
 //! What a story needs to know of the finished world. Whoever makes the world writes this down.
 
-use content::tale::Site;
+use content::tale::{Event, Site};
 use content::{Ability, Content, Ref};
 use core_::{Dir8, Point};
 use graph::grammar::{EdgeId, NodeId};
@@ -30,6 +30,8 @@ pub struct Facts {
     pub have: Vec<Ref<Ability>>,
     /// What whoever made the world has proven already. Without it, it is worked out from the ways.
     pub proven: Option<Proven>,
+    /// How often anything happens, against what the files say. Without it, just as often.
+    pub events: Option<f32>,
 }
 
 /// When places are first reached and abilities first had, in times that something new had to be found before.
@@ -126,6 +128,11 @@ pub struct Lies {
 }
 
 impl Facts {
+    /// How likely an event is by its file and by how much is to happen in this world.
+    pub fn chance(&self, e: &Event) -> f64 {
+        f64::from(e.chance) * f64::from(self.events.unwrap_or(1.0))
+    }
+
     /// The town a place belongs to, or the place itself.
     pub fn top(&self, p: PlaceId) -> PlaceId {
         self.places[p as usize].within.unwrap_or(p)

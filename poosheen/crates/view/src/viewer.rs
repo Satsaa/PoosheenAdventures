@@ -20,7 +20,7 @@ use crate::shade::Shades;
 use crate::sky;
 use crate::snow::{Ask, Sky, Snow};
 use content::mood::{Flashes, Over};
-use content::{Content, Mood, Particle, Ref};
+use content::{Content, Mood, Particle, Recipe, Ref};
 use core_::{Point, World};
 use pact::stage::{Act, Clock, Stage, Time};
 use serde::{Deserialize, Serialize};
@@ -39,6 +39,8 @@ const EVENT: f32 = 3.0;
 #[serde(default)]
 pub struct Settings {
     pub seed: u64,
+    /// How the world is made beside that: see [`Recipe::dials`].
+    pub dials: BTreeMap<String, String>,
     pub hour: f32,
     /// Since the world began.
     pub day: u32,
@@ -52,6 +54,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             seed: 1,
+            dials: BTreeMap::new(),
             hour: 17.5,
             day: 0,
             playing: false,
@@ -69,6 +72,13 @@ impl Settings {
             s.zoom = Self::default().zoom;
         }
         s
+    }
+
+    pub fn recipe(&self) -> Recipe {
+        Recipe {
+            seed: self.seed,
+            dials: self.dials.clone(),
+        }
     }
 
     /// Pixels per tile.
@@ -190,7 +200,9 @@ pub struct Viewer {
     progress: Option<String>,
     /// How much of it is done, 0 to 1.
     share: f32,
-    wish: Option<u64>,
+    wish: Option<Recipe>,
+    /// What the maker is at work on.
+    making: Option<Recipe>,
     stop: bool,
     sprites: Vec<Sprite>,
     soon: Vec<StripId>,
@@ -240,7 +252,8 @@ impl Viewer {
             .collect();
         let ground = weathered(&content, &events);
         Self {
-            wish: Some(settings.seed),
+            wish: Some(settings.recipe().sound(&content)),
+            making: None,
             settings,
             pace: Pace::default(),
             covered: false,
@@ -299,10 +312,11 @@ impl Viewer {
 
     // Making worlds. The owner of the threads (or of the page's worker) asks `wanted` and answers with the rest.
 
-    /// A seed someone should make a world of, once.
-    pub fn wanted(&mut self) -> Option<u64> {
+    /// What someone should make a world by, once.
+    pub fn wanted(&mut self) -> Option<Recipe> {
         let w = self.wish.take();
         if w.is_some() {
+            self.making.clone_from(&w);
             self.progress = Some("Starting".into());
             self.share = 0.0;
             self.stop = false;
@@ -324,6 +338,7 @@ impl Viewer {
     /// The world is made, or was given up.
     pub fn made(&mut self, found: Option<Found>) {
         self.progress = None;
+        let asked = self.making.take();
         let Some(Found { world, guide }) = found.filter(|f| !f.world.areas.is_empty()) else {
             return;
         };
@@ -331,6 +346,9 @@ impl Viewer {
         self.scene = None;
         self.rigs.clear();
         self.settings.seed = world.seed;
+        if let Some(r) = asked {
+            self.settings.dials = r.dials;
+        }
         self.centre = (
             f64::from(world.start.x) + 0.5,
             f64::from(world.start.y) + 0.5,
@@ -384,8 +402,16 @@ impl Viewer {
             .unwrap_or(chosen)
     }
 
+    /// Another seed, and all else as it is.
     pub fn rebuild(&mut self, seed: u64) {
-        self.wish = Some(seed);
+        self.wish = Some(Recipe {
+            seed,
+            ..self.settings.recipe()
+        });
+    }
+
+    pub fn remake(&mut self, recipe: Recipe) {
+        self.wish = Some(recipe.sound(&self.content));
     }
 
     pub const fn give_up(&mut self) {

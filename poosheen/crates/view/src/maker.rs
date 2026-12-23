@@ -2,6 +2,7 @@
 
 use crate::guide::Guide;
 use crate::scene::Art;
+use content::Recipe;
 use core_::{World, wire};
 use pact::stage::Stage;
 use std::sync::Arc;
@@ -32,9 +33,13 @@ impl From<World> for Found {
 pub trait Maker: Send + Sync {
     /// Makes the world of a seed, away from the thread that draws. `None` when told to stop.
     fn make(&self, seed: u64, say: Say) -> Option<Found>;
-    /// All that the world of a seed follows from, but for the program and its content. One that has no such name is not
-    /// kept for another day.
-    fn recipe(&self, _seed: u64) -> Option<String> {
+    /// The same by a recipe. Those who know no dials go by its seed alone.
+    fn follow(&self, recipe: &Recipe, say: Say) -> Option<Found> {
+        self.make(recipe.seed, say)
+    }
+    /// All that the world of a recipe follows from, but for the program and its content: two worlds that differ never
+    /// have the same. One that has no such name is not kept for another day.
+    fn recipe(&self, _recipe: &Recipe) -> Option<String> {
         None
     }
     /// The looks of a world at a density.

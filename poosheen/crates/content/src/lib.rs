@@ -10,6 +10,7 @@ mod cluster;
 mod craft;
 pub mod creature;
 mod defs;
+pub mod dial;
 pub mod formula;
 pub mod habit;
 mod inside;
@@ -33,6 +34,7 @@ mod wrought;
 pub use cluster::*;
 pub use craft::reach;
 pub use defs::*;
+pub use dial::{Dial, Recipe};
 pub use inside::*;
 pub use item::{Craft, Make, Piece, Stuff, Trait};
 pub use magic::{Aura, Magic};
@@ -514,6 +516,7 @@ kinds! {
     pieces: Piece,
     stuffs: Stuff,
     traits: Trait,
+    dials: Dial,
 }
 
 impl Content {

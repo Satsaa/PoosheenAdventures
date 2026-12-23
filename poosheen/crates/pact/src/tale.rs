@@ -15,6 +15,8 @@ pub struct TaleAsk<'a> {
     /// Where the towns say somebody could be, and free spots inside houses, each in its area.
     pub spots: &'a [(u32, Spot)],
     pub seed: u64,
+    /// How often anything happens, 1 being usual.
+    pub events: f32,
 }
 
 /// Between two grounds.

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#100e1e">
 <title>Poosheen</title>
-<meta name="claude:search" content="A viewer for Poosheen, a generated top-down pixel art adventure world in the spirit of classic 2D Zelda games. Drag to look around, zoom, open the map and go to any town, dungeon, cave or boss, tap levers, mirrors and chests to switch them, change the hour, switch lights, shadows and events such as a blood moon, visit caves and sky islands, or enter a seed to make another world. Nothing can be played yet.">
+<meta name="claude:search" content="A viewer for Poosheen, a generated top-down pixel art adventure world in the spirit of classic 2D Zelda games. Drag to look around, zoom, open the map and go to any town, dungeon, cave or boss, tap levers, mirrors and chests to switch them, change the hour, switch lights, shadows and events such as a blood moon, visit caves and sky islands, or make another world from a seed and choose how much water, forest, magic or danger it has. Nothing can be played yet.">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="settings.css">
@@ -28,6 +28,8 @@
   <button id="map" class="icon" aria-label="Map" title="Map"><svg viewBox="0 0 24 24"><path d="M9 4L3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20"/></svg></button>
   <button id="places" class="icon" aria-label="Places" title="Places"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" stroke-width="2.2"/></svg></button>
   <button id="graph" class="icon" aria-label="How it hangs together" title="How it hangs together"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M7.3 11L15.7 7M7.3 13l8.4 4"/></svg></button>
+  <button id="look" class="icon" aria-label="Graphics" title="Graphics" aria-controls="graphics"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+  <button id="create" class="icon" aria-label="Make a world" title="Make a world" aria-controls="making-of"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c-5 5-5 12 0 17M12 3.5c5 5 5 12 0 17"/></svg></button>
 </header>
 <nav id="lands" aria-label="Lands" hidden></nav>
 <div id="countries" aria-hidden="true"></div>
@@ -62,29 +64,40 @@
     <button data-act="zoom" data-value="1" class="icon" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
   </div>
   <div id="rest">
-    <div class="row">
-      <button id="follow" class="icon" aria-label="Follow what is in the middle" title="Follow"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></button>
-      <span id="presets" role="group" aria-label="Graphics"></span>
-      <button id="tune" class="icon" aria-label="Graphics settings" title="Graphics settings" aria-expanded="false" aria-controls="tuning"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+    <div id="around">
+      <div class="row">
+        <button id="follow" class="icon" aria-label="Follow what is in the middle" title="Follow"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></button>
+        <div id="days">
+          <button data-act="day" data-value="-1" class="icon" aria-label="The day before" title="The day before"><svg viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7"/></svg></button>
+          <output id="date"></output>
+          <button data-act="day" data-value="1" class="icon" aria-label="The next day" title="The next day"><svg viewBox="0 0 24 24"><path d="M10 5l7 7-7 7"/></svg></button>
+        </div>
+      </div>
+      <div class="row strip" id="events" role="group" aria-label="Events"></div>
+      <div class="row" id="sorts" role="tablist" aria-label="Places"></div>
+      <ul id="list" aria-label="Places"></ul>
+      <p id="numbers"></p>
     </div>
-    <div id="tuning" hidden>
-      <div id="singles" role="group" aria-label="Graphics settings"></div>
-      <output id="setting"></output>
+    <div id="graphics" hidden>
+      <div id="presets" role="group" aria-label="Graphics"></div>
+      <div id="singles"></div>
     </div>
-    <div class="row" id="days">
-      <button data-act="day" data-value="-1" class="icon" aria-label="The day before" title="The day before"><svg viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7"/></svg></button>
-      <output id="date"></output>
-      <button data-act="day" data-value="1" class="icon" aria-label="The next day" title="The next day"><svg viewBox="0 0 24 24"><path d="M10 5l7 7-7 7"/></svg></button>
+    <div id="making-of" hidden>
+      <div class="row">
+        <label for="seed">Seed</label>
+        <input id="seed" inputmode="numeric" pattern="[0-9]{1,19}" autocomplete="off">
+        <button type="button" id="copy" class="icon" aria-label="Copy" title="Copy"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
+        <button type="button" id="dice" class="icon" aria-label="Another world" title="Another world"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h.01M15 15h.01M15 9h.01M9 15h.01M12 12h.01" stroke-width="2.6"/></svg></button>
+      </div>
+      <div id="dials"></div>
+      <div id="making-foot">
+        <output id="told"></output>
+        <div class="row">
+          <button type="button" id="as-usual" class="icon" aria-label="All as usual" title="All as usual"><svg viewBox="0 0 24 24"><path d="M4 9h10a5.5 5.5 0 0 1 0 11H9M8 5L4 9l4 4"/></svg></button>
+          <button type="button" id="make">Make this world</button>
+        </div>
+      </div>
     </div>
-    <div class="row strip" id="events" role="group" aria-label="Events"></div>
-    <form class="row" id="grow">
-      <input id="seed" inputmode="numeric" pattern="[0-9]{1,19}" autocomplete="off" aria-label="Seed" title="Seed">
-      <button class="icon" aria-label="Make this world" title="Make this world"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></button>
-      <button type="button" id="dice" class="icon" aria-label="Another world" title="Another world"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h.01M15 15h.01M15 9h.01M9 15h.01M12 12h.01" stroke-width="2.6"/></svg></button>
-    </form>
-    <div class="row" id="sorts" role="tablist" aria-label="Places"></div>
-    <ul id="list" aria-label="Places"></ul>
-    <p id="numbers"></p>
   </div>
 </section>
 

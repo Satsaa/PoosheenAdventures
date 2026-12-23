@@ -1,0 +1,10 @@
+(
+    name: "Lakes and rivers",
+    icon: "M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z",
+    about: "How wet the land is.",
+    under: "Land",
+    rank: 30,
+    choices: ["dry", "little", "usual", "much", "soaked"],
+    usual: "usual",
+    turns: [(Lakes, [0.1, 0.5, 1, 3, 7]), (Rivers, [0.15, 0.55, 1, 2, 4])],
+)

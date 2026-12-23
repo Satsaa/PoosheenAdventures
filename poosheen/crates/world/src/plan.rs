@@ -128,6 +128,7 @@ pub struct Delve {
 
 pub struct Plan<'c> {
     pub content: &'c Content,
+    pub settings: crate::Settings,
     pub rng: Rng,
     pub fields: Vec<Field>,
     pub zones: Vec<Zone>,
@@ -193,6 +194,16 @@ const STAGE: f64 = 5200.0;
 pub const LEDGE: usize = 90;
 
 impl<'c> Plan<'c> {
+    /// Tiles of new ground a stage opens, about: the longer the tale, the sooner one has to find something.
+    fn stride(&self) -> f64 {
+        STAGE / f64::from(self.settings.tale.max(0.1))
+    }
+
+    /// How much longer the way around has to be for another one: where there are to be many, less will do.
+    fn worth_it(&self, tiles: u32) -> u32 {
+        (tiles as f32 / self.settings.roads.max(1.0)) as u32
+    }
+
     pub fn size(&self, z: u32) -> usize {
         self.zones[z as usize].tiles.len()
     }
@@ -357,7 +368,7 @@ impl<'c> Plan<'c> {
             .map(|n| n as f64)
             .sum();
         // Also in a small land there is something to look for.
-        let wished = (whole / STAGE).max(2.0) as u16;
+        let wished = (whole / self.stride()).max(2.0) as u16;
         let mut have: Vec<Can> = Vec::new();
         // What the last find lets one do: some do more than one thing.
         let mut key: Vec<Can> = Vec::new();
@@ -365,7 +376,7 @@ impl<'c> Plan<'c> {
         let mut stage = 0;
         loop {
             let mut rng = self.rng.fork("stage").nth(u64::from(stage));
-            let budget = STAGE * rng.range(0.6, 1.4) * if stage == 0 { 0.6 } else { 1.0 };
+            let budget = self.stride() * rng.range(0.6, 1.4) * if stage == 0 { 0.6 } else { 1.0 };
             let mut used = false;
             loop {
                 let seen = self.reach(&have);
@@ -731,7 +742,7 @@ impl<'c> Plan<'c> {
                     .is_some_and(|s| s.has(u32::from(k.index)))
             })
         };
-        let budget = left.max(STAGE * 0.15);
+        let budget = left.max(self.stride() * 0.15);
         let mut all = self.options(have, Purpose::Route, |a, b| {
             let (sa, sb) = (seen[a as usize], seen[b as usize]);
             sa != sb && self.size(if sa { b } else { a }) >= LEDGE
@@ -797,7 +808,7 @@ impl<'c> Plan<'c> {
             .filter(|(z, s)| !**s && z.tiles.len() >= LEDGE)
             .map(|(z, _)| z.tiles.len() as f64)
             .sum::<f64>()
-            / STAGE;
+            / self.stride();
         let mut weights = Vec::new();
         for (a, _, _) in self.content.abilities.iter() {
             let grants = |t: &Thing| t.item.as_ref().is_some_and(|i| i.grants.contains(&a));
@@ -807,7 +818,7 @@ impl<'c> Plan<'c> {
             }
             let mut with = have.to_vec();
             with.push(a);
-            let leak = (self.area_of(&self.reach(&with)) - now) / STAGE;
+            let leak = (self.area_of(&self.reach(&with)) - now) / self.stride();
             // What only it can open.
             let options = self.options(&with, Purpose::Route, |x, y| {
                 let (sx, sy) = (seen[x as usize], seen[y as usize]);
@@ -1108,6 +1119,7 @@ impl<'c> Plan<'c> {
         /// The way around has to be this much longer.
         const ROUND: u32 = 32;
         const OFTEN: f64 = 0.75;
+        let round = self.worth_it(ROUND);
         let have: Vec<Can> = self.keys.iter().map(|k| k.0).collect();
         let mut rng = self.rng.fork("bridges");
         // What stands between two zones already, first.
@@ -1131,7 +1143,7 @@ impl<'c> Plan<'c> {
             .copied()
             .filter(|p| even(*p) && seen[p.0 as usize] && seen[p.1 as usize])
             .collect();
-        for _ in 0..rng.poisson(self.area_of(&seen) / EACH) {
+        for _ in 0..rng.poisson(self.area_of(&seen) / EACH * f64::from(self.settings.roads)) {
             let far = self.walk_from(&have, true);
             let mut near: BTreeMap<(u32, u32), Vec<Room>> = BTreeMap::new();
             for pair in &rooms_here {
@@ -1142,7 +1154,7 @@ impl<'c> Plan<'c> {
                     let [a, b] = r.ends();
                     let d = of(a).abs_diff(of(b));
                     // What the walk did not get to, by a way that needs more than feet, has no number.
-                    (ROUND..20_000).contains(&d)
+                    (round..20_000).contains(&d)
                 };
                 let long: Vec<Room> = room.iter().filter(long).copied().collect();
                 if !long.is_empty() {
@@ -1361,7 +1373,7 @@ impl<'c> Plan<'c> {
         let have: Vec<Can> = self.keys.iter().map(|k| k.0).collect();
         let mut rng = self.rng.fork("shortcuts");
         let seen = self.reach(&have);
-        let chances = rng.poisson(self.area_of(&seen) / 2600.0);
+        let chances = rng.poisson(self.area_of(&seen) / 2600.0 * f64::from(self.settings.roads));
         for _ in 0..chances {
             let far = self.walk_from_start(&have);
             let of = |f: usize, p: Point| far[f][self.fields[f].area.index(p)];
@@ -1380,7 +1392,7 @@ impl<'c> Plan<'c> {
                     .filter(|d| *d < u32::MAX / 2)
                     .max()
                     .unwrap_or(0);
-                if most >= 90 {
+                if most >= self.worth_it(90) {
                     saves.insert(*pair, f64::from(most.min(400)));
                 }
             }
