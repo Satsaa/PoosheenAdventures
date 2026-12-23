@@ -96,7 +96,10 @@ impl Model {
                 )
             }
             Seen::LaidDown => {
-                let (x, z) = shares(wide, -top, o);
+                // Standing, what is deep hides some of its height behind its front. Lying, it shows all of it.
+                const DEEP: f32 = 0.1;
+                let wall = o.wall * (1.0 - DEEP);
+                let (x, z) = shares(wide, -top, &Opening { wall, ..*o });
                 // What is round stands out from the wall no farther than a door does.
                 let flat = x * 0.5;
                 let at = [0.0, 0.5 / size, PROUD / size];

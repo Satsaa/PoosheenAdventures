@@ -183,14 +183,21 @@ fn a_new_showdown_is_one_file() {
 #[test]
 fn doors_end_below_the_rim() {
     use content::ways::{Opening, REACH, Seen};
-    let mut many = 0;
+    let (mut many, mut wrong) = (0, Vec::new());
     for (_, name, t) in CONTENT.things.iter() {
         let bars = t.bars() && t.stands == Stands::Floor && t.size == (1, 1);
         if !bars && !t.is_way() {
             continue;
         }
         many += 1;
-        let wide = if bars { 1.0 } else { f32::from(t.size.0) + 0.6 };
+        // The mouths of caves are in cliffs, twice as high as the wall of a room.
+        let cliff = t.tags.iter().any(|t| t.0 == "cave-mouth");
+        let wall = if cliff { 2.0 } else { 1.0 };
+        let wide = if bars {
+            1.0
+        } else {
+            f32::from(t.size.0) + 0.6 + 1.5 * (wall - 1.0)
+        };
         let mut looks: Vec<(_, Seen)> = t.models.iter().map(|m| (m.0, Seen::Upright)).collect();
         if bars && t.aside.is_none() {
             looks.extend(t.models.iter().map(|m| (m.0, Seen::LaidDown)));
@@ -198,11 +205,7 @@ fn doors_end_below_the_rim() {
         looks.extend(t.aside.map(|m| (m, Seen::Lying)));
         for (r, view) in looks {
             for m in CONTENT.models[r].family() {
-                let o = Opening {
-                    wall: 1.0,
-                    wide,
-                    view,
-                };
+                let o = Opening { wall, wide, view };
                 // In a doorway it has no neighbours, and is drawn so before it is fitted.
                 let m = if m.joins() { m.joined(&[]) } else { m.clone() };
                 let set = m.set_in(art::measure_way(&m), &o);
@@ -222,18 +225,19 @@ fn doors_end_below_the_rim() {
                     }
                 };
                 // What is round or stands out a little from the wall is seen a bit higher.
-                assert!(
-                    (0.5..REACH + 0.1).contains(&high),
-                    "{name}, {view:?}, reaches {high} up its wall"
-                );
-                assert!(
-                    east - west < wide + 0.1,
-                    "{name}, {view:?}, is {} wide",
-                    east - west
-                );
+                let high = high / wall;
+                // Wind, steam and water in a doorway lie low.
+                let least = if t.solid || !bars { 0.5 } else { 0.0 };
+                if !(least..REACH + 0.1).contains(&high) || east - west > wide + 0.1 {
+                    wrong.push(format!(
+                        "{name}, {view:?}, reaches {high:.2} up its wall and is {:.2} wide",
+                        east - west
+                    ));
+                }
             }
         }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
     assert!(many > 20);
 }
 
