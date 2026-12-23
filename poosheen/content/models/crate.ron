@@ -1,33 +1,35 @@
-// A crate. Whatever is in it wants out.
+// A crate: wide or high, braced one way or crossed, with its lid shut, askew or gone.
 (
     front: 0.3,
+    kinds: 8,
+    dials: [("w", (0.29, 0.38)), ("h", (0.16, 0.27)), ("board", (0.13, 0.2))],
+    lets: [
+        ("side", "if(lot(0, 1) < 0.5, -1, 1)"),
+        ("open", "lot(0, 2) < 0.25"),
+        ("crossed", "lot(0, 3) < 0.4"),
+        ("plain", "(lot(0, 3) > 0.8)"),
+        ("askew", "(lot(0, 4) < 0.35) * side"),
+    ],
     skins: [
         (ramp: "wood-dark", grain: Some(Planks(0.17))),
         (ramp: "wood", shine: 0.1, polish: 0.2),
         (ramp: "wood", grain: Some(Planks(0.2))),
         (ramp: "soot"),
-        (ramp: "petal-white", glow: 1, bare: true),
+        (ramp: "straw"),
     ],
-    bones: [
-        (name: "crate", at: (0, 0, 0)),
-        (name: "lid", parent: Some("crate"), at: (0, 0, 0.52)),
-        (name: "eyes", parent: Some("crate"), at: (0, 0.27, 0.505)),
-    ],
+    dyes: [(0, ["wood-dark", "wood", "timber"]), (2, ["wood", "timber", "wood-dark"])],
+    turn: (0, 0, "roll(-9, 9, 5)"),
     parts: [
-        (bone: "crate", skin: 0, shape: Box((0.36, 0.27, 0.24), 0.01), at: (0, 0, 0.25)),
-        (bone: "crate", skin: 3, shape: Box((0.35, 0.26, 0.03), 0), at: (0, 0, 0.5)),
-        (bone: "crate", skin: 1, shape: Box((0.4, 0.31, 0.045), 0.01), at: (0, 0, 0.045)),
-        (bone: "crate", skin: 1, shape: Box((0.055, 0.055, 0.22), 0.01), at: (0.35, 0.26, 0.26), mirror: true),
-        (bone: "crate", skin: 1, shape: Limb(to: (0.5, 0, 0.32), from_r: 0.04, to_r: 0.04), at: (-0.25, 0.265, 0.1)),
-        (bone: "lid", skin: 2, shape: Box((0.4, 0.31, 0.035), 0.01), at: (0, 0, 0.03)),
-        (bone: "lid", skin: 1, shape: Box((0.05, 0.31, 0.02), 0.01), at: (0.31, 0, 0.075), mirror: true),
-        (bone: "eyes", skin: 4, shape: Drum(r: 0.034, half: 0.015, round: 0), at: (0.075, 0, 0), turn: (90, 0, 0), mirror: true),
+        (skin: 0, shape: Box(("w", 0.27, "h"), 0.01), at: (0, 0, "h + 0.01")),
+        (skin: 1, shape: Box(("w + 0.04", 0.31, 0.045), 0.01), at: (0, 0, 0.045)),
+        (skin: 1, shape: Box((0.05, 0.05, "h - 0.02"), 0.01), at: ("w - 0.01", 0.26, "h + 0.02"), mirror: true),
+        (skin: 1, when: "1 - plain", shape: Limb(to: ("side * 1.45 * w", 0, "h * 1.25"), from_r: 0.036, to_r: 0.036), at: ("-side * 0.72 * w", 0.265, "h * 0.4")),
+        (skin: 1, when: "crossed", shape: Limb(to: ("-side * 1.45 * w", 0, "h * 1.25"), from_r: 0.034, to_r: 0.034), at: ("side * 0.72 * w", 0.262, "h * 0.4")),
+        // Without a lid one sees the straw.
+        (skin: 3, when: "open", shape: Box(("w - 0.05", 0.22, 0.1), 0), at: (0, 0, "2 * h"), join: Cut),
+        (skin: 4, when: "open", times: 4, shape: Limb(to: ("roll(-0.12, 0.12, 6)", 0.02, 0.07), from_r: 0.03, to_r: 0.012), at: ("w * (i - 2.5) * 0.42", "roll(-0.12, 0.1, 7)", "2 * h - 0.05")),
+        (skin: 2, when: "1 - open", shape: Box(("w + 0.04", 0.31, 0.035), 0.01), at: ("0.05 * askew", 0, "2 * h + 0.04 + 0.02 * abs(askew)"), turn: (0, "4 * askew", "9 * askew")),
+        (skin: 1, when: "(1 - open) * (1 - abs(askew))", shape: Box((0.045, 0.31, 0.02), 0.01), at: ("w * 0.8", 0, "2 * h + 0.085"), mirror: true),
     ],
-    clips: {
-        "idle": (seconds: 3.2, frames: 16, tracks: [
-            (bone: "lid", of: Move, keys: [(0.45, (0, 0, 0)), (0.52, (0, 0, 0.1)), (0.75, (0, 0, 0.1)), (0.82, (0, 0, 0)), (0.88, (0, 0, 0.03)), (0.94, (0, 0, 0))]),
-            (bone: "eyes", of: Move, keys: [(0.45, (0, -0.1, -0.06)), (0.52, (0, 0, 0.035)), (0.6, (-0.06, 0, 0.035)), (0.66, (0.06, 0, 0.035)), (0.75, (0.06, 0, 0.035)), (0.8, (0, -0.1, -0.06))]),
-        ]),
-    },
     views: 1,
 )

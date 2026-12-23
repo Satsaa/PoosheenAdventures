@@ -29,6 +29,7 @@ mod rig;
 mod scene;
 mod shade;
 mod sky;
+mod shore;
 mod things;
 mod viewer;
 mod worlds;

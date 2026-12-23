@@ -4,6 +4,7 @@ use crate::atlas::{Atlas, Key, Place};
 use crate::bins::{BIN, Bins};
 use crate::frame::{Dot, DotShape, Fetch, Frame, MAX_SWAPS, Overlay, Piece, Pose, Sprite, Supply};
 use crate::shade::{self, Shades};
+use crate::shore;
 use art::Palette;
 use bytemuck::{Pod, Zeroable};
 use core_::Point;
@@ -74,6 +75,7 @@ struct LightData {
     shade: [f32; 4],
     veil: [f32; 4],
     veil_colors: [[f32; 4]; 3],
+    sea: [f32; 4],
 }
 
 #[repr(C)]
@@ -180,6 +182,9 @@ pub struct Renderer {
     gloom: wgpu::Texture,
     /// The ground it belongs to.
     gloom_of: Option<u64>,
+    shore: wgpu::Texture,
+    /// The ground it belongs to, and whether that has any liquid.
+    shore_of: Option<(u64, bool)>,
     list: wgpu::Texture,
     overlay: wgpu::Texture,
     targets: Option<Targets>,
@@ -429,6 +434,7 @@ impl Renderer {
                 source: &[
                     shader("light.wgsl", include_str!("light.wgsl")),
                     shader("sky.wgsl", include_str!("sky.wgsl")),
+                    shader("water.wgsl", include_str!("water.wgsl")),
                 ]
                 .concat(),
                 buffers: &[],
@@ -540,6 +546,8 @@ impl Renderer {
             shades_known: Shades::default(),
             gloom: data_texture(&device, "gloom", (1, 1), F::R8Unorm),
             gloom_of: None,
+            shore: data_texture(&device, "shore", (1, 1), F::Rgba8Uint),
+            shore_of: None,
             list: data_texture(&device, "list", (LIST_WIDTH, 8), F::R32Uint),
             overlay: data_texture(&device, "overlay", (1, 1), F::Rgba8Unorm),
             atlas,
@@ -721,6 +729,36 @@ impl Renderer {
             .map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8)
             .collect();
         write_rows(&self.queue, &self.gloom, &bytes, size.0, 1);
+        self.groups = None;
+    }
+
+    /// How deep the water is.
+    fn shore(&mut self, supply: &dyn Supply) {
+        if self.shore_of.is_some_and(|s| s.0 == supply.land()) {
+            return;
+        }
+        let shore = supply.shore();
+        self.shore_of = Some((supply.land(), shore.is_some()));
+        let Some(shore) = shore else { return };
+        let most = self.device.limits().max_texture_dimension_2d;
+        let across = shore.across.max(1);
+        let down = (shore.points.len() as u32 / across).clamp(1, most);
+        let size = (across.min(most), down);
+        self.shore = data_texture(&self.device, "shore", size, wgpu::TextureFormat::Rgba8Uint);
+        let points: Vec<[u8; 4]> = shore
+            .points
+            .chunks_exact(across as usize)
+            .take(down as usize)
+            .flat_map(|row| &row[..size.0 as usize])
+            .copied()
+            .collect();
+        write_rows(
+            &self.queue,
+            &self.shore,
+            bytemuck::cast_slice(&points),
+            size.0,
+            4,
+        );
         self.groups = None;
     }
 
@@ -1157,6 +1195,16 @@ impl Renderer {
                 shade: and(l.shade.0, l.shade.1),
                 veil: [l.veil.power, l.veil.apart, l.veil.wanders, l.kindles],
                 veil_colors: l.veil.colors.map(|c| and(c, 0.0)),
+                sea: [
+                    if self.shore_of.is_some_and(|s| s.1) {
+                        (frame.supply.px() / shore::POINTS) as f32
+                    } else {
+                        0.0
+                    },
+                    0.0,
+                    0.0,
+                    0.0,
+                ],
             }),
         );
         self.show_uniform(frame.zoom.max(1), frame.overlay);
@@ -1229,6 +1277,7 @@ impl Renderer {
                     &tex(&self.list),
                     &tex(&self.shades),
                     &tex(&self.gloom),
+                    &tex(&self.shore),
                 ],
             ),
             dots: bind(&self.dots, &self.view_data, &[]),
@@ -1267,6 +1316,7 @@ impl Renderer {
         self.targets(size);
         self.palette(frame.supply);
         self.gloom(frame.supply);
+        self.shore(frame.supply);
         self.overlay(frame.overlay);
         let mut waiting = 0;
         self.highest = i32::MIN;

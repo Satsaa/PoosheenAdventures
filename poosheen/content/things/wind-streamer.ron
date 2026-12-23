@@ -1,7 +1,7 @@
 (
     name: "Wind streamer",
     about: "It points where the wind goes, and the wind goes where it points.",
-    tags: ["sky"],
+    tags: ["sky", "windblown"],
     models: [("wind-streamer", 1)],
     solid: true,
 )

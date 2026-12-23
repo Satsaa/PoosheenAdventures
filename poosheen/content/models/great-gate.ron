@@ -42,7 +42,6 @@
     clips: {"idle": (seconds: 1.2, frames: 8, tracks: [
         (bone: "fire", of: Swell, waves: [(amount: (0.1, 0, 0.35), turns: 2)]),
         (bone: "fire-2", of: Swell, waves: [(amount: (0.1, 0, 0.35), turns: 2, phase: 0.4)]),
-        (bone: "ivy", of: Turn, waves: [(amount: (0, 8, 0))]),
     ])},
     views: 1,
 )

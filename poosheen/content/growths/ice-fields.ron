@@ -1,0 +1,9 @@
+(
+    about: "Ice that has broken and gone on.",
+    at: [],
+    only: ["cold"],
+    never: ["trees", "heath"],
+    thick: 0.22,
+    stands: (0.07, 5),
+    of: [("ice-shards", 5), ("snowdrift", 3), ("ice-spire", 0.4)],
+)

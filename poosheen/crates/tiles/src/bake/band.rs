@@ -16,7 +16,12 @@ const PERIOD: [f32; 2] = [GROUND_PERIOD as f32; 2];
 
 pub const fn frames(style: Style) -> u8 {
     match style {
-        Style::Grow { .. } | Style::Crest(_) | Style::Border(_) | Style::Foot { .. } => 1,
+        Style::Grow { .. }
+        | Style::Crest { .. }
+        | Style::Border(_)
+        | Style::Foot { .. }
+        | Style::Brow { .. }
+        | Style::Climb { .. } => 1,
         _ => FLOW_FRAMES,
     }
 }
@@ -178,11 +183,40 @@ impl Stock {
             };
             Some(texel(&ink, &FLAT, 0.0, self.material(material)))
         };
+        // Toward a stair or a door it all comes to rest.
+        let loose = |t: f32| {
+            let near = |quiet: bool, t: f32| {
+                if quiet {
+                    (t / p * 2.0 - 0.3).clamp(0.0, 1.0)
+                } else {
+                    1.0
+                }
+            };
+            near(b.quiet.0, t) * near(b.quiet.1, edge.long - t)
+        };
+        let keeps = |x: f32, y: f32| {
+            let t = at.t + ((x - at.at[0]) * edge.way[0] + (y - at.at[1]) * edge.way[1]) * p;
+            loose(t) > 0.6
+        };
         match b.style {
             Style::Grow { over, under } => self
                 .grown(over, b, edge, at, spot())
                 .or_else(|| self.verge(under, self.material(over).ragged, at, &spot())),
-            Style::Crest(material) => self.grown(material, b, edge, at, spot()),
+            Style::Climb { over, rock } => {
+                let d = self.creep(over, rock, at.at) * loose(at.t);
+                if d < 1.0 {
+                    return None;
+                }
+                let mut t = self.grown_to(d, over, at, spot())?;
+                // The rock it covers is baked as low as the ground, see `rock_wall`.
+                t.height = 1;
+                Some(t)
+            }
+            Style::Crest { over, rock } if rock != PLAIN => {
+                let d = self.lip(over, rock, at.at) * loose(at.t);
+                self.grown_to(d, over, at, spot())
+            }
+            Style::Crest { over, .. } => self.grown(over, b, edge, at, spot()),
             Style::Border(material) => {
                 let d = self.growth(material, b, edge, at.t);
                 if at.s <= d {
@@ -201,7 +235,7 @@ impl Stock {
                     None
                 }
             }
-            Style::Shoal { liquid, depth } => {
+            Style::Shoal(liquid) => {
                 let around = |size, s| noise(at.at[0], at.at[1], size, PERIOD, s);
                 let swell = libm::sinf(TAU * (at.time + around(1.0, 7))) * 0.03 * p;
                 let wander = (around(0.33, seed(liquid)) - 0.5) * 0.2 * p;
@@ -209,7 +243,7 @@ impl Stock {
                 if at.s > d {
                     return None;
                 }
-                let ink = self.liquid_ink(liquid, depth, &spot());
+                let ink = self.liquid_ink(liquid, &spot());
                 Some(texel(&ink, &FLAT, 0.0, self.material(liquid)))
             }
             Style::Shore { land, liquid } => {
@@ -237,7 +271,8 @@ impl Stock {
                 }
                 self.foam_line(liquid, s - bank, at)
             }
-            Style::Foot { rock, deep } => self.foot(rock, deep, edge, at),
+            Style::Foot { rock, deep } => self.foot(rock, deep, edge, at, false, keeps),
+            Style::Brow { rock, deep } => self.foot(rock, deep, edge, at, true, keeps),
             Style::Wash(liquid) => self.foam_line(liquid, at.s, at),
             Style::Froth(liquid) => self.froth(liquid, at),
             Style::Mist(liquid) => self.mist(liquid, at),
@@ -256,7 +291,7 @@ impl Stock {
                 let d =
                     p * (0.13 + 0.09 * lobe(0.5, sway) + 0.05 * lobe(0.31, 0.2 - sway) + 0.05 * n);
                 if at.s <= d - p * 0.08 {
-                    let ink = self.liquid_ink(liquid, 1, &spot());
+                    let ink = self.liquid_ink(liquid, &spot());
                     let ink = Ink {
                         step: ink.step + if at.s > d * 0.45 { 1.0 } else { 0.0 },
                         ..ink
@@ -310,7 +345,16 @@ impl Stock {
     }
 
     /// The stones of a wall that stand out farther than its foot, and the dark they stand in.
-    fn foot(&self, rock: u16, deep: u8, edge: &Line, at: &At) -> Option<Texel> {
+    /// The same above it, where they stand out of the ground at its top. `keeps` says where stones may lie.
+    fn foot(
+        &self,
+        rock: u16,
+        deep: u8,
+        edge: &Line,
+        at: &At,
+        above: bool,
+        keeps: impl Fn(f32, f32) -> bool,
+    ) -> Option<Texel> {
         let p = self.px as f32;
         let out = [-edge.way[1], edge.way[0]];
         let way = out.map(|v| if v.abs() < 0.1 { 0 } else { v.signum() as i32 });
@@ -320,7 +364,12 @@ impl Stock {
         } else {
             1.0
         };
-        self.rock_foot(rock, f32::from(deep), way, at.at, at.s * slant / p)
+        let far = at.s * slant / p;
+        if above {
+            self.rock_brow(rock, f32::from(deep), way.map(|v| -v), at.at, far, keeps)
+        } else {
+            self.rock_foot(rock, f32::from(deep), way, at.at, far, keeps)
+        }
     }
 
     /// What a way has along its edge. Grass that wanders over it hides some.
@@ -384,9 +433,12 @@ impl Stock {
     }
 
     fn grown(&self, material: u16, b: &Band, edge: &Line, at: &At, spot: Spot) -> Option<Texel> {
-        let d = self.growth(material, b, edge, at.t);
+        self.grown_to(self.growth(material, b, edge, at.t), material, at, spot)
+    }
+
+    fn grown_to(&self, d: f32, material: u16, at: &At, spot: Spot) -> Option<Texel> {
         let m = self.material(material);
-        if at.s > d + 1.0 || (m.ragged <= 0.0 && at.s > 1.0) {
+        if at.s > d + 1.0 || (d <= 0.0 && at.s > 1.0) {
             return None;
         }
         if at.s > d {

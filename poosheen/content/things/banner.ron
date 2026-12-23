@@ -1,7 +1,7 @@
 (
     name: "Banner",
     about: "The colors have faded, but it still knows whose side it is on.",
-    tags: ["town"],
+    tags: ["town", "windblown"],
     models: [("banner", 1)],
     solid: true,
 )

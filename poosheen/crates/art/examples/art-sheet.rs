@@ -2,7 +2,8 @@
 //!
 //! `art-sheet [folder] [--px 32] [--times 3] [--only a,b] [--form fat] [--wear lantern@hand,...] [--dye mint=rose] [--day] [--clips]`
 //! and `--joins` for a field of what links to its neighbours (with `--only` of anything, `--wet` on water), `--states` for each state beside the idle, at both
-//! sizes, `--signs 2,0,1` for the signs shown
+//! sizes, `--signs 2,0,1` for the signs shown, `--family` for all that one file makes, a row each, and `--home forest`
+//! for how they look in a country
 //!
 //! Without `--clips`: everything at rest, at dusk on dark ground and by lamplight in the dark, at both sizes. With
 //! `--day` on bright grass instead of the first.
@@ -39,6 +40,8 @@ struct Args {
     day: bool,
     wet: bool,
     clips: bool,
+    family: bool,
+    home: Option<String>,
 }
 
 fn args() -> Args {
@@ -56,6 +59,8 @@ fn args() -> Args {
         day: false,
         wet: false,
         clips: false,
+        family: false,
+        home: None,
     };
     let mut words = std::env::args().skip(1);
     while let Some(w) = words.next() {
@@ -81,6 +86,8 @@ fn args() -> Args {
             "--joins" => a.joins = true,
             "--day" => a.day = true,
             "--clips" => a.clips = true,
+            "--family" => a.family = true,
+            "--home" => a.home = Some(next()),
             _ => a.out = w.into(),
         }
     }
@@ -278,11 +285,18 @@ fn main() {
         .models
         .iter()
         .filter(|(_, n, _)| a.only.is_empty() || a.only.iter().any(|o| o == n))
-        .map(|(_, n, m)| {
+        .flat_map(|(_, n, m)| {
+            let many = if a.family { usize::MAX } else { 1 };
+            m.family().take(many).map(move |m| (n, m))
+        })
+        .map(|(n, m)| {
             let formed = a.form.as_ref().and_then(|f| m.formed(f));
             let mut m = formed.unwrap_or_else(|| m.clone());
             for (item, bone) in &a.wear {
                 m = m.wearing(bone, find(&content.models, item).1);
+            }
+            if let Some(home) = &a.home {
+                m = m.at_home(&find(&content.biomes, home).1.dyes);
             }
             if let Some((from, to)) = &a.dye {
                 m = m.dyed(find(&content.ramps, from).0, find(&content.ramps, to).0);
@@ -363,7 +377,12 @@ fn main() {
         }
         for hour in [first, Hour::Night] {
             let mut shelf = Shelf::new(i32::from(px) * 17);
-            for (_, m) in &models {
+            let mut last = "";
+            for (name, m) in &models {
+                if a.family && *name != last && !last.is_empty() {
+                    shelf.wrap();
+                }
+                last = name;
                 shelf.add(Baker::new(m, px).bake("idle", 0, Dir8::S));
             }
             let c = shelf.draw(&palette, hour, px);

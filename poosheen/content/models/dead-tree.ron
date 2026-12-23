@@ -1,34 +1,39 @@
-// A bare tree that creaks, one last leaf on it.
+// A bare tree that creaks. It forks where it was hurt. On some, one last leaf.
 (
     front: 0.6,
+    kinds: 8,
+    dials: [("tall", (0.62, 1.2)), ("lean", (-1, 1)), ("broken", (0, 1)), ("wide", (0.8, 1.25))],
+    lets: [
+        ("top", "0.62 * tall + 0.08"),
+        ("thick", "0.11 + 0.07 * tall"),
+        ("n", "3 + floor(lot(0, 1) * 2.4)"),
+        ("spread", "0.2 + 0.1 * tall"),
+    ],
     skins: [
         (ramp: "dry-bark", grain: Some(Wood(0.06))),
         (ramp: "clay"),
         (ramp: "soot"),
     ],
     bones: [
-        (name: "trunk", at: (0, 0, 0.7)),
-        (name: "left", parent: Some("trunk"), at: (-0.02, 0, 0)),
-        (name: "right", parent: Some("trunk"), at: (0.04, 0, 0.14)),
-        (name: "leaf", parent: Some("right"), at: (0.48, 0.02, 0.36)),
+        // Boughs from left to right, the middle ones steeper.
+        (name: "b{i}", times: "n", at: ("0.1 * lean + 0.045 * (i - (n + 1) / 2)", 0, "top * roll(0.78, 1, 1)"), turn: (0, "(i - (n + 1) / 2) * 34 * wide + roll(-13, 13, 2)", 0)),
+        (name: "leaf", parent: Some("b1"), at: (0, 0.02, "0.62 * tall"), when: "lot(0, 3) < 0.5"),
     ],
     parts: [
-        (skin: 0, shape: Limb(to: (0.03, 0, 0.66), from_r: 0.18, to_r: 0.12), at: (0, 0, 0.12)),
-        (skin: 0, shape: Limb(to: (0.17, 0.12, -0.05), from_r: 0.1, to_r: 0.04), at: (0.1, 0.05, 0.1), mirror: true, join: Soft(0.08)),
-        (bone: "left", skin: 0, shape: Limb(to: (-0.3, 0, 0.34), from_r: 0.1, to_r: 0.065), join: Soft(0.06)),
-        (bone: "left", skin: 0, shape: Limb(to: (-0.08, 0, 0.34), from_r: 0.062, to_r: 0.02), at: (-0.3, 0, 0.34), join: Soft(0.03)),
-        (bone: "left", skin: 0, shape: Limb(to: (-0.26, 0, 0.08), from_r: 0.05, to_r: 0.02), at: (-0.24, 0, 0.26), join: Soft(0.03)),
-        (bone: "right", skin: 0, shape: Limb(to: (0.26, 0, 0.28), from_r: 0.095, to_r: 0.055), join: Soft(0.06)),
-        (bone: "right", skin: 0, shape: Limb(to: (0.02, 0, 0.4), from_r: 0.05, to_r: 0.018), at: (0.24, 0, 0.26), join: Soft(0.03)),
-        (bone: "right", skin: 0, shape: Limb(to: (0.26, 0, 0.1), from_r: 0.05, to_r: 0.018), at: (0.24, 0, 0.26), join: Soft(0.03)),
-        (bone: "right", skin: 0, shape: Limb(to: (-0.08, 0, 0.52), from_r: 0.07, to_r: 0.018), at: (0.02, 0, 0.02), join: Soft(0.04)),
+        (skin: 0, shape: Limb(to: ("0.05 * lean + 0.05", 0, "top * 0.5"), from_r: "thick", to_r: "thick * 0.8"), at: (0, 0, 0.1)),
+        (skin: 0, shape: Limb(to: ("0.05 * lean - 0.05", 0, "top * 0.45"), from_r: "thick * 0.8", to_r: "thick * 0.62"), at: ("0.05 * lean + 0.05", 0, "0.1 + top * 0.5"), join: Soft(0.03)),
+        // Roots that hold on to the ground.
+        (skin: 0, times: 4, shape: Limb(to: ("spread * cos(i * 82 + roll(-22, 22, 21))", "spread * 0.5 * sin(i * 82 + roll(-22, 22, 21))", -0.12), from_r: "thick * 0.62", to_r: 0.035), at: ("thick * 0.5 * cos(i * 82)", "thick * 0.3 * sin(i * 82)", 0.17), join: Soft(0.06)),
+        (bone: "b{i}", times: "n", skin: 0, shape: Limb(to: ("roll(-0.06, 0.06, 4)", 0, "tall * 0.36"), from_r: "thick * 0.55", to_r: "thick * 0.36"), join: Soft(0.05)),
+        // Snapped off here, or gone on to a point.
+        (bone: "b{i}", times: "n", skin: 0, when: "roll(0, 1, 5) > broken * 0.6", shape: Limb(to: ("roll(-0.16, 0.16, 6)", 0, "tall * roll(0.26, 0.44, 7)"), from_r: "thick * 0.35", to_r: 0.014), at: ("roll(-0.06, 0.06, 4)", 0, "tall * 0.36"), join: Soft(0.03)),
+        (bone: "b{i}", times: "n", skin: 0, when: "roll(0, 1, 8) < 0.75", shape: Limb(to: ("if(roll(0, 1, 9) < 0.5, -1, 1) * roll(0.13, 0.24, 10)", 0, "roll(0.04, 0.2, 11)"), from_r: "thick * 0.28", to_r: 0.014), at: (0, 0, "tall * roll(0.18, 0.34, 12)"), join: Soft(0.03)),
         (bone: "leaf", skin: 1, shape: Egg((0.05, 0.03, 0.085)), at: (0, 0, -0.08)),
     ],
-    marks: [(skin: 2, shape: Egg((0.07, 0.1, 0.09)), at: (0, 0.14, 0.46))],
+    marks: [(skin: 2, when: "lot(0, 13) < 0.5", shape: Egg((0.06, 0.12, 0.085)), at: ("0.05 * lean + 0.03", 0.14, "top * 0.6"))],
     clips: {
         "idle": (seconds: 2.8, frames: 8, tracks: [
-            (bone: "left", of: Turn, waves: [(amount: (0, 2.2, 0))]),
-            (bone: "right", of: Turn, waves: [(amount: (0, 2.2, 0), phase: -0.15)]),
+            (bone: "b{i}", times: "n", of: Turn, waves: [(amount: (0, 2.2, 0), phase: "-0.08 * i")]),
             (bone: "leaf", of: Turn, waves: [(amount: (0, 35, 0), turns: 2)]),
         ]),
     },

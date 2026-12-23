@@ -1,0 +1,12 @@
+(
+    name: "Birch",
+    about: "The marks on its bark are eyes only from some sides.",
+    tags: ["plant", "tree", "leafy"],
+    models: [("birch", 1)],
+    strays: 0.2,
+    solid: true,
+    habitat: Some((warm: (0.05, 0.62), never: ["cold", "sand", "dry"])),
+    company: [
+        (of: [("fern", 2), ("tussock", 2), ("leaf-heap", 1), ("mushroom", 1), ("birch", 1.2)], many: 1.0, within: 2),
+    ],
+)

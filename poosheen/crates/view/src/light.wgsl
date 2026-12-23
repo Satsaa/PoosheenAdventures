@@ -16,6 +16,7 @@ struct Light {
     // Bands of light, see sky.wgsl: power, tiles apart, tiles a second. Last how much more what shines spills over.
     veil: vec4<f32>,
     veil_colors: array<vec4<f32>, 3>,
+    sea: vec4<f32>,       // pixels between the points of the shore, or 0
 };
 @group(0) @binding(0) var<uniform> l: Light;
 @group(0) @binding(1) var paint: texture_2d<f32>;
@@ -209,11 +210,14 @@ fn stepped(v: f32, off: f32) -> f32 {
 
 // Surfaces, as `tiles::Surface` numbers them.
 const WATER = 9;
+const MELT = 10;
 const EDGE = 12;
 const DRY = 13;
 const DAMP = 14;
 const WET = 15;
 const OUTSIDE = 16;
+const SPAN = 17;
+const MIRE = 18;
 fn surface(p: vec2<i32>) -> i32 {
     if !inside(p) {
         return 0;
@@ -222,7 +226,7 @@ fn surface(p: vec2<i32>) -> i32 {
 }
 
 fn is_water(s: i32) -> bool {
-    return s >= WATER && s < EDGE;
+    return s == WATER || s == MIRE;
 }
 
 const DIAG = 0.7071;
@@ -251,65 +255,6 @@ fn round_corner(p: vec2<i32>, z: i32, face: i32) -> vec2<f32> {
         return vec2<f32>(0.0);
     }
     return sum / many - heading(face);
-}
-
-// How far north of a pixel of a level surface something stands on it, up to `most`, or 0.
-fn stands_behind(p: vec2<i32>, z: i32, most: i32) -> i32 {
-    for (var i = 1; i <= most; i++) {
-        let q = p - vec2<i32>(0, i);
-        if !inside(q) {
-            return 0;
-        }
-        let k = kind(q);
-        let s = k & 31;
-        if (k & 32) != 0 || (s == 0 && k != 0) || (s >= 1 && s <= 8) {
-            return select(0, i, abs(height(q) - z) < 5);
-        }
-    }
-    return 0;
-}
-
-// Whether something stands on water close by: 0 far, 1 at the bright line around it, 2 right at it.
-fn coast(p: vec2<i32>, z: i32, wide: f32) -> i32 {
-    var best = 9.0;
-    for (var y = -4; y <= 4; y++) {
-        for (var x = -4; x <= 4; x++) {
-            // Seen slantwise, a ring is an oval.
-            let far = length(vec2<f32>(f32(x), f32(y) * 1.3));
-            let q = p + vec2<i32>(x, y);
-            if far >= best || !inside(q) {
-                continue;
-            }
-            let k = kind(q);
-            if k != 0 && ((k & 32) != 0 || (k & 31) == 0) && abs(height(q) - z) < 4 {
-                best = far;
-            }
-        }
-    }
-    return select(select(0, 1, best <= wide + 1.0), 2, best <= wide);
-}
-
-// Rings where drops fall: how bright, by a pixel of the world and the time.
-fn drops(world: vec2<i32>, hard: f32) -> f32 {
-    let cell = vec2<i32>(18, 12);
-    var most = 0.0;
-    for (var i = 0; i < 2; i++) {
-        let at = world + i * vec2<i32>(9, 6);
-        let c = vec2<i32>(floor(vec2<f32>(at) / vec2<f32>(cell)));
-        let own = speck(c + i * 57);
-        let t = l.air.w * 1.3 + own * 7.0;
-        let turn = i32(floor(t));
-        if speck(c * 3 + vec2<i32>(turn, i)) > hard {
-            continue;
-        }
-        let mid = vec2<f32>(c * cell) + vec2<f32>(5.0 + 8.0 * speck(c + turn), 4.0 + 4.0 * speck(c - turn));
-        let d = (vec2<f32>(at) + 0.5 - mid) * vec2<f32>(1.0, 1.6);
-        let r = fract(t) * 6.0;
-        if abs(length(d) - r) < 0.6 {
-            most = max(most, 1.0 - fract(t));
-        }
-    }
-    return most;
 }
 
 // Whether a thing ends here toward the light from behind: beside or above it is something far lower.
@@ -383,23 +328,26 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     // Rain and snow, on what lies under the open sky.
     var pool = false;
     var brim = false;
+    // Ground about a puddle is wet enough to mirror a little.
+    var damp = 0.0;
     var snowed = 0.0;
     if filled && l.hue.w > 0.0 && l.soil.x + l.soil.y > 0.0 {
         let at = vec2<f32>(world);
-        if what >= DAMP {
+        if what == DAMP || what == WET {
             // The same hollows fill first and dry last.
             let hollow = billow(at / vec2<f32>(26.0, 17.0) + 71.0) * 0.75 + billow(at / vec2<f32>(8.0, 6.0)) * 0.25;
-            let deep_in = hollow - 1.0 + l.soil.x * select(0.40, 0.56, what == WET);
+            let deep_in = hollow - 1.0 + l.soil.x * select(0.58, 0.72, what == WET);
             pool = deep_in > 0.0;
             brim = deep_in < 0.018;
+            damp = smoothstep(-0.14, 0.0, deep_in) * smoothstep(0.1, 0.5, l.soil.x);
         }
-        if l.soil.y > 0.0 && (what < WATER || what > EDGE) {
+        if l.soil.y > 0.0 && (what < WATER || what > EDGE) && what != MIRE {
             let drift = billow(at / vec2<f32>(19.0, 14.0) + 23.0) * 0.6 + billow(at / 5.0) * 0.4;
-            let open = select(smoothstep(0.45, 0.8, n.z), 1.0, what >= DRY);
+            let open = select(smoothstep(0.45, 0.8, n.z), 1.0, what >= DRY && what != SPAN);
             snowed = step(1.0 - l.soil.y * 0.85 * open, drift + select(0.0, 0.12, thing));
         }
     }
-    let mirrors = is_water(what) || pool;
+    let mirrors = is_water(what) || damp > 0.0;
     if pool {
         n = vec3<f32>(0.0, 0.0, 1.0);
     }
@@ -437,6 +385,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     var fire = 0.0;
     var fire_tint = vec3<f32>(0.0);
     var fog = 0.0;
+    var shimmer = vec3<f32>(0.0);
     if l.on.x != 0 {
         let bin = p / 32;
         let head = textureLoad(heads, bin, 0).x;
@@ -477,6 +426,9 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             }
             if far >= spot.w {
                 continue;
+            }
+            if mirrors {
+                shimmer += what.xyz * power * free * flame_in_water(vec2<f32>(world), z, spot);
             }
             // Falls off fast at first and runs out gently.
             let left = 1.0 - far / spot.w;
@@ -552,8 +504,15 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     }
     if filled {
         let ramp = i32(a.x * 255.0 + 0.5) + i32(a.y * 255.0 + 0.5) * 256;
-        let own = a.z * 6.0;
+        var own = a.z * 6.0;
         var lift = 0.0;
+        // What floats on a liquid is not of it, and neither shines nor glows.
+        let runs = (is_water(what) || what == MELT) && shine + glow > 0.0;
+        var sea = Depth(0.0, 9.0, -1, 0.0);
+        if runs {
+            sea = depth_at(world, ramp);
+            own -= sunk_steps(sea, what);
+        }
         if (k & 64) == 0 {
             let ink = textureLoad(palette, vec2<i32>(7, ramp), 0).xyz;
             let soft = clamp(light - 0.7, 0.0, 0.5) * 0.35;
@@ -587,6 +546,9 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
                 }
             }
             color = in_ramp(own + step, ramp);
+            if runs {
+                color = in_sea(own + step, ramp, sea);
+            }
             if shaded && !rim {
                 color *= mix(vec3<f32>(0.90, 0.84, 1.04), vec3<f32>(0.66, 0.54, 0.92), deep);
             }
@@ -598,10 +560,12 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
         if pool {
             // The sky lies in it, in still patches, within a dark brim.
             let glint = billow(vec2<f32>(world) / vec2<f32>(15.0, 4.0) + vec2<f32>(l.air.w * 0.25, 5.0));
-            let sky = vec3<f32>(0.42, 0.54, 0.76) * (0.75 + 0.25 * floor(glint * 3.2));
-            color = select(sky, in_ramp(1.0, ramp), brim);
-            color = stained(color, tint, l.air.z * still, l.hue.x * still);
-        } else if l.soil.x > 0.0 && what >= DRY {
+            let sky = vec3<f32>(0.44, 0.53, 0.68) * (0.75 + 0.25 * floor(glint * 3.2));
+            // Through it one sees the ground, dark with wet.
+            let above = stained(sky, tint, l.air.z * still, l.hue.x * still);
+            let bottom = stained(in_ramp(max(own - 1.0, 0.0), ramp), tint, l.air.z * still, l.hue.x * still) * 0.8;
+            color = mix(bottom, above, select(0.8, 0.0, brim));
+        } else if l.soil.x > 0.0 && what >= DRY && what != MIRE {
             // Wet ground is darker and deeper in color.
             let wet = mix(vec3<f32>(dot(color, GRAY)), color, 1.25) * 0.72;
             color = mix(color, max(wet, vec3<f32>(0.0)), l.soil.x);
@@ -611,38 +575,15 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             color = stained(color, tint, l.air.z * still, l.hue.x * still);
         }
         if mirrors && snowed == 0.0 {
-            // What stands in water goes on below its line and is lost with the depth.
-            let most = i32(l.soil.w * 0.8);
-            let foot = stands_behind(p, z, most);
-            if foot > 0 {
-                let sway = i32(round(sin(f32(world.y) * 0.9 + l.air.w * 2.2) * (0.4 + f32(foot) * 0.05)));
-                let q = clamp(p - vec2<i32>(sway, foot * 2 - 1), vec2<i32>(0), l.size - 1);
-                let there = textureLoad(paint, q, 0);
-                let lit_there = kind(q);
-                if lit_there != 0 && !is_water(lit_there & 31) && (lit_there & 31) < DRY {
-                    let r2 = i32(there.x * 255.0 + 0.5) + i32(there.y * 255.0 + 0.5) * 256;
-                    let gone = f32(foot) / f32(most);
-                    let much = floor((1.0 - gone) * 4.0 + 0.99) / 4.0 * select(0.65, 0.45, pool);
-                    let own_there = in_ramp(max(there.z * 6.0 - 1.0, 0.0), r2);
-                    color = mix(color, own_there * mix(vec3<f32>(0.8), color * 1.6, 0.4), much);
-                }
+            color = watered(color, p, z, world, tint, still, ramp, own, sea, !is_water(what), select(max(damp * 0.4, f32(pool)), 1.0, is_water(what)));
+            if shimmer.x + shimmer.y + shimmer.z > 0.0 {
+                let share = select(damp * 0.5, 1.0, is_water(what) || pool);
+                let seen = floor(min(shimmer, vec3<f32>(1.0)) * 4.0 + 0.5) / 4.0 * share;
+                color += seen * (vec3<f32>(1.0) - color) * 0.75;
+                shines = max(shines, seen * 0.35);
             }
-            if is_water(what) {
-                let wave = 1.6 + 0.7 * sin(l.air.w * 1.7 + speck(world / 24) * 6.3);
-                let c = coast(p, z, wave);
-                if c == 2 {
-                    color = stained(in_ramp(own + 1.0, ramp), tint, l.air.z * still, l.hue.x * still);
-                } else if c == 1 && billow(vec2<f32>(world) / 4.0 + 11.0) > 0.36 {
-                    let foam = mix(in_ramp(6.0, ramp), vec3<f32>(0.86, 0.95, 1.0), 0.5);
-                    color = stained(foam, tint, l.air.z * still, l.hue.x * still);
-                }
-            }
-            if l.soil.z > 0.0 {
-                let ring = drops(world, l.soil.z * 0.4);
-                if ring > 0.15 {
-                    color = mix(color, vec3<f32>(0.78, 0.88, 1.0), 0.5 * ring);
-                }
-            }
+        } else if thing || what == 0 || what == SPAN {
+            color = standing(color, p, z, k, world, tint, still);
         }
         if hung.w > 0.0 {
             // Snow and water show it as it is, other ground only as far as it has anything to show it with.
@@ -679,7 +620,11 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
         }
         if glow > 0.0 {
             // What shines by itself keeps its color in the dark.
-            color = mix(color, in_ramp(own + glow, ramp), min(glow * 1.5, 1.0));
+            var hot = in_ramp(own + glow, ramp);
+            if runs {
+                hot = in_sea(own + glow, ramp, sea);
+            }
+            color = mix(color, hot, min(glow * 1.5, 1.0));
             shines = max(shines, color * min(glow * 1.6, 1.0)) * (1.0 + l.veil.w);
         }
     }

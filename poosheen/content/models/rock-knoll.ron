@@ -29,6 +29,5 @@
         (skin: 2, shape: Egg((0.42, 0.34, 0.16)), at: (-0.4, -0.2, 1.68)),
         (skin: 2, shape: Egg((0.26, 0.3, 0.12)), at: (0.95, 0.05, 0.82)),
     ],
-    clips: {"idle": (seconds: 2.4, frames: 8, tracks: [(bone: "fern", of: Turn, waves: [(amount: (0, 12, 0), phase: 0)]), (bone: "strand", of: Turn, waves: [(amount: (0, 14, 0), phase: 0.3)])])},
     views: 1,
 )

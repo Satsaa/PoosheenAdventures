@@ -1,6 +1,10 @@
 // A pine that bows. Nobody has come by for a long time.
 (
     front: 0.5,
+    kinds: 6,
+    dials: [("wide", (0.8, 1.2)), ("high", (0.78, 1.25))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
     skins: [
         (ramp: "bark", grain: Some(Wood(0.06))),
         (ramp: "needle", grain: Some(Leaves(0.16))),
