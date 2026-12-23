@@ -5,9 +5,13 @@ struct Show {
     scale: i32,
     at: vec2<i32>,
     size: vec2<i32>,
+    // Where in the picture the window begins.
+    start: vec2<i32>,
     // The window wants linear values and encodes them itself.
     linear: i32,
-    pad: i32,
+    pad0: i32,
+    pad1: i32,
+    pad2: i32,
 };
 @group(0) @binding(0) var<uniform> s: Show;
 @group(0) @binding(1) var picture: texture_2d<f32>;
@@ -21,7 +25,7 @@ fn vs(@builtin(vertex_index) v: u32) -> @builtin(position) vec4<f32> {
 @fragment
 fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let p = vec2<i32>(floor(pos.xy));
-    var c = textureLoad(picture, p / s.zoom, 0).xyz;
+    var c = textureLoad(picture, p / s.zoom + s.start, 0).xyz;
     if s.scale > 0 {
         let q = p - s.at;
         let o = q / s.scale;

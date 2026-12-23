@@ -26,6 +26,7 @@ pub mod offscreen;
 mod overview;
 mod render;
 mod rig;
+mod room;
 mod scene;
 pub mod settings;
 mod shade;

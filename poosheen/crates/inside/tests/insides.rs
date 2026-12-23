@@ -66,10 +66,10 @@ fn every_place_can_be_done_and_keeps_its_promises() {
         }
         for d in &x.doors {
             let area = &x.areas[d.area as usize];
-            let ground = area.tile(d.at).and_then(Tile::whole).map(|c| c.form);
-            assert_eq!(
-                ground,
-                Some(Form::Floor),
+            // Two sorts of ground may meet there.
+            let floor = |t: &Tile| t.cells.iter().all(|c| c.form == Form::Floor);
+            assert!(
+                area.tile(d.at).is_some_and(floor),
                 "{at}: one arrives on something that is no floor"
             );
         }

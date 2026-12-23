@@ -8,9 +8,9 @@ use crate::real::countries;
 use crate::wild::{Company, Guest, Wild};
 use crate::{Happening, Now, Shows, Tale, wet};
 use content::tale::{Change, Goes, Phase, SEASON, Season};
-use content::{Content, Mood, Ref, Role};
+use content::{Content, Mood, Ref};
 use core_::wire::read;
-use core_::{Dir8, Placed, Point, Tile, World};
+use core_::{Dir8, Placed, Point, Rng, Tile, World};
 use pact::stage::{Act, Actor, Clock, Event, Person, Pose, Stage, Time, Walk};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -365,6 +365,7 @@ impl Play {
                         },
                         asleep: false,
                         walk: None,
+                        clip: None,
                     });
                 }
             }

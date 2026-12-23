@@ -27,11 +27,11 @@
         (skin: 3, shape: Limb(to: (0.36, 0.16, -0.3), from_r: 0.026, to_r: 0.026), at: (0.06, 0.06, 0.8)),
         (skin: 4, shape: Limb(to: (-0.14, 0.02, -0.08), from_r: 0.03, to_r: 0.012), at: (0.06, 0.06, 0.8)),
         (skin: 4, shape: Limb(to: (0.12, 0, 0.12), from_r: 0.03, to_r: 0.012), at: (0.06, 0.06, 0.8)),
-        (bone: "g", skin: 2, shape: Ball(0.03)),
+        (bone: "g", skin: 2, shape: Ball(0.045)),
     ],
     clips: {
         "idle": (seconds: 2.6, frames: 10, tracks: [
-            (bone: "g", of: Swell, keys: [(0.3, (0, 0, 0)), (0.38, (1.2, 1.2, 1.2)), (0.5, (0, 0, 0))]),
+            (bone: "g", of: Swell, keys: [(0.3, (0, 0, 0)), (0.38, (1.6, 1.6, 1.6)), (0.5, (0, 0, 0))]),
         ]),
     },
     views: 1,

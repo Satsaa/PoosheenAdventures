@@ -58,6 +58,9 @@ impl Surface {
     pub const SPAN: u8 = 17;
     /// Liquid that mirrors, but is too thick to foam.
     pub const MIRE: u8 = 18;
+    /// Added to any of these: it hangs or stands free, and its pixels say how deep they are. All else is land, which
+    /// goes on without end.
+    pub const FREE: u8 = 32;
 }
 
 /// All pieces known so far, for one density.
@@ -277,7 +280,7 @@ impl Tileset {
         self.keys.get(i as usize)
     }
 
-    /// What a piece is to light and weather, in five bits: see [`Surface`].
+    /// What a piece is to light and weather, in six bits: see [`Surface`].
     pub fn surface(&self, i: u32) -> u8 {
         let known = |m: u16| self.stock.materials.get(usize::from(m));
         let ground = |m: u16| match known(m) {
@@ -297,7 +300,7 @@ impl Tileset {
             Some(Key::Wall(w)) => Surface::WALL + w.face as u8,
             Some(Key::Liquid { material, .. }) => water(*material),
             Some(Key::Fall { .. }) => Surface::FALL,
-            Some(Key::Span(_)) => Surface::SPAN,
+            Some(Key::Span(_)) => Surface::SPAN | Surface::FREE,
             Some(Key::Ground { material, .. }) => ground(*material),
             Some(Key::Skirt(_)) => Surface::OUTSIDE,
             Some(Key::Band(b)) => match b.style {

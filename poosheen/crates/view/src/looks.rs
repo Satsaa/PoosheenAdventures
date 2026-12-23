@@ -210,7 +210,7 @@ impl Looks {
                 .texels
                 .iter_mut()
                 .filter(|t| t.glow > 0 && t.ramp == lit);
-            panes.for_each(|t| t.spare = glass);
+            panes.for_each(|t| t.deep = glass);
         }
         Some(out)
     }

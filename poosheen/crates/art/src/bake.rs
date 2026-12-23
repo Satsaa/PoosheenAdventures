@@ -1,5 +1,6 @@
 //! One drawing of a model.
 
+use crate::depth::Behind;
 use crate::face::stamps;
 use crate::grain::relief;
 use crate::line::{Drawn, Line, Scene};
@@ -263,6 +264,7 @@ impl<'a> Baker<'a> {
             baker: self,
             solids: &solids,
             layers: &layers,
+            behind: Behind::new(&solids, self.camera),
             marks: self.marks(&joints),
             time: time(clip, number),
         };
@@ -471,6 +473,7 @@ struct Paint<'a> {
     baker: &'a Baker<'a>,
     solids: &'a [Solid],
     layers: &'a [Layer],
+    behind: Behind,
     marks: Vec<(usize, usize, Placed)>,
     /// Of the clip, 0 to 1.
     time: f32,
@@ -513,7 +516,11 @@ impl Paint<'_> {
         let camera = self.baker.camera;
         let solid = &self.solids[s];
         let away = camera.away();
-        let world = add(start(x, y, camera), mul(away, self.layers[s].at(x, y)));
+        let first = self.layers[s].at(x, y);
+        let world = add(start(x, y, camera), mul(away, first));
+        let through = self
+            .behind
+            .through_all(self.solids, self.layers, (x, y), first);
         let all = if solid.pieces.len() >= Solid::MOST {
             u64::MAX
         } else {
@@ -576,7 +583,8 @@ impl Paint<'_> {
             shine: byte(skin.shine),
             polish: byte(skin.polish),
             glow: byte(skin.glow),
-            spare: 0,
+            // Models that show more of their front are as deep as they are, not as they look.
+            deep: (through * -away[1] * camera.px).round().clamp(1.0, 255.0) as u8,
         }
     }
 }

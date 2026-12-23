@@ -20,7 +20,7 @@ struct Inst {
     @location(2) slot: u32,
     // Seconds ahead in 1/64, drawing to hold or 0xffff.
     @location(3) play: vec2<u32>,
-    // Layer, 1 stands | 2 is a thing | 4 times its surface, swap low and high.
+    // Layer, 1 stands | 2 is a thing | 4 times its surface | 128 ends below, swap low and high.
     @location(4) misc: vec4<u32>,
 };
 
@@ -65,6 +65,8 @@ struct Layers {
     @location(0) paint: vec4<f32>,
     @location(1) normal: vec4<f32>,
     @location(2) rest: vec4<f32>,
+    // How far it goes on behind this, 0 for ever.
+    @location(3) deep: f32,
     @builtin(frag_depth) depth: f32,
 };
 
@@ -78,14 +80,16 @@ fn fs(in: Flat) -> Layers {
     }
     let b = textureLoad(atlas, t, in.info.x + 1, 0);
     var c = textureLoad(atlas, t, in.info.x + 2, 0);
-    // By day a lit pane is glass like any other, of the ramp named here.
-    let glass = u32(c.w * 255.0 + 0.5);
+    let flags = i32(u32(in.info.w) >> 8u);
+    // Things and what hangs free say how deep they are. By day a lit pane of a house is glass like any other, of the
+    // ramp named here.
+    let free = (flags & 130) != 0;
+    let glass = select(u32(c.w * 255.0 + 0.5), 0u, free);
     if glass != 0u && view.evening == 0.0 {
         a.x = f32(glass - 1u) / 255.0;
         a.y = 0.0;
         c.z = 0.0;
     }
-    let flags = i32(u32(in.info.w) >> 8u);
     let stands = (flags & 1) != 0;
     if in.swap != 0u {
         let ramp = u32(a.x * 255.0 + 0.5) | (u32(a.y * 255.0 + 0.5) << 8u);
@@ -115,11 +119,12 @@ fn fs(in: Flat) -> Layers {
     let solid = a.w > 0.75;
     // Says that something is here, whether it is more than a line, and whether it is a thing or the ground.
     let kind = 128.0 + select(0.0, 64.0, solid) + select(0.0, 32.0, (flags & 2) != 0)
-        + f32(flags >> 2);
+        + f32((flags >> 2) & 31);
     out.paint = vec4<f32>(a.xyz, kind / 255.0);
     out.normal = vec4<f32>(b.xyz, c.x);
     let zz = u32(clamp(z + 8192, 0, 65535));
     out.rest = vec4<f32>(f32(zz & 255u) / 255.0, f32(zz >> 8u) / 255.0, c.y, c.z);
+    out.deep = select(0.0, max(c.w, 1.0 / 255.0), free);
     out.depth = clamp((key + 131072.0) / 1048576.0, 0.0, 1.0);
     return out;
 }

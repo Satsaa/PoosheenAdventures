@@ -3,6 +3,7 @@
 use crate::atlas::{Atlas, Key, Place};
 use crate::bins::{BIN, Bins};
 use crate::frame::{Dot, DotShape, Fetch, Frame, MAX_SWAPS, Overlay, Piece, Pose, Sprite, Supply};
+use crate::room::{Rect, Room};
 use crate::shade::{self, Shades};
 use crate::shore;
 use art::Palette;
@@ -29,6 +30,8 @@ const OVERHANG: i32 = 4;
 const CLOCK: f64 = 3600.0;
 const LAYER: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+/// How far each pixel goes on behind what is seen.
+const DEEP: wgpu::TextureFormat = wgpu::TextureFormat::R8Unorm;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -72,6 +75,7 @@ struct LightData {
     on: [i32; 4],
     hue: [f32; 4],
     soil: [f32; 4],
+    eye: [i32; 4],
     shade: [f32; 4],
     veil: [f32; 4],
     veil_colors: [[f32; 4]; 3],
@@ -85,8 +89,9 @@ struct ShowData {
     scale: i32,
     at: [i32; 2],
     size: [i32; 2],
+    from: [i32; 2],
     linear: i32,
-    pad: i32,
+    pad: [i32; 3],
 }
 
 /// What a frame took.
@@ -97,7 +102,7 @@ pub struct Stats {
     pub sprites: usize,
     pub lamps: usize,
     pub dots: usize,
-    /// Pixels of the low-resolution picture.
+    /// Pixels of the low-resolution picture that were lit.
     pub pixels: u32,
     /// Strips that were asked for and are not there yet.
     pub waiting: usize,
@@ -119,7 +124,7 @@ struct Chunk {
 
 struct Targets {
     size: (u32, u32),
-    layers: [wgpu::TextureView; 3],
+    layers: [wgpu::TextureView; 4],
     depth: wgpu::TextureView,
     picture: wgpu::Texture,
     picture_view: wgpu::TextureView,
@@ -446,7 +451,7 @@ impl Renderer {
                         step_mode: wgpu::VertexStepMode::Instance,
                         attributes: &inst,
                     })],
-                    targets: &[plain(LAYER), plain(LAYER), plain(LAYER)],
+                    targets: &[plain(LAYER), plain(LAYER), plain(LAYER), plain(DEEP)],
                     depth: Some((true, hidden)),
                     strip: true,
                 },
@@ -719,7 +724,13 @@ impl Renderer {
         let picture = make("picture", LAYER, size);
         self.targets = Some(Targets {
             size,
-            layers: ["paint", "normal", "rest"].map(|l| view(&make(l, LAYER, size))),
+            layers: [
+                ("paint", LAYER),
+                ("normal", LAYER),
+                ("rest", LAYER),
+                ("deep", DEEP),
+            ]
+            .map(|(l, format)| view(&make(l, format, size))),
             depth: view(&make("depth", DEPTH, size)),
             picture_view: view(&picture),
             shines: view(&make("shines", LAYER, size)),
@@ -865,11 +876,14 @@ impl Renderer {
     fn ground(
         &mut self,
         frame: &Frame,
-        size: (u32, u32),
+        room: Rect,
         started: Instant,
         unlaid: &mut usize,
     ) -> Vec<(u64, Point)> {
         let supply = frame.supply;
+        let corner = room.from;
+        let [_, _, w, h] = room.within(corner);
+        let size = (w, h);
         let side = supply.chunk() * supply.px();
         let more = OVERHANG.min(supply.chunk()) * supply.px();
         let from = |v: i32| (v - more).div_euclid(side);
@@ -877,8 +891,8 @@ impl Renderer {
         let mut seen = Vec::new();
         let mut pressed = false;
         let mut laid = false;
-        for y in from(frame.corner.y)..=to(frame.corner.y, size.1) {
-            for x in from(frame.corner.x)..=to(frame.corner.x, size.0) {
+        for y in from(corner.y)..=to(corner.y, size.1) {
+            for x in from(corner.x)..=to(corner.x, size.0) {
                 let key = (supply.land(), Point::new(x, y));
                 // Laying a chunk takes a while too, so of several new ones each gets its own frame.
                 if !self.chunks.contains_key(&key) {
@@ -904,13 +918,13 @@ impl Renderer {
                 let mut waiting = 0;
                 let edge = supply.px();
                 let inside = |p: &crate::Piece| {
-                    let (x, y) = (p.at.x - frame.corner.x, p.at.y - frame.corner.y);
+                    let (x, y) = (p.at.x - corner.x, p.at.y - corner.y);
                     x > -edge && y > -edge && x < size.0 as i32 + edge && y < size.1 as i32 + edge
                 };
                 // Whether any of it can be in view. Parts of bridges and houses may hang far from their pivot, and are few.
                 let near = |p: &crate::Piece| {
                     let far = 2 * edge;
-                    let (x, y) = (p.at.x - frame.corner.x, p.at.y - frame.corner.y);
+                    let (x, y) = (p.at.x - corner.x, p.at.y - corner.y);
                     p.layer >= tiles::Layer::Support as u8
                         || x > -far
                             && y > -far
@@ -964,7 +978,7 @@ impl Renderer {
                                 play: [(p.ahead * 64.0) as u16, u16::MAX],
                                 misc: [
                                     p.layer.min(7),
-                                    u8::from(p.stands.is_some()) | (p.surface & 31) << 2,
+                                    u8::from(p.stands.is_some()) | (p.surface & 63) << 2,
                                     0,
                                     0,
                                 ],
@@ -1005,13 +1019,10 @@ impl Renderer {
         seen
     }
 
-    fn sprites(
-        &mut self,
-        frame: &Frame,
-        size: (u32, u32),
-        started: Instant,
-        waiting: &mut usize,
-    ) -> u32 {
+    fn sprites(&mut self, frame: &Frame, room: Rect, started: Instant, waiting: &mut usize) -> u32 {
+        let corner = room.from;
+        let [_, _, w, h] = room.within(corner);
+        let size = (w, h);
         let mut order: Vec<(i32, i32, u32)> = frame
             .sprites
             .iter()
@@ -1023,7 +1034,7 @@ impl Renderer {
         for (_, _, i) in order {
             let s: &Sprite = &frame.sprites[i as usize];
             // Far away for any size a page can hold.
-            let (x, y) = (s.at.x - frame.corner.x, s.at.y - frame.corner.y);
+            let (x, y) = (s.at.x - corner.x, s.at.y - corner.y);
             let page = crate::atlas::PAGE as i32;
             if x < -page || y < -page || x > size.0 as i32 + page || y > size.1 as i32 + page {
                 continue;
@@ -1066,14 +1077,13 @@ impl Renderer {
         list.len() as u32
     }
 
-    fn lamps(&mut self, frame: &Frame, size: (u32, u32)) -> usize {
+    fn lamps(&mut self, frame: &Frame, corner: Point, size: (u32, u32)) -> usize {
         let lamps = if frame.switches.lamps {
             &frame.lamps[..frame.lamps.len().min(MAX_LAMPS)]
         } else {
             &[]
         };
-        let corner = (frame.corner.x, frame.corner.y);
-        self.bins.fill(lamps, corner, size.0, size.1);
+        self.bins.fill(lamps, (corner.x, corner.y), size.0, size.1);
         let mut data = vec![[0f32; 4]; lamps.len().div_ceil(LAMPS_ACROSS) * LAMPS_ACROSS * 3];
         for (i, l) in lamps.iter().enumerate() {
             let z = (l.z + l.up) as f32;
@@ -1172,10 +1182,12 @@ impl Renderer {
         list.len() as u32
     }
 
-    fn uniforms(&self, frame: &Frame, size: (u32, u32)) {
+    fn uniforms(&self, frame: &Frame, room: &Room) {
         let evening = frame.switches.lamps && frame.light.lamps > EVENING;
-        let corner = [frame.corner.x, frame.corner.y];
-        let size = [size.0 as i32, size.1 as i32];
+        let Point { x, y } = room.drawn.from;
+        let corner = [x, y];
+        let size = [room.size.0 as i32, room.size.1 as i32];
+        let (from, whole) = frame.sight;
         self.queue.write_buffer(
             &self.view_data,
             0,
@@ -1218,6 +1230,7 @@ impl Renderer {
                 ],
                 hue: [l.own, gloom, l.deep, f32::from(u8::from(l.open))],
                 soil: [l.wet, l.white, l.rain, frame.supply.px() as f32],
+                eye: [from.x - x, from.y - y, whole.0 as i32, whole.1 as i32],
                 shade: and(l.shade.0, l.shade.1),
                 veil: [l.veil.power, l.veil.apart, l.veil.wanders, l.kindles],
                 veil_colors: l.veil.colors.map(|c| and(c, 0.0)),
@@ -1233,10 +1246,12 @@ impl Renderer {
                 ],
             }),
         );
-        self.show_uniform(frame.zoom.max(1), frame.overlay);
+        let seen = room.seen.from;
+        let from = [seen.x - x, seen.y - y];
+        self.show_uniform(frame.zoom.max(1), from, frame.overlay);
     }
 
-    fn show_uniform(&self, zoom: u32, overlay: Option<&Overlay>) {
+    fn show_uniform(&self, zoom: u32, from: [i32; 2], overlay: Option<&Overlay>) {
         let (scale, at, of) = overlay.map_or((0, (0, 0), (0, 0)), |o| {
             (o.scale as i32, o.at, (o.w as i32, o.h as i32))
         });
@@ -1248,8 +1263,9 @@ impl Renderer {
                 scale,
                 at: [at.0 as i32, at.1 as i32],
                 size: [of.0, of.1],
+                from,
                 linear: i32::from(self.linear),
-                pad: 0,
+                pad: [0; 3],
             }),
         );
     }
@@ -1304,6 +1320,7 @@ impl Renderer {
                     &tex(&self.shades),
                     &tex(&self.gloom),
                     &tex(&self.shore),
+                    &t.layers[3],
                 ],
             ),
             dots: bind(&self.dots, &self.view_data, &[]),
@@ -1339,7 +1356,8 @@ impl Renderer {
             window.0.div_ceil(zoom).max(1),
             window.1.div_ceil(zoom).max(1),
         );
-        self.targets(size);
+        let room = self.room(frame, size);
+        self.targets(room.size);
         self.palette(frame.supply);
         self.gloom(frame.supply);
         self.shore(frame.supply);
@@ -1351,11 +1369,11 @@ impl Renderer {
         self.misses = 0;
         let mut sprites = 0;
         if things_first {
-            sprites = self.sprites(frame, size, started, &mut waiting);
+            sprites = self.sprites(frame, room.drawn, started, &mut waiting);
         }
-        let seen = self.ground(frame, size, started, &mut waiting);
+        let seen = self.ground(frame, room.drawn, started, &mut waiting);
         if !things_first {
-            sprites = self.sprites(frame, size, started, &mut waiting);
+            sprites = self.sprites(frame, room.drawn, started, &mut waiting);
         }
         let (mut later, begun) = (0, Instant::now());
         for id in frame.soon {
@@ -1365,16 +1383,20 @@ impl Renderer {
             }
             self.get(frame.supply, *id, started, &mut later);
         }
-        let lamps = self.lamps(frame, size);
+        let lamps = self.lamps(frame, room.drawn.from, room.size);
         let dots = self.dots(frame.dots);
-        self.uniforms(frame, size);
+        self.uniforms(frame, &room);
         self.group();
+        let [drawn, lit, shown] =
+            [room.drawn, room.lit, room.seen].map(|r| r.within(room.drawn.from));
+        let only =
+            |pass: &mut wgpu::RenderPass, [x, y, w, h]: [u32; 4]| pass.set_scissor_rect(x, y, w, h);
         let mut stats = Stats {
             chunks: seen.len(),
             sprites: sprites as usize,
             lamps,
             dots: dots as usize,
-            pixels: size.0 * size.1,
+            pixels: lit[2] * lit[3],
             waiting,
             pages: self.atlas.page_count(),
             ..Default::default()
@@ -1426,6 +1448,7 @@ impl Renderer {
                     attachment(&t.layers[0]),
                     attachment(&t.layers[1]),
                     attachment(&t.layers[2]),
+                    attachment(&t.layers[3]),
                 ],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &t.depth,
@@ -1438,6 +1461,7 @@ impl Renderer {
                 timestamp_writes: times(Pass::Pictures),
                 ..Default::default()
             });
+            only(&mut pass, drawn);
             pass.set_pipeline(&self.lay);
             pass.set_bind_group(0, &g.lay, &[]);
             for i in 0..=LAYERS {
@@ -1467,6 +1491,7 @@ impl Renderer {
                 timestamp_writes: times(Pass::Light),
                 ..Default::default()
             });
+            only(&mut pass, lit);
             pass.set_pipeline(&self.light);
             pass.set_bind_group(0, &g.light, &[]);
             pass.draw(0..3, 0..1);
@@ -1489,11 +1514,18 @@ impl Renderer {
                 timestamp_writes: times(Pass::Dots),
                 ..Default::default()
             });
+            only(&mut pass, lit);
             pass.set_pipeline(&self.dots);
             pass.set_bind_group(0, &g.dots, &[]);
             pass.set_vertex_buffer(0, self.dot_buffer.slice(..));
             pass.draw(0..4, 0..dots);
         }
+        let quarter = [
+            lit[0] / 4,
+            lit[1] / 4,
+            lit[2].div_ceil(4),
+            lit[3].div_ceil(4),
+        ];
         let steps = [&t.bloom[0], &t.bloom[1], &t.bloom[0], &t.picture_view];
         for (i, to) in steps.into_iter().enumerate().filter(|_| bloom) {
             let last = i == 3;
@@ -1503,6 +1535,7 @@ impl Renderer {
                 timestamp_writes: time(Pass::Bloom, i == 0, last),
                 ..Default::default()
             });
+            only(&mut pass, if last { shown } else { quarter });
             pass.set_pipeline(if last { &self.spill } else { &self.spread });
             pass.set_bind_group(0, &g.bloom[i], &[]);
             pass.draw(0..3, 0..1);
@@ -1522,7 +1555,7 @@ impl Renderer {
     pub fn blank(&mut self, view: &wgpu::TextureView, overlay: Option<&Overlay>) {
         self.targets((1, 1));
         self.overlay(overlay);
-        self.show_uniform(1 << 14, overlay);
+        self.show_uniform(1 << 14, [0; 2], overlay);
         self.group();
         let (Some(t), Some(g)) = (&self.targets, &self.groups) else {
             return;
@@ -1554,7 +1587,23 @@ impl Renderer {
         pass.draw(0..3, 0..1);
     }
 
-    /// The low-resolution picture of the last frame.
+    /// What has to be drawn and lit for a frame whose window shows so many world pixels.
+    pub fn room(&self, frame: &Frame, window: (u32, u32)) -> Room {
+        Room::new(
+            frame.corner,
+            window,
+            frame.light.casts(frame.switches.shadows),
+            frame.supply.px(),
+            self.largest(),
+        )
+    }
+
+    /// Side of the largest picture there can be.
+    pub fn largest(&self) -> u32 {
+        self.device.limits().max_texture_dimension_2d
+    }
+
+    /// The low-resolution picture of the last frame, with what is around the window.
     pub fn picture(&self) -> Option<&wgpu::Texture> {
         self.targets.as_ref().map(|t| &t.picture)
     }
