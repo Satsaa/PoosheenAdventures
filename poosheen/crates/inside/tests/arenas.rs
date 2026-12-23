@@ -1,6 +1,8 @@
 //! What must hold of the rooms of lords: who rules one can be seen and walked around in it, and its room is the one its
 //! fight asks for.
 
+// The list of all briefs is for the tests that go through every sort of place.
+#[allow(dead_code)]
 #[path = "../examples/insides/briefs.rs"]
 mod briefs;
 

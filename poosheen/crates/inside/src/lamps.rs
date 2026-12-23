@@ -80,7 +80,11 @@ fn stands(w: &mut Work, n: NodeId, much: f32, rng: &mut Rng) {
         let Some(i) = best else { break };
         let (g, _) = places.swap_remove(i);
         if all[i].0 > FADES {
-            let t = if places.len() % 3 == 0 { other } else { lamp };
+            let t = if places.len().is_multiple_of(3) {
+                other
+            } else {
+                lamp
+            };
             more = set(w, &g, t);
         }
     }
