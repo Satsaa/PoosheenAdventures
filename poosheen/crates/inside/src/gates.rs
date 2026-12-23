@@ -2,10 +2,11 @@
 //! the right ability, or a change of the whole place, gets one over.
 
 use crate::cast::asks;
+use crate::laws::whole_wall;
 use crate::make::{Hole, NOBODY, Plane, Work, open_way, state_thing};
 use crate::scheme::{crossings, stoppers};
 use content::{Ability, Built, Effect, Move, Reach, Ref, Stands, Thing};
-use core_::{Cell, Dir8, Form, Point, Rng, Tile};
+use core_::{Cell, Dir8, Point, Rng, Tile};
 use graph::grammar::{EdgeId, NodeId};
 use graph::moves::{Land, Stand, reach};
 use graph::plan::{Bar, Path, flaws};
@@ -313,7 +314,7 @@ fn bolt(w: &mut Work, i: usize, bar: &Bar, rng: &mut Rng) -> bool {
     t.is_some()
 }
 
-/// The same for stairs, whose one door has one tile before it.
+/// The same for stairs. What bars them stands in the doors they lead through, at both ends, as with any other way.
 fn shut_stairs(w: &mut Work, a: NodeId, b: NodeId, bar: &Bar, rng: &mut Rng) -> bool {
     let link = w.links.iter().find(|l| {
         let of = |(k, p): (u32, Point), n: NodeId| {
@@ -323,15 +324,15 @@ fn shut_stairs(w: &mut Work, a: NodeId, b: NodeId, bar: &Bar, rng: &mut Rng) -> 
         of(l.from, a) && of(l.to, b) || of(l.from, b) && of(l.to, a)
     });
     let Some(l) = link else { return false };
-    let (k, door) = (l.from.0 as usize, l.from.1);
-    let before = door.step(Dir8::S);
-    // Only a door in a wall can be stood before.
-    if w.planes[k]
-        .area
-        .tile(door)
-        .and_then(Tile::whole)
-        .is_some_and(|c| c.form == Form::Floor)
-    {
+    // Only a door in a wall can be shut.
+    let doors: Vec<(usize, Point, Dir8)> = [l.from, l.to]
+        .into_iter()
+        .filter_map(|(k, p)| {
+            let out = whole_wall(&w.planes[k as usize].area, p)?;
+            Some((k as usize, p, out))
+        })
+        .collect();
+    if doors.first().is_none_or(|d| (d.0 as u32, d.1) != l.from) {
         return false;
     }
     let (t, role) = match bar {
@@ -352,9 +353,12 @@ fn shut_stairs(w: &mut Work, a: NodeId, b: NodeId, bar: &Bar, rng: &mut Rng) -> 
         }
     };
     let Some(t) = t else { return false };
-    let n = w.planes[k].put(w.content, t, before, Dir8::S, rng.next_u64(), role);
-    if let Some(s) = role {
-        w.hear(s, k, n);
+    let seed = rng.next_u64();
+    for (k, door, out) in doors {
+        let n = w.planes[k].put(w.content, t, door, out, seed, role);
+        if let Some(s) = role {
+            w.hear(s, k, n);
+        }
     }
     true
 }

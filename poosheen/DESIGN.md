@@ -111,6 +111,15 @@ and dark creatures carry one glowing color. So:
 
 The camera looks from the south, high up: a tile of ground is square, a tile of height is a tile up the
 screen. A cliff is two tiles deep toward the viewer and one elsewhere on the surface.
+One that looks north is seen over its own edge, at a flat angle, so on the land it is drawn at three quarters of its tile
+(`tiles::north`): its foot stays where the map has it and the ground above goes on over the rest, with its edge, its falls
+and its stairs. Where several stand on one another each moves up by what those under it have lost. The map, and where one
+walks, know nothing of it. Rooms keep walls of a whole tile.
+
+Rock is one mass, whatever pieces and tiers it is made of: its stones lie in space, a tier up is a tile south, and only
+where a stack begins and ends is there a foot and a lip. The sun leaves rock by degrees (`blocked` in `light.wgsl`): how far
+it is behind an edge counts, not only whether, and least where the rock hardly looks toward it. All else throws and takes
+crisp shadows.
 
 The map is drawn from the area's data in a light of its own (mood `map`): roads, rivers and coasts are never
 lost between two pixels, woods and peaks are small signs. Towns are named first, then countries in large
@@ -191,10 +200,16 @@ that `shows` items (shop stand, rack, table) has bones they lie on. See all with
   next, and then where it is darkest. Between them it stays dark. `lives` says where a sort of lamp belongs.
   A theme with `darkest` promises more: lamps are set until no tile is farther from one. A wall that was built names the
   doorway that goes with it (`doorway` of its `dress`).
-- Between two rooms lie wall, rock, wall; in homes the two walls touch. A way through is a pair of doors, one
-  *on* each wall, looking into its room, of the same sort, shut and opened as one. The wall runs on under them. Only
-  hollows of a cave that nothing bars may go over into each other as open ground, with walls along both sides. No door
-  or gate is higher than its wall and the rock behind it.
+- Between two rooms lie three tiles wherever they are, in homes too: a face, one tile of the wall's top, and a face. A way
+  through is a pair of doors, one *on* each face, looking into its room, of the same sort, shut and opened as one. The wall
+  runs on under them and the top is whole: the way goes under it, as in a tunnel. Whoever takes it is out of sight there
+  (`view/scene/doors.rs`), and light comes through an open door, never over the top. Only hollows of a cave that nothing
+  bars may go over into each other as open ground, with walls along both sides.
+- **What bars a way stands in its door**, on the door's own tile, at both ends, outside as well as below; never on the tile
+  before it. Any thing that `bars` (a gate, something solid that opens, a bolt) does. One way has one such thing.
+- **Doors end at about 80% of their wall** (`content::ways::REACH`), so that wall is seen between them and the rim. No model
+  needs to know: whatever is a way or stands in one is built anew in the measures of its wall before it is drawn
+  (`Model::set_in`), and laid down where the wall looks elsewhere than south.
 - **Homes have walls that somebody built.** What is `built`, laid or boarded has courses, plaster and joinery (`dress`
   in a material: foot board, beam, posts, panels, a painted row); all else is grown rock, in crags. Only caves,
   hermitages and dens live between rocks.

@@ -27,6 +27,7 @@ pub mod script;
 pub mod settle;
 pub mod tale;
 mod veil;
+pub mod ways;
 mod words;
 mod wrought;
 

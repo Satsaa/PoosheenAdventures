@@ -1,11 +1,12 @@
 //! What holds of every wall indoors, as it does on the land: a wall is one tile across for each tier it rises,
 //! whichever way it looks, it runs on without a gap until it closes, and it is of one tier all along. And of every
-//! door: it is set on a wall that runs on under it, and has its counterpart on the other side.
+//! door: it is set on a wall that runs on under it, and has its counterpart on the other side, with one tile of the
+//! wall's top between the two. What bars a way stands in its door.
 //!
 //! These look at finished tiles and know nothing of rooms.
 
 use content::{Content, Ref, Stands};
-use core_::{Area, Cell, Dir8, Form, Point, Tile, Tri};
+use core_::{Area, Cell, Dir8, Form, Placed, Point, Tile, Tri};
 
 /// Up a wall that looks this way, as steps between tiles.
 pub const fn up(face: Dir8) -> (i32, i32) {
@@ -133,18 +134,43 @@ pub fn doors(area: &Area, content: &Content, [a, b]: [Point; 2], dir: Dir8) -> V
             a.x, a.y, b.x, b.y
         ));
     }
-    // One tile of rock at most, so that both are doors of one wall.
-    let mut q = a.step(dir);
-    let mut between = 0;
-    while q != b && between < 2 {
-        if area.tile(q).and_then(Tile::whole).map(|c| c.form) != Some(Form::Void) {
-            out.push(format!("no rock behind the door at {},{}", a.x, a.y));
-        }
-        q = q.step(dir);
-        between += 1;
+    // Face, top, face: the way goes under one tile, so that both are doors of one wall and the top is whole.
+    let top = a.step(dir);
+    if area.tile(top).and_then(Tile::whole).map(|c| c.form) != Some(Form::Void) {
+        out.push(format!(
+            "no top of a wall behind the door at {},{}",
+            a.x, a.y
+        ));
     }
-    if q != b {
+    if top.step(dir) != b {
         out.push(format!("the door at {},{} has none behind it", a.x, a.y));
+    }
+    out
+}
+
+/// Whatever bars a way and stands on the tile before its door instead of in it.
+pub fn before_doors(area: &Area, content: &Content) -> Vec<String> {
+    let known = |t: &&Placed| content.grown_of(t.thing).is_none();
+    let things = || {
+        let all = area.things.iter().filter(known);
+        all.map(|t| (t, &content.things[Ref::new(t.thing)]))
+    };
+    let door =
+        |p: Point, out: Dir8| things().any(|(t, k)| k.is_way() && t.at == p && t.facing == out);
+    let mut out = Vec::new();
+    for (t, kind) in things().filter(|(_, k)| k.bars() && k.stands == Stands::Floor) {
+        if whole_wall(area, t.at).is_some() {
+            continue;
+        }
+        if Dir8::CARDINAL
+            .into_iter()
+            .any(|d| door(t.at.step(d), d.opposite()))
+        {
+            out.push(format!(
+                "the {} at {},{} stands before the door, not in it",
+                kind.name, t.at.x, t.at.y
+            ));
+        }
     }
     out
 }

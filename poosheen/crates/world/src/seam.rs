@@ -124,11 +124,7 @@ pub fn towns(plan: &mut Plan, land: &mut Land, neighbours: &Neighbours) -> Towns
             } else {
                 0.35
             };
-            let at = if s.needs.is_empty() || s.gate != s.front {
-                s.gate
-            } else {
-                s.front.step(Dir8::S)
-            };
+            let at = s.gate;
             stops.push(Stop { at, weight });
         }
     }
@@ -288,11 +284,7 @@ fn settle(plan: &mut Plan, land: &mut Land) -> Towns {
             } else {
                 3.0
             };
-            let at = if s.needs.is_empty() || s.gate != s.front {
-                s.gate
-            } else {
-                s.front.step(Dir8::S)
-            };
+            let at = s.gate;
             goals.push(town::Goal { at, draws });
         }
     }
@@ -354,11 +346,7 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
     let before = f.uses.clone();
     for d in plan.delves.iter().filter(|d| !d.secret) {
         for s in d.sites.iter().filter(|s| s.field == 0) {
-            let at = if s.needs.is_empty() || s.gate != s.front {
-                s.gate
-            } else {
-                s.front.step(Dir8::S)
-            };
+            let at = s.gate;
             doorstep(f, &road, at);
         }
     }

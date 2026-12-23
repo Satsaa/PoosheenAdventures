@@ -527,8 +527,11 @@ impl<'c> Plan<'c> {
         if free.is_empty() {
             return false;
         }
+        // One that stood in a door leaves the wall as it was.
         for p in free {
-            f.set(p, Use::Keep);
+            if f.zone_at(p) != NONE {
+                f.set(p, Use::Keep);
+            }
         }
         self.ways[i].needs = own;
         for s in self.delves.iter_mut().flat_map(|d| &mut d.sites) {
@@ -1039,7 +1042,7 @@ impl<'c> Plan<'c> {
         rng.weighted(weights).map(|i| Ref::new(i as u16))
     }
 
-    /// What stands before a door in the place of something else that asks for the same, if that looks wrong there.
+    /// What stands in a door in the place of something else that asks for the same, if that looks wrong there.
     pub fn at_door(&self, bar: Ref<Thing>, field: usize, at: Point, rng: &mut Rng) -> Ref<Thing> {
         let doors = |t: Ref<Thing>| {
             self.content.things[t]
@@ -1055,7 +1058,7 @@ impl<'c> Plan<'c> {
             .map_or(bar, |i| gates[i].0)
     }
 
-    /// What may stand before a door there and asks for just this.
+    /// What may stand in a door there and asks for just this.
     fn door_bars(&self, needs: &[Can], field: usize, at: Point) -> Vec<(Ref<Thing>, f32)> {
         let words = self.fields[field].words(self.content, at);
         self.gates()
@@ -1075,15 +1078,14 @@ impl<'c> Plan<'c> {
             .collect()
     }
 
-    /// Something stands before a door that only this ability gets out of the way.
+    /// Something stands in a door that only this ability gets out of the way.
     pub fn bar_door(&mut self, s: &mut Site, a: Can, rng: &mut Rng) {
         let gates = self.door_bars(&[a], s.field, s.front);
         if s.hole.is_some() {
             return;
         }
         if let Some(i) = rng.weighted(gates.iter().map(|g| f64::from(g.1))) {
-            self.put(s.field, gates[i].0, s.front, rng.next_u64());
-            self.fields[s.field].set(s.front, Use::Taken);
+            self.put(s.field, gates[i].0, s.door, rng.next_u64());
             s.needs = vec![a];
         }
     }
