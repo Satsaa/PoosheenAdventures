@@ -1,0 +1,36 @@
+// A slab too tall to pull oneself up on, with cracks a claw or a line would find hold in.
+(
+    front: 0.45,
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.34))),
+        (ramp: "soot"),
+        (ramp: "moss"),
+        (ramp: "iron", shine: 0.7),
+    ],
+    bones: [
+        (name: "tuft", at: (0.2, 0.12, 1.12)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.47, 0.36, 0.3), 0.06), at: (0, -0.02, 0.3)),
+        (skin: 0, shape: Box((0.43, 0.32, 0.28), 0.06), at: (-0.03, -0.05, 0.84), turn: (0, 2, 0)),
+        (skin: 3, shape: Ring(r: 0.05, tube: 0.018), at: (-0.2, 0.3, 0.98), turn: (90, 0, 0)),
+        (bone: "tuft", skin: 2, shape: Blade(half: 0.045, length: 0.18, thick: 0.03, bend: 0.06), turn: (0, 22, 0)),
+        (bone: "tuft", skin: 2, shape: Blade(half: 0.045, length: 0.16, thick: 0.03, bend: 0.06), turn: (0, -18, 0)),
+    ],
+    marks: [
+        (skin: 1, shape: Limb(to: (0.12, 0, 0.3), from_r: 0.022, to_r: 0.012), at: (0.02, 0.3, 0.62), keep: true),
+        (skin: 1, shape: Limb(to: (-0.14, 0, 0.16), from_r: 0.022, to_r: 0.012), at: (0.02, 0.3, 0.62), keep: true),
+        (skin: 1, shape: Limb(to: (0.2, 0, -0.1), from_r: 0.02, to_r: 0.012), at: (-0.3, 0.34, 0.4), keep: true),
+        // Where others tried.
+        (skin: 1, shape: Limb(to: (0.03, 0, -0.18), from_r: 0.012, to_r: 0.008), at: (0.24, 0.34, 0.5)),
+        (skin: 1, shape: Limb(to: (0.03, 0, -0.18), from_r: 0.012, to_r: 0.008), at: (0.3, 0.34, 0.48)),
+        (skin: 1, shape: Limb(to: (0.03, 0, -0.16), from_r: 0.012, to_r: 0.008), at: (0.36, 0.34, 0.45)),
+        (skin: 2, shape: Egg((0.18, 0.12, 0.05)), at: (-0.16, 0, 1.12)),
+    ],
+    clips: {
+        "idle": (seconds: 2.8, frames: 8, tracks: [
+            (bone: "tuft", of: Turn, waves: [(amount: (0, 10, 0))]),
+        ]),
+    },
+    views: 1,
+)

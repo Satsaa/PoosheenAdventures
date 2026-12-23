@@ -646,7 +646,7 @@ fn no_cave_mouth_hides_the_front_of_a_house() {
 #[test]
 fn boats_go_only_where_their_water_does() {
     let seen = std::sync::atomic::AtomicUsize::new(0);
-    all(|_, made, wrong| {
+    let check = |made: &Made, wrong: &mut Vec<String>| {
         for l in &made.world.links {
             let afloat = |(a, p): (u32, Point)| {
                 made.world.areas[a as usize].things.iter().any(|t| {
@@ -665,7 +665,29 @@ fn boats_go_only_where_their_water_does() {
                 wrong.push(format!("a boat goes from {:?} to {:?}", l.from, l.to));
             }
         }
-    });
+    };
+    all(|_, made, wrong| check(made, wrong));
+    // Small lands seldom have two shores on one water, so to these comes the first world that plans a boat.
+    let boats = |lay: &[Lay]| {
+        lay.iter().any(
+            |l| matches!(l, Lay::Ends(t, Some(_)) if CONTENT.things[*t].stands == Stands::Liquid),
+        )
+    };
+    let (w, h) = (300, 220);
+    let settings = Settings {
+        land: land::Settings::sized(w, h),
+        ..Settings::default()
+    };
+    let planned = |seed: &u64| {
+        let (_, plan) = lay_out(*seed, &settings, &CONTENT, &mut |_, _| true).expect("no stop");
+        let mut built = plan.ways.iter().filter_map(|w| w.built.as_ref());
+        built.any(|b| boats(&CONTENT.crossings[b.kind].lay))
+    };
+    // It looks on from one that had a boat when this was written, which spares it the plans before.
+    let seed = (11..=70).find(planned).expect("some world plans a boat");
+    let mut wrong = Vec::new();
+    check(&world(seed, w, h), &mut wrong);
+    assert!(wrong.is_empty(), "seed {seed}: {}", wrong.join("\n"));
     let seen = seen.into_inner();
     println!("{seen} boats");
     assert!(seen > 0, "no boat anywhere, so this shows nothing");

@@ -1,0 +1,8 @@
+(
+    name: "Flooded step",
+    about: "The way goes on under water, for as long as one can hold one's breath and a little longer.",
+    tags: ["water", "stone"],
+    models: [("drowned-well", 1)],
+    solid: true,
+    gate: (needs: Can("dive")),
+)

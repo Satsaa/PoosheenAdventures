@@ -1,0 +1,36 @@
+// A stone face with its mouth wide open. Pebbles that missed lie before it.
+(
+    front: 0.55,
+    skins: [
+        (ramp: "stone-warm", grain: Some(Rock(0.3))),
+        (ramp: "soot"),
+        (ramp: "moss"),
+        (ramp: "stone", grain: Some(Rock(0.12))),
+        (ramp: "ember", glow: 0.8),
+    ],
+    bones: [
+        (name: "brow", at: (0, 0.3, 0.8)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.44, 0.34, 0.48), 0.14), at: (0, -0.04, 0.48)),
+        (skin: 1, shape: Egg((0.24, 0.2, 0.2)), at: (0, 0.3, 0.36), join: Cut),
+        (bone: "brow", skin: 0, shape: Box((0.17, 0.07, 0.05), 0.03), at: (0.19, 0, 0), turn: (0, 14, 0), mirror: true),
+        (skin: 0, shape: Egg((0.07, 0.08, 0.07)), at: (0, 0.3, 0.64)),
+        (skin: 0, shape: Box((0.05, 0.04, 0.05), 0.02), at: (0.1, 0.27, 0.51), mirror: true),
+        (skin: 3, shape: Ball(0.05), at: (-0.3, 0.42, 0.04)),
+        (skin: 3, shape: Ball(0.04), at: (-0.18, 0.46, 0.03)),
+        (skin: 3, shape: Ball(0.045), at: (0.33, 0.43, 0.04)),
+    ],
+    marks: [
+        (skin: 1, shape: Egg((0.07, 0.08, 0.05)), at: (0.19, 0.3, 0.7), mirror: true, keep: true),
+        (skin: 4, shape: Egg((0.02, 0.09, 0.02)), at: (0.18, 0.31, 0.7), mirror: true, keep: true),
+        (skin: 2, shape: Egg((0.16, 0.12, 0.06)), at: (-0.2, -0.05, 0.96)),
+        (skin: 2, shape: Egg((0.08, 0.12, 0.06)), at: (0.3, 0.02, 0.94)),
+    ],
+    clips: {
+        "idle": (seconds: 3, frames: 12, tracks: [
+            (bone: "brow", of: Move, waves: [(amount: (0, 0, 0.022))]),
+        ]),
+    },
+    views: 1,
+)

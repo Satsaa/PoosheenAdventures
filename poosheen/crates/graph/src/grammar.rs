@@ -369,6 +369,24 @@ pub fn finish<N: Clone, E: Clone, C>(
     }
 }
 
+/// Applies one of the rules once, going on to the next that could be when one is declined. Whether any was.
+pub fn once<N: Clone, E: Clone, C>(
+    g: &mut Graph<N, E>,
+    rules: &[&dyn Rule<N, E, C>],
+    ctx: &mut C,
+    rng: &Rng,
+) -> bool {
+    let mut refused = BTreeSet::new();
+    for i in 0.. {
+        match draw(g, rules, ctx, rng.nth(i), 0.0, &refused) {
+            Some((_, _, true)) => return true,
+            Some((r, m, false)) => _ = refused.insert((r, m)),
+            None => break,
+        }
+    }
+    false
+}
+
 fn draw<N: Clone, E: Clone, C>(
     g: &mut Graph<N, E>,
     rules: &[&dyn Rule<N, E, C>],

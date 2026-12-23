@@ -1,0 +1,17 @@
+(
+    name: "Last lesson",
+    about: "What lies in one corner of the place opens its last door, and one more that was passed on the way.",
+    tags: ["grows", "teaches"],
+    find: [Goal("end"), Way(way: "door", from: "hall", to: "end", open: true), Place("off", []), Before("off", "door")],
+    weight: 2,
+    minds: [(Ways("off"), -0.7), (Depth("off"), -0.5)],
+    then: [
+        Add("nook", ["room"]),
+        Join(from: "off", to: "nook"),
+        Lock(way: "door", by: New, key: "nook"),
+        Add("side", ["room"]),
+        Join(from: "off", to: "side", way: "seen"),
+        Lock(way: "seen", by: Like("door")),
+        Put("side", "treasure"),
+    ],
+)

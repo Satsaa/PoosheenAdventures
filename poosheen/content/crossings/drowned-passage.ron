@@ -1,0 +1,8 @@
+(
+    name: "Drowned passage",
+    about: "Down one well and up another. Between them there is a long dark, and one pocket of air.",
+    over: Apart(12, 60),
+    at: [("wet", 2.5), ("shore", 2), ("rocky", 1.3), ("dry", 0.3), ("start", 0.2), ("reward", 0)],
+    weight: 0.8,
+    lay: [Ends("drowned-well", None)],
+)

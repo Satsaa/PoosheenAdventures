@@ -1,0 +1,9 @@
+(
+    name: "Branch off",
+    about: "Where one room has followed the other for too long, there is something beside the way.",
+    tags: ["grows", "branches"],
+    find: [Place("a", []), Row("a", 4)],
+    weight: 2,
+    minds: [(Holds("a"), -0.5)],
+    then: [Add("side", ["room"]), Join(from: "a", to: "side"), Put("side", "treasure")],
+)

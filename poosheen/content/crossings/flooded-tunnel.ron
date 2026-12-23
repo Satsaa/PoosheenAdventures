@@ -1,0 +1,8 @@
+(
+    name: "Flooded tunnel",
+    about: "The mouth of the cave stands under water. What lies behind it is dry.",
+    over: Wall(1, 4),
+    at: [("wet", 2.5), ("shore", 2.5), ("dry", 0.3), ("start", 0.3), ("reward", 0)],
+    weight: 1,
+    lay: [Through([("cave", 4), ("great-cave", 1)]), Bar([("flooded-step", 1)])],
+)

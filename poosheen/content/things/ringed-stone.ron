@@ -1,0 +1,8 @@
+(
+    name: "Ringed stone",
+    about: "It runs on a track, toward whoever pulls hard enough from farther off than an arm is long.",
+    tags: ["stone"],
+    models: [("ringed-stone", 1)],
+    solid: true,
+    gate: (needs: Can("grapple")),
+)

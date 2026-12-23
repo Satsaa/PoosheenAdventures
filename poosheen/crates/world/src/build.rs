@@ -586,25 +586,11 @@ impl Plan<'_> {
             let weight =
                 (0.2 + f64::from(near.min(30)) / 30.0) * libm::exp(-f64::from(toward) / 25.0);
             if afloat && lead.is_some() {
-                let wet = |q: Point| {
-                    let c = f.area.tile(q).and_then(crate::field::whole);
-                    c.is_some_and(|c| {
-                        matches!(c.form, Form::Liquid { .. }) && c.level == zone.level
-                    }) && !bridged(q)
-                };
-                let open = |d: &Dir8| {
-                    let out = (1..=6)
-                        .all(|n| (-1..=1).all(|k| wet(along(along(*p, *d, n), d.turn(2), k))));
-                    out && f.zone_at(p.step(d.opposite())) == z
-                };
-                if let Some(d) = [Dir8::S, Dir8::E, Dir8::W, Dir8::N]
-                    .iter()
-                    .find(|d| open(d))
-                {
+                if let Some(d) = f.dock(*p, |q| !bridged(q)) {
                     let water = waters
                         .as_ref()
-                        .map(|w| (zone.field, w[f.area.index(p.step(*d))]));
-                    found.push((*p, *d, water, weight));
+                        .map(|w| (zone.field, w[f.area.index(p.step(d))]));
+                    found.push((*p, d, water, weight));
                 }
             } else if f.room_at(*p) >= room {
                 found.push((*p, Dir8::S, None, weight * f64::from(f.room_at(*p).min(9))));

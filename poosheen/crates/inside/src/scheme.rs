@@ -21,6 +21,10 @@ pub struct Scheme {
 
 /// The word of places with another way out.
 const EXIT: &str = "exit";
+/// Rules that ask for what is found in a place, for places where nothing else does.
+const TEACHES: &str = "teaches";
+/// Rules that break up long rows of rooms.
+const BRANCHES: &str = "branches";
 
 pub fn draw(brief: &Brief, content: &Content, rng: &Rng) -> Scheme {
     let theme = brief
@@ -92,6 +96,13 @@ pub fn draw(brief: &Brief, content: &Content, rng: &Rng) -> Scheme {
         .map(|(_, _, r)| DataRule::new(r))
         .collect();
     let rules: Vec<&dyn Rule<Site, Path, Story>> = rules.iter().map(|r| r as _).collect();
+    // Rules with this tag, wherever they are: for what a place must not be without.
+    let tagged = |tag: &str| -> Vec<DataRule> {
+        let all = content.rules.iter().map(|r| r.2);
+        let of = all.filter(|r| r.tags.iter().any(|t| t.0 == tag));
+        of.map(DataRule::new).collect()
+    };
+    let (teach, branch) = (tagged(TEACHES), tagged(BRANCHES));
     let mut chances = rng.fork("size");
     let chances = chances.poisson(f64::from(place.grows * brief.size));
     grammar::grow(
@@ -103,9 +114,24 @@ pub fn draw(brief: &Brief, content: &Content, rng: &Rng) -> Scheme {
         f64::from(place.rest),
     );
 
+    // Homes are not grown, and nobody is to learn or to get lost there.
+    let grown = place.grows > 0.0;
+    let asked = |a: Ref<Ability>| plan.edges().any(|(_, e)| e.data.bar == Bar::Can(a));
+    let new = granted(brief, content);
+    if grown && new.iter().any(|a| can_bar(content, *a)) && !new.iter().any(|a| asked(*a)) {
+        // What is found here is of use here as well.
+        let rules: Vec<&dyn Rule<Site, Path, Story>> = teach.iter().map(|r| r as _).collect();
+        grammar::once(&mut plan, &rules, &mut story, &rng.fork("teach"));
+    }
+    let far = rng.fork("branch");
     let mut rng = rng.fork("rest");
     let mouths = open_mouths(brief, &mut plan, &story, &mut rng);
-    hold_all(brief, content, &mut plan);
+    hold_all(brief, content, &mut plan, &mut rng);
+    if grown {
+        // The last of all, when it is known how the rooms hang together.
+        let rules: Vec<&dyn Rule<Site, Path, Story>> = branch.iter().map(|r| r as _).collect();
+        grammar::finish(&mut plan, &rules, &mut story, &far);
+    }
     settle(&mut plan, &story, &mouths, brief);
     tidy(&mut plan, brief, content, states, &mut rng);
     Scheme {
@@ -314,8 +340,8 @@ fn open_mouths(brief: &Brief, plan: &mut Plan, story: &Story, rng: &mut Rng) -> 
 }
 
 /// Puts what the brief asks for and the plan has not placed yet: the end first, then where something nice
-/// lies anyway, never behind a secret.
-fn hold_all(brief: &Brief, content: &Content, plan: &mut Plan) {
+/// lies anyway, never behind a secret. An end that is left with nothing gets something nice.
+fn hold_all(brief: &Brief, content: &Content, plan: &mut Plan, rng: &mut Rng) {
     let secret = |plan: &Plan, n: NodeId| {
         let d = plan.distances(start(plan), |e| !e.data.secret && !e.data.sight);
         d[n.0 as usize] == u32::MAX
@@ -347,6 +373,26 @@ fn hold_all(brief: &Brief, content: &Content, plan: &mut Plan) {
             None => plan.change(end, |s| s.gifts.push(Gift::Item(*t))),
         }
     }
+    let end = goal(plan);
+    let bare = plan
+        .get(end)
+        .is_some_and(|s| s.gifts.is_empty() && !s.start);
+    if bare
+        && !brief.holds.is_empty()
+        && let Some(t) = rng.pick(&treats(brief, content))
+    {
+        plan.change(end, |s| s.gifts.push(Gift::Item(*t)));
+    }
+}
+
+/// Things found for their own sake that belong here.
+fn treats(brief: &Brief, content: &Content) -> Vec<Ref<Thing>> {
+    let all = content.things.iter().filter(|(_, _, t)| {
+        t.item.as_ref().is_some_and(|i| i.grants.is_empty())
+            && t.tags.iter().any(|x| x.0 == "treasure")
+            && (t.lives.is_empty() || t.lives.iter().any(|l| brief.has_word(content, &l.at.0)))
+    });
+    all.map(|t| t.0).collect()
 }
 
 /// Opens what does not hold for somebody who comes in by another entrance first.
@@ -432,16 +478,7 @@ pub fn tidy(plan: &mut Plan, brief: &Brief, content: &Content, states: u32, rng:
         let ways = plan.at(*n).filter(|(_, e)| !e.data.sight).count();
         let end = ways < 2 && !site.start && !site.goal;
         if end && kept.is_empty() && !site.words.iter().any(|w| w == EXIT) {
-            let nice: Vec<Ref<Thing>> = content
-                .things
-                .iter()
-                .filter(|(_, _, t)| t.item.is_some() && t.tags.iter().any(|x| x.0 == "treasure"))
-                .filter(|(_, _, t)| {
-                    t.lives.is_empty() || t.lives.iter().any(|l| brief.has_word(content, &l.at.0))
-                })
-                .map(|(r, _, _)| r)
-                .collect();
-            if let Some(t) = rng.pick(&nice) {
+            if let Some(t) = rng.pick(&treats(brief, content)) {
                 plan.change(*n, |s| s.gifts.push(Gift::Item(*t)));
             }
         }

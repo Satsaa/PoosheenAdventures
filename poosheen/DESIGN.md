@@ -183,6 +183,8 @@ that `shows` items (shop stand, rack, table) has bones they lie on. See all with
   then, own materials and habits per town, tendencies shared by region. Not limited by cliffs.
 - Beyond the edge of a room or island, walls continue down into the dark; floating ground shows its
   underside to the south only. The walkable tile is never cut into.
+- A place that holds an ability asks for it: rules tagged `teaches` add a door for it where the plan came out without
+  one. Rules tagged `branches` add something beside the way where rooms follow each other in a row (`Row`).
 - Progress comes from one start. Planning goes both ways: from what is reachable forward, from what is
   wanted back. Every hurdle is solvable with what can be had before it.
 
@@ -323,6 +325,11 @@ scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is 
 - **A way across** is a file in `crossings`: what it is `over` (`Wall`, `Water`, `Void`, `Neck`, `Apart`, `Sky`), where
   it likes to be (`at`, `only`, `weight`) and what it is made of (`lay`: `Span`, `Bar`, `Bank`, `Fill`, `Ends`, `Through`).
   What it asks of a player is read from the gates of the things in it.
+- **What an ability is for** is told by the things whose `gate` asks for it. One such thing that is solid and stands on
+  one tile bars doors inside, lies in puzzles and shuts secrets; named in a crossing's `Bar` or `Ends` it does so
+  outside too. An ability no thing asks for is never found as a key. The plan prefers finds that opened little so far,
+  and a boat is only found where a dock fits on both sides of its water.
+  `cargo run --release -p pa_world --example keys -- from=1 to=24` counts how often each is found and asked for.
   One tagged `low` is taken by high water, and often gets a second one along the same bank.
 - **A way in** is a file in `fronts`, for the places its `of` names: in a wall, a house, a hole, or the body of a thing
   (a hollow oak, a skull). Its `at` also knows the role of the place (`first`, `key`, `end`, `way`, `secret`, `reward`),

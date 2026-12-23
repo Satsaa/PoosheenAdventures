@@ -4,5 +4,5 @@
     over: Neck,
     at: [("rocky", 3), ("dry", 2.5), ("trees", 0.4)],
     weight: 1.6,
-    lay: [Fill([("rock", 1)]), Bar([("cracked-rock", 3), ("heavy-stone", 1), ("soft-soil", 1)])],
+    lay: [Fill([("rock", 1)]), Bar([("cracked-rock", 3), ("heavy-stone", 1), ("soft-soil", 1), ("sheer-slab", 1.2), ("ringed-stone", 0.6), ("steam-vent", 0.5), ("mouse-hole", 0.5)])],
 )

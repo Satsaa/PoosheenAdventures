@@ -7,7 +7,7 @@
         Span("plank-bridge", (1, 2)),
         Bar([
             ("bramble", 1), ("heavy-stone", 0.8), ("peg", 1.2), ("ear-stone", 0.7), ("cracked-rock", 0.8),
-            ("wind-grille", 0.4), ("ice-spires", 0.2),
+            ("wind-grille", 0.4), ("ice-spires", 0.2), ("hung-gate", 1), ("yawning-stone", 0.5), ("ringed-stone", 0.7),
         ]),
     ],
 )
