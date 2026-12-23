@@ -1,0 +1,17 @@
+(
+    name: "The long table",
+    about: "Laid for a feast nobody was asked to.",
+    serves: ["living", "tavern", "hub"],
+    at: [(at: "home", weight: 0.7), (at: "guests", weight: 4)],
+    only: ["home", "castle"],
+    weight: 0.8,
+    lay: [
+        "ccc.",
+        "ttt.",
+        "ccc.",
+    ],
+    key: {
+        'c': Things([("chair", 1)]),
+        't': Things([("table", 1)]),
+    },
+)

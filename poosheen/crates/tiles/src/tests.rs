@@ -1275,6 +1275,24 @@ fn loops_move() {
     }
 }
 
+/// Whatever line a roof has, it starts at the wall, ends at its full height and never goes down on the way.
+#[test]
+fn roofs_rise_all_the_way() {
+    use content::RoofLine::{Broken, Hat, Round, Straight};
+    for line in [Straight, Broken, Hat, Round] {
+        assert!(line.at(0.0).0.abs() < 1e-5 && (line.at(1.0).0 - 1.0).abs() < 1e-5);
+        let mut last = line.at(-0.5).0;
+        for i in -49..=100 {
+            let (now, steep) = line.at(i as f32 / 100.0);
+            assert!(
+                now >= last && now - last < 0.03 && steep > 0.0,
+                "{line:?} {i}"
+            );
+            last = now;
+        }
+    }
+}
+
 /// The light fades liquids with their depth, so the ground says nothing of it.
 #[test]
 fn depth_has_no_edge_of_its_own() {

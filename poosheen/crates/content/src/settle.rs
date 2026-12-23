@@ -102,6 +102,79 @@ impl Kind for Settlement {
     }
 }
 
+/// What sets one settlement apart from others of its kind: what its people are proud of, live by or put up with.
+/// It adds to what the kind says. Its tags become words of the place, so dressings, homes and rooms can ask for
+/// them too.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Character {
+    pub name: String,
+    pub about: String,
+    #[serde(default)]
+    pub tags: Vec<Tag>,
+    #[serde(default = "one")]
+    pub weight: f32,
+    /// Tags of settlements it is for. Any one is enough, and any will do when empty.
+    #[serde(default)]
+    pub of: Vec<Wanted>,
+    /// How much more or less readily in country with a tag.
+    #[serde(default)]
+    pub country: Vec<(Wanted, f32)>,
+    /// How much better or worse off people are than elsewhere, and how much more or less care they take: -1 to 1.
+    #[serde(default)]
+    pub wealth: f32,
+    #[serde(default)]
+    pub care: f32,
+    /// Each of these is added to the kind's own.
+    #[serde(default)]
+    pub builds: Vec<(Wanted, f32)>,
+    #[serde(default)]
+    pub lives: Vec<(Ref<Use>, f32)>,
+    #[serde(default)]
+    pub has: Vec<Has>,
+    #[serde(default)]
+    pub plots: Vec<(Ref<Plot>, f32)>,
+    /// Squares it has instead of the kind's own, if any are given and the kind has one at all.
+    #[serde(default)]
+    pub squares: Vec<(Square, f32)>,
+    /// What stands about here and nowhere else.
+    #[serde(default)]
+    pub dress: Vec<Dressing>,
+}
+impl Kind for Character {
+    const FOLDER: &'static str = "characters";
+    fn problems(&self, out: &mut Vec<String>) {
+        for d in &self.dress {
+            d.problems(out);
+        }
+        if self.wealth.abs() > 1.0 || self.care.abs() > 1.0 {
+            out.push("wealth and care are changed by -1 to 1".into());
+        }
+    }
+}
+impl Character {
+    /// A kind of settlement as it is with this character.
+    pub fn shape(&self, kind: &Settlement) -> Settlement {
+        let mut k = kind.clone();
+        k.tags.extend(self.tags.iter().cloned());
+        k.builds.extend(self.builds.iter().cloned());
+        k.lives.extend(&self.lives);
+        // What is there anyway only becomes likelier.
+        for h in &self.has {
+            match k.has.iter_mut().find(|o| o.what == h.what) {
+                Some(o) if o.likely < h.likely => *o = *h,
+                Some(_) => {}
+                None => k.has.push(*h),
+            }
+        }
+        k.plots.extend(&self.plots);
+        if !k.squares.is_empty() && !self.squares.is_empty() {
+            k.squares.clone_from(&self.squares);
+        }
+        k
+    }
+}
+
 /// Something a settlement has beside homes.
 #[derive(Deserialize, Debug, Clone, Copy)]
 #[serde(deny_unknown_fields)]
@@ -230,6 +303,8 @@ pub enum Plan {
     Tee,
     /// Corners cut along diagonals.
     Cut,
+    /// Cut as near to a circle as it goes.
+    Round,
 }
 
 /// A piece of ground put to a use: a garden, field, graveyard, pen, or market.

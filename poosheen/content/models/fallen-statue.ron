@@ -1,4 +1,4 @@
-// A statue that somebody toppled. It goes on watching, from where it lies.
+// A statue that somebody toppled. Its eyes still glow, from where it lies.
 (
     front: 0.5,
     kinds: 4,
@@ -34,11 +34,5 @@
         (bone: "cat", skin: 2, shape: Box((0.06, 0.06, 0.02), 0), at: (-0.125, 0.29, 0.57), keep: true),
         (bone: "cat", skin: 2, shape: Box((0.02, 0.4, 0.22), 0), at: (-0.05, 0.1, 0.42), turn: (0, 24, 0)),
     ],
-    clips: {
-        "idle": (seconds: 4, frames: 12, tracks: [
-            (bone: "eyes", of: Swell, keys: [(0.55, (0, 0, 0)), (0.6, (0, 0, -1)), (0.67, (0, 0, -1)), (0.72, (0, 0, 0))]),
-            (bone: "eyes", of: Move, keys: [(0, (0, 0, 0)), (0.1, (0.025, 0, 0)), (0.45, (0.025, 0, 0)), (0.6, (-0.025, 0, 0)), (0.9, (-0.025, 0, 0))]),
-        ]),
-    },
     views: 1,
 )

@@ -1,0 +1,8 @@
+(
+    name: "Moon crystal",
+    about: "Sleeps on its points, and wakes while light falls on it.",
+    tags: ["moonlight", "light", "crystal", "magic", "ice"],
+    models: [("moon-crystal", 1)],
+    solid: true,
+    mechanism: (on: [Lit], does: [Signal], holds: While),
+)

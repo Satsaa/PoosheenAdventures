@@ -499,6 +499,12 @@ pub struct Shell {
     pub sign: f32,
     #[serde(default)]
     pub towers: Option<Towers>,
+    /// Footprints it asks for, whatever the building is for: a round house is not built on an L.
+    #[serde(default)]
+    pub plans: Vec<(crate::settle::Plan, f32)>,
+    /// Leaves that climb the walls: their color, and how likely a building has them.
+    #[serde(default)]
+    pub climbers: Vec<(Ref<Ramp>, f32)>,
 }
 impl Kind for Shell {
     const FOLDER: &'static str = "shells";
@@ -514,6 +520,12 @@ impl Kind for Shell {
         }
         if !(0.2..=1.2).contains(&self.roof.pitch) {
             out.push("a roof rises 0.2 to 1.2 tiles a tile".into());
+        }
+        if self.roof.lines.is_empty() {
+            out.push("a roof needs a line".into());
+        }
+        if !(0.0..=0.4).contains(&self.roof.sag) {
+            out.push("a roof sags by 0 to 0.4 of its height".into());
         }
         if let Some(t) = &self.roof.top
             && (t.cloths.is_empty() || !(0.0..=1.0).contains(&t.share))
@@ -544,6 +556,18 @@ pub struct Roof {
     pub pitch: f32,
     #[serde(default = "overhang")]
     pub overhang: f32,
+    /// How its slopes run from the eaves to the ridge. A town mostly keeps to one of these.
+    #[serde(default = "straight")]
+    pub lines: Vec<(RoofLine, f32)>,
+    /// How far the middle of the ridge has sunk, as a share of the roof's height. Each building has more or less.
+    #[serde(default)]
+    pub sag: f32,
+    /// How likely a bay of a slope to the south has a window of its own in it.
+    #[serde(default)]
+    pub dormers: f32,
+    /// What it was mended with or what grows on it, and the share of the roof that takes.
+    #[serde(default)]
+    pub patches: Vec<(Ref<Material>, f32)>,
     /// What is on it where it is level.
     #[serde(default)]
     pub top: Option<Top>,
@@ -583,6 +607,38 @@ pub enum Fixture {
     Rug,
     /// A box with something green in it.
     Planter,
+}
+
+fn straight() -> Vec<(RoofLine, f32)> {
+    vec![(RoofLine::Straight, 1.0)]
+}
+
+/// The outline of a slope.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoofLine {
+    Straight,
+    /// Steep below and shallow above, with room for another floor.
+    Broken,
+    /// Shallow at the eaves and ever steeper, as a hat.
+    Hat,
+    /// Steep at the eaves and level on top, as a loaf.
+    Round,
+}
+impl RoofLine {
+    /// The share of its height a roof has at a share of the way from wall to ridge, and how steeply it rises there.
+    pub fn at(self, t: f32) -> (f32, f32) {
+        // Below the eaves it goes on as it began.
+        let t0 = t.clamp(0.0, 1.0);
+        let (y, by) = match self {
+            Self::Straight => (t0, 1.0),
+            Self::Broken if t0 < 0.45 => (1.6 * t0, 1.6),
+            Self::Broken => (0.72 + (t0 - 0.45) * 0.28 / 0.55, 0.28 / 0.55),
+            Self::Hat => (0.4 * t0 + 0.6 * t0 * t0, 0.4 + 1.2 * t0),
+            Self::Round => (t0 * (2.0 - t0), 2.0 * (1.0 - t0)),
+        };
+        // An overhang is level enough on every roof for the wall below to be seen.
+        (y + t.min(0.0) * by.min(1.0), by.max(0.05))
+    }
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
@@ -635,6 +691,8 @@ pub struct Lit {
 pub enum Head {
     Square,
     Arched,
+    /// A circle. A door is one that the ground cuts off.
+    Round,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy)]

@@ -8,6 +8,7 @@
 //! walks into the arm of an L is in front of one part and behind the other. It is made in upright strips, which
 //! know nothing of each other, and painted row by row, so that no castle has to be made all at once.
 
+mod dormer;
 mod form;
 mod look;
 mod ruin;
@@ -18,7 +19,7 @@ use crate::key::{Key, Layer};
 use crate::lay::Laid;
 use crate::noise::{hash, unit};
 use art::Bitmap;
-use content::{Ref, RoofForm, Shell};
+use content::{Ref, RoofForm, RoofLine, Shell};
 use core_::{Building, Point};
 use form::{Block, S, blocks};
 use look::Choice;
@@ -148,6 +149,9 @@ enum Kind {
     Rafter,
     /// Something on a level roof. `block` counts those instead.
     Thing,
+    /// The walls and the roof of a window that stands in a slope. `block` counts those.
+    Dormer,
+    Hood,
 }
 
 /// Matter over one pixel of ground.
@@ -226,6 +230,10 @@ struct House<'a> {
     /// See [`House::place_walk`].
     walk_wide: f32,
     items: Vec<top::Item>,
+    dormers: Vec<dormer::Dormer>,
+    /// Share of its height the ridge has sunk in the middle.
+    sag: f32,
+    line: RoofLine,
     /// For a ruin, what is left of its roofs.
     left: Option<&'a Left>,
 }
@@ -244,6 +252,14 @@ impl<'a> House<'a> {
             (over * (1.0 + shell.roof.pitch) + 0.06 * px).round()
         };
         blocks(b, shell, px, roof, Self::height(shell, b, px) + lift)
+    }
+
+    /// Most houses of a town have the roofs of that town, and now and then one does not.
+    fn line(shell: &Shell, b: &Building) -> RoofLine {
+        let own = hash(b.seed as i32, 12, 0x40b5e);
+        let town = hash(b.family as i32, 12, 0x40b5e);
+        let dice = if unit(own, 1) < 0.3 { own } else { town };
+        pick(&shell.roof.lines, dice).unwrap_or(RoofLine::Straight)
     }
 
     fn height(shell: &Shell, b: &Building, px: f32) -> f32 {
@@ -270,12 +286,16 @@ impl<'a> House<'a> {
             awning: None,
             walk_wide: 0.0,
             items: Vec::new(),
+            dormers: Vec::new(),
+            line: Self::line(shell, b),
+            sag: shell.roof.sag * 1.4 * unit(hash(b.seed as i32, 11, 0x40b5e), 0),
             left: None,
         };
         house.chimney = house.place_chimney();
         house.awning = house.place_awning();
         house.walk_wide = house.place_walk();
         house.items = house.furnish();
+        house.dormers = house.place_dormers();
         house
     }
 
@@ -371,8 +391,27 @@ impl<'a> House<'a> {
             return 0.0;
         }
         // Towers are narrow, so theirs are steep.
-        let pitch = if k.tower { 1.3 } else { self.shell.roof.pitch };
-        k.slope(x, y).1 * pitch
+        if k.tower {
+            return k.slope(x, y).1 * 1.3;
+        }
+        let d = k.slope(x, y).1;
+        let high = self.line.at(d / k.reach).0 * k.reach * self.shell.roof.pitch;
+        high * (1.0 - self.sunk(k, x, y))
+    }
+
+    /// The share of its height a roof has lost at a point, for having stood so long.
+    fn sunk(&self, k: &Block, x: f32, y: f32) -> f32 {
+        let u = k.along(x, y);
+        self.sag * 4.0 * u * (1.0 - u)
+    }
+
+    /// Pixels a roof rises for each pixel inward at a point.
+    fn steep(&self, k: &Block, x: f32, y: f32) -> f32 {
+        if k.tower {
+            return 1.3;
+        }
+        let d = k.slope(x, y).1;
+        self.line.at(d / k.reach).1 * self.shell.roof.pitch
     }
 
     /// Everything over a pixel of ground.
@@ -482,6 +521,9 @@ impl<'a> House<'a> {
         }
         for n in 0..self.items.len() {
             self.thing_slabs(n, x, y, out);
+        }
+        for n in 0..self.dormers.len() {
+            self.dormer_slabs(n, x, y, out);
         }
         if let Some([x0, y0, x1, y1]) = self.chimney
             && (x0..x1).contains(&x)

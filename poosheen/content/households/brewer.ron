@@ -1,0 +1,17 @@
+(
+    name: "A brewer",
+    about: "He only tastes. All day.",
+    at: [(at: "brewers", weight: 6), (at: "guests", weight: 4)],
+    weight: 0.4,
+    mess: 0.15,
+    drops: [("pot", 1), ("barrel", 0.5)],
+    rooms: [
+        ("any", [
+            (what: Things([("barrel", 1)]), at: North, many: 0.6),
+            (what: Things([("barrel", 1)]), at: Corners, many: 0.8),
+        ]),
+        ("tavern", [
+            (what: Things([("barrel", 1)]), at: Sides, many: 0.3),
+        ]),
+    ],
+)

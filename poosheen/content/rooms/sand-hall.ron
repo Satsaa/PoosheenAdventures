@@ -1,0 +1,18 @@
+(
+    name: "Buried colonnade",
+    about: "The sand stands higher every year. So far the pillars win.",
+    serves: ["room", "passage", "treasure", "key", "switch", "hub"],
+    only: ["sand"],
+    weight: 1.2,
+    tension: 0.3,
+    cells: (2, 4),
+    outlines: [(Rect, 2), (Long, 1)],
+    lay: [(Plain, 2), (Broken, 1)],
+    symmetric: 0.7,
+    puts: [
+        (what: Pillar, at: Rows(3, 3), many: 0.6),
+        (what: Things([("rubble", 2), ("broken-pillar", 1), ("loose-stones", 2)]), at: Strewn, many: 0.04),
+        (what: Things([("pot", 1)]), at: Corners, many: 0.6),
+    ],
+    foes: 0.8,
+)

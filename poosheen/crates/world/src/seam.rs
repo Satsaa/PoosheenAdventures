@@ -502,7 +502,9 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
             f.area.things.push(d.clone());
         }
         let kind = &content.settlements[t.site.kind];
-        let mut tags: Vec<String> = kind.tags.iter().map(|t| t.0.clone()).collect();
+        let own = t.character.map(|c| &content.characters[c].tags);
+        let tags = kind.tags.iter().chain(own.into_iter().flatten());
+        let mut tags: Vec<String> = tags.map(|t| t.0.clone()).collect();
         if t.site.ruin > 0 {
             tags.push("ruined".into());
         }

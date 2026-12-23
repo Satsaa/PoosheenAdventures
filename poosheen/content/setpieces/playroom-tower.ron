@@ -1,0 +1,17 @@
+(
+    name: "A tower of crates",
+    about: "Do not breathe.",
+    serves: ["sleep", "living", "store"],
+    only: ["home"],
+    weight: 0.4,
+    place: Anywhere,
+    lay: [
+        ".x.",
+        "xxp",
+        ".p.",
+    ],
+    key: {
+        'x': Things([("crate", 1)]),
+        'p': Things([("pot", 1)]),
+    },
+)

@@ -1,0 +1,15 @@
+(
+    name: "Cages",
+    about: "Two are empty. The third only seems so.",
+    serves: ["room", "passage", "treasure", "key", "switch", "lookout"],
+    only: ["castle", "dungeon", "tower"],
+    place: Head,
+    lay: [
+        "gg.g",
+        ".b..",
+    ],
+    key: {
+        'g': Things([("hanging-cage", 1)]),
+        'b': Things([("bones", 1)]),
+    },
+)

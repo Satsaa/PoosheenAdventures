@@ -1,0 +1,18 @@
+(
+    name: "A small altar",
+    about: "Somebody still brings something every night.",
+    serves: ["room", "passage", "treasure", "key", "switch", "lookout", "passage"],
+    at: [(at: "temple", weight: 3), (at: "crypt", weight: 2)],
+    only: ["dungeon"],
+    place: Head,
+    lay: [
+        "wAw",
+        ".a.",
+        ".a.",
+    ],
+    key: {
+        'w': Things([("wax-candles", 1)]),
+        'A': Things([("altar", 1)]),
+        'a': Accent,
+    },
+)

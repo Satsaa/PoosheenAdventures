@@ -3,7 +3,7 @@
     walls: [("castle", 2), ("fieldstone", 1), ("plaza", 1)],
     plinth: ("castle", 0.3),
     storey: 1.2,
-    roof: (forms: [(Hip, 1)], materials: [("blue_tiles", 2), ("red_tiles", 1), ("slate_roof", 1)], pitch: 1.1, overhang: 0.18),
+    roof: (forms: [(Hip, 1)], materials: [("blue_tiles", 2), ("red_tiles", 1), ("slate_roof", 1)], lines: [(Straight, 1), (Hat, 1)], pitch: 1.1, overhang: 0.18),
     trim: [("pale_stone", 1)],
     windows: (size: (0.2, 0.5), head: Square, glass: "soot", share: 0.6, lit: (ramp: "gold", share: 0.3)),
     door: (ramp: "wood-dark", knob: "iron", head: Arched),

@@ -1,0 +1,9 @@
+(
+    name: "Moon lamp",
+    about: "What it caught one night, it still lets go in one straight line. Mirrors can bend it.",
+    tags: ["moonlight", "light", "magic", "ice"],
+    models: [("moon-lamp", 1)],
+    beam: Some("moon-beam"),
+    solid: true,
+    mechanism: (does: [Shines]),
+)

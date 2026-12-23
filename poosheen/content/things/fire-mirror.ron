@@ -1,0 +1,8 @@
+(
+    name: "Beaten mirror",
+    about: "Beaten flat by someone in a temper. It turns a quarter at a push, and the light with it.",
+    tags: ["light", "fire", "metal"],
+    models: [("fire-mirror", 1)],
+    solid: true,
+    mechanism: (on: [Touch], does: [Reflects], holds: Flips),
+)

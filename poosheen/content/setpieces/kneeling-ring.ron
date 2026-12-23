@@ -1,0 +1,17 @@
+(
+    name: "The kneeling ones",
+    about: "They all look at the middle. There is nothing there any more.",
+    serves: ["room", "passage", "treasure", "key", "switch", "lookout", "hub"],
+    at: [(at: "temple", weight: 2), (at: "old", weight: 1.5), (at: "cave", weight: 0)],
+    lay: [
+        " .s. ",
+        ".aaa.",
+        "saaas",
+        ".aaa.",
+        " .s. ",
+    ],
+    key: {
+        's': Things([("chained-statue", 2), ("statue", 1)]),
+        'a': Accent,
+    },
+)

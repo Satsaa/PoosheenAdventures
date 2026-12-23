@@ -1,0 +1,17 @@
+(
+    name: "What it left",
+    about: "Large bones below, small ones on top.",
+    serves: ["chamber", "room", "hub", "lair", "passage"],
+    only: ["cave", "ruin"],
+    weight: 0.7,
+    place: Anywhere,
+    lay: [
+        " b..",
+        "bRR.",
+        ".b.b",
+    ],
+    key: {
+        'b': Things([("bones", 1)]),
+        'R': Things([("bones", 3)]),
+    },
+)

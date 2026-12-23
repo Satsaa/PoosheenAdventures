@@ -1,0 +1,17 @@
+(
+    name: "Gardeners",
+    about: "Every wall has something growing up it, and every feud is about a hedge.",
+    tags: ["gardeners"],
+    weight: 1.3,
+    of: ["village", "town", "monastery", "rural"],
+    country: [("dry", 0.2), ("cold", 0.2), ("bog", 0.4)],
+    care: 0.7,
+    builds: [("round", 1.5)],
+    plots: [("flower_garden", 2.5), ("rose_garden", 2), ("orchard", 0.8)],
+    dress: [
+        (name: "Beds along the street", things: [("flower-bed", 4), ("hedge", 1)], at: Street, every: 9, group: (2, 4)),
+        (name: "Beds in the square", things: [("flower-bed", 1)], at: Corner, every: 1),
+        (name: "The old tree", things: [("great-tree", 1)], at: Heart, every: 0.4),
+        (name: "Flowers in the grass", things: [("flowers", 3), ("heather", 1)], at: Green, every: 22, group: (1, 3)),
+    ],
+)
