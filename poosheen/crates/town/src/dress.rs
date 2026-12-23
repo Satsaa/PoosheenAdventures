@@ -370,12 +370,17 @@ impl Work<'_> {
                 Spot::Side => (y + 1..y + deep)
                     .flat_map(|y| [(x - 1, y), (x + w, y)])
                     .collect(),
-                _ => (x..x + w).map(|x| (x, y - 1)).collect(),
+                // As near behind it as one sees it past the roof.
+                _ => (x..x + w)
+                    .filter_map(|x| {
+                        let mut rows = (y - 8..y).rev();
+                        rows.find(|y| !self.has(x, *y, VEIL)).map(|y| (x, y))
+                    })
+                    .collect(),
             };
             let but = match d.at {
                 Spot::Door => DOOR,
-                Spot::Front => 0,
-                _ => VEIL,
+                _ => 0,
             };
             // From a random one on, the first that has room.
             let from = r.below(spots.len().max(1));

@@ -24,14 +24,5 @@
         (skin: 0, shape: Egg((0.12, 0.09, 0.041)), at: (0.3, 0.02, 0.2)),
         (bone: "g4", skin: 1, shape: Egg((0.103, 0.079, 0.019)), at: (0, 0, 0)),
     ],
-    clips: {
-        "idle": (seconds: 3, frames: 8, tracks: [
-            (bone: "g0", of: Swell, waves: [(amount: (0.1, 0.1, 0.2))]),
-            (bone: "g1", of: Swell, waves: [(amount: (0.1, 0.1, 0.2), phase: 0.2)]),
-            (bone: "g2", of: Swell, waves: [(amount: (0.1, 0.1, 0.2), phase: 0.4)]),
-            (bone: "g3", of: Swell, waves: [(amount: (0.1, 0.1, 0.2), phase: 0.6)]),
-            (bone: "g4", of: Swell, waves: [(amount: (0.1, 0.1, 0.2), phase: 0.8)]),
-        ]),
-    },
     views: 1,
 )

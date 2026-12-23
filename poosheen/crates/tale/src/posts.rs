@@ -8,6 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// The clip of two who stand together.
 pub const TALK: &str = "talk";
+/// The clip of who keeps a stall.
+const SELL: &str = "sell";
 
 /// Whether anything has a post for a clip. If so, it is done nowhere else: nobody sits where there is no seat.
 pub fn has_posts(content: &Content, acts: &str) -> bool {
@@ -32,7 +34,8 @@ pub(crate) fn tiles(things: &[Placed], content: &Content, at: Point, reach: i32)
     posts.collect()
 }
 
-/// The spots of a place: first those at its things, then those for `pairs`.
+/// The spots of a place: first those at its things, then those for `pairs`. Unless it `sells`, stalls are left to the
+/// square, where sellers look for one.
 pub(crate) fn lay(
     ground: &mut Ground,
     things: &[Placed],
@@ -40,6 +43,7 @@ pub(crate) fn lay(
     at: Point,
     reach: i32,
     pairs: usize,
+    sells: bool,
 ) -> (Vec<Point>, BTreeMap<u16, Post>) {
     let (mut spots, mut posts) = (Vec::new(), BTreeMap::new());
     let near = |t: &&Placed| (t.at.x - at.x).abs().max((t.at.y - at.y).abs()) <= reach;
@@ -50,7 +54,7 @@ pub(crate) fn lay(
         // One is enough to keep a light, on whichever side there is room.
         let mut kept = false;
         for p in &thing.posts {
-            if p.keeps && kept {
+            if p.keeps && kept || p.acts == SELL && !sells {
                 continue;
             }
             let q = Point::new(t.at.x + i32::from(p.at.0), t.at.y + i32::from(p.at.1));
@@ -77,12 +81,12 @@ pub(crate) fn lay(
             break;
         }
         let q = p.step(Dir8::E);
-        if d < 2 || !ground.is_lone(p) || !ground.is_lone(q) || !ground.leaves_way(p) {
+        if d < 2 || !ground.is_lone(p) || !ground.is_lone(q) || !ground.suits(p) {
             continue;
         }
         // Both must leave a way together.
         ground.kept.insert(p);
-        if !ground.leaves_way(q) {
+        if !ground.suits(q) {
             ground.kept.remove(&p);
             continue;
         }

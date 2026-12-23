@@ -30,11 +30,6 @@
         (bone: "item", skin: 4, shape: Limb(to: (0, 0.1, 0), from_r: 0.03, to_r: 0.03), at: (0.03, 0.2, 0.38)),
         (bone: "item", skin: 4, shape: Limb(to: (0.13, 0, -0.02), from_r: 0.032, to_r: 0.032), at: (0.03, 0.3, 0.38)),
     ],
-    clips: {
-        "idle": (seconds: 5, frames: 25, tracks: [
-            (bone: "hat", of: Move, keys: [(0.536, (0, 0, 0)), (0.565, (0, 0, 0.07)), (0.604, (0, 0, 0))]),
-        ]),
-    },
     grip: (at: (0, 0, 0.12), turn: (-8, -14, 0), floats: Some("item")),
     views: 1,
 )

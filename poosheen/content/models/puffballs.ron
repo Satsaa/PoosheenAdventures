@@ -27,15 +27,5 @@
         (bone: "b5", skin: 0, shape: Egg((0.07, 0.067, 0.063)), at: (0, 0, 0.053)),
         (bone: "b5", skin: 1, shape: Egg((0.018, 0.018, 0.007)), at: (0, 0.01, 0.113)),
     ],
-    clips: {
-        "idle": (seconds: 2.6, frames: 8, tracks: [
-            (bone: "b0", of: Swell, waves: [(amount: (0.09, 0.09, -0.09))]),
-            (bone: "b1", of: Swell, waves: [(amount: (0.09, 0.09, -0.09), phase: 0.17)]),
-            (bone: "b2", of: Swell, waves: [(amount: (0.09, 0.09, -0.09), phase: 0.34)]),
-            (bone: "b3", of: Swell, waves: [(amount: (0.09, 0.09, -0.09), phase: 0.51)]),
-            (bone: "b4", of: Swell, waves: [(amount: (0.09, 0.09, -0.09), phase: 0.68)]),
-            (bone: "b5", of: Swell, waves: [(amount: (0.09, 0.09, -0.09), phase: 0.85)]),
-        ]),
-    },
     views: 1,
 )

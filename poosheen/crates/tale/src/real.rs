@@ -108,8 +108,12 @@ pub(crate) struct Ground<'a> {
     area: &'a Area,
     /// By tile, the level of whole free floor.
     free: Vec<Option<i8>>,
-    /// Where somebody has a tile already, or one goes in or out.
+    /// Where somebody has a tile already.
     pub(crate) kept: BTreeSet<Point>,
+    /// Where one goes in or out, and the step before it: nobody stays there.
+    doors: BTreeSet<Point>,
+    /// Where a building hides them: only what is to be done there brings somebody.
+    behind: BTreeSet<Point>,
 }
 
 impl<'a> Ground<'a> {
@@ -147,15 +151,45 @@ impl<'a> Ground<'a> {
             area,
             free,
             kept: BTreeSet::new(),
+            doors: BTreeSet::new(),
+            behind: (area.buildings.iter())
+                .flat_map(|b| content.veiled(b))
+                .collect(),
         }
+    }
+
+    /// One goes in or out here. Under the sky doors look south, and beside them is where one sits before the house.
+    fn door(&mut self, p: Point, outside: bool) {
+        self.doors.insert(p);
+        let sides = Dir8::ALL.into_iter().step_by(2);
+        let before = sides.filter(|d| !outside || *d == Dir8::S);
+        self.doors.extend(before.map(|d| p.step(d)));
+    }
+
+    /// Whether nobody just stands here: in a door, behind a building, or between two walls, as in any doorway.
+    fn is_shunned(&self, p: Point) -> bool {
+        let floor = |d: Dir8| {
+            let tile = self.area.tile(p.step(d)).and_then(core_::Tile::whole);
+            tile.is_some_and(|c| c.form == Form::Floor)
+        };
+        let between = |a, b| !floor(a) && !floor(b);
+        self.doors.contains(&p)
+            || self.behind.contains(&p)
+            || between(Dir8::W, Dir8::E)
+            || between(Dir8::N, Dir8::S)
     }
 
     pub(crate) fn level(&self, p: Point) -> Option<i8> {
         self.area.has(p).then(|| self.free[self.area.index(p)])?
     }
 
+    /// Whether somebody may just stand here.
+    pub(crate) fn suits(&self, p: Point) -> bool {
+        !self.is_shunned(p) && self.leaves_way(p)
+    }
+
     /// Whether everybody still gets by with somebody standing here: the tiles around hang together without it.
-    pub(crate) fn leaves_way(&self, p: Point) -> bool {
+    fn leaves_way(&self, p: Point) -> bool {
         let level = self.level(p);
         if level.is_none() {
             return false;
@@ -190,7 +224,7 @@ impl<'a> Ground<'a> {
     /// Keeps a tile for somebody at a thing, if there is one. `seat`: it is on the thing, and one gets on it from there.
     pub(crate) fn takes(&mut self, p: Point, seat: Option<Dir8>) -> bool {
         let fits = match seat {
-            _ if self.kept.contains(&p) => false,
+            _ if self.kept.contains(&p) || self.doors.contains(&p) => false,
             None => self.leaves_way(p),
             Some(front) => {
                 let whole = self.area.tile(p).and_then(core_::Tile::whole);
@@ -229,7 +263,7 @@ impl<'a> Ground<'a> {
     fn take(&mut self, near: Point, many: usize, far: usize) -> Vec<Point> {
         let mut out = Vec::new();
         for (p, d) in self.around(near, far) {
-            if d > 1 && self.is_lone(p) && self.leaves_way(p) {
+            if d > 1 && self.is_lone(p) && self.suits(p) {
                 self.kept.insert(p);
                 out.push(p);
                 if out.len() == many {
@@ -392,7 +426,7 @@ impl<'a> Reading<'a> {
             let mut g = Ground::new(&ask.world.areas[area as usize], ask.content);
             for l in &ask.world.links {
                 for (_, p) in [l.from, l.to].into_iter().filter(|e| e.0 == area) {
-                    g.kept.insert(p);
+                    g.door(p, area == 0);
                 }
             }
             g
@@ -731,7 +765,7 @@ impl<'a> Reading<'a> {
         let ground = self.ground(f.area);
         let mut spots: Vec<Point> = own
             .into_iter()
-            .filter(|p| ground.leaves_way(*p) && ground.kept.insert(*p))
+            .filter(|p| ground.suits(*p) && ground.kept.insert(*p))
             .collect();
         // In a town, the square is where people stand.
         let (many, more) = if given {
@@ -758,7 +792,7 @@ impl<'a> Reading<'a> {
         let mut posts = BTreeMap::new();
         if within.is_some() && f.area != 0 && !spots.is_empty() {
             let ground = self.ground(f.area);
-            let (more, own) = posts::lay(ground, things, content, f.at, INDOORS, 0);
+            let (more, own) = posts::lay(ground, things, content, f.at, INDOORS, 0, false);
             let first = spots.len() as u16;
             posts.extend(own.into_iter().map(|(n, p)| (first + n, p)));
             spots.extend(more);
@@ -824,7 +858,11 @@ impl<'a> Reading<'a> {
         let at = beside
             .map(|(x, y)| Point::new(front.x + x, front.y + y))
             .into_iter()
-            .find(|p| ground.level(*p) == ground.level(front) && ground.takes(*p, None))?;
+            .find(|p| {
+                ground.level(*p) == ground.level(front)
+                    && ground.suits(*p)
+                    && ground.takes(*p, None)
+            })?;
         Some(Spot { area: 0, at })
     }
 
@@ -877,12 +915,14 @@ impl<'a> Reading<'a> {
             let heart = if Some(sort) == middle { f.at } else { at };
             let things = &self.ask.world.areas[f.area as usize].things;
             let content = self.ask.content;
+            let sells = content_has(content, sort, "square");
             let ground = self.ground(f.area);
-            let (mut spots, posts) = posts::lay(ground, things, content, heart, reach, pairs);
+            let (mut spots, posts) =
+                posts::lay(ground, things, content, heart, reach, pairs, sells);
             // What is done at a thing is more than the place would hold otherwise.
             let wants = wants + posts.values().filter(|p| p.mate.is_none()).count();
             let given = given.into_iter();
-            spots.extend(given.filter(|p| ground.leaves_way(*p) && ground.kept.insert(*p)));
+            spots.extend(given.filter(|p| ground.suits(*p) && ground.kept.insert(*p)));
             spots.extend(ground.take(heart, wants.saturating_sub(spots.len()), 16));
             let free = ground.take(at, 6, 18);
             if spots.is_empty() {

@@ -23,11 +23,6 @@
         (bone: "end", skin: 0, shape: Limb(to: (0.1, 0.05, -0.16), from_r: 0.045, to_r: 0.05), at: (0, 0, 0)),
         (bone: "end", skin: 1, shape: Ring(r: 0.045, tube: 0.02), at: (0.09, 0.045, -0.13)),
     ],
-    clips: {
-        "idle": (seconds: 5, frames: 25, tracks: [
-            (bone: "knot", of: Swell, keys: [(0.578, (0, 0, 0)), (0.626, (0.16, 0.16, 0.16)), (0.674, (-0.06, -0.06, -0.06)), (0.722, (0, 0, 0))]),
-        ]),
-    },
     grip: (at: (0, 0, 0.12), turn: (-8, -14, 0), floats: Some("item")),
     views: 1,
 )

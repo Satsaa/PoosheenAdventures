@@ -32,10 +32,5 @@
         (bone: "star", skin: 2, shape: Limb(to: (-0.078, -0.088, 0.02), from_r: 0.04, to_r: 0.018), join: Soft(0.02)),
         (bone: "star", skin: 2, shape: Limb(to: (0.075, -0.09, 0.02), from_r: 0.04, to_r: 0.018), join: Soft(0.02)),
     ],
-    clips: {
-        "idle": (seconds: 4, frames: 8, tracks: [
-            (bone: "star", of: Turn, waves: [(amount: (0, 0, 14))]),
-        ]),
-    },
     views: 1,
 )

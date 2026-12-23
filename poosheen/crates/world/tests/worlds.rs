@@ -182,6 +182,30 @@ fn nothing_stands_in_a_wall_the_water_or_a_house() {
 }
 
 #[test]
+fn nothing_is_put_behind_a_building() {
+    all(|_, made, wrong| {
+        let area = &made.world.areas[0];
+        let behind = area.buildings.iter().flat_map(|b| CONTENT.veiled(b));
+        let behind: BTreeSet<Point> = behind.collect();
+        for t in &area.things {
+            // Whoever walks about comes by there as well.
+            if CONTENT.grown_of(t.thing).is_some() {
+                continue;
+            }
+            let thing = &CONTENT.things[Ref::new(t.thing)];
+            if thing.stands != Stands::Floor || thing.gate.is_some() || thing.span.is_some() {
+                continue;
+            }
+            let (w, h) = (i32::from(t.span.0.max(1)), i32::from(t.span.1.max(1)));
+            let mut tiles = (0..w * h).map(|i| Point::new(t.at.x + i % w, t.at.y + i / w));
+            if tiles.all(|p| behind.contains(&p)) {
+                wrong.push(format!("{} at {:?} is behind a building", thing.name, t.at));
+            }
+        }
+    });
+}
+
+#[test]
 fn ways_in_are_free() {
     all(|_, made, wrong| {
         for d in &made.plan.delves {
