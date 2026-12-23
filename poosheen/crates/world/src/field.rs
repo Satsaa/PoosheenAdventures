@@ -646,8 +646,11 @@ fn rims(f: &Field) -> BTreeMap<(Point, Tri), u32> {
     out
 }
 
-/// Where the land lets one go with nothing but an ability: from, to.
-pub fn leaks(f: &Field, content: &Content) -> BTreeSet<(u32, u32, Ref<Ability>)> {
+/// From where to where one flies or leaps with an ability, and the tiles of both.
+type Flight = ((u32, u32, Ref<Ability>), (Point, Point));
+
+/// All of them from one zone to another, but for swimming.
+fn flights(f: &Field, content: &Content) -> Vec<Flight> {
     let moves = free_moves(content);
     let ground = Moving::new(&f.area, content);
     let w = f.area.w;
@@ -656,7 +659,7 @@ pub fn leaks(f: &Field, content: &Content) -> BTreeSet<(u32, u32, Ref<Ability>)>
         NONE => rims.get(&(p, t)).copied().unwrap_or(NONE),
         z => z,
     };
-    let found = land::par::gather(f.area.tiles.len(), |i, out| {
+    land::par::gather(f.area.tiles.len(), |i, out| {
         let p = Point::new(i as i32 % w, i as i32 / w);
         let z = zone(p, Tri::S);
         // Far from any edge every way leads to where one is.
@@ -671,15 +674,20 @@ pub fn leaks(f: &Field, content: &Content) -> BTreeSet<(u32, u32, Ref<Ability>)>
             for l in reach(&ground, m, from) {
                 let to = zone(l.at, l.tri);
                 if to != NONE && to != z {
-                    out.push((z, to, *a));
+                    out.push(((z, to, *a), (p, l.at)));
                     if m.climbs > 0 {
-                        out.push((to, z, *a));
+                        out.push(((to, z, *a), (l.at, p)));
                     }
                 }
             }
         }
-    });
-    let mut out: BTreeSet<_> = found.into_iter().collect();
+    })
+}
+
+/// Where the land lets one go with nothing but an ability: from, to.
+pub fn leaks(f: &Field, content: &Content) -> BTreeSet<(u32, u32, Ref<Ability>)> {
+    let moves = free_moves(content);
+    let mut out: BTreeSet<_> = flights(f, content).into_iter().map(|l| l.0).collect();
     for (a, _) in moves.iter().filter(|m| m.1.reach == content::Reach::Swim) {
         for (_, shores) in waters(&f.area, content) {
             let banks: BTreeSet<(u32, i8, i8)> = shores
@@ -699,22 +707,45 @@ pub fn leaks(f: &Field, content: &Content) -> BTreeSet<(u32, u32, Ref<Ability>)>
     out
 }
 
-/// Where only a few tiles of a zone lie by a water, nothing is put on them: they may be the one place to climb out.
+/// Where only a few tiles of a zone lie by a water, nothing is put on them: they may be the one place to climb out. The
+/// same where only a few let one fly or leap over to another zone: all that lies behind may hang on them.
 pub fn keep_landings(f: &mut Field, content: &Content) {
     const FEW: usize = 14;
+    let mut keep: Vec<Point> = Vec::new();
     for (_, shores) in waters(&f.area, content) {
         let mut of: BTreeMap<u32, Vec<Point>> = BTreeMap::new();
         for (p, _) in shores {
             of.entry(f.zone_at(p)).or_default().push(p);
         }
-        for p in of
+        let few = of
             .into_iter()
-            .filter(|(z, ps)| *z != NONE && ps.len() <= FEW)
-            .flat_map(|z| z.1)
-        {
-            if f.use_at(p) == Use::Free {
-                f.set(p, Use::Keep);
+            .filter(|(z, ps)| *z != NONE && ps.len() <= FEW);
+        keep.extend(few.flat_map(|z| z.1));
+    }
+    let mut ends: BTreeMap<_, [BTreeSet<Point>; 2]> = BTreeMap::new();
+    for (way, (from, to)) in flights(f, content) {
+        let [off, on] = ends.entry(way).or_default();
+        off.insert(from);
+        on.insert(to);
+    }
+    for ((from, to, _), [off, on]) in ends {
+        for (zone, ps) in [(from, off), (to, on)] {
+            if ps.len() > FEW {
+                continue;
             }
+            for p in ps {
+                keep.push(p);
+                // Half a tile holds nobody up once something stands on the ground it is part of.
+                if f.zone_at(p) != zone {
+                    let near = Dir8::CARDINAL.iter().map(|d| p.step(*d));
+                    keep.extend(near.filter(|q| f.zone_at(*q) == zone));
+                }
+            }
+        }
+    }
+    for p in keep {
+        if f.use_at(p) == Use::Free {
+            f.set(p, Use::Keep);
         }
     }
 }
