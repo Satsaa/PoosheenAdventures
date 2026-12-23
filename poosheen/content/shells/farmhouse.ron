@@ -2,7 +2,7 @@
     name: "Farmhouse", tags: ["home", "farm"],
     walls: [("clapboard", 3), ("fieldstone", 1)],
     plinth: ("fieldstone", 0.2),
-    roof: (forms: [(Gable, 1)], materials: [("shingles", 2), ("thatch", 2), ("green_tiles", 1)], pitch: 0.8, overhang: 0.25),
+    roof: (forms: [(Gable, 1)], materials: [("shingles", 2), ("thatch", 2), ("green_tiles", 1)], lines: [(Straight, 1), (Broken, 2)], sag: 0.1, dormers: 0.35, patches: [("shingles", 0.12)], pitch: 0.8, overhang: 0.25),
     trim: [("white", 2), ("cloth", 1)],
     windows: (
         size: (0.44, 0.44), head: Square, glass: "glass", bars: (1, 1), share: 0.6, lit: (ramp: "gold", share: 0.5),

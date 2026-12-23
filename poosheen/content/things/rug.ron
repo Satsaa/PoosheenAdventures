@@ -2,6 +2,6 @@
     name: "Rug",
     about: "It hides a stain, and the stain hides another.",
     tags: ["furniture"],
-    models: [("rug", 1)],
+    models: [("rug", 2), ("rug-green", 1.5), ("rug-navy", 1), ("rug-straw", 1.5)],
     size: (2, 1),
 )

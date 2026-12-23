@@ -74,6 +74,7 @@ pub fn finish(
             name.clone()
         };
         a.dim = Some(dim);
+        a.home = w.place.build == content::Built::Home;
         if dark.iter().any(|c| c.plane == k) {
             // Dark is only within, not on the walls of the rooms beside.
             a.shade = vec![1.0; a.tiles.len()];

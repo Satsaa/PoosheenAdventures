@@ -3,7 +3,7 @@
 use crate::ground::Ground;
 use crate::route::Line;
 use crate::{House, Lot, Site};
-use content::settle::{Road, Settlement};
+use content::settle::{Dressing, Road, Settlement};
 use content::{Content, Ref, Tag};
 use core_::{Placed, Point, Rng};
 use std::collections::VecDeque;
@@ -122,6 +122,8 @@ pub struct Work<'a> {
     /// By sense: 0 to 1 at each tile, for the ones that do not change as it grows.
     pub water: Vec<f32>,
     pub family: u32,
+    /// What only stands about in places like this one.
+    pub own: &'a [Dressing],
 }
 
 impl Work<'_> {

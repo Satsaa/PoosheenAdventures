@@ -1,0 +1,19 @@
+(
+    name: "Somebody left behind",
+    about: "Two chairs. One of them is dusted every day.",
+    at: [(at: "crooked-place", weight: 4), (at: "pious", weight: 1.5), (at: "round-folk", weight: 0.3)],
+    weight: 0.3,
+    mess: 0.1,
+    drops: [("wilted-flowers", 2), ("cobweb", 1)],
+    rooms: [
+        ("living", [
+            (what: Things([("table", 1)]), at: Middle, least: 1, with: [("chair", (-1, 0)), ("chair", (1, 0))]),
+            (what: Things([("wax-candles", 1)]), at: Corners, many: 0.8),
+            (what: Things([("cobweb", 1)]), at: Sides, many: 0.15),
+        ]),
+        ("sleep", [
+            (what: Things([("coffin", 1)]), at: Corners, many: 0.3),
+            (what: Things([("wilted-flowers", 1)]), at: Strewn, many: 0.03, least: 2),
+        ]),
+    ],
+)

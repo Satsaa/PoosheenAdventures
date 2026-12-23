@@ -1,0 +1,49 @@
+// A round of beaten metal that turns on its foot, and the light with it.
+(
+    front: 0.2,
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.24))),
+        (ramp: "iron", shine: 0.6, polish: 0.5),
+        (ramp: "ember", shine: 1, polish: 0.4, glow: 0.2),
+        (ramp: "light", glow: 1),
+        (ramp: "light", glow: 1, bare: true),
+        (ramp: "soot"),
+    ],
+    bones: [
+        (name: "pane", at: (0, 0, 0.5), turn: (0, 0, 45)),
+        (name: "sweep", parent: Some("pane"), at: (-0.5, 0, 0)),
+        (name: "glint", parent: Some("pane"), at: (0.24, 0.1, 0.1), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (skin: 0, shape: Drum(r: 0.36, half: 0.05, round: 0.02), at: (0, 0, 0.05)),
+        (skin: 1, shape: Limb(to: (0, 0, 0.2), from_r: 0.07, to_r: 0.05), at: (0, 0, 0.1)),
+        (bone: "pane", skin: 2, shape: Drum(r: 0.32, half: 0.06, round: 0.03), at: (0, 0, 0.08), turn: (90, 0, 0)),
+        (bone: "pane", skin: 1, shape: Ring(r: 0.33, tube: 0.05), at: (0, 0, 0.08), turn: (90, 0, 0)),
+        (bone: "pane", skin: 1, shape: Limb(to: (0.12, 0, 0.06), from_r: 0.05, to_r: 0.03), at: (0.34, 0, 0.08), mirror: true),
+        (bone: "glint", skin: 4, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 4, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    marks: [
+        (bone: "sweep", skin: 3, shape: Box((0.035, 0.2, 0.4), 0), at: (0, 0, 0), turn: (0, 28, 0), on: Some("pane")),
+        (skin: 5, shape: Box((0.33, 0.03, 0.2), 0), at: (0, 0, 0.1), turn: (0, 0, 45)),
+        (skin: 5, shape: Box((0.33, 0.03, 0.2), 0), at: (0, 0, 0.1), turn: (0, 0, -45)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 12, tracks: [
+            (bone: "sweep", of: Move, keys: [(0, (0, 0, 0)), (0.0833333, (0.0916667, 0, 0)), (0.166667, (0.183333, 0, 0)), (0.25, (0.275, 0, 0)), (0.333333, (0.366667, 0, 0)), (0.416667, (0.458333, 0, 0)), (0.5, (0.55, 0, 0)), (0.583333, (0.641667, 0, 0)), (0.666667, (0.733333, 0, 0)), (0.75, (0.825, 0, 0)), (0.833333, (0.916667, 0, 0)), (0.916667, (1.00833, 0, 0))]),
+            (bone: "glint", of: Swell, keys: [(0.6, (0, 0, 0)), (0.7, (1, 1, 1)), (0.85, (0.8, 0.8, 0.8)), (0.95, (0, 0, 0))]),
+        ]),
+        "turn": (seconds: 0.4, frames: 5, once: true, tracks: [
+            (bone: "pane", of: Turn, keys: [(0, (0, 0, 0)), (1, (0, 0, -90))]),
+        ]),
+        "turned": (seconds: 2.4, frames: 12, tracks: [
+            (bone: "pane", of: Turn, keys: [(0, (0, 0, -90))]),
+            (bone: "sweep", of: Move, keys: [(0, (0, 0, 0)), (0.0833333, (0.0916667, 0, 0)), (0.166667, (0.183333, 0, 0)), (0.25, (0.275, 0, 0)), (0.333333, (0.366667, 0, 0)), (0.416667, (0.458333, 0, 0)), (0.5, (0.55, 0, 0)), (0.583333, (0.641667, 0, 0)), (0.666667, (0.733333, 0, 0)), (0.75, (0.825, 0, 0)), (0.833333, (0.916667, 0, 0)), (0.916667, (1.00833, 0, 0))]),
+            (bone: "glint", of: Swell, keys: [(0.6, (0, 0, 0)), (0.7, (1, 1, 1)), (0.85, (0.8, 0.8, 0.8)), (0.95, (0, 0, 0))]),
+        ]),
+    },
+    states: {
+        "set": (enters: Some("turn"), stays: Some("turned")),
+    },
+    views: 1,
+)

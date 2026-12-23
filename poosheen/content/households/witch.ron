@@ -1,0 +1,21 @@
+(
+    name: "A witch, or somebody who had enough of being asked",
+    about: "Things hang here to dry, and one of them is still moving.",
+    at: [(at: "magic", weight: 10), (at: "hermit", weight: 5), (at: "crooked-place", weight: 6), (at: "swamp", weight: 3), (at: "round-folk", weight: 0.1), (at: "urban", weight: 0.4)],
+    weight: 0.35,
+    mess: 0.4,
+    drops: [("mushroom", 3), ("bones", 1), ("cobweb", 1), ("finger-fungus", 1)],
+    rooms: [
+        ("living", [
+            (what: Things([("spilled-cauldron", 1)]), at: Middle),
+            (what: Things([("cobweb", 2), ("glow-mushroom", 2)]), at: Corners, many: 0.8),
+            (what: Things([("bone-totem", 1), ("shelf", 2)]), at: North, many: 0.4),
+        ]),
+        ("sleep", [
+            (what: Things([("glow-mushroom", 1), ("cobweb", 2)]), at: Corners, many: 0.7),
+        ]),
+        ("any", [
+            (what: Things([("wax-candles", 1)]), at: Corners, many: 0.4),
+        ]),
+    ],
+)

@@ -240,6 +240,15 @@ scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is 
   the hero stands at `World::start`.
 - **A place** is a file in `places`; its `found` says as what (`first`, `key`, `end`, `secret`, `reward`, `home`) and in
   which country the plan may choose it.
+- **What sets a town apart** is a file in `characters`: gardeners, lamplighters, a crooked place. It adds ways to build,
+  plots, squares, uses and dressings of its own (`dress`) to the kind of settlement it is drawn for, and its tags become
+  words of the town, which dressings, `households` and `themes` can ask for.
+- **A way to build** is a file in `shells`. Roofs have a line (`lines`: `Straight`, `Broken`, `Hat`, `Round`), may `sag`, have
+  `dormers` and `patches`; walls have `climbers`. A shell with `plans` of its own gets those footprints whatever it is for.
+- **Who lives in a home** is a file in `households`: what they have, by what a room serves, and how much of it lies about
+  (`mess`). It is drawn by the use of the house, its town and the country.
+- **A set piece** is a file in `setpieces`: a drawing of things that belong together, for rooms that serve certain words. It is
+  put down whole, where it shuts nobody's way, or not at all, and not twice in a place if there is another.
 - **A scene** is a file in `scenes`: a drawing in letters, a key to them, how `often` and where. What grows by itself is
   a file in `growths`.
 

@@ -1,0 +1,30 @@
+// Moonlight on its way, cold and a little violet.
+// It links to where it comes from and where it goes on: a thin bright core that is never quite steady, in a haze made
+// of particles.
+(
+    skins: [
+        (ramp: "light", glow: 1, bare: true),
+        (ramp: "ghost", glow: 1, bare: true, sheer: 0.35),
+        (ramp: "ghost", glow: 1, bare: true, sheds: Some("ray")),
+        (ramp: "violet", glow: 1, bare: true, sheds: Some("ray-haze")),
+    ],
+    bones: [
+        (name: "knot", at: (0, 0, 0.5)),
+    ],
+    parts: [
+        (bone: "link", skin: 1, shape: Box((0.25, 0.065, 0.004), 0), at: (0.25, 0, 0.49), link: true),
+        (skin: 0, shape: Box((0.25, 0.032, 0.004), 0), at: (0.25, 0, 0.51), link: true),
+        (skin: 2, shape: Drum(r: 0.13, half: 0.004, round: 0), at: (0.13, 0, 0.5), link: true),
+        (skin: 2, shape: Drum(r: 0.13, half: 0.004, round: 0), at: (0.38, 0, 0.5), link: true),
+        (skin: 3, shape: Drum(r: 0.25, half: 0.004, round: 0), at: (0.25, 0, 0.5), link: true),
+        (bone: "knot", skin: 1, shape: Drum(r: 0.09, half: 0.004, round: 0), at: (0, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 1.6, frames: 12, tracks: [
+            (bone: "link", of: Swell, waves: [(amount: (0, 0.3, 0)), (amount: (0, 0.25, 0), turns: 3, phase: 0.3)]),
+            (bone: "knot", of: Swell, waves: [(amount: (0.3, 0.3, 0)), (amount: (0.2, 0.2, 0), turns: 3, phase: 0.3)]),
+        ]),
+    },
+    square: true,
+    views: 1,
+)

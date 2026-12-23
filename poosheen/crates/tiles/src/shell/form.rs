@@ -34,6 +34,8 @@ pub struct Block {
     pub real: [bool; 8],
     /// Height of its walls.
     pub walls: f32,
+    /// Pixels from its walls in to where its slopes meet.
+    pub reach: f32,
     pub roof: RoofForm,
     /// For a gable: whether the ridge runs east.
     pub lengthwise: bool,
@@ -74,6 +76,25 @@ impl Block {
         let (side, d) = self.least(x, y, |k| self.slopes(k));
         let (_, next) = self.least(x, y, |k| self.slopes(k) && k != side);
         (side, d, next - d)
+    }
+
+    /// Works out [`Block::reach`].
+    fn measured(mut self) -> Self {
+        self.reach = (0..4)
+            .filter(|k| [*k, k + 4].iter().all(|k| self.real[*k] && self.slopes(*k)))
+            .map(|k| (self.sides[k] + self.sides[k + 4]) / 2.0)
+            .fold(f32::MAX, f32::min);
+        if self.reach == f32::MAX {
+            self.reach = 1.0;
+        }
+        self
+    }
+
+    /// How far along its ridge a point is, 0 to 1.
+    pub fn along(&self, x: f32, y: f32) -> f32 {
+        let (a, b) = if self.lengthwise { (W, E) } else { (N, S) };
+        let long = self.sides[a] + self.sides[b];
+        (self.depth(a, x, y) / long.max(1.0)).clamp(0.0, 1.0)
     }
 
     /// Pixels inward from the nearest side the roof does not slope to.
@@ -177,7 +198,8 @@ pub fn blocks(b: &Building, shell: &Shell, px: f32, roof: RoofForm, tall: f32) -
         } else {
             roof
         };
-        out.push(Block {
+        let block = Block {
+            reach: 0.0,
             // `sides` counts diagonals in tiles along the axes.
             sides: core::array::from_fn(|k| {
                 let d = sides[k] as f32 * px;
@@ -192,7 +214,8 @@ pub fn blocks(b: &Building, shell: &Shell, px: f32, roof: RoofForm, tall: f32) -
             roof,
             lengthwise: long > deep || (long == deep && b.seed.is_multiple_of(2)),
             tower: false,
-        });
+        };
+        out.push(block.measured());
     }
     if let Some(t) = &shell.towers {
         towers(b, t, px, tall, &mut out);
@@ -347,13 +370,15 @@ fn towers(b: &Building, t: &content::Towers, px: f32, tall: f32, out: &mut Vec<B
         sides[E] = x0 + size;
         sides[S] = y0 + size;
         sides[W] = -x0;
-        out.push(Block {
+        let block = Block {
+            reach: 0.0,
             sides,
             real: [true, false, true, false, true, false, true, false],
             walls: tall + (t.over * px).round(),
             roof: t.roof,
             lengthwise: false,
             tower: true,
-        });
+        };
+        out.push(block.measured());
     }
 }
