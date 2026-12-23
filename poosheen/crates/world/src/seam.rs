@@ -1066,7 +1066,13 @@ pub fn facts(
         let place = proof
             .at(field, world.areas[field].w, p)
             .filter(|q| proof.reached(*q));
-        place.map(|q| (proof.round(q), proof.have(q, content)))
+        place.map(|q| {
+            (
+                proof.round(q),
+                proof.have(q, content),
+                proof.need(q, content),
+            )
+        })
     };
     let mut add = |field: usize,
                    at: Point,
@@ -1076,8 +1082,8 @@ pub fn facts(
                    secret: bool,
                    holds| {
         // The beginning is there whatever became of the tile.
-        let begun = || matches!(what, What::Start).then(|| (0, Vec::new()));
-        if let Some((round, have)) = known(field, at).or_else(begun) {
+        let begun = || matches!(what, What::Start).then(|| (0, Vec::new(), Vec::new()));
+        if let Some((round, have, need)) = known(field, at).or_else(begun) {
             let ground = Some(plan.fields[field].zone_at(at)).filter(|z| *z != NONE);
             out.push(Fact {
                 area: field as u32,
@@ -1089,6 +1095,7 @@ pub fn facts(
                 tags,
                 round,
                 have,
+                need,
                 secret,
                 holds,
             });
@@ -1144,6 +1151,8 @@ pub fn facts(
             tags,
             round: proof.round(proof.below[i]),
             have: b.have.clone(),
+            need: (d.sites.first().and_then(|s| known(s.field, s.front)))
+                .map_or_else(Vec::new, |k| k.2),
             secret: d.secret,
             holds,
         });
@@ -1155,7 +1164,7 @@ pub fn facts(
         } else {
             What::Scene
         };
-        if let Some((round, have)) = known(s.field, s.at) {
+        if let Some((round, have, need)) = known(s.field, s.at) {
             let of =
                 |t: &&crate::Treasure| t.area == s.field as u32 && s.prizes.contains(&t.inside);
             out.push(Fact {
@@ -1168,6 +1177,7 @@ pub fn facts(
                 tags: plan.words(s.zone),
                 round,
                 have,
+                need,
                 secret: false,
                 holds: deep.treasures.iter().filter(of).map(|t| t.item).collect(),
             });

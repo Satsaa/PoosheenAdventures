@@ -168,6 +168,6 @@ pub struct Walk {
     pub to: Time,
     /// From where it starts, or comes into the area, to where it stops, or leaves it.
     pub tiles: Arc<Vec<(Point, i8)>>,
-    /// It is not here before and after.
+    /// It is not here after. Before, it never is.
     pub passes: bool,
 }

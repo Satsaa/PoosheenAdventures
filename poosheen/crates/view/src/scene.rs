@@ -1689,7 +1689,7 @@ impl Scene {
         self.come_and_go(&mut cast, watched);
         for a in &mut cast {
             let Some(w) = &a.actor.walk else { continue };
-            a.now.gone = w.passes && !(w.from..=w.to).contains(&t) || w.tiles.is_empty();
+            a.now.gone = t < w.from || w.passes && t > w.to || w.tiles.is_empty();
             if a.now.gone {
                 continue;
             }
@@ -1916,6 +1916,7 @@ mod tests {
     use super::*;
     use crate::looks::Looks;
     use core_::AreaKind;
+    use pact::stage::Walk;
 
     #[test]
     fn nobody_comes_or_goes_before_ones_eyes() {
@@ -1992,5 +1993,23 @@ mod tests {
         // Who has not been looking on finds them there.
         scene.play(&with, None);
         assert_eq!(tile(&scene), Some(Point::new(30, 30)));
+
+        // Whoever is still on the way here does not wait at the door until they have come.
+        let mut comes = with.clone();
+        let tiles = (25..=30).map(|y| (Point::new(30, y), 0)).collect();
+        comes.actors[0].walk = Some(Walk {
+            from: 10.0,
+            to: 11.0,
+            tiles: Arc::new(tiles),
+            passes: false,
+        });
+        scene.play(&comes, None);
+        let mut at = |t: Time| {
+            scene.walk(t, true, None);
+            tile(&scene)
+        };
+        assert_eq!(at(9.0), None);
+        assert_eq!(at(10.0), Some(Point::new(30, 25)));
+        assert_eq!(at(12.0), Some(Point::new(30, 30)));
     }
 }

@@ -26,6 +26,8 @@ pub struct Proof {
     pub solver: Solver,
     pub base: Solution,
     pub sure: Vec<Option<Bits>>,
+    /// By place, the facts nobody gets there without, however much they left lying.
+    least: Vec<Option<crate::stuck::Hand>>,
     /// What is wrong. Empty is what it should be.
     pub troubles: Vec<String>,
     /// By the number of the place below.
@@ -67,6 +69,14 @@ impl Proof {
 
     pub fn round(&self, p: Place) -> u16 {
         self.base.round(p).unwrap_or(u16::MAX)
+    }
+
+    /// What nobody gets there without. Not all that they [`Self::have`] who take what they come by.
+    pub fn need(&self, p: Place, content: &Content) -> Vec<Ref<Ability>> {
+        let least = self.least.get(p as usize).copied().flatten();
+        let all = content.abilities.iter().map(|a| a.0);
+        all.filter(|a| least.is_some_and(|h| crate::stuck::has(&h, u32::from(a.index))))
+            .collect()
     }
 
     pub fn have(&self, p: Place, content: &Content) -> Vec<Ref<Ability>> {
@@ -410,6 +420,7 @@ pub fn prove(
             ..Problem::default()
         }),
         sure: Vec::new(),
+        least: Vec::new(),
         troubles,
         below,
         lost: Vec::new(),
@@ -446,9 +457,8 @@ pub fn prove(
         }
     };
     let mut into: BTreeMap<Place, (Place, Vec<u32>)> = BTreeMap::new();
-    for (from, to, had) in
-        crate::stuck::stuck(proof.solver.problem(), content.abilities.len() as u32)
-    {
+    let (steps, least) = crate::stuck::look(proof.solver.problem(), content.abilities.len() as u32);
+    for (from, to, had) in steps {
         into.entry(to).or_insert((from, had));
     }
     let stuck: Vec<String> = into
@@ -466,6 +476,7 @@ pub fn prove(
             )
         })
         .collect();
+    proof.least = least;
     proof.lost = into.keys().copied().collect();
     proof.troubles.extend(stuck);
     proof
