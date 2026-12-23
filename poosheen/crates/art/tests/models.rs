@@ -183,11 +183,13 @@ fn what_moves_does_so_visibly_and_drawings_of_a_clip_share_their_room() {
             let baked = bake_model(&m, px);
             let burns = Baker::new(&m, px).fires("idle", Dir8::S);
             let burns = burns.iter().any(|f| !f.is_empty());
+            // Daylight is nothing but the dust that turns in it.
+            let has_body = m.skins.iter().any(|s| s.sheds.is_none());
             for (clip, view, strip) in strips(&baked) {
                 let first = &strip[0];
                 // Something may start out shut, or not there yet.
                 assert!(
-                    strip.iter().any(|b| covered(b) > 2) || clip != "idle",
+                    strip.iter().any(|b| covered(b) > 2) || clip != "idle" || !has_body,
                     "{name} {clip}: nothing there"
                 );
                 assert!(
