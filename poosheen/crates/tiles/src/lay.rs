@@ -400,6 +400,23 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
     let Some(style) = a.style(upper, lower, way) else {
         return;
     };
+    let trod = a.trod.contains(&p) || a.trod.contains(&q);
+    let style = match style {
+        Style::Foot { .. } | Style::Brow { .. } | Style::Climb { .. } if trod => return,
+        Style::Crest { over, .. } if trod => {
+            if a.material(over).is_none_or(|m| m.ragged <= 0.0) {
+                return;
+            }
+            Style::Crest { over, rock: PLAIN }
+        }
+        s => s,
+    };
+    let quiet = |v: Vertex| match v {
+        Vertex::Corner(c) if style.rocky() => [(0, 0), (-1, 0), (0, -1), (-1, -1)]
+            .iter()
+            .any(|(x, y)| a.trod.contains(&Point::new(c.x + x, c.y + y))),
+        _ => false,
+    };
     let ends = (
         a.end(from, (p, t), style, true),
         a.end(to, (p, t), style, false),
@@ -409,14 +426,14 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
         Style::Shoal { .. } => 0,
         Style::Wash(_) => 1,
         Style::Grow { .. } => 2,
-        Style::Border(_) | Style::Foot { .. } => 3,
+        Style::Border(_) | Style::Foot { .. } | Style::Brow { .. } | Style::Climb { .. } => 3,
         Style::Brink(_) => 4,
         Style::Shore { .. } => 5,
         Style::Froth(_) => 6,
         Style::Mist(_) => 7,
         Style::Spill(_) => 8,
         Style::Spray(_) => 9,
-        Style::Crest(_) => 10,
+        Style::Crest { .. } => 10,
     };
     let covers = a
         .material(upper.material)
@@ -427,9 +444,10 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
             tri: t,
             edge,
             ends,
+            quiet: (quiet(from), quiet(to)),
             phase: match style {
                 // Stones of walls come back only after a longer way than the ground does.
-                Style::Foot { .. } => (p.x.rem_euclid(i32::from(WALL_PERIOD)) as u8, phase(p).1),
+                s if s.rocky() => (p.x.rem_euclid(i32::from(WALL_PERIOD)) as u8, phase(p).1),
                 _ => phase(p),
             },
         }),

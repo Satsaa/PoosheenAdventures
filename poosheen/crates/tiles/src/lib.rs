@@ -127,7 +127,38 @@ impl Tileset {
     /// chunk's sides by up to half a tile, spans by more. Bakes nothing.
     pub fn lay(&mut self, area: &Area, chunk: Point) -> Vec<Instance> {
         let mut laid = Vec::with_capacity((CHUNK * CHUNK) as usize * 3 / 2);
+        let (from, to) = (
+            Point::new(chunk.x * CHUNK - 2, chunk.y * CHUNK - 2),
+            Point::new((chunk.x + 1) * CHUNK + 2, (chunk.y + 1) * CHUNK + 2),
+        );
+        let walls = |p: Point| {
+            area.has(p)
+                && area.tiles[area.index(p)]
+                    .cells
+                    .iter()
+                    .any(|c| matches!(c.form, core_::Form::Wall { .. }))
+        };
+        let mut trod = Vec::new();
+        for thing in &area.things {
+            let far = 2 + i32::from(thing.span.0.max(thing.span.1));
+            if thing.at.x < from.x - far
+                || thing.at.y < from.y - far
+                || thing.at.x > to.x + far
+                || thing.at.y > to.y + far
+            {
+                continue;
+            }
+            let on = Strip::of(thing).tiles();
+            if on.iter().any(|(p, _)| walls(*p)) {
+                for (p, _) in on {
+                    trod.extend((0..9).map(|i| Point::new(p.x + i % 3 - 1, p.y + i / 3 - 1)));
+                }
+            }
+        }
+        trod.sort_unstable_by_key(|p| (p.y, p.x));
+        trod.dedup();
         let around = Around {
+            trod,
             area,
             materials: &self.stock.materials,
             traits: &self.traits,
