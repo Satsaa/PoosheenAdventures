@@ -71,13 +71,7 @@ pub fn peaceful(towns: &[Town], field: usize, p: Point) -> bool {
 }
 
 /// Fills the open land. Areas are those of the plan's fields.
-pub fn settle(
-    plan: &Plan,
-    staged: &[Staged],
-    towns: &[Town],
-    cast: &mut Cast,
-    world: &mut World,
-) {
+pub fn settle(plan: &Plan, staged: &[Staged], towns: &[Town], cast: &mut Cast, world: &mut World) {
     let content = plan.content;
     let root = plan.rng.fork("life");
     // Every region that has ground one can get to, with a tile of it and how far along it lies.

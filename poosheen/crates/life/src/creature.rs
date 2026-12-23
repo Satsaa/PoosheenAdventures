@@ -1,7 +1,7 @@
 //! What comes out.
 
-use content::creature::{Arena, Moves, Phase, Senses, Strikes, Temper, Weakness};
 use content::creature::Attack;
+use content::creature::{Arena, Moves, Phase, Senses, Strikes, Temper, Weakness};
 use content::{Light, Model, Ref, Role};
 
 #[derive(Clone, Debug)]
