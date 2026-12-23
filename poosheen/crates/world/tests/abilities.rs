@@ -46,7 +46,8 @@ fn no_ability_is_left_out_of_every_world_and_none_is_found_twice() {
     };
     let (found, wrong) = (Mutex::new(BTreeSet::new()), Mutex::new(Vec::new()));
     let next = std::sync::atomic::AtomicU64::new(1);
-    let last = core_::trials(32);
+    // So many that none is missed by bad luck alone.
+    let last = core_::trials(96);
     std::thread::scope(|s| {
         for _ in 0..4 {
             s.spawn(|| {
@@ -78,7 +79,7 @@ fn no_ability_is_left_out_of_every_world_and_none_is_found_twice() {
     let never: Vec<_> = granted().difference(&found).copied().collect();
     let never: Vec<_> = never.iter().map(|a| &CONTENT.abilities[*a].name).collect();
     assert!(
-        last < 32 || never.is_empty(),
+        last < 96 || never.is_empty(),
         "in none of {last} worlds: {never:?}"
     );
 }

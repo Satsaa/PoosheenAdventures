@@ -8,8 +8,8 @@
     decay: (0, 0.6),
     lays: [
         ["hh.f.hh", "h.....h", "..w....", "f.....f", ".......", "h.....h", "hh.f.hh"],
-        [" hh.hh ", "h.f.f.h", "h.....h", "...w...", "h.....h", "h.f.f.h", " hh.hh "],
-        ["hhhh.hhhh", "h.f...f.h", "...h.h...", "h.f.w.f.h", "...h.h...", "h.f...f.h", "hhhh.hhhh"],
+        [" hh.hh ", "h.f.f.h", "h.w...h", ".......", "h.....h", "h.f.f.h", " hh.hh "],
+        ["hhhh.hhhh", "h.f...f.h", "...w.....", "h.f...f.h", ".........", "h.f...f.h", "hhhh.hhhh"],
     ],
     key: {
         'h': Worn([("hedge", 1)], [("bramble", 1), ("dead-tree", 1)]),
