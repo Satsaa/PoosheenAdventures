@@ -23,10 +23,5 @@
         (skin: 4, shape: Egg((0.07, 0.05, 0.07)), at: (0, 0.14, 0.36)),
         (bone: "ribbon", skin: 2, shape: Limb(to: (0.1, 0.02, -0.16), from_r: 0.03, to_r: 0.02)),
     ],
-    clips: {
-        "idle": (seconds: 1.6, frames: 8, tracks: [
-            (bone: "ribbon", of: Turn, waves: [(amount: (0, 20, 0))]),
-        ]),
-    },
     views: 1,
 )

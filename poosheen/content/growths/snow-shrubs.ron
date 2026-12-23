@@ -4,5 +4,5 @@
     only: ["cold"],
     thick: 0.03,
     stands: (0.5, 6),
-    of: [("snow-bush", 3), ("rock", 1)],
+    of: [("snow-bush", 3), ("dry-brush", 0.8), ("snowdrift", 1), ("rock", 0.7)],
 )

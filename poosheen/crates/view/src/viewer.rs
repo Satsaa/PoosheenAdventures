@@ -1178,10 +1178,16 @@ impl Viewer {
     }
 
     pub fn light(&self) -> Light {
-        let dim = self.scene.as_ref().and_then(|s| s.area().dim);
+        let area = self.scene.as_ref().map(|s| s.area());
+        let dim = area.and_then(|a| a.dim);
+        let over = if area.is_some_and(|a| a.home) {
+            Over::Home
+        } else {
+            Over::Under
+        };
         if dim.is_some() {
             mood::dimmed(
-                mood::light(&self.content.moods, Over::Under, self.settings.hour, &[]),
+                mood::light(&self.content.moods, over, self.settings.hour, &[]),
                 dim,
             )
         } else {

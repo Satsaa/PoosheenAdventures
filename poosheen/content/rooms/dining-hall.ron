@@ -1,0 +1,17 @@
+(
+    name: "Dining hall",
+    about: "Set for forty. Dust for forty, too.",
+    serves: ["room", "passage", "treasure", "key", "switch", "hub"],
+    only: ["castle", "tower"],
+    tension: 0.3,
+    cells: (2, 4),
+    outlines: [(Rect, 3), (Tee, 1)],
+    symmetric: 1,
+    lit: 1.3,
+    puts: [
+        (what: Things([("table", 1)]), at: Rows(3, 3), many: 0.95, with: [("chair", (-1, 0)), ("chair", (1, 0))]),
+        (what: Things([("banner", 2), ("torn-banner", 1)]), at: North, many: 0.3),
+        (what: Things([("candle-stand", 1)]), at: Corners, many: 0.7),
+    ],
+    foes: 0.7,
+)

@@ -1,0 +1,20 @@
+(
+    name: "Garden court",
+    about: "The roof fell in, and the light brought seeds.",
+    serves: ["room", "passage", "treasure", "key", "switch", "hub", "start"],
+    at: [(at: "wooded", weight: 4)],
+    only: ["wooded", "ruin"],
+    tension: 0.1,
+    cells: (2, 4),
+    outlines: [(Octagon, 2), (Cross, 1), (Rect, 1)],
+    lay: [(Plain, 2), (Pool, 2), (Broken, 1)],
+    symmetric: 0.5,
+    lit: 0.8,
+    puts: [
+        (what: Things([("light-shaft", 1)]), at: Middle, many: 0.9),
+        (what: Things([("flowers", 3), ("tall-grass", 2), ("bush", 1)]), at: Strewn, many: 0.09),
+        (what: Things([("root", 1), ("bush", 1)]), at: Corners, many: 0.7),
+        (what: Things([("town-bench", 1)]), at: Sides, many: 0.12),
+    ],
+    foes: 0.3,
+)

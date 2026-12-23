@@ -1,0 +1,17 @@
+(
+    name: "Stacked stores",
+    about: "Counted every week by somebody who is long dead.",
+    serves: ["room", "passage", "treasure", "key", "switch", "lookout"],
+    only: ["castle", "dungeon", "tower"],
+    weight: 0.8,
+    place: Head,
+    lay: [
+        "xxbx",
+        ".bx.",
+        "....",
+    ],
+    key: {
+        'x': Things([("crate", 1)]),
+        'b': Things([("barrel", 1)]),
+    },
+)

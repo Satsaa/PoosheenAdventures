@@ -4,5 +4,5 @@
     only: ["sky"],
     thick: 0.1,
     stands: (0.35, 4),
-    of: [("star-lily", 2), ("flowers", 3)],
+    of: [("star-lily", 2), ("flowers", 3), ("tussock", 1.4)],
 )

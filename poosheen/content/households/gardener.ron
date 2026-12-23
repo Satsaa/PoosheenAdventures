@@ -1,0 +1,20 @@
+(
+    name: "Somebody with green paws",
+    about: "There is earth in the bed.",
+    at: [(at: "gardeners", weight: 5), (at: "round-folk", weight: 1.5), (at: "farm", weight: 1.4)],
+    weight: 0.7,
+    mess: 0.25,
+    drops: [("flowers", 3), ("cabbage", 1), ("pot", 1)],
+    rooms: [
+        ("living", [
+            (what: Things([("flower-bed", 2), ("flowers", 1)]), at: Corners, many: 0.9),
+            (what: Things([("flower-bed", 1)]), at: Sides, many: 0.3),
+        ]),
+        ("sleep", [
+            (what: Things([("flowers", 1), ("flower-bed", 1)]), at: Corners, many: 0.6),
+        ]),
+        ("cook", [
+            (what: Things([("pumpkin", 2), ("cabbage", 2)]), at: Sides, many: 0.5),
+        ]),
+    ],
+)

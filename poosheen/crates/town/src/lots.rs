@@ -107,10 +107,15 @@ impl Work<'_> {
         };
         let mut floors = size(r, what.floors) as u8;
         let mut shapes: Vec<(Shape, i32)> = Vec::new();
+        let plans = if look.plans.is_empty() {
+            &what.plans
+        } else {
+            &look.plans
+        };
         for _ in 0..4 {
             let plan = r
-                .weighted(what.plans.iter().map(|p| f64::from(p.1)))
-                .map_or(Plan::Rectangle, |i| what.plans[i].0);
+                .weighted(plans.iter().map(|p| f64::from(p.1)))
+                .map_or(Plan::Rectangle, |i| plans[i].0);
             let (w, h) = (size(r, what.wide), size(r, what.deep));
             let s = shapes::cut(r, plan, w, h);
             let veil = shapes::hidden(look, s.w as u8, s.h as u8, floors);

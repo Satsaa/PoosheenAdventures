@@ -1,23 +1,35 @@
-// A boulder with grass at its foot.
+// A boulder: whole, split, or leaning on others, with splinters round it, and what settles on stone here on top.
 (
     front: 0.4,
+    kinds: 10,
+    dials: [("big", (0.62, 1.3)), ("flat", (0, 1)), ("cap", (0, 1))],
+    lets: [
+        ("w", "0.28 * big * (1 + 0.3 * flat)"),
+        ("h", "0.27 * big * (1.25 - 0.65 * flat)"),
+        ("split", "(lot(0, 5) < 0.3) * (big > 0.8)"),
+        ("side", "if(lot(0, 6) < 0.5, -1, 1)"),
+    ],
     skins: [
         (ramp: "stone", grain: Some(Rock(0.24))),
         (ramp: "moss"),
+        (ramp: "grass"),
+        (ramp: "soot"),
     ],
-    bones: [(name: "tuft", at: (0.3, 0.26, 0))],
+    local: [0, 1, 2],
     parts: [
-        (skin: 0, shape: Box((0.36, 0.28, 0.24), 0.17), at: (-0.03, 0, 0.22), turn: (0, 9, 14)),
-        (skin: 0, shape: Box((0.18, 0.18, 0.13), 0.09), at: (0.24, 0.12, 0.12), turn: (0, -8, 30)),
-        (bone: "tuft", skin: 1, shape: Blade(half: 0.045, length: 0.24, thick: 0.03, bend: 0.03)),
-        (bone: "tuft", skin: 1, shape: Blade(half: 0.045, length: 0.2, thick: 0.03, bend: 0.03), at: (0.06, 0.02, 0), turn: (0, 28, 0)),
-        (bone: "tuft", skin: 1, shape: Blade(half: 0.045, length: 0.19, thick: 0.03, bend: 0.03), at: (-0.06, 0.02, 0), turn: (0, -28, 0)),
+        (skin: 0, shape: Box(("w", "w * 0.8", "h"), "min(w, h) * 0.55"), at: (0, 0, "h * 0.92"), turn: ("roll(-9, 9, 1)", "roll(-15, 15, 2)", "roll(0, 90, 3)")),
+        // A shoulder that belongs to it, and one that only leans.
+        (skin: 0, when: "lot(0, 7) < 0.7", shape: Box(("w * 0.7", "w * 0.62", "h * 0.62"), "min(w, h) * 0.32"), at: ("side * w * 0.72", "w * 0.2", "h * 0.55"), turn: (0, "roll(-18, 18, 4)", "roll(0, 90, 5)"), join: Soft(0.03)),
+        (skin: 0, when: "lot(0, 8) < 0.45", shape: Box(("w * 0.52", "w * 0.5", "h * 0.8"), "min(w, h) * 0.25"), at: ("-side * w * 0.95", "w * 0.3", "h * 0.6"), turn: (0, "side * roll(8, 24, 6)", "roll(0, 90, 7)")),
+        // Splinters.
+        (skin: 0, times: "floor(lot(0, 9) * 4)", shape: Box(("roll(0.05, 0.1, 1)", "roll(0.05, 0.08, 2)", "roll(0.035, 0.065, 3)"), 0.025), at: ("(w + 0.08) * cos(roll(-10, 190, 4))", "(w + 0.04) * sin(roll(-10, 190, 4))", 0.04), turn: (0, 0, "roll(0, 90, 5)")),
+        (skin: 2, times: "floor(lot(0, 10) * 5.5)", shape: Blade(half: 0.04, length: "roll(0.13, 0.27, 6)", thick: 0.03, bend: 0.03), at: ("-side * w * 0.9 + 0.055 * (i - n / 2)", "w * 0.72 + 0.06", 0), turn: (0, "(i - n / 2 - 0.5) * 17", 0)),
     ],
     marks: [
-        (skin: 1, shape: Egg((0.17, 0.2, 0.09)), at: (-0.2, -0.04, 0.45)),
-        (skin: 1, shape: Egg((0.12, 0.1, 0.07)), at: (-0.04, -0.1, 0.47)),
-        (skin: 1, shape: Egg((0.05, 0.1, 0.09)), at: (-0.3, 0.12, 0.34)),
+        (skin: 1, times: "floor(cap * 5)", shape: Egg(("w * roll(0.3, 0.62, 7)", "w * 0.6", "h * roll(0.22, 0.5, 8)")), at: ("w * roll(-0.8, 0.8, 9)", "w * roll(-0.4, 0.2, 10)", "h * roll(1.6, 1.95, 11)")),
+        (skin: 1, when: "cap > 0.45", shape: Egg(("w * 0.26", "w * 0.5", "h * 0.55")), at: ("-side * w * 0.75", "w * 0.45", "h * 1.1")),
+        (skin: 3, when: "split", shape: Box((0.02, 0.6, "h * 1.4"), 0), at: ("side * w * 0.14", 0, "h * 1.5"), turn: (0, "side * 12", 0)),
+        (skin: 3, when: "split", shape: Box((0.016, 0.6, "h * 0.3"), 0), at: ("side * w * 0.02", 0, "h * 0.55"), turn: (0, "side * -30", 0)),
     ],
-    clips: {"idle": (seconds: 2, frames: 8, tracks: [(bone: "tuft", of: Turn, waves: [(amount: (0, 11, 0))])])},
     views: 1,
 )

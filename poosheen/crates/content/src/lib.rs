@@ -10,6 +10,7 @@ pub mod creature;
 mod defs;
 pub mod formula;
 mod inside;
+pub mod kin;
 pub mod model;
 pub mod mood;
 mod outdoors;
@@ -431,6 +432,8 @@ kinds! {
     themes: Theme,
     rooms: Purpose,
     ideas: Idea,
+    households: Household,
+    setpieces: Setpiece,
     crossings: Crossing,
     fronts: Front,
     growths: Growth,
@@ -439,6 +442,7 @@ kinds! {
     plots: settle::Plot,
     uses: settle::Use,
     settlements: settle::Settlement,
+    characters: settle::Character,
     dressings: settle::Dressing,
     twists: Twist,
 }

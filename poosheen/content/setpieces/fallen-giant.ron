@@ -1,0 +1,17 @@
+(
+    name: "The fallen one",
+    about: "It broke in three when it came down, and the floor in many more.",
+    serves: ["room", "passage", "treasure", "key", "switch", "lookout", "hub"],
+    at: [(at: "ruin", weight: 3), (at: "old", weight: 1.5), (at: "home", weight: 0)],
+    place: Anywhere,
+    lay: [
+        "  r  ",
+        "rfb. ",
+        " .rb ",
+    ],
+    key: {
+        'f': Things([("fallen-statue", 1)]),
+        'b': Things([("broken-pillar", 1)]),
+        'r': Things([("rubble", 2), ("loose-stones", 1)]),
+    },
+)

@@ -18,6 +18,7 @@ mod ground;
 mod lattice;
 mod make;
 mod scheme;
+mod setpiece;
 mod tell;
 mod trials;
 mod walls;

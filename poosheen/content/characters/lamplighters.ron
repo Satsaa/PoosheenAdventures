@@ -1,0 +1,13 @@
+(
+    name: "Lamplighters",
+    about: "They burn a light in every corner, and do not like to be asked against what.",
+    tags: ["lamplighters"],
+    weight: 1.1,
+    of: ["village", "town", "swamp", "mine"],
+    dress: [
+        (name: "Lights along the street", things: [("street-lamp", 2), ("torch", 1)], at: Street, every: 13),
+        (name: "Candles at the door", things: [("wax-candles", 2)], at: Front, every: 1.3),
+        (name: "Fire in the middle", things: [("fire-bowl", 1)], at: Heart, every: 0.25),
+        (name: "Lights on the square", things: [("candle-stand", 1), ("fire-bowl", 1)], at: Corner, every: 1),
+    ],
+)

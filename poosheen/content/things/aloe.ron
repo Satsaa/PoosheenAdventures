@@ -1,0 +1,8 @@
+(
+    name: "Aloe",
+    about: "It flowers once, and then it has said what it had to say.",
+    tags: ["plant"],
+    models: [("aloe", 1)],
+    strays: 0.28,
+    habitat: Some((warm: (0.45, 1), never: ["cold", "bog"])),
+)

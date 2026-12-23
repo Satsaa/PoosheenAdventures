@@ -32,9 +32,6 @@
         (bone: "wave", skin: 4, shape: Limb(to: (-0.05, 0, 0.2), from_r: 0.016, to_r: 0.016), at: (-0.36, 0, -0.1)),
     ],
     clips: {
-        "idle": (seconds: 2, frames: 8, tracks: [
-            (bone: "bell", of: Turn, waves: [(amount: (0, 5, 0))]),
-        ]),
         "ring": (seconds: 0.8, frames: 8, once: true, tracks: [
             (bone: "bell", of: Turn, keys: [(0, (0, 0, 0)), (0.12, (0, 24, 0)), (0.3, (0, -24, 0)), (0.5, (0, 18, 0)), (0.7, (0, -12, 0)), (1, (0, 0, 0))]),
             (bone: "wave", of: Swell, keys: [(0, (0, 0, 0)), (0.2, (1, 1, 1)), (1, (1, 1, 1))]),

@@ -15,10 +15,5 @@
         (bone: "bell", skin: 2, shape: Cone(base: 0.09, tip: 0.045, height: 0.1)),
         (bone: "bell", skin: 2, shape: Ball(0.028), at: (0, 0, 0.12)),
     ],
-    clips: {
-        "idle": (seconds: 1.6, frames: 8, tracks: [
-            (bone: "bell", of: Turn, waves: [(amount: (0, 12, 0), turns: 2)]),
-        ]),
-    },
     views: 1,
 )

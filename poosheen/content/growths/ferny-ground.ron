@@ -1,0 +1,10 @@
+(
+    about: "Ferns by the hundred, where it is damp and dim.",
+    at: [("wooded", 1.3)],
+    only: ["forest"],
+    never: ["cold", "stony"],
+    thick: 0.65,
+    stands: (0.3, 5),
+    near: [(Way, 0.3)],
+    of: [("fern", 8), ("mushroom", 0.6), ("sapling", 0.5)],
+)

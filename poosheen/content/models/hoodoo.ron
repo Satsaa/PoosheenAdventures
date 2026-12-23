@@ -1,0 +1,23 @@
+// A pillar the wind has carved, with the hard stone it could not carve on top.
+(
+    front: 0.5,
+    kinds: 8,
+    dials: [("tall", (0.7, 1.7)), ("thick", (0.17, 0.3)), ("lean", (-1, 1))],
+    lets: [("n", "round(2 + 2.4 * tall)"), ("step", "tall / n")],
+    skins: [
+        (ramp: "badland", grain: Some(Rock(0.3))),
+        (ramp: "badland_dusk", grain: Some(Rock(0.24))),
+        (ramp: "clay"),
+    ],
+    parts: [
+        (skin: 0, shape: Cone(base: "thick * 1.5", tip: "thick * 0.9", height: 0.16), at: (0, 0, 0.02)),
+        (skin: "i % 2", times: "n", shape: Egg(("thick * roll(0.72, 1.12, 1) * (1.1 - 0.3 * i / n)", "thick * 0.85", "step * 0.66")), at: ("0.05 * lean * i + roll(-0.02, 0.02, 2)", 0, "step * (i - 0.4) + 0.05"), join: Soft(0.02)),
+        // Its hat.
+        (skin: 0, shape: Box(("thick * roll(1.05, 1.5, 3)", "thick * 1.05", "0.07 + 0.03 * tall"), 0.05), at: ("0.05 * lean * (n + 0.6)", 0, "tall + 0.11"), turn: (0, "roll(-9, 9, 4)", 0)),
+        (skin: 1, times: "1 + floor(lot(0, 5) * 3)", shape: Box(("roll(0.05, 0.12, 6)", 0.07, "roll(0.04, 0.08, 7)"), 0.03), at: ("roll(-0.38, 0.38, 8)", "roll(0.12, 0.28, 9)", 0.05), turn: (0, 0, "roll(0, 90, 10)")),
+    ],
+    marks: [
+        (skin: 2, times: 2, shape: Box((0.5, 0.5, "roll(0.015, 0.03, 11)"), 0), at: (0, 0, "tall * roll(0.2, 0.9, 12)"), turn: (0, "lean * 4", 0)),
+    ],
+    views: 1,
+)

@@ -1,0 +1,20 @@
+(
+    name: "Fishers",
+    about: "It smells of last week's catch, and of the week before.",
+    of: ["fisher", "harbour", "shore"],
+    at: [(at: "fisher", weight: 8)],
+    weight: 1,
+    mess: 0.25,
+    drops: [("shell", 4), ("pot", 1), ("driftwood", 1)],
+    rooms: [
+        ("living", [
+            (what: Things([("fish-rack", 1)]), at: North, many: 0.4, least: 1),
+            (what: Things([("barrel", 1)]), at: Sides, many: 0.35),
+            (what: Things([("driftwood", 1)]), at: Corners, many: 0.4),
+        ]),
+        ("cook", [
+            (what: Things([("fish-rack", 1)]), at: North, many: 0.5),
+            (what: Things([("barrel", 1)]), at: Corners, many: 0.7),
+        ]),
+    ],
+)

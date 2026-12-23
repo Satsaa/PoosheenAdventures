@@ -1,7 +1,7 @@
 (
     name: "Rope with charms",
     about: "Against something. It is not said whether it works.",
-    tags: ["road", "wrong"],
+    tags: ["road", "wrong", "windblown"],
     models: [("charm-rope", 1)],
     size: (2, 1),
     solid: true,

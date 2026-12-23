@@ -3,6 +3,7 @@
     about: "It shines for somebody. Not for you.",
     tags: ["cave", "plant", "glow", "sporing"],
     models: [("glow-mushroom", 1)],
+    strays: 0.28,
     solid: true,
     light: (color: 0x7fe0b0, reach: 2.8, height: 0.4, power: 0.8),
 )

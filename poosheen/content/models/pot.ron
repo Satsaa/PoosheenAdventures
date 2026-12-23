@@ -1,26 +1,45 @@
-// A clay pot with a painted band. It rocks now and then, as if something were in it.
+// A clay pot: squat or slender, with ears or without, painted with bands, dipped in glaze or left plain. Some rims
+// have a piece out of them.
 (
     front: 0.4,
+    kinds: 12,
+    dials: [("fat", (0.24, 0.34)), ("tall", (0.2, 0.33)), ("neck", (0.42, 0.72)), ("bands", (0, 3))],
+    lets: [
+        ("r", "fat"),
+        ("top", "tall * 1.86"),
+        ("mouth", "fat * neck"),
+        ("ears", "lot(0, 1) < 0.35"),
+        ("lid", "(lot(0, 2) < 0.2) * (neck > 0.5)"),
+        ("chipped", "(lot(0, 3) < 0.35) * (1 - lid)"),
+        ("side", "if(lot(0, 4) < 0.5, -1, 1)"),
+        ("dipped", "lot(0, 5) < 0.25"),
+    ],
     skins: [
         (ramp: "clay", shine: 0.35, polish: 0.5),
         (ramp: "soot"),
         (ramp: "petal-blue", shine: 0.35, polish: 0.5),
     ],
-    bones: [(name: "pot", at: (0, 0, 0))],
+    dyes: [
+        (0, ["clay", "stone-warm", "clay", "mud", "slate"]),
+        (2, ["petal-blue", "ash-white", "wilt-red", "moss", "soot", "teal"]),
+    ],
     parts: [
-        (bone: "pot", skin: 0, shape: Egg((0.32, 0.32, 0.27)), at: (0, 0, 0.27)),
-        (bone: "pot", skin: 0, shape: Drum(r: 0.17, half: 0.07, round: 0.02), at: (0, 0, 0.5), join: Soft(0.08)),
-        (bone: "pot", skin: 0, shape: Ring(r: 0.19, tube: 0.05), at: (0, 0, 0.58)),
-        (bone: "pot", skin: 1, shape: Drum(r: 0.16, half: 0.2, round: 0), at: (0, 0, 0.72), join: Cut),
+        (skin: 0, shape: Egg(("r", "r", "tall")), at: (0, 0, "tall")),
+        // The foot it stands on.
+        (skin: 0, shape: Drum(r: "r * 0.58", half: 0.03, round: 0.01), at: (0, 0, 0.03), join: Soft(0.03)),
+        (skin: 0, shape: Drum(r: "mouth", half: 0.07, round: 0.02), at: (0, 0, "top"), join: Soft(0.08)),
+        (skin: 0, shape: Ring(r: "mouth + 0.02", tube: 0.045), at: (0, 0, "top + 0.07")),
+        (skin: 1, when: "1 - lid", shape: Drum(r: "mouth * 0.88", half: 0.2, round: 0), at: (0, 0, "top + 0.2"), join: Cut),
+        (skin: 1, when: "chipped", shape: Ball(0.085), at: ("side * mouth * 0.75", "mouth * 0.75", "top + 0.1"), join: Cut),
+        (skin: 0, when: "ears", shape: Ring(r: 0.075, tube: 0.026), at: ("mouth + 0.05", 0, "top - 0.07"), turn: (90, 0, 0), mirror: true),
+        (skin: 0, when: "lid", shape: Egg(("mouth + 0.05", "mouth + 0.05", 0.06)), at: (0, 0, "top + 0.09")),
+        (skin: 0, when: "lid", shape: Ball(0.045), at: (0, 0, "top + 0.17")),
     ],
     marks: [
-        (bone: "pot", skin: 2, shape: Box((0.5, 0.5, 0.035), 0), at: (0, 0, 0.33)),
-        (bone: "pot", skin: 2, shape: Box((0.5, 0.5, 0.016), 0), at: (0, 0, 0.25)),
+        (skin: 2, times: "round(bands) * (1 - dipped)", shape: Box((0.5, 0.5, "roll(0.014, 0.036, 6)"), 0), at: (0, 0, "tall * (0.75 + 0.32 * i)")),
+        (skin: 2, when: "dipped", shape: Box((0.5, 0.5, "tall * 0.62"), 0), at: (0, 0, "tall * 2"), turn: (0, "side * 7", 0)),
+        // A crack runs down from where the piece is missing.
+        (skin: 1, when: "chipped", shape: Box((0.011, 0.5, "tall * 0.3"), 0), at: ("side * r * 0.5", "r * 0.6", "tall * 1.4"), turn: (0, "side * 24", 0)),
     ],
-    clips: {
-        "idle": (seconds: 2.4, frames: 12, tracks: [
-            (bone: "pot", of: Turn, keys: [(0.5, (0, 0, 0)), (0.58, (0, 7, 0)), (0.66, (0, -6, 0)), (0.75, (0, 4, 0)), (0.84, (0, 0, 0))]),
-        ]),
-    },
     views: 1,
 )

@@ -1,0 +1,10 @@
+(
+    about: "White over the wet ground, as if it had snowed there only.",
+    at: [("bog", 1.5)],
+    only: ["bog", "heath", "wet"],
+    never: ["rocky"],
+    thick: 0.6,
+    stands: (0.1, 5),
+    near: [(Water, 1.5), (Way, 0.3)],
+    of: [("cotton-grass", 8), ("tussock", 1)],
+)

@@ -25,11 +25,5 @@
         (bone: "bucket", skin: 5, shape: Limb(to: (0, 0, -0.22), from_r: 0.016, to_r: 0.016)),
         (bone: "bucket", skin: 2, shape: Cone(base: 0.075, tip: 0.11, height: 0.17), at: (0, 0, -0.4)),
     ],
-    clips: {
-        "idle": (seconds: 2.4, frames: 8, tracks: [
-            (bone: "bucket", of: Turn, waves: [(amount: (0, 7, 0))]),
-            (bone: "gleam", of: Move, waves: [(amount: (0.12, 0, 0))]),
-        ]),
-    },
     views: 1,
 )

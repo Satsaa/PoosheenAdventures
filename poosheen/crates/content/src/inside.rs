@@ -3,6 +3,7 @@
 
 use crate::{Ability, Do, Find, Kind, Lives, Material, Ref, Role, Rule, Tag, Thing, Wanted};
 use serde::Deserialize;
+use std::collections::BTreeMap;
 
 /// A sort of place one goes into.
 #[derive(Deserialize, Debug, Clone)]
@@ -238,6 +239,102 @@ pub struct Put {
     /// What comes with each, so many tiles east and south of it.
     #[serde(default)]
     pub with: Vec<(Ref<Thing>, (i8, i8))>,
+}
+
+/// Who lives in a home, as far as one sees it by their rooms.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Household {
+    pub name: String,
+    pub about: String,
+    #[serde(default)]
+    pub tags: Vec<Tag>,
+    /// Tags of the place, its use, its town and the country, of which one must be met. Any home when empty.
+    #[serde(default)]
+    pub of: Vec<Wanted>,
+    /// Factors by the same tags. 1 when none is met.
+    #[serde(default)]
+    pub at: Vec<Lives>,
+    #[serde(default = "one")]
+    pub weight: f32,
+    /// How much lies about where it was dropped: 0 nothing, 1 one can hardly walk.
+    #[serde(default)]
+    pub mess: f32,
+    /// What does. Without it, what the theme has for that.
+    #[serde(default)]
+    pub drops: Vec<(Ref<Thing>, f32)>,
+    /// What they have, by the word a room serves. `"any"` is every room. It gets its place before what such rooms
+    /// have anyway.
+    #[serde(default)]
+    pub rooms: Vec<(String, Vec<Put>)>,
+}
+impl Kind for Household {
+    const FOLDER: &'static str = "households";
+    fn problems(&self, out: &mut Vec<String>) {
+        if !(0.0..=1.0).contains(&self.mess) {
+            out.push("mess is 0 to 1".into());
+        }
+    }
+    fn together(all: &crate::Set<Self>, out: &mut Vec<(String, String)>) {
+        if all.iter().next().is_some() && all.iter().all(|(_, _, h)| !h.of.is_empty()) {
+            out.push((
+                Self::FOLDER.into(),
+                "one household has to suit any home".into(),
+            ));
+        }
+    }
+}
+
+/// Things that belong together in a room, as a drawing: an altar with its candles, a table left in a hurry. It is
+/// put down as a whole where there is room for all of it, or not at all.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Setpiece {
+    pub name: String,
+    pub about: String,
+    #[serde(default)]
+    pub tags: Vec<Tag>,
+    /// Words of the plan that rooms with it serve.
+    pub serves: Vec<Wanted>,
+    /// Factors by tags of the place, its theme and its biome.
+    #[serde(default)]
+    pub at: Vec<Lives>,
+    /// Only where one of these tags is met.
+    #[serde(default)]
+    pub only: Vec<Wanted>,
+    #[serde(default = "one")]
+    pub weight: f32,
+    #[serde(default)]
+    pub place: Lie,
+    /// Rows of tiles, seen from above. `.` is ground that stays free, a space may be anything, and every other letter
+    /// is explained in `key`.
+    pub lay: Vec<String>,
+    pub key: BTreeMap<char, What>,
+}
+impl Kind for Setpiece {
+    const FOLDER: &'static str = "setpieces";
+    fn problems(&self, out: &mut Vec<String>) {
+        for c in self.lay.iter().flat_map(|r| r.chars()) {
+            if !matches!(c, ' ' | '.') && !self.key.contains_key(&c) {
+                out.push(format!("'{c}' is not explained"));
+            }
+        }
+        if self.lay.is_empty() || self.serves.is_empty() {
+            out.push("a set piece needs rows and rooms to be in".into());
+        }
+    }
+}
+
+/// Where in a room something lies as a whole.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Lie {
+    /// As near to the middle as there is room.
+    #[default]
+    Middle,
+    /// With its first row at the north wall, near the middle of that.
+    Head,
+    /// Wherever there is room.
+    Anywhere,
 }
 
 #[derive(Deserialize, Debug, Clone)]
