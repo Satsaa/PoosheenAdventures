@@ -118,7 +118,7 @@ impl Work<'_> {
                 .map_or(Plan::Rectangle, |i| plans[i].0);
             let (w, h) = (size(r, what.wide), size(r, what.deep));
             let s = shapes::cut(r, plan, w, h);
-            let veil = shapes::hidden(look, s.w as u8, s.h as u8, floors);
+            let veil = content::hidden(look, s.w as u8, s.h as u8, floors);
             shapes.push((s, i32::from(veil)));
         }
         let near = (12.0 - 7.0 * self.kind.streets.close) as u16;
@@ -127,7 +127,7 @@ impl Work<'_> {
             // Where there is hardly room, as small as its kind can be.
             let (w, h) = (i32::from(what.wide.0), i32::from(what.deep.0));
             let s = shapes::cut(r, Plan::Rectangle, w, h);
-            let veil = shapes::hidden(look, s.w as u8, s.h as u8, what.floors.0);
+            let veil = content::hidden(look, s.w as u8, s.h as u8, what.floors.0);
             floors = what.floors.0;
             shapes = vec![(s, i32::from(veil))];
             best = self.places(r, what, &shapes, near);

@@ -23,10 +23,5 @@
         (skin: 2, shape: Box((0.012, 0.2, 0.2), 0), at: (0.03, 0.08, 0.24), turn: (0, 20, 0)),
         (skin: 2, shape: Box((0.012, 0.2, 0.2), 0), at: (-0.05, 0.08, 0.22), turn: (0, -25, 0)),
     ],
-    clips: {
-        "idle": (seconds: 2, frames: 8, tracks: [
-            (bone: "leaves", of: Swell, waves: [(amount: (0.09, 0.06, 0.2))]),
-        ]),
-    },
     views: 1,
 )

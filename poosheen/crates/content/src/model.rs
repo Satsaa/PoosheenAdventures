@@ -626,11 +626,15 @@ impl Model {
         if let Some(i) = self.local.iter().find(|i| **i >= self.skins.len()) {
             out.push(format!("local: no skin {i}"));
         }
+        let flows = self.skins.iter().any(|s| s.flow.is_some());
         for (name, clip) in &self.clips {
             if name == "idle" && clip.is_still() {
+                if flows {
+                    out.push("a flow needs an idle of several frames, tracks or none".into());
+                }
                 continue;
             }
-            if clip.tracks.is_empty() {
+            if clip.tracks.is_empty() && !flows {
                 out.push(format!(
                     "clip {name}: moves nothing. Leave out the idle of what stands still"
                 ));

@@ -21,11 +21,5 @@
         (skin: 2, shape: Ball(0.028), at: (0.4, 0.17, 0.35), mirror: true),
         (bone: "charm", skin: 3, shape: Egg((0.05, 0.02, 0.06)), at: (0, 0, -0.1)),
     ],
-    clips: {
-        "idle": (seconds: 3, frames: 10, tracks: [
-            (bone: "loose", of: Turn, waves: [(amount: (0, 3.5, 0)), (amount: (0, 1.5, 0), turns: 3)]),
-            (bone: "charm", of: Turn, waves: [(amount: (0, 12, 0))]),
-        ]),
-    },
     views: 1,
 )

@@ -19,11 +19,5 @@
         (bone: "blanket", skin: 2, shape: Box((0.43, 0.56, 0.09), 0.06), at: (0, 0.02, 0.02)),
         (bone: "blanket", skin: 1, shape: Box((0.43, 0.09, 0.1), 0.05), at: (0, -0.52, 0.02)),
     ],
-    clips: {
-        "idle": (seconds: 2.8, frames: 8, tracks: [
-            (bone: "blanket", of: Swell, waves: [(amount: (0, 0, 0.35))]),
-            (bone: "blanket", of: Move, waves: [(amount: (0, 0.02, 0.02))]),
-        ]),
-    },
     views: 1,
 )

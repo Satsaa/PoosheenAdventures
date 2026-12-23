@@ -26,11 +26,6 @@
         (bone: "bent", skin: 1, shape: Limb(to: (0.13, 0, 0.02), from_r: 0.024, to_r: 0.024), at: (0.05, 0, 0.13)),
         (bone: "bent", skin: 1, shape: Drum(r: 0.055, half: 0.016, round: 0), at: (0.19, 0, 0.15), turn: (0, 80, 0)),
     ],
-    clips: {
-        "idle": (seconds: 5, frames: 25, tracks: [
-            (bone: "bent", of: Turn, keys: [(0.478, (0, 0, 0)), (0.526, (0, 14, 0)), (0.574, (0, -8, 0)), (0.622, (0, 0, 0))]),
-        ]),
-    },
     grip: (at: (0, 0, 0.12), turn: (-8, -14, 0), floats: Some("item")),
     views: 1,
 )

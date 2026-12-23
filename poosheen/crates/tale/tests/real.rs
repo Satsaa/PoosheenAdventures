@@ -123,6 +123,43 @@ fn plays_well(seed: u64, world: &World, play: &Play) -> (usize, usize) {
     out
 }
 
+/// Nobody has their place in a door, right before one, or in the passage between two rooms.
+fn keeps_out_of_doors(seed: u64, world: &World, facts: &Facts) {
+    let sides = [(0, -1), (1, 0), (0, 1), (-1, 0)];
+    let ends = world.links.iter().flat_map(|l| [l.from, l.to]);
+    let doors: BTreeSet<(u32, Point)> = ends
+        .flat_map(|(area, p)| {
+            // Under the sky a door looks south, and beside it there may be a bench.
+            let before = sides.into_iter().filter(move |s| area != 0 || *s == (0, 1));
+            let before = before.map(move |(x, y)| (area, Point::new(p.x + x, p.y + y)));
+            before.chain([(area, p)])
+        })
+        .collect();
+    for place in &facts.places {
+        for s in place.tiles() {
+            assert!(
+                !doors.contains(&(s.area, s.at)),
+                "seed {seed}: {s:?} is in a door"
+            );
+            // Something to do there may be in a narrow nook.
+            let mut posts = place.posts.keys();
+            if posts.any(|n| place.spots.get(usize::from(*n)) == Some(s)) {
+                continue;
+            }
+            let area = &world.areas[s.area as usize];
+            let [n, e, south, w] = sides.map(|(x, y)| {
+                let tile = area.tile(Point::new(s.at.x + x, s.at.y + y));
+                let whole = tile.and_then(core_::Tile::whole);
+                whole.is_some_and(|c| c.form == Form::Floor)
+            });
+            assert!(
+                (n || south) && (e || w),
+                "seed {seed}: {s:?} is in a passage"
+            );
+        }
+    }
+}
+
 /// Windows tell who is home, and people do things where there is room for them. Answers what is seen of that.
 fn is_lively(seed: u64, world: &World, play: &Play) -> BTreeSet<String> {
     let (mut night, mut evening) = (0.0, 0.0);
@@ -281,6 +318,7 @@ fn tales_fit_real_worlds() {
     over(0..core_::trials(8), |seed| {
         let (made, facts, give) = real(seed, &c);
         assert_eq!(facts.flaws(), Vec::<String>::new(), "seed {seed}");
+        keeps_out_of_doors(seed, &made.world, &facts);
         let again = real(seed, &c);
         assert_eq!(made.world.areas.len(), again.0.world.areas.len());
         assert!(

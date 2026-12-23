@@ -7,7 +7,7 @@ use crate::field::{Field, NONE};
 use crate::plan::Plan;
 use crate::sketch::Sketch;
 use crate::spread::Feet;
-use content::{Bit, Ref, Scene, Thing, weigh};
+use content::{Bit, Content, Ref, Scene, Thing, weigh};
 use core_::{Building, Cell, Form, Point, Rng, Tri};
 use pact::Use;
 use std::collections::{BTreeMap, BTreeSet};
@@ -324,7 +324,7 @@ pub fn lay_out(
             }
         }
     }
-    houses(f, s, at, rng);
+    houses(f, content, s, at, rng);
     // One stands beside what matters.
     let middle = out.at;
     if let Some(p) = free.iter().min_by_key(|p| (apart(**p, middle), p.y, p.x)) {
@@ -359,28 +359,30 @@ fn fill(f: &mut Field, p: Point, water: u16, (x, y): (i32, i32), wet: impl Fn(i3
     f.uses[i] = Use::Taken;
 }
 
-fn houses(f: &mut Field, s: &Scene, at: Point, rng: &mut Rng) {
+fn houses(f: &mut Field, content: &Content, s: &Scene, at: Point, rng: &mut Rng) {
     for r in &s.ruins {
         let Some(i) = rng.weighted(r.shells.iter().map(|s| f64::from(s.1))) else {
             continue;
         };
-        let b = Point::new(at.x + i32::from(r.at.0), at.y + i32::from(r.at.1));
-        f.area.buildings.push(Building {
+        let at = Point::new(at.x + i32::from(r.at.0), at.y + i32::from(r.at.1));
+        let b = Building {
             shell: r.shells[i].0.index,
-            at: b,
+            at,
             w: r.size.0,
             h: r.size.1,
             cells: vec![15; usize::from(r.size.0) * usize::from(r.size.1)],
             floors: 1,
             doors: Vec::new(),
-            level: f.level(b),
+            level: f.level(at),
             family: rng.next_u64() as u32,
             seed: rng.next_u64() as u32,
             ruin: r.ruin.0 + rng.below(usize::from(r.ruin.1 - r.ruin.0) + 1) as u8,
-        });
+        };
+        f.shun_behind(content, &b);
+        f.area.buildings.push(b);
         for y in 0..i32::from(r.size.1) {
             for x in 0..i32::from(r.size.0) {
-                f.set(Point::new(b.x + x, b.y + y), Use::Taken);
+                f.set(Point::new(at.x + x, at.y + y), Use::Taken);
             }
         }
     }

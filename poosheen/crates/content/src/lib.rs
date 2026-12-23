@@ -26,6 +26,7 @@ mod scene;
 pub mod script;
 pub mod settle;
 pub mod tale;
+mod veil;
 mod words;
 mod wrought;
 
@@ -41,6 +42,7 @@ pub use mood::{Mood, Particle};
 pub use naming::Wordbook;
 pub use outdoors::*;
 pub use scene::*;
+pub use veil::hidden;
 pub use words::Words;
 
 use serde::{Deserialize, Deserializer, de::DeserializeOwned, de::Error as _};

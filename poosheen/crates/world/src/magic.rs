@@ -75,12 +75,14 @@ pub fn lines(plan: &mut Plan, staged: &[Staged]) {
         let known = taken
             .entry(field)
             .or_insert_with(|| f.area.things.iter().map(|t| t.at).collect());
+        let behind = f.behind(content);
         let mut r = rng.nth(i as u64);
         let slant_first = r.chance(0.5);
         for (n, p) in between(from, to, slant_first).into_iter().enumerate() {
             let due = n % usize::from(line.every.max(1)) == 0;
-            // Over water, walls and doorsteps it goes unseen.
+            // Over water, walls and doorsteps it goes unseen, and behind houses.
             let open = f.zone_at(p) != NONE
+                && !behind.contains(&p)
                 && match f.use_at(p) {
                     Use::Free => true,
                     Use::Keep => !parts(f, p, 1, 1),
