@@ -1003,11 +1003,12 @@ fn grow(
         for p in h.rows.iter().flatten().filter(|_| h.open) {
             shape.set(*p, crate::walls::WHOLE);
         }
-        // Into the hollows on both sides.
-        for (f, d) in [(h.front_a, h.dir.opposite()), (h.front_b, h.dir)] {
-            shape.octagon(f.x - 1, f.y - 1, 3, 3, 0);
-            let g = f.step(d);
-            shape.octagon(g.x - 1, g.y - 1, 3, 3, 1);
+        // Into the hollows on both sides. With whole corners it would be widened, into the rock behind a door too.
+        let last = &h.rows[h.rows.len() - 1];
+        for (row, d) in [(&h.rows[0], h.dir.opposite()), (last, h.dir)] {
+            for g in row.iter().map(|p| p.step(d).step(d)) {
+                shape.octagon(g.x - 1, g.y - 1, 3, 3, 1);
+            }
         }
     }
     cave::round_off(shape);

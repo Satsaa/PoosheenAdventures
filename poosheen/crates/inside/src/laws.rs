@@ -52,7 +52,10 @@ fn wall(area: &Area, p: Point, t: Tri) -> Option<String> {
         };
         let (toe, crest) = (way == face, way == face.opposite());
         let fits = match o.form {
-            Form::Wall { face: g, .. } if o.level == c.level => face.apart(g) <= 2,
+            // Two walls may stand back to back.
+            Form::Wall { face: g, .. } if o.level == c.level => {
+                face.apart(g) <= 2 || crest && g == way
+            }
             Form::Fall { .. } if o.level == c.level => true,
             Form::Wall { .. } | Form::Fall { .. } => {
                 let runs = !toe && !crest;
