@@ -477,10 +477,12 @@ pub fn tidy(plan: &mut Plan, brief: &Brief, content: &Content, states: u32, rng:
         }
         let ways = plan.at(*n).filter(|(_, e)| !e.data.sight).count();
         let end = ways < 2 && !site.start && !site.goal;
-        if end && kept.is_empty() && !site.words.iter().any(|w| w == EXIT) {
-            if let Some(t) = rng.pick(&treats(brief, content)) {
-                plan.change(*n, |s| s.gifts.push(Gift::Item(*t)));
-            }
+        if end
+            && kept.is_empty()
+            && !site.words.iter().any(|w| w == EXIT)
+            && let Some(t) = rng.pick(&treats(brief, content))
+        {
+            plan.change(*n, |s| s.gifts.push(Gift::Item(*t)));
         }
     }
 }
