@@ -4,4 +4,7 @@
     tags: ["stone", "sky", "crumbling"],
     models: [("floating-stone", 1)],
     solid: true,
+    company: [
+        (of: [("floating-stone", 1), ("pebbles", 1)], many: 0.6, within: 2),
+    ],
 )

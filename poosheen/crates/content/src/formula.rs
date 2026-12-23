@@ -96,9 +96,12 @@ enum Known {
     On,
     /// `if(c, a, b)`
     If,
+    /// `roll(a, b, k)` and `lot(j, k)`: see [`crate::kin`].
+    Roll,
+    Lot,
 }
 
-const KNOWN: [(&str, Known, u8); 11] = [
+const KNOWN: [(&str, Known, u8); 13] = [
     ("min", Known::Min, 2),
     ("max", Known::Max, 2),
     ("abs", Known::Abs, 1),
@@ -110,7 +113,25 @@ const KNOWN: [(&str, Known, u8); 11] = [
     ("mix", Known::Mix, 3),
     ("on", Known::On, 5),
     ("if", Known::If, 3),
+    ("roll", Known::Roll, 3),
+    ("lot", Known::Lot, 2),
 ];
+
+const WHO: u64 = Word::key("who");
+const I: u64 = Word::key("i");
+
+/// 0 to 1, always the same for the same three.
+pub fn chance(who: f32, i: f32, k: f32) -> f32 {
+    let mut h = 0x9e37_79b9_7f4a_7c15_u64;
+    for v in [who, i, k] {
+        // Steps of splitmix64.
+        h = (h ^ u64::from((v + 0.0).to_bits())).wrapping_add(0x9e37_79b9_7f4a_7c15);
+        h = (h ^ h >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        h = (h ^ h >> 27).wrapping_mul(0x94d0_49bb_1331_11eb);
+        h ^= h >> 31;
+    }
+    (h >> 40) as f32 / (1_u32 << 24) as f32
+}
 
 /// A number or a formula.
 #[derive(Clone, Debug, PartialEq)]
@@ -178,7 +199,16 @@ impl Num {
                 }
                 Do::Call(f, args) => {
                     n -= usize::from(args);
-                    stack[n] = call(f, &stack[n..n + usize::from(args)]);
+                    let who = scope.get(WHO).unwrap_or(0.0);
+                    let a = &stack[n..n + usize::from(args)];
+                    stack[n] = match f {
+                        Known::Lot => chance(who, a[0], a[1]),
+                        Known::Roll => {
+                            let i = scope.get(I).unwrap_or(0.0);
+                            a[0] + (a[1] - a[0]) * chance(who, i, a[2])
+                        }
+                        _ => call(f, a),
+                    };
                     n += 1;
                     continue;
                 }
@@ -229,6 +259,8 @@ fn call(f: Known, a: &[f32]) -> f32 {
                 a[2]
             }
         }
+        // They ask who it is for, which is not among what they are given.
+        Known::Roll | Known::Lot => 0.0,
     }
 }
 
@@ -395,6 +427,23 @@ impl Name {
         out
     }
 
+    /// Whether it is this name for some numbers.
+    pub fn fits(&self, name: &str) -> bool {
+        let (mut at, mut left) = (0, name);
+        for (to, _) in &self.holes {
+            let Some(more) = left.strip_prefix(&self.text[at..*to]) else {
+                return false;
+            };
+            let digits = more.strip_prefix('-').unwrap_or(more);
+            left = digits.trim_start_matches(|c: char| c.is_ascii_digit());
+            if left.len() == digits.len() {
+                return false;
+            }
+            at = *to;
+        }
+        left == &self.text[at..]
+    }
+
     pub fn numbers(&self) -> impl Iterator<Item = &Num> {
         self.holes.iter().map(|h| &h.1)
     }
@@ -442,5 +491,7 @@ mod tests {
         let mut s = Scope::default();
         s.set("i", 4.0);
         assert_eq!(n.of(&s), "seg3-x");
+        assert!(n.fits("seg3-x") && n.fits("seg-12-x"));
+        assert!(!n.fits("seg-x") && !n.fits("seg3") && !n.fits("arm3-x"));
     }
 }

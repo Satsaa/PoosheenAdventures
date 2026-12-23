@@ -3,6 +3,10 @@
     about: "Something rustles in it, then does not.",
     tags: ["plant", "cuttable", "firefly-haunt"],
     models: [("bush", 1)],
+    strays: 0.2,
     solid: true,
     habitat: Some((never: ["cold", "sand", "dry"])),
+    company: [
+        (of: [("bush", 1), ("fern", 1), ("flowers", 1), ("tussock", 1)], many: 0.6),
+    ],
 )

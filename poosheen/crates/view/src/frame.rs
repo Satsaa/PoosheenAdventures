@@ -5,6 +5,7 @@
 //! the map already holds the screen position of every tile, and `z` only says how high that ground is.
 
 use crate::shade::Shades;
+pub use crate::shore::Shore;
 use art::{Bitmap, Palette};
 use core_::Point;
 use std::sync::Arc;
@@ -61,6 +62,10 @@ pub trait Supply {
     fn land(&self) -> u64;
     /// Tiles across, and per tile how much of the area's light gets there. Part of the ground, as [`Supply::land`] is.
     fn gloom(&self) -> Option<(u32, &[f32])> {
+        None
+    }
+    /// How deep its liquids are, and how far from land. Part of the ground as well.
+    fn shore(&self) -> Option<Shore> {
         None
     }
     /// Pixels per tile.

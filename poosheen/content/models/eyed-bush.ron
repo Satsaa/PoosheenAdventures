@@ -1,6 +1,10 @@
 // A bush with something in it, that has seen you first.
 (
     front: 0.5,
+    kinds: 6,
+    dials: [("wide", (0.8, 1.15)), ("high", (0.72, 1.25))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
     skins: [
         (ramp: "leaf", grain: Some(Leaves(0.13))),
         (ramp: "bark"),

@@ -260,23 +260,39 @@ impl Stock {
                 z,
             ]
         };
-        let seen = Seen::new(&rock, px, out, spot);
+        let ends = w.top == Rim::Ends;
+        let seen = Seen::with(px, |x, y| {
+            let spot = spot(x, y);
+            if !ends {
+                return rock.look(spot, out);
+            }
+            let hit = rock.look_among(spot, out, 0.1 * rock.cell[0], |s| {
+                self.crowns(w.material, s, 1.0)
+            });
+            if hit.stone == 0 {
+                rock.look(spot, out)
+            } else {
+                hit
+            }
+        });
+        let slant = ((dx * dx + dy * dy) as f32).sqrt();
         self.tile(w.mask, |x, y| {
             let at = [(east + x) as f32 / p, (south + y) as f32 / p];
             let (mut ink, frame, up) =
                 self.rock_ink(w.material, at, |ox, oy| seen.at(x + ox, y + oy));
             // What grows above hangs over the edge and keeps the light off the stones under it.
             let under = (1.0 - high(x, y)) * deep * p;
-            if w.top == Rim::Ends && under < p * (0.1 + 0.12 * unit(hash((east + x) / 3, 0, 77), 0))
-            {
+            if ends && under / slant < self.lip(w.material, w.material, at) + 0.1 * p {
                 ink.step = (ink.step - 2.0).max(0.0);
             }
-            texel(
-                &ink,
-                &frame,
-                up.clamp(0.0, 1.0) * p,
-                self.material(w.material),
-            )
+            // Where the ground may climb over the foot, the rock does not stand in its way.
+            let foot = high(x, y) * deep * p / slant;
+            let up = if foot < (self.climbs(w.material, at) + 0.1) * p + 1.0 {
+                0.0
+            } else {
+                up.clamp(0.0, 1.0)
+            };
+            texel(&ink, &frame, up * p, self.material(w.material))
         })
     }
 
@@ -320,6 +336,7 @@ impl Stock {
         [dx, dy]: [i32; 2],
         at: [f32; 2],
         far: f32,
+        keeps: impl Fn(f32, f32) -> bool,
     ) -> Option<Texel> {
         let p = self.px as f32;
         let rock = self.rock_of(material);
@@ -330,7 +347,9 @@ impl Stock {
             let (x, y) = (at[0] + ox as f32 / p, at[1] + oy as f32 / p);
             // Those whose middle is in the ground would show no more than a tip.
             rock.look_among([x, y + z, z], out, 0.1 * rock.cell[0], |s| {
-                s.middle[2] > 0.12
+                s.middle[2] > 0.12 && keeps(s.middle[0], s.middle[1])
+                    // Where the ground climbs, those behind it are covered.
+                    && self.climbs(material, s.column) <= 0.03
             })
         });
         let near = |x: i32, y: i32| {
@@ -346,16 +365,134 @@ impl Stock {
             }
             return Some(texel(&ink, &frame, up.min(1.0) * p, m));
         }
-        if let Some(t) = self.scree(material, [dx, dy], at, far) {
+        if let Some(t) = self.scree(material, [dx, dy], at, far, keeps) {
             return Some(t);
         }
         // Where the ground meets the stone it is as dark as a line.
-        (stands(near(0, -1)) || far * p < 1.0)
+        (stands(near(0, -1)) || far * p < 1.0 && self.climbs(material, at) * p < 1.0)
             .then(|| super::line(self.wall_ramp(material), &super::FLAT))
     }
 
+    /// How the top of rock breaks by the place on the map: where it is above 0 the ground hangs over it, below 0 stones
+    /// stand out of the ground. Up to 1 either way.
+    fn broken(&self, material: u16, at: [f32; 2]) -> f32 {
+        let own = super::surface::seed(material) ^ 0xb40;
+        let period = [f32::from(WALL_PERIOD), f32::from(GROUND_PERIOD)];
+        let n = 0.55 * noise(at[0], at[1], 0.8, period, own)
+            + 0.45 * noise(at[0], at[1], 0.3, period, own ^ 3);
+        ((n - 0.5) * 3.6).clamp(-1.0, 1.0)
+    }
+
+    /// How far ground hangs over the top of rock here, in pixels.
+    pub(super) fn lip(&self, over: u16, rock: u16, at: [f32; 2]) -> f32 {
+        let p = self.px as f32;
+        let period = [f32::from(WALL_PERIOD), f32::from(GROUND_PERIOD)];
+        let far = self.broken(rock, at).max(0.0) * 0.4;
+        let fine = noise(at[0], at[1], 0.12, period, 0x91) * 0.1;
+        let blades = if self.material(over).ragged > 0.0 {
+            let b = unit(hash((at[0] * p / 2.0).floor() as i32, 3, 0x77), 1);
+            0.09 * b * b
+        } else {
+            0.0
+        };
+        ((far + fine + blades) * p).min(0.45 * p)
+    }
+
+    /// How far the ground before rock climbs over its foot here, in pixels.
+    pub(super) fn creep(&self, over: u16, rock: u16, at: [f32; 2]) -> f32 {
+        let p = self.px as f32;
+        let blade = unit(hash((at[0] * p / 2.0).floor() as i32, 5, 0x79), 1);
+        let tufts = if self.material(over).ragged > 0.0 {
+            0.1 * blade * blade
+        } else {
+            0.0
+        };
+        (self.climbs(rock, at) + tufts) * p
+    }
+
+    /// The same without its tufts, in tiles.
+    fn climbs(&self, rock: u16, at: [f32; 2]) -> f32 {
+        let own = super::surface::seed(rock) ^ 0xf0a;
+        let period = [f32::from(WALL_PERIOD), f32::from(GROUND_PERIOD)];
+        let n = 0.6 * noise(at[0], at[1], 0.7, period, own)
+            + 0.4 * noise(at[0], at[1], 0.25, period, own ^ 3);
+        (n - 0.45).max(0.0) * 0.9
+    }
+
+    /// Whether a stone is part of a wall that ends at height `top`: a second row stands on it where the top is broken.
+    fn crowns(&self, material: u16, s: &Stone, top: f32) -> bool {
+        let over = s.middle[2] - top;
+        over <= 0.0
+            || (over < 0.4 && unit(s.pile, 43) < 0.75 && self.broken(material, s.column) < -0.15)
+    }
+
+    /// A pixel of ground `far` tiles behind the top of a wall that looks along `dx, dy`, where a stone stands out of it.
+    pub fn rock_brow(
+        &self,
+        material: u16,
+        deep: f32,
+        [dx, dy]: [i32; 2],
+        at: [f32; 2],
+        far: f32,
+        keeps: impl Fn(f32, f32) -> bool,
+    ) -> Option<Texel> {
+        let p = self.px as f32;
+        let rock = self.rock_of(material);
+        // What hangs into the void looks straight out, and its land lies at 0.
+        let hangs = deep == 0.0;
+        let top = if hangs { 0.0 } else { 1.0 };
+        let steep = if hangs { 0.0 } else { deep - dy as f32 };
+        let out = sized([dx as f32, dy as f32, steep]);
+        let slant = ((dx * dx + dy * dy) as f32).sqrt();
+        let hits: [Hit; NEAR.len()] = core::array::from_fn(|i| {
+            let (ox, oy) = NEAR[i];
+            let spot = [at[0] + ox as f32 / p, at[1] + oy as f32 / p + top, top];
+            rock.look_among(spot, out, 0.1 * rock.cell[0], |s| {
+                // On the ground here, as the picture has it.
+                let [x, y] = [s.middle[0], s.middle[1] - top];
+                let inland = far - (dx as f32 * (x - at[0]) + dy as f32 * (y - at[1]));
+                // Farther in, those deep in the ground would show no more than a splinter.
+                (inland < 0.04 * slant
+                    || inland < 0.26 * slant && s.middle[2] > top - 0.2 * rock.cell[2])
+                    && self.crowns(material, s, top)
+                    && self.broken(material, s.column) < 0.15
+                    && keeps(x, y)
+            })
+        });
+        let near = |x: i32, y: i32| {
+            let i = NEAR.iter().position(|n| *n == (x, y));
+            hits[i.expect("one of those looked at")]
+        };
+        let stands = |h: Hit| h.stone != 0 && h.up > top + 0.5 / p;
+        let splinter = !stands(near(-3, 0)) && !stands(near(3, 0))
+            || !stands(near(0, -1)) && !stands(near(0, 1));
+        if stands(hits[0]) && !splinter {
+            let (mut ink, frame, up) = self.rock_ink(material, at, near);
+            if [(0, -1), (1, 0), (-1, 0)]
+                .iter()
+                .any(|(x, y)| !stands(near(*x, *y)))
+            {
+                ink.step = 0.0;
+            }
+            return Some(texel(
+                &ink,
+                &frame,
+                (up - top).clamp(0.0, 1.0) * p,
+                self.material(material),
+            ));
+        }
+        None
+    }
+
     /// Broken pieces that lie before a wall's foot: in heaps here and there, the larger the nearer.
-    fn scree(&self, material: u16, [dx, dy]: [i32; 2], at: [f32; 2], far: f32) -> Option<Texel> {
+    fn scree(
+        &self,
+        material: u16,
+        [dx, dy]: [i32; 2],
+        at: [f32; 2],
+        far: f32,
+        keeps: impl Fn(f32, f32) -> bool,
+    ) -> Option<Texel> {
         let p = self.px as f32;
         let own = super::surface::seed(material);
         let rock = Rock::new(0.3, 0.32, own ^ 0x5c4);
@@ -370,8 +507,12 @@ impl Stock {
                 let heap = noise(x, y, 0.8, period, own ^ 71);
                 (0.0..rock.cell[2]).contains(&s.middle[2])
                     && off > -0.1
+                    && keeps(x, y)
+                    && self.climbs(material, s.column) <= 0.05
                     && off < 0.34 * slant
-                    && unit(s.pile, 41) < (heap - 0.3) * 2.2 - off / slant * 1.2
+                    // Of a wall that looks away from the viewer little else is seen of the foot.
+                    && unit(s.pile, 41)
+                        < (heap - 0.3) * 2.2 - off / slant * 1.2 + if dy < 0 { 0.35 } else { 0.0 }
             })
         });
         let near = |x: i32, y: i32| {
@@ -447,13 +588,18 @@ impl Stock {
             let (below, _) = self.hang_place(o, x, y);
             let at = [(east + x) as f32 / p, (south + y) as f32 / p];
             let near = |ox: i32, oy: i32| seen.at(x + ox, y + oy);
-            let grass = self.fringe(o.material, east + x, below);
+            let lip = if o.laid {
+                0.0
+            } else {
+                self.lip(o.material, o.material, at)
+            };
+            let grass = self.fringe(o.material, east + x, below - lip);
             if let Some(t) = grass.filter(|_| !o.laid) {
                 return t;
             }
             let (mut ink, frame, _) = self.rock_ink(o.material, at, near);
             // The overhang keeps the light off what is right under it.
-            if below < 0.3 * p {
+            if below < 0.3 * p + lip {
                 ink.step = (ink.step - 1.0).max(0.0);
             }
             if o.laid {

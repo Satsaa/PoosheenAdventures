@@ -1,0 +1,25 @@
+// Thick leaves full of water, with thorns to say whose it is. Once in its life it flowers, and that takes all it has.
+(
+    front: 0.5,
+    kinds: 6,
+    dials: [("big", (0.65, 1.2)), ("many", (5, 9.4))],
+    lets: [("n", "round(many)"), ("blooms", "lot(0, 1) < 0.35")],
+    skins: [(ramp: "cactus"), (ramp: "teal"), (ramp: "clay"), (ramp: "petal-yellow")],
+    bones: [
+        (name: "b{i}", times: "n", at: ("0.16 * ((i - 0.5) / n - 0.5)", "0.1 * (i % 2)", 0.03), turn: (0, "150 * ((i - 0.5) / n - 0.5) + roll(-6, 6, 2)", 0)),
+        (name: "stalk", at: (0, -0.04, 0.05), turn: (0, "roll(-8, 8, 3)", 0), when: "blooms"),
+    ],
+    parts: [
+        (bone: "stalk", skin: 2, shape: Limb(to: (0, 0, "0.85 * big"), from_r: 0.03, to_r: 0.018)),
+        (bone: "stalk", times: 5, skin: 3, shape: Egg((0.06, 0.04, 0.035)), at: ("(i % 2 * 2 - 1) * 0.05", 0.02, "big * (0.45 + 0.09 * i)")),
+        (bone: "b{i}", times: "n", skin: "roll(0, 1, 4) < 0.35", shape: Cone(base: "0.075 * big + 0.01", tip: 0.008, height: "big * roll(0.3, 0.46, 5)"), turn: ("roll(-20, 5, 6)", 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 3, frames: 8, tracks: [
+            (bone: "stalk", of: Turn, waves: [(amount: (0, 3, 0))]),
+            (bone: "b1", of: Turn, waves: [(amount: (0, 3, 0), phase: 0.2)]),
+            (bone: "b{n}", of: Turn, waves: [(amount: (0, 3, 0), phase: 0.4)]),
+        ]),
+    },
+    views: 1,
+)

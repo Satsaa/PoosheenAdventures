@@ -3,6 +3,7 @@
     about: "They ring too, but only in light.",
     tags: ["plant", "twisted", "glow"],
     models: [("glow-bells", 1)],
+    strays: 0.28,
     light: Some((color: 0x6fd8d0, reach: 1.8, height: 0.4, power: 0.5)),
     habitat: Some((never: ["cold", "sand", "dry"])),
 )

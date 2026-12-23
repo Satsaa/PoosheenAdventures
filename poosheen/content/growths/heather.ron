@@ -2,8 +2,8 @@
     about: "Whole hillsides of it.",
     at: [("bog", 0.3), ("beach", 0)],
     only: ["heath"],
-    thick: 0.4,
-    stands: (0.4, 9),
+    thick: 0.7,
+    stands: (0.46, 8),
     near: [(Way, 0.5)],
-    of: [("heather", 8), ("gorse", 1), ("rock", 0.3)],
+    of: [("heather", 7), ("tussock", 2.4), ("gorse", 0.7), ("pebbles", 0.6), ("rock", 0.3)],
 )

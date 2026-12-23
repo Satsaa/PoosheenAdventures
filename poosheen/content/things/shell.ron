@@ -3,4 +3,5 @@
     about: "Hold it to your ear. That is not the sea.",
     tags: ["beach"],
     models: [("shell", 1)],
+    strays: 0.28,
 )

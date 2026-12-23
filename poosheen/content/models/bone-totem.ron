@@ -1,6 +1,10 @@
 // Skulls on a stake, one above the other. The lowest is laughing.
 (
     front: 0.65,
+    kinds: 4,
+    dials: [("wide", (0.85, 1.12)), ("high", (0.78, 1.18))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
     skins: [
         (ramp: "wood-dark", grain: Some(Wood(0.06))),
         (ramp: "bone"),
@@ -47,8 +51,6 @@
             (bone: "eyes", of: Swell, waves: [(amount: (0.35, 0.35, 0.35))]),
             (bone: "f-l", of: Turn, waves: [(amount: (0, 13, 0))]),
             (bone: "f-r", of: Turn, waves: [(amount: (0, 13, 0), phase: 0.3)]),
-            (bone: "mid", of: Turn, keys: [(0.5, (0, 0, 0)), (0.58, (0, 12, 0)), (0.75, (0, 12, 0)), (0.85, (0, 0, 0))]),
-            (bone: "top", of: Turn, waves: [(amount: (0, 3, 0))]),
         ]),
     },
     views: 1,
