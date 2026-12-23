@@ -1,6 +1,7 @@
 //! What makes caves worth looking into: a light of their own, and floors with something on them.
 
-use content::{Built, Content, Over, Place, Ref, Why};
+use content::mood::Over;
+use content::{Built, Content, Place, Ref, Why};
 use core_::{Cell, Form};
 use pa_inside::{Brief, Inside, build};
 use std::sync::LazyLock;
