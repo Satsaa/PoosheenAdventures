@@ -1,5 +1,6 @@
 // One of them that did not hold. The upper half lies before it, and has not gone out.
 (
+    kinds: 4,
     front: 0.4,
     skins: [
         (ramp: "~-stone", grain: Some(Rock(0.2))),

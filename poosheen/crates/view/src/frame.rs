@@ -5,6 +5,7 @@
 //! the map already holds the screen position of every tile, and `z` only says how high that ground is.
 
 use crate::shade::Shades;
+pub use crate::shore::Shore;
 use art::{Bitmap, Palette};
 use core_::Point;
 use std::sync::Arc;
@@ -66,6 +67,10 @@ pub trait Supply {
     /// Tiles across, and per tile how much magic lies there, 0 to 255, which it is, and how many tiles high its ground
     /// is, plus 128. Part of the ground too.
     fn aura(&self) -> Option<(u32, &[[u8; 4]])> {
+        None
+    }
+    /// How deep its liquids are, and how far from land. Part of the ground as well.
+    fn shore(&self) -> Option<Shore> {
         None
     }
     /// Pixels per tile.

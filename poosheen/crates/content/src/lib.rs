@@ -10,6 +10,7 @@ pub mod creature;
 mod defs;
 pub mod formula;
 mod inside;
+pub mod kin;
 pub mod magic;
 pub mod model;
 pub mod mood;

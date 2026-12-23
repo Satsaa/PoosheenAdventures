@@ -189,8 +189,24 @@ impl Script {
     }
 }
 
-/// Writes the signs of a model into it, after which it is a model like any other.
+impl Rune {
+    /// The same place on another of the family, that says something else.
+    pub(crate) fn of_member(&self, who: u8) -> Self {
+        const APART: u32 = 1000;
+        Self {
+            sign: self.sign + u32::from(who) * APART,
+            ..self.clone()
+        }
+    }
+}
+
+/// Writes the signs of a model and its family into it, after which it is a model like any other.
 pub(crate) fn engrave(model: &mut Model, magics: &Set<Magic>) {
+    if model.kin.iter().any(|k| !k.runes.is_empty()) {
+        for k in std::sync::Arc::make_mut(&mut model.kin) {
+            engrave(k, magics);
+        }
+    }
     for (i, r) in std::mem::take(&mut model.runes).into_iter().enumerate() {
         let script = &magics[r.of].script;
         let glyph = script.glyph(magics.name(r.of), r.sign);

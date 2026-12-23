@@ -38,7 +38,6 @@ pub enum Key {
     },
     Liquid {
         material: u16,
-        depth: u8,
         phase: Phase,
         flow: Option<Dir8>,
         /// Sides beyond which the liquid runs another way: strokes keep clear of them.
@@ -163,6 +162,8 @@ pub struct Band {
     pub edge: u8,
     /// Angles at which it ends, in sixteenths of a turn from the edge.
     pub ends: (u8, u8),
+    /// Whether a stair or door lies past an end, so that nothing may lie loose there.
+    pub quiet: (bool, bool),
     pub phase: Phase,
 }
 
@@ -180,18 +181,29 @@ pub enum Style {
     },
     /// Liquid against a wall.
     Wash(u16),
-    /// Shallower liquid over deeper, by the depth of the shallower.
-    Shoal {
-        liquid: u16,
-        depth: u8,
-    },
+    /// One liquid over another.
+    Shoal(u16),
     /// The foot of a wall of rock, whose stones stand out onto the ground. `deep` tiles lie between its foot and top.
     Foot {
         rock: u16,
         deep: u8,
     },
-    /// Ground hanging over the top of a wall or into the void.
-    Crest(u16),
+    /// Ground hanging over the top of a wall or into the void. Over `rock` it breaks off unevenly; [`PLAIN`] elsewhere.
+    Crest {
+        over: u16,
+        rock: u16,
+    },
+    /// Ground that climbs unevenly over the foot of a wall of rock.
+    Climb {
+        over: u16,
+        rock: u16,
+    },
+    /// The top of a wall of rock, `deep` tiles from its foot, whose stones stand out of the ground above. 0 deep when
+    /// it hangs into the void.
+    Brow {
+        rock: u16,
+        deep: u8,
+    },
     /// Border of floating ground where its underside is not seen.
     Border(u16),
     /// Foot of a fall.
@@ -209,10 +221,19 @@ pub enum Style {
 pub const PLAIN: u16 = u16::MAX;
 
 impl Style {
+    /// Whether it shows the stones of a wall, or ground broken off over them.
+    pub fn rocky(self) -> bool {
+        matches!(
+            self,
+            Self::Foot { .. } | Self::Brow { .. } | Self::Climb { .. }
+        ) || matches!(self, Self::Crest { rock, .. } if rock != PLAIN)
+    }
+
     /// Whether two bands are one that goes on around a corner.
     pub fn goes_on_as(self, other: Self) -> bool {
         match (self, other) {
-            (Self::Grow { over: a, .. }, Self::Grow { over: b, .. }) => a == b,
+            (Self::Grow { over: a, .. }, Self::Grow { over: b, .. })
+            | (Self::Crest { over: a, .. }, Self::Crest { over: b, .. }) => a == b,
             _ => self == other,
         }
     }

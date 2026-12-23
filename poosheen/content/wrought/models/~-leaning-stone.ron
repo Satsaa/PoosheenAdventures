@@ -1,5 +1,6 @@
 // It has listened to the one beside it for so long that it leans.
 (
+    kinds: 4,
     front: 0.4,
     skins: [
         (ramp: "~-stone", grain: Some(Rock(0.2))),

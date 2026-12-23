@@ -1,0 +1,11 @@
+(
+    name: "Tree stump",
+    about: "One could count the rings. They do not add up.",
+    tags: ["wood"],
+    models: [("stump", 1)],
+    strays: 0.24,
+    solid: true,
+    company: [
+        (of: [("mushroom", 2), ("fern", 1.5), ("twigs", 2), ("sapling", 1)], many: 1.1),
+    ],
+)

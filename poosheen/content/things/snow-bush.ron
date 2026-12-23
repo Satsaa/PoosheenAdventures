@@ -3,6 +3,7 @@
     about: "Shake it, and it has its revenge.",
     tags: ["plant", "cuttable", "snow-laden"],
     models: [("snow-bush", 2), ("snow-thorn", 3)],
+    strays: 0.2,
     solid: true,
     habitat: Some((on: ["cold"])),
 )

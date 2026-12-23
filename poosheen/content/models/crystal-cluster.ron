@@ -1,26 +1,26 @@
-// Crystals grown out of the rock.
+// Crystals grown out of the rock: one great one, or a crowd that leans apart.
 (
     front: 0.5,
+    kinds: 8,
+    dials: [("tall", (0.5, 1.15)), ("many", (1.5, 6.4)), ("fan", (20, 48))],
+    lets: [("n", "round(many)"), ("side", "if(lot(0, 1) < 0.5, -1, 1)")],
     skins: [
         (ramp: "petal-violet", shine: 0.95, polish: 0.3, glow: 0.3, grain: Some(Rock(0.3))),
         (ramp: "stone", grain: Some(Rock(0.18))),
         (ramp: "petal-violet", glow: 1, bare: true, sheds: Some("crystal")),
     ],
+    local: [1],
     bones: [
-        (name: "glow", at: (0, 0, 0.04)),
-        (name: "caught", at: (0, 0, 0.3)),
+        // The first is the largest and stands behind the others.
+        (name: "c{i}", times: "n", at: ("if(i > 1, side * (i % 2 * 2 - 1) * roll(0.08, 0.24, 2), 0)", "if(i > 1, roll(-0.02, 0.16, 3), -0.06)", 0), turn: ("if(i > 1, roll(-22, 0, 4), 0)", "if(i > 1, side * (i % 2 * 2 - 1) * roll(0.4, 1, 5) * fan, roll(-8, 8, 5))", 0)),
+        (name: "caught", at: (0, 0, "0.3 * tall")),
     ],
     parts: [
-        (skin: 1, shape: Egg((0.4, 0.3, 0.1)), at: (0, 0, 0.05)),
-        (bone: "glow", skin: 0, shape: Cone(base: 0.104, tip: 0.13, height: 0.527), at: (0, -0.05, 0), turn: (0, -4, 0)),
-        (bone: "glow", skin: 0, shape: Cone(base: 0.13, tip: 0, height: 0.323), at: (-0.0367617, -0.05, 0.525716), turn: (0, -4, 0), join: Soft(0.005)),
-        (bone: "glow", skin: 0, shape: Cone(base: 0.08, tip: 0.1, height: 0.372), at: (0.17, 0, 0), turn: (-6, 24, 0)),
-        (bone: "glow", skin: 0, shape: Cone(base: 0.1, tip: 0, height: 0.228), at: (0.321306, 0.0355228, 0.337977), turn: (-6, 24, 0), join: Soft(0.005)),
-        (bone: "glow", skin: 0, shape: Cone(base: 0.08, tip: 0.1, height: 0.341), at: (-0.17, 0.02, 0), turn: (-8, -26, 0)),
-        (bone: "glow", skin: 0, shape: Cone(base: 0.1, tip: 0, height: 0.209), at: (-0.319485, 0.062655, 0.303506), turn: (-8, -26, 0), join: Soft(0.005)),
-        (bone: "glow", skin: 0, shape: Cone(base: 0.06, tip: 0.075, height: 0.2108), at: (0.05, 0.14, 0), turn: (-24, 8, 0)),
-        (bone: "glow", skin: 0, shape: Cone(base: 0.075, tip: 0, height: 0.1292), at: (0.0793377, 0.224906, 0.190701), turn: (-24, 8, 0), join: Soft(0.005)),
-        (bone: "caught", skin: 2, shape: Egg((0.36, 0.2, 0.2)), at: (0, 0, 0)),
+        (skin: 1, shape: Egg((0.36, 0.28, 0.1)), at: (0, 0, 0.05)),
+        (skin: 1, times: 3, shape: Box(("roll(0.05, 0.11, 6)", 0.07, 0.05), 0.02), at: ("(i - 2) * 0.28", "roll(0.05, 0.24, 7)", 0.04), turn: (0, 0, "roll(0, 90, 8)")),
+        (bone: "c{i}", times: "n", skin: 0, shape: Cone(base: "if(i > 1, roll(0.045, 0.08, 9), 0.1)", tip: "if(i > 1, roll(0.045, 0.08, 9), 0.1) * 1.25", height: "tall * if(i > 1, roll(0.16, 0.4, 10), 0.55)")),
+        (bone: "c{i}", times: "n", skin: 0, shape: Cone(base: "if(i > 1, roll(0.045, 0.08, 9), 0.1) * 1.25", tip: 0, height: "if(i > 1, roll(0.1, 0.2, 11), 0.3)"), at: (0, 0, "tall * if(i > 1, roll(0.16, 0.4, 10), 0.55)"), join: Soft(0.005)),
+        (bone: "caught", skin: 2, shape: Egg((0.32, 0.2, "0.2 * tall"))),
     ],
     clips: {
         "idle": (seconds: 2.4, frames: 12, tracks: [

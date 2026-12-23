@@ -40,7 +40,6 @@
     ],
     clips: {
         "idle": (seconds: 3, frames: 12, tracks: [
-            (bone: "wheel", of: Turn, keys: [(0.3, (0, 0, 0)), (0.7, (0, 90, 0)), (0.75, (0, 96, 0)), (0.8, (0, 90, 0))]),
             (bone: "rag", of: Turn, waves: [(amount: (0, 12, 0), turns: 2)]),
             (bone: "lamp", of: Turn, waves: [(amount: (0, 10, 0), turns: 2, phase: 0.2)]),
             (bone: "fire", of: Swell, waves: [(amount: (0.25, 0, 0.3), turns: 3)]),

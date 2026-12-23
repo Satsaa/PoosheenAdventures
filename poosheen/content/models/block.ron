@@ -15,10 +15,5 @@
     marks: [
         (bone: "sign", skin: 2, shape: Box((0.13, 0.13, 0.2), 0), at: (0, 0, 0), turn: (0, 0, 45)),
     ],
-    clips: {
-        "idle": (seconds: 2.4, frames: 8, tracks: [
-            (bone: "sign", of: Move, waves: [(amount: (0, 0, 0.035))]),
-        ]),
-    },
     views: 1,
 )

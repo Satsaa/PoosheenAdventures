@@ -1,6 +1,10 @@
 // A head of cabbage.
 (
     front: 0.4,
+    kinds: 4,
+    dials: [("wide", (0.82, 1.15)), ("high", (0.85, 1.2))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
     skins: [
         (ramp: "leaf"),
         (ramp: "mint"),

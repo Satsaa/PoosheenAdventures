@@ -201,14 +201,46 @@ pub fn grow(f: &mut Field, content: &Content, rng: &Rng) {
         out
     });
     for (p, t) in rows.into_iter().flatten() {
-        let thing = &content.things[Ref::new(t)];
-        let (tw, th) = (i32::from(thing.size.0), i32::from(thing.size.1));
-        let fits =
-            (0..th).all(|y| (0..tw).all(|x| f.use_at(Point::new(p.x + x, p.y + y)) == Use::Free));
-        // Between the trees there is always a way on: nothing solid may part the free ground around it.
-        let shuts = thing.solid && parts(f, p, tw, th);
-        if fits && !shuts {
-            place(f, content, Ref::new(t), p, rng.at(p.x, p.y).next_u64());
+        let rng = rng.at(p.x, p.y);
+        if put(f, content, Ref::new(t), p, &rng) {
+            company(f, content, Ref::new(t), p, &rng.fork("company"));
+        }
+    }
+}
+
+/// Puts something that grows where there is room for it. Between the trees there is always a way on: nothing solid
+/// may part the free ground around it.
+fn put(f: &mut Field, content: &Content, t: Ref<Thing>, p: Point, rng: &Rng) -> bool {
+    let thing = &content.things[t];
+    let (w, h) = (i32::from(thing.size.0), i32::from(thing.size.1));
+    let fits = (0..h).all(|y| (0..w).all(|x| f.use_at(Point::new(p.x + x, p.y + y)) == Use::Free));
+    let puts = fits && !(thing.solid && parts(f, p, w, h));
+    if puts {
+        place(f, content, t, p, rng.clone().next_u64());
+    }
+    puts
+}
+
+/// What comes with it, on ground around it that suits it and is still free. No company of its own comes with that.
+fn company(f: &mut Field, content: &Content, t: Ref<Thing>, p: Point, rng: &Rng) {
+    let thing = &content.things[t];
+    let (w, h) = (i32::from(thing.size.0), i32::from(thing.size.1));
+    let zone = f.zone_at(p);
+    for (k, c) in thing.company.iter().enumerate() {
+        let mut r = rng.nth(k as u64);
+        let far = i32::from(c.within);
+        for n in 0..r.poisson(f64::from(c.many)) {
+            let mut along = |long: i32| r.below((long + 2 * far) as usize) as i32 - far;
+            let q = Point::new(p.x + along(w), p.y + along(h));
+            if f.zone_at(q) != zone {
+                continue;
+            }
+            let of = c.of.iter().map(|o| f64::from(o.1)).collect::<Vec<_>>();
+            if let Some(k) = r.weighted(of)
+                && r.chance(f.suits(content, &content.things[c.of[k].0], q))
+            {
+                put(f, content, c.of[k].0, q, &r.nth(n as u64));
+            }
         }
     }
 }

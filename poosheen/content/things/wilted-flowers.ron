@@ -3,5 +3,6 @@
     about: "Somebody was going to water them.",
     tags: ["plant", "twisted"],
     models: [("wilted-flowers", 1)],
+    strays: 0.28,
     habitat: Some((never: ["cold", "sand", "dry"])),
 )

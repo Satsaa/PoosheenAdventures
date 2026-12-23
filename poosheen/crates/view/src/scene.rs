@@ -6,7 +6,7 @@ use crate::away::{Asked, Away, turned};
 use crate::coming::{self, Eyes, Way};
 use crate::drift::{Around, Blaze, Ground, Source};
 use crate::frame::{
-    CHUNK, Dot, DotShape, Fetch, Fires, Lamp, Piece, Pose, Spell, Sprite, StripId, Supply,
+    CHUNK, Dot, DotShape, Fetch, Fires, Lamp, Piece, Pose, Shore, Spell, Sprite, StripId, Supply,
 };
 use crate::guide::{Guide, Part, Parts};
 use crate::kiln::Kiln;
@@ -1509,6 +1509,10 @@ impl Supply for Scene {
 
     fn aura(&self) -> Option<(u32, &[[u8; 4]])> {
         (!self.aura.is_empty()).then_some((self.area().w as u32, &self.aura))
+    }
+
+    fn shore(&self) -> Option<Shore> {
+        Shore::of(self.area(), &self.content)
     }
 
     fn px(&self) -> i32 {

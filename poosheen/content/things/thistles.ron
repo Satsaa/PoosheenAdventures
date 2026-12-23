@@ -3,5 +3,6 @@
     about: "They have been told they are pretty. They took it badly.",
     tags: ["plant", "twisted", "airborne-seed"],
     models: [("thistles", 1)],
+    strays: 0.28,
     habitat: Some((never: ["cold"])),
 )

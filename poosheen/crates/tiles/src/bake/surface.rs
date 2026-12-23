@@ -61,20 +61,15 @@ impl Stock {
         )
     }
 
-    pub fn liquid_ink(&self, material: u16, depth: u8, spot: &Spot) -> Ink {
+    /// A liquid as it is where it is shallow. Its depth is a matter of light.
+    pub fn liquid_ink(&self, material: u16, spot: &Spot) -> Ink {
         let m = self.material(material);
-        let mut ink = look(&m.ground, m, spot, seed(material));
-        let darkens = m.liquid.as_ref().map_or(0.0, |l| l.darkens);
-        if ink.ramp == m.ramp.index {
-            ink.step -= (f32::from(depth.max(1) - 1) * darkens).min(MIDDLE);
-        }
-        ink
+        look(&m.ground, m, spot, seed(material))
     }
 
     pub fn liquid_texel(
         &self,
         material: u16,
-        depth: u8,
         phase: Phase,
         flow: Option<Dir8>,
         calm: u8,
@@ -98,7 +93,7 @@ impl Stock {
             }
         }
         texel(
-            &self.liquid_ink(material, depth, &spot),
+            &self.liquid_ink(material, &spot),
             &FLAT,
             0.0,
             self.material(material),

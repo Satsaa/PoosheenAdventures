@@ -1,5 +1,6 @@
 // A rock that has been told that it need not lie down. Its shadow stays where it was.
 (
+    kinds: 4,
     front: 0.5,
     skins: [
         (ramp: "~-stone", grain: Some(Rock(0.2))),

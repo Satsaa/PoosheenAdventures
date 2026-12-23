@@ -1,0 +1,9 @@
+(
+    about: "Bushes that keep together, big ones in the middle.",
+    at: [],
+    only: ["hills", "settled", "shore"],
+    never: ["cold", "sand", "stony"],
+    thick: 0.3,
+    stands: (0.07, 4),
+    of: [("bush", 5), ("sapling", 1), ("fern", 1), ("flowers", 1)],
+)

@@ -1,5 +1,6 @@
 // One sign of a line that runs through the country. It is cut into the ground, and light goes along it.
 (
+    kinds: 4,
     skins: [
         (ramp: "~-glow", glow: 0.75, bare: true),
         (ramp: "~-dim", glow: 0.45, bare: true),

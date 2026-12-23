@@ -1,0 +1,737 @@
+//! Many of one kind from one file. Any measure of a model may be a formula, and what it is made of may come a
+//! number of times or not at all, so that a file draws a whole family: tall trees and stunted ones, a pot with a
+//! broken rim, rocks alone and in heaps. The family has a set size, `kinds`, for each of its members is baked.
+//!
+//! What a formula knows besides its own `dials` and `lets`:
+//! - `who`: which member it is, from 0, and `kinds`: of how many;
+//! - `i` and `n` within `times`: which one, from 1, and of how many;
+//! - `roll(a, b, k)`: somewhere from a to b, another for each member, `i` and `k`;
+//! - `lot(j, k)`: 0 to 1, another for each member, `j` and `k`: for what several parts must agree on.
+//!
+//! A dial is spread evenly over the family, so that there are always small and large ones.
+
+use crate::creature::N3;
+use crate::formula::{Name, Num, Scope, Word};
+use crate::model::{
+    Bone, Clip, Form, Grip, Join, LINK, Mark, Model, Motion, Part, Shape, Signs, Skin, State,
+    Track, V3, Wave,
+};
+use crate::{Ramp, Ref};
+use serde::Deserialize;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+/// More would fill the card with pictures of one thing.
+const MOST: u8 = 16;
+
+/// A model as a file has it. What is not explained here is under the same name in [`Model`] and its parts.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Draft {
+    /// How many members its family has.
+    #[serde(default = "one")]
+    kinds: u8,
+    /// Measures in which they differ, from and to.
+    #[serde(default)]
+    dials: Vec<(String, (f32, f32))>,
+    /// Worked out in this order.
+    #[serde(default)]
+    lets: Vec<(String, Num)>,
+    skins: Vec<Skin>,
+    /// Skins that are one of these ramps, by turns.
+    #[serde(default)]
+    dyes: Vec<(usize, Vec<Ref<Ramp>>)>,
+    #[serde(default)]
+    local: Vec<usize>,
+    #[serde(default)]
+    bones: Vec<BoneDraft>,
+    parts: Vec<PartDraft>,
+    #[serde(default)]
+    marks: Vec<MarkDraft>,
+    #[serde(default)]
+    clips: BTreeMap<String, ClipDraft>,
+    #[serde(default = "eight")]
+    views: u8,
+    #[serde(default)]
+    front: f32,
+    #[serde(default = "whole")]
+    size: Num,
+    /// All of it turned about its foot, in degrees.
+    #[serde(default)]
+    turn: N3,
+    /// All of it made wider, deeper and higher. The shapes are, not their pictures; for what stands upright.
+    #[serde(default = "same")]
+    stretch: N3,
+    /// Its mirror image when more than 0.
+    #[serde(default)]
+    flip: Num,
+    #[serde(default)]
+    forms: BTreeMap<String, Form>,
+    #[serde(default)]
+    grip: Grip,
+    #[serde(default)]
+    states: BTreeMap<String, State>,
+    #[serde(default)]
+    signs: Option<Signs>,
+    /// Each member has others.
+    #[serde(default)]
+    runes: Vec<crate::script::Rune>,
+    #[serde(default)]
+    square: bool,
+    #[serde(default)]
+    runs: bool,
+}
+
+/// How often something comes, and whether at all.
+macro_rules! drafts {
+    ($($(#[$doc:meta])* $name:ident { $($(#[$attr:meta])* $field:ident: $of:ty,)* })*) => {$(
+        $(#[$doc])*
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct $name {
+            $($(#[$attr])* $field: $of,)*
+            /// So many of it, with `i` from 1 to `n`.
+            #[serde(default)]
+            times: Option<Num>,
+            /// Left out unless more than 0, and with it all that is on it.
+            #[serde(default)]
+            when: Option<Num>,
+        }
+        impl Comes for $name {
+            fn comes(&self) -> (Option<&Num>, Option<&Num>) {
+                (self.times.as_ref(), self.when.as_ref())
+            }
+        }
+    )*};
+}
+
+trait Comes {
+    fn comes(&self) -> (Option<&Num>, Option<&Num>);
+}
+
+drafts! {
+    BoneDraft {
+        name: Name,
+        #[serde(default)]
+        parent: Option<Name>,
+        #[serde(default)]
+        at: N3,
+        #[serde(default)]
+        turn: N3,
+        #[serde(default)]
+        swell: N3,
+        #[serde(default)]
+        cheat: f32,
+        #[serde(default)]
+        upright: bool,
+        #[serde(default)]
+        ends: Option<f32>,
+    }
+    PartDraft {
+        #[serde(default)]
+        bone: Name,
+        skin: Num,
+        shape: Shape<Num>,
+        #[serde(default)]
+        at: N3,
+        #[serde(default)]
+        turn: N3,
+        #[serde(default)]
+        mirror: bool,
+        #[serde(default)]
+        join: Join,
+        #[serde(default)]
+        toward: Option<Name>,
+        #[serde(default)]
+        link: bool,
+    }
+    MarkDraft {
+        #[serde(default)]
+        bone: Name,
+        skin: Num,
+        shape: Shape<Num>,
+        #[serde(default)]
+        at: N3,
+        #[serde(default)]
+        turn: N3,
+        #[serde(default)]
+        mirror: bool,
+        #[serde(default)]
+        keep: bool,
+        #[serde(default)]
+        on: Option<Name>,
+        #[serde(default)]
+        from: u16,
+        #[serde(default)]
+        glint: Option<usize>,
+    }
+    TrackDraft {
+        bone: Name,
+        of: Motion,
+        #[serde(default)]
+        waves: Vec<WaveDraft>,
+        #[serde(default)]
+        keys: Vec<(f32, N3)>,
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WaveDraft {
+    amount: N3,
+    #[serde(default = "one")]
+    turns: u8,
+    #[serde(default)]
+    phase: Num,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ClipDraft {
+    seconds: f32,
+    frames: u16,
+    #[serde(default)]
+    once: bool,
+    #[serde(default)]
+    above: Option<f32>,
+    tracks: Vec<TrackDraft>,
+}
+
+impl From<Draft> for Model {
+    fn from(draft: Draft) -> Self {
+        let mut faults = Vec::new();
+        if !(1..=MOST).contains(&draft.kinds) {
+            faults.push(format!("kinds is 1 to {MOST}"));
+        }
+        let mut all: Vec<Self> = (0..draft.kinds.clamp(1, MOST))
+            .map(|who| draft.member(who, &mut faults))
+            .collect();
+        let mut first = all.remove(0);
+        faults.sort_unstable();
+        faults.dedup();
+        first.kin = Arc::new(all);
+        first.faults = faults;
+        first
+    }
+}
+
+/// One member in the making.
+struct Growing<'a> {
+    scope: Scope,
+    bones: Vec<Bone>,
+    draft: &'a Draft,
+    faults: &'a mut Vec<String>,
+}
+
+impl Growing<'_> {
+    fn num(&mut self, n: &Num) -> f32 {
+        for name in n.names() {
+            if self.scope.get(Word::key(name)).is_none() {
+                self.faults.push(format!("no measure is called \"{name}\""));
+            }
+        }
+        n.of(&self.scope)
+    }
+
+    fn three(&mut self, n: &N3) -> V3 {
+        [self.num(&n[0]), self.num(&n[1]), self.num(&n[2])]
+    }
+
+    /// Does something for each of its times.
+    fn each<D: Comes>(&mut self, of: &D, mut each: impl FnMut(&mut Self, &D)) {
+        let (times, when) = of.comes();
+        let all = times.map_or(1, |t| self.num(t).round().clamp(0.0, 64.0) as usize);
+        for i in 1..=all {
+            let mark = self.scope.mark();
+            if times.is_some() {
+                self.scope.set("i", i as f32);
+                self.scope.set("n", all as f32);
+            }
+            if when.is_none_or(|w| self.num(w) > 0.0) {
+                each(self, of);
+            }
+            self.scope.back(mark);
+        }
+    }
+
+    /// The bone something is on. None if this member has none of it. A name that no bone of the file could have is
+    /// kept, for [`Model`] to complain about.
+    fn on(&mut self, name: &Name) -> Option<String> {
+        name.numbers().for_each(|n| {
+            self.num(n);
+        });
+        let full = name.of(&self.scope);
+        if full.is_empty() || full == "root" {
+            return Some("root".into());
+        }
+        let known = self.bones.iter().any(|b| b.name == full);
+        let could = self.draft.bones.iter().any(|b| b.name.fits(&full));
+        (known || !could).then_some(full)
+    }
+}
+
+impl Draft {
+    fn member(&self, who: u8, faults: &mut Vec<String>) -> Model {
+        let mut scope = Scope::default();
+        // The hero of `roll` as well: see `formula`.
+        scope.set("who", f32::from(who));
+        scope.set("kinds", f32::from(self.kinds));
+        for (name, (from, to)) in &self.dials {
+            scope.set(
+                name,
+                from + (to - from) * spread(name, who, self.kinds.max(1)),
+            );
+        }
+        let mut g = Growing {
+            scope,
+            bones: Vec::new(),
+            draft: self,
+            faults,
+        };
+        for (name, n) in &self.lets {
+            let v = g.num(n);
+            g.scope.set(name, v);
+        }
+
+        for b in &self.bones {
+            g.each(b, |g, b| {
+                let parent = match &b.parent {
+                    None => None,
+                    Some(p) => match g.on(p) {
+                        Some(p) => Some(p),
+                        None => return,
+                    },
+                };
+                let bone = Bone {
+                    name: b.name.of(&g.scope),
+                    parent,
+                    at: g.three(&b.at),
+                    turn: g.three(&b.turn),
+                    swell: g.three(&b.swell),
+                    cheat: b.cheat,
+                    upright: b.upright,
+                    ends: b.ends,
+                };
+                g.bones.push(bone);
+            });
+        }
+        let mut parts = Vec::new();
+        for p in &self.parts {
+            g.each(p, |g, p| {
+                let Some(bone) = g.on(&p.bone) else { return };
+                let toward = match p.toward.as_ref().map(|t| g.on(t)) {
+                    Some(None) => return,
+                    t => t.flatten(),
+                };
+                parts.push(Part {
+                    bone,
+                    skin: g.num(&p.skin).max(0.0) as usize,
+                    shape: p.shape.map(|n| g.num(n)),
+                    at: g.three(&p.at),
+                    turn: g.three(&p.turn),
+                    mirror: p.mirror,
+                    join: p.join,
+                    toward,
+                    link: p.link,
+                });
+            });
+        }
+        let mut marks = Vec::new();
+        for m in &self.marks {
+            g.each(m, |g, m| {
+                let Some(bone) = g.on(&m.bone) else { return };
+                let on = match m.on.as_ref().map(|t| g.on(t)) {
+                    Some(None) => return,
+                    t => t.flatten(),
+                };
+                marks.push(Mark {
+                    bone,
+                    skin: g.num(&m.skin).max(0.0) as usize,
+                    shape: m.shape.map(|n| g.num(n)),
+                    at: g.three(&m.at),
+                    turn: g.three(&m.turn),
+                    mirror: m.mirror,
+                    keep: m.keep,
+                    on,
+                    from: m.from,
+                    glint: m.glint,
+                });
+            });
+        }
+        let mut clips = BTreeMap::new();
+        for (name, c) in &self.clips {
+            let mut tracks = Vec::new();
+            for t in &c.tracks {
+                g.each(t, |g, t| {
+                    let Some(bone) = g.on(&t.bone) else { return };
+                    let waves = t.waves.iter().map(|w| Wave {
+                        amount: g.three(&w.amount),
+                        turns: w.turns,
+                        phase: g.num(&w.phase),
+                    });
+                    let waves = waves.collect();
+                    let keys = t.keys.iter().map(|(at, v)| (*at, g.three(v))).collect();
+                    tracks.push(Track {
+                        bone,
+                        of: t.of,
+                        waves,
+                        keys,
+                    });
+                });
+            }
+            // One that has none of what its idle moves stands still.
+            if name == "idle" && tracks.is_empty() && !c.tracks.is_empty() {
+                continue;
+            }
+            clips.insert(
+                name.clone(),
+                Clip {
+                    seconds: c.seconds,
+                    frames: c.frames,
+                    once: c.once,
+                    above: c.above,
+                    tracks,
+                },
+            );
+        }
+        // What does not move needs no clip to say so.
+        clips.entry("idle".into()).or_insert_with(Clip::still);
+
+        let mut skins = self.skins.clone();
+        for (skin, ramps) in &self.dyes {
+            match (skins.get_mut(*skin), ramps.len()) {
+                (Some(s), 1..) => s.ramp = ramps[(usize::from(who) + skin) % ramps.len()],
+                _ => g
+                    .faults
+                    .push(format!("dyes: no skin {skin}, or nothing to dye it")),
+            }
+        }
+        let (size, turn) = (g.num(&self.size), g.three(&self.turn));
+        let (stretch, flip) = (g.three(&self.stretch), g.num(&self.flip) > 0.0);
+        let mut model = Model {
+            skins,
+            local: self.local.clone(),
+            bones: g.bones,
+            parts,
+            marks,
+            clips,
+            views: self.views,
+            front: self.front,
+            size,
+            forms: self.forms.clone(),
+            grip: self.grip.clone(),
+            states: self.states.clone(),
+            signs: self.signs.clone(),
+            runes: self.runes.iter().map(|r| r.of_member(who)).collect(),
+            square: self.square,
+            runs: self.runs,
+            kin: Arc::default(),
+            faults: Vec::new(),
+        };
+        if !model.runes.is_empty() && (flip || stretch != [1.0; 3] || turn != [0.0; 3]) {
+            faults.push("runes are for models that are not turned, stretched or flipped".into());
+        }
+        if stretch != [1.0; 3] {
+            model.stretch(stretch);
+        }
+        if flip {
+            model.mirror();
+        }
+        if turn != [0.0; 3] {
+            model.turn(turn);
+        }
+        model
+    }
+}
+
+/// Where on a dial a member is, 0 to 1: each has a stretch of it to itself, in another order for each dial.
+fn spread(name: &str, who: u8, of: u8) -> f32 {
+    let key = Word::key(name) as u32 as f32;
+    let place = |w: u8| crate::formula::chance(f32::from(w), key, 1.0);
+    let own = place(who);
+    let before = (0..of).filter(|w| (place(*w), *w) < (own, who)).count();
+    let within = crate::formula::chance(f32::from(who), key, 2.0);
+    (before as f32 + within) / f32::from(of)
+}
+
+/// Degrees about x, then y, then z.
+fn turned(v: V3, by: V3) -> V3 {
+    let round = |a: f32, b: f32, d: f32| {
+        let (s, c) = (libm::sinf(d.to_radians()), libm::cosf(d.to_radians()));
+        (a * c - b * s, a * s + b * c)
+    };
+    let [mut x, mut y, mut z] = v;
+    (y, z) = round(y, z, by[0]);
+    (z, x) = round(z, x, by[1]);
+    (x, y) = round(x, y, by[2]);
+    [x, y, z]
+}
+
+impl Model {
+    /// Its family: itself and its [`Model::kin`].
+    pub fn family(&self) -> impl Iterator<Item = &Self> {
+        std::iter::once(self).chain(self.kin.iter())
+    }
+
+    /// One of its family, by any number.
+    pub fn member(&self, n: usize) -> &Self {
+        n.checked_rem(self.kin.len() + 1)
+            .and_then(|n| n.checked_sub(1))
+            .map_or(self, |n| &self.kin[n])
+    }
+
+    /// Whether it stands still, and one drawing of it is enough.
+    pub fn is_still(&self) -> bool {
+        let still = |c: &Clip| c.tracks.is_empty();
+        self.clips.get("idle").is_none_or(still) && self.skins.iter().all(|s| s.flow.is_none())
+    }
+
+    fn stretch(&mut self, by: V3) {
+        let far = |v: &mut V3| (0..3).for_each(|k| v[k] *= by[k]);
+        // How much longer each side of a turned shape gets.
+        let own = |turn: V3| -> V3 {
+            std::array::from_fn(|k| {
+                let mut side = [0.0; 3];
+                side[k] = 1.0;
+                let mut v = turned(side, turn);
+                far(&mut v);
+                (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt()
+            })
+        };
+        for b in &mut self.bones {
+            far(&mut b.at);
+        }
+        for p in &mut self.parts {
+            far(&mut p.at);
+            p.shape = p.shape.stretched(own(p.turn));
+        }
+        for m in &mut self.marks {
+            far(&mut m.at);
+            m.shape = m.shape.stretched(own(m.turn));
+        }
+        for t in self.clips.values_mut().flat_map(|c| &mut c.tracks) {
+            if t.of == Motion::Move {
+                t.waves.iter_mut().for_each(|w| far(&mut w.amount));
+                t.keys.iter_mut().for_each(|k| far(&mut k.1));
+            }
+        }
+    }
+
+    fn mirror(&mut self) {
+        let across = |v: &mut V3| v[0] = -v[0];
+        let turn = |v: &mut V3| (v[1], v[2]) = (-v[1], -v[2]);
+        for b in &mut self.bones {
+            across(&mut b.at);
+            turn(&mut b.turn);
+        }
+        let shape = |s: &mut Shape| {
+            if let Shape::Limb { to, .. } = s {
+                to[0] = -to[0];
+            }
+        };
+        for p in &mut self.parts {
+            across(&mut p.at);
+            turn(&mut p.turn);
+            shape(&mut p.shape);
+        }
+        for m in &mut self.marks {
+            across(&mut m.at);
+            turn(&mut m.turn);
+            shape(&mut m.shape);
+        }
+        for t in self.clips.values_mut().flat_map(|c| &mut c.tracks) {
+            // Waves stay as they are: the wind comes from the same side for all.
+            match t.of {
+                Motion::Move | Motion::Tread => t.keys.iter_mut().for_each(|k| across(&mut k.1)),
+                Motion::Turn => t.keys.iter_mut().for_each(|k| turn(&mut k.1)),
+                Motion::Swell => {}
+            }
+        }
+    }
+
+    /// Puts all of it on one more bone.
+    fn turn(&mut self, turn: V3) {
+        let below = |n: &mut String| {
+            if n == "root" {
+                WHOLE.clone_into(n);
+            }
+        };
+        for b in &mut self.bones {
+            below(b.parent.get_or_insert_with(|| "root".into()));
+        }
+        for p in self.parts.iter_mut().filter(|p| !p.link && p.bone != LINK) {
+            below(&mut p.bone);
+        }
+        self.marks.iter_mut().for_each(|m| below(&mut m.bone));
+        for t in self.clips.values_mut().flat_map(|c| &mut c.tracks) {
+            below(&mut t.bone);
+        }
+        self.bones.insert(
+            0,
+            Bone {
+                name: WHOLE.into(),
+                turn,
+                ..Bone::default()
+            },
+        );
+    }
+}
+
+/// The bone that turns all of a member.
+const WHOLE: &str = "whole";
+
+impl Shape {
+    /// Longer along each of its own axes.
+    fn stretched(self, by: V3) -> Self {
+        let round = (by[0] + by[1]) * 0.5;
+        let least = by[0].min(by[1]).min(by[2]);
+        let far = |v: V3| std::array::from_fn(|k| v[k] * by[k]);
+        match self {
+            Self::Ball(r) => Self::Egg(far([r; 3])),
+            Self::Egg(half) => Self::Egg(far(half)),
+            Self::Box(half, r) => Self::Box(far(half), r * least),
+            Self::Limb { to, from_r, to_r } => {
+                let to = far(to);
+                // Thicker by the sides it does not run along.
+                let long = to.iter().map(|c| c * c).sum::<f32>().max(1e-9);
+                let thick: f32 = (0..3)
+                    .map(|k| by[k] * (1.0 - to[k] * to[k] / long))
+                    .sum::<f32>()
+                    * 0.5;
+                Self::Limb {
+                    to,
+                    from_r: from_r * thick,
+                    to_r: to_r * thick,
+                }
+            }
+            Self::Drum { r, half, round: e } => Self::Drum {
+                r: r * round,
+                half: half * by[2],
+                round: e * least,
+            },
+            Self::Cone { base, tip, height } => Self::Cone {
+                base: base * round,
+                tip: tip * round,
+                height: height * by[2],
+            },
+            Self::Ring { r, tube } => Self::Ring {
+                r: r * round,
+                tube: tube * least,
+            },
+            Self::Blade {
+                half,
+                length,
+                thick,
+                bend,
+            } => Self::Blade {
+                half: half * by[0],
+                length: length * by[2],
+                thick,
+                bend: bend * by[1],
+            },
+        }
+    }
+}
+
+const fn one() -> u8 {
+    1
+}
+const fn eight() -> u8 {
+    8
+}
+const fn whole() -> Num {
+    Num::Is(1.0)
+}
+const fn same() -> N3 {
+    [Num::Is(1.0), Num::Is(1.0), Num::Is(1.0)]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(text: &str) -> Model {
+        ron::from_str(text).unwrap()
+    }
+
+    const TWIGS: &str = r#"(
+        kinds: 6,
+        dials: [("tall", (1, 2))],
+        lets: [("many", "1 + who % 3")],
+        skins: [], views: 1,
+        bones: [
+            (name: "stem", at: (0, 0, "tall")),
+            (name: "twig{i}", parent: Some("stem"), times: Some("many"), at: ("roll(-1, 1, 1)", 0, 0)),
+            (name: "bud", parent: Some("twig3")),
+        ],
+        parts: [
+            (bone: "twig{i}", times: Some("3"), skin: 0, shape: Ball("0.1 * i")),
+            (bone: "bud", skin: 0, shape: Ball(0.1)),
+        ],
+        flip: "who > 2",
+    )"#;
+
+    #[test]
+    fn a_family_differs_and_is_the_same_each_time() {
+        let (one, again) = (read(TWIGS), read(TWIGS));
+        assert_eq!(one.family().count(), 6);
+        assert!(one.faults.is_empty(), "{:?}", one.faults);
+        let of = |m: &Model| m.family().map(|m| m.bones[0].at[2]).collect::<Vec<_>>();
+        assert_eq!(of(&one), of(&again));
+        let mut tall = of(&one);
+        tall.sort_by(f32::total_cmp);
+        // Each has its own sixth of the dial.
+        for (k, t) in tall.iter().enumerate() {
+            let from = 1.0 + k as f32 / 6.0;
+            assert!((from..=from + 1.0 / 6.0).contains(t), "{tall:?}");
+        }
+        assert_eq!(one.member(6).bones[0].at, one.bones[0].at);
+    }
+
+    #[test]
+    fn what_is_on_a_missing_bone_is_missing() {
+        for m in read(TWIGS).family() {
+            let twigs = m
+                .bones
+                .iter()
+                .filter(|b| b.name.starts_with("twig"))
+                .count();
+            let bud = usize::from(twigs == 3);
+            assert_eq!(m.bones.len(), 1 + twigs + bud);
+            assert_eq!(m.parts.len(), twigs + bud);
+        }
+    }
+
+    #[test]
+    fn what_no_measure_is_called_is_told() {
+        let m = read(
+            r#"(skins: [], views: 1, parts: [(skin: 0, shape: Ball("0.1 * tlal"))], size: "who + 1")"#,
+        );
+        assert_eq!(m.faults, ["no measure is called \"tlal\""]);
+    }
+
+    #[test]
+    fn without_an_idle_it_is_still() {
+        let still = read("(skins: [], parts: [])");
+        assert!(still.is_still() && still.clips["idle"].frames == 1);
+        let moves = read(
+            r#"(skins: [], parts: [], clips: {"idle": (seconds: 1, frames: 4, tracks: [(bone: "root", of: Move)])})"#,
+        );
+        assert!(!moves.is_still());
+    }
+
+    #[test]
+    fn a_stretched_shape_grows_along_the_way_it_lies() {
+        let m = read(
+            r#"(skins: [], stretch: (1, 1, 2), parts: [(skin: 0, shape: Egg((0.1, 0.1, 0.1)), at: (1, 0, 1), turn: (0, 90, 0))])"#,
+        );
+        assert_eq!(m.parts[0].at, [1.0, 0.0, 2.0]);
+        let Shape::Egg(h) = m.parts[0].shape else {
+            panic!()
+        };
+        assert!(
+            (h[0] - 0.2).abs() < 1e-4 && (h[2] - 0.1).abs() < 1e-4,
+            "{h:?}"
+        );
+    }
+}

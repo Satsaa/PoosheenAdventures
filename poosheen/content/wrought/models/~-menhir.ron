@@ -1,5 +1,6 @@
 // A standing stone, written on from top to bottom.
 (
+    kinds: 4,
     front: 0.4,
     skins: [
         (ramp: "~-stone", grain: Some(Rock(0.2))),

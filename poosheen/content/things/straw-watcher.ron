@@ -1,7 +1,7 @@
 (
     name: "Scarecrow",
     about: "It turned round as you went by. Good work, on its part.",
-    tags: ["wrong", "farm"],
+    tags: ["wrong", "farm", "windblown"],
     models: [("straw-watcher", 1)],
     solid: true,
 )
