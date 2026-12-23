@@ -218,6 +218,9 @@ pub struct Dress {
     /// A painted row of small diamonds at a height.
     #[serde(default)]
     pub painted: Option<(Ref<Ramp>, f32)>,
+    /// What stands around the ways through it, on every side a wall can look. Left out, any archway does.
+    #[serde(default)]
+    pub doorway: Option<Ref<Thing>>,
 }
 const fn puddles() -> f32 {
     0.5
@@ -569,6 +572,9 @@ pub struct Shell {
     /// Leaves that climb the walls: their color, and how likely a building has them.
     #[serde(default)]
     pub climbers: Vec<(Ref<Ramp>, f32)>,
+    /// How much of it is lit all night, whoever sleeps there, 0 to 1: an inn waits for guests.
+    #[serde(default)]
+    pub night: f32,
 }
 impl Kind for Shell {
     const FOLDER: &'static str = "shells";
@@ -587,6 +593,9 @@ impl Kind for Shell {
         }
         if self.roof.lines.is_empty() {
             out.push("a roof needs a line".into());
+        }
+        if !(0.0..=1.0).contains(&self.night) {
+            out.push("0 to 1 of a building is lit at night".into());
         }
         if !(0.0..=0.4).contains(&self.roof.sag) {
             out.push("a roof sags by 0 to 0.4 of its height".into());
@@ -1020,6 +1029,9 @@ pub struct Post {
     pub looks: u8,
     /// The clip they show, as [`crate::creature::Act`] names them.
     pub acts: String,
+    /// Its light only burns while somebody is here, or at another post that says so.
+    #[serde(default)]
+    pub keeps: bool,
 }
 const fn south() -> u8 {
     4

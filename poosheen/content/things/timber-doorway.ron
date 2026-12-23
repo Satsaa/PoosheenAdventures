@@ -1,0 +1,8 @@
+(
+    name: "Timber doorway",
+    about: "Worn smooth at the height of a shoulder, and again at that of a tail.",
+    tags: ["house-doorway"],
+    models: [("timber-doorway", 1)],
+    aside: Some("timber-doorway-aside"),
+    stands: Wall,
+)

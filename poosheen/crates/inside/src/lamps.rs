@@ -12,6 +12,8 @@ use graph::grammar::NodeId;
 const ROOM: f64 = 42.0;
 /// From this share of a lamp's reach on it is dark enough for another.
 const FADES: f32 = 0.9;
+/// Most lamps set only because it is dark somewhere.
+const MORE: usize = 6;
 /// How often a door has a lamp on both of its sides, rather than on one.
 const BOTH: f64 = 0.55;
 
@@ -24,6 +26,51 @@ pub fn light(w: &mut Work, n: NodeId, much: f32, riddle: bool, rng: &mut Rng) {
         sconces(w, n, rng);
     } else {
         stands(w, n, much, rng);
+        if let Some(most) = w.theme.darkest {
+            brighten(w, n, most, &mut rng.fork("darkest"));
+        }
+    }
+}
+
+/// Sets lamps by the walls until no tile of a room is farther from one than it may be.
+fn brighten(w: &mut Work, n: NodeId, most: f32, rng: &mut Rng) {
+    let k = w.rooms[&n].plane;
+    let sorts = [Spot::Corners, Spot::North, Spot::Sides];
+    let mut places: Vec<Point> = sorts
+        .into_iter()
+        .flat_map(|s| spots(w, n, s))
+        .filter_map(|g| g.first().copied())
+        .collect();
+    for _ in 0..MORE {
+        let Some(lamp) = w.choose(&w.theme.lamps, rng) else {
+            return;
+        };
+        let reach = most * w.content.things[lamp].light.map_or(0.0, |l| l.reach);
+        let mut dark: Vec<(f32, Point)> = w.rooms[&n]
+            .tiles
+            .iter()
+            .map(|p| (gloom(w, k, *p), *p))
+            .filter(|d| d.0 > most)
+            .collect();
+        dark.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let seed = rng.next_u64();
+        // The darkest first. The midst of a large room is out of reach of every wall, and stays as it is.
+        let set = dark.iter().any(|(_, at)| {
+            let far = |p: &Point| (p.x - at.x).abs().max((p.y - at.y).abs());
+            places.sort_by_key(|p| (far(p), p.y, p.x));
+            let near = places.iter().take_while(|p| far(p) as f32 <= reach);
+            // Never beside another.
+            let near = near.filter(|p| gloom(w, k, **p) > 0.8 * most);
+            let near: Vec<Point> = near.copied().collect();
+            // What has no room there has none later either.
+            let found = near.iter().position(|p| stand(w, n, lamp, *p, seed));
+            let tried = &near[..found.map_or(near.len(), |i| i + 1)];
+            places.retain(|p| !tried.contains(p));
+            found.is_some()
+        });
+        if !set {
+            return;
+        }
     }
 }
 

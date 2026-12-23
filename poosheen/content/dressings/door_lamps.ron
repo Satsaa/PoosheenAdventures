@@ -1,1 +1,1 @@
-(name: "Lamp by the door", things: [("door-lamp", 1)], at: Door, every: 1.7, care: 0.6, suits: [("ruined", 0), ("trade", 1.6), ("store", 0.3)])
+(name: "Lamp by the door", things: [("door-lamp", 1)], at: Door, every: 1.35, care: 0.4, suits: [("ruined", 0), ("trade", 1.6), ("store", 0.3)])

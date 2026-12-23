@@ -8,4 +8,6 @@
     door: (ramp: "brick_green", knob: "iron", head: Square, size: (0.7, 1)),
     chimney: ("fieldstone", 1),
     awning: (cloths: [("roof-red", 1), ("brick_blue", 1)], likely: 1, wide: 3),
+    // So that nobody tries the goods at night.
+    night: 0.12,
 )

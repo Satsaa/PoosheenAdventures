@@ -6,7 +6,7 @@
     works: ["post-office"],
     round: [
         (from: 6, at: Work, does: "sorts the letters by smell"),
-        (from: 8, at: Near(["square"]), does: "calls out names", acts: "sell"),
+        (from: 8, at: Near(["square"]), does: "calls out names", acts: "talk"),
         (from: 10, at: Near(["road", "view", "outdoors"]), does: "looks for a house nobody has numbered"),
         (from: 15, at: Work, does: "is behind with everything"),
         (from: 19, at: Near(["inn", "square"]), does: "tells what was on the postcards"),

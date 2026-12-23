@@ -5,9 +5,10 @@
     wears: [("innkeeper", [He, They]), ("baker", [She, They])],
     works: ["inn"],
     round: [
+        (from: 6.5, at: Door, does: "sweeps last night into the street", acts: "sweep"),
         (from: 8, at: Work, does: "airs the beds"),
         (from: 11, at: Work, does: "stirs the soup"),
-        (from: 15, at: Near(["well-site", "square"]), does: "collects news and water"),
+        (from: 15, at: Near(["well-site", "square"]), does: "collects news and water", acts: "fetch-water"),
         (from: 16, at: Work, does: "polishes one mug, over and over"),
         (from: 23.5, at: Home, does: "sleeps", asleep: true),
     ],

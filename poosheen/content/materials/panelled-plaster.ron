@@ -2,5 +2,5 @@
 (
     name: "Panelled plaster", ramp: "cream", tags: ["built"], covers: 8,
     ground: (layers: [(pattern: Flat, shade: 1), (pattern: Mottle(size: 0.8), ramp: "cloth_dusk", cover: 0.3, shade: 1), (pattern: Cracks(size: 1), cover: 0.06)]),
-    dress: Some((ramp: "wood-dark", foot: 0.07, beam: 0.09, panels: Some(("wood", 0.42)), painted: Some(("petal-red", 0.6)))),
+    dress: Some((ramp: "wood-dark", foot: 0.07, beam: 0.09, panels: Some(("wood", 0.42)), painted: Some(("petal-red", 0.6)), doorway: Some("timber-doorway"))),
 )

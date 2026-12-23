@@ -1,0 +1,16 @@
+// Squared stones around a way through.
+(
+    front: 0.8,
+    skins: [
+        (ramp: "stone-warm", grain: Some(Rock(0.2))),
+        (ramp: "soot"),
+    ],
+    parts: [
+        (skin: 1, shape: Box((0.4, 0.02, 0.5), 0), at: (0, -0.16, 0.5)),
+        (skin: 0, shape: Box((0.075, 0.12, 0.5), 0.02), at: (0.425, -0.02, 0.5), mirror: true),
+        (skin: 0, shape: Box((0.1, 0.15, 0.06), 0.02), at: (0.41, -0.02, 0.06), mirror: true),
+        (skin: 0, shape: Box((0.5, 0.14, 0.1), 0.03), at: (0, -0.02, 1.02)),
+        (skin: 0, shape: Box((0.09, 0.17, 0.13), 0.03), at: (0, -0.01, 1.04)),
+    ],
+    views: 1,
+)

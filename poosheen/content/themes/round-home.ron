@@ -17,6 +17,7 @@
     bridge: "plank-bridge",
     stairs: "stairs",
     dim: (0.88, 0.96),
+    darkest: Some(0.55),
     words: ["Round", "Snug", "Buttered", "Humming"],
     moods: [("home", 1)],
 )

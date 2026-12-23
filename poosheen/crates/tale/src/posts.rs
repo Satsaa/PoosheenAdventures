@@ -15,7 +15,24 @@ pub fn has_posts(content: &Content, acts: &str) -> bool {
     all.any(|p| p.acts == acts)
 }
 
-/// The spots of an open place: first those at its things, then those for pairs. `many` counts the pairs.
+/// The clips of those who keep a light burning: somebody has to be there, or it is out.
+pub fn keepers(content: &Content) -> BTreeSet<&str> {
+    let all = content.things.iter().flat_map(|t| &t.2.posts);
+    all.filter(|p| p.keeps).map(|p| &p.acts[..]).collect()
+}
+
+/// Where the posts of the things around are, whether or not there is room for all.
+pub(crate) fn tiles(things: &[Placed], content: &Content, at: Point, reach: i32) -> Vec<Point> {
+    let near = |t: &&Placed| (t.at.x - at.x).abs().max((t.at.y - at.y).abs()) <= reach;
+    let posts = things.iter().filter(near).flat_map(|t| {
+        let thing = content.things.iter().nth(usize::from(t.thing));
+        let posts = thing.into_iter().flat_map(|(_, _, thing)| &thing.posts);
+        posts.map(|p| Point::new(t.at.x + i32::from(p.at.0), t.at.y + i32::from(p.at.1)))
+    });
+    posts.collect()
+}
+
+/// The spots of a place: first those at its things, then those for `pairs`.
 pub(crate) fn lay(
     ground: &mut Ground,
     things: &[Placed],
@@ -30,7 +47,12 @@ pub(crate) fn lay(
         let Some((_, _, thing)) = content.things.iter().nth(usize::from(t.thing)) else {
             continue;
         };
+        // One is enough to keep a light, on whichever side there is room.
+        let mut kept = false;
         for p in &thing.posts {
+            if p.keeps && kept {
+                continue;
+            }
             let q = Point::new(t.at.x + i32::from(p.at.0), t.at.y + i32::from(p.at.1));
             let facing = Dir8::ALL[usize::from(p.looks) % 8];
             let own = (0..i32::from(thing.size.0)).contains(&i32::from(p.at.0))
@@ -45,6 +67,7 @@ pub(crate) fn lay(
                     },
                 );
                 spots.push(q);
+                kept |= p.keeps;
             }
         }
     }

@@ -5,8 +5,9 @@
     weight: 0.8,
     wears: [("sweeper", [She, He, They])],
     round: [
-        (from: 6, at: Near(["square"]), does: "sweeps yesterday off the square", acts: "sweep"),
-        (from: 10.5, at: Near(["gathering", "outdoors"]), does: "leans on the broom, for its sake"),
+        (from: 5.5, at: Door, does: "sweeps the step first", acts: "sweep"),
+        (from: 6.5, at: Near(["square"]), does: "sweeps yesterday off the square", acts: "sweep"),
+        (from: 10.5, at: Near(["gathering", "outdoors"]), does: "looks at a clean street, and waits"),
         (from: 12.5, at: Home, does: "eats soup, tidily"),
         (from: 14.5, at: Near(["square"]), does: "sweeps today together", acts: "sweep"),
         (from: 18.5, at: Near(["square", "gathering"]), does: "sweeps round people's feet", acts: "sweep"),

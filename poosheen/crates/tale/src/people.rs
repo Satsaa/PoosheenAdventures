@@ -3,12 +3,12 @@
 use crate::calendar::{Happening, Story, Time, day, hour};
 use crate::facts::{Facts, Known, PlaceId};
 use crate::quests::Held;
-use crate::{Quest, Scope};
+use crate::{Quest, Scope, posts};
 use content::creature::{Breed, Kit};
 use content::tale::{Age, Change, Figure, Goes, Kin, Looks, Pronoun, Trade, Turn, Where};
 use content::{Content, Ref, Role, Wanted};
 use core_::Rng;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub type PersonId = u32;
 
@@ -54,6 +54,8 @@ pub enum Stand {
     Spot(u16),
     /// Of [`Place::free`](crate::Place::free).
     Free(u16),
+    /// Outside, beside its door: [`Place::step`](crate::Place::step).
+    Step,
 }
 
 /// Where somebody is at a moment.
@@ -125,18 +127,8 @@ impl Seats {
     ) -> Option<Stand> {
         let place = &facts.places[p as usize];
         let many = place.spots.len().max(usize::from(place.beds)) as u16;
-        let parts = if from < to {
-            vec![(from, to)]
-        } else {
-            vec![(from, 24.0), (0.0, to)]
-        };
-        let free = |s: &u16| {
-            let taken = self.0.get(&(p, *s));
-            taken.is_none_or(|t| {
-                t.iter()
-                    .all(|a| parts.iter().all(|b| a.1 <= b.0 || b.1 <= a.0))
-            })
-        };
+        let parts = parts(from, to);
+        let free = |s: &u16| self.is_free((p, *s), &parts);
         let suits = |s: &u16| match place.posts.get(s).map(|p| &p.acts[..]) {
             Some(own) if Some(own) == acts => Some(0),
             // Whoever is busy leaves the pairs to those who are not.
@@ -147,6 +139,50 @@ impl Seats {
         let (_, s) = all.min()?;
         self.0.entry((p, s)).or_default().extend(parts);
         Some(Stand::Spot(s))
+    }
+
+    /// One where just that is done, and none if there is no such.
+    fn take_post(
+        &mut self,
+        facts: &Facts,
+        p: PlaceId,
+        from: f32,
+        to: f32,
+        acts: &str,
+    ) -> Option<Stand> {
+        let posts = &facts.places[p as usize].posts;
+        let parts = parts(from, to);
+        let mut fits = posts.iter().filter(|(_, q)| q.acts == acts).map(|q| *q.0);
+        let s = fits.find(|s| self.is_free((p, *s), &parts))?;
+        self.0.entry((p, s)).or_default().extend(parts);
+        Some(Stand::Spot(s))
+    }
+
+    /// The tile beside a door, if there is one that nobody else has.
+    fn take_step(&mut self, facts: &Facts, p: PlaceId, from: f32, to: f32) -> Option<Stand> {
+        facts.places[p as usize].step?;
+        let parts = parts(from, to);
+        // No spot has this number.
+        let key = (p, u16::MAX);
+        if !self.is_free(key, &parts) {
+            return None;
+        }
+        self.0.entry(key).or_default().extend(parts);
+        Some(Stand::Step)
+    }
+
+    fn is_free(&self, key: (PlaceId, u16), parts: &[(f32, f32)]) -> bool {
+        let mut taken = self.0.get(&key).into_iter().flatten();
+        taken.all(|a| parts.iter().all(|b| a.1 <= b.0 || b.1 <= a.0))
+    }
+}
+
+/// From an hour to another, in two parts if midnight is in between.
+fn parts(from: f32, to: f32) -> Vec<(f32, f32)> {
+    if from < to {
+        vec![(from, to)]
+    } else {
+        vec![(from, 24.0), (0.0, to)]
     }
 }
 
@@ -562,6 +598,16 @@ fn employ(
             }
         }
     }
+    let keepers = posts::keepers(content);
+    // How many of a town's lights somebody with such a round could keep.
+    let keeps = |t: &Trade, town: PlaceId| {
+        let own: BTreeSet<&str> = t.round.iter().filter_map(|t| t.acts.as_deref()).collect();
+        let own: Vec<&&str> = own.intersection(&keepers).collect();
+        let here = (0..facts.places.len() as u32).filter(|p| facts.top(*p) == town);
+        let posts = here.flat_map(|p| facts.places[p as usize].posts.values());
+        let many = posts.filter(|p| own.iter().any(|o| **o == p.acts)).count();
+        (!own.is_empty()).then_some(many as f64)
+    };
     for (i, p) in folk.iter_mut().enumerate() {
         if p.trade.is_some() {
             continue;
@@ -590,7 +636,16 @@ fn employ(
                     }
                 };
                 let many = f64::from(had.get(&t).copied().unwrap_or(0));
-                (suits(trade, p.home) / (1.0 + many * 0.6), work)
+                let spare = trade
+                    .works
+                    .is_empty()
+                    .then(|| keeps(trade, facts.top(p.home)));
+                let share = match spare.flatten() {
+                    // As many as there is something to keep for, and hardly any more.
+                    Some(all) => (KEEN * (all - many)).max(0.05),
+                    None => 1.0 / (1.0 + many * 0.6),
+                };
+                (suits(trade, p.home) * share, work)
             })
             .collect();
         let Some(t) = r.weighted(options.iter().map(|o| o.0).collect::<Vec<_>>()) else {
@@ -602,6 +657,12 @@ fn employ(
         *had.entry(t_ref).or_insert(0) += 1;
     }
 }
+
+/// How much rather somebody keeps a light that nobody keeps yet than does anything else.
+const KEEN: f64 = 3.0;
+
+/// Share of the people who are up long after the others.
+const OWLS: f64 = 0.22;
 
 /// How far people go out of town for their daily doings, in tiles.
 const ABROAD: f64 = 90.0;
@@ -652,7 +713,7 @@ fn plan_day(
     for (i, t) in turns.iter().enumerate() {
         let (from, to) = (at[i], at[(i + 1) % at.len()]);
         let options = match &t.at {
-            Where::Home => Vec::new(),
+            Where::Home | Where::Door => Vec::new(),
             Where::Work => work.into_iter().collect(),
             Where::Near(words) => {
                 let mut near = nearest(words, home, facts, known, content);
@@ -666,18 +727,45 @@ fn plan_day(
                 near
             }
         };
-        let seat = options.into_iter().find_map(|p| {
-            if p == home {
-                return Some((p, bed));
-            }
-            seats
-                .take(facts, p, from, to, t.acts.as_deref())
-                .map(|s| (p, s))
+        // What is done at a thing is done where there is one, even if that is a little further.
+        let post = t.acts.as_deref().and_then(|a| {
+            let mut out = options.iter().filter(|p| **p != home);
+            out.find_map(|p| Some((*p, seats.take_post(facts, *p, from, to, a)?)))
+        });
+        let seat = post.or_else(|| {
+            options.into_iter().find_map(|p| {
+                if p == home {
+                    return Some((p, bed));
+                }
+                seats
+                    .take(facts, p, from, to, t.acts.as_deref())
+                    .map(|s| (p, s))
+            })
         });
         let stays = matches!(t.at, Where::Home);
-        let (place, stand) = seat.unwrap_or((home, bed));
+        let seat = seat.or_else(|| match (&t.at, &t.acts) {
+            // In the chair, if there is one.
+            (Where::Home, Some(a)) => seats.take_post(facts, home, from, to, a).map(|s| (home, s)),
+            (Where::Home, None) => None,
+            (Where::Door, _) => work.into_iter().chain([home]).find_map(|p| {
+                let step = seats.take_step(facts, p, from, to)?;
+                Some((p, step))
+            }),
+            _ => None,
+        });
+        // Whoever finds no room where they wanted to be looks on from their own door.
+        let looks_on = seat.is_none() && !stays;
+        let step = if looks_on {
+            seats.take_step(facts, home, from, to)
+        } else {
+            None
+        };
+        let (place, stand) = seat.unwrap_or((home, step.unwrap_or(bed)));
         // Not all go to bed when they come home, and some never when they should.
-        let late = r.range(-0.4, 2.6).max(0.0) as f32;
+        let mut late = r.range(-0.4, 2.6).max(0.0) as f32;
+        if r.chance(OWLS) {
+            late += r.range(1.0, 2.5) as f32;
+        }
         let wait = (to - from).rem_euclid(24.0);
         let from = if t.asleep && stays && late > 0.2 && late < wait * 0.5 {
             out.push(Stay {
@@ -696,8 +784,8 @@ fn plan_day(
             from,
             place,
             stand,
-            does: if place == home && !stays && seat.is_none() {
-                "sits by the door".into()
+            does: if looks_on {
+                "looks on from the door".into()
             } else {
                 t.does.clone()
             },
@@ -874,7 +962,7 @@ impl Moment<'_> {
             // Nobody is on the road forever, however far it is.
             let takes = (self.facts.apart(from.place, out.place) / STROLL).clamp(0.05, 1.5);
             let share = (t - since) / takes;
-            if share < 1.0 && from.place != out.place {
+            if share < 1.0 && (from.place, from.stand) != (out.place, out.stand) {
                 out.asleep = false;
                 out.coming = Some((from.place, from.stand, share as f32));
                 out.walks = Some((since, since + takes));

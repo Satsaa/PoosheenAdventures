@@ -1,1 +1,1 @@
-(name: "Street lamps", things: [("street-lamp", 1)], at: Street, every: 13, rich: 0.6, suits: [("urban", 1), ("ruined", 0), ("harbour", 0.6), ("village", 0.35)], else: 0.1)
+(name: "Street lamps", things: [("street-lamp", 1)], at: Street, every: 20, rich: 0.6, suits: [("urban", 1), ("ruined", 0), ("harbour", 0.6), ("village", 0.35)], else: 0.1)

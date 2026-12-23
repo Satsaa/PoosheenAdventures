@@ -1,0 +1,1 @@
+(name: "Lamps of the main street", things: [("street-lamp", 1)], at: Avenue, every: 8, rich: 0.3, suits: [("ruined", 0), ("urban", 1), ("harbour", 0.9), ("village", 0.75), ("desert", 0), ("swamp", 0)], else: 0.6)

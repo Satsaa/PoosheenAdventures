@@ -6,7 +6,8 @@
     works: ["bakery"],
     round: [
         (from: 3.5, at: Work, does: "kneads dough"),
-        (from: 7, at: Work, does: "sells the first loaves"),
+        (from: 6.2, at: Near(["square", "gathering"]), does: "brings the first loaves round", acts: "carry-bread"),
+        (from: 8.5, at: Work, does: "sells the second loaves"),
         (from: 14, at: Near(["square"]), does: "sits down for once", acts: "sit"),
         (from: 16, at: Home, does: "naps"),
         (from: 18, at: Work, does: "sets the dough for tomorrow"),

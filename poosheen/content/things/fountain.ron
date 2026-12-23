@@ -5,4 +5,6 @@
     models: [("fountain", 1)],
     size: (3, 3),
     solid: true,
+    // On its rim.
+    posts: [(at: (1, 2), acts: "sit"), (at: (0, 1), looks: 6, acts: "sit"), (at: (2, 1), looks: 2, acts: "sit")],
 )

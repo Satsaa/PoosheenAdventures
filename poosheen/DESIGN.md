@@ -185,6 +185,8 @@ that `shows` items (shop stand, rack, table) has bones they lie on. See all with
   its own light comes from the middle of its body: a lord is seen by its shape even in a `dark` arena.
 - Lamps hang beside doors first (tag `wall-lamp`, with a look `aside` for the other walls), stand around what matters
   next, and then where it is darkest. Between them it stays dark. `lives` says where a sort of lamp belongs.
+  A theme with `darkest` promises more: lamps are set until no tile is farther from one. A wall that was built names the
+  doorway that goes with it (`doorway` of its `dress`).
 - Between two rooms lie wall, rock, wall; in homes the two walls touch. A way through is a pair of doors, one
   *on* each wall, looking into its room, of the same sort, shut and opened as one. The wall runs on under them. Only
   hollows of a cave that nothing bars may go over into each other as open ground, with walls along both sides. No door
@@ -255,6 +257,12 @@ free tiles. `real::facts` reads them out of a finished world; `sketch::world` ma
   up when enough of it is, once it is dark enough for that house (`frame::dusk`), and its light on the ground and the
   chimney's smoke with it. A light that says `dusk` keeps to the same rule; under a roof all of them burn. How dark it is
   follows the day and storms, never how bright a mood makes the lamps.
+- **Night has somebody up.** A shell says how much of it is lit whoever sleeps there (`night`), other houses may leave a
+  small light on, and some people go to bed late. A light that somebody has to keep (`keeps` of a post, as the seller at
+  a stall) is out while nobody is there, and a town finds about as many people for such a round as it has posts.
+- **People have a doorstep.** `Door` in a round is the tile outside beside the door of their work or home: there they
+  sweep, open up, and look on when there is no room for them elsewhere. What can be sat on says so (`posts`), in the
+  street and in houses alike.
 - **What people say** is true. Lines are filled from the facts at the time they are said; a forecast is of an event
   the calendar really holds, a hurdle one that is really there. Without a true filling, a line is not said.
 
@@ -375,6 +383,8 @@ scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is 
   the hero stands at `World::start`.
 - **A place** is a file in `places`; its `found` says as what (`first`, `key`, `end`, `secret`, `reward`, `home`) and in
   which country the plan may choose it.
+- **Lamps stand along the main streets** (`Avenue`), side by side in turn, at the corners of squares and by doors. All of
+  these are files in `dressings`.
 - **What sets a town apart** is a file in `characters`: gardeners, lamplighters, a crooked place. It adds ways to build,
   plots, squares, uses and dressings of its own (`dress`) to the kind of settlement it is drawn for, and its tags become
   words of the town, which dressings, `households` and `themes` can ask for.

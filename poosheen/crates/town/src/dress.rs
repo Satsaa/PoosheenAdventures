@@ -83,12 +83,13 @@ impl Work<'_> {
     }
 
     pub fn dress(&mut self, gates: &[Point]) {
-        const ORDER: [Spot; 12] = [
+        const ORDER: [Spot; 13] = [
             Spot::Gate,
             Spot::Fork,
             Spot::Corner,
             Spot::Square,
             Spot::Door,
+            Spot::Avenue,
             Spot::Front,
             Spot::Side,
             Spot::Dock,
@@ -115,6 +116,7 @@ impl Work<'_> {
                     Spot::Door | Spot::Front | Spot::Side | Spot::Back => self.at_houses(&mut r, d),
                     Spot::Square => self.about(&mut r, d),
                     Spot::Corner => self.corners(&mut r, d),
+                    Spot::Avenue => self.avenue(&mut r, d),
                     Spot::Gate => {
                         for g in gates {
                             self.at_gate(&mut r, d, *g);
@@ -208,23 +210,82 @@ impl Work<'_> {
             (x0, y1 - h, 1, -1),
             (x1 - w, y1 - h, -1, -1),
         ] {
-            // Further in where the corner is cut.
-            let whole = |k: &i32| {
-                let p = self.world(x + k * dx, y + k * dy);
-                self.square_cells.contains(&(p, 15))
+            // Further in where the corner is cut or a way comes in. Where a path ends, its last tile belongs to the
+            // square.
+            let free = |k: &i32| {
+                let (x, y) = (x + k * dx, y + k * dy);
+                let came = self.has(x, y, USED)
+                    || Dir8::CARDINAL.iter().any(|d| {
+                        let (dx, dy) = d.delta();
+                        self.has(x + dx, y + dy, STREET | PATH | DOOR)
+                    });
+                self.square_cells.contains(&(self.world(x, y), 15)) && !came
             };
-            let Some(k) = (0..4).find(whole) else {
-                continue;
-            };
-            let (x, y) = (x + k * dx, y + k * dy);
-            // Where a path ends, its last tile belongs to the square.
-            let came = self.has(x, y, USED)
-                || Dir8::CARDINAL.iter().any(|d| {
-                    let (dx, dy) = d.delta();
-                    self.has(x + dx, y + dy, STREET | PATH | DOOR)
-                });
-            if !came {
-                self.put(r, thing, x, y, SQUARE);
+            if let Some(k) = (0..4).find(free) {
+                self.put(r, thing, x + k * dx, y + k * dy, SQUARE);
+            }
+        }
+    }
+
+    /// Whether something would shine where another light does already.
+    fn is_bright(&self, thing: Ref<Thing>, x: i32, y: i32) -> bool {
+        let shines = |t: Ref<Thing>| {
+            let t = &self.content.things[t];
+            // Not what goes out when somebody goes home.
+            t.light.is_some() && !t.posts.iter().any(|p| p.keeps)
+        };
+        let p = self.world(x, y);
+        shines(thing)
+            && self.things.iter().any(|t| {
+                (t.at.x - p.x).abs().max((t.at.y - p.y).abs()) < 5 && shines(Ref::new(t.thing))
+            })
+    }
+
+    /// Along each main street in town, side by side in turn.
+    fn avenue(&mut self, r: &mut Rng, d: &Dressing) {
+        let much = share(d, self.site.wealth, self.site.care, &self.words);
+        if much <= 0.0 {
+            return;
+        }
+        // Nobody lights every stone, however rich.
+        let (every, far) = ((1.0 / much).max(4.0), 1.2 * self.core + 4.0);
+        let lines: Vec<Vec<(i32, i32)>> = self
+            .streets
+            .iter()
+            .filter(|s| s.main)
+            .map(|s| s.line.at.iter().map(|p| self.local(*p)).collect())
+            .collect();
+        for line in lines {
+            let mut gone = every * r.unit() as f32;
+            let mut side = if r.chance(0.5) { 1 } else { -1 };
+            for step in line.windows(2) {
+                let ((x, y), (dx, dy)) = (step[1], (step[1].0 - step[0].0, step[1].1 - step[0].1));
+                gone += libm::hypotf(dx as f32, dy as f32);
+                if gone < every || self.out(x, y) > far {
+                    continue;
+                }
+                let mut spots: Vec<(i32, i32)> = (-3..=3)
+                    .flat_map(|b| (-3..=3).map(move |a| (a, b)))
+                    .filter(|(a, b)| (dx * b - dy * a) * side > 0)
+                    .filter(|(a, b)| {
+                        self.open(x + a, y + b, 0) && self.beside(x + a, y + b, STREET)
+                    })
+                    .collect();
+                spots.sort_by_key(|(a, b)| (a * a + b * b, *a, *b));
+                let Some(thing) = Self::pick(d, r) else {
+                    return;
+                };
+                if self.is_bright(thing, x, y) {
+                    gone = 0.5 * every;
+                    continue;
+                }
+                // Where there is no room on this side, a little further on.
+                if spots
+                    .iter()
+                    .any(|(a, b)| self.put(r, thing, x + a, y + b, 0))
+                {
+                    (gone, side) = (0.0, -side);
+                }
             }
         }
     }
@@ -292,7 +353,8 @@ impl Work<'_> {
             }
             let mut spots: Vec<(i32, i32)> = match d.at {
                 // Before a wall, not before a recess.
-                Spot::Door => [door - 1, door + 1]
+                // As close as signs leave room for.
+                Spot::Door => [door - 1, door + 1, door - 2, door + 2]
                     .into_iter()
                     .filter(|x| self.has(*x, front - 1, BUILT))
                     .map(|x| (x, front))
@@ -317,7 +379,12 @@ impl Work<'_> {
             };
             // From a random one on, the first that has room.
             let from = r.below(spots.len().max(1));
-            spots.rotate_left(from);
+            if d.at != Spot::Door {
+                spots.rotate_left(from);
+            } else if from % 2 == 1 {
+                spots.reverse();
+                spots.sort_by_key(|s| (s.0 - door).abs());
+            }
             for (x, y) in spots {
                 let before = self.things.len();
                 self.group(&mut r, d, x, y, but);
@@ -424,7 +491,8 @@ impl Work<'_> {
             if done.len() >= n {
                 break;
             }
-            if near(&done, x, y, apart) {
+            let bright = d.at == Spot::Street && self.is_bright(d.things[0].0, x, y);
+            if near(&done, x, y, apart) || bright {
                 continue;
             }
             let before = self.things.len();

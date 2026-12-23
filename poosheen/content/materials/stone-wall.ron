@@ -2,5 +2,5 @@
 (
     name: "House stone", ramp: "stone-warm", tags: ["built"], covers: 8,
     ground: (layers: [(pattern: Slabs(w: 0.4, h: 0.25, gap: 0.025, stagger: 0.5), relief: 0.05)]),
-    dress: Some((ramp: "timber", foot: 0.08, beam: 0.14)),
+    dress: Some((ramp: "timber", foot: 0.08, beam: 0.14, doorway: Some("house-stone-doorway"))),
 )

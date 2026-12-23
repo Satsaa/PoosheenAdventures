@@ -5,7 +5,8 @@
     wears: [("villager", [She, He, They])],
     works: ["food-store"],
     round: [
-        (from: 7, at: Work, does: "counts the hams"),
+        (from: 6.5, at: Door, does: "takes in what came in the night", acts: "carry"),
+        (from: 8, at: Work, does: "counts the hams"),
         (from: 12, at: Near(["square"]), does: "eats an apple that was not on the list"),
         (from: 13, at: Work, does: "counts the hams again"),
         (from: 18, at: Home, does: "dreams of hams"),

@@ -10,4 +10,5 @@
     door: (ramp: "wood", knob: "brass", head: Arched, size: (0.8, 1.05)),
     chimney: ("fieldstone", 1),
     climbers: [("leaf", 0.2)],
+    night: 0.4,
 )

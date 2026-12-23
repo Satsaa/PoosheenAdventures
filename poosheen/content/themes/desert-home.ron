@@ -18,6 +18,7 @@
     bridge: "plank-bridge",
     stairs: "stairs",
     dim: (0.84, 0.92),
+    darkest: Some(0.55),
     likes: [],
     foes: [],
     words: ["Clay", "Shaded", "Sunny"],

@@ -112,6 +112,10 @@ pub struct Theme {
     pub stairs: Ref<Thing>,
     /// Light where no lamp reaches, from and to.
     pub dim: (f32, f32),
+    /// How far a tile of a room may be from a lamp, as a share of how far that lamp reaches. Lamps are set until none is
+    /// farther, or there is no room for more. Left out, corners may be dark.
+    #[serde(default)]
+    pub darkest: Option<f32>,
     /// The color of that light and what drifts in it, one of these by weight. None for the one all have.
     #[serde(default)]
     pub moods: Vec<(Ref<Mood>, f32)>,

@@ -215,6 +215,8 @@ struct Standing {
     dark: bool,
     /// Its [`dusk`], if it is only lit when it is dark.
     dusk: Option<u8>,
+    /// Whoever keeps its light burning is away: see `keeps` of a thing's posts.
+    left: bool,
     /// What it sheds now lights up what is around: see [`Scene::flash`].
     flashes: bool,
 }
@@ -475,6 +477,7 @@ impl Scene {
                 hold: None,
                 dark: false,
                 dusk: evening(&world, &content, t.thing, t.seed),
+                left: false,
                 flashes: false,
             });
         }
@@ -867,7 +870,7 @@ impl Scene {
     }
 
     fn is_out(&self, t: &Standing) -> bool {
-        t.dusk.is_some_and(|d| !is_lit(d, self.night))
+        t.left || t.dusk.is_some_and(|d| !is_lit(d, self.night))
     }
 
     /// Whether a window is lit.
@@ -1352,6 +1355,7 @@ impl Scene {
                     actor.placed.thing,
                     actor.placed.seed,
                 ),
+                left: false,
                 flashes: false,
             };
             self.set_foot(&mut now, foot, actor.placed.level);
@@ -1366,7 +1370,33 @@ impl Scene {
                 self.cast.push(a);
             }
         }
+        self.tend(act);
         self.soon_at = None;
+    }
+
+    /// Puts out the lights that somebody has to keep where nobody does.
+    fn tend(&mut self, act: &Act) {
+        let content = &self.content;
+        let known = content.things.len();
+        let area = &self.world.areas[self.index];
+        for t in self
+            .things
+            .iter_mut()
+            .filter(|t| usize::from(t.thing) < known)
+        {
+            let posts = &content.things[Ref::new(t.thing)].posts;
+            let (Who::Thing(i), true) = (&t.who, posts.iter().any(|p| p.keeps)) else {
+                continue;
+            };
+            let at = area.things[*i as usize].at;
+            let here = |p: &content::Post| {
+                let tile = Point::new(at.x + i32::from(p.at.0), at.y + i32::from(p.at.1));
+                act.actors.iter().any(|a| {
+                    a.placed.at == tile && a.walk.is_none() && a.clip.as_deref() == Some(&p.acts)
+                })
+            };
+            t.left = !posts.iter().filter(|p| p.keeps).any(here);
+        }
     }
 
     fn lives(&self, thing: u16) -> bool {

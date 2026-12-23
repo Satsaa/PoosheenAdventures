@@ -2,6 +2,6 @@
     name: "Sweeper",
     fit: (weight: 0.7, only: ["folk"]),
     words: ["works"],
-    wears: [("clothes", ["apron", "tunic"]), ("hat", ["hat-kerchief", "hat-cap"]), ("tool", ["broom"])],
+    wears: [("clothes", ["apron", "tunic"]), ("hat", ["hat-kerchief", "hat-cap"]), ("tool", [])],
     says: ["Leaves. Every year."],
 )

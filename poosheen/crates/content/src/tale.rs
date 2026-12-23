@@ -395,6 +395,8 @@ pub enum Where {
     Home,
     /// Where the trade is done.
     Work,
+    /// Outside, beside the door of where they work, or else of their home.
+    Door,
     /// A place with one of these words, in town if there is one, else the nearest outside.
     Near(Vec<Wanted>),
 }
