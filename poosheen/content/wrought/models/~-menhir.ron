@@ -25,6 +25,7 @@
         (of: "~", sign: 1, skin: 5, at: (0, 0.1, 0.65), size: 0.105, carved: 0.4),
         (of: "~", sign: 2, skin: 5, at: (0, 0.1, 0.34), size: 0.105, carved: 0.4),
     ],
-    clips: {"idle": (seconds: 2.8, frames: 8, tracks: [(bone: "tuft", of: Turn, waves: [(amount: (0, 11, 0))])])},
+    // Only the light in the writing moves.
+    clips: {"idle": (seconds: 2.8, frames: 8, tracks: [])},
     views: 1,
 )

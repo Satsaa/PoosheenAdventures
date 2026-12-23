@@ -208,10 +208,11 @@ fn what_moves_does_so_visibly_and_drawings_of_a_clip_share_their_room() {
     assert!(barely.is_empty(), "idle hardly moves: {barely:#?}");
 }
 
-/// What lives, grows, hangs in the wind, runs or burns moves. All else may stand still, and then is one drawing.
+/// What lives, hangs in the wind, runs or burns moves. All else may stand still, and then is one drawing: a rug has no
+/// reason to stir, nor has a cabbage.
 #[test]
 fn what_has_a_reason_to_move_does() {
-    const MOVES: [&str; 3] = ["plant", "windblown", "critter"];
+    const MOVES: [&str; 2] = ["windblown", "critter"];
     for (_, name, t) in CONTENT.things.iter() {
         let moves = t.actor.is_some() || t.tags.iter().any(|t| MOVES.contains(&t.0.as_str()));
         for m in t.models.iter().flat_map(|m| CONTENT.models[m.0].family()) {

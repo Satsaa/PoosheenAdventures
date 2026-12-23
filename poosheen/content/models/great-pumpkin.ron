@@ -28,11 +28,6 @@
         (bone: "curl", skin: 2, shape: Ring(r: 0.05, tube: 0.018), at: (-0.1, 0.04, 0.02), turn: (70, 0, 0)),
         (bone: "curl", skin: 2, shape: Limb(to: (-0.06, 0.03, 0), from_r: 0.018, to_r: 0.018), at: (0, 0, 0)),
     ],
-    clips: {
-        "idle": (seconds: 5, frames: 25, tracks: [
-            (bone: "item", of: Turn, keys: [(0.56, (0, 0, 0)), (0.593, (0, 5, 0)), (0.632, (0, -5, 0)), (0.67, (0, 0, 0))]),
-        ]),
-    },
     grip: (at: (0, 0, 0.2), turn: (-8, -14, 0), floats: Some("item")),
     views: 1,
 )
