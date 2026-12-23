@@ -16,7 +16,11 @@ fn mix(content: &Content, biome: &Biome) -> BTreeMap<u16, f64> {
             }
             // Where few are, nobody sees a habit.
             let stands = if g.stands.1 > 0.0 { g.stands.0 } else { 1.0 };
-            let homely = g.near.iter().any(|(n, _)| *n == Near::Home);
+            // What comes with a home or a source of magic belongs to that, wherever it is.
+            let homely = g
+                .near
+                .iter()
+                .any(|(n, _)| matches!(n, Near::Home | Near::Magic(_)));
             let much = f64::from(g.thick * stands * share / all) * weigh(&g.at, has);
             let parts: f32 = g.of.iter().map(|o| o.1).sum();
             for (t, w) in g.of.iter().filter(|_| !homely) {

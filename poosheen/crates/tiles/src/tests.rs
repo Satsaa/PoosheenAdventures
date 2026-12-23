@@ -1103,6 +1103,12 @@ fn windows_shine_here_and_there() {
                 ruin: 30,
                 ..whole.clone()
             };
+            // Walls may glimmer by themselves.
+            let glimmer = shell
+                .walls
+                .iter()
+                .map(|(m, _)| c.materials[*m].glow)
+                .fold(0.0, f32::max);
             let mut shines = |b: &Building| {
                 let mut a = Area::new("house", AreaKind::Surface, 40, 40);
                 a.buildings.push(b.clone());
@@ -1110,7 +1116,7 @@ fn windows_shine_here_and_there() {
                 set.bake();
                 laid.iter()
                     .flat_map(|i| &set.piece(i.piece).unwrap().frames[0].texels)
-                    .any(|t| t.glow > 0)
+                    .any(|t| f32::from(t.glow) > glimmer * 255.0 + 1.0)
             };
             assert!(!shines(&ruin), "{name}: somebody lives in a ruin");
             let shining = shines(&whole);
