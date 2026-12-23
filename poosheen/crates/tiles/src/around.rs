@@ -2,6 +2,7 @@
 
 use crate::caps::Caps;
 use crate::key::{PLAIN, Rim, Style};
+use crate::north;
 use crate::paint::Trait;
 use crate::scraps::Passes;
 use content::{Layer, Material};
@@ -104,6 +105,11 @@ impl<'a> Around<'a> {
         self.materials.get(i as usize)
     }
 
+    /// Quarters of a tile between the foot and the top of a wall as it is drawn.
+    fn quarters(&self, face: Dir8) -> u8 {
+        (north::deep(face, self.area.wall_depth(face), self.lowers()) * 4.0) as u8
+    }
+
     fn rank(&self, i: u16) -> (i16, u16) {
         (self.material(i).map_or(0, |m| m.covers), i)
     }
@@ -143,7 +149,7 @@ impl<'a> Around<'a> {
             (Wall { .. }, Liquid { .. }) if level || below => Some(Style::Wash(lower.material)),
             (Wall { .. }, Floor) if level && is_rock(upper) => Some(Style::Foot {
                 rock: upper.material,
-                deep: self.area.wall_depth(way),
+                deep: self.quarters(way),
             }),
             (Floor, Wall { .. }) if above => {
                 let rock = if is_rock(lower) {
@@ -159,10 +165,11 @@ impl<'a> Around<'a> {
             (Floor, Wall { .. }) if level && is_rock(lower) => Some(Style::Climb {
                 over: upper.material,
                 rock: lower.material,
+                low: self.lowers() && north::looks_north(way.opposite()),
             }),
             (Wall { .. }, Floor) if below && is_rock(upper) => Some(Style::Brow {
                 rock: upper.material,
-                deep: self.area.wall_depth(way.opposite()),
+                deep: self.quarters(way.opposite()),
             }),
             (Fall { .. }, Liquid { .. }) if level => Some(Style::Froth(lower.material)),
             (Liquid { .. }, Fall { .. }) if level => Some(Style::Mist(lower.material)),
@@ -267,7 +274,9 @@ impl<'a> Around<'a> {
             c = self.cell(p, t);
         }
         match c.form {
-            Form::Wall { .. } if c.level == level + if upward { 1 } else { -1 } => Rim::Goes,
+            Form::Wall { .. } if c.level == level + if upward { 1 } else { -1 } => {
+                Rim::Goes(c.material)
+            }
             _ => Rim::Ends,
         }
     }

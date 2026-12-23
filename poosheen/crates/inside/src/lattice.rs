@@ -79,8 +79,9 @@ pub struct Lattice {
     pub joins: BTreeMap<EdgeId, Join>,
 }
 
-/// Tiles of wall between two rooms.
-const WALL: i32 = 2;
+/// Tiles from floor to floor of two rooms side by side, whatever the place: the wall of each, one tile across, and one
+/// of its top between them. So a way through is a short tunnel with a door to each room.
+pub const WALL: i32 = 3;
 
 const AROUND: [Cell; 4] = [(0, -1), (1, 0), (0, 1), (-1, 0)];
 

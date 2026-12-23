@@ -14,6 +14,7 @@ mod caps;
 pub mod key;
 mod lay;
 mod noise;
+mod north;
 mod paint;
 pub mod preview;
 mod scraps;
@@ -25,6 +26,7 @@ mod tests;
 
 pub use bake::Piece;
 pub use key::{Instance, Key, Layer};
+pub use north::LOST;
 pub use shell::{Pane, Plan, WindowLight};
 pub use span::{Strip, height as span_height};
 

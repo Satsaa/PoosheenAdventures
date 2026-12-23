@@ -178,24 +178,67 @@ fn a_new_showdown_is_one_file() {
     assert!(seen.get() > 0, "nobody took it");
 }
 
-/// Behind a wall lies one tile of rock, and behind that another room.
+/// Whatever leads through a wall ends below its rim, on whichever side, and so does what bars it. It fills most of the
+/// face, and is no wider than its tiles leave room for.
 #[test]
-fn doors_stay_on_their_wall() {
+fn doors_end_below_the_rim() {
+    use content::ways::{Opening, REACH, Seen};
+    let (mut many, mut wrong) = (0, Vec::new());
     for (_, name, t) in CONTENT.things.iter() {
-        if t.aside.is_none() || t.stands != Stands::Wall {
+        let bars = t.bars() && t.stands == Stands::Floor && t.size == (1, 1);
+        if !bars && !t.is_way() {
             continue;
         }
-        for (r, _) in &t.models {
-            let [west, north, east, _] = art::measure(&CONTENT.models[*r]);
-            let wide = f32::from(t.size.0) + 1.3;
-            assert!(east - west < wide, "{name} is {} wide", east - west);
-            assert!(
-                north > -1.75,
-                "{name} is {} high and stands in the next room",
-                -north
-            );
+        many += 1;
+        // The mouths of caves are in cliffs, twice as high as the wall of a room.
+        let cliff = t.tags.iter().any(|t| t.0 == "cave-mouth");
+        let wall = if cliff { 2.0 } else { 1.0 };
+        let wide = if bars {
+            1.0
+        } else {
+            f32::from(t.size.0) + 0.6 + 1.5 * (wall - 1.0)
+        };
+        let mut looks: Vec<(_, Seen)> = t.models.iter().map(|m| (m.0, Seen::Upright)).collect();
+        if bars && t.aside.is_none() {
+            looks.extend(t.models.iter().map(|m| (m.0, Seen::LaidDown)));
+        }
+        looks.extend(t.aside.map(|m| (m, Seen::Lying)));
+        for (r, view) in looks {
+            for m in CONTENT.models[r].family() {
+                let o = Opening { wall, wide, view };
+                // In a doorway it has no neighbours, and is drawn so before it is fitted.
+                let m = if m.joins() { m.joined(&[]) } else { m.clone() };
+                let set = m.set_in(art::measure_way(&m), &o);
+                let [west, north, east, _] = art::measure_way(&set);
+                let high = match view {
+                    Seen::Upright => -north,
+                    Seen::Lying => 0.5 - north,
+                    // What is thick is seen farther up the picture, whichever way its wall looks: of two that look at
+                    // each other, one seems to reach higher and the other lower than it does.
+                    Seen::LaidDown => {
+                        let mut back = set.clone();
+                        let hold = &mut back.bones[0];
+                        hold.turn[2] = 180.0;
+                        hold.at[1] = -hold.at[1];
+                        let [_, _, _, south] = art::measure(&back);
+                        0.5 + (south - north) / 2.0
+                    }
+                };
+                // What is round or stands out a little from the wall is seen a bit higher.
+                let high = high / wall;
+                // Wind, steam and water in a doorway lie low.
+                let least = if t.solid || !bars { 0.4 } else { 0.0 };
+                if !(least..REACH + 0.1).contains(&high) || east - west > wide + 0.1 {
+                    wrong.push(format!(
+                        "{name}, {view:?}, reaches {high:.2} up its wall and is {:.2} wide",
+                        east - west
+                    ));
+                }
+            }
         }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(many > 20);
 }
 
 /// Where one can go on is not lost in the dark: nearly every door has light on it.

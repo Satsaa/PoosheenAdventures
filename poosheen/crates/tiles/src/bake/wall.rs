@@ -6,6 +6,7 @@ use crate::key::{
     Edge, GROUND_PERIOD, Hang, Mitre, Over, Phase, Rim, Skirt, Stair, WALL_PERIOD, Wall,
 };
 use crate::noise::{hash, noise, unit, wave};
+use crate::north::{TALL, deep, looks_north};
 use crate::paint::{Ink, MIDDLE, Spot, look};
 use art::Texel;
 use content::{Build, Dress};
@@ -115,16 +116,45 @@ impl Stock {
 
     pub fn wall_texel(&self, w: &Wall, x: i32, y: i32) -> Texel {
         let p = self.px as f32;
-        let squeeze = f32::from(w.depth) / f32::from(w.units);
-        let [along, up] = self.wall_place(w, x, y);
-        let top = f32::from(w.depth) * p;
+        let met = w.north.and_then(|n| n.meet(x, y, self.px));
+        if met.is_some_and(|m| m.open) {
+            return Texel::default();
+        }
+        let [mut along, mut up] = self.wall_place(w, x, y);
+        let mut across = self.across(w.face, w.drift, x, y);
+        let mut top = f32::from(w.depth) * p;
+        let mut on = *w;
+        let mut tier = f32::from(u8::from(w.foot != Rim::Ends));
+        if let Some(m) = met {
+            let sideways = |f: Dir8| matches!(f, Dir8::E | Dir8::W);
+            if sideways(m.face) != sideways(w.face) {
+                (along, across) = (across, along);
+            }
+            on.face = m.face;
+            on.material = m.material;
+            if looks_north(m.face) {
+                on.top = if m.ends {
+                    Rim::Ends
+                } else {
+                    Rim::Goes(m.material)
+                };
+                if m.tier > 0 {
+                    on.foot = Rim::Goes(m.material);
+                }
+            }
+            let depth = if m.face == w.face { w.depth } else { 1 };
+            top = deep(m.face, depth, true) * p;
+            up = m.up * top;
+            tier += f32::from(m.tier);
+        }
+        let w = &on;
+        let squeeze = top / p / f32::from(w.units);
         let tall = up / squeeze;
         let natural = self.natural(w.material);
-        let across = self.across(w.face, w.drift, x, y);
         let mut ink = self.masonry(w.material, w.face, along, across);
         let frame = facing(w.face);
         let m = self.material(w.material);
-        let base = tall / f32::from(w.units);
+        let base = tall / f32::from(w.units) + tier * p;
 
         let u = along / p;
         let rough = if natural {
@@ -136,11 +166,13 @@ impl Stock {
         let rough = rough * self.off_mitre(w.mitre, x, y);
         let from_top = top - up;
         let lip = (p * 0.16 * squeeze.max(0.75)).round() + (rough * p * 0.05).round();
-        if let Some(i) = m
-            .dress
-            .as_ref()
-            .and_then(|d| self.dressed(d, along, up, from_top - lip))
-        {
+        if let Some(i) = m.dress.as_ref().and_then(|d| {
+            // What has another wall under or over it has no foot or beam there.
+            let far = 9.0 * p;
+            let foot = if w.foot == Rim::Ends { up } else { up + far };
+            let head = if w.top == Rim::Ends { 0.0 } else { far };
+            self.dressed(d, along, foot, from_top - lip + head)
+        }) {
             ink = i;
         }
         match w.top {
@@ -159,8 +191,6 @@ impl Stock {
             }
             Rim::Ends if from_top < lip + 1.0 => ink.step = 0.0,
             Rim::Ends if from_top < lip + p * 0.1 * squeeze => ink.step -= 1.0,
-            // A ledge a pixel wide says where a tier ends.
-            Rim::Goes if from_top < 1.0 => ink.step = MIDDLE + 2.0,
             _ => {}
         }
         match w.foot {
@@ -174,9 +204,7 @@ impl Stock {
                     ink.step -= 1.0;
                 }
             }
-            Rim::Goes if up < 1.0 => ink.step = 0.0,
-            Rim::Goes if up < p * 0.14 * squeeze => ink.step -= 1.0,
-            Rim::Goes => {}
+            Rim::Goes(_) => {}
         }
         match self.near_mitre(w.mitre, x, y) {
             // Rock is worn round at its corners, and light turns there. Laid stone has a clean edge.
@@ -561,10 +589,20 @@ impl Stock {
         let p = self.px as f32;
         let span = &self.spans[s.span as usize];
         let deck = span.deck.material.map_or(s.material, |m| m.index);
-        let top = f32::from(s.depth) * p;
         let frame = facing(s.face);
         let (dx, dy) = s.face.delta();
-        let [across, strip, up] = self.stair_place(s, x, y);
+        let [across, strip, mut up] = self.stair_place(s, x, y);
+        let mut depth = f32::from(s.depth);
+        if let Some(m) = s.north.and_then(|n| n.meet(x, y, self.px)) {
+            if m.open || m.tier > 0 {
+                return Texel::default();
+            }
+            if looks_north(s.face) {
+                depth = TALL;
+                up = m.up * TALL * p;
+            }
+        }
+        let top = depth * p;
         let from_left = across;
         let from_right = strip - across;
         let m = self.material(deck);
@@ -600,7 +638,7 @@ impl Stock {
                         glow: 0.0,
                     },
                     &FLAT,
-                    up / f32::from(s.depth),
+                    up / depth,
                     self.material(rail_material),
                 );
             }
@@ -629,7 +667,7 @@ impl Stock {
                         glow: 0.0,
                     },
                     &FLAT,
-                    up / f32::from(s.depth),
+                    up / depth,
                     m,
                 )
             }
@@ -674,7 +712,7 @@ impl Stock {
                         glow: 0.0,
                     },
                     &frame,
-                    (i + 0.5) * every / f32::from(s.depth),
+                    (i + 0.5) * every / depth,
                     m,
                 )
             }

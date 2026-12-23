@@ -229,35 +229,11 @@ pub fn check(w: &Work, doors: &[Threshold]) -> (Verdict, BTreeSet<NodeId>) {
             if let Some(g) = &thing.gate {
                 let l = lock(&mut facts, &g.needs, t.role);
                 asked(&mut problem, a, b, l, true, thing.name.clone());
-                door_behind(
-                    w,
-                    &patches,
-                    &mut problem,
-                    k,
-                    t.at,
-                    &thing.name,
-                    &mut facts,
-                    &g.needs,
-                    t.role,
-                    &lock,
-                );
             } else if thing.span.is_some() {
                 asked(&mut problem, a, b, Lock::open(), true, String::new());
             } else if does(&|e| *e == Effect::Spans) || does(&|e| *e == Effect::Opens) {
                 let l = lock(&mut facts, &Need::Signal, t.role);
                 asked(&mut problem, a, b, l, true, thing.name.clone());
-                door_behind(
-                    w,
-                    &patches,
-                    &mut problem,
-                    k,
-                    t.at,
-                    &thing.name,
-                    &mut facts,
-                    &Need::Signal,
-                    t.role,
-                    &lock,
-                );
             } else if does(&|e| matches!(e, Effect::Level(n) if *n < 0)) {
                 // What was drained joins all patches around the pool.
                 let l = lock(&mut facts, &Need::Signal, t.role);
@@ -381,22 +357,24 @@ pub fn check(w: &Work, doors: &[Threshold]) -> (Verdict, BTreeSet<NodeId>) {
         }
     }
     for l in &w.links {
-        // Behind a lock: seen to with the lock.
-        let locked = |t: &core_::Placed| {
+        // What stands in the door shuts it, and the other end with it.
+        let area = &w.planes[l.from.0 as usize].area;
+        let bar = area.things.iter().find(|t| {
             let thing = &content.things[Ref::new(t.thing)];
-            t.at == l.from.1.step(Dir8::S) && (thing.gate.is_some() || crate::gates::opens(thing))
-        };
-        if w.planes[l.from.0 as usize].area.things.iter().any(locked) {
-            continue;
-        }
+            t.at == l.from.1 && (thing.gate.is_some() || crate::gates::opens(thing))
+        });
+        let shut = bar.map(|t| {
+            let thing = &content.things[Ref::new(t.thing)];
+            let need = thing.gate.as_ref().map_or(&Need::Signal, |g| &g.needs);
+            (lock(&mut facts, need, t.role), thing.name.clone())
+        });
+        let (lock, what) = shut.unwrap_or_else(|| (Lock::open(), String::new()));
         let side = |(k, p): (u32, Point)| patches.near(w, k as usize, p);
-        if let (Some(a), Some(b)) = (side(l.from), side(l.to)) {
-            if a != b {
-                problem.way(a, b, Lock::open(), l.back);
-            }
-        } else {
+        let (a, b) = (side(l.from), side(l.to));
+        if a.is_none() || b.is_none() {
             troubles.push(format!("stairs at {:?} lead nowhere", l.from));
         }
+        asked(&mut problem, a, b, lock, l.back, what);
     }
     // What is to be had.
     let mut needed: Vec<(Place, String)> = Vec::new();
@@ -546,35 +524,6 @@ pub fn check(w: &Work, doors: &[Threshold]) -> (Verdict, BTreeSet<NodeId>) {
         },
         guilty,
     )
-}
-
-/// A thing before a door in a wall shuts the door, not the floor.
-fn door_behind(
-    w: &Work,
-    patches: &Patches,
-    problem: &mut Problem,
-    k: usize,
-    at: Point,
-    _name: &str,
-    facts: &mut Facts,
-    need: &Need,
-    role: Option<u32>,
-    lock: &impl Fn(&mut Facts, &Need, Option<u32>) -> Lock,
-) {
-    for l in &w.links {
-        if l.from != (k as u32, at.step(Dir8::N)) {
-            continue;
-        }
-        let here = [Dir8::S, Dir8::E, Dir8::W]
-            .into_iter()
-            .filter_map(|d| patches.at(w, k, at.step(d)))
-            .max_by_key(|p| patches.size[*p as usize]);
-        let there = patches.near(w, l.to.0 as usize, l.to.1);
-        if let (Some(a), Some(b)) = (here, there) {
-            let l2 = lock(facts, need, role);
-            problem.way(a, b, l2, l.back);
-        }
-    }
 }
 
 /// Whether nobody ever gets past a row of tiles.

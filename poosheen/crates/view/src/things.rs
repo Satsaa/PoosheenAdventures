@@ -7,6 +7,7 @@ use crate::scene::{Acts, Body, Once};
 use crate::shade::{Footing, footing};
 use crate::snow::crown;
 use art::{Baker, Bitmap};
+use content::ways::{Opening, Seen};
 use content::{Biome, Content, Model, Ref, Stands, Thing};
 use core_::geom::Dir8;
 use core_::wire::write;
@@ -36,6 +37,9 @@ pub struct Outfit {
     pub shows: Vec<Shown>,
     /// Signs it shows, by their numbers. Only for models that have room for them.
     pub signs: Vec<u8>,
+    /// The wall it goes through or stands in the doorway of, in tenths of a tile: how high and how wide, and how it is
+    /// seen there.
+    pub set: Option<((u8, u8), Seen)>,
 }
 
 #[derive(Default)]
@@ -154,7 +158,7 @@ impl Things {
         let base = self.content.models[outfit.model].member(usize::from(outfit.member));
         let plain = outfit.member == 0 && outfit.home.is_none();
         let bare = outfit.wears.is_empty() && outfit.shows.is_empty();
-        if plain && bare && outfit.signs.is_empty() && !base.joins() {
+        if plain && bare && outfit.signs.is_empty() && !base.joins() && outfit.set.is_none() {
             return self.id(outfit.model, clip, facing);
         }
         let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
@@ -191,6 +195,11 @@ impl Things {
                 other = other.upright();
             }
             m = m.showing(bone, &other, f32::from(*size) / 100.0);
+        }
+        if let Some(((wall, wide), view)) = outfit.set {
+            let tiles = |v: u8| f32::from(v) / 10.0;
+            let (wall, wide) = (tiles(wall), tiles(wide));
+            m = m.set_in(art::measure_way(&m), &Opening { wall, wide, view });
         }
         m
     }
@@ -451,14 +460,15 @@ impl Things {
 
     /// `beside` says on which sides another of its kind stands.
     pub fn body(&self, placed: &Placed, beside: &[Dir8]) -> Option<Body> {
-        self.body_in(placed, false, beside, None, Vec::new(), &[], "idle")
+        self.body_in(placed, None, beside, None, Vec::new(), &[], "idle")
     }
 
-    /// The same in a country, wearing something. `walled`: in a doorway, its tile is a wall.
+    /// The same in a country, wearing something. `wall`: how high the one is that its tile is part of, or whose doorway
+    /// it stands in.
     pub fn body_in(
         &self,
         placed: &Placed,
-        walled: bool,
+        wall: Option<f32>,
         beside: &[Dir8],
         home: Option<Ref<Biome>>,
         wears: Vec<(String, Ref<Model>)>,
@@ -466,6 +476,7 @@ impl Things {
         clip: &str,
     ) -> Option<Body> {
         let thing = self.known(placed.thing)?;
+        let walled = wall.is_some();
         let weights = thing.models.iter().map(|m| f64::from(m.1));
         let pick = Rng::new(placed.seed).fork("look").weighted(weights)?;
         let aside = thing.aside.filter(|_| walled && placed.facing != Dir8::S);
@@ -479,7 +490,28 @@ impl Things {
             .below(family.kin.len() + 1);
         let look = family.member(member);
         let flat = look.front <= 0.0;
-        let on_wall = thing.stands == Stands::Wall && (aside.is_some() || flat);
+        // What bars a doorway fills it, and a way through a wall ends below its rim, whatever model it has.
+        let bars = walled && thing.stands == Stands::Floor && thing.bars();
+        let set = wall.filter(|_| bars || thing.is_way()).map(|high| {
+            let view = match (bars, aside) {
+                _ if placed.facing == Dir8::S => Seen::Upright,
+                // Some have a model of their own for this.
+                (_, Some(_)) => Seen::Lying,
+                (true, None) => Seen::LaidDown,
+                _ => Seen::Upright,
+            };
+            let wide = if bars {
+                high.clamp(1.0, 1.3)
+            } else {
+                // The higher the wall, the more room there is beside it for what belongs to it.
+                f32::from(thing.size.0) + 0.6 + 1.5 * (high - 1.0).clamp(0.0, 2.0)
+            };
+            // Outside, a cliff is much higher than whatever is put in the way of its door.
+            let high = if bars { high.min(1.5) } else { high };
+            (((high * 10.0) as u8, (wide * 10.0) as u8), view)
+        });
+        let laid = bars && set.is_some_and(|s| s.1 != Seen::Upright);
+        let on_wall = laid || thing.stands == Stands::Wall && (aside.is_some() || flat);
         let before = walled && placed.facing == Dir8::S;
         // What is set into a wall stands at its foot, unless it is seen from above and lies on it; everything else in the
         // middle of its tiles.
@@ -509,6 +541,7 @@ impl Things {
                 Some(_) => signs.to_vec(),
                 None => Vec::new(),
             },
+            set,
         };
         let joins = look.joins();
         // A model seen from straight above that one can walk over is part of the floor.
@@ -529,7 +562,7 @@ impl Things {
             // before its frame.
             sort: match thing.stands {
                 Stands::Wall => 1,
-                _ if before => 2,
+                _ if before || laid => 2,
                 _ => 0,
             },
             pose: if lies { Pose::Lies } else { Pose::Stands },
@@ -546,7 +579,7 @@ impl Things {
             ),
             casts: {
                 let low = !(thing.solid || thing.actor.is_some());
-                let none = low || thing.light.is_some() || thing.stands == Stands::Wall;
+                let none = low || thing.light.is_some() || thing.stands == Stands::Wall || walled;
                 (!none).then_some(self.footings[usize::from(model.index)][member])
             },
             crown: if thing.stands == Stands::Floor {
