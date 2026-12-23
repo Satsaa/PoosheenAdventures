@@ -108,11 +108,13 @@ fn brief(plan: &Plan, i: usize, sure: &[Vec<Ref<Ability>>]) -> Brief {
         why: d.why,
         entrances,
         tags: d.tags.clone(),
-        threat: if d.end {
-            1.0
-        } else {
-            (0.1 + 0.75 * along).min(0.9)
-        },
+        threat: (plan.settings.threat
+            * if d.end {
+                1.0
+            } else {
+                (0.1 + 0.75 * along).min(0.9)
+            })
+        .min(1.0),
         maybe: all.filter(|a| !have.contains(a)).collect(),
         have,
         holds: d.holds.clone(),

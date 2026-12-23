@@ -145,7 +145,7 @@ settings! {
         name: "Light on edges",
         icon: "M5 20V10a7 7 0 0 1 7-7M9 20V11a4 4 0 0 1 8 0v9z",
         // How much of the full light there is on them.
-        choices: &[to("off", 0.0), to("dim", 0.35), to("medium", 0.65), to("hard", 1.0)],
+        choices: &[to("off", 0.0), to("dim", 0.5), to("medium", 0.75), to("hard", 1.0)],
         usual: Usual::By([0, 3, 3, 3]),
         less: 0,
         cost: 1,
