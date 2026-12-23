@@ -3,5 +3,5 @@
     about: "Together they are nearly a lamp.",
     tags: ["mushroom", "cave", "plant", "glow"],
     models: [("glow-caps", 3), ("glow-caps-indigo", 1)],
-    loose: true,
+    strays: 0.25,
 )

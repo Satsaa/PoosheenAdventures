@@ -13,7 +13,7 @@
     lamps: [("fire-bowl", 2), ("candle-stand", 1)],
     glow: [("star-lily", 1)],
     pillars: [("pillar", 2), ("floating-stone", 1)],
-    clutter: [("pot", 2), ("star-lily", 2), ("floating-stone", 1)],
+    clutter: [("pebbles", 1), ("pot", 2), ("star-lily", 2), ("floating-stone", 1)],
     divider: "low-wall",
     bridge: "stone-bridge",
     stairs: "stairs",

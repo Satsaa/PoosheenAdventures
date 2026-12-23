@@ -5,5 +5,5 @@
     models: [("great-mushroom", 1)],
     light: (color: 0x7fe0b0, reach: 4, height: 0.9, power: 0.85),
     solid: true,
-    loose: true,
+    strays: 0.13,
 )

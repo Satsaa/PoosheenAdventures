@@ -4,6 +4,7 @@
     tags: ["aloft", "sun", "stony"],
     ground: [("sunstone", 3), ("cloud_moss", 1), ("cloud_down", 1)],
     cliff: "sunstone",
+    dyes: [("stone", "sunstone"), ("moss", "cloud_moss"), ("grass", "cloud_moss"), ("leaf", "straw")],
     shapes: (hilliness: 1.6, water: 0.6),
     weight: 0,
     words: ["Golden", "Noon", "Gilded", "Kite", "Blazing", "Lion's", "Broken", "Humming", "Amber", "First", "Shadowless", "Bright"],

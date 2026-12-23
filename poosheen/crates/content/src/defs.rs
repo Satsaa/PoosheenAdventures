@@ -659,6 +659,10 @@ pub struct Biome {
     /// What its lakes and ponds are filled with. Water when not given.
     #[serde(default)]
     pub water: Option<Ref<Material>>,
+    /// What plants and stones look like here: each ramp becomes another on their `local` skins, so that one rock is
+    /// red in the badlands and under snow in the tundra.
+    #[serde(default)]
+    pub dyes: Vec<(Ref<Ramp>, Ref<Ramp>)>,
     /// Where it likes to be: each is -1 (dislikes) to 1 (likes), 0 is no opinion.
     #[serde(default)]
     pub likes: Climate,
@@ -746,15 +750,15 @@ pub struct Thing {
     /// Tiles it covers.
     #[serde(default = "single")]
     pub size: (u8, u8),
+    /// How far from the middle of its tiles it may stand, in tiles: what nobody set down there keeps to no grid.
+    #[serde(default)]
+    pub strays: f32,
     /// Whether it blocks walking.
     #[serde(default)]
     pub solid: bool,
     /// Knee-high: it stops feet, but nothing that flies or shines.
     #[serde(default)]
     pub low: bool,
-    /// Nobody set it down: it is seen a little off the middle of its tile, so that many of them stand in no rows.
-    #[serde(default)]
-    pub loose: bool,
     #[serde(default)]
     pub stands: Stands,
     /// Where it is found and how readily, by tags of biomes, parts, themes or events.
@@ -763,6 +767,9 @@ pub struct Thing {
     /// Where it can live at all, for what grows.
     #[serde(default)]
     pub habitat: Option<Habitat>,
+    /// What comes with it where it grows or lies by itself: ferns under a tree, splinters round a boulder.
+    #[serde(default)]
+    pub company: Vec<Company>,
     #[serde(default)]
     pub light: Option<Light>,
     #[serde(default)]
@@ -795,6 +802,21 @@ pub enum Stands {
     Across,
     /// Climbs a wall.
     Up,
+}
+
+/// Things around another.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Company {
+    pub of: Vec<(Ref<Thing>, f32)>,
+    /// How many there are on average.
+    pub many: f32,
+    /// Tiles from it at most.
+    #[serde(default = "beside")]
+    pub within: u8,
+}
+const fn beside() -> u8 {
+    1
 }
 
 /// What a plant needs. Warmth and wetness go from 0 to 1, as the land has them.

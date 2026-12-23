@@ -1,0 +1,9 @@
+(
+    about: "The ground up here is thin, and shows.",
+    at: [],
+    only: ["stony", "stars"],
+    never: ["cold", "high", "heath", "rocky", "open", "trees"],
+    thick: 0.05,
+    stands: (0.3, 5),
+    of: [("rock", 4), ("pebbles", 4), ("crystal-cluster", 0.4)],
+)

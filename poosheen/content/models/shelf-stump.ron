@@ -1,6 +1,10 @@
 // What is left of a tree, and what has moved in. The shelves are lit in the evening.
 (
     front: 0.5,
+    kinds: 6,
+    dials: [("wide", (0.8, 1.15)), ("high", (0.72, 1.25))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
     skins: [
         (ramp: "bark", grain: Some(Wood(0.07))),
         (ramp: "ginger", grain: Some(Scales(0.1))),

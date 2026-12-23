@@ -62,7 +62,7 @@ fn ground_agrees_at_every_side() {
                             let mut s = stock.spot((0, 0), 0, 0, u32::from(variant), 0.3);
                             (s.u, s.v) = (px + x, py + y);
                             if m.liquid.is_some() {
-                                stock.liquid_ink(r.index, 1, &s)
+                                stock.liquid_ink(r.index, &s)
                             } else {
                                 stock.ground_ink(r.index, &s)
                             }
@@ -97,7 +97,7 @@ fn textures_wrap() {
                 let mut s = set.stock.spot((0, 0), 0, 0, 0, 0.3);
                 (s.u, s.v) = (u, v);
                 if m.liquid.is_some() {
-                    set.stock.liquid_ink(r.index, 1, &s)
+                    set.stock.liquid_ink(r.index, &s)
                 } else {
                     set.stock.ground_ink(r.index, &s)
                 }
@@ -1267,4 +1267,60 @@ fn loops_move() {
             f.windows(2).all(|w| w[0] != w[1])
         }));
     }
+}
+
+/// The light fades liquids with their depth, so the ground says nothing of it.
+#[test]
+fn depth_has_no_edge_of_its_own() {
+    let c = content();
+    let mut set = Tileset::new(&c, 32);
+    for m in wet(&c) {
+        let mut a = Area::new("pool", AreaKind::Surface, 8, 8);
+        let of = |depth| cell(Form::Liquid { depth }, 0, m);
+        fill(&mut a, &octagon(0, 0, 8, 8, 0), of(1));
+        let shallow = set.lay(&a, Point::default());
+        fill(&mut a, &octagon(2, 2, 4, 4, 0), of(3));
+        assert_eq!(shallow.len(), set.lay(&a, Point::default()).len());
+    }
+}
+
+/// The light finds the water's line on piles by their heights, so those go on below the banks.
+#[test]
+fn piles_say_how_far_down_they_go() {
+    let c = content();
+    let mut set = Tileset::new(&c, 32);
+    let mut some = 0;
+    for (r, name, s) in c.spans.iter() {
+        let Some(content::Support::Piles { down, .. }) = s.support else {
+            continue;
+        };
+        some += 1;
+        let thing = set.stand_in(r);
+        let mut a = Area::new("span", AreaKind::Surface, 1, 1);
+        a.things.push(Placed {
+            thing,
+            at: Point::default(),
+            level: 0,
+            facing: Dir8::E,
+            span: (6, 2),
+            seed: 0,
+            role: None,
+        });
+        let laid = set.lay(&a, Point::default());
+        set.bake();
+        let lowest = laid
+            .iter()
+            .filter(|i| i.layer == Layer::Support)
+            .flat_map(|i| {
+                let below = set.below(i.piece);
+                let b = &set.piece(i.piece).unwrap().frames[0];
+                let there = b.texels.iter().filter(|t| t.cover != Cover::None);
+                there.map(move |t| i32::from(t.height) - below)
+            })
+            .min()
+            .unwrap();
+        let want = -(down * 32.0) as i32;
+        assert!((lowest - want).abs() <= 2, "{name}: {lowest}, not {want}");
+    }
+    assert!(some > 0, "nothing stands on piles");
 }

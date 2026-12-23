@@ -1,5 +1,9 @@
 // A pad on the water, with a flower.
 (
+    kinds: 4,
+    dials: [("wide", (0.85, 1.12)), ("high", (0.78, 1.18))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
     skins: [
         (ramp: "leaf", shine: 0.3, polish: 0.4),
         (ramp: "rose"),

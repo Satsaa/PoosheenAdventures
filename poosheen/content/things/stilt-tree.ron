@@ -3,6 +3,10 @@
     about: "It moved here from a wetter place, on foot.",
     tags: ["plant", "tree", "twisted", "waterside", "boggy"],
     models: [("stilt-tree", 1)],
+    strays: 0.2,
     solid: true,
     habitat: Some((never: ["cold", "sand", "dry", "stony"])),
+    company: [
+        (of: [("cotton-grass", 1), ("tussock", 1), ("mushroom", 1), ("twigs", 1)], many: 0.7),
+    ],
 )

@@ -3,6 +3,6 @@
     about: "It waves. That is the wind.",
     tags: ["mushroom", "plant", "twisted", "sporing"],
     models: [("finger-fungus", 1)],
+    strays: 0.28,
     habitat: Some((never: ["cold", "sand", "dry", "stony"])),
-    loose: true,
 )

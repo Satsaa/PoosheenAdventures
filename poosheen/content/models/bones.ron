@@ -1,28 +1,26 @@
-// Old bones. The skull has not quite given up.
+// Old bones: a skull here, a rib there, sometimes most of somebody.
 (
     front: 0.3,
+    kinds: 8,
+    dials: [("many", (1, 4.4)), ("ribs", (0, 3.4))],
+    lets: [("skull", "lot(0, 1) < 0.65"), ("horned", "lot(0, 2) < 0.35")],
     skins: [
         (ramp: "shell"),
         (ramp: "soot"),
     ],
+    flip: "lot(0, 3) - 0.5",
     bones: [
-        (name: "skull", at: (0.2, -0.02, 0)),
+        (name: "skull", at: ("roll(0.08, 0.24, 4)", "roll(-0.08, 0.1, 5)", 0), when: "skull"),
     ],
     parts: [
-        (skin: 0, shape: Limb(to: (0.3, 0.06, 0), from_r: 0.035, to_r: 0.035), at: (-0.32, 0.14, 0.04)),
-        (skin: 0, shape: Limb(to: (0.26, -0.14, 0), from_r: 0.035, to_r: 0.035), at: (-0.12, 0.28, 0.04)),
-        (skin: 0, shape: Ring(r: 0.1, tube: 0.022), at: (-0.18, -0.12, 0.08), turn: (70, 0, 20)),
-        (skin: 0, shape: Ring(r: 0.1, tube: 0.022), at: (-0.06, -0.14, 0.08), turn: (70, 0, 20)),
+        (skin: 0, times: "round(many)", shape: Limb(to: ("roll(0.14, 0.32, 6)", "roll(-0.16, 0.16, 7)", 0), from_r: 0.036, to_r: 0.03), at: ("roll(-0.38, 0.05, 8)", "roll(0.02, 0.3, 9)", 0.04)),
+        (skin: 0, times: "round(ribs)", shape: Ring(r: "roll(0.09, 0.13, 10)", tube: 0.022), at: ("-0.27 + 0.11 * i", "-0.12 - 0.02 * i", 0.08), turn: (70, 0, 20)),
         (bone: "skull", skin: 0, shape: Egg((0.15, 0.14, 0.13)), at: (0, 0, 0.13)),
         (bone: "skull", skin: 0, shape: Box((0.08, 0.07, 0.05), 0.02), at: (0, 0.07, 0.04)),
+        (bone: "skull", skin: 0, when: "horned", shape: Limb(to: (0.13, 0, 0.11), from_r: 0.035, to_r: 0.01), at: (0.11, 0, 0.2), mirror: true),
     ],
     marks: [
         (bone: "skull", skin: 1, shape: Egg((0.038, 0.06, 0.042)), at: (0.055, 0.12, 0.13), mirror: true, keep: true),
     ],
-    clips: {
-        "idle": (seconds: 1.8, frames: 8, tracks: [
-            (bone: "skull", of: Turn, waves: [(amount: (0, 10, 0))]),
-        ]),
-    },
     views: 1,
 )

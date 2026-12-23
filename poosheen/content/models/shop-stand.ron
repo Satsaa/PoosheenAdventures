@@ -22,10 +22,5 @@
     marks: [
         (bone: "tag", skin: 4, shape: Limb(to: (0.07, 0, 0), from_r: 0.01, to_r: 0.01), at: (-0.035, 0.02, -0.09), keep: true, from: 24),
     ],
-    clips: {
-        "idle": (seconds: 1.6, frames: 8, tracks: [
-            (bone: "tag", of: Turn, waves: [(amount: (0, 14, 0))]),
-        ]),
-    },
     views: 1,
 )

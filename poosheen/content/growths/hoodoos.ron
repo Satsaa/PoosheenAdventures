@@ -1,0 +1,10 @@
+(
+    about: "Pillars in rows, where there used to be a hill.",
+    at: [],
+    only: ["dry"],
+    never: ["open", "steppe"],
+    thick: 0.2,
+    stands: (0.17, 7),
+    near: [(Way, 0.4)],
+    of: [("hoodoo", 6), ("rock", 1.5), ("pebbles", 1)],
+)

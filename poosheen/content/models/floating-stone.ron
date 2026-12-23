@@ -1,6 +1,10 @@
 // A piece of the island that has not decided yet. It hangs above its own shadow.
 (
     front: 0.5,
+    kinds: 4,
+    dials: [("wide", (0.85, 1.12)), ("high", (0.78, 1.18))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
     skins: [
         (ramp: "sunstone", grain: Some(Rock(0.24))),
         (ramp: "cloud_moss", grain: Some(Leaves(0.1))),

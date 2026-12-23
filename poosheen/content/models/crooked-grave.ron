@@ -1,6 +1,10 @@
 // A grave that has been pushed from below, or so it looks. The candle is not from anybody.
 (
     front: 0.6,
+    kinds: 4,
+    dials: [("wide", (0.85, 1.12)), ("high", (0.78, 1.18))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
     skins: [
         (ramp: "stone", grain: Some(Rock(0.3))),
         (ramp: "soil"),

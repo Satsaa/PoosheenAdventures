@@ -1,0 +1,8 @@
+(
+    name: "Dune grass",
+    about: "It draws circles round itself in the sand. Nobody has asked why.",
+    tags: ["plant", "cuttable", "grassy", "dusty"],
+    models: [("dune-grass", 1)],
+    strays: 0.28,
+    habitat: Some((never: ["cold", "bog", "stony"])),
+)

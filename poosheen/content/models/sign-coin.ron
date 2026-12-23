@@ -19,10 +19,5 @@
         (bone: "board", skin: 3, shape: Drum(r: 0.15, half: 0.03, round: 0.01), at: (0, 0.05, -0.35), turn: (90, 0, 0)),
         (bone: "board", skin: 4, shape: Box((0.03, 0.03, 0.08), 0.01), at: (0, 0.09, -0.35)),
     ],
-    clips: {
-        "idle": (seconds: 2, frames: 8, tracks: [
-            (bone: "board", of: Turn, waves: [(amount: (0, 6, 0))]),
-        ]),
-    },
     views: 1,
 )

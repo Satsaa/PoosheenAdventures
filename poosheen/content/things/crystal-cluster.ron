@@ -5,5 +5,8 @@
     models: [("crystal-cluster", 1)],
     solid: true,
     light: (color: 0xa874d4, reach: 2, height: 0.4, power: 0.6),
-    loose: true,
+    strays: 0.13,
+    company: [
+        (of: [("crystal-cluster", 1), ("pebbles", 2)], many: 0.7),
+    ],
 )

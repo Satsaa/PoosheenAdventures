@@ -3,5 +3,5 @@
     about: "Do not. Everybody does.",
     tags: ["mushroom", "plant", "sporing"],
     models: [("puffballs", 1)],
-    loose: true,
+    strays: 0.25,
 )

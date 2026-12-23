@@ -13,7 +13,7 @@
     lamps: [("torch", 1)],
     glow: [("crystal-cluster", 1)],
     pillars: [("stalagmite", 1), ("rubble", 1)],
-    clutter: [("rubble", 1), ("bones", 2), ("gravel", 3), ("pot", 0.5)],
+    clutter: [("rubble", 1), ("bones", 2), ("gravel", 2), ("pot", 0.5), ("pebbles", 2), ("dry-brush", 0.7), ("cactus", 0.5)],
     divider: "rock",
     bridge: "plank-bridge",
     stairs: "stairs",

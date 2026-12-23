@@ -13,7 +13,7 @@
     lamps: [("glow-mushroom", 2), ("torch", 1)],
     glow: [("glow-mushroom", 4)],
     pillars: [("root", 3), ("stalagmite", 1)],
-    clutter: [("watching-hollow", 0.3), ("root-knot", 1), ("mushroom", 3), ("gravel", 2), ("thorn-bush", 0.5), ("finger-fungus", 0.7)],
+    clutter: [("watching-hollow", 0.3), ("root-knot", 1), ("mushroom", 3), ("gravel", 1), ("thorn-bush", 0.5), ("finger-fungus", 0.7), ("twigs", 2), ("fern", 1.6), ("fallen-log", 0.3), ("reeds", 0.5)],
     divider: "rock",
     bridge: "log-bridge",
     stairs: "stairs",

@@ -13,7 +13,7 @@
     lamps: [("ember-crack", 1)],
     glow: [("ember-crack", 3), ("lava-spout", 1)],
     pillars: [("basalt-columns", 3), ("rubble", 1)],
-    clutter: [("rubble", 2), ("ember-crack", 1.5), ("gravel", 3)],
+    clutter: [("rubble", 2), ("ember-crack", 1.5), ("gravel", 2), ("pebbles", 1.5)],
     divider: "rock",
     bridge: "rock-bridge",
     stairs: "stairs",

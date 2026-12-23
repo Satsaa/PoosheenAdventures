@@ -1,0 +1,9 @@
+(
+    about: "Fat leaves in a hungry land.",
+    at: [],
+    only: ["steppe", "dry"],
+    thick: 0.16,
+    stands: (0.09, 4),
+    near: [(Foot, 1.6)],
+    of: [("aloe", 5), ("rock", 0.6)],
+)

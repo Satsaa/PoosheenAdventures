@@ -17,7 +17,10 @@ impl Offscreen {
     /// When there is not even that.
     pub fn new() -> Result<Self, String> {
         pollster::block_on(async {
-            let instance = wgpu::Instance::default();
+            // WGPU_BACKEND=gl draws as a browser without WebGPU does.
+            let instance = wgpu::Instance::new(
+                wgpu::InstanceDescriptor::new_without_display_handle_from_env(),
+            );
             let ask = |fallback| wgpu::RequestAdapterOptions {
                 force_fallback_adapter: fallback,
                 ..Default::default()

@@ -3,6 +3,7 @@
     about: "The name has been scratched out, and then written in again.",
     tags: ["grave", "wrong", "glow"],
     models: [("crooked-grave", 1)],
+    strays: 0.28,
     solid: true,
     light: Some((color: 0x4ea4f4, reach: 2.4, height: 0.35, power: 0.6, flicker: 0.3)),
 )

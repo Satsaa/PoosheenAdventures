@@ -4,5 +4,5 @@
     tags: ["rock", "cave", "hot"],
     models: [("basalt-columns", 1)],
     solid: true,
-    loose: true,
+    strays: 0.13,
 )

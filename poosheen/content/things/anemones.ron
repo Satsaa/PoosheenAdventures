@@ -3,5 +3,5 @@
     about: "They wave to everyone. It is a trick.",
     tags: ["cave", "tide"],
     models: [("anemones", 1)],
-    loose: true,
+    strays: 0.25,
 )

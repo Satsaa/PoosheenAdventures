@@ -4,5 +4,5 @@
     tags: ["cave", "rock", "tide"],
     models: [("barnacle-rock", 1)],
     solid: true,
-    loose: true,
+    strays: 0.13,
 )

@@ -5,5 +5,5 @@
     models: [("root-knot", 1)],
     solid: true,
     low: true,
-    loose: true,
+    strays: 0.13,
 )

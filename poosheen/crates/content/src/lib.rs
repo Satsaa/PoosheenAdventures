@@ -11,6 +11,7 @@ pub mod creature;
 mod defs;
 pub mod formula;
 mod inside;
+pub mod kin;
 pub mod model;
 pub mod mood;
 mod outdoors;

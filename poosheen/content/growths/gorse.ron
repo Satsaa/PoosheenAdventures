@@ -5,5 +5,5 @@
     thick: 0.12,
     stands: (0.3, 6),
     near: [(Edge, 1.6)],
-    of: [("gorse", 5), ("rock", 1), ("heather", 2), ("thistles", 1.4), ("dead-tree", 0.25)],
+    of: [("gorse", 4), ("rock", 0.7), ("heather", 1.6), ("tussock", 1.4), ("thistles", 1.2), ("dead-tree", 0.25)],
 )

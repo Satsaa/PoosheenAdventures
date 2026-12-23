@@ -3,6 +3,6 @@
     about: "Nobody has eaten one twice.",
     tags: ["mushroom", "plant", "sporing"],
     models: [("mushroom", 2), ("ink-caps", 3)],
+    strays: 0.28,
     habitat: Some((never: ["cold", "sand", "dry", "stony"])),
-    loose: true,
 )
