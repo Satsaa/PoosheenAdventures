@@ -42,8 +42,10 @@ pub struct Surface;
 impl Surface {
     /// A wall, by the way it looks: eight numbers.
     pub const WALL: u8 = 1;
-    /// Water, by its depth: three.
+    /// Liquid that mirrors, liquid that glows, and liquid that falls.
     pub const WATER: u8 = 9;
+    pub const MELT: u8 = 10;
+    pub const FALL: u8 = 11;
     /// Where water meets land.
     pub const EDGE: u8 = 12;
     /// Ground on which rain leaves no puddles, a few, or many.
@@ -52,6 +54,10 @@ impl Surface {
     pub const WET: u8 = 15;
     /// The dark outside of a room, where no lamp shines.
     pub const OUTSIDE: u8 = 16;
+    /// A bridge or a dock: over the water but for its piles.
+    pub const SPAN: u8 = 17;
+    /// Liquid that mirrors, but is too thick to foam.
+    pub const MIRE: u8 = 18;
 }
 
 /// All pieces known so far, for one density.
@@ -250,22 +256,32 @@ impl Tileset {
             Some(_) => Surface::WET,
             None => 0,
         };
-        let water = |m: u16, depth: u8| match known(m) {
-            Some(m) if m.glow <= 0.0 => Surface::WATER + depth.min(2),
-            _ => 0,
+        let water = |m: u16| match known(m) {
+            Some(m) if m.glow > 0.0 => Surface::MELT,
+            Some(m) if m.liquid.is_some_and(|l| l.foam.is_none()) => Surface::MIRE,
+            Some(_) => Surface::WATER,
+            None => 0,
         };
         match self.keys.get(i as usize) {
             Some(Key::Wall(w)) => Surface::WALL + w.face as u8,
-            Some(Key::Liquid {
-                material, depth, ..
-            }) => water(*material, *depth),
+            Some(Key::Liquid { material, .. }) => water(*material),
+            Some(Key::Fall { .. }) => Surface::FALL,
+            Some(Key::Span(_)) => Surface::SPAN,
             Some(Key::Ground { material, .. }) => ground(*material),
             Some(Key::Skirt(_)) => Surface::OUTSIDE,
             Some(Key::Band(b)) => match b.style {
-                key::Style::Shoal { liquid, depth } => water(liquid, depth),
+                key::Style::Shoal(liquid) => water(liquid),
                 key::Style::Grow { over, .. } => ground(over),
                 _ => Surface::EDGE,
             },
+            _ => 0,
+        }
+    }
+
+    /// Pixels a piece reaches below the ground it belongs to: its heights count from that far down.
+    pub fn below(&self, i: u32) -> i32 {
+        match self.keys.get(i as usize) {
+            Some(Key::Span(s)) => span::below(s.layer, self.stock.px),
             _ => 0,
         }
     }

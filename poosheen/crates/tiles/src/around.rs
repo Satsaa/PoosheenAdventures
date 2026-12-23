@@ -125,17 +125,10 @@ impl<'a> Around<'a> {
                 land: upper.material,
                 liquid: lower.material,
             }),
-            (Liquid { depth: a }, Liquid { depth: b }) if level => {
-                let over = if upper.material == lower.material {
-                    a < b
-                } else {
-                    self.rank(upper.material) > self.rank(lower.material)
-                };
-                over.then_some(Style::Shoal {
-                    liquid: upper.material,
-                    depth: a,
-                })
-            }
+            // How deep a liquid is has no edge: the light fades it, see `view::shore`.
+            (Liquid { .. }, Liquid { .. }) if level => (self.rank(upper.material)
+                > self.rank(lower.material))
+            .then_some(Style::Shoal(upper.material)),
             (Wall { .. }, Liquid { .. }) if level || below => Some(Style::Wash(lower.material)),
             (Wall { .. }, Floor) if level && self.material(upper.material).is_some_and(rock) => {
                 Some(Style::Foot {

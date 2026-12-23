@@ -631,12 +631,12 @@ fn a_deck_carries_folk_all_the_way_across() {
                 };
                 let strip = tiles::Strip::of(&placed);
                 area.things.push(placed);
-                let decks: Vec<(Point, Strip)> = looks
+                let decks: Vec<(pa_view::Piece, Strip)> = looks
                     .pieces(&area, Point::new(0, 0))
-                    .iter()
+                    .into_iter()
                     .filter(|p| p.layer == tiles::Layer::Deck as u8)
                     .map(|p| match looks.strip(p.strip) {
-                        Fetch::Ready(s) => (p.at, s),
+                        Fetch::Ready(s) => (p, s),
                         _ => panic!("{name} has no deck"),
                     })
                     .collect();
@@ -654,13 +654,16 @@ fn a_deck_carries_folk_all_the_way_across() {
                     };
                     let foot = Point::new(at(strip.from.x, dx, rx), at(strip.from.y, dy, ry));
                     let up = looks.lift(&area, foot);
-                    let there = decks.iter().any(|(at, s)| {
+                    let there = decks.iter().any(|(p, s)| {
                         let b = &s.frames[0];
-                        let (x, y) = (foot.x - at.x + b.pivot.x, foot.y - up - at.y + b.pivot.y);
+                        let (x, y) = (
+                            foot.x - p.at.x + b.pivot.x,
+                            foot.y - up - p.at.y + b.pivot.y,
+                        );
                         // Boards have gaps and logs seams, narrower than this. What sags says 0.
                         (0..25).any(|i| {
                             b.get(x + i % 5 - 2, y + i / 5 - 2).is_some_and(|t| {
-                                let high = i32::from(t.height);
+                                let high = i32::from(t.height) + p.z;
                                 t.cover != Cover::None && (high - up.max(0)).abs() <= 2
                             })
                         })
