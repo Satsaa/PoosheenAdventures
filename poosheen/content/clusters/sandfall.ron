@@ -1,0 +1,13 @@
+(
+    name: "Falling sand",
+    about: "One could tell the time by it, if one knew when it began.",
+    only: ["sand"],
+    at: [(at: "water", weight: 0.1)],
+    weight: 1.5,
+    by: [(Open, 2), (Edge, 1)],
+    bed: (of: Is("sand"), wide: (4, 6), deep: (3, 5)),
+    things: [
+        (what: Things([("sand-fall", 1)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("gravel", 1), ("bones", 1)]), many: (1, 3), far: (1, 2)),
+    ],
+)

@@ -119,6 +119,14 @@ screen. A cliff is two tiles deep toward the viewer and one elsewhere on the sur
 
 ## Places
 
+- **What a cave is like** is told by files. Its theme (`themes`) or place (`places`) names the light (`moods`: a mood
+  `over: Within`, which lays only what it says over that of all caves, and `brings` its own particles), other ground
+  that lies about (`patches`), things for every room (`puts`), and how wide and winding it is (`hollow`, which a room
+  may overrule). A theme that glows lights its cave through what grows there, not through lamps.
+- **What gathered there** is a file in `clusters`: things in a group, thickest in the middle, maybe on ground or in
+  a pool of their own (`bed`), by a wall (`Edge`) or in the clear (`Open`). `only` and `at` say to which themes,
+  rooms and countries it belongs, `littered` of place and room how much of it there is. The ways between the doors stay
+  free, and nothing is put down or dug that would cut off any floor.
 - Entrances face south, one tile, and only where the wall is straight for more than the entrance. A
   hole in the ground is one-way, or has a pedestal with a beam of light that lifts you back; never stairs.
 - Dungeons are reached after a hurdle and lead somewhere or hold something. They may have several

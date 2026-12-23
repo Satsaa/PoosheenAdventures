@@ -1,0 +1,45 @@
+// Its cousin. They are not on speaking terms.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "mushroom"),
+        (ramp: "indigo-glow", glow: 0.45),
+        (ramp: "indigo-glow", glow: 1, bare: true, sheds: Some("glow-spores")),
+        (ramp: "indigo-glow", glow: 1),
+    ],
+    bones: [
+        (name: "cap", at: (0, 0, 1.16)),
+        (name: "kid", at: (0.37, 0.16, 0.3)),
+        (name: "kid2", at: (-0.32, 0.19, 0.18)),
+    ],
+    parts: [
+        (skin: 0, shape: Egg((0.3, 0.24, 0.08)), at: (0, 0.02, 0.03)),
+        (skin: 0, shape: Cone(base: 0.17, tip: 0.1, height: 0.6), at: (0.02, 0, 0.02), turn: (0, -3, 0), join: Soft(0.08)),
+        (skin: 0, shape: Cone(base: 0.1, tip: 0.085, height: 0.5), at: (-0.01, 0, 0.58), turn: (0, 2, 0), join: Soft(0.05)),
+        (skin: 0, shape: Ring(r: 0.13, tube: 0.03), at: (0, 0, 0.86)),
+        (bone: "cap", skin: 1, shape: Egg((0.5, 0.44, 0.26))),
+        (bone: "cap", skin: 1, shape: Egg((0.2, 0.18, 0.12)), at: (0, -0.02, 0.2), join: Soft(0.08)),
+        (bone: "cap", skin: 3, shape: Egg((0.42, 0.36, 0.09)), at: (0, 0.04, -0.16)),
+        (skin: 0, shape: Limb(to: (0.05, 0.02, 0.26), from_r: 0.05, to_r: 0.035), at: (0.32, 0.14, 0.02)),
+        (bone: "kid", skin: 1, shape: Egg((0.15, 0.14, 0.09))),
+        (skin: 0, shape: Limb(to: (-0.02, 0.01, 0.14), from_r: 0.035, to_r: 0.03), at: (-0.3, 0.18, 0.02)),
+        (bone: "kid2", skin: 1, shape: Egg((0.1, 0.09, 0.06))),
+        (bone: "cap", skin: 2, shape: Egg((0.45, 0.3, 0.05)), at: (0, 0.04, -0.2)),
+    ],
+    marks: [
+        (bone: "cap", skin: 3, shape: Egg((0.07, 0.09, 0.07)), at: (-0.24, 0.3, 0.09)),
+        (bone: "cap", skin: 3, shape: Egg((0.05, 0.09, 0.05)), at: (0.04, 0.4, 0.03)),
+        (bone: "cap", skin: 3, shape: Egg((0.06, 0.09, 0.06)), at: (0.26, 0.26, 0.1)),
+        (bone: "cap", skin: 3, shape: Egg((0.045, 0.09, 0.045)), at: (-0.06, 0.3, 0.18)),
+        (bone: "cap", skin: 3, shape: Egg((0.04, 0.09, 0.04)), at: (0.4, 0.14, 0.04)),
+    ],
+    clips: {
+        "idle": (seconds: 3.4, frames: 12, tracks: [
+            (bone: "cap", of: Swell, waves: [(amount: (0.05, 0.05, -0.05))]),
+            (bone: "cap", of: Turn, waves: [(amount: (0, 2, 0))]),
+            (bone: "kid", of: Swell, waves: [(amount: (0.12, 0.12, 0.1), phase: 0.3)]),
+            (bone: "kid2", of: Swell, waves: [(amount: (0.12, 0.12, 0.1), phase: 0.6)]),
+        ]),
+    },
+    views: 1,
+)

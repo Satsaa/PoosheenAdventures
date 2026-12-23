@@ -1,0 +1,30 @@
+// A row of icicles over the rock. The third one is thinking about it.
+(
+    front: 0.75,
+    skins: [
+        (ramp: "ice", shine: 0.95, polish: 0.7, glow: 0.12),
+        (ramp: "petal-blue", shine: 0.9, polish: 0.6),
+    ],
+    bones: [
+        (name: "drop", at: (-0.06, 0.08, 0.5)),
+    ],
+    parts: [
+        (skin: 0, shape: Egg((0.5, 0.08, 0.08)), at: (0, 0.02, 1.1)),
+        (skin: 0, shape: Cone(base: 0.06, tip: 0.008, height: 0.3), at: (-0.42, 0.04, 1.12), turn: (180, 0, 0), join: Soft(0.03)),
+        (skin: 0, shape: Cone(base: 0.07, tip: 0.008, height: 0.429), at: (-0.3, 0.06, 1.12), turn: (180, 0, 0), join: Soft(0.03)),
+        (skin: 0, shape: Cone(base: 0.06, tip: 0.008, height: 0.355), at: (-0.18, 0.04, 1.12), turn: (180, 0, 0), join: Soft(0.03)),
+        (skin: 0, shape: Cone(base: 0.07, tip: 0.008, height: 0.454), at: (-0.06, 0.06, 1.12), turn: (180, 0, 0), join: Soft(0.03)),
+        (skin: 0, shape: Cone(base: 0.06, tip: 0.008, height: 0.463), at: (0.06, 0.04, 1.12), turn: (180, 0, 0), join: Soft(0.03)),
+        (skin: 0, shape: Cone(base: 0.07, tip: 0.008, height: 0.228), at: (0.18, 0.06, 1.12), turn: (180, 0, 0), join: Soft(0.03)),
+        (skin: 0, shape: Cone(base: 0.06, tip: 0.008, height: 0.206), at: (0.3, 0.04, 1.12), turn: (180, 0, 0), join: Soft(0.03)),
+        (skin: 0, shape: Cone(base: 0.07, tip: 0.008, height: 0.552), at: (0.42, 0.06, 1.12), turn: (180, 0, 0), join: Soft(0.03)),
+        (bone: "drop", skin: 1, shape: Limb(to: (0, 0, 0.06), from_r: 0.03, to_r: 0.01)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 10, tracks: [
+            (bone: "drop", of: Swell, keys: [(0, (-1, -1, -1)), (0.2, (0, 0, 0)), (0.6, (0, 0, 0)), (0.66, (-1, -1, -1)), (1, (-1, -1, -1))]),
+            (bone: "drop", of: Move, keys: [(0.3, (0, 0, 0)), (0.6, (0, 0, -0.45)), (0.7, (0, 0, -0.45)), (0.75, (0, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)

@@ -1165,11 +1165,22 @@ impl Viewer {
         self.seconds = s;
     }
 
+    /// The light of the place one is in, where it has one of its own.
+    fn within(&self) -> Option<Ref<Mood>> {
+        self.scene.as_ref()?.area().mood.map(Ref::new)
+    }
+
     pub fn light(&self) -> Light {
         let dim = self.scene.as_ref().and_then(|s| s.area().dim);
         if dim.is_some() {
+            let own = self.within().map(|m| (m, 1.0));
             mood::dimmed(
-                mood::light(&self.content.moods, Over::Under, self.settings.hour, &[]),
+                mood::light(
+                    &self.content.moods,
+                    Over::Under,
+                    self.settings.hour,
+                    own.as_slice(),
+                ),
                 dim,
             )
         } else {
@@ -1271,11 +1282,11 @@ impl Viewer {
             self.blazes.clear();
             scene.blazes(corner, end, self.seconds, &mut self.blazes);
             {
-                let brought: Vec<(Ref<Particle>, f32)> = self
-                    .events
-                    .iter()
+                let moods = self.events.iter().copied();
+                let brought: Vec<(Ref<Particle>, f32)> = moods
+                    .chain(self.within().map(|m| (m, 1.0)))
                     .flat_map(|(m, s)| {
-                        let brings = &self.content.moods[*m].brings;
+                        let brings = &self.content.moods[m].brings;
                         brings.iter().map(move |(p, many)| (*p, many * s))
                     })
                     .collect();

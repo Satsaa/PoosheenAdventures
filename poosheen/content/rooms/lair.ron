@@ -10,8 +10,10 @@
     symmetric: 0,
     lit: 0.8,
     puts: [
-        (what: Things([("bones", 3), ("rubble", 1)]), at: Strewn, many: 0.04),
+        (what: Things([("bones", 4), ("bone-heap", 1.5), ("cave-nest", 0.5)]), at: Edge, many: 0.14),
         (what: Pillar, at: Corners, many: 0.7),
     ],
     lord: Some(Boss),
+    littered: 0.5,
+    hollow: (roomy: (0.85, 1), chambers: (0, 0.3), ways: (4, 5), winds: 0),
 )

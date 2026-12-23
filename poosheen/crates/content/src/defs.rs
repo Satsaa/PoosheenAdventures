@@ -752,6 +752,9 @@ pub struct Thing {
     /// Knee-high: it stops feet, but nothing that flies or shines.
     #[serde(default)]
     pub low: bool,
+    /// Nobody set it down: it is seen a little off the middle of its tile, so that many of them stand in no rows.
+    #[serde(default)]
+    pub loose: bool,
     #[serde(default)]
     pub stands: Stands,
     /// Where it is found and how readily, by tags of biomes, parts, themes or events.

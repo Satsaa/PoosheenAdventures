@@ -1,0 +1,7 @@
+(
+    name: "Anemones",
+    about: "They wave to everyone. It is a trick.",
+    tags: ["cave", "tide"],
+    models: [("anemones", 1)],
+    loose: true,
+)

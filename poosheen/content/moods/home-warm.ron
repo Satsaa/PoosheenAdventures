@@ -1,0 +1,9 @@
+(
+    name: "At home",
+    about: "Somebody has lit the lamps before you came.",
+    over: Within,
+    keys: [
+        (at: 0, sky: 0xe0b088, sky_power: 0.56, lamps: 1.2, haze: 0.7, own: 0.25, deep: 0.45),
+    ],
+    brings: [("hearth-motes", 1)],
+)

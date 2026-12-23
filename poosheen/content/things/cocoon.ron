@@ -1,0 +1,8 @@
+(
+    name: "Cocoon",
+    about: "It still kicks, on and off.",
+    tags: ["cave", "web"],
+    models: [("cocoon", 1)],
+    solid: true,
+    loose: true,
+)

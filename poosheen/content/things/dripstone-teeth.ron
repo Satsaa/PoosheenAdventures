@@ -1,0 +1,7 @@
+(
+    name: "Small stalagmites",
+    about: "The cave is still teething.",
+    tags: ["rock", "cave"],
+    models: [("dripstone-teeth", 1), ("dripstone-teeth-few", 1)],
+    loose: true,
+)

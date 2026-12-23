@@ -1,0 +1,8 @@
+(
+    name: "Basalt columns",
+    about: "Six sides each. Nobody made them, and nobody has a better answer.",
+    tags: ["rock", "cave", "hot"],
+    models: [("basalt-columns", 1)],
+    solid: true,
+    loose: true,
+)

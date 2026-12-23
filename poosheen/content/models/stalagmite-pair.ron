@@ -1,0 +1,31 @@
+// Two that have grown side by side, and what will be a third.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "stone-warm", shine: 0.3, polish: 0.4, grain: Some(Rock(0.2))),
+        (ramp: "petal-blue", shine: 0.9, polish: 0.6),
+    ],
+    bones: [
+        (name: "drop", at: (0, 0.04, 1.12)),
+        (name: "splash", at: (0, 0.04, 0.6), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (skin: 0, shape: Egg((0.4, 0.3, 0.08)), at: (0, 0.04, 0.04)),
+        (skin: 0, shape: Cone(base: 0.2, tip: 0.09, height: 0.36), at: (-0.12, -0.06, 0.03), join: Soft(0.08)),
+        (skin: 0, shape: Cone(base: 0.1, tip: 0.03, height: 0.3), at: (-0.12, -0.06, 0.34), join: Soft(0.04)),
+        (skin: 0, shape: Cone(base: 0.15, tip: 0.03, height: 0.46), at: (0.18, 0.02, 0.03), turn: (0, 7, 0), join: Soft(0.06)),
+        (skin: 0, shape: Cone(base: 0.1, tip: 0.02, height: 0.24), at: (0.02, 0.2, 0.03), turn: (0, 2, 0), join: Soft(0.05)),
+        (skin: 0, shape: Cone(base: 0.08, tip: 0.02, height: 0.18), at: (-0.3, 0.16, 0.03), turn: (0, -9, 0), join: Soft(0.04)),
+        (bone: "drop", skin: 1, shape: Limb(to: (0, 0, 0.07), from_r: 0.035, to_r: 0.01)),
+        (bone: "splash", skin: 1, shape: Ball(0.03), at: (0.09, 0, 0.03), mirror: true),
+    ],
+    clips: {
+        "idle": (seconds: 2.6, frames: 10, tracks: [
+            (bone: "drop", of: Swell, keys: [(0, (-1, -1, -1)), (0.15, (0, 0, 0)), (0.6, (0, 0, 0)), (0.65, (-1, -1, -1)), (1, (-1, -1, -1))]),
+            (bone: "drop", of: Move, keys: [(0.25, (0, 0, 0)), (0.6, (0, 0, -0.5)), (0.7, (0, 0, -0.5)), (0.75, (0, 0, 0))]),
+            (bone: "splash", of: Swell, keys: [(0.58, (0, 0, 0)), (0.65, (1, 1, 1)), (0.8, (1, 1, 1)), (0.85, (0, 0, 0))]),
+            (bone: "splash", of: Move, keys: [(0.6, (0, 0, 0)), (0.7, (0, 0, 0.06)), (0.8, (0, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)

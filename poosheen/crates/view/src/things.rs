@@ -304,6 +304,15 @@ impl Things {
         } else {
             h * px / 2
         };
+        // One cannot walk where a solid thing stands, so that keeps nearer to its tile.
+        let stray = if thing.loose {
+            let far = px / if thing.solid { 8 } else { 4 };
+            let mut r = Rng::new(placed.seed).fork("stray");
+            let mut off = || r.below((2 * far + 1) as usize) as i32 - far;
+            (off(), off())
+        } else {
+            (0, 0)
+        };
         let outfit = Outfit {
             model,
             beside: beside.to_vec(),
@@ -319,7 +328,7 @@ impl Things {
         let lies = floor && self.content.models[model].front <= 0.0 && !joins;
         Some(Body {
             strip: self.dressed(&outfit, clip, placed.facing),
-            at: Point::new(w * px / 2, south),
+            at: Point::new(w * px / 2 + stray.0, south + stray.1),
             up: 0,
             // What is set into a wall shows before it, though both stand on the same line.
             sort: i16::from(thing.stands == Stands::Wall),

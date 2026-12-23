@@ -1,7 +1,8 @@
 (
     name: "Mushroom",
     about: "Nobody has eaten one twice.",
-    tags: ["plant", "sporing"],
+    tags: ["mushroom", "plant", "sporing"],
     models: [("mushroom", 2), ("ink-caps", 3)],
     habitat: Some((never: ["cold", "sand", "dry", "stony"])),
+    loose: true,
 )

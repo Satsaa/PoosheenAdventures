@@ -1,0 +1,33 @@
+// A light with nothing under it but bones. It leans toward whoever comes in.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "bone"),
+        (ramp: "ghost", glow: 1, bare: true, sheds: Some("ghost-flame")),
+        (ramp: "soot"),
+    ],
+    bones: [
+        (name: "f", at: (0, 0, 0.42)),
+    ],
+    parts: [
+        (skin: 0, shape: Egg((0.28, 0.22, 0.09)), at: (0, 0.03, 0.03)),
+        (skin: 0, shape: Egg((0.13, 0.12, 0.12)), at: (-0.12, 0.06, 0.16)),
+        (skin: 0, shape: Egg((0.12, 0.11, 0.11)), at: (0.13, 0.08, 0.14)),
+        (skin: 0, shape: Limb(to: (0.3, 0.1, 0.02), from_r: 0.03, to_r: 0.03), at: (-0.2, 0.2, 0.07)),
+        (bone: "f", skin: 1, shape: Egg((0.12, 0.1, 0.07))),
+        (bone: "f", skin: 1, shape: Limb(to: (0, 0, 0.2), from_r: 0.07, to_r: 0.012), at: (0, 0, 0.02), join: Soft(0.04)),
+    ],
+    marks: [
+        (skin: 2, shape: Egg((0.032, 0.06, 0.036)), at: (-0.165, 0.17, 0.17), keep: true),
+        (skin: 2, shape: Egg((0.032, 0.06, 0.036)), at: (-0.075, 0.17, 0.17), keep: true),
+        (skin: 2, shape: Egg((0.032, 0.06, 0.036)), at: (0.09, 0.17, 0.15), keep: true),
+        (skin: 2, shape: Egg((0.032, 0.06, 0.036)), at: (0.17, 0.17, 0.15), keep: true),
+    ],
+    clips: {
+        "idle": (seconds: 3, frames: 10, tracks: [
+            (bone: "f", of: Turn, waves: [(amount: (0, 14, 0))]),
+            (bone: "f", of: Move, waves: [(amount: (0, 0, 0.05), phase: 0.3)]),
+        ]),
+    },
+    views: 1,
+)

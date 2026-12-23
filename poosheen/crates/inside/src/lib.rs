@@ -5,13 +5,14 @@
 //! 2. [`cast`] says what each room of the plan is for.
 //! 3. [`lattice`] lays the rooms out wall to wall.
 //! 4. [`walls`] and [`cave`] cut them out of the dark.
-//! 5. [`ground`], [`gates`], [`trials`] and [`furnish`] make them what they are for.
+//! 5. [`ground`], [`gates`], [`trials`], [`furnish`] and [`cluster`] make them what they are for.
 //! 6. [`check`] proves the finished tiles, knowing nothing of the plan's promises.
 
 mod brief;
 mod cast;
 mod cave;
 mod check;
+mod cluster;
 mod furnish;
 mod gates;
 mod ground;

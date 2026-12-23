@@ -13,7 +13,7 @@
     lamps: [("ice-spire", 1)],
     glow: [("ice-spire", 3)],
     pillars: [("ice-spire", 1), ("stalagmite", 1)],
-    clutter: [("ice-spire", 3), ("rubble", 1)],
+    clutter: [("ice-teeth", 4), ("rubble", 1)],
     divider: "rock",
     bridge: "plank-bridge",
     stairs: "stairs",
@@ -21,4 +21,7 @@
     likes: [("ice", 3)],
     foes: ["ice"],
     words: ["Frozen", "Blue", "Biting", "Glass"],
+    moods: [("cave-ice", 1)],
+    patches: [("ice", 3), ("snow", 2), ("cave_floor", 1)],
+    puts: [(what: Things([("icicles", 1)]), at: Wall, many: 0.45)],
 )

@@ -1,0 +1,7 @@
+(
+    name: "Ground web",
+    about: "One step, and she knows your weight.",
+    tags: ["cave", "web"],
+    models: [("web-sheet", 1)],
+    size: (2, 2),
+)

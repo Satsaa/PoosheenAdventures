@@ -1,0 +1,8 @@
+(
+    name: "Dripstone column",
+    about: "It holds nothing up. Nobody dares to say so.",
+    tags: ["rock", "cave", "dripping"],
+    models: [("dripstone-column", 1)],
+    solid: true,
+    loose: true,
+)

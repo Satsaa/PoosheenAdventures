@@ -13,7 +13,7 @@
     lamps: [("glow-mushroom", 2), ("torch", 1)],
     glow: [("glow-mushroom", 4)],
     pillars: [("root", 3), ("stalagmite", 1)],
-    clutter: [("watching-hollow", 0.5), ("root", 3), ("mushroom", 4), ("thorn-bush", 1), ("finger-fungus", 0.7), ("reeds", 1)],
+    clutter: [("watching-hollow", 0.3), ("root-knot", 1), ("mushroom", 3), ("gravel", 2), ("thorn-bush", 0.5), ("finger-fungus", 0.7)],
     divider: "rock",
     bridge: "log-bridge",
     stairs: "stairs",
@@ -21,4 +21,8 @@
     likes: [("plant", 2)],
     foes: ["forest"],
     words: ["Rooted", "Tangled", "Mossy", "Hidden"],
+    moods: [("cave-green", 1)],
+    patches: [("grass", 2), ("mud", 1), ("forest_floor", 1), ("dirt", 1)],
+    puts: [(what: Things([("root-curtain", 1)]), at: Wall, many: 0.35)],
+    hollow: (roomy: (0.35, 0.65), chambers: (0.8, 2), ways: (3, 4), winds: 0.45),
 )

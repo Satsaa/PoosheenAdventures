@@ -18,4 +18,5 @@
         (what: Lamp, at: Sides, many: 0.12),
     ],
     foes: 0.8,
+    littered: 0.8,
 )

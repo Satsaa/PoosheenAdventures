@@ -1,0 +1,13 @@
+(
+    name: "Grave lights",
+    about: "Names went first, then stones. The lights stay.",
+    only: ["haunted"],
+    weight: 2.4,
+    by: [(Edge, 2), (Open, 1)],
+    bed: (of: Patch, wide: (3, 5), deep: (3, 4)),
+    things: [
+        (what: Things([("grave-light", 1)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("crooked-grave", 1)]), many: (1, 3), far: (1, 2)),
+        (what: Things([("bones", 1), ("gravel", 1)]), many: (1, 3), far: (1, 3)),
+    ],
+)

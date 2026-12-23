@@ -1,0 +1,12 @@
+(
+    name: "Stray crystals",
+    about: "Three, where there should be none.",
+    only: ["natural"],
+    at: [(at: "hot", weight: 0.3), (at: "mushrooms", weight: 0.3)],
+    weight: 0.35,
+    by: [(Edge, 1)],
+    things: [
+        (what: Things([("crystal-cluster", 1)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("crystal-shards", 1)]), many: (1, 3), far: (1, 1)),
+    ],
+)

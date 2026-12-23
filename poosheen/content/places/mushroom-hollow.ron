@@ -10,4 +10,5 @@
     rules: [("secret", 0.8), ("reward", 0.8)],
     shortcuts: 0,
     found: [("secret", 0.8), ("reward", 0.8), ("first", 0.3), ("forest", 3), ("bog", 3), ("dry", 0.02), ("cold", 0.2)],
+    littered: 1,
 )

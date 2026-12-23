@@ -1,8 +1,21 @@
 //! Caves: chambers of several overlapping hollows, and what is needed for a wall two tiles deep to fit
 //! everywhere around them.
 
+use crate::make::Work;
 use crate::walls::{Shape, octagon};
+use content::Hollow;
 use core_::{Point, Rng};
+use graph::grammar::NodeId;
+
+/// How a room of this place is cut out of the rock: as the room wants it, else as what it is made of wears down,
+/// else as such places are.
+pub fn style(w: &Work, n: NodeId) -> Hollow {
+    let room = &w.content.rooms[w.cast.part[&n].purpose];
+    room.hollow
+        .or(w.theme.hollow)
+        .or(w.place.hollow)
+        .unwrap_or_default()
+}
 
 /// A hollow of a cave within a box, wide enough to go anywhere in it. `anchors` are tiles that must be part
 /// of it.
@@ -10,16 +23,25 @@ pub fn hollow(
     shape: &mut Shape,
     (x, y, w, h): (i32, i32, i32, i32),
     anchors: &[Point],
+    style: &Hollow,
     rng: &mut Rng,
 ) {
+    let mut share = |(a, b): (f32, f32)| rng.range(f64::from(a), f64::from(b).max(f64::from(a)));
     // One large hollow and some that lean on it.
-    let (mw, mh) = ((w * 3 / 5).max(4).min(w), (h * 3 / 5).max(4).min(h));
+    let (wide, deep, many) = (
+        share(style.roomy),
+        share(style.roomy),
+        share(style.chambers),
+    );
+    let part = |of: i32, share: f64| ((f64::from(of) * share) as i32).max(4).min(of);
+    let (mw, mh) = (part(w, wide), part(h, deep));
     let ox = rng.below((w - mw + 1) as usize) as i32;
     let oy = rng.below((h - mh + 1) as usize) as i32;
     let cut = |w: i32, h: i32| (w.min(h) / 3).max(1);
     shape.octagon(x + ox, y + oy, mw, mh, cut(mw, mh));
     let middle = Point::new(x + ox + mw / 2, y + oy + mh / 2);
-    for _ in 0..1 + (w * h / 60) as usize + rng.below(2) {
+    let many = many * f64::from(w * h) / 60.0 + rng.unit();
+    for _ in 0..many as usize {
         let (sw, sh) = (
             4 + rng.below((w / 2).max(1) as usize) as i32,
             4 + rng.below((h / 2).max(1) as usize) as i32,
@@ -28,11 +50,46 @@ pub fn hollow(
         let sx = x + rng.below((w - sw + 1) as usize) as i32;
         let sy = y + rng.below((h - sh + 1) as usize) as i32;
         shape.octagon(sx, sy, sw, sh, cut(sw, sh));
-        trail(shape, Point::new(sx + sw / 2, sy + sh / 2), middle, 3);
+        let from = Point::new(sx + sw / 2, sy + sh / 2);
+        wind(shape, from, middle, (x, y, w, h), style, rng);
     }
     for a in anchors {
-        trail(shape, *a, middle, 3);
+        wind(shape, *a, middle, (x, y, w, h), style, rng);
     }
+}
+
+/// A passage that strays from the straight way as far as the style says, and stays within the box.
+fn wind(
+    shape: &mut Shape,
+    from: Point,
+    to: Point,
+    (x, y, w, h): (i32, i32, i32, i32),
+    style: &Hollow,
+    rng: &mut Rng,
+) {
+    let wide =
+        i32::from(style.ways.0) + rng.below(usize::from(style.ways.1 - style.ways.0) + 1) as i32;
+    let far = (to.x - from.x).abs().max((to.y - from.y).abs());
+    let bends = (far / 6).min(3);
+    let most = f64::from(style.winds) * f64::from(w.min(h));
+    let mut at = from;
+    for i in 1..=bends {
+        let along = |a: i32, b: i32| a + (b - a) * i / (bends + 1);
+        let mut off = || rng.range(-most, most) as i32;
+        let inside = |v: i32, least: i32, long: i32| {
+            v.clamp(
+                least + wide / 2,
+                (least + long - 1 - wide / 2).max(least + wide / 2),
+            )
+        };
+        let next = Point::new(
+            inside(along(from.x, to.x) + off(), x, w),
+            inside(along(from.y, to.y) + off(), y, h),
+        );
+        trail(shape, at, next, wide);
+        at = next;
+    }
+    trail(shape, at, to, wide);
 }
 
 /// A passage between two tiles, straight along sides and diagonals, `wide` tiles across.

@@ -21,4 +21,5 @@
     likes: [],
     foes: [],
     words: ["Snug", "Snowed-in", "Warm"],
+    moods: [("home-warm", 1)],
 )

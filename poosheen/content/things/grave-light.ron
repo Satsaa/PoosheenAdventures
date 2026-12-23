@@ -1,0 +1,8 @@
+(
+    name: "Grave light",
+    about: "It has been waiting to be let out. You are standing in the door.",
+    tags: ["grave", "glow"],
+    models: [("grave-light", 1)],
+    light: (color: 0xa0dcec, reach: 3.6, height: 0.6, power: 0.8, flicker: 0.2),
+    solid: true,
+)

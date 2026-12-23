@@ -1,0 +1,9 @@
+(
+    name: "Great blue crystal",
+    about: "It shows you, a little earlier than you are.",
+    tags: ["cave", "crystal"],
+    models: [("great-crystal-blue", 1)],
+    light: (color: 0x60a8f8, reach: 3.6, height: 0.8, power: 0.85),
+    solid: true,
+    loose: true,
+)

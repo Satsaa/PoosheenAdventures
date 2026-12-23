@@ -1,0 +1,8 @@
+(
+    name: "Somebody's bed",
+    about: "The cup has a ring of tea in it.",
+    tags: ["cave", "camp"],
+    models: [("left-bed", 1)],
+    solid: true,
+    low: true,
+)

@@ -21,4 +21,5 @@
     likes: [("light", 2.5), ("earth", 2)],
     foes: ["desert"],
     words: ["Buried", "Golden", "Sunlit", "Forgotten"],
+    moods: [("cave-amber", 1)],
 )

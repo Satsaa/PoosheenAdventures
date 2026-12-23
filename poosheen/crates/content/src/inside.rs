@@ -1,7 +1,9 @@
 //! What dungeons, temples, caves and houses are made from: sorts of places, themes, what rooms are for,
 //! and the ideas whole places are built around.
 
-use crate::{Ability, Do, Find, Kind, Lives, Material, Ref, Role, Rule, Tag, Thing, Wanted};
+use crate::{
+    Ability, Do, Find, Hollow, Kind, Lives, Material, Mood, Ref, Role, Rule, Tag, Thing, Wanted,
+};
 use serde::Deserialize;
 
 /// A sort of place one goes into.
@@ -35,6 +37,19 @@ pub struct Place {
     /// the way on, `"end"` where all of it leads, `"secret"`, `"reward"`. Tags of the country around are factors.
     #[serde(default)]
     pub found: Vec<(String, f32)>,
+    /// Put into every room of it, after what the room is for: mushrooms wherever one goes in a mushroom hollow.
+    #[serde(default)]
+    pub puts: Vec<Put>,
+    /// How much lies about in groups, see [`crate::Cluster`]: 1 for a cave nobody ever cleared, 0 where somebody
+    /// sweeps.
+    #[serde(default)]
+    pub littered: f32,
+    /// How its rooms are cut out of the rock, unless theme or room say so. Only for caverns.
+    #[serde(default)]
+    pub hollow: Option<Hollow>,
+    /// Its own light, one of these by weight, whatever its theme is.
+    #[serde(default)]
+    pub moods: Vec<(Ref<Mood>, f32)>,
 }
 impl Kind for Place {
     const FOLDER: &'static str = "places";
@@ -43,6 +58,7 @@ impl Kind for Place {
         if a < 4 || c < 4 || a > b || c > d {
             out.push("cells are 4 tiles or more, the smaller number first".into());
         }
+        self.hollow.iter().for_each(|h| h.problems(out));
     }
 }
 
@@ -95,6 +111,18 @@ pub struct Theme {
     pub stairs: Ref<Thing>,
     /// Light where no lamp reaches, from and to.
     pub dim: (f32, f32),
+    /// The color of that light and what drifts in it, one of these by weight. None for the one all have.
+    #[serde(default)]
+    pub moods: Vec<(Ref<Mood>, f32)>,
+    /// Put into every room, after what the room is for.
+    #[serde(default)]
+    pub puts: Vec<Put>,
+    /// Other grounds that lie about on its floor.
+    #[serde(default)]
+    pub patches: Vec<(Ref<Material>, f32)>,
+    /// How rooms are cut out of the rock, unless the room says so. Only for caverns.
+    #[serde(default)]
+    pub hollow: Option<Hollow>,
     /// Factors on ideas and puzzle parts by their tags.
     #[serde(default)]
     pub likes: Vec<(String, f32)>,
@@ -120,6 +148,7 @@ impl Kind for Theme {
                 out.push(format!("{what} is empty"));
             }
         }
+        self.hollow.iter().for_each(|h| h.problems(out));
     }
 }
 
@@ -174,6 +203,12 @@ pub struct Purpose {
     /// One stronger than the rest rules here, and what lies here is had only over him.
     #[serde(default)]
     pub lord: Option<Role>,
+    /// A factor on how much lies about: 0 for a room kept tidy.
+    #[serde(default = "one")]
+    pub littered: f32,
+    /// How it is cut out of the rock, if that matters to it: a fight needs a hall.
+    #[serde(default)]
+    pub hollow: Option<Hollow>,
 }
 impl Kind for Purpose {
     const FOLDER: &'static str = "rooms";
@@ -184,6 +219,7 @@ impl Kind for Purpose {
         if self.serves.is_empty() {
             out.push("a room that serves nothing is never built".into());
         }
+        self.hollow.iter().for_each(|h| h.problems(out));
     }
 }
 
@@ -268,6 +304,10 @@ pub enum Spot {
     /// On both sides of each door.
     Doors,
     Strewn,
+    /// Along any wall, whichever way it faces.
+    Edge,
+    /// Away from all walls.
+    Open,
     /// By the edge of water or a drop.
     Shore,
     /// In the water.

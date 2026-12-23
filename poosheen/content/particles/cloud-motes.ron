@@ -1,0 +1,2 @@
+(name: "Bits of cloud", from: Air, many: 0.4, life: 9, starts: (0.1, 2.5), moves: (0.55, 0.05, 0.04), varies: 0.6, strays: (0.3, 0.1),
+ colors: [0xb8c4f0, 0xffffff, 0xf8ecd0], glows: 0.7, place: Under, brought: true)

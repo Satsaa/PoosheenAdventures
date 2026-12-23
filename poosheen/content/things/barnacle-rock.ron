@@ -1,0 +1,8 @@
+(
+    name: "Barnacle rock",
+    about: "At high water it is a town.",
+    tags: ["cave", "rock", "tide"],
+    models: [("barnacle-rock", 1)],
+    solid: true,
+    loose: true,
+)

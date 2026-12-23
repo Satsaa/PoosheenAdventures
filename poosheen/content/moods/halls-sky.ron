@@ -1,0 +1,9 @@
+(
+    name: "Halls of the wind",
+    about: "There is no roof to speak of.",
+    over: Within,
+    keys: [
+        (at: 0, sky: 0xb8c4f0, sky_power: 0.62, lamps: 1, haze: 0.6, own: 0.15, deep: 0.45),
+    ],
+    brings: [("cloud-motes", 1)],
+)

@@ -1,0 +1,41 @@
+// Basalt that cooled into pillars, broken off at every height. Nobody made the steps.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "basalt", shine: 0.25, polish: 0.5, grain: Some(Rock(0.3))),
+        (ramp: "slate"),
+    ],
+    bones: [
+        (name: "loose", at: (0.42, 0.32, 0.04)),
+    ],
+    parts: [
+        (skin: 0, shape: Drum(r: 0.13, half: 0.45, round: 0.01), at: (-0.3, -0.2, 0.45)),
+        (skin: 1, shape: Drum(r: 0.1, half: 0.012, round: 0), at: (-0.3, -0.2, 0.905)),
+        (skin: 0, shape: Drum(r: 0.13, half: 0.625, round: 0.01), at: (-0.05, -0.24, 0.625)),
+        (skin: 1, shape: Drum(r: 0.1, half: 0.012, round: 0), at: (-0.05, -0.24, 1.255)),
+        (skin: 0, shape: Drum(r: 0.13, half: 0.525, round: 0.01), at: (0.2, -0.18, 0.525)),
+        (skin: 1, shape: Drum(r: 0.1, half: 0.012, round: 0), at: (0.2, -0.18, 1.055)),
+        (skin: 0, shape: Drum(r: 0.13, half: 0.25, round: 0.01), at: (0.4, -0.06, 0.25)),
+        (skin: 1, shape: Drum(r: 0.1, half: 0.012, round: 0), at: (0.4, -0.06, 0.505)),
+        (skin: 0, shape: Drum(r: 0.13, half: 0.275, round: 0.01), at: (-0.42, 0.04, 0.275)),
+        (skin: 1, shape: Drum(r: 0.1, half: 0.012, round: 0), at: (-0.42, 0.04, 0.555)),
+        (skin: 0, shape: Drum(r: 0.13, half: 0.375, round: 0.01), at: (-0.17, 0.02, 0.375)),
+        (skin: 1, shape: Drum(r: 0.1, half: 0.012, round: 0), at: (-0.17, 0.02, 0.755)),
+        (skin: 0, shape: Drum(r: 0.13, half: 0.425, round: 0.01), at: (0.08, 0.02, 0.425)),
+        (skin: 1, shape: Drum(r: 0.1, half: 0.012, round: 0), at: (0.08, 0.02, 0.855)),
+        (skin: 0, shape: Drum(r: 0.13, half: 0.15, round: 0.01), at: (0.3, 0.1, 0.15)),
+        (skin: 1, shape: Drum(r: 0.1, half: 0.012, round: 0), at: (0.3, 0.1, 0.305)),
+        (skin: 0, shape: Drum(r: 0.13, half: 0.14, round: 0.01), at: (-0.28, 0.22, 0.14)),
+        (skin: 1, shape: Drum(r: 0.1, half: 0.012, round: 0), at: (-0.28, 0.22, 0.285)),
+        (skin: 0, shape: Drum(r: 0.13, half: 0.2, round: 0.01), at: (-0.02, 0.24, 0.2)),
+        (skin: 1, shape: Drum(r: 0.1, half: 0.012, round: 0), at: (-0.02, 0.24, 0.405)),
+        (bone: "loose", skin: 0, shape: Ball(0.04)),
+    ],
+    clips: {
+        "idle": (seconds: 2, frames: 8, tracks: [
+            (bone: "loose", of: Move, waves: [(amount: (0.04, 0, 0))]),
+            (bone: "loose", of: Turn, waves: [(amount: (0, 40, 0))]),
+        ]),
+    },
+    views: 1,
+)

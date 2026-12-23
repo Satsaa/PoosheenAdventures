@@ -6,6 +6,7 @@
 //!
 //! A new *kind* of entry is a struct with [`Kind`] and one line in [`kinds!`].
 
+mod cluster;
 pub mod creature;
 mod defs;
 pub mod formula;
@@ -16,6 +17,7 @@ mod outdoors;
 pub mod settle;
 pub mod tale;
 
+pub use cluster::*;
 pub use defs::*;
 pub use inside::*;
 pub use model::Model;
@@ -398,6 +400,7 @@ kinds! {
     places: Place,
     themes: Theme,
     rooms: Purpose,
+    clusters: Cluster,
     ideas: Idea,
     crossings: Crossing,
     fronts: Front,
