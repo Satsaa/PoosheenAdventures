@@ -38,8 +38,8 @@ pub struct Proven {
     /// By place. None: never.
     pub round: Vec<Option<u16>>,
     pub can: BTreeMap<Ref<Ability>, u16>,
-    /// By ground, what everybody has who gets there.
-    pub have: Vec<BTreeSet<Ref<Ability>>>,
+    /// By ground, what nobody gets there without.
+    pub need: Vec<BTreeSet<Ref<Ability>>>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -283,10 +283,21 @@ impl<'a> Detours<'a> {
         }
     }
 
-    /// What everybody has who is on this ground.
+    /// What everybody has who is on this ground, whatever they left lying on their way.
     fn have(&self, ground: u32) -> BTreeSet<Ref<Ability>> {
-        let have = self.proven.have.get(ground as usize);
+        let have = self.proven.need.get(ground as usize);
         have.cloned().unwrap_or_default()
+    }
+
+    /// Whether a way is gone with these: two that lead over one bridge are gone together.
+    fn gone(&self, way: usize, shut: &[usize]) -> bool {
+        let bridge = |i: usize| {
+            let w = &self.ways[i];
+            Some((w.at?.0.area, w.span?))
+        };
+        let own = bridge(way);
+        shut.iter()
+            .any(|i| *i == way || own.is_some() && bridge(*i) == own)
     }
 
     fn walk(&self, from: u32, to: u32, can: &BTreeSet<Ref<Ability>>, shut: &[usize]) -> bool {
@@ -305,7 +316,7 @@ impl<'a> Detours<'a> {
                 } else {
                     w.ends.0
                 };
-                if !seen.contains(&on) && !shut.contains(i) && lets_by(&w.bar, can) {
+                if !seen.contains(&on) && !self.gone(*i, shut) && lets_by(&w.bar, can) {
                     seen.insert(on);
                     next.push_back(on);
                 }

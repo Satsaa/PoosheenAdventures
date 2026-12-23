@@ -10,7 +10,7 @@
     accent: [("crystal", 1), ("calm_tiles", 1)],
     liquid: [("deep_water", 1)],
     chasms: 0.6,
-    lamps: [("~-shrine", 2), ("candle-stand", 2)],
+    lamps: [("~-shrine", 1), ("candle-stand", 5)],
     glow: [("~-ley", 2), ("rune-ring", 1), ("~-cap", 1)],
     pillars: [("pillar", 1), ("~-menhir", 2)],
     clutter: [("pot", 2), ("shelf", 1), ("~-floater", 1), ("rubble", 1)],

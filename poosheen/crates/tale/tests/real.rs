@@ -53,40 +53,73 @@ fn over(seeds: std::ops::Range<u64>, check: impl Fn(u64) + Sync) {
 /// prover that knows nothing of tales: everybody still gets everywhere, and as early.
 fn shuts_nothing_needed(seed: u64, made: &Made, play: &Play) {
     let t = play.tale();
-    let mut world = made.world.clone();
-    for (p, tile) in play.floods() {
-        *world.areas[0].tile_mut(p).expect("on the map") = tile;
-    }
     let open = made.plan.fields.len();
-    let mut gone: Vec<(usize, u32)> = Vec::new();
-    for (w, _) in t.facts.ways.iter().zip(&t.harmless.shuts).filter(|w| *w.1) {
-        let area = w.at.expect("only what is somewhere can shut").0.area;
-        gone.push((
-            area as usize,
-            w.span.expect("only what is walked over can shut"),
-        ));
-    }
-    gone.sort_unstable();
-    for (area, thing) in gone.iter().rev() {
-        world.areas[*area].things.remove(*thing as usize);
-    }
-    let proof = world::prove::prove(
-        &world,
-        open,
-        &made.deep.built,
-        &made.deep.treasures,
-        t.content,
-    );
-    let news: Vec<_> = proof
-        .troubles
-        .iter()
-        .filter(|x| !made.proof.troubles.contains(x))
+    let shut: Vec<(u32, u32)> = (t.facts.ways.iter().zip(&t.harmless.shuts))
+        .filter(|w| *w.1)
+        .map(|(w, _)| {
+            let area = w.at.expect("only what is somewhere can shut").0.area;
+            (area, w.span.expect("only what is walked over can shut"))
+        })
         .collect();
-    assert!(news.is_empty(), "seed {seed}: {news:?}");
+    // What more is wrong with some of it shut, and with the floods or without.
+    let look = |shut: &[(u32, u32)], floods: bool| {
+        let mut world = made.world.clone();
+        for (p, tile) in play.floods().filter(|_| floods) {
+            *world.areas[0].tile_mut(p).expect("on the map") = tile;
+        }
+        let mut gone = shut.to_vec();
+        gone.sort_unstable();
+        for (area, thing) in gone.iter().rev() {
+            world.areas[*area as usize].things.remove(*thing as usize);
+        }
+        let proof = world::prove::prove(
+            &world,
+            open,
+            &made.deep.built,
+            &made.deep.treasures,
+            t.content,
+        );
+        let news = proof.troubles.iter();
+        let news = news.filter(|x| !made.proof.troubles.contains(x)).cloned();
+        let news: Vec<String> = news.collect();
+        (world, proof, news)
+    };
+    let (world, proof, news) = look(&shut, true);
+    if !news.is_empty() {
+        let mut by = Vec::new();
+        if !look(&[], true).2.is_empty() {
+            by.push("the floods alone".to_owned());
+        }
+        if !look(&shut, false).2.is_empty() {
+            by.push("the shut ways without floods".to_owned());
+        }
+        // The fewest of the shut ways that still do it.
+        let mut few = shut.clone();
+        for w in &shut {
+            let less: Vec<_> = few.iter().copied().filter(|x| x != w).collect();
+            if !look(&less, false).2.is_empty() {
+                few = less;
+            }
+        }
+        for w in few {
+            let thing = &made.world.areas[w.0 as usize].things[w.1 as usize];
+            let name = t.content.things.name(content::Ref::new(thing.thing));
+            by.push(format!("{name} at {:?} of area {}", thing.at, w.0));
+        }
+        panic!(
+            "seed {seed}: {by:?} did this: {:?}",
+            &news[..news.len().min(4)]
+        );
+    }
     for f in made.facts.iter().filter(|f| (f.area as usize) < open) {
         let area = f.area as usize;
         let round = |p: &world::Proof| p.at(area, world.areas[area].w, f.at).map(|x| p.round(x));
-        assert_eq!(round(&proof), round(&made.proof), "seed {seed}: {f:?}");
+        assert_eq!(
+            round(&proof),
+            round(&made.proof),
+            "seed {seed}, with {} ways shut: {f:?}",
+            shut.len()
+        );
     }
 }
 
@@ -160,9 +193,18 @@ fn keeps_out_of_doors(seed: u64, world: &World, facts: &Facts) {
     }
 }
 
+/// What burns in the towns: houses, those with any light at 23, and how many are up in the evening and at night.
+#[derive(Default, Debug)]
+struct Lights {
+    whole: usize,
+    lit: usize,
+    evening: f32,
+    night: f32,
+}
+
 /// Windows tell who is home, and people do things where there is room for them. Answers what is seen of that.
-fn is_lively(seed: u64, world: &World, play: &Play) -> BTreeSet<String> {
-    let (mut night, mut evening) = (0.0, 0.0);
+fn is_lively(seed: u64, world: &World, play: &Play) -> (BTreeSet<String>, Lights) {
+    let mut lights = Lights::default();
     let mut clips: BTreeSet<String> = BTreeSet::new();
     for day in 0..4 {
         for half in 0..48 {
@@ -176,15 +218,12 @@ fn is_lively(seed: u64, world: &World, play: &Play) -> BTreeSet<String> {
                 let whole = |b: &&core_::Building| b.ruin == 0;
                 let whole = world.areas[0].buildings.iter().filter(whole).count();
                 let lit = act.homes.iter().filter(|h| **h > 0.0).count();
-                let share = lit as f32 / whole.max(1) as f32;
-                assert!(
-                    whole < 10 || (0.4..0.95).contains(&share),
-                    "seed {seed}: {lit} of {whole} houses are lit at 23"
-                );
+                lights.whole += whole;
+                lights.lit += lit;
             }
             match half {
-                4..8 => night += up,
-                40..44 => evening += up,
+                4..8 => lights.night += up,
+                40..44 => lights.evening += up,
                 _ => {}
             }
             clips.extend(
@@ -194,12 +233,9 @@ fn is_lively(seed: u64, world: &World, play: &Play) -> BTreeSet<String> {
             );
         }
     }
-    assert!(
-        evening > 4.0 * night,
-        "seed {seed}: {evening} houses up in the evening, {night} at night"
-    );
     // Where somebody can keep a stall, it is a post of the square, where sellers look for one.
     let tale = play.tale();
+    let mut bench = false;
     for p in &tale.facts.places {
         let sells = p.posts.values().any(|q| q.acts == "sell");
         let square = p.sorts.iter().any(|s| {
@@ -207,11 +243,25 @@ fn is_lively(seed: u64, world: &World, play: &Play) -> BTreeSet<String> {
             tags.iter().any(|t| t.0 == "square")
         });
         assert!(!sells || square, "seed {seed}: a stall no seller finds");
+        let town = tale.facts.top(p.within.unwrap_or(0));
+        let folk = tale
+            .people
+            .iter()
+            .filter(|q| tale.facts.top(q.home) == town);
+        // A hamlet may have nobody who sits about.
+        let lives = p.within.is_some() && folk.count() > 12;
+        bench |= square && lives && p.posts.values().any(|q| q.acts == "sit");
     }
-    for c in ["talk", "sit"] {
-        assert!(clips.contains(c), "seed {seed}: nobody does {c}: {clips:?}");
-    }
-    clips
+    assert!(
+        clips.contains("talk"),
+        "seed {seed}: nobody talks: {clips:?}"
+    );
+    // Not every square has one.
+    assert!(
+        !bench || clips.contains("sit"),
+        "seed {seed}: nobody sits: {clips:?}"
+    );
+    (clips, lights)
 }
 
 /// Watches the wild for a while: everybody is on ground of one kind and height, goes without a jump, and is in the same
@@ -315,6 +365,7 @@ fn tales_fit_real_worlds() {
     let c = Arc::new(c);
     let seen = std::sync::Mutex::new((0, 0, 0, 0, 0, 0, 0, 0));
     let done = std::sync::Mutex::new(BTreeSet::new());
+    let lights = std::sync::Mutex::new(Lights::default());
     over(0..core_::trials(8), |seed| {
         let (made, facts, give) = real(seed, &c);
         assert_eq!(facts.flaws(), Vec::<String>::new(), "seed {seed}");
@@ -335,7 +386,14 @@ fn tales_fit_real_worlds() {
         let play = Play::of(&world, &c).expect("it has a tale");
         assert_eq!(play.tale().people.len(), t.people.len());
         shuts_nothing_needed(seed, &made, &play);
-        let acts = is_lively(seed, &world, &play);
+        let (acts, own) = is_lively(seed, &world, &play);
+        {
+            let mut all = lights.lock().unwrap();
+            all.whole += own.whole;
+            all.lit += own.lit;
+            all.evening += own.evening;
+            all.night += own.night;
+        }
         done.lock().unwrap().extend(acts);
         let (acted, walked) = plays_well(seed, &world, &play);
         let (clips, moved) = lives_well(seed, &world, &play, &c);
@@ -378,9 +436,23 @@ fn tales_fit_real_worlds() {
         n.7 += play.floods().count();
         n.3 += t.facts.places.iter().filter(|p| p.within.is_some()).count();
     });
+    // One small town may be up all together; the towns of the world are not.
+    let lights = lights.into_inner().unwrap();
+    println!("{lights:?}");
+    let share = lights.lit as f32 / lights.whole as f32;
+    assert!(
+        (0.4..0.95).contains(&share),
+        "too many or too few lit at 23: {lights:?}"
+    );
+    assert!(
+        lights.evening > 4.0 * lights.night,
+        "up at night: {lights:?}"
+    );
     let done = done.into_inner().unwrap();
     for clip in [
         "walk",
+        "talk",
+        "sit",
         "sleep",
         "graze",
         "alert",
