@@ -1,6 +1,7 @@
 //! Names of pieces. A key holds everything a piece's pixels depend on, and nothing else, so equal
 //! surroundings share a piece and a piece can be baked anywhere, at any time, in any order.
 
+use crate::north::North;
 use core_::{Dir8, Tri};
 
 /// Tiles after which any ground repeats. Variants hide it.
@@ -55,6 +56,7 @@ pub enum Key {
         material: u16,
         flow: Dir8,
         phase: Phase,
+        north: Option<North>,
         mask: Mask,
     },
     Wall(Wall),
@@ -83,8 +85,8 @@ pub enum Key {
 pub enum Rim {
     /// At ground: a lip above, a dark foot below.
     Ends,
-    /// Into the wall of the next tier.
-    Goes,
+    /// Into the wall of the next tier, which is of this material.
+    Goes(u16),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -98,6 +100,10 @@ pub struct Wall {
     pub phase: u8,
     /// Where the tile is across the wall's length, for its stones lie as the map does.
     pub drift: u8,
+    /// Its level, as far as its stones come back: they go on from one tier into the next.
+    pub lies: u8,
+    /// Set where a cliff that looks away from the viewer is near.
+    pub north: Option<North>,
     pub top: Rim,
     pub foot: Rim,
     /// Two bits for each of the eight edges of the tile's triangles, see [`Mitre`].
@@ -170,6 +176,12 @@ pub struct Band {
     pub ends: (u8, u8),
     /// Whether a stair or door lies past an end, so that nothing may lie loose there.
     pub quiet: (bool, bool),
+    /// Quarters of a tile it has moved up the picture, at the west and at the east side of its tile.
+    pub moved: (u8, u8),
+    /// Quarters of a tile it is longer at its ends than its edge is.
+    pub more: (i8, i8),
+    /// The level of the rock it shows, as in [`Wall`].
+    pub lies: u8,
     pub phase: Phase,
 }
 
@@ -194,7 +206,8 @@ pub enum Style {
     Wash(u16),
     /// One liquid over another.
     Shoal(u16),
-    /// The foot of a wall of rock, whose stones stand out onto the ground. `deep` tiles lie between its foot and top.
+    /// The foot of a wall of rock, whose stones stand out onto the ground. `deep` quarters of a tile lie between its foot
+    /// and top.
     Foot {
         rock: u16,
         deep: u8,
@@ -208,8 +221,10 @@ pub enum Style {
     Climb {
         over: u16,
         rock: u16,
+        /// Whether that wall is one of those drawn lower.
+        low: bool,
     },
-    /// The top of a wall of rock, `deep` tiles from its foot, whose stones stand out of the ground above. 0 deep when
+    /// The top of a wall of rock, `deep` quarters of a tile from its foot, whose stones stand out of the ground above. 0 deep when
     /// it hangs into the void.
     Brow {
         rock: u16,
@@ -246,6 +261,10 @@ impl Style {
             (Self::Grow { over: a, .. }, Self::Grow { over: b, .. })
             | (Self::Pass { over: a, .. }, Self::Pass { over: b, .. })
             | (Self::Crest { over: a, .. }, Self::Crest { over: b, .. }) => a == b,
+            // However steep the two are.
+            (Self::Foot { rock: a, .. }, Self::Foot { rock: b, .. })
+            | (Self::Brow { rock: a, .. }, Self::Brow { rock: b, .. })
+            | (Self::Climb { rock: a, .. }, Self::Climb { rock: b, .. }) => a == b,
             _ => self == other,
         }
     }
@@ -266,6 +285,7 @@ pub struct Stair {
     pub foot: bool,
     pub top: bool,
     pub phase: u8,
+    pub north: Option<North>,
     pub mask: Mask,
 }
 

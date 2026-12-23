@@ -164,6 +164,8 @@ fn walls_go_on() {
                                 units,
                                 phase,
                                 drift: 0,
+                                lies: 0,
+                                north: None,
                                 top: Rim::Ends,
                                 foot: Rim::Ends,
                                 mitre: 0,
@@ -680,7 +682,7 @@ fn areas(c: &Content) -> Vec<Area> {
         .collect()
 }
 
-/// The ground layer covers what is not void exactly once, and void at most once.
+/// The ground layer covers what is not void exactly once but under cliffs that look north, and void at most once.
 #[test]
 fn every_triangle_is_covered_once() {
     let c = content();
@@ -703,6 +705,13 @@ fn every_triangle_is_covered_once() {
                     let what = a.cell(p, t).unwrap();
                     if what.form == Form::Void {
                         assert!(count <= 1, "area {i} {}, {p:?} {t:?}: {count}", a.name);
+                    } else if matches!(what.form, Form::Wall { .. } | Form::Fall { .. }) {
+                        // A cliff that looks north leaves the ground above it free, which lies under it.
+                        assert!(
+                            (1..=2).contains(&count),
+                            "area {i} {}, {p:?} {t:?}: {count}",
+                            a.name
+                        );
                     } else {
                         assert_eq!(count, 1, "area {i} {}, {p:?} {t:?} {what:?}", a.name);
                     }
@@ -1457,5 +1466,62 @@ fn soft_edges_have_no_line() {
             crate::scraps::needs(s) >= 0.5
                 && crate::scraps::needs(s) <= crate::scraps::needs(s + 0.1)
         );
+    }
+}
+
+/// Cliffs that look north lose a quarter of their tile to the ground above, and what stands on one another loses it
+/// together: down each column of a stack there is rock from the foot to three quarters of its tiles, never ground
+/// between, and its height goes up all the way. Indoors a wall keeps its tile.
+#[test]
+fn north_cliffs_are_lower_and_whole() {
+    let c = content();
+    let m = dry(&c)[0];
+    const N: i32 = 32;
+    for (kind, kept) in [(AreaKind::Surface, 24), (AreaKind::Cave, 32)] {
+        for tiers in 1..=3 {
+            let mut set = Tileset::new(&c, N as u16);
+            let mut a = Area::new("stack", kind, 30, 30);
+            fill(&mut a, &octagon(0, 0, 30, 30, 0), cell(Form::Floor, 0, m));
+            let mut toe = octagon(2, 2, 26, 26, 5);
+            for level in 0..tiers {
+                raise(&mut a, &toe, level, m, m);
+                toe = crest(&a, &toe);
+            }
+            let laid = lay_all(&mut set, &a);
+            let mut up = vec![None; (a.w * a.h * N * N) as usize];
+            for i in &laid {
+                let Some(Key::Wall(w)) = set.key(i.piece) else {
+                    continue;
+                };
+                for (x, y) in (0..N * N).map(|k| (k % N, k / N)) {
+                    if w.mask & (1 << triangle(x, y, N) as u8) == 0 {
+                        continue;
+                    }
+                    let (tier, high) = match w.north.and_then(|n| n.meet(x, y, N)) {
+                        Some(k) if k.open => continue,
+                        Some(k) => (k.tier, k.up),
+                        None => (
+                            0,
+                            set.stock.wall_place(w, x, y)[1] / N as f32 / f32::from(w.depth),
+                        ),
+                    };
+                    let level = i.level + i8::from(w.foot != Rim::Ends) + tier;
+                    up[((i.y + y) * a.w * N + i.x + x) as usize] = Some(f32::from(level) + high);
+                }
+            }
+            // Straight and slanting parts of the north side, clear of the corners to the east and west.
+            for x in 6 * N..24 * N {
+                let column: Vec<f32> = (0..15 * N)
+                    .filter_map(|y| up[(y * a.w * N + x) as usize])
+                    .collect();
+                let most = kept * i32::from(tiers);
+                assert!(
+                    (column.len() as i32 - most).abs() <= 1,
+                    "{} pixels of rock, not {most}, at {x} of {tiers} tiers",
+                    column.len()
+                );
+                assert!(column.is_sorted(), "{column:?}");
+            }
+        }
     }
 }
