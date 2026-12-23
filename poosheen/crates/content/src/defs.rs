@@ -189,22 +189,24 @@ pub struct Material {
 #[serde(deny_unknown_fields)]
 pub struct Cover {
     pub form: CoverForm,
-    /// How wide a piece is, how much of its length is seen, and how thick it is.
+    /// How wide a piece is, how much of its length is seen, and how thick it is. Where that leaves too few pixels to
+    /// tell its shape, as on slopes seen from the side, pieces are laid larger.
     pub w: f32,
     pub h: f32,
     pub thick: f32,
-    /// How crookedly they lie, 0 to 1.
+    /// How many are chipped or narrow, 0 to 1. More than 0.3 are not laid in any order.
     #[serde(default)]
     pub uneven: f32,
 }
 
-#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CoverForm {
     /// Flat with a round end.
     Round,
     Square,
     /// Half a pipe.
     Barrel,
+    /// Bundles, cut to different lengths.
     Straw,
     /// No pieces: moss, grass or snow in soft lumps.
     Turf,

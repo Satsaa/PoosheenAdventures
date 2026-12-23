@@ -398,7 +398,9 @@ scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is 
   plots, squares, uses and dressings of its own (`dress`) to the kind of settlement it is drawn for, and its tags become
   words of the town, which dressings, `households` and `themes` can ask for.
 - **A way to build** is a file in `shells`. Roofs have a line (`lines`: `Straight`, `Broken`, `Hat`, `Round`), may `sag`, have
-  `dormers` and `patches`; walls have `climbers`. A shell with `plans` of its own gets those footprints whatever it is for.
+  `dormers` and `patches`; walls have `climbers`. What lies on a roof is the `cover` of its material: tiles, shakes, bundles.
+  Each piece and each cap is a solid model that the baker of `art` draws for the slope it lies on (`tiles/shell/piece.rs`),
+  laid one by one at whole pixels, so all are alike and clean (`cover.rs`). Slopes seen from the side get larger ones. A shell with `plans` of its own gets those footprints whatever it is for.
 - **Who lives in a home** is a file in `households`: what they have, by what a room serves, and how much of it lies about
   (`mess`). It is drawn by the use of the house, its town and the country.
 - **A set piece** is a file in `setpieces`: a drawing of things that belong together, for rooms that serve certain words. It is

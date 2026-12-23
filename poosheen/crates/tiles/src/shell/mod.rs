@@ -12,6 +12,7 @@ mod cover;
 mod dormer;
 mod form;
 mod look;
+mod piece;
 mod ruin;
 mod top;
 
@@ -24,6 +25,7 @@ use content::{Ref, RoofForm, RoofLine, Shell};
 use core_::{Building, Point};
 use form::{Block, S, blocks};
 use look::Choice;
+pub use piece::Pieces;
 use ruin::Left;
 use std::sync::OnceLock;
 
@@ -32,9 +34,12 @@ pub struct Plan {
     pub building: Building,
     /// What all strips need to know of the whole.
     whole: OnceLock<(Vec<Block>, Left)>,
-    /// What is seen in each strip.
-    parts: Vec<OnceLock<Vec<Option<Hit>>>>,
+    /// What is seen in each strip, and what lies on its roofs.
+    parts: Vec<OnceLock<Strip>>,
 }
+
+/// What is seen at each pixel of a strip and one more to each side, and what lies on its roofs there, if it has any.
+type Strip = (Vec<Option<Hit>>, Vec<Option<cover::Laid>>);
 
 impl Plan {
     /// Tiles across a strip.
@@ -81,8 +86,12 @@ impl Plan {
         let mut house = House::new(stock, &self.building, blocks.clone());
         house.left = Some(left);
         let frame = Frame::of(&house, i32::from(part));
-        let hits = hits.get_or_init(|| raster(&house, &frame));
-        (row < self.building.h).then(|| paint(stock, &house, hits, &frame, i32::from(row)))
+        let (hits, laid) = hits.get_or_init(|| {
+            let hits = raster(&house, &frame);
+            let laid = house.clad(stock, &hits, &frame);
+            (hits, laid)
+        });
+        (row < self.building.h).then(|| paint(stock, &house, hits, laid, &frame, i32::from(row)))
     }
 }
 
@@ -288,6 +297,8 @@ struct House<'a> {
     /// Share of its height the ridge has sunk in the middle.
     sag: f32,
     line: RoofLine,
+    /// Half the width of the caps on its ridges, of the main roof and of towers. 0 for none.
+    caps: [f32; 2],
     /// For a ruin, what is left of its roofs.
     left: Option<&'a Left>,
 }
@@ -344,8 +355,11 @@ impl<'a> House<'a> {
             first: None,
             line: Self::line(shell, b),
             sag: shell.roof.sag * 1.4 * unit(hash(b.seed as i32, 11, 0x40b5e), 0),
+            caps: [0.0; 2],
             left: None,
         };
+        house.caps = [house.choice.roof, house.choice.tower()]
+            .map(|m| cover::cap_half(&cover::cover_of(stock.material(m)), px));
         house.chimney = house.place_chimney();
         house.awning = house.place_awning();
         house.walk_wide = house.place_walk();
@@ -446,17 +460,23 @@ impl<'a> House<'a> {
         if matches!(k.roof, RoofForm::Flat { .. }) {
             return 0.0;
         }
+        self.risen(k, k.slope(x, y).1) * (1.0 - self.sunk(k, x, y))
+    }
+
+    /// How high a roof has risen so far inward from its walls, had it never sunk.
+    fn risen(&self, k: &Block, d: f32) -> f32 {
         // Towers are narrow, so theirs are steep.
         if k.tower {
-            return k.slope(x, y).1 * 1.3;
+            return d * 1.3;
         }
-        let d = k.slope(x, y).1;
-        let high = self.line.at(d / k.reach).0 * k.reach * self.shell.roof.pitch;
-        high * (1.0 - self.sunk(k, x, y))
+        self.line.at(d / k.reach).0 * k.reach * self.shell.roof.pitch
     }
 
     /// The share of its height a roof has lost at a point, for having stood so long.
     fn sunk(&self, k: &Block, x: f32, y: f32) -> f32 {
+        if k.tower {
+            return 0.0;
+        }
         let u = k.along(x, y);
         self.sag * 4.0 * u * (1.0 - u)
     }
@@ -568,7 +588,7 @@ impl<'a> House<'a> {
                     kind: Kind::Roof,
                     block: over as u8,
                     low: (height - thick).round() as i32,
-                    high: height.round() as i32,
+                    high: (height + self.capped(k, fx, fy)).round() as i32,
                 }),
                 _ => {
                     // Rafters stay a while longer than what lay on them.
@@ -639,7 +659,12 @@ fn raster(house: &House, frame: &Frame) -> Vec<Option<Hit>> {
                     .map(|o| o.high)
                     .max();
                 // Matter that goes on toward the viewer hides all of this but its top.
-                let low = s.low.max(ahead.map_or(i32::MIN, |a| a - 1));
+                // A roof is closed however steep it is and however thin.
+                let low = match ahead {
+                    Some(a) if s.kind == Kind::Roof => a - 1,
+                    Some(a) => s.low.max(a - 1),
+                    None => s.low,
+                };
                 for z in (low + 1..=s.high).rev() {
                     let row = y - z - frame.y0;
                     if !(0..frame.h).contains(&row) {
@@ -678,7 +703,14 @@ fn row_of(house: &House, hit: &Hit) -> i32 {
 }
 
 /// Paints those pixels of a strip that stand on one row of tiles.
-fn paint(stock: &Stock, house: &House, hits: &[Option<Hit>], f: &Frame, row: i32) -> Bitmap {
+fn paint(
+    stock: &Stock,
+    house: &House,
+    hits: &[Option<Hit>],
+    laid: &[Option<cover::Laid>],
+    f: &Frame,
+    row: i32,
+) -> Bitmap {
     let mut out = Bitmap::new(f.w as u16, f.h as u16, Point::new(-f.x0, -f.y0));
     let at = |x: i32, y: i32| {
         if y < 0 || y >= f.h {
@@ -700,7 +732,13 @@ fn paint(stock: &Stock, house: &House, hits: &[Option<Hit>], f: &Frame, row: i32
                     && hit.y - o.y > 4
                     && hit.kind != Kind::Floor
             });
-            let (mut ink, face, material) = house.look(stock, &hit);
+            let (mut ink, face, material) = {
+                let laid = laid
+                    .get((y * (f.w + 2) + x + 1) as usize)
+                    .copied()
+                    .flatten();
+                house.look(stock, &hit, laid)
+            };
             out.texels[(y * f.w + x) as usize] = if outer && hit.kind != Kind::Floor {
                 line(ink.ramp, &face)
             } else {

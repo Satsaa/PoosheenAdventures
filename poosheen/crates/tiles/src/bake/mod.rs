@@ -33,6 +33,8 @@ pub struct Stock {
     pub shells: Vec<Shell>,
     /// Buildings laid so far, each sort once.
     pub plans: Vec<Plan>,
+    /// Tiles and the like that lie on their roofs.
+    pub pieces: crate::shell::Pieces,
 }
 
 /// A baked piece: a picture for each frame, all of one size and pivot.

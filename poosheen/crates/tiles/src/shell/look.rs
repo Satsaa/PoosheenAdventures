@@ -1,12 +1,12 @@
 //! What a building's surfaces show: courses, beams, windows, doors, shingles.
 
-use super::cover::cover_of;
-use super::form::{S, SE, SIDES, SW};
+use super::cover::Laid;
+use super::form::{Block, S, SE, SIDES, SW};
 use super::{Hit, House, Kind, Pane, WindowLight, index, pick};
 use crate::bake::{FLAT, Frame, Stock, facing};
 use crate::noise::{hash, noise, unit};
 use crate::paint::{Ink, MIDDLE, Spot, look};
-use content::{CoverForm, Head, RoofForm, Shell};
+use content::{Head, RoofForm, Shell};
 use core_::{Building, Dir8, Point};
 
 /// What a family and a building chose where their shell leaves a choice.
@@ -26,6 +26,10 @@ pub struct Choice {
 }
 
 impl Choice {
+    pub const fn tower(&self) -> u16 {
+        self.tower
+    }
+
     #[cfg(test)]
     pub const fn walls(&self) -> (u16, u16) {
         (self.walls, self.upper)
@@ -137,12 +141,12 @@ impl From<&Hit> for At {
 }
 
 impl House<'_> {
-    /// The ink at a hit, how the surface lies, and the material it counts as.
-    pub fn look(&self, stock: &Stock, h: &Hit) -> (Ink, Frame, u16) {
+    /// The ink at a hit, how the surface lies, and the material it counts as. `laid` is what lies on a roof there.
+    pub fn look(&self, stock: &Stock, h: &Hit, laid: Option<Laid>) -> (Ink, Frame, u16) {
         let h = &At::from(h);
         match h.kind {
             Kind::Wall => self.wall(stock, h),
-            Kind::Roof => self.shingles(stock, h),
+            Kind::Roof => self.shingles(stock, h, laid),
             Kind::Parapet => self.parapet(stock, h),
             Kind::Chimney => self.stack(stock, h),
             Kind::Awning => {
@@ -188,7 +192,7 @@ impl House<'_> {
             }
             Kind::Thing => self.thing(stock, h),
             Kind::Dormer => self.dormer_wall(stock, h),
-            Kind::Hood => self.hood(stock, h),
+            Kind::Hood => self.hood(stock, h, laid),
             Kind::Rafter => (
                 plain(self.beam(), MIDDLE - if h.under > 0 { 2.0 } else { 0.0 }),
                 FLAT,
@@ -808,7 +812,7 @@ impl House<'_> {
         hook.then(|| plain(self.beam(), 0.0))
     }
 
-    fn shingles(&self, stock: &Stock, h: &At) -> (Ink, Frame, u16) {
+    fn shingles(&self, stock: &Stock, h: &At, laid: Option<Laid>) -> (Ink, Frame, u16) {
         let p = self.px;
         let k = &self.blocks[h.block as usize];
         let (fx, fy) = (h.x as f32 + 0.5, h.y as f32 + 0.5);
@@ -855,7 +859,8 @@ impl House<'_> {
         };
         let board = (p * 0.09).round();
         // Boards along the upright ends, and the edge of the eaves.
-        if verge < board - self.over && ridge > 0.5 {
+        let capped = laid.is_some_and(|l| l.cap);
+        if verge < board - self.over && ridge > 0.5 && !capped {
             let a = verge + self.over;
             let step = if a < 1.0 { MIDDLE - 1.0 } else { MIDDLE + 1.0 };
             return (plain(self.choice.trim, step), frame, material);
@@ -872,9 +877,16 @@ impl House<'_> {
                 material,
             );
         }
-        let Some((mut ink, frame, material)) = self.covered(stock, h, material) else {
-            return (plain(m.ramp.index, MIDDLE - 1.0), frame, material);
-        };
+        let grown = self.grown(stock, h, material).filter(|_| !capped);
+        let (mut ink, frame, material) = grown.unwrap_or_else(|| match laid {
+            Some(l) => {
+                let (ink, frame) = l.seen();
+                let ramp = stock.material(l.material).ramp.index;
+                (Ink { ramp, ..ink }, frame, l.material)
+            }
+            // Between the pieces, or where a slope shows too little for any.
+            None => (plain(m.ramp.index, MIDDLE - 2.0), frame, material),
+        });
         // A gutter where two roofs meet.
         if self.valley(h.block as usize, fx, fy) {
             ink.step = 0.0;
@@ -887,31 +899,6 @@ impl House<'_> {
             ink.step = 0.0;
         }
         (ink, frame, material)
-    }
-
-    /// What a piece of the roof was mended with, by whole pieces, or what grows there, which knows nothing of them.
-    pub fn mended(
-        &self,
-        stock: &Stock,
-        course: f32,
-        piece: f32,
-        c: &content::Cover,
-    ) -> Option<u16> {
-        let v = course.floor();
-        let u = (piece + 0.5 * v.rem_euclid(2.0)).floor();
-        let mut dice = 0x3e4d;
-        self.shell.roof.patches.iter().find_map(|(m, share)| {
-            dice += 1;
-            if cover_of(stock.material(m.index)).form == CoverForm::Turf {
-                let at = |size, dice| noise(piece * c.w, course * c.h, size, [64.0; 2], dice);
-                let n = at(0.8, self.b.seed ^ dice) + 0.3 * at(0.12, self.b.seed ^ dice ^ 0x55);
-                return (n > 1.0 - 0.9 * share).then_some(m.index);
-            }
-            let n = noise(u * c.w, v * c.h, 0.7, [64.0; 2], self.b.seed ^ dice);
-            // Single ones come off at its edge.
-            let frayed = 0.24 * unit(hash(u as i32, v as i32, self.b.seed ^ dice), 1);
-            (n + frayed > 1.03 - share).then_some(m.index)
-        })
     }
 
     /// Leaves on a wall: thick at the ground, thinner the higher they got.
@@ -949,16 +936,20 @@ impl House<'_> {
         Some(plain(green, step))
     }
 
-    /// Whether another block's roof comes to the same height here.
+    /// Whether another block's roof comes to the same height here and is the higher one beside it.
     fn valley(&self, own: usize, x: f32, y: f32) -> bool {
         let k = &self.blocks[own];
-        let height = self.rise(k, x, y);
+        let higher =
+            |o: &Block, x: f32, y: f32| o.walls + self.rise(o, x, y) - k.walls - self.rise(k, x, y);
         self.blocks.iter().enumerate().any(|(i, o)| {
             i != own
                 && o.tower == k.tower
                 && o.nearest(x, y).1 > -self.over
-                && (self.rise(o, x, y) - height).abs() < 1.0
+                && higher(o, x, y).abs() < 1.0
                 && o.slope(x, y).0 != k.slope(x, y).0
+                && [(3.0, 0.0), (-3.0, 0.0), (0.0, 3.0), (0.0, -3.0)]
+                    .iter()
+                    .any(|(dx, dy)| higher(o, x + dx, y + dy) > 1.0)
         })
     }
 
