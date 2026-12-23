@@ -1,3 +1,4 @@
+import { workers } from "./hire.js";
 import init, { start, act, state, places, world } from "./view.js";
 import { settings } from "./settings.js";
 
@@ -315,51 +316,6 @@ const failed = (why) => {
 };
 // A lost graphics card ends the program; the page must not just stand still then.
 addEventListener("error", () => failed("The picture stopped. Load the page again to go on."));
-
-// How workers are to be had: from their own files, or, in a frame that counts as nobody's, from a copy of them. Where
-// neither works there is no answer, and the page does everything by itself.
-async function workers(compiled) {
-  const files = ["worker.js", "bake.js", "keep.js", "book-worker.js"];
-  const own = (name) => new Worker(new URL(name, import.meta.url), { type: "module" });
-  const text = async (name) => (await fetch(new URL(name, import.meta.url))).text();
-  const copies = async () => {
-    const program = await text("view.js");
-    const urls = {};
-    for (const f of files) {
-      const code = (await text(f)).replace(/^import .*$/m, "");
-      urls[f] = URL.createObjectURL(new Blob([program, "\n", code], { type: "text/javascript" }));
-    }
-    return (name) => new Worker(urls[name], { type: "module" });
-  };
-  const works = (hire) => new Promise((done) => {
-    const w = hire(files[0]);
-    const late = setTimeout(() => end(false), 5000);
-    const end = (yes) => {
-      clearTimeout(late);
-      w.onmessage = w.onerror = null;
-      if (!yes) w.terminate();
-      done(yes ? w : null);
-    };
-    w.onmessage = () => end(true);
-    w.onerror = (e) => { e.preventDefault(); end(false); };
-  });
-  for (const way of [async () => own, copies]) {
-    try {
-      const hire = await way();
-      let first = await works(hire);
-      if (!first) continue;
-      // The one that was tried makes the first world, and gets ready for it meanwhile.
-      first.postMessage(await compiled);
-      return (name) => {
-        const w = name === files[0] && first ? first : hire(name);
-        if (w === first) first = null;
-        return w;
-      };
-    } catch {
-      // Not this way.
-    }
-  }
-}
 
 try {
   // Compiled once, for the page and its workers.

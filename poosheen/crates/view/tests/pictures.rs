@@ -177,18 +177,25 @@ fn pictures_made_away_are_the_same() {
             let studio = away.studio().expect("a world").clone();
             let left = studio.orders.expect("someone else");
             let mut any = false;
-            while let Some(id) = left.take(1).pop() {
-                let recipe = studio.art.recipe(id).expect("a recipe");
-                let name = kept::picture(32, &recipe);
-                let bytes = kept::put_strip(&oven.bake(32, &recipe));
-                store.put(name, &bytes, kept::STEP);
-                left.done(id, kept::get_strip(&bytes).expect("a picture"));
-                // Pictures of one name are one.
-                let known = names
-                    .entry(name)
-                    .or_insert_with(|| (recipe.clone(), bytes.clone()));
-                assert!(*known == (recipe, bytes), "{id:?}");
-                (any, made) = (true, made + 1);
+            // Those of a kin come together, so there may be several.
+            loop {
+                let ids = left.take(1);
+                if ids.is_empty() {
+                    break;
+                }
+                for id in ids {
+                    let recipe = studio.art.recipe(id).expect("a recipe");
+                    let name = kept::picture(32, &recipe);
+                    let bytes = kept::put_strip(&oven.bake(32, &recipe));
+                    store.put(name, &bytes, kept::STEP);
+                    left.done(id, kept::get_strip(&bytes).expect("a picture"));
+                    // Pictures of one name are one.
+                    let known = names
+                        .entry(name)
+                        .or_insert_with(|| (recipe.clone(), bytes.clone()));
+                    assert!(*known == (recipe, bytes), "{id:?}");
+                    (any, made) = (true, made + 1);
+                }
             }
             if !any {
                 break;

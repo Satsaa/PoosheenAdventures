@@ -4,7 +4,7 @@
 use crate::wire::{self, Tag, hands};
 use js_sys::{Array, Reflect, Uint8Array};
 use pa_view::{Art, Fetch, Orders, StripId, Viewer, kept};
-use std::cell::{Ref, RefCell};
+use std::cell::{Cell, Ref, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -21,6 +21,8 @@ const AHEAD: usize = 2;
 /// Milliseconds of a frame that may go into unpacking, and while the picture is covered anyway.
 const PATIENCE: f64 = 3.0;
 const COVERED: f64 = 12.0;
+/// Where frames are slow anyway a fifth of each may go there, but no more than this.
+const LONGEST: f64 = 50.0;
 
 /// Begins a worker by the name of its file, where the page may have any.
 pub fn hire(how: Option<&js_sys::Function>, file: &str) -> Option<Worker> {
@@ -180,6 +182,8 @@ impl Crew {
 
 pub struct Workers {
     crew: Rc<RefCell<Crew>>,
+    /// When the last frame began.
+    began: Cell<Option<Instant>>,
     /// Must live as long as they do.
     _ears: Vec<(Heard, Broke)>,
 }
@@ -270,7 +274,11 @@ impl Workers {
             crew.borrow_mut().makers.push(hand);
             ears.push((hears, breaks));
         }
-        Self { crew, _ears: ears }
+        Self {
+            crew,
+            began: Cell::new(None),
+            _ears: ears,
+        }
     }
 
     fn crew(&self) -> Ref<'_, Crew> {
@@ -301,8 +309,11 @@ impl Workers {
                 names: HashMap::new(),
             });
         }
-        let patience = if v.covered { COVERED } else { PATIENCE };
         let started = Instant::now();
+        let gap = self.began.replace(Some(started));
+        let gap = gap.map_or(0.0, |b| (started - b).as_secs_f64() * 1e3);
+        let least = if v.covered { COVERED } else { PATIENCE };
+        let patience = least.max((gap / 5.0).min(LONGEST));
         while started.elapsed().as_secs_f64() * 1e3 < patience
             && let Some((bytes, fresh)) = c.heard.pop_front()
         {

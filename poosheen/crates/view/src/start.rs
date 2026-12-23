@@ -78,12 +78,18 @@ pub fn measure(
     timed("making its pictures, by one thread", || {
         loop {
             let before = made.len();
-            while let Some(id) = orders.take(1).pop() {
-                let started = Instant::now();
-                let picture = art.strip(id);
-                let took = started.elapsed();
-                made.push((took, id, drawings(&picture)));
-                orders.done(id, picture);
+            loop {
+                let ids = orders.take(1);
+                if ids.is_empty() {
+                    break;
+                }
+                for id in ids {
+                    let started = Instant::now();
+                    let picture = art.strip(id);
+                    let took = started.elapsed();
+                    made.push((took, id, drawings(&picture)));
+                    orders.done(id, picture);
+                }
             }
             // What is there may show what else is needed.
             let left = draw().map_or(0, |s| s.waiting);
