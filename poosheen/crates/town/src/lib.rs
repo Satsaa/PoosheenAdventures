@@ -28,7 +28,7 @@ mod work;
 pub use ground::{NOBODYS, Over, Strip};
 pub use shapes::hidden;
 
-use content::settle::{Road as Making, Settlement, Use};
+use content::settle::{Character, Road as Making, Settlement, Use};
 use content::{Content, Ref};
 use core_::{Building, Placed, Point, Rng};
 use land::Land;
@@ -123,6 +123,8 @@ pub struct Lot {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Town {
     pub site: Site,
+    /// What sets it apart.
+    pub character: Option<Ref<Character>>,
     pub houses: Vec<House>,
     pub folk: Vec<Folk>,
     pub lots: Vec<Lot>,

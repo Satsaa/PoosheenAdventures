@@ -1,0 +1,5 @@
+(slot: "bundle", fit: (never: ["yarn"]), sketch: (skins: [("under", (like: "lining", grain: Weave(0.05)))], parts: [
+    (skin: "cloth", shape: Box((0.23, 0.16, 0.055), 0.05), at: (0, 0, 0.055)),
+    (skin: "under", shape: Box((0.22, 0.155, 0.05), 0.045), at: (0.01, 0, 0.155)),
+    (skin: "cloth", shape: Box((0.21, 0.15, 0.05), 0.045), at: (-0.01, 0, 0.25)),
+], marks: [(skin: "string", shape: Box((0.018, 1, 1), 0), at: (0.05, 0, 0))]))

@@ -1,0 +1,14 @@
+(
+    name: "Painted wall",
+    about: "Somebody was here first, and drew who came second.",
+    only: ["natural"],
+    at: [(at: "sand", weight: 2), (at: "ice", weight: 0.4), (at: "mine", weight: 0)],
+    weight: 0.4,
+    by: [(Wall, 1)],
+    things: [
+        (what: Things([("cave-painting", 1)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("cold-fire", 1), ("wax-candles", 0.4)]), many: (0, 1), far: (2, 3)),
+        (what: Things([("gravel", 1), ("bones", 1)]), many: (0, 2), far: (1, 2)),
+    ],
+    once: true,
+)

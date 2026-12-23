@@ -6,28 +6,38 @@
 //!
 //! A new *kind* of entry is a struct with [`Kind`] and one line in [`kinds!`].
 
+mod cluster;
+mod craft;
 pub mod creature;
 mod defs;
 pub mod formula;
+pub mod habit;
 mod inside;
+pub mod item;
+pub mod kin;
 pub mod model;
 pub mod mood;
 mod outdoors;
 pub mod settle;
 pub mod tale;
+mod words;
 
+pub use cluster::*;
+pub use craft::reach;
 pub use defs::*;
 pub use inside::*;
+pub use item::{Craft, Make, Piece, Stuff, Trait};
 pub use model::Model;
 pub use mood::{Mood, Particle};
 pub use outdoors::*;
+pub use words::Words;
 
 use serde::{Deserialize, Deserializer, de::DeserializeOwned, de::Error as _};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::marker::PhantomData;
-use std::ops::Index;
+use std::ops::{Index, IndexMut};
 use std::path::Path;
 
 include!(concat!(env!("OUT_DIR"), "/files.rs"));
@@ -236,6 +246,14 @@ impl<T> Set<T> {
         &self.names[r.index as usize]
     }
 
+    /// Adds what was made from the files rather than read. Its name comes after all there are.
+    fn push(&mut self, name: String, entry: T) -> Ref<T> {
+        debug_assert!(self.names.last().is_none_or(|n| *n < name));
+        self.names.push(name);
+        self.entries.push(entry);
+        Ref::new(self.names.len() as u16 - 1)
+    }
+
     pub const fn len(&self) -> usize {
         self.entries.len()
     }
@@ -249,6 +267,12 @@ impl<T> Index<Ref<T>> for Set<T> {
     type Output = T;
     fn index(&self, r: Ref<T>) -> &T {
         &self.entries[r.index as usize]
+    }
+}
+
+impl<T> IndexMut<Ref<T>> for Set<T> {
+    fn index_mut(&mut self, r: Ref<T>) -> &mut T {
+        &mut self.entries[r.index as usize]
     }
 }
 
@@ -334,7 +358,7 @@ macro_rules! kinds {
                 }
                 reading.names.values_mut().for_each(|n| n.sort_unstable());
                 READING.set(reading);
-                let content = Self { $($field: read::<$kind>(files, &mut problems)),* };
+                let mut content = Self { $($field: read::<$kind>(files, &mut problems)),* };
                 let reading = READING.take();
                 for (word, file) in &reading.wanted {
                     if !reading.offered.contains(word) {
@@ -352,6 +376,9 @@ macro_rules! kinds {
                             format!("{}/{name}.ron: {p}", <$kind as Kind>::FOLDER)
                         }));
                     })*
+                }
+                if problems.is_empty() {
+                    content.craft(&mut problems);
                 }
                 // A failed entry shifts the numbers after it, so a set with problems is never handed out.
                 if problems.is_empty() { Ok(content) } else { Err(problems) }
@@ -383,6 +410,7 @@ kinds! {
     kits: creature::Kit,
     breeds: creature::Breed,
     showdowns: creature::Showdown,
+    habits: habit::Habit,
     particles: Particle,
     moods: Mood,
     rules: Rule,
@@ -398,7 +426,10 @@ kinds! {
     places: Place,
     themes: Theme,
     rooms: Purpose,
+    clusters: Cluster,
     ideas: Idea,
+    households: Household,
+    setpieces: Setpiece,
     crossings: Crossing,
     fronts: Front,
     growths: Growth,
@@ -407,8 +438,13 @@ kinds! {
     plots: settle::Plot,
     uses: settle::Use,
     settlements: settle::Settlement,
+    characters: settle::Character,
     dressings: settle::Dressing,
     twists: Twist,
+    crafts: Craft,
+    pieces: Piece,
+    stuffs: Stuff,
+    traits: Trait,
 }
 
 impl Content {

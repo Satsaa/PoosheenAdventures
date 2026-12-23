@@ -2,7 +2,7 @@
     name: "Bed",
     about: "Warm on one side.",
     tags: ["furniture"],
-    models: [("bed", 1)],
+    models: [("bed", 2), ("bed-red", 2), ("bed-moss", 1.5), ("bed-straw", 1.5), ("bed-plum", 1), ("bed-mint", 2)],
     size: (1, 2),
     solid: true,
 )

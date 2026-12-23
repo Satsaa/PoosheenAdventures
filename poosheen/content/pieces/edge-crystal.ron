@@ -1,0 +1,8 @@
+(slot: "edge", fit: (weight: 0.5, only: ["frost", "star", "storm", "ghost"], suits: [("frost", 6)], never: ["knife"]), sketch: (
+    skins: [("shard", (like: "magic", glow: 0.55, shine: 0.9, polish: 0.5, grain: Facets(0.1)))],
+    parts: [
+        (skin: "shard", shape: Blade(half: "wide * 1.15", length: "long", thick: 0.03, bend: 0)),
+        (skin: "shard", shape: Blade(half: "wide * 0.6", length: "long * 0.42", thick: 0.03, bend: 0), at: (0.035, 0.01, 0), turn: (0, 20, 0)),
+        (skin: "shard", shape: Blade(half: "wide * 0.5", length: "long * 0.3", thick: 0.03, bend: 0), at: (-0.035, 0.01, 0), turn: (0, -26, 0)),
+    ],
+))

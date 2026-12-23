@@ -1,0 +1,12 @@
+(
+    name: "At home",
+    about: "Warm wood and the light of a fire that is never quite out. By day some of the day gets in, by night it does not.",
+    over: Within,
+    keys: [
+        (at: 1,  sun: 0xffc890, sun_power: 0.12, from: 150, up: 58, sky: 0xc88cb0, sky_power: 0.42, rim: 0xffd8a0, rim_power: 0, shift: 0, lamps: 1.35, haze: 0.8, soak: 0.12, own: 0.12, deep: 0.45),
+        (at: 9,  sun: 0xffe0b0, sun_power: 0.3,  from: 150, up: 58, sky: 0xe8b8b0, sky_power: 0.52, rim: 0xffd8a0, rim_power: 0, shift: 0, lamps: 1.15, haze: 0.6, soak: 0.08, own: 0.1,  deep: 0.35),
+        (at: 16, sun: 0xffd8a0, sun_power: 0.3,  from: 150, up: 58, sky: 0xe8b0a8, sky_power: 0.52, rim: 0xffd8a0, rim_power: 0, shift: 0, lamps: 1.2,  haze: 0.6, soak: 0.08, own: 0.1,  deep: 0.35),
+        (at: 20, sun: 0xffc890, sun_power: 0.14, from: 150, up: 58, sky: 0xd090b0, sky_power: 0.44, rim: 0xffd8a0, rim_power: 0, shift: 0, lamps: 1.35, haze: 0.8, soak: 0.12, own: 0.12, deep: 0.45),
+    ],
+    brings: [("hearth-motes", 1)],
+)

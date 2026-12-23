@@ -9,5 +9,6 @@
     senses: (sight: 5, angle: 300, hearing: 4),
     weakness: (about: "It would not hurt anybody."),
     group: (1, 4),
+    range: 6,
     attacks: (0, 0),
 )

@@ -1,0 +1,1 @@
+(plays: ["stone"], fit: (suits: [("sun", 5)], weight: 0.5), skin: (ramp: "sunstone", shine: 0.1, grain: Rock(0.13)))

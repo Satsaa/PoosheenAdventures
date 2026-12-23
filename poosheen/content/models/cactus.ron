@@ -1,32 +1,45 @@
-// A cactus in flower.
+// A cactus: a post, a candlestick, or a heap of barrels. Some are in flower.
 (
     front: 0.6,
+    kinds: 10,
+    dials: [("tall", (0.45, 1.35)), ("thick", (0.8, 1.2)), ("arms", (0, 3.4))],
+    lets: [
+        ("round_", "lot(0, 1) < 0.3"),
+        ("r", "0.14 * thick * (0.75 + 0.3 * tall)"),
+        ("h", "0.78 * tall"),
+        ("dir", "if(lot(0, 2) < 0.5, -1, 1)"),
+        ("n", "if(round_, 0, round(arms * (tall > 0.7)))"),
+        ("balls", "if(round_, 2 + floor(lot(0, 3) * 3), 0)"),
+    ],
     skins: [
         (ramp: "cactus", grain: Some(Planks(0.1))),
         (ramp: "rose"),
         (ramp: "petal-yellow"),
+        (ramp: "ash-white"),
     ],
+    dyes: [(1, ["rose", "petal-yellow", "petal-red", "ash-white"])],
     bones: [
-        (name: "left", at: (-0.14, 0, 0.42)),
-        (name: "right", at: (0.14, 0, 0.56)),
-        (name: "flower", at: (0, 0.02, 0.98)),
+        (name: "arm{i}", times: "n", at: ("dir * (i % 2 * 2 - 1) * r * 0.85", 0, "h * roll(0.36, 0.72, 4)")),
+        (name: "flower", at: (0, 0.02, "if(round_, 0.42 * thick, h + 0.12 + r)")),
     ],
     parts: [
-        (skin: 0, shape: Limb(to: (0, 0, 0.7), from_r: 0.16, to_r: 0.14), at: (0, 0, 0.12)),
-        (bone: "left", skin: 0, shape: Limb(to: (-0.17, 0, 0.02), from_r: 0.08, to_r: 0.08), join: Soft(0.03)),
-        (bone: "left", skin: 0, shape: Limb(to: (0, 0, 0.24), from_r: 0.08, to_r: 0.075), at: (-0.17, 0, 0.02), join: Soft(0.03)),
-        (bone: "right", skin: 0, shape: Limb(to: (0.15, 0, 0.02), from_r: 0.07, to_r: 0.07), join: Soft(0.03)),
-        (bone: "right", skin: 0, shape: Limb(to: (0, 0, 0.18), from_r: 0.07, to_r: 0.065), at: (0.15, 0, 0.02), join: Soft(0.03)),
-        (bone: "flower", skin: 1, shape: Egg((0.05, 0.05, 0.075)), at: (-0.055, 0, 0.02), turn: (0, -33, 0)),
-        (bone: "flower", skin: 1, shape: Egg((0.05, 0.05, 0.075)), at: (0.055, 0, 0.02), turn: (0, 33, 0)),
-        (bone: "flower", skin: 1, shape: Egg((0.05, 0.05, 0.075)), at: (0, 0, 0.02), turn: (0, 0, 0)),
-        (bone: "flower", skin: 2, shape: Ball(0.03), at: (0, 0.05, 0.05)),
+        (skin: 0, when: "1 - round_", shape: Limb(to: ("0.05 * dir", 0, "h"), from_r: "r * 1.1", to_r: "r * 0.92"), at: (0, 0, 0.12)),
+        (bone: "arm{i}", times: "n", skin: 0, shape: Limb(to: ("dir * (i % 2 * 2 - 1) * roll(0.13, 0.2, 5)", 0, 0.02), from_r: "r * 0.55", to_r: "r * 0.55"), join: Soft(0.03)),
+        (bone: "arm{i}", times: "n", skin: 0, shape: Limb(to: (0, 0, "tall * roll(0.12, 0.36, 6)"), from_r: "r * 0.55", to_r: "r * 0.5"), at: ("dir * (i % 2 * 2 - 1) * roll(0.13, 0.2, 5)", 0, 0.02), join: Soft(0.03)),
+        // The sort that sits.
+        (skin: 0, times: "balls", shape: Egg(("thick * if(i > 1, roll(0.1, 0.18, 7), 0.24)", "thick * if(i > 1, 0.14, 0.22)", "thick * if(i > 1, roll(0.1, 0.17, 8), 0.22)")), at: ("if(i > 1, (i % 2 * 2 - 1) * roll(0.2, 0.32, 9), 0)", "if(i > 1, 0.14, 0)", "thick * if(i > 1, 0.11, 0.2)")),
+        (bone: "flower", when: "lot(0, 10) < 0.55", skin: 1, shape: Egg((0.05, 0.05, 0.075)), at: (0.055, 0, 0.0), turn: (0, 33, 0), mirror: true),
+        (bone: "flower", when: "lot(0, 10) < 0.55", skin: 1, shape: Egg((0.05, 0.05, 0.075)), at: (0, 0, 0.0)),
+        (bone: "flower", when: "lot(0, 10) < 0.55", skin: 2, shape: Ball(0.03), at: (0, 0.05, 0.03)),
+        // Thorns, a lighter speck here and there.
+        (bone: "flower", when: "lot(0, 10) > 0.55", skin: 3, shape: Limb(to: (0, 0, 0.06), from_r: 0.016, to_r: 0.008), at: ("0.05 * dir", 0, -0.02)),
+    ],
+    marks: [
+        (skin: 3, times: "5 + floor(6 * tall)", shape: Ball(0.022), at: ("roll(-0.15, 0.15, 11)", "r", "0.12 + roll(0, 0.9, 12) * max(h, 0.2)")),
     ],
     clips: {
         "idle": (seconds: 2.4, frames: 8, tracks: [
             (bone: "flower", of: Turn, waves: [(amount: (0, 14, 0))]),
-            (bone: "left", of: Turn, waves: [(amount: (0, 3, 0))]),
-            (bone: "right", of: Turn, waves: [(amount: (0, 3, 0), phase: 0.3)]),
         ]),
     },
     views: 1,

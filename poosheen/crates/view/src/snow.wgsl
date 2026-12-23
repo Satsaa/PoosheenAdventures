@@ -3,7 +3,7 @@
 // about. Everything follows from the pixel of the world or from what is drawn there, so nothing crawls or flickers.
 // It follows light.wgsl in one program and uses what is there.
 
-@group(0) @binding(10) var fallen_snow: texture_2d<f32>;
+@group(0) @binding(14) var fallen_snow: texture_2d<f32>;
 
 struct Fallen {
     // How far the snow here is above what it takes to cover the spot. Nothing lies where it is 0 or less.
@@ -73,13 +73,14 @@ fn lie_of(k: i32, up: f32) -> i32 {
     if s >= 1 && s <= 8 {
         return 1;
     }
+    // Bog and molten rock are too warm.
+    if s == OUTSIDE || s == MELT || s == MIRE {
+        return 5;
+    }
     if is_water(s) {
         return 4;
     }
-    if s == OUTSIDE {
-        return 5;
-    }
-    return select(2, 0, s >= DRY || up > 0.93);
+    return select(2, 0, (s >= DRY && s != SPAN) || up > 0.93);
 }
 
 fn normal_at(p: vec2<i32>) -> vec3<f32> {
@@ -140,7 +141,7 @@ fn cover_of(p: vec2<i32>, much: vec2<f32>) -> f32 {
     }
     if lie == 0 {
         // A bridge is as flat as snowy ground, but what the map has there is the water below it.
-        let here = select(much.x, max(much.x, much.y * 0.8), (k & 31) == 0);
+        let here = select(much.x, max(much.x, much.y * 0.8), (k & 31) == 0 || (k & 31) == SPAN);
         var c = here * 1.15 - needs(world);
         // Tufts and stones look out of thin snow, and wear caps in deep.
         let tier = max(i32(l.soil.w), 1);
@@ -158,11 +159,12 @@ fn cover_of(p: vec2<i32>, much: vec2<f32>) -> f32 {
     }
     var stays = much.y;
     if lie == 1 {
-        stays = min(much.x, 1.0) * 0.92;
+        stays = min(much.x, 1.0) * 0.7;
     } else if (k & 31) > OUTSIDE {
         stays *= f32(31 - (k & 31)) / 15.0;
     }
-    if stays < 0.06 || (lie == 3 && (k & 64) == 0) {
+    // Outlines stay, or neither things nor cliffs could be told from the ground.
+    if stays < 0.06 || (k & 64) == 0 {
         return 0.0;
     }
     // Caps: only faces that look up, more of them the deeper it is. Leaves and fur are rough, so the look around
@@ -196,6 +198,23 @@ fn icicle(p: vec2<i32>, z: i32, much: vec2<f32>) -> f32 {
         }
     }
     return 0.0;
+}
+
+// Whether the ground breaks off here: rock begins within two pixels, and goes down. Single stones stand out of it, so
+// that is asked a little further on.
+fn brink(p: vec2<i32>, z: i32) -> bool {
+    for (var i = 0; i < 4; i++) {
+        let way = (i & 2) - 1;
+        let q = p + select(vec2<i32>(way * 2, 0), vec2<i32>(0, way * 2), (i & 1) == 0);
+        let k = kind(q);
+        if inside(q) && (k & 32) == 0 && (k & 31) >= 1 && (k & 31) <= 8 {
+            let on = q + (q - p) * 3;
+            if inside(on) && height(on) < z - 2 {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 fn fallen(p: vec2<i32>, k: i32, z: i32, n: vec3<f32>) -> Fallen {
@@ -241,7 +260,8 @@ fn fallen(p: vec2<i32>, k: i32, z: i32, n: vec3<f32>) -> Fallen {
         // Sides that look away from the viewer are a step darker, or a white house were one flat sheet.
         tone = select(0.0, -1.0, roof.y < 0.25);
     }
-    if south <= 0.0 {
+    if south <= 0.0 || (lie == 0 && brink(p, z)) {
+        // Where a cliff begins has to be seen however deep it lies.
         tone -= 2.0;
     } else if cover_of(p + vec2<i32>(0, 2), much) <= 0.0 && c > 0.05 {
         tone -= 1.0;

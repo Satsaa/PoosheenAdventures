@@ -1,0 +1,18 @@
+(
+    fit: (only: ["fang", "claw", "tooth", "horn", "tusk", "talon", "antler"]),
+    front: 0.6,
+    lies: (0, 24, 0),
+    hold: (at: (0, 0, 0.1), size: 0.8),
+    glint: (0.0, 0.12, 0.26),
+    sketch: (
+        dials: [("bend", (0.08, 0.17)), ("fat", (0.075, 0.105))],
+        parts: [
+            (times: 5, skin: "bone", shape: Limb(to: ("bend * (2 * i - 1) / 12", 0, 0.085), from_r: "fat * (1.17 - 0.17 * i)", to_r: "fat * (1 - 0.17 * i)"), at: ("bend * (i - 1) * (i - 1) / 12", 0, "0.1 + 0.085 * (i - 1)"), join: Soft(0.02)),
+            (skin: "bone", shape: Ball("fat * 1.12"), at: (0, 0, 0.09), join: Soft(0.03)),
+            (skin: "trim", shape: Drum(r: "fat * 1.15", half: 0.03, round: 0.01), at: (0, 0, 0.13), when: "fine - 0.55"),
+        ],
+        marks: [(times: 2, skin: "groove", shape: Box((1, 1, 0.01), 0), at: (0, 0, "0.18 + 0.07 * i"), turn: (0, 14, 0), when: "horn"), (skin: "gum", shape: Box((1, 1, 0.05), 0), at: (0, 0, 0.02), when: "tooth + fang")],
+        skins: [("groove", (ramp: "wood-dark")), ("gum", (ramp: "rose"))],
+        sockets: [(name: "aura", at: (0.05, 0.04, 0.3), takes: ["aura"], chance: "magic", dims: (0.12, 0.06, 0.2))],
+    ),
+)

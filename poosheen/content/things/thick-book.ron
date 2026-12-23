@@ -1,0 +1,1 @@
+(name: "Thick book", about: "Somebody pressed a flower on every page but one.", tags: ["book", "ware"], item: (make: (looks: 5)))

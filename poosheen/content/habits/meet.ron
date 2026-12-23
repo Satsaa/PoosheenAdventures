@@ -1,0 +1,12 @@
+(
+    about: "Two of them put their heads together.",
+    fit: (weight: 1.5, only: ["critter"], never: ["rooted"]),
+    many: 2,
+    ends: Facing(0.6),
+    beats: [
+        (all: Go()),
+        (first: Do(clips: ["alert"]), all: Do(clips: ["graze", "idle"], lasts: (0.5, 1.5))),
+        (second: Do(clips: ["alert"]), all: Do(clips: ["graze", "idle"], lasts: (0.5, 1.5))),
+        (all: Do(clips: ["idle"], lasts: (0.5, 2))),
+    ],
+)

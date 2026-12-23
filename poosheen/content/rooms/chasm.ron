@@ -15,4 +15,5 @@
         (what: Glow, at: Shore, many: 0.12),
     ],
     foes: 0.4,
+    hollow: (roomy: (0.7, 1), chambers: (0, 0.6), ways: (3, 4), winds: 0.2),
 )

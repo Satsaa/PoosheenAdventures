@@ -13,7 +13,7 @@
     lamps: [("crystal-cluster", 1)],
     glow: [("crystal-cluster", 1), ("glow-mushroom", 1)],
     pillars: [("stalagmite", 2)],
-    clutter: [("shell", 3), ("driftwood", 2), ("stalagmite", 2), ("reeds", 1)],
+    clutter: [("shell", 3), ("driftwood", 1), ("anemones", 2), ("gravel", 1), ("pebbles", 2), ("reeds", 0.7)],
     divider: "rock",
     bridge: "plank-bridge",
     stairs: "stairs",
@@ -21,4 +21,6 @@
     likes: [("water", 3)],
     foes: ["water"],
     words: ["Tidal", "Salt", "Murmuring"],
+    moods: [("cave-teal", 1)],
+    patches: [("wet_sand", 2), ("sand", 2), ("cave_floor", 1)],
 )

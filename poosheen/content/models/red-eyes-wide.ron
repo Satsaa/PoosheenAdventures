@@ -1,0 +1,17 @@
+// These are further apart than eyes should be.
+(
+    front: 0.7,
+    skins: [(ramp: "ember", glow: 1, bare: true), (ramp: "soot", bare: true)],
+    bones: [(name: "look", at: (0, 0, 0.2))],
+    parts: [
+        (bone: "look", skin: 0, shape: Egg((0.045, 0.03, 0.06)), at: (0.15, 0, 0), turn: (0, -8, 0), mirror: true),
+        (bone: "look", skin: 1, shape: Egg((0.012, 0.03, 0.048)), at: (0.15, 0.02, 0), mirror: true),
+    ],
+    clips: {
+        "idle": (seconds: 9, frames: 24, tracks: [
+            (bone: "look", of: Swell, keys: [(0, (0, 0, -1)), (0.12, (0, 0, -1)), (0.17, (0, 0, 0)), (0.42, (0, 0, 0)), (0.46, (0, 0, -1)), (0.5, (0, 0, 0)), (0.86, (0, 0, 0)), (0.92, (0, 0, -1)), (1, (0, 0, -1))]),
+            (bone: "look", of: Move, keys: [(0, (0, 0, 0)), (0.25, (0, 0, 0)), (0.31, (0.05, 0, 0.01)), (0.46, (0.05, 0, 0.01)), (0.5, (-0.05, 0, 0)), (0.7, (-0.05, 0, 0)), (0.76, (0, 0, 0.02)), (0.95, (0, 0, 0)), (1, (0, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)

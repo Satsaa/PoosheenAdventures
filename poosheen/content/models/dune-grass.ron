@@ -1,0 +1,21 @@
+// Long thin grass in loose tufts, all of it combed by the same wind.
+(
+    front: 0.6,
+    kinds: 8,
+    dials: [("tall", (0.75, 1.5)), ("many", (6, 12.4)), ("wide", (0.2, 0.55)), ("wind", (18, 40))],
+    lets: [("n", "round(many)")],
+    skins: [(ramp: "frond"), (ramp: "straw"), (ramp: "sand", bare: true)],
+    bones: [
+        (name: "b{i}", times: "n", at: ("wide * ((i - 0.5) / n - 0.5)", "roll(-0.12, 0.12, 1)", 0), turn: (0, "wind + 40 * ((i - 0.5) / n - 0.5) + roll(-12, 12, 2)", 0)),
+    ],
+    parts: [
+        (skin: 2, shape: Egg(("0.12 + 0.55 * wide", 0.16, "0.03 + 0.08 * wide")), at: (0, 0.02, 0)),
+        (bone: "b{i}", times: "n", skin: "roll(0, 1, 3) < 0.4", shape: Blade(half: 0.036, length: "tall * roll(0.3, 0.62, 4)", thick: 0.025, bend: 0.2)),
+    ],
+    clips: {
+        "idle": (seconds: 1.8, frames: 8, tracks: [
+            (bone: "b{i}", times: "n", of: Turn, waves: [(amount: (0, 6, 0), phase: "-0.35 * i / n"), (amount: (0, 2.5, 0), turns: 2, phase: "roll(0, 1, 5)")]),
+        ]),
+    },
+    views: 1,
+)

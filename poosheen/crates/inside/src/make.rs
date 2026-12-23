@@ -944,6 +944,7 @@ fn grow(
 ) {
     for (n, lot) in l.lots.iter().filter(|(_, x)| x.floor == k) {
         let mut rng = w.rng.fork("hollow").nth(u64::from(n.0));
+        let style = cave::style(w, *n);
         let mut anchors: Vec<Point> = Vec::new();
         for h in holes {
             if h.a == *n {
@@ -960,7 +961,8 @@ fn grow(
         let y1 = rects.iter().map(|r| r.1 + r.3).max().unwrap_or(0);
         let area: i32 = lot.cells.iter().map(|c| f.column(c.0) * f.row(c.1)).sum();
         if area * 5 >= (x1 - x0) * (y1 - y0) * 3 {
-            cave::hollow(shape, (x0, y0, x1 - x0, y1 - y0), &anchors, &mut rng);
+            let all = (x0, y0, x1 - x0, y1 - y0);
+            cave::hollow(shape, all, &anchors, &style, &mut rng);
         } else {
             // One hollow for each cell, and a way from each to the next.
             let middle = |c: &(i32, i32)| {
@@ -979,7 +981,8 @@ fn grow(
                     .copied()
                     .collect();
                 let r = (s.x[&c.0], s.y[&c.1], f.column(c.0), f.row(c.1));
-                cave::hollow(shape, r, &[&own[..], &[middle(c)]].concat(), &mut rng);
+                let own = [&own[..], &[middle(c)]].concat();
+                cave::hollow(shape, r, &own, &style, &mut rng);
                 for d in lot.cells.iter().skip(i + 1) {
                     if (c.0 - d.0).abs() + (c.1 - d.1).abs() == 1 {
                         cave::trail(shape, middle(c), middle(d), 3 + rng.below(3) as i32);

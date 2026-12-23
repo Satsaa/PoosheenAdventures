@@ -16,11 +16,10 @@ mod grow;
 pub mod judge;
 mod motion;
 mod species;
-mod words;
 
+pub use content::Words;
 pub use creature::{Creature, Going, Stage, Strike};
 pub use species::{Circumstances, Species, best_of, plan_for, rank_word, region};
-pub use words::Words;
 
 use content::creature::Plan;
 use content::{Content, Ref};

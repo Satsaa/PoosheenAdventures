@@ -3,6 +3,7 @@
     tags: ["forest", "cold", "trees"],
     ground: [("forest_floor", 3), ("snow", 1), ("grass", 1)],
     cliff: "rock",
+    dyes: [("stone", "slate"), ("moss", "needle"), ("grass", "undergrowth"), ("leaf", "ginger")],
     likes: (warm: -0.65, wet: 0.45, high: 0.1),
     words: [
         "Frost", "Fir", "Raven", "Winter", "Hollow", "Long Night",

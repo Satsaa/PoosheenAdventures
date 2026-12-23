@@ -1,0 +1,1 @@
+(slot: "setting", fit: (suits: [("signet", 40), ("magic", 0.2)]), sketch: (parts: [(skin: "trim", shape: Box((0.1, 0.045, 0.075), 0.03), at: (0, 0.01, 0.03))], marks: [(skin: "ink", shape: Ball(0.035), at: (0, 0.06, 0.03), keep: true)]))

@@ -1,0 +1,7 @@
+(
+    fit: (only: ["shell", "conch", "scallop", "cockle"]),
+    front: 0.5,
+    hold: (at: (0, 0, 0.14), size: 0.7),
+    glint: (-0.05, 0.18, 0.28),
+    sketch: (sockets: [(name: "shape", takes: ["shell"])]),
+)

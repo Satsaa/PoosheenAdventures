@@ -1,15 +1,13 @@
 import init, { start, act, state, places } from "./view.js";
+import { settings } from "./settings.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("world");
 
 const wish = (what, value = "") => act(what, String(value));
 
-for (const id of ["lamps", "shadows", "particles", "playing", "follow", "density", "back", "stop", "map", "unpick", "follow-picked"]) {
-  $(id).onclick = () => {
-    if (id === "shadows") eased = true;
-    wish(id);
-  };
+for (const id of ["playing", "follow", "back", "stop", "map", "unpick", "follow-picked"]) {
+  $(id).onclick = () => wish(id);
 }
 for (const b of document.querySelectorAll("[data-act]")) {
   b.onclick = () => wish(b.dataset.act, b.dataset.value);
@@ -94,6 +92,15 @@ function drawSigns(s) {
     b.style.translate = `${x * by}px ${y * by}px`;
   });
 }
+function drawCountries(s) {
+  list($("countries"), s.map ? s.countries : [], ([lines, x, y]) => {
+    const p = document.createElement("p");
+    p.append(...lines.flatMap((l, i) => (i ? [document.createElement("br"), l] : [l])));
+    const by = canvas.clientWidth / canvas.width;
+    p.style.translate = `calc(${x * by}px - 50%) calc(${y * by}px - 50%)`;
+    return p;
+  });
+}
 function drawPlaces(s) {
   list($("sorts"), [...known.sorts, "area"].map((n) => [n, n === sort]), ([name, on]) => {
     const b = document.createElement("button");
@@ -175,21 +182,6 @@ function covering(s) {
   }
 }
 
-// Cast shadows are most of the work where no graphics card helps. If picture after picture takes ages, they go, once,
-// and whoever wants them can switch them on again.
-let before = 0;
-let slow = 0;
-let eased = false;
-function ease(now, shadows) {
-  const took = now - before;
-  before = now;
-  // Longer than that and the page was only out of sight.
-  slow = took > 150 && took < 8000 ? slow + 1 : 0;
-  if (slow < 3 || eased) return;
-  eased = true;
-  if (shadows) wish("shadows");
-}
-
 // The name of what is pointed at goes with the pointer, and what was picked has a card.
 const tip = $("tip");
 let pointer = [0, 0];
@@ -234,10 +226,10 @@ function drawCard(s) {
   });
 }
 
+let drawSettings;
 let last = "";
-function show(now) {
+function show() {
   requestAnimationFrame(show);
-  if (last && !eased) ease(now, $("shadows").getAttribute("aria-pressed") === "true");
   const text = state();
   if (text && text === last && cover) {
     // The viewer may rest while the cover still has to go.
@@ -252,11 +244,11 @@ function show(now) {
     failed(`Nothing can be drawn here: ${s.failed}`);
     return;
   }
-  for (const id of ["lamps", "shadows", "particles", "playing"]) press(id, s[id]);
+  press("playing", s.playing);
+  drawSettings(s.graphics);
   press("follow", s.following);
   $("back").hidden = !s.back;
   $("place").textContent = s.areas[s.area] ?? "";
-  $("density").textContent = s.density;
   if (document.activeElement !== $("hour") || s.playing) $("hour").value = s.hour;
   const minutes = Math.floor(s.hour * 60);
   $("clock").textContent = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
@@ -272,6 +264,7 @@ function show(now) {
   }
   press("map", s.map);
   drawSigns(s);
+  drawCountries(s);
   $("lands").hidden = !s.map || known.lands.length < 2;
   list($("lands"), known.lands.map(([i, name]) => [i, name, i === s.area]), ([i, name, on]) => {
     const b = document.createElement("button");
@@ -340,6 +333,7 @@ try {
   if (!file.ok) throw new Error(`the program did not load (${file.status})`);
   const program = await WebAssembly.compile(await file.arrayBuffer());
   await init({ module_or_path: program });
+  drawSettings = settings(wish);
   start(canvas, program, await workers());
   canvas.focus();
   requestAnimationFrame(show);

@@ -1,0 +1,1 @@
+(plays: ["magic"], fit: (only: ["frost"], weight: 20), skin: (ramp: "glass", glow: 0.9))

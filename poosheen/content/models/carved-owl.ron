@@ -27,10 +27,8 @@
         (bone: "lid", skin: 0, shape: Box((0.15, 0.05, 0.078), 0.02), at: (0, 0.02, 0)),
     ],
     clips: {
-        "idle": (seconds: 2.4, frames: 12, tracks: [
-            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.03))]),
-            (bone: "lid", of: Swell, keys: [(0.6, (0, 0, 0)), (0.66, (0, 0, 1)), (0.78, (0, 0, 1)), (0.84, (0, 0, 0))]),
-            (bone: "item", of: Turn, waves: [(amount: (0, 4, 0))]),
+        "idle": (seconds: 5, frames: 25, tracks: [
+            (bone: "lid", of: Swell, keys: [(0.662, (0, 0, 0)), (0.691, (0, 0, 1)), (0.749, (0, 0, 1)), (0.778, (0, 0, 0))]),
         ]),
     },
     grip: (at: (0, 0, 0.12), turn: (-8, -14, 0), floats: Some("item")),

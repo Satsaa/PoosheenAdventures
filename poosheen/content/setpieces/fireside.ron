@@ -1,0 +1,18 @@
+(
+    name: "By the fire",
+    about: "The best chair has a dent in the shape of a cat.",
+    serves: ["living"],
+    only: ["home"],
+    weight: 1.3,
+    place: Head,
+    lay: [
+        ".H.",
+        "c.c",
+        ".R.",
+    ],
+    key: {
+        'H': Things([("hearth", 1)]),
+        'c': Things([("chair", 1)]),
+        'R': Things([("rug", 1)]),
+    },
+)

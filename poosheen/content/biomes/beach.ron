@@ -3,6 +3,7 @@
     tags: ["shore", "hot", "beach"],
     ground: [("sand", 1)],
     cliff: "sand",
+    dyes: [("stone", "stone-warm"), ("moss", "frond"), ("grass", "frond"), ("leaf", "frond")],
     likes: (shore: 1.0, warm: 0.55, high: -0.7, rough: -0.4),
     shapes: (hilliness: 0.2, depth: 0.35, water: 0.6),
     weight: 0.01,

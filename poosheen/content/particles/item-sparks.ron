@@ -1,0 +1,2 @@
+(name: "Item sparks", from: Mark("item-storm"), many: 60, life: 0.5, starts: (0, 1.8), spread: 1.1, moves: (0, 0, 0.3), varies: 1, strays: (0.25, 3), shape: Fleck(2, 1),
+ tones: [6, 6, 5, 4], glows: 1, blinks: 0.4)

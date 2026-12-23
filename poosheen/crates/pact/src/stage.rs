@@ -2,7 +2,7 @@
 //! know who tells it.
 
 use content::{Mood, Ref};
-use core_::{Placed, Point, Tile};
+use core_::{Dir8, Placed, Point, Tile};
 use std::sync::Arc;
 
 /// Hours since the first midnight.
@@ -12,6 +12,9 @@ pub type Time = f64;
 pub trait Stage: Send + Sync {
     /// What is seen in an area from a time on.
     fn act(&self, area: u32, t: Time) -> Act;
+    /// Animals and foes: where each of those that may be seen in a box of tiles is, and what it does. Asked for every
+    /// picture. An act does not name them.
+    fn roam(&self, _area: u32, _now: &Clock, _from: Point, _to: Point, _out: &mut Vec<Pose>) {}
     /// How the light is changed at a tile, and how strongly. Asked for every picture.
     fn moods(&self, area: u32, at: Point, t: Time) -> Vec<(Ref<Mood>, f32)>;
     /// Everything that can happen, whether it does now or not.
@@ -26,6 +29,54 @@ pub trait Stage: Send + Sync {
     }
     /// The day in words: "day 12 of spring, full moon".
     fn date(&self, t: Time) -> String;
+}
+
+/// A moment as what lives by itself knows it. Whoever watches may hold the hour, and nature goes on all the same: it
+/// breathes, walks and fights by `seconds`, and only sleeps by the hour.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Clock {
+    pub hour: Time,
+    pub seconds: f64,
+    /// Hours that pass in a second. 0 while the hour is held.
+    pub pace: f64,
+}
+
+impl Clock {
+    /// The hour at another second.
+    pub fn at(&self, seconds: f64) -> Time {
+        self.hour + (seconds - self.seconds) * self.pace
+    }
+}
+
+/// Who a [`Pose`] is of.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
+pub enum Whose {
+    /// One of the things of the area, by its number there.
+    Thing(u32),
+    /// Somebody who is not on the map.
+    Actor(u64),
+}
+
+/// Somebody or something at one moment.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pose {
+    pub whose: Whose,
+    /// As in [`Placed`], and so is its seed.
+    pub thing: u16,
+    pub seed: u64,
+    /// The tile it stands on, and on the way from one to the next what lies between.
+    pub at: (f32, f32),
+    pub level: i8,
+    /// Tiles above the ground. Only what flies off by itself, a stone or a spell.
+    pub up: f32,
+    pub facing: Dir8,
+    /// By the name its model has for it. After an `@` comes the form it has, or what it sends flying: `walk@phase-2`,
+    /// `idle@shot-1`.
+    pub clip: Arc<str>,
+    /// How much of the clip is over, 0 to 1. Without it goes round by itself.
+    pub part: Option<f32>,
+    /// Whether it is there at all these days. Who comes or goes does not do so before one's eyes.
+    pub there: bool,
 }
 
 /// Somebody as others would tell of them.
@@ -72,6 +123,8 @@ pub struct Actor {
     /// Where it stands, or where its way ends.
     pub placed: Placed,
     pub asleep: bool,
+    /// What it does where it stands, by the name of a clip of its model. Its idle, or its sleep, if left out.
+    pub clip: Option<Arc<str>>,
     pub walk: Option<Walk>,
 }
 

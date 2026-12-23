@@ -1,0 +1,6 @@
+(
+    about: "Walks from post to post, always the same round, and stands watch at each.",
+    fit: (weight: 8, needs: ["foe", "watchful"], never: ["rooted", "boss", "miniboss"]),
+    ends: Posts,
+    beats: [(all: Go(pace: 0.85)), (all: Do(clips: ["idle"], lasts: (2, 5)))],
+)

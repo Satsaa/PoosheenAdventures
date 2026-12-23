@@ -55,6 +55,7 @@ impl Frame {
 pub struct Layer {
     pub frame: Frame,
     pub away: Vec<f32>,
+    sights: Vec<Sight>,
     ends: Option<(V3, f32)>,
 }
 
@@ -71,6 +72,12 @@ impl Layer {
 
     pub fn at(&self, x: i32, y: i32) -> f32 {
         self.frame.index(x, y).map_or(NOTHING, |i| self.away[i])
+    }
+
+    /// The members the line of sight through a pixel may meet farther away than `first`, a bit each.
+    pub fn among(&self, x: i32, y: i32, first: f32) -> u64 {
+        let sight = self.frame.index(x, y).and_then(|i| self.sights.get(i));
+        sight.filter(|s| s.far > first).map_or(0, |s| s.among)
     }
 
     /// Layers of all solids. The nearest are looked at first, so that what they hide need not be.
@@ -110,6 +117,7 @@ impl Layer {
                     y1: 0,
                 },
                 away: Vec::new(),
+                sights: Vec::new(),
                 ends: None,
             };
         };
@@ -117,6 +125,7 @@ impl Layer {
         let mut layer = Self {
             frame,
             away: vec![NOTHING; frame.wide() * frame.high()],
+            sights: Vec::new(),
             ends: solid.ends,
         };
         let away = camera.away();
@@ -148,6 +157,7 @@ impl Layer {
                 i += 1;
             }
         }
+        layer.sights = sights;
         layer.tidy(solid, camera);
         layer
     }
@@ -269,7 +279,7 @@ impl Hull {
 }
 
 /// Where a line passes through a ball around the origin.
-fn through(from: V3, way: V3, r: f32) -> Option<(f32, f32)> {
+pub fn through(from: V3, way: V3, r: f32) -> Option<(f32, f32)> {
     let (a, b, c) = (dot(way, way), dot(from, way), dot(from, from) - r * r);
     if a < 1e-9 {
         return (c <= 0.0).then_some((f32::MIN, f32::MAX));

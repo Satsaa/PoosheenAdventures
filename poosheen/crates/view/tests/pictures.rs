@@ -6,9 +6,10 @@ use content::Content;
 use core_::{AreaKind, Dir8, Form, Placed, Point, World};
 use pa_view::demo::Demo;
 use pa_view::offscreen::Offscreen;
+use pa_view::settings::{self, Setting, What};
 use pa_view::{
     Art, Dot, DotShape, Fetch, Frame, Lamp, Light, Looks, Maker, Oven, Piece, Scene, Settings,
-    Sprite, Strip, StripId, Studio, Supply, Switch, Switches, Things, Viewer, ZOOMS, Zoom,
+    Sprite, Strip, StripId, Studio, Supply, Switch, Switches, Things, Veil, Viewer, ZOOMS, Zoom,
 };
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -57,9 +58,6 @@ fn viewer(hour: f32, zoom: Zoom, size: (u32, u32)) -> Viewer {
     let settings = Settings {
         hour,
         zoom: ZOOMS.iter().position(|z| *z == zoom).expect("a zoom"),
-        lamps: true,
-        shadows: true,
-        particles: true,
         ..Settings::default()
     };
     let mut v = Viewer::new(content, maker.clone(), settings);
@@ -209,6 +207,51 @@ fn switches_switch_and_switch_back() {
     assert!(look(&mut off, &mut v) != noon, "no lamp burns at noon");
 }
 
+#[test]
+fn every_graphics_setting_is_seen_somewhere() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let mut v = viewer(9.0, Zoom::Near(1), (240, 150));
+    // Dry first, then in the rain. The small lamps are in the cave.
+    let land = |wet| (0..6).map(move |i| (wet, 0, Point::new(10 + i * 23 % 60, 10 + i * 17 % 50)));
+    let cave = [(7, 12), (18, 9), (26, 9)].map(|(x, y)| (false, 3, Point::new(x, y)));
+    let spots = land(false).chain(cave).chain(land(true));
+    let mut left: Vec<(&Setting, usize)> = settings::ALL
+        .iter()
+        // This one is not in the picture but between pictures.
+        .filter(|s| s.what != What::Rate)
+        .flat_map(|s| (0..s.choices.len() - 1).map(move |i| (s, i)))
+        .collect();
+    let mut rains = false;
+    for (wet, area, at) in spots {
+        if wet != rains {
+            assert!(v.flip_event("rain"), "it never rains");
+            rains = wet;
+            // The ground takes a while to get wet.
+            for _ in 0..4 {
+                look(&mut off, &mut v);
+            }
+        }
+        if left.is_empty() {
+            break;
+        }
+        v.go(area, Some(at));
+        let all = look(&mut off, &mut v);
+        left.retain(|(s, i)| {
+            v.draw_by(|g| g.set(s.what, *i));
+            let same = look(&mut off, &mut v) == all;
+            v.draw_by(|g| g.set(s.what, s.choices.len() - 1));
+            same
+        });
+        assert!(look(&mut off, &mut v) == all, "something was left behind");
+    }
+    let left: Vec<_> = left
+        .iter()
+        .map(|(s, i)| (s.id, s.choices[*i].name))
+        .collect();
+    assert!(left.is_empty(), "nobody can tell {left:?} from the most");
+}
+
 // The renderer alone, with a floor, a wall and real models.
 
 const PX: i32 = 32;
@@ -329,6 +372,7 @@ impl<'a> Set<'a> {
                 supply: self.yard,
                 soon: &[],
                 corner: self.corner,
+                sight: (self.corner, SIZE),
                 zoom: 1,
                 seconds: 0.0,
                 light: Light {
@@ -349,6 +393,9 @@ impl<'a> Set<'a> {
                     wet: 0.0,
                     white: self.white,
                     rain: 0.0,
+                    shade: ([0.0; 3], 0.0),
+                    kindles: 0.0,
+                    veil: Veil::NONE,
                 },
                 sprites: &self.sprites,
                 lamps: &self.lamps,
@@ -356,8 +403,8 @@ impl<'a> Set<'a> {
                 snow: None,
                 dots: &self.dots,
                 switches: Switches {
-                    lamps: true,
                     shadows: self.shadows,
+                    ..Switches::default()
                 },
                 open: false,
                 overlay: None,
@@ -675,12 +722,12 @@ fn a_deck_carries_folk_all_the_way_across() {
                 };
                 let strip = tiles::Strip::of(&placed);
                 area.things.push(placed);
-                let decks: Vec<(Point, Strip)> = looks
+                let decks: Vec<(pa_view::Piece, Strip)> = looks
                     .pieces(&area, Point::new(0, 0))
-                    .iter()
+                    .into_iter()
                     .filter(|p| p.layer == tiles::Layer::Deck as u8)
                     .map(|p| match looks.strip(p.strip) {
-                        Fetch::Ready(s) => (p.at, s),
+                        Fetch::Ready(s) => (p, s),
                         _ => panic!("{name} has no deck"),
                     })
                     .collect();
@@ -698,14 +745,17 @@ fn a_deck_carries_folk_all_the_way_across() {
                     };
                     let foot = Point::new(at(strip.from.x, dx, rx), at(strip.from.y, dy, ry));
                     let up = looks.lift(&area, foot);
-                    let there = decks.iter().any(|(at, s)| {
+                    let there = decks.iter().any(|(p, s)| {
                         let b = &s.frames[0];
-                        let (x, y) = (foot.x - at.x + b.pivot.x, foot.y - up - at.y + b.pivot.y);
-                        // Boards have gaps and logs seams, narrower than this. What sags says 0.
+                        let (x, y) = (
+                            foot.x - p.at.x + b.pivot.x,
+                            foot.y - up - p.at.y + b.pivot.y,
+                        );
+                        // Boards have gaps and logs seams, narrower than this.
                         (0..25).any(|i| {
                             b.get(x + i % 5 - 2, y + i / 5 - 2).is_some_and(|t| {
-                                let high = i32::from(t.height);
-                                t.cover != Cover::None && (high - up.max(0)).abs() <= 2
+                                let high = i32::from(t.height) + p.z;
+                                t.cover != Cover::None && (high - up).abs() <= 2
                             })
                         })
                     });
@@ -728,9 +778,9 @@ fn every_area_of_the_sketch_shows_all_it_has() {
     let mut off = Offscreen::new().expect("something to draw with");
     let mut v = viewer(12.0, Zoom::Near(1), (640, 480));
     for i in 0..v.areas().0.len() {
-        for px in [16, 32] {
+        for px in ["density=16", "density=32"] {
             v.go(i, None);
-            v.set_density(px);
+            v.draw_by(|g| g.say(px)).expect("a density");
             let canvas = off.canvas(640, 480);
             let view = canvas.create_view(&Default::default());
             let took = v.draw(&mut off.renderer, &view, None).expect("a world");
@@ -789,4 +839,41 @@ fn what_is_clicked_is_told_of() {
         }
     }
     assert!(names.len() > 4, "only {names:?} can be pointed at");
+}
+
+#[test]
+fn one_thing_is_many_and_each_country_has_its_own() {
+    let content = content();
+    let things = Things::new(content.clone(), 32);
+    let rock = content.things.find("rock").expect("rocks");
+    let shown = |seed: u64, home: Option<&str>| {
+        let placed = Placed {
+            thing: rock.index,
+            at: Point::new(0, 0),
+            level: 0,
+            facing: Dir8::S,
+            span: (1, 1),
+            seed,
+            role: None,
+        };
+        let home = home.and_then(|h| content.biomes.find(h));
+        let body = things.body_in(&placed, &[], home, Vec::new(), &[], "idle");
+        let body = body.expect("a rock");
+        let Fetch::Ready(strip) = things.strip(body.strip) else {
+            panic!("no picture")
+        };
+        assert_eq!(strip.frames.len(), 1, "a rock that moves");
+        (body.strip, body.at, strip.frames[0].clone())
+    };
+    let strips = |home| (0..60).map(move |s| shown(s, home).0);
+    let family = content.models[content.things[rock].models[0].0]
+        .family()
+        .count();
+    let seen = strips(None).collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(seen.len(), family, "each of the family, and no more");
+    let spots = (0..20).map(|s| shown(s, None).1).collect::<Vec<_>>();
+    assert!(spots.iter().any(|p| *p != spots[0]), "all in line");
+    let (red, white) = (shown(1, Some("badlands")), shown(1, Some("mountain")));
+    assert_eq!(red.1, white.1);
+    assert!(red.2 != white.2, "the same rock in the desert and the snow");
 }

@@ -1,0 +1,7 @@
+(
+    name: "Vein of ore",
+    about: "Worth a fortune, or worth a pick.",
+    tags: ["mine"],
+    models: [("ore-vein", 1)],
+    stands: Wall,
+)

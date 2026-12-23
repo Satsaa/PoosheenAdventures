@@ -3,6 +3,7 @@
     tags: ["open", "dry", "steppe"],
     ground: [("grass", 4), ("dirt", 2), ("sand", 1)],
     cliff: "badlands",
+    dyes: [("stone", "stone-warm"), ("moss", "straw"), ("grass", "straw"), ("leaf", "olive")],
     likes: (warm: 0.45, wet: -0.35, high: -0.05),
     shapes: (hilliness: 0.7, water: 0.6, rivers: 0.8),
     words: [

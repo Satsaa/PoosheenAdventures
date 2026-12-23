@@ -1,0 +1,18 @@
+(
+    fit: (only: ["amulet", "pendant", "necklace", "talisman", "medallion", "charm"]),
+    words: ["jewelry"],
+    hold: (at: (0, 0, 0.5), size: 0.7),
+    glint: (0.05, 0.1, 0.25),
+    sketch: (
+        dials: [("drop", (0.15, 0.2))],
+        lets: [("cord", "poor + (fine < 0.35)")],
+        parts: [
+            (times: 14, skin: "trim", shape: Ball(0.024), at: ("drop * sin(i * 25.7 - 12.8)", -0.02, "0.43 - 0.16 * cos(i * 25.7 - 12.8)"), when: "1 - cord"),
+            (times: 14, skin: "wrap", shape: Ball(0.022), at: ("drop * sin(i * 25.7 - 12.8)", -0.02, "0.43 - 0.16 * cos(i * 25.7 - 12.8)"), join: Soft(0.03), when: "cord"),
+        ],
+        sockets: [
+            (name: "drop", at: (0, 0.02, 0.15), takes: ["drop"]),
+            (name: "aura", at: (0, 0.05, 0.15), takes: ["aura"], chance: "magic", dims: (0.13, 0.06, 0.13)),
+        ],
+    ),
+)

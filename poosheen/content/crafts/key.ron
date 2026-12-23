@@ -1,0 +1,16 @@
+(
+    fit: (only: ["key"]),
+    front: 0.7,
+    size: (1.05, 1.15),
+    lies: (0, 40, 0),
+    hold: (at: (0, 0, 0.42), size: 0.8),
+    glint: (0.03, 0.08, 0.5),
+    sketch: (
+        parts: [(skin: "metal", shape: Limb(to: (0, 0, 0.36), from_r: 0.036, to_r: 0.036), at: (0, 0, 0.04))],
+        sockets: [
+            (name: "bow", at: (0, 0, 0.44), takes: ["bow"]),
+            (name: "bit", at: (0.03, 0, 0.09), takes: ["bit"]),
+            (name: "aura", at: (0, 0.04, 0.4), takes: ["aura"], chance: "magic", dims: (0.12, 0.05, 0.15)),
+        ],
+    ),
+)

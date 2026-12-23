@@ -10,9 +10,9 @@
         (ramp: "light", glow: 1, bare: true),
     ],
     bones: [
-        (name: "item", at: (0, 0, 0)),
+        (name: "item", at: (0, 0, -0.067)),
         (name: "env", parent: Some("item"), at: (0, 0, 0.28)),
-        (name: "glint", parent: Some("env"), at: (-0.2, 0.08, 0.14), swell: (-1, -1, -1)),
+        (name: "glint", parent: Some("env"), at: (-0.2, 0.08, 0.14), swell: (-1, -1, -1), upright: true),
     ],
     parts: [
         (bone: "env", skin: 0, shape: Box((0.32, 0.025, 0.21), 0.01), at: (0, 0, 0)),
@@ -29,10 +29,8 @@
         (bone: "env", skin: 3, shape: Ball(0.022), at: (0.05, 0.08, 0.015)),
     ],
     clips: {
-        "idle": (seconds: 2.4, frames: 12, tracks: [
-            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.03))]),
-            (bone: "env", of: Turn, waves: [(amount: (0, 6, 0))]),
-            (bone: "glint", of: Swell, keys: [(0.5, (0, 0, 0)), (0.6, (1, 1, 1)), (0.75, (0.8, 0.8, 0.8)), (0.85, (0, 0, 0))]),
+        "idle": (seconds: 5, frames: 25, tracks: [
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.45, (0.6, 0.6, 0.6)), (0.5, (1, 1, 1)), (0.55, (0.6, 0.6, 0.6)), (0.6, (0, 0, 0))]),
         ]),
     },
     grip: (at: (0, 0, 0.12), turn: (-8, -14, 0), floats: Some("item")),

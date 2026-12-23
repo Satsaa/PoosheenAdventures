@@ -1,0 +1,1 @@
+(plays: ["wrap", "leather"], skin: (ramp: "chocolate", shine: 0.2, grain: Leather(0.07)))

@@ -1,0 +1,7 @@
+(
+    name: "Icicles",
+    about: "Each one points at where you stand.",
+    tags: ["cave", "ice", "cold"],
+    models: [("icicles", 1)],
+    stands: Wall,
+)

@@ -11,7 +11,7 @@
         (ramp: "light", glow: 1, bare: true),
     ],
     bones: [
-        (name: "item", at: (0, 0, 0)),
+        (name: "item", at: (0, 0, 0), turn: (0, 42, 0)),
         (name: "flame", parent: Some("item"), at: (0, -0.02, 0.7)),
     ],
     parts: [
@@ -22,7 +22,6 @@
     ],
     clips: {
         "idle": (seconds: 1.6, frames: 8, tracks: [
-            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.045))]),
             (bone: "flame", of: Turn, waves: [(amount: (0, 18, 0))]),
             (bone: "flame", of: Swell, waves: [(amount: (0.1, 0, 0.35), turns: 2, phase: 0.2)]),
         ]),

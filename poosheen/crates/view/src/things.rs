@@ -3,10 +3,10 @@
 
 use crate::frame::{Fetch, Fires, Pose, Strip, StripId};
 use crate::scene::{Acts, Body, Once};
-use crate::shade::footing;
+use crate::shade::{Footing, footing};
 use crate::snow::crown;
-use art::Baker;
-use content::{Content, Model, Ref, Stands, Thing};
+use art::{Baker, Bitmap};
+use content::{Biome, Content, Model, Ref, Stands, Thing};
 use core_::geom::Dir8;
 use core_::{Grown, Placed, Point, Rng};
 use std::collections::{BTreeMap, HashMap};
@@ -16,13 +16,22 @@ use std::sync::{Arc, Mutex, PoisonError};
 const CLIPS: u32 = 64;
 const VIEWS: u32 = 8;
 
+/// Where an item is on a stand, which look of it, how big in hundredths, and whether upright.
+type Shown = (String, Ref<Model>, u16, bool);
+
 /// A model as it is seen: what it wears, on which bone, and where its like stands beside it.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub struct Outfit {
     pub model: Ref<Model>,
+    /// Which of its family.
+    pub member: u8,
+    /// The country whose colors it has, if it has any.
+    pub home: Option<Ref<Biome>>,
     /// Ways to neighbours it reaches out to. Only for models that join.
     pub beside: Vec<Dir8>,
     pub wears: Vec<(String, Ref<Model>)>,
+    /// What lies on it to be seen.
+    pub shows: Vec<Shown>,
     /// Signs it shows, by their numbers. Only for models that have room for them.
     pub signs: Vec<u8>,
 }
@@ -31,7 +40,8 @@ pub struct Outfit {
 struct Wardrobe {
     names: BTreeMap<Outfit, u32>,
     /// By number among the grown creatures of the world: where its model is, and what else is seen of it.
-    grown: BTreeMap<usize, Option<Guest>>,
+    /// And in which form: see [`Clip::named`](crate::Clip::named).
+    grown: BTreeMap<(usize, String), Option<Guest>>,
     models: Vec<Arc<Model>>,
 }
 
@@ -40,7 +50,7 @@ struct Guest {
     model: u32,
     light: Option<content::Light>,
     /// See [`footing`].
-    footing: (f32, f32),
+    footing: Footing,
     snow: f32,
 }
 
@@ -51,10 +61,10 @@ pub struct Things {
     content: Arc<Content>,
     grown: Vec<Grown>,
     px: i32,
-    /// How wide each model of the content is on the ground and how high, in tiles.
-    footings: Vec<(f32, f32)>,
+    /// How each model of the content stands in the light of lamps, for each of its family.
+    footings: Vec<Vec<Footing>>,
     /// How far what is over one's head reaches, of each of them, in tiles.
-    crowns: Vec<f32>,
+    crowns: Vec<Vec<f32>>,
     /// Beams of light, by model and the ways they go, a bit each by [`Dir8`].
     beams: BTreeMap<(u16, u8), u32>,
     /// Models put together on the way. They are numbered after those of the content.
@@ -91,8 +101,16 @@ impl Things {
         Self {
             grown,
             beams,
-            crowns: content.models.iter().map(|m| crown(m.2)).collect(),
-            footings: content.models.iter().map(|m| footing(m.2)).collect(),
+            footings: content
+                .models
+                .iter()
+                .map(|m| m.2.family().map(footing).collect())
+                .collect(),
+            crowns: content
+                .models
+                .iter()
+                .map(|m| m.2.family().map(crown).collect())
+                .collect(),
             content,
             px,
             made: Mutex::new(made),
@@ -117,8 +135,10 @@ impl Things {
 
     /// The same for a model with something on, or with neighbours.
     pub fn dressed(&self, outfit: &Outfit, clip: &str, facing: Dir8) -> StripId {
-        let base = &self.content.models[outfit.model];
-        if outfit.wears.is_empty() && outfit.signs.is_empty() && !base.joins() {
+        let base = self.content.models[outfit.model].member(usize::from(outfit.member));
+        let plain = outfit.member == 0 && outfit.home.is_none();
+        let bare = outfit.wears.is_empty() && outfit.shows.is_empty();
+        if plain && bare && outfit.signs.is_empty() && !base.joins() {
             return self.id(outfit.model, clip, facing);
         }
         let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
@@ -130,11 +150,21 @@ impl Things {
                 .map(|s| &self.content.signs[Ref::new(u16::from(*s) % all)])
                 .collect();
             let mut m = base.telling(&signs);
+            if let Some(home) = outfit.home {
+                m = m.at_home(&self.content.biomes[home].dyes);
+            }
             if m.joins() {
                 m = m.joined(&outfit.beside);
             }
             for (bone, other) in &outfit.wears {
                 m = m.wearing(bone, &self.content.models[*other]);
+            }
+            for (bone, other, size, upright) in &outfit.shows {
+                let mut other = self.content.models[*other].clone();
+                if *upright {
+                    other = other.upright();
+                }
+                m = m.showing(bone, &other, f32::from(*size) / 100.0);
             }
             made.models.push(Arc::new(m));
             made.names.insert(outfit.clone(), next);
@@ -146,32 +176,37 @@ impl Things {
 
     /// A creature of the world, by its number there.
     pub fn grown(&self, i: usize, facing: Dir8, clip: &str) -> Option<Body> {
-        let known = |w: &Wardrobe| w.grown.get(&i).copied();
+        let (clip, form) = clip.split_once('@').unwrap_or((clip, ""));
+        let key = (i, form.to_owned());
+        let known = |w: &Wardrobe| w.grown.get(&key).copied();
         let lock = || self.made.lock().unwrap_or_else(PoisonError::into_inner);
         let had = known(&lock());
         let guest = had.unwrap_or_else(|| {
             // Growing takes a moment, and others want their pictures meanwhile.
             let creature = life::creature(self.grown.get(i)?, &self.content);
+            // What flies off it leaves its lantern behind.
+            let light = creature.as_ref().and_then(|c| c.light);
+            let light = light.filter(|_| !form.starts_with(SHOT));
             let mut made = lock();
             if let Some(g) = known(&made) {
                 return g;
             }
             let guest = creature.map(|c| {
                 let snow = c.model.snow.unwrap_or(LIVING);
-                made.models.push(Arc::new(c.model));
+                made.models.push(Arc::new(formed(c, form)));
                 let model = made.models.len() - 1;
                 Guest {
                     model: model as u32,
-                    light: c.light,
+                    light,
                     footing: footing(&made.models[model]),
                     snow,
                 }
             });
-            made.grown.insert(i, guest);
+            made.grown.insert(key.clone(), guest);
             guest
         })?;
         let model = lock().models[guest.model as usize].clone();
-        let (px, (r, high)) = (self.px, guest.footing);
+        let px = self.px;
         Some(Body {
             strip: number(
                 self.content.models.len() as u32 + guest.model,
@@ -186,10 +221,7 @@ impl Things {
             swap: 0,
             light: guest.light,
             light_at: Point::new(0, 0),
-            casts: guest
-                .light
-                .is_none()
-                .then_some((r * px as f32, high * px as f32)),
+            casts: guest.light.is_none().then_some(guest.footing),
             crown: 0.0,
             snow: guest.snow,
         })
@@ -248,6 +280,14 @@ impl Things {
         })
     }
 
+    /// Drawings and seconds of a picture that need not be made yet.
+    pub fn lasts(&self, id: StripId) -> Option<(u16, f32)> {
+        self.with(id, |m| {
+            let clip = m.clips.values().nth((id.0 / VIEWS % CLIPS) as usize)?;
+            Some((clip.frames, clip.seconds))
+        })?
+    }
+
     pub fn strip(&self, id: StripId) -> Fetch {
         self.with(id, |m| self.baked(m, id)).unwrap_or(Fetch::Never)
     }
@@ -283,23 +323,37 @@ impl Things {
             return Fetch::Never;
         };
         let view = Dir8::ALL[(id.0 % VIEWS) as usize];
-        let frames = Baker::new(model, self.px as u16).strip(name, view);
+        let baked = Baker::new(model, self.px as u16).strip(name, view);
+        // Drawings that are the same share their room on the card, and if all are, one is enough: what moves may be
+        // only its fire.
+        let mut frames: Vec<Arc<Bitmap>> = Vec::with_capacity(baked.len());
+        for b in baked {
+            let known = frames.iter().find(|a| ***a == b).cloned();
+            frames.push(known.unwrap_or_else(|| Arc::new(b)));
+        }
+        let moves = frames.iter().any(|f| !Arc::ptr_eq(f, &frames[0]));
         Fetch::Ready(Strip {
-            rate: frames.len() as f32 / clip.seconds.max(0.01),
-            frames: frames.into_iter().map(Arc::new).collect(),
+            rate: if moves {
+                frames.len() as f32 / clip.seconds.max(0.01)
+            } else {
+                frames.truncate(1);
+                0.0
+            },
+            frames,
         })
     }
 
     /// `beside` says on which sides another of its kind stands.
     pub fn body(&self, placed: &Placed, beside: &[Dir8]) -> Option<Body> {
-        self.body_in(placed, beside, Vec::new(), &[], "idle")
+        self.body_in(placed, beside, None, Vec::new(), &[], "idle")
     }
 
-    /// The same, wearing something.
+    /// The same in a country, wearing something.
     pub fn body_in(
         &self,
         placed: &Placed,
         beside: &[Dir8],
+        home: Option<Ref<Biome>>,
         wears: Vec<(String, Ref<Model>)>,
         signs: &[u8],
         clip: &str,
@@ -316,28 +370,48 @@ impl Things {
         } else {
             h * px / 2
         };
+        let shown = self.shown(thing, placed);
+        let family = &self.content.models[model];
+        let member = Rng::new(placed.seed)
+            .fork("member")
+            .below(family.kin.len() + 1);
+        let look = family.member(member);
         let outfit = Outfit {
             model,
+            member: member as u8,
+            home: home.filter(|h| {
+                let dyes = &self.content.biomes[*h].dyes;
+                let takes = |i: &usize| dyes.iter().any(|(from, _)| *from == look.skins[*i].ramp);
+                look.local.iter().any(takes)
+            }),
             beside: beside.to_vec(),
             wears,
-            signs: match self.content.models[model].signs {
+            shows: shown.iter().map(|s| s.0.clone()).collect(),
+            signs: match look.signs {
                 Some(_) => signs.to_vec(),
                 None => Vec::new(),
             },
         };
-        let joins = self.content.models[model].joins();
+        let joins = look.joins();
         // A model seen from straight above that one can walk over is part of the floor.
         let floor = thing.stands == Stands::Floor && !thing.solid;
-        let lies = floor && self.content.models[model].front <= 0.0 && !joins;
+        let lies = floor && look.front <= 0.0 && !joins;
+        // Whole pixels, and less toward the viewer than aside, as the ground is seen.
+        let astray = {
+            let mut rng = Rng::new(placed.seed).fork("strays");
+            let mut by = |far: f32| (far * px as f32 * (rng.unit() as f32 * 2.0 - 1.0)).round();
+            let (x, y) = (by(thing.strays), by(thing.strays * 0.8));
+            Point::new(x as i32, y as i32)
+        };
         Some(Body {
             strip: self.dressed(&outfit, clip, placed.facing),
-            at: Point::new(w * px / 2, south),
+            at: Point::new(w * px / 2 + astray.x, south + astray.y),
             up: 0,
             // What is set into a wall shows before it, though both stand on the same line.
             sort: i16::from(thing.stands == Stands::Wall),
             pose: if lies { Pose::Lies } else { Pose::Stands },
             swap: 0,
-            light: thing.light,
+            light: thing.light.or_else(|| shown.iter().find_map(|s| s.1)),
             // Out of the wall, or it would light nothing of it but the stones it is set into.
             light_at: Point::new(
                 0,
@@ -348,13 +422,12 @@ impl Things {
                 },
             ),
             casts: {
-                let (r, high) = self.footings[usize::from(model.index)];
                 let low = !(thing.solid || thing.actor.is_some());
                 let none = low || thing.light.is_some() || thing.stands == Stands::Wall;
-                (!none).then_some((r * px as f32, high * px as f32))
+                (!none).then_some(self.footings[usize::from(model.index)][member])
             },
             crown: if thing.stands == Stands::Floor {
-                self.crowns[usize::from(model.index)]
+                self.crowns[usize::from(model.index)][member]
             } else {
                 0.0
             },
@@ -365,6 +438,31 @@ impl Things {
         })
     }
 
+    /// Items that lie on a thing to be seen, always the same on the same one, and the light each gives.
+    fn shown(&self, thing: &Thing, placed: &Placed) -> Vec<(Shown, Option<content::Light>)> {
+        // What mirrors another has its seed, to look like it. It need not offer the same.
+        let spot = u64::from(placed.at.x as u32) << 32 | u64::from(placed.at.y as u32);
+        let rng = Rng::new(placed.seed).fork("shows").nth(spot);
+        let place = |(i, s): (usize, &content::Shows)| {
+            let mut rng = rng.nth(i as u64);
+            if !rng.chance(f64::from(s.chance)) {
+                return None;
+            }
+            let fits = |t: &Thing| {
+                let asked = t.tags.iter().any(|t| s.any.iter().any(|w| w.0 == t.0));
+                t.item.is_some() && !t.models.is_empty() && asked
+            };
+            let all = self.content.things.iter().map(|t| t.2);
+            let all: Vec<_> = all.filter(|t| fits(t)).collect();
+            let item = rng.pick(&all)?;
+            let look = rng.weighted(item.models.iter().map(|m| f64::from(m.1)))?;
+            let size = (s.size * 100.0).round() as u16;
+            let shown = (s.bone.clone(), item.models[look].0, size, s.upright);
+            Some((shown, item.light))
+        };
+        thing.shows.iter().enumerate().filter_map(place).collect()
+    }
+
     /// Ramp and tone of trees on the overview: their most seen skin.
     pub fn dab(&self, placed: &Placed) -> Option<(u16, u8)> {
         let thing = self.known(placed.thing)?;
@@ -372,6 +470,21 @@ impl Things {
         let last = model.parts.last()?;
         (thing.solid && thing.stands == Stands::Floor)
             .then(|| (model.skins[last.skin].ramp.index, 85))
+    }
+}
+
+/// What the names of forms begin with that are no form of its own body, but what an attack sends flying.
+const SHOT: &str = "shot-";
+
+/// A creature as it is in one of its forms. One it does not have is its first.
+fn formed(c: life::Creature, form: &str) -> Model {
+    let shot = form
+        .strip_prefix(SHOT)
+        .and_then(|n| n.parse::<usize>().ok());
+    let shot = shot.and_then(|n| c.strikes.get(n.checked_sub(1)?)?.shot.clone());
+    match shot {
+        Some(model) => model,
+        None => c.model.formed(form).unwrap_or(c.model),
     }
 }
 

@@ -13,11 +13,12 @@
     lamps: [("fire-bowl", 2), ("candle-stand", 1)],
     glow: [("star-lily", 1)],
     pillars: [("pillar", 2), ("floating-stone", 1)],
-    clutter: [("pot", 2), ("star-lily", 2), ("floating-stone", 1)],
+    clutter: [("pebbles", 1), ("pot", 2), ("star-lily", 2), ("floating-stone", 1)],
     divider: "low-wall",
     bridge: "stone-bridge",
     stairs: "stairs",
     dim: (0.75, 0.9),
     foes: ["magic", "sky"],
     words: ["Windward", "Weightless", "Cloudbuilt", "Dawn"],
+    moods: [("halls-sky", 1)],
 )

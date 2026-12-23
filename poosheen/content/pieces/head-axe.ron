@@ -1,0 +1,10 @@
+(slot: "head", fit: (only: ["axe", "hatchet"]), sketch: (parts: [
+    (skin: "metal", shape: Drum(r: 0.17, half: 0.03, round: 0.02), at: (0.09, 0, -0.03), turn: (90, 0, 0)),
+    (skin: "metal", shape: Ball(0.14), at: (0.03, 0, 0.16), join: Cut),
+    (skin: "metal", shape: Ball(0.12), at: (0.02, 0, -0.2), join: Cut),
+    (skin: "metal", shape: Box((0.2, 0.2, 0.3), 0), at: (-0.24, 0, 0), join: Cut),
+    (skin: "metal", shape: Box((0.055, 0.05, 0.06), 0.015), at: (-0.005, 0, -0.01), join: Soft(0.02)),
+], marks: [
+    (skin: "bevel", shape: Ring(r: 0.17, tube: 0.034), at: (0.09, 0, -0.03), turn: (90, 0, 0)),
+    (skin: "magic", shape: Ball(0.035), at: (0.1, 0.02, -0.02), when: "magic"),
+], skins: [("bevel", (like: "metal", shine: 1, polish: 0.1))]))

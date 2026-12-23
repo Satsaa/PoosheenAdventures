@@ -1,0 +1,3 @@
+// It snows a little on such nights, and it is not snow.
+(name: "Ash of the red moon", from: Air, many: 0.35, life: 8, starts: (1, 6), moves: (0.25, 0, -0.45), varies: 0.6, strays: (0.4, 0.2), shape: Flake,
+ colors: [0xc05048, 0x903848, 0x582840], glows: 0.35, place: Sky, brought: true)

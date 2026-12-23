@@ -75,8 +75,8 @@ struct Hit {
 }
 
 impl Shape {
-    /// Highest point on the ray whose ground point is (`a0`, `c0`).
-    fn hit(&self, a0: f32, c0: f32, place: &Place) -> Option<(f32, Side)> {
+    /// Highest and lowest point on the ray whose ground point is (`a0`, `c0`).
+    fn hit(&self, a0: f32, c0: f32, place: &Place) -> Option<(f32, f32, Side)> {
         let (ka, kc) = (place.along[1], place.right[1]);
         // Where a coordinate is within its extent, as heights.
         let within = |v: f32, k: f32, [lo, hi]: [f32; 2]| {
@@ -106,7 +106,7 @@ impl Shape {
                 } else {
                     Side::Across
                 };
-                Some((high, side))
+                Some((high, low, side))
             }
             Self::Trunk { a, c, z, r, cut } => {
                 let mid = z - r;
@@ -128,8 +128,9 @@ impl Shape {
                 if ah < low || al > high {
                     return None;
                 }
+                let low = low.max(al);
                 if high > ah {
-                    return Some((ah, Side::Along));
+                    return Some((ah, low, Side::Along));
                 }
                 // The oval of the cut, half of which lies beyond the trunk's length.
                 let at = a0 + high * ka;
@@ -137,11 +138,12 @@ impl Shape {
                     if cut > 0.0 {
                         let far = (((at - end) / cut).powi(2) + 1.0 - bow * bow).sqrt();
                         if far < 1.0 {
-                            return Some((high, Side::Sawn(far)));
+                            return Some((high, low, Side::Sawn(far)));
                         }
                     }
                 }
-                Some((high, Side::Round(((d + high * kc) / r).clamp(-1.0, 1.0))))
+                let round = ((d + high * kc) / r).clamp(-1.0, 1.0);
+                Some((high, low, Side::Round(round)))
             }
         }
     }
@@ -171,13 +173,14 @@ impl Place {
     }
 }
 
-/// The pixels of a span that belong to one of its parts, or to any.
+/// The pixels of a span that belong to one of its parts, or to any. Heights count from `below` its banks.
 pub fn draw(
     stock: &Stock,
     place: &Place,
     solids: &[Solid],
     part: Option<i32>,
     lines: bool,
+    below: i32,
 ) -> Bitmap {
     let empty = || Bitmap::new(1, 1, Point::new(0, 0));
     let bounds = |s: &Solid| {
@@ -215,6 +218,8 @@ pub fn draw(
     let (w, h) = (all[2] + 1 - x0, all[3] + 1 - y0);
     let mut hits: Vec<Option<Hit>> = Vec::new();
     hits.resize_with((w * h) as usize, || None);
+    // Everything met behind a pixel, as heights.
+    let mut met: Vec<Vec<[f32; 2]>> = vec![Vec::new(); hits.len()];
     for (i, s) in solids.iter().enumerate() {
         let b = bounds(s);
         for y in b[1].max(y0)..b[3].min(y0 + h) {
@@ -222,14 +227,16 @@ pub fn draw(
                 // A hair off the middle: along a diagonal the very middles of pixels lie on the lines of
                 // solids and textures, and rounding would decide which side they are on.
                 let (a, c) = place.ground(x as f32 + 0.5137, y as f32 + 0.5059);
-                let Some((z, side)) = s.shape.hit(a, c, place) else {
+                let Some((z, low, side)) = s.shape.hit(a, c, place) else {
                     continue;
                 };
                 // The banks hide what is below them.
                 if z < 0.0 && (a < -1e-2 || (a > place.long + 1e-2 && !place.open)) {
                     continue;
                 }
-                let slot = &mut hits[((y - y0) * w + x - x0) as usize];
+                let at = ((y - y0) * w + x - x0) as usize;
+                met[at].push([z, low]);
+                let slot = &mut hits[at];
                 // Where two parts touch, the earlier has the pixel, whatever the last digits say.
                 if slot.as_ref().is_none_or(|h| z > h.z + 1e-2) {
                     *slot = Some(Hit {
@@ -264,13 +271,28 @@ pub fn draw(
                 })
             };
             let edge = ends(0, 1) || (lines && s.group >= 200 && (ends(1, 0) || ends(-1, 0)));
-            out.texels[i] = shade(stock, place, s, hit, edge);
+            out.texels[i] = art::Texel {
+                deep: deep(&mut met[i], hit.z),
+                ..shade(stock, place, s, hit, edge, below as f32)
+            };
         }
     }
     out
 }
 
-fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool) -> art::Texel {
+/// How far down all goes on without a gap from a height, given what is met as highest and lowest points.
+fn deep(met: &mut [[f32; 2]], top: f32) -> u8 {
+    met.sort_by(|a, b| b[0].total_cmp(&a[0]));
+    let low = met.iter().fold(
+        top,
+        |low, m| {
+            if m[0] > low - 1.0 { low.min(m[1]) } else { low }
+        },
+    );
+    (top - low).round().clamp(1.0, 255.0) as u8
+}
+
+fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool, below: f32) -> art::Texel {
     let p = stock.px as f32;
     let m = stock.material(s.material);
     let toward = |v: [f32; 2]| {
@@ -311,7 +333,10 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool) -> art:
     };
     let ramp = stock.wall_ramp(s.material);
     if edge {
-        return line(ramp, &frame);
+        return art::Texel {
+            height: (hit.z + below).round().max(0.0) as u8,
+            ..line(ramp, &frame)
+        };
     }
     let top = matches!(hit.side, Side::Top);
     let mut ink = Ink {
@@ -454,5 +479,5 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool) -> art:
         }
     }
     ink.step += s.shade;
-    texel(&ink, &frame, hit.z.max(0.0), m)
+    texel(&ink, &frame, hit.z + below, m)
 }

@@ -1,0 +1,25 @@
+// Four lines in the rock, at a height one does not like.
+(
+    front: 0.8,
+    skins: [
+        (ramp: "soot"),
+        (ramp: "rock_light"),
+    ],
+    bones: [
+        (name: "g", at: (0, 0.04, 0.4)),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (0.16, 0, -0.62), from_r: 0.028, to_r: 0.012), at: (-0.34, 0, 0.98)),
+        (skin: 0, shape: Limb(to: (0.16, 0, -0.62), from_r: 0.028, to_r: 0.012), at: (-0.17, 0, 0.95)),
+        (skin: 0, shape: Limb(to: (0.16, 0, -0.62), from_r: 0.028, to_r: 0.012), at: (0, 0, 0.98)),
+        (skin: 0, shape: Limb(to: (0.16, 0, -0.62), from_r: 0.028, to_r: 0.012), at: (0.17, 0, 0.95)),
+        (bone: "g", skin: 1, shape: Ball(0.03)),
+    ],
+    clips: {
+        "idle": (seconds: 3, frames: 10, tracks: [
+            (bone: "g", of: Swell, keys: [(0, (-1, -1, -1)), (0.4, (-1, -1, -1)), (0.45, (0, 0, 0)), (0.7, (0, 0, 0)), (0.75, (-1, -1, -1))]),
+            (bone: "g", of: Move, keys: [(0.45, (0, 0, 0)), (0.7, (0.03, 0.02, -0.36)), (0.8, (0, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)

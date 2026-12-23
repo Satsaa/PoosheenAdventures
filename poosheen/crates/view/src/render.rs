@@ -3,7 +3,9 @@
 use crate::atlas::{Atlas, Key, Place};
 use crate::bins::{BIN, Bins};
 use crate::frame::{Dot, DotShape, Fetch, Frame, MAX_SWAPS, Overlay, Piece, Pose, Sprite, Supply};
+use crate::room::{Rect, Room};
 use crate::shade::{self, Shades};
+use crate::shore;
 use crate::snow::Sheet;
 use art::Palette;
 use bytemuck::{Pod, Zeroable};
@@ -29,6 +31,8 @@ const OVERHANG: i32 = 4;
 const CLOCK: f64 = 3600.0;
 const LAYER: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+/// How far each pixel goes on behind what is seen.
+const DEEP: wgpu::TextureFormat = wgpu::TextureFormat::R8Unorm;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -72,6 +76,11 @@ struct LightData {
     on: [i32; 4],
     hue: [f32; 4],
     soil: [f32; 4],
+    eye: [i32; 4],
+    shade: [f32; 4],
+    veil: [f32; 4],
+    veil_colors: [[f32; 4]; 3],
+    sea: [f32; 4],
     snow: [i32; 4],
 }
 
@@ -82,8 +91,9 @@ struct ShowData {
     scale: i32,
     at: [i32; 2],
     size: [i32; 2],
+    from: [i32; 2],
     linear: i32,
-    pad: i32,
+    pad: [i32; 3],
 }
 
 /// What a frame took.
@@ -94,7 +104,7 @@ pub struct Stats {
     pub sprites: usize,
     pub lamps: usize,
     pub dots: usize,
-    /// Pixels of the low-resolution picture.
+    /// Pixels of the low-resolution picture that were lit.
     pub pixels: u32,
     /// Strips that were asked for and are not there yet.
     pub waiting: usize,
@@ -116,7 +126,7 @@ struct Chunk {
 
 struct Targets {
     size: (u32, u32),
-    layers: [wgpu::TextureView; 3],
+    layers: [wgpu::TextureView; 4],
     depth: wgpu::TextureView,
     picture: wgpu::Texture,
     picture_view: wgpu::TextureView,
@@ -126,11 +136,36 @@ struct Targets {
     heads: wgpu::Texture,
 }
 
+/// The parts of a picture whose time is taken.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Pass {
+    Pictures,
+    Light,
+    Dots,
+    Bloom,
+    Enlarge,
+}
+
+impl Pass {
+    pub const ALL: [Self; 5] = [
+        Self::Pictures,
+        Self::Light,
+        Self::Dots,
+        Self::Bloom,
+        Self::Enlarge,
+    ];
+}
+
 struct Timer {
     set: wgpu::QuerySet,
     resolve: wgpu::Buffer,
     read: wgpu::Buffer,
+    /// Those the last frame had. Only what was written may be read.
+    parts: Vec<Pass>,
 }
+
+/// Bytes of a beginning and an end for each part.
+const TIMES: u64 = Pass::ALL.len() as u64 * 16;
 
 /// Pages of pictures a card has to hold at most, of twelve megabytes each. A page is a guest on somebody's device.
 const PAGES: usize = if cfg!(target_arch = "wasm32") { 16 } else { 24 };
@@ -179,6 +214,9 @@ pub struct Renderer {
     gloom: wgpu::Texture,
     /// The ground it belongs to.
     gloom_of: Option<u64>,
+    shore: wgpu::Texture,
+    /// The ground it belongs to, and whether that has any liquid.
+    shore_of: Option<(u64, bool)>,
     /// Where snow lies, and which sheet of it that is.
     snow: wgpu::Texture,
     snow_of: u64,
@@ -427,7 +465,7 @@ impl Renderer {
                         step_mode: wgpu::VertexStepMode::Instance,
                         attributes: &inst,
                     })],
-                    targets: &[plain(LAYER), plain(LAYER), plain(LAYER)],
+                    targets: &[plain(LAYER), plain(LAYER), plain(LAYER), plain(DEEP)],
                     depth: Some((true, hidden)),
                     strip: true,
                 },
@@ -440,6 +478,8 @@ impl Renderer {
                 // They share what they know of the layers.
                 source: &[
                     shader("light.wgsl", include_str!("light.wgsl")),
+                    shader("sky.wgsl", include_str!("sky.wgsl")),
+                    shader("water.wgsl", include_str!("water.wgsl")),
                     shader("snow.wgsl", include_str!("snow.wgsl")),
                 ]
                 .concat(),
@@ -509,7 +549,7 @@ impl Renderer {
                 let buffer = |usage| {
                     device.create_buffer(&wgpu::BufferDescriptor {
                         label: Some("times"),
-                        size: 64,
+                        size: TIMES,
                         usage: usage | wgpu::BufferUsages::COPY_DST,
                         mapped_at_creation: false,
                     })
@@ -518,12 +558,13 @@ impl Renderer {
                     set: device.create_query_set(&wgpu::QuerySetDescriptor {
                         label: Some("times"),
                         ty: wgpu::QueryType::Timestamp,
-                        count: 8,
+                        count: Pass::ALL.len() as u32 * 2,
                     }),
                     resolve: buffer(
                         wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC,
                     ),
                     read: buffer(wgpu::BufferUsages::MAP_READ),
+                    parts: Vec::new(),
                 }
             });
         // 24 pages are 288 MB, which only a very varied stretch of world ever fills.
@@ -552,6 +593,8 @@ impl Renderer {
             shades_known: Shades::default(),
             gloom: data_texture(&device, "gloom", (1, 1), F::R8Unorm),
             gloom_of: None,
+            shore: data_texture(&device, "shore", (1, 1), F::Rgba8Uint),
+            shore_of: None,
             snow: data_texture(&device, "snow", (1, 1), F::Rg8Unorm),
             snow_of: 0,
             list: data_texture(&device, "list", (LIST_WIDTH, 8), F::R32Uint),
@@ -699,7 +742,13 @@ impl Renderer {
         let picture = make("picture", LAYER, size);
         self.targets = Some(Targets {
             size,
-            layers: ["paint", "normal", "rest"].map(|l| view(&make(l, LAYER, size))),
+            layers: [
+                ("paint", LAYER),
+                ("normal", LAYER),
+                ("rest", LAYER),
+                ("deep", DEEP),
+            ]
+            .map(|(l, format)| view(&make(l, format, size))),
             depth: view(&make("depth", DEPTH, size)),
             picture_view: view(&picture),
             shines: view(&make("shines", LAYER, size)),
@@ -735,6 +784,36 @@ impl Renderer {
             .map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8)
             .collect();
         write_rows(&self.queue, &self.gloom, &bytes, size.0, 1);
+        self.groups = None;
+    }
+
+    /// How deep the water is.
+    fn shore(&mut self, supply: &dyn Supply) {
+        if self.shore_of.is_some_and(|s| s.0 == supply.land()) {
+            return;
+        }
+        let shore = supply.shore();
+        self.shore_of = Some((supply.land(), shore.is_some()));
+        let Some(shore) = shore else { return };
+        let most = self.device.limits().max_texture_dimension_2d;
+        let across = shore.across.max(1);
+        let down = (shore.points.len() as u32 / across).clamp(1, most);
+        let size = (across.min(most), down);
+        self.shore = data_texture(&self.device, "shore", size, wgpu::TextureFormat::Rgba8Uint);
+        let points: Vec<[u8; 4]> = shore
+            .points
+            .chunks_exact(across as usize)
+            .take(down as usize)
+            .flat_map(|row| &row[..size.0 as usize])
+            .copied()
+            .collect();
+        write_rows(
+            &self.queue,
+            &self.shore,
+            bytemuck::cast_slice(&points),
+            size.0,
+            4,
+        );
         self.groups = None;
     }
 
@@ -836,11 +915,14 @@ impl Renderer {
     fn ground(
         &mut self,
         frame: &Frame,
-        size: (u32, u32),
+        room: Rect,
         started: Instant,
         unlaid: &mut usize,
     ) -> Vec<(u64, Point)> {
         let supply = frame.supply;
+        let corner = room.from;
+        let [_, _, w, h] = room.within(corner);
+        let size = (w, h);
         let side = supply.chunk() * supply.px();
         let more = OVERHANG.min(supply.chunk()) * supply.px();
         let from = |v: i32| (v - more).div_euclid(side);
@@ -848,8 +930,8 @@ impl Renderer {
         let mut seen = Vec::new();
         let mut pressed = false;
         let mut laid = false;
-        for y in from(frame.corner.y)..=to(frame.corner.y, size.1) {
-            for x in from(frame.corner.x)..=to(frame.corner.x, size.0) {
+        for y in from(corner.y)..=to(corner.y, size.1) {
+            for x in from(corner.x)..=to(corner.x, size.0) {
                 let key = (supply.land(), Point::new(x, y));
                 // Laying a chunk takes a while too, so of several new ones each gets its own frame.
                 if !self.chunks.contains_key(&key) {
@@ -875,13 +957,13 @@ impl Renderer {
                 let mut waiting = 0;
                 let edge = supply.px();
                 let inside = |p: &crate::Piece| {
-                    let (x, y) = (p.at.x - frame.corner.x, p.at.y - frame.corner.y);
+                    let (x, y) = (p.at.x - corner.x, p.at.y - corner.y);
                     x > -edge && y > -edge && x < size.0 as i32 + edge && y < size.1 as i32 + edge
                 };
                 // Whether any of it can be in view. Parts of bridges and houses may hang far from their pivot, and are few.
                 let near = |p: &crate::Piece| {
                     let far = 2 * edge;
-                    let (x, y) = (p.at.x - frame.corner.x, p.at.y - frame.corner.y);
+                    let (x, y) = (p.at.x - corner.x, p.at.y - corner.y);
                     p.layer >= tiles::Layer::Support as u8
                         || x > -far
                             && y > -far
@@ -935,7 +1017,7 @@ impl Renderer {
                                 play: [(p.ahead * 64.0) as u16, u16::MAX],
                                 misc: [
                                     p.layer.min(7),
-                                    u8::from(p.stands.is_some()) | (p.surface & 31) << 2,
+                                    u8::from(p.stands.is_some()) | (p.surface & 63) << 2,
                                     0,
                                     0,
                                 ],
@@ -976,13 +1058,10 @@ impl Renderer {
         seen
     }
 
-    fn sprites(
-        &mut self,
-        frame: &Frame,
-        size: (u32, u32),
-        started: Instant,
-        waiting: &mut usize,
-    ) -> u32 {
+    fn sprites(&mut self, frame: &Frame, room: Rect, started: Instant, waiting: &mut usize) -> u32 {
+        let corner = room.from;
+        let [_, _, w, h] = room.within(corner);
+        let size = (w, h);
         let mut order: Vec<(i32, i32, u32)> = frame
             .sprites
             .iter()
@@ -994,7 +1073,7 @@ impl Renderer {
         for (_, _, i) in order {
             let s: &Sprite = &frame.sprites[i as usize];
             // Far away for any size a page can hold.
-            let (x, y) = (s.at.x - frame.corner.x, s.at.y - frame.corner.y);
+            let (x, y) = (s.at.x - corner.x, s.at.y - corner.y);
             let page = crate::atlas::PAGE as i32;
             if x < -page || y < -page || x > size.0 as i32 + page || y > size.1 as i32 + page {
                 continue;
@@ -1042,14 +1121,13 @@ impl Renderer {
         list.len() as u32
     }
 
-    fn lamps(&mut self, frame: &Frame, size: (u32, u32)) -> usize {
+    fn lamps(&mut self, frame: &Frame, corner: Point, size: (u32, u32)) -> usize {
         let lamps = if frame.switches.lamps {
             &frame.lamps[..frame.lamps.len().min(MAX_LAMPS)]
         } else {
             &[]
         };
-        let corner = (frame.corner.x, frame.corner.y);
-        self.bins.fill(lamps, corner, size.0, size.1);
+        self.bins.fill(lamps, (corner.x, corner.y), size.0, size.1);
         let mut data = vec![[0f32; 4]; lamps.len().div_ceil(LAMPS_ACROSS) * LAMPS_ACROSS * 3];
         for (i, l) in lamps.iter().enumerate() {
             let z = (l.z + l.up) as f32;
@@ -1148,10 +1226,12 @@ impl Renderer {
         list.len() as u32
     }
 
-    fn uniforms(&self, frame: &Frame, size: (u32, u32)) {
+    fn uniforms(&self, frame: &Frame, room: &Room) {
         let evening = frame.switches.lamps && frame.light.lamps > EVENING;
-        let corner = [frame.corner.x, frame.corner.y];
-        let size = [size.0 as i32, size.1 as i32];
+        let Point { x, y } = room.drawn.from;
+        let corner = [x, y];
+        let size = [room.size.0 as i32, room.size.1 as i32];
+        let (from, whole) = frame.sight;
         self.queue.write_buffer(
             &self.view_data,
             0,
@@ -1189,18 +1269,34 @@ impl Renderer {
                 on: [
                     i32::from(frame.switches.lamps && l.lamps > 0.0),
                     i32::from(frame.switches.shadows),
-                    i32::from(frame.open),
+                    i32::from(frame.open) | frame.switches.less as i32,
                     self.highest,
                 ],
                 hue: [l.own, gloom, l.deep, f32::from(u8::from(l.open))],
                 soil: [l.wet, l.white, l.rain, frame.supply.px() as f32],
+                eye: [from.x - x, from.y - y, whole.0 as i32, whole.1 as i32],
+                shade: and(l.shade.0, l.shade.1),
+                veil: [l.veil.power, l.veil.apart, l.veil.wanders, l.kindles],
+                veil_colors: l.veil.colors.map(|c| and(c, 0.0)),
+                sea: [
+                    if self.shore_of.is_some_and(|s| s.1) {
+                        (frame.supply.px() / shore::POINTS) as f32
+                    } else {
+                        0.0
+                    },
+                    0.0,
+                    0.0,
+                    0.0,
+                ],
                 snow: frame.snow.map_or([0; 4], |s| [s.at.x, s.at.y, s.wide, 0]),
             }),
         );
-        self.show_uniform(frame.zoom.max(1), frame.overlay);
+        let seen = room.seen.from;
+        let from = [seen.x - x, seen.y - y];
+        self.show_uniform(frame.zoom.max(1), from, frame.overlay);
     }
 
-    fn show_uniform(&self, zoom: u32, overlay: Option<&Overlay>) {
+    fn show_uniform(&self, zoom: u32, from: [i32; 2], overlay: Option<&Overlay>) {
         let (scale, at, of) = overlay.map_or((0, (0, 0), (0, 0)), |o| {
             (o.scale as i32, o.at, (o.w as i32, o.h as i32))
         });
@@ -1212,8 +1308,9 @@ impl Renderer {
                 scale,
                 at: [at.0 as i32, at.1 as i32],
                 size: [of.0, of.1],
+                from,
                 linear: i32::from(self.linear),
-                pad: 0,
+                pad: [0; 3],
             }),
         );
     }
@@ -1235,14 +1332,22 @@ impl Renderer {
                 dimension: Some(wgpu::TextureViewDimension::D2Array),
                 ..Default::default()
             });
-        let bind = |p: &wgpu::RenderPipeline, data: &wgpu::Buffer, views: &[&wgpu::TextureView]| {
+        type View = wgpu::TextureView;
+        // Views have the numbers from 1 on, and `more` those it says.
+        let bind_more = |p: &wgpu::RenderPipeline,
+                         data: &wgpu::Buffer,
+                         views: &[&View],
+                         more: &[(u32, &View)]| {
             let mut entries = vec![wgpu::BindGroupEntry {
                 binding: 0,
                 resource: data.as_entire_binding(),
             }];
-            entries.extend(views.iter().enumerate().map(|(i, v)| wgpu::BindGroupEntry {
-                binding: i as u32 + 1,
-                resource: wgpu::BindingResource::TextureView(v),
+            let views = views.iter().enumerate().map(|(i, v)| (i as u32 + 1, *v));
+            entries.extend(views.chain(more.iter().copied()).map(|(binding, v)| {
+                wgpu::BindGroupEntry {
+                    binding,
+                    resource: wgpu::BindingResource::TextureView(v),
+                }
             }));
             self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: None,
@@ -1250,11 +1355,14 @@ impl Renderer {
                 entries: &entries,
             })
         };
+        let bind = |p: &wgpu::RenderPipeline, data: &wgpu::Buffer, views: &[&View]| {
+            bind_more(p, data, views, &[])
+        };
         let pictures = [&pages, &tex(&self.atlas.table), &tex(&self.swaps)];
         self.groups = Some(Groups {
             lay: bind(&self.lay, &self.view_data, &pictures),
             draw: bind(&self.draw, &self.view_data, &pictures),
-            light: bind(
+            light: bind_more(
                 &self.light,
                 &self.light_data,
                 &[
@@ -1267,8 +1375,10 @@ impl Renderer {
                     &tex(&self.list),
                     &tex(&self.shades),
                     &tex(&self.gloom),
-                    &tex(&self.snow),
+                    &tex(&self.shore),
+                    &t.layers[3],
                 ],
+                &[(14, &tex(&self.snow))],
             ),
             dots: bind(&self.dots, &self.view_data, &[]),
             bloom: [
@@ -1303,9 +1413,11 @@ impl Renderer {
             window.0.div_ceil(zoom).max(1),
             window.1.div_ceil(zoom).max(1),
         );
-        self.targets(size);
+        let room = self.room(frame, size);
+        self.targets(room.size);
         self.palette(frame.supply);
         self.gloom(frame.supply);
+        self.shore(frame.supply);
         if let Some(s) = frame.snow {
             self.snow(s);
         }
@@ -1317,11 +1429,11 @@ impl Renderer {
         self.misses = 0;
         let mut sprites = 0;
         if things_first {
-            sprites = self.sprites(frame, size, started, &mut waiting);
+            sprites = self.sprites(frame, room.drawn, started, &mut waiting);
         }
-        let seen = self.ground(frame, size, started, &mut waiting);
+        let seen = self.ground(frame, room.drawn, started, &mut waiting);
         if !things_first {
-            sprites = self.sprites(frame, size, started, &mut waiting);
+            sprites = self.sprites(frame, room.drawn, started, &mut waiting);
         }
         let (mut later, begun) = (0, Instant::now());
         for id in frame.soon {
@@ -1331,16 +1443,20 @@ impl Renderer {
             }
             self.get(frame.supply, *id, started, &mut later);
         }
-        let lamps = self.lamps(frame, size);
+        let lamps = self.lamps(frame, room.drawn.from, room.size);
         let dots = self.dots(frame.dots);
-        self.uniforms(frame, size);
+        self.uniforms(frame, &room);
         self.group();
+        let [drawn, lit, shown] =
+            [room.drawn, room.lit, room.seen].map(|r| r.within(room.drawn.from));
+        let only =
+            |pass: &mut wgpu::RenderPass, [x, y, w, h]: [u32; 4]| pass.set_scissor_rect(x, y, w, h);
         let mut stats = Stats {
             chunks: seen.len(),
             sprites: sprites as usize,
             lamps,
             dots: dots as usize,
-            pixels: size.0 * size.1,
+            pixels: lit[2] * lit[3],
             waiting,
             pages: self.atlas.page_count(),
             ..Default::default()
@@ -1356,18 +1472,34 @@ impl Renderer {
             return stats;
         }
 
+        let bloom = frame.switches.bloom;
+        let mut parts = Pass::ALL.to_vec();
+        parts.retain(|p| (*p != Pass::Dots || dots > 0) && (*p != Pass::Bloom || bloom));
+        if let Some(t) = &mut self.timer {
+            t.parts.clone_from(&parts);
+        }
         let (Some(t), Some(g)) = (&self.targets, &self.groups) else {
             return stats;
         };
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        let times = |pass: u32| {
-            self.timer
-                .as_ref()
-                .map(|t| wgpu::RenderPassTimestampWrites {
-                    query_set: &t.set,
-                    beginning_of_pass_write_index: Some(pass * 2),
-                    end_of_pass_write_index: Some(pass * 2 + 1),
-                })
+        // A part may be several passes, of which the first begins and the last ends it.
+        let time = |part: Pass, first: bool, last: bool| {
+            let at = parts.iter().position(|p| *p == part)? as u32 * 2;
+            let timer = self.timer.as_ref()?;
+            (first || last).then_some(wgpu::RenderPassTimestampWrites {
+                query_set: &timer.set,
+                beginning_of_pass_write_index: first.then_some(at),
+                end_of_pass_write_index: last.then_some(at + 1),
+            })
+        };
+        let times = |part: Pass| time(part, true, true);
+        // Where nothing spills over, what shines need not be kept.
+        let shines = || {
+            let mut a = attachment(&t.shines);
+            if let Some(a) = a.as_mut().filter(|_| !bloom) {
+                a.ops.store = wgpu::StoreOp::Discard;
+            }
+            a
         };
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -1376,6 +1508,7 @@ impl Renderer {
                     attachment(&t.layers[0]),
                     attachment(&t.layers[1]),
                     attachment(&t.layers[2]),
+                    attachment(&t.layers[3]),
                 ],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &t.depth,
@@ -1385,9 +1518,10 @@ impl Renderer {
                     }),
                     stencil_ops: None,
                 }),
-                timestamp_writes: times(0),
+                timestamp_writes: times(Pass::Pictures),
                 ..Default::default()
             });
+            only(&mut pass, drawn);
             pass.set_pipeline(&self.lay);
             pass.set_bind_group(0, &g.lay, &[]);
             for i in 0..=LAYERS {
@@ -1413,10 +1547,11 @@ impl Renderer {
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("light"),
-                color_attachments: &[attachment(&t.picture_view), attachment(&t.shines)],
-                timestamp_writes: times(1),
+                color_attachments: &[attachment(&t.picture_view), shines()],
+                timestamp_writes: times(Pass::Light),
                 ..Default::default()
             });
+            only(&mut pass, lit);
             pass.set_pipeline(&self.light);
             pass.set_bind_group(0, &g.light, &[]);
             pass.draw(0..3, 0..1);
@@ -1424,7 +1559,10 @@ impl Renderer {
         if dots > 0 {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("dots"),
-                color_attachments: &[onto(&t.picture_view), onto(&t.shines)],
+                color_attachments: &[
+                    onto(&t.picture_view),
+                    if bloom { onto(&t.shines) } else { shines() },
+                ],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &t.depth,
                     depth_ops: Some(wgpu::Operations {
@@ -1433,31 +1571,40 @@ impl Renderer {
                     }),
                     stencil_ops: None,
                 }),
+                timestamp_writes: times(Pass::Dots),
                 ..Default::default()
             });
+            only(&mut pass, lit);
             pass.set_pipeline(&self.dots);
             pass.set_bind_group(0, &g.dots, &[]);
             pass.set_vertex_buffer(0, self.dot_buffer.slice(..));
             pass.draw(0..4, 0..dots);
         }
-        for (i, to) in [&t.bloom[0], &t.bloom[1], &t.bloom[0], &t.picture_view]
-            .into_iter()
-            .enumerate()
-        {
+        let quarter = [
+            lit[0] / 4,
+            lit[1] / 4,
+            lit[2].div_ceil(4),
+            lit[3].div_ceil(4),
+        ];
+        let steps = [&t.bloom[0], &t.bloom[1], &t.bloom[0], &t.picture_view];
+        for (i, to) in steps.into_iter().enumerate().filter(|_| bloom) {
             let last = i == 3;
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("bloom"),
                 color_attachments: &[if last { onto(to) } else { attachment(to) }],
+                timestamp_writes: time(Pass::Bloom, i == 0, last),
                 ..Default::default()
             });
+            only(&mut pass, if last { shown } else { quarter });
             pass.set_pipeline(if last { &self.spill } else { &self.spread });
             pass.set_bind_group(0, &g.bloom[i], &[]);
             pass.draw(0..3, 0..1);
         }
-        self.show(&mut encoder, view, g, times(2));
+        self.show(&mut encoder, view, g, times(Pass::Enlarge));
         if let Some(t) = &self.timer {
-            encoder.resolve_query_set(&t.set, 0..6, &t.resolve, 0);
-            encoder.copy_buffer_to_buffer(&t.resolve, 0, &t.read, 0, 48);
+            let n = t.parts.len() as u32;
+            encoder.resolve_query_set(&t.set, 0..n * 2, &t.resolve, 0);
+            encoder.copy_buffer_to_buffer(&t.resolve, 0, &t.read, 0, u64::from(n) * 16);
         }
         self.queue.submit([encoder.finish()]);
         stats.cpu = started.elapsed();
@@ -1468,7 +1615,7 @@ impl Renderer {
     pub fn blank(&mut self, view: &wgpu::TextureView, overlay: Option<&Overlay>) {
         self.targets((1, 1));
         self.overlay(overlay);
-        self.show_uniform(1 << 14, overlay);
+        self.show_uniform(1 << 14, [0; 2], overlay);
         self.group();
         let (Some(t), Some(g)) = (&self.targets, &self.groups) else {
             return;
@@ -1500,24 +1647,44 @@ impl Renderer {
         pass.draw(0..3, 0..1);
     }
 
-    /// The low-resolution picture of the last frame.
+    /// What has to be drawn and lit for a frame whose window shows so many world pixels.
+    pub fn room(&self, frame: &Frame, window: (u32, u32)) -> Room {
+        Room::new(
+            frame.corner,
+            window,
+            frame.light.casts(frame.switches.shadows),
+            frame.supply.px(),
+            self.largest(),
+        )
+    }
+
+    /// Side of the largest picture there can be.
+    pub fn largest(&self) -> u32 {
+        self.device.limits().max_texture_dimension_2d
+    }
+
+    /// The low-resolution picture of the last frame, with what is around the window.
     pub fn picture(&self) -> Option<&wgpu::Texture> {
         self.targets.as_ref().map(|t| &t.picture)
     }
 
-    /// Time the card took for the last frame: pictures, light, showing. Waits for it, so only for measuring.
+    /// Time the card took for each of [`Pass::ALL`] in the last frame. Waits for it, so only for measuring.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn card_time(&self) -> Option<[Duration; 3]> {
+    pub fn card_time(&self) -> Option<[Duration; Pass::ALL.len()]> {
         let t = self.timer.as_ref()?;
-        let slice = t.read.slice(..48);
+        let bytes = t.parts.len() as u64 * 16;
+        let slice = t.read.slice(..bytes);
         slice.map_async(wgpu::MapMode::Read, |_| {});
         self.device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
         let raw: Vec<u64> = bytemuck::pod_collect_to_vec(&slice.get_mapped_range().ok()?);
         t.read.unmap();
         let tick = f64::from(self.queue.get_timestamp_period());
-        Some(std::array::from_fn(|i| {
-            let ticks = raw[i * 2 + 1].saturating_sub(raw[i * 2]);
-            Duration::from_nanos((ticks as f64 * tick) as u64)
+        Some(Pass::ALL.map(|p| {
+            let at = t.parts.iter().position(|o| *o == p);
+            at.map_or(Duration::ZERO, |i| {
+                let ticks = raw[i * 2 + 1].saturating_sub(raw[i * 2]);
+                Duration::from_nanos((ticks as f64 * tick) as u64)
+            })
         }))
     }
 }

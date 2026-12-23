@@ -1,0 +1,22 @@
+(
+    fit: (only: ["feather", "plume", "quill"]),
+    front: 0.7,
+    lies: (0, 38, 0),
+    hold: (at: (0, 0, 0.08), size: 0.8),
+    glint: (0.03, 0.06, 0.5),
+    sketch: (
+        dials: [("wide", (0.075, 0.115)), ("curl", (0.02, 0.07))],
+        parts: [
+            (times: 6, skin: "plume", shape: Egg(("wide * (0.72 + 0.36 * sin(i * 28))", 0.022, 0.085)), at: ("curl * i * i / 18", 0, "0.13 + 0.075 * i"), join: Soft(0.03)),
+            (skin: "plume", shape: Limb(to: ("curl * 0.6", 0, 0.1), from_r: "wide * 0.55", to_r: 0.008), at: ("curl * 2.2", 0, 0.6), join: Soft(0.03)),
+            (skin: "bone", shape: Limb(to: (0, 0, 0.24), from_r: 0.012, to_r: 0.018)),
+        ],
+        marks: [
+            (skin: "bone", shape: Limb(to: ("curl * 1.8", 0, 0.38), from_r: 0.014, to_r: 0.008), at: (0.005, 0.02, 0.2)),
+            (skin: "cut", shape: Box((0.05, 0.2, 0.014), 0), at: ("wide + 0.02", 0, 0.36), turn: (0, -36, 0)),
+            (skin: "tip", shape: Egg((0.2, 0.2, 0.12)), at: ("curl * 2.6", 0, 0.7), when: "wide - 0.095"),
+        ],
+        skins: [("tip", (any: ["soot", "petal-white", "gold"])), ("cut", (ramp: "soot"))],
+        sockets: [(name: "aura", at: (0, 0.03, 0.4), takes: ["aura"], chance: "max(magic, phoenix)", dims: (0.12, 0.05, 0.25))],
+    ),
+)

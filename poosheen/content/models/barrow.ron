@@ -26,6 +26,5 @@
         (bone: "fern", skin: 0, shape: Blade(half: 0.06, length: 0.28, thick: 0.03, bend: 0.06), turn: (0, 38, 0)),
         (bone: "fern", skin: 0, shape: Blade(half: 0.06, length: 0.28, thick: 0.03, bend: 0.06), turn: (0, -38, 0)),
     ],
-    clips: {"idle": (seconds: 2.4, frames: 8, tracks: [(bone: "fern", of: Turn, waves: [(amount: (0, 12, 0), phase: 0)])])},
     views: 1,
 )

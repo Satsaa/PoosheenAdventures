@@ -13,7 +13,7 @@
     lamps: [("torch", 2), ("fire-bowl", 2)],
     glow: [("wax-candles", 1), ("ember-pit", 1)],
     pillars: [("pillar", 3), ("statue", 2), ("broken-pillar", 1)],
-    clutter: [("pot", 5), ("rubble", 1), ("bones", 1), ("fallen-statue", 0.4), ("bone-totem", 0.3)],
+    clutter: [("pebbles", 1), ("dry-brush", 0.6), ("pot", 5), ("rubble", 1), ("bones", 1), ("fallen-statue", 0.4), ("bone-totem", 0.3)],
     divider: "low-wall",
     bridge: "stone-bridge",
     stairs: "stairs",
@@ -21,4 +21,5 @@
     likes: [("light", 2.5), ("earth", 2)],
     foes: ["desert"],
     words: ["Buried", "Golden", "Sunlit", "Forgotten"],
+    moods: [("cave-amber", 1)],
 )

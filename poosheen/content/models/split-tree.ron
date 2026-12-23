@@ -1,6 +1,10 @@
 // Lightning opened it, and it has never quite gone out.
 (
     front: 0.6,
+    kinds: 6,
+    dials: [("wide", (0.8, 1.2)), ("high", (0.78, 1.25))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
     skins: [
         (ramp: "dry-bark", grain: Some(Wood(0.06))),
         (ramp: "soot"),

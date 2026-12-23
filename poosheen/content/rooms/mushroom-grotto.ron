@@ -13,7 +13,8 @@
     lit: 0,
     guard: (0, 0.3, 1),
     puts: [
-        (what: Things([("glow-mushroom", 2), ("mushroom", 3)]), at: Strewn, many: 0.12),
+        (what: Things([("glow-caps", 5), ("mushroom", 3), ("puffballs", 1)]), at: Strewn, many: 0.13),
+        (what: Things([("glow-mushroom", 3), ("great-mushroom", 2), ("indigo-mushroom", 1)]), at: Open, many: 0.035),
     ],
     foes: 0.3,
 )

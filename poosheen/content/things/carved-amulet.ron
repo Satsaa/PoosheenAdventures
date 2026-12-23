@@ -1,0 +1,1 @@
+(name: "Amulet", about: "Against what, it does not say.", tags: ["jewel", "charm"], item: (make: (looks: 5)))

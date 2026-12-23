@@ -1,0 +1,9 @@
+(
+    name: "Red halls",
+    about: "The floor is warm, and one sees by what is under it.",
+    over: Within,
+    keys: [
+        (at: 0, sky: 0xc87868, sky_power: 0.65, lamps: 1.35, haze: 1.2, own: 0.35, deep: 0.76),
+    ],
+    brings: [("cinders", 0.7)],
+)

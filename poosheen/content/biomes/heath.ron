@@ -3,6 +3,7 @@
     tags: ["open", "cold", "heath"],
     ground: [("mossy_rock", 2), ("grass", 3), ("forest_floor", 1)],
     cliff: "mossy_rock",
+    dyes: [("stone", "masonry"), ("moss", "olive"), ("grass", "straw"), ("leaf", "olive")],
     likes: (warm: -0.35, wet: 0.05, rough: 0.05),
     shapes: (hilliness: 0.95),
     weight: 0.8,

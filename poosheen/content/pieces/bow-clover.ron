@@ -1,0 +1,4 @@
+(slot: "bow", sketch: (parts: [
+    (times: 3, skin: "metal", shape: Ring(r: 0.055, tube: 0.034), at: ("0.085 * sin(i * 90 - 180)", 0, "0.06 + 0.085 * cos(i * 90 - 180)"), turn: (90, 0, 0), join: Soft(0.01)),
+    (skin: "metal", shape: Drum(r: 0.05, half: 0.022, round: 0.01), at: (0, 0, -0.05)),
+]))

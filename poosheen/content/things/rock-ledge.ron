@@ -1,0 +1,9 @@
+(
+    name: "Ledge",
+    about: "A good place to sit, if one does not mind the wall leaning in.",
+    tags: ["rock", "cave"],
+    models: [("rock-ledge", 1)],
+    size: (2, 1),
+    solid: true,
+    low: true,
+)

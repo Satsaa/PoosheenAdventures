@@ -1,0 +1,1 @@
+(slot: "pommel", fit: (weight: 0.5), sketch: (parts: [(skin: "trim", shape: Limb(to: (0.05, 0, -0.04), from_r: 0.034, to_r: 0.024), at: (0, 0, 0.01), mirror: true, join: Soft(0.01))]))

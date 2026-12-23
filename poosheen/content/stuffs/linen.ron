@@ -1,0 +1,1 @@
+(plays: ["cloth"], fit: (suits: [("poor", 2), ("fine", 0.5)]), skin: (ramp: "cloth", grain: Weave(0.05)))

@@ -1,0 +1,23 @@
+(
+    fit: (only: ["book", "tome", "diary", "grimoire", "ledger", "almanac", "atlas"]),
+    front: 0.5,
+    hold: (at: (0, 0, 0.1), size: 0.8),
+    lies: (-24, 12, 0),
+    glint: (0.12, 0.12, 0.42),
+    sketch: (
+        dials: [("thick", (0.05, 0.085)), ("wide", (0.17, 0.2)), ("tall", (0.21, 0.25))],
+        parts: [
+            (skin: "cover", shape: Box(("wide", 0.02, "tall"), 0.02), at: (0, "0 - thick", "tall")),
+            (skin: "page", shape: Box(("wide * 0.9", "thick", "tall * 0.92"), 0.01), at: (0.01, 0, "tall")),
+            (skin: "cover", shape: Box(("wide", 0.02, "tall"), 0.02), at: (0, "thick", "tall")),
+            (skin: "cover", shape: Box((0.03, "thick + 0.01", "tall"), 0.02), at: ("0 - wide", 0, "tall"), join: Soft(0.02)),
+            (skin: "trim", shape: Box((0.05, 0.02, 0.05), 0.015), at: ("wide - 0.04", "thick + 0.01", "tall * 2 - 0.04"), when: "fine - 0.45"),
+            (skin: "trim", shape: Box((0.05, 0.02, 0.05), 0.015), at: ("wide - 0.04", "thick + 0.01", 0.04), when: "fine - 0.45"),
+        ],
+        skins: [("page", (like: "paper", grain: Wood(0.02)))],
+        sockets: [
+            (name: "sign", at: (0.01, "thick + 0.02", "tall * 1.05"), takes: ["title"]),
+            (name: "aura", at: (0, "thick + 0.05", "tall"), takes: ["aura"], chance: "magic", dims: ("wide", 0.05, "tall")),
+        ],
+    ),
+)

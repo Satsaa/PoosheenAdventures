@@ -66,10 +66,10 @@ fn every_place_can_be_done_and_keeps_its_promises() {
         }
         for d in &x.doors {
             let area = &x.areas[d.area as usize];
-            let ground = area.tile(d.at).and_then(Tile::whole).map(|c| c.form);
-            assert_eq!(
-                ground,
-                Some(Form::Floor),
+            // Two sorts of ground may meet there.
+            let floor = |t: &Tile| t.cells.iter().all(|c| c.form == Form::Floor);
+            assert!(
+                area.tile(d.at).is_some_and(floor),
                 "{at}: one arrives on something that is no floor"
             );
         }
@@ -418,4 +418,56 @@ fn places_are_unlike_each_other() {
             );
         }
     }
+}
+
+/// Drawings of things that belong together turn up all over, whole, and homes are not furnished alike.
+#[test]
+fn rooms_have_scenes_and_homes_have_people() {
+    let whole = std::sync::Mutex::new(BTreeSet::new());
+    let homes = std::sync::Mutex::new((BTreeSet::new(), 0));
+    // Those told by one letter that stands for a single thing: these can be found again.
+    let rows = |s: &content::Setpiece| -> Option<Vec<(i32, i32, u16)>> {
+        let mut out = Vec::new();
+        for (y, row) in (0..).zip(&s.lay) {
+            for (x, c) in (0..).zip(row.chars()) {
+                match s.key.get(&c) {
+                    Some(content::What::Things(t)) if t.len() == 1 => {
+                        out.push((x, y, t[0].0.index));
+                    }
+                    Some(content::What::Things(_)) => return None,
+                    _ => {}
+                }
+            }
+        }
+        (out.len() > 2).then_some(out)
+    };
+    each(0..core_::trials(16), |name, _, brief, x| {
+        for a in &x.areas {
+            let at: BTreeSet<(i32, i32, u16)> =
+                a.things.iter().map(|t| (t.at.x, t.at.y, t.thing)).collect();
+            for (r, _, s) in CONTENT.setpieces.iter() {
+                let Some(of) = rows(s) else { continue };
+                let (dx, dy, first) = of[0];
+                let found = at.iter().filter(|t| t.2 == first).any(|t| {
+                    of.iter()
+                        .all(|(x, y, k)| at.contains(&(t.0 - dx + x, t.1 - dy + y, *k)))
+                });
+                if found {
+                    whole.lock().unwrap().insert(r.index);
+                }
+            }
+        }
+        // A family's house is the same order as a plain one for half of the seeds.
+        if matches!(brief.why, Why::Home) && name != "family" {
+            let mut things: Vec<u16> = x.areas[0].things.iter().map(|t| t.thing).collect();
+            things.sort_unstable();
+            let mut h = homes.lock().unwrap();
+            h.0.insert(things);
+            h.1 += 1;
+        }
+    });
+    let whole = whole.into_inner().unwrap();
+    assert!(whole.len() >= 5, "only these set pieces: {whole:?}");
+    let (sorts, all) = homes.into_inner().unwrap();
+    assert!(sorts.len() * 10 >= all * 9, "{} of {all}", sorts.len());
 }

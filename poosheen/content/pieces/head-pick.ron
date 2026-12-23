@@ -1,0 +1,5 @@
+(slot: "head", fit: (only: ["pick", "pickaxe"]), sketch: (parts: [
+    (skin: "metal", shape: Limb(to: (0.13, 0, -0.03), from_r: 0.05, to_r: 0.04), mirror: true, join: Soft(0.02)),
+    (skin: "metal", shape: Limb(to: (0.1, 0, -0.08), from_r: 0.04, to_r: 0.006), at: (0.13, 0, -0.03), mirror: true, join: Soft(0.02)),
+    (skin: "trim", shape: Box((0.045, 0.06, 0.055), 0.015)),
+]))

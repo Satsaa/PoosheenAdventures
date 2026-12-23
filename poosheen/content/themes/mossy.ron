@@ -13,7 +13,7 @@
     lamps: [("torch", 3), ("fire-bowl", 1)],
     glow: [("spilled-cauldron", 0.5), ("cracked-stone", 0.5), ("glow-mushroom", 1)],
     pillars: [("pillar", 2), ("broken-pillar", 2), ("cracked-stone", 1)],
-    clutter: [("fallen-statue", 0.6), ("pot", 4), ("thorn-bush", 2), ("bush", 1), ("finger-fungus", 0.6), ("rubble", 2), ("mushroom", 2)],
+    clutter: [("fern", 2), ("pebbles", 1.4), ("fallen-statue", 0.6), ("pot", 4), ("thorn-bush", 2), ("bush", 1), ("finger-fungus", 0.6), ("rubble", 2), ("mushroom", 2)],
     divider: "low-wall",
     bridge: "log-bridge",
     stairs: "stairs",
@@ -21,4 +21,5 @@
     likes: [("plant", 2), ("water", 1.3)],
     foes: ["forest"],
     words: ["Overgrown", "Mossy", "Whispering", "Green"],
+    moods: [("halls-moss", 1)],
 )

@@ -1,0 +1,1 @@
+(slot: "pommel", fit: (weight: 0.6), sketch: (parts: [(skin: "trim", shape: Ring(r: 0.04, tube: 0.022), at: (0, 0, -0.015), turn: (90, 0, 0))]))

@@ -1,7 +1,7 @@
 (
     name: "Fish rack",
     about: "One smells it before one sees it.",
-    tags: ["dock"],
+    tags: ["dock", "windblown"],
     models: [("fish-rack", 1)],
     size: (2, 1),
     solid: true,

@@ -234,6 +234,8 @@ pub enum Change {
     },
     /// Things that show, on average this many at each place that suits.
     Shows { what: Wanted, many: f32, at: Suits },
+    /// Something at the doors of houses that still stand, at this share of them: boards, a wreath, a light for each.
+    Doors { what: Wanted, share: f32 },
     /// Where the people who suit go.
     Folk {
         #[serde(default)]

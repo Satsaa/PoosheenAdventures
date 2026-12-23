@@ -1,0 +1,17 @@
+(
+    name: "Ring of mushrooms",
+    about: "Do not step in. Or do, but say so first.",
+    serves: ["chamber", "room", "treasure", "secret", "passage", "hub", "drip"],
+    only: ["cave"],
+    lay: [
+        " m.m ",
+        "m...m",
+        "..g..",
+        "m...m",
+        " m.m ",
+    ],
+    key: {
+        'm': Things([("mushroom", 3), ("glow-bells", 1), ("finger-fungus", 1)]),
+        'g': Things([("glow-mushroom", 1)]),
+    },
+)

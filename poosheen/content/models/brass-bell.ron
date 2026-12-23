@@ -9,7 +9,7 @@
         (ramp: "light", glow: 1, bare: true),
     ],
     bones: [
-        (name: "item", at: (0, 0, 0)),
+        (name: "item", at: (0, 0, -0.118)),
         (name: "bell", parent: Some("item"), at: (0, 0, 0.52)),
         (name: "wave", parent: Some("item"), at: (0, 0.05, 0.28), swell: (-1, -1, -1)),
     ],
@@ -24,10 +24,9 @@
         (bone: "wave", skin: 3, shape: Limb(to: (-0.04, 0, 0.14), from_r: 0.018, to_r: 0.018), at: (-0.3, 0, -0.07)),
     ],
     clips: {
-        "idle": (seconds: 2.4, frames: 12, tracks: [
-            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.03))]),
-            (bone: "bell", of: Turn, keys: [(0.4, (0, 0, 0)), (0.47, (0, 26, 0)), (0.55, (0, -26, 0)), (0.63, (0, 18, 0)), (0.71, (0, -12, 0)), (0.8, (0, 0, 0))]),
-            (bone: "wave", of: Swell, keys: [(0.42, (0, 0, 0)), (0.5, (1, 1, 1)), (0.7, (1.2, 1.2, 1.2)), (0.8, (0, 0, 0))]),
+        "idle": (seconds: 5, frames: 25, tracks: [
+            (bone: "bell", of: Turn, keys: [(0.504, (0, 0, 0)), (0.538, (0, 26, 0)), (0.576, (0, -26, 0)), (0.614, (0, 18, 0)), (0.653, (0, -12, 0)), (0.696, (0, 0, 0))]),
+            (bone: "wave", of: Swell, keys: [(0.519, (0, 0, 0)), (0.557, (1, 1, 1)), (0.653, (1.2, 1.2, 1.2)), (0.701, (0, 0, 0))]),
         ]),
     },
     grip: (at: (0, 0, 0.12), turn: (-8, -14, 0), floats: Some("item")),

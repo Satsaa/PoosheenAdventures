@@ -163,8 +163,10 @@ fn every_clip_moves() {
                 let b = baker.bake(name, f, Dir8::S);
                 b.texels != first.texels || b.pivot != first.pivot
             });
+            // Below the ground there is nothing to be seen of one but what is thrown up.
+            let buried = first.texels.iter().all(|t| t.cover == Cover::None);
             let what: Vec<_> = m.strikes.iter().map(|s| &s.name).collect();
-            assert!(moved, "{who} stands still in {name}, {what:?}");
+            assert!(moved || buried, "{who} stands still in {name}, {what:?}");
         }
     });
 }

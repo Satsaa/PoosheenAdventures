@@ -1,0 +1,31 @@
+// Boards nailed across a door, one of them hanging by its last nail.
+(
+    front: 0.8,
+    skins: [
+        (ramp: "timber", grain: Some(Planks(0.12))),
+        (ramp: "wood", grain: Some(Planks(0.12))),
+        (ramp: "iron", shine: 0.7, polish: 0.5),
+        (ramp: "petal-red", glow: 0.2),
+    ],
+    bones: [
+        (name: "loose", at: (-0.36, 0.14, 0.86)),
+        (name: "charm", at: (0.02, 0.2, 0.62)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.5, 0.03, 0.065), 0.01), at: (0, 0.1, 0.62), turn: (0, 24, 0)),
+        (skin: 1, shape: Box((0.5, 0.03, 0.065), 0.01), at: (0, 0.13, 0.5), turn: (0, -20, 0)),
+        (skin: 0, shape: Box((0.46, 0.03, 0.06), 0.01), at: (0, 0.12, 0.2), turn: (0, 4, 0)),
+        (bone: "loose", skin: 1, shape: Box((0.34, 0.025, 0.05), 0.01), at: (0.34, 0, 0)),
+        (bone: "loose", skin: 2, shape: Ball(0.028), at: (0, 0.03, 0)),
+        (skin: 2, shape: Ball(0.028), at: (0.4, 0.16, 0.8), mirror: true),
+        (skin: 2, shape: Ball(0.028), at: (0.4, 0.17, 0.35), mirror: true),
+        (bone: "charm", skin: 3, shape: Egg((0.05, 0.02, 0.06)), at: (0, 0, -0.1)),
+    ],
+    clips: {
+        "idle": (seconds: 3, frames: 10, tracks: [
+            (bone: "loose", of: Turn, waves: [(amount: (0, 3.5, 0)), (amount: (0, 1.5, 0), turns: 3)]),
+            (bone: "charm", of: Turn, waves: [(amount: (0, 12, 0))]),
+        ]),
+    },
+    views: 1,
+)

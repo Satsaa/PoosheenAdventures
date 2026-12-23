@@ -1,0 +1,8 @@
+(
+    fit: (only: ["scroll", "map", "chart", "parchment", "recipe", "deed"]),
+    hold: (at: (0, 0, 0.2), size: 0.8),
+    front: 0.6,
+    lies: (0, -12, 0),
+    glint: (0.1, 0.1, 0.34),
+    sketch: (sockets: [(name: "sheet", takes: ["sheet"]), (name: "aura", at: (0, 0.08, 0.2), takes: ["aura"], chance: "magic", dims: (0.2, 0.05, 0.15))]),
+)

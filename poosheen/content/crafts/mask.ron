@@ -1,0 +1,18 @@
+(
+    fit: (only: ["mask", "visage"]),
+    front: 0.65,
+    lies: (-16, 0, 0),
+    hold: (at: (0, -0.1, 0.2), turn: (0, 0, 0)),
+    glint: (-0.08, 0.16, 0.42),
+    sketch: (dials: [("long", (0.19, 0.25)), ("grin", (0, 1))], parts: [
+        (skin: "carving", shape: Egg((0.19, 0.1, "long")), at: (0, 0, "long")),
+        (skin: "carving", shape: Limb(to: (0.03, 0.02, -0.09), from_r: 0.034, to_r: 0.034), at: (0, 0.09, "long * 1.1"), join: Soft(0.03)),
+        (skin: "trim", shape: Limb(to: (0.1, 0, 0.1), from_r: 0.045, to_r: 0.01), at: (0.12, 0, "long * 1.75"), mirror: true, when: "grin - 0.4"),
+        (skin: "gem", shape: Egg((0.04, 0.03, 0.05)), at: (0, 0.08, "long * 1.6"), when: "fine - 0.4"),
+    ], marks: [
+        (skin: "ink", shape: Egg((0.055, 0.1, 0.034)), at: (0.08, 0.08, "long * 1.2"), turn: (0, -14, 0), mirror: true, keep: true),
+        (skin: "ink", shape: Box(("0.05 + 0.04 * grin", 0.1, 0.018), 0.01), at: (0, 0.08, "long * 0.45"), keep: true),
+        (skin: "slip", shape: Box((0.018, 0.3, 0.06), 0), at: (0.12, 0, "long * 0.8"), mirror: true, when: "1 - magic"),
+        (skin: "magic", shape: Box((0.018, 0.3, 0.06), 0), at: (0.12, 0, "long * 0.8"), mirror: true, when: "magic"),
+    ], sockets: [(name: "aura", at: (0, 0.12, "long"), takes: ["aura"], chance: "magic", dims: (0.16, 0.04, 0.2))]),
+)

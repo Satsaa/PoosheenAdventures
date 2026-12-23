@@ -1,0 +1,5 @@
+(slot: "tip", fit: (only: ["spear", "pike"], weight: 0.6), words: ["arms"], sketch: (parts: [
+    (skin: "metal", shape: Cone(base: 0.04, tip: 0.004, height: 0.24)),
+    (skin: "metal", shape: Limb(to: (0.08, 0, -0.08), from_r: 0.03, to_r: 0.006), at: (0, 0, 0.12), mirror: true, join: Soft(0.01)),
+    (skin: "trim", shape: Drum(r: 0.048, half: 0.03, round: 0.01), at: (0, 0, -0.01)),
+]))

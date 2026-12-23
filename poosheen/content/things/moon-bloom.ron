@@ -1,1 +1,1 @@
-(name: "Moon bloom", about: "Opens only when the moon is red, and shuts before one can say why.", tags: ["moon-plant"], models: [("flowers", 1)], item: ())
+(name: "Moon bloom", about: "Opens only when the moon is red, and shuts before one can say why.", tags: ["moon-plant"], item: (make: (looks: 2)))

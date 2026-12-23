@@ -1,0 +1,1 @@
+(slot: "boss", fit: (suits: [("fine", 3), ("magic", 5), ("poor", 0)]), sketch: (parts: [(skin: "trim", shape: Drum(r: 0.095, half: 0.024, round: 0.01), turn: (90, 0, 0)), (skin: "gem", shape: Egg((0.06, 0.05, 0.06)), at: (0, 0.03, 0), when: "1 - magic"), (skin: "magic", shape: Egg((0.06, 0.05, 0.06)), at: (0, 0.03, 0), when: "magic")]))

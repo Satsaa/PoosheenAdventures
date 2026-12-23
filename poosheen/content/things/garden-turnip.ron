@@ -1,0 +1,1 @@
+(name: "Turnip", about: "Nobody's favourite, and it knows.", tags: ["ware", "harvest"], item: (make: (looks: 3)))

@@ -6,11 +6,13 @@
         (ramp: "snow"),
         (ramp: "crimson"),
         (ramp: "petal-white"),
+        (ramp: "light", glow: 1, bare: true),
     ],
     bones: [
         (name: "item", at: (0, 0, 0)),
         (name: "wool", parent: Some("item"), at: (0, 0, 0)),
         (name: "bow", parent: Some("item"), at: (0, 0.2, 0.3)),
+        (name: "glint", parent: "item", at: (-0.06, 0.18, 0.3), swell: (-1, -1, -1), upright: true),
     ],
     parts: [
         (bone: "wool", skin: 0, shape: Ball(0.15), at: (-0.17, 0, 0.18)),
@@ -24,13 +26,12 @@
         (bone: "wool", skin: 1, shape: Egg((0.034, 0.265, 0.245)), at: (0, 0, 0.25)),
         (bone: "bow", skin: 1, shape: Egg((0.08, 0.03, 0.05)), at: (0.08, 0.02, -0.03), turn: (0, -20, 0), mirror: true),
         (bone: "bow", skin: 1, shape: Ball(0.035), at: (0, 0.04, -0.05)),
+        (bone: "glint", skin: 3, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 3, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
     ],
     clips: {
-        "idle": (seconds: 2.4, frames: 12, tracks: [
-            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.03))]),
-            (bone: "wool", of: Swell, waves: [(amount: (0.05, 0.05, -0.05))]),
-            (bone: "bow", of: Turn, waves: [(amount: (0, 8, 0))]),
-            (bone: "bow", of: Move, waves: [(amount: (0, 0, 0.015))]),
+        "idle": (seconds: 5, frames: 20, tracks: [
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.45, (0.6, 0.6, 0.6)), (0.5, (1, 1, 1)), (0.55, (0.6, 0.6, 0.6)), (0.6, (0, 0, 0))]),
         ]),
     },
     grip: (at: (0, 0, 0.12), turn: (-8, -14, 0), floats: Some("item")),

@@ -8,5 +8,6 @@
     speed: 1.2,
     weakness: (about: "Stuck in the ground for a moment after a dive.", during: ["recover"], to: ["shoot", "chime"]),
     group: (1, 3),
+    range: 7,
     drops: ["money"],
 )

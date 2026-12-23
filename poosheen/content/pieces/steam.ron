@@ -1,0 +1,1 @@
+(slot: "steam", sketch: (skins: [("mist", (ramp: "white", sheds: "item-steam"))], parts: [(skin: "mist", shape: Box(("hx", "hy", "hz"), 0))]))

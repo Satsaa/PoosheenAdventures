@@ -1,0 +1,17 @@
+// Nothing of it is seen but the ground that heaves above it.
+(
+    clips: ["tunnel"],
+    fit: (needs: ["burrower"]),
+    seconds: 0.5,
+    frames: 8,
+    adds: (
+        bones: [(name: "heap{i}", role: "heap", times: 6, at: ("cos(i * 60) * wide * 0.24", "sin(i * 60) * wide * 0.17", 0), swell: (-3, -3, -3))],
+        parts: [(bone: "heap{i}", times: 6, skin: "soil", shape: Ball("0.07 + wide * 0.07 + 0.015 * (i % 3)"), join: Soft(0.03))],
+        skins: [("soil", (ramp: "bark", grain: Rock(0.08), sheds: Some("stone-dust")))],
+    ),
+    tracks: [
+        (role: "*", of: Swell, keys: [(0, (-4, -4, -4))]),
+        (role: "heap", of: Swell, keys: [(0, (3, 3, 2.7))], waves: [(amount: (0.1, 0.1, 0.25), phase: "i / 6")]),
+        (role: "heap", of: Move, waves: [(amount: (0.02, 0, 0.03), turns: 2, phase: "i * 0.37")]),
+    ],
+)

@@ -1,0 +1,15 @@
+(
+    name: "Star gazers",
+    about: "They sleep all day. At night somebody on every roof counts.",
+    tags: ["star-gazers"],
+    weight: 0.7,
+    of: ["village", "town", "small", "monastery"],
+    country: [("high", 3), ("cold", 1.5), ("trees", 0.3)],
+    has: [(what: "scholar", likely: 0.95)],
+    dress: [
+        (name: "Glass and light", things: [("crystal-cluster", 1)], at: Green, every: 130),
+        (name: "Things in the wind", things: [("wind-streamer", 1)], at: Street, every: 24),
+        (name: "The bowl", things: [("fire-bowl", 1), ("crystal-cluster", 1)], at: Heart, every: 0.25),
+        (name: "Streamers", things: [("wind-streamer", 1)], at: Corner, every: 1),
+    ],
+)

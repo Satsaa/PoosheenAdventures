@@ -8,5 +8,6 @@
     speed: 0.8,
     weakness: (about: "Light pins it down.", to: ["light", "burn", "reveal"]),
     group: (1, 2),
+    range: 4,
     drops: ["money"],
 )

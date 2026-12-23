@@ -143,6 +143,8 @@ pub struct Area {
     pub dim: Option<f32>,
     /// By tile, a factor on `dim` for rooms darker than the rest. Empty when all are alike.
     pub shade: Vec<f32>,
+    /// Index into the content's moods: the light of this place, where it has one of its own.
+    pub mood: Option<u16>,
 }
 
 #[derive(Clone, Debug)]
@@ -170,6 +172,7 @@ impl Area {
             flow: Vec::new(),
             dim: None,
             shade: Vec::new(),
+            mood: None,
         }
     }
 

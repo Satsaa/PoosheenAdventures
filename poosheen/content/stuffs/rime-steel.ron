@@ -1,0 +1,1 @@
+(plays: ["metal"], fit: (only: ["frost"], weight: 60), skin: (ramp: "ice_light", shine: 0.95, polish: 0.5, grain: Facets(0.1)))

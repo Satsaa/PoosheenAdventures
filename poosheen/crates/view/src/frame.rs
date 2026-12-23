@@ -5,6 +5,7 @@
 //! the map already holds the screen position of every tile, and `z` only says how high that ground is.
 
 use crate::shade::Shades;
+pub use crate::shore::Shore;
 use crate::snow::Sheet;
 use art::{Bitmap, Palette};
 use core_::Point;
@@ -64,6 +65,10 @@ pub trait Supply {
     fn gloom(&self) -> Option<(u32, &[f32])> {
         None
     }
+    /// How deep its liquids are, and how far from land. Part of the ground as well.
+    fn shore(&self) -> Option<Shore> {
+        None
+    }
     /// Pixels per tile.
     fn px(&self) -> i32;
     /// Side of a chunk in tiles.
@@ -98,7 +103,7 @@ pub struct Piece {
     pub stands: Option<i16>,
     /// Seconds it is ahead of the clock.
     pub ahead: f32,
-    /// What it is to light and weather: see [`tiles::Surface`].
+    /// What it is to light and weather, and whether it has an end below: see [`tiles::Surface`].
     pub surface: u8,
 }
 
@@ -220,12 +225,76 @@ pub struct Light {
     pub wet: f32,
     pub white: f32,
     pub rain: f32,
+    /// The color of what this light does not reach, and how far that goes toward it.
+    pub shade: ([f32; 3], f32),
+    /// How much more than usual spills over of what shines by itself.
+    pub kindles: f32,
+    pub veil: Veil,
+}
+
+/// Bands of light that wander over the land. None of them at a power of 0.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Veil {
+    /// From the sharp edge of a band to where it fades.
+    pub colors: [[f32; 3]; 3],
+    pub power: f32,
+    /// Tiles from one to the next, and tiles a second.
+    pub apart: f32,
+    pub wanders: f32,
+}
+
+impl Veil {
+    pub const NONE: Self = Self {
+        colors: [[0.0; 3]; 3],
+        power: 0.0,
+        apart: 1.0,
+        wanders: 0.0,
+    };
+}
+
+impl Light {
+    /// Where the light comes from that throws shadows, if any does. The light pass asks the same.
+    pub fn casts(&self, shadows: bool) -> Option<[f32; 3]> {
+        (shadows && self.sun_power > 0.02).then_some(self.toward)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Switches {
     pub lamps: bool,
+    /// Whether the sun and the moon cast any. Lamps do where a frame has [`Frame::shades`].
     pub shadows: bool,
+    /// Whether what shines spills over into the air.
+    pub bloom: bool,
+    /// What the light pass goes without, of [`less`].
+    pub less: u32,
+}
+
+impl Default for Switches {
+    /// Everything.
+    fn default() -> Self {
+        Self {
+            lamps: true,
+            shadows: true,
+            bloom: true,
+            less: 0,
+        }
+    }
+}
+
+/// Bits that tell the light pass what to go without. It knows them as `NO_` and the name.
+pub mod less {
+    pub const LONG_SHADOWS: u32 = 2;
+    pub const REFLECTIONS: u32 = 4;
+    pub const SHORES: u32 = 8;
+    pub const FINE: u32 = 16;
+
+    pub const NAMES: [(&str, u32); 4] = [
+        ("LONG_SHADOWS", LONG_SHADOWS),
+        ("REFLECTIONS", REFLECTIONS),
+        ("SHORES", SHORES),
+        ("FINE", FINE),
+    ];
 }
 
 /// Drawn over everything at its own whole-number size: text and the like. RGBA, not premultiplied.
@@ -246,6 +315,8 @@ pub struct Frame<'a> {
     pub supply: &'a dyn Supply,
     /// World pixel in the picture's top left corner.
     pub corner: Point,
+    /// Corner and size, in world pixels, of what is looked at as a whole. More than this picture where it is a part.
+    pub sight: (Point, (u32, u32)),
     /// Window pixels per world pixel, 1 or more.
     pub zoom: u32,
     pub seconds: f64,

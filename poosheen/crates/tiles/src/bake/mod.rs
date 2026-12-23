@@ -103,8 +103,9 @@ impl Stock {
         let liquid = match *key {
             Key::Liquid { material, .. } | Key::Fall { material, .. } => material,
             Key::Band(b) => match b.style {
-                Style::Shore { liquid, .. } | Style::Shoal { liquid, .. } => liquid,
-                Style::Wash(m)
+                Style::Shore { liquid, .. } => liquid,
+                Style::Shoal(m)
+                | Style::Wash(m)
                 | Style::Froth(m)
                 | Style::Mist(m)
                 | Style::Brink(m)
@@ -157,7 +158,6 @@ impl Stock {
             } => self.strewn(*material, *layer, *variant, *lone, time),
             Key::Liquid {
                 material,
-                depth,
                 phase,
                 flow,
                 calm,
@@ -166,7 +166,6 @@ impl Stock {
             } => self.tile(*mask, |x, y| {
                 self.liquid_texel(
                     *material,
-                    *depth,
                     *phase,
                     *flow,
                     *calm,
@@ -372,7 +371,7 @@ pub fn texel(ink: &Ink, frame: &Frame, base: f32, material: &Material) -> Texel 
         } else {
             0
         },
-        spare: 0,
+        deep: 0,
     }
 }
 

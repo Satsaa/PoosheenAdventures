@@ -1,0 +1,10 @@
+(
+    fit: (only: ["goblet", "cup", "chalice", "grail", "mug", "tankard"]),
+    front: 0.5,
+    hold: (at: (0, 0, 0.14), turn: (0, 0, 0), size: 0.75),
+    glint: (-0.09, 0.17, 0.36),
+    sketch: (
+        lets: [("plain", "min(1, mug + tankard + cup)")],
+        sockets: [(name: "shape", takes: ["cup"]), (name: "aura", at: (0, 0, 0.46), takes: ["aura"], chance: "magic", dims: (0.13, 0.08, 0.08))],
+    ),
+)

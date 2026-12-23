@@ -1,0 +1,8 @@
+(
+    fit: (only: ["herb", "herbs", "flower", "bloom", "blossom", "posy", "sprig", "root", "moss"]),
+    front: 0.6,
+    lies: (0, 16, 0),
+    hold: (at: (0, 0, 0.12), size: 0.8),
+    glint: (0.04, 0.12, 0.42),
+    sketch: (sockets: [(name: "shape", takes: ["herb"]), (name: "aura", at: (0, 0.06, 0.4), takes: ["aura"], chance: "magic", dims: (0.17, 0.08, 0.14))]),
+)

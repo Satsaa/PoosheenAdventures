@@ -1,0 +1,4 @@
+(slot: "head", fit: (only: ["mallet", "hammer", "maul"]), sketch: (parts: [
+    (skin: "block", shape: Box((0.17, 0.09, 0.09), 0.03)),
+    (skin: "trim", shape: Box((0.024, 0.098, 0.098), 0.02), at: (0.11, 0, 0), mirror: true),
+], marks: [(skin: "magic", shape: Ball(0.04), at: (0, 0.08, 0), when: "magic")], skins: [("block", (like: "wood", shine: 0.1))]))

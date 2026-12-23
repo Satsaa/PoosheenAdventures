@@ -1,0 +1,5 @@
+(slot: "tip", fit: (weight: 0.3, suits: [("sun", 30), ("scepter", 4), ("poor", 0)], never: ["spear", "pike", "trident", "cane", "broom"]), sketch: (parts: [
+    (times: 8, skin: "trim", shape: Cone(base: 0.034, tip: 0.004, height: 0.075), at: ("0.08 * sin(i * 45)", 0, "0.13 + 0.08 * cos(i * 45)"), turn: (0, "i * 45", 0)),
+    (skin: "trim", shape: Drum(r: 0.09, half: 0.03, round: 0.02), at: (0, 0, 0.13), turn: (90, 0, 0)),
+    (skin: "spark", shape: Egg((0.055, 0.03, 0.055)), at: (0, 0.03, 0.13)),
+], skins: [("spark", (like: "magic"))]))

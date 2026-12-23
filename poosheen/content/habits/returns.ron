@@ -1,0 +1,10 @@
+(
+    about: "Pulls itself together, and all of it begins again.",
+    fit: (only: ["boss", "miniboss"]),
+    between: Some(Returns),
+    beats: [
+        (all: Do(clips: ["stunned"], lasts: (2, 4)), before: true),
+        (all: Do(clips: ["alert"])),
+        (all: Do(clips: ["idle"], lasts: (1, 3))),
+    ],
+)

@@ -1,0 +1,7 @@
+(
+    name: "Lantern of remembrance",
+    about: "Somebody has set it down, and is not ready to let go of it yet.",
+    tags: ["remembrance"],
+    models: [("remembrance-lantern", 1)],
+    light: Some((color: 0xffb060, reach: 4.5, height: 0.4, power: 0.9, flicker: 0.15)),
+)

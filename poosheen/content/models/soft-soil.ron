@@ -1,6 +1,10 @@
 // A heap of loose earth with a sprout in it.
 (
     front: 0.4,
+    kinds: 4,
+    dials: [("wide", (0.85, 1.12)), ("high", (0.78, 1.18))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
     skins: [
         (ramp: "soil", grain: Some(Rock(0.14))),
         (ramp: "leaf"),
@@ -15,10 +19,5 @@
         (bone: "sprout", skin: 1, shape: Blade(half: 0.04, length: 0.2, thick: 0.03, bend: 0.03), turn: (0, 32, 0)),
         (bone: "sprout", skin: 1, shape: Blade(half: 0.04, length: 0.2, thick: 0.03, bend: 0.03), turn: (0, -32, 0)),
     ],
-    clips: {
-        "idle": (seconds: 2, frames: 8, tracks: [
-            (bone: "sprout", of: Turn, waves: [(amount: (0, 12, 0))]),
-        ]),
-    },
     views: 1,
 )

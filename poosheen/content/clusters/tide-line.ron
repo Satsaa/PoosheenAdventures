@@ -1,0 +1,14 @@
+(
+    name: "Tide line",
+    about: "What the sea did not want back.",
+    only: ["water", "flooded"],
+    at: [(at: "hot", weight: 0)],
+    weight: 2,
+    by: [(Shore, 2), (Edge, 1)],
+    bed: (of: Is("wet_sand"), wide: (3, 6), deep: (2, 4)),
+    things: [
+        (what: Things([("shell", 2), ("driftwood", 1), ("anemones", 2)]), many: (1, 3), far: (0, 1)),
+        (what: Things([("barnacle-rock", 1)]), many: (1, 2), far: (0, 2)),
+        (what: Things([("shell", 2), ("anemones", 1), ("gravel", 1)]), many: (2, 4), far: (1, 3)),
+    ],
+)

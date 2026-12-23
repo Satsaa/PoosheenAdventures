@@ -1,1 +1,1 @@
-(name: "Lump of river clay", about: "Cool, gray and full of ideas.", tags: ["raw"], models: [("rock", 1)], item: ())
+(name: "Lump of river clay", about: "Cool, gray and full of ideas.", tags: ["raw"], item: (make: (looks: 2)))

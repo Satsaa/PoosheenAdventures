@@ -1,0 +1,10 @@
+(
+    about: "Knots of grass, and no even place to set a foot.",
+    at: [("stony", 0.4)],
+    only: ["high", "heath", "steppe", "cold", "hills"],
+    never: ["snow", "trees", "rocky"],
+    thick: 0.6,
+    stands: (0.3, 6),
+    near: [(Way, 0.4)],
+    of: [("tussock", 7), ("dry-brush", 0.5), ("pebbles", 0.6)],
+)

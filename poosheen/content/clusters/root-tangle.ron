@@ -1,0 +1,14 @@
+(
+    name: "Tangle of roots",
+    about: "Two trees that have not met above.",
+    only: ["plant", "wooded"],
+    at: [(at: "mushrooms", weight: 0.4), (at: "ice", weight: 0.1), (at: "hot", weight: 0)],
+    weight: 1.7,
+    by: [(Edge, 3), (Open, 1)],
+    bed: (of: Patch, wide: (3, 5), deep: (3, 4)),
+    things: [
+        (what: Things([("root", 1)]), many: (1, 2), far: (0, 1)),
+        (what: Things([("root-knot", 1)]), many: (1, 2), far: (1, 2)),
+        (what: Things([("mushroom", 2), ("tall-grass", 0.5), ("finger-fungus", 0.5)]), many: (1, 4), far: (1, 3)),
+    ],
+)

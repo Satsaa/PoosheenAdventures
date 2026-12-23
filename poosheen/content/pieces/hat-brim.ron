@@ -1,0 +1,6 @@
+(slot: "hat", fit: (never: ["cap", "hood"]), sketch: (parts: [
+    (skin: "cloth", shape: Egg((0.29, 0.25, 0.035)), at: (0, 0, 0.035)),
+    (skin: "cloth", shape: Drum(r: 0.15, half: 0.09, round: 0.05), at: (0, 0, 0.12)),
+    (skin: "wrap", shape: Drum(r: 0.156, half: 0.028, round: 0.01), at: (0, 0, 0.075)),
+    (skin: "plume", shape: Egg((0.035, 0.02, 0.13)), at: (0.15, 0.05, 0.2), turn: (0, 26, 0), when: "fine - 0.35"),
+]))

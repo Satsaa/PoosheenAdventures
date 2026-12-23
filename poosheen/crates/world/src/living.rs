@@ -8,7 +8,7 @@ use content::{Content, Role};
 use core_::{Dir8, Form, Grown, Placed, Point, Rng, World};
 use inside::Slot;
 use life::{Circumstances, Species};
-use pact::Use;
+use pact::{Town, Use};
 use std::collections::BTreeMap;
 
 /// Creatures of the world, each design and member once.
@@ -56,8 +56,22 @@ struct Folk {
     threat: f32,
 }
 
+/// How far foes keep from the outermost houses of a town. They stray from home, and are not to end up in a street.
+pub const PEACE: i32 = 12;
+
+/// Whether people have this ground to themselves: a town and what lies around it. In ruined ones nobody minds.
+pub fn peaceful(towns: &[Town], field: usize, p: Point) -> bool {
+    field == 0
+        && towns.iter().any(|t| {
+            let (x, y, w, h) = t.bounds;
+            !t.tags.iter().any(|t| t == "ruined")
+                && (x - PEACE..x + w + PEACE).contains(&p.x)
+                && (y - PEACE..y + h + PEACE).contains(&p.y)
+        })
+}
+
 /// Fills the open land. Areas are those of the plan's fields.
-pub fn settle(plan: &Plan, staged: &[Staged], cast: &mut Cast, world: &mut World) {
+pub fn settle(plan: &Plan, staged: &[Staged], towns: &[Town], cast: &mut Cast, world: &mut World) {
     let content = plan.content;
     let root = plan.rng.fork("life");
     // Every region that has ground one can get to, with a tile of it and how far along it lies.
@@ -162,6 +176,7 @@ pub fn settle(plan: &Plan, staged: &[Staged], cast: &mut Cast, world: &mut World
                     let free = f.zone_at(q) == z as u32
                         && f.use_at(q) != Use::Taken
                         && anchors.iter().all(|a| apart(*a, q) > 2)
+                        && !(foe && peaceful(towns, zone.field, q))
                         && taken.iter().all(|t| apart(*t, q) > 1);
                     if free {
                         taken.push(q);
@@ -183,7 +198,8 @@ pub fn settle(plan: &Plan, staged: &[Staged], cast: &mut Cast, world: &mut World
         let level = plan.zones[s.zone as usize].level;
         let foe = rng.pick(&folk.foes).map(|f| &f.0);
         let lord = foe.map(|f| f.champion(content));
-        for (p, champion) in &s.foes {
+        let foes = s.foes.iter();
+        for (p, champion) in foes.filter(|f| !peaceful(towns, s.field, f.0)) {
             let who = if *champion { lord.as_ref() } else { foe };
             if let Some(who) = who {
                 let member = if *champion {

@@ -1,0 +1,16 @@
+(
+    name: "Market place",
+    about: "Everything is for sale, and yesterday's things are cheaper.",
+    tags: ["market-place"],
+    weight: 1.2,
+    of: ["town", "harbour", "desert", "village"],
+    wealth: 0.4,
+    has: [(what: "store", per: 9)],
+    squares: [((shape: Rectangle, wide: (13, 18), deep: (10, 13), ground: "plaza"), 1), ((shape: Octagon, wide: (13, 17), deep: (10, 13)), 1)],
+    dress: [
+        (name: "Stalls", things: [("market-stall", 1)], at: Square, every: 13),
+        (name: "Stalls along the street", things: [("market-stall", 1)], at: Street, every: 34),
+        (name: "Goods", things: [("crate", 2), ("barrel", 2), ("pumpkin", 1), ("trough", 1)], at: Square, every: 24, group: (1, 2)),
+        (name: "Carts", things: [("cart", 1)], at: Gate, every: 1.4, group: (1, 2)),
+    ],
+)

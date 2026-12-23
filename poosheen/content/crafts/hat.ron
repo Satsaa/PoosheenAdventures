@@ -1,0 +1,8 @@
+(
+    fit: (only: ["hat", "hood", "cap", "bonnet", "beret"]),
+    words: ["clothing"],
+    front: 0.45,
+    hold: (at: (0, 0, 0), turn: (0, 0, 0)),
+    glint: (0.08, 0.2, 0.16),
+    sketch: (sockets: [(name: "shape", takes: ["hat"])]),
+)

@@ -1,0 +1,29 @@
+// Something at the end of a stick: to walk with, to poke with, to do magic with.
+(
+    fit: (only: ["staff", "wand", "rod", "spear", "trident", "scepter", "cane", "broom", "pike", "torchstaff"]),
+    front: 0.7,
+    lies: (0, 44, 0),
+    hold: (at: (0, 0, "long * 0.4")),
+    glint: (0.03, 0.1, "long + 0.08"),
+    sketch: (
+        dials: [("bend", (0, 1))],
+        lets: [
+            ("small", "min(1, wand + rod + scepter)"),
+            ("long", "if(small > 0, 0.5, 0.86) + 0.05 * fine"),
+            ("thick", "0.032 + 0.006 * small"),
+            ("arms", "min(1, spear + trident + pike)"),
+            ("crook", "(1 - arms) * (1 - scepter) * bend * 0.045"),
+        ],
+        parts: [
+            (skin: "wood", shape: Limb(to: ("crook", 0, "long * 0.36"), from_r: "thick * 0.85", to_r: "thick"), at: (0, 0, 0.03)),
+            (skin: "wood", shape: Limb(to: ("-2 * crook", 0, "long * 0.34"), from_r: "thick", to_r: "thick"), at: ("crook", 0, "0.03 + long * 0.36"), join: Soft(0.01)),
+            (skin: "wood", shape: Limb(to: ("crook", 0, "long * 0.27"), from_r: "thick", to_r: "thick * 1.1"), at: ("-crook", 0, "0.03 + long * 0.7"), join: Soft(0.01)),
+            (skin: "trim", shape: Drum(r: "thick + 0.016", half: 0.02, round: 0.01), at: (0, 0, 0.05), when: "fine - 0.3"),
+            (skin: "wrap", shape: Drum(r: "thick + 0.013", half: 0.06, round: 0.01), at: ("crook * 0.8", 0, "long * 0.4"), when: "1 - broom"),
+        ],
+        sockets: [
+            (name: "tip", at: (0, 0, "long"), takes: ["tip"]),
+            (name: "aura", at: (0, 0.03, "long + 0.1"), takes: ["aura"], chance: "magic", dims: (0.13, 0.08, 0.14)),
+        ],
+    ),
+)

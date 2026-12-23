@@ -1,0 +1,17 @@
+(
+    name: "Round folk",
+    about: "Poosheen settled here first. Corners are thought of as rude.",
+    tags: ["round-folk"],
+    weight: 2,
+    of: ["village", "small"],
+    country: [("dry", 0.1), ("bog", 0.5)],
+    care: 0.5,
+    builds: [("round", 9)],
+    plots: [("pumpkin_patch", 1), ("flower_garden", 0.8)],
+    squares: [((shape: Octagon, wide: (8, 11), deep: (7, 9)), 1)],
+    dress: [
+        (name: "Lamps of the round folk", things: [("street-lamp", 1)], at: Street, every: 26),
+        (name: "Pumpkins at the door", things: [("pumpkin", 2), ("flower-bed", 2)], at: Front, every: 1.6, group: (1, 2)),
+        (name: "Tables outside", things: [("table", 1)], at: Square, every: 40),
+    ],
+)

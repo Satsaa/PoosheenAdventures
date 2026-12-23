@@ -1,0 +1,5 @@
+// The sea has had it for a while: no edge is left.
+(slot: "lump", fit: (weight: 0), sketch: (dials: [("long", (0.13, 0.19)), ("lean", (-40, 40))], parts: [
+    (skin: "ore", shape: Box(("long", 0.055, 0.12), 0.055), at: (0, 0, 0.14), turn: (-20, "lean", 0)),
+    (skin: "ore", shape: Ball(0.075), at: ("long * 0.5", 0.02, 0.17), join: Soft(0.06)),
+]))

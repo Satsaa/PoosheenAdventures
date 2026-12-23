@@ -1,0 +1,5 @@
+(
+    about: "Does nothing at all, and has all the time in the world for it.",
+    fit: (weight: 1, suits: [("foe", 0.6), ("rooted", 3)]),
+    beats: [(all: Go(pace: 0.7)), (all: Do(clips: ["idle"]))],
+)

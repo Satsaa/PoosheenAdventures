@@ -1,0 +1,1 @@
+(plays: ["magic"], fit: (only: ["fire"], weight: 20), skin: (ramp: "flame", glow: 1))

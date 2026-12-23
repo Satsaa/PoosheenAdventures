@@ -1,0 +1,1 @@
+(slot: "title", fit: (only: ["magic", "shade"], weight: 2), sketch: (parts: [(skin: "bone", shape: Egg((0.09, 0.03, 0.055)))], marks: [(skin: "magic", shape: Ball(0.04), at: (0, 0.03, 0), keep: true), (skin: "ink", shape: Ball(0.016), at: (0, 0.03, 0), keep: true)]))

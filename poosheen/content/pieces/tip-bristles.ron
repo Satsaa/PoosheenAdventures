@@ -1,0 +1,4 @@
+(slot: "tip", fit: (only: ["broom"]), sketch: (parts: [
+    (skin: "bristle", shape: Cone(base: 0.05, tip: 0.12, height: 0.24), at: (0, 0, -0.04)),
+    (skin: "wrap", shape: Drum(r: 0.06, half: 0.024, round: 0.01), at: (0, 0, -0.02)),
+], skins: [("bristle", (ramp: "straw", grain: Wood(0.04)))]))

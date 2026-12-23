@@ -13,7 +13,7 @@
     lamps: [("torch", 1)],
     glow: [("crystal-cluster", 1)],
     pillars: [("stalagmite", 1), ("rubble", 1)],
-    clutter: [("rubble", 2), ("bones", 2), ("cactus", 1), ("pot", 1)],
+    clutter: [("rubble", 1), ("bones", 2), ("gravel", 2), ("pot", 0.5), ("pebbles", 2), ("dry-brush", 0.7), ("cactus", 0.5)],
     divider: "rock",
     bridge: "plank-bridge",
     stairs: "stairs",
@@ -21,4 +21,7 @@
     likes: [("earth", 2)],
     foes: ["desert"],
     words: ["Sandy", "Warm", "Whistling"],
+    moods: [("cave-amber", 1)],
+    patches: [("dirt", 1), ("wet_sand", 1), ("badlands", 2)],
+    hollow: (roomy: (0.6, 0.95), chambers: (0.2, 0.8), ways: (4, 6), winds: 0.3),
 )

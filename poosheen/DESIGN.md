@@ -29,8 +29,9 @@ everything needed to play it must be in it and proven.
    or outline has any other pixel size. Nothing is scaled, rotated or smoothed after baking.
 6. **No curves on the map.** Tiles are squares cut by diagonals ([`Tri`]). Rivers, coasts, walls, borders,
    roads: along tile sides or tile diagonals. Widths are whole tiles.
-7. **Everything moves.** Every model has an idle that visibly changes pixels. Trees sway, water flows,
-   chests glint, torches flicker.
+7. **What has a reason moves.** Plants sway, cloth and what hangs swings, water flows, flames flicker, machines
+   turn, magic breathes, what lives never stands quite still. Pots, crates, rocks, furniture, signs and fences
+   stand still: their models simply have no idle, and are one drawing.
 8. **No faking.** Verify by what the output is, in tests over many seeds *and* by looking at pictures.
    A passing test of a wrong idea is worth nothing. If something is not good enough, say so.
 9. **Same seed, same world**, on every machine and any number of threads: `Rng::fork/at/nth`, `libm`
@@ -58,8 +59,8 @@ check rules and invariants, never frozen output.
 | `tale` | Days, events, people and quests of a finished world | how the world was made |
 | `world` | Puts it together: settlements, crossings, creatures, and what `town` and `tale` give | drawing |
 
-`core::Area` is what generators write and everything else reads. `content::Model` is what both hand-made files
-and the creature builder make.
+`core::Area` is what generators write and everything else reads. `content::Model` is what hand-made files, the
+creature builder and the item crafts make.
 
 ## Pixels
 
@@ -74,13 +75,27 @@ strong silhouettes, few and saturated colors per ramp, deep purple shadows, brig
 earned by what is there (outline, overlap, seam, fold) and stay unbroken; small faces stay readable at
 16 px. Light is live: each pixel has a normal, height and shine; light is banded, never a smooth
 gradient. Point lights and cast shadows can each be switched off.
+What costs time can be turned down: `view/src/settings.rs` has one entry for each graphics setting, and the page, the
+window, `view --set` and `view bench --each` are made from that list.
+
+No two trees are twins. A model file with `kinds: 8` is a family of eight: every measure in it may be a formula
+(`"tall * roll(0.4, 1, 2)"`), `dials` are measures spread evenly over the family, `lets` are names for formulas,
+`times` and `when` repeat or leave out bones, parts and marks, `flip` mirrors. `roll(a, b, k)` is chance per
+member and per repeat, `lot(j, k)` chance shared by the member. A thing picks its member by its seed. Keep to
+what changes the outline: count, height, lean, what is broken off. `local` skins take the `dyes` of the biome.
+`cargo run -p pa_art --example art-sheet -- out --family --only pine,rock` shows whole families.
 
 The world is half dark and a little twisted: eerie, melancholic, beautiful, never gory. Poosheens, their
 people and their homes are the exception: round, warm and lit. Everything else has a dark or crooked note,
 and dark creatures carry one glowing color. So:
 
 - The land recedes. It lies in cool dusk (`deep` in a mood), and slowly moving patches of sun, or lamps,
-  bring it out. Even noon is half dark; night is blue, caves darker, a blood moon red.
+  bring it out. Even noon is half dark; night is blue, caves darker, a blood moon red with cold shadows. No
+  night and no weather is so dark that shapes are lost (`mood::readable`).
+- A mood (`content/moods`) is a whole kind of weather or night in one file: its light by the hour, `shade` (the
+  color of shadows), `kindles` (what shines, shines more), `veils` (bands of light over the land), `flashes`
+  (lightning) and the particles it `brings`. A particle can light its surroundings, leave `trails`, throw up
+  others where it `lands`, and be seen as a thing it `carries`.
 - Whatever stands on it is modelled harder and has a thin line of light on the edge away from the sun:
   cyan, on metal gold.
 - What shines by itself spills over into the air (bloom), and the air is full of small things. Both are
@@ -93,6 +108,10 @@ and dark creatures carry one glowing color. So:
 The camera looks from the south, high up: a tile of ground is square, a tile of height is a tile up the
 screen. A cliff is two tiles deep toward the viewer and one elsewhere on the surface.
 
+The map is drawn from the area's data in a light of its own (mood `map`): roads, rivers and coasts are never
+lost between two pixels, woods and peaks are small signs. Towns are named first, then countries in large
+letters, then what is near.
+
 ### Snow
 
 - How deep it is follows from the weather of the hours before, asked for a time and never stepped to. A biome's `snow`
@@ -101,6 +120,21 @@ screen. A cliff is two tiles deep toward the viewer and one elsewhere on the sur
   material's `snow` says how well it stays on it, a model's the same (creatures shake most of it off).
 - `snow.wgsl` lays it down pixel by pixel, always from the pixel of the world, so it never crawls. It is not used as
   long as there is no snow.
+
+## Items
+
+An item without a model gets some while content is read (`content::craft`), named `~<item>-00` and so on:
+
+- Its words are those of its name, tags and abilities, and what `traits` make of them: "ember" is fire, "worn" is old.
+  They choose all the rest. The last word of the name counts first for what it is: a cherry pie is a pie.
+- A `craft` says how such a thing is built and how it lies, `pieces` go in its sockets (blade, guard, pommel, stopper),
+  `stuffs` cover it (a metal, a wood, a glass). All that is `metal` on one item is the same metal.
+- `fine` and `age`, 0 to 1, are dials of every item: trim, shine, rust. The looks of one item are dealt, so they differ.
+- So `(name: "Rusty dagger", item: ())` is enough. `item: (make: (...))` says more: words, craft, stuffs, pieces, looks.
+
+What matters to the story keeps a model drawn by hand. Items lie still; light catches on them now and then. A thing
+that `shows` items (shop stand, rack, table) has bones they lie on. See all with
+`cargo run -p pa_art --example item-sheet`, or some with `--only weapon`.
 
 ## Terrain
 
@@ -128,6 +162,14 @@ screen. A cliff is two tiles deep toward the viewer and one elsewhere on the sur
 
 ## Places
 
+- **What a cave is like** is told by files. Its theme (`themes`) or place (`places`) names the light (`moods`: a mood
+  `over: Within`, which lays only what it says over that of all caves, and `brings` its own particles), other ground
+  that lies about (`patches`), things for every room (`puts`), and how wide and winding it is (`hollow`, which a room
+  may overrule). A theme that glows lights its cave through what grows there, not through lamps.
+- **What gathered there** is a file in `clusters`: things in a group, thickest in the middle, maybe on ground or in
+  a pool of their own (`bed`), by a wall (`Edge`) or in the clear (`Open`). `only` and `at` say to which themes,
+  rooms and countries it belongs, `littered` of place and room how much of it there is. The ways between the doors stay
+  free, and nothing is put down or dug that would cut off any floor.
 - Entrances face south, one tile, and only where the wall is straight for more than the entrance. A
   hole in the ground is one-way, or has a pedestal with a beam of light that lifts you back; never stairs.
 - Dungeons are reached after a hurdle and lead somewhere or hold something. They may have several
@@ -188,7 +230,7 @@ free tiles. `real::facts` reads them out of a finished world; `sketch::world` ma
 | `means` | a way to come by a thing | what it gives, and the steps to it |
 | `rewards` | a reward | how much effort it is fair for, who gives it, coins, sorts of things |
 
-An event `changes`: creatures about, who appears, what shows, where folk go, shops, ways that open and ways that shut, water that rises.
+An event `changes`: creatures about, who appears, what shows, what hangs at doors, where folk go, shops, ways that open and ways that shut, water that rises.
 A quest `find`s a Person, Place, Thing, Event, Foe, Way or Hurdle, each by tags and by how it stands to one found before
 (kin of, near, under this event). A step is Talk, Take, Give, Go, Beat, Lead, Pay, Buy, Mend or Get, if need be during an
 event, between hours, or within so many hours of the last. Texts name what was found: `{who}`, `{a thing}`,
@@ -197,6 +239,31 @@ event, between hours, or within so many hours of the last. Texts name what was f
 To add one, write the file and run `./check.py content tale`. Unknown names, tags and fields, things given before
 they were had, and events that bring themselves about are reported with file and line. A new shape or event needs no
 Rust. Look at it with `cargo run -p pa_tale --example tales -- SEED 5 quests` (0 instead of 5 for a real world, `sorts` for what there is of everything).
+
+## Wild creatures
+
+`tale::wild` says where every animal and foe is at any moment and what it does, from the clock alone. `Stage::roam` is
+asked for those near the view, by a `Clock`: the hour, which may be held, and seconds, which always go on. Nature goes by
+the seconds and sleeps by the hour.
+
+- **Ground of its own.** Those of a kind that live together are a pack. Tiles go to the pack that gets there first, as far
+  as its way of life ranges (`range` in `ways`), over ground of one kind and level where nothing stands and nobody else
+  has business. So packs are never in each other's way, nor in walls, water, doors or streets. Those who hunt and those they
+  hunt are told together and share their ground.
+- **Turns.** The time of a pack is cut into turns of 8 to 23 seconds. In each it takes up one habit, drawn by the number of
+  the turn. Where everybody stands when it ends follows from that habit alone, and the next begins there. So nothing before
+  has to be worked out, nobody jumps, and the same moment always looks the same.
+- **A habit** is a file in `habits`: who has it (`fit`, by the words of the species, its temper, how it gets about), at what
+  `hours`, how `many` it takes, where everybody `ends`, and `beats`: what the first, the second, the prey and all others do
+  at the same time. `Go`, `Do` a clip, `Strike` (one of its attacks, whatever it has), `Takes` a blow as it lands.
+  What is short is drawn out and what is long hurried until it fills the turn.
+- **Great ones** go through their phases, each in its form, with the attacks of that phase. Habits `between` phases show how
+  one breaks and how it begins again.
+- **Any clip will do.** A new act in `acts` with a new name in `clips` can be named by a habit at once. An `Actor` and a
+  `Pose` name clips as models do, with a form after an `@`: `walk@phase-2`, `idle@shot-1`. See any of them with
+  `view shot --clip windup,attack,recover`, and moments of a scene with `--seconds 3,5,7`.
+- **Foes keep out of towns.** `world::living::peaceful` is a town that is no ruin and what lies around it. Only events bring
+  foes there. Guests of events live like all others, on what ground is left.
 
 ## Ideas for content
 
@@ -244,11 +311,23 @@ scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is 
   What `lives` at `"sky"` is found there only.
 - **What grows** has a `habitat`: warmth, wetness and tags of the ground. It thins out over a while beyond these, and
   biomes mix near their borders.
+- **Nothing stands alone or in line.** `strays` is how far a thing may stand from the middle of its tile, and its
+  `company` what grows or lies around it: ferns under a tree, splinters round a boulder. A biome's `dyes` give plants
+  and stones its colors: one rock is red in the badlands and snowed on in the mountains.
 - **Heights nothing came of** go back into the ground around them (`flatten`).
 - **The first view** is chosen last: `World::sight` is a tile and a size in tiles that shows well on a small screen, and
   the hero stands at `World::start`.
 - **A place** is a file in `places`; its `found` says as what (`first`, `key`, `end`, `secret`, `reward`, `home`) and in
   which country the plan may choose it.
+- **What sets a town apart** is a file in `characters`: gardeners, lamplighters, a crooked place. It adds ways to build,
+  plots, squares, uses and dressings of its own (`dress`) to the kind of settlement it is drawn for, and its tags become
+  words of the town, which dressings, `households` and `themes` can ask for.
+- **A way to build** is a file in `shells`. Roofs have a line (`lines`: `Straight`, `Broken`, `Hat`, `Round`), may `sag`, have
+  `dormers` and `patches`; walls have `climbers`. A shell with `plans` of its own gets those footprints whatever it is for.
+- **Who lives in a home** is a file in `households`: what they have, by what a room serves, and how much of it lies about
+  (`mess`). It is drawn by the use of the house, its town and the country.
+- **A set piece** is a file in `setpieces`: a drawing of things that belong together, for rooms that serve certain words. It is
+  put down whole, where it shuts nobody's way, or not at all, and not twice in a place if there is another.
 - **A scene** is a file in `scenes`: a drawing in letters, a key to them, how `often` and where. What grows by itself is
   a file in `growths`.
 

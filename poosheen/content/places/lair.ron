@@ -10,4 +10,6 @@
     rules: [("reward", 0.5)],
     shortcuts: 0,
     found: [("reward", 0.9), ("first", 0.5), ("start", 0.3)],
+    littered: 1.1,
+    puts: [(what: Things([("bones", 3), ("bone-heap", 1)]), at: Edge, many: 0.05), (what: Things([("claw-marks", 1)]), at: Wall, many: 0.3)],
 )

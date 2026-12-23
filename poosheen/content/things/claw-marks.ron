@@ -1,0 +1,7 @@
+(
+    name: "Claw marks",
+    about: "Whatever it was, it wanted out.",
+    tags: ["cave", "beasts"],
+    models: [("claw-marks", 1)],
+    stands: Wall,
+)

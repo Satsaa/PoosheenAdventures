@@ -3,6 +3,10 @@
     about: "It bends under the snow, and waits.",
     tags: ["plant", "tree", "snow-laden"],
     models: [("snow-pine", 2), ("gaunt-snow-pine", 4), ("bowed-snow-pine", 3)],
+    strays: 0.2,
     solid: true,
     habitat: Some((on: ["cold"])),
+    company: [
+        (of: [("snowdrift", 3), ("twigs", 1), ("snow-bush", 0.5)], many: 0.5),
+    ],
 )

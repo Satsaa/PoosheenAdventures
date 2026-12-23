@@ -1,0 +1,9 @@
+(
+    name: "Indigo mushroom",
+    about: "It dreams, and one sees the color of it.",
+    tags: ["mushroom", "cave", "plant", "glow"],
+    models: [("great-mushroom-indigo", 1)],
+    light: (color: 0x8c7cf4, reach: 4, height: 0.9, power: 0.85),
+    solid: true,
+    strays: 0.13,
+)

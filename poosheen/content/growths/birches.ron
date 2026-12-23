@@ -1,0 +1,10 @@
+(
+    about: "Birches like company, and like to be at the edge of things.",
+    at: [("trees", 1.3), ("wet", 1.4)],
+    only: ["cold", "hills", "wet", "forest"],
+    never: ["high", "bog"],
+    thick: 0.36,
+    stands: (0.12, 8),
+    near: [(Way, 0.5)],
+    of: [("birch", 6), ("fern", 1), ("tussock", 1), ("fallen-log", 0.2)],
+)

@@ -18,4 +18,6 @@
         (what: Things([("rubble", 1)]), at: Strewn, many: 0.04),
     ],
     foes: 0.3,
+    littered: 0.7,
+    hollow: (roomy: (0.85, 1), chambers: (0, 0.3), ways: (4, 5), winds: 0),
 )

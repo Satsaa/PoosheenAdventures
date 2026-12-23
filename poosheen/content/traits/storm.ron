@@ -1,0 +1,1 @@
+(of: ["storm", "thunder", "lightning", "spark"], words: ["storm", "magic"], light: (color: 0x90a8ff, reach: 2.2, height: 0.4, power: 0.7, flicker: 0.5))

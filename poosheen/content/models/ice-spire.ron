@@ -1,6 +1,10 @@
 // A spire of ice with light caught in it.
 (
     front: 0.5,
+    kinds: 4,
+    dials: [("wide", (0.85, 1.12)), ("high", (0.78, 1.18))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
     skins: [
         (ramp: "ice", shine: 0.9, polish: 0.7, glow: 0.35),
         (ramp: "ice", glow: 1, bare: true, sheds: Some("crystal")),

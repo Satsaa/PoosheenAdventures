@@ -257,6 +257,9 @@ pub struct Way {
     /// How many are met together.
     #[serde(default = "single")]
     pub group: (u8, u8),
+    /// Steps it goes from home, while nobody chases it.
+    #[serde(default = "five")]
+    pub range: u8,
     /// How many attacks it has.
     #[serde(default = "single")]
     pub attacks: (u8, u8),
@@ -786,7 +789,7 @@ impl Sketch {
         }
     }
 
-    fn problems(&self, out: &mut Vec<String>) {
+    pub(crate) fn problems(&self, out: &mut Vec<String>) {
         for (name, (a, b)) in &self.dials {
             if a > b {
                 out.push(format!("dial {name} goes from more to less"));
@@ -896,6 +899,9 @@ const fn plain() -> u8 {
 }
 const fn two() -> u8 {
     2
+}
+const fn five() -> u8 {
+    5
 }
 const fn wide() -> f32 {
     120.0

@@ -1,2 +1,6 @@
-(name: "Sky lanterns", from: Air, many: 0.15, life: 14, starts: (0.5, 2), moves: (0.12, 0, 0.55), varies: 0.4, strays: (0.25, 0.12), shape: Spark,
- colors: [0xffb050, 0xffd080, 0xff9040], glows: 1, blinks: 0.3, place: Sky, brought: true)
+// They come over from everywhere. High up each is only a star, and then not even that.
+(name: "Sky lanterns", from: Air, many: 0.010, life: 26, starts: (0.2, 1), moves: (0.16, 0, 0.42), varies: 0.35, strays: (0.4, 0.07), shape: Spark,
+ colors: [0xffd080, 0xffb868, 0xff9850], glows: 1, blinks: 0.7, place: Sky, brought: true,
+ light: Some((color: 0xffa850, reach: 4.2, power: 0.75)),
+ trails: [("candle-specks-loose", 2.5)],
+ carries: Some(("sky-lantern", 0.82)))

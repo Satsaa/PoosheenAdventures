@@ -1,0 +1,9 @@
+// An orb held in three claws of the wood itself.
+(slot: "tip", fit: (never: ["spear", "pike", "trident", "cane", "broom"]), sketch: (
+    skins: [("orb", (like: "magic", glow: 0.7, shine: 0.9, polish: 0.5))],
+    parts: [
+        (skin: "orb", shape: Ball(0.085), at: (0, 0, 0.11)),
+        (skin: "wood", shape: Limb(to: (0.075, 0, 0.07), from_r: 0.036, to_r: 0.03), at: (0, 0, 0), mirror: true, join: Soft(0.02)),
+        (skin: "wood", shape: Limb(to: (-0.02, 0.01, 0.09), from_r: 0.03, to_r: 0.012), at: (0.085, 0.02, 0.07), mirror: true, join: Soft(0.02)),
+    ],
+))

@@ -1,0 +1,7 @@
+(
+    name: "Frozen guest",
+    about: "Waiting to be asked how long.",
+    tags: ["cave", "ice", "cold"],
+    models: [("frozen-guest", 1)],
+    solid: true,
+)
