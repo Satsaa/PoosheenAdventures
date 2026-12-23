@@ -100,8 +100,15 @@ impl Work<'_> {
         self.signs(&mut rng.fork("own"));
         self.heart(&mut rng.fork("heart"));
         let content = self.content;
+        // Its own first, so that these get the best places.
+        let all: Vec<(&str, &Dressing)> = self
+            .own
+            .iter()
+            .map(|d| (d.name.as_str(), d))
+            .chain(content.dressings.iter().map(|(_, name, d)| (name, d)))
+            .collect();
         for spot in ORDER {
-            for (_, name, d) in content.dressings.iter().filter(|d| d.2.at == spot) {
+            for (name, d) in all.iter().filter(|d| d.1.at == spot) {
                 let mut r = rng.fork(name);
                 match spot {
                     Spot::Front | Spot::Side | Spot::Back => self.at_houses(&mut r, d),
@@ -162,8 +169,9 @@ impl Work<'_> {
         let all: Vec<&Dressing> = content
             .dressings
             .iter()
-            .filter(|d| d.2.at == Spot::Heart)
             .map(|d| d.2)
+            .chain(self.own)
+            .filter(|d| d.at == Spot::Heart)
             .collect();
         let of: Vec<f64> = all
             .iter()

@@ -1,0 +1,19 @@
+(
+    name: "People of means",
+    about: "Everything stands in pairs, and nobody may sit on it.",
+    of: ["rich", "ruling", "town"],
+    at: [(at: "rich", weight: 9), (at: "ruling", weight: 9), (at: "urban", weight: 1)],
+    weight: 0.6,
+    rooms: [
+        ("living", [
+            (what: Things([("statue", 1)]), at: Corners, many: 0.7),
+            (what: Things([("candle-stand", 1)]), at: Doors, many: 0.7),
+            (what: Things([("rug", 1)]), at: Aisle, many: 0.3),
+            (what: Things([("banner", 1)]), at: North, many: 0.35),
+        ]),
+        ("sleep", [
+            (what: Things([("candle-stand", 1)]), at: Corners, many: 0.6),
+            (what: Things([("rug", 1)]), at: Middle),
+        ]),
+    ],
+)

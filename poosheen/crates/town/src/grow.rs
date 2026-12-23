@@ -9,7 +9,7 @@ use crate::sites::factor;
 use crate::streets::Part;
 use crate::work::{ALIEN, BUILT, DOOR, GOAL, PATH, PLOT, ROAD, SQUARE, STREET, THING, VEIL, Work};
 use crate::{Crossing, Goal, Site, Town, Towns, Way, dress, folk, par, put, streets};
-use content::settle::{Road, Spot};
+use content::settle::{Character, Road, Spot};
 use content::{Content, Ref, Tag};
 use core_::{Form, Point, Rng};
 use land::Land;
@@ -166,6 +166,23 @@ fn parts(s: &Stretch, wide: &[i32], w: &Ground) -> Vec<Part> {
     out
 }
 
+/// What sets a settlement apart, by its kind and the country it lies in.
+fn character(land: &Land, content: &Content, site: &Site) -> Option<Ref<Character>> {
+    let tags = &content.settlements[site.kind].tags;
+    let around = country(land, content, site.at);
+    let of = content.characters.iter().map(|(_, _, c)| {
+        let suits = c.of.is_empty() || c.of.iter().any(|w| tags.iter().any(|t| t.0 == w.0));
+        if suits {
+            f64::from(c.weight * factor(&c.country, around.iter().chain(tags)))
+        } else {
+            0.0
+        }
+    });
+    let of: Vec<f64> = of.collect();
+    let mut r = Rng::new(site.seed).fork("character");
+    r.weighted(of).map(|i| Ref::new(i as u16))
+}
+
 fn grow(
     rng: &Rng,
     land: &Land,
@@ -176,8 +193,16 @@ fn grow(
     sites: &[Site],
     me: usize,
 ) -> Grown {
-    let site = &sites[me];
-    let kind = &content.settlements[site.kind];
+    let kind = &content.settlements[sites[me].kind];
+    let mut site = sites[me].clone();
+    let character = character(land, content, &site);
+    let shaped = character.map(|c| content.characters[c].shape(kind));
+    let kind = shaped.as_ref().unwrap_or(kind);
+    if let Some(c) = character.map(|c| &content.characters[c]) {
+        site.wealth = (site.wealth + 0.5 * c.wealth).clamp(0.0, 1.0);
+        site.care = (site.care + 0.5 * c.care).clamp(0.0, 1.0);
+    }
+    let site = &site;
     let core = 6.0 + 4.0 * libm::sqrtf(site.homes);
     let half = (16.0 + 2.1 * core).min(96.0) as i32;
     let at = Point::new(site.at.x - half, site.at.y - half);
@@ -217,6 +242,7 @@ fn grow(
         core,
         water: Vec::new(),
         family,
+        own: character.map_or(&[], |c| &content.characters[c].dress),
     };
     for i in 0..n {
         let p = w.g.point(i);
@@ -273,7 +299,13 @@ fn grow(
     w.sum();
     w.walk();
     w.fields();
-    let (paint, leaps, ways, gates) = finish(&w);
+    let (mut paint, leaps, ways, gates) = finish(&w);
+    let below = w.soil.len() + w.paths.len();
+    if let Some(m) = paint.get(below).map(|p| p.2) {
+        // Under the streets, like all paths.
+        let late = w.join(&paint[below..]);
+        paint.splice(below..below, late.into_iter().map(|p| (p, 15, m)));
+    }
     w.dress(&gates);
     let crossings = leaps
         .iter()
@@ -302,6 +334,7 @@ fn grow(
     Grown {
         town: Town {
             site: site.clone(),
+            character,
             houses: w.houses,
             folk,
             lots: w.lots,
