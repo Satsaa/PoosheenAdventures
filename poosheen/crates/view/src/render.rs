@@ -8,6 +8,7 @@ use crate::frame::{
 use crate::room::{Rect, Room};
 use crate::shade::{self, Shades};
 use crate::shore;
+use crate::snow::Sheet;
 use art::Palette;
 use bytemuck::{Pod, Zeroable};
 use core_::Point;
@@ -89,6 +90,7 @@ struct LightData {
     veil_colors: [[f32; 4]; 3],
     spell: [f32; 4],
     sea: [f32; 4],
+    snow: [i32; 4],
 }
 
 #[repr(C)]
@@ -261,6 +263,9 @@ pub struct Renderer {
     shore: wgpu::Texture,
     /// The ground it belongs to, and whether that has any liquid.
     shore_of: Option<(u64, bool)>,
+    /// Where snow lies, and which sheet of it that is.
+    snow: wgpu::Texture,
+    snow_of: u64,
     list: wgpu::Texture,
     overlay: wgpu::Texture,
     targets: Option<Targets>,
@@ -362,6 +367,15 @@ fn shelf(p: &crate::Piece) -> usize {
         LAYERS
     } else {
         usize::from(p.layer).min(LAYERS - 1)
+    }
+}
+
+/// What a thing is to snow, where the ground has its [`tiles::Surface`]: 0 where all of it stays, then 17 to 31 for
+/// less and less. The numbers between are what the ground says of itself, so that nothing is taken for a cliff.
+fn thaws(snow: f32) -> u8 {
+    match ((1.0 - snow.clamp(0.0, 1.0)) * 15.0).round() as u8 {
+        0 => 0,
+        n => 16 + n,
     }
 }
 
@@ -538,10 +552,12 @@ impl Renderer {
             &device,
             &PipelineSpec {
                 label: "light",
+                // They share what they know of the layers.
                 source: &[
                     shader("light.wgsl", include_str!("light.wgsl")),
                     shader("sky.wgsl", include_str!("sky.wgsl")),
                     shader("water.wgsl", include_str!("water.wgsl")),
+                    shader("snow.wgsl", include_str!("snow.wgsl")),
                 ]
                 .concat(),
                 buffers: &[],
@@ -661,6 +677,8 @@ impl Renderer {
             spells_known: Vec::new(),
             shore: data_texture(&device, "shore", (1, 1), F::Rgba8Uint),
             shore_of: None,
+            snow: data_texture(&device, "snow", (1, 1), F::Rg8Unorm),
+            snow_of: 0,
             list: data_texture(&device, "list", (LIST_WIDTH, 8), F::R32Uint),
             overlay: data_texture(&device, "overlay", (1, 1), F::Rgba8Unorm),
             atlas,
@@ -935,6 +953,27 @@ impl Renderer {
             4,
         );
         self.groups = None;
+    }
+
+    /// How much snow lies where.
+    fn snow(&mut self, sheet: &Sheet) {
+        if self.snow_of == sheet.version {
+            return;
+        }
+        self.snow_of = sheet.version;
+        let across = sheet.across.max(1);
+        let size = (across, (sheet.spots.len() as u32 / across).max(1));
+        if (self.snow.width(), self.snow.height()) != size {
+            self.snow = data_texture(&self.device, "snow", size, wgpu::TextureFormat::Rg8Unorm);
+            self.groups = None;
+        }
+        write_rows(
+            &self.queue,
+            &self.snow,
+            bytemuck::cast_slice(&sheet.spots),
+            across,
+            2,
+        );
     }
 
     fn palette(&mut self, supply: &dyn Supply) {
@@ -1219,7 +1258,12 @@ impl Renderer {
                     (s.ahead.max(0.0) * 64.0) as u32 as u16,
                     hold.unwrap_or(u16::MAX),
                 ],
-                misc: [0, 2 | stands, s.swap as u8, (s.swap >> 8) as u8],
+                misc: [
+                    0,
+                    2 | stands | thaws(s.snow) << 2,
+                    s.swap as u8,
+                    (s.swap >> 8) as u8,
+                ],
             });
         }
         fill_buffer(
@@ -1405,6 +1449,7 @@ impl Renderer {
                     0.0,
                     0.0,
                 ],
+                snow: frame.snow.map_or([0; 4], |s| [s.at.x, s.at.y, s.wide, 0]),
             }),
         );
         let seen = room.seen.from;
@@ -1448,20 +1493,31 @@ impl Renderer {
                 dimension: Some(wgpu::TextureViewDimension::D2Array),
                 ..Default::default()
             });
-        let bind = |p: &wgpu::RenderPipeline, data: &wgpu::Buffer, views: &[&wgpu::TextureView]| {
+        type View = wgpu::TextureView;
+        // Views have the numbers from 1 on, and `more` those it says.
+        let bind_more = |p: &wgpu::RenderPipeline,
+                         data: &wgpu::Buffer,
+                         views: &[&View],
+                         more: &[(u32, &View)]| {
             let mut entries = vec![wgpu::BindGroupEntry {
                 binding: 0,
                 resource: data.as_entire_binding(),
             }];
-            entries.extend(views.iter().enumerate().map(|(i, v)| wgpu::BindGroupEntry {
-                binding: i as u32 + 1,
-                resource: wgpu::BindingResource::TextureView(v),
+            let views = views.iter().enumerate().map(|(i, v)| (i as u32 + 1, *v));
+            entries.extend(views.chain(more.iter().copied()).map(|(binding, v)| {
+                wgpu::BindGroupEntry {
+                    binding,
+                    resource: wgpu::BindingResource::TextureView(v),
+                }
             }));
             self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: None,
                 layout: &p.get_bind_group_layout(0),
                 entries: &entries,
             })
+        };
+        let bind = |p: &wgpu::RenderPipeline, data: &wgpu::Buffer, views: &[&View]| {
+            bind_more(p, data, views, &[])
         };
         let pictures = [&pages, &tex(&self.atlas.table), &tex(&self.swaps)];
         self.groups = Some(Groups {
@@ -1477,7 +1533,7 @@ impl Renderer {
                     }
                 }),
             }),
-            light: bind(
+            light: bind_more(
                 &self.light,
                 &self.light_data,
                 &[
@@ -1494,8 +1550,8 @@ impl Renderer {
                     &t.layers[3],
                     &tex(&self.aura),
                     &tex(&self.spells),
-                    &t.tops,
                 ],
+                &[(14, &tex(&self.snow)), (15, &t.tops)],
             ),
             dots: bind(&self.dots, &self.view_data, &[]),
             bloom: [
@@ -1536,6 +1592,9 @@ impl Renderer {
         self.gloom(frame.supply);
         self.magic(frame);
         self.shore(frame.supply);
+        if let Some(s) = frame.snow {
+            self.snow(s);
+        }
         self.overlay(frame.overlay);
         let mut waiting = 0;
         self.highest = i32::MIN;

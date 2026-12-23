@@ -55,6 +55,8 @@ pub struct Model {
     /// Goes straight from side to side of its tile, east to west unless its neighbours are north and south:
     /// bars, that leave no way around them. Turns and crossings link to their neighbours only.
     pub runs: bool,
+    /// How well fallen snow stays on it, 0 to 1. Unsaid it is all for things and little for whoever is warm.
+    pub snow: Option<f32>,
     /// The others its file makes: see [`crate::kin`].
     pub kin: Arc<Vec<Self>>,
     /// What is wrong with the file it came from.
@@ -145,6 +147,7 @@ impl Default for Model {
             runes: Vec::new(),
             square: false,
             runs: false,
+            snow: None,
             kin: Arc::default(),
             faults: Vec::new(),
         }
@@ -539,6 +542,9 @@ impl Kind for Model {
 impl Model {
     /// What is wrong with this one of its family.
     fn sound(&self, out: &mut Vec<String>) {
+        if self.snow.is_some_and(|s| !(0.0..=1.0).contains(&s)) {
+            out.push("`snow` goes from 0 to 1".into());
+        }
         let bone = |n: &str| {
             n == "root" || n == LINK && self.joins() || self.bones.iter().any(|b| b.name == n)
         };

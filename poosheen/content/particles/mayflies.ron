@@ -1,0 +1,3 @@
+// They have one day, and dance it.
+(name: "Mayflies", from: Air, many: 0.11, life: 6, starts: (0.3, 1.6), moves: (0.05, 0.02, 0.05), varies: 2, strays: (0.28, 0.9),
+ colors: [0x80d0d0, 0xd8fff4, 0x80d0d0], glows: 0.6, blinks: 0.5, place: Sky, brought: true)

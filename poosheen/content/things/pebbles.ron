@@ -3,5 +3,5 @@
     about: "Somebody counted them once, and got a different number the second time.",
     tags: ["rock", "stone"],
     models: [("pebbles", 1)],
-    strays: 0.28,
+    strays: 0.5,
 )

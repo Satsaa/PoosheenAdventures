@@ -3,6 +3,8 @@
     tags: ["high", "cold", "rocky"],
     ground: [("rock", 3), ("snow", 2)],
     cliff: "rock",
+    tint: 0xdce8ff,
+    air: [("spindrift", 1)],
     dyes: [("stone", "rock"), ("moss", "snowfield"), ("grass", "straw"), ("leaf", "needle")],
     likes: (high: 0.95, rough: 0.7, warm: -0.4),
     shapes: (hilliness: 2.7, winding: 0.65, depth: 1.8),
@@ -19,4 +21,5 @@
         (names: ["Upland", "High Ground", "Heights"], likes: (high: 0.6)),
         (names: ["Shore", "Strand", "Waterfront"], likes: (shore: 0.7), shapes: (depth: 0.65)),
     ],
+    snow: (lies: 0.28, keeps: 20),
 )

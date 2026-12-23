@@ -1,0 +1,10 @@
+(
+    about: "Each looks at itself in the water.",
+    at: [],
+    only: ["lakeside"],
+    never: ["cold", "sand", "path"],
+    thick: 0.035,
+    stands: (0.5, 7),
+    near: [(Water, 4), (Way, 0.5)],
+    of: [("willow", 5), ("birch", 0.6), ("fern", 0.6)],
+)

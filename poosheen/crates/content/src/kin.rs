@@ -80,6 +80,8 @@ pub struct Draft {
     square: bool,
     #[serde(default)]
     runs: bool,
+    #[serde(default)]
+    snow: Option<f32>,
 }
 
 /// How often something comes, and whether at all.
@@ -425,6 +427,7 @@ impl Draft {
             runes: self.runes.iter().map(|r| r.of_member(who)).collect(),
             square: self.square,
             runs: self.runs,
+            snow: self.snow,
             kin: Arc::default(),
             faults: Vec::new(),
         };

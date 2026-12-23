@@ -403,6 +403,30 @@ fn places(c: &Choices) -> Result<(), String> {
             m.about
         );
     }
+    // One spot in the midst of each piece of country.
+    for (i, a) in found.world.areas.iter().enumerate() {
+        for (n, r) in a.regions.iter().enumerate() {
+            let own = |x: i32, y: i32| {
+                let p = Point::new(x, y);
+                a.has(p) && a.owner.get(a.index(p)).is_some_and(|o| o[2] as usize == n)
+            };
+            // The one with the most of it around, looked for on a loose grid.
+            let spots =
+                (0..a.h / 4).flat_map(|y| (0..a.w / 4).map(move |x| (4 * x + 2, 4 * y + 2)));
+            let best = spots.filter(|(x, y)| own(*x, *y)).max_by_key(|(x, y)| {
+                let round = (0..81).map(|k| (x + (k % 9 - 4) * 3, y + (k / 9 - 4) * 2));
+                round.filter(|(x, y)| own(*x, *y)).count()
+            });
+            let Some((x, y)) = best else { continue };
+            let biome = content.biomes.iter().nth(usize::from(r.biome));
+            println!(
+                "country   {:<32} {}   {}",
+                r.name,
+                spot((i as u32, Point::new(x, y))),
+                biome.map_or("?", |b| b.1)
+            );
+        }
+    }
     for (area, parts) in &found.guide.parts {
         for (thing, part) in parts {
             let t = &found.world.areas[*area as usize].things[*thing as usize];

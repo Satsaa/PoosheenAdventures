@@ -1,7 +1,7 @@
 (
     about: "Knots of grass, and no even place to set a foot.",
     at: [("stony", 0.4)],
-    only: ["high", "heath", "steppe", "cold", "hills"],
+    only: ["high", "heath", "steppe", "cold"],
     never: ["snow", "trees", "rocky"],
     thick: 0.6,
     stands: (0.3, 6),

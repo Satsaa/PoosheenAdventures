@@ -3,6 +3,6 @@
     about: "Something in it is holding its breath.",
     tags: ["plant", "cuttable", "grassy", "firefly-haunt"],
     models: [("tall-grass", 1)],
-    strays: 0.28,
+    strays: 0.5,
     habitat: Some((warm: (0.45, 1), wet: (0, 0.65), never: ["cold", "bog"])),
 )

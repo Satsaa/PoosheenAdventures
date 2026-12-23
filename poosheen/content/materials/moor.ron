@@ -1,0 +1,15 @@
+(
+    name: "Moor", ramp: "moor", tags: ["grass", "soft", "wild"], puddles: 0.3, covers: 58, ragged: 0.2, treads: Some("trail"),
+    passes: ["wild"], bares: [("grass", 0.03), ("mossy_rock", 0.02), ("trail", 0.02)],
+    ground: (layers: [
+        (pattern: Flat),
+        (pattern: Mottle(size: 1.4), ramp: "moor_dusk", cover: 0.38),
+        (pattern: Tufts(size: 0.2, lean: 0.03), ramp: "olive", cover: 0.2, stirs: 1),
+        (pattern: Flowers(size: 0.15), ramp: "wilt-violet", cover: 0.05),
+        (pattern: Pebbles(size: 0.22), ramp: "masonry", cover: 0.02),
+    ]),
+    wall: (layers: [
+        (pattern: Crags(w: 0.5, h: 0.62), ramp: "soil", relief: 0.1),
+        (pattern: Cracks(size: 0.8), cover: 0.16),
+    ]),
+)

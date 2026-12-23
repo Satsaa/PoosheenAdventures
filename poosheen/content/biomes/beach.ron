@@ -1,8 +1,10 @@
 (
     name: "Beaches",
     tags: ["shore", "hot", "beach"],
-    ground: [("sand", 1)],
+    ground: [("pale_sand", 1)],
     cliff: "sand",
+    tint: 0xfff2dc,
+    air: [("sun-glints", 1)],
     dyes: [("stone", "stone-warm"), ("moss", "frond"), ("grass", "frond"), ("leaf", "frond")],
     likes: (shore: 1.0, warm: 0.55, high: -0.7, rough: -0.4),
     shapes: (hilliness: 0.2, depth: 0.35, water: 0.6),
@@ -16,4 +18,5 @@
         (names: ["Cove", "Lagoon", "Bay"], likes: (wet: 0.3, shore: 0.4)),
         (names: ["Dune Ridge", "Spit", "Sandbar"], likes: (rough: 0.2)),
     ],
+    snow: (keeps: 2),
 )

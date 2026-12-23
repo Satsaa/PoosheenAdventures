@@ -112,6 +112,15 @@ The map is drawn from the area's data in a light of its own (mood `map`): roads,
 lost between two pixels, woods and peaks are small signs. Towns are named first, then countries in large
 letters, then what is near.
 
+### Snow
+
+- How deep it is follows from the weather of the hours before, asked for a time and never stepped to. A biome's `snow`
+  says how much always lies there (`lies`) and how many hours a cover `keeps`; a mood `whitens`.
+- Where it lies is worked out on the map (`view/snow.rs`): more in the lee, less under crowns, none by fires. A
+  material's `snow` says how well it stays on it, a model's the same (creatures shake most of it off).
+- `snow.wgsl` lays it down pixel by pixel, always from the pixel of the world, so it never crawls. It is not used as
+  long as there is no snow.
+
 ## Items
 
 An item without a model gets some while content is read (`content::craft`), named `~<item>-00` and so on:
@@ -323,9 +332,16 @@ scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is 
   What `lives` at `"sky"` is found there only.
 - **What grows** has a `habitat`: warmth, wetness and tags of the ground. It thins out over a while beyond these, and
   biomes mix near their borders.
-- **Nothing stands alone or in line.** `strays` is how far a thing may stand from the middle of its tile, and its
-  `company` what grows or lies around it: ferns under a tree, splinters round a boulder. A biome's `dyes` give plants
-  and stones its colors: one rock is red in the badlands and snowed on in the mountains.
+- **Nothing stands alone or in line.** `strays` is how far a thing may stand from the middle of its tile: half a tile for
+  what one walks through, a third for what is in the way. Of a few such places it takes the one farthest from its
+  neighbours (`spread`). A growth's `stands` have loose rims, and `gaps` in them. A thing's `company` is what grows or lies
+  around it, its `litter` the ground it strews about itself: needles under a pine.
+- **Grounds pass into each other.** A material `passes` into those with some tag: no line is drawn between them, each
+  reaches into the other, and scraps and tufts of both lie farther out (`tiles::scraps`). `bares` is other ground that shows
+  in its midst, `treads` what it becomes where ways lead through the wild. A line is left only where something is laid.
+- **A country is known at a glance** by its first `ground`, the `tint` of its light, what is in its `air`, the tree on its
+  skyline and its `dyes`, which give plants and stones its colors: one rock is red in the badlands and snowed on in the
+  mountains. No two share a first ground, a tint or an air. `view places` lists a spot in each.
 - **Heights nothing came of** go back into the ground around them (`flatten`).
 - **The first view** is chosen last: `World::sight` is a tile and a size in tiles that shows well on a small screen, and
   the hero stands at `World::start`.

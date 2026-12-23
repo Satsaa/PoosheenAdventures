@@ -1,5 +1,5 @@
 (
-    name: "Cloud", ramp: "cloud", puddles: 0, covers: 1, tags: ["sky"],
+    name: "Cloud", ramp: "cloud", puddles: 0, covers: 1, snow: 0, tags: ["sky"],
     liquid: (speed: 0.2, swimmable: false, darkens: 0.8),
     ground: (layers: [
         (pattern: Flat),

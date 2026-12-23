@@ -350,6 +350,9 @@ struct Set<'a> {
     lamps: Vec<Lamp>,
     dots: Vec<Dot>,
     shadows: bool,
+    /// How white it is with snow, and where one looks.
+    white: f32,
+    corner: Point,
 }
 
 impl<'a> Set<'a> {
@@ -360,6 +363,8 @@ impl<'a> Set<'a> {
             lamps: Vec::new(),
             dots: Vec::new(),
             shadows: false,
+            white: 0.0,
+            corner: Point::new(0, 0),
         }
     }
 
@@ -369,8 +374,8 @@ impl<'a> Set<'a> {
             &Frame {
                 supply: self.yard,
                 soon: &[],
-                corner: Point::new(0, 0),
-                sight: (Point::new(0, 0), SIZE),
+                corner: self.corner,
+                sight: (self.corner, SIZE),
                 zoom: 1,
                 seconds: 0.0,
                 light: Light {
@@ -389,7 +394,7 @@ impl<'a> Set<'a> {
                     deep: 0.0,
                     open: true,
                     wet: 0.0,
-                    white: 0.0,
+                    white: self.white,
                     rain: 0.0,
                     shade: ([0.0; 3], 0.0),
                     kindles: 0.0,
@@ -399,6 +404,7 @@ impl<'a> Set<'a> {
                 lamps: &self.lamps,
                 shades: None,
                 spells: &[],
+                snow: None,
                 dots: &self.dots,
                 switches: Switches {
                     shadows: self.shadows,
@@ -543,6 +549,44 @@ fn light_stays_where_it_belongs() {
         dots.iter()
             .all(|p| (p.x - 200).abs() <= 2 && (p.y - 130).abs() <= 2)
     );
+}
+
+#[test]
+fn snow_covers_more_and_more_and_stays_where_it_is() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let content = content();
+    let yard = Yard::new(&content, false);
+    let mut set = Set::new(&yard);
+    let bare = set.draw(&mut off);
+    let mut covered = Vec::new();
+    for white in [0.15, 0.4, 0.7, 1.0] {
+        set.white = white;
+        covered.push(changed(&bare, &set.draw(&mut off)).len());
+    }
+    assert!(covered.windows(2).all(|c| c[0] <= c[1]), "{covered:?}");
+    assert!(covered[0] < bare.len() / 2, "patches while it is thin");
+    assert!(
+        covered[3] > bare.len() * 98 / 100,
+        "a whole cover in the end"
+    );
+
+    set.white = 0.5;
+    let here = set.draw(&mut off);
+    let (dx, dy) = (17, 9);
+    set.corner = Point::new(dx, dy);
+    let there = set.draw(&mut off);
+    let (w, h) = (SIZE.0 as i32, SIZE.1 as i32);
+    // A pixel at the edge does not know what is beyond it.
+    for y in 4..h - dy - 4 {
+        for x in 4..w - dx - 4 {
+            let (a, b) = (((y + dy) * w + x + dx) as usize, (y * w + x) as usize);
+            assert!(
+                here[a] == there[b],
+                "the snow at {x},{y} moves with the eye"
+            );
+        }
+    }
 }
 
 #[test]

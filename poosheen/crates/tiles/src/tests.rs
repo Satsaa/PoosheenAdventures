@@ -5,7 +5,7 @@ use crate::bake::{Stock, triangle};
 use crate::key::*;
 use crate::preview::compose;
 use crate::sketch::{cell, crest, fill, octagon, raise};
-use crate::{CHUNK, Tileset, bake, paint, span};
+use crate::{CHUNK, NEAR, Tileset, bake, paint, span};
 use art::sheet::Cover;
 use content::{Content, Pattern};
 use core_::{Area, AreaKind, Building, Cell, Dir8, Form, Placed, Point, Rng, Tri};
@@ -521,8 +521,14 @@ fn strewn_things_keep_to_their_ground() {
                     if tiles.insert(p)
                         && let Some(tile) = a.tile(p)
                     {
-                        let own = cell(Form::Floor, i.level, *material);
-                        assert_eq!(tile.whole(), Some(own), "{:?}", set.key(i.piece));
+                        // Or on ground theirs passes into.
+                        let known = |m: u16| &c.materials[content::Ref::new(m)];
+                        let fits = |t: &core_::Cell| {
+                            (t.form, t.level) == (Form::Floor, i.level)
+                                && (t.material == *material
+                                    || known(t.material).passes_into(known(*material)))
+                        };
+                        assert!(tile.cells.iter().all(fits), "{:?}", set.key(i.piece));
                     }
                 }
             }
@@ -701,6 +707,47 @@ fn every_triangle_is_covered_once() {
                         assert_eq!(count, 1, "area {i} {}, {p:?} {t:?} {what:?}", a.name);
                     }
                 }
+            }
+        }
+    }
+}
+
+/// Whoever draws only asks for pieces so near to what is in view.
+#[test]
+fn ground_stays_near_its_spot() {
+    let c = content();
+    let mut set = Tileset::new(&c, 16);
+    for a in &areas(&c) {
+        let all = lay_all(&mut set, a);
+        // Pieces of one sort are about as large, so a few of each will do.
+        let mut seen: HashMap<_, usize> = HashMap::new();
+        let mut some = Vec::new();
+        for i in all.iter().filter(|i| i.layer < Layer::Support) {
+            let key = set.key(i.piece).unwrap();
+            let sort = match key {
+                Key::Band(b) => (
+                    core::mem::discriminant(key),
+                    Some(core::mem::discriminant(&b.style)),
+                ),
+                _ => (core::mem::discriminant(key), None),
+            };
+            let n = seen.entry(sort).or_default();
+            *n += 1;
+            if *n <= 24 {
+                some.push(i.piece);
+            }
+        }
+        set.bake_if(|i, _| some.contains(&i));
+        for i in some {
+            let far = NEAR * 16;
+            for b in &set.piece(i).unwrap().frames {
+                let (left, up) = (b.pivot.x, b.pivot.y);
+                let (right, down) = (i32::from(b.w) - left, i32::from(b.h) - up);
+                assert!(
+                    left.max(up).max(right).max(down) <= far,
+                    "{:?} reaches {left} {up} {right} {down}",
+                    set.key(i)
+                );
             }
         }
     }
@@ -1108,6 +1155,12 @@ fn windows_shine_here_and_there() {
                 ruin: 30,
                 ..whole.clone()
             };
+            // Walls may glimmer by themselves.
+            let glimmer = shell
+                .walls
+                .iter()
+                .map(|(m, _)| c.materials[*m].glow)
+                .fold(0.0, f32::max);
             let mut shines = |b: &Building| {
                 let mut a = Area::new("house", AreaKind::Surface, 40, 40);
                 a.buildings.push(b.clone());
@@ -1115,7 +1168,7 @@ fn windows_shine_here_and_there() {
                 set.bake();
                 laid.iter()
                     .flat_map(|i| &set.piece(i.piece).unwrap().frames[0].texels)
-                    .any(|t| t.glow > 0)
+                    .any(|t| f32::from(t.glow) > glimmer * 255.0 + 1.0)
             };
             assert!(!shines(&ruin), "{name}: somebody lives in a ruin");
             let shining = shines(&whole);
@@ -1346,4 +1399,45 @@ fn piles_say_how_far_down_they_go() {
         assert!((lowest - want).abs() <= 2, "{name}: {lowest}, not {want}");
     }
     assert!(some > 0, "nothing stands on piles");
+}
+
+/// Grounds that pass into each other show no line, and along their edge each pixel has one of the two: what the one
+/// side gives away the other takes.
+#[test]
+fn soft_edges_have_no_line() {
+    let c = content();
+    let known = |m: u16| &c.materials[content::Ref::new(m)];
+    let mut set = Tileset::new(&c, 32);
+    let all = dry(&c);
+    let mut pairs = 0;
+    for (i, a) in all.iter().enumerate() {
+        for b in &all[i + 1..] {
+            if !known(*a).passes_into(known(*b)) {
+                continue;
+            }
+            pairs += 1;
+            let mut area = Area::new("", AreaKind::Surface, 8, 6);
+            for (i, t) in area.tiles.iter_mut().enumerate() {
+                t.cells = [cell(Form::Floor, 0, if i % 8 < 4 { *a } else { *b }); 4];
+            }
+            let laid = lay_all(&mut set, &area);
+            let mut soft = 0;
+            for i in &laid {
+                if let Some(Key::Band(band)) = set.key(i.piece) {
+                    assert!(matches!(band.style, Style::Pass { .. }), "{:?}", band.style);
+                    soft += 1;
+                }
+            }
+            assert_eq!(soft, 12, "both sides of six tiles");
+        }
+    }
+    assert!(pairs > 50, "{pairs}");
+    // Where one ground needs as much as there is, the other just has its own.
+    for s in 0..10 {
+        let s = s as f32 / 10.0;
+        assert!(
+            crate::scraps::needs(s) >= 0.5
+                && crate::scraps::needs(s) <= crate::scraps::needs(s + 0.1)
+        );
+    }
 }

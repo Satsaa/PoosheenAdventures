@@ -36,7 +36,8 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
             high = max(high, z);
             low = min(low, z);
             // The numbers are those of `tiles::Surface`, as in light.wgsl: water, melt, edge, span and mire.
-            let s = k & 31u;
+            // Things have a number of their own there, for snow.
+            let s = select(k & 31u, 0u, (k & 32u) != 0u);
             if (k & 32u) != 0u || s == 0u || s == 17u {
                 sorts |= 1u;
             }

@@ -19,6 +19,7 @@ struct Light {
     veil_colors: array<vec4<f32>, 3>,
     spell: vec4<f32>,     // pixels per tile where there is magic, or 0
     sea: vec4<f32>,       // pixels between the points of the shore, or 0
+    snow: vec4<i32>,      // corner of the sheet of snow, pixels per spot of it or 0
 };
 @group(0) @binding(0) var<uniform> l: Light;
 @group(0) @binding(1) var paint: texture_2d<f32>;
@@ -35,7 +36,7 @@ struct Light {
 @group(0) @binding(13) var spells: texture_2d<f32>;
 // What there is in each square of so many pixels, see tops.wgsl. It only ever saves looking: without it all would look
 // the same.
-@group(0) @binding(14) var tops: texture_2d<u32>;
+@group(0) @binding(15) var tops: texture_2d<u32>;
 const SQUARE = 8;
 const STANDS = 1u;
 const LIQUID = 2u;
@@ -274,7 +275,9 @@ fn surface(p: vec2<i32>) -> i32 {
     if !inside(p) {
         return 0;
     }
-    return kind(p) & 31;
+    // Things have a number of their own there, for snow.
+    let k = kind(p);
+    return select(k & 31, 0, (k & 32) != 0);
 }
 
 fn is_water(s: i32) -> bool {
@@ -441,7 +444,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
         glow = c.w;
     }
 
-    let what = k & 31;
+    let what = select(k & 31, 0, thing);
     var bent = 0.0;
     let straight = n;
     if what >= 1 && what <= 8 && !without(NO_FINE) {
@@ -454,10 +457,10 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     // Rain and snow, on what lies under the open sky.
     var pool = false;
     var brim = false;
+    var snow = BARE;
     // Ground about a puddle is wet enough to mirror a little.
     var damp = 0.0;
-    var snowed = 0.0;
-    if filled && l.hue.w > 0.0 && l.soil.x + l.soil.y > 0.0 {
+    if filled && l.hue.w > 0.0 && l.soil.x > 0.0 {
         let at = vec2<f32>(world);
         if what == DAMP || what == WET {
             // The same hollows fill first and dry last.
@@ -467,13 +470,18 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             brim = deep_in < 0.018;
             damp = smoothstep(-0.14, 0.0, deep_in) * smoothstep(0.1, 0.5, l.soil.x);
         }
-        if l.soil.y > 0.0 && (what < WATER || what > EDGE) && what != MIRE {
-            let drift = billow(at / vec2<f32>(19.0, 14.0) + 23.0) * 0.6 + billow(at / 5.0) * 0.4;
-            let open = select(smoothstep(0.45, 0.8, n.z), 1.0, what >= DRY && what != SPAN);
-            snowed = step(1.0 - l.soil.y * 0.85 * open, drift + select(0.0, 0.12, thing));
-        }
     }
-    let mirrors = is_water(what) || damp > 0.0;
+    if filled && l.hue.w > 0.0 && l.soil.y > 0.0 {
+        snow = fallen(p, k, z, n);
+    }
+    let snowed = snow.cover > 0.0;
+    let level_ground = n.z > 0.93;
+    if snowed {
+        pool = false;
+        damp = 0.0;
+        n = snow.n;
+    }
+    let mirrors = (is_water(what) || damp > 0.0) && !snowed;
     if pool {
         n = vec3<f32>(0.0, 0.0, 1.0);
     }
@@ -502,8 +510,11 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     // The light from behind is the sky's, and as weak as that is.
     let edge_light = l.rim.w * min(dot(tint, GRAY) * 1.5, 1.0) * (1.0 - 0.5 * dark);
     var gleam = mirror(n, l.toward.xyz) * min(l.sun.w * 1.6, 1.0) * (1.0 - dark);
-    // Rock faces lean every way and carry the dark of their own cracks in their picture.
-    if filled && !thing && n.z > 0.6 && !without(NO_FINE) && !(what >= 1 && what <= 8) && nook(p, z) {
+    // Rock faces lean every way and carry the dark of their own cracks in their picture. A roof under snow is no
+    // stair of nooks.
+    let stair = snowed && (what == 0 || what == SPAN) && !level_ground;
+    let rock = what >= 1 && what <= 8;
+    if filled && !thing && n.z > 0.6 && !without(NO_FINE) && !rock && !stair && nook(p, z) {
         light -= 0.28;
     }
 
@@ -661,7 +672,6 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     if filled {
         let ramp = i32(a.x * 255.0 + 0.5) + i32(a.y * 255.0 + 0.5) * 256;
         var own = a.z * 6.0;
-        var lift = 0.0;
         // What floats on a liquid is not of it, and neither shines nor glows.
         let runs = (is_water(what) || what == MELT) && shine + glow > 0.0;
         var sea = Depth(0.0, 9.0, -1, 0.0);
@@ -679,7 +689,6 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
                 light += (billow(vec2<f32>(world) / 3.0) - 0.5) * 0.14;
             }
             var step = band(light);
-            lift = step;
             let shaded = step < 0.0;
             // Level ground stays readable as the same ground in shade and right under a lamp.
             if n.z > 0.9 && !thing {
@@ -726,11 +735,25 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             let wet = mix(vec3<f32>(dot(color, GRAY)), color, 1.25) * 0.72;
             color = mix(color, max(wet, vec3<f32>(0.0)), l.soil.x);
         }
-        if snowed > 0.0 {
-            color = mix(vec3<f32>(0.42, 0.50, 0.72), vec3<f32>(0.90, 0.94, 1.0), clamp(0.72 + lift * 0.2, 0.0, 1.0));
-            color = stained(color, tint, l.air.z * still, l.hue.x * still);
+        if snowed {
+            // By night and under lamps it never gets lighter than what it lies on would, or it would glare.
+            var white = snow_color(snow, world, light - level * scale - lit * 0.32, select(5, 4, bright < 0.25 || lit > 0.3));
+            // Nights are blue enough themselves.
+            white = mix(vec3<f32>(dot(white, GRAY)), white, 0.45 + 0.55 * bright);
+            // Ice shows the dark under it.
+            color = mix(white, in_ramp(3.0, ramp), select(0.0, 0.35, snow.ice));
+            color = stained(color, tint, l.air.z * still, l.hue.x * still) * (1.0 - 0.12 * lit);
+            // There is little left of it that the air before it could brighten.
+            haze *= 0.5;
+            if !snow.ice && snow.tone == 0.0 && glints(world) {
+                let sparks = max(min(l.sun.w, 1.0) * (1.0 - dark) * (0.25 + 0.75 * sunny), lit * 0.5);
+                color = mix(color, min(tint * 1.3, vec3<f32>(1.0)), sparks * 0.8);
+                shines = tint * sparks * 0.25;
+            }
+        } else if snow.under > 0.0 {
+            color *= vec3<f32>(0.66, 0.68, 0.80);
         }
-        if mirrors && snowed == 0.0 {
+        if mirrors {
             color = watered(color, p, z, world, tint, still, ramp, own, sea, !is_water(what), select(max(damp * 0.4, f32(pool)), 1.0, is_water(what)));
             if shimmer.x + shimmer.y + shimmer.z > 0.0 {
                 let share = select(damp * 0.5, 1.0, is_water(what) || pool);
@@ -743,7 +766,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
         }
         if hung.w > 0.0 {
             // Snow and water show it as it is, other ground only as far as it has anything to show it with.
-            let shows = select(select(0.08, 0.28, snowed > 0.0), 0.20, mirrors);
+            let shows = select(select(0.08, 0.28, snowed), 0.20, mirrors);
             color += hung.xyz * hung.w * shows;
             shines += hung.xyz * hung.w * shows * 0.35;
         }

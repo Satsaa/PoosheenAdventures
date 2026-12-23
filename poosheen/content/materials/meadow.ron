@@ -1,5 +1,6 @@
 (
-    name: "Meadow", ramp: "meadow", tags: ["grass", "soft"], puddles: 0.3, covers: 62, ragged: 0.22,
+    name: "Meadow", ramp: "meadow", tags: ["grass", "soft", "wild"], puddles: 0.3, covers: 62, ragged: 0.22,
+    passes: ["wild"], bares: [("grass", 0.05), ("trail", 0.012)], treads: Some("trail"),
     ground: (layers: [
         (pattern: Flat),
         (pattern: Mottle(size: 1.3), ramp: "meadow_light", cover: 0.35),

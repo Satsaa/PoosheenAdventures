@@ -10,6 +10,7 @@
         (ramp: "leaf", grain: Some(Leaves(0.2))),
         (ramp: "moss"),
     ],
+    local: [1, 2],
     bones: [
         (name: "a", at: (0.42, 0, 0.98)),
         (name: "b", parent: Some("a"), at: (0.7, 0, 0.02)),

@@ -1,0 +1,10 @@
+(
+    about: "What stands by the sea stands bent.",
+    at: [("sand", 0.3)],
+    only: ["seaside"],
+    never: ["cold", "path", "stony"],
+    thick: 0.06,
+    stands: (0.4, 8),
+    near: [(Way, 0.5), (Edge, 1.6)],
+    of: [("wind-tree", 5), ("bush", 0.5), ("rock", 0.8)],
+)

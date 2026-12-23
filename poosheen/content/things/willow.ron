@@ -1,0 +1,13 @@
+(
+    name: "Willow",
+    about: "It has let its hair down, and will not say why.",
+    tags: ["plant", "tree", "leafy", "waterside"],
+    models: [("weeping-tree", 1)],
+    strays: 0.32,
+    litter: Some(("trail", 1)),
+    solid: true,
+    habitat: Some((warm: (0.05, 0.95), on: ["grass", "wooded"], never: ["cold", "sand", "dry"])),
+    company: [
+        (of: [("reeds", 1), ("fern", 1.4), ("tussock", 1), ("flowers", 0.6)], many: 0.9),
+    ],
+)

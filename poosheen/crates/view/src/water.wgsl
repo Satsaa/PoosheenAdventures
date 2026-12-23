@@ -123,7 +123,8 @@ fn image(p: vec2<i32>, z: i32, sway: i32, least: i32) -> Image {
             continue;
         }
         let k = kind(q);
-        let s = k & 31;
+        // Things have a number of their own there, for snow.
+        let s = select(k & 31, 0, (k & 32) != 0);
         if k == 0 || is_water(s) || s == EDGE || s == MELT {
             continue;
         }
@@ -357,7 +358,7 @@ fn standing(
             break;
         }
     }
-    if !is_water(there & 31) {
+    if (there & 32) != 0 || !is_water(there & 31) {
         return before;
     }
     let below = -above_line(k, z - height(q));

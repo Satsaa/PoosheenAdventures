@@ -159,9 +159,30 @@ pub struct Material {
     /// How readily rain stands on it, 0 to 1. 0 for what lets it through.
     #[serde(default = "puddles")]
     pub puddles: f32,
+    /// How well fallen snow stays on it: 1 for most, less where many tread or stones are warm, 0 for none. Of a
+    /// liquid, how readily it freezes over along its shore. On what glows it never stays.
+    #[serde(default = "one")]
+    pub snow: f32,
     /// What it has along its edge where another ground grows over it. Makes a path of a patch.
     #[serde(default)]
     pub verge: Option<Verge>,
+    /// Tags of grounds it passes into bit by bit: no line is drawn between the two, and scraps and tufts of each lie
+    /// in the other. Said by one of the two it holds for both.
+    #[serde(default)]
+    pub passes: Vec<Wanted>,
+    /// Other ground that shows in its midst, and how many patches of that to a tile. Only what it passes into.
+    #[serde(default)]
+    pub bares: Vec<(Ref<Material>, f32)>,
+    /// What becomes of it where a way is walked through the wild.
+    #[serde(default)]
+    pub treads: Option<Ref<Material>>,
+}
+impl Material {
+    /// Whether two grounds have no edge between them.
+    pub fn passes_into(&self, other: &Self) -> bool {
+        let says = |a: &Self, b: &Self| a.passes.iter().any(|w| b.tags.iter().any(|t| t.0 == w.0));
+        says(self, other) || says(other, self)
+    }
 }
 const fn puddles() -> f32 {
     0.5
@@ -178,6 +199,18 @@ impl Layer {
 }
 impl Kind for Material {
     const FOLDER: &'static str = "materials";
+
+    fn problems(&self, out: &mut Vec<String>) {
+        if self.bares.iter().any(|b| !(0.0..=1.0).contains(&b.1)) {
+            out.push("`bares` has 0 to 1 patches to a tile".into());
+        }
+        if self.liquid.is_some() && !(self.passes.is_empty() && self.bares.is_empty()) {
+            out.push("only dry ground passes into other ground".into());
+        }
+        if !(0.0..=1.5).contains(&self.snow) {
+            out.push("`snow` goes from 0 to 1.5".into());
+        }
+    }
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
@@ -711,7 +744,7 @@ pub struct Biome {
     pub name: String,
     #[serde(default)]
     pub tags: Vec<Tag>,
-    /// Ground, with weights.
+    /// Ground, with weights. The first is what one knows it by and lies all over; each other has patches in it.
     pub ground: Vec<(Ref<Material>, f32)>,
     pub cliff: Ref<Material>,
     /// What its lakes and ponds are filled with. Water when not given.
@@ -721,6 +754,12 @@ pub struct Biome {
     /// red in the badlands and under snow in the tundra.
     #[serde(default)]
     pub dyes: Vec<(Ref<Ramp>, Ref<Ramp>)>,
+    /// The color its light takes on, at any hour: `0xRRGGBB`, white for none.
+    #[serde(default = "white")]
+    pub tint: u32,
+    /// What drifts in its air, whatever the weather. 1 is the particle's own density.
+    #[serde(default)]
+    pub air: Vec<(Ref<crate::Particle>, f32)>,
     /// Where it likes to be: each is -1 (dislikes) to 1 (likes), 0 is no opinion.
     #[serde(default)]
     pub likes: Climate,
@@ -733,9 +772,37 @@ pub struct Biome {
     pub words: Vec<String>,
     #[serde(default)]
     pub parts: Vec<Part>,
+    #[serde(default)]
+    pub snow: Snowy,
+}
+const fn white() -> u32 {
+    0xff_ffff
 }
 impl Kind for Biome {
     const FOLDER: &'static str = "biomes";
+    fn problems(&self, out: &mut Vec<String>) {
+        if !(0.0..=1.0).contains(&self.snow.lies) || self.snow.keeps <= 0.0 {
+            out.push("snow `lies` from 0 to 1 and `keeps` for more than 0 hours".into());
+        }
+    }
+}
+
+/// What a country does with snow.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(deny_unknown_fields, default)]
+pub struct Snowy {
+    /// How much always lies there, 0 to 1, whatever the weather.
+    pub lies: f32,
+    /// Hours until a full cover that fell there has melted.
+    pub keeps: f32,
+}
+impl Default for Snowy {
+    fn default() -> Self {
+        Self {
+            lies: 0.0,
+            keeps: 6.0,
+        }
+    }
 }
 
 /// A sort of subregion.
@@ -813,8 +880,13 @@ pub struct Thing {
     #[serde(default = "single")]
     pub size: (u8, u8),
     /// How far from the middle of its tiles it may stand, in tiles: what nobody set down there keeps to no grid.
+    /// Half a tile for what one walks through, less for what is in the way. See [`Self::astray`].
     #[serde(default)]
     pub strays: f32,
+    /// What the ground about it is covered with, and how many tiles far: leaves under a tree. Only where that ground
+    /// passes into it.
+    #[serde(default)]
+    pub litter: Option<(Ref<Material>, f32)>,
     /// Whether it blocks walking.
     #[serde(default)]
     pub solid: bool,
@@ -854,6 +926,16 @@ pub struct Thing {
     /// How it is built, for a thing that stands `Across` or `Up`.
     #[serde(default)]
     pub span: Option<Ref<Span>>,
+}
+impl Thing {
+    /// Where one with this seed stands, in tiles east and south of the middle of its tiles.
+    pub fn astray(&self, seed: u64) -> [f32; 2] {
+        if self.strays <= 0.0 {
+            return [0.0; 2];
+        }
+        let mut rng = core_::Rng::new(seed).fork("strays");
+        [(); 2].map(|()| self.strays * (rng.unit() as f32 * 2.0 - 1.0))
+    }
 }
 impl Kind for Thing {
     const FOLDER: &'static str = "things";
