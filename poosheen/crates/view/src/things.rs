@@ -495,8 +495,9 @@ impl Things {
         let set = wall.filter(|_| bars || thing.is_way()).map(|high| {
             let view = match (bars, aside) {
                 _ if placed.facing == Dir8::S => Seen::Upright,
-                (true, _) => Seen::LaidDown,
+                // Some have a model of their own for this.
                 (_, Some(_)) => Seen::Lying,
+                (true, None) => Seen::LaidDown,
                 _ => Seen::Upright,
             };
             let wide = if bars {
@@ -509,7 +510,7 @@ impl Things {
             let high = if bars { high.min(1.5) } else { high };
             (((high * 10.0) as u8, (wide * 10.0) as u8), view)
         });
-        let laid = set.is_some_and(|s| s.1 == Seen::LaidDown);
+        let laid = bars && set.is_some_and(|s| s.1 != Seen::Upright);
         let on_wall = laid || thing.stands == Stands::Wall && (aside.is_some() || flat);
         let before = walled && placed.facing == Dir8::S;
         // What is set into a wall stands at its foot, unless it is seen from above and lies on it; everything else in the

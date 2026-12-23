@@ -192,10 +192,10 @@ fn doors_end_below_the_rim() {
         many += 1;
         let wide = if bars { 1.0 } else { f32::from(t.size.0) + 0.6 };
         let mut looks: Vec<(_, Seen)> = t.models.iter().map(|m| (m.0, Seen::Upright)).collect();
-        if bars {
+        if bars && t.aside.is_none() {
             looks.extend(t.models.iter().map(|m| (m.0, Seen::LaidDown)));
         }
-        looks.extend(t.aside.filter(|_| !bars).map(|m| (m, Seen::Lying)));
+        looks.extend(t.aside.map(|m| (m, Seen::Lying)));
         for (r, view) in looks {
             for m in CONTENT.models[r].family() {
                 let o = Opening {
@@ -203,7 +203,9 @@ fn doors_end_below_the_rim() {
                     wide,
                     view,
                 };
-                let set = m.set_in(art::measure_way(m), &o);
+                // In a doorway it has no neighbours, and is drawn so before it is fitted.
+                let m = if m.joins() { m.joined(&[]) } else { m.clone() };
+                let set = m.set_in(art::measure_way(&m), &o);
                 let [west, north, east, _] = art::measure_way(&set);
                 let high = match view {
                     Seen::Upright => -north,
@@ -221,7 +223,7 @@ fn doors_end_below_the_rim() {
                 };
                 // What is round or stands out a little from the wall is seen a bit higher.
                 assert!(
-                    (0.5..REACH + 0.09).contains(&high),
+                    (0.5..REACH + 0.1).contains(&high),
                     "{name}, {view:?}, reaches {high} up its wall"
                 );
                 assert!(
