@@ -192,6 +192,8 @@ impl Stock {
     /// light where the light comes from and dark where it ends, so that it stands out of the wall.
     fn dressed(&self, d: &Dress, along: f32, up: f32, down: f32) -> Option<Ink> {
         let p = self.px as f32;
+        // Walls come round after so many tiles, and all that hangs on a place must with them.
+        let along = along.rem_euclid(f32::from(WALL_PERIOD) * p);
         let wide = |tiles: f32| (tiles * p).round();
         let ink = |ramp: u16, step: f32| {
             Some(Ink {
@@ -204,7 +206,7 @@ impl Stock {
         };
         // Short darker lines along the wood.
         let grain = |along: f32, across: f32, ramp: u16| {
-            let own = hash((along / 3.0).floor() as i32, across as i32, u32::from(ramp));
+            let own = hash((along / 4.0).floor() as i32, across as i32, u32::from(ramp));
             if unit(own, 2) < 0.22 { -1.0 } else { 0.0 }
         };
         // From its dark end, and where it is along itself.

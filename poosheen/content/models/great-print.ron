@@ -1,6 +1,6 @@
 // One foot, as long as a bed, with three toes and what is on them.
 (
-    kinds: 4,
+    kinds: 2,
     lets: [("side", "if(who % 2 < 1, -1, 1) * 0.1")],
     skins: [(ramp: "soil_dusk", bare: true), (ramp: "soot", bare: true)],
     parts: [

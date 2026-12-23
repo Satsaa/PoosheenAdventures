@@ -6,11 +6,11 @@
     lets: [("n", "3 + floor(tall * 3)"), ("h", "0.115")],
     skins: [(ramp: "stone", grain: Some(Rock(0.24))), (ramp: "moss"), (ramp: "crimson"), (ramp: "grass")],
     local: [0, 1, 3],
-    bones: [(name: "rag", at: ("wide * 0.16", 0.12, "h * (n * 1.75 - 1)"))],
+    bones: [(name: "rag", when: "lot(0, 10) < 0.35", at: ("wide * 0.16", 0.12, "h * (n * 1.75 - 1)"))],
     parts: [
         (skin: 0, times: "n", shape: Box(("wide * (0.36 - 0.25 * i / n) * roll(0.85, 1.15, 1)", "wide * (0.3 - 0.2 * i / n)", "h * roll(0.8, 1.05, 2)"), 0.07), at: ("roll(-0.05, 0.05, 3)", 0, "h * (1 + 1.72 * i)"), turn: (0, "roll(-7, 7, 4)", "roll(-30, 30, 5)")),
         (skin: 0, times: 5, shape: Box(("roll(0.07, 0.13, 6)", 0.08, "roll(0.05, 0.09, 7)"), 0.04), at: ("wide * 0.42 * cos(i * 72 + roll(-20, 20, 8))", "wide * 0.32 * sin(i * 72 + roll(-20, 20, 8))", 0.05), turn: (0, 0, "roll(0, 90, 9)")),
-        (bone: "rag", skin: 2, when: "lot(0, 10) < 0.35", shape: Limb(to: (0.16, 0.02, -0.05), from_r: 0.03, to_r: 0.016)),
+        (bone: "rag", skin: 2, shape: Limb(to: (0.16, 0.02, -0.05), from_r: 0.03, to_r: 0.016)),
         (skin: 3, times: "floor(lot(0, 11) * 5)", shape: Blade(half: 0.04, length: "roll(0.13, 0.25, 12)", thick: 0.03, bend: 0.03), at: ("0.3 + 0.05 * i", 0.22, 0), turn: (0, "roll(-20, 30, 13)", 0)),
     ],
     marks: [(skin: 1, times: 3, shape: Egg((0.12, 0.3, 0.05)), at: ("roll(-0.2, 0.2, 14)", 0.1, "roll(0.1, 0.8, 15) * tall"))],
