@@ -19,10 +19,5 @@
         (bone: "tip", skin: 0, shape: Limb(to: (0.16, 0.03, 0.08), from_r: 0.03, to_r: 0.012)),
         (bone: "tip", skin: 1, shape: Egg((0.04, 0.03, 0.03)), at: (0.15, 0.03, 0.08)),
     ],
-    clips: {
-        "idle": (seconds: 2.8, frames: 8, tracks: [
-            (bone: "tip", of: Turn, waves: [(amount: (0, 16, 0))]),
-        ]),
-    },
     views: 1,
 )

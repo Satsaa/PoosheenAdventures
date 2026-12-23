@@ -448,6 +448,11 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
         !new.iter().zip(&joins).any(same)
     });
     f.area.things.extend(new.iter().map(|c| c.placed.clone()));
+    // What the plan has put down already, which no building is to hide.
+    let there: BTreeSet<Point> = (f.area.things.iter())
+        .filter(|t| content.things[Ref::new(t.thing)].stands == Stands::Floor)
+        .map(|t| t.at)
+        .collect();
     let mut walls = Vec::new();
     for (n, t) in made.towns.iter().enumerate() {
         let mut doors = Vec::new();
@@ -472,7 +477,7 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
                 }
                 in_way = b.cells.iter().all(|c| *c == 0);
             }
-            if in_way {
+            if in_way || content.veiled(&b).iter().any(|p| there.contains(p)) {
                 continue;
             }
             if wall {
@@ -559,13 +564,18 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
         out.doors.extend(doors.into_iter().map(|d| (n as u32, d)));
     }
     wall_in(f, walls);
+    // Nothing is put where a building would hide it.
+    let behind = f.behind(content);
+    for b in f.area.buildings.clone() {
+        f.shun_behind(content, &b);
+    }
     for t in made
         .towns
         .iter()
         .flat_map(|t| &t.things)
         .chain(&made.things)
     {
-        put(f, content, &kept, t);
+        put(f, content, &kept, &behind, t);
     }
     for (town, (u, front, plot)) in std::mem::take(&mut out.doors) {
         let zone = plan.fields[0].zone_at(front);
@@ -779,8 +789,14 @@ fn doorstep(f: &mut Field, road: &std::collections::BTreeMap<Point, u16>, at: Po
     }
 }
 
-/// A thing of a town, unless something is there or it would shut somebody in.
-fn put(f: &mut Field, content: &content::Content, kept: &[bool], t: &core_::Placed) {
+/// A thing of a town, unless something is there, a building hides it, or it would shut somebody in.
+fn put(
+    f: &mut Field,
+    content: &content::Content,
+    kept: &[bool],
+    behind: &BTreeSet<Point>,
+    t: &core_::Placed,
+) {
     let thing = &content.things[Ref::new(t.thing)];
     if f.suits(content, thing, t.at) <= 0.0 {
         return;
@@ -794,8 +810,12 @@ fn put(f: &mut Field, content: &content::Content, kept: &[bool], t: &core_::Plac
         );
     }
     let (w, h) = (i32::from(t.span.0.max(1)), i32::from(t.span.1.max(1)));
+    let tiles = || (0..h).flat_map(|y| (0..w).map(move |x| Point::new(t.at.x + x, t.at.y + y)));
+    if thing.stands == Stands::Floor && thing.gate.is_none() && tiles().all(|p| behind.contains(&p))
+    {
+        return;
+    }
     if thing.stands == Stands::Floor && thing.solid {
-        let tiles = || (0..h).flat_map(|y| (0..w).map(move |x| Point::new(t.at.x + x, t.at.y + y)));
         if tiles().any(|p| f.use_at(p) == Use::Taken || kept[f.area.index(p)])
             || !crate::dress::stays_whole(f, t.at, w, h, |_, _| true)
         {

@@ -31,11 +31,5 @@
         (skin: 1, shape: Drum(r: 0.1, half: 0.012, round: 0), at: (-0.02, 0.24, 0.405)),
         (bone: "loose", skin: 0, shape: Ball(0.04)),
     ],
-    clips: {
-        "idle": (seconds: 2, frames: 8, tracks: [
-            (bone: "loose", of: Move, waves: [(amount: (0.04, 0, 0))]),
-            (bone: "loose", of: Turn, waves: [(amount: (0, 40, 0))]),
-        ]),
-    },
     views: 1,
 )

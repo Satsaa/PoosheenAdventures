@@ -40,12 +40,6 @@
         (bone: "l", skin: 4, shape: Ball(0.015), at: (0.025, 0.09, 0), mirror: true),
         (bone: "r_", skin: 4, shape: Ball(0.015), at: (0.025, 0.09, 0), mirror: true),
     ],
-    clips: {
-        "idle": (seconds: 5, frames: 25, tracks: [
-            (bone: "l", of: Turn, keys: [(0.452, (0, 0, 0)), (0.5, (0, 0, -28)), (0.548, (0, 0, 0))]),
-            (bone: "r_", of: Turn, keys: [(0.452, (0, 0, 0)), (0.5, (0, 0, 28)), (0.548, (0, 0, 0))]),
-        ]),
-    },
     grip: (at: (0, 0, 0.12), turn: (-8, -14, 0), floats: Some("item")),
     views: 1,
 )

@@ -20,11 +20,5 @@
         (skin: 0, shape: Box((0.049, 0.041, 0.029), 0.02), at: (-0.184, 0.239, 0.025), turn: (0, 0, 46.368)),
         (bone: "loose", skin: 0, shape: Ball(0.035)),
     ],
-    clips: {
-        "idle": (seconds: 2.6, frames: 8, tracks: [
-            (bone: "loose", of: Move, waves: [(amount: (0.05, 0, 0))]),
-            (bone: "loose", of: Turn, waves: [(amount: (0, 50, 0))]),
-        ]),
-    },
     views: 1,
 )

@@ -860,8 +860,21 @@ impl Plan<'_> {
                     i32::from(wide.0) + rng.below(usize::from(wide.1 - wide.0) + 1) as i32,
                     i32::from(deep.0) + rng.below(usize::from(deep.1 - deep.0) + 1) as i32,
                 );
-                let at = self.body_site(z, size, court, rng, |_| true)?;
                 let floors = floors.0 + rng.below(usize::from(floors.1 - floors.0) + 1) as u8;
+                // Nothing that is there already may end up behind it.
+                let content = self.content;
+                let hides = |s: &(Ref<Shell>, f32)| {
+                    content::hidden(&content.shells[s.0], size.0 as u8, size.1 as u8, floors)
+                };
+                let rows = i32::from(shells.iter().map(hides).max().unwrap_or(0));
+                let things = &self.fields[self.zones[z as usize].field].area.things;
+                let clear = |p: Point| {
+                    let (x, y) = (p.x - size.0 / 2, p.y - size.1);
+                    !things.iter().any(|t| {
+                        (x..x + size.0).contains(&t.at.x) && (y - rows..y).contains(&t.at.y)
+                    })
+                };
+                let at = self.body_site(z, size, court, rng, clear)?;
                 let ruin = ruin.0 + rng.below(usize::from(ruin.1 - ruin.0) + 1) as u8;
                 self.raise(z, shells, (at, size), floors, ruin, rng)
                     .map(|p| (p, None))
@@ -1059,6 +1072,7 @@ impl Plan<'_> {
                 f.set(Point::new(at.x + x, at.y + y), Use::Taken);
             }
         }
+        f.shun_behind(self.content, &b);
         f.area.buildings.push(b);
         Some(Point::new(at.x + w / 2, at.y + h - 1))
     }

@@ -25,8 +25,8 @@ mod streets;
 mod walls;
 mod work;
 
+pub use content::hidden;
 pub use ground::{NOBODYS, Over, Strip};
-pub use shapes::hidden;
 
 use content::settle::{Character, Road as Making, Settlement, Use};
 use content::{Content, Ref};
