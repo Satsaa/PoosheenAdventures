@@ -384,6 +384,10 @@ pub struct Turn {
     pub does: String,
     #[serde(default)]
     pub asleep: bool,
+    /// The clip that shows it: "sweep". If the place has a post for it, such as a bench to `sit` on, they take that.
+    /// Left out, they do what one does wherever there is room.
+    #[serde(default)]
+    pub acts: Option<String>,
 }
 
 #[derive(Deserialize, Debug, Clone)]

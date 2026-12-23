@@ -36,6 +36,22 @@ fn each(seeds: std::ops::Range<u64>, look: impl Fn(&str, u64, &Brief, &Inside) +
     });
 }
 
+/// People do not live between rocks: who has a home has walls that somebody built.
+#[test]
+fn homes_have_built_walls() {
+    let homes = CONTENT.themes.iter();
+    let homes = homes.filter(|t| t.2.of.iter().any(|o| o.0 == "home"));
+    let mut many = 0;
+    for (_, name, theme) in homes {
+        many += 1;
+        for (wall, _) in &theme.wall {
+            let m = &CONTENT.materials[*wall];
+            assert!(m.laid(), "{name} has walls of {}", m.name);
+        }
+    }
+    assert!(many > 3);
+}
+
 fn is_key(t: Ref<content::Thing>) -> bool {
     CONTENT.things[t]
         .item

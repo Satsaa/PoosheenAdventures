@@ -119,6 +119,46 @@ pub struct WindowLight {
     pub reach: f32,
     /// Ramp of the panes. Its brighter half is the light's color.
     pub ramp: u16,
+    /// See [`Pane::wakes`].
+    pub wakes: u8,
+}
+
+/// What a pixel of a pane that may be lit says in the place of its glow. It is painted as it shines, and this is
+/// what whoever draws it needs to put it out.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Pane {
+    /// It is lit when at least so much of the house is awake, 1 to [`Pane::LAST`].
+    pub wakes: u8,
+    /// Its step on the ramp of the glass by day.
+    pub dark: u8,
+}
+
+impl Pane {
+    pub const LAST: u8 = 15;
+
+    pub const fn code(self) -> u8 {
+        128 | (self.wakes & 15) << 3 | self.dark & 7
+    }
+
+    pub const fn of(code: u8) -> Self {
+        Self {
+            wakes: code >> 3 & 15,
+            dark: code & 7,
+        }
+    }
+}
+
+/// The mouth of a chimney: the spot on the map under it, in pixels from the area's corner, and how high it is.
+pub fn chimney(stock: &Stock, b: &Building) -> Option<(Point, i32)> {
+    let plan = Plan::of(b);
+    let house = House::new(stock, &plan, House::masses(stock, &plan));
+    let [x0, y0, x1, y1] = house.chimney.filter(|_| b.ruin == 0)?;
+    let at = Point::new((x0 + x1) / 2, (y0 + y1) / 2);
+    let up = house.stack_high(house.chimney?);
+    Some((
+        Point::new(at.x + b.at.x * stock.px, at.y + b.at.y * stock.px),
+        up,
+    ))
 }
 
 pub fn lights(stock: &Stock, b: &Building) -> Vec<WindowLight> {
@@ -239,6 +279,8 @@ struct House<'a> {
     walk_wide: f32,
     items: Vec<top::Item>,
     dormers: Vec<dormer::Dormer>,
+    /// The window that is lit first, see [`House::wakes`].
+    first: Option<u32>,
     /// Share of its height the ridge has sunk in the middle.
     sag: f32,
     line: RoofLine,
@@ -295,6 +337,7 @@ impl<'a> House<'a> {
             walk_wide: 0.0,
             items: Vec::new(),
             dormers: Vec::new(),
+            first: None,
             line: Self::line(shell, b),
             sag: shell.roof.sag * 1.4 * unit(hash(b.seed as i32, 11, 0x40b5e), 0),
             left: None,
@@ -304,6 +347,7 @@ impl<'a> House<'a> {
         house.walk_wide = house.place_walk();
         house.items = house.furnish();
         house.dormers = house.place_dormers();
+        house.first = house.first_pane();
         house
     }
 
@@ -422,6 +466,21 @@ impl<'a> House<'a> {
         self.line.at(d / k.reach).1 * self.shell.roof.pitch
     }
 
+    fn stack_high(&self, [x0, y0, x1, y1]: [i32; 4]) -> i32 {
+        let ridge = self.roof((x0 + x1) as f32 / 2.0, (y0 + y1) as f32 / 2.0, false);
+        (ridge.map_or(0.0, |r| r.1) + 0.5 * self.px) as i32
+    }
+
+    /// How deep one is inside the walls, by the block one is deepest in. The wall there is that one's.
+    fn deepest(&self, x: f32, y: f32, tower: bool) -> (usize, f32) {
+        self.blocks
+            .iter()
+            .enumerate()
+            .filter(|(_, k)| k.tower == tower)
+            .map(|(i, k)| (i, k.nearest(x, y).1))
+            .fold((0, f32::MIN), |a, b| if b.1 > a.1 { b } else { a })
+    }
+
     /// Everything over a pixel of ground.
     fn slabs(&self, x: i32, y: i32, out: &mut Vec<Slab>) {
         let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
@@ -435,14 +494,7 @@ impl<'a> House<'a> {
             if in_tower && !tower {
                 continue;
             }
-            // How deep inside the walls, by the block one is deepest in.
-            let inside = self
-                .blocks
-                .iter()
-                .enumerate()
-                .filter(|(_, k)| k.tower == tower)
-                .map(|(i, k)| (i, k.nearest(fx, fy).1))
-                .fold((0, f32::MIN), |a, b| if b.1 > a.1 { b } else { a });
+            let inside = self.deepest(fx, fy, tower);
             let Some((over, height)) = self.roof(fx, fy, tower) else {
                 continue;
             };
@@ -537,13 +589,11 @@ impl<'a> House<'a> {
             && (x0..x1).contains(&x)
             && (y0..y1).contains(&y)
         {
-            let ridge = self.roof((x0 + x1) as f32 / 2.0, (y0 + y1) as f32 / 2.0, false);
-            let high = ridge.map_or(0.0, |r| r.1) + 0.5 * self.px;
             out.push(Slab {
                 kind: Kind::Chimney,
                 block: 0,
                 low: 0,
-                high: high as i32,
+                high: self.stack_high([x0, y0, x1, y1]),
             });
         }
         if let Some([x0, x1, line]) = self.awning

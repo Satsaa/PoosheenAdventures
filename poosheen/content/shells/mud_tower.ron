@@ -4,6 +4,6 @@
     storey: 1,
     roof: (forms: [(Flat(parapet: 0.3, crenels: true), 1)], materials: [("mudbrick", 1)], overhang: 0),
     trim: [("wood", 1)],
-    windows: (size: (0.2, 0.4), head: Arched, glass: "soot", share: 0.6, lit: (ramp: "gold", share: 0.3)),
+    windows: (size: (0.2, 0.4), head: Arched, glass: "soot", share: 0.6, lit: (ramp: "window-light", share: 0.3)),
     door: (ramp: "wood-dark", knob: "iron", head: Arched),
 )

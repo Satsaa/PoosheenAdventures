@@ -166,6 +166,9 @@ pub struct Material {
     /// What it has along its edge where another ground grows over it. Makes a path of a patch.
     #[serde(default)]
     pub verge: Option<Verge>,
+    /// Joinery on the walls of rooms made of it. Houses have their own, see [`Shell`].
+    #[serde(default)]
+    pub dress: Option<Dress>,
     /// Tags of grounds it passes into bit by bit: no line is drawn between the two, and scraps and tufts of each lie
     /// in the other. Said by one of the two it holds for both.
     #[serde(default)]
@@ -178,11 +181,43 @@ pub struct Material {
     pub treads: Option<Ref<Material>>,
 }
 impl Material {
+    /// Whether walls of it were made by somebody, in courses, boards or plaster, rather than grown as rock.
+    pub fn laid(&self) -> bool {
+        let first = self.wall.as_ref().unwrap_or(&self.ground).layers.first();
+        self.tags.iter().any(|t| t.0 == "built")
+            || first.is_some_and(|l| {
+                matches!(l.pattern, Pattern::Slabs { .. } | Pattern::Planks { .. })
+            })
+    }
+
     /// Whether two grounds have no edge between them.
     pub fn passes_into(&self, other: &Self) -> bool {
         let says = |a: &Self, b: &Self| a.passes.iter().any(|w| b.tags.iter().any(|t| t.0 == w.0));
         says(self, other) || says(other, self)
     }
+}
+
+/// What the joiner put on a wall. Heights and widths are in tiles.
+#[derive(Deserialize, Debug, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub struct Dress {
+    /// Of its beams, posts and rails.
+    pub ramp: Ref<Ramp>,
+    /// A board along the foot.
+    #[serde(default)]
+    pub foot: f32,
+    /// A beam under the ceiling.
+    #[serde(default)]
+    pub beam: f32,
+    /// A post every so many tiles, and how wide it is.
+    #[serde(default)]
+    pub posts: Option<(u8, f32)>,
+    /// Upright boards of this color up to a height, with a rail on them.
+    #[serde(default)]
+    pub panels: Option<(Ref<Ramp>, f32)>,
+    /// A painted row of small diamonds at a height.
+    #[serde(default)]
+    pub painted: Option<(Ref<Ramp>, f32)>,
 }
 const fn puddles() -> f32 {
     0.5
@@ -209,6 +244,28 @@ impl Kind for Material {
         }
         if !(0.0..=1.5).contains(&self.snow) {
             out.push("`snow` goes from 0 to 1.5".into());
+        }
+        let Some(d) = self.dress else { return };
+        if !self.laid() {
+            out.push("only a wall that somebody built has joinery on it".into());
+        }
+        if d.posts.is_some_and(|p| ![1, 2, 4, 8].contains(&p.0)) {
+            out.push(
+                "posts stand 1, 2, 4 or 8 tiles apart, so that they go on without a seam".into(),
+            );
+        }
+        let highs = [
+            Some(d.foot),
+            Some(d.beam),
+            d.panels.map(|p| p.1),
+            d.painted.map(|p| p.1),
+        ];
+        if highs
+            .into_iter()
+            .flatten()
+            .any(|h| !(0.0..=0.9).contains(&h))
+        {
+            out.push("a wall is a tile high, and its joinery less".into());
         }
     }
 }
@@ -679,7 +736,7 @@ pub struct Windows {
     /// Color of the leaves in them.
     #[serde(default)]
     pub leaf: Option<Ref<Ramp>>,
-    /// Panes with somebody at home behind them.
+    /// Panes that shine in the dark while somebody is up behind them.
     #[serde(default)]
     pub lit: Option<Lit>,
 }
@@ -689,7 +746,7 @@ pub struct Windows {
 #[serde(deny_unknown_fields)]
 pub struct Lit {
     pub ramp: Ref<Ramp>,
-    /// Share of a town's windows. Each building has more or fewer, and some none.
+    /// Share of a building's windows when all who live there are up. Each has more or fewer.
     #[serde(default = "half")]
     pub share: f32,
 }
@@ -919,6 +976,9 @@ pub struct Thing {
     /// Can contain an item.
     #[serde(default)]
     pub holds: bool,
+    /// Where people can be at it, and what they do there: sit on it, look over what is for sale.
+    #[serde(default)]
+    pub posts: Vec<Post>,
     /// Items that lie on it to be seen. Its model has the bones they lie on.
     #[serde(default)]
     pub shows: Vec<Shows>,
@@ -942,6 +1002,27 @@ impl Thing {
 }
 impl Kind for Thing {
     const FOLDER: &'static str = "things";
+    fn problems(&self, out: &mut Vec<String>) {
+        if self.posts.iter().any(|p| p.looks > 7) {
+            out.push("one looks one of eight ways, 0 to 7".into());
+        }
+    }
+}
+
+/// A tile at a thing for somebody.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Post {
+    /// From its own tile, east and south. May be on the thing itself.
+    pub at: (i8, i8),
+    /// Eighths of a turn clockwise from north that they look: 4 is toward the viewer.
+    #[serde(default = "south")]
+    pub looks: u8,
+    /// The clip they show, as [`crate::creature::Act`] names them.
+    pub acts: String,
+}
+const fn south() -> u8 {
+    4
 }
 
 /// A place for an item on a stand, a rack, a table.
@@ -1047,6 +1128,10 @@ pub struct Light {
     /// How unsteady it is, 0 to 1.
     #[serde(default)]
     pub flicker: f32,
+    /// Lit when it gets dark and put out in the morning, each at its own time. Under a roof and below the ground it
+    /// always burns.
+    #[serde(default)]
+    pub dusk: bool,
 }
 
 #[derive(Deserialize, Debug, Clone)]

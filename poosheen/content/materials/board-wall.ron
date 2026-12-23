@@ -1,0 +1,6 @@
+// Boards that lie, held by posts that stand.
+(
+    name: "Board wall", ramp: "wood", tags: ["built"], covers: 8,
+    ground: (layers: [(pattern: Planks(w: 0.2, length: 2), relief: 0.03)]),
+    dress: Some((ramp: "timber", foot: 0.09, beam: 0.11, posts: Some((4, 0.12)))),
+)

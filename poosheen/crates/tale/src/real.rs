@@ -5,6 +5,7 @@ use crate::calendar::{Story, Time};
 use crate::facts::{Facts, Lies, Place, PlaceId, Proven, Region, Spot, Way};
 use crate::notes::{self, Notes};
 use crate::people::Person;
+use crate::posts;
 use content::naming::{Namer, Unnamed};
 use content::tale::Looks;
 use content::{Content, Ref, Role};
@@ -105,7 +106,7 @@ pub(crate) struct Ground<'a> {
     /// By tile, the level of whole free floor.
     free: Vec<Option<i8>>,
     /// Where somebody has a tile already, or one goes in or out.
-    kept: BTreeSet<Point>,
+    pub(crate) kept: BTreeSet<Point>,
 }
 
 impl<'a> Ground<'a> {
@@ -151,7 +152,7 @@ impl<'a> Ground<'a> {
     }
 
     /// Whether everybody still gets by with somebody standing here: the tiles around hang together without it.
-    fn leaves_way(&self, p: Point) -> bool {
+    pub(crate) fn leaves_way(&self, p: Point) -> bool {
         let level = self.level(p);
         if level.is_none() {
             return false;
@@ -178,8 +179,27 @@ impl<'a> Ground<'a> {
         runs == 1
     }
 
-    /// Tiles to stand on near one, nearest first, never beside each other.
-    fn take(&mut self, near: Point, many: usize, far: usize) -> Vec<Point> {
+    /// Whether nobody has a tile beside it.
+    pub(crate) fn is_lone(&self, p: Point) -> bool {
+        !self.kept.contains(&p) && Dir8::ALL.iter().all(|d| !self.kept.contains(&p.step(*d)))
+    }
+
+    /// Keeps a tile for somebody at a thing, if there is one. `seat`: it is on the thing, and one gets on it from there.
+    pub(crate) fn takes(&mut self, p: Point, seat: Option<Dir8>) -> bool {
+        let fits = match seat {
+            _ if self.kept.contains(&p) => false,
+            None => self.leaves_way(p),
+            Some(front) => {
+                let whole = self.area.tile(p).and_then(core_::Tile::whole);
+                let floor = whole.filter(|c| c.form == Form::Floor).map(|c| c.level);
+                floor.is_some() && self.level(p.step(front)) == floor
+            }
+        };
+        fits && self.kept.insert(p)
+    }
+
+    /// Tiles one walks to from another, nearest first, and how far each is.
+    pub(crate) fn around(&self, near: Point, far: usize) -> Vec<(Point, usize)> {
         let mut out = Vec::new();
         let mut seen = BTreeSet::from([near]);
         let mut next = VecDeque::from([(near, 0)]);
@@ -188,14 +208,7 @@ impl<'a> Ground<'a> {
             .level(near)
             .or_else(|| Dir8::ALL.iter().find_map(|d| self.level(near.step(*d))));
         while let Some((p, d)) = next.pop_front() {
-            let lone = Dir8::ALL.iter().all(|d| !self.kept.contains(&p.step(*d)));
-            if d > 1 && lone && !self.kept.contains(&p) && self.leaves_way(p) {
-                self.kept.insert(p);
-                out.push(p);
-                if out.len() == many {
-                    break;
-                }
-            }
+            out.push((p, d));
             if d == far {
                 continue;
             }
@@ -203,6 +216,21 @@ impl<'a> Ground<'a> {
                 let q = p.step(dir);
                 if self.level(q).is_some() && self.level(q) == level && seen.insert(q) {
                     next.push_back((q, d + 1));
+                }
+            }
+        }
+        out
+    }
+
+    /// Tiles to stand on near one, nearest first, never beside each other.
+    fn take(&mut self, near: Point, many: usize, far: usize) -> Vec<Point> {
+        let mut out = Vec::new();
+        for (p, d) in self.around(near, far) {
+            if d > 1 && self.is_lone(p) && self.leaves_way(p) {
+                self.kept.insert(p);
+                out.push(p);
+                if out.len() == many {
+                    break;
                 }
             }
         }
@@ -735,6 +763,7 @@ impl<'a> Reading<'a> {
                 beds,
                 spots: spots.into_iter().map(tile).collect(),
                 free: free.into_iter().map(tile).collect(),
+                posts: BTreeMap::new(),
             },
             f.round,
         );
@@ -785,13 +814,22 @@ impl<'a> Reading<'a> {
         }
         for (sort, given) in by {
             let at = given.first().copied().unwrap_or(f.at);
+            let (reach, pairs, wants) = if Some(sort) == middle {
+                (AROUND - 4, 6, 24)
+            } else {
+                (4, 1, 4)
+            };
+            // A crowd stands about the middle, wherever the town knows a spot for it.
+            let heart = if Some(sort) == middle { f.at } else { at };
+            let things = &self.ask.world.areas[f.area as usize].things;
+            let content = self.ask.content;
             let ground = self.ground(f.area);
-            let mut spots: Vec<Point> = given
-                .into_iter()
-                .filter(|p| ground.leaves_way(*p) && ground.kept.insert(*p))
-                .collect();
-            let wants = if Some(sort) == middle { 24_usize } else { 4 };
-            spots.extend(ground.take(at, wants.saturating_sub(spots.len()), 16));
+            let (mut spots, posts) = posts::lay(ground, things, content, heart, reach, pairs);
+            // What is done at a thing is more than the place would hold otherwise.
+            let wants = wants + posts.values().filter(|p| p.mate.is_none()).count();
+            let given = given.into_iter();
+            spots.extend(given.filter(|p| ground.leaves_way(*p) && ground.kept.insert(*p)));
+            spots.extend(ground.take(heart, wants.saturating_sub(spots.len()), 16));
             let free = ground.take(at, 6, 18);
             if spots.is_empty() {
                 continue;
@@ -808,6 +846,7 @@ impl<'a> Reading<'a> {
                     beds: 0,
                     spots: spots.into_iter().map(tile).collect(),
                     free: free.into_iter().map(tile).collect(),
+                    posts,
                 },
                 f.round,
             );
@@ -898,6 +937,7 @@ impl<'a> Reading<'a> {
                     beds: 0,
                     spots: spots.into_iter().map(tile).collect(),
                     free: free.into_iter().map(tile).collect(),
+                    posts: BTreeMap::new(),
                 },
                 round,
             );

@@ -5,7 +5,7 @@
     storey: 1,
     roof: (forms: [(Hip, 1)], materials: [("meadow", 3), ("grass", 2), ("forest_floor", 1)], lines: [(Round, 1)], pitch: 0.7, overhang: 0.2),
     trim: [("wood", 2), ("wood-dark", 1)],
-    windows: (size: (0.44, 0.44), head: Round, glass: "glass", bars: (1, 1), share: 0.8, lit: (ramp: "gold", share: 0.75)),
+    windows: (size: (0.44, 0.44), head: Round, glass: "glass", bars: (1, 1), share: 0.8, lit: (ramp: "window-light", share: 0.75)),
     door: (ramp: "roof-red", knob: "brass", head: Round, size: (0.84, 0.92)),
     chimney: ("fieldstone", 1),
     plans: [(Round, 3), (Cut, 1)],

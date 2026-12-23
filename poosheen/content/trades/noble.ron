@@ -6,7 +6,7 @@
     wears: [("noble", [She, He, They])],
     round: [
         (from: 10, at: Home, does: "is dressed"),
-        (from: 12, at: Near(["square"]), does: "is seen"),
+        (from: 12, at: Near(["square"]), does: "is seen", acts: "browse"),
         (from: 14, at: Near(["garden", "view", "outdoors"]), does: "takes the air, and gives it back"),
         (from: 17, at: Home, does: "writes to a cousin about the smell"),
         (from: 23, at: Home, does: "sleeps", asleep: true),

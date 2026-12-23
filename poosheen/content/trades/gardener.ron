@@ -6,7 +6,7 @@
     wears: [("gardener", [She, He, They])],
     round: [
         (from: 7, at: Near(["garden", "quiet"]), does: "praises a cabbage"),
-        (from: 12, at: Home, does: "eats a cabbage, privately"),
+        (from: 11.5, at: Near(["square"]), does: "compares cabbages", acts: "browse"),
         (from: 14, at: Near(["garden", "outdoors"]), does: "has words with a slug"),
         (from: 19, at: Home, does: "reads about slugs"),
         (from: 22, at: Home, does: "sleeps", asleep: true),

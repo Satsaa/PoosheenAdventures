@@ -8,7 +8,7 @@
         (from: 9, at: Home, does: "is still in bed, or says so"),
         (from: 10, at: Near(["gathering", "outdoors"]), does: "watches the shop from behind a barrel"),
         (from: 13, at: Near(["trees", "water", "old-stones"]), does: "builds a trap for giants"),
-        (from: 17, at: Near(["square", "gathering"]), does: "sells the trap to a smaller child"),
+        (from: 17, at: Near(["square", "gathering"]), does: "sells the trap to a smaller child", acts: "play"),
         (from: 20, at: Home, does: "sleeps", asleep: true),
     ],
     wants: [

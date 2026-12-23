@@ -1134,12 +1134,13 @@ fn families_keep_their_habits() {
     }
 }
 
-/// Panes shine in some windows of some houses, never in ruins, and lights lie on open ground before them.
+/// Panes shine in some windows, more of them the more of the house is up, never in ruins, and lights lie on open
+/// ground before them.
 #[test]
 fn windows_shine_here_and_there() {
     let c = content();
     let mut set = Tileset::new(&c, 16);
-    let (mut lit, mut dark, mut lamps) = (0, 0, 0);
+    let (mut lit, mut lamps) = (0, 0);
     let mut rng = Rng::new(3);
     for (r, name, shell) in c.shells.iter() {
         assert!(
@@ -1172,22 +1173,39 @@ fn windows_shine_here_and_there() {
             };
             assert!(!shines(&ruin), "{name}: somebody lives in a ruin");
             let shining = shines(&whole);
-            if shining {
-                lit += 1;
-            } else {
-                dark += 1;
-            }
+            lit += i32::from(shining);
             assert!(set.window_lights(&ruin).is_empty());
-            for l in set.window_lights(&whole) {
+            let lights = set.window_lights(&whole);
+            // One is lit as soon as anybody is up.
+            assert!(
+                lights.is_empty() || lights.iter().any(|l| l.wakes == 1),
+                "{name}"
+            );
+            for l in lights {
                 lamps += 1;
-                assert!(shining, "{name}: light from no window");
+                assert!((1..=crate::Pane::LAST).contains(&l.wakes), "{name}");
+                assert!(
+                    shining,
+                    "{name} {seed}: light from no window: {l:?} {whole:?}"
+                );
                 let at = |v: i32| v.div_euclid(16);
                 let (x, y) = (at(l.at.x) - whole.at.x, at(l.at.y) - whole.at.y);
                 assert_ne!(whole.cell(x, y), 15, "{name}: a light inside the house");
             }
         }
     }
-    assert!(lit > 20 && dark > 8 && lamps > 40, "{lit} {dark} {lamps}");
+    assert!(lit > 20 && lamps > 40, "{lit} {lamps}");
+}
+
+#[test]
+fn a_pane_says_what_it_was_told() {
+    for wakes in 1..=crate::Pane::LAST {
+        for dark in 0..7 {
+            let p = crate::Pane { wakes, dark };
+            let back = crate::Pane::of(p.code());
+            assert_eq!((back.wakes, back.dark), (wakes, dark));
+        }
+    }
 }
 
 /// The roofs of a town are of one or two sorts, but for a rare one.

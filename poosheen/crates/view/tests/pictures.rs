@@ -335,6 +335,7 @@ impl Supply for Yard {
             stands: None,
             ahead: 0.0,
             surface: 0,
+            house: None,
         };
         let mut all = vec![piece(0, chunk.y * side)];
         if self.wall && chunk.y == 0 {
@@ -388,6 +389,7 @@ impl<'a> Set<'a> {
                     rim_power: 0.3,
                     shift: 0.0,
                     lamps: 1.0,
+                    dusk: 2.0,
                     haze: 0.0,
                     soak: 0.0,
                     own: 0.0,

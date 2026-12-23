@@ -1,0 +1,6 @@
+// Whole trunks, and moss in between.
+(
+    name: "Log wall", ramp: "timber", tags: ["built"], covers: 8,
+    ground: (layers: [(pattern: Planks(w: 0.26, length: 3), relief: 0.09)]),
+    dress: Some((ramp: "wood-dark", foot: 0.08, posts: Some((4, 0.16)))),
+)

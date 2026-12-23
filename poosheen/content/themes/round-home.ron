@@ -6,7 +6,7 @@
     at: [("round-folk", 12), ("gardeners", 2), ("crooked-place", 0.1)],
     weight: 0.5,
     floor: [("planks", 2), ("thatch", 1)],
-    wall: [("plaster", 2), ("dirt", 1)],
+    wall: [("panelled-plaster", 2), ("framed-plaster", 1), ("burrow-earth", 1.5)],
     accent: [("meadow", 1), ("thatch", 1)],
     liquid: [("water", 1)],
     chasms: 0,
@@ -16,7 +16,7 @@
     divider: "low-wall",
     bridge: "plank-bridge",
     stairs: "stairs",
-    dim: (0.74, 0.84),
+    dim: (0.88, 0.96),
     words: ["Round", "Snug", "Buttered", "Humming"],
     moods: [("home", 1)],
 )

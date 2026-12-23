@@ -142,6 +142,7 @@ fn place(
         beds: many.0,
         spots: row(0, many.1),
         free: row(1, many.2),
+        posts: std::collections::BTreeMap::new(),
     });
     id
 }

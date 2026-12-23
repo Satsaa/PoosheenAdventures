@@ -8,7 +8,7 @@
         wood: "wood", clay: "clay", leaf: "leaf", cloths: [("roof-red", 1), ("gold", 1), ("mint", 1), ("brick_blue", 1)],
     )),
     trim: [("wood", 2), ("brick_blue", 1)],
-    windows: (size: (0.36, 0.44), head: Arched, glass: "soot", share: 0.6, lit: (ramp: "gold", share: 0.5)),
+    windows: (size: (0.36, 0.44), head: Arched, glass: "soot", share: 0.6, lit: (ramp: "window-light", share: 0.5)),
     door: (ramp: "brick_blue", knob: "brass", head: Arched),
     awning: (cloths: [("roof-red", 1), ("gold", 1), ("mint", 1)], likely: 0.6, wide: 2),
 )

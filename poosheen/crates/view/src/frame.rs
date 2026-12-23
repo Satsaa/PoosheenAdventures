@@ -92,6 +92,11 @@ pub trait Supply {
     }
     /// The ground, walls and water whose north-west corner lies in a chunk, in any order.
     fn pieces(&self, chunk: Point) -> Vec<Piece>;
+    /// How much of each house of the area is awake, 0 to [`tiles::Pane::LAST`], by its number, with a number that
+    /// changes when any of it does. All are up in houses that are not named.
+    fn homes(&self) -> (u64, &[u8]) {
+        (0, &[])
+    }
     /// Ramps to exchange, as (worn, wanted), for a [`Sprite::swap`] other than 0. At most [`MAX_SWAPS`].
     fn swap(&self, _id: u16) -> Vec<(u16, u16)> {
         Vec::new()
@@ -118,6 +123,27 @@ pub struct Piece {
     pub ahead: f32,
     /// What it is to light and weather, and whether it has an end below: see [`tiles::Surface`].
     pub surface: u8,
+    /// Whose windows it shows.
+    pub house: Option<Home>,
+}
+
+/// A house as its windows know it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Home {
+    /// Its number among the buildings of the area.
+    pub index: u16,
+    /// Its [`dusk`].
+    pub dusk: u8,
+}
+
+/// How dark it has to be for somebody to light a lamp, in 200ths of [`Light::dusk`]: some do it early, some late.
+pub const fn dusk(seed: u64) -> u8 {
+    174 + (seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 32) as u8 % 38
+}
+
+/// Whether whoever has this [`dusk`] has their lamps lit.
+pub fn is_lit(dusk: u8, now: f32) -> bool {
+    now * 200.0 > f32::from(dusk)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -146,6 +172,8 @@ pub struct Sprite {
     pub ahead: f32,
     /// Shown instead until its own picture is made.
     pub before: Option<StripId>,
+    /// What shines on it is out.
+    pub out: bool,
     /// How well fallen snow stays on it, 0 to 1.
     pub snow: f32,
 }
@@ -162,6 +190,7 @@ impl Sprite {
             hold: None,
             ahead: 0.0,
             before: None,
+            out: false,
             snow: 1.0,
         }
     }
@@ -245,6 +274,9 @@ pub struct Light {
     pub rim_power: f32,
     pub shift: f32,
     pub lamps: f32,
+    /// How dark people find it, as the brightness of the lamps of an ordinary day at that hour: see [`dusk`]. 1.1 is
+    /// night. Where there is no sky it is always night.
+    pub dusk: f32,
     pub haze: f32,
     pub soak: f32,
     pub own: f32,

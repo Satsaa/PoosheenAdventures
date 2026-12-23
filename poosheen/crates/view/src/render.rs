@@ -209,8 +209,6 @@ const TIMES: u64 = Pass::ALL.len() as u64 * 16;
 const PAGES: usize = if cfg!(target_arch = "wasm32") { 16 } else { 24 };
 /// What a frame may spend on pictures, unless frames are slow anyway.
 pub const PATIENCE: Duration = Duration::from_millis(4);
-/// How bright lamps are when people light theirs behind the windows.
-const EVENING: f32 = 0.2;
 /// What a frame may spend on pictures nobody sees yet.
 const AHEAD: Duration = Duration::from_millis(1);
 /// How many pictures may be wished for ahead at once. Whoever makes them takes the latest wish first and does not hear
@@ -1140,7 +1138,8 @@ impl Renderer {
                     last = Some((p.strip, near, place));
                     spots.push(place);
                 }
-                let shown = spots.iter().fold(1, |n: u64, s| {
+                let (homes, awake) = supply.homes();
+                let shown = spots.iter().fold(1 ^ homes, |n: u64, s| {
                     let (slot, top) = s.map_or((0, 0), |s| (u64::from(s.slot) + 1, s.top as u64));
                     (n ^ slot ^ top << 32)
                         .wrapping_mul(0x9e37_79b9_7f4a_7c15)
@@ -1158,7 +1157,15 @@ impl Renderer {
                                 at: [p.at.x, p.at.y],
                                 zs: [p.z as i16, p.stands.unwrap_or(0)],
                                 slot: s.slot,
-                                play: [(p.ahead * 64.0) as u16, u16::MAX],
+                                play: [
+                                    p.house.map_or((p.ahead * 64.0) as u16, |h| {
+                                        // Its windows: when they are lit, and how many. It does not move.
+                                        let up = awake.get(usize::from(h.index));
+                                        let up = up.copied().unwrap_or(tiles::Pane::LAST);
+                                        u16::from(h.dusk) << 8 | u16::from(up)
+                                    }),
+                                    u16::MAX,
+                                ],
                                 misc: [
                                     p.layer.min(7),
                                     u8::from(p.stands.is_some()) | (p.surface & 63) << 2,
@@ -1258,7 +1265,8 @@ impl Renderer {
                 zs: [s.z as i16, s.sort],
                 slot: place.slot,
                 play: [
-                    (s.ahead.max(0.0) * 64.0) as u32 as u16,
+                    // The highest bit says that it is out.
+                    (s.ahead.max(0.0) * 64.0) as u16 & 0x7fff | u16::from(s.out) << 15,
                     hold.unwrap_or(u16::MAX),
                 ],
                 misc: [
@@ -1384,7 +1392,6 @@ impl Renderer {
     }
 
     fn uniforms(&self, frame: &Frame, room: &Room) {
-        let evening = frame.switches.lamps && frame.light.lamps > EVENING;
         let Point { x, y } = room.drawn.from;
         let corner = [x, y];
         let size = [room.size.0 as i32, room.size.1 as i32];
@@ -1396,7 +1403,11 @@ impl Renderer {
                 corner,
                 size,
                 seconds: frame.seconds.rem_euclid(CLOCK) as f32,
-                evening: f32::from(u8::from(evening)),
+                evening: if frame.switches.lamps {
+                    frame.light.dusk
+                } else {
+                    0.0
+                },
                 pad: [0.0; 2],
             }),
         );

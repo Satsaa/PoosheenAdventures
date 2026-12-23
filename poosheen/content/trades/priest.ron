@@ -6,7 +6,7 @@
     works: ["chapel-site"],
     round: [
         (from: 6, at: Work, does: "rings the bell, slightly late"),
-        (from: 9, at: Work, does: "sweeps around a sleeping cat"),
+        (from: 9, at: Work, does: "sweeps around a sleeping cat", acts: "sweep"),
         (from: 12, at: Near(["graves", "quiet", "garden"]), does: "talks to those who listen"),
         (from: 17, at: Work, does: "lights the candles"),
         (from: 20.5, at: Home, does: "sleeps", asleep: true),
