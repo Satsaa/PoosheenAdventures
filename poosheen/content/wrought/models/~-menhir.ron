@@ -1,0 +1,29 @@
+// A standing stone, written on from top to bottom.
+(
+    front: 0.4,
+    skins: [
+        (ramp: "~-stone", grain: Some(Rock(0.2))),
+        (ramp: "~-glow", glow: 0.9),
+        (ramp: "~-dim", glow: 0.55),
+        (ramp: "~-leaf", grain: Some(Leaves(0.1))),
+        (ramp: "brass", shine: 0.9, polish: 0.5),
+        // Light that climbs through the writing.
+        (ramp: "~-glow", glow: 0.85, flow: Some((ramps: ["~-glow", "~-glow", "~-dim", "~-dim"], band: 0.22))),
+        (ramp: "~-glow", glow: 1, bare: true, sheds: Some("~-motes")),
+    ],
+    bones: [(name: "tuft", at: (0.22, 0.2, 0))],
+    parts: [
+        ..$menhir,
+        (skin: 0, shape: Egg((0.12, 0.09, 0.08)), at: (-0.27, 0.14, 0.03)),
+        (bone: "tuft", skin: 3, shape: Blade(half: 0.045, length: 0.24, thick: 0.03, bend: 0.04)),
+        (bone: "tuft", skin: 3, shape: Blade(half: 0.045, length: 0.2, thick: 0.03, bend: 0.04), at: (0.06, 0.02, 0), turn: (0, 28, 0)),
+        (bone: "tuft", skin: 3, shape: Blade(half: 0.045, length: 0.18, thick: 0.03, bend: 0.04), at: (-0.06, 0.02, 0), turn: (0, -28, 0)),
+    ],
+    runes: [
+        (of: "~", sign: 0, skin: 5, at: (0, 0.1, 0.96), size: 0.105, carved: 0.4),
+        (of: "~", sign: 1, skin: 5, at: (0, 0.1, 0.65), size: 0.105, carved: 0.4),
+        (of: "~", sign: 2, skin: 5, at: (0, 0.1, 0.34), size: 0.105, carved: 0.4),
+    ],
+    clips: {"idle": (seconds: 2.8, frames: 8, tracks: [(bone: "tuft", of: Turn, waves: [(amount: (0, 11, 0))])])},
+    views: 1,
+)

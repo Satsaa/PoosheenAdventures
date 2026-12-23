@@ -1,0 +1,9 @@
+(
+    name: "Staff that was let go",
+    about: "It still points at whoever it was meant for.",
+    tags: ["~", "spellbound", "war"],
+    models: [("~-staff", 1)],
+    solid: true,
+    light: (color: $glow, reach: 2.2, height: 1, power: 0.7),
+    aura: (of: "~", reach: 4, power: 0.5),
+)

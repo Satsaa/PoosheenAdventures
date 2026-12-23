@@ -1,0 +1,4 @@
+// What comes off everything that has this magic in it, in the way of that magic.
+(name: "$Called motes", from: Mark("~-motes"), many: 26, life: 3.2, starts: (0, 0.6), spread: 1,
+ moves: $moves, falls: $falls, turns: $turns, strays: $strays, blinks: $blinks, varies: 0.6, shape: $shape,
+ tones: [6, 5, 4, 3, 2], glows: 1, of: "~")

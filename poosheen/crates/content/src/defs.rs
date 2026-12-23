@@ -762,6 +762,9 @@ pub struct Thing {
     pub habitat: Option<Habitat>,
     #[serde(default)]
     pub light: Option<Light>,
+    /// Magic that comes from it.
+    #[serde(default)]
+    pub aura: Option<crate::Aura>,
     #[serde(default)]
     pub item: Option<Item>,
     #[serde(default)]

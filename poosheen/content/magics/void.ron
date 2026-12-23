@@ -1,0 +1,46 @@
+(
+    name: "Void",
+    about: "There is a hole here that is not in the ground. One can feel it look back.",
+    colors: (glow: 0x9a5cff, stone: 0x4e4866, leaf: 0x46406a),
+    script: (pen: Square, grid: (3, 3), strokes: (3, 5), dots: 0.5, mirrored: 0.5, nib: 0.17),
+    veil: (veins: 0.55, wide: 2.4, rings: 2, beats: -0.22, creeps: 0.04),
+    wakes: [(0, 1), (6, 0.6), (12, 0.4), (18, 0.6)],
+    often: 0.06,
+    at: [("high", 1.8), ("aloft", 2), ("rocky", 1.6), ("stars", 2), ("settled", 0.2)],
+    hums: ("All other sounds, a little further away.", "Nothing. One notices that one is holding one's breath."),
+    words: {
+        "called": "hollow",
+        "opens": Can("throw"),
+        "bars": "It takes whatever is thrown to it, and lets by whoever has paid.",
+        "token": "Pocketful of nothing",
+        "lore": "The signs are not cut into the stone. The stone is missing there.",
+        // A dark ball with a ring of what is falling into it.
+        "core": [
+            (bone: "core", skin: 0, shape: Ball(0.15)),
+            (bone: "core", skin: 1, shape: Ring(r: 0.26, tube: 0.026), turn: (18, 12, 0)),
+            (bone: "core", skin: 2, shape: Ring(r: 0.33, tube: 0.014), turn: (18, 12, 0)),
+        ],
+        // Two halves with a gap where the middle ought to be.
+        "menhir": [
+            (skin: 0, shape: Box((0.24, 0.15, 0.44), 0.02), at: (0, 0, 0.44)),
+            (skin: 0, shape: Box((0.2, 0.13, 0.14), 0.02), at: (0.03, 0, 1.12), turn: (0, 9, 0)),
+            (skin: 1, shape: Box((0.13, 0.05, 0.02), 0), at: (0.01, 0, 0.93)),
+            (skin: 0, shape: Box((0.05, 0.05, 0.04), 0.01), at: (-0.24, 0.06, 0.98), turn: (0, 30, 0)),
+        ],
+        "bloom": [
+            (bone: "head", skin: 0, shape: Ball(0.06), at: (0, 0, 0.02)),
+            (bone: "head", skin: 1, shape: Ring(r: 0.1, tube: 0.018), at: (0, 0, 0.02), turn: (24, 10, 0)),
+        ],
+        "shape": Dot, "moves": (0, 0, 0.2), "strays": (0.05, 0.2), "turns": 0.3,
+        "gust": (-0.3, -0.1, 0.9), "gust-many": 0.6,
+        "storm": "Undertow", "the-storm": "the undertow",
+        "storm-about": "Things fall up, but only small ones, and only a little.",
+        "storm-sign": "There is one star fewer than there ought to be.",
+        "storm-when": [Moon([New, Waning])],
+        "storm-starts": (22, 25),
+        "storm-says": ["Hold on to your buttons. It starts with the buttons."],
+        "storm-after": ["We counted the hens. All here. We counted the hen house. Hm."],
+        "floor": "basalt",
+        "moment": 1.2, "garden": 1.2, "scar": 1.4, "ring": 0.2, "grove": 0.6,
+    },
+)

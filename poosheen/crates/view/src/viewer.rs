@@ -1201,8 +1201,10 @@ impl Viewer {
             self.settle(1.0);
         }
         self.perform();
+        let t = self.time();
         if let Some(s) = &mut self.scene {
             s.turn(self.seconds);
+            s.wake(t, &self.events);
         }
         self.look_up();
         let stage = self.asked + started.elapsed();
@@ -1284,6 +1286,7 @@ impl Viewer {
                     hour: self.settings.hour,
                     light: &light,
                     brought: &brought,
+                    spells: scene.spells(),
                     fires: &self.blazes,
                     bare: !self.settings.particles,
                 };
@@ -1319,6 +1322,7 @@ impl Viewer {
                 lamps: &self.lamps,
                 shades: shaded.then_some(&self.shades),
                 dots: &self.dots,
+                spells: self.scene.as_ref().map_or(&[], Scene::spells),
                 switches: Switches {
                     lamps: self.settings.lamps,
                     shadows: self.settings.shadows,

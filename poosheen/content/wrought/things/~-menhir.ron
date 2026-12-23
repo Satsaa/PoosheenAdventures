@@ -1,0 +1,9 @@
+(
+    name: "$Called stone",
+    about: "$lore",
+    tags: ["stone", "old", "~", "spellbound"],
+    models: [("~-menhir", 2), ("~-menhir-other", 2), ("~-leaning-stone", 2), ("~-broken-stone", 1.2)],
+    solid: true,
+    light: (color: $glow, reach: 1.8, height: 0.7, power: 0.45),
+    aura: (of: "~", reach: 4.5, power: 0.5),
+)

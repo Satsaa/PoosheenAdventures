@@ -131,6 +131,23 @@ screen. A cliff is two tiles deep toward the viewer and one elsewhere on the sur
 - Progress comes from one start. Planning goes both ways: from what is reachable forward, from what is
   wanted back. Every hurdle is solvable with what can be had before it.
 
+## Magic
+
+- A magic is one file in `magics/`: a color that shines, one for its stones and one for its leaves, how it writes
+  (`script`), what shows in the ground (`veil`), its hours (`wakes`) and its share of the `moon`, and where it settles.
+- What it *brings* comes from the patterns in `wrought/`: `wrought/things/~-menhir.ron` is made out once per magic when the
+  content is read. `~` is the magic's file name, `$word` something it says of itself, or else `wrought/words.ron` for all.
+  So a new magic has its stones, trees, places, tower, halls, creatures, particles and storm at once, and a new
+  pattern comes in every magic. A word nobody asks for, or one that is missing, is an error with file and line.
+- A country has one magic at most and carries its word, `<file name>-land`; places of magic stand only there. Each has a
+  reason: something to find, someone to beat, a way it bars or a line that leads to it.
+- Magic comes from a source and fades outward: a thing's `aura` says of which magic and how far. Everything reads that
+  one field: what grows (`near: Magic`), who has changed (`of` in a variant), and the light in the ground.
+- Lines (`line` in a scene) run from one place to the next of its kind, or else to the nearest road.
+- Signs are drawn from the `script` and cut into the stones (`runes` in a model). They are marks like all others.
+- Its strength goes with the hour and the moon, for lamps, ground and particles (`of` in a particle) alike.
+  A mood may stir it (`stirs`): in its storm a magic is stronger than it ever is by itself.
+
 ## Time, events, people and quests
 
 `tale` is told last, from [`Facts`]: regions, places with their sorts, ways and what bars them, what lies where,

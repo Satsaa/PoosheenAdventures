@@ -1,0 +1,33 @@
+// What comes up where it has been in the ground for long.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "~-stone", grain: Some(Rock(0.2))),
+        (ramp: "~-glow", glow: 0.9),
+        (ramp: "~-dim", glow: 0.55),
+        (ramp: "~-leaf", grain: Some(Leaves(0.1))),
+        (ramp: "brass", shine: 0.9, polish: 0.5),
+        // Light that climbs through the writing.
+        (ramp: "~-glow", glow: 0.85, flow: Some((ramps: ["~-glow", "~-glow", "~-dim", "~-dim"], band: 0.22))),
+        (ramp: "~-glow", glow: 1, bare: true, sheds: Some("~-motes")),
+    ],
+    bones: [
+        (name: "stalk", at: (-0.05, 0, 0)), (name: "head", parent: Some("stalk"), at: (0.05, 0, 0.4)),
+        (name: "low", at: (0.16, 0.1, 0)), (name: "leaves", at: (0, 0.04, 0)),
+    ],
+    parts: [
+        (bone: "stalk", skin: 3, shape: Limb(to: (0.05, 0, 0.4), from_r: 0.024, to_r: 0.018)),
+        (bone: "low", skin: 3, shape: Limb(to: (0.04, 0, 0.2), from_r: 0.022, to_r: 0.016)),
+        (bone: "low", skin: 1, shape: Egg((0.04, 0.04, 0.055)), at: (0.04, 0, 0.23)),
+        (bone: "leaves", skin: 3, shape: Blade(half: 0.05, length: 0.24, thick: 0.03, bend: 0.06), turn: (0, 48, 0)),
+        (bone: "leaves", skin: 3, shape: Blade(half: 0.05, length: 0.26, thick: 0.03, bend: 0.06), turn: (0, -42, 0)),
+        (bone: "leaves", skin: 3, shape: Blade(half: 0.045, length: 0.2, thick: 0.03, bend: 0.08), turn: (0, -8, 0)),
+        ..$bloom,
+    ],
+    clips: {"idle": (seconds: 2.4, frames: 8, tracks: [
+        (bone: "stalk", of: Turn, waves: [(amount: (0, 7, 0))]),
+        (bone: "low", of: Turn, waves: [(amount: (0, 9, 0), phase: 0.3)]),
+        (bone: "head", of: Swell, waves: [(amount: (0.12, 0.12, 0.12), phase: 0.1)]),
+    ])},
+    views: 1,
+)

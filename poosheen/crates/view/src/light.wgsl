@@ -12,6 +12,7 @@ struct Light {
     on: vec4<i32>,
     hue: vec4<f32>,       // own, pixels per tile of the gloom or 0, deep, whether under the sky
     soil: vec4<f32>,      // wet, white with snow, rain, pixels per tile
+    spell: vec4<f32>,     // pixels per tile where there is magic, or 0
 };
 @group(0) @binding(0) var<uniform> l: Light;
 @group(0) @binding(1) var paint: texture_2d<f32>;
@@ -23,6 +24,8 @@ struct Light {
 @group(0) @binding(7) var list: texture_2d<u32>;
 @group(0) @binding(8) var shades: texture_2d<u32>;
 @group(0) @binding(9) var gloom: texture_2d<f32>;
+@group(0) @binding(10) var aura: texture_2d<u32>;
+@group(0) @binding(11) var spells: texture_2d<f32>;
 
 @vertex
 fn vs(@builtin(vertex_index) v: u32) -> @builtin(position) vec4<f32> {
@@ -336,6 +339,80 @@ fn beyond(world: vec2<i32>, tint: vec3<f32>) -> vec3<f32> {
     return stained(color, tint / max(max(tint.x, max(tint.y, tint.z)), 1.0), l.air.z, l.hue.x);
 }
 
+// Magic in the ground, by a spot of it in pixels: how much of it, and which. Softly from tile to tile; where two meet
+// the stronger one has the pixel.
+struct Aura {
+    much: f32,
+    kind: i32,
+};
+// The spot of the ground that a pixel lies on or stands over, and how high that is. The map has raised ground where it
+// is seen, so what is high up may be a hill, or a tree on low land: the tile below it tells.
+fn footing(world: vec2<i32>, z: i32) -> vec3<i32> {
+    let px = i32(l.spell.x);
+    let most = vec2<i32>(textureDimensions(aura)) - 1;
+    var y = world.y;
+    var high = 0;
+    for (var i = 0; i < 3; i++) {
+        let tile = clamp(vec2<i32>(floor(vec2<f32>(f32(world.x), f32(y)) / l.spell.x)), vec2<i32>(0), most);
+        high = (i32(textureLoad(aura, tile, 0).z) - 128) * px;
+        y = world.y + z - high;
+    }
+    return vec3<i32>(world.x, y, high);
+}
+fn aura_at(at: vec2<f32>) -> Aura {
+    let q = at / l.spell.x - 0.5;
+    let b = vec2<i32>(floor(q));
+    let f = q - floor(q);
+    let most = vec2<i32>(textureDimensions(aura)) - 1;
+    let nw = textureLoad(aura, clamp(b, vec2<i32>(0), most), 0).xy;
+    let ne = textureLoad(aura, clamp(b + vec2<i32>(1, 0), vec2<i32>(0), most), 0).xy;
+    let sw = textureLoad(aura, clamp(b + vec2<i32>(0, 1), vec2<i32>(0), most), 0).xy;
+    let se = textureLoad(aura, clamp(b + 1, vec2<i32>(0), most), 0).xy;
+    var top = nw;
+    if ne.x > top.x { top = ne; }
+    if sw.x > top.x { top = sw; }
+    if se.x > top.x { top = se; }
+    let much = mix(mix(f32(nw.x), f32(ne.x), f.x), mix(f32(sw.x), f32(se.x), f.x), f.y) / 255.0;
+    return Aura(much, i32(top.y));
+}
+
+// Two noises over each other, for veins to run where it passes the middle.
+fn lode(at: vec2<f32>, wide: f32) -> f32 {
+    return billow(at / wide) * 0.56 + billow(at / wide * 2.3 + 17.0) * 0.28 + billow(at / wide * 5.1 + 5.0) * 0.16 - 0.5;
+}
+
+// What of a magic is drawn on the ground at a pixel, 0 to 1: veins one pixel wide, along which light runs outward, and
+// rings. `at` is on the ground, `much` how much magic there is here and a pixel to the east and to the south.
+fn written(at: vec2<f32>, much: vec3<f32>, a: vec4<f32>, creeps: f32) -> f32 {
+    var out = 0.0;
+    if a.x > 0.0 {
+        let q = at + vec2<f32>(floor(l.air.w * creeps), 0.0);
+        let here = lode(q, a.y) > 0.0;
+        let turns = here != (lode(q + vec2<f32>(1.0, 0.0), a.y) > 0.0) || here != (lode(q + vec2<f32>(0.0, 1.0), a.y) > 0.0);
+        // They come up here and sink away there, or they would look like lines on a map.
+        let up = clamp((billow(at / a.y * 0.8 + 31.0) - 0.62 + a.x * 0.3) * 4.0, 0.0, 1.0);
+        if turns && speck(vec2<i32>(at) + 13) < up {
+            // Pulses of light, in steps, on their way from the source.
+            let beat = fract(much.x * 3.0 + l.air.w * 0.22 + speck(vec2<i32>(at / 64.0)) * 0.3);
+            out = select(0.42, select(0.7, 1.0, beat < 0.12), beat < 0.3) * a.x;
+        }
+    }
+    if a.z > 0.0 {
+        // Lines of equal strength are rings around the source.
+        let r = floor(much * a.z + l.air.w * a.w);
+        if (r.x != r.y || r.x != r.z) && speck(vec2<i32>(at)) < 0.8 {
+            out = max(out, 0.65);
+        }
+    }
+    return out;
+}
+
+// A shade of a magic's color, 0 dark to 1 nearly white.
+fn hue_of(color: vec3<f32>, bright: f32) -> vec3<f32> {
+    let dark = mix(vec3<f32>(0.11, 0.06, 0.19), color, 0.45);
+    return select(mix(color, vec3<f32>(1.0), (bright - 0.6) * 1.4), mix(dark, color, bright / 0.6), bright < 0.6);
+}
+
 struct Seen {
     @location(0) color: vec4<f32>,
     // What spills over into the air around it.
@@ -489,9 +566,24 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     if filled && l.hue.y > 0.0 {
         free = reaches(vec2<f32>(f32(world.x), f32(world.y + z)) + 0.5);
     }
+    // Magic lies on the ground, and on whatever stands there.
+    var spell = Aura(0.0, 0);
+    var spell_look = vec4<f32>(0.0);
+    var ground = vec2<f32>(0.0);
+    var above = 0;
+    if filled && l.spell.x > 0.0 {
+        let foot = footing(world, z);
+        ground = vec2<f32>(foot.xy) + 0.5;
+        above = z - foot.z;
+        spell = aura_at(ground);
+        if spell.much > 0.0 {
+            spell_look = textureLoad(spells, vec2<i32>(0, spell.kind), 0);
+        }
+    }
+    let charm = spell.much * spell_look.w;
     var off = 0.0;
     let deep = l.hue.z;
-    if fire + fog > 0.0 || free < 0.99 || deep > 0.0 {
+    if charm > 0.0 || fire + fog > 0.0 || free < 0.99 || deep > 0.0 {
         off = ragged(world, select(3.0, a.z * 6.0, filled && (k & 64) != 0));
     }
     let lit = stepped(min(fire * 2.0, 1.0), off);
@@ -504,6 +596,16 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     let flame = fire_tint / max(fire, 0.001);
     let warm = mix(vec3<f32>(dot(flame, GRAY)), flame, 0.55 + 0.4 * l.hue.z);
     tint = mix(tint, warm * 1.1 / max(max(warm.x, max(warm.y, warm.z)), 0.001), lit * 0.85);
+    // The glow of magic in steps, as if the ground itself were a lamp turned low.
+    let spelled = stepped(min(charm * 0.9, 1.0), off);
+    var spell_tint = vec3<f32>(0.0);
+    if charm > 0.0 {
+        spell_tint = hue_of(spell_look.xyz, 0.7);
+        light += spelled * 0.12;
+        let own = spell_tint / max(max(spell_tint.x, max(spell_tint.y, spell_tint.z)), 0.001);
+        // By day the sun outshines it.
+        tint = mix(tint, own * max(max(tint.x, tint.y), max(tint.z, 0.55)), spelled * mix(0.62, 0.34, bright) * (1.0 - lit * 0.5));
+    }
     // Where the sun gets through; elsewhere the land lies in cool dusk.
     var sunny = 1.0;
     var beam = 0.0;
@@ -514,7 +616,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
         } else {
             sunny = 0.0;
         }
-        sunny = max(sunny, lit);
+        sunny = max(sunny, max(lit, spelled * 0.75));
         if thing {
             // Shapes are modelled harder than the land behind them.
             light = 0.92 + (light - 0.92) * (1.0 + 0.5 * deep);
@@ -643,6 +745,22 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
         if free < 0.99 {
             // Rooms without light of their own show what a lamp shows, and little more than outlines beyond it.
             color *= mix(clamp(stepped(free, off), 0.12, 1.0), 1.0, min(lit * 1.5, 1.0));
+        }
+        // Not up the walls of houses.
+        if charm > 0.02 && !thing && !is_water(what) && n.z > 0.5 && abs(above) < 3 {
+            let more = vec3<f32>(
+                spell.much,
+                aura_at(ground + vec2<f32>(1.0, 0.0)).much,
+                aura_at(ground + vec2<f32>(0.0, 1.0)).much,
+            );
+            let ink = written(ground - 0.5, more, textureLoad(spells, vec2<i32>(1, spell.kind), 0), textureLoad(spells, vec2<i32>(2, spell.kind), 0).x);
+            // Thinner the farther out: fewer of its pixels, not paler ones.
+            let left = clamp(charm * 1.7, 0.0, 1.0);
+            if ink > 0.0 && speck(world + 91) < left + 0.12 {
+                let line = hue_of(spell_look.xyz, 0.15 + 0.75 * ink * (0.45 + 0.55 * left));
+                color = mix(color, line, clamp(0.35 + 0.65 * ink, 0.0, 1.0) * (0.45 + 0.55 * left));
+                shines = max(shines, line * ink * left * 0.55);
+            }
         }
         if glow > 0.0 {
             // What shines by itself keeps its color in the dark.

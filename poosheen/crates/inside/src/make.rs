@@ -279,6 +279,17 @@ impl<'c> Work<'c> {
         rng.weighted(weights).map(|i| Ref::new(i as u16))
     }
 
+    /// How well a thing fits here by where it lives. What lives elsewhere is only for when there is nothing else.
+    pub fn at_home(&self, t: &Thing) -> f32 {
+        const LOST: f32 = 1e-6;
+        let here = |w: &str| self.brief.has_word(self.content, w);
+        if t.lives.is_empty() || t.lives.iter().any(|l| here(&l.at.0)) {
+            1.0
+        } else {
+            LOST
+        }
+    }
+
     pub fn choose(&self, of: &[(Ref<Thing>, f32)], rng: &mut Rng) -> Option<Ref<Thing>> {
         rng.weighted(of.iter().map(|x| f64::from(x.1)))
             .map(|i| of[i].0)

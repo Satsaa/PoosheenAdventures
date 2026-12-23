@@ -263,7 +263,10 @@ fn stopper(w: &Work, bar: &Bar, dir: Dir8, wide: usize, rng: &mut Rng) -> Option
             } else {
                 0.01
             };
-            (r, good * if t.stands == Stands::Wall { 8.0 } else { 1.0 })
+            (
+                r,
+                w.at_home(t) * good * if t.stands == Stands::Wall { 8.0 } else { 1.0 },
+            )
         })
         .collect();
     w.choose(&fits, rng)
@@ -354,7 +357,7 @@ fn shut_stairs(w: &mut Work, a: NodeId, b: NodeId, bar: &Bar, rng: &mut Rng) -> 
             let floor: Vec<(Ref<Thing>, f32)> = stoppers(w.content, |_| true)
                 .filter(|(_, t)| asks(t.gate.as_ref(), bar))
                 .filter(|(_, t)| t.stands == Stands::Floor && t.size == (1, 1))
-                .map(|(r, _)| (r, 1.0))
+                .map(|(r, t)| (r, w.at_home(t)))
                 .collect();
             (w.choose(&floor, rng), None)
         }

@@ -63,6 +63,11 @@ pub trait Supply {
     fn gloom(&self) -> Option<(u32, &[f32])> {
         None
     }
+    /// Tiles across, and per tile how much magic lies there, 0 to 255, which it is, and how many tiles high its ground
+    /// is, plus 128. Part of the ground too.
+    fn aura(&self) -> Option<(u32, &[[u8; 4]])> {
+        None
+    }
     /// Pixels per tile.
     fn px(&self) -> i32;
     /// Side of a chunk in tiles.
@@ -192,6 +197,24 @@ pub enum DotShape {
     Streak(u8, i8),
 }
 
+/// How a magic shows in the ground just now, by the number that [`Supply::aura`] calls it: see `content::magic::Veil`.
+#[repr(C)]
+#[derive(Clone, Copy, PartialEq, Debug, Default, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct Spell {
+    /// 0 to 1 each.
+    pub color: [f32; 3],
+    /// How strong it is, 0 to 1.
+    pub much: f32,
+    pub veins: f32,
+    /// Pixels between them.
+    pub wide: f32,
+    pub rings: f32,
+    pub beats: f32,
+    /// Pixels a second.
+    pub creeps: f32,
+    pub pad: [f32; 3],
+}
+
 /// The light of the moment, with everything already mixed. Colors are 0 to 1.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Light {
@@ -253,6 +276,7 @@ pub struct Frame<'a> {
     /// What stands in the light of the first of the lamps. Without it they shine through everything.
     pub shades: Option<&'a Shades>,
     pub dots: &'a [Dot],
+    pub spells: &'a [Spell],
     pub switches: Switches,
     /// Where there is no ground one sees the sky, else darkness.
     pub open: bool,

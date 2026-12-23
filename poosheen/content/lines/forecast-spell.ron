@@ -1,0 +1,11 @@
+(
+    about: "Weather that is none. Those who live near it know when it is due.",
+    who: (any: ["learned", "wizard", "hermit", "old"], never: ["ghostly-folk"]),
+    weight: 1.6,
+    find: [Event("storm", (all: ["spell-storm"]))],
+    says: [
+        "My knee does weather. My OTHER knee does magic. {storm}, {storm.days}, says the other knee.",
+        "The cat has moved under the stove. That means {storm}, {storm.days}. For snow she only moves beside it.",
+    ],
+    plain: ["{storm} come{storm.s} {storm.days}."],
+)

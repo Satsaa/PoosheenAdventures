@@ -621,7 +621,15 @@ impl<'c> Plan<'c> {
                         .get(&pair)
                         .is_some_and(|g| g.iter().filter(|g| fits(c.over, g)).all(|g| g.len > 6))
         };
-        if c.only.iter().all(|w| has(w)) {
+        // Its own magic is asked for where it would stand, not at the heart of the country.
+        let f = &self.fields[self.zones[from as usize].field];
+        let there = |g: &Gap| fits(c.over, g) && f.enchanted(self.content, &c.only, g.a);
+        let land = |w: &str| content::magic::of_land(self.content, w).is_some();
+        let lands = c.only.iter().any(|w| land(w));
+        if lands && !self.gaps.get(&pair).is_some_and(|g| g.iter().any(there)) {
+            return 0.0;
+        }
+        if c.only.iter().all(|w| land(w) || has(w)) {
             weigh(&c.at, has)
         } else {
             0.0

@@ -1,0 +1,22 @@
+// One sign of a line that runs through the country. It is cut into the ground, and light goes along it.
+(
+    skins: [
+        (ramp: "~-glow", glow: 0.75, bare: true),
+        (ramp: "~-dim", glow: 0.45, bare: true),
+        (ramp: "~-glow", glow: 1, bare: true, sheds: Some("~-motes")),
+    ],
+    bones: [(name: "a", at: (-0.33, 0.28, 0.02)), (name: "b", at: (0.4, 0.14, 0.02)), (name: "c", at: (0.2, -0.36, 0.02))],
+    parts: [
+        (bone: "a", skin: 1, shape: Egg((0.035, 0.03, 0.02))),
+        (bone: "b", skin: 1, shape: Egg((0.03, 0.03, 0.02))),
+        (bone: "c", skin: 1, shape: Egg((0.035, 0.03, 0.02))),
+        (skin: 2, shape: Egg((0.16, 0.14, 0.02)), at: (0, 0, 0.02)),
+    ],
+    runes: [(of: "~", sign: 41, skin: 0, at: (0, 0, 0.02), turn: (-90, 0, 0), size: 0.25, bold: 0.6)],
+    clips: {"idle": (seconds: 2.4, frames: 8, tracks: [
+        (bone: "a", of: Swell, waves: [(amount: (0.8, 0.8, 0))]),
+        (bone: "b", of: Swell, waves: [(amount: (0.8, 0.8, 0), phase: 0.33)]),
+        (bone: "c", of: Swell, waves: [(amount: (0.8, 0.8, 0), phase: 0.66)]),
+    ])},
+    views: 1,
+)

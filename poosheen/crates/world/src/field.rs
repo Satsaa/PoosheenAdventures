@@ -20,6 +20,8 @@ pub struct Field {
     pub sky: bool,
     /// Its climate, where it has one.
     pub air: Option<land::Climate>,
+    /// The magic in the ground of each region, if it has one: see [`crate::magic`].
+    pub magic: Vec<Option<Ref<content::Magic>>>,
 }
 
 /// Ground one can walk all over: what the plan calls a place.
@@ -95,6 +97,7 @@ impl Field {
             zone: vec![NONE; n],
             room: vec![0; n],
             sky,
+            magic: Vec::new(),
             air: None,
         }
     }
@@ -151,7 +154,25 @@ impl Field {
             let r = o.iter().find(|r| **r != u16::MAX)?;
             self.area.regions.get(usize::from(*r))
         });
-        self.words_of(content, region.map(|r| r.biome), t.cells[2])
+        let mut out = self.words_of(content, region.map(|r| r.biome), t.cells[2]);
+        if let Some(m) = self.magic_at(p) {
+            out.push(content::magic::land_word(content, m));
+            out.push("spellbound".into());
+        }
+        out
+    }
+
+    /// The magic in the ground of a tile.
+    pub fn magic_at(&self, p: Point) -> Option<Ref<content::Magic>> {
+        *self.magic.get(usize::from(self.region(p)?))?
+    }
+
+    /// Whether a tile has the magic that these words ask for. Of all other words nothing is known here.
+    pub fn enchanted(&self, content: &Content, words: &[String], p: Point) -> bool {
+        let mut asked = words
+            .iter()
+            .filter_map(|w| content::magic::of_land(content, w));
+        asked.all(|m| self.magic_at(p) == Some(m))
     }
 
     /// The same for ground of a biome.

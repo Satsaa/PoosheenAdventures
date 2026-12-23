@@ -17,6 +17,7 @@ pub mod dress;
 pub mod field;
 mod flatten;
 pub mod living;
+pub mod magic;
 pub mod plan;
 pub mod prove;
 mod seam;
@@ -124,6 +125,7 @@ pub fn lay_out<'c>(
     )];
     fields[0].air = Some(ground.climate.clone());
     fields.extend(sky::islands(&rng, settings, content));
+    magic::settle(&mut fields, content, &rng);
     if !progress("Looking for ways", 0.24) {
         return None;
     }
@@ -169,6 +171,7 @@ pub fn make<'c>(
     ledges.iter().for_each(|z| reached[*z as usize] = true);
     let mut staged = std::mem::take(&mut plan.courts);
     staged.extend(dress::scenes(&mut plan, &reached));
+    magic::lines(&mut plan, &staged);
     let sight = start::open(&mut plan, &towns, &staged);
     let growth = plan.rng.fork("growth");
     for (i, f) in plan.fields.iter_mut().enumerate() {

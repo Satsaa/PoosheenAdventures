@@ -1,0 +1,8 @@
+(
+    name: "$Called line",
+    about: "They lie in a line, and the line goes somewhere.",
+    tags: ["~", "spellbound"],
+    models: [("~-ley", 1), ("~-ley-second", 1), ("~-ley-third", 1)],
+    light: (color: $glow, reach: 1.4, height: 0.2, power: 0.4),
+    aura: (of: "~", reach: 2.6, power: 0.6),
+)

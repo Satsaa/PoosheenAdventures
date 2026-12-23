@@ -1,0 +1,24 @@
+(
+    name: "$Called battlefield",
+    about: "Two of them did not agree. The ground has not forgiven either, and something has moved in.",
+    often: 0.124,
+    at: [("~-land", $scar), ("ledge", 0), ("start", 0), ("settled", 0.4), ("open", 1.5)],
+    only: ["~-land"],
+    landmark: true,
+    lay: [
+        " p..b...p ",
+        "..x ..... ",
+        ".....a.b..",
+        "p.F....x .",
+        "...x ..F..",
+        " b...c..p ",
+    ],
+    key: {
+        'a': Any([("~-staff", 1)]),
+        'x': Any([("~-scar", 1)], 0.9),
+        'b': Any([("torn-banner", 2), ("~-menhir", 1), ("bones", 1)], 0.85),
+        'p': Any([("grave-poppies", 1), ("~-sprout", 2)], 0.9),
+        'F': Foe,
+        'c': Prize([("chest", 1)]),
+    },
+)

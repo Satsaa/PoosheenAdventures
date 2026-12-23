@@ -1,0 +1,4 @@
+// What the storm tears out of the ground.
+(name: "$Called surge", from: Air, many: 0.5, life: 2.4, starts: (0, 0.3),
+ moves: (0, 0, 1.3), strays: (0.25, 0.7), blinks: 0.15, varies: 0.7, shape: Dot,
+ colors: [$pale, $glow, $glow, $dim], glows: 1, place: Sky, brought: true)

@@ -23,6 +23,9 @@ pub struct Mood {
     /// How much of all that lies open it covers with snow, 0 to 1.
     #[serde(default)]
     pub whitens: f32,
+    /// A magic that boils over while it lasts, and by how much: 1 is as strong as it ever is by itself.
+    #[serde(default)]
+    pub stirs: Option<(Ref<crate::Magic>, f32)>,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -187,6 +190,9 @@ pub struct Particle {
     /// Comes only with a mood that brings it.
     #[serde(default)]
     pub brought: bool,
+    /// There are as many of it as this magic is strong at the hour.
+    #[serde(default)]
+    pub of: Option<Ref<crate::Magic>>,
 }
 
 #[derive(Deserialize, Debug, Clone, PartialEq)]

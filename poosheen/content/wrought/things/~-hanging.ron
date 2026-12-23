@@ -1,0 +1,10 @@
+(
+    name: "Garden upside down",
+    about: "It hangs from its own ground, roots up, and does very well. It is only the gardener who has trouble.",
+    tags: ["~", "spellbound"],
+    models: [("~-hanging", 1)],
+    size: (2, 1),
+    solid: true,
+    light: (color: $glow, reach: 3, height: 1, power: 0.7),
+    aura: (of: "~", reach: 5, power: 0.6),
+)
