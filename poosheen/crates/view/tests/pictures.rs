@@ -6,9 +6,10 @@ use content::Content;
 use core_::{AreaKind, Dir8, Form, Placed, Point, World};
 use pa_view::demo::Demo;
 use pa_view::offscreen::Offscreen;
+use pa_view::settings::{self, Setting, What};
 use pa_view::{
     Art, Dot, DotShape, Fetch, Frame, Lamp, Light, Looks, Maker, Oven, Piece, Scene, Settings,
-    Sprite, Strip, StripId, Studio, Supply, Switch, Switches, Things, Viewer, ZOOMS, Zoom,
+    Sprite, Strip, StripId, Studio, Supply, Switch, Switches, Things, Veil, Viewer, ZOOMS, Zoom,
 };
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -57,9 +58,6 @@ fn viewer(hour: f32, zoom: Zoom, size: (u32, u32)) -> Viewer {
     let settings = Settings {
         hour,
         zoom: ZOOMS.iter().position(|z| *z == zoom).expect("a zoom"),
-        lamps: true,
-        shadows: true,
-        particles: true,
         ..Settings::default()
     };
     let mut v = Viewer::new(content, maker.clone(), settings);
@@ -209,6 +207,51 @@ fn switches_switch_and_switch_back() {
     assert!(look(&mut off, &mut v) != noon, "no lamp burns at noon");
 }
 
+#[test]
+fn every_graphics_setting_is_seen_somewhere() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let mut v = viewer(9.0, Zoom::Near(1), (240, 150));
+    // Dry first, then in the rain. The small lamps are in the cave.
+    let land = |wet| (0..6).map(move |i| (wet, 0, Point::new(10 + i * 23 % 60, 10 + i * 17 % 50)));
+    let cave = [(7, 12), (18, 9), (26, 9)].map(|(x, y)| (false, 3, Point::new(x, y)));
+    let spots = land(false).chain(cave).chain(land(true));
+    let mut left: Vec<(&Setting, usize)> = settings::ALL
+        .iter()
+        // This one is not in the picture but between pictures.
+        .filter(|s| s.what != What::Rate)
+        .flat_map(|s| (0..s.choices.len() - 1).map(move |i| (s, i)))
+        .collect();
+    let mut rains = false;
+    for (wet, area, at) in spots {
+        if wet != rains {
+            assert!(v.flip_event("rain"), "it never rains");
+            rains = wet;
+            // The ground takes a while to get wet.
+            for _ in 0..4 {
+                look(&mut off, &mut v);
+            }
+        }
+        if left.is_empty() {
+            break;
+        }
+        v.go(area, Some(at));
+        let all = look(&mut off, &mut v);
+        left.retain(|(s, i)| {
+            v.draw_by(|g| g.set(s.what, *i));
+            let same = look(&mut off, &mut v) == all;
+            v.draw_by(|g| g.set(s.what, s.choices.len() - 1));
+            same
+        });
+        assert!(look(&mut off, &mut v) == all, "something was left behind");
+    }
+    let left: Vec<_> = left
+        .iter()
+        .map(|(s, i)| (s.id, s.choices[*i].name))
+        .collect();
+    assert!(left.is_empty(), "nobody can tell {left:?} from the most");
+}
+
 // The renderer alone, with a floor, a wall and real models.
 
 const PX: i32 = 32;
@@ -324,6 +367,7 @@ impl<'a> Set<'a> {
                 supply: self.yard,
                 soon: &[],
                 corner: Point::new(0, 0),
+                sight: (Point::new(0, 0), SIZE),
                 zoom: 1,
                 seconds: 0.0,
                 light: Light {
@@ -344,14 +388,18 @@ impl<'a> Set<'a> {
                     wet: 0.0,
                     white: 0.0,
                     rain: 0.0,
+                    shade: ([0.0; 3], 0.0),
+                    kindles: 0.0,
+                    veil: Veil::NONE,
                 },
                 sprites: &self.sprites,
                 lamps: &self.lamps,
                 shades: None,
+                spells: &[],
                 dots: &self.dots,
                 switches: Switches {
-                    lamps: true,
                     shadows: self.shadows,
+                    ..Switches::default()
                 },
                 open: false,
                 overlay: None,
@@ -687,9 +735,9 @@ fn every_area_of_the_sketch_shows_all_it_has() {
     let mut off = Offscreen::new().expect("something to draw with");
     let mut v = viewer(12.0, Zoom::Near(1), (640, 480));
     for i in 0..v.areas().0.len() {
-        for px in [16, 32] {
+        for px in ["density=16", "density=32"] {
             v.go(i, None);
-            v.set_density(px);
+            v.draw_by(|g| g.say(px)).expect("a density");
             let canvas = off.canvas(640, 480);
             let view = canvas.create_view(&Default::default());
             let took = v.draw(&mut off.renderer, &view, None).expect("a world");
@@ -766,7 +814,7 @@ fn one_thing_is_many_and_each_country_has_its_own() {
             role: None,
         };
         let home = home.and_then(|h| content.biomes.find(h));
-        let body = things.body_in(&placed, &[], home, Vec::new(), &[], "idle");
+        let body = things.body_in(&placed, false, &[], home, Vec::new(), &[], "idle");
         let body = body.expect("a rock");
         let Fetch::Ready(strip) = things.strip(body.strip) else {
             panic!("no picture")

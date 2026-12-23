@@ -1,0 +1,48 @@
+// Many small ones, no higher than a thumb, all of them awake.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "shell"),
+        (ramp: "mint", glow: 0.5),
+    ],
+    bones: [
+        (name: "c0", at: (0, 0, 0)),
+        (name: "c1", at: (0, 0, 0)),
+        (name: "c2", at: (0, 0, 0)),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (0, 0, 0.151), from_r: 0.018, to_r: 0.015), at: (0.101, -0.258, 0.01)),
+        (bone: "c0", skin: 1, shape: Egg((0.052, 0.052, 0.032)), at: (0.101, -0.258, 0.171)),
+        (skin: 0, shape: Limb(to: (0, 0, 0.179), from_r: 0.029, to_r: 0.025), at: (0.303, -0.238, 0.01)),
+        (bone: "c1", skin: 1, shape: Egg((0.084, 0.084, 0.052)), at: (0.303, -0.238, 0.199)),
+        (skin: 0, shape: Limb(to: (0, 0, 0.186), from_r: 0.024, to_r: 0.02), at: (-0.193, -0.15, 0.01)),
+        (bone: "c2", skin: 1, shape: Egg((0.068, 0.068, 0.042)), at: (-0.193, -0.15, 0.206)),
+        (skin: 0, shape: Limb(to: (0, 0, 0.157), from_r: 0.019, to_r: 0.016), at: (0.006, -0.053, 0.01)),
+        (bone: "c0", skin: 1, shape: Egg((0.053, 0.053, 0.033)), at: (0.006, -0.053, 0.177)),
+        (skin: 0, shape: Limb(to: (0, 0, 0.175), from_r: 0.024, to_r: 0.02), at: (0.397, 0.001, 0.01)),
+        (bone: "c1", skin: 1, shape: Egg((0.068, 0.068, 0.042)), at: (0.397, 0.001, 0.195)),
+        (skin: 0, shape: Limb(to: (0, 0, 0.093), from_r: 0.017, to_r: 0.014), at: (-0.21, 0.048, 0.01)),
+        (bone: "c2", skin: 1, shape: Egg((0.048, 0.048, 0.029)), at: (-0.21, 0.048, 0.113)),
+        (skin: 0, shape: Limb(to: (0, 0, 0.178), from_r: 0.03, to_r: 0.025), at: (0.207, 0.078, 0.01)),
+        (bone: "c0", skin: 1, shape: Egg((0.085, 0.085, 0.052)), at: (0.207, 0.078, 0.198)),
+        (skin: 0, shape: Limb(to: (0, 0, 0.063), from_r: 0.027, to_r: 0.023), at: (-0.084, 0.213, 0.01)),
+        (bone: "c1", skin: 1, shape: Egg((0.077, 0.077, 0.048)), at: (-0.084, 0.213, 0.083)),
+        (skin: 0, shape: Limb(to: (0, 0, 0.112), from_r: 0.018, to_r: 0.015), at: (-0.389, 0.236, 0.01)),
+        (bone: "c2", skin: 1, shape: Egg((0.051, 0.051, 0.032)), at: (-0.389, 0.236, 0.132)),
+        (skin: 0, shape: Limb(to: (0, 0, 0.094), from_r: 0.027, to_r: 0.023), at: (0.108, 0.256, 0.01)),
+        (bone: "c0", skin: 1, shape: Egg((0.076, 0.076, 0.047)), at: (0.108, 0.256, 0.114)),
+        (skin: 0, shape: Limb(to: (0, 0, 0.181), from_r: 0.016, to_r: 0.014), at: (0.285, 0.334, 0.01)),
+        (bone: "c1", skin: 1, shape: Egg((0.047, 0.047, 0.029)), at: (0.285, 0.334, 0.201)),
+    ],
+    clips: {
+        "idle": (seconds: 3, frames: 8, tracks: [
+            (bone: "c0", of: Move, waves: [(amount: (0, 0, 0.012))]),
+            (bone: "c1", of: Move, waves: [(amount: (0, 0, 0.012), phase: 0.33)]),
+            (bone: "c2", of: Move, waves: [(amount: (0, 0, 0.012), phase: 0.66)]),
+            (bone: "c0", of: Turn, waves: [(amount: (0, 1.6, 0))]),
+            (bone: "c1", of: Turn, waves: [(amount: (0, 1.6, 0), phase: 0.33)]),
+            (bone: "c2", of: Turn, waves: [(amount: (0, 1.6, 0), phase: 0.66)]),
+        ]),
+    },
+    views: 1,
+)

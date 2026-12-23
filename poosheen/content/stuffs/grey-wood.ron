@@ -1,0 +1,1 @@
+(plays: ["wood"], fit: (only: ["old", "sea", "ghost", "poor"]), skin: (ramp: "dry-bark", grain: Wood(0.05)))

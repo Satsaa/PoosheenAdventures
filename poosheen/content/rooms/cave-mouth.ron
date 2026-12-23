@@ -9,7 +9,7 @@
     lit: 0.3,
     guard: (0, 0, 1),
     puts: [
-        (what: Clutter, at: Strewn, many: 0.05),
+        (what: Clutter, at: Edge, many: 0.1),
         (what: Things([("campfire", 1)]), at: Middle, many: 0.12),
     ],
 )

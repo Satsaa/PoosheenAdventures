@@ -5,17 +5,19 @@
 //! 2. [`cast`] says what each room of the plan is for.
 //! 3. [`lattice`] lays the rooms out wall to wall.
 //! 4. [`walls`] and [`cave`] cut them out of the dark.
-//! 5. [`ground`], [`gates`], [`trials`] and [`furnish`] make them what they are for.
+//! 5. [`ground`], [`gates`], [`trials`], [`furnish`] and [`cluster`] make them what they are for.
 //! 6. [`check`] proves the finished tiles, knowing nothing of the plan's promises.
 
 mod brief;
 mod cast;
 mod cave;
 mod check;
+mod cluster;
 mod furnish;
 mod gates;
 mod ground;
 mod lattice;
+pub mod laws;
 mod make;
 mod scheme;
 mod setpiece;
@@ -39,7 +41,8 @@ pub struct Inside {
     pub theme: Ref<Theme>,
     /// Its floors.
     pub areas: Vec<Area>,
-    /// Between its own floors, by their numbers here.
+    /// Between its own floors, by their numbers here, and from each door to its counterpart on the other side of the
+    /// wall. Such a pair is one door: what opens one end opens the other.
     pub links: Vec<Link>,
     /// Where each entrance of the brief comes out, in the same order.
     pub doors: Vec<Threshold>,
@@ -94,7 +97,8 @@ pub struct Way {
     pub from: u32,
     pub to: u32,
     pub area: u32,
-    /// The tiles through the wall. Empty for stairs.
+    /// The tiles through the wall: a door at each end, set on the wall there, and rock between. All of it is floor where
+    /// one hollow of a cave goes over into the next. Empty for stairs.
     pub tiles: Vec<Point>,
     pub bar: Bar,
     /// Only from the first to the second.

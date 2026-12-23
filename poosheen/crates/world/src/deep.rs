@@ -20,6 +20,10 @@ pub struct Built {
     pub maybe: Vec<Ref<Ability>>,
     /// Where each of its entrances comes out, in its areas, and whether one may come in there first.
     pub doors: Vec<(u32, core_::Point, bool)>,
+    pub idea: Ref<content::Idea>,
+    pub theme: Ref<content::Theme>,
+    /// What each room is for, and where what matters in it is.
+    pub rooms: Vec<(Ref<content::Purpose>, (u32, core_::Point))>,
     pub troubles: Vec<String>,
 }
 
@@ -218,6 +222,13 @@ pub fn dig(plan: &Plan, content: &Content, rng: &Rng, world: &mut World) -> Deep
                 .iter()
                 .zip(&brief.entrances)
                 .map(|(d, e)| (d.area + first, d.at, e.first))
+                .collect(),
+            idea: place.idea,
+            theme: place.theme,
+            rooms: place
+                .rooms
+                .iter()
+                .map(|r| (r.purpose, (r.area + first, r.focus)))
                 .collect(),
             troubles: place.verdict.troubles,
         });

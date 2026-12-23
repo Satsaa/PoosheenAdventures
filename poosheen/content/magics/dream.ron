@@ -1,0 +1,49 @@
+(
+    name: "Dream",
+    about: "Somebody large is asleep down there. Up here it is what they dream.",
+    colors: (glow: 0xf08ad8, stone: 0x7c6c94, leaf: 0x6a5c96),
+    script: (pen: Round, grid: (4, 3), strokes: (3, 5), dots: 0.3, nib: 0.12),
+    veil: (veins: 0.6, wide: 3, rings: 1, beats: -0.06, creeps: 0.16),
+    wakes: [(2, 1), (7, 0.5), (13, 0.35), (22, 0.85)],
+    often: 0.08,
+    at: [("trees", 1.6), ("settled", 1.3), ("bog", 1.2), ("dry", 0.5)],
+    hums: ("Somebody breathes, very slowly, a long way below.", "Half a lullaby. It is always the same half."),
+    words: {
+        "called": "dreaming",
+        "opens": Can("reveal"),
+        "bars": "It is only there for those who believe it.",
+        "token": "End of a dream",
+        "lore": "Whoever reads it aloud wakes up, and has forgotten what it said.",
+        // An eye that is nearly shut.
+        "core": [
+            (bone: "core", skin: 2, shape: Egg((0.27, 0.05, 0.13))),
+            (bone: "core", skin: 1, shape: Egg((0.09, 0.09, 0.09)), at: (0, 0.02, -0.01)),
+            (bone: "core", skin: 0, shape: Limb(to: (0.24, 0, -0.1), from_r: 0.035, to_r: 0.02), at: (0, 0.03, 0.14), mirror: true),
+        ],
+        "menhir": [
+            (skin: 0, shape: Limb(to: (0.06, 0, 0.5), from_r: 0.25, to_r: 0.2), at: (0, 0, 0.18)),
+            (skin: 0, shape: Limb(to: (-0.1, 0, 0.42), from_r: 0.2, to_r: 0.15), at: (0.06, 0, 0.68), join: Soft(0.08)),
+            (skin: 0, shape: Limb(to: (-0.2, 0, 0.06), from_r: 0.14, to_r: 0.06), at: (-0.04, 0, 1.12), join: Soft(0.08)),
+        ],
+        "bloom": [
+            (bone: "head", skin: 1, shape: Cone(base: 0.03, tip: 0.11, height: 0.12), at: (0, 0, -0.03)),
+            (bone: "head", skin: 2, shape: Ring(r: 0.1, tube: 0.022), at: (0, 0, 0.09)),
+        ],
+        // Trees one would think up: balls on a crooked stick.
+        "crown": [
+            (bone: "crown", skin: 3, shape: Ball(0.42), at: (-0.3, 0, 0.2)),
+            (bone: "crown", skin: 3, shape: Ball(0.34), at: (0.42, 0.04, 0.12)),
+            (bone: "crown", skin: 3, shape: Ball(0.3), at: (0.12, 0, 0.72)),
+            (bone: "crown", skin: 3, shape: Limb(to: (0.24, 0, 0.12), from_r: 0.09, to_r: 0.03), at: (0.18, 0, 1.0), join: Soft(0.05)),
+        ],
+        "shape": Fleck(1, 2), "moves": (0.05, 0, 0.18), "strays": (0.35, 0.16), "turns": 0.05,
+        "gust": (-0.25, 0.05, 0.22), "gust-shape": Fleck(1, 2), "gust-many": 0.45,
+        "storm": "Waking hour", "the-storm": "the waking hour",
+        "storm-about": "The sleeper turns over, and what was dreamt gets up and walks about.",
+        "storm-sign": "Everybody in town yawns at the same moment.",
+        "storm-starts": (23, 26),
+        "storm-says": ["I met my own house out there. It did not know me."],
+        "storm-after": ["Did you also have the one with the stairs? We all had the one with the stairs."],
+        "garden": 1.6, "ring": 1.2, "scar": 0.1, "well": 0.5,
+    },
+)

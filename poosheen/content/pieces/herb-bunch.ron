@@ -1,0 +1,7 @@
+// Tied, and already a little dry.
+(slot: "herb", fit: (only: ["herb", "herbs", "posy", "moss"], weight: 2), sketch: (dials: [("lean", (-0.09, 0.09)), ("tall", (0.2, 0.32))], parts: [
+    (times: 5, skin: "leaf", shape: Limb(to: ("0.075 * (i - 3) + lean", "0.02 * i - 0.06", "tall"), from_r: 0.022, to_r: 0.05), at: ("0.012 * (i - 3)", 0, 0.16)),
+    (times: 3, skin: "petal", shape: Ball(0.044), at: ("0.12 * (i - 2) + lean", 0.06, "0.17 + tall - 0.05 * abs(i - 2)"), when: "1 - moss"),
+    (times: 3, skin: "wood", shape: Limb(to: ("0.05 * (i - 2)", 0, -0.13), from_r: 0.02, to_r: 0.018), at: (0, 0, 0.15)),
+    (skin: "string", shape: Drum(r: 0.05, half: 0.026, round: 0.01), at: (0, 0, 0.16)),
+]))

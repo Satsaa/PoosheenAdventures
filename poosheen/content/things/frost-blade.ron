@@ -1,0 +1,1 @@
+(name: "Frost blade", about: "Do not lick it. There is always one who does.", tags: ["weapon", "treasure"], item: (make: (looks: 2, words: ["dagger"])))

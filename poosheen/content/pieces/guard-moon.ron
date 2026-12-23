@@ -1,0 +1,4 @@
+(slot: "guard", fit: (weight: 0.3, suits: [("star", 9), ("magic", 2)], never: ["poor", "knife"]), sketch: (parts: [
+    (skin: "trim", shape: Ring(r: 0.1, tube: 0.034), at: (0, 0, 0.075), turn: (90, 0, 0)),
+    (skin: "trim", shape: Box((0.2, 0.2, 0.09), 0), at: (0, 0, 0.16), join: Cut),
+], sockets: [(name: "stone", at: (0, 0.05, -0.01), takes: ["stud"])]))

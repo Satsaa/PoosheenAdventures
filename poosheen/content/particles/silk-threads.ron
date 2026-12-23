@@ -1,0 +1,3 @@
+// Loose ends of webs, on their way to the next face.
+(name: "Silk threads", from: Air, many: 0.22, life: 9, starts: (0.4, 2), moves: (0.7, 0.04, -0.05), varies: 0.6, strays: (0.3, 0.15), shape: Streak(4),
+ colors: [0x887c90, 0xdcd4dc, 0x887c90], glows: 0.6, place: Under, brought: true)

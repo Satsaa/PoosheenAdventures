@@ -13,4 +13,5 @@
         (what: Things([("haystack", 1), ("crate", 1), ("barrel", 1)]), at: Corners, many: 0.6),
         (what: Things([("bench", 1)]), at: Sides, many: 0.12),
     ],
+    littered: 0.4,
 )

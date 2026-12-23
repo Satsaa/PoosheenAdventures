@@ -1,0 +1,24 @@
+// Where a spell hit the ground. It has cooled at the rim, and not at all in the middle.
+(
+    skins: [
+        (ramp: "soot", grain: Some(Rock(0.12)), bare: true),
+        (ramp: "~-dim", glow: 0.5, bare: true),
+        (ramp: "~-glow", glow: 0.9, bare: true),
+        (ramp: "~-glow", glow: 1, bare: true, sheds: Some("~-motes")),
+    ],
+    bones: [(name: "hot", at: (0, 0, 0.03))],
+    parts: [
+        (skin: 0, shape: Limb(to: (0.5, 0.16, 0), from_r: 0.081, to_r: 0.062), at: (-0.55, -0.1, -0.035)),
+        (skin: 0, shape: Limb(to: (0.55, -0.2, 0), from_r: 0.062, to_r: 0.043), at: (-0.05, 0.06, -0.035), join: Soft(0.03)),
+        (skin: 1, shape: Limb(to: (0.42, 0.14, 0), from_r: 0.02, to_r: 0.036), at: (-0.47, -0.08, 0.025)),
+        (skin: 1, shape: Limb(to: (0.45, -0.17, 0), from_r: 0.036, to_r: 0.014), at: (-0.05, 0.06, 0.025)),
+        (skin: 1, shape: Limb(to: (0.2, 0.22, 0), from_r: 0.026, to_r: 0.012), at: (0.0, 0.06, 0.005)),
+        (skin: 1, shape: Limb(to: (0.14, -0.2, 0), from_r: 0.024, to_r: 0.01), at: (-0.25, -0.02, 0.005)),
+        (skin: 1, shape: Limb(to: (-0.1, 0.22, 0), from_r: 0.026, to_r: 0.012), at: (-0.3, 0, 0.005)),
+        (bone: "hot", skin: 2, shape: Limb(to: (0.3, 0.1, 0), from_r: 0.022, to_r: 0.028), at: (-0.38, -0.05, 0.005)),
+        (bone: "hot", skin: 2, shape: Limb(to: (0.28, -0.1, 0), from_r: 0.028, to_r: 0.012), at: (-0.05, 0.06, 0.005)),
+        (skin: 3, shape: Egg((0.4, 0.2, 0.01)), at: (0, 0, 0.08)),
+    ],
+    clips: {"idle": (seconds: 2.2, frames: 8, tracks: [(bone: "hot", of: Swell, waves: [(amount: (0.18, 0.18, 0))])])},
+    views: 1,
+)

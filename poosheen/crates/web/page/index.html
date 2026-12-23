@@ -8,6 +8,7 @@
 <meta name="claude:search" content="A viewer for Poosheen, a generated top-down pixel art adventure world in the spirit of classic 2D Zelda games. Drag to look around, zoom, open the map and go to any town, dungeon, cave or boss, tap levers, mirrors and chests to switch them, change the hour, switch lights, shadows and events such as a blood moon, visit caves and sky islands, or enter a seed to make another world. Nothing can be played yet.">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="settings.css">
 </head>
 <body>
 <svg hidden>
@@ -23,11 +24,13 @@
 <header>
   <button id="back" class="icon" aria-label="Back" title="Back" hidden><svg viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7"/></svg></button>
   <span id="place"></span>
+  <button id="book-open" class="icon" aria-label="Encyclopedia" title="Encyclopedia"><svg viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 4 5v13.5c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5V20"/></svg></button>
   <button id="map" class="icon" aria-label="Map" title="Map"><svg viewBox="0 0 24 24"><path d="M9 4L3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20"/></svg></button>
   <button id="places" class="icon" aria-label="Places" title="Places"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" stroke-width="2.2"/></svg></button>
   <button id="graph" class="icon" aria-label="How it hangs together" title="How it hangs together"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M7.3 11L15.7 7M7.3 13l8.4 4"/></svg></button>
 </header>
 <nav id="lands" aria-label="Lands" hidden></nav>
+<div id="countries" aria-hidden="true"></div>
 <div id="signs" hidden></div>
 
 <div id="making" role="status" hidden>
@@ -39,6 +42,7 @@
 <section id="card" aria-live="polite" hidden>
   <div>
     <h2></h2><small></small>
+    <button id="read-picked" class="icon" aria-label="Read about it" title="Read about it"><svg viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 4 5v13.5c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5V20"/></svg></button>
     <button id="follow-picked" class="icon" aria-label="Follow" title="Follow"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></button>
     <button id="unpick" class="icon" aria-label="Close" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
@@ -59,11 +63,13 @@
   </div>
   <div id="rest">
     <div class="row">
-      <button id="lamps" class="icon" aria-label="Lights" title="Lights"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M8.5 15a6 6 0 1 1 7 0z"/></svg></button>
-      <button id="shadows" class="icon" aria-label="Shadows" title="Shadows"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4.5"/><path d="M12 14l9 6H8z" fill="currentColor"/></svg></button>
-      <button id="particles" class="icon" aria-label="Particles" title="Particles"><svg viewBox="0 0 24 24"><path d="M7 4v6M4 7h6M16 9v8M12 13h8M7 16v4M5 18h4"/></svg></button>
       <button id="follow" class="icon" aria-label="Follow what is in the middle" title="Follow"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></button>
-      <button id="density" class="icon text" aria-label="Pixel density" title="Pixel density"></button>
+      <span id="presets" role="group" aria-label="Graphics"></span>
+      <button id="tune" class="icon" aria-label="Graphics settings" title="Graphics settings" aria-expanded="false" aria-controls="tuning"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+    </div>
+    <div id="tuning" hidden>
+      <div id="singles" role="group" aria-label="Graphics settings"></div>
+      <output id="setting"></output>
     </div>
     <div class="row" id="days">
       <button data-act="day" data-value="-1" class="icon" aria-label="The day before" title="The day before"><svg viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7"/></svg></button>

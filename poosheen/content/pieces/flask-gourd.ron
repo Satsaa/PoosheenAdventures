@@ -1,0 +1,8 @@
+// Two bulbs, one on the other, for what must not be shaken.
+(slot: "flask", fit: (weight: 0.6, suits: [("magic", 2), ("elixir", 3)]), sketch: (parts: [
+    (skin: "glass", shape: Ball(0.17), at: (0, 0, 0.17)),
+    (skin: "glass", shape: Ball(0.105), at: (0, 0, 0.36), join: Soft(0.05)),
+    (skin: "glass", shape: Ring(r: 0.055, tube: 0.026), at: (0, 0, 0.47)),
+    (skin: "trim", shape: Ring(r: 0.092, tube: 0.026), at: (0, 0, 0.29)),
+], marks: [(skin: "liquid", shape: Box((1, 1, "0.2 * full"), 0), at: (0, 0, "0.2 * full"))],
+ sockets: [(name: "stopper", at: (0, 0, 0.48), takes: ["stopper"])]))

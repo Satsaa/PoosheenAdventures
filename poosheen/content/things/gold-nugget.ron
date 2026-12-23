@@ -1,0 +1,1 @@
+(name: "Gold nugget", about: "Somebody dropped it, about a million years ago.", tags: ["raw", "treasure"], item: (make: (looks: 2)))

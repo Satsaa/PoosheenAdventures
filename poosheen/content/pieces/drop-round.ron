@@ -1,0 +1,5 @@
+(slot: "drop", sketch: (parts: [
+    (skin: "trim", shape: Drum(r: 0.125, half: 0.028, round: 0.02), turn: (90, 0, 0)),
+    (skin: "gem", shape: Egg((0.07, 0.04, 0.07)), at: (0, 0.03, 0), when: "1 - magic"),
+    (skin: "magic", shape: Egg((0.07, 0.04, 0.07)), at: (0, 0.03, 0), when: "magic"),
+]))

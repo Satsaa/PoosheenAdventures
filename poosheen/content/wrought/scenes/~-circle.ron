@@ -1,0 +1,24 @@
+(
+    name: "$Called stones",
+    about: "They were set up around it to keep it in. Something was put in with it.",
+    often: 0.155,
+    at: [("~-land", $circle), ("ledge", 0), ("trees", 0.7)],
+    only: ["~-land"],
+    landmark: true,
+    lay: [
+        "   s.s   ",
+        " s.....s ",
+        " ....... ",
+        "s...h...s",
+        " ....... ",
+        " s..c..s ",
+        "   ...   ",
+    ],
+    key: {
+        's': Any([("~-menhir", 1)], 0.9),
+        'h': Any([("~-heart", 1)]),
+        'c': Prize([("chest", 1)]),
+    },
+    ground: Some($floor),
+    line: Some((of: "~-ley", every: 2, far: 34)),
+)

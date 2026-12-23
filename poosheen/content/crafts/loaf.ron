@@ -1,0 +1,8 @@
+(
+    fit: (only: ["bread", "loaf", "bun", "roll", "scone"]),
+    words: ["food"],
+    front: 0.45,
+    hold: (at: (0, 0, 0.1), size: 0.75),
+    glint: (-0.1, 0.12, 0.24),
+    sketch: (sockets: [(name: "shape", takes: ["loaf"]), (name: "steam", at: (0, 0, 0.26), takes: ["steam"], chance: "steaming", dims: (0.14, 0.05, 0.04))]),
+)

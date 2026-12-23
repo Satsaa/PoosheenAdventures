@@ -1,0 +1,25 @@
+// A quarter of a heart, in the frame somebody made for all four. It still beats, a little, and on its own.
+(
+    front: 0.75,
+    skins: [
+        (ramp: "gold", shine: 0.9, polish: 0.5),
+        (ramp: "soot"),
+        (ramp: "petal-red", shine: 0.9, polish: 0.5, glow: 0.25),
+    ],
+    bones: [
+        (name: "frame", at: (0, 0, 0.16)),
+        (name: "piece", parent: "frame", at: (0, 0, 0)),
+    ],
+    parts: [
+        (bone: "frame", skin: 0, shape: Limb(to: (-0.105, 0, -0.17), from_r: 0.155, to_r: 0.06), at: (0.105, 0, 0.07), mirror: true, join: Soft(0.02)),
+        (bone: "frame", skin: 1, shape: Limb(to: (-0.105, 0, -0.17), from_r: 0.115, to_r: 0.025), at: (0.105, 0.07, 0.07), mirror: true, join: Soft(0.02)),
+        (bone: "piece", skin: 2, shape: Ball(0.105), at: (-0.105, 0.1, 0.075)),
+        (bone: "piece", skin: 2, shape: Limb(to: (0.06, 0, -0.1), from_r: 0.08, to_r: 0.03), at: (-0.105, 0.1, 0.05), join: Soft(0.02)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 12, tracks: [
+            (bone: "piece", of: Swell, keys: [(0, (0, 0, 0)), (0.1, (0.2, 0, 0.2)), (0.2, (0, 0, 0)), (0.3, (0.14, 0, 0.14)), (0.42, (0, 0, 0)), (1, (0, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)

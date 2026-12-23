@@ -2,7 +2,7 @@
 
 use crate::facts::Spot;
 use content::{Content, Ref};
-use core_::{Area, Dir8, Form, Point, World};
+use core_::{Dir8, Form, Point, World};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -32,6 +32,8 @@ enum Tread {
 struct Land {
     w: i32,
     tread: Vec<Tread>,
+    /// Doors within the area that nothing shuts, each with the one on the other side of its wall.
+    doors: BTreeMap<Point, Point>,
     dear: BTreeMap<Point, u32>,
 }
 
@@ -39,7 +41,16 @@ struct Land {
 type Door = ((u32, Point), (u32, Point));
 
 impl Land {
-    fn new(area: &Area, content: &Content, dear: BTreeMap<Point, u32>) -> Self {
+    fn new(world: &World, k: usize, content: &Content, dear: BTreeMap<Point, u32>) -> Self {
+        let area = &world.areas[k];
+        let own = |l: &&core_::Link| l.from.0 as usize == k && l.to.0 as usize == k;
+        let mut doors: BTreeMap<Point, Point> = BTreeMap::new();
+        for l in world.links.iter().filter(own) {
+            doors.insert(l.from.1, l.to.1);
+            if l.back {
+                doors.insert(l.to.1, l.from.1);
+            }
+        }
         let floor = |t: &core_::Tile| match t.whole() {
             Some(c) if c.form == Form::Floor => Tread::Floor(c.level),
             _ => Tread::No,
@@ -80,11 +91,15 @@ impl Land {
             };
             for (y, x) in (0..h).flat_map(|y| (0..w).map(move |x| (y, x))) {
                 set(t.at.x + x, t.at.y + y, to);
+                if to == Tread::No {
+                    doors.remove(&Point::new(t.at.x + x, t.at.y + y));
+                }
             }
         }
         Self {
             w: area.w,
             tread,
+            doors,
             dear,
         }
     }
@@ -128,8 +143,14 @@ impl Land {
                 let mut out = vec![to];
                 let mut p = to;
                 while p != from {
-                    p = best[&p].1;
-                    out.push(p);
+                    let before = best[&p].1;
+                    // Through a wall one comes out straight behind where one went in.
+                    let (dx, dy) = (before.x - p.x, before.y - p.y);
+                    let far = dx.abs().max(dy.abs()).max(1);
+                    out.extend(
+                        (1..=far).map(|i| Point::new(p.x + dx * i / far, p.y + dy * i / far)),
+                    );
+                    p = before;
                 }
                 out.reverse();
                 return Some(self.levels(&out));
@@ -141,9 +162,19 @@ impl Land {
                 return None;
             }
             let so_far = best[&p].0;
+            if let Some(q) = self.doors.get(&p).filter(|q| !done.contains(q)) {
+                let far = (q.x - p.x).unsigned_abs() + (q.y - p.y).unsigned_abs();
+                let cost = so_far + STEP * far;
+                if best.get(q).is_none_or(|b| cost < b.0) {
+                    best.insert(*q, (cost, p));
+                    next.push(Reverse((cost + guess(*q), *q)));
+                }
+            }
             for d in Dir8::ALL {
                 let q = p.step(d);
-                let door = |x: Point, end: Point| x == end && self.at(x) == Tread::No;
+                let door = |x: Point, end: Point| {
+                    (x == end || self.doors.contains_key(&x)) && self.at(x) == Tread::No
+                };
                 let free = |x: Point| self.at(x) != Tread::No;
                 let through = !d.diagonal() && (door(q, to) && free(p) || door(p, from) && free(q));
                 let both = door(q, to) && door(p, from);
@@ -260,8 +291,8 @@ impl Paths {
         let ends = doors.iter().map(|d| (d.0, Some(d.1)));
         for (end, on) in ends.chain([((to.area, to.at), None)]) {
             let i = here.0 as usize;
-            let area = self.world.areas.get(i)?;
-            let land = self.lands[i].get_or_init(|| Land::new(area, content, self.dear[i].clone()));
+            let new = || Land::new(&self.world, i, content, self.dear[i].clone());
+            let land = self.lands.get(i)?.get_or_init(new);
             out.push(Leg {
                 area: here.0,
                 tiles: Arc::new(land.find(here.1, end.1)?),

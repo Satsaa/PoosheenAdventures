@@ -1,0 +1,18 @@
+(
+    fit: (only: ["carrot", "turnip", "beet", "radish", "parsnip"]),
+    words: ["food"],
+    front: 0.6,
+    lies: (0, 130, 0),
+    hold: (at: (0, 0, 0.3), size: 0.8),
+    glint: (-0.04, 0.12, 0.3),
+    sketch: (
+        dials: [("bulge", (0.75, 1))],
+        lets: [("fat", "if(carrot + parsnip > 0, 0.095, 0.16) * bulge")],
+        parts: [
+            (skin: "root", shape: Limb(to: (0.01, 0, "-0.32 + fat * 0.7"), from_r: "fat", to_r: 0.012), at: (0, 0, 0.33)),
+            (skin: "leaf", shape: Limb(to: (0.09, 0, 0.2), from_r: 0.026, to_r: 0.04), at: (0, 0, "0.31 + fat")),
+            (skin: "leaf", shape: Limb(to: (0, 0.02, 0.24), from_r: 0.026, to_r: 0.044), at: (0, 0, "0.31 + fat")),
+            (skin: "leaf", shape: Limb(to: (-0.09, 0, 0.19), from_r: 0.026, to_r: 0.04), at: (0, 0, "0.31 + fat")),
+        ],
+    ),
+)

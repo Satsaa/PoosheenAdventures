@@ -1,0 +1,9 @@
+(
+    name: "$Called shrine",
+    about: "Whoever built it wanted to be let alone by it, and asked politely.",
+    tags: ["holy", "~-source", "~", "spellbound"],
+    models: [("~-shrine", 1)],
+    solid: true,
+    light: (color: $glow, reach: 3, height: 0.6, power: 0.8),
+    aura: (of: "~", reach: 6, power: 0.8),
+)

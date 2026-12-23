@@ -1,0 +1,1 @@
+(plays: ["peel"], fit: (suits: [("orange", 9999), ("peach", 9999), ("apricot", 9999), ("persimmon", 9999)], weight: 0.4), skin: (ramp: "ember", shine: 0.6, polish: 0.4))

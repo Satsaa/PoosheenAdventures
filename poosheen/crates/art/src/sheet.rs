@@ -21,7 +21,9 @@ pub struct Texel {
     pub shine: u8,
     pub polish: u8,
     pub glow: u8,
-    pub spare: u8,
+    /// How far it goes on behind this pixel before there is air again: rows of ground along the line of sight. Shadows
+    /// are as thick as this. 0 for what has no end, as land and houses; there it names the glass of a lit pane instead.
+    pub deep: u8,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]

@@ -1,0 +1,1 @@
+(name: "Storm spear", about: "Leave it outdoors. It wants to be found.", tags: ["weapon", "treasure"], item: (make: (looks: 2)))

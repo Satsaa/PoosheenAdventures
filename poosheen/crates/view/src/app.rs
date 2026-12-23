@@ -3,6 +3,7 @@
 
 use crate::frame::Overlay;
 use crate::render::{Renderer, features, limits};
+use crate::settings::{Level, What};
 use crate::viewer::{Switch, Took, Viewer};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -35,6 +36,10 @@ pub trait Host: 'static {
         1.0
     }
     fn failed(&mut self, why: &str);
+    /// Whether it is a device held in one hand, with a card to match.
+    fn hand(&self) -> bool {
+        false
+    }
     /// Whether somebody wants something, so that the next picture should not wait.
     fn wished(&self) -> bool {
         false
@@ -45,6 +50,7 @@ struct Card {
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
     renderer: Renderer,
+    info: wgpu::AdapterInfo,
     name: String,
 }
 
@@ -152,6 +158,7 @@ async fn card(window: Arc<Window>) -> Result<Card, String> {
         surface,
         config,
         name: format!("{} ({:?})", info.name, info.backend),
+        info,
     })
 }
 
@@ -217,7 +224,7 @@ impl<H: Host> App<H> {
             KeyCode::KeyP => v.flip(Switch::Particles),
             KeyCode::Space => v.flip(Switch::Playing),
             KeyCode::KeyM => v.flip_map(),
-            KeyCode::KeyX => v.set_density(if v.settings.density == 32 { 16 } else { 32 }),
+            KeyCode::KeyX => v.draw_by(|g| g.turn(What::Density, 1)),
             KeyCode::KeyB | KeyCode::Backspace => v.back(),
             KeyCode::KeyF => {
                 if v.following().is_some() {
@@ -337,14 +344,17 @@ impl<H: Host> App<H> {
         if !self.held.is_empty() || self.viewer.settings.playing || self.host.wished() {
             self.stirred = now;
         }
-        if now - self.stirred > REST {
-            let left = SLOW[usize::from(self.viewer.on_map())].saturating_sub(now - self.last);
-            if !left.is_zero() {
-                // A page is called again with the next picture of the screen; a window would be at once.
-                #[cfg(not(target_arch = "wasm32"))]
-                std::thread::sleep(left.min(Duration::from_millis(15)));
-                return;
-            }
+        let resting = now - self.stirred > REST;
+        let mut held = self.viewer.settings.graphics.between();
+        if resting {
+            held = held.max(SLOW[usize::from(self.viewer.on_map())]);
+        }
+        let left = held.saturating_sub(now - self.last);
+        if !left.is_zero() {
+            // A page is called again with the next picture of the screen; a window would be at once.
+            #[cfg(not(target_arch = "wasm32"))]
+            std::thread::sleep(left.min(Duration::from_millis(15)));
+            return;
         }
         let seconds = (now - self.last).as_secs_f64();
         self.last = now;
@@ -374,7 +384,10 @@ impl<H: Host> App<H> {
             c.surface.configure(c.renderer.device(), &c.config);
         }
         if took.is_some_and(|t| t.stats.waiting > 0) {
+            // Making what is still missing takes time of its own.
             self.stirred = now;
+        } else {
+            self.viewer.paced(seconds, held.as_secs_f64(), resting);
         }
         self.host.drawn(&self.viewer, took, &c.name);
     }
@@ -408,6 +421,8 @@ impl<H: Host> ApplicationHandler<News> for App<H> {
     fn user_event(&mut self, events: &ActiveEventLoop, News::Card(got): News) {
         match *got {
             Ok(c) => {
+                let level = Level::first(&c.info, self.host.hand());
+                self.viewer.draw_by(|g| g.begin(level));
                 self.card = Some(c);
                 self.last = Instant::now();
                 if let Some(w) = self.window.clone() {

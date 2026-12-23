@@ -201,6 +201,7 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
         }
         let [windup, clip, recover] = names;
         strikes.push(Strike {
+            of: *r,
             name: a.name.clone(),
             hits: sized(a.strikes, size),
             windup,
@@ -333,6 +334,10 @@ const fn finer(g: Grain, by: f32) -> Grain {
         Grain::Weave(s) => Grain::Weave(s * by),
         Grain::Planks(s) => Grain::Planks(s * by),
         Grain::Leaves(s) => Grain::Leaves(s * by),
+        Grain::Hammered(s) => Grain::Hammered(s * by),
+        Grain::Folded(s) => Grain::Folded(s * by),
+        Grain::Facets(s) => Grain::Facets(s * by),
+        Grain::Leather(s) => Grain::Leather(s * by),
     }
 }
 

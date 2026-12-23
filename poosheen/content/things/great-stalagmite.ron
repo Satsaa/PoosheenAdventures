@@ -1,0 +1,8 @@
+(
+    name: "Great stalagmite",
+    about: "It was here before the hill was.",
+    tags: ["rock", "cave", "dripping"],
+    models: [("dripstone-great", 1)],
+    solid: true,
+    strays: 0.13,
+)

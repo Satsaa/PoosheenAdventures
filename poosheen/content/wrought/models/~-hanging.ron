@@ -1,0 +1,43 @@
+// A garden that hangs from its own ground, roots up. It is watered from below.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "~-stone", grain: Some(Rock(0.2))),
+        (ramp: "~-glow", glow: 0.9),
+        (ramp: "~-dim", glow: 0.55),
+        (ramp: "~-leaf", grain: Some(Leaves(0.1))),
+        (ramp: "brass", shine: 0.9, polish: 0.5),
+        // Light that climbs through the writing.
+        (ramp: "~-glow", glow: 0.85, flow: Some((ramps: ["~-glow", "~-glow", "~-dim", "~-dim"], band: 0.22))),
+        (ramp: "~-glow", glow: 1, bare: true, sheds: Some("~-motes")),
+    ],
+    bones: [
+        (name: "land", at: (0, 0, 1.55)),
+        (name: "v0", parent: Some("land"), at: (-0.62, 0.2, -0.1)), (name: "v1", parent: Some("land"), at: (-0.25, 0.32, -0.12)),
+        (name: "v2", parent: Some("land"), at: (0.16, 0.34, -0.12)), (name: "v3", parent: Some("land"), at: (0.56, 0.22, -0.1)),
+        (name: "head", parent: Some("v1"), at: (0, 0, -0.62), turn: (0, 180, 0)),
+    ],
+    parts: [
+        (bone: "land", skin: 0, shape: Egg((0.88, 0.62, 0.14))),
+        (bone: "land", skin: 0, shape: Cone(base: 0.55, tip: 0.1, height: 0.3), at: (0.05, 0, 0.06), join: Soft(0.08)),
+        (bone: "land", skin: 0, shape: Limb(to: (-0.16, 0, 0.3), from_r: 0.05, to_r: 0.015), at: (-0.3, 0.1, 0.12), join: Soft(0.05)),
+        (bone: "land", skin: 0, shape: Limb(to: (0.18, 0, 0.26), from_r: 0.05, to_r: 0.015), at: (0.4, 0.1, 0.1), join: Soft(0.05)),
+        (bone: "land", skin: 0, shape: Limb(to: (0.02, 0, 0.3), from_r: 0.05, to_r: 0.015), at: (0.02, 0.1, 0.3), join: Soft(0.05)),
+        (bone: "land", skin: 3, shape: Egg((0.8, 0.55, 0.1)), at: (0, 0.04, -0.12)),
+        (bone: "v0", skin: 3, shape: Limb(to: (0.03, 0, -0.45), from_r: 0.045, to_r: 0.02)),
+        (bone: "v0", skin: 1, shape: Egg((0.06, 0.06, 0.08)), at: (0.03, 0, -0.5)),
+        (bone: "v1", skin: 3, shape: Limb(to: (0, 0, -0.6), from_r: 0.045, to_r: 0.02)),
+        ..$bloom,
+        (bone: "v2", skin: 3, shape: Limb(to: (-0.03, 0, -0.34), from_r: 0.045, to_r: 0.02)),
+        (bone: "v2", skin: 1, shape: Egg((0.05, 0.05, 0.07)), at: (-0.03, 0, -0.39)),
+        (bone: "v3", skin: 3, shape: Limb(to: (0.02, 0, -0.52), from_r: 0.045, to_r: 0.02)),
+        (bone: "v3", skin: 1, shape: Egg((0.06, 0.06, 0.08)), at: (0.02, 0, -0.57)),
+        (skin: 6, shape: Ball(0.55), at: (0, 0.2, 0.9)),
+    ],
+    clips: {"idle": (seconds: 3.6, frames: 12, tracks: [
+        (bone: "land", of: Move, waves: [(amount: (0, 0, 0.05))]),
+        (bone: "v0", of: Turn, waves: [(amount: (0, 6, 0))]), (bone: "v1", of: Turn, waves: [(amount: (0, 6, 0), phase: 0.2)]),
+        (bone: "v2", of: Turn, waves: [(amount: (0, 6, 0), phase: 0.45)]), (bone: "v3", of: Turn, waves: [(amount: (0, 6, 0), phase: 0.7)]),
+    ])},
+    views: 1,
+)

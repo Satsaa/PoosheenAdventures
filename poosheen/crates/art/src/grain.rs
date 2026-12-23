@@ -195,6 +195,48 @@ pub fn relief(grain: Grain, shape: &Shape, p: V3, facing: V3, pixel: f32) -> Rel
                 out.tone = -1.0;
             }
         }
+        Grain::Hammered(size) => {
+            let (near, second, id, to) = scattered(p.map(|v| v / size.max(pixel * 2.0)));
+            // Each dent is a little hollow: its sides lean in, so light breaks on it instead of on a line.
+            for k in 0..3 {
+                out.lean[k] = to[k] * 0.55;
+            }
+            if second - near < 0.12 && id & 3 == 0 {
+                out.tone = 1.0;
+            }
+        }
+        Grain::Folded(size) => {
+            let s = size.max(pixel * 1.5);
+            let (along, across) = laid(shape, facing);
+            // The folds run across, and bend as they go.
+            let bend = |v: f32| (v - v.floor() - 0.5).abs() * 4.0 - 1.0;
+            let wave = p[along] / s + bend(p[across] / (s * 3.0)) * 0.8;
+            let wave = wave + bend(p[along] / (s * 7.0)) * 0.7;
+            match (wave.floor() as i32).rem_euclid(3) {
+                0 => out.tone = -1.0,
+                1 => {}
+                _ => out.tone = 0.5,
+            }
+        }
+        Grain::Facets(size) => {
+            let (near, second, id, _) = scattered(p.map(|v| v / size.max(pixel * 2.5)));
+            for k in 0..3 {
+                out.lean[k] = ((id >> (5 * k) & 31) as f32 / 31.0 - 0.5) * 1.5;
+            }
+            out.tone = [-1.0, 0.0, 0.0, 1.0][(id >> 16 & 3) as usize];
+            if (second - near) * size < pixel * 0.6 && id & 1 == 0 {
+                out.tone = 2.0;
+            }
+        }
+        Grain::Leather(size) => {
+            let (near, second, id, _) = scattered(p.map(|v| v / size.max(pixel * 2.5)));
+            if (second - near) * size < pixel * 0.5 && id & 1 == 0 {
+                out.tone = -1.0;
+            }
+            for k in 0..3 {
+                out.lean[k] = ((id >> (5 * k) & 31) as f32 / 31.0 - 0.5) * 0.25;
+            }
+        }
         Grain::Leaves(size) => {
             let (near, second, id, to) = scattered(p.map(|v| v / size));
             // Each tuft is lit on its upper side and dark where it dips under the next.

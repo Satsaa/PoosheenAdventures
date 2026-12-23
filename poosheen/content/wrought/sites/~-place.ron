@@ -1,0 +1,7 @@
+(
+    name: "the $called place",
+    tags: ["~-place", "spellbound", "old-stones", "view", "wild"],
+    // Its scenes have the word in their names.
+    seen: ["$called"],
+    weight: 0.6,
+)

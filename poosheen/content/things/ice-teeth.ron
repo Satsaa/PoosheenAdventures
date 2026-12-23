@@ -1,0 +1,7 @@
+(
+    name: "Ice needles",
+    about: "They were not here in the evening.",
+    tags: ["cave", "ice", "cold"],
+    models: [("ice-teeth", 1)],
+    strays: 0.25,
+)

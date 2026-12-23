@@ -1,0 +1,12 @@
+(
+    name: "The guest",
+    about: "He sat down for a moment.",
+    only: ["ice"],
+    weight: 0.8,
+    by: [(North, 1), (Corners, 1)],
+    things: [
+        (what: Things([("frozen-guest", 1)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("ice-teeth", 1)]), many: (2, 4), far: (1, 1)),
+    ],
+    once: true,
+)

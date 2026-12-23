@@ -2,7 +2,7 @@
 //! so every member makes the same ones, and a variant differs only where it says so.
 
 use crate::species::Species;
-use crate::words::Words;
+use content::Words;
 use content::creature::{Coat, Feature, Fit, Hide, Kit, SkinSketch, Socket};
 use content::formula::Word;
 use content::{Content, Kind, Ramp, Ref, Role, Set};

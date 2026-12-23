@@ -10,4 +10,6 @@
     rules: [("secret", 0.8), ("reward", 0.8)],
     shortcuts: 0,
     found: [("secret", 0.6), ("reward", 0.8), ("high", 3), ("rocky", 2), ("sky", 0)],
+    littered: 1,
+    puts: [(what: Things([("crystal-shards", 1)]), at: Edge, many: 0.22), (what: Things([("great-crystal", 1), ("blue-crystal", 1)]), at: Corners, many: 0.12)],
 )

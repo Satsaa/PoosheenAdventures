@@ -52,10 +52,12 @@ impl Way {
     }
 }
 
-/// The shortest way from a tile to one that will do, over ground like that it starts on.
+/// The shortest way from a tile to one that will do, over ground like that it starts on. It may end at one of the
+/// doors, straight before which there is such ground, but leads through none.
 pub fn way(
     area: &Area,
     blocked: &BTreeSet<Point>,
+    doors: &BTreeSet<Point>,
     from: Point,
     will_do: impl Fn(Point) -> bool,
 ) -> Option<Vec<Point>> {
@@ -85,6 +87,9 @@ pub fn way(
         if came.len() > PATIENCE {
             return None;
         }
+        if ground(p) != Some(own) {
+            continue;
+        }
         // Straight steps first, so that ways are not needlessly crooked.
         let (straight, slant): (Vec<Dir8>, Vec<Dir8>) =
             Dir8::ALL.into_iter().partition(|d| !d.diagonal());
@@ -93,7 +98,8 @@ pub fn way(
             let (x, y) = d.delta();
             let corners =
                 !d.diagonal() || free(Point::new(p.x + x, p.y)) && free(Point::new(p.x, p.y + y));
-            if corners && free(to) && !came.contains_key(&to) {
+            let door = !d.diagonal() && doors.contains(&to) && !blocked.contains(&to);
+            if (corners && free(to) || door) && !came.contains_key(&to) {
                 came.insert(to, p);
                 next.push_back(to);
             }
@@ -132,14 +138,17 @@ mod tests {
         };
         let wall: BTreeSet<Point> = (0..11).map(|y| Point::new(6, y)).collect();
         let from = Point::new(3, 3);
-        let found = way(&area, &wall, from, |p| !eyes.see(p)).unwrap_or_default();
+        let found = way(&area, &wall, &BTreeSet::new(), from, |p| !eyes.see(p)).unwrap_or_default();
         assert_eq!(found.first(), Some(&from));
         assert!(found.last().is_some_and(|p| !eyes.see(*p)));
         assert!(found.iter().all(|p| !wall.contains(p)));
         let touch = |w: &[Point]| (w[0].x - w[1].x).abs() <= 1 && (w[0].y - w[1].y).abs() <= 1;
         assert!(found.windows(2).all(touch));
         let shut: BTreeSet<Point> = (0..12).map(|y| Point::new(6, y)).collect();
-        assert_eq!(way(&area, &shut, from, |p| !eyes.see(p)), None);
+        assert_eq!(
+            way(&area, &shut, &BTreeSet::new(), from, |p| !eyes.see(p)),
+            None
+        );
     }
 
     #[test]

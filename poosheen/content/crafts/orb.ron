@@ -1,0 +1,17 @@
+(
+    fit: (only: ["orb", "marble", "eye", "globe"]),
+    hold: (at: (0, 0, 0.18), size: 0.75),
+    glint: (-0.07, 0.18, 0.32),
+    sketch: (
+        dials: [("r", (0.16, 0.2))],
+        lets: [("up", "0.02 + r + 0.05 * (1 - marble)")],
+        skins: [("lit", (like: "magic", glow: 0.7, shine: 0.95, polish: 0.5))],
+        parts: [
+            (skin: "pearl", shape: Ball("r"), at: (0, 0, "up"), when: "1 - magic"),
+            (skin: "lit", shape: Ball("r"), at: (0, 0, "up"), when: "magic"),
+            (skin: "trim", shape: Drum(r: "r * 0.75", half: 0.03, round: 0.015), at: (0, 0, 0.03), when: "1 - marble"),
+            (times: "3 * (1 - marble)", skin: "trim", shape: Limb(to: ("0.07 * (i - 2)", 0.02, 0.1), from_r: 0.028, to_r: 0.018), at: ("0.1 * (i - 2)", "r * 0.7", 0.04)),
+        ],
+        sockets: [(name: "aura", at: (0, 0.05, "up"), takes: ["aura"], chance: "magic", dims: ("r", 0.1, "r"))],
+    ),
+)

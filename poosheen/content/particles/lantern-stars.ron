@@ -1,0 +1,3 @@
+// Those that went up long ago.
+(name: "Far lanterns", from: Air, many: 0.05, life: 18, starts: (6, 12), moves: (0.1, 0, 0.12), varies: 0.5, strays: (0.3, 0.05),
+ colors: [0xffc070, 0xffa858, 0xc87848], glows: 1, blinks: 0.25, place: Sky, brought: true)

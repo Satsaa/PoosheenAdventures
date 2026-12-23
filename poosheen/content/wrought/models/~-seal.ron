@@ -1,0 +1,39 @@
+// A great sign drawn on the ground, three tiles across. What is inside turns.
+(
+    skins: [
+        (ramp: "~-glow", glow: 0.8, bare: true),
+        (ramp: "~-dim", glow: 0.5, bare: true),
+        (ramp: "~-glow", glow: 1, bare: true, sheds: Some("~-motes")),
+    ],
+    bones: [
+        (name: "turns", at: (0, 0, 0.02)),
+        (name: "back", at: (0, 0, 0.02)),
+        (name: "r0", at: (0, 0, 0)), (name: "r1", at: (0, 0, 0), turn: (0, 0, 60)), (name: "r2", at: (0, 0, 0), turn: (0, 0, 120)),
+        (name: "r3", at: (0, 0, 0), turn: (0, 0, 180)), (name: "r4", at: (0, 0, 0), turn: (0, 0, 240)), (name: "r5", at: (0, 0, 0), turn: (0, 0, 300)),
+    ],
+    parts: [
+        (skin: 0, shape: Ring(r: 1.38, tube: 0.022), at: (0, 0, 0.01)),
+        (skin: 1, shape: Ring(r: 0.92, tube: 0.02), at: (0, 0, 0.01)),
+        (bone: "turns", skin: 1, shape: Box((0.78, 0.018, 0.01), 0), at: (0, 0.45, 0)),
+        (bone: "turns", skin: 1, shape: Box((0.78, 0.018, 0.01), 0), at: (0.39, -0.225, 0), turn: (0, 0, 60)),
+        (bone: "turns", skin: 1, shape: Box((0.78, 0.018, 0.01), 0), at: (-0.39, -0.225, 0), turn: (0, 0, 120)),
+        (bone: "back", skin: 0, shape: Box((0.78, 0.018, 0.01), 0), at: (0, -0.45, 0)),
+        (bone: "back", skin: 0, shape: Box((0.78, 0.018, 0.01), 0), at: (0.39, 0.225, 0), turn: (0, 0, 120)),
+        (bone: "back", skin: 0, shape: Box((0.78, 0.018, 0.01), 0), at: (-0.39, 0.225, 0), turn: (0, 0, 60)),
+        (skin: 2, shape: Egg((1.3, 1.2, 0.01)), at: (0, 0, 0.02)),
+    ],
+    runes: [
+        (of: "~", sign: 10, bone: "r0", skin: 0, at: (0, 1.15, 0.03), turn: (-90, 0, 0), size: 0.13),
+        (of: "~", sign: 11, bone: "r1", skin: 0, at: (0, 1.15, 0.03), turn: (-90, 0, 0), size: 0.13),
+        (of: "~", sign: 12, bone: "r2", skin: 0, at: (0, 1.15, 0.03), turn: (-90, 0, 0), size: 0.13),
+        (of: "~", sign: 13, bone: "r3", skin: 0, at: (0, 1.15, 0.03), turn: (-90, 0, 0), size: 0.13),
+        (of: "~", sign: 14, bone: "r4", skin: 0, at: (0, 1.15, 0.03), turn: (-90, 0, 0), size: 0.13),
+        (of: "~", sign: 15, bone: "r5", skin: 0, at: (0, 1.15, 0.03), turn: (-90, 0, 0), size: 0.13),
+    ],
+    clips: {"idle": (seconds: 6, frames: 12, tracks: [
+        // A third of a turn, and it looks as before.
+        (bone: "turns", of: Turn, keys: [(0, (0, 0, 0)), (0.25, (0, 0, 30)), (0.5, (0, 0, 60)), (0.75, (0, 0, 90)), (0.999, (0, 0, 120))]),
+        (bone: "back", of: Turn, keys: [(0, (0, 0, 0)), (0.25, (0, 0, -30)), (0.5, (0, 0, -60)), (0.75, (0, 0, -90)), (0.999, (0, 0, -120))]),
+    ])},
+    views: 1,
+)

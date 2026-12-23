@@ -1,0 +1,1 @@
+(of: ["frost", "ice", "snow", "rime", "icicle"], words: ["frost", "magic"], light: (color: 0x90d0ff, reach: 2, height: 0.4, power: 0.6))

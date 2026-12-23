@@ -1,0 +1,7 @@
+(
+    name: "Shelf fungus",
+    about: "Three crumbs lie on the second one from below.",
+    tags: ["mushroom", "cave", "plant", "glow"],
+    models: [("shelf-fungus", 1)],
+    stands: Wall,
+)

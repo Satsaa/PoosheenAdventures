@@ -1,0 +1,1 @@
+(slot: "stopper", sketch: (parts: [(skin: "cork", shape: Drum(r: 0.052, half: 0.045, round: 0.015), at: (0, 0, 0.03))]))

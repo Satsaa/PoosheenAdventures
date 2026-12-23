@@ -1,0 +1,1 @@
+(plays: ["metal"], fit: (only: ["venom"], weight: 60), skin: (ramp: "turtle", shine: 0.7, polish: 0.4, grain: Hammered(0.08)))

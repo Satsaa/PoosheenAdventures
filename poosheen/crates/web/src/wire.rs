@@ -14,8 +14,8 @@ pub enum Job {
     Things(u32),
     Ground(u32, Point),
     Bake(u32),
-    /// A clip by its number, as `pa_view::Clip::ALL` counts them.
-    Actor(Placed, u8),
+    /// With the name of a clip, as `pa_view::Clip::named` knows it.
+    Actor(Placed, String),
     Turn(u32, Vec<(Point, Tile)>, Vec<u32>),
 }
 
@@ -111,7 +111,7 @@ impl Made {
                         t.shine,
                         t.polish,
                         t.glow,
-                        t.spare,
+                        t.deep,
                     ]);
                 }
             }
@@ -149,7 +149,7 @@ impl Made {
                 shine: t[8],
                 polish: t[9],
                 glow: t[10],
-                spare: t[11],
+                deep: t[11],
             });
             frames.push(Bitmap {
                 w,
@@ -186,7 +186,7 @@ mod tests {
             Job::Things(4),
             Job::Ground(1, Point::new(-2, 5)),
             Job::Bake(u32::MAX),
-            Job::Actor(who, 2),
+            Job::Actor(who, "walk@phase-2".into()),
             Job::Turn(0, vec![(Point::new(1, 2), Tile::default())], vec![5]),
         ] {
             assert_eq!(Job::read(&job.write()), Some(job));
@@ -201,7 +201,7 @@ mod tests {
             shine: 8,
             polish: 9,
             glow: 10,
-            spare: 11,
+            deep: 11,
         };
         for strip in [None, Some((2.5, vec![b.clone(), Bitmap::default(), b]))] {
             let made = Made {

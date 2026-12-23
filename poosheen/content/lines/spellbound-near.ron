@@ -1,0 +1,13 @@
+(
+    about: "People who live beside something they do not understand, and have got used to it.",
+    who: (any: ["grown", "old"], never: ["monke", "odd-knoblin", "ghostly-folk"]),
+    weight: 0.7,
+    find: [Place("spot", (any: ["spellbound"], never: ["in-town"], near: "me"))],
+    says: [
+        "The lights out at {spot}? They were there before the village. We say good evening to them. It costs nothing.",
+        "Follow the signs in the grass and you get to {spot}. Follow them back and you do not get back. You get to {spot} again.",
+        "I dug up one of those glowing stones once, for the garden. In the morning the garden was at {spot}.",
+        "The milk is always fresh near {spot}. It is never quite milk, mind you.",
+    ],
+    plain: ["{spot} lies {spot.way}. There is magic in the ground there."],
+)

@@ -1,0 +1,43 @@
+// Something burst here, and has not got further than this. The pieces tremble where they are.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "~-stone", grain: Some(Rock(0.2))),
+        (ramp: "~-glow", glow: 0.9),
+        (ramp: "~-dim", glow: 0.55),
+        (ramp: "~-leaf", grain: Some(Leaves(0.1))),
+        (ramp: "brass", shine: 0.9, polish: 0.5),
+        // Light that climbs through the writing.
+        (ramp: "~-glow", glow: 0.85, flow: Some((ramps: ["~-glow", "~-glow", "~-dim", "~-dim"], band: 0.22))),
+        (ramp: "~-glow", glow: 1, bare: true, sheds: Some("~-motes")),
+    ],
+    bones: [
+        (name: "mid", at: (0, 0, 0.62)),
+        (name: "p0", at: (0.42, 0.05, 0.9), turn: (0, 30, 0)), (name: "p1", at: (-0.4, 0.08, 0.98), turn: (0, -40, 0)),
+        (name: "p2", at: (0.1, 0.1, 1.22), turn: (0, 10, 0)), (name: "p3", at: (-0.56, 0.1, 0.5), turn: (0, 80, 0)),
+        (name: "p4", at: (0.58, 0.12, 0.42), turn: (0, 100, 0)), (name: "p5", at: (0.26, 0.24, 0.24), turn: (0, 140, 0)),
+        (name: "p6", at: (-0.24, 0.26, 0.2), turn: (0, 200, 0)),
+    ],
+    parts: [
+        (bone: "mid", skin: 1, shape: Ball(0.07)),
+        (bone: "mid", skin: 2, shape: Ring(r: 0.3, tube: 0.018), turn: (64, 0, 0)),
+        (bone: "mid", skin: 2, shape: Ring(r: 0.5, tube: 0.016), turn: (64, 14, 0)),
+        (bone: "p0", skin: 0, shape: Box((0.12, 0.07, 0.09), 0.02)), (bone: "p0", skin: 1, shape: Limb(to: (-0.16, 0, -0.02), from_r: 0.02, to_r: 0.006), at: (-0.12, 0.02, 0)),
+        (bone: "p1", skin: 0, shape: Box((0.1, 0.08, 0.12), 0.02)), (bone: "p1", skin: 1, shape: Limb(to: (0.15, 0, -0.02), from_r: 0.02, to_r: 0.006), at: (0.1, 0.02, 0)),
+        (bone: "p2", skin: 0, shape: Box((0.09, 0.06, 0.07), 0.02)),
+        (bone: "p3", skin: 0, shape: Box((0.08, 0.06, 0.1), 0.02)),
+        (bone: "p4", skin: 0, shape: Box((0.07, 0.06, 0.08), 0.02)),
+        (bone: "p5", skin: 0, shape: Box((0.08, 0.06, 0.06), 0.02)),
+        (bone: "p6", skin: 0, shape: Box((0.06, 0.05, 0.07), 0.02)),
+        (skin: 6, shape: Ball(0.5), at: (0, 0.1, 0.65)),
+    ],
+    runes: [(of: "~", sign: 18, bone: "p1", skin: 5, at: (0, 0.06, 0), size: 0.06, carved: 0.2)],
+    clips: {"idle": (seconds: 2, frames: 8, tracks: [
+        (bone: "mid", of: Swell, waves: [(amount: (0.2, 0.2, 0.2))]),
+        (bone: "p0", of: Move, waves: [(amount: (0.03, 0, 0.02), turns: 2)]), (bone: "p1", of: Move, waves: [(amount: (-0.03, 0, 0.02), turns: 2, phase: 0.2)]),
+        (bone: "p2", of: Move, waves: [(amount: (0, 0, 0.035), turns: 2, phase: 0.4)]), (bone: "p3", of: Move, waves: [(amount: (-0.03, 0, 0), turns: 2, phase: 0.6)]),
+        (bone: "p4", of: Move, waves: [(amount: (0.03, 0, 0), turns: 2, phase: 0.7)]), (bone: "p5", of: Move, waves: [(amount: (0.02, 0, -0.02), turns: 2, phase: 0.1)]),
+        (bone: "p6", of: Move, waves: [(amount: (-0.02, 0, -0.02), turns: 2, phase: 0.5)]),
+    ])},
+    views: 1,
+)

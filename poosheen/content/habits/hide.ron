@@ -1,0 +1,5 @@
+(
+    about: "Nobody home.",
+    fit: (weight: 2, needs: ["shelled"]),
+    beats: [(all: Go(part: 0.6)), (all: Do(clips: ["hide"], lasts: (2, 6))), (all: Go())],
+)

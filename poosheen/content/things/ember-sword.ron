@@ -1,0 +1,1 @@
+(name: "Ember sword", about: "It was in the fire so long that it stayed.", tags: ["weapon", "treasure"], item: (make: (looks: 2)))

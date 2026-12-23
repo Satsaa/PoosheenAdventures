@@ -1,0 +1,49 @@
+(
+    name: "Storm",
+    about: "A thunderstorm was caught here once, and is still trying the walls.",
+    colors: (glow: 0x62e6ff, stone: 0x59637e, leaf: 0x4a6a78),
+    script: (pen: Slanted, grid: (2, 5), strokes: (3, 4), stem: 0.1, nib: 0.17),
+    veil: (veins: 1, wide: 1.8, rings: 0.7, beats: 0.9, creeps: 0.6),
+    often: 0.08,
+    at: [("high", 2.5), ("shore", 1.6), ("hills", 1.4), ("trees", 0.6)],
+    hums: ("A crackle, and long after it a roll that never arrives.", "The air ticks. One's hair stands up to listen."),
+    words: {
+        "called": "thundering",
+        "opens": Can("strike"),
+        "bars": "It wants to be hit, hard, and then it will talk.",
+        "token": "Bottled thunder",
+        "lore": "Whoever cut this was in a hurry, and was right to be.",
+        // Lightning that stands still.
+        "core": [
+            (bone: "core", skin: 1, shape: Limb(to: (-0.13, 0, -0.2), from_r: 0.055, to_r: 0.04), at: (0.08, 0, 0.26)),
+            (bone: "core", skin: 1, shape: Limb(to: (0.17, 0, 0.02), from_r: 0.04, to_r: 0.04), at: (-0.05, 0, 0.06)),
+            (bone: "core", skin: 1, shape: Limb(to: (-0.14, 0, -0.32), from_r: 0.045, to_r: 0.008), at: (0.12, 0, 0.08)),
+        ],
+        "menhir": [
+            (skin: 0, shape: Cone(base: 0.27, tip: 0.05, height: 1.3), at: (0, 0, 0)),
+            (skin: 0, shape: Cone(base: 0.15, tip: 0.02, height: 0.66), at: (0.22, 0.03, 0), turn: (0, 10, 0)),
+            (skin: 4, shape: Limb(to: (0.02, 0, 0.3), from_r: 0.02, to_r: 0.012), at: (0, 0, 1.24)),
+        ],
+        "bloom": [
+            (bone: "head", skin: 1, shape: Blade(half: 0.03, length: 0.17, thick: 0.02, bend: 0.0)),
+            (bone: "head", skin: 1, shape: Blade(half: 0.026, length: 0.14, thick: 0.02, bend: 0.0), turn: (0, 52, 0), mirror: true),
+        ],
+        // Split by what it was hit with, and combed by the wind since.
+        "crown": [
+            (bone: "crown", skin: 0, shape: Limb(to: (-0.3, 0, 0.62), from_r: 0.09, to_r: 0.015)),
+            (bone: "crown", skin: 0, shape: Limb(to: (0.24, 0, 0.36), from_r: 0.09, to_r: 0.05), join: Soft(0.04)),
+            (bone: "crown", skin: 3, shape: Egg((0.44, 0.34, 0.2)), at: (0.46, 0, 0.42), turn: (0, -14, 0)),
+            (bone: "crown", skin: 3, shape: Egg((0.32, 0.26, 0.15)), at: (0.72, 0, 0.62), turn: (0, -18, 0), join: Soft(0.05)),
+            (bone: "crown", skin: 1, shape: Limb(to: (-0.2, 0, 0.42), from_r: 0.022, to_r: 0.008), at: (-0.02, 0.07, 0.04)),
+        ],
+        "shape": Streak(2), "moves": (0.5, 0, 1.4), "strays": (0.3, 2.5), "blinks": 1.7,
+        "gust": (3, 0.6, -5), "gust-shape": Streak(4), "gust-many": 0.5,
+        "storm": "Storm without a cloud", "the-storm": "the storm without a cloud",
+        "storm-about": "There is thunder, wind and lightning, and above it all the stars.",
+        "storm-sign": "All spoons in the drawer point the same way.",
+        "storm-starts": (15, 22),
+        "storm-says": ["That was close. That was closer. That was my chimney."],
+        "storm-after": ["The lightning went in at my window, looked round, and left. I felt judged."],
+        "scar": 1.8, "circle": 1.3, "garden": 0.4, "ring": 0.1, "well": 0.4,
+    },
+)

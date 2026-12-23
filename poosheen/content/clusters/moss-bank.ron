@@ -1,0 +1,12 @@
+(
+    name: "Moss",
+    about: "Soft enough to be suspicious.",
+    only: ["plant", "wooded", "rock"],
+    at: [(at: "ice", weight: 0), (at: "hot", weight: 0), (at: "sand", weight: 0.1)],
+    weight: 0.7,
+    by: [(Edge, 2), (Open, 1)],
+    bed: (of: Is("grass"), wide: (3, 6), deep: (2, 4)),
+    things: [
+        (what: Things([("mushroom", 2), ("tall-grass", 1), ("thorn-bush", 0.5)]), many: (1, 3), far: (0, 2)),
+    ],
+)

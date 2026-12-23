@@ -748,7 +748,7 @@ const restsLine = () => {
   return tops.length ? [el("p", {}, el("span", { textContent: "● ", style: `color:${RESTS}` }), `${many(tops.length, "place")} cannot be reached without it.`)] : [say("Everything else can be reached without it.", true)];
 };
 const goTo = (at) => at && button("Show it in the world", "M12 21c-4-5-6-8-6-11a6 6 0 0 1 12 0c0 3-2 6-6 11zM12 10h.01", () => {
-  act("see", `${at.area} ${at.x} ${at.y}`);
+  act("goto", `${at.area},${at.x},${at.y}`);
   shut();
 });
 

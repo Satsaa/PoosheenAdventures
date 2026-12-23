@@ -1,0 +1,9 @@
+(
+    name: "$Called scar",
+    about: "A spell went in here. Nobody has seen it come out.",
+    tags: ["~", "spellbound"],
+    models: [("~-scar", 1)],
+    size: (2, 1),
+    light: (color: $glow, reach: 2, height: 0.2, power: 0.6),
+    aura: (of: "~", reach: 3.5, power: 0.6),
+)

@@ -1,0 +1,1 @@
+(steps: $stone.steps, ink: $stone.ink)

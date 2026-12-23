@@ -1,0 +1,41 @@
+// Puffballs. The soft sound is them, and not a step behind you.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "mushroom"),
+        (ramp: "soot"),
+    ],
+    bones: [
+        (name: "b0", at: (-0.2, -0.1, 0)),
+        (name: "b1", at: (0.12, -0.14, 0)),
+        (name: "b2", at: (0.28, 0.08, 0)),
+        (name: "b3", at: (-0.02, 0.14, 0)),
+        (name: "b4", at: (-0.32, 0.18, 0)),
+        (name: "b5", at: (0.12, 0.28, 0)),
+    ],
+    parts: [
+        (bone: "b0", skin: 0, shape: Egg((0.17, 0.162, 0.153)), at: (0, 0, 0.128)),
+        (bone: "b0", skin: 1, shape: Egg((0.043, 0.043, 0.017)), at: (0, 0.01, 0.275)),
+        (bone: "b1", skin: 0, shape: Egg((0.13, 0.123, 0.117)), at: (0, 0, 0.098)),
+        (bone: "b1", skin: 1, shape: Egg((0.033, 0.033, 0.013)), at: (0, 0.01, 0.211)),
+        (bone: "b2", skin: 0, shape: Egg((0.15, 0.142, 0.135)), at: (0, 0, 0.112)),
+        (bone: "b2", skin: 1, shape: Egg((0.037, 0.037, 0.015)), at: (0, 0.01, 0.243)),
+        (bone: "b3", skin: 0, shape: Egg((0.11, 0.104, 0.099)), at: (0, 0, 0.083)),
+        (bone: "b3", skin: 1, shape: Egg((0.028, 0.028, 0.011)), at: (0, 0.01, 0.178)),
+        (bone: "b4", skin: 0, shape: Egg((0.09, 0.085, 0.081)), at: (0, 0, 0.068)),
+        (bone: "b4", skin: 1, shape: Egg((0.022, 0.022, 0.009)), at: (0, 0.01, 0.146)),
+        (bone: "b5", skin: 0, shape: Egg((0.07, 0.067, 0.063)), at: (0, 0, 0.053)),
+        (bone: "b5", skin: 1, shape: Egg((0.018, 0.018, 0.007)), at: (0, 0.01, 0.113)),
+    ],
+    clips: {
+        "idle": (seconds: 2.6, frames: 8, tracks: [
+            (bone: "b0", of: Swell, waves: [(amount: (0.09, 0.09, -0.09))]),
+            (bone: "b1", of: Swell, waves: [(amount: (0.09, 0.09, -0.09), phase: 0.17)]),
+            (bone: "b2", of: Swell, waves: [(amount: (0.09, 0.09, -0.09), phase: 0.34)]),
+            (bone: "b3", of: Swell, waves: [(amount: (0.09, 0.09, -0.09), phase: 0.51)]),
+            (bone: "b4", of: Swell, waves: [(amount: (0.09, 0.09, -0.09), phase: 0.68)]),
+            (bone: "b5", of: Swell, waves: [(amount: (0.09, 0.09, -0.09), phase: 0.85)]),
+        ]),
+    },
+    views: 1,
+)

@@ -1,6 +1,6 @@
 //! The kinds of entries that several parts of the program share.
 
-use crate::{Kind, Model, Ref, Tag, Wanted};
+use crate::{Kind, Make, Model, Ref, Tag, Wanted};
 use serde::Deserialize;
 
 /// Something the player can do: cut, lift, float, light the dark. Items grant them, obstacles need them.
@@ -801,6 +801,10 @@ pub struct Thing {
     /// How it looks, or several to pick from by weight. Creatures grown by the builder have none.
     #[serde(default)]
     pub models: Vec<(Ref<Model>, f32)>,
+    /// How it looks on a wall that looks any way but south, where one sees it from above or from behind. Its front is
+    /// where one comes out.
+    #[serde(default)]
+    pub aside: Option<Ref<Model>>,
     /// What it sends out, tile by tile: the model of a beam. On every tile it crosses it links to where it
     /// comes from and where it goes on, so that a mirror bends it. Drawn after what stands on the tile.
     #[serde(default)]
@@ -830,6 +834,9 @@ pub struct Thing {
     pub company: Vec<Company>,
     #[serde(default)]
     pub light: Option<Light>,
+    /// Magic that comes from it.
+    #[serde(default)]
+    pub aura: Option<crate::Aura>,
     #[serde(default)]
     pub item: Option<Item>,
     #[serde(default)]
@@ -837,6 +844,9 @@ pub struct Thing {
     /// Can contain an item.
     #[serde(default)]
     pub holds: bool,
+    /// Items that lie on it to be seen. Its model has the bones they lie on.
+    #[serde(default)]
+    pub shows: Vec<Shows>,
     #[serde(default)]
     pub mechanism: Option<Mechanism>,
     #[serde(default)]
@@ -849,11 +859,29 @@ impl Kind for Thing {
     const FOLDER: &'static str = "things";
 }
 
+/// A place for an item on a stand, a rack, a table.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Shows {
+    pub bone: String,
+    /// Items with one of these tags, as likely as each other.
+    pub any: Vec<Wanted>,
+    /// How often something is there.
+    #[serde(default = "one")]
+    pub chance: f32,
+    /// How big it is there, as a factor.
+    #[serde(default = "one")]
+    pub size: f32,
+    /// Stands as it is made rather than as it lies on the ground: a sword in a rack.
+    #[serde(default)]
+    pub upright: bool,
+}
+
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Stands {
     #[default]
     Floor,
-    /// Set into a wall that faces south.
+    /// Set into a wall. One that has no look `aside` only into walls that face south.
     Wall,
     Liquid,
     /// Reaches from one side of a gap to the other, as long as it needs to be.
@@ -946,6 +974,10 @@ pub struct Item {
     pub worn: Option<String>,
     #[serde(default)]
     pub uses: Uses,
+    /// How it is made, for one without a model. It may say nothing: then its words decide. With models and this as
+    /// well it has both.
+    #[serde(default)]
+    pub make: Option<Make>,
 }
 
 /// What becomes of an item that is used.

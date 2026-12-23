@@ -1,0 +1,8 @@
+(
+    name: "$Called rock",
+    about: "It has been told that it need not lie down.",
+    tags: ["stone", "~", "spellbound"],
+    models: [("~-floater", 3), ("~-floater-pile", 2)],
+    solid: true,
+    light: (color: $glow, reach: 1.6, height: 0.5, power: 0.45),
+)

@@ -1,0 +1,1 @@
+(name: "Golden chalice", about: "Never quite empty, and never quite clean.", tags: ["antique", "treasure"], item: (make: (looks: 3)))

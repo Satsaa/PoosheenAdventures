@@ -1,0 +1,42 @@
+// A tree that has drunk of it. Lights hang in it like fruit.
+(
+    front: 0.6,
+    skins: [
+        (ramp: "dry-bark", grain: Some(Wood(0.06))),
+        (ramp: "~-glow", glow: 0.9),
+        (ramp: "~-dim", glow: 0.5),
+        (ramp: "~-leaf", grain: Some(Leaves(0.15))),
+        (ramp: "brass", shine: 0.9, polish: 0.5),
+        (ramp: "~-glow", glow: 0.85, flow: Some((ramps: ["~-glow", "~-dim", "~-dim"], band: 0.25))),
+        (ramp: "~-glow", glow: 1, bare: true, sheds: Some("~-motes")),
+    ],
+    bones: [
+        (name: "crown", at: (0.04, 0, 1.15)),
+        (name: "d0", parent: Some("crown"), at: (-0.55, 0.32, 0)), (name: "d1", parent: Some("crown"), at: (-0.14, 0.42, 0.1)),
+        (name: "d2", parent: Some("crown"), at: (0.3, 0.4, 0.02)), (name: "d3", parent: Some("crown"), at: (0.68, 0.24, 0.08)),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (-0.08, 0, 0.55), from_r: 0.19, to_r: 0.13), at: (0, 0, 0.08)),
+        (skin: 0, shape: Limb(to: (0.12, 0, 0.6), from_r: 0.13, to_r: 0.09), at: (-0.08, 0, 0.6), join: Soft(0.05)),
+        (skin: 0, shape: Limb(to: (0.2, 0.13, -0.06), from_r: 0.1, to_r: 0.03), at: (0.08, 0.06, 0.1), mirror: true, join: Soft(0.07)),
+        (skin: 0, shape: Limb(to: (0.42, 0.04, 0.34), from_r: 0.08, to_r: 0.04), at: (-0.02, 0, 0.8), join: Soft(0.05)),
+        (skin: 0, shape: Limb(to: (-0.4, 0.04, 0.34), from_r: 0.08, to_r: 0.04), at: (-0.04, 0, 0.78), join: Soft(0.05)),
+        ..$crown,
+        (bone: "d0", skin: 2, shape: Limb(to: (0, 0, -0.22), from_r: 0.01, to_r: 0.01)),
+        (bone: "d0", skin: 1, shape: Egg((0.055, 0.055, 0.075)), at: (0, 0, -0.26)),
+        (bone: "d1", skin: 2, shape: Limb(to: (0, 0, -0.34), from_r: 0.01, to_r: 0.01)),
+        (bone: "d1", skin: 1, shape: Egg((0.045, 0.045, 0.06)), at: (0, 0, -0.38)),
+        (bone: "d2", skin: 2, shape: Limb(to: (0, 0, -0.18), from_r: 0.01, to_r: 0.01)),
+        (bone: "d2", skin: 1, shape: Egg((0.055, 0.055, 0.075)), at: (0, 0, -0.22)),
+        (bone: "d3", skin: 2, shape: Limb(to: (0, 0, -0.3), from_r: 0.01, to_r: 0.01)),
+        (bone: "d3", skin: 1, shape: Egg((0.045, 0.045, 0.06)), at: (0, 0, -0.34)),
+        (skin: 6, shape: Ball(0.5), at: (0, 0.2, 1.0)),
+    ],
+    runes: [(of: "~", sign: 16, skin: 5, at: (-0.06, 0.1, 0.5), size: 0.085, carved: 0.3)],
+    clips: {"idle": (seconds: 3.6, frames: 8, tracks: [
+        (bone: "crown", of: Turn, waves: [(amount: (0, 1.6, 0))]),
+        (bone: "d0", of: Turn, waves: [(amount: (0, 9, 0))]), (bone: "d1", of: Turn, waves: [(amount: (0, 9, 0), phase: 0.2)]),
+        (bone: "d2", of: Turn, waves: [(amount: (0, 9, 0), phase: 0.45)]), (bone: "d3", of: Turn, waves: [(amount: (0, 9, 0), phase: 0.7)]),
+    ])},
+    views: 1,
+)

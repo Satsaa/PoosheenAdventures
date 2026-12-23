@@ -1,0 +1,13 @@
+(
+    name: "Bank of mushrooms",
+    about: "They stand on each other's feet.",
+    only: ["plant", "mushrooms", "wooded"],
+    at: [(at: "mushrooms", weight: 5), (at: "ice", weight: 0), (at: "hot", weight: 0)],
+    weight: 1,
+    by: [(Edge, 1)],
+    things: [
+        (what: Things([("glow-caps", 3), ("mushroom", 3)]), many: (3, 6), far: (0, 1)),
+        (what: Things([("glow-mushroom", 2), ("great-mushroom", 1)]), many: (0, 1), far: (0, 1)),
+        (what: Things([("glow-caps", 2), ("puffballs", 1), ("mushroom", 1)]), many: (2, 6), far: (1, 3)),
+    ],
+)

@@ -1,0 +1,5 @@
+(slot: "sheet", sketch: (parts: [
+    (skin: "paper", shape: Drum(r: 0.075, half: 0.22, round: 0.01), at: (0, 0, 0.16), turn: (0, 64, 0)),
+    (skin: "wax", shape: Drum(r: 0.085, half: 0.03, round: 0.01), at: (0, 0, 0.16), turn: (0, 64, 0)),
+    (skin: "wax", shape: Egg((0.05, 0.03, 0.05)), at: (0, 0.08, 0.16)),
+]))

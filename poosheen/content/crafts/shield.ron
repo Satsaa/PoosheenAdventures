@@ -1,0 +1,15 @@
+(
+    fit: (only: ["shield", "buckler"]),
+    words: ["arms"],
+    front: 0.7,
+    size: (1.0, 1.12),
+    lies: (-14, 0, 0),
+    hold: (at: (0, -0.05, 0.3), turn: (0, 0, 0), size: 0.7),
+    glint: (-0.12, 0.12, 0.48),
+    sketch: (
+        sockets: [
+            (name: "board", at: (0, 0, 0.32), takes: ["board"]),
+            (name: "aura", at: (0, 0.08, 0.32), takes: ["aura"], chance: "magic", dims: (0.26, 0.05, 0.26)),
+        ],
+    ),
+)

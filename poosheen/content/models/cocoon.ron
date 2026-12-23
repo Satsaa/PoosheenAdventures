@@ -1,0 +1,33 @@
+// Something wrapped up for later. A foot sticks out.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "ash-white", grain: Some(Weave(0.05))),
+        (ramp: "ghost", bare: true),
+        (ramp: "bark"),
+    ],
+    bones: [
+        (name: "h", at: (0, 0, 1)),
+    ],
+    parts: [
+        (skin: 1, shape: Limb(to: (0, 0, 0.5), from_r: 0.012, to_r: 0.012), at: (0, -0.02, 1)),
+        (bone: "h", skin: 0, shape: Egg((0.2, 0.18, 0.42)), at: (0, 0, -0.42)),
+        (bone: "h", skin: 0, shape: Egg((0.13, 0.12, 0.16)), at: (0, 0, -0.02), join: Soft(0.06)),
+        (bone: "h", skin: 1, shape: Ring(r: 0.16, tube: 0.012), at: (0, 0, -0.72), turn: (12, 8, 0)),
+        (bone: "h", skin: 1, shape: Ring(r: 0.176, tube: 0.012), at: (0, 0, -0.59), turn: (-12, 8, 0)),
+        (bone: "h", skin: 1, shape: Ring(r: 0.192, tube: 0.012), at: (0, 0, -0.46), turn: (12, 8, 0)),
+        (bone: "h", skin: 1, shape: Ring(r: 0.192, tube: 0.012), at: (0, 0, -0.33), turn: (-12, 8, 0)),
+        (bone: "h", skin: 1, shape: Ring(r: 0.176, tube: 0.012), at: (0, 0, -0.2), turn: (12, 8, 0)),
+        (bone: "h", skin: 1, shape: Ring(r: 0.16, tube: 0.012), at: (0, 0, -0.07), turn: (-12, 8, 0)),
+        (bone: "h", skin: 2, shape: Limb(to: (0.07, 0.03, -0.1), from_r: 0.035, to_r: 0.025), at: (0.1, 0.13, -0.6)),
+        (skin: 1, shape: Limb(to: (-0.3, 0.1, -0.9), from_r: 0.012, to_r: 0.01), at: (0, -0.02, 0.9)),
+        (skin: 1, shape: Limb(to: (0.3, 0.12, -0.9), from_r: 0.012, to_r: 0.01), at: (0, -0.02, 0.9)),
+    ],
+    clips: {
+        "idle": (seconds: 3.2, frames: 14, tracks: [
+            (bone: "h", of: Turn, waves: [(amount: (0, 5, 0))]),
+            (bone: "h", of: Turn, keys: [(0.7, (0, 0, 0)), (0.74, (6, 0, 0)), (0.78, (-6, 0, 0)), (0.82, (0, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)

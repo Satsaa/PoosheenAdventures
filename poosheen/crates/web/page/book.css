@@ -1,0 +1,80 @@
+#book { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); border: 0; background: #14111f; color: var(--text); overflow: hidden; }
+#book[open] { display: grid; grid-template: auto auto 1fr / 100%; }
+#book::backdrop { background: #0009; }
+#book .icon { min-width: 44px; height: 44px; }
+#book .top { display: flex; align-items: center; gap: 4px; padding: 6px; }
+#book .top input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; background: #ffffff10; appearance: none; }
+#book input::placeholder { color: var(--quiet); }
+#book nav { grid-area: 2 / 1; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; padding: 0 6px 6px; border-bottom: 1px solid var(--line); }
+#book nav::-webkit-scrollbar, #book .clips::-webkit-scrollbar { display: none; }
+#book nav button { flex: none; display: flex; align-items: center; gap: 7px; height: 40px; padding: 0 10px; }
+#book nav svg, #book .go svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#book nav button[aria-pressed="true"] { background: #ffffff14; }
+#book nav hr { flex: none; width: 1px; margin: 8px 4px; border: 0; background: var(--line); }
+#book small { color: var(--quiet); font-size: 12px; font-weight: 400; }
+
+#book .rows { grid-area: 3 / 1; overflow-y: auto; overscroll-behavior: contain; outline: none; }
+#book .rows > div { position: relative; overflow: hidden; }
+#book .rows [role="option"] { position: absolute; inset: 0 0 auto; height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 14px 0 10px; cursor: pointer; }
+#book .rows i { flex: none; width: 48px; height: 48px; display: flex; align-items: safe end; justify-content: center; overflow: hidden; border-radius: 8px; background: #2a2540; }
+#book .rows span { flex: 1; min-width: 0; display: grid; }
+#book .rows b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#book .rows > div > div > small { font-variant-numeric: tabular-nums; }
+#book .rows [aria-selected="true"] { background: #ffffff14; }
+#book .rows [aria-selected="true"] b { color: var(--on); }
+#book .rows:focus-visible .active, #book .top:focus-within ~ .rows .active { box-shadow: inset 0 0 0 2px #ffc86080; }
+@media (hover: hover) { #book .rows [role="option"]:hover { background: #ffffff0c; } }
+#book .none { grid-area: 3 / 1; margin: 24px; color: var(--quiet); }
+#book.busy .top::after { content: ""; position: absolute; top: 0; left: 0; width: 30%; height: 2px; background: var(--on); animation: along 1.2s ease-in-out infinite alternate; }
+@keyframes along { to { left: 70%; } }
+
+#book canvas { transition: none; flex: none; display: block; position: static; height: auto; opacity: 1; image-rendering: pixelated; touch-action: auto; }
+#book article { display: none; grid-area: 2 / 1 / 4 / 1; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 24px; outline: none; background: #14111f; overflow-wrap: anywhere; }
+#book.reading article { display: block; }
+#book.reading :is(nav, .rows, .none) { visibility: hidden; }
+#book .stage { height: min(300px, 42dvh); margin: 0 -10px; display: grid; place-items: center; overflow: hidden; background: #2a2540; border-radius: 12px; }
+#book .stage canvas { opacity: 0; }
+#book .stage.there canvas { opacity: 1; }
+#book .looks { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin: 4px -10px 0; }
+#book .looks:empty { display: none; }
+#book .looks div { display: flex; align-items: center; max-width: 100%; }
+#book .looks span { color: var(--quiet); font-variant-numeric: tabular-nums; }
+#book .clips { overflow-x: auto; scrollbar-width: none; }
+#book .clips button { flex: none; height: 40px; padding: 0 10px; }
+#book h2 { margin: 14px 0 0; font-size: 20px; font-weight: 600; }
+#book h2 small { margin-left: 10px; color: var(--on); font-size: 14px; }
+#book article > p { margin: 4px 0 0; max-width: 65ch; }
+#book article > p:empty, #book dl:empty, #book ul:empty, #book .go:empty { display: none; }
+#book .go { display: flex; align-items: center; gap: 12px; margin-top: 10px; color: var(--quiet); }
+#book .go button { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; background: #ffffff14; color: var(--text); }
+#book dl { margin: 14px 0 0; display: grid; gap: 6px; }
+#book dl div { display: grid; grid-template-columns: 116px 1fr; gap: 10px; }
+#book dt { color: var(--quiet); }
+#book dd { margin: 0; }
+#book .link { padding: 0; border-radius: 3px; text-align: left; text-decoration: underline; text-decoration-color: #ffffff40; text-underline-offset: 3px; }
+#book .tag { color: #b9b2d6; }
+#book .color { display: inline-block; width: 14px; height: 14px; margin-right: 2px; border-radius: 3px; vertical-align: -2px; }
+#book ul { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 6px; font-style: italic; max-width: 65ch; }
+#book h3 { margin: 18px 0 6px; font-size: 14px; font-weight: 600; }
+#book h3 small { margin-left: 8px; }
+#book .links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; }
+#book .links .link { padding: 6px 10px; background: #ffffff0f; border-radius: 8px; text-decoration: none; }
+@media (hover: hover) { #book .links .link:hover { background: #ffffff20; } #book .link:hover { text-decoration-color: currentColor; } }
+
+@media (min-width: 800px) {
+  #book { inset: 12px; width: auto; height: auto; padding: 0; border-radius: 14px; }
+  #book[open] { grid-template: auto 1fr / 190px 300px 1fr; }
+  #book .top { grid-column: 1 / -1; border-bottom: 1px solid var(--line); }
+  #book .top input { max-width: 480px; }
+  #book .top .icon:last-child { margin-left: auto; }
+  #book nav, #book.reading nav { visibility: visible; flex-direction: column; overflow: hidden auto; scrollbar-width: thin; padding: 6px; border-bottom: 0; border-right: 1px solid var(--line); }
+  #book.reading :is(nav, .rows, .none) { visibility: visible; }
+  #book nav button { height: 34px; }
+  #book nav small { margin-left: auto; }
+  #book nav hr { width: auto; height: 1px; margin: 6px 4px; }
+  #book .rows, #book .none { grid-area: 2 / 2; }
+  #book .rows { border-right: 1px solid var(--line); scrollbar-width: thin; }
+  #book article, #book.reading article { display: block; grid-area: 2 / 3; padding: 16px 28px 32px; }
+  #book .stage, #book .looks { margin-left: 0; margin-right: 0; }
+  #book .stage { height: min(380px, 48dvh); }
+}

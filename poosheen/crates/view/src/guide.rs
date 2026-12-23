@@ -1,7 +1,7 @@
 //! What is known of a world beside its map: where to go, and how the parts of its puzzles belong together.
 
 use crate::inspect::Nets;
-use content::{Content, Effect, Role};
+use content::{Content, Effect, Kind, Ref, Role};
 use core_::{Point, wire, wire::Wire};
 use std::collections::BTreeMap;
 use world::Made;
@@ -56,6 +56,19 @@ pub struct Mark {
     pub at: (u32, Point),
     /// Where its way in is, for what lies below.
     pub door: Option<(u32, Point)>,
+    /// The first area inside it, and how many there are. None for what lies open.
+    pub inside: (u32, u32),
+}
+
+/// Where an entry of the content was put to use, for what the map itself does not say: the plan of a place, a scene,
+/// what lies in a chest.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Spot {
+    pub folder: String,
+    pub entry: u16,
+    pub at: (u32, Point),
+    /// The number of the thing it lies in.
+    pub thing: Option<u32>,
 }
 
 /// A thing that takes part in a puzzle or a lock.
@@ -84,14 +97,16 @@ pub struct Guide {
     pub marks: Vec<Mark>,
     /// By area.
     pub parts: BTreeMap<u32, Parts>,
+    pub spots: Vec<Spot>,
     /// How it all hangs together.
     pub nets: Nets,
 }
 
 wire! {
-    Mark { name, sort, about, at, door }
+    Mark { name, sort, about, at, door, inside }
+    Spot { folder, entry, at, thing }
     Part { at, tiles, signs, hears, tells, turn, set }
-    Guide { marks, parts, nets }
+    Guide { marks, parts, spots, nets }
 }
 
 impl Guide {
@@ -101,6 +116,7 @@ impl Guide {
             nets: Nets::of(made, content, &marks),
             marks,
             parts: parts(made, content),
+            spots: spots(made, content),
         }
     }
 
@@ -125,6 +141,7 @@ fn marks(made: &Made, content: &Content) -> Vec<Mark> {
             about: String::new(),
             at: (f.area, f.at),
             door: None,
+            inside: (0, 0),
         });
     }
     let homes: Vec<usize> = made.plan.homes.iter().map(|h| h.0).collect();
@@ -154,6 +171,7 @@ fn marks(made: &Made, content: &Content) -> Vec<Mark> {
                         about: b.name.clone(),
                         at: (area, t.at),
                         door,
+                        inside: (0, 0),
                     },
                 ));
             }
@@ -167,12 +185,59 @@ fn marks(made: &Made, content: &Content) -> Vec<Mark> {
                 .first()
                 .map_or((b.area, Point::new(0, 0)), |d| (d.0, d.1)),
             door,
+            inside: (b.area, b.areas),
         });
     }
     // Bosses before their lesser kin.
     lairs.sort_by_key(|l| l.0);
     out.extend(lairs.into_iter().map(|l| l.1));
     out.sort_by_key(|m| m.sort);
+    out
+}
+
+fn spots(made: &Made, content: &Content) -> Vec<Spot> {
+    fn spot<T: Kind>(entry: Ref<T>, at: (u32, Point)) -> Spot {
+        Spot {
+            folder: T::FOLDER.into(),
+            entry: entry.index,
+            at,
+            thing: None,
+        }
+    }
+    let mut out = Vec::new();
+    for s in &made.staged {
+        out.push(spot(s.scene, (s.field as u32, s.at)));
+    }
+    for b in made.plan.ways.iter().filter_map(|w| w.built.as_ref()) {
+        out.push(spot(b.kind, (b.field as u32, b.at)));
+    }
+    for b in &made.deep.built {
+        let d = &made.plan.delves[b.delve];
+        let sites = d.sites.iter();
+        out.extend(sites.map(|s| spot(s.look, (s.field as u32, s.door))));
+        if let Some(door) = b.doors.first() {
+            let at = (door.0, door.1);
+            out.extend([spot(d.place, at), spot(b.idea, at), spot(b.theme, at)]);
+        }
+        out.extend(b.rooms.iter().map(|r| spot(r.0, r.1)));
+    }
+    for r in &made.deep.riddles {
+        let (room, from) = (&r.puzzle.room, r.corner);
+        let middle = Point::new(from.x + room.w / 2, from.y + room.h / 2);
+        let at = (r.area, middle);
+        let twists = content.twists.iter();
+        let grown = twists.filter(|t| r.puzzle.twists.contains(&t.2.name));
+        out.extend(grown.map(|t| spot(t.0, at)));
+    }
+    for t in &made.deep.treasures {
+        let things = &made.world.areas[t.area as usize].things;
+        if let Some(inside) = things.get(t.inside as usize) {
+            out.push(Spot {
+                thing: Some(t.inside),
+                ..spot(t.item, (t.area, inside.at))
+            });
+        }
+    }
     out
 }
 

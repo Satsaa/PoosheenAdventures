@@ -1,0 +1,7 @@
+(
+    about: "What comes up around a source, thick beside it and here and there further out.",
+    at: [],
+    thick: 0.3,
+    near: [(Magic("~"), 1), (Way, 0.5)],
+    of: [("~-sprout", 8), ("~-cap", 1.5), ("~-floater", 0.7)],
+)

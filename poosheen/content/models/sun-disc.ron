@@ -4,8 +4,11 @@
         (ramp: "gold", shine: 0.95, polish: 0.5),
         (ramp: "sun", glow: 0.8),
         (ramp: "teal", shine: 0.6),
+        (ramp: "light", glow: 1, bare: true),
     ],
-    bones: [(name: "item", at: (0, 0, 0))],
+    bones: [(name: "item", at: (0, 0, 0)),
+        (name: "glint", parent: "item", at: (-0.06, 0.18, 0.3), swell: (-1, -1, -1), upright: true),
+    ],
     parts: [
         (bone: "item", skin: 0, shape: Drum(r: 0.16, half: 0.035, round: 0.015), at: (0, 0, 0.3), turn: (90, 0, 0)),
         (bone: "item", skin: 1, shape: Drum(r: 0.1, half: 0.05, round: 0.02), at: (0, 0, 0.3), turn: (90, 0, 0)),
@@ -18,10 +21,11 @@
         (bone: "item", skin: 0, shape: Cone(base: 0.05, tip: 0, height: 0.27), at: (0, 0, 0.3), turn: (0, 225, 0)),
         (bone: "item", skin: 0, shape: Cone(base: 0.05, tip: 0, height: 0.27), at: (0, 0, 0.3), turn: (0, 270, 0)),
         (bone: "item", skin: 0, shape: Cone(base: 0.05, tip: 0, height: 0.27), at: (0, 0, 0.3), turn: (0, 315, 0)),
+        (bone: "glint", skin: 3, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 3, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
     ],
-    clips: {"idle": (seconds: 1.8, frames: 8, tracks: [
-        (bone: "item", of: Move, waves: [(amount: (0, 0, 0.05))]),
-        (bone: "item", of: Turn, waves: [(amount: (0, 8, 0))]),
-    ])},
+    clips: {"idle": (seconds: 5, frames: 20, tracks: [
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.45, (0.6, 0.6, 0.6)), (0.5, (1, 1, 1)), (0.55, (0.6, 0.6, 0.6)), (0.6, (0, 0, 0))]),
+        ])},
     views: 1,
 )

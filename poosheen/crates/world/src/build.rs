@@ -202,6 +202,9 @@ impl Plan<'_> {
         };
         let mut found: Vec<(Spot, f64)> = Vec::new();
         for g in gaps.iter().filter(|g| fits(c.over, g)) {
+            if !f.enchanted(self.content, &c.only, g.a) {
+                continue;
+            }
             let ahead = f.zone_at(g.a) == from;
             let wide = (0..i32::from(most))
                 .take_while(|n| has(&moved(g, *n)))

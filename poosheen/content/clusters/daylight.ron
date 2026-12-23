@@ -1,0 +1,15 @@
+(
+    name: "Light from above",
+    about: "There is a hole up there, and a blue that belongs to somebody else.",
+    only: ["natural"],
+    at: [(at: "hot", weight: 0.5), (at: "ice", weight: 0.7), (at: "mushrooms", weight: 0.3), (at: "flooded", weight: 0.3)],
+    weight: 0.5,
+    by: [(Open, 1)],
+    bed: (of: Is("grass"), wide: (4, 6), deep: (4, 5)),
+    things: [
+        (what: Things([("light-shaft", 1)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("flowers", 2), ("tall-grass", 1), ("mushroom", 1)]), many: (3, 6), far: (1, 3)),
+        (what: Things([("rubble", 1)]), many: (0, 2), far: (2, 3)),
+    ],
+    once: true,
+)

@@ -1,0 +1,12 @@
+(
+    name: "Field of small stalagmites",
+    about: "Where the roof lets through a little everywhere.",
+    only: ["natural"],
+    at: [(at: "hot", weight: 0.15), (at: "sand", weight: 0.4), (at: "ice", weight: 0.3), (at: "mushrooms", weight: 0.4)],
+    weight: 1,
+    by: [(Edge, 2), (Open, 1)],
+    things: [
+        (what: Things([("dripstone-teeth", 1)]), many: (3, 7), far: (0, 2)),
+        (what: Things([("stalagmite", 1)]), many: (0, 1), far: (0, 2)),
+    ],
+)

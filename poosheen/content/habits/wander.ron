@@ -1,0 +1,10 @@
+(
+    about: "Goes a little way, stands and looks, and goes on.",
+    fit: (weight: 2, never: ["rooted"]),
+    beats: [
+        (all: Go(part: 0.5)),
+        (all: Do(clips: ["idle"], lasts: (0.5, 2))),
+        (all: Go()),
+        (all: Do(clips: ["idle"], lasts: (0.5, 2))),
+    ],
+)

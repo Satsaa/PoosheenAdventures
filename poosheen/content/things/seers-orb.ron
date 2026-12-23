@@ -1,0 +1,1 @@
+(name: "Seer's orb", about: "Shows tomorrow, slightly out of focus.", tags: ["wonder", "curio"], item: (make: (looks: 3, words: ["magic"])))

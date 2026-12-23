@@ -1,0 +1,1 @@
+(slot: "boss", sketch: (parts: [(skin: "trim", shape: Drum(r: 0.1, half: 0.02, round: 0.01), turn: (90, 0, 0)), (skin: "trim", shape: Ball(0.062), at: (0, 0.02, 0))]))

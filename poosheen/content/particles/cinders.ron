@@ -1,0 +1,3 @@
+// They go up red and come to nothing.
+(name: "Cinders", from: Air, many: 0.4, life: 6, starts: (0, 0.6), moves: (0.12, 0, 0.5), varies: 0.8, strays: (0.35, 0.25),
+ colors: [0xffd060, 0xff8028, 0xe04020, 0x80203c, 0x402030], glows: 1, place: Under, brought: true)

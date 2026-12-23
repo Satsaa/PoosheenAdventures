@@ -4,6 +4,8 @@
 pub mod wire;
 
 #[cfg(target_arch = "wasm32")]
+pub mod book;
+#[cfg(target_arch = "wasm32")]
 mod graph;
 #[cfg(target_arch = "wasm32")]
 pub mod page;

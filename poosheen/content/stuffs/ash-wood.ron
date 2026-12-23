@@ -1,0 +1,1 @@
+(plays: ["wood"], skin: (ramp: "timber", shine: 0.15, grain: Wood(0.05)))

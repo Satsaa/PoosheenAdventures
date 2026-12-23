@@ -21,4 +21,5 @@
     likes: [("light", 2.5), ("magic", 2)],
     foes: ["magic"],
     words: ["Shining", "Singing", "Violet", "Starlit"],
+    moods: [("cave-violet", 1)],
 )

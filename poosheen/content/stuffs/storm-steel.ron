@@ -1,0 +1,1 @@
+(plays: ["metal"], fit: (only: ["storm"], weight: 60), skin: (ramp: "storm", shine: 0.95, polish: 0.5, grain: Folded(0.05)))

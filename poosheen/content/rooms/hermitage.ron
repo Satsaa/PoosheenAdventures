@@ -15,4 +15,5 @@
         (what: Things([("table", 1)]), at: Middle, many: 0.9, with: [("chair", (-1, 0))]),
         (what: Things([("rug", 1)]), at: Middle, many: 0.4),
     ],
+    littered: 0.2,
 )

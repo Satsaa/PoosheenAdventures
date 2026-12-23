@@ -1,0 +1,13 @@
+(
+    name: "Webs",
+    about: "Where one is, there are more, and where more are, there is she.",
+    only: ["natural", "webs"],
+    at: [(at: "webs", weight: 9), (at: "water", weight: 0.2), (at: "ice", weight: 0.1), (at: "hot", weight: 0.2)],
+    weight: 0.25,
+    by: [(North, 1), (Corners, 1)],
+    things: [
+        (what: Things([("cobweb", 1)]), many: (1, 2), far: (0, 1)),
+        (what: Things([("cocoon", 1)]), many: (0, 1), far: (1, 2)),
+        (what: Things([("bones", 1), ("gravel", 1)]), many: (1, 2), far: (1, 2)),
+    ],
+)

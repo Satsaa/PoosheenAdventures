@@ -1,0 +1,1 @@
+(name: "Ghost in a vial", about: "It would like to talk about the cork.", tags: ["brew", "curio"], item: (make: (looks: 2)))

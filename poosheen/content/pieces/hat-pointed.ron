@@ -1,0 +1,6 @@
+(slot: "hat", fit: (suits: [("cap", 0.2), ("magic", 4)]), sketch: (parts: [
+    (skin: "cloth", shape: Drum(r: 0.27, half: 0.02, round: 0.018), at: (0, 0, 0.03)),
+    (skin: "cloth", shape: Limb(to: (0.02, 0, 0.2), from_r: 0.145, to_r: 0.085), at: (0, 0, 0.09)),
+    (skin: "cloth", shape: Limb(to: (0.11, 0, 0.1), from_r: 0.085, to_r: 0.018), at: (0.02, 0, 0.29), join: Soft(0.03)),
+    (skin: "trim", shape: Box((0.045, 0.02, 0.04), 0.01), at: (0, 0.165, 0.09)),
+], marks: [(skin: "wrap", shape: Box((1, 1, 0.034), 0), at: (0, 0, 0.09))]))

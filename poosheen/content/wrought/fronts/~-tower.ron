@@ -1,0 +1,9 @@
+(
+    about: "It was built here because of what lies in the ground.",
+    of: ["wizardry"],
+    only: ["~-land"],
+    weight: 60,
+    build: House(shells: [("~-spire", 1)], wide: (5, 7), deep: (5, 6), floors: (4, 5)),
+    beside: [("~-menhir", 2), ("~-floater", 1)],
+    court: [("~-court", 1)],
+)

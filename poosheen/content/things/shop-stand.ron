@@ -4,4 +4,5 @@
     tags: ["shop"],
     models: [("shop-stand", 1)],
     solid: true,
+    shows: [(bone: "ware", any: ["ware", "curio", "jewel", "weapon", "brew", "book", "charm"], chance: 0.9, size: 0.9)],
 )

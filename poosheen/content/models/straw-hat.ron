@@ -5,19 +5,22 @@
         (ramp: "straw", grain: Some(Weave(0.05))),
         (ramp: "crimson"),
         (ramp: "light", glow: 1, bare: true),
+        (ramp: "light", glow: 1, bare: true),
     ],
     bones: [
         (name: "item", at: (0, 0, 0)),
+        (name: "glint", parent: "item", at: (-0.06, 0.18, 0.3), swell: (-1, -1, -1), upright: true),
     ],
     parts: [
         (bone: "item", skin: 0, shape: Drum(r: 0.44, half: 0.022, round: 0.02), at: (0, 0, 0.06)),
         (bone: "item", skin: 0, shape: Egg((0.23, 0.23, 0.19)), at: (0, 0, 0.08)),
         (bone: "item", skin: 1, shape: Drum(r: 0.225, half: 0.032, round: 0.01), at: (0, 0, 0.11)),
+        (bone: "glint", skin: 3, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 3, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
     ],
     clips: {
-        "idle": (seconds: 1.6, frames: 8, tracks: [
-            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.045))]),
-            (bone: "item", of: Turn, waves: [(amount: (0, 3, 0))]),
+        "idle": (seconds: 5, frames: 20, tracks: [
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.45, (0.6, 0.6, 0.6)), (0.5, (1, 1, 1)), (0.55, (0.6, 0.6, 0.6)), (0.6, (0, 0, 0))]),
         ]),
     },
     grip: (at: (0, -0.05, -0.23), turn: (8, 0, 0), floats: Some("item")),

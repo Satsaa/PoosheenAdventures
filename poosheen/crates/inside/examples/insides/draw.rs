@@ -98,7 +98,10 @@ impl<'c> Studio<'c> {
             else {
                 continue;
             };
-            let model = &self.content.models[*model];
+            let aside = thing.aside.filter(|_| {
+                t.facing != Dir8::S && pa_inside::laws::whole_wall(area, t.at).is_some()
+            });
+            let model = &self.content.models[aside.unwrap_or(*model)];
             let links: Vec<Dir8> = if model.joins() {
                 Dir8::CARDINAL
                     .into_iter()

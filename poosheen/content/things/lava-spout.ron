@@ -1,0 +1,9 @@
+(
+    name: "Lava spout",
+    about: "It spits. It is not personal.",
+    tags: ["cave", "hot", "glow"],
+    models: [("lava-spout", 1)],
+    light: (color: 0xff7030, reach: 2.8, height: 0.6, power: 0.8, flicker: 0.15),
+    solid: true,
+    strays: 0.13,
+)

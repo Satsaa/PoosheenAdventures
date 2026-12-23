@@ -1,0 +1,6 @@
+(slot: "tip", fit: (only: ["trident"]), words: ["arms"], sketch: (parts: [
+    (skin: "metal", shape: Limb(to: (0, 0, 0.26), from_r: 0.034, to_r: 0.006)),
+    (skin: "metal", shape: Limb(to: (0.12, 0, 0.03), from_r: 0.034, to_r: 0.032), mirror: true, join: Soft(0.02)),
+    (skin: "metal", shape: Limb(to: (0.01, 0, 0.19), from_r: 0.032, to_r: 0.006), at: (0.12, 0, 0.03), mirror: true, join: Soft(0.02)),
+    (skin: "trim", shape: Ball(0.05)),
+]))

@@ -120,7 +120,7 @@ pub fn grow(f: &mut Field, content: &Content, rng: &Rng) {
         .map(|(_, name, g)| (g, rng.fork(name)))
         .collect();
     let (w, h) = (f.area.w, f.area.h);
-    let near = Nearby::of(f);
+    let near = Nearby::of(f, content);
     let f_ = &*f;
     // How well each goes with the ground there, by all that decides it.
     let rows: Vec<Vec<(Point, u16)>> = land::par::map(h as usize, |y| {
@@ -332,7 +332,7 @@ pub fn parts(f: &Field, at: Point, w: i32, h: i32) -> bool {
     runs > 1
 }
 
-fn place(f: &mut Field, content: &Content, t: Ref<Thing>, p: Point, seed: u64) -> usize {
+pub fn place(f: &mut Field, content: &Content, t: Ref<Thing>, p: Point, seed: u64) -> usize {
     let thing = &content.things[t];
     let level = f.level(p);
     for y in 0..i32::from(thing.size.1) {
@@ -363,10 +363,12 @@ struct Nearby {
     edge: Vec<bool>,
     way: Vec<bool>,
     home: Vec<bool>,
+    /// How much magic lies there, and which.
+    magic: Vec<(u8, u8)>,
 }
 
 impl Nearby {
-    fn of(f: &Field) -> Self {
+    fn of(f: &Field, content: &Content) -> Self {
         let n = f.area.tiles.len();
         let (w, h) = (f.area.w, f.area.h);
         let at = |i: usize| Point::new(i as i32 % w, i as i32 / w);
@@ -418,6 +420,7 @@ impl Nearby {
         Self {
             water,
             home,
+            magic: content::magic::auras(&f.area, &content.things),
             foot: (0..n).map(|i| wall(at(i).step(Dir8::N))).collect(),
             edge: (0..n)
                 .map(|i| Dir8::CARDINAL.iter().any(|d| wall(at(i).step(*d))))
@@ -439,6 +442,15 @@ impl Nearby {
             Near::Edge => self.edge[i],
             Near::Way => self.way[i],
             Near::Home => self.home[i],
+            Near::Magic(m) => {
+                let (much, of) = self.magic.get(i).copied().unwrap_or_default();
+                let own = u16::from(of) == m.index;
+                return if own {
+                    by * f64::from(much) / 255.0
+                } else {
+                    0.0
+                };
+            }
         };
         if holds { by } else { 1.0 }
     }
@@ -461,6 +473,8 @@ pub struct Staged {
 
 /// Puts scenes on the land, as densely as their files say, and one in every corner that has no other reason to be.
 pub fn scenes(plan: &mut Plan, reached: &[bool]) -> Vec<Staged> {
+    /// How likely a scene is on ground that has one like it already, by how likely it was.
+    const AGAIN: f64 = 0.35;
     let mut out = Vec::new();
     let steps = plan.steps();
     let most = steps
@@ -488,41 +502,63 @@ pub fn scenes(plan: &mut Plan, reached: &[bool]) -> Vec<Staged> {
         if small {
             words.push("ledge".into());
         }
-        let has = |w: &str| words.iter().any(|x| x == w);
         let content = plan.content;
-        let weights: Vec<f64> = content
-            .scenes
-            .iter()
-            .map(|(_, _, s)| {
-                if s.only.iter().all(|w| has(w)) {
-                    f64::from(s.often) * weigh(&s.at, has)
-                } else {
-                    0.0
-                }
-            })
-            .collect();
-        let area = plan.size(z) as f64 / 1000.0;
-        let mut many = rng.poisson(area * weights.iter().sum::<f64>());
-        if lonely {
-            many = many.max(1);
+        // Ground that one can walk all over may still belong to several countries, each with a magic of its own.
+        let f = &plan.fields[plan.zones[z as usize].field];
+        let mut lands: BTreeMap<Option<u16>, Vec<Point>> = BTreeMap::new();
+        for p in &plan.zones[z as usize].tiles {
+            lands
+                .entry(f.magic_at(*p).map(|m| m.index))
+                .or_default()
+                .push(*p);
         }
-        for n in 0..many {
-            let mut left = weights.clone();
-            let need = lonely && n == 0;
-            if need {
-                for (w, (_, _, s)) in left.iter_mut().zip(content.scenes.iter()) {
-                    let prize = s.key.values().any(|b| matches!(b, Bit::Prize(_)));
-                    *w *= if prize { 1.0 } else { 0.0 };
-                }
+        words.retain(|w| w != "spellbound" && content::magic::of_land(content, w).is_none());
+        let mut lands: Vec<_> = lands.into_iter().collect();
+        // The largest first: if something has to be here, it has the most room there.
+        lands.sort_by_key(|l| std::cmp::Reverse(l.1.len()));
+        for (k, (magic, tiles)) in lands.into_iter().enumerate() {
+            let mut words = words.clone();
+            if let Some(m) = magic {
+                words.push(content::magic::land_word(content, Ref::new(m)));
+                words.push("spellbound".into());
             }
-            while let Some(i) = rng.weighted(left.iter().copied()) {
-                left[i] = 0.0;
-                if let Some(s) = stage(plan, Ref::new(i as u16), z, &mut rng) {
-                    out.push(s);
-                    break;
+            let has = |w: &str| words.iter().any(|x| x == w);
+            let mut weights: Vec<f64> = content
+                .scenes
+                .iter()
+                .map(|(_, _, s)| {
+                    if s.only.iter().all(|w| has(w)) {
+                        f64::from(s.often) * weigh(&s.at, has)
+                    } else {
+                        0.0
+                    }
+                })
+                .collect();
+            let area = tiles.len() as f64 / 1000.0;
+            let mut many = rng.poisson(area * weights.iter().sum::<f64>());
+            if lonely && k == 0 {
+                many = many.max(1);
+            }
+            for n in 0..many {
+                let mut left = weights.clone();
+                let need = lonely && k == 0 && n == 0;
+                if need {
+                    for (w, (_, _, s)) in left.iter_mut().zip(content.scenes.iter()) {
+                        let prize = s.key.values().any(|b| matches!(b, Bit::Prize(_)));
+                        *w *= if prize { 1.0 } else { 0.0 };
+                    }
                 }
-                if !need {
-                    break;
+                while let Some(i) = rng.weighted(left.iter().copied()) {
+                    left[i] = 0.0;
+                    if let Some(s) = stage(plan, Ref::new(i as u16), z, &tiles, &mut rng) {
+                        out.push(s);
+                        // Whoever has seen it here would rather see something else next.
+                        weights[i] *= AGAIN;
+                        break;
+                    }
+                    if !need {
+                        break;
+                    }
                 }
             }
         }
@@ -583,19 +619,16 @@ impl Sketch {
     }
 }
 
-fn stage(plan: &mut Plan, r: Ref<Scene>, z: u32, rng: &mut Rng) -> Option<Staged> {
+/// Looks for room on some of the ground of a zone.
+fn stage(plan: &mut Plan, r: Ref<Scene>, z: u32, tiles: &[Point], rng: &mut Rng) -> Option<Staged> {
     let content = plan.content;
     let s = &content.scenes[r];
     let zone = &plan.zones[z as usize];
     let f = &plan.fields[zone.field];
     let sketch = Sketch::of(s, s.ruins.is_empty() && rng.chance(0.5));
     let mut spots = Vec::new();
-    for _ in 0..(if zone.tiles.len() < 200 {
-        zone.tiles.len()
-    } else {
-        40
-    }) {
-        let p = zone.tiles[rng.below(zone.tiles.len())];
+    for _ in 0..(if tiles.len() < 200 { tiles.len() } else { 40 }) {
+        let p = tiles[rng.below(tiles.len())];
         let at = Point::new(p.x - sketch.w / 2, p.y - sketch.h / 2);
         let near = plan.anchors[z as usize]
             .iter()

@@ -1,0 +1,4 @@
+(slot: "guard", fit: (never: ["poor", "knife"]), sketch: (parts: [
+    (skin: "trim", shape: Limb(to: (0.12, 0, "0.05 - 0.1 * (stout > 0.5)"), from_r: 0.042, to_r: 0.03), mirror: true, join: Soft(0.02)),
+    (skin: "trim", shape: Ball(0.036), at: (0.13, 0, "0.06 - 0.12 * (stout > 0.5)"), mirror: true, join: Soft(0.01)),
+], sockets: [(name: "stone", at: (0, 0.05, 0), takes: ["stud"], chance: "fine")]))

@@ -1,0 +1,1 @@
+(name: "Copper ingot", about: "Rings when it is told a joke.", tags: ["raw"], item: (make: (stuffs: [("metal", ["copper"])])))

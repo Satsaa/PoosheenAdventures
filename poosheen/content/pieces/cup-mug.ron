@@ -1,0 +1,6 @@
+(slot: "cup", fit: (only: ["mug", "tankard", "cup"]), sketch: (parts: [
+    (skin: "side", shape: Drum(r: 0.145, half: 0.15, round: 0.02), at: (-0.03, 0, 0.15)),
+    (skin: "side", shape: Ring(r: 0.085, tube: 0.03), at: (0.14, 0, 0.16), turn: (90, 0, 0)),
+    (skin: "liquid", shape: Egg((0.12, 0.12, 0.025)), at: (-0.03, 0, 0.3)),
+    (skin: "trim", shape: Ring(r: 0.14, tube: 0.022), at: (-0.03, 0, 0.06), when: "tankard"),
+], marks: [(skin: "slip", shape: Box((1, 1, 0.028), 0), at: (0, 0, 0.19), when: "1 - tankard")], skins: [("side", (like: "ceramic"))]))

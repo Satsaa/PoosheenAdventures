@@ -21,4 +21,5 @@
     likes: [("ice", 3), ("fire", 1.3)],
     foes: ["ice"],
     words: ["Frozen", "Pale", "Glass", "Hushed"],
+    moods: [("cave-ice", 1)],
 )

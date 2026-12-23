@@ -371,7 +371,7 @@ pub fn texel(ink: &Ink, frame: &Frame, base: f32, material: &Material) -> Texel 
         } else {
             0
         },
-        spare: 0,
+        deep: 0,
     }
 }
 

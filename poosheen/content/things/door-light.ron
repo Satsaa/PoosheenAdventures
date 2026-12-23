@@ -1,0 +1,8 @@
+(
+    name: "Light at the door",
+    about: "So that whoever is missing finds the way.",
+    tags: ["door-light"],
+    models: [("door-light", 1)],
+    stands: Wall,
+    light: Some((color: 0xffb868, reach: 3.6, height: 0.5, power: 0.75, flicker: 0.15)),
+)

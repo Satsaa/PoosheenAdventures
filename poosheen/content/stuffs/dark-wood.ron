@@ -1,0 +1,1 @@
+(plays: ["wood"], fit: (suits: [("fine", 1.6), ("shade", 3)]), skin: (ramp: "wood-dark", shine: 0.25, grain: Wood(0.05)))

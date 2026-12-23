@@ -1,0 +1,16 @@
+// Whatever nobody has a better idea for comes wrapped.
+(
+    fit: (weight: 0.0001),
+    front: 0.45,
+    hold: (at: (0, 0, 0.12), size: 0.75),
+    glint: (0, 0.18, 0.34),
+    sketch: (dials: [("wide", (0.17, 0.22)), ("tall", (0.1, 0.15))], parts: [
+        (skin: "cloth", shape: Box(("wide", 0.15, "tall"), 0.05), at: (0, 0, "tall")),
+        (skin: "string", shape: Limb(to: (0.08, 0, 0.05), from_r: 0.02, to_r: 0.036), at: (0, 0.03, "tall * 2"), mirror: true),
+        (skin: "string", shape: Ball(0.034), at: (0, 0.04, "tall * 2 + 0.01")),
+        (skin: "paper", shape: Box((0.06, 0.012, 0.04), 0.006), at: ("wide * 0.5", 0.16, "tall * 0.8"), turn: (0, 14, 0)),
+    ], marks: [
+        (skin: "string", shape: Box((0.02, 1, 1), 0)),
+        (skin: "string", shape: Box((1, 0.02, 1), 0), at: (0, 0.03, 0)),
+    ]),
+)

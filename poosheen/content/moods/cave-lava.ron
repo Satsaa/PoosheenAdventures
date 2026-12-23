@@ -1,0 +1,9 @@
+(
+    name: "Glow from below",
+    about: "Everything is lit from the wrong side.",
+    over: Within,
+    keys: [
+        (at: 0, sky: 0xd0705c, sky_power: 0.75, lamps: 1.4, haze: 1.3, own: 0.35, deep: 0.78),
+    ],
+    brings: [("cinders", 1), ("hot-haze", 0.6)],
+)

@@ -73,6 +73,9 @@ pub struct Draft {
     states: BTreeMap<String, State>,
     #[serde(default)]
     signs: Option<Signs>,
+    /// Each member has others.
+    #[serde(default)]
+    runes: Vec<crate::script::Rune>,
     #[serde(default)]
     square: bool,
     #[serde(default)]
@@ -419,11 +422,15 @@ impl Draft {
             grip: self.grip.clone(),
             states: self.states.clone(),
             signs: self.signs.clone(),
+            runes: self.runes.iter().map(|r| r.of_member(who)).collect(),
             square: self.square,
             runs: self.runs,
             kin: Arc::default(),
             faults: Vec::new(),
         };
+        if !model.runes.is_empty() && (flip || stretch != [1.0; 3] || turn != [0.0; 3]) {
+            faults.push("runes are for models that are not turned, stretched or flipped".into());
+        }
         if stretch != [1.0; 3] {
             model.stretch(stretch);
         }

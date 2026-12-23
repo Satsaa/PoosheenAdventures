@@ -1,0 +1,1 @@
+(slot: "boss", fit: (suits: [("poor", 3)]), sketch: (parts: [(skin: "metal", shape: Cone(base: 0.08, tip: 0.01, height: 0.14), turn: (-90, 0, 0)), (times: 4, skin: "metal", shape: Ball(0.026), at: ("0.17 * sin(i * 90 + 45)", 0, "0.17 * cos(i * 90 + 45)"))]))

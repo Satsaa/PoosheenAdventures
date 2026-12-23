@@ -1,0 +1,9 @@
+(
+    name: "Dust and silk",
+    about: "Grey as a loft, and as quiet as somebody holding their breath.",
+    over: Within,
+    keys: [
+        (at: 0, sky: 0xb094a4, sky_power: 0.75, lamps: 1.2, haze: 1, own: 0.25, deep: 0.8),
+    ],
+    brings: [("silk-threads", 1), ("cave-dust", 0.8)],
+)

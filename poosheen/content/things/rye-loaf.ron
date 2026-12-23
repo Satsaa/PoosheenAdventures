@@ -1,0 +1,1 @@
+(name: "Loaf of bread", about: "Still warm in the middle.", tags: ["ware", "savoury"], item: (make: (looks: 5)))

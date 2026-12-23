@@ -4,6 +4,7 @@ use crate::check::Verdict;
 use crate::make::{Work, finished_rooms, finished_ways};
 use crate::{Inside, Threshold};
 use content::{Content, Idea, Ref, Theme};
+use core_::Link;
 use graph::grammar::{Item, NodeId};
 use graph::plan::{self, Bar, Gift, Plan, Worked};
 
@@ -65,7 +66,30 @@ pub fn finish(
     let mut areas = Vec::new();
     let many = w.planes.len();
     let dim = rng.range(f64::from(w.theme.dim.0), f64::from(w.theme.dim.1)) as f32;
+    // What the place is says more about its light than what it is made of.
+    let own = if w.place.moods.is_empty() {
+        &w.theme.moods
+    } else {
+        &w.place.moods
+    };
+    let mood = rng
+        .weighted(own.iter().map(|m| f64::from(m.1)))
+        .map(|i| own[i].0.index);
     let dark: Vec<_> = w.rooms.values().filter(|c| c.dark).collect();
+    // Doors on both sides of a wall lead to each other.
+    let mut links = w.links;
+    for h in w.holes.iter().filter(|h| !h.open) {
+        let Some(e) = w.plan.edge(h.edge).filter(|e| !e.data.sight) else {
+            continue;
+        };
+        let k = h.plane as u32;
+        let ends = h.rows[0].iter().zip(&h.rows[h.rows.len() - 1]);
+        links.extend(ends.map(|(a, b)| Link {
+            from: (k, *a),
+            to: (k, *b),
+            back: !e.data.drop,
+        }));
+    }
     for (k, p) in w.planes.into_iter().enumerate() {
         let mut a = p.area;
         a.name = if many > 1 {
@@ -74,7 +98,7 @@ pub fn finish(
             name.clone()
         };
         a.dim = Some(dim);
-        a.home = w.place.build == content::Built::Home;
+        a.mood = mood;
         if dark.iter().any(|c| c.plane == k) {
             // Dark is only within, not on the walls of the rooms beside.
             a.shade = vec![1.0; a.tiles.len()];
@@ -90,7 +114,7 @@ pub fn finish(
         idea,
         theme,
         areas,
-        links: w.links,
+        links,
         doors,
         rooms,
         ways,

@@ -1,0 +1,6 @@
+(
+    name: "Falling sand",
+    about: "It has been running out for as long as anyone knows.",
+    tags: ["cave", "sand"],
+    models: [("sand-fall", 1)],
+)

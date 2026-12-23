@@ -1,0 +1,1 @@
+(name: "Hat", about: "Greets people by itself.", tags: ["ware", "apparel"], item: (make: (looks: 5)))

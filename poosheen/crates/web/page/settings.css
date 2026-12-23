@@ -1,0 +1,16 @@
+/* The graphics settings; see settings.js. */
+#presets { display: flex; gap: 4px; }
+#presets .found { color: var(--text); }
+#tune { margin-left: auto; }
+#tune[aria-expanded="true"] { color: var(--on); }
+#tuning { padding-bottom: 4px; }
+#singles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+#singles .icon { position: relative; height: 52px; min-width: 0; padding: 4px 0 14px; color: var(--text); }
+#singles .least { color: var(--quiet); }
+#singles .least svg { opacity: .55; }
+/* Chosen on its own, whatever the preset says. */
+#singles .own { color: var(--on); }
+#singles .icon > i { position: absolute; bottom: 5px; left: 0; right: 0; height: 8px; display: flex; justify-content: center; align-items: center; gap: 3px; font: 600 11px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+#singles b { width: 8px; height: 3px; border-radius: 2px; background: #ffffff30; }
+#singles b.on { background: currentColor; }
+#setting { display: block; min-height: 20px; padding: 0 10px; color: var(--quiet); font-size: 12px; text-align: center; }

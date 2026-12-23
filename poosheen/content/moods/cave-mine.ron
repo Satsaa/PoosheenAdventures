@@ -1,0 +1,9 @@
+(
+    name: "Lamp smoke",
+    about: "Brown air and tallow. It smells of work that stopped.",
+    over: Within,
+    keys: [
+        (at: 0, sky: 0xb4926c, sky_power: 0.8, lamps: 1.35, haze: 1.2, own: 0.25, deep: 0.78),
+    ],
+    brings: [("cave-dust", 1.0)],
+)

@@ -1,0 +1,8 @@
+(
+    name: "Cold fire",
+    about: "Three days old, or three hundred.",
+    tags: ["cave", "camp"],
+    models: [("cold-fire", 1)],
+    solid: true,
+    low: true,
+)

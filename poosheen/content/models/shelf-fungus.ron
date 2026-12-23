@@ -1,0 +1,37 @@
+// Shelves of fungus on the rock. Something keeps them swept.
+(
+    front: 0.7,
+    skins: [
+        (ramp: "mushroom", grain: Some(Scales(0.1))),
+        (ramp: "mint", glow: 0.85),
+    ],
+    bones: [
+        (name: "g0", at: (-0.2, 0.05, 0.247)),
+        (name: "g1", at: (0.14, 0.05, 0.398)),
+        (name: "g2", at: (-0.1, 0.05, 0.672)),
+        (name: "g3", at: (0.24, 0.05, 0.804)),
+        (name: "g4", at: (0.3, 0.05, 0.171)),
+    ],
+    parts: [
+        (skin: 0, shape: Egg((0.22, 0.165, 0.075)), at: (-0.2, 0.02, 0.3)),
+        (bone: "g0", skin: 1, shape: Egg((0.189, 0.145, 0.035)), at: (0, 0, 0)),
+        (skin: 0, shape: Egg((0.26, 0.195, 0.088)), at: (0.14, 0.02, 0.46)),
+        (bone: "g1", skin: 1, shape: Egg((0.224, 0.172, 0.042)), at: (0, 0, 0)),
+        (skin: 0, shape: Egg((0.2, 0.15, 0.068)), at: (-0.1, 0.02, 0.72)),
+        (bone: "g2", skin: 1, shape: Egg((0.172, 0.132, 0.032)), at: (0, 0, 0)),
+        (skin: 0, shape: Egg((0.15, 0.112, 0.051)), at: (0.24, 0.02, 0.84)),
+        (bone: "g3", skin: 1, shape: Egg((0.129, 0.099, 0.024)), at: (0, 0, 0)),
+        (skin: 0, shape: Egg((0.12, 0.09, 0.041)), at: (0.3, 0.02, 0.2)),
+        (bone: "g4", skin: 1, shape: Egg((0.103, 0.079, 0.019)), at: (0, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 3, frames: 8, tracks: [
+            (bone: "g0", of: Swell, waves: [(amount: (0.1, 0.1, 0.2))]),
+            (bone: "g1", of: Swell, waves: [(amount: (0.1, 0.1, 0.2), phase: 0.2)]),
+            (bone: "g2", of: Swell, waves: [(amount: (0.1, 0.1, 0.2), phase: 0.4)]),
+            (bone: "g3", of: Swell, waves: [(amount: (0.1, 0.1, 0.2), phase: 0.6)]),
+            (bone: "g4", of: Swell, waves: [(amount: (0.1, 0.1, 0.2), phase: 0.8)]),
+        ]),
+    },
+    views: 1,
+)

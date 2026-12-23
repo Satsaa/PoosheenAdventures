@@ -2,12 +2,14 @@
 
 use crate::wire::{self, Job, Made};
 use content::Content;
+use core_::Point;
 use js_sys::{Array, Uint8Array};
 use pa_view::about::Card;
 use pa_view::app::{self, Host};
+use pa_view::settings::{self, Graphics};
 use pa_view::{
     Asked, Clip, Fetch, Found, Lettering, Maker, Oven, Settings, Side, Sort, Strip, StripId,
-    Switch, Took, Viewer, Worlds, ZOOMS,
+    Switch, Took, Viewer, Who, Worlds, ZOOMS,
 };
 use serde::Serialize;
 use std::cell::RefCell;
@@ -46,10 +48,33 @@ struct Shared {
     wishes: Vec<(String, String)>,
     state: String,
     places: String,
+    world: Rc<Vec<u8>>,
 }
 
 thread_local! {
     static SHARED: RefCell<Shared> = RefCell::default();
+}
+
+/// What holds of the graphics settings.
+#[derive(Serialize, Default)]
+struct Chosen {
+    preset: &'static str,
+    level: &'static str,
+    /// The number of each choice, and whether it was made on its own.
+    at: Vec<(usize, bool)>,
+}
+
+impl Chosen {
+    fn of(g: &Graphics) -> Self {
+        let at = settings::ALL
+            .iter()
+            .map(|s| (g.at(s.what), g.is_own(s.what)));
+        Self {
+            preset: g.preset(),
+            level: g.level().name(),
+            at: at.collect(),
+        }
+    }
 }
 
 #[derive(Serialize, Default)]
@@ -60,11 +85,12 @@ struct State<'a> {
     zoom: usize,
     zooms: usize,
     hour: f32,
+    /// Hours since the world began.
+    time: f64,
     date: Option<String>,
     playing: bool,
-    lamps: bool,
-    shadows: bool,
-    particles: bool,
+    /// Of the settings in the order of [`graphics`].
+    graphics: Chosen,
     density: i32,
     seed: String,
     events: Vec<(&'a str, &'a str, bool)>,
@@ -83,6 +109,8 @@ struct State<'a> {
     map: bool,
     /// Marks on the map: which, where in the window, and on which side its name is, if there is room.
     signs: Vec<(usize, i32, i32, &'a str)>,
+    /// The names of countries: their lines, and the middle of them in the window.
+    countries: Vec<(Vec<String>, i32, i32)>,
     here: Option<(i32, i32)>,
     /// What is pointed at, and what was picked.
     pointed: Option<(&'a str, &'a str)>,
@@ -161,7 +189,9 @@ impl Page {
             return;
         }
         self.alone = None;
-        v.made(self.maker.make(seed, &|_, _| true));
+        let found = self.maker.make(seed, &|_, _| true);
+        self.world = Rc::new(found.as_ref().map_or_else(Vec::new, wire::write));
+        v.made(found);
         self.tell(v);
     }
 
@@ -174,7 +204,10 @@ impl Page {
             .collect();
         let sorts = Sort::ALL.map(Sort::name);
         let text = serde_json::json!({ "marks": marks, "sorts": sorts, "lands": v.lands() });
-        SHARED.with_borrow_mut(|s| s.places = text.to_string());
+        SHARED.with_borrow_mut(|s| {
+            s.places = text.to_string();
+            s.world = self.world.clone();
+        });
         crate::graph::keep(v);
         self.made += 1;
     }
@@ -264,13 +297,13 @@ impl Bakers {
         let mut well = !self.workers.is_empty();
         if well && realm != self.told {
             self.told = realm;
-            well = self.tell(&Job::World(realm, v.settings.density, world.to_vec()));
+            well = self.tell(&Job::World(realm, v.settings.density(), world.to_vec()));
         }
         for asked in away.asked() {
             well &= self.tell(&match asked {
                 Asked::Things(area) => Job::Things(area),
                 Asked::Ground(area, chunk) => Job::Ground(area, chunk),
-                Asked::Actor(who, clip) => Job::Actor(who, clip as u8),
+                Asked::Actor(who, clip) => Job::Actor(who, clip.name().into()),
                 Asked::Turn(area, tiles, gone) => Job::Turn(area, tiles.to_vec(), gone),
             });
         }
@@ -361,7 +394,7 @@ impl Baker {
             (Job::Things(area), Some(o)) => o.hear(Asked::Things(area)),
             (Job::Ground(area, chunk), Some(o)) => o.hear(Asked::Ground(area, chunk)),
             (Job::Actor(who, clip), Some(o)) => {
-                o.hear(Asked::Actor(who, *Clip::ALL.get(usize::from(clip))?));
+                o.hear(Asked::Actor(who, Clip::named(&clip)));
             }
             (Job::Turn(area, tiles, gone), Some(o)) => {
                 o.hear(Asked::Turn(area, Arc::new(tiles), gone));
@@ -395,9 +428,9 @@ fn grant(v: &mut Viewer, what: &str, value: &str) {
         (f64::from(w) / 2.0, f64::from(h) / 2.0)
     };
     match what {
-        "lamps" => v.flip(Switch::Lamps),
-        "shadows" => v.flip(Switch::Shadows),
-        "particles" => v.flip(Switch::Particles),
+        // Words the page made up from what it was told do exist.
+        "preset" => _ = v.draw_by(|g| g.choose(value)),
+        "set" => _ = v.draw_by(|g| g.say(value)),
         "playing" => v.flip(Switch::Playing),
         "covered" => v.covered = !value.is_empty(),
         "event" => {
@@ -410,7 +443,6 @@ fn grant(v: &mut Viewer, what: &str, value: &str) {
             }
         }
         "day" => v.set_hour(v.settings.hour + 24.0 * number().unwrap_or(0.0) as f32),
-        "density" => v.set_density(if v.settings.density == 32 { 16 } else { 32 }),
         "zoom" => {
             let (x, y) = middle(v);
             v.step_zoom(number().unwrap_or(0.0) as i32, x, y);
@@ -434,11 +466,18 @@ fn grant(v: &mut Viewer, what: &str, value: &str) {
                 v.visit(i);
             }
         }
-        // An area and a tile of it.
-        "see" => {
-            let mut of = value.split(' ').map(str::parse::<i32>);
-            if let (Some(Ok(area)), Some(Ok(x)), Some(Ok(y))) = (of.next(), of.next(), of.next()) {
-                v.see(area.max(0) as usize, core_::Point::new(x, y));
+        "goto" => {
+            // Area, east, south, and who is there, as the book gives them.
+            let mut of = value.split(',');
+            let mut next = || of.next().unwrap_or_default();
+            let (area, x, y, who) = (next().parse(), next().parse(), next().parse(), next());
+            let who = match who.split_at_checked(1) {
+                Some(("t", n)) => n.parse().ok().map(Who::Thing),
+                Some(("a", n)) => n.parse().ok().map(Who::Actor),
+                _ => None,
+            };
+            if let (Ok(area), Ok(x), Ok(y)) = (area, x, y) {
+                v.visit_at((area, Point::new(x, y)), who);
             }
         }
         "follow" => {
@@ -544,10 +583,15 @@ impl Host for Page {
         let s = &v.settings;
         // As large as the page draws them.
         let dots = self.dots();
+        // The same width as in style.css.
+        let small = self.canvas.client_width() < 600;
+        let large = if small { (11.0, 17.0) } else { (15.0, 23.0) };
         let how = Lettering {
-            letter: (7.0 * dots, 18.0 * dots),
+            letter: (7.5 * dots, 18.0 * dots),
             mark: 24.0 * dots,
+            large: (large.0 * dots, large.1 * dots),
         };
+        let (signs, banners) = v.signs(how);
         let state = State {
             areas,
             area,
@@ -555,12 +599,11 @@ impl Host for Page {
             zoom: s.zoom,
             zooms: ZOOMS.len(),
             hour: s.hour,
+            time: v.time(),
             date: v.date(),
             playing: s.playing,
-            lamps: s.lamps,
-            shadows: s.shadows,
-            particles: s.particles,
-            density: s.density,
+            graphics: Chosen::of(&s.graphics),
+            density: s.density(),
             seed: s.seed.to_string(),
             events: v.events(),
             progress: v.progress(),
@@ -573,24 +616,29 @@ impl Host for Page {
             waiting: t.stats.waiting,
             made: self.made,
             map: v.on_map(),
-            signs: v
-                .signs(how)
+            signs: signs
                 .into_iter()
                 .map(|s| {
-                    let side = match s.name {
-                        Some(Side::East) => "east",
-                        Some(Side::West) => "west",
-                        None => "",
-                    };
+                    let side = s.name.map_or("", Side::name);
                     (s.mark, s.x as i32, s.y as i32, side)
                 })
                 .collect(),
+            countries: banners.into_iter().map(|b| (b.lines, b.x, b.y)).collect(),
             here: v.was_here().map(|(x, y)| (x as i32, y as i32)),
             pointed: v.pointed().map(|c| (c.name.as_str(), c.kind.as_str())),
             picked: v.picked(),
         };
         let text = serde_json::to_string(&state).unwrap_or_default();
         SHARED.with_borrow_mut(|s| s.state = text);
+    }
+
+    fn hand(&self) -> bool {
+        web_sys::window().is_some_and(|w| {
+            let side = |v: Result<JsValue, JsValue>| v.ok().and_then(|v| v.as_f64());
+            let sides = [side(w.inner_width()), side(w.inner_height())];
+            // Large ones that can be touched are computers more often than not.
+            w.navigator().max_touch_points() > 0 && sides.iter().flatten().any(|s| *s < 600.0)
+        })
     }
 
     fn wished(&self) -> bool {
@@ -641,6 +689,12 @@ pub fn start(
     app::run(host, viewer).map_err(|e| JsError::new(&e))
 }
 
+/// The graphics settings there are, and what one can choose as a whole, as JSON.
+#[wasm_bindgen]
+pub fn graphics() -> String {
+    serde_json::json!({ "presets": settings::PRESETS, "settings": settings::ALL }).to_string()
+}
+
 /// Wishes something of the viewer.
 #[wasm_bindgen]
 pub fn act(what: String, value: String) {
@@ -657,6 +711,12 @@ pub fn state() -> String {
 #[wasm_bindgen]
 pub fn places() -> String {
     SHARED.with_borrow(|s| s.places.clone())
+}
+
+/// The world that is shown, as the book reads it.
+#[wasm_bindgen]
+pub fn world() -> Vec<u8> {
+    SHARED.with_borrow(|s| s.world.to_vec())
 }
 
 /// Makes a world, in a worker. `say` hears what is being done.

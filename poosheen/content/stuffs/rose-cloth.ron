@@ -1,0 +1,1 @@
+(plays: ["cloth"], fit: (weight: 0.6), skin: (ramp: "rose", grain: Weave(0.05)))
