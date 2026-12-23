@@ -730,11 +730,12 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             if runs {
                 color = in_sea(own + step, ramp, sea);
             }
+            // A cliff has many sides, each lit a little less than the next, and all of one turns as the hour goes. So
+            // there the color of shade comes by degrees, or whole stones would switch from day to night.
+            let shady = select(f32(shaded), floor((1.0 - smoothstep(0.40, 0.78, light)) * 5.0 + 0.5) / 5.0, craggy);
+            let shade_tint = mix(vec3<f32>(1.0), mix(vec3<f32>(0.90, 0.84, 1.04), vec3<f32>(0.66, 0.54, 0.92), deep), shady);
             if !rim {
-                // A cliff has many sides, each lit a little less than the next, and all of one turns as the hour goes. So
-                // there the color of shade comes by degrees, or whole stones would switch from day to night.
-                let shady = select(f32(shaded), floor((1.0 - smoothstep(0.40, 0.78, light)) * 5.0 + 0.5) / 5.0, craggy);
-                color *= mix(vec3<f32>(1.0), mix(vec3<f32>(0.90, 0.84, 1.04), vec3<f32>(0.66, 0.54, 0.92), deep), shady);
+                color *= shade_tint;
             }
             color = stained(color, tint, l.air.z * still, l.hue.x * still);
             if rim {
@@ -745,10 +746,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
                     if runs {
                         plain = in_sea(own + step - raised, ramp, sea);
                     }
-                    if shaded {
-                        plain *= mix(vec3<f32>(0.90, 0.84, 1.04), vec3<f32>(0.66, 0.54, 0.92), deep);
-                    }
-                    color = mix(stained(plain, tint, l.air.z * still, l.hue.x * still), color, l.spell.y);
+                    color = mix(stained(plain * shade_tint, tint, l.air.z * still, l.hue.x * still), color, l.spell.y);
                 }
             }
         }
