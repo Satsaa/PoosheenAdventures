@@ -1,0 +1,8 @@
+(
+    name: "High brazier",
+    about: "It takes a ladder to light, and nobody has seen the ladder.",
+    tags: ["great-lamp", "fire"],
+    models: [("high-brazier", 1)],
+    solid: true,
+    light: (color: 0xffa048, reach: 7.5, height: 1.7, power: 1, flicker: 0.3),
+)

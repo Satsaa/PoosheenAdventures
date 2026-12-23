@@ -6,6 +6,7 @@
 //! always works, so nothing is ever thrown away.
 
 use crate::cast::{Cast, Part};
+use crate::lord::Lord;
 use crate::scheme::Scheme;
 use content::{Built, Content, Outline, Place, Purpose};
 use core_::Rng;
@@ -207,6 +208,45 @@ fn shapes(o: Outline, cells: (u8, u8)) -> Vec<Vec<Cell>> {
     }
 }
 
+/// How well cells suit a room with these free tiles across and down, 1 for exactly. What is too small is worse than
+/// what is too large: no lord fits into half of what it needs.
+fn snug(f: &Floor, cells: &[Cell], (w, h): (i32, i32)) -> f64 {
+    let long = |all: Vec<i32>, of: &dyn Fn(i32) -> i32| {
+        let (lo, hi) = (all.iter().min(), all.iter().max());
+        let (lo, hi) = (*lo.unwrap_or(&0), *hi.unwrap_or(&0));
+        (lo..=hi).map(of).sum::<i32>() + (hi - lo) * (WALL + 1)
+    };
+    let off = |is: i32, asked: i32| {
+        let by = f64::from(is - asked) / f64::from(asked.max(1));
+        match by {
+            by if by < -0.25 => 2.0 - by,
+            by if by < 0.0 => -2.2 * by,
+            by => by,
+        }
+    };
+    let wide = long(cells.iter().map(|c| c.0).collect(), &|i| f.column(i));
+    let deep = long(cells.iter().map(|c| c.1).collect(), &|j| f.row(j));
+    libm::exp(-7.0 * (off(wide, w) + off(deep, h)))
+}
+
+/// What an outline can be for a room: any block for one with measures of its own, else as its purpose says.
+fn outlines(l: &Layout, n: NodeId, p: &Purpose) -> (Vec<(Outline, f32)>, (u8, u8)) {
+    if !l.lords.contains_key(&n) {
+        return (p.outlines.clone(), p.cells);
+    }
+    let whole = |o: &&(Outline, f32)| matches!(o.0, Outline::Rect | Outline::Octagon);
+    let mut all: Vec<_> = p.outlines.iter().filter(whole).copied().collect();
+    if all.is_empty() {
+        all.push((Outline::Rect, 1.0));
+    }
+    (all, (1, 12))
+}
+
+fn asked(l: &Layout, n: NodeId) -> Option<(i32, i32)> {
+    let size = l.lords.get(&n)?.arena.size;
+    Some((i32::from(size.0), i32::from(size.1)))
+}
+
 /// What a way asks of where its rooms lie.
 pub struct Wish<'a> {
     /// The room beyond lies north of the one before it, with a wall long enough for a great door.
@@ -219,6 +259,8 @@ pub struct Layout<'a> {
     pub plot: &'a [(i32, i32, i32, i32)],
     pub scheme: &'a Scheme,
     pub cast: &'a Cast,
+    /// Rooms made for a fight, which have to have its measures.
+    pub lords: &'a BTreeMap<NodeId, Lord>,
     pub wish: Wish<'a>,
     /// Places with a door to the outside in their south wall.
     pub south: &'a [NodeId],
@@ -270,7 +312,7 @@ pub fn lay(l: &Layout, rng: &Rng) -> Lattice {
                 let new = floor(l.place, l.plot, rng.fork("floor").nth(f as u64));
                 out.floors.push(new);
             }
-            alone(l, &out.floors[f], f, purpose, &mut rng)
+            alone(l, &out.floors[f], f, *n, purpose, &mut rng)
         });
         for c in &lot.cells {
             out.floors[lot.floor].taken.insert(*c, Taken::Room(*n));
@@ -298,10 +340,11 @@ pub fn lay(l: &Layout, rng: &Rng) -> Lattice {
 }
 
 /// A room on a floor of its own.
-fn alone(l: &Layout, f: &Floor, floor: usize, p: &Purpose, rng: &mut Rng) -> Lot {
+fn alone(l: &Layout, f: &Floor, floor: usize, n: NodeId, p: &Purpose, rng: &mut Rng) -> Lot {
     let mut all: Vec<(Lot, f64)> = Vec::new();
-    for (o, w) in &p.outlines {
-        let shapes = shapes(*o, p.cells);
+    let (kinds, many) = outlines(l, n, p);
+    for (o, w) in &kinds {
+        let shapes = shapes(*o, many);
         for s in &shapes {
             let places: Vec<Cell> = match &f.within {
                 Some(w) => w.clone(),
@@ -318,17 +361,17 @@ fn alone(l: &Layout, f: &Floor, floor: usize, p: &Purpose, rng: &mut Rng) -> Lot
                     } else {
                         1.0
                     };
+                    let fits = asked(l, n).map_or(1.0, |a| snug(f, &cells, a));
                     let lot = Lot {
                         floor,
                         cells,
                         outline: *o,
                     };
-                    all.push((lot, f64::from(*w) * front / shapes.len() as f64));
+                    all.push((lot, f64::from(*w) * front * fits / shapes.len() as f64));
                 }
             }
         }
     }
-    let _ = l;
     match rng.weighted(all.iter().map(|a| a.1)) {
         Some(i) => all.swap_remove(i).0,
         None => Lot {
@@ -498,14 +541,16 @@ fn beside(
                         .map(|c| f64::from(c.0.abs()) * 0.8 + f64::from(c.1.abs()))
                         .fold(0.0, f64::max);
                     score -= 0.18 * far;
-                    all.push((lot, w / s.len() as f64 * libm::exp(score)));
+                    let fits = asked(l, n).map_or(1.0, |a| snug(f, &cells, a));
+                    all.push((lot, w / s.len() as f64 * libm::exp(score) * fits));
                 }
             }
         }
     };
     let mut all: Vec<(Lot, f64)> = Vec::new();
-    for (o, w) in &purpose.outlines {
-        let s = shapes(*o, purpose.cells);
+    let (kinds, many) = outlines(l, n, purpose);
+    for (o, w) in &kinds {
+        let s = shapes(*o, many);
         consider(&mut all, *o, f64::from(*w) / s.len() as f64, &s);
     }
     if all.is_empty() {

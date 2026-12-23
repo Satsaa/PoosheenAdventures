@@ -3,7 +3,7 @@
     about: "The water throws what it has at the roof, and it comes down moving.",
     over: Within,
     keys: [
-        (at: 0, sky: 0x5cb4bc, sky_power: 0.75, lamps: 1.2, haze: 0.9, own: 0.3, deep: 0.7),
+        (at: 0, sky: 0x5cb4bc, sky_power: 0.75, rim: 0xadd9dd, rim_power: 0.6, lamps: 1.2, haze: 0.9, own: 0.3, deep: 0.7),
     ],
     brings: [("sea-glimmer", 1), ("cave-mist", 0.6)],
 )

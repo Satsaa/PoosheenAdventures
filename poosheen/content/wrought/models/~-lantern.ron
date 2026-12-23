@@ -1,0 +1,25 @@
+// A standing stone cut in two, and what it kept hanging between the halves.
+(
+    front: 0.45,
+    skins: [
+        (ramp: "~-stone", grain: Some(Rock(0.2))),
+        (ramp: "~-glow", glow: 0.95),
+        (ramp: "~-dim", glow: 0.6),
+        (ramp: "~-leaf", grain: Some(Leaves(0.1))),
+        (ramp: "brass", shine: 0.9, polish: 0.5),
+        (ramp: "~-glow", glow: 1, bare: true, sheds: Some("~-motes")),
+    ],
+    bones: [(name: "core", at: (0, 0.04, 1.16))],
+    parts: [
+        (skin: 0, shape: Box((0.36, 0.26, 0.09), 0.03), at: (0, 0, 0.09)),
+        (skin: 0, shape: Box((0.18, 0.15, 0.3), 0.03), at: (0, 0, 0.46)),
+        (skin: 4, shape: Box((0.24, 0.19, 0.035), 0.01), at: (0, 0, 0.78)),
+        (skin: 0, shape: Limb(to: (0.12, -0.02, 0.34), from_r: 0.07, to_r: 0.055), at: (0.2, -0.04, 0.8), mirror: true),
+        (skin: 0, shape: Limb(to: (-0.16, 0.02, 0.36), from_r: 0.055, to_r: 0.02), at: (0.32, -0.06, 1.14), join: Soft(0.02), mirror: true),
+        ..$core,
+        (skin: 5, shape: Ball(0.2), at: (0, 0.1, 1.16)),
+    ],
+    runes: [(of: "~", sign: 3, skin: 1, at: (0, 0.15, 0.46), size: 0.12, carved: 0.3)],
+    clips: {"idle": (seconds: 2.8, frames: 10, tracks: [(bone: "core", of: Move, waves: [(amount: (0, 0, 0.045))])])},
+    views: 1,
+)

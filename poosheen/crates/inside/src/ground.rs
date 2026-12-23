@@ -343,7 +343,7 @@ fn needs(w: &Work, n: NodeId) -> Vec<Point> {
 }
 
 /// Makes a gap, with bridges over it where it cuts the room. Takes everything back when that fails.
-fn pour(w: &mut Work, n: NodeId, gap: &[(Point, u8)], cell: Cell, rng: &mut Rng) -> bool {
+pub fn pour(w: &mut Work, n: NodeId, gap: &[(Point, u8)], cell: Cell, rng: &mut Rng) -> bool {
     let k = w.rooms[&n].plane;
     let must = needs(w, n);
     let Some(first) = must.first().copied() else {

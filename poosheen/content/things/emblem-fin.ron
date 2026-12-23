@@ -1,0 +1,9 @@
+(
+    name: "Sign of the tide",
+    about: "The waves run toward whoever comes in.",
+    tags: ["stone"],
+    models: [("emblem-fin", 1)],
+    size: (5, 5),
+    light: Some((color: 0x5aa0ea, reach: 3.4, height: 0.25, power: 0.45)),
+    emblem: Some((weight: 3, only: ["finned", "swimmer"])),
+)

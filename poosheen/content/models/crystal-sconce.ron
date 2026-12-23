@@ -1,0 +1,21 @@
+// Three splinters in a bracket, awake.
+(
+    front: 0.7,
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.2))),
+        (ramp: "crystal", glow: 0.7, shine: 0.6, polish: 0.4),
+        (ramp: "crystal", glow: 1),
+        (ramp: "crystal", glow: 1, bare: true, sheds: Some("crystal")),
+    ],
+    bones: [(name: "light", at: (0, 0.13, 0.74))],
+    parts: [
+        (skin: 0, shape: Box((0.2, 0.06, 0.24), 0.03), at: (0, 0, 0.7)),
+        (skin: 0, shape: Cone(base: 0.05, tip: 0.17, height: 0.16), at: (0, 0.06, 0.4)),
+        (bone: "light", skin: 1, shape: Cone(base: 0.1, tip: 0, height: 0.34), at: (0, 0, -0.1)),
+        (bone: "light", skin: 1, shape: Cone(base: 0.07, tip: 0, height: 0.24), at: (0.07, 0, -0.1), turn: (0, 24, 0), mirror: true),
+        (bone: "light", skin: 2, shape: Egg((0.045, 0.05, 0.11)), at: (0, 0.07, 0.03)),
+        (bone: "light", skin: 3, shape: Ball(0.09), at: (0, 0.06, 0)),
+    ],
+    clips: {"idle": (seconds: 3, frames: 10, tracks: [(bone: "light", of: Swell, waves: [(amount: (0.07, 0.07, 0.07))])])},
+    views: 1,
+)

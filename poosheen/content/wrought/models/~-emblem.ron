@@ -1,0 +1,39 @@
+// The sign of a great one that has slept too near a source: the slab under it has taken to the writing.
+(
+    skins: [
+        (ramp: "~-stone", grain: Some(Rock(0.34))),
+        (ramp: "pale_stone", grain: Some(Rock(0.2))),
+        (ramp: "~-dim", glow: 0.55),
+        (ramp: "~-glow", glow: 0.9),
+        (ramp: "~-glow", glow: 1, bare: true, sheds: Some("~-motes")),
+    ],
+    bones: [
+        (name: "turns", at: (0, 0, 0.02)),
+        (name: "r", at: (0, 0, 0)), (name: "r1", at: (0, 0, 0), turn: (0, 0, 60)), (name: "r2", at: (0, 0, 0), turn: (0, 0, 120)),
+        (name: "r3", at: (0, 0, 0), turn: (0, 0, 180)), (name: "r4", at: (0, 0, 0), turn: (0, 0, 240)), (name: "r5", at: (0, 0, 0), turn: (0, 0, 300)),
+    ],
+    parts: [
+        (skin: 0, shape: Drum(r: 2.32, half: 0.008, round: 0)),
+        (skin: 1, shape: Ring(r: 2.3, tube: 0.05), at: (0, 0, 0.01)),
+        (skin: 3, shape: Ring(r: 1.5, tube: 0.035), at: (0, 0, 0.01)),
+        (skin: 2, shape: Ring(r: 2.08, tube: 0.022), at: (0, 0, 0.01)),
+        (bone: "turns", skin: 2, times: 7, shape: Box((1.42, 0.03, 0.01), 0), at: ("0.42 * cos(i * 51.43)", "0.42 * sin(i * 51.43)", 0), turn: (0, 0, "i * 51.43 + 90")),
+        (skin: 0, shape: Drum(r: 0.4, half: 0.04, round: 0)),
+        (skin: 3, shape: Ring(r: 0.4, tube: 0.035), at: (0, 0, 0.03)),
+        (skin: 4, shape: Egg((2.0, 1.9, 0.01)), at: (0, 0, 0.02)),
+    ],
+    runes: [
+        (of: "~", sign: 10, bone: "r", skin: 3, at: (0, 1.8, 0.03), turn: (-90, 0, 0), size: 0.19),
+        (of: "~", sign: 11, bone: "r1", skin: 3, at: (0, 1.8, 0.03), turn: (-90, 0, 0), size: 0.19),
+        (of: "~", sign: 12, bone: "r2", skin: 3, at: (0, 1.8, 0.03), turn: (-90, 0, 0), size: 0.19),
+        (of: "~", sign: 13, bone: "r3", skin: 3, at: (0, 1.8, 0.03), turn: (-90, 0, 0), size: 0.19),
+        (of: "~", sign: 14, bone: "r4", skin: 3, at: (0, 1.8, 0.03), turn: (-90, 0, 0), size: 0.19),
+        (of: "~", sign: 15, bone: "r5", skin: 3, at: (0, 1.8, 0.03), turn: (-90, 0, 0), size: 0.19),
+        (of: "~", sign: 16, skin: 3, at: (0, 0, 0.05), turn: (-90, 0, 0), size: 0.26),
+    ],
+    clips: {"idle": (seconds: 7, frames: 12, tracks: [
+        // A seventh of a turn, and it looks as before.
+        (bone: "turns", of: Turn, keys: [(0, (0, 0, 0)), (0.5, (0, 0, 25.715)), (0.999, (0, 0, 51.43))]),
+    ])},
+    views: 1,
+)

@@ -1,0 +1,9 @@
+(
+    name: "Sign of the shell",
+    about: "It goes round once more than there is room for.",
+    tags: ["stone"],
+    models: [("emblem-spiral", 1)],
+    size: (5, 5),
+    light: Some((color: 0xffc070, reach: 3.4, height: 0.25, power: 0.45)),
+    emblem: Some((weight: 4, only: ["shelled"])),
+)

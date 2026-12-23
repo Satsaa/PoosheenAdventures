@@ -1,0 +1,23 @@
+// A lantern on an iron arm.
+(
+    front: 0.7,
+    skins: [
+        (ramp: "iron", shine: 0.7, polish: 0.5),
+        (ramp: "petal-yellow", glow: 1),
+        (ramp: "flame", glow: 1, bare: true, sheds: Some("lamplight")),
+    ],
+    bones: [(name: "cage", at: (0, 0.2, 0.92))],
+    parts: [
+        (skin: 0, shape: Box((0.07, 0.03, 0.14), 0.02), at: (0, 0, 0.84)),
+        (skin: 0, shape: Limb(to: (0, 0.2, 0.06), from_r: 0.028, to_r: 0.024), at: (0, 0, 0.9)),
+        (skin: 0, shape: Limb(to: (0, 0.14, 0.14), from_r: 0.02, to_r: 0.02), at: (0, 0.02, 0.76)),
+        (bone: "cage", skin: 0, shape: Limb(to: (0, 0, -0.08), from_r: 0.015, to_r: 0.015)),
+        (bone: "cage", skin: 0, shape: Cone(base: 0.16, tip: 0.04, height: 0.1), at: (0, 0, -0.17)),
+        (bone: "cage", skin: 1, shape: Drum(r: 0.11, half: 0.12, round: 0.03), at: (0, 0, -0.29)),
+        (bone: "cage", skin: 0, shape: Limb(to: (0, 0, -0.26), from_r: 0.015, to_r: 0.015), at: (0.12, 0.05, -0.16), mirror: true),
+        (bone: "cage", skin: 0, shape: Drum(r: 0.14, half: 0.03, round: 0.01), at: (0, 0, -0.43)),
+        (bone: "cage", skin: 2, shape: Ball(0.05), at: (0, 0.11, -0.3)),
+    ],
+    clips: {"idle": (seconds: 2.4, frames: 10, tracks: [(bone: "cage", of: Turn, waves: [(amount: (0, 5, 0))])])},
+    views: 1,
+)

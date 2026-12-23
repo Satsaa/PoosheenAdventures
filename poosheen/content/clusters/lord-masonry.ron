@@ -1,0 +1,11 @@
+(
+    name: "What got in the way",
+    about: "A wall, once.",
+    traces: Some((only: ["mineral", "heavy", "brute"])),
+    weight: 1,
+    by: [(Edge, 2), (Corners, 1)],
+    things: [
+        (what: Things([("rubble", 3), ("fallen-statue", 1), ("cracked-stone", 1)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("gravel", 2), ("pebbles", 1)]), many: (1, 3), far: (1, 2)),
+    ],
+)

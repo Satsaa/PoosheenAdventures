@@ -12,7 +12,6 @@
     lit: 1.2,
     puts: [
         (what: Things([("weapon-rack", 2), ("banner", 1)]), at: North, many: 0.35),
-        (what: Pillar, at: Rows(4, 3), many: 0.5),
     ],
     lord: Some(Miniboss),
 )

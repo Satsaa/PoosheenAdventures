@@ -1,0 +1,28 @@
+// Three candles on a shelf of stone, grown together at the feet.
+(
+    front: 0.7,
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.2))),
+        (ramp: "cream"),
+        (ramp: "flame", glow: 1, bare: true, sheds: Some("candle")),
+    ],
+    bones: [(name: "a", at: (-0.16, 0.12, 0.74)), (name: "b", at: (0.01, 0.13, 0.88)), (name: "c", at: (0.17, 0.12, 0.69))],
+    parts: [
+        (skin: 0, shape: Box((0.3, 0.13, 0.05), 0.02), at: (0, 0.08, 0.5)),
+        (skin: 0, shape: Cone(base: 0.05, tip: 0.16, height: 0.14), at: (0, 0.03, 0.34)),
+        (skin: 1, shape: Drum(r: 0.055, half: 0.09, round: 0.02), at: (-0.16, 0.12, 0.63)),
+        (skin: 1, shape: Drum(r: 0.06, half: 0.16, round: 0.02), at: (0.01, 0.13, 0.7)),
+        (skin: 1, shape: Drum(r: 0.05, half: 0.065, round: 0.02), at: (0.17, 0.12, 0.61)),
+        (skin: 1, shape: Egg((0.24, 0.1, 0.04)), at: (0, 0.13, 0.56)),
+        (skin: 1, shape: Limb(to: (0, 0.01, -0.12), from_r: 0.025, to_r: 0.012), at: (0.1, 0.2, 0.54)),
+        (bone: "a", skin: 2, shape: Limb(to: (0, 0, 0.13), from_r: 0.045, to_r: 0.01)),
+        (bone: "b", skin: 2, shape: Limb(to: (0, 0, 0.14), from_r: 0.05, to_r: 0.01)),
+        (bone: "c", skin: 2, shape: Limb(to: (0, 0, 0.12), from_r: 0.042, to_r: 0.01)),
+    ],
+    clips: {"idle": (seconds: 1.1, frames: 8, tracks: [
+        (bone: "a", of: Swell, waves: [(amount: (0, 0, 0.35), turns: 2, phase: 0.2)]),
+        (bone: "b", of: Swell, waves: [(amount: (0, 0, 0.35), turns: 2, phase: 0.6)]),
+        (bone: "c", of: Swell, waves: [(amount: (0, 0, 0.35), turns: 2)]),
+    ])},
+    views: 1,
+)

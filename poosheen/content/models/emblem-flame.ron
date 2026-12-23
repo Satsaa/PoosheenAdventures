@@ -1,0 +1,24 @@
+// Tongues of fire round a coal that has not gone out.
+(
+    skins: [
+        (ramp: "slate", grain: Some(Rock(0.34))),
+        (ramp: "pale_stone", grain: Some(Rock(0.2))),
+        (ramp: "rust", grain: Some(Rock(0.16))),
+        (ramp: "ember", glow: 0.35, grain: Some(Rock(0.14))),
+        (ramp: "flame", glow: 0.9),
+    ],
+    bones: [(name: "coal", at: (0, 0, 0.02))],
+    parts: [
+        (skin: 0, shape: Drum(r: 2.32, half: 0.008, round: 0)),
+        (skin: 1, shape: Ring(r: 2.3, tube: 0.05), at: (0, 0, 0.01)),
+        (skin: 1, shape: Ring(r: 2.04, tube: 0.022), at: (0, 0, 0.01)),
+        (skin: 1, times: 16, shape: Box((0.035, 0.1, 0.01), 0), at: ("2.17 * cos(i * 22.5)", "2.17 * sin(i * 22.5)", 0.01), turn: (0, 0, "i * 22.5 + 90")),
+        (skin: 2, times: 9, shape: Limb(to: ("0.95 * cos(i * 40 + 34)", "0.95 * sin(i * 40 + 34)", 0), from_r: 0.34, to_r: 0.16), at: ("0.62 * cos(i * 40)", "0.62 * sin(i * 40)", 0)),
+        (skin: 2, times: 9, shape: Limb(to: ("0.5 * cos(i * 40 - 32)", "0.5 * sin(i * 40 - 32)", 0), from_r: 0.16, to_r: 0.012), at: ("0.62 * cos(i * 40) + 0.95 * cos(i * 40 + 34)", "0.62 * sin(i * 40) + 0.95 * sin(i * 40 + 34)", 0)),
+        (skin: 3, times: 9, shape: Limb(to: ("0.72 * cos(i * 40 + 32)", "0.72 * sin(i * 40 + 32)", 0), from_r: 0.16, to_r: 0.012), at: ("0.6 * cos(i * 40)", "0.6 * sin(i * 40)", 0.18)),
+        (skin: 0, shape: Drum(r: 0.62, half: 0.36, round: 0)),
+        (bone: "coal", skin: 4, shape: Drum(r: 0.42, half: 0.36, round: 0)),
+    ],
+    clips: {"idle": (seconds: 3, frames: 12, tracks: [(bone: "coal", of: Swell, waves: [(amount: (0.1, 0.1, 0))])])},
+    views: 1,
+)

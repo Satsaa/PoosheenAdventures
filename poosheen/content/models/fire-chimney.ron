@@ -1,0 +1,39 @@
+// Black columns that grew round a crack, and let what is below look out at the top.
+(
+    front: 0.55,
+    skins: [
+        (ramp: "basalt", grain: Some(Rock(0.24))),
+        (ramp: "ember", glow: 0.9),
+        (ramp: "flame", glow: 1, bare: true, sheds: Some("fire")),
+    ],
+    bones: [
+        (name: "fire", at: (0, 0, 1.26)),
+        (name: "lick", parent: Some("fire"), at: (0, 0, 0.18)),
+        (name: "side", parent: Some("fire"), at: (-0.12, 0, 0.12)),
+        (name: "other", parent: Some("fire"), at: (0.13, 0, 0.1)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.17, 0.15, 0.62), 0.04), at: (0.17, -0.06, 0.6)),
+        (skin: 0, shape: Box((0.16, 0.14, 0.56), 0.04), at: (-0.18, -0.05, 0.54)),
+        (skin: 0, shape: Box((0.13, 0.12, 0.42), 0.04), at: (0.24, 0.13, 0.4)),
+        (skin: 0, shape: Box((0.12, 0.11, 0.33), 0.04), at: (-0.22, 0.14, 0.31)),
+        (skin: 0, shape: Box((0.12, 0.1, 0.2), 0.04), at: (0.02, 0.2, 0.18)),
+        (skin: 1, shape: Egg((0.24, 0.16, 0.07)), at: (0, 0, 1.18)),
+        (skin: 1, shape: Limb(to: (0.03, 0.02, 0.62), from_r: 0.045, to_r: 0.02), at: (0, 0.12, 0.42)),
+        (skin: 1, shape: Limb(to: (0.12, 0.02, 0.16), from_r: 0.03, to_r: 0.012), at: (0.02, 0.13, 0.78)),
+        (bone: "fire", skin: 2, shape: Egg((0.19, 0.17, 0.19)), at: (0, 0, 0.1)),
+        (bone: "lick", skin: 2, shape: Limb(to: (0, 0, 0.36), from_r: 0.15, to_r: 0.014), join: Soft(0.06)),
+        (bone: "side", skin: 2, shape: Limb(to: (0.02, 0, 0.22), from_r: 0.09, to_r: 0.012), join: Soft(0.05)),
+        (bone: "other", skin: 2, shape: Limb(to: (-0.02, 0, 0.18), from_r: 0.08, to_r: 0.012), join: Soft(0.05)),
+    ],
+    clips: {
+        "idle": (seconds: 0.9, frames: 8, tracks: [
+            (bone: "fire", of: Swell, waves: [(amount: (0.07, 0, -0.1), turns: 2)]),
+            (bone: "lick", of: Turn, waves: [(amount: (0, 14, 0)), (amount: (0, 7, 0), turns: 3, phase: 0.2)]),
+            (bone: "lick", of: Swell, waves: [(amount: (0, 0, 0.3), turns: 2, phase: 0.1), (amount: (0, 0, 0.15), turns: 3)]),
+            (bone: "side", of: Swell, waves: [(amount: (0, 0, 0.6), turns: 2, phase: 0.6)]),
+            (bone: "other", of: Swell, waves: [(amount: (0, 0, 0.6), turns: 2, phase: 0.1)]),
+        ]),
+    },
+    views: 1,
+)

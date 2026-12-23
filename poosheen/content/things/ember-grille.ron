@@ -1,0 +1,10 @@
+(
+    name: "Ember vent",
+    about: "A small window, and behind it, all the fire there is.",
+    tags: ["wall-lamp", "fire"],
+    lives: [(at: "hot", weight: 10), (at: "fire", weight: 4)],
+    models: [("ember-grille", 1)],
+    aside: Some("ember-grille-aside"),
+    stands: Wall,
+    light: (color: 0xff8040, reach: 4.5, height: 1.1, power: 1, flicker: 0.08),
+)

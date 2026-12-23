@@ -1,0 +1,7 @@
+(
+    name: "Raked floor",
+    about: "Four lines and a thumb, in solid stone.",
+    tags: ["beasts"],
+    models: [("raked-floor", 1)],
+    strays: 0.2,
+)

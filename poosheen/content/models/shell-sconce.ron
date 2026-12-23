@@ -1,0 +1,21 @@
+// A bubble of light in half a shell.
+(
+    front: 0.7,
+    skins: [
+        (ramp: "shell", grain: Some(Rock(0.2))),
+        (ramp: "teal", glow: 0.7, shine: 0.6, polish: 0.4),
+        (ramp: "teal", glow: 1),
+        (ramp: "teal", glow: 1, bare: true, sheds: Some("bubble")),
+    ],
+    bones: [(name: "light", at: (0, 0.13, 0.74))],
+    parts: [
+        (skin: 0, shape: Box((0.2, 0.06, 0.24), 0.03), at: (0, 0, 0.7)),
+        (skin: 0, shape: Cone(base: 0.05, tip: 0.17, height: 0.16), at: (0, 0.06, 0.4)),
+        (bone: "light", skin: 1, shape: Ball(0.16)),
+        (bone: "light", skin: 2, shape: Ball(0.07), at: (-0.04, 0.12, 0.05)),
+        (skin: 0, shape: Egg((0.2, 0.1, 0.06)), at: (0, 0.12, 0.58)),
+        (bone: "light", skin: 3, shape: Ball(0.09), at: (0, 0.06, 0)),
+    ],
+    clips: {"idle": (seconds: 3, frames: 10, tracks: [(bone: "light", of: Swell, waves: [(amount: (0.07, 0.07, 0.07))])])},
+    views: 1,
+)

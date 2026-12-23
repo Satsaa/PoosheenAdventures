@@ -1,0 +1,9 @@
+(
+    name: "Lamp bough",
+    about: "The fruit is ripe when it goes out. Nobody has waited.",
+    tags: ["great-lamp", "plant", "glow"],
+    lives: [(at: "wooded", weight: 9), (at: "plant", weight: 12), (at: "mushrooms", weight: 14)],
+    models: [("lamp-bough", 1)],
+    solid: true,
+    light: (color: 0xf4e08c, reach: 7, height: 1.4, power: 0.95, flicker: 0.06),
+)
