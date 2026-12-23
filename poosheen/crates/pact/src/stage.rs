@@ -24,8 +24,35 @@ pub trait Stage: Send + Sync {
     fn person(&self, _actor: u64, _t: Time) -> Option<Person> {
         None
     }
+    /// What there is to do beside the way of the adventure, and what happens to the ways of the land. For people who
+    /// look at how a world hangs together: whoever plays it finds out by themselves.
+    fn errands(&self) -> Vec<Errand> {
+        Vec::new()
+    }
     /// The day in words: "day 12 of spring, full moon".
     fn date(&self, t: Time) -> String;
+}
+
+/// A quest, or an event that changes where one gets to.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Errand {
+    pub title: String,
+    /// "quest", "event".
+    pub sort: String,
+    pub about: String,
+    /// In order, if there is one.
+    pub stops: Vec<Stop>,
+}
+
+/// Where an [`Errand`] touches the land.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Stop {
+    pub says: String,
+    pub at: (u32, Point),
+    /// The other side, if it is about a way.
+    pub over: Option<(u32, Point)>,
+    /// One of these abilities is asked for.
+    pub needs: Vec<String>,
 }
 
 /// Somebody as others would tell of them.

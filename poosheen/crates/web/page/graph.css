@@ -1,0 +1,45 @@
+/* The graph inspector: over everything, in the page's own colors. */
+#net { position: fixed; inset: 0; background: #0b0916; z-index: 5; }
+#net[hidden] { display: none; }
+#net canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#net canvas:focus-visible { outline: 1px solid var(--line); outline-offset: -1px; }
+#net-top { position: absolute; top: calc(8px + env(safe-area-inset-top)); left: 8px; right: 8px; display: flex; gap: 8px; justify-content: space-between; pointer-events: none; }
+#net-top > div { display: flex; align-items: center; background: var(--back); border-radius: 10px; pointer-events: auto; min-width: 0; }
+#net-name { padding: 0 12px 0 4px; line-height: 40px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#net .icon { position: relative; }
+#net .icon b { position: absolute; top: 3px; right: 2px; font-size: 10px; line-height: 13px; min-width: 13px; padding: 0 3px; border-radius: 7px; background: #ff7064; color: #100e1e; }
+
+#net-foot { position: absolute; left: 50%; bottom: 0; translate: -50% 0; width: min(560px, 100vw); padding: 0 8px calc(6px + env(safe-area-inset-bottom)); background: var(--back); border-radius: 14px 14px 0 0; }
+#net-foot .row > output { min-width: 58px; text-align: center; color: var(--quiet); font-variant-numeric: tabular-nums; font-size: 12px; }
+#net-foot input { flex: 1; min-width: 0; height: 40px; accent-color: var(--on); }
+#net-hand { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; min-height: 34px; align-items: center; }
+#net-hand::-webkit-scrollbar { display: none; }
+
+.key { flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0 9px 0 6px; border-radius: 14px; background: #ffffff10; white-space: nowrap; }
+.key svg, #net-side li svg, #net-side dd svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.key.away { opacity: .4; }
+.key[aria-pressed="true"] { background: var(--on); color: #100e1e; }
+
+#net-side { position: absolute; left: 8px; right: 8px; bottom: calc(96px + env(safe-area-inset-bottom)); max-height: 44dvh; display: flex; flex-direction: column; background: var(--back); border-radius: 12px; overflow-wrap: anywhere; }
+#net-side[hidden] { display: none; }
+#net-side > div:first-child { flex: none; display: flex; align-items: center; padding: 4px 4px 0 14px; }
+#net-side h2 { margin: 0; font-size: 16px; font-weight: 600; }
+#net-side h2 + small { flex: 1; margin-left: 8px; color: var(--on); }
+#net-more { overflow-y: auto; overscroll-behavior: contain; padding: 0 14px 12px; }
+#net-more p { margin: 0 0 6px; }
+#net-more p.quiet, #net-more small { color: var(--quiet); }
+#net-more h3 { margin: 12px 0 2px; font-size: 12px; font-weight: 500; color: var(--quiet); }
+#net-more ul { list-style: none; margin: 0 -8px; padding: 0; }
+#net-more li > button { display: flex; align-items: flex-start; gap: 8px; width: 100%; min-height: 34px; padding: 7px 8px; text-align: left; }
+#net-more li > button > span { flex: 1; min-width: 0; }
+#net-more li small { display: block; font-size: 12px; }
+#net-more li svg { margin-top: 1px; }
+#net-more .keys { display: flex; flex-wrap: wrap; gap: 6px; }
+#net-find { width: 100%; height: 40px; padding: 0 10px; background: #ffffff10; }
+#net-sorts { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0 4px; }
+#net-tip { position: absolute; top: 0; left: 0; }
+
+@media (min-width: 800px) {
+  #net-side { left: auto; top: 60px; right: 12px; bottom: auto; width: 330px; max-height: calc(100dvh - 180px); }
+  #net-foot { bottom: 12px; border-radius: 14px; }
+}

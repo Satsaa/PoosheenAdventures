@@ -31,6 +31,18 @@ pub struct Treasure {
     pub item: Ref<Thing>,
 }
 
+/// How a place hangs together within, as it was planned. Areas are those of the world.
+pub struct Within {
+    /// The room everything in it starts from.
+    pub start: u32,
+    pub rooms: Vec<inside::Room>,
+    pub ways: Vec<inside::Way>,
+    /// Its first signal in [`Deep::signals`]: rooms and ways count from that.
+    pub signal: u32,
+    /// What the place is about, in a sentence.
+    pub idea: String,
+}
+
 pub struct Deep {
     pub built: Vec<Built>,
     pub treasures: Vec<Treasure>,
@@ -41,6 +53,8 @@ pub struct Deep {
     pub riddles: Vec<Riddle>,
     /// Who should live where. The first number is that of the place.
     pub slots: Vec<(usize, Slot)>,
+    /// By the number in [`Deep::built`].
+    pub within: Vec<Within>,
 }
 
 fn brief(plan: &Plan, i: usize, sure: &[Vec<Ref<Ability>>]) -> Brief {
@@ -122,11 +136,12 @@ pub fn dig(plan: &Plan, content: &Content, rng: &Rng, world: &mut World) -> Deep
             plan.keys.iter().map(|k| k.0).filter(has).collect()
         })
         .collect();
-    let made: Vec<(Brief, Inside)> = land::par::map(plan.delves.len(), |i| {
+    let made: Vec<(Brief, Inside, u32)> = land::par::map(plan.delves.len(), |i| {
         let b = brief(plan, i, &sure);
         let seed = rng.nth(i as u64).next_u64();
-        let inside = inside::build(&b, content, seed);
-        (b, inside)
+        let (inside, scheme) = inside::build_with_plan(&b, content, seed);
+        let start = scheme.nodes().find(|(_, s)| s.start).map_or(0, |n| n.0.0);
+        (b, inside, start)
     });
     let mut deep = Deep {
         built: Vec::new(),
@@ -134,8 +149,9 @@ pub fn dig(plan: &Plan, content: &Content, rng: &Rng, world: &mut World) -> Deep
         signals: Vec::new(),
         riddles: Vec::new(),
         slots: Vec::new(),
+        within: Vec::new(),
     };
-    for (i, (brief, mut place)) in made.into_iter().enumerate() {
+    for (i, (brief, mut place, start)) in made.into_iter().enumerate() {
         let first = world.areas.len() as u32;
         let signal = deep.signals.len() as u32;
         for a in &mut place.areas {
@@ -177,6 +193,19 @@ pub fn dig(plan: &Plan, content: &Content, rng: &Rng, world: &mut World) -> Deep
             s.signal = s.signal.map(|n| n + signal);
             (i, s)
         }));
+        for a in place.rooms.iter_mut().map(|r| &mut r.area) {
+            *a += first;
+        }
+        for a in place.ways.iter_mut().map(|w| &mut w.area) {
+            *a += first;
+        }
+        deep.within.push(Within {
+            start,
+            rooms: std::mem::take(&mut place.rooms),
+            ways: std::mem::take(&mut place.ways),
+            signal,
+            idea: content.ideas[place.idea].about.clone(),
+        });
         deep.built.push(Built {
             name: place.name.clone(),
             delve: i,

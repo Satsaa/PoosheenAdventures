@@ -378,6 +378,22 @@ impl Viewer {
         &self.guide.marks
     }
 
+    /// All that is known of the world beside its map, and who tells its tale.
+    pub fn known(&self) -> (Arc<Guide>, Option<Arc<dyn Stage>>) {
+        (self.guide.clone(), self.stage.clone())
+    }
+
+    /// Looks at a tile of any area closely, coming from the map or not.
+    pub fn see(&mut self, area: usize, at: Point) {
+        // Coming back means to where one was before the map.
+        if let Some(l) = self.left.take() {
+            self.enter(l.area);
+            self.centre = l.centre;
+        }
+        self.look_close();
+        self.go(area, Some(at));
+    }
+
     // Looking around.
 
     fn paint_again(&mut self) {
@@ -710,13 +726,7 @@ impl Viewer {
         let Some(at) = self.guide.marks.get(mark).map(|m| m.at) else {
             return;
         };
-        // Coming back means to where one was before the map.
-        if let Some(l) = self.left.take() {
-            self.enter(l.area);
-            self.centre = l.centre;
-        }
-        self.look_close();
-        self.go(at.0 as usize, Some(at.1));
+        self.see(at.0 as usize, at.1);
     }
 
     /// Goes through a door or hole, or follows a thing, or stops following. On the map, goes where it points.

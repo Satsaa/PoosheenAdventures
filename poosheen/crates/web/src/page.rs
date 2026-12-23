@@ -175,6 +175,7 @@ impl Page {
         let sorts = Sort::ALL.map(Sort::name);
         let text = serde_json::json!({ "marks": marks, "sorts": sorts, "lands": v.lands() });
         SHARED.with_borrow_mut(|s| s.places = text.to_string());
+        crate::graph::keep(v);
         self.made += 1;
     }
 
@@ -431,6 +432,13 @@ fn grant(v: &mut Viewer, what: &str, value: &str) {
         "visit" => {
             if let Ok(i) = value.parse() {
                 v.visit(i);
+            }
+        }
+        // An area and a tile of it.
+        "see" => {
+            let mut of = value.split(' ').map(str::parse::<i32>);
+            if let (Some(Ok(area)), Some(Ok(x)), Some(Ok(y))) = (of.next(), of.next(), of.next()) {
+                v.see(area.max(0) as usize, core_::Point::new(x, y));
             }
         }
         "follow" => {

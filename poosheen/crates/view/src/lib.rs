@@ -17,6 +17,7 @@ pub mod desktop;
 mod drift;
 mod frame;
 mod guide;
+pub mod inspect;
 mod kiln;
 mod looks;
 mod maker;
