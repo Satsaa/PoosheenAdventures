@@ -12,7 +12,8 @@
         (name: "item", at: (0, 0, 0)),
         (name: "shown", parent: Some("item"), at: (0, 0, 0), swell: (0.25, 0.25, 0.25)),
         (name: "shell", parent: Some("item"), at: (0, 0, 0), swell: (-1, -1, -1)),
-        (name: "glint", parent: "item", at: (-0.06, 0.18, 0.3), swell: (-1, -1, -1), upright: true),
+        // Before what is worn as well, which is much deeper than the folded shirt.
+        (name: "glint", parent: "item", at: (-0.1, 0.54, 0.62), swell: (-1, -1, -1), upright: true),
     ],
     parts: [
         (bone: "shown", skin: 0, shape: Box((0.19, 0.09, 0.2), 0.08), at: (0, 0, 0.3)),

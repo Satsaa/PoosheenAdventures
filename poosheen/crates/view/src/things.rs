@@ -317,7 +317,7 @@ impl Things {
         } else {
             h * px / 2
         };
-        let shown = self.shown(thing, placed.seed);
+        let shown = self.shown(thing, placed);
         let outfit = Outfit {
             model,
             beside: beside.to_vec(),
@@ -360,8 +360,10 @@ impl Things {
     }
 
     /// Items that lie on a thing to be seen, always the same on the same one, and the light each gives.
-    fn shown(&self, thing: &Thing, seed: u64) -> Vec<(Shown, Option<content::Light>)> {
-        let rng = Rng::new(seed).fork("shows");
+    fn shown(&self, thing: &Thing, placed: &Placed) -> Vec<(Shown, Option<content::Light>)> {
+        // What mirrors another has its seed, to look like it. It need not offer the same.
+        let spot = u64::from(placed.at.x as u32) << 32 | u64::from(placed.at.y as u32);
+        let rng = Rng::new(placed.seed).fork("shows").nth(spot);
         let place = |(i, s): (usize, &content::Shows)| {
             let mut rng = rng.nth(i as u64);
             if !rng.chance(f64::from(s.chance)) {

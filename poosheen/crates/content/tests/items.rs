@@ -99,6 +99,9 @@ fn formulas_of_items_name_what_there_is() {
     // What every word may be that an item is called by, as far as pieces ask for it.
     c.pieces.iter().for_each(|(.., p)| words(&p.fit.only));
     c.stuffs.iter().for_each(|(.., s)| words(&s.fit.only));
+    let suits = c.stuffs.iter().map(|(.., s)| &s.fit.suits);
+    let suits = suits.chain(c.pieces.iter().map(|(.., p)| &p.fit.suits));
+    suits.flatten().for_each(|w| words(std::slice::from_ref(&w.0)));
     // A piece may use the measures of a craft it goes in, so all of these count as known to it.
     let crafts = c.crafts.iter().map(|(_, n, k)| (n, &k.sketch));
     let all: Vec<_> = crafts.chain(c.pieces.iter().map(|(_, n, p)| (n, &p.sketch))).collect();

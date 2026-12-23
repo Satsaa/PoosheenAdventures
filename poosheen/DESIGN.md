@@ -58,8 +58,8 @@ check rules and invariants, never frozen output.
 | `tale` | Days, events, people and quests of a finished world | how the world was made |
 | `world` | Puts it together: settlements, crossings, creatures, and what `town` and `tale` give | drawing |
 
-`core::Area` is what generators write and everything else reads. `content::Model` is what both hand-made files
-and the creature builder make.
+`core::Area` is what generators write and everything else reads. `content::Model` is what hand-made files, the
+creature builder and the item crafts make.
 
 ## Pixels
 
@@ -92,6 +92,21 @@ and dark creatures carry one glowing color. So:
 
 The camera looks from the south, high up: a tile of ground is square, a tile of height is a tile up the
 screen. A cliff is two tiles deep toward the viewer and one elsewhere on the surface.
+
+## Items
+
+An item without a model gets some while content is read (`content::craft`), named `~<item>-00` and so on:
+
+- Its words are those of its name, tags and abilities, and what `traits` make of them: "ember" is fire, "worn" is old.
+  They choose all the rest. The last word of the name counts first for what it is: a cherry pie is a pie.
+- A `craft` says how such a thing is built and how it lies, `pieces` go in its sockets (blade, guard, pommel, stopper),
+  `stuffs` cover it (a metal, a wood, a glass). All that is `metal` on one item is the same metal.
+- `fine` and `age`, 0 to 1, are dials of every item: trim, shine, rust. The looks of one item are dealt, so they differ.
+- So `(name: "Rusty dagger", item: ())` is enough. `item: (make: (...))` says more: words, craft, stuffs, pieces, looks.
+
+What matters to the story keeps a model drawn by hand. Items lie still; light catches on them now and then. A thing
+that `shows` items (shop stand, rack, table) has bones they lie on. See all with
+`cargo run -p pa_art --example item-sheet`, or some with `--only weapon`.
 
 ## Terrain
 
