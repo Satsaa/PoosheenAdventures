@@ -3,7 +3,7 @@
     about: "The forest looks in at every crack.",
     over: Within,
     keys: [
-        (at: 0, sky: 0x88b07c, sky_power: 0.62, lamps: 1.25, haze: 0.9, own: 0.3, deep: 0.72),
+        (at: 0, sky: 0x88b07c, sky_power: 0.62, rim: 0xc3d7bd, rim_power: 0.9, lamps: 1.25, haze: 0.9, own: 0.3, deep: 0.72),
     ],
     brings: [("green-breath", 0.7), ("cave-dust", 0.4)],
 )

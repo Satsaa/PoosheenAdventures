@@ -1,7 +1,9 @@
 //! What one does in a room for what lies there: a puzzle on its real tiles, a fight, or just finding it.
 
+use crate::arena;
 use crate::ground;
 use crate::laws::whole_wall;
+use crate::lord::strength;
 use crate::make::{Chamber, NOBODY, Work, nook, state_thing};
 use crate::{Riddle, Slot, Treasure};
 use content::{Built, Effect, Holds, Ref, Role, Thing, Trigger, Uses};
@@ -232,11 +234,13 @@ fn carry_out(w: &mut Work, t: Trial) {
     } = t;
     let purpose = &w.content.rooms[w.rooms[&n].purpose];
     if let Some(rank) = purpose.lord {
-        ground::shape(w, n);
+        let prize = arena::set(w, n, &mut rng.fork("arena"));
         let signal =
             (!gifts.is_empty()).then(|| w.signal(format!("the {} falls", rank_name(rank))));
         fight(w, n, Some(rank), signal, &mut rng);
-        lay(w, n, &gifts, signal, &mut rng);
+        // Never under whoever keeps it.
+        let at = prize.unwrap_or_else(|| nook(w, n));
+        lay(w, n, &gifts, at, signal, &mut rng);
         return;
     }
     if !done {
@@ -249,19 +253,22 @@ fn carry_out(w: &mut Work, t: Trial) {
         {
             let signal = w.signal("its keepers are gone".into());
             fight(w, n, None, Some(signal), &mut rng);
-            lay(w, n, &gifts, Some(signal), &mut rng);
+            let at = w.rooms[&n].focus;
+            lay(w, n, &gifts, at, Some(signal), &mut rng);
             return;
         }
         Some(1) if !gifts.is_empty() => {
             let signal = w.signal("its keepers are gone".into());
             fight(w, n, None, Some(signal), &mut rng);
-            lay(w, n, &gifts, Some(signal), &mut rng);
+            let at = w.rooms[&n].focus;
+            lay(w, n, &gifts, at, Some(signal), &mut rng);
             return;
         }
         _ => {}
     }
     if !done && !gifts.is_empty() {
-        lay(w, n, &gifts, None, &mut rng);
+        let at = w.rooms[&n].focus;
+        lay(w, n, &gifts, at, None, &mut rng);
     }
     if purpose.foes > 0.0 {
         fight(w, n, None, None, &mut rng);
@@ -571,14 +578,10 @@ pub fn slivers(w: &mut Work, n: NodeId) {
     }
 }
 
-/// Puts the gifts of a room where one finds them.
-fn lay(w: &mut Work, n: NodeId, gifts: &[Gift], signal: Option<u32>, rng: &mut Rng) {
+/// Puts the gifts of a room where one finds them, the first at a given place.
+fn lay(w: &mut Work, n: NodeId, gifts: &[Gift], first: Point, signal: Option<u32>, rng: &mut Rng) {
     for (i, g) in gifts.iter().enumerate() {
-        let at = if i == 0 {
-            w.rooms[&n].focus
-        } else {
-            nook(w, n)
-        };
+        let at = if i == 0 { first } else { nook(w, n) };
         set_out(w, n, g, at, signal, rng);
     }
 }
@@ -620,7 +623,7 @@ fn set_out(w: &mut Work, n: NodeId, g: &Gift, at: Point, signal: Option<u32>, rn
 }
 
 /// Something that gives a signal for good when whoever gets here first uses it.
-fn source(w: &Work, n: NodeId, rng: &mut Rng) -> Option<Ref<Thing>> {
+pub fn source(w: &Work, n: NodeId, rng: &mut Rng) -> Option<Ref<Thing>> {
     let have = w.surely.get(&n);
     let can = |t: &Trigger| match t {
         Trigger::Touch => true,
@@ -662,6 +665,8 @@ fn fight(w: &mut Work, n: NodeId, lord: Option<Role>, signal: Option<u32>, rng: 
         .iter()
         .copied()
         .filter(|p| plane.walk(*p) && away(p) >= 3)
+        // What they keep will lie there, to be seen.
+        .filter(|p| signal.is_none() || (p.x - c.focus.x).abs().max((p.y - c.focus.y).abs()) > 1)
         .collect();
     let part = &w.cast.part[&n];
     let mut wants: Vec<String> = Vec::new();
@@ -669,8 +674,7 @@ fn fight(w: &mut Work, n: NodeId, lord: Option<Role>, signal: Option<u32>, rng: 
         wants.extend(w.idea.foes.iter().cloned());
     }
     wants.extend(w.theme.foes.iter().cloned());
-    let strength =
-        (threat * (0.6 + 0.6 * part.depth) + if lord.is_some() { 0.15 } else { 0.0 }).min(1.0);
+    let strength = strength(threat, part.depth, lord.is_some());
     let slot = |at: Point, rank: Role| Slot {
         node: n.0,
         area: c.plane as u32,
@@ -687,6 +691,11 @@ fn fight(w: &mut Work, n: NodeId, lord: Option<Role>, signal: Option<u32>, rng: 
         },
         arena: (c.size.0 as u16, c.size.1 as u16),
         signal,
+        who: w
+            .lords
+            .get(&n)
+            .filter(|_| lord.is_some())
+            .map(|l| l.grown.clone()),
     };
     let mut new = Vec::new();
     if let Some(rank) = lord {

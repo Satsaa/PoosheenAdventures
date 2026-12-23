@@ -10,7 +10,7 @@
     accent: [("plaza", 2), ("wet_sand", 1)],
     liquid: [("water", 3), ("deep_water", 1)],
     chasms: 0.1,
-    lamps: [("torch", 1), ("candle-stand", 1), ("crystal-cluster", 1)],
+    lamps: [("torch", 1), ("candle-stand", 1), ("crystal-cluster", 1), ("tide-lantern", 0.4)],
     glow: [("rune-ring", 0.6), ("crystal-cluster", 1)],
     pillars: [("pillar", 2), ("chained-statue", 1.2), ("statue", 0.4)],
     clutter: [("pot", 3), ("shell", 2), ("barrel", 1)],

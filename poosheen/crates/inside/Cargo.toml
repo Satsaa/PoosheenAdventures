@@ -8,6 +8,7 @@ license.workspace = true
 core_.workspace = true
 content.workspace = true
 graph.workspace = true
+life.workspace = true
 libm.workspace = true
 
 [dev-dependencies]

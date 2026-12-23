@@ -1,0 +1,9 @@
+(
+    name: "Sign of the $called one",
+    about: "$lore",
+    tags: ["stone"],
+    models: [("~-emblem", 1)],
+    size: (5, 5),
+    light: (color: $glow, reach: 3.8, height: 0.25, power: 0.6),
+    emblem: (weight: 14, only: ["~-land"]),
+)

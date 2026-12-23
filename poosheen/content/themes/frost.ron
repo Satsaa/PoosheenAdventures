@@ -10,7 +10,7 @@
     accent: [("snow", 2), ("plaza", 1)],
     liquid: [("deep_water", 1)],
     chasms: 0.4,
-    lamps: [("torch", 2), ("candle-stand", 1)],
+    lamps: [("torch", 2), ("candle-stand", 1), ("cold-lamp", 1), ("ice-beacon", 0.3)],
     glow: [("ice-spire", 1)],
     pillars: [("pillar", 2), ("ice-spire", 1)],
     clutter: [("ice-shards", 1), ("snowdrift", 0.8), ("pot", 2), ("ice-spire", 1), ("rubble", 1)],

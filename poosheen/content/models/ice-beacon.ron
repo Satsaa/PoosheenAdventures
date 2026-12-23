@@ -1,0 +1,22 @@
+// A block of old ice, taller than a man, with a light frozen into it that never noticed.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "ice", shine: 0.9, polish: 0.6, glow: 0.25),
+        (ramp: "ice_light", glow: 0.6),
+        (ramp: "snow"),
+        (ramp: "ice", glow: 1, bare: true, sheds: Some("frost")),
+    ],
+    bones: [(name: "heart", at: (0, 0.14, 0.98))],
+    parts: [
+        (skin: 2, shape: Egg((0.42, 0.32, 0.09)), at: (0, 0, 0.03)),
+        (skin: 0, shape: Cone(base: 0.27, tip: 0.2, height: 1.2), at: (0, 0, 0.02), turn: (0, 3, 0)),
+        (skin: 0, shape: Cone(base: 0.2, tip: 0, height: 0.42), at: (0.06, 0, 1.21), turn: (0, 6, 0), join: Soft(0.02)),
+        (skin: 0, shape: Cone(base: 0.13, tip: 0, height: 0.78), at: (0.22, 0.06, 0.02), turn: (0, 15, 0)),
+        (skin: 0, shape: Cone(base: 0.11, tip: 0, height: 0.58), at: (-0.22, 0.08, 0.02), turn: (0, -18, 0)),
+        (bone: "heart", skin: 1, shape: Egg((0.13, 0.1, 0.24))),
+        (bone: "heart", skin: 3, shape: Egg((0.07, 0.07, 0.14)), at: (0, 0.06, 0)),
+    ],
+    clips: {"idle": (seconds: 3.2, frames: 10, tracks: [(bone: "heart", of: Swell, waves: [(amount: (0.16, 0, 0.16))])])},
+    views: 1,
+)

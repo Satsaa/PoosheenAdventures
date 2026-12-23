@@ -10,7 +10,7 @@
     accent: [("star_moss", 1), ("cloud_moss", 1), ("blue_tiles", 1)],
     liquid: [("water", 1)],
     chasms: 0.95,
-    lamps: [("fire-bowl", 2), ("candle-stand", 1)],
+    lamps: [("fire-bowl", 2), ("candle-stand", 1), ("cold-lamp", 1)],
     glow: [("star-lily", 1)],
     pillars: [("pillar", 2), ("floating-stone", 1)],
     clutter: [("pebbles", 1), ("pot", 2), ("star-lily", 2), ("floating-stone", 1)],

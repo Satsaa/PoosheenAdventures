@@ -1,0 +1,10 @@
+(
+    name: "Crystal sconce",
+    about: "It was put in the wall to keep it from wandering.",
+    tags: ["wall-lamp", "crystal", "glow"],
+    lives: [(at: "crystal", weight: 10), (at: "magic", weight: 6)],
+    models: [("crystal-sconce", 1)],
+    aside: Some("crystal-sconce-aside"),
+    stands: Wall,
+    light: (color: 0xb890f4, reach: 4.5, height: 1.1, power: 1, flicker: 0.08),
+)

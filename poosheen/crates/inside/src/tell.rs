@@ -102,9 +102,11 @@ pub fn finish(
         if dark.iter().any(|c| c.plane == k) {
             // Dark is only within, not on the walls of the rooms beside.
             a.shade = vec![1.0; a.tiles.len()];
-            for p in dark.iter().filter(|c| c.plane == k).flat_map(|c| &c.tiles) {
-                let i = a.index(*p);
-                a.shade[i] = 0.15;
+            for c in dark.iter().filter(|c| c.plane == k) {
+                for p in &c.tiles {
+                    let i = a.index(*p);
+                    a.shade[i] = c.gloom;
+                }
             }
         }
         areas.push(a);

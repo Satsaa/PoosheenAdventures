@@ -1,0 +1,9 @@
+(
+    name: "Sign of the builders",
+    about: "Four squares, each a little out of true. It is not a mistake.",
+    tags: ["stone"],
+    models: [("emblem-stones", 1)],
+    size: (5, 5),
+    light: Some((color: 0xffc060, reach: 3.4, height: 0.25, power: 0.45)),
+    emblem: Some((weight: 2.5, only: ["mineral"])),
+)

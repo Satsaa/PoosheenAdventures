@@ -10,7 +10,7 @@
     accent: [("plaza", 1), ("basalt", 2)],
     liquid: [("lava", 1)],
     chasms: 0.15,
-    lamps: [("fire-bowl", 3), ("torch", 1)],
+    lamps: [("fire-bowl", 3), ("torch", 1), ("fire-chimney", 0.4)],
     glow: [("ember-pit", 1), ("ember-crack", 1)],
     pillars: [("pillar", 2), ("chained-statue", 1.5)],
     clutter: [("pebbles", 1), ("ember-pit", 1), ("pot", 3), ("rubble", 2), ("bones", 1), ("barrel", 1)],

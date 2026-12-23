@@ -1,0 +1,8 @@
+(
+    name: "Scorched floor",
+    about: "A shadow, and nobody to it.",
+    tags: ["fire"],
+    models: [("scorched-floor", 1)],
+    strays: 0.2,
+    light: Some((color: 0xff7030, reach: 1.5, height: 0.1, power: 0.4, flicker: 0.3)),
+)

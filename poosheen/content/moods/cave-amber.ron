@@ -3,7 +3,7 @@
     about: "Old sun that got in and never found the way out.",
     over: Within,
     keys: [
-        (at: 0, sky: 0xd8a868, sky_power: 0.75, lamps: 1.1, haze: 0.8, own: 0.3, deep: 0.7),
+        (at: 0, sky: 0xd8a868, sky_power: 0.75, rim: 0xebd3b3, rim_power: 0.9, lamps: 1.1, haze: 0.8, own: 0.3, deep: 0.7),
     ],
     brings: [("amber-dust", 1)],
 )

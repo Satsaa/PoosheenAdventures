@@ -1,0 +1,15 @@
+// Where something turned round in a hurry and the floor gave way first.
+(
+    kinds: 5,
+    skins: [
+        (ramp: "soot"),
+        (ramp: "rock_light", grain: Some(Rock(0.12))),
+    ],
+    turn: (0, 0, "roll(-50, 50, 1)"),
+    parts: [
+        (skin: 0, times: 4, shape: Limb(to: ("roll(-0.1, 0.1, 2)", "roll(0.5, 0.75, 3)", 0), from_r: 0.045, to_r: 0.012), at: ("(i - 2.5) * 0.17", "roll(-0.42, -0.3, 4)", 0.004)),
+        (skin: 1, times: 4, shape: Limb(to: ("roll(-0.06, 0.06, 5)", "roll(0.25, 0.45, 6)", 0), from_r: 0.014, to_r: 0.012), at: ("(i - 2.5) * 0.17 + 0.05", "roll(-0.34, -0.2, 7)", 0.01)),
+        (skin: 1, times: 6, shape: Ball("roll(0.018, 0.04, 8)"), at: ("roll(-0.42, 0.42, 9)", "roll(-0.4, 0.42, 10)", 0.01)),
+    ],
+    views: 1,
+)

@@ -2,6 +2,7 @@
 
 use crate::cluster;
 use crate::ground::paint;
+use crate::lamps;
 use crate::make::{NOBODY, Work};
 use crate::scheme::lives;
 use content::{Built, Household, Put, Ref, Spot, Stands, Thing, What};
@@ -19,7 +20,8 @@ pub fn furnish_all(w: &mut Work) {
         let purpose = &w.content.rooms[w.rooms[&n].purpose];
         // Puzzles need their floor to themselves.
         let riddle = w.riddles.iter().any(|r| r.node == n.0);
-        if !riddle {
+        // So does a fight.
+        if !riddle && !w.lords.contains_key(&n) {
             crate::setpiece::stage(w, n, &mut pieces, &mut rng.fork("piece"));
         }
         if let Some(h) = household {
@@ -49,15 +51,14 @@ pub fn furnish_all(w: &mut Work) {
             place(w, n, &dropped, &mut rng);
         }
         cluster::strew(w, n, &mut told);
-        if !w.rooms[&n].dark {
-            // Where everything on the floor is part of a puzzle, light hangs on the wall.
-            if riddle {
-                sconces(w, n, &mut rng);
-            } else {
-                light(w, n, purpose.lit, &mut rng);
-            }
+        // A lord's room has its light already.
+        if w.lords.contains_key(&n) {
+            continue;
+        }
+        if w.rooms[&n].dark {
+            lamps::glow(w, n, &mut rng);
         } else {
-            glow(w, n, &mut rng);
+            lamps::light(w, n, purpose.lit, riddle, &mut rng);
         }
     }
 }
@@ -384,108 +385,4 @@ fn passable(w: &mut Work, n: NodeId, t: &Thing, p: Point) -> bool {
         .collect();
     w.planes[k].flood(ways[0], n.0, |q| !tiles.contains(&q));
     ways.iter().all(|q| w.planes[k].reached(*q))
-}
-
-/// A few lamps with a reason: by the doors of the way on, around what matters, at the walls of large rooms.
-fn light(w: &mut Work, n: NodeId, much: f32, rng: &mut Rng) {
-    let c = &w.rooms[&n];
-    let area = c.tiles.len() as f64;
-    let k = c.plane;
-    let bright = |w: &Work, p: Point| {
-        w.planes[k].area.things.iter().any(|t| {
-            let l = w.content.things[Ref::new(t.thing)].light;
-            l.is_some_and(|l| {
-                let d = (t.at.x - p.x).abs().max((t.at.y - p.y).abs());
-                (d as f32) < l.reach * 0.9
-            })
-        })
-    };
-    let want = f64::from(much) * (0.8 + area / 70.0);
-    let mut left = (want + rng.unit()) as i32;
-    let Some(lamp) = w.choose(&w.theme.lamps, rng) else {
-        return;
-    };
-    let mut places: Vec<Vec<Point>> = spots(w, n, Spot::Around);
-    places.extend(spots(w, n, Spot::Corners));
-    let mut sides = spots(w, n, Spot::North);
-    // Not in every tile of the wall.
-    sides.retain(|_| rng.chance(0.3));
-    places.extend(sides);
-    let mut strewn = spots(w, n, Spot::Sides);
-    strewn.retain(|_| rng.chance(0.2));
-    places.extend(strewn);
-    let seed = rng.next_u64();
-    for g in places {
-        if left <= 0 {
-            break;
-        }
-        if g.iter().any(|p| bright(w, *p)) {
-            continue;
-        }
-        for p in g {
-            if stand(w, n, lamp, p, seed) {
-                left -= 1;
-            }
-        }
-    }
-}
-
-/// Lamps in the north wall, on both sides of its middle.
-fn sconces(w: &mut Work, n: NodeId, rng: &mut Rng) {
-    if w.place.build == Built::Cavern {
-        return;
-    }
-    let Some(lamp) = w.tagged("wall-lamp", rng) else {
-        return;
-    };
-    let c = &w.rooms[&n];
-    let (x0, wide) = (c.at.x, c.size.0);
-    let far = wide / 4;
-    let mut at: Vec<Point> = Vec::new();
-    for x in [x0 + far, x0 + wide - 1 - far] {
-        // The topmost wall there that is free.
-        let free = |p: &&Point| p.x == x && fits(w, n, lamp, p.step(Dir8::N)) && faces(w, n, **p);
-        at.extend(
-            c.tiles
-                .iter()
-                .filter(free)
-                .min_by_key(|p| p.y)
-                .map(|p| p.step(Dir8::N)),
-        );
-    }
-    let seed = rng.next_u64();
-    for p in at {
-        stand(w, n, lamp, p, seed);
-    }
-}
-
-/// Whether a wall one sees from the front rises north of a tile.
-fn faces(w: &Work, n: NodeId, p: Point) -> bool {
-    let c = &w.rooms[&n];
-    let t = w.planes[c.plane]
-        .area
-        .tile(p.step(Dir8::N))
-        .and_then(Tile::whole);
-    matches!(
-        t,
-        Some(Cell {
-            form: Form::Wall { face: Dir8::S, .. },
-            ..
-        })
-    )
-}
-
-/// What glows by itself where nobody lit a lamp.
-fn glow(w: &mut Work, n: NodeId, rng: &mut Rng) {
-    if w.theme.glow.is_empty() {
-        return;
-    }
-    let corners = spots(w, n, Spot::Corners);
-    for g in corners {
-        if rng.chance(0.35)
-            && let Some(t) = w.choose(&w.theme.glow, rng)
-        {
-            stand(w, n, t, g[0], rng.next_u64());
-        }
-    }
 }
