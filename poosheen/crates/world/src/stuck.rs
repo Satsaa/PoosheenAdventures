@@ -6,7 +6,9 @@
 use graph::solve::{Fact, Got, Lock, Place, Problem};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-type Hand = [u64; 4];
+pub type Hand = [u64; 4];
+/// From where, to where, and with which facts.
+pub type Lost = (Place, Place, Vec<Fact>);
 
 /// Facts have numbers below this.
 pub const ROOM: Fact = 256;
@@ -18,7 +20,7 @@ fn with(h: Hand, f: Fact) -> Hand {
     h[f as usize / 64] |= 1 << (f % 64);
     h
 }
-fn has(h: &Hand, f: Fact) -> bool {
+pub fn has(h: &Hand, f: Fact) -> bool {
     h[f as usize / 64] >> (f % 64) & 1 != 0
 }
 fn within(a: &Hand, b: &Hand) -> bool {
@@ -52,7 +54,13 @@ fn add(to: &mut Vec<Hand>, h: Hand) -> bool {
 
 /// One-way steps after which one may never get back: from where, to where, and with which facts.
 /// Facts numbered `known` and above are had by whoever was there, the others only by those who picked them up.
-pub fn stuck(p: &Problem, known: Fact) -> Vec<(Place, Place, Vec<Fact>)> {
+pub fn stuck(p: &Problem, known: Fact) -> Vec<Lost> {
+    look(p, known).0
+}
+
+/// The same, and for each place one gets to what nobody can be there without. Unlike what everybody has who takes all
+/// they come by, this leaves out what one may have walked past.
+pub fn look(p: &Problem, known: Fact) -> (Vec<Lost>, Vec<Option<Hand>>) {
     let n = p.gifts.len();
     let mut sources: BTreeMap<Fact, Vec<Place>> = BTreeMap::new();
     for (i, gifts) in p.gifts.iter().enumerate() {
@@ -191,7 +199,11 @@ pub fn stuck(p: &Problem, known: Fact) -> Vec<(Place, Place, Vec<Fact>)> {
             out.push((w.from, w.to, (0..ROOM).filter(|f| has(h, *f)).collect()));
         }
     }
-    out
+    let shared = |all: &Vec<Hand>| {
+        let all = all.iter().copied();
+        all.reduce(|a, b| std::array::from_fn(|i| a[i] & b[i]))
+    };
+    (out, hands.iter().map(shared).collect())
 }
 
 #[cfg(test)]

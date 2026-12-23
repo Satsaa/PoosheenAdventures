@@ -7,7 +7,7 @@ use crate::field::{Field, NONE};
 use crate::plan::Plan;
 use crate::sketch::Sketch;
 use crate::spread::Feet;
-use content::{Bit, Ref, Scene, Thing, weigh};
+use content::{Bit, Content, Ref, Scene, Thing, weigh};
 use core_::{Building, Cell, Form, Point, Rng, Tri};
 use pact::Use;
 use std::collections::{BTreeMap, BTreeSet};
@@ -29,11 +29,28 @@ pub struct Staged {
     pub critters: Vec<Point>,
 }
 
+/// For each scene the same one of every magic, itself among them.
+fn kin(content: &Content) -> Vec<Vec<usize>> {
+    let bare = |name: &str| {
+        let own = |(_, magic, _): (_, &str, _)| {
+            Some(name.strip_prefix(magic)?.strip_prefix('-')?.to_owned())
+        };
+        content.magics.iter().find_map(own)
+    };
+    let all: Vec<Option<String>> = content.scenes.iter().map(|s| bare(s.1)).collect();
+    let of = |(i, own): (usize, &Option<String>)| match own {
+        None => vec![i],
+        Some(_) => (0..all.len()).filter(|k| all[*k] == *own).collect(),
+    };
+    all.iter().enumerate().map(of).collect()
+}
+
 /// Puts scenes on the land, as densely as their files say, and one in every corner that has no other reason to be.
 pub fn scenes(plan: &mut Plan, reached: &[bool]) -> Vec<Staged> {
     let mut out = Vec::new();
     let content = plan.content;
     let mut seen = vec![0i32; content.scenes.len()];
+    let kin = kin(content);
     for s in &plan.courts {
         seen[usize::from(s.scene.index)] += 1;
     }
@@ -109,13 +126,15 @@ pub fn scenes(plan: &mut Plan, reached: &[bool]) -> Vec<Staged> {
                     .scenes
                     .iter()
                     .zip(&first)
-                    .zip(&seen)
-                    .map(|(((_, _, s), w), seen)| {
+                    .zip(seen.iter().zip(&kin))
+                    .map(|(((_, _, s), w), (own, kin))| {
                         let worth = s.story || s.gives();
                         if need && !worth {
                             return 0.0;
                         }
-                        w * libm::pow(f64::from(s.again), f64::from(*seen))
+                        // The same under another magic is half an echo.
+                        let all: i32 = kin.iter().map(|k| seen[*k]).sum();
+                        w * libm::pow(f64::from(s.again), f64::from(*own + all) / 2.0)
                     })
                     .collect();
                 // Where there is little that has not been told, there is less of it: emptiness is better than an echo.
@@ -324,7 +343,7 @@ pub fn lay_out(
             }
         }
     }
-    houses(f, s, at, rng);
+    houses(f, content, s, at, rng);
     // One stands beside what matters.
     let middle = out.at;
     if let Some(p) = free.iter().min_by_key(|p| (apart(**p, middle), p.y, p.x)) {
@@ -359,28 +378,30 @@ fn fill(f: &mut Field, p: Point, water: u16, (x, y): (i32, i32), wet: impl Fn(i3
     f.uses[i] = Use::Taken;
 }
 
-fn houses(f: &mut Field, s: &Scene, at: Point, rng: &mut Rng) {
+fn houses(f: &mut Field, content: &Content, s: &Scene, at: Point, rng: &mut Rng) {
     for r in &s.ruins {
         let Some(i) = rng.weighted(r.shells.iter().map(|s| f64::from(s.1))) else {
             continue;
         };
-        let b = Point::new(at.x + i32::from(r.at.0), at.y + i32::from(r.at.1));
-        f.area.buildings.push(Building {
+        let at = Point::new(at.x + i32::from(r.at.0), at.y + i32::from(r.at.1));
+        let b = Building {
             shell: r.shells[i].0.index,
-            at: b,
+            at,
             w: r.size.0,
             h: r.size.1,
             cells: vec![15; usize::from(r.size.0) * usize::from(r.size.1)],
             floors: 1,
             doors: Vec::new(),
-            level: f.level(b),
+            level: f.level(at),
             family: rng.next_u64() as u32,
             seed: rng.next_u64() as u32,
             ruin: r.ruin.0 + rng.below(usize::from(r.ruin.1 - r.ruin.0) + 1) as u8,
-        });
+        };
+        f.shun_behind(content, &b);
+        f.area.buildings.push(b);
         for y in 0..i32::from(r.size.1) {
             for x in 0..i32::from(r.size.0) {
-                f.set(Point::new(b.x + x, b.y + y), Use::Taken);
+                f.set(Point::new(at.x + x, at.y + y), Use::Taken);
             }
         }
     }

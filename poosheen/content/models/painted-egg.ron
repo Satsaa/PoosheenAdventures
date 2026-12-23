@@ -24,12 +24,6 @@
         (bone: "egg", skin: 3, shape: Ball(0.026), at: (-0.07, 0.2, 0.37)),
         (bone: "egg", skin: 3, shape: Ball(0.026), at: (0.07, 0.2, 0.37)),
     ],
-    clips: {
-        "idle": (seconds: 5, frames: 25, tracks: [
-            (bone: "egg", of: Turn, keys: [(0.51, (0, 0, 0)), (0.534, (0, 9, 0)), (0.563, (0, -9, 0)), (0.591, (0, 7, 0)), (0.62, (0, 0, 0))]),
-            (bone: "egg", of: Move, keys: [(0.489, (0, 0, 0)), (0.527, (0, 0, 0.05)), (0.561, (0, 0, 0))]),
-        ]),
-    },
     grip: (at: (0, 0, 0.12), turn: (-8, -14, 0), floats: Some("item")),
     views: 1,
 )

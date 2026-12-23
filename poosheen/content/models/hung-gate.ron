@@ -29,10 +29,5 @@
         (skin: 5, shape: Box((0.03, 0.06, 0.012), 0), at: (-0.14, 0.08, 0.5), turn: (0, 30, 0)),
         (skin: 5, shape: Box((0.025, 0.06, 0.012), 0), at: (0.17, 0.08, 0.34), turn: (0, -24, 0)),
     ],
-    clips: {
-        "idle": (seconds: 2.4, frames: 12, tracks: [
-            (bone: "disc", of: Turn, waves: [(amount: (0, 14, 0))]),
-        ]),
-    },
     views: 1,
 )

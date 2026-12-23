@@ -23,10 +23,5 @@
         (bone: "tuft", skin: 2, shape: Blade(half: 0.04, length: 0.24, thick: 0.03, bend: 0.04), at: (0, 0, 0), turn: (0, 8, 0)),
         (bone: "tuft", skin: 2, shape: Blade(half: 0.04, length: 0.19, thick: 0.03, bend: 0.04), at: (0.06, 0, 0), turn: (0, 24, 0)),
     ],
-    clips: {
-        "idle": (seconds: 2.2, frames: 8, tracks: [
-            (bone: "tuft", of: Turn, waves: [(amount: (0, 10, 0))]),
-        ]),
-    },
     views: 1,
 )

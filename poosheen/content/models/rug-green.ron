@@ -1,4 +1,4 @@
-// A woven rug whose fringe stirs.
+// A woven rug with a fringe.
 (
     skins: [
         (ramp: "moss", grain: Some(Weave(0.08))),
@@ -37,11 +37,5 @@
         (skin: 2, shape: Box((0.18, 0.18, 0.2), 0), at: (0, 0, 0), turn: (0, 0, 45)),
         (skin: 1, shape: Box((0.1, 0.1, 0.2), 0), at: (0.55, 0, 0), turn: (0, 0, 45), mirror: true),
     ],
-    clips: {
-        "idle": (seconds: 2, frames: 8, tracks: [
-            (bone: "west", of: Move, waves: [(amount: (0.03, 0.03, 0))]),
-            (bone: "east", of: Move, waves: [(amount: (0.03, 0.03, 0), phase: 0.3)]),
-        ]),
-    },
     views: 1,
 )

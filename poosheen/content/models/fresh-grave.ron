@@ -24,6 +24,5 @@
         (skin: 5, times: 3, shape: Limb(to: ("0.03 * (i - 1)", 0.16, 0.02), from_r: 0.015, to_r: 0.015), at: ("0.05 * (i - 1)", 0.1, 0.18)),
         (skin: 4, times: 3, shape: Ball(0.05), at: ("0.08 * (i - 1)", "0.28 + 0.03 * (i % 2)", 0.19)),
     ],
-    clips: {"idle": (seconds: 3, frames: 10, tracks: [(bone: "hat", of: Turn, waves: [(amount: (0, 4, 0)), (amount: (0, 2, 0), turns: 3)])])},
     views: 1,
 )

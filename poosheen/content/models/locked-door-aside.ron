@@ -24,9 +24,6 @@
         (bone: "lock", skin: 3, shape: Egg((0.03, 0.05, 0.02)), at: (0, 0.13, 0.04)),
     ],
     clips: {
-        "idle": (seconds: 1.8, frames: 8, tracks: [
-            (bone: "lock", of: Turn, waves: [(amount: (0, 0, 9))]),
-        ]),
         "open": (seconds: 0.8, frames: 8, once: true, tracks: [
             (bone: "lock", of: Swell, keys: [(0.2, (0, 0, 0)), (0.45, (-1, -1, -1))]),
             (bone: "door", of: Swell, keys: [(0.4, (0, 0, 0)), (1, (-1, -1, -1))]),
