@@ -7,6 +7,7 @@ use crate::country;
 use crate::drift::{Air, Blaze, Moment, drift, thrown};
 use crate::frame::{Dot, Frame, Lamp, Light, Overlay, Sprite, StripId, Supply};
 use crate::guide::{Guide, Mark};
+use crate::kiln::Store;
 use crate::maker::{Found, Maker};
 use crate::mood;
 use crate::overview::Overview;
@@ -216,6 +217,7 @@ pub struct Viewer {
     pub still: bool,
     /// Pictures are made by someone else, who watches [`Viewer::studio`].
     away: bool,
+    store: Option<Store>,
     /// Where in the window somebody points without pressing.
     pointer: Option<(f64, f64)>,
     pointed: Option<Hit>,
@@ -299,6 +301,7 @@ impl Viewer {
             patient: false,
             still: false,
             away: false,
+            store: None,
             pointer: None,
             pointed: None,
             picked: None,
@@ -444,7 +447,7 @@ impl Viewer {
         } else if self.patient {
             Studio::patient(art)
         } else {
-            Studio::new(art)
+            Studio::new(art, self.store.clone())
         });
     }
 
@@ -1070,6 +1073,13 @@ impl Viewer {
         self.studio.as_ref()
     }
 
+    /// Where pictures made here are kept for another day.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn keep_in(&mut self, store: Store) {
+        self.store = Some(store);
+        self.begin_again();
+    }
+
     /// Whether someone else makes the pictures.
     pub fn leave_pictures(&mut self, away: bool) {
         if self.away != away {
@@ -1464,6 +1474,9 @@ impl Viewer {
         renderer.covered = self.covered;
         if self.patient {
             self.settle(1.0);
+        }
+        if let Some(o) = self.studio.as_ref().and_then(|s| s.orders.as_ref()) {
+            o.turn();
         }
         self.perform();
         let t = self.time();

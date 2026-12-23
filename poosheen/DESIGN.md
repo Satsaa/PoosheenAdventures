@@ -37,7 +37,10 @@ everything needed to play it must be in it and proven.
 9. **Same seed, same world**, on every machine and any number of threads: `Rng::fork/at/nth`, `libm`
    for sines and roots, no hash-map order.
 10. **Fast.** 60 frames a second on an integrated GPU at 1080p, with much to spare. Large worlds
-    generate in seconds, off the main thread. Nothing is baked or drawn that is not needed.
+    generate in seconds, off the main thread. Nothing is baked or drawn that is not needed, and nothing twice:
+    worlds and pictures are kept on the disk under the fingerprint of the program and its content. A picture is
+    made from its `Recipe` alone, by any worker, nearest to the view first. What a picture comes to depend on
+    beside code and content goes into its recipe, or a stale one is shown.
 
 Code: idiomatic Rust 2024, small modules by responsibility, clippy clean, comments that say why. Tests
 check rules and invariants, never frozen output.
@@ -48,6 +51,7 @@ check rules and invariants, never frozen output.
 |---|---|---|
 | `core` | Geometry, randomness, the map format | anything else |
 | `content` | Reads and checks the data files | how they are used |
+| `store` | Keeps what took long to make on the disk, by name, in packs | what it keeps |
 | `art` | Models to pixels: color, normal, height, shine, for each frame and view | maps |
 | `tiles` | Ground, walls, water, voids, bridges to pieces that join without seams | generation |
 | `view` | Draws a world: light, shadows, time of day, camera, windows, browser, pictures without a screen | how worlds are made |

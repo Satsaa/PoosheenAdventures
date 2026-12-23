@@ -37,6 +37,11 @@ pub trait Maker: Send + Sync {
     fn follow(&self, recipe: &Recipe, say: Say) -> Option<Found> {
         self.make(recipe.seed, say)
     }
+    /// All that the world of a recipe follows from, but for the program and its content: two worlds that differ never
+    /// have the same. One that has no such name is not kept for another day.
+    fn recipe(&self, _recipe: &Recipe) -> Option<String> {
+        None
+    }
     /// The looks of a world at a density.
     fn art(&self, world: &Arc<World>, px: i32) -> Arc<dyn Art>;
     /// Who tells what happens in a world as time goes by, if anybody does. Without, it stays as it was made.

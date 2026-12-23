@@ -3,7 +3,7 @@ use content::{Content, dial};
 use core_::Point;
 use pa_view::app;
 use pa_view::demo;
-use pa_view::desktop::{Desktop, names};
+use pa_view::desktop::{self, Desktop, names};
 use pa_view::offscreen::{Offscreen, save};
 use pa_view::settings::{self, Graphics, What};
 use pa_view::{Maker, PATIENCE, Pass, Settings, Stats, Viewer, Worlds, ZOOMS, Zoom};
@@ -729,8 +729,13 @@ fn bench(mut c: Choices) -> Result<(), String> {
 fn window() -> Result<(), String> {
     let content = content()?;
     let maker = Arc::new(Worlds::new(content.clone()));
-    let (host, settings) = Desktop::new(maker.clone());
-    app::run(host, Viewer::new(content, maker, settings))
+    let store = desktop::store(&content);
+    let (host, settings) = Desktop::new(maker.clone(), store.clone());
+    let mut viewer = Viewer::new(content, maker, settings);
+    if let Some(s) = store {
+        viewer.keep_in(s);
+    }
+    app::run(host, viewer)
 }
 
 pub fn run(args: Vec<String>) -> Result<(), String> {

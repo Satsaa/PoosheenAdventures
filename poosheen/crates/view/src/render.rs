@@ -211,9 +211,9 @@ const PAGES: usize = if cfg!(target_arch = "wasm32") { 16 } else { 24 };
 pub const PATIENCE: Duration = Duration::from_millis(4);
 /// What a frame may spend on pictures nobody sees yet.
 const AHEAD: Duration = Duration::from_millis(1);
-/// How many pictures may be wished for ahead at once. Whoever makes them takes the latest wish first and does not hear
-/// that an old one has become urgent, so there must be few it could lie under.
-const OPEN: usize = 12;
+/// How many pictures may be wished for ahead at once. Whoever makes them always takes the nearest, so they are in nobody's
+/// way, but a pixel of the way is soon walked.
+const OPEN: usize = 48;
 
 pub struct Renderer {
     device: wgpu::Device,
@@ -288,7 +288,8 @@ pub struct Renderer {
     /// How many did not in this frame.
     misses: u32,
     /// What may come into view next and is not there yet.
-    later: Vec<crate::StripId>,
+    /// Each with how far it is from the middle of the view.
+    later: Vec<(i32, crate::StripId)>,
     /// Height of the highest pixel in view: no shadow comes from above it.
     highest: i32,
 }
@@ -749,6 +750,7 @@ impl Renderer {
         &mut self,
         supply: &dyn Supply,
         id: crate::StripId,
+        far: i32,
         started: Instant,
         waiting: &mut usize,
     ) -> Option<Place> {
@@ -769,7 +771,7 @@ impl Renderer {
         {
             return None;
         }
-        match supply.strip(id) {
+        match supply.wanted(id, far) {
             Fetch::Ready(strip) => {
                 let place = self
                     .atlas
@@ -1059,6 +1061,7 @@ impl Renderer {
         unlaid: &mut usize,
     ) -> Vec<(u64, Point)> {
         let supply = frame.supply;
+        let far = |p: Point| room.far(p);
         let corner = room.from;
         let [_, _, w, h] = room.within(corner);
         let size = (w, h);
@@ -1119,7 +1122,7 @@ impl Renderer {
                         _ if !near => {
                             let known = self.atlas.find((supply.realm(), p.strip), self.now);
                             if known.is_none() {
-                                self.later.push(p.strip);
+                                self.later.push((far(p.at), p.strip));
                             }
                             known
                         }
@@ -1130,7 +1133,7 @@ impl Renderer {
                         }
                         _ => {
                             let before = waiting;
-                            let place = self.get(supply, p.strip, started, &mut waiting);
+                            let place = self.get(supply, p.strip, far(p.at), started, &mut waiting);
                             pressed |= waiting > before && inside(p);
                             place
                         }
@@ -1223,6 +1226,7 @@ impl Renderer {
         let mut list = Vec::with_capacity(order.len());
         for (_, _, i) in order {
             let s: &Sprite = &frame.sprites[i as usize];
+            let far = room.far(s.at);
             // Far away for any size a page can hold.
             let (x, y) = (s.at.x - corner.x, s.at.y - corner.y);
             let page = crate::atlas::PAGE as i32;
@@ -1243,15 +1247,16 @@ impl Renderer {
                 && frame.supply.room(s.strip).is_some_and(outside)
             {
                 if self.patience.is_some() && !self.tight {
-                    self.later.push(s.strip);
+                    // They may walk into view, and the ground does not.
+                    self.later.push((far / 2, s.strip));
                 }
                 continue;
             }
             let mut hold = s.hold;
-            let mut place = self.get(frame.supply, s.strip, started, waiting);
+            let mut place = self.get(frame.supply, s.strip, far, started, waiting);
             if let (None, Some(b)) = (place, s.before) {
                 hold = None;
-                place = self.get(frame.supply, b, started, waiting);
+                place = self.get(frame.supply, b, far, started, waiting);
             }
             let Some(place) = place else { continue };
             if outside(place.reach) {
@@ -1626,19 +1631,20 @@ impl Renderer {
         }
         let begun = Instant::now();
         let mut ahead = std::mem::take(&mut self.later);
-        // Things came last and go first: they may walk into view, and the ground does not.
+        ahead.sort_unstable();
         let mut open: Vec<crate::StripId> = Vec::with_capacity(OPEN);
-        for id in frame.soon.iter().chain(ahead.iter().rev()) {
+        let soon = frame.soon.iter().map(|id| (0, *id));
+        for (far, id) in soon.chain(ahead.iter().copied()) {
             // They only take what room and time are left.
             if waiting > 0 || self.full || open.len() == OPEN || begun.elapsed() > AHEAD {
                 break;
             }
             let mut later = 0;
-            if !open.contains(id) {
-                self.get(frame.supply, *id, started, &mut later);
+            if !open.contains(&id) {
+                self.get(frame.supply, id, far, started, &mut later);
             }
             if later > 0 {
-                open.push(*id);
+                open.push(id);
             }
         }
         ahead.clear();
