@@ -14,4 +14,5 @@
         (what: Things([("crate", 1), ("barrel", 1), ("pot", 2)]), at: Corners, many: 0.6),
         (what: Glow, at: Around, many: 0.6),
     ],
+    littered: 0.6,
 )

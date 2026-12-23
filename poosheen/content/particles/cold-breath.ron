@@ -1,0 +1,2 @@
+(name: "Cold breath", from: Air, many: 0.4, life: 13, starts: (0.02, 0.3), moves: (0.14, 0.02, 0), varies: 0.9, strays: (0.4, 0.05),
+ colors: [0x6c98c0, 0xb0d8ec, 0x6c98c0], glows: 0.4, place: Under, brought: true)

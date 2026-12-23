@@ -21,4 +21,5 @@
     likes: [("metal", 1.6)],
     foes: ["guard"],
     words: ["Grey", "Fallen", "Proud", "Silent", "Broken"],
+    moods: [("halls-steel", 1)],
 )

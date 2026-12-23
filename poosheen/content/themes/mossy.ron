@@ -21,4 +21,5 @@
     likes: [("plant", 2), ("water", 1.3)],
     foes: ["forest"],
     words: ["Overgrown", "Mossy", "Whispering", "Green"],
+    moods: [("halls-moss", 1)],
 )

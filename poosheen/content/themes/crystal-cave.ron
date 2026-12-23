@@ -13,7 +13,7 @@
     lamps: [("crystal-cluster", 1)],
     glow: [("crystal-cluster", 4)],
     pillars: [("crystal-cluster", 2), ("stalagmite", 1)],
-    clutter: [("pebbles", 1.4), ("crystal-cluster", 3), ("stalagmite", 2)],
+    clutter: [("crystal-shards", 4), ("dripstone-teeth", 1), ("gravel", 1), ("pebbles", 1)],
     divider: "rock",
     bridge: "plank-bridge",
     stairs: "stairs",
@@ -21,4 +21,6 @@
     likes: [("light", 2), ("magic", 2)],
     foes: ["magic"],
     words: ["Glittering", "Violet", "Singing"],
+    moods: [("cave-violet", 1)],
+    patches: [("crystal", 2), ("plaza", 0.3), ("dirt", 1)],
 )

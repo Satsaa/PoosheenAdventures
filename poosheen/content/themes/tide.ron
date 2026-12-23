@@ -21,4 +21,5 @@
     likes: [("water", 3)],
     foes: ["water"],
     words: ["Sunken", "Drowned", "Tidal", "Pearl"],
+    moods: [("cave-teal", 1)],
 )

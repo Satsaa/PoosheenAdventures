@@ -36,5 +36,6 @@
     states: {
         "set": (enters: Some("open")),
     },
-    views: 1,
+    // Across a way that runs east it is seen from its end.
+    views: 8,
 )

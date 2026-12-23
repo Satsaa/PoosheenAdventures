@@ -1,7 +1,7 @@
 (
     name: "Glow mushroom",
     about: "It shines for somebody. Not for you.",
-    tags: ["cave", "plant", "glow", "sporing"],
+    tags: ["mushroom", "cave", "plant", "glow", "sporing"],
     models: [("glow-mushroom", 1)],
     strays: 0.28,
     solid: true,

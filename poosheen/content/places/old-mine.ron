@@ -10,4 +10,8 @@
     rules: [("loop", 1), ("hurdle", 0.5), ("secret", 1), ("reward", 1)],
     shortcuts: 0,
     found: [("secret", 0.4), ("reward", 0.7), ("first", 0.6), ("key", 0.3), ("rocky", 3), ("hills", 2), ("bog", 0)],
+    littered: 0.9,
+    moods: [("cave-mine", 1)],
+    hollow: (roomy: (0.5, 0.8), chambers: (0, 0.6), ways: (3, 3), winds: 0),
+    puts: [(what: Things([("pit-prop", 1)]), at: North, many: 0.05), (what: Things([("ore-vein", 1)]), at: Wall, many: 0.35), (what: Things([("gravel", 3), ("rubble", 1)]), at: Edge, many: 0.12)],
 )

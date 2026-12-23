@@ -1,0 +1,9 @@
+(
+    name: "Nest",
+    about: "Too large for any bird one would like to meet.",
+    tags: ["cave", "beasts", "flyblown"],
+    models: [("cave-nest", 1)],
+    size: (2, 2),
+    solid: true,
+    low: true,
+)

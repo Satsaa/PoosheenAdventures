@@ -1,0 +1,35 @@
+// A stalagmite taller than whoever looks at it. It has rings, like a tree.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "stone-warm", shine: 0.3, polish: 0.4, grain: Some(Rock(0.2))),
+        (ramp: "petal-blue", shine: 0.9, polish: 0.6),
+    ],
+    bones: [
+        (name: "drop", at: (0, 0.04, 2.12)),
+        (name: "splash", at: (0, 0.04, 1.6), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (skin: 0, shape: Egg((0.46, 0.36, 0.1)), at: (0, 0.02, 0.05)),
+        (skin: 0, shape: Cone(base: 0.34, tip: 0.25, height: 0.4), at: (0.02, -0.04, 0.02), join: Soft(0.1)),
+        (skin: 0, shape: Cone(base: 0.28, tip: 0.19, height: 0.38), at: (-0.02, -0.04, 0.39), join: Soft(0.06)),
+        (skin: 0, shape: Cone(base: 0.21, tip: 0.13, height: 0.36), at: (0.02, -0.04, 0.74), join: Soft(0.06)),
+        (skin: 0, shape: Cone(base: 0.15, tip: 0.07, height: 0.3), at: (-0.02, -0.04, 1.07), join: Soft(0.06)),
+        (skin: 0, shape: Cone(base: 0.09, tip: 0.02, height: 0.26), at: (0.02, -0.04, 1.34), join: Soft(0.06)),
+        (skin: 0, shape: Cone(base: 0.14, tip: 0.02, height: 0.52), at: (0.32, 0.1, 0.03), turn: (0, 7, 0), join: Soft(0.05)),
+        (skin: 0, shape: Cone(base: 0.12, tip: 0.02, height: 0.4), at: (-0.33, 0.12, 0.03), turn: (0, -9, 0), join: Soft(0.05)),
+        (skin: 0, shape: Cone(base: 0.09, tip: 0.02, height: 0.26), at: (-0.14, 0.24, 0.03), turn: (0, -4, 0), join: Soft(0.05)),
+        (skin: 0, shape: Cone(base: 0.08, tip: 0.02, height: 0.2), at: (0.16, 0.26, 0.03), turn: (0, 5, 0), join: Soft(0.05)),
+        (bone: "drop", skin: 1, shape: Limb(to: (0, 0, 0.07), from_r: 0.035, to_r: 0.01)),
+        (bone: "splash", skin: 1, shape: Ball(0.03), at: (0.09, 0, 0.03), mirror: true),
+    ],
+    clips: {
+        "idle": (seconds: 2.2, frames: 10, tracks: [
+            (bone: "drop", of: Swell, keys: [(0, (-1, -1, -1)), (0.15, (0, 0, 0)), (0.6, (0, 0, 0)), (0.65, (-1, -1, -1)), (1, (-1, -1, -1))]),
+            (bone: "drop", of: Move, keys: [(0.25, (0, 0, 0)), (0.6, (0, 0, -0.5)), (0.7, (0, 0, -0.5)), (0.75, (0, 0, 0))]),
+            (bone: "splash", of: Swell, keys: [(0.58, (0, 0, 0)), (0.65, (1, 1, 1)), (0.8, (1, 1, 1)), (0.85, (0, 0, 0))]),
+            (bone: "splash", of: Move, keys: [(0.6, (0, 0, 0)), (0.7, (0, 0, 0.06)), (0.8, (0, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)

@@ -13,7 +13,8 @@
     lit: 0,
     guard: (0, 0.2, 1),
     puts: [
-        (what: Things([("crystal-cluster", 1)]), at: North, many: 0.35),
-        (what: Things([("crystal-cluster", 1)]), at: Strewn, many: 0.05),
+        (what: Things([("crystal-cluster", 1)]), at: North, many: 0.16),
+        (what: Things([("great-crystal", 1), ("blue-crystal", 1)]), at: Open, many: 0.02),
+        (what: Things([("crystal-shards", 1)]), at: Strewn, many: 0.14),
     ],
 )

@@ -1,0 +1,13 @@
+(
+    name: "Crystals",
+    about: "They grow toward whoever hums.",
+    only: ["crystal", "glitter"],
+    weight: 2.6,
+    by: [(Edge, 2), (Open, 1)],
+    bed: (of: Is("crystal"), wide: (2, 4), deep: (2, 3)),
+    things: [
+        (what: Things([("great-crystal", 1), ("blue-crystal", 1), ("crystal-cluster", 2)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("crystal-shards", 1)]), many: (3, 6), far: (1, 2)),
+        (what: Things([("crystal-cluster", 1)]), many: (0, 1), far: (1, 2)),
+    ],
+)

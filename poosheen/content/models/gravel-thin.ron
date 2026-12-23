@@ -1,0 +1,30 @@
+// A few stones that nobody moved.
+(
+    front: 0.3,
+    skins: [
+        (ramp: "rock", grain: Some(Rock(0.22))),
+        (ramp: "slate", grain: Some(Rock(0.2))),
+    ],
+    bones: [
+        (name: "loose", at: (0.1, 0.2, 0.035)),
+    ],
+    parts: [
+        (skin: 1, shape: Box((0.054, 0.045, 0.031), 0.022), at: (-0.066, -0.295, 0.027), turn: (0, 0, -34.813)),
+        (skin: 0, shape: Box((0.069, 0.058, 0.04), 0.029), at: (-0.22, -0.278, 0.035), turn: (0, 0, 50.86)),
+        (skin: 0, shape: Box((0.08, 0.067, 0.047), 0.034), at: (-0.335, -0.145, 0.04), turn: (0, 0, 27.085)),
+        (skin: 0, shape: Box((0.045, 0.038, 0.026), 0.019), at: (-0.031, -0.084, 0.023), turn: (0, 0, 43.987)),
+        (skin: 1, shape: Box((0.084, 0.07, 0.049), 0.035), at: (0.171, -0.026, 0.042), turn: (0, 0, -41.141)),
+        (skin: 1, shape: Box((0.095, 0.079, 0.056), 0.04), at: (-0.415, 0.012, 0.048), turn: (0, 0, -50.302)),
+        (skin: 0, shape: Box((0.039, 0.032, 0.023), 0.016), at: (0.046, 0.096, 0.019), turn: (0, 0, -14.518)),
+        (skin: 1, shape: Box((0.061, 0.051, 0.036), 0.026), at: (0.076, 0.213, 0.031), turn: (0, 0, 29.531)),
+        (skin: 0, shape: Box((0.049, 0.041, 0.029), 0.02), at: (-0.184, 0.239, 0.025), turn: (0, 0, 46.368)),
+        (bone: "loose", skin: 0, shape: Ball(0.035)),
+    ],
+    clips: {
+        "idle": (seconds: 2.6, frames: 8, tracks: [
+            (bone: "loose", of: Move, waves: [(amount: (0.05, 0, 0))]),
+            (bone: "loose", of: Turn, waves: [(amount: (0, 50, 0))]),
+        ]),
+    },
+    views: 1,
+)

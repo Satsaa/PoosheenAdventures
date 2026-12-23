@@ -13,4 +13,5 @@
         (what: Clutter, at: Corners, many: 0.4),
     ],
     foes: 0.3,
+    hollow: (roomy: (0.85, 1), chambers: (0, 0.3), ways: (3, 4), winds: 0),
 )

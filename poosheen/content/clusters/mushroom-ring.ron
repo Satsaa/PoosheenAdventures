@@ -1,0 +1,13 @@
+(
+    name: "Ring of mushrooms",
+    about: "Do not step in. Do not step out either, once in.",
+    only: ["plant", "mushrooms", "glow"],
+    at: [(at: "mushrooms", weight: 4)],
+    weight: 1,
+    by: [(Open, 1)],
+    bed: (of: Is("grass"), wide: (4, 6), deep: (3, 5)),
+    things: [
+        (what: Things([("glow-mushroom", 2), ("great-mushroom", 1), ("indigo-mushroom", 1)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("glow-caps", 4), ("mushroom", 2), ("puffballs", 1)]), many: (5, 9), far: (1, 2)),
+    ],
+)

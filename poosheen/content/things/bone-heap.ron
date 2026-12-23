@@ -1,0 +1,8 @@
+(
+    name: "Heap of bones",
+    about: "Somebody keeps a tidy table.",
+    tags: ["cave", "bone", "flyblown"],
+    models: [("bone-heap", 1)],
+    solid: true,
+    strays: 0.13,
+)

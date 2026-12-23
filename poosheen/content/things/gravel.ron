@@ -1,0 +1,7 @@
+(
+    name: "Fallen stones",
+    about: "From above, all of them.",
+    tags: ["rock", "cave"],
+    models: [("gravel", 1), ("gravel-thin", 1)],
+    strays: 0.25,
+)

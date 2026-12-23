@@ -20,4 +20,5 @@
     dim: (0.75, 0.9),
     foes: ["magic", "sky"],
     words: ["Windward", "Weightless", "Cloudbuilt", "Dawn"],
+    moods: [("halls-sky", 1)],
 )

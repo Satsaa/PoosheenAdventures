@@ -1,0 +1,13 @@
+(
+    name: "Gnawed bones",
+    about: "Picked clean, and then arranged.",
+    only: ["natural"],
+    at: [(at: "beasts", weight: 4), (at: "haunted", weight: 2.5), (at: "sand", weight: 1.4)],
+    weight: 0.55,
+    by: [(Edge, 2), (Corners, 1)],
+    things: [
+        (what: Things([("bone-heap", 1), ("bones", 2)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("bones", 1)]), many: (1, 2), far: (1, 2)),
+        (what: Things([("claw-marks", 1)]), many: (0, 1), far: (1, 2)),
+    ],
+)

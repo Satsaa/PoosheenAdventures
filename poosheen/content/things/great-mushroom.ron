@@ -1,0 +1,9 @@
+(
+    name: "Great mushroom",
+    about: "One could live under it. Someone small does.",
+    tags: ["mushroom", "cave", "plant", "glow"],
+    models: [("great-mushroom", 1)],
+    light: (color: 0x7fe0b0, reach: 4, height: 0.9, power: 0.85),
+    solid: true,
+    strays: 0.13,
+)

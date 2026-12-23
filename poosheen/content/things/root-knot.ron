@@ -1,0 +1,9 @@
+(
+    name: "Bent root",
+    about: "It has tripped better people.",
+    tags: ["cave", "plant"],
+    models: [("root-knot", 1)],
+    solid: true,
+    low: true,
+    strays: 0.13,
+)

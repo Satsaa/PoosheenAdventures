@@ -1,0 +1,41 @@
+// A rock the tide has furnished.
+(
+    front: 0.45,
+    skins: [
+        (ramp: "slate", grain: Some(Rock(0.24))),
+        (ramp: "bone"),
+        (ramp: "coral"),
+        (ramp: "moss"),
+    ],
+    bones: [
+        (name: "star", at: (-0.16, 0.2, 0.36)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.38, 0.3, 0.22), 0.16), at: (-0.02, 0, 0.2), turn: (0, 6, 12)),
+        (skin: 0, shape: Box((0.2, 0.18, 0.14), 0.1), at: (0.26, 0.14, 0.12), turn: (0, 0, 30)),
+        (skin: 3, shape: Egg((0.3, 0.2, 0.07)), at: (-0.06, -0.04, 0.4)),
+        (skin: 1, shape: Cone(base: 0.05, tip: 0.022, height: 0.06), at: (0.059, 0.264, 0.267), turn: (-60, 0, 0)),
+        (skin: 1, shape: Cone(base: 0.05, tip: 0.022, height: 0.06), at: (0.263, 0.264, 0.3), turn: (-60, 0, 0)),
+        (skin: 1, shape: Cone(base: 0.05, tip: 0.022, height: 0.06), at: (-0.321, 0.225, 0.305), turn: (-60, 0, 0)),
+        (skin: 1, shape: Cone(base: 0.05, tip: 0.022, height: 0.06), at: (0.075, 0.286, 0.089), turn: (-60, 0, 0)),
+        (skin: 1, shape: Cone(base: 0.05, tip: 0.022, height: 0.06), at: (-0.04, 0.195, 0.201), turn: (-60, 0, 0)),
+        (skin: 1, shape: Cone(base: 0.05, tip: 0.022, height: 0.06), at: (0.027, 0.162, 0.116), turn: (-60, 0, 0)),
+        (skin: 1, shape: Cone(base: 0.05, tip: 0.022, height: 0.06), at: (-0.161, 0.288, 0.259), turn: (-60, 0, 0)),
+        (skin: 1, shape: Cone(base: 0.05, tip: 0.022, height: 0.06), at: (-0.238, 0.272, 0.096), turn: (-60, 0, 0)),
+        (skin: 1, shape: Cone(base: 0.05, tip: 0.022, height: 0.06), at: (0.055, 0.178, 0.06), turn: (-60, 0, 0)),
+        (skin: 1, shape: Cone(base: 0.05, tip: 0.022, height: 0.06), at: (0.218, 0.189, 0.116), turn: (-60, 0, 0)),
+        (skin: 1, shape: Cone(base: 0.05, tip: 0.022, height: 0.06), at: (0.289, 0.282, 0.135), turn: (-60, 0, 0)),
+        (skin: 1, shape: Cone(base: 0.05, tip: 0.022, height: 0.06), at: (0.275, 0.235, 0.236), turn: (-60, 0, 0)),
+        (bone: "star", skin: 2, shape: Limb(to: (0.124, 0.033, 0.02), from_r: 0.04, to_r: 0.018), join: Soft(0.02)),
+        (bone: "star", skin: 2, shape: Limb(to: (0.002, 0.11, 0.02), from_r: 0.04, to_r: 0.018), join: Soft(0.02)),
+        (bone: "star", skin: 2, shape: Limb(to: (-0.123, 0.035, 0.02), from_r: 0.04, to_r: 0.018), join: Soft(0.02)),
+        (bone: "star", skin: 2, shape: Limb(to: (-0.078, -0.088, 0.02), from_r: 0.04, to_r: 0.018), join: Soft(0.02)),
+        (bone: "star", skin: 2, shape: Limb(to: (0.075, -0.09, 0.02), from_r: 0.04, to_r: 0.018), join: Soft(0.02)),
+    ],
+    clips: {
+        "idle": (seconds: 4, frames: 8, tracks: [
+            (bone: "star", of: Turn, waves: [(amount: (0, 0, 14))]),
+        ]),
+    },
+    views: 1,
+)

@@ -31,8 +31,8 @@ pub enum Over {
     Sky,
     /// Everything no sky reaches.
     Under,
-    /// Within four walls where somebody lives.
-    Home,
+    /// Places that name it, laid over the one for all that no sky reaches: it says only what is different there.
+    Within,
     /// Switched on by an event or the weather, over either.
     Event,
 }
@@ -123,9 +123,10 @@ impl Kind for Mood {
         if self.keys.windows(2).any(|k| says(&k[0]) != says(&k[1])) {
             out.push("every key of a mood must set the same fields".into());
         }
-        if self.over != Over::Event && self.keys.iter().any(|k| says(k) != ([true; 11], [true; 3]))
+        if !matches!(self.over, Over::Event | Over::Within)
+            && self.keys.iter().any(|k| says(k) != ([true; 11], [true; 3]))
         {
-            out.push("only an event may leave fields out".into());
+            out.push("only an event or the light of a place may leave fields out".into());
         }
     }
 }

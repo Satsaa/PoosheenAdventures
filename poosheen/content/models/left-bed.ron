@@ -1,0 +1,29 @@
+// A blanket, a bag and a cup. The blanket is still folded back.
+(
+    front: 0.35,
+    skins: [
+        (ramp: "olive", grain: Some(Weave(0.06))),
+        (ramp: "cream", grain: Some(Weave(0.06))),
+        (ramp: "timber", grain: Some(Weave(0.05))),
+        (ramp: "wood-dark"),
+        (ramp: "iron", shine: 0.6, polish: 0.4),
+    ],
+    bones: [
+        (name: "flap", at: (0.3, -0.14, 0.32)),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.24, 0.4, 0.05), 0.04), at: (-0.1, 0, 0.05), turn: (0, 0, -14)),
+        (skin: 1, shape: Limb(to: (0.42, 0.1, 0), from_r: 0.1, to_r: 0.1), at: (-0.36, -0.34, 0.11)),
+        (skin: 2, shape: Box((0.15, 0.12, 0.15), 0.07), at: (0.3, -0.14, 0.16)),
+        (bone: "flap", skin: 3, shape: Box((0.16, 0.13, 0.04), 0.03)),
+        (skin: 4, shape: Drum(r: 0.06, half: 0.06, round: 0.01), at: (0.28, 0.2, 0.07)),
+        (skin: 0, shape: Ring(r: 0.05, tube: 0.012), at: (0.35, 0.2, 0.08), turn: (90, 0, 0)),
+        (skin: 3, shape: Limb(to: (0.16, 0, 0), from_r: 0.03, to_r: 0.03), at: (0.2, 0.32, 0.03)),
+    ],
+    clips: {
+        "idle": (seconds: 3, frames: 8, tracks: [
+            (bone: "flap", of: Turn, waves: [(amount: (6, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)

@@ -142,7 +142,7 @@ mod tests {
     #[test]
     fn a_day_has_no_jumps() {
         let c = Content::embedded().unwrap();
-        for over in [Over::Sky, Over::Under, Over::Home] {
+        for over in [Over::Sky, Over::Under] {
             let mut last = light(&c.moods, over, 0.0, &[]);
             for i in 1..=24 * 600 {
                 let l = light(&c.moods, over, i as f32 / 600.0, &[]);

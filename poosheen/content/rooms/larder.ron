@@ -11,7 +11,7 @@
     lit: 0.3,
     guard: (0, 2, 0.4),
     puts: [
-        (what: Things([("bones", 4), ("rubble", 1)]), at: Strewn, many: 0.08),
+        (what: Things([("bones", 4), ("bone-heap", 1)]), at: Edge, many: 0.16),
     ],
     foes: 1.2,
 )
