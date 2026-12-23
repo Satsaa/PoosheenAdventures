@@ -1,0 +1,28 @@
+// The head of somebody enormous, up to the nose in the ground. The birds have made themselves at home on it.
+(
+    front: 0.5,
+    kinds: 4,
+    dials: [("tilt", (-14, 14)), ("moss", (0.3, 1))],
+    skins: [
+        (ramp: "pale_stone", grain: Some(Rock(0.4))), (ramp: "pale_stone"), (ramp: "moss"), (ramp: "soot"), (ramp: "grass"),
+        (ramp: "stone", grain: Some(Rock(0.3))),
+    ],
+    local: [2, 4, 5],
+    bones: [(name: "head", at: (0, 0, 0), turn: (0, "tilt", 0))],
+    parts: [
+        (bone: "head", skin: 0, shape: Egg((0.82, 0.6, 0.9)), at: (0, 0, 0.72)),
+        (bone: "head", skin: 1, shape: Limb(to: (0, 0.08, -0.44), from_r: 0.11, to_r: 0.18), at: (0, 0.54, 0.86), join: Soft(0.06)),
+        (bone: "head", skin: 1, shape: Limb(to: (0.36, -0.1, -0.05), from_r: 0.12, to_r: 0.09), at: (0.14, 0.52, 1.02), mirror: true, join: Soft(0.06)),
+        (bone: "head", skin: 1, shape: Egg((0.12, 0.2, 0.24)), at: (0.82, 0, 0.6), mirror: true, join: Soft(0.03)),
+        (bone: "head", skin: 5, shape: Box((0.74, 0.5, 0.09), 0.04), at: (0, 0, 1.28)),
+        (bone: "head", skin: 5, times: 5, when: "roll(0, 1, 1) < 0.75", shape: Box((0.09, 0.1, "roll(0.08, 0.17, 2)"), 0.02), at: ("0.29 * (i - 2)", "0.4 - 0.06 * abs(i - 2)", 1.44)),
+        (skin: 5, times: 8, shape: Box(("roll(0.1, 0.2, 3)", 0.12, "roll(0.06, 0.13, 4)"), 0.05), at: ("0.92 * cos(i * 26)", "0.6 * sin(i * 26) + 0.06", 0.05), turn: (0, 0, "roll(0, 90, 5)")),
+        (skin: 4, times: 9, shape: Blade(half: 0.045, length: "roll(0.14, 0.32, 6)", thick: 0.03, bend: 0.04), at: ("-0.8 + 0.2 * i", "0.62 - 0.3 * abs(i - 4) / 4", 0), turn: (0, "roll(-20, 20, 7)", 0)),
+    ],
+    marks: [
+        (bone: "head", skin: 3, shape: Egg((0.15, 0.2, 0.065)), at: (0.31, 0.5, 0.84), mirror: true, keep: true),
+        (bone: "head", skin: 3, shape: Box((0.014, 0.3, 0.3), 0), at: ("if(who % 2 < 1, -0.42, 0.42)", 0.4, 1.0), turn: (0, "if(who % 2 < 1, 24, -24)", 0)),
+        (bone: "head", skin: 2, times: "floor(4 + moss * 6)", shape: Egg(("roll(0.12, 0.28, 8)", 0.4, "roll(0.06, 0.2, 9)")), at: ("roll(-0.75, 0.75, 10)", -0.1, "roll(0.7, 1.6, 11)")),
+    ],
+    views: 1,
+)

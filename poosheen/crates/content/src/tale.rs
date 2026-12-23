@@ -1050,6 +1050,32 @@ impl Kind for Lines {
     }
 }
 
+/// What is cut into a stone or painted on a board. Whoever had it put there, `me`, is somebody of this world who lives
+/// not far away, so what it says of people and places is true.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Inscription {
+    #[serde(default)]
+    pub about: String,
+    /// Tags of things it may stand on. Any one is enough.
+    pub on: Vec<Wanted>,
+    #[serde(default)]
+    pub find: Vec<Find>,
+    /// Each stands on one thing of a world.
+    pub says: Vec<Text>,
+}
+impl Kind for Inscription {
+    const FOLDER: &'static str = "inscriptions";
+    fn problems(&self, out: &mut Vec<String>) {
+        let mut names = Names(vec![("me".into(), Sort::Person)]);
+        names.find(&self.find, out);
+        self.says.iter().for_each(|t| names.check(t, out));
+        if self.on.is_empty() || self.says.is_empty() {
+            out.push("an inscription says something, on something".into());
+        }
+    }
+}
+
 // Text.
 
 /// Words with slots: `{child}`, `{the doll}`, `{glade.way}`. See [`Names::check`] for what can be told of what.

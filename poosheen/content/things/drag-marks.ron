@@ -1,0 +1,6 @@
+(
+    name: "Drag marks",
+    about: "Two lines. Whoever made them was not walking.",
+    tags: ["tracks", "wrong"],
+    models: [("drag-marks", 1)],
+)

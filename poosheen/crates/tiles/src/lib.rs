@@ -16,6 +16,7 @@ mod lay;
 mod noise;
 mod paint;
 pub mod preview;
+mod scraps;
 mod shell;
 pub mod sketch;
 mod span;
@@ -35,6 +36,9 @@ use std::collections::HashMap;
 
 /// Tiles along a chunk's side.
 pub const CHUNK: i32 = 32;
+/// No piece below [`Layer::Support`] has a pixel farther than so many tiles from its spot, so the rest need not be
+/// asked for.
+pub const NEAR: i32 = 2;
 
 /// Numbers of [`Tileset::surface`], which the light reads.
 pub struct Surface;
@@ -71,6 +75,9 @@ pub struct Tileset {
     things: Vec<Option<u16>>,
     numbers: HashMap<Key, u32, noise::Quickly>,
     buildings: HashMap<Building, u32, noise::Quickly>,
+    passes: scraps::Passes,
+    /// What each thing of the content strews about itself, and how far.
+    litter: Vec<Option<(u16, f32)>>,
     keys: Vec<Key>,
     pieces: Vec<Option<Piece>>,
 }
@@ -96,6 +103,12 @@ impl Tileset {
             })
             .collect();
         Self {
+            passes: scraps::Passes::of(&materials),
+            litter: content
+                .things
+                .iter()
+                .map(|(_, _, t)| t.litter.map(|(m, far)| (m.index, far)))
+                .collect(),
             stock: Stock {
                 px: i32::from(px),
                 materials,
@@ -172,6 +185,7 @@ impl Tileset {
             materials: &self.stock.materials,
             traits: &self.traits,
             strewn: &self.stock.strewn,
+            passes: &self.passes,
             px: self.stock.px,
             caps: caps::Caps::of(
                 area,
@@ -180,6 +194,14 @@ impl Tileset {
             ),
         };
         lay::chunk(area, &around, chunk, CHUNK, &mut laid);
+        for thing in &area.things {
+            let tile = |v: i32| v.div_euclid(CHUNK);
+            if let Some(Some((m, far))) = self.litter.get(usize::from(thing.thing))
+                && Point::new(tile(thing.at.x), tile(thing.at.y)) == chunk
+            {
+                scraps::litter(&around, thing.at, *m, *far, thing.seed as u32, &mut laid);
+            }
+        }
         for thing in &area.things {
             let Some(Some(index)) = self.things.get(thing.thing as usize) else {
                 continue;
@@ -239,8 +261,14 @@ impl Tileset {
 
     /// Bakes every piece that was laid and is not there yet, and says which those are, for the atlas.
     pub fn bake(&mut self) -> Vec<u32> {
+        self.bake_if(|_, _| true)
+    }
+
+    /// The same for some of them, by number and name.
+    pub fn bake_if(&mut self, wanted: impl Fn(u32, &Key) -> bool) -> Vec<u32> {
         let missing: Vec<u32> = (0..self.keys.len() as u32)
             .filter(|i| self.pieces[*i as usize].is_none())
+            .filter(|i| wanted(*i, &self.keys[*i as usize]))
             .collect();
         for (i, piece) in bake_all(&self.stock, &self.keys, &missing) {
             self.pieces[i as usize] = Some(piece);
@@ -262,6 +290,11 @@ impl Tileset {
     /// made for it than that and what its strip is seen of.
     pub fn building(&self, plan: &Plan, row: u8, part: u8) -> Option<art::Bitmap> {
         plan.picture(&self.stock, row, part)
+    }
+
+    /// How far a strip of a building may reach from the building's spot, without drawing it: left, up, right, down.
+    pub fn building_room(&self, plan: &Plan, part: u8) -> [i32; 4] {
+        plan.room(&self.stock, part)
     }
 
     /// The lit windows of a building's ground floor that light the ground before them.
@@ -307,11 +340,11 @@ impl Tileset {
             Some(Key::Liquid { material, .. }) => water(*material),
             Some(Key::Fall { .. }) => Surface::FALL,
             Some(Key::Span(_)) => Surface::SPAN | Surface::FREE,
-            Some(Key::Ground { material, .. }) => ground(*material),
+            Some(Key::Ground { material, .. } | Key::Scrap { material, .. }) => ground(*material),
             Some(Key::Skirt(_)) => Surface::OUTSIDE,
             Some(Key::Band(b)) => match b.style {
                 key::Style::Shoal(liquid) => water(liquid),
-                key::Style::Grow { over, .. } => ground(over),
+                key::Style::Grow { over, .. } | key::Style::Pass { over, .. } => ground(over),
                 _ => Surface::EDGE,
             },
             _ => 0,

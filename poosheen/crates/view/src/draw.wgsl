@@ -129,7 +129,8 @@ fn fs(in: Flat) -> Layers {
     }
     key += f32(in.info.w & 7);
     if (flags & 3) == 2 {
-        key += 40.0;
+        // What lies on the ground is part of it, however deep it is carved: whoever stands on it stands before it.
+        key = min(key, f32(in.info.y * 16 + 15)) + 40.0;
     }
     var out: Layers;
     let solid = a.w > 0.75;

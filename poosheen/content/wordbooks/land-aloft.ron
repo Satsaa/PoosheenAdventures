@@ -1,0 +1,12 @@
+(
+    about: "Above everything, and named by those who hold on.",
+    of: ["aloft", "sky"],
+    weight: 2,
+    words: {
+        "beast": ["Swift", "Cloud Whale", "Moonmoth", "Albatross"],
+        "thing": ["Kite", "Weathervane", "Balloon", "Halo"],
+        "end": ["loft", "drift", "vault", "haze"],
+        "did": ["Let Go", "Looked Down", "Stepped Off", "Learned to Float"],
+        "mood": ["Weightless", "Unmoored", "Giddy"],
+    },
+)

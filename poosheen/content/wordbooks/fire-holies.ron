@@ -1,0 +1,9 @@
+(
+    about: "Its bells are lit, not rung.",
+    of: ["fire-temple", "hot"],
+    at: [("fire-temple", 3)],
+    words: {
+        "god": ["Ember That Remembers", "Mouth of Coals", "Red Mother", "First Spark", "Ash Bride", "Last Hearth"],
+        "house": ["Furnace", "Crucible"],
+    },
+)

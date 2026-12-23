@@ -1,0 +1,231 @@
+//! What must hold of the rooms of lords: who rules one can be seen and walked around in it, and its room is the one its
+//! fight asks for.
+
+// The list of all briefs is for the tests that go through every sort of place.
+#[allow(dead_code)]
+#[path = "../examples/insides/briefs.rs"]
+mod briefs;
+
+use content::creature::Arena;
+use content::{Built, Content, Ref, Role, Stands};
+use core_::{Area, Form, Point};
+use pa_inside::{Inside, Room, Slot, build};
+use std::sync::LazyLock;
+
+static CONTENT: LazyLock<Content> =
+    LazyLock::new(|| Content::embedded().unwrap_or_else(|e| panic!("{}", e.join("\n"))));
+
+const PLACES: [&str; 7] = [
+    "dungeon", "temple", "castle", "tower", "crypt", "den", "great",
+];
+
+/// Everything there is to know of one lord.
+struct Met<'a> {
+    what: String,
+    built: Built,
+    room: &'a Room,
+    area: &'a Area,
+    slot: &'a Slot,
+    arena: Arena,
+    tall: f32,
+    girth: f32,
+}
+
+fn lords(content: &Content, seeds: u64, look: impl Fn(&Met)) -> usize {
+    let mut met = 0;
+    for name in PLACES {
+        for seed in 0..seeds {
+            let brief = briefs::brief(content, name, seed);
+            let x: Inside = build(&brief, content, seed);
+            for slot in &x.foes {
+                if !matches!(slot.rank, Role::Boss | Role::Miniboss) {
+                    continue;
+                }
+                let Some(who) = &slot.who else { continue };
+                let one = life::creature(who, content).expect("it can be made again");
+                let room = x.rooms.iter().find(|r| r.node == slot.node);
+                look(&Met {
+                    what: format!(
+                        "{name} {seed}: {} at {:?}, asked {:?}, got {:?}",
+                        one.name,
+                        slot.at,
+                        one.stage.as_ref().map(|s| &s.arena),
+                        slot.arena
+                    ),
+                    built: content.places[brief.place].build,
+                    room: room.expect("it has a room"),
+                    area: &x.areas[slot.area as usize],
+                    slot,
+                    arena: one
+                        .stage
+                        .as_ref()
+                        .expect("lords have a fight")
+                        .arena
+                        .clone(),
+                    tall: one.tall,
+                    girth: one.girth,
+                });
+                met += 1;
+            }
+        }
+    }
+    met
+}
+
+/// Tiles of a room whose lowest ground is of a form.
+fn share(m: &Met, of: fn(&Form) -> bool) -> f32 {
+    let is = |p: &&Point| {
+        let t = m.area.tile(**p);
+        t.is_some_and(|t| t.cells.iter().filter(|c| of(&c.form)).count() >= 2)
+    };
+    m.room.tiles.iter().filter(is).count() as f32 / m.room.tiles.len() as f32
+}
+
+#[test]
+fn lords_stand_clear_of_walls_and_of_what_lies_about() {
+    let met = lords(&CONTENT, core_::trials(3), |m| {
+        let at = m.slot.at;
+        let has = |p: Point| m.room.tiles.contains(&p);
+        let r = (m.girth - 0.5).ceil().max(1.0) as i32;
+        for y in -r..=r {
+            for x in -r..=r {
+                assert!(has(Point::new(at.x + x, at.y + y)), "{}: in a wall", m.what);
+            }
+        }
+        if m.built == Built::Halls {
+            // A tile of height is drawn a little lower than one of ground.
+            let high = (m.tall * 0.85).ceil() as i32;
+            let clear = (1..=high).all(|y| has(Point::new(at.x, at.y - y)));
+            assert!(clear, "{}: {} high, head in the wall", m.what, m.tall);
+        }
+        for t in &m.area.things {
+            let thing = &CONTENT.things[Ref::new(t.thing)];
+            let (w, h) = (i32::from(thing.size.0), i32::from(thing.size.1));
+            let near = (t.at.x - r..t.at.x + w + r).contains(&at.x)
+                && (t.at.y - r..t.at.y + h + r).contains(&at.y);
+            let bulky = thing.solid || thing.holds;
+            assert!(!(near && bulky), "{}: a {} under it", m.what, thing.name);
+        }
+    });
+    assert!(met > 10, "only {met} lords");
+}
+
+/// What a fight asks for is there: water, an edge, pillars, an emblem.
+#[test]
+fn a_room_is_made_for_its_fight() {
+    lords(&CONTENT, core_::trials(3), |m| {
+        if m.built != Built::Halls {
+            return;
+        }
+        let wet = share(m, |f| matches!(f, Form::Liquid { .. }));
+        if m.arena.water > 0.0 {
+            assert!(
+                wet > m.arena.water * 0.4,
+                "{}: {wet} of it water, not {}",
+                m.what,
+                m.arena.water
+            );
+        }
+        if m.arena.void_rim {
+            assert!(share(m, |f| *f == Form::Void) > 0.05, "{}: no edge", m.what);
+        }
+        let here = |of: &dyn Fn(&content::Thing) -> bool| {
+            let things = m
+                .area
+                .things
+                .iter()
+                .filter(|t| m.room.tiles.contains(&t.at));
+            let things = things.map(|t| &CONTENT.things[Ref::new(t.thing)]);
+            things.filter(|t| of(t)).count()
+        };
+        assert_eq!(
+            here(&|t| t.emblem.is_some()),
+            1,
+            "{}: no sign of it",
+            m.what
+        );
+        let light = here(&|t| t.light.is_some_and(|l| l.reach > 3.0) && t.stands == Stands::Floor);
+        assert!(light > 0, "{}: nothing lights it", m.what);
+    });
+}
+
+/// A file nobody has seen before gets the room it describes.
+#[test]
+fn a_new_showdown_is_one_file() {
+    let old = include_str!("../../../content/showdowns/chief.ron");
+    let from = old.find("    arena:").expect("it asks for a room");
+    let new = format!(
+        "{}    arena: (size: (17, 14), water: 0.3, pillars: 2, round: true),\n)",
+        &old[..from]
+    )
+    .replace(
+        "fit: (weight: 3, needs: [\"miniboss\", \"handed\"],",
+        "fit: (weight: 1000000,",
+    );
+    let files = [("showdowns/test.ron", new.as_str())];
+    let more = Content::embedded_with(&files).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let seen = std::cell::Cell::new(0);
+    lords(&more, 2, |m| {
+        if m.arena.size == (17, 14) && m.built == Built::Halls {
+            seen.set(seen.get() + 1);
+            assert!(
+                share(m, |f| matches!(f, Form::Liquid { .. })) > 0.1,
+                "{}: dry",
+                m.what
+            );
+        }
+    });
+    assert!(seen.get() > 0, "nobody took it");
+}
+
+/// Behind a wall lies one tile of rock, and behind that another room.
+#[test]
+fn doors_stay_on_their_wall() {
+    for (_, name, t) in CONTENT.things.iter() {
+        if t.aside.is_none() || t.stands != Stands::Wall {
+            continue;
+        }
+        for (r, _) in &t.models {
+            let [west, north, east, _] = art::measure(&CONTENT.models[*r]);
+            let wide = f32::from(t.size.0) + 1.3;
+            assert!(east - west < wide, "{name} is {} wide", east - west);
+            assert!(
+                north > -1.75,
+                "{name} is {} high and stands in the next room",
+                -north
+            );
+        }
+    }
+}
+
+/// Where one can go on is not lost in the dark: nearly every door has light on it.
+#[test]
+fn doors_are_lit() {
+    let (mut lit, mut all) = (0, 0);
+    for name in ["dungeon", "temple", "castle", "crypt"] {
+        for seed in 0..core_::trials(3) {
+            let brief = briefs::brief(&CONTENT, name, seed);
+            let x = build(&brief, &CONTENT, seed);
+            let dark = |area: u32, p: Point| {
+                let near = |q: &Point| (q.x - p.x).abs().max((q.y - p.y).abs()) < 2;
+                let in_it = |r: &&Room| r.area == area && r.tiles.iter().any(near);
+                x.rooms.iter().filter(in_it).any(|r| r.dark)
+            };
+            for w in x.ways.iter().filter(|w| !w.secret && !w.sight) {
+                for p in [w.tiles.first(), w.tiles.last()].into_iter().flatten() {
+                    if dark(w.area, *p) {
+                        continue;
+                    }
+                    let shines = |t: &core_::Placed| {
+                        let l = CONTENT.things[Ref::new(t.thing)].light;
+                        let far = (t.at.x - p.x).abs().max((t.at.y - p.y).abs());
+                        l.is_some_and(|l| (far as f32) < l.reach)
+                    };
+                    all += 1;
+                    lit += u32::from(x.areas[w.area as usize].things.iter().any(shines));
+                }
+            }
+        }
+    }
+    assert!(lit * 10 > all * 9, "{lit} of {all} doors have light");
+}

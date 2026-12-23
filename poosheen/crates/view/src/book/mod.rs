@@ -61,6 +61,9 @@ const FOLDERS: &[(&str, &str)] = &[
     ("uses", "Uses of houses"),
     ("means", "Ways to get things"),
     ("sites", "Sorts of sites"),
+    ("scenes", "Landmarks"),
+    ("wordbooks", "Books of names"),
+    ("inscriptions", "Writing on stones"),
 ];
 
 #[derive(Clone, PartialEq, Debug)]
@@ -186,6 +189,7 @@ impl Book {
         maker: &dyn Fn(Arc<Content>) -> Arc<dyn Maker>,
     ) -> Result<Self, Vec<String>> {
         let (content, links) = Content::traced(&files)?;
+        let files = Content::worked(&files)?;
         let content = Arc::new(content);
         let mut book = Self {
             maker: maker(content.clone()),

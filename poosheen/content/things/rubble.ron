@@ -1,8 +1,8 @@
 (
     name: "Rubble",
     about: "It used to be the ceiling.",
-    tags: ["ruin", "stone", "cave"],
+    tags: ["fallen", "ruin", "stone", "cave"],
     models: [("rubble", 1)],
-    strays: 0.28,
+    strays: 0.32,
     solid: true,
 )

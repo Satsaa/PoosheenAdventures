@@ -36,6 +36,12 @@ pub enum Key {
         variant: u8,
         lone: bool,
     },
+    /// A ragged patch of one ground that lies on another, see [`crate::scraps`].
+    Scrap {
+        material: u16,
+        size: u8,
+        shape: u8,
+    },
     Liquid {
         material: u16,
         phase: Phase,
@@ -174,6 +180,11 @@ pub enum Style {
         over: u16,
         under: u16,
     },
+    /// One of two grounds that pass into each other, on the other. Both reach out, the one that covers more is `strong`.
+    Pass {
+        over: u16,
+        strong: bool,
+    },
     /// Land above liquid: growth, bank, foam.
     Shore {
         land: u16,
@@ -233,6 +244,7 @@ impl Style {
     pub fn goes_on_as(self, other: Self) -> bool {
         match (self, other) {
             (Self::Grow { over: a, .. }, Self::Grow { over: b, .. })
+            | (Self::Pass { over: a, .. }, Self::Pass { over: b, .. })
             | (Self::Crest { over: a, .. }, Self::Crest { over: b, .. }) => a == b,
             _ => self == other,
         }
@@ -273,7 +285,9 @@ pub struct SpanPart {
 pub enum Layer {
     /// Covers every triangle that is not void exactly once.
     Ground,
-    /// Tufts and stones that lie across tile sides, only amid their own ground.
+    /// Where grounds pass into each other, and scraps of one on another.
+    Worn,
+    /// Tufts and stones that lie across tile sides, on their own ground and what it passes into.
     Strew,
     /// Bands where surfaces meet. Hardly ever overlap; `order` says which wins.
     Edge,

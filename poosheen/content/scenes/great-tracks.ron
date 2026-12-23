@@ -1,0 +1,10 @@
+(
+    name: "Tracks of something large", names: [("The {dark} Walk", 3), ("{given} Goes By", 2)],
+    about: "It went round the hedge and through the cart. It had nothing against the cart. It had not seen it.",
+    tags: ["wrong"], often: 0.035, story: true, at: [("start", 0), ("settled", 0.6), ("far", 1.6), ("ledge", 0)],
+    grown: [(1, [Patch(wide: (1.6, 2.6), deep: (1.2, 1.8), ragged: 0.6), At(of: 'w', at: (0, 0)), Strew(of: 'b', many: (2, 4)), Trail(of: 't', long: (14, 26), every: 2, winds: 0.12, to: 'e'), Trail(of: 't', long: (8, 14), every: 2, winds: 0.12)])],
+    key: {
+        't': Any([("great-print", 1)]), 'w': Any([("broken-cart", 3), ("spilled-cauldron", 1)]), 'b': Any([("rubble", 1), ("crate", 1), ("twigs", 2)]),
+        'e': Any([("split-tree", 1), ("great-nest", 1)]),
+    },
+)

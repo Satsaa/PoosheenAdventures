@@ -2,20 +2,16 @@
     name: "Court of embers",
     about: "Whoever comes barefoot comes only once.",
     often: 0,
-    lay: [
-        "f..c....f",
-        ".........",
-        "p.......p",
-        "c.......c",
-        "f.......f",
-        ".........",
-        "p.......p",
-        "...c.....",
+    decay: (0, 0.6),
+    lays: [
+        ["f..c....f", ".........", "p.......p", "c.......c", "f.......f", ".........", "p.......p", "...c....."],
+        ["p.f...f.p", ".........", "c.......c", "p.f...f.p", ".........", "..c...c..", "p.......p", "........."],
+        ["f.......f", ".c.....c.", "f.......f", ".........", "f.......f", ".c.....c.", "p.......p", "........."],
     ],
     key: {
         'f': Any([("fire-bowl", 1)]),
         'c': Any([("ember-crack", 1)], 0.7),
-        'p': Any([("pillar", 1), ("broken-pillar", 1)]),
+        'p': Worn([("pillar", 1)], [("broken-pillar", 1)]),
     },
     ground: Some("basalt"),
 )

@@ -7,6 +7,7 @@ use crate::around::{ANGLE, STOPS, TIES};
 use crate::key::{Band, GROUND_PERIOD, PLAIN, Style};
 use crate::noise::{hash, noise, unit};
 use crate::paint::{Ink, MIDDLE, Spot};
+use crate::scraps;
 use art::{Bitmap, Texel};
 use content::Edging;
 use core::f32::consts::{PI, TAU};
@@ -17,6 +18,7 @@ const PERIOD: [f32; 2] = [GROUND_PERIOD as f32; 2];
 pub const fn frames(style: Style) -> u8 {
     match style {
         Style::Grow { .. }
+        | Style::Pass { .. }
         | Style::Crest { .. }
         | Style::Border(_)
         | Style::Foot { .. }
@@ -202,6 +204,18 @@ impl Stock {
             Style::Grow { over, under } => self
                 .grown(over, b, edge, at, spot())
                 .or_else(|| self.verge(under, self.material(over).ragged, at, &spot())),
+            Style::Pass { over, strong } => {
+                let n = scraps::edge(at.at);
+                let n = if strong { n } else { 1.0 - n };
+                (n > scraps::needs(at.s / (0.46 * p))).then(|| {
+                    texel(
+                        &self.ground_ink(over, &spot()),
+                        &FLAT,
+                        0.0,
+                        self.material(over),
+                    )
+                })
+            }
             Style::Climb { over, rock } => {
                 let d = self.creep(over, rock, at.at) * loose(at.t);
                 if d < 1.0 {

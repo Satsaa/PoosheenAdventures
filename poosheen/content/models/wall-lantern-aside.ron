@@ -1,0 +1,19 @@
+// The same from above: its arm reaches over the edge of the wall.
+(
+    skins: [
+        (ramp: "iron", shine: 0.7, polish: 0.5),
+        (ramp: "petal-yellow", glow: 1),
+        (ramp: "flame", glow: 1, bare: true, sheds: Some("lamplight")),
+    ],
+    bones: [(name: "cage", at: (0, 0.4, 0.06))],
+    parts: [
+        (skin: 0, shape: Box((0.1, 0.07, 0.04), 0.02), at: (0, 0.08, 0.03)),
+        (skin: 0, shape: Limb(to: (0, 0.3, 0.04), from_r: 0.03, to_r: 0.026), at: (0, 0.1, 0.06)),
+        (bone: "cage", skin: 1, shape: Box((0.15, 0.15, 0.08), 0.03)),
+        (bone: "cage", skin: 0, shape: Box((0.17, 0.02, 0.1), 0), at: (0, 0.14, 0)),
+        (bone: "cage", skin: 0, shape: Box((0.02, 0.17, 0.1), 0), at: (0.15, 0, 0), mirror: true),
+        (bone: "cage", skin: 0, shape: Cone(base: 0.09, tip: 0.02, height: 0.07), at: (0, 0, 0.09)),
+        (bone: "cage", skin: 2, shape: Ball(0.04), at: (0, 0.1, 0.08)),
+    ],
+    clips: {"idle": (seconds: 2.4, frames: 10, tracks: [(bone: "cage", of: Turn, waves: [(amount: (0, 0, 6))])])},
+)

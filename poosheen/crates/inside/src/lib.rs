@@ -3,11 +3,13 @@
 //! [`build`] turns a [`Brief`] into an [`Inside`]:
 //! 1. [`scheme`] draws the idea the place is about and grows its plan by rules, sound at every step.
 //! 2. [`cast`] says what each room of the plan is for.
-//! 3. [`lattice`] lays the rooms out wall to wall.
-//! 4. [`walls`] and [`cave`] cut them out of the dark.
-//! 5. [`ground`], [`gates`], [`trials`], [`furnish`] and [`cluster`] make them what they are for.
-//! 6. [`check`] proves the finished tiles, knowing nothing of the plan's promises.
+//! 3. [`lord`] chooses who rules a room, and with that what room it has to be.
+//! 4. [`lattice`] lays the rooms out wall to wall.
+//! 5. [`walls`] and [`cave`] cut them out of the dark.
+//! 6. [`ground`], [`gates`], [`trials`], [`arena`], [`furnish`], [`lamps`] and [`cluster`] make them what they are for.
+//! 7. [`check`] proves the finished tiles, knowing nothing of the plan's promises.
 
+mod arena;
 mod brief;
 mod cast;
 mod cave;
@@ -16,8 +18,10 @@ mod cluster;
 mod furnish;
 mod gates;
 mod ground;
+mod lamps;
 mod lattice;
 pub mod laws;
+mod lord;
 mod make;
 mod scheme;
 mod setpiece;
@@ -29,7 +33,7 @@ pub use brief::{Brief, Entrance, Mouth, plot_of};
 pub use check::Verdict;
 
 use content::{Content, Idea, Purpose, Ref, Role, Theme, Thing};
-use core_::{Area, Link, Point};
+use core_::{Area, Grown, Link, Point};
 use graph::plan::{Bar, Gift, Plan};
 use graph::puzzle::Puzzle;
 
@@ -149,6 +153,8 @@ pub struct Slot {
     pub arena: (u16, u16),
     /// The signal given when all with the same are gone.
     pub signal: Option<u32>,
+    /// Who it is, where the room was made for somebody.
+    pub who: Option<Grown>,
 }
 
 /// What tells whom: numbers of things in their areas.

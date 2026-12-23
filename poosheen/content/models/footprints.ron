@@ -1,0 +1,12 @@
+// Two steps of somebody in boots, pressed into whatever the ground is.
+(
+    kinds: 5,
+    skins: [(ramp: "soot", bare: true, sheer: 0.15)],
+    parts: [
+        (skin: 0, shape: Egg((0.062, 0.085, 0.012)), at: ("-0.1 + roll(-0.02, 0.02, 1)", "0.3 + roll(-0.03, 0.03, 2)", 0.005)),
+        (skin: 0, shape: Egg((0.048, 0.045, 0.012)), at: ("-0.1 + roll(-0.02, 0.02, 1)", "0.17 + roll(-0.03, 0.03, 2)", 0.005)),
+        (skin: 0, shape: Egg((0.062, 0.085, 0.012)), at: ("0.1 + roll(-0.02, 0.02, 3)", "-0.17 + roll(-0.03, 0.03, 4)", 0.005)),
+        (skin: 0, shape: Egg((0.048, 0.045, 0.012)), at: ("0.1 + roll(-0.02, 0.02, 3)", "-0.3 + roll(-0.03, 0.03, 4)", 0.005)),
+    ],
+    views: 8,
+)

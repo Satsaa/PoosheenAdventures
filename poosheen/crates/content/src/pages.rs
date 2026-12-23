@@ -285,7 +285,7 @@ mod tests {
 
     #[test]
     fn every_file_can_be_read_as_a_tree_with_all_its_links() {
-        let files = Content::embedded_files();
+        let files = Content::worked(&Content::embedded_files()).ok().unwrap();
         let (_, links) = Content::traced(&files).ok().unwrap();
         for (path, text) in &files {
             let own: Vec<Link> = links.iter().filter(|l| l.file == *path).cloned().collect();

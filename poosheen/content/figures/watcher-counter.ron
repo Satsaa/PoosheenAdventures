@@ -1,0 +1,26 @@
+(
+    name: "the one who keeps count",
+    about: "Somebody with a notebook and a very long scarf, who has been watching it for longer than it has been watching them.",
+    tags: ["watch-keeper", "learned", "outdoorsy", "grown"],
+    looks: Breed("fox"),
+    pronoun: They,
+    lives: (any: ["watched"]),
+    many: 0.45,
+    round: [
+        (from: 1, at: Home, does: "sleeps with one eye open, and holds the lid up with a finger", asleep: true),
+        (from: 5, at: Home, does: "measures how far it is, again"),
+        (from: 12, at: Home, does: "writes it down"),
+        (from: 18, at: Home, does: "looks at it without blinking"),
+    ],
+    wants: [
+        "somebody to look at it while I blink",
+    ],
+    says: [
+        "It was forty paces on Monday. It is thirty-eight today. I take the same paces.",
+        "Do not wave. I waved once.",
+        "People say that it is only standing there. I say: ONLY?",
+        "I do not think that it means any harm. I think that it means something else, and that there is no word for it.",
+        "When I look at it, it does not move. When I do not look, I cannot say. You see the difficulty.",
+        "Would you mind standing over there? No, a little closer to it. Thank you. For the scale.",
+    ],
+)

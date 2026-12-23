@@ -1,0 +1,11 @@
+(
+    about: "Under the trees.",
+    of: ["forest", "trees", "woods"],
+    words: {
+        "beast": ["Stag", "Jay", "Squirrel", "Dormouse", "Woodpecker"],
+        "thing": ["Acorn", "Twig", "Pinecone", "Toadstool"],
+        "home": ["holt", "wood", "hurst", "shaw", "ley", "grove"],
+        "who": ["Woodcutter", "Charcoal Burner", "Owl Counter"],
+    },
+    forms: {"town": [("{old}{home}", 1.5), ("{beast} Hearth", 0.7)]},
+)

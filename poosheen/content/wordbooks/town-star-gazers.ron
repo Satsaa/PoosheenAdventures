@@ -1,0 +1,3 @@
+(about: "They look up, and stumble a good deal.", of: ["star-gazers"], weight: 2,
+    words: {"thing": ["Star", "Comet", "Lens", "Orbit"], "stop": ["Zenith", "Midnight", "Wishing"]},
+    forms: {"town": [("{thing}{home}", 3), ("{given}'s {stop}", 1.5)]})

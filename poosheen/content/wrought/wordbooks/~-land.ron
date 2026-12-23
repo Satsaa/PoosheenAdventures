@@ -1,0 +1,17 @@
+(
+    about: "Names for what lies in $called country. Whoever gave them had slept there.",
+    of: ["~-land"],
+    weight: 2,
+    words: {"spell": $spells, "power": $powers},
+    forms: {
+        "natural": [("{spell} {hole}", 4), ("{hole} of the {power}", 3)],
+        "mine": [("{spell} {pit}", 3), ("{pit} of the {power}", 1)],
+        "holy": [("{house} of the {power}", 4), ("{spell} {house}", 2)],
+        "grave": [("{spell} {tomb}", 3), ("{tomb} of the {power}", 3)],
+        "deep": [("{spell} {hall}", 3), ("{hall} of the {power}", 3)],
+        "castle": [("{spell} {hall}", 3)],
+        "tower": [("{spell} {spire}", 3), ("{spire} of the {power}", 2)],
+        "ruin": [("{spell} {rest}", 3), ("{rest} of the {power}", 2)],
+        "town": [("{spell} {stop}", 1.5)],
+    },
+)

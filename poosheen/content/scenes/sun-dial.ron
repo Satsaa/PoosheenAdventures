@@ -1,21 +1,15 @@
 (
     name: "The great sundial",
+    names: [("The {mood} Dial", 2), ("{given}'s Noon", 2), ("Dial of {old}{end}", 2)],
     about: "Up here it is always right.",
-    often: 0.12,
+    often: 0.11, landmark: true, story: true,
     at: [("ledge", 0), ("sun", 4)],
     only: ["aloft"],
-    landmark: true,
-    lay: [
-        "..f.f.f..",
-        ".........",
-        "f.......f",
-        "....o....",
-        "f.......f",
-        ".........",
-        "..f...f..",
+    grown: [
+        (1, [Patch(wide: (4, 5), deep: (3, 3.8)), At(of: 'o', at: (0, 0)), Ring(of: 'f', far: (3.6, 4.6), every: (2, 2.6), flat: 0.75, gaps: 0.05)]),
     ],
     key: {
-        'o': Any([("statue", 1)]),
+        'o': Any([("statue", 1), ("sun-disc", 1), ("standing-stone", 1)]),
         'f': Any([("floating-stone", 1)]),
     },
     ground: Some("sun_slabs"),

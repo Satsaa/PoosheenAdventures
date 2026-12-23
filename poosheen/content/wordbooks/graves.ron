@@ -1,0 +1,14 @@
+(
+    about: "Where they lie, and what they are said to do there.",
+    of: ["grave"],
+    words: {
+        "tomb": ["Crypt", "Vault", "Barrow", "Ossuary", "Catacomb", "Long Bed", "Resting Place"],
+        "lord": ["Sleeping Earl", "Headstrong King", "Seven Sisters", "Bone Bishop", "Last Heir", "Smiling Abbot", "Quiet Company"],
+    },
+    forms: {
+        "grave": [
+            ("{tomb} of the {lord}", 5), ("{family} {tomb}", 3), ("{old}{end} {tomb}", 2), ("{like} {tomb}", 2),
+            ("{dark} {tomb}", 2), ("The {who}'s {tomb}", 1.5),
+        ],
+    },
+)

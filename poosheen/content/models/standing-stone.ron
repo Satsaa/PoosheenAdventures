@@ -1,0 +1,32 @@
+// A long stone set on end: a slab, a tooth, one with a hole, one that has had enough. Some have been written on.
+(
+    front: 0.55,
+    kinds: 14,
+    dials: [("tall", (0.7, 1.35)), ("wide", (0.75, 1.2)), ("lean", (-1, 1)), ("moss", (0, 1))],
+    lets: [
+        ("sort", "who % 4"), ("h", "0.62 * tall"), ("w", "0.21 * wide"),
+        ("carved", "lot(0, 1) < 0.4"), ("broken", "(lot(0, 2) < 0.25) * (sort < 3)"), ("side", "if(lot(0, 3) < 0.5, -1, 1)"),
+    ],
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.3))), (ramp: "moss"), (ramp: "soot"), (ramp: "grass"),
+    ],
+    local: [0, 1, 3],
+    bones: [(name: "stone", at: (0, 0, 0), turn: (0, "lean * abs(lean) * 13", 0))],
+    parts: [
+        (bone: "stone", skin: 0, shape: Box(("w", 0.14, "h"), 0.07), at: (0, 0, "h * 0.96")),
+        (bone: "stone", skin: 0, when: "abs(sort - 0) < 1", shape: Box(("w * 0.8", 0.13, 0.12), 0.06), at: ("side * 0.05", 0, "h * 1.95"), turn: (0, "side * 24", 0), join: Soft(0.05)),
+        (bone: "stone", skin: 0, when: "abs(sort - 1) < 1", shape: Cone(base: "w * 0.92", tip: 0.04, height: "h * 0.6"), at: (0, 0, "h * 1.75"), turn: (0, "side * 6", 0), join: Soft(0.07)),
+        (bone: "stone", skin: 0, when: "abs(sort - 2) < 1", shape: Egg(("w * 1.3", 0.17, "h * 0.42")), at: (0, 0, "h * 1.7"), join: Soft(0.08)),
+        (bone: "stone", skin: 0, when: "abs(sort - 3) < 1", shape: Ring(r: "w * 1.05", tube: 0.09), at: (0, 0, "h * 1.9 + w * 0.8"), turn: (90, 0, 0), join: Soft(0.05)),
+        (bone: "stone", skin: 0, when: "broken", shape: Box((0.6, 0.5, 0.4), 0), at: (0, 0, "h * 1.75 + 0.3"), turn: (0, "side * 28", 0), join: Cut),
+        (skin: 0, when: "broken", shape: Box(("w * 0.8", 0.12, 0.09), 0.05), at: ("side * 0.3", 0.24, 0.08), turn: (0, "side * 8", "side * 20")),
+        (skin: 0, times: 4, shape: Box(("roll(0.06, 0.12, 4)", 0.07, 0.05), 0.035), at: ("0.3 * cos(i * 90 + roll(-30, 30, 5))", "0.2 * sin(i * 90 + roll(-30, 30, 5)) + 0.04", 0.03)),
+        (skin: 3, times: "floor(lot(0, 6) * 6)", shape: Blade(half: 0.04, length: "roll(0.13, 0.27, 7)", thick: 0.03, bend: 0.03), at: ("-side * (w + 0.04) + 0.05 * (i - 2)", 0.19, 0), turn: (0, "(i - 2) * 14", 0)),
+    ],
+    marks: [
+        (bone: "stone", skin: 1, times: "floor(moss * 5)", shape: Egg(("roll(0.08, 0.16, 8)", 0.3, "roll(0.06, 0.16, 9)")), at: ("w * roll(-1, 1, 10)", 0, "h * roll(0.1, 2.2, 11)")),
+        (bone: "stone", skin: 2, when: "carved", times: 3, shape: Box(("w * roll(0.3, 0.6, 12)", 0.3, 0.013), 0), at: (0, 0.1, "h * (0.7 + 0.3 * i)"), turn: (0, "roll(-35, 35, 13)", 0)),
+        (bone: "stone", skin: 2, when: "carved", shape: Box((0.014, 0.3, "h * 0.45"), 0), at: ("side * 0.02", 0.1, "h")),
+    ],
+    views: 1,
+)

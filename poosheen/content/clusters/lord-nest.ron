@@ -1,0 +1,11 @@
+(
+    name: "Where it sleeps",
+    about: "Still warm on one side.",
+    traces: Some((only: ["quadruped", "beaked", "flyer", "swooper"])),
+    weight: 0.8,
+    by: [(Corners, 2), (Edge, 1)],
+    things: [
+        (what: Things([("cave-nest", 1)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("bones", 2), ("twigs", 1)]), many: (1, 3), far: (2, 3)),
+    ],
+)

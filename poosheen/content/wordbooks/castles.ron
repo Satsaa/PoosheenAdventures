@@ -1,0 +1,15 @@
+(
+    about: "Whoever built it wanted to be remembered. The walls are.",
+    of: ["castle"],
+    words: {
+        "lord": ["Hare King", "Iron Duchess", "Count of Crumbs", "Headless Regent", "Boy Emperor", "Queen of Spoons"],
+        "hall": ["Hold", "Keep", "Bastion", "Citadel", "Stronghold"],
+    },
+    forms: {
+        "castle": [
+            ("{old}{end} {sort}", 4), ("{hall} of the {lord}", 3), ("{family} {hall}", 2), ("Castle {old}{end}", 3),
+            ("{like} {hall}", 2), ("The {lord}'s {hall}", 2),
+        ],
+        "town": [("Castle {old}{end}", 1), ("{old}guard", 0.7)],
+    },
+)

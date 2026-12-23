@@ -8,7 +8,7 @@ use crate::species::Species;
 use content::creature::{Act, Attack, Moves, Showdown, Strikes};
 use content::formula::{Scope, Word};
 use content::model::{Build, Clip, Form, Grain};
-use content::{Content, Ref, Role};
+use content::{Content, Light, Ref, Role};
 use core_::Rng;
 use std::collections::BTreeSet;
 
@@ -247,6 +247,12 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
         .iter()
         .max_by(|a, b| a.reach.total_cmp(&b.reach))
         .copied();
+    let light = if matches!(of.rank, Role::Miniboss | Role::Boss) {
+        let glare = body.design.ramp(&Word::new("glare"));
+        aglow(light, tall * size, glare.map(|r| &content.ramps[r]))
+    } else {
+        light
+    };
     let name = name(of, &body, coat, own, content);
 
     // What it sends flying wears the same colors.
@@ -291,6 +297,25 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
         says,
         stage,
     }
+}
+
+/// The light of a great one: from the middle of its body and as far as that is large, so that its shape and its face
+/// are seen in the darkest hall. One that carries none has that of its glare.
+fn aglow(own: Option<Light>, tall: f32, glare: Option<&content::Ramp>) -> Option<Light> {
+    let from = |r: &content::Ramp| Light {
+        color: r.steps[(r.steps.len() / 2 + 1).min(r.steps.len() - 1)],
+        reach: 0.0,
+        height: 0.0,
+        power: 0.75,
+        flicker: 0.12,
+        dusk: false,
+    };
+    let l = own.or_else(|| glare.map(from))?;
+    Some(Light {
+        height: tall * 0.55,
+        reach: l.reach.max(1.6 + tall * 0.9),
+        ..l
+    })
 }
 
 fn shot<'a>(

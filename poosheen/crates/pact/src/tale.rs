@@ -52,6 +52,8 @@ pub struct Fact {
     /// The piece of ground it lies on, or that one goes in from: all of it can be walked without any [`Way`].
     pub ground: Option<u32>,
     pub name: String,
+    /// What sort of place it is, in words: "Graveyard" of one that is called Nine Wives.
+    pub sort: String,
     /// Tags of its biome, part, theme.
     pub tags: Vec<String>,
     /// How many times something new had to be found before one can be here. 0 is open from the start.

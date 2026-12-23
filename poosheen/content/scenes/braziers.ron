@@ -2,16 +2,12 @@
     name: "Way of fires",
     about: "Somebody keeps them burning. Nobody has ever seen who.",
     often: 0,
-    lay: [
-        "f...f",
-        ".....",
-        ".....",
-        "f...f",
-        ".....",
-        ".....",
+    decay: (0, 0.5),
+    lays: [
+        ["f...f", ".....", ".....", "f...f", ".....", "....."],
+        ["f.....f", ".......", ".f...f.", ".......", "f.....f", "......."],
+        ["f...f", ".....", "f...f", ".....", "f...f", ".....", "f...f"],
     ],
-    key: {
-        'f': Any([("fire-bowl", 1)]),
-    },
+    key: {'f': Worn([("fire-bowl", 1)], [("cold-lamp", 1), ("rubble", 2)])},
     ground: Some("cobble"),
 )

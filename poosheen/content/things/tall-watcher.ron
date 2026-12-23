@@ -1,0 +1,7 @@
+(
+    name: "The tall one",
+    about: "It faces the way one came from. It did when one came from the other side as well.",
+    tags: ["wrong", "watching"],
+    models: [("tall-watcher", 1)],
+    solid: true,
+)

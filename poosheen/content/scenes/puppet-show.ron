@@ -1,0 +1,8 @@
+(
+    name: "Puppet theatre", names: [("The {mood} Players", 3), ("{given}'s Company", 1), ("The {dark} Matinee", 2)],
+    about: "The show goes on. The benches are swept, and the strings go up into the clouds.",
+    tags: ["wrong"], often: 0.03, again: 0.12, landmark: true, story: true, at: [("start", 0), ("settled", 1.4), ("trees", 1.3), ("ledge", 0)],
+    grown: [(1, [Patch(wide: (3, 4), deep: (2.6, 3.2), ragged: 0.2), At(of: 'l', at: (-2, -2)), At(of: 'l', at: (2, -2)), At(of: 'p', at: (-1, -2)), Maybe(0.7, At(of: 'p', at: (1, -2))), Rows(of: 'b', many: (2, 3), rows: (1, 2), every: (2, 2), gaps: 0.2), Maybe(0.5, Strew(of: 'z', many: (1, 1)))])],
+    key: {'p': Any([("strung-puppet", 1)]), 'l': Any([("wax-candles", 1), ("cold-lamp", 1)]), 'b': Any([("bench", 1)]), 'z': Keepsake},
+    keepsakes: ["music-box"],
+)

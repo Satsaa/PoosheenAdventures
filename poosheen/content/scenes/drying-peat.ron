@@ -1,16 +1,19 @@
 (
     name: "Peat cutters' place",
+    names: [("{given}'s Peat", 2), ("{old}{end} Cuttings", 2), ("The {mood} Spade", 1)],
     about: "Cut, stacked, and forgotten.",
-    often: 0.1,
+    often: 0.08, story: true,
     only: ["bog"],
-    lay: [
-        "h.h.",
-        "....",
-        "h.cr",
+    grown: [
+        (1, [Patch(wide: (2.6, 4), deep: (2, 2.6), ragged: 0.5), Rows(of: 'h', many: (2, 4), rows: (1, 2), every: (2, 2), gaps: 0.2), Strew(of: 'r', many: (2, 5)), Strew(of: 'k', many: (1, 2)), Maybe(0.7, Strew(of: 'z', many: (1, 1)))]),
+        (0.8, [Patch(wide: (3, 4), deep: (2, 2.6), ragged: 0.4), Patch(of: 'w', wide: (1, 2), deep: (0.8, 1.2)), Strew(of: 'h', many: (2, 3)), Strew(of: 'r', many: (3, 6)), Maybe(0.7, Strew(of: 'z', many: (1, 1)))]),
     ],
     key: {
-        'h': Any([("haystack", 1)]),
-        'c': Prize([("pot", 1), ("barrel", 1)]),
-        'r': Any([("reeds", 1)]),
+        'h': Any([("woodpile", 1), ("haystack", 1)]),
+        'k': Any([("pot", 1), ("barrel", 1)]),
+        'r': Any([("reeds", 2), ("tussock", 1), ("cotton-grass", 1)]),
+        'w': Pool,
+        'z': Keepsake,
     },
+    keepsakes: ["walking-boots"],
 )

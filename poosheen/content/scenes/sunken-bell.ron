@@ -1,0 +1,7 @@
+(
+    name: "Bell in the pool", names: [("{given}'s Bell", 2), ("The {mood} Bell", 3), ("{old}{end} Bell", 2)],
+    about: "It rings when somebody is about to fall in. It is not a warning, it is the dinner bell.",
+    tags: ["wrong"], often: 0.05, again: 0.15, landmark: true, story: true, only: ["wet"], at: [("start", 0.2)],
+    grown: [(1, [Patch(wide: (3, 4), deep: (2.4, 3), ragged: 0.4), At(of: 'b', at: (0, 0)), Patch(of: 'w', wide: (1.6, 2.4), deep: (1.3, 1.9), ragged: 0.3), Strew(of: 'r', many: (3, 7)), Strew(of: 'c', many: (1, 3))])],
+    key: {'b': Any([("sunken-bell", 1)]), 'w': Pool, 'r': Any([("reeds", 2), ("fern", 1)]), 'c': Any([("wax-candles", 1), ("bones", 1), ("bench", 0.5)])},
+)

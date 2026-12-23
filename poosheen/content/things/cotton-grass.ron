@@ -3,6 +3,6 @@
     about: "White flags, over ground that takes no prisoners.",
     tags: ["plant", "boggy"],
     models: [("cotton-grass", 1)],
-    strays: 0.28,
+    strays: 0.5,
     habitat: Some((warm: (0, 0.65), never: ["sand", "dry"])),
 )

@@ -1,0 +1,11 @@
+(
+    about: "Older riddles, whose answers have gone home.",
+    on: ["riddle"],
+    says: [
+        "I GO WITH YOU ALL DAY AND LEAVE WHEN IT GETS DARK. WHO IS IT THAT WALKS BEHIND YOU NOW?",
+        "WHAT HAS FOUR LEGS IN THE MORNING, FOUR AT NOON, AND FOUR AT NIGHT? The stone seems proud of this one.",
+        "THE MORE YOU TAKE OF THEM, THE MORE YOU LEAVE BEHIND. LOOK DOWN.",
+        "WHO MADE IT SOLD IT. WHO BOUGHT IT DID NOT USE IT. WHO USES IT LIES VERY STILL.",
+        "I HAVE A MOUTH AND NEVER EAT. No. That is not true any more. ASK ME ANOTHER.",
+    ],
+)

@@ -1,17 +1,14 @@
 (
     name: "$Called grove",
+    names: [("{old}{end} Grove", 2), ("{given}'s $Called Trees", 1), ("The {mood} Grove", 1), ("{beast} Grove", 1)],
     about: "The trees stand around it as people stand around a fire, and one of them has hidden something.",
     often: 0.155,
     at: [("~-land", $grove), ("ledge", 0), ("trees", 2), ("dry", 0.3)],
     only: ["~-land"],
     landmark: true,
-    lay: [
-        "  t...t  ",
-        " ..f.f.. ",
-        "t.......t",
-        "..f.h.f..",
-        " ..k..c. ",
-        " t.....t ",
+    grown: [
+        (1, [Patch(wide: (3.6, 5), deep: (3, 4), ragged: 0.2), At(of: 'h', at: (0, 0)), Ring(of: 't', far: (3.4, 4.6), every: (2, 2.8), flat: 0.8, gaps: 0.15), Strew(of: 'f', many: (3, 7)), Strew(of: 'k', many: (1, 1)), Beside(of: 'c', what: 'h')]),
+        (1, [Patch(wide: (3.6, 5.4), deep: (2.6, 3.8), ragged: 0.5), Strew(of: 'h', many: (1, 1), far: (0, 2)), Strew(of: 't', many: (4, 7), far: (2, 6)), Strew(of: 'f', many: (4, 9)), Strew(of: 'k', many: (1, 1)), Beside(of: 'c', what: 'h')]),
     ],
     key: {
         't': Any([("~-tree", 1)]),

@@ -1,0 +1,9 @@
+(
+    name: "Soul light",
+    about: "The face on it looks a little like the last person who asked.",
+    tags: ["great-lamp", "grave", "wrong"],
+    lives: [(at: "grave", weight: 12), (at: "haunted", weight: 20)],
+    models: [("soul-pillar", 1)],
+    solid: true,
+    light: (color: 0x9cdce8, reach: 7, height: 1.6, power: 1, flicker: 0.2),
+)

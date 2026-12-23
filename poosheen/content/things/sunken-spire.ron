@@ -1,0 +1,9 @@
+(
+    name: "Sunken spire",
+    about: "The church is still under it. Somebody still rings.",
+    tags: ["ruin", "holy", "wonder"],
+    models: [("sunken-spire", 1)],
+    size: (2, 1),
+    solid: true,
+    light: Some((color: 0xffd890, reach: 2.2, height: 0.5, power: 0.6, flicker: 0.2)),
+)

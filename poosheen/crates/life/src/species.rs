@@ -271,18 +271,32 @@ pub fn best_of(
     let palette = art::Palette::new(&content.ramps);
     let all = (0..handful.max(1) as u64).map(|i| {
         let s = Species::new(plan, c, root.nth(i).next_u64(), content);
-        let look = judge::look(&s.member(0, content).model, &palette);
-        (s, look)
-    });
-    let mut best: Option<(Species, judge::Look, f32)> = None;
-    for (s, look) in all {
+        let model = s.member(0, content).model;
+        let (mut look, front) = judge::glance(&model, &palette);
         let near = beside.iter().map(|b| look.apart(b)).fold(1.0, f32::min);
+        // As good as it can be, should its face be seen from everywhere.
+        look.face = 1.0;
+        (look.score() + near, near, s, look, model, front)
+    });
+    let mut all: Vec<_> = all.enumerate().collect();
+    all.sort_by(|a, b| b.1.0.total_cmp(&a.1.0));
+    // Looking for the face takes most of the time, so only those are asked that could still win. Of equals the first.
+    let mut best: Option<(f32, usize, Species, judge::Look)> = None;
+    for (i, (most, near, s, mut look, model, front)) in all {
+        let wins = |v: f32| {
+            let better = |b: &(f32, usize, _, _)| v > b.0 || v == b.0 && i < b.1;
+            best.as_ref().is_none_or(better)
+        };
+        if !wins(most) {
+            continue;
+        }
+        look.face = judge::faces(&model, &front);
         let score = look.score() + near;
-        if best.as_ref().is_none_or(|b| score > b.2) {
-            best = Some((s, look, score));
+        if wins(score) {
+            best = Some((score, i, s, look));
         }
     }
-    let (s, look, _) = best.expect("a handful is one or more");
+    let (.., s, look) = best.expect("a handful is one or more");
     (s, look)
 }
 

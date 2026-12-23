@@ -1,0 +1,7 @@
+(
+    name: "Larder in the trees", names: [("The {mood} Larder", 3), ("{given}'s Pantry", 2)],
+    about: "Everything wrapped, everything hung up, and everything labelled, one would not be surprised.",
+    tags: ["wrong", "beasts"], often: 0.045, again: 0.2, story: true, only: ["trees"], at: [("start", 0), ("settled", 0.2), ("far", 2)],
+    grown: [(1, [Patch(wide: (2.4, 3.6), deep: (2, 2.8), ragged: 0.4), At(of: 'k', at: (0, 0)), Strew(of: 'c', many: (3, 6)), Strew(of: 't', many: (1, 3), far: (2, 4)), Maybe(0.5, Strew(of: 'F', many: (1, 2))), Maybe(0.4, Beside(of: 'p', what: 'k'))])],
+    key: {'k': Any([("broken-cart", 1), ("hollow-tree", 1)]), 'c': Any([("cocoon", 1)]), 't': Any([("dead-tree", 1), ("hanging-cage", 0.5)]), 'F': Foe, 'p': Prize([("chest", 1)])},
+)

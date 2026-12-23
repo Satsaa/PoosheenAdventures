@@ -1,0 +1,7 @@
+(
+    name: "Stranded kite",
+    about: "It has a string, and at the end of the string a very small mitten.",
+    tags: ["warm", "toy", "windblown"],
+    models: [("stuck-kite", 1)],
+    solid: true,
+)

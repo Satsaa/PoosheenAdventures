@@ -1,0 +1,40 @@
+// A wooden puppet on strings. The strings go up, and up, and nobody has seen where they end.
+(
+    front: 0.75,
+    skins: [(ramp: "wood", grain: Some(Wood(0.06))), (ramp: "crimson", grain: Some(Weave(0.05))), (ramp: "soot"), (ramp: "ghost", glow: 0.6, bare: true, sheer: 0.4), (ramp: "cream")],
+    bones: [
+        (name: "body", at: (0, 0, 0.62)),
+        (name: "head", parent: Some("body"), at: (0, 0, 0.27), turn: (0, 14, 0)),
+        (name: "arm", parent: Some("body"), at: (0.13, 0, 0.2)), (name: "arm-b", parent: Some("body"), at: (-0.13, 0, 0.2)),
+        (name: "leg", parent: Some("body"), at: (0.07, 0, -0.06)), (name: "leg-b", parent: Some("body"), at: (-0.07, 0, -0.06)),
+    ],
+    parts: [
+        (bone: "body", skin: 3, shape: Limb(to: (0, 0, 2.3), from_r: 0.009, to_r: 0.009), at: (0, 0, 0.5)),
+        (bone: "arm", skin: 3, shape: Limb(to: (0, 0, 2.3), from_r: 0.009, to_r: 0.009), at: (0.27, 0.05, 0.16)),
+        (bone: "arm-b", skin: 3, shape: Limb(to: (0, 0, 2.3), from_r: 0.009, to_r: 0.009), at: (-0.23, 0.05, -0.12)),
+        (bone: "body", skin: 1, shape: Cone(base: 0.15, tip: 0.09, height: 0.28), at: (0, 0, -0.06)),
+        (bone: "head", skin: 0, shape: Egg((0.13, 0.12, 0.14)), at: (0, 0.01, 0.11)),
+        (bone: "head", skin: 1, shape: Cone(base: 0.12, tip: 0.01, height: 0.2), at: (0, -0.01, 0.19)),
+        (bone: "head", skin: 0, shape: Limb(to: (0, 0.12, 0), from_r: 0.026, to_r: 0.02), at: (0, 0.1, 0.1)),
+        (bone: "arm", skin: 0, shape: Limb(to: (0.13, 0, 0.02), from_r: 0.03, to_r: 0.026)),
+        (bone: "arm", skin: 0, shape: Limb(to: (0.14, 0.05, 0.13), from_r: 0.028, to_r: 0.04), at: (0.13, 0, 0.02)),
+        (bone: "arm-b", skin: 0, shape: Limb(to: (-0.1, 0, -0.08), from_r: 0.03, to_r: 0.026)),
+        (bone: "arm-b", skin: 0, shape: Limb(to: (-0.13, 0.05, -0.04), from_r: 0.028, to_r: 0.04), at: (-0.1, 0, -0.08)),
+        (bone: "leg", skin: 0, shape: Limb(to: (0.02, 0.02, -0.38), from_r: 0.034, to_r: 0.03)),
+        (bone: "leg", skin: 2, shape: Egg((0.05, 0.09, 0.04)), at: (0.02, 0.06, -0.4)),
+        (bone: "leg-b", skin: 0, shape: Limb(to: (-0.02, 0.02, -0.38), from_r: 0.034, to_r: 0.03)),
+        (bone: "leg-b", skin: 2, shape: Egg((0.05, 0.09, 0.04)), at: (-0.02, 0.06, -0.4)),
+    ],
+    marks: [
+        (bone: "head", skin: 4, shape: Egg((0.036, 0.1, 0.036)), at: (0.05, 0.12, 0.13), mirror: true, keep: true),
+        (bone: "head", skin: 2, shape: Ball(0.018), at: (0.05, 0.13, 0.13), mirror: true, keep: true),
+        (bone: "head", skin: 2, shape: Box((0.045, 0.1, 0.012), 0), at: (0, 0.12, 0.035), keep: true),
+    ],
+    clips: {"idle": (seconds: 5, frames: 20, tracks: [
+        (bone: "body", of: Move, waves: [(amount: (0.03, 0, 0.05))]),
+        (bone: "arm", of: Turn, keys: [(0, (0, 0, 0)), (0.5, (0, 0, 0)), (0.6, (0, -26, 0)), (0.68, (0, 6, 0)), (0.76, (0, -26, 0)), (0.86, (0, 0, 0))]),
+        (bone: "leg", of: Turn, waves: [(amount: (0, 7, 0), turns: 2)]), (bone: "leg-b", of: Turn, waves: [(amount: (0, 7, 0), turns: 2, phase: 0.3)]),
+        (bone: "head", of: Turn, waves: [(amount: (0, 8, 0), phase: 0.2)]),
+    ])},
+    views: 1,
+)

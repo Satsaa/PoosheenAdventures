@@ -1,0 +1,14 @@
+(
+    name: "Salt turf", ramp: "salt_turf", tags: ["grass", "soft", "wild"], puddles: 0.3, covers: 54, ragged: 0.2, treads: Some("trail"),
+    passes: ["wild"], bares: [("sand", 0.05)],
+    ground: (layers: [
+        (pattern: Flat),
+        (pattern: Mottle(size: 1.5), ramp: "salt_turf_light", cover: 0.35),
+        (pattern: Tufts(size: 0.22, lean: 0.12), cover: 0.24, stirs: 1),
+        (pattern: Flowers(size: 0.16), ramp: "ash-white", cover: 0.012),
+    ]),
+    wall: (layers: [
+        (pattern: Crags(w: 0.5, h: 0.62), ramp: "soil", relief: 0.1),
+        (pattern: Cracks(size: 0.8), cover: 0.16),
+    ]),
+)

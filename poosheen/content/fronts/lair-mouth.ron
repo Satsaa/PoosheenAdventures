@@ -1,0 +1,8 @@
+(
+    about: "Low and wide, and it smells of whoever lives there.",
+    of: ["beasts"],
+    weight: 40,
+    build: Wall("lair-mouth", 3),
+    flanks: [("bones", 3), ("bone-heap", 1.5), ("great-ribs", 0.6), ("bone-totem", 0.6)],
+    flanked: (1, 2),
+)

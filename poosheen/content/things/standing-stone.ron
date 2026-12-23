@@ -1,0 +1,7 @@
+(
+    name: "Standing stone",
+    about: "It took forty people to get it up, and nobody has thought of a reason to take it down.",
+    tags: ["old-stones", "stone"],
+    models: [("standing-stone", 1)],
+    solid: true,
+)

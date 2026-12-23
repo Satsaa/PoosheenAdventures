@@ -2,18 +2,15 @@
     name: "Graves before the door",
     about: "Those who did not get further, or did not want to.",
     often: 0,
-    lay: [
-        "f.......f",
-        ".........",
-        "g.g...g.g",
-        ".........",
-        "g.g...g.g",
-        ".........",
-        "t.......t",
+    decay: (0.1, 0.9),
+    lays: [
+        ["f.......f", ".........", "g.g...g.g", ".........", "g.g...g.g", ".........", "t.......t"],
+        ["f.......f", ".........", "g.......g", "..g...g..", "g.......g", "..g...g..", "t.......t", "........."],
+        ["fg.....gf", ".........", "g.g...g.g", ".........", "g.g...g.g", ".........", "tg.....gt"],
     ],
     key: {
-        'f': Any([("torch", 1), ("cold-lamp", 2)]),
-        'g': Any([("gravestone", 2), ("crooked-grave", 2), ("open-grave", 0.6)], 0.8),
+        'f': Worn([("torch", 1)], [("cold-lamp", 2), ("dead-lamp", 1)]),
+        'g': Worn([("gravestone", 1)], [("crooked-grave", 3), ("open-grave", 1)]),
         't': Any([("dead-tree", 1)]),
     },
 )

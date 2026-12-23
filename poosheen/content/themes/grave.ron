@@ -10,7 +10,7 @@
     accent: [("plaza", 1), ("dirt", 1)],
     liquid: [("swamp", 2), ("deep_water", 1)],
     chasms: 0.6,
-    lamps: [("wax-candles", 3), ("candle-stand", 2), ("torch", 1)],
+    lamps: [("wax-candles", 3), ("candle-stand", 2), ("torch", 1), ("grave-light", 1), ("soul-pillar", 0.25)],
     glow: [("wax-candles", 2), ("glow-mushroom", 1)],
     pillars: [("broken-pillar", 2), ("chained-statue", 2), ("pillar", 1)],
     clutter: [("pebbles", 1), ("bones", 3), ("crooked-grave", 0.7), ("bone-totem", 0.5), ("cobweb", 2), ("rubble", 2), ("pot", 1)],

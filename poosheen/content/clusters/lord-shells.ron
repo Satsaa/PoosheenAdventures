@@ -1,0 +1,11 @@
+(
+    name: "What the tide owed it",
+    about: "Shells, and a few things that used shells.",
+    traces: Some((only: ["tentacled", "finned", "shelled", "grabbing", "swimmer"], weight: 1.6)),
+    weight: 1,
+    by: [(Edge, 2), (Corners, 1)],
+    things: [
+        (what: Things([("barnacle-rock", 2), ("anemones", 1)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("shell", 2), ("anemones", 1), ("bones", 0.5)]), many: (2, 4), far: (1, 2)),
+    ],
+)

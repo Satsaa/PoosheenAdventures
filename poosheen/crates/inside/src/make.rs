@@ -4,6 +4,7 @@ use crate::brief::{Brief, Mouth};
 use crate::cast::{Cast, asks, cast};
 use crate::lattice::{self, Join, Lattice, Layout, Taken, Wish};
 use crate::laws::whole_wall;
+use crate::lord::{self, Lord};
 use crate::scheme::{self, Scheme, lives, stoppers};
 use crate::walls::{Shape, enclose, octagon};
 use crate::{Inside, Riddle, Room, Signal, Slot, Threshold, Treasure, Way};
@@ -16,6 +17,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub const NOBODY: u32 = u32::MAX;
 const MARGIN: i32 = 5;
+/// The share of light left in a dark room, and in one that belongs to a lord.
+const NIGHT: f32 = 0.15;
+const DUSK: f32 = 0.5;
+/// How likely what lives elsewhere is where something at home would do as well.
+const LOST: f64 = 1e-6;
 
 /// A floor being made, with what is known of each tile.
 #[derive(Clone)]
@@ -196,6 +202,8 @@ pub struct Chamber {
     pub worked: bool,
     pub accent: bool,
     pub dark: bool,
+    /// How much of the light of the place gets into it, where it is dark.
+    pub gloom: f32,
 }
 
 impl Chamber {
@@ -265,6 +273,7 @@ pub struct Work<'c> {
     pub plan: Plan,
     pub scheme_states: u32,
     pub cast: Cast,
+    pub lords: BTreeMap<NodeId, Lord>,
     pub planes: Vec<Plane>,
     pub rooms: BTreeMap<NodeId, Chamber>,
     pub holes: Vec<Hole>,
@@ -287,7 +296,8 @@ pub struct Work<'c> {
 }
 
 impl<'c> Work<'c> {
-    /// One of the things carrying a tag, by how well they suit the place.
+    /// One of the things carrying a tag, by how well they suit the place. What lives elsewhere is only for when there is
+    /// nothing else.
     pub fn tagged(&self, tag: &str, rng: &mut Rng) -> Option<Ref<Thing>> {
         let suits = |w: &str| {
             self.brief.has_word(self.content, w) || self.theme.tags.iter().any(|t| t.0 == w)
@@ -297,10 +307,12 @@ impl<'c> Work<'c> {
             .things
             .iter()
             .map(|(_, _, t)| {
-                if t.tags.iter().any(|x| x.0 == tag) {
+                if !t.tags.iter().any(|x| x.0 == tag) {
+                    0.0
+                } else if t.lives.is_empty() || t.lives.iter().any(|l| suits(&l.at.0)) {
                     lives(&t.lives, suits)
                 } else {
-                    0.0
+                    LOST
                 }
             })
             .collect();
@@ -309,12 +321,11 @@ impl<'c> Work<'c> {
 
     /// How well a thing fits here by where it lives. What lives elsewhere is only for when there is nothing else.
     pub fn at_home(&self, t: &Thing) -> f32 {
-        const LOST: f32 = 1e-6;
         let here = |w: &str| self.brief.has_word(self.content, w);
         if t.lives.is_empty() || t.lives.iter().any(|l| here(&l.at.0)) {
             1.0
         } else {
-            LOST
+            LOST as f32
         }
     }
 
@@ -417,6 +428,7 @@ pub fn build(brief: &Brief, content: &Content, seed: u64) -> (Inside, Plan) {
     let mut story = Story::new(content);
     story.have.clone_from(&brief.have);
     let cast = cast(brief, content, &scheme, &story, &rng.fork("cast"));
+    let lords = lord::choose(brief, content, &scheme, &cast, &rng.fork("lords"));
     let theme = &content.themes[scheme.theme];
     let place = &content.places[brief.place];
     let south: Vec<NodeId> = scheme
@@ -438,6 +450,7 @@ pub fn build(brief: &Brief, content: &Content, seed: u64) -> (Inside, Plan) {
             plot: &brief.plot,
             scheme: &scheme,
             cast: &cast,
+            lords: &lords,
             wish: Wish { north: &great },
             south: &south,
         },
@@ -480,6 +493,7 @@ pub fn build(brief: &Brief, content: &Content, seed: u64) -> (Inside, Plan) {
         plan,
         scheme_states: states,
         cast,
+        lords,
         planes: Vec::new(),
         rooms: BTreeMap::new(),
         holes: Vec::new(),
@@ -628,7 +642,8 @@ fn carve(w: &mut Work, l: &Lattice, mouths: &[NodeId]) -> Vec<Threshold> {
             for r in &rects {
                 own.fill(r.0, r.1, r.2, r.3);
             }
-            if lot.outline == Outline::Octagon && !grown {
+            let lord = w.lords.get(n);
+            if (lot.outline == Outline::Octagon || lord.is_some_and(|l| l.arena.round)) && !grown {
                 let (x, y) = (
                     rects.iter().map(|r| r.0).min(),
                     rects.iter().map(|r| r.1).min(),
@@ -639,7 +654,11 @@ fn carve(w: &mut Work, l: &Lattice, mouths: &[NodeId]) -> Vec<Threshold> {
                     rects.iter().map(|r| r.1 + r.3).max().unwrap_or(0),
                 );
                 let cut = ((x1 - x).min(y1 - y) - 3) / 2;
-                let cut = cut.min(3);
+                // A round one gets as round as leaves each side long enough for a great door.
+                let cut = match lord.filter(|l| l.arena.round) {
+                    Some(_) => cut.min((x1 - x).min(y1 - y) / 3).min(5),
+                    None => cut.min(3),
+                };
                 // Only a full rectangle has corners to cut.
                 if (own.tiles().count() as i32) == (x1 - x) * (y1 - y) && cut > 0 {
                     own = Shape::new(s.w, s.h);
@@ -981,8 +1000,12 @@ fn grow(
         let y0 = rects.iter().map(|r| r.1).min().unwrap_or(0);
         let x1 = rects.iter().map(|r| r.0 + r.2).max().unwrap_or(0);
         let y1 = rects.iter().map(|r| r.1 + r.3).max().unwrap_or(0);
-        let area: i32 = lot.cells.iter().map(|c| f.column(c.0) * f.row(c.1)).sum();
-        if area * 5 >= (x1 - x0) * (y1 - y0) * 3 {
+        // Where cells are missing from the box, others may live.
+        let across = |of: fn(&(i32, i32)) -> i32| {
+            let all: std::collections::BTreeSet<i32> = lot.cells.iter().map(of).collect();
+            all.len()
+        };
+        if lot.cells.len() == across(|c| c.0) * across(|c| c.1) {
             let all = (x0, y0, x1 - x0, y1 - y0);
             cave::hollow(shape, all, &anchors, &style, &mut rng);
         } else {
@@ -990,6 +1013,7 @@ fn grow(
             let middle = |c: &(i32, i32)| {
                 Point::new(s.x[&c.0] + f.column(c.0) / 2, s.y[&c.1] + f.row(c.1) / 2)
             };
+            let rect = |c: &(i32, i32)| (s.x[&c.0], s.y[&c.1], f.column(c.0), f.row(c.1));
             for (i, c) in lot.cells.iter().enumerate() {
                 let own: Vec<Point> = anchors
                     .iter()
@@ -1002,12 +1026,17 @@ fn grow(
                     })
                     .copied()
                     .collect();
-                let r = (s.x[&c.0], s.y[&c.1], f.column(c.0), f.row(c.1));
+                let r = rect(c);
                 let own = [&own[..], &[middle(c)]].concat();
                 cave::hollow(shape, r, &own, &style, &mut rng);
                 for d in lot.cells.iter().skip(i + 1) {
                     if (c.0 - d.0).abs() + (c.1 - d.1).abs() == 1 {
-                        cave::trail(shape, middle(c), middle(d), 3 + rng.below(3) as i32);
+                        let wide = 3 + rng.below(3) as i32;
+                        let (a, b) = (rect(c), rect(d));
+                        let (x, y) = (a.0.min(b.0), a.1.min(b.1));
+                        let (x1, y1) = ((a.0 + a.2).max(b.0 + b.2), (a.1 + a.3).max(b.1 + b.3));
+                        let both = (x, y, x1 - x, y1 - y);
+                        cave::trail(shape, middle(c), middle(d), wide, both);
                     }
                 }
             }
@@ -1098,7 +1127,10 @@ fn chambers(w: &mut Work, l: &Lattice) {
             fronts,
             worked: false,
             accent: rng.chance(f64::from(purpose.accent)),
-            dark: rng.chance(f64::from(purpose.dark)),
+            dark: rng.chance(f64::from(purpose.dark))
+                || w.lords.get(n).is_some_and(|l| l.arena.dark),
+            // Whoever is to be fought has to be seen, if only as a shape.
+            gloom: if w.lords.contains_key(n) { DUSK } else { NIGHT },
             tiles,
         };
         w.rooms.insert(*n, c);

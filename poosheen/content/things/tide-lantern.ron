@@ -1,0 +1,9 @@
+(
+    name: "Tide lantern",
+    about: "Something small swims in the light, round and round.",
+    tags: ["great-lamp", "tide", "glow"],
+    lives: [(at: "water", weight: 12), (at: "tide", weight: 6)],
+    models: [("tide-lantern", 1)],
+    solid: true,
+    light: (color: 0x74dcd4, reach: 7, height: 1.4, power: 1, flicker: 0.08),
+)

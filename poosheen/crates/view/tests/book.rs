@@ -34,7 +34,7 @@ fn page(book: &mut Book, id: &str) -> Value {
 fn every_file_has_a_page() {
     let book = book();
     let known: BTreeSet<&str> = book.ids().collect();
-    for (path, _) in Content::embedded_files() {
+    for (path, _) in Content::worked(&Content::embedded_files()).expect("sound content") {
         let folder = path.split('/').next().unwrap_or_default();
         let stem = path.rsplit('/').next().unwrap_or_default();
         let id = format!("{folder}/{}", stem.trim_end_matches(".ron"));

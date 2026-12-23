@@ -1,0 +1,69 @@
+// What anybody anywhere puts into a name. Everything here is mixed with what the country, the magic and the people of a
+// place bring along in files of their own.
+(
+    about: "Old words, animals, people and small things.",
+    words: {
+        "number": ["Three", "Five", "Seven", "Nine", "Eleven", "Thirteen", "Not Quite Twelve"],
+        "old": [
+            "Hask", "Brim", "Tarn", "Wend", "Orm", "Skel", "Hollin", "Thorn", "Morrow", "Eld", "Kes", "Lund", "Rav",
+            "Sil", "Har", "Ulv", "Quern", "Bram", "Corb", "Gan", "Ivel", "Nor", "Pell", "Stav", "Tor", "Varn", "Yar",
+            "Drim", "Osk", "Fenn", "Gris", "Mal", "Tyn", "Usk", "Wyr", "Aske", "Brack", "Cald", "Eyr", "Gam",
+        ],
+        "end": [
+            "mark", "mere", "dale", "wold", "garth", "combe", "fold", "rick", "holm", "den", "by", "reach", "low",
+            "moor", "wick", "shaw", "gill", "ness", "thwaite",
+        ],
+        "home": [
+            "ton", "wick", "ham", "stead", "field", "bridge", "well", "by", "ford", "cot", "brook", "gate", "mill",
+        ],
+        "stop": ["Rest", "Corner", "Crossing", "End", "Hearth", "Doorstep", "Welcome"],
+        "thing": [
+            "Kettle", "Button", "Candle", "Lantern", "Needle", "Spoon", "Bell", "Key", "Thimble", "Ladder", "Feather",
+            "Whistle", "Mitten", "Ribbon", "Pillow", "Drum", "Pocket", "Bucket", "Teacup", "Slipper",
+        ],
+        "beast": [
+            "Fox", "Hare", "Owl", "Crow", "Moth", "Hound", "Otter", "Hedgehog", "Badger", "Wren", "Magpie", "Snail",
+        ],
+        "who": [
+            "Widow", "Miller", "Ferryman", "Tailor", "Midwife", "Beekeeper", "Lamplighter", "Cartographer", "Bride",
+            "Beggar", "Clockmaker", "Shepherd", "Baker", "Juggler", "Tax Collector", "Organist",
+        ],
+        "mood": [
+            "Patient", "Sleepless", "Forgetful", "Polite", "Last", "Crooked", "Unfinished", "Listening", "Borrowed",
+            "Nameless", "Second", "Reluctant", "Overlooked", "Stubborn", "Early",
+        ],
+        "dark": [
+            "Blind", "Hungry", "Swallowed", "Buried", "Knocking", "Smiling", "Folded", "Breathless", "Unlit",
+            "Upside-down", "Waiting", "Counted",
+        ],
+        "did": [
+            "Sat Down", "Turned Back", "Waited", "Sang Once", "Lost a Shoe", "Looked Up", "Told the Truth", "Slept In",
+            "Said No", "Stopped Counting", "Kept Quiet",
+        ],
+        "grief": ["Sorrow", "Regret", "Longing", "Patience", "Folly", "Farewell", "Mistake", "Promise", "Secret"],
+    },
+    forms: {
+        "region": [
+            ("{land} {sort}", 6), ("{old}{end} {sort}", 2.5), ("{beast} {sort}", 1), ("{who}'s {sort}", 1),
+            ("{mood} {sort}", 1), ("{given}'s {sort}", 0.6), ("{sort} of the {beast}", 0.5), ("{thing} {sort}", 0.7),
+            ("{given}'s {grief}", 0.4), ("The {mood} {sort}", 0.6), ("{who}'s {grief}", 0.3),
+        ],
+        "wild": [
+            ("{land} {sort}", 4), ("{given}'s {sort}", 1.2), ("{beast} {sort}", 1), ("The {mood} {sort}", 0.8),
+            ("{old}{end} {sort}", 1.5), ("{who}'s {sort}", 0.7),
+        ],
+        "town": [
+            ("{land}{home}", 3), ("{old}{home}", 2), ("{thing}{home}", 1.5), ("{beast}{home}", 1.2),
+            ("{old}{home}-under-{land}", 0.3), ("{given}'s {stop}", 0.7), ("Little {old}{home}", 0.3),
+            ("{mood} {stop}", 0.4),
+        ],
+        "house": [("{given}'s {sort}", 3), ("The {thing} {sort}", 1), ("{family}'s {sort}", 1)],
+        "inn": [
+            ("The {mood} {beast}", 3), ("The {beast} and {thing}", 3), ("The {thing} and {beast}", 1),
+            ("The {who}'s {thing}", 1.5),
+        ],
+        "shop": [("{given}'s {sort}", 1), ("{family} and Daughters", 1), ("{family} and Sons", 1), ("The {mood} {thing}", 1)],
+        "workshop": [("{given}'s {sort}", 1), ("{family}'s {sort}", 1), ("The {mood} {thing}", 0.5)],
+        "library": [("{family} {sort}", 1), ("The {mood} Books", 1), ("Library of the {beast}", 1)],
+    },
+)

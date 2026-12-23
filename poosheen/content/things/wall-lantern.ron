@@ -1,0 +1,10 @@
+(
+    name: "Wall lantern",
+    about: "The glass is clean. That is the worrying part.",
+    tags: ["wall-lamp"],
+    lives: [(at: "court", weight: 4), (at: "wooden", weight: 4), (at: "wooded", weight: 2), (at: "stone", weight: 1)],
+    models: [("wall-lantern", 1)],
+    aside: Some("wall-lantern-aside"),
+    stands: Wall,
+    light: (color: 0xffc070, reach: 4.5, height: 1.1, power: 1, flicker: 0.12),
+)

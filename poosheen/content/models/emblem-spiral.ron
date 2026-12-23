@@ -1,0 +1,21 @@
+// A shell cut through, laid flat.
+(
+    skins: [
+        (ramp: "slate", grain: Some(Rock(0.34))),
+        (ramp: "pale_stone", grain: Some(Rock(0.2))),
+        (ramp: "shell", grain: Some(Rock(0.14))),
+        (ramp: "rust", grain: Some(Rock(0.12))),
+        (ramp: "sun", glow: 0.7),
+    ],
+    bones: [],
+    parts: [
+        (skin: 0, shape: Drum(r: 2.32, half: 0.008, round: 0)),
+        (skin: 1, shape: Ring(r: 2.3, tube: 0.05), at: (0, 0, 0.01)),
+        (skin: 1, shape: Ring(r: 2.04, tube: 0.022), at: (0, 0, 0.01)),
+        (skin: 1, times: 16, shape: Box((0.035, 0.1, 0.01), 0), at: ("2.17 * cos(i * 22.5)", "2.17 * sin(i * 22.5)", 0.01), turn: (0, 0, "i * 22.5 + 90")),
+        (skin: 2, times: 34, shape: Egg(("0.1 + 0.0125 * i", "0.1 + 0.0125 * i", 0.016)), at: ("(0.1 + 0.038 * i) * cos(i * 24)", "(0.1 + 0.038 * i) * sin(i * 24)", 0)),
+        (skin: 3, times: 17, shape: Limb(to: ("(0.12 + 0.02 * i) * cos(i * 48)", "(0.12 + 0.02 * i) * sin(i * 48)", 0), from_r: 0.028, to_r: 0.012), at: ("(0.05 + 0.066 * i) * cos(i * 48)", "(0.05 + 0.066 * i) * sin(i * 48)", 0.014)),
+        (skin: 4, shape: Drum(r: 0.13, half: 0.04, round: 0)),
+    ],
+    views: 1,
+)

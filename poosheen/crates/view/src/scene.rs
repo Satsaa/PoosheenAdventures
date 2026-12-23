@@ -13,9 +13,10 @@ use crate::guide::{Guide, Part, Parts};
 use crate::kiln::Kiln;
 use crate::rig::Rig;
 use crate::shade::{self, Caster, Footing, Memory, Shades, Spot};
+use crate::snow::Stander;
 use art::Palette;
 use content::mood::{Mood, Origin};
-use content::{Content, Ref, Role};
+use content::{Content, Ref, Role, Snowy};
 use core_::{Area, Cell, Dir8, Form, Placed, Point, Rng, Tile, Tri, World};
 use pact::stage::{Act, Actor, Time};
 use std::collections::{BTreeSet, HashMap};
@@ -43,6 +44,10 @@ pub struct Body {
     pub light_at: Point,
     /// How it stands in the light of lamps. What shines itself, or is only looked at, throws no shadow.
     pub casts: Option<Footing>,
+    /// Tiles from its middle that it keeps snow off the ground.
+    pub crown: f32,
+    /// See [`Sprite::snow`].
+    pub snow: f32,
 }
 
 /// What somebody is seen doing.
@@ -117,6 +122,10 @@ pub trait Art: Send + Sync {
     fn palette(&self) -> &Palette;
     /// Makes a picture. May take its time: windows call it on other threads where there are any.
     fn strip(&self, id: StripId) -> Fetch;
+    /// How far a picture reaches from its pivot, before it is made: left, up, right, down. Asked in every frame.
+    fn room(&self, _id: StripId) -> Option<[i32; 4]> {
+        None
+    }
     /// The ground of a chunk of [`CHUNK`] tiles, placed in pixels of the area.
     fn pieces(&self, area: &Area, chunk: Point) -> Vec<Piece>;
     /// A thing, or `None` for one that is not seen. `beside` says on which sides another of its kind stands,
@@ -629,6 +638,45 @@ impl Scene {
             .map(|&i| &self.things[i as usize])
     }
 
+    /// What of the things in a box of tiles matters to snow. Whoever walks about does not.
+    pub fn standers(&self, from: Point, to: Point) -> Vec<Stander> {
+        let px = self.studio.art.px();
+        let wide = |p: Point| Point::new(p.x * px, p.y * px);
+        let (from, to) = (wide(from), wide(to));
+        let tiles = |v: i32| v as f32 / px as f32;
+        self.still(from, to)
+            .filter(|t| !t.roams && !t.gone)
+            .filter(|t| t.at.x >= from.x && t.at.x < to.x && t.at.y >= from.y && t.at.y < to.y)
+            .map(|t| {
+                // Flames are warm, and what else shines is not.
+                let fire = t.body.light.filter(|l| {
+                    let [r, b] = [l.color >> 16 & 255, l.color & 255];
+                    l.flicker > 0.1 && r > b + b / 3
+                });
+                Stander {
+                    at: (tiles(t.at.x), tiles(t.at.y + t.body.up)),
+                    level: (t.z - t.body.up).div_euclid(px) as i8,
+                    foot: t.body.casts.map_or(0.0, |c| c.radius),
+                    crown: t.body.crown,
+                    warmth: fire.map_or(0.0, |l| l.reach * 0.35),
+                }
+            })
+            .filter(|s| s.foot + s.crown + s.warmth > 0.0)
+            .collect()
+    }
+
+    /// What the country at a tile does with snow.
+    pub fn snowy(&self, at: Point) -> Snowy {
+        let area = self.area();
+        let owner = || {
+            let owner = area.has(at).then(|| area.owner.get(area.index(at)))??;
+            let biome = area.regions.get(usize::from(owner[0]))?.biome;
+            let known = usize::from(biome) < self.content.biomes.len();
+            known.then(|| self.content.biomes[Ref::new(biome)].snow)
+        };
+        owner().unwrap_or_default()
+    }
+
     /// Things that may show in a box of pixels.
     pub fn sprites(&self, from: Point, to: Point, out: &mut Vec<Sprite>) {
         // Tall things show above their spot, wide ones beside it.
@@ -656,6 +704,7 @@ impl Scene {
             ahead: t.ahead,
             before: (t.idle != t.body.strip).then_some(t.idle),
             out: self.is_out(t),
+            snow: t.body.snow,
         }));
     }
 
@@ -1702,8 +1751,16 @@ impl Supply for Scene {
         self.studio.art.px()
     }
 
+    fn reach(&self) -> i32 {
+        tiles::NEAR
+    }
+
     fn palette(&self) -> &Palette {
         self.studio.art.palette()
+    }
+
+    fn room(&self, id: StripId) -> Option<[i32; 4]> {
+        self.studio.art.room(id)
     }
 
     fn strip(&self, id: StripId) -> Fetch {

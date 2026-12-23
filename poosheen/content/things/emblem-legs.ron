@@ -1,0 +1,9 @@
+(
+    name: "Sign of the many legs",
+    about: "One would rather not count them, for fear of being right.",
+    tags: ["stone"],
+    models: [("emblem-legs", 1)],
+    size: (5, 5),
+    light: Some((color: 0x9ccc2c, reach: 3.4, height: 0.25, power: 0.45)),
+    emblem: Some((weight: 4, only: ["many-legged", "coldhearted"])),
+)

@@ -3,7 +3,7 @@
     about: "It keeps what falls into it at night.",
     tags: ["plant", "tree", "sky"],
     models: [("star-tree", 1)],
-    strays: 0.2,
+    strays: 0.32,
     solid: true,
     light: Some((color: 0x9aa0ff, reach: 2.5, height: 1.2, power: 0.6)),
     habitat: Some((on: ["aloft"])),

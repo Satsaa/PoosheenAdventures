@@ -1,0 +1,7 @@
+(
+    name: "Moot of scarecrows", names: [("The {mood} Parliament", 3), ("{old}{end} Moot", 2)],
+    about: "There was one in each field. They have come together about something, and it is thought to be us.",
+    tags: ["wrong"], often: 0.04, again: 0.15, landmark: true, story: true, at: [("settled", 2.5), ("start", 0), ("open", 1.3), ("trees", 0.3), ("bog", 0.3), ("sky", 0), ("ledge", 0)],
+    grown: [(1, [Patch(wide: (2.8, 4), deep: (2.4, 3.2), ragged: 0.3), Ring(of: 's', far: (2, 3.2), every: (1.6, 2.4), flat: 0.85, gaps: 0.15), At(of: 'm', at: (0, 0)), Trail(of: 't', from: 's', long: (6, 11), winds: 0.1), Trail(of: 't', from: 's', long: (6, 11), winds: 0.1)])],
+    key: {'s': Any([("straw-watcher", 2), ("scarecrow", 1)]), 'm': Any([("stump", 1), ("haystack", 1), ("campfire", 1)]), 't': Any([("drag-marks", 1)])},
+)

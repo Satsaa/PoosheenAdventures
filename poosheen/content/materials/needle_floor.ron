@@ -1,0 +1,15 @@
+(
+    name: "Needle floor", ramp: "needle_floor", tags: ["soft", "wooded", "wild"], puddles: 0.4, covers: 53, ragged: 0.2, treads: Some("trail"),
+    passes: ["wild"], bares: [("forest_floor", 0.04), ("snow", 0.035)],
+    ground: (layers: [
+        (pattern: Flat),
+        (pattern: Mottle(size: 1.0), ramp: "needle_floor_dusk", cover: 0.4),
+        (pattern: Pebbles(size: 0.2), ramp: "rust", cover: 0.04, shade: -2),
+        (pattern: Tufts(size: 0.18, lean: 0), ramp: "needle", cover: 0.1, stirs: 1),
+        (pattern: Boulders(size: 0.6), ramp: "slate", cover: 0.01),
+    ]),
+    wall: (layers: [
+        (pattern: Crags(w: 0.5, h: 0.62), ramp: "soil", relief: 0.1),
+        (pattern: Cracks(size: 0.8), cover: 0.16),
+    ]),
+)

@@ -1,0 +1,10 @@
+(
+    about: "Soft underfoot, and one hopes that it is moss.",
+    of: ["mushrooms"],
+    words: {
+        "thing": ["Toadstool", "Puffball", "Inkcap", "Spore", "Bonnet"],
+        "hole": ["Damp", "Larder", "Bed", "Mould", "Ring"],
+        "who": ["Truffler", "Gnome King", "Soup Maker"],
+    },
+    forms: {"mushrooms": [("{thing} {hole}", 5), ("The {who}'s {hole}", 3)]},
+)

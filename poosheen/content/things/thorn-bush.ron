@@ -3,7 +3,7 @@
     about: "It does not hold on to people. People hold on to it.",
     tags: ["plant", "cuttable", "twisted", "firefly-haunt"],
     models: [("thorn-bush", 1)],
-    strays: 0.2,
+    strays: 0.32,
     solid: true,
     habitat: Some((never: ["cold", "sand", "dry"])),
 )

@@ -3,7 +3,7 @@
     about: "It comes from everywhere at once and warms nothing.",
     over: Within,
     keys: [
-        (at: 0, sky: 0x86bce8, sky_power: 0.42, lamps: 1.1, haze: 1, own: 0.3, deep: 0.6),
+        (at: 0, sky: 0x86bce8, sky_power: 0.42, rim: 0xc2ddf3, rim_power: 0.9, lamps: 1.1, haze: 1, own: 0.3, deep: 0.6),
     ],
     brings: [("ice-glitter", 1), ("cold-breath", 0.8)],
 )

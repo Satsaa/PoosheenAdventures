@@ -1,0 +1,3 @@
+(about: "Where one is judged by one's beans.", of: ["gardeners"], weight: 2,
+    words: {"thing": ["Rose", "Bean", "Trowel", "Marrow", "Hollyhock", "Radish"], "stop": ["Garden", "Hedge", "Arbour"]},
+    forms: {"town": [("{thing}{home}", 3), ("{given}'s {stop}", 1.5)]})

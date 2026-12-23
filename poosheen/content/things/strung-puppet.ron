@@ -1,0 +1,7 @@
+(
+    name: "Puppet on strings",
+    about: "It waves. Somebody up there has noticed you.",
+    tags: ["wrong", "toy", "watching"],
+    models: [("strung-puppet", 1)],
+    solid: true,
+)

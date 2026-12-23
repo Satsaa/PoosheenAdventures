@@ -1,0 +1,15 @@
+// Planks nailed across two stakes, crooked and in haste. A good blow would do it.
+(
+    front: 0.7,
+    kinds: 5,
+    skins: [(ramp: "timber", grain: Some(Planks(0.12))), (ramp: "wood", grain: Some(Planks(0.12))), (ramp: "iron", shine: 0.7, polish: 0.5), (ramp: "soot"), (ramp: "stone", grain: Some(Rock(0.2)))],
+    local: [4],
+    parts: [
+        (skin: 0, shape: Limb(to: ("roll(-0.03, 0.03, 1)", 0, 0.98), from_r: 0.055, to_r: 0.045), at: (0.33, 0, 0), mirror: true),
+        (skin: 1, times: 4, shape: Box(("roll(0.42, 0.5, 2)", 0.028, 0.075), 0.01), at: ("roll(-0.04, 0.04, 3)", 0.07, "0.2 + 0.2 * i"), turn: (0, "roll(-9, 9, 4)", 0)),
+        (skin: 0, shape: Box((0.52, 0.026, 0.06), 0.01), at: (0, 0.12, 0.5), turn: (0, "if(lot(0, 5) < 0.5, 38, -38)", 0)),
+        (skin: 2, times: 4, shape: Ball(0.026), at: (0.33, 0.11, "0.2 + 0.2 * i"), mirror: true),
+        (skin: 4, times: 2, shape: Box((0.12, 0.09, 0.07), 0.04), at: ("0.72 * i - 0.36", 0.14, 0.05), turn: (0, 0, "roll(0, 90, 6)")),
+    ],
+    views: 1,
+)

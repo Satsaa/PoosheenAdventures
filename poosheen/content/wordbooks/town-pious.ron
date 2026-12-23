@@ -1,0 +1,6 @@
+(about: "Everybody there knows which saint, and none what for.", of: ["pious", "monastery"], weight: 2,
+    words: {
+        "saint": ["Ansgar", "Ottilie", "Moll", "Erasmus", "Quill", "Hedwig", "Pancras", "Ulla", "Crispin", "Bede"],
+        "stop": ["Abbey", "Priory", "Vigil", "Chapel"],
+    },
+    forms: {"town": [("Saint {saint}'s {stop}", 3), ("{old}minster", 1.5), ("Saint {saint}-on-{old}{end}", 1)]})

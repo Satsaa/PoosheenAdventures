@@ -1,0 +1,27 @@
+// A many-legged thing in its round web.
+(
+    skins: [
+        (ramp: "slate", grain: Some(Rock(0.34))),
+        (ramp: "pale_stone", grain: Some(Rock(0.2))),
+        (ramp: "iron", shine: 0.4, grain: Some(Rock(0.14))),
+        (ramp: "plum", grain: Some(Rock(0.16))),
+        (ramp: "toxic", glow: 0.85),
+    ],
+    bones: [],
+    parts: [
+        (skin: 0, shape: Drum(r: 2.32, half: 0.008, round: 0)),
+        (skin: 1, shape: Ring(r: 2.3, tube: 0.05), at: (0, 0, 0.01)),
+        (skin: 1, shape: Ring(r: 2.04, tube: 0.022), at: (0, 0, 0.01)),
+        (skin: 1, times: 16, shape: Box((0.035, 0.1, 0.01), 0), at: ("2.17 * cos(i * 22.5)", "2.17 * sin(i * 22.5)", 0.01), turn: (0, 0, "i * 22.5 + 90")),
+        (skin: 3, shape: Ring(r: 1.72, tube: 0.02), at: (0, 0, 0.004)),
+        (skin: 3, shape: Ring(r: 1.15, tube: 0.02), at: (0, 0, 0.004)),
+        (skin: 3, times: 6, shape: Box((2.0, 0.016, 0.01), 0), turn: (0, 0, "i * 30")),
+        (skin: 2, times: 4, mirror: true, shape: Limb(to: ("0.62 * cos(i * 34 - 100)", "0.72 * sin(i * 34 - 100)", 0), from_r: 0.1, to_r: 0.075), at: (0.3, "-0.32 + 0.2 * i", 0.01)),
+        (skin: 2, times: 4, mirror: true, shape: Limb(to: ("0.75 * cos(i * 46 - 125)", "0.8 * sin(i * 46 - 125)", 0), from_r: 0.075, to_r: 0.012), at: ("0.3 + 0.62 * cos(i * 34 - 100)", "-0.32 + 0.2 * i + 0.72 * sin(i * 34 - 100)", 0.01)),
+        (skin: 2, shape: Egg((0.56, 0.7, 0.026)), at: (0, -0.5, 0)),
+        (skin: 2, shape: Egg((0.38, 0.4, 0.026)), at: (0, 0.42, 0)),
+        (skin: 0, times: 3, shape: Egg(("0.36 - 0.08 * i", 0.05, 0.034)), at: (0, "-1.0 + 0.28 * i", 0)),
+        (skin: 4, times: 2, mirror: true, shape: Drum(r: "0.095 - 0.025 * i", half: 0.034, round: 0), at: ("0.02 + 0.11 * i", "0.62 - 0.12 * i", 0)),
+    ],
+    views: 1,
+)

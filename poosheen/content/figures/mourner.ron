@@ -1,0 +1,27 @@
+(
+    name: "somebody in black",
+    about: "They come every day, and tell the stone what there was for dinner.",
+    tags: ["mourner", "sad", "outdoorsy", "grown"],
+    looks: Breed("mouse"),
+    pronoun: They,
+    lives: (any: ["mourning"]),
+    many: 0.5,
+    round: [
+        (from: 6, at: Home, does: "puts fresh flowers down, and moves them a little to the left"),
+        (from: 11, at: Home, does: "tells the stone about the neighbors"),
+        (from: 17, at: Home, does: "lights the candles, one after the other, and the last one twice"),
+        (from: 22, at: Home, does: "sleeps sitting, with one paw on the stone", asleep: true),
+    ],
+    wants: [
+        "a candle that lasts until morning",
+    ],
+    says: [
+        "It is not that it gets smaller. One gets bigger around it.",
+        "I tell the stone everything. It has never once interrupted. That is how I know it is not really the same.",
+        "Mind the flowers. I know that they are only flowers.",
+        "We quarrelled about a teapot, for eleven years. I have it now. I pour, and I hear every word.",
+        "You need not say anything. Everybody thinks they have to say something. Sit.",
+        "Somebody else comes here, at night. They leave crumbs. I have never minded.",
+        "I laughed yesterday. I came straight here to say so.",
+    ],
+)

@@ -1,0 +1,6 @@
+(
+    about: "Somebody lives there who wanted to be left alone, and has put up a sign to say so.",
+    of: ["refuge"],
+    words: {"nook": ["Nook", "Retreat", "Kettle", "Solitude", "Armchair", "Last Biscuit", "Doormat"]},
+    forms: {"refuge": [("{given}'s {nook}", 8), ("{who}'s {nook}", 4), ("Quiet, Please", 0.5)]},
+)

@@ -10,6 +10,8 @@
     hums: ("A low bubbling, like a pot that somebody forgot.", "Something small chews, without haste."),
     words: {
         "called": "rotting",
+        "spells": ["Rotting", "Sweet-smelling", "Softened", "Maggoty", "Mouldering"],
+        "powers": ["Feast Below", "Soft King", "Patient Worm"],
         "opens": Can("burn"),
         "bars": "It has grown shut. It does not like fire.",
         "token": "Button from nobody's coat",

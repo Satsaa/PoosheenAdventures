@@ -1,0 +1,8 @@
+(
+    about: "One prays by letting go of something.",
+    of: ["wind"],
+    weight: 3,
+    words: {
+        "god": ["North Wind's Daughter", "Open Window", "Kite Without a String", "Breath Between", "Weathercock"],
+    },
+)

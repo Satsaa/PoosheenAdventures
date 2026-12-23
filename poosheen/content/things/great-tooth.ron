@@ -1,0 +1,7 @@
+(
+    name: "Tooth",
+    about: "They stand in a curve, and there is another curve over there. One is inside it already.",
+    tags: ["wrong", "bone"],
+    models: [("great-tooth", 1)],
+    solid: true,
+)

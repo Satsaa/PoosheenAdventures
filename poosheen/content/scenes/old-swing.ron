@@ -1,0 +1,7 @@
+(
+    name: "Swing", names: [("{given}'s Swing", 4), ("The {mood} Swing", 2)],
+    about: "The ground under it is worn bare, and the grass has not dared to come back.",
+    tags: ["quiet"], often: 0.03, again: 0.15, story: true, at: [("settled", 1.6), ("trees", 1.5), ("dry", 0.3), ("ledge", 1.6)],
+    grown: [(1, [Patch(wide: (2, 3), deep: (1.4, 2.2), ragged: 0.4), At(of: 's', at: (0, 0)), Strew(of: 'f', many: (1, 4)), Trail(of: 't', from: 's', long: (5, 12), winds: 0.3, to: 'z')])],
+    key: {'s': Any([("old-swing", 1)]), 'f': Any([("flowers", 2), ("fern", 1), ("grave-poppies", 1)]), 't': Any([("paw-prints", 1)]), 'z': Any([("bush", 2), ("fresh-grave", 1), ("great-yarn", 0.6), ("watching-hollow", 1)])},
+)

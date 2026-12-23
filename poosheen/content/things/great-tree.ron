@@ -3,6 +3,7 @@
     about: "Older than the village, which grew up around it.",
     tags: ["plant", "tree", "town", "leafy"],
     models: [("great-tree", 1)],
+    litter: Some(("leaf_litter", 2)),
     size: (2, 2),
     solid: true,
     habitat: Some((warm: (0.3, 0.95), never: ["cold", "sand", "dry"])),

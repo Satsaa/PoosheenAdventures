@@ -1,0 +1,10 @@
+(
+    about: "Named by those who came out again.",
+    of: ["beasts"],
+    words: {
+        "beast": ["Wolf", "Boar", "Bat", "Spider", "Lynx", "Worm"],
+        "hole": ["Lair", "Kennel", "Nest", "Pantry", "Maw"],
+        "noise": ["Growling", "Snoring", "Scratching", "Chewing", "Panting"],
+    },
+    forms: {"beasts": [("The {noise} {hole}", 4), ("{beast} {hole}", 3), ("Old {given}'s {hole}", 2)]},
+)

@@ -1,0 +1,10 @@
+(
+    name: "the stone that asks",
+    about: "An old stone with a face, and time.",
+    tags: ["riddle-place", "old-stones", "quiet", "wild"],
+    seen: ["asks"],
+    weight: 1.5,
+    riddles: [
+        "It has been waiting for an answer longer than anybody has been waiting for a question.",
+    ],
+)

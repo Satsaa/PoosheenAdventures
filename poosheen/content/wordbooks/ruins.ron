@@ -1,0 +1,15 @@
+(
+    about: "What it was called has fallen in as well, and this is what was dug out.",
+    of: ["ruin", "ruined"],
+    words: {
+        "rest": ["Walls", "Doorways", "Cellars", "Arches", "Stairs", "Chimneys", "Halls"],
+        "home": ["fall", "loss", "waste"],
+    },
+    forms: {
+        "ruin": [
+            ("{like} {rest}", 3), ("{old}{end} {rest}", 4), ("{family} {rest}", 2), ("{dark} {rest}", 2),
+            ("What Was {old}{end}", 1.5), ("{rest} of the {who}", 2),
+        ],
+        "town": [("Lost {old}{end}", 3), ("{given}'s {grief}", 2), ("What Was {old}{end}", 2), ("Unlit {old}{end}", 1)],
+    },
+)

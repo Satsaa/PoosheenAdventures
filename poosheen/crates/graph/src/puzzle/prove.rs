@@ -452,7 +452,7 @@ mod tests {
 
     #[test]
     fn a_plate_needs_something_left_on_it() {
-        let c = Content::embedded().unwrap();
+        let c = crate::known();
         let room = "#######\n#..#..#\nI..#..G\n#..#..#\n#.....#\n#######";
         let bars = Part {
             hears: Some((0, true)),
@@ -491,7 +491,7 @@ mod tests {
 
     #[test]
     fn a_block_in_a_corner_stays_there() {
-        let c = Content::embedded().unwrap();
+        let c = crate::known();
         let room = "########\n#...#..#\nI...#..G\n#...#..#\n#......#\n########";
         let parts = [
             Part {
@@ -511,7 +511,7 @@ mod tests {
 
     #[test]
     fn light_turns_at_mirrors() {
-        let c = Content::embedded().unwrap();
+        let c = crate::known();
         let room = "#######\n#.....#\n#.....#\nI..#..G\n####.##\n#######";
         let with = |set| {
             [
@@ -538,7 +538,7 @@ mod tests {
 
     #[test]
     fn grumbling_floor_lets_only_the_small_and_the_knowing_over() {
-        let c = Content::embedded().unwrap();
+        let c = crate::known();
         let room = "#######\nI.   .G\n#######";
         let floor = |firm: [bool; 3]| -> Vec<Part> {
             (0..3)
@@ -563,7 +563,7 @@ mod tests {
 
     #[test]
     fn a_clock_does_not_wait() {
-        let c = Content::embedded().unwrap();
+        let c = crate::known();
         // Twelve steps are what the clock lever gives.
         let go = |n: usize| {
             let room = format!("{0}\nI{1}G\n{0}", "#".repeat(n + 2), ".".repeat(n));
@@ -585,7 +585,7 @@ mod tests {
 
     #[test]
     fn a_launch_needs_ground_at_its_distance() {
-        let c = Content::embedded().unwrap();
+        let c = crate::known();
         let go = |gap: usize| {
             let wall = "#".repeat(gap + 6);
             let room = format!("{wall}\nI..{}..G\n{wall}", " ".repeat(gap));
@@ -598,7 +598,7 @@ mod tests {
 
     #[test]
     fn nobody_flies_through_a_shut_door() {
-        let c = Content::embedded().unwrap();
+        let c = crate::known();
         let room = "#######\nI..#..G\n#######";
         let bars = Part {
             hears: Some((0, true)),

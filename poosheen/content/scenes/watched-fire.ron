@@ -1,0 +1,7 @@
+(
+    name: "Fire that is being watched", names: [("{given}'s Company", 3), ("The {mood} Audience", 3)],
+    about: "It is a good spot for the night. That is the general opinion, all the way around it.",
+    tags: ["wrong"], often: 0.035, story: true, only: [], at: [("trees", 2), ("bog", 1.6), ("start", 0), ("settled", 0.4), ("dry", 0.4), ("sky", 0), ("ledge", 0)],
+    grown: [(1, [Patch(wide: (2.6, 3.6), deep: (2.2, 3), ragged: 0.2), At(of: 'f', at: (0, 0)), Beside(of: 'l', what: 'f'), Ring(of: 'e', far: (3.2, 4.2), every: (1.4, 2.4), flat: 0.8, gaps: 0.25)])],
+    key: {'f': Any([("campfire", 1)]), 'l': Any([("fallen-log", 1), ("stump", 1)]), 'e': Any([("eyed-bush", 3), ("watching-hollow", 1), ("red-eyes", 1), ("hollow-tree", 0.6)])},
+)

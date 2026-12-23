@@ -1,20 +1,20 @@
 (
     name: "Fallen temple",
-    about: "A floor, some pillars, and a statue that nobody looks after.",
-    often: 0.05,
+    names: [("Temple of the {beast}", 2), ("{old}{end} Temple", 2), ("The {mood} Altar", 1), ("What {given} Prayed To", 1)],
+    about: "A floor, some pillars, and somebody of stone whom nobody looks after.",
+    often: 0.04, landmark: true,
     at: [("dry", 1.8), ("trees", 1.5), ("ledge", 0.3)],
-    landmark: true,
-    lay: [
-        "p.s.p",
-        ".....",
-        "p...p",
-        ".....",
-        "p.c.p",
+    decay: (0.2, 0.95),
+    grown: [
+        (1, [Patch(wide: (3, 4.6), deep: (3, 4.4), ragged: 0.1), Rows(of: 'p', many: (2, 3), rows: (3, 4), every: (2, 3), gaps: 0.05), At(of: 's', at: (0, -3)), Strew(of: 'r', many: (1, 4)), Maybe(0.35, Beside(of: 'c', what: 's'))]),
+        (0.8, [Patch(wide: (3.4, 4.4), deep: (2.8, 3.6), ragged: 0.1), Ring(of: 'p', far: (3, 3.8), every: (1.8, 2.4), flat: 0.85), At(of: 's', at: (0, 0)), Strew(of: 'r', many: (1, 4)), Maybe(0.35, Beside(of: 'c', what: 's'))]),
+        (0.8, [Patch(wide: (4, 5.4), deep: (2, 2.6), ragged: 0.1), Rows(of: 'p', many: (4, 5), rows: (2, 2), every: (2, 2)), At(of: 's', at: (0, 0)), Strew(of: 'r', many: (2, 4))]),
     ],
     key: {
-        'p': Any([("pillar", 1), ("broken-pillar", 2)]),
-        's': Any([("statue", 1), ("chained-statue", 1), ("fallen-statue", 2)]),
-        'c': Prize([("chest", 3), ("pot", 1)]),
+        'p': Worn([("pillar", 1)], [("broken-pillar", 3), ("rubble", 1)]),
+        's': Worn([("altar", 2), ("statue", 1)], [("fallen-statue", 2), ("chained-statue", 1), ("weeping-statue", 1)]),
+        'r': Any([("rubble", 3), ("fern", 1), ("wax-candles", 0.5)]),
+        'c': Prize([("chest", 1), ("pot", 2)]),
     },
-    ground: Some("old_tiles"),
+    grounds: [("old_tiles", 4), ("plaza", 1), ("castle", 1)],
 )

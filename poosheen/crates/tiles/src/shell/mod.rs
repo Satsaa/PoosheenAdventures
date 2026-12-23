@@ -61,6 +61,14 @@ impl Plan {
         b.w.div_ceil(Self::STRIP as u8).max(1)
     }
 
+    /// How far any row of a strip may reach from where the building is: left, up, right, down.
+    pub(crate) fn room(&self, stock: &Stock, part: u8) -> [i32; 4] {
+        let blocks = House::masses(stock, &self.building);
+        let house = House::new(stock, &self.building, blocks);
+        let f = Frame::of(&house, i32::from(part));
+        [-f.x0, -f.y0, f.x0 + f.w, f.y0 + f.h]
+    }
+
     /// What stands on a row of tiles in a strip.
     pub(crate) fn picture(&self, stock: &Stock, row: u8, part: u8) -> Option<Bitmap> {
         let hits = self.parts.get(usize::from(part))?;

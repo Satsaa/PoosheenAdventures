@@ -13,7 +13,6 @@
     puts: [
         (what: Things([("throne", 1)]), at: Head),
         (what: Accent, at: Aisle),
-        (what: Pillar, at: Sides, many: 0.35),
         (what: Things([("banner", 1)]), at: North, many: 0.4),
     ],
     lord: Some(Boss),

@@ -1,10 +1,10 @@
 //! Where `town` and `tale` come in: what they are told, and how what they give becomes part of the world.
 
 use crate::deep::{Deep, purpose};
-use crate::dress::Staged;
 use crate::field::{Field, NONE};
 use crate::plan::{Delve, Plan, Site};
 use crate::prove::Proof;
+use crate::scenes::Staged;
 use content::{Ref, Stands, Why};
 use core_::{Dir8, Point, World};
 use land::Land;
@@ -1063,7 +1063,7 @@ pub fn facts(
     let mut add = |field: usize,
                    at: Point,
                    what: What,
-                   name: String,
+                   (name, sort): (String, String),
                    tags: Vec<String>,
                    secret: bool,
                    holds| {
@@ -1077,6 +1077,7 @@ pub fn facts(
                 what,
                 ground,
                 name,
+                sort,
                 tags,
                 round,
                 have,
@@ -1090,7 +1091,7 @@ pub fn facts(
         0,
         plan.start,
         What::Start,
-        String::new(),
+        (String::new(), String::new()),
         start,
         false,
         Vec::new(),
@@ -1100,7 +1101,7 @@ pub fn facts(
             0,
             t.middle,
             What::Town(i as u32),
-            t.name.clone(),
+            (t.name.clone(), "Town".into()),
             t.tags.clone(),
             false,
             Vec::new(),
@@ -1131,6 +1132,7 @@ pub fn facts(
             what,
             ground: d.sites.first().map(|s| s.zone),
             name: b.name.clone(),
+            sort: content.places[d.place].name.clone(),
             tags,
             round: proof.round(proof.below[i]),
             have: b.have.clone(),
@@ -1153,7 +1155,8 @@ pub fn facts(
                 at: s.at,
                 what,
                 ground: Some(s.zone),
-                name: scene.name.clone(),
+                name: s.name.clone(),
+                sort: scene.name.clone(),
                 tags: plan.words(s.zone),
                 round,
                 have,

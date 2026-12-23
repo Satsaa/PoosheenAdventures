@@ -1,0 +1,8 @@
+(
+    about: "They stand around the hole like people at a well.",
+    of: ["mushrooms"],
+    weight: 40,
+    build: Wall("mushroom-mouth", 3),
+    flanks: [("glow-mushroom", 3), ("mushroom", 2), ("finger-fungus", 1.5), ("puffballs", 1), ("glow-bells", 1)],
+    flanked: (1, 3),
+)

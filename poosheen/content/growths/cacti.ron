@@ -2,7 +2,7 @@
     about: "Cacti, well apart as they like it.",
     at: [("steppe", 0.25)],
     only: ["dry"],
-    thick: 0.05,
+    thick: 0.08,
     stands: (0.5, 9),
     near: [(Water, 0.1), (Way, 0.6)],
     of: [("cactus", 6), ("rock", 1), ("aloe", 1.6), ("dead-tree", 0.7), ("thistles", 0.7), ("hoodoo", 0.5)],

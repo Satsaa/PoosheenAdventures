@@ -1,19 +1,19 @@
 (
     name: "Camp of the wild",
+    names: [("{old}{end} Camp", 2), ("The {dark} Camp", 2), ("Camp of the {beast}s", 1)],
     about: "They sit around the fire, on what they took from others.",
-    often: 0.09,
+    tags: ["foes-about"],
+    often: 0.065, again: 0.65,
     at: [("start", 0), ("far", 1.6), ("ledge", 0), ("sky", 0.6)],
-    lay: [
-        "  F.  ",
-        ".b...F",
-        "..f.c.",
-        "F...b.",
-        "  .F  ",
+    grown: [
+        (1, [Patch(wide: (3, 4), deep: (2.4, 3.2), ragged: 0.4), At(of: 'f', at: (0, 0)), Ring(of: 'F', far: (2, 2.6), every: (2.6, 3.6), gaps: 0.2), Strew(of: 'b', many: (2, 5), far: (2, 5)), Maybe(0.45, Strew(of: 'c', many: (1, 1), far: (2, 4)))]),
+        (0.7, [Patch(wide: (3.6, 4.6), deep: (2.4, 3), ragged: 0.3), Ring(of: 'w', far: (3.4, 4.2), every: (1, 1.3), flat: 0.7, gaps: 0.35), At(of: 'f', at: (0, 0)), Strew(of: 'F', many: (2, 4)), Strew(of: 'b', many: (1, 4)), Maybe(0.6, Strew(of: 'c', many: (1, 1)))]),
     ],
     key: {
         'F': Foe,
         'f': Any([("campfire", 1)]),
-        'b': Any([("barrel", 1), ("crate", 1), ("bones", 1), ("bone-totem", 2), ("hanging-cage", 1)]),
+        'w': Any([("fence", 3), ("bone-totem", 1)], 0.95),
+        'b': Any([("barrel", 1), ("crate", 1), ("bones", 1), ("bone-totem", 1.4), ("hanging-cage", 1), ("knoblin-spoils", 0.6)]),
         'c': Prize([("chest", 1)]),
     },
 )

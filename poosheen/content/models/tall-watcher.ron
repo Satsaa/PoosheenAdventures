@@ -1,0 +1,46 @@
+// Sticks, tied together to be as tall as nobody is, with a pale face on top that has been carved with great care. The
+// head comes round slowly.
+(
+    front: 0.6,
+    kinds: 5,
+    dials: [("tall", (0.88, 1.12)), ("lean", (-5, 5))],
+    lets: [("h", "0.95 * tall")],
+    skins: [
+        (ramp: "wood-dark", grain: Some(Wood(0.07))), (ramp: "bone"), (ramp: "soot"), (ramp: "rope"),
+        (ramp: "wood-dark"), (ramp: "sun", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "body", at: (0, 0, 0), turn: (0, "lean", 0)),
+        (name: "head", parent: Some("body"), at: (0, 0.02, "h * 1.72")),
+        (name: "arm", parent: Some("body"), at: (0.15, 0, "h * 1.42")),
+        (name: "arm-b", parent: Some("body"), at: (-0.15, 0, "h * 1.42")),
+        (name: "eye", parent: Some("head"), at: (0, 0.13, 0.2)),
+    ],
+    parts: [
+        (bone: "body", skin: 0, shape: Limb(to: (-0.1, 0, "h * 0.86"), from_r: 0.03, to_r: 0.045), at: (0.17, 0.02, 0), mirror: true),
+        (bone: "body", skin: 0, shape: Limb(to: (0, 0, "h * 0.94"), from_r: 0.06, to_r: 0.05), at: (0, 0, "h * 0.84")),
+        (bone: "body", skin: 0, shape: Limb(to: (0.34, 0, 0.02), from_r: 0.04, to_r: 0.04), at: (-0.17, 0, "h * 1.42")),
+        (bone: "body", skin: 3, shape: Ring(r: 0.06, tube: 0.026), at: (0, 0, "h * 0.86"), turn: (12, 0, 0)),
+        (bone: "body", skin: 3, shape: Ring(r: 0.055, tube: 0.026), at: (0, 0, "h * 1.4"), turn: (-14, 10, 0)),
+        (bone: "arm", skin: 0, shape: Limb(to: (0.07, 0.05, "-h * 0.46"), from_r: 0.035, to_r: 0.028)),
+        (bone: "arm", skin: 0, shape: Limb(to: (0.01, 0.07, "-h * 0.42"), from_r: 0.028, to_r: 0.02), at: (0.07, 0.05, "-h * 0.46")),
+        (bone: "arm-b", skin: 0, shape: Limb(to: (-0.07, 0.05, "-h * 0.46"), from_r: 0.035, to_r: 0.028)),
+        (bone: "arm-b", skin: 0, shape: Limb(to: (-0.01, 0.07, "-h * 0.42"), from_r: 0.028, to_r: 0.02), at: (-0.07, 0.05, "-h * 0.46")),
+        (bone: "arm", skin: 0, times: 3, shape: Limb(to: ("0.05 * (i - 1)", 0.03, -0.13), from_r: 0.016, to_r: 0.01), at: (0.08, 0.12, "-h * 0.87")),
+        (bone: "arm-b", skin: 0, times: 3, shape: Limb(to: ("0.05 * (i - 1)", 0.03, -0.13), from_r: 0.016, to_r: 0.01), at: (-0.08, 0.12, "-h * 0.87")),
+        (bone: "head", skin: 1, shape: Egg((0.14, 0.12, 0.21)), at: (0, 0.02, 0.17)),
+        (bone: "head", skin: 4, shape: Limb(to: (0.09, -0.02, 0.24), from_r: 0.03, to_r: 0.012), at: (0.08, 0, 0.31), mirror: true),
+        (bone: "head", skin: 4, shape: Limb(to: (0.09, 0, 0.05), from_r: 0.018, to_r: 0.008), at: (0.13, -0.01, 0.43), mirror: true),
+    ],
+    marks: [
+        (bone: "head", skin: 2, shape: Egg((0.045, 0.1, 0.05)), at: (0.058, 0.13, 0.2), mirror: true, keep: true),
+        (bone: "eye", skin: 5, shape: Ball(0.016), at: (0.058, 0, 0), mirror: true, on: Some("head"), keep: true),
+        (bone: "head", skin: 2, shape: Box((0.012, 0.1, 0.07), 0), at: (0, 0.13, 0.05), keep: true),
+    ],
+    clips: {"idle": (seconds: 9, frames: 27, tracks: [
+        (bone: "head", of: Turn, keys: [(0, (0, 0, -16)), (0.3, (0, 0, -16)), (0.45, (0, 0, 14)), (0.8, (0, 6, 14)), (0.9, (0, 0, -16))]),
+        (bone: "arm", of: Turn, waves: [(amount: (0, 4, 0), turns: 2)]),
+        (bone: "arm-b", of: Turn, waves: [(amount: (0, 4, 0), turns: 2, phase: 0.4)]),
+    ])},
+    views: 1,
+)

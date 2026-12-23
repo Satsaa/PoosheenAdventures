@@ -1,0 +1,9 @@
+(
+    about: "Services are held twice a day, when it lets one in.",
+    of: ["tide-temple"],
+    weight: 3,
+    words: {
+        "god": ["Drowned Choir", "Moon's Other Side", "Lady in the Well", "Patient Eel", "Seventh Wave", "Pearl-Eyed"],
+        "house": ["Baptistery", "Cistern"],
+    },
+)

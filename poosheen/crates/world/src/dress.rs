@@ -1,14 +1,15 @@
-//! What grows and lies about, and small scenes. Never on ways that must stay free.
+//! What grows and lies about, off the ways that must stay free.
 
-use crate::build::{apart, pool};
 use crate::field::{Field, NONE};
 use crate::plan::Plan;
-use content::{Bit, Content, Growth, Near, Ref, Scene, Thing, weigh};
-use core_::{Building, Cell, Dir8, Form, Placed, Point, Rng, Tile, Tri};
+use crate::spread::{Feet, clumped};
+use content::{Content, Growth, Near, Ref, Thing, weigh};
+use core_::{Dir8, Form, Placed, Point, Rng, Tile};
 use pact::Use;
 use std::collections::BTreeMap;
 
-/// Keeps a way free between everything that matters in a zone, winding a little as paths do.
+/// Keeps a way free between everything that matters in a zone, winding a little as paths do. Where many went before,
+/// the ground shows it.
 pub fn paths(plan: &mut Plan) {
     let rng = plan.rng.fork("paths");
     let ways: Vec<Vec<Point>> = land::par::map(plan.zones.len(), |z| {
@@ -25,9 +26,14 @@ pub fn paths(plan: &mut Plan) {
             &rng.nth(z as u64),
         )
     });
+    let worn = plan.rng.fork("worn");
     for (z, way) in ways.into_iter().enumerate() {
         let f = &mut plan.fields[plan.zones[z].field];
         for p in way {
+            // It comes and goes, as every foot chooses its own way where there is room.
+            if f.use_at(p) == Use::Free && stand(&worn, p.x as f32 / 9.0, p.y as f32 / 9.0) > 0.3 {
+                tread(f, plan.content, p);
+            }
             // Two wide, or whoever walks there would bump into things.
             for q in [p, p.step(Dir8::E), p.step(Dir8::S)] {
                 if f.use_at(q) == Use::Free {
@@ -35,6 +41,17 @@ pub fn paths(plan: &mut Plan) {
                 }
             }
         }
+    }
+}
+
+/// Turns a tile into what its ground becomes under many feet.
+fn tread(f: &mut Field, content: &Content, p: Point) {
+    let Some(t) = f.area.tile_mut(p) else { return };
+    let Some(c) = t.whole().filter(|c| c.form == Form::Floor) else {
+        return;
+    };
+    if let Some(m) = content.materials[Ref::new(c.material)].treads {
+        t.cells.iter_mut().for_each(|c| c.material = m.index);
     }
 }
 
@@ -178,6 +195,8 @@ pub fn grow(f: &mut Field, content: &Content, rng: &Rng) {
                     // Thickest in the middle, thin at the rim.
                     let inside = (n - (1.0 - share)) / share.min(0.35);
                     much *= f64::from(inside.clamp(0.0, 1.0));
+                    let n = stand(&own.fork("gaps"), x as f32 / 2.6, y as f32 / 2.6);
+                    much *= f64::from(clumped(n, g.gaps));
                 }
                 let mut r = own.fork("tile").at(x, y as i32);
                 if !r.chance(much.min(0.95)) {
@@ -200,29 +219,38 @@ pub fn grow(f: &mut Field, content: &Content, rng: &Rng) {
         }
         out
     });
+    let mut feet = Feet::of(f, &content.things);
     for (p, t) in rows.into_iter().flatten() {
         let rng = rng.at(p.x, p.y);
-        if put(f, content, Ref::new(t), p, &rng) {
-            company(f, content, Ref::new(t), p, &rng.fork("company"));
+        if put(f, &mut feet, content, Ref::new(t), p, &rng) {
+            company(f, &mut feet, content, Ref::new(t), p, &rng.fork("company"));
         }
     }
 }
 
 /// Puts something that grows where there is room for it. Between the trees there is always a way on: nothing solid
 /// may part the free ground around it.
-fn put(f: &mut Field, content: &Content, t: Ref<Thing>, p: Point, rng: &Rng) -> bool {
+fn put(
+    f: &mut Field,
+    feet: &mut Feet,
+    content: &Content,
+    t: Ref<Thing>,
+    p: Point,
+    rng: &Rng,
+) -> bool {
     let thing = &content.things[t];
     let (w, h) = (i32::from(thing.size.0), i32::from(thing.size.1));
     let fits = (0..h).all(|y| (0..w).all(|x| f.use_at(Point::new(p.x + x, p.y + y)) == Use::Free));
     let puts = fits && !(thing.solid && parts(f, p, w, h));
     if puts {
-        place(f, content, t, p, rng.clone().next_u64());
+        let seed = feet.seed(f, thing, p, rng);
+        place(f, content, t, p, seed);
     }
     puts
 }
 
 /// What comes with it, on ground around it that suits it and is still free. No company of its own comes with that.
-fn company(f: &mut Field, content: &Content, t: Ref<Thing>, p: Point, rng: &Rng) {
+fn company(f: &mut Field, feet: &mut Feet, content: &Content, t: Ref<Thing>, p: Point, rng: &Rng) {
     let thing = &content.things[t];
     let (w, h) = (i32::from(thing.size.0), i32::from(thing.size.1));
     let zone = f.zone_at(p);
@@ -239,7 +267,7 @@ fn company(f: &mut Field, content: &Content, t: Ref<Thing>, p: Point, rng: &Rng)
             if let Some(k) = r.weighted(of)
                 && r.chance(f.suits(content, &content.things[c.of[k].0], q))
             {
-                put(f, content, c.of[k].0, q, &r.nth(n as u64));
+                put(f, feet, content, c.of[k].0, q, &r.nth(n as u64));
             }
         }
     }
@@ -454,335 +482,4 @@ impl Nearby {
         };
         if holds { by } else { 1.0 }
     }
-}
-
-/// A scene as it stands in the world.
-#[derive(Clone, Debug)]
-pub struct Staged {
-    pub scene: Ref<Scene>,
-    pub field: usize,
-    pub zone: u32,
-    /// Its middle, or a free tile of it.
-    pub at: Point,
-    /// Things with something in them, by number in the area.
-    pub prizes: Vec<u32>,
-    /// Foes to be put, and whether each is a champion. Animals.
-    pub foes: Vec<(Point, bool)>,
-    pub critters: Vec<Point>,
-}
-
-/// Puts scenes on the land, as densely as their files say, and one in every corner that has no other reason to be.
-pub fn scenes(plan: &mut Plan, reached: &[bool]) -> Vec<Staged> {
-    /// How likely a scene is on ground that has one like it already, by how likely it was.
-    const AGAIN: f64 = 0.35;
-    let mut out = Vec::new();
-    let steps = plan.steps();
-    let most = steps
-        .iter()
-        .copied()
-        .filter(|s| *s != u32::MAX)
-        .max()
-        .unwrap_or(1)
-        .max(1);
-    for z in 0..plan.zones.len() as u32 {
-        if !reached[z as usize] {
-            continue;
-        }
-        let mut rng = plan.rng.fork("scenes").nth(u64::from(z));
-        let mut words = plan.words(z);
-        if z == plan.home {
-            words.push("start".into());
-        }
-        if steps[z as usize] != u32::MAX && steps[z as usize] * 3 > most * 2 {
-            words.push("far".into());
-        }
-        let small = plan.size(z) < crate::plan::LEDGE;
-        // What leads nowhere and holds nothing needs a reason.
-        let lonely = plan.anchors[z as usize].len() < 2 && plan.delves_in(z) == 0;
-        if small {
-            words.push("ledge".into());
-        }
-        let content = plan.content;
-        // Ground that one can walk all over may still belong to several countries, each with a magic of its own.
-        let f = &plan.fields[plan.zones[z as usize].field];
-        let mut lands: BTreeMap<Option<u16>, Vec<Point>> = BTreeMap::new();
-        for p in &plan.zones[z as usize].tiles {
-            lands
-                .entry(f.magic_at(*p).map(|m| m.index))
-                .or_default()
-                .push(*p);
-        }
-        words.retain(|w| w != "spellbound" && content::magic::of_land(content, w).is_none());
-        let mut lands: Vec<_> = lands.into_iter().collect();
-        // The largest first: if something has to be here, it has the most room there.
-        lands.sort_by_key(|l| std::cmp::Reverse(l.1.len()));
-        for (k, (magic, tiles)) in lands.into_iter().enumerate() {
-            let mut words = words.clone();
-            if let Some(m) = magic {
-                words.push(content::magic::land_word(content, Ref::new(m)));
-                words.push("spellbound".into());
-            }
-            let has = |w: &str| words.iter().any(|x| x == w);
-            let mut weights: Vec<f64> = content
-                .scenes
-                .iter()
-                .map(|(_, _, s)| {
-                    if s.only.iter().all(|w| has(w)) {
-                        f64::from(s.often) * weigh(&s.at, has)
-                    } else {
-                        0.0
-                    }
-                })
-                .collect();
-            let area = tiles.len() as f64 / 1000.0;
-            let mut many = rng.poisson(area * weights.iter().sum::<f64>());
-            if lonely && k == 0 {
-                many = many.max(1);
-            }
-            for n in 0..many {
-                let mut left = weights.clone();
-                let need = lonely && k == 0 && n == 0;
-                if need {
-                    for (w, (_, _, s)) in left.iter_mut().zip(content.scenes.iter()) {
-                        let prize = s.key.values().any(|b| matches!(b, Bit::Prize(_)));
-                        *w *= if prize { 1.0 } else { 0.0 };
-                    }
-                }
-                while let Some(i) = rng.weighted(left.iter().copied()) {
-                    left[i] = 0.0;
-                    if let Some(s) = stage(plan, Ref::new(i as u16), z, &tiles, &mut rng) {
-                        out.push(s);
-                        // Whoever has seen it here would rather see something else next.
-                        weights[i] *= AGAIN;
-                        break;
-                    }
-                    if !need {
-                        break;
-                    }
-                }
-            }
-        }
-    }
-    out
-}
-
-/// A scene's drawing, mirrored or not.
-pub struct Sketch {
-    rows: Vec<Vec<char>>,
-    pub w: i32,
-    pub h: i32,
-    mirrored: bool,
-}
-
-impl Sketch {
-    pub fn of(s: &Scene, mirrored: bool) -> Self {
-        let rows: Vec<Vec<char>> = s.lay.iter().map(|l| l.chars().collect()).collect();
-        let w = rows.iter().map(Vec::len).max().unwrap_or(0) as i32;
-        Self {
-            h: rows.len() as i32,
-            rows,
-            w,
-            mirrored,
-        }
-    }
-
-    fn letter(&self, x: i32, y: i32) -> char {
-        let row = &self.rows[y as usize];
-        let x = if self.mirrored { self.w - 1 - x } else { x };
-        row.get(x as usize).copied().unwrap_or(' ')
-    }
-
-    /// Whether there is room for it with its north-west tile here, and nobody is shut in by it.
-    pub fn fits(&self, f: &Field, content: &Content, s: &Scene, z: u32, at: Point) -> bool {
-        let solid = |t: Ref<Thing>| content.things[t].solid;
-        let shut = |c: char| match s.key.get(&c) {
-            Some(Bit::Any(of, _) | Bit::Prize(of)) => of.iter().any(|o| solid(o.0)),
-            Some(Bit::Pool) => true,
-            _ => false,
-        };
-        let ruin = |x: i32, y: i32| {
-            s.ruins.iter().any(|r| {
-                let (rx, ry) = (x - i32::from(r.at.0), y - i32::from(r.at.1));
-                (0..i32::from(r.size.0)).contains(&rx) && (0..i32::from(r.size.1)).contains(&ry)
-            })
-        };
-        let free = (0..self.h).all(|y| {
-            (0..self.w).all(|x| {
-                let q = Point::new(at.x + x, at.y + y);
-                self.letter(x, y) == ' ' && !ruin(x, y)
-                    || f.use_at(q) == Use::Free && f.zone_at(q) == z
-            })
-        });
-        free && stays_whole(f, at, self.w, self.h, |x, y| {
-            shut(self.letter(x, y)) || ruin(x, y)
-        })
-    }
-}
-
-/// Looks for room on some of the ground of a zone.
-fn stage(plan: &mut Plan, r: Ref<Scene>, z: u32, tiles: &[Point], rng: &mut Rng) -> Option<Staged> {
-    let content = plan.content;
-    let s = &content.scenes[r];
-    let zone = &plan.zones[z as usize];
-    let f = &plan.fields[zone.field];
-    let sketch = Sketch::of(s, s.ruins.is_empty() && rng.chance(0.5));
-    let mut spots = Vec::new();
-    for _ in 0..(if tiles.len() < 200 { tiles.len() } else { 40 }) {
-        let p = tiles[rng.below(tiles.len())];
-        let at = Point::new(p.x - sketch.w / 2, p.y - sketch.h / 2);
-        let near = plan.anchors[z as usize]
-            .iter()
-            .map(|a| apart(*a, p))
-            .min()
-            .unwrap_or(40);
-        let least = if s.landmark { 9 } else { 4 };
-        if (near >= least || zone.tiles.len() < 200) && sketch.fits(f, content, s, z, at) {
-            spots.push((at, 0.2 + f64::from(near.min(30)) / 30.0));
-        }
-    }
-    let (at, _) = spots[rng.weighted(spots.iter().map(|s| s.1))?];
-    Some(lay_out(plan, r, z, at, &sketch, rng))
-}
-
-/// Puts a scene down where it fits.
-pub fn lay_out(
-    plan: &mut Plan,
-    r: Ref<Scene>,
-    z: u32,
-    at: Point,
-    sketch: &Sketch,
-    rng: &mut Rng,
-) -> Staged {
-    let content = plan.content;
-    let s = &content.scenes[r];
-    let field = plan.zones[z as usize].field;
-    let (w, h) = (sketch.w, sketch.h);
-    let letter = |x: i32, y: i32| sketch.letter(x, y);
-    let mut out = Staged {
-        scene: r,
-        field,
-        zone: z,
-        at: Point::new(at.x + w / 2, at.y + h / 2),
-        prizes: Vec::new(),
-        foes: Vec::new(),
-        critters: Vec::new(),
-    };
-    let f = &mut plan.fields[field];
-    let water = {
-        let biome = f
-            .area
-            .owner
-            .get(f.area.index(out.at))
-            .and_then(|o| f.area.regions.get(usize::from(o[2])));
-        pool(content, biome.map(|r| r.biome))
-    };
-    let mut free = Vec::new();
-    for y in 0..h {
-        for x in 0..w {
-            let c = letter(x, y);
-            let p = Point::new(at.x + x, at.y + y);
-            if c == ' ' {
-                continue;
-            }
-            if let (Some(m), Some(t)) = (s.ground, f.area.tile_mut(p)) {
-                t.cells.iter_mut().for_each(|c| c.material = m.index);
-            }
-            match s.key.get(&c) {
-                None if f.use_at(p) == Use::Taken => {}
-                None => {
-                    f.set(p, Use::Keep);
-                    free.push(p);
-                }
-                Some(Bit::Any(of, likely)) => {
-                    // A plant that does not live here is not there.
-                    let of_: Vec<f64> = of
-                        .iter()
-                        .map(|o| f64::from(o.1) * f.suits(content, &content.things[o.0], p))
-                        .collect();
-                    if rng.chance(f64::from(*likely))
-                        && let Some(i) = rng.weighted(of_)
-                    {
-                        // What is wide goes the other way in a mirrored one.
-                        let wide = i32::from(content.things[of[i].0].size.0) - 1;
-                        let left = if sketch.mirrored { wide } else { 0 };
-                        let p = Point::new(p.x - left, p.y);
-                        place(f, content, of[i].0, p, rng.next_u64());
-                    } else {
-                        f.set(p, Use::Keep);
-                    }
-                }
-                Some(Bit::Prize(of)) => {
-                    if let Some(i) = rng.weighted(of.iter().map(|o| f64::from(o.1))) {
-                        out.prizes
-                            .push(place(f, content, of[i].0, p, rng.next_u64()) as u32);
-                    }
-                }
-                Some(Bit::Foe | Bit::Champion) => {
-                    out.foes
-                        .push((p, matches!(s.key.get(&c), Some(Bit::Champion))));
-                    f.set(p, Use::Keep);
-                }
-                Some(Bit::Critter) => {
-                    out.critters.push(p);
-                    f.set(p, Use::Keep);
-                }
-                Some(Bit::Pool) => {
-                    let level = f.level(p);
-                    let wet = |d: Dir8| {
-                        let (dx, dy) = d.delta();
-                        let inside = (0..w).contains(&(x + dx)) && (0..h).contains(&(y + dy));
-                        inside && matches!(s.key.get(&letter(x + dx, y + dy)), Some(Bit::Pool))
-                    };
-                    if let Some(t) = f.area.tile_mut(p) {
-                        for k in Tri::ALL {
-                            // Corners are cut, as water does.
-                            let side = k.side();
-                            let bare = |turn: i32| !wet(side) && !wet(side.turn(turn));
-                            if !(bare(2) || bare(-2)) {
-                                t.cells[k as usize] = Cell {
-                                    form: Form::Liquid { depth: 1 },
-                                    level,
-                                    material: water,
-                                };
-                            }
-                        }
-                    }
-                    let i = f.area.index(p);
-                    f.zone[i] = NONE;
-                    f.uses[i] = Use::Taken;
-                }
-            }
-        }
-    }
-    for r in &s.ruins {
-        let Some(i) = rng.weighted(r.shells.iter().map(|s| f64::from(s.1))) else {
-            continue;
-        };
-        let b = Point::new(at.x + i32::from(r.at.0), at.y + i32::from(r.at.1));
-        f.area.buildings.push(Building {
-            shell: r.shells[i].0.index,
-            at: b,
-            w: r.size.0,
-            h: r.size.1,
-            cells: vec![15; usize::from(r.size.0) * usize::from(r.size.1)],
-            floors: 1,
-            doors: Vec::new(),
-            level: f.level(b),
-            family: rng.next_u64() as u32,
-            seed: rng.next_u64() as u32,
-            ruin: r.ruin.0 + rng.below(usize::from(r.ruin.1 - r.ruin.0) + 1) as u8,
-        });
-        for y in 0..i32::from(r.size.1) {
-            for x in 0..i32::from(r.size.0) {
-                f.set(Point::new(b.x + x, b.y + y), Use::Taken);
-            }
-        }
-    }
-    // One stands beside what matters.
-    let middle = out.at;
-    if let Some(p) = free.iter().min_by_key(|p| (apart(**p, middle), p.y, p.x)) {
-        out.at = *p;
-    }
-    plan.anchor(z, out.at);
-    out
 }

@@ -1,17 +1,14 @@
 (
     name: "$Called well",
+    names: [("{given}'s $Called Well", 1), ("The {mood} Well", 1), ("{old}{end} Well", 2)],
     about: "The water has the wrong sky in it. Those who drink here get well, and then a little strange.",
     often: 0.136,
     at: [("~-land", $well), ("ledge", 0), ("wet", 1.6), ("dry", 0.4)],
     only: ["~-land"],
     landmark: true,
-    lay: [
-        " s..h..s ",
-        " ..www.. ",
-        "..wwwww..",
-        "f.wwwww.f",
-        " ..www.. ",
-        " s..o..s ",
+    grown: [
+        (1, [Patch(wide: (3.6, 4.6), deep: (2.8, 3.6)), Patch(of: 'w', wide: (1.6, 2.6), deep: (1.3, 2)), Ring(of: 's', far: (3.4, 4.2), every: (2.4, 3.4), flat: 0.8, gaps: 0.15), Beside(of: 'h', what: 'w'), Strew(of: 'f', many: (1, 4)), Strew(of: 'o', many: (1, 1))]),
+        (0.7, [Patch(wide: (4, 5), deep: (2.4, 3)), Patch(of: 'w', wide: (1, 1.5), deep: (1, 1.4), at: (-2, 0)), Patch(of: 'w', wide: (1, 1.5), deep: (1, 1.4), at: (2, 0)), At(of: 'h', at: (0, 0)), Ring(of: 's', far: (3.8, 4.6), every: (3, 4), flat: 0.75, gaps: 0.2), Strew(of: 'f', many: (1, 4)), Strew(of: 'o', many: (1, 1))]),
     ],
     key: {
         's': Any([("~-menhir", 1)], 0.85),

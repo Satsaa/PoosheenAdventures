@@ -1,0 +1,9 @@
+(
+    about: "Bowed since they were seeds. The wind up here has one opinion.",
+    at: [("stony", 0.4)],
+    only: ["fells"],
+    thick: 0.14,
+    stands: (0.2, 8),
+    near: [(Way, 0.5), (Edge, 1.6)],
+    of: [("fell-pine", 5), ("rock", 1), ("dead-tree", 0.4)],
+)

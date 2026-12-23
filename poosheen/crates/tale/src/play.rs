@@ -16,7 +16,7 @@ use core_::wire::read;
 use core_::{Dir8, Placed, Point, Rng, Tile, World};
 use pact::stage::{Act, Actor, Clock, Event, Person, Pose, Stage, Time, Walk};
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 /// Tiles around a place in which what goes on there is felt fully, and in which it is felt at all.
 const NEAR: f64 = 18.0;
@@ -30,8 +30,9 @@ type Wet = Arc<Vec<(Point, Tile)>>;
 /// What was worked out last, as the next question is mostly about the same.
 #[derive(Default)]
 struct Last {
-    /// The day, with all that goes on from the day before to two days after.
-    days: Option<(u32, Arc<Vec<Happening>>)>,
+    /// The last few days asked for, each with all that goes on from the day before to two days after. More than one,
+    /// as snow asks what the weather was.
+    days: Vec<(u32, Arc<Vec<Happening>>)>,
     wet: Option<(Vec<(u8, u32)>, Wet)>,
     about: Vec<Arc<About>>,
 }
@@ -64,6 +65,8 @@ pub struct Play {
     /// By how far liquid rises, and by country.
     wet: BTreeMap<u8, BTreeMap<u32, Vec<(Point, Tile)>>>,
     last: Mutex<Last>,
+    /// What stands on stones, once somebody reads one.
+    written: OnceLock<BTreeMap<u32, String>>,
 }
 
 impl Play {
@@ -147,6 +150,7 @@ impl Play {
             turns,
             wet,
             last: Mutex::default(),
+            written: OnceLock::new(),
             tale,
         })
     }
@@ -168,9 +172,7 @@ impl Play {
     /// Everything that goes on around a day.
     fn days(&self, t: Time) -> Arc<Vec<Happening>> {
         let today = day(t.max(0.0));
-        if let Some((d, all)) = &self.last().days
-            && *d == today
-        {
+        if let Some((_, all)) = self.last().days.iter().find(|d| d.0 == today) {
             return all.clone();
         }
         let from = f64::from(today) * 24.0;
@@ -179,7 +181,10 @@ impl Play {
             .calendar
             .during(from - 24.0, from + 72.0, &self.story, t.content);
         let all = Arc::new(all);
-        self.last().days = Some((today, all.clone()));
+        let mut last = self.last();
+        last.days.truncate(2);
+        last.days.insert(0, (today, all.clone()));
+        drop(last);
         all
     }
 
@@ -728,6 +733,11 @@ impl Stage for Play {
         })
     }
 
+    fn written(&self, area: u32, thing: u32) -> Option<String> {
+        let all = self.written.get_or_init(|| self.tale.written(&self.world));
+        all.get(&thing).filter(|_| area == 0).cloned()
+    }
+
     fn moods(&self, area: u32, at: Point, t: Time) -> Vec<(Ref<Mood>, f32)> {
         let now = self.now(t);
         let events = &self.tale.content.events;
@@ -788,6 +798,10 @@ impl Stage for Play {
         }
         let h = other?;
         Some((when(&h), 0, self.sight(&h)))
+    }
+
+    fn errands(&self) -> Vec<pact::stage::Errand> {
+        self.tale.threads()
     }
 
     fn date(&self, t: Time) -> String {

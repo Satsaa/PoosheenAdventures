@@ -2,7 +2,7 @@
     about: "One, and then for a long time none.",
     at: [("beach", 0.1)],
     only: ["steppe"],
-    thick: 0.018,
+    thick: 0.03,
     near: [(Water, 2.5)],
     of: [("acacia", 4), ("rock", 0.8), ("dry-brush", 1.4), ("thistles", 1), ("thorn-bush", 0.4)],
 )

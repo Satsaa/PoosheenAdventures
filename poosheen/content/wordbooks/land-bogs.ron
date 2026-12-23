@@ -1,0 +1,12 @@
+(
+    about: "Names that went in to the knee.",
+    of: ["bog", "swamp", "wet"],
+    at: [("bog", 1.5)],
+    words: {
+        "beast": ["Bittern", "Newt", "Frog", "Leech", "Dragonfly"],
+        "thing": ["Wader", "Rushlight", "Left Boot", "Eel Trap"],
+        "home": ["fen", "mere", "moss", "stilts", "hythe"],
+        "did": ["Sank", "Followed the Light", "Left a Boot"],
+        "mood": ["Soggy", "Gurgling", "Half-sunk"],
+    },
+)

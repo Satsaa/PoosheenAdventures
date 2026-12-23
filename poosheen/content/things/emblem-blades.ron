@@ -1,0 +1,9 @@
+(
+    name: "Sign of the crown",
+    about: "Whoever wears it changes. The swords stay.",
+    tags: ["stone"],
+    models: [("emblem-blades", 1)],
+    size: (5, 5),
+    light: Some((color: 0xff9070, reach: 3.4, height: 0.25, power: 0.45)),
+    emblem: Some((weight: 1.6, only: ["armed", "bossy", "guard", "handed"], suits: [("bossy", 3), ("ghostly", 0.4), ("hollow", 0.6)])),
+)

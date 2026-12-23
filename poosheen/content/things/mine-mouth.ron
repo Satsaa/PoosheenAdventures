@@ -1,0 +1,8 @@
+(
+    name: "Mine",
+    about: "Mind your head. Somebody has written that at a height where it is of no use.",
+    tags: ["cave-mouth", "wood", "mine"],
+    models: [("mine-mouth", 1)],
+    stands: Wall,
+    light: Some((color: 0xffb860, reach: 5, height: 1, power: 0.95, flicker: 0.2)),
+)

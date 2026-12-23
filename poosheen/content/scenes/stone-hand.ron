@@ -1,0 +1,10 @@
+(
+    name: "Hand out of the ground", names: [("{given}'s Reach", 2), ("The {dark} Hand", 3), ("Five Fingers of {old}{end}", 2)],
+    about: "Somebody has put a ring on it. It took a ladder, and a good deal of nerve.",
+    tags: ["ruined"], often: 0.035, again: 0.2, landmark: true, story: true, at: [("start", 0.2), ("rocky", 1.5), ("dry", 1.5), ("ledge", 0.4)],
+    grown: [
+        (1, [Patch(wide: (2.2, 3.2), deep: (1.8, 2.6), ragged: 0.5), At(of: 'h', at: (0, 0)), Strew(of: 'r', many: (2, 6)), Maybe(0.4, Beside(of: 'p', what: 'h'))]),
+        (0.5, [Patch(wide: (3.4, 4.2), deep: (2, 2.6), ragged: 0.5), At(of: 'h', at: (-3, 0)), At(of: 'h', at: (3, 0)), At(of: 'f', at: (0, -1)), Strew(of: 'r', many: (3, 6))]),
+    ],
+    key: {'h': Any([("stone-hand", 1)]), 'f': Any([("stone-head", 1)]), 'r': Any([("rubble", 3), ("rock", 1), ("broken-pillar", 1)]), 'p': Prize([("pot", 1), ("chest", 1)])},
+)

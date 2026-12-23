@@ -1,15 +1,16 @@
 (
     name: "Great bones",
+    names: [("{given}'s Dragon", 1), ("The {dark} Giant", 3), ("Bones of {old}{end}", 3)],
     about: "Whatever this was, it was larger than anything that lives here now.",
-    often: 0.07,
+    often: 0.06, landmark: true, story: true,
     only: ["dry"],
-    lay: [
-        "b.b.b.",
-        "......",
-        "b.b.bc",
+    grown: [
+        (1, [Patch(wide: (4, 6), deep: (2, 2.6), ragged: 0.4), At(of: 'r', at: (-2, 0)), At(of: 'r', at: (1, 0)), Trail(of: 'b', from: 'r', long: (4, 8), every: 2, winds: 0.3), Strew(of: 'b', many: (2, 5)), Maybe(0.3, Strew(of: 'c', many: (1, 1)))]),
+        (0.8, [Patch(wide: (3, 4.4), deep: (2, 2.6), ragged: 0.4), At(of: 'r', at: (0, 0)), Strew(of: 'b', many: (3, 6)), Maybe(0.3, Strew(of: 'c', many: (1, 1)))]),
     ],
     key: {
-        'b': Any([("bones", 1), ("bone-totem", 0.4)]),
+        'r': Any([("great-ribs", 1)]),
+        'b': Any([("bones", 3), ("bone-totem", 0.5), ("bone-heap", 0.5)]),
         'c': Prize([("chest", 1), ("pot", 1)]),
     },
 )

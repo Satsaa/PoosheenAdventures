@@ -1,8 +1,8 @@
 //! Puts ways and entrances on the land.
 
-use crate::dress::Sketch;
 use crate::field::{Between, Gap, NONE, asks};
 use crate::plan::{Built, Delve, Plan, Purpose, Site, Way, fits};
+use crate::sketch::Sketch;
 use content::{
     Content, Crossing, Effect, Front, Lay, Place, Ref, Scene, Setting, Shell, Stands, Thing, Why,
     weigh,
@@ -505,7 +505,7 @@ impl Plan<'_> {
             self.unsite(&a);
             return None;
         };
-        if let Some(b) = bar {
+        if let Some(b) = bar.map(|b| self.at_door(b, a.field, a.front, rng)) {
             self.put(a.field, b, a.front, rng.next_u64());
             self.fields[a.field].set(a.front, Use::Taken);
             a.needs = asks(self.content, &[], Some(b));
@@ -705,7 +705,7 @@ impl Plan<'_> {
                 .filter(|_| role != "way")
                 .map(|i| {
                     let r = front.court[i].0;
-                    (r, Sketch::of(&content.scenes[r], rng.chance(0.5)))
+                    (r, Sketch::draw(&content.scenes[r], content, rng))
                 });
             let mut found = None;
             let mut kept = None;
@@ -728,7 +728,7 @@ impl Plan<'_> {
             let mut gate = before;
             if let Some((r, sketch)) = kept {
                 let at = Point::new(before.x - sketch.w / 2, before.y);
-                let staged = crate::dress::lay_out(self, *r, z, at, sketch, rng);
+                let staged = crate::scenes::lay_out(self, *r, z, at, sketch, &words, rng);
                 self.courts.push(staged);
                 gate = Point::new(before.x, before.y + sketch.h - 1);
             }
@@ -754,6 +754,7 @@ impl Plan<'_> {
                     }
                 }
             }
+            self.flank(field, front, before, rng);
             if let Some(t) = front.over {
                 self.put(field, t, door, rng.next_u64());
             }
@@ -770,6 +771,34 @@ impl Plan<'_> {
             });
         }
         None
+    }
+
+    /// What tells from afar which sort of place it is, along the foot of the wall on both sides of the way in. Each has
+    /// its own on either side, for nobody has lined them up.
+    fn flank(&mut self, field: usize, front: &Front, before: Point, rng: &mut Rng) {
+        for side in [-1, 1] {
+            let (least, most) = front.flanked;
+            let many = i32::from(least) + rng.below(usize::from(most - least) + 1) as i32;
+            for n in 0..many {
+                let x = 2 + n + i32::from(!front.beside.is_empty());
+                let q = Point::new(before.x + side * x, before.y);
+                let f = &self.fields[field];
+                let suits = front
+                    .flanks
+                    .iter()
+                    .map(|o| f64::from(o.1) * f.suits(self.content, &self.content.things[o.0], q));
+                let Some(i) = rng.weighted(suits.collect::<Vec<_>>()) else {
+                    continue;
+                };
+                let t = front.flanks[i].0;
+                let solid = self.content.things[t].solid;
+                if f.use_at(q) == Use::Free && !(solid && crate::dress::parts(f, q, 1, 1)) {
+                    self.put(field, t, q, rng.next_u64());
+                    let taken = if solid { Use::Taken } else { Use::Keep };
+                    self.fields[field].set(q, taken);
+                }
+            }
+        }
     }
 
     /// Looks for room for a front, and for what lies before it, and puts the front itself down. Gives the tile one goes

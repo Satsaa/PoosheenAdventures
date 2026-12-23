@@ -6,6 +6,7 @@
 
 use crate::shade::Shades;
 pub use crate::shore::Shore;
+use crate::snow::Sheet;
 use art::{Bitmap, Palette};
 use core_::Point;
 use std::sync::Arc;
@@ -79,8 +80,16 @@ pub trait Supply {
     fn chunk(&self) -> i32 {
         CHUNK
     }
+    /// Tiles from its spot that a piece below bridges and houses may show at.
+    fn reach(&self) -> i32 {
+        self.chunk()
+    }
     fn palette(&self) -> &Palette;
     fn strip(&self, id: StripId) -> Fetch;
+    /// How far a picture reaches from its pivot, or more: left, up, right, down. Told before it is made, if at all.
+    fn room(&self, _id: StripId) -> Option<[i32; 4]> {
+        None
+    }
     /// The ground, walls and water whose north-west corner lies in a chunk, in any order.
     fn pieces(&self, chunk: Point) -> Vec<Piece>;
     /// How much of each house of the area is awake, 0 to [`tiles::Pane::LAST`], by its number, with a number that
@@ -165,6 +174,8 @@ pub struct Sprite {
     pub before: Option<StripId>,
     /// What shines on it is out.
     pub out: bool,
+    /// How well fallen snow stays on it, 0 to 1.
+    pub snow: f32,
 }
 
 impl Sprite {
@@ -180,6 +191,7 @@ impl Sprite {
             ahead: 0.0,
             before: None,
             out: false,
+            snow: 1.0,
         }
     }
 }
@@ -378,6 +390,8 @@ pub struct Frame<'a> {
     pub lamps: &'a [Lamp],
     /// What stands in the light of the first of the lamps. Without it they shine through everything.
     pub shades: Option<&'a Shades>,
+    /// Where the snow lies of which [`Light::white`] is the most there is. Without it that much is everywhere.
+    pub snow: Option<&'a Sheet>,
     pub dots: &'a [Dot],
     pub spells: &'a [Spell],
     pub switches: Switches,

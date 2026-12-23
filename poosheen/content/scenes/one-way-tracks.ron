@@ -1,0 +1,8 @@
+(
+    name: "Tracks that stop", names: [("Where {given} Stopped", 4), ("The Last Step", 1), ("Where {given} {did}", 2)],
+    about: "They come from over there, quite unhurried. Here they stop. There are no others.",
+    tags: ["wrong"], often: 0.035, story: true, at: [("start", 0.2), ("cold", 2), ("sand", 1.5), ("open", 1.5), ("ledge", 0.3)],
+    grown: [(1, [Patch(wide: (1, 1.6), deep: (0.8, 1.4), ragged: 0.3), At(of: 'z', at: (0, 0)), Trail(of: 't', long: (12, 24), winds: 0.18)])],
+    key: {'z': Keepsake, 't': Any([("footprints", 1)])},
+    keepsakes: ["walking-cane", "sealed-letter", "brass-compass"],
+)

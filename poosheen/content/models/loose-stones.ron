@@ -13,7 +13,7 @@
         (skin: 0, shape: Limb(to: (-0.1, 0.16, 0), from_r: 0.018, to_r: 0.012), at: (0.06, -0.04, 0.01)),
         (skin: 0, shape: Limb(to: (0.16, 0.08, 0), from_r: 0.016, to_r: 0.01), at: (0.06, -0.04, 0.01)),
         (skin: 0, shape: Limb(to: (0.05, 0.16, 0), from_r: 0.014, to_r: 0.01), at: (-0.04, 0.12, 0.01)),
-        (bone: "dust", skin: 1, shape: Limb(to: (0.02, 0.16, 0), from_r: 0.02, to_r: 0.035)),
+        (bone: "dust", skin: 1, shape: Limb(to: (0.02, 0.16, 0), from_r: 0.03, to_r: 0.055)),
     ],
     clips: {
         "idle": (seconds: 3, frames: 12, tracks: [

@@ -1,0 +1,10 @@
+(
+    about: "Those who lie where they stopped.",
+    on: ["epitaph"],
+    find: [Place("home", (town: "me", any: ["town"]))],
+    says: [
+        "On the way to {home}. It is not far, {home.way}. Somebody might have said.",
+        "From {home}. If you are going back there, tell them it did not hurt, and that the hat is for {me}.",
+        "{home} is {home.way}. We had come so close that we could smell supper.",
+    ],
+)

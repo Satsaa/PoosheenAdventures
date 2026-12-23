@@ -1,0 +1,41 @@
+// Three iron legs as tall as a man, and a basket of coals that lights a hall.
+(
+    front: 0.6,
+    skins: [
+        (ramp: "iron", shine: 0.7, polish: 0.4),
+        (ramp: "soot"),
+        (ramp: "crimson", glow: 0.6),
+        (ramp: "flame", glow: 1, bare: true, sheds: Some("fire")),
+    ],
+    bones: [
+        (name: "fire", at: (0, 0, 1.42)),
+        (name: "lick", parent: Some("fire"), at: (0, 0, 0.18)),
+        (name: "side", parent: Some("fire"), at: (-0.12, 0, 0.12)),
+        (name: "other", parent: Some("fire"), at: (0.13, 0, 0.1)),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (-0.2, -0.02, 1.16), from_r: 0.04, to_r: 0.045), at: (0.3, 0.12, 0.03), mirror: true),
+        (skin: 0, shape: Limb(to: (0, 0.2, 1.16), from_r: 0.04, to_r: 0.045), at: (0, -0.24, 0.03)),
+        (skin: 0, shape: Ring(r: 0.2, tube: 0.03), at: (0, 0, 0.52)),
+        (skin: 0, shape: Cone(base: 0.12, tip: 0.33, height: 0.22), at: (0, 0, 1.16)),
+        (skin: 0, shape: Ring(r: 0.32, tube: 0.045), at: (0, 0, 1.39)),
+        (skin: 0, shape: Cone(base: 0.045, tip: 0.01, height: 0.16), at: (0.33, 0.03, 1.4), turn: (0, 16, 0), mirror: true),
+        (skin: 1, shape: Egg((0.3, 0.3, 0.06)), at: (0, 0, 1.38)),
+        (skin: 2, shape: Ball(0.06), at: (-0.1, 0.18, 1.42)),
+        (skin: 2, shape: Ball(0.05), at: (0.12, 0.17, 1.42)),
+        (bone: "fire", skin: 3, shape: Egg((0.19, 0.17, 0.19)), at: (0, 0, 0.1)),
+        (bone: "lick", skin: 3, shape: Limb(to: (0, 0, 0.36), from_r: 0.15, to_r: 0.014), join: Soft(0.06)),
+        (bone: "side", skin: 3, shape: Limb(to: (0.02, 0, 0.22), from_r: 0.09, to_r: 0.012), join: Soft(0.05)),
+        (bone: "other", skin: 3, shape: Limb(to: (-0.02, 0, 0.18), from_r: 0.08, to_r: 0.012), join: Soft(0.05)),
+    ],
+    clips: {
+        "idle": (seconds: 0.9, frames: 8, tracks: [
+            (bone: "fire", of: Swell, waves: [(amount: (0.07, 0, -0.1), turns: 2)]),
+            (bone: "lick", of: Turn, waves: [(amount: (0, 14, 0)), (amount: (0, 7, 0), turns: 3, phase: 0.2)]),
+            (bone: "lick", of: Swell, waves: [(amount: (0, 0, 0.3), turns: 2, phase: 0.1), (amount: (0, 0, 0.15), turns: 3)]),
+            (bone: "side", of: Swell, waves: [(amount: (0, 0, 0.6), turns: 2, phase: 0.6)]),
+            (bone: "other", of: Swell, waves: [(amount: (0, 0, 0.6), turns: 2, phase: 0.1)]),
+        ]),
+    },
+    views: 1,
+)

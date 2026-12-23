@@ -1,0 +1,29 @@
+// Low and wide, with rocks above and below that one would rather not call teeth. Something far in there blinks.
+(
+    front: 0.8,
+    kinds: 6,
+    dials: [("wide", (0.72, 0.92)), ("high", (0.72, 0.9))],
+    skins: [
+        (ramp: "soot"), (ramp: "stone", grain: Some(Rock(0.34))), (ramp: "bone"), (ramp: "ember", glow: 1, bare: true), (ramp: "rock_light"), (ramp: "straw"),
+    ],
+    local: [1, 4],
+    bones: [(name: "eyes", at: ("roll(-0.3, 0.3, 1)", 0.11, "high * 0.55"))],
+    parts: [
+        (skin: 0, shape: Box(("wide", 0.05, "high * 0.45"), 0.02), at: (0, 0.03, "high * 0.45")),
+        (skin: 0, shape: Egg(("wide", 0.05, 0.34)), at: (0, 0.03, "high * 0.88")),
+        (skin: 1, shape: Egg((0.32, 0.3, 0.46)), at: ("wide + 0.2", 0.06, 0.34), mirror: true),
+        (skin: 1, times: 5, shape: Egg(("roll(0.32, 0.42, 2)", 0.3, "roll(0.2, 0.28, 3)")), at: ("wide * 0.5 * (i - 2)", 0.08, "high + 0.42 - 0.09 * abs(i - 2)"), turn: (0, "12 * (i - 2)", 0)),
+        (skin: 1, shape: Egg((0.2, 0.2, 0.13)), at: (0.38, 0.18, "high + 0.62"), turn: (0, 20, 0), mirror: true),
+        (skin: 4, times: 7, shape: Cone(base: "roll(0.08, 0.11, 4)", tip: 0.012, height: "roll(0.24, 0.4, 5)"), at: ("wide * 0.29 * (i - 3)", 0.22, "high + 0.24 - 0.05 * abs(i - 3)"), turn: (180, "roll(-7, 7, 6)", 0)),
+        (skin: 4, times: 4, shape: Cone(base: "roll(0.08, 0.12, 7)", tip: 0.012, height: "roll(0.2, 0.34, 8)"), at: ("(wide * (0.55 + 0.32 * floor(i / 2))) * ((i % 2) * 2 - 1)", 0.24, 0), turn: (0, "roll(-9, 9, 9)", 0)),
+        (bone: "eyes", skin: 3, shape: Egg((0.045, 0.02, 0.032)), at: (0.1, 0, 0), mirror: true),
+        (skin: 2, times: 3, shape: Limb(to: ("roll(0.1, 0.2, 10)", "roll(-0.06, 0.06, 11)", 0), from_r: 0.03, to_r: 0.026), at: ("(wide + roll(0, 0.4, 12)) * ((i % 2) * 2 - 1)", "roll(0.38, 0.48, 13)", 0.03)),
+        (skin: 5, times: 7, shape: Limb(to: ("roll(-0.2, 0.2, 14)", 0.08, 0), from_r: 0.016, to_r: 0.01), at: ("roll(-0.5, 0.5, 15)", "roll(0.2, 0.36, 16)", 0.015)),
+    ],
+    marks: [(skin: 0, times: 3, shape: Box((0.016, 0.3, 0.17), 0), at: ("wide + 0.12 + 0.09 * i", 0.3, 0.42), turn: (0, 20, 0))],
+    clips: {"idle": (seconds: 7, frames: 28, tracks: [
+        (bone: "eyes", of: Swell, keys: [(0, (0, 0, 0)), (0.2, (0, 0, 0)), (0.23, (0, 0, -1)), (0.26, (0, 0, 0)), (0.55, (0, 0, 0)), (0.6, (0, 0, -1)), (0.85, (0, 0, -1)), (0.9, (0, 0, 0))]),
+        (bone: "eyes", of: Move, keys: [(0.6, (0, 0, 0)), (0.62, (0.14, 0, 0.05)), (0.95, (0.14, 0, 0.05)), (1, (0, 0, 0))]),
+    ])},
+    views: 1,
+)

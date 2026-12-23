@@ -2,6 +2,7 @@
 //! bones of what was carried there, a circle of mushrooms on moss. One file is one such group; rooms take whatever
 //! suits them, so a new file is found in every place its words fit.
 
+use crate::creature::Fit;
 use crate::{Kind, Lives, Material, Ref, Spot, Tag, Wanted, What};
 use serde::Deserialize;
 
@@ -14,7 +15,12 @@ pub struct Cluster {
     #[serde(default)]
     pub tags: Vec<Tag>,
     /// Tags of places, themes, rooms or the country around. Any one is enough.
+    #[serde(default)]
     pub only: Vec<Wanted>,
+    /// It is what a lord leaves behind, and only in the room of one with such words: its kind, its way of life, what
+    /// its fight is about.
+    #[serde(default)]
+    pub traces: Option<Fit>,
     /// Factors by the same tags, 1 when none is met.
     #[serde(default)]
     pub at: Vec<Lives>,
@@ -35,8 +41,8 @@ pub struct Cluster {
 impl Kind for Cluster {
     const FOLDER: &'static str = "clusters";
     fn problems(&self, out: &mut Vec<String>) {
-        if self.by.is_empty() || self.only.is_empty() {
-            out.push("it needs places to be in: `only` and `by`".into());
+        if self.by.is_empty() || self.only.is_empty() == self.traces.is_none() {
+            out.push("it needs places to be in: `by`, and either `only` or `traces`".into());
         }
         if self.things.is_empty() && self.bed.is_none() {
             out.push("there is nothing in it".into());

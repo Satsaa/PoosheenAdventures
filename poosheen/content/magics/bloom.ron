@@ -10,6 +10,8 @@
     hums: ("Bees, though it is the wrong time of year.", "Buds that open, each with a small pop."),
     words: {
         "called": "blooming",
+        "spells": ["Blooming", "Budding", "Overgrown", "Honeyed", "Rampant"],
+        "powers": ["Green Bride", "Unasked Spring", "Thousand Petals"],
         "opens": Can("cut"),
         "bars": "It has overgrown itself. It would be grateful for a haircut.",
         "token": "Seed that cannot wait",

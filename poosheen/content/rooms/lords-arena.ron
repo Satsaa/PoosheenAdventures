@@ -10,8 +10,7 @@
     symmetric: 1,
     lit: 1.6,
     puts: [
-        (what: Pillar, at: Corners),
-        (what: Things([("fire-bowl", 1)]), at: North, many: 0.2),
+        (what: Things([("banner", 1), ("torn-banner", 1)]), at: North, many: 0.2),
     ],
     lord: Some(Boss),
 )

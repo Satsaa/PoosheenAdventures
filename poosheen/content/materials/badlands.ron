@@ -1,5 +1,6 @@
 (
-    name: "Badlands", ramp: "badland", tags: ["dry", "hard"], covers: 25, ragged: 0.12, bank: 0.2,
+    name: "Badlands", ramp: "badland", tags: ["dry", "hard", "wild"], covers: 25, ragged: 0.12, bank: 0.2,
+    passes: ["wild"], bares: [("sand", 0.025), ("dune", 0.02)],
     ground: (layers: [
         (pattern: Flat, shade: 1),
         (pattern: Mottle(size: 1.1), ramp: "badland_dusk", cover: 0.35, shade: 1),

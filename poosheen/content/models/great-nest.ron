@@ -1,0 +1,18 @@
+// A nest that a cow could sleep in. The eggs are warm.
+(
+    front: 0.3,
+    kinds: 5,
+    lets: [("eggs", "2 + floor(lot(0, 1) * 3)"), ("open", "lot(0, 2) < 0.35")],
+    skins: [(ramp: "dry-bark", grain: Some(Wood(0.05))), (ramp: "straw"), (ramp: "mint-cream", shine: 0.3), (ramp: "teal"), (ramp: "soot"), (ramp: "white")],
+    parts: [
+        (skin: 4, shape: Drum(r: 0.58, half: 0.05, round: 0.03), at: (0, 0, 0.08)),
+        (skin: 0, shape: Ring(r: 0.68, tube: 0.17), at: (0, 0, 0.16)),
+        (skin: 1, shape: Ring(r: 0.6, tube: 0.12), at: (0, 0, 0.26)),
+        (skin: 0, times: 22, shape: Limb(to: ("0.42 * cos(i * 16.4 + 96 + roll(-24, 24, 3))", "0.42 * sin(i * 16.4 + 96 + roll(-24, 24, 3))", "roll(-0.05, 0.13, 4)"), from_r: 0.03, to_r: 0.012), at: ("0.72 * cos(i * 16.4)", "0.72 * sin(i * 16.4)", "roll(0.08, 0.34, 5)")),
+        (skin: 1, times: 12, shape: Limb(to: ("0.3 * cos(i * 30 + 80)", "0.3 * sin(i * 30 + 80)", "roll(-0.02, 0.1, 6)"), from_r: 0.02, to_r: 0.01), at: ("0.6 * cos(i * 30)", "0.6 * sin(i * 30)", "roll(0.3, 0.38, 7)")),
+        (skin: 2, times: "eggs", shape: Egg((0.17, 0.16, 0.22)), at: ("0.24 * cos(i * 360 / n + 20)", "0.2 * sin(i * 360 / n + 20)", 0.3), turn: ("roll(-14, 14, 8)", "roll(-16, 16, 9)", 0)),
+        (skin: 5, when: "open", times: 3, shape: Egg((0.08, 0.06, 0.03)), at: ("roll(0.7, 0.95, 10)", "roll(0.2, 0.5, 11)", 0.03), turn: (0, "roll(-30, 30, 12)", 0)),
+    ],
+    marks: [(skin: 3, times: 16, shape: Ball("roll(0.018, 0.04, 13)"), at: ("roll(-0.38, 0.38, 14)", "roll(0, 0.4, 15)", "roll(0.24, 0.5, 16)"))],
+    views: 1,
+)

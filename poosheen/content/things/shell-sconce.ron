@@ -1,0 +1,10 @@
+(
+    name: "Shell lamp",
+    about: "If you hold your ear to it, it asks you to stop.",
+    tags: ["wall-lamp", "tide", "glow"],
+    lives: [(at: "water", weight: 10), (at: "tide", weight: 4)],
+    models: [("shell-sconce", 1)],
+    aside: Some("shell-sconce-aside"),
+    stands: Wall,
+    light: (color: 0x78dcd4, reach: 4.5, height: 1.1, power: 1, flicker: 0.08),
+)

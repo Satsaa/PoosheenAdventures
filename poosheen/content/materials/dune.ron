@@ -1,0 +1,14 @@
+(
+    name: "Dune sand", ramp: "dune", tags: ["sand", "soft", "wild"], puddles: 0, covers: 33, ragged: 0.16, bank: 0,
+    passes: ["wild"], bares: [("badlands", 0.015), ("sand", 0.015)],
+    ground: (layers: [
+        (pattern: Flat),
+        (pattern: Mottle(size: 1.7), ramp: "dune_light", cover: 0.35),
+        (pattern: Ripples(size: 0.36), cover: 0.5),
+        (pattern: Pebbles(size: 0.22), ramp: "clay", cover: 0.008),
+    ]),
+    wall: (layers: [
+        (pattern: Crags(w: 0.8, h: 0.4), ramp: "dune", relief: 0.1),
+        (pattern: Cracks(size: 0.8), cover: 0.16),
+    ]),
+)

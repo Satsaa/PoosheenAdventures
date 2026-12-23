@@ -1,14 +1,13 @@
 (
     name: "High ledge",
+    names: [("{beast}'s Ledge", 2), ("{given}'s Ledge", 2), ("The {mood} Ledge", 2), ("{who}'s Shelf", 1)],
     about: "One sees it from below long before one gets here.",
-    often: 0.6,
+    often: 0.45, again: 0.85,
     at: [("start", 0.1)],
     only: ["ledge"],
-    lay: [
-        ".c.",
-        "...",
-    ],
+    lays: [[".c.", "..."], ["c.", ".r"], ["r.c", "..."], ["..", "c."]],
     key: {
         'c': Prize([("chest", 1)]),
+        'r': Any([("rock", 1), ("cairn", 1), ("bush", 1)]),
     },
 )

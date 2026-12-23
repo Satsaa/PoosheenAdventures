@@ -102,10 +102,20 @@ struct Image {
 fn image(p: vec2<i32>, z: i32, sway: i32, least: i32) -> Image {
     let most = select(min(i32(l.soil.w * TALL), l.on.w - z + i32(drop_of_span())), 0, without(NO_REFLECTIONS));
     var foot = -1;
+    var row = -1;
     for (var up = 1; up <= most; up++) {
         let q = p + vec2<i32>(sway, -2 * up);
         if !inside(q) {
             break;
+        }
+        // Where there is only water, or nothing that rises out of it, on to the next square.
+        if q.y / SQUARE != row {
+            row = q.y / SQUARE;
+            let around = square(q);
+            if (around.z & LAND) == 0u || (i32(around.y) - 8192 >= z && i32(around.x) - 8192 < z + least) {
+                up += (q.y % SQUARE) / 2;
+                continue;
+            }
         }
         var high = height(q) - z;
         // Level with the water or far below there is nothing to see.
@@ -113,7 +123,8 @@ fn image(p: vec2<i32>, z: i32, sway: i32, least: i32) -> Image {
             continue;
         }
         let k = kind(q);
-        let s = k & 31;
+        // Things have a number of their own there, for snow.
+        let s = select(k & 31, 0, (k & 32) != 0);
         if k == 0 || is_water(s) || s == EDGE || s == MELT {
             continue;
         }
@@ -181,6 +192,14 @@ fn drops(world: vec2<i32>, hard: f32) -> f32 {
 
 // Whether something comes out of the water close by: 0 far, 1 at the bright line around it, 2 right at it.
 fn coast(p: vec2<i32>, z: i32, wide: f32) -> i32 {
+    // Mostly there is nothing far and wide.
+    let most = l.size - 1;
+    let a = max(p - vec2<i32>(3, 2), vec2<i32>(0));
+    let b = min(p + vec2<i32>(3, 2), most);
+    let sorts = square(a).z | square(b).z | square(vec2<i32>(a.x, b.y)).z | square(vec2<i32>(b.x, a.y)).z;
+    if (sorts & STANDS) == 0u {
+        return 0;
+    }
     var best = 9.0;
     for (var y = -2; y <= 2; y++) {
         for (var x = -3; x <= 3; x++) {
@@ -319,6 +338,14 @@ fn standing(
     if span {
         most = tile;
     }
+    // No water below, none to stand in.
+    var sorts = 0u;
+    for (var i = 1; i < most + SQUARE; i += SQUARE) {
+        sorts |= square(vec2<i32>(p.x, min(p.y + min(i, most), l.size.y - 1))).z;
+    }
+    if (sorts & LIQUID) == 0u {
+        return before;
+    }
     var q = p;
     var there = 0;
     for (var i = 1; i <= most; i++) {
@@ -331,7 +358,7 @@ fn standing(
             break;
         }
     }
-    if !is_water(there & 31) {
+    if (there & 32) != 0 || !is_water(there & 31) {
         return before;
     }
     let below = -above_line(k, z - height(q));
