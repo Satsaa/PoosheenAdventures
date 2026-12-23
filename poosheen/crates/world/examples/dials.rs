@@ -45,7 +45,8 @@ fn main() {
                 for (sum, (k, _)) in sums.iter_mut().zip(&d.turns) {
                     *sum += knobs::measure(*k, &made, &content) / seeds.len() as f64;
                 }
-                troubles.extend(made.proof.troubles);
+                let of = made.proof.troubles.iter();
+                troubles.extend(of.map(|t| format!("seed {seed}: {t}")));
             }
             let says: Vec<String> = (sums.iter().zip(&d.turns))
                 .map(|(v, (k, to))| format!("{k:?} {} gives {v:.3}", to[i]))

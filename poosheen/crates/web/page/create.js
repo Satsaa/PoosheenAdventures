@@ -75,7 +75,10 @@ export function create(wish) {
     look();
   };
   seed.oninput = () => { touched = true; look(); };
-  $("making-of").onsubmit = (e) => {
+  // No form: the frame the page may run in lets none be sent, and says nothing of it.
+  $("make").onclick = make;
+  seed.onkeydown = (e) => {
+    if (e.key !== "Enter") return;
     e.preventDefault();
     seed.blur();
     if (!$("make").disabled) make();
