@@ -558,14 +558,19 @@ impl Stock {
         };
         let stands = |h: Hit| h.stone != 0 && h.up > top + 0.5 / p;
         // Of one that lies in the wall, under what hangs over the edge, only a line along the edge would be left.
-        // So all its pixels there ask the same line, three pixels in.
-        let step = (dx * dx + dy * dy) as f32;
-        let into = (((if slant > 1.0 { 3.9 } else { 3.4 }) - far * p) / step).ceil() as i32;
-        if into > 0 && stands(hits[0]) && !stands(look(-dx * into, -dy * into)) {
+        // So all its pixels there ask one and the same line, some pixels in.
+        let slants = dx != 0 && dy != 0;
+        let into = (if slants { 8.0 } else { 6.5 } - far * p).round() as i32;
+        let (east, south) = if slants {
+            ((into + 1) / 2, into / 2)
+        } else {
+            (into, into)
+        };
+        if into > 0 && stands(hits[0]) && !stands(look(-dx * east, -dy * south)) {
             return None;
         }
         // At least six pixels wide, wherever in it one is.
-        let row = [-5, -3, -1, 1, 3, 5]
+        let row = [-5_i32, -3, -1, 1, 3, 5]
             .map(|x| stands(hits[0]) && stands(if x.abs() == 5 { look(x, 0) } else { near(x, 0) }));
         let wide = row.windows(3).any(|w| w.iter().all(|s| *s));
         let splinter = !wide || !stands(near(0, -1)) && !stands(near(0, 1));
