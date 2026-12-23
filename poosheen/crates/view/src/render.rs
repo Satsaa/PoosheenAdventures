@@ -1362,6 +1362,7 @@ impl Renderer {
                 let (w, h, shape) = match d.shape {
                     DotShape::Row(n) => (n, 1, 0),
                     DotShape::Fleck(side) => (side, side, 5),
+                    DotShape::Puff(side, own) => (side, own, 6),
                     DotShape::Spark => (3, 3, 1),
                     DotShape::Beam(half, high) => (half * 2 + 1, high, 4),
                     DotShape::Streak(h, lean) => {

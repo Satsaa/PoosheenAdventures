@@ -8,6 +8,7 @@
 //! walks into the arm of an L is in front of one part and behind the other. It is made in upright strips, which
 //! know nothing of each other, and painted row by row, so that no castle has to be made all at once.
 
+mod cover;
 mod dormer;
 mod form;
 mod look;
@@ -148,13 +149,16 @@ impl Pane {
     }
 }
 
-/// The mouth of a chimney: the spot on the map under it, in pixels from the area's corner, and how high it is.
+/// The mouth of a chimney: a spot on the map, in pixels from the area's corner, and how high above that it is seen. The
+/// spot is before the row of tiles the chimney stands on, so that what comes out of it is before the chimney.
 pub fn chimney(stock: &Stock, b: &Building) -> Option<(Point, i32)> {
     let plan = Plan::of(b);
     let house = House::new(stock, &plan, House::masses(stock, &plan));
     let [x0, y0, x1, y1] = house.chimney.filter(|_| b.ruin == 0)?;
     let at = Point::new((x0 + x1) / 2, (y0 + y1) / 2);
     let up = house.stack_high(house.chimney?);
+    let front = ((y1 - 1).div_euclid(stock.px) + 1) * stock.px + 4;
+    let (at, up) = (Point::new(at.x, front), up + front - at.y);
     Some((
         Point::new(at.x + b.at.x * stock.px, at.y + b.at.y * stock.px),
         up,

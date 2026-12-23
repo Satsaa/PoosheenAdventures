@@ -1,4 +1,5 @@
 (
     name: "Wooden shingles", ramp: "wood-dark", tags: ["built"], covers: 8,
     ground: (layers: [(pattern: Scales(w: 0.2, h: 0.33), relief: 0.05)]),
+    cover: (form: Square, w: 0.19, h: 0.34, thick: 0.075, uneven: 0.5),
 )

@@ -346,11 +346,16 @@ pub enum Shape {
     /// A few pixels, each its own shade: from this many across to that many, never more than `Shape::MOST`. What
     /// should look bigger is made of more of them.
     Fleck(u8, u8),
+    /// A billow with its own light and shade, for smoke: from this many across to that many, at 32 to a tile, never
+    /// more than `Shape::PUFF`. Its picture goes along with it, so it does not shimmer, and a few are enough.
+    Puff(u8, u8),
 }
 
 impl Shape {
     /// Nothing in the air is wider than this many pixels, or it reads as a block.
     pub const MOST: u8 = 3;
+    /// But for a puff, which is a picture and no block.
+    pub const PUFF: u8 = 32;
 }
 
 impl Kind for Particle {
@@ -371,6 +376,9 @@ impl Kind for Particle {
                 "a fleck is 1 to {} pixels across; use more of them instead",
                 Shape::MOST
             ));
+        }
+        if matches!(self.shape, Shape::Puff(a, b) if a.max(b) > Shape::PUFF || a.min(b) < 4) {
+            out.push(format!("a puff is 4 to {} pixels across", Shape::PUFF));
         }
         if self.life <= 0.0 || self.many < 0.0 {
             out.push("it needs a life longer than 0 and no fewer than none".into());

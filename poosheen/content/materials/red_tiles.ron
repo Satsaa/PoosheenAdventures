@@ -1,4 +1,5 @@
 (
     name: "Red roof tiles", ramp: "roof-red", tags: ["built"], covers: 8,
     ground: (layers: [(pattern: Scales(w: 0.25, h: 0.25), relief: 0.06)]),
+    cover: (form: Barrel, w: 0.22, h: 0.32, thick: 0.06, uneven: 0.12),
 )

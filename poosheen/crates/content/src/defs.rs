@@ -179,6 +179,35 @@ pub struct Material {
     /// What becomes of it where a way is walked through the wild.
     #[serde(default)]
     pub treads: Option<Ref<Material>>,
+    /// The pieces it is laid in on a sloping roof. Left out, they follow from the first pattern of its ground.
+    #[serde(default)]
+    pub cover: Option<Cover>,
+}
+
+/// Solid pieces on a roof, in tiles.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Cover {
+    pub form: CoverForm,
+    /// How wide a piece is, how much of its length is seen, and how thick it is.
+    pub w: f32,
+    pub h: f32,
+    pub thick: f32,
+    /// How crookedly they lie, 0 to 1.
+    #[serde(default)]
+    pub uneven: f32,
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CoverForm {
+    /// Flat with a round end.
+    Round,
+    Square,
+    /// Half a pipe.
+    Barrel,
+    Straw,
+    /// No pieces: moss, grass or snow in soft lumps.
+    Turf,
 }
 impl Material {
     /// Whether walls of it were made by somebody, in courses, boards or plaster, rather than grown as rock.

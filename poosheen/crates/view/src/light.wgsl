@@ -511,10 +511,10 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     let edge_light = l.rim.w * min(dot(tint, GRAY) * 1.5, 1.0) * (1.0 - 0.5 * dark);
     var gleam = mirror(n, l.toward.xyz) * min(l.sun.w * 1.6, 1.0) * (1.0 - dark);
     // Rock faces lean every way and carry the dark of their own cracks in their picture. A roof under snow is no
-    // stair of nooks.
+    // stair of nooks, nor is any slope: it rises by itself.
     let stair = snowed && (what == 0 || what == SPAN) && !level_ground;
     let rock = what >= 1 && what <= 8;
-    if filled && !thing && n.z > 0.6 && !without(NO_FINE) && !rock && !stair && nook(p, z) {
+    if filled && !thing && n.z > 0.9 && !without(NO_FINE) && !rock && !stair && nook(p, z) {
         light -= 0.28;
     }
 

@@ -235,6 +235,8 @@ pub enum DotShape {
     Row(u8),
     /// A few pixels, up to three across, without corners and each in its own shade.
     Fleck(u8),
+    /// A billow of smoke so many pixels across, and which of 256 it is. The less it covers, the more holes it has.
+    Puff(u8, u8),
     /// One pixel with four dim neighbours.
     Spark,
     /// Light that rises, widest and brightest at its foot: half its width, and its height.

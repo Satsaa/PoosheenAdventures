@@ -13,7 +13,7 @@ struct Dot {
     // Height of the ground, own height above it.
     @location(1) z: vec2<i32>,
     @location(2) color: vec4<f32>,
-    // Width, height, shape, glow.
+    // Width, height, shape, glow. A puff has as its height which one it is, as it is as high as wide.
     @location(3) form: vec4<u32>,
 };
 struct Out {
@@ -25,7 +25,7 @@ struct Out {
 
 @vertex
 fn vs(@builtin(vertex_index) v: u32, i: Dot) -> Out {
-    let size = vec2<i32>(i.form.xy);
+    let size = vec2<i32>(select(i.form.xy, i.form.xx, (i.form.z & 7u) == 6u));
     // A beam stands on its spot, everything else has its middle there.
     let low = select(size.y / 2, size.y, (i.form.z & 7u) == 4u);
     let place = i.at - vec2<i32>(size.x / 2, low + i.z.y) - view.corner;
@@ -91,6 +91,31 @@ fn fleck(q: vec2<i32>, side: i32, at: vec2<i32>) -> f32 {
     return 0.7 + 0.3 * floor(own * 3.0) * 0.5;
 }
 
+// How much of a pixel of a puff there is, and its shade: round lumps leaning on each other, each lit from above and
+// the left. All of it goes by the place in the puff and not by the clock, so it holds still as it rises.
+fn puff(q: vec2<i32>, side: i32, own: i32, much: f32) -> vec2<f32> {
+    let p = (vec2<f32>(q) + 0.5) / f32(side) * 2.0 - 1.0;
+    var deep = 0.0;
+    var lit = 0.0;
+    for (var i = 0; i < 6; i++) {
+        let turn = (f32(i) + 0.7 * speck(own * 13 + i)) * 1.2566;
+        let far = select(0.42 + 0.14 * speck(own * 29 + i), 0.0, i == 5);
+        let r = select(0.32 + 0.16 * speck(own * 53 + i), 0.52, i == 5);
+        let d = (p - vec2<f32>(cos(turn), sin(turn)) * far) / r;
+        let h = 1.0 - dot(d, d);
+        if h > 0.0 && h * r > deep {
+            deep = h * r;
+            lit = dot(vec3<f32>(d, sqrt(h)), vec3<f32>(-0.4, -0.7, 0.59));
+        }
+    }
+    // It frays from its edges inwards as it thins.
+    let grain = speck((q.x - side / 2) * 31 + (q.y - side / 2) * 7919 + own * 131);
+    if deep <= (1.0 - much) * 0.3 * (0.35 + 0.65 * grain) {
+        return vec2<f32>(0.0);
+    }
+    return vec2<f32>(0.2 + 0.5 * much, 0.68 + 0.14 * clamp(floor((lit + 0.1 * grain) * 4.0), 0.0, 3.0));
+}
+
 @fragment
 fn fs(in: Out) -> Seen {
     let shape = in.form.z & 7u;
@@ -118,6 +143,13 @@ fn fs(in: Out) -> Seen {
             discard;
         }
         color *= shade;
+    } else if shape == 6u {
+        let own = puff(q, i32(in.form.x), i32(in.form.y), a);
+        if own.x <= 0.0 {
+            discard;
+        }
+        a = own.x;
+        color *= own.y;
     } else if shape >= 2u {
         // A slanting line, one pixel wide in every row. 2 leans east on its way down, 3 west.
         var x = q.y * size.x / size.y;

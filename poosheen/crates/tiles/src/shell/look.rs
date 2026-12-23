@@ -1,6 +1,6 @@
 //! What a building's surfaces show: courses, beams, windows, doors, shingles.
 
-use super::form::{E, N, S, SE, SIDES, SW, W};
+use super::form::{S, SE, SIDES, SW};
 use super::{Hit, House, Kind, Pane, WindowLight, index, pick};
 use crate::bake::{FLAT, Frame, Stock, facing};
 use crate::noise::{hash, noise, unit};
@@ -261,13 +261,14 @@ impl House<'_> {
         } else {
             self.choice.upper
         };
-        // Level courses on the slanting sides of a tower too: they go on from its front as they are seen.
-        let course = if matches!(side, SE | SW) {
-            z + k.sides[S] - fy
+        // By the length of the wall itself, which is more than what is seen of it on a slanting side.
+        let slants = matches!(side, SE | SW);
+        let along = if slants {
+            fx * core::f32::consts::SQRT_2
         } else {
-            z
+            fx
         };
-        let mut ink = self.masonry(stock, material, fx, course);
+        let mut ink = self.masonry(stock, material, along, z);
         if inner {
             ink.step -= 1.0;
             return (ink, frame, material);
@@ -276,7 +277,7 @@ impl House<'_> {
         if let Some((m, high)) = self.shell.plinth
             && z < (high * p).round()
         {
-            ink = self.masonry(stock, m.index, fx, course);
+            ink = self.masonry(stock, m.index, along, z);
             if z > (high * p).round() - 1.0 {
                 ink = plain(stock.wall_ramp(m.index), MIDDLE + 2.0);
             } else if z < 1.0 {
@@ -841,7 +842,7 @@ impl House<'_> {
             }
             return (ink, FLAT, material);
         }
-        let (side, d, ridge) = k.slope(fx, fy);
+        let (side, _, ridge) = k.slope(fx, fy);
         let (end, verge) = k.verge(fx, fy);
         let (dx, dy) = SIDES[side];
         let pitch = self.steep(k, fx, fy);
@@ -870,43 +871,12 @@ impl House<'_> {
                 material,
             );
         }
-        // Rows run level across the front, the back and all sides of a spire, and up the sides of a house, where the
-        // pattern is turned by a quarter. Along both it goes by the pixel on the picture, so it is never sheared.
-        let rise = self.rise(k, fx, fy);
-        let seen = fy - rise;
-        let (down, along) = match side {
-            E | W if !k.tower => (d, seen),
-            N => (d - rise, fx),
-            _ => (k.sides[S] - seen, fx),
+        let Some((mut ink, frame, material)) = self.covered(stock, h, material) else {
+            return (plain(m.ramp.index, MIDDLE - 1.0), frame, material);
         };
-        // Above its lower edge by whole rows, the pattern's own bottom to the eaves.
-        let mut ink = stock.ground_ink(
-            material,
-            &self.spot(along, 256.0 * p - (down + self.over) - 1.0),
-        );
-        if !k.tower {
-            let own = self.mended(down, along);
-            if let Some(m) = own {
-                let at = self.spot(along, 256.0 * p - (down + self.over) - 1.0);
-                ink = stock.ground_ink(m, &at);
-            }
-        }
-        // Caps over the ridge and the hips, a gutter where two roofs meet.
-        let cap = (p * 0.1).max(2.0);
-        if ridge < cap {
-            let lump = (along / (p * 0.25)).fract() * p * 0.25 < 1.0;
-            ink = plain(
-                m.ramp.index,
-                if ridge > cap - 1.0 || lump {
-                    MIDDLE - 2.0
-                } else {
-                    MIDDLE + 2.0
-                },
-            );
-        } else if self.valley(h.block as usize, fx, fy) {
+        // A gutter where two roofs meet.
+        if self.valley(h.block as usize, fx, fy) {
             ink.step = 0.0;
-        } else if d + self.over < 2.0 {
-            ink.step += 1.0;
         }
         if self.b.ruin > 0
             && [(1, 0), (-1, 0), (0, 1)]
@@ -918,16 +888,14 @@ impl House<'_> {
         (ink, frame, material)
     }
 
-    /// What a piece of the roof was mended with, or what grows there. By courses and shingles, not by the pixel.
-    fn mended(&self, down: f32, along: f32) -> Option<u16> {
-        // Courses of shingles, each shifted against the one above.
-        let v = (down * 8.0 / self.px).floor();
-        let shift = 7.0 * unit(hash(v as i32, 5, self.b.seed), 0);
-        let u = ((along + shift) * 6.0 / self.px).floor();
+    /// What a piece of the roof was mended with, or what grows there. By courses and pieces, not by the pixel.
+    pub fn mended(&self, course: f32, piece: f32, c: &content::Cover) -> Option<u16> {
+        let v = course.floor();
+        let u = (piece + 0.5 * v.rem_euclid(2.0)).floor();
         let mut dice = 0x3e4d;
         self.shell.roof.patches.iter().find_map(|(m, share)| {
             dice += 1;
-            let n = noise(u / 6.0, v / 8.0, 0.7, [64.0; 2], self.b.seed ^ dice);
+            let n = noise(u * c.w, v * c.h, 0.7, [64.0; 2], self.b.seed ^ dice);
             // Single ones come off at its edge.
             let frayed = 0.24 * unit(hash(u as i32, v as i32, self.b.seed ^ dice), 1);
             (n + frayed > 1.03 - share).then_some(m.index)

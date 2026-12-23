@@ -5,4 +5,5 @@
         (pattern: Cracks(size: 1), cover: 0.45),
     ]),
     wall: (layers: [(pattern: Slabs(w: 0.5, h: 0.25, gap: 0.03, stagger: 0.5), ramp: "brick_green", relief: 0.08)]),
+    cover: (form: Round, w: 0.28, h: 0.27, thick: 0.08, uneven: 0.45),
 )

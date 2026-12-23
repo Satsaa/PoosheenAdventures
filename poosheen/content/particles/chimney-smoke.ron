@@ -1,3 +1,3 @@
-// Somebody is up, and there is soup. Threads of fine pixels that the wind pulls apart.
-(name: "Chimney smoke", from: Chimneys, many: 600, life: 7, starts: (0, 0.2), spread: 0.1, moves: (0.24, 0, 0.5), varies: 0.22, gathers: -4, strays: (0.14, 0.2), shape: Fleck(1, 2),
- colors: [0xb8a8b4, 0x9c8c9e, 0x80728a, 0x645a76, 0x4c4660], glows: 0.3)
+// Somebody is up, and there is soup. A few soft puffs, one after the other, that open and thin out as the wind takes them.
+(name: "Chimney smoke", from: Chimneys, many: 9, life: 5.5, starts: (0, 0.1), spread: 0.03, moves: (0.2, 0, 0.42), varies: 0.12, gathers: -4, strays: (0.05, 0.12), shape: Puff(6, 17),
+ colors: [0xb8a8b4, 0x9c8c9e, 0x80728a, 0x645a76], glows: 0.3)

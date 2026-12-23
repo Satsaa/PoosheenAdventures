@@ -847,6 +847,7 @@ impl Show {
         let (w, h) = match d.shape {
             DotShape::Row(n) => (i32::from(n), 1),
             DotShape::Fleck(n) => (i32::from(n), i32::from(n)),
+            DotShape::Puff(n, _) => (i32::from(n), i32::from(n)),
             DotShape::Spark => (3, 3),
             DotShape::Beam(half, high) => (i32::from(half) * 2 + 1, i32::from(high)),
             DotShape::Streak(h, lean) => (i32::from(lean.unsigned_abs().max(1)), i32::from(h)),
@@ -880,6 +881,9 @@ impl Show {
                         }
                         shade = 0.7 + 0.3 * (own * 3.0).floor() * 0.5;
                     }
+                    DotShape::Puff(side, own) => {
+                        (cover, shade) = puff((x, y), i32::from(side), i32::from(own), d.cover);
+                    }
                     DotShape::Streak(_, lean) => {
                         let own = y * w / h.max(1);
                         if x != if lean < 0 { w - 1 - own } else { own } {
@@ -912,6 +916,35 @@ impl Show {
             }
         }
     }
+}
+
+/// What there is of a pixel of a puff, and its shade, as in the shader.
+fn puff((x, y): (i32, i32), side: i32, own: i32, much: f32) -> (f32, f32) {
+    let at = |v: i32| (v as f32 + 0.5) / side as f32 * 2.0 - 1.0;
+    let (mut deep, mut lit) = (0.0, 0.0);
+    for i in 0..6 {
+        let (sin, cos) = libm::sincosf((i as f32 + 0.7 * speck(own * 13 + i)) * 1.2566);
+        let (far, r) = if i == 5 {
+            (0.0, 0.52)
+        } else {
+            (
+                0.42 + 0.14 * speck(own * 29 + i),
+                0.32 + 0.16 * speck(own * 53 + i),
+            )
+        };
+        let (dx, dy) = ((at(x) - cos * far) / r, (at(y) - sin * far) / r);
+        let h = 1.0 - dx * dx - dy * dy;
+        if h > 0.0 && h * r > deep {
+            deep = h * r;
+            lit = -0.4 * dx - 0.7 * dy + 0.59 * h.sqrt();
+        }
+    }
+    let grain = speck((x - side / 2) * 31 + (y - side / 2) * 7919 + own * 131);
+    if deep <= (1.0 - much) * 0.3 * (0.35 + 0.65 * grain) {
+        return (0.0, 0.0);
+    }
+    let step = ((lit + 0.1 * grain) * 4.0).floor().clamp(0.0, 3.0);
+    (0.2 + 0.5 * much, 0.68 + 0.14 * step)
 }
 
 fn smooth(from: f32, to: f32, v: f32) -> f32 {

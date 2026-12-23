@@ -1,6 +1,7 @@
 //! Windows that stand in the slope of a roof: a small front with a roof of its own, which runs back into the big
 //! one. Matter like the rest, so chimneys and other wings hide them as they should.
 
+use super::cover::{Lie, cover_of, ink, seen};
 use super::form::{E, S, W};
 use super::look::{At, plain};
 use super::{House, Kind, Slab};
@@ -172,14 +173,27 @@ impl House<'_> {
         if x.abs() < 1.5 {
             return (plain(ramp, MIDDLE + 2.0), frame, material);
         }
-        let row = ((d.half + 2.0 - x.abs()) / (self.px * 0.14)) as i32;
-        let part = (d.half + 2.0 - x.abs()) % (self.px * 0.14);
-        let shade = unit(hash(row, h.y / 5, self.b.seed ^ 0x5e), 0);
-        let step = if part < 1.0 {
-            MIDDLE - 2.0
-        } else {
-            MIDDLE - 0.5 + 1.5 * shade
-        };
-        (plain(ramp, step), frame, material)
+        let c = cover_of(stock.material(material));
+        let at = (h.x as f32 + 0.5, h.y as f32 + 0.5, h.z as f32);
+        let own = self.b.seed ^ d.id as u32;
+        let s = seen(
+            &c,
+            self.px,
+            own,
+            at,
+            |_, _| 0.0,
+            |x, y| {
+                let aside = (x - d.x).abs();
+                (aside <= d.half + 2.5).then(|| {
+                    let v = (d.half + 2.0 - aside) * len;
+                    let u = if x < d.x { -y } else { y };
+                    (d.base + d.tall + (d.half - aside) * PITCH, Lie { u, v })
+                })
+            },
+        );
+        match s {
+            Some(s) => (ink(stock, material, &c, self.px, &s), s.frame, material),
+            None => (plain(ramp, MIDDLE - 1.0), frame, material),
+        }
     }
 }

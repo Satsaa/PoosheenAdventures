@@ -224,7 +224,7 @@ pub fn drift(
             .chain(kind.light.map(|l| l.reach))
             .chain(kind.carries.map(|_| 2.0))
             .fold(0.0, f32::max);
-        let side = ((far(kind.moves.0) + kind.strays.0 + kind.spread + more) * px) as i32 + 8;
+        let side = ((far(kind.moves.0) + kind.strays.0 + kind.spread + more) * px) as i32 + 16;
         let south = ((far(kind.moves.1)
             + kind.strays.0
             + kind.spread
@@ -232,7 +232,7 @@ pub fn drift(
             + far(kind.moves.2.max(0.0))
             + more)
             * px) as i32
-            + 8;
+            + 16;
         let north = ((far(kind.moves.1) + kind.strays.0 + kind.spread + more) * px) as i32 + 8;
         let (a, b) = (
             Point::new(from.x - side, from.y - north),
@@ -614,6 +614,16 @@ impl Particles<'_> {
                 let side = from + (to - from) * age + phase - 0.5;
                 DotShape::Fleck(side.round().clamp(1.0, f32::from(Shape::MOST)) as u8)
             }
+            Shape::Puff(from, to) => {
+                let (from, to) = (f32::from(from), f32::from(to));
+                // Opens fast at first, and no two alike.
+                let side = (from + (to - from) * age.sqrt()) * (0.85 + 0.3 * phase);
+                let side = side * self.around.px() as f32 / 32.0;
+                DotShape::Puff(
+                    side.round().clamp(3.0, f32::from(Shape::PUFF)) as u8,
+                    (phase * 255.0) as u8,
+                )
+            }
         };
         let mut rise = rise;
         if rise < 0.0 {
@@ -626,8 +636,8 @@ impl Particles<'_> {
             rise = 0.0;
         }
         let up = rise as i32;
-        if x < self.from.x - 8
-            || x > self.to.x + 8
+        if x < self.from.x - 16
+            || x > self.to.x + 16
             || y - up < self.from.y - 16
             || y - up > self.to.y + 16
         {
@@ -665,7 +675,14 @@ impl Particles<'_> {
             (color[i] as f32 * (lit + (1.0 - lit) * k.glows)) as u8
         });
         // Fades in and out in two steps rather than popping.
-        let cover = if (0.1..0.9).contains(&age) { 1.0 } else { 0.5 };
+        let cover = if matches!(k.shape, Shape::Puff(..)) {
+            // Thins out for most of its way.
+            (0.6 + age / 0.2).min((1.0 - age) / 0.75).clamp(0.0, 1.0)
+        } else if (0.1..0.9).contains(&age) {
+            1.0
+        } else {
+            0.5
+        };
         out.dots.push(Dot {
             at: Point::new(x, y),
             z,
@@ -711,7 +728,7 @@ mod tests {
             })
         }
         fn sources(&self, of: &Origin, from: Point, to: Point, out: &mut Vec<Source>) {
-            if !matches!(of, Origin::Things(_)) {
+            if !matches!(of, Origin::Things(_) | Origin::Chimneys) {
                 return;
             }
             let side = 8 * PX;
@@ -748,6 +765,40 @@ mod tests {
         let to = Point::new(size.0, size.1);
         drift(&c.particles, &Field, &now, Point::new(0, 0), to, &mut out);
         out
+    }
+
+    /// Smoke is a few soft puffs, never a swarm of specks.
+    #[test]
+    fn a_chimney_smokes_quietly() {
+        let c = content::Content::embedded().unwrap();
+        let (r, _, kind) = c
+            .particles
+            .iter()
+            .find(|k| k.2.from == Origin::Chimneys)
+            .unwrap();
+        assert!(matches!(kind.shape, Shape::Puff(..)));
+        let now = Moment {
+            seconds: 5.0,
+            hour: 12.0,
+            light: &crate::mood::light(&c.moods, content::mood::Over::Sky, 12.0, &[]),
+            brought: &[],
+            fires: &[],
+            spells: &[],
+            share: 1.0,
+            only: Some(r),
+        };
+        let mut out = Air::default();
+        let side = 4 * 8 * PX - 1;
+        drift(
+            &c.particles,
+            &Field,
+            &now,
+            Point::new(0, 0),
+            Point::new(side, side),
+            &mut out,
+        );
+        // Four by four chimneys, and those just out of view.
+        assert!((16..500).contains(&out.dots.len()), "{}", out.dots.len());
     }
 
     /// What is seen of a mood at once has to be drawn at once, and the lamps in it are the dearest.
