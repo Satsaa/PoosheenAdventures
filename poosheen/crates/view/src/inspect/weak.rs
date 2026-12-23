@@ -106,9 +106,7 @@ impl Net {
         self.unused(inner, &mut add);
         for line in self.lines(&beside, &tops) {
             let many = line.iter().filter(|n| !self.passes(**n)).count();
-            let end = line
-                .iter()
-                .any(|n| beside[*n as usize].len() == 1);
+            let end = line.iter().any(|n| beside[*n as usize].len() == 1);
             let says = format!(
                 "{} in a row with no branch{}.",
                 count(many, "place"),
@@ -120,8 +118,10 @@ impl Net {
         self.thin(walk, &mut add);
         for (i, w) in self.ways.iter().enumerate() {
             let barred = !w.asks.is_empty() && !w.asks.iter().any(Vec::is_empty);
-            // Of a way with a purpose of its own, a shortcut above all, nobody expects that it is the only one.
-            if !barred || w.land || w.sight || w.secret || !w.why.is_empty() || w.name.is_empty() {
+            // Of a way with a purpose of its own, a shortcut above all, nobody expects that it is the only one, nor of
+            // the back door of a place with several.
+            let shortcut = !w.why.is_empty() || self.passes(w.to);
+            if !barred || shortcut || w.land || w.sight || w.secret || w.name.is_empty() {
                 continue;
             }
             let own = self.nodes[w.to as usize].on == Some(w.from);
@@ -168,7 +168,13 @@ impl Net {
                     n.on.is_none() || n.inside.is_some() || !n.finds.is_empty()
                 })
                 .collect();
-            let asked = |k: &u32| self.ways.iter().flat_map(|w| &w.asks).flatten().any(|a| a == k);
+            let asked = |k: &u32| {
+                self.ways
+                    .iter()
+                    .flat_map(|w| &w.asks)
+                    .flatten()
+                    .any(|a| a == k)
+            };
             let mut found: Vec<u32> = walk
                 .steps
                 .iter()
@@ -212,7 +218,13 @@ impl Net {
                 })
                 .collect();
             let asked: Vec<u32> = (0..self.ways.len() as u32)
-                .filter(|w| self.ways[*w as usize].asks.iter().flatten().any(|a| *a == k))
+                .filter(|w| {
+                    self.ways[*w as usize]
+                        .asks
+                        .iter()
+                        .flatten()
+                        .any(|a| *a == k)
+                })
                 .collect();
             if lies.is_empty() && !self.have.contains(&k) {
                 if asked.iter().all(|w| self.ways[*w as usize].land) {
@@ -238,7 +250,11 @@ impl Net {
             let within = inner.iter().filter(of).count();
             let says = match (asked.len(), within) {
                 (0, 0) => format!("{} is found, and no way asks for it.", key.name),
-                (0, n) => format!("{} is asked for only inside {}.", key.name, count(n, "place")),
+                (0, n) => format!(
+                    "{} is asked for only inside {}.",
+                    key.name,
+                    count(n, "place")
+                ),
                 // One lever for one door is how it should be.
                 (_, 0) if key.sort == "ability" => {
                     format!("{} is asked for only once.", key.name)

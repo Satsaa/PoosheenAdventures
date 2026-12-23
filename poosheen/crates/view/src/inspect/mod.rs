@@ -293,7 +293,9 @@ impl Net {
                     Event::Spent { way, clause } => {
                         let asks = &self.ways[way as usize].asks;
                         let of = asks.get(clause as usize).into_iter().flatten();
-                        let spent = of.copied().find(|k| self.keys[*k as usize].kind == Kind::Spent);
+                        let spent = of
+                            .copied()
+                            .find(|k| self.keys[*k as usize].kind == Kind::Spent);
                         (None, Some(way), spent)
                     }
                 };
@@ -324,9 +326,8 @@ impl Net {
     fn node_at(&self, nets: &Nets, (area, at): (u32, Point)) -> Option<u32> {
         if let Some(g) = self.grounds.iter().find(|g| g.area == area) {
             // Whoever stands beside something is on the ground nearest to it.
-            let ring = (0..4_i32).flat_map(|r| {
-                (-r..=r).flat_map(move |y| (-r..=r).map(move |x| (x, y)))
-            });
+            let ring =
+                (0..4_i32).flat_map(|r| (-r..=r).flat_map(move |y| (-r..=r).map(move |x| (x, y))));
             return ring
                 .map(|(x, y)| Point::new(at.x + x, at.y + y))
                 .filter(|p| (0..g.w).contains(&p.x) && (0..g.h).contains(&p.y))
@@ -351,7 +352,9 @@ impl Net {
     /// Quests and events by the places and ways they touch.
     pub fn ties(&self, nets: &Nets, errands: Vec<Errand>) -> Vec<Tie> {
         let way = |a: (u32, Point), b: (u32, Point)| {
-            let same = |w: &Way| [(w.at, w.over), (w.over, w.at)].contains(&(Some(a.into()), Some(b.into())));
+            let same = |w: &Way| {
+                [(w.at, w.over), (w.over, w.at)].contains(&(Some(a.into()), Some(b.into())))
+            };
             self.ways.iter().position(same).map(|w| w as u32)
         };
         let touch = |s: pact::stage::Stop| Touch {

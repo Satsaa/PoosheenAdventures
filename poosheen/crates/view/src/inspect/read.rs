@@ -109,10 +109,7 @@ impl<'c> Ring<'c> {
             Bar::Spend(t) => vec![vec![self.supply(t)]],
             Bar::Signal(n) => vec![vec![self.signal(*n, within, made)]],
             Bar::During(h) => vec![vec![self.hour(*h)]],
-            Bar::Any(of) => of
-                .iter()
-                .flat_map(|b| self.asks(b, within, made))
-                .collect(),
+            Bar::Any(of) => of.iter().flat_map(|b| self.asks(b, within, made)).collect(),
             Bar::All(of) => {
                 let mut out: Vec<Vec<u32>> = vec![Vec::new()];
                 for b in of {
@@ -133,7 +130,11 @@ impl<'c> Ring<'c> {
         let thing = &self.content.things[t];
         let grants = thing.item.iter().flat_map(|i| &i.grants);
         let mut gives: Vec<u32> = grants.map(|a| self.can(*a)).collect();
-        let sort = if gives.is_empty() { "treasure" } else { "ability" };
+        let sort = if gives.is_empty() {
+            "treasure"
+        } else {
+            "ability"
+        };
         let mut sort = sort.to_owned();
         if let Some(t) = thing.tags.iter().find(|t| asked.contains(&t.0)) {
             gives.push(self.supply(&t.0));
@@ -202,7 +203,9 @@ fn inner(made: &Made, content: &Content, marks: &[Mark], i: usize) -> Net {
         }
         // What lies in a chest without being part of the plan.
         for t in made.deep.treasures.iter().filter(|t| t.area == r.area) {
-            let at = made.world.areas[t.area as usize].things.get(t.inside as usize);
+            let at = made.world.areas[t.area as usize]
+                .things
+                .get(t.inside as usize);
             let known = r.gifts.contains(&Gift::Item(t.item));
             if !known && at.is_some_and(|c| r.tiles.contains(&c.at)) {
                 finds.push(ring.find(t.item, &asked));
@@ -218,9 +221,11 @@ fn inner(made: &Made, content: &Content, marks: &[Mark], i: usize) -> Net {
                 });
             }
         }
-        let foes = made.deep.slots.iter().filter(|(d, s)| {
-            *d == built.delve && s.node == r.node && s.area == r.area
-        });
+        let foes = made
+            .deep
+            .slots
+            .iter()
+            .filter(|(d, s)| *d == built.delve && s.node == r.node && s.area == r.area);
         let (lords, foes): (Vec<_>, Vec<_>) =
             foes.partition(|(_, s)| matches!(s.rank, Role::Boss | Role::Miniboss));
         for (_, s) in lords {
@@ -340,7 +345,10 @@ fn open(made: &Made, content: &Content, below: &[usize]) -> Net {
     let (mut groups, mut tops) = (Vec::new(), BTreeMap::new());
     for (i, z) in plan.zones.iter().enumerate() {
         let area = &plan.fields[z.field].area;
-        let own = area.owner.get(area.index(z.heart)).map(|o| usize::from(o[0]));
+        let own = area
+            .owner
+            .get(area.index(z.heart))
+            .map(|o| usize::from(o[0]));
         let region = own.and_then(|o| Some((o, area.regions.get(o)?)));
         let mut top = region;
         // Nobody makes a circle of them, but if so it ends.
@@ -348,17 +356,15 @@ fn open(made: &Made, content: &Content, below: &[usize]) -> Net {
             let up = top.and_then(|t| t.1.parent).map(usize::from);
             top = up.and_then(|u| Some((u, area.regions.get(u)?))).or(top);
         }
-        let group = *tops
-            .entry((z.field, top.map(|t| t.0)))
-            .or_insert_with(|| {
-                let biome = top.map(|t| content.biomes.iter().nth(usize::from(t.1.biome)));
-                let tags = biome.flatten().into_iter().flat_map(|b| &b.2.tags);
-                groups.push(Group {
-                    name: top.map_or_else(|| area.name.clone(), |t| t.1.name.clone()),
-                    words: tags.map(|t| t.0.clone()).collect(),
-                });
-                groups.len() as u32 - 1
+        let group = *tops.entry((z.field, top.map(|t| t.0))).or_insert_with(|| {
+            let biome = top.map(|t| content.biomes.iter().nth(usize::from(t.1.biome)));
+            let tags = biome.flatten().into_iter().flat_map(|b| &b.2.tags);
+            groups.push(Group {
+                name: top.map_or_else(|| area.name.clone(), |t| t.1.name.clone()),
+                words: tags.map(|t| t.0.clone()).collect(),
             });
+            groups.len() as u32 - 1
+        });
         let small = z.tiles.len() < LEDGE;
         nodes.push(Node {
             name: region.map_or_else(|| area.name.clone(), |r| r.1.name.clone()),
@@ -421,7 +427,8 @@ fn open(made: &Made, content: &Content, below: &[usize]) -> Net {
         }
         if planned.is_none() {
             let same = |o: &&mut Way| {
-                (o.from, o.to, o.back, &o.asks, &o.name) == (from, to, one.back, &one.asks, &one.name)
+                (o.from, o.to, o.back, &o.asks, &o.name)
+                    == (from, to, one.back, &one.asks, &one.name)
             };
             if let Some(o) = ways.iter_mut().find(same) {
                 o.many += 1;
@@ -508,7 +515,11 @@ fn delves(
             on: first.filter(|_| d.sites.len() == 1).map(|s| s.zone),
             inside: Some(inside as u32),
         });
-        ways.extend(d.sites.iter().map(|s| door(made, content, ring, s, me, d.secret)));
+        ways.extend(
+            d.sites
+                .iter()
+                .map(|s| door(made, content, ring, s, me, d.secret)),
+        );
     }
 }
 
@@ -536,12 +547,7 @@ fn door(made: &Made, content: &Content, ring: &mut Ring, s: &Site, to: u32, secr
 }
 
 /// Towns, what is seen from afar, and scenes that hold something.
-fn sights(
-    made: &Made,
-    ring: &mut Ring,
-    nodes: &mut Vec<Node>,
-    ways: &mut Vec<Way>,
-) {
+fn sights(made: &Made, ring: &mut Ring, nodes: &mut Vec<Node>, ways: &mut Vec<Way>) {
     use pact::What;
     for f in &made.facts {
         let Some(ground) = f.ground else { continue };
@@ -636,7 +642,10 @@ fn leave_out(net: &mut Net) {
     to(&mut net.start);
     let mut keep = used.iter();
     net.nodes.retain(|_| keep.next().is_some_and(|k| *k));
-    net.nodes.iter_mut().filter_map(|n| n.on.as_mut()).for_each(to);
+    net.nodes
+        .iter_mut()
+        .filter_map(|n| n.on.as_mut())
+        .for_each(to);
     net.ways.iter_mut().for_each(|w| {
         to(&mut w.from);
         to(&mut w.to);
@@ -644,5 +653,6 @@ fn leave_out(net: &mut Net) {
     net.loose.retain(|l| used[l.0 as usize]);
     net.loose.iter_mut().for_each(|l| to(&mut l.0));
     let runs = net.grounds.iter_mut().flat_map(|g| &mut g.runs);
-    runs.filter(|r| r.0 != Ground::NONE).for_each(|r| to(&mut r.0));
+    runs.filter(|r| r.0 != Ground::NONE)
+        .for_each(|r| to(&mut r.0));
 }

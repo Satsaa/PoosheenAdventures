@@ -145,7 +145,11 @@ impl Net {
                 known[n as usize] = true;
             }
         }
-        order.extend((0..many as u32).filter(|n| !known[*n as usize]).map(|n| (n, None)));
+        order.extend(
+            (0..many as u32)
+                .filter(|n| !known[*n as usize])
+                .map(|n| (n, None)),
+        );
 
         let mut cards: Vec<Card> = Vec::new();
         let mut parent: Vec<Option<usize>> = Vec::new();
@@ -166,7 +170,9 @@ impl Net {
                 }
                 continue;
             }
-            let fold = folded.contains(&node.group).then_some((node.group, reached));
+            let fold = folded
+                .contains(&node.group)
+                .then_some((node.group, reached));
             if let Some(c) = fold.and_then(|f| folds.get(&f)) {
                 of[*n as usize] = *c;
                 cards[*c].nodes.push(*n);
@@ -200,7 +206,11 @@ impl Net {
         let mut bands: Vec<(Option<u16>, usize)> = Vec::new();
         for c in 0..cards.len() {
             if bands.last().is_none_or(|b| b.0 != cards[c].round) {
-                let next = if c == 0 { 0 } else { column[..c].iter().max().map_or(0, |m| m + 1) };
+                let next = if c == 0 {
+                    0
+                } else {
+                    column[..c].iter().max().map_or(0, |m| m + 1)
+                };
                 bands.push((cards[c].round, next));
             }
             let first = bands.last().map_or(0, |b| b.1);
@@ -272,7 +282,12 @@ fn shorten(tree: &mut Tree, roots: &[usize], parent: &[Option<usize>], lines: &[
         .filter(|l| !l.tree)
         .map(|l| (l.from as usize, l.to as usize))
         .collect();
-    let long = |y: &[f32]| extra.iter().map(|(a, b)| (y[*a] - y[*b]).abs()).sum::<f32>();
+    let long = |y: &[f32]| {
+        extra
+            .iter()
+            .map(|(a, b)| (y[*a] - y[*b]).abs())
+            .sum::<f32>()
+    };
     let mut y = tree.heights(roots);
     let mut best = (long(&y), y.clone());
     for _ in 0..TRIES {

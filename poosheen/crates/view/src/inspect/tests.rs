@@ -29,7 +29,11 @@ fn made_up(seed: u64) -> Net {
         });
         if n > 0 {
             let keys = net.keys.len();
-            let asks = if r.chance(0.3) { vec![r.below(keys) as u32] } else { Vec::new() };
+            let asks = if r.chance(0.3) {
+                vec![r.below(keys) as u32]
+            } else {
+                Vec::new()
+            };
             net.ways.push(Way {
                 from: r.below(n as usize) as u32,
                 to: n,
@@ -63,7 +67,11 @@ fn real() -> &'static Nets {
         let content = Arc::new(Content::embedded().expect("the content is sound"));
         let mut worlds = Worlds::new(content);
         worlds.settings.land = land::Settings::sized(240, 180);
-        worlds.make(3, &|_, _| true).expect("nobody said stop").guide.nets
+        worlds
+            .make(3, &|_, _| true)
+            .expect("nobody said stop")
+            .guide
+            .nets
     })
 }
 
@@ -71,8 +79,17 @@ fn real() -> &'static Nets {
 fn tidy(net: &Net, folded: &BTreeSet<u32>) {
     let walk = net.walk();
     let lay = net.lay(&walk, folded);
-    assert_eq!(lay, net.lay(&walk, folded), "the same is always laid out the same");
-    let mut there: Vec<u32> = lay.cards.iter().flat_map(|c| c.nodes.iter().chain(&c.rows)).copied().collect();
+    assert_eq!(
+        lay,
+        net.lay(&walk, folded),
+        "the same is always laid out the same"
+    );
+    let mut there: Vec<u32> = lay
+        .cards
+        .iter()
+        .flat_map(|c| c.nodes.iter().chain(&c.rows))
+        .copied()
+        .collect();
     there.sort_unstable();
     assert_eq!(there, (0..net.nodes.len() as u32).collect::<Vec<_>>());
     for (i, a) in lay.cards.iter().enumerate() {
@@ -92,7 +109,10 @@ fn tidy(net: &Net, folded: &BTreeSet<u32>) {
         assert!(a.x < b.x, "one goes on to the right");
         for c in &lay.cards {
             let between = c.x > a.x + 1.0 && c.x + 1.0 < b.x;
-            assert!(!between || (c.y - b.y).abs() > c.h / 2.0, "a line runs through {c:?}");
+            assert!(
+                !between || (c.y - b.y).abs() > c.h / 2.0,
+                "a line runs through {c:?}"
+            );
         }
         for (c, d) in &tree[..i] {
             if (a.x - c.x).abs() < 1.0 {
@@ -104,7 +124,10 @@ fn tidy(net: &Net, folded: &BTreeSet<u32>) {
     let reached = lay.cards.iter().filter_map(|c| Some((c.x, c.round?)));
     let mut reached: Vec<_> = reached.collect();
     reached.sort_by(|a, b| a.0.total_cmp(&b.0));
-    assert!(reached.is_sorted_by_key(|c| c.1), "later finds lie further on");
+    assert!(
+        reached.is_sorted_by_key(|c| c.1),
+        "later finds lie further on"
+    );
 }
 
 #[test]
@@ -133,16 +156,29 @@ fn everything_in_a_real_world_is_reached_and_can_be_shown() {
     for net in nets.inner.iter().chain([&nets.world]) {
         let walk = net.walk();
         for (i, n) in net.nodes.iter().enumerate() {
-            assert!(walk.base.reached(i as u32) || n.sort == "ground" || n.sort == "island", "{n:?}");
+            // Bare land may lie out of reach, but nothing that anybody would want.
+            let land = ["ground", "island", "ledge"].contains(&n.sort.as_str());
+            let bare = land && n.finds.is_empty() && n.inside.is_none();
+            assert!(walk.base.reached(i as u32) || bare, "{n:?}");
             assert!(!n.name.is_empty() && !n.name.contains("signal"), "{n:?}");
         }
         for w in &net.ways {
-            assert!(w.asks.iter().flatten().all(|k| (*k as usize) < net.keys.len()));
+            assert!(
+                w.asks
+                    .iter()
+                    .flatten()
+                    .all(|k| (*k as usize) < net.keys.len())
+            );
         }
         // What an ability opens rests on it, and on where it lies.
         for s in walk.steps.iter().filter(|s| s.key.is_some()) {
-            let (Some(k), Some(n)) = (s.key, s.node) else { continue };
-            let lies = net.nodes.iter().filter(|n| n.finds.iter().any(|f| f.gives.contains(&k)));
+            let (Some(k), Some(n)) = (s.key, s.node) else {
+                continue;
+            };
+            let lies = net
+                .nodes
+                .iter()
+                .filter(|n| n.finds.iter().any(|f| f.gives.contains(&k)));
             if lies.count() == 1 && n != net.start {
                 let rests = net.without(&walk.base, What::Key(k));
                 let place = net.without(&walk.base, What::Node(n));
@@ -152,7 +188,11 @@ fn everything_in_a_real_world_is_reached_and_can_be_shown() {
     }
     let world = &nets.world;
     let inside: BTreeSet<u32> = world.nodes.iter().filter_map(|n| n.inside).collect();
-    assert_eq!(inside.len(), nets.inner.len(), "every place below is on the map of the whole");
+    assert_eq!(
+        inside.len(),
+        nets.inner.len(),
+        "every place below is on the map of the whole"
+    );
     for g in &world.grounds {
         assert_eq!(g.runs.iter().map(|r| r.1).sum::<u32>(), (g.w * g.h) as u32);
     }
@@ -169,7 +209,15 @@ fn weak_spots_are_found() {
         ..Node::default()
     };
     // 0 - 1 - 2 - 3 - 4 - 5, and 6 behind a key that lies nowhere.
-    net.nodes = vec![place(1), place(1), place(0), place(1), place(1), place(0), place(1)];
+    net.nodes = vec![
+        place(1),
+        place(1),
+        place(0),
+        place(1),
+        place(1),
+        place(0),
+        place(1),
+    ];
     net.keys = vec![Key {
         name: "Wings".into(),
         sort: "ability".into(),
@@ -191,7 +239,12 @@ fn weak_spots_are_found() {
         ..Way::default()
     });
     let found = net.weak(&net.walk(), &[], &[]);
-    let of = |s: Weakness| found.iter().filter(move |w| w.sort == s).collect::<Vec<_>>();
+    let of = |s: Weakness| {
+        found
+            .iter()
+            .filter(move |w| w.sort == s)
+            .collect::<Vec<_>>()
+    };
     assert_eq!(of(Weakness::Lost)[0].nodes, [6]);
     assert_eq!(of(Weakness::Unused)[0].ways, [5]);
     assert_eq!(of(Weakness::Line)[0].nodes.len(), 5);

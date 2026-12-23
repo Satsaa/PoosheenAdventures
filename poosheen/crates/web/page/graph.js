@@ -127,7 +127,16 @@ function index() {
 
 const node = (i) => g.net.nodes[i];
 const key = (i) => g.net.keys[i];
-const names = (keys) => keys.map((k) => key(k).name).join(" and ");
+/** The name of a key, with where it lies if others are called the same. */
+const nameOf = (k) => {
+  g.names ??= g.net.keys.map((a, i) => {
+    const twice = g.net.keys.some((b, j) => j !== i && b.name === a.name);
+    const at = twice ? lies(i)[0] : undefined;
+    return at === undefined ? a.name : `${node(at).name}: ${a.name}`;
+  });
+  return g.names[k];
+};
+const names = (keys) => keys.map(nameOf).join(" and ");
 const isBarred = (w) => !w.asks.some((a) => !a.length);
 const asked = (w) => (w.asks.length ? w.asks.map(names).join(" or ") : "never opens");
 const reached = (n) => g.first.has(n) && g.first.get(n) <= g.at;
@@ -211,11 +220,18 @@ function room() {
   const open = !ui.side.hidden;
   return { w, h, top: 56, bottom: ui.foot.offsetHeight + (open && !wide ? ui.side.offsetHeight + 8 : 0), right: open && wide ? 344 : 0 };
 }
-const look = (box, most = 1.1, pad = 24, least = 0) => {
+const look = (box, most = 1.1, pad = 24) => {
   const f = fits(box, pad);
-  const scale = Math.max(Math.min(f.scale, most), least);
-  g.view = { scale, x: f.x - ((box[0] + box[2]) / 2) * scale, y: f.y - ((box[1] + box[3]) / 2) * scale };
+  const scale = Math.min(f.scale, most);
+  g.view = { scale, x: f.x - ((box[0] + box[2]) / 2) * scale, y: f.y - ((box[1] + box[3]) / 2) * tall(scale) };
 };
+/** How large heights are drawn. A world is far wider than high, so from afar it is pulled apart to fill the window. */
+function tall(scale) {
+  if (g.map) return scale;
+  // Whether the panel is open makes no difference, or everything would jump.
+  const h = ui.canvas.clientHeight - ui.foot.offsetHeight;
+  return Math.max(scale, Math.min((h - 96) / (g.lay.bottom - g.lay.top + 54), scale * 5));
+}
 const whole = () => {
   if (g.map) {
     const m = land();
@@ -327,7 +343,8 @@ function lineColor(l) {
 
 function paintPaper(x, w, h) {
   const { scale: s, x: ox, y: oy } = g.view;
-  const [X, Y] = [(v) => v * s + ox, (v) => v * s + oy];
+  const t = tall(s);
+  const [X, Y] = [(v) => v * s + ox, (v) => v * t + oy];
   // Bands: what was found before each.
   for (const [i, b] of g.lay.bands.entries()) {
     const [left, wide] = [X(b.x), b.w * s];
@@ -343,8 +360,12 @@ function paintPaper(x, w, h) {
     const [a, b] = [g.lay.cards[l.from], g.lay.cards[l.to]];
     const [ax, ay, bx, by] = [X(a.x + WIDE), Y(a.y), X(b.x), Y(b.y)];
     const how = lineLook(l.ways);
+    const live = g.at < g.steps.length - 1 && how.edge.length > 0;
+    const opens = live && how.edge.some((i) => lets(g.net.ways[i]));
+    // The land has many ways round. They are no use to look at but one at a time.
+    if (how.land && !l.tree && !how.lit && !how.found && !opens && !(g.picked?.[0] === "node" && l.ways.some((i) => [g.net.ways[i].from, g.net.ways[i].to].includes(g.picked[1])))) continue;
     x.strokeStyle = lineColor(how);
-    x.globalAlpha = how.lit || how.found || how.edge.length && g.at < g.steps.length - 1 ? 1 : quiet ? 0.12 : l.tree ? 0.9 : how.land ? 0.12 : 0.45; // The land has many ways round.
+    x.globalAlpha = how.lit || how.found || opens || live && !how.land ? 1 : quiet ? 0.12 : l.tree ? 0.9 : 0.45;
     if (g.at < g.steps.length - 1 && ![...l.ways].some((i) => reached(g.net.ways[i].from) || reached(g.net.ways[i].to))) x.globalAlpha *= 0.35;
     x.lineWidth = Math.max((l.tree ? 2 : 1.4) * Math.min(Math.max(s, 0.5), 1.4), 0.8) * (how.lit ? 1.8 : 1);
     x.setLineDash(how.seen ? [1, 5] : how.secret ? [6, 5] : []);
@@ -375,16 +396,17 @@ function paintPaper(x, w, h) {
     x.globalAlpha = 1;
   }
   for (const [i, c] of g.lay.cards.entries()) {
-    const [left, top, wide, high] = [X(c.x), Y(c.y - c.h / 2), WIDE * s, c.h * s];
+    const [left, wide, high] = [X(c.x), WIDE * s, c.h * (s < 0.42 ? t : s)];
+    const top = Y(c.y) - high / 2;
     if (left > w || left + wide < 0 || top > h || top + high < 0) continue;
-    paintCard(x, c, i, left, top, s);
+    paintCard(x, c, left, top, s, high);
   }
   // The heads of the bands stay in sight.
   for (const b of g.lay.bands) {
     const [left, wide] = [X(b.x), b.w * s];
     if (left > w || left + wide < 0 || wide < 14) continue;
     const from = Math.max(left, 0) + 8;
-    const found = b.round === null ? "Nobody gets here" : b.round === 0 ? "Start" : g.steps.filter((t) => t.round === b.round - 1 && t.key !== null && t.node !== null).map((t) => key(t.key).name).join(", ");
+    const found = b.round === null ? "Nobody gets here" : b.round === 0 ? "Start" : g.steps.filter((t) => t.round === b.round - 1 && t.key !== null && t.node !== null).map((t) => nameOf(t.key)).join(", ") || g.steps.filter((t) => t.round >= b.round - 1 && t.round <= b.round && t.key !== null && t.node === null).map((t) => `${nameOf(t.key)} used`)[0] || "more";
     x.fillStyle = "#0b0916d0";
     x.fillRect(left + 1, 52, wide - 2, 20);
     write(x, b.round ? `+ ${found}` : found, from, 62, 11, left + wide - from - 4, b.round === null ? BAR : QUIET);
@@ -410,10 +432,11 @@ function arrow(x, [px, py], turn, size) {
   x.fill();
 }
 
-function paintCard(x, c, i, left, top, s) {
+function paintCard(x, c, left, top, s, high) {
   const n = node(c.nodes[0]);
   const group = c.group ?? n.group;
-  const [wide, high] = [WIDE * s, c.h * s];
+  const wide = WIDE * s;
+  const far = s < 0.42;
   const all = [...c.nodes, ...c.rows];
   const color = `hsl(${hue(group)} 45% 55%)`;
   x.globalAlpha = alphaOf(all);
@@ -425,7 +448,7 @@ function paintCard(x, c, i, left, top, s) {
   x.fillStyle = BACK;
   x.fill();
   x.globalAlpha = alpha;
-  x.fillStyle = CARD;
+  x.fillStyle = far ? `hsl(${hue(group)} 30% 22%)` : CARD;
   x.fill();
   x.fillStyle = color;
   x.fillRect(left, top + 4 * s, Math.max(3 * s, 1.5), high - 8 * s);
@@ -439,13 +462,15 @@ function paintCard(x, c, i, left, top, s) {
   g.hits.push({ box: [left, top, wide, high], what: c.group === null ? ["node", c.nodes[0]] : ["group", c.group] });
   const name = c.group === null ? n.name : g.net.groups[c.group].name;
   // From afar only what there is of each sort can be made out.
-  if (s < 0.42) {
+  if (far) {
     const sorts = c.group === null ? [n.inside !== null ? n.sort : null, ...n.finds.map((f) => f.sort), ...c.rows.map((r) => node(r).sort)] : c.nodes.map((m) => node(m).sort).filter((t) => COLORS[t]);
-    const size = Math.max(5, 15 * s);
+    const named = wide >= 44 && high >= 11;
+    if (named) write(x, name, left + 5, top + 7, 9, wide - 7);
+    const size = Math.min(Math.max(5, 15 * s), Math.max(high - 2, 4));
     const per = Math.max(1, Math.floor((wide - 5) / (size + 1)));
     sorts.filter((t) => t && t !== "ledge").forEach((t, k) => {
-      const [px, py] = [left + 4 + (k % per) * (size + 1), top + 3 + Math.floor(k / per) * (size + 1)];
-      if (py + size > top + high + 2) return;
+      const [px, py] = [left + 4 + (k % per) * (size + 1), top + 1 + (named ? 12 : 0) + Math.floor(k / per) * (size + 1)];
+      if (py + size > top + high + 1) return;
       x.fillStyle = COLORS[t] ?? QUIET;
       x.beginPath();
       x.arc(px + size / 2, py + size / 2, size * 0.36, 0, 7);
@@ -553,6 +578,8 @@ function paintMap(x, w) {
     // Written down from the other side.
     if (over.length === 4 && Math.hypot(over[1][0] - a[0], over[1][1] - a[1]) > Math.hypot(over[2][0] - a[0], over[2][1] - a[1]) + 40) [over[1], over[2]] = [over[2], over[1]];
     const how = lineLook([i]);
+    // As on paper: where the land lets one by is shown when it matters.
+    if (way.land && !how.lit && !how.found && !(live && how.edge.length && lets(way))) return;
     x.strokeStyle = lineColor(how);
     x.globalAlpha = how.lit || how.found ? 1 : live && how.edge.length ? 0.95 : g.light || g.found ? 0.12 : 0.55;
     x.lineWidth = how.lit ? 3 : 1.4;
@@ -641,8 +668,8 @@ function tap(px, py) {
 function zoom(by, px, py) {
   const v = g.view;
   const scale = Math.min(Math.max(v.scale * by, g.map ? 0.4 : 0.04), g.map ? 24 : 3);
-  const k = scale / v.scale;
-  g.view = { scale, x: px - (px - v.x) * k, y: py - (py - v.y) * k };
+  const [k, l] = [scale / v.scale, tall(scale) / tall(v.scale)];
+  g.view = { scale, x: px - (px - v.x) * k, y: py - (py - v.y) * l };
   draw();
 }
 function listen(c) {
@@ -689,7 +716,7 @@ function listen(c) {
 const chip = (k, away = !had(k)) => el("button", {
   className: `key${away ? " away" : ""}`, onclick: () => pick(["key", k], { fly: true }),
   "aria-pressed": g.picked?.[0] === "key" && g.picked[1] === k,
-}, icon(shape(key(k).sort)), key(k).name);
+}, icon(shape(key(k).sort)), nameOf(k));
 const line = (sort, text, more, onclick) => {
   const i = icon(shape(sort));
   i.style.color = COLORS[sort] ?? "";
@@ -827,7 +854,7 @@ function weakList() {
 }
 function regions() {
   const all = g.net.groups.map((r, i) => [r, i, g.net.nodes.filter((n) => n.group === i).length]).filter((r) => r[2]);
-  const fold = (which) => { g.folded = new Set(which); lay(); look(whole()); side(); draw(); };
+  const fold = (which) => { g.folded = new Set(which); g.views = {}; lay(); look(whole()); side(); draw(); };
   const lines = all.map(([r, i, n]) => {
     const li = line("region", r.name, `${many(n, "place")}${g.folded.has(i) ? ", folded" : ""}`, () => {
       const f = new Set(g.folded);
@@ -858,7 +885,7 @@ function side() {
   if (!of) return;
   const [name, sort, buttons, inside] = of;
   ui.side.replaceChildren(
-    el("div", {}, g.panel === "picked" && g.from ? button("Back to the list", "M14 5l-7 7 7 7", () => panel(g.from), { style: "margin-left:-12px" }) : null, el("h2", { textContent: name }), el("small", { textContent: sort }), ...buttons.filter(Boolean),
+    el("div", {}, g.panel === "picked" && g.from ? button("Back to the list", "M14 5l-7 7 7 7", () => panel(g.from), { style: "margin-left:-12px" }) : null, el("div", { className: "head" }, el("h2", { textContent: name }), sort && el("small", { textContent: sort })), ...buttons.filter(Boolean),
       button("Close", "M6 6l12 12M18 6L6 18", () => { g.panel = null; g.found = null; pick(null); side(); })),
     el("div", { id: "net-more" }, ...inside.filter(Boolean)),
   );
@@ -881,7 +908,7 @@ function jump(by) {
   if (s.node !== null && g.at < g.steps.length - 1) {
     const box = boxOf(s.node);
     const { w, h, top, bottom, right } = room();
-    const [cx, cy] = [((box[0] + box[2]) / 2) * g.view.scale + g.view.x, ((box[1] + box[3]) / 2) * g.view.scale + g.view.y];
+    const [cx, cy] = [((box[0] + box[2]) / 2) * g.view.scale + g.view.x, ((box[1] + box[3]) / 2) * tall(g.view.scale) + g.view.y];
     // Only as far as needed to have it in sight.
     if (cx < 40 || cx > w - right - 40 || cy < top + 30 || cy > h - bottom - 30) {
       g.view.x += (w - right) / 2 - cx;
@@ -904,11 +931,11 @@ function start() {
   if (!g.view) {
     const box = whole();
     look(box);
-    // Too small to be read: near where it begins.
-    if (g.view.scale < 0.42 && !g.map && ui.canvas.clientWidth < 800) {
-      const first = boxOf(g.net.start);
-      look(first, 0.8);
-      g.view.x = 16 - first[0] * g.view.scale;
+    // On a phone the whole is a mere smudge: the beginning of it, as large as shows how it branches.
+    if (!g.map && g.view.scale < 0.18 && ui.canvas.clientWidth < 800) {
+      const { h, top, bottom } = room();
+      const middle = (top + h - bottom) / 2;
+      g.view = { scale: 0.18, x: 12, y: middle - ((box[1] + box[3]) / 2) * tall(0.18) };
     }
   }
 }

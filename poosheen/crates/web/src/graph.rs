@@ -1,7 +1,7 @@
 //! What the graph inspector asks for. Nothing is worked out before somebody opens it.
 
-use pa_view::{Guide, Viewer};
 use pa_view::inspect::{Net, Nets, Step, Tie, Walk, Weak, What};
+use pa_view::{Guide, Viewer};
 use pact::stage::Stage;
 use serde::Serialize;
 use std::cell::RefCell;
@@ -110,7 +110,8 @@ fn with_open<T: Default>(f: impl FnOnce(&Net, &Walk) -> T) -> T {
     SHOWN.with_borrow(|s| {
         let open = s.open.as_ref();
         let net = open.and_then(|o| pick(&s.guide.nets, o.inner));
-        net.zip(open).map_or_else(T::default, |(n, o)| f(n, &o.walk))
+        net.zip(open)
+            .map_or_else(T::default, |(n, o)| f(n, &o.walk))
     })
 }
 
