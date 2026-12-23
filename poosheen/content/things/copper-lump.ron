@@ -1,1 +1,1 @@
-(name: "Lump of copper", about: "Green outside, sunset inside.", tags: ["raw"], models: [("rock", 1)], item: ())
+(name: "Lump of copper", about: "Green outside, sunset inside.", tags: ["raw"], item: ())

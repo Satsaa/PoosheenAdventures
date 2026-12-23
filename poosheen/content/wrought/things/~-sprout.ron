@@ -1,0 +1,7 @@
+(
+    name: "$Called flower",
+    about: "It grows only where the ground remembers something.",
+    tags: ["flower", "~"],
+    models: [("~-sprout", 1)],
+    habitat: (never: ["wet"]),
+)

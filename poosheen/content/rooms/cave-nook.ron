@@ -9,7 +9,8 @@
     lit: 0.2,
     guard: (0, 0.2, 1),
     puts: [
-        (what: Clutter, at: Strewn, many: 0.06),
+        (what: Clutter, at: Edge, many: 0.12),
         (what: Glow, at: Corners, many: 0.3),
     ],
+    hollow: (roomy: (0.5, 0.7), chambers: (0, 0.5), ways: (3, 3), winds: 0.3),
 )

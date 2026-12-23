@@ -1,0 +1,20 @@
+(
+    name: "$Called ring",
+    about: "They dance in it when nobody looks, and leave something for whoever does not laugh.",
+    often: 0.155,
+    at: [("~-land", $ring), ("ledge", 0.5), ("trees", 1.6), ("dry", 0.3)],
+    only: ["~-land"],
+    lay: [
+        "  mmm  ",
+        " m...m ",
+        "m.....m",
+        "m..o..m",
+        "m.....m",
+        " m...m ",
+        "  m.m  ",
+    ],
+    key: {
+        'm': Any([("~-cap", 1)], 0.9),
+        'o': Prize([("pot", 1)]),
+    },
+)

@@ -1,0 +1,12 @@
+// What a red moon makes of whoever was out in it.
+(
+    names: ["Moonstruck", "Red-eyed"],
+    // Nobody grows like this. An event brings them.
+    fit: (weight: 0),
+    words: ["dire", "night"],
+    leans: [("ears", 0.4), ("legs", 0.35), ("spikes", 0.3), ("bulk", -0.1)],
+    ramps: [("main", ["crow", "midnight"]), ("glare", ["ember"]), ("dark", ["plum"]), ("pale", ["bone"]), ("accent", ["crimson"]), ("iris", ["ember"]), ("horn", ["bone"])],
+    skins: [("iris", (glow: 1.0)), ("glare", (glow: 1.0)), ("accent", (glow: 0.4))],
+    speed: 1.2,
+    threat: 0.2,
+)

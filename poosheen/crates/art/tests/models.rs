@@ -1,8 +1,9 @@
 //! What must hold for every model there is, whatever it looks like.
 
+use content::model::{Join, Part, Shape};
 use content::{Content, Model};
 use core_::geom::Dir8;
-use pa_art::{Baked, Baker, Baking, Bitmap, Cover, Line, bake_model};
+use pa_art::{Baked, Baker, Baking, Bitmap, Cover, Line, Texel, bake_model};
 use std::sync::LazyLock;
 
 static CONTENT: LazyLock<Content> =
@@ -382,4 +383,32 @@ fn signs_are_known_without_their_color() {
             }
         }
     }
+}
+
+/// Every pixel says how much there is behind it, and what is slight says so wherever it hangs.
+#[test]
+fn pixels_know_how_deep_they_are() {
+    for (_, name, model) in CONTENT.models.iter() {
+        let b = Baker::new(model, 32).bake("idle", 0, Dir8::S);
+        let covered = b.texels.iter().filter(|t| t.cover != Cover::None);
+        for t in covered {
+            assert!(t.deep > 0, "{name} has a pixel without end");
+        }
+    }
+    // A drop that hangs in the air above something wide.
+    let mut stone = CONTENT.models[CONTENT.models.find("stalagmite").unwrap()].clone();
+    stone.parts.push(Part {
+        shape: Shape::Ball(0.04),
+        at: [0.0, 0.0, 2.0],
+        join: Join::Hard,
+        ..stone.parts[0].clone()
+    });
+    let b = Baker::new(&stone, 32).bake("idle", 0, Dir8::S);
+    let drop = |t: &&Texel| t.cover != Cover::None && t.height > 56;
+    assert!(b.texels.iter().any(|t| drop(&t)), "there is no drop");
+    for t in b.texels.iter().filter(drop) {
+        assert!(t.deep <= 4, "a drop {} pixels deep", t.deep);
+    }
+    let most = b.texels.iter().map(|t| t.deep).max();
+    assert!(most > Some(8), "the stone is only {most:?} deep");
 }

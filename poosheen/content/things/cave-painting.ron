@@ -1,0 +1,7 @@
+(
+    name: "Old painting",
+    about: "Look away and count them again.",
+    tags: ["cave", "old"],
+    models: [("cave-painting", 1)],
+    stands: Wall,
+)

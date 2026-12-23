@@ -2,6 +2,7 @@
 //! is laid only where every door and what matters stay joined, over bridges if need be.
 
 use crate::gates::run;
+use crate::laws::whole_wall;
 use crate::make::Work;
 use crate::trials::slivers;
 use crate::walls::octagon;
@@ -264,16 +265,11 @@ fn falls(w: &mut Work, n: NodeId) {
     let liquid = w.pool();
     let c = &w.rooms[&n];
     let area = &w.planes[c.plane].area;
-    let deep = i32::from(area.wall_depth(Dir8::S));
-    let cell = |p: Point| area.tile(p).and_then(Tile::whole);
     let wall = |p: Point| {
-        (1..=deep).all(|d| {
-            let q = Point::new(p.x, p.y - d);
-            cell(q).is_some_and(|c| matches!(c.form, Form::Wall { face: Dir8::S, .. }))
-                && !w.planes[c.plane].is_kept(q)
-        })
+        let q = p.step(Dir8::N);
+        whole_wall(area, q) == Some(Dir8::S) && !w.planes[c.plane].is_kept(q)
     };
-    let wet = |p: Point| cell(p).is_some_and(|c| c == liquid);
+    let wet = |p: Point| area.tile(p).and_then(Tile::whole) == Some(liquid);
     // Between two pieces of the same wall, so that it never runs down an edge.
     let springs = |p: &Point| wet(*p) && wall(*p);
     let from: Vec<Point> = c.tiles.iter().copied().filter(springs).collect();
@@ -289,7 +285,6 @@ fn falls(w: &mut Work, n: NodeId) {
     };
     let from: Vec<Point> = from.iter().copied().filter(framed).collect();
     let k = c.plane;
-    // Out of the rock at half its height, so that the edge above runs on.
     for p in from {
         let q = p.step(Dir8::N);
         if let Some(t) = w.planes[k].area.tile_mut(q) {
@@ -519,49 +514,26 @@ fn dais(w: &mut Work, n: NodeId, rng: &mut Rng) -> bool {
         w.planes[k].solid.clone(),
         w.planes[k].kept.clone(),
     );
-    let (floor, wall) = (w.accent, w.wall);
+    let raised = Cell {
+        level: 1,
+        material: w.accent,
+        ..w.ground()
+    };
+    let wall = Cell {
+        material: w.wall,
+        ..w.ground()
+    };
     for j in 0..dh {
         for i in 0..dw {
             let p = Point::new(x + i, y + j);
-            let (l, r, u, d) = (i == 0, i == dw - 1, j == 0, j == dh - 1);
-            let side = |face| Cell {
-                form: Form::Wall { face, row: 0 },
-                level: 0,
-                material: wall,
+            let off = |at: i32, last: i32| i32::from(at == 0) - i32::from(at == last);
+            let up = (off(i, dw - 1), off(j, dh - 1));
+            let tile = match Dir8::ALL.into_iter().find(|d| d.delta() == up) {
+                Some(up) => Tile::rising(up, wall),
+                None => Tile::all(raised),
             };
-            // Corners are cut along the diagonal, where two walls meet.
-            let mut cells = [Cell {
-                form: Form::Floor,
-                level: 1,
-                material: floor,
-            }; 4];
-            if l {
-                cells = [side(Dir8::W); 4];
-            }
-            if r {
-                cells = [side(Dir8::E); 4];
-            }
-            if u {
-                cells = [side(Dir8::N); 4];
-            }
-            if d {
-                cells = [side(Dir8::S); 4];
-            }
-            let (nn, e, s, ww) = (side(Dir8::N), side(Dir8::E), side(Dir8::S), side(Dir8::W));
-            if u && l {
-                cells = [nn, nn, ww, ww];
-            }
-            if u && r {
-                cells = [nn, e, e, nn];
-            }
-            if d && l {
-                cells = [ww, s, s, ww];
-            }
-            if d && r {
-                cells = [e, e, s, s];
-            }
             if let Some(t) = w.planes[k].area.tile_mut(p) {
-                t.cells = cells;
+                *t = tile;
             }
             w.planes[k].keep(p);
         }

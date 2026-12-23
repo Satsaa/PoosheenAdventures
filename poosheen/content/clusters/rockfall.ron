@@ -1,0 +1,13 @@
+(
+    name: "Rockfall",
+    about: "It used to be further up.",
+    only: ["cave"],
+    at: [(at: "mine", weight: 1.8)],
+    weight: 1,
+    by: [(Edge, 3), (Corners, 1)],
+    things: [
+        (what: Things([("rubble", 1)]), many: (1, 2), far: (0, 1)),
+        (what: Things([("rock", 1), ("rubble", 1)]), many: (0, 1), far: (1, 2)),
+        (what: Things([("gravel", 1)]), many: (2, 5), far: (1, 3)),
+    ],
+)

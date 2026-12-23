@@ -256,8 +256,8 @@ fn strew(a: &Around, p: Point, c: Cell, amid: bool, out: &mut Vec<Laid>) {
 
 const fn units(kind: AreaKind) -> u8 {
     match kind {
-        AreaKind::Built => 1,
-        AreaKind::Surface | AreaKind::Cave => 2,
+        AreaKind::Built | AreaKind::Cave => 1,
+        AreaKind::Surface => 2,
     }
 }
 
@@ -613,7 +613,7 @@ fn over(a: &Around, p: Point, t: Tri, right: bool) -> Option<Over> {
                 goes_on(a, q, right, edge, 1),
             ),
             pours: matches!(c.form, Form::Liquid { .. } | Form::Fall { .. }),
-            laid: a.area.kind == AreaKind::Built,
+            laid: a.area.kind != AreaKind::Surface,
         }))
     };
     for (u, edge) in steps.into_iter().flatten() {
@@ -621,11 +621,11 @@ fn over(a: &Around, p: Point, t: Tri, right: bool) -> Option<Over> {
             return x;
         }
     }
-    // Laid walls go down for one tile.
-    let deep = if a.area.kind == AreaKind::Built {
-        1
-    } else {
+    // Indoors walls go down for one tile.
+    let deep = if a.area.kind == AreaKind::Surface {
         REACH
+    } else {
+        1
     };
     for down in 1..=deep {
         let q = Point::new(p.x, p.y - down);

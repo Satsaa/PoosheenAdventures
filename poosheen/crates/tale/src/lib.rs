@@ -19,6 +19,7 @@ mod say;
 pub mod sketch;
 mod voices;
 mod wet;
+mod wild;
 
 pub use bind::{Bound, Claim, Frame};
 pub use calendar::{Awaited, Calendar, Happening, Scope, Story, Time, day, hour};

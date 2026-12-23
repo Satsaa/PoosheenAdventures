@@ -1,0 +1,558 @@
+//! What a file of the content says, in plain words. It goes by the fields alone: those that are listed here get a
+//! better word than their own name, and any other shows under the name it has.
+
+use super::Value;
+use crate::about::capital;
+use content::pages::{Node, Points};
+
+/// How the value of a field is told.
+#[derive(Clone, Copy)]
+enum How {
+    Plain,
+    /// Of no use to a reader, or told elsewhere on the page.
+    Hidden,
+    /// So many of these.
+    Unit(&'static str),
+    /// 0 to 1, in words from none to all.
+    Scale([&'static str; 4]),
+    /// A chance of 0 to 1.
+    Percent,
+    /// Hours of the day.
+    Clock,
+    /// Fields that lean to one side or the other of a middle: the field, less and more.
+    Leans(f32, &'static [(&'static str, &'static str, &'static str)]),
+}
+
+const LITTLE: [&str; 4] = ["none", "a little", "some", "much"];
+
+/// By the names of the field and those it lies in, the most exact first.
+const FIELDS: &[(&str, &str, How)] = &[
+    (
+        "habitat.warm",
+        "Warmth",
+        How::Scale(["cold", "cool", "mild", "hot"]),
+    ),
+    (
+        "habitat.wet",
+        "Wetness",
+        How::Scale(["dry", "rather dry", "damp", "wet"]),
+    ),
+    ("habitat.on", "Grows on", How::Plain),
+    ("habitat.never", "Never on", How::Plain),
+    ("light.color", "Light", How::Plain),
+    ("light.reach", "Light reaches", How::Unit("tiles")),
+    ("light.height", "", How::Hidden),
+    ("light.power", "", How::Hidden),
+    ("light.flicker", "", How::Hidden),
+    ("item.grants", "Teaches", How::Plain),
+    ("item.worn", "Worn on", How::Plain),
+    ("item.uses", "When used", How::Plain),
+    ("gate.needs", "Needs", How::Plain),
+    ("gate.stays", "Stays open", How::Plain),
+    ("mechanism.on", "Set by", How::Plain),
+    ("mechanism.does", "Does", How::Plain),
+    ("mechanism.holds", "Then", How::Plain),
+    ("mechanism.ordered", "In the right order", How::Plain),
+    ("mechanism.likely", "", How::Hidden),
+    ("actor.hours", "About by", How::Plain),
+    ("actor.role", "", How::Hidden),
+    ("ground.layers", "Ground", How::Plain),
+    ("wall.layers", "Cliffs", How::Plain),
+    ("liquid.speed", "Flows", How::Unit("tiles a second")),
+    ("liquid.swimmable", "One can swim", How::Plain),
+    ("liquid.darkens", "", How::Hidden),
+    (
+        "likes",
+        "Likes it",
+        How::Leans(
+            0.0,
+            &[
+                ("warm", "cold", "warm"),
+                ("wet", "dry", "wet"),
+                ("high", "low", "high up"),
+                ("rough", "level", "rugged"),
+                ("shore", "inland", "by the shore"),
+            ],
+        ),
+    ),
+    (
+        "shapes",
+        "The land",
+        How::Leans(
+            1.0,
+            &[
+                ("hilliness", "gentle", "hilly"),
+                ("water", "few lakes", "many lakes"),
+                ("rivers", "few rivers", "many rivers"),
+                ("depth", "shallow water", "deep water"),
+                ("size", "small", "wide"),
+                ("winding", "straight rivers", "winding rivers"),
+            ],
+        ),
+    ),
+    ("biomes.tint", "", How::Hidden),
+    ("biomes.air", "In the air", How::Plain),
+    ("materials.passes", "Runs over into", How::Plain),
+    ("materials.bares", "Worn down to", How::Plain),
+    ("materials.treads", "Trodden to", How::Plain),
+    ("things.litter", "Drops around it", How::Plain),
+    ("things.strays", "", How::Hidden),
+    ("growths.gaps", "", How::Hidden),
+    // How bits fly and blows land is seen better than read.
+    ("particles.starts", "Begins", How::Unit("tiles up")),
+    ("particles.spread", "Within", How::Unit("tiles")),
+    ("particles.moves", "", How::Hidden),
+    ("particles.varies", "", How::Hidden),
+    ("particles.gathers", "", How::Hidden),
+    ("particles.strays", "", How::Hidden),
+    ("particles.turns", "", How::Hidden),
+    ("particles.tones", "", How::Hidden),
+    ("particles.brought", "", How::Hidden),
+    // How a body is built and moves.
+    ("sketch", "", How::Hidden),
+    ("adds", "", How::Hidden),
+    ("tracks", "", How::Hidden),
+    ("shot", "", How::Hidden),
+    ("shut", "", How::Hidden),
+    ("models.bones", "", How::Hidden),
+    ("models.parts", "", How::Hidden),
+    ("models.clips", "", How::Hidden),
+    ("models.grip", "", How::Hidden),
+    ("models.signs", "", How::Hidden),
+    ("models.marks", "", How::Hidden),
+    ("models.states", "", How::Hidden),
+    ("models.front", "", How::Hidden),
+    ("models.views", "", How::Hidden),
+    ("acts.seconds", "", How::Hidden),
+    ("acts.frames", "", How::Hidden),
+    ("gaits.seconds", "", How::Hidden),
+    ("gaits.frames", "", How::Hidden),
+    ("gaits.pace", "", How::Hidden),
+    ("gaits.stride", "", How::Hidden),
+    ("gaits.stands", "", How::Hidden),
+    ("gaits.lift", "", How::Hidden),
+    ("settlements.streets.order", "", How::Hidden),
+    ("settlements.streets.close", "", How::Hidden),
+    ("attacks.frames", "", How::Hidden),
+    ("attacks.seconds", "Takes", How::Unit("seconds")),
+    ("attacks.hurts", "Hurts", How::Unit("quarters of a heart")),
+    ("attacks.rests", "Then rests", How::Unit("seconds")),
+    ("shells.plinth", "Foot of the walls", How::Plain),
+    ("shells.sign", "", How::Hidden),
+    ("frame.braces", "", How::Hidden),
+    ("frame.ground_too", "", How::Hidden),
+    ("frame.material", "Frame", How::Plain),
+    ("roof.forms", "Roof shape", How::Plain),
+    ("roof.materials", "Roof", How::Plain),
+    ("roof.pitch", "", How::Hidden),
+    ("roof.overhang", "", How::Hidden),
+    ("windows.size", "", How::Hidden),
+    ("windows.bars", "", How::Hidden),
+    ("windows.share", "", How::Hidden),
+    ("windows.leaf", "", How::Hidden),
+    ("windows.head", "Windows", How::Plain),
+    ("windows.lit", "", How::Hidden),
+    ("windows.glass", "", How::Hidden),
+    ("windows.shutters", "Shutters", How::Plain),
+    ("windows.boxes", "Flower boxes", How::Plain),
+    ("door.head", "Door", How::Plain),
+    ("door.ramp", "", How::Hidden),
+    ("door.knob", "", How::Hidden),
+    ("scenes.lay", "", How::Hidden),
+    ("scenes.often", "", How::Hidden),
+    ("scenes.key", "Made of", How::Plain),
+    ("twists.then", "", How::Hidden),
+    ("twists.level", "", How::Hidden),
+    ("breeds.fit", "", How::Hidden),
+    ("breeds.leans", "", How::Hidden),
+    ("lives", "Lives in", How::Plain),
+    ("drops", "Drops", How::Plain),
+    ("solid", "In the way", How::Plain),
+    ("low", "Knee-high", How::Plain),
+    ("holds", "Holds something", How::Plain),
+    ("span", "Built as", How::Plain),
+    ("size", "Size", How::Plain),
+    ("aim", "Reaches", How::Unit("tiles")),
+    ("throws", "Throws", How::Unit("tiles")),
+    ("body", "Weighs", How::Plain),
+    ("moves", "Moves", How::Plain),
+    ("ramp", "Colors", How::Plain),
+    ("cliff", "Cliffs", How::Plain),
+    ("bank", "Bank", How::Unit("tiles")),
+    ("shine", "Shine", How::Scale(LITTLE)),
+    ("glow", "Glow", How::Scale(LITTLE)),
+    ("glows", "Glow", How::Scale(LITTLE)),
+    ("puddles", "Puddles", How::Scale(LITTLE)),
+    ("wets", "Wets the ground", How::Scale(LITTLE)),
+    ("whitens", "Snow", How::Scale(LITTLE)),
+    ("words", "Names begin with", How::Plain),
+    ("life", "Lasts", How::Unit("seconds")),
+    ("from", "Comes from", How::Plain),
+    ("chance", "Chance a day", How::Percent),
+    ("starts", "Begins", How::Clock),
+    ("lasts", "Lasts", How::Unit("hours")),
+    ("hours", "Hours", How::Clock),
+    ("calls", "Brings about", How::Plain),
+    ("brings", "Brings", How::Plain),
+    ("storey", "Floors", How::Unit("tiles high")),
+    ("wears", "Wears", How::Plain),
+    ("sells", "Sells", How::Plain),
+    ("wants", "Wants", How::Plain),
+    ("works", "Works at", How::Plain),
+    ("round", "The day", How::Plain),
+    // Told by the page itself, or only of use to the program.
+    ("name", "", How::Hidden),
+    ("names", "", How::Hidden),
+    ("about", "", How::Hidden),
+    ("models", "", How::Hidden),
+    ("weight", "", How::Hidden),
+    ("covers", "", How::Hidden),
+    ("ragged", "", How::Hidden),
+    ("fades", "", How::Hidden),
+    ("rank", "", How::Hidden),
+    ("many", "", How::Hidden),
+];
+
+/// Better words for choices.
+const CHOICES: &[(&str, &str)] = &[
+    ("Some", ""),
+    ("Can", ""),
+    ("Spend", ""),
+    ("All", ""),
+    ("Any", "any of"),
+    ("Refills", "used up, and found again and again"),
+    ("Once", "used up for good"),
+    ("Across", "across a gap"),
+    ("Up", "up a wall"),
+    ("Wall", "in a wall"),
+    ("Liquid", "on water"),
+    ("While", "falls back at once"),
+    ("For", "falls back after seconds:"),
+    ("Flips", "back and forth"),
+    ("Stays", "stays so"),
+    ("Weight", "weight"),
+    ("Shot", "a hit from afar"),
+    ("Lit", "a beam of light"),
+    ("Cleared", "beating all foes"),
+    ("Sky", "under the open sky"),
+    ("Under", "below the ground"),
+    ("Things", ""),
+    ("Mark", ""),
+];
+
+/// Names as files and programs write them, for people: `key-block`, `HeavyBody`.
+pub fn plain(name: &str) -> String {
+    let mut out = String::new();
+    let mut before = ' ';
+    for c in name.chars() {
+        match c {
+            '-' | '_' => out.push(' '),
+            c if c.is_uppercase() && before.is_lowercase() => {
+                out.push(' ');
+                out.extend(c.to_lowercase());
+            }
+            c => out.push(c),
+        }
+        before = c;
+    }
+    out
+}
+
+fn number(v: f32) -> String {
+    let v = (v * 100.0).round() / 100.0;
+    format!("{v}")
+}
+
+/// Something somebody says rather than a word for something.
+fn prose(s: &str) -> bool {
+    s.contains(' ') && (s.ends_with(['.', '!', '?', '…', '\'', ')']) || s.len() > 40)
+}
+
+fn numeric(n: &Node) -> Option<f32> {
+    match n {
+        Node::Word(w) if !w.starts_with("0x") => w.replace('_', "").parse().ok(),
+        _ => None,
+    }
+}
+
+/// What the field of a file says, and what is said by people in it.
+#[derive(Default)]
+pub struct Told {
+    pub rows: Vec<(String, Vec<Value>)>,
+    pub says: Vec<String>,
+}
+
+/// Knows where words lead to: the entry of a name in a folder, and whether a word is a tag somebody carries.
+pub trait Leads {
+    fn entry(&self, folder: &str, name: &str) -> Option<(String, String)>;
+    fn tag(&self, word: &str) -> bool;
+}
+
+/// Tells a file of a folder.
+pub fn tell(node: &Node, folder: &str, leads: &dyn Leads) -> Told {
+    let mut out = Told::default();
+    rows(node, &mut vec![folder], leads, &mut out);
+    out
+}
+
+fn known(path: &[&str]) -> Option<&'static (&'static str, &'static str, How)> {
+    let full = path.join(".");
+    FIELDS
+        .iter()
+        .find(|(f, ..)| full == *f || full.strip_suffix(f).is_some_and(|p| p.ends_with('.')))
+}
+
+/// What a field is called that has no better word: with the one it lies in, as "size" alone could be that of anything.
+fn own_label(path: &[&str]) -> String {
+    let inner = path.get(1..).unwrap_or_default();
+    let last = &inner[inner.len().saturating_sub(2)..];
+    let words: Vec<String> = last.iter().map(|w| plain(w).to_lowercase()).collect();
+    capital(&words.join(" "))
+}
+
+fn rows<'a>(node: &'a Node, path: &mut Vec<&'a str>, leads: &dyn Leads, out: &mut Told) {
+    let Node::Fields(fields) = node else { return };
+    for (name, value) in fields {
+        path.push(name);
+        let (label, how) =
+            known(path).map_or_else(|| (own_label(path), How::Plain), |k| (k.1.to_owned(), k.2));
+        let inner = match value {
+            Node::Named(some, n) if some == "Some" => n,
+            n => n,
+        };
+        match (inner, how) {
+            (_, How::Hidden) => {}
+            (Node::Fields(own), How::Leans(middle, sides)) => {
+                let leans = sides.iter().filter_map(|(f, less, more)| {
+                    let v = own.iter().find(|o| o.0 == *f).and_then(|o| numeric(&o.1))?;
+                    let by = v - middle;
+                    (by.abs() >= 0.15).then(|| vec![word(if by < 0.0 { less } else { more })])
+                });
+                add(out, label, leans.collect());
+            }
+            (Node::Fields(_), _) => rows(inner, path, leads, out),
+            (Node::List(all), _)
+                if !all.is_empty() && all.iter().all(|n| n.text().is_some_and(prose)) =>
+            {
+                let said = all.iter().filter_map(Node::text);
+                out.says
+                    .extend(said.filter(|s| !s.contains('{')).map(str::to_owned));
+            }
+            (n, how) => add(out, label, value_of(n, how, leads)),
+        }
+        path.pop();
+    }
+}
+
+fn add(out: &mut Told, label: String, values: Vec<Value>) {
+    if values.is_empty() {
+        return;
+    }
+    match out.rows.iter_mut().find(|r| r.0 == label) {
+        Some(row) => row.1.extend(values),
+        None => out.rows.push((label, values)),
+    }
+}
+
+fn word(s: &str) -> (String, String) {
+    (s.to_owned(), String::new())
+}
+
+fn value_of(n: &Node, how: How, leads: &dyn Leads) -> Vec<Value> {
+    let numbers: Option<Vec<f32>> = match n {
+        Node::Row(all) => all.iter().map(numeric).collect(),
+        n => numeric(n).map(|v| vec![v]),
+    };
+    let Some(numbers) = numbers.filter(|n| !n.is_empty()) else {
+        return items(n, leads);
+    };
+    let join = |tell: &dyn Fn(f32) -> String| {
+        let mut all: Vec<String> = numbers.iter().map(|v| tell(*v)).collect();
+        all.dedup();
+        all.join(if all.len() == 2 { " to " } else { ", " })
+    };
+    let text = match how {
+        How::Unit(u) => format!("{} {u}", join(&number)),
+        How::Percent => join(&|v| format!("{}%", number(v * 100.0))),
+        How::Scale(words) => join(&|v| words[((v * 3.99) as usize).min(3)].to_owned()),
+        How::Clock => join(&|v| {
+            let minutes = (v.rem_euclid(24.0) * 60.0).round() as u32;
+            format!("{:02}:{:02}", minutes / 60, minutes % 60)
+        }),
+        _ if numbers.len() == 2 && matches!(n, Node::Row(_)) => {
+            format!("{} × {}", number(numbers[0]), number(numbers[1]))
+        }
+        _ => numbers
+            .iter()
+            .map(|v| number(*v))
+            .collect::<Vec<_>>()
+            .join(", "),
+    };
+    vec![vec![word(&text)]]
+}
+
+/// More than so many of what leads nowhere are only counted.
+const MOST: usize = 14;
+
+/// The values something is made of, each a few words that belong together.
+fn items(n: &Node, leads: &dyn Leads) -> Vec<Value> {
+    match n {
+        Node::List(all) | Node::Row(all) => {
+            let mut all: Vec<&Node> = all.iter().collect();
+            // What stands beside a name is mostly how much of it there is.
+            let share = |n: &Node| match n {
+                Node::Row(r) => r.last().and_then(numeric),
+                _ => None,
+            };
+            if all.iter().all(|n| share(n).is_some()) {
+                all.sort_by(|a, b| share(b).unwrap_or(0.0).total_cmp(&share(a).unwrap_or(0.0)));
+            }
+            let mut out: Vec<Value> = Vec::new();
+            for v in all.into_iter().filter_map(|n| one(n, leads)) {
+                if !out.contains(&v) {
+                    out.push(v);
+                }
+            }
+            if out.len() > MOST && out.iter().all(|v| v.iter().all(|b| b.1.is_empty())) {
+                return vec![vec![word(&out.len().to_string())]];
+            }
+            out
+        }
+        Node::Named(name, inner) if CHOICES.iter().any(|c| c.0 == name && c.1.is_empty()) => {
+            match &**inner {
+                Node::Fields(_) => one(inner, leads).into_iter().collect(),
+                inner => items(inner, leads),
+            }
+        }
+        n => one(n, leads).into_iter().collect(),
+    }
+}
+
+fn choice(name: &str) -> String {
+    let known = CHOICES.iter().find(|c| c.0 == name);
+    known.map_or_else(|| plain(name).to_lowercase(), |c| c.1.to_owned())
+}
+
+/// The few words that stand for a value in a line of others.
+fn one(n: &Node, leads: &dyn Leads) -> Option<Value> {
+    match n {
+        Node::Word(w) => {
+            if let Some(hex) = w.strip_prefix("0x") {
+                return Some(vec![(String::new(), format!("0x{hex:0>6}"))]);
+            }
+            Some(vec![match w.as_str() {
+                "true" => word("yes"),
+                "false" => word("no"),
+                w if w.starts_with(|c: char| c.is_ascii_digit() || c == '-') => word(w),
+                "None" => return None,
+                w => word(&choice(w)),
+            }])
+        }
+        Node::Text(t, points) => Some(vec![match points {
+            Some(Points::At(folder)) => {
+                let (id, name) = leads.entry(folder, t)?;
+                (name, id)
+            }
+            Some(Points::Wants | Points::Carries) => (plain(t), format!("#{t}")),
+            None if leads.tag(t) => (plain(t), format!("#{t}")),
+            None if t.contains(' ') => word(t),
+            None => word(&plain(t)),
+        }]),
+        Node::List(_) => {
+            let all: Vec<_> = items(n, leads).into_iter().flatten().collect();
+            (!all.is_empty()).then_some(all)
+        }
+        // The first of them says what it is, the rest how.
+        Node::Row(all) if all.iter().any(|n| numeric(n).is_some()) => {
+            let said = all.iter().filter(|n| numeric(n).is_none());
+            said.into_iter().find_map(|n| one(n, leads))
+        }
+        Node::Row(all) => {
+            let mut all: Value = all.iter().filter_map(|n| one(n, leads)).flatten().collect();
+            all.truncate(4);
+            (!all.is_empty()).then_some(all)
+        }
+        Node::Fields(all) => {
+            const SAYS: [&str; 7] = ["name", "names", "what", "does", "event", "word", "seen"];
+            let own = SAYS.iter().find_map(|s| n.field(s));
+            own.into_iter()
+                .chain(all.iter().map(|f| &f.1).filter(|n| numeric(n).is_none()))
+                .find_map(|n| one(n, leads))
+                .map(|mut v| {
+                    v.truncate(3);
+                    v
+                })
+        }
+        Node::Pairs(all) => {
+            let all: Vec<_> = all
+                .iter()
+                .filter_map(|(_, v)| one(v, leads))
+                .flatten()
+                .collect();
+            (!all.is_empty()).then_some(all)
+        }
+        Node::Named(name, inner) => {
+            let mut out = vec![word(&choice(name))];
+            out.retain(|w| !w.0.is_empty());
+            if let Some(n) = numeric(inner) {
+                out.push(word(&number(n)));
+            } else {
+                out.extend(one(inner, leads).unwrap_or_default());
+            }
+            (!out.is_empty()).then_some(out)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Nowhere;
+    impl Leads for Nowhere {
+        fn entry(&self, folder: &str, name: &str) -> Option<(String, String)> {
+            Some((format!("{folder}/{name}"), name.to_owned()))
+        }
+        fn tag(&self, word: &str) -> bool {
+            word == "wet"
+        }
+    }
+
+    fn told(text: &str) -> Told {
+        tell(&Node::read(text, &[]).unwrap(), "things", &Nowhere)
+    }
+
+    fn row(t: &Told, label: &str) -> String {
+        let row = t.rows.iter().find(|r| r.0 == label);
+        let words = |v: &Value| v.iter().map(|b| b.0.clone()).collect::<Vec<_>>().join(" ");
+        row.map_or_else(String::new, |r| {
+            r.1.iter().map(words).collect::<Vec<_>>().join(", ")
+        })
+    }
+
+    #[test]
+    fn a_field_nobody_has_heard_of_shows_under_its_own_name() {
+        let t = told("(name: \"X\", bounce_height: 2.5, moodSwings: [Some(\"wet\"), Often])");
+        assert_eq!(row(&t, "Bounce height"), "2.5");
+        assert_eq!(row(&t, "Mood swings"), "wet, often");
+        assert_eq!(t.rows[1].1[0][0].1, "#wet");
+    }
+
+    #[test]
+    fn numbers_have_their_units() {
+        let t = told(
+            "(light: (color: 0xffc070, reach: 5), starts: (20, 20.5), habitat: (warm: (0, 1)), likes: (warm: 0.5, wet: -0.7))",
+        );
+        assert_eq!(row(&t, "Light reaches"), "5 tiles");
+        assert_eq!(row(&t, "Begins"), "20:00 to 20:30");
+        assert_eq!(row(&t, "Warmth"), "cold to hot");
+        assert_eq!(row(&t, "Likes it"), "warm, dry");
+        assert_eq!(t.rows[0].1[0][0].1, "0xffc070");
+    }
+
+    #[test]
+    fn what_people_say_is_kept_apart() {
+        let t = told("(says: [\"Go home.\", \"Now, {who}!\"])");
+        assert_eq!((t.says.len(), t.rows.len()), (1, 0));
+    }
+}

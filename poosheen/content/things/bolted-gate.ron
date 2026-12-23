@@ -3,5 +3,6 @@
     about: "Its bolt is on the far side. Once drawn it stays so.",
     tags: ["one-way", "wood"],
     models: [("bolted-gate", 1)],
+    aside: Some("bolted-gate-aside"),
     solid: true,
 )

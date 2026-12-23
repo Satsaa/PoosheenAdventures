@@ -621,7 +621,15 @@ impl<'c> Plan<'c> {
                         .get(&pair)
                         .is_some_and(|g| g.iter().filter(|g| fits(c.over, g)).all(|g| g.len > 6))
         };
-        if c.only.iter().all(|w| has(w)) {
+        // Its own magic is asked for where it would stand, not at the heart of the country.
+        let f = &self.fields[self.zones[from as usize].field];
+        let there = |g: &Gap| fits(c.over, g) && f.enchanted(self.content, &c.only, g.a);
+        let land = |w: &str| content::magic::of_land(self.content, w).is_some();
+        let lands = c.only.iter().any(|w| land(w));
+        if lands && !self.gaps.get(&pair).is_some_and(|g| g.iter().any(there)) {
+            return 0.0;
+        }
+        if c.only.iter().all(|w| land(w) || has(w)) {
             weigh(&c.at, has)
         } else {
             0.0
@@ -951,10 +959,16 @@ impl<'c> Plan<'c> {
 
     /// Something stands before a door that only this ability gets out of the way.
     pub fn bar_door(&mut self, s: &mut Site, a: Can, rng: &mut Rng) {
+        let words = self.fields[s.field].words(self.content, s.front);
         let gates: Vec<_> = self
             .gates()
             .into_iter()
             .filter(|(t, _)| asks(self.content, &[], Some(*t)) == [a])
+            // What lives somewhere bars no doors elsewhere.
+            .filter(|(t, _)| {
+                let lives = &self.content.things[*t].lives;
+                lives.is_empty() || lives.iter().any(|l| words.contains(&l.at.0))
+            })
             .collect();
         if s.hole.is_some() {
             return;

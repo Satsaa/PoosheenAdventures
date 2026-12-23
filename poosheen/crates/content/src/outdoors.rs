@@ -175,6 +175,8 @@ pub enum Near {
     Way,
     /// Around a house that still stands, twelve tiles far.
     Home,
+    /// Where this magic lies on the ground: as much as there is of it, and nothing without.
+    Magic(Ref<crate::Magic>),
 }
 
 /// Some things that belong together and tell something.
@@ -206,7 +208,22 @@ pub struct Scene {
     pub ground: Option<Ref<Material>>,
     #[serde(default)]
     pub ruins: Vec<Ruin>,
+    /// A line of these runs from its middle to another scene that has the same, or to the way that passes it.
+    #[serde(default)]
+    pub line: Option<Line>,
 }
+
+/// Something laid in a line through the country, so that one place leads to the next.
+#[derive(Deserialize, Debug, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub struct Line {
+    pub of: Ref<Thing>,
+    /// One in so many tiles.
+    pub every: u8,
+    /// Tiles it goes at most.
+    pub far: u8,
+}
+
 impl Kind for Scene {
     const FOLDER: &'static str = "scenes";
     fn problems(&self, out: &mut Vec<String>) {

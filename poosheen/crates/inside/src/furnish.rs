@@ -1,5 +1,6 @@
 //! What stands in a room: what its purpose asks for, where people or time would have put it, and light.
 
+use crate::cluster;
 use crate::ground::paint;
 use crate::make::{NOBODY, Work};
 use crate::scheme::lives;
@@ -11,6 +12,8 @@ pub fn furnish_all(w: &mut Work) {
     let nodes: Vec<NodeId> = w.cast.order.iter().map(|o| o.0).collect();
     let household = household(w);
     let mut pieces = Vec::new();
+    // Clusters that come once in a place and have.
+    let mut told = Vec::new();
     for n in nodes {
         let mut rng = w.rng.fork("furnish").nth(u64::from(n.0));
         let purpose = &w.content.rooms[w.rooms[&n].purpose];
@@ -26,7 +29,8 @@ pub fn furnish_all(w: &mut Work) {
                 place(w, n, put, &mut rng);
             }
         }
-        for put in &purpose.puts {
+        let whole = w.place.puts.iter().chain(&w.theme.puts);
+        for put in purpose.puts.iter().chain(whole) {
             place(w, n, put, &mut rng);
         }
         if let Some(h) = household.filter(|h| h.mess > 0.0) {
@@ -44,6 +48,7 @@ pub fn furnish_all(w: &mut Work) {
             };
             place(w, n, &dropped, &mut rng);
         }
+        cluster::strew(w, n, &mut told);
         if !w.rooms[&n].dark {
             // Where everything on the floor is part of a puzzle, light hangs on the wall.
             if riddle {
@@ -82,7 +87,7 @@ fn household<'c>(w: &Work<'c>) -> Option<&'c Household> {
 }
 
 /// Where things of a sort go, as groups that are filled together: with symmetry a tile and its mirror image.
-fn spots(w: &Work, n: NodeId, spot: Spot) -> Vec<Vec<Point>> {
+pub fn spots(w: &Work, n: NodeId, spot: Spot) -> Vec<Vec<Point>> {
     let c = &w.rooms[&n];
     let plane = &w.planes[c.plane];
     let has = |p: Point| c.has(p);
@@ -170,6 +175,19 @@ fn spots(w: &Work, n: NodeId, spot: Spot) -> Vec<Vec<Point>> {
             .flat_map(|(p, d)| [p.step(d.turn(2)), p.step(d.turn(-2))])
             .collect(),
         Spot::Strewn => c.tiles.clone(),
+        Spot::Edge => {
+            let by = |p: &Point| Dir8::ALL.into_iter().any(|d| !has(p.step(d)));
+            c.tiles.iter().copied().filter(by).collect()
+        }
+        Spot::Open => {
+            let clear = |p: &Point| {
+                let near = |x| (-2..=2).map(move |y| (x, y));
+                let all = (-2..=2).flat_map(near);
+                all.into_iter()
+                    .all(|(x, y)| has(Point::new(p.x + x, p.y + y)))
+            };
+            c.tiles.iter().copied().filter(clear).collect()
+        }
         Spot::Shore | Spot::Afloat => {
             let gap = |p: Point| {
                 let t = plane.area.tile(p).and_then(Tile::whole);
@@ -252,7 +270,7 @@ fn place(w: &mut Work, n: NodeId, put: &Put, rng: &mut Rng) {
         }
         if matches!(
             put.at,
-            Spot::Strewn | Spot::North | Spot::Shore | Spot::Sides
+            Spot::Strewn | Spot::Open | Spot::North | Spot::Shore | Spot::Sides | Spot::Edge
         ) && put.least == 0
         {
             same = pick(w, &put.what, rng);
@@ -321,7 +339,7 @@ pub fn all_passable(w: &mut Work, n: NodeId, shut: &[Point]) -> bool {
 }
 
 /// Puts one thing down if there is room and nobody's way is shut by it.
-fn stand(w: &mut Work, n: NodeId, t: Ref<Thing>, p: Point, seed: u64) -> bool {
+pub fn stand(w: &mut Work, n: NodeId, t: Ref<Thing>, p: Point, seed: u64) -> bool {
     if !fits(w, n, t, p) {
         return false;
     }

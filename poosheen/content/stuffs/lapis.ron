@@ -1,0 +1,1 @@
+(plays: ["carving"], fit: (suits: [("fine", 2), ("sea", 3)]), skin: (ramp: "navy", shine: 0.7, polish: 0.4, grain: Rock(0.14)))

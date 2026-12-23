@@ -18,4 +18,5 @@
     stairs: "stairs",
     dim: (0.74, 0.84),
     words: ["Round", "Snug", "Buttered", "Humming"],
+    moods: [("home", 1)],
 )

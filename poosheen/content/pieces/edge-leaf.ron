@@ -1,0 +1,4 @@
+(slot: "edge", fit: (weight: 0.8, never: ["saber", "cutlass", "rapier"]), sketch: (parts: [
+    (skin: "metal", shape: Limb(to: (0, 0, "long * 0.5"), from_r: "wide * 0.55", to_r: "wide * 1.15"), at: (0, 0, 0.02)),
+    (skin: "metal", shape: Limb(to: (0, 0, "long * 0.44"), from_r: "wide * 1.15", to_r: 0.006), at: (0, 0, "long * 0.54"), join: Soft(0.03)),
+], marks: [(skin: "magic", shape: Egg(("wide * 0.4", 0.3, "wide * 0.9")), at: (0, 0, "long * 0.5"), when: "magic")]))

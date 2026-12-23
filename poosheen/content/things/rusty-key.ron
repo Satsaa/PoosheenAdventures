@@ -1,0 +1,1 @@
+(name: "Rusty key", about: "Its door is long gone. It keeps looking.", tags: ["keepsake", "curio"], item: (make: (looks: 4)))

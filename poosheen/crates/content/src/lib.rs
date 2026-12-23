@@ -6,29 +6,43 @@
 //!
 //! A new *kind* of entry is a struct with [`Kind`] and one line in [`kinds!`].
 
+mod cluster;
+mod craft;
 pub mod creature;
 mod defs;
 pub mod formula;
+pub mod habit;
 mod inside;
+pub mod item;
 pub mod kin;
+pub mod magic;
 pub mod model;
 pub mod mood;
 mod outdoors;
+pub mod pages;
+pub mod script;
 pub mod settle;
 pub mod tale;
+mod words;
+mod wrought;
 
+pub use cluster::*;
+pub use craft::reach;
 pub use defs::*;
 pub use inside::*;
+pub use item::{Craft, Make, Piece, Stuff, Trait};
+pub use magic::{Aura, Magic};
 pub use model::Model;
 pub use mood::{Mood, Particle};
 pub use outdoors::*;
+pub use words::Words;
 
 use serde::{Deserialize, Deserializer, de::DeserializeOwned, de::Error as _};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::marker::PhantomData;
-use std::ops::Index;
+use std::ops::{Index, IndexMut};
 use std::path::Path;
 
 include!(concat!(env!("OUT_DIR"), "/files.rs"));
@@ -106,6 +120,20 @@ struct Reading {
     offered: BTreeSet<String>,
     wanted: BTreeMap<String, String>,
     file: String,
+    /// What the files point at, in the order it is read, if anybody wants to know.
+    trace: Option<Vec<pages::Link>>,
+}
+
+impl Reading {
+    fn note(&mut self, points: pages::Points, word: &str) {
+        if let Some(t) = &mut self.trace {
+            t.push(pages::Link {
+                file: self.file.clone(),
+                points,
+                word: word.to_owned(),
+            });
+        }
+    }
 }
 
 thread_local! {
@@ -115,7 +143,8 @@ thread_local! {
 impl<'de, T: Kind> Deserialize<'de> for Ref<T> {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let name = String::deserialize(d)?;
-        READING.with_borrow(|r| {
+        READING.with_borrow_mut(|r| {
+            r.note(pages::Points::At(T::FOLDER), &name);
             let names = r.names.get(T::FOLDER).map_or(&[][..], Vec::as_slice);
             names
                 .binary_search(&name)
@@ -141,7 +170,10 @@ pub struct Wanted(pub String);
 impl<'de> Deserialize<'de> for Tag {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let word = String::deserialize(d)?;
-        READING.with_borrow_mut(|r| r.offered.insert(word.clone()));
+        READING.with_borrow_mut(|r| {
+            r.note(pages::Points::Carries, &word);
+            r.offered.insert(word.clone())
+        });
         Ok(Self(word))
     }
 }
@@ -150,6 +182,7 @@ impl<'de> Deserialize<'de> for Wanted {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let word = String::deserialize(d)?;
         READING.with_borrow_mut(|r| {
+            r.note(pages::Points::Wants, &word);
             let file = r.file.clone();
             r.wanted.entry(word.clone()).or_insert(file);
         });
@@ -237,6 +270,14 @@ impl<T> Set<T> {
         &self.names[r.index as usize]
     }
 
+    /// Adds what was made from the files rather than read. Its name comes after all there are.
+    fn push(&mut self, name: String, entry: T) -> Ref<T> {
+        debug_assert!(self.names.last().is_none_or(|n| *n < name));
+        self.names.push(name);
+        self.entries.push(entry);
+        Ref::new(self.names.len() as u16 - 1)
+    }
+
     pub const fn len(&self) -> usize {
         self.entries.len()
     }
@@ -250,6 +291,12 @@ impl<T> Index<Ref<T>> for Set<T> {
     type Output = T;
     fn index(&self, r: Ref<T>) -> &T {
         &self.entries[r.index as usize]
+    }
+}
+
+impl<T> IndexMut<Ref<T>> for Set<T> {
+    fn index_mut(&mut self, r: Ref<T>) -> &mut T {
+        &mut self.entries[r.index as usize]
     }
 }
 
@@ -278,9 +325,12 @@ fn line(text: &str, problem: &str) -> String {
     })
 }
 
+fn options() -> ron::Options {
+    ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME)
+}
+
 fn read<T: Kind>(files: &[(String, String)], problems: &mut Vec<String>) -> Set<T> {
-    let options =
-        ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+    let options = options();
     let mut found: Vec<(&str, &str, &str)> = files
         .iter()
         .filter(|(p, _)| p.split('/').next() == Some(T::FOLDER))
@@ -323,7 +373,21 @@ macro_rules! kinds {
         impl Content {
             /// From paths under the content folder and their text.
             pub fn from_files(files: &[(String, String)]) -> Result<Self, Vec<String>> {
-                let mut reading = Reading::default();
+                Self::reading(files, false).map(|r| r.0)
+            }
+
+            /// The same, with what every file points at.
+            ///
+            /// # Errors
+            /// Every problem found, each with its file.
+            pub fn traced(files: &[(String, String)]) -> Result<(Self, Vec<pages::Link>), Vec<String>> {
+                Self::reading(files, true)
+            }
+
+            fn reading(files: &[(String, String)], trace: bool) -> Result<(Self, Vec<pages::Link>), Vec<String>> {
+                let (files, patterns) = wrought::work(files, &options())?;
+                let files = &files[..];
+                let mut reading = Reading { trace: trace.then(Vec::new), ..Reading::default() };
                 let folders = [$(<$kind as Kind>::FOLDER),*];
                 let mut problems = Vec::new();
                 for (path, _) in files {
@@ -335,7 +399,7 @@ macro_rules! kinds {
                 }
                 reading.names.values_mut().for_each(|n| n.sort_unstable());
                 READING.set(reading);
-                let content = Self { $($field: read::<$kind>(files, &mut problems)),* };
+                let mut content = Self { $($field: read::<$kind>(files, &mut problems)),* };
                 let reading = READING.take();
                 for (word, file) in &reading.wanted {
                     if !reading.offered.contains(word) {
@@ -354,8 +418,24 @@ macro_rules! kinds {
                         }));
                     })*
                 }
+                if problems.is_empty() {
+                    content.craft(&mut problems);
+                }
                 // A failed entry shifts the numbers after it, so a set with problems is never handed out.
-                if problems.is_empty() { Ok(content) } else { Err(problems) }
+                if problems.is_empty() {
+                    let mut content = content;
+                    let magics = &content.magics;
+                    content.models.entries.iter_mut().for_each(|m| script::engrave(m, magics));
+                    return Ok((content, reading.trace.unwrap_or_default()));
+                }
+                // What is wrong with something made from a pattern is wrong with the pattern.
+                for p in &mut problems {
+                    let made = p.split(':').next().and_then(|n| Some((n.len(), patterns.get(n)?)));
+                    if let Some((long, of)) = made {
+                        p.replace_range(..long, of);
+                    }
+                }
+                Err(problems)
             }
         }
     };
@@ -384,8 +464,10 @@ kinds! {
     kits: creature::Kit,
     breeds: creature::Breed,
     showdowns: creature::Showdown,
+    habits: habit::Habit,
     particles: Particle,
     moods: Mood,
+    magics: Magic,
     rules: Rule,
     sites: tale::Site,
     events: tale::Event,
@@ -399,6 +481,7 @@ kinds! {
     places: Place,
     themes: Theme,
     rooms: Purpose,
+    clusters: Cluster,
     ideas: Idea,
     households: Household,
     setpieces: Setpiece,
@@ -413,6 +496,10 @@ kinds! {
     characters: settle::Character,
     dressings: settle::Dressing,
     twists: Twist,
+    crafts: Craft,
+    pieces: Piece,
+    stuffs: Stuff,
+    traits: Trait,
 }
 
 impl Content {
@@ -436,11 +523,15 @@ impl Content {
     /// # Errors
     /// Every problem found, each with its file.
     pub fn embedded() -> Result<Self, Vec<String>> {
-        let files: Vec<_> = FILES
+        Self::from_files(&Self::embedded_files())
+    }
+
+    /// The files built into the program: paths under the content folder and their text.
+    pub fn embedded_files() -> Vec<(String, String)> {
+        FILES
             .iter()
             .map(|(p, t)| ((*p).to_owned(), (*t).to_owned()))
-            .collect();
-        Self::from_files(&files)
+            .collect()
     }
 
     /// The built-in content with some files added or replaced, as (`things/gong.ron`, text): for trying an

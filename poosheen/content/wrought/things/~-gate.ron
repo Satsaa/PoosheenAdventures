@@ -1,0 +1,11 @@
+(
+    name: "$Called gate",
+    about: "$bars",
+    tags: ["~", "spellbound", "rune-gate"],
+    lives: [(at: "~-land", weight: 1)],
+    models: [("~-gate", 1)],
+    solid: true,
+    light: (color: $glow, reach: 3, height: 0.7, power: 0.8),
+    aura: (of: "~", reach: 4.5, power: 0.6),
+    gate: (needs: $opens),
+)

@@ -1,0 +1,4 @@
+(slot: "stopper", fit: (weight: 0.6, suits: [("fine", 3), ("poor", 0), ("elixir", 3)]), sketch: (parts: [
+    (skin: "trim", shape: Drum(r: 0.055, half: 0.02, round: 0.01)),
+    (skin: "gem", shape: Ball(0.065), at: (0, 0, 0.07)),
+]))

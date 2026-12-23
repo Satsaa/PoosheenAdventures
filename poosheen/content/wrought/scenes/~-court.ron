@@ -1,0 +1,19 @@
+(
+    name: "$Called court",
+    about: "Whoever lives in there wants to see who comes, and has had it written on the ground.",
+    often: 0,
+    lay: [
+        "s.....s",
+        "  ...  ",
+        "..z  ..",
+        "..   ..",
+        "s.   .s",
+        ".......",
+    ],
+    key: {
+        's': Any([("~-menhir", 3), ("~-floater", 1)]),
+        'z': Any([("~-seal", 1)]),
+    },
+    ground: Some("cobble"),
+    line: Some((of: "~-ley", every: 2, far: 34)),
+)

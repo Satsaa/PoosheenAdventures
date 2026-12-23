@@ -1,0 +1,1 @@
+(slot: "title", fit: (suits: [("diary", 3), ("ledger", 3), ("poor", 2)]), sketch: (parts: [(skin: "wrap", shape: Box((0.19, 0.012, 0.028), 0.01), at: (-0.01, 0, -0.02)), (skin: "trim", shape: Box((0.034, 0.02, 0.04), 0.01), at: (0.12, 0.005, -0.02))]))

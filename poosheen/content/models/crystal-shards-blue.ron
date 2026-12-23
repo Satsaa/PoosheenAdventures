@@ -1,0 +1,40 @@
+// Splinters, the blue sort. They click a tone lower.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "petal-blue", shine: 0.95, polish: 0.4, glow: 0.45),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "g0", at: (0, 0, 0)),
+        (name: "g1", at: (0, 0, 0)),
+        (name: "spark", at: (-0.239, -0.096, 0.24), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (bone: "g0", skin: 0, shape: Cone(base: 0.043, tip: 0.054, height: 0.149), at: (0.178, -0.204, 0), turn: (0, 12.45, 0)),
+        (bone: "g0", skin: 0, shape: Cone(base: 0.054, tip: 0, height: 0.091), at: (0.21, -0.204, 0.146), turn: (0, 12.45, 0), join: Soft(0.004)),
+        (bone: "g1", skin: 0, shape: Cone(base: 0.045, tip: 0.056, height: 0.164), at: (-0.239, -0.146, 0), turn: (0, -16.719, 0)),
+        (bone: "g1", skin: 0, shape: Cone(base: 0.056, tip: 0, height: 0.101), at: (-0.286, -0.146, 0.157), turn: (0, -16.719, 0), join: Soft(0.004)),
+        (bone: "g0", skin: 0, shape: Cone(base: 0.037, tip: 0.046, height: 0.101), at: (0.345, -0.054, 0), turn: (0, 24.135, 0)),
+        (bone: "g0", skin: 0, shape: Cone(base: 0.046, tip: 0, height: 0.062), at: (0.386, -0.054, 0.092), turn: (0, 24.135, 0), join: Soft(0.004)),
+        (bone: "g1", skin: 0, shape: Cone(base: 0.043, tip: 0.054, height: 0.151), at: (0.049, -0.031, 0), turn: (0, 3.412, 0)),
+        (bone: "g1", skin: 0, shape: Cone(base: 0.054, tip: 0, height: 0.093), at: (0.058, -0.031, 0.151), turn: (0, 3.412, 0), join: Soft(0.004)),
+        (bone: "g0", skin: 0, shape: Cone(base: 0.043, tip: 0.054, height: 0.146), at: (-0.183, 0.117, 0), turn: (0, -12.821, 0)),
+        (bone: "g0", skin: 0, shape: Cone(base: 0.054, tip: 0, height: 0.09), at: (-0.216, 0.117, 0.143), turn: (0, -12.821, 0), join: Soft(0.004)),
+        (bone: "g1", skin: 0, shape: Cone(base: 0.043, tip: 0.054, height: 0.148), at: (0.341, 0.18, 0), turn: (0, 23.904, 0)),
+        (bone: "g1", skin: 0, shape: Cone(base: 0.054, tip: 0, height: 0.091), at: (0.401, 0.18, 0.135), turn: (0, 23.904, 0), join: Soft(0.004)),
+        (bone: "g0", skin: 0, shape: Cone(base: 0.039, tip: 0.049, height: 0.119), at: (0.14, 0.213, 0), turn: (0, 9.793, 0)),
+        (bone: "g0", skin: 0, shape: Cone(base: 0.049, tip: 0, height: 0.073), at: (0.16, 0.213, 0.117), turn: (0, 9.793, 0), join: Soft(0.004)),
+        (bone: "g1", skin: 0, shape: Cone(base: 0.045, tip: 0.057, height: 0.165), at: (-0.276, 0.283, 0), turn: (0, -19.311, 0)),
+        (bone: "g1", skin: 0, shape: Cone(base: 0.057, tip: 0, height: 0.101), at: (-0.33, 0.283, 0.155), turn: (0, -19.311, 0), join: Soft(0.004)),
+        (bone: "spark", skin: 1, shape: Ball(0.03)),
+    ],
+    clips: {
+        "idle": (seconds: 2.8, frames: 12, tracks: [
+            (bone: "spark", of: Swell, keys: [(0.3, (0, 0, 0)), (0.4, (1, 1, 1)), (0.5, (0.7, 0.7, 0.7)), (0.6, (0, 0, 0))]),
+            (bone: "g0", of: Swell, waves: [(amount: (0, 0, 0.06))]),
+            (bone: "g1", of: Swell, waves: [(amount: (0, 0, 0.06), phase: 0.5)]),
+        ]),
+    },
+    views: 1,
+)

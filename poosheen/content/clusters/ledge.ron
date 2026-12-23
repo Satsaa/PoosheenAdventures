@@ -1,0 +1,12 @@
+(
+    name: "Ledge",
+    about: "The wall comes down in steps, and moss sits on them.",
+    only: ["natural"],
+    at: [(at: "hot", weight: 0.6)],
+    weight: 1.1,
+    by: [(North, 1)],
+    things: [
+        (what: Things([("rock-ledge", 1)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("gravel", 3), ("mushroom", 1)]), many: (1, 3), far: (1, 2)),
+    ],
+)

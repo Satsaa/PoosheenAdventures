@@ -1,0 +1,11 @@
+(
+    about: "Goes through everything it can do, one thing after the other.",
+    fit: (weight: 12, only: ["boss", "miniboss"]),
+    beats: [
+        (all: Go()),
+        (all: Strike),
+        (all: Do(clips: ["idle"], lasts: (0.3, 1))),
+        (all: Strike),
+        (all: Do(clips: ["threat", "idle"], lasts: (0.6, 1.3))),
+    ],
+)

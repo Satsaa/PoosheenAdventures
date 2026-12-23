@@ -1,0 +1,13 @@
+(
+    name: "Columns",
+    about: "Up and down have met here more than once.",
+    only: ["natural"],
+    at: [(at: "great", weight: 1.6), (at: "hot", weight: 0.15), (at: "sand", weight: 0.4), (at: "ice", weight: 0.3), (at: "mushrooms", weight: 0.4)],
+    weight: 0.8,
+    by: [(Edge, 1), (Open, 1.5)],
+    things: [
+        (what: Things([("dripstone-column", 1)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("dripstone-column", 1), ("stalagmite", 2)]), many: (0, 2), far: (2, 3)),
+        (what: Things([("dripstone-teeth", 1), ("gravel", 1)]), many: (2, 4), far: (1, 2)),
+    ],
+)

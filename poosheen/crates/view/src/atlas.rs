@@ -650,7 +650,7 @@ impl Atlas {
         let layers = [
             layer(|t| [t.ramp[0], t.ramp[1], t.tone, t.cover as u8]),
             layer(|t| [t.normal[0], t.normal[1], t.normal[2], t.height]),
-            layer(|t| [t.shine, t.polish, t.glow, t.spare]),
+            layer(|t| [t.shine, t.polish, t.glow, t.deep]),
         ];
         for (i, data) in layers.iter().enumerate() {
             queue.write_texture(

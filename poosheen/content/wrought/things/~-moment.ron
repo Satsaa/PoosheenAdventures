@@ -1,0 +1,9 @@
+(
+    name: "Moment that has not passed",
+    about: "Something burst here once. It has not got any further than this.",
+    tags: ["~", "~-source", "spellbound"],
+    models: [("~-moment", 1)],
+    solid: true,
+    light: (color: $glow, reach: 3.2, height: 0.7, power: 0.8),
+    aura: (of: "~", reach: 8, power: 0.9),
+)

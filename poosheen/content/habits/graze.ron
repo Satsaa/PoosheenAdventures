@@ -1,0 +1,11 @@
+(
+    about: "Eats its way from one tuft to the next.",
+    fit: (weight: 6, needs: ["gentle", "legged"], never: ["airborne", "wades", "upright"]),
+    beats: [
+        (all: Do(clips: ["graze", "idle"], lasts: (2, 5))),
+        (all: Go(pace: 0.75, part: 0.4)),
+        (all: Do(clips: ["graze", "idle"], lasts: (2, 5))),
+        (all: Go(pace: 0.75)),
+        (all: Do(clips: ["graze", "idle"], lasts: (1, 4))),
+    ],
+)

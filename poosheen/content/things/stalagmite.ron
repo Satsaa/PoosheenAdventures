@@ -2,7 +2,7 @@
     name: "Stalagmite",
     about: "A drop at a time. It is in no hurry.",
     tags: ["rock", "cave", "dripping"],
-    models: [("stalagmite", 1)],
-    strays: 0.32,
+    models: [("stalagmite", 2), ("stalagmite-pair", 2)],
+    strays: 0.28,
     solid: true,
 )

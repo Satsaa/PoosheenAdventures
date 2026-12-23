@@ -1,0 +1,12 @@
+// Two faces, one above the other. The lower one is not happy about it.
+(slot: "idol", fit: (suits: [("totem", 5), ("poor", 2)]), sketch: (parts: [
+    (skin: "carving", shape: Box((0.13, 0.11, 0.12), 0.04), at: (0, 0, 0.13)),
+    (skin: "carving", shape: Box((0.11, 0.1, 0.11), 0.04), at: (0, 0, 0.36)),
+    (skin: "trim", shape: Limb(to: (0.1, 0, 0.06), from_r: 0.04, to_r: 0.02), at: (0.1, 0, 0.38), mirror: true),
+    (skin: "trim", shape: Box((0.12, 0.11, 0.022), 0.01), at: (0, 0, 0.245)),
+], marks: [
+    (skin: "gaze", shape: Ball(0.026), at: (0.048, 0.11, 0.39), mirror: true, keep: true),
+    (skin: "gaze", shape: Ball(0.026), at: (0.052, 0.12, 0.17), mirror: true, keep: true),
+    (skin: "ink", shape: Box((0.045, 0.1, 0.016), 0), at: (0, 0.12, 0.31), keep: true),
+    (skin: "ink", shape: Box((0.065, 0.1, 0.02), 0), at: (0, 0.13, 0.08), keep: true),
+], skins: [("gaze", (like: "magic", glow: 1))]))

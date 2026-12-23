@@ -1,0 +1,1 @@
+(plays: ["wrap", "leather"], fit: (suits: [("shade", 4), ("poor", 0.6)], weight: 0.6), skin: (ramp: "soot", shine: 0.4, grain: Leather(0.08)))

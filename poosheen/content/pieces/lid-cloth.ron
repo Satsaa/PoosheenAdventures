@@ -1,0 +1,5 @@
+(slot: "lid", fit: (suits: [("jam", 4), ("preserve", 4)]), sketch: (parts: [
+    (skin: "cloth", shape: Cone(base: "hx * 1.35", tip: "hx", height: 0.075), at: (0, 0, -0.05)),
+    (skin: "cloth", shape: Egg(("hx", "hx", 0.05)), at: (0, 0, 0.02), join: Soft(0.02)),
+    (skin: "string", shape: Ring(r: "hx * 1.05", tube: 0.018), at: (0, 0, 0)),
+]))

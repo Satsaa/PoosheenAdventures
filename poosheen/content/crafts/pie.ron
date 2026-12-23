@@ -1,0 +1,8 @@
+(
+    fit: (only: ["pie", "tart", "cake", "pudding", "pasty"]),
+    words: ["food"],
+    front: 0.35,
+    hold: (at: (0, 0, 0.1), size: 0.75),
+    glint: (-0.1, 0.16, 0.2),
+    sketch: (sockets: [(name: "shape", takes: ["pie"]), (name: "steam", at: (0, 0, 0.24), takes: ["steam"], chance: "steaming", dims: (0.14, 0.05, 0.04))]),
+)

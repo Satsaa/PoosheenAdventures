@@ -1,0 +1,5 @@
+(slot: "pie", fit: (only: ["tart", "pudding"], suits: [("pudding", 0.4)]), sketch: (parts: [
+    (skin: "crust", shape: Cone(base: 0.17, tip: 0.22, height: 0.1)),
+    (skin: "filling", shape: Egg((0.19, 0.19, 0.05)), at: (0, 0, 0.1)),
+    (times: 6, skin: "peel", shape: Ball(0.05), at: ("0.1 * sin(i * 60)", "0.1 * cos(i * 60)", 0.14)),
+]))

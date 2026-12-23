@@ -4,7 +4,8 @@ use pa_view::app;
 use pa_view::demo;
 use pa_view::desktop::{Desktop, names};
 use pa_view::offscreen::{Offscreen, save};
-use pa_view::{Maker, PATIENCE, Settings, Stats, Viewer, Worlds, ZOOMS, Zoom};
+use pa_view::settings::{self, Graphics, What};
+use pa_view::{Maker, PATIENCE, Pass, Settings, Stats, Viewer, Worlds, ZOOMS, Zoom};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -31,9 +32,12 @@ view places [choices]         where towns, dungeons, bosses and puzzles are
   --still           nobody moves and nothing happens
   --size WxH        of the picture
   --px 16|32        pixels per tile
-  --seconds S       moment of all motion
+  --seconds S       moment of all motion; S,S,... writes a picture of each, numbered
+  --clip NAME       everybody shows this clip: walk, alert, hurt, windup, attack, recover, sleep, threat. NAME,NAME,...
+                    one after the other. attack-2 is of its second attack, walk@phase-2 how a boss walks in its second
+                    phase, idle@shot-1 what its first attack sends flying
   --mood NAME       lay an event over the light, such as blood_moon; may be repeated
-  --shadows         cast shadows
+  --shadows         cast shadows, as is usual
   --no-lamps        without point lights
   --no-particles    without particles
   --real            bench: a generated world instead of a crowd
@@ -42,6 +46,7 @@ view places [choices]         where towns, dungeons, bosses and puzzles are
   --things N        bench: things in view
   --lamps N         bench: lamps in view
   --frames N        bench: frames to time
+  --each            bench: what each graphics setting and preset costs
 
   The folder CONTENT names is read instead of the entries built in, and the shaders in SHADERS likewise.";
 
@@ -53,7 +58,8 @@ struct Choices {
     area: usize,
     at: Option<Point>,
     size: (u32, u32),
-    seconds: f64,
+    seconds: Vec<f64>,
+    clips: Vec<String>,
     world: Option<(i32, i32)>,
     out: Option<String>,
     things: usize,
@@ -71,6 +77,14 @@ struct Choices {
     baked: bool,
     still: bool,
     real: bool,
+    each: bool,
+}
+
+fn help() -> String {
+    format!(
+        "{HELP}\n\ngraphics, a star marks what is usual here:\n{}",
+        settings::list()
+    )
 }
 
 fn number<T: std::str::FromStr>(name: &str, v: &str) -> Result<T, String> {
@@ -92,7 +106,8 @@ fn read(args: &[String]) -> Result<Choices, String> {
         area: 0,
         at: None,
         size: (960, 540),
-        seconds: 3.0,
+        seconds: vec![3.0],
+        clips: Vec::new(),
         world: None,
         out: None,
         things: 2000,
@@ -108,6 +123,7 @@ fn read(args: &[String]) -> Result<Choices, String> {
         baked: false,
         still: false,
         real: false,
+        each: false,
     };
     let mut args = args.iter();
     while let Some(a) = args.next() {
@@ -151,21 +167,36 @@ fn read(args: &[String]) -> Result<Choices, String> {
             "--play" => s.playing = true,
             "--size" => c.size = pair(a, next()?, 'x')?,
             "--world" => c.world = Some(pair(a, next()?, 'x')?),
-            "--px" => s.density = number(a, next()?)?,
-            "--seconds" => c.seconds = number(a, next()?)?,
+            "--px" => {
+                s.graphics.say(&format!("density={}", next()?))?;
+            }
+            "--quality" => s.graphics.choose(next()?)?,
+            "--set" => {
+                s.graphics.say(next()?)?;
+            }
+            "--each" => c.each = true,
+            "--seconds" => {
+                let all = next()?.split(',').map(|s| number(a, s));
+                c.seconds = all.collect::<Result<_, _>>()?;
+            }
+            "--clip" => c.clips = next()?.split(',').map(|s| s.trim().into()).collect(),
             "--mood" => s.events.push(next()?.clone()),
-            "--shadows" => s.shadows = true,
-            "--no-lamps" => s.lamps = false,
-            "--no-particles" => s.particles = false,
+            "--shadows" => {
+                for what in [What::Sun, What::LampShadows] {
+                    s.graphics.set(what, usize::MAX);
+                }
+            }
+            "--no-lamps" => s.graphics.set(What::Lamps, 0),
+            "--no-particles" => s.graphics.set(What::Particles, 0),
             "--things" => c.things = number(a, next()?)?,
             "--lamps" => c.lamps = number(a, next()?)?,
             "--frames" => c.frames = number(a, next()?)?,
-            other if other.starts_with("--") => return Err(format!("{other}?\n\n{HELP}")),
+            other if other.starts_with("--") => return Err(format!("{other}?\n\n{}", help())),
             other => c.out = Some(other.into()),
         }
     }
-    if c.size.0 == 0 || c.size.1 == 0 || !matches!(c.settings.density, 16 | 32) {
-        return Err(HELP.into());
+    if c.size.0 == 0 || c.size.1 == 0 {
+        return Err(help());
     }
     Ok(c)
 }
@@ -244,7 +275,8 @@ fn viewer(
             return Err(format!("nothing to switch at {},{}", t.x, t.y));
         }
     }
-    v.set_seconds(c.seconds);
+    v.show.clone_from(&c.clips);
+    v.set_seconds(c.seconds[0]);
     Ok(v)
 }
 
@@ -269,7 +301,6 @@ fn shot(c: &Choices) -> Result<(), String> {
     let (w, h) = c.size;
     let side = PART.next_multiple_of(zoom);
     let over = c.names.then(|| names(&v, c.size));
-    let mut whole = vec![0; w as usize * h as usize * 4];
     if let Some((x, y)) = c.point {
         // Only what has been drawn can be pointed at.
         let canvas = off.canvas(w, h);
@@ -277,6 +308,35 @@ fn shot(c: &Choices) -> Result<(), String> {
         v.draw(&mut off.renderer, &view, None).ok_or("no world")?;
         v.point(Some((f64::from(x), f64::from(y))));
     }
+    for (i, seconds) in c.seconds.iter().enumerate() {
+        v.set_seconds(*seconds);
+        let out = match (c.seconds.len(), out.strip_suffix(".png")) {
+            (2.., Some(name)) => format!("{name}-{}.png", i + 1),
+            _ => out.to_owned(),
+        };
+        paint(&mut v, &mut off, (w, h), side, over.as_ref(), &out)?;
+    }
+    if c.point.is_some() {
+        println!("{:#?}", v.pointed());
+    }
+    if let Some(date) = v.date() {
+        let on = v.events().into_iter().filter(|e| e.2);
+        let on: Vec<&str> = on.map(|e| e.1).collect();
+        println!("{date}, {:.1} h: {}", v.settings.hour, on.join(", "));
+    }
+    Ok(())
+}
+
+/// Draws a moment, in parts no larger than `side`, and writes it.
+fn paint(
+    v: &mut Viewer,
+    off: &mut Offscreen,
+    (w, h): (u32, u32),
+    side: u32,
+    over: Option<&pa_view::Overlay>,
+    out: &str,
+) -> Result<(), String> {
+    let mut whole = vec![0; w as usize * h as usize * 4];
     let mut s = Stats::default();
     for y in (0..h).step_by(side as usize) {
         for x in (0..w).step_by(side as usize) {
@@ -285,7 +345,7 @@ fn shot(c: &Choices) -> Result<(), String> {
             let canvas = off.canvas(pw, ph);
             let view = canvas.create_view(&Default::default());
             let t = v
-                .draw(&mut off.renderer, &view, over.as_ref())
+                .draw(&mut off.renderer, &view, over)
                 .ok_or("no world")?
                 .stats;
             s.sprites += t.sprites;
@@ -299,15 +359,7 @@ fn shot(c: &Choices) -> Result<(), String> {
             }
         }
     }
-    if c.point.is_some() {
-        println!("{:#?}", v.pointed());
-    }
     save(Path::new(out), w, h, &whole)?;
-    if let Some(date) = v.date() {
-        let on = v.events().into_iter().filter(|e| e.2);
-        let on: Vec<&str> = on.map(|e| e.1).collect();
-        println!("{date}, {:.1} h: {}", v.settings.hour, on.join(", "));
-    }
     println!(
         "{out}: {} sprites, {} pieces, {} lamps, {} dots, drawn by {}",
         s.sprites, s.pieces, s.lamps, s.dots, off.adapter.name
@@ -408,6 +460,162 @@ impl Maker for Crowd {
     }
 }
 
+#[derive(Default)]
+struct Measured {
+    cpu: Vec<Duration>,
+    stage: Vec<Duration>,
+    /// By [`Pass`].
+    card: Vec<[Duration; Pass::ALL.len()]>,
+    all: Vec<Duration>,
+    /// Frames in which a picture was still being made.
+    lacking: usize,
+    last: Stats,
+}
+
+fn measure(
+    v: &mut Viewer,
+    off: &mut Offscreen,
+    view: &wgpu::TextureView,
+    frames: usize,
+    skip: usize,
+) -> Result<Measured, String> {
+    // What is seen at first is made before anything is measured.
+    for _ in 0..3000 {
+        v.advance(0.0);
+        let took = v.draw(&mut off.renderer, view, None).ok_or("no world")?;
+        off.renderer.card_time();
+        if took.stats.waiting == 0 && took.stats.sprites + took.stats.pieces > 0 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(4));
+    }
+    let mut m = Measured::default();
+    for i in 0..frames {
+        let start = std::time::Instant::now();
+        v.advance(1.0 / 60.0);
+        let took = v.draw(&mut off.renderer, view, None).ok_or("no world")?;
+        let times = off.renderer.card_time();
+        if times.is_none() {
+            off.renderer
+                .device()
+                .poll(wgpu::PollType::wait_indefinitely())
+                .map_err(|e| e.to_string())?;
+        }
+        if i >= skip {
+            m.all.push(start.elapsed());
+            m.cpu.push(took.cpu);
+            m.lacking += usize::from(took.stats.waiting > 0);
+            m.stage.push(took.stage);
+            m.card.push(times.unwrap_or_default());
+        }
+        m.last = took.stats;
+    }
+    Ok(m)
+}
+
+/// Measures the best picture, then the presets, then the best without one setting at a time.
+fn each(
+    v: &mut Viewer,
+    off: &mut Offscreen,
+    view: &wgpu::TextureView,
+    frames: usize,
+) -> Result<(), String> {
+    let mut best = Graphics::default();
+    best.choose("best")?;
+    let mut rows = vec![("best".to_owned(), best.clone())];
+    for (name, _) in &settings::PRESETS[..3] {
+        let mut g = best.clone();
+        g.choose(name)?;
+        rows.push(((*name).to_owned(), g));
+    }
+    // How often pictures come changes nothing in them.
+    for s in settings::ALL.iter().filter(|s| s.what != What::Rate) {
+        for (i, choice) in s.choices.iter().enumerate() {
+            if i != best.at(s.what) {
+                let mut g = best.clone();
+                g.set(s.what, i);
+                rows.push((format!("{}={}", s.id, choice.name), g));
+            }
+        }
+    }
+    println!("{} ({:?})", off.adapter.name, off.adapter.backend);
+    // In turns, as a busy machine is slower at one time than at another, and the least that each ever took. What has to
+    // make its pictures anew for a change comes last, by itself.
+    let mut found: Vec<Option<Row>> = rows.iter().map(|_| None).collect();
+    let anew = |g: &Graphics| g.value(What::Density) != best.value(What::Density);
+    for round in 0..=ROUNDS {
+        for ((_, g), found) in rows.iter().zip(&mut found) {
+            if anew(g) != (round == ROUNDS) {
+                continue;
+            }
+            v.draw_by(|to| to.clone_from(g));
+            // All at the same moment, or flames and folk would differ.
+            v.set_seconds(3.0);
+            let m = measure(v, off, view, 2 + frames.div_ceil(ROUNDS), 2)?;
+            let now = Row::of(&m);
+            *found = Some(found.take().map_or(now, |f| f.or(now)));
+        }
+    }
+    print!("{:<18}{:>7}{:>8}{:>8}", "least ms", "cpu", "card", "saved");
+    for p in Pass::ALL {
+        print!("{:>10}", format!("{p:?}").to_lowercase());
+    }
+    println!("{:>7}{:>7}", "lamps", "dots");
+    let most = found.first().copied().flatten().map_or(0.0, |r| r.whole());
+    for ((name, _), r) in rows.iter().zip(found) {
+        let Some(r) = r else { continue };
+        let saved = 100.0 * (1.0 - r.whole() / most);
+        print!("{name:<18}{:>7.2}{:>8.2}{saved:>7.0}%", r.cpu, r.card());
+        for pass in r.passes {
+            print!("{pass:>10.2}");
+        }
+        println!("{:>7}{:>7}", r.lamps, r.dots);
+    }
+    Ok(())
+}
+
+/// How often `bench --each` goes through all it measures.
+const ROUNDS: usize = 4;
+
+/// The least that pictures took, in milliseconds.
+#[derive(Clone, Copy)]
+struct Row {
+    cpu: f64,
+    passes: [f64; Pass::ALL.len()],
+    lamps: usize,
+    dots: usize,
+}
+
+impl Row {
+    fn of(m: &Measured) -> Self {
+        let least = |all: &mut dyn Iterator<Item = Duration>| {
+            all.min().unwrap_or_default().as_secs_f64() * 1e3
+        };
+        Self {
+            cpu: least(&mut m.cpu.iter().copied()),
+            passes: std::array::from_fn(|i| least(&mut m.card.iter().map(|c| c[i]))),
+            lamps: m.last.lamps,
+            dots: m.last.dots,
+        }
+    }
+
+    fn or(self, o: Self) -> Self {
+        Self {
+            cpu: self.cpu.min(o.cpu),
+            passes: std::array::from_fn(|i| self.passes[i].min(o.passes[i])),
+            ..o
+        }
+    }
+
+    fn card(&self) -> f64 {
+        self.passes.iter().sum()
+    }
+
+    fn whole(&self) -> f64 {
+        self.cpu + self.card()
+    }
+}
+
 fn bench(mut c: Choices) -> Result<(), String> {
     if !std::env::args().any(|a| a == "--size") {
         c.size = (1920, 1080);
@@ -420,7 +628,7 @@ fn bench(mut c: Choices) -> Result<(), String> {
         Zoom::Near(n) => n,
         Zoom::Far(..) => return Err("measuring wants a zoom of 1 or more".into()),
     };
-    let tile = c.settings.density as u32 * near;
+    let tile = c.settings.density() as u32 * near;
     let content = content()?;
     let maker = Arc::new(Crowd {
         content: content.clone(),
@@ -443,47 +651,22 @@ fn bench(mut c: Choices) -> Result<(), String> {
     if !c.baked {
         off.renderer.patience = Some(PATIENCE);
     }
-    let (mut cpu, mut card, mut all) = (Vec::new(), Vec::new(), Vec::new());
-    let mut stage = Vec::new();
-    let mut last = None;
-    // What is seen at first is made before anything is measured.
-    for _ in 0..3000 {
-        v.advance(0.0);
-        let took = v.draw(&mut off.renderer, &view, None).ok_or("no world")?;
-        off.renderer.card_time();
-        if took.stats.waiting == 0 && took.stats.sprites + took.stats.pieces > 0 {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(4));
+    if c.each {
+        return each(&mut v, &mut off, &view, frames);
     }
-    let mut lacking = 0;
-    for i in 0..frames {
-        let start = std::time::Instant::now();
-        v.advance(1.0 / 60.0);
-        let took = v.draw(&mut off.renderer, &view, None).ok_or("no world")?;
-        let times = off.renderer.card_time();
-        if times.is_none() {
-            off.renderer
-                .device()
-                .poll(wgpu::PollType::wait_indefinitely())
-                .map_err(|e| e.to_string())?;
-        }
-        // The first frames make and pack all pictures.
-        if i >= 5 {
-            all.push(start.elapsed());
-            cpu.push(took.cpu);
-            lacking += usize::from(took.stats.waiting > 0);
-            stage.push(took.stage);
-            card.push(times.unwrap_or_default());
-        }
-        last = Some(took.stats);
-    }
+    let Measured {
+        cpu,
+        stage,
+        card,
+        all,
+        lacking,
+        last: s,
+    } = measure(&mut v, &mut off, &view, frames, 5)?;
     let middle = |mut v: Vec<Duration>| {
         v.sort_unstable();
         let ms = |i: usize| v[i].as_secs_f64() * 1e3;
         (ms(v.len() / 2), ms(v.len() * 95 / 100), ms(v.len() - 1))
     };
-    let s = last.unwrap_or_default();
     let info = &off.adapter;
     println!(
         "adapter    {} ({:?}, {:?})",
@@ -508,8 +691,9 @@ fn bench(mut c: Choices) -> Result<(), String> {
     };
     show("cpu", middle(cpu));
     show("stage", middle(stage));
-    for (i, name) in ["pictures", "light", "enlarge"].iter().enumerate() {
-        show(name, middle(card.iter().map(|t| t[i]).collect()));
+    for (i, pass) in Pass::ALL.iter().enumerate() {
+        let name = format!("{pass:?}").to_lowercase();
+        show(&name, middle(card.iter().map(|t| t[i]).collect()));
     }
     show("all", middle(all));
     Ok(())
@@ -529,9 +713,9 @@ pub fn run(args: Vec<String>) -> Result<(), String> {
         Some("bench") => bench(read(&args[1..])?),
         Some("places") => places(&read(&args[1..])?),
         Some("help" | "--help" | "-h") => {
-            println!("{HELP}");
+            println!("{}", help());
             Ok(())
         }
-        _ => Err(HELP.into()),
+        _ => Err(help()),
     }
 }

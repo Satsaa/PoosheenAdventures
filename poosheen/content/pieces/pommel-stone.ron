@@ -1,0 +1,1 @@
+(slot: "pommel", fit: (weight: 0.5, suits: [("fine", 3), ("magic", 3), ("poor", 0)]), sketch: (parts: [(skin: "trim", shape: Drum(r: 0.04, half: 0.02, round: 0.01), at: (0, 0, 0.02)), (skin: "gem", shape: Ball(0.052), at: (0, 0, -0.025))]))

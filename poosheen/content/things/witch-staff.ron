@@ -1,0 +1,1 @@
+(name: "Witch's staff", about: "It was a tree, and has not quite stopped.", tags: ["wonder", "curio"], item: (make: (looks: 5)))

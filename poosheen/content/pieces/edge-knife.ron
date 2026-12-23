@@ -1,0 +1,5 @@
+// One straight back, one belly.
+(slot: "edge", fit: (only: ["knife", "cutlass"], weight: 2), sketch: (parts: [
+    (skin: "metal", shape: Box(("wide * 0.9", 0.018, "long * 0.4"), 0.01), at: ("wide * 0.2", 0, "long * 0.4")),
+    (skin: "metal", shape: Limb(to: ("wide * -0.6", 0, "long * 0.24"), from_r: "wide * 0.9", to_r: 0.008), at: ("wide * 0.2", 0, "long * 0.74"), join: Soft(0.02)),
+], marks: [(skin: "bevel", shape: Box((0.05, 0.2, "long"), 0), at: ("wide * 1.1 + 0.02", 0, 0))], skins: [("bevel", (like: "metal", shine: 1, polish: 0.1))]))

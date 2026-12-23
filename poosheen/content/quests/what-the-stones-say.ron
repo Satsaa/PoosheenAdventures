@@ -1,0 +1,33 @@
+(
+    name: "What the stones say",
+    about: "Somebody has copied the writing off the old stones for thirty years and cannot read a word of it. One sign is still missing.",
+    weight: 1.6,
+    find: [
+        Person("copier", (any: ["learned", "hermit", "priest", "traveller"])),
+        Place("stones", (any: ["spellbound"], never: ["in-town"], near: "copier")),
+        Place("others", (any: ["spellbound", "old-stones"], never: ["in-town"], near: "stones")),
+        Person("child", (all: ["young"], stranger: "copier")),
+    ],
+    asks: ["I have every sign there is, from every stone there is. Four hundred and eleven. I cannot read ONE. But there is a stone at {stones} that I never dared to go round, and it has a back. Would you look at the back?"],
+    rumours: ["{copier} has papered the bedroom with those signs. {copier.they} say{copier.s} it is like sleeping in a letter to somebody else."],
+    steps: [
+        (act: Go("stones"), says: ["On the back is one sign, small and low down, as if whoever wrote it had been sitting in the grass. It is still warm."], log: "Look at the back of the stone at {stones}, {stones.way}."),
+        (act: Go("others"), says: ["Here it is again. Low down, on the back, at the height of somebody sitting. Somebody went from stone to stone with this."], log: "See whether it is on the stones at {others}, {others.way}, as well."),
+        (act: Talk("child"), says: ["That? That is easy. It says 'this way up'. No, wait. Turn it round. It says 'I was bored here too'."], log: "Everybody learned is at a loss. Ask {child}."),
+    ],
+    ends: [
+        (
+            choice: "Tell {copier} what the child has read.",
+            steps: [(act: Talk("copier"), says: ["Bored? They raised a stone of nine tons, and were BORED? ...Oh. Oh, but then they were just like us."])],
+            says: ["I have taken down the four hundred and eleven. The wall has only that one now. I look at it when it rains."],
+            pays: 1.2,
+            later: ["{copier} sits by the stones these days, with a chalk, and writes back."],
+        ),
+        (
+            choice: "Tell {copier} that the back is empty.",
+            steps: [(act: Talk("copier"), says: ["Empty. Thirty years. Then I have them all. Then I am DONE. ...What does one do, when one is done?"])],
+            says: ["I shall begin again at the first one. I was never quite sure about the first one."],
+            pays: 0.9,
+        ),
+    ],
+)

@@ -1,0 +1,4 @@
+(slot: "stopper", fit: (weight: 0.5, suits: [("poor", 3), ("fine", 0.3)]), sketch: (parts: [
+    (skin: "cloth", shape: Egg((0.08, 0.08, 0.05)), at: (0, 0, 0.03)),
+    (skin: "string", shape: Ring(r: 0.066, tube: 0.02), at: (0, 0, -0.01)),
+]))

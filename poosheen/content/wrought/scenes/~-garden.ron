@@ -1,0 +1,23 @@
+(
+    name: "$Called garden",
+    about: "Somebody planted it the usual way up. The harvest is under it.",
+    often: 0.136,
+    at: [("~-land", $garden), ("ledge", 0)],
+    only: ["~-land"],
+    landmark: true,
+    lay: [
+        " f.gg..f ",
+        "s.......s",
+        ".gg.h.gg.",
+        ".........",
+        " f..c..f ",
+    ],
+    key: {
+        'g': Any([("~-floater", 1)], 0.35),
+        'h': Any([("~-hanging", 1)]),
+        's': Any([("~-menhir", 1)]),
+        'f': Any([("~-sprout", 1)]),
+        'c': Prize([("chest", 1), ("pot", 1)]),
+    },
+    line: Some((of: "~-ley", every: 2, far: 30)),
+)

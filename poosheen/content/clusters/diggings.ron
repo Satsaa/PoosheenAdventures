@@ -1,0 +1,11 @@
+(
+    name: "Diggings",
+    about: "The seam goes on. The diggers did not.",
+    only: ["mine"],
+    weight: 2.2,
+    by: [(North, 2), (Corners, 1)],
+    things: [
+        (what: Things([("mine-cart", 1), ("crate", 1), ("barrel", 1)]), many: (1, 2), far: (0, 1)),
+        (what: Things([("rubble", 1), ("gravel", 3)]), many: (2, 4), far: (1, 2)),
+    ],
+)

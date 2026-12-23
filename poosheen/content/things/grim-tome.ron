@@ -1,0 +1,1 @@
+(name: "Grim tome", about: "It reads you first.", tags: ["book", "wonder", "curio"], item: (make: (looks: 2)))

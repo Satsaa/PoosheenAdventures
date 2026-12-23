@@ -3,6 +3,7 @@
     about: "Large, locked, and quiet on the other side. Too quiet.",
     tags: ["door"],
     models: [("boss-door", 1)],
+    aside: Some("boss-door-aside"),
     size: (2, 1),
     solid: true,
     stands: Wall,

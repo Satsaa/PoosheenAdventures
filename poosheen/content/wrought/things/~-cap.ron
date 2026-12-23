@@ -1,0 +1,7 @@
+(
+    name: "$Called mushroom",
+    about: "Do not ask what it tastes like. Those who know do not say.",
+    tags: ["mushroom", "~"],
+    models: [("~-cap", 1)],
+    light: (color: $glow, reach: 1.3, height: 0.4, power: 0.45),
+)

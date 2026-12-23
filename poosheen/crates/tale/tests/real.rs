@@ -1,12 +1,12 @@
 //! The same rules in worlds as they are really made.
 
 use content::Content;
-use core_::{Form, World};
+use core_::{Form, Point, World};
 use pa_tale as tale;
-use pact::stage::Stage as _;
+use pact::stage::{Clock, Pose, Stage as _, Whose};
 use pact::{TaleAsk, TaleGive};
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use tale::{Facts, Play, Tale};
 use world::{Made, Neighbours, Settings, make};
@@ -123,11 +123,107 @@ fn plays_well(seed: u64, world: &World, play: &Play) -> (usize, usize) {
     out
 }
 
+/// Watches the wild for a while: everybody is on ground of one kind and height, goes without a jump, and is in the same
+/// place whenever one asks for the same moment. Answers the clips that were seen, and how many got anywhere.
+fn lives_well(
+    seed: u64,
+    world: &World,
+    play: &Play,
+    content: &Content,
+) -> (BTreeSet<String>, usize) {
+    let (mut clips, mut moved) = (BTreeSet::new(), 0);
+    let mut look = |area: u32, (from, to): (Point, Point), hour: f64, start: f64| {
+        let map = &world.areas[area as usize];
+        let at = |seconds: f64| {
+            let clock = Clock {
+                hour,
+                seconds,
+                pace: 0.0,
+            };
+            let mut out = Vec::new();
+            play.roam(area, &clock, from, to, &mut out);
+            out
+        };
+        let mut old: BTreeMap<Whose, Pose> = BTreeMap::new();
+        let first = at(start);
+        for i in 0..400 {
+            // Finely for a while, then at moments all over.
+            let fine = i < 300;
+            let seconds = start
+                + if fine {
+                    f64::from(i) * 0.05
+                } else {
+                    f64::from(i) * 7.3
+                };
+            let now = at(seconds);
+            let mut seen = BTreeMap::new();
+            for p in now {
+                clips.insert(p.clip.to_string());
+                assert!(p.part.is_none_or(|v| (0.0..=1.0).contains(&v)), "{p:?}");
+                let flies = matches!(p.whose, Whose::Actor(id) if id >> 32 == 5);
+                if flies {
+                    continue;
+                }
+                // One without any ground to go on stays where it was put.
+                if let Whose::Thing(i) = p.whose
+                    && let home = map.things[i as usize].at
+                    && (home.x as f32, home.y as f32) == p.at
+                {
+                    seen.insert(p.whose, p);
+                    continue;
+                }
+                // Between two tiles, both have to do.
+                for x in [p.at.0.floor(), p.at.0.ceil()] {
+                    for y in [p.at.1.floor(), p.at.1.ceil()] {
+                        let q = Point::new(x as i32, y as i32);
+                        let cell = map.tile(q).and_then(core_::Tile::whole);
+                        let ok = cell.is_some_and(|c| {
+                            c.level == p.level
+                                && matches!(c.form, Form::Floor | Form::Liquid { .. })
+                        });
+                        assert!(
+                            ok,
+                            "seed {seed}, area {area}, {seconds} s: {p:?} on {cell:?}"
+                        );
+                    }
+                }
+                if let Some(o) = old.get(&p.whose).filter(|_| fine) {
+                    let far = (p.at.0 - o.at.0).abs().max((p.at.1 - o.at.1).abs());
+                    assert!(far < 1.0, "seed {seed}, {seconds} s: {o:?} jumps to {p:?}");
+                    moved += usize::from(far > 0.0);
+                }
+                let twice = seen.insert(p.whose, p);
+                assert!(twice.is_none(), "seed {seed}: {twice:?} is there twice");
+            }
+            if fine {
+                old = seen;
+            }
+        }
+        assert_eq!(first, at(start), "seed {seed}, area {area}");
+    };
+    let surface = &world.areas[0];
+    let homes = surface.things.iter();
+    let homes = homes.filter(|t| content.grown_of(t.thing).is_some());
+    let homes: Vec<Point> = homes.map(|t| t.at).collect();
+    for (i, hour) in [9.0, 17.0, 23.0].into_iter().enumerate() {
+        let p = homes[(seed as usize * 31 + i * 97) % homes.len()];
+        let by = |n: i32| Point::new(p.x + n, p.y + n);
+        look(0, (by(-20), by(20)), hour, 1000.0 * i as f64);
+    }
+    for area in (1..world.areas.len()).step_by(world.areas.len() / 3 + 1) {
+        let a = &world.areas[area];
+        let whole = (Point::new(0, 0), Point::new(a.w.min(60), a.h.min(60)));
+        look(area as u32, whole, 12.0, 50.0);
+    }
+    (clips, moved)
+}
+
 #[test]
 fn tales_fit_real_worlds() {
     let c = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
     let c = Arc::new(c);
     let seen = std::sync::Mutex::new((0, 0, 0, 0, 0, 0, 0, 0));
+    let done = std::sync::Mutex::new(BTreeSet::new());
     over(0..core_::trials(8), |seed| {
         let (made, facts, give) = real(seed, &c);
         assert_eq!(facts.flaws(), Vec::<String>::new(), "seed {seed}");
@@ -148,6 +244,9 @@ fn tales_fit_real_worlds() {
         assert_eq!(play.tale().people.len(), t.people.len());
         shuts_nothing_needed(seed, &made, &play);
         let (acted, walked) = plays_well(seed, &world, &play);
+        let (clips, moved) = lives_well(seed, &world, &play, &c);
+        assert!(moved > 500, "seed {seed}: nobody moves");
+        done.lock().unwrap().extend(clips);
         // Everybody was put in, on whole ground where nothing else is.
         let mut put = BTreeSet::new();
         for s in t
@@ -190,6 +289,12 @@ fn tales_fit_real_worlds() {
         n.7 += play.floods().count();
         n.3 += t.facts.places.iter().filter(|p| p.within.is_some()).count();
     });
+    let done = done.into_inner().unwrap();
+    for clip in [
+        "walk", "sleep", "graze", "alert", "windup", "attack", "recover", "hurt", "threat",
+    ] {
+        assert!(done.contains(clip), "nobody is seen to {clip}: {done:?}");
+    }
     let n = seen.into_inner().unwrap();
     println!(
         "places, people, quests, places in towns, ways that may shut, actors seen, walking, floodable tiles: {n:?}"

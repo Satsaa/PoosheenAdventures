@@ -1,0 +1,2 @@
+(name: "Hot haze", from: Air, many: 0.4, life: 9, starts: (0.05, 0.7), moves: (0.06, 0, 0.12), varies: 0.9, strays: (0.4, 0.08),
+ colors: [0x5c2830, 0x8c4840, 0x5c2830], glows: 0.5, place: Under, brought: true)

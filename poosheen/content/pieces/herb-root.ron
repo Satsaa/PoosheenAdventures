@@ -1,0 +1,10 @@
+// It has arms, legs, and an opinion.
+(slot: "herb", fit: (only: ["root"], weight: 2), sketch: (dials: [("kick", (-0.07, 0.09)), ("wave", (-0.08, 0.12)), ("fat", (0.8, 1.25))], parts: [
+    (skin: "wood", shape: Egg(("0.1 * fat", 0.085, 0.14)), at: (0, 0, 0.26)),
+    (skin: "wood", shape: Limb(to: ("0.08 + kick", 0, "-0.17 + abs(kick) * 0.5"), from_r: 0.05, to_r: 0.012), at: (0.03, 0, 0.18), join: Soft(0.03)),
+    (skin: "wood", shape: Limb(to: ("-0.08 + kick * 0.6", 0, -0.17), from_r: 0.05, to_r: 0.012), at: (-0.03, 0, 0.18), join: Soft(0.03)),
+    (skin: "wood", shape: Limb(to: (0.12, 0, "0.02 + wave"), from_r: 0.04, to_r: 0.012), at: (0.07, 0, 0.28), join: Soft(0.03)),
+    (skin: "wood", shape: Limb(to: (-0.12, 0, "0.06 - wave"), from_r: 0.04, to_r: 0.012), at: (-0.07, 0, 0.28), join: Soft(0.03)),
+    (skin: "leaf", shape: Egg((0.04, 0.02, 0.1)), at: (0.06, 0, 0.45), turn: (0, 28, 0), mirror: true),
+    (skin: "leaf", shape: Egg((0.04, 0.02, 0.11)), at: (0, 0.02, 0.48)),
+], marks: [(skin: "ink", shape: Ball(0.018), at: (0.04, 0.08, 0.29), mirror: true, keep: true)]))

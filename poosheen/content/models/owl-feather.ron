@@ -6,10 +6,12 @@
         (ramp: "fur-pale"),
         (ramp: "bark"),
         (ramp: "petal-white"),
+        (ramp: "light", glow: 1, bare: true),
     ],
     bones: [
-        (name: "item", at: (0, 0, 0)),
+        (name: "item", at: (0, 0, 0), turn: (0, 36, 0)),
         (name: "f", parent: Some("item"), at: (0, 0.02, 0.34)),
+        (name: "glint", parent: "item", at: (-0.06, 0.18, 0.3), swell: (-1, -1, -1), upright: true),
     ],
     parts: [
         (bone: "f", skin: 0, shape: Egg((0.1, 0.022, 0.25)), at: (0, 0, 0.04)),
@@ -17,6 +19,8 @@
         (bone: "f", skin: 2, shape: Limb(to: (0, 0, 0.54), from_r: 0.016, to_r: 0.01), at: (0, 0.022, -0.3)),
         (bone: "f", skin: 2, shape: Egg((0.055, 0.02, 0.05)), at: (0.05, 0, -0.17), turn: (0, 40, 0)),
         (bone: "f", skin: 2, shape: Egg((0.05, 0.02, 0.05)), at: (-0.05, 0, -0.15), turn: (0, -40, 0)),
+        (bone: "glint", skin: 3, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 3, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
     ],
     marks: [
         (bone: "f", skin: 1, shape: Box((0.12, 0.05, 0.022), 0), at: (0, 0, -0.06), turn: (0, 0, 0)),
@@ -25,10 +29,8 @@
         (bone: "f", skin: 1, shape: Box((0.12, 0.05, 0.022), 0), at: (0, 0, 0.24), turn: (0, 0, 0)),
     ],
     clips: {
-        "idle": (seconds: 2.4, frames: 12, tracks: [
-            (bone: "item", of: Move, waves: [(amount: (0, 0, 0.03))]),
-            (bone: "f", of: Turn, keys: [(0, (0, 38, 0)), (0.25, (0, 20, 0)), (0.5, (0, 54, 0)), (0.75, (0, 24, 0)), (1, (0, 38, 0))]),
-            (bone: "f", of: Move, keys: [(0, (0, 0, 0)), (0.25, (0.09, 0, 0.1)), (0.5, (0, 0, -0.02)), (0.75, (-0.09, 0, 0.1)), (1, (0, 0, 0))]),
+        "idle": (seconds: 5, frames: 20, tracks: [
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.45, (0.6, 0.6, 0.6)), (0.5, (1, 1, 1)), (0.55, (0.6, 0.6, 0.6)), (0.6, (0, 0, 0))]),
         ]),
     },
     grip: (at: (0, 0, 0.12), turn: (-8, -14, 0), floats: Some("item")),

@@ -1,0 +1,6 @@
+(slot: "flask", sketch: (dials: [("r", (0.17, 0.215))], parts: [
+    (skin: "glass", shape: Ball("r"), at: (0, 0, "r")),
+    (skin: "glass", shape: Limb(to: (0, 0, 0.12), from_r: 0.075, to_r: 0.062), at: (0, 0, "r * 1.85"), join: Soft(0.05)),
+    (skin: "glass", shape: Ring(r: 0.062, tube: 0.026), at: (0, 0, "r * 1.85 + 0.14")),
+], marks: [(skin: "liquid", shape: Box((1, 1, "r * 0.93 * full"), 0), at: (0, 0, "r * 0.93 * full"))],
+ sockets: [(name: "stopper", at: (0, 0, "r * 1.85 + 0.15"), takes: ["stopper"]), (name: "tag", at: (0, "r * 0.9", "r"), takes: ["tag"], chance: 0.5)]))

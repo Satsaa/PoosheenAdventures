@@ -1,5 +1,6 @@
 //! Floors as sets of triangles, and the walls around them.
 
+use crate::laws::up;
 use core_::{Area, Cell, Dir8, Form, Point, Tri};
 
 pub const WHOLE: u8 = 15;
@@ -171,16 +172,6 @@ pub fn octagon(w: i32, h: i32, cut: i32) -> Vec<(i32, i32, u8)> {
         }
     }
     out
-}
-
-/// Up a wall that looks this way, as steps between tiles.
-const fn up(face: Dir8) -> (i32, i32) {
-    match face {
-        Dir8::E => (-1, 0),
-        Dir8::W => (1, 0),
-        Dir8::S | Dir8::SE | Dir8::SW => (0, -1),
-        Dir8::N | Dir8::NE | Dir8::NW => (0, 1),
-    }
 }
 
 /// Lays `floor` out at level 0 and puts a wall around it, one tier high and as deep as the area has them.

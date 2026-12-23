@@ -1,0 +1,9 @@
+(
+    name: "$Called seal",
+    about: "$lore",
+    tags: ["~", "spellbound"],
+    models: [("~-seal", 1)],
+    size: (3, 3),
+    light: (color: $glow, reach: 3.2, height: 0.3, power: 0.7),
+    aura: (of: "~", reach: 8, power: 0.9),
+)

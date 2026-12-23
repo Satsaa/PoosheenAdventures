@@ -1,0 +1,7 @@
+// It has met something harder.
+(slot: "edge", fit: (weight: 0.8, only: ["old", "poor"], never: ["fine", "rapier", "knife"]), sketch: (parts: [
+    (skin: "metal", shape: Box(("wide * 0.95", 0.02, "long * 0.4"), 0.01), at: (0, 0, "long * 0.4")),
+    (skin: "metal", shape: Box((0.2, 0.2, 0.06), 0), at: (0.05, 0, "long * 0.86"), turn: (0, 36, 0), join: Cut),
+    (skin: "metal", shape: Ball(0.032), at: ("wide + 0.004", 0, "long * 0.42"), join: Cut),
+    (skin: "metal", shape: Ball(0.026), at: ("0 - wide", 0, "long * 0.22"), join: Cut),
+]))

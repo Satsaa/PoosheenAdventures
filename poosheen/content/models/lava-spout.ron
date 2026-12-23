@@ -1,0 +1,27 @@
+// A chimney the lava built for itself, a spit at a time.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "crust", grain: Some(Rock(0.2))),
+        (ramp: "lava", glow: 1),
+        (ramp: "flame", glow: 1, bare: true, sheds: Some("coals")),
+    ],
+    bones: [
+        (name: "hot", at: (0.01, -0.02, 0.58)),
+    ],
+    parts: [
+        (skin: 0, shape: Egg((0.44, 0.36, 0.12)), at: (0, 0.02, 0.03)),
+        (skin: 0, shape: Cone(base: 0.36, tip: 0.2, height: 0.34), at: (0, -0.02, 0.04), join: Soft(0.08)),
+        (skin: 0, shape: Cone(base: 0.22, tip: 0.15, height: 0.24), at: (0.01, -0.02, 0.34), join: Soft(0.05)),
+        (bone: "hot", skin: 1, shape: Egg((0.12, 0.11, 0.05)), at: (0, 0, 0)),
+        (skin: 1, shape: Limb(to: (0.1, 0.16, -0.26), from_r: 0.045, to_r: 0.03), at: (0.08, 0.08, 0.52)),
+        (skin: 1, shape: Limb(to: (0.04, 0.12, -0.18), from_r: 0.04, to_r: 0.05), at: (0.18, 0.24, 0.24)),
+        (skin: 2, shape: Box((0.12, 0.01, 0.01), 0), at: (0, 0, 0.62)),
+    ],
+    clips: {
+        "idle": (seconds: 1.8, frames: 8, tracks: [
+            (bone: "hot", of: Swell, waves: [(amount: (0.12, 0.12, 0.9))]),
+        ]),
+    },
+    views: 1,
+)

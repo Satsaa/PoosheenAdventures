@@ -4,5 +4,6 @@
     tags: ["furniture"],
     models: [("table", 1)],
     solid: true,
+    shows: [(bone: "meal", any: ["savoury", "sweet"], chance: 0.6, size: 0.65)],
     light: (color: 0xffc070, reach: 2.5, height: 0.8, flicker: 0.3),
 )

@@ -1,0 +1,12 @@
+(
+    fit: (only: ["bell", "handbell"]),
+    front: 0.6,
+    hold: (at: (0, 0, 0.5), size: 0.75),
+    glint: (-0.08, 0.2, 0.2),
+    sketch: (parts: [
+        (skin: "trim", shape: Cone(base: 0.19, tip: 0.1, height: 0.2), at: (0, 0, 0.05)),
+        (skin: "trim", shape: Ball(0.11), at: (0, 0, 0.25), join: Soft(0.03)),
+        (skin: "trim", shape: Ring(r: 0.185, tube: 0.03), at: (0, 0, 0.05), join: Soft(0.01)),
+        (skin: "wood", shape: Limb(to: (0, 0, 0.15), from_r: 0.036, to_r: 0.044), at: (0, 0, 0.36)),
+    ], sockets: [(name: "aura", at: (0, 0.05, 0.2), takes: ["aura"], chance: "magic", dims: (0.17, 0.08, 0.17))]),
+)

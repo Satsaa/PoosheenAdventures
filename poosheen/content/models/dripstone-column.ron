@@ -1,0 +1,37 @@
+// What grew up has met what grew down. It took them longer than anybody has waited.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "stone-warm", shine: 0.3, polish: 0.4, grain: Some(Rock(0.2))),
+        (ramp: "petal-blue", shine: 0.9, polish: 0.6),
+        (ramp: "rock", grain: Some(Rock(0.22))),
+    ],
+    bones: [
+        (name: "drop", at: (0.1, 0.16, 1.2)),
+        (name: "splash", at: (0.1, 0.2, 0.18), swell: (-1, -1, -1)),
+    ],
+    parts: [
+        (skin: 0, shape: Egg((0.44, 0.36, 0.14)), at: (0, 0.02, 0.06)),
+        (skin: 0, shape: Cone(base: 0.36, tip: 0.22, height: 0.34), at: (0, -0.04, 0.02), join: Soft(0.06)),
+        (skin: 0, shape: Cone(base: 0.22, tip: 0.15, height: 0.4), at: (0, -0.04, 0.33), join: Soft(0.06)),
+        (skin: 0, shape: Cone(base: 0.15, tip: 0.14, height: 0.36), at: (0, -0.04, 0.7), join: Soft(0.06)),
+        (skin: 0, shape: Cone(base: 0.14, tip: 0.2, height: 0.34), at: (0, -0.04, 1.04), join: Soft(0.06)),
+        (skin: 0, shape: Cone(base: 0.2, tip: 0.34, height: 0.34), at: (0, -0.04, 1.36), join: Soft(0.06)),
+        (skin: 0, shape: Cone(base: 0.035, tip: 0.01, height: 0.16), at: (-0.24, 0.12, 1.52), turn: (180, 0, 0), join: Soft(0.03)),
+        (skin: 0, shape: Cone(base: 0.035, tip: 0.01, height: 0.21), at: (-0.12, 0.12, 1.52), turn: (180, 0, 0), join: Soft(0.03)),
+        (skin: 0, shape: Cone(base: 0.035, tip: 0.01, height: 0.16), at: (0, 0.12, 1.52), turn: (180, 0, 0), join: Soft(0.03)),
+        (skin: 0, shape: Cone(base: 0.035, tip: 0.01, height: 0.21), at: (0.12, 0.12, 1.52), turn: (180, 0, 0), join: Soft(0.03)),
+        (skin: 0, shape: Cone(base: 0.035, tip: 0.01, height: 0.16), at: (0.24, 0.12, 1.52), turn: (180, 0, 0), join: Soft(0.03)),
+        (skin: 2, shape: Box((0.4, 0.32, 0.06), 0.05), at: (0, -0.04, 1.74)),
+        (bone: "drop", skin: 1, shape: Limb(to: (0, 0, 0.06), from_r: 0.032, to_r: 0.01)),
+        (bone: "splash", skin: 1, shape: Ball(0.03), at: (0.08, 0, 0.02), mirror: true),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 10, tracks: [
+            (bone: "drop", of: Swell, keys: [(0, (-1, -1, -1)), (0.15, (0, 0, 0)), (0.6, (0, 0, 0)), (0.65, (-1, -1, -1)), (1, (-1, -1, -1))]),
+            (bone: "drop", of: Move, keys: [(0.2, (0, 0, 0)), (0.6, (0, 0, -1)), (0.7, (0, 0, -1)), (0.75, (0, 0, 0))]),
+            (bone: "splash", of: Swell, keys: [(0.58, (0, 0, 0)), (0.65, (1, 1, 1)), (0.8, (1, 1, 1)), (0.85, (0, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)

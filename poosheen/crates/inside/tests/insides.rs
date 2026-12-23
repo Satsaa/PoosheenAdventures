@@ -4,8 +4,8 @@
 mod briefs;
 
 use content::{Content, Ref, Role, Uses, Why};
-use core_::{Building, Form, Point, Tile};
-use pa_inside::{Brief, Inside, build, build_with_plan, plot_of};
+use core_::{Area, AreaKind, Building, Cell, Dir8, Form, Placed, Point, Tile};
+use pa_inside::{Brief, Inside, build, build_with_plan, laws, plot_of};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
@@ -45,13 +45,13 @@ fn is_key(t: Ref<content::Thing>) -> bool {
 
 #[test]
 fn every_place_can_be_done_and_keeps_its_promises() {
+    let wrong = std::sync::Mutex::new(Vec::new());
     each(0..core_::trials(60), |name, seed, brief, x| {
         let at = format!("{name} {seed}");
-        assert!(
-            x.verdict.troubles.is_empty(),
-            "{at}: {:?}",
-            x.verdict.troubles
-        );
+        if !x.verdict.troubles.is_empty() {
+            let mut all = wrong.lock().expect("no panic");
+            all.push(format!("{at}: {:?}", x.verdict.troubles));
+        }
         assert_eq!(
             x.doors.len(),
             brief.entrances.len(),
@@ -66,10 +66,10 @@ fn every_place_can_be_done_and_keeps_its_promises() {
         }
         for d in &x.doors {
             let area = &x.areas[d.area as usize];
-            let ground = area.tile(d.at).and_then(Tile::whole).map(|c| c.form);
-            assert_eq!(
-                ground,
-                Some(Form::Floor),
+            // Two sorts of ground may meet there.
+            let floor = |t: &Tile| t.cells.iter().all(|c| c.form == Form::Floor);
+            assert!(
+                area.tile(d.at).is_some_and(floor),
                 "{at}: one arrives on something that is no floor"
             );
         }
@@ -93,6 +93,8 @@ fn every_place_can_be_done_and_keeps_its_promises() {
             assert!(x.foes.is_empty(), "{at}: enemies in a quiet place");
         }
     });
+    let wrong = wrong.into_inner().expect("no panic");
+    assert!(wrong.is_empty(), "{} are wrong: {wrong:#?}", wrong.len());
 }
 
 #[test]
@@ -418,6 +420,193 @@ fn places_are_unlike_each_other() {
             );
         }
     }
+}
+
+/// Whatever is set into a wall to go through has its counterpart, or leads out of the area.
+#[test]
+fn every_door_has_a_counterpart() {
+    let doors = std::sync::Mutex::new(BTreeMap::<u8, u32>::new());
+    each(0..core_::trials(60), |name, seed, _, x| {
+        let at = format!("{name} {seed}");
+        for (k, a) in x.areas.iter().enumerate() {
+            let ends = |p: Point| {
+                x.links
+                    .iter()
+                    .flat_map(|l| [(l.from, l.to), (l.to, l.from)])
+                    .find(|(e, _)| *e == (k as u32, p))
+                    .map(|(_, e)| e)
+            };
+            for t in &a.things {
+                let kind = &CONTENT.things[Ref::new(t.thing)];
+                let door =
+                    |tag: &str| ["archway", "door", "hidden"].contains(&tag) || tag == "steps";
+                if !kind.tags.iter().any(|t| door(&t.0)) {
+                    continue;
+                }
+                let Some(face) = laws::whole_wall(a, t.at) else {
+                    continue;
+                };
+                assert_eq!(t.facing, face, "{at}: {} at {:?}", kind.name, t.at);
+                let out = x
+                    .doors
+                    .iter()
+                    .any(|d| d.area as usize == k && (d.at == t.at || d.out == Some(t.at)));
+                let seen = x
+                    .ways
+                    .iter()
+                    .any(|w| w.sight && w.area as usize == k && w.tiles.contains(&t.at));
+                let to = ends(t.at);
+                assert!(
+                    out || seen || to.is_some(),
+                    "{at}: {} at {:?} leads nowhere",
+                    kind.name,
+                    t.at
+                );
+                if let Some((l, q)) = to.filter(|to| to.0 as usize == k) {
+                    let other = laws::whole_wall(&x.areas[l as usize], q);
+                    assert_eq!(other, Some(face.opposite()), "{at}: {:?} to {q:?}", t.at);
+                    let mut all = doors.lock().expect("no panic");
+                    *all.entry(face as u8).or_default() += 1;
+                }
+            }
+        }
+    });
+    let all = doors.into_inner().expect("no panic");
+    assert!(all[&(Dir8::N as u8)] == all[&(Dir8::S as u8)], "{all:?}");
+    assert!(all[&(Dir8::E as u8)] == all[&(Dir8::W as u8)], "{all:?}");
+}
+
+fn cell_of(form: Form, level: i8) -> Tile {
+    Tile::all(Cell {
+        form,
+        level,
+        ..Cell::default()
+    })
+}
+
+fn set(a: &mut Area, x: i32, y: i32, t: Tile) {
+    *a.tile_mut(Point::new(x, y)).expect("within") = t;
+}
+
+const fn wall(face: Dir8) -> Form {
+    Form::Wall { face, row: 0 }
+}
+
+fn ring(a: &mut Area, (x, y, w, h): (i32, i32, i32, i32), level: i8, inward: bool) {
+    let look = |d: Dir8| if inward { d.opposite() } else { d };
+    for i in x..x + w {
+        for j in y..y + h {
+            let (dx, dy) = (
+                i32::from(i == x + w - 1) - i32::from(i == x),
+                i32::from(j == y + h - 1) - i32::from(j == y),
+            );
+            if (dx, dy) == (0, 0) {
+                continue;
+            }
+            let side = Dir8::ALL
+                .into_iter()
+                .find(|d| d.delta() == (dx, dy))
+                .expect("one of the eight");
+            let cell = Cell {
+                form: wall(look(side)),
+                level,
+                ..Cell::default()
+            };
+            // Up is out of a room, and into a dais.
+            let up = if inward { side } else { side.opposite() };
+            let mut tile = Tile::rising(up, cell);
+            if inward && side.diagonal() {
+                // Here the walls meet in a corner that goes in, so each half looks the other way.
+                for c in &mut tile.cells {
+                    let faces = [up.turn(3), up.turn(-3)];
+                    let other = faces.into_iter().find(|f| wall(*f) != c.form);
+                    c.form = wall(other.expect("two of them"));
+                }
+            }
+            set(a, i, j, tile);
+        }
+    }
+}
+
+/// A room of nine by nine with walls one tile deep, in the rock.
+fn room() -> Area {
+    let mut a = Area::new("room", AreaKind::Built, 15, 15);
+    for (y, x) in (3..12).flat_map(|y| (3..12).map(move |x| (y, x))) {
+        set(&mut a, x, y, cell_of(Form::Floor, 0));
+    }
+    ring(&mut a, (2, 2, 11, 11), 0, true);
+    a
+}
+
+#[test]
+fn the_laws_catch_what_is_not_a_wall() {
+    let good = room();
+    assert_eq!(laws::walls(&good), Vec::<String>::new());
+    // A notch, open ground through the wall.
+    let mut a = room();
+    set(&mut a, 7, 2, cell_of(Form::Floor, 0));
+    assert!(!laws::walls(&a).is_empty());
+    // Two tiles for one tier.
+    let mut a = room();
+    for x in 3..12 {
+        set(&mut a, x, 1, cell_of(wall(Dir8::S), 0));
+    }
+    assert!(
+        laws::walls(&a)
+            .iter()
+            .any(|w| w.contains("more than a tile"))
+    );
+    // The same as two tiers is right.
+    for x in 3..12 {
+        set(&mut a, x, 1, cell_of(wall(Dir8::S), 1));
+    }
+    let over = laws::walls(&a);
+    assert!(
+        !over.iter().any(|w| w.contains("more than a tile")),
+        "{over:?}"
+    );
+    // A wall that goes on as one of the next tier.
+    let mut a = room();
+    set(&mut a, 7, 2, cell_of(wall(Dir8::S), 1));
+    assert!(laws::walls(&a).iter().any(|w| w.contains("runs on")));
+    // A dais, with flat ground around it, and one that grows out of the wall.
+    let mut a = room();
+    ring(&mut a, (5, 5, 5, 5), 0, false);
+    for (y, x) in (6..9).flat_map(|y| (6..9).map(move |x| (y, x))) {
+        set(&mut a, x, y, cell_of(Form::Floor, 1));
+    }
+    assert_eq!(laws::walls(&a), Vec::<String>::new());
+    let mut a = room();
+    set(&mut a, 6, 3, cell_of(wall(Dir8::W), 0));
+    set(&mut a, 7, 3, cell_of(Form::Floor, 1));
+    set(&mut a, 8, 3, cell_of(wall(Dir8::E), 0));
+    assert!(!laws::walls(&a).is_empty());
+}
+
+#[test]
+fn the_laws_catch_a_door_without_a_counterpart() {
+    let mut a = room();
+    let (p, q) = (Point::new(7, 12), Point::new(7, 14));
+    set(&mut a, 7, 14, cell_of(wall(Dir8::S), 0));
+    let arch = CONTENT.things.find("archway").expect("it is there").index;
+    let hang = |a: &mut Area, at: Point, facing: Dir8| {
+        a.things.push(Placed {
+            thing: arch,
+            at,
+            level: 0,
+            facing,
+            span: (1, 1),
+            seed: 0,
+            role: None,
+        });
+    };
+    let bad = |a: &Area| laws::doors(a, &CONTENT, [p, q], Dir8::S);
+    hang(&mut a, p, Dir8::N);
+    assert!(!bad(&a).is_empty());
+    hang(&mut a, q, Dir8::S);
+    assert_eq!(bad(&a), Vec::<String>::new());
+    a.things[1].facing = Dir8::N;
+    assert!(!bad(&a).is_empty());
 }
 
 /// Drawings of things that belong together turn up all over, whole, and homes are not furnished alike.

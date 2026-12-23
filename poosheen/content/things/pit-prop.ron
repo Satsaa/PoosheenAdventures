@@ -1,0 +1,8 @@
+(
+    name: "Pit prop",
+    about: "Do not lean on it.",
+    tags: ["mine"],
+    models: [("pit-prop", 1)],
+    light: (color: 0xffb860, reach: 3.4, height: 1, power: 0.8, flicker: 0.25),
+    solid: true,
+)

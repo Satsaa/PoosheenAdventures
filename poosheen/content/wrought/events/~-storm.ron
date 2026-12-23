@@ -1,0 +1,23 @@
+(
+    name: "$storm",
+    called: "$the-storm",
+    about: "$storm-about",
+    tags: ["omen", "spell-storm", "~-storm"],
+    at: Places((any: ["~-place"])),
+    when: $storm-when,
+    chance: 0.05,
+    starts: $storm-starts,
+    lasts: (2.5, 5),
+    fades: 0.7,
+    rank: 3,
+    never_with: ["blood", "spell-storm", "wet-weather", "gale"],
+    signs: [(before: 5, seen: "$storm-sign")],
+    mood: ("~-storm", 0.85),
+    changes: [
+        Creatures(many: 0.6, words: ["magic"]),
+        // Whoever goes out there afterwards finds what it has washed up.
+        Shows(what: "~-token", many: 1, at: (any: ["~-place"])),
+    ],
+    says: $storm-says,
+    after: $storm-after,
+)

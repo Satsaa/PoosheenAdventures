@@ -1,0 +1,6 @@
+(
+    name: "Eyes",
+    about: "Two. That is all one ever sees of it.",
+    tags: ["red-eyes"],
+    models: [("red-eyes", 3), ("red-eyes-wide", 1)],
+)

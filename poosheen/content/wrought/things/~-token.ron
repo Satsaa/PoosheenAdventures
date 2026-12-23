@@ -1,0 +1,9 @@
+(
+    name: "$token",
+    about: "It is warm on one side, whichever way one holds it.",
+    tags: ["treasure", "curio", "~-token", "spell-piece"],
+    lives: [(at: "~-land", weight: 6)],
+    models: [("~-token", 1)],
+    light: (color: $glow, reach: 1.3, height: 0.3, power: 0.5),
+    item: (),
+)

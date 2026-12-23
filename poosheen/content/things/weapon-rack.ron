@@ -4,4 +4,9 @@
     tags: ["furniture", "arms"],
     models: [("weapon-rack", 1)],
     solid: true,
+    shows: [
+        (bone: "left", any: ["weapon"], chance: 0.9, size: 0.85, upright: true),
+        (bone: "middle", any: ["weapon"], chance: 0.6, size: 0.85, upright: true),
+        (bone: "right", any: ["weapon"], chance: 0.9, size: 0.85, upright: true),
+    ],
 )

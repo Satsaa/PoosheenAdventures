@@ -1,0 +1,1 @@
+(plays: ["metal"], fit: (only: ["shade", "ghost", "grim", "star"], weight: 3), skin: (ramp: "midnight", shine: 0.95, polish: 0.5))

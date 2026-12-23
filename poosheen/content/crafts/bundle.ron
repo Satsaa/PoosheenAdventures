@@ -1,0 +1,7 @@
+(
+    fit: (only: ["wool", "cloth", "silk", "linen", "bundle", "blanket", "yarn", "quilt", "ribbon"]),
+    front: 0.45,
+    hold: (at: (0, 0, 0.12), size: 0.75),
+    glint: (-0.08, 0.18, 0.28),
+    sketch: (sockets: [(name: "shape", takes: ["bundle"])]),
+)

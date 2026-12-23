@@ -123,7 +123,10 @@ impl Looks {
             thing.at.y * self.px + body.at.y,
         );
         let up = if on_floor { self.deck(area, foot) } else { 0 };
-        Some(Body { up, ..body })
+        Some(Body {
+            up: body.up + up,
+            ..body
+        })
     }
 
     /// Bars by themselves run from east to west. In a gap that is open to the east and the west they have to run
@@ -142,10 +145,11 @@ impl Looks {
         across.then(|| vec![Dir8::N, Dir8::S])
     }
 
-    /// A thing by itself, wherever it stands.
+    /// A thing by itself, on a wall or anywhere else.
     fn seen(
         &self,
         thing: &Placed,
+        walled: bool,
         beside: &[Dir8],
         home: Option<Ref<content::Biome>>,
         signs: &[u8],
@@ -165,7 +169,8 @@ impl Looks {
         } else {
             Vec::new()
         };
-        self.things.body_in(thing, beside, home, wears, signs, clip)
+        self.things
+            .body_in(thing, walled, beside, home, wears, signs, clip)
     }
 
     /// Rows of a building that show in a chunk. A picture may reach over several, and is then laid with each.
@@ -210,13 +215,13 @@ impl Looks {
                 .texels
                 .iter_mut()
                 .filter(|t| t.glow > 0 && t.ramp == lit);
-            panes.for_each(|t| t.spare = glass);
+            panes.for_each(|t| t.deep = glass);
         }
         Some(out)
     }
 
     /// Something of what fits, for one in two of the folk, always the same for the same one.
-    fn clothes_of(&self, model: Ref<Model>, seed: u64) -> Vec<(String, Ref<Model>)> {
+    pub(crate) fn clothes_of(&self, model: Ref<Model>, seed: u64) -> Vec<(String, Ref<Model>)> {
         let mut rng = Rng::new(seed).fork("clothes");
         let has = |bone: &str| {
             self.content.models[model]
@@ -348,7 +353,13 @@ impl Art for Looks {
             .and_then(|o| area.regions.get(usize::from(o[2])))
             .filter(|r| usize::from(r.biome) < self.content.biomes.len())
             .map(|r| Ref::new(r.biome));
-        self.raised(area, thing, self.seen(thing, beside, home, signs, "idle")?)
+        let wall = area.tile(thing.at).and_then(core_::Tile::whole);
+        let walled = wall.is_some_and(|c| matches!(c.form, Form::Wall { .. }));
+        self.raised(
+            area,
+            thing,
+            self.seen(thing, walled, beside, home, signs, "idle")?,
+        )
     }
 
     fn spread(&self, thing: &Placed, part: Option<&Part>) -> Vec<Point> {
@@ -380,12 +391,18 @@ impl Art for Looks {
             .flatten()
     }
 
+    fn lasts(&self, strip: StripId) -> Option<(u16, f32)> {
+        (strip.0 < Things::IDS)
+            .then(|| self.things.lasts(strip))
+            .flatten()
+    }
+
     fn beam(&self, lamp: &Placed, ways: u8) -> Option<StripId> {
         self.things.beam(lamp.thing, ways)
     }
 
     fn actor(&self, thing: &Placed, clip: Clip) -> Option<Body> {
-        self.seen(thing, &[], None, &[], clip.name())
+        self.seen(thing, false, &[], None, &[], clip.name())
     }
 
     fn lift(&self, area: &Area, at: Point) -> i32 {

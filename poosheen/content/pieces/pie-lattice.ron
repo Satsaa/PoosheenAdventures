@@ -1,0 +1,8 @@
+(slot: "pie", fit: (only: ["pie", "tart"]), sketch: (parts: [
+    (skin: "crust", shape: Cone(base: 0.19, tip: 0.25, height: 0.13)),
+    (times: 12, skin: "crust", shape: Ball(0.045), at: ("0.24 * sin(i * 30)", "0.24 * cos(i * 30)", 0.135), join: Soft(0.01)),
+    (skin: "filling", shape: Egg((0.22, 0.22, 0.045)), at: (0, 0, 0.13)),
+], marks: [
+    (times: 3, skin: "crust", shape: Box((0.022, 0.4, 0.4), 0), at: ("-0.2 + 0.1 * i", 0, 0.15), turn: (0, 0, 45)),
+    (times: 3, skin: "crust", shape: Box((0.022, 0.4, 0.4), 0), at: ("-0.2 + 0.1 * i", 0, 0.15), turn: (0, 0, -45)),
+]))

@@ -1,0 +1,7 @@
+(slot: "pie", fit: (only: ["cake", "pudding"], weight: 3), sketch: (parts: [
+    (skin: "crumb", shape: Box((0.2, 0.13, 0.05), 0.02), at: (0, 0, 0.05)),
+    (skin: "filling", shape: Box((0.195, 0.125, 0.025), 0.01), at: (0, 0, 0.12)),
+    (skin: "crumb", shape: Box((0.2, 0.13, 0.045), 0.02), at: (0, 0, 0.18)),
+    (skin: "flour", shape: Box((0.21, 0.14, 0.03), 0.03), at: (0, 0, 0.24)),
+    (skin: "filling", shape: Ball(0.055), at: (0.06, 0.02, 0.3)),
+]))

@@ -1,0 +1,1 @@
+(plays: ["trim"], fit: (suits: [("poor", 0.1), ("frost", 3), ("star", 3), ("ghost", 2)]), skin: (ramp: "white", shine: 0.95, polish: 0.45))

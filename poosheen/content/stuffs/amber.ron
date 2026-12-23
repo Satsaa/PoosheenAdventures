@@ -1,0 +1,1 @@
+(plays: ["ore"], fit: (only: ["amber", "resin"], weight: 9), skin: (ramp: "sun", shine: 0.95, polish: 0.4, glow: 0.25))

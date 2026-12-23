@@ -1,0 +1,10 @@
+// Those who sleep near it. They have its color where they had their own.
+(
+    names: ["$Called"],
+    of: "~",
+    fit: (weight: 0),
+    words: ["magic"],
+    ramps: [("glare", ["~-glow"]), ("accent", ["~-glow"]), ("iris", ["~-glow"]), ("horn", ["~-stone"])],
+    skins: [("accent", (glow: 0.7)), ("glare", (glow: 0.8))],
+    threat: 0.05,
+)

@@ -1,0 +1,14 @@
+(
+    name: "Left in a hurry",
+    about: "The blanket is folded back. That was the last anybody did here.",
+    only: ["natural", "mine"],
+    at: [(at: "flooded", weight: 0.2)],
+    weight: 0.35,
+    by: [(Edge, 2), (Corners, 2)],
+    things: [
+        (what: Things([("cold-fire", 1)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("left-bed", 1)]), many: (1, 2), far: (1, 2)),
+        (what: Things([("pot", 1), ("crate", 1), ("bones", 0.5)]), many: (0, 2), far: (1, 2)),
+    ],
+    once: true,
+)

@@ -1,0 +1,7 @@
+(
+    name: "Hanging roots",
+    about: "They found the cave long before you did.",
+    tags: ["cave", "plant"],
+    models: [("root-curtain", 1)],
+    stands: Wall,
+)

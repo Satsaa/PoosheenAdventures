@@ -1,3 +1,2 @@
-// The wood breathes out, low and slowly.
-(name: "Cold breath", from: Air, many: 0.5, life: 10, starts: (0.05, 0.55), moves: (0.2, 0.02, 0), varies: 0.8, strays: (0.4, 0.06), shape: Fleck(1, 2),
- colors: [0x405868, 0x88a8b0, 0x405868], glows: 0.2, place: Sky, brought: true)
+(name: "Cold breath", from: Air, many: 0.4, life: 13, starts: (0.02, 0.3), moves: (0.14, 0.02, 0), varies: 0.9, strays: (0.4, 0.05),
+ colors: [0x6c98c0, 0xb0d8ec, 0x6c98c0], glows: 0.4, place: Under, brought: true)

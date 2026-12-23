@@ -1,0 +1,1 @@
+(plays: ["ore"], fit: (only: ["clay"], weight: 9), skin: (ramp: "clay", shine: 0.35, polish: 0.2))

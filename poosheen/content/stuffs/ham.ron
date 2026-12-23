@@ -1,0 +1,1 @@
+(plays: ["meat"], fit: (only: ["ham"], weight: 5), skin: (ramp: "rose", shine: 0.5, polish: 0.3))
