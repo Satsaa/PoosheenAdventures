@@ -4,7 +4,7 @@
 use crate::about::{Mask, has_mask};
 use crate::away::{Asked, Away, turned};
 use crate::coming::{self, Eyes, Way};
-use crate::drift::{Around, Blaze, Ground, Source};
+use crate::drift::{Around, Blaze, Flying, Ground, Source};
 use crate::frame::{
     CHUNK, Dot, DotShape, Fetch, Fires, Lamp, Piece, Pose, Sprite, StripId, Supply,
 };
@@ -535,6 +535,30 @@ impl Scene {
             ahead: t.ahead,
             before: (t.idle != t.body.strip).then_some(t.idle),
         }));
+    }
+
+    /// Things that hang in the air.
+    pub fn flying(&mut self, all: &[Flying], out: &mut Vec<Sprite>) {
+        for f in all {
+            let placed = Placed {
+                thing: f.thing.index,
+                at: Point::new(0, 0),
+                level: 0,
+                facing: Dir8::S,
+                span: (1, 1),
+                // A few looks are enough for what comes and goes, and all are remembered.
+                seed: f.seed & 7,
+                role: None,
+            };
+            let Some(body) = self.actor(&placed, Clip::Idle, Dir8::S) else {
+                continue;
+            };
+            out.push(Sprite {
+                sort: f.up as i16,
+                ahead: (f.seed & 15) as f32,
+                ..Sprite::new(body.strip, Point::new(f.at.x, f.at.y - f.up), f.z + f.up)
+            });
+        }
     }
 
     /// Everything that burns and may show in a box of pixels.
@@ -1499,7 +1523,7 @@ impl Around for Scene {
         let inside = |p: Point| p.x >= from.x && p.y >= from.y && p.x <= to.x && p.y <= to.y;
         let px = self.studio.art.px() as f32;
         match of {
-            Origin::Air | Origin::Liquid | Origin::Mark(_) => {}
+            Origin::Air | Origin::Liquid | Origin::Mark(_) | Origin::Others => {}
             Origin::Falls => out.extend(self.falls.iter().filter(|s| inside(s.at))),
             Origin::Flames(least) => out.extend(self.near(from, to).filter_map(|t| {
                 let l = t.body.light.filter(|l| l.flicker >= *least)?;

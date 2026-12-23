@@ -1,0 +1,24 @@
+// A paper light on a hook beside the door.
+(
+    front: 0.8,
+    skins: [
+        (ramp: "petal-yellow", glow: 0.5),
+        (ramp: "clay", glow: 0.35),
+        (ramp: "iron", shine: 0.5, polish: 0.4),
+        (ramp: "petal-red"),
+    ],
+    bones: [(name: "light", at: (0.42, 0.16, 1.0))],
+    parts: [
+        (skin: 2, shape: Limb(to: (0, 0.14, 0.02), from_r: 0.02, to_r: 0.016), at: (0.42, 0.02, 1.0)),
+        (bone: "light", skin: 0, shape: Egg((0.1, 0.09, 0.12)), at: (0, 0, -0.18)),
+        (bone: "light", skin: 1, shape: Drum(r: 0.055, half: 0.018, round: 0.005), at: (0, 0, -0.07)),
+        (bone: "light", skin: 1, shape: Drum(r: 0.055, half: 0.018, round: 0.005), at: (0, 0, -0.29)),
+        (bone: "light", skin: 3, shape: Limb(to: (0, 0, -0.12), from_r: 0.022, to_r: 0.012), at: (0, 0, -0.31)),
+    ],
+    clips: {
+        "idle": (seconds: 2.6, frames: 10, tracks: [
+            (bone: "light", of: Turn, waves: [(amount: (0, 9, 0))]),
+        ]),
+    },
+    views: 1,
+)

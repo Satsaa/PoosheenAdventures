@@ -1,2 +1,5 @@
-(name: "Shooting stars", from: Air, many: 0.03, life: 0.9, starts: (7, 10), moves: (9, 2, -7), varies: 0.15, shape: Streak(14),
- colors: [0xffffff, 0xfff0a0, 0x90c0ff, 0x6070ff], glows: 1, place: Sky, brought: true)
+// Low over the land, and what lies below is lit as they pass.
+(name: "Shooting stars", from: Air, many: 0.0022, life: 1.7, starts: (8, 11), moves: (10, 3, -4), varies: 0.2, shape: Spark,
+ colors: [0xffffff, 0xf0f8ff], glows: 1, place: Sky, brought: true,
+ light: Some((color: 0xa8ccff, reach: 10, power: 1.2)),
+ trails: [("star-trail", 150), ("star-sparks", 26)])

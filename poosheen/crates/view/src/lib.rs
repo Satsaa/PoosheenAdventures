@@ -28,12 +28,13 @@ mod render;
 mod rig;
 mod scene;
 mod shade;
+mod sky;
 mod things;
 mod viewer;
 mod worlds;
 
 pub use away::{Asked, Away, Oven};
-pub use chart::{Lettering, Side, Sign};
+pub use chart::{Banner, Lettering, Side, Sign};
 pub use frame::*;
 pub use guide::{Guide, Mark, Part, Parts, Sort};
 pub use looks::{Looks, span_thing};

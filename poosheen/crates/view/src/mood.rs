@@ -1,6 +1,7 @@
 //! The light of an hour, mixed from the content's moods.
 
-use crate::frame::Light;
+use crate::frame::{Light, Veil};
+use crate::sky;
 use content::mood::{Key, Over};
 use content::{Mood, Ref, Set};
 
@@ -95,8 +96,16 @@ pub fn light(moods: &Set<Mood>, over: Over, hour: f32, events: &[(Ref<Mood>, f32
     }
     let n = |i: usize, other: f32| said.numbers[i].unwrap_or(other);
     let c = |i: usize| said.colors[i].unwrap_or([1.0; 3]);
+    let shade = events.iter().fold(([0.0; 3], 0.0), |was, (m, s)| {
+        let Some((color, much)) = moods[*m].shade.filter(|c| c.1 * s > was.1) else {
+            return was;
+        };
+        (rgb(color), much * s)
+    });
+    let kindles = events.iter().map(|(m, s)| moods[*m].kindles * s);
+    let veil = sky::strongest(moods, events, |m| m.veils.as_ref());
     let (from, up) = (n(FROM, 330.0).to_radians(), n(2, 50.0).to_radians());
-    Light {
+    let light = Light {
         sun: c(0),
         sun_power: n(0, 0.8),
         toward: [
@@ -118,7 +127,34 @@ pub fn light(moods: &Set<Mood>, over: Over, hour: f32, events: &[(Ref<Mood>, f32
         wet: 0.0,
         white: 0.0,
         rain: 0.0,
+        shade,
+        kindles: kindles.fold(0.0, f32::max),
+        veil: veil.map_or(Veil::NONE, |(v, s)| sky::veil(v, s)),
+    };
+    if over == Over::Sky {
+        readable(light)
+    } else {
+        light
     }
+}
+
+/// How bright level ground under the open sky is at least, however dark an hour and whatever weather come together:
+/// a night in which shapes can still be read.
+const DARKEST: f32 = 0.36;
+
+/// The brightness of the light that falls on level ground.
+fn falls(l: &Light) -> f32 {
+    let gray = |c: [f32; 3]| c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+    gray(l.sky) * l.sky_power + gray(l.sun) * l.sun_power * l.toward[2].max(0.0)
+}
+
+fn readable(mut light: Light) -> Light {
+    let lacks = DARKEST - falls(&light);
+    if lacks > 0.0 {
+        let gray = light.sky[0] * 0.3 + light.sky[1] * 0.59 + light.sky[2] * 0.11;
+        light.sky_power += lacks / gray.max(0.1);
+    }
+    light
 }
 
 /// A place's own light in the dark: caves say how dim they are.
@@ -154,6 +190,26 @@ mod tests {
                 }
                 assert!((l.sky_power - last.sky_power).abs() < 0.02);
                 last = l;
+            }
+        }
+    }
+
+    #[test]
+    fn no_night_is_too_dark_to_read() {
+        let c = Content::embedded().unwrap();
+        let events: Vec<_> = c.moods.iter().filter(|m| m.2.over == Over::Event).collect();
+        for hour in 0..24 {
+            for (a, name, _) in &events {
+                for (b, other, _) in &events {
+                    let l = light(&c.moods, Over::Sky, hour as f32, &[(*a, 1.0), (*b, 0.6)]);
+                    assert!(falls(&l) > DARKEST - 0.01, "{name} and {other} at {hour}");
+                    // Bright enough by its hue alone would be a blinding sky.
+                    assert!(
+                        l.sky_power < 1.3,
+                        "{name} and {other} at {hour}: {}",
+                        l.sky_power
+                    );
+                }
             }
         }
     }

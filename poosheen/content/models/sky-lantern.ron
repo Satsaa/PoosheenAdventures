@@ -1,0 +1,28 @@
+// A bag of paper over a candle, open below. The paper is lit from inside, brightest at its foot.
+(
+    front: 0.75,
+    skins: [
+        (ramp: "petal-yellow", glow: 0.75),
+        (ramp: "clay", glow: 0.6),
+        (ramp: "wood-dark"),
+        (ramp: "flame", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "bag", at: (0, 0, 0.42)),
+        (name: "candle", parent: Some("bag"), at: (0, 0.1, -0.24)),
+    ],
+    parts: [
+        (bone: "bag", skin: 0, shape: Drum(r: 0.17, half: 0.1, round: 0.06), at: (0, 0, -0.06)),
+        (bone: "bag", skin: 1, shape: Egg((0.185, 0.185, 0.13)), at: (0, 0, 0.08)),
+        (bone: "bag", skin: 2, shape: Ring(r: 0.14, tube: 0.018), at: (0, 0, -0.18)),
+        (bone: "candle", skin: 3, shape: Egg((0.05, 0.04, 0.07))),
+    ],
+    clips: {
+        "idle": (seconds: 3.2, frames: 12, tracks: [
+            (bone: "bag", of: Turn, waves: [(amount: (4, 7, 0))]),
+            (bone: "bag", of: Swell, waves: [(amount: (0.03, 0.03, -0.03), turns: 2)]),
+            (bone: "candle", of: Swell, waves: [(amount: (0.2, 0, 0.4), turns: 5), (amount: (0, 0, 0.2), turns: 7)]),
+        ]),
+    },
+    views: 1,
+)

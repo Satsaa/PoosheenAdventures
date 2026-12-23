@@ -1,0 +1,3 @@
+// Frost in the air, that catches it for a moment.
+(name: "Glitter of the lights", from: Air, many: 0.12, life: 3, starts: (0, 3), moves: (0.05, 0, -0.1), varies: 0.9, strays: (0.2, 0.3), blinks: 1.1, shape: Spark,
+ colors: [0xc0ffe0, 0x80f0ff, 0xd0b0ff], glows: 1, place: Sky, brought: true)

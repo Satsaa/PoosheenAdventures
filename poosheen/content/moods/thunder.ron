@@ -1,12 +1,14 @@
 (
     name: "Thunderstorm",
-    about: "The dark of evening at noon, with a green edge to it.",
+    about: "The dark of evening at noon, with a green edge to it, and then for a moment everything at once.",
     over: Event,
     keys: [
-        (at: 0,  sun_power: 0.08, sky: 0x4858b8, sky_power: 0.46, rim: 0xc8e0ff, rim_power: 1,   lamps: 1, haze: 0.8),
-        (at: 9,  sun_power: 0.12, sky: 0x7088a8, sky_power: 0.58, rim: 0xd8f0e0, rim_power: 0.9, lamps: 1, haze: 0.7),
-        (at: 17, sun_power: 0.12, sky: 0x687ca8, sky_power: 0.55, rim: 0xd8f0e0, rim_power: 0.9, lamps: 1, haze: 0.7),
+        (at: 0,  sun_power: 0.10, sky: 0x5c70b8, sky_power: 0.84, rim: 0xc8e0ff, rim_power: 1,   lamps: 1, haze: 0.8, deep: 0.55),
+        (at: 9,  sun_power: 0.12, sky: 0x7088a8, sky_power: 0.72, rim: 0xd8f0e0, rim_power: 0.9, lamps: 1, haze: 0.7, deep: 0.65),
+        (at: 17, sun_power: 0.12, sky: 0x687ca8, sky_power: 0.72, rim: 0xd8f0e0, rim_power: 0.9, lamps: 1, haze: 0.7, deep: 0.65),
+        (at: 20.5, sun_power: 0.10, sky: 0x5c70b8, sky_power: 0.84, rim: 0xc8e0ff, rim_power: 1, lamps: 1, haze: 0.8, deep: 0.55),
     ],
     wets: 1,
-    brings: [("downpour", 1), ("rain-splash", 1), ("blown-leaves", 0.3)],
+    flashes: Some((color: 0xd4e4ff, power: 1.35, every: 7, strikes: 0.7, throws: [("bolt-sparks", 90), ("bolt-steam", 50)])),
+    brings: [("downpour", 1), ("rain-splash", 1.4), ("blown-leaves", 0.3)],
 )

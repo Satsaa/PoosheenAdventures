@@ -1,0 +1,7 @@
+(
+    name: "Boards across the door",
+    about: "Three nails each. Somebody was in a hurry, and somebody else held the lamp.",
+    tags: ["door-boards"],
+    models: [("door-boards", 1)],
+    stands: Wall,
+)

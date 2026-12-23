@@ -83,6 +83,8 @@ struct State<'a> {
     map: bool,
     /// Marks on the map: which, where in the window, and on which side its name is, if there is room.
     signs: Vec<(usize, i32, i32, &'a str)>,
+    /// The names of countries: their lines, and the middle of them in the window.
+    countries: Vec<(Vec<String>, i32, i32)>,
     here: Option<(i32, i32)>,
     /// What is pointed at, and what was picked.
     pointed: Option<(&'a str, &'a str)>,
@@ -539,7 +541,9 @@ impl Host for Page {
         let how = Lettering {
             letter: (7.0 * dots, 18.0 * dots),
             mark: 24.0 * dots,
+            large: (15.0 * dots, 23.0 * dots),
         };
+        let (signs, banners) = v.signs(how);
         let state = State {
             areas,
             area,
@@ -565,18 +569,14 @@ impl Host for Page {
             waiting: t.stats.waiting,
             made: self.made,
             map: v.on_map(),
-            signs: v
-                .signs(how)
+            signs: signs
                 .into_iter()
                 .map(|s| {
-                    let side = match s.name {
-                        Some(Side::East) => "east",
-                        Some(Side::West) => "west",
-                        None => "",
-                    };
+                    let side = s.name.map_or("", Side::name);
                     (s.mark, s.x as i32, s.y as i32, side)
                 })
                 .collect(),
+            countries: banners.into_iter().map(|b| (b.lines, b.x, b.y)).collect(),
             here: v.was_here().map(|(x, y)| (x as i32, y as i32)),
             pointed: v.pointed().map(|c| (c.name.as_str(), c.kind.as_str())),
             picked: v.picked(),

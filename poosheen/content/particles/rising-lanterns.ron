@@ -1,0 +1,6 @@
+// From where people stand together, one after the other.
+(name: "Rising lanterns", from: Things("remembrance"), many: 0.8, life: 22, starts: (0.5, 0.7), spread: 0.4, moves: (0.18, 0, 0.5), varies: 0.35, strays: (0.35, 0.08), shape: Spark,
+ colors: [0xffd080, 0xffb868, 0xff9850], glows: 1, blinks: 0.7, place: Sky, brought: true,
+ light: Some((color: 0xffa850, reach: 4.2, power: 0.8)),
+ trails: [("candle-specks-loose", 2.5)],
+ carries: Some(("sky-lantern", 0.8)))

@@ -1,0 +1,6 @@
+// Now and then one comes all the way down. It glows for a while where it lies.
+(name: "Fallen stars", from: Air, many: 0.0016, life: 9, starts: (13, 15), moves: (6, 1.6, -9.5), varies: 0.06, shape: Spark,
+ colors: [0xffffff], glows: 1, place: Sky, brought: true,
+ light: Some((color: 0xffe0a8, reach: 9, power: 1.3)),
+ trails: [("star-trail", 220), ("star-sparks", 50)],
+ lands: [("star-burst", 110, 0.15), ("star-embers", 130, 7), ("star-ash", 40, 2)])

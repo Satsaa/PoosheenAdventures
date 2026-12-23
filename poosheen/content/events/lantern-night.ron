@@ -3,7 +3,8 @@
     called: "the night of lanterns",
     about: "One lantern goes up for each who is gone. It is quiet, and not sad.",
     tags: ["feast", "night", "remembrance"],
-    at: Regions((never: ["bog"])),
+    // Everywhere at once, as nobody wants to be the only one.
+    at: World,
     when: [Season([Winter]), Moon([New])],
     chance: 0.55,
     starts: (18.5, 19.5),
@@ -14,6 +15,9 @@
     mood: ("lantern-light", 1),
     changes: [
         Folk(goes: To(["gathering"]), does: "watches a lantern until it is a star"),
+        Shows(what: "remembrance", many: 5, at: (any: ["gathering"])),
+        Shows(what: "remembrance", many: 1.5, at: (any: ["graves", "view", "beachside", "quiet"])),
+        Doors(what: "door-light", share: 0.8),
         Creatures(many: 0.2),
         Appear(breed: "cat", rank: Folk, many: 0.3, at: (any: ["graves"])),
     ],

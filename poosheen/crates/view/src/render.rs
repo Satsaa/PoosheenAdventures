@@ -71,6 +71,9 @@ struct LightData {
     on: [i32; 4],
     hue: [f32; 4],
     soil: [f32; 4],
+    shade: [f32; 4],
+    veil: [f32; 4],
+    veil_colors: [[f32; 4]; 3],
 }
 
 #[repr(C)]
@@ -423,7 +426,11 @@ impl Renderer {
             &device,
             &PipelineSpec {
                 label: "light",
-                source: &shader("light.wgsl", include_str!("light.wgsl")),
+                source: &[
+                    shader("light.wgsl", include_str!("light.wgsl")),
+                    shader("sky.wgsl", include_str!("sky.wgsl")),
+                ]
+                .concat(),
                 buffers: &[],
                 targets: &[plain(LAYER), plain(LAYER)],
                 depth: None,
@@ -1147,6 +1154,9 @@ impl Renderer {
                 ],
                 hue: [l.own, gloom, l.deep, f32::from(u8::from(l.open))],
                 soil: [l.wet, l.white, l.rain, frame.supply.px() as f32],
+                shade: and(l.shade.0, l.shade.1),
+                veil: [l.veil.power, l.veil.apart, l.veil.wanders, l.kindles],
+                veil_colors: l.veil.colors.map(|c| and(c, 0.0)),
             }),
         );
         self.show_uniform(frame.zoom.max(1), frame.overlay);

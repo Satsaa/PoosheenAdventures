@@ -80,7 +80,12 @@ people and their homes are the exception: round, warm and lit. Everything else h
 and dark creatures carry one glowing color. So:
 
 - The land recedes. It lies in cool dusk (`deep` in a mood), and slowly moving patches of sun, or lamps,
-  bring it out. Even noon is half dark; night is blue, caves darker, a blood moon red.
+  bring it out. Even noon is half dark; night is blue, caves darker, a blood moon red with cold shadows. No
+  night and no weather is so dark that shapes are lost (`mood::readable`).
+- A mood (`content/moods`) is a whole kind of weather or night in one file: its light by the hour, `shade` (the
+  color of shadows), `kindles` (what shines, shines more), `veils` (bands of light over the land), `flashes`
+  (lightning) and the particles it `brings`. A particle can light its surroundings, leave `trails`, throw up
+  others where it `lands`, and be seen as a thing it `carries`.
 - Whatever stands on it is modelled harder and has a thin line of light on the edge away from the sun:
   cyan, on metal gold.
 - What shines by itself spills over into the air (bloom), and the air is full of small things. Both are
@@ -92,6 +97,10 @@ and dark creatures carry one glowing color. So:
 
 The camera looks from the south, high up: a tile of ground is square, a tile of height is a tile up the
 screen. A cliff is two tiles deep toward the viewer and one elsewhere on the surface.
+
+The map is drawn from the area's data in a light of its own (mood `map`): roads, rivers and coasts are never
+lost between two pixels, woods and peaks are small signs. Towns are named first, then countries in large
+letters, then what is near.
 
 ## Terrain
 
@@ -179,7 +188,7 @@ free tiles. `real::facts` reads them out of a finished world; `sketch::world` ma
 | `means` | a way to come by a thing | what it gives, and the steps to it |
 | `rewards` | a reward | how much effort it is fair for, who gives it, coins, sorts of things |
 
-An event `changes`: creatures about, who appears, what shows, where folk go, shops, ways that open and ways that shut, water that rises.
+An event `changes`: creatures about, who appears, what shows, what hangs at doors, where folk go, shops, ways that open and ways that shut, water that rises.
 A quest `find`s a Person, Place, Thing, Event, Foe, Way or Hurdle, each by tags and by how it stands to one found before
 (kin of, near, under this event). A step is Talk, Take, Give, Go, Beat, Lead, Pay, Buy, Mend or Get, if need be during an
 event, between hours, or within so many hours of the last. Texts name what was found: `{who}`, `{a thing}`,

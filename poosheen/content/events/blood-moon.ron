@@ -20,9 +20,14 @@
     changes: [
         Creatures(many: 1.7, words: ["dire", "night"]),
         Folk(who: (never: ["guard", "bold"]), goes: Home, does: "sits behind a barred door"),
+        Doors(what: "door-boards", share: 0.85),
         Shops(how: Closed),
         Shows(what: "moon-plant", many: 0.7, at: (any: ["graves", "quiet"])),
         Appear(breed: "knoblin", rank: Enemy, many: 0.5, at: (any: ["old-stones", "view"])),
+        // The small and gentle ones are the worst, as one knows them by day.
+        Appear(breed: "rabbit", rank: Enemy, variant: Some("moonstruck"), many: 1.2, at: (any: ["graves", "quiet", "farmland", "square"])),
+        Appear(breed: "fox", rank: Enemy, variant: Some("moonstruck"), many: 0.5, at: (any: ["old-stones", "trees", "view"])),
+        Appear(breed: "bear", rank: Enemy, variant: Some("moonstruck"), many: 0.2, at: (any: ["trees", "old-stones"])),
     ],
     says: ["We do not open tonight. Not for the king, not for cake.", "Do not look at it too long. It looks back.", "My gran went out under one of these. She came back with a different laugh."],
     after: ["Everybody still here? Good. I counted twice.", "I slept under the bed. The bed slept badly."],

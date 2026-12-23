@@ -1,9 +1,9 @@
 //! Looking at a world: camera, clock, choices. Knows neither window nor page; both only pass on what is wished.
 
 use crate::about::{Card, Hit, Telling};
-use crate::chart::{self, Lettering, Sign};
+use crate::chart::{self, Banner, Country, Lettering, Sign, Wish};
 use crate::coming::Eyes;
-use crate::drift::{Blaze, Moment, drift};
+use crate::drift::{Air, Blaze, Moment, drift, thrown};
 use crate::frame::{Dot, Frame, Lamp, Light, Overlay, Sprite, Supply, Switches};
 use crate::guide::{Guide, Mark};
 use crate::maker::{Found, Maker};
@@ -13,7 +13,8 @@ use crate::render::{Renderer, Stats};
 use crate::rig::Rig;
 use crate::scene::{Scene, Studio, Who};
 use crate::shade::Shades;
-use content::mood::Over;
+use crate::sky;
+use content::mood::{Flashes, Over};
 use content::{Content, Mood, Particle, Ref};
 use core_::{Point, World};
 use pact::stage::{Act, Stage, Time};
@@ -143,6 +144,8 @@ pub struct Viewer {
     studio: Option<Studio>,
     scene: Option<Scene>,
     overviews: Vec<Overview>,
+    /// Of the area that is shown, for the map.
+    countries: Vec<Country>,
     /// In tiles.
     centre: (f64, f64),
     trail: Vec<(usize, (f64, f64))>,
@@ -185,6 +188,7 @@ pub struct Viewer {
     lamps: Vec<Lamp>,
     shades: Shades,
     dots: Vec<Dot>,
+    air: Air,
     blazes: Vec<Blaze>,
     /// Pictures are made at once rather than over the next frames, and nothing takes time to come or go.
     pub patient: bool,
@@ -231,6 +235,7 @@ impl Viewer {
             studio: None,
             scene: None,
             overviews: Vec::new(),
+            countries: Vec::new(),
             centre: (0.0, 0.0),
             trail: Vec::new(),
             follow: None,
@@ -257,6 +262,7 @@ impl Viewer {
             lamps: Vec::new(),
             shades: Shades::default(),
             dots: Vec::new(),
+            air: Air::default(),
             blazes: Vec::new(),
             patient: false,
             still: false,
@@ -412,6 +418,7 @@ impl Viewer {
             self.rigs.remove(&index),
         );
         self.overviews.clear();
+        self.countries = chart::countries(scene.area());
         self.follow = None;
         self.picked = None;
         self.pointed = None;
@@ -685,17 +692,28 @@ impl Viewer {
         )
     }
 
-    /// The marks on the map, while it is open.
-    pub fn signs(&self, how: Lettering) -> Vec<Sign> {
+    /// The marks on the map and the names of countries, while it is open.
+    pub fn signs(&self, how: Lettering) -> (Vec<Sign>, Vec<Banner>) {
         let Some(scene) = self.scene.as_ref().filter(|_| self.on_map()) else {
-            return Vec::new();
+            return Default::default();
         };
         let all = self.guide.marks.iter().enumerate();
-        let spots = all.filter_map(|(i, m)| {
-            let p = chart::spot(m, scene.index)?;
-            Some((i, m.name.chars().count(), self.in_window(p)))
+        let wishes = all.filter_map(|(i, m)| {
+            Some(Wish {
+                mark: i,
+                sort: m.sort,
+                letters: m.name.chars().count(),
+                at: self.in_window(chart::spot(m, scene.index)?),
+            })
         });
-        chart::lay(spots, self.window, how)
+        let at = |p: Point| self.in_window(p);
+        chart::lay(
+            wishes,
+            &self.countries,
+            (self.scale(), at),
+            self.window,
+            how,
+        )
     }
 
     /// Where in the window one was before the map was opened, if that is on it.
@@ -1174,7 +1192,7 @@ impl Viewer {
             )
         } else {
             let [wet, white] = self.ground;
-            Light {
+            let light = Light {
                 wet,
                 white,
                 rain: weathered(&self.content, &self.events)[0],
@@ -1184,8 +1202,76 @@ impl Viewer {
                     self.settings.hour,
                     &self.events,
                 )
+            };
+            match self.flash() {
+                Some((f, now, s)) => sky::lit(light, f, now, s),
+                None => light,
             }
         }
+    }
+
+    /// The lightning of this moment.
+    fn flash(&self) -> Option<(&Flashes, sky::Flash, f32)> {
+        let moods = &self.content.moods;
+        let (f, s) = sky::strongest(moods, &self.events, |m| m.flashes.as_ref())?;
+        Some((f, sky::flash(f, self.seconds)?, s))
+    }
+
+    /// Everything small in the air of a box of pixels, with the light and the pictures that belong to it.
+    fn drift(&mut self, light: &Light, from: Point, to: Point) {
+        let Some(mut scene) = self.scene.take() else {
+            return;
+        };
+        scene.sprites(from, to, &mut self.sprites);
+        self.blazes.clear();
+        scene.blazes(from, to, self.seconds, &mut self.blazes);
+        let brought: Vec<(Ref<Particle>, f32)> = self
+            .events
+            .iter()
+            .flat_map(|(m, s)| {
+                let brings = &self.content.moods[*m].brings;
+                brings.iter().map(move |(p, many)| (*p, many * s))
+            })
+            .collect();
+        let now = Moment {
+            seconds: self.seconds,
+            hour: self.settings.hour,
+            light,
+            brought: &brought,
+            fires: &self.blazes,
+            bare: !self.settings.particles,
+        };
+        let mut air = std::mem::take(&mut self.air);
+        air.clear();
+        let kinds = &self.content.particles;
+        drift(kinds, &scene, &now, from, to, &mut air);
+        if let Some((f, flash, _)) = self.flash().filter(|_| light.open) {
+            // Its light reaches in from beyond the edge, and a bolt is far taller than a tree.
+            let px = scene.px();
+            let (a, b) = (
+                Point::new(from.x - 10 * px, from.y - 10 * px),
+                Point::new(to.x + 10 * px, to.y + 16 * px),
+            );
+            for s in sky::strikes(f, flash, px, a, b) {
+                let Some(g) = crate::drift::Around::ground(&scene, s.at) else {
+                    continue;
+                };
+                sky::bolt(f, flash, &s, (g.z, px), &mut air.dots, &mut air.lamps);
+                if !now.bare {
+                    for (n, what) in f.throws.iter().enumerate() {
+                        let spot = (s.at, g.z, flash.since, s.seed.nth(n as u64));
+                        thrown(kinds, &scene, &now, *what, spot, &mut air);
+                    }
+                }
+            }
+        }
+        scene.flying(&air.flying, &mut self.sprites);
+        self.dots.append(&mut air.dots);
+        if self.settings.lamps {
+            self.lamps.append(&mut air.lamps);
+        }
+        self.air = air;
+        self.scene = Some(scene);
     }
 
     /// Draws the moment. `None` while there is no world.
@@ -1206,14 +1292,16 @@ impl Viewer {
         }
         self.look_up();
         let stage = self.asked + started.elapsed();
-        let mut light = self.light();
-        if self.on_map() {
-            light.deep = 0.0;
-            // A map is there to be read, by night and below the ground too.
-            light.sky_power = light
-                .sky_power
-                .max(if light.sun_power > 0.5 { 0.0 } else { 0.85 });
-        }
+        let light = if self.on_map() {
+            // A map is there to be read, in any weather and below the ground too.
+            let moods = &self.content.moods;
+            Light {
+                open: false,
+                ..mood::light(moods, Over::Map, self.settings.hour, &[])
+            }
+        } else {
+            self.light()
+        };
         let scene = self.scene.as_ref()?;
         let px = scene.px();
         if let Some(p) = self.follow.and_then(|f| scene.spot(f)) {
@@ -1248,6 +1336,9 @@ impl Viewer {
                 scene.shade(corner, end, &mut self.lamps, &mut self.shades);
             }
         }
+        if far.is_none() {
+            self.drift(&light, corner, end);
+        }
         let scene = self.scene.as_ref()?;
         let supply: &dyn Supply = if let Some(tiles) = far {
             if !self.overviews.iter().any(|o| o.tiles == tiles) {
@@ -1264,38 +1355,12 @@ impl Viewer {
                 scene.lamps(a, b, 0.0, &mut self.lamps);
                 map.lamps(px, &mut self.lamps);
             }
-            scene.living(&self.content, tiles, corner, end, &mut self.dots);
+            // From further away they are only specks on the picture.
+            if tiles == 1 && zoom >= 4 {
+                scene.living(&self.content, tiles, corner, end, &mut self.dots);
+            }
             map
         } else {
-            scene.sprites(corner, end, &mut self.sprites);
-            self.blazes.clear();
-            scene.blazes(corner, end, self.seconds, &mut self.blazes);
-            {
-                let brought: Vec<(Ref<Particle>, f32)> = self
-                    .events
-                    .iter()
-                    .flat_map(|(m, s)| {
-                        let brings = &self.content.moods[*m].brings;
-                        brings.iter().map(move |(p, many)| (*p, many * s))
-                    })
-                    .collect();
-                let now = Moment {
-                    seconds: self.seconds,
-                    hour: self.settings.hour,
-                    light: &light,
-                    brought: &brought,
-                    fires: &self.blazes,
-                    bare: !self.settings.particles,
-                };
-                drift(
-                    &self.content.particles,
-                    scene,
-                    &now,
-                    corner,
-                    end,
-                    &mut self.dots,
-                );
-            }
             for h in [self.pointed, self.picked] {
                 if let Some(Hit::Who(w)) = h {
                     scene.outline(w, self.seconds, &mut self.dots);

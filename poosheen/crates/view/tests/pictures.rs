@@ -8,7 +8,7 @@ use pa_view::demo::Demo;
 use pa_view::offscreen::Offscreen;
 use pa_view::{
     Art, Dot, DotShape, Fetch, Frame, Lamp, Light, Looks, Maker, Oven, Piece, Scene, Settings,
-    Sprite, Strip, StripId, Studio, Supply, Switch, Switches, Things, Viewer, ZOOMS, Zoom,
+    Sprite, Strip, StripId, Studio, Supply, Switch, Switches, Things, Veil, Viewer, ZOOMS, Zoom,
 };
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -344,6 +344,9 @@ impl<'a> Set<'a> {
                     wet: 0.0,
                     white: 0.0,
                     rain: 0.0,
+                    shade: ([0.0; 3], 0.0),
+                    kindles: 0.0,
+                    veil: Veil::NONE,
                 },
                 sprites: &self.sprites,
                 lamps: &self.lamps,

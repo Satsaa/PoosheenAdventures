@@ -1,0 +1,4 @@
+// Whatever it is that looks out from under the trees on such nights, it is gone when one comes near.
+(name: "Eyes under the trees", from: Things("tree"), many: 0.14, life: 9, starts: (0.05, 0.35), spread: 0.75,
+ colors: [0xff5040], glows: 1, place: Sky, brought: true,
+ carries: Some(("red-eyes", 1)))
