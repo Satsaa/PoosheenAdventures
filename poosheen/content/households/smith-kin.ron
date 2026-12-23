@@ -1,0 +1,22 @@
+(
+    name: "People of the forge",
+    about: "Even the cradle is made of iron.",
+    of: ["forge", "mine"],
+    at: [(at: "forge", weight: 12)],
+    weight: 1.5,
+    mess: 0.25,
+    drops: [("rubble", 2), ("loose-stones", 1), ("crate", 1)],
+    rooms: [
+        ("craft", [
+            (what: Things([("weapon-rack", 1)]), at: North, many: 0.55),
+            (what: Things([("anvil", 1)]), at: Middle),
+        ]),
+        ("living", [
+            (what: Things([("weapon-rack", 1)]), at: North, many: 0.35),
+            (what: Things([("anvil", 1)]), at: Corners, many: 0.3),
+        ]),
+        ("sleep", [
+            (what: Things([("weapon-rack", 1)]), at: North, many: 0.3),
+        ]),
+    ],
+)

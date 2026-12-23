@@ -31,6 +31,8 @@ pub enum Over {
     Sky,
     /// Everything no sky reaches.
     Under,
+    /// Within four walls where somebody lives.
+    Home,
     /// Switched on by an event or the weather, over either.
     Event,
 }

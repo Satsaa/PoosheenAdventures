@@ -1,0 +1,12 @@
+// Reed, more reed, and a floor that is mostly dry.
+(
+    name: "Reed house", tags: ["home", "poor", "marsh", "shed"],
+    walls: [("clapboard", 1), ("logs", 1)],
+    plinth: ("planks", 0.3),
+    storey: 1.05,
+    roof: (forms: [(Hip, 2), (Gable, 1)], materials: [("thatch", 1)], lines: [(Hat, 1), (Round, 1)], sag: 0.16, patches: [("marsh", 0.2)], pitch: 1, overhang: 0.35),
+    trim: [("wood", 1), ("teal", 1)],
+    windows: (size: (0.4, 0.36), head: Square, glass: "soot", bars: (1, 0), share: 0.55, shutters: [("teal", 1)], lit: (ramp: "gold", share: 0.5)),
+    door: (ramp: "teal", knob: "rope", head: Square, size: (0.62, 0.9)),
+    chimney: ("mudbrick", 0.4),
+)

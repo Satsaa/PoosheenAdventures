@@ -177,6 +177,7 @@ fn differing(a: &Bitmap, b: &Bitmap) -> usize {
 
 #[test]
 fn what_moves_does_so_visibly_and_drawings_of_a_clip_share_their_room() {
+    let mut barely = Vec::new();
     for (name, m) in models() {
         for px in SIZES {
             let baked = bake_model(&m, px);
@@ -196,14 +197,14 @@ fn what_moves_does_so_visibly_and_drawings_of_a_clip_share_their_room() {
                 );
                 if clip == "idle" {
                     let most = strip.iter().map(|b| differing(first, b)).max().unwrap();
-                    assert!(
-                        burns || most >= 4 || m.is_still(),
-                        "{name} at {px}, view {view}: idle moves {most} pixels"
-                    );
+                    if !burns && most < 4 && !m.is_still() {
+                        barely.push(format!("{name} at {px}, view {view}: {most} pixels"));
+                    }
                 }
             }
         }
     }
+    assert!(barely.is_empty(), "idle hardly moves: {barely:#?}");
 }
 
 /// What lives, grows, hangs in the wind, runs or burns moves. All else may stand still, and then is one drawing.

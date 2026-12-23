@@ -2,21 +2,51 @@
 
 use crate::ground::paint;
 use crate::make::{NOBODY, Work};
-use content::{Built, Put, Ref, Spot, Stands, Thing, What};
+use crate::scheme::lives;
+use content::{Built, Household, Put, Ref, Spot, Stands, Thing, What};
 use core_::{Cell, Dir8, Form, Point, Rng, Tile};
 use graph::grammar::NodeId;
 
 pub fn furnish_all(w: &mut Work) {
     let nodes: Vec<NodeId> = w.cast.order.iter().map(|o| o.0).collect();
+    let household = household(w);
+    let mut pieces = Vec::new();
     for n in nodes {
         let mut rng = w.rng.fork("furnish").nth(u64::from(n.0));
         let purpose = &w.content.rooms[w.rooms[&n].purpose];
+        // Puzzles need their floor to themselves.
+        let riddle = w.riddles.iter().any(|r| r.node == n.0);
+        if !riddle {
+            crate::setpiece::stage(w, n, &mut pieces, &mut rng.fork("piece"));
+        }
+        if let Some(h) = household {
+            let words = w.cast.part[&n].words.clone();
+            let own = |word: &str| word == "any" || words.iter().any(|x| x == word);
+            for put in h.rooms.iter().filter(|r| own(&r.0)).flat_map(|r| &r.1) {
+                place(w, n, put, &mut rng);
+            }
+        }
         for put in &purpose.puts {
             place(w, n, put, &mut rng);
         }
+        if let Some(h) = household.filter(|h| h.mess > 0.0) {
+            let what = if h.drops.is_empty() {
+                What::Clutter
+            } else {
+                What::Things(h.drops.clone())
+            };
+            let dropped = Put {
+                what,
+                at: Spot::Strewn,
+                many: 0.12 * h.mess,
+                least: 0,
+                with: Vec::new(),
+            };
+            place(w, n, &dropped, &mut rng);
+        }
         if !w.rooms[&n].dark {
             // Where everything on the floor is part of a puzzle, light hangs on the wall.
-            if w.riddles.iter().any(|r| r.node == n.0) {
+            if riddle {
                 sconces(w, n, &mut rng);
             } else {
                 light(w, n, purpose.lit, &mut rng);
@@ -25,6 +55,30 @@ pub fn furnish_all(w: &mut Work) {
             glow(w, n, &mut rng);
         }
     }
+}
+
+/// Who lives in a home, drawn by what it is for and where it lies. Nobody does in any other place.
+fn household<'c>(w: &Work<'c>) -> Option<&'c Household> {
+    if w.place.build != Built::Home {
+        return None;
+    }
+    let has = |t: &str| {
+        w.brief.has_word(w.content, t)
+            || w.idea.tags.iter().any(|x| x.0 == t)
+            || w.theme.tags.iter().any(|x| x.0 == t)
+    };
+    let of: Vec<(&Household, f64)> = w
+        .content
+        .households
+        .iter()
+        .map(|(_, _, h)| {
+            let suits = h.of.is_empty() || h.of.iter().any(|t| has(&t.0));
+            let much = f64::from(h.weight) * lives(&h.at, has);
+            (h, if suits { much } else { 0.0 })
+        })
+        .collect();
+    let mut rng = w.rng.fork("household");
+    rng.weighted(of.iter().map(|o| o.1)).map(|i| of[i].0)
 }
 
 /// Where things of a sort go, as groups that are filled together: with symmetry a tile and its mirror image.
@@ -162,7 +216,7 @@ fn spots(w: &Work, n: NodeId, spot: Spot) -> Vec<Vec<Point>> {
     out
 }
 
-fn pick(w: &Work, what: &What, rng: &mut Rng) -> Option<Ref<Thing>> {
+pub fn pick(w: &Work, what: &What, rng: &mut Rng) -> Option<Ref<Thing>> {
     match what {
         What::Things(t) => w.choose(t, rng),
         What::Lamp => w.choose(&w.theme.lamps, rng),
@@ -221,12 +275,12 @@ fn place(w: &mut Work, n: NodeId, put: &Put, rng: &mut Rng) {
     }
 }
 
-fn covered(t: &Thing, p: Point) -> impl Iterator<Item = Point> + use<> {
+pub fn covered(t: &Thing, p: Point) -> impl Iterator<Item = Point> + use<> {
     let (w, h) = (i32::from(t.size.0), i32::from(t.size.1));
     (0..w * h).map(move |i| Point::new(p.x + i % w, p.y + i / w))
 }
 
-fn fits(w: &Work, n: NodeId, t: Ref<Thing>, p: Point) -> bool {
+pub fn fits(w: &Work, n: NodeId, t: Ref<Thing>, p: Point) -> bool {
     let c = &w.rooms[&n];
     let plane = &w.planes[c.plane];
     let thing = &w.content.things[t];
@@ -247,6 +301,23 @@ fn fits(w: &Work, n: NodeId, t: Ref<Thing>, p: Point) -> bool {
                 plane.walk(q)
             }
     })
+}
+
+/// Whether all one could walk to in a room hangs together when solid things stand on some of its tiles.
+pub fn all_passable(w: &mut Work, n: NodeId, shut: &[Point]) -> bool {
+    let Some(first) = shut.first() else {
+        return true;
+    };
+    let plane = &mut w.planes[w.rooms[&n].plane];
+    let before = plane.flood(*first, n.0, |_| true);
+    if !shut.iter().all(|p| plane.reached(*p)) {
+        return false;
+    }
+    let Some(from) = before.iter().find(|p| !shut.contains(p)) else {
+        return false;
+    };
+    let after = plane.flood(*from, n.0, |q| !shut.contains(&q));
+    after.len() + shut.len() == before.len()
 }
 
 /// Puts one thing down if there is room and nobody's way is shut by it.

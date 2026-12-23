@@ -612,3 +612,34 @@ fn settings_mean_something() {
     assert!(big.1 * 5 > mid.1 * 6);
     assert!(fallen.2 > mid.2);
 }
+
+/// Towns of one kind are told apart by what they are proud of: what stands about in them, and how they build.
+#[test]
+fn towns_of_a_kind_are_unlike_each_other() {
+    let content = content();
+    let mut seen: BTreeSet<u16> = BTreeSet::new();
+    // For each character with dressings of its own, whether any of those things ever stood in such a town.
+    let mut shown: BTreeMap<u16, bool> = BTreeMap::new();
+    for seed in 0..seeds().min(12) {
+        let land = country(seed, &content);
+        let towns = town::plan(seed, &land, &content, &Settings::default(), &[]);
+        for t in &towns.towns {
+            let Some(c) = t.character else { continue };
+            seen.insert(c.index);
+            let own = &content.characters[c].dress;
+            if own.is_empty() {
+                continue;
+            }
+            let any = t.things.iter().any(|p| {
+                let of = own.iter().flat_map(|d| &d.things);
+                of.into_iter().any(|x| x.0.index == p.thing)
+            });
+            *shown.entry(c.index).or_default() |= any;
+        }
+    }
+    assert!(seen.len() * 2 > content.characters.len(), "only {seen:?}");
+    for (c, any) in shown {
+        let name = &content.characters[Ref::new(c)].name;
+        assert!(any, "nothing shows that a place is one of: {name}");
+    }
+}

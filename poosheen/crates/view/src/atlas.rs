@@ -122,6 +122,25 @@ impl Page {
     }
 }
 
+/// A page, and x and y in it.
+type Corner = (usize, u32, u32);
+
+/// Page and corner for each of these sizes, the high ones first, or nothing where they do not all fit.
+fn packed(sizes: &[(u32, u32)], pages: usize) -> Option<(Vec<Page>, Vec<Corner>)> {
+    let mut order: Vec<usize> = (0..sizes.len()).collect();
+    order.sort_by_key(|i| std::cmp::Reverse((sizes[*i].1, sizes[*i].0)));
+    let mut out: Vec<Page> = Vec::new();
+    out.resize_with(pages, Page::default);
+    let mut places = vec![(0, 0, 0); sizes.len()];
+    for i in order {
+        let (w, h) = sizes[i];
+        let mut all = out.iter_mut().enumerate();
+        let (p, (x, y)) = all.find_map(|(p, page)| Some((p, page.place(w, h)?)))?;
+        places[i] = (p, x, y);
+    }
+    Some((out, places))
+}
+
 /// Where a drawing is.
 #[derive(Clone, Copy)]
 struct Spot {
@@ -166,6 +185,8 @@ pub struct Atlas {
     free: BTreeMap<u32, u32>,
     /// Grows when `texture` is another one than before.
     pub remade: u64,
+    /// When all was last laid out anew.
+    repacked_at: Option<u64>,
 }
 
 const fn layer_size(w: u32, h: u32) -> wgpu::Extent3d {
@@ -217,6 +238,7 @@ impl Atlas {
             entries: BTreeMap::new(),
             free: BTreeMap::from([(0, TABLE_SLOTS * TABLE_ROWS)]),
             remade: 0,
+            repacked_at: None,
         }
     }
 
@@ -404,7 +426,17 @@ impl Atlas {
                 }
                 match old.get_or_insert_with(|| self.unseen(now)).pop() {
                     Some(k) => self.drop_entry(k),
-                    None if !cleared && self.clear_page(device, queue) => cleared = true,
+                    None if !cleared => {
+                        cleared = true;
+                        if !self.clear_page(device, queue) {
+                            // Once in a picture at most: where too much is in view it would be tried for each strip.
+                            if self.repacked_at == Some(now) || !self.repack(device, queue) {
+                                self.repacked_at = Some(now);
+                                break None;
+                            }
+                            self.repacked_at = Some(now);
+                        }
+                    }
                     None => break None,
                 }
             };
@@ -538,6 +570,63 @@ impl Atlas {
         true
     }
 
+    /// Lays everything out anew. What stays through many changes strews itself until half a page is free and yet no gap
+    /// takes a house's front.
+    fn repack(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) -> bool {
+        let own = |e: &Entry| e.spots.iter().filter(|s| !s.again).count();
+        let mut all: Vec<(Key, Spot)> = Vec::with_capacity(self.entries.values().map(own).sum());
+        for (k, e) in &self.entries {
+            all.extend(e.spots.iter().filter(|s| !s.again).map(|s| (*k, *s)));
+        }
+        let sizes: Vec<_> = all.iter().map(|(_, s)| (s.w, s.h)).collect();
+        let Some((pages, places)) = packed(&sizes, self.pages.len()) else {
+            return false;
+        };
+        let texture = make_texture(device, self.pages.len());
+        let mut encoder = device.create_command_encoder(&Default::default());
+        let origin = |page: usize, x: u32, y: u32| wgpu::Origin3d {
+            x,
+            y,
+            z: page as u32 * LAYERS,
+        };
+        let mut goes = BTreeMap::new();
+        for ((_, s), &(page, x, y)) in all.iter().zip(&places) {
+            goes.insert((s.page, s.x, s.y, s.w, s.h), (page, x, y));
+            if s.w * s.h > 0 {
+                encoder.copy_texture_to_texture(
+                    wgpu::TexelCopyTextureInfo {
+                        origin: origin(s.page, s.x, s.y),
+                        ..self.texture.as_image_copy()
+                    },
+                    wgpu::TexelCopyTextureInfo {
+                        origin: origin(page, x, y),
+                        ..texture.as_image_copy()
+                    },
+                    wgpu::Extent3d {
+                        width: s.w,
+                        height: s.h,
+                        depth_or_array_layers: LAYERS,
+                    },
+                );
+            }
+        }
+        queue.submit([encoder.finish()]);
+        for s in self.entries.values_mut().flat_map(|e| &mut e.spots) {
+            if let Some(to) = goes.get(&(s.page, s.x, s.y, s.w, s.h)) {
+                (s.page, s.x, s.y) = *to;
+            }
+        }
+        for e in self.entries.values() {
+            for i in 0..e.spots.len() {
+                self.note(queue, e, i);
+            }
+        }
+        self.texture = texture;
+        self.pages = pages;
+        self.remade += 1;
+        true
+    }
+
     fn upload(
         &self,
         queue: &wgpu::Queue,
@@ -609,6 +698,30 @@ mod tests {
         }
         let used: u32 = taken.iter().map(|t| (t[2] - t[0]) * (t[3] - t[1])).sum();
         assert!(used * 10 > PAGE * PAGE * 6, "a page is mostly full");
+    }
+
+    #[test]
+    fn scraps_make_a_whole_again() {
+        // Every other tile went, so half is free and nothing larger than a tile fits. Then all is laid out anew.
+        let mut pages = [Page::default(), Page::default()];
+        let mut here = Vec::new();
+        for page in &mut pages {
+            while let Some(at) = page.place(32, 32) {
+                here.push(at);
+            }
+        }
+        let stay: Vec<_> = here.iter().filter(|(x, y)| (x + y) / 32 % 2 == 0).collect();
+        let mut sizes = vec![(32, 32); stay.len()];
+        sizes.push((64, 210));
+        let (_, places) = packed(&sizes, 2).expect("half is free");
+        let boxes: Vec<_> = sizes.iter().zip(&places).collect();
+        for (i, ((w, h), (p, x, y))) in boxes.iter().enumerate() {
+            assert!(x + w <= PAGE && y + h <= PAGE);
+            for ((w2, h2), (p2, x2, y2)) in &boxes[..i] {
+                assert!(p != p2 || *x >= x2 + w2 || *y >= y2 + h2 || x + w <= *x2 || y + h <= *y2);
+            }
+        }
+        assert!(packed(&[(PAGE, PAGE); 3], 2).is_none());
     }
 
     #[test]
