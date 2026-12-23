@@ -392,8 +392,9 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
             corner(k),
         ),
     };
+    // Beyond the map only what is there goes on; it has no edges of its own.
     let upper = a.cell(q, u);
-    if upper == lower {
+    if upper == lower || !a.area.has(q) {
         return;
     }
     let Some(style) = a.style(upper, lower, way) else {
