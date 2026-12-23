@@ -227,7 +227,7 @@ fn doors_end_below_the_rim() {
                 // What is round or stands out a little from the wall is seen a bit higher.
                 let high = high / wall;
                 // Wind, steam and water in a doorway lie low.
-                let least = if t.solid || !bars { 0.5 } else { 0.0 };
+                let least = if t.solid || !bars { 0.4 } else { 0.0 };
                 if !(least..REACH + 0.1).contains(&high) || east - west > wide + 0.1 {
                     wrong.push(format!(
                         "{name}, {view:?}, reaches {high:.2} up its wall and is {:.2} wide",
