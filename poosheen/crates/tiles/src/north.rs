@@ -54,6 +54,8 @@ pub struct Met {
     pub open: bool,
     /// Whether ground lies on top of this tier, not more rock.
     pub ends: bool,
+    /// How much of a ledge has opened here between this tier and the next, from 0 to 1. No band lies along its edge.
+    pub ledge: f32,
 }
 
 pub const fn looks_north(face: Dir8) -> bool {
@@ -139,7 +141,7 @@ impl North {
             }
         };
         let mut now = find(y);
-        let (mut open, mut ends) = (false, false);
+        let (mut open, mut ends, mut ledge) = (false, false, 0.0);
         for row in y + 1..2 * px {
             let next = find(row);
             let Slope::Steep {
@@ -164,6 +166,7 @@ impl North {
                     face: other,
                     tier: t,
                     falls: f,
+                    moved: above,
                     ..
                 } => {
                     if f != falls && t == tier {
@@ -181,7 +184,13 @@ impl North {
                         }
                         now = next;
                     } else if t == tier + 1 && north {
+                        if looks_north(other) {
+                            let gap = 1.0 + between(moved, at[0]) - between(above, at[0]);
+                            ledge = gap.clamp(0.0, 1.0);
+                        }
                         if now.up(at) < 1.0 {
+                            // A ledge of less than two pixels is no end yet.
+                            ends = ledge * LOST * p > 2.0;
                             break;
                         }
                         // Where they touch the one begins right where the other ends, but for rounding.
@@ -191,6 +200,7 @@ impl North {
                             break;
                         }
                         now = next;
+                        ledge = 0.0;
                     } else {
                         break;
                     }
@@ -214,6 +224,7 @@ impl North {
             up: now.up(at),
             open,
             ends,
+            ledge,
         })
     }
 }

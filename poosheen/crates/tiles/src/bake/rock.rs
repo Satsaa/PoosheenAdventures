@@ -206,6 +206,8 @@ struct Standing {
     ends: bool,
     /// Of what ground covers of others, how much it does here.
     covered: f32,
+    /// As in [`north::Met`].
+    ledge: f32,
 }
 
 /// The pixels around one that say how it is shaded.
@@ -308,8 +310,12 @@ impl Stock {
             let slant = ((s.way[0].abs() + s.way[1].abs()) as f32).sqrt();
             // What grows above hangs over the edge and keeps the light off the stones under it.
             let under = (1.0 - s.up) * s.deep * p;
-            if s.ends && under / slant < self.lip(s.material, s.material, at) * s.covered + 0.1 * p
-            {
+            let lip = self.lip(s.material, s.material, at) * s.covered;
+            // Along a ledge that only just opens no band covers the edge.
+            if s.ledge > 0.0 && s.ends && under / slant < lip {
+                return Texel::default();
+            }
+            if s.ends && under / slant < lip + 0.1 * p {
                 ink.step = (ink.step - 2.0).max(0.0);
             }
             // Where the ground may climb over the foot, the rock does not stand in its way.
@@ -365,11 +371,12 @@ impl Stock {
             tier: met.map_or(0, |m| m.tier),
             up: up - (dx * (x - cx) + dy * (y - cy)) as f32 / px as f32 / deep,
             open: met.is_some_and(|m| m.open),
-            covered: if north && met.is_some() {
-                north::COVERED
-            } else {
-                1.0
+            covered: match met {
+                Some(m) if north && m.ledge > 0.0 => north::COVERED * m.ledge,
+                Some(_) if north => north::COVERED,
+                _ => 1.0,
             },
+            ledge: met.map_or(0.0, |m| m.ledge),
             ends: match met {
                 Some(m) if north => m.ends,
                 _ => w.top == Rim::Ends,
@@ -530,8 +537,7 @@ impl Stock {
         let steep = if hangs { 0.0 } else { deep - dy as f32 };
         let out = sized([dx as f32, dy as f32, steep]);
         let slant = ((dx * dx + dy * dy) as f32).sqrt();
-        let hits: [Hit; NEAR.len()] = core::array::from_fn(|i| {
-            let (ox, oy) = NEAR[i];
+        let look = |ox: i32, oy: i32| {
             let spot = [at[0] + ox as f32 / p, at[1] + oy as f32 / p + top, top];
             rock.look_among(spot, out, 0.1 * rock.cell[0], |s| {
                 // On the ground here, as the picture has it.
@@ -544,12 +550,21 @@ impl Stock {
                     && self.broken(material, s.column) < 0.15
                     && keeps(x, y)
             })
-        });
+        };
+        let hits = NEAR.map(|(x, y)| look(x, y));
         let near = |x: i32, y: i32| {
             let i = NEAR.iter().position(|n| *n == (x, y));
             hits[i.expect("one of those looked at")]
         };
         let stands = |h: Hit| h.stone != 0 && h.up > top + 0.5 / p;
+        // Of one that lies in the wall, under what hangs over the edge, only a line along the edge would be left.
+        let into = if slant > 1.0 { 2 } else { 3 };
+        if stands(hits[0]) && far * p < (into * (dx * dx + dy * dy)) as f32 {
+            let inland = look(-dx * into, -dy * into);
+            if !stands(inland) {
+                return None;
+            }
+        }
         // At least four pixels wide, wherever in it one is.
         let [far_west, west, east, far_east] = [-3, -1, 1, 3].map(|x| stands(near(x, 0)));
         let wide = west && (far_west || east) || east && far_east;
