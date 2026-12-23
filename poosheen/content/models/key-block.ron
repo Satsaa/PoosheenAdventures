@@ -22,10 +22,5 @@
         (skin: 2, shape: Ball(0.065), at: (0, 0.47, 0.46), keep: true),
         (skin: 2, shape: Box((0.028, 0.1, 0.08), 0), at: (0, 0.47, 0.37), keep: true),
     ],
-    clips: {
-        "idle": (seconds: 2.4, frames: 12, tracks: [
-            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.5, (1.2, 1.2, 1.2)), (0.65, (0.96, 0.96, 0.96)), (0.75, (0, 0, 0))]),
-        ]),
-    },
     views: 1,
 )

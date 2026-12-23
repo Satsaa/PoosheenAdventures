@@ -1,6 +1,10 @@
 // They light up when nobody is there. One learns this from the ones who pretend not to be.
 (
     front: 0.65,
+    kinds: 6,
+    dials: [("wide", (0.8, 1.15)), ("high", (0.72, 1.25))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
     skins: [
         (ramp: "needle"),
         (ramp: "teal", glow: 0.35),

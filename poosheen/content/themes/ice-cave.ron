@@ -13,7 +13,7 @@
     lamps: [("ice-spire", 1)],
     glow: [("ice-spire", 3)],
     pillars: [("ice-spire", 1), ("stalagmite", 1)],
-    clutter: [("ice-spire", 3), ("rubble", 1)],
+    clutter: [("ice-shards", 3), ("pebbles", 1), ("ice-spire", 3), ("rubble", 1)],
     divider: "rock",
     bridge: "plank-bridge",
     stairs: "stairs",

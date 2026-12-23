@@ -1,7 +1,7 @@
 (
     name: "Scarecrow",
     about: "It scares no crows. They bring it things.",
-    tags: ["farm"],
+    tags: ["farm", "windblown"],
     models: [("scarecrow", 1)],
     solid: true,
 )

@@ -1,0 +1,24 @@
+// A fern: fronds that lean out from one point, curled at the tip where they are young.
+(
+    front: 0.6,
+    kinds: 6,
+    dials: [("big", (0.7, 1.2)), ("many", (4, 8.4))],
+    lets: [("n", "round(many)")],
+    skins: [(ramp: "leaf"), (ramp: "moss")],
+    local: [0, 1],
+    bones: [
+        (name: "f{i}", times: "n", at: (0, "roll(-0.05, 0.08, 1)", 0), turn: (0, "150 * ((i - 0.5) / n - 0.5) + roll(-8, 8, 2)", 0)),
+        (name: "e{i}", parent: Some("f{i}"), times: "n", at: (0, 0, "big * roll(0.24, 0.34, 3)"), turn: (0, "if(i > n / 2 + 0.4, 1, -1) * roll(24, 50, 4)", 0)),
+    ],
+    parts: [
+        (bone: "f{i}", times: "n", skin: "i % 2", shape: Limb(to: (0, 0, "big * roll(0.24, 0.34, 3)"), from_r: 0.02, to_r: 0.045)),
+        (bone: "f{i}", times: "n", skin: "i % 2", shape: Egg((0.075, 0.03, "big * 0.1")), at: (0, 0, "big * 0.19"), join: Soft(0.02)),
+        (bone: "e{i}", times: "n", skin: "i % 2", shape: Blade(half: 0.062, length: "big * roll(0.17, 0.27, 5)", thick: 0.035, bend: 0.05), join: Soft(0.02)),
+    ],
+    clips: {
+        "idle": (seconds: 2.6, frames: 8, tracks: [
+            (bone: "f{i}", times: "n", of: Turn, waves: [(amount: (0, 4.5, 0), phase: "-0.06 * i")]),
+        ]),
+    },
+    views: 1,
+)

@@ -3,6 +3,10 @@
     about: "It drops its needles on everyone alike.",
     tags: ["plant", "tree", "needled"],
     models: [("pine", 2), ("gaunt-pine", 4), ("bowed-pine", 3)],
+    strays: 0.2,
     solid: true,
     habitat: Some((warm: (0, 0.4), never: ["sand", "dry"])),
+    company: [
+        (of: [("twigs", 4), ("fern", 2), ("mushroom", 1), ("sapling", 1)], many: 0.8),
+    ],
 )

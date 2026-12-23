@@ -1,0 +1,22 @@
+// White tufts on thin stalks, over ground that will not bear one.
+(
+    front: 0.6,
+    kinds: 6,
+    dials: [("tall", (0.7, 1.2)), ("many", (4, 11.4)), ("wide", (0.35, 0.75))],
+    lets: [("n", "round(many)")],
+    skins: [(ramp: "marsh"), (ramp: "ash-white")],
+    bones: [
+        (name: "b{i}", times: "n", at: ("wide * ((i - 0.5) / n - 0.5) + roll(-0.05, 0.05, 1)", "roll(-0.15, 0.18, 2)", 0), turn: (0, "roll(-14, 14, 3)", 0)),
+    ],
+    parts: [
+        (bone: "b{i}", times: "n", skin: 0, shape: Limb(to: (0, 0, "tall * roll(0.2, 0.52, 4)"), from_r: 0.02, to_r: 0.016)),
+        (bone: "b{i}", times: "n", skin: 0, shape: Blade(half: 0.035, length: "tall * roll(0.16, 0.3, 5)", thick: 0.028, bend: 0.06), at: (0.03, 0.02, 0), turn: (0, "roll(-30, 30, 6)", 0)),
+        (bone: "b{i}", times: "n", skin: 1, shape: Egg(("roll(0.028, 0.055, 7)", 0.04, "roll(0.045, 0.08, 8)")), at: ("roll(-0.025, 0.035, 9)", 0.01, "tall * roll(0.2, 0.52, 4) + 0.04")),
+    ],
+    clips: {
+        "idle": (seconds: 2.2, frames: 8, tracks: [
+            (bone: "b{i}", times: "n", of: Turn, waves: [(amount: (0, 9, 0), phase: "-0.09 * i")]),
+        ]),
+    },
+    views: 1,
+)

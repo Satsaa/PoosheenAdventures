@@ -1,6 +1,10 @@
 // Mushrooms that light the dark, each in its own time.
 (
     front: 0.5,
+    kinds: 6,
+    dials: [("wide", (0.8, 1.15)), ("high", (0.72, 1.25))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
     skins: [
         (ramp: "shell"),
         (ramp: "mint", glow: 0.9),

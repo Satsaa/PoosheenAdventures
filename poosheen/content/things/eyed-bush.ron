@@ -3,6 +3,7 @@
     about: "A bush. It is looking the other way now.",
     tags: ["plant", "cuttable", "twisted", "watching"],
     models: [("eyed-bush", 1)],
+    strays: 0.28,
     solid: true,
     habitat: Some((never: ["cold", "sand", "dry"])),
 )
