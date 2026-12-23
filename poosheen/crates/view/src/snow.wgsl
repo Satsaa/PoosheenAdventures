@@ -169,8 +169,9 @@ fn cover_of(p: vec2<i32>, much: vec2<f32>) -> f32 {
     }
     // Caps: only faces that look up, more of them the deeper it is. Leaves and fur are rough, so the look around
     // a pixel counts too, or snow on them were noise.
-    var up = n.z * 2.0;
-    var many = 2.0;
+    // On a wall a pixel counts no more than those around it: earth and rock are full of ledges a pixel high.
+    var many = select(2.0, 1.0, lie == 1);
+    var up = n.z * many;
     for (var i = 0; i < 4; i++) {
         let q = p + vec2<i32>((i & 1) * 4 - 2, (i >> 1u) * 4 - 2);
         if inside(q) && lie_of(kind(q), 1.0) == lie {
@@ -178,7 +179,9 @@ fn cover_of(p: vec2<i32>, much: vec2<f32>) -> f32 {
             many += 1.0;
         }
     }
-    return up / many - mix(1.0, select(0.50, 0.48, lie == 1), stays);
+    let c = up / many - mix(1.0, select(0.50, 0.48, lie == 1), stays);
+    // The last snow is on a wall only where it is on the ground, or it were flecks.
+    return select(c, min(c, much.x * 1.15 - needs(world)), lie == 1);
 }
 
 // Ice that hangs from a snowy edge over this pixel of a wall.

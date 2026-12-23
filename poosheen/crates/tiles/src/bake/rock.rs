@@ -685,7 +685,7 @@ impl Stock {
                             // Not all of a row, or they would stand like a fence. Of a wall that looks away
                             // they are the outline, and one left out would end straight at the foot.
                             && s.middle[2] > if dy < 0 { 0.02 } else { 0.12 }
-&& (dy < 0 || unit(s.pile, 44) < 0.7)
+                            && (dy < 0 || unit(s.pile, 44) < 0.7)
                             // Where the ground climbs, those behind it are covered.
                             && (north || self.climbs(material, s.column) <= 0.03)
                     })
@@ -798,8 +798,13 @@ impl Stock {
                     && fits
                     && off < 0.34 * slant
                     // Of a wall that looks away from the viewer little else is seen of the foot.
+                    // There they are the outline, so they lie in few heaps far apart, or they were a fence.
                     && unit(s.pile, 41)
-                        < (heap - 0.3) * 2.2 - off / slant * 1.2 + if dy < 0 { 0.35 } else { 0.0 }
+                        < if dy < 0 {
+                            (noise(x, y, 2.0, period, own ^ 73) - 0.6) * 5.0
+                        } else {
+                            (heap - 0.3) * 2.2 - off / slant * 1.2
+                        }
             })
         });
         let near = |x: i32, y: i32| {
