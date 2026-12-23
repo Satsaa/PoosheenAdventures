@@ -3,7 +3,7 @@
     about: "What was studied here is still in the air.",
     over: Within,
     keys: [
-        (at: 0, sky: $pale, sky_power: 0.5, lamps: 1.2, haze: 0.9, own: 0.34, deep: 0.76),
+        (at: 0, sky: $pale, sky_power: 0.5, rim: $pale, rim_power: 0.9, lamps: 1.2, haze: 0.9, own: 0.34, deep: 0.76),
     ],
     brings: [("~-air", 0.6), ("cave-dust", 0.3)],
 )

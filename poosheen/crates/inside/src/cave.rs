@@ -16,8 +16,7 @@ pub fn style(w: &Work, n: NodeId) -> Hollow {
         return Hollow {
             roomy: (0.94, 1.0),
             chambers: (0.0, 0.3),
-            // Wider ones, with a floor that fills its box, would eat into the rock behind the doors.
-            ways: (3, 3),
+            ways: (4, 5),
             winds: 0.0,
         };
     }
