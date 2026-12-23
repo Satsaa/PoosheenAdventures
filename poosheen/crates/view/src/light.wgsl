@@ -646,7 +646,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
         }
         if hung.w > 0.0 {
             // Snow and water show it as it is, other ground only as far as it has anything to show it with.
-            let shows = select(select(0.08, 0.30, snowed > 0.0), 0.36, mirrors);
+            let shows = select(select(0.08, 0.28, snowed > 0.0), 0.20, mirrors);
             color += hung.xyz * hung.w * shows;
             shines += hung.xyz * hung.w * shows * 0.35;
         }
