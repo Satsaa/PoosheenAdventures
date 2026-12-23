@@ -9,38 +9,34 @@ use core_::geom::Dir8;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::f32::consts::SQRT_2;
+use std::sync::Arc;
 
 pub type V3 = [f32; 3];
 
 #[derive(Deserialize, Debug, Clone)]
-#[serde(deny_unknown_fields)]
+#[serde(from = "crate::kin::Draft")]
 pub struct Model {
     pub skins: Vec<Skin>,
+    /// Skins that take after the country it stands in: see [`crate::Biome::dyes`].
+    pub local: Vec<usize>,
     /// Parents come before children. Bone 0 is the root; a model without bones gets one named `root`.
-    #[serde(default)]
     pub bones: Vec<Bone>,
     pub parts: Vec<Part>,
     /// Painted on the parts, later over earlier.
-    #[serde(default)]
     pub marks: Vec<Mark>,
-    /// By name. Every model has an `idle` that visibly moves.
+    /// By name. What does not move by itself says so by leaving out the `idle`: then it has a [`Clip::still`].
     pub clips: BTreeMap<String, Clip>,
     /// Views that differ: 1 when it looks the same from everywhere, else 8.
-    #[serde(default = "eight")]
     pub views: u8,
     /// How far it is drawn from the front rather than from high above, 0 to 1. What lies on or fills the
     /// ground is 0. Figures and trees look right near 0.5: the ground they cover is foreshortened, as in
     /// drawings, so that a ball is round and not half as tall again.
-    #[serde(default)]
     pub front: f32,
     /// Everything about it times this: shapes, joints and how far clips move them. Lines stay a pixel.
-    #[serde(default = "whole")]
     pub size: f32,
     /// The same body built otherwise, by name: see [`Model::formed`].
-    #[serde(default)]
     pub forms: BTreeMap<String, Form>,
     /// How it sits on who wears or holds it: see [`Model::wearing`].
-    #[serde(default)]
     pub grip: Grip,
     /// Other ways it can be than its `idle`, by what a mechanism says of it:
     /// - `set`: it is set. A gate is open, steps are there, a flame burns, floor is gone.
@@ -48,18 +44,18 @@ pub struct Model {
     /// - `loaded`: something stands on it that it feels.
     ///
     /// Without the one asked for it goes on with its idle.
-    #[serde(default)]
     pub states: BTreeMap<String, State>,
     /// Shows signs, one or a row of them: see [`Model::telling`].
-    #[serde(default)]
     pub signs: Option<Signs>,
     /// Links along the sides of tiles only, not across their corners: floor, bars.
-    #[serde(default)]
     pub square: bool,
     /// Goes straight from side to side of its tile, east to west unless its neighbours are north and south:
     /// bars, that leave no way around them. Turns and crossings link to their neighbours only.
-    #[serde(default)]
     pub runs: bool,
+    /// The others its file makes: see [`crate::kin`].
+    pub kin: Arc<Vec<Self>>,
+    /// What is wrong with the file it came from.
+    pub faults: Vec<String>,
 }
 
 /// How a model gets into a state, is in it, and leaves it again. All are names of clips.
@@ -131,11 +127,12 @@ impl Default for Model {
     fn default() -> Self {
         Self {
             skins: Vec::new(),
+            local: Vec::new(),
             bones: Vec::new(),
             parts: Vec::new(),
             marks: Vec::new(),
             clips: BTreeMap::new(),
-            views: eight(),
+            views: 8,
             front: 0.0,
             size: whole(),
             forms: BTreeMap::new(),
@@ -144,6 +141,8 @@ impl Default for Model {
             signs: None,
             square: false,
             runs: false,
+            kin: Arc::default(),
+            faults: Vec::new(),
         }
     }
 }
@@ -334,6 +333,17 @@ impl Model {
         model
     }
 
+    /// This model as it is in a country: see [`Model::local`].
+    pub fn at_home(&self, dyes: &[(Ref<Ramp>, Ref<Ramp>)]) -> Self {
+        let mut model = self.clone();
+        for i in &self.local {
+            if let Some((_, to)) = dyes.iter().find(|(from, _)| *from == self.skins[*i].ramp) {
+                model.skins[*i].ramp = *to;
+            }
+        }
+        model
+    }
+
     /// This model in other colors.
     pub fn dyed(&self, from: Ref<Ramp>, to: Ref<Ramp>) -> Self {
         let mut model = self.clone();
@@ -511,6 +521,20 @@ impl Kind for Model {
     const FOLDER: &'static str = "models";
 
     fn problems(&self, out: &mut Vec<String>) {
+        out.extend(self.faults.iter().cloned());
+        for one in self.family() {
+            let mut own = Vec::new();
+            one.sound(&mut own);
+            // What is wrong with all of them is told once.
+            own.retain(|p| !out.contains(p));
+            out.append(&mut own);
+        }
+    }
+}
+
+impl Model {
+    /// What is wrong with this one of its family.
+    fn sound(&self, out: &mut Vec<String>) {
         let bone = |n: &str| {
             n == "root" || n == LINK && self.joins() || self.bones.iter().any(|b| b.name == n)
         };
@@ -581,14 +605,18 @@ impl Kind for Model {
         if !(0.0..=1.0).contains(&self.front) {
             out.push("front is 0 to 1".into());
         }
-        match self.clips.get("idle") {
-            None => out.push("everything moves: it needs an idle clip".into()),
-            Some(c) if c.tracks.is_empty() => {
-                out.push("everything moves: its idle clip has no tracks".into())
-            }
-            Some(_) => {}
+        if let Some(i) = self.local.iter().find(|i| **i >= self.skins.len()) {
+            out.push(format!("local: no skin {i}"));
         }
         for (name, clip) in &self.clips {
+            if name == "idle" && clip.is_still() {
+                continue;
+            }
+            if clip.tracks.is_empty() {
+                out.push(format!(
+                    "clip {name}: moves nothing. Leave out the idle of what stands still"
+                ));
+            }
             if clip.frames < 2 || clip.seconds <= 0.0 {
                 out.push(format!("clip {name}: needs 2 frames or more and a length"));
             }
@@ -722,29 +750,22 @@ pub enum Grain {
     Leather(f32),
 }
 
-#[derive(Deserialize, Debug, Clone, Default)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, Default)]
 pub struct Bone {
     pub name: String,
-    #[serde(default)]
     pub parent: Option<String>,
     /// The joint, from the parent's joint, at rest.
     pub at: V3,
     /// Degrees at rest, which clips add to.
-    #[serde(default)]
     pub turn: V3,
     /// Added to a scale of 1 at rest, which clips add to: -1 is hidden until a clip shows it.
-    #[serde(default)]
     pub swell: V3,
     /// Degrees it stays turned toward the viewer when the model is seen from the side, and less when seen
     /// from between front and side. Heads are drawn so: both ears and a cheek show, not a flat profile.
-    #[serde(default)]
     pub cheat: f32,
     /// Turns with the model but not with its parent.
-    #[serde(default)]
     pub upright: bool,
     /// Drawn only this far along its x, without a line there: what goes on is the neighbour's.
-    #[serde(default)]
     pub ends: Option<f32>,
 }
 
@@ -906,46 +927,34 @@ impl Shape {
 }
 
 /// Paint: where this shape touches the surface of a part of its bone, the skin changes. Follows the body.
-#[derive(Deserialize, Debug, Clone)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone)]
 pub struct Mark {
-    #[serde(default = "root")]
     pub bone: String,
     pub skin: usize,
     pub shape: Shape,
-    #[serde(default)]
     pub at: V3,
-    #[serde(default)]
     pub turn: V3,
-    #[serde(default)]
     pub mirror: bool,
     /// Must stay readable: never thinned away at small sizes. For eyes and mouths. Drawn as whole pixels
     /// that move together with its bone.
-    #[serde(default)]
     pub keep: bool,
     /// Paints the parts of this bone instead of its own, so that eyes can move on a head.
-    #[serde(default)]
     pub on: Option<String>,
     /// Left out below this many pixels a tile: a mouth that would crowd a face at 16.
-    #[serde(default)]
     pub from: u16,
     /// For one that is kept: a single pixel of this skin at its upper left, where it is big enough to have
     /// one. The light in an eye.
-    #[serde(default)]
     pub glint: Option<usize>,
 }
 
-#[derive(Deserialize, Debug, Clone)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone)]
 pub struct Clip {
     pub seconds: f32,
     /// Drawings in it. Pixel art holds each one rather than sliding between them.
     pub frames: u16,
     /// Plays once and stays, rather than going round.
-    #[serde(default)]
     pub once: bool,
     /// Nothing below this height is drawn, for what is in water.
-    #[serde(default)]
     pub above: Option<f32>,
     pub tracks: Vec<Track>,
 }
@@ -961,6 +970,23 @@ pub struct Track {
     /// Poses over the clip: time 0 to 1, value. Eased between. A loop eases from the last to the first.
     #[serde(default)]
     pub keys: Vec<(f32, V3)>,
+}
+
+impl Clip {
+    /// One drawing, for good.
+    pub const fn still() -> Self {
+        Self {
+            seconds: 1.0,
+            frames: 1,
+            once: false,
+            above: None,
+            tracks: Vec::new(),
+        }
+    }
+
+    const fn is_still(&self) -> bool {
+        self.frames == 1 && self.tracks.is_empty()
+    }
 }
 
 impl Track {
@@ -986,7 +1012,7 @@ impl Track {
 }
 
 /// What tracks call the parts that reach out to neighbours.
-const LINK: &str = "link";
+pub(crate) const LINK: &str = "link";
 /// Within the names of the bones that carry the shapes of signs.
 const FACE: &str = "-face-";
 
@@ -1023,9 +1049,6 @@ pub struct Wave {
 
 fn root() -> String {
     "root".into()
-}
-const fn eight() -> u8 {
-    8
 }
 const fn whole() -> f32 {
     1.0

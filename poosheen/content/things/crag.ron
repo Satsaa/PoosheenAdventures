@@ -1,0 +1,12 @@
+(
+    name: "Crag",
+    about: "The bones of the land. It is all right. The land has more.",
+    tags: ["rock", "stone"],
+    models: [("crag", 1)],
+    size: (2, 1),
+    strays: 0.1,
+    solid: true,
+    company: [
+        (of: [("pebbles", 3), ("rock", 2), ("tussock", 1)], many: 1.8),
+    ],
+)

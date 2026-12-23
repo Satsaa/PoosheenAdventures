@@ -3,5 +3,6 @@
     about: "A drop at a time. It is in no hurry.",
     tags: ["rock", "cave", "dripping"],
     models: [("stalagmite", 1)],
+    strays: 0.28,
     solid: true,
 )

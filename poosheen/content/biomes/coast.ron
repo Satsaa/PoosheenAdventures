@@ -3,6 +3,7 @@
     tags: ["shore", "open"],
     ground: [("grass", 3), ("sand", 2)],
     cliff: "rock",
+    dyes: [("stone", "slate"), ("moss", "olive"), ("grass", "meadow")],
     likes: (shore: 0.95, high: -0.45, rough: -0.1),
     shapes: (hilliness: 0.6, depth: 0.55),
     weight: 0.5,

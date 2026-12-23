@@ -1,6 +1,10 @@
 // It has stepped out of the mud on its own roots, and hangs its moss up to dry.
 (
     front: 0.5,
+    kinds: 6,
+    dials: [("wide", (0.8, 1.2)), ("high", (0.78, 1.25))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
     skins: [
         (ramp: "dry-bark", grain: Some(Wood(0.06))),
         (ramp: "marsh", grain: Some(Leaves(0.18))),

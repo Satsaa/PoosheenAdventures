@@ -18,10 +18,5 @@
         (skin: 0, shape: Box((0.035, 0.05, 0.36), 0.01), at: (0.43, 0, 0.36), mirror: true),
         (bone: "ribbon", skin: 1, shape: Limb(to: (0.1, 0.02, -0.16), from_r: 0.03, to_r: 0.02)),
     ],
-    clips: {
-        "idle": (seconds: 1.6, frames: 8, tracks: [
-            (bone: "ribbon", of: Turn, waves: [(amount: (0, 20, 0))]),
-        ]),
-    },
     views: 1,
 )

@@ -4,5 +4,5 @@
     only: ["grass"],
     never: ["trees", "cold", "steppe"],
     thick: 0.012,
-    of: [("twisted-tree", 3), ("pine", 3), ("tree", 0.5), ("dead-tree", 0.6), ("thorn-bush", 1.2), ("bush", 0.4), ("hollow-tree", 0.12), ("split-tree", 0.12), ("rock", 0.3)],
+    of: [("twisted-tree", 2.6), ("pine", 2.6), ("birch", 1.2), ("tree", 0.5), ("dead-tree", 0.6), ("thorn-bush", 0.8), ("bush", 0.4), ("hollow-tree", 0.12), ("split-tree", 0.12), ("rock", 0.2), ("stump", 0.4)],
 )

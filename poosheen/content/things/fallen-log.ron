@@ -1,0 +1,12 @@
+(
+    name: "Fallen log",
+    about: "It has more living in it now than when it stood.",
+    tags: ["wood", "rotting"],
+    models: [("fallen-log", 1)],
+    size: (2, 1),
+    strays: 0.12,
+    solid: true,
+    company: [
+        (of: [("fern", 2), ("mushroom", 3), ("twigs", 2), ("leaf-heap", 1)], many: 1.7),
+    ],
+)

@@ -3,5 +3,9 @@
     about: "It was here first.",
     tags: ["rock"],
     models: [("rock", 1)],
+    strays: 0.2,
     solid: true,
+    company: [
+        (of: [("pebbles", 3), ("rock", 1.4), ("tussock", 0.8), ("fern", 0.4)], many: 0.7),
+    ],
 )

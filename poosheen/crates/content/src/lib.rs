@@ -12,6 +12,7 @@ mod defs;
 pub mod formula;
 mod inside;
 pub mod item;
+pub mod kin;
 pub mod model;
 pub mod mood;
 mod outdoors;

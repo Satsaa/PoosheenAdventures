@@ -6,7 +6,7 @@ use crate::away::{Asked, Away, turned};
 use crate::coming::{self, Eyes, Way};
 use crate::drift::{Around, Blaze, Ground, Source};
 use crate::frame::{
-    CHUNK, Dot, DotShape, Fetch, Fires, Lamp, Piece, Pose, Sprite, StripId, Supply,
+    CHUNK, Dot, DotShape, Fetch, Fires, Lamp, Piece, Pose, Shore, Sprite, StripId, Supply,
 };
 use crate::guide::{Guide, Part, Parts};
 use crate::kiln::Kiln;
@@ -1435,6 +1435,10 @@ impl Supply for Scene {
     fn gloom(&self) -> Option<(u32, &[f32])> {
         let a = self.area();
         (!a.shade.is_empty()).then_some((a.w as u32, &a.shade))
+    }
+
+    fn shore(&self) -> Option<Shore> {
+        Shore::of(self.area(), &self.content)
     }
 
     fn px(&self) -> i32 {

@@ -1,6 +1,10 @@
 // A tree whose crown is more cloud than leaf.
 (
     front: 0.5,
+    kinds: 6,
+    dials: [("wide", (0.8, 1.2)), ("high", (0.78, 1.25))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
     skins: [
         (ramp: "pale_stone", grain: Some(Wood(0.07))),
         (ramp: "blossom", grain: Some(Leaves(0.3))),

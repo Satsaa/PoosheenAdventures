@@ -1,0 +1,11 @@
+(
+    name: "Hoodoo",
+    about: "The wind has been working on it for a long time, and is nearly satisfied.",
+    tags: ["rock", "stone", "dusty"],
+    models: [("hoodoo", 1)],
+    strays: 0.16,
+    solid: true,
+    company: [
+        (of: [("pebbles", 3), ("hoodoo", 1), ("rock", 0.7), ("dry-brush", 0.6)], many: 1.0, within: 2),
+    ],
+)

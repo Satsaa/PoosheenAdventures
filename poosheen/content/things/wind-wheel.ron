@@ -1,7 +1,7 @@
 (
     name: "Wind wheel",
     about: "Turns also when there is no wind. The monks took that as a compliment.",
-    tags: ["sky"],
+    tags: ["sky", "windblown"],
     models: [("wind-wheel", 1)],
     stands: Wall,
 )

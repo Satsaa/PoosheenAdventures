@@ -20,10 +20,5 @@
         (skin: 2, shape: Box((0.17, 0.025, 0.02), 0.01), at: (0, -0.22, 0.22)),
         (bone: "rope", skin: 3, shape: Limb(to: (0, 0.26, -0.02), from_r: 0.025, to_r: 0.025)),
     ],
-    clips: {
-        "idle": (seconds: 2, frames: 8, tracks: [
-            (bone: "rope", of: Turn, waves: [(amount: (0, 0, 14))]),
-        ]),
-    },
     views: 1,
 )
