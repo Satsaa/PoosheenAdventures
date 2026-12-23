@@ -1,0 +1,10 @@
+(
+    name: "Forest",
+    icon: "M12 3l5 7h-3l4 6H6l4-6H7zM12 16v5",
+    about: "How much of the land is wooded, and how thick.",
+    under: "Land",
+    rank: 50,
+    choices: ["bare", "sparse", "usual", "thick", "wild"],
+    usual: "usual",
+    turns: [(Woods, [0.15, 0.5, 1, 2.2, 5])],
+)

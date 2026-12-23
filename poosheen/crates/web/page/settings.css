@@ -1,16 +1,35 @@
-/* The graphics settings; see settings.js. */
-#presets { display: flex; gap: 4px; }
+/* The tabs for graphics and for making worlds; see settings.js and create.js. */
+#presets { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 6px 0; border-top: 1px solid var(--line); }
+#presets button { display: grid; justify-items: center; gap: 2px; padding: 6px 0; font-size: 12px; }
+#presets svg { width: 22px; height: 22px; }
+#presets [aria-pressed="true"] { background: #ffffff14; }
 #presets .found { color: var(--text); }
-#tune { margin-left: auto; }
-#tune[aria-expanded="true"] { color: var(--on); }
-#tuning { padding-bottom: 4px; }
-#singles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
-#singles .icon { position: relative; height: 52px; min-width: 0; padding: 4px 0 14px; color: var(--text); }
-#singles .least { color: var(--quiet); }
-#singles .least svg { opacity: .55; }
-/* Chosen on its own, whatever the preset says. */
-#singles .own { color: var(--on); }
-#singles .icon > i { position: absolute; bottom: 5px; left: 0; right: 0; height: 8px; display: flex; justify-content: center; align-items: center; gap: 3px; font: 600 11px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
-#singles b { width: 8px; height: 3px; border-radius: 2px; background: #ffffff30; }
-#singles b.on { background: currentColor; }
-#setting { display: block; min-height: 20px; padding: 0 10px; color: var(--quiet); font-size: 12px; text-align: center; }
+
+.dial { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px 0 8px; }
+.dial svg, #presets svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.dial svg { width: 20px; height: 20px; color: var(--quiet); }
+.dial > span:first-of-type { flex: 1; min-width: 0; line-height: 1.2; }
+.dial small { display: block; color: var(--quiet); font-size: 12px; }
+/* Chosen on its own, whatever is usual. */
+.dial.own > svg, .dial.own .choices [aria-pressed="true"] { color: var(--on); }
+.choices { flex: none; display: flex; background: #ffffff0c; border-radius: 8px; }
+.choices button { min-width: 36px; height: 36px; padding: 0 8px; font-size: 13px; }
+.choices [aria-pressed="true"] { background: #ffffff1c; color: var(--text); }
+
+#making-of h3 { margin: 10px 8px 0; color: var(--quiet); font-size: 12px; font-weight: 500; }
+#making-of .dial > span:first-of-type { flex: 0 0 130px; }
+#making-of .dial input { flex: 1; min-width: 0; height: 40px; accent-color: var(--on); }
+#making-of .dial output { flex: none; width: 70px; text-align: right; color: var(--quiet); font-size: 13px; }
+#making-of .dial.own output { color: var(--on); }
+#making-of label { padding: 0 8px; }
+#seed { flex: 1; min-width: 0; height: 40px; padding: 0 10px; background: #ffffff10; }
+#seed:invalid { color: #ff8070; }
+/* Always in reach, however far down one has scrolled. */
+#making-foot { position: sticky; bottom: 0; padding-top: 6px; background: #100e1e; border-top: 1px solid var(--line); }
+#told { display: block; min-height: 36px; padding: 0 8px; color: var(--quiet); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; user-select: text; }
+#making-foot .row { border: 0; }
+#make { flex: 1; height: 40px; background: var(--on); color: #100e1e; font-weight: 600; }
+#make:disabled, #as-usual:disabled, #dice:disabled { opacity: .35; cursor: default; }
+.unseen { position: fixed; top: 0; opacity: 0; pointer-events: none; }
+/* What is being made is told above the open sheet, not under it. */
+@media (max-width: 799px) { body:has(#sheet.open) #making { top: calc(100px + env(safe-area-inset-top)); z-index: 1; } }

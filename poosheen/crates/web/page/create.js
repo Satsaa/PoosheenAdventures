@@ -1,0 +1,120 @@
+// The tab in which a world is made: its seed and how it is to be. What there is to choose comes from the program, which
+// has it from the files in `content/dials`. Nothing is made before a button says so.
+import { dials } from "./view.js";
+import { dial, el } from "./dial.js";
+
+const $ = (id) => document.getElementById(id);
+
+/// Makes the rows, once the program runs. Answers with what hears of the world that is shown.
+export function create(wish) {
+  const known = JSON.parse(dials());
+  const told = $("told");
+  // Whether something was chosen that no world was asked for with yet.
+  let touched = false;
+  let asked = "";
+  let shown = "";
+  // One world at a time.
+  let busy = false;
+
+  const rows = known.map((d) => {
+    const word = el("output");
+    const slider = el("input", { type: "range", min: 0, max: d.choices.length - 1, step: 1, value: d.usual });
+    slider.setAttribute("aria-label", d.name);
+    slider.title = d.about;
+    const row = dial(d.icon, d.name, "", slider, word);
+    const tell = () => { told.textContent = d.about; };
+    row.onclick = slider.onfocus = tell;
+    slider.oninput = () => { touched = true; tell(); draw(); };
+    const at = () => Number(slider.value);
+    const put = (choice) => {
+      const i = d.choices.indexOf(choice);
+      slider.value = i < 0 ? d.usual : i;
+    };
+    const draw = () => {
+      word.textContent = d.choices[at()];
+      slider.setAttribute("aria-valuetext", d.choices[at()]);
+      row.classList.toggle("own", at() !== d.usual);
+      look();
+    };
+    return { id: d.id, row, put, draw, said: () => (at() === d.usual ? "" : ` ${d.id}=${d.choices[at()]}`) };
+  });
+  let under = "";
+  known.forEach((d, i) => {
+    if (d.under !== under) $("dials").append(el("h3", { textContent: d.under }));
+    under = d.under;
+    $("dials").append(rows[i].row);
+  });
+
+  const seed = $("seed");
+  const text = () => (seed.value.trim() || "1") + rows.map((r) => r.said()).sort().join("");
+  const look = () => {
+    $("dice").disabled = busy;
+    $("make").disabled = busy || text() === shown || !seed.checkValidity();
+    $("as-usual").disabled = rows.every((r) => !r.said());
+  };
+  const set = (number, choices) => {
+    seed.value = number;
+    for (const r of rows) r.put(choices[r.id]);
+    for (const r of rows) r.draw();
+  };
+  const make = () => {
+    // From here on they are those of the world to come. Should it be given up, they stay for another try.
+    if (/^\d+$/.test(seed.value.trim())) seed.value = BigInt(seed.value.trim()); // 007 is 7
+    asked = text();
+    wish("make", text());
+  };
+
+  // Whoever was given a world pastes all of it, choices too.
+  seed.onpaste = (e) => {
+    const [number, ...words] = e.clipboardData.getData("text").trim().split(/\s+/);
+    if (!/^\d{1,19}$/.test(number)) return;
+    e.preventDefault();
+    touched = true;
+    if (words.length) set(number, Object.fromEntries(words.map((w) => w.split("="))));
+    else seed.value = number;
+    look();
+  };
+  seed.oninput = () => { touched = true; look(); };
+  $("making-of").onsubmit = (e) => {
+    e.preventDefault();
+    seed.blur();
+    if (!$("make").disabled) make();
+  };
+  $("dice").onclick = () => {
+    seed.value = Math.floor(Math.random() * 100000);
+    touched = true;
+    make();
+  };
+  $("as-usual").onclick = () => {
+    touched = true;
+    set(seed.value, {});
+    told.textContent = "All as usual.";
+  };
+  $("copy").onclick = async () => {
+    const what = text();
+    let done = true;
+    try {
+      await navigator.clipboard.writeText(what);
+    } catch {
+      // A frame may be refused that, but seldom the old way.
+      const field = el("textarea", { value: what, className: "unseen" });
+      document.body.append(field);
+      field.select();
+      try { done = document.execCommand("copy"); } catch { done = false; }
+      field.remove();
+    }
+    told.textContent = done ? `Copied: ${what}` : what;
+  };
+
+  return (s) => {
+    const now = s.seed + Object.entries(s.dials ?? {}).map(([d, c]) => ` ${d}=${c}`).sort().join("");
+    // Before the first world there is nothing yet that it could be the same as.
+    const is = s.made > 0 ? now : "";
+    const works = s.progress !== null;
+    if (is === shown && works === busy && seed.value) return;
+    [shown, busy] = [is, works];
+    if (is === asked && text() === asked) touched = false;
+    if (touched) look();
+    else set(s.seed, s.dials ?? {});
+  };
+}

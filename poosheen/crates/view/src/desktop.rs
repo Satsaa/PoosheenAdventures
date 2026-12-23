@@ -8,6 +8,7 @@ use crate::guide::Sort;
 use crate::maker::{Found, Maker};
 use crate::settings::{Panel, Press, What};
 use crate::viewer::{Settings, Took, Viewer, Zoom};
+use content::Recipe;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
@@ -91,7 +92,7 @@ impl Desktop {
         }
     }
 
-    fn start(&mut self, seed: u64) {
+    fn start(&mut self, recipe: Recipe) {
         let (send, done) = channel();
         let making = Making {
             word: Arc::default(),
@@ -105,7 +106,7 @@ impl Desktop {
                 !stop.load(Ordering::Relaxed)
             };
             // Nobody listens any more when the window is closed meanwhile.
-            let _ = send.send(maker.make(seed, &say));
+            let _ = send.send(maker.follow(&recipe, &say));
         };
         // Without a thread the channel closes, which reads as given up.
         if let Err(e) = std::thread::Builder::new().name("maker".into()).spawn(work) {
@@ -227,8 +228,8 @@ impl Host for Desktop {
                 }
                 Err(TryRecvError::Empty) => {}
             }
-        } else if let Some(seed) = v.wanted() {
-            self.start(seed);
+        } else if let Some(recipe) = v.wanted() {
+            self.start(recipe);
         }
         // Not while the clock runs, which would write a file every frame.
         let quiet = Settings {

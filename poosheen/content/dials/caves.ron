@@ -1,0 +1,10 @@
+(
+    name: "Caves and dungeons",
+    icon: "M3 20C3 10 7 5 12 5s9 5 9 15zM9 20c0-5 1-7 3-7s3 2 3 7",
+    about: "How many lie off the way, with something hidden in them.",
+    under: "Places",
+    rank: 90,
+    choices: ["few", "some", "usual", "many", "most"],
+    usual: "usual",
+    turns: [(Caves, [0, 0.5, 1, 1.8, 3])],
+)

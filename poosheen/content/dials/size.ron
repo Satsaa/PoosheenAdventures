@@ -1,0 +1,10 @@
+(
+    name: "Size",
+    icon: "M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6",
+    about: "How much land there is. A larger world takes longer to make.",
+    under: "Land",
+    rank: 10,
+    choices: ["small", "modest", "usual", "large", "vast"],
+    usual: "usual",
+    turns: [(Wide, [240, 360, 480, 600, 720]), (High, [180, 270, 360, 450, 540])],
+)

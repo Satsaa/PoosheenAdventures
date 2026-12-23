@@ -331,6 +331,8 @@ pub struct Switches {
     pub shadows: bool,
     /// Whether what shines spills over into the air.
     pub bloom: bool,
+    /// Hundredths of the light from behind that show on edges.
+    pub edges: u8,
     /// What the light pass goes without, of [`less`].
     pub less: u32,
 }
@@ -342,6 +344,7 @@ impl Default for Switches {
             lamps: true,
             shadows: true,
             bloom: true,
+            edges: 100,
             less: 0,
         }
     }

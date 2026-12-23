@@ -1453,7 +1453,7 @@ impl Renderer {
                 shade: and(l.shade.0, l.shade.1),
                 veil: [l.veil.power, l.veil.apart, l.veil.wanders, l.kindles],
                 veil_colors: l.veil.colors.map(|c| and(c, 0.0)),
-                spell: [spell, 0.0, 0.0, 0.0],
+                spell: [spell, f32::from(frame.switches.edges) / 100.0, 0.0, 0.0],
                 sea: [
                     if self.shore_of.is_some_and(|s| s.1) {
                         (frame.supply.px() / shore::POINTS) as f32

@@ -13,8 +13,8 @@ use life::Species;
 use pact::Use;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Gives some countries a magic, one at most. Their ground carries its word from then on, for all that asks where it is.
-pub fn settle(fields: &mut [Field], content: &Content, rng: &Rng) {
+/// Gives some countries a magic, one at most: the more of them the more there is to be, 1 being usual. Their ground carries its word from then on, for all that asks where it is.
+pub fn settle(fields: &mut [Field], content: &Content, rng: &Rng, much: f32) {
     let rng = rng.fork("magic");
     for (k, f) in fields.iter_mut().enumerate() {
         let of = |i: usize| {
@@ -28,7 +28,7 @@ pub fn settle(fields: &mut [Field], content: &Content, rng: &Rng) {
             let likely = content
                 .magics
                 .iter()
-                .map(|(.., m)| f64::from(m.often) * weigh(&m.at, has));
+                .map(|(.., m)| f64::from(m.often * much) * weigh(&m.at, has));
             let mut r = rng.nth(k as u64).nth(i as u64);
             // The last one is none.
             let n = r.weighted(likely.chain([1.0]).collect::<Vec<_>>())?;

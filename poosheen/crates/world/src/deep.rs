@@ -63,6 +63,7 @@ pub struct Deep {
 
 fn brief(plan: &Plan, i: usize, sure: &[Vec<Ref<Ability>>]) -> Brief {
     let d = &plan.delves[i];
+    let home = plan.homes.iter().any(|h| h.0 == i);
     // Who comes in here without having been inside.
     let mut other = plan.problem();
     let me = (plan.zones.len() + i) as u32;
@@ -115,13 +116,15 @@ fn brief(plan: &Plan, i: usize, sure: &[Vec<Ref<Ability>>]) -> Brief {
         maybe: all.filter(|a| !have.contains(a)).collect(),
         have,
         holds: d.holds.clone(),
-        size: if d.end {
-            1.5
-        } else if stage == 0 {
-            0.6
-        } else {
-            0.8 + 0.4 * along
-        },
+        // Houses are as large as they were built.
+        size: if home { 1.0 } else { plan.settings.depths }
+            * if d.end {
+                1.5
+            } else if stage == 0 {
+                0.6
+            } else {
+                0.8 + 0.4 * along
+            },
         plot: d.plot.clone(),
         ..Brief::new(d.place, d.why)
     }

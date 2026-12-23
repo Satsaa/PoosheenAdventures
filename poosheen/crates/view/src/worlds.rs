@@ -4,7 +4,7 @@ use crate::guide::Guide;
 use crate::looks::Looks;
 use crate::maker::{Found, Maker, Say};
 use crate::scene::Art;
-use content::Content;
+use content::{Content, Recipe};
 use core_::World;
 use pact::stage::Stage;
 use std::sync::Arc;
@@ -26,9 +26,13 @@ impl Worlds {
 
 impl Maker for Worlds {
     fn make(&self, seed: u64, say: Say) -> Option<Found> {
+        self.follow(&Recipe::of(seed), say)
+    }
+
+    fn follow(&self, recipe: &Recipe, say: Say) -> Option<Found> {
         let made = world::make(
-            seed,
-            self.settings,
+            recipe.seed,
+            self.settings.by(recipe, &self.content),
             &self.content,
             &Neighbours::default(),
             &mut |word, share| say(word, share),

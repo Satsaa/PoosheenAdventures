@@ -1,6 +1,8 @@
 //! What can be asked of the land. Densities and tendencies: 1 is usual, 0 none, 2 twice as much on
 //! average. Sliders go from 0 to 1.
 
+use content::Biome;
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Settings {
     /// Tiles.
@@ -13,6 +15,8 @@ pub struct Settings {
     /// Slider: how strongly the kind of country shapes its land.
     pub influence: f32,
     pub hilliness: f32,
+    /// How likely wooded country is.
+    pub woods: f32,
     pub water_depth: f32,
     /// Lakes and ponds per area, their size, and how much sizes differ.
     pub waters: f32,
@@ -37,6 +41,7 @@ impl Default for Settings {
             straightness: 0.35,
             influence: 0.6,
             hilliness: 1.0,
+            woods: 1.0,
             water_depth: 1.0,
             waters: 1.0,
             water_size: 1.0,
@@ -61,6 +66,14 @@ impl Settings {
         }
     }
 
+    /// How likely a biome is before anything is known of the place, as a logarithm.
+    pub(crate) fn likely(&self, b: &Biome) -> f32 {
+        let wooded = b.tags.iter().any(|t| t.0 == "trees");
+        // Never quite gone, as the logarithm of nothing is no number to reckon with.
+        let by = if wooded { self.woods.max(0.01) } else { 1.0 };
+        libm::logf(b.weight * by)
+    }
+
     /// The nearest settings that mean something.
     pub fn sane(mut self) -> Self {
         let fix = |v: &mut f32, low: f32, high: f32| {
@@ -77,6 +90,7 @@ impl Settings {
         }
         for v in [
             &mut self.hilliness,
+            &mut self.woods,
             &mut self.water_depth,
             &mut self.waters,
             &mut self.water_variety,

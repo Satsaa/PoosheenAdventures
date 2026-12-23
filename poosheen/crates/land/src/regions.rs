@@ -575,7 +575,7 @@ fn group(
             let def = defs[b];
             let plan = meant.get(&(b as u16)).copied().unwrap_or(0.0);
             let rare = rarity(def.weight);
-            let mut v = libm::logf(def.weight) + p.liking(&def.likes);
+            let mut v = s.likely(def) + p.liking(&def.likes);
             // A scrap of something rare is a waste of it.
             v -= 3.0 * rare * (1.0 - *size as f32 / 110.0).max(0.0);
             v = if odd {
