@@ -1388,7 +1388,7 @@ impl Scene {
             let (Who::Thing(i), true) = (&t.who, posts.iter().any(|p| p.keeps)) else {
                 continue;
             };
-            let at = area.things[*i as usize].at;
+            let at = area.things[*i].at;
             let here = |p: &content::Post| {
                 let tile = Point::new(at.x + i32::from(p.at.0), at.y + i32::from(p.at.1));
                 act.actors.iter().any(|a| {
