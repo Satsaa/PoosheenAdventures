@@ -1,0 +1,8 @@
+(
+    name: "Ice mirror",
+    about: "A slab too clear to melt. It turns a quarter at a push, and the light with it.",
+    tags: ["moonlight", "light", "ice", "crystal"],
+    models: [("ice-mirror", 1)],
+    solid: true,
+    mechanism: (on: [Touch], does: [Reflects], holds: Flips),
+)

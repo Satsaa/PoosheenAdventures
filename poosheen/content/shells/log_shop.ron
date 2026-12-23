@@ -2,7 +2,7 @@
     name: "Log store", tags: ["shop", "timber"],
     walls: [("logs", 1)],
     plinth: ("fieldstone", 0.24),
-    roof: (forms: [(Gable, 1)], materials: [("snowy_roof", 2), ("shingles", 2), ("thatch", 1)], pitch: 0.8, overhang: 0.28),
+    roof: (forms: [(Gable, 1)], materials: [("snowy_roof", 2), ("shingles", 2), ("thatch", 1)], lines: [(Straight, 2), (Hat, 1.5)], sag: 0.08, dormers: 0.25, pitch: 0.8, overhang: 0.28),
     trim: [("roof-red", 1), ("wood", 1), ("brick_blue", 1)],
     windows: (size: (0.7, 0.55), head: Square, glass: "petal-yellow", bars: (2, 0), share: 1, lit: (ramp: "gold", share: 0.5)),
     door: (ramp: "brick_green", knob: "iron", head: Square, size: (0.7, 1)),

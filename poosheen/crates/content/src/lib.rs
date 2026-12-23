@@ -400,6 +400,8 @@ kinds! {
     themes: Theme,
     rooms: Purpose,
     ideas: Idea,
+    households: Household,
+    setpieces: Setpiece,
     crossings: Crossing,
     fronts: Front,
     growths: Growth,
@@ -408,6 +410,7 @@ kinds! {
     plots: settle::Plot,
     uses: settle::Use,
     settlements: settle::Settlement,
+    characters: settle::Character,
     dressings: settle::Dressing,
     twists: Twist,
 }

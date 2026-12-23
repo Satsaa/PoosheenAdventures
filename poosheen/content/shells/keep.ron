@@ -11,4 +11,5 @@
     windows: (size: (0.25, 0.6), head: Square, glass: "soot", share: 0.5, lit: (ramp: "gold", share: 0.25)),
     door: (ramp: "wood-dark", knob: "brass", head: Arched, size: (0.8, 1.1)),
     towers: (share: 0.7, wide: 2, over: 0.9, roof: Flat(parapet: 0.3, crenels: true)),
+    climbers: [("leaf", 0.5)],
 )

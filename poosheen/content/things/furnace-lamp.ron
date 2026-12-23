@@ -1,0 +1,9 @@
+(
+    name: "Glaring furnace",
+    about: "Shut on all sides but one, and it stares out of that. Mirrors can bend its glare.",
+    tags: ["light", "fire", "metal"],
+    models: [("furnace-lamp", 1)],
+    beam: Some("fire-beam"),
+    solid: true,
+    mechanism: (does: [Shines]),
+)

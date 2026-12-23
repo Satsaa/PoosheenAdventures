@@ -1,0 +1,16 @@
+(
+    name: "Lying in state",
+    about: "The lid is a hand wide open.",
+    serves: ["room", "passage", "treasure", "key", "switch", "lookout"],
+    at: [(at: "grave", weight: 3)],
+    only: ["crypt", "castle", "ruin"],
+    lay: [
+        ".w.w.",
+        "..k..",
+        ".w.w.",
+    ],
+    key: {
+        'w': Things([("wax-candles", 2), ("candle-stand", 1)]),
+        'k': Things([("coffin", 1)]),
+    },
+)

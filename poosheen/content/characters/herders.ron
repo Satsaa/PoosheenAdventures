@@ -1,0 +1,17 @@
+(
+    name: "Herders",
+    about: "More animals than people, and on market days one cannot tell.",
+    tags: ["herders"],
+    weight: 1.1,
+    of: ["village", "small", "rural"],
+    country: [("open", 1.6), ("dry", 0.7)],
+    builds: [("farm", 4)],
+    has: [(what: "barn", likely: 0.95, per: 4)],
+    plots: [("pasture", 4)],
+    dress: [
+        (name: "Troughs", things: [("trough", 1)], at: Street, every: 34),
+        (name: "Hay", things: [("haystack", 1)], at: Side, every: 1.8, group: (1, 2)),
+        (name: "Trough in the middle", things: [("well", 1)], at: Heart, every: 0.4),
+        (name: "Hay in the green", things: [("haystack", 1)], at: Green, every: 90, group: (1, 2)),
+    ],
+)

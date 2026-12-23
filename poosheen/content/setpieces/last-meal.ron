@@ -1,0 +1,16 @@
+(
+    name: "The last meal",
+    about: "Seven plates, and a chair pushed back in a hurry.",
+    serves: ["room", "passage", "treasure", "key", "switch", "lookout"],
+    only: ["castle", "dungeon", "tower"],
+    weight: 0.8,
+    lay: [
+        " c c ",
+        "cttt.",
+        " c.c ",
+    ],
+    key: {
+        'c': Things([("chair", 1)]),
+        't': Things([("table", 1)]),
+    },
+)

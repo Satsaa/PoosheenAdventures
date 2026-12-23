@@ -1,0 +1,17 @@
+(
+    name: "A reading corner",
+    about: "One more page, for the last four hours.",
+    serves: ["living", "sleep", "study", "guest"],
+    only: ["home"],
+    weight: 0.9,
+    place: Head,
+    lay: [
+        "SSw",
+        "c..",
+    ],
+    key: {
+        'S': Things([("shelf", 1)]),
+        'w': Things([("wax-candles", 1), ("candle-stand", 1)]),
+        'c': Things([("chair", 1)]),
+    },
+)

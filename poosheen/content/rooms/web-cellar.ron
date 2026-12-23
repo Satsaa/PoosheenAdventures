@@ -1,0 +1,20 @@
+(
+    name: "Web cellar",
+    about: "It is not dust.",
+    serves: ["room", "passage", "treasure", "key", "switch", "secret", "chamber"],
+    at: [(at: "grave", weight: 1.6), (at: "cave", weight: 0.6), (at: "holy", weight: 0.3)],
+    only: ["crypt", "ruin", "castle", "cave"],
+    weight: 0.6,
+    tension: 0.7,
+    cells: (1, 2),
+    outlines: [(Ell, 1), (Rect, 1), (Octagon, 1)],
+    symmetric: 0,
+    dark: 0.4,
+    lit: 0.2,
+    puts: [
+        (what: Things([("cobweb", 1)]), at: Strewn, many: 0.09),
+        (what: Things([("cobweb", 1)]), at: Corners),
+        (what: Things([("bones", 2), ("coffin", 0.4)]), at: Strewn, many: 0.02),
+    ],
+    foes: 1.3,
+)

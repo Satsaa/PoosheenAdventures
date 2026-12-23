@@ -1,0 +1,17 @@
+// Poosheen build like they sit: round, low and warm.
+(
+    name: "Round house", tags: ["home", "village", "round"],
+    walls: [("plaster", 3), ("clapboard", 1)],
+    plinth: ("fieldstone", 0.2),
+    storey: 1.15,
+    roof: (forms: [(Hip, 1)], materials: [("thatch", 4), ("shingles", 1), ("red_tiles", 1.5), ("green_tiles", 1)], lines: [(Round, 1)], patches: [("meadow", 0.14)], pitch: 0.8, overhang: 0.32),
+    trim: [("wood", 3), ("mint", 1), ("cream", 1)],
+    windows: (
+        size: (0.5, 0.5), head: Round, glass: "glass", bars: (1, 1), share: 0.95, lit: (ramp: "gold", share: 0.75),
+        boxes: [("petal-red", 0.25), ("petal-yellow", 0.25), ("rose", 0.2)], leaf: "leaf",
+    ),
+    door: (ramp: "mint", knob: "brass", head: Round, size: (0.86, 0.95)),
+    chimney: ("fieldstone", 1),
+    plans: [(Round, 1)],
+    climbers: [("leaf", 0.3)],
+)
