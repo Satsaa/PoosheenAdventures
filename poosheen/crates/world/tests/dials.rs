@@ -83,3 +83,12 @@ fn a_recipe_makes_the_same_world_again() {
     };
     assert!(made() == made());
 }
+
+/// In both of these a tree once stood where the only way on, or out, was to land from a glide.
+#[test]
+fn nothing_grows_where_one_has_to_land() {
+    for islands in [0.0, 0.9] {
+        let made = world(10, (480, 360), &[(Knob::Islands, islands)]);
+        assert_eq!(made.proof.troubles, Vec::<String>::new(), "{islands}");
+    }
+}
