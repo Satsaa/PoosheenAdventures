@@ -1,0 +1,8 @@
+(
+    name: "Dead hedge",
+    about: "Dry since a summer nobody talks about. Blades slide off it, sparks do not.",
+    tags: ["plant", "dusty"],
+    models: [("dry-thicket", 1)],
+    solid: true,
+    gate: (needs: Can("burn")),
+)
