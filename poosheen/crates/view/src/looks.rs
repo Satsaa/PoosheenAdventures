@@ -221,7 +221,7 @@ impl Looks {
     }
 
     /// Something of what fits, for one in two of the folk, always the same for the same one.
-    fn clothes_of(&self, model: Ref<Model>, seed: u64) -> Vec<(String, Ref<Model>)> {
+    pub(crate) fn clothes_of(&self, model: Ref<Model>, seed: u64) -> Vec<(String, Ref<Model>)> {
         let mut rng = Rng::new(seed).fork("clothes");
         let has = |bone: &str| {
             self.content.models[model]

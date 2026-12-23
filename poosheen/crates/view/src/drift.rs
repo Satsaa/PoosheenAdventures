@@ -69,6 +69,8 @@ pub struct Moment<'a> {
     pub fires: &'a [Blaze],
     /// How many there are of all there could be, 0 to 1. Fires have all of theirs: without, they would not be there.
     pub share: f32,
+    /// Nothing but this one, to look at it by itself.
+    pub only: Option<Ref<Particle>>,
 }
 
 /// A thing in the air.
@@ -157,7 +159,8 @@ pub fn drift(
         };
         let strength = strength * if burns.is_some() { 1.0 } else { now.share };
         let alone = kind.from == Origin::Others;
-        if alone || !place || strength <= 0.0 {
+        let other = now.only.is_some_and(|o| o != r);
+        if other || alone || !place || strength <= 0.0 {
             continue;
         }
         let root = Rng::new(0).fork(name);
@@ -729,6 +732,7 @@ mod tests {
             brought: &c.moods[mood].brings,
             fires: &[],
             share: 1.0,
+            only: None,
         };
         let mut out = Air::default();
         let to = Point::new(size.0, size.1);
@@ -769,6 +773,7 @@ mod tests {
                     brought: &[],
                     fires: &[],
                     share: 1.0,
+            only: None,
                 };
                 let mut out = Air::default();
                 let one = Particles {

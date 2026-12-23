@@ -740,9 +740,20 @@ impl Viewer {
 
     /// Goes to one of [`Viewer::marks`] and looks at it closely.
     pub fn visit(&mut self, mark: usize) {
-        let Some(at) = self.guide.marks.get(mark).map(|m| m.at) else {
+        if let Some(at) = self.guide.marks.get(mark).map(|m| m.at) {
+            self.visit_at(at, None);
+        }
+    }
+
+    /// Goes to a tile of an area and looks at it closely, and tells of whoever is to be seen there.
+    pub fn visit_at(&mut self, at: (u32, Point), who: Option<Who>) {
+        if self
+            .world
+            .as_ref()
+            .is_none_or(|w| w.areas.len() <= at.0 as usize)
+        {
             return;
-        };
+        }
         // Coming back means to where one was before the map.
         if let Some(l) = self.left.take() {
             self.enter(l.area);
@@ -750,6 +761,7 @@ impl Viewer {
         }
         self.look_close();
         self.go(at.0 as usize, Some(at.1));
+        self.picked = who.map(Hit::Who);
     }
 
     /// Goes through a door or hole, or follows a thing, or stops following. On the map, goes where it points.
@@ -1306,6 +1318,7 @@ impl Viewer {
             brought: &brought,
             fires: &self.blazes,
             share: self.settings.graphics.value(What::Particles),
+            only: None,
         };
         let mut air = std::mem::take(&mut self.air);
         air.clear();

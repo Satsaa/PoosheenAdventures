@@ -18,6 +18,7 @@ pub mod kin;
 pub mod model;
 pub mod mood;
 mod outdoors;
+pub mod pages;
 pub mod settle;
 pub mod tale;
 mod words;
@@ -115,6 +116,20 @@ struct Reading {
     offered: BTreeSet<String>,
     wanted: BTreeMap<String, String>,
     file: String,
+    /// What the files point at, in the order it is read, if anybody wants to know.
+    trace: Option<Vec<pages::Link>>,
+}
+
+impl Reading {
+    fn note(&mut self, points: pages::Points, word: &str) {
+        if let Some(t) = &mut self.trace {
+            t.push(pages::Link {
+                file: self.file.clone(),
+                points,
+                word: word.to_owned(),
+            });
+        }
+    }
 }
 
 thread_local! {
@@ -124,7 +139,8 @@ thread_local! {
 impl<'de, T: Kind> Deserialize<'de> for Ref<T> {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let name = String::deserialize(d)?;
-        READING.with_borrow(|r| {
+        READING.with_borrow_mut(|r| {
+            r.note(pages::Points::At(T::FOLDER), &name);
             let names = r.names.get(T::FOLDER).map_or(&[][..], Vec::as_slice);
             names
                 .binary_search(&name)
@@ -150,7 +166,10 @@ pub struct Wanted(pub String);
 impl<'de> Deserialize<'de> for Tag {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let word = String::deserialize(d)?;
-        READING.with_borrow_mut(|r| r.offered.insert(word.clone()));
+        READING.with_borrow_mut(|r| {
+            r.note(pages::Points::Carries, &word);
+            r.offered.insert(word.clone())
+        });
         Ok(Self(word))
     }
 }
@@ -159,6 +178,7 @@ impl<'de> Deserialize<'de> for Wanted {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let word = String::deserialize(d)?;
         READING.with_borrow_mut(|r| {
+            r.note(pages::Points::Wants, &word);
             let file = r.file.clone();
             r.wanted.entry(word.clone()).or_insert(file);
         });
@@ -346,7 +366,19 @@ macro_rules! kinds {
         impl Content {
             /// From paths under the content folder and their text.
             pub fn from_files(files: &[(String, String)]) -> Result<Self, Vec<String>> {
-                let mut reading = Reading::default();
+                Self::reading(files, false).map(|r| r.0)
+            }
+
+            /// The same, with what every file points at.
+            ///
+            /// # Errors
+            /// Every problem found, each with its file.
+            pub fn traced(files: &[(String, String)]) -> Result<(Self, Vec<pages::Link>), Vec<String>> {
+                Self::reading(files, true)
+            }
+
+            fn reading(files: &[(String, String)], trace: bool) -> Result<(Self, Vec<pages::Link>), Vec<String>> {
+                let mut reading = Reading { trace: trace.then(Vec::new), ..Reading::default() };
                 let folders = [$(<$kind as Kind>::FOLDER),*];
                 let mut problems = Vec::new();
                 for (path, _) in files {
@@ -381,7 +413,7 @@ macro_rules! kinds {
                     content.craft(&mut problems);
                 }
                 // A failed entry shifts the numbers after it, so a set with problems is never handed out.
-                if problems.is_empty() { Ok(content) } else { Err(problems) }
+                if problems.is_empty() { Ok((content, reading.trace.unwrap_or_default())) } else { Err(problems) }
             }
         }
     };
@@ -468,11 +500,15 @@ impl Content {
     /// # Errors
     /// Every problem found, each with its file.
     pub fn embedded() -> Result<Self, Vec<String>> {
-        let files: Vec<_> = FILES
+        Self::from_files(&Self::embedded_files())
+    }
+
+    /// The files built into the program: paths under the content folder and their text.
+    pub fn embedded_files() -> Vec<(String, String)> {
+        FILES
             .iter()
             .map(|(p, t)| ((*p).to_owned(), (*t).to_owned()))
-            .collect();
-        Self::from_files(&files)
+            .collect()
     }
 
     /// The built-in content with some files added or replaced, as (`things/gong.ron`, text): for trying an
