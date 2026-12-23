@@ -34,7 +34,8 @@ pub struct Outfit {
 struct Wardrobe {
     names: BTreeMap<Outfit, u32>,
     /// By number among the grown creatures of the world: where its model is, and what else is seen of it.
-    grown: BTreeMap<usize, Option<Guest>>,
+    /// And in which form: see [`Clip::named`](crate::Clip::named).
+    grown: BTreeMap<(usize, String), Option<Guest>>,
     models: Vec<Arc<Model>>,
 }
 
@@ -150,26 +151,31 @@ impl Things {
 
     /// A creature of the world, by its number there.
     pub fn grown(&self, i: usize, facing: Dir8, clip: &str) -> Option<Body> {
-        let known = |w: &Wardrobe| w.grown.get(&i).copied();
+        let (clip, form) = clip.split_once('@').unwrap_or((clip, ""));
+        let key = (i, form.to_owned());
+        let known = |w: &Wardrobe| w.grown.get(&key).copied();
         let lock = || self.made.lock().unwrap_or_else(PoisonError::into_inner);
         let had = known(&lock());
         let guest = had.unwrap_or_else(|| {
             // Growing takes a moment, and others want their pictures meanwhile.
             let creature = life::creature(self.grown.get(i)?, &self.content);
+            // What flies off it leaves its lantern behind.
+            let light = creature.as_ref().and_then(|c| c.light);
+            let light = light.filter(|_| !form.starts_with(SHOT));
             let mut made = lock();
             if let Some(g) = known(&made) {
                 return g;
             }
             let guest = creature.map(|c| {
-                made.models.push(Arc::new(c.model));
+                made.models.push(Arc::new(formed(c, form)));
                 let model = made.models.len() - 1;
                 Guest {
                     model: model as u32,
-                    light: c.light,
+                    light,
                     footing: footing(&made.models[model]),
                 }
             });
-            made.grown.insert(i, guest);
+            made.grown.insert(key.clone(), guest);
             guest
         })?;
         let model = lock().models[guest.model as usize].clone();
@@ -246,6 +252,14 @@ impl Things {
         self.with(StripId((first + made) * CLIPS * VIEWS), |m| {
             number(first + made, m, "idle", Dir8::S)
         })
+    }
+
+    /// Drawings and seconds of a picture that need not be made yet.
+    pub fn lasts(&self, id: StripId) -> Option<(u16, f32)> {
+        self.with(id, |m| {
+            let clip = m.clips.values().nth((id.0 / VIEWS % CLIPS) as usize)?;
+            Some((clip.frames, clip.seconds))
+        })?
     }
 
     pub fn strip(&self, id: StripId) -> Fetch {
@@ -395,6 +409,21 @@ impl Things {
         let last = model.parts.last()?;
         (thing.solid && thing.stands == Stands::Floor)
             .then(|| (model.skins[last.skin].ramp.index, 85))
+    }
+}
+
+/// What the names of forms begin with that are no form of its own body, but what an attack sends flying.
+const SHOT: &str = "shot-";
+
+/// A creature as it is in one of its forms. One it does not have is its first.
+fn formed(c: life::Creature, form: &str) -> Model {
+    let shot = form
+        .strip_prefix(SHOT)
+        .and_then(|n| n.parse::<usize>().ok());
+    let shot = shot.and_then(|n| c.strikes.get(n.checked_sub(1)?)?.shot.clone());
+    match shot {
+        Some(model) => model,
+        None => c.model.formed(form).unwrap_or(c.model),
     }
 }
 

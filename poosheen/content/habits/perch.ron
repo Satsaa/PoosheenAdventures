@@ -1,0 +1,5 @@
+(
+    about: "Comes down, folds its wings and sits.",
+    fit: (weight: 4, needs: ["airborne", "winged"], suits: [("foe", 0.5)]),
+    beats: [(all: Go()), (all: Do(clips: ["perch"], lasts: (4, 8)))],
+)

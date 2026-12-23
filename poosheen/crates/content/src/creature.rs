@@ -257,6 +257,9 @@ pub struct Way {
     /// How many are met together.
     #[serde(default = "single")]
     pub group: (u8, u8),
+    /// Steps it goes from home, while nobody chases it.
+    #[serde(default = "five")]
+    pub range: u8,
     /// How many attacks it has.
     #[serde(default = "single")]
     pub attacks: (u8, u8),
@@ -896,6 +899,9 @@ const fn plain() -> u8 {
 }
 const fn two() -> u8 {
     2
+}
+const fn five() -> u8 {
+    5
 }
 const fn wide() -> f32 {
     120.0

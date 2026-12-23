@@ -4,13 +4,14 @@ use crate::calendar::{Scope, Story, day};
 use crate::facts::{PlaceId, Spot};
 use crate::notes::{Notes, guest};
 use crate::path::{Leg, Paths};
-use crate::real::{Ground, countries};
+use crate::real::countries;
+use crate::wild::{Company, Guest, Wild};
 use crate::{Happening, Now, Shows, Tale, wet};
 use content::tale::{Change, Phase, SEASON, Season};
-use content::{Content, Mood, Ref, Role};
+use content::{Content, Mood, Ref};
 use core_::wire::read;
-use core_::{Dir8, Placed, Point, Rng, Tile, World};
-use pact::stage::{Act, Actor, Event, Person, Stage, Time, Walk};
+use core_::{Dir8, Placed, Point, Tile, World};
+use pact::stage::{Act, Actor, Clock, Event, Person, Pose, Stage, Time, Walk};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -23,20 +24,24 @@ const SOON: u32 = 14;
 
 type Wet = Arc<Vec<(Point, Tile)>>;
 
-/// An animal or a foe of the map.
-struct Wild {
-    thing: u32,
-    region: Option<u32>,
-    /// Where another of its kind can stand.
-    beside: Option<(Point, i8)>,
-}
-
 /// What was worked out last, as the next question is mostly about the same.
 #[derive(Default)]
 struct Last {
     /// The day, with all that goes on from the day before to two days after.
     days: Option<(u32, Arc<Vec<Happening>>)>,
     wet: Option<(Vec<(u8, u32)>, Wet)>,
+    about: Vec<Arc<About>>,
+}
+
+/// Animals and foes in an area as what goes on changes them, for as long as nothing about that does.
+struct About {
+    area: u32,
+    from: Time,
+    until: Time,
+    /// How many times as many there are as usual, by country and elsewhere.
+    many: BTreeMap<u32, f32>,
+    /// Those that were brought.
+    guests: Vec<Company>,
 }
 
 pub struct Play {
@@ -47,7 +52,7 @@ pub struct Play {
     cast: Vec<Option<(u32, u32)>>,
     guests: u32,
     paths: Paths,
-    wild: Vec<Wild>,
+    wild: Wild,
     /// The country of each region of the surface.
     region: Vec<u32>,
     /// Hours of the day at which somebody sets out.
@@ -63,6 +68,7 @@ impl Play {
         let notes: Notes = read(&world.notes)?;
         // A tale borrows its content. That is the same for as long as the program runs, so holding on to it
         // for good costs nothing but this pointer.
+        let shared = content.clone();
         let content: &'static Content = Box::leak(Box::new(content.clone()));
         let tale = Tale::tell(notes.facts, content);
         let surface = world.areas.first()?;
@@ -93,41 +99,30 @@ impl Play {
             .into_iter()
             .map(|n| (n, wet::rise(surface, content, n, &kept, &solid, &part)))
             .collect();
-        let ground = Ground::new(surface, content);
-        let mut full: BTreeSet<Point> = kept.clone();
+        let mut own: Vec<Vec<Point>> = vec![Vec::new(); world.areas.len()];
+        // Where people stand and walk in and out, and what any flood may take, is not for them.
+        taken().for_each(|s| own[s.area as usize].push(s.at));
         let floods = wet.values().flat_map(BTreeMap::values).flatten();
-        full.extend(floods.map(|w: &(Point, Tile)| w.0));
-        let played: BTreeSet<u32> = notes
-            .cast
-            .iter()
-            .flatten()
-            .filter(|c| c.0 == 0)
-            .map(|c| c.1)
-            .collect();
-        let mut wild = Vec::new();
-        for (i, t) in surface.things.iter().enumerate() {
-            let grown = content.grown_of(t.thing).and_then(|g| world.grown.get(g));
-            let common =
-                grown.is_some_and(|g| g.rank == Role::Critter as u8 || g.rank == Role::Enemy as u8);
-            if !common || played.contains(&(i as u32)) {
-                continue;
-            }
-            let around = (2..5).flat_map(|r| {
-                Dir8::ALL.map(|d| {
-                    let (dx, dy) = d.delta();
-                    Point::new(t.at.x + dx * r, t.at.y + dy * r)
-                })
-            });
-            let beside = around
-                .filter(|p| ground.level(*p) == Some(t.level) && !full.contains(p))
-                .min_by_key(|p| Rng::new(t.seed).at(p.x, p.y).next_u64());
-            full.extend(beside);
-            wild.push(Wild {
-                thing: i as u32,
-                region: country(surface, &region, t.at),
-                beside: beside.map(|p| (p, t.level)),
-            });
+        own[0].extend(floods.map(|w: &(Point, Tile)| w.0));
+        own[0].extend(&kept);
+        let square = |p: Point, r: i32| {
+            (-r..=r).flat_map(move |y| (-r..=r).map(move |x| Point::new(p.x + x, p.y + y)))
+        };
+        let ends = tale.facts.ways.iter().filter_map(|w| w.at);
+        let ends = ends.flat_map(|(a, b)| [(a.area, a.at), (b.area, b.at)]);
+        let doors = world.links.iter().flat_map(|l| [l.from, l.to]);
+        for (area, p) in ends.chain(doors).chain([(0, world.start)]) {
+            own[area as usize].extend(square(p, 1));
         }
+        let played = notes.cast.iter().flatten().copied().collect();
+        let (land, of) = (world.clone(), region.clone());
+        let wild = Wild::new(
+            world.clone(),
+            shared,
+            own,
+            played,
+            Box::new(move |p| country(&land.areas[0], &of, p)),
+        );
         let mut turns: Vec<f32> = tale
             .people
             .iter()
@@ -237,6 +232,7 @@ impl Play {
                     id,
                     placed: self.placed(own.thing, to, own.seed),
                     asleep: w.asleep,
+                    clip: None,
                     walk,
                 });
             };
@@ -266,43 +262,71 @@ impl Play {
         until
     }
 
-    /// Animals and foes that are more or fewer than usual.
-    fn wild(&self, now: &Now, out: &mut Vec<Actor>, hides: &mut Vec<u32>) {
-        let mut many: BTreeMap<Option<u32>, f32> = BTreeMap::new();
-        let area = &self.world.areas[0];
-        for w in &self.wild {
-            let many = *many.entry(w.region).or_insert_with(|| {
-                let felt = self.tale.changes(now).filter(|(h, _)| match h.scope {
+    /// When what goes on next changes after a time, by any of its edges.
+    fn edge(&self, t: Time, all: &[Happening]) -> Time {
+        let midnight = f64::from(day(t)) * 24.0;
+        let edges = all.iter().flat_map(|h| [h.from, h.to]);
+        let edges = edges.chain([midnight + 24.0]).filter(|e| *e > t);
+        edges.fold(f64::MAX, f64::min)
+    }
+
+    /// Animals and foes as they are changed at a time.
+    fn about(&self, area: u32, t: Time) -> Arc<About> {
+        let holds = |a: &&Arc<About>| a.area == area && t >= a.from && t < a.until;
+        if let Some(a) = self.last().about.iter().find(holds) {
+            return a.clone();
+        }
+        let now = self.now(t);
+        let content = self.tale.content;
+        let mut many: BTreeMap<u32, f32> = BTreeMap::new();
+        if area == 0 {
+            let countries: BTreeSet<u32> = self.region.iter().copied().collect();
+            for r in countries.into_iter().chain([u32::MAX]) {
+                let felt = self.tale.changes(&now).filter(|(h, _)| match h.scope {
                     Scope::World => true,
-                    Scope::Region(r) => w.region == Some(r),
+                    Scope::Region(o) => o == r,
                     Scope::Place(_) => false,
                 });
                 let felt = felt.filter_map(|(_, c)| match c {
                     Change::Creatures { many, .. } => Some(*many),
                     _ => None,
                 });
-                felt.product()
-            });
-            let t = &area.things[w.thing as usize];
-            let lot = Rng::new(t.seed).fork("many").unit() as f32;
-            if lot >= many {
-                hides.push(w.thing);
-            } else if lot < many - 1.0
-                && let Some((at, level)) = w.beside
+                many.insert(r, felt.product());
+            }
+        }
+        let mut guests = Vec::new();
+        for s in self.tale.shown(&now) {
+            if let Shows::Creature(breed, rank, variant) = s.what
+                && s.spot.area == area
+                && let Some(g) = guest((breed, rank, variant), s.seed, content)
             {
-                out.push(Actor {
-                    id: 3 << 32 | u64::from(w.thing),
-                    placed: Placed {
-                        at,
-                        level,
-                        seed: t.seed ^ 1,
-                        ..t.clone()
-                    },
-                    asleep: false,
-                    walk: None,
+                let grown = (self.guests + g) as usize;
+                guests.push(Guest {
+                    place: s.place,
+                    id: 2 << 32 | s.seed >> 32,
+                    placed: self.placed(content.grown(grown), s.spot, s.seed),
+                    grown,
                 });
             }
         }
+        let places: BTreeSet<PlaceId> = guests.iter().map(|g| g.place).collect();
+        let free = places
+            .iter()
+            .flat_map(|p| &self.tale.facts.places[*p as usize].free);
+        let free = free.filter(|s| s.area == area).map(|s| s.at).collect();
+        let made = Arc::new(About {
+            area,
+            from: t,
+            until: self.edge(t, &self.days(t)),
+            many,
+            guests: self.wild.invite(area, guests, &free),
+        });
+        let mut last = self.last();
+        if last.about.len() >= 4 {
+            last.about.remove(0);
+        }
+        last.about.push(made.clone());
+        made
     }
 
     /// The tiles under water.
@@ -473,31 +497,21 @@ impl Stage for Play {
                 .map(|c| c.1),
         );
         let arrives = self.people(area, t, &all, &mut out.actors);
-        for s in self
-            .tale
-            .shown(&now)
-            .into_iter()
-            .filter(|s| s.spot.area == area)
-        {
-            let content = self.tale.content;
-            let thing = match s.what {
-                Shows::Thing(t) => t.index,
-                Shows::Creature(breed, rank, variant) => {
-                    match guest((breed, rank, variant), s.seed, content) {
-                        Some(g) => content.grown((self.guests + g) as usize),
-                        None => continue,
-                    }
-                }
+        let shown = self.tale.shown(&now).into_iter();
+        for s in shown.filter(|s| s.spot.area == area) {
+            // Creatures go about: see [`Stage::roam`].
+            let Shows::Thing(thing) = s.what else {
+                continue;
             };
             out.actors.push(Actor {
                 id: 2 << 32 | s.seed >> 32,
-                placed: self.placed(thing, s.spot, s.seed),
+                placed: self.placed(thing.index, s.spot, s.seed),
                 asleep: false,
+                clip: None,
                 walk: None,
             });
         }
         if area == 0 {
-            self.wild(&now, &mut out.actors, &mut hides);
             out.ground = self.flood(&now);
         }
         for (i, w) in self.tale.facts.ways.iter().enumerate() {
@@ -514,13 +528,21 @@ impl Stage for Play {
         out.hides = Arc::new(hides);
         let midnight = f64::from(day(t)) * 24.0;
         let turn = self.turns.iter().map(|h| midnight + f64::from(*h));
-        let edges = all.iter().flat_map(|h| [h.from, h.to]);
         out.until = turn
-            .chain(edges)
-            .chain([midnight + 24.0, arrives])
+            .chain([self.edge(t, &all), arrives])
             .filter(|e| *e > t)
             .fold(f64::MAX, f64::min);
         out
+    }
+
+    fn roam(&self, area: u32, now: &Clock, from: Point, to: Point, out: &mut Vec<Pose>) {
+        let about = self.about(area, now.hour);
+        let many = |r: Option<u32>| {
+            let own = about.many.get(&r.unwrap_or(u32::MAX));
+            own.copied().unwrap_or(1.0)
+        };
+        let guests = &about.guests;
+        self.wild.poses(area, guests, now, (from, to), many, out);
     }
 
     fn person(&self, actor: u64, t: Time) -> Option<Person> {

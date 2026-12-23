@@ -380,6 +380,12 @@ impl Art for Looks {
             .flatten()
     }
 
+    fn lasts(&self, strip: StripId) -> Option<(u16, f32)> {
+        (strip.0 < Things::IDS)
+            .then(|| self.things.lasts(strip))
+            .flatten()
+    }
+
     fn beam(&self, lamp: &Placed, ways: u8) -> Option<StripId> {
         self.things.beam(lamp.thing, ways)
     }

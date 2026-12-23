@@ -31,7 +31,10 @@ view places [choices]         where towns, dungeons, bosses and puzzles are
   --still           nobody moves and nothing happens
   --size WxH        of the picture
   --px 16|32        pixels per tile
-  --seconds S       moment of all motion
+  --seconds S       moment of all motion; S,S,... writes a picture of each, numbered
+  --clip NAME       everybody shows this clip: walk, alert, hurt, windup, attack, recover, sleep, threat. NAME,NAME,...
+                    one after the other. attack-2 is of its second attack, walk@phase-2 how a boss walks in its second
+                    phase, idle@shot-1 what its first attack sends flying
   --mood NAME       lay an event over the light, such as blood_moon; may be repeated
   --shadows         cast shadows
   --no-lamps        without point lights
@@ -53,7 +56,8 @@ struct Choices {
     area: usize,
     at: Option<Point>,
     size: (u32, u32),
-    seconds: f64,
+    seconds: Vec<f64>,
+    clips: Vec<String>,
     world: Option<(i32, i32)>,
     out: Option<String>,
     things: usize,
@@ -92,7 +96,8 @@ fn read(args: &[String]) -> Result<Choices, String> {
         area: 0,
         at: None,
         size: (960, 540),
-        seconds: 3.0,
+        seconds: vec![3.0],
+        clips: Vec::new(),
         world: None,
         out: None,
         things: 2000,
@@ -152,7 +157,11 @@ fn read(args: &[String]) -> Result<Choices, String> {
             "--size" => c.size = pair(a, next()?, 'x')?,
             "--world" => c.world = Some(pair(a, next()?, 'x')?),
             "--px" => s.density = number(a, next()?)?,
-            "--seconds" => c.seconds = number(a, next()?)?,
+            "--seconds" => {
+                let all = next()?.split(',').map(|s| number(a, s));
+                c.seconds = all.collect::<Result<_, _>>()?;
+            }
+            "--clip" => c.clips = next()?.split(',').map(|s| s.trim().into()).collect(),
             "--mood" => s.events.push(next()?.clone()),
             "--shadows" => s.shadows = true,
             "--no-lamps" => s.lamps = false,
@@ -244,7 +253,8 @@ fn viewer(
             return Err(format!("nothing to switch at {},{}", t.x, t.y));
         }
     }
-    v.set_seconds(c.seconds);
+    v.show.clone_from(&c.clips);
+    v.set_seconds(c.seconds[0]);
     Ok(v)
 }
 
@@ -269,7 +279,6 @@ fn shot(c: &Choices) -> Result<(), String> {
     let (w, h) = c.size;
     let side = PART.next_multiple_of(zoom);
     let over = c.names.then(|| names(&v, c.size));
-    let mut whole = vec![0; w as usize * h as usize * 4];
     if let Some((x, y)) = c.point {
         // Only what has been drawn can be pointed at.
         let canvas = off.canvas(w, h);
@@ -277,6 +286,35 @@ fn shot(c: &Choices) -> Result<(), String> {
         v.draw(&mut off.renderer, &view, None).ok_or("no world")?;
         v.point(Some((f64::from(x), f64::from(y))));
     }
+    for (i, seconds) in c.seconds.iter().enumerate() {
+        v.set_seconds(*seconds);
+        let out = match (c.seconds.len(), out.strip_suffix(".png")) {
+            (2.., Some(name)) => format!("{name}-{}.png", i + 1),
+            _ => out.to_owned(),
+        };
+        paint(&mut v, &mut off, (w, h), side, over.as_ref(), &out)?;
+    }
+    if c.point.is_some() {
+        println!("{:#?}", v.pointed());
+    }
+    if let Some(date) = v.date() {
+        let on = v.events().into_iter().filter(|e| e.2);
+        let on: Vec<&str> = on.map(|e| e.1).collect();
+        println!("{date}, {:.1} h: {}", v.settings.hour, on.join(", "));
+    }
+    Ok(())
+}
+
+/// Draws a moment, in parts no larger than `side`, and writes it.
+fn paint(
+    v: &mut Viewer,
+    off: &mut Offscreen,
+    (w, h): (u32, u32),
+    side: u32,
+    over: Option<&pa_view::Overlay>,
+    out: &str,
+) -> Result<(), String> {
+    let mut whole = vec![0; w as usize * h as usize * 4];
     let mut s = Stats::default();
     for y in (0..h).step_by(side as usize) {
         for x in (0..w).step_by(side as usize) {
@@ -285,7 +323,7 @@ fn shot(c: &Choices) -> Result<(), String> {
             let canvas = off.canvas(pw, ph);
             let view = canvas.create_view(&Default::default());
             let t = v
-                .draw(&mut off.renderer, &view, over.as_ref())
+                .draw(&mut off.renderer, &view, over)
                 .ok_or("no world")?
                 .stats;
             s.sprites += t.sprites;
@@ -299,15 +337,7 @@ fn shot(c: &Choices) -> Result<(), String> {
             }
         }
     }
-    if c.point.is_some() {
-        println!("{:#?}", v.pointed());
-    }
     save(Path::new(out), w, h, &whole)?;
-    if let Some(date) = v.date() {
-        let on = v.events().into_iter().filter(|e| e.2);
-        let on: Vec<&str> = on.map(|e| e.1).collect();
-        println!("{date}, {:.1} h: {}", v.settings.hour, on.join(", "));
-    }
     println!(
         "{out}: {} sprites, {} pieces, {} lamps, {} dots, drawn by {}",
         s.sprites, s.pieces, s.lamps, s.dots, off.adapter.name

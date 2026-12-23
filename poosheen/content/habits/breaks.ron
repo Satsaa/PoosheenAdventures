@@ -1,0 +1,12 @@
+(
+    about: "Something in it gives way, and what comes out is worse.",
+    fit: (only: ["boss", "miniboss"]),
+    between: Some(Breaks),
+    beats: [
+        (all: Do(clips: ["hurt"]), before: true),
+        (all: Do(clips: ["stunned"], lasts: (1.5, 2.5)), before: true),
+        (all: Do(clips: ["alert"])),
+        (all: Do(clips: ["threat", "idle"], lasts: (1.3, 2.6))),
+        (all: Strike),
+    ],
+)

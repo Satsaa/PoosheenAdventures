@@ -201,6 +201,7 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
         }
         let [windup, clip, recover] = names;
         strikes.push(Strike {
+            of: *r,
             name: a.name.clone(),
             hits: sized(a.strikes, size),
             windup,
