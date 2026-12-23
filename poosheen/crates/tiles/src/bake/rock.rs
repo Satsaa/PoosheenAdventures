@@ -558,16 +558,16 @@ impl Stock {
         };
         let stands = |h: Hit| h.stone != 0 && h.up > top + 0.5 / p;
         // Of one that lies in the wall, under what hangs over the edge, only a line along the edge would be left.
-        let into = if slant > 1.0 { 2 } else { 3 };
-        if stands(hits[0]) && far * p < (into * (dx * dx + dy * dy)) as f32 {
-            let inland = look(-dx * into, -dy * into);
-            if !stands(inland) {
-                return None;
-            }
+        // So all its pixels there ask the same line, three pixels in.
+        let step = (dx * dx + dy * dy) as f32;
+        let into = (((if slant > 1.0 { 3.9 } else { 3.4 }) - far * p) / step).ceil() as i32;
+        if into > 0 && stands(hits[0]) && !stands(look(-dx * into, -dy * into)) {
+            return None;
         }
-        // At least four pixels wide, wherever in it one is.
-        let [far_west, west, east, far_east] = [-3, -1, 1, 3].map(|x| stands(near(x, 0)));
-        let wide = west && (far_west || east) || east && far_east;
+        // At least six pixels wide, wherever in it one is.
+        let row = [-5, -3, -1, 1, 3, 5]
+            .map(|x| stands(hits[0]) && stands(if x.abs() == 5 { look(x, 0) } else { near(x, 0) }));
+        let wide = row.windows(3).any(|w| w.iter().all(|s| *s));
         let splinter = !wide || !stands(near(0, -1)) && !stands(near(0, 1));
         if stands(hits[0]) && !splinter {
             let (mut ink, frame, up) = self.rock_ink(material, at, near);

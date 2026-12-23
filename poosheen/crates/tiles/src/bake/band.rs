@@ -86,12 +86,16 @@ impl Stock {
         // Wide enough for any style, and so narrow that a band never leaves the triangles around its ends.
         let m = self.px / 2;
         let size = (self.px + 2 * m) as u16;
+        // Stones before a cliff that looks away from the viewer rise up the picture, over the ground before them.
+        let rises = matches!(b.style, Style::Foot { .. }) && edge.way[0] < -0.9;
+        let most = p * if rises { 0.97 } else { 0.47 };
         // Up the picture there is room for what has moved there.
         let room = pixels(
             (b.moved.0.max(b.moved.1), b.moved.0.max(b.moved.1)),
             0,
             self.px,
         );
+        let room = room + if rises { m } else { 0 };
         let tall = size + room as u16;
         let more = [b.more.0, b.more.1].map(|q| f32::from(q) * LOST * p);
         let mut out = Bitmap::new(size, tall, Point::new(m, m + room));
@@ -110,7 +114,7 @@ impl Stock {
                 let (t, s) = edge.place(fx, fy);
                 // Pixels right on a tile diagonal belong to the north and south triangles.
                 let on = s.abs() < 1e-3 && matches!(b.tri, Tri::N | Tri::S);
-                if (s <= 1e-3 && !on) || s > p * 0.47 {
+                if (s <= 1e-3 && !on) || s > most {
                     continue;
                 }
                 // Inside the wedge at both ends. A pixel on the line between two bands goes to the one
@@ -128,7 +132,7 @@ impl Stock {
                 } else {
                     s
                 };
-                if s > p * 0.47 {
+                if s > most {
                     continue;
                 }
                 let u = if edge.way[0].abs() > 0.1 { wx } else { wy };
