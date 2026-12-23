@@ -180,6 +180,7 @@ fn shaded(off: &mut Offscreen, block: [i32; 4], up: f32) -> Vec<Point> {
                 sprites: &sprites,
                 lamps: &[],
                 shades: None,
+                snow: None,
                 dots: &[],
                 spells: &[],
                 switches: Switches {

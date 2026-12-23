@@ -1,5 +1,5 @@
 (
-    name: "Wet sand", ramp: "wet_sand", tags: ["sand", "wild"], puddles: 0, covers: 30, ragged: 0.14, bank: 0, shine: 0.3,
+    name: "Wet sand", ramp: "wet_sand", tags: ["sand", "wild"], puddles: 0, covers: 30, snow: 0.4, ragged: 0.14, bank: 0, shine: 0.3,
     passes: ["wild"],
     ground: (layers: [
         (pattern: Flat),

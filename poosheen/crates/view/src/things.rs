@@ -4,6 +4,7 @@
 use crate::frame::{Fetch, Fires, Pose, Strip, StripId};
 use crate::scene::{Acts, Body, Once};
 use crate::shade::{Footing, footing};
+use crate::snow::crown;
 use art::{Baker, Bitmap};
 use content::{Biome, Content, Model, Ref, Stands, Thing};
 use core_::geom::Dir8;
@@ -50,7 +51,11 @@ struct Guest {
     light: Option<content::Light>,
     /// See [`footing`].
     footing: Footing,
+    snow: f32,
 }
+
+/// How much of the snow that falls on somebody stays there: they are warm, and shake it off.
+const LIVING: f32 = 0.45;
 
 pub struct Things {
     content: Arc<Content>,
@@ -58,6 +63,8 @@ pub struct Things {
     px: i32,
     /// How each model of the content stands in the light of lamps, for each of its family.
     footings: Vec<Vec<Footing>>,
+    /// How far what is over one's head reaches, of each of them, in tiles.
+    crowns: Vec<Vec<f32>>,
     /// Beams of light, by model and the ways they go, a bit each by [`Dir8`].
     beams: BTreeMap<(u16, u8), u32>,
     /// Models put together on the way. They are numbered after those of the content.
@@ -98,6 +105,11 @@ impl Things {
                 .models
                 .iter()
                 .map(|m| m.2.family().map(footing).collect())
+                .collect(),
+            crowns: content
+                .models
+                .iter()
+                .map(|m| m.2.family().map(crown).collect())
                 .collect(),
             content,
             px,
@@ -180,12 +192,14 @@ impl Things {
                 return g;
             }
             let guest = creature.map(|c| {
+                let snow = c.model.snow.unwrap_or(LIVING);
                 made.models.push(Arc::new(formed(c, form)));
                 let model = made.models.len() - 1;
                 Guest {
                     model: model as u32,
                     light,
                     footing: footing(&made.models[model]),
+                    snow,
                 }
             });
             made.grown.insert(key.clone(), guest);
@@ -208,6 +222,8 @@ impl Things {
             light: guest.light,
             light_at: Point::new(0, 0),
             casts: guest.light.is_none().then_some(guest.footing),
+            crown: 0.0,
+            snow: guest.snow,
         })
     }
 
@@ -426,6 +442,15 @@ impl Things {
                 let low = !(thing.solid || thing.actor.is_some());
                 let none = low || thing.light.is_some() || thing.stands == Stands::Wall;
                 (!none).then_some(self.footings[usize::from(model.index)][member])
+            },
+            crown: if thing.stands == Stands::Floor {
+                self.crowns[usize::from(model.index)][member]
+            } else {
+                0.0
+            },
+            snow: {
+                let usual = if thing.actor.is_some() { LIVING } else { 1.0 };
+                self.content.models[model].snow.unwrap_or(usual)
             },
         })
     }

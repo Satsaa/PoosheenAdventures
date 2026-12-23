@@ -135,7 +135,7 @@ mod tests {
             let near = |a: &[f32; 2]| {
                 let apart = |b: &&[f32; 2]| libm::hypotf(a[0] - b[0], a[1] - b[1]);
                 all.iter()
-                    .map(|b| apart(b))
+                    .map(apart)
                     .filter(|d| *d > 0.0)
                     .fold(9.0, f32::min)
             };

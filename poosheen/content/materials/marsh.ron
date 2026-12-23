@@ -1,5 +1,5 @@
 (
-    name: "Marsh", ramp: "marsh", tags: ["wet", "soft", "wild"], covers: 45, ragged: 0.24, bank: 0.08,
+    name: "Marsh", ramp: "marsh", tags: ["wet", "soft", "wild"], covers: 45, snow: 0.6, ragged: 0.24, bank: 0.08,
     passes: ["wild"], bares: [("mud", 0.035), ("trail", 0.03)], treads: Some("trail"),
     ground: (layers: [
         (pattern: Flat),

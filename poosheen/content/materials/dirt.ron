@@ -1,5 +1,5 @@
 (
-    name: "Dirt path", ramp: "soil", tags: ["path", "wild"], puddles: 1, covers: 20, ragged: 0.12, bank: 0.1, verge: (build: Trodden, wide: 0.12),
+    name: "Dirt path", ramp: "soil", tags: ["path", "wild"], puddles: 1, covers: 20, snow: 0.6, ragged: 0.12, bank: 0.1, verge: (build: Trodden, wide: 0.12),
     passes: ["wild"], bares: [("grass", 0.01)],
     ground: (layers: [
         (pattern: Flat, shade: 1),

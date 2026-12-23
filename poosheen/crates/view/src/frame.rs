@@ -6,6 +6,7 @@
 
 use crate::shade::Shades;
 pub use crate::shore::Shore;
+use crate::snow::Sheet;
 use art::{Bitmap, Palette};
 use core_::Point;
 use std::sync::Arc;
@@ -137,6 +138,8 @@ pub struct Sprite {
     pub ahead: f32,
     /// Shown instead until its own picture is made.
     pub before: Option<StripId>,
+    /// How well fallen snow stays on it, 0 to 1.
+    pub snow: f32,
 }
 
 impl Sprite {
@@ -151,6 +154,7 @@ impl Sprite {
             hold: None,
             ahead: 0.0,
             before: None,
+            snow: 1.0,
         }
     }
 }
@@ -346,6 +350,8 @@ pub struct Frame<'a> {
     pub lamps: &'a [Lamp],
     /// What stands in the light of the first of the lamps. Without it they shine through everything.
     pub shades: Option<&'a Shades>,
+    /// Where the snow lies of which [`Light::white`] is the most there is. Without it that much is everywhere.
+    pub snow: Option<&'a Sheet>,
     pub dots: &'a [Dot],
     pub spells: &'a [Spell],
     pub switches: Switches,

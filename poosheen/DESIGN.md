@@ -112,6 +112,15 @@ The map is drawn from the area's data in a light of its own (mood `map`): roads,
 lost between two pixels, woods and peaks are small signs. Towns are named first, then countries in large
 letters, then what is near.
 
+### Snow
+
+- How deep it is follows from the weather of the hours before, asked for a time and never stepped to. A biome's `snow`
+  says how much always lies there (`lies`) and how many hours a cover `keeps`; a mood `whitens`.
+- Where it lies is worked out on the map (`view/snow.rs`): more in the lee, less under crowns, none by fires. A
+  material's `snow` says how well it stays on it, a model's the same (creatures shake most of it off).
+- `snow.wgsl` lays it down pixel by pixel, always from the pixel of the world, so it never crawls. It is not used as
+  long as there is no snow.
+
 ## Items
 
 An item without a model gets some while content is read (`content::craft`), named `~<item>-00` and so on:

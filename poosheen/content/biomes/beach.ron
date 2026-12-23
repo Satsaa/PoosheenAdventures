@@ -18,4 +18,5 @@
         (names: ["Cove", "Lagoon", "Bay"], likes: (wet: 0.3, shore: 0.4)),
         (names: ["Dune Ridge", "Spit", "Sandbar"], likes: (rough: 0.2)),
     ],
+    snow: (keeps: 2),
 )
