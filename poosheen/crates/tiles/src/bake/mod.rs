@@ -218,7 +218,7 @@ impl Stock {
                 if [h.left, h.right]
                     .iter()
                     .flatten()
-                    .any(|o| !o.pours && !self.coursed(o.material)) =>
+                    .any(|o| !o.pours && !o.laid && !self.coursed(o.material)) =>
             {
                 self.rock_hang(h)
             }

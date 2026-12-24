@@ -520,6 +520,7 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
 }
 
 fn void(a: &Around, p: Point, mask: Mask, out: &mut Vec<Laid>) {
+    let inside = a.area.kind != AreaKind::Surface;
     let mut open = mask;
     let mut hangs: Vec<Hang> = Vec::new();
     for t in Tri::ALL {
@@ -556,7 +557,10 @@ fn void(a: &Around, p: Point, mask: Mask, out: &mut Vec<Laid>) {
         if hang.left.is_none() && hang.right.is_none() {
             continue;
         }
-        open &= !bit;
+        // The edge of a floor lies over the walls that go down behind it.
+        if !inside {
+            open &= !bit;
+        }
         let fits = |x: Option<Over>, y: Option<Over>| x.is_none() || y.is_none() || x == y;
         match hangs
             .iter_mut()
@@ -570,6 +574,7 @@ fn void(a: &Around, p: Point, mask: Mask, out: &mut Vec<Laid>) {
             None => hangs.push(hang),
         }
     }
+    let edges = hangs.len();
     let mut keys: Vec<Key> = hangs.into_iter().map(Key::Hang).collect();
     let (cap, material) = a.caps.at(p);
     let cap = cap & open;
@@ -608,12 +613,16 @@ fn void(a: &Around, p: Point, mask: Mask, out: &mut Vec<Laid>) {
         }
     }
     keys.extend(skirts.into_iter().map(Key::Skirt));
-    for key in keys {
+    for (i, key) in keys.into_iter().enumerate() {
         out.push(Laid {
             key,
             at: p,
             by: Point::default(),
-            layer: Layer::Ground,
+            layer: if inside && i < edges {
+                Layer::Edge
+            } else {
+                Layer::Ground
+            },
             order: 0,
             level: a.cell(p, Tri::N).level,
         });
@@ -670,6 +679,7 @@ fn over(a: &Around, p: Point, t: Tri, right: bool) -> Option<Over> {
         Tri::S => 2,
         _ => 1,
     };
+    let inside = a.area.kind != AreaKind::Surface;
     let mut steps: [Option<(Tri, Edge)>; 2] = [None, None];
     if first == 2 {
         steps = [Some((side, rising)), Some((Tri::N, falling))];
@@ -681,8 +691,8 @@ fn over(a: &Around, p: Point, t: Tri, right: bool) -> Option<Over> {
         if !a.area.has(q) || c.form == Form::Void {
             return None;
         }
-        // The top of a room's wall slopes away on all sides instead.
-        let outside = matches!(c.form, Form::Wall { face, .. } if !face.southward());
+        // The top of a room's wall slopes away on all sides instead, and so does the foot of one over a pit.
+        let outside = matches!(c.form, Form::Wall { face, .. } if inside || !face.southward());
         Some((!outside).then_some(Over {
             material: c.material,
             edge,
@@ -692,7 +702,7 @@ fn over(a: &Around, p: Point, t: Tri, right: bool) -> Option<Over> {
                 goes_on(a, q, right, edge, 1),
             ),
             pours: matches!(c.form, Form::Liquid { .. } | Form::Fall { .. }),
-            laid: a.area.kind != AreaKind::Surface,
+            laid: inside,
         }))
     };
     for (u, edge) in steps.into_iter().flatten() {
@@ -700,12 +710,8 @@ fn over(a: &Around, p: Point, t: Tri, right: bool) -> Option<Over> {
             return x;
         }
     }
-    // Indoors walls go down for one tile.
-    let deep = if a.area.kind == AreaKind::Surface {
-        REACH
-    } else {
-        1
-    };
+    // Indoors a floor shows how thick it is and no more, and liquids pour down for one tile.
+    let deep = if inside { 1 } else { REACH };
     for down in 1..=deep {
         let q = Point::new(p.x, p.y - down);
         for (u, edge) in [(Tri::S, Edge::Side), (side, rising), (Tri::N, falling)] {
@@ -717,12 +723,15 @@ fn over(a: &Around, p: Point, t: Tri, right: bool) -> Option<Over> {
     None
 }
 
-/// The nearest wall's outside at a void triangle. Distance is the larger of the two along the axes, which
+/// The nearest wall at a void triangle, going down there: behind itself on the outside of a room, before itself where
+/// its foot stands over a pit. Distance is the larger of the two along the axes, which
 /// gives square corners a mitre along the tile diagonal and keeps slanted sides on tile diagonals.
-fn skirt(a: &Around, p: Point, t: Tri, whose: Option<(i32, Dir8, u16)>) -> Option<Skirt> {
+fn skirt(a: &Around, p: Point, t: Tri, whose: Option<Near>) -> Option<Skirt> {
     // A tile that is cut by the wall itself is all that wall's.
-    let (d, face, material) = nearest(a, p, middle(t), |face, material| {
-        whose.is_none_or(|(d, first, owner)| d <= 0 || (material == owner && face.apart(first) < 3))
+    let (d, face, material, pit) = nearest(a, p, middle(t), |face, material| {
+        whose.is_none_or(|(d, first, owner, _)| {
+            d <= 0 || (material == owner && face.apart(first) < 3)
+        })
     })?;
     let (phase, drift) = on_wall(a, p, face, material);
     Some(Skirt {
@@ -732,21 +741,27 @@ fn skirt(a: &Around, p: Point, t: Tri, whose: Option<(i32, Dir8, u16)>) -> Optio
         row: (if face.diagonal() { d / 6 } else { d / 12 }) as u8,
         phase,
         drift,
+        pit,
         mask: 1 << t as u8,
     })
 }
 
-/// The nearest wall to a point of a tile (in sixths): how far in twelfths, out of which side, its material.
+/// A wall that goes down: how far it is in twelfths of a tile, the way it looks, its material, and whether it stands over
+/// a pit in its room.
+type Near = (i32, Dir8, u16, bool);
+
+/// The nearest wall to a point of a tile (in sixths).
 /// None when other ground is nearer, as beside a hill on an island.
 fn nearest(
     a: &Around,
     p: Point,
     (cx, cy): (i32, i32),
     fits: impl Fn(Dir8, u16) -> bool,
-) -> Option<(i32, Dir8, u16)> {
+) -> Option<Near> {
     const NEAR: i32 = 2;
     let caps = !a.caps.none();
-    let mut best: Option<(i32, Dir8, u16)> = None;
+    let inside = a.area.kind != AreaKind::Surface;
+    let mut best: Option<Near> = None;
     let mut ground = i32::MAX;
     for y in -NEAR..=NEAR {
         for x in -NEAR..=NEAR {
@@ -762,27 +777,32 @@ fn nearest(
                 if c.form == Form::Void && !rock {
                     continue;
                 }
-                if caps {
-                    c.material = a.caps.material;
-                }
                 let (d, face) = gap((cx - 6 * x, cy - 6 * y), u);
-                // A wall goes down behind itself only: the dark before it is a pit in the room.
+                // The dark before a wall is a pit in the room. Its walls go down there too, behind any floor over it.
                 let before = |face: Dir8| {
                     let ((dx, dy), (fx, fy)) = (u.side().delta(), face.delta());
                     (6 * x + 3 + 2 * dx - cx) * fx + (6 * y + 3 + 2 * dy - cy) * fy < 0
                 };
-                let outside = rock || matches!(c.form, Form::Wall { face, .. } if !before(face));
-                if !outside {
+                let wall = match c.form {
+                    Form::Wall { face, .. } => Some(before(face)),
+                    _ => None,
+                };
+                let foot = wall == Some(true) && inside && d < 12;
+                let outside = rock || wall == Some(false);
+                if !outside && !foot {
                     ground = ground.min(d);
                     continue;
                 }
+                if caps && !foot {
+                    c.material = a.caps.material;
+                }
                 if d < 12 * NEAR && best.is_none_or(|b| d < b.0) && fits(face, c.material) {
-                    best = Some((d, face, c.material));
+                    best = Some((d, face, c.material, foot));
                 }
             }
         }
     }
-    best.filter(|b| b.0 <= ground)
+    best.filter(|b| b.3 || b.0 <= ground)
 }
 
 /// Middle of a triangle, in sixths of a tile.

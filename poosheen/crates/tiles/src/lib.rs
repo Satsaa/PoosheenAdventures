@@ -349,6 +349,7 @@ impl Tileset {
             Some(Key::Fall { .. }) => Surface::FALL,
             Some(Key::Span(_)) => Surface::SPAN | Surface::FREE,
             Some(Key::Ground { material, .. } | Key::Scrap { material, .. }) => ground(*material),
+            Some(Key::Skirt(s)) if s.pit => Surface::WALL + s.face as u8,
             Some(Key::Skirt(_)) => Surface::OUTSIDE,
             Some(Key::Shell { .. }) => Surface::BUILT,
             Some(Key::Band(b)) => match b.style {

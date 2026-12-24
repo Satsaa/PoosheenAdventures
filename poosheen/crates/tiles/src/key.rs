@@ -131,6 +131,8 @@ pub struct Skirt {
     pub phase: u8,
     /// Where the tile is across its length: its ragged end goes on around corners.
     pub drift: u8,
+    /// Below the foot of a wall inside a room, where lamps of the room still light it.
+    pub pit: bool,
     pub mask: Mask,
 }
 
@@ -155,7 +157,7 @@ pub struct Over {
     pub goes: (u8, u8),
     /// Liquid pours over it.
     pub pours: bool,
-    /// Laid walls end level, natural ones ragged.
+    /// A floor indoors: it only shows how thick it is. Land in the sky has a whole underside.
     pub laid: bool,
 }
 
@@ -339,7 +341,7 @@ wire! {
     Wall { material, face, row, depth, units, phase, drift, lies, north, top, foot, mitre, mask }
     North { tiles }
     Shift { west, own, east }
-    Skirt { material, face, row, phase, drift, mask }
+    Skirt { material, face, row, phase, drift, pit, mask }
     Hang { left, right, phase, drift, mask }
     Over { material, edge, down, goes, pours, laid }
     Band { style, tri, edge, ends, quiet, moved, more, lies, phase }
