@@ -1,0 +1,15 @@
+// Everything it ever swallowed is still in there.
+(
+    on: ["trunk"],
+    layer: "build",
+    fit: (weight: 1.6, only: ["jelly", "warmblood", "soft", "stuffed"], suits: [("glutton", 6), ("bog", 1.5)], never: ["gaunt", "ghostly", "quadruped"]),
+    rows: 3,
+    times: 7,
+    round: "(i - 4) * 27",
+    up: "0.02 - 0.27 * (j - 1) - 0.0035 * (4 - i) * (i - 4) * 4",
+    sketch: (
+        lets: [("w", "hx * 0.26")],
+        parts: [(skin: "it", shape: Egg(("w", "hy * 0.13", "hz * 0.13")), join: Soft(0.010))],
+        marks: [(skin: "dark", shape: Egg(("w * 0.7", "hy * 0.2", "1 * px")), at: (0, 0, "-hz * 0.13"))],
+    ),
+)

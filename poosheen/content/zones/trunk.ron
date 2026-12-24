@@ -1,0 +1,9 @@
+// What carries everything else.
+(
+    roles: ["body"],
+    worn: ["mass", "loose"],
+    along: Longest,
+    least: 6,
+    layers: [("build", 0.95), ("cover", 1), ("back", 0.9), ("neck", "0.2 + 0.2 * rank"), ("chest", "0.15 + 0.2 * rank"), ("waist", "0.3 + 0.2 * rank")],
+    clear: ["eyes", "muzzle", "face", "visage", "bloom", "core", "mask", "visor", "beak", "mandibles", "wail", "weakspot"],
+)

@@ -1,0 +1,18 @@
+// It does not come off. It has been tried.
+(
+    on: ["armor"],
+    layer: "trim",
+    fit: (weight: 2),
+    rows: 2,
+    times: 14,
+    round: "(i - 0.5) * 360 / n",
+    up: "0.12 - 0.20 * (1.5 - j) * 2 * (1 - 2 * (i % 2))",
+    sketch: (
+        skins: [("cord", (ramp: "rope"))],
+        lets: [("w", "3.3 * max(hx, hy) / n"), ("d", "(1.5 - j) * 2 * (1 - 2 * (i % 2)) * hz * 0.20")],
+        parts: [
+            (skin: "cord", shape: Limb(to: ("w * 1.8", "-0.4 * px", "d * 2"), from_r: "1.5 * px", to_r: "1.5 * px"), at: ("-w * 0.9", "0.4 * px", "-d")),
+            (skin: "trim", when: "1.5 - j", shape: Ball("2 * px"), at: (0, "1.4 * px", 0)),
+        ],
+    ),
+)

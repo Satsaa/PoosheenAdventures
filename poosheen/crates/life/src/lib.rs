@@ -12,6 +12,7 @@
 mod body;
 mod creature;
 mod design;
+mod detail;
 mod grow;
 pub mod judge;
 mod motion;

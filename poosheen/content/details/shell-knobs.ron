@@ -1,0 +1,17 @@
+(
+    on: ["shell"],
+    layer: "plates",
+    fit: (weight: 3),
+    rows: 4,
+    times: "15 - 3 * j",
+    round: "(i + 0.5 * (j % 2)) * 360 / n",
+    up: "-0.10 + 0.28 * (j - 1)",
+    sketch: (
+        lets: [("s", "hx * 0.17")],
+        parts: [
+            (skin: "it", shape: Egg(("s", "s * 0.5", "s * 1.05")), turn: (-10, 0, 0)),
+            (skin: "horn", when: "(i + j) % 2 - 0.5", shape: Cone(base: "s * 0.34", tip: "1 * px", height: "s * 0.8"), at: (0, "s * 0.2", 0), turn: (-100, 0, 0)),
+        ],
+        marks: [(skin: "dark", shape: Egg(("s * 1.3", "5 * px", "s * 1.4")))],
+    ),
+)

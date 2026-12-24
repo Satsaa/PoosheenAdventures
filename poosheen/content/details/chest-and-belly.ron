@@ -1,0 +1,18 @@
+// It lifts things. Mostly other things that were in its way.
+(
+    on: ["trunk"],
+    layer: "build",
+    fit: (weight: 5, needs: ["upright"], only: ["warmblood"], never: ["gaunt", "armored"]),
+    sketch: (
+        parts: [
+            // The chest, the collarbones, the belly in rows and the flanks.
+            (skin: "it", shape: Egg(("hx * 0.42", "hy * 0.24", "hz * 0.30")), at: ("hx * 0.40", "-2 * px", "hz * 0.30"), mirror: true, turn: (-20, -14, -20), join: Soft(0.006)),
+            (skin: "it", times: 3, shape: Egg(("hx * 0.24", "hy * 0.16", "hz * 0.13")), at: ("hx * 0.24", "-0.035 * i * i * hy", "hz * (0.16 - 0.25 * i)"), mirror: true, join: Soft(0.004)),
+            (skin: "it", times: 3, shape: Limb(to: ("-hx * 0.14", "hy * 0.12", "-hz * 0.14"), from_r: "hx * 0.10", to_r: "hx * 0.05"), at: ("hx * 0.80", "-hy * 0.34", "hz * (0.32 - 0.24 * i)"), mirror: true, join: Soft(0.004)),
+        ],
+        marks: [
+            (skin: "dark", shape: Egg(("1 * px", "hy * 0.3", "hz * 0.7")), at: (0, 0, "-hz * 0.02")),
+            (skin: "dark", shape: Limb(to: ("hx * 0.62", "-hy * 0.2", "hz * 0.10"), from_r: "1.2 * px", to_r: "0.7 * px"), at: ("hx * 0.08", "hy * 0.06", "hz * 0.02"), mirror: true),
+        ],
+    ),
+)

@@ -1,0 +1,11 @@
+// The seams are where it grows. They are also where it itches.
+(
+    on: ["trunk"],
+    layer: "build",
+    fit: (weight: 4, only: ["chitin", "armored-body"]),
+    rows: 3,
+    both: true,
+    round: 21,
+    up: "0.52 - 0.42 * (j - 1)",
+    sketch: (parts: [(skin: "pale", shape: Egg(("hx * (0.34 - 0.04 * j)", "2.6 * px", "hz * 0.22")), at: (0, "1 * px", 0), turn: (-8, 14, 0))]),
+)

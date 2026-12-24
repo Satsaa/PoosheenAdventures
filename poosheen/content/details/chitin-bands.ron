@@ -1,0 +1,17 @@
+// Its back is made of hoops.
+(
+    on: ["trunk", "bulk"],
+    layer: "cover",
+    fit: (weight: 6, only: ["chitin", "armored-body"]),
+    rows: "max(round(hz / (6.5 * px)), 3)",
+    times: 14,
+    round: "(i - 0.5) * 360 / n",
+    up: "1.06 - 2 * (j - 0.5) / m",
+    sketch: (
+        lets: [("w", "3.3 * max(hx, hy) / n * sqrt(1.05 - (1.06 - 2 * (j - 0.5) / m) * (1.06 - 2 * (j - 0.5) / m))")],
+        parts: [
+            (skin: "it", shape: Egg(("w * 1.25", "2.4 * px", "hz * 1.0 / m")), at: (0, "0.6 * px", 0), turn: (-16, 0, 0), join: Soft(0.012)),
+            (skin: "dark", shape: Egg(("w * 0.9", "1.6 * px", "2 * px")), at: (0, "1.6 * px", "-hz * 0.72 / m"), join: Soft(0.02)),
+        ],
+    ),
+)

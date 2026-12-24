@@ -1,0 +1,10 @@
+(
+    on: ["head"],
+    layer: "brow",
+    fit: (weight: 5, only: ["mineral", "wooden", "hollow"]),
+    times: 2,
+    both: true,
+    round: "18 + 32 * (i - 1)",
+    up: "0.52 + 0.06 * (i - 1)",
+    sketch: (parts: [(skin: "it", shape: Box(("hx * 0.27", "hy * 0.16", "hz * (0.15 - 0.03 * i)"), "1 * px"), at: (0, "1.5 * px", 0), turn: (0, "-12 + roll(-6, 6, 1)", "roll(-8, 8, 2)"))]),
+)

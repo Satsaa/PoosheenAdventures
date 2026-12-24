@@ -8,7 +8,7 @@ use crate::pose::{Camera, Joint, bone, pose, rest, time};
 use crate::sheet::{Bitmap, Cover, Texel};
 use crate::solid::{Placed, Plan, Solid};
 use crate::trace::{Frame, Layer, NOTHING, start};
-use crate::vec::{add, dot, mul, unit};
+use crate::vec::{add, dot, mul, sub, unit};
 use content::model::{Clip, Grain, Skin, V3};
 use content::{Model, Ramp, Ref, Shed};
 use core_::geom::{Dir8, Point};
@@ -303,8 +303,8 @@ impl<'a> Baker<'a> {
         Drawing { bitmap, lines }
     }
 
-    /// Marks that are plain paint, by the bone they are on.
-    fn marks(&self, joints: &[Joint]) -> Vec<(usize, usize, Placed)> {
+    /// Marks that are plain paint.
+    fn marks(&self, joints: &[Joint]) -> Vec<Painted> {
         let mut out = Vec::new();
         for m in &self.model.marks {
             if m.keep || self.px < m.from {
@@ -316,7 +316,16 @@ impl<'a> Baker<'a> {
                 if !mirrored || m.mirror {
                     let placed =
                         Placed::new(m.shape, m.at, m.turn, mirrored, &joints[own], self.camera);
-                    out.extend(placed.map(|p| (on, m.skin, p)));
+                    out.extend(placed.map(|placed| {
+                        let (middle, far) = placed.ball();
+                        Painted {
+                            on,
+                            skin: m.skin,
+                            placed,
+                            middle,
+                            far,
+                        }
+                    }));
                 }
             }
         }
@@ -484,12 +493,21 @@ fn nearest(
     top
 }
 
+/// A mark where it is now, on a bone, with a ball around it.
+struct Painted {
+    on: usize,
+    skin: usize,
+    placed: Placed,
+    middle: V3,
+    far: f32,
+}
+
 struct Paint<'a> {
     baker: &'a Baker<'a>,
     solids: &'a [Solid],
     layers: &'a [Layer],
     behind: Behind,
-    marks: Vec<(usize, usize, Placed)>,
+    marks: Vec<Painted>,
     /// Of the clip, 0 to 1.
     time: f32,
 }
@@ -568,9 +586,13 @@ impl Paint<'_> {
         if let Some(c) = touch.cut {
             (skin, placed) = (m.cuts[c].0, &m.cuts[c].1);
         } else {
-            for (on, painted, mark) in &self.marks {
-                if *on == m.bone && mark.distance(mark.inside(world)) <= 0.0 {
-                    skin = *painted;
+            for p in self.marks.iter().filter(|p| p.on == m.bone) {
+                let off = sub(world, p.middle);
+                // Most of them are nowhere near.
+                if dot(off, off) <= p.far * p.far
+                    && p.placed.distance(p.placed.inside(world)) <= 0.0
+                {
+                    skin = p.skin;
                 }
             }
         }

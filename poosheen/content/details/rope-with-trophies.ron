@@ -1,0 +1,20 @@
+// It remembers all of their names. It never asked how to spell them.
+(
+    on: ["trunk"],
+    layer: "waist",
+    fit: (weight: 2.5, needs: ["handed"], suits: [("bog", 1.6), ("cave", 1.6), ("dungeon", 2), ("fierce", 1.6)], never: ["ghostly"]),
+    times: 18,
+    round: "(i - 0.5) * 360 / n",
+    up: "-0.44",
+    hangs: true,
+    sketch: (
+        skins: [("cord", (ramp: "rope")), ("bone", (ramp: "bone", shine: 0.2))],
+        lets: [("w", "3.4 * max(hx, hy) / n"), ("r", "max(hx * 0.11, 4.5 * px)"), ("on", "0.5 - abs((i % 6) - 2)")],
+        parts: [
+            (skin: "cord", shape: Egg(("w * 1.1", "2.6 * px", "3 * px")), at: (0, "1.6 * px", 0), turn: (0, 24, 0)),
+            (skin: "bone", when: "on", shape: Ball("r"), at: (0, "r * 0.8", "-r * 1.5")),
+            (skin: "bone", when: "on", shape: Box(("r * 0.6", "r * 0.5", "r * 0.45"), "1 * px"), at: (0, "r * 1.0", "-r * 2.3"), join: Soft(0.004)),
+        ],
+        marks: [(skin: "eye", when: "on", shape: Ball("max(r * 0.30, 1.6 * px)"), at: ("r * 0.42", "r * 1.7", "-r * 1.5"), mirror: true)],
+    ),
+)

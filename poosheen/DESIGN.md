@@ -340,6 +340,15 @@ the seconds and sleeps by the hour.
 - **Any clip will do.** A new act in `acts` with a new name in `clips` can be named by a habit at once. An `Actor` and a
   `Pose` name clips as models do, with a form after an `@`: `walk@phase-2`, `idle@shot-1`. See any of them with
   `view shot --clip windup,attack,recover`, and moments of a scene with `--seconds 3,5,7`.
+- **Detail comes with size.** Minibosses and bosses are gone over once more, on every plan: their large shapes lie in
+  `zones` by the roles of their bones (trunk, head, arm, shell, what is worn), each zone has layers, and each layer
+  takes one of the `details` by the words of the creature: fur in locks, scutes, ribs, a belt, a pauldron. A new one is
+  a single file: `on` which zones and in which `layer`, its `fit`, how many (`rows`, `times`) and where (`round` in
+  degrees, `up` from -1 to 1), and a `sketch` of one piece with `y` out of the surface and `z` up along it. Give sizes
+  in `px`, pixels of the finished picture, or in `hx`, `hy`, `hz`, the half sizes of what it is on; the skin `it` is
+  that of the surface. Pieces find the surface and move with it; those that would hide eyes, glow or a weak spot are
+  left out. A new plan gets all of it for its usual roles, and what no zone knows is `bulk`. Try with `CONTENT=content
+  bestiary bosses <folder>`, which needs no build for a changed file.
 - **Foes keep out of towns.** `world::living::peaceful` is a town that is no ruin and what lies around it. Only events bring
   foes there. Guests of events live like all others, on what ground is left.
 

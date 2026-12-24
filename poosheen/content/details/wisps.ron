@@ -1,0 +1,15 @@
+// It does not end anywhere in particular.
+(
+    on: ["trunk", "arm", "leg", "tail", "bulk"],
+    layer: "cover",
+    fit: (weight: 6, only: ["ghostly"]),
+    lets: [("gap", "max(12 * px, hx * 0.46)")],
+    rows: "max(round(1.4 * hz / gap), 2)",
+    times: "max(round(5.6 * hx / gap), 4)",
+    round: "(i + 0.5 * (j % 2)) * 360 / n + roll(-14, 14, j)",
+    up: "0.6 - 1.4 * (j - 0.5) / m + roll(-0.1, 0.1, j + 5)",
+    sketch: (
+        lets: [("s", "gap * roll(0.8, 1.5, j + 3)")],
+        parts: [(skin: "it", shape: Limb(to: ("roll(-0.4, 0.4, j) * s", "s * 0.45", "-s"), from_r: "gap * 0.28", to_r: "0.8 * px"), at: (0, "-1 * px", 0), join: Soft(0.014))],
+    ),
+)
