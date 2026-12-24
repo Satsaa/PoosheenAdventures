@@ -204,7 +204,7 @@ impl Studio {
             for (how, m) in self.content.models[r].family().flat_map(joined) {
                 let source = Source::Model {
                     model: Arc::new(m),
-                    light: t.light,
+                    light: t.light.or(t.lit),
                     tags: t.tags.iter().map(|t| t.0.clone()).collect(),
                 };
                 let name = if how.is_empty() && several {

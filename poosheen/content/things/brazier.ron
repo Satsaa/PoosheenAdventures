@@ -4,5 +4,6 @@
     tags: ["fire"],
     models: [("brazier", 1)],
     solid: true,
+    lit: (color: 0xffa048, reach: 5, height: 0.9, power: 0.95, flicker: 0.35),
     mechanism: (on: [Can("burn")], does: [Signal]),
 )

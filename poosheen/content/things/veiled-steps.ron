@@ -4,5 +4,6 @@
     tags: ["secret"],
     models: [("veiled-steps", 1)],
     stands: Across,
+    lit: (color: 0x9ce0f0, reach: 1.6, height: 0.3, power: 0.4),
     mechanism: (on: [Can("reveal")], does: [Spans], holds: For(6)),
 )

@@ -13,6 +13,8 @@ mod defs;
 pub mod dial;
 pub mod formula;
 pub mod habit;
+
+mod flip;
 mod inside;
 pub mod item;
 pub mod kin;

@@ -102,7 +102,7 @@ fn falls(
     let (at, out) = (foot(from.0, from.1, px), foot(to.0, to.1, px));
     let ((fx, fy), (ox, oy)) = (from.1.delta(), to.1.delta());
     let strong = things.iter().enumerate().filter_map(|(i, t)| {
-        let l = t.body.light.filter(|_| !t.roams)?;
+        let l = t.light().filter(|_| !t.roams)?;
         let (dx, dy) = (
             (t.at.x + t.body.light_at.x - at.x) as f32,
             (t.at.y + t.body.light_at.y - at.y) as f32,
