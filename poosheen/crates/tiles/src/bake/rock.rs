@@ -570,9 +570,7 @@ impl Stock {
         let (dx, dy) = face.delta();
         // Rock of another sort on top reaches down into this in tongues, so that no line runs between them.
         let material = match w.top {
-            Rim::Goes(over)
-                if !below && over != material && !self.coursed(over) =>
-            {
+            Rim::Goes(over) if !below && over != material && !self.coursed(over) => {
                 let along = if dy == 0 { y } else { x };
                 let along = (i32::from(w.phase) * px + along) as f32 / px as f32;
                 let period = [f32::from(WALL_PERIOD), 1.0];

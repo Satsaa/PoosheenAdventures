@@ -579,7 +579,8 @@ impl Stock {
             if let Some((d, _)) = d {
                 let ramp = self.wall_ramp(rail_material);
                 // The cheek ends in a square block at its foot and at its top.
-                let block = (s.foot && up < wide + 1.0) || (s.top && !goes && top - up < wide + 1.0);
+                let block =
+                    (s.foot && up < wide + 1.0) || (s.top && !goes && top - up < wide + 1.0);
                 let seam = (s.foot && (up - wide - 1.0).abs() < 0.5)
                     || (s.top && !goes && (top - up - wide - 1.0).abs() < 0.5);
                 let step = if d >= wide - 1.0 || d < 1.0 || (s.foot && up < 1.0) || seam {

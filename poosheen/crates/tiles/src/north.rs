@@ -320,8 +320,7 @@ impl Around<'_> {
         }
         let moves = |t: &Tri| {
             let c = self.cell(p, *t);
-            c.level == level
-                && steep(c).is_some_and(|f| self.shifts(p, level, f).1 != Shift::NONE)
+            c.level == level && steep(c).is_some_and(|f| self.shifts(p, level, f).1 != Shift::NONE)
         };
         if !Tri::ALL.iter().any(moves) {
             return None;

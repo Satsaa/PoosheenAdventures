@@ -203,7 +203,9 @@ fn doors_fit_their_walls() {
             looks.extend(t.models.iter().map(|m| (m.0, Seen::LaidDown)));
         }
         looks.extend(t.aside.map(|m| (m, Seen::Lying)));
-        let reaches = looks.iter().flat_map(|l| [REACH, 1.0].map(|reach| (l.0, l.1, reach)));
+        let reaches = looks
+            .iter()
+            .flat_map(|l| [REACH, 1.0].map(|reach| (l.0, l.1, reach)));
         for (r, view, reach) in reaches {
             for m in CONTENT.models[r].family() {
                 let o = Opening {

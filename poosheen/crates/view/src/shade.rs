@@ -238,8 +238,7 @@ impl Land<'_> {
     fn cell(&self, x: f32, row: f32) -> Option<Cell> {
         let (p, t) = self.tile(x, row);
         let c = self.area.cell(p, t)?;
-        if self.area.kind == AreaKind::Surface
-            && matches!(c.form, Form::Wall { face: Dir8::N, .. })
+        if self.area.kind == AreaKind::Surface && matches!(c.form, Form::Wall { face: Dir8::N, .. })
         {
             let (q, t) = self.tile(x, row - tiles::LOST * self.px);
             let before = self.area.cell(q, t).filter(|_| q != p);
