@@ -38,7 +38,11 @@ const FIELDS: &[(&str, &str, How)] = &[
         How::Scale(["dry", "rather dry", "damp", "wet"]),
     ),
     ("uses.bank", "Keeps from water", How::Unit("tiles")),
-    ("dressings.alike", "Alike close together, at most", How::Plain),
+    (
+        "dressings.alike",
+        "Alike close together, at most",
+        How::Plain,
+    ),
     ("dressings.room", "Water for each", How::Unit("tiles")),
     ("habitat.on", "Grows on", How::Plain),
     ("habitat.never", "Never on", How::Plain),
