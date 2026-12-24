@@ -2,7 +2,8 @@
 //! for the longest time, one by one: after a walk every page holds something that is in view.
 
 use crate::frame::{Strip, StripId};
-use art::{Bitmap, Texel};
+use crate::parts::{Parts, Runs};
+use art::{Bitmap, Cover, Part, Texel};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -165,6 +166,23 @@ struct Entry {
     reach: [i32; 4],
     /// Height of its highest pixel.
     top: i32,
+    /// Where its parts are and how many, and for each drawing those that are shapes of their own.
+    parts: (u32, u32),
+    heads: Vec<Arc<[u32]>>,
+    foot: i32,
+    deep: bool,
+}
+
+impl Entry {
+    const fn place(&self) -> Place {
+        Place {
+            slot: self.slot,
+            reach: self.reach,
+            top: self.top,
+            foot: self.foot,
+            deep: self.deep,
+        }
+    }
 }
 
 /// What is needed to draw a strip.
@@ -173,6 +191,42 @@ pub struct Place {
     pub slot: u32,
     pub reach: [i32; 4],
     pub top: i32,
+    /// The row from its pivot where it would meet the ground: see [`foot`].
+    pub foot: i32,
+    /// Whether it is too deep to be turned over about that: see [`deep`].
+    pub deep: bool,
+}
+
+/// The row from the pivot where the lowest that is seen of a picture stands on the ground: as far below that as it is
+/// high.
+fn foot(b: &Bitmap) -> i32 {
+    let w = usize::from(b.w.max(1));
+    let mut rows = b.texels.chunks(w).enumerate().rev();
+    let last = rows.find_map(|(y, row)| {
+        let seen = row.iter().filter(|t| t.cover != Cover::None);
+        Some((y, seen.map(|t| t.height).min()?))
+    });
+    last.map_or(0, |(y, up)| y as i32 - b.pivot.y + i32::from(up))
+}
+
+/// Whether so much of a picture stands behind its foot that it cannot just be turned over about that: each pixel would
+/// come out twice as far too low as it is behind, and what looks up would be seen from below. So it is with a deck, a
+/// well, a boat or a beast with a long body; not with a tree, a tuft or somebody.
+fn deep(b: &Bitmap, foot: i32) -> bool {
+    /// One in so many of its pixels, by more than so many rows.
+    const PART: usize = 4;
+    const ROWS: i32 = 4;
+    let w = usize::from(b.w.max(1));
+    let seen = b
+        .texels
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| t.cover != Cover::None);
+    let behind = |(i, t): &(usize, &Texel)| {
+        let under = (i / w) as i32 - b.pivot.y + i32::from(t.height);
+        t.height > 3 && foot - under > ROWS
+    };
+    seen.clone().filter(behind).count() * PART >= seen.count().max(1)
 }
 
 pub struct Atlas {
@@ -181,8 +235,9 @@ pub struct Atlas {
     pages: Vec<Page>,
     max_pages: usize,
     entries: BTreeMap<Key, Entry>,
-    /// Free runs of table slots, start to length.
-    free: BTreeMap<u32, u32>,
+    /// Table slots.
+    free: Runs,
+    pub parts: Parts,
     /// Grows when `texture` is another one than before.
     pub remade: u64,
     /// When all was last laid out anew.
@@ -236,7 +291,8 @@ impl Atlas {
             pages: vec![Page::default(), Page::default()],
             max_pages: max_pages.clamp(2, layers as usize),
             entries: BTreeMap::new(),
-            free: BTreeMap::from([(0, TABLE_SLOTS * TABLE_ROWS)]),
+            free: Runs::new(TABLE_SLOTS * TABLE_ROWS),
+            parts: Parts::new(device),
             remade: 0,
             repacked_at: None,
         }
@@ -255,11 +311,61 @@ impl Atlas {
     pub fn find(&mut self, key: Key, now: u64) -> Option<Place> {
         let e = self.entries.get_mut(&key)?;
         e.used_at = now;
-        Some(Place {
-            slot: e.slot,
-            reach: e.reach,
-            top: e.top,
-        })
+        Some(e.place())
+    }
+
+    /// The same without a note.
+    pub fn look(&self, key: Key) -> Option<Place> {
+        self.entries.get(&key).map(Entry::place)
+    }
+
+    /// The parts that throw the shadow of a strip in the drawing that shows at a time, as `draw.wgsl` chooses it.
+    pub fn heads(
+        &self,
+        key: Key,
+        seconds: f32,
+        ahead: f32,
+        hold: Option<u16>,
+    ) -> Option<Arc<[u32]>> {
+        let e = self.entries.get(&key)?;
+        let i = match hold {
+            Some(h) => u32::from(h).min(e.frames - 1),
+            None => {
+                let on = (seconds + ahead) * (e.rate as f32 / 256.0);
+                (on.floor() as i32).rem_euclid(e.frames as i32) as u32
+            }
+        };
+        e.heads.get(i as usize).filter(|h| !h.is_empty()).cloned()
+    }
+
+    /// Puts what throws the shadows of some drawings on the card. Where there is no room for it they throw none.
+    fn shapes(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        frames: &[Arc<Bitmap>],
+    ) -> ((u32, u32), Vec<Arc<[u32]>>) {
+        let mut all: Vec<Part> = Vec::new();
+        let mut heads: Vec<Vec<u32>> = Vec::with_capacity(frames.len());
+        for (i, b) in frames.iter().enumerate() {
+            if let Some(k) = frames[..i].iter().position(|a| Arc::ptr_eq(a, b)) {
+                heads.push(heads[k].clone());
+                continue;
+            }
+            let from = all.len() as u32;
+            heads.push(Part::heads(&b.parts).map(|h| from + h as u32).collect());
+            all.extend(&b.parts);
+        }
+        if all.is_empty() {
+            return ((0, 0), Vec::new());
+        }
+        let Some((start, grown)) = self.parts.add(device, queue, &all) else {
+            return ((0, 0), Vec::new());
+        };
+        self.remade += u64::from(grown);
+        let moved = |h: Vec<u32>| h.into_iter().map(|h| h + start).collect();
+        let heads = heads.into_iter().map(moved).collect();
+        ((start, all.len() as u32), heads)
     }
 
     fn drop_entry(&mut self, key: Key) {
@@ -267,17 +373,8 @@ impl Atlas {
             for s in e.spots.iter().filter(|s| !s.again) {
                 self.pages[s.page].give(s.x, s.y, s.w);
             }
-            let (mut start, mut len) = (e.slot, e.frames);
-            if let Some(after) = self.free.remove(&(start + len)) {
-                len += after;
-            }
-            if let Some((&s, &l)) = self.free.range(..start).next_back()
-                && s + l == start
-            {
-                start = s;
-                len += l;
-            }
-            self.free.insert(start, len);
+            self.free.give(e.slot, e.frames);
+            self.parts.give(e.parts.0, e.parts.1);
         }
     }
 
@@ -316,19 +413,7 @@ impl Atlas {
 
     fn slots(&mut self, n: u32) -> Option<u32> {
         // A strip's slots lie in one row, so that a shader finds the next by adding to x.
-        let (&start, &len) = self.free.iter().find(|&(&s, &l)| {
-            let at = Self::row_fit(s, n);
-            at + n <= s + l
-        })?;
-        let at = Self::row_fit(start, n);
-        self.free.remove(&start);
-        if at > start {
-            self.free.insert(start, at - start);
-        }
-        if at + n < start + len {
-            self.free.insert(at + n, start + len - at - n);
-        }
-        Some(at)
+        self.free.take(n, |s| Self::row_fit(s, n))
     }
 
     const fn row_fit(s: u32, n: u32) -> u32 {
@@ -364,7 +449,9 @@ impl Atlas {
             let key = old.get_or_insert_with(|| self.unseen(now)).pop()?;
             self.drop_entry(key);
         };
+        let (parts, heads) = self.shapes(device, queue, &strip.frames[..frames as usize]);
         // Among the others from the start, or its first drawings would be lost should their page be cleared.
+        let foot = foot(&strip.frames[0]);
         let entry = Entry {
             slot,
             frames,
@@ -379,12 +466,12 @@ impl Atlas {
                 .map(|t| i32::from(t.height))
                 .max()
                 .unwrap_or(0),
+            parts,
+            heads,
+            foot,
+            deep: deep(&strip.frames[0], foot),
         };
-        let mut place = Place {
-            slot,
-            reach: entry.reach,
-            top: entry.top,
-        };
+        let mut place = entry.place();
         self.entries.insert(key, entry);
         for (i, b) in strip.frames.iter().take(frames as usize).enumerate() {
             // A sway that comes by where it was takes no more room for it.
@@ -680,6 +767,22 @@ impl Atlas {
 mod tests {
     use super::*;
     use core_::Rng;
+
+    #[test]
+    fn a_long_body_is_too_deep_to_be_turned_over() {
+        let content = content::Content::embedded().unwrap();
+        let is = |name: &str| {
+            let m = &content.models[content.models.find(name).expect(name)];
+            let made = art::Baker::new(m, 32).strip("idle", core_::Dir8::S);
+            deep(&made[0], foot(&made[0]))
+        };
+        for name in ["boat", "well", "table"] {
+            assert!(is(name), "{name} would show its top in water");
+        }
+        for name in ["tree", "reeds", "signpost"] {
+            assert!(!is(name), "{name} is as good upside down");
+        }
+    }
 
     #[test]
     fn a_page_never_gives_the_same_pixels_twice() {

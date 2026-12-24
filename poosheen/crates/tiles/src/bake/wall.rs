@@ -8,7 +8,7 @@ use crate::key::{
 use crate::noise::{hash, noise, unit, wave};
 use crate::north::deep;
 use crate::paint::{Ink, MIDDLE, Spot, look};
-use art::Texel;
+use art::{Bitmap, Cover, Texel};
 use content::{Build, Dress};
 use core_::{Dir8, Tri};
 
@@ -101,6 +101,40 @@ impl Stock {
 
     fn natural(&self, material: u16) -> bool {
         self.material(material).ragged > 0.0
+    }
+
+    /// A wall as water at its foot shows it: turned over about the line where it stands. Cliffs lean back as much as the
+    /// viewer looks down on them, so they count as upright.
+    pub(super) fn wall_mirrored(&self, w: &Wall, b: &Bitmap) -> Bitmap {
+        let p = self.px;
+        // One that stands on another counts its heights from the foot of that.
+        let more = if w.foot == Rim::Ends {
+            0
+        } else {
+            i32::from(w.depth) * p
+        };
+        // No water shows more of anything than this.
+        let most = (4 * p).min(255);
+        let mut out = Bitmap::new(b.w, (3 * most) as u16, b.pivot);
+        for (i, t) in b.texels.iter().enumerate() {
+            let (x, y) = (i % usize::from(b.w), i / usize::from(b.w));
+            let (x, y) = (x as i32 - b.pivot.x, y as i32 - b.pivot.y);
+            let on = |v: i32| v.clamp(0, p - 1);
+            let toe = up_wall(w.face, on(x), on(y), p) + (on(y) - y) as f32;
+            // The row below the lowest one of the wall here.
+            let foot = (y as f32 + 0.5 + toe).floor() as i32 + i32::from(w.row) * p + more;
+            let up = foot - y;
+            if t.cover == Cover::None || !(1..=most).contains(&up) {
+                continue;
+            }
+            if let Some(there) = out.get_mut(x + b.pivot.x, foot + up - 1 + b.pivot.y) {
+                *there = Texel {
+                    height: up as u8,
+                    ..*t
+                };
+            }
+        }
+        out
     }
 
     /// Where a pixel is on its wall: along it and up from its toe. All a wall shows follows from these.

@@ -230,6 +230,40 @@ impl Stock {
         }
     }
 
+    /// Whether water shows a piece that stands at it or over it: see [`Self::bake_mirrored`].
+    pub fn mirrors(&self, key: &Key) -> bool {
+        match key {
+            Key::Wall(w) => w.face.southward(),
+            Key::Span(s) => !crate::span::climbs(&self.spans[s.span as usize]),
+            Key::Strew { .. } | Key::Shell { .. } => true,
+            _ => false,
+        }
+    }
+
+    /// A piece as still water before it or under it shows it. A pixel is as high above the water as it says, and its
+    /// row is where the water shows it if that lies as high as what the piece belongs to.
+    pub fn bake_mirrored(&self, key: &Key) -> Option<Piece> {
+        let mut frames = match key {
+            _ if !self.mirrors(key) => return None,
+            Key::Wall(w) => vec![self.wall_mirrored(w, &self.picture(key, 0.0))],
+            Key::Span(s) => vec![crate::span::bake_mirrored(self, s)],
+            Key::Strew { .. } => {
+                let Piece { frames, .. } = self.bake(key);
+                frames.iter().map(Bitmap::mirrored).collect()
+            }
+            _ => return None,
+        };
+        // All drawings of a motion have one size.
+        if frames.len() > 1 {
+            alike(&mut frames);
+        }
+        crop(&mut frames);
+        Some(Piece {
+            frames,
+            seconds: self.seconds(key),
+        })
+    }
+
     /// The pixels of some of a tile's triangles, from what each place has.
     fn tile(&self, mask: Mask, at: impl Fn(i32, i32) -> Texel) -> Bitmap {
         let mut b = Bitmap::new(self.px as u16, self.px as u16, Point::new(0, 0));
@@ -409,6 +443,26 @@ pub fn line(ramp: u16, frame: &Frame) -> Texel {
 /// Offset of a phase, in pixels.
 pub fn offset(phase: Phase, px: i32) -> (i32, i32) {
     (i32::from(phase.0) * px, i32::from(phase.1) * px)
+}
+
+/// Gives pictures one size and pivot.
+fn alike(frames: &mut [Bitmap]) {
+    let most = |f: fn(&Bitmap) -> i32| frames.iter().map(f).max().unwrap_or(0);
+    let (left, up) = (most(|b| b.pivot.x), most(|b| b.pivot.y));
+    let right = most(|b| i32::from(b.w) - b.pivot.x);
+    let down = most(|b| i32::from(b.h) - b.pivot.y);
+    for b in frames {
+        let (w, h) = (left + right, (up + down).max(1));
+        let mut out = Bitmap::new(w as u16, h as u16, Point::new(left, up));
+        for (i, t) in b.texels.iter().enumerate() {
+            let (x, y) = (i % usize::from(b.w), i / usize::from(b.w));
+            let (x, y) = (x as i32 - b.pivot.x + left, y as i32 - b.pivot.y + up);
+            if let Some(there) = out.get_mut(x, y) {
+                *there = *t;
+            }
+        }
+        *b = out;
+    }
 }
 
 /// Cuts away the empty border all frames share.

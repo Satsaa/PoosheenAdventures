@@ -6,7 +6,7 @@ use crate::laws::whole_wall;
 use crate::lord::strength;
 use crate::make::{Chamber, NOBODY, Work, nook, state_thing};
 use crate::{Riddle, Slot, Treasure};
-use content::{Built, Effect, Holds, Ref, Role, Thing, Trigger, Uses};
+use content::{Built, Effect, Holds, Ref, Role, Seat, Thing, Trigger, Uses};
 use core_::{Area, AreaKind, Cell, Dir8, Form, Point, Rng, Tile, Tri};
 use graph::grammar::NodeId;
 use graph::plan::{Bar, Gift};
@@ -118,7 +118,7 @@ pub fn guard_all(w: &mut Work) {
         if let Some(p) = p.take() {
             write(w, t.node, p, q.corner, &mut t.rng);
             for (g, at) in t.gifts.iter().zip(&q.stands) {
-                set_out(w, t.node, g, *at, None, &mut t.rng);
+                set_out(w, t.node, g, (*at, Seat::Middle), None, &mut t.rng);
             }
             t.done = true;
         }
@@ -550,6 +550,11 @@ fn raise(w: &mut Work, k: usize, at: Point, near: impl Fn(Dir8) -> Ground, to: G
     *t = Tile::rising(up.unwrap_or(Dir8::N), wall);
 }
 
+/// Whether a wall is in a part of it.
+fn walled(t: &Tile) -> bool {
+    t.cells.iter().any(|c| matches!(c.form, Form::Wall { .. }))
+}
+
 /// Bits of floor that slanting walls cut off belong to no room, so nothing is laid on them. They go on with what lies
 /// beside them within: the gap, where there is nothing else, or else its floor.
 pub fn slivers(w: &mut Work, n: NodeId) {
@@ -590,7 +595,8 @@ pub fn slivers(w: &mut Work, n: NodeId) {
                 }
                 continue;
             }
-            let Some(t) = plane.area.tile_mut(p) else {
+            // On open floor what is laid may well end at a slant.
+            let Some(t) = plane.area.tile_mut(p).filter(|t| walled(t)) else {
                 continue;
             };
             for own in t.cells.iter_mut().filter(|c| c.form == Form::Floor) {
@@ -608,19 +614,37 @@ pub fn slivers(w: &mut Work, n: NodeId) {
 /// Puts the gifts of a room where one finds them, the first at a given place.
 fn lay(w: &mut Work, n: NodeId, gifts: &[Gift], first: Point, signal: Option<u32>, rng: &mut Rng) {
     for (i, g) in gifts.iter().enumerate() {
-        let at = if i == 0 { first } else { nook(w, n) };
-        set_out(w, n, g, at, signal, rng);
+        let (at, seat) = if i == 0 {
+            (first, Seat::Middle)
+        } else {
+            (nook(w, n), Seat::Aside)
+        };
+        set_out(w, n, g, (at, seat), signal, rng);
     }
 }
 
-fn set_out(w: &mut Work, n: NodeId, g: &Gift, at: Point, signal: Option<u32>, rng: &mut Rng) {
+/// Puts a gift down there: an item in or on what suits it and the room.
+fn set_out(
+    w: &mut Work,
+    n: NodeId,
+    g: &Gift,
+    (at, seat): (Point, Seat),
+    signal: Option<u32>,
+    rng: &mut Rng,
+) {
     let k = w.rooms[&n].plane;
+    let seat = if signal.is_some() { Seat::Shut } else { seat };
     match g {
         Gift::Item(item) => {
-            let Some(chest) = w.tagged("chest", rng) else {
+            let room = &w.content.rooms[w.rooms[&n].purpose];
+            let has = |word: &str| {
+                let of = |tags: &[content::Tag]| tags.iter().any(|t| t.0 == word);
+                w.brief.has_word(w.content, word) || of(&w.theme.tags) || of(&room.tags)
+            };
+            let Some(holder) = w.content.holder(*item, seat, has, rng) else {
                 return;
             };
-            let t = w.planes[k].put(w.content, chest, at, Dir8::S, rng.next_u64(), signal);
+            let t = w.planes[k].put(w.content, holder, at, Dir8::S, rng.next_u64(), signal);
             if let Some(s) = signal {
                 w.hear(s, k, t);
             }

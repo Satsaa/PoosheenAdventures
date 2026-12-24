@@ -87,76 +87,21 @@ fn stands(k: i32) -> bool {
 }
 
 struct Image {
-    // What is seen in the water, in pixels of the picture, and how high above the water it is, or 0 for the sky.
-    at: vec2<i32>,
-    up: i32,
-    // Whether it is seen from below, where no light falls.
-    under: bool,
+    ramp: i32,
+    step: f32,
+    glow: f32,
+    // How high above the water it is, as a part of the highest that is seen. 0 for nothing but the sky.
+    up: f32,
+    // Whether something comes out of the water close by: 0 no, 1 near, 2 right at it.
+    foam: i32,
 };
 
-// Follows the line of sight from level water, where it is thrown back, north and up: a pixel up for each to the north,
-// which is two rows of the picture. Every pixel says how high it is, so what the line meets is known exactly. A pixel
-// it passes behind is no obstacle; what lies behind may still be seen. What is not as high as `least` is only rough
-// ground.
-fn image(p: vec2<i32>, z: i32, sway: i32, least: i32) -> Image {
-    let most = select(0, min(i32(l.soil.w * l.k.reflection_height), l.on.w - z + i32(drop_of_span())), l.k.reflection_strength > 0.0);
-    var foot = -1;
-    var row = -1;
-    for (var up = 1; up <= most; up++) {
-        let q = p + vec2<i32>(sway, -2 * up);
-        if !inside(q) {
-            break;
-        }
-        // Where there is only water, or nothing that rises out of it, on to the next square.
-        if q.y / SQUARE != row {
-            row = q.y / SQUARE;
-            let around = square(q);
-            if (around.z & LAND) == 0u || (i32(around.y) - 8192 >= z && i32(around.x) - 8192 < z + least) {
-                up += (q.y % SQUARE) / 2;
-                continue;
-            }
-        }
-        var high = height(q) - z;
-        // Level with the water or far below there is nothing to see.
-        if (high >= 0 && high < least) || high < -i32(l.soil.w) {
-            continue;
-        }
-        let k = kind(q);
-        let s = sort_of(k);
-        if k == 0 || is_water(s) || s == EDGE || s == MELT {
-            continue;
-        }
-        if s == SPAN {
-            // What is thin is met in every row or in none, so there is no room for being nearly right.
-            high += i32(drop_of_span());
-            if high == up {
-                return Image(q, up, false);
-            }
-            // From below one comes to the dark side of a deck, never to its top.
-            let deep = i32(textureLoad(behind_it, q, 0).x * 255.0 + 0.5);
-            if high > up && deep > 0 && high - deep < up {
-                return Image(q, up, true);
-            }
-            continue;
-        }
-        if s >= 1 && s <= 8 {
-            // Cliffs lean back as much as the line does and would never be met. They count as upright.
-            if foot < 0 {
-                foot = 2 * up - 2 * min(high, 3);
-            }
-            high = 2 * up - foot;
-        }
-        if high < up - 1 || high > up + 3 {
-            continue;
-        }
-        // Two rows were taken at once. If the row between them is met as well, it is the first.
-        let r = q + vec2<i32>(0, 1);
-        if kind(r) == k && abs(height(r) - height(q)) <= 2 {
-            return Image(r, up, false);
-        }
-        return Image(q, up, false);
-    }
-    return Image(p, 0, false);
+// What mirror.wgsl has laid into the water at a pixel.
+fn image_in(p: vec2<i32>) -> Image {
+    let v = vec4<i32>(floor(textureLoad(behind_it, p, 0) * 255.0 + 0.5));
+    return Image(
+        v.x + (v.y >> 5u) * 256, f32(v.z >> 5u), f32(v.y & 31) / 31.0, f32(v.z & 31) / 31.0, (v.w + 1) / 128,
+    );
 }
 
 // How much of a lamp shows in level water at `z`: its image, drawn out toward the viewer and broken by ripples.
@@ -198,54 +143,6 @@ fn drops(world: vec2<i32>, hard: f32) -> f32 {
     return most;
 }
 
-// Whether something comes out of the water close by: 0 far, 1 at the bright line around it, 2 right at it.
-fn coast(p: vec2<i32>, z: i32, wide: f32) -> i32 {
-    // Mostly there is nothing far and wide.
-    let most = l.size - 1;
-    let a = max(p - vec2<i32>(3, 2), vec2<i32>(0));
-    let b = min(p + vec2<i32>(3, 2), most);
-    let sorts = square(a).z | square(b).z | square(vec2<i32>(a.x, b.y)).z | square(vec2<i32>(b.x, a.y)).z;
-    if (sorts & STANDS) == 0u {
-        return 0;
-    }
-    var best = 9.0;
-    for (var y = -2; y <= 2; y++) {
-        for (var x = -3; x <= 3; x++) {
-            let q = p + vec2<i32>(x, y);
-            if !inside(q) {
-                continue;
-            }
-            let k = kind(q);
-            if !stands(k) {
-                continue;
-            }
-            let up = height(q) - z;
-            let above = above_line(k, up);
-            if abs(above) > 2.0 {
-                continue;
-            }
-            // Where the water's line is on the ground, which is hidden behind whatever rises before it. Seen
-            // slantwise, a ring is an oval.
-            let far = length(vec2<f32>(f32(x), (f32(y) + above) * 1.3));
-            if far >= best || far > wide + 1.0 {
-                continue;
-            }
-            if (k & 63) != SPAN {
-                // Whoever is on a deck or a bank has that below the feet, not water.
-                let below = q + vec2<i32>(0, max(up, 0) + 2);
-                if inside(below) && !is_water(surface(below)) && !stands(kind(below)) {
-                    continue;
-                }
-                if inside(below) && (kind(below) & 63) == SPAN {
-                    continue;
-                }
-            }
-            best = far;
-        }
-    }
-    return select(select(0, 1, best <= wide + 1.0), 2, best <= wide);
-}
-
 fn foam(ramp: i32, tint: vec3<f32>, still: f32) -> vec3<f32> {
     let white = mix(in_ramp(6.0, ramp), vec3<f32>(0.86, 0.95, 1.0), 0.5);
     return stained(white, tint, l.air.z * still, l.hue.x * still);
@@ -258,10 +155,6 @@ fn whiter(c: vec3<f32>, foam: vec3<f32>, much: f32) -> vec3<f32> {
     return mix(c, foam, much);
 }
 
-fn swell(world: vec2<i32>) -> f32 {
-    return 1.2 + 0.7 * sin(l.air.w * 1.7 + speck(world / 24) * 6.3);
-}
-
 // A pixel of water or of a puddle with all that is seen in and on it.
 fn watered(
     before: vec3<f32>, p: vec2<i32>, z: i32, world: vec2<i32>, tint: vec3<f32>, still: f32, ramp: i32, own: f32,
@@ -269,34 +162,12 @@ fn watered(
 ) -> vec3<f32> {
     var color = before;
     let at = vec2<f32>(world);
-    var sway = 0;
-    if !pool {
-        // Whole rows of an image shift, more or less as the swell goes by. Where it is met is found after that, so it
-        // stays one piece.
-        sway = i32(round((billow(vec2<f32>(at.x / 24.0, at.y / 9.0 - l.air.w * 0.7)) - 0.5) * l.k.reflection_sway));
-    }
-    // Stones and tufts stand out of level ground, water lies between them.
-    let tile = i32(l.soil.w);
-    let level = select(z, z - ((z % tile) + tile) % tile, pool);
-    let seen = image(p, level, sway, select(1, 5, pool));
-    if seen.up > 0 {
-        let there = textureLoad(paint, seen.at, 0);
-        let k = i32(there.w * 255.0 + 0.5);
-        let r = i32(there.x * 255.0 + 0.5) + i32(there.y * 255.0 + 0.5) * 256;
-        var step = there.z * 6.0 - 1.0;
-        if (k & 64) == 0 || seen.under {
-            step = 0.0;
-        }
-        var glow = textureLoad(rest, seen.at, 0).w;
-        if seen.under {
-            glow = 0.0;
-        }
-        var image = in_ramp(max(step, 0.0), r);
-        image = stained(image, tint, l.air.z * still, l.hue.x * still) * 0.9;
-        image = mix(image, in_ramp(step + 2.0, r), min(glow * 1.5, 1.0));
+    let seen = image_in(p);
+    if seen.up > 0.0 {
+        var image = stained(in_ramp(seen.step, seen.ramp), tint, l.air.z * still, l.hue.x * still) * 0.9;
+        image = mix(image, in_ramp(seen.step + 2.0, seen.ramp), min(seen.glow * 1.5, 1.0));
         // Lost with the height, in a few steps with loose borders.
-        let gone = f32(seen.up) / (l.soil.w * l.k.reflection_height);
-        let much = floor((1.0 - gone) * 6.0 + billow(at / 3.0) - 0.2) / 6.0;
+        let much = floor((1.0 - seen.up) * 6.0 + billow(at / 3.0) - 0.2) / 6.0;
         color = mix(color, image, clamp(much, 0.0, 1.0) * l.k.reflection_strength * much_of_it);
     }
     if !pool {
@@ -308,25 +179,9 @@ fn watered(
                 color = mix(color, foam(ramp, tint, still), 0.55 * l.k.foam_strength);
             }
         }
-        // Sun or moon on the crests: short dashes that come and go, together in drifting patches.
-        let much = billow(at / vec2<f32>(70.0, 34.0) + vec2<f32>(l.air.w * 0.12, 7.0)) - 0.5;
-        if much > 0.0 && surface(p) == WATER && l.hue.w > 0.0 && l.sun.w > 0.02 {
-            let c = vec2<i32>((world.x + world.y % 2) / 3, world.y);
-            let beat = floor(l.air.w * 1.6 + speck(c) * 8.0);
-            if speck(c * 5 + vec2<i32>(i32(beat) * 13, i32(beat) * 7)) < much * (0.06 * l.k.reflection_glitter) {
-                let bright = l.sun.xyz / max(max(l.sun.x, max(l.sun.y, l.sun.z)), 0.01);
-                color = mix(color, bright, 0.5 * min(l.sun.w * 1.5 + 0.15, 1.0));
-            }
-        }
-        var c = 0;
-        if l.k.foam_strength > 0.0 {
-            // As far as one looks for what stands there.
-            c = coast(p, z, min(swell(world) * l.k.foam_width, 2.6));
-        }
-        if c == 2 {
-            color = stained(between(own + 1.0, ramp), tint, l.air.z * still, l.hue.x * still);
-        } else if c == 1 && surface(p) == WATER && billow(at / 4.0 + 11.0) > 0.36 {
-            color = whiter(color, foam(ramp, tint, still), l.k.foam_strength);
+        // Water is stirred up around what stands in it. What it shows of that begins right there and is not covered.
+        if seen.foam > 0 && seen.up == 0.0 {
+            color = stained(between(own + 0.5 * f32(seen.foam), ramp), tint, l.air.z * still, l.hue.x * still);
         }
     }
     if l.soil.z > 0.0 && much_of_it > 0.9 {
@@ -386,8 +241,11 @@ fn standing(
     }
     let a = textureLoad(paint, q, 0);
     let ramp = i32(a.x * 255.0 + 0.5) + i32(a.y * 255.0 + 0.5) * 256;
-    if below < 1.0 && (there & 31) == WATER && billow(vec2<f32>(world) / 4.0 + 11.0) > 0.3 {
-        return foam(ramp, tint, still);
+    // The line of foam is where it comes out of the water: under water itself, and what is seen above it is not. So it is
+    // a pixel wide however slantwise it does.
+    let over = p - vec2<i32>(0, 1);
+    if (there & 31) == WATER && l.k.foam_strength > 0.0 && inside(over) && stands(kind(over)) && f32(height(over) - z) > below {
+        return whiter(before, foam(ramp, tint, still), l.k.foam_strength);
     }
     let d = depth_at(world, ramp);
     let water = stained(in_sea(3.0 - sunk_steps(d, WATER), ramp, d), tint, l.air.z * still, l.hue.x * still);

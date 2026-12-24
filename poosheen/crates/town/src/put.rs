@@ -99,8 +99,9 @@ pub fn lay(line: &Line, wide: &[i32], material: u16) -> Laid {
                 put(at, pen::row(w, d, 0));
             }
             put(fit.to, pen::spot(w));
-            // One that was there before may be wider than the way, which then opens out before it.
-            if fit.known.is_some() && fit.over == Over::Water {
+            // On a diagonal a new one may end a row later, and a bridge that was there before may be wider than
+            // the way, which then opens out before it.
+            if fit.known.is_none() || fit.over == Over::Water {
                 for end in fit.strip.ends() {
                     put(Point::new(0, 0), &end);
                 }

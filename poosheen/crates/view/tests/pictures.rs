@@ -411,6 +411,8 @@ struct Yard {
     things: Things,
     palette: Palette,
     wall: bool,
+    /// What the floor is to light and weather: see [`tiles::Surface`].
+    surface: u8,
 }
 
 impl Yard {
@@ -419,6 +421,7 @@ impl Yard {
             things: Things::new(content.clone(), PX),
             palette: Palette::new(&content.ramps),
             wall,
+            surface: 0,
         }
     }
 
@@ -432,7 +435,7 @@ impl Supply for Yard {
         1
     }
     fn land(&self) -> u64 {
-        u64::from(self.wall)
+        u64::from(self.wall) | u64::from(self.surface) << 1
     }
     fn px(&self) -> i32 {
         PX
@@ -478,7 +481,7 @@ impl Supply for Yard {
             layer: n as u8,
             stands: None,
             ahead: 0.0,
-            surface: 0,
+            surface: self.surface,
             house: None,
         };
         let mut all = vec![piece(0, chunk.y * side)];
@@ -601,6 +604,33 @@ fn a_wall_hides_what_is_behind_it_only() {
         assert!(before * 10 >= drawn * 9, "{name}: {before} of {drawn} seen");
     }
     assert!(tried > 3, "only {tried} models are small enough to try");
+}
+
+#[test]
+fn water_shows_what_the_picture_does_not() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let content = content();
+    let model = content.models.find("barrel").expect("a barrel");
+    let mut below = |surface: u8, y: i32| {
+        let mut yard = Yard::new(&content, false);
+        yard.surface = surface;
+        let mut set = Set::new(&yard);
+        let bare = set.draw(&mut off);
+        let strip = yard.things.id(model, "idle", Dir8::S);
+        set.sprites = vec![Sprite::new(strip, Point::new(128, y), 0)];
+        let with = set.draw(&mut off);
+        changed(&bare, &with)
+            .into_iter()
+            .filter(move |p| p.y > y + 8)
+            .count()
+    };
+    let there = below(tiles::Surface::WATER, 60);
+    assert!(there > 100, "only {there} pixels of it show in the water");
+    // It stands just beyond the upper edge.
+    let gone = below(tiles::Surface::WATER, -9);
+    assert!(gone > 40, "only {gone} pixels of it show in the water");
+    assert_eq!(below(0, 60), 0, "grass shows nothing");
 }
 
 #[test]

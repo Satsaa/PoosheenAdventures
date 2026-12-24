@@ -1,0 +1,14 @@
+(
+    name: "Star crater",
+    about: "The ground is still ringing.",
+    tags: ["pedestal", "stone"],
+    models: [("star-crater", 1)],
+    solid: true,
+    light: (color: 0xffe890, reach: 3.2, height: 0.4, flicker: 0.1),
+    holds: (
+        takes: [("star", 40)],
+        shown: true,
+        top: 0.16,
+        only: ["open", "sky", "dry", "cold", "wet", "trees", "rocky", "warm", "settled", "shore", "high"],
+    ),
+)

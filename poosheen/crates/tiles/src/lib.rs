@@ -31,7 +31,7 @@ pub use bake::Piece;
 pub use key::{Instance, Key, Layer};
 pub use north::{LOST, TALL};
 pub use shell::{Pane, Plan, WindowLight};
-pub use span::{Strip, height as span_height};
+pub use span::{Strip, climbs, drop as span_drop, height as span_height};
 
 use around::Around;
 use bake::Stock;
@@ -292,6 +292,17 @@ impl Tileset {
     /// The pixels of any key, laid or not.
     pub fn picture(&self, key: &Key) -> Piece {
         self.stock.bake(key)
+    }
+
+    /// The same as water shows them: what stands at it turned over, and what spans it from below. Heights count from
+    /// the water, and rows from where the piece is if the water lies level with what that belongs to.
+    pub fn mirrored(&self, key: &Key) -> Option<Piece> {
+        self.stock.bake_mirrored(key)
+    }
+
+    /// Whether [`Self::mirrored`] has anything to show of a laid piece.
+    pub fn mirrors(&self, i: u32) -> bool {
+        self.key(i).is_some_and(|k| self.stock.mirrors(k))
     }
 
     /// A row of a strip of a building that need not be laid, as [`Key::Shell`] names it. Nothing more is

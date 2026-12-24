@@ -17,7 +17,8 @@ struct Light {
     // Bands of light, see sky.wgsl: power, tiles apart, tiles a second. Last how much more what shines spills over.
     veil: vec4<f32>,
     veil_colors: array<vec4<f32>, 3>,
-    spell: vec4<f32>,     // pixels per tile where there is magic, or 0
+    spell: vec4<f32>,     // pixels per tile where there is magic, or 0; nothing; whether the mask holds shadows of the
+    // sun; height of the highest pixel of the land
     sea: vec4<f32>,       // pixels between the points of the shore, or 0
     snow: vec4<i32>,      // corner of the sheet of snow, pixels per spot of it or 0
     k: Knobs,             // how all of it looks, by the names in knobs.rs, which writes this struct
@@ -37,6 +38,8 @@ struct Light {
 @group(0) @binding(13) var spells: texture_2d<f32>;
 // What there is in each square of so many pixels, see tops.wgsl. It only ever saves looking: without it all would look
 // the same.
+// Shadows of things, a light in each color of each layer: see mask.wgsl.
+@group(0) @binding(16) var mask: texture_2d_array<f32>;
 @group(0) @binding(15) var tops: texture_2d<u32>;
 const SQUARE = 8;
 const STANDS = 1u;
@@ -66,23 +69,36 @@ fn kind(p: vec2<i32>) -> i32 {
     return i32(textureLoad(paint, p, 0).w * 255.0 + 0.5);
 }
 
-// How much stands between a pixel and a light, 0 to 1. `way` leads there in space (east, south, up) and is one
-// pixel long on the picture's larger axis. A pixel is the near end of a stretch of what it shows, along the line of
-// sight, and the ray is stopped only where it passes through that stretch: things say how long it is, land has no end.
+// How much of what a light sends to a pixel things keep from it, by the number of the light's color, from 0.
+fn in_mask(p: vec2<i32>, color: i32) -> f32 {
+    let all = textureLoad(mask, p, color / 4, 0);
+    return dot(all, select(vec4<f32>(0.0), vec4<f32>(1.0), vec4<i32>(0, 1, 2, 3) == vec4<i32>(color % 4)));
+}
+
+// How far a pixel of a kind goes on behind what is seen, 0 for ever. For water there is something else: see `image_in`.
+fn far_behind(p: vec2<i32>, k: i32) -> f32 {
+    if (k & 32) == 0 && (k & 63) != SPAN {
+        return 0.0;
+    }
+    return textureLoad(behind_it, p, 0).x * 255.0;
+}
+
+// How much land stands between a pixel and a light, 0 to 1; things are in the mask. `way` leads there in space (east,
+// south, up) and is one pixel long on the picture's larger axis. A pixel is the near end of a stretch of what it
+// shows, along the line of sight, and the ray is stopped only where it passes through that stretch: what hangs free
+// says how long it is, land has no end.
 // room.rs knows how far this looks, and that much is drawn beyond the window.
 // All of it or nothing, but for rock in the way of rock (`own_rock`): a cliff is rough, and a hard answer would jump from
 // stone to stone, at every bend and with the hour. There it counts how far the sun is behind the edge, seen from here.
 fn blocked(p: vec2<i32>, z: i32, way: vec3<f32>, most: i32, own_rock: bool) -> f32 {
     let q = vec3<f32>(f32(p.x) + 0.5, f32(p.y) + 0.5, f32(z));
     let d = vec3<f32>(way.x, way.y - way.z, way.z);
-    let own = kind(p);
-    var met = 0;
     var much = 0.0;
     // The square one is in, and the highest there.
     var here = vec2<i32>(-1);
     var top = 0.0;
     // Above all there is nothing is in the way.
-    let steps = min(most, i32(f32(l.on.w - z) / max(way.z, 0.01)) + 1);
+    let steps = min(most, i32((l.spell.w - f32(z)) / max(way.z, 0.01)) + 1);
     for (var i = 2; i <= steps; i++) {
         let s = q + d * f32(i);
         let at = vec2<i32>(floor(s.xy));
@@ -91,7 +107,7 @@ fn blocked(p: vec2<i32>, z: i32, way: vec3<f32>, most: i32, own_rock: bool) -> f
         }
         if any(at / SQUARE != here) {
             here = at / SQUARE;
-            top = f32(i32(square(at).x) - 8192);
+            top = f32(i32(textureLoad(tops, at / SQUARE, 0).w) - 8192);
         }
         if top - s.z <= 1.0 && way.z >= 0.0 {
             // Over all there is in this square, so on to its last pixel on the way. A hair's breadth is left at its
@@ -104,69 +120,47 @@ fn blocked(p: vec2<i32>, z: i32, way: vec3<f32>, most: i32, own_rock: bool) -> f
         }
         let r = textureLoad(rest, at, 0);
         let over = f32(i32(r.x * 255.0 + 0.5) + i32(r.y * 255.0 + 0.5) * 256 - 8192) - s.z;
-        // Less is never in the way. Nor is a pixel with nothing on it, which counts as low as can be. Flames throw
-        // light, not shadows.
+        // Less is never in the way. Nor is a pixel with nothing on it, which counts as low as can be.
         if over <= 1.0 || r.w >= 0.5 {
             continue;
         }
         let k = kind(at);
-        // Paler away from what throws it, if that is wished.
-        let left = 1.0 - l.k.shadow_fade * f32(i) / f32(most);
-        if own_rock && (k & 32) == 0 {
+        if (k & 32) != 0 {
+            continue;
+        }
+        // Paler away from what throws it, if that is wished, and always gone where sight ends: a shadow cut off there
+        // would end in a straight line across the ground.
+        let part = f32(i) / f32(most);
+        let left = (1.0 - l.k.shadow_fade * part) * (1.0 - smoothstep(0.6, 1.0, part));
+        if own_rock {
             much = max(much, min((over - 1.0) / (2.5 + 0.35 * f32(i)), 1.0) * left);
             if much >= 1.0 {
                 return 1.0;
             }
             continue;
         }
-        var least = 2.5;
-        // What lies on the ground cannot be taken for a part of it, however thin it is.
-        if (k & 32) != 0 && (own & 32) == 0 {
-            least = 1.0;
-        }
-        if over <= least {
+        if over <= 2.5 {
             continue;
         }
-        let deep = textureLoad(behind_it, at, 0).x * 255.0;
+        let deep = far_behind(at, k);
         if deep == 0.0 || over < deep + way.z {
-            met += 1;
-            // A single pixel in the way of rock is its own roughness.
-            if !own_rock || met > 1 {
-                return max(much, left);
-            }
+            return max(much, left);
         }
     }
     return much;
 }
 
-// How much of a lamp's light is gone after `r` pixels in one of the directions of its row. Shadows of things fade out
-// with their length and lie on what is low; those of the land do neither.
-fn taken(way: i32, row: i32, r: f32, up: f32) -> f32 {
-    let s = vec4<f32>(textureLoad(shades, vec2<i32>(way & 255, row), 0));
-    var most = 0.0;
-    for (var i = 0; i < 2; i++) {
-        let a = select(s.xy, s.zw, i == 1);
-        if r <= a.x {
-            continue;
-        }
-        if a.y > 254.5 {
-            return 1.0;
-        }
-        let k = 1.0 - (r - a.x) / max(a.y - a.x, 1.0);
-        most = max(most, clamp(k * 1.6, 0.0, 0.8) * clamp(1.5 - up / (30.0 * max(k, 0.01)), 0.0, 1.0));
-    }
-    return most;
-}
-
-// The same between two directions, from the vector that leads from the lamp to a pixel. See shade.rs for `way`.
-// Nothing else asks what stands in the light of a lamp, so its shadows could come from elsewhere as well.
-fn shade(v: vec2<f32>, row: i32, unit: f32, up: f32) -> f32 {
+// How much of a lamp's light land keeps from what is so far from it, between two directions of its row, from the vector
+// that leads from the lamp to a pixel. See shade.rs for `way`.
+fn shade(v: vec2<f32>, row: i32, unit: f32) -> f32 {
     let t = v.y / max(abs(v.x) + abs(v.y), 0.001);
     var way = select(t, 2.0 - t, v.x < 0.0);
     way = (way + select(0.0, 4.0, way < 0.0)) * 64.0;
     let r = length(v) / unit;
     let i = i32(floor(way));
-    return mix(taken(i, row, r, up), taken(i + 1, row, r, up), fract(way));
+    let a = f32(textureLoad(shades, vec2<i32>(i & 255, row), 0).x);
+    let b = f32(textureLoad(shades, vec2<i32>((i + 1) & 255, row), 0).x);
+    return mix(select(0.0, 1.0, r > a), select(0.0, 1.0, r > b), fract(way));
 }
 
 // The rules of light are those of `art::preview`, which models are judged by: light moves a pixel along its ramp by
@@ -514,6 +508,12 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     }
 
     let what = sort_of(k);
+    // The tops of walls and what falls away behind them, without a sky above. Nothing in a room is higher, so nothing
+    // throws a shadow there, and all sides lie alike in the light of the room and none in that of its lamps.
+    let above_rooms = what == OUTSIDE && l.hue.w <= 0.0;
+    if above_rooms {
+        n = vec3<f32>(0.0, 0.0, 1.0);
+    }
     var bent = 0.0;
     let straight = n;
     if what >= 1 && what <= 8 && l.k.fine_corners > 0.0 {
@@ -572,10 +572,14 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     // The less rock looks toward the sun, the less there is for a shadow to take. So none comes or goes at once when the
     // sun turns past a face, nor where a wall bends.
     let takes = select(1.0, smoothstep(0.05, 0.6, min(facing, dot(straight, l.toward.xyz))), craggy);
-    if filled && l.on.y != 0 && facing > 0.0 && takes > 0.0 && l.sun.w > 0.02 {
+    if filled && !above_rooms && l.on.y != 0 && facing > 0.0 && takes > 0.0 && l.sun.w > 0.02 {
         let along = max(abs(l.toward.x), max(abs(l.toward.y - l.toward.z), 0.35));
-        dark = blocked(p, z, l.toward.xyz / along, i32(l.k.shadow_length), craggy) * takes;
-        if craggy {
+        dark = blocked(p, z, l.toward.xyz / along, i32(l.k.shadow_length), craggy);
+        if l.spell.z > 0.0 {
+            dark = max(dark, in_mask(p, 0));
+        }
+        dark *= takes;
+        if craggy || (dark > 0.0 && dark < 1.0) {
             // In steps with ragged borders, as all light.
             let at = vec2<f32>(world);
             let off = (billow(at / 5.0 + 11.0) - 0.5) * 0.8 + (billow(at / 2.0) - 0.5) * 0.5;
@@ -590,11 +594,13 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     var hour = min(dot(tint, GRAY) * 1.5, 1.0);
     hour += (1.0 - hour) * l.k.rim_night;
     var edge_light = l.rim.w * hour * (1.0 - (1.0 - l.k.rim_shadow) * dark);
-    var gleam = mirror(n, l.toward.xyz) * min(l.sun.w * 1.6, 1.0) * (1.0 - dark);
+    // The sun is mirrored by metal, glass and gems alone: what is merely smooth has no light patch from it.
+    let sunlit = mirror(n, l.toward.xyz) * min(l.sun.w * 1.6, 1.0) * (1.0 - dark);
+    var gleam = select(0.0, sunlit, thing && shine > 0.65);
     // Rock faces lean every way and carry the dark of their own cracks in their picture. A roof under snow is no
     // stair of nooks, nor is any slope: it rises by itself.
     let stair = (snowed && (what == 0 || what == SPAN) && !level_ground) || (what == 0 && straight.z < 0.985);
-    if filled && !thing && n.z > 0.9 && l.k.fine_nooks > 0.0 && !rock && !stair && nook(p, z) {
+    if filled && !thing && n.z > 0.9 && l.k.fine_nooks > 0.0 && !above_rooms && !rock && !stair && nook(p, z) {
         light -= l.k.fine_nooks;
     }
 
@@ -637,7 +643,10 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             var free = 1.0;
             let more = textureLoad(lamps, at + vec2<i32>(2, 0), 0);
             if more.y > 0.0 {
-                free -= shade(-d.xy, id, more.y, (f32(z) - spot.z + more.x) / more.y) * l.k.lamp_shadow_strength;
+                free -= shade(-d.xy, id, more.y) * l.k.lamp_shadow_strength;
+            }
+            if filled && more.z > 0.0 {
+                free *= 1.0 - in_mask(p, i32(more.z) - 1) * l.k.lamp_shadow_strength;
             }
             if filled && (k & 63) == OUTSIDE {
                 free = 0.0;
@@ -817,11 +826,13 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             // there the color of shade comes by degrees, or whole stones would switch from day to night.
             let shady = select(f32(shaded), floor((1.0 - smoothstep(0.40, 0.78, light)) * 5.0 + 0.5) / 5.0, craggy);
             let shade_tint = mix(vec3<f32>(1.0), mix(vec3<f32>(0.90, 0.84, 1.04), vec3<f32>(0.66, 0.54, 0.92), deep), shady);
-            if !rim {
+            // Of the stones of a cliff only slivers look that way, and in a color of their own they were scratches on it.
+            let lined = rim && !craggy;
+            if !lined {
                 color *= shade_tint;
             }
             color = stained(color, tint, l.air.z * still, l.hue.x * still);
-            if rim {
+            if lined {
                 color = mix(color, rim_at.color, min(edge_light * l.k.rim_cover * max(l.k.rim_strength, 1.0), 1.0));
                 if l.k.rim_strength < 1.0 {
                     // Softer, it lies between that and what the edge would be without.
@@ -881,7 +892,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             color += hung.xyz * hung.w * shows;
             shines += hung.xyz * hung.w * shows * 0.35;
         }
-        if l.soil.x > 0.5 && l.sun.w > 1.0 && dark < 0.5 && (gleam > 0.90 || pool) && what >= DRY {
+        if l.soil.x > 0.5 && l.sun.w > 1.0 && dark < 0.5 && (max(gleam, sunlit) > 0.90 || pool) && what >= DRY {
             // Lightning runs along everything wet.
             color = mix(color, l.sun.xyz, 0.35 * l.soil.x);
         }

@@ -224,6 +224,29 @@ pub fn bake(stock: &Stock, s: &SpanPart) -> Bitmap {
     picture(stock, s, part - 3..=part + 3, Some(part))
 }
 
+/// Pixels water lies lower than the banks for whatever spans it. `water.wgsl` has the same.
+pub const fn drop(px: i32) -> i32 {
+    px * 36 / 100
+}
+
+/// What water that lies [`drop`] below the banks sees of a part: its underside, and the sides that look at the viewer.
+/// Heights count from the water, and rows from where its foot would touch that.
+pub fn bake_mirrored(stock: &Stock, s: &SpanPart) -> Bitmap {
+    let span = &stock.spans[s.span as usize];
+    let b = build::Builder::new(stock, span, s);
+    let part = i32::from(s.part);
+    let solids = b.parts(part - 3..=part + 3);
+    let round = !matches!(span.rails.map(|r| r.build), Some(Rail::Parapet));
+    let down = drop(stock.px);
+    let place = solid::Place {
+        under: Some(down as f32),
+        ..b.place()
+    };
+    let mut out = solid::draw(stock, &place, &solids, &[], Some(part), round, down);
+    out.pivot.y -= 2 * down;
+    out
+}
+
 #[cfg(test)]
 pub fn bake_whole(stock: &Stock, s: &SpanPart) -> Bitmap {
     picture(

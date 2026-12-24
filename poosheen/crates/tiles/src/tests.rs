@@ -168,6 +168,7 @@ fn walls_go_on() {
                                 north: None,
                                 top: Rim::Ends,
                                 foot: Rim::Ends,
+                                mix: None,
                                 mitre: 0,
                                 mask: WHOLE,
                             };
@@ -786,7 +787,9 @@ fn floors_are_outlined_wherever_they_end() {
     for px in [16, 32] {
         let mut set = Tileset::new(&c, px);
         for below in [cell(Form::Liquid { depth: 1 }, 0, water), Cell::default()] {
-            for name in ["plaza", "cobble", "badlands"] {
+            // Rock and turf hang over a drop as they grow, and end in blades and splinters too thin for a line.
+            let many = if below.form == Form::Void { 2 } else { 3 };
+            for name in ["plaza", "cobble", "badlands"].into_iter().take(many) {
                 for (i, shape) in shapes.iter().enumerate() {
                     let mut a = Area::new("ends", AreaKind::Built, 12, 12);
                     fill(&mut a, &octagon(0, 0, 12, 12, 0), below);
@@ -1161,6 +1164,38 @@ fn whole(stock: &Stock, span: u16, facing: Dir8, long: u16, layer: Layer) -> art
             layer,
         },
     )
+}
+
+/// Whoever is in the water sees the underside of a bridge, which is lower than what those above it see.
+#[test]
+fn water_sees_bridges_from_below() {
+    let c = content();
+    let set = Tileset::new(&c, 32);
+    for (r, name, s) in c.spans.iter() {
+        for facing in [Dir8::E, Dir8::S, Dir8::SE] {
+            let key = Key::Span(SpanPart {
+                span: r.index,
+                facing,
+                long: 3,
+                wide: 2,
+                part: 1,
+                layer: Layer::Deck,
+            });
+            let below = set.stock.bake_mirrored(&key);
+            assert_eq!(below.is_none(), span::climbs(s), "{name}");
+            let Some(below) = below else { continue };
+            let mean = |b: &art::Bitmap| {
+                let seen = b.texels.iter().filter(|t| t.cover != Cover::None);
+                let (n, sum) = seen.fold((0, 0), |(n, s), t| (n + 1, s + i32::from(t.height)));
+                assert!(n > 0, "{name} {facing:?} is not there");
+                sum as f32 / n as f32
+            };
+            // One counts from the water, the other from a tile below the banks.
+            let above = mean(&set.stock.bake(&key).frames[0]) - 32.0;
+            let under = mean(&below.frames[0]) - span::drop(32) as f32;
+            assert!(under < above, "{name} {facing:?}: {under} is above {above}");
+        }
+    }
 }
 
 /// Footprints of rectangles with their corners cut, joined by chance.

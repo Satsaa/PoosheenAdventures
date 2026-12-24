@@ -7,7 +7,7 @@ mod census;
 mod picture;
 mod words;
 
-pub use picture::Image;
+pub use picture::{Image, portrait};
 pub(crate) use words::hearts;
 
 use crate::about::{capital, of_creature, of_item, sort_of};

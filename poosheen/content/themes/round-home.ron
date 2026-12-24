@@ -10,7 +10,7 @@
     accent: [("meadow", 1), ("thatch", 1)],
     liquid: [("water", 1)],
     chasms: 0,
-    lamps: [("candle-stand", 1), ("lantern", 2)],
+    lamps: [("candle-stand", 1), ("house-lantern", 2)],
     pillars: [("barrel", 1), ("flower-bed", 1)],
     clutter: [("pot", 2), ("pumpkin", 2), ("flowers", 2)],
     divider: "low-wall",
