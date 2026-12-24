@@ -110,8 +110,11 @@ impl Model {
                     self.built([x, x * SILL, FLUSH], at, [0.0; 3])
                 }
                 Seen::Lying | Seen::LaidDown => {
-                    let mut model = self.built([x, x, FLUSH], [0.0; 3], [0.0; 3]);
-                    model.front = 0.0;
+                    // From the foot of the wall as far inward as the way is open.
+                    let y = x * o.reach;
+                    let at = [0.0, 0.5 * (1.0 - o.reach) / size, 0.0];
+                    let mut model = self.built([x, y, FLUSH], at, [0.0; 3]);
+                    (model.front, model.views) = (0.0, 8);
                     model
                 }
             };

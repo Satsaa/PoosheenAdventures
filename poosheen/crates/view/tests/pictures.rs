@@ -286,11 +286,16 @@ fn every_graphics_setting_is_seen_somewhere() {
     let land = |wet| (0..6).map(move |i| (wet, 0, Point::new(10 + i * 23 % 60, 10 + i * 17 % 50)));
     let cave = [(7, 12), (18, 9), (26, 9)].map(|(x, y)| (false, 3, Point::new(x, y)));
     let spots = land(false).chain(cave).chain(land(true));
+    // The most of nearly all, but not of what only helps to look into the world.
+    let mut before = Vec::new();
+    v.draw_by(|g| before.extend(settings::ALL.iter().map(|s| (s.what, g.at(s.what)))));
+    let usual = |what: &What| before.iter().find(|b| b.0 == *what).unwrap().1;
     let mut left: Vec<(&Setting, usize)> = settings::ALL
         .iter()
         // This one is not in the picture but between pictures.
         .filter(|s| s.what != What::Rate)
-        .flat_map(|s| (0..s.choices.len() - 1).map(move |i| (s, i)))
+        .flat_map(|s| (0..s.choices.len()).map(move |i| (s, i)))
+        .filter(|(s, i)| *i != usual(&s.what))
         .collect();
     let mut rains = false;
     for (wet, area, at) in spots {
@@ -310,16 +315,19 @@ fn every_graphics_setting_is_seen_somewhere() {
         left.retain(|(s, i)| {
             v.draw_by(|g| g.set(s.what, *i));
             let same = look(&mut off, &mut v) == all;
-            v.draw_by(|g| g.set(s.what, s.choices.len() - 1));
+            v.draw_by(|g| g.set(s.what, usual(&s.what)));
             same
         });
-        assert!(look(&mut off, &mut v) == all, "something was left behind");
+        assert!(
+            look(&mut off, &mut v) == all,
+            "something was left behind at {at:?} of {area}"
+        );
     }
     let left: Vec<_> = left
         .iter()
         .map(|(s, i)| (s.id, s.choices[*i].name))
         .collect();
-    assert!(left.is_empty(), "nobody can tell {left:?} from the most");
+    assert!(left.is_empty(), "nobody can tell {left:?} from the usual");
 }
 
 // The renderer alone, with a floor, a wall and real models.
@@ -938,12 +946,18 @@ fn one_thing_is_many_and_each_country_has_its_own() {
         assert_eq!(strip.frames.len(), 1, "a rock that moves");
         (body.strip, body.at, strip.frames[0].clone())
     };
-    let strips = |home| (0..60).map(move |s| shown(s, home).0);
     let family = content.models[content.things[rock].models[0].0]
         .family()
         .count();
-    let seen = strips(None).collect::<std::collections::BTreeSet<_>>();
-    assert_eq!(seen.len(), family, "each of the family, and no more");
+    let model = &content.models[content.things[rock].models[0].0];
+    let turned = |s: &u64| content.things[rock].turns_over(model, Dir8::S, *s);
+    for way in [false, true] {
+        let seen = (0..160)
+            .filter(|s| turned(s) == way)
+            .map(|s| shown(s, None).0);
+        let seen = seen.collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(seen.len(), family, "each of the family, and no more");
+    }
     let spots = (0..20).map(|s| shown(s, None).1).collect::<Vec<_>>();
     assert!(spots.iter().any(|p| *p != spots[0]), "all in line");
     let (red, white) = (shown(1, Some("badlands")), shown(1, Some("mountain")));
