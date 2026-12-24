@@ -6,9 +6,29 @@ use core_::{Building, Point};
 /// Tiles before a front that are looked after. Nothing that stands farther off rises as high as a window.
 const FRONT: i32 = 4;
 
+impl Shell {
+    /// How high a floor of a building of this size is. A deep house has a large roof, and under one walls as low as
+    /// [`Shell::storey`] allows would look crushed: so they show at least a good third of what the roof does.
+    pub fn storey_of(&self, w: u8, h: u8, floors: u8) -> f32 {
+        /// Of the height that the slope to the south shows, and the most by which floors grow for it.
+        const SHARE: f32 = 0.4;
+        const MOST: f32 = 1.4;
+        let half = (f32::from(w.min(h)) / 2.0).min(2.5);
+        let slope = |form: &RoofForm| match form {
+            RoofForm::Flat { .. } => 0.0,
+            // Its front is an upright end, which makes the wall high enough.
+            RoofForm::Gable if h >= w => 0.0,
+            _ => (half + self.roof.overhang) * (1.0 + self.roof.pitch),
+        };
+        let slope = self.roof.forms.iter().map(|f| slope(&f.0));
+        let least = SHARE * slope.fold(0.0, f32::max) / f32::from(floors.max(1));
+        self.storey.max(least.min(MOST * self.storey))
+    }
+}
+
 /// Rows of tiles north of a building that its walls and roof stand before.
 pub fn hidden(shell: &Shell, w: u8, h: u8, floors: u8) -> u8 {
-    let walls = shell.storey * f32::from(floors);
+    let walls = shell.storey_of(w, h, floors) * f32::from(floors);
     let roof = |form: &RoofForm| match form {
         RoofForm::Flat { parapet, .. } => *parapet,
         // Seen from the south a slope going up toward the north hides itself, but an upright end does not.
@@ -70,7 +90,8 @@ impl Content {
             return Vec::new();
         }
         let shell = &self.shells[Ref::new(b.shell)];
-        let eaves = shell.storey * f32::from(b.floors) - 2.0 * shell.roof.overhang;
+        let storey = shell.storey_of(b.w, b.h, b.floors);
+        let eaves = storey * f32::from(b.floors) - 2.0 * shell.roof.overhang;
         let (w, h) = (i32::from(b.w), i32::from(b.h));
         let mut out = Vec::new();
         let mut tell = |x: i32, y: i32, high: f32| {
@@ -84,7 +105,7 @@ impl Content {
                 let door = b.doors.contains(&(x as u8, y as u8));
                 let sill = match &shell.windows {
                     _ if door => 0.0,
-                    Some(w) => 0.5 * (shell.storey - w.size.1),
+                    Some(w) => 0.5 * (storey - w.size.1),
                     None => f32::MAX,
                 };
                 for far in 0..FRONT {
@@ -105,5 +126,38 @@ impl Content {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Content, RoofForm};
+
+    /// No house looks crushed by its roof, none becomes a tower for it, and a flat roof asks for nothing.
+    #[test]
+    fn walls_keep_up_with_their_roofs() {
+        let c = Content::embedded().unwrap();
+        for (_, name, s) in c.shells.iter() {
+            let mut hip = s.clone();
+            hip.roof.forms = vec![(RoofForm::Hip, 1.0)];
+            let mut before = 0.0;
+            for n in 2..9 {
+                let high = hip.storey_of(n + 1, n, 1);
+                assert!(high >= before, "{name}: lower on a larger house");
+                assert!(
+                    (s.storey..=1.4 * s.storey + 0.001).contains(&high),
+                    "{name}"
+                );
+                assert!(hip.storey_of(n + 1, n, 3) <= high, "{name}");
+                before = high;
+            }
+            if s.roof
+                .forms
+                .iter()
+                .all(|f| matches!(f.0, RoofForm::Flat { .. }))
+            {
+                assert_eq!(s.storey_of(5, 4, 1), s.storey, "{name}");
+            }
+        }
     }
 }

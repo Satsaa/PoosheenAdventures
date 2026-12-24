@@ -145,8 +145,18 @@ impl House<'_> {
     pub fn look(&self, stock: &Stock, h: &Hit, laid: Option<Laid>) -> (Ink, Frame, u16) {
         let h = &At::from(h);
         match h.kind {
-            Kind::Wall => self.wall(stock, h),
+            Kind::Wall => {
+                let (mut ink, frame, material) = self.wall(stock, h);
+                // What shines does not mind.
+                if ink.glow == 0.0 {
+                    ink.step = (ink.step - self.under_eaves(h.block as usize, [h.x, h.y], h.under))
+                        .max(0.0);
+                }
+                (ink, frame, material)
+            }
             Kind::Roof => self.shingles(stock, h, laid),
+            Kind::Eave => self.eave(h),
+            Kind::Foot => self.foot_look(stock, h),
             Kind::Parapet => self.parapet(stock, h),
             Kind::Chimney => self.stack(stock, h),
             Kind::Awning => {
@@ -254,7 +264,7 @@ impl House<'_> {
         };
         // Seen through a hole: the inside of the far wall, plain and dark.
         let inner = k.depth(side, fx, fy) > 2.0;
-        let storey = self.shell.storey * p;
+        let storey = self.storey;
         let floor = ((z / storey) as u8).min(if k.tower {
             u8::MAX
         } else {
@@ -312,7 +322,7 @@ impl House<'_> {
                 self.choice.trim,
                 if up < 1.0 { MIDDLE - 2.0 } else { MIDDLE + 1.0 },
             );
-        } else if h.under < (p * 0.09) as i32 {
+        } else if self.over <= 0.0 && h.under < (p * 0.09) as i32 {
             ink.step -= 2.0;
         } else if self.b.ruin > 0 {
             // Green creeps up what nobody mends.
@@ -322,6 +332,74 @@ impl House<'_> {
             }
         }
         (ink, frame, material)
+    }
+
+    /// Steps by which the eaves darken the wall under them: as far down as they reach out, for light that comes from as
+    /// high as it is far.
+    pub fn under_eaves(&self, block: usize, [px, py]: [i32; 2], under: i32) -> f32 {
+        let k = &self.blocks[block];
+        let (x, y) = (px as f32 + 0.5, py as f32 + 0.5);
+        if matches!(k.roof, RoofForm::Flat { .. })
+            || self.over <= 0.0
+            || !self.roofed(k.tower, px, py)
+        {
+            return 0.0;
+        }
+        let side = k.nearest(x, y).0;
+        let falls = if k.slopes(side) {
+            self.steep(k, x, y)
+        } else {
+            0.0
+        };
+        let slant = if side % 2 == 1 {
+            core::f32::consts::SQRT_2
+        } else {
+            1.0
+        };
+        let below = under as f32 - self.hung(falls, slant);
+        let deep = self.over.max(0.12 * self.px);
+        if below < 0.45 * deep {
+            2.0
+        } else if below < 1.1 * deep {
+            1.0
+        } else {
+            0.0
+        }
+    }
+
+    /// The board under the ends of the tiles.
+    fn eave(&self, h: &At) -> (Ink, Frame, u16) {
+        let last = self.board()[1] as i32 - 1;
+        let step = if h.under >= last {
+            0.0
+        } else if h.under == last - 1 {
+            MIDDLE - 1.0
+        } else if h.under == last - 2 {
+            MIDDLE + 1.0
+        } else {
+            // The tiles keep the light off it.
+            MIDDLE - 1.0
+        };
+        (
+            plain(self.choice.trim, step),
+            facing(Dir8::S),
+            self.choice.roof,
+        )
+    }
+
+    fn foot_look(&self, stock: &Stock, h: &At) -> (Ink, Frame, u16) {
+        let m = self.rubble();
+        if h.under == 0 {
+            // Beside the house one looks along it, and a bright one would be a line drawn up its side.
+            let front = h.y as f32 >= self.blocks[h.block as usize].sides[S];
+            let step = if front { MIDDLE + 2.0 } else { MIDDLE - 1.0 };
+            return (plain(stock.wall_ramp(m), step), FLAT, m);
+        }
+        let mut ink = self.masonry(stock, m, h.x as f32 + 0.5, h.z as f32 - 0.5);
+        if h.z == 1 {
+            ink.step = 0.0;
+        }
+        (ink, facing(Dir8::S), m)
     }
 
     /// Beams between the panels of a wall.
@@ -340,7 +418,7 @@ impl House<'_> {
         let p = self.px;
         let ramp = self.beams;
         let wide = (p * 0.1).round().max(2.0);
-        let storey = self.shell.storey * p;
+        let storey = self.storey;
         let x = h.x as f32 + 0.5;
         let level = |a: f32, wide: f32| {
             let step = if a < 1.0 {
@@ -536,7 +614,7 @@ impl House<'_> {
                         i32::from(*dx) == bay && ((f32::from(*dy) + 1.0) * p - y).abs() < 1.0
                     });
                     // A wing further south hides it as well, if it is as near as it is high.
-                    let far = ((self.shell.storey + 1.0) * 2.0).ceil() as i32;
+                    let far = ((self.storey / p + 1.0) * 2.0).ceil() as i32;
                     let free = (0..=far).all(|n| {
                         let y = y + 1.5 + n as f32 * 0.5 * p;
                         self.blocks.iter().all(|o| o.nearest(x, y).1 <= 0.0)
@@ -581,7 +659,7 @@ impl House<'_> {
     pub fn window(&self, x: f32, up: f32, bay: i32, floor: u8, tower: bool) -> Option<Ink> {
         let w = self.shell.windows.as_ref()?;
         let p = self.px;
-        let storey = self.shell.storey * p;
+        let storey = self.storey;
         // Whole pixels, and even across so it has a middle.
         let half = (w.size.0 * p / 2.0).round();
         let tall = (w.size.1 * p).round();
@@ -866,13 +944,14 @@ impl House<'_> {
             return (plain(self.choice.trim, step), frame, material);
         }
         if h.edge && h.under > 0 {
+            // The ends of the tiles, or the board beside them.
             let ramp = if end == S {
                 self.choice.trim
             } else {
                 m.ramp.index
             };
             return (
-                plain(ramp, if h.under < 2 { MIDDLE } else { 0.0 }),
+                plain(ramp, if h.under < 2 { MIDDLE - 1.0 } else { 1.0 }),
                 NORTH,
                 material,
             );
