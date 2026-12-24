@@ -1,0 +1,60 @@
+// Balls of leaves close to the ground. How high, how wide and how loose it is tells the sorts apart, then its berries.
+(
+    name: "Bush",
+    about: "Leaves down to the ground, on more stems than one can count. Some bear berries, some flowers, and one in every family has died and kept its sticks.",
+    sort: Plant,
+    many: 8,
+    dials: [("tall", (0.7, 1.5)), ("wide", (0.8, 1.2)), ("loose", (0, 1)), ("bare", (0, 0.1))],
+    choices: [
+        [
+            {"how": "Green", "leaf": "leaf", "own": [1]},
+            {"how": "Dark", "leaf": "needle", "own": [1]},
+            {"how": "Silver", "leaf": "lichen", "own": []},
+            {"how": "Plum", "leaf": "plum", "own": []},
+            {"how": "Rusty", "leaf": "lichen_rust", "own": []},
+        ],
+        [
+            {"kind": "bilberry", "berry": "petal-blue", "hung": 8, "ball": 0.045},
+            {"kind": "firethorn", "berry": "crimson", "hung": 10, "ball": 0.042},
+            {"kind": "privet", "berry": "bone", "hung": 0, "ball": 0.04},
+            {"kind": "snowball", "berry": "petal-white", "hung": 5, "ball": 0.085},
+            {"kind": "rose bush", "berry": "rose", "hung": 6, "ball": 0.07},
+        ],
+    ],
+    called: "$how $kind",
+    thing: (
+        name: $called,
+        about: "Something in it stopped rustling as soon as you looked.",
+        tags: ["plant", "low", "bush", "leafy", "shrub"],
+        models: [("~", 1)],
+        strays: 0.4,
+        solid: true,
+        habitat: Some((never: ["sand", "aloft", "stony"])),
+    ),
+    model: (
+        front: 0.5,
+        kinds: 5,
+        dials: [("own", (0.7, 1.1))],
+        lets: [("dead", "who > 3 - 9 * (bare > 0.5)"), ("w", "0.36 * wide * own"), ("h", "0.24 * tall * own"), ("n", "4 + round(2 * lot(1, 1) + loose)"), ("from", "lot(1, 2) * 360"), ("r", "0.6 + 0.35 * loose")],
+        skins: [
+            (ramp: "bark"),
+            (ramp: "$leaf", grain: Some(Leaves(0.15))),
+            (ramp: "$berry", shine: 0.3, polish: 0.4),
+        ],
+        local: $own,
+        bones: [
+            (name: "b{i}", times: "n", at: ("w * r * cos(from + 360 * i / n)", "w * 0.5 * sin(from + 360 * i / n)", "h * (0.9 + 0.5 * roll(0, 1, 1) + 0.7 * loose * (i % 2))")),
+        ],
+        parts: [
+            (times: "n", skin: 0, shape: Limb(to: (0, 0, 0.1), from_r: 0.03, to_r: 0.016), at: ("0.1 * cos(from + 360 * i / n)", 0.02, 0.01), toward: Some("b{i}")),
+            (when: "1 - dead", skin: 1, shape: Egg(("w * 0.8", "w * 0.62", "h * 1.1")), at: (0, -0.03, "h * 1.1")),
+            (bone: "b{i}", times: "n", when: "1 - dead", skin: 1, shape: Egg(("w * roll(0.44, 0.62, 2)", "w * 0.46", "h * roll(0.6, 0.85, 3)"))),
+            (bone: "b{i}", times: "n", when: "dead", skin: 0, shape: Limb(to: ("0.2 * cos(from + 360 * i / n) * w * 2", 0.02, "h * roll(0.5, 1.1, 4)"), from_r: 0.02, to_r: 0.008)),
+            (bone: "b{i}", times: "n", when: "dead", skin: 0, shape: Limb(to: ("roll(-0.12, 0.12, 5)", 0.02, "h * roll(0.4, 0.8, 6)"), from_r: 0.018, to_r: 0.008)),
+        ],
+        marks: [
+            (times: "$hung * (1 - dead)", skin: 2, shape: Egg(("$ball * roll(0.85, 1.15, 7)", "w", "$ball * roll(0.85, 1.15, 7)")), at: ("w * 1.1 * (2 * (i - 0.5) / n - 1)", "w * 0.9", "h * roll(0.5, 2, 8)")),
+        ],
+        views: 1,
+    ),
+)

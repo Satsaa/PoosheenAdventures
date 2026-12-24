@@ -1,0 +1,35 @@
+(
+    name: "With a door",
+    about: "Thick enough that somebody could live in it, and then somebody does.",
+    way: Addition,
+    never: ["palmy", "dryland"],
+    apart: true,
+    tags: ["housed", "eerie-tree"],
+    called: "$It with a $paint door",
+    dials: [("stout", (0.8, 1)), ("lean", (0, 0.1)), ("bend", (0, 0.2)), ("droop", (0, 0)), ("braid", (0, 0)), ("split", (0, 0)), ("bare", (0, 0.1))],
+    choices: [[
+        {"paint": "red", "wood": "roof-red", "word": "The door has no handle on this side."},
+        {"paint": "green", "wood": "brick_green", "word": "Somebody sweeps the step."},
+        {"paint": "brass", "wood": "brass", "word": "Knocking is answered, but from further down."},
+    ]],
+    thing: (about: $word, company: [(of: [("mushroom", 2), ("fern", 1), ("tussock", 1)], many: 1)]),
+    place: Some("foot"),
+    piece: Some((
+        skins: [
+            (ramp: "timber"),
+            (ramp: "$wood", grain: Some(Planks(0.09))),
+            (ramp: "window-light", glow: 0.8),
+            (ramp: "soot"),
+        ],
+        // A frame, the door in it, and a step.
+        parts: [
+            (skin: 0, shape: Box(("r * 0.52", "r * 0.2", "r * 0.68"), "r * 0.17"), at: (0, "-r * 0.16", "r * 0.86")),
+            (skin: 1, shape: Box(("r * 0.38", "r * 0.2", "r * 0.56"), "r * 0.13"), at: (0, "-r * 0.09", "r * 0.82")),
+            (skin: 0, shape: Box(("r * 0.57", "r * 0.3", 0.03), 0.02), at: (0, "r * 0.1", 0.05)),
+        ],
+        marks: [
+            (on: Some("own"), skin: 2, shape: Ball("r * 0.14"), at: (0, "r * 0.12", "r * 1.08")),
+            (on: Some("own"), skin: 3, shape: Ball(0.02), at: ("r * 0.22", "r * 0.12", "r * 0.7"), keep: true),
+        ],
+    )),
+)

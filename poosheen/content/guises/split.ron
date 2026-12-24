@@ -1,0 +1,8 @@
+(
+    name: "Split",
+    about: "It was one once. The two halves have not spoken since, and lean away from each other to make that clear.",
+    way: Shape,
+    tags: ["parted"],
+    called: "Split $it",
+    dials: [("split", (0.6, 1))],
+)

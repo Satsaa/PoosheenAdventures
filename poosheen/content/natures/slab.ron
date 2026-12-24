@@ -1,0 +1,61 @@
+// A flat piece set on edge. Its front is one face, so what is in it shows better than in any other.
+(
+    name: "Standing slab",
+    about: "A flat stone on its edge, thin enough to have been split and too heavy to have been carried. It has a front, and whoever passes looks at it.",
+    sort: Rock,
+    many: 5,
+    dials: [("tall", (0.32, 0.52)), ("wide", (0.24, 0.42)), ("thick", (0.08, 0.15)), ("lean", (0, 0.25)), ("split", (0, 0)), ("great", (0, 0))],
+    choices: [
+        [
+            {"how": "Grey", "ramp": "stone", "top": "moss", "own": [0, 1]},
+            {"how": "Slate", "ramp": "slate", "top": "lichen", "own": []},
+            {"how": "Chalk", "ramp": "chalk", "top": "moss", "own": [1]},
+            {"how": "Sand", "ramp": "sand", "top": "lichen_rust", "own": []},
+        ],
+        [{"kind": "slab"}, {"kind": "tablet"}, {"kind": "leaf-stone"}],
+    ],
+    called: "$how $kind",
+    thing: (
+        name: $called,
+        about: "There is nothing written on it. That has been checked.",
+        tags: ["stone", "landform", "slab"],
+        models: [("~", 1)],
+        strays: 0.3,
+        solid: true,
+        habitat: Some((never: ["aloft", "bog"])),
+        company: [(of: [("pebbles", 1)], many: 0.6)],
+    ),
+    model: (
+        front: 0.5,
+        kinds: 4,
+        flip: "who % 2",
+        dials: [("own", (0.8, 1.08)), ("aside", (-7, 7))],
+        lets: [
+            ("h", "tall * own * (1 + 0.7 * great)"),
+            ("w", "wide * own * (1 + 0.7 * great)"),
+            ("t", "thick * (1 + 0.5 * great)"),
+            ("parted", "split > 0.1"),
+        ],
+        skins: [
+            (ramp: "$ramp", grain: Some(Rock(0.4))),
+            (ramp: "$top"),
+        ],
+        local: $own,
+        bones: [
+            // One, or two that have fallen apart.
+            (name: "p{i}", times: "1 + parted", at: ("parted * (i * 2 - 3) * w * (0.4 + 0.45 * split)", "0.05 * parted * (i - 1)", "h * 0.92"), turn: (13, "aside + 34 * lean + parted * (i * 2 - 3) * (6 + 14 * split)", 0)),
+        ],
+        places: [
+            (name: "front", bone: "p1", at: (0, "t", 0), size: "min(w * (1 - 0.45 * parted), h) * 0.95"),
+        ],
+        parts: [
+            (bone: "p{i}", times: "1 + parted", skin: 0, shape: Box(("w * (1 - 0.45 * parted)", "t", "h * (1 - 0.2 * (i > 1))"), "0.03 + t * 0.35")),
+            (bone: "p{i}", times: "1 + parted", skin: 0, shape: Box(("w * 0.6 * (1 - 0.45 * parted)", "t * 0.95", "h * 0.3"), 0.04), at: ("-w * 0.25 * (1 - 0.45 * parted)", 0, "h * (0.85 - 0.2 * (i > 1))"), turn: (0, -14, 0), join: Soft(0.04)),
+            (times: 3, skin: 0, shape: Box(("roll(0.06, 0.13, 1)", 0.07, 0.05), 0.03), at: ("w * 0.9 * (i - 2)", "t + 0.08", 0.04), turn: (0, 0, "roll(0, 90, 2)")),
+        ],
+        marks: [
+            (bone: "p1", when: "lot(1, 1) > 0.35", skin: 1, shape: Egg(("w * 0.8", "t * 2", "h * 0.22")), at: ("w * (lot(1, 2) - 0.5)", 0, "h * 1.1")),
+        ],
+        views: 1,
+    ),
+)

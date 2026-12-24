@@ -1,0 +1,9 @@
+(
+    about: "What climbs a wall that has soil at its foot.",
+    at: [("wooded", 1.4), ("wet", 1.3), ("settled", 0.8)],
+    only: ["grass", "wooded", "wet"],
+    never: ["cold", "dry"],
+    thick: 0.5,
+    stands: (0.32, 5),
+    kin: [("climbing", 1)],
+)

@@ -1,0 +1,11 @@
+(
+    about: "What still shows above the snow.",
+    at: [],
+    only: ["cold"],
+    never: ["path", "aloft"],
+    thick: 0.1,
+    stands: (0.3, 6),
+    near: [(Way, 0.4), (Home, 0)],
+    kin: [("snowed", 2), ("snowed", 2)],
+    among: "low",
+)

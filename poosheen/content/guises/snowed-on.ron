@@ -1,0 +1,12 @@
+(
+    name: "Snowed on",
+    about: "What lies on it came down in one night and has not been in a hurry since.",
+    way: State,
+    sort: Some(Plant),
+    never: ["on-walls", "floating", "kelpy", "palmy", "dryland"],
+    apart: true,
+    tags: ["snowed"],
+    called: "Snowed-on $it",
+    thing: (about: "Now and then it drops a little, always when somebody is under it.", litter: None, habitat: None, company: []),
+    wear: Some((cover: Some("snow"))),
+)

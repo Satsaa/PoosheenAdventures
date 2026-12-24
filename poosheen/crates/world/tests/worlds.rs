@@ -181,6 +181,44 @@ fn nothing_stands_in_a_wall_the_water_or_a_house() {
     });
 }
 
+/// Climbers keep to walls and water plants to water, and neither is on a stair, a bridge or a dock.
+#[test]
+fn what_grows_on_walls_and_water_stays_there() {
+    let met = std::sync::Mutex::new((0, 0));
+    all(|_, made, wrong| {
+        for a in made.world.areas.iter().take(made.plan.fields.len()) {
+            let known = |t: &&core_::Placed| usize::from(t.thing) < CONTENT.things.len();
+            let kind = |t: &core_::Placed| &CONTENT.things[Ref::new(t.thing)];
+            let covers = |t: &core_::Placed, p: Point| {
+                (t.at.x..t.at.x + i32::from(t.span.0)).contains(&p.x)
+                    && (t.at.y..t.at.y + i32::from(t.span.1)).contains(&p.y)
+            };
+            let ways: Vec<_> = (a.things.iter().filter(known))
+                .filter(|t| matches!(kind(t).stands, Stands::Across | Stands::Up))
+                .collect();
+            for t in a.things.iter().filter(known) {
+                let k = kind(t);
+                let at_home = match (k.nature.is_some(), k.stands) {
+                    (true, Stands::Wall) => {
+                        met.lock().expect("nobody fell").0 += 1;
+                        matches!(whole(a, t.at), Some((Form::Wall { .. }, _)))
+                    }
+                    (true, Stands::Liquid) => {
+                        met.lock().expect("nobody fell").1 += 1;
+                        matches!(whole(a, t.at), Some((Form::Liquid { .. }, _)))
+                    }
+                    _ => continue,
+                };
+                if !at_home || ways.iter().any(|w| covers(w, t.at)) {
+                    wrong.push(format!("{} at {:?}", k.name, t.at));
+                }
+            }
+        }
+    });
+    let (walls, water) = *met.lock().expect("nobody fell");
+    assert!(walls > 0 && water > 0, "{walls} on walls, {water} on water");
+}
+
 #[test]
 fn nothing_is_put_behind_a_building() {
     all(|_, made, wrong| {

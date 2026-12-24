@@ -1,0 +1,9 @@
+(
+    name: "Bare",
+    about: "It has let go of nearly everything it had and kept the parts that hold it up.",
+    way: Shape,
+    tags: ["leafless"],
+    called: "Bare $it",
+    dials: [("bare", (0.65, 0.95))],
+    thing: (about: "It is not dead. It is waiting to be asked."),
+)

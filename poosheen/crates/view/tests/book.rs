@@ -113,7 +113,14 @@ fn a_plan_shows_what_comes_of_it_and_is_named_there() {
         own.map(str::to_owned).collect()
     };
     let (mut grown, mut made) = (0, 0);
-    for id in [of("plans/", &book), of("crafts/", &book)].concat() {
+    for id in [
+        of("plans/", &book),
+        of("natures/", &book),
+        of("guises/", &book),
+        of("crafts/", &book),
+    ]
+    .concat()
+    {
         let p = page(&mut book, &id);
         assert!(
             !p["about"].as_str().unwrap().is_empty(),
@@ -121,8 +128,11 @@ fn a_plan_shows_what_comes_of_it_and_is_named_there() {
         );
         let text = format!("{}{}{}", p["name"], p["facts"], p["groups"]);
         assert!(!text.contains(['{', '~']), "{id}: {text}");
-        assert!(p["title"].as_str().unwrap().ends_with("plan"), "{id}");
-        if id.starts_with("plans/") {
+        let title = p["title"].as_str().unwrap();
+        let known = ["Variation", "State", "Addition"].contains(&title) || title.ends_with("plan");
+        assert!(known, "{id} is a {title}");
+        assert!(p["row"].as_u64().unwrap() >= 1, "{id} shows nothing");
+        if id.starts_with("plans/") || id.starts_with("natures/") {
             assert!(p["row"].as_u64().unwrap() >= 4, "{id} shows too little");
         }
         for g in p["groups"].as_array().unwrap() {
@@ -132,7 +142,8 @@ fn a_plan_shows_what_comes_of_it_and_is_named_there() {
                 continue;
             };
             let known = match title {
-                "Creatures" | "Bosses" => "Grown from",
+                "Plants" | "Rocks" if id.starts_with("guises/") => "Also",
+                "Creatures" | "Bosses" | "Plants" | "Rocks" => "Grown from",
                 "Items" => "Made after",
                 _ => continue,
             };
@@ -149,4 +160,43 @@ fn a_plan_shows_what_comes_of_it_and_is_named_there() {
     }
     assert!(grown > 20, "only {grown} lead to something");
     assert!(made > 20, "only {made} are made from");
+}
+
+/// Not one of something its page happens to name.
+#[test]
+fn a_sort_of_weapon_shows_weapons_of_that_sort() {
+    let mut book = book();
+    let sorts: Vec<String> = book
+        .ids()
+        .filter(|i| i.starts_with("arms/"))
+        .map(str::to_owned)
+        .collect();
+    assert!(!sorts.is_empty());
+    for id in sorts {
+        let looks = book.show(&id, 0, "", 0);
+        let looks = looks.unwrap_or_else(|| panic!("{id} shows nothing"));
+        if id == "arms/axe" {
+            assert!(looks.contains("Woodcutter's axe"), "{looks}");
+        }
+    }
+}
+
+#[test]
+fn a_plan_names_its_variations_states_and_additions() {
+    let mut book = book();
+    let p = page(&mut book, "natures/tree");
+    let rows = p["facts"].as_array().unwrap();
+    for (label, one) in [
+        ("Variations", "guises/bent"),
+        ("States", "guises/burnt"),
+        ("Additions", "guises/door"),
+    ] {
+        let row = rows.iter().find(|f| f[0] == label);
+        let row = row
+            .unwrap_or_else(|| panic!("no {label} in {rows:?}"))
+            .to_string();
+        assert!(row.contains(one), "{row}");
+        let back = page(&mut book, one)["facts"].to_string();
+        assert!(back.contains("natures/tree"), "{back}");
+    }
 }

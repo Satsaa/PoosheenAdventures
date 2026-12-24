@@ -1,0 +1,37 @@
+(
+    name: "With a fossil",
+    about: "It lived, it lay down in the mud, and the mud took it for a promise. What is in it is not found anywhere any more. Mostly.",
+    way: Addition,
+    sort: Some(Rock),
+    never: ["pointed"],
+    apart: true,
+    tags: ["fossil", "remains"],
+    called: "$It with $what in it",
+    choices: [[
+        {"what": "a snail", "it": 0, "old": "bone"},
+        {"what": "a fish", "it": 1, "old": "bone"},
+        {"what": "a fern", "it": 2, "old": "bark"},
+        {"what": "a paw", "it": 3, "old": "clay"},
+    ]],
+    thing: (about: "It is older than the name for it."),
+    place: Some("front"),
+    piece: Some((
+        // A place split flat, and in it what was in the stone.
+        lets: [("it", "$it"), ("shell", "abs(it) < 0.5"), ("fish", "abs(it - 1) < 0.5"), ("fern", "abs(it - 2) < 0.5"), ("paw", "abs(it - 3) < 0.5"), ("y", "r * 0.12"), ("c", "r * 0.74")],
+        skins: [(ramp: "$old")],
+        parts: [
+            (skin: "main", shape: Box(("r * 0.9", "r * 0.3", "r * 0.86"), "r * 0.2"), at: (0, "-r * 0.18", 0), turn: (6, 0, 0), join: Soft(0.03)),
+        ],
+        marks: [
+            (on: Some("own"), when: "shell", times: 29, skin: 0, shape: Limb(to: ("c * (1.02 - (i + 1) / 31) * cos(29 * (i + 1)) - c * (1.02 - i / 31) * cos(29 * i)", 0, "c * (1.02 - (i + 1) / 31) * sin(29 * (i + 1)) - c * (1.02 - i / 31) * sin(29 * i)"), from_r: "c * 0.085", to_r: "c * 0.085"), at: ("c * (1.02 - i / 31) * cos(29 * i)", "y", "c * (1.02 - i / 31) * sin(29 * i)")),
+            (on: Some("own"), when: "fish", skin: 0, shape: Limb(to: ("r * 1.2", 0, 0.03), from_r: "r * 0.07", to_r: "r * 0.05"), at: ("-r * 0.62", "y", 0)),
+            (on: Some("own"), when: "fish", times: 6, skin: 0, shape: Box(("r * 0.035", 0.08, "r * (0.5 - 0.06 * i)"), 0), at: ("-r * 0.42 + r * 0.15 * i", "y", 0.01), turn: (0, 16, 0)),
+            (on: Some("own"), when: "fish", skin: 0, shape: Egg(("r * 0.2", 0.1, "r * 0.26")), at: ("-r * 0.62", "y", 0)),
+            (on: Some("own"), when: "fish", times: 2, skin: 0, shape: Limb(to: ("r * 0.24", 0, "r * 0.3 * (2 * i - 3)"), from_r: "r * 0.06", to_r: "r * 0.07"), at: ("r * 0.56", "y", 0.03)),
+            (on: Some("own"), when: "fern", skin: 0, shape: Limb(to: ("r * 0.2", 0, "r * 1.4"), from_r: "r * 0.055", to_r: "r * 0.035"), at: ("-r * 0.1", "y", "-r * 0.7")),
+            (on: Some("own"), when: "fern", times: 14, skin: 0, shape: Limb(to: ("(i % 2 * 2 - 1) * r * (0.62 - 0.07 * floor((i + 1) / 2))", 0, "r * 0.24"), from_r: "r * 0.075", to_r: "r * 0.03"), at: ("-r * 0.1 + r * 0.027 * floor((i + 1) / 2)", "y", "-r * 0.75 + r * 0.19 * floor((i + 1) / 2)")),
+            (on: Some("own"), when: "paw", skin: 0, shape: Egg(("r * 0.36", 0.1, "r * 0.3")), at: (0, "y", "-r * 0.25")),
+            (on: Some("own"), when: "paw", times: 4, skin: 0, shape: Egg(("r * 0.13", 0.1, "r * 0.17")), at: ("r * 0.29 * (i - 2.5)", "y", "r * (0.42 - 0.1 * abs(i - 2.5))")),
+        ],
+    )),
+)

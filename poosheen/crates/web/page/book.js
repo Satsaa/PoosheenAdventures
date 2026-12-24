@@ -17,6 +17,7 @@ const ICONS = {
   barrier: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
   "way-across": "M3 9c6 5 12 5 18 0M3 9v8M21 9v8M8 12v5M12 13v4M16 12v5M3 17h18",
   mark: "M12 21c-4-5-6-8-6-11a6 6 0 0 1 12 0c0 3-2 6-6 11zM12 10h.01",
+  rock: "M3 19l3-9 6-5 6 4 3 10zM6 10l6 3 6-4M12 13l-1 6",
   plan: "M4 4h16v16H4zM4 9h16M9 9v11M13 13h4M13 16h4",
   region: "M9 4L3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20",
   biomes: "M3 19l6-10 4 6 2-3 6 7zM17 7h.01",

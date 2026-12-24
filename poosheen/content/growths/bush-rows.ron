@@ -6,4 +6,5 @@
     thick: 0.3,
     stands: (0.07, 4),
     of: [("bush", 5), ("sapling", 1), ("fern", 1), ("flowers", 1)],
+    kin: [("shrub", 4), ("wild-bloom", 1)],
 )

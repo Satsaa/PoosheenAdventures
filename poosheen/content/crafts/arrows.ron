@@ -1,5 +1,6 @@
 // Two of them, crossed. What they are is said by their heads and their feathers.
 (
+    about: "A handful of arrows, crossed and tied. The heads say what they do, and the feathers who made them.",
     fit: (only: ["arrow", "arrows"]),
     words: ["arms"],
     front: 0.7,

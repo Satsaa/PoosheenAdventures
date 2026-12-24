@@ -1,0 +1,13 @@
+(
+    name: "Withered",
+    about: "Nobody has watered it. All its colors have gone the same way, and the rest will follow.",
+    way: State,
+    sort: Some(Plant),
+    never: ["floating", "kelpy"],
+    apart: true,
+    tags: ["withered"],
+    called: "Withered $it",
+    dials: [("bare", (0.3, 0.6))],
+    thing: (about: "It rattles a little, also when there is no wind.", litter: None, habitat: None, company: []),
+    wear: Some((leaves: ["straw", "dry-bark"], wood: ["dry-bark"], rest: ["dry-bark", "straw", "clay"], dark: true)),
+)

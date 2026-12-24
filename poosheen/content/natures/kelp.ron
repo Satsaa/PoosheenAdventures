@@ -1,0 +1,52 @@
+// Ribbons that come up out of the water and lie over on it. Joint j of ribbon k: i = k * 5 + j + 1.
+(
+    name: "Kelp",
+    about: "The long end of something that is fastened far below. It comes up in ribbons, bends over and lies down on the water.",
+    sort: Plant,
+    many: 5,
+    dials: [("tall", (0.2, 0.55)), ("ribbons", (3, 6.9)), ("broad", (0.034, 0.06)), ("over", (0.16, 0.34))],
+    choices: [
+        [
+            {"how": "Brown", "leaf": "olive", "ball": "ginger"},
+            {"how": "Red", "leaf": "wilt-red", "ball": "coral"},
+            {"how": "Green", "leaf": "undergrowth", "ball": "frond"},
+            {"how": "Black", "leaf": "mire", "ball": "mint"},
+        ],
+        [{"kind": "kelp", "beads": 1}, {"kind": "sea belt", "beads": 0}, {"kind": "bladder weed", "beads": 1}],
+    ],
+    called: "$how $kind",
+    thing: (
+        name: $called,
+        about: "Something let go of your foot just now. It was this, probably.",
+        tags: ["plant", "kelpy", "seaweed"],
+        models: [("~", 1)],
+        strays: 0.2,
+        stands: Liquid,
+        habitat: Some((never: ["cold"])),
+    ),
+    model: (
+        front: 0.45,
+        kinds: 4,
+        flip: "who % 2",
+        dials: [("own", (0.7, 1.1))],
+        lets: [("m", "floor(ribbons) * 5")],
+        skins: [(ramp: "$leaf", shine: 0.5, polish: 0.6), (ramp: "$ball", shine: 0.6, polish: 0.6)],
+        bones: [
+            (name: "j{i}", times: "m", at: (
+                "0.28 * (2 * (floor((i - 1) / 5) + 0.5) / floor(ribbons) - 1) + over * (lot(floor((i - 1) / 5), 1) * 2 - 0.7) * ((i - 1) % 5) * ((i - 1) % 5) / 12",
+                "0.24 * (lot(floor((i - 1) / 5), 2) - 0.5)",
+                "-0.04 + tall * own * (0.6 + 0.6 * lot(floor((i - 1) / 5), 3)) * sin(38 * ((i - 1) % 5))",
+            )),
+        ],
+        parts: [
+            (bone: "j{i}", times: "m", when: "(i - 1) % 5 < 4", skin: 0, shape: Limb(to: (0, 0, 0.1), from_r: "broad * (1 - 0.1 * ((i - 1) % 5))", to_r: "broad * (0.9 - 0.12 * ((i - 1) % 5))"), toward: Some("j{i+1}")),
+            (bone: "j{i}", times: "m", when: "$beads * ((i - 1) % 5 > 0) * (roll(0, 1, 1) > 0.45)", skin: 1, shape: Ball("broad * 0.8"), at: ("(i % 2 * 2 - 1) * broad", 0.03, 0.01)),
+        ],
+        clips: {
+            "idle": (seconds: 3.6, frames: 8, tracks: [
+                (bone: "j{i}", times: "m", when: "(i - 1) % 5 > 0", of: Move, waves: [(amount: ("0.012 * ((i - 1) % 5)", 0, 0), phase: "-0.1 * i")]),
+            ]),
+        },
+        views: 1,
+    ),
+)

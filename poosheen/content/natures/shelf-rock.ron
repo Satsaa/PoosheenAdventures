@@ -1,0 +1,57 @@
+// Flat beds one over the other, each a little off the last: soft ones eaten back, hard ones left standing out.
+(
+    name: "Shelf rock",
+    about: "Beds of stone, one for every time the water came. The soft ones have been eaten back and the hard ones stick out like shelves, and somebody has put nothing on them.",
+    sort: Rock,
+    many: 6,
+    dials: [("beds", (4, 8.9)), ("tall", (0.5, 1.15)), ("wide", (0.28, 0.42)), ("top", (0.6, 1.25)), ("eaten", (0.12, 0.34)), ("tilt", (0, 9)), ("lean", (0, 0.15)), ("great", (0, 0))],
+    choices: [
+        [
+            {"how": "Banded", "soft": "clay"},
+            {"how": "Grey", "soft": "slate"},
+            {"how": "Pale", "soft": "chalk"},
+            {"how": "Rusty", "soft": "lichen_rust"},
+        ],
+        [{"kind": "shelf rock"}, {"kind": "table"}, {"kind": "layer stone"}],
+    ],
+    called: "$how $kind",
+    thing: (
+        name: $called,
+        about: "One could count how old it is. One does not get to the end.",
+        tags: ["stone", "landform", "shelved"],
+        models: [("~", 1)],
+        strays: 0.25,
+        solid: true,
+        habitat: Some((never: ["aloft", "bog"])),
+        company: [(of: [("pebbles", 2), ("rock", 1)], many: 1)],
+    ),
+    model: (
+        front: 0.5,
+        kinds: 4,
+        flip: "who % 2",
+        turn: (0, "tilt + 20 * lean", 0),
+        dials: [("mine", (0.75, 1.1))],
+        lets: [("own", "mine * (1 + 0.75 * great)"), ("n", "floor(beds)"), ("h", "tall * own / n"), ("w", "wide * (0.5 + 0.5 * own)")],
+        skins: [
+            (ramp: "stone", grain: Some(Rock(0.3))),
+            (ramp: "$soft"),
+            (ramp: "moss"),
+        ],
+        local: [0, 2],
+        places: [
+            (name: "front", at: (0, "w * 0.76 * mix(1, top, 0.5)", "h * n * 0.5"), size: "min(w * 0.85, h * n * 0.42)", on: "root"),
+        ],
+        parts: [
+            (times: "n", skin: "(n - i) % 2", shape: Box((
+                "w * mix(1, top, i / n) * roll(0.9, 1.08, 1) * (1 - eaten * ((n - i) % 2))",
+                "w * 0.8 * mix(1, top, i / n) * roll(0.9, 1.08, 2) * (1 - eaten * ((n - i) % 2))",
+                "h * 0.56",
+            ), 0.03), at: ("roll(-0.04, 0.04, 3)", "roll(-0.02, 0.02, 4)", "h * (i - 0.5) + 0.02"), turn: (0, "roll(-3, 3, 5)", "roll(-12, 12, 6)")),
+            (times: 3, skin: 0, shape: Box(("roll(0.06, 0.12, 7)", "roll(0.05, 0.1, 8)", 0.04), 0.025), at: ("w * roll(-1.2, 1.2, 9)", "w * roll(0.8, 1.05, 10)", 0.03), turn: (0, 0, "roll(0, 90, 11)")),
+        ],
+        marks: [
+            (when: "lot(1, 1) > 0.4", skin: 2, shape: Egg(("w * top * 0.8", "w * top * 0.6", 0.035)), at: ("0.08 * (lot(1, 2) - 0.5)", 0, "h * n + 0.03")),
+        ],
+        views: 1,
+    ),
+)

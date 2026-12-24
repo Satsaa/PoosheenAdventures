@@ -1,0 +1,10 @@
+(
+    about: "Boulders with ore in them, mostly where a wall broke.",
+    at: [("rocky", 1.6), ("hills", 1.2)],
+    only: ["rocky", "high", "stony", "hills", "dry"],
+    never: ["aloft", "path"],
+    thick: 0.1,
+    stands: (0.05, 4),
+    near: [(Foot, 3), (Way, 0.4), (Home, 0)],
+    kin: [("ore", 2), ("ore", 1)],
+)

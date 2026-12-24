@@ -1,0 +1,11 @@
+(
+    about: "Trees the summer was too much for.",
+    at: [("dry", 1.8)],
+    only: ["dry", "steppe", "hot"],
+    never: ["cold", "path", "aloft"],
+    thick: 0.04,
+    stands: (0.16, 6),
+    near: [(Way, 0.4), (Home, 0)],
+    kin: [("withered", 2), ("withered", 1)],
+    among: "tree",
+)

@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 const HOME: &str = "wrought/";
 const WORDS: &str = "wrought/words.ron";
 
-type Files = Vec<(String, String)>;
+pub(crate) type Files = Vec<(String, String)>;
 
 /// The files with every pattern made out for every magic, and which pattern each of those is from.
 pub(crate) fn work(
@@ -72,6 +72,7 @@ pub(crate) fn work(
             problems.push(format!("magics/{key}.ron: no pattern asks for \"{w}\""));
         }
     }
+    crate::nature::grow(&mut out, options, &mut from, &mut problems);
     if problems.is_empty() {
         Ok((out, from))
     } else {
@@ -148,7 +149,7 @@ fn shades(base: u32, shines: bool) -> ([u32; 7], u32) {
 }
 
 /// A pattern with everything put in. What a missing word is wanted for is the error.
-fn fill(
+pub(crate) fn fill(
     text: &str,
     key: &str,
     word: impl Fn(&str) -> Option<String>,

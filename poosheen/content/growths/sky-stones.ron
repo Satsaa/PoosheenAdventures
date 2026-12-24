@@ -6,4 +6,5 @@
     thick: 0.05,
     stands: (0.3, 5),
     of: [("rock", 4), ("pebbles", 4), ("crystal-cluster", 0.4)],
+    kin: [("balanced", 0.5), ("geode-like", 0.2)],
 )

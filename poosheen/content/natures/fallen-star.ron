@@ -1,0 +1,56 @@
+// A black stone in the hollow it made, with something in its cracks that has not gone out.
+(
+    name: "Fallen stone",
+    about: "It came down one night and nobody has been able to lift it since. It hums. Dogs leave the room when one talks about it.",
+    sort: Rock,
+    many: 5,
+    dials: [("big", (0.2, 0.32)), ("pits", (4, 9.9)), ("cracks", (3, 6.9)), ("sunk", (0.3, 0.75)), ("rim", (0.06, 0.12))],
+    choices: [
+        [
+            {"how": "Humming", "in": "indigo-glow", "color": 0x8a8cff},
+            {"how": "Burning", "in": "ember", "color": 0xff8a40},
+            {"how": "Singing", "in": "mint", "color": 0x70f0c0},
+            {"how": "Whispering", "in": "petal-violet", "color": 0xc080ff},
+        ],
+        [{"kind": "sky-stone"}, {"kind": "star-iron"}, {"kind": "night-stone"}],
+    ],
+    called: "$how $kind",
+    thing: (
+        name: $called,
+        about: "One hears it with one's teeth.",
+        tags: ["stone", "fallen-star", "glow", "magic"],
+        models: [("~", 1)],
+        strays: 0.2,
+        solid: true,
+        light: Some((color: $color, reach: 2.4, height: 0.3, power: 0.7)),
+        habitat: Some((never: ["aloft", "bog"])),
+        company: [(of: [("pebbles", 1)], many: 0.8)],
+    ),
+    model: (
+        front: 0.45,
+        kinds: 3,
+        flip: "who % 2",
+        dials: [("own", (0.85, 1.1))],
+        lets: [("b", "big * own")],
+        skins: [
+            (ramp: "basalt", shine: 0.4, polish: 0.5, grain: Some(Hammered(0.1))),
+            (ramp: "$in", glow: 1),
+            (ramp: "soot"),
+            (ramp: "soil"),
+        ],
+        local: [3],
+        bones: [(name: "it", at: (0, 0, "b * (1.5 - sunk)"), turn: (0, "roll(-20, 20, 1)", 0))],
+        parts: [
+            // The rim of the hollow, of clods.
+            (times: 11, skin: 3, shape: Egg(("roll(0.09, 0.14, 2)", 0.09, "rim * roll(0.7, 1.2, 3)")), at: ("(b + 0.12) * cos(360 * i / 11)", "(b * 0.8 + 0.1) * sin(360 * i / 11)", 0)),
+            (bone: "it", skin: 0, shape: Egg(("b * 1.08", "b * 0.95", "b * 0.92"))),
+            (bone: "it", times: 3, skin: 0, shape: Egg(("b * 0.5", "b * 0.5", "b * 0.45")), at: ("b * 0.62 * cos(120 * i + 360 * lot(1, 1))", 0.02, "b * 0.5 * sin(120 * i + 360 * lot(1, 1))"), join: Soft(0.05)),
+        ],
+        marks: [
+            (bone: "it", times: "floor(pits)", skin: 2, shape: Ball("b * roll(0.1, 0.2, 4)"), at: ("b * roll(-0.85, 0.85, 5)", "b * 0.85", "b * roll(-0.4, 0.8, 6)")),
+            // Cracks that all come from one place.
+            (bone: "it", times: "floor(cracks)", skin: 1, shape: Limb(to: ("b * roll(0.5, 0.9, 7) * cos(360 * i / n)", "0", "b * roll(0.5, 0.9, 7) * sin(360 * i / n)"), from_r: 0.026, to_r: 0.012), at: ("b * 0.15", "b * 0.95", "b * 0.12"), keep: true),
+        ],
+        views: 1,
+    ),
+)

@@ -118,6 +118,8 @@ const KNOWN: [(&str, Known, u8); 13] = [
 ];
 
 const WHO: u64 = Word::key("who");
+/// Whom `roll` and `lot` ask for instead of `who`, if anybody is set: families that share a file do not share their luck.
+pub const LUCK: u64 = Word::key("the luck of a strain");
 const I: u64 = Word::key("i");
 
 /// 0 to 1, always the same for the same three.
@@ -199,7 +201,7 @@ impl Num {
                 }
                 Do::Call(f, args) => {
                     n -= usize::from(args);
-                    let who = scope.get(WHO).unwrap_or(0.0);
+                    let who = scope.get(LUCK).or_else(|| scope.get(WHO)).unwrap_or(0.0);
                     let a = &stack[n..n + usize::from(args)];
                     stack[n] = match f {
                         Known::Lot => chance(who, a[0], a[1]),

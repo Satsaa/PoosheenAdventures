@@ -34,6 +34,7 @@ const KINDS: &[(&str, &str)] = &[
     ("person", "People"),
     ("item", "Items"),
     ("plant", "Plants"),
+    ("rock", "Rocks"),
     ("thing", "Things"),
     ("plan", "Plans"),
     ("puzzle-part", "Puzzle parts"),
@@ -52,7 +53,12 @@ const KINDS: &[(&str, &str)] = &[
 ];
 
 /// Folders of what things are grown or made from, with what one of them is called. They are told together.
-const PLANS: &[(&str, &str)] = &[("plans", "Body plan"), ("crafts", "Item plan")];
+const PLANS: &[(&str, &str)] = &[
+    ("plans", "Body plan"),
+    ("natures", "Plant plan"),
+    ("guises", "Variation"),
+    ("crafts", "Item plan"),
+];
 
 /// Folders whose name says too little.
 const FOLDERS: &[(&str, &str)] = &[
@@ -581,6 +587,16 @@ impl Book {
 
     fn sort(&self, i: usize) -> Option<&'static str> {
         match self.entries[i].of {
+            Of::File(p) if self.pages[p].folder == "natures" => {
+                let sort = self.content.natures[Ref::new(self.pages[p].index)].sort;
+                Some(match sort {
+                    content::Sort::Plant => "Plant plan",
+                    content::Sort::Rock => "Rock plan",
+                })
+            }
+            Of::File(p) if self.pages[p].folder == "guises" => {
+                Some(way(self.content.guises[Ref::new(self.pages[p].index)].way).0)
+            }
             Of::File(p) => plan_sort(self.pages[p].folder),
             _ => None,
         }
@@ -758,6 +774,7 @@ impl Book {
         if let Some(craft) = made_from.and_then(|c| self.entry_of("crafts", c)) {
             told.facts.push(("Made after".into(), vec![vec![craft]]));
         }
+        self.tell_guises(page, told);
         self.by_kind(self.grown_from(page), &mut told.groups);
         let mut near: Vec<usize> = self.named.get(&i).cloned().unwrap_or_default();
         // Models have the names of what they show, which says nothing more.
@@ -782,6 +799,39 @@ impl Book {
                 }
                 None => told.groups.push(g),
             }
+        }
+    }
+
+    /// What a plan of plants or rocks can look like besides, and which plans that goes for.
+    fn tell_guises(&self, page: &Page, told: &mut Told) {
+        use content::Way::{Addition, Shape, State};
+        let c = &self.content;
+        let grown = || c.things.iter().map(|t| t.2);
+        match page.folder {
+            "natures" => {
+                let own = grown().filter(|t| t.nature == Some(Ref::new(page.index)));
+                let worn: BTreeSet<_> = own.flat_map(|t| &t.guises).map(|g| g.index).collect();
+                for kind in [Shape, State, Addition] {
+                    let of = worn.iter().map(|g| Ref::new(*g));
+                    let of = of.filter(|g| c.guises[*g].way == kind);
+                    let all: Vec<_> = of
+                        .filter_map(|g| self.entry_of("guises", c.guises.name(g)))
+                        .map(|e| vec![e])
+                        .collect();
+                    if !all.is_empty() {
+                        told.facts.push((way(kind).1.into(), all));
+                    }
+                }
+            }
+            "guises" => {
+                let own = grown().filter(|t| t.guises.last() == Some(&Ref::new(page.index)));
+                let on: BTreeSet<_> = own.filter_map(|t| t.nature).map(|n| n.index).collect();
+                let on = on.into_iter().map(|n| c.natures.name(Ref::new(n)));
+                let on = on.filter_map(|n| self.entry_of("natures", n));
+                told.facts
+                    .push(("Goes with".into(), on.map(|e| vec![e]).collect()));
+            }
+            _ => {}
         }
     }
 
@@ -1019,6 +1069,10 @@ impl Book {
         let Of::File(p) = self.entries[i].of else {
             return there;
         };
+        // For these, what they happen to name is no picture of them.
+        if plan_sort(self.pages[p].folder).is_some() || self.pages[p].folder == "arms" {
+            return there;
+        }
         let to = self.pages[p].to.clone();
         let from = self.named.get(&i).cloned().unwrap_or_default();
         for other in to.into_iter().chain(from).take(24) {
@@ -1092,6 +1146,15 @@ impl Book {
 fn title(kind: &str) -> String {
     let known = KINDS.iter().chain(FOLDERS).find(|k| k.0 == kind);
     known.map_or_else(|| capital(&plain(kind)), |k| k.1.into())
+}
+
+/// What a guise is called, and several of them.
+const fn way(way: content::Way) -> (&'static str, &'static str) {
+    match way {
+        content::Way::Shape => ("Variation", "Variations"),
+        content::Way::State => ("State", "States"),
+        content::Way::Addition => ("Addition", "Additions"),
+    }
 }
 
 fn plan_sort(folder: &str) -> Option<&'static str> {

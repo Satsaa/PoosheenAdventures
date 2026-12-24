@@ -1,0 +1,8 @@
+(
+    about: "Trees that stand in the water on their own roots.",
+    at: [("bog", 1.3)],
+    only: ["bog", "beach"],
+    thick: 0.2,
+    stands: (0.22, 6),
+    kin: [("wading", 1)],
+)

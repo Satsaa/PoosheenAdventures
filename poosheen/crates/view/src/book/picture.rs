@@ -190,9 +190,29 @@ impl Studio {
                     let make = t.item.as_ref().and_then(|i| i.make.as_ref());
                     make.and_then(|m| m.craft) == Some(Ref::new(index))
                 });
-                let first =
-                    |t: &Thing| Some((t.name.clone(), self.of_thing(t).into_iter().next()?.1));
-                own.filter_map(first).take(ROW).collect()
+                own.filter_map(|t| self.first_of(t)).take(ROW).collect()
+            }
+            "natures" => {
+                let own = |t: &&Thing| t.nature == Some(Ref::new(index));
+                let (worn, plain): (Vec<_>, Vec<_>) = (c.things.iter().map(|t| t.2))
+                    .filter(own)
+                    .partition(|t| !t.guises.is_empty());
+                let all = plain.into_iter().take(ROW - 2).chain(worn);
+                all.filter_map(|t| self.first_of(t)).take(ROW * 3).collect()
+            }
+            "guises" => {
+                let guise = Ref::new(index);
+                let things = c.things.iter().map(|t| t.2);
+                let own = things.filter(|t| t.guises.last() == Some(&guise));
+                own.filter_map(|t| self.first_of(t)).take(ROW * 2).collect()
+            }
+            "arms" => {
+                let arm = &c.arms[Ref::new(index)];
+                let own = c.things.iter().filter(|(_, name, t)| {
+                    let sort = t.item.as_ref().and_then(|_| c.arm_of(name, t));
+                    sort.is_some_and(|a| std::ptr::eq(a, arm))
+                });
+                own.filter_map(|t| self.first_of(t.2)).take(ROW).collect()
             }
             "materials" => one(self.patch(index)),
             "shells" => (0..5).map(|i| (String::new(), house(index, i))).collect(),
@@ -246,6 +266,13 @@ impl Studio {
         } else {
             all
         }
+    }
+
+    /// The first look of a thing, by the thing's name. Of a family it is one that is grown.
+    fn first_of(&self, t: &Thing) -> Option<(String, Source)> {
+        let all = self.of_thing(t);
+        let n = usize::from(t.nature.is_some() && all.len() > 1);
+        Some((t.name.clone(), all.into_iter().nth(n)?.1))
     }
 
     fn of_thing(&self, t: &Thing) -> Vec<(String, Source)> {

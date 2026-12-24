@@ -7,4 +7,5 @@
     stands: (0.4, 8),
     near: [(Way, 0.5), (Edge, 1.6)],
     of: [("wind-tree", 5), ("bush", 0.5), ("rock", 0.8)],
+    kin: [("broadleaf", 2), ("clawed", 1)],
 )

@@ -1,0 +1,45 @@
+// Blades that all lean one way. Nothing moves them: that is what is wrong with it.
+(
+    name: "Leaning grass",
+    about: "It leans away from something. In a whole meadow of it every blade leans the same way, wind or none, and nobody has walked there to see from what.",
+    sort: Plant,
+    many: 6,
+    dials: [("tall", (0.3, 0.72)), ("bend", (24, 62)), ("many", (9, 16)), ("broad", (0.03, 0.055))],
+    choices: [
+        [
+            {"how": "Shy", "leaf": "wilt-yellow", "own": []},
+            {"how": "Pale", "leaf": "bone", "own": []},
+            {"how": "Red", "leaf": "wilt-red", "own": []},
+            {"how": "Frightened", "leaf": "grass", "own": [0]},
+            {"how": "Blue", "leaf": "wolf", "own": []},
+        ],
+        [{"kind": "grass", "ear": "straw"}, {"kind": "sedge", "ear": "mushroom"}, {"kind": "bents", "ear": "bone"}],
+    ],
+    called: "$how $kind",
+    thing: (
+        name: $called,
+        about: "Look where it does not point.",
+        tags: ["plant", "low", "grass", "leaning"],
+        models: [("~", 1)],
+        strays: 0.5,
+        // Every blade the same way.
+        flips: Some(false),
+        habitat: Some((never: ["aloft"])),
+    ),
+    model: (
+        front: 0.45,
+        kinds: 5,
+        dials: [("own", (0.7, 1.15))],
+        skins: [(ramp: "$leaf"), (ramp: "$ear")],
+        local: $own,
+        bones: [
+            (name: "g{i}", times: "round(many)", at: ("0.34 * (2 * (i - 0.5) / n - 1) + roll(-0.05, 0.05, 1)", "roll(-0.2, 0.22, 2)", 0.01), turn: (0, "bend * roll(0.3, 0.8, 3)", 0)),
+        ],
+        parts: [
+            (bone: "g{i}", times: "round(many)", skin: 0, shape: Limb(to: (0, 0, "tall * own * roll(0.4, 0.6, 4)"), from_r: "broad", to_r: "broad * 0.75")),
+            (bone: "g{i}", times: "round(many)", skin: 0, shape: Limb(to: ("tall * own * 0.45 * sin(bend * 0.6)", 0, "tall * own * 0.45 * cos(bend * 0.6)"), from_r: "broad * 0.75", to_r: 0.008), at: (0, 0, "tall * own * roll(0.4, 0.6, 4)"), join: Soft(0.02)),
+            (bone: "g{i}", times: "round(many)", when: "roll(0, 1, 5) > 0.72", skin: 1, shape: Egg((0.03, 0.03, 0.07)), at: ("tall * own * 0.45 * sin(bend * 0.6)", 0.01, "tall * own * (roll(0.4, 0.6, 4) + 0.45 * cos(bend * 0.6))"), turn: (0, "bend * 0.7", 0)),
+        ],
+        views: 1,
+    ),
+)

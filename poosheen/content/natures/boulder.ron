@@ -1,0 +1,65 @@
+// One block and what has broken off it. What it has in it, or on it, comes from the additions.
+(
+    name: "Boulder",
+    about: "One stone, and the pieces that did not want to go far. It came down from somewhere, or everything else went down round it.",
+    sort: Rock,
+    many: 7,
+    dials: [("big", (0.24, 0.38)), ("tall", (0.7, 1.3)), ("blocks", (1, 4.9)), ("round", (0.05, 0.32)), ("lean", (0, 0.2)), ("split", (0, 0)), ("great", (0, 0))],
+    choices: [
+        [
+            {"how": "Mossy", "ramp": "stone", "top": "moss", "much": 0.95, "own": [0, 1]},
+            {"how": "Grey", "ramp": "stone", "top": "lichen", "much": 0.35, "own": [0]},
+            {"how": "Rusty", "ramp": "stone", "top": "lichen_rust", "much": 0.7, "own": [0]},
+            {"how": "Dark", "ramp": "basalt", "top": "lichen", "much": 0.5, "own": []},
+        ],
+        [{"kind": "boulder"}, {"kind": "block"}, {"kind": "erratic"}],
+    ],
+    called: "$how $kind",
+    thing: (
+        name: $called,
+        about: "It has been in the way since before there was a way.",
+        tags: ["stone", "landform", "boulder"],
+        models: [("~", 1)],
+        strays: 0.25,
+        solid: true,
+        habitat: Some((never: ["aloft", "bog"])),
+        company: [(of: [("pebbles", 2), ("rock", 1)], many: 1)],
+    ),
+    model: (
+        front: 0.5,
+        kinds: 4,
+        flip: "who % 2",
+        dials: [("own", (0.72, 1.1))],
+        lets: [
+            ("b", "big * own * (1 + 0.75 * great)"),
+            ("h", "b * tall"),
+            ("e", "b * round"),
+            ("parted", "split > 0.1"),
+        ],
+        skins: [
+            (ramp: "$ramp", grain: Some(Rock(0.34))),
+            (ramp: "$top"),
+        ],
+        local: $own,
+        bones: [
+            (name: "it", at: (0, 0, "h * 0.74"), turn: (0, "roll(-6, 6, 1) + 26 * lean", "roll(-22, 22, 2) * (1 - parted)")),
+            // The halves of a split one, each fallen a little to its side.
+            (name: "o{i}", times: "2 * parted", at: ("(i * 2 - 3) * b * (0.46 + 0.3 * split)", 0, "h * 0.74"), turn: (0, "(i * 2 - 3) * (8 + 12 * split) * roll(0.7, 1.2, 3)", 0)),
+        ],
+        places: [
+            (name: "front", bone: "it", when: "1 - parted", at: (0, "b * 0.84", "h * 0.04"), size: "min(b, h) * 0.86"),
+            (name: "front", bone: "o{i}", times: "2 * parted", when: "i < 2", at: (0, "b * 0.8", "h * 0.04"), size: "min(b * 0.6, h) * 0.8"),
+        ],
+        parts: [
+            (bone: "it", when: "1 - parted", skin: 0, shape: Box(("b", "b * 0.86", "h * 0.8"), "e")),
+            (bone: "it", when: "1 - parted", skin: 0, shape: Box(("b * 0.7", "b * 0.7", "h * 0.4"), "e"), at: ("b * (lot(1, 1) - 0.5) * 0.4", "-b * 0.06", "h * 0.55"), join: Soft(0.03)),
+            (bone: "o{i}", times: "2 * parted", skin: 0, shape: Box(("b * 0.5", "b * 0.8", "h * roll(0.72, 0.95, 4)"), "e * 0.7")),
+            (times: "floor(blocks)", skin: 0, shape: Box(("b * roll(0.3, 0.6, 5)", "b * roll(0.3, 0.5, 6)", "h * roll(0.22, 0.5, 7)"), "e * 0.6"), at: ("b * roll(0.7, 1.15, 8) * (i % 2 * 2 - 1)", "b * roll(-0.1, 0.5, 9)", "h * roll(0.18, 0.35, 10)"), turn: (0, "roll(-14, 14, 11)", "roll(-35, 35, 12)")),
+        ],
+        marks: [
+            (bone: "it", when: "(1 - parted) * (lot(1, 2) < $much)", skin: 1, shape: Egg(("b * roll(0.6, 0.95, 13)", "b", "h * 0.3")), at: ("b * (lot(1, 3) - 0.5) * 0.5", "-b * 0.1", "h * 0.98")),
+            (bone: "o{i}", times: "2 * parted", when: "roll(0, 1, 14) < $much", skin: 1, shape: Egg(("b * 0.45", "b", "h * 0.3")), at: (0, 0, "h * 0.8")),
+        ],
+        views: 1,
+    ),
+)
