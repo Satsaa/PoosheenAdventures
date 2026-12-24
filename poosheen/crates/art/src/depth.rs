@@ -5,7 +5,7 @@
 
 use crate::grain::stands_out;
 use crate::pose::Camera;
-use crate::shape::around;
+use crate::shape::{Faces, around};
 use crate::solid::Solid;
 use crate::trace::{Layer, start, through};
 use crate::vec::{add, dot, each, len, mul, sub};
@@ -56,7 +56,12 @@ impl Behind {
                 among &= among - 1;
                 let placed = &solid.pieces[i].placed;
                 let (way, more) = ways[i];
-                if let Some((near, far)) = crossed(&placed.shape, placed.inside(from), way, more)
+                let from = placed.inside(from);
+                let within = match &placed.faces {
+                    Some(f) => f.crossed(from, way, more),
+                    None => crossed(&placed.shape, from, way, more),
+                };
+                if let Some((near, far)) = within
                     && far > first
                 {
                     // Where a soft joint fills the gap there is no air.
@@ -106,6 +111,7 @@ fn crossed(shape: &Shape, from: V3, way: V3, more: f32) -> Option<(f32, f32)> {
             let all = ends.into_iter().chain(middle).flatten();
             all.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
         }
+        Shape::Crystal { .. } => Faces::of(shape)?.crossed(from, way, more),
         Shape::Box(..) | Shape::Ring { .. } | Shape::Blade { .. } => {
             let (lo, hi) = around(shape);
             let mut out = (f32::MIN, f32::MAX);
@@ -190,6 +196,16 @@ mod tests {
                 round: 0.0,
             },
             Shape::Box([0.3, 0.2, 0.4], 0.0),
+            Shape::Crystal {
+                sides: 6.0,
+                foot: 0.3,
+                wide: 0.4,
+                at: 0.6,
+                height: 0.8,
+                tip: [0.1, -0.05],
+                cut: 0.1,
+                uneven: 0.7,
+            },
             Shape::Limb {
                 to: [0.3, -0.2, 0.6],
                 from_r: 0.2,

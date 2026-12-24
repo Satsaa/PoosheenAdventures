@@ -1,6 +1,7 @@
 // Biting frost from a ring of stone.
 (
     front: 0.3,
+    sunk: true,
     skins: [
         (ramp: "slate", grain: Some(Rock(0.2))),
         (ramp: "soot"),

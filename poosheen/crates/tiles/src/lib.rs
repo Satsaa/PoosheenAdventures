@@ -67,6 +67,8 @@ impl Surface {
     pub const SPAN: u8 = 17;
     /// Liquid that mirrors, but is too thick to foam.
     pub const MIRE: u8 = 18;
+    /// Walls and roofs of a building, which have snow of their own.
+    pub const BUILT: u8 = 19;
     /// Added to any of these: it hangs or stands free, and its pixels say how deep they are. All else is land, which
     /// goes on without end.
     pub const FREE: u8 = 32;
@@ -347,7 +349,9 @@ impl Tileset {
             Some(Key::Fall { .. }) => Surface::FALL,
             Some(Key::Span(_)) => Surface::SPAN | Surface::FREE,
             Some(Key::Ground { material, .. } | Key::Scrap { material, .. }) => ground(*material),
+            Some(Key::Skirt(s)) if s.pit => Surface::WALL + s.face as u8,
             Some(Key::Skirt(_)) => Surface::OUTSIDE,
+            Some(Key::Shell { .. }) => Surface::BUILT,
             Some(Key::Band(b)) => match b.style {
                 key::Style::Shoal(liquid) => water(liquid),
                 key::Style::Grow { over, .. } | key::Style::Pass { over, .. } => ground(over),

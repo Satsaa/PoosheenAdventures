@@ -3,5 +3,6 @@
     about: "Signs laid in colored stone, from left to right.",
     tags: ["stone"],
     models: [("floor-mosaic", 1)],
+    lit: (color: 0xffd060, reach: 1.6, height: 0.3, power: 0.45),
     mechanism: (does: [Tells]),
 )

@@ -2,7 +2,7 @@
 
 use crate::grain::stands_out;
 use crate::pose::Camera;
-use crate::shape::around;
+use crate::shape::{Faces, around};
 use crate::solid::{Member, Solid};
 use crate::vec::{add, dot, each, mul, sub, unit};
 use content::model::{Grain, Shape, V3};
@@ -207,24 +207,26 @@ pub fn start(x: i32, y: i32, camera: Camera) -> V3 {
 
 /// What a member keeps within, seen along the line of sight. Most pixels are settled here, and the rest
 /// start close to the surface.
-struct Hull {
+struct Hull<'a> {
     lo: V3,
     hi: V3,
     way: V3,
-    round: Round,
+    round: Round<'a>,
 }
 
 /// Tighter than the box for shapes that leave its corners empty.
-enum Round {
+enum Round<'a> {
     No,
+    /// Exact but for being this much larger on every side.
+    Faces(&'a Faces, f32),
     /// One over half its size.
     Egg(V3),
     /// Direction of its axis and its thickness.
     Rod(V3, f32),
 }
 
-impl Hull {
-    fn new(m: &Member, soft: f32, away: V3, camera: Camera) -> Self {
+impl<'a> Hull<'a> {
+    fn new(m: &'a Member, soft: f32, away: V3, camera: Camera) -> Self {
         let (lo, hi) = around(&m.placed.shape);
         let more =
             (soft * 0.5 + stands_out(m.grain) + m.placed.grown + 0.02 / camera.px) / m.placed.scale;
@@ -242,6 +244,9 @@ impl Hull {
             hi: hi.map(|v| v + more),
             way: m.placed.way_in(away),
             round: match m.placed.shape {
+                Shape::Crystal { .. } => {
+                    (m.placed.faces.as_ref()).map_or(Round::No, |f| Round::Faces(f, more))
+                }
                 Shape::Ball(r) => egg([r; 3]),
                 Shape::Egg(half) => egg(half),
                 Shape::Limb { to, from_r, to_r } if to != [0.0; 3] => {
@@ -255,6 +260,7 @@ impl Hull {
     fn crossed(&self, from: V3) -> Option<(f32, f32)> {
         let round = match self.round {
             Round::No => (f32::MIN, f32::MAX),
+            Round::Faces(faces, more) => return faces.crossed(from, self.way, more),
             Round::Egg(scale) => through(each(from, scale), each(self.way, scale), 1.0)?,
             Round::Rod(axis, r) => {
                 let off = |v: V3| sub(v, mul(axis, dot(v, axis)));

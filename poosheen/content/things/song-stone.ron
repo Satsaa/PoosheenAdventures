@@ -4,5 +4,6 @@
     tags: ["stone", "music"],
     models: [("song-stone", 1)],
     solid: true,
+    lit: (color: 0xffd060, reach: 1.8, height: 0.7, power: 0.5),
     mechanism: (does: [Tells]),
 )

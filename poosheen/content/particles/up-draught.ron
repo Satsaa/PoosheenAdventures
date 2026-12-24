@@ -1,0 +1,3 @@
+// Wind that comes up out of the ground: fast thin lines, gone at the height of a head.
+(name: "Up-draught", from: Mark("up-draught"), many: 90, life: 0.55, starts: (0, 0.5), spread: 0.4, moves: (0.15, 0, 3), varies: 0.3, shape: Streak(4),
+ tones: [4, 6, 6, 5], glows: 0.4)

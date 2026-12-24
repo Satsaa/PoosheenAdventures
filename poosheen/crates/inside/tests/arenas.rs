@@ -198,7 +198,8 @@ fn doors_fit_their_walls() {
         } else {
             f32::from(t.size.0) + 0.6 + 1.5 * (wall - 1.0)
         };
-        let mut looks: Vec<(_, Seen)> = t.models.iter().map(|m| (m.0, Seen::Upright)).collect();
+        let stands = if bars { Seen::Between } else { Seen::Upright };
+        let mut looks: Vec<(_, Seen)> = t.models.iter().map(|m| (m.0, stands)).collect();
         if bars && t.aside.is_none() {
             looks.extend(t.models.iter().map(|m| (m.0, Seen::LaidDown)));
         }
@@ -219,7 +220,7 @@ fn doors_fit_their_walls() {
                 let set = m.set_in(art::measure_way(&m), &o);
                 let [west, north, east, _] = art::measure_way(&set);
                 let high = match view {
-                    Seen::Upright => -north,
+                    Seen::Upright | Seen::Between => -north,
                     Seen::Lying => 0.5 - north,
                     // What is thick is seen farther up the picture, whichever way its wall looks: of two that look at
                     // each other, one seems to reach higher and the other lower than it does.

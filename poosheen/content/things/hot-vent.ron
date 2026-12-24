@@ -4,5 +4,6 @@
     tags: ["fire"],
     models: [("hot-vent", 1)],
     gate: (needs: Can("cooling")),
+    light: (color: 0xff7030, reach: 2, height: 0.2, power: 0.6, flicker: 0.1, ends: true),
     mechanism: (does: [Opens]),
 )

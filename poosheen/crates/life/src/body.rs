@@ -300,12 +300,10 @@ impl<'a> Body<'a> {
                 let bone = self.find(&part.bone, p, side);
                 let mut at = times(three(&part.at, &self.scope), p.scale);
                 let turn = three(&part.turn, &self.scope);
-                let mut shape = part.shape.map(|n| n.of(&self.scope) * p.scale);
+                let mut shape = part.shape.map(|n| n.of(&self.scope)).times(p.scale);
                 if flip {
                     at = across(at);
-                    if let content::model::Shape::Limb { to, .. } = &mut shape {
-                        *to = across(*to);
-                    }
+                    shape = shape.across();
                 }
                 if part.bone.text == "@" {
                     at = std::array::from_fn(|k| at[k] + p.at[k]);
@@ -345,12 +343,10 @@ impl<'a> Body<'a> {
                 let bone = self.find(&m.bone, p, side);
                 let mut at = times(three(&m.at, &self.scope), p.scale);
                 let turn = three(&m.turn, &self.scope);
-                let mut shape = m.shape.map(|n| n.of(&self.scope) * p.scale);
+                let mut shape = m.shape.map(|n| n.of(&self.scope)).times(p.scale);
                 if flip {
                     at = across(at);
-                    if let content::model::Shape::Limb { to, .. } = &mut shape {
-                        *to = across(*to);
-                    }
+                    shape = shape.across();
                 }
                 if m.bone.text == "@" {
                     at = std::array::from_fn(|k| at[k] + p.at[k]);

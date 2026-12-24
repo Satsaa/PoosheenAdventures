@@ -2,7 +2,7 @@
 (
     front: 0,
     skins: [
-        (ramp: "ghost", bare: true, sheer: 0.35),
+        (ramp: "ghost", bare: true),
         (ramp: "soot"),
         (ramp: "petal-red", glow: 1, bare: true),
     ],

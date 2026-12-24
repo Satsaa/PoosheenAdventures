@@ -2,7 +2,7 @@
 (
     front: 0.5,
     skins: [
-        (ramp: "crystal", shine: 0.95, polish: 0.5, glow: 0.55),
+        (ramp: "crystal", shine: 0.95, polish: 0.6, glow: 0.45),
         (ramp: "crystal", glow: 0.95),
         (ramp: "brass", shine: 0.9, polish: 0.5),
         (ramp: "stone", grain: Some(Rock(0.24))),
@@ -14,8 +14,9 @@
         (skin: 3, shape: Cone(base: 0.24, tip: 0.15, height: 0.22), at: (0, 0, 0.2)),
         (skin: 2, shape: Limb(to: (0.1, 0.04, 0.3), from_r: 0.045, to_r: 0.03), at: (0.13, 0.05, 0.38), mirror: true),
         (skin: 2, shape: Limb(to: (-0.05, 0, 0.13), from_r: 0.03, to_r: 0.01), at: (0.23, 0.09, 0.68), mirror: true, join: Soft(0.02)),
-        (bone: "stone", skin: 0, shape: Cone(base: 0.03, tip: 0.2, height: 0.42), at: (0, 0, -0.42)),
-        (bone: "stone", skin: 0, shape: Cone(base: 0.2, tip: 0, height: 0.62)),
+        (bone: "stone", skin: 0, shape: Crystal(sides: 6, foot: 0.03, wide: 0.2, at: 0.95, height: 0.42), at: (0, 0, -0.42), turn: (0, 0, 22)),
+        (bone: "stone", skin: 0, shape: Crystal(sides: 6, foot: 0.2, wide: 0.17, at: 0.42, height: 0.62, uneven: 0.3), at: (0, 0, -0.02), turn: (0, 0, 22)),
+        (bone: "stone", skin: 0, shape: Crystal(sides: 5, foot: 0.04, wide: 0.055, at: 0.6, height: 0.24), at: (0.12, 0.06, 0.02), turn: (-8, 30, 0)),
         (bone: "heart", skin: 1, shape: Egg((0.075, 0.06, 0.2))),
         (bone: "heart", skin: 4, shape: Ball(0.05), at: (0, 0.05, 0)),
     ],

@@ -7,6 +7,7 @@ struct Step {
     pad0: i32,
     pad1: i32,
     pad2: i32,
+    k: Knobs,
 };
 @group(0) @binding(0) var<uniform> s: Step;
 @group(0) @binding(1) var source: texture_2d<f32>;
@@ -29,12 +30,24 @@ fn gather(p: vec2<i32>) -> vec3<f32> {
         }
     }
     // A single spark still has to count for something in its sixteen pixels.
-    return min(sum / 6.0, vec3<f32>(1.0));
+    return clamp(sum / 6.0 - s.k.bloom_threshold, vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
 fn spread(p: vec2<i32>, way: vec2<i32>) -> vec3<f32> {
     // A tight core and a wide veil.
     var weights = array<f32, 8>(0.215, 0.150, 0.075, 0.042, 0.030, 0.022, 0.015, 0.009);
+    if s.k.bloom_width != 1.0 {
+        // The same light, closer to where it comes from or farther out.
+        var whole = 0.0;
+        for (var i = 0; i < 8; i++) {
+            let share = pow(weights[i], 1.0 / s.k.bloom_width);
+            weights[i] = share;
+            whole += select(2.0, 1.0, i == 0) * share;
+        }
+        for (var i = 0; i < 8; i++) {
+            weights[i] *= 0.901 / whole;
+        }
+    }
     var sum = at(p) * weights[0];
     for (var i = 1; i < 8; i++) {
         sum += (at(p + way * i) + at(p - way * i)) * weights[i];
@@ -68,7 +81,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         // Much light at one spot grows wider and deeper in color, not whiter.
         let most = max(c.x, max(c.y, c.z));
         let gray = dot(c, vec3<f32>(0.3, 0.59, 0.11));
-        c = max(mix(vec3<f32>(gray), c, 1.45), vec3<f32>(0.0)) * 1.25 / (1.0 + 1.9 * most);
+        c = max(mix(vec3<f32>(gray), c, s.k.bloom_color), vec3<f32>(0.0)) * 1.25 / (1.0 + 1.9 * most) * s.k.bloom_strength;
         // Adds, and hides nothing.
         return vec4<f32>(c, 0.0);
     }

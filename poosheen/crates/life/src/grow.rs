@@ -314,6 +314,7 @@ fn aglow(own: Option<Light>, tall: f32, glare: Option<&content::Ramp>) -> Option
         power: 0.75,
         flicker: 0.12,
         dusk: false,
+        ends: false,
     };
     let l = own.or_else(|| glare.map(from))?;
     Some(Light {

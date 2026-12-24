@@ -561,6 +561,8 @@ impl Paint<'_> {
         };
         let near = solid.near(world, all, 0.5 / camera.px);
         let (_, touch) = solid.distance(world, near);
+        let m = &solid.pieces[touch.member];
+        let placed = touch.cut.map_or(&m.placed, |c| &m.cuts[c].1);
         // The slope over most of a pixel, so that what is smaller than one does not flicker in the light.
         let e = 0.35 / camera.px;
         let mut normal = [0.0; 3];
@@ -580,11 +582,9 @@ impl Paint<'_> {
             normal = unit(add(normal, mul(away, -toward * 1.01)));
         }
 
-        let m = &solid.pieces[touch.member];
         let mut skin = self.baker.model.parts[m.part].skin;
-        let mut placed = &m.placed;
         if let Some(c) = touch.cut {
-            (skin, placed) = (m.cuts[c].0, &m.cuts[c].1);
+            skin = m.cuts[c].0;
         } else {
             for p in self.marks.iter().filter(|p| p.on == m.bone) {
                 let off = sub(world, p.middle);
@@ -598,6 +598,23 @@ impl Paint<'_> {
         }
         let skin = &self.baker.model.skins[skin];
         let mut tone = 128.0;
+        if let Some(faces) = placed.faces.as_ref().filter(|_| touch.cut.is_none()) {
+            // A face is flat up to its edge, and the edge catches the light: the more, the smoother it is.
+            let inside = placed.inside(world);
+            if solid.softest <= 0.0 {
+                normal = unit(placed.way_out(faces.facing(inside)));
+            }
+            let step = |v: V3| placed.way_in(mul(v, 1.0 / camera.px));
+            let (right, down) = (step([1.0, 0.0, 0.0]), step([0.0, 0.0, -1.0]));
+            let sight = placed.way_in(away);
+            if faces.edge(inside, sight, right, down) {
+                tone += (0.6 + skin.polish) * STEP;
+            } else if let Some((near, far)) = faces.crossed(inside, sight, 0.0) {
+                // Clear as it is, the more of it one looks through, the darker it is.
+                let deep = ((far - near) / faces.wide()).min(1.0);
+                tone += (0.5 - deep) * 1.2 * skin.polish * STEP;
+            }
+        }
         if let Some(grain) = skin.grain {
             let r = relief(
                 grain,

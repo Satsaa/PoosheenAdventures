@@ -1,30 +1,21 @@
-// A grille in the floor with a gale blowing out of it.
+// A grille let into the floor with a gale blowing out of it.
 (
     front: 0.2,
+    sunk: true,
     skins: [
         (ramp: "iron", shine: 0.5),
         (ramp: "soot"),
-        (ramp: "white", bare: true, sheer: 0.4),
-    ],
-    bones: [
-        (name: "a", at: (0, 0, 0.1)),
-        (name: "b", at: (0, 0, 0.1)),
+        (ramp: "cloud", glow: 1, bare: true, sheds: Some("up-draught")),
     ],
     parts: [
-        (skin: 0, shape: Box((0.44, 0.44, 0.05), 0.02), at: (0, 0, 0.05)),
-        (skin: 1, shape: Box((0.04, 0.36, 0.1), 0), at: (-0.27, 0, 0.1), join: Cut),
-        (skin: 1, shape: Box((0.04, 0.36, 0.1), 0), at: (-0.09, 0, 0.1), join: Cut),
-        (skin: 1, shape: Box((0.04, 0.36, 0.1), 0), at: (0.09, 0, 0.1), join: Cut),
-        (skin: 1, shape: Box((0.04, 0.36, 0.1), 0), at: (0.27, 0, 0.1), join: Cut),
-        (bone: "a", skin: 2, shape: Limb(to: (0.06, 0, 0.4), from_r: 0.03, to_r: 0.015), at: (-0.2, 0, 0.1)),
-        (bone: "b", skin: 2, shape: Limb(to: (0.06, 0, 0.5), from_r: 0.03, to_r: 0.015), at: (0.02, 0.1, 0.1)),
-        (bone: "a", skin: 2, shape: Limb(to: (0.06, 0, 0.35), from_r: 0.03, to_r: 0.015), at: (0.24, -0.1, 0.1)),
+        // The shaft, and the bars over it: between them one looks down.
+        (skin: 1, shape: Box((0.44, 0.44, 0.012), 0.02), at: (0, 0, 0.012)),
+        (skin: 0, times: 6, shape: Box((0.022, 0.42, 0.02), 0), at: ("0.148 * i - 0.518", 0, 0.03)),
+        (skin: 0, shape: Box((0.44, 0.024, 0.02), 0), at: (0, 0, 0.035)),
+        (skin: 0, shape: Box((0.022, 0.44, 0.02), 0), at: (0.43, 0, 0.035), mirror: true),
+        (skin: 0, shape: Box((0.44, 0.03, 0.02), 0), at: (0, 0.42, 0.035)),
+        (skin: 0, shape: Box((0.44, 0.03, 0.02), 0), at: (0, -0.42, 0.035)),
+        (skin: 2, shape: Box((0.32, 0.01, 0.01), 0), at: (0, 0, 0.03)),
     ],
-    clips: {
-        "idle": (seconds: 0.8, frames: 8, tracks: [
-            (bone: "a", of: Move, waves: [(amount: (0.02, 0, 0.16))]),
-            (bone: "b", of: Move, waves: [(amount: (0.02, 0, 0.16), phase: 0.5)]),
-        ]),
-    },
     views: 1,
 )

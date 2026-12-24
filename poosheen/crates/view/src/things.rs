@@ -40,6 +40,8 @@ pub struct Outfit {
     /// The wall it goes through or stands in the doorway of: how high that is in hundredths of a tile and how many
     /// hundredths of it are open, how wide it may be in tenths, and how it is seen there.
     pub set: Option<((u8, u8), (u8, Seen))>,
+    /// Left for right.
+    pub flipped: bool,
 }
 
 #[derive(Default)]
@@ -158,7 +160,13 @@ impl Things {
         let base = self.content.models[outfit.model].member(usize::from(outfit.member));
         let plain = outfit.member == 0 && outfit.home.is_none();
         let bare = outfit.wears.is_empty() && outfit.shows.is_empty();
-        if plain && bare && outfit.signs.is_empty() && !base.joins() && outfit.set.is_none() {
+        if plain
+            && bare
+            && outfit.signs.is_empty()
+            && !base.joins()
+            && outfit.set.is_none()
+            && !outfit.flipped
+        {
             return self.id(outfit.model, clip, facing);
         }
         let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
@@ -180,6 +188,9 @@ impl Things {
             .map(|s| &self.content.signs[Ref::new(u16::from(*s) % all)])
             .collect();
         let mut m = base.telling(&signs);
+        if outfit.flipped {
+            m = m.mirrored();
+        }
         if let Some(home) = outfit.home {
             m = m.at_home(&self.content.biomes[home].dyes);
         }
@@ -314,6 +325,7 @@ impl Things {
             pose: Pose::Stands,
             swap: 0,
             light: guest.light,
+            lit: None,
             // In front of the body, not within it, or it would light only what is behind.
             light_at: Point::new(0, guest.front),
             casts: guest.light.is_none().then_some(guest.footing),
@@ -498,6 +510,7 @@ impl Things {
         let set = wall.filter(|_| bars || thing.is_way()).map(|on| {
             let high = on.high;
             let view = match (bars, aside) {
+                (true, _) if placed.facing == Dir8::S => Seen::Between,
                 _ if placed.facing == Dir8::S => Seen::Upright,
                 // Some have a model of their own for this.
                 (_, Some(_)) => Seen::Lying,
@@ -515,7 +528,7 @@ impl Things {
             let share = |v: f32| (v * 100.0).round() as u8;
             ((share(high), share(on.reach)), ((wide * 10.0) as u8, view))
         });
-        let laid = bars && set.is_some_and(|s| s.1.1 != Seen::Upright);
+        let laid = bars && set.is_some_and(|s| !matches!(s.1.1, Seen::Upright | Seen::Between));
         let on_wall = laid || thing.stands == Stands::Wall && (aside.is_some() || flat);
         let before = walled && placed.facing == Dir8::S;
         // What is set into a wall stands at its foot, unless it is seen from above and lies on it; everything else in the
@@ -547,6 +560,7 @@ impl Things {
                 None => Vec::new(),
             },
             set,
+            flipped: !walled && thing.turns_over(look, placed.facing, placed.seed),
         };
         // A wall whose foot has come nearer has what is on it that much nearer too.
         let nearer = wall.map_or(0, |w| (w.foot * px as f32).round() as i32);
@@ -575,6 +589,16 @@ impl Things {
             pose: if lies { Pose::Lies } else { Pose::Stands },
             swap: 0,
             light: thing.light.or_else(|| shown.iter().find_map(|s| s.1)),
+            lit: thing.lit.map(|l| {
+                let all = self.content.signs.len() as u16;
+                let sign = signs.first().filter(|_| all > 0 && look.signs.is_some());
+                let sign = sign.map(|s| &self.content.signs[Ref::new(u16::from(*s) % all)]);
+                let color = sign.map_or(l.color, |s| {
+                    let steps = &self.content.ramps[s.ramp].steps;
+                    steps[steps.len() * 2 / 3]
+                });
+                content::Light { color, ..l }
+            }),
             // Out of the wall, or it would light nothing of it but the stones it is set into.
             light_at: Point::new(
                 0,
@@ -586,7 +610,8 @@ impl Things {
             ),
             casts: {
                 let low = !(thing.solid || thing.actor.is_some());
-                let none = low || thing.light.is_some() || thing.stands == Stands::Wall || walled;
+                let shines = thing.light.is_some() || thing.lit.is_some();
+                let none = low || shines || thing.stands == Stands::Wall || walled;
                 (!none).then_some(self.footings[usize::from(model.index)][member])
             },
             crown: if thing.stands == Stands::Floor {

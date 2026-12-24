@@ -1,7 +1,7 @@
 // The tab in which a world is made: its seed and how it is to be. What there is to choose comes from the program, which
 // has it from the files in `content/dials`. Nothing is made before a button says so.
 import { dials } from "./view.js";
-import { dial, el } from "./dial.js";
+import { copied, dial, el } from "./dial.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -95,22 +95,11 @@ export function create(wish) {
   };
   $("copy").onclick = async () => {
     const what = text();
-    let done = true;
-    try {
-      await navigator.clipboard.writeText(what);
-    } catch {
-      // A frame may be refused that, but seldom the old way.
-      const field = el("textarea", { value: what, className: "unseen" });
-      document.body.append(field);
-      field.select();
-      try { done = document.execCommand("copy"); } catch { done = false; }
-      field.remove();
-    }
-    told.textContent = done ? `Copied: ${what}` : what;
+    told.textContent = await copied(what) ? `Copied: ${what}` : what;
   };
 
   let broke = false;
-  return (s) => {
+  const hear = (s) => {
     if (s.broke !== broke && s.broke) told.textContent = "That world could not be made. Try another seed.";
     broke = s.broke;
     const now = s.seed + Object.entries(s.dials ?? {}).map(([d, c]) => ` ${d}=${c}`).sort().join("");
@@ -123,4 +112,11 @@ export function create(wish) {
     if (touched) look();
     else set(s.seed, s.dials ?? {});
   };
+  // For settings that come as text: what is chosen here, and to choose what they say.
+  const fill = ({ seed, dials }) => {
+    touched = true;
+    set(seed, dials);
+    told.textContent = "Chosen as the text says. Nothing is made yet.";
+  };
+  return Object.assign(hear, { text, fill });
 }

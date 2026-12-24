@@ -7,7 +7,8 @@
 //!
 //! Without `--clips`: everything at rest, at dusk on dark ground and by lamplight in the dark, at both sizes. With
 //! `--day` on bright grass instead of the first.
-//! With it: for each model a sheet of its eight views and of every clip drawing by drawing.
+//! `CONTENT=folder` reads another folder of content than that of the checkout; neither needs a build to be seen changed.
+//! With `--clips`: for each model a sheet of its eight views and of every clip drawing by drawing.
 
 use content::{Content, Model, Ref, Sign};
 use core_::geom::Dir8;
@@ -277,7 +278,8 @@ fn field(models: &[(&str, Model)], palette: &Palette, px: u16, wet: bool) -> Can
 
 fn main() {
     let a = args();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let own = || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let root = std::env::var_os("CONTENT").map_or_else(own, PathBuf::from);
     let content = Content::folder(&root).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     let palette = Palette::new(&content.ramps);
     std::fs::create_dir_all(&a.out).expect("a folder to write to");

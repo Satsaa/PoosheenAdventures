@@ -9,7 +9,7 @@
         parts: [
             (bone: "heart", skin: "beat", shape: Ball(0.085), at: (0.045, 0, 0.09), mirror: true),
             (bone: "heart", skin: "beat", shape: Cone(base: 0.10, tip: 0.02, height: 0.12), at: (0, 0, 0.07), turn: (180, 0, 0), join: Soft(0.03)),
-            (skin: "rime", times: 6, shape: Cone(base: 0.055, tip: 0.008, height: "0.13 + 0.05 * (i % 2)"), at: ("0.135 * cos(i * 60)", "0.135 * sin(i * 60)", -0.01), turn: ("-22 * sin(i * 60)", "22 * cos(i * 60)", 0)),
+            (skin: "rime", times: 6, shape: Crystal(sides: 4, foot: 0.0495, wide: 0.055, at: 0.35, height: "0.13 + 0.05 * (i % 2)"), at: ("0.135 * cos(i * 60)", "0.135 * sin(i * 60)", -0.01), turn: ("-22 * sin(i * 60)", "22 * cos(i * 60)", 0)),
         ],
     ),
 )

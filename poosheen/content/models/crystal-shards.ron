@@ -1,39 +1,26 @@
 // Splinters that never stopped growing. They click under a boot.
 (
     front: 0.5,
+    kinds: 6,
+    dials: [("tall", (0.85, 1.15)), ("many", (5, 8.4))],
     skins: [
-        (ramp: "petal-violet", shine: 0.95, polish: 0.4, glow: 0.45),
+        (ramp: "petal-violet", shine: 0.95, polish: 0.4, glow: 0.4),
         (ramp: "light", glow: 1, bare: true),
     ],
     bones: [
-        (name: "g0", at: (0, 0, 0)),
-        (name: "g1", at: (0, 0, 0)),
-        (name: "spark", at: (-0.38, 0.154, 0.24), swell: (-1, -1, -1)),
+        (name: "spark", at: (-0.2, 0.2, 0.2), swell: (-1, -1, -1)),
     ],
     parts: [
-        (bone: "g0", skin: 0, shape: Cone(base: 0.046, tip: 0.058, height: 0.171), at: (0.151, -0.273, 0), turn: (0, 10.546, 0)),
-        (bone: "g0", skin: 0, shape: Cone(base: 0.058, tip: 0, height: 0.105), at: (0.182, -0.273, 0.168), turn: (0, 10.546, 0), join: Soft(0.004)),
-        (bone: "g1", skin: 0, shape: Cone(base: 0.034, tip: 0.042, height: 0.077), at: (-0.309, -0.166, 0), turn: (0, -21.611, 0)),
-        (bone: "g1", skin: 0, shape: Cone(base: 0.042, tip: 0, height: 0.047), at: (-0.337, -0.166, 0.071), turn: (0, -21.611, 0), join: Soft(0.004)),
-        (bone: "g0", skin: 0, shape: Cone(base: 0.039, tip: 0.049, height: 0.116), at: (-0.011, -0.128, 0), turn: (0, -0.796, 0)),
-        (bone: "g0", skin: 0, shape: Cone(base: 0.049, tip: 0, height: 0.071), at: (-0.013, -0.128, 0.116), turn: (0, -0.796, 0), join: Soft(0.004)),
-        (bone: "g1", skin: 0, shape: Cone(base: 0.048, tip: 0.06, height: 0.187), at: (0.175, -0.04, 0), turn: (0, 12.227, 0)),
-        (bone: "g1", skin: 0, shape: Cone(base: 0.06, tip: 0, height: 0.114), at: (0.214, -0.04, 0.182), turn: (0, 12.227, 0), join: Soft(0.004)),
-        (bone: "g0", skin: 0, shape: Cone(base: 0.044, tip: 0.054, height: 0.151), at: (-0.38, 0.104, 0), turn: (0, -26.576, 0)),
-        (bone: "g0", skin: 0, shape: Cone(base: 0.054, tip: 0, height: 0.093), at: (-0.447, 0.104, 0.135), turn: (0, -26.576, 0), join: Soft(0.004)),
-        (bone: "g1", skin: 0, shape: Cone(base: 0.038, tip: 0.048, height: 0.112), at: (-0.023, 0.161, 0), turn: (0, -1.582, 0)),
-        (bone: "g1", skin: 0, shape: Cone(base: 0.048, tip: 0, height: 0.069), at: (-0.026, 0.161, 0.112), turn: (0, -1.582, 0), join: Soft(0.004)),
-        (bone: "g0", skin: 0, shape: Cone(base: 0.04, tip: 0.05, height: 0.121), at: (0.223, 0.197, 0), turn: (0, 15.606, 0)),
-        (bone: "g0", skin: 0, shape: Cone(base: 0.05, tip: 0, height: 0.074), at: (0.256, 0.197, 0.117), turn: (0, 15.606, 0), join: Soft(0.004)),
-        (bone: "g1", skin: 0, shape: Cone(base: 0.04, tip: 0.05, height: 0.123), at: (-0.22, 0.222, 0), turn: (0, -15.434, 0)),
-        (bone: "g1", skin: 0, shape: Cone(base: 0.05, tip: 0, height: 0.075), at: (-0.253, 0.222, 0.118), turn: (0, -15.434, 0), join: Soft(0.004)),
-        (bone: "spark", skin: 1, shape: Ball(0.03)),
+        (skin: 0, times: "round(many)", shape: Crystal(sides: 6, foot: "roll(0.04, 0.055, 1)", wide: "roll(0.05, 0.07, 1)", at: 0.66, height: "tall * roll(0.12, 0.3, 2)", cut: "if(lot(i, 3) < 0.3, 0.2, 0)"), at: ("(i * 0.618 % 1 - 0.5) * 0.76", "-0.27 + 0.6 * i / 8", 0), turn: (0, "(i * 0.618 % 1 - 0.5) * 56", "roll(0, 60, 4)")),
+        // Two that share a foot with every other one.
+        (skin: 0, times: "round(many / 2)", shape: Crystal(sides: 6, foot: 0.03, wide: 0.042, at: 0.66, height: "roll(0.08, 0.14, 5)"), at: ("(i * 1.236 % 1 - 0.5) * 0.76 + 0.05", "-0.24 + 1.2 * i / 8", 0), turn: (0, "(i * 1.236 % 1 - 0.5) * 56 + 34", 20)),
+        // A star of light that comes and goes.
+        (bone: "spark", skin: 1, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "spark", skin: 1, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
     ],
     clips: {
         "idle": (seconds: 2.8, frames: 12, tracks: [
             (bone: "spark", of: Swell, keys: [(0.3, (0, 0, 0)), (0.4, (1, 1, 1)), (0.5, (0.7, 0.7, 0.7)), (0.6, (0, 0, 0))]),
-            (bone: "g0", of: Swell, waves: [(amount: (0, 0, 0.06))]),
-            (bone: "g1", of: Swell, waves: [(amount: (0, 0, 0.06), phase: 0.5)]),
         ]),
     },
     views: 1,
