@@ -7,7 +7,7 @@ use crate::field::{Field, NONE};
 use crate::plan::Plan;
 use crate::sketch::Sketch;
 use crate::spread::Feet;
-use content::{Bit, Content, Ref, Scene, Thing, weigh};
+use content::{Bit, Content, Ref, Scene, Seat, Thing, weigh};
 use core_::{Building, Cell, Form, Point, Rng, Tri};
 use pact::Use;
 use std::collections::{BTreeMap, BTreeSet};
@@ -24,6 +24,8 @@ pub struct Staged {
     pub at: Point,
     /// Things with something in them, by number in the area.
     pub prizes: Vec<u32>,
+    /// Things with an item of the scene's own in them or on them, and that item.
+    pub finds: Vec<(u32, Ref<Thing>)>,
     /// Foes to be put, and whether each is a champion. Animals.
     pub foes: Vec<(Point, bool)>,
     pub critters: Vec<Point>,
@@ -232,11 +234,14 @@ pub fn lay_out(
         zone: z,
         at: Point::new(at.x + w / 2, at.y + h / 2),
         prizes: Vec::new(),
+        finds: Vec::new(),
         foes: Vec::new(),
         critters: Vec::new(),
     };
     let mut words = words.to_vec();
     words.extend(plan.fields[field].words(content, out.at));
+    words.extend(s.tags.iter().map(|t| t.0.clone()));
+    let middle = out.at;
     let has = |w: &str| words.iter().any(|x| x == w);
     let bit = |x: i32, y: i32| s.key.get(&sketch.letter(x, y)).and_then(|b| b.here(has));
     let keeps = (0..h).any(|y| (0..w).any(|x| matches!(bit(x, y), Some(Bit::Keepsake))));
@@ -337,15 +342,30 @@ pub fn lay_out(
                 // `here` never gives one of these.
                 Some(Bit::By(_)) => None,
             };
+            // Nothing worth taking lies on the bare ground.
+            let find = stands.filter(|t| content.things[*t].item.is_some());
+            let stands = match find {
+                Some(item) => {
+                    let seat = if apart(p, middle) <= 1 {
+                        Seat::Middle
+                    } else {
+                        Seat::Aside
+                    };
+                    content.holder(item, seat, has, rng)
+                }
+                None => stands,
+            };
             match stands {
-                Some(t) => _ = put(f, t, rng),
+                Some(t) => {
+                    let n = put(f, t, rng);
+                    out.finds.extend(find.map(|item| (n, item)));
+                }
                 None => f.set(p, Use::Keep),
             }
         }
     }
     houses(f, content, s, at, rng);
     // One stands beside what matters.
-    let middle = out.at;
     if let Some(p) = free.iter().min_by_key(|p| (apart(**p, middle), p.y, p.x)) {
         out.at = *p;
     }

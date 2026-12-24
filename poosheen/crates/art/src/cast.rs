@@ -357,6 +357,7 @@ mod tests {
     const CAMERA: Camera = Camera {
         px: 100.0,
         depth: 1.0,
+        under: false,
     };
 
     fn placed(shape: Shape, scale: V3) -> Placed {

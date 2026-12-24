@@ -1,1 +1,1 @@
-(name: "Kitchen knife", about: "Has opinions about onions.", tags: ["weapon", "ware"], item: ())
+(name: "Kitchen knife", about: "Has opinions about onions.", tags: ["weapon", "ware"], item: (uses: Breaks(20)))

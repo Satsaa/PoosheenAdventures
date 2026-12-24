@@ -1,0 +1,7 @@
+(
+    name: "House lantern",
+    about: "Its place is by the door, and it knows the way back to it.",
+    tags: ["lamp", "furniture"],
+    models: [("lantern", 1)],
+    light: (color: 0xffc070, reach: 5, flicker: 0.2),
+)

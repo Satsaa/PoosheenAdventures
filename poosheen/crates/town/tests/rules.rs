@@ -416,6 +416,9 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
         .iter()
         .map(|c| split(Strip::of(&c.placed).tiles()).collect())
         .collect();
+    let painted: BTreeMap<Bit, u16> = (towns.paint.iter())
+        .flat_map(|(p, mask, m)| split([(p.x, p.y, *mask)]).map(|b| (b, *m)))
+        .collect();
     for (c, span) in towns.crossings.iter().zip(&spans) {
         let name = content.things.name(Ref::new(c.placed.thing));
         let stands = content.things[Ref::new(c.placed.thing)].stands;
@@ -437,6 +440,17 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
         {
             s.say(format!(
                 "{name} at {:?} does not rest on ground at both ends",
+                c.from
+            ));
+        }
+        // The road comes to it with the whole width it has.
+        let grounds: BTreeSet<Option<u16>> = (Strip::of(&c.placed).ends().into_iter())
+            .flat_map(split)
+            .map(|b| painted.get(&b).copied())
+            .collect();
+        if c.over == Over::Water && !c.known && grounds.contains(&None) {
+            s.say(format!(
+                "{name} at {:?} is wider than the way that leads to it",
                 c.from
             ));
         }
@@ -475,6 +489,16 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
                 o.from, i.from
             ));
             break;
+        }
+    }
+    // Boats are not tied up to the railing of a bridge.
+    let near = |a: &Bit, b: &Bit| (a.0 - b.0).abs() <= 1 && (a.1 - b.1).abs() <= 1;
+    for dock in towns.towns.iter().flat_map(|t| &t.docks) {
+        let own = Strip::of(dock).tiles();
+        for (c, span) in towns.crossings.iter().zip(&spans) {
+            if c.over == Over::Water && span.iter().any(|a| own.iter().any(|b| near(a, b))) {
+                s.say(format!("a dock at {:?} touches a bridge", dock.at));
+            }
         }
     }
     // Everything one may not walk through, by tile.

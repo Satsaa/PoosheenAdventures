@@ -1,1 +1,1 @@
-(of: ["fire", "ember", "flame", "cinder", "burning", "burn"], words: ["fire", "magic"], light: (color: 0xff9040, reach: 2.2, height: 0.4, power: 0.7, flicker: 0.3))
+(of: ["fire", "ember", "flame", "cinder", "burning", "burn"], words: ["fire", "magic"], does: ["burn"], light: (color: 0xff9040, reach: 2.2, height: 0.4, power: 0.7, flicker: 0.3))

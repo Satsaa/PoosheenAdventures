@@ -4,5 +4,11 @@
     tags: ["container"],
     models: [("barrel", 1)],
     solid: true,
-    holds: true,
+    holds: (
+        takes: [("fruit", 4), ("harvest", 4), ("raw", 2), ("brew", 3), ("savoury", 3), ("food", 2), ("weapon", 0.3)],
+        worth: (Plain, Plain),
+        top: 0.72,
+        at: [("holy", 0.1), ("magic", 0.3), ("shore", 1.5), ("sky", 0.4)],
+        usual: (any: ["fruit", "harvest", "savoury", "brew"], chance: 0.7, many: (1, 3)),
+    ),
 )

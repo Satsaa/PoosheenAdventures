@@ -75,6 +75,14 @@ fn in_mask(p: vec2<i32>, color: i32) -> f32 {
     return dot(all, select(vec4<f32>(0.0), vec4<f32>(1.0), vec4<i32>(0, 1, 2, 3) == vec4<i32>(color % 4)));
 }
 
+// How far a pixel of a kind goes on behind what is seen, 0 for ever. For water there is something else: see `image_in`.
+fn far_behind(p: vec2<i32>, k: i32) -> f32 {
+    if (k & 32) == 0 && (k & 63) != SPAN {
+        return 0.0;
+    }
+    return textureLoad(behind_it, p, 0).x * 255.0;
+}
+
 // How much land stands between a pixel and a light, 0 to 1; things are in the mask. `way` leads there in space (east,
 // south, up) and is one pixel long on the picture's larger axis. A pixel is the near end of a stretch of what it
 // shows, along the line of sight, and the ray is stopped only where it passes through that stretch: what hangs free
@@ -116,7 +124,8 @@ fn blocked(p: vec2<i32>, z: i32, way: vec3<f32>, most: i32, own_rock: bool) -> f
         if over <= 1.0 || r.w >= 0.5 {
             continue;
         }
-        if (kind(at) & 32) != 0 {
+        let k = kind(at);
+        if (k & 32) != 0 {
             continue;
         }
         // Paler away from what throws it, if that is wished, and always gone where sight ends: a shadow cut off there
@@ -133,7 +142,7 @@ fn blocked(p: vec2<i32>, z: i32, way: vec3<f32>, most: i32, own_rock: bool) -> f
         if over <= 2.5 {
             continue;
         }
-        let deep = textureLoad(behind_it, at, 0).x * 255.0;
+        let deep = far_behind(at, k);
         if deep == 0.0 || over < deep + way.z {
             return max(much, left);
         }
@@ -186,6 +195,8 @@ fn stained(c: vec3<f32>, light: vec3<f32>, soak: f32, own: f32) -> vec3<f32> {
 // Whether something rises from the ground right behind this pixel, which leaves it less open to the sky. Land does so
 // from the sides too. A thing only right under its foot, or it would seem to throw a second shadow.
 fn nook(p: vec2<i32>, z: i32) -> bool {
+    // Boards and stones of a deck lie unevenly and climb with it: the next one is no wall.
+    let least = select(2, 4, sort_of(kind(p)) == SPAN);
     for (var i = 0; i < 3; i++) {
         let q = p + select(vec2<i32>(i * 6 - 6, -1), vec2<i32>(0, -3), i == 1);
         if !inside(q) {
@@ -196,7 +207,7 @@ fn nook(p: vec2<i32>, z: i32) -> bool {
             continue;
         }
         let up = height(q) - z;
-        if up >= 2 && up < select(12, 4, (k & 32) != 0) {
+        if up >= least && up < select(12, 4, (k & 32) != 0) {
             return true;
         }
     }
@@ -583,7 +594,9 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     var hour = min(dot(tint, GRAY) * 1.5, 1.0);
     hour += (1.0 - hour) * l.k.rim_night;
     var edge_light = l.rim.w * hour * (1.0 - (1.0 - l.k.rim_shadow) * dark);
-    var gleam = mirror(n, l.toward.xyz) * min(l.sun.w * 1.6, 1.0) * (1.0 - dark);
+    // The sun is mirrored by metal, glass and gems alone: what is merely smooth has no light patch from it.
+    let sunlit = mirror(n, l.toward.xyz) * min(l.sun.w * 1.6, 1.0) * (1.0 - dark);
+    var gleam = select(0.0, sunlit, thing && shine > 0.65);
     // Rock faces lean every way and carry the dark of their own cracks in their picture. A roof under snow is no
     // stair of nooks, nor is any slope: it rises by itself.
     let stair = (snowed && (what == 0 || what == SPAN) && !level_ground) || (what == 0 && straight.z < 0.985);
@@ -877,7 +890,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             color += hung.xyz * hung.w * shows;
             shines += hung.xyz * hung.w * shows * 0.35;
         }
-        if l.soil.x > 0.5 && l.sun.w > 1.0 && dark < 0.5 && (gleam > 0.90 || pool) && what >= DRY {
+        if l.soil.x > 0.5 && l.sun.w > 1.0 && dark < 0.5 && (max(gleam, sunlit) > 0.90 || pool) && what >= DRY {
             // Lightning runs along everything wet.
             color = mix(color, l.sun.xyz, 0.35 * l.soil.x);
         }

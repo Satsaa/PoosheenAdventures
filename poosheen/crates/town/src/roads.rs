@@ -1,7 +1,7 @@
 //! Which places are joined by roads, and where these run. A road is drawn to the ways that are there
 //! already, so journeys share their way for as long as it makes sense, and what many share becomes wide.
 
-use crate::ground::{Ground, Leap};
+use crate::ground::{Ground, Leap, Over};
 use crate::pen::toward;
 use crate::route::{Line, Prices, Search};
 use crate::{Goal, Settings, Site, par};
@@ -150,7 +150,7 @@ pub fn join(rng: &Rng, g: &mut Ground, settings: &Settings, sites: &[Site], goal
             wide,
             turn: 0.5,
             tier: 13.0,
-            bridge: (12.0, 1.6),
+            bridge: (12.0, 1.6, 4.0),
             longest: LONGEST,
             known: 0.3,
             most: f32::MAX,
@@ -397,18 +397,57 @@ pub fn widen(g: &Ground, line: &Line, wide: i32, out: &mut [i32]) {
     }
 }
 
+/// The leaps of a line as a way of these widths makes them. Where it cannot keep its width over one, the way comes
+/// down to that of the leap a few steps before it, so that it meets it in the middle and with its whole width.
+pub fn fitted(g: &Ground, line: &Line, wide: &mut [i32], longest: i32) -> Vec<(u32, Leap)> {
+    let leaps: Vec<_> = line
+        .leaps
+        .iter()
+        .map(|(i, l)| {
+            let k = *i as usize;
+            (*i, refit(g, l, wide[k].min(wide[k + 1]), longest))
+        })
+        .collect();
+    taper(&leaps, wide);
+    leaps
+}
+
+/// Brings a way down to the width of its leaps at both ends of them.
+pub fn taper(leaps: &[(u32, Leap)], wide: &mut [i32]) {
+    const NEAR: usize = 3;
+    for (i, l) in leaps {
+        let k = *i as usize;
+        let to = (k + 2 + NEAR).min(wide.len());
+        wide[k.saturating_sub(NEAR)..to]
+            .iter_mut()
+            .for_each(|w| *w = l.wide.min(*w));
+    }
+}
+
 /// A leap as a way of another width makes it, from the same line.
-pub fn refit(g: &Ground, leap: &Leap, wide: i32, longest: i32) -> Leap {
+fn refit(g: &Ground, leap: &Leap, wide: i32, longest: i32) -> Leap {
     let d = toward(leap.from, leap.to);
-    let mut p = leap.from;
-    for _ in 0..3 {
-        if g.fits(p, wide) != Some(leap.levels.0) {
-            break;
+    let on = |by: i32| {
+        let (dx, dy) = d.delta();
+        Point::new(leap.from.x + dx * by, leap.from.y + dy * by)
+    };
+    if wide < leap.wide {
+        for p in (0..3).map(on) {
+            if g.fits(p, wide) != Some(leap.levels.0) {
+                break;
+            }
+            if let Some(l) = g.over(p, d, wide, leap.levels.0, longest) {
+                return l;
+            }
         }
-        if let Some(l) = g.over(p, d, wide, leap.levels.0, longest) {
-            return l;
+    } else if wide > leap.wide && leap.over == Over::Water && leap.known.is_none() {
+        // A wide pen reaches further ahead, so it may have to begin before the line does.
+        let same = |l: &Leap| l.known.is_none() && l.strip.long <= leap.strip.long + 1;
+        for p in [0, -1, 1].map(on) {
+            if let Some(l) = g.over(p, d, wide, leap.levels.0, longest).filter(same) {
+                return l;
+            }
         }
-        p = p.step(d);
     }
     *leap
 }

@@ -1,0 +1,2 @@
+// What it does is a matter of the magic in it: see `does` in `traits`.
+(of: ["wand", "rod", "staff", "scepter"], reach: 6, speed: 1.5, strength: 4, does: [], uses: Magic(1))

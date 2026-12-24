@@ -1,1 +1,1 @@
-(name: "Knoblin club", about: "A branch with ideas.", tags: ["weapon", "spoils"], item: ())
+(name: "Knoblin club", about: "A branch with ideas.", tags: ["weapon", "spoils"], item: (uses: Breaks(30)))

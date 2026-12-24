@@ -1,6 +1,6 @@
 (
     name: "Hot vent",
-    about: "Scalding air. Only who keeps cool walks through.",
+    about: "Scalding air. Only who keeps cool walks through, or who cools it.",
     tags: ["fire"],
     models: [("hot-vent", 1)],
     gate: (needs: Can("cooling")),

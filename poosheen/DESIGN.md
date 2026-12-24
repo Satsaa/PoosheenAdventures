@@ -143,6 +143,12 @@ where a stack begins and ends is there a foot and a lip. The sun leaves rock by 
 it is behind an edge counts, not only whether, and least where the rock hardly looks toward it. All else throws and takes
 crisp shadows.
 
+Water shows what stands at it and over it, not what the picture happens to hold (`view::mirror`). Each thing, wall,
+house and bridge there is laid into the water once more, as far below it as it is above. What reaches far back from
+its foot, and every bridge, is baked a second time as the water sees it, from below (`Baker::mirrored`); all else is
+its own picture upside down. That follows from the picture's own heights, and `underside` in a model says otherwise.
+Foam lies where those heights cross the water. Only sway, waves and rings of rain are left to `water.wgsl`.
+
 The map is drawn from the area's data in a light of its own (mood `map`): roads, rivers and coasts are never
 lost between two pixels, woods and peaks are small signs. Towns are named first, then countries in large
 letters, then what is near.
@@ -167,9 +173,38 @@ An item without a model gets some while content is read (`content::craft`), name
 - `fine` and `age`, 0 to 1, are dials of every item: trim, shine, rust. The looks of one item are dealt, so they differ.
 - So `(name: "Rusty dagger", item: ())` is enough. `item: (make: (...))` says more: words, craft, stuffs, pieces, looks.
 
-What matters to the story keeps a model drawn by hand. Items lie still; light catches on them now and then. A thing
-that `shows` items (shop stand, rack, table) has bones they lie on. See all with
+What matters to the story keeps a model drawn by hand. Items as wares lie still; light catches on them now and then. A
+thing that `shows` items (shop stand, rack, table) has bones they lie on. See all with
 `cargo run -p pa_art --example item-sheet`, or some with `--only weapon`.
+
+Nothing worth taking lies on bare ground. A thing that `holds` items has them in it (chest, pot, urn, sack) or, `shown`,
+on it (pedestal, offering stone, stump). Its file says which tags and what `worth` it is for, `at` which places it is
+likely and where alone it is found (`only`), what is `usual` in one that merely stands about, and whether it `locks`.
+Whoever puts an item into the world asks `Content::holder`, so a new holder or item is one file. Great items get stands in
+the middle of a place. A holder's model may have a bone `inside`, where the first of its items peeps out, and a state `set`
+for how it is opened. Items on a stand, and those that came out of something, float by whole pixels: `view/scene/held.rs`.
+
+### Weapons and magic
+
+Nothing swings or shoots yet. What a weapon does, how far, how fast, how hard and at what cost is all on its `Item`, so
+that play only has to read it. A file says little of it: an [`arms`](content/arms) entry is a sort of weapon, found by
+the item's name as crafts are, and fills in what the file leaves open. `traits` add what their element does.
+
+- A weapon: `things/rusty-dagger.ron` with `(name: "Rusty dagger", tags: ["weapon"], item: ())`. The tag puts it on racks
+  and stands. `uses: Breaks(30)` makes it break.
+- A wand: `(name: "Ice wand", tags: ["treasure"], item: ())`. Wands, rods and staffs cost magic, one each time unless
+  `uses: Magic(3)` says more, and ice cools.
+- An arrow: `(name: "Ice arrows", tags: ["treasure"], item: (uses: Magic(1)))`. It works `with` any bow. Plain ones are
+  `Refills`; a bow `Spends` them. For a new element a piece for the slot `arrowhead` makes its look.
+- A new sort: `arms/whip.ron` with the words that name one and its numbers. A new element: `does` in its trait.
+- `refills` on any thing gives magic back: shrines, glow bells, star lilies, a jar.
+
+`grants` and `does` are not the same. What an item `grants` is learned for good: plans count on it, gates ask for it. So
+it may not break or be used up, and may cost no more magic than comes back by itself (`WELLS_UP`); content that says
+otherwise does not load. What it only `does` works on foes, plants, lamps and parts of puzzles, but opens no gate: else
+a knife that breaks could let somebody in where they cannot get out. Play has one thing to see to: a part of a puzzle
+heeds it only from who has what the puzzle was made for. What goes `with` something, as arrows do, teaches nothing.
+What `grants` carries no tag by which things are sold or given away.
 
 ## Terrain
 
@@ -459,7 +494,9 @@ scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is 
 - **A way to build** is a file in `shells`. Roofs have a line (`lines`: `Straight`, `Broken`, `Hat`, `Round`), may `sag`, have
   `dormers` and `patches`; walls have `climbers`. What lies on a roof is the `cover` of its material: tiles, shakes, bundles.
   Each piece and each cap is a solid model that the baker of `art` draws for the slope it lies on (`tiles/shell/piece.rs`),
-  laid one by one at whole pixels, so all are alike and clean (`cover.rs`). Slopes seen from the side get larger ones. A shell with `plans` of its own gets those footprints whatever it is for.
+  laid one by one at whole pixels, so all are alike and clean (`cover.rs`). All pieces of a roof
+  have one true size and its courses are counted once, so each side has as many whichever way it looks; at the back, where
+  pieces have no room, each course is a fine line. A shell with `plans` of its own gets those footprints whatever it is for.
 - **Who lives in a home** is a file in `households`: what they have, by what a room serves, and how much of it lies about
   (`mess`). It is drawn by the use of the house, its town and the country.
 - **A set piece** is a file in `setpieces`: a drawing of things that belong together, for rooms that serve certain words. It is

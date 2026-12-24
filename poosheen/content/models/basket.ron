@@ -1,0 +1,25 @@
+// A basket with a handle, and a cloth hanging out over its rim.
+(
+    front: 0.42,
+    kinds: 5,
+    dials: [("r", (0.24, 0.3))],
+    lets: [("side", "if(lot(0, 1) < 0.5, -1, 1)"), ("handle", "lot(0, 2) < 0.6")],
+    skins: [
+        (ramp: "straw", grain: Some(Weave(0.06))),
+        (ramp: "soot"),
+        (ramp: "crimson", grain: Some(Weave(0.05))),
+        (ramp: "wood-dark"),
+    ],
+    dyes: [(0, ["straw", "wood", "rope"]), (2, ["crimson", "petal-blue", "cloth", "mint"])],
+    // Where what is in it can be seen.
+    bones: [(name: "inside", at: (0, 0, 0.14))],
+    parts: [
+        (skin: 0, shape: Cone(base: "r * 0.8", tip: "r", height: 0.26), at: (0, 0, 0.01)),
+        (skin: 1, shape: Drum(r: "r * 0.84", half: 0.1, round: 0), at: (0, 0, 0.25), join: Cut),
+        (skin: 0, shape: Ring(r: "r", tube: 0.034), at: (0, 0, 0.27)),
+        (skin: 2, shape: Box((0.1, 0.02, 0.07), 0.01), at: ("side * r * 0.35", "r * 0.97", 0.22), turn: (0, "side * 6", 0)),
+        (skin: 2, shape: Box((0.1, 0.05, 0.015), 0.005), at: ("side * r * 0.35", "r * 0.86", 0.3)),
+        (skin: 3, when: "handle", times: 6, shape: Limb(to: ("r * (cos(i * 30) - cos((i - 1) * 30))", 0, "0.34 * (sin(i * 30) - sin((i - 1) * 30))"), from_r: 0.022, to_r: 0.022), at: ("r * cos((i - 1) * 30)", -0.04, "0.27 + 0.34 * sin((i - 1) * 30)")),
+    ],
+    views: 1,
+)

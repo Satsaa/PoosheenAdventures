@@ -1,0 +1,15 @@
+(
+    name: "Offering stone",
+    about: "Worn into a dip by everything that was ever laid on it.",
+    tags: ["pedestal", "stone"],
+    models: [("offering-stone", 1)],
+    solid: true,
+    light: (color: 0xffb050, reach: 2.4, height: 0.7, power: 0.8, flicker: 0.25),
+    holds: (
+        worth: (Plain, Fine),
+        shown: true,
+        top: 0.36,
+        weight: 0.8,
+        at: [("old-stones", 3), ("stone-circle", 3), ("holy", 2), ("shrine", 3), ("magic", 2), ("rocky", 1.5), ("sky", 1.5), ("wooden", 0.2), ("dungeon", 0.5)],
+    ),
+)

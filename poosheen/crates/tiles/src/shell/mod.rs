@@ -277,6 +277,9 @@ impl Frame {
     }
 }
 
+/// Pixels the roof of a tower rises for each pixel inward. Towers are narrow, so theirs are steep.
+const TOWER: f32 = 1.3;
+
 /// A building with everything about it decided, in pixels.
 struct House<'a> {
     b: &'a Building,
@@ -306,6 +309,8 @@ struct House<'a> {
     caps: [f32; 2],
     /// What those two are covered with.
     covers: [content::Cover; 2],
+    /// How large the pieces of that are.
+    sizes: [cover::Size; 2],
     /// What grows on its roofs in patches: the material, the share of the roof, and a number of its own.
     moss: Vec<(u16, f32, u32)>,
     /// For a ruin, what is left of its roofs.
@@ -346,6 +351,7 @@ impl<'a> House<'a> {
         let px = stock.px as f32;
         let tall = Self::height(shell, b, px);
         let over = (shell.roof.overhang * px).round();
+        let bare = cover::cover_of(stock.material(0));
         let mut house = Self {
             b,
             shell,
@@ -367,12 +373,14 @@ impl<'a> House<'a> {
             line: Self::line(shell, b),
             sag: shell.roof.sag * 1.4 * unit(hash(b.seed as i32, 11, 0x40b5e), 0),
             caps: [0.0; 2],
-            covers: [cover::cover_of(stock.material(0)); 2],
+            covers: [bare; 2],
+            sizes: [cover::Size::of(&bare, px, 0.0); 2],
             moss: Vec::new(),
             left: None,
         };
         house.covers =
             [house.choice.roof, house.choice.tower()].map(|m| cover::cover_of(stock.material(m)));
+        house.sizes = house.sized();
         house.caps = house.covers.map(|c| cover::cap_half(&c, px));
         house.moss = house.mosses(stock);
         house.chimney = house.place_chimney();
@@ -480,9 +488,8 @@ impl<'a> House<'a> {
 
     /// How high a roof has risen so far inward from its walls, had it never sunk.
     fn risen(&self, k: &Block, d: f32) -> f32 {
-        // Towers are narrow, so theirs are steep.
         if k.tower {
-            return d * 1.3;
+            return d * TOWER;
         }
         self.line.at(d / k.reach).0 * k.reach * self.shell.roof.pitch
     }
@@ -499,7 +506,7 @@ impl<'a> House<'a> {
     /// Pixels a roof rises for each pixel inward at a point.
     fn steep(&self, k: &Block, x: f32, y: f32) -> f32 {
         if k.tower {
-            return 1.3;
+            return TOWER;
         }
         let d = k.slope(x, y).1;
         self.line.at(d / k.reach).1 * self.shell.roof.pitch

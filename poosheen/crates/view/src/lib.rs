@@ -25,6 +25,7 @@ mod kiln;
 pub mod knobs;
 mod looks;
 mod maker;
+mod mirror;
 pub mod mood;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod offscreen;

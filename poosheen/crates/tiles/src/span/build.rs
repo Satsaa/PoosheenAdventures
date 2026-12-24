@@ -4,7 +4,7 @@ use super::{height, right};
 use crate::bake::{Stock, heading};
 use crate::key::{Layer, SpanPart};
 use crate::noise::{hash, noise, unit};
-use crate::span::solid::{BODY, HEAP, Place, Shape, Solid};
+use crate::span::solid::{Arch, BODY, Cut, HEAP, Place, Shape, Solid};
 use content::{Build, Rail, Span, Support};
 use core::ops::RangeInclusive;
 use core_::Dir8;
@@ -22,7 +22,11 @@ fn repeat(span: &Span) -> i32 {
 pub fn likeness(span: &Span, long: i32, part: i32) -> (i32, i32) {
     let q = repeat(span);
     let short = 2 * END + 2 * q + (long - 2 * END).rem_euclid(q);
-    if span.sag.0 > 0.0 || matches!(span.support, Some(Support::Arches { .. })) || long <= short {
+    if span.sag.0 > 0.0
+        || span.bow.0 > 0.0
+        || matches!(span.support, Some(Support::Arches { .. }))
+        || long <= short
+    {
         (long, part)
     } else if part < END {
         (short, part)
@@ -31,6 +35,13 @@ pub fn likeness(span: &Span, long: i32, part: i32) -> (i32, i32) {
     } else {
         (short, END + (part - END) % q)
     }
+}
+
+/// A part of a bridge that one arch carries.
+struct Bay {
+    wide: f32,
+    foot: f32,
+    arch: Arch,
 }
 
 pub struct Builder<'a> {
@@ -79,11 +90,17 @@ impl<'a> Builder<'a> {
             from: self.part as f32 * self.step,
             long: self.long,
             open: self.span.open,
+            under: None,
         }
     }
 
     fn top(&self, a: f32) -> f32 {
         (height(self.span, self.long / self.p, a / self.p) * self.p).round()
+    }
+
+    /// The same to a fraction of a pixel.
+    fn raw(&self, a: f32) -> f32 {
+        height(self.span, self.long / self.p, a / self.p) * self.p
     }
 
     fn dice(&self, part: i32, n: i32) -> u32 {
@@ -127,6 +144,7 @@ impl<'a> Builder<'a> {
             shade,
             owner: part,
             arch: None,
+            cut: None,
         };
         match deck.build {
             Build::Boards { per_tile, gap } => {
@@ -211,6 +229,11 @@ impl<'a> Builder<'a> {
                     ));
                 }
             }
+            Build::Setts { row, stone } => {
+                self.body(part, material, thick, out);
+                self.setts(part, material, [row, stone], out);
+                self.cutwater(part, material, thick, out);
+            }
             _ => self.body(part, material, thick, out),
         }
         if let Some(bed) = self.span.ends.and_then(|e| e.bed) {
@@ -252,6 +275,7 @@ impl<'a> Builder<'a> {
                         shade: 0.0,
                         owner: part,
                         arch: None,
+                        cut: None,
                     });
                 }
             };
@@ -299,23 +323,16 @@ impl<'a> Builder<'a> {
         };
         for i in from..to {
             let a = start + i as f32 * slim;
-            let top = self.top(a + 0.5);
+            // Below stones it is what they lie in.
+            let bare = matches!(self.span.deck.build, Build::Solid);
+            let top = self.top(a + 0.5) - if bare { 0.0 } else { 2.0 };
             let (mut low, mut arch) = (top - thick - edge(a, 5) * 1.2, None);
-            if let Some(Support::Arches { every, down }) = self.span.support {
-                let bays = (self.long / self.p / f32::from(every)).round().max(1.0);
-                let bay = self.long / bays;
-                let x = ((a + 0.5) / bay).fract() * 2.0 - 1.0;
-                let foot = -down * self.p;
-                // Piers take a part of each bay, the arch the rest.
-                let half = 1.0 - (0.26 * self.p / bay).min(0.5);
-                if x.abs() < half {
-                    let k = x / half;
-                    let crown = self.top((((a + 0.5) / bay).floor() + 0.5) * bay) - thick;
-                    let spring = foot + (crown - foot) * 0.3;
-                    low = (spring + (crown - spring) * (1.0 - k * k).max(0.0).sqrt()).round();
-                    arch = Some(low);
-                } else {
-                    low = foot;
+            if let Some(b) = self.bay(a + 0.5, thick) {
+                let x = a + 0.5 - b.arch.mid;
+                low = b.foot;
+                if x.abs() < b.arch.half {
+                    low = b.arch.under(x).round();
+                    arch = Some(b.arch);
                 }
             }
             // The ends widen where they grow out of the bank, and run out on it in a ragged round.
@@ -331,7 +348,11 @@ impl<'a> Builder<'a> {
             } else {
                 0.0
             };
-            let c = [edge(a, 1) - flare, self.wide - edge(a, 2) + flare];
+            let out_by = self.beside();
+            let c = [
+                edge(a, 1) - flare - out_by,
+                self.wide - edge(a, 2) + flare + out_by,
+            ];
             if c[1] - c[0] < 2.0 {
                 continue;
             }
@@ -346,6 +367,280 @@ impl<'a> Builder<'a> {
                 shade: 0.0,
                 owner: part,
                 arch,
+                cut: None,
+            });
+        }
+    }
+
+    /// How far a low wall of stones, and what carries it, stands outside the way.
+    fn beside(&self) -> f32 {
+        match &self.span.rails {
+            Some(r) if r.build == Rail::Parapet => (r.thick * self.p).round().max(3.0),
+            _ => 0.0,
+        }
+    }
+
+    /// The arch over a place along the span, with half of the piers at its sides.
+    fn bay(&self, a: f32, thick: f32) -> Option<Bay> {
+        let Some(Support::Arches { every, down }) = self.span.support else {
+            return None;
+        };
+        let bays = (self.long / self.p / f32::from(every)).round().max(1.0);
+        let wide = self.long / bays;
+        let mid = ((a / wide).floor().clamp(0.0, bays - 1.0) + 0.5) * wide;
+        let foot = (-down * self.p).round();
+        // Piers take a part of each bay, the arch the rest.
+        let half = wide / 2.0 * (1.0 - (0.26 * self.p / wide).min(0.5));
+        let crown = self.top(mid) - thick;
+        let spring = foot + (crown - foot) * 0.3;
+        Some(Bay {
+            wide,
+            foot,
+            arch: Arch {
+                mid,
+                half,
+                spring,
+                high: crown - spring,
+            },
+        })
+    }
+
+    /// Where a whole length is cut into stones of about a size, none of two rows above each other.
+    fn joints(&self, from: f32, to: f32, size: f32, id: u32, stagger: bool) -> Vec<f32> {
+        let n = ((to - from) / size).round().max(1.0) as i32;
+        let each = (to - from) / n as f32;
+        let mut at = vec![from];
+        let last = if stagger { n + 1 } else { n };
+        for i in 1..last {
+            let half = if stagger { 0.5 } else { 0.0 };
+            let slip = (unit(hash(i, 5, id), 1) - 0.5) * 0.3;
+            at.push((from + (i as f32 - half + slip) * each).round());
+        }
+        at.push(to);
+        at
+    }
+
+    /// The paving: each stone lies level at the height of its row.
+    fn setts(&self, part: i32, material: u16, [row, stone]: [f32; 2], out: &mut Vec<Solid>) {
+        let n = (self.step / (row * self.p)).round().max(1.0) as i32;
+        let start = part as f32 * self.step;
+        let at = |i: i32| start + (i as f32 * self.step / n as f32).round();
+        let mut lay = |a: [f32; 2], c: [f32; 2], z: [f32; 2], slope: f32, id: u32| {
+            out.push(Solid {
+                shape: Shape::Block { a, c, z },
+                material,
+                group: BODY,
+                shade: 0.0,
+                owner: part,
+                arch: None,
+                cut: Some(Cut {
+                    id,
+                    slope,
+                    bright: 0.0,
+                }),
+            });
+        };
+        for i in 0..n {
+            let end = if i + 1 == n {
+                start + self.step
+            } else {
+                at(i + 1)
+            };
+            let a = [at(i), end];
+            let z = self.top((a[0] + a[1]) / 2.0);
+            let slope = (self.raw(a[1]) - self.raw(a[0])) / (a[1] - a[0]);
+            let row = part * n + i;
+            let id = hash(row, 0x5e7, 0);
+            let c = self.joints(0.0, self.wide, stone * self.p, id, row % 2 == 1);
+            for (k, c) in c.windows(2).enumerate() {
+                let id = hash(row, k as i32, 0x5e77);
+                lay(a, [c[0], c[1]], [z - 5.0, z], slope, id);
+            }
+        }
+        // The last row at each bank reaches among the stones or the soil of the way, each stone as far as it is long.
+        let mut land = |at: f32, way: f32| {
+            let id = hash(way as i32, 0x1a9d, 0);
+            let c = self.joints(0.0, self.wide, stone * self.p, id, way > 0.0);
+            for (k, c) in c.windows(2).enumerate() {
+                let id = hash(way as i32, k as i32, 0x1a9d);
+                let far = at + way * (row * self.p * (0.45 + 0.75 * unit(id, 1))).round();
+                let a = [at.min(far), at.max(far)];
+                lay(a, [c[0], c[1]], [0.0, 1.0], 0.0, id);
+            }
+        };
+        if part == 0 {
+            land(0.0, -1.0);
+        }
+        if part + 1 == self.parts && !self.span.open {
+            land(self.long, 1.0);
+        }
+    }
+
+    /// Before each pier a wedge that parts the water, on both sides.
+    fn cutwater(&self, part: i32, material: u16, thick: f32, out: &mut Vec<Solid>) {
+        let start = part as f32 * self.step;
+        let columns = self.step.ceil();
+        let slim = self.step / columns;
+        for i in 0..columns as i32 {
+            let a = start + i as f32 * slim;
+            let Some(b) = self.bay(a + 0.5, thick) else {
+                return;
+            };
+            // To the middle of the nearest pier. The banks need none.
+            let pier = ((a + 0.5) / b.wide).round();
+            if pier < 0.5 || pier * b.wide > self.long - 1.0 {
+                continue;
+            }
+            let half = (b.wide / 2.0 - b.arch.half + 1.0).round();
+            let out_by = half - (a + 0.5 - pier * b.wide).abs();
+            if out_by < 0.5 {
+                continue;
+            }
+            let side = self.beside();
+            // It ends well below the wall, with a slanted cap.
+            let top = (b.arch.spring + b.arch.high * 0.55 + out_by * 0.5).round();
+            for c in [
+                [-side - out_by.round(), -side + 1.0],
+                [self.wide + side - 1.0, self.wide + side + out_by.round()],
+            ] {
+                out.push(Solid {
+                    shape: Shape::Block {
+                        a: [a, a + slim],
+                        c,
+                        z: [b.foot, top],
+                    },
+                    material,
+                    group: BODY,
+                    shade: 0.0,
+                    owner: part,
+                    arch: None,
+                    cut: None,
+                });
+            }
+        }
+    }
+
+    /// A low wall of single stones with broader ones on top, each level at the height of its middle.
+    fn parapet(
+        &self,
+        part: i32,
+        near: bool,
+        tall: f32,
+        material: u16,
+        stone: f32,
+        out: &mut Vec<Solid>,
+    ) {
+        let thick = self.beside();
+        let c0 = if near { self.wide } else { -thick };
+        let cap = (tall * 0.45).round().max(2.0);
+        let side = u32::from(near);
+        for upper in [false, true] {
+            let id = hash(i32::from(near), i32::from(upper), 0x9a7a);
+            let at = self.joints(0.0, self.long, stone * self.p, id, upper);
+            for (k, a) in at.windows(2).enumerate() {
+                let owner = ((a[0] / self.step) as i32).clamp(0, self.parts - 1);
+                if owner != part {
+                    continue;
+                }
+                let mid = (a[0] + a[1]) / 2.0;
+                let z = self.top(mid);
+                let slope = (self.raw(a[1]) - self.raw(a[0])) / (a[1] - a[0]).max(1.0);
+                let (c, z) = if upper {
+                    ([c0, c0 + thick], [z + tall - cap, z + tall])
+                } else {
+                    // Into what is below and above it, which lies at heights of its own, or light would fall through.
+                    (
+                        [c0 + 1.0, c0 + thick - 1.0],
+                        [z - 6.0, z + tall - cap + 2.0],
+                    )
+                };
+                out.push(Solid {
+                    shape: Shape::Block {
+                        a: [a[0], a[1]],
+                        c,
+                        z,
+                    },
+                    material,
+                    group: (1 + u32::from(upper)) * 2 + side + 100,
+                    shade: 0.0,
+                    owner: part,
+                    arch: None,
+                    cut: Some(Cut {
+                        id: hash(k as i32, 0x77, id),
+                        slope,
+                        bright: if upper { 1.0 } else { 0.0 },
+                    }),
+                });
+            }
+        }
+    }
+
+    /// A pillar of cut stones the wall runs into: a broad foot, a shaft of two courses, a cap and a knob.
+    fn pillar(
+        &self,
+        part: i32,
+        near: bool,
+        size: f32,
+        tall: f32,
+        material: u16,
+        last: bool,
+        out: &mut Vec<Solid>,
+    ) {
+        let thick = self.beside();
+        let c = if near {
+            self.wide + thick / 2.0
+        } else {
+            -thick / 2.0
+        };
+        // It stands on the bridge, never on the bank or what flows there.
+        let a = if last {
+            self.long - size / 2.0
+        } else {
+            size / 2.0
+        };
+        let ground = self.top(a);
+        let foot = (tall * 0.2).round().max(2.0);
+        let cap = (tall * 0.16).round().max(2.0);
+        let shaft = tall - foot - cap;
+        let half = (size / 2.0).round();
+        let (a, c) = (a.round(), c.round());
+        let group = 1000 + u32::from(near) * 2 + u32::from(last);
+        let low = if self.span.support.is_some() {
+            6.0
+        } else {
+            0.0
+        };
+        for (k, half, z, bright) in [
+            (0, half, [-low, foot], 0.0),
+            (1, half - 1.0, [foot, foot + (shaft / 2.0).round()], 0.0),
+            (
+                2,
+                half - 1.0,
+                [foot + (shaft / 2.0).round(), tall - cap],
+                0.0,
+            ),
+            (3, half, [tall - cap, tall], 1.0),
+            (4, half - 2.0, [tall, tall + 1.0], 1.0),
+        ] {
+            if half < 1.0 {
+                continue;
+            }
+            out.push(Solid {
+                shape: Shape::Block {
+                    a: [a - half, a + half],
+                    c: [c - half, c + half],
+                    z: z.map(|z| z + ground),
+                },
+                material,
+                group,
+                shade: 0.0,
+                owner: part,
+                arch: None,
+                cut: Some(Cut {
+                    id: hash(k, group as i32, 0x9111),
+                    slope: 0.0,
+                    bright,
+                }),
             });
         }
     }
@@ -383,6 +678,7 @@ impl<'a> Builder<'a> {
                     shade: -1.0,
                     owner: part,
                     arch: None,
+                    cut: None,
                 });
             }
         }
@@ -405,9 +701,14 @@ impl<'a> Builder<'a> {
             return;
         };
         let material = self.material(rails.material);
+        if rails.build == Rail::Parapet {
+            let tall = (rails.height * self.p).round();
+            self.parapet(part, near, tall, material, rails.stone, out);
+            return;
+        }
         let thick = (rails.thick * self.p).round().max(2.0);
         // The rail before the deck is low and open, and stands at its very edge, so the deck stays in sight.
-        let front = self.layer == Layer::Front && rails.build != Rail::Parapet;
+        let front = self.layer == Layer::Front;
         let c0 = match (near, front) {
             (true, true) => self.wide - 1.0,
             (true, false) => self.wide - thick,
@@ -427,6 +728,7 @@ impl<'a> Builder<'a> {
             shade,
             owner: part,
             arch: None,
+            cut: None,
         };
         if n > 0 {
             let half = if front {
@@ -495,9 +797,7 @@ impl<'a> Builder<'a> {
                         ));
                     }
                 }
-                Rail::Parapet => {
-                    out.push(block(a, [c0, c0 + thick], [z - 1.0, z + tall], 1, 0.0));
-                }
+                Rail::Parapet => {}
             }
         }
     }
@@ -508,6 +808,17 @@ impl<'a> Builder<'a> {
             return;
         }
         let size = (ends.size * self.p).round().max(3.0);
+        if self.beside() > 0.0 {
+            let tall = (ends.height * self.p).round();
+            let material = self.material(ends.material);
+            if part == 0 {
+                self.pillar(part, near, size, tall, material, false, out);
+            }
+            if part + 1 == self.parts && !self.span.open {
+                self.pillar(part, near, size, tall, material, true, out);
+            }
+            return;
+        }
         let c = if near { self.wide } else { 0.0 };
         // Blocks stand a little outside the rail, on the bank.
         let c = [c - size / 2.0, c + size / 2.0].map(f32::round);
@@ -524,6 +835,7 @@ impl<'a> Builder<'a> {
                 shade: 1.0,
                 owner: part,
                 arch: None,
+                cut: None,
             });
         };
         let sill = (self.p * 0.16).round();

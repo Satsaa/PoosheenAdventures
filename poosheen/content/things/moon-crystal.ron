@@ -5,5 +5,5 @@
     models: [("moon-crystal", 1)],
     solid: true,
     lit: (color: 0xa8c8ff, reach: 4, height: 0.8, power: 0.8),
-    mechanism: (on: [Lit], does: [Signal], holds: While),
+    mechanism: (on: [Lit, Can("shine")], does: [Signal], holds: While),
 )

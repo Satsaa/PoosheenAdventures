@@ -420,3 +420,54 @@ fn pixels_know_how_deep_they_are() {
     let most = b.texels.iter().map(|t| t.deep).max();
     assert!(most > Some(8), "the stone is only {most:?} deep");
 }
+
+/// Rows from the pivot of all that is seen in a column, and how high each is.
+fn column(b: &Bitmap, x: i32) -> Vec<(i32, i32)> {
+    let seen = |y| b.get(x + b.pivot.x, y).filter(|t| t.cover != Cover::None);
+    (0..i32::from(b.h))
+        .filter_map(|y| Some((y - b.pivot.y, i32::from(seen(y)?.height))))
+        .collect()
+}
+
+#[test]
+fn from_below_one_sees_no_top() {
+    for name in ["crate", "table", "boat", "barrel"] {
+        let Some(m) = CONTENT.models.find(name) else {
+            continue;
+        };
+        let m = &CONTENT.models[m];
+        let above = Baker::new(m, 32).bake("idle", 0, Dir8::S);
+        let below = Baker::mirrored(m, 32).bake("idle", 0, Dir8::S);
+        let wide = |b: &Bitmap| {
+            let all = -64..64;
+            let seen: Vec<i32> = all.filter(|x| !column(b, *x).is_empty()).collect();
+            (seen[0], seen[seen.len() - 1])
+        };
+        let (a, b) = (wide(&above), wide(&below));
+        assert!(
+            (a.0 - b.0).abs() <= 1 && (a.1 - b.1).abs() <= 1,
+            "{name} is {a:?} wide, in water {b:?}"
+        );
+        let ups = below.texels.iter().filter(|t| t.cover == Cover::Full);
+        let (all, up) = ups.fold((0, 0), |n, t| {
+            (n.0 + 1, n.1 + usize::from(t.normal[2] > 200))
+        });
+        assert!(up * 20 <= all, "{name}: {up} of {all} pixels look up");
+    }
+}
+
+#[test]
+fn an_image_is_as_far_below_the_water_as_the_thing_is_above() {
+    // A board that stands on the ground in row 3, with something level on its top.
+    let mut b = Bitmap::new(1, 6, core_::Point::new(0, 3));
+    for (y, height) in [(0, 2), (1, 2), (2, 1), (3, 0)] {
+        let t = b.get_mut(0, y).expect("a pixel");
+        t.cover = Cover::Full;
+        t.height = height;
+        t.tone = y as u8;
+    }
+    // What is no higher than the water is not in it. Of two in one row the lower is seen.
+    assert_eq!(column(&b.mirrored(), 0), [(1, 1), (2, 2)]);
+    let all: Vec<u8> = b.mirrored().texels.iter().map(|t| t.tone).collect();
+    assert_eq!(all, [2, 1]);
+}

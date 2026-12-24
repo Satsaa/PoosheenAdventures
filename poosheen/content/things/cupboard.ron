@@ -4,4 +4,10 @@
     tags: ["furniture", "kitchen"],
     models: [("cupboard", 1)],
     solid: true,
+    // Nobody who hides something hides it there, but it is not empty.
+    holds: (
+        top: 1.13,
+        weight: 0,
+        usual: (any: ["savoury", "sweet", "spice", "brew"], chance: 0.85, many: (1, 3)),
+    ),
 )
