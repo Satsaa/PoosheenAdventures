@@ -151,6 +151,28 @@ What matters to the story keeps a model drawn by hand. Items lie still; light ca
 that `shows` items (shop stand, rack, table) has bones they lie on. See all with
 `cargo run -p pa_art --example item-sheet`, or some with `--only weapon`.
 
+### Weapons and magic
+
+Nothing swings or shoots yet. What a weapon does, how far, how fast, how hard and at what cost is all on its `Item`, so
+that play only has to read it. A file says little of it: an [`arms`](content/arms) entry is a sort of weapon, found by
+the item's name as crafts are, and fills in what the file leaves open. `traits` add what their element does.
+
+- A weapon: `things/rusty-dagger.ron` with `(name: "Rusty dagger", tags: ["weapon"], item: ())`. The tag puts it on racks
+  and stands. `uses: Breaks(30)` makes it break.
+- A wand: `(name: "Ice wand", tags: ["treasure"], item: ())`. Wands, rods and staffs cost magic, one each time unless
+  `uses: Magic(3)` says more, and ice cools.
+- An arrow: `(name: "Ice arrows", item: (with: "hunters-bow", uses: Magic(1)))`. Plain ones are `Refills`; a bow
+  `Spends` them. For a new element a piece for the slot `arrowhead` makes its look.
+- A new sort: `arms/whip.ron` with the words that name one and its numbers. A new element: `does` in its trait.
+- `refills` on any thing gives magic back: shrines, glow bells, star lilies, a jar.
+
+`grants` and `does` are not the same. What an item `grants` is learned for good: plans count on it, gates ask for it. So
+it may not break or be used up, and may cost no more magic than comes back by itself (`WELLS_UP`); content that says
+otherwise does not load. What it only `does` works on foes, plants, lamps and parts of puzzles, but opens no gate: else
+a knife that breaks could let somebody in where they cannot get out. Play has one thing to see to: a part of a puzzle
+heeds it only from who has what the puzzle was made for. What goes `with` something teaches nothing before that is had.
+What `grants` carries no tag by which things are sold or given away.
+
 ## Terrain
 
 - Order: rough height, then climate laid over that land, then relief, water and rivers, then regions and

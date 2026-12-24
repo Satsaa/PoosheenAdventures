@@ -190,7 +190,8 @@ impl<'c> Draft<'c> {
             return !t.solid;
         }
         t.mechanism.as_ref().is_none_or(|m| {
-            m.on.iter().all(|t| *t == Trigger::Lit)
+            // What light sets stays an answer to it, though somebody may have light of their own to shoot.
+            (m.on.is_empty() || m.on.contains(&Trigger::Lit))
                 && m.does.iter().all(|e| {
                     matches!(
                         e,

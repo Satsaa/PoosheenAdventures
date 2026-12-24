@@ -5,5 +5,5 @@
     models: [("sun-crystal", 1)],
     solid: true,
     lit: (color: 0xffe08a, reach: 4, height: 0.8, power: 0.85),
-    mechanism: (on: [Lit], does: [Signal], holds: While),
+    mechanism: (on: [Lit, Can("shine")], does: [Signal], holds: While),
 )

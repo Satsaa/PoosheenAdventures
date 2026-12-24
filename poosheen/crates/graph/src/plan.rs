@@ -268,9 +268,12 @@ impl Worked {
                     Gift::Item(t) => {
                         let thing = &content.things[*t];
                         let Some(item) = &thing.item else { continue };
-                        for a in &item.grants {
+                        let (teaches, with) = content.teaches(*t);
+                        let with = with.iter().map(|a| Lock::fact(fact(Name::Can(*a))));
+                        let with = with.fold(Lock::open(), |l, a| l.and(&a));
+                        for a in teaches {
                             let f = fact(Name::Can(*a));
-                            p.give(at, Got::Fact(f), Lock::open());
+                            p.give(at, Got::Fact(f), with.clone());
                         }
                         // One thing pays for one lock, so only the first word asked for counts.
                         if let Some(t) = thing.tags.iter().find(|t| asked.contains(&t.0)) {
@@ -873,7 +876,12 @@ fn draw_item(story: &Story, rng: &mut Rng, fits: impl Fn(&Thing) -> bool) -> Opt
         .things
         .iter()
         .filter(|(_, _, t)| t.item.is_some() && fits(t))
-        .map(|(r, _, _)| (r, story.offers.map_or(1.0, |o| o(r))))
+        // Nobody but who offers them knows whether there is a bow for the arrows.
+        .map(|(r, _, t)| {
+            let alone = t.item.as_ref().is_some_and(|i| i.with.is_none());
+            let any = if alone { 1.0 } else { 0.0 };
+            (r, story.offers.map_or(any, |o| o(r)))
+        })
         .collect();
     rng.weighted(all.iter().map(|a| a.1)).map(|i| all[i].0)
 }

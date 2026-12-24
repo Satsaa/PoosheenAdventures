@@ -311,8 +311,11 @@ pub fn prove(
         }
         for t in treasures {
             if (b.area..b.area + b.areas).contains(&t.area) {
-                for a in content.things[t.item].item.iter().flat_map(|i| &i.grants) {
-                    problem.give(within, Got::Fact(u32::from(a.index)), Lock::open());
+                let (teaches, with) = content.teaches(t.item);
+                let with = with.iter().map(|a| Lock::fact(u32::from(a.index)));
+                let with = with.fold(Lock::open(), |l, a| l.and(&a));
+                for a in teaches {
+                    problem.give(within, Got::Fact(u32::from(a.index)), with.clone());
                 }
             }
         }

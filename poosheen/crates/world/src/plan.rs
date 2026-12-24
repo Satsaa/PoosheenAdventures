@@ -257,8 +257,9 @@ impl<'c> Plan<'c> {
                 p.way(s.zone, me, lock(&s.needs), s.hole != Some(false));
             }
             for t in &d.holds {
-                for a in self.content.things[*t].item.iter().flat_map(|i| &i.grants) {
-                    p.give(me, Got::Fact(u32::from(a.index)), Lock::open());
+                let (teaches, with) = self.content.teaches(*t);
+                for a in teaches {
+                    p.give(me, Got::Fact(u32::from(a.index)), lock(with));
                 }
             }
         }
@@ -863,6 +864,11 @@ impl<'c> Plan<'c> {
             .things
             .iter()
             .filter(|(_, _, t)| t.item.as_ref().is_some_and(|i| i.grants.contains(&a)))
+            // Arrows only once there is a bow.
+            .filter(|(_, _, t)| {
+                let with = t.item.as_ref().and_then(|i| i.with);
+                with.is_none_or(|w| self.keys.iter().any(|k| k.1 == w))
+            })
             // What has a look of its own rather than none.
             .filter(|(_, _, t)| !t.models.is_empty() || t.item.is_some())
             .map(|t| t.0)

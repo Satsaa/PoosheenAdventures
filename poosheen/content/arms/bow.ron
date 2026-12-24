@@ -1,0 +1,1 @@
+(of: ["bow", "longbow", "shortbow"], reach: 9, speed: 1, strength: 4, does: ["shoot"], uses: Spends("arrows"))

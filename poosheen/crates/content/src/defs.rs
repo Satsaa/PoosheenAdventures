@@ -1123,6 +1123,9 @@ pub struct Thing {
     pub aura: Option<crate::Aura>,
     #[serde(default)]
     pub item: Option<Item>,
+    /// How much magic it gives back to whoever drinks it, picks it or dips a hand in.
+    #[serde(default)]
+    pub refills: Option<u8>,
     #[serde(default)]
     pub gate: Option<Gate>,
     /// Can contain an item.
@@ -1315,20 +1318,38 @@ pub struct Light {
 #[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Item {
+    /// What it teaches for good. Plans count on it.
     #[serde(default)]
     pub grants: Vec<Ref<Ability>>,
+    /// What it does besides, to foes, plants, lamps and the parts of puzzles. Plans never count on it, so no
+    /// [`Gate`] heeds it: a knife that breaks must not let anybody in where they cannot get out again.
+    #[serde(default)]
+    pub does: Vec<Ref<Ability>>,
     /// Worn on the hero, at this bone of their model.
     #[serde(default)]
     pub worn: Option<String>,
     #[serde(default)]
     pub uses: Uses,
+    /// Of no use without this: arrows without a bow. That one teaches something as well.
+    #[serde(default)]
+    pub with: Option<Ref<Thing>>,
+    /// How far it hits, in tiles. This and the next two come from its sort when not said, and are none for what is
+    /// no weapon: see [`crate::Arm`].
+    #[serde(default)]
+    pub reach: Option<f32>,
+    /// Blows or shots in a second.
+    #[serde(default)]
+    pub speed: Option<f32>,
+    /// Quarters of a heart one hit takes, as those of an [`crate::creature::Attack`].
+    #[serde(default)]
+    pub strength: Option<f32>,
     /// How it is made, for one without a model. It may say nothing: then its words decide. With models and this as
     /// well it has both.
     #[serde(default)]
     pub make: Option<Make>,
 }
 
-/// What becomes of an item that is used.
+/// What using an item costs.
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Uses {
     /// Nothing.
@@ -1338,6 +1359,12 @@ pub enum Uses {
     Refills,
     /// Used up for good: a small key. Plans must hold however badly these are spent.
     Once,
+    /// So much magic each time.
+    Magic(u8),
+    /// It breaks after so many uses, and is gone for good.
+    Breaks(u16),
+    /// One of these each time, which are found again and again: arrows.
+    Spends(Ref<Thing>),
 }
 
 /// Bars a way until what it needs is used on it. On a thing that is not solid it is enough to have that:

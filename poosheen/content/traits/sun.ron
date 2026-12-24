@@ -1,1 +1,1 @@
-(of: ["sun", "dawn", "radiant", "noon"], words: ["sun", "magic"], light: (color: 0xffd070, reach: 2.4, height: 0.4, power: 0.7))
+(of: ["sun", "dawn", "radiant", "noon", "light"], words: ["sun", "magic"], does: ["shine"], light: (color: 0xffd070, reach: 2.4, height: 0.4, power: 0.7))

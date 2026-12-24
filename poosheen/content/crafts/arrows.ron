@@ -1,0 +1,19 @@
+// Two of them, crossed. What they are is said by their heads and their feathers.
+(
+    fit: (only: ["arrow", "arrows"]),
+    words: ["arms"],
+    front: 0.7,
+    size: (1.12, 1.2),
+    hold: (at: (0, 0, 0.3), size: 0.85),
+    glint: (0.17, 0.1, 0.56),
+    sketch: (
+        parts: [
+            (times: 2, skin: "wood", shape: Limb(to: ("0.36 * (2 * i - 3)", 0, 0.4), from_r: 0.021, to_r: 0.021), at: ("-0.2 * (2 * i - 3)", "0.035 * (2 * i - 3)", 0.12)),
+            (times: 2, skin: "plume", shape: Box((0.055, 0.014, 0.06), 0.01), at: ("-0.17 * (2 * i - 3)", "0.035 * (2 * i - 3) + 0.01", 0.15), turn: (0, "42 * (2 * i - 3)", 0)),
+        ],
+        sockets: [
+            (name: "head{i}", times: 2, at: ("0.16 * (2 * i - 3)", "0.035 * (2 * i - 3)", 0.52), turn: (0, "42 * (2 * i - 3)", 0), takes: ["arrowhead"]),
+            (name: "aura", at: (0, 0.03, 0.58), takes: ["aura"], chance: "magic", dims: (0.26, 0.06, 0.1)),
+        ],
+    ),
+)

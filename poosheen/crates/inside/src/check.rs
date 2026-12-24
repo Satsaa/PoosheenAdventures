@@ -389,9 +389,12 @@ pub fn check(w: &Work, doors: &[Threshold]) -> (Verdict, BTreeSet<NodeId>) {
         let item = &content.things[t.item];
         needed.push((p, format!("the {} in room {}", item.name, t.node)));
         let Some(i) = &item.item else { continue };
-        for a in &i.grants {
+        let (teaches, with) = content.teaches(t.item);
+        let with = with.iter().map(|a| Lock::fact(facts.can(*a)));
+        let with = with.fold(Lock::open(), |l, a| l.and(&a));
+        for a in teaches {
             let f = facts.can(*a);
-            problem.give(p, Got::Fact(f), Lock::open());
+            problem.give(p, Got::Fact(f), with.clone());
         }
         if i.uses == Uses::Once {
             for tag in &item.tags {

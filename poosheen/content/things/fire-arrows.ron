@@ -1,0 +1,1 @@
+(name: "Fire arrows", about: "Lit by themselves as soon as the string is drawn, and never burnt up.", item: (grants: ["burn"], with: "hunters-bow", uses: Magic(1), strength: 6))

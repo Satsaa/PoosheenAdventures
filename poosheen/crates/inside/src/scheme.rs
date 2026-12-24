@@ -147,8 +147,10 @@ fn granted(brief: &Brief, content: &Content) -> Vec<Ref<Ability>> {
     brief
         .holds
         .iter()
-        .filter_map(|t| content.things[*t].item.as_ref())
-        .flat_map(|i| i.grants.iter().copied())
+        .map(|t| content.teaches(*t))
+        // Arrows teach nothing in here to who may have come without the bow.
+        .filter(|(_, with)| with.iter().all(|a| brief.have.contains(a)))
+        .flat_map(|(teaches, _)| teaches.iter().copied())
         .filter(|a| !brief.have.contains(a))
         .collect()
 }
