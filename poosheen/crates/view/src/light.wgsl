@@ -506,7 +506,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     var dark = 0.0;
     let rock = what >= 1 && what <= 8;
     // Stones of a cliff that lie before its foot or stand out of its top are rock as well.
-    let craggy = rock || what == EDGE && straight.z < 0.9;
+    let craggy = rock || (what == EDGE && straight.z < 0.9);
     // The less rock looks toward the sun, the less there is for a shadow to take. So none comes or goes at once when the
     // sun turns past a face, nor where a wall bends.
     let takes = select(1.0, smoothstep(0.05, 0.6, min(facing, dot(straight, l.toward.xyz))), craggy);
@@ -529,7 +529,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     var gleam = mirror(n, l.toward.xyz) * min(l.sun.w * 1.6, 1.0) * (1.0 - dark);
     // Rock faces lean every way and carry the dark of their own cracks in their picture. A roof under snow is no
     // stair of nooks, nor is any slope: it rises by itself.
-    let stair = snowed && (what == 0 || what == SPAN) && !level_ground || what == 0 && straight.z < 0.985;
+    let stair = (snowed && (what == 0 || what == SPAN) && !level_ground) || (what == 0 && straight.z < 0.985);
     if filled && !thing && n.z > 0.9 && !without(NO_FINE) && !rock && !stair && nook(p, z) {
         light -= 0.28;
     }

@@ -1908,3 +1908,52 @@ impl Renderer {
         }))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// Where `&&` and `||` stand side by side without parentheses. What draws here takes that, but browsers refuse the
+    /// whole program, and then nothing at all is drawn.
+    fn mixed(source: &str) -> Vec<usize> {
+        let mut bad = Vec::new();
+        let mut open = vec![[false; 2]];
+        for (n, line) in source.lines().enumerate() {
+            let code = line.split("//").next().unwrap_or_default().as_bytes();
+            for (i, c) in code.iter().enumerate() {
+                match c {
+                    b'(' | b'[' => open.push([false; 2]),
+                    b')' | b']' => _ = open.pop(),
+                    b',' | b';' | b'{' | b'}' => *open.last_mut().expect("one") = [false; 2],
+                    b'&' | b'|' if code.get(i + 1) == Some(c) => {
+                        let own = open.last_mut().expect("one");
+                        own[usize::from(*c == b'|')] = true;
+                        if *own == [true; 2] {
+                            bad.push(n + 1);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        bad
+    }
+
+    #[test]
+    fn browsers_take_the_shaders() {
+        assert_eq!(mixed("a = b || c && d;\na = b || (c && d);"), [1]);
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut seen = 0;
+        for file in std::fs::read_dir(folder).unwrap().flatten() {
+            if file.path().extension().is_some_and(|e| e == "wgsl") {
+                let source = std::fs::read_to_string(file.path()).unwrap();
+                assert!(
+                    mixed(&source).is_empty(),
+                    "{:?}: {:?}",
+                    file.path(),
+                    mixed(&source)
+                );
+                seen += 1;
+            }
+        }
+        assert!(seen > 5);
+    }
+}
