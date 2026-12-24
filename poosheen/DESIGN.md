@@ -81,6 +81,8 @@ earned by what is there (outline, overlap, seam, fold) and stay unbroken; small 
 gradient. Point lights and cast shadows can each be switched off.
 What costs time can be turned down: `view/src/settings.rs` has one entry for each graphics setting, and the page, the
 window, `view --set` and `view bench --each` are made from that list.
+To check places by eye there are `--set grid=on` (tile sides) and `--set outlines=on` (`tiles/src/outline.rs`: yellow is
+the top of a wall, blue its foot, pink where it turns, green what a house covers), taken from what draws the walls.
 
 No two trees are twins. A model file with `kinds: 8` is a family of eight: every measure in it may be a formula
 (`"tall * roll(0.4, 1, 2)"`), `dials` are measures spread evenly over the family, `lets` are names for formulas,

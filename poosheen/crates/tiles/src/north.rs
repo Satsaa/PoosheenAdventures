@@ -219,7 +219,7 @@ impl North {
 }
 
 /// The way something steep looks, wall or fall.
-fn steep(c: Cell) -> Option<Dir8> {
+pub fn steep(c: Cell) -> Option<Dir8> {
     match c.form {
         Form::Wall { face, .. } | Form::Fall { flow: face, .. } => Some(face),
         _ => None,

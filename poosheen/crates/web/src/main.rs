@@ -40,7 +40,17 @@ mod native {
                 "the program did not build; is the target there? rustup target add {TARGET}"
             ));
         }
-        std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
+        let says = |e: std::io::Error| e.to_string();
+        // All but the page itself lies in a folder that is named by what is in it. Under names that stay, a browser would
+        // take some files from an earlier day and some from today, and those do not fit together.
+        let new = target.join("web-new");
+        for old in [&new, out] {
+            if old.exists() {
+                std::fs::remove_dir_all(old).map_err(says)?;
+            }
+        }
+        std::fs::create_dir_all(&new).map_err(says)?;
+        std::fs::create_dir_all(out).map_err(says)?;
         wasm_bindgen_cli_support::Bindgen::new()
             .input_path(target.join(TARGET).join("release/pa_web.wasm"))
             .omit_default_module_path(false)
@@ -48,16 +58,45 @@ mod native {
             .remove_name_section(true)
             .remove_producers_section(true)
             .web(true)
-            .and_then(|b| b.typescript(false).out_name("view").generate(out))
+            .and_then(|b| b.typescript(false).out_name("view").generate(&new))
             .map_err(|e| format!("{e:#}"))?;
         let page = root.join("crates/web/page");
-        for file in std::fs::read_dir(&page)
-            .map_err(|e| e.to_string())?
-            .flatten()
-        {
-            std::fs::copy(file.path(), out.join(file.file_name())).map_err(|e| e.to_string())?;
+        for file in std::fs::read_dir(&page).map_err(says)?.flatten() {
+            if file.file_name() != "index.html" {
+                std::fs::copy(file.path(), new.join(file.file_name())).map_err(says)?;
+            }
         }
+        let mut files: Vec<_> = std::fs::read_dir(&new).map_err(says)?.flatten().collect();
+        files.sort_by_key(std::fs::DirEntry::file_name);
+        let mut all = Vec::new();
+        for f in files {
+            all.extend(store::digest(f.file_name().as_encoded_bytes()).to_le_bytes());
+            all.extend(store::digest(&std::fs::read(f.path()).map_err(says)?).to_le_bytes());
+        }
+        let folder = format!("v-{:016x}", store::digest(&all) as u64);
+        std::fs::rename(&new, out.join(&folder)).map_err(says)?;
+        let text = std::fs::read_to_string(page.join("index.html")).map_err(says)?;
+        std::fs::write(out.join("index.html"), within(&text, &folder)).map_err(says)?;
         Ok(())
+    }
+
+    /// The page with its own files taken from a folder.
+    fn within(text: &str, folder: &str) -> String {
+        ["href", "src"].iter().fold(text.to_owned(), |t, what| {
+            t.split(&format!("{what}=\""))
+                .enumerate()
+                .map(|(i, part)| {
+                    let name = part.split('"').next().unwrap_or_default();
+                    // Marks within the page and data have no file.
+                    let file = i > 0 && (name.ends_with(".css") || name.ends_with(".js"));
+                    match (i, file) {
+                        (0, _) => part.to_owned(),
+                        (_, true) => format!("{what}=\"{folder}/{part}"),
+                        (_, false) => format!("{what}=\"{part}"),
+                    }
+                })
+                .collect()
+        })
     }
 
     fn answer(mut to: TcpStream, out: &Path) -> std::io::Result<()> {
@@ -67,8 +106,12 @@ mod native {
         let path = first.split(' ').nth(1).unwrap_or("/");
         let name = path.split('?').next().unwrap_or("").trim_start_matches('/');
         let name = if name.is_empty() { "index.html" } else { name };
-        // The page is one flat folder; nothing outside it is ever asked for by the page itself.
-        let plain = !name.contains(['/', '\\']) && !name.starts_with('.');
+        // The page and one folder; nothing outside is ever asked for by the page itself.
+        let plain = !name.contains('\\')
+            && name.split('/').count() < 3
+            && name
+                .split('/')
+                .all(|p| !p.is_empty() && !p.starts_with('.'));
         let kind = match name.rsplit('.').next() {
             Some("html") => "text/html; charset=utf-8",
             Some("js") => "text/javascript",
@@ -117,5 +160,14 @@ mod native {
         }
         let port = args.iter().find_map(|a| a.parse().ok()).unwrap_or(8080);
         serve(out, port, has("--open"))
+    }
+
+    #[test]
+    fn only_files_move_into_the_folder() {
+        let page =
+            r##"<link href="data:,"><link href="a.css"><use href="#s"/><script src="b.js">"##;
+        let moved =
+            r##"<link href="data:,"><link href="v/a.css"><use href="#s"/><script src="v/b.js">"##;
+        assert_eq!(within(page, "v"), moved);
     }
 }

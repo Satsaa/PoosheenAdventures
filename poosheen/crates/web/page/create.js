@@ -109,7 +109,10 @@ export function create(wish) {
     told.textContent = done ? `Copied: ${what}` : what;
   };
 
+  let broke = false;
   return (s) => {
+    if (s.broke !== broke && s.broke) told.textContent = "That world could not be made. Try another seed.";
+    broke = s.broke;
     const now = s.seed + Object.entries(s.dials ?? {}).map(([d, c]) => ` ${d}=${c}`).sort().join("");
     // Before the first world there is nothing yet that it could be the same as.
     const is = s.made > 0 ? now : "";

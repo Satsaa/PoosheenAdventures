@@ -1,6 +1,7 @@
 //! Cliffs of every direction, on one another, with ledges, a corner of each sort and a river that falls away from the
 //! viewer, drawn by hand to judge how rock is put together and lit:
-//! `cargo run --release -p pa_view --example cliffs -- FOLDER 8,12,16 [rock:other rock:ground] [X,Y,W,H of tiles, ...]`.
+//! `cargo run --release -p pa_view --example cliffs -- FOLDER 8,12,16 [rock:other rock:ground] [X,Y,W,H of tiles, ...]
+//! [grid=on outlines=on ...]`.
 
 use content::Content;
 use core_::{Area, AreaKind, Cell, Dir8, Form, Point, World};
@@ -20,8 +21,8 @@ fn scene(content: &Content, of: &[String]) -> Area {
     let m = |name: &str| content.materials.find(name).map_or(0, |r| r.index);
     let floor = |name: &str, level| -> Cell { cell(Form::Floor, level, m(name)) };
     let (rock, moss, grass) = (m(&of[0]), m(&of[1]), m(&of[2]));
-    let mut a = Area::new("Cliffs", AreaKind::Surface, 72, 48);
-    fill(&mut a, &octagon(0, 0, 72, 48, 0), floor(&of[2], 0));
+    let mut a = Area::new("Cliffs", AreaKind::Surface, 72, 72);
+    fill(&mut a, &octagon(0, 0, 72, 72, 0), floor(&of[2], 0));
     // Three tiers, each foot on the edge below, on all sides.
     let mut toe = octagon(2, 2, 22, 22, 6);
     for k in 0..3 {
@@ -99,6 +100,11 @@ fn scene(content: &Content, of: &[String]) -> Area {
     // Two that touch in the south and part behind.
     raise(&mut a, &octagon(38, 28, 22, 18, 5), 0, rock, grass);
     raise(&mut a, &octagon(41, 32, 16, 12, 3), 1, rock, grass);
+    // One alone with all its eight sides, and one of two tiers.
+    raise(&mut a, &octagon(4, 52, 20, 14, 4), 0, rock, grass);
+    let toe = octagon(32, 51, 24, 17, 5);
+    raise(&mut a, &toe, 0, rock, grass);
+    raise(&mut a, &octagon(36, 54, 16, 10, 3), 1, rock, grass);
     a
 }
 
@@ -121,6 +127,7 @@ impl Maker for Cliffs {
 fn main() {
     let (of, args): (Vec<String>, Vec<String>) =
         std::env::args().skip(1).partition(|a| a.contains(':'));
+    let (says, args): (Vec<String>, Vec<String>) = args.into_iter().partition(|a| a.contains('='));
     let of = of.first().map_or("rock:mossy_rock:grass", String::as_str);
     let of: Vec<String> = of.split(':').map(String::from).collect();
     assert!(of.len() == 3, "rock:other rock:ground");
@@ -140,6 +147,9 @@ fn main() {
         ..Settings::default()
     };
     settings.graphics.choose("best").expect("it");
+    for s in &says {
+        settings.graphics.say(s).expect("a setting");
+    }
     let mut off = Offscreen::new().expect("something to draw with");
     let mut v = Viewer::new(content, maker.clone(), settings);
     v.patient = true;

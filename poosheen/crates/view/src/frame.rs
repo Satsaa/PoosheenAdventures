@@ -238,6 +238,8 @@ pub struct Dot {
 pub enum DotShape {
     /// So many pixels side by side.
     Row(u8),
+    /// So many pixels one below the other.
+    Post(u8),
     /// A few pixels, up to three across, without corners and each in its own shade.
     Fleck(u8),
     /// A billow of smoke so many pixels across, and which of 256 it is. The less it covers, the more holes it has.

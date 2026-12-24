@@ -846,6 +846,7 @@ impl Show {
     fn dot(&self, d: &Dot, seconds: f64, out: &mut Image) {
         let (w, h) = match d.shape {
             DotShape::Row(n) => (i32::from(n), 1),
+            DotShape::Post(n) => (1, i32::from(n)),
             DotShape::Fleck(n) => (i32::from(n), i32::from(n)),
             DotShape::Puff(n, _) => (i32::from(n), i32::from(n)),
             DotShape::Spark => (3, 3),
@@ -866,7 +867,7 @@ impl Show {
             for x in 0..w {
                 let (mut cover, mut shade) = (d.cover, 1.0);
                 match d.shape {
-                    DotShape::Row(_) => {}
+                    DotShape::Row(_) | DotShape::Post(_) => {}
                     DotShape::Spark => match (x - 1).abs() + (y - 1).abs() {
                         0 => {}
                         1 => cover *= 0.35,

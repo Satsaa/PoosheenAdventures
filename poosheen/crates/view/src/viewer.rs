@@ -14,6 +14,7 @@ use crate::overview::Overview;
 use crate::render::{Renderer, Stats};
 use crate::rig::Rig;
 use crate::room::Room;
+use crate::rule;
 use crate::scene::{Scene, Studio, Who};
 use crate::settings::{Graphics, Pace, What};
 use crate::shade::Shades;
@@ -208,6 +209,7 @@ pub struct Viewer {
     soon: Vec<StripId>,
     lamps: Vec<Lamp>,
     shades: Shades,
+    walls: rule::Walls,
     dots: Vec<Dot>,
     air: Air,
     blazes: Vec<Blaze>,
@@ -295,6 +297,7 @@ impl Viewer {
             soon: Vec::new(),
             lamps: Vec::new(),
             shades: Shades::default(),
+            walls: rule::Walls::default(),
             dots: Vec::new(),
             air: Air::default(),
             blazes: Vec::new(),
@@ -1591,6 +1594,13 @@ impl Viewer {
             }
             map
         } else {
+            if self.settings.graphics.on(What::Grid) {
+                rule::grid(scene.area(), px, corner, end, &mut self.dots);
+            }
+            if self.settings.graphics.on(What::Outlines) {
+                let land = (scene.area(), scene.land());
+                self.walls.show(land, px, (corner, end), &mut self.dots);
+            }
             for h in [self.pointed, self.picked] {
                 if let Some(Hit::Who(w)) = h {
                     scene.outline(w, self.seconds, &mut self.dots);

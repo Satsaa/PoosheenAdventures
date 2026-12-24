@@ -177,6 +177,24 @@ settings! {
         less: 0,
         cost: 0,
     }
+    Grid {
+        id: "grid",
+        name: "Show grid",
+        icon: "M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18",
+        choices: NO_YES,
+        usual: Usual::Always(0),
+        less: 0,
+        cost: 0,
+    }
+    Outlines {
+        id: "outlines",
+        name: "Show wall outlines",
+        icon: "M4 20V9l5-5h11v11l-5 5zM4 9h11v11M15 9l5-5",
+        choices: NO_YES,
+        usual: Usual::Always(0),
+        less: 0,
+        cost: 0,
+    }
 }
 
 impl What {

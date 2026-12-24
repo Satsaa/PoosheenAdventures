@@ -17,6 +17,7 @@ pub mod key;
 mod lay;
 mod noise;
 mod north;
+pub mod outline;
 mod paint;
 pub mod preview;
 mod scraps;

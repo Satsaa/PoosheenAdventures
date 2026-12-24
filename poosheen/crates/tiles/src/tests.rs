@@ -1541,3 +1541,37 @@ fn north_cliffs_are_lower_and_whole() {
         }
     }
 }
+
+/// Lines round walls lie where the walls are drawn: the top of a cliff that looks north on the side of its tile, its
+/// foot a quarter further south than the map has it, and indoors on the other side of the tile.
+#[test]
+fn outlines_lie_where_walls_are_drawn() {
+    use crate::outline::{Edge, outlines};
+    let c = content();
+    let m = dry(&c)[0];
+    for px in [16, 32] {
+        for (kind, lost) in [(AreaKind::Surface, px / 4), (AreaKind::Cave, 0)] {
+            let mut a = Area::new("hill", kind, 24, 24);
+            fill(&mut a, &octagon(0, 0, 24, 24, 0), cell(Form::Floor, 0, m));
+            raise(&mut a, &octagon(4, 4, 16, 16, 4), 0, m, m);
+            let all = outlines(&a, px, Point::new(0, 0), Point::new(24, 24));
+            // In the middle of its north side, and of its south side.
+            let rows = |edge: Edge| -> Vec<i32> {
+                let x = 12 * px + 3;
+                let mut rows: Vec<i32> = all
+                    .iter()
+                    .filter(|l| l.edge == edge && !l.down)
+                    .filter(|l| (l.at.x..l.at.x + i32::from(l.long)).contains(&x))
+                    .map(|l| l.at.y)
+                    .collect();
+                rows.sort_unstable();
+                rows
+            };
+            let deep = i32::from(a.wall_depth(Dir8::S));
+            assert_eq!(rows(Edge::Foot), [4 * px + lost, 20 * px - 1], "{kind:?}");
+            let rims = [5 * px - 1, (20 - deep) * px];
+            assert_eq!(rows(Edge::Rim), rims, "{kind:?}");
+            assert!(all.iter().any(|l| l.edge == Edge::Turn));
+        }
+    }
+}

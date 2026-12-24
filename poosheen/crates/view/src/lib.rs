@@ -32,6 +32,7 @@ mod recipe;
 mod render;
 mod rig;
 mod room;
+mod rule;
 mod scene;
 pub mod settings;
 mod shade;

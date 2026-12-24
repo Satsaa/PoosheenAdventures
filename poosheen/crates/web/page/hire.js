@@ -46,6 +46,8 @@ export async function workers(compiled) {
       return (name) => {
         const w = name === FILES[0] && first ? first : hire(name);
         if (w === first) first = null;
+        // Whoever hired it hears of its end and goes on without it. Unheld, the page would take it for its own.
+        w.addEventListener("error", (e) => e.preventDefault());
         return w;
       };
     } catch {

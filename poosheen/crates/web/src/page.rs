@@ -57,7 +57,9 @@ enum Word {
     /// What it does, and how much of all is done.
     Doing(String, f32),
     /// With the bytes it came in, for those who make its pictures.
-    Done(Option<(Box<Found>, Rc<Vec<u8>>)>),
+    Done((Box<Found>, Rc<Vec<u8>>)),
+    /// It ended without a world.
+    Broke(Recipe),
 }
 
 #[derive(Default)]
@@ -125,6 +127,8 @@ struct State<'a> {
     waiting: usize,
     /// Grows with each world: then [`places`] says something else.
     made: u32,
+    /// Whether the last one could not be made.
+    broke: bool,
     map: bool,
     /// Marks on the map: which, where in the window, and on which side its name is, if there is room.
     signs: Vec<(usize, i32, i32, &'a str)>,
@@ -162,6 +166,8 @@ struct Page {
     seeking: Option<(Recipe, Name, Instant)>,
     maker: Arc<dyn Maker>,
     made: u32,
+    /// The last world that was asked for could not be made.
+    broke: bool,
     cpu: f64,
 }
 
@@ -175,6 +181,7 @@ impl Page {
 
     /// Looks for a world, and makes it if nobody has it.
     fn start(&mut self, recipe: Recipe) {
+        self.broke = false;
         match self.name(&recipe).filter(|n| self.workers.seek(*n)) {
             Some(name) => self.seeking = Some((recipe, name, Instant::now())),
             None => self.make(recipe),
@@ -196,7 +203,7 @@ impl Page {
         match found.and_then(|bytes| Some((wire::read(&bytes)?, bytes))) {
             // Moving in takes a while too, and gets a frame of its own.
             Some((world, bytes)) => {
-                let word = Word::Done(Some((Box::new(world), Rc::new(bytes))));
+                let word = Word::Done((Box::new(world), Rc::new(bytes)));
                 self.words.borrow_mut().push(word);
             }
             None => self.make(recipe),
@@ -210,6 +217,7 @@ impl Page {
         };
         let words = self.words.clone();
         let keeps = self.name(&recipe).zip(self.workers.keeper());
+        let asked = recipe.clone();
         let heard = Closure::<dyn FnMut(MessageEvent)>::new(move |e: MessageEvent| {
             let data = e.data();
             let word = if let Some(said) = data.dyn_ref::<Array>() {
@@ -221,7 +229,10 @@ impl Page {
                 if let (Some(_), Some((name, keeper))) = (&world, &keeps) {
                     keep_world(keeper, *name, bytes);
                 }
-                Word::Done(world.map(|w| (Box::new(w), Rc::new(own))))
+                world.map_or_else(
+                    || Word::Broke(asked.clone()),
+                    |w| Word::Done((Box::new(w), Rc::new(own))),
+                )
             } else {
                 // Only that it is there.
                 return;
@@ -229,14 +240,17 @@ impl Page {
             words.borrow_mut().push(word);
         });
         let words = self.words.clone();
-        let broke = Closure::<dyn FnMut()>::new(move || words.borrow_mut().push(Word::Done(None)));
+        let asked = recipe.clone();
+        let broke = Closure::<dyn FnMut()>::new(move || {
+            words.borrow_mut().push(Word::Broke(asked.clone()));
+        });
         worker.set_onmessage(Some(heard.as_ref().unchecked_ref()));
         worker.set_onerror(Some(broke.as_ref().unchecked_ref()));
         let told = worker
             .post_message(&self.program)
             .and_then(|()| worker.post_message(&recipe.to_string().into()));
         if told.is_err() {
-            self.words.borrow_mut().push(Word::Done(None));
+            self.words.borrow_mut().push(Word::Broke(recipe));
         }
         self.worker = Some((worker, heard, broke));
     }
@@ -409,13 +423,21 @@ impl Host for Page {
         for word in words {
             match word {
                 Word::Doing(w, share) => v.said(&w, share),
-                Word::Done(world) => {
+                Word::Done((world, bytes)) => {
                     self.end();
-                    v.made(world.map(|(w, bytes)| {
-                        self.world = bytes;
-                        *w
-                    }));
+                    self.world = bytes;
+                    v.made(Some(*world));
                     self.tell(v);
+                }
+                Word::Broke(recipe) => {
+                    self.end();
+                    // Where nothing is shown yet the page tries by itself, and says so if that ends badly too.
+                    if self.made == 0 {
+                        self.alone = Some((recipe, 3));
+                    } else {
+                        self.broke = true;
+                        v.made(None);
+                    }
                 }
             }
         }
@@ -491,6 +513,7 @@ impl Host for Page {
             lights: t.stats.lamps,
             waiting: t.stats.waiting,
             made: self.made,
+            broke: self.broke,
             map: v.on_map(),
             signs: signs
                 .into_iter()
@@ -557,6 +580,7 @@ pub fn start(
         maker: maker(content.clone()),
         program,
         made: 0,
+        broke: false,
         cpu: 0.0,
     };
     let mut viewer = Viewer::new(content.clone(), maker(content), saved);
