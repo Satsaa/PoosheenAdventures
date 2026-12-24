@@ -329,12 +329,11 @@ pub fn draw(
 /// How far down all goes on without a gap from a height, given what is met as highest and lowest points.
 fn deep(met: &mut [[f32; 2]], top: f32) -> u8 {
     met.sort_by(|a, b| b[0].total_cmp(&a[0]));
-    let low = met.iter().fold(
-        top,
-        |low, m| {
-            if m[0] > low - 1.0 { low.min(m[1]) } else { low }
-        },
-    );
+    let low = met.iter().fold(top, |low, m| {
+        // Where one stone lies higher than the next, sight comes out of its flank just above that. Light would
+        // draw a thin line through the shadow there.
+        if m[0] > low - 2.5 { low.min(m[1]) } else { low }
+    });
     (top - low).round().clamp(1.0, 255.0) as u8
 }
 

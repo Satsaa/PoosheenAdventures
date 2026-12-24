@@ -328,8 +328,11 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
     };
     // A road that ends at a bridge of the plan, or passes one, opens out to all its width.
     let mut whole: Vec<(Point, u8, u16)> = Vec::new();
-    let of: std::collections::BTreeMap<Point, (u8, u16)> =
-        (made.paint.iter().map(|(p, mask, m)| (*p, (*mask, *m)))).collect();
+    let mut of: std::collections::BTreeMap<Point, (u8, u16)> = std::collections::BTreeMap::new();
+    for (p, mask, m) in &made.paint {
+        let now = of.entry(*p).or_default();
+        *now = (now.0 | mask, *m);
+    }
     for t in &f.area.things {
         if content.grown_of(t.thing).is_some() {
             continue;
