@@ -83,8 +83,13 @@ pub fn lay(g: &Ground, line: &Line, wide: &[i32], laid: i32, longest: i32, mater
         };
         let w = wide[i].min(wide[i + 1]);
         if let Some(leap) = line.leap(i) {
-            let same = w.min(laid);
-            let fit = if same == laid {
+            // As wide as the way, where there was room for that.
+            let same = if leap.strip.carries(w) {
+                w
+            } else {
+                w.min(laid)
+            };
+            let fit = if same >= laid {
                 *leap
             } else {
                 roads::refit(g, leap, same, longest)
@@ -101,6 +106,10 @@ pub fn lay(g: &Ground, line: &Line, wide: &[i32], laid: i32, longest: i32, mater
             put(fit.from, pen::row(same, d, 0));
             put(fit.to, pen::row(same, d.opposite(), 0));
             put(fit.to, pen::spot(same));
+            // Right up to it over its whole width: the pen itself has its corners cut.
+            for end in fit.strip.ends() {
+                put(Point::default(), &end);
+            }
             out.leaps.push(fit);
         } else {
             put(p, pen::step(w, toward(p, next)));

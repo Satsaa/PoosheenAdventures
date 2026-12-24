@@ -1,7 +1,7 @@
 //! Reading the surroundings of a triangle: what grows over what, and where an edge ends.
 
 use crate::caps::Caps;
-use crate::key::{GROUND_PERIOD, PLAIN, ROCK_PERIOD, Rim, Style, WALL_PERIOD};
+use crate::key::{GROUND_PERIOD, Mix, PLAIN, ROCK_PERIOD, Rim, Style, WALL_PERIOD};
 use crate::north;
 use crate::paint::Trait;
 use crate::scraps::Passes;
@@ -163,6 +163,7 @@ impl<'a> Around<'a> {
             (Wall { .. }, Floor) if level && is_rock(upper) => Some(Style::Foot {
                 rock: upper.material,
                 deep: self.quarters(way),
+                on: lower.material,
             }),
             (Floor, Wall { .. }) if above => {
                 let rock = if is_rock(lower) {
@@ -251,6 +252,37 @@ impl<'a> Around<'a> {
     fn kin(&self, upper: Cell, lower: Cell) -> Option<core::mem::Discriminant<Style>> {
         self.style(upper, lower, Dir8::N)
             .map(|s| core::mem::discriminant(&s))
+    }
+
+    /// What another sort of rock goes on beside a wall in the tiles around it, and where.
+    pub fn mix(&self, p: Point, c: Cell) -> Option<Mix> {
+        if !self.is_rock(c.material) {
+            return None;
+        }
+        let of = |x: i32, y: i32| {
+            let q = Point::new(p.x + x, p.y + y);
+            Tri::ALL
+                .map(|t| self.cell(q, t))
+                .into_iter()
+                .find(|o| o.level == c.level && matches!(o.form, Form::Wall { .. }))
+                .map(|o| o.material)
+        };
+        // Row by row, as the bits are.
+        let around: [Option<u16>; 9] =
+            core::array::from_fn(|k| of(k as i32 % 3 - 1, k as i32 / 3 - 1));
+        // The nearest of another sort.
+        let other = [4, 1, 3, 5, 7, 0, 2, 6, 8]
+            .into_iter()
+            .filter_map(|k: usize| around[k])
+            .find(|m| *m != c.material && self.is_rock(*m))?;
+        let bits = |has: &dyn Fn(u16) -> bool| {
+            (0..9).fold(0, |b, k| b | u16::from(around[k].is_some_and(has)) << k)
+        };
+        Some(Mix {
+            other,
+            walls: bits(&|m| m == other || m == c.material),
+            others: bits(&|m| m == other),
+        })
     }
 
     /// Follows a wall up or down to where its tier ends, across mitres, and says what is there.

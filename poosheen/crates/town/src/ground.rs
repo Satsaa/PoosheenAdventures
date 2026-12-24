@@ -22,6 +22,16 @@ pub struct Strip {
 }
 
 impl Strip {
+    /// Whether it has the whole width of a way.
+    pub const fn carries(&self, wide: i32) -> bool {
+        let whole = if self.facing.diagonal() {
+            pen::across(wide)
+        } else {
+            wide
+        };
+        self.wide >= whole
+    }
+
     pub const fn of(p: &Placed) -> Self {
         let (w, h) = (p.span.0 as i32, p.span.1 as i32);
         let (x, y) = match p.facing {
@@ -114,6 +124,40 @@ enum Lies {
     Shut,
 }
 
+/// Whether a new crossing may be made: over what, and the corners it leads from and to.
+pub type May<'a> = &'a (dyn Fn(Over, Point, Point) -> bool + Sync);
+
+/// What a world asks of new ways in which not all ground is joined yet, and must not be.
+#[derive(Clone, Copy)]
+pub struct Bounds<'a> {
+    /// By tile of the area, which country it belongs to, or [`NOBODYS`]. New bridges and stairs only join ground
+    /// of one.
+    pub country: &'a [u32],
+    pub may: May<'a>,
+}
+
+/// What a bridge or stairs asked for cover, and for new ones also what they join.
+#[derive(Clone)]
+struct Asked {
+    tiles: Vec<Bit>,
+    leap: Option<Leap>,
+}
+
+/// Whether two crossings lead over the same thing side by side, so that one of them is enough. Those that follow
+/// each other on one way do not.
+fn side_by_side(a: &Leap, b: &Leap) -> bool {
+    const NEAR: i32 = 7;
+    let near = |p: Point, q: Point| (p.x - q.x).abs().max((p.y - q.y).abs()) <= NEAR;
+    let there = near(a.from, b.from) && near(a.to, b.to) && a.levels == b.levels;
+    let back = (a.levels.1, a.levels.0) == b.levels && near(a.from, b.to) && near(a.to, b.from);
+    let (x, y) = (a.to.x - a.from.x, a.to.y - a.from.y);
+    let (u, v) = (
+        b.from.x + b.to.x - a.from.x - a.to.x,
+        b.from.y + b.to.y - a.from.y - a.to.y,
+    );
+    a.over == b.over && (there || back) && (x * v - y * u).abs() >= (x * u + y * v).abs()
+}
+
 /// A window of an area, by tile: how high its ground is and which triangles of it one can use.
 #[derive(Clone)]
 pub struct Ground<'a> {
@@ -128,9 +172,8 @@ pub struct Ground<'a> {
     pub known: Vec<Strip>,
     known_at: Vec<(u32, u32)>,
     /// What bridges and stairs asked for so far cover.
-    asked: Vec<Vec<Bit>>,
-    /// By tile of the area, which country it belongs to. New bridges and stairs only join ground of one.
-    country: Option<&'a [u32]>,
+    asked: Vec<Asked>,
+    bounds: Option<Bounds<'a>>,
 }
 
 /// Ground that belongs to no country, where nothing is built.
@@ -148,7 +191,7 @@ impl<'a> Ground<'a> {
             known: Vec::new(),
             known_at: Vec::new(),
             asked: Vec::new(),
-            country: None,
+            bounds: None,
         };
         for y in 0..h {
             for x in 0..w {
@@ -172,19 +215,20 @@ impl<'a> Ground<'a> {
     }
 
     /// Shuts what is nobody's, and keeps new crossings from joining one country to another.
-    pub fn within(&mut self, country: &'a [u32]) {
+    pub fn within(&mut self, bounds: Bounds<'a>) {
+        let country = bounds.country;
         for i in 0..self.free.len() {
             let p = self.point(i);
             if self.area.has(p) && country[self.area.index(p)] == NOBODYS {
                 self.free[i] = 0;
             }
         }
-        self.country = Some(country);
+        self.bounds = Some(bounds);
     }
 
     /// Whether two corners, seen from the side a way comes from and the one it goes to, lie in one country.
     fn one_country(&self, from: Point, to: Point) -> bool {
-        let Some(country) = self.country else {
+        let Some(Bounds { country, .. }) = self.bounds else {
             return true;
         };
         let of = |p: Point| {
@@ -210,30 +254,45 @@ impl<'a> Ground<'a> {
         self.known_at.sort_unstable();
     }
 
-    /// Keeps others from being built onto one that is asked for now. The same one may be used again.
+    /// Keeps ways from being built onto a strip.
     pub fn ask(&mut self, s: &Strip) {
-        let tiles = s.tiles();
-        if !self.asked.contains(&tiles) {
-            self.asked.push(tiles);
+        self.asked.push(Asked {
+            tiles: s.tiles(),
+            leap: None,
+        });
+    }
+
+    /// Keeps others from being built onto one that is asked for now, or right beside it. The same one may be used
+    /// again.
+    pub fn take(&mut self, l: &Leap) {
+        let tiles = l.strip.tiles();
+        if !self.asked.iter().any(|a| a.tiles == tiles) {
+            self.asked.push(Asked {
+                tiles,
+                leap: l.known.is_none().then_some(*l),
+            });
         }
     }
 
-    /// Whether one lies on another that is asked for, or so near that a wider way would make them touch.
-    fn crossed(&self, s: &Strip) -> bool {
+    /// Whether one lies on another that is asked for, or so near that a wider way would make them touch, or does
+    /// what that one does already.
+    fn crossed(&self, l: &Leap) -> bool {
         const NEAR: i32 = 2;
+        let s = &l.strip;
         let far = 2 * ROWS as i32;
         let mut own: Option<Vec<Bit>> = None;
         self.asked.iter().any(|a| {
-            let (x, y, _) = a[0];
+            let (x, y, _) = a.tiles[0];
             if (x - s.from.x).abs().max((y - s.from.y).abs()) > far {
                 return false;
             }
             let own = own.get_or_insert_with(|| s.tiles());
-            own != a
-                && own.iter().any(|p| {
-                    a.iter()
-                        .any(|q| (p.0 - q.0).abs() <= NEAR && (p.1 - q.1).abs() <= NEAR)
-                })
+            let near = |p: &Bit| {
+                let mut all = a.tiles.iter();
+                all.any(|q| (p.0 - q.0).abs() <= NEAR && (p.1 - q.1).abs() <= NEAR)
+            };
+            let twice = l.known.is_none() && a.leap.is_some_and(|a| side_by_side(&a, l));
+            *own != a.tiles && (twice || own.iter().any(near))
         })
     }
 
@@ -327,7 +386,7 @@ impl<'a> Ground<'a> {
     /// Water at most `longest` tiles.
     pub fn leap(&self, p: Point, d: Dir8, wide: i32, level: i8, longest: i32) -> Option<Leap> {
         self.over(p, d, wide, level, longest)
-            .filter(|l| !self.crossed(&l.strip))
+            .filter(|l| !self.crossed(l))
     }
 
     /// The same, whatever else is asked for.
@@ -407,7 +466,8 @@ impl<'a> Ground<'a> {
             return None;
         }
         let known = self.meets(&strip)?;
-        if known.is_none() && !self.one_country(p, to) {
+        let may = || self.bounds.is_none_or(|b| (b.may)(over, p, to));
+        if known.is_none() && !(self.one_country(p, to) && may()) {
             return None;
         }
         Some(Leap {
@@ -500,7 +560,7 @@ impl<'a> Ground<'a> {
             known: Vec::new(),
             known_at: Vec::new(),
             asked: self.asked.clone(),
-            country: self.country,
+            bounds: self.bounds,
         };
         for i in 0..out.free.len() {
             if let Some(j) = self.index(out.point(i)) {

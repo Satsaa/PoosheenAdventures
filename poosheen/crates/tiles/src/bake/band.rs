@@ -5,7 +5,7 @@ use super::rock::Afoot;
 use super::surface::seed;
 use super::{FLAT, FLOW_FRAMES, Stock, line, offset, texel};
 use crate::around::{ANGLE, STOPS, TIES};
-use crate::key::{Band, GROUND_PERIOD, PLAIN, Style};
+use crate::key::{Band, GROUND_PERIOD, PLAIN, ROCK_PERIOD, Style};
 use crate::noise::{hash, noise, unit};
 use crate::north::LOST;
 use crate::paint::{Ink, MIDDLE, Spot};
@@ -258,7 +258,7 @@ impl Stock {
             Style::Climb { rock, .. } if self.rock_of(rock).is_none() => None,
             // The stones of a wall that looks away stand up before the ground beyond it. This strip lies on
             // the wall, so there it goes the other way.
-            Style::Climb { .. } if at.south > 0.9 => None,
+            Style::Climb { .. } if at.south > 0.3 => None,
             Style::Climb { over, rock } => {
                 let d = self.creep(over, rock, at.at) * loose(at.t);
                 // A pixel or two would only draw a line along the foot.
@@ -325,7 +325,10 @@ impl Stock {
                 }
                 self.foam_line(liquid, s - bank, at)
             }
-            Style::Foot { rock, deep } => self.foot(rock, deep, edge, at, afoot?, keeps),
+            Style::Foot { rock, deep, on } => {
+                let foot = self.foot(rock, deep, edge, at, afoot?, keeps);
+                foot.or_else(|| self.beside_rock(on, rock, at, loose(at.t), &spot()))
+            }
             Style::Wash(liquid) => self.foam_line(liquid, at.s, at),
             Style::Froth(liquid) => self.froth(liquid, at),
             Style::Mist(liquid) => self.mist(liquid, at),
@@ -419,6 +422,27 @@ impl Stock {
         };
         let far = at.s * slant / p;
         self.rock_foot(afoot, rock, f32::from(deep) / 4.0, way, at.at, far, keeps)
+    }
+
+    /// Ground right before a wall: little light gets there, so it is darker, here wider and there hardly at all.
+    /// Where that climbs over the foot, the foot is not here but up there.
+    fn beside_rock(&self, on: u16, rock: u16, at: &At, loose: f32, spot: &Spot) -> Option<Texel> {
+        let p = self.px as f32;
+        let period = ROCK_PERIOD.map(f32::from);
+        let n = 0.6 * noise(at.at[0], at.at[1], 0.6, period, 0x5ad)
+            + 0.4 * noise(at.at[0], at.at[1], 0.16, period, 0x5ae);
+        let bare = if at.south < -0.3 {
+            1.0
+        } else {
+            (-12.0 * self.climbing(rock, at.at)).clamp(0.0, 1.0)
+        };
+        let wide = p * (0.04 + 0.26 * (n - 0.2).max(0.0)) * (0.4 + 0.6 * loose) * bare;
+        if at.s > wide {
+            return None;
+        }
+        let mut ink = self.ground_ink(on, spot);
+        ink.step = (ink.step - if at.s < 0.45 * wide { 2.0 } else { 1.0 }).max(0.0);
+        Some(texel(&ink, &FLAT, 0.0, self.material(on)))
     }
 
     /// What a way has along its edge. Grass that wanders over it hides some.
@@ -628,5 +652,100 @@ impl Stock {
             glow: 0.0,
         };
         Some(texel(&ink, &FLAT, 0.0, m))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Tileset;
+    use content::Content;
+    use std::sync::Arc;
+
+    fn stock() -> (Tileset, u16, u16) {
+        let content = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
+        let of = |name| content.materials.find(name).expect("it is there").index;
+        let (rock, grass) = (of("rock"), of("grass"));
+        (Tileset::new(&Arc::new(content), 32), rock, grass)
+    }
+
+    #[test]
+    fn ground_climbs_over_a_foot_so_that_it_is_seen_or_not_at_all() {
+        let (set, rock, grass) = stock();
+        let (mut climbs, mut all) = (0, 0);
+        for y in 0..64 {
+            for x in 0..64 {
+                let at = [x as f32 / 8.0, y as f32 / 8.0];
+                let d = set.stock.creep(grass, rock, at);
+                assert!(d == 0.0 || d >= 2.0, "a line {d} wide at {at:?}");
+                // What lies before the foot asks the same.
+                assert_eq!(d > 0.0, set.stock.climbing(rock, at) > 0.0);
+                climbs += i32::from(d > 0.0);
+                all += 1;
+            }
+        }
+        assert!(
+            (all / 4..all * 3 / 4).contains(&climbs),
+            "{climbs} of {all}"
+        );
+    }
+
+    #[test]
+    fn no_crest_that_looks_away_is_straight_or_a_comb() {
+        let (set, rock, grass) = stock();
+        let p = 32.0;
+        for tri in Tri::ALL {
+            for edge in 0..3 {
+                let line = Line::new(tri, edge, p);
+                if line.way[0] > -0.3 {
+                    continue;
+                }
+                // How far it reaches, step by step along the edge.
+                let mut reach: Vec<i32> = Vec::new();
+                for phase in 0..ROCK_PERIOD[0] {
+                    let drawn = set.stock.band(
+                        &Band {
+                            style: Style::Crest {
+                                over: grass,
+                                rock,
+                                deep: 4,
+                            },
+                            tri,
+                            edge,
+                            ends: (STRAIGHT, STRAIGHT),
+                            quiet: (false, false),
+                            moved: Default::default(),
+                            more: (0, 0),
+                            lies: 0,
+                            phase: (phase, 0),
+                        },
+                        0.0,
+                    );
+                    let mut far = vec![0; line.long as usize];
+                    let wide = i32::from(drawn.w);
+                    for (i, texel) in drawn.texels.iter().enumerate() {
+                        let (x, y) = (i as i32 % wide - 16, i as i32 / wide - 16);
+                        let (t, s) = line.place(x as f32 + 0.5, y as f32 + 0.5);
+                        if *texel != Texel::default()
+                            && let Some(far) = far.get_mut(t.floor() as usize)
+                            && t >= 0.0
+                        {
+                            *far = s.ceil().max(*far as f32) as i32;
+                        }
+                    }
+                    reach.extend(far);
+                }
+                let mut sorts = reach.clone();
+                sorts.sort_unstable();
+                sorts.dedup();
+                assert!(sorts.len() > 3, "{tri:?} {edge}: straight, {sorts:?}");
+                // A tooth stands out over both its neighbours.
+                let teeth = reach
+                    .windows(3)
+                    .filter(|w| w[1] > w[0] + 1 && w[1] > w[2] + 1)
+                    .count();
+                assert!(teeth * 6 < reach.len(), "{tri:?} {edge}: {teeth} teeth");
+            }
+        }
     }
 }

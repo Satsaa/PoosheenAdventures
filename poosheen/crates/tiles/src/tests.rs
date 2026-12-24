@@ -168,6 +168,7 @@ fn walls_go_on() {
                                 north: None,
                                 top: Rim::Ends,
                                 foot: Rim::Ends,
+                                mix: None,
                                 mitre: 0,
                                 mask: WHOLE,
                             };

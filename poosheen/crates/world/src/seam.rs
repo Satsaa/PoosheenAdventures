@@ -300,8 +300,82 @@ fn settle(plan: &mut Plan, land: &mut Land) -> Towns {
             });
         }
     }
-    let made = town::plan_in(seed, land, content, &ways, &goals, sites, Some(&country));
+    let made = {
+        let may = may_cross(plan);
+        let bounds = town::Bounds {
+            country: &country,
+            may: &may,
+        };
+        town::plan_in(seed, land, content, &ways, &goals, sites, Some(bounds))
+    };
     build(plan, made)
+}
+
+/// The tiles around a corner.
+fn around(p: Point) -> [Point; 4] {
+    [(0, 0), (-1, 0), (0, -1), (-1, -1)].map(|(x, y)| Point::new(p.x + x, p.y + y))
+}
+
+/// The zone a corner lies in or at.
+fn zone_by(f: &Field, p: Point) -> Option<u32> {
+    let near = around(p).map(|p| f.zone_at(p));
+    near.into_iter().find(|z| *z != NONE)
+}
+
+/// Where roads may be led over water or a cliff.
+fn may_cross<'a>(plan: &'a Plan<'a>) -> impl Fn(town::Over, Point, Point) -> bool + Sync + 'a {
+    let f = &plan.fields[0];
+    // Beside a way of the plan that asks for something, or leads one way only, a road has to do with that.
+    let barred: Vec<(Point, [u32; 2])> = (plan.ways.iter())
+        .filter(|w| !(w.needs.is_empty() && w.back))
+        .filter_map(|w| {
+            let b = w.built.as_ref().filter(|b| b.field == 0)?;
+            Some((b.at, [w.from, w.to]))
+        })
+        .collect();
+    let passes_by = move |from: Point, to: Point| {
+        let ends = [zone_by(f, from), zone_by(f, to)];
+        let near = |p: Point| crate::build::apart(from, p).min(crate::build::apart(to, p)) <= 8;
+        let joins = |[a, b]: [u32; 2]| ends.contains(&Some(a)) && ends.contains(&Some(b));
+        barred.iter().any(|(p, of)| near(*p) && joins(*of))
+    };
+    // Nor is a bridge built over water that one is around in a few steps.
+    let is_around = move |from: Point, to: Point| {
+        // Open necks belong to no zone and are ground all the same.
+        let floor = |p: &Point| {
+            f.area
+                .tile(*p)
+                .and_then(crate::field::whole)
+                .is_some_and(|c| c.form == core_::Form::Floor)
+        };
+        let ground = |p: &Point| floor(p) && (f.zone_at(*p) == NONE || f.use_at(*p) != Use::Taken);
+        let to = around(to);
+        let mut seen: BTreeSet<Point> = around(from).into_iter().filter(ground).collect();
+        let mut rim: Vec<Point> = seen.iter().copied().collect();
+        for _ in 0..13 {
+            if rim.iter().any(|p| to.contains(p)) {
+                return true;
+            }
+            let next = rim.iter().flat_map(|p| Dir8::CARDINAL.map(|d| p.step(d)));
+            rim = next.filter(ground).filter(|p| seen.insert(*p)).collect();
+        }
+        false
+    };
+    // The search for roads asks for the same ones again and again.
+    let known = std::sync::Mutex::new(std::collections::BTreeMap::new());
+    move |over, from, to| {
+        let found = known
+            .lock()
+            .ok()
+            .and_then(|k| k.get(&(over, from, to)).copied());
+        found.unwrap_or_else(|| {
+            let may = !passes_by(from, to) && !(over == town::Over::Water && is_around(from, to));
+            if let Ok(mut k) = known.lock() {
+                k.insert((over, from, to), may);
+            }
+            may
+        })
+    }
 }
 
 /// Puts what `town` planned into the plan, as far as it leaves everybody their way.
@@ -354,64 +428,23 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
     for ((k, now), was) in kept.iter_mut().zip(&f.uses).zip(&before) {
         *k |= *now == Use::Keep && *was != Use::Keep;
     }
-    // A narrow plank right beside the bridge of a road is of no use to anyone any more.
+    // Two towns do not know of each other's streets: where their crossings lie on each other, one is enough.
     let mut new: Vec<&town::Crossing> = Vec::new();
+    let mut covered: BTreeSet<(i32, i32)> = BTreeSet::new();
     for c in made.crossings.iter().filter(|c| !c.known) {
-        // Of two side by side one is enough.
-        let beside = |o: &&town::Crossing| {
-            let near = |a: Point, b: Point| crate::build::apart(a, b) <= 7;
-            o.over == c.over
-                && ((near(o.from, c.from) && near(o.to, c.to))
-                    || (near(o.from, c.to) && near(o.to, c.from)))
-        };
-        if !new.iter().any(beside) {
+        let tiles = town::Strip::of(&c.placed).tiles();
+        if c.town.is_none() || !tiles.iter().any(|(x, y, _)| covered.contains(&(*x, *y))) {
+            covered.extend(tiles.iter().map(|(x, y, _)| (*x, *y)));
             new.push(c);
         }
     }
-    // And beside a way of the plan that asks for something, or leads one way only, the road has to do with that.
+    // A narrow plank right beside the bridge of a road is of no use to anyone any more.
     let ways = plan.ways.iter().filter_map(|w| {
         let b = w.built.as_ref().filter(|b| b.field == 0)?;
         Some((b.at, [w.from, w.to], w.needs.is_empty() && w.back))
     });
-    let (open, barred): (Vec<_>, Vec<_>) = ways.partition(|w| w.2);
-    let zone = |p: Point| {
-        let around = [(0, 0), (-1, 0), (0, -1), (-1, -1)];
-        let near = around
-            .iter()
-            .map(|(x, y)| f.zone_at(Point::new(p.x + x, p.y + y)));
-        near.into_iter().find(|z| *z != NONE)
-    };
-    new.retain(|c| {
-        let ends = [zone(c.from), zone(c.to)];
-        let near = |p: Point| crate::build::apart(c.from, p).min(crate::build::apart(c.to, p)) <= 8;
-        !barred
-            .iter()
-            .any(|(p, [a, b], _)| near(*p) && ends.contains(&Some(*a)) && ends.contains(&Some(*b)))
-    });
-    // Nor is one built over water that one is around in a few steps.
-    let around =
-        |p: Point| [(0, 0), (-1, 0), (0, -1), (-1, -1)].map(|(x, y)| Point::new(p.x + x, p.y + y));
-    new.retain(|c| {
-        // Open necks belong to no zone and are ground all the same.
-        let floor = |p: &Point| {
-            f.area
-                .tile(*p)
-                .and_then(crate::field::whole)
-                .is_some_and(|c| c.form == core_::Form::Floor)
-        };
-        let ground = |p: &Point| floor(p) && (f.zone_at(*p) == NONE || f.use_at(*p) != Use::Taken);
-        let to = around(c.to);
-        let mut seen: BTreeSet<Point> = around(c.from).into_iter().filter(ground).collect();
-        let mut rim: Vec<Point> = seen.iter().copied().collect();
-        for _ in 0..13 {
-            if rim.iter().any(|p| to.contains(p)) {
-                return false;
-            }
-            let next = rim.iter().flat_map(|p| Dir8::CARDINAL.map(|d| p.step(d)));
-            rim = next.filter(ground).filter(|p| seen.insert(*p)).collect();
-        }
-        true
-    });
+    let open: Vec<_> = ways.filter(|w| w.2).collect();
+    let zone = |p: Point| zone_by(f, p);
     let joins: Vec<[Option<u32>; 2]> = new.iter().map(|c| [zone(c.from), zone(c.to)]).collect();
     f.area.things.retain(|t| {
         let kind = &content.things[Ref::new(t.thing)];

@@ -739,11 +739,13 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             // there the color of shade comes by degrees, or whole stones would switch from day to night.
             let shady = select(f32(shaded), floor((1.0 - smoothstep(0.40, 0.78, light)) * 5.0 + 0.5) / 5.0, craggy);
             let shade_tint = mix(vec3<f32>(1.0), mix(vec3<f32>(0.90, 0.84, 1.04), vec3<f32>(0.66, 0.54, 0.92), deep), shady);
-            if !rim {
+            // Of the stones of a cliff only slivers look that way, and in a color of their own they were scratches on it.
+            let lined = rim && !craggy;
+            if !lined {
                 color *= shade_tint;
             }
             color = stained(color, tint, l.air.z * still, l.hue.x * still);
-            if rim {
+            if lined {
                 color = mix(color, l.rim.xyz, edge_light * 0.3);
                 if l.spell.y < 1.0 {
                     // Softer, it lies between that and what the edge would be without.

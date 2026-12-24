@@ -1,9 +1,9 @@
 //! Puts the parts together: roads made as their travel asks, every settlement grown by itself, and what
 //! stands along the roads.
 
-use crate::ground::{Ground, Leap};
+use crate::ground::{Ground, Leap, Strip};
 use crate::pen::{self, toward};
-use crate::roads::{self, Net, Stretch};
+use crate::roads::{self, LONGEST, Net, Stretch};
 use crate::route::Line;
 use crate::sites::factor;
 use crate::streets::Part;
@@ -14,14 +14,13 @@ use content::{Content, Ref, Tag};
 use core_::{Form, Point, Rng};
 use land::Land;
 
-/// Longest bridge of a road, in tiles, when it is fitted to its width.
-const LONGEST: i32 = 9;
-
 /// A town with what it lays.
 struct Grown {
     town: Town,
     paint: Vec<(Point, u8, u16)>,
     crossings: Vec<Crossing>,
+    /// Those of roads that are as wide here as its streets.
+    wider: Vec<Leap>,
 }
 
 /// Tags of the country a tile lies in.
@@ -63,7 +62,7 @@ pub fn all(
     land: &Land,
     content: &Content,
     g: &Ground,
-    net: &Net,
+    mut net: Net,
     goals: &[Goal],
     sites: Vec<Site>,
 ) -> Towns {
@@ -74,7 +73,8 @@ pub fn all(
     // Bends of one road stay of one make, as do the roads of a region.
     let mut taken = vec![false; g.free.len()];
     let mut widths: Vec<Vec<i32>> = Vec::new();
-    for s in &net.stretches {
+    let mut laid_by = Vec::new();
+    for s in &mut net.stretches {
         let middle = s.line.at[s.line.at.len() / 2];
         let words = country(land, content, middle);
         let region = land.area.owner[land.area.index(middle)][0];
@@ -85,12 +85,19 @@ pub fn all(
         };
         let road = &content.roads[kind];
         let broad = i32::from(road.wide);
-        let wide = roads::widened(g, &s.line, broad, s.laid);
+        let wide = if broad > s.laid {
+            let now = vec![s.laid; s.line.at.len()];
+            let (line, wide) = roads::broaden(g, &s.line, broad, &now, LONGEST);
+            s.line = line;
+            wide
+        } else {
+            vec![broad; s.line.at.len()]
+        };
         let laid = put::lay(g, &s.line, &wide, s.laid, LONGEST, road.ground.index);
         for i in s.line.covers(&wide).into_iter().filter_map(|p| g.index(p)) {
             taken[i] = true;
         }
-        out.paint.extend(laid.paint);
+        laid_by.push((road.travel, laid.paint));
         out.crossings.extend(
             laid.leaps
                 .iter()
@@ -100,13 +107,16 @@ pub fn all(
         out.roads.push(put::way(&s.line, least, kind, s.travel));
         widths.push(wide);
     }
+    // Where two meet the better made one goes on whole, and the lesser ends at its side.
+    laid_by.sort_by(|a, b| a.0.total_cmp(&b.0));
+    out.paint.extend(laid_by.into_iter().flat_map(|(_, p)| p));
     let grown = par::map(sites.len(), |i| {
         grow(
             rng,
             land,
             content,
             g,
-            (net, &widths, &taken),
+            (&net, &widths, &taken),
             goals,
             &sites,
             i,
@@ -119,6 +129,27 @@ pub fn all(
                 town: Some(i as u32),
                 ..c
             }));
+        for l in t.wider {
+            let tiles = l.strip.tiles();
+            let on = |s: Strip| {
+                s.tiles()
+                    .iter()
+                    .any(|(x, y, _)| tiles.iter().any(|t| (t.0, t.1) == (*x, *y)))
+            };
+            let of_road = |c: &&mut Crossing| {
+                let own = Strip::of(&c.placed);
+                c.town.is_none()
+                    && !c.known
+                    && c.over == l.over
+                    && own.wide < l.strip.wide
+                    && on(own)
+            };
+            if let Some(c) = out.crossings.iter_mut().find(of_road) {
+                (c.from, c.to, c.levels) = (l.from, l.to, l.levels);
+                (c.placed.at, c.placed.span) = l.strip.placed();
+                c.placed.facing = l.strip.facing;
+            }
+        }
         out.towns.push(t.town);
     }
     beside(
@@ -299,7 +330,7 @@ fn grow(
     w.sum();
     w.walk();
     w.fields();
-    let (mut paint, leaps, ways, gates) = finish(&w);
+    let (mut paint, leaps, wider, ways, gates) = finish(&w);
     let below = w.soil.len() + w.paths.len();
     if let Some(m) = paint.get(below).map(|p| p.2) {
         // Under the streets, like all paths.
@@ -347,6 +378,7 @@ fn grow(
         },
         paint,
         crossings,
+        wider,
     }
 }
 
@@ -384,6 +416,7 @@ fn water(g: &Ground) -> Vec<f32> {
 type Finished = (
     Vec<(Point, u8, u16)>,
     Vec<(Leap, Ref<Road>)>,
+    Vec<Leap>,
     Vec<Way>,
     Vec<Point>,
 );
@@ -403,7 +436,7 @@ fn finish(w: &Work) -> Finished {
     if let Some(m) = ground(false) {
         paint.extend(w.paths.iter().map(|p| (*p, 15, m)));
     }
-    let mut leaps = Vec::new();
+    let (mut leaps, mut wider) = (Vec::new(), Vec::new());
     let mut ways = Vec::new();
     let mut gates = Vec::new();
     let reach = 5;
@@ -454,7 +487,9 @@ fn finish(w: &Work) -> Finished {
         );
         paint.extend(laid.paint);
         // Those of roads are there with the road.
-        if !s.road {
+        if s.road {
+            wider.extend(laid.leaps.into_iter().filter(|l| l.known.is_none()));
+        } else {
             leaps.extend(laid.leaps.into_iter().map(|l| (l, s.made)));
         }
         let wide = s.wide[from..to].iter().copied().min().unwrap_or(s.laid);
@@ -469,7 +504,7 @@ fn finish(w: &Work) -> Finished {
             .map_or(m, |g| g.index);
         paint.extend(w.square_cells.iter().map(|(p, mask)| (*p, *mask, own)));
     }
-    (paint, leaps, ways, gates)
+    (paint, leaps, wider, ways, gates)
 }
 
 /// What stands beside the roads: signs, milestones, shrines.
