@@ -550,6 +550,11 @@ fn raise(w: &mut Work, k: usize, at: Point, near: impl Fn(Dir8) -> Ground, to: G
     *t = Tile::rising(up.unwrap_or(Dir8::N), wall);
 }
 
+/// Whether a wall is in a part of it.
+fn walled(t: &Tile) -> bool {
+    t.cells.iter().any(|c| matches!(c.form, Form::Wall { .. }))
+}
+
 /// Bits of floor that slanting walls cut off belong to no room, so nothing is laid on them. They go on with what lies
 /// beside them within: the gap, where there is nothing else, or else its floor.
 pub fn slivers(w: &mut Work, n: NodeId) {
@@ -590,7 +595,8 @@ pub fn slivers(w: &mut Work, n: NodeId) {
                 }
                 continue;
             }
-            let Some(t) = plane.area.tile_mut(p) else {
+            // On open floor what is laid may well end at a slant.
+            let Some(t) = plane.area.tile_mut(p).filter(|t| walled(t)) else {
                 continue;
             };
             for own in t.cells.iter_mut().filter(|c| c.form == Form::Floor) {

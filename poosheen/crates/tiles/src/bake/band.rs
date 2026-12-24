@@ -188,7 +188,7 @@ impl Stock {
                 }
             }
         }
-        if let Style::Border(material) = b.style {
+        if let Style::Border(material) | Style::Crest { over: material, .. } = b.style {
             let ends = [
                 (b.ends.0, line.from, edge.way.map(|v| -v)),
                 (
@@ -198,7 +198,11 @@ impl Stock {
                 ),
             ];
             for (_, from, way) in ends.into_iter().filter(|e| e.0 & TURNS != 0) {
-                self.close(&mut out, material, from, way, -edge.way[1], (ox, oy));
+                if matches!(b.style, Style::Border(_)) {
+                    self.close(&mut out, material, from, way, -edge.way[1], (ox, oy));
+                } else {
+                    self.cut(&mut out, material, from, way, (ox, oy));
+                }
             }
         }
         out
@@ -252,6 +256,37 @@ impl Stock {
         };
         for (x, y) in bare {
             if [-2, -1, 1, 2].into_iter().any(|by| full(out, x + by, y)) {
+                out.texels[(y * w + x) as usize] = edge;
+            }
+        }
+    }
+
+    /// Draws the outline where ground that hangs over a drop ends beside a border, below the end of that, see
+    /// [`Self::close`].
+    fn cut(
+        &self,
+        out: &mut Bitmap,
+        material: u16,
+        from: [f32; 2],
+        way: [f32; 2],
+        (ox, oy): (i32, i32),
+    ) {
+        let (w, h) = (i32::from(out.w), i32::from(out.h));
+        let hangs: Vec<bool> = out.texels.iter().map(|t| t.cover == Cover::Full).collect();
+        let on = |x: i32, y: i32| (0..w).contains(&x) && hangs[(y * w + x) as usize];
+        let edge = line(self.wall_ramp(material), &FLAT);
+        for (x, y) in (0..w * h).map(|i| (i % w, i / w)) {
+            let (px, py) = (x - out.pivot.x, y - out.pivot.y);
+            let (dx, dy) = (px as f32 + 0.5 - from[0], py as f32 + 0.5 - from[1]);
+            let past = dx * way[0] + dy * way[1] > 0.0;
+            if past
+                && dy > 0.0
+                && !on(x, y)
+                && (on(x - 1, y) || on(x + 1, y))
+                && self
+                    .slab(material, [ox + px, oy + py], dy, Dir8::S)
+                    .is_none()
+            {
                 out.texels[(y * w + x) as usize] = edge;
             }
         }
@@ -419,12 +454,15 @@ impl Stock {
             seed(material),
         );
         let t = t.clamp(0.0, edge.long);
-        // Level where edges meet, so that no peak marks the tiles' corners, nor the end of a bank.
-        let level = match b.style {
-            Style::Shore { .. } => self.bank(material) as f32,
+        // Level where edges meet, so that no peak marks the tiles' corners, nor the end of a bank. Around a corner one bank
+        // stands before the other, and that is so a little farther.
+        let level = |end: u8| match b.style {
+            Style::Shore { .. } if end & ANGLE == STRAIGHT => self.bank(material) as f32,
+            Style::Shore { .. } => self.bank(material) as f32 + 0.25 * p,
             _ => 0.0,
         };
-        let near = ((t.min(edge.long - t) - level).max(0.0) / (0.3 * p)).min(1.0);
+        let free = (t - level(b.ends.0)).min(edge.long - t - level(b.ends.1));
+        let near = (free.max(0.0) / (0.3 * p)).min(1.0);
         let near = near * near * (3.0 - 2.0 * near);
         let broad = noise(t / p + 0.37, 0.5, 0.31, [16.0, 1.0], id) - 0.35;
         let fine = noise(t / p, 0.5, 2.2 / p, [16.0, 1.0], id ^ 9) - 0.5;

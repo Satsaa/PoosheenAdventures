@@ -786,7 +786,9 @@ fn floors_are_outlined_wherever_they_end() {
     for px in [16, 32] {
         let mut set = Tileset::new(&c, px);
         for below in [cell(Form::Liquid { depth: 1 }, 0, water), Cell::default()] {
-            for name in ["plaza", "cobble", "badlands"] {
+            // Rock and turf hang over a drop as they grow, and end in blades and splinters too thin for a line.
+            let many = if below.form == Form::Void { 2 } else { 3 };
+            for name in ["plaza", "cobble", "badlands"].into_iter().take(many) {
                 for (i, shape) in shapes.iter().enumerate() {
                     let mut a = Area::new("ends", AreaKind::Built, 12, 12);
                     fill(&mut a, &octagon(0, 0, 12, 12, 0), below);

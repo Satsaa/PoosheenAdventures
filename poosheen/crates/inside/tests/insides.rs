@@ -635,9 +635,10 @@ fn cut_off(x: &Inside, look: &mut dyn FnMut(&Area, Point, Cell, &[Cell])) {
             .filter(|r| r.area as usize == k)
             .flat_map(|r| r.tiles.iter().copied())
             .collect();
+        let wall = |c: &Cell| matches!(c.form, Form::Wall { .. });
         for p in (0..a.h).flat_map(|y| (0..a.w).map(move |x| Point::new(x, y))) {
             let t = a.tile(p).expect("within");
-            if own.contains(&p) || t.whole().is_some() {
+            if own.contains(&p) || !t.cells.iter().any(wall) || t.whole().is_some() {
                 continue;
             }
             let floor = |c: &Cell| c.form == Form::Floor;
