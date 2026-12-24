@@ -1,0 +1,13 @@
+// Long hair about the feet, for the mud to hold on to.
+(
+    on: ["leg"],
+    layer: "joint",
+    fit: (weight: 5, only: ["furry"]),
+    times: 8,
+    round: "(i - 0.5) * 360 / n",
+    up: "-0.42",
+    sketch: (
+        lets: [("s", "max(hx * roll(0.8, 1.2, 1), 7 * px)")],
+        parts: [(skin: "dark", shape: Limb(to: (0, "s * 0.55", "-s * 0.9"), from_r: "s * 0.32", to_r: "0.8 * px"))],
+    ),
+)

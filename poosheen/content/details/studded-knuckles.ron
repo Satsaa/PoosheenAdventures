@@ -1,0 +1,15 @@
+(
+    on: ["hand"],
+    layer: "ring",
+    fit: (weight: 2, only: ["handed"], suits: [("dungeon", 2), ("brute", 2)], never: ["ghostly", "wooden"]),
+    times: 5,
+    round: "(i - 3) * 26",
+    up: 0.12,
+    sketch: (
+        lets: [("r", "max(min(hx, hz), 5 * px)")],
+        parts: [
+            (skin: "metal", shape: Box(("r * 0.30", "2 * px", "2.8 * px"), "0.8 * px"), at: (0, "1.4 * px", 0), join: Soft(0.004)),
+            (skin: "metal", shape: Cone(base: "2.6 * px", tip: "0.8 * px", height: "7 * px"), at: (0, "2.6 * px", 0), turn: (-90, 0, 0)),
+        ],
+    ),
+)

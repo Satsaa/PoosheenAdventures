@@ -1,0 +1,19 @@
+// They hold up nothing. They hold it together.
+(
+    on: ["trunk"],
+    layer: "chest",
+    fit: (weight: 3, needs: ["handed"], never: ["ghostly", "wooden", "mineral"]),
+    rows: 2,
+    times: 9,
+    round: "(1.5 - j) * 2 * (i - 5) * 20",
+    up: "0.62 - 1.0 * (i - 1) / (n - 1)",
+    sketch: (
+        skins: [("strap", (ramp: "wood-dark", grain: Leather(0.05))), ("buckle", (ramp: "brass", shine: 0.8, polish: 0.7))],
+        lets: [("t", "(1.5 - j) * 2 * 42")],
+        parts: [
+            (skin: "strap", shape: Box(("hx * 0.20", "1.6 * px", "2.8 * px"), "0.6 * px"), at: (0, "1.2 * px", 0), turn: (0, "t", 0), join: Soft(0.003)),
+            (skin: "buckle", when: "0.5 - abs(i - 3 - j)", shape: Box(("4.4 * px", "1.6 * px", "4 * px"), "0.8 * px"), at: (0, "2.6 * px", 0), turn: (0, "t", 0)),
+            (skin: "buckle", when: "0.5 - abs((i % 3) - 1)", shape: Ball("1.7 * px"), at: (0, "3 * px", 0)),
+        ],
+    ),
+)

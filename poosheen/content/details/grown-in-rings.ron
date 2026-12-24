@@ -1,0 +1,16 @@
+// A ring for every winter it was not found in.
+(
+    on: ["armor"],
+    layer: "wear",
+    fit: (weight: 2),
+    lets: [("many", "max(round(1.7 * hz / max(8 * px, hz * 0.26)), 3)")],
+    rows: "many",
+    times: 14,
+    round: "(i - 0.5) * 360 / n",
+    up: "1.06 - 2 * (j - 0.5) / m + 0.04 * sin(i * 77)",
+    sketch: (
+        lets: [("u", "1.06 - 2 * (j - 0.5) / m"), ("w", "3.8 * max(hx, hy) / n * sqrt(1.05 - u * u)")],
+        parts: [(skin: "it", shape: Egg(("w", "2.6 * px", "hz * 0.62 / m")), at: (0, "0.4 * px", 0), turn: (-13, 0, "roll(-5, 5, j)"), join: Soft(0.006))],
+        marks: [(skin: "dark", shape: Egg(("w * roll(0.4, 0.9, j + 4)", "4 * px", "0.9 * px")), at: (0, 0, "-hz * 0.72 / m"))],
+    ),
+)

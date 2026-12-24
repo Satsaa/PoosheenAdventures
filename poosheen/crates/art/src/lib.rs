@@ -13,11 +13,11 @@ mod grain;
 mod line;
 mod pose;
 pub mod preview;
-mod shape;
+pub mod shape;
 pub mod sheet;
 mod solid;
 mod trace;
-mod vec;
+pub mod vec;
 mod whole;
 
 pub use bake::{Baker, Drawing, Fire, Room, measure, measure_way};

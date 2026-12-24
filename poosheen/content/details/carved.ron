@@ -1,0 +1,17 @@
+// Somebody cut signs into it, and then wished they had not.
+(
+    on: ["trunk"],
+    layer: "build",
+    fit: (weight: 3, only: ["mineral"], suits: [("magic", 2), ("ruin", 2), ("many-armed", 2)]),
+    rows: 2,
+    times: 16,
+    round: "(i - 0.5) * 360 / n",
+    up: "0.62 - 1.05 * (j - 1)",
+    sketch: (
+        lets: [("w", "3.6 * hx / n")],
+        parts: [
+            (skin: "it", shape: Box(("w", "2.4 * px", "3.6 * px"), "0.8 * px"), at: (0, "0.6 * px", 0)),
+            (skin: "trim", when: "(i % 2) - 0.5", shape: Box(("2.2 * px", "1.6 * px", "2.2 * px"), "0.4 * px"), at: (0, "2.8 * px", 0), turn: (0, 45, 0)),
+        ],
+    ),
+)

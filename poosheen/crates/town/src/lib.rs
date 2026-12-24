@@ -26,7 +26,7 @@ mod walls;
 mod work;
 
 pub use content::hidden;
-pub use ground::{NOBODYS, Over, Strip};
+pub use ground::{Held, NOBODYS, Over, Strip};
 
 use content::settle::{Character, Road as Making, Settlement, Use};
 use content::{Content, Ref};
@@ -206,11 +206,21 @@ pub fn plan_at(
     goals: &[Goal],
     sites: Vec<Site>,
 ) -> Towns {
-    plan_in(seed, land, content, settings, goals, sites, None)
+    plan_in(
+        seed,
+        land,
+        content,
+        settings,
+        goals,
+        sites,
+        None,
+        Held::default(),
+    )
 }
 
 /// The same in a world where not all ground is joined yet, and must not be: `country` says for every tile which
-/// it belongs to, or [`NOBODYS`]. New bridges and stairs only join ground of the same one.
+/// it belongs to, or [`NOBODYS`]. New bridges and stairs only join ground of the same one. `held` is
+/// what else it asks for.
 pub fn plan_in(
     seed: u64,
     land: &Land,
@@ -219,12 +229,14 @@ pub fn plan_in(
     goals: &[Goal],
     sites: Vec<Site>,
     country: Option<&[u32]>,
+    held: Held,
 ) -> Towns {
     let rng = Rng::new(seed).fork("towns");
     let mut ground = put::survey(&land.area, content);
     if let Some(c) = country {
         ground.within(c);
     }
+    ground.held = held;
     let net = roads::join(&rng.fork("roads"), &mut ground, settings, &sites, goals);
     grow::all(&rng, land, content, &ground, &net, goals, sites)
 }

@@ -1,0 +1,13 @@
+(
+    on: ["hand"],
+    layer: "knuckles",
+    fit: (weight: 4, only: ["mineral", "wooden", "hollow"]),
+    rows: 2,
+    times: 4,
+    round: "(i - 2.5) * 36",
+    up: "-0.05 - 0.5 * (j - 1)",
+    sketch: (
+        lets: [("r", "max(min(hx, hz), 5 * px)")],
+        parts: [(skin: "it", shape: Box(("r * 0.27", "r * 0.32", "r * 0.27"), "1 * px"), at: (0, "r * 0.08", 0), turn: ("roll(-12, 12, j)", "roll(-12, 12, j + 2)", 0))],
+    ),
+)

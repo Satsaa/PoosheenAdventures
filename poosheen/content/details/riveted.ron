@@ -1,0 +1,13 @@
+(
+    on: ["armor"],
+    layer: "rivets",
+    fit: (weight: 2),
+    rows: 3,
+    times: 12,
+    round: "(i - 0.5 * (j % 2)) * 360 / n",
+    up: "0.36 - 0.30 * (j - 1)",
+    sketch: (
+        parts: [(skin: "trim", when: "(i + j) % 2 - 0.5", shape: Ball("2 * px"), at: (0, "0.6 * px", 0))],
+        marks: [(skin: "dark", when: "0.5 - (i + j) % 2", shape: Limb(to: ("roll(-6, 6, j) * px", 0, "-8 * px"), from_r: "1.1 * px", to_r: "0.6 * px"))],
+    ),
+)

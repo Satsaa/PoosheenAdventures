@@ -1,1 +1,1 @@
-(name: "Fish hung to dry", things: [("fish-rack", 1)], at: Shore, every: 34, suits: [("harbour", 1), ("swamp", 1)], else: 0)
+(name: "Fish hung to dry", things: [("fish-rack", 1)], at: Side, every: 1.8, alike: 1, suits: [("fisher", 1)], else: 0)

@@ -122,7 +122,8 @@ impl Work<'_> {
             shapes.push((s, i32::from(veil)));
         }
         let near = (12.0 - 7.0 * self.kind.streets.close) as u16;
-        let mut best = self.places(r, what, &shapes, near);
+        let bank = i32::from(what.bank);
+        let mut best = self.places(r, what, &shapes, near, bank);
         if best.is_empty() {
             // Where there is hardly room, as small as its kind can be.
             let (w, h) = (i32::from(what.wide.0), i32::from(what.deep.0));
@@ -130,35 +131,38 @@ impl Work<'_> {
             let veil = content::hidden(look, s.w as u8, s.h as u8, what.floors.0);
             floors = what.floors.0;
             shapes = vec![(s, i32::from(veil))];
-            best = self.places(r, what, &shapes, near);
+            // And nearer to water, but not right on the bank.
+            best = self.places(r, what, &shapes, near, bank.min(1));
             if best.is_empty() && sure {
                 // What the place is not itself without may stand apart, at the end of a path of its own.
-                best = self.places(r, what, &shapes, 4 * near);
+                best = self.places(r, what, &shapes, 4 * near, bank.min(1));
                 if best.is_empty() {
-                    best = self.places(r, what, &shapes, FAR - 1);
+                    best = self.places(r, what, &shapes, FAR - 1, 0);
                 }
             }
         }
         best.sort_by(|a, b| b.worth.total_cmp(&a.worth));
         for p in best {
             let (s, veil) = &shapes[p.shape];
-            if self.settle(p.x, p.y, s, *veil) {
+            let mut building = Building {
+                shell: shell.index,
+                at: self.world(p.x, p.y),
+                w: s.w as u8,
+                h: s.h as u8,
+                cells: s.cells.clone(),
+                floors,
+                doors: vec![(s.door.0 as u8, s.door.1 as u8)],
+                level: self.g.level[self.tile(p.x + s.door.0, p.y + s.door.1).unwrap_or(0)],
+                family: self.family,
+                seed: 0,
+                ruin: 0,
+            };
+            if self.g.held.may.is_none_or(|may| may(&building)) && self.settle(p.x, p.y, s, *veil) {
                 let front = self.world(p.x + s.door.0, p.y + s.door.1 + 1);
-                let ruin = self.ruin(r);
+                building.ruin = self.ruin(r);
+                building.seed = r.next_u64() as u32;
                 self.houses.push(House {
-                    building: Building {
-                        shell: shell.index,
-                        at: self.world(p.x, p.y),
-                        w: s.w as u8,
-                        h: s.h as u8,
-                        cells: s.cells.clone(),
-                        floors,
-                        doors: vec![(s.door.0 as u8, s.door.1 as u8)],
-                        level: self.g.level[self.tile(p.x + s.door.0, p.y + s.door.1).unwrap_or(0)],
-                        family: self.family,
-                        seed: r.next_u64() as u32,
-                        ruin,
-                    },
+                    building,
                     purpose: Some(purpose),
                     fronts: vec![front],
                 });
@@ -181,8 +185,15 @@ impl Work<'_> {
         }
     }
 
-    /// The best places for some shapes, by where their doors would be.
-    fn places(&self, r: &mut Rng, what: &Use, shapes: &[(Shape, i32)], longest: u16) -> Vec<Place> {
+    /// The best places for some shapes, by where their doors would be, all so many tiles off any water.
+    fn places(
+        &self,
+        r: &mut Rng,
+        what: &Use,
+        shapes: &[(Shape, i32)],
+        longest: u16,
+        bank: i32,
+    ) -> Vec<Place> {
         const KEEP: usize = 10;
         let close = self.kind.streets.close;
         let like = |s: Sense| {
@@ -249,6 +260,7 @@ impl Work<'_> {
                         .parts
                         .iter()
                         .all(|[a, b, c, d]| self.sums.free([x0 + a, y0 + b, x0 + c, y0 + d]))
+                        || !(self.sums).dry([x0 - bank, y0 - bank, x1 + bank, y1 + bank])
                         || !self.sums.bare([x0 - 1, y0 - veil, x1 + 1, y1 + 1])
                         || !s.parts.iter().all(|[a, b, c, _]| {
                             self.sums.dull([x0 + a, y0 + b - veil, x0 + c, y0 + b])

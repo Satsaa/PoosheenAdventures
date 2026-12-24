@@ -1,0 +1,14 @@
+// Slipped a little.
+(
+    on: ["head"],
+    layer: "worn",
+    fit: (weight: 1.4, only: ["handed", "stuffed", "gaunt"], suits: [("gaunt", 2), ("ruin", 1.6)], never: ["mineral", "ghostly"]),
+    rows: 2,
+    times: 12,
+    round: "(i - 0.5) * 360 / n",
+    up: "0.74 - 0.15 * (j - 1) + (0.10 - 0.2 * (j - 1)) * sin((i - 0.5) * 360 / n)",
+    sketch: (
+        skins: [("linen", (any: ["cream", "bone", "pale_stone"], grain: Weave(0.05)))],
+        parts: [(skin: "linen", shape: Box(("3.2 * hx / n", "1.4 * px", "2.6 * px"), "0.6 * px"), at: (0, "1 * px", 0), turn: (0, "roll(-9, 9, j)", 0), join: Soft(0.003))],
+    ),
+)

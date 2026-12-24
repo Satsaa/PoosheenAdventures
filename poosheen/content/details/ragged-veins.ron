@@ -1,0 +1,16 @@
+// The rim has been eaten, and has begun to eat.
+(
+    on: ["petal"],
+    layer: "cover",
+    fit: (weight: 2),
+    lets: [("gap", "max(9 * px, hz * 0.30)")],
+    rows: "max(round(1.8 * hz / gap), 3)",
+    both: true,
+    round: 90,
+    up: "-0.8 + 1.7 * (j - 0.5) / m",
+    sketch: (
+        lets: [("s", "gap * roll(0.6, 1.0, j)")],
+        parts: [(skin: "it", shape: Limb(to: (0, "s * 0.75", "s * 0.5"), from_r: "max(s * 0.26, 2.2 * px)", to_r: "0.8 * px"), at: (0, "-2 * px", 0), join: Soft(0.004))],
+        marks: [(skin: "dark", shape: Limb(to: (0, "-hx * 0.8", "-s * 0.7"), from_r: "1.6 * px", to_r: "0.7 * px"), at: (0, "1 * px", 0))],
+    ),
+)

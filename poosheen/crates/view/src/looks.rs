@@ -234,7 +234,7 @@ impl Looks {
             let towers = s.towers.as_ref();
             let towers = towers.map_or(0.0, |t| t.over + 1.6 * f32::from(t.wide));
             let roof = f32::from(b.w.max(b.h)) / 2.0 * s.roof.pitch;
-            s.storey * f32::from(b.floors.max(1)) + 1.0 + towers + roof
+            s.storey_of(b.w, b.h, b.floors) * f32::from(b.floors.max(1)) + 1.0 + towers + roof
         });
         let high = high.ceil() as i32;
         let (from, to) = (

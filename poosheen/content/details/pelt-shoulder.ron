@@ -1,0 +1,16 @@
+(
+    on: ["arm"],
+    layer: "shoulder",
+    fit: (weight: 2, only: ["warmblood", "handed"], suits: [("furry", 3), ("cold", 2)], never: ["ghostly", "mineral", "wooden", "many-armed", "hollow", "slick"]),
+    rows: 3,
+    times: 8,
+    round: "(i + 0.5 * (j % 2)) * 360 / n",
+    up: "0.98 - 0.24 * (j - 1)",
+    sketch: (
+        lets: [("s", "max(hx * roll(0.9, 1.4, j), 8 * px)")],
+        parts: [
+            (skin: "dark", when: "(j % 2) - 0.5", shape: Limb(to: (0, "s * 0.55", "-s"), from_r: "s * 0.32", to_r: "0.8 * px")),
+            (skin: "pale", when: "0.5 - (j % 2)", shape: Limb(to: (0, "s * 0.5", "-s"), from_r: "s * 0.30", to_r: "0.8 * px")),
+        ],
+    ),
+)

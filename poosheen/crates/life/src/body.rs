@@ -21,11 +21,13 @@ pub struct Joint {
     pub follows: Vec<(usize, f32)>,
     /// Brought along by a clip rather than part of it.
     pub brought: bool,
+    /// Of the plan itself, and not of a feature.
+    pub own: bool,
 }
 
 /// Where a sketch goes.
 #[derive(Clone, Copy)]
-struct Place<'p> {
+pub(crate) struct Place<'p> {
     /// Before the names of its bones.
     prefix: &'p str,
     /// The bone it is fixed to, and its own joint.
@@ -38,6 +40,27 @@ struct Place<'p> {
     side: f32,
     i: f32,
     n: f32,
+}
+
+impl Place<'_> {
+    /// Where a body starts.
+    pub(crate) const fn root() -> Self {
+        Self {
+            prefix: "",
+            on: None,
+            joint: None,
+            at: ZERO,
+            scale: 1.0,
+            flip: false,
+            side: 0.0,
+            i: 1.0,
+            n: 1.0,
+        }
+    }
+
+    pub(crate) const fn flipped(self, flip: bool) -> Self {
+        Self { flip, ..self }
+    }
 }
 
 pub struct Body<'a> {
@@ -95,18 +118,7 @@ impl<'a> Body<'a> {
 
     /// The body itself.
     pub fn plan(&mut self, sketch: &'a Sketch) {
-        let place = Place {
-            prefix: "",
-            on: None,
-            joint: None,
-            at: ZERO,
-            scale: 1.0,
-            flip: false,
-            side: 0.0,
-            i: 1.0,
-            n: 1.0,
-        };
-        self.sketch(sketch, place, "", 0);
+        self.sketch(sketch, Place::root(), "", 0);
     }
 
     /// Something brought along by a clip: hidden until the clip shows it.
@@ -117,14 +129,7 @@ impl<'a> Body<'a> {
         let mark = self.scope.mark();
         let place = Place {
             prefix,
-            on: None,
-            joint: None,
-            at: ZERO,
-            scale: 1.0,
-            flip: false,
-            side: 0.0,
-            i: 1.0,
-            n: 1.0,
+            ..Place::root()
         };
         let first = self.joints.len();
         self.sketch(sketch, place, prefix, 0);
@@ -191,7 +196,7 @@ impl<'a> Body<'a> {
         }
     }
 
-    fn repeat(&mut self, n: Option<&Num>, mut each: impl FnMut(&mut Self)) {
+    pub(crate) fn repeat(&mut self, n: Option<&Num>, mut each: impl FnMut(&mut Self)) {
         let all = count(n, &self.scope);
         for i in 1..=all {
             let mark = self.scope.mark();
@@ -258,6 +263,7 @@ impl<'a> Body<'a> {
                         phase: b.phase.as_ref().map(|n| n.of(&self.scope)),
                         follows: Vec::new(),
                         brought: false,
+                        own: p.prefix.is_empty(),
                     });
                     self.model.bones.push(Bone {
                         name: format!("{}{name}{end}", p.prefix),
@@ -283,7 +289,7 @@ impl<'a> Body<'a> {
         debug_assert!(first <= self.joints.len() && self.joints.len() == self.model.bones.len());
     }
 
-    fn part(&mut self, sketch: &'a Sketch, part: &'a PartSketch, p: Place) {
+    pub(crate) fn part(&mut self, sketch: &'a Sketch, part: &'a PartSketch, p: Place) {
         for &side in self.sides(&part.bone, p) {
             let mark = self.scope.mark();
             self.scope
@@ -325,7 +331,7 @@ impl<'a> Body<'a> {
         }
     }
 
-    fn mark(&mut self, sketch: &'a Sketch, m: &'a MarkSketch, p: Place) {
+    pub(crate) fn mark(&mut self, sketch: &'a Sketch, m: &'a MarkSketch, p: Place) {
         for &side in self.sides(&m.bone, p) {
             let mark = self.scope.mark();
             self.scope
@@ -425,6 +431,7 @@ impl<'a> Body<'a> {
                 phase: None,
                 follows: Vec::new(),
                 brought: false,
+                own: false,
             });
             self.model.bones.push(Bone {
                 name: name.clone(),
@@ -473,6 +480,12 @@ impl<'a> Body<'a> {
             }
             self.scope.back(mark);
         }
+    }
+
+    /// From here on this name is that skin, or nothing.
+    pub(crate) fn call(&mut self, name: u64, skin: Option<usize>) {
+        self.skins.retain(|s| (s.0, s.1) != (0, name));
+        self.skins.extend(skin.map(|s| (0, name, s)));
     }
 
     /// The number of a skin, made when it is first asked for.

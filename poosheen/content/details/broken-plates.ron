@@ -1,0 +1,20 @@
+// It held. It will not hold much longer.
+(
+    on: ["armor"],
+    layer: "wear",
+    fit: (weight: 2.5),
+    lets: [("gap", "max(13 * px, hx * 0.42)")],
+    rows: "max(round(1.7 * hz / gap), 2)",
+    times: "max(round(6.28 * hx * sqrt(1.02 - (1.06 - 2 * (j - 0.5) / m) * (1.06 - 2 * (j - 0.5) / m)) / gap), 4)",
+    round: "(i + 0.5 * (j % 2)) * 360 / n + roll(-8, 8, j)",
+    up: "1.06 - 2 * (j - 0.5) / m + roll(-0.07, 0.07, j + 9)",
+    sketch: (
+        lets: [("s", "gap * roll(0.40, 0.60, j + 3)")],
+        parts: [
+            (skin: "it", when: "roll(0, 1, j + 70) - 0.15", shape: Box(("s", "max(s * 0.22, 2 * px)", "s * roll(0.8, 1.2, j + 5)"), "1 * px"), turn: ("roll(-16, 4, j + 11)", "roll(-22, 22, j + 13)", "roll(-9, 9, j + 17)")),
+        ],
+        marks: [
+            (skin: "dark", when: "0.4 - roll(0, 1, j + 30)", shape: Limb(to: ("roll(-1, 1, j) * gap * 0.4", 0, "-gap * 0.6"), from_r: "1.2 * px", to_r: "0.6 * px"), at: ("gap * 0.1", 0, "gap * 0.3")),
+        ],
+    ),
+)

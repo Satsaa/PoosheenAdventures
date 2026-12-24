@@ -372,7 +372,11 @@ fn rim_light(lamps: vec2<f32>, flame: vec3<f32>) -> Rim {
 // Patches of sun between the shadows of clouds and crowns, in a few steps, drifting slowly. 0 is shade, 1 sun.
 fn patch_of_sun(at: vec2<f32>, off: f32, few: f32, steps: f32) -> f32 {
     let q = at + vec2<f32>(l.air.w * 3.0, l.air.w * 1.2);
-    let much = billow(q / vec2<f32>(210.0, 150.0)) * 0.65 + billow(q / vec2<f32>(70.0, 54.0) + 9.0) * 0.35;
+    // Lines of equal strength follow the grid of such a noise for long stretches. So each grid lies aslant, and no two
+    // alike.
+    let wide = vec2<f32>(q.x * 0.80 + q.y * 0.60, q.y * 0.80 - q.x * 0.60);
+    let fine = vec2<f32>(q.x * 0.92 - q.y * 0.39, q.y * 0.92 + q.x * 0.39);
+    let much = billow(wide / vec2<f32>(210.0, 150.0)) * 0.65 + billow(fine / vec2<f32>(70.0, 54.0) + 9.0) * 0.35;
     return clamp(floor((much - few) * 4.33 * steps + off * steps / 6.0 + 0.5), 0.0, steps) / steps;
 }
 
@@ -592,6 +596,12 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
         let count = i32(head & 255u);
         // Where this pixel is in space; the row on the map plus its height is how far south it is.
         let here = vec3<f32>(f32(world.x) + 0.5, f32(world.y + z) + 0.5, f32(z));
+        // How much of a roof this is. The joints between tiles look aside, so what lies beside them says it for them.
+        var roof = 0.0;
+        if filled && (k & 63) == BUILT && count > 0 {
+            let by = normalize(textureLoad(normals, max(p + vec2<i32>(2, -3), vec2<i32>(0)), 0).xyz * 255.0 - 128.0);
+            roof = smoothstep(0.46, 0.54, max(n.z, by.z));
+        }
         for (var i = 0; i < count; i++) {
             let e = start + i;
             let id = i32(textureLoad(list, vec2<i32>(e % 1024, e / 1024), 0).x);
@@ -641,7 +651,14 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             let left = 1.0 - far / spot.w;
             let near = left * (1.0 - l.k.lamp_fall + l.k.lamp_fall * left) * power;
             let to = d / max(far, 0.001);
-            let falls = near * free * (0.45 + 0.55 * max(dot(n, to), 0.0));
+            let meets = max(dot(n, to), 0.0);
+            var falls = near * free * (0.45 + 0.55 * meets);
+            if roof > 0.0 {
+                // A roof only has what truly meets it, and nothing of a lamp far down below its eaves. Walls stand, and
+                // are lit from the ground before them too.
+                free *= 1.0 - roof * (1.0 - smoothstep(-0.75, -0.2, to.z));
+                falls = near * free * mix(0.45 + 0.55 * meets, meets, roof);
+            }
             fire += falls;
             fire_tint += what.xyz * falls;
             fire_way += to.xy * falls;

@@ -251,6 +251,9 @@ pub struct Use {
     /// Where in the settlement it wants to be.
     #[serde(default)]
     pub likes: Vec<(Sense, f32)>,
+    /// Tiles it keeps from any water.
+    #[serde(default = "dry")]
+    pub bank: u8,
     /// What stands beside its door, and how likely.
     #[serde(default)]
     pub front: Vec<(Ref<Thing>, f32)>,
@@ -403,6 +406,12 @@ pub struct Dressing {
     /// How many of them stand together, from and to.
     #[serde(default = "single")]
     pub group: (u8, u8),
+    /// How many of one thing there may be close together, whatever else put them there. What grows is not counted.
+    #[serde(default = "pair")]
+    pub alike: u8,
+    /// For what lies in water at a dock: how many tiles of water there must be for each.
+    #[serde(default)]
+    pub room: u16,
     /// More of it where people are rich, and where they take care: factors as e^(this x (0 to 1 less a half)).
     #[serde(default)]
     pub rich: f32,
@@ -433,7 +442,7 @@ pub enum Spot {
     Street,
     /// Along the main streets, now on one side and now on the other, always as far from one to the next.
     Avenue,
-    /// At the foot of a front wall, beside the door.
+    /// At the foot of a front wall, or beside it if it would hide a window.
     Front,
     /// Right beside the door of a house that somebody lives in.
     Door,
@@ -457,7 +466,7 @@ pub enum Spot {
     Gate,
     /// Beside a road between places.
     Road,
-    /// On a dock or beside it in the water, as the thing stands.
+    /// On land where a dock begins, or in the water right beside it, as the thing stands.
     Dock,
 }
 
@@ -469,6 +478,12 @@ const fn half() -> f32 {
 }
 const fn apart() -> f32 {
     60.0
+}
+const fn pair() -> u8 {
+    2
+}
+const fn dry() -> u8 {
+    2
 }
 const fn single() -> (u8, u8) {
     (1, 1)
