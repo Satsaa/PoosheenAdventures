@@ -497,6 +497,12 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     }
 
     let what = sort_of(k);
+    // The tops of walls and what falls away behind them, without a sky above. Nothing in a room is higher, so nothing
+    // throws a shadow there, and all sides lie alike in the light of the room and none in that of its lamps.
+    let above_rooms = what == OUTSIDE && l.hue.w <= 0.0;
+    if above_rooms {
+        n = vec3<f32>(0.0, 0.0, 1.0);
+    }
     var bent = 0.0;
     let straight = n;
     if what >= 1 && what <= 8 && l.k.fine_corners > 0.0 {
@@ -555,7 +561,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     // The less rock looks toward the sun, the less there is for a shadow to take. So none comes or goes at once when the
     // sun turns past a face, nor where a wall bends.
     let takes = select(1.0, smoothstep(0.05, 0.6, min(facing, dot(straight, l.toward.xyz))), craggy);
-    if filled && l.on.y != 0 && facing > 0.0 && takes > 0.0 && l.sun.w > 0.02 {
+    if filled && !above_rooms && l.on.y != 0 && facing > 0.0 && takes > 0.0 && l.sun.w > 0.02 {
         let along = max(abs(l.toward.x), max(abs(l.toward.y - l.toward.z), 0.35));
         dark = blocked(p, z, l.toward.xyz / along, i32(l.k.shadow_length), craggy);
         if l.spell.z > 0.0 {
@@ -581,7 +587,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     // Rock faces lean every way and carry the dark of their own cracks in their picture. A roof under snow is no
     // stair of nooks, nor is any slope: it rises by itself.
     let stair = (snowed && (what == 0 || what == SPAN) && !level_ground) || (what == 0 && straight.z < 0.985);
-    if filled && !thing && n.z > 0.9 && l.k.fine_nooks > 0.0 && !rock && !stair && nook(p, z) {
+    if filled && !thing && n.z > 0.9 && l.k.fine_nooks > 0.0 && !above_rooms && !rock && !stair && nook(p, z) {
         light -= l.k.fine_nooks;
     }
 

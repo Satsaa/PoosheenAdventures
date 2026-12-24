@@ -94,12 +94,19 @@ struct Plain {
     block: [i32; 4],
     /// Whether the block is a piece of the land, and not a thing that stands on it.
     land: bool,
+    /// Whether the ground is the top of a wall, in a room without a sky.
+    top: bool,
 }
 
 impl Supply for Plain {
     fn realm(&self) -> u64 {
         let [w, h, up, deep] = self.block.map(|v| v as u64);
-        1 + w + (h << 10) + (up << 20) + (deep << 30) + (u64::from(self.land) << 40)
+        1 + w
+            + (h << 10)
+            + (up << 20)
+            + (deep << 30)
+            + (u64::from(self.land) << 40)
+            + (u64::from(self.top) << 41)
     }
     fn land(&self) -> u64 {
         self.realm()
@@ -156,7 +163,11 @@ impl Supply for Plain {
             layer,
             stands: None,
             ahead: 0.0,
-            surface: 0,
+            surface: if self.top && id == 0 {
+                tiles::Surface::OUTSIDE
+            } else {
+                0
+            },
             house: None,
         };
         let mut out = vec![piece(0, Point::new(chunk.x * SIDE, chunk.y * SIDE), 0)];
@@ -171,6 +182,7 @@ impl Supply for Plain {
 struct Scene {
     block: [i32; 4],
     land: bool,
+    top: bool,
     up: f32,
     lamp: Option<Lamp>,
     seconds: f64,
@@ -185,6 +197,7 @@ fn shaded(off: &mut Offscreen, block: [i32; 4], up: f32) -> Vec<Point> {
         &Scene {
             block,
             land: false,
+            top: false,
             up,
             lamp: None,
             seconds: 0.0,
@@ -209,6 +222,7 @@ fn with_and_without(off: &mut Offscreen, scene: &Scene) -> (Rgba, Rgba) {
     let &Scene {
         block,
         land,
+        top,
         up,
         lamp,
         seconds,
@@ -220,6 +234,7 @@ fn with_and_without(off: &mut Offscreen, scene: &Scene) -> (Rgba, Rgba) {
         palette: Palette::new(&content.ramps),
         block,
         land,
+        top,
     };
     let sprites = [Sprite {
         girth: 6.0,
@@ -259,7 +274,7 @@ fn with_and_without(off: &mut Offscreen, scene: &Scene) -> (Rgba, Rgba) {
                     soak: 0.0,
                     own: 0.0,
                     deep: 0.0,
-                    open: true,
+                    open: !top,
                     wet: 0.0,
                     white: 0.0,
                     rain: 0.0,
@@ -334,7 +349,8 @@ fn is_one(shadow: &[Point], [w, h, up, _]: [i32; 4]) -> bool {
 fn a_shadow_is_whole_and_begins_at_the_foot() {
     let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     let mut off = Offscreen::new().expect("something to draw with");
-    for up in [12.0f32, 20.0, 35.0, 60.0] {
+    // Lower, one of this height would be longer than sight and pale away.
+    for up in [16.0f32, 20.0, 35.0, 60.0] {
         for w in [2, 3, 8] {
             let block = [w, 40, 0, w];
             let s = shaded(&mut off, block, up);
@@ -354,6 +370,7 @@ fn a_shadow_moves_with_the_drawing_that_shows() {
             &Scene {
                 block: [6, 40, 0, 6],
                 land: false,
+                top: false,
                 up: 30.0,
                 lamp: None,
                 seconds,
@@ -379,6 +396,7 @@ fn a_lamp_throws_shadows_away_from_itself() {
             &Scene {
                 block,
                 land: false,
+                top: false,
                 up: 30.0,
                 lamp: Some(Lamp {
                     at: Point::new(FOOT.x + x, FOOT.y + y),
@@ -422,6 +440,7 @@ fn shadows_do_what_the_settings_say() {
         let scene = Scene {
             block: [8, 40, 0, 8],
             land: false,
+            top: false,
             up: 20.0,
             lamp: lit.then_some(lamp),
             seconds: 0.0,
@@ -457,6 +476,7 @@ fn a_shadow_too_long_to_be_whole_pales_to_its_end() {
         let scene = Scene {
             block: [20, 100, 0, 20],
             land,
+            top: false,
             up: 20.0,
             lamp: None,
             seconds: 0.0,
@@ -486,5 +506,49 @@ fn a_shadow_too_long_to_be_whole_pales_to_its_end() {
             columns[end] * 2 < full && columns[end / 2] == full,
             "land {land}, {length}: {columns:?}"
         );
+    }
+}
+
+/// Nothing in a room is higher than its walls, so whatever stands about, no shadow lies on top of them: not of the light of
+/// any hour, nor of any lamp.
+#[test]
+fn no_shadow_lies_on_the_top_of_a_wall_indoors() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let block = [8, 30, 0, 8];
+    let mut on_ground = |land: bool, top: bool, up: f32, lamp: Option<(i32, i32)>| {
+        let lamp = lamp.map(|(x, y)| Lamp {
+            at: Point::new(FOOT.x + x, FOOT.y + y),
+            z: 0,
+            up: 24,
+            reach: 150.0,
+            color: [1.0; 3],
+            power: 1.0,
+        });
+        let all = darkened(
+            &mut off,
+            &Scene {
+                block,
+                land,
+                top,
+                up,
+                lamp,
+                seconds: 0.0,
+                hold: None,
+                knobs: Knobs::default(),
+            },
+        );
+        let on_block = |p: &&Point| (p.x - FOOT.x).abs() <= 5 && p.y > FOOT.y - 31 && p.y <= FOOT.y;
+        all.iter().filter(|p| !on_block(p)).count()
+    };
+    for land in [false, true] {
+        for up in [8.0, 20.0, 45.0, 80.0] {
+            assert_eq!(on_ground(land, true, up, None), 0, "land {land}, {up}");
+        }
+        // The same is not so of the ground.
+        assert!(on_ground(land, false, 20.0, None) > 20, "land {land}");
+    }
+    for at in [(-40, 0), (40, 0), (-30, 30), (30, -30)] {
+        assert_eq!(on_ground(false, true, 30.0, Some(at)), 0, "{at:?}");
     }
 }
