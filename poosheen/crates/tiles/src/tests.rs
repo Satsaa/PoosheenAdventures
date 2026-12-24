@@ -6,7 +6,7 @@ use crate::key::*;
 use crate::preview::compose;
 use crate::sketch::{cell, crest, fill, octagon, raise};
 use crate::{CHUNK, NEAR, Tileset, bake, paint, span};
-use art::sheet::Cover;
+use art::sheet::{Cover, Texel};
 use content::{Content, Pattern};
 use core_::{Area, AreaKind, Building, Cell, Dir8, Form, Placed, Point, Rng, Tri};
 use std::collections::HashMap;
@@ -718,6 +718,98 @@ fn every_triangle_is_covered_once() {
                 }
             }
         }
+    }
+}
+
+/// A room whose middle is a pit, with floor left here and there in it.
+fn pit_room(c: &Content, seed: u64) -> Area {
+    let mut a = rooms_at(c, seed, &[(9, 9)]);
+    let mut rng = Rng::new(seed ^ 0x3333);
+    for y in 0..a.h {
+        for x in 0..a.w {
+            let keep = rng.below(8) == 0;
+            let at = a.index(Point::new(x, y));
+            for cell in &mut a.tiles[at].cells {
+                if cell.form == Form::Floor && !keep {
+                    cell.form = Form::Void;
+                }
+            }
+        }
+    }
+    a
+}
+
+/// Over a pit in a room every wall goes on down, whichever way it looks, and is lost in the dark. A floor never does:
+/// it shows a few pixels of how thick it is, on its lower side.
+#[test]
+fn walls_go_down_a_pit_and_floors_do_not() {
+    let c = content();
+    for px in [16, 32] {
+        let mut set = Tileset::new(&c, px);
+        let n = i32::from(px);
+        let mut faces = [0; 8];
+        let mut floors = 0;
+        for a in (0..12).map(|s| pit_room(&c, s)) {
+            let laid = lay_all(&mut set, &a);
+            let mut down = HashMap::new();
+            for i in &laid {
+                match set.key(i.piece).unwrap() {
+                    Key::Skirt(s) => {
+                        let p = Point::new(i.x.div_euclid(n), i.y.div_euclid(n));
+                        for t in Tri::ALL.into_iter().filter(|t| s.mask & 1 << *t as u8 != 0) {
+                            down.insert((p, t as u8), s.face);
+                        }
+                    }
+                    Key::Hang(h) => {
+                        for (x, y) in (0..n * n).map(|k| (k % n, k / n)) {
+                            let Some(o) = (if 2 * x < n { h.left } else { h.right }) else {
+                                continue;
+                            };
+                            assert!(o.laid);
+                            if set.stock.hang_texel(h, x, y, 0.0) != Texel::default() {
+                                let (below, _) = set.stock.hang_place(&o, x, y);
+                                assert!(below < 0.3 * n as f32, "a floor hangs {below} down");
+                                floors += 1;
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            for p in (0..a.w * a.h).map(|i| Point::new(i % a.w, i / a.w)) {
+                // Straight walls stand across the tile's side, slanting ones across its diagonals.
+                for (t, turn) in Tri::ALL.into_iter().flat_map(|t| [1, 2, 3].map(|k| (t, k))) {
+                    let u = Tri::ALL[(t as usize + turn) % 4];
+                    let (mut dx, mut dy) = t.side().delta();
+                    let mut q = p;
+                    if turn == 2 {
+                        q = Point::new(p.x + dx, p.y + dy);
+                    } else {
+                        let (ux, uy) = u.side().delta();
+                        (dx, dy) = (ux - dx, uy - dy);
+                    }
+                    let (Some(here), Some(wall)) = (a.cell(p, t), a.cell(q, u)) else {
+                        continue;
+                    };
+                    let Form::Wall { face, .. } = wall.form else {
+                        continue;
+                    };
+                    let (fx, fy) = face.delta();
+                    if here.form != Form::Void || fx * dx + fy * dy >= 0 {
+                        continue;
+                    }
+                    let goes = down.get(&(p, t as u8));
+                    assert!(
+                        goes.is_some(),
+                        "{}: no wall below {face:?} at {p:?} {t:?}",
+                        a.name
+                    );
+                    faces[*goes.unwrap() as usize] += 1;
+                }
+            }
+        }
+        assert!(faces.iter().all(|n| *n > 0), "{faces:?}");
+        assert!(floors > 100);
     }
 }
 

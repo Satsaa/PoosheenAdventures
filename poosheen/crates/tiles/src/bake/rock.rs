@@ -824,19 +824,17 @@ impl Stock {
         lies(near(0, -1)).then(|| super::line(self.wall_ramp(material), &super::FLAT))
     }
 
-    /// What hangs below a floating edge: under a laid floor its rock sinks into the dark; under land in the sky stones
-    /// hold on to one another, fewer the farther down, and end in the air.
+    /// What hangs below land in the sky: stones hold on to one another, fewer the farther down, and end in the air.
     pub fn rock_hang(&self, h: &Hang) -> Bitmap {
         let px = self.px;
         let p = px as f32;
         let (east, south) = (i32::from(h.phase) * px, i32::from(h.drift) * px);
         let sides = [(h.left, false), (h.right, true)].map(|(o, right)| {
-            let o = o.filter(|o| !o.pours && !self.coursed(o.material))?;
+            let o = o.filter(|o| !o.pours && !o.laid && !self.coursed(o.material))?;
             let body = self.body(o.material);
             let (_, face) = self.hang_place(&o, 0, 0);
             let out = sized([face.delta().0 as f32, 1.0, 0.0]);
             let own = super::surface::seed(o.material);
-            let floats = !o.laid;
             let period = ROCK_PERIOD.map(f32::from);
             // Where the land ends, no stone reaches past it.
             let half = f32::from(h.phase) + if right { 0.5 } else { 0.0 };
@@ -877,17 +875,13 @@ impl Stock {
                         let side = (at[0] - west).min(east_end - at[0]).max(0.0);
                         let ragged = 0.5 * noise(on[0], on[1], 0.16, period, own ^ 23)
                             + (side * 2.5).min(1.0) * long(on[0], on[1]);
-                        let there = !floats || -hit.up < ragged;
                         return Hit {
-                            stone: if there { hit.stone } else { 0 },
+                            stone: if -hit.up < ragged { hit.stone } else { 0 },
                             ..hit
                         };
                     }
                 };
                 rock.look_among([at[0], at[1] + z, z], out, 0.1 * rock.cell[0], |s| {
-                    if !floats {
-                        return true;
-                    }
                     // Whole piles end at one depth, so what hangs always hangs on something.
                     let [x, y] = s.column;
                     (west..=east_end).contains(&x)
@@ -907,9 +901,6 @@ impl Stock {
             // The overhang keeps the light off what is right under it.
             if below < (0.55 + 0.15 * self.broken(o.material, at)) * p {
                 ink.step = (ink.step - 1.0).max(0.0);
-            }
-            if o.laid {
-                return self.sunk(o.material, ink, below, &frame);
             }
             if near(0, 0).stone == 0 {
                 // Between stones one sees into the dark only where there is more rock around.

@@ -507,6 +507,25 @@ impl Stock {
             });
         }
         let mut ink = self.masonry(o.material, face, along, y as f32 + 0.5);
+        if o.laid {
+            // A lit rim, the slab's side in its own shade, and a dark line below. Broken rock is not as even.
+            let uneven = if self.natural(o.material) {
+                wave(along / p, 0.2, f32::from(WALL_PERIOD), 79) * 1.4
+            } else {
+                0.0
+            };
+            let thick = (p * 0.17 + uneven).round();
+            return if below < 1.0 {
+                ink.ramp = self.wall_ramp(o.material);
+                ink.step = MIDDLE + 1.0;
+                Some(texel(&ink, &frame, 0.0, m))
+            } else if below < thick {
+                ink.step = (ink.step - if below + 2.0 < thick { 1.0 } else { 2.0 }).max(1.0);
+                Some(texel(&ink, &frame, 0.0, m))
+            } else {
+                (below < thick + 1.0).then(|| line(ink.ramp, &frame))
+            };
+        }
         let lip = (p * 0.1).round();
         if below < lip {
             ink.ramp = self.wall_ramp(o.material);
@@ -515,11 +534,6 @@ impl Stock {
             ink.step = 0.0;
         }
         self.sink(o.material, ink, below, 0.0, ONE, &frame)
-    }
-
-    pub(super) fn sunk(&self, material: u16, ink: Ink, below: f32, frame: &Frame) -> Texel {
-        self.sink(material, ink, below, 0.0, ONE, frame)
-            .unwrap_or_default()
     }
 
     /// Where a pixel is on a stair: from the left side of its strip as one looks down it, the strip's width,
