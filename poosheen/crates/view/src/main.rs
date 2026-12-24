@@ -7,7 +7,7 @@ mod start;
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() {
-    if let Err(e) = cli::run(std::env::args().skip(1).collect()) {
+    if let Err(e) = cli::run(&std::env::args().skip(1).collect::<Vec<_>>()) {
         eprintln!("{e}");
         std::process::exit(1);
     }

@@ -4,9 +4,12 @@ use core_::Point;
 use pa_view::app;
 use pa_view::demo;
 use pa_view::desktop::{self, Desktop, names};
+use pa_view::export::{self, Category};
+use pa_view::knobs;
 use pa_view::offscreen::{Offscreen, save};
 use pa_view::settings::{self, Graphics, What};
 use pa_view::{Maker, PATIENCE, Pass, Settings, Stats, Viewer, Worlds, ZOOMS, Zoom};
+use std::io::Read as _;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,6 +19,9 @@ view                          open a window
 view shot [choices] out.png   write a picture
 view bench [choices]          measure
 view places [choices]         where towns, dungeons, bosses and puzzles are
+view knobs                    all that can be set about the look, one by one
+view export [choices] [FILE]  write settings as text, of graphics unless --of says world or view
+view shaders FOLDER           write the shaders as the card gets them
 
   --seed N          world
   --world WxH       tiles of the land
@@ -23,6 +29,8 @@ view places [choices]         where towns, dungeons, bosses and puzzles are
   --area N          0 is the surface
   --at X,Y          tile in the middle
   --zoom N          2 enlarges twice; 0 is the map at a pixel per tile, -1 at two tiles, -2 at four
+  --settings FILE   take in what was exported, by the page or by `export`; - reads it from the input. Also for the
+                    window. What stands after it changes it further
   --hour H          0 to 24
   --day N           days since the world began
   --map             the map of the area, as large as fits
@@ -66,6 +74,7 @@ struct Choices {
     world: Option<(i32, i32)>,
     dials: Vec<String>,
     out: Option<String>,
+    of: Category,
     things: usize,
     lamps: usize,
     frames: usize,
@@ -118,6 +127,7 @@ fn read(args: &[String]) -> Result<Choices, String> {
         world: None,
         dials: Vec::new(),
         out: None,
+        of: Category::Graphics,
         things: 2000,
         lamps: 200,
         frames: 120,
@@ -158,6 +168,19 @@ fn read(args: &[String]) -> Result<Choices, String> {
                     .iter()
                     .position(|z| *z == want)
                     .ok_or_else(|| format!("no such zoom; there are {ZOOMS:?}"))?;
+            }
+            "--settings" => {
+                let got = taken(next()?, s)?;
+                if let Some((area, at)) = got.place {
+                    c.area = area;
+                    c.at = at;
+                }
+                // It has been told how near.
+                c.zoomed |= got.of.contains(&Category::View);
+            }
+            "--of" => {
+                let name = next()?;
+                c.of = Category::find(name).ok_or_else(|| format!("no settings of \"{name}\""))?;
             }
             "--hour" => s.hour = number(a, next()?)?,
             "--day" => s.day = number(a, next()?)?,
@@ -210,6 +233,23 @@ fn read(args: &[String]) -> Result<Choices, String> {
         return Err(help());
     }
     Ok(c)
+}
+
+/// Takes in a file of exported settings, and says what of it could not be.
+fn taken(file: &str, s: &mut Settings) -> Result<export::Taken, String> {
+    let bytes = if file == "-" {
+        let mut all = Vec::new();
+        std::io::stdin().read_to_end(&mut all).map(|_| all)
+    } else {
+        std::fs::read(file)
+    };
+    let text = bytes.map_err(|e| format!("{file}: {e}"))?;
+    let got = export::read(&String::from_utf8_lossy(&text), s, &*content()?);
+    eprintln!("{file}: {}", got.sum());
+    for r in &got.remarks {
+        eprintln!("  {r}");
+    }
+    Ok(got)
 }
 
 /// Every entry under a folder, named as those built in are.
@@ -729,24 +769,68 @@ fn bench(mut c: Choices) -> Result<(), String> {
     Ok(())
 }
 
-fn window() -> Result<(), String> {
+/// Writes settings, to a file if one is named.
+fn told(c: &Choices) -> Result<(), String> {
+    let place = c.at.map(|at| (c.area, at));
+    let text = export::write(c.of, &c.settings, place, &*content()?);
+    match c.out.as_ref().filter(|f| *f != "-") {
+        Some(file) => std::fs::write(file, text).map_err(|e| format!("{file}: {e}")),
+        None => {
+            print!("{text}");
+            Ok(())
+        }
+    }
+}
+
+fn shaders(folder: &Path) -> Result<(), String> {
+    let write = |(name, text): (&str, String)| std::fs::write(folder.join(name), text);
+    std::fs::create_dir_all(folder)
+        .and_then(|()| pa_view::shaders().into_iter().try_for_each(write))
+        .map_err(|e| format!("{}: {e}", folder.display()))
+}
+
+/// Opens the window with the settings of last time, and what the choices say of them.
+fn window(args: &[String]) -> Result<(), String> {
+    // What is wrong is said before anything opens.
+    let mut files = Vec::new();
+    for pair in args.chunks(2) {
+        let [name, file] = pair else {
+            return Err(help());
+        };
+        if name != "--settings" {
+            return Err(help());
+        }
+        files.push(file);
+    }
     let content = content()?;
     let maker = Arc::new(Worlds::new(content.clone()));
     let store = desktop::store(&content);
-    let (host, settings) = Desktop::new(maker.clone(), store.clone());
+    let (host, mut settings) = Desktop::new(maker.clone(), store.clone());
+    let mut place = None;
+    for file in files {
+        place = taken(file, &mut settings)?.place.or(place);
+    }
     let mut viewer = Viewer::new(content, maker, settings);
+    viewer.begin_at(place);
     if let Some(s) = store {
         viewer.keep_in(s);
     }
     app::run(host, viewer)
 }
 
-pub fn run(args: Vec<String>) -> Result<(), String> {
+pub fn run(args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
-        None => window(),
+        None => window(args),
+        Some("--settings") => window(args),
         Some("shot") => shot(&turned(read(&args[1..])?)?),
         Some("bench") => bench(turned(read(&args[1..])?)?),
         Some("places") => places(&turned(read(&args[1..])?)?),
+        Some("export") => told(&turned(read(&args[1..])?)?),
+        Some("knobs") => {
+            print!("{}", knobs::list());
+            Ok(())
+        }
+        Some("shaders") => shaders(Path::new(args.get(1).ok_or("where to? Name a folder")?)),
         Some("help" | "--help" | "-h") => {
             println!("{}", help());
             Ok(())

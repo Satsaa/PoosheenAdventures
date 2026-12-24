@@ -2,6 +2,7 @@
 //! light gets that way. A pixel then only has to look up its own direction, however much stands about, and a lamp
 //! that stands still among things that stand still needs its row made once.
 
+use crate::scene::next_id;
 use content::{Model, model::Shape};
 use core_::{Area, AreaKind, Building, Cell, Dir8, Form, Point, Tri};
 use std::collections::HashMap;
@@ -21,12 +22,35 @@ pub type Row = [[u8; 4]; WAYS];
 const CLEAR: [u8; 4] = [255; 4];
 
 /// Shadows of the lamps of a frame.
-#[derive(Default, Clone, PartialEq, Eq, Debug)]
+#[derive(Default, Clone, Debug)]
 pub struct Shades {
     /// For the first of the frame's lamps, in their order.
     pub rows: Vec<Row>,
     /// Pixels per unit of distance in the rows, in sixteenths.
     pub unit: i32,
+    /// Another number whenever they are others, or 0 where that has to be looked up.
+    pub made: u64,
+}
+
+/// What lamps throw shadows of, and how.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Casting {
+    /// Only of walls and what stands still. Then nothing is made anew before a lamp or one of those changes.
+    pub still: bool,
+    /// How long those of things are beside the usual.
+    pub long: f32,
+    /// How far lamps reach beside the usual.
+    pub reach: f32,
+}
+
+impl Default for Casting {
+    fn default() -> Self {
+        Self {
+            still: false,
+            long: 1.0,
+            reach: 1.0,
+        }
+    }
 }
 
 /// Something round that stands in the light.
@@ -172,7 +196,7 @@ fn cast(slot: &mut [u8; 4], from: u8, to: u8) {
     *slot = [a[0], a[1], b[0], b[1]];
 }
 
-fn stands_in(row: &mut Row, spot: Spot, c: &Caster, scale: f32) {
+fn stands_in(row: &mut Row, spot: Spot, c: &Caster, scale: f32, longer: f32) {
     let (x, y) = (
         c.at.0 - spot.at.x as f32,
         c.at.1 - (spot.at.y + spot.z) as f32,
@@ -195,7 +219,7 @@ fn stands_in(row: &mut Row, spot: Spot, c: &Caster, scale: f32) {
         (far * c.height / (up - c.height) - under).min(most)
     } else {
         most
-    };
+    } * longer;
     let to = |d: f32| (d / scale).clamp(0.0, FAR) as u8;
     let side = (-y / far, x / far);
     let edge = |k: f32| way(x + side.0 * c.radius * k, y + side.1 * c.radius * k);
@@ -353,12 +377,68 @@ fn land(area: &Area, px: i32, spot: Spot, far: f32, scale: f32) -> Row {
 #[derive(Default)]
 pub struct Memory {
     rows: HashMap<Spot, Row>,
+    /// For what they were made.
+    how: Casting,
+    /// The lamps whose rows were given out last while only what stands still counts, with a number for that.
+    given: Vec<Spot>,
+    number: u64,
 }
 
 impl Memory {
     /// For when something begins to move that stood still.
     pub fn forget(&mut self) {
         self.rows.clear();
+        self.given.clear();
+    }
+
+    /// Hears what is asked for, as other shadows are other rows.
+    pub fn suit(&mut self, how: Casting) {
+        if (self.how.long, self.how.reach) != (how.long, how.reach) {
+            self.rows.clear();
+        }
+        if self.how != how {
+            self.given.clear();
+        }
+        self.how = how;
+    }
+
+    /// Gives the rows of lamps in light that knows only what stands still. If these are the lamps of the last time,
+    /// `out` has them already. `stays` tells whether one is where it always is, and is asked for none that is known.
+    /// One that is carried has its row until it moves on.
+    pub fn stills(
+        &mut self,
+        area: &Area,
+        px: i32,
+        lamps: &[(Spot, f32)],
+        mut stays: impl FnMut(Spot) -> bool,
+        mut still: impl FnMut(Spot, f32) -> Vec<Caster>,
+        out: &mut Shades,
+    ) {
+        let same =
+            self.given.len() == lamps.len() && self.given.iter().zip(lamps).all(|(a, b)| *a == b.0);
+        if same && out.made == self.number && out.rows.len() == lamps.len() {
+            return;
+        }
+        let known = out.made == self.number && self.number > 0;
+        // Those of the last time, by where they were.
+        let last: HashMap<Spot, Row> = if known {
+            self.given.drain(..).zip(out.rows.drain(..)).collect()
+        } else {
+            HashMap::new()
+        };
+        out.clear(px);
+        for &(spot, far) in lamps {
+            let had = self.rows.get(&spot).or_else(|| last.get(&spot)).copied();
+            let row = had.unwrap_or_else(|| {
+                let stays = stays(spot);
+                self.row(area, px, (spot, far, stays), || still(spot, far), &[])
+            });
+            out.rows.push(row);
+        }
+        self.given.clear();
+        self.given.extend(lamps.iter().map(|l| l.0));
+        self.number = next_id();
+        out.made = self.number;
     }
 
     /// The row of a lamp that reaches `far` pixels. `still` gives what always stands around it, asked for only once,
@@ -372,10 +452,11 @@ impl Memory {
         moving: &[Caster],
     ) -> Row {
         let scale = unit(px) as f32 / 16.0;
+        let long = self.how.long;
         let make = || {
             let mut row = land(area, px, spot, far.min(FAR * scale), scale);
             for c in still() {
-                stands_in(&mut row, spot, &c, scale);
+                stands_in(&mut row, spot, &c, scale, long);
             }
             row
         };
@@ -388,7 +469,7 @@ impl Memory {
             make()
         };
         for c in moving {
-            stands_in(&mut row, spot, c, scale);
+            stands_in(&mut row, spot, c, scale, long);
         }
         row
     }
@@ -398,6 +479,15 @@ impl Shades {
     pub fn clear(&mut self, px: i32) {
         self.rows.clear();
         self.unit = unit(px);
+        self.made = 0;
+    }
+
+    /// Whether there is nothing new in them.
+    pub fn same(&self, known: &Self) -> bool {
+        if self.made != 0 {
+            return self.made == known.made;
+        }
+        self.unit == known.unit && self.rows == known.rows
     }
 }
 
@@ -431,6 +521,60 @@ mod tests {
             let back = way(x * 70.0, y * 70.0);
             assert!((back - i as f32).abs() < 0.01, "{i} comes back as {back}");
         }
+    }
+
+    #[test]
+    fn what_stands_still_is_asked_for_once() {
+        let a = meadow();
+        let c = Caster {
+            at: (380.0, 320.0),
+            radius: 10.0,
+            height: 30.0,
+            foot: 0.0,
+        };
+        let spot = |x| Spot {
+            at: Point::new(x, 320),
+            z: 0,
+            up: 28,
+        };
+        let how = Casting {
+            still: true,
+            ..Casting::default()
+        };
+        let (mut m, mut out) = (Memory::default(), Shades::default());
+        // The last lamp is carried.
+        let mut ask = |m: &mut Memory, lamps: &[(Spot, f32)], carried: i32| {
+            let mut asked = Vec::new();
+            m.suit(how);
+            let still = |s: Spot, _| {
+                asked.push(s.at.x);
+                vec![c]
+            };
+            m.stills(&a, PX, lamps, |s| s.at.x != carried, still, &mut out);
+            assert_eq!(out.rows.len(), lamps.len());
+            (asked, out.made)
+        };
+        let (asked, first) = ask(&mut m, &[(spot(320), 150.0), (spot(500), 90.0)], 500);
+        assert_eq!(asked, [320, 500]);
+        // A flame that flickers reaches less far.
+        let (asked, second) = ask(&mut m, &[(spot(320), 131.0), (spot(500), 82.0)], 500);
+        assert!(
+            asked.is_empty() && first == second,
+            "made anew for a flicker"
+        );
+        // Whoever carries one goes on; the other lamp has its row still.
+        let (asked, third) = ask(&mut m, &[(spot(320), 150.0), (spot(501), 90.0)], 501);
+        assert!(asked == [501] && third != second);
+        // Nothing is left of where it was before, while the lamp that stays is known from then on.
+        ask(&mut m, &[(spot(501), 90.0)], 501);
+        let (asked, _) = ask(&mut m, &[(spot(320), 150.0), (spot(500), 90.0)], 500);
+        assert_eq!(asked, [500]);
+        // A door opens.
+        m.forget();
+        let (asked, _) = ask(&mut m, &[(spot(320), 150.0), (spot(500), 90.0)], 500);
+        assert_eq!(asked, [320, 500]);
+        assert_ne!(out.rows[0], [CLEAR; WAYS]);
+        assert_eq!(out.rows[0], row(&a, vec![c], &[]));
     }
 
     #[test]
