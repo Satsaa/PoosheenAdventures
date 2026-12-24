@@ -1,0 +1,1 @@
+(name: "Jar of magic", about: "Do not shake. It is asleep.", tags: ["treasure", "ware", "magic"], refills: 8, light: (color: 0xc080ff, reach: 1.4, height: 0.3, power: 0.5), item: (uses: Refills, make: (craft: "jar", looks: 2, stuffs: [("ceramic", ["violet-glass"]), ("slip", ["white-slip"])])))

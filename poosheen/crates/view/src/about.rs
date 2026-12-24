@@ -1,12 +1,13 @@
 //! What there is to tell about whatever is pointed at. All of it is read from the content and from the world, so that
 //! whatever is added there has its card without another word here.
 
+use crate::book::hearts;
 use crate::frame::{Dot, DotShape, Strip, StripId};
 use crate::guide::Guide;
 use crate::scene::Who;
 use art::Cover;
 use content::creature::{Strikes, Temper};
-use content::{Content, Hour, Need, Ref, Role, Stands, Uses};
+use content::{Content, Hour, Item, Need, Ref, Role, Stands, Uses};
 use core_::{Area, Form, Point, World};
 use pact::stage::{Stage, Time};
 use serde::Serialize;
@@ -160,6 +161,54 @@ fn listed(all: &[String], last: &str) -> String {
     }
 }
 
+/// What an item is good for and what it costs: words, each with the entry it leads to, if any.
+pub fn of_item(i: &Item, content: &Content) -> Vec<(&'static str, Vec<(String, String)>)> {
+    let word = |s: String| vec![(s, String::new())];
+    let thing = |t: Ref<content::Thing>| {
+        let id = format!("things/{}", content.things.name(t));
+        (content.things[t].name.clone(), id)
+    };
+    let can = |all: &[Ref<content::Ability>]| {
+        let one = |a: &Ref<content::Ability>| {
+            let id = format!("abilities/{}", content.abilities.name(*a));
+            (content.abilities[*a].name.clone(), id)
+        };
+        all.iter().map(one).collect::<Vec<_>>()
+    };
+    let sort = |a: Ref<content::Arm>| {
+        let name = content.arms.name(a);
+        (format!("any {name}"), format!("arms/{name}"))
+    };
+    let costs = match i.uses {
+        Uses::Kept if i.strength.is_some() => word("nothing".into()),
+        Uses::Kept => Vec::new(),
+        Uses::Refills => word("used up, and found again and again".into()),
+        Uses::Once => word("used up for good".into()),
+        Uses::Magic(n) => word(format!("{n} magic each time")),
+        Uses::Breaks(n) => word(format!("breaks after {n} uses")),
+        Uses::Spends(t) => vec![thing(t)],
+    };
+    let label = if matches!(i.uses, Uses::Spends(_)) {
+        "Uses up"
+    } else {
+        "Costs"
+    };
+    let number =
+        |n: Option<f32>, unit: &str| n.map_or_else(Vec::new, |n| word(format!("{n} {unit}")));
+    let hits = i.strength.filter(|s| *s > 0.0);
+    let mut out = vec![
+        ("Teaches", can(&i.grants)),
+        ("Also does", can(&i.does)),
+        ("Works with", i.with.map(sort).into_iter().collect()),
+        (label, costs),
+        ("Reach", number(i.reach, "tiles")),
+        ("Speed", number(i.speed, "a second")),
+        ("Strength", hits.map_or_else(Vec::new, |h| word(hearts(h)))),
+    ];
+    out.retain(|f| !f.1.is_empty());
+    out
+}
+
 /// What there is to tell of a creature, wherever it is.
 pub fn of_creature(c: &life::Creature, content: &Content) -> Card {
     let kind = match c.rank {
@@ -307,18 +356,15 @@ impl Telling<'_> {
             facts.push(("Needs", capital(&self.need(&g.needs))));
         }
         if let Some(i) = &t.item {
-            let grants: Vec<String> = i
-                .grants
-                .iter()
-                .map(|a| self.content.abilities[*a].name.to_lowercase())
-                .collect();
-            facts.push(("Teaches", capital(&listed(&grants, "and"))));
-            let uses = match i.uses {
-                Uses::Kept => "",
-                Uses::Refills => "Used up, and found again and again",
-                Uses::Once => "Used up for good",
+            let words = |all: Vec<(String, String)>| {
+                let all: Vec<_> = all.into_iter().map(|w| w.0.to_lowercase()).collect();
+                capital(&listed(&all, "and"))
             };
-            facts.push(("Use", uses.into()));
+            let told = of_item(i, self.content).into_iter();
+            facts.extend(told.map(|(label, all)| (label, words(all))));
+        }
+        if let Some(n) = t.refills {
+            facts.push(("Gives back", format!("{n} magic")));
         }
         Card {
             name: t.name.clone(),

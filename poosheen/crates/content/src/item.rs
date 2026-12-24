@@ -8,7 +8,7 @@
 use crate::creature::{Fit, N3, Sketch, SkinSketch};
 use crate::formula::Word;
 use crate::model::{Track, V3};
-use crate::{Kind, Light, Ref};
+use crate::{Ability, Kind, Light, Ref};
 use serde::Deserialize;
 
 /// What an item says about its making. Everything may be left out.
@@ -140,6 +140,9 @@ pub struct Trait {
     pub words: Vec<Word>,
     #[serde(default)]
     pub leans: Vec<(Word, f32)>,
+    /// What a weapon or wand with it does.
+    #[serde(default)]
+    pub does: Vec<Ref<Ability>>,
     /// What an item with it shines like, if its file says nothing else.
     #[serde(default)]
     pub light: Option<Light>,

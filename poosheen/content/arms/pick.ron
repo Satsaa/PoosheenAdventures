@@ -1,0 +1,1 @@
+(of: ["pick", "pickaxe"], reach: 1, speed: 1.2, strength: 4, does: ["strike", "dig"])

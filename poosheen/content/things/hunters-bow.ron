@@ -1,0 +1,1 @@
+(name: "Hunter's bow", about: "It has missed twice. It remembers both.", item: (grants: ["shoot"], worn: "hand", make: (looks: 2)))
