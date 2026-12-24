@@ -1,0 +1,16 @@
+(
+    name: "Stump with a cloth on it",
+    about: "Somebody made a table of it, for one thing only.",
+    tags: ["pedestal"],
+    models: [("stump-stand", 1)],
+    solid: true,
+    light: (color: 0xffb050, reach: 2.4, height: 0.7, power: 0.8, flicker: 0.25),
+    holds: (
+        worth: (Plain, Fine),
+        shown: true,
+        top: 0.38,
+        weight: 0.8,
+        at: [("trees", 3), ("forest", 3), ("wooded", 3), ("warm", 2), ("mushrooms", 2)],
+        only: ["open", "trees", "forest", "wooded", "warm", "mushrooms", "settled", "start"],
+    ),
+)

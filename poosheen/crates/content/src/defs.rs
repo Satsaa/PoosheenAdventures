@@ -1125,9 +1125,9 @@ pub struct Thing {
     pub item: Option<Item>,
     #[serde(default)]
     pub gate: Option<Gate>,
-    /// Can contain an item.
+    /// Can contain an item, or show one.
     #[serde(default)]
-    pub holds: bool,
+    pub holds: Option<crate::Holder>,
     /// Where people can be at it, and what they do there: sit on it, look over what is for sale.
     #[serde(default)]
     pub posts: Vec<Post>,
@@ -1177,6 +1177,9 @@ impl Kind for Thing {
     fn problems(&self, out: &mut Vec<String>) {
         if self.posts.iter().any(|p| p.looks > 7) {
             out.push("one looks one of eight ways, 0 to 7".into());
+        }
+        if let Some(h) = &self.holds {
+            h.problems(self.solid, out);
         }
     }
 }
@@ -1322,6 +1325,9 @@ pub struct Item {
     pub worn: Option<String>,
     #[serde(default)]
     pub uses: Uses,
+    /// What it is worth as a find, if that is not plain from the rest: see [`Thing::worth`].
+    #[serde(default)]
+    pub worth: Option<crate::Worth>,
     /// How it is made, for one without a model. It may say nothing: then its words decide. With models and this as
     /// well it has both.
     #[serde(default)]

@@ -786,3 +786,70 @@ fn what_grows_keeps_company() {
         }
     });
 }
+
+#[test]
+fn nothing_worth_taking_lies_on_bare_ground() {
+    let seen = std::sync::Mutex::new((0, BTreeSet::new()));
+    all(|_, made, wrong| {
+        let mut held: BTreeMap<(u32, u32), Vec<_>> = BTreeMap::new();
+        for t in made.deep.treasures.iter().chain(&made.stock) {
+            held.entry((t.area, t.inside)).or_default().push(t.item);
+        }
+        for ((area, inside), items) in &held {
+            let on = &made.world.areas[*area as usize].things[*inside as usize];
+            let on = &CONTENT.things[Ref::new(on.thing)];
+            let Some(h) = &on.holds else {
+                wrong.push(format!("{} holds something", on.name));
+                continue;
+            };
+            for i in items {
+                let i = &CONTENT.things[*i];
+                let usual = h.usual.iter().flat_map(|u| &u.any);
+                let usual = usual.clone().any(|w| i.tags.iter().any(|t| t.0 == w.0));
+                if i.item.is_none() || h.takes(i) <= 0.0 && !usual {
+                    wrong.push(format!("{} in {}", i.name, on.name));
+                }
+            }
+            let mut seen = seen.lock().unwrap();
+            seen.0 += items.len();
+            seen.1.insert(on.name.clone());
+        }
+        for (k, a) in made.world.areas.iter().enumerate() {
+            let kind = |t: &core_::Placed| {
+                let known = usize::from(t.thing) < CONTENT.things.len();
+                known.then(|| &CONTENT.things[Ref::new(t.thing)])
+            };
+            let solid = a.things.iter().filter(|t| kind(t).is_some_and(|k| k.solid));
+            let solid: BTreeSet<Point> = solid.map(|t| t.at).collect();
+            for (i, t) in a.things.iter().enumerate() {
+                let Some(own) = kind(t) else { continue };
+                if own.item.is_some() {
+                    wrong.push(format!("{} lies bare at {:?} of area {k}", own.name, t.at));
+                }
+                if !own.holds.as_ref().is_some_and(|h| h.shown) {
+                    continue;
+                }
+                if !held.contains_key(&(k as u32, i as u32)) {
+                    wrong.push(format!(
+                        "{} shows nothing at {:?} of area {k}",
+                        own.name, t.at
+                    ));
+                }
+                // One can come up to it, and see it.
+                let free = [(0, 1), (0, -1), (1, 0), (-1, 0)].iter().filter(|(x, y)| {
+                    let p = Point::new(t.at.x + x, t.at.y + y);
+                    let floor = whole(a, p).is_some_and(|c| c.0 == Form::Floor);
+                    floor && !solid.contains(&p)
+                });
+                if free.count() == 0 {
+                    wrong.push(format!(
+                        "{} is walled in at {:?} of area {k}",
+                        own.name, t.at
+                    ));
+                }
+            }
+        }
+    });
+    let seen = seen.into_inner().unwrap();
+    assert!(seen.0 > 200 && seen.1.len() > 6, "{seen:?}");
+}

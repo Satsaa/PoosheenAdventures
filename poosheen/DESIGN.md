@@ -160,9 +160,16 @@ An item without a model gets some while content is read (`content::craft`), name
 - `fine` and `age`, 0 to 1, are dials of every item: trim, shine, rust. The looks of one item are dealt, so they differ.
 - So `(name: "Rusty dagger", item: ())` is enough. `item: (make: (...))` says more: words, craft, stuffs, pieces, looks.
 
-What matters to the story keeps a model drawn by hand. Items lie still; light catches on them now and then. A thing
-that `shows` items (shop stand, rack, table) has bones they lie on. See all with
+What matters to the story keeps a model drawn by hand. Items as wares lie still; light catches on them now and then. A
+thing that `shows` items (shop stand, rack, table) has bones they lie on. See all with
 `cargo run -p pa_art --example item-sheet`, or some with `--only weapon`.
+
+Nothing worth taking lies on bare ground. A thing that `holds` items has them in it (chest, pot, urn, sack) or, `shown`,
+on it (pedestal, offering stone, stump). Its file says which tags and what `worth` it is for, `at` which places it is
+likely and where alone it is found (`only`), what is `usual` in one that merely stands about, and whether it `locks`.
+Whoever puts an item into the world asks `Content::holder`, so a new holder or item is one file. Great items get stands in
+the middle of a place. A holder's model may have a bone `inside`, where the first of its items peeps out, and a state `set`
+for how it is opened. Items on a stand, and those that came out of something, float by whole pixels: `view/scene/held.rs`.
 
 ## Terrain
 

@@ -1,7 +1,8 @@
 //! Items that nobody drew: what must hold for each look they are given.
 
+use core_::Rng;
 use pa_content::formula::{Num, Word};
-use pa_content::{Content, Model, Ref, reach};
+use pa_content::{Content, Model, Ref, Seat, Uses, Worth, reach};
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
@@ -120,4 +121,66 @@ fn formulas_of_items_name_what_there_is() {
             }
         });
     }
+}
+
+#[test]
+fn every_item_has_something_to_be_found_in_or_shown_on_anywhere() {
+    for (item, name, t) in CONTENT.things.iter().filter(|t| t.2.item.is_some()) {
+        for place in [
+            "", "open", "dungeon", "cave", "sky", "settled", "home", "water",
+        ] {
+            for seat in [Seat::Middle, Seat::Aside, Seat::Shown, Seat::Shut] {
+                for seed in 0..12 {
+                    let mut rng = Rng::new(seed);
+                    let h = CONTENT.holder(item, seat, |w| w == place, &mut rng);
+                    let h = h.unwrap_or_else(|| panic!("nothing for {name}, {seat:?}, {place}"));
+                    let own = CONTENT.things[h].holds.as_ref().unwrap();
+                    let what = CONTENT.things.name(h);
+                    assert!(own.takes(t) > 0.0, "{name} in {what}");
+                    assert!(own.shown || seat != Seat::Shown, "{name} hidden in {what}");
+                    assert!(own.locks || seat != Seat::Shut, "{what} cannot be locked");
+                    let there = own.only.is_empty() || own.only.iter().any(|w| w == place);
+                    assert!(there, "{what} stands in {place}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn great_items_are_mostly_shown_and_what_merely_stands_about_holds_nothing_needed() {
+    let great = CONTENT.things.iter().filter(|t| t.2.item.is_some());
+    let (mut shown, mut all) = (0, 0);
+    for (item, ..) in great.filter(|t| t.2.worth() == Worth::Great) {
+        for seed in 0..40 {
+            let mut rng = Rng::new(seed);
+            let h = CONTENT
+                .holder(item, Seat::Middle, |_| false, &mut rng)
+                .unwrap();
+            shown += usize::from(CONTENT.things[h].holds.as_ref().unwrap().shown);
+            all += 1;
+        }
+    }
+    assert!(all > 0 && shown * 3 > all * 2, "{shown} of {all}");
+    let mut found = 0;
+    for (h, name, t) in CONTENT.things.iter() {
+        for seed in 0..200 {
+            let own = CONTENT.usual(h, seed);
+            assert_eq!(own, CONTENT.usual(h, seed));
+            found += own.len();
+            for i in own {
+                let i = &CONTENT.things[i];
+                assert!(i.worth() < Worth::Great, "{} in {name}", i.name);
+                assert!(i.item.as_ref().is_some_and(|i| i.uses != Uses::Once));
+                let many = t
+                    .holds
+                    .as_ref()
+                    .and_then(|h| h.usual.as_ref())
+                    .unwrap()
+                    .many;
+                assert!(many.0 > 0);
+            }
+        }
+    }
+    assert!(found > 500);
 }

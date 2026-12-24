@@ -15,6 +15,7 @@ pub mod formula;
 pub mod habit;
 
 mod flip;
+mod holder;
 mod inside;
 pub mod item;
 pub mod kin;
@@ -37,6 +38,7 @@ pub use cluster::*;
 pub use craft::reach;
 pub use defs::*;
 pub use dial::{Dial, Recipe};
+pub use holder::{Holder, Seat, Usual, Worth};
 pub use inside::*;
 pub use item::{Craft, Make, Piece, Stuff, Trait};
 pub use magic::{Aura, Magic};

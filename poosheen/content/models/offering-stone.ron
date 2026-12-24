@@ -1,0 +1,36 @@
+// A low block of rock with a dip in its top, old enough to have moss on its shoulders. Some have a ring cut round it.
+(
+    front: 0.38,
+    kinds: 5,
+    dials: [("wide", (0.31, 0.38)), ("old", (0, 1))],
+    lets: [("side", "if(lot(0, 1) < 0.5, -1, 1)"), ("carved", "lot(0, 2) < 0.6")],
+    skins: [
+        (ramp: "slate", grain: Some(Rock(0.26))),
+        (ramp: "moss"),
+        (ramp: "soot"),
+        (ramp: "petal-white"),
+        (ramp: "flame", glow: 1, bare: true, sheds: Some("candle")),
+    ],
+    // Somebody keeps a candle burning at its foot.
+    bones: [(name: "flame", at: ("-side * (wide + 0.02)", 0.24, 0.17))],
+    parts: [
+        (skin: 0, shape: Box(("wide + 0.04", 0.31, 0.07), 0.04), at: (0, 0, 0.06)),
+        (skin: 0, shape: Box(("wide - 0.04", 0.25, 0.13), 0.04), at: (0, 0, 0.2), join: Soft(0.04)),
+        (skin: 0, shape: Egg(("wide * 0.6", 0.18, 0.05)), at: (0, 0, 0.36), join: Cut),
+        (skin: 0, shape: Ball(0.08), at: ("side * (wide + 0.02)", 0.22, 0.05)),
+        (skin: 3, shape: Egg((0.09, 0.08, 0.025)), at: ("-side * (wide + 0.02)", 0.24, 0.01)),
+        (skin: 3, shape: Cone(base: 0.05, tip: 0.042, height: 0.16), at: ("-side * (wide + 0.02)", 0.24, 0)),
+        (bone: "flame", skin: 4, shape: Limb(to: (0, 0, 0.11), from_r: 0.036, to_r: 0.012)),
+    ],
+    marks: [
+        (skin: 2, when: "carved", shape: Box((0.4, 0.4, 0.012), 0), at: (0, 0, 0.17)),
+        (skin: 1, times: "1 + floor(old * 3)", shape: Egg(("roll(0.05, 0.12, 5)", 0.3, "roll(0.03, 0.08, 6)")), at: ("wide * roll(-1, 1, 7)", 0.2, "roll(0.04, 0.32, 8)")),
+    ],
+    clips: {
+        "idle": (seconds: 1.4, frames: 8, tracks: [
+            (bone: "flame", of: Turn, waves: [(amount: (0, 15, 0))]),
+            (bone: "flame", of: Swell, waves: [(amount: (0.1, 0, 0.4), turns: 2)]),
+        ]),
+    },
+    views: 1,
+)
