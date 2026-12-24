@@ -4,5 +4,6 @@
     tags: ["fire"],
     models: [("dying-torch", 1)],
     solid: true,
+    lit: (color: 0xff9040, reach: 4, height: 1, power: 0.85, flicker: 0.5),
     mechanism: (on: [Can("burn")], does: [Signal], holds: For(5)),
 )

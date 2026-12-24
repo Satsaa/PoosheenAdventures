@@ -299,6 +299,7 @@ impl Scene {
                     idle: body.strip,
                     hold,
                     dark: false,
+                    set: false,
                     dusk,
                     left: false,
                     flashes: false,
@@ -423,7 +424,7 @@ impl Scene {
 
     /// The light of what somebody wild sheds in this drawing: of a spell, a breath of fire.
     pub(super) fn flash(&self, t: &Standing, seconds: f64) -> Option<Lamp> {
-        let wild = t.flashes && t.body.light.is_none();
+        let wild = t.flashes && t.light().is_none();
         let fires = self.studio.art.fires(t.body.strip).filter(|_| wild)?;
         let px = self.studio.art.px() as f32;
         let many = fires.frames.len();

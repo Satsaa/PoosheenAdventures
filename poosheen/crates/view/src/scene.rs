@@ -40,6 +40,8 @@ pub struct Body {
     pub pose: Pose,
     pub swap: u16,
     pub light: Option<content::Light>,
+    /// Its light instead once it is set.
+    pub lit: Option<content::Light>,
     /// Where its light hangs: pixels from `at`, over the ground. How high is said by the light, and what hangs before
     /// `at` is raised by as much, so that on the picture it stays where the flame is.
     pub light_at: Point,
@@ -223,6 +225,8 @@ struct Standing {
     hold: Option<u16>,
     /// Its light is out.
     dark: bool,
+    /// A part of a puzzle that is set.
+    set: bool,
     /// Its [`dusk`], if it is only lit when it is dark.
     dusk: Option<u8>,
     /// Whoever keeps its light burning is away: see `keeps` of a thing's posts.
@@ -241,6 +245,17 @@ struct Turning {
 }
 
 impl Standing {
+    /// The light it gives as it is now.
+    fn light(&self) -> Option<content::Light> {
+        if self.set {
+            self.body
+                .lit
+                .or_else(|| self.body.light.filter(|l| !l.ends))
+        } else {
+            self.body.light
+        }
+    }
+
     /// Looks otherwise from now on, but as before until the new picture is made.
     fn wear(&mut self, body: Body) {
         if self.body.strip != body.strip {
@@ -481,7 +496,7 @@ impl Scene {
             let chunk = (at.y.div_euclid(px * CHUNK) * across + at.x.div_euclid(px * CHUNK))
                 .clamp(0, grid.len() as i32 - 1);
             grid[chunk as usize].push(things.len() as u32);
-            if let Some(l) = body.light {
+            for l in [body.light, body.lit].into_iter().flatten() {
                 farthest = farthest.max(((l.reach * 1.5 + l.height) * px as f32) as i32 + 1);
             }
             // Whatever is wild goes about, so its shadow is never one to be remembered.
@@ -502,6 +517,7 @@ impl Scene {
                 idle: body.strip,
                 hold: None,
                 dark: false,
+                set: false,
                 dusk: evening(&world, &content, t.thing, t.seed),
                 left: false,
                 flashes: false,
@@ -679,7 +695,7 @@ impl Scene {
             .filter(|t| t.at.x >= from.x && t.at.x < to.x && t.at.y >= from.y && t.at.y < to.y)
             .map(|t| {
                 // Flames are warm, and what else shines is not.
-                let fire = t.body.light.filter(|l| {
+                let fire = t.light().filter(|l| {
                     let [r, b] = [l.color >> 16 & 255, l.color & 255];
                     l.flicker > 0.1 && r > b + b / 3
                 });
@@ -948,8 +964,7 @@ impl Scene {
         );
         for t in self.near(a, b) {
             let Some(l) = t
-                .body
-                .light
+                .light()
                 .filter(|l| !t.dark && !self.is_out(t) && l.reach >= least)
             else {
                 out.extend(self.flash(t, seconds));
@@ -1006,7 +1021,7 @@ impl Scene {
         };
         let carried: Vec<Point> = roaming()
             .filter_map(|t| {
-                let own = t.body.light.filter(|_| !self.is_out(t));
+                let own = t.light().filter(|_| !self.is_out(t));
                 let own = own.map(|_| t.body.light_at);
                 let own = own.map(|l| Point::new(t.at.x + l.x, t.at.y + l.y));
                 own.or_else(|| self.flash(t, seconds).map(|l| l.at))
@@ -1176,6 +1191,7 @@ impl Scene {
         let acts = state.and_then(|s| self.studio.art.states(idle, s));
         let t = &mut self.things[k];
         t.dark = !set && acts.is_some();
+        (t.set, t.flashes) = (set, false);
         (t.body.strip, t.hold) = match acts {
             Some(Acts { stays: Some(s), .. }) => (s, None),
             Some(Acts {
@@ -1192,6 +1208,8 @@ impl Scene {
         }
         for (thing, set) in news {
             for k in self.all_of(thing as usize) {
+                // What burns up lights what is around while it does.
+                (self.things[k].set, self.things[k].flashes) = (set, true);
                 let idle = self.things[k].idle;
                 let acts = |s: Option<&str>| s.and_then(|s| self.studio.art.states(idle, s));
                 let (old, new) = (
@@ -1375,6 +1393,7 @@ impl Scene {
                 idle: body.strip,
                 hold: None,
                 dark: false,
+                set: false,
                 dusk: evening(
                     &self.world,
                     &self.content,
@@ -1893,7 +1912,7 @@ impl Around for Scene {
                 if self.is_out(t) {
                     return None;
                 }
-                let l = t.body.light.filter(|l| l.flicker >= *least)?;
+                let l = t.light().filter(|l| l.flicker >= *least)?;
                 let fires = self.studio.art.fires(t.body.strip)?;
                 fires
                     .frames

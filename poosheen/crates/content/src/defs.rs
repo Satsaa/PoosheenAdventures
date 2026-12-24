@@ -1108,6 +1108,13 @@ pub struct Thing {
     pub company: Vec<Company>,
     #[serde(default)]
     pub light: Option<Light>,
+    /// Its light instead of that once it is set: a brazier that was lit, a switch that turned red. Where it shows a
+    /// sign it has the color of that.
+    #[serde(default)]
+    pub lit: Option<Light>,
+    /// Whether some of it stand mirrored, left for right. Unsaid, all do that can: see [`Self::turns_over`].
+    #[serde(default)]
+    pub flips: Option<bool>,
     /// The sign of a lord with such words, laid into the floor of its hall.
     #[serde(default)]
     pub emblem: Option<crate::creature::Fit>,
@@ -1136,6 +1143,26 @@ pub struct Thing {
     pub span: Option<Ref<Span>>,
 }
 impl Thing {
+    /// Whether one with this seed, seen from there, stands mirrored. Half of them do, unless something counts on where
+    /// its sides are: a neighbour, a mechanism, who sits on it, what lies on it, or the way it faces.
+    pub fn turns_over(&self, model: &Model, facing: core_::Dir8, seed: u64) -> bool {
+        let bound = !self.posts.is_empty()
+            || !self.shows.is_empty()
+            || self.actor.is_some()
+            || self.span.is_some()
+            || self.beam.is_some()
+            || self.gate.is_some()
+            || self.mechanism.is_some()
+            || self.emblem.is_some();
+        let written = !model.runes.is_empty() || model.signs.is_some();
+        let sideways = model.views > 1 && !matches!(facing, core_::Dir8::N | core_::Dir8::S);
+        self.flips.unwrap_or(!bound)
+            && !written
+            && !sideways
+            && !model.joins()
+            && core_::Rng::new(seed).fork("flips").below(2) == 1
+    }
+
     /// Where one with this seed stands, in tiles east and south of the middle of its tiles.
     pub fn astray(&self, seed: u64) -> [f32; 2] {
         if self.strays <= 0.0 {
@@ -1280,6 +1307,9 @@ pub struct Light {
     /// always burns.
     #[serde(default)]
     pub dusk: bool,
+    /// Goes out once its thing is set: a vent that has cooled, a seal that is broken.
+    #[serde(default)]
+    pub ends: bool,
 }
 
 #[derive(Deserialize, Debug, Clone)]

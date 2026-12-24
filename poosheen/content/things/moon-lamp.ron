@@ -5,5 +5,6 @@
     models: [("moon-lamp", 1)],
     beam: Some("moon-beam"),
     solid: true,
+    light: (color: 0xa8c8ff, reach: 3, height: 0.7, power: 0.75),
     mechanism: (does: [Shines]),
 )

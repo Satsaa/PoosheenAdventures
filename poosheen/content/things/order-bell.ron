@@ -4,5 +4,6 @@
     tags: ["metal"],
     models: [("order-bell", 1)],
     solid: true,
+    lit: (color: 0xffd060, reach: 1.6, height: 0.9, power: 0.45),
     mechanism: (on: [Touch], does: [Signal], ordered: true),
 )

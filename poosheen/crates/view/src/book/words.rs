@@ -45,6 +45,7 @@ const FIELDS: &[(&str, &str, How)] = &[
     ("light.power", "", How::Hidden),
     ("light.flicker", "", How::Hidden),
     ("light.dusk", "", How::Hidden),
+    ("light.ends", "", How::Hidden),
     ("posts", "", How::Hidden),
     ("dress", "", How::Hidden),
     ("item.grants", "Teaches", How::Plain),
@@ -100,6 +101,8 @@ const FIELDS: &[(&str, &str, How)] = &[
     ("materials.treads", "Trodden to", How::Plain),
     ("things.litter", "Drops around it", How::Plain),
     ("things.strays", "", How::Hidden),
+    ("things.lit", "", How::Hidden),
+    ("things.flips", "", How::Hidden),
     ("growths.gaps", "", How::Hidden),
     // How bits fly and blows land is seen better than read.
     ("particles.starts", "Begins", How::Unit("tiles up")),

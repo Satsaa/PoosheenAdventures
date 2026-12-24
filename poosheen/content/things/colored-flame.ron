@@ -4,5 +4,6 @@
     tags: ["fire"],
     models: [("colored-flame", 1)],
     solid: true,
+    lit: (color: 0xffd060, reach: 4.5, height: 0.9, power: 0.9, flicker: 0.3),
     mechanism: (on: [Can("burn")], does: [Signal], ordered: true),
 )
