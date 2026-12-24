@@ -84,6 +84,8 @@ pub struct Draft {
     sunk: bool,
     #[serde(default)]
     snow: Option<f32>,
+    #[serde(default)]
+    underside: Option<bool>,
 }
 
 /// How often something comes, and whether at all.
@@ -431,6 +433,7 @@ impl Draft {
             runs: self.runs,
             sunk: self.sunk,
             snow: self.snow,
+            underside: self.underside,
             kin: Arc::default(),
             faults: Vec::new(),
         };

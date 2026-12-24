@@ -128,6 +128,7 @@ const FIELDS: &[(&str, &str, How)] = &[
     ("models.marks", "", How::Hidden),
     ("models.states", "", How::Hidden),
     ("models.front", "", How::Hidden),
+    ("models.underside", "", How::Hidden),
     ("models.views", "", How::Hidden),
     ("acts.seconds", "", How::Hidden),
     ("acts.frames", "", How::Hidden),

@@ -174,6 +174,14 @@ pub trait Art: Send + Sync {
     fn lift(&self, _area: &Area, _at: Point) -> i32 {
         0
     }
+    /// See [`Supply::mirrored`].
+    fn mirrored(&self, _id: StripId, _deep: bool) -> Option<StripId> {
+        None
+    }
+    /// See [`Supply::decks`].
+    fn decks(&self, _area: &Area, _chunk: Point) -> Vec<Point> {
+        Vec::new()
+    }
     /// Steady lamps that are no things, such as lit windows, placed in pixels of the area.
     fn lamps(&self, _area: &Area) -> Vec<Ember> {
         Vec::new()
@@ -728,7 +736,8 @@ impl Scene {
         // Tall things show above their spot, wide ones beside it.
         let px = self.studio.art.px();
         let (a, b) = (
-            Point::new(from.x - 8 * px, from.y - 4 * px),
+            // What is farther north may still be seen in water.
+            Point::new(from.x - 8 * px, from.y - 7 * px),
             Point::new(to.x + 8 * px, to.y + 14 * px),
         );
         let light = self.beams.iter().filter(|(p, ..)| {
@@ -1894,6 +1903,18 @@ impl Supply for Scene {
         } else {
             Vec::new()
         }
+    }
+
+    fn mirrored(&self, id: StripId, deep: bool) -> Option<StripId> {
+        self.studio.art.mirrored(id, deep)
+    }
+
+    fn decks(&self, chunk: Point) -> Vec<Point> {
+        self.studio.art.decks(self.area(), chunk)
+    }
+
+    fn tier(&self) -> i32 {
+        i32::from(self.area().wall_depth(Dir8::S))
     }
 
     fn homes(&self) -> (u64, &[u8]) {

@@ -273,14 +273,6 @@ knobs! {
         kind: share(0.0, 2.0),
         at: &[0.0, 1.0],
     }
-    ReflectionGlitter {
-        id: "reflection-glitter",
-        of: What::Reflections,
-        name: "Glitter",
-        hint: "How many dashes of sun and moon there are on the waves",
-        kind: share(0.0, 5.0),
-        at: &[1.0],
-    }
 
     FoamStrength {
         id: "foam-strength",

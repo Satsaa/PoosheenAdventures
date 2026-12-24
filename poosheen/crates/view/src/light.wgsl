@@ -66,6 +66,14 @@ fn kind(p: vec2<i32>) -> i32 {
     return i32(textureLoad(paint, p, 0).w * 255.0 + 0.5);
 }
 
+// How far a pixel of a kind goes on behind what is seen, 0 for ever. For water there is something else: see `image_in`.
+fn far_behind(p: vec2<i32>, k: i32) -> f32 {
+    if (k & 32) == 0 && (k & 63) != SPAN {
+        return 0.0;
+    }
+    return textureLoad(behind_it, p, 0).x * 255.0;
+}
+
 // How much stands between a pixel and a light, 0 to 1. `way` leads there in space (east, south, up) and is one
 // pixel long on the picture's larger axis. A pixel is the near end of a stretch of what it shows, along the line of
 // sight, and the ray is stopped only where it passes through that stretch: things say how long it is, land has no end.
@@ -127,7 +135,7 @@ fn blocked(p: vec2<i32>, z: i32, way: vec3<f32>, most: i32, own_rock: bool) -> f
         if over <= least {
             continue;
         }
-        let deep = textureLoad(behind_it, at, 0).x * 255.0;
+        let deep = far_behind(at, k);
         if deep == 0.0 || over < deep + way.z {
             met += 1;
             // A single pixel in the way of rock is its own roughness.

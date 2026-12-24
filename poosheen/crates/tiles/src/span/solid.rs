@@ -18,6 +18,9 @@ pub struct Place {
     pub from: f32,
     pub long: f32,
     pub open: bool,
+    /// Seen by the water under it, which lies this far below the banks: a pixel then looks along the points
+    /// (x, y - z, z) from there up, and the lowest one that is solid is seen.
+    pub under: Option<f32>,
 }
 
 /// Extents along the span, across it and up, in pixels.
@@ -58,6 +61,7 @@ pub struct Solid {
 #[derive(Clone, Copy, PartialEq)]
 enum Side {
     Top,
+    Bottom,
     Along,
     Across,
     Round(f32),
@@ -75,9 +79,10 @@ struct Hit {
 }
 
 impl Shape {
-    /// Highest and lowest point on the ray whose ground point is (`a0`, `c0`).
+    /// Highest and lowest point on the ray whose ground point is (`a0`, `c0`), and the side it is met on.
     fn hit(&self, a0: f32, c0: f32, place: &Place) -> Option<(f32, f32, Side)> {
-        let (ka, kc) = (place.along[1], place.right[1]);
+        let (ka, kc) = place.lean();
+        let under = place.under.is_some();
         // Where a coordinate is within its extent, as heights.
         let within = |v: f32, k: f32, [lo, hi]: [f32; 2]| {
             if k.abs() < 1e-4 {
@@ -99,7 +104,13 @@ impl Shape {
                 if high <= low + 1e-3 {
                     return None;
                 }
-                let side = if high >= z[1] - 1e-3 {
+                let side = if under && low <= z[0] + 1e-3 {
+                    Side::Bottom
+                } else if under && al > cl + 1e-2 {
+                    Side::Along
+                } else if under {
+                    Side::Across
+                } else if high >= z[1] - 1e-3 {
                     Side::Top
                 } else if ah < ch - 1e-2 {
                     Side::Along
@@ -115,18 +126,26 @@ impl Shape {
                 let qa = kc * kc + 1.0;
                 let qb = 2.0 * (d * kc - mid);
                 let qc = d * d + mid * mid - r * r;
-                let under = qb * qb - 4.0 * qa * qc;
-                if under < 0.0 {
+                let inner = qb * qb - 4.0 * qa * qc;
+                if inner < 0.0 {
                     return None;
                 }
-                let root = under.sqrt();
+                let root = inner.sqrt();
                 let (low, high) = ((-qb - root) / (2.0 * qa), (-qb + root) / (2.0 * qa));
                 // Ends are bowed: 1 along the trunk's middle on screen, 0 at its sides.
-                let bow = (under / (4.0 * qa * r * r)).clamp(0.0, 1.0).sqrt();
+                let bow = (inner / (4.0 * qa * r * r)).clamp(0.0, 1.0).sqrt();
                 let ends = [a[0] - cut[0] * (bow - 1.0), a[1] + cut[1] * (bow - 1.0)];
                 let (al, ah) = within(a0, ka, ends)?;
                 if ah < low || al > high {
                     return None;
+                }
+                if under {
+                    let round = ((d + low * kc) / r).clamp(-1.0, 1.0);
+                    return Some(if al > low {
+                        (high.min(ah), al, Side::Along)
+                    } else {
+                        (high.min(ah), low, Side::Round(round))
+                    });
                 }
                 let low = low.max(al);
                 if high > ah {
@@ -157,8 +176,15 @@ impl Shape {
 }
 
 impl Place {
+    /// How a height moves the ground point of a ray, along and across.
+    fn lean(&self) -> (f32, f32) {
+        let k = if self.under.is_some() { -1.0 } else { 1.0 };
+        (self.along[1] * k, self.right[1] * k)
+    }
+
     fn screen(&self, a: f32, c: f32, z: f32) -> (f32, f32) {
         let a = a - self.from;
+        let z = if self.under.is_some() { -z } else { z };
         (
             a * self.along[0] + c * self.right[0],
             a * self.along[1] + c * self.right[1] - z,
@@ -183,6 +209,9 @@ pub fn draw(
     below: i32,
 ) -> Bitmap {
     let empty = || Bitmap::new(1, 1, Point::new(0, 0));
+    let under = place.under.is_some();
+    // By how much one height is nearer to whoever looks than another.
+    let nearer = |a: f32, b: f32| if under { b - a } else { a - b };
     let bounds = |s: &Solid| {
         let (a, c, z) = s.shape.reach();
         let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
@@ -227,9 +256,15 @@ pub fn draw(
                 // A hair off the middle: along a diagonal the very middles of pixels lie on the lines of
                 // solids and textures, and rounding would decide which side they are on.
                 let (a, c) = place.ground(x as f32 + 0.5137, y as f32 + 0.5059);
-                let Some((z, low, side)) = s.shape.hit(a, c, place) else {
+                let Some((mut z, low, side)) = s.shape.hit(a, c, place) else {
                     continue;
                 };
+                if let Some(deep) = place.under {
+                    if z <= -deep {
+                        continue;
+                    }
+                    z = low.max(-deep);
+                }
                 // The banks hide what is below them.
                 if z < 0.0 && (a < -1e-2 || (a > place.long + 1e-2 && !place.open)) {
                     continue;
@@ -238,11 +273,12 @@ pub fn draw(
                 met[at].push([z, low]);
                 let slot = &mut hits[at];
                 // Where two parts touch, the earlier has the pixel, whatever the last digits say.
-                if slot.as_ref().is_none_or(|h| z > h.z + 1e-2) {
+                if slot.as_ref().is_none_or(|h| nearer(z, h.z) > 1e-2) {
+                    let (ka, kc) = place.lean();
                     *slot = Some(Hit {
                         z,
-                        a: a + z * place.along[1],
-                        c: c + z * place.right[1],
+                        a: a + z * ka,
+                        c: c + z * kc,
                         side,
                         solid: i,
                     });
@@ -267,10 +303,12 @@ pub fn draw(
                 }
                 hits[(qy * w + qx) as usize].as_ref().is_none_or(|o| {
                     let other = &solids[o.solid];
-                    (other.group, other.material) != (s.group, s.material) && o.z < hit.z - 2.5
+                    (other.group, other.material) != (s.group, s.material)
+                        && nearer(hit.z, o.z) > 2.5
                 })
             };
-            let edge = ends(0, 1) || (lines && s.group >= 200 && (ends(1, 0) || ends(-1, 0)));
+            let edge = ends(0, if under { -1 } else { 1 })
+                || (lines && s.group >= 200 && (ends(1, 0) || ends(-1, 0)));
             out.texels[i] = art::Texel {
                 deep: deep(&mut met[i], hit.z),
                 ..shade(stock, place, s, hit, edge, below as f32)
@@ -312,14 +350,16 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool, below: 
         && hit.side == Side::Along
     {
         // Nor is its uneven flank a row of corners.
-        hit.side = if hit.z > z[1] - 2.5 {
+        hit.side = if place.under.is_some() && hit.z < z[0] + 2.5 {
+            Side::Bottom
+        } else if place.under.is_none() && hit.z > z[1] - 2.5 {
             Side::Top
         } else {
             Side::Across
         };
     }
     let frame = match hit.side {
-        Side::Top => FLAT,
+        Side::Top | Side::Bottom => FLAT,
         Side::Along => upright(toward(place.along), place.right),
         Side::Across => upright(toward(place.right), place.along),
         Side::Sawn(_) => FLAT,
@@ -338,6 +378,7 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool, below: 
             ..line(ramp, &frame)
         };
     }
+    let bottom = matches!(hit.side, Side::Bottom);
     let top = matches!(hit.side, Side::Top);
     let mut ink = Ink {
         ramp,
@@ -394,6 +435,8 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool, below: 
                     };
                 }
             }
+        } else if bottom {
+            ink = look(stock.wall_look(s.material), m, &spot(hit.a, hit.c), 3);
         } else {
             ink = look(stock.wall_look(s.material), m, &spot(around, -hit.z), 3);
             if let Some(low) = s.arch {
@@ -426,19 +469,21 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool, below: 
                 // Across the grain from the solid's own corner, so that equal parts have equal grain.
                 let (hit_a, hit_c) = (hit.a - a[0], hit.c - c[0]);
                 let size = [a[1] - a[0], c[1] - c[0], z[1] - z[0]];
-                if size[2] > size[1] && size[2] > size[0] && !top {
+                if size[2] > size[1] && size[2] > size[0] && !top && !bottom {
                     (hit.z, hit_a + hit_c)
                 } else if size[1] > size[0] + 0.1 {
-                    (hit.c, hit_a + if top { 0.0 } else { hit.z })
+                    (hit.c, hit_a + if top || bottom { 0.0 } else { hit.z })
                 } else {
-                    (hit.a, hit_c + if top { 0.0 } else { hit.z })
+                    (hit.a, hit_c + if top || bottom { 0.0 } else { hit.z })
                 }
             }
         };
         if let Side::Round(c) = hit.side {
             // Bands of light around a trunk, brightest toward the sky.
+            let below = place.under.is_some();
             let south = c * if place.right[1] < 0.0 { -1.0 } else { 1.0 };
             ink.step += match south {
+                _ if below => -1.0,
                 x if x < -0.75 => -1.0,
                 x if x < 0.1 => 1.0,
                 x if x < 0.55 => 0.0,
@@ -479,5 +524,9 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool, below: 
         }
     }
     ink.step += s.shade;
+    if bottom {
+        // No light finds its way there.
+        ink.step = (ink.step - 2.0).max(0.0);
+    }
     texel(&ink, &frame, hit.z + below, m)
 }

@@ -79,6 +79,7 @@ impl<'a> Builder<'a> {
             from: self.part as f32 * self.step,
             long: self.long,
             open: self.span.open,
+            under: None,
         }
     }
 

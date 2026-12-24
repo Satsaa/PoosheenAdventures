@@ -1,4 +1,4 @@
-//! How far beyond the window the picture goes on. A shadow, a glow or a reflection in view may come from something
+//! How far beyond the window the picture goes on. A shadow or a glow in view may come from something
 //! that is not, so what may throw one is drawn as well. Else it would come and go as one looks around.
 
 use core_::Point;
@@ -64,7 +64,7 @@ pub struct Room {
     pub seen: Rect,
     /// What is lit, as its glow may get there.
     pub lit: Rect,
-    /// Where pictures are drawn, as their shadows or reflections may get there.
+    /// Where pictures are drawn, as their shadows may get there.
     pub drawn: Rect,
     /// Size of the pictures that hold it. It stays the same as the sun goes round.
     pub size: (u32, u32),
@@ -85,8 +85,9 @@ impl Room {
             to: Point::new(corner.x + window.0 as i32, corner.y + window.1 as i32),
         };
         // Light on a pixel also asks what is around it: rock that turns, up to half a tile away, and `water.wgsl`
-        // what shows in water, twice its `TALL` to the north, and whether there is water below a pile, a tile south.
-        let (side, north, south_of) = (px * 5 / 8 + 6, px * 4 + 4, px * 5 / 4 + 4);
+        // whether there is water below a pile, a tile south. What shows in water need not be here: see `mirror.rs`.
+        let (side, south_of) = (px * 5 / 8 + 6, px * 5 / 4 + 4);
+        let north = side;
         let [east, south] = toward.map_or([0; 2], |t| {
             let step = ray(t);
             step.map(|v| (v * RAY as f32) as i32 + v.signum() as i32)

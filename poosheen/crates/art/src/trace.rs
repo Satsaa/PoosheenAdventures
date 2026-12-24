@@ -201,7 +201,7 @@ pub fn start(x: i32, y: i32, camera: Camera) -> V3 {
     [
         (x as f32 + 0.5) / camera.px,
         0.0,
-        -(y as f32 + 0.5) / camera.px,
+        camera.rise() * (y as f32 + 0.5) / camera.px,
     ]
 }
 
