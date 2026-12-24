@@ -156,6 +156,11 @@ pub fn footing(model: &Model) -> Footing {
             Shape::Crystal {
                 foot, wide, height, ..
             } => (foot.max(wide), 0.0, height),
+            Shape::Web { a, b, thick, .. } => (
+                a[0].abs().max(b[0].abs()),
+                a[2].min(b[2]).min(0.0) - thick,
+                a[2].max(b[2]).max(0.0) + thick,
+            ),
         };
         let z = b[2] + p.at[2];
         parts.push([(b[0] + p.at[0]).abs(), r, z + low, z + top]);

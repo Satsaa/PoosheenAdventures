@@ -59,6 +59,11 @@ impl Scope {
         self.0.len()
     }
 
+    /// All that was set since then.
+    pub fn since(&self, mark: usize) -> Vec<(u64, f32)> {
+        self.0[mark..].to_vec()
+    }
+
     pub fn back(&mut self, mark: usize) {
         self.0.truncate(mark);
     }
@@ -415,6 +420,13 @@ pub struct Name {
 }
 
 impl Name {
+    pub fn new(text: &str) -> Self {
+        Self {
+            text: text.to_owned(),
+            holes: Vec::new(),
+        }
+    }
+
     pub fn of(&self, scope: &Scope) -> String {
         let mut out = String::with_capacity(self.text.len() + self.holes.len() * 2);
         let mut at = 0;

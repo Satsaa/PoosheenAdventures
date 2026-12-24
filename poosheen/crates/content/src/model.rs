@@ -214,6 +214,21 @@ impl Model {
         self.with(bone, &other.upright())
     }
 
+    /// Half as wide, half as deep and as high as what stands of it, in tiles: without what turns or moves on it.
+    pub fn bulk(&self) -> V3 {
+        let plain = |p: &&Part| {
+            matches!(p.bone.as_str(), "" | "root")
+                && p.join != Join::Cut
+                && p.toward.is_none()
+                && p.turn == [0.0; 3]
+        };
+        let ways = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        std::array::from_fn(|k| {
+            let ends = (self.parts.iter().filter(plain)).map(|p| p.at[k] + p.shape.reach(ways[k]));
+            ends.fold(0.0, f32::max) * self.size
+        })
+    }
+
     /// This model as it is made, not as it lies about.
     pub fn upright(mut self) -> Self {
         let lies = self.grip.floats.clone();
@@ -295,6 +310,8 @@ impl Model {
                 Join::Soft(k) => Join::Soft(k * size),
                 join => join,
             },
+            toward: p.toward.as_ref().map(|t| named(t)),
+            and: p.and.as_ref().map(|t| named(t)),
             ..p.clone()
         }));
         model.marks.extend(other.marks.iter().map(|m| Mark {
@@ -586,7 +603,11 @@ impl Model {
                 out.push(format!("no skin {}", r.skin));
             }
         }
-        for on in named.chain(self.parts.iter().filter_map(|p| p.toward.as_ref())) {
+        let ends = self
+            .parts
+            .iter()
+            .flat_map(|p| p.toward.iter().chain(&p.and));
+        for on in named.chain(ends) {
             if !bone(on) {
                 out.push(format!("no bone {on}"));
             }
@@ -594,9 +615,17 @@ impl Model {
         let shapes = self.parts.iter().map(|p| &p.shape);
         let shapes = shapes.chain(self.marks.iter().map(|m| &m.shape));
         out.extend(shapes.filter_map(Shape::wrong).map(str::to_owned));
-        for p in self.parts.iter().filter(|p| p.toward.is_some()) {
-            if !matches!(p.shape, Shape::Limb { .. }) || p.mirror {
-                out.push("only a limb that is not mirrored reaches toward a bone".into());
+        for p in &self.parts {
+            let (limb, web) = match p.shape {
+                Shape::Limb { .. } => (true, false),
+                Shape::Web { .. } => (true, true),
+                _ => (false, false),
+            };
+            if p.toward.is_some() && (!limb || p.mirror) {
+                out.push("only a limb or web that is not mirrored reaches toward a bone".into());
+            }
+            if p.and.is_some() && (!web || p.mirror) {
+                out.push("only a web that is not mirrored reaches toward two bones".into());
             }
         }
         for flow in self.skins.iter().filter_map(|s| s.flow.as_ref()) {
@@ -820,6 +849,9 @@ pub struct Part {
     /// their feet and necks their heads with it.
     #[serde(default)]
     pub toward: Option<String>,
+    /// For a web, the bone its other corner goes along with.
+    #[serde(default)]
+    pub and: Option<String>,
     /// Reaches out to a neighbouring tile. Made going east, from the middle to the edge of the tile at 0.5,
     /// on the root; [`Model::joined`] turns it to where neighbours are. One on a bone called `link` is moved by
     /// the tracks of that name: a rail that goes down with its bars.
@@ -898,6 +930,17 @@ pub enum Shape<N = f32> {
         #[serde(default)]
         uneven: N,
     },
+    /// Skin spread from its own place to two others, with an edge between those that hangs in: of a wing, a fin or a
+    /// sail. Between bones it folds and opens as they do, and is never stretched on the picture.
+    Web {
+        a: [N; 3],
+        b: [N; 3],
+        /// Half of it.
+        thick: N,
+        /// How far the edge hangs in, as a share of its length.
+        #[serde(default)]
+        sag: N,
+    },
 }
 
 impl Shape {
@@ -945,6 +988,7 @@ impl Shape {
             } => (foot * flat)
                 .max(wide * flat + at * height * way[2])
                 .max(to([tip[0], tip[1], height])),
+            Self::Web { a, b, thick, .. } => to(a).max(to(b)).max(0.0) + thick * long,
         }
     }
 
@@ -983,6 +1027,10 @@ impl Shape {
     pub fn across(mut self) -> Self {
         match &mut self {
             Self::Limb { to, .. } => to[0] = -to[0],
+            Self::Web { a, b, .. } => {
+                a[0] = -a[0];
+                b[0] = -b[0];
+            }
             Self::Crystal { tip, uneven, .. } => {
                 tip[0] = -tip[0];
                 *uneven = -*uneven;
@@ -1047,6 +1095,12 @@ impl Shape {
                 tip: tip.map(|c| c * by),
                 cut,
                 uneven,
+            },
+            Self::Web { a, b, thick, sag } => Self::Web {
+                a: all(a),
+                b: all(b),
+                thick: thick * by,
+                sag,
             },
         }
     }

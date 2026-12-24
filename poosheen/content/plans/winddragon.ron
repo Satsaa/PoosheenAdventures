@@ -1,0 +1,56 @@
+// No wings and no hurry. The air carries it because it always has.
+(
+    nouns: ["Wind Dragon", "Longwyrm", "Skyriver", "Cloudcoil"],
+    fit: (weight: 0.05, only: ["foe"], suits: [("miniboss", 12), ("boss", 26), ("high", 2.5), ("cold", 1.5), ("shore", 1.8), ("wet", 1.5), ("forest", 1.2), ("cave", 0.7)]),
+    words: ["dragon", "flyer", "coldblood", "jawed", "airborne", "winding"],
+    ways: [("spitter", 1.6), ("swooper", 0.8)],
+    gaits: [("wind-along", 1)],
+    size: (1.0, 1.15),
+    weight: 2,
+    sketch: (
+        dials: [("bulk", (0, 1)), ("long", (0, 1)), ("height", (0.62, 0.78)), ("mane", (0, 1))],
+        lets: [
+            ("r", "0.098 + 0.030 * bulk"),
+            ("segs", "round(15 + 5 * long)"),
+            ("gap", "r * 1.05"),
+            ("bend", "0.42 + 0.10 * long"),
+            ("rise", 0.17),
+            ("turn", 36),
+            ("hover", "height * 0.6"),
+        ],
+        bones: [
+            (name: "body", at: (0, 0.12, "height + 0.16"), cheat: 15),
+            (name: "head", parent: "body", at: (0, 0.20, 0.13), turn: (-8, 0, 0), cheat: 25),
+            (name: "seg0", role: "seg", at: (0, 0.02, "height + 0.05")),
+            (name: "seg{i}", role: "seg", times: "segs", at: ("bend * sin(i * turn) * min(1, i * 0.35)", "0.02 - i * gap * 0.52", "height + rise * cos(i * turn * 1.5) * min(1, i * 0.35) - 0.10 * i / segs")),
+            (name: "claw", role: "claw", parent: "body", both: true, at: ("r * 0.9", -0.04, "-r * 0.7"), turn: (0, -18, 0)),
+            (name: "rearclaw", role: "claw", parent: "seg7", both: true, at: ("r * 0.8", 0, "-r * 0.6"), turn: (0, -18, 0)),
+        ],
+        parts: [
+            (bone: "body", skin: "main", shape: Egg(("r * 1.25", "r * 1.5", "r * 1.25"))),
+            (bone: "body", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "r * 1.12", to_r: "r * 0.86"), toward: "head", join: Soft(0.04)),
+            (bone: "seg0", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "r * 1.08", to_r: "r * 1.16"), toward: "body", join: Soft(0.04)),
+            (bone: "seg{i}", times: "segs", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "r * (1.08 - 0.78 * i / segs)", to_r: "r * (1.08 - 0.78 * (i - 1) / segs)"), toward: "seg{i-1}", join: Soft(0.02)),
+            // A mane that runs all the way back, thinner and thinner.
+            (bone: "seg{i}", times: "segs", skin: "dark", shape: Limb(to: ("0.03 * (1 - 2 * (i % 2))", -0.09, "0.13 * (1 - 0.55 * i / segs)"), from_r: "0.052 * (1 - 0.4 * i / segs)", to_r: 0.006), at: (0, 0.01, "r * (0.80 - 0.60 * i / segs)")),
+            (bone: "body", times: 5, skin: "dark", shape: Limb(to: ("0.075 * (i - 3)", -0.15, "0.15 + 0.03 * mane - 0.035 * abs(i - 3)"), from_r: 0.060, to_r: 0.006), at: ("r * 0.36 * (i - 3)", 0.0, "r * 0.86"), join: Soft(0.02)),
+            (bone: "claw", skin: "main", shape: Limb(to: (0.05, 0.05, -0.13), from_r: 0.050, to_r: 0.034), join: Soft(0.02)),
+            (bone: "claw", times: 3, skin: "horn", shape: Limb(to: ("0.040 * (i - 2)", 0.075, -0.05), from_r: 0.026, to_r: 0.005), at: ("0.05 + 0.018 * (i - 2)", 0.06, -0.14)),
+            (bone: "rearclaw", skin: "main", shape: Limb(to: (0.05, 0.03, -0.12), from_r: 0.046, to_r: 0.030), join: Soft(0.02)),
+            (bone: "rearclaw", times: 3, skin: "horn", shape: Limb(to: ("0.036 * (i - 2)", 0.065, -0.05), from_r: 0.024, to_r: 0.005), at: ("0.05 + 0.016 * (i - 2)", 0.04, -0.13)),
+        ],
+        marks: [
+            (bone: "seg{i}", times: "segs", skin: "pale", shape: Box(("r * 0.62", "gap", "r"), 0), at: (0, 0, "-r * 1.35")),
+        ],
+        // What it would not be itself without is always there: poor ones have less of all else.
+        sockets: [
+            (name: "skull", bone: "head", takes: ["dragon-head"], size: 1.12, chance: 9),
+            (name: "end", bone: "seg{segs}", takes: ["tail-end"], size: 1.1),
+            (name: "bane", bone: "body", takes: ["bane"], dims: ("r * 1.4", "r * 1.5", "r * 1.4"), chance: "(rank > 0) * 0.15"),
+            // For great ones.
+            (name: "weakspot", bone: "body", at: (0, "r * 1.35", "-r * 0.55"), turn: (-105, 0, 0), takes: ["weakspot"], dims: ("r * 1.4", "r * 1.5", "r * 1.4"), chance: 0),
+            (name: "plating", bone: "body", takes: ["plating"], dims: ("r * 1.4", "r * 1.6", "r * 1.4"), chance: 0),
+            (name: "shroud", bone: "body", at: (0, 0, "-(r * 2)"), takes: ["shroud"], dims: ("r * 3 + 0.10", "r * 2.4 + 0.10", "r * 5"), chance: 0),
+        ],
+    ),
+)

@@ -1,0 +1,10 @@
+// It is never quite still. Nothing holds it up but going.
+(
+    clips: ["idle", "alert", "sleep", "stunned", "threat", "attack"],
+    layer: true,
+    fit: (needs: ["winding"]),
+    tracks: [
+        (role: "seg", of: Move, waves: [(amount: ("0.10 * min(1, i * 0.35)", 0, 0), turns: -1, phase: "i * turn / 360"), (amount: (0, 0, "0.08 * min(1, i * 0.35)"), turns: -1, phase: "i * turn * 1.5 / 360")]),
+        (role: "claw", of: Turn, waves: [(amount: (9, 0, 0), phase: "0.5 * (side > 0)")]),
+    ],
+)

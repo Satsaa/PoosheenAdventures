@@ -1,0 +1,30 @@
+// Lamps go out where it has been, and some do not light again.
+(
+    name: "Breath of the dark",
+    fit: (needs: ["dragon", "foe"], weight: 4, only: ["dark", "dungeon", "night", "cave"], suits: [("dungeon", 2)], never: ["fire", "ice"]),
+    strikes: Reach(far: 2.4, wide: 1.8),
+    seconds: (1.0, 1.1, 0.7),
+    frames: (9, 12, 7),
+    rests: 3,
+    adds: (
+        // Out of the mouth, wherever the neck holds it.
+        bones: [(name: "gust{i}", role: "gust-long", times: 14, parent: "^head", at: (0, 0.36, -0.05), swell: (-3, -3, -3))],
+        parts: [
+            (bone: "gust{i}", times: 14, skin: "outer", shape: Ball(0.115)),
+            (bone: "gust{i}", times: 14, skin: "outer", shape: Ball(0.075), at: ("0.07 * (1 - 2 * (i % 2))", 0, 0.045)),
+        ],
+        skins: [("outer", (ramp: "midnight", sheds: Some("gloom")))],
+    ),
+    tracks: [
+        (role: "gust-long", of: Swell, keys: [(1, (0, 0, 0)), (1.02, (2.25, 2.25, 2.25)), (1.26, (3.2, 3.2, 3.2)), (1.36, (2.8, 2.8, 2.8)), (1.42, (0, 0, 0))], late: "0.042 * (i - 1)"),
+        (role: "gust-long", of: Move, keys: [(1, (0, 0, 0)), (1.42, ("sin(i * 140) * 0.26", "1.25 + 0.14 * cos(i * 200)", "-0.42 + 0.10 * cos(i * 100)"))], late: "0.042 * (i - 1)"),
+        // The whole neck draws back and is thrown forward, then sweeps.
+        (role: "neck", of: Turn, keys: [(0, (0, 0, 0)), (0.9, (10, 0, 0)), (1.12, (-9, 0, -3)), (1.5, (-9, 0, 0)), (1.9, (-8, 0, 3)), (2.4, (0, 0, 0))]),
+        (role: "head", of: Turn, keys: [(0, (0, 0, 0)), (0.9, (-10, 0, 0)), (1.12, (24, 0, 0)), (1.95, (22, 0, 0)), (2.5, (0, 0, 0))]),
+        (role: "jaw", of: Turn, keys: [(0, (0, 0, 0)), (0.9, (-8, 0, 0)), (1.08, (-36, 0, 0)), (1.95, (-36, 0, 0)), (2.3, (0, 0, 0))]),
+        (role: "body", of: Swell, keys: [(0, (0, 0, 0)), (0.9, (0.10, 0.04, 0.10)), (1.9, (-0.04, 0, -0.04)), (3, (0, 0, 0))]),
+        (role: "body", of: Turn, keys: [(0, (0, 0, 0)), (0.9, (7, 0, 0)), (1.2, (-4, 0, 0)), (1.9, (-4, 0, 0)), (3, (0, 0, 0))]),
+        (role: "wing", of: Turn, keys: [(0, (0, 0, 0)), (0.9, (0, -14, 0)), (1.2, (0, 6, 0)), (2, (0, 4, 0)), (3, (0, 0, 0))]),
+        (role: "rib", of: Turn, when: "legs", keys: [(0, (0, 0, 0)), (0.9, (0, "-40 * (n - i) / (n - 1)", 0)), (2, (0, "-36 * (n - i) / (n - 1)", 0)), (3, (0, 0, 0))]),
+    ],
+)

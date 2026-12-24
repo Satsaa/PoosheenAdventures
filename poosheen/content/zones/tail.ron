@@ -1,6 +1,6 @@
 // Whatever is long, and is no arm and no leg.
 (
-    roles: ["seg", "coil", "neck", "limb", "curl", "rear", "stem", "stem2", "veil", "wisp", "tail"],
+    roles: ["seg", "coil", "neck", "limb", "curl", "rear", "stem", "stem2", "veil", "wisp", "tail", "lash"],
     worn: ["tail"],
     least: 2.4,
     layers: [("ridge", 0.9), ("cover", 1), ("ring", "0.15 * rank")],

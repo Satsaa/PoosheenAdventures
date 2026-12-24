@@ -1,0 +1,7 @@
+// Somebody led it once.
+(
+    slot: "nose-ring",
+    fit: (weight: 1),
+    names: ["Ringed"],
+    sketch: (parts: [(skin: "trim", shape: Ring(r: 0.040, tube: 0.013), turn: (78, 0, 0))]),
+)

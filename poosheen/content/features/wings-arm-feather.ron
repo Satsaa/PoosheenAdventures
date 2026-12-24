@@ -1,0 +1,23 @@
+// Long feathers from the elbow out, and not all of them are still there.
+(
+    slot: "arm-wings",
+    fit: (weight: 2, suits: [("high", 2), ("shore", 2), ("night", 0.6), ("cave", 0.2)]),
+    words: ["winged", "feathered"],
+    sketch: (
+        dials: [("wings", (0.9, 1.2))],
+        lets: [("w", "0.92 * wings")],
+        bones: [
+            (name: "wing", role: "wing"),
+            (name: "wingtip", role: "wingtip", parent: "wing", at: ("w * 0.40", "-w * 0.06", "w * 0.30")),
+        ],
+        parts: [
+            (bone: "wingtip", times: 7, skin: "dark", shape: Blade(half: "w * 0.056", length: "w * (0.74 - 0.045 * i - 0.10 * (i % 3 < 1))", thick: 0.018, bend: 0), turn: (0, "62 + 15 * i", 0)),
+            (bone: "wingtip", times: 6, skin: "main", shape: Blade(half: "w * 0.052", length: "w * (0.40 - 0.02 * i)", thick: 0.020, bend: 0), at: (0, 0.018, 0.0), turn: (0, "66 + 17 * i", 0)),
+            (bone: "wing", times: 5, skin: "dark", shape: Blade(half: "w * 0.056", length: "w * (0.50 - 0.03 * i)", thick: 0.018, bend: 0), at: ("w * (0.40 - 0.075 * i)", "-w * 0.06", "w * (0.30 - 0.056 * i)"), turn: (0, "168 + 4 * i", 0)),
+            (bone: "wing", times: 5, skin: "main", shape: Blade(half: "w * 0.052", length: "w * 0.24", thick: 0.020, bend: 0), at: ("w * (0.40 - 0.075 * i)", "0.018 - w * 0.06", "w * (0.31 - 0.056 * i)"), turn: (0, "164 + 4 * i", 0)),
+            (bone: "wing", skin: "main", shape: Limb(to: ("w * 0.40", "-w * 0.06", "w * 0.30"), from_r: 0.052, to_r: 0.036), join: Soft(0.02)),
+            (bone: "wingtip", skin: "main", shape: Limb(to: ("w * 0.26", 0, "w * 0.05"), from_r: 0.036, to_r: 0.018)),
+            (bone: "wingtip", skin: "horn", times: 2, shape: Limb(to: ("0.03 * i", 0.05, 0.07), from_r: 0.022, to_r: 0.004), at: ("0.01 * i", 0.02, 0.02)),
+        ],
+    ),
+)

@@ -1,0 +1,13 @@
+// All its legs at once, or that is what it looks like.
+(
+    moves: Walks,
+    seconds: 0.44,
+    frames: 8,
+    stride: "0.24 + legs * 0.5",
+    stands: 0.5,
+    lift: 0.07,
+    tracks: [
+        (role: "body", of: Move, waves: [(amount: (0, 0, 0.022), turns: 2)]),
+        (role: "body", of: Turn, waves: [(amount: (0, 4, 0))]),
+    ],
+)

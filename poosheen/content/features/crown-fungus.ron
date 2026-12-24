@@ -1,0 +1,20 @@
+// What ate the tree wears it now.
+(
+    slot: "tree-crown",
+    fit: (weight: 1.2, only: ["bog", "wet", "cave", "dungeon"], suits: [("cave", 3), ("bog", 2)]),
+    names: ["Rotcap", "Sporebearing"],
+    sketch: (
+        dials: [("crown", (0.9, 1.15))],
+        bones: [(name: "crown", role: "crown")],
+        parts: [
+            (bone: "crown", skin: "pale", shape: Limb(to: (0, 0, "0.20 * crown"), from_r: "hx * 0.80", to_r: "hx * 0.70"), join: Soft(0.03)),
+            (bone: "crown", skin: "accent", shape: Egg(("0.40 * crown", "0.34 * crown", "0.24 * crown")), at: (0, 0, "0.22 * crown")),
+            (bone: "crown", skin: "accent", shape: Egg(("0.36 * crown", "0.30 * crown", "0.17 * crown")), at: (0, 0, "0.05 * crown"), join: Cut),
+            (bone: "crown", times: 9, skin: "pale", shape: Limb(to: (0, 0, -0.13), from_r: 0.022, to_r: 0.004), at: ("0.32 * crown * cos(i * 40)", "0.27 * crown * sin(i * 40)", "0.20 * crown")),
+            (bone: "crown", times: 3, skin: "accent", shape: Egg((0.10, 0.09, 0.055)), at: ("(hx + 0.04) * (1 - 2 * (i % 2))", 0.02, "-hz * (0.15 + 0.32 * i)")),
+        ],
+        marks: [
+            (bone: "crown", times: 9, skin: "pale", shape: Egg((0.045, 0.045, 0.045)), at: ("0.30 * crown * cos(i * 137) * (0.4 + 0.07 * i)", "0.26 * crown * sin(i * 137) * (0.4 + 0.07 * i)", "(0.43 - 0.018 * i) * crown")),
+        ],
+    ),
+)

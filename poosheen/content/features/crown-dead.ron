@@ -1,0 +1,16 @@
+// Nothing has grown on it for years. It has other uses for its branches.
+(
+    slot: "tree-crown",
+    fit: (weight: 1.4, suits: [("bog", 3), ("dry", 5), ("ruin", 3), ("night", 2.5), ("dungeon", 4), ("cave", 3)]),
+    names: ["Dead", "Leafless"],
+    sketch: (
+        dials: [("crown", (0.95, 1.3))],
+        bones: [(name: "crown", role: "crown")],
+        parts: [
+            (bone: "crown", times: 6, skin: "main", shape: Limb(to: ("(0.17 + 0.03 * (i % 2)) * crown * cos(i * 60 + 12)", "0.12 * crown * sin(i * 60 + 12)", "(0.20 + 0.06 * (i % 3)) * crown"), from_r: "hx * 0.40", to_r: 0.030), join: Soft(0.03)),
+            (bone: "crown", times: 6, skin: "main", shape: Limb(to: ("0.05 * crown * cos(i * 60 + 70)", "0.05 * crown * sin(i * 60 + 70)", "0.24 * crown"), from_r: 0.032, to_r: 0.005), at: ("(0.17 + 0.03 * (i % 2)) * crown * cos(i * 60 + 12)", "0.12 * crown * sin(i * 60 + 12)", "(0.20 + 0.06 * (i % 3)) * crown"), join: Soft(0.01)),
+            (bone: "crown", times: 6, skin: "main", shape: Limb(to: ("0.20 * crown * cos(i * 60 - 14)", "0.12 * crown * sin(i * 60 - 14)", "0.09 * crown"), from_r: 0.030, to_r: 0.005), at: ("(0.17 + 0.03 * (i % 2)) * crown * cos(i * 60 + 12)", "0.12 * crown * sin(i * 60 + 12)", "(0.20 + 0.06 * (i % 3)) * crown"), join: Soft(0.01)),
+            (bone: "crown", times: 6, skin: "main", shape: Limb(to: ("-0.09 * crown * cos(i * 60 + 12)", "0.06 * crown", "0.13 * crown"), from_r: 0.024, to_r: 0.005), at: ("0.11 * crown * cos(i * 60 + 12)", "0.08 * crown * sin(i * 60 + 12)", "0.14 * crown"), join: Soft(0.01)),
+        ],
+    ),
+)

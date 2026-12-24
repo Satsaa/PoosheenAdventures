@@ -8,7 +8,7 @@
 //! What: `plans` (a row for each body plan), `regions` (ten countries, each species with members and
 //! relatives), `ranks` (critter to boss at their own size), `views` (from all sides), `clips` (strips),
 //! `attacks` (whole attacks), `sleep` (eyes open and shut), `breeds`, `folk`, `bosses` and `minibosses` (each phase),
-//! `lineup` (many of them side by side), `speed`.
+//! `lineup` (many of them side by side), `speed`, `costs` (what a drawing of a boss of each plan takes).
 
 use art::preview::{Canvas, Lamp, Rgb, Sky};
 use art::{Baker, Bitmap, Palette};
@@ -381,6 +381,12 @@ fn main() {
             }
         }
         "speed" => return speed(&content, &palette),
+        "costs" => {
+            for (r, n, _) in plans() {
+                costs(r, n, &content);
+            }
+            return;
+        }
         "breeds" => {
             for (r, n, b) in breeds() {
                 for rank in &b.ranks {
@@ -533,6 +539,23 @@ fn speed(content: &Content, palette: &Palette) {
             std::hint::black_box(region(&c, 5.0, i, content));
         }),
     );
+}
+
+/// Of some bosses of a plan, each at its quickest, as other work on the machine only ever adds to it.
+fn costs(plan: content::Ref<content::creature::Plan>, name: &str, content: &Content) {
+    let c = circumstances(&["open"], Role::Boss, 0.5);
+    let all = (0..12).map(|i| {
+        let m = Species::new(plan, &c, i, content).member(0, content);
+        let once = |_| {
+            let start = std::time::Instant::now();
+            std::hint::black_box(front(&m.model, 32));
+            start.elapsed().as_secs_f64() * 1000.0
+        };
+        (0..5).map(once).fold(f64::MAX, f64::min)
+    });
+    let mut all: Vec<f64> = all.collect();
+    all.sort_by(f64::total_cmp);
+    println!("{name}: {:.1} ms, at most {:.1}", all[6], all[11]);
 }
 
 fn phases(m: &Creature, px: u16) -> Vec<Bitmap> {

@@ -1,0 +1,14 @@
+// A crown nobody had to give it.
+(
+    slot: "dragon-horns",
+    fit: (weight: 1.8, suits: [("boss", 1.8), ("dungeon", 1.4), ("ruin", 1.5)], never: ["winding"]),
+    words: ["horned"],
+    names: ["Crowned"],
+    breaks: false,
+    sketch: (
+        dials: [("horns", (0.85, 1.25))],
+        parts: [
+            (skin: "horn", times: 7, shape: Limb(to: ("0.11 * (i - 4) * horns", "-0.10 * horns", "(0.30 - 0.055 * abs(i - 4) - 0.03 * (i % 2)) * horns"), from_r: "0.044 * horns", to_r: 0.005), at: ("hx * 0.27 * (i - 4)", "-hy * 0.35", "hz * (0.86 - 0.075 * (i - 4) * (i - 4))")),
+        ],
+    ),
+)

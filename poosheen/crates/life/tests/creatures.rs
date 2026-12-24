@@ -420,6 +420,15 @@ fn formulas_and_words_are_known() {
     };
     for (_, _, p) in c.plans.iter() {
         known.extend(own(&p.sketch));
+        // The numbers of an upper half have a mark on them, and a thing says how large it is.
+        if p.above.is_some() {
+            let upper = own(&p.sketch);
+            known.extend(upper.iter().map(|n| format!("up_{n}")));
+            known.insert("up_size".to_owned());
+        }
+        if !p.things.is_empty() {
+            known.extend(["thing_x", "thing_y", "thing_z"].map(str::to_owned));
+        }
     }
     let mut wrong = Vec::new();
     let mut check = |who: String, s: &Sketch| {
@@ -435,6 +444,11 @@ fn formulas_and_words_are_known() {
     c.plans
         .iter()
         .for_each(|(_, n, p)| check(format!("plan {n}"), &p.sketch));
+    for (_, n, p) in c.plans.iter() {
+        let more = p.above.iter().map(|a| &a.sketch);
+        let more = more.chain(p.things.iter().map(|s| &s.sketch));
+        more.for_each(|s| check(format!("plan {n}, on another"), s));
+    }
     for (_, n, f) in c.features.iter() {
         check(format!("feature {n}"), &f.sketch);
         if let Some(shut) = &f.shut {

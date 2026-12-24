@@ -1,0 +1,15 @@
+// Two long ones that lie back in the wind.
+(
+    slot: "dragon-horns",
+    fit: (weight: 2.4, suits: [("airborne", 1.5), ("fire", 1.4)], never: ["winding"]),
+    words: ["horned"],
+    names: ["Long-horned"],
+    sketch: (
+        dials: [("horns", (0.85, 1.25))],
+        parts: [
+            (skin: "horn", shape: Limb(to: ("0.10 * horns", "-0.20 * horns", "0.15 * horns"), from_r: "0.060 * horns", to_r: "0.046 * horns"), at: ("hx * 0.52", "-hy * 0.25", "hz * 0.60"), mirror: true),
+            (skin: "horn", shape: Limb(to: ("0.02 * horns", "-0.22 * horns", "0.20 * horns"), from_r: "0.046 * horns", to_r: 0.006), at: ("hx * 0.52 + 0.10 * horns", "-hy * 0.25 - 0.20 * horns", "hz * 0.60 + 0.15 * horns"), mirror: true, join: Soft(0.02)),
+            (skin: "horn", shape: Limb(to: ("0.10 * horns", "-0.13 * horns", "0.02 * horns"), from_r: "0.036 * horns", to_r: 0.005), at: ("hx * 0.82", "-hy * 0.35", "hz * 0.05"), mirror: true),
+        ],
+    ),
+)

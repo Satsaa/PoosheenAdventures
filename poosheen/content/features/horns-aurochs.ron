@@ -1,0 +1,16 @@
+// Out, forward and up again, as wide as its shoulders.
+(
+    slot: "bull-horns",
+    fit: (weight: 30, only: ["bullish"], suits: [("charger", 1.6)]),
+    words: ["horned"],
+    names: ["Wide-horned", "Longhorned"],
+    sketch: (
+        dials: [("horns", (0.95, 1.4))],
+        parts: [
+            (skin: "horn", shape: Limb(to: ("0.13 * horns", "0 * horns", "0.02 * horns"), from_r: "0.062 * horns", to_r: "0.056 * horns"), at: ("hx * 0.62 +0 * horns", "-hy * 0.05 +0 * horns", "hz * 0.62 +0 * horns"), mirror: true),
+            (skin: "horn", shape: Limb(to: ("0.11 * horns", "0.06 * horns", "0.04 * horns"), from_r: "0.056 * horns", to_r: "0.045 * horns"), at: ("hx * 0.62 +0.13 * horns", "-hy * 0.05 +0 * horns", "hz * 0.62 +0.02 * horns"), mirror: true, join: Soft(0.02)),
+            (skin: "horn", shape: Limb(to: ("0.03 * horns", "0.04 * horns", "0.11 * horns"), from_r: "0.045 * horns", to_r: "0.028 * horns"), at: ("hx * 0.62 +0.24 * horns", "-hy * 0.05 +0.06 * horns", "hz * 0.62 +0.06 * horns"), mirror: true, join: Soft(0.02)),
+            (skin: "horn", shape: Limb(to: ("-0.03 * horns", "0 * horns", "0.1 * horns"), from_r: "0.028 * horns", to_r: "0.006 * horns"), at: ("hx * 0.62 +0.27 * horns", "-hy * 0.05 +0.1 * horns", "hz * 0.62 +0.17 * horns"), mirror: true, join: Soft(0.02)),
+        ],
+    ),
+)

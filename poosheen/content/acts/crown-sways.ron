@@ -1,0 +1,6 @@
+(
+    clips: ["idle", "alert", "sleep", "threat"],
+    layer: true,
+    fit: (needs: ["treelike"]),
+    tracks: [(role: "crown", of: Turn, waves: [(amount: (0, 2.5, 0), phase: 0.1), (amount: (1.5, 0, 0), phase: 0.35)])],
+)

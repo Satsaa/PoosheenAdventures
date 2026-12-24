@@ -1,0 +1,14 @@
+(
+    about: "It has not touched the ground for a hundred years, and it means to keep it that way.",
+    titles: ["Who Carries the Storm", "the Thing Above the Peaks", "Shadow with a Voice", "Never Landed"],
+    fit: (weight: 14, needs: ["dragon", "airborne"], only: ["boss", "miniboss"]),
+    words: ["fierce"],
+    tall: (4.2, 5.2),
+    leans: [("tail", 0.2), ("neck", 0.2), ("long", 0.3)],
+    wears: [("weakspot", ["weak-crystal", "weak-eye", "weak-ember", "weak-frozen", "weak-boil"])],
+    phases: [
+        (name: "Out of reach", about: "It comes down only to strike. Be where it lands, or bring it down yourself.", opens: ["shoot", "grapple", "throw"], weak: ["head"], hearts: 0.5, attacks: ["dive", "breath-dragon-storm", "breath-dragon-fire", "breath-dragon-frost"]),
+        (name: "Struck", about: "Something under its throat has come open, and it flies lower than it wants to.", bares: ["weakspot"], weak: ["weakspot", "head"], opens: ["shoot", "strike"], hearts: 0.5, speed: 1.3, attacks: ["snap", "wing-gust", "breath-dragon-light", "breath-dragon-venom"]),
+    ],
+    arena: (size: (19, 15), round: true, pillars: 3),
+)

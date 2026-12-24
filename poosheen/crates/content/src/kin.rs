@@ -147,6 +147,8 @@ drafts! {
         #[serde(default)]
         toward: Option<Name>,
         #[serde(default)]
+        and: Option<Name>,
+        #[serde(default)]
         link: bool,
     }
     MarkDraft {
@@ -327,6 +329,10 @@ impl Draft {
                     Some(None) => return,
                     t => t.flatten(),
                 };
+                let and = match p.and.as_ref().map(|t| g.on(t)) {
+                    Some(None) => return,
+                    t => t.flatten(),
+                };
                 parts.push(Part {
                     bone,
                     skin: g.num(&p.skin).max(0.0) as usize,
@@ -336,6 +342,7 @@ impl Draft {
                     mirror: p.mirror,
                     join: p.join,
                     toward,
+                    and,
                     link: p.link,
                 });
             });
@@ -648,6 +655,12 @@ impl Shape {
                 tip: [tip[0] * by[0], tip[1] * by[1]],
                 cut,
                 uneven,
+            },
+            Self::Web { a, b, thick, sag } => Self::Web {
+                a: far(a),
+                b: far(b),
+                thick,
+                sag,
             },
         }
     }

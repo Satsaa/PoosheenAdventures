@@ -1,0 +1,25 @@
+// It does not come down so much as the ground comes up.
+(
+    clips: ["land"],
+    fit: (needs: ["great-winged"]),
+    seconds: 1.2,
+    frames: 13,
+    once: true,
+    adds: (
+        bones: [(name: "thud{i}", role: "thud", times: 8, at: ("cos(i * 45) * wide * 0.18", "sin(i * 45) * wide * 0.12", 0.05), swell: (-3, -3, -3))],
+        parts: [(bone: "thud{i}", times: 8, skin: "cloud", shape: Ball("wide * 0.06"))],
+        skins: [("cloud", (like: "dust", sheds: Some("stone-dust")))],
+    ),
+    tracks: [
+        (role: "root", of: Move, keys: [(0, (0, 0, 0.75)), (0.3, (0, 0, 0.55)), (0.52, (0, 0, 0)), (1, (0, 0, 0))]),
+        (role: "body", of: Turn, keys: [(0, (10, 0, 0)), (0.4, (18, 0, 0)), (0.56, (-6, 0, 0)), (1, (0, 0, 0))]),
+        (role: "body", of: Move, keys: [(0.48, (0, 0, 0)), (0.58, (0, 0, "-legs * 0.34")), (0.8, (0, 0, 0)), (1, (0, 0, 0))]),
+        (role: "foot", of: Move, keys: [(0, (0, -0.09, 0.12)), (0.45, (0, 0.04, 0.04)), (0.52, (0, 0, 0))]),
+        (role: "wing", of: Turn, keys: [(0, (0, 10, 0)), (0.15, (0, -34, 0)), (0.36, (0, 40, 0)), (0.52, (0, -26, 0)), (0.75, (0, -18, 0)), (1, (0, 0, 0))]),
+        (role: "wingtip", of: Turn, keys: [(0, (0, 0, 0)), (0.36, (0, 20, 0)), (0.6, (0, -8, 0)), (1, (0, 0, 0))]),
+        (role: "rib", of: Turn, keys: [(0, (0, "-42 * (n - i) / (n - 1)", 0)), (0.66, (0, "-46 * (n - i) / (n - 1)", 0)), (1, (0, 0, 0))]),
+        (role: "head", of: Turn, keys: [(0, (0, 0, 0)), (0.56, (-12, 0, 0)), (0.75, (6, 0, 0)), (1, (0, 0, 0))]),
+        (role: "thud", of: Swell, keys: [(0.48, (0, 0, 0)), (0.56, (3, 3, 2.8)), (0.76, (2.6, 2.6, 2.4)), (0.86, (0, 0, 0))]),
+        (role: "thud", of: Move, keys: [(0.48, (0, 0, 0)), (0.86, ("cos(i * 45) * wide * 0.26", "sin(i * 45) * wide * 0.19", 0))]),
+    ],
+)
