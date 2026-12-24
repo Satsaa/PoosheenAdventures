@@ -209,8 +209,7 @@ fn join(f: &mut Facts, content: &Content, rng: &Rng) {
     // Abilities by the thing that brings them; one after the other they come into play.
     let mut coming: Vec<(Ref<Ability>, Ref<Thing>)> = Vec::new();
     for (t, _, thing) in content.things.iter() {
-        let alone = thing.item.iter().filter(|i| i.with.is_none());
-        for a in alone.flat_map(|i| &i.grants) {
+        for a in thing.item.iter().flat_map(|i| &i.grants) {
             if !coming.iter().any(|c| c.0 == *a) {
                 coming.push((*a, t));
             }

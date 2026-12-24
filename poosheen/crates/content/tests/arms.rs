@@ -40,6 +40,15 @@ fn every_weapon_does_something_and_every_wand_costs_magic() {
         }
     }
     assert!(wands > 4, "only {wands} wands");
+    // Arrows are found by whoever comes by, and so is a bow to shoot them with.
+    for (name, t, i) in items().filter(|i| i.2.with.is_some()) {
+        assert!(tagged(t, &["treasure"]), "{name} is found nowhere");
+        let sort = i.with.map(|w| &CONTENT.arms[w].of);
+        let with = |(name, t, _): &(&str, &Thing, &Item)| {
+            tagged(t, &["treasure"]) && CONTENT.arm_of(name, t).map(|a| &a.of) == sort
+        };
+        assert!(items().any(|i| with(&i)), "nothing to use {name} with");
+    }
 }
 
 /// A plan counts on what teaches something, so that is never gone and never out of reach for want of magic.
@@ -81,7 +90,7 @@ fn content_that_could_leave_somebody_without_a_key_is_refused() {
         "grants: [\"cut\"], uses: Once",
         "grants: [\"burn\"], uses: Magic(200)",
         "uses: Spends(\"small-key\")",
-        "grants: [\"burn\"], with: \"apple\"",
+        "grants: [\"burn\"], with: \"bow\"",
     ] {
         let why = try_(bad).unwrap_or_else(|| panic!("{bad} is taken"));
         assert!(why[0].starts_with("things/a-thing.ron: "), "{why:?}");

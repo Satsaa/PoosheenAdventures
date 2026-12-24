@@ -63,16 +63,15 @@ fn no_ability_is_left_out_of_every_world_and_none_is_found_twice() {
                     // One that lets one do two things counts once.
                     items.dedup();
                     let all: BTreeSet<_> = items.iter().copied().collect();
-                    // Arrows come after their bow, and nothing one needs is ever gone or beyond what magic there is.
-                    let sound = plan.keys.iter().enumerate().all(|(n, k)| {
+                    // Nothing one needs is ever gone, beyond what magic there is or of use only with another thing.
+                    let sound = plan.keys.iter().all(|k| {
                         let i = CONTENT.things[k.1].item.as_ref().expect("an item");
-                        let had = |b| plan.keys[..n].iter().any(|k| k.1 == b);
-                        i.with.is_none_or(had)
-                            && match i.uses {
-                                Uses::Once | Uses::Breaks(_) => false,
-                                Uses::Magic(n) => n <= content::WELLS_UP,
-                                Uses::Kept | Uses::Refills | Uses::Spends(_) => true,
-                            }
+                        let lasts = match i.uses {
+                            Uses::Once | Uses::Breaks(_) => false,
+                            Uses::Magic(n) => n <= content::WELLS_UP,
+                            Uses::Kept | Uses::Refills | Uses::Spends(_) => true,
+                        };
+                        lasts && i.with.is_none()
                     });
                     if !sound || keys.len() < plan.keys.len() || all.len() < items.len() {
                         let names = items.iter().map(|t| &CONTENT.things[*t].name);
@@ -85,10 +84,7 @@ fn no_ability_is_left_out_of_every_world_and_none_is_found_twice() {
         }
     });
     let wrong = wrong.into_inner().expect("no panic");
-    assert!(
-        wrong.is_empty(),
-        "found twice, too early or not for good: {wrong:?}"
-    );
+    assert!(wrong.is_empty(), "found twice or not for good: {wrong:?}");
     let found = found.into_inner().expect("no panic");
     let never: Vec<_> = granted().difference(&found).copied().collect();
     let never: Vec<_> = never.iter().map(|a| &CONTENT.abilities[*a].name).collect();

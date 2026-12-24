@@ -26,21 +26,14 @@ pub struct Arm {
     /// For all that do not say what using them costs.
     #[serde(default)]
     pub uses: Uses,
+    #[serde(default)]
+    pub with: Option<Ref<Arm>>,
 }
 impl Kind for Arm {
     const FOLDER: &'static str = "arms";
 }
 
 impl Content {
-    /// What a thing teaches whoever finds it, and what they need to have for that.
-    pub fn teaches(&self, t: Ref<Thing>) -> (&[Ref<Ability>], &[Ref<Ability>]) {
-        let grants = |t: Ref<Thing>| -> &[Ref<Ability>] {
-            self.things[t].item.as_ref().map_or(&[], |i| &i.grants)
-        };
-        let with = self.things[t].item.as_ref().and_then(|i| i.with);
-        (grants(t), with.map_or(&[], grants))
-    }
-
     /// The sort of weapon a thing is: what its name says last counts first.
     pub fn arm_of(&self, name: &str, thing: &Thing) -> Option<&Arm> {
         let sort = |w: &crate::Words| {
@@ -62,6 +55,7 @@ impl Content {
                 item.reach = item.reach.or(Some(arm.reach));
                 item.speed = item.speed.or(Some(arm.speed));
                 item.strength = item.strength.or(Some(arm.strength));
+                item.with = item.with.or(arm.with);
                 if item.uses == Uses::Kept {
                     item.uses = arm.uses;
                 }
@@ -86,13 +80,11 @@ impl Content {
         {
             return Some("what it spends is no item that `Refills`");
         }
-        if let Some(t) = item.with
-            && plain(t).is_none_or(|i| i.grants.is_empty() || i.with.is_some())
-        {
-            return Some("what it goes with teaches nothing by itself");
-        }
         if item.grants.is_empty() {
             return None;
+        }
+        if item.with.is_some() {
+            return Some("what teaches something may not need another thing for it");
         }
         match item.uses {
             Uses::Once | Uses::Breaks(_) => Some("what teaches something may not be gone for good"),

@@ -1,1 +1,1 @@
-(name: "Ice arrows", about: "Where one lands, summer is over.", item: (grants: ["cooling"], with: "hunters-bow", uses: Magic(1), strength: 6))
+(name: "Ice arrows", about: "Where one lands, summer is over.", tags: ["ware", "treasure", "magic"], item: (uses: Magic(1), strength: 6))

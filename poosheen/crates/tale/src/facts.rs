@@ -413,7 +413,7 @@ impl Known {
             };
             for g in &site.gifts {
                 let Gift::Item(t) = g else { continue };
-                for a in content.teaches(*t).0 {
+                for a in content.things[*t].item.iter().flat_map(|i| &i.grants) {
                     let had = can.entry(*a).or_insert(at);
                     *had = at.min(*had);
                 }

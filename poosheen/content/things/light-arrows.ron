@@ -1,1 +1,1 @@
-(name: "Light arrows", about: "The dark makes way before they get there.", item: (with: "hunters-bow", uses: Magic(2), strength: 8))
+(name: "Light arrows", about: "The dark makes way before they get there.", tags: ["ware", "treasure", "magic"], item: (uses: Magic(2), strength: 8))

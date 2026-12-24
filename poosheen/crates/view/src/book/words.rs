@@ -68,6 +68,7 @@ const FIELDS: &[(&str, &str, How)] = &[
     ),
     ("arms.does", "Does", How::Plain),
     ("arms.uses", "Costs", How::Plain),
+    ("arms.with", "Works with", How::Plain),
     ("traits.does", "Weapons with it", How::Plain),
     ("gate.needs", "Needs", How::Plain),
     ("gate.stays", "Stays open", How::Plain),

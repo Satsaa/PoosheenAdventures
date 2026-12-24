@@ -174,6 +174,10 @@ pub fn of_item(i: &Item, content: &Content) -> Vec<(&'static str, Vec<(String, S
         };
         all.iter().map(one).collect::<Vec<_>>()
     };
+    let sort = |a: Ref<content::Arm>| {
+        let name = content.arms.name(a);
+        (format!("any {name}"), format!("arms/{name}"))
+    };
     let costs = match i.uses {
         Uses::Kept if i.strength.is_some() => word("nothing".into()),
         Uses::Kept => Vec::new(),
@@ -194,7 +198,7 @@ pub fn of_item(i: &Item, content: &Content) -> Vec<(&'static str, Vec<(String, S
     let mut out = vec![
         ("Teaches", can(&i.grants)),
         ("Also does", can(&i.does)),
-        ("Works with", i.with.map(thing).into_iter().collect()),
+        ("Works with", i.with.map(sort).into_iter().collect()),
         (label, costs),
         ("Reach", number(i.reach, "tiles")),
         ("Speed", number(i.speed, "a second")),

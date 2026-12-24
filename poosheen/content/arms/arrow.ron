@@ -1,2 +1,2 @@
 // They fly as far as the bow lets them.
-(of: ["arrow", "arrows"], reach: 9, speed: 1, strength: 4, does: ["shoot"])
+(of: ["arrow", "arrows"], reach: 9, speed: 1, strength: 4, does: ["shoot"], with: "bow")

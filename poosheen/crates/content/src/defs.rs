@@ -1330,9 +1330,9 @@ pub struct Item {
     pub worn: Option<String>,
     #[serde(default)]
     pub uses: Uses,
-    /// Of no use without this: arrows without a bow. That one teaches something as well.
+    /// Of no use without one of this sort: arrows without a bow. So it teaches nothing.
     #[serde(default)]
-    pub with: Option<Ref<Thing>>,
+    pub with: Option<Ref<crate::Arm>>,
     /// How far it hits, in tiles. This and the next two come from its sort when not said, and are none for what is
     /// no weapon: see [`crate::Arm`].
     #[serde(default)]

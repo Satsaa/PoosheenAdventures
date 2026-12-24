@@ -570,18 +570,12 @@ fn begin(plan: &mut Plan) {
 }
 
 /// Things found for their own sake where these words hold. What `lives` somewhere is found nowhere else.
-/// What is of use only with something else is a treasure where that is found.
-fn treats(plan: &Plan, words: &[String]) -> Vec<(Ref<Thing>, f64)> {
+fn treats(content: &Content, words: &[String]) -> Vec<(Ref<Thing>, f64)> {
     let treat = |t: &Thing| {
-        let Some(item) = t.item.as_ref().filter(|i| i.grants.is_empty()) else {
-            return false;
-        };
-        item.with.map_or_else(
-            || t.tags.iter().any(|t| t.0 == "treasure"),
-            |w| plan.keys.iter().any(|k| k.1 == w),
-        )
+        t.tags.iter().any(|t| t.0 == "treasure")
+            && t.item.as_ref().is_some_and(|i| i.grants.is_empty())
     };
-    let all = plan.content.things.iter().filter(|(_, _, t)| treat(t));
+    let all = content.things.iter().filter(|(_, _, t)| treat(t));
     // What is found again and again is worth less.
     all.map(|(r, _, t)| {
         let lives = t.lives.iter().filter(|l| words.contains(&l.at.0));
@@ -607,6 +601,7 @@ fn secrets(plan: &mut Plan) {
     /// How many are shut until one has what opens them.
     const BARRED: f64 = 0.65;
     let mut rng = plan.rng.fork("secrets");
+    let content = plan.content;
     for z in 0..plan.zones.len() as u32 {
         if plan.stage[z as usize].is_none() || plan.size(z) < plan::LEDGE {
             continue;
@@ -622,7 +617,7 @@ fn secrets(plan: &mut Plan) {
         for i in 0..many.max(usize::from(bare)) {
             let secret = rng.chance(0.6) && !(bare && i == 0);
             let words = plan.words(z);
-            let treats = treats(plan, &words);
+            let treats = treats(content, &words);
             let role = if secret { "secret" } else { "reward" };
             let Some(place) = plan.place_for(role, &words, &mut rng) else {
                 continue;
@@ -731,7 +726,10 @@ fn prizes(plan: &Plan, staged: &[scenes::Staged], deep: &mut Deep) {
     for s in staged {
         for p in &s.prizes {
             let f = &plan.fields[s.field];
-            let treats = treats(&plan, &f.words(plan.content, f.area.things[*p as usize].at));
+            let treats = treats(
+                plan.content,
+                &f.words(plan.content, f.area.things[*p as usize].at),
+            );
             if let Some(i) = rng.weighted(treats.iter().map(|t| t.1)) {
                 deep.treasures.push(Treasure {
                     area: s.field as u32,
