@@ -26,6 +26,8 @@ pub struct Around<'a> {
 pub const TIES: u8 = 16;
 /// Set on an end where the band does not go on along another edge.
 pub const STOPS: u8 = 32;
+/// Set beside [`STOPS`] where both grounds go on around the corner, but another sort of band lies between them there.
+pub const TURNS: u8 = 64;
 /// The angle alone.
 pub const ANGLE: u8 = 15;
 
@@ -234,14 +236,16 @@ impl<'a> Around<'a> {
                 v.onward(next).opposite()
             };
             let run_angle = (run * 16 / n) as u8;
-            if self
-                .style(there, here, onward.opposite())
-                .is_some_and(|s| s.goes_on_as(style))
-            {
+            let looks = self.style(there, here, onward.opposite());
+            if looks.is_some_and(|s| s.goes_on_as(style)) {
                 return (run_angle / 2) | if clockwise { TIES } else { 0 };
             }
             if self.kin(upper, here) != self.kin(upper, there) {
-                return open(at, run_angle.min(4));
+                // The same sort of ground goes on, but its next edge is not seen as this one is.
+                let sort = |s: Style| core::mem::discriminant(&s);
+                let same = self.kin(there, here) == self.kin(upper, here);
+                let turns = same && looks.map(sort) != Some(sort(style));
+                return open(at, run_angle.min(4)) | if turns { TURNS } else { 0 };
             }
             at = next;
         }

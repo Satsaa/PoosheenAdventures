@@ -3,17 +3,19 @@
 
 use super::rock::Afoot;
 use super::surface::seed;
+use super::wall::SLAB;
 use super::{FLAT, FLOW_FRAMES, Stock, line, offset, texel};
-use crate::around::{ANGLE, STOPS, TIES};
+use crate::around::{ANGLE, STOPS, TIES, TURNS};
 use crate::key::{Band, GROUND_PERIOD, PLAIN, ROCK_PERIOD, Style};
 use crate::noise::{hash, noise, unit};
 use crate::north::LOST;
 use crate::paint::{Ink, MIDDLE, Spot};
 use crate::scraps;
+use art::sheet::Cover;
 use art::{Bitmap, Texel};
 use content::Edging;
 use core::f32::consts::{PI, TAU};
-use core_::{Point, Tri};
+use core_::{Dir8, Point, Tri};
 
 /// The end of a strip that goes on straight, in sixteenths of a turn.
 const STRAIGHT: u8 = 4;
@@ -29,6 +31,23 @@ pub const fn frames(style: Style) -> u8 {
         | Style::Climb { .. } => 1,
         _ => FLOW_FRAMES,
     }
+}
+
+/// Pixels right on a slanting edge are as near to it as numbers get, and lie on the land.
+const HAIR: f32 = 1e-3;
+
+/// Row and column beside a pixel.
+const BESIDE: [[f32; 2]; 4] = [[0.0, -1.0], [0.0, 1.0], [1.0, 0.0], [-1.0, 0.0]];
+
+/// What is seen of land that stands out of a liquid, somewhere beyond its edge.
+#[derive(Clone, Copy)]
+struct Bank {
+    /// Pixels to it, 0 or less on it.
+    off: f32,
+    /// Pixels down from the top of the land, 0 on top.
+    below: i32,
+    /// Whether it is that of the edge itself, not of the one that it turns into.
+    own: bool,
 }
 
 /// An edge in pixels of its tile, with the lower ground on its right.
@@ -72,6 +91,8 @@ struct At {
     y: i32,
     t: f32,
     s: f32,
+    /// The same as `s`, but straight on past the ends of the edge.
+    off: f32,
     /// Along the edge, in pixels of the map: goes on from edge to edge and wraps with the tiles.
     u: f32,
     /// The place in tiles, for noise that goes on around corners too.
@@ -133,6 +154,7 @@ impl Stock {
                     continue;
                 }
                 let (wx, wy) = (ox as f32 + fx, (oy + y) as f32 + 0.5);
+                let off = s;
                 // Around the end of an edge it bends as an arc does, so nothing it draws comes to a point.
                 let past = (-t - more[0]).max(t - edge.long - more[1]).max(0.0);
                 let s = if past > 0.0 {
@@ -149,6 +171,7 @@ impl Stock {
                     y: oy + y,
                     t,
                     s,
+                    off,
                     u,
                     at: [wx / p, wy / p],
                     time,
@@ -165,7 +188,257 @@ impl Stock {
                 }
             }
         }
+        if let Style::Border(material) | Style::Crest { over: material, .. } = b.style {
+            let ends = [
+                (b.ends.0, line.from, edge.way.map(|v| -v)),
+                (
+                    b.ends.1,
+                    core::array::from_fn(|i| line.from[i] + line.way[i] * line.long),
+                    edge.way,
+                ),
+            ];
+            for (_, from, way) in ends.into_iter().filter(|e| e.0 & TURNS != 0) {
+                if matches!(b.style, Style::Border(_)) {
+                    self.close(&mut out, material, from, way, -edge.way[1], (ox, oy));
+                } else {
+                    self.cut(&mut out, material, from, way, (ox, oy));
+                }
+            }
+        }
         out
+    }
+
+    /// Ends a border where the ground turns toward the viewer: there one sees from the front how thick it is, as below the
+    /// ground beside it, and its outline goes on around that. It goes `way` to its end at `from`; `side` is less than 0 if
+    /// it lies west of the ground, and more if east.
+    fn close(
+        &self,
+        out: &mut Bitmap,
+        material: u16,
+        from: [f32; 2],
+        way: [f32; 2],
+        side: f32,
+        (ox, oy): (i32, i32),
+    ) {
+        let (w, h) = (i32::from(out.w), i32::from(out.h));
+        // Its dark outside is no stone.
+        let stone = |t: &Texel| t.cover == Cover::Full && t.tone != 0;
+        let border: Vec<bool> = out.texels.iter().map(stone).collect();
+        let on = |x: i32, y: i32| {
+            (0..w).contains(&x) && (0..h).contains(&y) && border[(y * w + x) as usize]
+        };
+        let deep = (self.px as f32 * SLAB).round() as i32 + 3;
+        let mut faces = Vec::new();
+        let mut bare = Vec::new();
+        for (x, y) in (0..w * h).map(|i| (i % w, i / w)) {
+            let (px, py) = (x - out.pivot.x, y - out.pivot.y);
+            let (dx, dy) = (px as f32 + 0.5 - from[0], py as f32 + 0.5 - from[1]);
+            let past = dx * way[0] + dy * way[1] > 0.0;
+            // Below the ground itself hangs its own side.
+            let free = dy < 0.0 || dx * side > 0.0;
+            if !past || !free || on(x, y) {
+                continue;
+            }
+            let below = (1..=deep).find(|k| on(x, y - k));
+            let face = below
+                .and_then(|k| self.slab(material, [ox + px, oy + py], k as f32 - 0.5, Dir8::S));
+            match face {
+                Some(t) => faces.push((x, y, t)),
+                None => bare.push((x, y)),
+            }
+        }
+        for (x, y, t) in faces {
+            out.texels[(y * w + x) as usize] = t;
+        }
+        let edge = line(self.wall_ramp(material), &FLAT);
+        let full = |out: &Bitmap, x: i32, y: i32| {
+            (0..w).contains(&x) && out.texels[(y * w + x) as usize].cover == Cover::Full
+        };
+        for (x, y) in bare {
+            if [-2, -1, 1, 2].into_iter().any(|by| full(out, x + by, y)) {
+                out.texels[(y * w + x) as usize] = edge;
+            }
+        }
+    }
+
+    /// Draws the outline where ground that hangs over a drop ends beside a border, below the end of that, see
+    /// [`Self::close`].
+    fn cut(
+        &self,
+        out: &mut Bitmap,
+        material: u16,
+        from: [f32; 2],
+        way: [f32; 2],
+        (ox, oy): (i32, i32),
+    ) {
+        let (w, h) = (i32::from(out.w), i32::from(out.h));
+        let hangs: Vec<bool> = out.texels.iter().map(|t| t.cover == Cover::Full).collect();
+        let on = |x: i32, y: i32| (0..w).contains(&x) && hangs[(y * w + x) as usize];
+        let edge = line(self.wall_ramp(material), &FLAT);
+        for (x, y) in (0..w * h).map(|i| (i % w, i / w)) {
+            let (px, py) = (x - out.pivot.x, y - out.pivot.y);
+            let (dx, dy) = (px as f32 + 0.5 - from[0], py as f32 + 0.5 - from[1]);
+            let past = dx * way[0] + dy * way[1] > 0.0;
+            if past
+                && dy > 0.0
+                && !on(x, y)
+                && (on(x - 1, y) || on(x + 1, y))
+                && self
+                    .slab(material, [ox + px, oy + py], dy, Dir8::S)
+                    .is_none()
+            {
+                out.texels[(y * w + x) as usize] = edge;
+            }
+        }
+    }
+
+    /// How far a ground is over its edge right where edges meet, `t` from there.
+    fn rest(&self, material: u16, end: u8, t: f32) -> f32 {
+        let p = self.px as f32;
+        let ragged = self.material(material).ragged.min(0.3) * p;
+        if ragged <= 0.0 {
+            return 0.0;
+        }
+        // Into a corner it grows round, and a sharp one it fills.
+        let bend = match end & ANGLE {
+            1 => 0.9 * p,
+            2 => 0.5 * p,
+            _ => return 0.35 * ragged,
+        };
+        (0.35 * ragged).max((bend - t).max(0.0).powi(2) / bend)
+    }
+
+    /// Pixels a bank is high.
+    fn bank(&self, land: u16) -> i32 {
+        (self.material(land).bank * self.px as f32).round() as i32
+    }
+
+    /// What of the land there is at some pixels from the place `at`. All of it is as high as its bank, so what one sees of
+    /// it below its edge is that edge again so far down the picture, whichever way it goes and wherever it turns.
+    fn banked(&self, land: u16, b: &Band, edge: &Line, at: &At, [dx, dy]: [f32; 2]) -> Bank {
+        let t = at.t + dx * edge.way[0] + dy * edge.way[1];
+        let s = at.off + dy * edge.way[0] - dx * edge.way[1];
+        let d = self.growth(land, b, edge, t);
+        let mut best = Bank {
+            off: f32::MAX,
+            below: 0,
+            own: true,
+        };
+        for below in 0..=self.bank(land) {
+            let up = below as f32;
+            let (off, own) = self.beyond(
+                land,
+                b,
+                edge,
+                [t - up * edge.way[1], s - up * edge.way[0]],
+                d,
+            );
+            if off < best.off {
+                best = Bank { off, below, own };
+            }
+            if off <= 0.0 {
+                break;
+            }
+        }
+        best
+    }
+
+    /// Pixels to the top of the land that this edge bounds, and the one it turns into at its nearer end, and whether this
+    /// one is nearer. `d` is how far the land grows over this edge.
+    fn beyond(&self, land: u16, b: &Band, edge: &Line, [t, s]: [f32; 2], d: f32) -> (f32, bool) {
+        let more = [b.more.0, b.more.1].map(|q| f32::from(q) * LOST * self.px as f32);
+        let (from, to) = (t + more[0], edge.long + more[1] - t);
+        let (end, a) = if from < to {
+            (b.ends.0, from)
+        } else {
+            (b.ends.1, to)
+        };
+        let far = |a: f32, s: f32| {
+            let past = (-a).max(0.0);
+            (past * past + s * s).sqrt()
+        };
+        let own = far(a, s);
+        if end & STOPS != 0 {
+            return (if s <= HAIR && a >= 0.0 { -1.0 } else { own - d }, true);
+        }
+        // The lower ground lies between the two, and `end` is half of that angle.
+        let half = end & ANGLE;
+        let turn = f32::from(half) * PI / 4.0;
+        let (cos, sin) = (libm::cosf(turn), libm::sinf(turn));
+        let (a2, s2) = (a * cos + s * sin, a * sin - s * cos);
+        let lower = match half.cmp(&STRAIGHT) {
+            core::cmp::Ordering::Less => s > HAIR && s2 > HAIR,
+            core::cmp::Ordering::Equal => s > HAIR,
+            core::cmp::Ordering::Greater => s > HAIR || s2 > HAIR,
+        };
+        let other = far(a2, s2);
+        let first = own <= other;
+        let off = if !lower {
+            -1.0
+        } else if first {
+            own - d
+        } else {
+            other - self.rest(land, end, a2.max(0.0))
+        };
+        (off, first)
+    }
+
+    /// Land above a liquid: its growth, its side where it looks at us, a dark line around both, and foam.
+    fn shore(
+        &self,
+        [land, liquid]: [u16; 2],
+        b: &Band,
+        edge: &Line,
+        at: &At,
+        spot: Spot,
+    ) -> Option<Texel> {
+        let d = self.growth(land, b, edge, at.t);
+        let m = self.material(land);
+        if m.bank <= 0.0 {
+            return if at.s <= d {
+                self.grown(land, b, edge, at, spot)
+            } else {
+                self.foam_line(liquid, at.s - d, at)
+            };
+        }
+        let step = |step: f32| {
+            let ink = Ink {
+                ramp: self.wall_ramp(land),
+                step,
+                lean: [0.0; 2],
+                rise: 0.0,
+                glow: 0.0,
+            };
+            Some(texel(&ink, &FLAT, 0.0, m))
+        };
+        let look = |by: [f32; 2]| self.banked(land, b, edge, at, by);
+        let here = look([0.0; 2]);
+        if here.off > 0.0 {
+            if here.off < 1.5 && BESIDE.into_iter().any(|by| look(by).off <= 0.0) {
+                return step(0.0);
+            }
+            return self.foam_line(liquid, here.off, at);
+        }
+        if here.below == 0 {
+            return self.grown_to(d.max(at.s), land, at, spot);
+        }
+        // Other land may stand before it.
+        let before = |by: [f32; 2]| {
+            let there = look(by);
+            there.off <= 0.0 && there.below == 0 && there.own != here.own
+        };
+        if BESIDE[1..].iter().any(|by| before(*by)) {
+            return step(0.0);
+        }
+        let share = here.below as f32 / self.bank(land) as f32;
+        step(
+            MIDDLE
+                - if here.below > 1 && share <= 0.6 {
+                    1.0
+                } else {
+                    2.0
+                },
+        )
     }
 
     /// How far a ground grows over its edge here. The same at every end, so that edges meet.
@@ -180,25 +453,23 @@ impl Stock {
             b.tri as i32 * 4 + i32::from(b.edge),
             seed(material),
         );
-        let rest = 0.35 * ragged;
         let t = t.clamp(0.0, edge.long);
-        // Level where edges meet, so that no peak marks the tiles' corners.
-        let near = (t.min(edge.long - t) / (0.3 * p)).min(1.0);
+        // Level where edges meet, so that no peak marks the tiles' corners, nor the end of a bank. Around a corner one bank
+        // stands before the other, and that is so a little farther.
+        let level = |end: u8| match b.style {
+            Style::Shore { .. } if end & ANGLE == STRAIGHT => self.bank(material) as f32,
+            Style::Shore { .. } => self.bank(material) as f32 + 0.25 * p,
+            _ => 0.0,
+        };
+        let free = (t - level(b.ends.0)).min(edge.long - t - level(b.ends.1));
+        let near = (free.max(0.0) / (0.3 * p)).min(1.0);
         let near = near * near * (3.0 - 2.0 * near);
         let broad = noise(t / p + 0.37, 0.5, 0.31, [16.0, 1.0], id) - 0.35;
         let fine = noise(t / p, 0.5, 2.2 / p, [16.0, 1.0], id ^ 9) - 0.5;
-        let own = (rest + near * ragged * (broad * 1.1 + fine * 0.35)).max(0.0);
-        // Into a corner it grows round, and a sharp one it fills.
-        let round = |end: u8, t: f32| {
-            let bend = match end & ANGLE {
-                1 => 0.9 * p,
-                2 => 0.5 * p,
-                _ => return 0.0,
-            };
-            (bend - t).max(0.0).powi(2) / bend
-        };
-        own.max(round(b.ends.0, t))
-            .max(round(b.ends.1, edge.long - t))
+        (0.35 * ragged + near * ragged * (broad * 1.1 + fine * 0.35))
+            .max(0.0)
+            .max(self.rest(material, b.ends.0, t))
+            .max(self.rest(material, b.ends.1, edge.long - t))
     }
 
     fn band_texel(&self, b: &Band, edge: &Line, at: &At, afoot: Option<&Afoot>) -> Option<Texel> {
@@ -300,31 +571,7 @@ impl Stock {
                 let ink = self.liquid_ink(liquid, &spot());
                 Some(texel(&ink, &FLAT, 0.0, self.material(liquid)))
             }
-            Style::Shore { land, liquid } => {
-                let d = self.growth(land, b, edge, at.t);
-                if at.s <= d {
-                    return self.grown(land, b, edge, at, spot());
-                }
-                let s = at.s - d;
-                let m = self.material(land);
-                // The bank shows its side only where it looks at us.
-                let bank = (m.bank * p * at.south.max(0.0)).round();
-                let ramp = self.wall_ramp(land);
-                if s <= bank {
-                    let step = if s <= 1.0 {
-                        MIDDLE - 2.0
-                    } else if s <= bank * 0.6 {
-                        MIDDLE - 1.0
-                    } else {
-                        MIDDLE - 2.0
-                    };
-                    return flat(ramp, step, land);
-                }
-                if m.bank > 0.0 && s <= bank + 1.0 {
-                    return flat(ramp, 0.0, land);
-                }
-                self.foam_line(liquid, s - bank, at)
-            }
+            Style::Shore { land, liquid } => self.shore([land, liquid], b, edge, at, spot()),
             Style::Foot { rock, deep, on } => {
                 let foot = self.foot(rock, deep, edge, at, afoot?, keeps);
                 foot.or_else(|| self.beside_rock(on, rock, at, loose(at.t), &spot()))

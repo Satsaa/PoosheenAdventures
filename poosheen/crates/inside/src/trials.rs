@@ -7,7 +7,7 @@ use crate::lord::strength;
 use crate::make::{Chamber, NOBODY, Work, nook, state_thing};
 use crate::{Riddle, Slot, Treasure};
 use content::{Built, Effect, Holds, Ref, Role, Seat, Thing, Trigger, Uses};
-use core_::{Area, AreaKind, Cell, Dir8, Form, Point, Rng, Tile};
+use core_::{Area, AreaKind, Cell, Dir8, Form, Point, Rng, Tile, Tri};
 use graph::grammar::NodeId;
 use graph::plan::{Bar, Gift};
 use graph::puzzle::machine::Machine;
@@ -550,27 +550,62 @@ fn raise(w: &mut Work, k: usize, at: Point, near: impl Fn(Dir8) -> Ground, to: G
     *t = Tile::rising(up.unwrap_or(Dir8::N), wall);
 }
 
-/// Bits of floor in cut corners take the ground of the gap beside them.
+/// Whether a wall is in a part of it.
+fn walled(t: &Tile) -> bool {
+    t.cells.iter().any(|c| matches!(c.form, Form::Wall { .. }))
+}
+
+/// Bits of floor that slanting walls cut off belong to no room, so nothing is laid on them. They go on with what lies
+/// beside them within: the gap, where there is nothing else, or else its floor.
 pub fn slivers(w: &mut Work, n: NodeId) {
     let c = &w.rooms[&n];
     let plane = &mut w.planes[c.plane];
     for y in c.at.y - 1..=c.at.y + c.size.1 {
         for x in c.at.x - 1..=c.at.x + c.size.0 {
             let p = Point::new(x, y);
-            let whole = plane.area.tile(p).and_then(Tile::whole).is_some();
-            if whole || plane.owner(p) != NOBODY || plane.is_kept(p) {
+            let Some(tile) = plane.area.tile(p).filter(|t| t.whole().is_none()) else {
+                continue;
+            };
+            if plane.owner(p) != NOBODY {
                 continue;
             }
-            let beside = Dir8::CARDINAL
+            let bits = Tri::ALL
                 .into_iter()
-                .map(|d| p.step(d))
-                .filter(|q| c.has(*q))
-                .filter_map(|q| plane.area.tile(q).and_then(Tile::whole))
-                .collect::<Vec<_>>();
-            if let Some(gap) = beside.iter().find(|c| c.form != Form::Floor).copied()
-                && beside.iter().all(|c| c.form != Form::Floor)
-            {
-                plane.pour(p, 15, gap);
+                .filter(|t| tile.cells[*t as usize].form == Form::Floor);
+            // What each of them touches of the room.
+            let beside: Vec<Cell> = bits
+                .filter(|t| c.has(p.step(t.side())))
+                .filter_map(|t| {
+                    let [.., (q, u)] = t.neighbours(p);
+                    Some(plane.area.tile(q)?.cells[u as usize])
+                })
+                .filter(|c| matches!(c.form, Form::Floor | Form::Void | Form::Liquid { .. }))
+                .collect();
+            let floors: Vec<Cell> = beside
+                .iter()
+                .copied()
+                .filter(|c| c.form == Form::Floor)
+                .collect();
+            let Some(gap) = beside.first().copied() else {
+                continue;
+            };
+            if floors.is_empty() {
+                if !plane.is_kept(p) {
+                    plane.pour(p, 15, gap);
+                }
+                continue;
+            }
+            // On open floor what is laid may well end at a slant.
+            let Some(t) = plane.area.tile_mut(p).filter(|t| walled(t)) else {
+                continue;
+            };
+            for own in t.cells.iter_mut().filter(|c| c.form == Form::Floor) {
+                let level: Vec<&Cell> = floors.iter().filter(|f| f.level == own.level).collect();
+                if let Some(f) = level.first()
+                    && level.iter().all(|f| f.material != own.material)
+                {
+                    own.material = f.material;
+                }
             }
         }
     }
