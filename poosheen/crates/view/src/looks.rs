@@ -536,6 +536,12 @@ impl Art for Looks {
             .flatten()
     }
 
+    fn filled(&self, strip: StripId, item: Ref<content::Thing>) -> Option<StripId> {
+        (strip.0 < Things::IDS)
+            .then(|| self.things.filled(strip, item))
+            .flatten()
+    }
+
     fn lasts(&self, strip: StripId) -> Option<(u16, f32)> {
         (strip.0 < Things::IDS)
             .then(|| self.things.lasts(strip))

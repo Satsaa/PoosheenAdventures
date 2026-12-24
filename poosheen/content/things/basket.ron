@@ -1,0 +1,14 @@
+(
+    name: "Basket",
+    about: "Carried as far as this, and then put down for just a moment.",
+    tags: ["container", "basket"],
+    models: [("basket", 1)],
+    solid: true,
+    holds: (
+        takes: [("food", 4), ("fruit", 4), ("harvest", 4), ("sweet", 4), ("savoury", 3), ("toy", 3), ("cloth", 3), ("clothing", 2), ("apparel", 2), ("healing", 3), ("keepsake", 1.5), ("moon-plant", 3)],
+        worth: (Plain, Plain),
+        top: 0.3,
+        at: [("dungeon", 0.1), ("home", 2), ("warm", 1.5), ("settled", 1.5)],
+        usual: (any: ["fruit", "harvest", "sweet"], chance: 0.9, many: (1, 3)),
+    ),
+)

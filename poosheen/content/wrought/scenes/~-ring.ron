@@ -6,11 +6,11 @@
     at: [("~-land", $ring), ("ledge", 0.5), ("trees", 1.6), ("dry", 0.3)],
     only: ["~-land"],
     grown: [
-        (1, [Patch(wide: (2.6, 3.8), deep: (2.4, 3.2)), Ring(of: 'm', far: (2.4, 3.6), every: (1, 1.4), flat: 0.85, gaps: 0.15), Strew(of: 'o', many: (1, 1), far: (0, 1.5))]),
+        (1, [Patch(wide: (2.6, 3.8), deep: (2.4, 3.2)), Ring(of: 'm', far: (2.4, 3.6), every: (1, 1.4), flat: 0.85, gaps: 0.15), At(of: 'o', at: (0, 0))]),
         (0.7, [Patch(wide: (4, 4.8), deep: (3, 3.6), ragged: 0.1), Ring(of: 'm', far: (3.6, 4.4), every: (1, 1.4), flat: 0.8, gaps: 0.2), Ring(of: 'm', far: (1.6, 2), every: (1, 1.4), flat: 0.85, gaps: 0.3), At(of: 'o', at: (0, 0))]),
     ],
     key: {
         'm': Any([("~-cap", 1)], 0.9),
-        'o': Prize([("pot", 1)]),
+        'o': Prize([("offering-stone", 2), ("stump-stand", 2), ("item-pedestal", 1)]),
     },
 )

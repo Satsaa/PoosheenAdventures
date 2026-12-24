@@ -18,17 +18,33 @@
         (ramp: "rust"),
     ],
     dyes: [(0, ["wood", "timber", "wood-dark"])],
+    bones: [
+        (name: "lid", when: "1 - open", at: (0, 0, "tall")),
+        // Where what is in it can be seen.
+        (name: "inside", when: "open", at: (0, 0, "tall - 0.13")),
+    ],
     parts: [
         (skin: 0, shape: Egg(("fat", "fat", "tall * 0.92")), at: (0, 0, "tall * 0.5")),
         (skin: 2, shape: Box((0.6, 0.6, 0.3), 0), at: (0, 0, "tall + 0.3"), join: Cut),
         (skin: 0, shape: Box((0.6, 0.6, 0.3), 0), at: (0, 0, -0.3), join: Cut),
-        (skin: 3, when: "open", shape: Drum(r: "fat * 0.74", half: 0.14, round: 0), at: (0, 0, "tall"), join: Cut),
+        (skin: 3, shape: Drum(r: "fat * 0.74", half: 0.14, round: 0), at: (0, 0, "tall"), join: Cut),
         (skin: 4, when: "open * wet", shape: Drum(r: "fat * 0.72", half: 0.01, round: 0), at: (0, 0, "tall - 0.07")),
         (skin: "if(rust, 5, 1)", shape: Ring(r: "fat * 0.87", tube: 0.034), at: (0, 0, "tall * 0.94")),
         (skin: "if(rust, 5, 1)", shape: Drum(r: "fat * 1.01", half: 0.036, round: 0.01), at: (0, 0, "tall * 0.34")),
         (skin: "if(rust, 5, 1)", when: "tall > 0.68", shape: Drum(r: "fat * 1.01", half: 0.03, round: 0.01), at: (0, 0, "tall * 0.68")),
+        (bone: "lid", skin: 2, when: "1 - open", shape: Drum(r: "fat * 0.78", half: 0.03, round: 0.01), at: (0, 0, -0.03)),
         // The bung, or a tap.
         (skin: 2, when: "1 - open", shape: Drum(r: 0.05, half: 0.03, round: 0.01), at: ("side * fat * 0.4", "fat * 0.9", "tall * 0.5"), turn: (90, 0, 0)),
     ],
+    // The lid is lifted off and leans on the rim behind.
+    clips: {
+        "open": (seconds: 0.7, frames: 8, once: true, tracks: [
+            // It rocks as a hand goes in, with a lid or without.
+            (bone: "root", of: Turn, keys: [(0, (0, 0, 0)), (0.2, (0, 2, 0)), (0.45, (0, -1, 0)), (0.7, (0, 1, 0)), (0.9, (0, 0, 0))]),
+            (bone: "lid", of: Move, keys: [(0, (0, 0, 0)), (0.35, (0, 0, 0.16)), (0.8, (0, -0.34, 0.12)), (1, (0, -0.36, 0.08))]),
+            (bone: "lid", of: Turn, keys: [(0, (0, 0, 0)), (0.35, (6, 0, 0)), (0.85, (70, 0, 0)), (1, (62, 0, 0))]),
+        ]),
+    },
+    states: {"set": (enters: Some("open"))},
     views: 1,
 )

@@ -10,7 +10,7 @@
     ],
     key: {
         't': Any([("snow-pine", 3), ("pine", 2)]),
-        'c': Prize([("chest", 1)]),
+        'c': Prize([("item-pedestal", 3), ("offering-stone", 1), ("chest", 1)]),
         's': Any([("standing-stone", 2), ("campfire", 1), ("frozen-guest", 0.8)]),
         'p': Any([("footprints", 1)]),
     },

@@ -16,7 +16,7 @@ use crate::shade::{self, Caster, Casting, Footing, Memory, Shades, Spot};
 use crate::snow::Stander;
 use art::Palette;
 use content::mood::{Mood, Origin};
-use content::{Content, Ref, Role, Snowy};
+use content::{Content, Kind, Ref, Role, Snowy, Thing};
 use core_::{Area, Cell, Dir8, Form, Placed, Point, Rng, Tile, Tri, World};
 use pact::stage::{Act, Actor, Time};
 use std::collections::{BTreeSet, HashMap};
@@ -25,7 +25,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 mod alive;
 mod doors;
+mod held;
 use alive::Alive;
+use held::Held;
 
 /// How a thing looks and shines.
 #[derive(Clone, Copy, Debug)]
@@ -159,6 +161,10 @@ pub trait Art: Send + Sync {
     fn states(&self, _strip: StripId, _state: &str) -> Option<Acts> {
         None
     }
+    /// The same picture with an item peeping out of whatever it is of, if one can see into that.
+    fn filled(&self, _strip: StripId, _item: Ref<Thing>) -> Option<StripId> {
+        None
+    }
     /// The light a thing sends out, on a tile it crosses in some ways, a bit each by [`Dir8`].
     fn beam(&self, _lamp: &Placed, _ways: u8) -> Option<StripId> {
         None
@@ -233,6 +239,10 @@ struct Standing {
     left: bool,
     /// What it sheds now lights up what is around: see [`Scene::flash`].
     flashes: bool,
+    /// What is in it or on it, if it is for that.
+    held: Option<Arc<Held>>,
+    /// When it was last opened or shut.
+    turned: f64,
 }
 
 /// A thing on its way from one state to another.
@@ -491,6 +501,13 @@ impl Scene {
         let mut things = Vec::new();
         let mut farthest = 0;
         let mut roaming = Vec::new();
+        let mut inside: HashMap<usize, Vec<Ref<Thing>>> = HashMap::new();
+        for s in guide.spots.iter().filter(|s| s.at.0 as usize == index) {
+            if let Some(i) = s.thing.filter(|_| s.folder == <Thing as Kind>::FOLDER) {
+                let own = inside.entry(i as usize).or_default();
+                own.push(Ref::new(s.entry));
+            }
+        }
         for (i, t, body) in bodies(area, &*studio.art, guide.parts(index)) {
             let at = Point::new(t.at.x * px + body.at.x, t.at.y * px + body.at.y - body.up);
             let chunk = (at.y.div_euclid(px * CHUNK) * across + at.x.div_euclid(px * CHUNK))
@@ -504,6 +521,8 @@ impl Scene {
             if roams {
                 roaming.push(things.len() as u32);
             }
+            let items = inside.get(&i).map_or(&[][..], |v| v);
+            let held = Held::of(&*studio.art, &content, &t, body.strip, items);
             things.push(Standing {
                 who: Who::Thing(i),
                 thing: t.thing,
@@ -521,6 +540,8 @@ impl Scene {
                 dusk: evening(&world, &content, t.thing, t.seed),
                 left: false,
                 flashes: false,
+                held: held.map(Arc::new),
+                turned: f64::MIN,
             });
         }
         let rig = rig.unwrap_or_else(|| {
@@ -529,7 +550,8 @@ impl Scene {
                 .filter(|t| t.thing < content.things.len() as u16)
                 .filter(|t| {
                     let shows = |state| studio.art.states(t.idle, state).is_some();
-                    shows("set") || shows("unset")
+                    let opens = |h: &Arc<Held>| !h.shown && !h.items.is_empty();
+                    shows("set") || shows("unset") || t.held.as_ref().is_some_and(opens)
                 })
                 .filter_map(|t| match t.who {
                     Who::Thing(i) => Some(i as u32),
@@ -1104,11 +1126,20 @@ impl Scene {
             Point::new(p.x - 8 * px, p.y - 4 * px),
             Point::new(p.x + 8 * px, p.y + 14 * px),
         );
+        // An item is as good as what holds it.
+        let covers = |strip: StripId, at: Point| {
+            let known = self.studio.masks.lock();
+            let known = known.unwrap_or_else(PoisonError::into_inner);
+            known
+                .get(&strip)
+                .is_some_and(|m| m.covers(at, seconds, None))
+        };
         self.near(a, b)
             .filter(|t| {
                 let at = Point::new(p.x - t.at.x, p.y - t.at.y);
                 self.mask(t)
                     .is_some_and(|m| m.covers(at, seconds + f64::from(t.ahead), t.hold))
+                    || t.held.is_some() && t.holds_up(px, seconds, covers, p)
             })
             .max_by_key(|t| {
                 (
@@ -1225,6 +1256,10 @@ impl Scene {
             }) => (e.strip, Some(e.frames.saturating_sub(1))),
             _ => (idle, None),
         };
+        // As long as it is not opened, something of what is in it may show.
+        if !set && let Some(hint) = t.held.as_ref().and_then(|h| h.hint) {
+            t.body.strip = hint;
+        }
     }
 
     fn follow(&mut self, now: f64) {
@@ -1236,6 +1271,7 @@ impl Scene {
             for k in self.all_of(thing as usize) {
                 // What burns up lights what is around while it does.
                 (self.things[k].set, self.things[k].flashes) = (set, true);
+                self.things[k].turned = now;
                 let idle = self.things[k].idle;
                 let acts = |s: Option<&str>| s.and_then(|s| self.studio.art.states(idle, s));
                 let (old, new) = (
@@ -1405,6 +1441,13 @@ impl Scene {
                 let far = ((l.reach * 1.5 + l.height) * px as f32) as i32 + 1;
                 self.farthest = self.farthest.max(far);
             }
+            let held = Held::of(
+                &*self.studio.art,
+                &self.content,
+                &actor.placed,
+                body.strip,
+                &actor.holds.iter().map(|t| Ref::new(*t)).collect::<Vec<_>>(),
+            );
             let own = Rng::new(actor.placed.seed);
             let mut now = Standing {
                 who: Who::Actor(actor.id),
@@ -1428,6 +1471,8 @@ impl Scene {
                 ),
                 left: false,
                 flashes: false,
+                held: held.map(Arc::new),
+                turned: f64::MIN,
             };
             self.set_foot(&mut now, foot, actor.placed.level);
             let actor = actor.clone();
@@ -1613,6 +1658,7 @@ impl Scene {
                 actor: Actor {
                     id: plays(i),
                     placed: t.clone(),
+                    holds: Vec::new(),
                     asleep: false,
                     clip: None,
                     walk: None,
@@ -2013,6 +2059,7 @@ mod tests {
                 seed: 5,
                 role: None,
             },
+            holds: Vec::new(),
             asleep: false,
             clip: None,
             walk: None,

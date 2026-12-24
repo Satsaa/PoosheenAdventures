@@ -377,6 +377,38 @@ impl Things {
         })?
     }
 
+    /// The same picture with an item peeping out of it. None if one cannot see into it.
+    pub fn filled(&self, id: StripId, item: Ref<Thing>) -> Option<StripId> {
+        const INSIDE: &str = "inside";
+        if !self.with(id, |m| m.bones.iter().any(|b| b.name == INSIDE))? {
+            return None;
+        }
+        let model = (id.0 / (CLIPS * VIEWS)) as usize;
+        let mut outfit = match model.checked_sub(self.content.models.len()) {
+            None => Outfit {
+                model: Ref::new(model as u16),
+                member: 0,
+                home: None,
+                beside: Vec::new(),
+                wears: Vec::new(),
+                shows: Vec::new(),
+                signs: Vec::new(),
+                set: None,
+                flipped: false,
+            },
+            Some(i) => {
+                let made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
+                match made.looks.get(i)? {
+                    Look::Dressed(o) => o.clone(),
+                    _ => return None,
+                }
+            }
+        };
+        let of = self.content.things[item].models.first()?.0;
+        outfit.shows.push((INSIDE.into(), of, 70, true));
+        Some(self.dressed(&outfit, "idle", view_of(id)))
+    }
+
     /// Light on a tile, from what a thing sends out.
     pub fn beam(&self, thing: u16, ways: u8) -> Option<StripId> {
         let model = self.known(thing)?.beam?;
