@@ -12,7 +12,7 @@ use crate::guide::{Guide, Part, Parts};
 use crate::kiln::{Kiln, Store};
 use crate::orders::Orders;
 use crate::rig::Rig;
-use crate::shade::{self, Caster, Footing, Memory, Shades, Spot};
+use crate::shade::{self, Caster, Casting, Footing, Memory, Shades, Spot};
 use crate::snow::Stander;
 use art::Palette;
 use content::mood::{Mood, Origin};
@@ -300,7 +300,7 @@ fn evening(world: &World, content: &Content, thing: u16, seed: u64) -> Option<u8
     own.then(|| dusk(seed))
 }
 
-fn next_id() -> u64 {
+pub(crate) fn next_id() -> u64 {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
@@ -723,6 +723,8 @@ impl Scene {
             sort: 1,
             ..Sprite::new(*strip, *at, *z)
         }));
+        let things = &self.content.things;
+        let known = |k: u16| (usize::from(k) < things.len()).then(|| &things[Ref::new(k)]);
         out.extend(self.near(a, b).map(|t| Sprite {
             strip: t.body.strip,
             at: t.at,
@@ -735,6 +737,7 @@ impl Scene {
             before: (t.idle != t.body.strip).then_some(t.idle),
             out: self.is_out(t),
             snow: t.body.snow,
+            alive: t.roams || known(t.thing).is_some_and(|k| k.actor.is_some()),
         }));
     }
 
@@ -923,6 +926,11 @@ impl Scene {
         })
     }
 
+    /// Pixels the farthest lamp reaches, or more.
+    pub(crate) const fn farthest(&self) -> i32 {
+        self.farthest
+    }
+
     /// Those that reach at least so many tiles when they burn steadily.
     pub fn lamps(&self, from: Point, to: Point, seconds: f64, least: f32, out: &mut Vec<Lamp>) {
         let px = self.studio.art.px() as f32;
@@ -984,11 +992,12 @@ impl Scene {
         from: Point,
         to: Point,
         seconds: f64,
+        how: Casting,
         lamps: &mut [Lamp],
         out: &mut Shades,
     ) {
+        let mut memory = std::mem::take(&mut self.memory);
         let px = self.studio.art.px();
-        out.clear(px);
         let middle = Point::new((from.x + to.x) / 2, (from.y + to.y) / 2);
         let off = |l: &Lamp| (l.at.x - middle.x).pow(2) + (l.at.y - middle.y).pow(2);
         if lamps.len() > shade::MOST {
@@ -1004,45 +1013,62 @@ impl Scene {
             let all = all.chain(self.alive.others.values());
             all.filter(|t| !t.gone)
         };
-        let carried: Vec<Point> = roaming()
-            .filter_map(|t| {
-                let own = t.body.light.filter(|_| !self.is_out(t));
-                let own = own.map(|_| t.body.light_at);
-                let own = own.map(|l| Point::new(t.at.x + l.x, t.at.y + l.y));
-                own.or_else(|| self.flash(t, seconds).map(|l| l.at))
-            })
-            .collect();
-        let casts = |t: &Standing, l: &Lamp, r: i32| {
+        let find_carried = || -> Vec<Point> {
+            roaming()
+                .filter_map(|t| {
+                    let own = t.body.light.filter(|_| !self.is_out(t));
+                    let own = own.map(|_| t.body.light_at);
+                    let own = own.map(|l| Point::new(t.at.x + l.x, t.at.y + l.y));
+                    own.or_else(|| self.flash(t, seconds).map(|l| l.at))
+                })
+                .collect()
+        };
+        let casts = |t: &Standing, l: Spot, r: i32| {
             let casts = t.body.casts?;
             let near = (t.z - l.z).abs() < px / 2
                 && (t.at.x - l.at.x).abs() < r
                 && (t.at.y - l.at.y).abs() < r;
             near.then(|| casts.at(px, (t.at.x as f32, (t.at.y + t.z) as f32)))
         };
-        let mut memory = std::mem::take(&mut self.memory);
-        for l in lamps.iter().take(shade::MOST) {
+        let spots = lamps.iter().take(shade::MOST).map(|l| {
             let spot = Spot {
                 at: l.at,
                 z: l.z,
                 up: l.up,
             };
             // Flames shrink by an eighth at most, see above.
-            let far = l.reach * 1.15 + 1.0;
-            let r = far as i32 + px;
-            let still = || {
-                let (a, b) = (
-                    Point::new(l.at.x - r, l.at.y - r),
-                    Point::new(l.at.x + r, l.at.y + r),
-                );
-                self.near(a, b)
-                    .filter(|t| !t.roams)
-                    .filter_map(|t| casts(t, l, r))
-                    .collect()
-            };
-            let stays = !carried.contains(&l.at);
-            let moving: Vec<Caster> = roaming().filter_map(|t| casts(t, l, r)).collect();
-            let row = memory.row(self.area(), px, (spot, far, stays), still, &moving);
-            out.rows.push(row);
+            (spot, l.reach * 1.15 + 1.0)
+        });
+        let wide = |far: f32| far as i32 + px;
+        let still = |l: Spot, far: f32| -> Vec<Caster> {
+            let r = wide(far);
+            let (a, b) = (
+                Point::new(l.at.x - r, l.at.y - r),
+                Point::new(l.at.x + r, l.at.y + r),
+            );
+            self.near(a, b)
+                .filter(|t| !t.roams)
+                .filter_map(|t| casts(t, l, r))
+                .collect()
+        };
+        memory.suit(how);
+        if how.still {
+            // Whoever carries one is only looked for when a lamp is where none was before.
+            let mut carried = None;
+            let stays = |l: Spot| !carried.get_or_insert_with(find_carried).contains(&l.at);
+            let spots: Vec<_> = spots.collect();
+            memory.stills(self.area(), px, &spots, stays, still, out);
+        } else {
+            out.clear(px);
+            let carried = find_carried();
+            for (spot, far) in spots {
+                let r = wide(far);
+                let moving: Vec<Caster> = roaming().filter_map(|t| casts(t, spot, r)).collect();
+                let stays = !carried.contains(&spot.at);
+                let at = (spot, far, stays);
+                let row = memory.row(self.area(), px, at, || still(spot, far), &moving);
+                out.rows.push(row);
+            }
         }
         self.memory = memory;
     }

@@ -5,8 +5,9 @@ use art::{Bitmap, Palette};
 use content::Content;
 use core_::{AreaKind, Dir8, Form, Placed, Point, World};
 use pa_view::demo::Demo;
+use pa_view::knobs::{KNOBS, Kind};
 use pa_view::offscreen::Offscreen;
-use pa_view::settings::{self, Setting, What};
+use pa_view::settings::{self, Graphics, What};
 use pa_view::{
     Art, Dot, DotShape, Fetch, Frame, Lamp, Light, Looks, Maker, Oven, Piece, Scene, Settings,
     Sprite, Strip, StripId, Studio, Supply, Switch, Switches, Things, Veil, Viewer, ZOOMS, Zoom,
@@ -57,6 +58,11 @@ fn look(off: &mut Offscreen, v: &mut Viewer) -> Rgba {
 }
 
 fn viewer(hour: f32, zoom: Zoom, size: (u32, u32)) -> Viewer {
+    viewer_of(hour, zoom, size, |_| ())
+}
+
+/// The same with a stand-in world that is changed first.
+fn viewer_of(hour: f32, zoom: Zoom, size: (u32, u32), change: impl Fn(&mut World)) -> Viewer {
     let content = content();
     let maker = Arc::new(Demo {
         content: content.clone(),
@@ -70,7 +76,11 @@ fn viewer(hour: f32, zoom: Zoom, size: (u32, u32)) -> Viewer {
     v.patient = true;
     v.resize(size.0, size.1);
     v.wanted();
-    v.made(maker.make(1, &|_, _| true));
+    let mut found = maker.make(1, &|_, _| true);
+    if let Some(f) = &mut found {
+        change(&mut f.world);
+    }
+    v.made(found);
     v.go(0, Some(Point::new(30, 38)));
     v.set_seconds(3.0);
     v
@@ -278,48 +288,115 @@ fn switches_switch_and_switch_back() {
 }
 
 #[test]
-fn every_graphics_setting_is_seen_somewhere() {
+fn every_graphics_setting_and_knob_is_seen_somewhere() {
     let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     let mut off = Offscreen::new().expect("something to draw with");
-    let mut v = viewer(9.0, Zoom::Near(1), (240, 150));
-    // Dry first, then in the rain. The small lamps are in the cave.
-    let land = |wet| (0..6).map(move |i| (wet, 0, Point::new(10 + i * 23 % 60, 10 + i * 17 % 50)));
-    let cave = [(7, 12), (18, 9), (26, 9)].map(|(x, y)| (false, 3, Point::new(x, y)));
-    let spots = land(false).chain(cave).chain(land(true));
-    let mut left: Vec<(&Setting, usize)> = settings::ALL
+    let halls = content().moods.find("halls-steel").expect("a mood").index;
+    let mut v = viewer_of(9.0, Zoom::Near(1), (240, 150), |w| {
+        // A cave with a light of its own from behind, and in the west without any.
+        let cave = &mut w.areas[3];
+        cave.mood = Some(halls);
+        cave.shade = (0..cave.tiles.len() as i32)
+            .map(|i| if i % cave.w < 9 { 0.0 } else { 1.0 })
+            .collect();
+        // A lamp that a pool shows, and all sorts of wild ones in its light.
+        let halls = &mut w.areas[2];
+        let lamp = halls.things.iter().find(|t| t.at == Point::new(6, 4));
+        let lamp = lamp.expect("a lamp").clone();
+        let of = |i| {
+            let c = life::Circumstances::default();
+            life::Species::new(content::Ref::new(i), &c, 1, &content()).grown(0)
+        };
+        w.grown = (0..4).map(of).collect();
+        let wild = [(8, 5), (12, 6), (11, 5), (7, 7)];
+        let wild = wild.iter().enumerate();
+        let wild = wild.map(|(i, at)| (content().grown(i), *at));
+        for (thing, (x, y)) in wild.chain([(lamp.thing, (10, 6))]) {
+            halls.things.push(Placed {
+                thing,
+                at: Point::new(x, y),
+                ..lamp.clone()
+            });
+        }
+        halls.things.sort_by_key(|t| (t.at.y, t.at.x));
+    });
+    // By day, at the shore, in the cave, beside a pool among lamps, at night, in the rain and in the snow.
+    let land = |hour, event| {
+        (0..6).map(move |i| {
+            (
+                hour,
+                event,
+                0,
+                Point::new(10 + i * 23 % 60, 10 + i * 17 % 50),
+            )
+        })
+    };
+    let at = |area, x, y| (9.0, "", area, Point::new(x, y));
+    let cave = [(7, 12), (18, 9), (26, 9), (16, 18)].map(|(x, y)| at(3, x, y));
+    let others = [at(0, 31, 38), at(0, 56, 66), at(0, 30, 68), at(2, 9, 7)];
+    let spots = land(9.0, "").chain(others).chain(cave);
+    let spots = spots.chain(land(22.0, "")).chain(land(9.0, "rain"));
+    let spots = spots.chain(land(9.0, "snowfall"));
+    let usual = Graphics::default();
+    let choices = settings::ALL
         .iter()
         // This one is not in the picture but between pictures.
         .filter(|s| s.what != What::Rate)
-        .flat_map(|s| (0..s.choices.len() - 1).map(move |i| (s, i)))
-        .collect();
-    let mut rains = false;
-    for (wet, area, at) in spots {
-        if wet != rains {
-            assert!(v.flip_event("rain"), "it never rains");
-            rains = wet;
-            // The ground takes a while to get wet.
-            for _ in 0..4 {
-                look(&mut off, &mut v);
+        .flat_map(|s| s.choices.iter().map(move |c| (s, c.name)))
+        .filter(|(s, c)| s.names().nth(usual.at(s.what)) != Some(*c))
+        .map(|(s, c)| format!("{}={c}", s.id));
+    let knobs = KNOBS.iter().flat_map(|e| {
+        let ends = match e.kind {
+            Kind::Amount(least, most, ..) => vec![least, most],
+            Kind::Choice(names) => (0..names.len()).map(|i| i as f32).collect(),
+        };
+        let other = ends.into_iter().filter(|v| *v != usual.knob(e.knob));
+        other.map(|v| format!("{}={}", e.id, e.say(v)))
+    });
+    let mut left: Vec<String> = choices.chain(knobs).collect();
+    let mut on = "";
+    for (hour, event, area, at) in spots {
+        if event != on {
+            for e in [on, event].iter().filter(|e| !e.is_empty()) {
+                assert!(v.flip_event(e), "no {e}");
             }
+            on = event;
         }
         if left.is_empty() {
             break;
         }
+        v.settings.hour = hour;
         v.go(area, Some(at));
-        let all = look(&mut off, &mut v);
-        left.retain(|(s, i)| {
-            v.draw_by(|g| g.set(s.what, *i));
-            let same = look(&mut off, &mut v) == all;
-            v.draw_by(|g| g.set(s.what, s.choices.len() - 1));
+        // The ground takes a while to get wet or white.
+        let mut all = look(&mut off, &mut v);
+        let settled = (0..60).any(|_| {
+            let next = look(&mut off, &mut v);
+            let same = next == all;
+            all = next;
             same
         });
-        assert!(look(&mut off, &mut v) == all, "something was left behind");
+        assert!(settled, "it never stays the same at {at:?}, {event}");
+        left.retain(|text| {
+            v.draw_by(|g| g.say(text).map(|_| ())).expect("a setting");
+            let same = look(&mut off, &mut v) == all;
+            v.draw_by(|g| g.clone_from(&usual));
+            // Pictures and snow of another density take a while to be there again.
+            let back = (0..6).position(|_| look(&mut off, &mut v) == all);
+            assert!(
+                back.is_some(),
+                "{text} left something behind at {at:?}, {event}"
+            );
+            assert!(
+                back == Some(0) || text.starts_with("density"),
+                "{text} lingers"
+            );
+            same
+        });
     }
-    let left: Vec<_> = left
-        .iter()
-        .map(|(s, i)| (s.id, s.choices[*i].name))
-        .collect();
-    assert!(left.is_empty(), "nobody can tell {left:?} from the most");
+    assert!(
+        left.is_empty(),
+        "nobody can tell {left:?} from what is usual"
+    );
 }
 
 // The renderer alone, with a floor, a wall and real models.

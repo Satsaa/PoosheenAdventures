@@ -1,8 +1,10 @@
 //! Graphics settings, each described once in the list below. The page's buttons, the window's panel, the command line,
 //! what is remembered and what is measured are all made from that list, so a new setting is one entry in it, and the
-//! place that asks for it.
+//! place that asks for it. What its choices do to the picture is in knobs.rs: they are sets of values there, and who
+//! chooses "custom" has a set of their own.
 
-use crate::frame::{Switches, less};
+use crate::frame::Switches;
+use crate::knobs::{Entry, KNOBS, Kind, Knob, Knobs};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -13,7 +15,7 @@ use std::time::Duration;
 pub struct Choice {
     /// A word, or a number where that says it best.
     pub name: &'static str,
-    /// What it means to whoever asks for the setting.
+    /// What it means to whoever asks for the setting, if it has no knobs that say so.
     #[serde(skip)]
     pub value: f32,
 }
@@ -22,7 +24,15 @@ const fn to(name: &'static str, value: f32) -> Choice {
     Choice { name, value }
 }
 
+/// One whose knobs say what it means.
+const fn set(name: &'static str) -> Choice {
+    to(name, 0.0)
+}
+
 const NO_YES: &[Choice] = &[to("off", 0.0), to("on", 1.0)];
+
+/// The choice that has values of one's own, after all others, where there are any knobs.
+pub const CUSTOM: &str = "custom";
 
 /// Which choice holds until somebody makes another.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -46,9 +56,6 @@ pub struct Setting {
     pub choices: &'static [Choice],
     #[serde(skip)]
     pub usual: Usual,
-    /// What the shaders are told while it is not at its most, of [`less`].
-    #[serde(skip)]
-    pub less: u32,
     /// Hundredths of the best picture's time that go when it is at its least, where there is most to be saved: at noon in
     /// the snow, at a shore, or among many lamps at night. Measured by `view bench --each`, drawn in software, so a
     /// graphics card has other shares.
@@ -69,29 +76,25 @@ settings! {
         id: "shadows",
         name: "Shadows of sun and moon",
         icon: "M9 3.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9M12 14l9 6H8z",
-        choices: &[to("off", 0.0), to("short", 1.0), to("long", 2.0)],
+        choices: &[set("off"), set("short"), set("long")],
         usual: Usual::By([0, 1, 1, 2]),
-        less: less::LONG_SHADOWS,
         cost: 74,
     }
     Lamps {
         id: "lamps",
         name: "Lamps",
         icon: "M9 18h6M10 21h4M8.5 15a6 6 0 1 1 7 0z",
-        // The least reach of one that burns, in tiles. By size and not by number, or some would go out and on again as
-        // one looks around.
-        choices: &[to("off", f32::INFINITY), to("large", 2.9), to("all", 0.0)],
+        // By size and not by number, or some would go out and on again as one looks around.
+        choices: &[set("off"), set("large"), set("all")],
         usual: Usual::By([1, 2, 2, 2]),
-        less: 0,
         cost: 49,
     }
     LampShadows {
         id: "lamp-shadows",
         name: "Shadows of lamps",
         icon: "M4 4h6l2 6H2zM7 10v10M14 20l7-3v3z",
-        choices: NO_YES,
-        usual: Usual::By([0, 1, 1, 1]),
-        less: 0,
+        choices: &[set("off"), set("indoors-still"), set("indoors"), set("on")],
+        usual: Usual::By([0, 3, 3, 3]),
         cost: 32,
     }
     Bloom {
@@ -100,17 +103,14 @@ settings! {
         icon: "M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2",
         choices: NO_YES,
         usual: Usual::By([0, 1, 1, 1]),
-        less: 0,
         cost: 3,
     }
     Particles {
         id: "particles",
         name: "Particles",
         icon: "M7 4v6M4 7h6M16 9v8M12 13h8M7 16v4M5 18h4",
-        // How many of all there could be. Fires always burn.
-        choices: &[to("off", 0.0), to("few", 0.4), to("all", 1.0)],
+        choices: &[set("off"), set("few"), set("all")],
         usual: Usual::By([1, 1, 2, 2]),
-        less: 0,
         cost: 2,
     }
     Reflections {
@@ -119,7 +119,6 @@ settings! {
         icon: "M12 3l5 8H7zM3 13h18M8 16h8M10 19h4",
         choices: NO_YES,
         usual: Usual::By([0, 1, 1, 1]),
-        less: less::REFLECTIONS,
         cost: 3,
     }
     Shores {
@@ -128,7 +127,6 @@ settings! {
         icon: "M3 9c3-3 6 3 9 0s6 3 9 0M3 15c3-3 6 3 9 0s6 3 9 0",
         choices: NO_YES,
         usual: Usual::By([0, 0, 1, 1]),
-        less: less::SHORES,
         cost: 7,
     }
     Weather {
@@ -137,17 +135,14 @@ settings! {
         icon: "M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5",
         choices: NO_YES,
         usual: Usual::By([0, 1, 1, 1]),
-        less: 0,
         cost: 1,
     }
     Edges {
         id: "edges",
         name: "Light on edges",
         icon: "M5 20V10a7 7 0 0 1 7-7M9 20V11a4 4 0 0 1 8 0v9z",
-        // How much of the full light there is on them.
-        choices: &[to("off", 0.0), to("dim", 0.5), to("medium", 0.75), to("hard", 1.0)],
+        choices: &[set("off"), set("dim"), set("medium"), set("hard")],
         usual: Usual::By([0, 3, 3, 3]),
-        less: 0,
         cost: 1,
     }
     Fine {
@@ -156,8 +151,31 @@ settings! {
         icon: "M4 20L20 4M4 13l9-9M11 20l9-9",
         choices: NO_YES,
         usual: Usual::By([0, 0, 1, 1]),
-        less: less::FINE,
         cost: 13,
+    }
+    Darkness {
+        id: "darkness",
+        name: "Darkness",
+        icon: "M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z",
+        choices: &[set("bright"), set("usual"), set("dark")],
+        usual: Usual::Always(1),
+        cost: 0,
+    }
+    Haze {
+        id: "haze",
+        name: "Haze around lamps",
+        icon: "M4 8h10M17 8h3M4 12h3M10 12h10M4 16h8M15 16h5",
+        choices: &[set("off"), set("usual"), set("thick")],
+        usual: Usual::Always(1),
+        cost: 0,
+    }
+    Color {
+        id: "color",
+        name: "Colors",
+        icon: "M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11M12 17a3 3 0 0 0 3-3",
+        choices: &[set("muted"), set("usual"), set("rich")],
+        usual: Usual::Always(1),
+        cost: 0,
     }
     Rate {
         id: "rate",
@@ -165,7 +183,6 @@ settings! {
         icon: "M4 18a9 9 0 1 1 16 0M12 15l4-6",
         choices: &[to("30", 30.0), to("60", 60.0), to("any", 0.0)],
         usual: Usual::By([1, 1, 1, 2]),
-        less: 0,
         cost: 0,
     }
     Density {
@@ -174,7 +191,6 @@ settings! {
         icon: "M4 4h16v16H4zM4 12h16M12 4v16",
         choices: &[to("16", 16.0), to("32", 32.0)],
         usual: Usual::Always(1),
-        less: 0,
         cost: 0,
     }
     Grid {
@@ -183,7 +199,6 @@ settings! {
         icon: "M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18",
         choices: NO_YES,
         usual: Usual::Always(0),
-        less: 0,
         cost: 0,
     }
     Outlines {
@@ -192,7 +207,6 @@ settings! {
         icon: "M4 20V9l5-5h11v11l-5 5zM4 9h11v11M15 9l5-5",
         choices: NO_YES,
         usual: Usual::Always(0),
-        less: 0,
         cost: 0,
     }
 }
@@ -208,13 +222,29 @@ impl What {
 }
 
 impl Setting {
+    /// What can be set of it one by one. Without any it has no choice of one's own.
+    pub fn knobs(&self) -> impl Iterator<Item = &'static Entry> {
+        let what = self.what;
+        KNOBS.iter().filter(move |e| e.of == what)
+    }
+
+    fn tunable(&self) -> bool {
+        self.knobs().next().is_some()
+    }
+
+    /// All there is to choose, with one's own where there is that.
+    pub fn names(&self) -> impl Iterator<Item = &'static str> {
+        let own = self.tunable().then_some(CUSTOM);
+        self.choices.iter().map(|c| c.name).chain(own)
+    }
+
     const fn most(&self) -> usize {
         self.choices.len() - 1
     }
 
     /// "on" is all of it, also where there are steps by now: so it was remembered before.
     fn named(&self, choice: &str) -> Option<usize> {
-        let there = self.choices.iter().position(|c| c.name == choice);
+        let there = self.names().position(|n| n == choice);
         there.or_else(|| (choice == "on").then(|| self.most()))
     }
 }
@@ -295,6 +325,9 @@ pub struct Graphics {
     level: Option<Level>,
     /// Single choices, by their names. They hold whatever the level is.
     own: BTreeMap<String, String>,
+    /// The values of the knobs of settings that are [`CUSTOM`], by their names.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    custom: BTreeMap<String, f32>,
 }
 
 impl Graphics {
@@ -326,8 +359,10 @@ impl Graphics {
         own.unwrap_or_else(|| self.usual(what))
     }
 
+    /// What the choice that holds means, of a setting without knobs.
     pub fn value(&self, what: What) -> f32 {
-        what.setting().choices[self.at(what)].value
+        let choices = what.setting().choices;
+        choices.get(self.at(what)).map_or(0.0, |c| c.value)
     }
 
     /// Whether it is more than its least.
@@ -340,10 +375,93 @@ impl Graphics {
         self.at(what) != self.usual(what)
     }
 
-    /// Makes a choice by its number.
+    /// Whether it has values of its own.
+    pub fn is_custom(&self, what: What) -> bool {
+        self.at(what) == what.setting().choices.len()
+    }
+
+    /// The value of a knob that holds.
+    pub fn knob(&self, k: Knob) -> f32 {
+        let e = k.entry();
+        if !self.is_custom(e.of) {
+            return e.level(self.at(e.of));
+        }
+        let own = self.custom.get(e.id).and_then(|v| e.sound(*v));
+        own.unwrap_or_else(|| self.knob_usual(k))
+    }
+
+    /// What a knob goes back to: its value at the level, or with all of it where the level has nothing.
+    pub fn knob_usual(&self, k: Knob) -> f32 {
+        let e = k.entry();
+        let at = match (self.usual(e.of), e.of.setting().usual) {
+            (0, Usual::By(_)) => e.of.setting().most(),
+            (i, _) => i,
+        };
+        e.level(at)
+    }
+
+    /// All values that hold.
+    pub fn knobs(&self) -> Knobs {
+        Knobs::by(|e| self.knob(e.knob))
+    }
+
+    /// Sets a knob, and makes its setting one's own if it is not yet.
+    pub fn tune(&mut self, k: Knob, value: f32) {
+        let e = k.entry();
+        let Some(value) = e.sound(value) else { return };
+        self.customize(e.of);
+        self.custom.insert(e.id.into(), value);
+    }
+
+    /// Puts a knob back to what is usual.
+    pub fn untune(&mut self, k: Knob) {
+        self.tune(k, self.knob_usual(k));
+    }
+
+    /// Gives a setting values of its own, which begin as those that hold.
+    fn customize(&mut self, what: What) {
+        let s = what.setting();
+        if self.is_custom(what) || !s.tunable() {
+            return;
+        }
+        let at = self.at(what);
+        for e in s.knobs() {
+            self.custom.insert(e.id.into(), e.level(at));
+        }
+        self.own.insert(s.id.into(), CUSTOM.into());
+    }
+
+    /// Gives a setting values of its own, which are the usual ones, whatever it had before.
+    pub fn afresh(&mut self, what: What) {
+        let s = what.setting();
+        if !s.tunable() {
+            return;
+        }
+        for e in s.knobs() {
+            self.custom.insert(e.id.into(), self.knob_usual(e.knob));
+        }
+        self.own.insert(s.id.into(), CUSTOM.into());
+    }
+
+    fn forget(&mut self, what: What) {
+        for e in what.setting().knobs() {
+            self.custom.remove(e.id);
+        }
+    }
+
+    /// Makes a choice by its number. The one after all others is that of one's own values.
     pub fn set(&mut self, what: What, i: usize) {
         let s = what.setting();
-        let i = i.min(s.most());
+        if i == s.choices.len() && s.tunable() {
+            self.customize(what);
+            return;
+        }
+        self.forget(what);
+        self.put(what, i.min(s.most()));
+    }
+
+    fn put(&mut self, what: What, i: usize) {
+        let s = what.setting();
         if i == self.usual(what) {
             self.own.remove(s.id);
         } else {
@@ -353,7 +471,7 @@ impl Graphics {
 
     /// The next choice, or the one before, round and round.
     pub fn turn(&mut self, what: What, by: i32) {
-        let n = what.setting().choices.len() as i32;
+        let n = what.setting().names().count() as i32;
         self.set(what, (self.at(what) as i32 + by).rem_euclid(n) as usize);
     }
 
@@ -363,10 +481,13 @@ impl Graphics {
         for what in all {
             let s = what.setting();
             self.own.remove(s.id);
+            // Values of one's own are kept meanwhile.
             if off {
-                self.set(*what, 0);
+                self.put(*what, 0);
+            } else if s.knobs().any(|e| self.custom.contains_key(e.id)) {
+                self.own.insert(s.id.into(), CUSTOM.into());
             } else if !self.on(*what) {
-                self.set(*what, s.most());
+                self.put(*what, s.most());
             }
         }
     }
@@ -382,26 +503,35 @@ impl Graphics {
             return Err(format!("no \"{preset}\"; there are {}", all.join(", ")));
         }
         self.preset = named;
-        self.own.retain(|id, _| {
-            What::find(id).is_some_and(|w| matches!(w.setting().usual, Usual::Always(_)))
-        });
+        let taste = |w: What| matches!(w.setting().usual, Usual::Always(_));
+        self.own.retain(|id, _| What::find(id).is_some_and(taste));
+        self.custom
+            .retain(|id, _| Knob::find(id).is_some_and(|k| taste(k.entry().of)));
         Ok(())
     }
 
-    /// Makes a choice as it is written: `shadows=off`.
+    /// Makes a choice as it is written: `shadows=off`, or `rim-strength=40%` for a knob, which makes its setting one's
+    /// own.
     ///
     /// # Errors
-    /// When there is no such setting or choice.
+    /// When there is no such setting, knob or choice.
     pub fn say(&mut self, text: &str) -> Result<What, String> {
         let (id, choice) = text
             .split_once('=')
             .ok_or_else(|| format!("\"{text}\" should be like shadows=off"))?;
+        if let Some(k) = Knob::find(id) {
+            self.tune(k, k.entry().read(choice)?);
+            return Ok(k.entry().of);
+        }
         let what = What::find(id).ok_or_else(|| {
             let all: Vec<&str> = ALL.iter().map(|s| s.id).collect();
-            format!("no setting \"{id}\"; there are {}", all.join(", "))
+            format!(
+                "no setting \"{id}\"; there are {}, and what `view knobs` lists",
+                all.join(", ")
+            )
         })?;
         let i = what.setting().named(choice).ok_or_else(|| {
-            let all: Vec<&str> = what.setting().choices.iter().map(|c| c.name).collect();
+            let all: Vec<&str> = what.setting().names().collect();
             format!("{id} cannot be \"{choice}\", only {}", all.join(", "))
         })?;
         self.set(what, i);
@@ -425,14 +555,7 @@ impl Graphics {
 
     /// What the renderer is told.
     pub fn switches(&self) -> Switches {
-        let bits = ALL.iter().filter(|s| self.at(s.what) < s.most());
-        Switches {
-            lamps: self.on(What::Lamps),
-            shadows: self.on(What::Sun),
-            bloom: self.on(What::Bloom),
-            edges: (self.value(What::Edges) * 100.0).round() as u8,
-            less: bits.fold(0, |all, s| all | s.less),
-        }
+        Switches::of(self.knobs())
     }
 
     /// The least time between two pictures.
@@ -456,17 +579,46 @@ pub fn list() -> String {
     let best = Graphics::default();
     for s in ALL {
         let mut choices = String::new();
-        for (i, c) in s.choices.iter().enumerate() {
+        for (i, name) in s.names().enumerate() {
             let star = if i == best.at(s.what) { "*" } else { "" };
-            let _ = write!(choices, "{}{star} ", c.name);
+            let _ = write!(choices, "{name}{star} ");
         }
-        let _ = write!(out, "    {:<14}{choices:<19}{}", s.id, s.name);
+        let _ = write!(out, "    {:<14}{choices:<37}{}", s.id, s.name);
         if s.cost > 0 {
             let _ = write!(out, ", up to {}% of the work", s.cost);
         }
         out.push('\n');
     }
+    out +=
+        "  --set KNOB=VALUE makes the setting it belongs to one's own; `view knobs` lists them\n";
     out
+}
+
+/// The settings with their knobs, as the page makes its rows from it.
+pub fn told() -> serde_json::Value {
+    let all = ALL.iter().map(|s| {
+        let knobs = s.knobs().map(|e| {
+            let mut told = serde_json::json!({ "id": e.id, "name": e.name, "hint": e.hint });
+            match e.kind {
+                Kind::Choice(names) => told["choices"] = names.into(),
+                Kind::Amount(least, most, step, _) => {
+                    told["amount"] = [least, most, step].map(round).as_slice().into();
+                }
+            }
+            told
+        });
+        let names: Vec<&str> = s.names().collect();
+        serde_json::json!({
+            "id": s.id, "name": s.name, "icon": s.icon, "cost": s.cost, "choices": names,
+            "knobs": serde_json::Value::from_iter(knobs),
+        })
+    });
+    serde_json::json!({ "presets": PRESETS, "settings": serde_json::Value::from_iter(all) })
+}
+
+/// A value without the last digits of its float, for pages that count in larger ones.
+pub fn round(v: f32) -> f64 {
+    (f64::from(v) * 1e4).round() / 1e4
 }
 
 /// Watches how long pictures take, and says when there should be less or more in them.
@@ -570,47 +722,85 @@ pub enum Press {
     More,
 }
 
+/// What a line of the [`Panel`] is about.
+#[derive(Clone, Copy)]
+enum Row {
+    All,
+    One(&'static Setting),
+    Knob(&'static Entry),
+}
+
 impl Panel {
+    /// The knobs of a setting are only listed while it has values of its own.
+    fn rows(g: &Graphics) -> Vec<Row> {
+        let mut out = vec![Row::All];
+        for s in ALL {
+            out.push(Row::One(s));
+            if g.is_custom(s.what) {
+                out.extend(s.knobs().map(Row::Knob));
+            }
+        }
+        out
+    }
+
     pub fn lines(&self, g: &Graphics) -> Vec<String> {
-        let mark = |row: usize| if row == self.row { "[" } else { " " };
-        let end = |row: usize| if row == self.row { "]" } else { "" };
-        let whole = if g.adapts() {
-            format!("{}, now {}", g.preset(), g.level().name())
-        } else {
-            g.preset().into()
-        };
-        let mut out = vec![format!("{}all  {whole}{}", mark(0), end(0))];
-        for (i, s) in ALL.iter().enumerate() {
-            let own = if g.is_own(s.what) { "!" } else { "" };
-            out.push(format!(
-                "{}{}  {}{own}{}",
-                mark(i + 1),
-                s.name,
-                s.choices[g.at(s.what)].name,
-                end(i + 1)
-            ));
+        let mut out = Vec::new();
+        for (i, row) in Self::rows(g).into_iter().enumerate() {
+            let text = match row {
+                Row::All if g.adapts() => {
+                    format!("all  {}, now {}", g.preset(), g.level().name())
+                }
+                Row::All => format!("all  {}", g.preset()),
+                Row::One(s) => {
+                    let own = if g.is_own(s.what) { "!" } else { "" };
+                    let name = s.names().nth(g.at(s.what)).unwrap_or_default();
+                    format!("{}  {name}{own}", s.name)
+                }
+                Row::Knob(e) => format!("  {}  {}", e.name, e.say(g.knob(e.knob))),
+            };
+            out.push(if i == self.row {
+                format!("[{text}]")
+            } else {
+                format!(" {text}")
+            });
         }
         out.push("arrows choose and change   c closes".into());
         out
     }
 
     pub fn press(&mut self, key: Press, g: &mut Graphics) {
-        let rows = ALL.len() + 1;
+        let all = Self::rows(g);
+        let rows = all.len();
+        // A choice may have taken away the rows below.
+        self.row = self.row.min(rows - 1);
         let by = match key {
             Press::Up => return self.row = (self.row + rows - 1) % rows,
             Press::Down => return self.row = (self.row + 1) % rows,
             Press::Less => -1,
             Press::More => 1,
         };
-        if let Some(s) = self.row.checked_sub(1).and_then(|i| ALL.get(i)) {
-            g.turn(s.what, by);
-            return;
+        match all[self.row] {
+            Row::One(s) => g.turn(s.what, by),
+            Row::Knob(e) => {
+                let now = g.knob(e.knob);
+                let next = match e.kind {
+                    Kind::Choice(names) => (now as i32 + by).rem_euclid(names.len() as i32) as f32,
+                    // Twenty presses from end to end.
+                    Kind::Amount(least, most, step, _) => {
+                        let much = ((most - least) / 20.0 / step).round().max(1.0) * step;
+                        round((now + much * by as f32).clamp(least, most)) as f32
+                    }
+                };
+                g.tune(e.knob, next);
+            }
+            Row::All => {
+                let n = PRESETS.len() as i32;
+                let now = PRESETS.iter().position(|p| p.0 == g.preset());
+                let next = (now.unwrap_or(0) as i32 + by).rem_euclid(n) as usize;
+                // It comes from the list of those there are.
+                let _ = g.choose(PRESETS[next].0);
+            }
         }
-        let n = PRESETS.len() as i32;
-        let now = PRESETS.iter().position(|p| p.0 == g.preset());
-        let next = (now.unwrap_or(0) as i32 + by).rem_euclid(n) as usize;
-        // It comes from the list of those there are.
-        let _ = g.choose(PRESETS[next].0);
     }
 }
 
@@ -624,8 +814,8 @@ mod tests {
             assert!(ALL[..i].iter().all(|o| o.id != s.id), "two are {}", s.id);
             assert_eq!(What::find(s.id), Some(s.what));
             assert!(s.choices.len() > 1, "{} leaves no choice", s.id);
-            for (k, c) in s.choices.iter().enumerate() {
-                assert_eq!(s.named(c.name), Some(k), "{} has two {}", s.id, c.name);
+            for (k, name) in s.names().enumerate() {
+                assert_eq!(s.named(name), Some(k), "{} has two {name}", s.id);
             }
             match s.usual {
                 Usual::By(l) => {
@@ -641,16 +831,65 @@ mod tests {
     }
 
     #[test]
-    fn shaders_know_what_they_are_told() {
-        let light = include_str!("light.wgsl");
-        for (name, bit) in less::NAMES {
-            assert!(
-                light.contains(&format!("const NO_{name} = {bit};")),
-                "NO_{name} is not {bit} in the shader"
-            );
+    fn a_choice_of_ones_own_begins_as_what_it_was() {
+        for l in Level::ALL {
+            for s in ALL.iter().filter(|s| s.tunable()) {
+                for i in 0..s.choices.len() {
+                    let mut g = Graphics::default();
+                    g.choose(l.name()).expect("a preset");
+                    g.set(s.what, i);
+                    let was = g.knobs();
+                    g.say(&format!("{}=custom", s.id)).expect("it");
+                    assert!(g.is_custom(s.what) && g.knobs() == was, "{}", s.id);
+                    // One of them, and nothing else.
+                    for e in s.knobs() {
+                        let mut other = g.clone();
+                        let Kind::Amount(least, most, ..) = e.kind else {
+                            continue;
+                        };
+                        let new = if was[e.knob] == least { most } else { least };
+                        other.tune(e.knob, new);
+                        let mut should = was;
+                        should.set(e.knob, new);
+                        assert!(other.knobs() == should, "{}", e.id);
+                    }
+                    g.set(s.what, i);
+                    assert!(g.custom.is_empty() && g.knobs() == was);
+                }
+            }
         }
-        for s in ALL.iter().filter(|s| s.less != 0) {
-            assert!(less::NAMES.iter().any(|n| n.1 == s.less), "{}", s.id);
+        assert!(Graphics::default().say("rate=custom").is_err());
+    }
+
+    /// The numbers that the levels had before there were knobs.
+    #[test]
+    fn levels_are_what_they_were() {
+        use Knob as K;
+        let of = |l: &str| {
+            let mut g = Graphics::default();
+            g.choose(l).expect("a preset");
+            g.knobs()
+        };
+        let [low, medium, high, best] = ["low", "medium", "high", "best"].map(of);
+        for (k, was) in [
+            (K::ShadowStrength, [0.0, 1.0, 1.0, 1.0]),
+            (K::ShadowLength, [150.0, 48.0, 48.0, 150.0]),
+            (K::LampStrength, [1.0; 4]),
+            (K::LampLeast, [2.9, 0.0, 0.0, 0.0]),
+            (K::LampShadowWhere, [0.0, 2.0, 2.0, 2.0]),
+            (K::LampShadowOf, [0.0; 4]),
+            (K::BloomStrength, [0.0, 1.0, 1.0, 1.0]),
+            (K::ParticleAmount, [0.4, 0.4, 1.0, 1.0]),
+            (K::ReflectionStrength, [0.0, 0.8, 0.8, 0.8]),
+            (K::ReflectionLamps, [0.0, 1.0, 1.0, 1.0]),
+            (K::FoamStrength, [0.0, 0.0, 1.0, 1.0]),
+            (K::SnowAmount, [0.0, 1.0, 1.0, 1.0]),
+            (K::WetGround, [0.0, 1.0, 1.0, 1.0]),
+            (K::RimStrength, [0.0, 1.0, 1.0, 1.0]),
+            (K::FineNooks, [0.0, 0.0, 0.28, 0.28]),
+            (K::FineCorners, [0.0, 0.0, 1.0, 1.0]),
+        ] {
+            assert_eq!([low[k], medium[k], high[k], best[k]], was, "{k:?}");
         }
     }
 
@@ -672,12 +911,17 @@ mod tests {
     #[test]
     fn every_choice_is_remembered() {
         for s in ALL {
-            for i in 0..s.choices.len() {
+            for i in 0..s.names().count() {
                 let mut g = Graphics::default();
                 g.set(s.what, i);
+                let own = g.is_custom(s.what);
+                for e in s.knobs().take(usize::from(own)) {
+                    g.custom.insert(e.id.into(), e.at[0]);
+                }
                 let text = ron::to_string(&g).expect("text");
                 let back: Graphics = ron::from_str(&text).expect("the same");
                 assert_eq!(back.at(s.what), i, "{text}");
+                assert_eq!(back, g, "{text}");
             }
         }
         // Written by a version that had more to choose from.
@@ -689,8 +933,14 @@ mod tests {
         for (was, is) in [("on", 1.0), ("off", 0.0)] {
             let old = format!("(preset:Some(Low),own:{{\"edges\":\"{was}\"}})");
             let g: Graphics = ron::from_str(&old).expect("edges");
-            assert_eq!(g.value(What::Edges), is);
+            assert_eq!(g.knob(Knob::RimStrength), is);
         }
+        // Damaged, or by a version that had other ends.
+        let odd = "(own:{\"edges\":\"custom\"},custom:{\"rim-strength\":99.0,\"rim-width\":NaN,\"warp\":1.0})";
+        let g: Graphics = ron::from_str(odd).expect("the rest");
+        assert_eq!(g.knob(Knob::RimStrength), 2.0);
+        assert_eq!(g.knob(Knob::RimWidth), 1.0);
+        assert_eq!(g.knob(Knob::RimLine), 0.7);
     }
 
     #[test]
@@ -698,6 +948,7 @@ mod tests {
         for l in Level::ALL {
             let mut g = Graphics::default();
             g.choose(l.name()).expect("a preset");
+            g.say("rim-strength=30%").expect("a knob");
             for s in ALL.iter().filter(|s| g.on(s.what)) {
                 let mut other = g.clone();
                 other.flip(&[s.what]);

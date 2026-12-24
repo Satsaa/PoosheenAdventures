@@ -38,7 +38,7 @@ fn grain() -> f32 {
 // How much lies on the ground here, up to twice what fell, and how much on what stands there.
 fn lies(world: vec2<i32>) -> vec2<f32> {
     if l.snow.z == 0 {
-        return vec2<f32>(l.soil.y);
+        return vec2<f32>(l.soil.y) * l.k.snow_amount;
     }
     let q = (vec2<f32>(world - l.snow.xy) + 0.5) / f32(l.snow.z) - 0.5;
     let b = vec2<i32>(floor(q));
@@ -49,7 +49,7 @@ fn lies(world: vec2<i32>) -> vec2<f32> {
     let ne = textureLoad(fallen_snow, clamp(b + vec2<i32>(1, 0), o, most), 0).xy;
     let sw = textureLoad(fallen_snow, clamp(b + vec2<i32>(0, 1), o, most), 0).xy;
     let se = textureLoad(fallen_snow, clamp(b + 1, o, most), 0).xy;
-    return mix(mix(nw, ne, f.x), mix(sw, se, f.x), f.y) * vec2<f32>(2.0, 1.0);
+    return mix(mix(nw, ne, f.x), mix(sw, se, f.x), f.y) * vec2<f32>(2.0, 1.0) * l.k.snow_amount;
 }
 
 // How much snow it takes to cover a spot of open ground, 0.05 to 0.95: long low drifts along the wind.
@@ -191,6 +191,9 @@ fn cover_of(p: vec2<i32>, much: vec2<f32>) -> f32 {
         stays = min(much.x, 1.0) * 0.05;
     } else if (k & 31) > OUTSIDE {
         stays *= f32(31 - (k & 31)) / 15.0;
+    } else if (k & 31) > 0 {
+        // Somebody alive.
+        stays *= f32(16 - (k & 31)) / 15.0;
     }
     // Outlines stay, or neither things nor cliffs could be told from the ground.
     if stays < 0.06 || (k & 64) == 0 {
@@ -336,5 +339,5 @@ fn snow_color(f: Fallen, world: vec2<i32>, more: f32, most: i32) -> vec3<f32> {
 // Single crystals that catch the light, one after another.
 fn glints(world: vec2<i32>) -> bool {
     let own = speck(world + vec2<i32>(311, 97));
-    return own > 0.994 && speck(world.yx) > 0.6 && sin(l.air.w * 1.1 + speck(world * 3) * 6.28) > 0.55;
+    return own > 1.0 - 0.006 * l.k.snow_glints && speck(world.yx) > 0.6 && sin(l.air.w * 1.1 + speck(world * 3) * 6.28) > 0.55;
 }
