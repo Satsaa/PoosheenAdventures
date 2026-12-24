@@ -92,12 +92,14 @@ const SIZE: (u32, u32) = (320, 200);
 struct Plain {
     palette: Palette,
     block: [i32; 4],
+    /// Whether the block is a piece of the land, and not a thing that stands on it.
+    land: bool,
 }
 
 impl Supply for Plain {
     fn realm(&self) -> u64 {
         let [w, h, up, deep] = self.block.map(|v| v as u64);
-        1 + w + (h << 10) + (up << 20) + (deep << 30)
+        1 + w + (h << 10) + (up << 20) + (deep << 30) + (u64::from(self.land) << 40)
     }
     fn land(&self) -> u64 {
         self.realm()
@@ -126,7 +128,7 @@ impl Supply for Plain {
                 t.deep = deep as u8;
             }
         }
-        if !ground {
+        if !ground && !self.land {
             let [w, h, up, deep] = self.block.map(|v| v as f32);
             let (middle, half) = (
                 [0.0, -deep / 2.0, up + h / 2.0],
@@ -147,22 +149,28 @@ impl Supply for Plain {
         Fetch::Ready(Strip::still(b))
     }
     fn pieces(&self, chunk: Point) -> Vec<Piece> {
-        vec![Piece {
-            strip: StripId(0),
-            at: Point::new(chunk.x * SIDE, chunk.y * SIDE),
+        let piece = |id, at, layer| Piece {
+            strip: StripId(id),
+            at,
             z: 0,
-            layer: 0,
+            layer,
             stands: None,
             ahead: 0.0,
             surface: 0,
             house: None,
-        }]
+        };
+        let mut out = vec![piece(0, Point::new(chunk.x * SIDE, chunk.y * SIDE), 0)];
+        if self.land && chunk == Point::new(0, 0) {
+            out.push(piece(1, FOOT, 1));
+        }
+        out
     }
 }
 
 /// A block in the light of the sun, `up` above the horizon in the east, or of a lamp.
 struct Scene {
     block: [i32; 4],
+    land: bool,
     up: f32,
     lamp: Option<Lamp>,
     seconds: f64,
@@ -176,6 +184,7 @@ fn shaded(off: &mut Offscreen, block: [i32; 4], up: f32) -> Vec<Point> {
         off,
         &Scene {
             block,
+            land: false,
             up,
             lamp: None,
             seconds: 0.0,
@@ -188,8 +197,18 @@ fn shaded(off: &mut Offscreen, block: [i32; 4], up: f32) -> Vec<Point> {
 const FOOT: Point = Point { x: 200, y: 130 };
 
 fn darkened(off: &mut Offscreen, scene: &Scene) -> Vec<Point> {
+    let (with, without) = with_and_without(off, scene);
+    (0..with.len())
+        .filter(|i| with[*i] != without[*i])
+        .map(|i| Point::new(i as i32 % SIZE.0 as i32, i as i32 / SIZE.0 as i32))
+        .collect()
+}
+
+/// The picture with shadows, and the same without.
+fn with_and_without(off: &mut Offscreen, scene: &Scene) -> (Rgba, Rgba) {
     let &Scene {
         block,
+        land,
         up,
         lamp,
         seconds,
@@ -200,6 +219,7 @@ fn darkened(off: &mut Offscreen, scene: &Scene) -> Vec<Point> {
     let plain = Plain {
         palette: Palette::new(&content.ramps),
         block,
+        land,
     };
     let sprites = [Sprite {
         girth: 6.0,
@@ -247,7 +267,7 @@ fn darkened(off: &mut Offscreen, scene: &Scene) -> Vec<Point> {
                     veil: Veil::NONE,
                     kindles: 0.0,
                 },
-                sprites: &sprites,
+                sprites: if land { &[] } else { &sprites },
                 lamps: &lamps,
                 shades: shadows.then_some(&shades),
                 snow: None,
@@ -266,11 +286,7 @@ fn darkened(off: &mut Offscreen, scene: &Scene) -> Vec<Point> {
         );
         pixels(&off.read(&canvas).expect("a picture"))
     };
-    let (with, without) = (draw(true), draw(false));
-    (0..with.len())
-        .filter(|i| with[*i] != without[*i])
-        .map(|i| Point::new(i as i32 % SIZE.0 as i32, i as i32 / SIZE.0 as i32))
-        .collect()
+    (draw(true), draw(false))
 }
 
 #[test]
@@ -337,6 +353,7 @@ fn a_shadow_moves_with_the_drawing_that_shows() {
             &mut off,
             &Scene {
                 block: [6, 40, 0, 6],
+                land: false,
                 up: 30.0,
                 lamp: None,
                 seconds,
@@ -361,6 +378,7 @@ fn a_lamp_throws_shadows_away_from_itself() {
             &mut off,
             &Scene {
                 block,
+                land: false,
                 up: 30.0,
                 lamp: Some(Lamp {
                     at: Point::new(FOOT.x + x, FOOT.y + y),
@@ -403,6 +421,7 @@ fn shadows_do_what_the_settings_say() {
         };
         let scene = Scene {
             block: [8, 40, 0, 8],
+            land: false,
             up: 20.0,
             lamp: lit.then_some(lamp),
             seconds: 0.0,
@@ -425,4 +444,47 @@ fn shadows_do_what_the_settings_say() {
     // At its end one that fades is gone.
     let fades = many(false, Knob::ShadowFade, 1.0);
     assert!(fades > 0 && fades <= long);
+}
+
+/// Where sight ends a shadow has grown pale, so that none ends in a straight cut, whoever throws it.
+#[test]
+fn a_shadow_too_long_to_be_whole_pales_to_its_end() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    for (land, length) in [(false, 48.0), (true, 48.0), (false, 90.0), (true, 90.0)] {
+        let mut knobs = Knobs::default();
+        knobs.set(Knob::ShadowLength, length);
+        let scene = Scene {
+            block: [20, 100, 0, 20],
+            land,
+            up: 20.0,
+            lamp: None,
+            seconds: 0.0,
+            hold: None,
+            knobs,
+        };
+        let (with, without) = with_and_without(&mut off, &scene);
+        // How much darker each column of the ground west of the block is at its darkest, from the block on.
+        let columns: Vec<i32> = (0..FOOT.x - 12)
+            .rev()
+            .map(|x| {
+                let at = |y: u32| (y * SIZE.0) as usize + x as usize;
+                (0..SIZE.1)
+                    .map(|y| i32::from(without[at(y)][1]) - i32::from(with[at(y)][1]))
+                    .max()
+                    .unwrap_or(0)
+            })
+            .collect();
+        let full = columns[0];
+        let end = columns.iter().rposition(|d| *d > 0).expect("a shadow");
+        assert!(full > 20, "land {land}, {length}: only {full} darker");
+        assert!(
+            end as f32 > length * 0.6 && end as f32 <= length + 2.0,
+            "land {land}, {length}: it ends at {end}"
+        );
+        assert!(
+            columns[end] * 2 < full && columns[end / 2] == full,
+            "land {land}, {length}: {columns:?}"
+        );
+    }
 }

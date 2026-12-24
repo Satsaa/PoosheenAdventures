@@ -401,7 +401,7 @@ mod tests {
             Shape::Blade {
                 half: 0.2,
                 length: 0.9,
-                thick: 0.06,
+                thick: 0.14,
                 bend: 0.3,
             },
             Shape::Crystal {
@@ -420,8 +420,6 @@ mod tests {
     /// A line that meets a shape meets what is made of it, and the other way round, but for those that graze it.
     #[test]
     fn parts_are_where_the_shapes_are() {
-        // As many as differ, since they repeat after a prime of them.
-        const PRIME: i32 = 3001;
         const RAYS: i32 = 3000;
         for shape in shapes() {
             for scale in [[1.0; 3], [1.3, 0.8, 1.1]] {
@@ -430,9 +428,12 @@ mod tests {
                 simple(&p, 0.0, CAMERA, &mut parts);
                 let (mut met, mut wrong) = (0, 0i32);
                 for i in 0..RAYS {
-                    let v = |k: i32| ((i * k) % PRIME) as f32 / PRIME as f32 - 0.5;
-                    let from = add(p.at, [v(37) * 1.6, v(53) * 1.6, v(71) * 1.6 + 0.2]);
-                    let way = unit([v(29), v(43) + 0.01, v(61)]);
+                    // Spread evenly over all six, each going on by a power of one number that is no fraction.
+                    let v = |k: i32| {
+                        (f64::from(i + 1) * 1.112_775_684_f64.powi(-k)).fract() as f32 - 0.5
+                    };
+                    let from = add(p.at, [v(1) * 1.6, v(2) * 1.6, v(3) * 1.6 + 0.2]);
+                    let way = unit([v(4), v(5) + 0.01, v(6)]);
                     let ray = |t: f32| add(from, mul(way, t));
                     // The nearest it comes to the shape, felt out in small steps.
                     let nearest = (-300..300)

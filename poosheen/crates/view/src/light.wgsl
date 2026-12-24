@@ -119,8 +119,10 @@ fn blocked(p: vec2<i32>, z: i32, way: vec3<f32>, most: i32, own_rock: bool) -> f
         if (kind(at) & 32) != 0 {
             continue;
         }
-        // Paler away from what throws it, if that is wished.
-        let left = 1.0 - l.k.shadow_fade * f32(i) / f32(most);
+        // Paler away from what throws it, if that is wished, and always gone where sight ends: a shadow cut off there
+        // would end in a straight line across the ground.
+        let part = f32(i) / f32(most);
+        let left = (1.0 - l.k.shadow_fade * part) * (1.0 - smoothstep(0.6, 1.0, part));
         if own_rock {
             much = max(much, min((over - 1.0) / (2.5 + 0.35 * f32(i)), 1.0) * left);
             if much >= 1.0 {
@@ -560,7 +562,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             dark = max(dark, in_mask(p, 0));
         }
         dark *= takes;
-        if craggy {
+        if craggy || (dark > 0.0 && dark < 1.0) {
             // In steps with ragged borders, as all light.
             let at = vec2<f32>(world);
             let off = (billow(at / 5.0 + 11.0) - 0.5) * 0.8 + (billow(at / 2.0) - 0.5) * 0.5;

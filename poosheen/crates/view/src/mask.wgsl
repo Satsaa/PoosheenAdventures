@@ -39,8 +39,8 @@ struct Flat {
     @location(4) @interpolate(flat) light: vec4<f32>,
     // Kind, first of what is taken out of it, how many of those, color.
     @location(5) @interpolate(flat) info: vec4<i32>,
-    // Where its thing stands.
-    @location(6) @interpolate(flat) at: vec3<f32>,
+    // Where its thing stands, and whether the shadow in the sun ends too early, 0 to 1.
+    @location(6) @interpolate(flat) at: vec4<f32>,
 };
 
 const EGG = 0;
@@ -129,9 +129,12 @@ fn vs(@builtin(vertex_index) v: u32, i: Cast) -> Flat {
     var grows = 1.0;
     var light = vec4<f32>(l.way.xyz, 0.0);
     var most = l.way.w;
+    var cut = 0.0;
     if i.what.y < 0 {
         let long = clamp((middle.z + up - low) / max(l.way.z, 0.01), 0.0, l.way.w);
         falls = -on_picture(l.way.xyz) * long;
+        // One that is whole on level ground stays dark to its end.
+        cut = smoothstep(1.0, 1.25, (middle.z + up - at.z) / max(l.way.z, 0.01) / max(most, 1.0));
     } else {
         let lamp = i.what.y;
         let spot = textureLoad(lamps, vec2<i32>(lamp % 256 * 3, lamp / 256), 0);
@@ -167,7 +170,7 @@ fn vs(@builtin(vertex_index) v: u32, i: Cast) -> Flat {
     out.form = vec4<f32>(p.form, most);
     out.light = light;
     out.info = vec4<i32>(p.kind, i32(i.part) + 1, p.cuts, i32(i.long.y));
-    out.at = at;
+    out.at = vec4<f32>(at, cut);
     return out;
 }
 
@@ -280,7 +283,7 @@ fn fs(in: Flat) -> @location(0) vec4<f32> {
         way = to / max(long, 0.001);
         far = long - 2.0;
     }
-    let o = origin - in.at;
+    let o = origin - in.at.xyz;
     let own = vec4<f32>(o, 1.0);
     let s = through(
         in.info.x,
@@ -311,7 +314,9 @@ fn fs(in: Flat) -> @location(0) vec4<f32> {
     if met.y - met.x < 0.2 {
         discard;
     }
-    var much = 1.0 - l.low.y * met.x / in.form.w;
+    // As in light.wgsl: gone where it would be cut off.
+    let part = met.x / in.form.w;
+    var much = (1.0 - l.low.y * part) * (1.0 - in.at.w * smoothstep(0.6, 1.0, part));
     if in.light.w > 0.0 {
         // Light from elsewhere fills the shadow of a lamp, the more the longer it is.
         much = clamp(1.6 * (1.0 - met.x * length(way.xy) / in.form.w), 0.0, 1.0) * 0.8;
