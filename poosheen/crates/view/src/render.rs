@@ -1463,11 +1463,11 @@ impl Renderer {
             }),
         );
         let l = &frame.light;
-        // Pixels per tile of it, or none.
+        // Pixels per part of it, or none.
         let gloom = frame
             .supply
             .gloom()
-            .map_or(0.0, |_| frame.supply.px() as f32);
+            .map_or(0.0, |_| (frame.supply.px() / crate::gloom::FINE) as f32);
         let shows = frame.switches.lamps && !frame.spells.is_empty();
         let spell = frame
             .supply

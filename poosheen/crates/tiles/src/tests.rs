@@ -739,6 +739,92 @@ fn pit_room(c: &Content, seed: u64) -> Area {
     a
 }
 
+/// Where a floor ends one sees from the front how thick it is, and a dark line goes around all of it, whichever way it
+/// turns there: above a liquid, and above a pit.
+#[test]
+fn floors_are_outlined_wherever_they_end() {
+    let c = content();
+    let find = |name: &str| c.materials.find(name).expect("a material").index;
+    let water = find("water");
+    let wet = [
+        Some(c.materials[content::Ref::new(water)].ramp.index),
+        c.materials[content::Ref::new(water)]
+            .liquid
+            .as_ref()
+            .and_then(|l| l.foam)
+            .map(|f| f.index),
+    ];
+    let shapes: [&[(i32, i32)]; 4] = [
+        &octagon(3, 3, 5, 4, 0),
+        &octagon(3, 3, 6, 5, 2),
+        &[
+            (2, 3),
+            (5, 3),
+            (5, 4),
+            (6, 4),
+            (8, 2),
+            (9, 2),
+            (9, 8),
+            (7, 6),
+            (5, 8),
+            (4, 8),
+            (4, 6),
+            (2, 6),
+        ],
+        &[
+            (2, 4),
+            (4, 2),
+            (9, 2),
+            (7, 4),
+            (9, 6),
+            (6, 9),
+            (3, 6),
+            (3, 5),
+        ],
+    ];
+    let mut bare = Vec::new();
+    for px in [16, 32] {
+        let mut set = Tileset::new(&c, px);
+        for below in [cell(Form::Liquid { depth: 1 }, 0, water), Cell::default()] {
+            for name in ["plaza", "cobble", "badlands"] {
+                for (i, shape) in shapes.iter().enumerate() {
+                    let mut a = Area::new("ends", AreaKind::Built, 12, 12);
+                    fill(&mut a, &octagon(0, 0, 12, 12, 0), below);
+                    fill(&mut a, shape, cell(Form::Floor, 0, find(name)));
+                    let seen = compose(&mut set, &a, 0.0, Layer::Edge);
+                    let out = |t: &Texel| {
+                        t.cover == Cover::None || wet.contains(&Some(u16::from_le_bytes(t.ramp)))
+                    };
+                    let mut many = 0;
+                    for (i0, j0, _) in pairs(seen.w, seen.h) {
+                        for (land, off) in [(i0, j0), (j0, i0)] {
+                            let (land, off) = (&seen.texels[land], &seen.texels[off]);
+                            if out(land) || !out(off) {
+                                continue;
+                            }
+                            many += 1;
+                            if land.cover != Cover::Line && land.tone != 0 {
+                                let (x, y) = (i0 as i32 % seen.w, i0 as i32 / seen.w);
+                                let over = below.form;
+                                bare.push(format!(
+                                    "{name} over {over:?}, shape {i}, {px} pixels: {x},{y}"
+                                ));
+                            }
+                        }
+                    }
+                    assert!(many > 100);
+                }
+            }
+        }
+    }
+    assert!(
+        bare.is_empty(),
+        "{} without a line: {:#?}",
+        bare.len(),
+        &bare[..bare.len().min(60)]
+    );
+}
+
 /// Over a pit in a room every wall goes on down, whichever way it looks, and is lost in the dark. A floor never does:
 /// it shows a few pixels of how thick it is, on its lower side.
 #[test]

@@ -127,6 +127,7 @@ const SHEETS: &[Sheet] = &[
     ("dungeon", dungeon),
     ("cave", cave),
     ("rooms", rooms),
+    ("ends", ends),
     ("sky", sky),
     ("bridges", bridges),
     ("houses", houses),
@@ -610,6 +611,56 @@ fn paths(s: &mut Studio) {
         }
     }
     s.save("paths", &a);
+}
+
+/// Where floors end over a liquid, over a pit in a room, and in the sky, with square and slanting corners of both sorts.
+fn ends(s: &mut Studio) {
+    let (water, void) = (s.liquid("water", 1, 0), Cell::default());
+    for (kind, name, below, floors) in [
+        (
+            AreaKind::Built,
+            "ends-water",
+            water,
+            ["plaza", "cobble", "mud", "badlands"],
+        ),
+        (
+            AreaKind::Built,
+            "ends-void",
+            void,
+            ["plaza", "calm_tiles", "grass", "cave_floor"],
+        ),
+        (
+            AreaKind::Surface,
+            "ends-sky",
+            void,
+            ["plaza", "cobble", "grass", "badlands"],
+        ),
+    ] {
+        let mut a = blank(name, kind, 34, 13, below);
+        for (i, floor) in floors.into_iter().enumerate() {
+            let x = 1 + i as i32 * 8;
+            let floor = s.floor(floor, 0);
+            fill(&mut a, &octagon(x, 1, 3, 3, 0), floor);
+            fill(&mut a, &octagon(x + 4, 1, 3, 3, 1), floor);
+            // A tooth, a notch, and one side that slants into the other.
+            let shape = [
+                (0, 5),
+                (3, 5),
+                (3, 6),
+                (4, 6),
+                (6, 4),
+                (7, 4),
+                (7, 10),
+                (5, 8),
+                (3, 10),
+                (2, 10),
+                (2, 8),
+                (0, 8),
+            ];
+            fill(&mut a, &shape.map(|(dx, dy)| (x + dx, dy)), floor);
+        }
+        s.save(name, &a);
+    }
 }
 
 fn sky(s: &mut Studio) {
