@@ -344,6 +344,7 @@ fn walls(a: &Around, p: Point, c: Cell, face: Dir8, row: u8, mask: Mask, out: &m
             north,
             top: a.beyond(p, t, true),
             foot: a.beyond(p, t, false),
+            mix: a.mix(p, c),
             mitre: mitres(a, p, c, face, mask),
             mask,
         })

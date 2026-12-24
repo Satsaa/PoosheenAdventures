@@ -1,0 +1,12 @@
+(
+    on: ["tail", "foot", "hand"],
+    layer: "ring",
+    fit: (weight: 1, only: ["warmblood", "coldblood", "mineral"], suits: [("dungeon", 3), ("ruin", 2)], never: ["jelly", "ghostly"]),
+    times: 9,
+    round: "(i - 0.5) * 360 / n",
+    up: "0.35",
+    sketch: (parts: [
+        (skin: "metal", shape: Box(("3.8 * hx / n", "1.6 * px", "2.4 * px"), "0.8 * px"), at: (0, "1.2 * px", 0), join: Soft(0.004)),
+        (skin: "trim", when: "0.5 - (i % 3)", shape: Ball("1.8 * px"), at: (0, "3.4 * px", 0)),
+    ]),
+)

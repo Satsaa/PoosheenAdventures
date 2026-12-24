@@ -89,8 +89,8 @@ struct Layers {
     @location(0) paint: vec4<f32>,
     @location(1) normal: vec4<f32>,
     @location(2) rest: vec4<f32>,
-    // How far it goes on behind this, 0 for ever.
-    @location(3) deep: f32,
+    // First how far it goes on behind this, 0 for ever. In water mirror.wgsl writes over it.
+    @location(3) deep: vec4<f32>,
     @builtin(frag_depth) depth: f32,
 };
 
@@ -260,7 +260,7 @@ fn fs(in: Flat) -> Layers {
     out.normal = vec4<f32>(b.xyz, c.x);
     let zz = u32(clamp(z + 8192, 0, 65535));
     out.rest = vec4<f32>(f32(zz & 255u) / 255.0, f32(zz >> 8u) / 255.0, c.y, c.z);
-    out.deep = select(0.0, max(c.w, 1.0 / 255.0), free);
+    out.deep = vec4<f32>(select(0.0, max(c.w, 1.0 / 255.0), free), 0.0, 0.0, 0.0);
     out.depth = clamp((key + 131072.0) / 1048576.0, 0.0, 1.0);
     return out;
 }

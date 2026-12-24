@@ -1,0 +1,14 @@
+// It runs down itself, slowly, and never gets anywhere.
+(
+    on: ["trunk", "arm", "bulk", "head"],
+    layer: "cover",
+    fit: (weight: 4, only: ["wobbly", "jelly", "ghostly"], suits: [("bog", 2), ("ghostly", 2)]),
+    rows: 3,
+    times: "max(round(4.4 * hx / max(11 * px, hx * 0.36)), 4)",
+    round: "(i + 0.5 * (j % 2)) * 360 / n + roll(-12, 12, j)",
+    up: "0.95 - 0.55 * j + roll(-0.1, 0.1, j + 5)",
+    sketch: (
+        lets: [("long", "hz * roll(0.22, 0.62, j + 3)"), ("r", "max(hx * roll(0.07, 0.12, j), 2 * px)")],
+        parts: [(skin: "it", shape: Limb(to: (0, "1.5 * px", "-long"), from_r: "r * 0.7", to_r: "r * 1.15"), at: (0, "0.5 * px", 0), join: Soft(0.010))],
+    ),
+)

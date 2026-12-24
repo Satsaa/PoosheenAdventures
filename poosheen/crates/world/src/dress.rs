@@ -47,11 +47,10 @@ pub fn paths(plan: &mut Plan) {
 /// Turns a tile into what its ground becomes under many feet.
 fn tread(f: &mut Field, content: &Content, p: Point) {
     let Some(t) = f.area.tile_mut(p) else { return };
-    let Some(c) = t.whole().filter(|c| c.form == Form::Floor) else {
-        return;
-    };
-    if let Some(m) = content.materials[Ref::new(c.material)].treads {
-        t.cells.iter_mut().for_each(|c| c.material = m.index);
+    for c in t.cells.iter_mut().filter(|c| c.form == Form::Floor) {
+        if let Some(m) = content.materials[Ref::new(c.material)].treads {
+            c.material = m.index;
+        }
     }
 }
 
@@ -230,10 +229,34 @@ pub fn grow(f: &mut Field, content: &Content, rng: &Rng, woods: f32) {
         out
     });
     let mut feet = Feet::of(f, &content.things);
+    let mut most: BTreeMap<Point, f32> = BTreeMap::new();
+    for (p, high) in f.area.buildings.iter().flat_map(|b| content.bounds(b)) {
+        let of = most.entry(p).or_insert(high);
+        *of = of.min(high);
+    }
+    let rises: Vec<f32> = content.things.iter().map(|t| content.rise(t.0)).collect();
+    // Nothing grows before a window, or half under a roof.
+    let clears = |t: Ref<Thing>, p: Point| {
+        let s = content.things[t].size;
+        (0..i32::from(s.1)).all(|y| {
+            (0..i32::from(s.0)).all(|x| {
+                let of = most.get(&Point::new(p.x + x, p.y + y));
+                of.is_none_or(|m| rises[usize::from(t.index)] <= *m)
+            })
+        })
+    };
     for (p, t) in rows.into_iter().flatten() {
         let rng = rng.at(p.x, p.y);
-        if put(f, &mut feet, content, Ref::new(t), p, &rng) {
-            company(f, &mut feet, content, Ref::new(t), p, &rng.fork("company"));
+        if put(f, &mut feet, content, &clears, Ref::new(t), p, &rng) {
+            company(
+                f,
+                &mut feet,
+                content,
+                &clears,
+                Ref::new(t),
+                p,
+                &rng.fork("company"),
+            );
         }
     }
 }
@@ -244,6 +267,7 @@ fn put(
     f: &mut Field,
     feet: &mut Feet,
     content: &Content,
+    clears: &impl Fn(Ref<Thing>, Point) -> bool,
     t: Ref<Thing>,
     p: Point,
     rng: &Rng,
@@ -251,7 +275,7 @@ fn put(
     let thing = &content.things[t];
     let (w, h) = (i32::from(thing.size.0), i32::from(thing.size.1));
     let fits = (0..h).all(|y| (0..w).all(|x| f.use_at(Point::new(p.x + x, p.y + y)) == Use::Free));
-    let puts = fits && !(thing.solid && parts(f, p, w, h));
+    let puts = fits && clears(t, p) && !(thing.solid && parts(f, p, w, h));
     if puts {
         let seed = feet.seed(f, thing, p, rng);
         place(f, content, t, p, seed);
@@ -260,7 +284,15 @@ fn put(
 }
 
 /// What comes with it, on ground around it that suits it and is still free. No company of its own comes with that.
-fn company(f: &mut Field, feet: &mut Feet, content: &Content, t: Ref<Thing>, p: Point, rng: &Rng) {
+fn company(
+    f: &mut Field,
+    feet: &mut Feet,
+    content: &Content,
+    clears: &impl Fn(Ref<Thing>, Point) -> bool,
+    t: Ref<Thing>,
+    p: Point,
+    rng: &Rng,
+) {
     let thing = &content.things[t];
     let (w, h) = (i32::from(thing.size.0), i32::from(thing.size.1));
     let zone = f.zone_at(p);
@@ -277,7 +309,7 @@ fn company(f: &mut Field, feet: &mut Feet, content: &Content, t: Ref<Thing>, p: 
             if let Some(k) = r.weighted(of)
                 && r.chance(f.suits(content, &content.things[c.of[k].0], q))
             {
-                put(f, feet, content, c.of[k].0, q, &r.nth(n as u64));
+                put(f, feet, content, clears, c.of[k].0, q, &r.nth(n as u64));
             }
         }
     }
@@ -286,13 +318,21 @@ fn company(f: &mut Field, feet: &mut Feet, content: &Content, t: Ref<Thing>, p: 
 /// Whether the free ground in and around a rectangle still hangs together where it did, once some of its tiles
 /// are shut.
 pub fn stays_whole(f: &Field, at: Point, w: i32, h: i32, shut: impl Fn(i32, i32) -> bool) -> bool {
-    const RIM: i32 = 3;
+    holds(f, at, w, h, 3, shut)
+}
+
+/// The same for what closes a ring, such as the last post of a fence, whose way in may be farther off.
+pub fn stays_joined(f: &Field, at: Point, w: i32, h: i32) -> bool {
+    stays_whole(f, at, w, h, |_, _| true) || holds(f, at, w, h, 24, |_, _| true)
+}
+
+fn holds(f: &Field, at: Point, w: i32, h: i32, rim: i32, shut: impl Fn(i32, i32) -> bool) -> bool {
     let z = f.zone_at(Point::new(at.x + w / 2, at.y + h / 2));
-    let (bw, bh) = (w + 2 * RIM, h + 2 * RIM);
+    let (bw, bh) = (w + 2 * rim, h + 2 * rim);
     let index = |x: i32, y: i32| (y * bw + x) as usize;
     let mut open: Vec<bool> = (0..bw * bh)
         .map(|i| {
-            let p = Point::new(at.x - RIM + i % bw, at.y - RIM + i / bw);
+            let p = Point::new(at.x - rim + i % bw, at.y - rim + i / bw);
             f.use_at(p) != Use::Taken && f.zone_at(p) != NONE && (f.zone_at(p) == z || z == NONE)
         })
         .collect();
@@ -328,7 +368,7 @@ pub fn stays_whole(f: &Field, at: Point, w: i32, h: i32, shut: impl Fn(i32, i32)
     for y in 0..h {
         for x in 0..w {
             if shut(x, y) {
-                open[index(x + RIM, y + RIM)] = false;
+                open[index(x + rim, y + rim)] = false;
             }
         }
     }

@@ -4,4 +4,11 @@
     tags: ["container", "kitchen"],
     models: [("grain-sacks", 1)],
     solid: true,
+    holds: (
+        takes: [("harvest", 3), ("raw", 1.5), ("spoils", 3)],
+        worth: (Plain, Plain),
+        top: 0.42,
+        at: [("holy", 0), ("dungeon", 0.2), ("sky", 0)],
+        usual: (any: ["harvest", "savoury"], chance: 0.6, many: (1, 2)),
+    ),
 )

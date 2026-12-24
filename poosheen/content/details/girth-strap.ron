@@ -1,0 +1,18 @@
+// Somebody rode it. Once.
+(
+    on: ["trunk"],
+    layer: "waist",
+    fit: (weight: 1.6, only: ["quadruped"], suits: [("settled", 2), ("ruin", 2), ("dungeon", 2)], never: ["handed", "wooden"]),
+    rows: 2,
+    times: 14,
+    round: "(i - 0.5) * 360 / n",
+    up: "0.34 - 0.52 * (j - 1)",
+    sketch: (
+        skins: [("strap", (ramp: "wood-dark", grain: Leather(0.05))), ("buckle", (ramp: "brass", shine: 0.8, polish: 0.7))],
+        lets: [("w", "3.6 * max(hx, hy) / n")],
+        parts: [
+            (skin: "strap", shape: Box(("w", "1.8 * px", "3.2 * px"), "0.8 * px"), at: (0, "1.4 * px", 0), join: Soft(0.004)),
+            (skin: "buckle", when: "0.5 - (i % 3)", shape: Ball("2 * px"), at: (0, "3.4 * px", 0)),
+        ],
+    ),
+)

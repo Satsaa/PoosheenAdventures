@@ -192,7 +192,7 @@ impl House<'_> {
         let frame = facing(Dir8::S);
         // The window as in a wall whose sill is at the slope.
         let size = self.shell.windows.as_ref().map_or(0.0, |w| w.size.1);
-        let storey = self.shell.storey * self.px;
+        let storey = self.storey;
         let low = ((storey - (size * self.px).round()) * 0.55).round();
         if let Some(i) = self.window(x, up + low - 0.12 * self.px, d.id, 1, true) {
             return (i, frame, material);

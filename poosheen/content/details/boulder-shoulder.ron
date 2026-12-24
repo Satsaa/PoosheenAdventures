@@ -1,0 +1,12 @@
+(
+    on: ["arm"],
+    layer: "shoulder",
+    fit: (weight: 5, only: ["mineral"], never: ["wooden", "many-armed"]),
+    times: 5,
+    round: "90 + 50 * (i - 3)",
+    up: "roll(0.35, 0.95, 1)",
+    sketch: (
+        lets: [("s", "max(min(hx, hz) * roll(0.45, 0.85, 2), 5 * px)")],
+        parts: [(skin: "it", shape: Box(("s", "s * 0.8", "s * 0.9"), "1 * px"), at: (0, "s * 0.2", "s * 0.3"), turn: ("roll(-35, 20, 3)", "roll(-35, 35, 4)", "roll(-30, 30, 5)"))],
+    ),
+)

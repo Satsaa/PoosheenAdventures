@@ -1,0 +1,14 @@
+(
+    name: "Pedestal",
+    about: "Whatever stands on it was put there to be looked at, and a little to be taken.",
+    tags: ["pedestal"],
+    models: [("item-pedestal", 1)],
+    solid: true,
+    light: (color: 0xffdc96, reach: 2.6, height: 1.1),
+    holds: (
+        worth: (Fine, Great),
+        shown: true,
+        top: 0.56,
+        at: [("temple", 2), ("shrine", 2), ("holy", 2), ("tower", 1.4), ("home", 0.3), ("settled", 0.3)],
+    ),
+)

@@ -2,7 +2,7 @@
 //! the screen. So a pixel looks along the points (x, y + z, z), and the highest one that is solid is seen.
 
 use crate::bake::{FLAT, Frame, Stock, line, texel};
-use crate::noise::{hash, noise};
+use crate::noise::{hash, noise, unit};
 use crate::paint::{Ink, MIDDLE, Spot, look};
 use art::Bitmap;
 use core_::Point;
@@ -18,6 +18,9 @@ pub struct Place {
     pub from: f32,
     pub long: f32,
     pub open: bool,
+    /// Seen by the water under it, which lies this far below the banks: a pixel then looks along the points
+    /// (x, y - z, z) from there up, and the lowest one that is solid is seen.
+    pub under: Option<f32>,
 }
 
 /// Extents along the span, across it and up, in pixels.
@@ -51,13 +54,43 @@ pub struct Solid {
     pub shade: f32,
     /// The part of the span it belongs to.
     pub owner: i32,
-    /// Underside of the arch it is cut from.
-    pub arch: Option<f32>,
+    /// The arch it stands on.
+    pub arch: Option<Arch>,
+    /// A single stone, squared by hand.
+    pub cut: Option<Cut>,
+}
+
+/// Half an oval over the water, in pixels.
+#[derive(Clone, Copy)]
+pub struct Arch {
+    /// Its middle along the span, and how far it reaches to each side.
+    pub mid: f32,
+    pub half: f32,
+    /// Where it begins to bend, and how high it rises from there.
+    pub spring: f32,
+    pub high: f32,
+}
+
+impl Arch {
+    /// Its underside this far from the middle.
+    pub fn under(&self, x: f32) -> f32 {
+        let k = x / self.half;
+        self.spring + self.high * (1.0 - k * k).max(0.0).sqrt()
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Cut {
+    pub id: u32,
+    /// How steeply the row it is one of climbs along the span: it is worn that way, though it lies level.
+    pub slope: f32,
+    pub bright: f32,
 }
 
 #[derive(Clone, Copy, PartialEq)]
 enum Side {
     Top,
+    Bottom,
     Along,
     Across,
     Round(f32),
@@ -75,9 +108,10 @@ struct Hit {
 }
 
 impl Shape {
-    /// Highest and lowest point on the ray whose ground point is (`a0`, `c0`).
+    /// Highest and lowest point on the ray whose ground point is (`a0`, `c0`), and the side it is met on.
     fn hit(&self, a0: f32, c0: f32, place: &Place) -> Option<(f32, f32, Side)> {
-        let (ka, kc) = (place.along[1], place.right[1]);
+        let (ka, kc) = place.lean();
+        let under = place.under.is_some();
         // Where a coordinate is within its extent, as heights.
         let within = |v: f32, k: f32, [lo, hi]: [f32; 2]| {
             if k.abs() < 1e-4 {
@@ -99,7 +133,13 @@ impl Shape {
                 if high <= low + 1e-3 {
                     return None;
                 }
-                let side = if high >= z[1] - 1e-3 {
+                let side = if under && low <= z[0] + 1e-3 {
+                    Side::Bottom
+                } else if under && al > cl + 1e-2 {
+                    Side::Along
+                } else if under {
+                    Side::Across
+                } else if high >= z[1] - 1e-3 {
                     Side::Top
                 } else if ah < ch - 1e-2 {
                     Side::Along
@@ -115,18 +155,26 @@ impl Shape {
                 let qa = kc * kc + 1.0;
                 let qb = 2.0 * (d * kc - mid);
                 let qc = d * d + mid * mid - r * r;
-                let under = qb * qb - 4.0 * qa * qc;
-                if under < 0.0 {
+                let inner = qb * qb - 4.0 * qa * qc;
+                if inner < 0.0 {
                     return None;
                 }
-                let root = under.sqrt();
+                let root = inner.sqrt();
                 let (low, high) = ((-qb - root) / (2.0 * qa), (-qb + root) / (2.0 * qa));
                 // Ends are bowed: 1 along the trunk's middle on screen, 0 at its sides.
-                let bow = (under / (4.0 * qa * r * r)).clamp(0.0, 1.0).sqrt();
+                let bow = (inner / (4.0 * qa * r * r)).clamp(0.0, 1.0).sqrt();
                 let ends = [a[0] - cut[0] * (bow - 1.0), a[1] + cut[1] * (bow - 1.0)];
                 let (al, ah) = within(a0, ka, ends)?;
                 if ah < low || al > high {
                     return None;
+                }
+                if under {
+                    let round = ((d + low * kc) / r).clamp(-1.0, 1.0);
+                    return Some(if al > low {
+                        (high.min(ah), al, Side::Along)
+                    } else {
+                        (high.min(ah), low, Side::Round(round))
+                    });
                 }
                 let low = low.max(al);
                 if high > ah {
@@ -157,8 +205,15 @@ impl Shape {
 }
 
 impl Place {
+    /// How a height moves the ground point of a ray, along and across.
+    fn lean(&self) -> (f32, f32) {
+        let k = if self.under.is_some() { -1.0 } else { 1.0 };
+        (self.along[1] * k, self.right[1] * k)
+    }
+
     fn screen(&self, a: f32, c: f32, z: f32) -> (f32, f32) {
         let a = a - self.from;
+        let z = if self.under.is_some() { -z } else { z };
         (
             a * self.along[0] + c * self.right[0],
             a * self.along[1] + c * self.right[1] - z,
@@ -173,16 +228,21 @@ impl Place {
     }
 }
 
-/// The pixels of a span that belong to one of its parts, or to any. Heights count from `below` its banks.
+/// The pixels of a span that belong to one of its parts, or to any. Heights count from `below` its banks. `others` are
+/// not drawn, and only count for how much there is behind a pixel.
 pub fn draw(
     stock: &Stock,
     place: &Place,
     solids: &[Solid],
+    others: &[Solid],
     part: Option<i32>,
     lines: bool,
     below: i32,
 ) -> Bitmap {
     let empty = || Bitmap::new(1, 1, Point::new(0, 0));
+    let under = place.under.is_some();
+    // By how much one height is nearer to whoever looks than another.
+    let nearer = |a: f32, b: f32| if under { b - a } else { a - b };
     let bounds = |s: &Solid| {
         let (a, c, z) = s.shape.reach();
         let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
@@ -227,9 +287,15 @@ pub fn draw(
                 // A hair off the middle: along a diagonal the very middles of pixels lie on the lines of
                 // solids and textures, and rounding would decide which side they are on.
                 let (a, c) = place.ground(x as f32 + 0.5137, y as f32 + 0.5059);
-                let Some((z, low, side)) = s.shape.hit(a, c, place) else {
+                let Some((mut z, low, side)) = s.shape.hit(a, c, place) else {
                     continue;
                 };
+                if let Some(deep) = place.under {
+                    if z <= -deep {
+                        continue;
+                    }
+                    z = low.max(-deep);
+                }
                 // The banks hide what is below them.
                 if z < 0.0 && (a < -1e-2 || (a > place.long + 1e-2 && !place.open)) {
                     continue;
@@ -238,14 +304,30 @@ pub fn draw(
                 met[at].push([z, low]);
                 let slot = &mut hits[at];
                 // Where two parts touch, the earlier has the pixel, whatever the last digits say.
-                if slot.as_ref().is_none_or(|h| z > h.z + 1e-2) {
+                if slot.as_ref().is_none_or(|h| nearer(z, h.z) > 1e-2) {
+                    let (ka, kc) = place.lean();
                     *slot = Some(Hit {
                         z,
-                        a: a + z * place.along[1],
-                        c: c + z * place.right[1],
+                        a: a + z * ka,
+                        c: c + z * kc,
                         side,
                         solid: i,
                     });
+                }
+            }
+        }
+    }
+    for s in others {
+        let b = bounds(s);
+        for y in b[1].max(y0)..b[3].min(y0 + h) {
+            for x in b[0].max(x0)..b[2].min(x0 + w) {
+                let at = ((y - y0) * w + x - x0) as usize;
+                if hits[at].is_none() {
+                    continue;
+                }
+                let (a, c) = place.ground(x as f32 + 0.5137, y as f32 + 0.5059);
+                if let Some((z, low, _)) = s.shape.hit(a, c, place) {
+                    met[at].push([z, low]);
                 }
             }
         }
@@ -267,10 +349,12 @@ pub fn draw(
                 }
                 hits[(qy * w + qx) as usize].as_ref().is_none_or(|o| {
                     let other = &solids[o.solid];
-                    (other.group, other.material) != (s.group, s.material) && o.z < hit.z - 2.5
+                    (other.group, other.material) != (s.group, s.material)
+                        && nearer(hit.z, o.z) > 2.5
                 })
             };
-            let edge = ends(0, 1) || (lines && s.group >= 200 && (ends(1, 0) || ends(-1, 0)));
+            let edge = ends(0, if under { -1 } else { 1 })
+                || (lines && s.group >= 200 && (ends(1, 0) || ends(-1, 0)));
             out.texels[i] = art::Texel {
                 deep: deep(&mut met[i], hit.z),
                 ..shade(stock, place, s, hit, edge, below as f32)
@@ -283,12 +367,11 @@ pub fn draw(
 /// How far down all goes on without a gap from a height, given what is met as highest and lowest points.
 fn deep(met: &mut [[f32; 2]], top: f32) -> u8 {
     met.sort_by(|a, b| b[0].total_cmp(&a[0]));
-    let low = met.iter().fold(
-        top,
-        |low, m| {
-            if m[0] > low - 1.0 { low.min(m[1]) } else { low }
-        },
-    );
+    let low = met.iter().fold(top, |low, m| {
+        // Where one stone lies higher than the next, sight comes out of its flank just above that. Light would
+        // draw a thin line through the shadow there.
+        if m[0] > low - 2.5 { low.min(m[1]) } else { low }
+    });
     (top - low).round().clamp(1.0, 255.0) as u8
 }
 
@@ -312,14 +395,16 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool, below: 
         && hit.side == Side::Along
     {
         // Nor is its uneven flank a row of corners.
-        hit.side = if hit.z > z[1] - 2.5 {
+        hit.side = if place.under.is_some() && hit.z < z[0] + 2.5 {
+            Side::Bottom
+        } else if place.under.is_none() && hit.z > z[1] - 2.5 {
             Side::Top
         } else {
             Side::Across
         };
     }
     let frame = match hit.side {
-        Side::Top => FLAT,
+        Side::Top | Side::Bottom => FLAT,
         Side::Along => upright(toward(place.along), place.right),
         Side::Across => upright(toward(place.right), place.along),
         Side::Sawn(_) => FLAT,
@@ -338,6 +423,7 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool, below: 
             ..line(ramp, &frame)
         };
     }
+    let bottom = matches!(hit.side, Side::Bottom);
     let top = matches!(hit.side, Side::Top);
     let mut ink = Ink {
         ramp,
@@ -357,6 +443,18 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool, below: 
         lively: 1.0,
         patch: None,
     };
+    if let Some(cut) = &s.cut {
+        ink.step = dressed(place, s, cut, &hit) + s.shade;
+        if bottom {
+            ink.step = (ink.step - 2.0).max(0.0);
+        }
+        let mut frame = frame;
+        if top {
+            let k = -cut.slope;
+            frame.out = [place.along[0] * k, place.along[1] * k, 1.0];
+        }
+        return texel(&ink, &frame, hit.z + below, m);
+    }
     let around = if hit.side == Side::Along {
         hit.c
     } else {
@@ -394,18 +492,33 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool, below: 
                     };
                 }
             }
+        } else if bottom {
+            ink = look(stock.wall_look(s.material), m, &spot(hit.a, hit.c), 3);
         } else {
             ink = look(stock.wall_look(s.material), m, &spot(around, -hit.z), 3);
-            if let Some(low) = s.arch {
-                // The stones of the arch stand on edge around it.
-                let d = hit.z - low;
+            if let Some(arch) = &s.arch {
+                // Its stones stand on edge around it, their joints toward its middle.
+                let (x, y) = (hit.a - arch.mid, hit.z - arch.spring);
+                let far = ((x / arch.half).powi(2) + (y / arch.high).powi(2)).sqrt();
+                let turn = libm::atan2f(y / arch.high, x / arch.half);
+                // Pixels beyond its underside.
+                let d = (far - 1.0) * (x * x + y * y).sqrt() / far.max(0.01);
                 let ring = (p * 0.17).round();
-                if d < ring {
-                    let joint = (around / (p * 0.16)).fract() < 0.2;
+                if d < ring && y > 0.0 {
+                    // An odd number, so that one is the keystone.
+                    let round = 1.6 * (arch.half + arch.high);
+                    let n = ((round / (p * 0.26) - 1.0) / 2.0).round() * 2.0 + 1.0;
+                    let at = turn / core::f32::consts::PI * n;
+                    let joint = at.fract() * round / n < 1.0;
+                    let own = unit(hash(at.floor() as i32, 0xa2c, 0), 1);
                     ink = Ink {
                         ramp,
                         step: if d < 1.0 || joint {
                             MIDDLE - 2.0
+                        } else if d > ring - 1.5 {
+                            MIDDLE + 2.0
+                        } else if own < 0.3 {
+                            MIDDLE
                         } else {
                             MIDDLE + 1.0
                         },
@@ -413,7 +526,7 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool, below: 
                         rise: 0.0,
                         glow: 0.0,
                     };
-                } else if d < ring + 1.0 {
+                } else if d < ring + 1.0 && y > 0.0 {
                     ink.step = 0.0;
                 }
             }
@@ -426,19 +539,21 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool, below: 
                 // Across the grain from the solid's own corner, so that equal parts have equal grain.
                 let (hit_a, hit_c) = (hit.a - a[0], hit.c - c[0]);
                 let size = [a[1] - a[0], c[1] - c[0], z[1] - z[0]];
-                if size[2] > size[1] && size[2] > size[0] && !top {
+                if size[2] > size[1] && size[2] > size[0] && !top && !bottom {
                     (hit.z, hit_a + hit_c)
                 } else if size[1] > size[0] + 0.1 {
-                    (hit.c, hit_a + if top { 0.0 } else { hit.z })
+                    (hit.c, hit_a + if top || bottom { 0.0 } else { hit.z })
                 } else {
-                    (hit.a, hit_c + if top { 0.0 } else { hit.z })
+                    (hit.a, hit_c + if top || bottom { 0.0 } else { hit.z })
                 }
             }
         };
         if let Side::Round(c) = hit.side {
             // Bands of light around a trunk, brightest toward the sky.
+            let below = place.under.is_some();
             let south = c * if place.right[1] < 0.0 { -1.0 } else { 1.0 };
             ink.step += match south {
+                _ if below => -1.0,
                 x if x < -0.75 => -1.0,
                 x if x < 0.1 => 1.0,
                 x if x < 0.55 => 0.0,
@@ -479,5 +594,58 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool, below: 
         }
     }
     ink.step += s.shade;
+    if bottom {
+        // No light finds its way there.
+        ink.step = (ink.step - 2.0).max(0.0);
+    }
     texel(&ink, &frame, hit.z + below, m)
+}
+
+/// The tone of a pixel of a squared stone: a joint on two of its sides, an edge that catches light on the two others,
+/// and between them what the chisel and the years left.
+fn dressed(place: &Place, s: &Solid, cut: &Cut, hit: &Hit) -> f32 {
+    let Shape::Block { a, c, z } = s.shape else {
+        return MIDDLE;
+    };
+    // Pixels to its sides, and whether a side is turned to the upper left of the picture.
+    let lit = |v: [f32; 2]| v[0] + 1.5 * v[1] < 0.0;
+    let along = [
+        (hit.a - a[0], !lit(place.along)),
+        (a[1] - hit.a, lit(place.along)),
+    ];
+    let across = [
+        (hit.c - c[0], !lit(place.right)),
+        (c[1] - hit.c, lit(place.right)),
+    ];
+    let up = [(z[1] - hit.z, true), (hit.z - z[0], false)];
+    let (sides, at) = match hit.side {
+        Side::Along => ([across, up], [hit.c - c[0], hit.z - z[0]]),
+        Side::Across => ([along, up], [hit.a - a[0], hit.z - z[0]]),
+        _ => ([along, across], [hit.a - a[0], hit.c - c[0]]),
+    };
+    let least = |of: bool| {
+        let all = sides.iter().flatten().filter(|s| s.1 == of);
+        all.map(|s| s.0).fold(f32::MAX, f32::min)
+    };
+    let (joint, edge) = (least(false), least(true));
+    let own = MIDDLE + cut.bright + if hit.side != Side::Top { -1.0 } else { 0.0 };
+    // Corners are worn off.
+    let corner = sides
+        .iter()
+        .map(|s| s[0].0.min(s[1].0))
+        .fold(0.0, |n, d| n + d);
+    let small = sides.iter().any(|s| s[0].0 + s[1].0 < 4.0);
+    if !small && (joint < 1.0 || corner < 1.5) {
+        return own - 2.0;
+    }
+    let tone = match unit(cut.id, 1) {
+        x if x < 0.28 => -1.0,
+        x if x > 0.93 => 1.0,
+        _ => 0.0,
+    };
+    let chip = noise(at[0] + 64.0, at[1] + 64.0, 3.2, [4096.0; 2], cut.id);
+    if edge < 1.0 {
+        return own + if chip > 0.66 { 0.0 } else { 1.0 };
+    }
+    own + tone + if chip > 0.76 { -1.0 } else { 0.0 }
 }

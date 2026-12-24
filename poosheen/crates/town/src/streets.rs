@@ -1,13 +1,14 @@
 //! Streets: first the roads that lead there, then the square, then one street after another where there is
 //! room for houses along it.
 
+use crate::ground::Over;
 use crate::pen::{self, toward};
 use crate::roads;
 use crate::route::Line;
-use crate::work::{FAR, ROAD, SQUARE, STREET, Street, USED, WAY, Work};
+use crate::work::{FAR, ROAD, SPAN, SQUARE, STREET, Street, USED, WAY, Work};
 use content::Ref;
 use content::settle::{Road, Shape};
-use core_::{Dir8, Point, Rng};
+use core_::{Dir8, Form, Point, Rng};
 
 /// Longest bridge a street takes, in tiles.
 pub const LONGEST: i32 = 6;
@@ -20,9 +21,8 @@ fn choose<T: Copy>(r: &mut Rng, of: &[(T, f32)]) -> Option<T> {
 /// A part of a road in the window.
 pub struct Part {
     pub line: Line,
-    /// How wide the road is at each corner, and what it was laid out for.
+    /// How wide the road is at each corner.
     pub wide: Vec<i32>,
-    pub laid: i32,
 }
 
 struct Idea {
@@ -61,12 +61,7 @@ impl Work<'_> {
             i32::from(self.content.roads[side].wide),
         );
         let mut long = 0.0;
-        for Part {
-            line,
-            wide: road,
-            laid,
-        } in through
-        {
+        for Part { line, wide: road } in through {
             let near = line.at.iter().any(|p| {
                 let (x, y) = self.local(*p);
                 self.out(x, y) < self.core
@@ -80,15 +75,15 @@ impl Work<'_> {
                 })
                 .count() as f32;
             // Never narrower than the road, whose edges would show beside it.
-            let mut wide = road;
-            if near {
+            let (line, wide) = if near {
                 // Only on own ground: neighbours do not know of it.
-                roads::widen(&self.g, &line, broad, &mut wide);
-            }
+                roads::broaden(&self.g, &line, broad, &road, roads::LONGEST)
+            } else {
+                (line, road)
+            };
             self.streets.push(Street {
                 line,
                 wide,
-                laid,
                 made: main,
                 main: true,
                 road: true,
@@ -113,12 +108,11 @@ impl Work<'_> {
             long += idea.line.at.len() as f32;
             let n = idea.line.at.len();
             for (_, l) in &idea.line.leaps {
-                self.g.ask(&l.strip);
+                self.g.take(l);
             }
             self.streets.push(Street {
                 line: idea.line,
                 wide: vec![wide; n],
-                laid: wide,
                 made: if first { main } else { side },
                 main: first,
                 road: false,
@@ -268,6 +262,14 @@ impl Work<'_> {
         d
     }
 
+    /// Whether a cliff keeps a way from going on.
+    fn walled(&self, p: Point, d: Dir8, wide: i32) -> bool {
+        pen::step(wide, d).iter().any(|(x, y, _)| {
+            let tile = self.g.area.tile(Point::new(p.x + x, p.y + y));
+            tile.is_some_and(|t| t.cells.iter().any(|c| matches!(c.form, Form::Wall { .. })))
+        })
+    }
+
     fn idea(
         &self,
         r: &mut Rng,
@@ -300,12 +302,26 @@ impl Work<'_> {
                 };
             }
             if !g.step(p, now, wide, level) {
-                let Some(leap) = g
-                    .leap(p, now, wide, level, LONGEST)
-                    .filter(|_| i > 2 && line.leaps.len() < 2 && after > 3)
-                else {
+                let may = i > 2 && line.leaps.len() < 2 && after > 3;
+                // Straight on, or with a slight bend where that crosses a stream less aslant.
+                let ways = [0, 1, -1].into_iter().filter(|_| may);
+                let leaps = ways.filter_map(|by| {
+                    let to = now.turn(by);
+                    let leap = g
+                        .leap(p, to, wide, level, LONGEST)
+                        .filter(|l| by == 0 || to.apart(d) < 2 && l.over == Over::Water)?;
+                    let spare = g.dry(&leap.strip) + if by == 0 { 0.0 } else { 0.5 };
+                    (spare < 2.5).then_some((spare, to, leap))
+                });
+                let Some((_, to, leap)) = leaps.min_by(|a, b| a.0.total_cmp(&b.0)) else {
+                    if self.walled(p, now, wide) {
+                        // Not right up to a cliff, as if it went on there.
+                        let least = line.leaps.last().map_or(1, |l| l.0 as usize + 2);
+                        line.at.truncate(i.saturating_sub(2).max(least));
+                    }
                     break;
                 };
+                now = to;
                 line.leaps.push((i as u32 - 1, leap));
                 line.at.push(leap.to);
                 (p, level, after) = (leap.to, leap.levels.1, 0);
@@ -504,14 +520,22 @@ impl Work<'_> {
                     if n <= 2 * end || (end..n - end).any(used) {
                         continue;
                     }
-                    // Up to where the last street begins that hangs on this one alone.
+                    // Up to where the last path ends or street begins that hangs on this one alone.
                     let hangs = |i: &usize| {
                         let p = &s.line.at[*i];
                         let mut others = self.streets.iter().enumerate().filter(|o| o.0 != k);
                         others.clone().any(|(_, o)| o.line.at.first() == Some(p))
                             && !others.any(|(_, o)| o.line.at.iter().skip(1).any(|q| q == p))
                     };
-                    (0..n).rev().find(hangs).unwrap_or(0)
+                    let leads = |i: &usize| {
+                        let p = s.line.at[*i];
+                        let mut on = pen::spot(s.wide[*i]).iter();
+                        on.any(|(x, y, _)| {
+                            let i = self.g.index(Point::new(p.x + x, p.y + y));
+                            i.is_some_and(|i| self.marks[i] & USED != 0 && !others[i])
+                        })
+                    };
+                    (0..n).rev().find(|i| hangs(i) || leads(i)).unwrap_or(0)
                 } else {
                     (0..n).rev().find(|i| used(*i)).unwrap_or(0)
                 };
@@ -530,6 +554,7 @@ impl Work<'_> {
         }
         self.streets.retain(|s| s.line.at.len() > 1);
         for m in &mut self.marks {
+            *m &= !SPAN;
             if *m & ROAD == 0 {
                 *m &= !STREET;
             }

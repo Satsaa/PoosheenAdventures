@@ -1,8 +1,9 @@
+// Of the same stones as the streets that lead to it.
 (
     name: "Stone bridge",
-    deck: (material: "plaza", build: Solid, thick: 0.25),
-    rails: (build: Parapet, height: 0.22, thick: 0.17),
+    deck: (material: "cobble", build: Setts(row: 0.29, stone: 0.42), thick: 0.25),
+    rails: (build: Parapet, height: 0.24, thick: 0.17, stone: 0.5),
     support: Arches(every: 3, down: 0.8),
-    rise: (0.45, 2),
-    ends: (size: 0.34, height: 0.55),
+    bow: (0.055, 0.45),
+    ends: (size: 0.38, height: 0.6),
 )

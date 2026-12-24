@@ -198,6 +198,19 @@ impl Seen<'_> {
     }
 }
 
+/// Every tile on the middle of a way.
+fn along(line: &[Point]) -> Vec<Point> {
+    let mut out = Vec::new();
+    for p in line.windows(2) {
+        let mut at = p[0];
+        while at != p[1] {
+            out.push(at);
+            at = at.step(pen::toward(p[0], p[1]));
+        }
+    }
+    out
+}
+
 /// What streets and roads cover, and where one goes over no ground without a bridge or stairs.
 fn ways(
     towns: &Towns,
@@ -237,6 +250,159 @@ fn ways(
     (out, lost)
 }
 
+/// Where things of towns are put: nothing before windows and doors or half under a roof, boats with water about
+/// them, goods in small groups, crops in line, paths up to the door, and houses off the bank.
+fn placing(s: &mut Seen, land: &Land, towns: &Towns) {
+    let content = s.content;
+    let wet = |x: i32, y: i32| {
+        let t = land.area.tile(Point::new(x, y));
+        t.is_some_and(|t| {
+            let wet = |c: &core_::Cell| matches!(c.form, Form::Liquid { .. });
+            t.cells.iter().any(wet)
+        })
+    };
+    let tiles = |p: &Placed| {
+        let (w, h) = content.things[Ref::new(p.thing)].size;
+        let at = p.at;
+        (0..i32::from(h))
+            .flat_map(move |y| (0..i32::from(w)).map(move |x| (at.x + x, at.y + y)))
+            .collect::<Vec<_>>()
+    };
+    let dressings = || {
+        let own = content.characters.iter().flat_map(|c| &c.2.dress);
+        content.dressings.iter().map(|d| d.2).chain(own)
+    };
+    let top: BTreeMap<Point, u16> = (towns.paint.iter().filter(|p| p.1 == 15))
+        .map(|p| (p.0, p.2))
+        .collect();
+    for t in &towns.towns {
+        let mut most: BTreeMap<(i32, i32), f32> = BTreeMap::new();
+        for h in &t.houses {
+            for (p, high) in content.bounds(&h.building) {
+                let of = most.entry((p.x, p.y)).or_insert(high);
+                *of = of.min(high);
+            }
+            let b = &h.building;
+            let sure = |u| {
+                let mut has = content.settlements[t.site.kind].has.iter();
+                has.any(|h| h.what == u && h.likely >= 1.0)
+            };
+            if h.purpose
+                .is_some_and(|u| content.uses[u].bank > 0 && !sure(u))
+            {
+                let (x, y) = (b.at.x, b.at.y);
+                let mut near = (y - 1..=y + i32::from(b.h))
+                    .flat_map(|b_| (x - 1..=x + i32::from(b.w)).map(move |a| (a, b_)));
+                if near.any(|(x, y)| wet(x, y)) {
+                    s.say(format!("the house at {:?} stands on the bank", b.at));
+                }
+            }
+            if h.purpose.is_some() {
+                let f = h.fronts[0];
+                let door = Point::new(f.x, f.y - 1);
+                if top.contains_key(&f) && top.get(&f) != top.get(&door) {
+                    s.say(format!("the path stops short of the door at {door:?}"));
+                }
+            }
+        }
+        let inside = |p: &Placed| {
+            t.lots.iter().find(|l| {
+                (0..i32::from(l.w)).contains(&(p.at.x - l.at.x))
+                    && (0..i32::from(l.h)).contains(&(p.at.y - l.at.y))
+            })
+        };
+        let docks: BTreeSet<(i32, i32)> = (t.docks.iter())
+            .flat_map(|d| Strip::of(d).tiles())
+            .map(|b| (b.0, b.1))
+            .collect();
+        for (n, p) in t.things.iter().enumerate() {
+            let r = Ref::new(p.thing);
+            let (name, thing) = (content.things.name(r), &content.things[r]);
+            let has = |tag: &str| thing.tags.iter().any(|t| t.0 == tag);
+            if thing.stands == Stands::Wall || has("town-wall") {
+                continue;
+            }
+            let lot = inside(p);
+            let edge = lot.is_some_and(|l| {
+                let plot = &content.plots[l.plot];
+                plot.border.iter().any(|b| b.0 == r)
+            });
+            // Of what is several tiles deep only the last row is sure to be as far back as its picture.
+            let least = tiles(p)
+                .into_iter()
+                .filter(|(_, y)| *y == p.at.y + i32::from(thing.size.1) - 1)
+                .filter_map(|q| most.get(&q).copied())
+                .fold(f32::MAX, f32::min);
+            if !edge && content.rise(r) > least {
+                s.say(format!(
+                    "{name} at {:?} rises too high where only {least} may",
+                    p.at
+                ));
+            }
+            let far = |q: &Placed| (q.at.x - p.at.x).abs().max((q.at.y - p.at.y).abs());
+            if has("container") && lot.is_none() {
+                let before = t.things[..n]
+                    .iter()
+                    .filter(|q| q.thing == p.thing && far(q) <= 5);
+                let may = dressings()
+                    .filter(|d| d.things.iter().any(|o| o.0 == r))
+                    .map(|d| usize::from(d.alike))
+                    .fold(2, usize::max);
+                if before.count() >= may {
+                    s.say(format!("{name} at {:?} stands among too many alike", p.at));
+                }
+            }
+            if thing.stands == Stands::Liquid {
+                let own = tiles(p);
+                let about: BTreeSet<(i32, i32)> = own
+                    .iter()
+                    .flat_map(|(x, y)| (-1..=1).map(move |a| (x + a, *y)))
+                    .flat_map(|(x, y)| (-1..=1).map(move |b| (x, y + b)))
+                    .collect();
+                if !about.iter().any(|q| docks.contains(q)) {
+                    s.say(format!("{name} at {:?} lies at no dock", p.at));
+                }
+                let whole = |(x, y): &(i32, i32)| {
+                    (s.whole(*x, *y)).is_some_and(|c| matches!(c.form, Form::Liquid { .. }))
+                };
+                if !about.iter().all(whole) {
+                    s.say(format!("{name} at {:?} touches the bank", p.at));
+                }
+                let mut others = t.things.iter().filter(|q| *q != p);
+                if others.any(|q| tiles(q).iter().any(|q| about.contains(q))) {
+                    s.say(format!("{name} at {:?} touches something", p.at));
+                }
+            }
+            if let Some(l) = lot.filter(|l| content.plots[l.plot].ground.is_some() && !edge) {
+                let [x, y] = thing.astray(p.seed);
+                if x.abs().max(y.abs()) > 0.25 {
+                    let plot = content.plots.name(l.plot);
+                    s.say(format!("{name} at {:?} stands out of line in {plot}", p.at));
+                }
+            }
+        }
+        // A fence is whole but for its gate.
+        for l in t.lots.iter().filter(|_| t.site.ruin == 0) {
+            let plot = &content.plots[l.plot];
+            if plot.border.is_empty() {
+                continue;
+            }
+            let posts: BTreeSet<Point> = (t.things.iter())
+                .filter(|p| plot.border.iter().any(|b| b.0.index == p.thing))
+                .map(|p| p.at)
+                .collect();
+            let (w, h) = (i32::from(l.w), i32::from(l.h));
+            for (x, y) in (0..h).flat_map(|y| (0..w).map(move |x| (x, y))) {
+                let p = Point::new(l.at.x + x, l.at.y + y);
+                let edge = x == 0 || y == 0 || x == w - 1 || y == h - 1;
+                if edge && p != l.gate && !posts.contains(&p) {
+                    s.say(format!("the border at {p:?} is open"));
+                }
+            }
+        }
+    }
+}
+
 fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Content) -> Vec<String> {
     let mut s = Seen {
         seed,
@@ -263,6 +429,9 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
         .iter()
         .map(|c| split(Strip::of(&c.placed).tiles()).collect())
         .collect();
+    let painted: BTreeMap<Bit, u16> = (towns.paint.iter())
+        .flat_map(|(p, mask, m)| split([(p.x, p.y, *mask)]).map(|b| (b, *m)))
+        .collect();
     for (c, span) in towns.crossings.iter().zip(&spans) {
         let name = content.things.name(Ref::new(c.placed.thing));
         let stands = content.things[Ref::new(c.placed.thing)].stands;
@@ -284,6 +453,17 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
         {
             s.say(format!(
                 "{name} at {:?} does not rest on ground at both ends",
+                c.from
+            ));
+        }
+        // The road comes to it with the whole width it has.
+        let grounds: BTreeSet<Option<u16>> = (Strip::of(&c.placed).ends().into_iter())
+            .flat_map(split)
+            .map(|b| painted.get(&b).copied())
+            .collect();
+        if c.over == Over::Water && !c.known && grounds.contains(&None) {
+            s.say(format!(
+                "{name} at {:?} is wider than the way that leads to it",
                 c.from
             ));
         }
@@ -322,6 +502,16 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
                 o.from, i.from
             ));
             break;
+        }
+    }
+    // Boats are not tied up to the railing of a bridge.
+    let near = |a: &Bit, b: &Bit| (a.0 - b.0).abs() <= 1 && (a.1 - b.1).abs() <= 1;
+    for dock in towns.towns.iter().flat_map(|t| &t.docks) {
+        let own = Strip::of(dock).tiles();
+        for (c, span) in towns.crossings.iter().zip(&spans) {
+            if c.over == Over::Water && span.iter().any(|a| own.iter().any(|b| near(a, b))) {
+                s.say(format!("a dock at {:?} touches a bridge", dock.at));
+            }
         }
     }
     // Everything one may not walk through, by tile.
@@ -469,6 +659,47 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
             }
         }
     }
+    // Where roads meet, the lesser one does not lie across the better made one.
+    let top: BTreeMap<_, _> = towns
+        .paint
+        .iter()
+        .filter(|p| p.1 == 15)
+        .map(|p| ((p.0.x, p.0.y), p.2))
+        .collect();
+    let paved: Vec<Point> = towns
+        .towns
+        .iter()
+        .flat_map(|t| &t.streets)
+        .flat_map(|w| along(&w.line))
+        .collect();
+    for w in &towns.roads {
+        let made = &content.roads[w.made];
+        let in_town = |p: Point| {
+            let near = |q: &Point| (p.x - q.x).abs().max((p.y - q.y).abs()) <= 4;
+            paved.iter().any(near)
+        };
+        let lesser = |p: &Point| {
+            top.get(&(p.x, p.y)).is_some_and(|m| {
+                let mut of = content.roads.iter().map(|r| r.2).filter(|r| r.travel > 0.0);
+                *m != made.ground.index
+                    && of.any(|r| r.ground.index == *m)
+                    && !towns.roads.iter().any(|o| {
+                        let o = &content.roads[o.made];
+                        o.ground.index == *m && o.travel >= made.travel
+                    })
+            })
+        };
+        if let Some(p) = along(&w.line)
+            .into_iter()
+            .find(|p| lesser(p) && !in_town(*p))
+        {
+            s.say(format!(
+                "a lesser road lies across a {} at {p:?}",
+                made.name
+            ));
+        }
+    }
+    placing(&mut s, land, towns);
     let first = towns.towns.first().map(|t| t.site.at);
     for (i, g) in goals.iter().enumerate() {
         let cut = towns.cut_off.contains(&(i as u32));
@@ -532,6 +763,57 @@ fn grown_country_keeps_the_rules() {
         towns_in_all as u64 > seeds(),
         "hardly anybody lives anywhere"
     );
+    report(&faults);
+}
+
+/// A world that lets roads cross only here and there gets no road that crosses elsewhere, nor one that leads up to a
+/// cliff and goes on behind it.
+#[test]
+fn roads_cross_only_where_they_may() {
+    let content = content();
+    let mut faults = Vec::new();
+    let mut crossed = 0;
+    for seed in 0..seeds().min(12) {
+        let land = country(seed, &content);
+        let goals = goals(seed, &land);
+        let ways = Settings::default();
+        let may = |_: Over, a: Point, b: Point| (a.x + b.x + a.y + b.y).rem_euclid(3) != 0;
+        let bounds = town::Bounds {
+            country: &vec![0; land.area.tiles.len()],
+            may: &may,
+        };
+        let sites = town::sites(seed, &land, &content, &ways);
+        let towns = town::plan_in(
+            seed,
+            &land,
+            &content,
+            &ways,
+            &goals,
+            sites,
+            Some(bounds),
+            town::Held::default(),
+        );
+        let new: Vec<_> = towns.crossings.iter().filter(|c| !c.known).collect();
+        crossed += new.len();
+        for (i, c) in new.iter().enumerate() {
+            if !may(c.over, c.from, c.to) {
+                faults.push(format!("seed {seed}: crosses at {:?} all the same", c.from));
+            }
+            // Side by side, and not one after the other up two walls.
+            let near = |a: Point, b: Point| (a.x - b.x).abs().max((a.y - b.y).abs()) <= 4;
+            let twice = |o: &&&town::Crossing| {
+                o.over == c.over && o.levels == c.levels && near(o.from, c.from) && near(o.to, c.to)
+            };
+            if let Some(o) = new[..i].iter().find(twice).filter(|_| c.over == Over::Wall) {
+                faults.push(format!(
+                    "seed {seed}: stairs at {:?} beside {:?}",
+                    c.from, o.from
+                ));
+            }
+        }
+        faults.extend(check(seed, &land, &towns, &[], &content));
+    }
+    assert!(crossed > 20, "only {crossed} crossings");
     report(&faults);
 }
 

@@ -12,11 +12,11 @@ use crate::guide::{Guide, Part, Parts};
 use crate::kiln::{Kiln, Store};
 use crate::orders::Orders;
 use crate::rig::Rig;
-use crate::shade::{self, Caster, Casting, Footing, Memory, Shades, Spot};
+use crate::shade::{self, Memory, Shades, Spot};
 use crate::snow::Stander;
 use art::Palette;
 use content::mood::{Mood, Origin};
-use content::{Content, Ref, Role, Snowy};
+use content::{Content, Kind, Ref, Role, Snowy, Thing};
 use core_::{Area, Cell, Dir8, Form, Placed, Point, Rng, Tile, Tri, World};
 use pact::stage::{Act, Actor, Time};
 use std::collections::{BTreeSet, HashMap};
@@ -25,8 +25,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 mod alive;
 mod doors;
+mod held;
 mod tide;
 use alive::Alive;
+use held::Held;
 use tide::Tide;
 
 /// How a thing looks and shines.
@@ -47,8 +49,9 @@ pub struct Body {
     /// Where its light hangs: pixels from `at`, over the ground. How high is said by the light, and what hangs before
     /// `at` is raised by as much, so that on the picture it stays where the flame is.
     pub light_at: Point,
-    /// How it stands in the light of lamps. What shines itself, or is only looked at, throws no shadow.
-    pub casts: Option<Footing>,
+    /// Half its width in tiles where it stands, if it throws shadows in the light of lamps. What shines itself, or is only
+    /// looked at, throws none.
+    pub casts: Option<f32>,
     /// Tiles from its middle that it keeps snow off the ground.
     pub crown: f32,
     /// See [`Sprite::snow`].
@@ -161,6 +164,10 @@ pub trait Art: Send + Sync {
     fn states(&self, _strip: StripId, _state: &str) -> Option<Acts> {
         None
     }
+    /// The same picture with an item peeping out of whatever it is of, if one can see into that.
+    fn filled(&self, _strip: StripId, _item: Ref<Thing>) -> Option<StripId> {
+        None
+    }
     /// The light a thing sends out, on a tile it crosses in some ways, a bit each by [`Dir8`].
     fn beam(&self, _lamp: &Placed, _ways: u8) -> Option<StripId> {
         None
@@ -175,6 +182,14 @@ pub trait Art: Send + Sync {
     /// Pixels a bridge raises whoever stands on a spot, given in pixels of the area.
     fn lift(&self, _area: &Area, _at: Point) -> i32 {
         0
+    }
+    /// See [`Supply::mirrored`].
+    fn mirrored(&self, _id: StripId, _deep: bool) -> Option<StripId> {
+        None
+    }
+    /// See [`Supply::decks`].
+    fn decks(&self, _area: &Area, _chunk: Point) -> Vec<Point> {
+        Vec::new()
     }
     /// Steady lamps that are no things, such as lit windows, placed in pixels of the area.
     fn lamps(&self, _area: &Area) -> Vec<Ember> {
@@ -238,6 +253,10 @@ struct Standing {
     left: bool,
     /// What it sheds now lights up what is around: see [`Scene::flash`].
     flashes: bool,
+    /// What is in it or on it, if it is for that.
+    held: Option<Arc<Held>>,
+    /// When it was last opened or shut.
+    turned: f64,
 }
 
 /// A thing on its way from one state to another.
@@ -437,6 +456,8 @@ const NAMES: usize = 32;
 
 /// One area, ready to be looked at.
 pub struct Scene {
+    /// How dark which rooms are, see [`crate::gloom`].
+    gloom: Vec<f32>,
     /// How much magic lies on each tile, and which, see [`content::magic::auras`], and how high the tile is.
     aura: Vec<[u8; 4]>,
     /// Which kinds there are at all, and how each is just now.
@@ -519,6 +540,13 @@ impl Scene {
         let mut things = Vec::new();
         let mut farthest = 0;
         let mut roaming = Vec::new();
+        let mut inside: HashMap<usize, Vec<Ref<Thing>>> = HashMap::new();
+        for s in guide.spots.iter().filter(|s| s.at.0 as usize == index) {
+            if let Some(i) = s.thing.filter(|_| s.folder == <Thing as Kind>::FOLDER) {
+                let own = inside.entry(i as usize).or_default();
+                own.push(Ref::new(s.entry));
+            }
+        }
         for (i, t, body) in bodies(area, &*studio.art, guide.parts(index)) {
             let at = Point::new(t.at.x * px + body.at.x, t.at.y * px + body.at.y - body.up);
             let chunk = (at.y.div_euclid(px * CHUNK) * across + at.x.div_euclid(px * CHUNK))
@@ -532,6 +560,8 @@ impl Scene {
             if roams {
                 roaming.push(things.len() as u32);
             }
+            let items = inside.get(&i).map_or(&[][..], |v| v);
+            let held = Held::of(&*studio.art, &content, &t, body.strip, items);
             things.push(Standing {
                 who: Who::Thing(i),
                 thing: t.thing,
@@ -551,6 +581,8 @@ impl Scene {
                 dusk: evening(&world, &content, t.thing, t.seed),
                 left: false,
                 flashes: false,
+                held: held.map(Arc::new),
+                turned: f64::MIN,
             });
         }
         let rig = rig.unwrap_or_else(|| {
@@ -559,7 +591,8 @@ impl Scene {
                 .filter(|t| t.thing < content.things.len() as u16)
                 .filter(|t| {
                     let shows = |state| studio.art.states(t.idle, state).is_some();
-                    shows("set") || shows("unset")
+                    let opens = |h: &Arc<Held>| !h.shown && !h.items.is_empty();
+                    shows("set") || shows("unset") || t.held.as_ref().is_some_and(opens)
                 })
                 .filter_map(|t| match t.who {
                     Who::Thing(i) => Some(i as u32),
@@ -643,6 +676,7 @@ impl Scene {
             doors: doors::Doors::of(&world, index, &content, &things, px),
             show: Vec::new(),
             index,
+            gloom: crate::gloom::of(area),
             aura,
             here,
             spells,
@@ -743,7 +777,7 @@ impl Scene {
                 Stander {
                     at: (tiles(t.at.x), tiles(t.at.y + t.body.up)),
                     level: (t.z - t.body.up).div_euclid(px) as i8,
-                    foot: t.body.casts.map_or(0.0, |c| c.radius),
+                    foot: t.body.casts.unwrap_or(0.0),
                     crown: t.body.crown,
                     warmth: fire.map_or(0.0, |l| l.reach * 0.35),
                 }
@@ -769,7 +803,8 @@ impl Scene {
         // Tall things show above their spot, wide ones beside it.
         let px = self.studio.art.px();
         let (a, b) = (
-            Point::new(from.x - 8 * px, from.y - 4 * px),
+            // What is farther north may still be seen in water.
+            Point::new(from.x - 8 * px, from.y - 7 * px),
             Point::new(to.x + 8 * px, to.y + 14 * px),
         );
         let light = self.beams.iter().filter(|(p, ..)| {
@@ -794,6 +829,7 @@ impl Scene {
             before: (t.idle != t.body.strip).then_some(t.idle),
             out: self.is_out(t),
             snow: t.body.snow,
+            girth: t.body.casts.map_or(0.0, |r| r * px as f32),
             alive: t.roams || known(t.thing).is_some_and(|k| k.actor.is_some()),
         }));
     }
@@ -1042,14 +1078,14 @@ impl Scene {
         }
     }
 
-    /// Works out the shadows of lamps as [`Scene::lamps`] gave them. If there are too many, those farthest from the
-    /// middle of a box have none.
+    /// Works out what land takes of the light of lamps as [`Scene::lamps`] gave them. If there are too many, those
+    /// farthest from the middle of a box have none. `reach` is how far they do beside the usual.
     pub fn shade(
         &mut self,
         from: Point,
         to: Point,
         seconds: f64,
-        how: Casting,
+        reach: f32,
         lamps: &mut [Lamp],
         out: &mut Shades,
     ) {
@@ -1070,23 +1106,20 @@ impl Scene {
             let all = all.chain(self.alive.others.values());
             all.filter(|t| !t.is_hidden())
         };
+        // Whoever carries one is only looked for when a lamp is where none was before.
         let find_carried = || -> Vec<Point> {
             roaming()
                 .filter_map(|t| {
                     let own = t.light().filter(|_| !self.is_out(t));
                     let own = own.map(|_| t.body.light_at);
-                    let own = own.map(|l| Point::new(t.at.x + l.x, t.at.y + l.y));
+                    let seen = t.seen_at();
+                    let own = own.map(|l| Point::new(seen.x + l.x, seen.y + l.y));
                     own.or_else(|| self.flash(t, seconds).map(|l| l.at))
                 })
                 .collect()
         };
-        let casts = |t: &Standing, l: Spot, r: i32| {
-            let casts = t.body.casts?;
-            let near = (t.z - l.z).abs() < px / 2
-                && (t.at.x - l.at.x).abs() < r
-                && (t.at.y - l.at.y).abs() < r;
-            near.then(|| casts.at(px, (t.at.x as f32, (t.at.y + t.z) as f32)))
-        };
+        let mut carried = None;
+        let stays = |l: Spot| !carried.get_or_insert_with(find_carried).contains(&l.at);
         let spots = lamps.iter().take(shade::MOST).map(|l| {
             let spot = Spot {
                 at: l.at,
@@ -1096,37 +1129,9 @@ impl Scene {
             // Flames shrink by an eighth at most, see above.
             (spot, l.reach * 1.15 + 1.0)
         });
-        let wide = |far: f32| far as i32 + px;
-        let still = |l: Spot, far: f32| -> Vec<Caster> {
-            let r = wide(far);
-            let (a, b) = (
-                Point::new(l.at.x - r, l.at.y - r),
-                Point::new(l.at.x + r, l.at.y + r),
-            );
-            self.near(a, b)
-                .filter(|t| !t.roams)
-                .filter_map(|t| casts(t, l, r))
-                .collect()
-        };
-        memory.suit(how);
-        if how.still {
-            // Whoever carries one is only looked for when a lamp is where none was before.
-            let mut carried = None;
-            let stays = |l: Spot| !carried.get_or_insert_with(find_carried).contains(&l.at);
-            let spots: Vec<_> = spots.collect();
-            memory.stills(self.area(), px, &spots, stays, still, out);
-        } else {
-            out.clear(px);
-            let carried = find_carried();
-            for (spot, far) in spots {
-                let r = wide(far);
-                let moving: Vec<Caster> = roaming().filter_map(|t| casts(t, spot, r)).collect();
-                let stays = !carried.contains(&spot.at);
-                let at = (spot, far, stays);
-                let row = memory.row(self.area(), px, at, || still(spot, far), &moving);
-                out.rows.push(row);
-            }
-        }
+        let spots: Vec<_> = spots.collect();
+        memory.suit(reach);
+        memory.rows(self.area(), px, &spots, stays, out);
         self.memory = memory;
     }
 
@@ -1146,11 +1151,21 @@ impl Scene {
             Point::new(p.x - 8 * px, p.y - 4 * px),
             Point::new(p.x + 8 * px, p.y + 14 * px),
         );
+        // An item is as good as what holds it.
+        let covers = |strip: StripId, at: Point| {
+            let known = self.studio.masks.lock();
+            let known = known.unwrap_or_else(PoisonError::into_inner);
+            known
+                .get(&strip)
+                .is_some_and(|m| m.covers(at, seconds, None))
+        };
         self.near(a, b)
             .filter(|t| {
-                let at = Point::new(p.x - t.at.x, p.y - t.at.y);
+                let seen = t.seen_at();
+                let at = Point::new(p.x - seen.x, p.y - seen.y);
                 self.mask(t)
                     .is_some_and(|m| m.covers(at, seconds + f64::from(t.ahead), t.hold))
+                    || t.held.is_some() && t.holds_up(px, seconds, covers, p)
             })
             .max_by_key(|t| {
                 (
@@ -1267,6 +1282,10 @@ impl Scene {
             }) => (e.strip, Some(e.frames.saturating_sub(1))),
             _ => (idle, None),
         };
+        // As long as it is not opened, something of what is in it may show.
+        if !set && let Some(hint) = t.held.as_ref().and_then(|h| h.hint) {
+            t.body.strip = hint;
+        }
     }
 
     fn follow(&mut self, now: f64) {
@@ -1278,6 +1297,7 @@ impl Scene {
             for k in self.all_of(thing as usize) {
                 // What burns up lights what is around while it does.
                 (self.things[k].set, self.things[k].flashes) = (set, true);
+                self.things[k].turned = now;
                 let idle = self.things[k].idle;
                 let acts = |s: Option<&str>| s.and_then(|s| self.studio.art.states(idle, s));
                 let (old, new) = (
@@ -1441,7 +1461,6 @@ impl Scene {
                 }
             }
             self.hides = act.hides.clone();
-            self.memory.forget();
         }
         let last = f32::from(tiles::Pane::LAST);
         let homes: Vec<u8> = act.homes.iter().map(|h| (h * last).ceil() as u8).collect();
@@ -1470,6 +1489,13 @@ impl Scene {
                 let far = ((l.reach * 1.5 + l.height) * px as f32) as i32 + 1;
                 self.farthest = self.farthest.max(far);
             }
+            let held = Held::of(
+                &*self.studio.art,
+                &self.content,
+                &actor.placed,
+                body.strip,
+                &actor.holds.iter().map(|t| Ref::new(*t)).collect::<Vec<_>>(),
+            );
             let own = Rng::new(actor.placed.seed);
             let mut now = Standing {
                 who: Who::Actor(actor.id),
@@ -1495,6 +1521,8 @@ impl Scene {
                 ),
                 left: false,
                 flashes: false,
+                held: held.map(Arc::new),
+                turned: f64::MIN,
             };
             self.set_foot(&mut now, foot, actor.placed.level);
             let actor = actor.clone();
@@ -1680,6 +1708,7 @@ impl Scene {
                 actor: Actor {
                     id: plays(i),
                     placed: t.clone(),
+                    holds: Vec::new(),
                     asleep: false,
                     clip: None,
                     walk: None,
@@ -1874,7 +1903,6 @@ impl Scene {
         self.moves(i, at);
         if !std::mem::replace(&mut self.things[i].roams, true) {
             self.roaming.push(i as u32);
-            self.memory.forget();
         }
         self.things[i].at = at;
         self.things[i].z = i32::from(level) * self.studio.art.px() + up;
@@ -1917,8 +1945,8 @@ impl Supply for Scene {
     }
 
     fn gloom(&self) -> Option<(u32, &[f32])> {
-        let a = self.area();
-        (!a.shade.is_empty()).then_some((a.w as u32, &a.shade))
+        let across = self.area().w * crate::gloom::FINE;
+        (!self.gloom.is_empty()).then_some((across as u32, &self.gloom))
     }
 
     fn aura(&self) -> Option<(u32, &[[u8; 4]])> {
@@ -1973,6 +2001,18 @@ impl Supply for Scene {
         } else {
             Vec::new()
         }
+    }
+
+    fn mirrored(&self, id: StripId, deep: bool) -> Option<StripId> {
+        self.studio.art.mirrored(id, deep)
+    }
+
+    fn decks(&self, chunk: Point) -> Vec<Point> {
+        self.studio.art.decks(self.area(), chunk)
+    }
+
+    fn tier(&self) -> i32 {
+        i32::from(self.area().wall_depth(Dir8::S))
     }
 
     fn homes(&self) -> (u64, &[u8]) {
@@ -2189,6 +2229,7 @@ mod tests {
                 seed: 5,
                 role: None,
             },
+            holds: Vec::new(),
             asleep: false,
             clip: None,
             walk: None,

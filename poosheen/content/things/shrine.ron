@@ -1,8 +1,9 @@
 (
     name: "Wayside shrine",
-    about: "Travelers leave a little light here and take a little luck.",
+    about: "Travelers leave a little light here and take a little luck. Whoever has run out of magic finds some here.",
     tags: ["holy", "road", "lamp"],
     models: [("shrine", 1)],
     solid: true,
+    refills: 6,
     light: (color: 0xffb060, reach: 3, height: 0.5, flicker: 0.25),
 )

@@ -1,0 +1,16 @@
+// It broke the chain. It kept the rest, to remember.
+(
+    on: ["arm", "leg"],
+    layer: "wrap",
+    fit: (weight: 1.8, only: ["warmblood", "handed", "mineral", "coldblood"], suits: [("dungeon", 4), ("ruin", 2)], never: ["jelly", "ghostly", "airborne", "finned"]),
+    times: "10 * (hx > 4.5 * px)",
+    round: "(i - 0.5) * 360 / n",
+    up: "-0.62",
+    sketch: (
+        lets: [("c", "i")],
+        parts: [
+            (skin: "metal", shape: Box(("3.7 * hx / n", "2.2 * px", "3.6 * px"), "0.8 * px"), at: (0, "1.6 * px", 0), join: Soft(0.004)),
+            (skin: "metal", when: "1.5 - c", times: 4, shape: Egg(("(1.6 + 1.6 * (i % 2)) * px", "(3.2 - 1.6 * (i % 2)) * px", "3.6 * px")), at: ("(i % 2) * px", "5 * px", "-(5.4 * i - 2) * px")),
+        ],
+    ),
+)

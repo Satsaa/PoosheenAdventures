@@ -367,6 +367,7 @@ fn mark(layer: &Layer, s: &Spot, liquid: bool, seed: u32) -> Option<Mark> {
         }
         Pattern::Slabs { w, h, gap, stagger } => Some(slab(s, w, h, gap, stagger, seed)),
         Pattern::Planks { w, length } => Some(plank(s, w, length, seed)),
+        Pattern::Furrows { w } => Some(furrow(s, w, seed)),
         Pattern::Strata { size, wobble } => {
             let v = s.v
                 + wave(s.u, 0.55, s.period[0], seed) * wobble * size
@@ -767,6 +768,48 @@ fn plank(s: &Spot, w: f32, length: f32, seed: u32) -> Mark {
         shade,
         lean: [0.0, if t < 1.0 { -0.4 } else { 0.0 }],
         rise: 1.0,
+        solid: true,
+        ..Mark::default()
+    }
+}
+
+/// A ridge of turned earth: lit where it looks north to the light, crumbling down its near side into a dark furrow.
+fn furrow(s: &Spot, w: f32, seed: u32) -> Mark {
+    let n = cells(s.period[1], w);
+    let every = s.period[1] / n as f32 * s.px[1];
+    // Ploughed by hand: no furrow is quite straight, and each clod lies a little beside the next.
+    let bent = wave(s.u, 0.9, s.period[0], seed) * 0.05;
+    let own = |row: i32, salt: u32, size: f32| {
+        let of = hash(row.rem_euclid(n), salt as i32, seed);
+        noise(s.u, 0.5, size, [s.period[0], 1.0], of)
+    };
+    let y = s.v / s.period[1] * n as f32 + bent;
+    let row = y.round() as i32;
+    // Pixels from the crest, down the picture.
+    let d = (y - y.round()) * every;
+    let half = every / 2.0;
+    let north = half * (0.42 + 0.34 * own(row, 1, 0.17));
+    let south = half * (0.5 + 0.36 * own(row, 2, 0.14));
+    // Clods lie as they broke: more of them catch light near the crest than low on the flank.
+    let clod = noise(s.u, s.v, 0.1, s.period, seed ^ 0x51ed) - 0.16 * d / half;
+    let (shade, lean, rise) = if d < -north || d > south {
+        (if clod < 0.34 { -3.0 } else { -2.0 }, 0.0, 0.0)
+    } else if d < 1.4 - north {
+        (if clod > 0.45 { 1.0 } else { 0.0 }, -0.7, 0.6)
+    } else if d > south - 2.0 {
+        (if clod > 0.56 { 0.0 } else { -1.0 }, 0.7, 0.6)
+    } else {
+        let shade = match clod {
+            v if v > 0.7 => 1.0,
+            v if v < 0.33 => -1.0,
+            _ => 0.0,
+        };
+        (shade, 0.0, 1.0)
+    };
+    Mark {
+        shade,
+        lean: [0.0, lean],
+        rise,
         solid: true,
         ..Mark::default()
     }

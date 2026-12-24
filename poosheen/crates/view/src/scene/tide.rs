@@ -318,17 +318,10 @@ impl Scene {
     /// down with ground that sinks until the liquid closes over it, and comes up with it again. What was never on such
     /// a tile is not looked at.
     fn float(&mut self, now: f64) {
-        let mut were = Vec::new();
         for k in std::mem::take(&mut self.afloat) {
-            if self.things[k].lost {
-                were.push(k);
-            }
             (self.things[k].lost, self.things[k].sunk) = (false, 0);
         }
         if self.turned.is_none() && self.tide.tiles.is_empty() && !self.rig.drains() {
-            if !were.is_empty() {
-                self.memory.forget();
-            }
             return;
         }
         let own = &self.world.areas[self.index];
@@ -377,11 +370,6 @@ impl Scene {
                 dry
             };
             found.push((k, !holds, if liquid || !dry { 0 } else { down }));
-        }
-        let are = found.iter().filter(|f| f.1).map(|f| f.0);
-        if !are.eq(were) {
-            // Shadows are remembered.
-            self.memory.forget();
         }
         for (k, lost, sunk) in found {
             (self.things[k].lost, self.things[k].sunk) = (lost, sunk);

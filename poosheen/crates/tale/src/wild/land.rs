@@ -77,7 +77,7 @@ impl Land {
                     && k.item.is_none()
                     && k.actor.is_none()
                     && k.span.is_none()
-                    && !k.holds
+                    && k.holds.is_none()
             });
             if nothing {
                 continue;

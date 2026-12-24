@@ -1,0 +1,13 @@
+(
+    on: ["shell"],
+    layer: "growth",
+    fit: (weight: 2, suits: [("forest", 2), ("bog", 2)], never: ["dry", "fire"]),
+    times: 11,
+    round: "roll(0, 360, 1)",
+    up: "roll(0.35, 0.98, 2)",
+    sketch: (
+        skins: [("moss", (ramp: "moss", grain: Leaves(0.08)))],
+        lets: [("s", "hx * roll(0.10, 0.24, 3)")],
+        parts: [(skin: "moss", shape: Egg(("s", "s * 0.35", "s * 0.8")), join: Soft(0.01))],
+    ),
+)

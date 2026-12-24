@@ -1,0 +1,17 @@
+// It was made for it when it was smaller.
+(
+    on: ["trunk"],
+    layer: "neck",
+    fit: (weight: 2, only: ["warmblood", "handed", "coldblood"], suits: [("dungeon", 3), ("ruin", 2), ("guard", 1.5)], never: ["jelly", "ghostly", "one-eyed", "finned", "furry"]),
+    times: 14,
+    round: "(i - 0.5) * 360 / n",
+    up: 0.80,
+    sketch: (
+        lets: [("w", "2.4 * hx / n")],
+        parts: [
+            (skin: "metal", shape: Box(("w", "2.4 * px", "3.4 * px"), "0.8 * px"), at: (0, "1.4 * px", 0), join: Soft(0.004)),
+            (skin: "metal", when: "0.5 - (i % 2)", shape: Cone(base: "2.6 * px", tip: "0.7 * px", height: "9 * px"), at: (0, "2.4 * px", 0), turn: (-90, 0, 0)),
+            (skin: "trim", when: "(i % 2) - 0.5", shape: Ball("1.9 * px"), at: (0, "4 * px", 0)),
+        ],
+    ),
+)

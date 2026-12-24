@@ -13,6 +13,8 @@ enum How {
     Hidden,
     /// So many of these.
     Unit(&'static str),
+    /// Quarters of a heart.
+    Hearts,
     /// 0 to 1, in words from none to all.
     Scale([&'static str; 4]),
     /// A chance of 0 to 1.
@@ -37,6 +39,13 @@ const FIELDS: &[(&str, &str, How)] = &[
         "Wetness",
         How::Scale(["dry", "rather dry", "damp", "wet"]),
     ),
+    ("uses.bank", "Keeps from water", How::Unit("tiles")),
+    (
+        "dressings.alike",
+        "Alike close together, at most",
+        How::Plain,
+    ),
+    ("dressings.room", "Water for each", How::Unit("tiles")),
     ("habitat.on", "Grows on", How::Plain),
     ("habitat.never", "Never on", How::Plain),
     ("light.color", "Light", How::Plain),
@@ -48,9 +57,36 @@ const FIELDS: &[(&str, &str, How)] = &[
     ("light.ends", "", How::Hidden),
     ("posts", "", How::Hidden),
     ("dress", "", How::Hidden),
-    ("item.grants", "Teaches", How::Plain),
+    // What it does and costs is told by the page: see `of_item`.
+    ("item.grants", "", How::Hidden),
+    ("item.does", "", How::Hidden),
+    ("item.uses", "", How::Hidden),
+    ("item.with", "", How::Hidden),
+    ("item.reach", "", How::Hidden),
+    ("item.speed", "", How::Hidden),
+    ("item.strength", "", How::Hidden),
     ("item.worn", "Worn on", How::Plain),
-    ("item.uses", "When used", How::Plain),
+    ("things.refills", "Gives back magic", How::Plain),
+    ("arms.of", "Called", How::Plain),
+    ("arms.reach", "Reach", How::Unit("tiles")),
+    ("arms.speed", "Speed", How::Unit("a second")),
+    ("arms.strength", "Strength", How::Hearts),
+    ("arms.does", "Does", How::Plain),
+    ("arms.uses", "Costs", How::Plain),
+    ("arms.with", "Works with", How::Plain),
+    ("traits.does", "Weapons with it", How::Plain),
+    ("item.worth", "Worth", How::Plain),
+    ("holds.takes", "Best for", How::Plain),
+    ("holds.worth", "For what is", How::Plain),
+    ("holds.shown", "Shows it to all", How::Plain),
+    ("holds.locks", "Can be locked", How::Plain),
+    ("holds.top", "", How::Hidden),
+    ("holds.at", "Mostly found", How::Plain),
+    ("holds.only", "Only found", How::Plain),
+    ("holds.weight", "", How::Hidden),
+    ("usual.any", "Often holds", How::Plain),
+    ("usual.chance", "Not empty", How::Percent),
+    ("usual.many", "", How::Hidden),
     ("gate.needs", "Needs", How::Plain),
     ("gate.stays", "Stays open", How::Plain),
     ("mechanism.on", "Set by", How::Plain),
@@ -128,6 +164,7 @@ const FIELDS: &[(&str, &str, How)] = &[
     ("models.marks", "", How::Hidden),
     ("models.states", "", How::Hidden),
     ("models.front", "", How::Hidden),
+    ("models.underside", "", How::Hidden),
     ("models.views", "", How::Hidden),
     ("acts.seconds", "", How::Hidden),
     ("acts.frames", "", How::Hidden),
@@ -141,7 +178,7 @@ const FIELDS: &[(&str, &str, How)] = &[
     ("settlements.streets.close", "", How::Hidden),
     ("attacks.frames", "", How::Hidden),
     ("attacks.seconds", "Takes", How::Unit("seconds")),
-    ("attacks.hurts", "Hurts", How::Unit("quarters of a heart")),
+    ("attacks.hurts", "Hurts", How::Hearts),
     ("attacks.rests", "Then rests", How::Unit("seconds")),
     ("shells.plinth", "Foot of the walls", How::Plain),
     ("shells.sign", "", How::Hidden),
@@ -236,6 +273,9 @@ const CHOICES: &[(&str, &str)] = &[
     ("All", ""),
     ("Any", "any of"),
     ("Refills", "used up, and found again and again"),
+    ("Magic", "magic"),
+    ("Breaks", "uses, then it breaks"),
+    ("Spends", ""),
     ("Once", "used up for good"),
     ("Across", "across a gap"),
     ("Up", "up a wall"),
@@ -271,6 +311,37 @@ pub fn plain(name: &str) -> String {
         before = c;
     }
     out
+}
+
+/// What a look is called beside its number, if that tells more than the name of its entry does. Grown looks have only
+/// a number.
+pub fn look(name: &str, entry: &str) -> String {
+    if name.starts_with('~') {
+        return String::new();
+    }
+    let name = plain(name);
+    let name = name.trim_end_matches(|c: char| c.is_ascii_digit() || c == ' ');
+    let rest = match name.get(..entry.len()) {
+        Some(same) if same.eq_ignore_ascii_case(entry) => &name[entry.len()..],
+        _ => return capital(name),
+    };
+    if rest.is_empty() || rest.starts_with(' ') {
+        capital(rest.trim_start())
+    } else {
+        capital(name)
+    }
+}
+
+/// So many quarters of a heart, as people say it: `½ heart`, `1½ hearts`.
+pub fn hearts(quarters: f32) -> String {
+    let all = quarters.max(0.0).round() as u32;
+    let part = ["", "¼", "½", "¾"][all as usize % 4];
+    match (all / 4, part) {
+        (0, "") => "nothing".to_owned(),
+        (0, part) => format!("{part} heart"),
+        (1, "") => "1 heart".to_owned(),
+        (whole, part) => format!("{whole}{part} hearts"),
+    }
 }
 
 fn number(v: f32) -> String {
@@ -388,6 +459,7 @@ fn value_of(n: &Node, how: How, leads: &dyn Leads) -> Vec<Value> {
     };
     let text = match how {
         How::Unit(u) => format!("{} {u}", join(&number)),
+        How::Hearts => join(&hearts),
         How::Percent => join(&|v| format!("{}%", number(v * 100.0))),
         How::Scale(words) => join(&|v| words[((v * 3.99) as usize).min(3)].to_owned()),
         How::Clock => join(&|v| {
@@ -563,6 +635,23 @@ mod tests {
         assert_eq!(row(&t, "Warmth"), "cold to hot");
         assert_eq!(row(&t, "Likes it"), "warm, dry");
         assert_eq!(t.rows[0].1[0][0].1, "0xffc070");
+    }
+
+    #[test]
+    fn strength_is_told_in_hearts() {
+        let told: Vec<String> = [0.0, 1.0, 2.0, 4.0, 6.0, 8.0, 11.0].map(hearts).into();
+        let plain = "nothing, ¼ heart, ½ heart, 1 heart, 1½ hearts, 2 hearts, 2¾ hearts";
+        assert_eq!(told.join(", "), plain);
+    }
+
+    #[test]
+    fn looks_have_names_for_people_or_none() {
+        assert_eq!(look("~ice arrows 00", "Ice arrows"), "");
+        assert_eq!(look("bed-moss", "Bed"), "Moss");
+        assert_eq!(look("bed", "Bed"), "");
+        assert_eq!(look("bedroll-2", "Bed"), "Bedroll");
+        assert_eq!(look("gaunt snow pine", "Snow pine"), "Gaunt snow pine");
+        assert_eq!(look("in a row", "Fence"), "In a row");
     }
 
     #[test]

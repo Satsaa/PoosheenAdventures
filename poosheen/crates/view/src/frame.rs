@@ -19,6 +19,27 @@ pub const CHUNK: i32 = 32;
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
 pub struct StripId(pub u32);
 
+impl StripId {
+    /// Set in the names of pictures that show something as water at its foot sees it.
+    const MIRRORED: u32 = 1 << 30;
+
+    /// The name of what water shows of it.
+    #[must_use]
+    pub const fn mirrored(self) -> Self {
+        Self(self.0 | Self::MIRRORED)
+    }
+
+    pub const fn is_mirrored(self) -> bool {
+        self.0 & Self::MIRRORED != 0
+    }
+
+    /// Itself as whoever looks down on it sees it.
+    #[must_use]
+    pub const fn upright(self) -> Self {
+        Self(self.0 & !Self::MIRRORED)
+    }
+}
+
 /// The drawings of one motion. A still picture is a strip of one.
 #[derive(Clone, Debug)]
 pub struct Strip {
@@ -73,7 +94,8 @@ pub trait Supply {
     }
     /// Told whenever ground and [`Supply::tide`] are seen as they are asked for, with nothing missing.
     fn shown(&self) {}
-    /// Tiles across, and per tile how much of the area's light gets there. Part of the ground, as [`Supply::land`] is.
+    /// Parts of tiles across, and per part how much of the area's light gets there, see [`crate::gloom`]. Part of the ground,
+    /// as [`Supply::land`] is.
     fn gloom(&self) -> Option<(u32, &[f32])> {
         None
     }
@@ -106,6 +128,20 @@ pub trait Supply {
     /// How far a picture reaches from its pivot, or more: left, up, right, down. Told before it is made, if at all.
     fn room(&self, _id: StripId) -> Option<[i32; 4]> {
         None
+    }
+    /// The picture that still water at the foot of something shows of it: a pixel is as high above the water as it says,
+    /// and in the row where the water shows it if it lies level with the foot. `None` where the usual one upside down
+    /// will do. `deep`: much of it is far behind its foot, so that would be wrong.
+    fn mirrored(&self, _id: StripId, _deep: bool) -> Option<StripId> {
+        None
+    }
+    /// Tiles in a chunk that a bridge or a dock lies over.
+    fn decks(&self, _chunk: Point) -> Vec<Point> {
+        Vec::new()
+    }
+    /// Rows of the map that a wall which looks at the viewer takes for each tile it is high.
+    fn tier(&self) -> i32 {
+        1
     }
     /// The ground, walls and water whose north-west corner lies in a chunk, in any order.
     fn pieces(&self, chunk: Point) -> Vec<Piece>;
@@ -212,6 +248,8 @@ pub struct Sprite {
     pub out: bool,
     /// How well fallen snow stays on it, 0 to 1.
     pub snow: f32,
+    /// Half its width in pixels where it stands, if it throws shadows in the light of lamps. The wider, the longer.
+    pub girth: f32,
     /// Whether it is somebody rather than something.
     pub alive: bool,
 }
@@ -230,6 +268,7 @@ impl Sprite {
             before: None,
             out: false,
             snow: 1.0,
+            girth: 0.0,
             alive: false,
         }
     }

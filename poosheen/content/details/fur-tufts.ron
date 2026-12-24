@@ -1,0 +1,18 @@
+// Hair hangs in locks, and the locks lie over each other.
+(
+    on: ["trunk", "arm", "leg", "tail", "bulk"],
+    layer: "cover",
+    fit: (weight: 6, only: ["furry"]),
+    dials: [("shag", (0.8, 1.5))],
+    lets: [("gap", "max(11 * px, hx * 0.42)"), ("lock", "min(gap * 0.75, 13 * px) * shag")],
+    rows: "max(round(1.7 * hz / gap), 2)",
+    times: "max(round(6.28 * hx * sqrt(1.02 - (1.06 - 2 * (j - 0.5) / m) * (1.06 - 2 * (j - 0.5) / m)) / gap), 5)",
+    round: "(i + 0.5 * (j % 2)) * 360 / n + roll(-9, 9, j)",
+    up: "1.06 - 2 * (j - 0.5) / m + roll(-0.06, 0.06, j + 20)",
+    sketch: (
+        parts: [
+            (skin: "it", shape: Limb(to: ("roll(-2, 2, j + 40) * px", "lock * 0.45", "-lock"), from_r: "max(gap * 0.30, 3 * px)", to_r: "0.8 * px"), at: (0, "-1.5 * px", 0), join: Soft(0.008)),
+            (skin: "dark", when: "roll(0, 1, j + 60) - 0.62", shape: Limb(to: ("2 * px", "lock * 0.35", "-lock * 0.9"), from_r: "2.6 * px", to_r: "0.8 * px"), at: ("gap * 0.3", "-1 * px", "-1 * px")),
+        ],
+    ),
+)

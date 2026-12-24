@@ -209,7 +209,8 @@ impl<'c> Draft<'c> {
             return !t.solid;
         }
         t.mechanism.as_ref().is_none_or(|m| {
-            m.on.iter().all(|t| *t == Trigger::Lit)
+            // What light sets stays an answer to it, though somebody may have light of their own to shoot.
+            (m.on.is_empty() || m.on.contains(&Trigger::Lit))
                 && m.does.iter().all(|e| {
                     matches!(
                         e,
@@ -561,9 +562,10 @@ impl<'c> Draft<'c> {
             }
             _ => return None,
         };
-        // Its threshold stays clear.
+        // Its threshold stays clear, and nothing comes to lie where it goes over: it would be under it.
         let ends: Mask = gap.iter().copied().collect();
-        self.taken = self.taken.or(&ends.grown().and(&self.room.floor()));
+        let clear = ends.grown().and(&self.room.floor()).or(&ends);
+        self.taken = self.taken.or(&clear);
         self.sound().then_some(made)
     }
 

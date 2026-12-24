@@ -1,0 +1,10 @@
+// A star with four points, the longest ahead.
+(slot: "arrowhead", fit: (only: ["star", "sun"]), sketch: (
+    skins: [("ray", (ramp: "light", glow: 1)), ("heart", (ramp: "sun", glow: 1))],
+    parts: [
+        (skin: "ray", shape: Limb(to: (0, 0, 0.17), from_r: 0.03, to_r: 0.004), at: (0, 0, 0.05)),
+        (skin: "ray", shape: Limb(to: (0, 0, -0.08), from_r: 0.03, to_r: 0.004), at: (0, 0, 0.05)),
+        (skin: "ray", shape: Limb(to: (0.085, 0, 0), from_r: 0.028, to_r: 0.004), at: (0, 0, 0.05), mirror: true),
+        (skin: "heart", shape: Ball(0.042), at: (0, 0.015, 0.05)),
+    ],
+))

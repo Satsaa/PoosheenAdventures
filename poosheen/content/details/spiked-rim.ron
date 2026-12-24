@@ -1,0 +1,15 @@
+// Nobody was meant to lean on it.
+(
+    on: ["armor"],
+    layer: "trim",
+    fit: (weight: 2, suits: [("dungeon", 1.6), ("fierce", 1.6), ("ruin", 1.4)]),
+    times: 13,
+    round: "(i - 0.5) * 360 / n",
+    up: "0.10 + 0.12 * (i % 2)",
+    sketch: (
+        parts: [
+            (skin: "metal", shape: Box(("3.6 * max(hx, hy) / n", "1.4 * px", "2 * px"), "0.8 * px"), at: (0, "1 * px", 0), turn: (0, "12 * (1 - 2 * (i % 2))", 0), join: Soft(0.004)),
+            (skin: "metal", shape: Cone(base: "3 * px", tip: "0.8 * px", height: "roll(7, 13, 1) * px"), at: (0, "1.4 * px", 0), turn: ("-90 - roll(-16, 16, 2)", 0, 0)),
+        ],
+    ),
+)

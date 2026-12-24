@@ -1,0 +1,17 @@
+// Plate over plate, and something living in between.
+(
+    on: ["armor"],
+    layer: "trim",
+    fit: (weight: 2.5),
+    rows: 3,
+    times: 13,
+    round: "(i + 0.5 * (j % 2)) * 360 / n",
+    up: "0.62 - 0.46 * (j - 1)",
+    sketch: (
+        lets: [("w", "3.5 * max(hx, hy) / n")],
+        parts: [
+            (skin: "horn", shape: Egg(("w", "2.2 * px", "max(hz * 0.17, 4 * px)")), at: (0, "0.8 * px", 0), turn: (-14, 0, "roll(-7, 7, j)")),
+            (skin: "dark", when: "roll(0, 1, j + 3) - 0.6", shape: Cone(base: "2.4 * px", tip: "0.8 * px", height: "7 * px"), at: (0, "1.4 * px", 0), turn: (-108, 0, 0)),
+        ],
+    ),
+)

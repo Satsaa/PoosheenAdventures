@@ -305,6 +305,8 @@ impl Scene {
                     dusk,
                     left: false,
                     flashes: false,
+                    held: None,
+                    turned: f64::MIN,
                 });
                 wear(one);
             }
@@ -378,6 +380,7 @@ impl Scene {
             actor: Actor {
                 id,
                 placed,
+                holds: Vec::new(),
                 asleep: false,
                 clip: None,
                 walk: None,

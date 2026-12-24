@@ -1,0 +1,20 @@
+// It has been broken many times, and it never minded.
+(
+    on: ["trunk", "arm", "leg", "head", "tail", "bulk"],
+    layer: "cover",
+    fit: (weight: 6, only: ["stony", "mineral"], never: ["wooden"]),
+    lets: [("gap", "max(13 * px, hx * 0.52)")],
+    rows: "max(round(1.7 * hz / gap), 2)",
+    times: "max(round(6.28 * hx * sqrt(1.02 - (1.06 - 2 * (j - 0.5) / m) * (1.06 - 2 * (j - 0.5) / m)) / gap), 4)",
+    round: "(i + 0.5 * (j % 2)) * 360 / n + roll(-10, 10, j)",
+    up: "1.06 - 2 * (j - 0.5) / m + roll(-0.08, 0.08, j + 9)",
+    sketch: (
+        lets: [("s", "gap * roll(0.30, 0.52, j + 3)")],
+        parts: [
+            (skin: "it", when: "roll(0, 1, j + 70) - 0.2", shape: Box(("s", "max(s * 0.5, 2.5 * px)", "s * roll(0.7, 1.2, j + 5)"), "0.8 * px"), turn: ("roll(-20, 14, j + 11)", "roll(-24, 24, j + 13)", "roll(-14, 14, j + 17)")),
+        ],
+        marks: [
+            (skin: "dark", when: "roll(0, 1, j + 30) - 0.55", shape: Limb(to: ("roll(-1, 1, j) * gap * 0.5", 0, "-gap * 0.7"), from_r: "1.1 * px", to_r: "0.6 * px"), at: ("gap * 0.5", 0, "gap * 0.3")),
+        ],
+    ),
+)

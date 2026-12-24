@@ -8,7 +8,7 @@ use crate::key::{
 use crate::noise::{hash, noise, unit, wave};
 use crate::north::deep;
 use crate::paint::{Ink, MIDDLE, Spot, look};
-use art::Texel;
+use art::{Bitmap, Cover, Texel};
 use content::{Build, Dress};
 use core_::{Dir8, Tri};
 
@@ -40,6 +40,9 @@ fn along(face: Dir8, phase: u8, x: i32, y: i32, px: i32) -> f32 {
 const GONE: f32 = 0.92;
 /// The reach of walls that go down for just one tile.
 const ONE: f32 = 1.0 / GONE;
+
+/// How thick the floors of rooms are, in tiles.
+pub(super) const SLAB: f32 = 0.17;
 
 impl Stock {
     /// The stones of a wall at a place on the map, in pixels. They are drawn upright and at one size whichever way
@@ -98,6 +101,40 @@ impl Stock {
 
     fn natural(&self, material: u16) -> bool {
         self.material(material).ragged > 0.0
+    }
+
+    /// A wall as water at its foot shows it: turned over about the line where it stands. Cliffs lean back as much as the
+    /// viewer looks down on them, so they count as upright.
+    pub(super) fn wall_mirrored(&self, w: &Wall, b: &Bitmap) -> Bitmap {
+        let p = self.px;
+        // One that stands on another counts its heights from the foot of that.
+        let more = if w.foot == Rim::Ends {
+            0
+        } else {
+            i32::from(w.depth) * p
+        };
+        // No water shows more of anything than this.
+        let most = (4 * p).min(255);
+        let mut out = Bitmap::new(b.w, (3 * most) as u16, b.pivot);
+        for (i, t) in b.texels.iter().enumerate() {
+            let (x, y) = (i % usize::from(b.w), i / usize::from(b.w));
+            let (x, y) = (x as i32 - b.pivot.x, y as i32 - b.pivot.y);
+            let on = |v: i32| v.clamp(0, p - 1);
+            let toe = up_wall(w.face, on(x), on(y), p) + (on(y) - y) as f32;
+            // The row below the lowest one of the wall here.
+            let foot = (y as f32 + 0.5 + toe).floor() as i32 + i32::from(w.row) * p + more;
+            let up = foot - y;
+            if t.cover == Cover::None || !(1..=most).contains(&up) {
+                continue;
+            }
+            if let Some(there) = out.get_mut(x + b.pivot.x, foot + up - 1 + b.pivot.y) {
+                *there = Texel {
+                    height: up as u8,
+                    ..*t
+                };
+            }
+        }
+        out
     }
 
     /// Where a pixel is on its wall: along it and up from its toe. All a wall shows follows from these.
@@ -462,6 +499,37 @@ impl Stock {
             .unwrap_or_default()
     }
 
+    /// The side of a floor, so far below its edge: a lit rim, the slab in its own shade, and a dark line below. Broken rock
+    /// is not as even.
+    pub(super) fn slab(
+        &self,
+        material: u16,
+        [x, y]: [i32; 2],
+        below: f32,
+        face: Dir8,
+    ) -> Option<Texel> {
+        let p = self.px as f32;
+        let along = x as f32 + 0.5;
+        let (frame, m) = (facing(face), self.material(material));
+        let mut ink = self.masonry(material, face, along, y as f32 + 0.5);
+        let uneven = if self.natural(material) {
+            wave(along / p, 0.2, f32::from(WALL_PERIOD), 79) * 1.4
+        } else {
+            0.0
+        };
+        let thick = (p * SLAB + uneven).round();
+        if below < 1.0 {
+            ink.ramp = self.wall_ramp(material);
+            ink.step = MIDDLE + 1.0;
+            Some(texel(&ink, &frame, 0.0, m))
+        } else if below < thick {
+            ink.step = (ink.step - if below + 2.0 < thick { 1.0 } else { 2.0 }).max(1.0);
+            Some(texel(&ink, &frame, 0.0, m))
+        } else {
+            (below < thick + 1.0).then(|| line(ink.ramp, &frame))
+        }
+    }
+
     fn underside(
         &self,
         o: &Over,
@@ -506,26 +574,10 @@ impl Stock {
                 texel(&ink, &frame, 0.0, m)
             });
         }
-        let mut ink = self.masonry(o.material, face, along, y as f32 + 0.5);
         if o.laid {
-            // A lit rim, the slab's side in its own shade, and a dark line below. Broken rock is not as even.
-            let uneven = if self.natural(o.material) {
-                wave(along / p, 0.2, f32::from(WALL_PERIOD), 79) * 1.4
-            } else {
-                0.0
-            };
-            let thick = (p * 0.17 + uneven).round();
-            return if below < 1.0 {
-                ink.ramp = self.wall_ramp(o.material);
-                ink.step = MIDDLE + 1.0;
-                Some(texel(&ink, &frame, 0.0, m))
-            } else if below < thick {
-                ink.step = (ink.step - if below + 2.0 < thick { 1.0 } else { 2.0 }).max(1.0);
-                Some(texel(&ink, &frame, 0.0, m))
-            } else {
-                (below < thick + 1.0).then(|| line(ink.ramp, &frame))
-            };
+            return self.slab(o.material, [x, y], below, face);
         }
+        let mut ink = self.masonry(o.material, face, along, y as f32 + 0.5);
         let lip = (p * 0.1).round();
         if below < lip {
             ink.ramp = self.wall_ramp(o.material);

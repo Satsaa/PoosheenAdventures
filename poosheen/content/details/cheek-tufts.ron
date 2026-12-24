@@ -1,0 +1,17 @@
+(
+    on: ["head"],
+    layer: "jaw",
+    fit: (weight: 5, only: ["furry", "feathered"]),
+    rows: 2,
+    times: 4,
+    both: true,
+    round: "72 + 14 * (i - 1)",
+    up: "0.30 - 0.32 * (i - 1) + 0.12 * (j - 1)",
+    sketch: (
+        lets: [("s", "hx * roll(0.42, 0.72, j)")],
+        parts: [
+            (skin: "it", when: "1.5 - j", shape: Limb(to: ("s * 0.1", "s * 0.85", "-s * 0.55"), from_r: "max(s * 0.28, 3 * px)", to_r: "0.8 * px"), join: Soft(0.004)),
+            (skin: "pale", when: "j - 1.5", shape: Limb(to: ("s * 0.1", "s * 0.55", "-s * 0.6"), from_r: "max(s * 0.22, 2.6 * px)", to_r: "0.8 * px")),
+        ],
+    ),
+)

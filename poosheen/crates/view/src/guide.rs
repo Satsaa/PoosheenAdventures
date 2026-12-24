@@ -61,7 +61,7 @@ pub struct Mark {
 }
 
 /// Where an entry of the content was put to use, for what the map itself does not say: the plan of a place, a scene,
-/// what lies in a chest.
+/// what lies in a chest or on a pedestal.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Spot {
     pub folder: String,
@@ -229,7 +229,7 @@ fn spots(made: &Made, content: &Content) -> Vec<Spot> {
         let grown = twists.filter(|t| r.puzzle.twists.contains(&t.2.name));
         out.extend(grown.map(|t| spot(t.0, at)));
     }
-    for t in &made.deep.treasures {
+    for t in made.deep.treasures.iter().chain(&made.stock) {
         let things = &made.world.areas[t.area as usize].things;
         if let Some(inside) = things.get(t.inside as usize) {
             out.push(Spot {
