@@ -205,6 +205,63 @@ fn nothing_is_put_behind_a_building() {
     });
 }
 
+/// Before windows and doors, and beside a wall under the eaves.
+#[test]
+fn what_grows_hides_no_window() {
+    all(|_, made, wrong| {
+        for a in &made.world.areas {
+            let mut most: BTreeMap<Point, f32> = BTreeMap::new();
+            for (p, high) in a.buildings.iter().flat_map(|b| CONTENT.bounds(b)) {
+                let of = most.entry(p).or_insert(high);
+                *of = of.min(high);
+            }
+            // What a world makes for itself comes after all that has a file.
+            let known = |t: &&core_::Placed| usize::from(t.thing) < CONTENT.things.len();
+            for t in a.things.iter().filter(known) {
+                let r = Ref::new(t.thing);
+                let has = |w: &str| CONTENT.things[r].tags.iter().any(|t| t.0 == w);
+                if !has("plant") || has("fence") || CONTENT.things[r].stands != Stands::Floor {
+                    continue;
+                }
+                if most.get(&t.at).is_some_and(|m| CONTENT.rise(r) > *m) {
+                    let name = CONTENT.things.name(r);
+                    wrong.push(format!("{name} at {:?} stands before a house", t.at));
+                }
+            }
+        }
+    });
+}
+
+/// Where a fence ends there is a gate a tile wide, and it goes on behind that. Only ruins have other gaps.
+#[test]
+fn fences_are_closed_but_for_their_gates() {
+    all(|_, made, wrong| {
+        let area = &made.world.areas[0];
+        let of = CONTENT
+            .things
+            .find("fence")
+            .expect("there are fences")
+            .index;
+        let fence = |t: &&core_::Placed| t.thing == of;
+        let posts: BTreeSet<Point> = area.things.iter().filter(fence).map(|t| t.at).collect();
+        let next = |p: Point| {
+            let all = core_::Dir8::CARDINAL.into_iter().map(move |d| p.step(d));
+            all.filter(|q| posts.contains(q)).count()
+        };
+        let ruined = |p: Point| {
+            area.buildings
+                .iter()
+                .any(|b| b.ruin > 0 && (b.at.x - p.x).abs().max((b.at.y - p.y).abs()) < 40)
+        };
+        for p in posts.iter().filter(|p| next(**p) < 2 && !ruined(**p)) {
+            let mut over = core_::Dir8::CARDINAL.into_iter().map(|d| p.step(d).step(d));
+            if !over.any(|q| posts.contains(&q)) {
+                wrong.push(format!("the fence ends at {p:?}"));
+            }
+        }
+    });
+}
+
 #[test]
 fn ways_in_are_free() {
     all(|_, made, wrong| {
@@ -785,4 +842,71 @@ fn what_grows_keeps_company() {
             wrong.push(format!("{kept} of {hosts} have company, not {expected:.0}"));
         }
     });
+}
+
+#[test]
+fn nothing_worth_taking_lies_on_bare_ground() {
+    let seen = std::sync::Mutex::new((0, BTreeSet::new()));
+    all(|_, made, wrong| {
+        let mut held: BTreeMap<(u32, u32), Vec<_>> = BTreeMap::new();
+        for t in made.deep.treasures.iter().chain(&made.stock) {
+            held.entry((t.area, t.inside)).or_default().push(t.item);
+        }
+        for ((area, inside), items) in &held {
+            let on = &made.world.areas[*area as usize].things[*inside as usize];
+            let on = &CONTENT.things[Ref::new(on.thing)];
+            let Some(h) = &on.holds else {
+                wrong.push(format!("{} holds something", on.name));
+                continue;
+            };
+            for i in items {
+                let i = &CONTENT.things[*i];
+                let usual = h.usual.iter().flat_map(|u| &u.any);
+                let usual = usual.clone().any(|w| i.tags.iter().any(|t| t.0 == w.0));
+                if i.item.is_none() || h.takes(i) <= 0.0 && !usual {
+                    wrong.push(format!("{} in {}", i.name, on.name));
+                }
+            }
+            let mut seen = seen.lock().unwrap();
+            seen.0 += items.len();
+            seen.1.insert(on.name.clone());
+        }
+        for (k, a) in made.world.areas.iter().enumerate() {
+            let kind = |t: &core_::Placed| {
+                let known = usize::from(t.thing) < CONTENT.things.len();
+                known.then(|| &CONTENT.things[Ref::new(t.thing)])
+            };
+            let solid = a.things.iter().filter(|t| kind(t).is_some_and(|k| k.solid));
+            let solid: BTreeSet<Point> = solid.map(|t| t.at).collect();
+            for (i, t) in a.things.iter().enumerate() {
+                let Some(own) = kind(t) else { continue };
+                if own.item.is_some() {
+                    wrong.push(format!("{} lies bare at {:?} of area {k}", own.name, t.at));
+                }
+                if !own.holds.as_ref().is_some_and(|h| h.shown) {
+                    continue;
+                }
+                if !held.contains_key(&(k as u32, i as u32)) {
+                    wrong.push(format!(
+                        "{} shows nothing at {:?} of area {k}",
+                        own.name, t.at
+                    ));
+                }
+                // One can come up to it, and see it.
+                let free = [(0, 1), (0, -1), (1, 0), (-1, 0)].iter().filter(|(x, y)| {
+                    let p = Point::new(t.at.x + x, t.at.y + y);
+                    let floor = whole(a, p).is_some_and(|c| c.0 == Form::Floor);
+                    floor && !solid.contains(&p)
+                });
+                if free.count() == 0 {
+                    wrong.push(format!(
+                        "{} is walled in at {:?} of area {k}",
+                        own.name, t.at
+                    ));
+                }
+            }
+        }
+    });
+    let seen = seen.into_inner().unwrap();
+    assert!(seen.0 > 200 && seen.1.len() > 6, "{seen:?}");
 }

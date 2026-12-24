@@ -3,7 +3,7 @@
 use crate::ground::{Ground, Leap, Strip};
 use crate::pen::{self, toward};
 use crate::route::Line;
-use crate::{Crossing, Over, Towns, Way, roads};
+use crate::{Crossing, Over, Towns, Way};
 use content::settle::Road;
 use content::{Content, Ref, Stands, Thing};
 use core_::{Area, Form, Placed, Point, Rng};
@@ -63,7 +63,8 @@ pub struct Laid {
     pub leaps: Vec<Leap>,
 }
 
-pub fn lay(g: &Ground, line: &Line, wide: &[i32], laid: i32, longest: i32, material: u16) -> Laid {
+/// The widths are those that its leaps have been fitted to.
+pub fn lay(line: &Line, wide: &[i32], material: u16) -> Laid {
     let mut out = Laid {
         paint: Vec::new(),
         leaps: Vec::new(),
@@ -82,33 +83,28 @@ pub fn lay(g: &Ground, line: &Line, wide: &[i32], laid: i32, longest: i32, mater
             break;
         };
         let w = wide[i].min(wide[i + 1]);
-        if let Some(leap) = line.leap(i) {
-            // As wide as the way, where there was room for that.
-            let same = if leap.strip.carries(w) {
-                w
-            } else {
-                w.min(laid)
-            };
-            let fit = if same >= laid {
-                *leap
-            } else {
-                roads::refit(g, leap, same, longest)
-            };
+        if let Some(fit) = line.leap(i).copied() {
             // On to the landing, with all rows of ground between.
-            let d = toward(p, next);
+            let (w, d) = (fit.wide, toward(p, next));
             for (from, to) in [(p, fit.from), (fit.to, next)] {
                 let mut q = from;
                 while q != to && toward(q, to) == d {
-                    put(q, pen::step(same, d));
+                    put(q, pen::step(w, d));
                     q = q.step(d);
                 }
             }
-            put(fit.from, pen::row(same, d, 0));
-            put(fit.to, pen::row(same, d.opposite(), 0));
-            put(fit.to, pen::spot(same));
-            // Right up to it over its whole width: the pen itself has its corners cut.
-            for end in fit.strip.ends() {
-                put(Point::default(), &end);
+            // The pen has its corners cut, but at a bridge or stairs the way is as wide as they are.
+            for (at, d) in [(fit.from, d), (fit.to, d.opposite())] {
+                put(at, pen::heel(w, d));
+                put(at, pen::row(w, d, 0));
+            }
+            put(fit.to, pen::spot(w));
+            // On a diagonal a new one may end a row later, and a bridge that was there before may be wider than
+            // the way, which then opens out before it.
+            if fit.known.is_none() || fit.over == Over::Water {
+                for end in fit.strip.ends() {
+                    put(Point::new(0, 0), &end);
+                }
             }
             out.leaps.push(fit);
         } else {

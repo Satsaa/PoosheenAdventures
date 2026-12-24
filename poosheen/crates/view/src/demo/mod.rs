@@ -55,8 +55,8 @@ impl Maker for Demo {
         Some(world.into())
     }
 
-    fn art(&self, _: &Arc<World>, px: i32) -> Arc<dyn Art> {
-        Arc::new(Looks::new(self.content.clone(), px))
+    fn art(&self, world: &Arc<World>, px: i32) -> Arc<dyn Art> {
+        Arc::new(Looks::of(self.content.clone(), world.grown.clone(), px))
     }
 }
 

@@ -1,1 +1,1 @@
-(name: "Boats", things: [("boat", 1)], at: Dock, every: 0.55, suits: [("ruined", 0.3)])
+(name: "Boats", things: [("boat", 1)], at: Dock, every: 0.7, room: 60, suits: [("ruined", 0.3)])

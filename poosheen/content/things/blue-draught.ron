@@ -1,1 +1,1 @@
-(name: "Blue draught", about: "Tastes of the bottom of a well.", tags: ["brew", "ware"], item: (make: (stuffs: [("liquid", ["blue-liquor"])])))
+(name: "Blue draught", about: "Tastes of the bottom of a well.", tags: ["brew", "ware"], refills: 4, item: (uses: Refills, make: (stuffs: [("liquid", ["blue-liquor"])])))

@@ -495,6 +495,11 @@ pub enum Pattern {
         w: f32,
         length: f32,
     },
+    /// Ploughed earth: ridges from west to east, this far from one to the next, with a crest through the middle of
+    /// each tile if that divides one.
+    Furrows {
+        w: f32,
+    },
     Strata {
         size: f32,
         wobble: f32,
@@ -550,6 +555,9 @@ pub struct Span {
     /// How far the deck climbs above its ends, and over how many tiles it does so.
     #[serde(default)]
     pub rise: (f32, f32),
+    /// How high the middle stands above the ends, per tile of length, and at most: one gentle swell from bank to bank.
+    #[serde(default)]
+    pub bow: (f32, f32),
     /// What it rests on at the banks.
     #[serde(default)]
     pub ends: Option<Ends>,
@@ -562,6 +570,15 @@ impl Kind for Span {
     fn problems(&self, out: &mut Vec<String>) {
         if self.rise.0 != 0.0 && !(0.0..=2.5).contains(&self.rise.1) {
             out.push("a deck climbs over 0 to 2.5 tiles".into());
+        }
+        // Three times the middle's height per tile is its steepest, and one still walks there.
+        if !(0.0..=0.15).contains(&self.bow.0) || self.bow.1 < 0.0 {
+            out.push("a deck bows 0 to 0.15 for each tile".into());
+        }
+        if let Build::Setts { row, stone } = self.deck.build
+            && (row < 0.1 || stone < 0.1)
+        {
+            out.push("stones are a tenth of a tile or more".into());
         }
         if self.support.is_some_and(|s| s.every() == 0) {
             out.push("supports stand 1 tile apart or more".into());
@@ -589,6 +606,9 @@ pub enum Build {
     Boards { per_tile: u8, gap: f32 },
     /// Trunks laid along, this many to a tile of width.
     Logs { per_tile: u8 },
+    /// Stones laid across in rows on one body: a row takes this much of the way, a stone about this much of its width.
+    /// Each lies level, so a deck that climbs does so stone by stone.
+    Setts { row: f32, stone: f32 },
     /// One body.
     Solid,
     /// Steps up a wall, this many to a tier.
@@ -612,6 +632,9 @@ pub struct Rails {
     /// Share of the height the rail in front has. It stands between us and the deck, so it is kept low.
     #[serde(default = "half")]
     pub near: f32,
+    /// How long the stones of a low wall are.
+    #[serde(default = "half")]
+    pub stone: f32,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -620,7 +643,7 @@ pub enum Rail {
     Rope,
     /// Straight beams above each other.
     Beams(u8),
-    /// A low wall.
+    /// A low wall. On a bridge it stands outside the way, built of single stones.
     Parapet,
 }
 
@@ -1123,11 +1146,14 @@ pub struct Thing {
     pub aura: Option<crate::Aura>,
     #[serde(default)]
     pub item: Option<Item>,
+    /// How much magic it gives back to whoever drinks it, picks it or dips a hand in.
+    #[serde(default)]
+    pub refills: Option<u8>,
     #[serde(default)]
     pub gate: Option<Gate>,
-    /// Can contain an item.
+    /// Can contain an item, or show one.
     #[serde(default)]
-    pub holds: bool,
+    pub holds: Option<crate::Holder>,
     /// Where people can be at it, and what they do there: sit on it, look over what is for sale.
     #[serde(default)]
     pub posts: Vec<Post>,
@@ -1177,6 +1203,9 @@ impl Kind for Thing {
     fn problems(&self, out: &mut Vec<String>) {
         if self.posts.iter().any(|p| p.looks > 7) {
             out.push("one looks one of eight ways, 0 to 7".into());
+        }
+        if let Some(h) = &self.holds {
+            h.problems(self.solid, out);
         }
     }
 }
@@ -1315,20 +1344,41 @@ pub struct Light {
 #[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Item {
+    /// What it teaches for good. Plans count on it.
     #[serde(default)]
     pub grants: Vec<Ref<Ability>>,
+    /// What it does besides, to foes, plants, lamps and the parts of puzzles. Plans never count on it, so no
+    /// [`Gate`] heeds it: a knife that breaks must not let anybody in where they cannot get out again.
+    #[serde(default)]
+    pub does: Vec<Ref<Ability>>,
     /// Worn on the hero, at this bone of their model.
     #[serde(default)]
     pub worn: Option<String>,
     #[serde(default)]
     pub uses: Uses,
+    /// Of no use without one of this sort: arrows without a bow. So it teaches nothing.
+    #[serde(default)]
+    pub with: Option<Ref<crate::Arm>>,
+    /// How far it hits, in tiles. This and the next two come from its sort when not said, and are none for what is
+    /// no weapon: see [`crate::Arm`].
+    #[serde(default)]
+    pub reach: Option<f32>,
+    /// Blows or shots in a second.
+    #[serde(default)]
+    pub speed: Option<f32>,
+    /// Quarters of a heart one hit takes, as those of an [`crate::creature::Attack`].
+    #[serde(default)]
+    pub strength: Option<f32>,
+    /// What it is worth as a find, if that is not plain from the rest: see [`Thing::worth`].
+    #[serde(default)]
+    pub worth: Option<crate::Worth>,
     /// How it is made, for one without a model. It may say nothing: then its words decide. With models and this as
     /// well it has both.
     #[serde(default)]
     pub make: Option<Make>,
 }
 
-/// What becomes of an item that is used.
+/// What using an item costs.
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Uses {
     /// Nothing.
@@ -1338,6 +1388,12 @@ pub enum Uses {
     Refills,
     /// Used up for good: a small key. Plans must hold however badly these are spent.
     Once,
+    /// So much magic each time.
+    Magic(u8),
+    /// It breaks after so many uses, and is gone for good.
+    Breaks(u16),
+    /// One of these each time, which are found again and again: arrows.
+    Spends(Ref<Thing>),
 }
 
 /// Bars a way until what it needs is used on it. On a thing that is not solid it is enough to have that:

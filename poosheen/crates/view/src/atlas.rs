@@ -2,7 +2,7 @@
 //! for the longest time, one by one: after a walk every page holds something that is in view.
 
 use crate::frame::{Strip, StripId};
-use art::{Bitmap, Texel};
+use art::{Bitmap, Cover, Texel};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -165,6 +165,20 @@ struct Entry {
     reach: [i32; 4],
     /// Height of its highest pixel.
     top: i32,
+    foot: i32,
+    deep: bool,
+}
+
+impl Entry {
+    const fn place(&self) -> Place {
+        Place {
+            slot: self.slot,
+            reach: self.reach,
+            top: self.top,
+            foot: self.foot,
+            deep: self.deep,
+        }
+    }
 }
 
 /// What is needed to draw a strip.
@@ -173,6 +187,42 @@ pub struct Place {
     pub slot: u32,
     pub reach: [i32; 4],
     pub top: i32,
+    /// The row from its pivot where it would meet the ground: see [`foot`].
+    pub foot: i32,
+    /// Whether it is too deep to be turned over about that: see [`deep`].
+    pub deep: bool,
+}
+
+/// The row from the pivot where the lowest that is seen of a picture stands on the ground: as far below that as it is
+/// high.
+fn foot(b: &Bitmap) -> i32 {
+    let w = usize::from(b.w.max(1));
+    let mut rows = b.texels.chunks(w).enumerate().rev();
+    let last = rows.find_map(|(y, row)| {
+        let seen = row.iter().filter(|t| t.cover != Cover::None);
+        Some((y, seen.map(|t| t.height).min()?))
+    });
+    last.map_or(0, |(y, up)| y as i32 - b.pivot.y + i32::from(up))
+}
+
+/// Whether so much of a picture stands behind its foot that it cannot just be turned over about that: each pixel would
+/// come out twice as far too low as it is behind, and what looks up would be seen from below. So it is with a deck, a
+/// well, a boat or a beast with a long body; not with a tree, a tuft or somebody.
+fn deep(b: &Bitmap, foot: i32) -> bool {
+    /// One in so many of its pixels, by more than so many rows.
+    const PART: usize = 4;
+    const ROWS: i32 = 4;
+    let w = usize::from(b.w.max(1));
+    let seen = b
+        .texels
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| t.cover != Cover::None);
+    let behind = |(i, t): &(usize, &Texel)| {
+        let under = (i / w) as i32 - b.pivot.y + i32::from(t.height);
+        t.height > 3 && foot - under > ROWS
+    };
+    seen.clone().filter(behind).count() * PART >= seen.count().max(1)
 }
 
 pub struct Atlas {
@@ -255,11 +305,12 @@ impl Atlas {
     pub fn find(&mut self, key: Key, now: u64) -> Option<Place> {
         let e = self.entries.get_mut(&key)?;
         e.used_at = now;
-        Some(Place {
-            slot: e.slot,
-            reach: e.reach,
-            top: e.top,
-        })
+        Some(e.place())
+    }
+
+    /// The same without a note.
+    pub fn look(&self, key: Key) -> Option<Place> {
+        self.entries.get(&key).map(Entry::place)
     }
 
     fn drop_entry(&mut self, key: Key) {
@@ -365,6 +416,7 @@ impl Atlas {
             self.drop_entry(key);
         };
         // Among the others from the start, or its first drawings would be lost should their page be cleared.
+        let foot = foot(&strip.frames[0]);
         let entry = Entry {
             slot,
             frames,
@@ -379,12 +431,10 @@ impl Atlas {
                 .map(|t| i32::from(t.height))
                 .max()
                 .unwrap_or(0),
+            foot,
+            deep: deep(&strip.frames[0], foot),
         };
-        let mut place = Place {
-            slot,
-            reach: entry.reach,
-            top: entry.top,
-        };
+        let mut place = entry.place();
         self.entries.insert(key, entry);
         for (i, b) in strip.frames.iter().take(frames as usize).enumerate() {
             // A sway that comes by where it was takes no more room for it.
@@ -680,6 +730,22 @@ impl Atlas {
 mod tests {
     use super::*;
     use core_::Rng;
+
+    #[test]
+    fn a_long_body_is_too_deep_to_be_turned_over() {
+        let content = content::Content::embedded().unwrap();
+        let is = |name: &str| {
+            let m = &content.models[content.models.find(name).expect(name)];
+            let made = art::Baker::new(m, 32).strip("idle", core_::Dir8::S);
+            deep(&made[0], foot(&made[0]))
+        };
+        for name in ["boat", "well", "table"] {
+            assert!(is(name), "{name} would show its top in water");
+        }
+        for name in ["tree", "reeds", "signpost"] {
+            assert!(!is(name), "{name} is as good upside down");
+        }
+    }
 
     #[test]
     fn a_page_never_gives_the_same_pixels_twice() {

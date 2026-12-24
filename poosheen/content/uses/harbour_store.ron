@@ -1,2 +1,2 @@
 (name: "Warehouse", tags: ["store", "fisher"], built: "barn", wide: (6, 9), deep: (4, 5), plans: [(Rectangle, 1)],
-    likes: [(Water, 2.2)], front: [("crate", 1), ("crate", 1), ("barrel", 1), ("cart", 0.5)], work: [("porter", 0, 2)])
+    bank: 1, likes: [(Water, 2.2)], front: [("crate", 1), ("crate", 1), ("barrel", 1), ("cart", 0.5)], work: [("porter", 0, 2)])

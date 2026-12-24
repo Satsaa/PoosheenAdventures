@@ -16,13 +16,16 @@ pub mod demo;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod desktop;
 mod drift;
+pub mod export;
 mod frame;
 mod guide;
 pub mod inspect;
 pub mod kept;
 mod kiln;
+pub mod knobs;
 mod looks;
 mod maker;
+mod mirror;
 pub mod mood;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod offscreen;
@@ -51,7 +54,7 @@ pub use maker::{Found, Maker, Say};
 pub use orders::Orders;
 pub use overview::Overview;
 pub use recipe::{Look, Oven, Recipe};
-pub use render::{MAX_LAMPS, PATIENCE, Pass, Renderer, Stats, features, limits};
+pub use render::{MAX_LAMPS, PATIENCE, Pass, Renderer, Stats, features, limits, shaders};
 pub use scene::{Acts, Art, Body, Clip, Once, Scene, Studio, Who};
 pub use shade::Shades;
 pub use snow::Sheet;

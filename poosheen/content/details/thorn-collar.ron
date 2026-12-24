@@ -1,0 +1,12 @@
+(
+    on: ["trunk"],
+    layer: "neck",
+    fit: (weight: 3, only: ["plantlike", "wooden"]),
+    rows: 2,
+    times: 9,
+    round: "(i + 0.5 * (j % 2)) * 360 / n",
+    up: "0.86 - 0.14 * j",
+    sketch: (parts: [
+        (skin: "leaf", shape: Blade(half: "hx * 0.13", length: "hx * 0.52", thick: "1.2 * px", bend: "-hx * 0.10"), at: (0, 0, 0), turn: ("-100 - 22 * j", 0, "roll(-12, 12, j)")),
+    ]),
+)

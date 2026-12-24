@@ -122,7 +122,7 @@ impl Placed {
         let m = &self.out.0;
         let rows = [
             m[0],
-            std::array::from_fn(|i| m[1][i] * camera.depth - m[2][i]),
+            std::array::from_fn(|i| m[1][i] * camera.depth + m[2][i] * camera.rise()),
         ];
         let mut out = [0.0; 4];
         for (axis, row) in rows.into_iter().enumerate() {
@@ -182,6 +182,7 @@ impl Plan {
         let camera = Camera {
             px: 64.0,
             depth: 1.0,
+            under: false,
         };
         let mut pieces: Vec<Piece> = Vec::new();
         let mut solids = 0;
@@ -351,6 +352,7 @@ impl Solid {
 
     /// Small round things sit squarely on whole pixels, or they come out lopsided.
     fn settle(&mut self, camera: Camera) {
+        let camera = camera.upright();
         let [only] = &mut self.pieces[..] else {
             return;
         };

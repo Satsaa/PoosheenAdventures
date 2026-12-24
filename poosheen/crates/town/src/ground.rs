@@ -1,7 +1,7 @@
 //! Where a way can go: level ground tile by tile, and what it takes to get over a wall or a stream.
 
 use crate::pen::{self, Bit, ROWS, reach};
-use core_::{Area, Dir8, Form, Placed, Point};
+use core_::{Area, Building, Dir8, Form, Placed, Point};
 
 /// A way over something one cannot walk: a bridge, or stairs up a wall.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, PartialOrd, Ord)]
@@ -22,16 +22,6 @@ pub struct Strip {
 }
 
 impl Strip {
-    /// Whether it has the whole width of a way.
-    pub const fn carries(&self, wide: i32) -> bool {
-        let whole = if self.facing.diagonal() {
-            pen::across(wide)
-        } else {
-            wide
-        };
-        self.wide >= whole
-    }
-
     pub const fn of(p: &Placed) -> Self {
         let (w, h) = (p.span.0 as i32, p.span.1 as i32);
         let (x, y) = match p.facing {
@@ -50,6 +40,28 @@ impl Strip {
             facing: p.facing,
             long,
             wide,
+        }
+    }
+
+    /// From end to end, in tiles.
+    pub fn length(&self) -> f32 {
+        let each = if self.facing.diagonal() { 0.707 } else { 1.0 };
+        self.long as f32 * each
+    }
+
+    /// Where the line through its middle runs, in half rows to the right of `d`.
+    const fn middle(&self, d: Dir8) -> i32 {
+        let (to, (x, y)) = (d.turn(2), self.facing.turn(2).delta());
+        2 * pen::dot(self.from.x, self.from.y, to) + pen::dot(x, y, to).signum() * self.wide
+    }
+
+    /// The same with what is right beside it.
+    pub const fn broader(&self) -> Self {
+        let (x, y) = self.facing.turn(-2).delta();
+        Self {
+            from: Point::new(self.from.x + x, self.from.y + y),
+            wide: self.wide + if self.facing.diagonal() { 4 } else { 2 },
+            ..*self
         }
     }
 
@@ -113,6 +125,10 @@ pub struct Leap {
     pub levels: (i8, i8),
     /// One that was there before, by its number.
     pub known: Option<u32>,
+    /// Width of the way it is for.
+    pub wide: i32,
+    /// How far the way is from the middle of one that was there before, in half rows.
+    pub aside: i32,
 }
 
 #[derive(PartialEq, Eq, Clone, Copy)]
@@ -174,6 +190,16 @@ pub struct Ground<'a> {
     /// What bridges and stairs asked for so far cover.
     asked: Vec<Asked>,
     bounds: Option<Bounds<'a>>,
+    pub held: Held<'a>,
+}
+
+/// What a world says about its ground, for settlements to heed.
+#[derive(Clone, Copy, Default)]
+pub struct Held<'a> {
+    /// By tile of the area, what has to stay free for something else: only ways are laid there. Empty if nothing has.
+    pub kept: &'a [bool],
+    /// Whether a house may stand where it does.
+    pub may: Option<&'a (dyn Fn(&Building) -> bool + Sync)>,
 }
 
 /// Ground that belongs to no country, where nothing is built.
@@ -192,6 +218,7 @@ impl<'a> Ground<'a> {
             known_at: Vec::new(),
             asked: Vec::new(),
             bounds: None,
+            held: Held::default(),
         };
         for y in 0..h {
             for x in 0..w {
@@ -294,6 +321,11 @@ impl<'a> Ground<'a> {
             let twice = l.known.is_none() && a.leap.is_some_and(|a| side_by_side(&a, l));
             *own != a.tiles && (twice || own.iter().any(near))
         })
+    }
+
+    /// Whether a bridge or stairs that were there before lie on a tile.
+    pub fn spanned(&self, i: usize) -> bool {
+        self.known_on(i).is_some()
     }
 
     fn known_on(&self, i: usize) -> Option<u32> {
@@ -467,9 +499,13 @@ impl<'a> Ground<'a> {
         }
         let known = self.meets(&strip)?;
         let may = || self.bounds.is_none_or(|b| (b.may)(over, p, to));
-        if known.is_none() && !(self.one_country(p, to) && may()) {
+        let beside = || over == Over::Water && self.beside_known(&strip);
+        if known.is_none() && (!self.one_country(p, to) || beside() || !may()) {
             return None;
         }
+        // One that is there is used as it is, however narrow the way.
+        let own = strip;
+        let strip = known.map_or(own, |k| self.known[k as usize]);
         Some(Leap {
             from: p,
             to,
@@ -477,7 +513,38 @@ impl<'a> Ground<'a> {
             strip,
             levels: (level, now),
             known,
+            wide,
+            aside: (own.middle(d) - strip.middle(d)).abs(),
         })
+    }
+
+    /// Whether something that was there before is so near that both would touch.
+    pub fn beside_known(&self, s: &Strip) -> bool {
+        const NEAR: i32 = 2;
+        !self.known_at.is_empty()
+            && s.tiles().iter().any(|(x, y, _)| {
+                (-NEAR..=NEAR).any(|dy| {
+                    (-NEAR..=NEAR).any(|dx| {
+                        self.index(Point::new(x + dx, y + dy))
+                            .is_some_and(|i| self.known_on(i).is_some())
+                    })
+                })
+            })
+    }
+
+    /// How much of a bridge lies over dry ground, in tiles of its length: much where it crosses a stream aslant.
+    pub fn dry(&self, s: &Strip) -> f32 {
+        let (mut all, mut dry) = (0, 0);
+        for (x, y, m) in s.tiles() {
+            let Some(tile) = self.area.tile(Point::new(x, y)) else {
+                continue;
+            };
+            for (t, c) in tile.cells.iter().enumerate() {
+                all += i32::from(m >> t & 1);
+                dry += i32::from(m >> t & 1) * i32::from(c.form == Form::Floor);
+            }
+        }
+        s.length() * dry as f32 / all.max(1) as f32
     }
 
     /// The strip over some rows before a corner. On a diagonal one of its left corners must be a corner of
@@ -561,6 +628,7 @@ impl<'a> Ground<'a> {
             known_at: Vec::new(),
             asked: self.asked.clone(),
             bounds: self.bounds,
+            held: self.held,
         };
         for i in 0..out.free.len() {
             if let Some(j) = self.index(out.point(i)) {

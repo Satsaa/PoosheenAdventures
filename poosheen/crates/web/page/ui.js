@@ -1,8 +1,9 @@
 import { workers } from "./hire.js";
-import init, { start, act, state, places, world } from "./view.js";
+import init, { start, act, state, places, portrait, world } from "./view.js";
 import { settings } from "./settings.js";
 import { create } from "./create.js";
 import { tabs } from "./tabs.js";
+import { share } from "./share.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("world");
@@ -187,11 +188,27 @@ canvas.addEventListener("pointermove", (e) => {
   pointer = [e.clientX, e.clientY];
   if (!tip.hidden) placeTip();
 });
+// Fills the picture of an item in once it is made, every pixel of it as so many whole ones of the screen as fit.
+function paintItem(canvas, entry, tries = 60) {
+  const bytes = portrait(entry);
+  if (!bytes) {
+    if (tries > 0) setTimeout(() => paintItem(canvas, entry, tries - 1), 100);
+    return;
+  }
+  const [w, h] = new Uint32Array(bytes.buffer, bytes.byteOffset, 2);
+  const pixels = new Uint8ClampedArray(bytes.buffer, bytes.byteOffset + 12, w * h * 4);
+  const dots = devicePixelRatio || 1;
+  const times = Math.max(1, Math.floor(Math.min(36 * dots / w, 36 * dots / h)));
+  [canvas.width, canvas.height] = [w, h];
+  canvas.style.width = `${w * times / dots}px`;
+  canvas.style.height = `${h * times / dots}px`;
+  canvas.getContext("2d").putImageData(new ImageData(pixels, w, h), 0, 0);
+}
 function drawCard(s) {
   tip.hidden = !s.pointed;
   canvas.style.cursor = s.pointed ? "pointer" : "";
   if (s.pointed) {
-    [tip.children[0].textContent, tip.children[1].textContent] = s.pointed;
+    s.pointed.forEach((text, i) => { tip.children[i].textContent = text; });
     placeTip();
   }
   const card = $("card");
@@ -212,6 +229,24 @@ function drawCard(s) {
     dd.textContent = that;
     row.append(dt, dd);
     return row;
+  });
+  $("holds").hidden = !c.holds;
+  $("empty").hidden = !c.holds || c.holds.length > 0;
+  list(card.querySelector("ol"), c.holds ?? [], ({ name, kind, many, entry }) => {
+    const li = document.createElement("li");
+    const row = document.createElement("button");
+    const [pic, b, small, n] = ["canvas", "b", "small", "i"].map((n) => document.createElement(n));
+    const box = document.createElement("span");
+    paintItem(pic, entry);
+    box.append(pic);
+    b.textContent = name;
+    small.textContent = kind;
+    n.textContent = many > 1 ? `×${many}` : "";
+    row.append(box, b, small, n);
+    row.title = "Read about it";
+    row.onclick = () => read(entry);
+    li.append(row);
+    return li;
   });
   list(card.querySelector("ul"), c.says, (text) => {
     const li = document.createElement("li");
@@ -323,6 +358,8 @@ try {
   await init({ module_or_path: program });
   drawSettings = settings(wish);
   drawCreate = create(wish);
+  const others = { wish, world: (w) => drawCreate.fill(w), recipe: () => drawCreate.text() };
+  for (const at of document.querySelectorAll("[data-share]")) share(at, others);
   hire = await hired;
   start(canvas, program, hire);
   canvas.focus();

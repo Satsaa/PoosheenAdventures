@@ -4,6 +4,13 @@
     tags: ["container", "liftable", "clay"],
     models: [("pot", 1)],
     solid: true,
-    holds: true,
+    holds: (
+        takes: [("money", 2), ("treasure", 0.7), ("jewel", 1), ("brew", 2), ("healing", 2), ("remedy", 2), ("sweet", 3), ("spice", 3), ("charm", 1)],
+        worth: (Plain, Fine),
+        top: 0.62,
+        // Underground they are weights, and get carried off.
+        at: [("dungeon", 0), ("cave", 0), ("home", 1.5), ("dry", 1.5)],
+        usual: (any: ["money", "sweet", "spice", "healing", "heart"], chance: 0.55, many: (1, 2)),
+    ),
     mechanism: (does: [Carried("lift")], heavy: 2),
 )

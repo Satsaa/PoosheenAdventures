@@ -1,0 +1,1 @@
+(of: ["spear", "trident", "pike", "lance"], reach: 2, speed: 1.5, strength: 4, does: ["cut"])

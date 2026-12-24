@@ -12,6 +12,6 @@
         'x': Any([("crystal-cluster", 1)]),
         's': Any([("crystal-shards", 1)]),
         'g': Any([("great-crystal", 1)]),
-        'c': Prize([("chest", 1)]),
+        'c': Prize([("item-pedestal", 3), ("offering-stone", 1), ("chest", 1)]),
     },
 )

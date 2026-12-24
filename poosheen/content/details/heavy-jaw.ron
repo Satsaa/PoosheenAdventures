@@ -1,0 +1,11 @@
+// It chews on things to think.
+(
+    on: ["head"],
+    layer: "jaw",
+    fit: (weight: 3, only: ["warmblood", "mineral", "stuffed", "hollow"], suits: [("mineral", 1.6)], never: ["furry", "feathered"]),
+    times: 3,
+    both: true,
+    round: "22 + 30 * (i - 1)",
+    up: "-0.74 + 0.12 * (i - 1)",
+    sketch: (parts: [(skin: "it", shape: Egg(("hx * 0.27", "hy * 0.20", "hz * 0.17")), at: (0, "1 * px", 0), join: Soft(0.004))]),
+)

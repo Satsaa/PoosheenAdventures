@@ -1,0 +1,13 @@
+(
+    on: ["head"],
+    layer: "jaw",
+    fit: (weight: 4, only: ["wooden", "plantlike", "ghostly", "bog"], never: ["furry"]),
+    times: 9,
+    round: "(i - 5) * 19",
+    up: "-0.66 + 0.012 * (i - 5) * (i - 5)",
+    hangs: true,
+    sketch: (
+        lets: [("s", "hz * roll(0.35, 0.75, 1)")],
+        parts: [(skin: "dark", shape: Limb(to: ("roll(-3, 3, 2) * px", "4 * px", "-s"), from_r: "max(hx * 0.09, 2.4 * px)", to_r: "0.8 * px"))],
+    ),
+)

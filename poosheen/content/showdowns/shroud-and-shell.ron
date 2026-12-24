@@ -13,7 +13,7 @@
         ("garb", ["loincloth"]), ("back", []), ("growth", []), ("core", []),
     ],
     phases: [
-        (name: "Shrouded", about: "Nothing gets through what is wrapped around it. It keeps away from the lights of the hall.", opens: ["light", "burn"], hearts: 0.2, attacks: ["cast", "summon"]),
+        (name: "Shrouded", about: "Nothing gets through what is wrapped around it. It keeps away from the lights of the hall.", opens: ["light", "shine", "burn"], hearts: 0.2, attacks: ["cast", "summon"]),
         (name: "Plated", about: "Its plates have an edge that a hook can hold, when it is stuck after a slam.", loses: ["shroud"], opens: ["grapple", "strike", "break"], hearts: 0.3, attacks: ["slam", "charge"]),
         (name: "Bared", about: "Its heart lies open, and it knows. It is faster now, and rests less.", loses: ["plating"], bares: ["weakspot"], weak: ["weakspot"], hearts: 0.5, speed: 1.35, attacks: ["burst", "slam", "pounce"]),
     ],

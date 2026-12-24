@@ -1,0 +1,10 @@
+// A rim around the edge, or it would cut whoever wears it.
+(
+    on: ["armor"],
+    layer: "trim",
+    fit: (weight: 1.5, never: ["wooden", "jelly"]),
+    times: 18,
+    round: "(i - 0.5) * 360 / n",
+    up: -0.34,
+    sketch: (parts: [(skin: "trim", shape: Box(("3.5 * max(hx, hy) / n", "1.8 * px", "1.8 * px"), "0.8 * px"), at: (0, "1 * px", 0), join: Soft(0.004))]),
+)

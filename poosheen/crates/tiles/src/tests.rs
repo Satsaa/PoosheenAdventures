@@ -1078,6 +1078,38 @@ fn whole(stock: &Stock, span: u16, facing: Dir8, long: u16, layer: Layer) -> art
     )
 }
 
+/// Whoever is in the water sees the underside of a bridge, which is lower than what those above it see.
+#[test]
+fn water_sees_bridges_from_below() {
+    let c = content();
+    let set = Tileset::new(&c, 32);
+    for (r, name, s) in c.spans.iter() {
+        for facing in [Dir8::E, Dir8::S, Dir8::SE] {
+            let key = Key::Span(SpanPart {
+                span: r.index,
+                facing,
+                long: 3,
+                wide: 2,
+                part: 1,
+                layer: Layer::Deck,
+            });
+            let below = set.stock.bake_mirrored(&key);
+            assert_eq!(below.is_none(), span::climbs(s), "{name}");
+            let Some(below) = below else { continue };
+            let mean = |b: &art::Bitmap| {
+                let seen = b.texels.iter().filter(|t| t.cover != Cover::None);
+                let (n, sum) = seen.fold((0, 0), |(n, s), t| (n + 1, s + i32::from(t.height)));
+                assert!(n > 0, "{name} {facing:?} is not there");
+                sum as f32 / n as f32
+            };
+            // One counts from the water, the other from a tile below the banks.
+            let above = mean(&set.stock.bake(&key).frames[0]) - 32.0;
+            let under = mean(&below.frames[0]) - span::drop(32) as f32;
+            assert!(under < above, "{name} {facing:?}: {under} is above {above}");
+        }
+    }
+}
+
 /// Footprints of rectangles with their corners cut, joined by chance.
 fn footprint(rng: &mut Rng, shell: u16, seed: u32) -> Building {
     let (w, h) = (4 + rng.below(8) as i32, 3 + rng.below(6) as i32);
@@ -1478,6 +1510,35 @@ fn depth_has_no_edge_of_its_own() {
         fill(&mut a, &octagon(2, 2, 4, 4, 0), of(3));
         assert_eq!(shallow.len(), set.lay(&a, Point::default()).len());
     }
+}
+
+/// A bridge leaves its banks level, climbs gently and has no bend, however long it is.
+#[test]
+fn bridges_rise_gently() {
+    const STEP: f32 = 1.0 / 32.0;
+    let c = content();
+    let mut some = 0;
+    for (_, name, s) in c.spans.iter().filter(|(_, _, s)| s.bow.0 > 0.0) {
+        some += 1;
+        for long in 1..=24u8 {
+            let long = f32::from(long);
+            let at = |k: i32| span::height(s, long, k as f32 * STEP);
+            let slope = |k: i32| (at(k + 1) - at(k)) / STEP;
+            let all = (long / STEP) as i32;
+            assert!(
+                slope(0).abs() < 0.03,
+                "{name} {long}: starts with {}",
+                slope(0)
+            );
+            assert!(at(all / 2) > 0.7 * STEP, "{name} {long}: does not rise");
+            for k in 1..all {
+                assert!(slope(k).abs() < 0.25, "{name} {long}: too steep at {k}");
+                let bend = (slope(k) - slope(k - 1)).abs();
+                assert!(bend < 0.06, "{name} {long}: bends by {bend} at {k}");
+            }
+        }
+    }
+    assert!(some > 0, "no bridge rises");
 }
 
 /// The light finds the water's line on piles by their heights, so those go on below the banks.

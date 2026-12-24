@@ -1,0 +1,14 @@
+// They stand up when it has seen you. They have been standing for a while.
+(
+    on: ["trunk"],
+    layer: "back",
+    fit: (weight: 5, only: ["furry"]),
+    rows: "max(round(1.4 * hz / (8 * px)), 4)",
+    times: 3,
+    round: "180 + 24 * (i - 2)",
+    up: "1 - 1.4 * (j - 0.5) / m",
+    sketch: (
+        lets: [("s", "hx * roll(0.34, 0.60, j)")],
+        parts: [(skin: "dark", shape: Limb(to: ("roll(-0.3, 0.3, j + 4) * s", "s", "-s * 0.35"), from_r: "max(s * 0.30, 3 * px)", to_r: "0.8 * px"), at: (0, "-2 * px", 0), join: Soft(0.006))],
+    ),
+)

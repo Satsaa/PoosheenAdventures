@@ -5,6 +5,8 @@ use crate::bins::{BIN, Bins};
 use crate::frame::{
     Dot, DotShape, Fetch, Frame, MAX_SWAPS, Overlay, Piece, Pose, Spell, Sprite, Supply,
 };
+use crate::knobs::{Knob, Knobs};
+use crate::mirror::{self, how};
 use crate::room::{Rect, Room};
 use crate::shade::{self, Shades};
 use crate::shore;
@@ -36,8 +38,8 @@ const LOOKOUT: i32 = 10;
 const CLOCK: f64 = 3600.0;
 const LAYER: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
-/// How far each pixel goes on behind what is seen.
-const DEEP: wgpu::TextureFormat = wgpu::TextureFormat::R8Unorm;
+/// How far each pixel goes on behind what is seen, or, for water, what it shows: see `mirror.wgsl`.
+const DEEP: wgpu::TextureFormat = LAYER;
 /// What there is in each square of so many pixels: see `tops.wgsl`.
 const TOPS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Uint;
 const SQUARE: u32 = 8;
@@ -73,6 +75,21 @@ struct ViewData {
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
+struct MirrorData {
+    corner: [i32; 2],
+    size: [i32; 2],
+    seconds: f32,
+    evening: f32,
+    px: i32,
+    tall: i32,
+    sway: f32,
+    foam: f32,
+    wet: i32,
+    pad: i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
 struct LightData {
     corner: [i32; 2],
     size: [i32; 2],
@@ -91,6 +108,7 @@ struct LightData {
     spell: [f32; 4],
     sea: [f32; 4],
     snow: [i32; 4],
+    knobs: Knobs,
 }
 
 #[repr(C)]
@@ -103,6 +121,15 @@ struct ShowData {
     from: [i32; 2],
     linear: i32,
     pad: [i32; 3],
+    knobs: Knobs,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct StepData {
+    what: i32,
+    pad: [i32; 3],
+    knobs: Knobs,
 }
 
 /// What a frame took.
@@ -111,6 +138,8 @@ pub struct Stats {
     pub chunks: usize,
     pub pieces: usize,
     pub sprites: usize,
+    /// Pictures laid into water, and foam around what stands in it.
+    pub mirrored: usize,
     pub lamps: usize,
     pub dots: usize,
     /// Pixels of the low-resolution picture that were lit.
@@ -133,6 +162,8 @@ struct Chunk {
     shown: Option<u64>,
     used_at: u64,
     highest: i32,
+    /// Its water, and what that could show.
+    shore: mirror::Shore,
 }
 
 impl Chunk {
@@ -153,6 +184,7 @@ impl Chunk {
             buffer: None,
             ends: [0; LAYERS + 1],
             rooms: pieces.iter().map(room).collect(),
+            shore: mirror::Shore::new(supply, at, &pieces),
             pieces,
             shown: None,
             used_at: 0,
@@ -165,6 +197,8 @@ struct Targets {
     size: (u32, u32),
     layers: [wgpu::TextureView; 4],
     depth: wgpu::TextureView,
+    /// Which of all that is laid into water is nearest to it.
+    lowest: wgpu::TextureView,
     tops: wgpu::TextureView,
     picture: wgpu::Texture,
     picture_view: wgpu::TextureView,
@@ -230,6 +264,8 @@ pub struct Renderer {
 
     lay: wgpu::RenderPipeline,
     draw: wgpu::RenderPipeline,
+    mirror: wgpu::RenderPipeline,
+    foam: wgpu::RenderPipeline,
     tops: wgpu::RenderPipeline,
     light: wgpu::RenderPipeline,
     dots: wgpu::RenderPipeline,
@@ -239,11 +275,16 @@ pub struct Renderer {
     linear: bool,
 
     view_data: wgpu::Buffer,
+    mirror_data: wgpu::Buffer,
     light_data: wgpu::Buffer,
     show_data: wgpu::Buffer,
     /// Which step of the spilling over a pass is.
     steps: [wgpu::Buffer; 4],
+    /// What they were told last.
+    steps_know: Option<Knobs>,
     sprites: wgpu::Buffer,
+    /// What is laid into water, and after that the foam.
+    images: wgpu::Buffer,
     dot_buffer: wgpu::Buffer,
     palette: wgpu::Texture,
     swaps: wgpu::Texture,
@@ -294,9 +335,17 @@ pub struct Renderer {
     highest: i32,
 }
 
+/// A picture as a sprite uses it now.
+struct StripUse {
+    id: crate::StripId,
+    place: Place,
+    hold: Option<u16>,
+}
+
 struct Groups {
     lay: wgpu::BindGroup,
     draw: wgpu::BindGroup,
+    mirror: [wgpu::BindGroup; 2],
     tops: wgpu::BindGroup,
     light: wgpu::BindGroup,
     dots: wgpu::BindGroup,
@@ -373,11 +422,12 @@ fn shelf(p: &crate::Piece) -> usize {
 }
 
 /// What a thing is to snow, where the ground has its [`tiles::Surface`]: 0 where all of it stays, then 17 to 31 for
-/// less and less. The numbers between are what the ground says of itself, so that nothing is taken for a cliff.
-fn thaws(snow: f32) -> u8 {
-    match ((1.0 - snow.clamp(0.0, 1.0)) * 15.0).round() as u8 {
-        0 => 0,
-        n => 16 + n,
+/// less and less. Somebody alive has 1 to 16 for the same.
+fn thaws(snow: f32, alive: bool) -> u8 {
+    match (((1.0 - snow.clamp(0.0, 1.0)) * 15.0).round() as u8, alive) {
+        (n, true) => 1 + n,
+        (0, false) => 0,
+        (n, false) => 16 + n,
     }
 }
 
@@ -484,6 +534,40 @@ fn shader(name: &str, built_in: &'static str) -> Cow<'static, str> {
     }
 }
 
+/// The same with the knobs that it reads before it.
+fn tuned(name: &str, built_in: &'static str) -> String {
+    let text = shader(name, built_in);
+    // A folder may hold them as `view shaders` wrote them.
+    if text.contains("struct Knobs") {
+        return text.into_owned();
+    }
+    crate::knobs::wgsl() + &text
+}
+
+/// Each shader as cards get it, by the name of its file, for compilers that look at them on their own. `light.wgsl`
+/// goes before `sky.wgsl`, `water.wgsl` and `snow.wgsl` in one program.
+pub fn shaders() -> Vec<(&'static str, String)> {
+    let plain = |name, text| (name, shader(name, text).into_owned());
+    vec![
+        (
+            "light.wgsl",
+            tuned("light.wgsl", include_str!("light.wgsl")),
+        ),
+        (
+            "bloom.wgsl",
+            tuned("bloom.wgsl", include_str!("bloom.wgsl")),
+        ),
+        ("show.wgsl", tuned("show.wgsl", include_str!("show.wgsl"))),
+        plain("sky.wgsl", include_str!("sky.wgsl")),
+        plain("water.wgsl", include_str!("water.wgsl")),
+        plain("snow.wgsl", include_str!("snow.wgsl")),
+        plain("draw.wgsl", include_str!("draw.wgsl")),
+        plain("mirror.wgsl", include_str!("mirror.wgsl")),
+        plain("tops.wgsl", include_str!("tops.wgsl")),
+        plain("dots.wgsl", include_str!("dots.wgsl")),
+    ]
+}
+
 /// Whether there is any magic on the ground that is seen in a box of pixels, which is drawn as much further up as it is
 /// high. Where there is none, no pixel has to look for it.
 /// `tiers` are between the lowest land and the highest.
@@ -539,6 +623,46 @@ impl Renderer {
                 },
             )
         });
+        let image = wgpu::vertex_attr_array![0 => Sint32x2, 1 => Sint16x2, 2 => Uint32, 3 => Uint16x2, 4 => Sint16x2, 5 => Uint32];
+        // Images hide each other by how high they are. Of the foam around several things the brightest stays.
+        let most = wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::One,
+            dst_factor: wgpu::BlendFactor::One,
+            operation: wgpu::BlendOperation::Max,
+        };
+        let [mirror, foam] = [
+            ("mirror", None, wgpu::ColorWrites::COLOR, true),
+            (
+                "foam",
+                Some(wgpu::BlendState {
+                    color: most,
+                    alpha: most,
+                }),
+                wgpu::ColorWrites::ALPHA,
+                false,
+            ),
+        ]
+        .map(|(label, blend, write_mask, hides)| {
+            pipeline(
+                &device,
+                &PipelineSpec {
+                    label,
+                    source: &shader("mirror.wgsl", include_str!("mirror.wgsl")),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: size_of::<mirror::Inst>() as u64,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &image,
+                    })],
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: DEEP,
+                        blend,
+                        write_mask,
+                    })],
+                    depth: Some((hides, hides)),
+                    strip: true,
+                },
+            )
+        });
         let tops = pipeline(
             &device,
             &PipelineSpec {
@@ -556,7 +680,7 @@ impl Renderer {
                 label: "light",
                 // They share what they know of the layers.
                 source: &[
-                    shader("light.wgsl", include_str!("light.wgsl")),
+                    Cow::Owned(tuned("light.wgsl", include_str!("light.wgsl"))),
                     shader("sky.wgsl", include_str!("sky.wgsl")),
                     shader("water.wgsl", include_str!("water.wgsl")),
                     shader("snow.wgsl", include_str!("snow.wgsl")),
@@ -589,7 +713,7 @@ impl Renderer {
                     &device,
                     &PipelineSpec {
                         label,
-                        source: &shader("bloom.wgsl", include_str!("bloom.wgsl")),
+                        source: &tuned("bloom.wgsl", include_str!("bloom.wgsl")),
                         buffers: &[],
                         targets: &[target],
                         depth: None,
@@ -601,7 +725,7 @@ impl Renderer {
             &device,
             &PipelineSpec {
                 label: "show",
-                source: &shader("show.wgsl", include_str!("show.wgsl")),
+                source: &tuned("show.wgsl", include_str!("show.wgsl")),
                 buffers: &[],
                 targets: &[plain(format)],
                 depth: None,
@@ -616,11 +740,7 @@ impl Renderer {
                 mapped_at_creation: false,
             })
         };
-        let steps = [0i32, 1, 2, 3].map(|what| {
-            let buffer = uniform("step", 16);
-            queue.write_buffer(&buffer, 0, bytemuck::bytes_of(&[what, 0, 0, 0]));
-            buffer
-        });
+        let steps = [(); 4].map(|()| uniform("step", size_of::<StepData>()));
         let timer = device
             .features()
             .contains(wgpu::Features::TIMESTAMP_QUERY)
@@ -650,10 +770,13 @@ impl Renderer {
         let atlas = Atlas::new(&device, PAGES);
         Self {
             view_data: uniform("view", size_of::<ViewData>()),
+            mirror_data: uniform("mirror", size_of::<MirrorData>()),
             light_data: uniform("light", size_of::<LightData>()),
             show_data: uniform("show", size_of::<ShowData>()),
             steps,
+            steps_know: None,
             sprites: growing_buffer(&device, "sprites", 1 << 16),
+            images: growing_buffer(&device, "images", 1 << 14),
             dot_buffer: growing_buffer(&device, "dots", 1 << 14),
             palette: data_texture(&device, "palette", (8, 1), F::Rgba8Unorm),
             swaps: data_texture(&device, "swaps", (8, SWAP_ROWS), F::Rg32Uint),
@@ -693,6 +816,8 @@ impl Renderer {
             overlay_version: None,
             lay,
             draw,
+            mirror,
+            foam,
             tops,
             light,
             dots,
@@ -837,6 +962,7 @@ impl Renderer {
             ]
             .map(|(l, format)| view(&make(l, format, size))),
             depth: view(&make("depth", DEPTH, size)),
+            lowest: view(&make("lowest", DEPTH, size)),
             tops: view(&make(
                 "tops",
                 TOPS,
@@ -1276,7 +1402,7 @@ impl Renderer {
                 ],
                 misc: [
                     0,
-                    2 | stands | thaws(s.snow) << 2,
+                    2 | stands | thaws(s.snow, s.alive) << 2,
                     s.swap as u8,
                     (s.swap >> 8) as u8,
                 ],
@@ -1289,6 +1415,279 @@ impl Renderer {
             bytemuck::cast_slice(&list),
         );
         list.len() as u32
+    }
+
+    /// Finds all that shows in the water of what is `lit`. Says where the images end in their buffer, and where the
+    /// foam does, which comes after them.
+    fn mirrors(
+        &mut self,
+        frame: &Frame,
+        room: &Room,
+        seen: &[(u64, Point)],
+        started: Instant,
+        waiting: &mut usize,
+    ) -> (u32, u32) {
+        let Room {
+            lit, drawn, size, ..
+        } = *room;
+        let supply = frame.supply;
+        let knobs = &frame.switches.knobs;
+        let px = supply.px();
+        let shows = knobs[Knob::ReflectionStrength] > 0.0;
+        let sight = mirror::Sight {
+            px,
+            tier: supply.tier(),
+            tall: if shows {
+                (px as f32 * knobs[Knob::ReflectionHeight]) as i32
+            } else {
+                0
+            },
+            wet: frame.light.open && frame.light.wet > 0.0,
+            foam: knobs[Knob::FoamStrength] > 0.0,
+        };
+        if sight.tall <= 0 && !sight.foam {
+            return (0, 0);
+        }
+        let corner = lit.from;
+        let [_, _, w, h] = lit.within(corner);
+        let sees = |[left, top, right, bottom]: [i32; 4]| {
+            right > lit.from.x && bottom > lit.from.y && left < lit.to.x && top < lit.to.y
+        };
+        let side = supply.chunk();
+        // What is near water changes only when a chunk comes or goes.
+        let of = seen.iter().fold(
+            1 ^ (sight.tall as u64) << 3 ^ u64::from(sight.wet) << 2 ^ u64::from(sight.foam),
+            |n, (_, p)| {
+                (n ^ (p.x as u32 as u64) << 32 ^ p.y as u32 as u64)
+                    .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+                    .rotate_left(23)
+            },
+        );
+        let chunks = &self.chunks;
+        let land = mirror::Land {
+            get: |p| chunks.get(&(supply.land(), p)).map(|c| &c.shore),
+            sight,
+            side,
+        };
+        let levels = land.levels(seen.iter().map(|s| s.1));
+        if levels.is_empty() {
+            return (0, 0);
+        }
+        let stale = seen.iter().filter(|k| chunks[k].shore.is_stale(of));
+        let news: Vec<_> = stale
+            .map(|k| (*k, land.near(&chunks[k].shore, &levels)))
+            .collect();
+        // Which things show where, and what each needs: its picture has to be there to know how it stands.
+        let mut standing: Vec<&Sprite> = Vec::new();
+        let most = crate::atlas::PAGE as i32;
+        let wide = [
+            corner.x - most,
+            corner.y - most,
+            w as i32 + 2 * most,
+            h as i32 + 2 * most,
+        ];
+        for s in frame.sprites {
+            let (x, y) = (s.at.x - wide[0], s.at.y - wide[1]);
+            if (0..wide[2]).contains(&x) && (0..wide[3]).contains(&y) {
+                standing.push(s);
+            }
+        }
+        // Those beyond the upper edge are seen in water alone.
+        let guess = [px, 3 * px, px, 0];
+        let mut images = Vec::new();
+        let mut missing = Vec::new();
+        for s in &standing {
+            let here = |id| self.atlas.look((supply.realm(), id)).is_some();
+            if s.at.y < drawn.from.y + px && !here(s.strip) {
+                land.images(s, guess, 0, &levels, &mut images);
+                if images
+                    .iter()
+                    .any(|i| s.at.y + i.rise + sight.tall > lit.from.y)
+                {
+                    missing.push(*s);
+                }
+            }
+        }
+        for s in missing {
+            self.get(supply, s.strip, lit.far(s.at), started, waiting);
+        }
+        let chunks = &self.chunks;
+        let land = mirror::Land {
+            get: |p| chunks.get(&(supply.land(), p)).map(|c| &c.shore),
+            sight,
+            side,
+        };
+        let mut found: Vec<(&Sprite, StripUse, Vec<mirror::Image>)> = Vec::new();
+        for s in standing {
+            let known = |id| self.atlas.look((supply.realm(), id)).map(|p| (id, p));
+            let place = known(s.strip).map(|p| (p, s.hold));
+            let place = place.or_else(|| Some((known(s.before?)?, None)));
+            let Some(((id, p), hold)) = place else {
+                continue;
+            };
+            land.images(s, p.reach, p.foot, &levels, &mut images);
+            if !images.is_empty() {
+                let of = StripUse { id, place: p, hold };
+                found.push((s, of, images.clone()));
+            }
+        }
+        for (k, near) in news {
+            if let Some(c) = self.chunks.get_mut(&k) {
+                c.shore.learn(of, near);
+            }
+        }
+        let laid: Vec<mirror::Laid> = seen
+            .iter()
+            .flat_map(|k| self.chunks[k].shore.laid(sight))
+            .collect();
+
+        let mut list: Vec<mirror::Inst> = Vec::new();
+        let mut foam: Vec<mirror::Inst> = Vec::new();
+        let sway = (knobs[Knob::ReflectionSway] * 0.5).ceil() as i32;
+        let (_, awake) = supply.homes();
+        for l in laid {
+            // How far any of it may be from its spot.
+            let far = px * 8;
+            let y = l.at.y + 2 * l.rise;
+            if !sees([l.at.x - far, y - far, l.at.x + far, y + far]) {
+                continue;
+            }
+            let away = lit.far(l.at);
+            let play = l.house.map_or((l.ahead * 64.0) as u16 & 0x7fff, |h| {
+                let up = awake.get(usize::from(h.index)).copied();
+                u16::from(h.dusk) << 8 | u16::from(up.unwrap_or(tiles::Pane::LAST))
+            });
+            let own = if l.house.is_none() { how::THING } else { 0 };
+            if l.rise < sight.tall
+                && let Some(p) = self.get(supply, l.strip, away, started, waiting)
+            {
+                let [left, up, right, down] = p.reach;
+                if sees([
+                    l.at.x - left - sway,
+                    y - up,
+                    l.at.x + right + sway,
+                    y + down,
+                ]) {
+                    list.push(mirror::Inst {
+                        at: [l.at.x, l.at.y],
+                        zs: [l.rise as i16, l.water as i16],
+                        slot: p.slot,
+                        play: [play, u16::MAX],
+                        form: [0, own],
+                        swap: 0,
+                    });
+                }
+            }
+            if let Some(from) = l.stands.filter(|_| sight.foam)
+                && let Some(p) = self.get(supply, l.upright, away, started, waiting)
+            {
+                let [left, up, right, down] = p.reach;
+                if sees([
+                    l.at.x - left - 3,
+                    l.at.y - up - 2,
+                    l.at.x + right + 3,
+                    l.at.y + down + 2,
+                ]) {
+                    foam.push(mirror::Inst {
+                        at: [l.at.x, l.at.y],
+                        zs: [from as i16, l.water as i16],
+                        slot: p.slot,
+                        play: [0, u16::MAX],
+                        form: [0, how::FOAM],
+                        swap: 0,
+                    });
+                }
+            }
+        }
+        for (s, of, images) in found {
+            let p = of.place;
+            let play = [
+                (s.ahead.max(0.0) * 64.0) as u16 & 0x7fff | u16::from(s.out) << 15,
+                of.hold.unwrap_or(u16::MAX),
+            ];
+            let [left, up, right, down] = p.reach;
+            let across = [s.at.x - left - sway, s.at.x + right + sway];
+            // Made only now that it is sure to be seen, and until then its usual picture does.
+            let mut below: Option<Option<Place>> = None;
+            for i in images {
+                let y = s.at.y + 2 * (i.rise + p.foot);
+                if i.rise < sight.tall
+                    && sees([
+                        across[0],
+                        y - down,
+                        across[1],
+                        y + up.min(down + sight.tall),
+                    ])
+                {
+                    let below = *below.get_or_insert_with(|| {
+                        let id = supply.mirrored(of.id, p.deep)?;
+                        self.get(supply, id, lit.far(s.at), started, waiting)
+                    });
+                    self.atlas.find((supply.realm(), of.id), self.now);
+                    self.swap(supply, s.swap);
+                    list.push(mirror::Inst {
+                        at: [s.at.x, s.at.y],
+                        zs: [i.rise as i16, i.water as i16],
+                        slot: below.map_or(p.slot, |b| b.slot),
+                        play,
+                        form: match below {
+                            Some(_) => [0, how::THING],
+                            None => [p.foot as i16, how::THING | how::FLIP],
+                        },
+                        swap: u32::from(s.swap),
+                    });
+                }
+                if i.wades
+                    && sight.foam
+                    && sees([
+                        across[0] - 3,
+                        s.at.y - up - 2,
+                        across[1] + 3,
+                        s.at.y + down + 2,
+                    ])
+                {
+                    self.atlas.find((supply.realm(), of.id), self.now);
+                    foam.push(mirror::Inst {
+                        at: [s.at.x, s.at.y],
+                        // What `rise` is short of is under water.
+                        zs: [i.rise as i16, i.water as i16],
+                        slot: p.slot,
+                        play,
+                        form: [0, how::FOAM],
+                        swap: 0,
+                    });
+                }
+            }
+        }
+        self.queue.write_buffer(
+            &self.mirror_data,
+            0,
+            bytemuck::bytes_of(&MirrorData {
+                corner: [drawn.from.x, drawn.from.y],
+                size: [size.0 as i32, size.1 as i32],
+                seconds: frame.seconds.rem_euclid(CLOCK) as f32,
+                evening: if frame.switches.lamps {
+                    frame.light.dusk
+                } else {
+                    0.0
+                },
+                px,
+                tall: sight.tall,
+                sway: knobs[Knob::ReflectionSway],
+                foam: knobs[Knob::FoamWidth],
+                wet: i32::from(sight.wet),
+                pad: 0,
+            }),
+        );
+        let many = list.len() as u32;
+        list.append(&mut foam);
+        fill_buffer(
+            &self.device,
+            &self.queue,
+            &mut self.images,
+            bytemuck::cast_slice(&list),
+        );
+        (many, list.len() as u32)
     }
 
     fn lamps(&mut self, frame: &Frame, corner: Point, size: (u32, u32)) -> usize {
@@ -1318,7 +1717,7 @@ impl Renderer {
             16,
         );
         if let Some(s) = frame.shades
-            && *s != self.shades_known
+            && !s.same(&self.shades_known)
         {
             write_rows(
                 &self.queue,
@@ -1398,7 +1797,7 @@ impl Renderer {
         list.len() as u32
     }
 
-    fn uniforms(&self, frame: &Frame, room: &Room) {
+    fn uniforms(&mut self, frame: &Frame, room: &Room) {
         let Point { x, y } = room.drawn.from;
         let corner = [x, y];
         let size = [room.size.0 as i32, room.size.1 as i32];
@@ -1450,7 +1849,7 @@ impl Renderer {
                 on: [
                     i32::from(frame.switches.lamps && l.lamps > 0.0),
                     i32::from(frame.switches.shadows),
-                    i32::from(frame.open) | frame.switches.less as i32,
+                    i32::from(frame.open),
                     self.highest,
                 ],
                 hue: [l.own, gloom, l.deep, f32::from(u8::from(l.open))],
@@ -1459,7 +1858,7 @@ impl Renderer {
                 shade: and(l.shade.0, l.shade.1),
                 veil: [l.veil.power, l.veil.apart, l.veil.wanders, l.kindles],
                 veil_colors: l.veil.colors.map(|c| and(c, 0.0)),
-                spell: [spell, f32::from(frame.switches.edges) / 100.0, 0.0, 0.0],
+                spell: [spell, 0.0, 0.0, 0.0],
                 sea: [
                     if self.shore_of.is_some_and(|s| s.1) {
                         (frame.supply.px() / shore::POINTS) as f32
@@ -1471,14 +1870,27 @@ impl Renderer {
                     0.0,
                 ],
                 snow: frame.snow.map_or([0; 4], |s| [s.at.x, s.at.y, s.wide, 0]),
+                knobs: frame.switches.knobs,
             }),
         );
+        if frame.switches.bloom && self.steps_know != Some(frame.switches.knobs) {
+            self.steps_know = Some(frame.switches.knobs);
+            for (what, buffer) in (0..).zip(&self.steps) {
+                let step = StepData {
+                    what,
+                    pad: [0; 3],
+                    knobs: frame.switches.knobs,
+                };
+                self.queue
+                    .write_buffer(buffer, 0, bytemuck::bytes_of(&step));
+            }
+        }
         let seen = room.seen.from;
         let from = [seen.x - x, seen.y - y];
-        self.show_uniform(frame.zoom.max(1), from, frame.overlay);
+        self.show_uniform(frame.zoom.max(1), from, frame.overlay, frame.switches.knobs);
     }
 
-    fn show_uniform(&self, zoom: u32, from: [i32; 2], overlay: Option<&Overlay>) {
+    fn show_uniform(&self, zoom: u32, from: [i32; 2], overlay: Option<&Overlay>, knobs: Knobs) {
         let (scale, at, of) = overlay.map_or((0, (0, 0), (0, 0)), |o| {
             (o.scale as i32, o.at, (o.w as i32, o.h as i32))
         });
@@ -1493,6 +1905,7 @@ impl Renderer {
                 from,
                 linear: i32::from(self.linear),
                 pad: [0; 3],
+                knobs,
             }),
         );
     }
@@ -1544,6 +1957,11 @@ impl Renderer {
         self.groups = Some(Groups {
             lay: bind(&self.lay, &self.view_data, &pictures),
             draw: bind(&self.draw, &self.view_data, &pictures),
+            mirror: [&self.mirror, &self.foam].map(|p| {
+                let [pages, table, swaps] = &pictures;
+                let views = [*pages, *table, *swaps, &t.layers[0], &t.layers[2]];
+                bind(p, &self.mirror_data, &views)
+            }),
             tops: self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: None,
                 layout: &self.tops.get_bind_group_layout(0),
@@ -1630,6 +2048,7 @@ impl Renderer {
         if !things_first {
             sprites = self.sprites(frame, room.drawn, started, &mut waiting);
         }
+        let images = self.mirrors(frame, &room, &seen, started, &mut waiting);
         let begun = Instant::now();
         let mut ahead = std::mem::take(&mut self.later);
         ahead.sort_unstable();
@@ -1661,6 +2080,7 @@ impl Renderer {
         let mut stats = Stats {
             chunks: seen.len(),
             sprites: sprites as usize,
+            mirrored: images.1 as usize,
             lamps,
             dots: dots as usize,
             pixels: lit[2] * lit[3],
@@ -1751,11 +2171,39 @@ impl Renderer {
                 pass.draw(0..4, 0..sprites);
             }
         }
+        if images.1 > 0 {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("mirror"),
+                color_attachments: &[onto(&t.layers[3])],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &t.lowest,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(0.0),
+                        store: wgpu::StoreOp::Discard,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: time(Pass::Light, true, false),
+                ..Default::default()
+            });
+            only(&mut pass, lit);
+            pass.set_vertex_buffer(0, self.images.slice(..));
+            for (p, g, range) in [
+                (&self.mirror, &g.mirror[0], 0..images.0),
+                (&self.foam, &g.mirror[1], images.0..images.1),
+            ] {
+                if !range.is_empty() {
+                    pass.set_pipeline(p);
+                    pass.set_bind_group(0, g, &[]);
+                    pass.draw(0..4, range);
+                }
+            }
+        }
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("tops"),
                 color_attachments: &[attachment(&t.tops)],
-                timestamp_writes: time(Pass::Light, true, false),
+                timestamp_writes: time(Pass::Light, images.1 == 0, false),
                 ..Default::default()
             });
             let [_, _, w, h] = drawn;
@@ -1835,7 +2283,7 @@ impl Renderer {
     pub fn blank(&mut self, view: &wgpu::TextureView, overlay: Option<&Overlay>) {
         self.targets((1, 1));
         self.overlay(overlay);
-        self.show_uniform(1 << 14, [0; 2], overlay);
+        self.show_uniform(1 << 14, [0; 2], overlay, Knobs::default());
         self.group();
         let (Some(t), Some(g)) = (&self.targets, &self.groups) else {
             return;

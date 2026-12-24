@@ -4,5 +4,11 @@
     tags: ["container"],
     models: [("crate", 1)],
     solid: true,
-    holds: true,
+    holds: (
+        takes: [("ware", 3), ("builder", 4), ("cloth", 3), ("clothing", 3), ("apparel", 3), ("toy", 3), ("tune", 2), ("weapon", 2), ("spoils", 6), ("book", 2), ("curio", 1), ("keepsake", 1)],
+        worth: (Plain, Plain),
+        top: 0.45,
+        at: [("holy", 0.1), ("magic", 0.3), ("sky", 0.3)],
+        usual: (any: ["ware", "builder", "cloth", "harvest"], chance: 0.7, many: (1, 3)),
+    ),
 )

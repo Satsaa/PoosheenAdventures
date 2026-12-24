@@ -63,6 +63,14 @@ impl<'a> Baker<'a> {
         }
     }
 
+    /// The same model as still water sees it: from as far below the ground as the viewer is above it. A pixel's row is
+    /// that of the ground right under what it shows, and as much farther down as that is high.
+    pub fn mirrored(model: &'a Model, px: u16) -> Self {
+        let mut baker = Self::new(model, px);
+        baker.camera.under = true;
+        baker
+    }
+
     pub const fn px(&self) -> u16 {
         self.px
     }
@@ -576,6 +584,10 @@ impl Paint<'_> {
         }
         let skin = &self.baker.model.skins[skin];
         let mut tone = 128.0;
+        if camera.under {
+            // No light finds its way to what looks down.
+            tone -= (-normal[2]).max(0.0) * 1.5 * STEP;
+        }
         if let Some(faces) = placed.faces.as_ref().filter(|_| touch.cut.is_none()) {
             // A face is flat up to its edge, and the edge catches the light: the more, the smoother it is.
             let inside = placed.inside(world);

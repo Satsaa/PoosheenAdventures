@@ -40,7 +40,7 @@
   <button id="stop" class="icon" aria-label="Stop" title="Stop"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </div>
 
-<p id="tip" aria-hidden="true" hidden><b></b><small></small></p>
+<p id="tip" aria-hidden="true" hidden><b></b><small></small><em></em></p>
 <section id="card" aria-live="polite" hidden>
   <div>
     <h2></h2><small></small>
@@ -49,6 +49,11 @@
     <button id="unpick" class="icon" aria-label="Close" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
   <p></p>
+  <div id="holds" hidden>
+    <h3>Holds</h3>
+    <span id="empty">Empty</span>
+    <ol></ol>
+  </div>
   <dl></dl>
   <ul></ul>
 </section>
@@ -73,6 +78,7 @@
           <button data-act="day" data-value="1" class="icon" aria-label="The next day" title="The next day"><svg viewBox="0 0 24 24"><path d="M10 5l7 7-7 7"/></svg></button>
         </div>
       </div>
+      <div data-share="view"></div>
       <div class="row strip" id="events" role="group" aria-label="Events"></div>
       <div class="row" id="sorts" role="tablist" aria-label="Places"></div>
       <ul id="list" aria-label="Places"></ul>
@@ -80,6 +86,7 @@
     </div>
     <div id="graphics" hidden>
       <div id="presets" role="group" aria-label="Graphics"></div>
+      <div data-share="graphics"></div>
       <div id="singles"></div>
     </div>
     <div id="making-of" hidden>
@@ -89,6 +96,7 @@
         <button type="button" id="copy" class="icon" aria-label="Copy" title="Copy"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
         <button type="button" id="dice" class="icon" aria-label="Another world" title="Another world"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h.01M15 15h.01M15 9h.01M9 15h.01M12 12h.01" stroke-width="2.6"/></svg></button>
       </div>
+      <div data-share="world"></div>
       <div id="dials"></div>
       <div id="making-foot">
         <output id="told"></output>

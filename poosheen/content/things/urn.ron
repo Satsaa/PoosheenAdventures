@@ -1,0 +1,15 @@
+(
+    name: "Grave urn",
+    about: "It is lighter than it looks, and it hums a little.",
+    tags: ["container", "clay", "ruin", "grave"],
+    models: [("urn", 1)],
+    solid: true,
+    holds: (
+        takes: [("antique", 3), ("jewel", 3), ("charm", 2), ("treasure", 1.5), ("money", 2), ("curio", 1.5), ("keepsake", 1)],
+        worth: (Plain, Fine),
+        top: 0.72,
+        at: [("crypt", 3), ("grave", 3), ("graves", 3), ("dry", 1.5)],
+        only: ["crypt", "grave", "graves", "tomb", "ruin", "ruined", "mourning", "old-stones", "temple"],
+        usual: (any: ["antique", "jewel", "money", "charm"], chance: 0.7, many: (1, 2)),
+    ),
+)

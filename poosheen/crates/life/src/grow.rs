@@ -62,13 +62,7 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
         * kit.map_or(1.0, |k| k.size)
         * (1.0 + own.fork("size").normal().clamp(-2.0, 2.0) as f32 * 0.045);
     body.model.size = size;
-    if size > 1.3 {
-        // Hair and scales do not grow as much as who wears them.
-        let less = 1.0 / libm::powf(size, 0.65);
-        for g in body.model.skins.iter_mut().filter_map(|s| s.grain.as_mut()) {
-            *g = finer(*g, less);
-        }
-    }
+    refine(&mut body, 0, size);
 
     // What it does.
     let mut rng = species.fork("gait");
@@ -102,6 +96,7 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
             }
         }
     }
+    let parts = body.model.parts.len();
     let mut brought: Vec<*const Act> = Vec::new();
     for (n, (_, a)) in acts.iter().enumerate() {
         if !brought.contains(&std::ptr::from_ref(*a)) {
@@ -111,6 +106,16 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
     }
     for (n, a) in attacks.iter().enumerate() {
         body.bring(&content.attacks[*a].adds, &format!("hit{n}."));
+    }
+    if matches!(of.rank, Role::Miniboss | Role::Boss) {
+        // All choices are made, so what it gets here changes nothing else about it.
+        let weak = showdown
+            .iter()
+            .flat_map(|s| s.phases.iter().flat_map(|p| &p.weak));
+        let spared: Vec<u64> = weak.chain(&way.weakness.at).map(|w| w.key).collect();
+        let skins = body.model.skins.len();
+        body.detail(size, parts, &spared);
+        refine(&mut body, skins, size);
     }
 
     // How it moves.
@@ -349,6 +354,17 @@ fn shot<'a>(
     body.model.clips.insert("idle".into(), clip);
     body.model.size = libm::powf(size, 0.7);
     (body.design, body.scope, body.model)
+}
+
+/// Hair and scales do not grow as much as who wears them. For the skins from the `first` on.
+fn refine(body: &mut Body<'_>, first: usize, size: f32) {
+    if size > 1.3 {
+        let less = 1.0 / libm::powf(size, 0.65);
+        let skins = body.model.skins[first..].iter_mut();
+        for g in skins.filter_map(|s| s.grain.as_mut()) {
+            *g = finer(*g, less);
+        }
+    }
 }
 
 const fn finer(g: Grain, by: f32) -> Grain {

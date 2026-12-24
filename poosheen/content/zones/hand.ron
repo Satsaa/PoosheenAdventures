@@ -1,0 +1,1 @@
+(roles: ["hand"], least: 3.5, layers: [("knuckles", 1), ("ring", "0.15 * rank")])

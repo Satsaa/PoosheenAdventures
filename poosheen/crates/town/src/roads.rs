@@ -1,7 +1,7 @@
 //! Which places are joined by roads, and where these run. A road is drawn to the ways that are there
 //! already, so journeys share their way for as long as it makes sense, and what many share becomes wide.
 
-use crate::ground::{Ground, Leap};
+use crate::ground::{Ground, Leap, Over};
 use crate::pen::toward;
 use crate::route::{Line, Prices, Search};
 use crate::{Goal, Settings, Site, par};
@@ -150,7 +150,7 @@ pub fn join(rng: &Rng, g: &mut Ground, settings: &Settings, sites: &[Site], goal
             wide,
             turn: 0.5,
             tier: 13.0,
-            bridge: (12.0, 1.6),
+            bridge: (12.0, 1.6, 4.0),
             longest: LONGEST,
             known: 0.3,
             most: f32::MAX,
@@ -362,9 +362,25 @@ fn stretches(g: &Ground, legs: &[Leg]) -> Vec<Stretch> {
     out
 }
 
+/// A line and its widths for a way of a make, whatever width it was laid out for.
+pub fn made(g: &Ground, line: &Line, wide: i32, laid: i32, longest: i32) -> (Line, Vec<i32>) {
+    let n = line.at.len();
+    if wide > laid {
+        return broaden(g, line, wide, &vec![laid; n], longest);
+    }
+    let leaps = line.leaps.iter();
+    let line = Line {
+        at: line.at.clone(),
+        leaps: leaps
+            .map(|(i, l)| (*i, narrowed(g, l, wide, longest)))
+            .collect(),
+    };
+    (line, vec![wide; n])
+}
+
 /// A line and its widths for a wider way than it was laid out for: wider wherever there is room, in runs that are
-/// worth it, and over bridges and stairs that are as wide as the way before and behind them. `now` is how wide it
-/// is so far.
+/// worth it, and over bridges and stairs that are as wide as the way before and behind them. Where one of them stays
+/// narrow, the way comes down to its width a few steps before. `now` is how wide it is so far.
 pub fn broaden(g: &Ground, line: &Line, wide: i32, now: &[i32], longest: i32) -> (Line, Vec<i32>) {
     let mut thin: Vec<usize> = Vec::new();
     loop {
@@ -398,6 +414,7 @@ pub fn broaden(g: &Ground, line: &Line, wide: i32, now: &[i32], longest: i32) ->
             widths.push(now[i]);
         }
         widen(g, &out, wide, &mut widths);
+        taper(&out.leaps, &mut widths);
         // Not where the way itself stays narrow.
         let before = thin.len();
         let lone = |(at, _): &&(usize, usize)| widths[*at].min(widths[at + 1]) < wide;
@@ -428,7 +445,9 @@ fn stretch(
         let new = (g.fits(line.at[a], wide) == Some(old.levels.0))
             .then(|| g.over(line.at[a], d, wide, old.levels.0, longest))
             .flatten()
-            .filter(|l| l.over == old.over && l.levels == old.levels && l.known.is_none());
+            .filter(|l| l.over == old.over && l.levels == old.levels && l.known.is_none())
+            // No long way over a stream aslant for the sake of its width.
+            .filter(|l| l.over == Over::Wall || l.strip.long <= old.strip.long + 1);
         let Some(new) = new else { continue };
         let mut b = i + 1;
         while line.at[b] != new.to && b + 1 < line.at.len() && b < i + 5 && on(b) {
@@ -465,8 +484,23 @@ fn widen(g: &Ground, line: &Line, wide: i32, out: &mut [i32]) {
     }
 }
 
-/// A leap as a way of another width makes it, from the same line.
-pub fn refit(g: &Ground, leap: &Leap, wide: i32, longest: i32) -> Leap {
+/// Brings a way down to the width of its leaps at both ends of them.
+fn taper(leaps: &[(u32, Leap)], wide: &mut [i32]) {
+    const NEAR: usize = 3;
+    for (i, l) in leaps {
+        let k = *i as usize;
+        let to = (k + 2 + NEAR).min(wide.len());
+        wide[k.saturating_sub(NEAR)..to]
+            .iter_mut()
+            .for_each(|w| *w = l.wide.min(*w));
+    }
+}
+
+/// A leap as a narrower way makes it, from the same line.
+fn narrowed(g: &Ground, leap: &Leap, wide: i32, longest: i32) -> Leap {
+    if wide >= leap.wide {
+        return *leap;
+    }
     let d = toward(leap.from, leap.to);
     let mut p = leap.from;
     for _ in 0..3 {
@@ -534,7 +568,7 @@ mod tests {
             let now = vec![WIDE; line.at.len()];
             let (line, wide) = broaden(&g, &line, broad, &now, LONGEST);
             assert!(wide.iter().all(|w| *w == broad), "{broad}: {wide:?}");
-            let laid = put::lay(&g, &line, &wide, WIDE, LONGEST, 7);
+            let laid = put::lay(&line, &wide, 7);
             assert_eq!(laid.leaps.len(), 1);
             assert_eq!(laid.leaps[0].strip.wide, broad);
             // Right up to the stairs at both ends, and no wider or narrower there than anywhere.

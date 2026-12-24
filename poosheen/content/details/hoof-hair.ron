@@ -1,0 +1,9 @@
+(
+    on: ["foot"],
+    layer: "toes",
+    fit: (weight: 2, only: ["furry"]),
+    times: 9,
+    round: "(i - 0.5) * 360 / n",
+    up: "0.5",
+    sketch: (parts: [(skin: "it", shape: Limb(to: (0, "hx * 0.4", "-hz * 0.7"), from_r: "max(hx * 0.26, 3 * px)", to_r: "0.8 * px"), join: Soft(0.003))]),
+)

@@ -306,7 +306,27 @@ fn settle(plan: &mut Plan, land: &mut Land) -> Towns {
             country: &country,
             may: &may,
         };
-        town::plan_in(seed, land, content, &ways, &goals, sites, Some(bounds))
+        let f = &plan.fields[0];
+        let (kept, there) = (kept(f), there(f, content));
+        let stands = |b: &core_::Building| {
+            let (w, h) = (i32::from(b.w), i32::from(b.h));
+            !content.veiled(b).iter().any(|p| there.contains(p))
+                && crate::dress::stays_whole(f, b.at, w, h, |x, y| b.cell(x, y) != 0)
+        };
+        let held = town::Held {
+            kept: &kept,
+            may: Some(&stands),
+        };
+        town::plan_in(
+            seed,
+            land,
+            content,
+            &ways,
+            &goals,
+            sites,
+            Some(bounds),
+            held,
+        )
     };
     build(plan, made)
 }
@@ -378,6 +398,19 @@ fn may_cross<'a>(plan: &'a Plan<'a>) -> impl Fn(town::Over, Point, Point) -> boo
     }
 }
 
+/// The tiles that must stay free.
+fn kept(f: &Field) -> Vec<bool> {
+    f.uses.iter().map(|u| *u == Use::Keep).collect()
+}
+
+/// Where the plan has put something down already, which no building is to hide.
+fn there(f: &Field, content: &content::Content) -> BTreeSet<Point> {
+    (f.area.things.iter())
+        .filter(|t| content.things[Ref::new(t.thing)].stands == Stands::Floor)
+        .map(|t| t.at)
+        .collect()
+}
+
 /// Puts what `town` planned into the plan, as far as it leaves everybody their way.
 fn build(plan: &mut Plan, made: town::Towns) -> Towns {
     let content = plan.content;
@@ -385,7 +418,7 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
     let mut out = Towns::default();
     let f = &mut plan.fields[0];
     // What the plan wants free stays so.
-    let mut kept: Vec<bool> = f.uses.iter().map(|u| *u == Use::Keep).collect();
+    let mut kept = kept(f);
     // What is laid already is not laid again: a road ends where a forecourt begins.
     let hard: Vec<bool> = content
         .materials
@@ -400,7 +433,36 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
             .tile(p)
             .is_some_and(|t| t.cells.iter().any(|c| hard[usize::from(c.material)]))
     };
-    let paint: Vec<_> = made.paint.iter().filter(|(p, ..)| !laid(f, *p)).collect();
+    // A road that ends at a bridge of the plan, or passes one, opens out to all its width.
+    let mut whole: Vec<(Point, u8, u16)> = Vec::new();
+    let mut of: std::collections::BTreeMap<Point, (u8, u16)> = std::collections::BTreeMap::new();
+    for (p, mask, m) in &made.paint {
+        let now = of.entry(*p).or_default();
+        *now = (now.0 | mask, *m);
+    }
+    for t in &f.area.things {
+        if content.grown_of(t.thing).is_some() {
+            continue;
+        }
+        let thing = &content.things[Ref::new(t.thing)];
+        if thing.stands != Stands::Across || thing.span.is_none_or(|s| content.spans[s].open) {
+            continue;
+        }
+        for end in town::Strip::of(t).ends() {
+            let on = |(x, y, mask): &(i32, i32, u8)| {
+                let (has, m) = of.get(&Point::new(*x, *y))?;
+                (has & mask != 0).then_some(*m)
+            };
+            if let Some(m) = end.iter().find_map(on) {
+                whole.extend((end.iter()).map(|(x, y, mask)| (Point::new(*x, *y), *mask, m)));
+            }
+        }
+    }
+    let paint: Vec<_> = whole
+        .iter()
+        .chain(&made.paint)
+        .filter(|(p, ..)| !laid(f, *p))
+        .collect();
     let mut road: std::collections::BTreeMap<Point, u16> = std::collections::BTreeMap::new();
     for (p, mask, m) in paint {
         if *mask == 15 {
@@ -470,11 +532,9 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
         !new.iter().zip(&joins).any(same)
     });
     f.area.things.extend(new.iter().map(|c| c.placed.clone()));
-    // What the plan has put down already, which no building is to hide.
-    let there: BTreeSet<Point> = (f.area.things.iter())
-        .filter(|t| content.things[Ref::new(t.thing)].stands == Stands::Floor)
-        .map(|t| t.at)
-        .collect();
+    let there = there(f, content);
+    // Houses that found no place after all, and so nothing of theirs does.
+    let mut gone: Vec<(usize, &core_::Building)> = Vec::new();
     let mut walls = Vec::new();
     for (n, t) in made.towns.iter().enumerate() {
         let mut doors = Vec::new();
@@ -500,6 +560,7 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
                 in_way = b.cells.iter().all(|c| *c == 0);
             }
             if in_way || content.veiled(&b).iter().any(|p| there.contains(p)) {
+                gone.extend((!wall).then_some((n, &h.building)));
                 continue;
             }
             if wall {
@@ -507,6 +568,7 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
                 continue;
             }
             if !crate::dress::stays_whole(f, b.at, w, d, |x, y| b.cell(x, y) != 0) {
+                gone.push((n, &h.building));
                 continue;
             }
             for y in 0..d {
@@ -591,12 +653,23 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
     for b in f.area.buildings.clone() {
         f.shun_behind(content, &b);
     }
-    for t in made
-        .towns
-        .iter()
-        .flat_map(|t| &t.things)
-        .chain(&made.things)
-    {
+    let of_gone = |n: usize, t: &town::Town, p: Point| {
+        let in_lot = |l: &town::Lot| {
+            (0..i32::from(l.w)).contains(&(p.x - l.at.x))
+                && (0..i32::from(l.h)).contains(&(p.y - l.at.y))
+        };
+        let beside = |b: &core_::Building| {
+            (-2..i32::from(b.w) + 2).contains(&(p.x - b.at.x))
+                && (-2..i32::from(b.h) + 2).contains(&(p.y - b.at.y))
+        };
+        gone.iter().any(|g| g.0 == n && beside(g.1)) && !t.lots.iter().any(in_lot)
+    };
+    let of_gone = &of_gone;
+    let own = made.towns.iter().enumerate().flat_map(|(n, t)| {
+        let left = move |p: &&core_::Placed| !of_gone(n, t, p.at);
+        t.things.iter().filter(left)
+    });
+    for t in own.chain(&made.things) {
         put(f, content, &kept, &behind, t);
     }
     for (town, (u, front, plot)) in std::mem::take(&mut out.doors) {
@@ -839,7 +912,7 @@ fn put(
     }
     if thing.stands == Stands::Floor && thing.solid {
         if tiles().any(|p| f.use_at(p) == Use::Taken || kept[f.area.index(p)])
-            || !crate::dress::stays_whole(f, t.at, w, h, |_, _| true)
+            || !crate::dress::stays_joined(f, t.at, w, h)
         {
             return;
         }
