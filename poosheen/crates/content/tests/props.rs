@@ -14,8 +14,9 @@ fn what_can_be_set_on_fire_gives_light_then() {
     for (_, name, t) in CONTENT.things.iter() {
         let burns = t.models.iter().any(|m| {
             let model = &CONTENT.models[m.0];
-            let fire =
-                |s: &pa_content::model::Skin| s.sheds.as_ref().is_some_and(|s| s.0 == "fire");
+            let fire = |s: &pa_content::model::Skin| {
+                s.sheds.as_ref().is_some_and(|s| s.0.ends_with("fire"))
+            };
             // What has no way back burns up: it lights what is around while it does, and is gone.
             let stays = model.states.get("set").is_some_and(|s| s.leaves.is_some());
             stays && model.skins.iter().any(fire)
