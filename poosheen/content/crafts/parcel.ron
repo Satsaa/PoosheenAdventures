@@ -1,5 +1,5 @@
-// Whatever nobody has a better idea for comes wrapped.
 (
+    about: "Wrapped, so nobody knows. What has no better plan comes like this.",
     fit: (weight: 0.0001),
     front: 0.45,
     hold: (at: (0, 0, 0.12), size: 0.75),

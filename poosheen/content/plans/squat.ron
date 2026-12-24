@@ -1,5 +1,5 @@
-// Upright on two short legs, more head than anything else: goblins, imps, ogres, townsfolk.
 (
+    about: "Upright on two short legs, more head than anything else: goblins, imps, ogres.",
     nouns: ["Knuck", "Grub", "Bruiser", "Imp", "Gob", "Mug"],
     fit: (weight: 1.4, suits: [("dungeon", 1.6), ("critter", 0.15)]),
     words: ["handed", "warmblood", "legged", "upright"],

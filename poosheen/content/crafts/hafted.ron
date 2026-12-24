@@ -1,5 +1,5 @@
-// A handle with something heavy at the end.
 (
+    about: "A handle with something heavy at the end.",
     fit: (only: ["axe", "hatchet", "mace", "hammer", "maul", "mallet", "pick", "pickaxe", "sickle", "club", "cudgel"]),
     words: ["arms"],
     front: 0.7,

@@ -1,4 +1,5 @@
 (
+    about: "Round, ripe, and with a leaf still on.",
     fit: (only: ["apple", "pear", "plum", "berry", "berries", "cherry", "peach", "lemon", "quince", "fig", "grape", "grapes", "fruit"]),
     words: ["food"],
     front: 0.5,

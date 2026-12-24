@@ -39,6 +39,10 @@
 #book .looks:empty { display: none; }
 #book .looks div { display: flex; align-items: center; max-width: 100%; }
 #book .looks span { color: var(--quiet); font-variant-numeric: tabular-nums; }
+#book .row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+#book .row:empty { display: none; }
+#book .row button { min-width: 72px; min-height: 72px; padding: 4px; display: grid; place-items: end center; background: #ffffff0a; }
+#book .row button[aria-pressed="true"] { background: #ffffff20; }
 #book .clips { overflow-x: auto; scrollbar-width: none; }
 #book .clips button { flex: none; height: 40px; padding: 0 10px; }
 #book h2 { margin: 14px 0 0; font-size: 20px; font-weight: 600; }

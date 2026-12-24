@@ -1,5 +1,5 @@
-// Too many arms, and each holds a grudge.
 (
+    about: "Too many arms, and each holds a grudge.",
     nouns: ["Idol", "Manyarm", "Regent"],
     fit: (weight: 0.5, only: ["miniboss", "boss"], suits: [("boss", 2), ("ruin", 3), ("dungeon", 3)]),
     words: ["handed", "mineral", "legged", "upright", "many-armed", "armed"],

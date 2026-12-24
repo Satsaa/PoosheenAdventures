@@ -1,4 +1,5 @@
 (
+    about: "The part that hid under the ground, leaves still on.",
     fit: (only: ["carrot", "turnip", "beet", "radish", "parsnip"]),
     words: ["food"],
     front: 0.6,

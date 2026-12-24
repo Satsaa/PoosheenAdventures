@@ -1,5 +1,5 @@
-// Glass, what is in it, and what keeps it there.
 (
+    about: "Glass, what is in it, and what keeps it there.",
     fit: (only: ["potion", "flask", "draught", "elixir", "tonic", "vial", "bottle", "brew", "philter", "remedy", "medicine", "bottled"]),
     size: (1.0, 1.12),
     hold: (at: (0, 0, 0.12), turn: (-8, -14, 0), size: 0.8),

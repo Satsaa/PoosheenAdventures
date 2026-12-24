@@ -1,4 +1,5 @@
 (
+    about: "A crust all around, and a filling that shows if one is lucky.",
     fit: (only: ["pie", "tart", "cake", "pudding", "pasty"]),
     words: ["food"],
     front: 0.35,

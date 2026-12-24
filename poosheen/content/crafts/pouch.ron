@@ -1,4 +1,5 @@
 (
+    about: "A small bag, pulled shut at the neck.",
     fit: (only: ["pouch", "purse", "bag", "sack", "satchel"]),
     front: 0.5,
     hold: (at: (0, 0, 0.34), size: 0.75),

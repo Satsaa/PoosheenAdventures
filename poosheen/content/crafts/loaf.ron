@@ -1,4 +1,5 @@
 (
+    about: "Bread, in one of the shapes that bread likes.",
     fit: (only: ["bread", "loaf", "bun", "roll", "scone"]),
     words: ["food"],
     front: 0.45,

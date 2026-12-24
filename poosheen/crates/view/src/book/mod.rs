@@ -34,6 +34,7 @@ const KINDS: &[(&str, &str)] = &[
     ("item", "Items"),
     ("plant", "Plants"),
     ("thing", "Things"),
+    ("plan", "Plans"),
     ("puzzle-part", "Puzzle parts"),
     ("barrier", "Barriers"),
     ("way-across", "Ways across"),
@@ -49,6 +50,9 @@ const KINDS: &[(&str, &str)] = &[
     ("particles", "Particles"),
 ];
 
+/// Folders of what things are grown or made from, with what one of them is called. They are told together.
+const PLANS: &[(&str, &str)] = &[("plans", "Body plan"), ("crafts", "Item plan")];
+
 /// Folders whose name says too little.
 const FOLDERS: &[(&str, &str)] = &[
     ("ideas", "Ideas for places"),
@@ -57,7 +61,6 @@ const FOLDERS: &[(&str, &str)] = &[
     ("rooms", "Rooms"),
     ("ways", "Ways of life"),
     ("fronts", "Entrances"),
-    ("plans", "Body plans"),
     ("uses", "Uses of houses"),
     ("means", "Ways to get things"),
     ("sites", "Sorts of sites"),
@@ -134,6 +137,9 @@ struct Line<'a> {
     id: &'a str,
     kind: &'a str,
     name: &'a str,
+    /// What it is called among its kind, if it has several sorts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sort: Option<&'static str>,
     /// How many there are, where they can be counted.
     count: Option<u32>,
     tags: String,
@@ -172,6 +178,8 @@ struct Told {
     event: Option<String>,
     facts: Vec<(String, Vec<Value>)>,
     says: Vec<String>,
+    /// So many of its looks are to be seen side by side.
+    row: usize,
     groups: Vec<Group>,
 }
 
@@ -262,6 +270,8 @@ impl Book {
                     "Somebody" | "" => "thing",
                     s => small(&s.to_lowercase().replace(' ', "-")),
                 }
+            } else if plan_sort(folder).is_some() {
+                "plan"
             } else {
                 folder
             };
@@ -559,11 +569,19 @@ impl Book {
                     id: &e.id,
                     kind: e.kind,
                     name: &e.name,
+                    sort: self.sort(*i),
                     count: self.counted(*i),
                     tags: e.tags.join(" "),
                 }
             })
             .collect()
+    }
+
+    fn sort(&self, i: usize) -> Option<&'static str> {
+        match self.entries[i].of {
+            Of::File(p) => plan_sort(self.pages[p].folder),
+            _ => None,
+        }
     }
 
     /// How many of an entry there are. Nothing for what only shows in what is made with it, and what there is one of.
@@ -640,7 +658,9 @@ impl Book {
             id: self.entries[i].id.clone(),
             name: self.entries[i].name.clone(),
             kind: self.entries[i].kind.into(),
-            title: title(self.entries[i].kind),
+            title: self
+                .sort(i)
+                .map_or_else(|| title(self.entries[i].kind), str::to_owned),
             count: self.counted(i),
             ..Told::default()
         };
@@ -660,6 +680,9 @@ impl Book {
             let spots = self.found[i].spots.iter();
             let who = |t: &Option<u32>| t.map_or_else(String::new, |t| format!("t{t}"));
             told.spots = spots.map(|(a, p, t)| (*a, p.x, p.y, who(t))).collect();
+        }
+        if self.sort(i).is_some() {
+            told.row = self.sources(i, 0).len();
         }
         self.tell_homes(i, &mut told);
         serde_json::to_string(&told).ok()
@@ -723,6 +746,11 @@ impl Book {
         if page.folder == "biomes" {
             self.tell_residents(i, told);
         }
+        let made_from = self.made_from(page);
+        if let Some(craft) = made_from.and_then(|c| self.entry_of("crafts", c)) {
+            told.facts.push(("Made after".into(), vec![vec![craft]]));
+        }
+        self.by_kind(self.grown_from(page), &mut told.groups);
         let mut near: Vec<usize> = self.named.get(&i).cloned().unwrap_or_default();
         // Models have the names of what they show, which says nothing more.
         near.retain(|n| self.pages[*n].folder != "models");
@@ -746,6 +774,39 @@ impl Book {
                 }
                 None => told.groups.push(g),
             }
+        }
+    }
+
+    /// The craft of an item that was put together.
+    fn made_from(&self, page: &Page) -> Option<&str> {
+        let things = (page.folder == "things").then_some(&self.content.things)?;
+        let item = things[Ref::new(page.index)].item.as_ref()?;
+        let craft = item.make.as_ref()?.craft?;
+        Some(self.content.crafts.name(craft))
+    }
+
+    /// Everything that comes of a plan: items, and the creatures of this world.
+    fn grown_from(&self, page: &Page) -> Vec<usize> {
+        let id = |id: String| self.ids.get(&id).copied();
+        match page.folder {
+            "plans" => {
+                let firsts = self.species.iter().map(|s| s.members[0]);
+                let own = firsts.filter(|m| self.world.grown[*m].plan == page.index);
+                own.filter_map(|m| id(format!("creature/{m}"))).collect()
+            }
+            "crafts" => {
+                let own = self.pages.iter().filter(|p| {
+                    self.made_from(p) == Some(self.content.crafts.name(Ref::new(page.index)))
+                });
+                own.filter_map(|p| {
+                    id(format!(
+                        "things/{}",
+                        self.content.things.name(Ref::new(p.index))
+                    ))
+                })
+                .collect()
+            }
+            _ => Vec::new(),
         }
     }
 
@@ -1005,10 +1066,11 @@ impl Book {
         Some(show.frame(seconds, patience, &mut self.looks))
     }
 
-    /// A small picture for a list.
+    /// A small picture for a list. `plans/blob:2` is that of its third look.
     pub fn thumb(&mut self, id: &str) -> Option<Image> {
+        let (id, look) = id.split_once(':').unwrap_or((id, "0"));
         let i = self.find(id)?;
-        let source = self.sources(i, 2).into_iter().next()?.1;
+        let source = self.sources(i, 2).into_iter().nth(look.parse().ok()?)?.1;
         Some(picture::thumb(source, &mut self.looks))
     }
 
@@ -1021,6 +1083,10 @@ impl Book {
 fn title(kind: &str) -> String {
     let known = KINDS.iter().chain(FOLDERS).find(|k| k.0 == kind);
     known.map_or_else(|| capital(&plain(kind)), |k| k.1.into())
+}
+
+fn plan_sort(folder: &str) -> Option<&'static str> {
+    PLANS.iter().find(|p| p.0 == folder).map(|p| p.1)
 }
 
 impl Leads for Book {

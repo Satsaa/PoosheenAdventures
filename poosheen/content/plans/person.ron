@@ -1,5 +1,5 @@
-// Soft and upright, body and head nearly one: townsfolk, and the poosheens that are not the hero.
 (
+    about: "Soft and upright, body and head nearly one: townsfolk, and every other Poosheen.",
     nouns: ["Neighbor"],
     fit: (weight: 1, only: ["folk"]),
     words: ["warmblood", "legged", "upright", "handed", "person"],

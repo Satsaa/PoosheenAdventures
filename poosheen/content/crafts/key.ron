@@ -1,4 +1,5 @@
 (
+    about: "Teeth at one end, a bow at the other, and a lock somewhere.",
     fit: (only: ["key"]),
     front: 0.7,
     size: (1.05, 1.15),

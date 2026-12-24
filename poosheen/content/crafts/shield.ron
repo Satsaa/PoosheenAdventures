@@ -1,4 +1,5 @@
 (
+    about: "A board between oneself and the rest of the world.",
     fit: (only: ["shield", "buckler"]),
     words: ["arms"],
     front: 0.7,

@@ -1,4 +1,5 @@
 (
+    about: "Out of the water for good. Dinner, mostly.",
     fit: (only: ["herring", "trout", "salmon", "carp", "perch", "sardine", "eel"]),
     words: ["food"],
     front: 0.6,

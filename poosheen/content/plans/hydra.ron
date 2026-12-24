@@ -1,5 +1,5 @@
-// One body, several opinions.
 (
+    about: "One body, several opinions.",
     nouns: ["Hydra", "Manyhead", "Brood"],
     fit: (weight: 0.5, only: ["miniboss", "boss"], suits: [("boss", 2), ("wet", 2), ("bog", 2)]),
     words: ["coldblood", "legged", "jawed", "many-headed"],

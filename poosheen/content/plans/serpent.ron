@@ -1,5 +1,5 @@
-// No legs, a raised head and a long body that follows it through every bend.
 (
+    about: "No legs, a raised head and a long body that follows it through every bend.",
     nouns: ["Coil", "Viper", "Wyrm", "Hisser"],
     fit: (weight: 1, suits: [("dry", 2), ("bog", 1.6), ("wet", 1.4), ("cold", 0.2), ("critter", 0.8), ("boss", 1.6)]),
     words: ["coldblood", "jawed", "long-body"],

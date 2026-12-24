@@ -104,3 +104,49 @@ fn a_creature_is_told_of_seen_and_found() {
     assert_eq!(small.rgba.len(), small.w * small.h * 4);
     assert!(small.rgba.chunks(4).any(|p| p[3] > 0), "an empty picture");
 }
+
+#[test]
+fn a_plan_shows_what_comes_of_it_and_is_named_there() {
+    let mut book = book();
+    let of = |folder: &str, book: &Book| -> Vec<String> {
+        let own = book.ids().filter(|i| i.starts_with(folder));
+        own.map(str::to_owned).collect()
+    };
+    let (mut grown, mut made) = (0, 0);
+    for id in [of("plans/", &book), of("crafts/", &book)].concat() {
+        let p = page(&mut book, &id);
+        assert!(
+            !p["about"].as_str().unwrap().is_empty(),
+            "{id} says nothing"
+        );
+        let text = format!("{}{}{}", p["name"], p["facts"], p["groups"]);
+        assert!(!text.contains(['{', '~']), "{id}: {text}");
+        assert!(p["title"].as_str().unwrap().ends_with("plan"), "{id}");
+        if id.starts_with("plans/") {
+            assert!(p["row"].as_u64().unwrap() >= 4, "{id} shows too little");
+        }
+        for g in p["groups"].as_array().unwrap() {
+            let title = g["title"].as_str().unwrap();
+            let links = g["of"].as_array().unwrap();
+            let Some(first) = links.first().and_then(|l| l[0].as_str()) else {
+                continue;
+            };
+            let known = match title {
+                "Creatures" | "Bosses" => "Grown from",
+                "Items" => "Made after",
+                _ => continue,
+            };
+            let back = page(&mut book, first)["facts"].clone();
+            let row = back.as_array().unwrap().iter().find(|f| f[0] == known);
+            let row = row.unwrap_or_else(|| panic!("{first} says nothing of {id}"));
+            assert!(row.to_string().contains(&id), "{first} is not of {id}");
+            *(if known == "Items" {
+                &mut made
+            } else {
+                &mut grown
+            }) += 1;
+        }
+    }
+    assert!(grown > 20, "only {grown} lead to something");
+    assert!(made > 20, "only {made} are made from");
+}

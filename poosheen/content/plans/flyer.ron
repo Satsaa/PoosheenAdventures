@@ -1,5 +1,5 @@
-// All wings and face: bats, birds, moths.
 (
+    about: "All wings and face: bats, birds, moths.",
     nouns: ["Flapper", "Screech", "Bat", "Gust", "Diver"],
     fit: (weight: 1.3, suits: [("high", 2), ("cave", 2), ("shore", 1.6), ("night", 1.6), ("critter", 1.4)], never: ["water"]),
     words: ["flyer", "warmblood", "airborne"],

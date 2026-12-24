@@ -1,5 +1,5 @@
-// An eye that got away. It is never the first one to look elsewhere.
 (
+    about: "An eye that got away. It is never the first one to look elsewhere.",
     nouns: ["Watcher", "Gazer", "Orb", "Witness"],
     fit: (weight: 0.8, only: ["foe"], suits: [("cave", 3), ("dungeon", 3), ("night", 2.5), ("bog", 1.6), ("dark", 1.6), ("settled", 0.3), ("open", 0.6)]),
     words: ["airborne", "soft", "coldblood", "one-eyed", "magic", "small-legs"],

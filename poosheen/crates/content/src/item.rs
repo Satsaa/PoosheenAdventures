@@ -15,7 +15,7 @@ use serde::Deserialize;
 #[derive(Deserialize, Debug, Clone, Default)]
 #[serde(deny_unknown_fields, default)]
 pub struct Make {
-    /// Chosen by its words when not said.
+    /// Chosen by its words when not said, and known for every made item once content is read.
     pub craft: Option<Ref<Craft>>,
     /// Besides those of its name, tags and abilities.
     pub words: Vec<Word>,
@@ -34,6 +34,9 @@ pub struct Make {
 #[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Craft {
+    /// What it is, in a line or two, for the encyclopedia.
+    #[serde(default)]
+    pub about: String,
     #[serde(default)]
     pub fit: Fit,
     #[serde(default)]
