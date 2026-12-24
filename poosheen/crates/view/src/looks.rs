@@ -262,9 +262,17 @@ impl Looks {
     /// Makes a picture from its recipe alone.
     pub fn bake(&self, recipe: &Recipe) -> Fetch {
         match recipe {
-            Recipe::Tile(key) => self.tile(key),
+            Recipe::Tile(key) => self.tile(key, false),
             Recipe::House { like, row, part } => self.house(&self.plan(like), *row, *part),
-            Recipe::Model { look, clip, view } => self.things.bake(look, clip, *view),
+            Recipe::Model { look, clip, view } => self.things.bake(look, clip, *view, false),
+            Recipe::Mirrored(of) => match &**of {
+                Recipe::Tile(key) => self.tile(key, true),
+                Recipe::House { like, row, part } => {
+                    turned_over(self.house(&self.plan(like), *row, *part))
+                }
+                Recipe::Model { look, clip, view } => self.things.bake(look, clip, *view, true),
+                Recipe::Mirrored(_) => Fetch::Never,
+            },
         }
     }
 
@@ -290,8 +298,15 @@ impl Looks {
         plan
     }
 
-    fn tile(&self, key: &Key) -> Fetch {
-        let baked = self.baker.picture(key);
+    fn tile(&self, key: &Key, mirrored: bool) -> Fetch {
+        let baked = if mirrored {
+            self.baker.mirrored(key)
+        } else {
+            Some(self.baker.picture(key))
+        };
+        let Some(baked) = baked else {
+            return Fetch::Never;
+        };
         Fetch::Ready(Strip {
             rate: if baked.frames.len() > 1 {
                 baked.frames.len() as f32 / baked.seconds
@@ -346,6 +361,17 @@ impl Looks {
     }
 }
 
+/// What water shows of a picture that has no other from below.
+fn turned_over(of: Fetch) -> Fetch {
+    match of {
+        Fetch::Ready(s) => Fetch::Ready(Strip {
+            frames: s.frames.iter().map(|b| Arc::new(b.mirrored())).collect(),
+            rate: s.rate,
+        }),
+        other => other,
+    }
+}
+
 /// An area with nothing but one building, at its corner.
 fn alone(b: &Building) -> Area {
     let mut area = Area::new("", core_::AreaKind::Surface, 0, 0);
@@ -370,16 +396,40 @@ impl Art for Looks {
         let Some(piece) = id.0.checked_sub(Things::IDS) else {
             return self.things.strip(id);
         };
-        match self.key(piece) {
+        let mirrored = id.is_mirrored();
+        match self.key(StripId(piece).upright().0) {
             None => Fetch::Never,
-            Some(Key::Shell { plan, row, part }) => self
-                .lot(plan)
-                .map_or(Fetch::Never, |p| self.house(&p, row, part)),
-            Some(key) => self.tile(&key),
+            Some(Key::Shell { plan, row, part }) => {
+                let made = self
+                    .lot(plan)
+                    .map_or(Fetch::Never, |p| self.house(&p, row, part));
+                if mirrored { turned_over(made) } else { made }
+            }
+            Some(key) => self.tile(&key, mirrored),
         }
     }
 
+    fn mirrored(&self, id: StripId, deep: bool) -> Option<StripId> {
+        let Some(piece) = id.0.checked_sub(Things::IDS) else {
+            return self.things.mirrored(id, deep);
+        };
+        let set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
+        set.mirrors(piece).then(|| id.mirrored())
+    }
+
+    fn decks(&self, area: &Area, chunk: Point) -> Vec<Point> {
+        let spans = area.things.iter().filter(|s| {
+            let span = self.span(s.thing);
+            span.is_some_and(|s| !tiles::climbs(s))
+        });
+        let home = |p: &Point| Point::new(p.x.div_euclid(CHUNK), p.y.div_euclid(CHUNK)) == chunk;
+        let tiles = |s: &Placed| tiles::Strip::of(s).tiles();
+        spans.flat_map(tiles).map(|t| t.0).filter(home).collect()
+    }
+
     fn recipe(&self, id: StripId) -> Option<Vec<u8>> {
+        let mirrored = id.is_mirrored();
+        let id = id.upright();
         let recipe = match id.0.checked_sub(Things::IDS) {
             None => self.things.recipe(id)?,
             Some(piece) => match self.key(piece)? {
@@ -391,18 +441,25 @@ impl Art for Looks {
                 key => Recipe::Tile(key),
             },
         };
-        Some(write(&recipe))
+        Some(write(&if mirrored {
+            Recipe::Mirrored(Box::new(recipe))
+        } else {
+            recipe
+        }))
     }
 
     fn kin(&self, id: StripId) -> Option<u64> {
         // A strip of a building is worked out as a whole, whichever of its rows is asked for.
-        match self.key(id.0.checked_sub(Things::IDS)?)? {
+        match self.key(id.upright().0.checked_sub(Things::IDS)?)? {
             Key::Shell { plan, part, .. } => Some(u64::from(plan) << 8 | u64::from(part)),
             _ => None,
         }
     }
 
     fn room(&self, id: StripId) -> Option<[i32; 4]> {
+        if id.is_mirrored() {
+            return None;
+        }
         let Some(piece) = id.0.checked_sub(Things::IDS) else {
             return self.things.room(id);
         };

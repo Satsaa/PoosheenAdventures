@@ -136,6 +136,12 @@ where a stack begins and ends is there a foot and a lip. The sun leaves rock by 
 it is behind an edge counts, not only whether, and least where the rock hardly looks toward it. All else throws and takes
 crisp shadows.
 
+Water shows what stands at it and over it, not what the picture happens to hold (`view::mirror`). Each thing, wall,
+house and bridge there is laid into the water once more, as far below it as it is above. What reaches far back from
+its foot, and every bridge, is baked a second time as the water sees it, from below (`Baker::mirrored`); all else is
+its own picture upside down. That follows from the picture's own heights, and `underside` in a model says otherwise.
+Foam lies where those heights cross the water. Only sway, waves and rings of rain are left to `water.wgsl`.
+
 The map is drawn from the area's data in a light of its own (mood `map`): roads, rivers and coasts are never
 lost between two pixels, woods and peaks are small signs. Towns are named first, then countries in large
 letters, then what is near.

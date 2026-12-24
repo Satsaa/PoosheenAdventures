@@ -164,7 +164,7 @@ impl Mask {
 
 /// Strips that are not of things have none.
 pub fn has_mask(id: StripId) -> bool {
-    id.0 < crate::things::Things::IDS
+    id.0 < crate::things::Things::IDS && !id.is_mirrored()
 }
 
 /// All that is known where the card is asked for.
