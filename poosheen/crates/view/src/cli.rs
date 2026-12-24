@@ -403,7 +403,10 @@ fn places(c: &Choices) -> Result<(), String> {
                 let kind = content.things.iter().nth(usize::from(t.thing));
                 if kind.is_some_and(|k| k.1 == tag || k.2.tags.iter().any(|t| t.0 == *tag)) {
                     let name = kind.map_or("", |k| k.1);
-                    println!("--area {i} --at {},{}   {name} {:?}", t.at.x, t.at.y, t.facing);
+                    println!(
+                        "--area {i} --at {},{}   {name} {:?}",
+                        t.at.x, t.at.y, t.facing
+                    );
                 }
             }
         }
