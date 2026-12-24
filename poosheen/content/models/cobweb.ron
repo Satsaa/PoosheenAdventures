@@ -2,7 +2,7 @@
 (
     front: 0.5,
     skins: [
-        (ramp: "white", bare: true, sheer: 0.25),
+        (ramp: "white", bare: true),
         (ramp: "soot"),
     ],
     bones: [

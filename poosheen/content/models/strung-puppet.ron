@@ -1,17 +1,22 @@
-// A wooden puppet on strings. The strings go up, and up, and nobody has seen where they end.
+// A wooden puppet on strings. They hang from a cross of wood, and nobody holds it.
 (
     front: 0.75,
-    skins: [(ramp: "wood", grain: Some(Wood(0.06))), (ramp: "crimson", grain: Some(Weave(0.05))), (ramp: "soot"), (ramp: "ghost", glow: 0.6, bare: true, sheer: 0.4), (ramp: "cream")],
+    skins: [(ramp: "wood", grain: Some(Wood(0.06))), (ramp: "crimson", grain: Some(Weave(0.05))), (ramp: "soot"), (ramp: "bone", bare: true), (ramp: "cream")],
     bones: [
         (name: "body", at: (0, 0, 0.62)),
         (name: "head", parent: Some("body"), at: (0, 0, 0.27), turn: (0, 14, 0)),
         (name: "arm", parent: Some("body"), at: (0.13, 0, 0.2)), (name: "arm-b", parent: Some("body"), at: (-0.13, 0, 0.2)),
         (name: "leg", parent: Some("body"), at: (0.07, 0, -0.06)), (name: "leg-b", parent: Some("body"), at: (-0.07, 0, -0.06)),
+        // The threads turn against the arms they hold, and so hang straight.
+        (name: "thread", parent: Some("arm"), at: (0.27, 0.05, 0.16)), (name: "thread-b", parent: Some("arm-b"), at: (-0.23, 0.05, -0.12)),
+        (name: "cross", parent: Some("body"), at: (0, 0.03, 1.5)),
     ],
     parts: [
-        (bone: "body", skin: 3, shape: Limb(to: (0, 0, 2.3), from_r: 0.009, to_r: 0.009), at: (0, 0, 0.5)),
-        (bone: "arm", skin: 3, shape: Limb(to: (0, 0, 2.3), from_r: 0.009, to_r: 0.009), at: (0.27, 0.05, 0.16)),
-        (bone: "arm-b", skin: 3, shape: Limb(to: (0, 0, 2.3), from_r: 0.009, to_r: 0.009), at: (-0.23, 0.05, -0.12)),
+        (bone: "body", skin: 3, shape: Limb(to: (0, 0, 0.98), from_r: 0.012, to_r: 0.012), at: (0.016, 0.03, 0.52)),
+        (bone: "thread", skin: 3, shape: Limb(to: (0, 0, 1.14), from_r: 0.012, to_r: 0.012)),
+        (bone: "thread-b", skin: 3, shape: Limb(to: (0, 0, 1.42), from_r: 0.012, to_r: 0.012)),
+        (bone: "cross", skin: 0, shape: Box((0.44, 0.035, 0.03), 0.01)),
+        (bone: "cross", skin: 0, shape: Box((0.035, 0.24, 0.03), 0.01), at: (0, 0, 0.03)),
         (bone: "body", skin: 1, shape: Cone(base: 0.15, tip: 0.09, height: 0.28), at: (0, 0, -0.06)),
         (bone: "head", skin: 0, shape: Egg((0.13, 0.12, 0.14)), at: (0, 0.01, 0.11)),
         (bone: "head", skin: 1, shape: Cone(base: 0.12, tip: 0.01, height: 0.2), at: (0, -0.01, 0.19)),
@@ -32,7 +37,11 @@
     ],
     clips: {"idle": (seconds: 5, frames: 20, tracks: [
         (bone: "body", of: Move, waves: [(amount: (0.03, 0, 0.05))]),
-        (bone: "arm", of: Turn, keys: [(0, (0, 0, 0)), (0.5, (0, 0, 0)), (0.6, (0, -26, 0)), (0.68, (0, 6, 0)), (0.76, (0, -26, 0)), (0.86, (0, 0, 0))]),
+        (bone: "arm", of: Turn, keys: [(0, (0, 0, 0)), (0.5, (0, 0, 0)), (0.6, (0, -20, 0)), (0.68, (0, 5, 0)), (0.76, (0, -20, 0)), (0.86, (0, 0, 0))]),
+        (bone: "arm-b", of: Turn, keys: [(0, (0, 0, 0)), (0.5, (0, 0, 0)), (0.6, (0, -20, 0)), (0.68, (0, 5, 0)), (0.76, (0, -20, 0)), (0.86, (0, 0, 0))]),
+        (bone: "cross", of: Turn, keys: [(0, (0, 0, 0)), (0.5, (0, 0, 0)), (0.6, (0, -20, 0)), (0.68, (0, 5, 0)), (0.76, (0, -20, 0)), (0.86, (0, 0, 0))]),
+        (bone: "thread", of: Turn, keys: [(0, (0, 0, 0)), (0.5, (0, 0, 0)), (0.6, (0, 20, 0)), (0.68, (0, -5, 0)), (0.76, (0, 20, 0)), (0.86, (0, 0, 0))]),
+        (bone: "thread-b", of: Turn, keys: [(0, (0, 0, 0)), (0.5, (0, 0, 0)), (0.6, (0, 20, 0)), (0.68, (0, -5, 0)), (0.76, (0, 20, 0)), (0.86, (0, 0, 0))]),
         (bone: "leg", of: Turn, waves: [(amount: (0, 7, 0), turns: 2)]), (bone: "leg-b", of: Turn, waves: [(amount: (0, 7, 0), turns: 2, phase: 0.3)]),
         (bone: "head", of: Turn, waves: [(amount: (0, 8, 0), phase: 0.2)]),
     ])},
