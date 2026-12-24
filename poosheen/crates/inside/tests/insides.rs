@@ -627,7 +627,7 @@ fn whatever_is_in_a_wall_is_made_for_it() {
 }
 
 /// Floor that a slanting wall cuts off, by tile, with all that it touches of the rooms.
-fn cut_off(x: &Inside, look: &mut dyn FnMut(&Area, Point, Cell, &[Cell])) {
+fn cut_off(x: &Inside, mut look: impl FnMut(&Area, Point, Cell, &[Cell])) {
     for (k, a) in x.areas.iter().enumerate() {
         let own: BTreeSet<Point> = x
             .rooms
@@ -666,7 +666,7 @@ fn floors_go_on_into_cut_tiles() {
         std::sync::Mutex::new(Vec::new()),
     );
     each(0..core_::trials(40), |name, seed, _, x| {
-        cut_off(x, &mut |_, p, c, beside| {
+        cut_off(x, |_, p, c, beside| {
             let level = || beside.iter().filter(|b| b.level == c.level);
             if level().next().is_none() {
                 return;
