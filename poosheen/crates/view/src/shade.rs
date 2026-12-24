@@ -1,6 +1,6 @@
-//! What stands in the light of lamps. Around each lamp goes one row of [`WAYS`] directions, and each says how far
-//! light gets that way. A pixel then only has to look up its own direction, however much stands about, and a lamp
-//! that stands still among things that stand still needs its row made once.
+//! What land and walls take of the light of lamps. Around each lamp goes one row of [`WAYS`] directions, and each says
+//! how far light gets that way. A pixel then only has to look up its own direction, and a lamp that stands still needs
+//! its row made once. Things throw theirs by their shapes: see [`crate::throw`].
 
 use content::{Model, model::Shape};
 use core_::{Area, AreaKind, Building, Cell, Dir8, Form, Point, Tri};
@@ -15,10 +15,10 @@ const FAR: f32 = 254.0;
 /// Rows kept for lamps that may come into view again.
 const KEPT: usize = 4096;
 
-/// Per direction two shadows, the nearer first: where each begins and where it has run out. 255 for never.
-pub type Row = [[u8; 4]; WAYS];
+/// Per direction where light ends. 255 for nowhere.
+pub type Row = [u8; WAYS];
 
-const CLEAR: [u8; 4] = [255; 4];
+const CLEAR: u8 = 255;
 
 /// Shadows of the lamps of a frame.
 #[derive(Default, Clone, PartialEq, Eq, Debug)]
@@ -27,17 +27,6 @@ pub struct Shades {
     pub rows: Vec<Row>,
     /// Pixels per unit of distance in the rows, in sixteenths.
     pub unit: i32,
-}
-
-/// Something round that stands in the light.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub struct Caster {
-    /// How far south its foot is: map row plus height. Everything here is in pixels of that ground.
-    pub at: (f32, f32),
-    pub radius: f32,
-    /// How high it is, and above what height it begins: what flies has light under it.
-    pub height: f32,
-    pub foot: f32,
 }
 
 /// Where a lamp's light comes from.
@@ -50,6 +39,7 @@ pub struct Spot {
 
 /// The direction of a vector as a number from 0 to [`WAYS`]: not an angle, but as good for looking up and without
 /// a sine. The light pass does the same.
+#[cfg(test)]
 fn way(x: f32, y: f32) -> f32 {
     let t = y / (x.abs() + y.abs()).max(1e-6);
     let quarter = if x < 0.0 { 2.0 - t } else { t };
@@ -69,32 +59,9 @@ fn along(i: usize) -> (f32, f32) {
     (x / long, y / long)
 }
 
-/// What of a model stands in the light of a lamp, in tiles.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub struct Footing {
-    /// How wide it is where it stands. A tree is as wide as its trunk.
-    pub radius: f32,
-    pub height: f32,
-    /// Where it begins, which for all but those who fly is the ground.
-    pub foot: f32,
-}
-
-impl Footing {
-    /// The same in pixels, at a place.
-    pub fn at(&self, px: i32, at: (f32, f32)) -> Caster {
-        let px = px as f32;
-        Caster {
-            at,
-            radius: self.radius * px,
-            height: self.height * px,
-            foot: self.foot * px,
-        }
-    }
-}
-
-/// Finds the footing of a model. Marks of fire and light are not there, and what is slight beside the foot, such as
-/// a drop above a stone, makes it no higher.
-pub fn footing(model: &Model) -> Footing {
+/// Half of how wide a model is where it stands, in tiles: a tree is as wide as its trunk. By that goes how long its shadow
+/// is in the light of a lamp. Marks of fire and light are not there.
+pub fn girth(model: &Model) -> f32 {
     let place = |bone: &str| {
         let mut at = [0.0f32; 3];
         let mut next = Some(bone.to_owned());
@@ -110,115 +77,48 @@ pub fn footing(model: &Model) -> Footing {
         }
         at
     };
-    // How far each part is off the middle, half its width, its lowest and its highest point.
-    let mut parts: Vec<[f32; 4]> = Vec::new();
+    // How far each part goes from the middle, and its lowest point.
+    let mut parts: Vec<(f32, f32)> = Vec::new();
     for p in &model.parts {
         if model.skins[p.skin].is_mark() {
             continue;
         }
         let b = place(&p.bone);
-        let (r, low, top) = match p.shape {
-            Shape::Ball(r) => (r, -r, r),
-            Shape::Egg(h) | Shape::Box(h, _) => (h[0].max(h[1]), -h[2], h[2]),
+        let (r, low) = match p.shape {
+            Shape::Ball(r) => (r, -r),
+            Shape::Egg(h) | Shape::Box(h, _) => (h[0].max(h[1]), -h[2]),
             Shape::Limb { to, from_r, to_r } => (
                 from_r.max(to_r) + to[0].abs() * 0.5,
                 (-from_r).min(to[2] - to_r),
-                from_r.max(to[2] + to_r),
             ),
-            Shape::Drum { r, half, .. } => (r, -half, half),
-            Shape::Cone { base, tip, height } => (base.max(tip), 0.0, height),
-            Shape::Ring { r, tube } => (r + tube, -tube, tube),
-            Shape::Blade { half, length, .. } => (half, 0.0, length),
-            Shape::Crystal {
-                foot, wide, height, ..
-            } => (foot.max(wide), 0.0, height),
+            Shape::Drum { r, half, .. } => (r, -half),
+            Shape::Cone { base, tip, .. } => (base.max(tip), 0.0),
+            Shape::Ring { r, tube } => (r + tube, -tube),
+            Shape::Blade { half, .. } => (half, 0.0),
+            Shape::Crystal { foot, wide, .. } => (foot.max(wide), 0.0),
         };
-        let z = b[2] + p.at[2];
-        parts.push([(b[0] + p.at[0]).abs(), r, z + low, z + top]);
+        parts.push(((b[0] + p.at[0]).abs() + r, b[2] + p.at[2] + low));
     }
-    let lowest = parts.iter().map(|p| p[2]).fold(f32::MAX, f32::min);
-    let stands = parts.iter().filter(|p| p[2] < lowest.max(0.0) + 0.4);
-    let radius = stands.map(|p| p[0] + p[1]).fold(0.0, f32::max);
-    let bulk = parts.iter().filter(|p| p[1] * 3.0 >= radius);
-    // Legs come off the ground at every step.
-    let foot = if lowest < 0.4 { 0.0 } else { lowest };
-    Footing {
-        radius: radius * model.size,
-        height: bulk.map(|p| p[3]).fold(0.0, f32::max) * model.size,
-        foot: if parts.is_empty() {
-            0.0
-        } else {
-            foot * model.size
-        },
-    }
+    let lowest = parts.iter().map(|p| p.1).fold(f32::MAX, f32::min);
+    let stands = parts.iter().filter(|p| p.1 < lowest.max(0.0) + 0.4);
+    stands.map(|p| p.0).fold(0.0, f32::max) * model.size
+}
+
+/// How long the shadow of so wide a thing gets in the light of a lamp, both in pixels: not much longer than it is wide, as
+/// light from elsewhere fills it. Long ones would cut a fire's light into beams.
+pub fn length(girth: f32) -> f32 {
+    girth * 2.0 + 14.0
+}
+
+/// Whether a thing that stands so far from a lamp's spot is in its way. What stands on that spot is the lamp, or
+/// carries it.
+pub fn stands_in_light(girth: f32, far: f32) -> bool {
+    girth > 0.0 && far >= girth * 0.7 + 2.0
 }
 
 fn unit(px: i32) -> i32 {
     // Eight tiles in all.
     (px / 2).max(1)
-}
-
-/// Puts a shadow into a direction that may have some already. Those without end always stay.
-fn cast(slot: &mut [u8; 4], from: u8, to: u8) {
-    let mut all = [[slot[0], slot[1]], [slot[2], slot[3]], [from, to]];
-    all.sort_unstable();
-    let endless = |s: [u8; 2]| s[0] < 255 && s[1] == 255;
-    let [a, mut b, c] = all;
-    if endless(a) {
-        b = [255; 2];
-    } else if endless(c) {
-        b = c;
-    }
-    *slot = [a[0], a[1], b[0], b[1]];
-}
-
-fn stands_in(row: &mut Row, spot: Spot, c: &Caster, scale: f32) {
-    let (x, y) = (
-        c.at.0 - spot.at.x as f32,
-        c.at.1 - (spot.at.y + spot.z) as f32,
-    );
-    let far = x.hypot(y);
-    // What stands on the lamp's own spot is the lamp, or carries it.
-    if c.radius <= 0.0 || far < c.radius * 0.7 + 2.0 || far / scale >= FAR {
-        return;
-    }
-    // Shorter than the light, its shadow ends; and none grows much longer than it is wide, as light from elsewhere
-    // fills it. Long ones would cut a fire's light into beams.
-    let up = spot.up.max(1) as f32;
-    // Light passes under what is off the ground, and all of it under what is higher than the lamp.
-    if c.foot >= up {
-        return;
-    }
-    let under = far * c.foot / (up - c.foot);
-    let most = c.radius * 2.0 + 14.0;
-    let long = if c.height < up {
-        (far * c.height / (up - c.height) - under).min(most)
-    } else {
-        most
-    };
-    let to = |d: f32| (d / scale).clamp(0.0, FAR) as u8;
-    let side = (-y / far, x / far);
-    let edge = |k: f32| way(x + side.0 * c.radius * k, y + side.1 * c.radius * k);
-    let (a, b) = (edge(-1.0), edge(1.0));
-    let n = WAYS as f32;
-    let wide = (b - a).rem_euclid(n);
-    let first = a.ceil();
-    for i in 0..=(wide as usize) {
-        let w = first + i as f32;
-        if w - a > wide {
-            break;
-        }
-        let i = w.rem_euclid(n) as usize % WAYS;
-        // Round behind: the shadow is longest in its middle.
-        let (dx, dy) = along(i);
-        let off = (dx * side.0 + dy * side.1) * far / c.radius;
-        let round = (1.0 - off * off).max(0.0).sqrt();
-        cast(
-            &mut row[i],
-            to(far + under + c.radius * 0.35 * round),
-            to(far + under + 2.0 + long * (0.4 + 0.6 * round)),
-        );
-    }
 }
 
 /// The land around a lamp as light meets it.
@@ -342,55 +242,36 @@ fn land(area: &Area, px: i32, spot: Spot, far: f32, scale: f32) -> Row {
         for (i, slot) in row.iter_mut().enumerate() {
             let (dx, dy) = along(i);
             if let Some(d) = land.reach(x, y, dx, dy, far) {
-                cast(slot, (d / scale).min(FAR) as u8, 255);
+                *slot = (d / scale).min(FAR) as u8;
             }
         }
     }
     row
 }
 
-/// Remembers rows: the land's and that of everything that stays where it is.
+/// Remembers rows of lamps that stay where they are.
 #[derive(Default)]
 pub struct Memory {
     rows: HashMap<Spot, Row>,
 }
 
 impl Memory {
-    /// For when something begins to move that stood still.
+    /// For when the land has changed.
     pub fn forget(&mut self) {
         self.rows.clear();
     }
 
-    /// The row of a lamp that reaches `far` pixels. `still` gives what always stands around it, asked for only once,
-    /// `moving` what is there just now.
-    pub fn row(
-        &mut self,
-        area: &Area,
-        px: i32,
-        (spot, far, stays): (Spot, f32, bool),
-        still: impl FnOnce() -> Vec<Caster>,
-        moving: &[Caster],
-    ) -> Row {
+    /// The row of a lamp that reaches `far` pixels, and whether it `stays`.
+    pub fn row(&mut self, area: &Area, px: i32, (spot, far, stays): (Spot, f32, bool)) -> Row {
         let scale = unit(px) as f32 / 16.0;
-        let make = || {
-            let mut row = land(area, px, spot, far.min(FAR * scale), scale);
-            for c in still() {
-                stands_in(&mut row, spot, &c, scale);
-            }
-            row
-        };
-        let mut row = if stays {
-            if self.rows.len() > KEPT {
-                self.rows.clear();
-            }
-            *self.rows.entry(spot).or_insert_with(make)
-        } else {
-            make()
-        };
-        for c in moving {
-            stands_in(&mut row, spot, c, scale);
+        let make = || land(area, px, spot, far.min(FAR * scale), scale);
+        if !stays {
+            return make();
         }
-        row
+        if self.rows.len() > KEPT {
+            self.rows.clear();
+        }
+        *self.rows.entry(spot).or_insert_with(make)
     }
 }
 
@@ -414,13 +295,13 @@ mod tests {
         a
     }
 
-    fn row(area: &Area, still: Vec<Caster>, moving: &[Caster]) -> Row {
+    fn row(area: &Area) -> Row {
         let spot = Spot {
             at: Point::new(320, 320),
             z: 0,
             up: 28,
         };
-        Memory::default().row(area, PX, (spot, 150.0, true), || still, moving)
+        Memory::default().row(area, PX, (spot, 150.0, true))
     }
 
     #[test]
@@ -434,76 +315,27 @@ mod tests {
     }
 
     #[test]
-    fn a_thing_shades_what_is_behind_it_and_nothing_else() {
-        let c = Caster {
-            at: (380.0, 320.0),
-            radius: 10.0,
-            height: 30.0,
-            foot: 0.0,
-        };
-        let row_ = row(&meadow(), vec![c], &[]);
-        assert_eq!(row_, row(&meadow(), Vec::new(), &[c]), "moving or not");
-        for (i, s) in row_.iter().enumerate() {
-            let (x, y) = along(i);
-            // How far the ray passes from the middle of the thing.
-            let off = (y * 60.0).abs();
-            if x > 0.0 && off < 8.0 {
-                assert!((60..80).contains(&s[0]), "begins at {}", s[0]);
-                assert!(s[1] > s[0] && s[1] < 120, "ends at {}", s[1]);
-            } else if x < 0.0 || off > 11.0 {
-                assert_eq!(*s, CLEAR, "way {i}");
-            }
-        }
-    }
-
-    #[test]
-    fn light_passes_under_what_flies() {
-        let c = |foot, height| Caster {
-            at: (380.0, 320.0),
-            radius: 10.0,
-            height,
-            foot,
-        };
-        let east = |c: Caster| row(&meadow(), vec![c], &[])[0];
-        let (stands, flies) = (east(c(0.0, 20.0)), east(c(14.0, 20.0)));
-        assert!(flies[0] > stands[0] + 40, "{flies:?} after {stands:?}");
-        assert_eq!(east(c(28.0, 40.0)), CLEAR, "above the lamp");
-    }
-
-    #[test]
-    fn slight_things_do_not_make_a_shadow_longer() {
+    fn everything_has_a_width() {
         let content = content::Content::embedded().unwrap();
         for (_, name, model) in content.models.iter() {
-            let f = footing(model);
-            let sound = f.radius >= 0.0 && f.foot >= 0.0 && f.height.is_finite();
-            assert!(sound && f.radius.is_finite(), "{name}: {f:?}");
+            let r = girth(model);
+            assert!(r >= 0.0 && r.is_finite(), "{name}: {r}");
         }
-        // Nor does a drop that hangs above it make a stone any higher.
-        let mut stone = content.models[content.models.find("stalagmite").unwrap()].clone();
-        let alone = footing(&stone);
-        stone.parts.push(content::model::Part {
-            shape: Shape::Ball(0.04),
-            at: [0.0, 0.0, 2.0],
-            ..stone.parts[0].clone()
-        });
-        assert_eq!(footing(&stone), alone);
         let tree = &content.models[content.models.find("tree").unwrap()];
-        assert!(footing(tree).height > 1.0);
+        assert!((0.05..0.8).contains(&girth(tree)), "as wide as its trunk");
+        assert!(!stands_in_light(10.0, 5.0) && stands_in_light(10.0, 12.0));
     }
 
     #[test]
     fn high_land_keeps_light_out_and_low_land_does_not() {
         let mut a = meadow();
-        assert!(row(&a, Vec::new(), &[]).iter().all(|s| *s == CLEAR));
+        assert!(row(&a).iter().all(|s| *s == CLEAR));
         // A cliff with its foot 64 pixels north of the lamp.
         raise(&mut a, &[(-9, -9), (30, -9), (30, 8), (-9, 8)], 0, 0, 0);
-        let r = row(&a, Vec::new(), &[]);
+        let r = row(&a);
         let north = r[WAYS * 3 / 4];
         // All of its face is lit, which leans back by a tile, and nothing on top.
-        assert!(
-            (96..108).contains(&north[0]) && north[1] == 255,
-            "{north:?}"
-        );
+        assert!((96..108).contains(&north), "{north:?}");
         assert_eq!(r[WAYS / 4], CLEAR, "south is open");
     }
 
@@ -517,7 +349,7 @@ mod tests {
             z: 0,
             up: 40,
         };
-        let r = Memory::default().row(&a, PX, (spot, 120.0, true), Vec::new, &[]);
+        let r = Memory::default().row(&a, PX, (spot, 120.0, true));
         for (i, s) in r.iter().enumerate() {
             let (x, y) = along(i);
             // Where this way leaves the face at its upper edge, a tile back.
@@ -526,22 +358,7 @@ mod tests {
             } else {
                 110.0
             };
-            assert!(
-                f32::from(s[0]) > far * 0.8,
-                "way {x:.2} {y:.2} ends at {}",
-                s[0]
-            );
+            assert!(f32::from(*s) > far * 0.8, "way {x:.2} {y:.2} ends at {s}");
         }
-    }
-
-    #[test]
-    fn a_direction_keeps_the_land_and_what_is_nearest() {
-        let mut s = CLEAR;
-        cast(&mut s, 90, 255);
-        cast(&mut s, 60, 80);
-        cast(&mut s, 30, 50);
-        assert_eq!(s, [30, 50, 90, 255]);
-        cast(&mut s, 20, 255);
-        assert_eq!(s, [20, 255, 255, 255]);
     }
 }

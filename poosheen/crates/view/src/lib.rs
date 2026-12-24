@@ -28,6 +28,7 @@ pub mod mood;
 pub mod offscreen;
 mod orders;
 mod overview;
+mod parts;
 mod recipe;
 mod render;
 mod rig;
@@ -40,6 +41,7 @@ mod shore;
 mod sky;
 mod snow;
 mod things;
+mod throw;
 mod viewer;
 mod worlds;
 

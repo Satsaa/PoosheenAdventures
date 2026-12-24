@@ -6,6 +6,7 @@
 //! baked. [`preview`] lights a drawing the way the game is meant to look.
 
 mod bake;
+pub mod cast;
 mod depth;
 mod face;
 mod grain;
@@ -20,6 +21,7 @@ mod vec;
 mod whole;
 
 pub use bake::{Baker, Drawing, Fire, Room, measure, measure_way};
+pub use cast::Part;
 pub use line::Line;
 pub use sheet::{Bitmap, Cover, Palette, Texel};
 pub use whole::{Baked, Baking, bake_model};

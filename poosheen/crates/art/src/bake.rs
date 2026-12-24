@@ -270,6 +270,7 @@ impl<'a> Baker<'a> {
         };
         let room = room(&frame);
         let mut bitmap = Bitmap::new(room.w, room.h, room.pivot);
+        bitmap.parts = crate::cast::parts(self.model, &solids, self.camera);
         let mut lines = lines;
         let mut i = 0;
         for y in frame.y0..frame.y1 {

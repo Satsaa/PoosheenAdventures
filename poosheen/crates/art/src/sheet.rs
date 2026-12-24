@@ -3,6 +3,7 @@
 //! A pixel does not hold a color but a place on a ramp. Light moves it along the ramp, so shadows turn
 //! purple and lights turn gold the way the ramp says, and the same picture can wear another ramp.
 
+use crate::cast::Part;
 use core_::geom::Point;
 
 /// One pixel, 12 bytes, in the order the GPU reads it: three RGBA8 layers.
@@ -43,6 +44,8 @@ pub struct Bitmap {
     pub h: u16,
     pub pivot: Point,
     pub texels: Vec<Texel>,
+    /// What of it throws shadows. Land has none: its pixels are as good.
+    pub parts: Vec<Part>,
 }
 
 impl Bitmap {
@@ -52,6 +55,7 @@ impl Bitmap {
             h,
             pivot,
             texels: vec![Texel::default(); w as usize * h as usize],
+            parts: Vec::new(),
         }
     }
 

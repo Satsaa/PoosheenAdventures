@@ -12,7 +12,7 @@ use crate::guide::{Guide, Part, Parts};
 use crate::kiln::{Kiln, Store};
 use crate::orders::Orders;
 use crate::rig::Rig;
-use crate::shade::{self, Caster, Footing, Memory, Shades, Spot};
+use crate::shade::{self, Memory, Shades, Spot};
 use crate::snow::Stander;
 use art::Palette;
 use content::mood::{Mood, Origin};
@@ -45,8 +45,9 @@ pub struct Body {
     /// Where its light hangs: pixels from `at`, over the ground. How high is said by the light, and what hangs before
     /// `at` is raised by as much, so that on the picture it stays where the flame is.
     pub light_at: Point,
-    /// How it stands in the light of lamps. What shines itself, or is only looked at, throws no shadow.
-    pub casts: Option<Footing>,
+    /// Half its width in tiles where it stands, if it throws shadows in the light of lamps. What shines itself, or is only
+    /// looked at, throws none.
+    pub casts: Option<f32>,
     /// Tiles from its middle that it keeps snow off the ground.
     pub crown: f32,
     /// See [`Sprite::snow`].
@@ -702,7 +703,7 @@ impl Scene {
                 Stander {
                     at: (tiles(t.at.x), tiles(t.at.y + t.body.up)),
                     level: (t.z - t.body.up).div_euclid(px) as i8,
-                    foot: t.body.casts.map_or(0.0, |c| c.radius),
+                    foot: t.body.casts.unwrap_or(0.0),
                     crown: t.body.crown,
                     warmth: fire.map_or(0.0, |l| l.reach * 0.35),
                 }
@@ -751,6 +752,7 @@ impl Scene {
             before: (t.idle != t.body.strip).then_some(t.idle),
             out: self.is_out(t),
             snow: t.body.snow,
+            girth: t.body.casts.map_or(0.0, |r| r * px as f32),
         }));
     }
 
@@ -992,8 +994,8 @@ impl Scene {
         }
     }
 
-    /// Works out the shadows of lamps as [`Scene::lamps`] gave them. If there are too many, those farthest from the
-    /// middle of a box have none.
+    /// Works out what land takes of the light of lamps as [`Scene::lamps`] gave them. If there are too many, those
+    /// farthest from the middle of a box have none.
     pub fn shade(
         &mut self,
         from: Point,
@@ -1027,13 +1029,6 @@ impl Scene {
                 own.or_else(|| self.flash(t, seconds).map(|l| l.at))
             })
             .collect();
-        let casts = |t: &Standing, l: &Lamp, r: i32| {
-            let casts = t.body.casts?;
-            let near = (t.z - l.z).abs() < px / 2
-                && (t.at.x - l.at.x).abs() < r
-                && (t.at.y - l.at.y).abs() < r;
-            near.then(|| casts.at(px, (t.at.x as f32, (t.at.y + t.z) as f32)))
-        };
         let mut memory = std::mem::take(&mut self.memory);
         for l in lamps.iter().take(shade::MOST) {
             let spot = Spot {
@@ -1043,20 +1038,8 @@ impl Scene {
             };
             // Flames shrink by an eighth at most, see above.
             let far = l.reach * 1.15 + 1.0;
-            let r = far as i32 + px;
-            let still = || {
-                let (a, b) = (
-                    Point::new(l.at.x - r, l.at.y - r),
-                    Point::new(l.at.x + r, l.at.y + r),
-                );
-                self.near(a, b)
-                    .filter(|t| !t.roams)
-                    .filter_map(|t| casts(t, l, r))
-                    .collect()
-            };
             let stays = !carried.contains(&l.at);
-            let moving: Vec<Caster> = roaming().filter_map(|t| casts(t, l, r)).collect();
-            let row = memory.row(self.area(), px, (spot, far, stays), still, &moving);
+            let row = memory.row(self.area(), px, (spot, far, stays));
             out.rows.push(row);
         }
         self.memory = memory;
@@ -1350,7 +1333,6 @@ impl Scene {
                 }
             }
             self.hides = act.hides.clone();
-            self.memory.forget();
         }
         let last = f32::from(tiles::Pane::LAST);
         let homes: Vec<u8> = act.homes.iter().map(|h| (h * last).ceil() as u8).collect();
@@ -1781,7 +1763,6 @@ impl Scene {
         self.moves(i, at);
         if !std::mem::replace(&mut self.things[i].roams, true) {
             self.roaming.push(i as u32);
-            self.memory.forget();
         }
         self.things[i].at = at;
         self.things[i].z = i32::from(level) * self.studio.art.px() + up;

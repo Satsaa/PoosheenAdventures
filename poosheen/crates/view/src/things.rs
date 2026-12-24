@@ -4,7 +4,7 @@
 use crate::frame::{Fetch, Fires, Pose, Strip, StripId};
 use crate::recipe::{Look, Recipe};
 use crate::scene::{Acts, Body, Once};
-use crate::shade::{Footing, footing};
+use crate::shade::girth;
 use crate::snow::crown;
 use art::{Baker, Bitmap};
 use content::ways::{Face, Opening, Seen};
@@ -70,8 +70,8 @@ struct Guest {
     light: Option<content::Light>,
     /// How far before its feet the light hangs, in dots.
     front: i32,
-    /// See [`footing`].
-    footing: Footing,
+    /// See [`girth`].
+    girth: f32,
     snow: f32,
 }
 
@@ -83,7 +83,7 @@ pub struct Things {
     grown: Vec<Grown>,
     px: i32,
     /// How each model of the content stands in the light of lamps, for each of its family.
-    footings: Vec<Vec<Footing>>,
+    girths: Vec<Vec<f32>>,
     /// How far what is over one's head reaches, of each of them, in tiles.
     crowns: Vec<Vec<f32>>,
     /// Beams of light, by model and the ways they go, a bit each by [`Dir8`].
@@ -122,10 +122,10 @@ impl Things {
         Self {
             grown,
             beams,
-            footings: content
+            girths: content
                 .models
                 .iter()
-                .map(|m| m.2.family().map(footing).collect())
+                .map(|m| m.2.family().map(girth).collect())
                 .collect(),
             crowns: content
                 .models
@@ -303,7 +303,7 @@ impl Things {
                     model: model as u32,
                     light,
                     front,
-                    footing: footing(&made.models[model]),
+                    girth: crate::shade::girth(&made.models[model]),
                     snow,
                 }
             });
@@ -328,7 +328,7 @@ impl Things {
             lit: None,
             // In front of the body, not within it, or it would light only what is behind.
             light_at: Point::new(0, guest.front),
-            casts: guest.light.is_none().then_some(guest.footing),
+            casts: guest.light.is_none().then_some(guest.girth),
             crown: 0.0,
             snow: guest.snow,
         })
@@ -459,7 +459,10 @@ impl Things {
         // only its fire.
         let mut frames: Vec<Arc<Bitmap>> = Vec::with_capacity(baked.len());
         for b in baked {
-            let known = frames.iter().find(|a| ***a == b).cloned();
+            let same = |a: &&Arc<Bitmap>| {
+                (a.w, a.h, a.pivot) == (b.w, b.h, b.pivot) && a.texels == b.texels
+            };
+            let known = frames.iter().find(same).cloned();
             frames.push(known.unwrap_or_else(|| Arc::new(b)));
         }
         let moves = frames.iter().any(|f| !Arc::ptr_eq(f, &frames[0]));
@@ -612,7 +615,7 @@ impl Things {
                 let low = !(thing.solid || thing.actor.is_some());
                 let shines = thing.light.is_some() || thing.lit.is_some();
                 let none = low || shines || thing.stands == Stands::Wall || walled;
-                (!none).then_some(self.footings[usize::from(model.index)][member])
+                (!none).then_some(self.girths[usize::from(model.index)][member])
             },
             crown: if thing.stands == Stands::Floor {
                 self.crowns[usize::from(model.index)][member]

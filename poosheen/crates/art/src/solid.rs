@@ -116,6 +116,11 @@ impl Placed {
         add(self.at, self.out.times(inside))
     }
 
+    /// A direction of the shape in the world, scale included.
+    pub fn way_to_world(&self, inside: V3) -> V3 {
+        self.out.times(inside)
+    }
+
     /// Left, top, right and bottom on the picture plane, in tiles.
     pub fn reach(&self, camera: Camera) -> [f32; 4] {
         let c = camera.flat(self.at);

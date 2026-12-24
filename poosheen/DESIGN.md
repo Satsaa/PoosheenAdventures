@@ -79,6 +79,13 @@ strong silhouettes, few and saturated colors per ramp, deep purple shadows, brig
 earned by what is there (outline, overlap, seam, fold) and stay unbroken; small faces stay readable at
 16 px. Light is live: each pixel has a normal, height and shine; light is banded, never a smooth
 gradient. Point lights and cast shadows can each be switched off.
+
+Shadows of things and creatures come from their models and not from their pictures: each drawing carries the simple
+shapes it was baked from (`art::Part`), and the card lays the shadow of each shape in the light of the sun, the moon or
+a lamp onto the pixels of the world (`view/src/throw.rs`, `mask.wgsl`). So they stand at the foot, move with the drawing
+that shows, fall over whatever is there, and a new model needs nothing for it. What land and houses throw is found by
+looking along the picture (`blocked` in `light.wgsl`), and for lamps in rows of directions (`shade.rs`).
+
 What costs time can be turned down: `view/src/settings.rs` has one entry for each graphics setting, and the page, the
 window, `view --set` and `view bench --each` are made from that list.
 To check places by eye there are `--set grid=on` (tile sides) and `--set outlines=on` (`tiles/src/outline.rs`: yellow is

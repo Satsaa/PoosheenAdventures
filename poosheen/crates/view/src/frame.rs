@@ -181,6 +181,8 @@ pub struct Sprite {
     pub out: bool,
     /// How well fallen snow stays on it, 0 to 1.
     pub snow: f32,
+    /// Half its width in pixels where it stands, if it throws shadows in the light of lamps. The wider, the longer.
+    pub girth: f32,
 }
 
 impl Sprite {
@@ -197,6 +199,7 @@ impl Sprite {
             before: None,
             out: false,
             snow: 1.0,
+            girth: 0.0,
         }
     }
 }
