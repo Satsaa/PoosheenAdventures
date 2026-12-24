@@ -555,6 +555,9 @@ pub struct Span {
     /// How far the deck climbs above its ends, and over how many tiles it does so.
     #[serde(default)]
     pub rise: (f32, f32),
+    /// How high the middle stands above the ends, per tile of length, and at most: one gentle swell from bank to bank.
+    #[serde(default)]
+    pub bow: (f32, f32),
     /// What it rests on at the banks.
     #[serde(default)]
     pub ends: Option<Ends>,
@@ -567,6 +570,15 @@ impl Kind for Span {
     fn problems(&self, out: &mut Vec<String>) {
         if self.rise.0 != 0.0 && !(0.0..=2.5).contains(&self.rise.1) {
             out.push("a deck climbs over 0 to 2.5 tiles".into());
+        }
+        // Three times the middle's height per tile is its steepest, and one still walks there.
+        if !(0.0..=0.15).contains(&self.bow.0) || self.bow.1 < 0.0 {
+            out.push("a deck bows 0 to 0.15 for each tile".into());
+        }
+        if let Build::Setts { row, stone } = self.deck.build
+            && (row < 0.1 || stone < 0.1)
+        {
+            out.push("stones are a tenth of a tile or more".into());
         }
         if self.support.is_some_and(|s| s.every() == 0) {
             out.push("supports stand 1 tile apart or more".into());
@@ -594,6 +606,9 @@ pub enum Build {
     Boards { per_tile: u8, gap: f32 },
     /// Trunks laid along, this many to a tile of width.
     Logs { per_tile: u8 },
+    /// Stones laid across in rows on one body: a row takes this much of the way, a stone about this much of its width.
+    /// Each lies level, so a deck that climbs does so stone by stone.
+    Setts { row: f32, stone: f32 },
     /// One body.
     Solid,
     /// Steps up a wall, this many to a tier.
@@ -617,6 +632,9 @@ pub struct Rails {
     /// Share of the height the rail in front has. It stands between us and the deck, so it is kept low.
     #[serde(default = "half")]
     pub near: f32,
+    /// How long the stones of a low wall are.
+    #[serde(default = "half")]
+    pub stone: f32,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -625,7 +643,7 @@ pub enum Rail {
     Rope,
     /// Straight beams above each other.
     Beams(u8),
-    /// A low wall.
+    /// A low wall. On a bridge it stands outside the way, built of single stones.
     Parapet,
 }
 

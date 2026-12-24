@@ -201,6 +201,8 @@ fn stained(c: vec3<f32>, light: vec3<f32>, soak: f32, own: f32) -> vec3<f32> {
 // Whether something rises from the ground right behind this pixel, which leaves it less open to the sky. Land does so
 // from the sides too. A thing only right under its foot, or it would seem to throw a second shadow.
 fn nook(p: vec2<i32>, z: i32) -> bool {
+    // Boards and stones of a deck lie unevenly and climb with it: the next one is no wall.
+    let least = select(2, 4, sort_of(kind(p)) == SPAN);
     for (var i = 0; i < 3; i++) {
         let q = p + select(vec2<i32>(i * 6 - 6, -1), vec2<i32>(0, -3), i == 1);
         if !inside(q) {
@@ -211,7 +213,7 @@ fn nook(p: vec2<i32>, z: i32) -> bool {
             continue;
         }
         let up = height(q) - z;
-        if up >= 2 && up < select(12, 4, (k & 32) != 0) {
+        if up >= least && up < select(12, 4, (k & 32) != 0) {
             return true;
         }
     }
