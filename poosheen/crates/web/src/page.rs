@@ -7,6 +7,8 @@ use core_::Point;
 use js_sys::{Array, Uint8Array};
 use pa_view::about::Card;
 use pa_view::app::{self, Host};
+use pa_view::export::{self, Category};
+use pa_view::knobs::Knob;
 use pa_view::settings::{self, Graphics};
 use pa_view::{
     Found, Lettering, Maker, Settings, Side, Sort, Switch, Took, Viewer, Who, Worlds, ZOOMS, kept,
@@ -68,6 +70,9 @@ struct Shared {
     state: String,
     places: String,
     world: Rc<Vec<u8>>,
+    /// The settings that hold and where one is, for who wants them as text.
+    now: Settings,
+    place: Option<(usize, Point)>,
 }
 
 thread_local! {
@@ -79,15 +84,23 @@ thread_local! {
 struct Chosen {
     preset: &'static str,
     level: &'static str,
-    /// The number of each choice, and whether it was made on its own.
-    at: Vec<(usize, bool)>,
+    /// The number of each choice, whether it was made on its own, and the values of its knobs where it has its own.
+    at: Vec<(usize, bool, Vec<Turned>)>,
 }
+
+/// A knob: its value as a number and in words, and whether that is the usual one.
+type Turned = (f64, String, bool);
 
 impl Chosen {
     fn of(g: &Graphics) -> Self {
-        let at = settings::ALL
-            .iter()
-            .map(|s| (g.at(s.what), g.is_own(s.what)));
+        let at = settings::ALL.iter().map(|s| {
+            let own = s.knobs().filter(|_| g.is_custom(s.what)).map(|e| {
+                let v = g.knob(e.knob);
+                let usual = (v - g.knob_usual(e.knob)).abs() < 1e-5;
+                (settings::round(v), e.say(v), usual)
+            });
+            (g.at(s.what), g.is_own(s.what), own.collect())
+        });
         Self {
             preset: g.preset(),
             level: g.level().name(),
@@ -305,6 +318,13 @@ fn grant(v: &mut Viewer, what: &str, value: &str) {
         // Words the page made up from what it was told do exist.
         "preset" => _ = v.draw_by(|g| g.choose(value)),
         "set" => _ = v.draw_by(|g| g.say(value)),
+        "usual" => {
+            if let Some(k) = Knob::find(value) {
+                v.draw_by(|g| g.untune(k));
+            }
+        }
+        // What it says of a world is for whoever asked for it: see [`check`].
+        "take" => _ = v.take(value),
         "playing" => v.flip(Switch::Playing),
         "covered" => v.covered = !value.is_empty(),
         "event" => {
@@ -528,7 +548,13 @@ impl Host for Page {
             picked: v.picked(),
         };
         let text = serde_json::to_string(&state).unwrap_or_default();
-        SHARED.with_borrow_mut(|s| s.state = text);
+        SHARED.with_borrow_mut(|s| {
+            s.state = text;
+            s.place = v.place();
+            if s.now != v.settings {
+                s.now.clone_from(&v.settings);
+            }
+        });
     }
 
     fn hand(&self) -> bool {
@@ -591,7 +617,47 @@ pub fn start(
 /// The graphics settings there are, and what one can choose as a whole, as JSON.
 #[wasm_bindgen]
 pub fn graphics() -> String {
-    serde_json::json!({ "presets": settings::PRESETS, "settings": settings::ALL }).to_string()
+    settings::told().to_string()
+}
+
+/// The settings of a [`Category`] as text to send to somebody. Those of worlds are of `recipe`, which may be one that
+/// nobody has made yet.
+///
+/// # Errors
+/// When there is no such category, or the content is broken.
+#[wasm_bindgen]
+pub fn written(category: &str, recipe: &str) -> Result<String, JsError> {
+    let of = Category::find(category).ok_or_else(|| JsError::new("no such settings"))?;
+    let content = content()?;
+    SHARED.with_borrow(|s| {
+        let mut now = s.now.clone();
+        if let (Category::World, Some(r)) = (of, Recipe::read(recipe)) {
+            (now.seed, now.dials) = (r.seed, r.dials);
+        }
+        Ok(export::write(of, &now, s.place, &content))
+    })
+}
+
+/// Looks through a text of settings before anything is done with it, and says as JSON what there is in it: in a
+/// sentence, in remarks about what is left out, whether it is about what is drawn, and the world it asks for.
+///
+/// # Errors
+/// When the content is broken.
+#[wasm_bindgen]
+pub fn check(text: &str, recipe: &str) -> Result<String, JsError> {
+    let mut to = Settings::default();
+    if let Some(r) = Recipe::read(recipe) {
+        (to.seed, to.dials) = (r.seed, r.dials);
+    }
+    let got = export::read(text, &mut to, &*content()?);
+    let world = got.of.contains(&Category::World);
+    let world =
+        world.then(|| serde_json::json!({ "seed": to.seed.to_string(), "dials": to.dials }));
+    let drawn = got.of.iter().any(|c| *c != Category::World);
+    Ok(serde_json::json!({
+        "sum": got.sum(), "remarks": got.remarks, "drawn": drawn, "world": world,
+    })
+    .to_string())
 }
 
 /// What one can say about how a world is made, as JSON.

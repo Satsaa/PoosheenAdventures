@@ -4,6 +4,7 @@
 //! `y` south); height `z` goes up the screen. What stands at map row `y` and is `z` high is drawn at row `y`:
 //! the map already holds the screen position of every tile, and `z` only says how high that ground is.
 
+use crate::knobs::{Knob, Knobs};
 use crate::shade::Shades;
 pub use crate::shore::Shore;
 use crate::snow::Sheet;
@@ -183,6 +184,8 @@ pub struct Sprite {
     pub snow: f32,
     /// Half its width in pixels where it stands, if it throws shadows in the light of lamps. The wider, the longer.
     pub girth: f32,
+    /// Whether it is somebody rather than something.
+    pub alive: bool,
 }
 
 impl Sprite {
@@ -200,6 +203,7 @@ impl Sprite {
             out: false,
             snow: 1.0,
             girth: 0.0,
+            alive: false,
         }
     }
 }
@@ -334,45 +338,34 @@ impl Light {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Switches {
     pub lamps: bool,
     /// Whether the sun and the moon cast any. Lamps do where a frame has [`Frame::shades`].
     pub shadows: bool,
     /// Whether what shines spills over into the air.
     pub bloom: bool,
-    /// Hundredths of the light from behind that show on edges.
-    pub edges: u8,
-    /// What the light pass goes without, of [`less`].
-    pub less: u32,
+    /// How all of it looks, which the shaders are told as it is.
+    pub knobs: Knobs,
+}
+
+impl Switches {
+    /// Whatever has no strength need not be worked on.
+    pub fn of(knobs: Knobs) -> Self {
+        Self {
+            lamps: knobs[Knob::LampStrength] > 0.0,
+            shadows: knobs[Knob::ShadowStrength] > 0.0,
+            bloom: knobs[Knob::BloomStrength] > 0.0,
+            knobs,
+        }
+    }
 }
 
 impl Default for Switches {
     /// Everything.
     fn default() -> Self {
-        Self {
-            lamps: true,
-            shadows: true,
-            bloom: true,
-            edges: 100,
-            less: 0,
-        }
+        Self::of(Knobs::default())
     }
-}
-
-/// Bits that tell the light pass what to go without. It knows them as `NO_` and the name.
-pub mod less {
-    pub const LONG_SHADOWS: u32 = 2;
-    pub const REFLECTIONS: u32 = 4;
-    pub const SHORES: u32 = 8;
-    pub const FINE: u32 = 16;
-
-    pub const NAMES: [(&str, u32); 4] = [
-        ("LONG_SHADOWS", LONG_SHADOWS),
-        ("REFLECTIONS", REFLECTIONS),
-        ("SHORES", SHORES),
-        ("FINE", FINE),
-    ];
 }
 
 /// Drawn over everything at its own whole-number size: text and the like. RGBA, not premultiplied.

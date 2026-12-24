@@ -88,6 +88,15 @@ looking along the picture (`blocked` in `light.wgsl`), and for lamps in rows of 
 
 What costs time can be turned down: `view/src/settings.rs` has one entry for each graphics setting, and the page, the
 window, `view --set` and `view bench --each` are made from that list.
+What the choices of a setting mean is in `view/src/knobs.rs`: one entry for each number or choice behind a look, with its
+name, a hint, its range, the setting it belongs to and its value at each of that setting's choices. So "low" or "hard"
+are only names for sets of values, and "custom" is a set of one's own; the shaders know nothing but the values. To add
+a knob, add an entry and use it: `l.k.rim_width` in `light.wgsl` and what goes with it, `s.k.` in `bloom.wgsl` and
+`show.wgsl`, `knobs[Knob::RimWidth]` in Rust. The struct of the shaders, the page's sliders, the window's panel, what is
+remembered, `view --set rim-width=2`, `view knobs`, export and import follow by themselves, and tests see to it that
+somebody uses it and that it changes a picture. Its first values should leave all present levels as they are, to the
+pixel. `view/src/export.rs` writes and reads settings as text, a category (graphics, world, view) at a time;
+`--settings FILE` takes such a text, for a window as for `shot` and `bench`.
 To check places by eye there are `--set grid=on` (tile sides) and `--set outlines=on` (`tiles/src/outline.rs`: yellow is
 the top of a wall, blue its foot, pink where it turns, green what a house covers), taken from what draws the walls.
 

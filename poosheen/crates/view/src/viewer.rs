@@ -5,9 +5,11 @@ use crate::chart::{self, Banner, Country, Lettering, Sign, Wish};
 use crate::coming::Eyes;
 use crate::country;
 use crate::drift::{Air, Blaze, Moment, drift, thrown};
+use crate::export;
 use crate::frame::{Dot, Frame, Lamp, Light, Overlay, Sprite, StripId, Supply};
 use crate::guide::{Guide, Mark};
 use crate::kiln::Store;
+use crate::knobs::{Knob, Knobs};
 use crate::maker::{Found, Maker};
 use crate::mood;
 use crate::overview::Overview;
@@ -22,7 +24,7 @@ use crate::sky;
 use crate::snow::{Ask, Sky, Snow};
 use content::mood::{Flashes, Over};
 use content::{Content, Mood, Particle, Recipe, Ref};
-use core_::{Point, World};
+use core_::{AreaKind, Point, World};
 use pact::stage::{Act, Clock, Stage, Time};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -164,6 +166,8 @@ pub struct Viewer {
     trail: Vec<(usize, (f64, f64))>,
     follow: Option<Who>,
     window: (u32, u32),
+    /// Asked for before there was a world.
+    going: Option<export::Place>,
     /// What a new world is looked at first, until somebody looks elsewhere.
     opening: Option<Sight>,
     /// A zoom that nobody chose, until somebody does.
@@ -273,6 +277,7 @@ impl Viewer {
             follow: None,
             window: (1, 1),
             opening: None,
+            going: None,
             near: None,
             close: None,
             left: None,
@@ -371,10 +376,19 @@ impl Viewer {
         self.left = None;
         self.paint_again();
         self.enter(0);
+        if let Some((area, at)) = self.going.take() {
+            self.go(area, at);
+            return;
+        }
         self.opening = sight;
         if let Some(s) = sight {
             self.show(s);
         }
+    }
+
+    /// Where to be once there is a world, instead of where it begins.
+    pub const fn begin_at(&mut self, place: Option<export::Place>) {
+        self.going = place;
     }
 
     /// Looks at a box of tiles, from further away than chosen where the window is too small for all of it. The choice
@@ -1039,6 +1053,47 @@ impl Viewer {
         done
     }
 
+    /// Takes in a text that [`export::write`] wrote, or somebody after it. A world is not made by that: its recipe is
+    /// the second of what is answered.
+    pub fn take(&mut self, text: &str) -> (export::Taken, Recipe) {
+        let mut s = self.settings.clone();
+        let got = export::read(text, &mut s, &self.content);
+        self.draw_by(|g| g.clone_from(&s.graphics));
+        if got.of.contains(&export::Category::View) {
+            self.settings.playing = s.playing;
+            self.settings.day = s.day;
+            self.set_hour(s.hour);
+            let changed = |e: &String| s.events.contains(e) != self.settings.events.contains(e);
+            let all = s.events.iter().chain(&self.settings.events);
+            // Where they come by themselves, nobody could take them off again.
+            let by_hand = self.stage.is_none();
+            for name in all
+                .filter(|e| by_hand && changed(e))
+                .cloned()
+                .collect::<Vec<_>>()
+            {
+                self.flip_event(&name);
+            }
+            if let Some((area, at)) = got.place {
+                self.go(area, at);
+            }
+            if s.zoom != self.settings.zoom {
+                self.zoom_to(s.zoom);
+            }
+        }
+        (got, s.recipe())
+    }
+
+    /// Writes the settings of a category, with where one is.
+    pub fn told(&self, of: export::Category) -> String {
+        export::write(of, &self.settings, self.place(), &self.content)
+    }
+
+    /// The area that is shown, and the tile in the middle of the window.
+    pub fn place(&self) -> Option<(usize, Point)> {
+        Some((self.scene.as_ref()?.index, self.middle()))
+    }
+
     /// Hears how long the last picture took, as [`Pace::step`] wants it, and draws more or less if that is wished.
     pub fn paced(&mut self, took: f64, held: f64, resting: bool) {
         if !self.settings.graphics.adapts() || self.covered || self.world.is_none() {
@@ -1403,7 +1458,7 @@ impl Viewer {
     }
 
     /// Everything small in the air of a box of pixels, with the light and the pictures that belong to it.
-    fn drift(&mut self, light: &Light, room: &Room) {
+    fn drift(&mut self, light: &Light, room: &Room, knobs: &Knobs) {
         let (from, to) = (room.lit.from, room.lit.to);
         let air = self.country().air(&self.content);
         let Some(mut scene) = self.scene.take() else {
@@ -1430,7 +1485,7 @@ impl Viewer {
             brought: &brought,
             spells: scene.spells(),
             fires: &self.blazes,
-            share: self.settings.graphics.value(What::Particles),
+            share: knobs[Knob::ParticleAmount],
             only: None,
         };
         let mut air = std::mem::take(&mut self.air);
@@ -1458,9 +1513,19 @@ impl Viewer {
             }
         }
         scene.flying(&air.flying, &mut self.sprites);
+        let (cover, glow) = (knobs[Knob::ParticleCover], knobs[Knob::ParticleGlow]);
+        for d in &mut air.dots {
+            // No more than all of it, which the renderer sees to.
+            d.cover *= cover;
+            d.glow *= glow;
+            d.emits *= glow;
+        }
         self.dots.append(&mut air.dots);
-        let least = self.settings.graphics.value(What::Lamps);
+        let least = knobs[Knob::LampLeast];
         air.lamps.retain(|l| l.reach >= least * scene.px() as f32);
+        for l in &mut air.lamps {
+            l.reach *= knobs[Knob::LampReach];
+        }
         self.lamps.append(&mut air.lamps);
         self.air = air;
         self.scene = Some(scene);
@@ -1490,9 +1555,13 @@ impl Viewer {
         self.look_up();
         let stage = self.asked + started.elapsed();
         let graphics = &self.settings.graphics;
-        let switches = graphics.switches();
-        let least = graphics.value(What::Lamps);
-        let weather = graphics.on(What::Weather);
+        let mut switches = graphics.switches();
+        if self.on_map() {
+            // Which is no cave, though it has no sky.
+            switches.knobs.set(Knob::CaveLight, 1.0);
+        }
+        let knobs = switches.knobs;
+        let least = knobs[Knob::LampLeast];
         let mut light = if self.on_map() {
             // A map is there to be read, in any weather and below the ground too.
             let moods = &self.content.moods;
@@ -1502,12 +1571,21 @@ impl Viewer {
             }
         } else {
             let mut light = self.light();
-            if !graphics.on(What::Edges) {
+            if knobs[Knob::RimStrength] <= 0.0 {
                 light.rim_power = 0.0;
+            } else if !light.open {
+                // Where a cave has none of its own, more of it is still some.
+                let much = knobs[Knob::RimCaves];
+                light.rim_power = light.rim_power * much.min(1.0) + (much - 1.0).max(0.0) * 0.6;
             }
-            if !weather {
-                (light.wet, light.rain) = (0.0, 0.0);
-            }
+            let up_to_all = |v: &mut f32, much: f32| *v = (*v * much).min(v.max(1.0));
+            up_to_all(&mut light.wet, knobs[Knob::WetGround]);
+            up_to_all(&mut light.deep, knobs[Knob::DuskDepth]);
+            up_to_all(&mut light.soak, knobs[Knob::ColorSoak]);
+            light.rain *= knobs[Knob::RainRings];
+            light.own *= knobs[Knob::ColorOwn];
+            light.haze *= knobs[Knob::HazeStrength];
+            light.lamps *= knobs[Knob::LampStrength];
             light
         };
         let scene = self.scene.as_mut()?;
@@ -1547,28 +1625,54 @@ impl Viewer {
         );
         let (lit_from, lit_to) = (room.lit.from, room.lit.to);
         let lit = switches.lamps && light.lamps > 0.0;
-        let shaded = lit && graphics.on(What::LampShadows) && far.is_none();
+        let indoors = self.scene.as_ref()?.area().kind != AreaKind::Surface;
+        let there = match knobs.choice(Knob::LampShadowWhere) {
+            0 => false,
+            1 => indoors,
+            _ => true,
+        };
+        let shaded = lit && there && knobs[Knob::LampShadowStrength] > 0.0 && far.is_none();
+        let reach = knobs[Knob::LampReach];
         if lit && far.is_none() {
             let scene = self.scene.as_mut()?;
-            scene.lamps(lit_from, lit_to, self.seconds, least, &mut self.lamps);
+            // Those that would not get here by themselves.
+            let more = (scene.farthest() as f32 * (reach - 1.0).max(0.0)).ceil() as i32;
+            let (a, b) = (
+                Point::new(lit_from.x - more, lit_from.y - more),
+                Point::new(lit_to.x + more, lit_to.y + more),
+            );
+            scene.lamps(a, b, self.seconds, least, &mut self.lamps);
+            for l in &mut self.lamps {
+                l.reach *= reach;
+            }
             if shaded {
+                // Who has no width throws none in the light of lamps.
+                let still = match knobs.choice(Knob::LampShadowOf) {
+                    0 => false,
+                    1 => indoors,
+                    _ => true,
+                };
+                for s in self.sprites.iter_mut().filter(|s| still && s.alive) {
+                    s.girth = 0.0;
+                }
                 scene.shade(
                     lit_from,
                     lit_to,
                     self.seconds,
+                    reach,
                     &mut self.lamps,
                     &mut self.shades,
                 );
             }
         }
         // Lit, so that what is only seen by its glow or its shadow has the snow it has when one looks there.
-        light.white = if weather {
+        light.white = if knobs[Knob::SnowAmount] > 0.0 {
             self.snows(lit_from, lit_to, px, far)
         } else {
             0.0
         };
         if far.is_none() {
-            self.drift(&light, &room);
+            self.drift(&light, &room, &knobs);
         }
         self.soon.clear();
         let scene = self.scene.as_ref()?;
@@ -1587,6 +1691,9 @@ impl Viewer {
                 );
                 scene.lamps(a, b, 0.0, least, &mut self.lamps);
                 map.lamps(px, &mut self.lamps);
+                for l in &mut self.lamps {
+                    l.reach *= reach;
+                }
             }
             // From further away they are only specks on the picture.
             if tiles == 1 && zoom >= 4 {

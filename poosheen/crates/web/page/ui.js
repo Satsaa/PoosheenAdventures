@@ -3,6 +3,7 @@ import init, { start, act, state, places, world } from "./view.js";
 import { settings } from "./settings.js";
 import { create } from "./create.js";
 import { tabs } from "./tabs.js";
+import { share } from "./share.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("world");
@@ -323,6 +324,8 @@ try {
   await init({ module_or_path: program });
   drawSettings = settings(wish);
   drawCreate = create(wish);
+  const others = { wish, world: (w) => drawCreate.fill(w), recipe: () => drawCreate.text() };
+  for (const at of document.querySelectorAll("[data-share]")) share(at, others);
   hire = await hired;
   start(canvas, program, hire);
   canvas.focus();

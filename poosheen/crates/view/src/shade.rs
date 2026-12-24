@@ -2,6 +2,7 @@
 //! how far light gets that way. A pixel then only has to look up its own direction, and a lamp that stands still needs
 //! its row made once. Things throw theirs by their shapes: see [`crate::throw`].
 
+use crate::scene::next_id;
 use content::{Model, model::Shape};
 use core_::{Area, AreaKind, Building, Cell, Dir8, Form, Point, Tri};
 use std::collections::HashMap;
@@ -21,12 +22,14 @@ pub type Row = [u8; WAYS];
 const CLEAR: u8 = 255;
 
 /// Shadows of the lamps of a frame.
-#[derive(Default, Clone, PartialEq, Eq, Debug)]
+#[derive(Default, Clone, Debug)]
 pub struct Shades {
     /// For the first of the frame's lamps, in their order.
     pub rows: Vec<Row>,
     /// Pixels per unit of distance in the rows, in sixteenths.
     pub unit: i32,
+    /// Another number whenever they are others, or 0 where that has to be looked up.
+    pub made: u64,
 }
 
 /// Where a lamp's light comes from.
@@ -253,25 +256,82 @@ fn land(area: &Area, px: i32, spot: Spot, far: f32, scale: f32) -> Row {
 #[derive(Default)]
 pub struct Memory {
     rows: HashMap<Spot, Row>,
+    /// How far lamps reach beside the usual, for which they were made.
+    reach: f32,
+    /// The lamps whose rows were given out last and how far those go, with a number for them.
+    given: Vec<(Spot, f32)>,
+    number: u64,
 }
 
 impl Memory {
     /// For when the land has changed.
     pub fn forget(&mut self) {
         self.rows.clear();
+        self.given.clear();
     }
 
-    /// The row of a lamp that reaches `far` pixels, and whether it `stays`.
-    pub fn row(&mut self, area: &Area, px: i32, (spot, far, stays): (Spot, f32, bool)) -> Row {
+    /// Hears how far lamps reach, as other light has other rows.
+    pub fn suit(&mut self, reach: f32) {
+        if self.reach != reach {
+            self.forget();
+        }
+        self.reach = reach;
+    }
+
+    /// Gives the row of each lamp, for as many pixels as it reaches. If these are the lamps of the last time, `out`
+    /// has them already. `stays` tells whether one is where it always is, and is asked for none that is known. One
+    /// that is carried has its row until it moves on or reaches further.
+    pub fn rows(
+        &mut self,
+        area: &Area,
+        px: i32,
+        lamps: &[(Spot, f32)],
+        mut stays: impl FnMut(Spot) -> bool,
+        out: &mut Shades,
+    ) {
+        let known =
+            out.made == self.number && self.number > 0 && out.rows.len() == self.given.len();
+        let does = |had: f32, far: f32| far <= had * 1.15;
+        let kept = |rows: &HashMap<Spot, Row>, (a, had): (Spot, f32), (b, far): (Spot, f32)| {
+            a == b && (does(had, far) || rows.contains_key(&a))
+        };
+        if known
+            && self.given.len() == lamps.len()
+            && (self.given.iter().zip(lamps)).all(|(a, b)| kept(&self.rows, *a, *b))
+        {
+            return;
+        }
+        // Those of the last time, by where they were.
+        let given = std::mem::take(&mut self.given);
+        let last: HashMap<Spot, (f32, Row)> = if known {
+            let each = given.into_iter().zip(out.rows.drain(..));
+            each.map(|((spot, far), row)| (spot, (far, row))).collect()
+        } else {
+            HashMap::new()
+        };
+        out.clear(px);
         let scale = unit(px) as f32 / 16.0;
-        let make = || land(area, px, spot, far.min(FAR * scale), scale);
-        if !stays {
-            return make();
+        for &(spot, far) in lamps {
+            let had = last.get(&spot).filter(|l| does(l.0, far));
+            let (far, row) = if let Some(row) = self.rows.get(&spot) {
+                (far, *row)
+            } else if let Some(had) = had {
+                *had
+            } else {
+                let row = land(area, px, spot, far.min(FAR * scale), scale);
+                if stays(spot) {
+                    if self.rows.len() > KEPT {
+                        self.rows.clear();
+                    }
+                    self.rows.insert(spot, row);
+                }
+                (far, row)
+            };
+            out.rows.push(row);
+            self.given.push((spot, far));
         }
-        if self.rows.len() > KEPT {
-            self.rows.clear();
-        }
-        *self.rows.entry(spot).or_insert_with(make)
+        self.number = next_id();
+        out.made = self.number;
     }
 }
 
@@ -279,6 +339,15 @@ impl Shades {
     pub fn clear(&mut self, px: i32) {
         self.rows.clear();
         self.unit = unit(px);
+        self.made = 0;
+    }
+
+    /// Whether there is nothing new in them.
+    pub fn same(&self, known: &Self) -> bool {
+        if self.made != 0 {
+            return self.made == known.made;
+        }
+        self.unit == known.unit && self.rows == known.rows
     }
 }
 
@@ -301,7 +370,13 @@ mod tests {
             z: 0,
             up: 28,
         };
-        Memory::default().row(area, PX, (spot, 150.0, true))
+        row_of(area, spot, 150.0)
+    }
+
+    fn row_of(area: &Area, spot: Spot, far: f32) -> Row {
+        let mut out = Shades::default();
+        Memory::default().rows(area, PX, &[(spot, far)], |_| true, &mut out);
+        out.rows[0]
     }
 
     #[test]
@@ -312,6 +387,50 @@ mod tests {
             let back = way(x * 70.0, y * 70.0);
             assert!((back - i as f32).abs() < 0.01, "{i} comes back as {back}");
         }
+    }
+
+    #[test]
+    fn a_row_is_made_once() {
+        let a = meadow();
+        let spot = |x| Spot {
+            at: Point::new(x, 320),
+            z: 0,
+            up: 28,
+        };
+        let (mut m, mut out) = (Memory::default(), Shades::default());
+        // For which lamps one had to be made. The last lamp is carried.
+        let mut ask = |m: &mut Memory, lamps: &[(Spot, f32)], carried: i32| {
+            let mut asked = Vec::new();
+            let stays = |s: Spot| {
+                asked.push(s.at.x);
+                s.at.x != carried
+            };
+            m.rows(&a, PX, lamps, stays, &mut out);
+            assert_eq!(out.rows.len(), lamps.len());
+            (asked, out.made)
+        };
+        let (asked, first) = ask(&mut m, &[(spot(320), 150.0), (spot(500), 90.0)], 500);
+        assert_eq!(asked, [320, 500]);
+        // A flame that flickers reaches less far.
+        let (asked, second) = ask(&mut m, &[(spot(320), 131.0), (spot(500), 82.0)], 500);
+        assert!(
+            asked.is_empty() && first == second,
+            "made anew for a flicker"
+        );
+        // A blaze in the same place that grows needs more.
+        let (asked, _) = ask(&mut m, &[(spot(320), 150.0), (spot(500), 140.0)], 500);
+        assert_eq!(asked, [500]);
+        // Whoever carries one goes on; the other lamp has its row still.
+        let (asked, third) = ask(&mut m, &[(spot(320), 150.0), (spot(501), 90.0)], 501);
+        assert!(asked == [501] && third != second);
+        // Nothing is left of where it was before, while the lamp that stays is known from then on.
+        ask(&mut m, &[(spot(501), 90.0)], 501);
+        let (asked, _) = ask(&mut m, &[(spot(320), 150.0), (spot(500), 90.0)], 500);
+        assert_eq!(asked, [500]);
+        // A door opens.
+        m.forget();
+        let (asked, _) = ask(&mut m, &[(spot(320), 150.0), (spot(500), 90.0)], 500);
+        assert_eq!(asked, [320, 500]);
     }
 
     #[test]
@@ -349,7 +468,7 @@ mod tests {
             z: 0,
             up: 40,
         };
-        let r = Memory::default().row(&a, PX, (spot, 120.0, true));
+        let r = row_of(&a, spot, 120.0);
         for (i, s) in r.iter().enumerate() {
             let (x, y) = along(i);
             // Where this way leaves the face at its upper edge, a tile back.

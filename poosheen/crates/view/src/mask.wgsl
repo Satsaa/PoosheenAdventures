@@ -7,7 +7,7 @@ struct Throw {
     size: vec2<i32>,
     // To the sun, one pixel long on the picture's larger axis, and how many of those a shadow reaches.
     way: vec4<f32>,
-    // The lowest there is.
+    // The lowest there is, and how much paler a shadow of the sun is at its farthest.
     low: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> l: Throw;
@@ -311,7 +311,7 @@ fn fs(in: Flat) -> @location(0) vec4<f32> {
     if met.y - met.x < 0.2 {
         discard;
     }
-    var much = 1.0;
+    var much = 1.0 - l.low.y * met.x / in.form.w;
     if in.light.w > 0.0 {
         // Light from elsewhere fills the shadow of a lamp, the more the longer it is.
         much = clamp(1.6 * (1.0 - met.x * length(way.xy) / in.form.w), 0.0, 1.0) * 0.8;

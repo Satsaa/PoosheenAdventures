@@ -316,7 +316,7 @@ fn evening(world: &World, content: &Content, thing: u16, seed: u64) -> Option<u8
     own.then(|| dusk(seed))
 }
 
-fn next_id() -> u64 {
+pub(crate) fn next_id() -> u64 {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
@@ -740,6 +740,8 @@ impl Scene {
             sort: 1,
             ..Sprite::new(*strip, *at, *z)
         }));
+        let things = &self.content.things;
+        let known = |k: u16| (usize::from(k) < things.len()).then(|| &things[Ref::new(k)]);
         out.extend(self.near(a, b).map(|t| Sprite {
             strip: t.body.strip,
             at: t.at,
@@ -753,6 +755,7 @@ impl Scene {
             out: self.is_out(t),
             snow: t.body.snow,
             girth: t.body.casts.map_or(0.0, |r| r * px as f32),
+            alive: t.roams || known(t.thing).is_some_and(|k| k.actor.is_some()),
         }));
     }
 
@@ -941,6 +944,11 @@ impl Scene {
         })
     }
 
+    /// Pixels the farthest lamp reaches, or more.
+    pub(crate) const fn farthest(&self) -> i32 {
+        self.farthest
+    }
+
     /// Those that reach at least so many tiles when they burn steadily.
     pub fn lamps(&self, from: Point, to: Point, seconds: f64, least: f32, out: &mut Vec<Lamp>) {
         let px = self.studio.art.px() as f32;
@@ -995,17 +1003,18 @@ impl Scene {
     }
 
     /// Works out what land takes of the light of lamps as [`Scene::lamps`] gave them. If there are too many, those
-    /// farthest from the middle of a box have none.
+    /// farthest from the middle of a box have none. `reach` is how far they do beside the usual.
     pub fn shade(
         &mut self,
         from: Point,
         to: Point,
         seconds: f64,
+        reach: f32,
         lamps: &mut [Lamp],
         out: &mut Shades,
     ) {
+        let mut memory = std::mem::take(&mut self.memory);
         let px = self.studio.art.px();
-        out.clear(px);
         let middle = Point::new((from.x + to.x) / 2, (from.y + to.y) / 2);
         let off = |l: &Lamp| (l.at.x - middle.x).pow(2) + (l.at.y - middle.y).pow(2);
         if lamps.len() > shade::MOST {
@@ -1021,27 +1030,31 @@ impl Scene {
             let all = all.chain(self.alive.others.values());
             all.filter(|t| !t.gone)
         };
-        let carried: Vec<Point> = roaming()
-            .filter_map(|t| {
-                let own = t.light().filter(|_| !self.is_out(t));
-                let own = own.map(|_| t.body.light_at);
-                let own = own.map(|l| Point::new(t.at.x + l.x, t.at.y + l.y));
-                own.or_else(|| self.flash(t, seconds).map(|l| l.at))
-            })
-            .collect();
-        let mut memory = std::mem::take(&mut self.memory);
-        for l in lamps.iter().take(shade::MOST) {
+        // Whoever carries one is only looked for when a lamp is where none was before.
+        let find_carried = || -> Vec<Point> {
+            roaming()
+                .filter_map(|t| {
+                    let own = t.light().filter(|_| !self.is_out(t));
+                    let own = own.map(|_| t.body.light_at);
+                    let own = own.map(|l| Point::new(t.at.x + l.x, t.at.y + l.y));
+                    own.or_else(|| self.flash(t, seconds).map(|l| l.at))
+                })
+                .collect()
+        };
+        let mut carried = None;
+        let stays = |l: Spot| !carried.get_or_insert_with(find_carried).contains(&l.at);
+        let spots = lamps.iter().take(shade::MOST).map(|l| {
             let spot = Spot {
                 at: l.at,
                 z: l.z,
                 up: l.up,
             };
             // Flames shrink by an eighth at most, see above.
-            let far = l.reach * 1.15 + 1.0;
-            let stays = !carried.contains(&l.at);
-            let row = memory.row(self.area(), px, (spot, far, stays));
-            out.rows.push(row);
-        }
+            (spot, l.reach * 1.15 + 1.0)
+        });
+        let spots: Vec<_> = spots.collect();
+        memory.suit(reach);
+        memory.rows(self.area(), px, &spots, stays, out);
         self.memory = memory;
     }
 

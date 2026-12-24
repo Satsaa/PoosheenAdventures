@@ -6,6 +6,7 @@ use art::{Bitmap, Palette, Part};
 use content::Content;
 use core_::Point;
 use pa_view::demo::Demo;
+use pa_view::knobs::{Knob, Knobs};
 use pa_view::offscreen::Offscreen;
 use pa_view::{
     Fetch, Frame, Lamp, Light, Maker, Piece, Settings, Shades, Sprite, Strip, StripId, Supply,
@@ -166,6 +167,7 @@ struct Scene {
     lamp: Option<Lamp>,
     seconds: f64,
     hold: Option<u16>,
+    knobs: Knobs,
 }
 
 /// Which pixels lie in the shadow of a block.
@@ -178,6 +180,7 @@ fn shaded(off: &mut Offscreen, block: [i32; 4], up: f32) -> Vec<Point> {
             lamp: None,
             seconds: 0.0,
             hold: None,
+            knobs: Knobs::default(),
         },
     )
 }
@@ -191,6 +194,7 @@ fn darkened(off: &mut Offscreen, scene: &Scene) -> Vec<Point> {
         lamp,
         seconds,
         hold,
+        knobs,
     } = scene;
     let content = content();
     let plain = Plain {
@@ -207,6 +211,7 @@ fn darkened(off: &mut Offscreen, scene: &Scene) -> Vec<Point> {
     let shades = Shades {
         rows: vec![[u8::MAX; 256]; lamps.len()],
         unit: 16,
+        made: 0,
     };
     let mut draw = |shadows: bool| {
         let canvas = off.canvas(SIZE.0, SIZE.1);
@@ -251,7 +256,7 @@ fn darkened(off: &mut Offscreen, scene: &Scene) -> Vec<Point> {
                 switches: Switches {
                     lamps: lamp.is_some(),
                     shadows,
-                    ..Switches::default()
+                    ..Switches::of(knobs)
                 },
                 open: false,
                 overlay: None,
@@ -336,6 +341,7 @@ fn a_shadow_moves_with_the_drawing_that_shows() {
                 lamp: None,
                 seconds,
                 hold,
+                knobs: Knobs::default(),
             },
         )
     };
@@ -366,6 +372,7 @@ fn a_lamp_throws_shadows_away_from_itself() {
                 }),
                 seconds: 0.0,
                 hold: None,
+                knobs: Knobs::default(),
             },
         );
         // What lies on the ground, and not on the block itself.
@@ -377,4 +384,45 @@ fn a_lamp_throws_shadows_away_from_itself() {
             assert!(away < 12 * 40, "{p:?} is toward the lamp at {x} {y}");
         }
     }
+}
+
+#[test]
+fn shadows_do_what_the_settings_say() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let mut many = |lit: bool, knob: Knob, value: f32| {
+        let mut knobs = Knobs::default();
+        knobs.set(knob, value);
+        let lamp = Lamp {
+            at: Point::new(FOOT.x - 40, FOOT.y),
+            z: 0,
+            up: 24,
+            reach: 150.0,
+            color: [1.0; 3],
+            power: 1.0,
+        };
+        let scene = Scene {
+            block: [8, 40, 0, 8],
+            up: 20.0,
+            lamp: lit.then_some(lamp),
+            seconds: 0.0,
+            hold: None,
+            knobs,
+        };
+        darkened(&mut off, &scene).len()
+    };
+    assert_eq!(many(true, Knob::LampShadowStrength, 0.0), 0);
+    let (short, long) = (
+        many(true, Knob::LampShadowLength, 0.5),
+        many(true, Knob::LampShadowLength, 2.0),
+    );
+    assert!(long > short && short > 0, "{long} after {short}");
+    let (short, long) = (
+        many(false, Knob::ShadowLength, 20.0),
+        many(false, Knob::ShadowLength, 150.0),
+    );
+    assert!(long > short && short > 0, "{long} after {short}");
+    // At its end one that fades is gone.
+    let fades = many(false, Knob::ShadowFade, 1.0);
+    assert!(fades > 0 && fades <= long);
 }

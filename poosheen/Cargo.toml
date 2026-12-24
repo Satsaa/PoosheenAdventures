@@ -24,7 +24,7 @@ store = { path = "crates/store", package = "pa_store" }
 serde = { version = "1", features = ["derive"] }
 ron = "0.12"
 libm = "0.2"
-bytemuck = { version = "1", features = ["derive"] }
+bytemuck = { version = "1", features = ["derive", "min_const_generics"] }
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }

@@ -3,9 +3,10 @@
 use crate::atlas::{Atlas, Key, Place};
 use crate::bins::{BIN, Bins};
 use crate::frame::{
-    Dot, DotShape, Fetch, Frame, MAX_SWAPS, Overlay, Piece, Pose, Spell, Sprite, Supply, less,
+    Dot, DotShape, Fetch, Frame, MAX_SWAPS, Overlay, Piece, Pose, Spell, Sprite, Supply,
 };
-use crate::room::{RAY, Rect, Room};
+use crate::knobs::{Knob, Knobs};
+use crate::room::{Rect, Room};
 use crate::shade::{self, Shades};
 use crate::shore;
 use crate::snow::Sheet;
@@ -42,8 +43,6 @@ const DEEP: wgpu::TextureFormat = wgpu::TextureFormat::R8Unorm;
 /// What there is in each square of so many pixels: see `tops.wgsl`.
 const TOPS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Uint;
 const SQUARE: u32 = 8;
-/// Pixels a ray to the sun goes without long shadows. `light.wgsl` has the same.
-const SHORT_RAY: i32 = 48;
 /// Beyond what is drawn what throws shadows by lamps still counts.
 const AROUND: i32 = 64;
 
@@ -96,6 +95,7 @@ struct LightData {
     spell: [f32; 4],
     sea: [f32; 4],
     snow: [i32; 4],
+    knobs: Knobs,
 }
 
 #[repr(C)]
@@ -117,6 +117,15 @@ struct ShowData {
     from: [i32; 2],
     linear: i32,
     pad: [i32; 3],
+    knobs: Knobs,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct StepData {
+    what: i32,
+    pad: [i32; 3],
+    knobs: Knobs,
 }
 
 /// What a frame took.
@@ -266,6 +275,8 @@ pub struct Renderer {
     show_data: wgpu::Buffer,
     /// Which step of the spilling over a pass is.
     steps: [wgpu::Buffer; 4],
+    /// What they were told last.
+    steps_know: Option<Knobs>,
     sprites: wgpu::Buffer,
     casts: wgpu::Buffer,
     casters: Vec<Caster>,
@@ -434,11 +445,12 @@ fn shelf(p: &crate::Piece) -> usize {
 }
 
 /// What a thing is to snow, where the ground has its [`tiles::Surface`]: 0 where all of it stays, then 17 to 31 for
-/// less and less. The numbers between are what the ground says of itself, so that nothing is taken for a cliff.
-fn thaws(snow: f32) -> u8 {
-    match ((1.0 - snow.clamp(0.0, 1.0)) * 15.0).round() as u8 {
-        0 => 0,
-        n => 16 + n,
+/// less and less. Somebody alive has 1 to 16 for the same.
+fn thaws(snow: f32, alive: bool) -> u8 {
+    match (((1.0 - snow.clamp(0.0, 1.0)) * 15.0).round() as u8, alive) {
+        (n, true) => 1 + n,
+        (0, false) => 0,
+        (n, false) => 16 + n,
     }
 }
 
@@ -545,6 +557,40 @@ fn shader(name: &str, built_in: &'static str) -> Cow<'static, str> {
     }
 }
 
+/// The same with the knobs that it reads before it.
+fn tuned(name: &str, built_in: &'static str) -> String {
+    let text = shader(name, built_in);
+    // A folder may hold them as `view shaders` wrote them.
+    if text.contains("struct Knobs") {
+        return text.into_owned();
+    }
+    crate::knobs::wgsl() + &text
+}
+
+/// Each shader as cards get it, by the name of its file, for compilers that look at them on their own. `light.wgsl`
+/// goes before `sky.wgsl`, `water.wgsl` and `snow.wgsl` in one program.
+pub fn shaders() -> Vec<(&'static str, String)> {
+    let plain = |name, text| (name, shader(name, text).into_owned());
+    vec![
+        (
+            "light.wgsl",
+            tuned("light.wgsl", include_str!("light.wgsl")),
+        ),
+        (
+            "bloom.wgsl",
+            tuned("bloom.wgsl", include_str!("bloom.wgsl")),
+        ),
+        ("show.wgsl", tuned("show.wgsl", include_str!("show.wgsl"))),
+        plain("sky.wgsl", include_str!("sky.wgsl")),
+        plain("water.wgsl", include_str!("water.wgsl")),
+        plain("snow.wgsl", include_str!("snow.wgsl")),
+        plain("draw.wgsl", include_str!("draw.wgsl")),
+        plain("mask.wgsl", include_str!("mask.wgsl")),
+        plain("tops.wgsl", include_str!("tops.wgsl")),
+        plain("dots.wgsl", include_str!("dots.wgsl")),
+    ]
+}
+
 /// Whether there is any magic on the ground that is seen in a box of pixels, which is drawn as much further up as it is
 /// high. Where there is none, no pixel has to look for it.
 /// `tiers` are between the lowest land and the highest.
@@ -644,7 +690,7 @@ impl Renderer {
                 label: "light",
                 // They share what they know of the layers.
                 source: &[
-                    shader("light.wgsl", include_str!("light.wgsl")),
+                    Cow::Owned(tuned("light.wgsl", include_str!("light.wgsl"))),
                     shader("sky.wgsl", include_str!("sky.wgsl")),
                     shader("water.wgsl", include_str!("water.wgsl")),
                     shader("snow.wgsl", include_str!("snow.wgsl")),
@@ -677,7 +723,7 @@ impl Renderer {
                     &device,
                     &PipelineSpec {
                         label,
-                        source: &shader("bloom.wgsl", include_str!("bloom.wgsl")),
+                        source: &tuned("bloom.wgsl", include_str!("bloom.wgsl")),
                         buffers: &[],
                         targets: &[target],
                         depth: None,
@@ -689,7 +735,7 @@ impl Renderer {
             &device,
             &PipelineSpec {
                 label: "show",
-                source: &shader("show.wgsl", include_str!("show.wgsl")),
+                source: &tuned("show.wgsl", include_str!("show.wgsl")),
                 buffers: &[],
                 targets: &[plain(format)],
                 depth: None,
@@ -704,11 +750,7 @@ impl Renderer {
                 mapped_at_creation: false,
             })
         };
-        let steps = [0i32, 1, 2, 3].map(|what| {
-            let buffer = uniform("step", 16);
-            queue.write_buffer(&buffer, 0, bytemuck::bytes_of(&[what, 0, 0, 0]));
-            buffer
-        });
+        let steps = [(); 4].map(|()| uniform("step", size_of::<StepData>()));
         let timer = device
             .features()
             .contains(wgpu::Features::TIMESTAMP_QUERY)
@@ -742,6 +784,7 @@ impl Renderer {
             mask_data: uniform("mask", size_of::<MaskData>()),
             show_data: uniform("show", size_of::<ShowData>()),
             steps,
+            steps_know: None,
             sprites: growing_buffer(&device, "sprites", 1 << 16),
             casts: growing_buffer(&device, "casts", 1 << 16),
             casters: Vec::new(),
@@ -1336,7 +1379,7 @@ impl Renderer {
             }
             // Nor may what shows depend on where the view ends, so what throws shadows into it is there as well.
             let more = if s.girth > 0.0 && frame.shades.is_some() {
-                AROUND
+                (AROUND as f32 * frame.switches.knobs[Knob::LampShadowLength].max(1.0)) as i32
             } else {
                 0
             };
@@ -1393,7 +1436,7 @@ impl Renderer {
                 play: [ahead | u16::from(s.out) << 15, hold.unwrap_or(u16::MAX)],
                 misc: [
                     0,
-                    2 | stands | thaws(s.snow) << 2,
+                    2 | stands | thaws(s.snow, s.alive) << 2,
                     s.swap as u8,
                     (s.swap >> 8) as u8,
                 ],
@@ -1417,7 +1460,8 @@ impl Renderer {
             &[]
         };
         let many = frame.shades.map_or(0, |s| s.rows.len());
-        let plan = Plan::new(&self.casters, toward.is_some(), lamps, many);
+        let long = frame.switches.knobs[Knob::LampShadowLength];
+        let plan = Plan::new(&self.casters, toward.is_some(), (lamps, many), long);
         fill_buffer(
             &self.device,
             &self.queue,
@@ -1433,17 +1477,23 @@ impl Renderer {
         // The same step as that of `light.wgsl`: a pixel along the longer axis of the picture.
         let [x, y, z] = toward.unwrap_or([0.0, 0.0, 1.0]);
         let along = x.abs().max((y - z).abs()).max(0.35);
-        let far = if frame.switches.less & less::LONG_SHADOWS != 0 {
-            SHORT_RAY
-        } else {
-            RAY
-        };
+        let knobs = &frame.switches.knobs;
         let Point { x: left, y: top } = room.drawn.from;
         let data = MaskData {
             corner: [left, top],
             size: [room.size.0 as i32, room.size.1 as i32],
-            way: [x / along, y / along, z / along, far as f32],
-            low: [self.land.1.clamp(-8192, 8192) as f32, 0.0, 0.0, 0.0],
+            way: [
+                x / along,
+                y / along,
+                z / along,
+                knobs[Knob::ShadowLength].floor(),
+            ],
+            low: [
+                self.land.1.clamp(-8192, 8192) as f32,
+                knobs[Knob::ShadowFade],
+                0.0,
+                0.0,
+            ],
         };
         self.queue
             .write_buffer(&self.mask_data, 0, bytemuck::bytes_of(&data));
@@ -1478,7 +1528,7 @@ impl Renderer {
             16,
         );
         if let Some(s) = frame.shades
-            && *s != self.shades_known
+            && !s.same(&self.shades_known)
         {
             write_rows(
                 &self.queue,
@@ -1558,7 +1608,7 @@ impl Renderer {
         list.len() as u32
     }
 
-    fn uniforms(&self, frame: &Frame, room: &Room, plan: &Plan) {
+    fn uniforms(&mut self, frame: &Frame, room: &Room, plan: &Plan) {
         let Point { x, y } = room.drawn.from;
         let corner = [x, y];
         let size = [room.size.0 as i32, room.size.1 as i32];
@@ -1610,7 +1660,7 @@ impl Renderer {
                 on: [
                     i32::from(frame.switches.lamps && l.lamps > 0.0),
                     i32::from(frame.switches.shadows),
-                    i32::from(frame.open) | frame.switches.less as i32,
+                    i32::from(frame.open),
                     self.highest,
                 ],
                 hue: [l.own, gloom, l.deep, f32::from(u8::from(l.open))],
@@ -1621,7 +1671,7 @@ impl Renderer {
                 veil_colors: l.veil.colors.map(|c| and(c, 0.0)),
                 spell: [
                     spell,
-                    f32::from(frame.switches.edges) / 100.0,
+                    0.0,
                     f32::from(u8::from(plan.sun)),
                     self.land.0.clamp(-8192, 1 << 16) as f32,
                 ],
@@ -1636,14 +1686,27 @@ impl Renderer {
                     0.0,
                 ],
                 snow: frame.snow.map_or([0; 4], |s| [s.at.x, s.at.y, s.wide, 0]),
+                knobs: frame.switches.knobs,
             }),
         );
+        if frame.switches.bloom && self.steps_know != Some(frame.switches.knobs) {
+            self.steps_know = Some(frame.switches.knobs);
+            for (what, buffer) in (0..).zip(&self.steps) {
+                let step = StepData {
+                    what,
+                    pad: [0; 3],
+                    knobs: frame.switches.knobs,
+                };
+                self.queue
+                    .write_buffer(buffer, 0, bytemuck::bytes_of(&step));
+            }
+        }
         let seen = room.seen.from;
         let from = [seen.x - x, seen.y - y];
-        self.show_uniform(frame.zoom.max(1), from, frame.overlay);
+        self.show_uniform(frame.zoom.max(1), from, frame.overlay, frame.switches.knobs);
     }
 
-    fn show_uniform(&self, zoom: u32, from: [i32; 2], overlay: Option<&Overlay>) {
+    fn show_uniform(&self, zoom: u32, from: [i32; 2], overlay: Option<&Overlay>, knobs: Knobs) {
         let (scale, at, of) = overlay.map_or((0, (0, 0), (0, 0)), |o| {
             (o.scale as i32, o.at, (o.w as i32, o.h as i32))
         });
@@ -1658,6 +1721,7 @@ impl Renderer {
                 from,
                 linear: i32::from(self.linear),
                 pad: [0; 3],
+                knobs,
             }),
         );
     }
@@ -2036,7 +2100,7 @@ impl Renderer {
     pub fn blank(&mut self, view: &wgpu::TextureView, overlay: Option<&Overlay>) {
         self.targets((1, 1));
         self.overlay(overlay);
-        self.show_uniform(1 << 14, [0; 2], overlay);
+        self.show_uniform(1 << 14, [0; 2], overlay, Knobs::default());
         self.group();
         let (Some(t), Some(g)) = (&self.targets, &self.groups) else {
             return;

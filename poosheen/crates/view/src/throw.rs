@@ -53,8 +53,13 @@ pub struct Plan {
 }
 
 impl Plan {
-    /// Only the first `many` lamps throw any.
-    pub fn new(casters: &[Caster], sun: bool, lamps: &[Lamp], many: usize) -> Self {
+    /// Only the first `many` lamps throw any, `longer` times as long as usual.
+    pub fn new(
+        casters: &[Caster],
+        sun: bool,
+        (lamps, many): (&[Lamp], usize),
+        longer: f32,
+    ) -> Self {
         let mut colors: Vec<Vec<Cast>> = vec![Vec::new(); MOST_LAYERS * COLORS];
         let mut add = |c: &Caster, lamp: i16, long: f32, color: usize| {
             let [x, y, z] = c.at;
@@ -103,7 +108,7 @@ impl Plan {
             taken[color].push(i);
             out[i] = color as u8 + 1;
             for c in all {
-                add(c, i as i16, length(c.girth), color);
+                add(c, i as i16, length(c.girth) * longer, color);
             }
         }
         let mut list = Vec::with_capacity(colors.iter().map(Vec::len).sum());
@@ -162,7 +167,7 @@ mod tests {
         let lamps: Vec<Lamp> = (0..40).map(|i| lamp(i * 50, 1.0)).collect();
         let all: Vec<Caster> = (0..40).map(|i| caster(i * 50 + 20, 10)).collect();
         for sun in [false, true] {
-            let p = Plan::new(&all, sun, &lamps, 40);
+            let p = Plan::new(&all, sun, (&lamps, 40), 1.0);
             assert_eq!(p.sun, sun);
             for (i, a) in p.lamps.iter().enumerate() {
                 assert!(*a > u8::from(sun), "lamp {i}");
@@ -183,19 +188,24 @@ mod tests {
     #[test]
     fn where_there_are_too_many_the_strong_ones_keep_theirs() {
         let lamps: Vec<Lamp> = (0..30).map(|i| lamp(i, i as f32)).collect();
-        let p = Plan::new(&[caster(50, 0)], true, &lamps, 30);
+        let p = Plan::new(&[caster(50, 0)], true, (&lamps, 30), 1.0);
         assert!(p.lamps[..15].iter().all(|c| *c == 0));
         assert!(p.lamps[15..].iter().all(|c| *c > 0));
     }
 
     #[test]
     fn what_carries_a_lamp_or_is_far_from_it_is_not_in_its_way() {
-        let p = Plan::new(&[caster(1, 0), caster(200, 0)], false, &[lamp(0, 1.0)], 1);
+        let p = Plan::new(
+            &[caster(1, 0), caster(200, 0)],
+            false,
+            (&[lamp(0, 1.0)], 1),
+            1.0,
+        );
         assert!(p.list.is_empty() && p.layers.is_empty() && p.lamps == [0]);
         let mut thin = caster(30, 0);
         thin.girth = 0.0;
         assert!(
-            Plan::new(&[thin], false, &[lamp(0, 1.0)], 1)
+            Plan::new(&[thin], false, (&[lamp(0, 1.0)], 1), 1.0)
                 .list
                 .is_empty()
         );

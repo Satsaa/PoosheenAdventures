@@ -420,14 +420,17 @@ mod tests {
     /// A line that meets a shape meets what is made of it, and the other way round, but for those that graze it.
     #[test]
     fn parts_are_where_the_shapes_are() {
+        // As many as differ, since they repeat after a prime of them.
+        const PRIME: i32 = 3001;
+        const RAYS: i32 = 3000;
         for shape in shapes() {
             for scale in [[1.0; 3], [1.3, 0.8, 1.1]] {
                 let p = placed(shape, scale);
                 let mut parts = Vec::new();
                 simple(&p, 0.0, CAMERA, &mut parts);
-                let (mut met, mut wrong) = (0, 0);
-                for i in 0..600 {
-                    let v = |k: i32| ((i * k) % 211) as f32 / 211.0 - 0.5;
+                let (mut met, mut wrong) = (0, 0i32);
+                for i in 0..RAYS {
+                    let v = |k: i32| ((i * k) % PRIME) as f32 / PRIME as f32 - 0.5;
                     let from = add(p.at, [v(37) * 1.6, v(53) * 1.6, v(71) * 1.6 + 0.2]);
                     let way = unit([v(29), v(43) + 0.01, v(61)]);
                     let ray = |t: f32| add(from, mul(way, t));
@@ -442,10 +445,13 @@ mod tests {
                         continue;
                     }
                     met += usize::from(hit);
-                    wrong += usize::from(hit != (nearest < 0.0));
+                    wrong += i32::from(hit != (nearest < 0.0));
                 }
-                assert!(met > 20, "{shape:?} is met by {met}");
-                assert!(wrong <= 3, "{shape:?} {scale:?}: {wrong} of 600 are wrong");
+                assert!(met > 60, "{shape:?} is met by {met}");
+                assert!(
+                    wrong <= RAYS / 200,
+                    "{shape:?} {scale:?}: {wrong} of {RAYS} are wrong"
+                );
             }
         }
     }
