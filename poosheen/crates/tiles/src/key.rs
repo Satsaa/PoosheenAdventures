@@ -109,9 +109,45 @@ pub struct Wall {
     pub north: Option<North>,
     pub top: Rim,
     pub foot: Rim,
+    /// Set where a wall of another sort of rock or earth goes on beside it.
+    pub mix: Option<Mix>,
     /// Two bits for each of the eight edges of the tile's triangles, see [`Mitre`].
     pub mitre: u16,
     pub mask: Mask,
+}
+
+/// Where two sorts of rock meet along a wall. All pieces about the place know the same nine tiles, so they agree on which
+/// is where, and stones of one lie in the other without a line between them.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Mix {
+    pub other: u16,
+    /// The tile and those around it, a bit each, row by row from the north-west: those with a wall of either sort, and
+    /// those where it is of the other one.
+    pub walls: u16,
+    pub others: u16,
+}
+
+impl Mix {
+    /// How far a place belongs to the piece's own sort: 1 amid it, -1 amid the other. In tiles from the north-west corner
+    /// of the piece's tile.
+    pub fn own(self, at: [f32; 2]) -> f32 {
+        let [x, y] = at.map(|v| (v + 0.5).clamp(0.0, 2.0));
+        let (mut sum, mut all) = (0.0, 0.0);
+        for k in 0..9_u16 {
+            if self.walls >> k & 1 == 0 {
+                continue;
+            }
+            let near = |v: f32, i: u16| (1.0 - (v - f32::from(i)).abs()).max(0.0);
+            let share = near(x, k % 3) * near(y, k / 3);
+            all += share;
+            sum += if self.others >> k & 1 == 1 {
+                -share
+            } else {
+                share
+            };
+        }
+        if all > 1e-4 { sum / all } else { 1.0 }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -212,10 +248,11 @@ pub enum Style {
     /// One liquid over another.
     Shoal(u16),
     /// The foot of a wall of rock, whose stones stand out onto the ground. `deep` quarters of a tile lie between its foot
-    /// and top.
+    /// and top. The ground before it is `on`.
     Foot {
         rock: u16,
         deep: u8,
+        on: u16,
     },
     /// Ground hanging over the top of a wall or into the void. Over `rock` it is a body of its own, see `bake::eave`;
     /// [`PLAIN`] elsewhere.
@@ -338,7 +375,8 @@ pub struct Instance {
 
 // A key is all it takes to bake a piece elsewhere, or to find it again later.
 wire! {
-    Wall { material, face, row, depth, units, phase, drift, lies, north, top, foot, mitre, mask }
+    Wall { material, face, row, depth, units, phase, drift, lies, north, top, foot, mix, mitre, mask }
+    Mix { other, walls, others }
     North { tiles }
     Shift { west, own, east }
     Skirt { material, face, row, phase, drift, pit, mask }
@@ -377,7 +415,7 @@ wire_choices! {
         2 Shore { land, liquid },
         3 Wash(m),
         4 Shoal(m),
-        5 Foot { rock, deep },
+        5 Foot { rock, deep, on },
         6 Crest { over, rock, deep },
         7 Climb { over, rock },
         9 Border(m),

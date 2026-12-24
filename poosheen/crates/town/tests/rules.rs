@@ -198,6 +198,19 @@ impl Seen<'_> {
     }
 }
 
+/// Every tile on the middle of a way.
+fn along(line: &[Point]) -> Vec<Point> {
+    let mut out = Vec::new();
+    for p in line.windows(2) {
+        let mut at = p[0];
+        while at != p[1] {
+            out.push(at);
+            at = at.step(pen::toward(p[0], p[1]));
+        }
+    }
+    out
+}
+
 /// What streets and roads cover, and where one goes over no ground without a bridge or stairs.
 fn ways(
     towns: &Towns,
@@ -646,6 +659,46 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
             }
         }
     }
+    // Where roads meet, the lesser one does not lie across the better made one.
+    let top: BTreeMap<_, _> = towns
+        .paint
+        .iter()
+        .filter(|p| p.1 == 15)
+        .map(|p| ((p.0.x, p.0.y), p.2))
+        .collect();
+    let paved: Vec<Point> = towns
+        .towns
+        .iter()
+        .flat_map(|t| &t.streets)
+        .flat_map(|w| along(&w.line))
+        .collect();
+    for w in &towns.roads {
+        let made = &content.roads[w.made];
+        let in_town = |p: Point| {
+            let near = |q: &Point| (p.x - q.x).abs().max((p.y - q.y).abs()) <= 4;
+            paved.iter().any(near)
+        };
+        let lesser = |p: &Point| {
+            top.get(&(p.x, p.y)).is_some_and(|m| {
+                let mut of = content.roads.iter().map(|r| r.2).filter(|r| r.travel > 0.0);
+                *m != made.ground.index
+                    && of.any(|r| r.ground.index == *m)
+                    && !towns.roads.iter().any(|o| {
+                        let o = &content.roads[o.made];
+                        o.ground.index == *m && o.travel >= made.travel
+                    })
+            })
+        };
+        if let Some(p) = along(&w.line)
+            .into_iter()
+            .find(|p| lesser(p) && !in_town(*p))
+        {
+            s.say(format!(
+                "a lesser road lies across a {} at {p:?}",
+                made.name
+            ));
+        }
+    }
     placing(&mut s, land, towns);
     let first = towns.towns.first().map(|t| t.site.at);
     for (i, g) in goals.iter().enumerate() {
@@ -710,6 +763,57 @@ fn grown_country_keeps_the_rules() {
         towns_in_all as u64 > seeds(),
         "hardly anybody lives anywhere"
     );
+    report(&faults);
+}
+
+/// A world that lets roads cross only here and there gets no road that crosses elsewhere, nor one that leads up to a
+/// cliff and goes on behind it.
+#[test]
+fn roads_cross_only_where_they_may() {
+    let content = content();
+    let mut faults = Vec::new();
+    let mut crossed = 0;
+    for seed in 0..seeds().min(12) {
+        let land = country(seed, &content);
+        let goals = goals(seed, &land);
+        let ways = Settings::default();
+        let may = |_: Over, a: Point, b: Point| (a.x + b.x + a.y + b.y).rem_euclid(3) != 0;
+        let bounds = town::Bounds {
+            country: &vec![0; land.area.tiles.len()],
+            may: &may,
+        };
+        let sites = town::sites(seed, &land, &content, &ways);
+        let towns = town::plan_in(
+            seed,
+            &land,
+            &content,
+            &ways,
+            &goals,
+            sites,
+            Some(bounds),
+            town::Held::default(),
+        );
+        let new: Vec<_> = towns.crossings.iter().filter(|c| !c.known).collect();
+        crossed += new.len();
+        for (i, c) in new.iter().enumerate() {
+            if !may(c.over, c.from, c.to) {
+                faults.push(format!("seed {seed}: crosses at {:?} all the same", c.from));
+            }
+            // Side by side, and not one after the other up two walls.
+            let near = |a: Point, b: Point| (a.x - b.x).abs().max((a.y - b.y).abs()) <= 4;
+            let twice = |o: &&&town::Crossing| {
+                o.over == c.over && o.levels == c.levels && near(o.from, c.from) && near(o.to, c.to)
+            };
+            if let Some(o) = new[..i].iter().find(twice).filter(|_| c.over == Over::Wall) {
+                faults.push(format!(
+                    "seed {seed}: stairs at {:?} beside {:?}",
+                    c.from, o.from
+                ));
+            }
+        }
+        faults.extend(check(seed, &land, &towns, &[], &content));
+    }
+    assert!(crossed > 20, "only {crossed} crossings");
     report(&faults);
 }
 

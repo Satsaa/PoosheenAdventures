@@ -273,15 +273,52 @@ impl Stock {
         let shaggy = ((shaggy - 0.25) * 2.0).clamp(0.0, 1.0);
         let skin = brow.thick * (0.55 + 0.8 * shaggy)
             + brow.blades * blade * blade * (0.3 + 0.7 * eave.calm) * (0.3 + shaggy);
+        // Over a wall that looks aside or away one sees no more of the crest than where it ends, so that is what must not
+        // be straight: the ground reaches out over the rock, here more and there less.
+        let away = edge.way[0] < 0.3;
+        let reach = |at: [f32; 2]| {
+            let n = 0.6 * noise(at[0], at[1], 0.5, period, own ^ 0x5d)
+                + 0.4 * noise(at[0], at[1], 0.15, period, own ^ 0x5e);
+            p * eave.calm * (0.5 * (n - 0.28)).clamp(0.0, 0.3)
+        };
+        let below = |k: i32| [at[0], at[1] + k as f32 / p];
+        // Blades that stand up behind the edge of a wall that looks away: in tufts with bare edge between them, high in
+        // their middle, or they were the teeth of a comb.
+        let tuft = || {
+            let tuft = noise(at[0], at[1], 0.36, period, own ^ 0x5f);
+            let tuft = ((tuft - 0.42) * 3.0).clamp(0.0, 1.0);
+            let tall = brow.blades * p * tuft * (0.5 + 1.2 * blade * blade) * (0.4 + shaggy);
+            if edge.way[0] < -0.3 {
+                tall.round() as i32
+            } else {
+                0
+            }
+        };
+        if away && s <= reach(at) {
+            let on = |dx: f32, dy: f32| {
+                let s = s + dy * edge.way[0] - dx * edge.way[1];
+                s <= reach([at[0] + dx / p, at[1] + dy / p]) || near(dx as i32, dy as i32).is_some()
+            };
+            // Not under blades, which have no line at their roots.
+            if s > 1.0
+                && tuft() == 0
+                && !(on(-1.0, 0.0) && on(1.0, 0.0) && on(0.0, -1.0) && on(0.0, 1.0))
+            {
+                return Some(line(ground.ramp.index, &super::FLAT));
+            }
+            let turf = self.ground_ink(over, spot);
+            return Some(texel(&turf, &super::FLAT, 0.0, ground));
+        }
         let Some(c) = near(0, 0) else {
-            // Blades that stand up behind the edge of a wall that looks away.
             if brow.blades > 0.0 && edge.way[0] < -0.3 {
-                let tall = brow.blades * p * (0.5 * shaggy + 1.3 * blade * blade * shaggy);
-                let tall = tall.round() as i32;
-                let stands =
-                    (1..=tall).any(|k| near(0, k).is_some() || s + edge.way[0] * k as f32 <= 0.0);
-                if stands {
-                    let step = MIDDLE + if strand(1, 6) > 0.5 { 1.0 } else { -1.0 };
+                let tall = tuft();
+                let foot = (1..=tall).find(|k| {
+                    near(0, *k).is_some() || s + edge.way[0] * *k as f32 <= reach(below(*k))
+                });
+                if let Some(up) = foot {
+                    // Lighter toward their tips.
+                    let step = MIDDLE + if strand(1, 6) > 0.6 { 1.0 } else { 0.0 }
+                        - if up * 3 < tall { 1.0 } else { 0.0 };
                     return Some(texel(
                         &ink(ground.ramp.index, step),
                         &super::FLAT,
