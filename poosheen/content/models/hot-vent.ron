@@ -35,6 +35,7 @@
         ]),
     },
     square: true,
+    sunk: true,
     states: {
         "set": (enters: Some("cool"), stays: Some("cold")),
     },

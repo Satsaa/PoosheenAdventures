@@ -14,10 +14,9 @@
         (name: "dust", at: (0, 0.05, 0.06), swell: (-1, -1, -1)),
     ],
     parts: [
-        (skin: 2, shape: Box((0.13, 0.13, 0.03), 0), at: (0, 0, 0.01)),
-        (skin: 3, shape: Box((0.065, 0.065, 0.012), 0), at: (0, 0, 0.035)),
-        (skin: 2, shape: Box((0.25, 0.13, 0.03), 0), at: (0.25, 0, 0.01), link: true),
-        (skin: 3, shape: Box((0.25, 0.065, 0.012), 0), at: (0.25, 0, 0.035), link: true),
+        // Only the slot they come out of: the floor is whatever is there.
+        (skin: 3, shape: Box((0.075, 0.075, 0.006), 0), at: (0, 0, 0.006)),
+        (skin: 3, shape: Box((0.25, 0.075, 0.006), 0), at: (0.25, 0, 0.006), link: true),
         (bone: "gate", skin: 0, shape: Limb(to: (0, 0, 0.86), from_r: 0.04, to_r: 0.04), at: (0, 0, 0.04)),
         (bone: "gate", skin: 0, shape: Cone(base: 0.062, tip: 0, height: 0.15), at: (0, 0, 0.88)),
         (bone: "link", skin: 0, shape: Limb(to: (0, 0, 0.86), from_r: 0.04, to_r: 0.04), at: (0.278, 0, 0.04), link: true),

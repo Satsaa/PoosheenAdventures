@@ -81,6 +81,8 @@ pub struct Draft {
     #[serde(default)]
     runs: bool,
     #[serde(default)]
+    sunk: bool,
+    #[serde(default)]
     snow: Option<f32>,
 }
 
@@ -427,6 +429,7 @@ impl Draft {
             runes: self.runes.iter().map(|r| r.of_member(who)).collect(),
             square: self.square,
             runs: self.runs,
+            sunk: self.sunk,
             snow: self.snow,
             kin: Arc::default(),
             faults: Vec::new(),

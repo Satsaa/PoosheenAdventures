@@ -12,7 +12,8 @@
     parts: [
         (bone: "peg", skin: 0, shape: Drum(r: 0.36, half: 0.32, round: 0.08), at: (0, 0, 0.32)),
         (bone: "peg", skin: 1, shape: Ring(r: 0.35, tube: 0.035), at: (0, 0, 0.5)),
-        (skin: 1, shape: Box((0.46, 0.44, 0.04), 0.02), at: (0, 0, 0.04)),
+        // The hole in the floor it is driven into.
+        (skin: 2, shape: Drum(r: 0.41, half: 0.006, round: 0), at: (0, 0, 0.006)),
     ],
     marks: [
         (bone: "peg", skin: 2, shape: Egg((0.035, 0.06, 0.05)), at: (0.11, 0.34, 0.36), mirror: true, keep: true),

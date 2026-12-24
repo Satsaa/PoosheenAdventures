@@ -1,0 +1,3 @@
+// Wind out of a wall with ice in it: thin lines that come low over the sill, and a few flakes.
+(name: "Frost draught", from: Mark("frost-draught"), many: 130, life: 0.8, starts: (0, 0.4), spread: 0.5, moves: (0.1, 0.9, 0.5), varies: 0.4, strays: (0.12, 0.8), shape: Streak(4),
+ tones: [6, 6, 5, 4], glows: 0.8)

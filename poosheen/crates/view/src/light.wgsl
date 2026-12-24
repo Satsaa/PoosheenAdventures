@@ -279,13 +279,18 @@ const WET = 15;
 const OUTSIDE = 16;
 const SPAN = 17;
 const MIRE = 18;
+const BUILT = 19;
+
+// The surface of a pixel. Things have a number of their own there, for snow, and so has what is built.
+fn sort_of(k: i32) -> i32 {
+    return select(k & 31, 0, (k & 32) != 0 || (k & 31) == BUILT);
+}
+
 fn surface(p: vec2<i32>) -> i32 {
     if !inside(p) {
         return 0;
     }
-    // Things have a number of their own there, for snow.
-    let k = kind(p);
-    return select(k & 31, 0, (k & 32) != 0);
+    return sort_of(kind(p));
 }
 
 fn is_water(s: i32) -> bool {
@@ -452,7 +457,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
         glow = c.w;
     }
 
-    let what = select(k & 31, 0, thing);
+    let what = sort_of(k);
     var bent = 0.0;
     let straight = n;
     if what >= 1 && what <= 8 && !without(NO_FINE) {

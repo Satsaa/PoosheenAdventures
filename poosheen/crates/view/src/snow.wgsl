@@ -63,7 +63,7 @@ fn needs(world: vec2<i32>) -> f32 {
 // What snow does on a pixel: the ground (0), a face of rock (1), a roof or the like (2), a thing (3), water (4),
 // or nothing (5).
 fn lie_of(k: i32, up: f32) -> i32 {
-    let s = k & 31;
+    let s = sort_of(k);
     if k == 0 {
         return 5;
     }
@@ -82,6 +82,33 @@ fn lie_of(k: i32, up: f32) -> i32 {
     }
     // Tiles on a gentle roof look up nearly as much as a level one does.
     return select(2, 0, (s >= DRY && s != SPAN) || up > select(0.93, 0.985, s == 0));
+}
+
+// Whether something was built here, a roof or a deck: it lies over the ground and has snow of its own.
+fn is_built(k: i32) -> bool {
+    return (k & 32) == 0 && ((k & 31) == BUILT || (k & 31) == SPAN);
+}
+
+// Where the snow of a pixel has its pattern from. What was built takes it from the spot of the map it is over, and from
+// another part of it: else a patch would run on from the ground to the roof that hides the rest of it.
+fn pattern(p: vec2<i32>, k: i32) -> vec2<i32> {
+    let world = p + l.corner;
+    return select(world, world + vec2<i32>(1709, 2903 + height(p)), is_built(k));
+}
+
+// How the picture jumps from a pixel to the one at `way` from it: 1 down to what lies behind or below, -1 up to
+// something built that hides what is here, 0 where it goes on.
+fn jump(p: vec2<i32>, z: i32, k: i32, way: vec2<i32>) -> i32 {
+    let q = p + way;
+    if !inside(q) || kind(q) == 0 || (kind(q) & 32) != 0 {
+        return 0;
+    }
+    let down = z - height(q);
+    let least = i32(6.0 * grain());
+    if is_built(k) && down >= least {
+        return 1;
+    }
+    return select(0, -1, is_built(kind(q)) && down <= -least);
 }
 
 fn normal_at(p: vec2<i32>) -> vec3<f32> {
@@ -136,13 +163,13 @@ fn cover_of(p: vec2<i32>, much: vec2<f32>) -> f32 {
     if lie == 5 || textureLoad(rest, p, 0).w > 0.02 {
         return 0.0;
     }
-    let world = p + l.corner;
+    let world = pattern(p, k);
     if lie == 4 {
         return much.x * 1.2 - 0.15 - needs(world) * 0.75;
     }
     if lie == 0 {
         // A bridge is as flat as snowy ground, but what the map has there is the water below it.
-        let here = select(much.x, max(much.x, much.y * 0.8), (k & 31) == 0 || (k & 31) == SPAN);
+        let here = select(much.x, max(much.x, much.y * 0.8), sort_of(k) == 0 || sort_of(k) == SPAN);
         var c = here * 1.15 - needs(world);
         // Tufts and stones look out of thin snow, and wear caps in deep.
         let tier = max(i32(l.soil.w), 1);
@@ -160,7 +187,8 @@ fn cover_of(p: vec2<i32>, much: vec2<f32>) -> f32 {
     }
     var stays = much.y;
     if lie == 1 {
-        stays = min(much.x, 1.0) * 0.7;
+        // However deep it is: a face white all over could not be told from the ground.
+        stays = min(much.x, 1.0) * 0.05;
     } else if (k & 31) > OUTSIDE {
         stays *= f32(31 - (k & 31)) / 15.0;
     }
@@ -247,7 +275,8 @@ fn fallen(p: vec2<i32>, k: i32, z: i32, n: vec3<f32>) -> Fallen {
     if lie == 1 || lie == 3 {
         // Soft over whatever is under it, and thick at its lower edge.
         let soft = normalize(mix(n, vec3<f32>(0.0, 0.0, 1.0), 0.4));
-        return Fallen(c, soft, select(0.0, -2.0, south <= 0.0), false, 0.0);
+        let own = select(0.0, -1.0, lie == 1);
+        return Fallen(c, soft, select(own, -2.0, south <= 0.0), false, 0.0);
     }
     if lie == 4 {
         return Fallen(c, vec3<f32>(0.0, 0.0, 1.0), select(0.0, 1.0, south <= 0.0), true, 0.0);
@@ -263,6 +292,25 @@ fn fallen(p: vec2<i32>, k: i32, z: i32, n: vec3<f32>) -> Fallen {
         way = normalize(way * 0.3 + roof);
         // Sides that look away from the viewer are a step darker, or a white house were one flat sheet.
         tone = select(0.0, -1.0, roof.y < 0.25);
+    }
+    // A roof stands out from the snow behind it by a light rim, a dark lip and the shade beside it.
+    let below = jump(p, z, k, vec2<i32>(0, 1));
+    let above = jump(p, z, k, vec2<i32>(0, -1));
+    let west = jump(p, z, k, vec2<i32>(-1, 0));
+    let aside = jump(p, z, k, vec2<i32>(1, 0));
+    if min(min(below, above), min(west, aside)) < 0 {
+        return Fallen(c, way, -3.0, false, 0.0);
+    }
+    if below > 0 {
+        return Fallen(c, way, -2.0, false, 0.0);
+    }
+    if above > 0 {
+        return Fallen(c, way, 1.0, false, 0.0);
+    }
+    if max(west, aside) > 0 {
+        tone -= 1.0;
+    } else if jump(p, z, k, vec2<i32>(0, 2)) < 0 {
+        tone -= 1.0;
     }
     if south <= 0.0 || (lie == 0 && brink(p, z)) {
         // Where a cliff begins has to be seen however deep it lies.

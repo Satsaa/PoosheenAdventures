@@ -83,7 +83,7 @@ fn above_line(k: i32, up: i32) -> f32 {
 }
 
 fn stands(k: i32) -> bool {
-    return k != 0 && ((k & 32) != 0 || (k & 31) == 0 || (k & 31) == SPAN);
+    return k != 0 && (sort_of(k) == 0 || sort_of(k) == SPAN);
 }
 
 // Tiles of height that show in water.
@@ -123,8 +123,7 @@ fn image(p: vec2<i32>, z: i32, sway: i32, least: i32) -> Image {
             continue;
         }
         let k = kind(q);
-        // Things have a number of their own there, for snow.
-        let s = select(k & 31, 0, (k & 32) != 0);
+        let s = sort_of(k);
         if k == 0 || is_water(s) || s == EDGE || s == MELT {
             continue;
         }

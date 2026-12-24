@@ -1,6 +1,7 @@
 // A round shaft full to the brim with dark water, laid stones around it. Now and then air comes up.
 (
     front: 0.2,
+    sunk: true,
     skins: [
         (ramp: "stone", grain: Some(Rock(0.2))),
         (ramp: "deep_water", shine: 0.9, polish: 0.7),

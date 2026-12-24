@@ -55,6 +55,9 @@ pub struct Model {
     /// Goes straight from side to side of its tile, east to west unless its neighbours are north and south:
     /// bars, that leave no way around them. Turns and crossings link to their neighbours only.
     pub runs: bool,
+    /// Let into the floor: a grille, a vent, a well. In a doorway it is part of the floor there, and not made as high as
+    /// what fills one.
+    pub sunk: bool,
     /// How well fallen snow stays on it, 0 to 1. Unsaid it is all for things and little for whoever is warm.
     pub snow: Option<f32>,
     /// The others its file makes: see [`crate::kin`].
@@ -147,6 +150,7 @@ impl Default for Model {
             runes: Vec::new(),
             square: false,
             runs: false,
+            sunk: false,
             snow: None,
             kin: Arc::default(),
             faults: Vec::new(),

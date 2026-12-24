@@ -66,6 +66,8 @@ pub struct Opening {
 pub enum Seen {
     /// The wall looks at the viewer, and it stands at its foot.
     Upright,
+    /// The same for what bars the way: it stands between the posts, and nothing of it is before them.
+    Between,
     /// Made to lie on a wall that looks elsewhere, its foot at the edge of the tile.
     Lying,
     /// Made to stand, and laid down on such a wall, so that it fills the doorway there.
@@ -77,6 +79,7 @@ core_::wire_choices! {
         0 Upright,
         1 Lying,
         2 LaidDown,
+        3 Between,
     }
 }
 
@@ -91,15 +94,40 @@ impl Model {
     /// This model as it is built for an opening, with the same parts and clips. `reach` is how far it goes on its
     /// picture: left, up, right and down of where it stands. It is made anew in other measures before anything is
     /// drawn, so its lines and its grain stay what they are.
-    pub fn set_in(&self, [left, top, right, _]: [f32; 4], o: &Opening) -> Self {
+    pub fn set_in(&self, [left, top, right, bottom]: [f32; 4], o: &Opening) -> Self {
         let size = self.size.max(0.01);
         let wide = right.max(-left) * 2.0;
         // A bit before the stones, so that it is not lost among them.
         const PROUD: f32 = 0.06;
+        // What is in the floor is flush with it, and lies between the posts, from the sill inward.
+        const FLUSH: f32 = 0.3;
+        const SILL: f32 = 0.55;
+        if self.sunk {
+            let x = (o.wide / wide.max(0.01)).min(1.0);
+            return match o.view {
+                Seen::Upright | Seen::Between => {
+                    let at = [0.0, -0.5 * SILL / size, 0.0];
+                    self.built([x, x * SILL, FLUSH], at, [0.0; 3])
+                }
+                Seen::Lying | Seen::LaidDown => {
+                    let mut model = self.built([x, x, FLUSH], [0.0; 3], [0.0; 3]);
+                    model.front = 0.0;
+                    model
+                }
+            };
+        }
         match o.view {
             Seen::Upright => {
                 let (x, z) = shares(wide, -top, o);
                 self.built([x, x, z], [0.0; 3], [0.0; 3])
+            }
+            Seen::Between => {
+                // Of what is deep the front half would be on the floor before the door: it is made less deep, and moved
+                // in by the rest.
+                let (x, z) = shares(wide, -top, o);
+                let flat = x * 0.5;
+                let at = [0.0, -bottom.max(0.0) * flat / size, 0.0];
+                self.built([x, flat, z], at, [0.0; 3])
             }
             Seen::Lying => {
                 let (x, y) = shares(wide, 0.5 - top, o);
@@ -308,5 +336,50 @@ mod tests {
         };
         assert!((2.0 * half[1] - REACH).abs() < 1e-4, "{half:?}");
         assert!((set.parts[0].at[2] - REACH / 2.0).abs() < 1e-4);
+    }
+
+    /// A block a tile deep and a tile high, in a doorway.
+    fn in_a_doorway(sunk: bool) -> ([f32; 3], [f32; 3]) {
+        let part = Part {
+            bone: "root".into(),
+            skin: 0,
+            shape: Shape::Box([0.5, 0.5, 0.5], 0.0),
+            at: [0.0, 0.0, 0.5],
+            turn: [0.0; 3],
+            mirror: false,
+            join: crate::model::Join::Hard,
+            toward: None,
+            link: false,
+        };
+        let model = Model {
+            parts: vec![part],
+            sunk,
+            ..Model::default()
+        };
+        let o = Opening {
+            wall: 1.0,
+            reach: 1.0,
+            wide: 1.0,
+            view: Seen::Between,
+        };
+        let set = model.set_in([-0.5, -1.0, 0.5, 0.5], &o);
+        let Shape::Box(half, _) = set.parts[0].shape else {
+            panic!("still a box");
+        };
+        (half, set.bones[0].at)
+    }
+
+    #[test]
+    fn what_bars_a_way_is_not_before_it() {
+        let (half, at) = in_a_doorway(false);
+        assert!(at[1] + half[1] < 1e-4, "{half:?} at {at:?}");
+        assert!(half[2] > 0.4, "it still fills the way");
+    }
+
+    #[test]
+    fn what_is_let_into_the_floor_stays_low() {
+        let (half, at) = in_a_doorway(true);
+        assert!(at[1] + half[1] < 1e-4, "{half:?} at {at:?}");
+        assert!(half[2] < 0.2, "{half:?}");
     }
 }
