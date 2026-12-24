@@ -1,7 +1,7 @@
 //! Where a way can go: level ground tile by tile, and what it takes to get over a wall or a stream.
 
 use crate::pen::{self, Bit, ROWS, reach};
-use core_::{Area, Dir8, Form, Placed, Point};
+use core_::{Area, Building, Dir8, Form, Placed, Point};
 
 /// A way over something one cannot walk: a bridge, or stairs up a wall.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, PartialOrd, Ord)]
@@ -157,6 +157,16 @@ pub struct Ground<'a> {
     asked: Vec<Vec<Bit>>,
     /// By tile of the area, which country it belongs to. New bridges and stairs only join ground of one.
     country: Option<&'a [u32]>,
+    pub held: Held<'a>,
+}
+
+/// What a world says about its ground, for settlements to heed.
+#[derive(Clone, Copy, Default)]
+pub struct Held<'a> {
+    /// By tile of the area, what has to stay free for something else: only ways are laid there. Empty if nothing has.
+    pub kept: &'a [bool],
+    /// Whether a house may stand where it does.
+    pub may: Option<&'a (dyn Fn(&Building) -> bool + Sync)>,
 }
 
 /// Ground that belongs to no country, where nothing is built.
@@ -175,6 +185,7 @@ impl<'a> Ground<'a> {
             known_at: Vec::new(),
             asked: Vec::new(),
             country: None,
+            held: Held::default(),
         };
         for y in 0..h {
             for x in 0..w {
@@ -568,6 +579,7 @@ impl<'a> Ground<'a> {
             known_at: Vec::new(),
             asked: self.asked.clone(),
             country: self.country,
+            held: self.held,
         };
         for i in 0..out.free.len() {
             if let Some(j) = self.index(out.point(i)) {

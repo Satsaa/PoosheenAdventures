@@ -7,12 +7,15 @@ use crate::roads::{self, Net};
 use crate::route::Line;
 use crate::sites::factor;
 use crate::streets::Part;
-use crate::work::{ALIEN, BUILT, DOOR, GOAL, PATH, PLOT, ROAD, SQUARE, STREET, THING, VEIL, Work};
+use crate::work::{
+    ALIEN, BUILT, DOOR, GOAL, KEPT, PATH, PLOT, ROAD, SQUARE, STREET, THING, VEIL, Work,
+};
 use crate::{Crossing, Goal, Site, Town, Towns, Way, dress, folk, par, put};
 use content::settle::{Character, Road, Spot};
 use content::{Content, Ref, Tag};
-use core_::{Form, Point, Rng};
+use core_::{Dir8, Form, Point, Rng};
 use land::Land;
+use std::collections::BTreeMap;
 
 /// Longest bridge of a road, in tiles, when it is fitted to its width.
 const LONGEST: i32 = 9;
@@ -116,6 +119,8 @@ pub fn all(
             }));
         out.towns.push(t.town);
     }
+    let sills = sills(&out.towns, &out.paint);
+    out.paint.extend(sills);
     beside(
         &rng.fork("beside"),
         land,
@@ -229,6 +234,7 @@ fn grow(
         houses: Vec::new(),
         lots: Vec::new(),
         docks: Vec::new(),
+        landings: Vec::new(),
         things: Vec::new(),
         paths: Vec::new(),
         soil: Vec::new(),
@@ -236,6 +242,8 @@ fn grow(
         sums: crate::work::Sums::default(),
         core,
         water: Vec::new(),
+        waters: Vec::new(),
+        most: vec![f32::MAX; n],
         family,
         own: character.map_or(&[], |c| &content.characters[c].dress),
     };
@@ -260,6 +268,9 @@ fn grow(
         } else if g.index(p).is_some_and(|k| taken[k]) {
             w.marks[i] |= STREET | ROAD;
         }
+        if g.area.has(p) && g.held.kept.get(g.area.index(p)) == Some(&true) {
+            w.marks[i] |= KEPT;
+        }
     }
     for goal in goals {
         let (x, y) = w.local(goal.at);
@@ -279,6 +290,7 @@ fn grow(
         }
     }
     w.water = water(&w.g);
+    w.waters = waters(&w.g, content);
     let through = lines
         .iter()
         .flat_map(|(line, wide)| parts(line, wide, &w.g))
@@ -286,9 +298,12 @@ fn grow(
     w.lay_out(through);
     w.build_docks();
     w.build();
+    w.heed();
+    w.sum();
     w.yards();
     w.prune();
     w.fortify();
+    w.heed();
     w.sum();
     w.walk();
     w.fields();
@@ -341,6 +356,56 @@ fn grow(
         paint,
         crossings,
     }
+}
+
+/// Under each door the ground that lies before it, so that a path's frayed edge does not end short of the wall.
+fn sills(towns: &[Town], paint: &[(Point, u8, u16)]) -> Vec<(Point, u8, u16)> {
+    let all = towns.iter().flat_map(|t| &t.houses).flat_map(|h| &h.fronts);
+    let mut top: BTreeMap<Point, Option<u16>> = all.map(|f| (*f, None)).collect();
+    for (p, _, m) in paint.iter().filter(|p| p.1 == 15) {
+        if let Some(of) = top.get_mut(p) {
+            *of = Some(*m);
+        }
+    }
+    top.into_iter()
+        .filter_map(|(f, m)| Some((Point::new(f.x, f.y - 1), 15, m?)))
+        .collect()
+}
+
+/// The waters of a window, as [`Work::waters`] tells them. What burns or drifts in the sky is none.
+fn waters(g: &Ground, content: &Content) -> Vec<(u32, u32)> {
+    let mut wet: Vec<bool> = (0..g.free.len())
+        .map(|i| {
+            g.area.tile(g.point(i)).is_some_and(|t| {
+                t.cells.iter().any(|c| {
+                    let of = &content.materials[Ref::new(c.material)].tags;
+                    matches!(c.form, Form::Liquid { .. })
+                        && of.iter().any(|t| t.0 == "water" || t.0 == "wet")
+                })
+            })
+        })
+        .collect();
+    let mut out = vec![(0, 0); wet.len()];
+    for begin in 0..wet.len() {
+        if !std::mem::take(&mut wet[begin]) {
+            continue;
+        }
+        let mut all = vec![begin];
+        let mut n = 0;
+        while n < all.len() {
+            let p = g.point(all[n]);
+            for d in Dir8::CARDINAL {
+                if let Some(j) = g.index(p.step(d)).filter(|j| wet[*j]) {
+                    wet[j] = false;
+                    all.push(j);
+                }
+            }
+            n += 1;
+        }
+        let much = (all.len() as u32, begin as u32);
+        all.into_iter().for_each(|i| out[i] = much);
+    }
+    out
 }
 
 /// Nearness to water, 0 to 1, for each tile of a window.

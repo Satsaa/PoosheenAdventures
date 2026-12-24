@@ -131,6 +131,18 @@ impl Course {
         (long < 1.6 * px).then(|| long.round() as i32)
     }
 
+    /// Steps by which a row of pieces lies aside. Crooked ones do by a little more or less than half a piece. No gap may
+    /// lie over that of the course below, or the roof under them would show.
+    fn shift(&self, c: &Cover, row: i32, seed: u32) -> i32 {
+        let astray = if c.uneven > 0.3 {
+            let most = (self.wide / 2 - 1) / 2;
+            (unit(hash(row, 3, seed), 0) * (2 * most + 1) as f32) as i32 - most
+        } else {
+            0
+        };
+        row.rem_euclid(2) * (self.wide / 2) + astray
+    }
+
     /// Steps inward from a side that lie a number of pixels in, and the other way round.
     fn steps(&self, d: f32) -> f32 {
         d / self.slant
@@ -218,8 +230,10 @@ impl Bed<'_> {
                 form: CoverForm::Straw,
                 side,
                 ..
-            } => (if side == 4 { 3 } else { 1 }, 1),
+            } => (if side == 4 { 3 } else { 1 }, i8::from(side == 4)),
             Name::Laid { side: 4, .. } => (3, if small { 1 } else { 2 }),
+            // Their ends make the courses. Lines up the slope as well would be a net of crooked meshes from there.
+            Name::Laid { side: 2 | 6, .. } => (2, 0),
             Name::Laid { .. } => (2, 1),
             Name::Cap { .. } => (2, 1),
         };
@@ -307,16 +321,7 @@ impl Bed<'_> {
             };
             let bent = ((steep(at.max(0), n) / QUARTER).round()).clamp(0.0, 40.0) as u8;
             let d = at as f32 * course.slant;
-            // By halves, and crooked ones by a little more or less. No gap may lie over that of the course below, or the
-            // roof under them would show.
-            let astray = if c.uneven > 0.3 {
-                let most = (course.wide / 2 - 1) / 2;
-                (unit(hash(row, 3, seed), 0) * (2 * most + 1) as f32) as i32 - most
-            } else {
-                0
-            };
-            let shift = row.rem_euclid(2) * (course.wide / 2) + astray;
-            let base = course.point(s.wall, at, shift);
+            let base = course.point(s.wall, at, course.shift(&c, row, seed));
             // Those that can reach the picture, by the way along which they lie most plainly.
             let [ax, ay] = course.along.map(|v| v * course.wide);
             let z = (s.line)(d);
@@ -473,6 +478,44 @@ pub fn cap_half(c: &Cover, px: f32) -> f32 {
 }
 
 impl House<'_> {
+    /// Pixels by which a roof ends before its eaves at a point: round tiles only reach them in their middle, shakes are
+    /// split to different lengths, and straw and turf fray. So no roof is cut off along a line, on whichever side.
+    pub fn short(&self, k: &Block, x: f32, y: f32) -> f32 {
+        let (side, d) = k.nearest(x, y);
+        let most = (0.1 * self.px).min(0.6 * self.over);
+        if d > most - self.over || !k.slopes(side) {
+            return 0.0;
+        }
+        let c = &self.covers[usize::from(k.tower)];
+        let course = Course::new(c, self.px, side);
+        let seed = self.b.seed ^ side as u32;
+        // Steps along the eaves, as the first course counts them.
+        let (x, y) = (x.floor(), y.floor());
+        let along = match course.along {
+            [_, 0] => x,
+            [0, _] => y,
+            _ => y + course.steps(self.over) * course.inward[1] as f32,
+        };
+        let along = along - course.shift(c, 0, seed) as f32;
+        let wide = course.wide as f32;
+        let piece = (along / wide).round();
+        let off = 2.0 * (along - piece * wide) / wide;
+        let loose = |size: f32| {
+            let n = (along / size).floor() as i32;
+            unit(hash(n, 7, seed ^ 0xeae5), 0)
+        };
+        let out = match c.form {
+            CoverForm::Round | CoverForm::Barrel => 1.0 - (1.0 - off * off).max(0.0).sqrt(),
+            CoverForm::Straw => 0.6 * loose(3.0) + 0.4 * loose(1.0),
+            CoverForm::Turf => 0.7 * loose(4.0) + 0.3 * loose(1.0),
+            CoverForm::Square => {
+                let gap = if off <= 2.0 / wide - 1.0 { 0.4 } else { 0.0 };
+                0.6 * unit(hash(piece as i32, 7, seed ^ 0xeae5), 0) + gap
+            }
+        };
+        (out * most).round()
+    }
+
     /// How much higher a roof is for the caps on its ridges.
     pub fn capped(&self, k: &Block, x: f32, y: f32) -> f32 {
         let half = self.caps[usize::from(k.tower)];

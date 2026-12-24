@@ -1,0 +1,17 @@
+// Others have been here before you.
+(
+    on: ["trunk"],
+    layer: "chest",
+    fit: (weight: 1, only: ["warmblood", "coldblood", "stuffed", "wooden", "shelled"], suits: [("ruin", 2), ("dungeon", 2), ("fierce", 1.4)], never: ["jelly", "ghostly"]),
+    times: 5,
+    round: "roll(-150, 150, 1)",
+    up: "roll(0.1, 0.85, 2)",
+    sketch: (
+        skins: [("shaft", (ramp: "wood")), ("fletch", (any: ["petal-red", "cream", "petal-blue"]))],
+        lets: [("a", "roll(-8, 8, 3) * px"), ("b", "roll(4, 14, 4) * px")],
+        parts: [
+            (skin: "shaft", shape: Limb(to: ("a", "15 * px", "b"), from_r: "1.2 * px", to_r: "1.2 * px"), at: (0, "-3 * px", 0)),
+            (skin: "fletch", shape: Limb(to: ("a * 0.35", "5 * px", "b * 0.35"), from_r: "2.4 * px", to_r: "1.8 * px"), at: ("a * 0.8", "9 * px", "b * 0.8")),
+        ],
+    ),
+)

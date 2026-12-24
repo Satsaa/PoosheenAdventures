@@ -1,0 +1,19 @@
+// Something is always coming up in it.
+(
+    on: ["trunk", "arm", "leg", "tail", "bulk"],
+    layer: "cover",
+    fit: (weight: 5, only: ["wobbly", "jelly"]),
+    lets: [("gap", "max(12 * px, hx * 0.40)")],
+    rows: "max(round(1.6 * hz / gap), 2)",
+    times: "max(round(4 * hx / gap), 3)",
+    round: "(i + 0.5 * (j % 2)) * 360 / n + roll(-16, 16, j)",
+    up: "1.06 - 2 * (j - 0.5) / m + roll(-0.12, 0.12, j + 5)",
+    sketch: (
+        lets: [("r", "gap * roll(0.12, 0.40, j + 3)")],
+        parts: [
+            (skin: "it", shape: Ball("max(r, 2 * px)"), join: Soft(0.012)),
+            (skin: "pale", when: "r - 4 * px", shape: Ball("r * 0.36"), at: ("r * 0.3", "r * 0.75", "r * 0.45")),
+        ],
+        marks: [(skin: "dark", when: "r - 3 * px", shape: Ring(r: "r * 1.05", tube: "1 * px"), turn: (90, 0, 0))],
+    ),
+)

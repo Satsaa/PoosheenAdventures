@@ -1,0 +1,13 @@
+(
+    on: ["foot"],
+    layer: "toes",
+    fit: (weight: 3, only: ["mineral", "wooden"]),
+    times: 5,
+    round: "(i - 3) * 40",
+    up: "roll(-0.5, -0.2, 1)",
+    hangs: true,
+    sketch: (
+        lets: [("r", "max(hx * roll(0.28, 0.42, 2), 4 * px)")],
+        parts: [(skin: "it", shape: Box(("r", "r * 0.8", "r * 0.8"), "1 * px"), turn: ("roll(-10, 10, 3)", "roll(-16, 16, 4)", "roll(-16, 16, 5)"))],
+    ),
+)

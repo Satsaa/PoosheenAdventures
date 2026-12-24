@@ -1,0 +1,17 @@
+(
+    on: ["arm", "leg"],
+    layer: "wrap",
+    fit: (weight: 2.5, needs: ["handed"], never: ["ghostly", "wooden", "mineral"]),
+    rows: 3,
+    times: 9,
+    round: "(i - 0.5) * 360 / n",
+    up: "-0.30 - 0.18 * (j - 1)",
+    sketch: (
+        skins: [("strap", (ramp: "wood-dark", grain: Leather(0.05))), ("cord", (ramp: "rope"))],
+        lets: [("w", "3.8 * hx / n")],
+        parts: [
+            (skin: "strap", shape: Box(("w", "1.8 * px", "max(hz * 0.10, 2.6 * px)"), "0.6 * px"), at: (0, "1.4 * px", 0), join: Soft(0.004)),
+            (skin: "cord", when: "0.5 - abs(j - 2) + 0 * i", shape: Box(("w", "1 * px", "1.4 * px"), 0), at: (0, "3 * px", 0), turn: (0, 14, 0), join: Soft(0.003)),
+        ],
+    ),
+)

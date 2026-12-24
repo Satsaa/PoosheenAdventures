@@ -1,7 +1,8 @@
 //! Docks: where a street comes near water that is deep and wide enough, something long is built out over it.
 
 use crate::ground::Strip;
-use crate::work::{ALIEN, SPAN, THING, WAY, Work};
+use crate::work::{ALIEN, DOCK, SPAN, THING, WAY, Work};
+use content::settle::Spot;
 use content::{Stands, Thing};
 use core_::{Dir8, Form, Placed};
 
@@ -22,7 +23,17 @@ impl Work<'_> {
         }) && !self.has(x, y, THING | WAY | ALIEN)
     }
 
+    /// Least water that a boat is of use on, by what is said of the boats of docks.
+    fn least(&self) -> u32 {
+        let all = self.content.dressings.iter().map(|d| d.2).chain(self.own);
+        let of = all
+            .filter(|d| d.at == Spot::Dock)
+            .map(|d| u32::from(d.room));
+        of.max().unwrap_or(0)
+    }
+
     pub fn build_docks(&mut self) {
+        let least = self.least();
         let mut r = self.rng.fork("docks");
         let docks: Vec<_> = self
             .content
@@ -52,7 +63,8 @@ impl Work<'_> {
                         let row = |k: i32, side: i32| {
                             self.wet(x + dx * k + sx * side, y + dy * k + sy * side, level)
                         };
-                        if !row(1, 0) || !row(2, 0) {
+                        let much = self.tile(x + dx, y + dy).map_or(0, |i| self.waters[i].0);
+                        if much == 0 || much < least || !row(1, 0) || !row(2, 0) {
                             continue;
                         }
                         let mut long = (1..=7)
@@ -118,10 +130,11 @@ impl Work<'_> {
             self.marks[i] |= WAY & crate::work::PATH;
             for (x, y, _) in strip.tiles() {
                 if let Some(i) = self.g.index(core_::Point::new(x, y)) {
-                    self.marks[i] |= THING;
+                    self.marks[i] |= THING | DOCK;
                 }
             }
             let thing = docks[r.below(docks.len())];
+            self.landings.push((p.x, p.y));
             self.docks.push(Placed {
                 thing: thing.index,
                 at,

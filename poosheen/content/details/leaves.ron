@@ -1,0 +1,16 @@
+(
+    on: ["trunk", "arm", "leg", "tail", "head", "bulk"],
+    layer: "cover",
+    fit: (weight: 3, only: ["plantlike"], suits: [("forest", 1.5)], never: ["dry"]),
+    lets: [("gap", "max(12 * px, hx * 0.5)")],
+    rows: "max(round(1.7 * hz / gap), 2)",
+    times: "max(round(5 * hx / gap), 3)",
+    round: "(i + 0.5 * (j % 2)) * 360 / n + roll(-14, 14, j)",
+    up: "-0.85 + 1.7 * (j - 0.5) / m",
+    sketch: (
+        lets: [("s", "gap * roll(0.7, 1.05, j + 3)")],
+        parts: [
+            (skin: "leaf", shape: Egg(("s * 0.40", "1.4 * px", "s * 0.62")), at: (0, "s * 0.32", "-s * 0.30"), turn: ("roll(18, 46, j)", 0, "roll(-24, 24, j + 6)")),
+        ],
+    ),
+)

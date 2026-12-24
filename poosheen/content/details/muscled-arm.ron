@@ -1,0 +1,13 @@
+(
+    on: ["arm"],
+    layer: "joint",
+    fit: (weight: 3, only: ["warmblood"], suits: [("brute", 2)], never: ["gaunt"]),
+    rows: 2,
+    times: 3,
+    round: "30 + 60 * (i - 1)",
+    up: "0.45 - 0.72 * (j - 1)",
+    sketch: (
+        parts: [(skin: "it", shape: Egg(("hx * 0.55", "max(hx * 0.36, 3 * px)", "hz * 0.30")), turn: (0, "8 * (i - 2)", 0), join: Soft(0.003))],
+        marks: [(skin: "dark", shape: Limb(to: (0, 0, "-hz * 0.4"), from_r: "1.1 * px", to_r: "0.6 * px"), at: ("hx * 0.5", 0, "hz * 0.2"))],
+    ),
+)

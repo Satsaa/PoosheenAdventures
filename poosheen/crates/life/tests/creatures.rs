@@ -318,6 +318,45 @@ fn a_boss_shows_its_face_and_its_soft_spot() {
     );
 }
 
+/// What is large is gone over once more, on every plan, and is otherwise who it would have been. What is small stays as
+/// it is drawn.
+#[test]
+fn the_great_have_detail_and_the_small_have_none() {
+    let mut files = Content::embedded_files();
+    files.retain(|f| !f.0.starts_with("details/"));
+    let bare = Content::from_files(&files).expect("details are only ever added");
+    let c = &*CONTENT;
+    let mut plain = Vec::new();
+    for (plan, name, _) in c.plans.iter() {
+        for rank in [Role::Critter, Role::Enemy, Role::Miniboss, Role::Boss] {
+            for seed in 0..3 {
+                let at = circumstances(seed as usize * 4 % LANDS.len(), rank, 0.5);
+                let who = format!("{name} {rank:?} {seed}");
+                let with = Species::new(plan, &at, seed, c).member(0, c);
+                let without = Species::new(plan, &at, seed, &bare).member(0, &bare);
+                assert_eq!(with.name, without.name, "{who}");
+                let strikes =
+                    |m: &Creature| m.strikes.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
+                assert_eq!(strikes(&with), strikes(&without), "{who}");
+                let more = with.model.parts.len() - without.model.parts.len();
+                if matches!(rank, Role::Miniboss | Role::Boss) {
+                    // A slight miniboss is hardly larger than an enemy, and has little room.
+                    if more < if rank == Role::Boss { 24 } else { 10 } {
+                        plain.push(format!("{who} has {more} pieces of detail"));
+                    }
+                } else {
+                    assert_eq!(
+                        format!("{:?}", with.model),
+                        format!("{:?}", without.model),
+                        "{who}"
+                    );
+                }
+            }
+        }
+    }
+    assert!(plain.is_empty(), "{plain:#?}");
+}
+
 #[test]
 fn species_of_a_region_differ() {
     let c = &*CONTENT;
@@ -372,7 +411,7 @@ fn formulas_and_words_are_known() {
     let c = &*CONTENT;
     let given = [
         "rank", "threat", "side", "i", "n", "hx", "hy", "hz", "tall", "wide", "phase", "stride",
-        "t",
+        "t", "j", "m", "px", "who",
     ];
     let mut known: BTreeSet<String> = given.iter().map(|s| (*s).to_owned()).collect();
     let own = |s: &Sketch| -> Vec<String> {
@@ -418,6 +457,23 @@ fn formulas_and_words_are_known() {
     c.attacks
         .iter()
         .for_each(|(_, n, a)| check(format!("attack {n}"), &a.adds));
+    for (_, n, d) in c.details.iter() {
+        let mut mine = own(&d.sketch);
+        mine.extend(d.dials.iter().map(|d| d.0.clone()));
+        mine.extend(d.lets.iter().map(|l| l.0.clone()));
+        d.numbers(&mut |num| {
+            for name in num.names() {
+                if !given.iter().any(|g| *g == name) && !mine.iter().any(|m| m == name) {
+                    wrong.push(format!("detail {n}: {name}"));
+                }
+            }
+        });
+        for on in &d.on {
+            if !c.zones[*on].layers.iter().any(|l| l.0.key == d.layer.key) {
+                wrong.push(format!("detail {n}: no {} there", d.layer.text));
+            }
+        }
+    }
     assert!(wrong.is_empty(), "{wrong:#?}");
 
     // Slots.
@@ -534,6 +590,8 @@ fn code_names_no_entry() {
     all(&c.coats, &mut names);
     all(&c.ways, &mut names);
     all(&c.gaits, &mut names);
+    // The zones are named after the roles in them, which the code does know.
+    all(&c.details, &mut names);
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     for f in std::fs::read_dir(src).expect("the sources") {
         let path = f.expect("a file").path();

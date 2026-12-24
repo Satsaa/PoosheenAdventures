@@ -1,0 +1,16 @@
+(
+    on: ["trunk", "arm", "leg", "tail", "bulk", "head"],
+    layer: "cover",
+    fit: (weight: 7, only: ["feathered"]),
+    lets: [("gap", "max(max(10 * px, hx * 0.36), hx * 1.1 * (hx < 11 * px))")],
+    rows: "max(round(2.2 * hz / gap), 2)",
+    times: "max(round(6.28 * hx * sqrt(1.02 - (1.06 - 2 * (j - 0.5) / m) * (1.06 - 2 * (j - 0.5) / m)) / gap), 5)",
+    round: "(i + 0.5 * (j % 2)) * 360 / n",
+    up: "-0.85 + 1.7 * (j - 0.5) / m",
+    sketch: (
+        parts: [
+            (skin: "it", when: "(j % 3) - 0.5", shape: Egg(("gap * 0.46", "1.5 * px", "gap * 0.80")), at: (0, "1.4 * px - 1.4 * px * (hx < 11 * px)", "-gap * 0.35"), turn: (14, 0, "roll(-9, 9, j)")),
+            (skin: "dark", when: "0.5 - (j % 3)", shape: Egg(("gap * 0.46", "1.5 * px", "gap * 0.86")), at: (0, "1.4 * px - 1.4 * px * (hx < 11 * px)", "-gap * 0.35"), turn: (16, 0, "roll(-9, 9, j)")),
+        ],
+    ),
+)

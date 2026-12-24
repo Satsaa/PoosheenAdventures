@@ -1,0 +1,12 @@
+(
+    on: ["trunk"],
+    layer: "back",
+    fit: (weight: 2.5, only: ["warmblood", "coldblood", "hollow"], suits: [("gaunt", 5)], never: ["jelly", "furry", "feathered"]),
+    rows: "max(round(1.7 * hz / (9 * px)), 4)",
+    round: "180",
+    up: "1 - 1.8 * (j - 0.5) / m",
+    sketch: (parts: [
+        (skin: "horn", shape: Limb(to: (0, "7 * px", "-3 * px"), from_r: "3.4 * px", to_r: "1.6 * px")),
+        (skin: "it", shape: Limb(to: ("6 * px", "1 * px", "-3 * px"), from_r: "2.6 * px", to_r: "1.4 * px"), mirror: true, join: Soft(0.004)),
+    ]),
+)

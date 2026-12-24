@@ -1,0 +1,20 @@
+// Mended by somebody who had other cloth.
+(
+    on: ["trunk", "arm", "leg", "tail", "bulk"],
+    layer: "cover",
+    fit: (weight: 6, only: ["stuffed"]),
+    lets: [("gap", "max(17 * px, hx * 0.8)")],
+    rows: "max(round(1.5 * hz / gap), 1)",
+    times: "max(round(5 * hx / gap), 3)",
+    round: "(i + 0.5 * (j % 2)) * 360 / n + roll(-12, 12, j)",
+    up: "0.7 - 1.4 * (j - 0.5) / m + roll(-0.1, 0.1, j + 5)",
+    sketch: (
+        skins: [("thread", (ramp: "bone"))],
+        lets: [("s", "gap * roll(0.26, 0.42, j + 3)")],
+        parts: [
+            (skin: "cloth2", when: "(i + j) % 2 - 0.5", shape: Box(("s", "1.6 * px", "s * 0.9"), "1 * px"), at: (0, "0.6 * px", 0), turn: (0, "roll(-20, 20, j)", 0)),
+            (skin: "accent", when: "0.5 - (i + j) % 2", shape: Box(("s", "1.6 * px", "s * 0.8"), "1 * px"), at: (0, "0.6 * px", 0), turn: (0, "roll(-20, 20, j)", 0)),
+            (skin: "thread", times: 4, shape: Limb(to: (0, 0, "4 * px"), from_r: "1.1 * px", to_r: "1.1 * px"), at: ("s * (0.6 * i - 1.5)", "1.8 * px", "s * 0.85 - 2 * px")),
+        ],
+    ),
+)

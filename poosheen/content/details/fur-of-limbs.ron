@@ -1,0 +1,9 @@
+(
+    on: ["arm"],
+    layer: "wrap",
+    fit: (weight: 2, only: ["furry"], never: ["handed"]),
+    times: 7,
+    round: "(i - 0.5) * 360 / n",
+    up: "-0.45",
+    sketch: (parts: [(skin: "pale", shape: Limb(to: (0, "4 * px", "-9 * px"), from_r: "3 * px", to_r: "0.8 * px"))]),
+)
