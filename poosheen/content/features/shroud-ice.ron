@@ -8,7 +8,7 @@
         skins: [("cold", (ramp: "ice", sheds: Some("frost"))), ("rime", (ramp: "ice", shine: 0.9, polish: 0.8, glow: 0.04))],
         parts: [
             (skin: "cold", times: 5, shape: Ball("hz * 0.13"), at: ("hx * 1.05 * cos(i * 42 - 36)", "hy * 1.05 * sin(i * 42 - 36)", "hz * 0.15")),
-            (skin: "rime", times: 19, shape: Cone(base: "0.075 + 0.02 * (i % 2)", tip: 0.012, height: "hz * (0.31 - 0.13 * sin(i * 18.95) + 0.12 * (i % 2))"), at: ("hx * 1.05 * cos(i * 18.95)", "hy * 1.1 * sin(i * 18.95)", 0), turn: ("-15 * sin(i * 18.95)", "17 * cos(i * 18.95)", 0)),
+            (skin: "rime", times: 19, shape: Crystal(sides: 5, foot: "(0.075 + 0.02 * (i % 2)) * 0.85", wide: "0.075 + 0.02 * (i % 2)", at: 0.4, height: "hz * (0.31 - 0.13 * sin(i * 18.95) + 0.12 * (i % 2))"), at: ("hx * 1.05 * cos(i * 18.95)", "hy * 1.1 * sin(i * 18.95)", 0), turn: ("-15 * sin(i * 18.95)", "17 * cos(i * 18.95)", 0)),
         ],
     ),
 )

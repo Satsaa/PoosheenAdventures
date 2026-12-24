@@ -13,7 +13,7 @@
     ),
     shot: (
         bones: [(name: "shot", at: (0, 0, 0.35))],
-        parts: [(bone: "shot", skin: "horn", shape: Limb(to: (0, 0.30, 0), from_r: 0.045, to_r: 0.008), at: (0, -0.12, 0))],
+        parts: [(bone: "shot", skin: "horn", shape: Crystal(sides: 4, foot: 0.035, wide: 0.06, at: 0.3, height: 0.36), at: (0, -0.165, 0), turn: (-90, 0, 0))],
     ),
     tracks: [
         (role: "flash", of: Swell, keys: [(1, (0, 0, 0)), (1.05, (2.4, 2.4, 2.4)), (1.4, (3.6, 3.6, 3.6)), (2, (3.8, 3.8, 3.8)), (2.05, (0, 0, 0))]),

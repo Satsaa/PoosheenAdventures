@@ -1,12 +1,15 @@
-//! How long a drawing takes on one core: `art-speed [model,model]`.
+//! How long a drawing takes on one core: `art-speed [model,model]`, of `CONTENT=folder` if that is given.
 
 use content::Content;
 use core_::geom::Dir8;
 use pa_art::Baker;
+use std::path::Path;
 use std::time::Instant;
 
 fn main() {
-    let content = Content::embedded().unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let content = std::env::var_os("CONTENT")
+        .map_or_else(Content::embedded, |f| Content::folder(Path::new(&f)))
+        .unwrap_or_else(|e| panic!("{}", e.join("\n")));
     let only = std::env::args().nth(1);
     let mut rows = Vec::new();
     for (_, name, model) in content.models.iter() {

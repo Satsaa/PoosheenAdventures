@@ -835,6 +835,20 @@ impl<N> Shape<N> {
                 thick,
                 bend,
             } => [half, length, thick, bend].into_iter().for_each(each),
+            Self::Crystal {
+                sides,
+                foot,
+                wide,
+                at,
+                height,
+                tip,
+                cut,
+                uneven,
+            } => [sides, foot, wide, at, height]
+                .into_iter()
+                .chain(tip)
+                .chain([cut, uneven])
+                .for_each(each),
         }
     }
 
@@ -880,6 +894,25 @@ impl<N> Shape<N> {
                 length: f(length),
                 thick: f(thick),
                 bend: f(bend),
+            },
+            Self::Crystal {
+                sides,
+                foot,
+                wide,
+                at,
+                height,
+                tip,
+                cut,
+                uneven,
+            } => Shape::Crystal {
+                sides: f(sides),
+                foot: f(foot),
+                wide: f(wide),
+                at: f(at),
+                height: f(height),
+                tip: [f(&tip[0]), f(&tip[1])],
+                cut: f(cut),
+                uneven: f(uneven),
             },
         }
     }
