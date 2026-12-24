@@ -999,8 +999,12 @@ impl Viewer {
 
     /// The same as [`Viewer::click`] on a tile, wherever one looks. Whether there was anything to switch.
     pub fn tap(&mut self, at: Point) -> bool {
+        self.tap_at(at, if self.patient { f64::MIN } else { self.seconds })
+    }
+
+    /// The same at a moment of the clock everything moves by.
+    pub fn tap_at(&mut self, at: Point, now: f64) -> bool {
         let px = self.settings.density();
-        let now = if self.patient { f64::MIN } else { self.seconds };
         let Some(s) = &mut self.scene else {
             return false;
         };
@@ -1678,6 +1682,7 @@ impl Viewer {
         let scene = self.scene.as_ref()?;
         self.soon.extend(scene.soon());
         let supply: &dyn Supply = if let Some(tiles) = far {
+            self.overviews.retain(|o| o.land == scene.land());
             if !self.overviews.iter().any(|o| o.tiles == tiles) {
                 self.overviews
                     .push(Overview::new(scene, &self.content, tiles));

@@ -290,6 +290,8 @@ impl Scene {
                     who: Who::Actor(id),
                     thing: p.thing,
                     gone,
+                    lost: false,
+                    sunk: 0,
                     body,
                     at,
                     z,

@@ -477,12 +477,7 @@ fn write(w: &mut Work, n: NodeId, p: Puzzle, corner: Point, rng: &mut Rng) {
     }
     slivers(w, n);
     for part in &p.parts {
-        let (mut lo, mut hi) = (part.at, part.at);
-        for t in &part.tiles {
-            lo = Point::new(lo.x.min(t.x), lo.y.min(t.y));
-            hi = Point::new(hi.x.max(t.x), hi.y.max(t.y));
-        }
-        let span = ((hi.x - lo.x + 1) as u16, (hi.y - lo.y + 1) as u16);
+        let (lo, span) = part.lies();
         let role = part
             .hears
             .map(|h| h.0)

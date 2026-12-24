@@ -21,6 +21,9 @@ pub struct Overview {
     pieces: Vec<Arc<Bitmap>>,
     palette: Palette,
     realm: u64,
+    place: u64,
+    /// The ground it is of.
+    pub land: u64,
 }
 
 fn normal(v: [f32; 3]) -> [u8; 3] {
@@ -406,6 +409,8 @@ impl Overview {
             palette: art.palette().clone(),
             // Scenes count up from one, so the other half of the numbers is free.
             realm: 1 << 63 | scene.land() << 8 | u64::from(tiles as u8),
+            place: 1 << 63 | scene.place() << 8 | u64::from(tiles as u8),
+            land: scene.land(),
         }
     }
 
@@ -447,6 +452,10 @@ impl Supply for Overview {
 
     fn land(&self) -> u64 {
         self.realm
+    }
+
+    fn place(&self) -> u64 {
+        self.place
     }
 
     fn px(&self) -> i32 {

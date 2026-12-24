@@ -259,13 +259,9 @@ fn parts(made: &Made, content: &Content) -> BTreeMap<u32, Parts> {
         let here = out.entry(r.area).or_default();
         let mut taken = Vec::new();
         for part in &r.puzzle.parts {
-            // One that covers several tiles was put down at the north-west corner of them all.
-            let all = || part.tiles.iter().chain([&part.at]).map(own);
-            let (Some(x), Some(y)) = (all().map(|p| p.x).min(), all().map(|p| p.y).min()) else {
-                continue;
-            };
+            let lies = own(&part.lies().0);
             let found = things.iter().enumerate().position(|(i, t)| {
-                t.thing == part.thing.index && t.at == Point::new(x, y) && !taken.contains(&i)
+                t.thing == part.thing.index && t.at == lies && !taken.contains(&i)
             });
             let Some(i) = found else { continue };
             taken.push(i);

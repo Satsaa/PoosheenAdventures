@@ -230,6 +230,140 @@ fn pictures_made_away_are_the_same() {
     let _ = std::fs::remove_dir_all(folder);
 }
 
+/// Ground that changes is seen as it was until all of the new one is there, though pictures are made elsewhere and a few
+/// at a time.
+#[test]
+fn nothing_is_missing_while_the_ground_changes() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let mut oven = Oven::new(content());
+    let all = content();
+    let does = |f: fn(&content::Effect) -> bool| {
+        let has = |t: &content::Thing| t.mechanism.iter().any(|m| m.does.iter().any(f));
+        all.things.iter().find(|t| has(t.2)).expect("a thing").0
+    };
+    let drain = does(|e| matches!(e, content::Effect::Level(_)));
+    let falls = does(|e| matches!(e, content::Effect::Crumbles { at_once: false, .. }));
+    let water = all.materials.iter().find(|m| m.2.liquid.is_some());
+    let water = water.expect("water").0.index;
+    // Where four chunks meet, so that they cannot all be laid at once.
+    let (from, to) = (Point::new(24, 26), Point::new(40, 38));
+    let pool = |x: i32, y: i32| (28..37).contains(&x) && (29..35).contains(&y);
+    let (valve, slab) = (Point::new(32, 28), Point::new(38, 36));
+    let change = |w: &mut World| {
+        let area = &mut w.areas[0];
+        area.things.retain(|t| {
+            let near = |v: i32, a: i32, b: i32| v >= a - 6 && v <= b + 6;
+            !(near(t.at.x, from.x, to.x) && near(t.at.y, from.y, to.y))
+        });
+        let ground = area.tiles.iter().filter_map(core_::Tile::whole);
+        let ground = ground.into_iter().find(|c| c.form == Form::Floor);
+        let ground = core_::Cell {
+            level: 0,
+            ..ground.expect("some ground")
+        };
+        for (x, y) in (from.y..=to.y).flat_map(|y| (from.x..=to.x).map(move |x| (x, y))) {
+            let wet = core_::Cell {
+                form: Form::Liquid { depth: 1 },
+                material: water,
+                ..ground
+            };
+            let cell = if pool(x, y) { wet } else { ground };
+            *area.tile_mut(Point::new(x, y)).expect("a tile") = core_::Tile::all(cell);
+        }
+        for (thing, at) in [(drain, valve), (falls, slab)] {
+            area.things.push(Placed {
+                thing: thing.index,
+                at,
+                level: 0,
+                facing: Dir8::S,
+                span: (1, 1),
+                seed: 3,
+                role: None,
+            });
+        }
+    };
+    const PX: i32 = 32;
+    let size = (512, 384);
+    let middle = Point::new(32, 32);
+    let mut v = viewer_of(12.0, Zoom::Near(1), size, change);
+    v.go(0, Some(middle));
+    v.leave_pictures(true);
+    v.go(0, Some(middle));
+    off.renderer.patience = Some(std::time::Duration::from_millis(4));
+    // Gives the frame, and makes so many of the pictures it asked for.
+    let mut frame = |off: &mut Offscreen, v: &mut Viewer, now: f64, most: usize| {
+        v.set_seconds(now);
+        let got = look(off, v);
+        let studio = v.studio().expect("a world").clone();
+        let left = studio.orders.expect("someone else");
+        let mut made = 0;
+        while made < most {
+            let ids = left.take(1);
+            if ids.is_empty() {
+                break;
+            }
+            for id in ids {
+                let recipe = studio.art.recipe(id).expect("a recipe");
+                left.done(id, oven.bake(32, &recipe));
+                made += 1;
+            }
+        }
+        (got, made)
+    };
+    let mut quiet = 0;
+    for _ in 0..2000 {
+        let made = frame(&mut off, &mut v, 3.0, usize::MAX).1;
+        quiet = if made == 0 { quiet + 1 } else { 0 };
+        if quiet > 40 {
+            break;
+        }
+    }
+    let mut now = 3.0;
+    let mut before = frame(&mut off, &mut v, now, 0).0;
+    let (wide, high) = (size.0 as i32, size.1 as i32);
+    // The least light in squares of eight pixels, but where the slab falls and there is nothing below.
+    let hole = Point::new(
+        (slab.x - middle.x) * PX + wide / 2,
+        (slab.y - middle.y) * PX + high / 2,
+    );
+    let squares = |p: &Rgba| -> Vec<i32> {
+        let mut out = Vec::new();
+        for (y, x) in (0..high / 8).flat_map(|y| (0..wide / 8).map(move |x| (y * 8, x * 8))) {
+            let near = (x - hole.x).abs() < 3 * PX && (y - hole.y).abs() < 3 * PX;
+            let of = (0..64).map(|i| sum(p[((y + i / 8) * wide + x + i % 8) as usize]));
+            out.push(if near { 0 } else { of.sum::<i32>() / 64 });
+        }
+        out
+    };
+    let still = squares(&before);
+    assert!(still.iter().filter(|s| **s > 60).count() > still.len() / 2);
+    let mut moved = 0;
+    // Dry, wet again halfway, dry for good, and wet for good; then the slab.
+    for (at, frames) in [
+        (valve, 90),
+        (valve, 12),
+        (valve, 200),
+        (valve, 100),
+        (slab, 60),
+    ] {
+        assert!(v.tap_at(at, now), "nothing to switch at {at:?}");
+        for i in 0..frames {
+            now += 1.0 / 30.0;
+            let got = frame(&mut off, &mut v, now, 2).0;
+            for (k, (a, b)) in squares(&before).iter().zip(squares(&got)).enumerate() {
+                assert!(
+                    b * 4 > *a || *a < 40,
+                    "square {k} goes dark, {a} to {b}, {i} frames after {at:?}"
+                );
+            }
+            moved += usize::from(got != before);
+            before = got;
+        }
+    }
+    assert!(moved > 100, "nothing moves");
+}
+
 /// The window's way: threads make the pictures and keep them, and the next time none has to be made.
 #[test]
 fn pictures_made_away_and_kept_are_the_same() {

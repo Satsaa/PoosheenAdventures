@@ -780,3 +780,43 @@ fn rooms_have_scenes_and_homes_have_people() {
     let (sorts, all) = homes.into_inner().unwrap();
     assert!(sorts.len() * 10 >= all * 9, "{} of {all}", sorts.len());
 }
+
+/// What drains a pool stands beside all of it, as does whoever tells it to, and nothing that needs a floor stands on
+/// what is none.
+#[test]
+fn what_drains_a_pool_stands_on_its_bank() {
+    let drains = std::sync::atomic::AtomicUsize::new(0);
+    each(0..core_::trials(12), |name, seed, _, inside| {
+        let does = |t: &Placed, f: fn(&content::Effect) -> bool| {
+            let known = usize::from(t.thing) < CONTENT.things.len();
+            let of = known.then(|| &CONTENT.things[Ref::new(t.thing)].mechanism);
+            of.into_iter().flatten().flat_map(|m| &m.does).any(f)
+        };
+        for (k, area) in inside.areas.iter().enumerate() {
+            for t in &area.things {
+                if !does(t, |e| matches!(e, content::Effect::Level(_))) {
+                    continue;
+                }
+                drains.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let place = format!("{name} {seed}, area {k} at {:?}", t.at);
+                let own = area.tile(t.at).and_then(Tile::whole).map(|c| c.form);
+                assert_eq!(own, Some(Form::Floor), "{place}");
+                let pool = area.pool(t.at);
+                assert!(pool.len() > 1, "{place} drains {} tiles", pool.len());
+                assert!(!pool.contains(&t.at), "{place}");
+                let same = inside.signals.iter().filter(|s| {
+                    let mut heard = s.hearers.iter();
+                    heard.any(|h| h.0 as usize == k && area.things[h.1 as usize].at == t.at)
+                });
+                for (_, by) in same.flat_map(|s| &s.sources).filter(|b| b.0 as usize == k) {
+                    let by = area.things[*by as usize].at;
+                    assert!(
+                        !pool.contains(&by),
+                        "{place} drowns what turns it at {by:?}"
+                    );
+                }
+            }
+        }
+    });
+    assert!(drains.into_inner() > 0, "there is no pool to drain");
+}

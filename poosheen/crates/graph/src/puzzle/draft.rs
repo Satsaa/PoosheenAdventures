@@ -147,6 +147,23 @@ impl<'c> Draft<'c> {
         }
     }
 
+    /// Whether what drains, drains whole pools, as two that touch are one to anybody who looks, and none that something
+    /// else lies in: that would be gone with the water, even if it is what lets it out.
+    fn drains_well(&self) -> bool {
+        let wet = self.room.all(Ground::Liquid);
+        self.parts.iter().all(|p| {
+            let does = |t: &Thing| {
+                let mut all = t.mechanism.iter().flat_map(|m| &m.does);
+                all.any(|e| matches!(e, Effect::Level(_)))
+            };
+            let pool: Mask = p.tiles.iter().map(|t| spot(*t)).collect();
+            let lies =
+                |q: &Part| self.thing(q.thing).stands == Stands::Liquid && p.tiles.contains(&q.at);
+            !does(self.thing(p.thing))
+                || !pool.grown().less(&pool).meets(&wet) && !self.parts.iter().any(lies)
+        })
+    }
+
     /// Whether everything outside the pockets still hangs together, other exits among it.
     pub fn sound(&self) -> bool {
         let main = self.main();
@@ -154,7 +171,9 @@ impl<'c> Draft<'c> {
             .iter()
             .fold(Mask::NONE, |m, z| m.or(&z.tiles).or(&z.band));
         let left = self.room.floor().less(&self.fixed()).less(&pockets);
-        self.room.free.iter().all(|f| main.has(spot(*f))) && left.less(&main).is_empty()
+        self.room.free.iter().all(|f| main.has(spot(*f)))
+            && left.less(&main).is_empty()
+            && self.drains_well()
     }
 
     pub fn part(&mut self, thing: Ref<Thing>, at: Spot, role: Role) -> usize {
@@ -517,7 +536,9 @@ impl<'c> Draft<'c> {
             }
             (Sort::Grumbler, Edge::Chasm) => return self.field(zone, t, &gap, rng),
             (Sort::Drain, Edge::Water) => {
-                let i = self.part(t, gap[0], role);
+                // It empties all of the pool, so it stands beside it.
+                let at = self.bank(&z.band, &gap)?;
+                let i = self.part(t, at, role);
                 self.parts[i].tiles = z.band.iter().map(point).collect();
                 i
             }
@@ -544,6 +565,27 @@ impl<'c> Draft<'c> {
         let ends: Mask = gap.iter().copied().collect();
         self.taken = self.taken.or(&ends.grown().and(&self.room.floor()));
         self.sound().then_some(made)
+    }
+
+    /// Floor one walks to beside a pool, near a way over it but not on it.
+    fn bank(&self, pool: &Mask, gap: &[Spot]) -> Option<Spot> {
+        let main = self.main();
+        let way: Mask = gap.iter().copied().collect();
+        let ends = way.grown();
+        // Where one gets to by it.
+        let land = ends.and(&main).first()?;
+        let free = main
+            .and(&pool.grown())
+            .less(&ends)
+            .less(&self.taken)
+            .less(&self.room.cut);
+        let (to, exits) = (point(land), &self.room.free);
+        let far = |s: &Spot| (point(*s).x - to.x).pow(2) + (point(*s).y - to.y).pow(2);
+        let all = free.iter().filter(|s| {
+            let p = point(*s);
+            p != self.room.entrance && p != self.room.goal && !exits.contains(&p)
+        });
+        all.min_by_key(|s| (far(s), *s))
     }
 
     fn used(&self, s: Spot) -> bool {

@@ -62,6 +62,17 @@ pub trait Supply {
     fn realm(&self) -> u64;
     /// Different for any two whose ground differs.
     fn land(&self) -> u64;
+    /// The same for as long as one ground may follow on another before one's eyes. Then the old one is shown until all
+    /// of the new one in view is there.
+    fn place(&self) -> u64 {
+        self.land()
+    }
+    /// What lies over the ground while it changes from one to the other, in the order it is drawn.
+    fn tide(&self) -> &[Raised] {
+        &[]
+    }
+    /// Told whenever ground and [`Supply::tide`] are seen as they are asked for, with nothing missing.
+    fn shown(&self) {}
     /// Tiles across, and per tile how much of the area's light gets there. Part of the ground, as [`Supply::land`] is.
     fn gloom(&self) -> Option<(u32, &[f32])> {
         None
@@ -131,6 +142,25 @@ pub struct Piece {
     pub surface: u8,
     /// Whose windows it shows.
     pub house: Option<Home>,
+}
+
+/// Ground that sinks into a liquid, or rises out of it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Raised {
+    pub piece: Piece,
+    /// Pixels it lies further down than when it is up.
+    pub down: u8,
+    /// How much of it the liquid has closed over, 0 to 1.
+    pub drowned: f32,
+    /// How far the rings have spread over the spot where it went under, 0 to 1. Then nothing else is left of it.
+    pub rings: Option<f32>,
+    /// How wet it is, 0 to 1.
+    pub moist: f32,
+    /// The ramp of the foam around it.
+    pub foam: u16,
+    /// Where it may show, of its own tile and of the one south of it: a bit for each [`core_::Tri`].
+    pub own: u8,
+    pub south: u8,
 }
 
 /// A house as its windows know it.

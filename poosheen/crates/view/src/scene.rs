@@ -5,8 +5,8 @@ use crate::about::{Mask, has_mask};
 use crate::coming::{self, Eyes, Way};
 use crate::drift::{Around, Blaze, Flying, Ground, Source};
 use crate::frame::{
-    CHUNK, Dot, DotShape, Fetch, Fires, Home, Lamp, Piece, Pose, Shore, Spell, Sprite, StripId,
-    Supply, dusk, is_lit,
+    CHUNK, Dot, DotShape, Fetch, Fires, Home, Lamp, Piece, Pose, Raised, Shore, Spell, Sprite,
+    StripId, Supply, dusk, is_lit,
 };
 use crate::guide::{Guide, Part, Parts};
 use crate::kiln::{Kiln, Store};
@@ -25,7 +25,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 mod alive;
 mod doors;
+mod tide;
 use alive::Alive;
+use tide::Tide;
 
 /// How a thing looks and shines.
 #[derive(Clone, Copy, Debug)]
@@ -212,6 +214,9 @@ struct Standing {
     thing: u16,
     /// Not to be seen now.
     gone: bool,
+    /// What it stood on is gone, see `Scene::float`, or has sunk by so many pixels.
+    lost: bool,
+    sunk: i32,
     body: Body,
     at: Point,
     z: i32,
@@ -245,6 +250,15 @@ struct Turning {
 }
 
 impl Standing {
+    const fn is_hidden(&self) -> bool {
+        self.gone || self.lost
+    }
+
+    /// Where it is seen.
+    const fn seen_at(&self) -> Point {
+        Point::new(self.at.x, self.at.y + self.sunk)
+    }
+
     /// The light it gives as it is now.
     fn light(&self) -> Option<content::Light> {
         if self.set {
@@ -416,6 +430,11 @@ pub fn bodies<'a>(
     })
 }
 
+/// Tiles that are otherwise, and things that are gone.
+type Laid = (Arc<Vec<(Point, Tile)>>, Vec<u32>);
+/// Grounds whose names are remembered.
+const NAMES: usize = 32;
+
 /// One area, ready to be looked at.
 pub struct Scene {
     /// How much magic lies on each tile, and which, see [`content::magic::auras`], and how high the tile is.
@@ -453,8 +472,17 @@ pub struct Scene {
     /// Tiles the stage has changed, before those the parts of puzzles change.
     staged: Arc<Vec<(Point, Tile)>>,
     /// Tiles that are otherwise now, bridges that are gone, and the area with both.
-    turn: (Arc<Vec<(Point, Tile)>>, Vec<u32>),
+    turn: Laid,
     turned: Option<Area>,
+    /// Ground on its way up or down, and the last [`Tide::turn`] whose pictures are all there.
+    tide: Tide,
+    seen: AtomicU64,
+    /// Things that stand where the ground changes.
+    afloat: Vec<usize>,
+    /// Stays the same for as long as this is looked at, whatever becomes of its ground.
+    place: u64,
+    /// The names of the grounds there were, so that one that comes again is known.
+    names: Vec<(Laid, u64)>,
     /// Pictures that those who walk will need, and where one looked when they were found out.
     soon: Vec<StripId>,
     soon_at: Option<Eyes>,
@@ -508,6 +536,8 @@ impl Scene {
                 who: Who::Thing(i),
                 thing: t.thing,
                 gone: false,
+                lost: false,
+                sunk: 0,
                 body,
                 at,
                 z: i32::from(t.level) * tier + body.up,
@@ -602,7 +632,13 @@ impl Scene {
             .collect();
         // Of what is not here nothing needs to be looked for.
         let here = spells.iter().map(|s| s.much > 0.0).collect();
+        let land = next_id();
         let mut scene = Self {
+            tide: Tide::default(),
+            seen: AtomicU64::new(0),
+            afloat: Vec::new(),
+            place: next_id(),
+            names: vec![(Laid::default(), land)],
             alive: Alive::new(&content),
             doors: doors::Doors::of(&world, index, &content, &things, px),
             show: Vec::new(),
@@ -612,7 +648,7 @@ impl Scene {
             spells,
             studio,
             content,
-            land: next_id(),
+            land,
             things,
             grid,
             across,
@@ -641,7 +677,8 @@ impl Scene {
         for k in 0..scene.things.len() {
             scene.rest(k);
         }
-        scene.lay();
+        scene.lay(None);
+        scene.ebb(f64::MIN);
         scene.shine();
         scene
     }
@@ -667,9 +704,13 @@ impl Scene {
             .map(|a| &a.now)
             .chain(wild)
             .filter(move |t| {
-                !t.gone && t.at.x >= from.x && t.at.x <= to.x && t.at.y >= from.y && t.at.y <= to.y
+                let inside =
+                    t.at.x >= from.x && t.at.x <= to.x && t.at.y >= from.y && t.at.y <= to.y;
+                inside && !t.is_hidden() && !self.hangs(t)
             });
-        self.still(from, to).filter(|t| !t.gone).chain(acting)
+        self.still(from, to)
+            .filter(|t| !t.is_hidden())
+            .chain(acting)
     }
 
     fn still(&self, from: Point, to: Point) -> impl Iterator<Item = &Standing> {
@@ -691,7 +732,7 @@ impl Scene {
         let (from, to) = (wide(from), wide(to));
         let tiles = |v: i32| v as f32 / px as f32;
         self.still(from, to)
-            .filter(|t| !t.roams && !t.gone)
+            .filter(|t| !t.roams && !t.is_hidden())
             .filter(|t| t.at.x >= from.x && t.at.x < to.x && t.at.y >= from.y && t.at.y < to.y)
             .map(|t| {
                 // Flames are warm, and what else shines is not.
@@ -743,7 +784,7 @@ impl Scene {
         let known = |k: u16| (usize::from(k) < things.len()).then(|| &things[Ref::new(k)]);
         out.extend(self.near(a, b).map(|t| Sprite {
             strip: t.body.strip,
-            at: t.at,
+            at: t.seen_at(),
             z: t.z,
             sort: t.body.sort,
             pose: t.body.pose,
@@ -794,7 +835,7 @@ impl Scene {
         let stands = self
             .near(a, b)
             .filter(|t| !self.is_out(t))
-            .map(|t| (t.body.strip, t.at, t.z, t.seed, t.ahead, t.hold));
+            .map(|t| (t.body.strip, t.seen_at(), t.z, t.seed, t.ahead, t.hold));
         // Light on its way sheds as well, each tile of it on its own.
         let rays = self
             .beams
@@ -983,7 +1024,8 @@ impl Scene {
             let beat = libm::floor(seconds * 9.0 + own.unit());
             let low = own.nth(beat as i64 as u64).unit() as f32 * l.flicker;
             let reach = l.reach * px * (1.0 - 0.12 * low);
-            let at = Point::new(t.at.x + t.body.light_at.x, t.at.y + t.body.light_at.y);
+            let seen = t.seen_at();
+            let at = Point::new(seen.x + t.body.light_at.x, seen.y + t.body.light_at.y);
             let up = (l.height * px) as i32 + t.body.light_at.y;
             let r = (reach * 1.5) as i32 + up;
             if at.x + r < from.x || at.x - r > to.x || at.y + r < from.y || at.y - r > to.y {
@@ -1026,7 +1068,7 @@ impl Scene {
             let own = self.roaming.iter().map(|&i| &self.things[i as usize]);
             let all = own.chain(self.cast.iter().map(|a| &a.now));
             let all = all.chain(self.alive.others.values());
-            all.filter(|t| !t.gone)
+            all.filter(|t| !t.is_hidden())
         };
         let find_carried = || -> Vec<Point> {
             roaming()
@@ -1125,10 +1167,10 @@ impl Scene {
         let cast = cast.chain(self.alive.others.values());
         for t in self.things.iter().chain(cast) {
             if t.who == who
-                && !t.gone
+                && !t.is_hidden()
                 && let Some(m) = self.mask(t)
             {
-                m.outline(t.at, seconds + f64::from(t.ahead), t.hold, out);
+                m.outline(t.seen_at(), seconds + f64::from(t.ahead), t.hold, out);
             }
         }
     }
@@ -1256,7 +1298,8 @@ impl Scene {
                 }
             }
         }
-        self.lay();
+        // In a picture everything has come to rest.
+        self.lay((now > f64::MIN).then_some(now));
         self.shine();
     }
 
@@ -1282,17 +1325,28 @@ impl Scene {
             false
         });
         self.turning = turning;
+        self.ebb(now);
     }
 
-    /// Lays the ground anew if any of it has changed.
-    fn lay(&mut self) {
+    /// Lays the ground anew if any of it has changed. What dries or drowns from this moment on takes its time;
+    /// without one it is done at once.
+    fn lay(&mut self, now: Option<f64>) {
         let own = &self.world.areas[self.index];
         let mine = self.rig.ground(own);
-        let ground = if mine.is_empty() {
-            self.staged.clone()
-        } else {
-            Arc::new(self.staged.iter().copied().chain(mine).collect())
-        };
+        let turn = self.tide.turn;
+        if mine != self.tide.made {
+            let waits = self.studio.orders.is_some();
+            let px = self.studio.art.px();
+            self.tide.follow((own, &self.content), mine, now, waits, px);
+        }
+        // What is on its way has the liquid below it.
+        let mut ground: std::collections::BTreeMap<(i32, i32), (Point, Tile)> =
+            std::collections::BTreeMap::new();
+        for (p, t) in self.staged.iter().chain(&self.tide.made) {
+            ground.insert((p.y, p.x), (*p, *t));
+        }
+        ground.retain(|_, (p, t)| !self.tide.moves(*p) && own.tile(*p) != Some(&*t));
+        let ground: Arc<Vec<(Point, Tile)>> = Arc::new(ground.into_values().collect());
         let spans = |i: &&u32| {
             let thing = own.things.get(**i as usize).map(|t| usize::from(t.thing));
             let thing = thing.and_then(|t| self.content.things.iter().nth(t));
@@ -1300,14 +1354,25 @@ impl Scene {
         };
         let gone: Vec<u32> = self.hides.iter().filter(spans).copied().collect();
         if self.turn.0 == ground && self.turn.1 == gone {
+            if self.tide.turn != turn {
+                self.lay_tide();
+            }
             return;
         }
         let bare = ground.is_empty() && gone.is_empty();
         self.turned = (!bare).then(|| turned(own, &ground, &gone));
         self.turn = (ground, gone);
-        // All ground is laid anew under this name.
-        self.land = next_id();
+        // The same ground has the same name, whenever it comes.
+        let known = self.names.iter().position(|(laid, _)| *laid == self.turn);
+        let named = known.map(|i| self.names.remove(i));
+        let named = named.unwrap_or_else(|| (self.turn.clone(), next_id()));
+        self.land = named.1;
+        self.names.push(named);
+        if self.names.len() > NAMES {
+            self.names.remove(0);
+        }
         self.memory.forget();
+        self.lay_tide();
     }
 
     fn shine(&mut self) {
@@ -1384,7 +1449,7 @@ impl Scene {
             self.homes = (next_id(), homes);
         }
         self.staged = act.ground.clone();
-        self.lay();
+        self.lay(watched.map(|w| w.1));
         if let Some((eyes, now)) = watched {
             others = self.swap_hides(&old_hides, &act.hides, eyes, now);
         }
@@ -1410,6 +1475,8 @@ impl Scene {
                 who: Who::Actor(actor.id),
                 thing: actor.placed.thing,
                 gone: false,
+                lost: false,
+                sunk: 0,
                 body,
                 at: foot,
                 z: 0,
@@ -1837,6 +1904,18 @@ impl Supply for Scene {
         self.land
     }
 
+    fn place(&self) -> u64 {
+        self.place
+    }
+
+    fn tide(&self) -> &[Raised] {
+        &self.tide.shown
+    }
+
+    fn shown(&self) {
+        self.seen.store(self.tide.turn, Ordering::Relaxed);
+    }
+
     fn gloom(&self) -> Option<(u32, &[f32])> {
         let a = self.area();
         (!a.shade.is_empty()).then_some((a.w as u32, &a.shade))
@@ -1985,6 +2064,103 @@ mod tests {
     use crate::looks::Looks;
     use core_::AreaKind;
     use pact::stage::Walk;
+
+    /// A pool with a drain on its bank, and something in it that stands on a floor.
+    #[test]
+    fn all_of_a_pool_drains_and_nothing_floats_on_it() {
+        let content = Arc::new(Content::embedded().unwrap());
+        let mut area = Area::new("pool", AreaKind::Built, 20, 20);
+        area.tiles.fill(Tile::all(Cell {
+            form: Form::Floor,
+            ..Cell::default()
+        }));
+        let water = content.materials.iter().find(|m| m.2.liquid.is_some());
+        let water = Cell {
+            form: Form::Liquid { depth: 1 },
+            material: water.unwrap().0.index,
+            ..Cell::default()
+        };
+        let pool: Vec<Point> = (5..9)
+            .flat_map(|y| (4..12).map(move |x| Point::new(x, y)))
+            .collect();
+        for p in &pool {
+            *area.tile_mut(*p).unwrap() = Tile::all(water);
+        }
+        let does = |t: &content::Thing, f: fn(&content::Effect) -> bool| {
+            t.mechanism.iter().any(|m| m.does.iter().any(f))
+        };
+        let drain = |t: &content::Thing| does(t, |e| matches!(e, content::Effect::Level(_)));
+        let plain = |t: &content::Thing| {
+            t.mechanism.is_none()
+                && t.solid
+                && t.actor.is_none()
+                && t.stands == content::Stands::Floor
+                && t.size == (1, 1)
+        };
+        let find = |f: &dyn Fn(&content::Thing) -> bool| {
+            content.things.iter().find(|t| f(t.2)).unwrap().0.index
+        };
+        for (thing, at) in [
+            (find(&drain), Point::new(7, 4)),
+            (find(&plain), Point::new(7, 7)),
+        ] {
+            area.things.push(Placed {
+                thing,
+                at,
+                level: 0,
+                facing: Dir8::S,
+                span: (1, 1),
+                seed: 5,
+                role: None,
+            });
+        }
+        let world = Arc::new(World {
+            areas: vec![area],
+            ..World::default()
+        });
+        let art = Arc::new(Looks::new(content.clone(), 16));
+        let mut scene = Scene::new(world, 0, Studio::patient(art), content.clone());
+        scene.turn(0.0);
+        let stands = |s: &Scene| {
+            let mut out = Vec::new();
+            s.sprites(Point::new(0, 0), Point::new(320, 320), &mut out);
+            let there = out.iter().find(|s| s.at.y > 7 * 16);
+            there.map(|s| s.at.y)
+        };
+        let dry = |s: &Scene| {
+            let floor = |p: &&Point| s.area().cell(**p, Tri::N).unwrap().form == Form::Floor;
+            pool.iter().filter(floor).count()
+        };
+        assert_eq!((stands(&scene), dry(&scene)), (None, 0));
+        let (wet, place) = (scene.land(), scene.place());
+        scene.switch(0, 10.0);
+        // It comes up a pixel at a time, with what stands on it.
+        let mut rows = Vec::new();
+        for i in 0..200 {
+            scene.turn(10.0 + f64::from(i) * 0.05);
+            rows.extend(stands(&scene));
+            if i == 10 {
+                assert!(scene.tide().len() >= pool.len());
+            }
+        }
+        let steps = rows.windows(2).map(|r| r[0] - r[1]);
+        assert!(steps.clone().all(|s| (0..=1).contains(&s)), "{rows:?}");
+        assert!(steps.sum::<i32>() > 0);
+        assert_eq!(dry(&scene), pool.len());
+        assert!(scene.tide().is_empty() && scene.land() != wet);
+        // Down again, turned back halfway, and down for good.
+        scene.switch(0, 30.0);
+        scene.turn(30.5);
+        let down = scene.tide()[0].down;
+        assert!(down > 0);
+        scene.switch(0, 30.5);
+        scene.turn(30.5);
+        assert_eq!(scene.tide()[0].down, down);
+        scene.switch(0, 30.6);
+        scene.turn(40.0);
+        assert_eq!((stands(&scene), dry(&scene)), (None, 0));
+        assert_eq!((scene.land(), scene.place()), (wet, place));
+    }
 
     #[test]
     fn nobody_comes_or_goes_before_ones_eyes() {

@@ -3,7 +3,7 @@
 use crate::atlas::{Atlas, Key, Place};
 use crate::bins::{BIN, Bins};
 use crate::frame::{
-    Dot, DotShape, Fetch, Frame, MAX_SWAPS, Overlay, Piece, Pose, Spell, Sprite, Supply,
+    Dot, DotShape, Fetch, Frame, MAX_SWAPS, Overlay, Piece, Pose, Raised, Spell, Sprite, Supply,
 };
 use crate::knobs::Knobs;
 use crate::room::{Rect, Room};
@@ -69,7 +69,9 @@ struct ViewData {
     size: [i32; 2],
     seconds: f32,
     evening: f32,
-    pad: [f32; 2],
+    /// Pixels per tile.
+    tile: f32,
+    pad: f32,
 }
 
 #[repr(C)]
@@ -172,6 +174,14 @@ impl Chunk {
     }
 }
 
+/// The ground that is seen, which stays until what follows on it is there.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Showing {
+    place: u64,
+    realm: u64,
+    land: u64,
+}
+
 struct Targets {
     size: (u32, u32),
     layers: [wgpu::TextureView; 4],
@@ -233,6 +243,11 @@ pub struct Renderer {
     /// Whether the card had no room for something in this frame, or, before one, in the last.
     full: bool,
     chunks: BTreeMap<(u64, Point), Chunk>,
+    showing: Option<Showing>,
+    /// What lies over the ground, its pictures, and how much of it there is.
+    tide: wgpu::Buffer,
+    tide_of: Vec<Key>,
+    raised: u32,
     bins: Bins,
     now: u64,
     palette_of: Option<u64>,
@@ -376,6 +391,39 @@ fn write_rows(queue: &wgpu::Queue, to: &wgpu::Texture, data: &[u8], w: u32, texe
 }
 
 const LAYERS: usize = 8;
+
+/// Where the chunks lie of which something may be in view.
+fn spots(supply: &dyn Supply, room: Rect) -> Vec<Point> {
+    let [_, _, w, h] = room.within(room.from);
+    let side = supply.chunk() * supply.px();
+    let more = OVERHANG.min(supply.chunk()) * supply.px();
+    let from = |v: i32| (v - more).div_euclid(side);
+    let to = |v: i32, n: u32| (v + n as i32 + more).div_euclid(side);
+    let xs = from(room.from.x)..=to(room.from.x, w);
+    let ys = from(room.from.y)..=to(room.from.y, h);
+    ys.flat_map(|y| xs.clone().map(move |x| Point::new(x, y)))
+        .collect()
+}
+
+/// See `tide` in `draw.wgsl`.
+fn afloat(r: &Raised, slot: u32) -> Inst {
+    let part = |v: f32| (v.clamp(0.0, 1.0) * 127.0) as u8;
+    Inst {
+        at: [r.piece.at.x, r.piece.at.y],
+        zs: [
+            r.piece.z as i16,
+            i16::from(r.own & 15) | i16::from(r.south & 15) << 4 | i16::from(part(r.moist)) << 8,
+        ],
+        slot,
+        play: [r.foam, 0],
+        misc: [
+            r.piece.layer.min(7) | 8,
+            (r.piece.surface & 63) << 2,
+            r.down,
+            r.rings.map_or(part(r.drowned), |far| 128 | part(far)),
+        ],
+    }
+}
 
 fn shelf(p: &crate::Piece) -> usize {
     if p.stands.is_some() {
@@ -730,6 +778,10 @@ impl Renderer {
             atlas,
             full: false,
             chunks: BTreeMap::new(),
+            showing: None,
+            tide: growing_buffer(&device, "tide", 1 << 12),
+            tide_of: Vec::new(),
+            raised: 0,
             bins: Bins::default(),
             now: 0,
             palette_of: None,
@@ -779,6 +831,7 @@ impl Renderer {
     pub fn hold(&mut self, pages: usize) {
         self.atlas = Atlas::new(&self.device, pages);
         self.chunks.clear();
+        self.showing = None;
         self.groups = None;
         self.tight = false;
         self.failed.clear();
@@ -1096,6 +1149,105 @@ impl Renderer {
         write_rows(&self.queue, &self.overlay, &o.rgba, o.w, 4);
     }
 
+    /// The chunks to draw. Where one ground follows on another, all of what is seen changes at once, and not before
+    /// all of it is there: ground is laid chunk by chunk, and its pictures may be made elsewhere and take their time.
+    fn all_ground(
+        &mut self,
+        frame: &Frame,
+        room: Rect,
+        started: Instant,
+        waiting: &mut usize,
+    ) -> Vec<(u64, Point)> {
+        let supply = frame.supply;
+        let highest = self.highest;
+        let mut missing = 0;
+        let seen = self.ground(frame, room, started, &mut missing);
+        let raised = self.raise(supply, room, started, &mut missing);
+        *waiting += missing;
+        let next = Showing {
+            place: supply.place(),
+            realm: supply.realm(),
+            land: supply.land(),
+        };
+        let was = self.showing.filter(|w| w.place == next.place);
+        if let Some(old) = was.filter(|w| w.land != next.land && missing > 0) {
+            self.highest = highest;
+            return self.still(old, supply, room);
+        }
+        self.showing = Some(next);
+        self.raised = raised.len() as u32;
+        self.tide_of = supply
+            .tide()
+            .iter()
+            .map(|r| (next.realm, r.piece.strip))
+            .collect();
+        self.tide_of.sort_unstable();
+        self.tide_of.dedup();
+        fill_buffer(
+            &self.device,
+            &self.queue,
+            &mut self.tide,
+            bytemuck::cast_slice(&raised),
+        );
+        // These are parts of the ground.
+        self.gloom(supply);
+        self.magic(frame);
+        self.shore(supply);
+        if missing == 0 {
+            supply.shown();
+        }
+        seen
+    }
+
+    /// The chunks of the ground there was, as they were. Where one was never seen there is only the new one.
+    fn still(&mut self, old: Showing, supply: &dyn Supply, room: Rect) -> Vec<(u64, Point)> {
+        let mut seen = Vec::new();
+        for at in spots(supply, room) {
+            let key = [old.land, supply.land()].map(|l| (l, at));
+            let Some(key) = key.into_iter().find(|k| self.chunks.contains_key(k)) else {
+                continue;
+            };
+            if let Some(c) = self.chunks.get_mut(&key) {
+                c.used_at = self.now;
+                self.highest = self.highest.max(c.highest);
+                // Asking for them keeps their pages from being dropped.
+                for p in &c.pieces {
+                    self.atlas.find((old.realm, p.strip), self.now);
+                }
+            }
+            seen.push(key);
+        }
+        for k in &self.tide_of {
+            self.atlas.find(*k, self.now);
+        }
+        seen
+    }
+
+    /// Ground on its way up or down, as far as it is in view.
+    fn raise(
+        &mut self,
+        supply: &dyn Supply,
+        room: Rect,
+        started: Instant,
+        missing: &mut usize,
+    ) -> Vec<Inst> {
+        let [_, _, w, h] = room.within(room.from);
+        let more = OVERHANG * supply.px();
+        let mut out = Vec::new();
+        for r in supply.tide() {
+            let (x, y) = (r.piece.at.x - room.from.x, r.piece.at.y - room.from.y);
+            if x < -more || y < -more || x > w as i32 + more || y > h as i32 + more {
+                continue;
+            }
+            let far = room.far(r.piece.at);
+            if let Some(p) = self.get(supply, r.piece.strip, far, started, missing) {
+                self.highest = self.highest.max(r.piece.z + p.top);
+                out.push(afloat(r, p.slot));
+            }
+        }
+        out
+    }
+
     /// Brings every chunk in view up to date and says which they are.
     fn ground(
         &mut self,
@@ -1109,143 +1261,137 @@ impl Renderer {
         let corner = room.from;
         let [_, _, w, h] = room.within(corner);
         let size = (w, h);
-        let side = supply.chunk() * supply.px();
-        let more = OVERHANG.min(supply.chunk()) * supply.px();
-        let from = |v: i32| (v - more).div_euclid(side);
-        let to = |v: i32, n: u32| (v + n as i32 + more).div_euclid(side);
         let mut seen = Vec::new();
         let mut pressed = false;
         let mut laid = false;
-        for y in from(corner.y)..=to(corner.y, size.1) {
-            for x in from(corner.x)..=to(corner.x, size.0) {
-                let key = (supply.land(), Point::new(x, y));
-                // Laying a chunk takes a while too, so of several new ones each gets its own frame.
-                if !self.chunks.contains_key(&key) {
-                    if laid && self.patience.is_some() {
-                        *unlaid += 1;
-                        continue;
-                    }
-                    laid = true;
+        for at in spots(supply, room) {
+            let key = (supply.land(), at);
+            // Laying a chunk takes a while too, so of several new ones each gets its own frame.
+            if !self.chunks.contains_key(&key) {
+                if laid && self.patience.is_some() {
+                    *unlaid += 1;
+                    continue;
                 }
-                let mut chunk = self
-                    .chunks
-                    .remove(&key)
-                    .unwrap_or_else(|| Chunk::new(supply, key.1));
-                chunk.used_at = self.now;
-                let mut waiting = 0;
-                // Pieces so many tiles around what is drawn. By whole tiles, as each change of the list is a new buffer.
-                let edge = supply.px();
-                let down = |v: i32| v.div_euclid(edge);
-                let (low, high) = (
-                    (down(corner.x), down(corner.y)),
-                    (
-                        down(corner.x + size.0 as i32) + 1,
-                        down(corner.y + size.1 as i32) + 1,
-                    ),
-                );
-                let around = |p: &crate::Piece, r: [i32; 4], by: i32| {
-                    p.at.x + r[2] > (low.0 - by) * edge
-                        && p.at.y + r[3] > (low.1 - by) * edge
-                        && p.at.x - r[0] < (high.0 + by) * edge
-                        && p.at.y - r[1] < (high.1 + by) * edge
-                };
-                let inside = |p: &crate::Piece| around(p, [edge; 4], 0);
-                let ahead = self.patience.is_some() && !self.tight;
-                // Asking for each also keeps its page from being dropped while it is in view.
-                let mut spots = Vec::with_capacity(chunk.pieces.len());
-                let mut last: Option<(crate::StripId, bool, Option<Place>)> = None;
-                for (p, room) in chunk.pieces.iter().zip(&chunk.rooms) {
-                    // Whether any of it can be in view.
-                    let near = room.is_none_or(|r| around(p, r, 0));
-                    if !near && !(ahead && room.is_none_or(|r| around(p, r, LOOKOUT))) {
-                        spots.push(None);
-                        continue;
-                    }
-                    let place = match last {
-                        Some((id, was, place)) if id == p.strip && (was || !near) => place,
-                        _ if !near => {
-                            let known = self.atlas.find((supply.realm(), p.strip), self.now);
-                            if known.is_none() {
-                                self.later.push((far(p.at), p.strip));
-                            }
-                            known
-                        }
-                        _ if self.pressed && self.patience.is_some() && !inside(p) => {
-                            let known = self.atlas.find((supply.realm(), p.strip), self.now);
-                            waiting += usize::from(known.is_none());
-                            known
-                        }
-                        _ => {
-                            let before = waiting;
-                            let place = self.get(supply, p.strip, far(p.at), started, &mut waiting);
-                            pressed |= waiting > before && inside(p);
-                            place
-                        }
-                    };
-                    last = Some((p.strip, near, place));
-                    spots.push(place);
-                }
-                let (homes, awake) = supply.homes();
-                let shown = spots.iter().fold(1 ^ homes, |n: u64, s| {
-                    let (slot, top) = s.map_or((0, 0), |s| (u64::from(s.slot) + 1, s.top as u64));
-                    (n ^ slot ^ top << 32)
-                        .wrapping_mul(0x9e37_79b9_7f4a_7c15)
-                        .rotate_left(23)
-                });
-                if chunk.shown != Some(shown) {
-                    let mut ends = [0; LAYERS + 1];
-                    let list: Vec<Inst> = chunk
-                        .pieces
-                        .iter()
-                        .zip(&spots)
-                        .filter_map(|(p, s)| {
-                            ends[shelf(p)] += u32::from(s.is_some());
-                            s.map(|s| Inst {
-                                at: [p.at.x, p.at.y],
-                                zs: [p.z as i16, p.stands.unwrap_or(0)],
-                                slot: s.slot,
-                                play: [
-                                    p.house.map_or((p.ahead * 64.0) as u16, |h| {
-                                        // Its windows: when they are lit, and how many. It does not move.
-                                        let up = awake.get(usize::from(h.index));
-                                        let up = up.copied().unwrap_or(tiles::Pane::LAST);
-                                        u16::from(h.dusk) << 8 | u16::from(up)
-                                    }),
-                                    u16::MAX,
-                                ],
-                                misc: [
-                                    p.layer.min(7),
-                                    u8::from(p.stands.is_some()) | (p.surface & 63) << 2,
-                                    0,
-                                    0,
-                                ],
-                            })
-                        })
-                        .collect();
-                    for i in 0..LAYERS {
-                        ends[i + 1] += ends[i];
-                    }
-                    chunk.ends = ends;
-                    let tops = chunk.pieces.iter().zip(&spots);
-                    chunk.highest = tops
-                        .filter_map(|(p, s)| s.map(|s| p.z + s.top))
-                        .max()
-                        .unwrap_or(0);
-                    chunk.buffer = (!list.is_empty()).then(|| {
-                        self.device
-                            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                                label: Some("chunk"),
-                                contents: bytemuck::cast_slice(&list),
-                                usage: wgpu::BufferUsages::VERTEX,
-                            })
-                    });
-                    chunk.shown = Some(shown);
-                }
-                *unlaid += waiting;
-                self.highest = self.highest.max(chunk.highest);
-                self.chunks.insert(key, chunk);
-                seen.push(key);
+                laid = true;
             }
+            let mut chunk = self
+                .chunks
+                .remove(&key)
+                .unwrap_or_else(|| Chunk::new(supply, key.1));
+            chunk.used_at = self.now;
+            let mut waiting = 0;
+            // Pieces so many tiles around what is drawn. By whole tiles, as each change of the list is a new buffer.
+            let edge = supply.px();
+            let down = |v: i32| v.div_euclid(edge);
+            let (low, high) = (
+                (down(corner.x), down(corner.y)),
+                (
+                    down(corner.x + size.0 as i32) + 1,
+                    down(corner.y + size.1 as i32) + 1,
+                ),
+            );
+            let around = |p: &crate::Piece, r: [i32; 4], by: i32| {
+                p.at.x + r[2] > (low.0 - by) * edge
+                    && p.at.y + r[3] > (low.1 - by) * edge
+                    && p.at.x - r[0] < (high.0 + by) * edge
+                    && p.at.y - r[1] < (high.1 + by) * edge
+            };
+            let inside = |p: &crate::Piece| around(p, [edge; 4], 0);
+            let ahead = self.patience.is_some() && !self.tight;
+            // Asking for each also keeps its page from being dropped while it is in view.
+            let mut spots = Vec::with_capacity(chunk.pieces.len());
+            let mut last: Option<(crate::StripId, bool, Option<Place>)> = None;
+            for (p, room) in chunk.pieces.iter().zip(&chunk.rooms) {
+                // Whether any of it can be in view.
+                let near = room.is_none_or(|r| around(p, r, 0));
+                if !near && !(ahead && room.is_none_or(|r| around(p, r, LOOKOUT))) {
+                    spots.push(None);
+                    continue;
+                }
+                let place = match last {
+                    Some((id, was, place)) if id == p.strip && (was || !near) => place,
+                    _ if !near => {
+                        let known = self.atlas.find((supply.realm(), p.strip), self.now);
+                        if known.is_none() {
+                            self.later.push((far(p.at), p.strip));
+                        }
+                        known
+                    }
+                    _ if self.pressed && self.patience.is_some() && !inside(p) => {
+                        let known = self.atlas.find((supply.realm(), p.strip), self.now);
+                        waiting += usize::from(known.is_none());
+                        known
+                    }
+                    _ => {
+                        let before = waiting;
+                        let place = self.get(supply, p.strip, far(p.at), started, &mut waiting);
+                        pressed |= waiting > before && inside(p);
+                        place
+                    }
+                };
+                last = Some((p.strip, near, place));
+                spots.push(place);
+            }
+            let (homes, awake) = supply.homes();
+            let shown = spots.iter().fold(1 ^ homes, |n: u64, s| {
+                let (slot, top) = s.map_or((0, 0), |s| (u64::from(s.slot) + 1, s.top as u64));
+                (n ^ slot ^ top << 32)
+                    .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+                    .rotate_left(23)
+            });
+            if chunk.shown != Some(shown) {
+                let mut ends = [0; LAYERS + 1];
+                let list: Vec<Inst> = chunk
+                    .pieces
+                    .iter()
+                    .zip(&spots)
+                    .filter_map(|(p, s)| {
+                        ends[shelf(p)] += u32::from(s.is_some());
+                        s.map(|s| Inst {
+                            at: [p.at.x, p.at.y],
+                            zs: [p.z as i16, p.stands.unwrap_or(0)],
+                            slot: s.slot,
+                            play: [
+                                p.house.map_or((p.ahead * 64.0) as u16, |h| {
+                                    // Its windows: when they are lit, and how many. It does not move.
+                                    let up = awake.get(usize::from(h.index));
+                                    let up = up.copied().unwrap_or(tiles::Pane::LAST);
+                                    u16::from(h.dusk) << 8 | u16::from(up)
+                                }),
+                                u16::MAX,
+                            ],
+                            misc: [
+                                p.layer.min(7),
+                                u8::from(p.stands.is_some()) | (p.surface & 63) << 2,
+                                0,
+                                0,
+                            ],
+                        })
+                    })
+                    .collect();
+                for i in 0..LAYERS {
+                    ends[i + 1] += ends[i];
+                }
+                chunk.ends = ends;
+                let tops = chunk.pieces.iter().zip(&spots);
+                chunk.highest = tops
+                    .filter_map(|(p, s)| s.map(|s| p.z + s.top))
+                    .max()
+                    .unwrap_or(0);
+                chunk.buffer = (!list.is_empty()).then(|| {
+                    self.device
+                        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                            label: Some("chunk"),
+                            contents: bytemuck::cast_slice(&list),
+                            usage: wgpu::BufferUsages::VERTEX,
+                        })
+                });
+                chunk.shown = Some(shown);
+            }
+            *unlaid += waiting;
+            self.highest = self.highest.max(chunk.highest);
+            self.chunks.insert(key, chunk);
+            seen.push(key);
         }
         self.pressed = pressed;
         // Buffers are small, but a long walk leaves many behind.
@@ -1459,7 +1605,8 @@ impl Renderer {
                 } else {
                     0.0
                 },
-                pad: [0.0; 2],
+                tile: frame.supply.px() as f32,
+                pad: 0.0,
             }),
         );
         let l = &frame.light;
@@ -1668,9 +1815,6 @@ impl Renderer {
         let room = self.room(frame, size);
         self.targets(room.size);
         self.palette(frame.supply);
-        self.gloom(frame.supply);
-        self.magic(frame);
-        self.shore(frame.supply);
         if let Some(s) = frame.snow {
             self.snow(s);
         }
@@ -1684,7 +1828,7 @@ impl Renderer {
         if things_first {
             sprites = self.sprites(frame, room.drawn, started, &mut waiting);
         }
-        let seen = self.ground(frame, room.drawn, started, &mut waiting);
+        let seen = self.all_ground(frame, room.drawn, started, &mut waiting);
         if !things_first {
             sprites = self.sprites(frame, room.drawn, started, &mut waiting);
         }
@@ -1790,6 +1934,11 @@ impl Renderer {
             pass.set_pipeline(&self.lay);
             pass.set_bind_group(0, &g.lay, &[]);
             for i in 0..=LAYERS {
+                // Over the ground, and under bridges and houses.
+                if i == usize::from(tiles::Layer::Support as u8) && self.raised > 0 {
+                    pass.set_vertex_buffer(0, self.tide.slice(..));
+                    pass.draw(0..4, 0..self.raised);
+                }
                 if i == LAYERS {
                     pass.set_pipeline(&self.draw);
                     pass.set_bind_group(0, &g.draw, &[]);
