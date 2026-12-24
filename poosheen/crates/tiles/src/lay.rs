@@ -3,6 +3,7 @@
 use crate::around::{Around, Vertex};
 use crate::key::*;
 use crate::noise::{hash, noise, unit};
+use crate::north::Shift;
 use crate::paint;
 use crate::scraps;
 use crate::span::Strip;
@@ -104,7 +105,7 @@ fn ground(a: &Around, p: Point, tile: &Tile, out: &mut Vec<Laid>) {
             _ => surface(a, p, c, mask, false, out),
         }
     }
-    // Under a cliff that looks north lies the ground above it, as the cliff leaves some of its tile free.
+    // Under a cliff that looks north lies the ground before it, as the cliff leaves some of its tile free.
     let mut done: Mask = 0;
     let over = Tri::ALL.map(|t| a.over(p, t));
     for t in Tri::ALL {
@@ -452,14 +453,14 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
         a.end(from, (p, t), style, true),
         a.end(to, (p, t), style, false),
     );
-    // What lies at the top of a cliff that looks north has moved with it; an edge that ends there grows or shrinks.
-    let (mut moved, mut more) = ((0, 0), (0, 0));
+    // What lies at the foot of a cliff that looks north has moved with it; an edge that ends there grows or shrinks.
+    let (mut moved, mut more) = (Shift::NONE, (0, 0));
     if let (Vertex::Corner(v), Vertex::Corner(w)) = (from, to)
         && v.x == w.x
     {
         let at = |c: Point| a.corner_moved(c, upper, lower) as i8;
         let down = if w.y > v.y { 1 } else { -1 };
-        more = (at(v) * down, -at(w) * down);
+        more = (-at(v) * down, at(w) * down);
     } else {
         moved = a.edge_moved((p, lower), (q, upper));
     }

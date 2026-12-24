@@ -517,12 +517,12 @@ impl Stock {
             // Where the ground may climb over the foot, the rock does not stand in its way.
             let foot = s.up * s.deep * p / slant;
             let stands = s.tier == 0 && w.foot == Rim::Ends;
-            let climbs = if s.way == [0, -1] {
-                0.0
-            } else {
-                self.climbs(s.material, at) * s.covered
-            };
-            let up = if stands && foot < (climbs + 0.1) * p + 1.0 {
+            // Of one that looks straight away it never does, and rock that lay as low as the ground would be in the shade
+            // of its own stones there.
+            let climbs = stands
+                && s.way != [0, -1]
+                && foot < (self.climbs(s.material, at) * s.covered + 0.1) * p + 1.0;
+            let up = if climbs {
                 0.0
             } else {
                 // Stones reach over the line between two tiers, but not out of the top.
@@ -561,9 +561,8 @@ impl Stock {
         let (cx, cy) = (x.clamp(0, px - 1), y.clamp(0, px - 1));
         let met = w.north.and_then(|n| n.meet(cx, cy, px));
         let (face, material) = met.map_or((w.face, w.material), |m| (m.face, m.material));
-        let north = north::looks_north(face);
-        let depth = if face == w.face { w.depth } else { 1 };
-        let deep = north::deep(face, depth, w.north.is_some());
+        let below = met.is_some_and(|m| m.below);
+        let deep = north::deep(face, w.depth, w.north.is_some());
         let up = met.map_or_else(
             || self.wall_place(w, cx, cy)[1] / px as f32 / f32::from(w.depth),
             |m| m.up,
@@ -572,7 +571,7 @@ impl Stock {
         // Rock of another sort on top reaches down into this in tongues, so that no line runs between them.
         let material = match w.top {
             Rim::Goes(over)
-                if met.is_none_or(|m| m.tier == 0) && over != material && !self.coursed(over) =>
+                if !below && over != material && !self.coursed(over) =>
             {
                 let along = if dy == 0 { y } else { x };
                 let along = (i32::from(w.phase) * px + along) as f32 / px as f32;
@@ -591,17 +590,17 @@ impl Stock {
             way: [dx, dy],
             deep,
             material,
-            tier: met.map_or(0, |m| m.tier),
+            tier: -i8::from(below),
             up: up - (dx * (x - cx) + dy * (y - cy)) as f32 / px as f32 / deep,
             open: met.is_some_and(|m| m.open),
+            // Where a ledge only just opens there is little of it to cover anything.
             covered: match met {
-                Some(m) if north && m.ledge > 0.0 => north::COVERED * m.ledge,
-                Some(_) if north => north::COVERED,
+                Some(m) if m.ledge > 0.0 => m.ledge,
                 _ => 1.0,
             },
             ledge: met.map_or(0.0, |m| m.ledge),
             ends: match met {
-                Some(m) if north => m.ends,
+                Some(m) if m.below => m.ends,
                 _ => w.top == Rim::Ends,
             },
         }

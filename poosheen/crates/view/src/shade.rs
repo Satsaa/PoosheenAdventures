@@ -234,16 +234,16 @@ impl Land<'_> {
         (p, Tri::at(x - x.floor(), y - y.floor()))
     }
 
-    /// What is seen there: ground above a cliff that looks north goes on over the upper part of it.
+    /// What is seen there: ground before a cliff that looks straight north goes on over the lower part of it.
     fn cell(&self, x: f32, row: f32) -> Option<Cell> {
         let (p, t) = self.tile(x, row);
         let c = self.area.cell(p, t)?;
         if self.area.kind == AreaKind::Surface
-            && matches!(c.form, Form::Wall { face, .. } if face.delta().1 < 0)
+            && matches!(c.form, Form::Wall { face: Dir8::N, .. })
         {
-            let (p, t) = self.tile(x, row + tiles::LOST * self.px);
-            let over = self.area.cell(p, t);
-            return over.filter(|o| o.level > c.level).or(Some(c));
+            let (q, t) = self.tile(x, row - tiles::LOST * self.px);
+            let before = self.area.cell(q, t).filter(|_| q != p);
+            return before.or(Some(c));
         }
         Some(c)
     }

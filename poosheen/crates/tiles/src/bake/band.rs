@@ -7,7 +7,7 @@ use super::{FLAT, FLOW_FRAMES, Stock, line, offset, texel};
 use crate::around::{ANGLE, STOPS, TIES};
 use crate::key::{Band, GROUND_PERIOD, PLAIN, Style};
 use crate::noise::{hash, noise, unit};
-use crate::north::{COVERED, LOST, pixels};
+use crate::north::LOST;
 use crate::paint::{Ink, MIDDLE, Spot};
 use crate::scraps;
 use art::{Bitmap, Texel};
@@ -91,14 +91,10 @@ impl Stock {
         // Stones before a cliff that looks away from the viewer rise up the picture, over the ground before them.
         let rises = matches!(b.style, Style::Foot { .. }) && edge.way[0] < -0.9;
         let most = p * if rises { 0.97 } else { 0.47 };
-        // Up the picture there is room for what has moved there.
-        let room = pixels(
-            (b.moved.0.max(b.moved.1), b.moved.0.max(b.moved.1)),
-            0,
-            self.px,
-        );
-        let room = room + if rises { m } else { 0 };
-        let tall = size + room as u16;
+        // Down the picture there is room for what has moved there.
+        let low = (f32::from(b.moved.most()) * LOST * p).round() as i32;
+        let room = if rises { m } else { 0 };
+        let tall = size + (room + low) as u16;
         let more = [b.more.0, b.more.1].map(|q| f32::from(q) * LOST * p);
         let mut out = Bitmap::new(size, tall, Point::new(m, m + room));
         let turn = |sixteenths: u8| {
@@ -118,11 +114,11 @@ impl Stock {
             Style::Foot { rock, .. } => Some(self.afoot(rock, b.lies)),
             _ => None,
         };
-        for y in -m - room..self.px + m {
+        for y in -m - room..self.px + m + low {
             for x in -m..self.px + m {
                 // It is measured from where its edge is on the map, but shows what belongs to where it is seen.
-                let up = pixels(b.moved, x.clamp(0, self.px - 1), self.px);
-                let (fx, fy) = (x as f32 + 0.5, (y + up) as f32 + 0.5);
+                let down = b.moved.pixels(x.clamp(0, self.px - 1), self.px);
+                let (fx, fy) = (x as f32 + 0.5, (y - down) as f32 + 0.5);
                 let (t, s) = edge.place(fx, fy);
                 // Pixels right on a tile diagonal belong to the north and south triangles.
                 let on = s.abs() < 1e-3 && matches!(b.tri, Tri::N | Tri::S);
@@ -160,7 +156,7 @@ impl Stock {
                 };
                 let texel = if let Some(e) = &eave {
                     let spot = self.spot((0, 0), at.x, at.y, 0, time);
-                    self.eave_texel(e, b, &edge, [x, y + up], at.at, s, &spot)
+                    self.eave_texel(e, b, &edge, [x, y - down], at.at, s, &spot)
                 } else {
                     self.band_texel(b, &edge, &at, afoot.as_ref())
                 };
@@ -263,9 +259,8 @@ impl Stock {
             // The stones of a wall that looks away stand up before the ground beyond it. This strip lies on
             // the wall, so there it goes the other way.
             Style::Climb { .. } if at.south > 0.9 => None,
-            Style::Climb { over, rock, low } => {
-                let share = if low { COVERED } else { 1.0 };
-                let d = self.creep(over, rock, at.at) * loose(at.t) * share;
+            Style::Climb { over, rock } => {
+                let d = self.creep(over, rock, at.at) * loose(at.t);
                 // A pixel or two would only draw a line along the foot.
                 if d < 2.0 {
                     return None;

@@ -179,7 +179,6 @@ impl<'a> Around<'a> {
             (Floor, Wall { .. }) if level && is_rock(lower) => Some(Style::Climb {
                 over: upper.material,
                 rock: lower.material,
-                low: self.lowers() && north::looks_north(way.opposite()),
             }),
             (Fall { .. }, Liquid { .. }) if level => Some(Style::Froth(lower.material)),
             (Liquid { .. }, Fall { .. }) if level => Some(Style::Mist(lower.material)),

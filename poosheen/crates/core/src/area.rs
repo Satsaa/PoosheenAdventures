@@ -166,6 +166,8 @@ pub struct Area {
     pub shade: Vec<f32>,
     /// Index into the content's moods: the light of this place, where it has one of its own.
     pub mood: Option<u16>,
+    /// Whether it is the inside of a house.
+    pub home: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -194,6 +196,7 @@ impl Area {
             dim: None,
             shade: Vec::new(),
             mood: None,
+            home: false,
         }
     }
 

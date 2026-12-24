@@ -6,7 +6,7 @@ use crate::key::{
     Edge, GROUND_PERIOD, Hang, Mitre, Over, Phase, Rim, Skirt, Stair, WALL_PERIOD, Wall,
 };
 use crate::noise::{hash, noise, unit, wave};
-use crate::north::{TALL, deep, looks_north};
+use crate::north::deep;
 use crate::paint::{Ink, MIDDLE, Spot, look};
 use art::Texel;
 use content::{Build, Dress};
@@ -120,32 +120,25 @@ impl Stock {
         if met.is_some_and(|m| m.open) {
             return Texel::default();
         }
-        let [mut along, mut up] = self.wall_place(w, x, y);
-        let mut across = self.across(w.face, w.drift, x, y);
+        let [along, mut up] = self.wall_place(w, x, y);
+        let across = self.across(w.face, w.drift, x, y);
         let mut top = f32::from(w.depth) * p;
         let mut on = *w;
         let mut tier = f32::from(u8::from(w.foot != Rim::Ends));
         if let Some(m) = met {
-            let sideways = |f: Dir8| matches!(f, Dir8::E | Dir8::W);
-            if sideways(m.face) != sideways(w.face) {
-                (along, across) = (across, along);
-            }
             on.face = m.face;
             on.material = m.material;
-            if looks_north(m.face) {
+            if m.below {
                 on.top = if m.ends {
                     Rim::Ends
                 } else {
-                    Rim::Goes(m.material)
+                    Rim::Goes(w.material)
                 };
-                if m.tier > 0 {
-                    on.foot = Rim::Goes(m.material);
-                }
+                on.foot = Rim::Goes(m.material);
+                tier -= 1.0;
             }
-            let depth = if m.face == w.face { w.depth } else { 1 };
-            top = deep(m.face, depth, true) * p;
+            top = deep(m.face, w.depth, true) * p;
             up = m.up * top;
-            tier += f32::from(m.tier);
         }
         let w = &on;
         let squeeze = top / p / f32::from(w.units);
@@ -559,14 +552,15 @@ impl Stock {
         let (dx, dy) = s.face.delta();
         let [across, strip, mut up] = self.stair_place(s, x, y);
         let mut depth = f32::from(s.depth);
+        let mut goes = false;
         if let Some(m) = s.north.and_then(|n| n.meet(x, y, self.px)) {
-            if m.open || m.tier > 0 {
+            // Under it there may be more steps, which go on up to its own.
+            if m.open || m.below && (s.foot || m.ends) {
                 return Texel::default();
             }
-            if looks_north(s.face) {
-                depth = TALL;
-                up = m.up * TALL * p;
-            }
+            depth = deep(s.face, s.depth, true);
+            up = m.up * depth * p;
+            goes = m.below;
         }
         let top = depth * p;
         let from_left = across;
@@ -585,9 +579,9 @@ impl Stock {
             if let Some((d, _)) = d {
                 let ramp = self.wall_ramp(rail_material);
                 // The cheek ends in a square block at its foot and at its top.
-                let block = (s.foot && up < wide + 1.0) || (s.top && top - up < wide + 1.0);
+                let block = (s.foot && up < wide + 1.0) || (s.top && !goes && top - up < wide + 1.0);
                 let seam = (s.foot && (up - wide - 1.0).abs() < 0.5)
-                    || (s.top && (top - up - wide - 1.0).abs() < 0.5);
+                    || (s.top && !goes && (top - up - wide - 1.0).abs() < 0.5);
                 let step = if d >= wide - 1.0 || d < 1.0 || (s.foot && up < 1.0) || seam {
                     0.0
                 } else if d < 2.0 || block {

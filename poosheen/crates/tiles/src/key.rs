@@ -1,7 +1,7 @@
 //! Names of pieces. A key holds everything a piece's pixels depend on, and nothing else, so equal
 //! surroundings share a piece and a piece can be baked anywhere, at any time, in any order.
 
-use crate::north::{North, Slope};
+use crate::north::{North, Shift, Slope};
 use core_::{Dir8, Tri, wire, wire_choices};
 
 /// Tiles after which any ground repeats. Variants hide it.
@@ -179,8 +179,8 @@ pub struct Band {
     pub ends: (u8, u8),
     /// Whether a stair or door lies past an end, so that nothing may lie loose there.
     pub quiet: (bool, bool),
-    /// Quarters of a tile it has moved up the picture, at the west and at the east side of its tile.
-    pub moved: (u8, u8),
+    /// How it has moved down the picture along its tile.
+    pub moved: Shift,
     /// Quarters of a tile it is longer at its ends than its edge is.
     pub more: (i8, i8),
     /// The level of the rock it shows, as in [`Wall`].
@@ -227,8 +227,6 @@ pub enum Style {
     Climb {
         over: u16,
         rock: u16,
-        /// Whether that wall is one of those drawn lower.
-        low: bool,
     },
     /// Border of floating ground where its underside is not seen.
     Border(u16),
@@ -340,6 +338,7 @@ pub struct Instance {
 wire! {
     Wall { material, face, row, depth, units, phase, drift, lies, north, top, foot, mitre, mask }
     North { tiles }
+    Shift { west, own, east }
     Skirt { material, face, row, phase, drift, mask }
     Hang { left, right, phase, drift, mask }
     Over { material, edge, down, goes, pours, laid }
@@ -366,8 +365,8 @@ wire_choices! {
     Rim { 0 Ends, 1 Goes(m) }
     Slope {
         0 Other,
-        1 Open(tier),
-        2 Steep { face, row, depth, tier, material, moved, falls },
+        1 Open,
+        2 Steep { face, below, material, top, foot },
     }
     Edge { 0 Side, 1 Falling, 2 Rising }
     Style {
@@ -378,7 +377,7 @@ wire_choices! {
         4 Shoal(m),
         5 Foot { rock, deep },
         6 Crest { over, rock, deep },
-        7 Climb { over, rock, low },
+        7 Climb { over, rock },
         9 Border(m),
         10 Froth(m),
         11 Brink(m),

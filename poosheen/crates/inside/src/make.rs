@@ -698,6 +698,7 @@ fn carve(w: &mut Work, l: &Lattice, mouths: &[NodeId]) -> Vec<Threshold> {
             grow(w, l, f, &s, k, gap, &holes, &mut shape);
         }
         let mut area = Area::new(format!("{}", k + 1), kind, s.w, s.h);
+        area.home = w.place.build == Built::Home;
         let (floor, wall) = (w.floor, w.wall);
         enclose(&mut area, &shape, |_| floor, |_| wall);
         let mut plane = Plane::new(area);

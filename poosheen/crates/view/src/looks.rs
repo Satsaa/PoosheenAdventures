@@ -7,10 +7,11 @@ use crate::recipe::Recipe;
 use crate::scene::{Acts, Art, Body, Clip, Ember};
 use crate::things::Things;
 use art::{Bitmap, Palette};
+use content::ways::{Face, REACH};
 use content::{Content, Effect, Model, Ref, Role, Stands};
 use core_::geom::Dir8;
 use core_::wire::write;
-use core_::{Area, Building, Form, Grown, Placed, Point, Rng, Tri};
+use core_::{Area, AreaKind, Building, Form, Grown, Placed, Point, Rng, Tri};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use tiles::{CHUNK, Instance, Key, Layer, Plan, Tileset, span_height};
@@ -154,12 +155,23 @@ impl Looks {
 
     /// How high the wall is that a thing is set in, if it is in one. The doors of houses are no taller than a storey lets
     /// them be, nor are those in the foot of something large.
-    fn wall_at(&self, area: &Area, thing: &Placed) -> Option<f32> {
-        /// So high that what bars such a door fills it: see [`content::ways::REACH`].
-        const HOUSE: f32 = 1.5;
+    fn wall_at(&self, area: &Area, thing: &Placed) -> Option<Face> {
+        /// So high that what bars such a door fills it: see [`REACH`].
+        const HOUSE: Face = Face {
+            high: 1.5,
+            reach: REACH,
+            foot: 0.0,
+        };
         if let Some(Form::Wall { face, .. }) = area.tile(thing.at)?.whole().map(|c| c.form) {
-            // Of a wall that looks elsewhere no more is seen than the tile it takes.
-            return Some(f32::from(area.wall_depth(face)));
+            // Of a wall that looks elsewhere no more is seen than the tile it takes, and outside less of one that looks
+            // straight away.
+            let low = area.kind == AreaKind::Surface && face == Dir8::N;
+            let foot = if low { tiles::LOST } else { 0.0 };
+            return Some(Face {
+                high: f32::from(area.wall_depth(face)) - foot,
+                reach: if area.home { REACH } else { 1.0 },
+                foot,
+            });
         }
         let bars = |t: &Placed| {
             let known = usize::from(t.thing) < self.content.things.len();
@@ -191,7 +203,7 @@ impl Looks {
     fn seen(
         &self,
         thing: &Placed,
-        wall: Option<f32>,
+        wall: Option<Face>,
         beside: &[Dir8],
         home: Option<Ref<content::Biome>>,
         signs: &[u8],

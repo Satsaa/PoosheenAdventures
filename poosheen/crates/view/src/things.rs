@@ -7,7 +7,7 @@ use crate::scene::{Acts, Body, Once};
 use crate::shade::{Footing, footing};
 use crate::snow::crown;
 use art::{Baker, Bitmap};
-use content::ways::{Opening, Seen};
+use content::ways::{Face, Opening, Seen};
 use content::{Biome, Content, Model, Ref, Stands, Thing};
 use core_::geom::Dir8;
 use core_::wire::write;
@@ -37,9 +37,9 @@ pub struct Outfit {
     pub shows: Vec<Shown>,
     /// Signs it shows, by their numbers. Only for models that have room for them.
     pub signs: Vec<u8>,
-    /// The wall it goes through or stands in the doorway of, in tenths of a tile: how high and how wide, and how it is
-    /// seen there.
-    pub set: Option<((u8, u8), Seen)>,
+    /// The wall it goes through or stands in the doorway of: how high that is in hundredths of a tile and how many
+    /// hundredths of it are open, how wide it may be in tenths, and how it is seen there.
+    pub set: Option<((u8, u8), (u8, Seen))>,
 }
 
 #[derive(Default)]
@@ -196,10 +196,14 @@ impl Things {
             }
             m = m.showing(bone, &other, f32::from(*size) / 100.0);
         }
-        if let Some(((wall, wide), view)) = outfit.set {
-            let tiles = |v: u8| f32::from(v) / 10.0;
-            let (wall, wide) = (tiles(wall), tiles(wide));
-            m = m.set_in(art::measure_way(&m), &Opening { wall, wide, view });
+        if let Some(((wall, reach), (wide, view))) = outfit.set {
+            let o = Opening {
+                wall: f32::from(wall) / 100.0,
+                reach: f32::from(reach) / 100.0,
+                wide: f32::from(wide) / 10.0,
+                view,
+            };
+            m = m.set_in(art::measure_way(&m), &o);
         }
         m
     }
@@ -463,12 +467,11 @@ impl Things {
         self.body_in(placed, None, beside, None, Vec::new(), &[], "idle")
     }
 
-    /// The same in a country, wearing something. `wall`: how high the one is that its tile is part of, or whose doorway
-    /// it stands in.
+    /// The same in a country, wearing something. `wall`: the one that its tile is part of, or whose doorway it stands in.
     pub fn body_in(
         &self,
         placed: &Placed,
-        wall: Option<f32>,
+        wall: Option<Face>,
         beside: &[Dir8],
         home: Option<Ref<Biome>>,
         wears: Vec<(String, Ref<Model>)>,
@@ -490,9 +493,10 @@ impl Things {
             .below(family.kin.len() + 1);
         let look = family.member(member);
         let flat = look.front <= 0.0;
-        // What bars a doorway fills it, and a way through a wall ends below its rim, whatever model it has.
+        // What bars a doorway fills it, and a way through a wall fits into that, whatever model it has.
         let bars = walled && thing.stands == Stands::Floor && thing.bars();
-        let set = wall.filter(|_| bars || thing.is_way()).map(|high| {
+        let set = wall.filter(|_| bars || thing.is_way()).map(|on| {
+            let high = on.high;
             let view = match (bars, aside) {
                 _ if placed.facing == Dir8::S => Seen::Upright,
                 // Some have a model of their own for this.
@@ -508,9 +512,10 @@ impl Things {
             };
             // Outside, a cliff is much higher than whatever is put in the way of its door.
             let high = if bars { high.min(1.5) } else { high };
-            (((high * 10.0) as u8, (wide * 10.0) as u8), view)
+            let share = |v: f32| (v * 100.0).round() as u8;
+            ((share(high), share(on.reach)), ((wide * 10.0) as u8, view))
         });
-        let laid = bars && set.is_some_and(|s| s.1 != Seen::Upright);
+        let laid = bars && set.is_some_and(|s| s.1.1 != Seen::Upright);
         let on_wall = laid || thing.stands == Stands::Wall && (aside.is_some() || flat);
         let before = walled && placed.facing == Dir8::S;
         // What is set into a wall stands at its foot, unless it is seen from above and lies on it; everything else in the
@@ -543,6 +548,8 @@ impl Things {
             },
             set,
         };
+        // A wall whose foot has come nearer has what is on it that much nearer too.
+        let nearer = wall.map_or(0, |w| (w.foot * px as f32).round() as i32);
         let joins = look.joins();
         // A model seen from straight above that one can walk over is part of the floor.
         let floor = thing.stands == Stands::Floor && !thing.solid;
@@ -556,7 +563,7 @@ impl Things {
         };
         Some(Body {
             strip: self.dressed(&outfit, clip, placed.facing),
-            at: Point::new(w * px / 2 + astray.x, south + up + astray.y),
+            at: Point::new(w * px / 2 + astray.x, south + up + astray.y + nearer),
             up,
             // What is set into a wall shows before it, though both stand on the same line. So does what bars a doorway
             // before its frame.

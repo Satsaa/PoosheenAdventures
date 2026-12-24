@@ -178,10 +178,10 @@ fn a_new_showdown_is_one_file() {
     assert!(seen.get() > 0, "nobody took it");
 }
 
-/// Whatever leads through a wall ends below its rim, on whichever side, and so does what bars it. It fills most of the
-/// face, and is no wider than its tiles leave room for.
+/// Whatever leads through a wall of a house ends below its rim, on whichever side, and so does what bars it. Elsewhere it
+/// may reach up to the rim. It fills most of the face, and is no wider than its tiles leave room for.
 #[test]
-fn doors_end_below_the_rim() {
+fn doors_fit_their_walls() {
     use content::ways::{Opening, REACH, Seen};
     let (mut many, mut wrong) = (0, Vec::new());
     for (_, name, t) in CONTENT.things.iter() {
@@ -203,9 +203,15 @@ fn doors_end_below_the_rim() {
             looks.extend(t.models.iter().map(|m| (m.0, Seen::LaidDown)));
         }
         looks.extend(t.aside.map(|m| (m, Seen::Lying)));
-        for (r, view) in looks {
+        let reaches = looks.iter().flat_map(|l| [REACH, 1.0].map(|reach| (l.0, l.1, reach)));
+        for (r, view, reach) in reaches {
             for m in CONTENT.models[r].family() {
-                let o = Opening { wall, wide, view };
+                let o = Opening {
+                    wall,
+                    reach,
+                    wide,
+                    view,
+                };
                 // In a doorway it has no neighbours, and is drawn so before it is fitted.
                 let m = if m.joins() { m.joined(&[]) } else { m.clone() };
                 let set = m.set_in(art::measure_way(&m), &o);
@@ -228,9 +234,9 @@ fn doors_end_below_the_rim() {
                 let high = high / wall;
                 // Wind, steam and water in a doorway lie low.
                 let least = if t.solid || !bars { 0.4 } else { 0.0 };
-                if !(least..REACH + 0.1).contains(&high) || east - west > wide + 0.1 {
+                if !(least..reach + 0.1).contains(&high) || east - west > wide + 0.1 {
                     wrong.push(format!(
-                        "{name}, {view:?}, reaches {high:.2} up its wall and is {:.2} wide",
+                        "{name}, {view:?}, may reach {reach} and reaches {high:.2} up its wall and is {:.2} wide",
                         east - west
                     ));
                 }

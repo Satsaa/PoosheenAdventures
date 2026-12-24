@@ -111,10 +111,10 @@ and dark creatures carry one glowing color. So:
 
 The camera looks from the south, high up: a tile of ground is square, a tile of height is a tile up the
 screen. A cliff is two tiles deep toward the viewer and one elsewhere on the surface.
-One that looks north is seen over its own edge, at a flat angle, so on the land it is drawn at three quarters of its tile
-(`tiles::north`): its foot stays where the map has it and the ground above goes on over the rest, with its edge, its falls
-and its stairs. Where several stand on one another each moves up by what those under it have lost. The map, and where one
-walks, know nothing of it. Rooms keep walls of a whole tile.
+One that looks straight north is drawn at three quarters of its tile on the land (`tiles::north`), about as thick as those
+that slant beside it, which stay as they are: its top stays where the map has it, its foot comes nearer, and the lower
+ground goes on over the rest, with its edge, its falls and its stairs. Where several stand on one another each moves by
+what those above it have lost. The map, and where one walks, know nothing of it. Rooms keep walls of a whole tile.
 
 Rock is one mass, whatever pieces and tiers it is made of: its stones lie in space, a tier up is a tile south, and only
 where a stack begins and ends is there a foot and a lip. The sun leaves rock by degrees (`blocked` in `light.wgsl`): how far
@@ -214,7 +214,7 @@ that `shows` items (shop stand, rack, table) has bones they lie on. See all with
   bars may go over into each other as open ground, with walls along both sides.
 - **What bars a way stands in its door**, on the door's own tile, at both ends, outside as well as below; never on the tile
   before it. Any thing that `bars` (a gate, something solid that opens, a bolt) does. One way has one such thing.
-- **Doors end at about 80% of their wall** (`content::ways::REACH`), so that wall is seen between them and the rim. No model
+- **Doors of houses end at about 80% of their wall** (`content::ways::REACH`), elsewhere they may reach up to the rim. So in a house wall is seen between them and the rim. No model
   needs to know: whatever is a way or stands in one is built anew in the measures of its wall before it is drawn
   (`Model::set_in`), and laid down where the wall looks elsewhere than south.
 - **Homes have walls that somebody built.** What is `built`, laid or boarded has courses, plaster and joinery (`dress`

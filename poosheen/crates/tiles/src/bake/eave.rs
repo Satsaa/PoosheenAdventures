@@ -8,7 +8,6 @@ use super::{Frame, Stock, line, texel};
 use crate::around::{ANGLE, STOPS};
 use crate::key::{Band, ROCK_PERIOD, Style};
 use crate::noise::{cells, hash, noise, unit};
-use crate::north::COVERED;
 use crate::paint::{Ink, MIDDLE, Spot};
 use art::Texel;
 use content::{Brow, Form};
@@ -131,12 +130,6 @@ impl Stock {
             (true, true) => 0.15,
             (false, false) => 1.0,
             _ => 0.5,
-        };
-        // Less of it over a wall that is drawn lower, or little were left of that.
-        let calm = if b.moved == (0, 0) {
-            calm
-        } else {
-            calm * COVERED
         };
         let m = self.px / 2;
         let wide = self.px + 2 * m;

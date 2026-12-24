@@ -82,7 +82,7 @@ wire! {
     Placed { thing, at, level, facing, span, seed, role }
     Link { from, to, back }
     RegionInfo { name, biome, parent, label }
-    Area { name, kind, w, h, tiles, things, buildings, owner, regions, flow, dim, shade, mood }
+    Area { name, kind, w, h, tiles, things, buildings, owner, regions, flow, dim, shade, mood, home }
     Building { shell, at, w, h, cells, floors, doors, level, family, seed, ruin }
     Grown { seed, member, plan, way, breed, variant, showdown, rank, threat, words }
     World { seed, areas, links, start, sight, grown, notes }
@@ -306,6 +306,7 @@ mod tests {
         area.dim = Some(0.25);
         area.shade = vec![0.5; 6];
         area.mood = Some(3);
+        area.home = true;
         area.owner = vec![[1, 2, 3, u16::MAX]; 6];
         area.regions.push(RegionInfo {
             name: "Tief".into(),

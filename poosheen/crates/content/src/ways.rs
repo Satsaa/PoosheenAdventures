@@ -13,7 +13,8 @@ const WAYS: [&str; 6] = [
     "stairs-down",
 ];
 
-/// How high a way reaches up its wall: the rest is wall between its top and the rim.
+/// How high a way reaches up a wall of a house: the rest is wall between its top and the rim. Elsewhere it may reach up
+/// to the rim.
 pub const REACH: f32 = 0.8;
 /// How much lower one may be that is made so.
 const LOW: f32 = 0.68;
@@ -38,11 +39,24 @@ impl Thing {
     }
 }
 
+/// The face of a wall something is set into. Measures are in tiles.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Face {
+    /// From its foot to its rim, as it is seen.
+    pub high: f32,
+    /// How much of that a way through it may take up, see [`Opening::reach`].
+    pub reach: f32,
+    /// How far its foot is from the edge of its tile.
+    pub foot: f32,
+}
+
 /// What a model is made to fit into. Measures are in tiles.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Opening {
     /// From the foot of the wall to its rim, as it is seen.
     pub wall: f32,
+    /// How much of that it may take up: [`REACH`] in a house, and all of it elsewhere.
+    pub reach: f32,
     /// How wide it may be.
     pub wide: f32,
     pub view: Seen,
@@ -68,7 +82,7 @@ core_::wire_choices! {
 
 /// By how much across and up something changes that is so wide and high.
 fn shares(wide: f32, high: f32, o: &Opening) -> (f32, f32) {
-    let up = high.clamp(LOW * o.wall, REACH * o.wall) / high.max(0.01);
+    let up = high.clamp(LOW * o.wall, o.reach * o.wall) / high.max(0.01);
     let across = if up < 1.0 { (up * SQUAT).min(1.0) } else { up };
     (across.min(o.wide / wide.max(0.01)), up)
 }
@@ -284,6 +298,7 @@ mod tests {
         };
         let o = Opening {
             wall: 1.0,
+            reach: REACH,
             wide: 1.0,
             view: Seen::Upright,
         };

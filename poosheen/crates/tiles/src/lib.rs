@@ -28,7 +28,7 @@ mod tests;
 
 pub use bake::Piece;
 pub use key::{Instance, Key, Layer};
-pub use north::LOST;
+pub use north::{LOST, TALL};
 pub use shell::{Pane, Plan, WindowLight};
 pub use span::{Strip, height as span_height};
 

@@ -1469,15 +1469,16 @@ fn soft_edges_have_no_line() {
     }
 }
 
-/// Cliffs that look north lose a quarter of their tile to the ground above, and what stands on one another loses it
-/// together: down each column of a stack there is rock from the foot to three quarters of its tiles, never ground
-/// between, and its height goes up all the way. Indoors a wall keeps its tile.
+/// Cliffs that look straight north lose a quarter of their tile to the ground before them, and what stands on one
+/// another loses it together: down each column of a stack there is rock over three quarters of its tiles, never ground
+/// between, and its height goes up all the way. It ends where the map has it. What slants keeps its tile, and so does a
+/// wall indoors.
 #[test]
 fn north_cliffs_are_lower_and_whole() {
     let c = content();
     let m = dry(&c)[0];
     const N: i32 = 32;
-    for (kind, kept) in [(AreaKind::Surface, 24), (AreaKind::Cave, 32)] {
+    for (kind, kept) in [(AreaKind::Surface, 24), (AreaKind::Cave, N)] {
         for tiers in 1..=3 {
             let mut set = Tileset::new(&c, N as u16);
             let mut a = Area::new("stack", kind, 30, 30);
@@ -1502,7 +1503,7 @@ fn north_cliffs_are_lower_and_whole() {
                     }
                     let (tier, high) = match w.north.and_then(|n| n.meet(x, y, N)) {
                         Some(k) if k.open => continue,
-                        Some(k) => (k.tier, k.up),
+                        Some(k) => (-i8::from(k.below), k.up),
                         None => (
                             0,
                             set.stock.wall_place(w, x, y)[1] / N as f32 / f32::from(w.depth),
@@ -1514,10 +1515,22 @@ fn north_cliffs_are_lower_and_whole() {
             }
             // Straight and slanting parts of the north side, clear of the corners to the east and west.
             for x in 6 * N..24 * N {
-                let column: Vec<f32> = (0..15 * N)
-                    .filter_map(|y| up[(y * a.w * N + x) as usize])
+                let rows: Vec<(i32, f32)> = (0..15 * N)
+                    .filter_map(|y| up[(y * a.w * N + x) as usize].map(|u| (y, u)))
                     .collect();
-                let most = kept * i32::from(tiers);
+                let column: Vec<f32> = rows.iter().map(|r| r.1).collect();
+                // The toe turns after 7 tiles from the west and from the east, and the foot runs on straight there for
+                // as much as it has moved.
+                let turn = (7 * N - x).max(x + 1 - 23 * N);
+                let all = N * i32::from(tiers);
+                let moved = all - kept * i32::from(tiers);
+                let most = all - (moved - turn.max(0)).max(0);
+                let last = rows.last().map_or(0, |r| r.0 + 1);
+                let top = 2 * N + turn.max(0) + all;
+                assert!(
+                    (last - top).abs() <= 1,
+                    "the top is at {last}, not {top}, at {x} of {tiers} tiers"
+                );
                 assert!(
                     (column.len() as i32 - most).abs() <= 1,
                     "{} pixels of rock, not {most}, at {x} of {tiers} tiers",
