@@ -93,6 +93,8 @@ struct Image {
     // What is seen in the water, in pixels of the picture, and how high above the water it is, or 0 for the sky.
     at: vec2<i32>,
     up: i32,
+    // Whether it is seen from below, where no light falls.
+    under: bool,
 };
 
 // Follows the line of sight from level water, where it is thrown back, north and up: a pixel up for each to the north,
@@ -127,8 +129,18 @@ fn image(p: vec2<i32>, z: i32, sway: i32, least: i32) -> Image {
         if k == 0 || is_water(s) || s == EDGE || s == MELT {
             continue;
         }
-        if s == SPAN && (k & 32) == 0 {
+        if s == SPAN {
+            // What is thin is met in every row or in none, so there is no room for being nearly right.
             high += i32(drop_of_span());
+            if high == up {
+                return Image(q, up, false);
+            }
+            // From below one comes to the dark side of a deck, never to its top.
+            let deep = i32(textureLoad(behind_it, q, 0).x * 255.0 + 0.5);
+            if high > up && deep > 0 && high - deep < up {
+                return Image(q, up, true);
+            }
+            continue;
         }
         if s >= 1 && s <= 8 {
             // Cliffs lean back as much as the line does and would never be met. They count as upright.
@@ -143,11 +155,11 @@ fn image(p: vec2<i32>, z: i32, sway: i32, least: i32) -> Image {
         // Two rows were taken at once. If the row between them is met as well, it is the first.
         let r = q + vec2<i32>(0, 1);
         if kind(r) == k && abs(height(r) - height(q)) <= 2 {
-            return Image(r, up);
+            return Image(r, up, false);
         }
-        return Image(q, up);
+        return Image(q, up, false);
     }
-    return Image(p, 0);
+    return Image(p, 0, false);
 }
 
 // How much of a lamp shows in level water at `z`: its image, drawn out toward the viewer and broken by ripples.
@@ -268,10 +280,13 @@ fn watered(
         let k = i32(there.w * 255.0 + 0.5);
         let r = i32(there.x * 255.0 + 0.5) + i32(there.y * 255.0 + 0.5) * 256;
         var step = there.z * 6.0 - 1.0;
-        if (k & 64) == 0 {
+        if (k & 64) == 0 || seen.under {
             step = 0.0;
         }
-        let glow = textureLoad(rest, seen.at, 0).w;
+        var glow = textureLoad(rest, seen.at, 0).w;
+        if seen.under {
+            glow = 0.0;
+        }
         var image = in_ramp(max(step, 0.0), r);
         image = stained(image, tint, l.air.z * still, l.hue.x * still) * 0.9;
         image = mix(image, in_ramp(step + 2.0, r), min(glow * 1.5, 1.0));

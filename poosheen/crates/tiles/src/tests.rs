@@ -1479,6 +1479,35 @@ fn depth_has_no_edge_of_its_own() {
     }
 }
 
+/// A bridge leaves its banks level, climbs gently and has no bend, however long it is.
+#[test]
+fn bridges_rise_gently() {
+    const STEP: f32 = 1.0 / 32.0;
+    let c = content();
+    let mut some = 0;
+    for (_, name, s) in c.spans.iter().filter(|(_, _, s)| s.bow.0 > 0.0) {
+        some += 1;
+        for long in 1..=24u8 {
+            let long = f32::from(long);
+            let at = |k: i32| span::height(s, long, k as f32 * STEP);
+            let slope = |k: i32| (at(k + 1) - at(k)) / STEP;
+            let all = (long / STEP) as i32;
+            assert!(
+                slope(0).abs() < 0.03,
+                "{name} {long}: starts with {}",
+                slope(0)
+            );
+            assert!(at(all / 2) > 0.7 * STEP, "{name} {long}: does not rise");
+            for k in 1..all {
+                assert!(slope(k).abs() < 0.25, "{name} {long}: too steep at {k}");
+                let bend = (slope(k) - slope(k - 1)).abs();
+                assert!(bend < 0.06, "{name} {long}: bends by {bend} at {k}");
+            }
+        }
+    }
+    assert!(some > 0, "no bridge rises");
+}
+
 /// The light finds the water's line on piles by their heights, so those go on below the banks.
 #[test]
 fn piles_say_how_far_down_they_go() {

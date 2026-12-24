@@ -1,7 +1,7 @@
 //! Docks: where a street comes near water that is deep and wide enough, something long is built out over it.
 
 use crate::ground::Strip;
-use crate::work::{ALIEN, THING, WAY, Work};
+use crate::work::{ALIEN, SPAN, THING, WAY, Work};
 use content::{Stands, Thing};
 use core_::{Dir8, Form, Placed};
 
@@ -65,6 +65,17 @@ impl Work<'_> {
                             long -= 1;
                         }
                         if long < 4 {
+                            continue;
+                        }
+                        // Nobody ties up a boat to the railing of a bridge.
+                        let bridged = (0..=long + 1).any(|k| {
+                            (-2..=2).any(|s| {
+                                let (x, y) = (x + dx * k + sx * s, y + dy * k + sy * s);
+                                self.tile(x, y)
+                                    .is_some_and(|i| self.marks[i] & SPAN != 0 || self.g.spanned(i))
+                            })
+                        });
+                        if bridged {
                             continue;
                         }
                         let near = self.docks.iter().any(|p| {

@@ -33,15 +33,15 @@ pub const WALLED: u16 = 1024;
 pub const ROAD: u16 = 2048;
 /// Before a goal of a road, such as a way down. Unlike before a house, nothing at all may stand there.
 pub const GOAL: u16 = 4096;
-const TAKEN: u16 = WAY | BUILT | VEIL | PLOT | THING | DOOR | ALIEN | GOAL;
+/// Under a bridge or stairs and right beside them, where their posts stand: one comes to them from their ends only.
+pub const SPAN: u16 = 8192;
+const TAKEN: u16 = WAY | BUILT | VEIL | PLOT | THING | DOOR | ALIEN | GOAL | SPAN;
 
 pub const FAR: u16 = u16::MAX;
 
 pub struct Street {
     pub line: Line,
     pub wide: Vec<i32>,
-    /// Width its line was laid out for.
-    pub laid: i32,
     pub made: Ref<Road>,
     pub main: bool,
     /// Part of a road between places.
@@ -173,8 +173,15 @@ impl Work<'_> {
             .into_iter()
             .filter_map(|p| self.g.index(p))
             .collect();
+        let beside: Vec<usize> = (s.line.leaps.iter())
+            .flat_map(|l| l.1.strip.broader().tiles())
+            .filter_map(|(x, y, _)| self.g.index(Point::new(x, y)))
+            .collect();
         for i in on {
             self.marks[i] |= STREET;
+        }
+        for i in beside {
+            self.marks[i] |= SPAN;
         }
     }
 
@@ -196,7 +203,7 @@ impl Work<'_> {
                 let m = self.marks[i];
                 run[0] += u32::from(self.g.free[i] != 15 || m & TAKEN != 0);
                 run[1] += u32::from(m & (BUILT | WALLED) != 0);
-                run[2] += u32::from(m & (WAY | PLOT | DOOR) != 0);
+                run[2] += u32::from(m & (WAY | PLOT | DOOR | SPAN) != 0);
                 let k = (y + 1) * row + x + 1;
                 s.taken[k] = s.taken[k - row] + run[0];
                 s.built[k] = s.built[k - row] + run[1];
@@ -213,7 +220,7 @@ impl Work<'_> {
         self.steps.resize(self.marks.len(), FAR);
         let mut line: VecDeque<u32> = VecDeque::new();
         for (i, m) in self.marks.iter().enumerate() {
-            if m & WAY != 0 && self.g.free[i] == 15 {
+            if m & WAY != 0 && m & SPAN == 0 && self.g.free[i] == 15 {
                 self.steps[i] = 0;
                 line.push_back(i as u32);
             }

@@ -326,7 +326,33 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
             .tile(p)
             .is_some_and(|t| t.cells.iter().any(|c| hard[usize::from(c.material)]))
     };
-    let paint: Vec<_> = made.paint.iter().filter(|(p, ..)| !laid(f, *p)).collect();
+    // A road that ends at a bridge of the plan, or passes one, opens out to all its width.
+    let mut whole: Vec<(Point, u8, u16)> = Vec::new();
+    let of: std::collections::BTreeMap<Point, (u8, u16)> =
+        (made.paint.iter().map(|(p, mask, m)| (*p, (*mask, *m)))).collect();
+    for t in &f.area.things {
+        if content.grown_of(t.thing).is_some() {
+            continue;
+        }
+        let thing = &content.things[Ref::new(t.thing)];
+        if thing.stands != Stands::Across || thing.span.is_none_or(|s| content.spans[s].open) {
+            continue;
+        }
+        for end in town::Strip::of(t).ends() {
+            let on = |(x, y, mask): &(i32, i32, u8)| {
+                let (has, m) = of.get(&Point::new(*x, *y))?;
+                (has & mask != 0).then_some(*m)
+            };
+            if let Some(m) = end.iter().find_map(on) {
+                whole.extend((end.iter()).map(|(x, y, mask)| (Point::new(*x, *y), *mask, m)));
+            }
+        }
+    }
+    let paint: Vec<_> = whole
+        .iter()
+        .chain(&made.paint)
+        .filter(|(p, ..)| !laid(f, *p))
+        .collect();
     let mut road: std::collections::BTreeMap<Point, u16> = std::collections::BTreeMap::new();
     for (p, mask, m) in paint {
         if *mask == 15 {
