@@ -5,6 +5,7 @@
 
 mod census;
 mod picture;
+mod solid;
 mod words;
 
 pub use picture::Image;
@@ -19,6 +20,8 @@ use core_::{Placed, Point, World};
 use pact::stage::{Stage, Time};
 use picture::{Show, Source};
 use serde::Serialize;
+use solid::Solid;
+pub use solid::Turned;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 use words::{Leads, plain};
@@ -127,6 +130,8 @@ pub struct Book {
     people: BTreeMap<u64, (u32, Placed)>,
     looks: picture::Studio,
     shown: Option<((usize, usize), Show)>,
+    /// What was last looked at as a body, kept while another clip of it is chosen.
+    solid: Option<((usize, usize), Solid)>,
 }
 
 #[derive(Serialize)]
@@ -213,6 +218,7 @@ impl Book {
             grounds: census::Grounds::default(),
             people: BTreeMap::new(),
             shown: None,
+            solid: None,
         };
         book.read();
         Ok(book)
@@ -334,6 +340,7 @@ impl Book {
         self.stage = None;
         self.people.clear();
         self.shown = None;
+        self.solid = None;
         self.looks.enter(self.world.grown.clone());
         self.meet();
         self.count();
@@ -978,6 +985,7 @@ impl Book {
         let source = all.swap_remove(variant).1;
         let clips = source.clips();
         let views = source.views();
+        let solid = matches!(source, Source::Model { .. });
         let clip = if clips.iter().any(|c| c == clip) {
             clip.to_owned()
         } else {
@@ -993,7 +1001,7 @@ impl Book {
         Some(
             serde_json::json!({
                 "variants": names, "variant": variant, "clips": clips, "titles": titles,
-                "clip": clip, "views": views, "w": w, "h": h,
+                "clip": clip, "views": views, "w": w, "h": h, "solid": solid,
             })
             .to_string(),
         )

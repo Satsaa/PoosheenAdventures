@@ -70,6 +70,31 @@ impl Image {
     }
 }
 
+/// The light that small things in the air are seen in.
+pub(super) const LIGHT: Light = Light {
+    sun: [1.0; 3],
+    sun_power: 0.8,
+    toward: [0.0, 0.0, 1.0],
+    sky: [1.0; 3],
+    sky_power: 0.7,
+    rim: [0.0; 3],
+    rim_power: 0.0,
+    shift: 0.0,
+    lamps: 1.0,
+    dusk: 2.0,
+    haze: 0.0,
+    soak: 1.0,
+    own: 0.0,
+    deep: 0.0,
+    open: true,
+    wet: 0.0,
+    white: 0.0,
+    rain: 0.0,
+    shade: ([0.0; 3], 0.0),
+    veil: Veil::NONE,
+    kindles: 0.0,
+};
+
 /// Something to look at.
 pub enum Source {
     Model {
@@ -637,6 +662,14 @@ impl Show {
         }
     }
 
+    pub const fn source(&self) -> &Source {
+        &self.source
+    }
+
+    pub fn clip(&self) -> &str {
+        &self.clip
+    }
+
     pub const fn size(&self) -> (i32, i32) {
         self.size
     }
@@ -740,29 +773,6 @@ impl Show {
     /// Everything small in the air.
     fn sprinkle(&self, seconds: f64, studio: &Studio, out: &mut Image) {
         let content = &studio.content;
-        let light = Light {
-            sun: [1.0; 3],
-            sun_power: 0.8,
-            toward: [0.0, 0.0, 1.0],
-            sky: [1.0; 3],
-            sky_power: 0.7,
-            rim: [0.0; 3],
-            rim_power: 0.0,
-            shift: 0.0,
-            lamps: 1.0,
-            dusk: 2.0,
-            haze: 0.0,
-            soak: 1.0,
-            own: 0.0,
-            deep: 0.0,
-            open: true,
-            wet: 0.0,
-            white: 0.0,
-            rain: 0.0,
-            shade: ([0.0; 3], 0.0),
-            veil: Veil::NONE,
-            kindles: 0.0,
-        };
         let mut air = Air::default();
         let to = Point::new(self.corner.x + self.size.0, self.corner.y + self.size.1);
         let mut run =
@@ -770,7 +780,7 @@ impl Show {
                 let now = Moment {
                     seconds,
                     hour,
-                    light: &light,
+                    light: &LIGHT,
                     brought,
                     spells: &[],
                     fires,

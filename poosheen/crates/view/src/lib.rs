@@ -17,6 +17,7 @@ pub mod demo;
 pub mod desktop;
 mod drift;
 pub mod export;
+pub mod form;
 mod frame;
 mod guide;
 pub mod inspect;

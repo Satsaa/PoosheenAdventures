@@ -58,12 +58,17 @@ const button = (name, label, onclick) => {
 async function asker({ hire, program }) {
   const worker = hire?.("book-worker.js");
   if (!worker) {
-    const { Book } = await import("./view.js");
+    const { Book, Screen } = await import("./view.js");
     const book = new Book();
+    let screen;
     return async (what, ...of) => {
       // The page gets a breath between two questions, as it has to do all by itself.
       await new Promise((done) => setTimeout(done));
-      return book[what](...of) ?? null;
+      if (what === "screen") {
+        screen = await Screen.on(of[0]);
+        return screen.name();
+      }
+      return (what === "solid" ? book.solid(screen, ...of) : book[what](...of)) ?? null;
     };
   }
   let n = 0;
@@ -81,7 +86,8 @@ async function asker({ hire, program }) {
   worker.postMessage(program);
   return (what, ...of) => new Promise((done, fail) => {
     waits.set(++n, { done, fail });
-    worker.postMessage([n, what, of]);
+    // A canvas is handed over, not copied.
+    worker.postMessage([n, what, of], what === "screen" ? of : []);
   });
 }
 
@@ -403,17 +409,118 @@ export async function make(page) {
     }
     const fresh = !show || show.id !== id;
     show = { ...JSON.parse(got), id, view: how.view, since: performance.now() };
-    if (fresh) article.querySelector(".stage").classList.remove("there");
+    if (fresh) {
+      article.querySelector(".stage").classList.remove("there", "solid");
+      face();
+    }
     drawLooks();
     if (!playing) play();
   }
-  const turn = (by) => show && show.views > 1 && look({ ...show, view: (show.view + by + 8) % 8 });
+  const turn = (by) => (bodily() ? spin(by * -30, 0) : show && show.views > 1 && look({ ...show, view: (show.view + by + 8) % 8 }));
   const other = (by) => show && show.variants.length > 1
     && look({ ...show, variant: (show.variant + by + show.variants.length) % show.variants.length });
+
+  // As a body: drawn by the card for every picture of the screen, as it is at that moment. There is one canvas for it,
+  // which goes from stage to stage, and it is only made when somebody wants to see one.
+  let solid = false;
+  let canSolid = typeof OffscreenCanvas !== "undefined" && !!HTMLCanvasElement.prototype.transferControlToOffscreen;
+  let screen = null;
+  let eye = {};
+  const CALM = matchMedia("(prefers-reduced-motion: reduce)");
+  const bodily = () => solid && canSolid && !!show?.solid;
+  const face = () => { eye = { turn: -28, down: NaN, near: 1, touched: false }; };
+  function choose(on) {
+    solid = on;
+    // The button that was pressed is made anew.
+    const held = looks.contains(document.activeElement);
+    if (!on) stage.parentElement.classList.remove("solid");
+    drawLooks();
+    if (held) looks.querySelector('.ways [aria-pressed="true"]')?.focus();
+  }
+  function spin(across, down) {
+    eye.touched = true;
+    eye.turn = (eye.turn + across) % 360;
+    if (down) eye.down = Math.max(-25, Math.min(88, (Number.isNaN(eye.down) ? 14 : eye.down) + down));
+  }
+  function zoom(by) {
+    eye.touched = true;
+    eye.near = Math.max(0.5, Math.min(8, eye.near * by));
+  }
+  function makeScreen() {
+    const canvas = make_("canvas", { className: "body", tabIndex: 0 });
+    canvas.setAttribute("role", "img");
+    const held = new Map();
+    const wide = () => {
+      const [a, b] = [...held.values()];
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    };
+    canvas.onpointerdown = (e) => {
+      if (e.button) return;
+      held.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      canvas.setPointerCapture(e.pointerId);
+      eye.touched = true;
+    };
+    canvas.onpointermove = (e) => {
+      const last = held.get(e.pointerId);
+      if (!last) return;
+      const before = held.size === 2 ? wide() : 0;
+      const [x, y] = [e.clientX - last.x, e.clientY - last.y];
+      held.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (held.size === 1) spin(x * -0.5, y * 0.4);
+      else if (held.size === 2 && before > 0) zoom(wide() / before);
+    };
+    canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = (e) => held.delete(e.pointerId);
+    canvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      zoom(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015)));
+    }, { passive: false });
+    const ready = ask("screen", canvas.transferControlToOffscreen());
+    return { canvas, ready };
+  }
+  async function embody(s, now, before) {
+    screen ??= makeScreen();
+    try {
+      await screen.ready;
+    } catch {
+      // No card that could.
+      canSolid = false;
+      if (s === show) drawLooks();
+      return;
+    }
+    if (s !== show) return;
+    const { canvas } = screen;
+    const box = stage.parentElement;
+    if (!eye.touched && !CALM.matches && s.embodied) eye.turn = (eye.turn + Math.min(now - before, 100) * 0.014) % 360;
+    const dots = devicePixelRatio || 1;
+    const seconds = Math.max(0, now - s.since) / 1000;
+    const down = await ask("solid", seconds, eye.turn, eye.down, eye.near,
+      Math.round(box.clientWidth * dots), Math.round(box.clientHeight * dots)).catch(() => null);
+    if (s !== show || !solid || down === null) return;
+    if (Number.isNaN(eye.down)) eye.down = down;
+    if (canvas.parentElement !== box) box.append(canvas);
+    if (!s.embodied) {
+      s.embodied = true;
+      // From its beginning, however long it took to make.
+      s.since = performance.now();
+      canvas.setAttribute("aria-label", `${told.name} in 3D. Arrow keys turn it, plus and minus zoom.`);
+      box.classList.add("solid", "there");
+    }
+  }
   function drawLooks() {
     const s = show;
     const parts = [];
-    if (s.views > 1) {
+    if (s.solid && canSolid) {
+      const choice = (title, on) => {
+        const b = make_("button", { textContent: title, onclick: () => choose(on) });
+        b.setAttribute("aria-pressed", on === solid);
+        return b;
+      };
+      const both = make_("div", { className: "ways" }, choice("Pixels", false), choice("3D", true));
+      both.setAttribute("role", "group");
+      both.setAttribute("aria-label", "Shown as");
+      parts.push(both);
+    }
+    if (s.views > 1 || bodily()) {
       parts.push(make_("div", {}, button("left", "Turn left", () => turn(1)), button("right", "Turn right", () => turn(-1))));
     }
     if (s.variants.length > 1) {
@@ -446,10 +553,15 @@ export async function make(page) {
       const s = show;
       // The page may have been left in the meantime.
       if (!s) break;
+      if (bodily()) {
+        await embody(s, now, before);
+        before = now;
+        continue;
+      }
       if (now - before < 60) continue;
       before = now;
       const p = picture(await ask("frame", (now - s.since) / 1000, 30).catch(() => null));
-      if (!p || s !== show) continue;
+      if (!p || s !== show || bodily()) continue;
       const box = stage.parentElement;
       paint(stage, p, box.clientWidth, box.clientHeight, 8 * (devicePixelRatio || 1));
       box.classList.add("there");
@@ -486,6 +598,10 @@ export async function make(page) {
       if (seen[active]) open(seen[active].id).then(() => !typing && article.focus());
     } else if (!typing && e.key === "Backspace") {
       if (told) goBack();
+    } else if (!typing && bodily() && "+=-".includes(e.key) && !(e.ctrlKey || e.metaKey)) {
+      zoom(e.key === "-" ? 1 / 1.2 : 1.2);
+    } else if (bodily() && e.target === screen?.canvas && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      spin(0, e.key === "ArrowUp" ? -10 : 10);
     } else if (!typing && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
       turn(e.key === "ArrowLeft" ? 1 : -1);
     } else {

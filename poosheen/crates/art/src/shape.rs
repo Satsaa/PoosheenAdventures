@@ -113,6 +113,21 @@ impl Faces {
         self.all()[self.on(p)].0
     }
 
+    /// How far a point on a face is from the nearest edge of that face.
+    pub fn to_edge(&self, p: V3) -> f32 {
+        let on = self.on(p);
+        let facing = self.planes[on].0;
+        let mut nearest = f32::MAX;
+        for (k, (other, at)) in self.all().iter().enumerate() {
+            let cos = dot(*other, facing);
+            let sin = (1.0 - cos * cos).max(0.0).sqrt();
+            if k != on && sin > 1e-3 {
+                nearest = nearest.min((at - dot(*other, p)).max(0.0) / sin);
+            }
+        }
+        nearest
+    }
+
     fn on(&self, p: V3) -> usize {
         let far = |k: usize| dot(self.planes[k].0, p) - self.planes[k].1;
         (0..self.many).fold(0, |a, k| if far(k) > far(a) { k } else { a })

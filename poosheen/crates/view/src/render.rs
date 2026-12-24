@@ -490,7 +490,7 @@ fn onto<'a>(view: &'a wgpu::TextureView) -> Option<wgpu::RenderPassColorAttachme
 }
 
 /// A shader as it was built in, or as it is in the folder that `SHADERS` names, to work on one without building.
-fn shader(name: &str, built_in: &'static str) -> Cow<'static, str> {
+pub fn shader(name: &str, built_in: &'static str) -> Cow<'static, str> {
     let there = std::env::var_os("SHADERS").map(|d| std::path::Path::new(&d).join(name));
     match there.and_then(|p| std::fs::read_to_string(p).ok()) {
         Some(s) => Cow::Owned(s),
@@ -528,6 +528,7 @@ pub fn shaders() -> Vec<(&'static str, String)> {
         plain("draw.wgsl", include_str!("draw.wgsl")),
         plain("tops.wgsl", include_str!("tops.wgsl")),
         plain("dots.wgsl", include_str!("dots.wgsl")),
+        plain("form.wgsl", include_str!("form.wgsl")),
     ]
 }
 
