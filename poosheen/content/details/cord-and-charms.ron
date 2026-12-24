@@ -1,0 +1,16 @@
+// Each of the charms failed once.
+(
+    on: ["cloth"],
+    layer: "hem",
+    fit: (weight: 2),
+    times: 14,
+    round: "(i - 0.5) * 360 / n",
+    up: "-0.30 - 0.06 * cos(i * 77)",
+    sketch: (
+        skins: [("cord", (ramp: "wood-dark"))],
+        parts: [
+            (skin: "cord", shape: Box(("3.4 * max(hx, hy) / n", "1.6 * px", "1.6 * px"), "0.8 * px"), at: (0, "0.8 * px", 0)),
+            (skin: "trim", when: "0.5 - (i % 3)", shape: Egg(("2 * px", "1.6 * px", "2.8 * px")), at: (0, "2 * px", "-4 * px")),
+        ],
+    ),
+)

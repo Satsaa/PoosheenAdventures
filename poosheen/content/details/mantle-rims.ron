@@ -1,0 +1,16 @@
+// It wears itself in layers, and the lowest one drags.
+(
+    on: ["trunk"],
+    layer: "build",
+    fit: (weight: 6, only: ["jelly", "soft", "one-eyed"], never: ["ghostly", "scaly"]),
+    lets: [("many", "max(round(1.6 * hz / max(14 * px, hz * 0.42)), 2)")],
+    rows: "many",
+    times: 15,
+    round: "(i - 0.5) * 360 / n",
+    up: "0.86 - 1.7 * (j - 0.5) / m + 0.07 * sin(i * 96 + j * 70)",
+    sketch: (
+        lets: [("u", "0.86 - 1.7 * (j - 0.5) / m"), ("w", "3.9 * max(hx, hy) / n * sqrt(1.05 - u * u)")],
+        parts: [(skin: "it", shape: Egg(("w", "max(hx * 0.09, 3.4 * px)", "max(hz * 0.13, 4 * px)")), turn: (-18, 0, 0))],
+        marks: [(skin: "dark", shape: Egg(("w", "7 * px", "1.6 * px")), at: (0, 0, "-max(hz * 0.13, 4 * px) - 1 * px"))],
+    ),
+)

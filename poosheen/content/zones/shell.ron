@@ -1,1 +1,1 @@
-(roles: ["shell"], worn: ["shell"], least: 8, layers: [("plates", 1), ("growth", 0.8)])
+(roles: ["shell"], worn: ["shell"], least: 8, layers: [("plates", 1), ("growth", 0.8), ("skin", 1)], lesser: ["skin"])

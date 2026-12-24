@@ -1,0 +1,19 @@
+// Every plate has a year in it, and it has not liked any of them.
+(
+    on: ["shell"],
+    layer: "plates",
+    fit: (weight: 3),
+    rows: 4,
+    times: "14 - 3 * j",
+    round: "(i + 0.5 * (j % 2)) * 360 / n",
+    up: "0.02 + 0.27 * (j - 1)",
+    sketch: (
+        lets: [("s", "3.0 * hx * sqrt(1.03 - (0.02 + 0.27 * (j - 1)) * (0.02 + 0.27 * (j - 1))) / n"), ("h", "hz * 0.24")],
+        parts: [
+            (skin: "it", shape: Egg(("s * 0.92", "max(s * 0.16, 2.6 * px)", "h")), turn: (-7, 0, 0)),
+            (skin: "it", shape: Egg(("s * 0.62", "max(s * 0.18, 2.6 * px)", "h * 0.62")), at: (0, "max(s * 0.11, 1.7 * px)", "h * 0.1"), turn: (-7, 0, 0)),
+            (skin: "horn", shape: Egg(("s * 0.30", "max(s * 0.20, 2.6 * px)", "h * 0.30")), at: (0, "max(s * 0.18, 3 * px)", "h * 0.2")),
+        ],
+        marks: [(skin: "dark", shape: Egg(("s * 1.2", "3 * px", "h * 1.25")))],
+    ),
+)

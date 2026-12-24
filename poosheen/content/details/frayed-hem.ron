@@ -1,0 +1,10 @@
+(
+    on: ["cloth"],
+    layer: "hem",
+    fit: (weight: 2),
+    times: "max(round(6.28 * hx / (8 * px)), 7)",
+    round: "i * 360 / n",
+    up: "-0.86 + roll(-0.06, 0.06, 1)",
+    hangs: true,
+    sketch: (parts: [(skin: "it", shape: Limb(to: ("roll(-2, 2, 2) * px", "1 * px", "-roll(5, 11, 3) * px"), from_r: "3 * px", to_r: "0.8 * px"))]),
+)

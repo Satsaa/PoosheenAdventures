@@ -264,7 +264,7 @@ impl<'a> Baker<'a> {
             baker: self,
             solids: &solids,
             layers: &layers,
-            behind: Behind::new(&solids, self.camera),
+            behind: Behind::new(&solids, &layers, frame, self.camera),
             marks: self.marks(&joints),
             time: time(clip, number),
         };

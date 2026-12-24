@@ -1,0 +1,2 @@
+// Arms without bones. They lie close together, so each has few things on it, and large ones.
+(roles: ["limb", "curl"], least: 2.4, layers: [("grip", 1)])

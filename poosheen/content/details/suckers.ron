@@ -1,15 +1,15 @@
 // Each of them would like to keep you.
 (
-    on: ["tail"],
-    layer: "ridge",
-    fit: (weight: 6, only: ["tentacled", "soft"]),
-    rows: "max(round(1.8 * hz / max(7 * px, hx * 0.8)), 2)",
+    on: ["tentacle"],
+    layer: "grip",
+    fit: (weight: 6),
+    rows: "max(round(2 * hz / max(10 * px, hx * 1.5)), 2)",
     both: true,
-    round: "26",
-    up: "0.9 - 1.8 * (j - 0.5) / m",
+    round: 34,
+    up: "0.95 - 1.9 * (j - 0.5) / m",
     sketch: (
-        lets: [("r", "max(hx * 0.32, 2.4 * px)")],
-        parts: [(skin: "pale", shape: Egg(("r", "r * 0.7", "r")))],
-        marks: [(skin: "dark", when: "r - 2.6 * px", shape: Ball("r * 0.42"), at: (0, "r * 0.8", 0))],
+        lets: [("r", "max(hx * 0.52, 3 * px)")],
+        parts: [(skin: "pale", shape: Egg(("r", "r * 0.5", "r")))],
+        marks: [(skin: "dark", when: "r - 2.9 * px", shape: Ball("r * 0.45"), at: (0, "r * 0.6", 0))],
     ),
 )

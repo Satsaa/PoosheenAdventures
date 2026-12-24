@@ -1,0 +1,20 @@
+// Do not press them.
+(
+    on: ["trunk", "bulk", "head", "coil", "petal"],
+    layer: "skin",
+    fit: (weight: 4, only: ["jelly", "soft", "slick", "coldblood", "wobbly", "bog"], suits: [("bog", 1.6), ("slick", 1.5), ("jelly", 1.5)], never: ["mineral", "furry", "feathered"]),
+    lets: [("gap", "max(14 * px, hx * 0.42)")],
+    rows: "max(round(1.8 * hz / gap), 2)",
+    times: "max(round(6 * hx / gap), 4)",
+    round: "(i + 0.5 * (j % 2)) * 360 / n + roll(-10, 10, j)",
+    up: "1.04 - 2 * (j - 0.5) / m + roll(-0.09, 0.09, j + 5)",
+    sketch: (
+        lets: [("r", "gap * roll(0.22, 0.36, j + 3)")],
+        parts: [
+            (skin: "it", shape: Egg(("r", "r * 0.5", "r * 0.9"))),
+            (skin: "it", when: "r - 4 * px", shape: Egg(("r * 0.5", "r * 0.36", "r * 0.5")), at: ("r * 1.25", 0, "-r * 0.7")),
+            (skin: "pale", when: "roll(0, 1, j + 40) - 0.45", shape: Egg(("r * 0.42", "r * 0.24", "r * 0.36")), at: ("-r * 0.1", "r * 0.40", "r * 0.1")),
+        ],
+        marks: [(skin: "dark", shape: Egg(("r * 1.22", "4 * px", "r * 1.12")), at: (0, 0, "-r * 0.05"))],
+    ),
+)

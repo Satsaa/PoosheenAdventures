@@ -1,0 +1,14 @@
+// Short ones over the long ones, so that the wind does not notice the arm.
+(
+    on: ["wing"],
+    layer: "cover",
+    fit: (weight: 3),
+    rows: "max(round(2 * hz / max(7 * px, hx * 0.8)), 3)",
+    times: 4,
+    round: "(i - 0.5) * 90 + 22 * (j % 2)",
+    up: "0.95 - 1.9 * (j - 0.5) / m",
+    sketch: (
+        parts: [(skin: "it", shape: Egg(("max(hx * 0.62, 3 * px)", "max(hx * 0.22, 2 * px)", "max(hx * 0.72, 4.4 * px)")), at: (0, 0, "-hx * 0.15"), turn: (-14, 0, "roll(-8, 8, i + j)"))],
+        marks: [(skin: "dark", shape: Egg(("max(hx * 0.5, 2.4 * px)", "3 * px", "1 * px")), at: (0, 0, "-max(hx * 0.72, 4.4 * px) - hx * 0.15"))],
+    ),
+)

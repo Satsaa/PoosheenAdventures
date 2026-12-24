@@ -1,0 +1,14 @@
+// Scales with an edge on them, for whoever strokes it the wrong way.
+(
+    on: ["trunk", "bulk", "head", "coil"],
+    layer: "skin",
+    fit: (weight: 4, only: ["scaly", "chitin", "armored-body", "finned"], never: ["furry", "feathered", "mineral"]),
+    lets: [("gap", "max(11 * px, hx * 0.34)")],
+    rows: "max(round(1.8 * hz / gap), 2)",
+    times: "max(round(6.28 * hx / gap), 5)",
+    round: "(i + 0.5 * (j % 2)) * 360 / n",
+    up: "1.02 - 2 * (j - 0.5) / m",
+    sketch: (parts: [
+        (skin: "it", shape: Limb(to: (0, "gap * 0.12", "-gap * 0.5"), from_r: "1.4 * px", to_r: "2.6 * px"), at: (0, 0, "gap * 0.3")),
+    ]),
+)

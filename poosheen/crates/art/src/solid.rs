@@ -6,6 +6,7 @@ use crate::shape::{Faces, around, distance, thinnest};
 use crate::vec::{Mat, add, dot, each, len, mul};
 use content::Model;
 use content::model::{Join, Shape, V3};
+use std::cell::OnceCell;
 
 /// Which parts make which solid. The same for every drawing of a model.
 pub struct Plan {
@@ -184,6 +185,20 @@ impl Plan {
             depth: 1.0,
         };
         let mut pieces: Vec<Piece> = Vec::new();
+        // Where each of them is at rest, worked out when it is first asked for: great creatures have hundreds.
+        let mut resting: Vec<OnceCell<Option<Placed>>> = Vec::new();
+        let place = |q: &Piece| {
+            let p = &model.parts[q.part];
+            let whole = Joint {
+                scale: [1.0; 3],
+                ..joints[q.bone]
+            };
+            let placed = Placed::new(p.shape, p.at, p.turn, q.mirrored, &whole, camera)?;
+            Some(match &p.toward {
+                Some(b) => placed.toward(joints[bone(model, b)].at),
+                None => placed,
+            })
+        };
         let mut solids = 0;
         for (i, part) in model.parts.iter().enumerate() {
             if model.skins[part.skin].is_mark() != marks {
@@ -221,20 +236,13 @@ impl Plan {
                         };
                         piece.solid = known
                             .iter()
-                            .filter(|q| q.solid.is_some() && model.parts[q.part].skin == part.skin)
-                            .map(|q| {
-                                let p = &model.parts[q.part];
-                                let whole = Joint {
-                                    scale: [1.0; 3],
-                                    ..joints[q.bone]
-                                };
-                                let d =
-                                    Placed::new(p.shape, p.at, p.turn, q.mirrored, &whole, camera)
-                                        .map(|q| match &p.toward {
-                                            Some(b) => q.toward(joints[bone(model, b)].at),
-                                            None => q,
-                                        })
-                                        .map_or(f32::MAX, |p| p.distance(p.inside(middle)));
+                            .zip(&resting)
+                            .filter(|(q, _)| {
+                                q.solid.is_some() && model.parts[q.part].skin == part.skin
+                            })
+                            .map(|(q, at)| {
+                                let placed = at.get_or_init(|| place(q)).as_ref();
+                                let d = placed.map_or(f32::MAX, |p| p.distance(p.inside(middle)));
                                 (d, q.solid)
                             })
                             .min_by(|a, b| a.0.total_cmp(&b.0))
@@ -253,6 +261,7 @@ impl Plan {
                     }
                 }
                 pieces.push(piece);
+                resting.push(OnceCell::new());
             }
         }
         Self { pieces, solids }
@@ -318,13 +327,17 @@ impl Solid {
                 ends: None,
             })
             .collect();
+        let holes: Vec<usize> = (0..plan.pieces.len())
+            .filter(|&i| plan.pieces[i].solid.is_none())
+            .collect();
         for (i, piece) in plan.pieces.iter().enumerate() {
             let (Some(solid), Some(placed)) = (piece.solid, place(piece)) else {
                 continue;
             };
-            let cuts = plan.pieces[i + 1..]
+            let cuts = holes[holes.partition_point(|&c| c <= i)..]
                 .iter()
-                .filter(|c| c.solid.is_none() && c.bone == piece.bone)
+                .map(|&c| &plan.pieces[c])
+                .filter(|c| c.bone == piece.bone)
                 .filter_map(|c| Some((model.parts[c.part].skin, place(c)?)))
                 .collect();
             let solid = &mut out[solid];

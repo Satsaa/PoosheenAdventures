@@ -1,0 +1,19 @@
+// Every one of them was somebody.
+(
+    on: ["armor"],
+    layer: "skin",
+    fit: (weight: 2.5),
+    lets: [("gap", "max(13 * px, hx * 0.45)")],
+    rows: "max(round(1.8 * hz / gap), 2)",
+    times: "max(round(6.28 * hx / gap), 5)",
+    round: "(i + 0.5 * (j % 2)) * 360 / n + roll(-10, 10, j)",
+    up: "1.0 - 2 * (j - 0.5) / m + roll(-0.09, 0.09, j + 5)",
+    sketch: (
+        lets: [("r", "gap * roll(0.24, 0.38, j + 3)")],
+        parts: [(skin: "it", shape: Ring(r: "r", tube: "1.8 * px"), at: (0, "-0.3 * px", 0), turn: (90, 0, 0))],
+        marks: [
+            (skin: "dark", shape: Egg(("r * 0.8", "5 * px", "r * 0.62")), at: (0, 0, "r * 0.2")),
+            (skin: "dark", when: "roll(0, 1, j + 7) - 0.5", shape: Limb(to: ("gap * roll(-0.4, 0.4, j + 8)", 0, "-gap * 0.7"), from_r: "1.2 * px", to_r: "0.6 * px")),
+        ],
+    ),
+)

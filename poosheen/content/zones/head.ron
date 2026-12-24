@@ -2,6 +2,7 @@
     roles: ["head"],
     worn: ["head", "bloom"],
     least: 6,
-    layers: [("brow", 0.95), ("jaw", 0.85), ("cover", 0.9), ("worn", "0.2 * rank")],
+    layers: [("brow", 0.95), ("jaw", 0.85), ("cover", 0.9), ("worn", "0.2 * rank"), ("skin", 1)],
+    lesser: ["cover"],
     clear: ["eyes", "muzzle", "face", "visage", "bloom", "core", "mask", "visor", "beak", "mandibles", "wail", "weakspot"],
 )

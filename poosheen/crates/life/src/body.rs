@@ -23,6 +23,8 @@ pub struct Joint {
     pub brought: bool,
     /// Of the plan itself, and not of a feature.
     pub own: bool,
+    /// Lies where something comes out later, and is gone from then on.
+    pub yields: bool,
 }
 
 /// Where a sketch goes.
@@ -264,6 +266,7 @@ impl<'a> Body<'a> {
                         follows: Vec::new(),
                         brought: false,
                         own: p.prefix.is_empty(),
+                        yields: false,
                     });
                     self.model.bones.push(Bone {
                         name: format!("{}{name}{end}", p.prefix),
@@ -432,6 +435,7 @@ impl<'a> Body<'a> {
                 follows: Vec::new(),
                 brought: false,
                 own: false,
+                yields: false,
             });
             self.model.bones.push(Bone {
                 name: name.clone(),

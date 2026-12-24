@@ -360,8 +360,11 @@ the seconds and sleeps by the hour.
   degrees, `up` from -1 to 1), and a `sketch` of one piece with `y` out of the surface and `z` up along it. Give sizes
   in `px`, pixels of the finished picture, or in `hx`, `hy`, `hz`, the half sizes of what it is on; the skin `it` is
   that of the surface. Pieces find the surface and move with it; those that would hide eyes, glow or a weak spot are
-  left out. A new plan gets all of it for its usual roles, and what no zone knows is `bulk`. Try with `CONTENT=content
-  bestiary bosses <folder>`, which needs no build for a changed file.
+  left out, and those that lie where one comes out in a later phase are gone from then on. A new plan gets all of it
+  for its usual roles, and what no zone knows goes to the zone with `rest`. The layers in `lesser` also go on the
+  smaller lumps of a bone. No great one may have a large smooth patch (a test measures it). Try with `CONTENT=content
+  bestiary bosses <folder>`, which needs no build for a changed file; `bare` rings the smoothest places there are, and
+  `blows` shows the attacks.
 - **Foes keep out of towns.** `world::living::peaceful` is a town that is no ruin and what lies around it. Only events bring
   foes there. Guests of events live like all others, on what ground is left.
 

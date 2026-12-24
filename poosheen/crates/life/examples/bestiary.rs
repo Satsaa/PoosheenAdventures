@@ -8,14 +8,15 @@
 //! What: `plans` (a row for each body plan), `regions` (ten countries, each species with members and
 //! relatives), `ranks` (critter to boss at their own size), `views` (from all sides), `clips` (strips),
 //! `attacks` (whole attacks), `sleep` (eyes open and shut), `breeds`, `folk`, `bosses` and `minibosses` (each phase),
-//! `lineup` (many of them side by side), `speed`.
+//! `lineup` (many of them side by side), `bare` (great ones with the largest smooth patches, ringed), `blows` (three
+//! drawings of each attack of a great one), `speed`.
 
 use art::preview::{Canvas, Lamp, Rgb, Sky};
 use art::{Baker, Bitmap, Palette};
 use content::{Content, Hour, Model, Role};
 use core_::Rng;
 use core_::geom::Dir8;
-use pa_life::{Circumstances, Creature, Species, region};
+use pa_life::{Circumstances, Creature, Species, judge, region};
 use std::fs::File;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
@@ -378,6 +379,76 @@ fn main() {
                     row.extend(some.map(|(clip, f)| baker.bake(clip, f, Dir8::S)));
                 }
                 sheet.row(row, LANDS[0].2);
+            }
+        }
+        "bare" => {
+            let mut all = Vec::new();
+            for (r, n, _) in plans() {
+                for i in 0..a.many {
+                    let mut rng = rng.fork(n).nth(i);
+                    let l = land(&mut rng);
+                    for rank in [Role::Miniboss, Role::Boss] {
+                        let c = circumstances(l.0, rank, 0.5);
+                        let m = Species::new(r, &c, rng.next_u64(), &content).member(0, &content);
+                        let forms = m.stage.iter().flat_map(|s| &s.forms);
+                        let forms = forms.map(|f| f.as_ref().and_then(|f| m.model.formed(f)));
+                        for (k, f) in forms.enumerate() {
+                            let model = f.unwrap_or_else(|| m.model.clone());
+                            for view in [Dir8::S, Dir8::SE] {
+                                let bare = judge::bare(&model, a.px, view, &judge::SPARED);
+                                let part = &model.parts[bare.part.min(model.parts.len() - 1)];
+                                let what = format!(
+                                    "{:4.1}% {:4.1} px: {n} {i} {rank:?} {k} {view:?}, {} {:?}, {}",
+                                    bare.share * 100.0,
+                                    bare.far,
+                                    part.bone,
+                                    part.shape,
+                                    m.name
+                                );
+                                all.push((bare, what, model.clone(), view, l.1));
+                            }
+                        }
+                    }
+                }
+            }
+            all.sort_by(|a, b| b.0.share.total_cmp(&a.0.share));
+            println!("{} drawings", all.len());
+            for (_, what, ..) in &all {
+                println!("{what}");
+            }
+            let worst: Vec<_> = all.iter().take(24).collect();
+            for some in worst.chunks(6) {
+                let row = some.iter().map(|(bare, _, model, view, _)| {
+                    let mut b = Baker::new(model, a.px).bake("idle", 0, *view);
+                    for k in 0..90 {
+                        let (s, c) = (k as f32 * 4.0f32.to_radians()).sin_cos();
+                        let at = |v: i32, by: f32| v + (by * bare.far).round() as i32;
+                        let (x, y) = (at(bare.at.0, c), at(bare.at.1, s));
+                        let (x, y) = (x + b.pivot.x, y + b.pivot.y);
+                        if let Some(t) = b.get_mut(x, y) {
+                            *t = art::Texel::default();
+                        }
+                    }
+                    b
+                });
+                sheet.row(row.collect(), LANDS[0].2);
+            }
+        }
+        "blows" => {
+            for (r, n, _) in plans() {
+                let mut rng = rng.fork(n);
+                let l = land(&mut rng);
+                let c = circumstances(l.0, a.rank, 0.5);
+                let m = Species::new(r, &c, rng.next_u64(), &content).member(0, &content);
+                let baker = Baker::new(&m.model, a.px);
+                println!("{n}: {}", m.name);
+                for s in m.strikes.iter().take(a.many as usize) {
+                    println!("  {}", s.name);
+                    let clips = [&s.windup, &s.clip, &s.recover].into_iter();
+                    let clips = clips.filter_map(|c| Some((c, m.model.clips.get(c)?.frames / 2)));
+                    let row = clips.map(|(c, f)| baker.bake(c, f, Dir8::SE));
+                    sheet.row(row.collect(), l.1);
+                }
             }
         }
         "speed" => return speed(&content, &palette),
