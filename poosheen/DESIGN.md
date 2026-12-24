@@ -422,6 +422,12 @@ scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is 
   which country the plan may choose it.
 - **Lamps stand along the main streets** (`Avenue`), side by side in turn, at the corners of squares and by doors. All of
   these are files in `dressings`.
+- **Nothing stands before a window or a door, or half under a roof.** `Content::bounds` tells for each tile about a building
+  how high something may rise there, `Content::rise` how high a thing does; towns and what grows both ask them. What is too
+  high stands farther out or at the corner of the house. A dressing's `alike` is how many of one thing may be close together.
+- **Boats** lie at docks with water all around them, one for every `room` tiles of it, and a dock is only built on water
+  that has room for one. A use keeps `bank` tiles off any water. What was sown on a plot with a `ground` stands in line, and
+  the plot's border is whole but for the gate its path leads to.
 - **What sets a town apart** is a file in `characters`: gardeners, lamplighters, a crooked place. It adds ways to build,
   plots, squares, uses and dressings of its own (`dress`) to the kind of settlement it is drawn for, and its tags become
   words of the town, which dressings, `households` and `themes` can ask for.
