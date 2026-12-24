@@ -1,0 +1,6 @@
+(
+    roles: ["foot", "knee", "hip", "hind", "fore", "shoulder"],
+    form: Some(Long),
+    least: 2.4,
+    layers: [("cover", 0.9), ("joint", 0.8), ("wrap", "0.2 * rank")],
+)

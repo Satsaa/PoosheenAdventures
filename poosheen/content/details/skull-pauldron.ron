@@ -1,0 +1,21 @@
+// Whoever it was had a large head.
+(
+    on: ["arm"],
+    layer: "shoulder",
+    fit: (weight: 1.8, only: ["handed"], suits: [("bog", 1.6), ("cave", 1.8), ("dungeon", 1.6), ("fierce", 1.6)], never: ["ghostly", "mineral", "many-armed", "jelly"]),
+    lets: [("r", "max(hx * 1.35, 7 * px)")],
+    up: "0.72",
+    round: "60",
+    sketch: (
+        skins: [("bone", (ramp: "bone", shine: 0.2))],
+        parts: [
+            (skin: "bone", shape: Egg(("r", "r * 0.9", "r * 0.85")), at: (0, "r * 0.1", "r * 0.2")),
+            (skin: "bone", shape: Box(("r * 0.55", "r * 0.45", "r * 0.40"), "1.5 * px"), at: (0, "r * 0.45", "-r * 0.6"), join: Soft(0.006)),
+            (skin: "horn", shape: Limb(to: ("r * 0.7", "r * 0.3", "r * 0.8"), from_r: "r * 0.24", to_r: "0.8 * px"), at: ("r * 0.7", 0, "r * 0.5"), mirror: true),
+        ],
+        marks: [
+            (skin: "eye", shape: Egg(("r * 0.25", "r * 0.4", "r * 0.28")), at: ("r * 0.40", "r * 0.9", "r * 0.05"), mirror: true),
+            (skin: "eye", shape: Limb(to: (0, 0, "-r * 0.3"), from_r: "1 * px", to_r: "1 * px"), at: ("r * 0.2", "r", "-r * 0.65"), mirror: true),
+        ],
+    ),
+)

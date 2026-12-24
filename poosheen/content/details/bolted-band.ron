@@ -1,0 +1,16 @@
+// It keeps the lid on.
+(
+    on: ["head"],
+    layer: "worn",
+    fit: (weight: 2.5, needs: ["handed"], suits: [("dungeon", 2), ("ruin", 1.6)], never: ["ghostly", "hatted"]),
+    times: 14,
+    round: "(i - 0.5) * 360 / n",
+    up: 0.70,
+    sketch: (
+        lets: [("w", "2.9 * hx / n")],
+        parts: [
+            (skin: "metal", shape: Box(("w", "1.8 * px", "2.8 * px"), "0.6 * px"), at: (0, "1.2 * px", 0), join: Soft(0.004)),
+            (skin: "trim", when: "(i % 2) - 0.5", shape: Ball("1.7 * px"), at: (0, "3 * px", 0)),
+        ],
+    ),
+)

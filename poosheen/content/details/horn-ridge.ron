@@ -1,0 +1,18 @@
+// Two rows of it, so that nobody sits there twice.
+(
+    on: ["trunk", "bulk"],
+    layer: "back",
+    fit: (weight: 3, only: ["scaly", "coldblood", "chitin", "armored-body"], suits: [("scaly", 2), ("fierce", 1.5)], never: ["jelly", "soft"]),
+    dials: [("spiky", (0.7, 1.4))],
+    rows: "max(round(1.8 * hz / (10 * px)), 4)",
+    both: true,
+    round: "148",
+    up: "0.98 - 1.7 * (j - 0.5) / m",
+    sketch: (
+        lets: [("s", "hx * (0.44 - 0.5 * abs(j - 0.4 * m) / m) * spiky")],
+        parts: [
+            (skin: "horn", shape: Cone(base: "max(s * 0.34, 2.4 * px)", tip: "0.8 * px", height: "max(s, 6 * px)"), at: (0, "-1 * px", 0), turn: (-112, 0, 0)),
+            (skin: "dark", shape: Egg(("max(s * 0.48, 3.4 * px)", "2 * px", "max(s * 0.48, 3.4 * px)"))),
+        ],
+    ),
+)

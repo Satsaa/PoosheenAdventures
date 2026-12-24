@@ -348,6 +348,131 @@ impl Kind for Feature {
     }
 }
 
+/// A part of the body as the great have it: large enough to be gone over once more, in layers. Which plan it is on
+/// does not matter, only what the bone is called.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Zone {
+    /// Roles of its bones, of those that are the plan's own.
+    #[serde(default)]
+    pub roles: Vec<Word>,
+    /// And of those that came with a feature. Without either it is whatever bones of a plan no other zone asks for.
+    #[serde(default)]
+    pub worn: Vec<Word>,
+    /// Only shapes like that. Otherwise what is round of a bone, and what is long when nothing is.
+    #[serde(default)]
+    pub form: Option<Form>,
+    /// Which way its up is.
+    #[serde(default)]
+    pub along: Along,
+    /// Half as many pixels it is across at least, at 32 to a tile.
+    pub least: f32,
+    /// What goes on it, one over the other: each takes one detail, this likely.
+    pub layers: Vec<(Word, Num)>,
+    /// Roles of what no detail may hide, wherever it is.
+    #[serde(default)]
+    pub clear: Vec<Word>,
+}
+impl Kind for Zone {
+    const FOLDER: &'static str = "zones";
+    fn problems(&self, out: &mut Vec<String>) {
+        if self.layers.is_empty() {
+            out.push("a zone has layers".into());
+        }
+    }
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Form {
+    Round,
+    Long,
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Along {
+    /// Up, or for what is long, along it toward the body.
+    #[default]
+    Up,
+    /// The same, but for a body on all fours toward its head: its front is the belly then, and its back the back.
+    Longest,
+}
+
+/// Something the great have on a [`Zone`]: tufts, scutes, muscles, a belt. The file draws one piece and tells how
+/// many there are and where. Each is set on the surface by itself, with `y` out of it, `z` up along it and `x` to
+/// the left, whatever the shape is, so the same file goes on every plan.
+///
+/// All its numbers know `hx`, `hy` and `hz`, the half sizes of what it is on, `px`, the size of a pixel, `who`, a
+/// number of its own for `roll`, and `side`. The skin `it` is that of whatever the piece is on.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Detail {
+    pub on: Vec<Ref<Zone>>,
+    /// Which layer of those it is.
+    pub layer: Word,
+    #[serde(default)]
+    pub fit: Fit,
+    #[serde(default)]
+    pub dials: Vec<(String, (f32, f32))>,
+    #[serde(default)]
+    pub lets: Vec<(String, Num)>,
+    /// So many rows, with `j` from 1 to `m`, of so many pieces, with `i` from 1 to `n`.
+    #[serde(default = "one")]
+    pub rows: Num,
+    #[serde(default = "one")]
+    pub times: Num,
+    /// Degrees around it: 0 is its front, 90 its left, 180 its back.
+    #[serde(default)]
+    pub round: Num,
+    /// How far up, -1 to 1.
+    #[serde(default)]
+    pub up: Num,
+    /// And its mirror image on the other side.
+    #[serde(default)]
+    pub both: bool,
+    /// Up is up, and not along the surface: for what hangs from it.
+    #[serde(default)]
+    pub hangs: bool,
+    /// Each piece has a joint of its own, which clips know by this.
+    #[serde(default)]
+    pub role: Option<Word>,
+    /// One piece. It has skins, lets, parts and marks.
+    pub sketch: Sketch,
+}
+impl Detail {
+    /// Every number in it.
+    pub fn numbers<'a>(&'a self, each: &mut impl FnMut(&'a Num)) {
+        self.lets.iter().for_each(|l| each(&l.1));
+        [&self.rows, &self.times, &self.round, &self.up]
+            .into_iter()
+            .for_each(&mut *each);
+        self.sketch.numbers(each);
+    }
+}
+impl Kind for Detail {
+    const FOLDER: &'static str = "details";
+    fn problems(&self, out: &mut Vec<String>) {
+        let s = &self.sketch;
+        if self.on.is_empty() {
+            out.push("a detail is on some zone".into());
+        }
+        if !(s.dials.is_empty() && s.bones.is_empty() && s.sockets.is_empty()) {
+            out.push("a piece of a detail has no dials, bones or sockets of its own".into());
+        }
+        let fixed = s
+            .parts
+            .iter()
+            .all(|p| p.bone.text.is_empty() && p.toward.is_none());
+        if !fixed
+            || s.marks
+                .iter()
+                .any(|m| !m.bone.text.is_empty() || m.on.is_some())
+        {
+            out.push("all of a piece of a detail is where the piece is".into());
+        }
+        s.problems(out);
+    }
+}
+
 /// The colors of a species: which ramps play which part. Few, one of them loud.
 #[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields)]

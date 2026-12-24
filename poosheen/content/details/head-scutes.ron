@@ -1,0 +1,10 @@
+(
+    on: ["head"],
+    layer: "cover",
+    fit: (weight: 5, only: ["scaly", "chitin", "armored-body"]),
+    rows: 3,
+    times: "9 - 2 * j",
+    round: "(i - 0.5 * (n + 1)) * 34",
+    up: "0.68 + 0.14 * (j - 1)",
+    sketch: (parts: [(skin: "it", shape: Egg(("hx * 0.21", "2.4 * px", "hz * 0.16")), at: (0, "0.6 * px", 0), turn: (-12, 0, 0))]),
+)

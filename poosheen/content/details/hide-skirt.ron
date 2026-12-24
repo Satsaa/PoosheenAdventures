@@ -1,0 +1,20 @@
+// Layers of whatever was at hand.
+(
+    on: ["trunk"],
+    layer: "waist",
+    fit: (weight: 2.5, needs: ["handed"], suits: [("warmblood", 1.6)], never: ["ghostly", "robed", "mineral"]),
+    rows: 2,
+    times: 11,
+    round: "(i + 0.5 * (j % 2)) * 360 / n",
+    up: "-0.40",
+    hangs: true,
+    sketch: (
+        skins: [("under", (any: ["wood-dark", "soot", "bark"], grain: Leather(0.06))), ("over", (any: ["rust", "wood", "plum", "olive"], grain: Leather(0.06))), ("cord", (ramp: "rope"))],
+        lets: [("w", "3.2 * max(hx, hy) / n"), ("long", "hz * roll(0.42, 0.62, j)")],
+        parts: [
+            (skin: "under", when: "1.5 - j", shape: Limb(to: (0, "3 * px", "-long * 1.1"), from_r: "w * 0.85", to_r: "w * 0.42"), at: (0, "-w * 0.45", "-1 * px")),
+            (skin: "over", when: "j - 1.5", shape: Limb(to: (0, "4 * px", "-long * 0.7"), from_r: "w * 0.85", to_r: "w * 0.36"), at: (0, "-w * 0.25", 0)),
+            (skin: "cord", when: "j - 1.5", shape: Box(("w * 1.1", "2 * px", "2.4 * px"), "1 * px"), at: (0, "w * 0.5", "1 * px"), join: Soft(0.004)),
+        ],
+    ),
+)

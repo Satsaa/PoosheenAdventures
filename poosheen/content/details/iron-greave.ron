@@ -1,0 +1,17 @@
+// From two different suits.
+(
+    on: ["arm", "leg"],
+    layer: "wrap",
+    fit: (weight: 2, needs: ["handed"], suits: [("dungeon", 2.5), ("ruin", 2), ("guard", 2)], never: ["ghostly", "wooden"]),
+    rows: 2,
+    times: 3,
+    round: "(i - 2) * 62",
+    up: "-0.12 - 0.38 * (j - 1)",
+    sketch: (
+        lets: [("r", "max(hx, 4 * px)")],
+        parts: [
+            (skin: "metal", shape: Egg(("r * 0.72", "2.4 * px", "max(hz * 0.26, 4 * px)")), at: (0, "1.2 * px", 0), turn: (8, 0, 0), join: Soft(0.003)),
+            (skin: "trim", shape: Ball("1.6 * px"), at: (0, "3.6 * px", "max(hz * 0.12, 2 * px)")),
+        ],
+    ),
+)

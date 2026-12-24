@@ -1,0 +1,13 @@
+// Broad scales one over the other, from the throat down.
+(
+    on: ["trunk"],
+    layer: "build",
+    fit: (weight: 4, only: ["scaly", "coldblood"], suits: [("scaly", 3)], never: ["jelly", "soft", "shelled", "one-eyed"]),
+    lets: [("many", "max(round(1.7 * hz / max(8 * px, hz * 0.22)), 3)")],
+    rows: "many",
+    up: "-0.85 + 1.75 * (j - 0.5) / m",
+    sketch: (
+        lets: [("u", "-0.85 + 1.75 * (j - 0.5) / m"), ("w", "hx * 0.62 * sqrt(1.05 - u * u)")],
+        parts: [(skin: "pale", shape: Egg(("w", "max(hy * 0.13, 2.4 * px)", "hz * 1.05 / m")), at: (0, "0.5 * px", "-hz * 0.1 / m"), turn: (12, 0, 0))],
+    ),
+)

@@ -1,0 +1,17 @@
+// A collar of its own hair, and quite the finest thing about it.
+(
+    on: ["trunk"],
+    layer: "neck",
+    fit: (weight: 5, only: ["furry", "feathered"]),
+    rows: 2,
+    times: 13,
+    round: "(i + 0.5 * (j % 2)) * 360 / n + roll(-6, 6, j)",
+    up: "0.80 - 0.18 * (j - 1)",
+    sketch: (
+        lets: [("s", "hx * roll(0.34, 0.52, j)")],
+        parts: [
+            (skin: "pale", when: "j - 1.5", shape: Limb(to: ("roll(-0.2, 0.2, j) * s", "s * 0.5", "-s"), from_r: "max(s * 0.30, 3 * px)", to_r: "0.8 * px")),
+            (skin: "dark", when: "1.5 - j", shape: Limb(to: ("roll(-0.2, 0.2, j) * s", "s * 0.55", "-s * 0.8"), from_r: "max(s * 0.30, 3 * px)", to_r: "0.8 * px")),
+        ],
+    ),
+)

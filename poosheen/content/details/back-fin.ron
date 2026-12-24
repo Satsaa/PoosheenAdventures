@@ -1,0 +1,16 @@
+(
+    on: ["trunk", "bulk"],
+    layer: "back",
+    fit: (weight: 2.5, only: ["water", "finned", "slick", "swimmer", "wet", "airborne"], suits: [("finned", 5)], never: ["mineral", "wooden", "furry", "feathered"]),
+    rows: "max(round(1.5 * hz / (7 * px)), 5)",
+    round: 180,
+    up: "0.98 - 1.6 * (j - 0.5) / m",
+    sketch: (
+        lets: [("s", "hx * (0.72 - 0.7 * abs(j - 0.45 * m) / m)")],
+        parts: [
+            (skin: "horn", shape: Limb(to: (0, "s", "-s * 0.3"), from_r: "2 * px", to_r: "0.9 * px")),
+            (skin: "accent", shape: Limb(to: (0, "s * 0.6", "-s * 0.4"), from_r: "1.6 * px", to_r: "1.6 * px"), at: (0, 0, "-3.4 * px"), join: Soft(0.012)),
+            (skin: "accent", shape: Limb(to: (0, "s * 0.5", "-s * 0.1"), from_r: "1.6 * px", to_r: "1.6 * px"), at: (0, 0, "-1 * px"), join: Soft(0.012)),
+        ],
+    ),
+)

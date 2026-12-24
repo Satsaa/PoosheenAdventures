@@ -1,0 +1,2 @@
+// What a flower has around its face.
+(worn: ["petal"], least: 5, layers: [("cover", 1), ("growth", 0.7)])

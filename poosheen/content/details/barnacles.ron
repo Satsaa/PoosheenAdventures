@@ -1,0 +1,14 @@
+(
+    on: ["shell"],
+    layer: "growth",
+    fit: (weight: 2, suits: [("water", 2), ("shore", 3), ("wet", 1.5)], never: ["dry", "cold"]),
+    times: 12,
+    round: "roll(0, 360, 1)",
+    up: "roll(-0.2, 0.8, 2)",
+    sketch: (
+        skins: [("crust", (any: ["shell", "bone", "chalk"]))],
+        lets: [("s", "roll(3, 6, 3) * px")],
+        parts: [(skin: "crust", shape: Cone(base: "s", tip: "s * 0.5", height: "s * 1.3"), at: (0, "-1 * px", 0), turn: (-90, 0, 0))],
+        marks: [(skin: "eye", shape: Ball("s * 0.4"), at: (0, "s * 1.2", 0))],
+    ),
+)

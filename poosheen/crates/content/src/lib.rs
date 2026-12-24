@@ -471,6 +471,8 @@ kinds! {
     plans: creature::Plan,
     ways: creature::Way,
     features: creature::Feature,
+    zones: creature::Zone,
+    details: creature::Detail,
     coats: creature::Coat,
     hides: creature::Hide,
     gaits: creature::Gait,

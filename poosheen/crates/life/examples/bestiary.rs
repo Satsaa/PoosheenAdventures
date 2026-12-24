@@ -1,7 +1,9 @@
 //! Pictures of creatures, to be looked at.
 //!
 //! `bestiary <what> [folder] [--px 32] [--times 2] [--seed 1] [--only a,b] [--many 8] [--tags cold,open]
-//! [--clip walk]`
+//! [--clip walk] [--rank enemy]`
+//!
+//! Content is read from the folder that `CONTENT` names, or else from that of the workspace.
 //!
 //! What: `plans` (a row for each body plan), `regions` (ten countries, each species with members and
 //! relatives), `ranks` (critter to boss at their own size), `views` (from all sides), `clips` (strips),
@@ -30,6 +32,8 @@ struct Args {
     night: bool,
     /// Of `clips`, only this one.
     clip: Option<String>,
+    /// Of `views` and `clips`.
+    rank: Role,
 }
 
 fn args() -> Args {
@@ -45,6 +49,7 @@ fn args() -> Args {
         tags: Vec::new(),
         night: false,
         clip: None,
+        rank: Role::Enemy,
     };
     let list = |s: String| s.split(',').map(str::to_owned).collect();
     while let Some(w) = words.next() {
@@ -57,6 +62,15 @@ fn args() -> Args {
             "--only" => a.only = list(next()),
             "--tags" => a.tags = list(next()),
             "--clip" => a.clip = Some(next()),
+            "--rank" => {
+                a.rank = match next().as_str() {
+                    "critter" => Role::Critter,
+                    "enemy" => Role::Enemy,
+                    "miniboss" => Role::Miniboss,
+                    "boss" => Role::Boss,
+                    what => panic!("no rank called {what}"),
+                }
+            }
             "--night" => a.night = true,
             _ => a.out = w.into(),
         }
@@ -183,7 +197,10 @@ fn circumstances(tags: &[&str], rank: Role, threat: f32) -> Circumstances {
 
 fn main() {
     let a = args();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let root = std::env::var_os("CONTENT").map_or_else(
+        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content"),
+        PathBuf::from,
+    );
     let content = Content::folder(&root).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     let palette = Palette::new(&content.ramps);
     std::fs::create_dir_all(&a.out).expect("a folder to write to");
@@ -292,7 +309,7 @@ fn main() {
             for (r, n, _) in plans() {
                 let mut rng = rng.fork(n);
                 let l = land(&mut rng);
-                let c = circumstances(l.0, Role::Enemy, 0.4);
+                let c = circumstances(l.0, a.rank, 0.4);
                 let m = Species::new(r, &c, rng.next_u64(), &content).member(0, &content);
                 let baker = Baker::new(&m.model, a.px);
                 let row = (0..8)
@@ -306,7 +323,7 @@ fn main() {
             for (r, n, _) in plans() {
                 let mut rng = rng.fork(n);
                 let l = land(&mut rng);
-                let c = circumstances(l.0, Role::Enemy, 0.4);
+                let c = circumstances(l.0, a.rank, 0.4);
                 let m = Species::new(r, &c, rng.next_u64(), &content).member(0, &content);
                 strips(&mut sheet, &m, &a, l.1);
                 name = format!("clips-{n}");
