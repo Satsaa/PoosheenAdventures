@@ -1,0 +1,1 @@
+(name: "Thunder rod", about: "Count the seconds after pointing it. There are none.", tags: ["wonder", "treasure"], item: (does: ["break"], uses: Magic(3), reach: 4, strength: 10, make: (looks: 2, pieces: [("tip", ["tip-bolt"])], stuffs: [("magic", ["storm-light"])])))

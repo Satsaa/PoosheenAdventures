@@ -6,7 +6,7 @@
     temper: Lurking,
     senses: (sight: 5, angle: 360, hearing: 5),
     speed: 0.8,
-    weakness: (about: "Light pins it down.", to: ["light", "burn", "reveal"]),
+    weakness: (about: "Light pins it down.", to: ["light", "shine", "burn", "reveal"]),
     group: (1, 2),
     range: 4,
     drops: ["money"],

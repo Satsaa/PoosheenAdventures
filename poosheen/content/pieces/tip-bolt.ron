@@ -1,0 +1,9 @@
+(slot: "tip", fit: (only: ["thunder", "lightning"], weight: 20, never: ["spear", "pike", "trident", "cane", "broom"]), sketch: (
+    skins: [("bolt", (like: "magic", glow: 0.8, shine: 0.95, polish: 0.5))],
+    parts: [
+        (skin: "bolt", shape: Limb(to: (0.09, 0, 0.15), from_r: 0.032, to_r: 0.032), at: (0, 0, 0.02)),
+        (skin: "bolt", shape: Limb(to: (-0.17, 0, -0.01), from_r: 0.032, to_r: 0.032), at: (0.09, 0, 0.17)),
+        (skin: "bolt", shape: Limb(to: (0.1, 0, 0.22), from_r: 0.032, to_r: 0.006), at: (-0.08, 0, 0.16)),
+        (skin: "trim", shape: Drum(r: 0.055, half: 0.025, round: 0.012), at: (0, 0, 0.01)),
+    ],
+))

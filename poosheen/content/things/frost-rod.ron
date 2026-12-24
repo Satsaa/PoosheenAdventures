@@ -1,0 +1,5 @@
+(
+    name: "Frost rod",
+    about: "Soup should be kept well away from it.",
+    item: (grants: ["cooling"], worn: "hand", make: (looks: 2, stuffs: [("magic", ["frost-light"])])),
+)
