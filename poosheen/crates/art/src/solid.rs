@@ -116,22 +116,6 @@ impl Placed {
         add(self.at, self.out.times(inside))
     }
 
-    /// A ball that it is all in: its middle in the world, and how far it goes.
-    pub fn ball(&self) -> (V3, f32) {
-        let (lo, hi) = around(&self.shape);
-        let middle = self.world(std::array::from_fn(|k| (lo[k] + hi[k]) * 0.5));
-        let far = (0..8)
-            .map(|c| {
-                self.world(std::array::from_fn(|k| {
-                    if c >> k & 1 == 0 { lo[k] } else { hi[k] }
-                }))
-            })
-            .map(|p| len(add(p, mul(middle, -1.0))))
-            .fold(0.0, f32::max);
-        // How far away it is, is only about right for what is not round.
-        (middle, far + self.grown * 3.0 + 1e-4)
-    }
-
     /// Left, top, right and bottom on the picture plane, in tiles.
     pub fn reach(&self, camera: Camera) -> [f32; 4] {
         let c = camera.flat(self.at);
