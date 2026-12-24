@@ -495,6 +495,11 @@ pub enum Pattern {
         w: f32,
         length: f32,
     },
+    /// Ploughed earth: ridges from west to east, this far from one to the next, with a crest through the middle of
+    /// each tile if that divides one.
+    Furrows {
+        w: f32,
+    },
     Strata {
         size: f32,
         wobble: f32,
