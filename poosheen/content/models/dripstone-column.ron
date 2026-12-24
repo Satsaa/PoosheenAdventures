@@ -2,7 +2,7 @@
 (
     front: 0.5,
     skins: [
-        (ramp: "stone-warm", shine: 0.3, polish: 0.4, grain: Some(Rock(0.2))),
+        (ramp: "stone-warm", shine: 0.2, polish: 0.1),
         (ramp: "petal-blue", shine: 0.9, polish: 0.6),
         (ramp: "rock", grain: Some(Rock(0.22))),
     ],
@@ -12,16 +12,14 @@
     ],
     parts: [
         (skin: 0, shape: Egg((0.44, 0.36, 0.14)), at: (0, 0.02, 0.06)),
-        (skin: 0, shape: Cone(base: 0.36, tip: 0.22, height: 0.34), at: (0, -0.04, 0.02), join: Soft(0.06)),
-        (skin: 0, shape: Cone(base: 0.22, tip: 0.15, height: 0.4), at: (0, -0.04, 0.33), join: Soft(0.06)),
-        (skin: 0, shape: Cone(base: 0.15, tip: 0.14, height: 0.36), at: (0, -0.04, 0.7), join: Soft(0.06)),
-        (skin: 0, shape: Cone(base: 0.14, tip: 0.2, height: 0.34), at: (0, -0.04, 1.04), join: Soft(0.06)),
-        (skin: 0, shape: Cone(base: 0.2, tip: 0.34, height: 0.34), at: (0, -0.04, 1.36), join: Soft(0.06)),
-        (skin: 0, shape: Cone(base: 0.035, tip: 0.01, height: 0.16), at: (-0.24, 0.12, 1.52), turn: (180, 0, 0), join: Soft(0.03)),
-        (skin: 0, shape: Cone(base: 0.035, tip: 0.01, height: 0.21), at: (-0.12, 0.12, 1.52), turn: (180, 0, 0), join: Soft(0.03)),
-        (skin: 0, shape: Cone(base: 0.035, tip: 0.01, height: 0.16), at: (0, 0.12, 1.52), turn: (180, 0, 0), join: Soft(0.03)),
-        (skin: 0, shape: Cone(base: 0.035, tip: 0.01, height: 0.21), at: (0.12, 0.12, 1.52), turn: (180, 0, 0), join: Soft(0.03)),
-        (skin: 0, shape: Cone(base: 0.035, tip: 0.01, height: 0.16), at: (0.24, 0.12, 1.52), turn: (180, 0, 0), join: Soft(0.03)),
+        (skin: 0, shape: Crystal(sides: 8, foot: 0.36, wide: 0.23, at: 0.88, height: 0.4, cut: 0.05, uneven: 0.6), at: (0, -0.04, 0.02), turn: (0, 0, 10)),
+        (skin: 0, shape: Crystal(sides: 7, foot: 0.24, wide: 0.17, at: 0.88, height: 0.42, cut: 0.05, uneven: 0.6), at: (0, -0.04, 0.36), turn: (0, 0, 34)),
+        (skin: 0, shape: Crystal(sides: 7, foot: 0.18, wide: 0.14, at: 0.88, height: 0.42, cut: 0.05, uneven: 0.6), at: (0, -0.04, 0.7), turn: (0, 0, 8)),
+        // From above the same the other way up.
+        (skin: 0, shape: Crystal(sides: 7, foot: 0.24, wide: 0.15, at: 0.9, height: 0.4, uneven: 0.6), at: (0, -0.04, 1.42), turn: (180, 0, 30)),
+        (skin: 0, shape: Crystal(sides: 8, foot: 0.36, wide: 0.24, at: 0.9, height: 0.34, uneven: 0.5), at: (0, -0.04, 1.72), turn: (180, 0, 12)),
+        (skin: 0, times: 5, shape: Crystal(sides: 5, foot: 0.05, wide: 0.055, at: 0.2, height: "roll(0.14, 0.26, 1)", cut: 0.1), at: ("(i - 3) * 0.125", "0.2 - 0.02 * abs(i - 3)", 1.56), turn: (180, 0, "roll(0, 60, 2)")),
+        (skin: 0, times: 4, shape: Crystal(sides: 5, foot: "roll(0.08, 0.12, 3)", wide: "roll(0.05, 0.08, 3)", at: 0.7, height: "roll(0.12, 0.26, 4)", cut: "roll(0.08, 0.3, 5)"), at: ("(i - 2.5) * 0.22", "0.3 - 0.06 * abs(i - 2.5)", 0.02), turn: (0, "(i - 2.5) * 4", "roll(0, 70, 6)")),
         (skin: 2, shape: Box((0.4, 0.32, 0.06), 0.05), at: (0, -0.04, 1.74)),
         (bone: "drop", skin: 1, shape: Limb(to: (0, 0, 0.06), from_r: 0.032, to_r: 0.01)),
         (bone: "splash", skin: 1, shape: Ball(0.03), at: (0.08, 0, 0.02), mirror: true),

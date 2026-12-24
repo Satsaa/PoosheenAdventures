@@ -527,20 +527,15 @@ impl Model {
             across(&mut b.at);
             turn(&mut b.turn);
         }
-        let shape = |s: &mut Shape| {
-            if let Shape::Limb { to, .. } = s {
-                to[0] = -to[0];
-            }
-        };
         for p in &mut self.parts {
             across(&mut p.at);
             turn(&mut p.turn);
-            shape(&mut p.shape);
+            p.shape = p.shape.across();
         }
         for m in &mut self.marks {
             across(&mut m.at);
             turn(&mut m.turn);
-            shape(&mut m.shape);
+            m.shape = m.shape.across();
         }
         for t in self.clips.values_mut().flat_map(|c| &mut c.tracks) {
             // Waves stay as they are: the wind comes from the same side for all.
@@ -631,6 +626,25 @@ impl Shape {
                 length: length * by[2],
                 thick,
                 bend: bend * by[1],
+            },
+            Self::Crystal {
+                sides,
+                foot,
+                wide,
+                at,
+                height,
+                tip,
+                cut,
+                uneven,
+            } => Self::Crystal {
+                sides,
+                foot: foot * round,
+                wide: wide * round,
+                at,
+                height: height * by[2],
+                tip: [tip[0] * by[0], tip[1] * by[1]],
+                cut,
+                uneven,
             },
         }
     }
@@ -736,5 +750,89 @@ mod tests {
             (h[0] - 0.2).abs() < 1e-4 && (h[2] - 0.1).abs() < 1e-4,
             "{h:?}"
         );
+    }
+
+    #[test]
+    fn a_crystal_needs_few_words_and_is_mirrored_whole() {
+        let m = read(
+            r#"(kinds: 2, skins: [], views: 1, flip: "who > 0", parts: [
+                (skin: 0, times: Some("2"), shape: Crystal(sides: 6, foot: 0.1, wide: "0.1 * i", at: 0.5, height: 1, tip: (0.2, 0.1), uneven: 0.5)),
+            ])"#,
+        );
+        assert!(m.faults.is_empty(), "{:?}", m.faults);
+        let of = |who: usize| {
+            m.member(who)
+                .parts
+                .iter()
+                .map(|p| match p.shape {
+                    Shape::Crystal {
+                        wide,
+                        tip,
+                        cut,
+                        uneven,
+                        ..
+                    } => (wide, tip, cut, uneven),
+                    _ => panic!("still a crystal"),
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            of(0),
+            [(0.1, [0.2, 0.1], 0.0, 0.5), (0.2, [0.2, 0.1], 0.0, 0.5)]
+        );
+        assert_eq!(
+            of(1),
+            [(0.1, [-0.2, 0.1], 0.0, -0.5), (0.2, [-0.2, 0.1], 0.0, -0.5)]
+        );
+    }
+
+    #[test]
+    fn a_larger_crystal_has_the_same_sides_and_shares() {
+        let small = Shape::Crystal {
+            sides: 6.0,
+            foot: 0.1,
+            wide: 0.2,
+            at: 0.5,
+            height: 1.0,
+            tip: [0.1, 0.0],
+            cut: 0.25,
+            uneven: 0.5,
+        };
+        let large = Shape::Crystal {
+            sides: 6.0,
+            foot: 0.2,
+            wide: 0.4,
+            at: 0.5,
+            height: 2.0,
+            tip: [0.2, 0.0],
+            cut: 0.25,
+            uneven: 0.5,
+        };
+        assert_eq!(format!("{:?}", small.times(2.0)), format!("{large:?}"));
+    }
+
+    #[test]
+    fn what_no_crystal_can_be_is_told() {
+        let told = |what: &str| {
+            let m = read(&format!(
+                "(skins: [], views: 1, parts: [(skin: 0, shape: Crystal({what}))])"
+            ));
+            let mut out = Vec::new();
+            crate::Kind::problems(&m, &mut out);
+            out.iter().filter(|p| p.contains("crystal")).count()
+        };
+        assert_eq!(
+            told("sides: 6, foot: 0.1, wide: 0.2, at: 0.5, height: 1"),
+            0
+        );
+        for bad in [
+            "sides: 2, foot: 0.1, wide: 0.2, at: 0.5, height: 1",
+            "sides: 6, foot: 0.1, wide: 0, at: 0.5, height: 1",
+            "sides: 6, foot: 0.1, wide: 0.2, at: 1.5, height: 1",
+            "sides: 6, foot: 0.1, wide: 0.2, at: 0.5, height: 1, cut: 1",
+            "sides: 6, foot: 0.1, wide: 0.2, at: 0.5, height: 1, tip: (2, 0)",
+        ] {
+            assert_eq!(told(bad), 1, "{bad}");
+        }
     }
 }

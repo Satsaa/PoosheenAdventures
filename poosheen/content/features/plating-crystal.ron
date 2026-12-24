@@ -9,7 +9,7 @@
         parts: [
             (skin: "glint", shape: Ball("hx * 0.7"), at: (0, "-hy * 0.1", "hz * 0.55")),
             (skin: "prism", shape: Egg(("hx * 1.04", "hy * 0.98", "hz * 0.92")), at: (0, "-hy * 0.16", "hz * 0.12")),
-            (skin: "prism", times: 5, shape: Cone(base: "hx * (0.25 - 0.03 * abs(i - 3))", tip: 0.01, height: "hz * (0.85 - 0.14 * abs(i - 3))"), at: ("hx * 0.34 * (i - 3)", "-hy * 0.12 * (1 + i % 2)", "hz * (0.62 - 0.10 * abs(i - 3))"), turn: ("5 - 9 * (i % 2)", "23 * (i - 3)", 0)),
+            (skin: "prism", times: 5, shape: Crystal(sides: 6, foot: "(hx * (0.25 - 0.03 * abs(i - 3))) * 0.75", wide: "hx * (0.25 - 0.03 * abs(i - 3))", at: 0.62, height: "hz * (0.85 - 0.14 * abs(i - 3))"), at: ("hx * 0.34 * (i - 3)", "-hy * 0.12 * (1 + i % 2)", "hz * (0.62 - 0.10 * abs(i - 3))"), turn: ("5 - 9 * (i % 2)", "23 * (i - 3)", 0)),
         ],
     ),
 )

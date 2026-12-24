@@ -467,7 +467,7 @@ impl<'a> Bench<'a> {
         let made = Part {
             bone: self.bone(&part.bone, p),
             skin: self.skin(sketch, &part.skin),
-            shape: part.shape.map(|n| n.of(&self.scope) * p.scale),
+            shape: part.shape.map(|n| n.of(&self.scope)).times(p.scale),
             at: self.spot(&part.at, &part.bone, p),
             turn: three(&part.turn, &self.scope),
             mirror: part.mirror,
@@ -488,7 +488,7 @@ impl<'a> Bench<'a> {
         let made = Mark {
             bone: self.bone(&m.bone, p),
             skin: self.skin(sketch, &m.skin),
-            shape: m.shape.map(|n| n.of(&self.scope) * p.scale),
+            shape: m.shape.map(|n| n.of(&self.scope)).times(p.scale),
             at: self.spot(&m.at, &m.bone, p),
             turn: three(&m.turn, &self.scope),
             mirror: m.mirror,

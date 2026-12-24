@@ -1,18 +1,21 @@
-// Stone that grew a drop at a time, one tall and others beside it, some broken off long ago.
+// Stone that grew a drop at a time, one tall and others beside it, some broken off long ago. Blunt blocks, one on another.
 (
     front: 0.5,
     kinds: 8,
     dials: [("tall", (0.45, 1.15)), ("many", (1.5, 5))],
-    lets: [("side", "if(lot(0, 1) < 0.5, -1, 1)"), ("stump", "lot(0, 2) < 0.25")],
+    lets: [("side", "if(lot(0, 1) < 0.5, -1, 1)"), ("stump", "lot(0, 2) < 0.25"), ("foot", "0.2 + 0.06 * tall")],
     skins: [
-        (ramp: "stone-warm", shine: 0.3, polish: 0.4, grain: Some(Rock(0.2))),
+        (ramp: "stone-warm", shine: 0.2, polish: 0.1),
         (ramp: "shell"),
     ],
     local: [0],
     parts: [
         (skin: 0, shape: Egg((0.34, 0.27, 0.09)), at: (0, 0, 0.05)),
-        (skin: 0, shape: Cone(base: "0.17 + 0.06 * tall", tip: "if(stump, 0.11, 0.025)", height: "tall * if(stump, 0.5, 0.85)"), at: ("side * -0.05", -0.03, 0.04), turn: (0, "roll(-4, 4, 3)", 0), join: Soft(0.1)),
-        (skin: 0, times: "round(many)", shape: Cone(base: "roll(0.08, 0.14, 4)", tip: 0.02, height: "tall * roll(0.2, 0.55, 5)"), at: ("side * if(i % 2 > 0, 1, -1) * roll(0.15, 0.3, 6)", "roll(-0.06, 0.18, 7)", 0.04), turn: (0, "roll(-7, 7, 8)", 0), join: Soft(0.05)),
+        // Three lengths of the great one, each narrower and turned a little.
+        (skin: 0, shape: Crystal(sides: 7, foot: "foot", wide: "foot * 0.72", at: 0.86, height: "tall * 0.4", cut: 0.05, uneven: 0.6), at: ("side * -0.05", -0.03, 0.03), turn: (0, "side * 2", "roll(0, 50, 3)")),
+        (skin: 0, shape: Crystal(sides: 6, foot: "foot * 0.7", wide: "foot * 0.46", at: 0.84, height: "tall * 0.38", cut: "if(stump, 0.3, 0.05)", uneven: 0.6), at: ("side * -0.06", -0.03, "tall * 0.32"), turn: (0, "side * -2", "roll(0, 60, 4)")),
+        (skin: 0, when: "1 - stump", shape: Crystal(sides: 5, foot: "foot * 0.46", wide: "foot * 0.28", at: 0.7, height: "tall * 0.34", cut: 0.08, uneven: 0.4), at: ("side * -0.05", -0.03, "tall * 0.62"), turn: (0, "side * 2", "roll(0, 60, 5)")),
+        (skin: 0, times: "round(many)", shape: Crystal(sides: 5, foot: "roll(0.1, 0.15, 6)", wide: "roll(0.06, 0.09, 6)", at: 0.7, height: "tall * roll(0.22, 0.55, 7)", cut: "roll(0.06, 0.25, 8)", uneven: 0.6), at: ("side * if(i % 2 > 0, 1, -1) * roll(0.16, 0.28, 9)", "roll(-0.02, 0.18, 10)", 0.02), turn: (0, "roll(-6, 6, 11)", "roll(0, 70, 12)")),
     ],
     marks: [
         // Rings from wetter years.

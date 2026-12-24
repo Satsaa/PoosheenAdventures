@@ -237,6 +237,25 @@ impl Shape {
                 thick: thick * by[1],
                 bend: bend * by[1],
             },
+            Self::Crystal {
+                sides,
+                foot,
+                wide,
+                at,
+                height,
+                tip,
+                cut,
+                uneven,
+            } => Self::Crystal {
+                sides,
+                foot: foot * round(0, 1),
+                wide: wide * round(0, 1),
+                at,
+                height: height * by[2],
+                tip: [tip[0] * by[0], tip[1] * by[1]],
+                cut,
+                uneven,
+            },
         }
     }
 }

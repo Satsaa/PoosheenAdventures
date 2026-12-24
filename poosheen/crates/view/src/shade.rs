@@ -129,6 +129,9 @@ pub fn footing(model: &Model) -> Footing {
             Shape::Cone { base, tip, height } => (base.max(tip), 0.0, height),
             Shape::Ring { r, tube } => (r + tube, -tube, tube),
             Shape::Blade { half, length, .. } => (half, 0.0, length),
+            Shape::Crystal {
+                foot, wide, height, ..
+            } => (foot.max(wide), 0.0, height),
         };
         let z = b[2] + p.at[2];
         parts.push([(b[0] + p.at[0]).abs(), r, z + low, z + top]);

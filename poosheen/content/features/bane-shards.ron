@@ -9,9 +9,9 @@
         skins: [("glint", (like: "glare", sheds: Some("crystal-glint"))), ("shard", (like: "glare", glow: 0.75, shine: 0.8, polish: 0.8))],
         parts: [
             (bone: "@", skin: "glint", shape: Ball(0.09), at: ("hx * 0.52", "-hy * 0.05", "hz * 0.75")),
-            (bone: "@", skin: "shard", shape: Cone(base: 0.066, tip: 0.004, height: "0.26 + 0.03 * rank"), at: ("hx * 0.52", "-hy * 0.15", "hz * 0.60"), turn: (6, 34, 0)),
-            (bone: "@", skin: "shard", shape: Cone(base: 0.046, tip: 0.004, height: 0.20), at: ("hx * 0.74", "hy * 0.05", "hz * 0.36"), turn: (-4, 66, 0)),
-            (bone: "@", skin: "shard", shape: Cone(base: 0.040, tip: 0.004, height: 0.17), at: ("hx * 0.28", "-hy * 0.05", "hz * 0.80"), turn: (4, 8, 0)),
+            (bone: "@", skin: "shard", shape: Crystal(sides: 4, foot: 0.0528, wide: 0.066, at: 0.35, height: "0.26 + 0.03 * rank"), at: ("hx * 0.52", "-hy * 0.15", "hz * 0.60"), turn: (6, 34, 0)),
+            (bone: "@", skin: "shard", shape: Crystal(sides: 4, foot: 0.0368, wide: 0.046, at: 0.35, height: 0.20), at: ("hx * 0.74", "hy * 0.05", "hz * 0.36"), turn: (-4, 66, 0)),
+            (bone: "@", skin: "shard", shape: Crystal(sides: 4, foot: 0.032, wide: 0.040, at: 0.35, height: 0.17), at: ("hx * 0.28", "-hy * 0.05", "hz * 0.80"), turn: (4, 8, 0)),
         ],
         marks: [
             (bone: "@", skin: "eye", shape: Ball("hz * 0.42"), at: ("hx * 0.72", "hy * 0.18", "hz * 0.52")),

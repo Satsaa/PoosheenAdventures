@@ -587,6 +587,9 @@ impl Model {
                 out.push(format!("no bone {on}"));
             }
         }
+        let shapes = self.parts.iter().map(|p| &p.shape);
+        let shapes = shapes.chain(self.marks.iter().map(|m| &m.shape));
+        out.extend(shapes.filter_map(Shape::wrong).map(str::to_owned));
         for p in self.parts.iter().filter(|p| p.toward.is_some()) {
             if !matches!(p.shape, Shape::Limb { .. }) || p.mirror {
                 out.push("only a limb that is not mirrored reaches toward a bone".into());
@@ -870,9 +873,33 @@ pub enum Shape<N = f32> {
         thick: N,
         bend: N,
     },
+    /// Along z from its foot, cut into flat faces: a prism that widens or narrows up to a height, and a point on it.
+    /// Its first face looks to +y.
+    Crystal {
+        /// 3 to 8.
+        sides: N,
+        /// From the axis to the corners, at the foot and where it is widest.
+        foot: N,
+        wide: N,
+        /// Where that is, as a share of the height. 0 makes a plain pyramid, 1 a block.
+        at: N,
+        height: N,
+        /// How far off the axis its point is.
+        #[serde(default)]
+        tip: [N; 2],
+        /// The share of its height that is broken off, at a slant that looks to +y.
+        #[serde(default)]
+        cut: N,
+        /// How unlike each other its faces are, 0 to 1. Less than 0 goes round the other way.
+        #[serde(default)]
+        uneven: N,
+    },
 }
 
 impl Shape {
+    /// The most sides a crystal has.
+    pub const SIDES: u8 = 8;
+
     /// How far it goes one way from its own middle, in the space it is made in.
     pub fn reach(&self, way: V3) -> f32 {
         let across = |x: f32, y: f32| libm::sqrtf(x * x + y * y);
@@ -904,7 +931,61 @@ impl Shape {
                 let root = half * way[0].abs();
                 root.max(to([0.0, bend, length])) + thick * way[1].abs()
             }
+            Self::Crystal {
+                foot,
+                wide,
+                at,
+                height,
+                tip,
+                ..
+            } => (foot * flat)
+                .max(wide * flat + at * height * way[2])
+                .max(to([tip[0], tip[1], height])),
         }
+    }
+
+    /// What cannot be made of its measures.
+    fn wrong(&self) -> Option<&'static str> {
+        let Self::Crystal {
+            sides,
+            foot,
+            wide,
+            at,
+            height,
+            tip,
+            cut,
+            uneven,
+        } = *self
+        else {
+            return None;
+        };
+        let share = 0.0..=1.0;
+        if !(2.5..f32::from(Self::SIDES) + 0.5).contains(&sides) {
+            Some("a crystal has 3 to 8 sides")
+        } else if foot < 0.0 || wide <= 0.0 || height <= 0.0 {
+            Some("a crystal is wider and higher than 0")
+        } else if !(share.contains(&at) && share.contains(&uneven.abs())) {
+            Some("a crystal is widest at a share of its height, and uneven by one")
+        } else if !(0.0..1.0).contains(&cut) {
+            Some("what is broken off a crystal is less than all of it")
+        } else if tip[0] * tip[0] + tip[1] * tip[1] > height * height {
+            Some("the point of a crystal is not farther aside than it is high")
+        } else {
+            None
+        }
+    }
+
+    /// The same shape, mirrored across x = 0.
+    pub fn across(mut self) -> Self {
+        match &mut self {
+            Self::Limb { to, .. } => to[0] = -to[0],
+            Self::Crystal { tip, uneven, .. } => {
+                tip[0] = -tip[0];
+                *uneven = -*uneven;
+            }
+            _ => {}
+        }
+        self
     }
 
     /// The same shape, this many times as large.
@@ -943,6 +1024,25 @@ impl Shape {
                 length: length * by,
                 thick: thick * by,
                 bend: bend * by,
+            },
+            Self::Crystal {
+                sides,
+                foot,
+                wide,
+                at,
+                height,
+                tip,
+                cut,
+                uneven,
+            } => Self::Crystal {
+                sides,
+                foot: foot * by,
+                wide: wide * by,
+                at,
+                height: height * by,
+                tip: tip.map(|c| c * by),
+                cut,
+                uneven,
             },
         }
     }

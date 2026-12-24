@@ -1,39 +1,27 @@
 // Ice that grew up out of the ground overnight, whichever night that was.
 (
     front: 0.5,
+    kinds: 6,
+    dials: [("tall", (0.8, 1.15)), ("many", (5, 8.4))],
     skins: [
-        (ramp: "ice", shine: 0.95, polish: 0.4, glow: 0.25),
+        (ramp: "ice", shine: 0.95, polish: 0.4, glow: 0.2),
+        (ramp: "snowfield"),
         (ramp: "light", glow: 1, bare: true),
     ],
     bones: [
-        (name: "g0", at: (0, 0, 0)),
-        (name: "g1", at: (0, 0, 0)),
-        (name: "spark", at: (-0.378, -0.015, 0.24), swell: (-1, -1, -1)),
+        (name: "spark", at: (-0.2, 0.2, 0.2), swell: (-1, -1, -1)),
     ],
     parts: [
-        (bone: "g0", skin: 0, shape: Cone(base: 0.042, tip: 0.052, height: 0.136), at: (-0.203, -0.255, 0), turn: (0, -14.221, 0)),
-        (bone: "g0", skin: 0, shape: Cone(base: 0.052, tip: 0, height: 0.083), at: (-0.237, -0.255, 0.132), turn: (0, -14.221, 0), join: Soft(0.004)),
-        (bone: "g1", skin: 0, shape: Cone(base: 0.041, tip: 0.052, height: 0.135), at: (0.065, -0.24, 0), turn: (0, 4.541, 0)),
-        (bone: "g1", skin: 0, shape: Cone(base: 0.052, tip: 0, height: 0.083), at: (0.076, -0.24, 0.135), turn: (0, 4.541, 0), join: Soft(0.004)),
-        (bone: "g0", skin: 0, shape: Cone(base: 0.042, tip: 0.053, height: 0.143), at: (0.343, -0.066, 0), turn: (0, 24.044, 0)),
-        (bone: "g0", skin: 0, shape: Cone(base: 0.053, tip: 0, height: 0.087), at: (0.402, -0.066, 0.13), turn: (0, 24.044, 0), join: Soft(0.004)),
-        (bone: "g1", skin: 0, shape: Cone(base: 0.046, tip: 0.057, height: 0.167), at: (-0.378, -0.065, 0), turn: (0, -26.431, 0)),
-        (bone: "g1", skin: 0, shape: Cone(base: 0.057, tip: 0, height: 0.102), at: (-0.452, -0.065, 0.15), turn: (0, -26.431, 0), join: Soft(0.004)),
-        (bone: "g0", skin: 0, shape: Cone(base: 0.037, tip: 0.046, height: 0.102), at: (0.103, -0.002, 0), turn: (0, 7.182, 0)),
-        (bone: "g0", skin: 0, shape: Cone(base: 0.046, tip: 0, height: 0.062), at: (0.115, -0.002, 0.101), turn: (0, 7.182, 0), join: Soft(0.004)),
-        (bone: "g1", skin: 0, shape: Cone(base: 0.043, tip: 0.054, height: 0.15), at: (-0.255, 0.12, 0), turn: (0, -17.825, 0)),
-        (bone: "g1", skin: 0, shape: Cone(base: 0.054, tip: 0, height: 0.092), at: (-0.301, 0.12, 0.143), turn: (0, -17.825, 0), join: Soft(0.004)),
-        (bone: "g0", skin: 0, shape: Cone(base: 0.043, tip: 0.053, height: 0.143), at: (0.378, 0.148, 0), turn: (0, 26.47, 0)),
-        (bone: "g0", skin: 0, shape: Cone(base: 0.053, tip: 0, height: 0.088), at: (0.442, 0.148, 0.128), turn: (0, 26.47, 0), join: Soft(0.004)),
-        (bone: "g1", skin: 0, shape: Cone(base: 0.044, tip: 0.054, height: 0.152), at: (0.166, 0.296, 0), turn: (0, 11.603, 0)),
-        (bone: "g1", skin: 0, shape: Cone(base: 0.054, tip: 0, height: 0.093), at: (0.196, 0.296, 0.149), turn: (0, 11.603, 0), join: Soft(0.004)),
-        (bone: "spark", skin: 1, shape: Ball(0.03)),
+        // Rime where they come through.
+        (skin: 1, times: 3, shape: Egg(("roll(0.12, 0.19, 1)", "roll(0.07, 0.11, 2)", 0.03)), at: ("(i - 2) * 0.27", "roll(-0.2, 0.26, 3)", 0)),
+        (skin: 0, times: "round(many)", shape: Crystal(sides: 4, foot: "roll(0.045, 0.065, 4)", wide: "roll(0.05, 0.075, 4)", at: 0.35, height: "tall * roll(0.13, 0.32, 5)"), at: ("(i * 0.618 % 1 - 0.5) * 0.8", "-0.27 + 0.6 * i / 8", 0), turn: (0, "(i * 0.618 % 1 - 0.5) * 50", "roll(20, 70, 6)")),
+        // A star of light that comes and goes.
+        (bone: "spark", skin: 2, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "spark", skin: 2, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
     ],
     clips: {
         "idle": (seconds: 2.8, frames: 12, tracks: [
             (bone: "spark", of: Swell, keys: [(0.3, (0, 0, 0)), (0.4, (1, 1, 1)), (0.5, (0.7, 0.7, 0.7)), (0.6, (0, 0, 0))]),
-            (bone: "g0", of: Swell, waves: [(amount: (0, 0, 0.06))]),
-            (bone: "g1", of: Swell, waves: [(amount: (0, 0, 0.06), phase: 0.5)]),
         ]),
     },
     views: 1,

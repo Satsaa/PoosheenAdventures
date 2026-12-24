@@ -4,8 +4,8 @@
     skins: [
         (ramp: "stone", grain: Some(Rock(0.24))),
         (ramp: "gold", shine: 0.9, polish: 0.5),
-        (ramp: "bark", shine: 0.9, polish: 0.5, grain: Some(Rock(0.2))),
-        (ramp: "petal-yellow", shine: 0.9, polish: 0.5, glow: 1, grain: Some(Rock(0.2))),
+        (ramp: "bark", shine: 0.9, polish: 0.5),
+        (ramp: "petal-yellow", shine: 0.9, polish: 0.7, glow: 0.8),
         (ramp: "light", glow: 1, bare: true),
         (ramp: "petal-yellow", glow: 1, bare: true),
         (ramp: "petal-yellow", glow: 1, bare: true, sheds: Some("sunburst")),
@@ -28,8 +28,9 @@
         (bone: "sun", skin: 1, shape: Cone(base: 0.055, tip: 0, height: 0.17), at: (-0.190919, -0.03, -0.190919), turn: (0, 225, 0)),
         (bone: "sun", skin: 1, shape: Cone(base: 0.055, tip: 0, height: 0.17), at: (-0.27, -0.03, -4.95982e-17), turn: (0, 270, 0)),
         (bone: "sun", skin: 1, shape: Cone(base: 0.055, tip: 0, height: 0.17), at: (-0.190919, -0.03, 0.190919), turn: (0, 315, 0)),
-        (bone: "dull", skin: 2, shape: Egg((0.19, 0.15, 0.19)), at: (0, 0, 0)),
-        (bone: "lit", skin: 3, shape: Egg((0.2, 0.16, 0.2)), at: (0, 0, 0)),
+        // Cut like a stone in a ring: broad in the middle, and flat in front.
+        (bone: "dull", skin: 2, shape: Crystal(sides: 8, foot: 0.19, wide: 0.19, at: 0, height: 0.2, cut: 0.4), turn: (-90, 0, 22.5)),
+        (bone: "lit", skin: 3, shape: Crystal(sides: 8, foot: 0.2, wide: 0.2, at: 0, height: 0.21, cut: 0.4), turn: (-90, 0, 22.5)),
         (bone: "beams", skin: 5, shape: Limb(to: (0.0535757, 0, 0.129343), from_r: 0.025, to_r: 0.012), at: (0.191342, 0, 0.46194)),
         (bone: "beams", skin: 5, shape: Limb(to: (0.129343, 0, 0.0535757), from_r: 0.025, to_r: 0.012), at: (0.46194, 0, 0.191342)),
         (bone: "beams", skin: 5, shape: Limb(to: (0.129343, 0, -0.0535757), from_r: 0.025, to_r: 0.012), at: (0.46194, 0, -0.191342)),

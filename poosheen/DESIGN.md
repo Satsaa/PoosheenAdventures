@@ -91,6 +91,10 @@ member and per repeat, `lot(j, k)` chance shared by the member. A thing picks it
 what changes the outline: count, height, lean, what is broken off. `local` skins take the `dyes` of the biome.
 `cargo run -p pa_art --example art-sheet -- out --family --only pine,rock` shows whole families.
 
+Ice, crystal and split stone are made of `Crystal`, a prism with flat faces, a point and hard bright edges; one more
+kind of crystal is one small model file. What tells them apart is habit, not color: sides, where it is widest (`at`),
+how unlike its faces are (`uneven`), what is broken off (`cut`), and how large and small ones lean from a common foot.
+
 The world is half dark and a little twisted: eerie, melancholic, beautiful, never gory. Poosheens, their
 people and their homes are the exception: round, warm and lit. Everything else has a dark or crooked note,
 and dark creatures carry one glowing color. So:

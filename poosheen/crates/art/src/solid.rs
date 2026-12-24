@@ -2,7 +2,7 @@
 
 use crate::grain::{lift, stands_out};
 use crate::pose::{Camera, Joint, bone, rest};
-use crate::shape::{around, distance, thinnest};
+use crate::shape::{Faces, around, distance, thinnest};
 use crate::vec::{Mat, add, dot, each, len, mul};
 use content::Model;
 use content::model::{Join, Shape, V3};
@@ -25,9 +25,11 @@ pub struct Piece {
 }
 
 /// A shape placed in the world.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Placed {
     pub shape: Shape,
+    /// Of what is cut flat.
+    pub faces: Option<Box<Faces>>,
     /// World to shape.
     into: Mat,
     shift: V3,
@@ -63,6 +65,7 @@ impl Placed {
             .then(&joint.turn.flipped());
         let mut placed = Self {
             shape,
+            faces: Faces::of(&shape).map(Box::new),
             into,
             shift: [0.0; 3],
             out: sized.then(&own),
@@ -97,7 +100,11 @@ impl Placed {
     }
 
     pub fn distance(&self, inside: V3) -> f32 {
-        distance(&self.shape, inside) * self.scale - self.grown
+        let far = match &self.faces {
+            Some(f) => f.distance(inside),
+            None => distance(&self.shape, inside),
+        };
+        far * self.scale - self.grown
     }
 
     pub fn put_at(&mut self, at: V3) {
@@ -144,6 +151,9 @@ impl Placed {
                 Shape::Ring { r, tube } => {
                     let e = disc(r) + tube * len(row);
                     (-e, e)
+                }
+                Shape::Crystal { .. } => {
+                    (-self.shape.reach(row.map(|v| -v)), self.shape.reach(row))
                 }
                 Shape::Box(..) | Shape::Blade { .. } => {
                     let (a, b) = around(&self.shape);
