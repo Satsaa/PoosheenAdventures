@@ -1,6 +1,7 @@
 //! What there is to tell about whatever is pointed at. All of it is read from the content and from the world, so that
 //! whatever is added there has its card without another word here.
 
+use crate::book::hearts;
 use crate::frame::{Dot, DotShape, Strip, StripId};
 use crate::guide::Guide;
 use crate::scene::Who;
@@ -202,7 +203,7 @@ pub fn of_item(i: &Item, content: &Content) -> Vec<(&'static str, Vec<(String, S
         (label, costs),
         ("Reach", number(i.reach, "tiles")),
         ("Speed", number(i.speed, "a second")),
-        ("Strength", number(hits, "quarters of a heart")),
+        ("Strength", hits.map_or_else(Vec::new, |h| word(hearts(h)))),
     ];
     out.retain(|f| !f.1.is_empty());
     out

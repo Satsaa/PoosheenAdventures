@@ -8,6 +8,7 @@ mod picture;
 mod words;
 
 pub use picture::Image;
+pub(crate) use words::hearts;
 
 use crate::about::{capital, of_creature, of_item, sort_of};
 use crate::guide::{Guide, Sort};
@@ -981,7 +982,8 @@ impl Book {
             return None;
         }
         let variant = variant.min(all.len() - 1);
-        let names: Vec<String> = all.iter().map(|a| a.0.clone()).collect();
+        let entry = &self.entries[i].name;
+        let names: Vec<String> = all.iter().map(|a| words::look(&a.0, entry)).collect();
         let source = all.swap_remove(variant).1;
         let clips = source.clips();
         let views = source.views();
