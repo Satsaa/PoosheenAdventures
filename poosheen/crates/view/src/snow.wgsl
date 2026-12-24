@@ -16,9 +16,11 @@ struct Fallen {
     ice: bool,
     // How much darker bare ground is, right below the edge of a patch.
     under: f32,
+    // How much darker it is than all that, however brightly it is lit: the rows of a roof.
+    rows: f32,
 };
 
-const BARE = Fallen(0.0, vec3<f32>(0.0, 0.0, 1.0), 0.0, false, 0.0);
+const BARE = Fallen(0.0, vec3<f32>(0.0, 0.0, 1.0), 0.0, false, 0.0, 0.0);
 
 // From deep blue shade to the white of a glint. 4 lies level in daylight.
 fn snow_tone(i: i32) -> vec3<f32> {
@@ -249,6 +251,19 @@ fn brink(p: vec2<i32>, z: i32) -> bool {
     return false;
 }
 
+// Whether the edge of a shingle is seen under the snow of a roof here. Their rows lie level, so the height of a pixel
+// says which row it is of, whichever way the roof looks. In places they are drifted over.
+fn course(z: i32, world: vec2<i32>, aside: bool) -> bool {
+    let wide = max(i32(8.0 * grain()), 4);
+    let row = (z + 64 * wide) / wide;
+    let half = wide / 2;
+    let along = select(world.x, world.y, aside) + (row & 1) * half;
+    let off = f32(abs((along % wide + wide) % wide - half)) / f32(half);
+    let at = vec2<f32>(world) / grain();
+    return (z + 64 * wide) % wide == i32(off * off * f32(wide) * 0.4)
+        && billow(at / vec2<f32>(27.0, 19.0) + 7.0) > 0.36;
+}
+
 fn fallen(p: vec2<i32>, k: i32, z: i32, n: vec3<f32>) -> Fallen {
     let world = p + l.corner;
     let much = lies(world);
@@ -262,7 +277,7 @@ fn fallen(p: vec2<i32>, k: i32, z: i32, n: vec3<f32>) -> Fallen {
     let c = cover_of(p, much);
     if c <= 0.0 {
         if lie == 2 && much.y > 0.35 && upright(p, n) && icicle(p, z, much) > 0.0 {
-            return Fallen(0.2, vec3<f32>(0.0, 0.5, 0.86), 0.0, true, 0.0);
+            return Fallen(0.2, vec3<f32>(0.0, 0.5, 0.86), 0.0, true, 0.0, 0.0);
         }
         // The edge of a patch throws a line of shade on what is below it.
         var out = BARE;
@@ -276,10 +291,10 @@ fn fallen(p: vec2<i32>, k: i32, z: i32, n: vec3<f32>) -> Fallen {
         // Soft over whatever is under it, and thick at its lower edge.
         let soft = normalize(mix(n, vec3<f32>(0.0, 0.0, 1.0), 0.4));
         let own = select(0.0, -1.0, lie == 1);
-        return Fallen(c, soft, select(own, -2.0, south <= 0.0), false, 0.0);
+        return Fallen(c, soft, select(own, -2.0, south <= 0.0), false, 0.0, 0.0);
     }
     if lie == 4 {
-        return Fallen(c, vec3<f32>(0.0, 0.0, 1.0), select(0.0, 1.0, south <= 0.0), true, 0.0);
+        return Fallen(c, vec3<f32>(0.0, 0.0, 1.0), select(0.0, 1.0, south <= 0.0), true, 0.0, 0.0);
     }
     // Its surface: round at the edges, and low drifts within.
     let east = cover_of(p + vec2<i32>(1, 0), much);
@@ -287,11 +302,16 @@ fn fallen(p: vec2<i32>, k: i32, z: i32, n: vec3<f32>) -> Fallen {
     let steep = mix(9.0, 3.0, smoothstep(0.04, 0.25, c)) * grain();
     var way = normalize(vec3<f32>(clamp(slope * steep, vec2<f32>(-0.7), vec2<f32>(0.7)), 1.0));
     var tone = 0.0;
+    var rows = 0.0;
     if lie == 2 {
         let roof = roof_normal(p, n);
         way = normalize(way * 0.3 + roof);
         // Sides that look away from the viewer are a step darker, or a white house were one flat sheet.
-        tone = select(0.0, -1.0, roof.y < 0.25);
+        tone = select(1.0, -1.0, roof.y < 0.25);
+        // What it is covered with shows through, course by course, as nothing does on the ground.
+        if course(z, world, abs(roof.x) > roof.y) {
+            rows = 1.0;
+        }
     }
     // A roof stands out from the snow behind it by a light rim, a dark lip and the shade beside it.
     let below = jump(p, z, k, vec2<i32>(0, 1));
@@ -299,13 +319,13 @@ fn fallen(p: vec2<i32>, k: i32, z: i32, n: vec3<f32>) -> Fallen {
     let west = jump(p, z, k, vec2<i32>(-1, 0));
     let aside = jump(p, z, k, vec2<i32>(1, 0));
     if min(min(below, above), min(west, aside)) < 0 {
-        return Fallen(c, way, -3.0, false, 0.0);
+        return Fallen(c, way, -3.0, false, 0.0, rows);
     }
     if below > 0 {
-        return Fallen(c, way, -2.0, false, 0.0);
+        return Fallen(c, way, -2.0, false, 0.0, rows);
     }
     if above > 0 {
-        return Fallen(c, way, 1.0, false, 0.0);
+        return Fallen(c, way, 1.0, false, 0.0, rows);
     }
     if max(west, aside) > 0 {
         tone -= 1.0;
@@ -318,7 +338,7 @@ fn fallen(p: vec2<i32>, k: i32, z: i32, n: vec3<f32>) -> Fallen {
     } else if cover_of(p + vec2<i32>(0, 2), much) <= 0.0 && c > 0.05 {
         tone -= 1.0;
     }
-    return Fallen(c, way, tone, false, 0.0);
+    return Fallen(c, way, tone, false, 0.0, rows);
 }
 
 // Its color before the hour tints it. `more` is how much brighter it is lit than level ground, `most` the lightest
@@ -330,7 +350,7 @@ fn snow_color(f: Fallen, world: vec2<i32>, more: f32, most: i32) -> vec3<f32> {
     if f.tone == 0.0 && !f.ice && billow(at / vec2<f32>(13.0, 1.7) + 61.0) > 0.86 {
         step -= 1.0;
     }
-    return snow_tone(min(i32(step), most));
+    return snow_tone(min(i32(step), most) - i32(f.rows));
 }
 
 // Single crystals that catch the light, one after another.
