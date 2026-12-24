@@ -7,21 +7,29 @@
         (ramp: "snow"),
         (ramp: "ice_light", glow: 0.3),
     ],
-    bones: [(name: "drop", at: (0.2, 1.0, 0.92)), (name: "drop-2", at: (-0.16, 1.0, 0.94))],
     parts: [
-        (skin: 0, shape: Box((1.1, 0.66, 0.6), 0.16), at: (0, -0.1, 0.5), turn: (0, -4, 6)),
-        (skin: 0, shape: Box((0.6, 0.5, 0.6), 0.12), at: (-0.36, -0.2, 1.1), turn: (0, 12, 18)),
-        (skin: 0, shape: Box((0.34, 0.34, 0.5), 0.08), at: (0.66, -0.1, 1.0), turn: (0, -14, 30)),
-        (skin: 0, shape: Box((0.3, 0.3, 0.36), 0.08), at: (1.1, 0.3, 0.3), turn: (0, 12, 24)),
-        (skin: 0, shape: Box((0.28, 0.3, 0.3), 0.08), at: (-1.14, 0.3, 0.26), turn: (0, -12, 40)),
-        (skin: 0, shape: Box((0.6, 0.3, 0.52), 0.14), at: (0, 0.6, 0.5)),
-        (skin: 2, shape: Egg((0.6, 0.5, 0.16)), at: (-0.4, -0.2, 1.7)),
-        (skin: 2, shape: Egg((0.8, 0.34, 0.15)), at: (0.1, 0.56, 1.08)),
+        // Blocks as they broke, cut flat.
+        (skin: 0, shape: Crystal(sides: 6, foot: 1.2, wide: 1.1, at: 0.8, height: 1.2, uneven: 0.8, cut: 0.1), at: (0, -0.3, 0), turn: (0, -2, 12)),
+        (skin: 0, shape: Crystal(sides: 5, foot: 0.72, wide: 0.64, at: 0.88, height: 1.3, uneven: 0.5, cut: 0.07), at: (-0.4, -0.26, 0.5), turn: (0, 5, 24)),
+        (skin: 0, shape: Crystal(sides: 5, foot: 0.42, wide: 0.42, at: 0.72, height: 1.1, uneven: 0.5, tip: (0.12, 0), cut: 0.08), at: (0.62, -0.12, 0.5), turn: (0, -6, 32)),
+        (skin: 0, shape: Crystal(sides: 5, foot: 0.4, wide: 0.36, at: 0.6, height: 0.76, uneven: 0.6, cut: 0.12), at: (1.08, 0.26, 0), turn: (0, 8, 24)),
+        (skin: 0, shape: Crystal(sides: 5, foot: 0.38, wide: 0.34, at: 0.6, height: 0.68, uneven: 0.6, cut: 0.16), at: (-1.1, 0.26, 0), turn: (0, -8, 42)),
+        (skin: 0, shape: Crystal(sides: 6, foot: 0.78, wide: 0.72, at: 0.86, height: 1.16, cut: 0.08), at: (0, 0.3, 0)),
+        // What leans against it and what lies before it.
+        (skin: 0, times: 2, shape: Crystal(sides: 5, foot: 0.17, wide: 0.2, at: 0.5, height: "roll(0.8, 0.95, 1)", uneven: 0.6, cut: "0.14 * (i % 2)"), at: ("(i * 2 - 3) * 0.72", 0.72, 0), turn: (6, "(i * 2 - 3) * 8", "roll(10, 50, 2)")),
+        (skin: 0, times: 6, shape: Crystal(sides: 5, foot: "roll(0.07, 0.13, 3)", wide: "roll(0.07, 0.12, 3)", at: 0.5, height: "roll(0.12, 0.28, 4)", cut: 0.25), at: ("(i - 3.5 + if(i > 3, 1.8, -1.8)) * 0.22", "roll(0.72, 0.98, 5)", 0), turn: (0, "roll(-20, 20, 6)", "roll(0, 70, 7)")),
+        // Snow lies in heaps where a block is flat enough to hold it.
+        (skin: 2, times: 3, shape: Egg(("roll(0.16, 0.26, 10)", 0.2, "roll(0.07, 0.12, 11)")), at: ("-0.32 + (i - 2) * 0.22", "-0.2 + roll(-0.06, 0.1, 12)", 1.68), join: Soft(0.06)),
+        (skin: 2, times: 4, shape: Egg(("roll(0.13, 0.24, 13)", 0.18, "roll(0.06, 0.11, 14)")), at: ("(i - 2.5) * 0.25", "0.5 + roll(-0.05, 0.1, 15)", 1.03), join: Soft(0.06)),
+        (skin: 2, times: 4, shape: Egg(("roll(0.16, 0.3, 16)", 0.16, "roll(0.04, 0.08, 17)")), at: ("(i - 2.5 + if(i > 2, 1, -1)) * 0.42", "roll(0.74, 0.86, 18)", 0), join: Soft(0.05)),
         (skin: 1, shape: Box((0.36, 0.1, 0.36), 0.02), at: (0, 0.88, 0.36)),
         (skin: 1, shape: Egg((0.36, 0.1, 0.3)), at: (0, 0.88, 0.7)),
-        (bone: "drop", skin: 3, shape: Cone(base: 0.06, tip: 0.01, height: 0.3), turn: (180, 0, 0)),
-        (bone: "drop-2", skin: 3, shape: Cone(base: 0.05, tip: 0.01, height: 0.22), turn: (180, 0, 0)),
+        // Over the hole they hang close, longer to the sides.
+        (skin: 3, times: 6, shape: Crystal(sides: 5, foot: 0.05, wide: 0.06, at: 0.2, height: "roll(0.12, 0.2, 8) + 0.05 * abs(i - 3.5)"), at: ("(i - 3.5) * 0.115", 0.98, "1.02 - 0.012 * (i - 3.5) * (i - 3.5)"), turn: (180, 0, "roll(10, 50, 9)")),
     ],
-    clips: {"idle": (seconds: 2.4, frames: 8, tracks: [(bone: "drop", of: Swell, waves: [(amount: (0, 0, 0.3))]), (bone: "drop-2", of: Swell, waves: [(amount: (0, 0, 0.3), phase: 0.5)])])},
+    marks: [
+        // An old crack, healed.
+        (skin: 3, shape: Box((0.16, 1, 0.014), 0), at: (1.02, 0, 0.36), turn: (0, -40, 0)),
+    ],
     views: 1,
 )

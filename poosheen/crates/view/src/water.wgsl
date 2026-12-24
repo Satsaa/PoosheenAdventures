@@ -86,9 +86,6 @@ fn stands(k: i32) -> bool {
     return k != 0 && (sort_of(k) == 0 || sort_of(k) == SPAN);
 }
 
-// Tiles of height that show in water.
-const TALL = 2.0;
-
 struct Image {
     // What is seen in the water, in pixels of the picture, and how high above the water it is, or 0 for the sky.
     at: vec2<i32>,
@@ -100,7 +97,7 @@ struct Image {
 // it passes behind is no obstacle; what lies behind may still be seen. What is not as high as `least` is only rough
 // ground.
 fn image(p: vec2<i32>, z: i32, sway: i32, least: i32) -> Image {
-    let most = select(min(i32(l.soil.w * TALL), l.on.w - z + i32(drop_of_span())), 0, without(NO_REFLECTIONS));
+    let most = select(0, min(i32(l.soil.w * l.k.reflection_height), l.on.w - z + i32(drop_of_span())), l.k.reflection_strength > 0.0);
     var foot = -1;
     var row = -1;
     for (var up = 1; up <= most; up++) {
@@ -242,6 +239,13 @@ fn foam(ramp: i32, tint: vec3<f32>, still: f32) -> vec3<f32> {
     return stained(white, tint, l.air.z * still, l.hue.x * still);
 }
 
+fn whiter(c: vec3<f32>, foam: vec3<f32>, much: f32) -> vec3<f32> {
+    if much >= 1.0 {
+        return foam;
+    }
+    return mix(c, foam, much);
+}
+
 fn swell(world: vec2<i32>) -> f32 {
     return 1.2 + 0.7 * sin(l.air.w * 1.7 + speck(world / 24) * 6.3);
 }
@@ -257,7 +261,7 @@ fn watered(
     if !pool {
         // Whole rows of an image shift, more or less as the swell goes by. Where it is met is found after that, so it
         // stays one piece.
-        sway = i32(round((billow(vec2<f32>(at.x / 24.0, at.y / 9.0 - l.air.w * 0.7)) - 0.5) * 5.0));
+        sway = i32(round((billow(vec2<f32>(at.x / 24.0, at.y / 9.0 - l.air.w * 0.7)) - 0.5) * l.k.reflection_sway));
     }
     // Stones and tufts stand out of level ground, water lies between them.
     let tile = i32(l.soil.w);
@@ -276,17 +280,17 @@ fn watered(
         image = stained(image, tint, l.air.z * still, l.hue.x * still) * 0.9;
         image = mix(image, in_ramp(step + 2.0, r), min(glow * 1.5, 1.0));
         // Lost with the height, in a few steps with loose borders.
-        let gone = f32(seen.up) / (l.soil.w * TALL);
+        let gone = f32(seen.up) / (l.soil.w * l.k.reflection_height);
         let much = floor((1.0 - gone) * 6.0 + billow(at / 3.0) - 0.2) / 6.0;
-        color = mix(color, image, clamp(much, 0.0, 1.0) * 0.8 * much_of_it);
+        color = mix(color, image, clamp(much, 0.0, 1.0) * l.k.reflection_strength * much_of_it);
     }
     if !pool {
         // Waves run up the shore where the water behind them is wide and deep.
         let open = smoothstep(0.02, 0.2, d.steps) * smoothstep(0.25, 0.5, d.far) * (1.0 - smoothstep(1.0, 1.9, d.far));
-        if open > 0.0 && !without(NO_SHORES) {
-            let t = d.far * 1.1 + l.air.w * 0.16 + billow(at / 40.0) * 1.5;
-            if fract(t) < 0.075 && billow(at / 7.0 + floor(t) * 9.0) > 1.0 - open * 0.55 {
-                color = mix(color, foam(ramp, tint, still), 0.55);
+        if open > 0.0 && l.k.foam_strength > 0.0 {
+            let t = d.far * 1.1 + l.air.w * (0.16 * l.k.foam_speed) + billow(at / 40.0) * 1.5;
+            if fract(t) < 0.075 * l.k.foam_width && billow(at / 7.0 + floor(t) * 9.0) > 1.0 - open * (0.55 * l.k.foam_amount) {
+                color = mix(color, foam(ramp, tint, still), 0.55 * l.k.foam_strength);
             }
         }
         // Sun or moon on the crests: short dashes that come and go, together in drifting patches.
@@ -294,19 +298,20 @@ fn watered(
         if much > 0.0 && surface(p) == WATER && l.hue.w > 0.0 && l.sun.w > 0.02 {
             let c = vec2<i32>((world.x + world.y % 2) / 3, world.y);
             let beat = floor(l.air.w * 1.6 + speck(c) * 8.0);
-            if speck(c * 5 + vec2<i32>(i32(beat) * 13, i32(beat) * 7)) < much * 0.06 {
+            if speck(c * 5 + vec2<i32>(i32(beat) * 13, i32(beat) * 7)) < much * (0.06 * l.k.reflection_glitter) {
                 let bright = l.sun.xyz / max(max(l.sun.x, max(l.sun.y, l.sun.z)), 0.01);
                 color = mix(color, bright, 0.5 * min(l.sun.w * 1.5 + 0.15, 1.0));
             }
         }
         var c = 0;
-        if !without(NO_SHORES) {
-            c = coast(p, z, swell(world));
+        if l.k.foam_strength > 0.0 {
+            // As far as one looks for what stands there.
+            c = coast(p, z, min(swell(world) * l.k.foam_width, 2.6));
         }
         if c == 2 {
             color = stained(between(own + 1.0, ramp), tint, l.air.z * still, l.hue.x * still);
         } else if c == 1 && surface(p) == WATER && billow(at / 4.0 + 11.0) > 0.36 {
-            color = foam(ramp, tint, still);
+            color = whiter(color, foam(ramp, tint, still), l.k.foam_strength);
         }
     }
     if l.soil.z > 0.0 && much_of_it > 0.9 {

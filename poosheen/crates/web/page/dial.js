@@ -21,3 +21,20 @@ export const dial = (icon, name, more, ...hands) => {
   if (more) words.append(el("small", { textContent: more }));
   return el("div", { className: "dial" }, svg(icon), words, ...hands);
 };
+
+/// Puts a text where one can paste it from. Answers whether that went well.
+export const copied = async (text) => {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // A frame may be refused that, but seldom the old way.
+    const field = el("textarea", { value: text, className: "unseen" });
+    document.body.append(field);
+    field.select();
+    let done = false;
+    try { done = document.execCommand("copy"); } catch { /* Then not. */ }
+    field.remove();
+    return done;
+  }
+};
