@@ -308,16 +308,6 @@ fn watered(
                 color = mix(color, foam(ramp, tint, still), 0.55 * l.k.foam_strength);
             }
         }
-        // Sun or moon on the crests: short dashes that come and go, together in drifting patches.
-        let much = billow(at / vec2<f32>(70.0, 34.0) + vec2<f32>(l.air.w * 0.12, 7.0)) - 0.5;
-        if much > 0.0 && surface(p) == WATER && l.hue.w > 0.0 && l.sun.w > 0.02 {
-            let c = vec2<i32>((world.x + world.y % 2) / 3, world.y);
-            let beat = floor(l.air.w * 1.6 + speck(c) * 8.0);
-            if speck(c * 5 + vec2<i32>(i32(beat) * 13, i32(beat) * 7)) < much * (0.06 * l.k.reflection_glitter) {
-                let bright = l.sun.xyz / max(max(l.sun.x, max(l.sun.y, l.sun.z)), 0.01);
-                color = mix(color, bright, 0.5 * min(l.sun.w * 1.5 + 0.15, 1.0));
-            }
-        }
         var c = 0;
         if l.k.foam_strength > 0.0 {
             // As far as one looks for what stands there.

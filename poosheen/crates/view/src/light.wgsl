@@ -590,7 +590,9 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     var hour = min(dot(tint, GRAY) * 1.5, 1.0);
     hour += (1.0 - hour) * l.k.rim_night;
     var edge_light = l.rim.w * hour * (1.0 - (1.0 - l.k.rim_shadow) * dark);
-    var gleam = mirror(n, l.toward.xyz) * min(l.sun.w * 1.6, 1.0) * (1.0 - dark);
+    // The sun is mirrored by metal, glass and gems alone: what is merely smooth has no light patch from it.
+    let sunlit = mirror(n, l.toward.xyz) * min(l.sun.w * 1.6, 1.0) * (1.0 - dark);
+    var gleam = select(0.0, sunlit, thing && shine > 0.65);
     // Rock faces lean every way and carry the dark of their own cracks in their picture. A roof under snow is no
     // stair of nooks, nor is any slope: it rises by itself.
     let stair = (snowed && (what == 0 || what == SPAN) && !level_ground) || (what == 0 && straight.z < 0.985);
@@ -881,7 +883,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             color += hung.xyz * hung.w * shows;
             shines += hung.xyz * hung.w * shows * 0.35;
         }
-        if l.soil.x > 0.5 && l.sun.w > 1.0 && dark < 0.5 && (gleam > 0.90 || pool) && what >= DRY {
+        if l.soil.x > 0.5 && l.sun.w > 1.0 && dark < 0.5 && (max(gleam, sunlit) > 0.90 || pool) && what >= DRY {
             // Lightning runs along everything wet.
             color = mix(color, l.sun.xyz, 0.35 * l.soil.x);
         }
