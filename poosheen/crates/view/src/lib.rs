@@ -18,6 +18,7 @@ pub mod desktop;
 mod drift;
 pub mod export;
 mod frame;
+mod gloom;
 mod guide;
 pub mod inspect;
 pub mod kept;

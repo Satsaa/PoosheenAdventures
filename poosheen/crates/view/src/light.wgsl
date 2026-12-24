@@ -10,7 +10,7 @@ struct Light {
     air: vec4<f32>,       // lamps, haze, soak, seconds
     // lamps on, shadows of the sun on, 1 for open sky, height of the highest pixel
     on: vec4<i32>,
-    hue: vec4<f32>,       // own, pixels per tile of the gloom or 0, deep, whether under the sky
+    hue: vec4<f32>,       // own, pixels per part of the gloom or 0, deep, whether under the sky
     soil: vec4<f32>,      // wet, white with snow, rain, pixels per tile
     eye: vec4<i32>,       // corner and size of all that is looked at
     shade: vec4<f32>,     // color of what the light does not reach, how far it goes there
@@ -245,7 +245,7 @@ fn ragged(world: vec2<i32>, own: f32) -> f32 {
     return ((billow(at / 9.0) - 0.5) * 0.7 + (billow(at / 3.0 + 40.0) - 0.5) * 0.5 + (own - 3.0) * 0.14) * l.k.fine_ragged;
 }
 
-// How much of the area's light gets to a spot of the ground, softly from tile to tile.
+// How much of the area's light gets to a spot of the ground, softly from half a tile to the next, see gloom.rs.
 fn reaches(at: vec2<f32>) -> f32 {
     let q = at / l.hue.y - 0.5;
     let b = vec2<i32>(floor(q));

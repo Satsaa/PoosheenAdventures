@@ -418,6 +418,8 @@ pub fn bodies<'a>(
 
 /// One area, ready to be looked at.
 pub struct Scene {
+    /// How dark which rooms are, see [`crate::gloom`].
+    gloom: Vec<f32>,
     /// How much magic lies on each tile, and which, see [`content::magic::auras`], and how high the tile is.
     aura: Vec<[u8; 4]>,
     /// Which kinds there are at all, and how each is just now.
@@ -607,6 +609,7 @@ impl Scene {
             doors: doors::Doors::of(&world, index, &content, &things, px),
             show: Vec::new(),
             index,
+            gloom: crate::gloom::of(area),
             aura,
             here,
             spells,
@@ -1838,8 +1841,8 @@ impl Supply for Scene {
     }
 
     fn gloom(&self) -> Option<(u32, &[f32])> {
-        let a = self.area();
-        (!a.shade.is_empty()).then_some((a.w as u32, &a.shade))
+        let across = self.area().w * crate::gloom::FINE;
+        (!self.gloom.is_empty()).then_some((across as u32, &self.gloom))
     }
 
     fn aura(&self) -> Option<(u32, &[[u8; 4]])> {

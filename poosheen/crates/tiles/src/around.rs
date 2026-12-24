@@ -26,6 +26,8 @@ pub struct Around<'a> {
 pub const TIES: u8 = 16;
 /// Set on an end where the band does not go on along another edge.
 pub const STOPS: u8 = 32;
+/// Set beside [`STOPS`] where the lower ground goes on around the corner, but nothing of the band does.
+pub const TURNS: u8 = 64;
 /// The angle alone.
 pub const ANGLE: u8 = 15;
 
@@ -240,7 +242,9 @@ impl<'a> Around<'a> {
                 return (run_angle / 2) | if clockwise { TIES } else { 0 };
             }
             if self.kin(upper, here) != self.kin(upper, there) {
-                return open(at, run_angle.min(4));
+                // Back at the ground itself, whose next edge draws nothing of the sort.
+                let turns = if run == n - 1 { TURNS } else { 0 };
+                return open(at, run_angle.min(4)) | turns;
             }
             at = next;
         }

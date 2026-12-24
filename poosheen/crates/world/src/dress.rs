@@ -47,11 +47,10 @@ pub fn paths(plan: &mut Plan) {
 /// Turns a tile into what its ground becomes under many feet.
 fn tread(f: &mut Field, content: &Content, p: Point) {
     let Some(t) = f.area.tile_mut(p) else { return };
-    let Some(c) = t.whole().filter(|c| c.form == Form::Floor) else {
-        return;
-    };
-    if let Some(m) = content.materials[Ref::new(c.material)].treads {
-        t.cells.iter_mut().for_each(|c| c.material = m.index);
+    for c in t.cells.iter_mut().filter(|c| c.form == Form::Floor) {
+        if let Some(m) = content.materials[Ref::new(c.material)].treads {
+            c.material = m.index;
+        }
     }
 }
 
