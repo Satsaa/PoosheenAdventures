@@ -154,6 +154,28 @@ fn steepness(s: &Settings, height: &Field, land: &Relief, country: &Country) -> 
     f
 }
 
+/// Tiles by which the border between two waters strays from that of their regions, at most.
+const BEND: f32 = 6.0;
+
+/// The tile and the quarter of it that a quarter of a tile takes its water from.
+fn bent(bend: &[Field; 2], wide: usize, [x, y, t]: [usize; 3]) -> Option<(usize, usize, usize)> {
+    let (dx, dy) = [(0.0, -0.33), (0.33, 0.0), (0.0, 0.33), (-0.33, 0.0)][t];
+    let (x, y) = (x as f32 + 0.5 + dx, y as f32 + 0.5 + dy);
+    let [x, y] = [x + bend[0].at(x, y), y + bend[1].at(x, y)];
+    if x < 0.0 || y < 0.0 || x as usize >= wide {
+        return None;
+    }
+    let (u, v) = (x.fract() - 0.5, y.fract() - 0.5);
+    let t = if u.abs() > v.abs() {
+        if u > 0.0 { 1 } else { 3 }
+    } else if v > 0.0 {
+        2
+    } else {
+        0
+    };
+    Some((x as usize, y as usize, t))
+}
+
 pub fn make(
     rng: &Rng,
     s: &Settings,
@@ -174,6 +196,14 @@ pub fn make(
         .collect();
     let bed = Noise::new(rng.fork("bed"));
     let bed = Field::new(s.w, s.h, 4, |_, x, y| bed.fbm(x / 34.0, y / 34.0, 3));
+    // Regions share out open water by whichever land is nearer, often along a straight line for many tiles. Two waters
+    // mix, so where one turns into the other wanders to both sides of that.
+    let bend = ["bend-x", "bend-y"].map(|name| {
+        let n = Noise::new(rng.fork(name));
+        Field::new(s.w, s.h, 2, move |_, x, y| {
+            (n.fbm(x / 9.0, y / 9.0, 3) - 0.5) * 2.0 * BEND
+        })
+    });
     // The grounds of each biome: the first is all over, each other has patches of its own on it. From what value of its
     // noise on, so that it takes its share.
     let grounds: Vec<Vec<(f32, u16)>> = content
@@ -255,7 +285,12 @@ pub fn make(
                     Form::Liquid { depth } => {
                         let v = deeps.as_ref().map_or(1.0, |d| cut(d, x, t));
                         *depth = v.clamp(1.0, 250.0) as u8;
-                        c.material = biome.and_then(|b| filled.get(b)).copied().unwrap_or(clear);
+                        // From water only. The sea lies in no region, and what flows into it mixes with it too.
+                        let of = bent(&bend, w, [x, y, t])
+                            .filter(|&(x, y, t)| water.wet.tile(x as i32, y as i32) >> t & 1 == 1)
+                            .and_then(|(x, y, t)| Some(owners.get(y * w + x)?[t]))
+                            .map_or(biome, |o| regions.get(o as usize).map(|r| r.biome as usize));
+                        c.material = of.and_then(|b| filled.get(b)).copied().unwrap_or(clear);
                     }
                     Form::Fall { .. } => c.material = clear,
                     Form::Wall { .. } => {

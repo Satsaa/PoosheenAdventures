@@ -201,6 +201,10 @@ fn pick<T: Copy>(from: &[(T, f32)], dice: u32) -> Option<T> {
 enum Kind {
     Wall,
     Roof,
+    /// The board under the ends of its tiles.
+    Eave,
+    /// What a wall stands on, a little wider than it.
+    Foot,
     /// The low wall around a level roof.
     Parapet,
     Chimney,
@@ -282,8 +286,9 @@ struct House<'a> {
     /// Ramp of the beams in its walls.
     beams: u16,
     px: f32,
-    /// The main walls' height.
+    /// The main walls' height, and that of a floor.
     tall: f32,
+    storey: f32,
     over: f32,
     chimney: Option<[i32; 4]>,
     /// West and east end, and the ground line, of a cloth over a door.
@@ -299,6 +304,8 @@ struct House<'a> {
     line: RoofLine,
     /// Half the width of the caps on its ridges, of the main roof and of towers. 0 for none.
     caps: [f32; 2],
+    /// What those two are covered with.
+    covers: [content::Cover; 2],
     /// What grows on its roofs in patches: the material, the share of the roof, and a number of its own.
     moss: Vec<(u16, f32, u32)>,
     /// For a ruin, what is left of its roofs.
@@ -316,7 +323,8 @@ impl<'a> House<'a> {
             0.0
         } else {
             let over = (shell.roof.overhang * px).round();
-            (over * (1.0 + shell.roof.pitch) + 0.06 * px).round()
+            let board = if over > 0.0 { 0.1 * px } else { 0.0 };
+            (over * (1.0 + shell.roof.pitch) + 0.06 * px + board).round()
         };
         blocks(b, shell, px, roof, Self::height(shell, b, px) + lift)
     }
@@ -330,7 +338,7 @@ impl<'a> House<'a> {
     }
 
     fn height(shell: &Shell, b: &Building, px: f32) -> f32 {
-        (shell.storey * f32::from(b.floors.max(1)) * px).round()
+        (shell.storey_of(b.w, b.h, b.floors) * f32::from(b.floors.max(1)) * px).round()
     }
 
     fn new(stock: &'a Stock, b: &'a Building, blocks: Vec<Block>) -> Self {
@@ -348,6 +356,7 @@ impl<'a> House<'a> {
                 .map_or(0, |f| stock.material(f.material.index).ramp.index),
             px,
             tall,
+            storey: shell.storey_of(b.w, b.h, b.floors) * px,
             over,
             chimney: None,
             awning: None,
@@ -358,11 +367,13 @@ impl<'a> House<'a> {
             line: Self::line(shell, b),
             sag: shell.roof.sag * 1.4 * unit(hash(b.seed as i32, 11, 0x40b5e), 0),
             caps: [0.0; 2],
+            covers: [cover::cover_of(stock.material(0)); 2],
             moss: Vec::new(),
             left: None,
         };
-        house.caps = [house.choice.roof, house.choice.tower()]
-            .map(|m| cover::cap_half(&cover::cover_of(stock.material(m)), px));
+        house.covers =
+            [house.choice.roof, house.choice.tower()].map(|m| cover::cover_of(stock.material(m)));
+        house.caps = house.covers.map(|c| cover::cap_half(&c, px));
         house.moss = house.mosses(stock);
         house.chimney = house.place_chimney();
         house.awning = house.place_awning();
@@ -509,6 +520,42 @@ impl<'a> House<'a> {
             .fold((0, f32::MIN), |a, b| if b.1 > a.1 { b } else { a })
     }
 
+    /// How far the board under the eaves is set back from the ends of the tiles, and how high it is.
+    fn board(&self) -> [f32; 2] {
+        [(0.03 * self.px).round(), (0.16 * self.px).round()]
+    }
+
+    /// Pixels by which the eaves and the board under them hide the top of a wall, for each pixel that the roof falls
+    /// on its way out.
+    fn hung(&self, falls: f32, slant: f32) -> f32 {
+        let [set_back, high] = self.board();
+        (self.over - set_back) * (slant + falls) + high
+    }
+
+    /// What a wall stands on, at a point outside of it: a ledge as high as the plinth, and a mere step before a door.
+    fn foot(&self, (block, inside): (usize, f32), x: f32, y: f32) -> Option<Slab> {
+        let p = self.px;
+        if inside > 0.0 || inside < -(0.05 * p).round() {
+            return None;
+        }
+        let high = (self.shell.plinth.map_or(0.13, |p| p.1) * p).round();
+        if self.b.ruin > 0 && self.stands(block, x, y) * self.blocks[block].walls < 2.0 * high {
+            return None;
+        }
+        let wide = self.shell.door.size.0 * p / 2.0 + 0.12 * p;
+        let door = !self.blocks[block].tower
+            && self.b.doors.iter().any(|(dx, dy)| {
+                (x - (f32::from(*dx) + 0.5) * p).abs() < wide
+                    && (y - (f32::from(*dy) + 1.0) * p).abs() < 0.3 * p
+            });
+        Some(Slab {
+            kind: Kind::Foot,
+            block: block as u8,
+            low: 0,
+            high: if door { 1 } else { high as i32 },
+        })
+    }
+
     /// Everything over a pixel of ground.
     fn slabs(&self, x: i32, y: i32, out: &mut Vec<Slab>) {
         let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
@@ -523,6 +570,7 @@ impl<'a> House<'a> {
                 continue;
             }
             let inside = self.deepest(fx, fy, tower);
+            out.extend(self.foot(inside, fx, fy));
             let Some((over, height)) = self.roof(fx, fy, tower) else {
                 continue;
             };
@@ -588,13 +636,31 @@ impl<'a> House<'a> {
                     }
                 }
                 RoofForm::Flat { .. } => {}
-                _ if roofed => out.push(Slab {
-                    kind: Kind::Roof,
-                    block: over as u8,
-                    low: (height - thick).round() as i32,
-                    high: (height + self.capped(k, fx, fy).max(self.moss_high(k, fx, fy))).round()
-                        as i32,
-                }),
+                _ if roofed => {
+                    // Pixels inward from where it ends.
+                    let d = k.nearest(fx, fy).1 + self.over;
+                    if d >= self.short(k, fx, fy) {
+                        let on = self.capped(k, fx, fy).max(self.moss_high(k, fx, fy));
+                        out.push(Slab {
+                            kind: Kind::Roof,
+                            block: over as u8,
+                            low: (height - thick).round() as i32,
+                            high: (height + on).round() as i32,
+                        });
+                    }
+                    let set_back = self.board()[0];
+                    // Deeper than any gap between the ends of the tiles, see [`House::short`].
+                    let deep = 0.1 * self.px + 1.0;
+                    if self.over > 0.0 && d >= set_back && d < set_back + deep {
+                        let top = (height - thick).round() as i32;
+                        out.push(Slab {
+                            kind: Kind::Eave,
+                            block: over as u8,
+                            low: top - self.board()[1] as i32,
+                            high: top,
+                        });
+                    }
+                }
                 _ => {
                     // Rafters stay a while longer than what lay on them.
                     if within && self.left.is_some_and(|l| l.rafter(tower, x, y)) {
@@ -703,7 +769,7 @@ fn row_of(house: &House, hit: &Hit) -> i32 {
     // What leans out over the next row still belongs to its wall.
     let line = match hit.kind {
         Kind::Awning => house.awning.map(|a| a[2] as f32),
-        Kind::Roof => Some(house.blocks[hit.block as usize].sides[S]),
+        Kind::Roof | Kind::Eave | Kind::Foot => Some(house.blocks[hit.block as usize].sides[S]),
         _ => None,
     };
     line.map_or(row, |l| row.min((l / house.px).ceil() as i32 - 1).max(0))
@@ -803,4 +869,111 @@ pub fn roof(stock: &Stock, b: &Building) -> u16 {
 
 fn index<T>(r: Option<Ref<T>>) -> u16 {
     r.map_or(0, |r| r.index)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use content::Content;
+
+    /// All that is seen of a building of each shell with a pitched roof of one form.
+    fn seen(px: u16, form: RoofForm, look: impl Fn(&str, &House, &Frame, &[Option<Hit>])) {
+        let c = Content::embedded().unwrap();
+        let mut set = crate::Tileset::new(&c, px);
+        for (r, name, _) in c.shells.iter() {
+            let s = &mut set.stock.shells[usize::from(r.index)];
+            if s.roof.overhang * f32::from(px) < 3.0 {
+                continue;
+            }
+            s.roof.forms = vec![(form, 1.0)];
+            (s.towers, s.chimney, s.awning, s.roof.dormers) = (None, None, None, 0.0);
+            let b = Building {
+                shell: r.index,
+                at: Point::default(),
+                w: 5,
+                h: 3,
+                cells: vec![15; 15],
+                floors: 1,
+                doors: vec![(2, 2)],
+                level: 0,
+                family: 1,
+                seed: 7,
+                ruin: 0,
+            };
+            let house = House::new(&set.stock, &b, House::masses(&set.stock, &b));
+            for part in 0..Plan::parts(&b) {
+                let room = Frame::of(&house, i32::from(part));
+                look(name, &house, &room, &raster(&house, &room));
+            }
+        }
+    }
+
+    /// From the roof down: the board under its tiles, the wall, and what that stands on.
+    #[test]
+    fn walls_have_a_foot_and_eaves_a_board() {
+        for px in [16, 32] {
+            seen(px, RoofForm::Hip, |name, house, room, hits| {
+                for x in 0..room.w {
+                    // Not at the corners, where the eaves of the sides hang.
+                    let at = x + room.x0;
+                    if at < i32::from(px) / 2 || at >= 5 * i32::from(px) - i32::from(px) / 2 {
+                        continue;
+                    }
+                    let mut kinds: Vec<Kind> = (0..room.h)
+                        .filter_map(|y| hits[(y * (room.w + 2) + x + 1) as usize])
+                        .map(|h| h.kind)
+                        .filter(|k| matches!(k, Kind::Roof | Kind::Eave | Kind::Wall | Kind::Foot))
+                        .collect();
+                    kinds.dedup();
+                    let want = [Kind::Roof, Kind::Eave, Kind::Wall, Kind::Foot];
+                    assert!(kinds.ends_with(&want), "{name} at {px}, {at}: {kinds:?}");
+                }
+                assert!(house.over > 0.0);
+            });
+        }
+    }
+
+    /// The wall just under its eaves lies in their shade, whatever hides its top.
+    #[test]
+    fn eaves_darken_the_wall_under_them() {
+        seen(32, RoofForm::Hip, |name, house, _, hits| {
+            let mut first: std::collections::HashMap<i16, Hit> = Default::default();
+            for h in hits.iter().flatten().filter(|h| h.kind == Kind::Wall) {
+                let top = first.entry(h.x).or_insert(*h);
+                if h.z > top.z {
+                    *top = *h;
+                }
+            }
+            for h in first.values() {
+                assert!(
+                    house.under_eaves(h.block.into(), [h.x.into(), h.y.into()], h.under.into())
+                        > 0.0,
+                    "{name} at {}",
+                    h.x
+                );
+            }
+        });
+    }
+
+    /// The sides of a roof show the ends of what lies on it, not a cut.
+    #[test]
+    fn eaves_are_no_straight_line() {
+        seen(32, RoofForm::Hip, |name, house, room, hits| {
+            if room.x0 >= 0 {
+                return;
+            }
+            let ends: std::collections::HashSet<i16> = (0..room.h)
+                .filter_map(|y| {
+                    let row = &hits[(y * (room.w + 2)) as usize..][..room.w as usize + 2];
+                    let first = row.iter().flatten().next()?;
+                    (first.kind == Kind::Roof).then_some(first.x)
+                })
+                .collect();
+            assert!(
+                ends.len() > 1,
+                "{name} ({:?}): {ends:?}",
+                house.covers[0].form
+            );
+        });
+    }
 }
