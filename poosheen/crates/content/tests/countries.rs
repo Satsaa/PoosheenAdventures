@@ -16,6 +16,11 @@ fn sorts(
     g.sorts(content, &words, &Rng::new(seed).fork(name))
 }
 
+/// Whether it comes up on ground of these words.
+fn comes_up(g: &Growth, has: impl Fn(&str) -> bool) -> bool {
+    !g.never.iter().any(|w| has(w)) && (g.only.is_empty() || g.only.iter().any(|w| has(w)))
+}
+
 /// How much of each thing is to be expected on the open ground of a country, away from water and walls.
 fn mix(content: &Content, name: &str, biome: &Biome) -> BTreeMap<u16, f64> {
     let all: f32 = biome.ground.iter().map(|g| g.1).sum();
@@ -24,8 +29,7 @@ fn mix(content: &Content, name: &str, biome: &Biome) -> BTreeMap<u16, f64> {
         let ground = &content.materials[*material].tags;
         let has = |w: &str| biome.tags.iter().chain(ground).any(|t| t.0 == w);
         for (_, _, g) in content.growths.iter() {
-            let out_of = g.never.iter().any(|w| has(w));
-            if out_of || !(g.only.is_empty() || g.only.iter().any(|w| has(w))) {
+            if !comes_up(g, has) {
                 continue;
             }
             // Where few are, nobody sees a habit.
@@ -160,20 +164,53 @@ fn a_country_has_species_of_its_own_and_other_worlds_have_others() {
         };
         content.biomes.iter().map(country).collect()
     };
-    let (one, other) = (all(1), all(2));
-    assert_eq!(one, all(1));
+    let worlds: Vec<_> = (1..=6).map(all).collect();
+    assert_eq!(worlds[0], all(1));
     let alike = |a: &BTreeSet<&str>, b: &BTreeSet<&str>| {
         a.intersection(b).count() as f32 / a.len().max(b.len()).max(1) as f32
     };
-    for (a, b) in one.iter().zip(&other) {
-        assert!(a.is_empty() || alike(a, b) <= 0.6, "{a:?} and {b:?}");
+    for (i, one) in worlds.iter().enumerate() {
+        for (a, b) in worlds[i + 1..].iter().flat_map(|o| one.iter().zip(o)) {
+            assert!(a.is_empty() || alike(a, b) <= 0.6, "{a:?} and {b:?}");
+        }
+        let mut pairs = one
+            .iter()
+            .enumerate()
+            .flat_map(|(i, a)| one[i + 1..].iter().map(move |b| (a, b)));
+        let twins = pairs.find(|(a, b)| a.len() > 4 && alike(a, b) > 0.6);
+        assert!(twins.is_none(), "{twins:?}");
     }
-    let mut pairs = one
-        .iter()
-        .enumerate()
-        .flat_map(|(i, a)| one[i + 1..].iter().map(move |b| (a, b)));
-    let twins = pairs.find(|(a, b)| a.len() > 4 && alike(a, b) > 0.6);
-    assert!(twins.is_none(), "{twins:?}");
+}
+
+/// Where there is no more than what is taken, every world has the same.
+#[test]
+fn there_is_more_to_choose_from_than_is_chosen() {
+    let content = Content::embedded().unwrap();
+    let mut few = BTreeSet::new();
+    for (_, country, b) in content.biomes.iter() {
+        for (material, _) in &b.ground {
+            let ground = &content.materials[*material].tags;
+            let words: Vec<Tag> = b.tags.iter().chain(ground).cloned().collect();
+            let has = |w: &str| words.iter().any(|t| t.0 == w);
+            for (_, name, g) in content.growths.iter().filter(|g| comes_up(g.2, has)) {
+                for (tag, _) in &g.kin {
+                    let lives = |t: &Ref<Thing>| {
+                        let thing = &content.things[*t];
+                        let among = |w: &str| thing.tags.iter().any(|t| t.0 == w);
+                        let habitat = thing.habitat.as_ref();
+                        g.among.as_ref().is_none_or(|w| among(&w.0))
+                            && habitat.is_none_or(|h| h.fit(&words, None) > 0.0)
+                    };
+                    let there = content.species(&tag.0).filter(lives).count();
+                    let taken = g.kin.iter().filter(|k| k.0 == *tag).count();
+                    if there > 0 && there <= taken {
+                        few.insert(format!("{name} in {country}: {there} of {}", tag.0));
+                    }
+                }
+            }
+        }
+    }
+    assert!(few.is_empty(), "{few:#?}");
 }
 
 #[test]

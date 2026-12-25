@@ -6,6 +6,7 @@
     never: ["on-walls", "in-water"],
     apart: true,
     tags: ["burnt"],
+    many: 2,
     called: "Burnt $it",
     dials: [("bare", (0.55, 0.95))],
     thing: (about: "It still smells of it when it rains.", litter: None, habitat: None, company: []),

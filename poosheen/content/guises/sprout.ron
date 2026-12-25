@@ -8,5 +8,5 @@
     tags: ["sprout"],
     called: "$It sprout",
     thing: (about: "It is trying very hard.", solid: false, litter: None, company: []),
-    wear: Some((size: 0.42)),
+    wear: Some((size: 0.42, sways: 4)),
 )

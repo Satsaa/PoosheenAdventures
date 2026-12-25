@@ -4,6 +4,7 @@
     way: Shape,
     apart: true,
     tags: ["clawed", "eerie-tree"],
+    many: 5,
     called: "Grasping $kind",
     dials: [("curl", (0.05, 1)), ("bare", (1, 1)), ("lean", (0, 0.5)), ("stout", (0.1, 0.6))],
     choices: [[

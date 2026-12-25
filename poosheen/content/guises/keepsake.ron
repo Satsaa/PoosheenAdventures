@@ -6,6 +6,7 @@
     never: ["palmy", "dryland"],
     apart: true,
     tags: ["roots", "lost"],
+    many: 4,
     called: "$It with a lost $what",
     dials: [("droop", (0, 0))],
     choices: [[

@@ -5,6 +5,7 @@
     never: ["dryland"],
     apart: true,
     tags: ["faced", "watching"],
+    many: 2,
     called: "$how $it",
     dials: [("stout", (0.8, 1)), ("lean", (0, 0.15)), ("bend", (0, 0.2)), ("droop", (0, 0)), ("braid", (0, 0)), ("split", (0, 0))],
     choices: [[

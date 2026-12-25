@@ -3,6 +3,7 @@
     about: "Two, three or four stems that came up together and wound round each other until nobody could tell them apart. What they carry on top is shared.",
     way: Shape,
     tags: ["braided"],
+    many: 5,
     called: "Braided $it",
     dials: [("braid", (0.15, 1)), ("tall", (0.95, 1.45))],
     thing: (about: "They quarrelled once. One can see where."),

@@ -241,6 +241,8 @@ struct Wear {
     /// Lies on top of the leaves, or of everything where there are none.
     cover: Option<Ref<Ramp>>,
     size: Num,
+    /// How much further it sways. What is made small goes less than a pixel otherwise.
+    sways: Num,
 }
 impl Default for Wear {
     fn default() -> Self {
@@ -251,6 +253,7 @@ impl Default for Wear {
             dark: false,
             cover: None,
             size: whole(),
+            sways: whole(),
         }
     }
 }
@@ -556,9 +559,10 @@ impl Draft {
             }
         }
         let mut local = self.local.clone();
-        let mut size = g.num(&self.size);
+        let (mut size, mut sways) = (g.num(&self.size), 1.0);
         for w in &self.wear {
             size *= g.num(&w.size);
+            sways *= g.num(&w.sways);
             w.on(&mut skins, &mut local, &mut parts);
         }
         for (name, piece) in &self.pieces {
@@ -601,8 +605,9 @@ impl Draft {
             for t in &c.tracks {
                 g.each(t, |g, t| {
                     let Some(bone) = g.on(&t.bone) else { return };
+                    let far = if name == "idle" { sways } else { 1.0 };
                     let waves = t.waves.iter().map(|w| Wave {
-                        amount: g.three(&w.amount),
+                        amount: g.three(&w.amount).map(|a| a * far),
                         turns: w.turns,
                         phase: g.num(&w.phase),
                     });

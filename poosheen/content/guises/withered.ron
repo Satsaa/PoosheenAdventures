@@ -6,6 +6,7 @@
     never: ["in-water"],
     apart: true,
     tags: ["withered"],
+    many: 2,
     called: "Withered $it",
     dials: [("bare", (0.3, 0.6))],
     thing: (about: "It rattles a little, also when there is no wind.", litter: None, habitat: None, company: []),
