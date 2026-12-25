@@ -1,7 +1,7 @@
 //! What gathered in rooms nobody keeps: other ground, and things in groups by the walls and in the open, never on
 //! the way from door to door. Which groups there are is the content's business, see [`content::Cluster`].
 
-use crate::furnish::{covered, fits, pick, spots, stand};
+use crate::furnish::{covered, fits, pick, spots, stand, veils};
 use crate::make::Work;
 use crate::trials::slivers;
 use crate::walls::octagon;
@@ -218,7 +218,9 @@ fn clear(w: &Work, n: NodeId, t: Ref<content::Thing>, p: Point, ways: &[Point]) 
         let t = w.planes[c.plane].area.tile(p).and_then(Tile::whole);
         t.is_some_and(|c| matches!(c.form, Form::Wall { face: Dir8::S, .. }))
     };
+    // A group crowds together, but not before what hangs on a wall.
     fits(w, n, t, p)
+        && !veils(w, n, t, p, true)
         && (thing.stands != Stands::Wall || hangs())
         && (!thing.solid
             || thing.stands != Stands::Floor
