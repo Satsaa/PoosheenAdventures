@@ -246,7 +246,10 @@ mod tests {
                         let off = x.abs().max(y.abs()) * camera.px;
                         assert!(off < 0.6, "{name} {word} {f}: {off} pixels off");
                         let turned = (0..3).map(|i| len(sub(a.turn.0[i], b.turn.0[i])));
-                        assert!(turned.fold(0.0, f32::max) < 2e-3, "{name} {word} {f} turned");
+                        assert!(
+                            turned.fold(0.0, f32::max) < 2e-3,
+                            "{name} {word} {f} turned"
+                        );
                         assert!(len(sub(a.scale, b.scale)) < 2e-3, "{name} {word} {f} sized");
                     }
                     seen += 1;

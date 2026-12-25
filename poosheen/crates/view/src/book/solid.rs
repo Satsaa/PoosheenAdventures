@@ -165,7 +165,11 @@ impl Solid {
         let size = self.form.model().size.max(0.01);
         let wave = |turns: f64| libm::sin(seconds * turns * std::f64::consts::TAU) as f32;
         let unrest = 0.5 + 0.3 * wave(3.1) + 0.2 * wave(7.7);
-        let flame = self.form.flames.iter().max_by(|a, b| a.half.total_cmp(&b.half));
+        let flame = self
+            .form
+            .flames
+            .iter()
+            .max_by(|a, b| a.half.total_cmp(&b.half));
         if let Some(l) = self.light {
             let power = l.power * (1.0 - 0.4 * l.flicker * unrest);
             let color = [16, 8, 0].map(|s| (l.color >> s & 255) as f32 / 255.0 * power);
@@ -262,7 +266,11 @@ impl Solid {
                     ([0.6 * pixel, f32::from(n) * 0.5 * pixel], Speck::STREAK)
                 }
             };
-            let own = if let DotShape::Puff(_, own) = d.shape { own } else { 0 };
+            let own = if let DotShape::Puff(_, own) = d.shape {
+                own
+            } else {
+                0
+            };
             let [r, g, b] = d.color.map(|v| f32::from(v) / 255.0);
             out.push(Speck {
                 at: [d.at.x as f32, d.at.y as f32, (d.z + d.up) as f32].map(|v| v / fine),
@@ -279,7 +287,13 @@ impl Solid {
 impl super::Book {
     /// Draws the model on the stage as a body, from any side and at the very moment, in as many pixels as there are.
     /// Answers how many degrees one looks down on it, or nothing if there is no model.
-    pub fn solid(&mut self, easel: &mut Easel, to: &wgpu::TextureView, size: (u32, u32), how: &Turned) -> Option<f32> {
+    pub fn solid(
+        &mut self,
+        easel: &mut Easel,
+        to: &wgpu::TextureView,
+        size: (u32, u32),
+        how: &Turned,
+    ) -> Option<f32> {
         let (key, show) = self.shown.as_ref()?;
         if self.solid.as_ref().is_none_or(|s| s.0 != *key) {
             self.solid = None;

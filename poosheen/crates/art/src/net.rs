@@ -60,10 +60,7 @@ fn meeting(planes: &[(V3, V3)], middle: V3) -> V3 {
         return middle;
     }
     // Its rows are its columns, so this is its inverse.
-    add(
-        middle,
-        mul([dot(a, v), dot(b, v), dot(c, v)], 1.0 / whole),
-    )
+    add(middle, mul([dot(a, v), dot(b, v), dot(c, v)], 1.0 / whole))
 }
 
 impl Grid {

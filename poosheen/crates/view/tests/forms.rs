@@ -19,7 +19,10 @@ fn apart(a: &[u8], b: &[u8]) -> usize {
 #[test]
 fn a_body_is_seen_moves_and_can_be_turned() {
     let card = Offscreen::new().expect("something to draw with");
-    let (device, queue) = (card.renderer.device().clone(), card.renderer.queue().clone());
+    let (device, queue) = (
+        card.renderer.device().clone(),
+        card.renderer.queue().clone(),
+    );
     let mut easel = Easel::new(device, queue, wgpu::TextureFormat::Rgba8Unorm);
     let mut book = Book::new(Content::embedded_files(), &|c| Arc::new(Worlds::new(c)))
         .unwrap_or_else(|p| panic!("{}", p.join("\n")));
@@ -49,11 +52,17 @@ fn a_body_is_seen_moves_and_can_be_turned() {
         let empty = still[..4].repeat((SIZE.0 * SIZE.1) as usize);
         assert!(apart(&still, &empty) > 150, "{id} is not to be seen");
         // From a side and from above, or what is round looks the same.
-        assert!(apart(&still, &at(0.0, 110.0, Some(70.0))) > 50, "{id} was not turned");
+        assert!(
+            apart(&still, &at(0.0, 110.0, Some(70.0))) > 50,
+            "{id} was not turned"
+        );
         moving += usize::from(apart(&still, &at(0.37, 20.0, None)) > 5);
         seen += 1;
     }
-    assert!(seen > 5 && moving > 0, "{seen} seen, {moving} of them moving");
+    assert!(
+        seen > 5 && moving > 0,
+        "{seen} seen, {moving} of them moving"
+    );
 }
 
 #[test]
@@ -61,7 +70,11 @@ fn ground_is_no_body() {
     let mut book = Book::new(Content::embedded_files(), &|c| Arc::new(Worlds::new(c)))
         .unwrap_or_else(|p| panic!("{}", p.join("\n")));
     let ids: Vec<String> = book.ids().map(str::to_owned).collect();
-    let id = ids.iter().find(|i| i.starts_with("materials/")).expect("some ground");
-    let told: Value = serde_json::from_str(&book.show(id, 0, "", 4).expect("a picture")).expect("JSON");
+    let id = ids
+        .iter()
+        .find(|i| i.starts_with("materials/"))
+        .expect("some ground");
+    let told: Value =
+        serde_json::from_str(&book.show(id, 0, "", 4).expect("a picture")).expect("JSON");
     assert_eq!(told["solid"], false);
 }

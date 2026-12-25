@@ -416,7 +416,7 @@ export async function make(page) {
     drawLooks();
     if (!playing) play();
   }
-  const turn = (by) => (bodily() ? spin(by * -30, 0) : show && show.views > 1 && look({ ...show, view: (show.view + by + 8) % 8 }));
+  const turn = (by) => (bodily() ? spin(by * 30, 0) : show && show.views > 1 && look({ ...show, view: (show.view + by + 8) % 8 }));
   const other = (by) => show && show.variants.length > 1
     && look({ ...show, variant: (show.variant + by + show.variants.length) % show.variants.length });
 
@@ -456,6 +456,8 @@ export async function make(page) {
     };
     canvas.onpointerdown = (e) => {
       if (e.button) return;
+      // Whoever held it when it went to another stage never let go of it.
+      if (e.isPrimary) held.clear();
       held.set(e.pointerId, { x: e.clientX, y: e.clientY });
       canvas.setPointerCapture(e.pointerId);
       eye.touched = true;
@@ -477,17 +479,21 @@ export async function make(page) {
     const ready = ask("screen", canvas.transferControlToOffscreen());
     return { canvas, ready };
   }
+  // No card that could: pixels it is.
+  function give() {
+    canSolid = false;
+    stage.parentElement?.classList.remove("solid");
+    if (show) drawLooks();
+  }
   async function embody(s, now, before) {
     screen ??= makeScreen();
     try {
       await screen.ready;
     } catch {
-      // No card that could.
-      canSolid = false;
-      if (s === show) drawLooks();
-      return;
+      return give();
     }
-    if (s !== show) return;
+    // Another page may be there already, and what is to be on its stage not yet.
+    if (s !== show || s.id !== told.id) return;
     const { canvas } = screen;
     const box = stage.parentElement;
     if (!eye.touched && !CALM.matches && s.embodied) eye.turn = (eye.turn + Math.min(now - before, 100) * 0.014) % 360;
@@ -495,7 +501,14 @@ export async function make(page) {
     const seconds = Math.max(0, now - s.since) / 1000;
     const down = await ask("solid", seconds, eye.turn, eye.down, eye.near,
       Math.round(box.clientWidth * dots), Math.round(box.clientHeight * dots)).catch(() => null);
-    if (s !== show || !solid || down === null) return;
+    if (s !== show || s.id !== told.id || !solid) return;
+    if (down === null) {
+      // One picture may be lost, but not all of them.
+      s.missed = (s.missed ?? 0) + 1;
+      if (s.missed > 20) give();
+      return;
+    }
+    s.missed = 0;
     if (Number.isNaN(eye.down)) eye.down = down;
     if (canvas.parentElement !== box) box.append(canvas);
     if (!s.embodied) {
@@ -503,8 +516,9 @@ export async function make(page) {
       // From its beginning, however long it took to make.
       s.since = performance.now();
       canvas.setAttribute("aria-label", `${told.name} in 3D. Arrow keys turn it, plus and minus zoom.`);
-      box.classList.add("solid", "there");
     }
+    // Each time: it may have been shown in pixels in between, or its stage may be a new one.
+    box.classList.add("solid", "there");
   }
   function drawLooks() {
     const s = show;

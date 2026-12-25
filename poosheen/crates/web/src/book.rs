@@ -82,7 +82,9 @@ impl Book {
             down: Some(down).filter(|d| d.is_finite()),
             near,
         };
-        screen.show(w, h, |easel, to, size| self.inner.solid(easel, to, size, &how))
+        screen.show(w, h, |easel, to, size| {
+            self.inner.solid(easel, to, size, &how)
+        })
     }
 }
 
@@ -166,7 +168,11 @@ impl Screen {
             self.surface.configure(&self.easel.device, &self.config);
             return None;
         };
-        let out = draw(&mut self.easel, &to.texture.create_view(&Default::default()), size);
+        let out = draw(
+            &mut self.easel,
+            &to.texture.create_view(&Default::default()),
+            size,
+        );
         self.easel.queue.present(to);
         out
     }

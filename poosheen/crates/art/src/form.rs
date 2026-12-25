@@ -12,6 +12,7 @@ use crate::pose::{Camera, Joint, bone, free, moment};
 use crate::shape::{around, thinnest};
 use crate::solid::{Member, Placed, Plan, Solid};
 use crate::vec::{Mat, add, cross, dot, each, len, mul, sub, unit};
+use crate::web::{Spread, Web};
 use content::model::{Clip, Grain, Shape, V3};
 use content::{Model, Ramp, Ref, Shed};
 use std::collections::BTreeMap;
@@ -82,6 +83,8 @@ struct Skin {
     open: Vec<f32>,
     quads: Vec<[u32; 4]>,
     facing: Vec<[V3; 4]>,
+    /// How a web is divided.
+    web: Option<Web>,
     /// Where its corners begin.
     first: usize,
     loose: bool,
@@ -175,7 +178,11 @@ fn hidden(j: &Joint) -> bool {
 fn ball(p: &Placed) -> (V3, f32) {
     let (lo, hi) = around(&p.shape);
     let middle = p.world(mul(add(lo, hi), 0.5));
-    let corner = |i: usize| p.world(std::array::from_fn(|k| if i >> k & 1 == 0 { lo[k] } else { hi[k] }));
+    let corner = |i: usize| {
+        p.world(std::array::from_fn(|k| {
+            if i >> k & 1 == 0 { lo[k] } else { hi[k] }
+        }))
+    };
     let far = (0..8).map(|i| len(sub(corner(i), middle)));
     (middle, far.fold(0.0, f32::max) + p.grown)
 }
@@ -205,6 +212,33 @@ fn bent(p: V3, from: V3, to: V3) -> V3 {
     add(mul(to, along), aside)
 }
 
+/// A web as it is spread now, as thick as it is drawn.
+fn spread(p: &Placed) -> Option<Spread> {
+    let Shape::Web { a, b, thick, sag } = p.shape else {
+        return None;
+    };
+    let thick = thick + p.grown / p.scale;
+    Some(Spread { a, b, thick, sag })
+}
+
+/// The skin of a web.
+fn sheets(web: Web, at: &Spread, placed: &Placed) -> Net {
+    let (points, normals): (Vec<V3>, Vec<V3>) = (web.points(at).into_iter())
+        .map(|(p, way)| (placed.world(p), unit(placed.way_out(way))))
+        .unzip();
+    let quads = web.quads();
+    let facing = quads
+        .iter()
+        .map(|q| q.map(|i| normals[i as usize]))
+        .collect();
+    Net {
+        points,
+        normals,
+        quads,
+        facing,
+    }
+}
+
 /// The grid a part is spun on: along its own axes, or, for what leads somewhere, along the way there.
 fn grid(m: &Member, fine: f32) -> Grid {
     let shape = &m.placed.shape;
@@ -213,7 +247,10 @@ fn grid(m: &Member, fine: f32) -> Grid {
         Shape::Limb { to, from_r, to_r } if len(to) > 1e-6 => {
             let way = unit(to);
             let least = (0..3).fold(0, |a, i| if way[i].abs() < way[a].abs() { i } else { a });
-            let aside = unit(cross(way, std::array::from_fn(|i| f32::from(u8::from(i == least)))));
+            let aside = unit(cross(
+                way,
+                std::array::from_fn(|i| f32::from(u8::from(i == least))),
+            ));
             let r = from_r.max(to_r);
             let long = len(to);
             (
@@ -230,7 +267,11 @@ fn grid(m: &Member, fine: f32) -> Grid {
     let mut cell: V3 = std::array::from_fn(|i| {
         let long = hi[i] - lo[i] + 2.0 * more;
         // Walls that are left by a cut are thinner than the part.
-        let least = if m.cuts.is_empty() { LEAST } else { LEAST * 3.0 };
+        let least = if m.cuts.is_empty() {
+            LEAST
+        } else {
+            LEAST * 3.0
+        };
         fine.min(long / least)
     });
     if let Shape::Ring { .. } = shape {
@@ -266,6 +307,7 @@ impl Form {
         let camera = Camera {
             px: TEXELS * 0.7 / extent,
             depth: Camera::new(&model, 1).depth,
+            under: false,
         };
         let plan = Plan::new(&model, false);
         let marks = model.skins.iter().any(|s| s.is_mark());
@@ -292,25 +334,74 @@ impl Form {
         let still = Clip::still();
         let idle = form.model.clips.get("idle").unwrap_or(&still);
         let rest = free(&form.model, idle, 0.0, camera);
-        form.spin(&rest);
+        let wide = form.widest(&rest);
+        form.spin(&rest, &wide);
         form.sort();
-        form.open(&rest);
+        form.open(&rest, &wide);
         form.lay(&rest);
         form.pose("idle", 0.0);
         form
     }
 
+    /// The bones that say where a part ends, for a web both of its corners.
+    fn ends(&self, part: usize) -> [Option<usize>; 2] {
+        let p = &self.model.parts[part];
+        [&p.toward, &p.and].map(|b| b.as_ref().map(|b| bone(&self.model, b)))
+    }
+
+    /// The pose in which webs between bones are spread the widest: at rest they may be folded shut, and nothing could be
+    /// painted on them.
+    fn widest(&self, rest: &[Joint]) -> Vec<Joint> {
+        const TIMES: u8 = 8;
+        let parts = &self.model.parts;
+        let folds = |i: usize| {
+            self.ends(i).iter().any(Option::is_some) && matches!(parts[i].shape, Shape::Web { .. })
+        };
+        let mut widest = rest.to_vec();
+        if !(0..parts.len()).any(folds) {
+            return widest;
+        }
+        let wide = |joints: &[Joint]| -> f32 {
+            let solids = Solid::all(&self.model, &self.plan, joints, self.camera);
+            let members = solids.iter().flat_map(|s| &s.pieces);
+            let area = members
+                .filter(|m| folds(m.part))
+                .map(|m| match m.placed.shape {
+                    Shape::Web { a, b, .. } => len(cross(a, b)),
+                    _ => 0.0,
+                });
+            area.sum()
+        };
+        let mut most = wide(rest);
+        for clip in self.model.clips.values() {
+            for k in 0..TIMES {
+                let joints = free(
+                    &self.model,
+                    clip,
+                    f32::from(k) / f32::from(TIMES),
+                    self.camera,
+                );
+                let now = wide(&joints);
+                if now > most * 1.001 {
+                    (most, widest) = (now, joints);
+                }
+            }
+        }
+        widest
+    }
+
     /// Every piece alone in the space of its bone.
-    fn alone(&self, rest: &[Joint]) -> Vec<Option<Solid>> {
+    fn alone(&self, rest: &[Joint], wide: &[Joint]) -> Vec<Option<Solid>> {
         let joints = vec![UNIT; self.model.bones.len() + 1];
         let all = Solid::all(&self.model, &self.plan, &joints, self.camera);
         let mut left: Vec<_> = all.into_iter().map(|s| s.pieces.into_iter()).collect();
         let mut one = |p: &crate::solid::Piece| {
             let mut m = left[p.solid?].next()?;
-            if let Some(to) = &self.model.parts[p.part].toward {
-                let end = seen_from(&rest[p.bone], &rest[bone(&self.model, to)]).at;
-                m.placed = m.placed.toward(end);
-            }
+            let web = matches!(m.placed.shape, Shape::Web { .. });
+            let joints = if web { wide } else { rest };
+            let [end, and] =
+                (self.ends(p.part)).map(|b| b.map(|b| seen_from(&joints[p.bone], &joints[b]).at));
+            m.placed = m.placed.toward(end, and);
             Some(Solid {
                 pieces: vec![m],
                 softest: 0.0,
@@ -320,9 +411,9 @@ impl Form {
         self.plan.pieces.iter().map(&mut one).collect()
     }
 
-    fn spin(&mut self, rest: &[Joint]) {
+    fn spin(&mut self, rest: &[Joint], wide: &[Joint]) {
         let fine = self.extent / FINE;
-        let alone = self.alone(rest);
+        let alone = self.alone(rest, wide);
         for (i, own) in alone.into_iter().enumerate() {
             let (Some(own), Some(solid)) = (own, self.plan.pieces[i].solid) else {
                 continue;
@@ -330,26 +421,33 @@ impl Form {
             let piece = self.plan.pieces[i];
             let far = |p: V3| own.distance(p, 1).0;
             let leafy = matches!(own.pieces[0].grain, Some(Grain::Leaves(_)));
+            let web = spread(&own.pieces[0].placed).map(|at| (Web::new(&at, fine * 1.5), at));
             let Net {
                 mut points,
                 quads,
                 mut facing,
                 ..
-            } = grid(&own.pieces[0], fine).spin(far, if leafy { 1.5 } else { 1.0 });
+            } = match &web {
+                Some((web, at)) => sheets(*web, at, &own.pieces[0].placed),
+                None => grid(&own.pieces[0], fine).spin(far, if leafy { 1.5 } else { 1.0 }),
+            };
             let part = &self.model.parts[piece.part];
             let others = self.plan.pieces.iter().enumerate();
             let others: Vec<_> = others
                 .filter(|(k, q)| *k != i && q.solid == Some(solid))
                 .map(|(_, q)| q)
                 .collect();
-            let leads = |q: &crate::solid::Piece| self.model.parts[q.part].toward.is_some();
-            let loose = part.toward.is_some()
-                || others.iter().any(|q| q.bone != piece.bone || leads(q));
+            let leads = |q: &crate::solid::Piece| self.ends(q.part).iter().any(Option::is_some);
+            let loose = leads(&piece) || others.iter().any(|q| q.bone != piece.bone || leads(q));
             if !loose && !others.is_empty() {
                 // They never move against each other: joined once and for all.
                 let joints = vec![UNIT; rest.len()];
-                let whole = Solid::all(&self.model, &self.plan, &joints, self.camera).swap_remove(solid);
-                let me = self.plan.pieces[..i].iter().filter(|q| q.solid == Some(solid)).count();
+                let whole =
+                    Solid::all(&self.model, &self.plan, &joints, self.camera).swap_remove(solid);
+                let me = self.plan.pieces[..i]
+                    .iter()
+                    .filter(|q| q.solid == Some(solid))
+                    .count();
                 let balls: Vec<_> = whole.pieces.iter().map(|m| ball(&m.placed)).collect();
                 let mut moved: Vec<Option<V3>> = vec![None; points.len()];
                 for (k, p) in points.iter_mut().enumerate() {
@@ -374,6 +472,7 @@ impl Form {
                 points,
                 quads,
                 facing,
+                web: web.map(|w| w.0),
                 first: 0,
                 loose,
                 sheer: self.model.skins[part.skin].sheer > 0.0,
@@ -402,8 +501,16 @@ impl Form {
         self.sheer = sheer.unwrap_or(first);
     }
 
-    /// How much light gets to each point past what is around it, as it stands at rest.
-    fn open(&mut self, rest: &[Joint]) {
+    /// How much light gets to each point past what is around it, as it stands at rest, and to webs when they are spread.
+    fn open(&mut self, rest: &[Joint], wide: &[Joint]) {
+        self.shade(rest, false);
+        if self.skins.iter().any(|s| s.loose && s.web.is_some()) {
+            self.shade(wide, true);
+        }
+    }
+
+    /// The same for those that are loose webs, or for all others.
+    fn shade(&mut self, rest: &[Joint], webs: bool) {
         let solids = Solid::all(&self.model, &self.plan, rest, self.camera);
         let clear = |s: &Solid| {
             let first = s.pieces.first();
@@ -422,7 +529,8 @@ impl Form {
             })
             .collect();
         let steps = [0.02, 0.05, 0.11].map(|s| s * self.extent);
-        for s in &mut self.skins {
+        let of = |s: &&mut Skin| (s.loose && s.web.is_some()) == webs;
+        for s in self.skins.iter_mut().filter(of) {
             let j = &rest[s.bone];
             if hidden(j) {
                 continue;
@@ -470,6 +578,7 @@ impl Form {
                 Camera {
                     px: DRAWN * self.model.size,
                     depth: 0.0,
+                    under: false,
                 }
             } else {
                 self.camera
@@ -478,7 +587,8 @@ impl Form {
                 if mirrored && !m.mirror {
                     continue;
                 }
-                let Some(placed) = Placed::new(m.shape, m.at, m.turn, mirrored, &joint, camera) else {
+                let Some(placed) = Placed::new(m.shape, m.at, m.turn, mirrored, &joint, camera)
+                else {
                     continue;
                 };
                 let (middle, reach) = ball(&placed);
@@ -519,9 +629,14 @@ impl Form {
                 scale: [1.0; 3],
                 ..rest[on]
             };
-            let joint = if own == on { UNIT } else { seen_from(&ground, &whole) };
+            let joint = if own == on {
+                UNIT
+            } else {
+                seen_from(&ground, &whole)
+            };
             for mirrored in [false, true] {
-                let Some(p) = Placed::new(m.shape, m.at, m.turn, mirrored, &joint, self.camera) else {
+                let Some(p) = Placed::new(m.shape, m.at, m.turn, mirrored, &joint, self.camera)
+                else {
                     continue;
                 };
                 let middle = ball(&p).0;
@@ -529,7 +644,9 @@ impl Form {
                 let met = (0..=28).find_map(|k| {
                     let along = WITHIN * (1.0 - k as f32 / 14.0);
                     let at = add(middle, mul(outward(middle), along));
-                    on_it().find(|s| s.own.distance(at, 1).0 <= 0.0).map(|s| s.solid)
+                    on_it()
+                        .find(|s| s.own.distance(at, 1).0 <= 0.0)
+                        .map(|s| s.solid)
                 });
                 if let Some(s) = met {
                     self.sits.insert((i, mirrored), s);
@@ -591,7 +708,10 @@ impl Form {
         // Great and small in rows of their own.
         let mut order: Vec<usize> = (0..tiles.len()).collect();
         order.sort_by_key(|i| std::cmp::Reverse(tiles[*i].side));
-        let all: u64 = tiles.iter().map(|t| u64::from(t.side) * u64::from(t.side)).sum();
+        let all: u64 = tiles
+            .iter()
+            .map(|t| u64::from(t.side) * u64::from(t.side))
+            .sum();
         let w = if all > 1 << 20 { 2048 } else { 1024 };
         let (mut x, mut y, mut high) = (0, 0, 0);
         for i in order {
@@ -618,7 +738,8 @@ impl Form {
         };
         for t in &tiles {
             let s = &self.skins[t.skin];
-            let bone = s.bone as u32 | (ends(s) as u32) << 12 | if s.loose { Place::LOOSE } else { 0 };
+            let bone =
+                s.bone as u32 | (ends(s) as u32) << 12 | if s.loose { Place::LOOSE } else { 0 };
             let (a, b) = (1, t.side * 2 - 1);
             for [u, v] in [[a, a], [b, a], [b, b], [a, b]] {
                 self.places.push(Place {
@@ -640,7 +761,8 @@ impl Form {
         for s in &self.skins {
             for (q, f) in s.quads.iter().zip(&s.facing) {
                 for (i, f) in q.iter().zip(f) {
-                    self.corners.push(corner(s.points[*i as usize], *f, s.open[*i as usize]));
+                    self.corners
+                        .push(corner(s.points[*i as usize], *f, s.open[*i as usize]));
                 }
             }
         }
@@ -648,7 +770,10 @@ impl Form {
 
     fn moving(&self, joints: &[Joint]) -> Vec<Joint> {
         let of = self.model.marks.iter().filter_map(|m| {
-            let (own, on) = (bone(&self.model, &m.bone), bone(&self.model, m.on.as_ref()?));
+            let (own, on) = (
+                bone(&self.model, &m.bone),
+                bone(&self.model, m.on.as_ref()?),
+            );
             (own != on).then(|| seen_from(&joints[on], &joints[own]))
         });
         of.collect()
@@ -795,8 +920,19 @@ impl Form {
             let joints = free(&self.model, &clip, t, self.camera);
             for s in self.skins.iter().filter(|s| !hidden(&joints[s.bone])) {
                 let j = &joints[s.bone];
-                for p in s.points.iter().step_by(5) {
-                    let mut p = add(j.at, j.turn.times(each(j.scale, *p)));
+                let ends = self.ends(self.plan.pieces[s.piece].part);
+                let points: Vec<V3> = if s.web.is_some() && ends.iter().any(Option::is_some) {
+                    // It was spun as it is spread the widest. Now it is no farther out than its bones.
+                    ends.iter()
+                        .flatten()
+                        .map(|b| joints[*b].at)
+                        .chain([j.at])
+                        .collect()
+                } else {
+                    let out = |p: &V3| add(j.at, j.turn.times(each(j.scale, *p)));
+                    s.points.iter().step_by(5).map(out).collect()
+                };
+                for mut p in points {
                     p[2] = p[2].max(clip.above.unwrap_or(f32::MIN));
                     for i in 0..3 {
                         lo[i] = lo[i].min(p[i]);
@@ -934,14 +1070,24 @@ impl Form {
                 _ => None,
             };
             at.clear();
-            at.extend(s.inside.iter().map(|p| {
-                let p = leads.map_or(*p, |(was, to)| bent(*p, was, to));
-                let p = m.placed.world(p);
-                match joined(solid, &balls[s.solid], me, p, leads.is_some(), fine) {
-                    Some((p, way)) => (p, Some(way)),
-                    None => (p, None),
-                }
-            }));
+            if let (Some(web), Some(now)) = (s.web, spread(&m.placed)) {
+                let stands = stands_out(m.grain) > 0.0;
+                at.extend(web.points(&now).into_iter().map(|(p, way)| {
+                    let (p, way) = (m.placed.world(p), unit(m.placed.way_out(way)));
+                    let (p, way) =
+                        joined(solid, &balls[s.solid], me, p, stands, fine).unwrap_or((p, way));
+                    (p, Some(way))
+                }));
+            } else {
+                at.extend(s.inside.iter().map(|p| {
+                    let p = leads.map_or(*p, |(was, to)| bent(*p, was, to));
+                    let p = m.placed.world(p);
+                    match joined(solid, &balls[s.solid], me, p, leads.is_some(), fine) {
+                        Some((p, way)) => (p, Some(way)),
+                        None => (p, None),
+                    }
+                }));
+            }
             let turn = joint.turn.then(&Mat::scale(joint.scale.map(|s| 1.0 / s)));
             for (k, (q, f)) in s.quads.iter().zip(&s.facing).enumerate() {
                 for (c, (i, f)) in q.iter().zip(f).enumerate() {
@@ -1078,11 +1224,18 @@ mod tests {
                         };
                         assert!(p.iter().all(|v| v.is_finite()), "{name} {word} {f}");
                         let end = form.bones[(l.bone >> 12 & 0xfff) as usize][6];
-                        if form.above.is_some_and(|a| p[2] < a) || dot(p, [end[0], end[1], end[2]]) > end[3] {
+                        if form.above.is_some_and(|a| p[2] < a)
+                            || dot(p, [end[0], end[1], end[2]]) > end[3]
+                        {
                             continue;
                         }
                         let [x, y] = camera.flat(p).map(|v| v * camera.px);
-                        room = [room[0].min(x), room[1].min(y), room[2].max(x), room[3].max(y)];
+                        room = [
+                            room[0].min(x),
+                            room[1].min(y),
+                            room[2].max(x),
+                            room[3].max(y),
+                        ];
                     }
                     let b = baker.bake(word, f, Dir8::S);
                     let mut drawn = [i32::MAX, i32::MAX, i32::MIN, i32::MIN];
@@ -1090,7 +1243,12 @@ mod tests {
                         for x in 0..i32::from(b.w) {
                             if b.get(x, y).is_some_and(|t| t.cover == crate::Cover::Full) {
                                 let (x, y) = (x - b.pivot.x, y - b.pivot.y);
-                                drawn = [drawn[0].min(x), drawn[1].min(y), drawn[2].max(x + 1), drawn[3].max(y + 1)];
+                                drawn = [
+                                    drawn[0].min(x),
+                                    drawn[1].min(y),
+                                    drawn[2].max(x + 1),
+                                    drawn[3].max(y + 1),
+                                ];
                             }
                         }
                     }
@@ -1100,7 +1258,10 @@ mod tests {
                     assert!(room[0] < room[2], "{name} {word} {f}: nothing to see");
                     for i in 0..4 {
                         let off = room[i] - drawn[i] as f32;
-                        assert!(off.abs() < 3.5, "{name} {word} {f}: {room:?} is not {drawn:?}");
+                        assert!(
+                            off.abs() < 3.5,
+                            "{name} {word} {f}: {room:?} is not {drawn:?}"
+                        );
                     }
                     seen += 1;
                 }
@@ -1113,6 +1274,44 @@ mod tests {
     #[test]
     fn a_form_is_where_its_drawing_is() {
         all(&Content::embedded().expect("content"), 23);
+    }
+
+    /// Webs between bones lie on what the drawings show of them at every moment, open or folded.
+    #[test]
+    fn webs_go_along_with_their_bones() {
+        let content = Content::embedded().expect("content");
+        let all = (content.models.iter()).flat_map(|m| std::iter::once(m.2).chain(m.2.kin.iter()));
+        let winged = all.filter(|m| m.parts.iter().any(|p| p.and.is_some()));
+        let mut seen = 0;
+        for model in winged.take(3) {
+            let mut form = Form::new(Arc::new(model.clone()));
+            for (word, clip) in &model.clips {
+                for k in 0..4 {
+                    let seconds = f64::from(clip.seconds) * f64::from(k) / 4.0;
+                    form.pose(word, seconds);
+                    let joints = free(model, clip, moment(clip, seconds), form.camera);
+                    let solids = Solid::all(&form.model, &form.plan, &joints, form.camera);
+                    for s in form.skins.iter().filter(|s| s.loose && s.web.is_some()) {
+                        let part = form.plan.pieces[s.piece].part;
+                        // Those that flow into others are not on their own surface.
+                        let [m] = &solids[s.solid].pieces[..] else {
+                            continue;
+                        };
+                        assert_eq!(m.part, part);
+                        let thick = thinnest(&m.placed.shape) * m.placed.scale + m.placed.grown;
+                        for c in &form.corners[s.first..s.first + s.quads.len() * 4] {
+                            let d = m.placed.distance(m.placed.inside(c.at));
+                            // Where its edge would hang in beyond its foot, nothing is left of it but there.
+                            let foot = len(sub(c.at, m.placed.at)) < thick * 2.0;
+                            let on = d < thick * 0.2 + stands_out(m.grain) + 1e-4;
+                            assert!(on || (foot && d.is_finite()), "{word} {seconds}: {d} off");
+                            seen += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(seen > 1000, "{seen}");
     }
 
     #[test]

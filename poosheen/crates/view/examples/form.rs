@@ -22,7 +22,10 @@ fn main() -> Result<(), String> {
     let (mut clip, mut size, mut variant) = (String::new(), 640, 0);
     let card = Offscreen::new()?;
     println!("{} ({:?})", card.adapter.name, card.adapter.backend);
-    let (device, queue) = (card.renderer.device().clone(), card.renderer.queue().clone());
+    let (device, queue) = (
+        card.renderer.device().clone(),
+        card.renderer.queue().clone(),
+    );
     let mut easel = Easel::new(device, queue, wgpu::TextureFormat::Rgba8Unorm);
     let mut book = Book::new(Content::embedded_files(), &|c| Arc::new(Worlds::new(c)))
         .map_err(|p| p.join("\n"))?;
@@ -63,9 +66,16 @@ fn main() -> Result<(), String> {
                 let told_in = began.elapsed() / 10;
                 card.read(&canvas)?;
                 let drawn = began.elapsed() / 10;
-                println!("{a}: first {made:.0?}, then {drawn:.1?} each, {told_in:.1?} of it posing; {told}");
+                println!(
+                    "{a}: first {made:.0?}, then {drawn:.1?} each, {told_in:.1?} of it posing; {told}"
+                );
                 let name = a.replace('/', "-");
-                save(&Path::new(&folder).join(format!("{name}-3d.png")), size, size, &rgba)?;
+                save(
+                    &Path::new(&folder).join(format!("{name}-3d.png")),
+                    size,
+                    size,
+                    &rgba,
+                )?;
                 if let Some(p) = book.frame(how.seconds, f64::MAX) {
                     let path = Path::new(&folder).join(format!("{name}-pixels.png"));
                     save(&path, p.w as u32, p.h as u32, &p.rgba)?;

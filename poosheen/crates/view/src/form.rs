@@ -200,7 +200,11 @@ impl Easel {
                 read(1, plain, both),
                 read(2, plain, paint),
                 read(3, wgpu::TextureSampleType::Uint, paint),
-                read(4, wgpu::TextureSampleType::Float { filterable: true }, paint),
+                read(
+                    4,
+                    wgpu::TextureSampleType::Float { filterable: true },
+                    paint,
+                ),
                 wgpu::BindGroupLayoutEntry {
                     binding: 5,
                     visibility: paint,
@@ -291,7 +295,13 @@ impl Easel {
         };
         let over = Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
         Self {
-            solid: make("solid", ("body", "skin"), &corner, Some(wgpu::BlendState::REPLACE), true),
+            solid: make(
+                "solid",
+                ("body", "skin"),
+                &corner,
+                Some(wgpu::BlendState::REPLACE),
+                true,
+            ),
             hides: make("hides", ("body", "skin"), &corner, None, true),
             sheer: make("sheer", ("body", "skin"), &corner, over, false),
             shadow: make("shadow", ("ground", "shade"), &[], over, false),
@@ -420,7 +430,11 @@ impl Easel {
         queue.write_buffer(&body.view, 0, bytemuck::bytes_of(&view));
         let air: &[u8] = bytemuck::cast_slice(sight.air);
         if !air.is_empty() {
-            if body.air.as_ref().is_none_or(|b| b.size() < air.len() as u64) {
+            if body
+                .air
+                .as_ref()
+                .is_none_or(|b| b.size() < air.len() as u64)
+            {
                 body.air = Some(device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some("air"),
                     size: (air.len() as u64 * 2).max(4096),
@@ -572,13 +586,20 @@ fn seen(form: &Form, sight: &Sight<'_>, across: f32) -> View {
     // What hangs or flies high has nothing under it to throw a shadow on.
     let stands = lo[2] > -0.2 * form.extent && lo[2] < 0.6 * form.extent && sight.eye.down > 0.0;
     let foot = if stands {
-        [middle[0], middle[1], half[0] * 1.25 + 0.04, half[1] * 1.25 + 0.04]
+        [
+            middle[0],
+            middle[1],
+            half[0] * 1.25 + 0.04,
+            half[1] * 1.25 + 0.04,
+        ]
     } else {
         [0.0; 4]
     };
-    let (lamp, shine) = sight.lamp.map_or(([0.0; 4], [0.0; 4]), |(at, reach, color)| {
-        (with(at, reach), with(color, 0.0))
-    });
+    let (lamp, shine) = sight
+        .lamp
+        .map_or(([0.0; 4], [0.0; 4]), |(at, reach, color)| {
+            (with(at, reach), with(color, 0.0))
+        });
     View {
         seen: std::array::from_fn(|c| std::array::from_fn(|r| m[r][c])),
         eye: with(eye, form.above.unwrap_or(-1e9)),
