@@ -570,6 +570,7 @@ const FIELDS: &[(&str, &str, How)] = &[
     ("fades", "", How::Hidden),
     ("rank", "", How::Hidden),
     ("many", "", How::Hidden),
+    ("alone", "", How::Hidden),
 ];
 
 /// Better words for choices.

@@ -373,6 +373,36 @@ fn what_a_phase_takes_away_is_gone() {
     assert!(gone > 50, "only {gone} are lost");
 }
 
+/// Every phase has something to fight with, and nobody swings what was taken from their hands.
+#[test]
+fn a_phase_fights_with_what_is_left() {
+    let c = &*CONTENT;
+    let mut empty = 0;
+    for (who, m) in crowd(core_::trials(30)) {
+        let Some(stage) = &m.stage else { continue };
+        assert_eq!(stage.strikes.len(), stage.phases.len(), "{who}");
+        let mut lost = false;
+        for (p, strikes) in stage.phases.iter().zip(&stage.strikes) {
+            assert!(
+                !strikes.is_empty() || m.strikes.is_empty(),
+                "{who}, {}",
+                p.name
+            );
+            lost |= p.loses.iter().any(|w| w.text == "weapon");
+            if !lost {
+                continue;
+            }
+            for s in strikes {
+                let name = c.attacks.name(m.strikes[*s].of);
+                let known = p.attacks.iter().any(|w| w.text == name);
+                assert!(known, "{who} does {name} in {}", p.name);
+                empty += 1;
+            }
+        }
+    }
+    assert!(empty > 0, "nobody lost a weapon");
+}
+
 /// What is large is gone over once more, on every plan, and is otherwise who it would have been. What is small stays as
 /// it is drawn.
 #[test]
