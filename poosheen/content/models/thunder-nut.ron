@@ -16,8 +16,8 @@
         (bone: "body", skin: 0, shape: Cone(base: 0.09, tip: 0.012, height: 0.13), at: (0, 0, 0.48), join: Soft(0.05)),
         // What is left of the burr, open like a cup.
         (bone: "body", skin: 1, shape: Egg((0.27, 0.26, 0.19)), at: (0, 0, 0.19)),
-        (bone: "body", skin: 1, times: 9, shape: Cone(base: 0.035, tip: 0.003, height: 0.13), at: ("0.06 * (i - 4)", "0.22 - 0.012 * (i - 4) * (i - 4)", "0.2 + 0.05 * abs(i - 4 - 2 * floor((i - 4) / 2))"), turn: (-70, "14 * (i - 4)", 0)),
-        (bone: "body", skin: 1, times: 7, shape: Cone(base: 0.035, tip: 0.003, height: 0.12), at: ("0.07 * (i - 3)", "0.2 - 0.016 * (i - 3) * (i - 3)", 0.12), turn: (-86, "16 * (i - 3)", 0)),
+        (bone: "body", skin: 1, times: 9, shape: Cone(base: 0.035, tip: 0.003, height: 0.13), at: ("0.06 * (i - 5)", "0.22 - 0.012 * (i - 5) * (i - 5)", "0.2 + 0.05 * abs(i - 5 - 2 * floor((i - 5) / 2))"), turn: (-70, "14 * (i - 5)", 0)),
+        (bone: "body", skin: 1, times: 7, shape: Cone(base: 0.035, tip: 0.003, height: 0.12), at: ("0.07 * (i - 4)", "0.2 - 0.016 * (i - 4) * (i - 4)", 0.12), turn: (-86, "16 * (i - 4)", 0)),
         (bone: "body", skin: 1, shape: Cone(base: 0.04, tip: 0.003, height: 0.13), at: (0.23, 0, 0.29), turn: (0, 66, 0), mirror: true),
         (bone: "body", skin: 1, shape: Cone(base: 0.04, tip: 0.003, height: 0.13), at: (0.24, 0, 0.17), turn: (0, 88, 0), mirror: true),
         (bone: "spark", skin: 3, shape: Limb(to: (0.07, 0, -0.07), from_r: 0.012, to_r: 0.012), at: (-0.06, 0, 0.08)),

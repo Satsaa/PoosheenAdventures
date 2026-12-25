@@ -18,8 +18,8 @@
         (skin: 5, shape: Limb(to: (0.36, 0, 0), from_r: 0.045, to_r: 0.045), at: (-0.18, 0.44, 0.26), join: Soft(0.03)),
         (skin: 0, shape: Box((0.16, 0.14, 0.12), 0.06), at: (0.66, 0.2, 0.1), turn: (0, 12, 20)),
         (skin: 0, shape: Box((0.12, 0.12, 0.09), 0.05), at: (-0.68, 0.28, 0.08), turn: (0, -12, 40)),
-        (bone: "tuft", skin: 4, times: 5, shape: Blade(half: 0.045, length: "roll(0.16, 0.32, 1)", thick: 0.03, bend: 0.05), at: ("0.06 * (i - 2)", 0, -0.05), turn: (0, "(i - 2) * 18", 0)),
-        (skin: 4, times: 6, shape: Blade(half: 0.045, length: "roll(0.14, 0.3, 2)", thick: 0.03, bend: 0.04), at: ("-0.6 + 0.24 * i", "0.42 + 0.05 * (i % 2)", 0), turn: (0, "roll(-20, 20, 3)", 0)),
+        (bone: "tuft", skin: 4, times: 5, shape: Blade(half: 0.045, length: "roll(0.16, 0.32, 1)", thick: 0.03, bend: 0.05), at: ("0.06 * (i - 3)", 0, -0.05), turn: (0, "(i - 3) * 18", 0)),
+        (skin: 4, times: 6, shape: Blade(half: 0.045, length: "roll(0.14, 0.3, 2)", thick: 0.03, bend: 0.04), at: ("-0.6 + 0.24 * (i - 1)", "0.42 + 0.05 * (i % 2)", 0), turn: (0, "roll(-20, 20, 3)", 0)),
     ],
     marks: [
         (skin: 2, shape: Box((0.1, 0.1, 0.014), 0), at: (0.24, 0.48, 0.71), mirror: true, keep: true),

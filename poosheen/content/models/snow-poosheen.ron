@@ -15,11 +15,11 @@
         (skin: 1, shape: Ring(r: "0.23 * fat", tube: 0.055), at: (0, 0.02, 0.58)),
         (bone: "scarf", skin: 1, shape: Limb(to: (0.03, 0.05, -0.24), from_r: 0.055, to_r: 0.05)),
         (skin: 3, shape: Cone(base: 0.04, tip: 0.005, height: 0.12), at: (0, 0.28, 0.76), turn: (-80, 0, 0)),
-        (skin: 4, times: 2, shape: Limb(to: (0.16, 0.02, "0.03 - 0.06 * i"), from_r: 0.009, to_r: 0.007), at: (0.13, 0.27, 0.74), mirror: true),
+        (skin: 4, times: 2, shape: Limb(to: (0.16, 0.02, "0.03 - 0.06 * (i - 1)"), from_r: 0.009, to_r: 0.007), at: (0.13, 0.27, 0.74), mirror: true),
     ],
     marks: [
         (skin: 2, shape: Ball(0.036), at: (0.11, 0.27, 0.84), mirror: true, keep: true),
-        (skin: 2, times: 2, shape: Ball(0.03), at: (0, 0.33, "0.24 + 0.13 * i"), keep: true),
+        (skin: 2, times: 2, shape: Ball(0.03), at: (0, 0.33, "0.24 + 0.13 * (i - 1)"), keep: true),
     ],
     clips: {"idle": (seconds: 2.4, frames: 8, tracks: [(bone: "scarf", of: Turn, waves: [(amount: (0, 12, 0))])])},
     views: 1,

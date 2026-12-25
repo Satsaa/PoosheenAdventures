@@ -22,7 +22,7 @@
         (bone: "drop", skin: 4, shape: Ball(0.028)),
     ],
     marks: [
-        (bone: "body", skin: 3, times: 5, shape: Box((0.011, 0.3, "roll(0.14, 0.3, 1)"), 0), at: ("0.1 * (i - 2)", 0.16, "roll(0.2, 0.36, 2)"), turn: (0, "(i - 2) * -5", 0)),
+        (bone: "body", skin: 3, times: 5, shape: Box((0.011, 0.3, "roll(0.14, 0.3, 1)"), 0), at: ("0.1 * (i - 3)", 0.16, "roll(0.2, 0.36, 2)"), turn: (0, "(i - 3) * -5", 0)),
         (bone: "head", skin: 3, shape: Egg((0.12, 0.1, 0.13)), at: (0, 0.2, 0.1)),
         (bone: "body", skin: 2, times: "floor(moss * 6)", shape: Egg(("roll(0.06, 0.13, 3)", 0.3, "roll(0.05, 0.14, 4)")), at: ("roll(-0.25, 0.25, 5)", 0, "roll(0, 0.8, 6)")),
     ],
