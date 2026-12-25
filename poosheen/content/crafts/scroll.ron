@@ -1,4 +1,5 @@
 (
+    about: "Paper that rolls itself up again when nobody looks.",
     fit: (only: ["scroll", "map", "chart", "parchment", "recipe", "deed"]),
     hold: (at: (0, 0, 0.2), size: 0.8),
     front: 0.6,

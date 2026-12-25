@@ -112,7 +112,7 @@ fn crossed(shape: &Shape, from: V3, way: V3, more: f32) -> Option<(f32, f32)> {
             all.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
         }
         Shape::Crystal { .. } => Faces::of(shape)?.crossed(from, way, more),
-        Shape::Box(..) | Shape::Ring { .. } | Shape::Blade { .. } => {
+        Shape::Box(..) | Shape::Ring { .. } | Shape::Blade { .. } | Shape::Web { .. } => {
             let (lo, hi) = around(shape);
             let mut out = (f32::MIN, f32::MAX);
             for i in 0..3 {

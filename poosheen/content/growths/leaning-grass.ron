@@ -1,0 +1,10 @@
+(
+    about: "Grass that leans away from something, a patch of it at a time.",
+    at: [],
+    only: ["grass", "heath", "steppe", "bog"],
+    never: ["path"],
+    thick: 0.5,
+    stands: (0.035, 4),
+    near: [(Home, 0)],
+    kin: [("leaning", 1)],
+)

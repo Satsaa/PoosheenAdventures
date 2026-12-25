@@ -1,0 +1,25 @@
+// Both hands go up, and one does not see where. Then one does.
+(
+    name: "Hands down",
+    fit: (needs: ["taken-apart"], weight: 9),
+    with: ["arm"],
+    strikes: Ring(far: 1.5),
+    seconds: (0.9, 0.3, 0.9),
+    frames: (9, 6, 8),
+    hurts: 3,
+    rests: 2,
+    adds: (
+        bones: [(name: "chip{i}", role: "chip", times: 8, at: ("(hw + 0.34) * (1 - 2 * (i % 2)) + 0.16 * cos(i * 90)", "0.34 + 0.12 * sin(i * 90)", 0.05), swell: (-3, -3, -3))],
+        parts: [(bone: "chip{i}", times: 8, skin: "cloud", shape: Ball("wide * 0.05"))],
+        skins: [("cloud", (like: "dust", sheds: Some("stone-dust")))],
+    ),
+    tracks: [
+        (role: "chip", of: Swell, keys: [(1.38, (0, 0, 0)), (1.48, (3, 3, 2.9)), (2.1, (2.7, 2.7, 2.6)), (2.3, (0, 0, 0))]),
+        (role: "chip", of: Move, keys: [(1.38, (0, 0, 0)), (2.3, ("0.20 * cos(i * 90)", "0.15 * sin(i * 90)", 0))]),
+        (role: "arm", of: Move, keys: [(0, (0, 0, 0)), (0.7, (0, -0.05, 0.52)), (1, (0, -0.05, 0.60)), (1.4, (0, 0.18, "-height * 0.55 - 0.02")), (2.2, (0, 0.18, "-height * 0.55 - 0.02")), (3, (0, 0, 0))]),
+        (role: "hand", of: Turn, keys: [(0, (0, 0, 0)), (0.8, (52, 0, 0)), (1.0, (56, 0, 0)), (1.4, (74, 0, 0)), (2.2, (70, 0, 0)), (3, (0, 0, 0))]),
+        (role: "finger", of: Turn, keys: [(0, (0, 0, 0)), (0.9, (16, 0, 0)), (1.4, (22, 0, 0)), (2.2, (18, 0, 0)), (3, (0, 0, 0))]),
+        (role: "body", of: Move, keys: [(0, (0, 0, 0)), (1, (0, -0.05, 0.07)), (1.4, (0, 0.08, -0.10)), (3, (0, 0, 0))]),
+        (role: "jaw", of: Turn, keys: [(0, (0, 0, 0)), (1, (-6, 0, 0)), (1.35, (-24, 0, 0)), (2.2, (-14, 0, 0)), (3, (0, 0, 0))]),
+    ],
+)

@@ -1,0 +1,42 @@
+// Smooth ones, side by side and a few on the others.
+(
+    name: "River stones",
+    about: "Round as eggs, and as many colors as a purse. The water had them for a long time and has given them back.",
+    sort: Rock,
+    many: 5,
+    dials: [("many", (4, 9.9)), ("big", (0.085, 0.16)), ("flat", (0.5, 0.85))],
+    choices: [
+        [
+            {"how": "Speckled", "a": "chalk", "b": "rock"},
+            {"how": "Dark", "a": "slate", "b": "basalt"},
+            {"how": "Warm", "a": "stone-warm", "b": "clay"},
+            {"how": "Green", "a": "salt_turf", "b": "slate"},
+        ],
+        [{"kind": "river stones"}, {"kind": "eggstones"}, {"kind": "skimmers"}],
+    ],
+    called: "$how $kind",
+    thing: (
+        name: $called,
+        about: "One of them fits your hand as if it had been told.",
+        tags: ["stone", "washed"],
+        models: [("~", 1)],
+        strays: 0.5,
+        habitat: Some((never: ["aloft"])),
+    ),
+    model: (
+        kinds: 5,
+        dials: [("own", (0.8, 1.1))],
+        lets: [("n", "floor(many) - round(2 * lot(1, 1))"), ("b", "big * own")],
+        skins: [
+            (ramp: "stone", shine: 0.35, polish: 0.5),
+            (ramp: "$a", shine: 0.35, polish: 0.5),
+            (ramp: "$b", shine: 0.35, polish: 0.5),
+        ],
+        local: [0],
+        parts: [
+            // Turned by the angle that no two share, further out with each.
+            (times: "n", skin: "floor(roll(0, 2.99, 1))", shape: Egg(("b * roll(0.75, 1.35, 2)", "b * roll(0.7, 1, 3)", "b * flat * roll(0.75, 1.1, 4)")), at: ("0.4 * sqrt((i - 0.6) / n) * cos(137.5 * i + 90 * who)", "0.32 * sqrt((i - 0.6) / n) * sin(137.5 * i + 90 * who)", "b * flat * 0.7"), turn: (0, 0, "roll(-40, 40, 5)")),
+        ],
+        views: 1,
+    ),
+)

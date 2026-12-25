@@ -1,0 +1,6 @@
+// The colour of the sky right before one ought to have gone inside.
+(
+    names: ["Storm", "Thunder", "Gale", "Tempest"],
+    fit: (weight: 40, needs: ["foe", "dragon"], only: ["high", "shore", "open", "winding"], suits: [("winding", 2)], never: ["fire", "bog", "cave", "dungeon"]),
+    ramps: [("main", ["storm", "midnight", "brick_blue"]), ("pale", ["mushroom", "wolf"]), ("dark", ["soot", "crow"]), ("accent", ["wilt-violet", "slate"]), ("horn", ["bone"]), ("iris", ["petal-yellow"]), ("glare", ["petal-yellow", "ice"])],
+)

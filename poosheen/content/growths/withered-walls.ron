@@ -1,0 +1,10 @@
+(
+    about: "What climbed a wall and thought better of it.",
+    at: [("dry", 2), ("hot", 1.4)],
+    never: ["cold", "aloft"],
+    thick: 0.3,
+    stands: (0.08, 5),
+    near: [],
+    kin: [("withered", 1)],
+    among: "on-walls",
+)

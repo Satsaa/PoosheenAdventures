@@ -1,4 +1,5 @@
 (
+    about: "A ball that looks back when one looks into it.",
     fit: (only: ["orb", "marble", "eye", "globe"]),
     hold: (at: (0, 0, 0.18), size: 0.75),
     glint: (-0.07, 0.18, 0.32),

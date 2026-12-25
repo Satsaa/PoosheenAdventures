@@ -1,0 +1,15 @@
+// Four long ones. It can count them, and so can what it hits.
+(
+    slot: "tail-end",
+    fit: (weight: 1.5, suits: [("fierce", 1.5), ("dry", 1.5), ("ruin", 1.4)], never: ["winding"]),
+    words: ["tail-club"],
+    names: ["Knife-tailed"],
+    breaks: false,
+    sketch: (
+        dials: [("horns", (0.85, 1.25))],
+        parts: [
+            (skin: "horn", times: 2, shape: Limb(to: ("0.20 * horns", "(-0.10 + 0.06 * i) * horns", "0.13 * horns"), from_r: 0.040, to_r: 0.005), at: (0.02, "0.12 - 0.13 * i", 0.01), mirror: true),
+            (skin: "horn", shape: Limb(to: (0, "-0.16 * horns", "0.05 * horns"), from_r: 0.036, to_r: 0.005)),
+        ],
+    ),
+)

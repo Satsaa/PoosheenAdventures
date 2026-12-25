@@ -17,6 +17,8 @@ const ICONS = {
   barrier: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
   "way-across": "M3 9c6 5 12 5 18 0M3 9v8M21 9v8M8 12v5M12 13v4M16 12v5M3 17h18",
   mark: "M12 21c-4-5-6-8-6-11a6 6 0 0 1 12 0c0 3-2 6-6 11zM12 10h.01",
+  rock: "M3 19l3-9 6-5 6 4 3 10zM6 10l6 3 6-4M12 13l-1 6",
+  plan: "M4 4h16v16H4zM4 9h16M9 9v11M13 13h4M13 16h4",
   region: "M9 4L3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20",
   biomes: "M3 19l6-10 4 6 2-3 6 7zM17 7h.01",
   materials: "M4 6h16v12H4zM4 12h16M10 6v6M15 12v6",
@@ -58,12 +60,17 @@ const button = (name, label, onclick) => {
 async function asker({ hire, program }) {
   const worker = hire?.("book-worker.js");
   if (!worker) {
-    const { Book } = await import("./view.js");
+    const { Book, Screen } = await import("./view.js");
     const book = new Book();
+    let screen;
     return async (what, ...of) => {
       // The page gets a breath between two questions, as it has to do all by itself.
       await new Promise((done) => setTimeout(done));
-      return book[what](...of) ?? null;
+      if (what === "screen") {
+        screen = await Screen.on(of[0]);
+        return screen.name();
+      }
+      return (what === "solid" ? book.solid(screen, ...of) : book[what](...of)) ?? null;
     };
   }
   let n = 0;
@@ -81,7 +88,8 @@ async function asker({ hire, program }) {
   worker.postMessage(program);
   return (what, ...of) => new Promise((done, fail) => {
     waits.set(++n, { done, fail });
-    worker.postMessage([n, what, of]);
+    // A canvas is handed over, not copied.
+    worker.postMessage([n, what, of], what === "screen" ? of : []);
   });
 }
 
@@ -145,7 +153,8 @@ export async function make(page) {
 
   const take = (more) => {
     for (const e of more) {
-      e.find = `${e.name} ${titles.get(e.kind) ?? ""} ${e.tags}`.toLowerCase();
+      e.sort ??= titles.get(e.kind) ?? "";
+      e.find = `${e.name} ${titles.get(e.kind) ?? ""} ${e.sort} ${e.tags}`.toLowerCase();
       e.low = e.name.toLowerCase();
     }
     entries = entries.concat(more.filter((e) => e.name));
@@ -238,7 +247,7 @@ export async function make(page) {
       if (!row) {
         row = make_("div", { id: `b-${e.id}`, onclick: () => open(e.id) },
           make_("i", {}, make_("canvas")),
-          make_("span", {}, make_("b", { textContent: e.name }), make_("small", { textContent: titles.get(e.kind) })),
+          make_("span", {}, make_("b", { textContent: e.name }), make_("small", { textContent: e.sort })),
           make_("small", { textContent: e.count ?? "" }));
         row.setAttribute("role", "option");
         pool.set(e.id, row);
@@ -381,10 +390,28 @@ export async function make(page) {
     }
     const said = t.says.map((s) => make_("li", { textContent: `“${s}”` }));
     article.replaceChildren(
-      make_("div", { className: "stage" }, stage), looks,
+      make_("div", { className: "stage" }, stage), looks, row(t),
       make_("h2", {}, t.name, make_("small", { textContent: t.title })),
       make_("p", { textContent: t.about }), places, facts, make_("ul", {}, ...said), ...groups);
     article.scrollTop = 0;
+  }
+  // Several of its looks side by side. One of them chosen is on the stage.
+  function row(t) {
+    const all = Array.from({ length: t.row }, (_, i) =>
+      make_("button", { title: `${i + 1}`, onclick: () => look({ variant: i, clip: "", view: 4 }) }, make_("canvas")));
+    const mine = run;
+    (async () => {
+      const pictures = [];
+      for (const i of all.keys()) {
+        pictures.push(picture(await ask("thumb", `${t.id}:${i}`).catch(() => null)));
+        if (mine !== run) return;
+      }
+      // All of them as many times as the largest has room for, so that one can tell big from small.
+      const size = Math.max(...pictures.map((p) => (p ? Math.max(p.w, p.h) : 1)));
+      const times = Math.max(1, Math.floor(64 * (devicePixelRatio || 1) / size));
+      pictures.forEach((p, i) => p && paint(all[i].firstChild, p, 999, 999, times));
+    })();
+    return make_("div", { className: "row" }, ...all);
   }
   // How often one went to each, so that the next time leads to another.
   const goes = new Map();
@@ -403,17 +430,133 @@ export async function make(page) {
     }
     const fresh = !show || show.id !== id;
     show = { ...JSON.parse(got), id, view: how.view, since: performance.now() };
-    if (fresh) article.querySelector(".stage").classList.remove("there");
+    if (fresh) {
+      article.querySelector(".stage").classList.remove("there", "solid");
+      face();
+    }
     drawLooks();
     if (!playing) play();
   }
-  const turn = (by) => show && show.views > 1 && look({ ...show, view: (show.view + by + 8) % 8 });
+  const turn = (by) => (bodily() ? spin(by * 30, 0) : show && show.views > 1 && look({ ...show, view: (show.view + by + 8) % 8 }));
   const other = (by) => show && show.variants.length > 1
     && look({ ...show, variant: (show.variant + by + show.variants.length) % show.variants.length });
+
+  // As a body: drawn by the card for every picture of the screen, as it is at that moment. There is one canvas for it,
+  // which goes from stage to stage, and it is only made when somebody wants to see one.
+  let solid = false;
+  let canSolid = typeof OffscreenCanvas !== "undefined" && !!HTMLCanvasElement.prototype.transferControlToOffscreen;
+  let screen = null;
+  let eye = {};
+  const CALM = matchMedia("(prefers-reduced-motion: reduce)");
+  const bodily = () => solid && canSolid && !!show?.solid;
+  const face = () => { eye = { turn: -28, down: NaN, near: 1, touched: false }; };
+  function choose(on) {
+    solid = on;
+    // The button that was pressed is made anew.
+    const held = looks.contains(document.activeElement);
+    if (!on) stage.parentElement.classList.remove("solid");
+    drawLooks();
+    if (held) looks.querySelector('.ways [aria-pressed="true"]')?.focus();
+  }
+  function spin(across, down) {
+    eye.touched = true;
+    eye.turn = (eye.turn + across) % 360;
+    if (down) eye.down = Math.max(-25, Math.min(88, (Number.isNaN(eye.down) ? 14 : eye.down) + down));
+  }
+  function zoom(by) {
+    eye.touched = true;
+    eye.near = Math.max(0.5, Math.min(8, eye.near * by));
+  }
+  function makeScreen() {
+    const canvas = make_("canvas", { className: "body", tabIndex: 0 });
+    canvas.setAttribute("role", "img");
+    const held = new Map();
+    const wide = () => {
+      const [a, b] = [...held.values()];
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    };
+    canvas.onpointerdown = (e) => {
+      if (e.button) return;
+      // Whoever held it when it went to another stage never let go of it.
+      if (e.isPrimary) held.clear();
+      held.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      canvas.setPointerCapture(e.pointerId);
+      eye.touched = true;
+    };
+    canvas.onpointermove = (e) => {
+      const last = held.get(e.pointerId);
+      if (!last) return;
+      const before = held.size === 2 ? wide() : 0;
+      const [x, y] = [e.clientX - last.x, e.clientY - last.y];
+      held.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (held.size === 1) spin(x * -0.5, y * 0.4);
+      else if (held.size === 2 && before > 0) zoom(wide() / before);
+    };
+    canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = (e) => held.delete(e.pointerId);
+    canvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      zoom(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015)));
+    }, { passive: false });
+    const ready = ask("screen", canvas.transferControlToOffscreen());
+    return { canvas, ready };
+  }
+  // No card that could: pixels it is.
+  function give() {
+    canSolid = false;
+    stage.parentElement?.classList.remove("solid");
+    if (show) drawLooks();
+  }
+  async function embody(s, now, before) {
+    screen ??= makeScreen();
+    try {
+      await screen.ready;
+    } catch {
+      return give();
+    }
+    // Another page may be there already, and what is to be on its stage not yet.
+    if (s !== show || s.id !== told.id) return;
+    const { canvas } = screen;
+    const box = stage.parentElement;
+    if (!eye.touched && !CALM.matches && s.embodied) eye.turn = (eye.turn + Math.min(now - before, 100) * 0.014) % 360;
+    const dots = devicePixelRatio || 1;
+    const seconds = Math.max(0, now - s.since) / 1000;
+    const down = await ask("solid", seconds, eye.turn, eye.down, eye.near,
+      Math.round(box.clientWidth * dots), Math.round(box.clientHeight * dots)).catch(() => null);
+    if (s !== show || s.id !== told.id || !solid) return;
+    if (down === null) {
+      // One picture may be lost, but not all of them.
+      s.missed = (s.missed ?? 0) + 1;
+      if (s.missed > 20) give();
+      return;
+    }
+    s.missed = 0;
+    if (Number.isNaN(eye.down)) eye.down = down;
+    if (canvas.parentElement !== box) box.append(canvas);
+    if (!s.embodied) {
+      s.embodied = true;
+      // From its beginning, however long it took to make.
+      s.since = performance.now();
+      canvas.setAttribute("aria-label", `${told.name} in 3D. Arrow keys turn it, plus and minus zoom.`);
+    }
+    // Each time: it may have been shown in pixels in between, or its stage may be a new one.
+    box.classList.add("solid", "there");
+  }
   function drawLooks() {
     const s = show;
+    article.querySelectorAll(".row button").forEach((b, i) => b.setAttribute("aria-pressed", i === s.variant));
     const parts = [];
-    if (s.views > 1) {
+    if (s.solid && canSolid) {
+      const choice = (title, on) => {
+        const b = make_("button", { textContent: title, onclick: () => choose(on) });
+        b.setAttribute("aria-pressed", on === solid);
+        return b;
+      };
+      const both = make_("div", { className: "ways" }, choice("Pixels", false), choice("3D", true));
+      both.setAttribute("role", "group");
+      both.setAttribute("aria-label", "Shown as");
+      parts.push(both);
+    }
+    if (s.views > 1 || bodily()) {
       parts.push(make_("div", {}, button("left", "Turn left", () => turn(1)), button("right", "Turn right", () => turn(-1))));
     }
     if (s.variants.length > 1) {
@@ -446,10 +589,15 @@ export async function make(page) {
       const s = show;
       // The page may have been left in the meantime.
       if (!s) break;
+      if (bodily()) {
+        await embody(s, now, before);
+        before = now;
+        continue;
+      }
       if (now - before < 60) continue;
       before = now;
       const p = picture(await ask("frame", (now - s.since) / 1000, 30).catch(() => null));
-      if (!p || s !== show) continue;
+      if (!p || s !== show || bodily()) continue;
       const box = stage.parentElement;
       paint(stage, p, box.clientWidth, box.clientHeight, 8 * (devicePixelRatio || 1));
       box.classList.add("there");
@@ -486,6 +634,10 @@ export async function make(page) {
       if (seen[active]) open(seen[active].id).then(() => !typing && article.focus());
     } else if (!typing && e.key === "Backspace") {
       if (told) goBack();
+    } else if (!typing && bodily() && "+=-".includes(e.key) && !(e.ctrlKey || e.metaKey)) {
+      zoom(e.key === "-" ? 1 / 1.2 : 1.2);
+    } else if (bodily() && e.target === screen?.canvas && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      spin(0, e.key === "ArrowUp" ? -10 : 10);
     } else if (!typing && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
       turn(e.key === "ArrowLeft" ? 1 : -1);
     } else {

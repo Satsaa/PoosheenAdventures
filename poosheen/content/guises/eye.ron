@@ -1,0 +1,28 @@
+(
+    name: "With an eye",
+    about: "Where others have a yellow middle, these have an eye. Each looks somewhere else, and there is nothing there.",
+    way: Addition,
+    apart: true,
+    tags: ["twisted-bloom", "watching"],
+    called: "$how $gaze",
+    dials: [("big", (1.7, 2.3)), ("stems", (1, 3.6)), ("tall", (0.4, 0.8))],
+    choices: [
+        [
+            {"gaze": "stare", "iris": "sun", "head": 0},
+            {"gaze": "witness", "iris": "petal-blue", "head": 0},
+            {"gaze": "gazer", "iris": "toxic", "head": 0},
+            {"gaze": "onlooker", "iris": "crimson", "head": 0},
+        ],
+    ],
+    thing: (about: "It saw what happened here. Nobody has asked.", strays: 0.45, habitat: Some((never: ["cold", "sand", "stony", "aloft"]))),
+    place: Some("heart"),
+    piece: Some((
+        lets: [("lx", "lot(6, 1) * 0.8 - 0.4"), ("lz", "lot(6, 2) * 0.6 - 0.3")],
+        skins: [(ramp: "ash-white", shine: 0.5, polish: 0.8), (ramp: "$iris"), (ramp: "soot")],
+        parts: [(skin: 0, shape: Ball("r"))],
+        marks: [
+            (on: Some("own"), skin: 1, shape: Ball("r * 0.58"), at: ("r * lx", "r", "r * lz")),
+            (on: Some("own"), skin: 2, shape: Ball("r * 0.3"), at: ("r * lx", "r", "r * lz"), keep: true),
+        ],
+    )),
+)

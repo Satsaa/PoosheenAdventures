@@ -43,12 +43,13 @@ impl Content {
             let name = self.things.name(r).to_owned();
             let made = looks(self, &name, thing);
             let mut own = Vec::new();
-            let mut light = None;
+            let (mut light, mut craft) = (None, None);
             for (i, look) in made.into_iter().enumerate() {
                 match look {
                     Ok(l) => {
                         l.model.problems(&mut own);
                         light = light.or(l.light);
+                        craft = Some(l.craft);
                         let m = self.models.push(format!("{GROWN}{name}-{i:02}"), l.model);
                         self.things[r].models.push((m, 1.0));
                     }
@@ -63,11 +64,15 @@ impl Content {
             );
             let thing = &mut self.things[r];
             thing.light = thing.light.or(light);
+            if let Some(item) = &mut thing.item {
+                item.make.get_or_insert_default().craft = craft;
+            }
         }
     }
 }
 
 struct Look {
+    craft: Ref<Craft>,
     model: Model,
     light: Option<Light>,
 }
@@ -152,10 +157,10 @@ fn looks(content: &Content, name: &str, thing: &Thing) -> Vec<Result<Look, Strin
                 })
             })
     });
-    let Some(craft) = craft else {
+    let Some(chosen) = craft else {
         return vec![Err("no craft suits it".into())];
     };
-    let craft = &content.crafts[craft];
+    let craft = &content.crafts[chosen];
     words.all(&craft.words);
     let many = if make.looks == 0 { LOOKS } else { make.looks };
     (0..many)
@@ -184,6 +189,7 @@ fn looks(content: &Content, name: &str, thing: &Thing) -> Vec<Result<Look, Strin
             match bench.missing {
                 Some(m) => Err(m),
                 None => Ok(Look {
+                    craft: chosen,
                     model: bench.model,
                     light,
                 }),
@@ -364,6 +370,7 @@ impl<'a> Bench<'a> {
                 mirror: false,
                 join: Join::Hard,
                 toward: None,
+                and: None,
                 link: false,
             });
         }
@@ -494,6 +501,7 @@ impl<'a> Bench<'a> {
                 j => j,
             },
             toward: part.toward.as_ref().map(|t| self.bone(t, p)),
+            and: part.and.as_ref().map(|t| self.bone(t, p)),
             link: false,
         };
         self.model.parts.push(made);

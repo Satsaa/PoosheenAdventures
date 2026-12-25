@@ -1,0 +1,50 @@
+// Thick leaves in a rosette, those behind first; some send up a stalk with flowers once in their lives.
+(
+    name: "Rosette",
+    about: "Thick leaves that hold water, in a rosette with a point at every end. Once in its life it sends up a stalk taller than itself.",
+    sort: Plant,
+    many: 6,
+    dials: [("long", (0.24, 0.5)), ("broad", (0.05, 0.1)), ("leaves", (9, 17)), ("up", (0, 1)), ("stalk", (0.55, 1.1))],
+    choices: [
+        [
+            {"how": "Grey", "leaf": "salt_turf", "tip": "wilt-red"},
+            {"how": "Green", "leaf": "cactus", "tip": "petal-yellow"},
+            {"how": "Red", "leaf": "wilt-red", "tip": "bone"},
+            {"how": "Dusty", "leaf": "wilt-violet", "tip": "rose"},
+        ],
+        [{"kind": "agave"}, {"kind": "houseleek"}, {"kind": "star aloe"}],
+    ],
+    called: "$how $kind",
+    thing: (
+        name: $called,
+        about: "It has been saving that sip for a long time.",
+        tags: ["plant", "low", "succulent", "dryland"],
+        models: [("~", 1)],
+        strays: 0.4,
+        solid: true,
+        habitat: Some((never: ["cold", "wet", "bog", "aloft"])),
+    ),
+    model: (
+        front: 0.4,
+        kinds: 4,
+        dials: [("own", (0.68, 1.1))],
+        lets: [("n", "round(leaves)"), ("l", "long * own"), ("blooms", "who % 3 > 1")],
+        skins: [
+            (ramp: "$leaf", shine: 0.3, polish: 0.4),
+            (ramp: "$tip"),
+            (ramp: "olive"),
+        ],
+        bones: [
+            // Two rows: the outer ones lie flatter.
+            (name: "l{i}", times: "n", turn: ("-(72 - 26 * up - 34 * (i % 2)) * sin(360 * i / n + 8)", "(72 - 26 * up - 34 * (i % 2)) * cos(360 * i / n + 8)", 0), at: (0, 0, 0.05)),
+        ],
+        parts: [
+            (bone: "l{i}", times: "n", skin: 0, shape: Limb(to: (0, 0, "l * 0.55"), from_r: "broad * 0.75", to_r: "broad * 0.9")),
+            (bone: "l{i}", times: "n", skin: 0, shape: Limb(to: (0, 0, "l * 0.45"), from_r: "broad * 0.9", to_r: 0.012), at: (0, 0, "l * 0.55"), join: Soft(0.02)),
+            (bone: "l{i}", times: "n", skin: 1, shape: Limb(to: (0, 0, "l * 0.1 + 0.02"), from_r: 0.016, to_r: 0.006), at: (0, 0, "l * 0.98")),
+            (when: "blooms", skin: 2, shape: Limb(to: (0.04, 0, "stalk * own"), from_r: 0.035, to_r: 0.022), at: (0, 0, 0.1)),
+            (when: "blooms", times: 7, skin: 1, shape: Egg((0.05, 0.05, 0.04)), at: ("0.04 + 0.075 * (i % 2 * 2 - 1) * (1.1 - i / 8)", 0.03, "0.1 + stalk * own * (0.5 + 0.075 * i)")),
+        ],
+        views: 1,
+    ),
+)

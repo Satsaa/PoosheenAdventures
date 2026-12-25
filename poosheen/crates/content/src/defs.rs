@@ -1125,6 +1125,12 @@ pub struct Thing {
     pub name: String,
     #[serde(default)]
     pub about: String,
+    /// The plan it was grown from, if it is a species of one.
+    #[serde(default)]
+    pub nature: Option<Ref<crate::Nature>>,
+    /// and what it wears besides: its shape, what has become of it, what is on it.
+    #[serde(default)]
+    pub guises: Vec<Ref<crate::Guise>>,
     #[serde(default)]
     pub tags: Vec<Tag>,
     /// How it looks, or several to pick from by weight. Creatures grown by the builder have none.

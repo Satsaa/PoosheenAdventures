@@ -1,0 +1,24 @@
+(
+    name: "Hollow",
+    about: "There is a hole in it, and the dark in there is older than the day outside. Some of them are lived in, by something that keeps its eyes open.",
+    way: Addition,
+    sort: Some(Plant),
+    never: ["dryland"],
+    apart: true,
+    tags: ["hollowed", "eerie-tree"],
+    called: "Hollow $it",
+    dials: [("stout", (0.5, 1)), ("droop", (0, 0)), ("braid", (0, 0)), ("split", (0, 0))],
+    choices: [[{"eyes": 1}, {"eyes": 0}]],
+    thing: (about: "Whoever shouts into it is answered a little too soon."),
+    place: Some("front"),
+    piece: Some((
+        skins: [(ramp: "soot"), (ramp: "window-light", glow: 0.8)],
+        parts: [
+            (skin: "main", shape: Egg(("r * 0.78", "r * 0.3", "r * 1.02")), at: (0, "-r * 0.02", 0), join: Soft(0.05)),
+        ],
+        marks: [
+            (on: Some("own"), skin: 0, shape: Egg(("r * 0.5", "r * 0.6", "r * 0.72")), at: (0, "r * 0.3", 0)),
+            (on: Some("own"), when: "$eyes", skin: 1, shape: Ball(0.022), at: ("r * 0.2", "r * 0.3", "r * 0.1"), mirror: true, keep: true),
+        ],
+    )),
+)

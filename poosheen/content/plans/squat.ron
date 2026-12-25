@@ -1,5 +1,5 @@
-// Upright on two short legs, more head than anything else: goblins, imps, ogres, townsfolk.
 (
+    about: "Upright on two short legs, more head than anything else: goblins, imps, ogres.",
     nouns: ["Knuck", "Grub", "Bruiser", "Imp", "Gob", "Mug"],
     fit: (weight: 1.4, suits: [("dungeon", 1.6), ("critter", 0.15)]),
     words: ["handed", "warmblood", "legged", "upright"],
@@ -53,6 +53,7 @@
             (name: "ear", bone: "head", takes: ["ears"], dims: ("hw", "hd", "hh"), chance: 0.9),
             (name: "horns", bone: "head", takes: ["horns"], dims: ("hw", "hd", "hh"), chance: 0.4),
             (name: "hat", bone: "head", takes: ["helmet"], dims: ("hw", "hd", "hh"), chance: 0.25),
+            (name: "wing", bone: "body", at: ("bw * 0.42", "-bd * 0.85", "bh * 0.50"), turn: (30, 0, 0), both: true, takes: ["great-wings"], size: 0.62, dims: ("bw", "bd", "bh"), chance: "0.05 + 0.05 * rank"),
             (name: "shield", bone: "hand", side: Left, takes: ["shield"], chance: 0.05),
             (name: "weapon", bone: "hand", side: Right, takes: ["weapon"], size: "0.95 + 0.2 * bulk"),
             (name: "bane", bone: "body", takes: ["bane"], dims: ("bw", "bd", "bh"), chance: "(rank > 0) * 0.6"),

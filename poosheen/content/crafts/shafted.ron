@@ -1,5 +1,5 @@
-// Something at the end of a stick: to walk with, to poke with, to do magic with.
 (
+    about: "Something at the end of a stick: to walk with, to poke with, to do magic with.",
     fit: (only: ["staff", "wand", "rod", "spear", "trident", "scepter", "cane", "broom", "pike", "torchstaff"]),
     front: 0.7,
     lies: (0, 44, 0),

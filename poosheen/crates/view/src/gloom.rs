@@ -109,7 +109,7 @@ mod tests {
         area.shade[1] = 0.0;
         let fine = of(&area);
         assert!(fine[..10].iter().all(|v| *v == 0.0), "{fine:?}");
-        assert!(fine[10..].iter().all(|v| *v == 1.0), "{fine:?}");
+        assert!(fine[10..20].iter().all(|v| *v == 1.0), "{fine:?}");
         assert_eq!(fine[..20], fine[20..], "the south half is another");
         // All of a tile of rock beside the dark wall, which holds what is seen of its outer side.
         for i in 0..=10 {

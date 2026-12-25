@@ -4,13 +4,18 @@
 //! each seen by itself ([`solid`], [`trace`]); the rims of the solids become lines ([`line`]); and the
 //! surface is painted, with what must stay readable stamped on last ([`bake`], [`face`]). No light is
 //! baked. [`preview`] lights a drawing the way the game is meant to look.
+//!
+//! The same shapes, poses and paint make a body to be seen from all around ([`form`]), whose skin [`net`]
+//! and [`web`] spin.
 
 mod bake;
 pub mod cast;
 mod depth;
 mod face;
+pub mod form;
 mod grain;
 mod line;
+mod net;
 mod pose;
 pub mod preview;
 pub mod shape;
@@ -18,6 +23,7 @@ pub mod sheet;
 mod solid;
 mod trace;
 pub mod vec;
+mod web;
 mod whole;
 
 pub use bake::{Baker, Drawing, Fire, Room, measure, measure_way};

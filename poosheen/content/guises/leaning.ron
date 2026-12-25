@@ -1,0 +1,8 @@
+(
+    name: "Leaning",
+    about: "Something pushed, or something pulled, and it has not stood straight since.",
+    way: Shape,
+    tags: ["aslant"],
+    called: "Leaning $it",
+    dials: [("lean", (0.6, 1))],
+)

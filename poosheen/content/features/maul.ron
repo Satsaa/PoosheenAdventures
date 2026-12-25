@@ -1,0 +1,16 @@
+// A block of something, on a beam.
+(
+    slot: "heavy-weapon",
+    fit: (weight: 2.2, suits: [("brute", 2), ("mineral", 2), ("ruin", 1.5)]),
+    words: ["maul", "swings"],
+    names: ["Hammer"],
+    sketch: (
+        dials: [("edge", (0.85, 1.2))],
+        bones: [(name: "weapon", role: "held", turn: (18, 12, 0))],
+        parts: [
+            (bone: "weapon", skin: "wood", shape: Limb(to: (0, 0, 0.80), from_r: 0.030, to_r: 0.032), at: (0, 0.03, -0.28)),
+            (bone: "weapon", skin: "stone", shape: Box(("0.155 * edge", "0.080 * edge", "0.085 * edge"), 0.022), at: (0, 0.03, 0.54)),
+            (bone: "weapon", skin: "metal", shape: Box(("0.022 * edge", "0.088 * edge", "0.093 * edge"), 0.008), at: ("0.095 * edge", 0.03, 0.54), mirror: true),
+        ],
+    ),
+)

@@ -1,0 +1,24 @@
+(
+    name: "With crystals",
+    about: "Something inside it has been growing for longer than it has, and has now come through.",
+    way: Addition,
+    never: ["dryland"],
+    apart: true,
+    tags: ["crystal-grown", "gemmy"],
+    called: "$It with $what crystals",
+    dials: [("droop", (0, 0))],
+    choices: [[
+        {"what": "blue", "gem": "ice"},
+        {"what": "violet", "gem": "indigo-glow"},
+        {"what": "green", "gem": "toxic"},
+        {"what": "red", "gem": "crimson"},
+    ]],
+    thing: (about: "They hum when nobody else does."),
+    place: Some("front"),
+    piece: Some((
+        skins: [(ramp: "$gem", glow: 0.45, shine: 0.9, polish: 0.8, grain: Some(Facets(0.08)))],
+        parts: [
+            (times: "5 + floor(2.9 * lot(8, 1))", skin: 0, shape: Cone(base: "0.03 + r * roll(0.08, 0.16, 1)", tip: 0.01, height: "0.08 + r * roll(0.45, 0.95, 2) * (1.2 - abs(2 * (i - 0.5) / n - 1))"), at: ("r * 0.5 * (2 * (i - 0.5) / n - 1)", "-r * 0.12", "-r * 0.3 + r * 0.2 * (i % 2)"), turn: ("-34 - 16 * (i % 2)", "46 * (2 * (i - 0.5) / n - 1)", 0)),
+        ],
+    )),
+)

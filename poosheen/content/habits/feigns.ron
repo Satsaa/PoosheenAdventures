@@ -1,0 +1,10 @@
+(
+    about: "Stands there and is a thing. It is very good at it, and it has all day.",
+    fit: (weight: 40, needs: ["mimic"]),
+    beats: [
+        (all: Do(clips: ["feign"], lasts: (20, 60))),
+        (all: Go(part: 0.5)),
+        (all: Do(clips: ["idle"], lasts: (0.5, 1.5))),
+        (all: Go(part: 1.0)),
+    ],
+)

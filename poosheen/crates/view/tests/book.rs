@@ -104,3 +104,139 @@ fn a_creature_is_told_of_seen_and_found() {
     assert_eq!(small.rgba.len(), small.w * small.h * 4);
     assert!(small.rgba.chunks(4).any(|p| p[3] > 0), "an empty picture");
 }
+
+#[test]
+fn a_plan_shows_what_comes_of_it_and_is_named_there() {
+    let mut book = book();
+    let of = |folder: &str, book: &Book| -> Vec<String> {
+        let own = book.ids().filter(|i| i.starts_with(folder));
+        own.map(str::to_owned).collect()
+    };
+    let (mut grown, mut made, mut here) = (0, 0, 0);
+    for id in [
+        of("plans/", &book),
+        of("natures/", &book),
+        of("guises/", &book),
+        of("crafts/", &book),
+    ]
+    .concat()
+    {
+        let p = page(&mut book, &id);
+        assert!(
+            !p["about"].as_str().unwrap().is_empty(),
+            "{id} says nothing"
+        );
+        let text = format!("{}{}{}", p["name"], p["facts"], p["groups"]);
+        assert!(!text.contains(['{', '~']), "{id}: {text}");
+        let title = p["title"].as_str().unwrap();
+        let known = ["Variation", "State", "Addition"].contains(&title) || title.ends_with("plan");
+        assert!(known, "{id} is a {title}");
+        assert!(p["row"].as_u64().unwrap() >= 1, "{id} shows nothing");
+        if id.starts_with("plans/") || id.starts_with("natures/") {
+            assert!(p["row"].as_u64().unwrap() >= 4, "{id} shows too little");
+        }
+        for g in p["groups"].as_array().unwrap() {
+            let title = g["title"].as_str().unwrap();
+            let links = g["of"].as_array().unwrap();
+            if title == "In this world" && id.starts_with("natures/") {
+                here += 1;
+            }
+            let Some(first) = links.first().and_then(|l| l[0].as_str()) else {
+                continue;
+            };
+            let known = match title {
+                "In this world" | "Not in this world" if id.starts_with("guises/") => "Also",
+                "Creatures" | "Bosses" | "In this world" | "Not in this world" => "Grown from",
+                "Items" => "Made after",
+                _ => continue,
+            };
+            let back = page(&mut book, first)["facts"].clone();
+            let row = back.as_array().unwrap().iter().find(|f| f[0] == known);
+            let row = row.unwrap_or_else(|| panic!("{first} says nothing of {id}"));
+            assert!(row.to_string().contains(&id), "{first} is not of {id}");
+            *(if known == "Made after" {
+                &mut made
+            } else {
+                &mut grown
+            }) += 1;
+        }
+    }
+    assert!(grown > 20, "only {grown} lead to something");
+    assert!(made > 20, "only {made} are made from");
+    assert!(
+        here > 15,
+        "only {here} plans of plants and rocks have grown here"
+    );
+}
+
+/// All of them are in one list, each called by what grows from it, and a burnt tree is no stone.
+#[test]
+fn all_plans_are_listed_and_what_grows_from_them_is_of_their_sort() {
+    let content = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
+    let mut book = book();
+    let mut check = |id: String, title: &str| {
+        let p = page(&mut book, &id);
+        assert_eq!(
+            (p["kind"].as_str(), p["title"].as_str()),
+            (Some("plan"), Some(title)),
+            "{id}"
+        );
+    };
+    for (_, name, _) in content.plans.iter() {
+        check(format!("plans/{name}"), "Body plan");
+    }
+    for (_, name, n) in content.natures.iter() {
+        let title = match n.sort {
+            content::Realm::Plant => "Plant plan",
+            content::Realm::Rock => "Rock plan",
+        };
+        check(format!("natures/{name}"), title);
+    }
+    for (_, name, t) in content.things.iter() {
+        let Some(n) = t.nature else { continue };
+        let sort = match content.natures[n].sort {
+            content::Realm::Plant => "Plant",
+            content::Realm::Rock => "Rock",
+        };
+        assert_eq!(pa_view::about::sort_of(t), sort, "{name}");
+    }
+}
+
+/// Not one of something its page happens to name.
+#[test]
+fn a_sort_of_weapon_shows_weapons_of_that_sort() {
+    let mut book = book();
+    let sorts: Vec<String> = book
+        .ids()
+        .filter(|i| i.starts_with("arms/"))
+        .map(str::to_owned)
+        .collect();
+    assert!(!sorts.is_empty());
+    for id in sorts {
+        let looks = book.show(&id, 0, "", 0);
+        let looks = looks.unwrap_or_else(|| panic!("{id} shows nothing"));
+        if id == "arms/axe" {
+            assert!(looks.contains("Woodcutter's axe"), "{looks}");
+        }
+    }
+}
+
+#[test]
+fn a_plan_names_its_variations_states_and_additions() {
+    let mut book = book();
+    let p = page(&mut book, "natures/tree");
+    let rows = p["facts"].as_array().unwrap();
+    for (label, one) in [
+        ("Variations", "guises/bent"),
+        ("States", "guises/burnt"),
+        ("Additions", "guises/door"),
+    ] {
+        let row = rows.iter().find(|f| f[0] == label);
+        let row = row
+            .unwrap_or_else(|| panic!("no {label} in {rows:?}"))
+            .to_string();
+        assert!(row.contains(one), "{row}");
+        let back = page(&mut book, one)["facts"].to_string();
+        assert!(back.contains("natures/tree"), "{back}");
+    }
+}

@@ -3,7 +3,7 @@
 //! Factors by words (`at`) are multiplied for every word met, and 1 when none is. The words are tags of the biome
 //! around, `"high"` and `"shore"` by the lie of the land, and what each kind says below.
 
-use crate::{Kind, Place, Ref, Scene, Shell, Tag, Thing, Wanted};
+use crate::{Content, Kind, Place, Ref, Scene, Shell, Tag, Thing, Wanted};
 use serde::Deserialize;
 
 pub type Factors = Vec<(String, f32)>;
@@ -162,7 +162,62 @@ pub struct Growth {
     /// further.
     #[serde(default)]
     pub near: Vec<(Near, f32)>,
+    #[serde(default)]
     pub of: Vec<(Ref<Thing>, f32)>,
+    /// Species with these tags as well, one for each: the same one all over a country, and another in the next and in
+    /// another world. A tag that is there twice gives two.
+    #[serde(default)]
+    pub kin: Vec<(Wanted, f32)>,
+    /// Those species have this tag too: burnt ones, but only trees.
+    #[serde(default)]
+    pub among: Option<Wanted>,
+}
+impl Growth {
+    /// What grows here in a country of this ground: all things it names, and one species for each tag, by `rng`.
+    pub fn sorts(
+        &self,
+        content: &Content,
+        ground: &[Tag],
+        rng: &core_::Rng,
+    ) -> Vec<(Ref<Thing>, f32)> {
+        let mut out = self.of.clone();
+        for (k, (tag, much)) in self.kin.iter().enumerate() {
+            let before = self.kin[..k].iter().filter(|o| o.0 == *tag).count();
+            let lives = |t: &Ref<Thing>| {
+                let thing = &content.things[*t];
+                let among = |w: &Wanted| thing.tags.iter().any(|t| t.0 == w.0);
+                let habitat = thing.habitat.as_ref();
+                self.among.as_ref().is_none_or(among)
+                    && habitat.is_none_or(|h| h.fit(ground, None) > 0.0)
+                    && !out.iter().any(|o| o.0 == *t)
+            };
+            // By their names, so that a plan more changes no choice but where it is chosen.
+            let own = rng.fork(&tag.0).nth(before as u64);
+            let luck = |t: Ref<Thing>| own.fork(content.things.name(t)).unit();
+            let best = content
+                .species(&tag.0)
+                .filter(lives)
+                .map(|t| (luck(t), t))
+                .max_by(|a, b| a.0.total_cmp(&b.0));
+            if let Some((_, t)) = best {
+                out.push((t, *much));
+            }
+        }
+        out
+    }
+}
+impl Content {
+    /// Everything that was grown from a plan and carries this tag. What has a guise that keeps apart is only among them
+    /// if the tag is that guise's own.
+    pub fn species(&self, tag: &str) -> impl Iterator<Item = Ref<Thing>> {
+        let own = move |t: &Thing| {
+            let mut worn = t.guises.iter().map(|g| &self.guises[*g]);
+            t.nature.is_some()
+                && t.tags.iter().any(|t| t.0 == tag)
+                && worn.all(|g| !g.apart || g.tags.iter().any(|t| t == tag))
+        };
+        self.things.iter().filter(move |t| own(t.2)).map(|t| t.0)
+    }
 }
 impl Kind for Growth {
     const FOLDER: &'static str = "growths";

@@ -1,0 +1,8 @@
+(
+    about: "Stones and roots that hold something. One of them every now and then.",
+    at: [("rocky", 1.6), ("dry", 1.4), ("settled", 0.4)],
+    never: ["sky", "aloft", "path"],
+    thick: 0.0022,
+    near: [(Home, 0), (Foot, 2)],
+    kin: [("fossil", 3), ("geode-like", 2), ("amber", 1.2), ("crystal-grown", 1.2), ("faced", 1.4), ("great-one", 0.6), ("ribbed", 1.2), ("roots", 1.2), ("fallen-star", 0.7)],
+)

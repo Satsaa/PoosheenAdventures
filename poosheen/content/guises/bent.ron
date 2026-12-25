@@ -1,0 +1,8 @@
+(
+    name: "Bent",
+    about: "It has changed its mind on the way up, more than once, and each of them somewhere else.",
+    way: Shape,
+    tags: ["bent"],
+    called: "Bent $it",
+    dials: [("bend", (0.7, 1)), ("lean", (0.05, 0.35))],
+)

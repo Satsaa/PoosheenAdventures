@@ -5,6 +5,7 @@
 
 mod census;
 mod picture;
+mod solid;
 mod words;
 
 pub use picture::{Image, portrait};
@@ -20,6 +21,8 @@ use core_::{Placed, Point, World};
 use pact::stage::{Stage, Time};
 use picture::{Show, Source};
 use serde::Serialize;
+use solid::Solid;
+pub use solid::Turned;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 use words::{Leads, plain};
@@ -34,7 +37,9 @@ const KINDS: &[(&str, &str)] = &[
     ("person", "People"),
     ("item", "Items"),
     ("plant", "Plants"),
+    ("rock", "Rocks"),
     ("thing", "Things"),
+    ("plan", "Plans"),
     ("puzzle-part", "Puzzle parts"),
     ("barrier", "Barriers"),
     ("way-across", "Ways across"),
@@ -50,6 +55,14 @@ const KINDS: &[(&str, &str)] = &[
     ("particles", "Particles"),
 ];
 
+/// Folders of what things are grown or made from, with what one of them is called. They are told together.
+const PLANS: &[(&str, &str)] = &[
+    ("plans", "Body plan"),
+    ("natures", "Plant plan"),
+    ("guises", "Variation"),
+    ("crafts", "Item plan"),
+];
+
 /// Folders whose name says too little.
 const FOLDERS: &[(&str, &str)] = &[
     ("ideas", "Ideas for places"),
@@ -58,7 +71,6 @@ const FOLDERS: &[(&str, &str)] = &[
     ("rooms", "Rooms"),
     ("ways", "Ways of life"),
     ("fronts", "Entrances"),
-    ("plans", "Body plans"),
     ("uses", "Uses of houses"),
     ("means", "Ways to get things"),
     ("sites", "Sorts of sites"),
@@ -129,6 +141,8 @@ pub struct Book {
     people: BTreeMap<u64, (u32, Placed)>,
     looks: picture::Studio,
     shown: Option<((usize, usize), Show)>,
+    /// What was last looked at as a body, kept while another clip of it is chosen.
+    solid: Option<((usize, usize), Solid)>,
 }
 
 #[derive(Serialize)]
@@ -136,6 +150,9 @@ struct Line<'a> {
     id: &'a str,
     kind: &'a str,
     name: &'a str,
+    /// What it is called among its kind, if it has several sorts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sort: Option<&'static str>,
     /// How many there are, where they can be counted.
     count: Option<u32>,
     tags: String,
@@ -174,12 +191,18 @@ struct Told {
     event: Option<String>,
     facts: Vec<(String, Vec<Value>)>,
     says: Vec<String>,
+    /// So many of its looks are to be seen side by side.
+    row: usize,
     groups: Vec<Group>,
 }
 
 fn small(kind: &str) -> &'static str {
     KINDS.iter().find(|k| k.0 == kind).map_or("thing", |k| k.0)
 }
+
+/// The species of a plan that grow in this world, and those that only could.
+const HERE: &str = "In this world";
+const NOT_HERE: &str = "Not in this world";
 
 /// Entries told in one group of links.
 const GROUP: usize = 60;
@@ -215,6 +238,7 @@ impl Book {
             grounds: census::Grounds::default(),
             people: BTreeMap::new(),
             shown: None,
+            solid: None,
         };
         book.read();
         Ok(book)
@@ -264,6 +288,8 @@ impl Book {
                     "Somebody" | "" => "thing",
                     s => small(&s.to_lowercase().replace(' ', "-")),
                 }
+            } else if plan_sort(folder).is_some() {
+                "plan"
             } else {
                 folder
             };
@@ -336,6 +362,7 @@ impl Book {
         self.stage = None;
         self.people.clear();
         self.shown = None;
+        self.solid = None;
         self.looks.enter(self.world.grown.clone());
         self.meet();
         self.count();
@@ -561,11 +588,29 @@ impl Book {
                     id: &e.id,
                     kind: e.kind,
                     name: &e.name,
+                    sort: self.sort(*i),
                     count: self.counted(*i),
                     tags: e.tags.join(" "),
                 }
             })
             .collect()
+    }
+
+    fn sort(&self, i: usize) -> Option<&'static str> {
+        match self.entries[i].of {
+            Of::File(p) if self.pages[p].folder == "natures" => {
+                let sort = self.content.natures[Ref::new(self.pages[p].index)].sort;
+                Some(match sort {
+                    content::Realm::Plant => "Plant plan",
+                    content::Realm::Rock => "Rock plan",
+                })
+            }
+            Of::File(p) if self.pages[p].folder == "guises" => {
+                Some(way(self.content.guises[Ref::new(self.pages[p].index)].way).0)
+            }
+            Of::File(p) => plan_sort(self.pages[p].folder),
+            _ => None,
+        }
     }
 
     /// How many of an entry there are. Nothing for what only shows in what is made with it, and what there is one of.
@@ -642,7 +687,9 @@ impl Book {
             id: self.entries[i].id.clone(),
             name: self.entries[i].name.clone(),
             kind: self.entries[i].kind.into(),
-            title: title(self.entries[i].kind),
+            title: self
+                .sort(i)
+                .map_or_else(|| title(self.entries[i].kind), str::to_owned),
             count: self.counted(i),
             ..Told::default()
         };
@@ -662,6 +709,9 @@ impl Book {
             let spots = self.found[i].spots.iter();
             let who = |t: &Option<u32>| t.map_or_else(String::new, |t| format!("t{t}"));
             told.spots = spots.map(|(a, p, t)| (*a, p.x, p.y, who(t))).collect();
+        }
+        if self.sort(i).is_some() {
+            told.row = self.sources(i, 0).len();
         }
         self.tell_homes(i, &mut told);
         serde_json::to_string(&told).ok()
@@ -731,10 +781,32 @@ impl Book {
         if page.folder == "biomes" {
             self.tell_residents(i, told);
         }
+        let made_from = self.made_from(page);
+        if let Some(craft) = made_from.and_then(|c| self.entry_of("crafts", c)) {
+            told.facts.push(("Made after".into(), vec![vec![craft]]));
+        }
+        self.tell_guises(page, told);
+        self.by_kind(self.grown_from(page), &mut told.groups);
         let mut near: Vec<usize> = self.named.get(&i).cloned().unwrap_or_default();
         // Models have the names of what they show, which says nothing more.
         near.retain(|n| self.pages[*n].folder != "models");
-        self.by_kind(near.iter().copied(), &mut told.groups);
+        // What there is of anything is not known at first.
+        let counted = self.found.iter().any(|c| c.count > 0);
+        if counted && ["natures", "guises"].contains(&page.folder) {
+            // A world has only some of the species there could be.
+            let (grown, other): (Vec<usize>, Vec<usize>) = near
+                .iter()
+                .partition(|n| self.pages[**n].folder == "things");
+            let count = |n: usize| self.found.get(n).map_or(0, |c| c.count);
+            let (mut here, not): (Vec<usize>, Vec<usize>) =
+                grown.into_iter().partition(|n| count(*n) > 0);
+            here.sort_by_key(|n| std::cmp::Reverse(count(*n)));
+            told.groups.extend(self.group(HERE, &here));
+            told.groups.extend(self.group(NOT_HERE, &not));
+            self.by_kind(other, &mut told.groups);
+        } else {
+            self.by_kind(near.iter().copied(), &mut told.groups);
+        }
         let tags = &self.entries[i].tags;
         let ask = self.pages.iter().enumerate();
         let ask = ask.filter(|(n, p)| {
@@ -754,6 +826,72 @@ impl Book {
                 }
                 None => told.groups.push(g),
             }
+        }
+    }
+
+    /// What a plan of plants or rocks can look like besides, and which plans that goes for.
+    fn tell_guises(&self, page: &Page, told: &mut Told) {
+        use content::Way::{Addition, Shape, State};
+        let c = &self.content;
+        let grown = || c.things.iter().map(|t| t.2);
+        match page.folder {
+            "natures" => {
+                let own = grown().filter(|t| t.nature == Some(Ref::new(page.index)));
+                let worn: BTreeSet<_> = own.flat_map(|t| &t.guises).map(|g| g.index).collect();
+                for kind in [Shape, State, Addition] {
+                    let of = worn.iter().map(|g| Ref::new(*g));
+                    let of = of.filter(|g| c.guises[*g].way == kind);
+                    let all: Vec<_> = of
+                        .filter_map(|g| self.entry_of("guises", c.guises.name(g)))
+                        .map(|e| vec![e])
+                        .collect();
+                    if !all.is_empty() {
+                        told.facts.push((way(kind).1.into(), all));
+                    }
+                }
+            }
+            "guises" => {
+                let own = grown().filter(|t| t.guises.last() == Some(&Ref::new(page.index)));
+                let on: BTreeSet<_> = own.filter_map(|t| t.nature).map(|n| n.index).collect();
+                let on = on.into_iter().map(|n| c.natures.name(Ref::new(n)));
+                let on = on.filter_map(|n| self.entry_of("natures", n));
+                told.facts
+                    .push(("Goes with".into(), on.map(|e| vec![e]).collect()));
+            }
+            _ => {}
+        }
+    }
+
+    /// The craft of an item that was put together.
+    fn made_from(&self, page: &Page) -> Option<&str> {
+        let things = (page.folder == "things").then_some(&self.content.things)?;
+        let item = things[Ref::new(page.index)].item.as_ref()?;
+        let craft = item.make.as_ref()?.craft?;
+        Some(self.content.crafts.name(craft))
+    }
+
+    /// Everything that comes of a plan: items, and the creatures of this world.
+    fn grown_from(&self, page: &Page) -> Vec<usize> {
+        let id = |id: String| self.ids.get(&id).copied();
+        match page.folder {
+            "plans" => {
+                let firsts = self.species.iter().map(|s| s.members[0]);
+                let own = firsts.filter(|m| self.world.grown[*m].plan == page.index);
+                own.filter_map(|m| id(format!("creature/{m}"))).collect()
+            }
+            "crafts" => {
+                let own = self.pages.iter().filter(|p| {
+                    self.made_from(p) == Some(self.content.crafts.name(Ref::new(page.index)))
+                });
+                own.filter_map(|p| {
+                    id(format!(
+                        "things/{}",
+                        self.content.things.name(Ref::new(p.index))
+                    ))
+                })
+                .collect()
+            }
+            _ => Vec::new(),
         }
     }
 
@@ -823,6 +961,9 @@ impl Book {
         };
         add("breeds", g.breed);
         add("plans", Some(g.plan));
+        let whole = life::Species::of(g, &self.content);
+        let upper = whole.and_then(|s| s.upper(&self.content));
+        add("plans", upper.map(|p| p.index));
         add("ways", Some(g.way));
         add("variants", g.variant);
         add("showdowns", g.showdown);
@@ -958,6 +1099,10 @@ impl Book {
         let Of::File(p) = self.entries[i].of else {
             return there;
         };
+        // For these, what they happen to name is no picture of them.
+        if plan_sort(self.pages[p].folder).is_some() || self.pages[p].folder == "arms" {
+            return there;
+        }
         let to = self.pages[p].to.clone();
         let from = self.named.get(&i).cloned().unwrap_or_default();
         for other in to.into_iter().chain(from).take(24) {
@@ -987,6 +1132,7 @@ impl Book {
         let source = all.swap_remove(variant).1;
         let clips = source.clips();
         let views = source.views();
+        let solid = matches!(source, Source::Model { .. });
         let clip = if clips.iter().any(|c| c == clip) {
             clip.to_owned()
         } else {
@@ -1002,7 +1148,7 @@ impl Book {
         Some(
             serde_json::json!({
                 "variants": names, "variant": variant, "clips": clips, "titles": titles,
-                "clip": clip, "views": views, "w": w, "h": h,
+                "clip": clip, "views": views, "w": w, "h": h, "solid": solid,
             })
             .to_string(),
         )
@@ -1014,10 +1160,11 @@ impl Book {
         Some(show.frame(seconds, patience, &mut self.looks))
     }
 
-    /// A small picture for a list.
+    /// A small picture for a list. `plans/blob:2` is that of its third look.
     pub fn thumb(&mut self, id: &str) -> Option<Image> {
+        let (id, look) = id.split_once(':').unwrap_or((id, "0"));
         let i = self.find(id)?;
-        let source = self.sources(i, 2).into_iter().next()?.1;
+        let source = self.sources(i, 2).into_iter().nth(look.parse().ok()?)?.1;
         Some(picture::thumb(source, &mut self.looks))
     }
 
@@ -1030,6 +1177,19 @@ impl Book {
 fn title(kind: &str) -> String {
     let known = KINDS.iter().chain(FOLDERS).find(|k| k.0 == kind);
     known.map_or_else(|| capital(&plain(kind)), |k| k.1.into())
+}
+
+/// What a guise is called, and several of them.
+const fn way(way: content::Way) -> (&'static str, &'static str) {
+    match way {
+        content::Way::Shape => ("Variation", "Variations"),
+        content::Way::State => ("State", "States"),
+        content::Way::Addition => ("Addition", "Additions"),
+    }
+}
+
+fn plan_sort(folder: &str) -> Option<&'static str> {
+    PLANS.iter().find(|p| p.0 == folder).map(|p| p.1)
 }
 
 impl Leads for Book {

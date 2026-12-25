@@ -1,4 +1,5 @@
 (
+    about: "A pair, always. The left one goes first.",
     fit: (only: ["boots", "shoes", "slippers", "clogs", "sandals"]),
     words: ["clothing"],
     front: 0.55,

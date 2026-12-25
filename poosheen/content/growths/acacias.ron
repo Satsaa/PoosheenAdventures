@@ -5,4 +5,5 @@
     thick: 0.03,
     near: [(Water, 2.5)],
     of: [("acacia", 4), ("rock", 0.8), ("dry-brush", 1.4), ("thistles", 1), ("thorn-bush", 0.4)],
+    kin: [("clawed", 0.7)],
 )

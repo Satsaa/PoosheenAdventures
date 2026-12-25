@@ -1,0 +1,16 @@
+// It was the post of a gate.
+(
+    slot: "heavy-weapon",
+    fit: (weight: 2.2, suits: [("charger", 1.5), ("open", 1.5), ("settled", 2)]),
+    words: ["club", "swings"],
+    names: ["Beam"],
+    sketch: (
+        dials: [("edge", (0.9, 1.2))],
+        bones: [(name: "weapon", role: "held", turn: (22, 14, 0))],
+        parts: [
+            (bone: "weapon", skin: "wood", shape: Limb(to: (0, 0, 0.72), from_r: 0.040, to_r: "0.092 * edge"), at: (0, 0.03, -0.18)),
+            (bone: "weapon", skin: "metal", times: 6, shape: Limb(to: ("0.072 * cos(i * 137)", "0.072 * sin(i * 137)", 0.012), from_r: 0.020, to_r: 0.005), at: ("0.070 * edge * cos(i * 137)", "0.03 + 0.070 * edge * sin(i * 137)", "0.20 + 0.055 * i")),
+            (bone: "weapon", skin: "metal", shape: Ring(r: "0.072 * edge", tube: 0.016), at: (0, 0.03, 0.22)),
+        ],
+    ),
+)

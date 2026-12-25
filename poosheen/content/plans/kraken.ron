@@ -1,5 +1,5 @@
-// A dome full of ideas, and arms for all of them.
 (
+    about: "A dome full of ideas, and arms for all of them.",
     nouns: ["Grasper", "Kraken", "Tangler", "Polyp"],
     fit: (weight: 0.6, suits: [("water", 3), ("shore", 2.5), ("wet", 1.5), ("cave", 1.4), ("dungeon", 1.3), ("critter", 0.6), ("boss", 3), ("dry", 0.1)]),
     words: ["coldblood", "soft", "tentacled"],

@@ -1,5 +1,5 @@
-// Put up to scare something away. It worked, and now it is bored.
 (
+    about: "Put up to scare something away. It worked, and now it is bored.",
     nouns: ["Effigy", "Strawman", "Crowbane", "Stake"],
     fit: (weight: 0.9, only: ["foe"], suits: [("open", 2.5), ("dry", 2), ("settled", 2), ("night", 2), ("ruin", 1.5), ("cave", 0.2), ("dungeon", 0.4)], never: ["water"]),
     words: ["handed", "stuffed", "upright", "small-mouth-ok"],

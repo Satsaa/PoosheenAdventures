@@ -181,6 +181,44 @@ fn nothing_stands_in_a_wall_the_water_or_a_house() {
     });
 }
 
+/// Climbers keep to walls and water plants to water, and neither is on a stair, a bridge or a dock.
+#[test]
+fn what_grows_on_walls_and_water_stays_there() {
+    let met = std::sync::Mutex::new((0, 0));
+    all(|_, made, wrong| {
+        for a in made.world.areas.iter().take(made.plan.fields.len()) {
+            let known = |t: &&core_::Placed| usize::from(t.thing) < CONTENT.things.len();
+            let kind = |t: &core_::Placed| &CONTENT.things[Ref::new(t.thing)];
+            let covers = |t: &core_::Placed, p: Point| {
+                (t.at.x..t.at.x + i32::from(t.span.0)).contains(&p.x)
+                    && (t.at.y..t.at.y + i32::from(t.span.1)).contains(&p.y)
+            };
+            let ways: Vec<_> = (a.things.iter().filter(known))
+                .filter(|t| matches!(kind(t).stands, Stands::Across | Stands::Up))
+                .collect();
+            for t in a.things.iter().filter(known) {
+                let k = kind(t);
+                let at_home = match (k.nature.is_some(), k.stands) {
+                    (true, Stands::Wall) => {
+                        met.lock().expect("nobody fell").0 += 1;
+                        matches!(whole(a, t.at), Some((Form::Wall { .. }, _)))
+                    }
+                    (true, Stands::Liquid) => {
+                        met.lock().expect("nobody fell").1 += 1;
+                        matches!(whole(a, t.at), Some((Form::Liquid { .. }, _)))
+                    }
+                    _ => continue,
+                };
+                if !at_home || ways.iter().any(|w| covers(w, t.at)) {
+                    wrong.push(format!("{} at {:?}", k.name, t.at));
+                }
+            }
+        }
+    });
+    let (walls, water) = *met.lock().expect("nobody fell");
+    assert!(walls > 0 && water > 0, "{walls} on walls, {water} on water");
+}
+
 #[test]
 fn nothing_is_put_behind_a_building() {
     all(|_, made, wrong| {
@@ -909,4 +947,44 @@ fn nothing_worth_taking_lies_on_bare_ground() {
     });
     let seen = seen.into_inner().unwrap();
     assert!(seen.0 > 200 && seen.1.len() > 6, "{seen:?}");
+}
+
+/// Whoever is made for it is met there, and not only told of: bulls and horsemen somewhere in a few worlds, and dragons
+/// mostly where somebody great waits.
+#[test]
+fn great_beasts_are_met_on_the_way() {
+    use content::Role;
+    let horseman = CONTENT.plans.find("centaur").expect("there is one");
+    // Each sort: how many of common foes and how many of those with a room or an arena.
+    let met = std::sync::Mutex::new([[0usize; 2]; 4]);
+    all(|_, made, _| {
+        let mut had = BTreeSet::new();
+        for g in &made.world.grown {
+            let great = g.rank == Role::Miniboss as u8 || g.rank == Role::Boss as u8;
+            if !(great || g.rank == Role::Enemy as u8) || !had.insert((g.seed, great)) {
+                continue;
+            }
+            let plan = Ref::new(g.plan);
+            let is = |word: &str| CONTENT.plans[plan].words.iter().any(|w| w.text == word);
+            let sorts = [true, is("dragon"), is("bullish"), plan == horseman];
+            let mut met = met.lock().unwrap();
+            for (n, _) in met.iter_mut().zip(sorts).filter(|s| s.1) {
+                n[usize::from(great)] += 1;
+            }
+        }
+    });
+    let met = met.into_inner().unwrap();
+    println!(
+        "[common, great] of all {:?}, dragons {:?}, bulls {:?}, horsemen {:?}",
+        met[0], met[1], met[2], met[3]
+    );
+    let [every, dragons, bulls, horsemen] = met;
+    assert!(bulls[0] + bulls[1] > 0, "no bull in {every:?}");
+    assert!(horsemen[0] + horsemen[1] > 0, "no horseman in {every:?}");
+    assert!(dragons[1] > 1, "{dragons:?} dragons in {every:?}");
+    let share = |i: usize| dragons[i] as f32 / every[i].max(1) as f32;
+    assert!(
+        share(1) > share(0) * 3.0,
+        "{dragons:?} dragons in {every:?}"
+    );
 }

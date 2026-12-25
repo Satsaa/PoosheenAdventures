@@ -21,6 +21,8 @@ use web_time::Instant;
 /// Pixels to a tile of single things, and of whole scenes, which are many pictures.
 const NEAR: i32 = 32;
 const WIDE: i32 = 16;
+/// Looks of a plan that are shown.
+const ROW: usize = 8;
 /// Tiles of a corner of the world.
 const CORNER: (i32, i32) = (12, 9);
 
@@ -70,6 +72,31 @@ impl Image {
     }
 }
 
+/// The light that small things in the air are seen in.
+pub(super) const LIGHT: Light = Light {
+    sun: [1.0; 3],
+    sun_power: 0.8,
+    toward: [0.0, 0.0, 1.0],
+    sky: [1.0; 3],
+    sky_power: 0.7,
+    rim: [0.0; 3],
+    rim_power: 0.0,
+    shift: 0.0,
+    lamps: 1.0,
+    dusk: 2.0,
+    haze: 0.0,
+    soak: 1.0,
+    own: 0.0,
+    deep: 0.0,
+    open: true,
+    wet: 0.0,
+    white: 0.0,
+    rain: 0.0,
+    shade: ([0.0; 3], 0.0),
+    veil: Veil::NONE,
+    kindles: 0.0,
+};
+
 /// Something to look at.
 pub enum Source {
     Model {
@@ -93,6 +120,14 @@ impl Source {
         Self::Model {
             model: Arc::new(model),
             light: None,
+            tags: Vec::new(),
+        }
+    }
+
+    fn grown(c: life::Creature) -> Self {
+        Self::Model {
+            model: Arc::new(c.model),
+            light: c.light,
             tags: Vec::new(),
         }
     }
@@ -170,11 +205,39 @@ impl Studio {
                     .collect()
             }
             "plans" => {
-                let around = life::Circumstances::default();
-                let one = |i| life::grow(Ref::new(index), &around, i, c).model;
-                (1..5)
-                    .map(|i| (String::new(), Source::model(one(i))))
-                    .collect()
+                let all = self.of_plan(Ref::new(index)).into_iter();
+                let one = |c: life::Creature| (c.name.clone(), Source::grown(c));
+                all.map(one).collect()
+            }
+            "crafts" => {
+                let things = c.things.iter().map(|t| t.2);
+                let own = things.filter(|t| {
+                    let make = t.item.as_ref().and_then(|i| i.make.as_ref());
+                    make.and_then(|m| m.craft) == Some(Ref::new(index))
+                });
+                own.filter_map(|t| self.first_of(t)).take(ROW).collect()
+            }
+            "natures" => {
+                let own = |t: &&Thing| t.nature == Some(Ref::new(index));
+                let (worn, plain): (Vec<_>, Vec<_>) = (c.things.iter().map(|t| t.2))
+                    .filter(own)
+                    .partition(|t| !t.guises.is_empty());
+                let all = plain.into_iter().take(ROW - 2).chain(worn);
+                all.filter_map(|t| self.first_of(t)).take(ROW * 3).collect()
+            }
+            "guises" => {
+                let guise = Ref::new(index);
+                let things = c.things.iter().map(|t| t.2);
+                let own = things.filter(|t| t.guises.last() == Some(&guise));
+                own.filter_map(|t| self.first_of(t)).take(ROW * 2).collect()
+            }
+            "arms" => {
+                let arm = &c.arms[Ref::new(index)];
+                let own = c.things.iter().filter(|(_, name, t)| {
+                    let sort = t.item.as_ref().and_then(|_| c.arm_of(name, t));
+                    sort.is_some_and(|a| std::ptr::eq(a, arm))
+                });
+                own.filter_map(|t| self.first_of(t.2)).take(ROW).collect()
             }
             "materials" => one(self.patch(index)),
             "shells" => (0..5).map(|i| (String::new(), house(index, i))).collect(),
@@ -189,6 +252,52 @@ impl Studio {
             }
             _ => Vec::new(),
         }
+    }
+
+    /// Creatures as unlike each other as their plan has them: of all ranks, from all sorts of countries.
+    fn of_plan(&self, plan: Ref<content::creature::Plan>) -> Vec<life::Creature> {
+        const RANKS: [Role; 5] = [
+            Role::Enemy,
+            Role::Critter,
+            Role::Miniboss,
+            Role::Enemy,
+            Role::Boss,
+        ];
+        const FROM: [&[&str]; 7] = [
+            &["forest", "trees"],
+            &["bog", "wet"],
+            &["dry", "sand"],
+            &["cave", "dungeon", "dark"],
+            &["cold", "high"],
+            &["shore", "water"],
+            &["open", "settled"],
+        ];
+        let c = &self.content;
+        let fits = |ranks: &[Role]| -> Vec<life::Creature> {
+            let all = (0..ranks.len() * FROM.len()).map(|i| life::Circumstances {
+                tags: FROM[i % FROM.len()].iter().map(|t| (*t).into()).collect(),
+                rank: ranks[i % ranks.len()],
+                ..life::Circumstances::default()
+            });
+            all.enumerate()
+                .filter(|(_, a)| a.words().weigh(&c.plans[plan].fit) > 0.0)
+                .take(ROW)
+                .map(|(i, a)| life::grow(plan, &a, i as u64 + 1, c))
+                .collect()
+        };
+        let all = fits(&RANKS);
+        if all.is_empty() {
+            fits(&[Role::Folk])
+        } else {
+            all
+        }
+    }
+
+    /// The first look of a thing, by the thing's name. Of a family it is one that is grown.
+    fn first_of(&self, t: &Thing) -> Option<(String, Source)> {
+        let all = self.of_thing(t);
+        let n = usize::from(t.nature.is_some() && all.len() > 1);
+        Some((t.name.clone(), all.into_iter().nth(n)?.1))
     }
 
     fn of_thing(&self, t: &Thing) -> Vec<(String, Source)> {
@@ -637,6 +746,14 @@ impl Show {
         }
     }
 
+    pub const fn source(&self) -> &Source {
+        &self.source
+    }
+
+    pub fn clip(&self) -> &str {
+        &self.clip
+    }
+
     pub const fn size(&self) -> (i32, i32) {
         self.size
     }
@@ -740,29 +857,6 @@ impl Show {
     /// Everything small in the air.
     fn sprinkle(&self, seconds: f64, studio: &Studio, out: &mut Image) {
         let content = &studio.content;
-        let light = Light {
-            sun: [1.0; 3],
-            sun_power: 0.8,
-            toward: [0.0, 0.0, 1.0],
-            sky: [1.0; 3],
-            sky_power: 0.7,
-            rim: [0.0; 3],
-            rim_power: 0.0,
-            shift: 0.0,
-            lamps: 1.0,
-            dusk: 2.0,
-            haze: 0.0,
-            soak: 1.0,
-            own: 0.0,
-            deep: 0.0,
-            open: true,
-            wet: 0.0,
-            white: 0.0,
-            rain: 0.0,
-            shade: ([0.0; 3], 0.0),
-            veil: Veil::NONE,
-            kindles: 0.0,
-        };
         let mut air = Air::default();
         let to = Point::new(self.corner.x + self.size.0, self.corner.y + self.size.1);
         let mut run =
@@ -770,7 +864,7 @@ impl Show {
                 let now = Moment {
                     seconds,
                     hour,
-                    light: &light,
+                    light: &LIGHT,
                     brought,
                     spells: &[],
                     fires,

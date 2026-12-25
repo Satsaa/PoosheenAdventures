@@ -13,7 +13,7 @@ pub use wall::up_wall;
 
 use crate::key::{Key, Mask, Phase, WHOLE};
 use crate::noise::{hash, noise, unit};
-use crate::paint::{Ink, main_ramp, reach, thing};
+use crate::paint::{Ink, grows, main_ramp, reach, stands, thing};
 use crate::shell::Plan;
 use art::{Bitmap, Texel, sheet::Cover};
 use content::{Layer, Look, Material, Shell, Span};
@@ -174,7 +174,7 @@ impl Stock {
                 variant,
                 lone,
                 flow,
-            } => self.strewn(*material, *layer, *variant, *lone, *flow, time),
+            } => self.strewn(*material, *layer, *variant, *lone, *flow, time, false),
             Key::Scrap {
                 material,
                 size,
@@ -233,8 +233,10 @@ impl Stock {
         match key {
             Key::Wall(w) => w.face.southward(),
             Key::Span(s) => !crate::span::climbs(&self.spans[s.span as usize]),
-            // What lies on water has no image in it.
-            Key::Strew { .. } => !self.afloat(key),
+            // What lies on water has no image in it, nor has what lies flat beside it.
+            Key::Strew {
+                material, layer, ..
+            } => !self.afloat(key) && stands(&self.strewn[*material as usize][*layer as usize]),
             Key::Shell { .. } => true,
             _ => false,
         }
@@ -245,11 +247,24 @@ impl Stock {
     pub fn bake_mirrored(&self, key: &Key) -> Option<Piece> {
         let mut frames = match key {
             _ if !self.mirrors(key) => return None,
-            Key::Wall(w) => vec![self.wall_mirrored(w, &self.picture(key, 0.0))],
+            Key::Wall(w) => vec![self.wall_mirrored(w)],
             Key::Span(s) => vec![crate::span::bake_mirrored(self, s)],
-            Key::Strew { .. } => {
-                let Piece { frames, .. } = self.bake(key);
-                frames.iter().map(Bitmap::mirrored).collect()
+            Key::Strew {
+                material,
+                layer,
+                variant,
+                lone,
+                flow,
+            } => {
+                let n = self.frames(key);
+                let seen = |f: u8| {
+                    let time = f32::from(f) / f32::from(n);
+                    self.strewn(*material, *layer, *variant, *lone, *flow, time, true)
+                };
+                (0..n).map(seen).collect()
+            }
+            Key::Shell { plan, row, part } => {
+                vec![crate::shell::bake_mirrored(self, *plan, *row, *part)?]
             }
             _ => return None,
         };
@@ -286,6 +301,7 @@ impl Stock {
         lone: bool,
         flow: Option<Dir8>,
         time: f32,
+        under: bool,
     ) -> Bitmap {
         let p = self.px as f32;
         let l = &self.strewn[material as usize][layer as usize];
@@ -313,25 +329,48 @@ impl Stock {
         }
         let m = self.px;
         let size = 2 * m;
-        let mut b = Bitmap::new(size as u16, size as u16, Point::new(m, m));
-        for y in 0..size {
+        let high = if under { 3 * m } else { size };
+        let mut b = Bitmap::new(size as u16, high as u16, Point::new(m, m));
+        let own = self.material(material);
+        let part = |k: usize, at: [f32; 2]| thing(l, own, at, hash(k as i32, 3, id), p, time, flow);
+        // Rows from its spot down to where each meets the ground: a stone lies about its spot, all else grows from it.
+        // One that does not rise at all has no such row.
+        let low = |k: usize| {
+            if grows(l) {
+                return Some(0.0);
+            }
+            let wide = side.ceil() as i32;
+            let rises = |y: i32| {
+                let mut row = (-wide..=wide).filter_map(|x| part(k, [x as f32, y as f32]));
+                row.any(|ink| ink.rise > 0.0)
+            };
+            let mut rows = (-m..=m).rev();
+            rows.find(|y| rises(*y)).map(|y| y as f32)
+        };
+        let lows: Vec<Option<f32>> = if under {
+            (0..feet.len()).map(low).collect()
+        } else {
+            Vec::new()
+        };
+        for y in 0..high {
             for x in 0..size {
                 let at = [(x - m) as f32, (y - m) as f32];
                 let ink = feet.iter().enumerate().find_map(|(k, f)| {
-                    let id = hash(k as i32, 3, id);
-                    thing(
-                        l,
-                        self.material(material),
-                        [at[0] - f[0], at[1] - f[1]],
-                        id,
-                        p,
-                        time,
-                        flow,
-                    )
+                    let (right, down) = (at[0] - f[0], at[1] - f[1]);
+                    if !under {
+                        return Some((part(k, [right, down])?, 0.0));
+                    }
+                    // In water each is itself, upside down about the row where it meets the ground.
+                    let low = lows[k]?;
+                    let up = down - low;
+                    if up <= 0.0 {
+                        return None;
+                    }
+                    let ink = part(k, [right, low - up])?;
+                    Some((Ink { rise: 0.0, ..ink }, up))
                 });
-                if let Some(ink) = ink {
-                    b.texels[(y * size + x) as usize] =
-                        texel(&ink, &FLAT, 0.0, self.material(material));
+                if let Some((ink, up)) = ink {
+                    b.texels[(y * size + x) as usize] = texel(&ink, &FLAT, up, own);
                 }
             }
         }

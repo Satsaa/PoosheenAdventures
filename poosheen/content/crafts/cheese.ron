@@ -1,4 +1,5 @@
 (
+    about: "A wheel or a wedge of it. The holes come free.",
     fit: (only: ["cheese", "curd"]),
     words: ["food"],
     front: 0.45,

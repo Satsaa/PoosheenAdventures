@@ -1,4 +1,5 @@
 (
+    about: "A small figure that somebody once knelt before.",
     fit: (only: ["idol", "figurine", "statuette", "relic", "totem", "fetish"]),
     front: 0.6,
     hold: (at: (0, 0, 0.2), size: 0.75),

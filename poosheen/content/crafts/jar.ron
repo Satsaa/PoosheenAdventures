@@ -1,4 +1,5 @@
 (
+    about: "A pot with a lid, and good reasons for the lid.",
     fit: (only: ["jar", "pot", "urn", "jam", "spice", "salve", "ointment", "pickles", "preserve"]),
     hold: (at: (0, 0, 0.12), turn: (-8, -14, 0), size: 0.8),
     glint: (-0.1, 0.2, 0.3),

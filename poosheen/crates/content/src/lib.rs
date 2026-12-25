@@ -24,6 +24,7 @@ pub mod magic;
 pub mod model;
 pub mod mood;
 pub mod naming;
+mod nature;
 mod outdoors;
 pub mod pages;
 mod scene;
@@ -47,6 +48,7 @@ pub use magic::{Aura, Magic};
 pub use model::Model;
 pub use mood::{Mood, Particle};
 pub use naming::Wordbook;
+pub use nature::{Guise, Nature, Realm, Way};
 pub use outdoors::*;
 pub use scene::*;
 pub use veil::hidden;
@@ -513,6 +515,8 @@ kinds! {
     crossings: Crossing,
     fronts: Front,
     growths: Growth,
+    natures: Nature,
+    guises: Guise,
     scenes: Scene,
     roads: settle::Road,
     plots: settle::Plot,

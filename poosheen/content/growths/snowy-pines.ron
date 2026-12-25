@@ -6,4 +6,5 @@
     thick: 0.2,
     stands: (0.24, 10),
     of: [("snow-pine", 4), ("snow-bush", 1.5)],
+    kin: [("tiered", 3)],
 )

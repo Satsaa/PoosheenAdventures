@@ -144,10 +144,12 @@ it is behind an edge counts, not only whether, and least where the rock hardly l
 crisp shadows.
 
 Water shows what stands at it and over it, not what the picture happens to hold (`view::mirror`). Each thing, wall,
-house and bridge there is laid into the water once more, as far below it as it is above. What reaches far back from
-its foot, and every bridge, is baked a second time as the water sees it, from below (`Baker::mirrored`); all else is
-its own picture upside down. That follows from the picture's own heights, and `underside` in a model says otherwise.
-Foam lies where those heights cross the water. Only sway, waves and rings of rain are left to `water.wgsl`.
+house and bridge there is laid into the water once more, as far below it as it is above. What reaches far back from its
+foot, and every bridge, is baked a second time as the water sees it, from below (`Baker::mirrored`), and so are cliffs
+that run aslant and every house (`Plan::mirrored`, of wall pieces baked from below); what is strewn about is turned over
+one by one. All else is its own picture upside down. No pixel is ever moved by its own height, for that shears. Which
+of them it is follows from the picture's own heights, and `underside` in a model says otherwise. Foam lies where those
+heights cross the water. Only sway, waves and rings of rain are left to `water.wgsl`.
 
 A liquid is `Flat`, and all there is to see on it (strokes of light, patches, boulders, leaves, bubbles) is strewn piece by
 piece by the place in the world, so none of it comes back after a few tiles. What floats gathers along banks, in corners and
@@ -520,7 +522,28 @@ scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is 
 - **What places are called** is a file in `wordbooks`: `forms` by sort of place, with `words` to go into them, for whatever
   country, magic, sort of place or character of a town its `of` names. All that hold are mixed. `content::Namer` gives
   no name twice in a world and none that says a thing twice ("Tidal Tide temple"). A scene brings forms of its own (`names`).
-- **What grows** by itself is a file in `growths`.
+- **What grows** by itself is a file in `growths`: things it names (`of`), and `kin`, tags of which it takes one species each.
+- **Plants and rocks are grown from plans**, as creatures are. A file in `natures` is one plan, and there is one only where
+  the build differs: a crowned tree, tiers, a palm, a tuft, a boulder, layers. It gives `many` plain species, each a thing
+  and a model like those with files of their own, made when the files are read.
+  - Species differ by `dials` (measures, spread evenly over all of them) and `choices` (lists of which each has one: words
+    for `$word` in `called`, `thing` and `model`). Their number in a formula is that of the dial.
+  - Single plants of a species differ as every family of models does: `kinds`, `dials`, `lets`, `roll` and `lot` in the
+    model. The first may be young and the last dead.
+  - What many plans can be is a file in `guises`, written once: a **shape** turns dials that go from 0 to 1 in every plan
+    that has them (`bend`, `lean`, `droop`, `split`, `bare`, `great`); a **state** changes what the plan is made of (`wear`:
+    burnt, withered, snowed on, a sprout); an **addition** puts a `piece` in one of the plan's `places` (a door, a face,
+    ore, a fossil). Every plan it fits gets one species more, and some of those have a shape as well. So a new plan with
+    the dials and places others have is at once also burnt, bent and lived in.
+  - The places there are: `front` and `foot` of a trunk or stone, `bough`, `heart` of a flower. A piece measures by `r`,
+    half the width of its place, and is made of its own skins or of `main`, the first of what it is put on.
+  - `apart: true` keeps the species of a guise for growths that ask for one of its own tags, with `among` for a tag they
+    must have besides: burnt ones, but only trees. Others turn up wherever their plan does.
+  - A model asked for by name can be one of a plan: `(grown: "tree", number: 7, dials: [("droop", 0.9)], ...)` in `models`.
+  - A country has one species for each tag a growth asks for, the same all over it (`Growth::sorts`). The next country and
+    the next world have another. So a new plan with a tag that is asked for turns up at once, and a new tag needs one line
+    in a growth.
+  - `stands: Wall` climbs or hangs at the foot of a wall that looks south, `stands: Liquid` grows in water near its bank.
 
 `cargo run -p pa_world --example tell -- seeds=1,2 w=300 h=220 facts=1 ways=1 look=0,60,70,20` tells what a world is
 like, and `!` lines what is wrong with it.

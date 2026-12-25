@@ -1,4 +1,5 @@
 (
+    about: "A bent stick and a string that would rather have it straight.",
     fit: (only: ["bow", "longbow", "shortbow"]),
     words: ["arms"],
     front: 0.7,

@@ -107,3 +107,77 @@ fn turf_hangs_unevenly() {
         assert!(*most <= 15, "{ground}: reaches {most} pixels");
     }
 }
+
+/// No picture is made by shearing another. What water shows of a wall that looks at the viewer is its picture upside
+/// down; one that runs aslant is drawn anew, and its courses lie as level there as on the wall.
+#[test]
+fn water_shows_no_wall_sheared() {
+    let c = Content::embedded().unwrap();
+    for (wall, coursed) in [
+        ("rock", false),
+        // Beds of earth and pillars are alike at one height wherever they stand, so they would say nothing.
+        ("mossy_rock", false),
+        ("castle", true),
+        ("calm_tiles", true),
+    ] {
+        let mut set = Tileset::new(&c, 32);
+        let a = hill(&c, wall, "meadow");
+        let walls = laid(&mut set, &a);
+        for face in [Dir8::S, Dir8::SE, Dir8::SW] {
+            // Pixels that stand out from the commonest tone on the wall, and those of them that are alike when each is
+            // only moved as far under the foot as it is above. Then pairs of neighbours that are alike in the water, in
+            // a row and along the foot.
+            let (mut n, mut moved, mut level, mut aslant) = (0, 0, 0, 0);
+            for (k, b) in &walls {
+                let Key::Wall(w) = k else { continue };
+                if w.face != face {
+                    continue;
+                }
+                let below = set.mirrored(k).unwrap();
+                let below = &below.frames[0];
+                let at = |b: &Bitmap, x: i32, y: i32| {
+                    b.get(x + b.pivot.x, y + b.pivot.y)
+                        .filter(|t| t.cover != art::sheet::Cover::None)
+                        .copied()
+                };
+                let mut tones = [0; 256];
+                for t in &b.texels {
+                    if t.cover != art::sheet::Cover::None {
+                        tones[usize::from(t.tone)] += 1;
+                    }
+                }
+                let common = (0..256).max_by_key(|i| tones[*i]).unwrap();
+                for y in -below.pivot.y..i32::from(below.h) - below.pivot.y {
+                    for x in 0..32 {
+                        let Some(t) = at(below, x, y) else { continue };
+                        let up = i32::from(t.height);
+                        // The shade at the foot and the lip go by the height alone.
+                        if !(16..48).contains(&up) {
+                            continue;
+                        }
+                        let from = at(b, x, y + 1 - 2 * up).expect("a wall above what water shows");
+                        if usize::from(from.tone) != common {
+                            n += 1;
+                            moved += i32::from((from.tone, from.ramp) == (t.tone, t.ramp));
+                        }
+                        let toward = y - face.delta().0;
+                        if let (Some(r), Some(s)) = (at(below, x + 1, y), at(below, x + 1, toward))
+                        {
+                            level += i32::from(r.tone == t.tone);
+                            aslant += i32::from(s.tone == t.tone);
+                        }
+                    }
+                }
+            }
+            assert!(n > 500, "{wall} {face:?}: {n}");
+            if face == Dir8::S {
+                assert_eq!(moved, n, "{wall} is not upside down");
+                continue;
+            }
+            assert!(moved * 10 < n * 7, "{wall} {face:?}: {moved} of {n}");
+            if coursed {
+                assert!(level > aslant, "{wall} {face:?}: {level} {aslant}");
+            }
+        }
+    }
+}

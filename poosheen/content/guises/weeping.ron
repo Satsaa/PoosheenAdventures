@@ -1,0 +1,8 @@
+(
+    name: "Weeping",
+    about: "Its boughs go up a little way, think better of it and hang down to the ground. One can stand inside and not be seen.",
+    way: Shape,
+    tags: ["drooping", "waterside"],
+    called: "Weeping $it",
+    dials: [("droop", (0.68, 1)), ("flat", (0.55, 0.75)), ("tall", (1, 1.45))],
+)

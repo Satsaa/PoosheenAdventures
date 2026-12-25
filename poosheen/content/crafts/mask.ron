@@ -1,4 +1,5 @@
 (
+    about: "A face for whoever is tired of their own.",
     fit: (only: ["mask", "visage"]),
     front: 0.65,
     lies: (-16, 0, 0),

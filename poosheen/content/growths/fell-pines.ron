@@ -6,4 +6,5 @@
     stands: (0.2, 8),
     near: [(Way, 0.5), (Edge, 1.6)],
     of: [("fell-pine", 5), ("rock", 1), ("dead-tree", 0.4)],
+    kin: [("tiered", 3), ("clawed", 0.5)],
 )

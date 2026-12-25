@@ -1,5 +1,5 @@
-// It has no feet to hear it by. A hood of mist, a face, and sleeves.
 (
+    about: "It has no feet to hear it by. A hood of mist, a face, and sleeves.",
     nouns: ["Wisp", "Haunt", "Shade", "Wraith", "Sigh"],
     fit: (weight: 0.7, suits: [("night", 5), ("ruin", 4), ("dungeon", 2.5), ("bog", 1.6), ("cold", 1.3), ("settled", 0.2), ("critter", 0.5), ("dark", 2)]),
     words: ["ghostly", "soft", "airborne"],

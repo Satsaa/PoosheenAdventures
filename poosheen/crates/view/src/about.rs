@@ -306,6 +306,7 @@ pub fn of_creature(c: &life::Creature, content: &Content) -> Card {
 
 /// What sort of thing it is, by the parts it has. Nothing for what simply stands about.
 pub fn sort_of(t: &content::Thing) -> &'static str {
+    let has = |tag: &str| t.tags.iter().any(|t| t.0 == tag);
     if t.item.is_some() {
         "Item"
     } else if t.gate.is_some() {
@@ -314,8 +315,10 @@ pub fn sort_of(t: &content::Thing) -> &'static str {
         "Puzzle part"
     } else if matches!(t.stands, Stands::Across | Stands::Up) {
         "Way across"
-    } else if t.habitat.is_some() {
+    } else if has("plant") && (t.habitat.is_some() || t.nature.is_some()) {
         "Plant"
+    } else if has("rock") || t.nature.is_some() {
+        "Rock"
     } else if t.actor.is_some() {
         "Somebody"
     } else {

@@ -1,0 +1,74 @@
+// Caps one over the other on a stalk that bends a little at each of them. The lowest is the widest, or the highest is.
+(
+    name: "Tower of caps",
+    about: "A mushroom that did not stop. Each cap grew a stalk and each stalk a cap. Some of them shine, and the small ones beside them learn it.",
+    sort: Plant,
+    many: 7,
+    dials: [("tall", (0.75, 1.5)), ("caps", (2, 5.9)), ("wide", (0.24, 0.38)), ("top", (0.4, 1.15)), ("flat", (0.35, 0.8)), ("sway", (0.02, 0.09)), ("bend", (0, 0.25)), ("lean", (0, 0.2)), ("great", (0, 0))],
+    choices: [
+        [
+            {"how": "Pale", "cap": "mushroom", "dot": "bone", "shines": 0, "light": None, "more": "damp"},
+            {"how": "Blue", "cap": "indigo-glow", "dot": "light", "shines": 0.55, "light": Some((color: 0x7f8cff, reach: 2.4, height: 0.7, power: 0.6)), "more": "glow"},
+            {"how": "Red", "cap": "wilt-red", "dot": "bone", "shines": 0, "light": None, "more": "damp"},
+            {"how": "Sickly", "cap": "swamp", "dot": "toxic", "shines": 0, "light": None, "more": "damp"},
+            {"how": "Violet", "cap": "plum", "dot": "petal-violet", "shines": 0, "light": None, "more": "damp"},
+        ],
+        [
+            {"kind": "steeple cap", "stalk": "bone"},
+            {"kind": "stair fungus", "stalk": "mushroom"},
+            {"kind": "pagoda", "stalk": "ash-white"},
+        ],
+    ],
+    called: "$how $kind",
+    thing: (
+        name: $called,
+        about: "The top one has a view. It has not said of what.",
+        tags: ["plant", "low", "mushroom", "fungus", "capped", "$more"],
+        models: [("~", 1)],
+        strays: 0.35,
+        solid: true,
+        light: $light,
+        habitat: Some((never: ["cold", "sand", "dry", "aloft"])),
+    ),
+    model: (
+        front: 0.5,
+        kinds: 4,
+        flip: "who % 2",
+        dials: [("own", (0.68, 1.1)), ("aside", (-1, 1))],
+        lets: [
+            ("n", "floor(caps)"),
+            ("h", "1.1 * tall * own * (1 + 0.55 * great)"),
+            ("w", "wide * (0.6 + 0.4 * own) * (1 + 0.8 * great)"),
+            ("step", "h / n"),
+        ],
+        skins: [
+            (ramp: "$stalk"),
+            (ramp: "$cap", glow: $shines, shine: 0.25, polish: 0.4),
+            (ramp: "$dot", glow: $shines),
+        ],
+        bones: [
+            (name: "c0", at: (0, 0, 0.04)),
+            (name: "c{i}", times: "n", at: ("(sway + 0.13 * bend) * sin(i * 110) + (sway * aside + 0.5 * lean) * i / n", 0, "step * i")),
+        ],
+        places: [
+            (name: "heart", bone: "c1", at: (0, "w * 0.72", "w * flat * 0.5"), size: "0.04 + w * 0.26"),
+        ],
+        parts: [
+            (skin: 0, bone: "c{i-1}", times: "n", shape: Limb(to: (0, 0, 0.1), from_r: "0.075 - 0.03 * i / n + 0.02 * w + 0.07 * great", to_r: "0.06 - 0.03 * i / n + 0.02 * w + 0.07 * great"), toward: Some("c{i}")),
+            (skin: 0, shape: Egg((0.12, 0.1, 0.06)), at: (0, 0, 0.04), join: Soft(0.04)),
+            // A cap: a dome with its lower half taken away, and the gills under it.
+            (bone: "c{i}", times: "n", skin: 1, shape: Cone(base: "w * (1 + (top - 1) * (i - 1) / (n - 0.9))", tip: "w * 0.35 * (1 + (top - 1) * (i - 1) / (n - 0.9))", height: "w * flat"), at: (0, 0, "-0.03")),
+            (bone: "c{i}", times: "n", skin: 1, shape: Egg(("w * 0.62 * (1 + (top - 1) * (i - 1) / (n - 0.9))", "w * 0.62 * (1 + (top - 1) * (i - 1) / (n - 0.9))", "w * flat * 0.62")), at: (0, 0, "w * flat * 0.62"), join: Soft(0.03)),
+            // The small ones beside it.
+            (when: "lot(2, 1) > 0.3", skin: 0, shape: Limb(to: (0.01, 0, 0.13), from_r: 0.035, to_r: 0.03), at: ("w + 0.02", 0.1, 0.02)),
+            (when: "lot(2, 1) > 0.3", skin: 1, shape: Egg((0.09, 0.09, 0.055)), at: ("w + 0.03", 0.1, 0.17)),
+            (when: "lot(2, 2) > 0.5", skin: 0, shape: Limb(to: (-0.01, 0, 0.08), from_r: 0.03, to_r: 0.025), at: ("-w * 0.8", 0.16, 0.02)),
+            (when: "lot(2, 2) > 0.5", skin: 1, shape: Egg((0.065, 0.065, 0.045)), at: ("-w * 0.8 - 0.01", 0.16, 0.11)),
+        ],
+        marks: [
+            (bone: "c{i}", times: "n", skin: 2, shape: Ball("0.028 + 0.02 * roll(0, 1, 5)"), at: ("w * roll(-0.6, -0.2, 6) * (1 + (top - 1) * (i - 1) / (n - 0.9))", "w * 0.7 * (1 + (top - 1) * (i - 1) / (n - 0.9))", "w * flat * 0.45")),
+            (bone: "c{i}", times: "n", skin: 2, shape: Ball("0.028 + 0.02 * roll(0, 1, 7)"), at: ("w * roll(0.1, 0.6, 8) * (1 + (top - 1) * (i - 1) / (n - 0.9))", "w * 0.7 * (1 + (top - 1) * (i - 1) / (n - 0.9))", "w * flat * 0.35")),
+        ],
+        views: 1,
+    ),
+)

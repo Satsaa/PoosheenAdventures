@@ -1,4 +1,5 @@
 (
+    about: "Fins, a tail and mostly mouth. It never leaves the water, and hardly needs to.",
     nouns: ["Gulper", "Fin", "Pike", "Snapper"],
     fit: (weight: 1, only: ["water"], suits: [("water", 4), ("critter", 1.5)]),
     words: ["finned", "coldblood", "jawed", "small-legs"],

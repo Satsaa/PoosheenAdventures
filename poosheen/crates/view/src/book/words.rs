@@ -21,6 +21,8 @@ enum How {
     Percent,
     /// Hours of the day.
     Clock,
+    /// Only those of a list that count for more than this.
+    Above(f32),
     /// Fields that lean to one side or the other of a middle: the field, less and more.
     Leans(f32, &'static [(&'static str, &'static str, &'static str)]),
 }
@@ -141,6 +143,47 @@ const FIELDS: &[(&str, &str, How)] = &[
     ("things.lit", "", How::Hidden),
     ("things.flips", "", How::Hidden),
     ("growths.gaps", "", How::Hidden),
+    ("growths.kin", "And one of its own of these", How::Plain),
+    ("things.nature", "Grown from", How::Plain),
+    ("things.guises", "Also", How::Plain),
+    ("growths.among", "Of those only", How::Plain),
+    ("guises.way", "", How::Hidden),
+    ("guises.sort", "", How::Hidden),
+    ("guises.never", "", How::Hidden),
+    ("guises.apart", "", How::Hidden),
+    ("guises.called", "", How::Hidden),
+    ("guises.dials", "", How::Hidden),
+    ("guises.choices", "", How::Hidden),
+    ("guises.thing", "", How::Hidden),
+    ("guises.place", "", How::Hidden),
+    ("guises.piece", "", How::Hidden),
+    ("guises.wear", "", How::Hidden),
+    ("models.places", "", How::Hidden),
+    ("models.pieces", "", How::Hidden),
+    ("models.wear", "", How::Hidden),
+    ("natures.sort", "", How::Hidden),
+    ("natures.dials", "", How::Hidden),
+    ("natures.choices", "", How::Hidden),
+    ("natures.called", "", How::Hidden),
+    ("natures.thing", "", How::Hidden),
+    ("natures.model", "", How::Hidden),
+    ("models.strain", "", How::Hidden),
+    ("plans.nouns", "Called", How::Plain),
+    ("plans.fit.only", "Only", How::Plain),
+    ("plans.fit.suits", "Most at home with", How::Above(1.0)),
+    ("plans.fit.never", "Never with", How::Plain),
+    ("plans.words", "", How::Hidden),
+    ("plans.ways", "Lives as", How::Plain),
+    ("plans.gaits", "Gets about by", How::Plain),
+    ("plans.size", "", How::Hidden),
+    ("crafts.fit.only", "Makes", How::Plain),
+    ("crafts.fit.never", "Never with", How::Plain),
+    ("crafts.words", "", How::Hidden),
+    ("crafts.size", "", How::Hidden),
+    ("crafts.front", "", How::Hidden),
+    ("crafts.lies", "", How::Hidden),
+    ("crafts.hold", "", How::Hidden),
+    ("crafts.glint", "", How::Hidden),
     // How bits fly and blows land is seen better than read.
     ("particles.starts", "Begins", How::Unit("tiles up")),
     ("particles.spread", "Within", How::Unit("tiles")),
@@ -153,6 +196,9 @@ const FIELDS: &[(&str, &str, How)] = &[
     ("particles.brought", "", How::Hidden),
     // How a body is built and moves.
     ("sketch", "", How::Hidden),
+    ("joined", "", How::Hidden),
+    ("above", "", How::Hidden),
+    ("plans.things", "", How::Hidden),
     ("adds", "", How::Hidden),
     ("tracks", "", How::Hidden),
     ("shot", "", How::Hidden),
@@ -418,6 +464,14 @@ fn rows<'a>(node: &'a Node, path: &mut Vec<&'a str>, leads: &dyn Leads, out: &mu
                 add(out, label, leans.collect());
             }
             (Node::Fields(_), _) => rows(inner, path, leads, out),
+            (Node::List(all), How::Above(least)) => {
+                let much = |n: &Node| match n {
+                    Node::Row(r) => r.last().and_then(numeric).is_none_or(|v| v > least),
+                    _ => true,
+                };
+                let kept = all.iter().filter(|n| much(n)).cloned().collect();
+                add(out, label, items(&Node::List(kept), leads));
+            }
             (Node::List(all), _)
                 if !all.is_empty() && all.iter().all(|n| n.text().is_some_and(prose)) =>
             {

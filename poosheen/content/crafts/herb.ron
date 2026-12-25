@@ -1,4 +1,5 @@
 (
+    about: "A few stalks, picked before they could object.",
     fit: (only: ["herb", "herbs", "flower", "bloom", "blossom", "posy", "sprig", "root", "moss"]),
     front: 0.6,
     lies: (0, 16, 0),

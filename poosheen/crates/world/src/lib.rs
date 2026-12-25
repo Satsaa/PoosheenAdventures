@@ -256,8 +256,9 @@ pub fn make<'c>(
     magic::lines(&mut plan, &staged);
     let sight = start::open(&mut plan, &towns, &staged);
     let growth = plan.rng.fork("growth");
+    let sorts = dress::Sorts::of(content, &plan.rng.fork("kin"));
     for (i, f) in plan.fields.iter_mut().enumerate() {
-        dress::grow(f, content, &growth.nth(i as u64), settings.woods);
+        dress::grow(f, content, &sorts, &growth.nth(i as u64), settings.woods);
     }
     if !progress("Digging caves and dungeons", 0.64) {
         return None;

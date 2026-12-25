@@ -5,4 +5,5 @@
     thick: 0.13,
     stands: (0.4, 8),
     of: [("stilt-tree", 4), ("dead-tree", 1.8), ("thorn-bush", 0.6), ("mushroom", 1.4), ("fern", 0.8), ("fallen-log", 0.3), ("finger-fungus", 0.5), ("shelf-stump", 0.4)],
+    kin: [("clawed", 2), ("capped", 1.2), ("ferny", 0.8), ("drooping", 1)],
 )

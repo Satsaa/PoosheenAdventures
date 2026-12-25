@@ -1,5 +1,5 @@
-// Long, low, and with more legs than it needs. The front of it looks up.
 (
+    about: "Long, low, and with more legs than it needs. The front of it looks up.",
     nouns: ["Crawler", "Hundredlegs", "Ribbon", "Undergnaw"],
     fit: (weight: 1, only: ["foe"], suits: [("cave", 4), ("bog", 2.5), ("dungeon", 2), ("dark", 2), ("forest", 1.3), ("dry", 1.4), ("cold", 0.4)], never: ["water"]),
     words: ["armored-body", "legged", "coldhearted", "many-legged", "biting"],

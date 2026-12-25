@@ -3,6 +3,7 @@
 //! and from where, so nothing is painted for a direction, and stones go on from tile to tile and round corners.
 
 use super::earth::{Earth, Ends};
+use super::wall::Turned;
 use super::{Frame, Stock, texel};
 use crate::key::{Hang, Mask, Mix, Phase, ROCK_PERIOD, Rim, Skirt, WALL_PERIOD, Wall};
 use crate::noise::{Quickly, hash, noise, unit};
@@ -335,6 +336,13 @@ struct Standing {
     ledge: f32,
 }
 
+impl Standing {
+    /// Tiles of the map to a tile across its length.
+    fn slant(&self) -> f32 {
+        ((self.way[0].abs() + self.way[1].abs()) as f32).sqrt()
+    }
+}
+
 /// How far tufts of ground that climbs over a foot stand up over it, in tiles.
 const TUFT: f32 = 0.12;
 /// The pixels around one that say how it is shaded.
@@ -363,6 +371,178 @@ impl Body {
             Self::Rock(r) => Self::Rock(r.lying(tiers)),
             Self::Earth(e) => Self::Earth(e.lying(tiers)),
         }
+    }
+}
+
+/// A material and a tier.
+type Which = (u16, i8);
+
+/// All that a piece of a wall is of, on whatever way it is looked at. Pixels count from a corner, which is `at` on the map.
+struct Mass<'a> {
+    stock: &'a Stock,
+    wall: &'a Wall,
+    at: [i32; 2],
+    /// Of each material and tier that shows, made when it is first met.
+    bodies: RefCell<Vec<(Which, Rc<Body>)>>,
+}
+
+impl<'a> Mass<'a> {
+    const fn new(stock: &'a Stock, wall: &'a Wall, at: [i32; 2]) -> Self {
+        Self {
+            stock,
+            wall,
+            at,
+            bodies: RefCell::new(Vec::new()),
+        }
+    }
+
+    fn body(&self, s: &Standing) -> Rc<Body> {
+        let which = (s.material, s.tier);
+        let mut all = self.bodies.borrow_mut();
+        if let Some((_, b)) = all.iter().find(|(k, _)| *k == which) {
+            return Rc::clone(b);
+        }
+        let tiers = i32::from(self.wall.lies) + i32::from(s.tier);
+        let b = Rc::new(self.stock.body(s.material).lying(tiers));
+        all.push((which, Rc::clone(&b)));
+        b
+    }
+
+    /// The corner of a pixel on the map, in tiles.
+    fn place(&self, pixel: [i32; 2]) -> [f32; 2] {
+        [0, 1].map(|i| (self.at[i] + pixel[i]) as f32 / self.stock.px as f32)
+    }
+
+    /// A place on the map, in tiles from the corner.
+    fn within(&self, place: [f32; 2]) -> [f32; 2] {
+        [0, 1].map(|i| place[i] - self.at[i] as f32 / self.stock.px as f32)
+    }
+
+    /// The spot in space that a pixel shows.
+    fn spot(&self, s: &Standing, pixel: [i32; 2]) -> V3 {
+        let [x, y] = [0, 1].map(|i| ((self.at[i] + pixel[i]) as f32 + 0.5) / self.stock.px as f32);
+        [x, y + s.up, s.up]
+    }
+
+    /// Whether a place on the picture, in tiles of the map, is of the piece's own rock where another goes on beside it.
+    /// `home` tells where on the piece's own tile that is.
+    fn is_own(
+        &self,
+        mix: Mix,
+        place: [f32; 2],
+        slack: f32,
+        home: impl Fn([f32; 2]) -> [f32; 2],
+    ) -> bool {
+        let own = mix.own(home(place));
+        let [x, y] = place;
+        let period = ROCK_PERIOD.map(f32::from);
+        let n = 0.6 * noise(x, y, 0.55, period, 0x313) + 0.4 * noise(x, y, 0.2, period, 0x317);
+        // Seen from the other's side it is the same line.
+        let n = if self.wall.material < mix.other {
+            n - 0.5
+        } else {
+            0.5 - n
+        };
+        own + 2.4 * n > -slack
+    }
+
+    /// What shows at a pixel, and the material that is of.
+    fn hit(
+        &self,
+        s: &Standing,
+        pixel: [i32; 2],
+        home: impl Fn([f32; 2]) -> [f32; 2] + Copy,
+    ) -> (Hit, u16) {
+        let w = self.wall;
+        let [dx, dy] = s.way;
+        let out = sized([dx as f32, dy as f32, s.deep - dy as f32]);
+        let spot = self.spot(s, pixel);
+        let ends = Ends {
+            foot: s.tier == 0 && w.foot == Rim::Ends,
+            top: s.ends,
+        };
+        let look = |body: &Body, holds: &dyn Fn(&Stone) -> bool| {
+            let rock = match body {
+                Body::Rock(rock) => rock,
+                Body::Earth(earth) => return earth.look(spot, out, ends),
+            };
+            let beyond = 0.1 * rock.cell[0];
+            // One that stood on the edge would be cut off where the ground begins.
+            let hit = rock.look_among(spot, out, beyond, |k| {
+                (!s.ends || k.middle[2] <= 1.0) && holds(k)
+            });
+            if hit.stone == 0 && s.ends {
+                rock.look_among(spot, out, beyond, holds)
+            } else {
+                hit
+            }
+        };
+        let Some(mix) = w.mix.filter(|_| s.material == w.material) else {
+            return (look(&self.body(s), &|_| true), s.material);
+        };
+        // Stones lie whole on their side of the line or not at all; earth fills what is between them.
+        let on_picture = [spot[0], spot[1] - spot[2]];
+        let mut best: Option<(Hit, u16)> = None;
+        for own in [true, false] {
+            let material = if own { w.material } else { mix.other };
+            let body = self.body(&Standing { material, ..*s });
+            let slack = if own { 0.5 } else { -0.5 };
+            let filled = match &*body {
+                Body::Earth(_) => self.is_own(mix, on_picture, slack, home) == own,
+                Body::Rock(_) => true,
+            };
+            if !filled {
+                continue;
+            }
+            let hit = look(&body, &|k| {
+                let place = [k.middle[0], k.middle[1] - k.middle[2]];
+                self.is_own(mix, place, 0.0, home) == own
+            });
+            let nearer =
+                best.is_none_or(|(b, _)| (hit.stone != 0, hit.near) > (b.stone != 0, b.near));
+            if nearer {
+                best = Some((hit, material));
+            }
+        }
+        best.unwrap_or_else(|| (look(&self.body(s), &|_| true), w.material))
+    }
+
+    /// How a pixel looks and how high on its tier it is, from what is seen there and around it. `None` where nothing is.
+    fn show(
+        &self,
+        s: &Standing,
+        pixel: [i32; 2],
+        near: impl Fn(i32, i32) -> Hit,
+    ) -> Option<(Ink, Frame, f32)> {
+        let at = self.place(pixel);
+        let (mut ink, frame, up) = self.stock.rock_ink(s.material, at, &near);
+        let under = (1.0 - s.up) * s.deep / s.slant();
+        // Along a ledge that only just opens no band covers the edge.
+        if s.ledge > 0.0 && s.ends && under < 0.1 * s.covered {
+            return None;
+        }
+        if s.ends
+            && let Body::Earth(earth) = &*self.body(s)
+            && let hit = near(0, 0)
+            && let on = self.spot(s, pixel)
+            && let on = [on[0], on[1] + hit.near, on[2] + hit.near]
+            && let Some(root) = self.stock.root(earth, s.way, s.deep, &hit, on)
+        {
+            ink = root;
+        }
+        // What hangs over the edge keeps the light off what is under it.
+        if s.ends && up < 0.98 {
+            let under = under - 0.1 * self.stock.broken(s.material, at);
+            let dark = if under < 0.34 * s.covered {
+                2.0
+            } else if under < 0.5 * s.covered {
+                1.0
+            } else {
+                0.0
+            };
+            ink.step = (ink.step - dark).max(0.0);
+        }
+        Some((ink, frame, up))
     }
 }
 
@@ -445,136 +625,31 @@ impl Stock {
         };
         // What stands on another wall goes on into it.
         let goes = f32::from(u8::from(w.foot != Rim::Ends));
-        // Of each material and tier that shows on the tile, made when it is first met.
-        let bodies = RefCell::new(Vec::<((u16, i8), Rc<Body>)>::new());
-        let body = |s: &Standing| {
-            let which = (s.material, s.tier);
-            let mut all = bodies.borrow_mut();
-            if let Some((_, b)) = all.iter().find(|(k, _)| *k == which) {
-                return Rc::clone(b);
-            }
-            let tiers = i32::from(w.lies) + i32::from(s.tier);
-            let b = Rc::new(self.body(s.material).lying(tiers));
-            all.push((which, Rc::clone(&b)));
-            b
-        };
-        let spot = |s: &Standing, x: i32, y: i32| {
-            [
-                ((east + x) as f32 + 0.5) / p,
-                ((south + y) as f32 + 0.5) / p + s.up,
-                s.up,
-            ]
-        };
-        // Whether a place on the picture, in tiles of the map, is of the piece's own rock where another goes on beside it.
-        let is_own = |mix: Mix, [x, y]: [f32; 2], slack: f32| {
-            let own = mix.own([x - (east as f32 / p), y - (south as f32 / p)]);
-            let period = ROCK_PERIOD.map(f32::from);
-            let n = 0.6 * noise(x, y, 0.55, period, 0x313) + 0.4 * noise(x, y, 0.2, period, 0x317);
-            // Seen from the other's side it is the same line.
-            let n = if w.material < mix.other {
-                n - 0.5
-            } else {
-                0.5 - n
-            };
-            own + 2.4 * n > -slack
-        };
+        let mass = Mass::new(self, w, [east, south]);
+        let home = |[x, y]: [f32; 2]| [x - east as f32 / p, y - south as f32 / p];
         // What each pixel is of.
         let mixed = RefCell::new(HashMap::<(i32, i32), u16>::new());
         let seen = Seen::with(px, |x, y| {
-            let s = self.standing(w, x, y);
-            let [dx, dy] = s.way;
-            let out = sized([dx as f32, dy as f32, s.deep - dy as f32]);
-            let spot = spot(&s, x, y);
-            let ends = Ends {
-                foot: s.tier == 0 && w.foot == Rim::Ends,
-                top: s.ends,
-            };
-            let look = |body: &Body, holds: &dyn Fn(&Stone) -> bool| {
-                let rock = match body {
-                    Body::Rock(rock) => rock,
-                    Body::Earth(earth) => return earth.look(spot, out, ends),
-                };
-                let beyond = 0.1 * rock.cell[0];
-                // One that stood on the edge would be cut off where the ground begins.
-                let hit = rock.look_among(spot, out, beyond, |k| {
-                    (!s.ends || k.middle[2] <= 1.0) && holds(k)
-                });
-                if hit.stone == 0 && s.ends {
-                    rock.look_among(spot, out, beyond, holds)
-                } else {
-                    hit
-                }
-            };
-            let Some(mix) = w.mix.filter(|_| s.material == w.material) else {
-                return look(&body(&s), &|_| true);
-            };
-            // Stones lie whole on their side of the line or not at all; earth fills what is between them.
-            let pixel = [spot[0], spot[1] - spot[2]];
-            let mut best: Option<(Hit, u16)> = None;
-            for own in [true, false] {
-                let material = if own { w.material } else { mix.other };
-                let body = body(&Standing { material, ..s });
-                let filled = match &*body {
-                    Body::Earth(_) => is_own(mix, pixel, if own { 0.5 } else { -0.5 }) == own,
-                    Body::Rock(_) => true,
-                };
-                if !filled {
-                    continue;
-                }
-                let hit = look(&body, &|k| {
-                    is_own(mix, [k.middle[0], k.middle[1] - k.middle[2]], 0.0) == own
-                });
-                let nearer =
-                    best.is_none_or(|(b, _)| (hit.stone != 0, hit.near) > (b.stone != 0, b.near));
-                if nearer {
-                    best = Some((hit, material));
-                }
-            }
-            let (hit, material) = best.unwrap_or_else(|| (look(&body(&s), &|_| true), w.material));
+            let (hit, material) = mass.hit(&self.standing(w, x, y), [x, y], home);
             mixed.borrow_mut().insert((x, y), material);
             hit
         });
         let mixed = mixed.into_inner();
-        let rocks = |s: &Standing, x: i32, y: i32| Standing {
-            material: mixed.get(&(x, y)).copied().unwrap_or(s.material),
-            ..*s
-        };
         self.tile(w.mask, |x, y| {
             let s = self.standing(w, x, y);
             if s.open {
                 return Texel::default();
             }
-            let s = rocks(&s, x, y);
-            let at = [(east + x) as f32 / p, (south + y) as f32 / p];
-            let (mut ink, frame, up) =
-                self.rock_ink(s.material, at, |ox, oy| seen.at(x + ox, y + oy));
-            let slant = ((s.way[0].abs() + s.way[1].abs()) as f32).sqrt();
-            let under = (1.0 - s.up) * s.deep / slant;
-            // Along a ledge that only just opens no band covers the edge.
-            if s.ledge > 0.0 && s.ends && under < 0.1 * s.covered {
+            let s = Standing {
+                material: mixed.get(&(x, y)).copied().unwrap_or(s.material),
+                ..s
+            };
+            let near = |ox: i32, oy: i32| seen.at(x + ox, y + oy);
+            let Some((ink, frame, up)) = mass.show(&s, [x, y], near) else {
                 return Texel::default();
-            }
-            if s.ends
-                && let Body::Earth(earth) = &*body(&s)
-                && let hit = seen.at(x, y)
-                && let on = spot(&s, x, y)
-                && let on = [on[0], on[1] + hit.near, on[2] + hit.near]
-                && let Some(root) = self.root(earth, s.way, s.deep, &hit, on)
-            {
-                ink = root;
-            }
-            // What hangs over the edge keeps the light off what is under it.
-            if s.ends && up < 0.98 {
-                let under = under - 0.1 * self.broken(s.material, at);
-                let dark = if under < 0.34 * s.covered {
-                    2.0
-                } else if under < 0.5 * s.covered {
-                    1.0
-                } else {
-                    0.0
-                };
-                ink.step = (ink.step - dark).max(0.0);
-            }
+            };
+            let at = mass.place([x, y]);
+            let slant = s.slant();
             // Where the ground may climb over the foot, the rock does not stand in its way.
             let foot = s.up * s.deep * p / slant;
             let stands = s.tier == 0 && w.foot == Rim::Ends;
@@ -584,13 +659,14 @@ impl Stock {
             let climbs =
                 stands && s.way[1] >= 0 && most > 0.0 && foot < (most * s.covered + TUFT) * p + 1.0;
             let whole = climbs
-                && match &*body(&s) {
+                && match &*mass.body(&s) {
                     Body::Rock(rock) => {
                         let out =
                             sized([s.way[0] as f32, s.way[1] as f32, s.deep - s.way[1] as f32]);
-                        let hit = rock.look_among(spot(&s, x, y), out, 0.1 * rock.cell[0], |k| {
-                            self.stands_out(s.material, k, false)
-                        });
+                        let hit =
+                            rock.look_among(mass.spot(&s, [x, y]), out, 0.1 * rock.cell[0], |k| {
+                                self.stands_out(s.material, k, false)
+                            });
                         hit.stone != 0 && hit.up > 0.0
                     }
                     Body::Earth(_) => false,
@@ -606,6 +682,72 @@ impl Stock {
             };
             texel(&ink, &frame, up * p, self.material(s.material))
         })
+    }
+
+    /// The pixels of a slanting wall of rock as water shows it: what its stones look like where the wall stands in
+    /// `turned`, by column and row there. Each is looked at once.
+    pub(super) fn rock_turned<'a>(
+        &'a self,
+        w: &'a Wall,
+        south: i32,
+    ) -> impl Fn(&Turned, i32, i32) -> Texel + 'a {
+        let px = self.px;
+        let mass = Mass::new(self, w, [i32::from(w.phase) * px, south]);
+        let seen = RefCell::new(HashMap::<(i32, i32, i32), (Hit, u16), Quickly>::default());
+        let standing = move |t: &Turned, x: i32, y: i32| {
+            let deep = f32::from(w.depth);
+            let up = t.up(x, y) as f32 / px as f32 / deep;
+            let (dx, dy) = w.face.delta();
+            Standing {
+                way: [-dx, dy],
+                deep,
+                material: self.tongue(w, x, up).unwrap_or(w.material),
+                tier: 0,
+                up,
+                open: false,
+                ends: w.top == Rim::Ends,
+                covered: 1.0,
+                ledge: 0.0,
+            }
+        };
+        move |t, x, y| {
+            let look = |x: i32, y: i32| {
+                let key = (t.toe, x, y);
+                if let Some(known) = seen.borrow().get(&key) {
+                    return *known;
+                }
+                let home = |[x, y]: [f32; 2]| {
+                    let p = px as f32;
+                    let [x, y] = mass.within([x, y]);
+                    t.home([x * p, y * p]).map(|v| v / p)
+                };
+                let found = mass.hit(&standing(t, x, y), [x, y], home);
+                seen.borrow_mut().insert(key, found);
+                found
+            };
+            let s = Standing {
+                material: look(x, y).1,
+                ..standing(t, x, y)
+            };
+            mass.show(&s, [x, y], |ox, oy| look(x + ox, y + oy).0)
+                .map_or_else(Texel::default, |(ink, frame, _)| {
+                    texel(&ink, &frame, 0.0, self.material(s.material))
+                })
+        }
+    }
+
+    /// Rock of another sort on top of a wall reaches down into it in tongues, so that no line runs between them. That
+    /// sort, where it does: `along` counts pixels from the tile's corner, `up` tiers.
+    fn tongue(&self, w: &Wall, along: i32, up: f32) -> Option<u16> {
+        let Rim::Goes(over) = w.top else {
+            return None;
+        };
+        let px = self.px;
+        let along = (i32::from(w.phase) * px + along) as f32 / px as f32;
+        let period = [f32::from(WALL_PERIOD), 1.0];
+        let n = 0.6 * noise(along, 0.5, 0.45, period, 0x70e)
+            + 0.4 * noise(along, 0.5, 0.14, period, 0x70f);
+        (!self.coursed(over) && up > 1.0 - 0.7 * (n - 0.15).max(0.0)).then_some(over)
     }
 
     /// The rock between rooms from above: the tops of the stones their walls are of, in the dark.
@@ -643,21 +785,11 @@ impl Stock {
             |m| m.up,
         );
         let (dx, dy) = face.delta();
-        // Rock of another sort on top reaches down into this in tongues, so that no line runs between them.
-        let material = match w.top {
-            Rim::Goes(over) if !below && over != material && !self.coursed(over) => {
-                let along = if dy == 0 { y } else { x };
-                let along = (i32::from(w.phase) * px + along) as f32 / px as f32;
-                let period = [f32::from(WALL_PERIOD), 1.0];
-                let n = 0.6 * noise(along, 0.5, 0.45, period, 0x70e)
-                    + 0.4 * noise(along, 0.5, 0.14, period, 0x70f);
-                if up > 1.0 - 0.7 * (n - 0.15).max(0.0) {
-                    over
-                } else {
-                    material
-                }
-            }
-            _ => material,
+        let material = if below {
+            material
+        } else {
+            let along = if dy == 0 { y } else { x };
+            self.tongue(w, along, up).unwrap_or(material)
         };
         Standing {
             way: [dx, dy],

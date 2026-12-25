@@ -1,0 +1,13 @@
+(
+    about: "The ground bores it. It goes up, looks at it from there, and comes down somewhere else.",
+    fit: (weight: 5, needs: ["great-winged"]),
+    beats: [
+        (all: Do(clips: ["idle"], lasts: (1, 4))),
+        (all: Do(clips: ["take-off"])),
+        (all: Go(pace: 2.2, clip: Some("hover"))),
+        (all: Do(clips: ["hover"], lasts: (0.8, 2))),
+        (all: Do(clips: ["land"])),
+        (all: Do(clips: ["roar"])),
+        (all: Do(clips: ["idle"], lasts: (2, 5))),
+    ],
+)

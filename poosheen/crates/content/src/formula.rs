@@ -59,6 +59,11 @@ impl Scope {
         self.0.len()
     }
 
+    /// All that was set since then.
+    pub fn since(&self, mark: usize) -> Vec<(u64, f32)> {
+        self.0[mark..].to_vec()
+    }
+
     pub fn back(&mut self, mark: usize) {
         self.0.truncate(mark);
     }
@@ -118,6 +123,8 @@ const KNOWN: [(&str, Known, u8); 13] = [
 ];
 
 const WHO: u64 = Word::key("who");
+/// Whom `roll` and `lot` ask for instead of `who`, if anybody is set: families that share a file do not share their luck.
+pub const LUCK: u64 = Word::key("the luck of a strain");
 const I: u64 = Word::key("i");
 
 /// 0 to 1, always the same for the same three.
@@ -199,7 +206,7 @@ impl Num {
                 }
                 Do::Call(f, args) => {
                     n -= usize::from(args);
-                    let who = scope.get(WHO).unwrap_or(0.0);
+                    let who = scope.get(LUCK).or_else(|| scope.get(WHO)).unwrap_or(0.0);
                     let a = &stack[n..n + usize::from(args)];
                     stack[n] = match f {
                         Known::Lot => chance(who, a[0], a[1]),
@@ -415,6 +422,13 @@ pub struct Name {
 }
 
 impl Name {
+    pub fn new(text: &str) -> Self {
+        Self {
+            text: text.to_owned(),
+            holes: Vec::new(),
+        }
+    }
+
     pub fn of(&self, scope: &Scope) -> String {
         let mut out = String::with_capacity(self.text.len() + self.holes.len() * 2);
         let mut at = 0;

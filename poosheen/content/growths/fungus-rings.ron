@@ -1,0 +1,9 @@
+(
+    about: "Mushrooms in a ring. There are not many, and one is enough.",
+    at: [],
+    only: ["grass", "wooded"],
+    never: ["path", "dry"],
+    thick: 0.0006,
+    near: [(Way, 0.3), (Home, 0)],
+    kin: [("ringed", 1)],
+)

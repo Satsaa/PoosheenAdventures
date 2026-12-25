@@ -22,7 +22,7 @@ use crate::bake::{Stock, crop, line};
 use crate::key::{Key, Layer};
 use crate::lay::Laid;
 use crate::noise::{hash, unit};
-use art::Bitmap;
+use art::{Bitmap, Texel};
 use content::{Ref, RoofForm, RoofLine, Shell};
 use core_::{Building, Point};
 use form::{Block, S, blocks};
@@ -38,6 +38,8 @@ pub struct Plan {
     whole: OnceLock<(Vec<Block>, Left)>,
     /// What is seen in each strip, and what lies on its roofs.
     parts: Vec<OnceLock<Strip>>,
+    /// The same as water before it sees it, for those strips that stand at any.
+    below: Vec<OnceLock<Strip>>,
 }
 
 /// What is seen at each pixel of a strip and one more to each side, what lies on its roofs there, if it has any, and
@@ -63,10 +65,12 @@ impl Plan {
 
     pub fn new(building: Building) -> Self {
         let parts = Self::parts(&building);
+        let none = || (0..parts).map(|_| OnceLock::new()).collect();
         Self {
             building,
             whole: OnceLock::new(),
-            parts: (0..parts).map(|_| OnceLock::new()).collect(),
+            parts: none(),
+            below: none(),
         }
     }
 
@@ -84,7 +88,18 @@ impl Plan {
 
     /// What stands on a row of tiles in a strip.
     pub(crate) fn picture(&self, stock: &Stock, row: u8, part: u8) -> Option<Bitmap> {
-        let hits = self.parts.get(usize::from(part))?;
+        self.drawn(stock, row, part, false)
+    }
+
+    /// What water shows of that. It is built anew as the water sees it, from below, of pieces baked for that: nothing
+    /// is taken from the upright picture. A pixel is as far below the ground it stands on as it is high.
+    pub(crate) fn mirrored(&self, stock: &Stock, row: u8, part: u8) -> Option<Bitmap> {
+        self.drawn(stock, row, part, true)
+    }
+
+    fn drawn(&self, stock: &Stock, row: u8, part: u8, under: bool) -> Option<Bitmap> {
+        let strips = if under { &self.below } else { &self.parts };
+        let hits = strips.get(usize::from(part))?;
         let (blocks, left) = self.whole.get_or_init(|| {
             let blocks = House::masses(stock, &self.building);
             let left = Left::of(&House::new(stock, &self.building, blocks.clone()));
@@ -92,7 +107,11 @@ impl Plan {
         });
         let mut house = House::new(stock, &self.building, blocks.clone());
         house.left = Some(left);
-        let frame = Frame::of(&house, i32::from(part));
+        let frame = if under {
+            Frame::below(&house, i32::from(part))
+        } else {
+            Frame::of(&house, i32::from(part))
+        };
         let strip = hits.get_or_init(|| {
             let hits = raster(&house, &frame);
             let laid = house.clad(stock, &hits, &frame);
@@ -125,6 +144,11 @@ pub fn bake(stock: &Stock, plan: u32, row: u8, part: u8) -> Bitmap {
     stock.plans[plan as usize]
         .picture(stock, row, part)
         .unwrap_or_else(nothing)
+}
+
+/// See [`Plan::mirrored`].
+pub fn bake_mirrored(stock: &Stock, plan: u32, row: u8, part: u8) -> Option<Bitmap> {
+    stock.plans[plan as usize].mirrored(stock, row, part)
 }
 
 /// A lit window near the ground, for whoever draws light: it falls on what is before it.
@@ -248,6 +272,8 @@ struct Hit {
     under: i16,
     /// Whether that matter ends here toward the viewer, so its thickness is seen.
     edge: bool,
+    /// Whether it is the underside of that matter, which only water sees.
+    below: bool,
 }
 
 /// Where the picture of a strip lies about the footprint's corner.
@@ -256,9 +282,22 @@ struct Frame {
     y0: i32,
     w: i32,
     h: i32,
+    /// Whether it is what water shows, where heights go down the picture.
+    under: bool,
 }
 
 impl Frame {
+    /// The same for what water shows of it.
+    fn below(house: &House, part: i32) -> Self {
+        let f = Self::of(house, part);
+        let edge = house.over as i32 + house.px as i32 / 8 + 1;
+        Self {
+            y0: -edge,
+            under: true,
+            ..f
+        }
+    }
+
     fn of(house: &House, part: i32) -> Self {
         let (b, px) = (house.b, house.px as i32);
         let edge = house.over as i32 + px / 8 + 1;
@@ -281,6 +320,7 @@ impl Frame {
             y0: -edge - high,
             w: x1 - x0,
             h: i32::from(b.h) * px + 2 * edge + high + px / 2,
+            under: false,
         }
     }
 }
@@ -726,6 +766,9 @@ impl<'a> House<'a> {
 
 /// What is seen at each pixel of a strip, and one pixel to each side of it.
 fn raster(house: &House, frame: &Frame) -> Vec<Option<Hit>> {
+    if frame.under {
+        return raster_under(house, frame);
+    }
     let px = house.px as i32;
     let edge = house.over as i32 + px / 8 + 1;
     let h = i32::from(house.b.h) * px;
@@ -768,6 +811,76 @@ fn raster(house: &House, frame: &Frame) -> Vec<Option<Hit>> {
                             z: z as i16,
                             under: (s.high - z) as i16,
                             edge: ahead.is_none(),
+                            below: false,
+                        });
+                    }
+                }
+            }
+            core::mem::swap(&mut here, &mut before);
+        }
+    }
+    hits
+}
+
+/// The same as water sees it: from below, so what is lower hides what is higher behind it, and of what hangs over the
+/// ground the underside is seen. A pixel is as far below the ground under it as it is high.
+fn raster_under(house: &House, frame: &Frame) -> Vec<Option<Hit>> {
+    let px = house.px as i32;
+    let edge = house.over as i32 + px / 8 + 1;
+    let h = i32::from(house.b.h) * px;
+    let wide = frame.w + 2;
+    let mut hits: Vec<Option<Hit>> = vec![None; (wide * frame.h) as usize];
+    let (mut here, mut before) = (Vec::new(), Vec::new());
+    for x in frame.x0 - 1..=frame.x0 + frame.w {
+        before.clear();
+        // The foremost row on which something stands. What would be seen before that is under the ground.
+        let mut ground = i32::MIN;
+        for y in (-edge..h + edge + px / 2).rev() {
+            here.clear();
+            house.slabs(x, y, &mut here);
+            if here.iter().any(|s| s.low <= 0) {
+                ground = ground.max(y);
+            }
+            here.sort_by_key(|s| s.kind != Kind::Roof);
+            for s in &here {
+                let alike = |o: &&Slab| o.kind == s.kind;
+                let ahead = before
+                    .iter()
+                    .filter(alike)
+                    .filter(|o| (o.high - s.high).abs() <= 4)
+                    .map(|o| o.high)
+                    .max();
+                // Up to there it is seen under the matter before it.
+                let sole = before
+                    .iter()
+                    .filter(alike)
+                    .filter(|o| (o.low - s.low).abs() <= 4)
+                    .map(|o| o.low + 1)
+                    .max();
+                // A roof is closed however steep it is and however thin.
+                let low = match ahead {
+                    Some(a) if s.kind == Kind::Roof => s.low.min(a),
+                    _ => s.low,
+                };
+                for z in low + 1..=s.high {
+                    let row = y + z - frame.y0;
+                    if y + z <= ground || !(0..frame.h).contains(&row) {
+                        continue;
+                    }
+                    let slot = &mut hits[(row * wide + x - frame.x0 + 1) as usize];
+                    if slot.is_none() {
+                        let ends = ahead.is_none();
+                        // The top of what ends here is not seen from below, only its front.
+                        let under = (s.high - z).max(i32::from(ends));
+                        *slot = Some(Hit {
+                            kind: s.kind,
+                            block: s.block,
+                            x: x as i16,
+                            y: y as i16,
+                            z: z as i16,
+                            under: under as i16,
+                            edge: ends,
+                            below: s.low > 0 && sole.is_some_and(|sole| z <= sole),
                         });
                     }
                 }
@@ -808,7 +921,9 @@ fn paint(stock: &Stock, house: &House, (hits, laid, built): &Strip, f: &Frame, r
             // Outlined against the world, and where it stands well before another part of itself.
             let sides = [(-1, 0), (1, 0), (0, -1), (0, 1)].map(|(dx, dy)| at(x + dx, y + dy));
             let outer = sides.iter().any(Option::is_none);
-            let before = sides[..2].iter().chain([&sides[3]]).flatten().any(|o| {
+            // Beside it and toward its foot.
+            let foot = if f.under { 2 } else { 3 };
+            let before = sides[..2].iter().chain([&sides[foot]]).flatten().any(|o| {
                 (o.kind != hit.kind || o.block != hit.block)
                     && hit.y - o.y > 4
                     && hit.kind != Kind::Floor
@@ -818,14 +933,26 @@ fn paint(stock: &Stock, house: &House, (hits, laid, built): &Strip, f: &Frame, r
                 let laid = laid.get(i).copied().flatten();
                 house.look(stock, &hit, laid, built[i])
             };
+            if hit.below {
+                ink = house.underside(&hit, ink);
+            }
+            let up = hit.z.max(0);
             out.texels[(y * f.w + x) as usize] = if outer && hit.kind != Kind::Floor {
-                line(ink.ramp, &face)
+                let line = line(ink.ramp, &face);
+                Texel {
+                    // Water shows by that where it is.
+                    height: if f.under {
+                        up.min(255) as u8
+                    } else {
+                        line.height
+                    },
+                    ..line
+                }
             } else {
                 if before {
                     ink.step = 0.0;
                 }
-                let up = f32::from(hit.z.max(0));
-                crate::bake::texel(&ink, &face, up, stock.material(material))
+                crate::bake::texel(&ink, &face, f32::from(up), stock.material(material))
             };
         }
     }

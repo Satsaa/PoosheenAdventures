@@ -1,0 +1,62 @@
+// The wood has moved since yesterday. This is the part of it that did.
+(
+    nouns: ["Treewight", "Rootwalker", "Elderwood", "Gallowstree"],
+    fit: (weight: 0.8, only: ["foe"], suits: [("forest", 3.5), ("trees", 2), ("bog", 1.8), ("miniboss", 1.6), ("boss", 1.6), ("cold", 0.8), ("dungeon", 0.2), ("cave", 0.4), ("rocky", 0.6)], never: ["water", "fire"]),
+    words: ["plantlike", "legged", "handed", "heavy", "treelike"],
+    ways: [("brute", 2), ("summoner", 0.4), ("lurker", 0.6)],
+    gaits: [("creep-on-roots", 1)],
+    size: (1.1, 1.3),
+    weight: 3,
+    sketch: (
+        dials: [("bulk", (0, 1)), ("tall", (0, 1)), ("feet", (5.6, 8.4)), ("legs", (0.18, 0.26)), ("arms", (0, 1)), ("lop", (-1, 1))],
+        lets: [
+            ("feet", "round(feet)"),
+            ("bw", "0.150 + 0.06 * bulk"),
+            ("bh", "0.30 + 0.12 * tall"),
+            ("bz", "legs + bh * 0.80"),
+            ("al", "0.24 + 0.08 * arms"),
+        ],
+        bones: [
+            (name: "body", at: (0, 0, "bz"), turn: (-4, "5 * lop", 0)),
+            // Roots for legs. They do not go in step.
+            (name: "foot{i}", role: "foot", times: "feet", at: ("(bw * 1.35 + 0.16) * cos(i * 360 / feet + 26)", "(bw * 1.0 + 0.13) * sin(i * 360 / feet + 26)", 0.035), phase: "i * 0.41"),
+            (name: "knee{i}", role: "knee", times: "feet", at: ("(bw * 1.15 + 0.05) * cos(i * 360 / feet + 26)", "(bw * 0.95 + 0.04) * sin(i * 360 / feet + 26)", "legs * 0.95"), follows: [("foot{i}", 0.45), ("body", 0.55)]),
+            (name: "hip{i}", role: "hip", times: "feet", parent: "body", at: ("bw * 0.62 * cos(i * 360 / feet + 26)", "bw * 0.55 * sin(i * 360 / feet + 26)", "-bh * 0.72")),
+            (name: "arm", parent: "body", both: true, at: ("bw * 0.86", 0.02, "bh * (0.40 + 0.10 * lop * side)")),
+            (name: "elbow", role: "elbow", parent: "arm", at: ("al * 0.80", 0.02, "-al * 0.30")),
+            (name: "hand", parent: "elbow", at: ("al * 0.10", 0.10, "-al * 0.86")),
+        ],
+        parts: [
+            (bone: "foot{i}", times: "feet", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: 0.036, to_r: "0.058 + 0.012 * bulk"), toward: "knee{i}"),
+            (bone: "foot{i}", times: "feet", skin: "main", shape: Limb(to: ("0.10 * cos(i * 360 / feet + 48)", "0.10 * sin(i * 360 / feet + 48)", -0.022), from_r: 0.034, to_r: 0.008), join: Soft(0.02)),
+            (bone: "foot{i}", times: "feet", skin: "main", shape: Limb(to: ("0.09 * cos(i * 360 / feet - 10)", "0.09 * sin(i * 360 / feet - 10)", -0.022), from_r: 0.032, to_r: 0.008), join: Soft(0.02)),
+            (bone: "knee{i}", times: "feet", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "0.060 + 0.012 * bulk", to_r: "bw * 0.42"), toward: "hip{i}", join: Soft(0.04)),
+            (bone: "body", skin: "main", shape: Limb(to: (0, 0, "bh * 0.85"), from_r: "bw * 1.06", to_r: "bw * 0.80"), at: (0, 0, "-bh * 0.62"), join: Soft(0.05)),
+            (bone: "body", skin: "main", shape: Limb(to: ("0.05 * lop", -0.01, "bh * 0.60"), from_r: "bw * 0.82", to_r: "bw * 0.92"), at: (0, 0, "bh * 0.20"), join: Soft(0.05)),
+            // Ribs of the trunk, twisted a little.
+            (bone: "body", times: 6, skin: "main", shape: Limb(to: ("-0.05 * sin(i * 60 + 30)", "0.05 * cos(i * 60 + 30)", "bh * 1.35"), from_r: "bw * 0.34", to_r: "bw * 0.20"), at: ("bw * 0.80 * cos(i * 60 + 30)", "bw * 0.80 * sin(i * 60 + 30)", "-bh * 0.68"), join: Soft(0.025)),
+            (bone: "arm", skin: "main", shape: Limb(to: ("al * 0.80", 0.02, "-al * 0.30"), from_r: "bw * 0.44", to_r: 0.055), join: Soft(0.05)),
+            (bone: "arm", skin: "main", shape: Limb(to: (0.06, -0.05, 0.17), from_r: 0.036, to_r: 0.006), at: ("al * 0.55", 0, "-al * 0.12"), join: Soft(0.02)),
+            (bone: "elbow", skin: "main", shape: Limb(to: ("al * 0.10", 0.10, "-al * 0.86"), from_r: 0.056, to_r: 0.062), join: Soft(0.02)),
+            (bone: "elbow", skin: "main", shape: Limb(to: (0.12, -0.03, 0.06), from_r: 0.036, to_r: 0.006), join: Soft(0.02)),
+            (bone: "hand", skin: "main", times: 4, shape: Limb(to: ("0.055 * (i - 2.5)", 0.05, "-0.17 + 0.02 * abs(i - 2.5)"), from_r: 0.036, to_r: 0.006), at: ("0.030 * (i - 2.5)", 0.01, -0.02), join: Soft(0.015)),
+        ],
+        marks: [
+            // A hollow for a mouth, torn open.
+            (bone: "body", skin: "mouth", shape: Egg(("bw * 0.50", "bw", "bh * 0.17")), at: (0, "bw * 1.1", "-bh * 0.02"), turn: (0, "8 * lop", 0)),
+            (bone: "body", times: 5, skin: "main", shape: Box(("bw * 0.045", "bw", "bh * (0.06 + 0.03 * (i % 2))"), 0), at: ("bw * 0.18 * (i - 3)", "bw * 1.1", "bh * (0.10 - 0.02 * abs(i - 3))"), turn: (0, "7 * (i - 3)", 0)),
+        ],
+        // What it would not be itself without is always there: poor ones have less of all else.
+        sockets: [
+            (name: "crown", bone: "body", at: ("0.05 * lop", 0, "bh * 0.78"), takes: ["tree-crown"], dims: ("bw", "bw", "bh"), chance: 9),
+            (name: "eyes", bone: "body", at: (0, "bw * 0.10", "bh * 0.24"), takes: ["eyes"], dims: ("bw * 0.96", "bw * 0.96", "bh * 0.36")),
+            (name: "vine", bone: "body", at: (0, 0, "-bh * 0.6"), takes: ["vines"], chance: 0.2),
+            (name: "bane", bone: "body", takes: ["bane"], dims: ("bw", "bw", "bh"), chance: "(rank > 0) * 0.25"),
+            // For great ones.
+            (name: "regalia", bone: "body", takes: ["regalia"], dims: ("bw * 1.1", "bw * 1.1", "bh"), chance: "(rank > 1) * 0.5"),
+            (name: "weakspot", bone: "body", at: (0, "bw * 0.98", "-bh * 0.38"), turn: (-86, 0, 0), size: 1.4, takes: ["weakspot"], dims: ("bw * 1.1", "bw * 1.1", "bh"), chance: 0),
+            (name: "plating", bone: "body", takes: ["plating"], dims: ("bw * 1.1", "bw * 1.1", "bh"), chance: 0),
+            (name: "shroud", bone: "body", at: (0, 0, "-(bz)"), takes: ["shroud"], dims: ("(bw * 1.1) * 1.8 + 0.10", "(bw * 1.1) * 1.8 + 0.10", "bz + (bh)"), chance: 0),
+        ],
+    ),
+)

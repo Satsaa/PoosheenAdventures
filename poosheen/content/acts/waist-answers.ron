@@ -1,0 +1,8 @@
+// The upper half of a joined body stays over its legs: it gives way to every step, a little later than the step.
+(
+    clips: ["walk"],
+    layer: true,
+    tracks: [
+        (role: "waist", of: Turn, waves: [(amount: (2.6, 0, 0), turns: 2, phase: 0.55), (amount: (0, 3, 4), phase: 0.4)]),
+    ],
+)

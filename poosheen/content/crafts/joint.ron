@@ -1,4 +1,5 @@
 (
+    about: "Meat, with a bone to hold it by.",
     fit: (only: ["ham", "meat", "drumstick", "roast", "mutton"]),
     words: ["food"],
     front: 0.55,

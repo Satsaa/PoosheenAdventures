@@ -1,0 +1,35 @@
+(
+    name: "With a face",
+    about: "A nose, a mouth, and two places where eyes would be. Some of them are asleep, and it is not always the same ones.",
+    way: Addition,
+    never: ["dryland"],
+    apart: true,
+    tags: ["faced", "watching"],
+    called: "$how $it",
+    dials: [("stout", (0.8, 1)), ("lean", (0, 0.15)), ("bend", (0, 0.2)), ("droop", (0, 0)), ("braid", (0, 0)), ("split", (0, 0))],
+    choices: [[
+        {"how": "Listening", "open": 1, "brow": 0.15, "word": "It has heard you. It is thinking about it."},
+        {"how": "Sleeping", "open": 0, "brow": -0.12, "word": "It snores about once in a hundred years."},
+        {"how": "Grumpy", "open": 0, "brow": 0.22, "word": "It lay down for a moment, before there were roads."},
+        {"how": "Worried", "open": 1, "brow": -0.25, "word": "It would like you to sit down, and not go on."},
+    ]],
+    thing: (about: $word),
+    place: Some("front"),
+    piece: Some((
+        skins: [(ramp: "soot"), (ramp: "window-light", glow: 0.8)],
+        parts: [
+            (skin: "main", shape: Egg(("r * 0.92", "r * 0.34", "r * 1.05")), at: (0, "-r * 0.1", 0), join: Soft(0.05)),
+            // A nose, brows and lids, and a lip.
+            (skin: "main", shape: Limb(to: ("r * 0.05", "r * 0.18", "-r * 0.45"), from_r: "r * 0.15", to_r: "r * 0.24"), at: (0, "r * 0.16", "r * 0.24"), join: Soft(0.03)),
+            (skin: "main", shape: Limb(to: ("r * 0.5", "-r * 0.12", "r * $brow"), from_r: "r * 0.15", to_r: "r * 0.12"), at: ("r * 0.16", "r * 0.24", "r * (0.5 - 0.5 * $brow)"), mirror: true, join: Soft(0.02)),
+            (when: "1 - $open", skin: "main", shape: Egg(("r * 0.25", "r * 0.16", "r * 0.17")), at: ("r * 0.42", "r * 0.16", "r * 0.18"), mirror: true),
+            (skin: "main", shape: Limb(to: ("r * 0.36", "-r * 0.08", "-r * 0.25 * $brow"), from_r: "r * 0.11", to_r: "r * 0.08"), at: (0, "r * 0.16", "-r * 0.72"), mirror: true, join: Soft(0.02)),
+        ],
+        marks: [
+            (on: Some("own"), when: "$open", skin: 0, shape: Egg(("r * 0.24", "r * 0.4", "r * 0.2")), at: ("r * 0.42", "r * 0.2", "r * 0.18"), mirror: true),
+            (on: Some("own"), when: "$open", skin: 1, shape: Ball("max(r * 0.08, 0.02)"), at: ("r * 0.42", "r * 0.2", "r * 0.15"), mirror: true, keep: true),
+            (on: Some("own"), when: "1 - $open", skin: 0, shape: Limb(to: ("r * 0.4", 0, 0), from_r: "r * 0.045", to_r: "r * 0.045"), at: ("r * 0.22", "r * 0.3", "r * 0.08"), mirror: true, keep: true),
+            (on: Some("own"), skin: 0, shape: Limb(to: ("r * 0.36", 0, "-r * 0.25 * $brow"), from_r: "r * (0.06 + 0.05 * $open)", to_r: "r * 0.045"), at: (0, "r * 0.24", "-r * 0.56"), mirror: true, keep: true),
+        ],
+    )),
+)

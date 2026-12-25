@@ -1,0 +1,9 @@
+(
+    about: "Kelp that stands in the sea and shows its tips.",
+    at: [],
+    only: ["shore"],
+    never: ["cold"],
+    thick: 0.3,
+    stands: (0.28, 5),
+    kin: [("kelpy", 1)],
+)

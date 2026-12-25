@@ -1,0 +1,17 @@
+// One plate across the brow, that hangs down at the sides before it comes up.
+(
+    slot: "bull-horns",
+    fit: (weight: 26, only: ["bullish"], suits: [("brute", 1.8), ("heavy", 1.4)]),
+    words: ["horned"],
+    names: ["Iron-browed"],
+    sketch: (
+        dials: [("horns", (0.9, 1.25))],
+        parts: [
+            (skin: "horn", shape: Egg(("hx * 0.98", "0.062 * horns", "0.058 * horns")), at: (0, "hy * 0.22", "hz * 0.84")),
+            (skin: "horn", shape: Limb(to: ("0.11 * horns", "-0.02 * horns", "-0.08 * horns"), from_r: "0.066 * horns", to_r: "0.062 * horns"), at: ("hx * 0.62 +0.02 * horns", "-hy * 0.05 +0.02 * horns", "hz * 0.62 +0.02 * horns"), mirror: true),
+            (skin: "horn", shape: Limb(to: ("0.09 * horns", "0.02 * horns", "0.01 * horns"), from_r: "0.062 * horns", to_r: "0.05 * horns"), at: ("hx * 0.62 +0.13 * horns", "-hy * 0.05 +0 * horns", "hz * 0.62 -0.06 * horns"), mirror: true, join: Soft(0.02)),
+            (skin: "horn", shape: Limb(to: ("0.05 * horns", "0.02 * horns", "0.1 * horns"), from_r: "0.05 * horns", to_r: "0.032 * horns"), at: ("hx * 0.62 +0.22 * horns", "-hy * 0.05 +0.02 * horns", "hz * 0.62 -0.05 * horns"), mirror: true, join: Soft(0.02)),
+            (skin: "horn", shape: Limb(to: ("-0.03 * horns", "0.01 * horns", "0.1 * horns"), from_r: "0.032 * horns", to_r: "0.007 * horns"), at: ("hx * 0.62 +0.27 * horns", "-hy * 0.05 +0.04 * horns", "hz * 0.62 +0.05 * horns"), mirror: true, join: Soft(0.02)),
+        ],
+    ),
+)

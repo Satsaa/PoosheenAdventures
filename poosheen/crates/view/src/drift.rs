@@ -618,9 +618,10 @@ impl Particles<'_> {
                 let (from, to) = (f32::from(from), f32::from(to));
                 // Opens fast at first, and no two alike.
                 let side = (from + (to - from) * age.sqrt()) * (0.85 + 0.3 * phase);
-                let side = side * self.around.px() as f32 / 32.0;
+                let finer = self.around.px() as f32 / 32.0;
+                let most = f32::from(Shape::PUFF) * finer.clamp(1.0, 7.0);
                 DotShape::Puff(
-                    side.round().clamp(3.0, f32::from(Shape::PUFF)) as u8,
+                    (side * finer).round().clamp(3.0, most) as u8,
                     (phase * 255.0) as u8,
                 )
             }

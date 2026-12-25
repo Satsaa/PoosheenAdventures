@@ -1,0 +1,37 @@
+// Not a whole ring: a bow of caps with gaps in it, the way they grow when nobody means anything by it.
+(
+    name: "Bow of caps",
+    about: "Small caps that stand in a bow, as if something had sat in the middle of them. There are always some missing.",
+    sort: Plant,
+    many: 4,
+    dials: [("caps", (7, 11.9)), ("big", (0.05, 0.085)), ("high", (0.07, 0.17)), ("bow", (190, 300))],
+    choices: [
+        [
+            {"how": "Pale", "cap": "bone"},
+            {"how": "Honey", "cap": "ginger"},
+            {"how": "Inky", "cap": "slate"},
+            {"how": "Scarlet", "cap": "petal-red"},
+        ],
+        [{"kind": "bow-caps", "stalk": "mushroom"}, {"kind": "elf stools", "stalk": "bone"}],
+    ],
+    called: "$how $kind",
+    thing: (
+        name: $called,
+        about: "Whoever sat here was not heavy.",
+        tags: ["plant", "low", "mushroom", "fungus", "ringed"],
+        models: [("~", 1)],
+        strays: 0.4,
+        habitat: Some((never: ["cold", "sand", "dry", "aloft"])),
+    ),
+    model: (
+        kinds: 4,
+        flip: "who % 2",
+        lets: [("n", "floor(caps)"), ("from", "lot(1, 1) * 360"), ("r", "0.4 + 0.05 * lot(1, 2)")],
+        skins: [(ramp: "$stalk"), (ramp: "$cap", shine: 0.3, polish: 0.4)],
+        parts: [
+            (times: "n", when: "roll(0, 1, 1) > 0.16", skin: 0, shape: Limb(to: (0, 0, "high * (0.6 + 0.6 * roll(0, 1, 2))"), from_r: 0.026, to_r: 0.022), at: ("r * cos(from + bow * i / n)", "r * 0.9 * sin(from + bow * i / n)", 0.01)),
+            (times: "n", when: "roll(0, 1, 1) > 0.16", skin: 1, shape: Egg(("big * (0.7 + 0.5 * roll(0, 1, 2))", "big * (0.7 + 0.5 * roll(0, 1, 2))", "big * 0.62")), at: ("r * cos(from + bow * i / n)", "r * 0.9 * sin(from + bow * i / n)", "high * (0.6 + 0.6 * roll(0, 1, 2)) + 0.02")),
+        ],
+        views: 1,
+    ),
+)

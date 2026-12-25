@@ -1,5 +1,5 @@
-// On four legs, head first: boars, wolves, bears, rams, moles.
 (
+    about: "On four legs, head first: boars, wolves, bears, rams, moles.",
     nouns: ["Boar", "Prowler", "Hound", "Ram", "Mauler", "Snout"],
     fit: (weight: 1.6, suits: [("open", 1.4), ("forest", 1.4), ("critter", 1.5)], never: ["water"]),
     words: ["warmblood", "legged", "quadruped", "jawed"],

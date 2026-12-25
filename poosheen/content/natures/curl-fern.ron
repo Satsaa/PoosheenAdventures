@@ -1,0 +1,46 @@
+// Stems that end in a spiral. Joint j of stem k: i = k * 10 + j + 1; the first joint is at the foot.
+(
+    name: "Curled fern",
+    about: "It comes up rolled and never quite unrolls. Some have one great curl, some a dozen that look over each other's shoulders.",
+    sort: Plant,
+    many: 6,
+    dials: [("tall", (0.3, 0.8)), ("stems", (1.1, 4.9)), ("curl", (0.11, 0.2)), ("thick", (0.03, 0.044))],
+    choices: [
+        [
+            {"how": "Green", "stem": "moss", "tip": "leaf", "own": [0]},
+            {"how": "Violet", "stem": "plum", "tip": "petal-violet", "own": []},
+            {"how": "Rusty", "stem": "rust", "tip": "ginger", "own": []},
+            {"how": "Night", "stem": "mire", "tip": "mint", "own": []},
+        ],
+        [{"kind": "crozier"}, {"kind": "shepherd's fern"}, {"kind": "snail fern"}],
+    ],
+    called: "$how $kind",
+    thing: (
+        name: $called,
+        about: "It will open when you have gone.",
+        tags: ["plant", "low", "ferny", "curled"],
+        models: [("~", 1)],
+        strays: 0.5,
+        habitat: Some((never: ["sand", "dry", "stony", "aloft"])),
+    ),
+    model: (
+        front: 0.45,
+        kinds: 4,
+        dials: [("own", (0.7, 1.12))],
+        lets: [("m", "floor(stems) * 10")],
+        skins: [(ramp: "$stem"), (ramp: "$tip", glow: 0)],
+        local: $own,
+        bones: [
+            (name: "j{i}", times: "m", at: (
+                "0.09 * (2 * (floor((i - 1) / 10) + 0.5) / floor(stems) - 1) + if((i - 1) % 10 < 1, 0, (0.36 * (2 * (floor((i - 1) / 10) + 0.5) / floor(stems) - 1) + if(floor((i - 1) / 10) % 2 > 0, 1, -1) * curl * (1 - (1 - ((i - 1) % 10) / 11) * cos(52 * ((i - 1) % 10 - 1)))))",
+                "0.16 * (lot(floor((i - 1) / 10), 1) - 0.4)",
+                "0.02 + if((i - 1) % 10 < 1, 0, tall * own * (0.6 + 0.4 * lot(floor((i - 1) / 10), 2)) + curl * (1 - ((i - 1) % 10) / 11) * sin(52 * ((i - 1) % 10 - 1)))",
+            )),
+        ],
+        parts: [
+            (bone: "j{i}", times: "m", when: "(i - 1) % 10 < 9", skin: "(i - 1) % 10 > 5", shape: Limb(to: (0, 0, 0.1), from_r: "thick * (1.15 - 0.06 * ((i - 1) % 10))", to_r: "thick * (1.09 - 0.06 * ((i - 1) % 10))"), toward: Some("j{i+1}")),
+            (times: "floor(stems) + 2", skin: 0, shape: Blade(half: 0.055, length: "roll(0.14, 0.26, 3)", thick: 0.02, bend: 0.12), at: ("roll(-0.12, 0.12, 4)", 0.04, 0.02), turn: ("-roll(10, 40, 5)", "roll(-75, 75, 6)", 0)),
+        ],
+        views: 1,
+    ),
+)

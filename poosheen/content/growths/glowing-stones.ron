@@ -1,0 +1,10 @@
+(
+    about: "Stones that are not cold inside.",
+    at: [("rocky", 1.5)],
+    only: ["hot", "rocky"],
+    never: ["cold", "path", "aloft", "sand"],
+    thick: 0.05,
+    stands: (0.05, 4),
+    near: [(Way, 0.4), (Home, 0)],
+    kin: [("cracked-hot", 1)],
+)

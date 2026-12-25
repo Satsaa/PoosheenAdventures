@@ -290,6 +290,12 @@ impl Shape {
                 cut,
                 uneven,
             },
+            Self::Web { a, b, thick, sag } => Self::Web {
+                a: times(a, by),
+                b: times(b, by),
+                thick: thick * all,
+                sag,
+            },
         }
     }
 }
@@ -343,6 +349,7 @@ mod tests {
             mirror: false,
             join: crate::model::Join::Hard,
             toward: None,
+            and: None,
             link: false,
         };
         let model = Model {
@@ -374,6 +381,7 @@ mod tests {
             mirror: false,
             join: crate::model::Join::Hard,
             toward: None,
+            and: None,
             link: false,
         };
         let model = Model {
