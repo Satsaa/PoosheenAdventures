@@ -3,7 +3,7 @@
 //! and from where, so nothing is painted for a direction, and stones go on from tile to tile and round corners.
 
 use super::earth::{Earth, Ends};
-use super::wall::Turned;
+use super::wall::{Turned, falls};
 use super::{Frame, Stock, texel};
 use crate::key::{Mask, Mix, Phase, ROCK_PERIOD, Rim, Skirt, WALL_PERIOD, Wall};
 use crate::noise::{Quickly, hash, noise, unit};
@@ -576,11 +576,6 @@ fn overhung(under: f32, covered: f32, stone: u32) -> f32 {
     }
 }
 
-/// The tone of rock that no light of a room gets to: all about a room, so that no line shows where one piece ends.
-pub(super) fn in_the_dark(step: f32) -> f32 {
-    (step * 0.4).floor().max(0.0)
-}
-
 /// The bodies of a wall seen before its foot or over its top, each pixel looked at once.
 pub struct Afoot {
     body: Body,
@@ -813,7 +808,7 @@ impl Stock {
     }
 
     /// The rock between rooms from above: the tops of the stones their walls are of, in the dark.
-    pub fn rock_cap(&self, material: u16, phase: Phase, mask: Mask) -> Bitmap {
+    pub fn rock_cap(&self, material: u16, phase: Phase, open: &[Mask; 9], mask: Mask) -> Bitmap {
         let p = self.px as f32;
         let body = self.body(material);
         let (ox, oy) = super::offset(phase, self.px);
@@ -829,7 +824,9 @@ impl Stock {
         self.tile(mask, |x, y| {
             let at = [(ox + x) as f32 / p, (oy + y) as f32 / p];
             let (mut ink, frame, _) = self.rock_ink(material, at, |i, j| seen.at(x + i, y + j));
-            ink.step = in_the_dark(ink.step);
+            let middle = [(ox + x) as f32 + 0.5, (oy + y) as f32 + 0.5].map(|v| v / p);
+            let far = falls(open, x, y, self.px);
+            ink.step = self.cap_step(material, ink.step, seen.at(x, y).stone, middle, far);
             texel(&ink, &frame, 0.0, self.material(material))
         })
     }
@@ -920,7 +917,7 @@ impl Stock {
         self.tile(s.mask, |x, y| {
             let at = [(east + x) as f32 / p, (south + y) as f32 / p];
             let (ink, frame, _) = self.rock_ink(s.material, at, |ox, oy| seen.at(x + ox, y + oy));
-            self.skirt_texel(s, x, y, Some((ink, frame)))
+            self.skirt_texel(s, x, y, Some((ink, frame, seen.at(x, y).stone)))
         })
     }
 

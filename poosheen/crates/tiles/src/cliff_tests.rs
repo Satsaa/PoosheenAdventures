@@ -341,10 +341,14 @@ fn rock_between_rooms_has_no_straight_edge() {
         let material = c.materials.find(name).unwrap().index;
         for (face, (dx, dy)) in [Dir8::N, Dir8::E, Dir8::S, Dir8::W].map(|f| (f, f.delta())) {
             let (mut same, mut all) = (0, 0);
+            let (mut stones, mut beyond) = (0, 0);
+            let mut open = [0; 9];
+            open[(4 + dx + 3 * dy) as usize] = WHOLE;
             for k in 1..7 {
                 let cap = Key::Cap {
                     material,
                     phase: (k, 4),
+                    open,
                     mask: WHOLE,
                 };
                 let (x, y) = ((i32::from(k) + dx) as u8, (4 + dy) as u8);
@@ -375,9 +379,64 @@ fn rock_between_rooms_has_no_straight_edge() {
                     // A step of tone at most.
                     same += i32::from(!turned && on.tone.abs_diff(off.tone) < 48);
                 }
+                // The stones can still be told from the dark well over the edge.
+                for (i, far) in (0..32).flat_map(|i| (6..9).map(move |far| (i, far))) {
+                    let (x, y) = match face {
+                        Dir8::N => (i, 31 - far),
+                        Dir8::E => (far, i),
+                        Dir8::S => (i, far),
+                        _ => (31 - far, i),
+                    };
+                    beyond += 1;
+                    stones += i32::from(pixel(&skirt, x, y).tone > 0);
+                }
             }
+            assert!(stones * 2 > beyond, "{name} {face:?}: {stones} of {beyond}");
             // From one row to the next some stones end anyway.
             assert!(same * 10 > all * 6, "{name} {face:?}: {same} of {all}");
         }
+    }
+}
+
+/// The outside of a room falls away into the dark from its wall: there it is as bright as the wall is at its foot.
+#[test]
+fn the_outside_of_a_room_starts_as_bright_as_its_wall() {
+    let c = Content::embedded().unwrap();
+    for name in ["rock", "mossy_rock", "castle"] {
+        let material = c.materials.find(name).unwrap().index;
+        let mut set = Tileset::new(&c, 32);
+        let mut a = Area::new("room", AreaKind::Built, 40, 24);
+        let mut toe = octagon(8, 8, 20, 8, 2);
+        toe.reverse();
+        raise(&mut a, &toe, 0, material, material);
+        let mut keys = HashSet::new();
+        for x in 0..=(a.w - 1) / CHUNK {
+            for l in set.lay(&a, Point::new(x, 0)) {
+                keys.extend(set.key(l.piece).copied());
+            }
+        }
+        // The sum of the tones and the number of pixels, of the wall and of its outside.
+        let mut sums = [(0_u32, 0_u32); 2];
+        for key in keys {
+            let (which, outside) = match key {
+                Key::Wall(w) if w.row == 0 => (0, None),
+                Key::Skirt(s) if s.row == 0 && !s.pit => (1, Some(s)),
+                _ => continue,
+            };
+            let b = set.stock.bake(&key).frames[0].clone();
+            for (x, y) in (0..32 * 32).map(|i| (i % 32, i / 32)) {
+                let t = pixel(&b, x, y);
+                if t.cover == Cover::None
+                    || outside.is_some_and(|s| set.stock.skirt_place(&s, x, y)[2] > 6.0)
+                {
+                    continue;
+                }
+                sums[which].0 += u32::from(t.tone);
+                sums[which].1 += 1;
+            }
+        }
+        let [wall, outside] = sums.map(|(sum, n)| sum as f32 / n as f32);
+        assert!(sums[1].1 > 1000, "{name}: {sums:?}");
+        assert!(outside > 0.6 * wall, "{name}: {outside} beside {wall}");
     }
 }

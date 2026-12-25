@@ -64,6 +64,8 @@ pub enum Key {
     Cap {
         material: u16,
         phase: Phase,
+        /// What falls away into the dark, on the tile and those around it, row by row from the north-west.
+        open: [Mask; 9],
         mask: Mask,
     },
     Skirt(Skirt),
@@ -427,7 +429,7 @@ wire_choices! {
         3 Liquid { material, mask },
         4 Fall { material, flow, phase, north, mask },
         5 Wall(w),
-        6 Cap { material, phase, mask },
+        6 Cap { material, phase, open, mask },
         7 Skirt(s),
         8 Hang(h),
         9 Band(b),

@@ -688,6 +688,7 @@ fn void(a: &Around, p: Point, mask: Mask, out: &mut Vec<Laid>) {
             } else {
                 phase(p)
             },
+            open: falls_away(a, p),
             mask: cap,
         });
     }
@@ -728,6 +729,27 @@ fn void(a: &Around, p: Point, mask: Mask, out: &mut Vec<Laid>) {
             level: a.cell(p, Tri::N).level,
         });
     }
+}
+
+/// Where the rock between rooms falls away on a tile and those around it, row by row from the north-west. A pit in a room
+/// is none of that.
+fn falls_away(a: &Around, p: Point) -> [Mask; 9] {
+    core::array::from_fn(|i| {
+        let i = i as i32;
+        let q = Point::new(p.x + i % 3 - 1, p.y + i / 3 - 1);
+        let Some(tile) = a.area.tile(q) else {
+            return 0;
+        };
+        let cap = a.caps.at(q).0;
+        Tri::ALL
+            .into_iter()
+            .filter(|t| {
+                tile.cells[*t as usize].form == Form::Void
+                    && cap & (1 << *t as u8) == 0
+                    && nearest(a, q, middle(*t), |_, _| true).is_some_and(|n| !n.3)
+            })
+            .fold(0, |m, t| m | 1 << t as u8)
+    })
 }
 
 /// What hangs in a void triangle.

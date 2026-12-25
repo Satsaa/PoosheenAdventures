@@ -209,13 +209,15 @@ impl Stock {
             Key::Cap {
                 material,
                 phase,
+                open,
                 mask,
-            } if self.rock_of(*material).is_some() => self.rock_cap(*material, *phase, *mask),
+            } if self.rock_of(*material).is_some() => self.rock_cap(*material, *phase, open, *mask),
             Key::Cap {
                 material,
                 phase,
+                open,
                 mask,
-            } => self.tile(*mask, |x, y| self.cap_texel(*material, *phase, x, y)),
+            } => self.tile(*mask, |x, y| self.cap_texel(*material, *phase, open, x, y)),
             Key::Skirt(s) if !self.coursed(s.material) => self.rock_skirt(s),
             Key::Skirt(s) => self.tile(s.mask, |x, y| self.skirt_texel(s, x, y, None)),
             Key::Hang(h) if h.under.iter().flatten().any(|o| self.hangs_in_stones(o)) => {
