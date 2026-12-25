@@ -22,12 +22,14 @@ const ASKED_FOR: [&str; 12] = [
     "uses",
 ];
 /// What the program asks for by itself: tags, and the usual mood.
-const BY_THE_PROGRAM: [&str; 9] = [
+const BY_THE_PROGRAM: [&str; 11] = [
     "day",
     "fallen",
     "grate",
     "great-lamp",
+    "hatch",
     "hidden",
+    "hidden-hatch",
     "one-way",
     "partition",
     "wall-lamp",
