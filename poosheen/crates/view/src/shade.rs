@@ -568,6 +568,9 @@ mod tests {
         let light = include_str!("light.wgsl");
         assert!(light.contains("let edge = brow(p, world);"));
         assert!(light.contains("free *= shone;"));
+        // As bright as the wall right behind it, and no less at once.
+        assert!(light.contains("shone = 1.0 - f32(edge.z) / f32(BROW);"));
+        assert!(light.contains("let meets = max(dot(faces, to), 0.0);"));
     }
 
     /// The air around a lamp glows, but not in the dark a way leads into.

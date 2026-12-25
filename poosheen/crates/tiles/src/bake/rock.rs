@@ -556,9 +556,7 @@ impl<'a> Mass<'a> {
         }
         // What hangs over the edge keeps the light off what is under it.
         if s.ends && up < 0.98 {
-            let period = ROCK_PERIOD.map(f32::from);
-            let under = under - 0.1 * self.stock.broken(s.material, at)
-                + 0.2 * (noise(at[0], at[1], 0.22, period, 0x0ea) - 0.5);
+            let under = self.stock.under(s.material, at, under);
             ink.step = (ink.step - overhung(under, s.covered, near(0, 0).stone)).max(0.0);
         }
         Some((ink, frame, up))
@@ -578,10 +576,37 @@ fn overhung(under: f32, covered: f32, stone: u32) -> f32 {
     }
 }
 
-/// The bodies of a wall seen on the ground before its foot, each pixel looked at once.
+/// The bodies of a wall seen before its foot or over its top, each pixel looked at once.
 pub struct Afoot {
     body: Body,
     seen: RefCell<HashMap<(i32, i32), Hit, Quickly>>,
+}
+
+/// The stone of a wall that one sees at a spot beyond its top. As on the wall itself those that end there come first, and
+/// where there is none one that stands on them, if it is not much higher.
+fn standing_over(rock: &Rock, spot: V3, out: V3, fits: &dyn Fn(&Stone) -> bool) -> Hit {
+    let slack = 0.1 * rock.cell[0];
+    let high = 1.0 + 0.35 * rock.cell[2];
+    let on_edge = rock.look_among(spot, out, slack, |s| s.middle[2] <= 1.0 && fits(s));
+    if on_edge.stone != 0 {
+        return on_edge;
+    }
+    let on_them = rock.look_among(spot, out, slack, |s| s.middle[2] <= high && fits(s));
+    if on_them.stone != 0 {
+        return on_them;
+    }
+    // The tops of the foremost go farther back than one looks into a wall.
+    let more = 0.3;
+    let hit = rock.look_among(
+        [spot[0], spot[1] - more, spot[2] - more],
+        out,
+        slack + more * dot(VIEW, out),
+        |s| s.middle[2] <= high && dot(sub(spot, s.middle), out) < more && fits(s),
+    );
+    Hit {
+        near: hit.near - more,
+        ..hit
+    }
 }
 
 /// What is seen on a tile and a little around it.
@@ -958,6 +983,100 @@ impl Stock {
             .then(|| super::line(self.wall_ramp(material), &super::FLAT))
     }
 
+    /// How far under the edge of a wall a place is as shadows go, which end unevenly.
+    fn under(&self, material: u16, at: [f32; 2], under: f32) -> f32 {
+        let period = ROCK_PERIOD.map(f32::from);
+        under - 0.1 * self.broken(material, at)
+            + 0.2 * (noise(at[0], at[1], 0.22, period, 0x0ea) - 0.5)
+    }
+
+    /// A pixel `far` tiles beyond the top of a room's wall, where the wall's own stones stand up over it: the same ones as
+    /// on the wall right below, whole and as dark, so that no line shows where the wall's tile ends.
+    pub fn rock_top(
+        &self,
+        afoot: &Afoot,
+        material: u16,
+        face: Dir8,
+        at: [f32; 2],
+        far: f32,
+    ) -> Option<Texel> {
+        let p = self.px as f32;
+        let (dx, dy) = face.delta();
+        let out = sized([dx as f32, dy as f32, 1.0 - dy as f32]);
+        let slant = if face.diagonal() {
+            core::f32::consts::SQRT_2
+        } else {
+            1.0
+        };
+        let pixel = at.map(|v| (v * p).floor() as i32);
+        let beyond = |x: i32, y: i32| far - (dx * x + dy * y) as f32 / p;
+        let hits: [Hit; NEAR.len()] = core::array::from_fn(|i| {
+            let (ox, oy) = NEAR[i];
+            let key = (pixel[0] + ox, pixel[1] + oy);
+            if let Some(hit) = afoot.seen.borrow().get(&key) {
+                return *hit;
+            }
+            let far = beyond(ox, oy);
+            let (x, y) = (at[0] + ox as f32 / p, at[1] + oy as f32 / p);
+            // A room's wall is as many tiles deep as it is high: one.
+            let spot = [x, y + 1.0 + far, 1.0 + far];
+            let hit = match &afoot.body {
+                Body::Earth(earth) => earth.look(spot, out, Ends::default()),
+                Body::Rock(rock) => {
+                    let [wide, _, tall] = rock.cell;
+                    // Whole within the strip, or it would be cut off along the end of that.
+                    let end = if (dx, dy) == (0, 1) {
+                        0.97
+                    } else {
+                        0.47 * slant
+                    };
+                    let round = 0.62 * (wide * slant + if dy == 0 { 0.0 } else { tall });
+                    let fits = |s: &Stone| {
+                        let [mx, my] = [s.middle[0], s.middle[1] - s.middle[2]];
+                        let off = far - (dx as f32 * (mx - x) + dy as f32 * (my - y));
+                        off + round < end
+                    };
+                    standing_over(rock, spot, out, &fits)
+                }
+            };
+            afoot.seen.borrow_mut().insert(key, hit);
+            hit
+        });
+        let near = |x: i32, y: i32| {
+            let i = NEAR.iter().position(|n| *n == (x, y));
+            hits[i.expect("one of those looked at")]
+        };
+        // Earth has no stones to stand up, so it crumbles.
+        let period = ROCK_PERIOD.map(f32::from);
+        let own = super::surface::seed(material) ^ 0x709;
+        let there = |x: i32, y: i32| {
+            let q = [at[0] + x as f32 / p, at[1] + y as f32 / p];
+            let n = 0.6 * noise(q[0], q[1], 0.5, period, own)
+                + 0.4 * noise(q[0], q[1], 0.15, period, own ^ 3);
+            let hit = near(x, y);
+            hit.stone != 0 && (!hit.soft || beyond(x, y) < 0.7 * (n - 0.2))
+        };
+        if !there(0, 0) {
+            return None;
+        }
+        let (mut ink, frame, up) = self.rock_ink(material, at, near);
+        if up < 0.98 {
+            let under = self.under(material, at, -far / slant);
+            ink.step = (ink.step - overhung(under, 1.0, hits[0].stone)).max(0.0);
+        }
+        // No line where it goes on into the wall.
+        let ends = |(x, y): (i32, i32)| beyond(x, y) > 0.0 && !there(x, y);
+        if [(0, -1), (0, 1), (1, 0), (-1, 0)].into_iter().any(ends) {
+            ink.step = 0.0;
+        }
+        Some(texel(
+            &ink,
+            &frame,
+            up.max(0.0) * p,
+            self.material(material),
+        ))
+    }
+
     /// How the top of rock breaks by the place on the map: the higher, the farther its shadow reaches down. Up to 1
     /// either way.
     pub(super) fn broken(&self, material: u16, at: [f32; 2]) -> f32 {
@@ -1166,5 +1285,34 @@ mod tests {
         }
         assert_eq!(overhung(0.0, 1.0, 1), 2.0);
         assert_eq!(overhung(0.6, 1.0, 1), 0.0);
+    }
+
+    /// Over the top of a wall one sees the very stones that are at its edge, and each ends at a height of its own.
+    #[test]
+    fn stones_stand_over_the_top_of_a_wall() {
+        let rock = Rock::new(0.6, 0.6, 7);
+        let out = [0.0, 1.0, 0.0];
+        let over = |x: f32, far: f32| {
+            let spot = [x, 1.0, 1.0 + far];
+            standing_over(&rock, spot, out, &|_| true)
+        };
+        let mut heights = std::collections::HashSet::new();
+        let (mut same, mut all) = (0, 0);
+        for i in 0..128 {
+            let x = (i as f32 + 0.5) / 32.0;
+            let below = rock.look_among([x, 1.0, 0.999], out, 0.06, |s| s.middle[2] <= 1.0);
+            if below.stone != 0 {
+                all += 1;
+                same += i32::from(over(x, 0.001).stone == below.stone);
+            }
+            heights.insert(
+                (0..40)
+                    .take_while(|k| over(x, *k as f32 / 32.0).stone != 0)
+                    .count(),
+            );
+        }
+        assert!(all > 64 && same * 20 > all * 19, "{same} of {all}");
+        assert!(heights.len() > 6, "{heights:?}");
+        assert!(heights.iter().all(|h| *h < 40), "{heights:?}");
     }
 }

@@ -28,7 +28,8 @@ pub const fn frames(style: Style) -> u8 {
         | Style::Crest { .. }
         | Style::Border(_)
         | Style::Foot { .. }
-        | Style::Climb { .. } => 1,
+        | Style::Climb { .. }
+        | Style::Rise { .. } => 1,
         _ => FLOW_FRAMES,
     }
 }
@@ -135,8 +136,10 @@ impl Stock {
         // Wide enough for any style, and so narrow that a band never leaves the triangles around its ends.
         let m = self.px / 2;
         let size = (self.px + 2 * m) as u16;
-        // Stones before a cliff that looks away from the viewer rise up the picture, over the ground before them.
-        let rises = matches!(b.style, Style::Foot { .. }) && edge.way[0] < -0.9;
+        // Stones before a cliff that looks away from the viewer rise up the picture, over the ground before them, and so do
+        // those on top of one that looks at the viewer.
+        let rises =
+            matches!(b.style, Style::Foot { .. } | Style::Rise { .. }) && edge.way[0] < -0.9;
         let most = p * if rises { 0.97 } else { 0.47 };
         // Down the picture there is room for what has moved there.
         let low = (f32::from(b.moved.most()) * LOST * p).round() as i32;
@@ -158,7 +161,7 @@ impl Stock {
         };
         let eave = self.eave(b, &line);
         let afoot = match b.style {
-            Style::Foot { rock, .. } => Some(self.afoot(rock, b.lies)),
+            Style::Foot { rock, .. } | Style::Rise { rock, .. } => Some(self.afoot(rock, b.lies)),
             _ => None,
         };
         let ashore = match b.style {
@@ -675,6 +678,10 @@ impl Stock {
             Style::Foot { rock, deep, on } => {
                 let foot = self.foot(rock, deep, edge, at, afoot?, keeps);
                 foot.or_else(|| self.beside_rock(on, rock, at, loose(at.t), &spot()))
+            }
+            Style::Rise { rock, face } => {
+                // Around a corner each stone goes on as it does on its wall, so nothing bends.
+                self.rock_top(afoot?, rock, face, at.at, at.off * at.slant / p)
             }
             Style::Wash(liquid) => self.foam_line(liquid, at.s, at),
             Style::Froth(liquid) => self.froth(liquid, at),

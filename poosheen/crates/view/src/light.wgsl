@@ -673,6 +673,8 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
         // Of walls and the rock right behind them the spot before the wall, which lies in the wall's own room.
         var before = here.xy;
         var shone = 0.0;
+        // The way it lies to a lamp: right behind its top as the wall does, farther off flat.
+        var faces = n;
         if count > 0 {
             if filled && (k & 63) == OUTSIDE {
                 let edge = brow(p, world);
@@ -684,7 +686,8 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
                         // One that looks north lies where it is drawn.
                         before.y -= f32(edge.y);
                     }
-                    shone = 0.9 * (1.0 - f32(edge.z) / f32(BROW));
+                    shone = 1.0 - f32(edge.z) / f32(BROW);
+                    faces = normalize(vec3<f32>(heading(edge.x) * shone, 1.0 - 0.7 * shone));
                 }
             } else if rock {
                 let up = on_wall(p, z, what);
@@ -747,7 +750,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             let left = 1.0 - far / spot.w;
             let near = left * (1.0 - l.k.lamp_fall + l.k.lamp_fall * left) * power;
             let to = d / max(far, 0.001);
-            let meets = max(dot(n, to), 0.0);
+            let meets = max(dot(faces, to), 0.0);
             var falls = near * free * (0.45 + 0.55 * meets);
             if roof > 0.0 {
                 // A roof only has what truly meets it, and nothing of a lamp far down below its eaves. Walls stand, and

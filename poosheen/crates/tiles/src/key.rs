@@ -278,6 +278,11 @@ pub enum Style {
         deep: u8,
         on: u16,
     },
+    /// Stones of a room's wall that stand up over its top, before the dark behind it. The wall looks `face`.
+    Rise {
+        rock: u16,
+        face: Dir8,
+    },
     /// Ground hanging over the top of a wall or into the void. Over `rock` it is a body of its own, see `bake::eave`;
     /// [`PLAIN`] elsewhere.
     Crest {
@@ -310,8 +315,10 @@ pub const PLAIN: u16 = u16::MAX;
 impl Style {
     /// Whether it shows the stones of a wall, or ground broken off over them.
     pub fn rocky(self) -> bool {
-        matches!(self, Self::Foot { .. } | Self::Climb { .. })
-            || matches!(self, Self::Crest { rock, .. } if rock != PLAIN)
+        matches!(
+            self,
+            Self::Foot { .. } | Self::Climb { .. } | Self::Rise { .. }
+        ) || matches!(self, Self::Crest { rock, .. } if rock != PLAIN)
     }
 
     /// Whether two bands are one that goes on around a corner.
@@ -322,7 +329,8 @@ impl Style {
             | (Self::Crest { over: a, .. }, Self::Crest { over: b, .. }) => a == b,
             // However steep the two are.
             (Self::Foot { rock: a, .. }, Self::Foot { rock: b, .. })
-            | (Self::Climb { rock: a, .. }, Self::Climb { rock: b, .. }) => a == b,
+            | (Self::Climb { rock: a, .. }, Self::Climb { rock: b, .. })
+            | (Self::Rise { rock: a, .. }, Self::Rise { rock: b, .. }) => a == b,
             _ => self == other,
         }
     }
@@ -449,6 +457,7 @@ wire_choices! {
         12 Spray(m),
         13 Spill(m),
         14 Mist(m),
+        15 Rise { rock, face },
     }
     Layer {
         0 Ground,

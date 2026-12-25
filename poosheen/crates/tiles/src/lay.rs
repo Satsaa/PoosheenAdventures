@@ -561,6 +561,10 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
     let Some(style) = a.style(upper, lower, way) else {
         return;
     };
+    // Over a pit it is the wall's foot that ends there.
+    if matches!(style, Style::Rise { face, .. } if way != face.opposite()) {
+        return;
+    }
     // The foot of a wall only gives way to the stair or door itself, or it would end in a straight line beside it. What
     // lies at its top keeps farther from it.
     let foot = matches!(style, Style::Foot { .. } | Style::Climb { .. });
@@ -595,7 +599,7 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
         Style::Pass { .. } | Style::Shoal(_) => 0,
         Style::Wash(_) => 1,
         Style::Grow { .. } => 2,
-        Style::Border(_) | Style::Foot { .. } | Style::Climb { .. } => 3,
+        Style::Border(_) | Style::Foot { .. } | Style::Climb { .. } | Style::Rise { .. } => 3,
         Style::Brink(_) => 4,
         Style::Shore { .. } => 5,
         Style::Froth(_) => 6,
@@ -622,7 +626,9 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
             more,
             // What hangs into the void has no tiers.
             lies: match (style, upper.form, lower.form) {
-                (Style::Foot { .. }, Form::Wall { .. }, _) => lies(upper.level),
+                (Style::Foot { .. } | Style::Rise { .. }, Form::Wall { .. }, _) => {
+                    lies(upper.level)
+                }
                 (Style::Crest { .. }, _, Form::Wall { .. }) if style.rocky() => lies(lower.level),
                 _ => 0,
             },

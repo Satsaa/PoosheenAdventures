@@ -285,3 +285,42 @@ fn the_foot_is_broken_beside_a_door() {
         assert!(with[side].iter().all(|(l, r)| l != r), "{with:?}");
     }
 }
+
+/// Stones of a room's wall stand up over its top, higher here and lower there, and none is cut off at the end of its
+/// strip. Without them a straight line runs between the wall and the dark behind it.
+#[test]
+fn the_top_of_a_rooms_wall_is_uneven() {
+    let c = Content::embedded().unwrap();
+    let rock = c.materials.find("rock").unwrap().index;
+    for kind in [AreaKind::Cave, AreaKind::Built] {
+        let mut set = Tileset::new(&c, 32);
+        let mut a = Area::new("room", kind, 40, 24);
+        let mut toe = octagon(5, 5, 30, 14, 2);
+        toe.reverse();
+        raise(&mut a, &toe, 0, rock, rock);
+        let mut heights = Vec::new();
+        for (k, b) in laid(&mut set, &a) {
+            let Key::Band(band) = k else { continue };
+            let straight = |e: u8| e & crate::around::ANGLE == 4;
+            if !matches!(band.style, Style::Rise { face: Dir8::S, .. })
+                || band.edge != 0
+                || !(straight(band.ends.0) && straight(band.ends.1))
+            {
+                continue;
+            }
+            for x in 0..32 {
+                let there = |up: &i32| {
+                    let at = (31 - up + b.pivot.y) * i32::from(b.w) + b.pivot.x + x;
+                    b.texels[at as usize].cover != Cover::None
+                };
+                heights.push((0..32).take_while(there).count());
+            }
+        }
+        let n = heights.len();
+        let bare = heights.iter().filter(|h| **h == 0).count();
+        let kinds: HashSet<_> = heights.iter().collect();
+        assert!(n > 600 && bare * 3 < n, "{kind:?}: bare at {bare} of {n}");
+        assert!(kinds.len() >= 6, "{kind:?}: {kinds:?}");
+        assert!(heights.iter().all(|h| *h < 31), "{kind:?}: {kinds:?}");
+    }
+}

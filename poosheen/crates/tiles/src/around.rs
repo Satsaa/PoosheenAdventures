@@ -6,7 +6,7 @@ use crate::north;
 use crate::paint::Trait;
 use crate::scraps::Passes;
 use content::{Layer, Material};
-use core_::{Area, Cell, Dir8, Form, Point, Tri};
+use core_::{Area, AreaKind, Cell, Dir8, Form, Point, Tri};
 
 pub struct Around<'a> {
     pub area: &'a Area,
@@ -221,6 +221,12 @@ impl<'a> Around<'a> {
                 over: upper.material,
                 rock: lower.material,
             }),
+            (Wall { face, .. }, Void) if self.area.kind != AreaKind::Surface && is_rock(upper) => {
+                Some(Style::Rise {
+                    rock: upper.material,
+                    face,
+                })
+            }
             (Fall { .. }, Liquid { .. }) if level => Some(Style::Froth(lower.material)),
             (Liquid { .. }, Fall { .. }) if level => Some(Style::Mist(lower.material)),
             (Fall { .. }, Wall { .. }) if level => Some(Style::Spill(upper.material)),
