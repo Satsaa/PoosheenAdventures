@@ -811,16 +811,17 @@ fn plank(s: &Spot, w: f32, length: f32, seed: u32) -> Mark {
     let b = (y.ceil() - y) * c[1] * s.px[1];
     let t = (y - y.floor()) * c[1] * s.px[1];
     // Which one it is, and pixels from its two ends.
-    let (id, l, r) = if let Some(Dice { tile, own, .. }) = s.dice {
-        // One ends in each tile, anywhere but near the sides. Those that cross a side are chosen by its two corners.
-        let side = |a: usize, b: usize| hash(own[a] as i32, own[b] as i32, seed);
-        let (west, east) = (side(0, 3), side(1, 2));
+    let (id, l, r) = if let Some(d) = s.dice {
+        // One ends in each tile, anywhere but near the sides. The two are chosen by the corners nearest to their row, so
+        // the tiles above and below know them as well.
+        let (tile, middle) = (d.tile, (y.floor() + 0.5) * c[1]);
+        let [west, east] = [0.0, 1.0].map(|x| d.near([tile[0] + x, middle]));
         let end = 0.2 + 0.6 * unit(hash(west as i32, east as i32, hash(row, 1, seed)), 0);
         let past = (s.u - tile[0] - end) * s.px[0];
         if past < 0.0 {
-            (hash(row, 2, west), f32::MAX, -past)
+            (hash(row, 2, seed ^ west), f32::MAX, -past)
         } else {
-            (hash(row, 2, east), past, f32::MAX)
+            (hash(row, 2, seed ^ east), past, f32::MAX)
         }
     } else {
         let x = s.u / c[0] + unit(hash(row, 1, seed), 0).mul_add(0.8, 0.1);
