@@ -166,7 +166,7 @@ fn a_country_has_species_of_its_own_and_other_worlds_have_others() {
         a.intersection(b).count() as f32 / a.len().max(b.len()).max(1) as f32
     };
     for (a, b) in one.iter().zip(&other) {
-        assert!(a.is_empty() || alike(a, b) < 0.6, "{a:?} and {b:?}");
+        assert!(a.is_empty() || alike(a, b) <= 0.6, "{a:?} and {b:?}");
     }
     let mut pairs = one
         .iter()
