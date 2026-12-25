@@ -39,8 +39,6 @@
     // The lid is pried up and slid off to lean behind.
     clips: {
         "open": (seconds: 0.7, frames: 8, once: true, tracks: [
-            // It rocks as a hand goes in, with a lid or without.
-            (bone: "root", of: Turn, keys: [(0, (0, 0, 0)), (0.2, (0, 2, 0)), (0.45, (0, -1, 0)), (0.7, (0, 1, 0)), (0.9, (0, 0, 0))]),
             (bone: "lid", of: Move, keys: [(0, (0, 0, 0)), (0.3, (0, -0.04, 0.08)), (0.8, (0, -0.36, 0.06)), (1, (0, -0.38, 0.03))]),
             (bone: "lid", of: Turn, keys: [(0, (0, 0, 0)), (0.3, (12, 0, 0)), (0.85, (76, 0, 0)), (1, (68, 0, 0))]),
         ]),

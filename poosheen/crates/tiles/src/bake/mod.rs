@@ -72,7 +72,7 @@ impl Stock {
                     1
                 }
             }
-            Key::Liquid { .. } | Key::Fall { .. } => FLOW_FRAMES,
+            Key::Fall { .. } => FLOW_FRAMES,
             Key::Hang(h) => {
                 if h.left.or(h.right).is_some_and(|o| o.pours) {
                     FLOW_FRAMES
@@ -82,6 +82,7 @@ impl Stock {
             }
             Key::Band(b) => band::frames(b.style),
             Key::Wall(_)
+            | Key::Liquid { .. }
             | Key::Scrap { .. }
             | Key::Cap { .. }
             | Key::Skirt(_)
@@ -97,6 +98,11 @@ impl Stock {
         if !matches!(key, Key::Strew { .. }) || self.frames(key) == 1 {
             return 0;
         }
+        if self.afloat(key) {
+            // No wind bends what lies on a liquid, and nothing there happens at once.
+            let own = unit(hash(at.x, at.y, 0xaf10), 0);
+            return (own * self.seconds(key) * 64.0) as u16;
+        }
         // Seconds for each tile east and south. Uneven, so that no gust is a straight line for long.
         let late = at.x as f32 * 0.17
             + at.y as f32 * 0.07
@@ -104,10 +110,16 @@ impl Stock {
         ((-late).rem_euclid(SWAY) * 64.0) as u16
     }
 
+    /// Whether it lies on a liquid.
+    fn afloat(&self, key: &Key) -> bool {
+        matches!(key, Key::Strew { material, .. } if self.material(*material).liquid.is_some())
+    }
+
     fn seconds(&self, key: &Key) -> f32 {
         use crate::key::Style;
         let liquid = match *key {
-            Key::Liquid { material, .. } | Key::Fall { material, .. } => material,
+            Key::Strew { material, .. } if self.afloat(key) => material,
+            Key::Fall { material, .. } => material,
             Key::Band(b) => match b.style {
                 Style::Shore { liquid, .. } => liquid,
                 Style::Shoal(m)
@@ -161,31 +173,16 @@ impl Stock {
                 layer,
                 variant,
                 lone,
-            } => self.strewn(*material, *layer, *variant, *lone, time),
+                flow,
+            } => self.strewn(*material, *layer, *variant, *lone, *flow, time),
             Key::Scrap {
                 material,
                 size,
                 shape,
             } => self.scrap(*material, *size, *shape),
-            Key::Liquid {
-                material,
-                phase,
-                flow,
-                calm,
-                variant,
-                mask,
-            } => self.tile(*mask, |x, y| {
-                self.liquid_texel(
-                    *material,
-                    *phase,
-                    *flow,
-                    *calm,
-                    u32::from(*variant),
-                    x,
-                    y,
-                    time,
-                )
-            }),
+            Key::Liquid { material, mask } => {
+                self.tile(*mask, |x, y| self.liquid_texel(*material, x, y))
+            }
             Key::Fall {
                 material,
                 flow,
@@ -236,7 +233,9 @@ impl Stock {
         match key {
             Key::Wall(w) => w.face.southward(),
             Key::Span(s) => !crate::span::climbs(&self.spans[s.span as usize]),
-            Key::Strew { .. } | Key::Shell { .. } => true,
+            // What lies on water has no image in it.
+            Key::Strew { .. } => !self.afloat(key),
+            Key::Shell { .. } => true,
             _ => false,
         }
     }
@@ -279,10 +278,18 @@ impl Stock {
     }
 
     /// A few loose things about the pivot, or one with its foot on it. Those farther south stand in front.
-    fn strewn(&self, material: u16, layer: u8, variant: u8, lone: bool, time: f32) -> Bitmap {
+    fn strewn(
+        &self,
+        material: u16,
+        layer: u8,
+        variant: u8,
+        lone: bool,
+        flow: Option<Dir8>,
+        time: f32,
+    ) -> Bitmap {
         let p = self.px as f32;
         let l = &self.strewn[material as usize][layer as usize];
-        let [side, up, down] = reach(l, p);
+        let [side, up, down] = reach(l, p, flow);
         let id = hash(
             i32::from(variant),
             i32::from(layer),
@@ -319,6 +326,7 @@ impl Stock {
                         id,
                         p,
                         time,
+                        flow,
                     )
                 });
                 if let Some(ink) = ink {

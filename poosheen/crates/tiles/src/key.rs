@@ -33,12 +33,14 @@ pub enum Key {
         patch: u8,
         mask: Mask,
     },
-    /// Loose things of one layer of a ground, a few together or one alone, that lie across tile sides.
+    /// Loose things of one layer of a ground or a liquid, a few together or one alone, that lie across tile sides.
     Strew {
         material: u16,
         layer: u8,
         variant: u8,
         lone: bool,
+        /// For what a stream carries along.
+        flow: Option<Dir8>,
     },
     /// A ragged patch of one ground that lies on another, see [`crate::scraps`].
     Scrap {
@@ -46,13 +48,9 @@ pub enum Key {
         size: u8,
         shape: u8,
     },
+    /// All of a liquid is alike. What there is to see on it is strewn.
     Liquid {
         material: u16,
-        phase: Phase,
-        flow: Option<Dir8>,
-        /// Sides beyond which the liquid runs another way: strokes keep clear of them.
-        calm: u8,
-        variant: u8,
         mask: Mask,
     },
     Fall {
@@ -390,9 +388,9 @@ wire! {
 wire_choices! {
     Key {
         0 Ground { material, phase, variant, patch, mask },
-        1 Strew { material, layer, variant, lone },
+        1 Strew { material, layer, variant, lone, flow },
         2 Scrap { material, size, shape },
-        3 Liquid { material, phase, flow, calm, variant, mask },
+        3 Liquid { material, mask },
         4 Fall { material, flow, phase, north, mask },
         5 Wall(w),
         6 Cap { material, phase, mask },

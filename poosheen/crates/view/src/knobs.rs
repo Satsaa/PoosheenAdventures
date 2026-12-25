@@ -810,7 +810,7 @@ mod tests {
             include_str!("show.wgsl"),
         ]
         .concat();
-        let viewer = include_str!("viewer.rs");
+        let viewer = [include_str!("viewer.rs"), include_str!("render.rs")].concat();
         for e in KNOBS {
             let there = shaders.contains(&format!(".k.{}", e.id.replace('-', "_")));
             let here = viewer.contains(&format!("Knob::{:?}]", e.knob))

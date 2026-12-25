@@ -494,7 +494,7 @@ fn coursed(p: f32, along: f32, up: f32, joint: f32) -> f32 {
         return MIDDLE - 3.0;
     }
     let id = hash(k as i32, row as i32, 0xc0a6);
-    let tone = match unit(id, 2) {
+    let tone: f32 = match unit(id, 2) {
         x if x < 0.28 => -1.0,
         x if x > 0.9 => 1.0,
         _ => 0.0,
@@ -623,9 +623,7 @@ fn shade(
                 px: [p, p],
                 period: [f32::from(GROUND_PERIOD); 2],
                 time: 0.0,
-                flow: None,
                 variant: 0,
-                lively: 1.0,
                 patch: None,
             },
         )

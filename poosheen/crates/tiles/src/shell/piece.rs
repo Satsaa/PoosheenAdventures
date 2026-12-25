@@ -3,6 +3,7 @@
 //! put on a roof is told in [`super::cover`].
 
 use super::form::SIDES;
+use super::joinery::Works;
 use crate::noise::{Quickly, hash, unit};
 use art::Baker;
 use content::model::{Bone, Clip, Grain, Join, Mark, Part, Shape, Skin};
@@ -70,11 +71,15 @@ pub struct Baked {
 
 /// Those baked so far.
 #[derive(Default)]
-pub struct Pieces(Mutex<HashMap<Name, Arc<Baked>, Quickly>>);
+pub struct Pieces {
+    roofs: Mutex<HashMap<Name, Arc<Baked>, Quickly>>,
+    /// What walls are built of.
+    pub walls: Works,
+}
 
 impl Pieces {
     pub fn get(&self, name: Name, px: i32) -> Arc<Baked> {
-        let known = || self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let known = || self.roofs.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(b) = known().get(&name) {
             return b.clone();
         }
@@ -112,9 +117,9 @@ impl Kit {
     }
 
     /// Its body, and all of that but its lower end once more in the plain skin, so that the end is a light lip.
-    /// Only toward the viewer, and where there is room: else it would be specks of light.
+    /// Only on slopes toward the viewer, and where there is room: else it would be specks of light.
     fn lipped(&mut self, side: u8, lip: f32, all: &[(Shape, [f32; 3], [f32; 3])]) {
-        if side != 4 || self.px < 24.0 {
+        if !(3..=5).contains(&side) || self.px < 24.0 {
             for (shape, at, turn) in all {
                 self.part(BODY, *shape, *at, *turn, Join::Soft(0.0));
             }
@@ -140,6 +145,7 @@ impl Kit {
     fn shape(&self, s: Shape) -> Shape {
         let p = self.px;
         match s {
+            Shape::Egg(h) => Shape::Egg(h.map(|v| v / p)),
             Shape::Box(h, round) => Shape::Box(h.map(|v| v / p), round / p),
             Shape::Drum { r, half, round } => Shape::Drum {
                 r: r / p,
@@ -218,7 +224,11 @@ fn bake(name: Name, px: i32) -> Baked {
             let thick = f32::from(thick) * QUARTER;
             let wide = f32::from(wide) * slant;
             let long = f32::from(long) * slant * stretch(steep);
-            let tilt = degrees(thick, long);
+            // Cushions lie flat. All else rests on the course below.
+            let tilt = match form {
+                CoverForm::Turf => 0.0,
+                _ => degrees(thick, long),
+            };
             // Goes on under the next two courses, so that no gap between those is open.
             let body = 2.0 * long + 0.5 * wide + 4.0;
             let mut half = (wide - 1.0) / 2.0;
@@ -229,7 +239,7 @@ fn bake(name: Name, px: i32) -> Baked {
             let mut short = 0.0;
             match kind {
                 0 => {}
-                _ if form == CoverForm::Straw => {}
+                _ if matches!(form, CoverForm::Straw | CoverForm::Turf) => {}
                 1 => (half, x) = (half - 0.5, x + 0.5),
                 n => short = f32::from(n) - 1.0,
             }
@@ -266,6 +276,17 @@ fn bake(name: Name, px: i32) -> Baked {
                         })
                         .collect();
                     kit.lipped(side, 2.0, &all);
+                }
+                CoverForm::Turf => {
+                    // A cushion that reaches under its neighbors, with a smaller one on it.
+                    let big = Shape::Egg([0.62 * wide, 0.68 * long, 1.4 * thick]);
+                    let at = [0.0, -0.5 * long, 0.0];
+                    kit.part(BODY, big, at, [0.0; 3], Join::Soft(0.0));
+                    let aside = 0.5 * (unit(id, 0) - 0.5) * wide;
+                    let up = -(0.35 + 0.3 * unit(id, 1)) * long;
+                    let small = Shape::Egg([0.3 * wide, 0.32 * long, 0.9 * thick]);
+                    let at = [aside, up, 0.9 * thick];
+                    kit.part(LIP, small, at, [0.0; 3], Join::Hard);
                 }
                 _ => {
                     let flat = |y0: f32, y1: f32| {

@@ -11,10 +11,12 @@
 mod cover;
 mod dormer;
 mod form;
+mod joinery;
 mod look;
 mod piece;
 mod ruin;
 mod top;
+mod wall;
 
 use crate::bake::{Stock, crop, line};
 use crate::key::{Key, Layer};
@@ -38,8 +40,13 @@ pub struct Plan {
     parts: Vec<OnceLock<Strip>>,
 }
 
-/// What is seen at each pixel of a strip and one more to each side, and what lies on its roofs there, if it has any.
-type Strip = (Vec<Option<Hit>>, Vec<Option<cover::Laid>>);
+/// What is seen at each pixel of a strip and one more to each side, what lies on its roofs there, if it has any, and
+/// what its walls are built of.
+type Strip = (
+    Vec<Option<Hit>>,
+    Vec<Option<cover::Laid>>,
+    Vec<Option<wall::Built>>,
+);
 
 impl Plan {
     /// Tiles across a strip.
@@ -86,12 +93,13 @@ impl Plan {
         let mut house = House::new(stock, &self.building, blocks.clone());
         house.left = Some(left);
         let frame = Frame::of(&house, i32::from(part));
-        let (hits, laid) = hits.get_or_init(|| {
+        let strip = hits.get_or_init(|| {
             let hits = raster(&house, &frame);
             let laid = house.clad(stock, &hits, &frame);
-            (hits, laid)
+            let built = house.build(stock, &hits, &frame);
+            (hits, laid, built)
         });
-        (row < self.building.h).then(|| paint(stock, &house, hits, laid, &frame, i32::from(row)))
+        (row < self.building.h).then(|| paint(stock, &house, strip, &frame, i32::from(row)))
     }
 }
 
@@ -783,14 +791,7 @@ fn row_of(house: &House, hit: &Hit) -> i32 {
 }
 
 /// Paints those pixels of a strip that stand on one row of tiles.
-fn paint(
-    stock: &Stock,
-    house: &House,
-    hits: &[Option<Hit>],
-    laid: &[Option<cover::Laid>],
-    f: &Frame,
-    row: i32,
-) -> Bitmap {
+fn paint(stock: &Stock, house: &House, (hits, laid, built): &Strip, f: &Frame, row: i32) -> Bitmap {
     let mut out = Bitmap::new(f.w as u16, f.h as u16, Point::new(-f.x0, -f.y0));
     let at = |x: i32, y: i32| {
         if y < 0 || y >= f.h {
@@ -813,11 +814,9 @@ fn paint(
                     && hit.kind != Kind::Floor
             });
             let (mut ink, face, material) = {
-                let laid = laid
-                    .get((y * (f.w + 2) + x + 1) as usize)
-                    .copied()
-                    .flatten();
-                house.look(stock, &hit, laid)
+                let i = (y * (f.w + 2) + x + 1) as usize;
+                let laid = laid.get(i).copied().flatten();
+                house.look(stock, &hit, laid, built[i])
             };
             out.texels[(y * f.w + x) as usize] = if outer && hit.kind != Kind::Floor {
                 line(ink.ramp, &face)

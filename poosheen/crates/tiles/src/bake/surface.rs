@@ -6,7 +6,7 @@ use crate::noise::{hash, noise};
 use crate::paint::{Ink, MIDDLE, Spot, Trait, look};
 use art::Texel;
 use core::f32::consts::SQRT_2;
-use core_::{Dir8, Tri};
+use core_::Dir8;
 
 /// Two materials with the same pattern do not lie in step.
 pub const fn seed(material: u16) -> u32 {
@@ -23,9 +23,7 @@ impl Stock {
             px: [p, p],
             period: [f32::from(GROUND_PERIOD); 2],
             time,
-            flow: None,
             variant,
-            lively: 1.0,
             patch: None,
         }
     }
@@ -62,43 +60,15 @@ impl Stock {
         )
     }
 
-    /// A liquid as it is where it is shallow. Its depth is a matter of light.
+    /// A liquid as it is where it is shallow and nothing lies on it. Its depth is a matter of light.
     pub fn liquid_ink(&self, material: u16, spot: &Spot) -> Ink {
         let m = self.material(material);
         look(&m.ground, m, spot, seed(material))
     }
 
-    pub fn liquid_texel(
-        &self,
-        material: u16,
-        phase: Phase,
-        flow: Option<Dir8>,
-        calm: u8,
-        variant: u32,
-        x: i32,
-        y: i32,
-        time: f32,
-    ) -> Texel {
-        let mut spot = self.spot(phase, x, y, variant, time);
-        spot.flow = flow;
-        let reach = self.px as f32 * 0.3;
-        for t in Tri::ALL {
-            if calm & (1 << t as u8) != 0 {
-                let d = match t {
-                    Tri::N => y,
-                    Tri::E => self.px - 1 - x,
-                    Tri::S => self.px - 1 - y,
-                    Tri::W => x,
-                };
-                spot.lively = spot.lively.min(d as f32 / reach);
-            }
-        }
-        texel(
-            &self.liquid_ink(material, &spot),
-            &FLAT,
-            0.0,
-            self.material(material),
-        )
+    pub fn liquid_texel(&self, material: u16, x: i32, y: i32) -> Texel {
+        let ink = self.liquid_ink(material, &self.spot((0, 0), x, y, 0, 0.0));
+        texel(&ink, &FLAT, 0.0, self.material(material))
     }
 
     /// Falling liquid: streaks straight along the flow that race down it, whatever way the wall looks.

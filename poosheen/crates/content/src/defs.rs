@@ -261,12 +261,20 @@ const fn puddles() -> f32 {
 }
 impl Layer {
     /// Single things that lie or grow about, rather than the surface itself.
-    pub fn loose(&self) -> bool {
+    pub fn loose(&self, on_liquid: bool) -> bool {
         match self.pattern {
             Pattern::Tufts { .. } | Pattern::Boulders { .. } | Pattern::Flowers { .. } => true,
+            Pattern::Leaves { .. } | Pattern::Bubbles { .. } => true,
             Pattern::Pebbles { .. } => self.cover < 1.0,
+            Pattern::Ripples { .. } => self.stirs > 0,
+            Pattern::Mottle { .. } => on_liquid,
             _ => false,
         }
+    }
+
+    /// Whether it lies on water, hides that, and gathers where nothing drives it away.
+    pub fn floats(&self) -> bool {
+        matches!(self.pattern, Pattern::Leaves { .. })
     }
 }
 impl Kind for Material {
@@ -278,6 +286,23 @@ impl Kind for Material {
         }
         if self.liquid.is_some() && !(self.passes.is_empty() && self.bares.is_empty()) {
             out.push("only dry ground passes into other ground".into());
+        }
+        let layers = &self.ground.layers;
+        if self.liquid.is_some() {
+            let plain = |l: &Layer| matches!(l.pattern, Pattern::Flat);
+            if !layers.first().is_some_and(plain) || !layers[1..].iter().all(|l| l.loose(true)) {
+                out.push("a liquid is `Flat`, with loose things on it".into());
+            }
+        } else if layers
+            .iter()
+            .any(|l| l.floats() || l.stirs > 0 && matches!(l.pattern, Pattern::Ripples { .. }))
+        {
+            out.push("only a liquid has leaves afloat or ripples that stir".into());
+        }
+        if let Some((size, steps)) = self.liquid.and_then(|l| l.murk)
+            && !(size >= 1.0 && (0.0..=3.0).contains(&steps))
+        {
+            out.push("`murk` is a tile wide or more and 0 to 3 steps dark".into());
         }
         if !(0.0..=1.5).contains(&self.snow) {
             out.push("`snow` goes from 0 to 1.5".into());
@@ -382,6 +407,10 @@ pub struct Liquid {
     /// Steps down the ramp for each tile of depth after the first.
     #[serde(default = "darkens")]
     pub darkens: f32,
+    /// Drifts of mud in it, off its banks: how wide they are, in tiles, and how many steps darker. They lie as the map
+    /// says and never come back.
+    #[serde(default)]
+    pub murk: Option<(f32, f32)>,
 }
 
 /// A surface as layers of patterns, first at the bottom.
@@ -533,6 +562,14 @@ pub enum Pattern {
     },
     /// Single rocks. In a liquid they stand out of it, with foam around them.
     Boulders {
+        size: f32,
+    },
+    /// Rafts of small leaves on a liquid. They gather along banks, in corners and about what stands there.
+    Leaves {
+        size: f32,
+    },
+    /// Gas that comes up here and there.
+    Bubbles {
         size: f32,
     },
 }
@@ -919,7 +956,7 @@ pub struct Lit {
     pub share: f32,
 }
 
-#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Head {
     Square,
     Arched,

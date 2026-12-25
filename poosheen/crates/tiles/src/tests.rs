@@ -620,6 +620,81 @@ fn no_step_is_pressed_or_drawn_out() {
     }
 }
 
+/// No liquid comes back after a few tiles: what lies on it lies otherwise wherever one looks.
+#[test]
+fn liquids_never_repeat() {
+    const N: i32 = 64;
+    let c = content();
+    let mut set = Tileset::new(&c, 32);
+    for m in wet(&c) {
+        let mut a = Area::new("sea", AreaKind::Surface, N, N);
+        fill(
+            &mut a,
+            &octagon(0, 0, N, N, 0),
+            cell(Form::Liquid { depth: 1 }, 0, m),
+        );
+        let laid = lay_all(&mut set, &a);
+        let there: std::collections::HashSet<_> = laid
+            .iter()
+            .filter(|i| i.layer == Layer::Strew)
+            .map(|i| (i.x, i.y, i.piece))
+            .collect();
+        assert!(there.len() > 20, "{m}: bare");
+        for by in 1..=40 {
+            for (x, y) in [(by * 32, 0), (0, by * 32)] {
+                let again = there
+                    .iter()
+                    .filter(|(a, b, p)| there.contains(&(a + x, b + y, *p)))
+                    .count();
+                assert!(again * 20 < there.len(), "{m}: {again} again after {by}");
+            }
+        }
+    }
+}
+
+/// Leaves afloat gather where there is a bank, most of all in corners, and leave open water nearly free.
+#[test]
+fn leaves_gather_along_banks() {
+    const N: i32 = 96;
+    let c = content();
+    let mut set = Tileset::new(&c, 32);
+    let floats = |set: &Tileset, i: &crate::Instance| match set.key(i.piece) {
+        Some(Key::Strew {
+            material, layer, ..
+        }) => set.stock.strewn[usize::from(*material)][usize::from(*layer)].floats(),
+        _ => false,
+    };
+    let mut some = 0;
+    for m in wet(&c) {
+        let mut a = Area::new("lake", AreaKind::Surface, N, N);
+        let land = cell(Form::Floor, 0, dry(&c)[0]);
+        fill(&mut a, &octagon(0, 0, N, N, 0), land);
+        let water = cell(Form::Liquid { depth: 1 }, 0, m);
+        fill(&mut a, &octagon(4, 4, N - 8, N - 8, 0), water);
+        let laid = lay_all(&mut set, &a);
+        let (mut near, mut amid) = (0, 0);
+        for i in laid.iter().filter(|i| floats(&set, i)) {
+            let away = |v: i32| (v / 32 - 4).min(N - 5 - v / 32);
+            if away(i.x).min(away(i.y)) < 2 {
+                near += 1;
+            } else {
+                amid += 1;
+            }
+        }
+        if near + amid == 0 {
+            continue;
+        }
+        some += 1;
+        // Rows of tiles next to land, and all others.
+        let (edge, open) = (2 * 4 * (N - 10), (N - 12) * (N - 12));
+        assert!(
+            near * open > 5 * amid * edge,
+            "{m}: {near} near, {amid} amid"
+        );
+    }
+    assert!(some > 0, "nothing floats anywhere");
+}
+
 /// Things strewn about lie on their own ground, all of them, and stand across tile sides.
 #[test]
 fn strewn_things_keep_to_their_ground() {
@@ -645,6 +720,18 @@ fn strewn_things_keep_to_their_ground() {
                         i.y - b.pivot.y + k as i32 / i32::from(b.w),
                     );
                     let p = Point::new(x.div_euclid(32), y.div_euclid(32));
+                    if c.materials[content::Ref::new(*material)].liquid.is_some() {
+                        tiles.insert(p);
+                        // On water they may lie before a slanting bank, but no pixel lies on it.
+                        let on = a.cell(p, triangle(x.rem_euclid(32), y.rem_euclid(32), 32));
+                        assert!(
+                            on.is_none_or(|o| matches!(o.form, Form::Liquid { .. })
+                                && (o.level, o.material) == (i.level, *material)),
+                            "{:?} at {x}, {y}",
+                            set.key(i.piece)
+                        );
+                        continue;
+                    }
                     if tiles.insert(p)
                         && let Some(tile) = a.tile(p)
                     {

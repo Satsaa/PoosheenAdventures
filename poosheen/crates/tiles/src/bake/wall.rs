@@ -101,9 +101,7 @@ impl Stock {
                 px: [p, p],
                 period: [f32::from(WALL_PERIOD), f32::from(GROUND_PERIOD)],
                 time: 0.0,
-                flow: None,
                 variant: 0,
-                lively: 1.0,
                 patch: None,
             },
             seed(material) ^ 0xa11,
@@ -503,9 +501,7 @@ impl Stock {
             px: [p, p],
             period: [f32::from(GROUND_PERIOD); 2],
             time: 0.0,
-            flow: None,
             variant: 0,
-            lively: 1.0,
             patch: None,
         };
         let mut ink = look(self.wall_look(material), m, &spot, seed(material) ^ 0xa11);

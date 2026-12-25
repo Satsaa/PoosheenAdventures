@@ -110,10 +110,15 @@ fn links_go_on_into_the_neighbour() {
     }
 }
 
-/// A state can be told from the idle and moves by itself, and what leads there ends where it goes on.
+/// A state can be told from the idle and moves by itself, and what leads there ends where it goes on. So it is with
+/// each of a family that has the state: a barrel without a lid cannot be opened.
 #[test]
 fn states_look_different() {
-    for (_, name, m) in CONTENT.models.iter().filter(|(.., m)| !m.states.is_empty()) {
+    let each = CONTENT.models.iter().flat_map(|(_, name, m)| {
+        let family = m.family().enumerate();
+        family.map(move |(i, m)| (format!("{name} ({i})"), m))
+    });
+    for (name, m) in each.filter(|(_, m)| !m.states.is_empty()) {
         let m = if m.joins() { m.joined(&[]) } else { m.clone() };
         for px in SIZES {
             let baker = Baker::new(&m, px);
