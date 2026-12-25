@@ -226,7 +226,7 @@ function drawMini(s) {
   if (to.width !== w || to.height !== h) [to.width, to.height] = [w, h];
   // Whole pixels of the screen to each of its own, and never much of a small screen.
   const dots = devicePixelRatio || 1;
-  const times = Math.max(1, Math.floor(Math.min(200, innerWidth * 0.32) * dots / 80));
+  const times = Math.max(1, Math.floor(Math.min(270, innerWidth * 0.36) * dots / 134));
   to.style.width = `${w * times / dots}px`;
   to.style.height = `${h * times / dots}px`;
   const pixels = new Uint8ClampedArray(bytes.buffer, bytes.byteOffset + 12, w * h * 4);

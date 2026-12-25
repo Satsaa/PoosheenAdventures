@@ -681,9 +681,9 @@ impl Sheet {
     }
 }
 
-/// Puts a picture under what is written, with a margin on a dark ground.
+/// Puts a picture under what is written.
 fn beneath(o: &mut Overlay, i: &Image) {
-    let (w, h) = (i.w as u32 + 4, i.h as u32 + 4);
+    let (w, h) = (i.w as u32, i.h as u32);
     let wide = o.w.max(w);
     let mut rgba = vec![0; (wide * (o.h + 2 + h) * 4) as usize];
     let mut put = |x: u32, y: u32, c: &[u8]| {
@@ -693,21 +693,9 @@ fn beneath(o: &mut Overlay, i: &Image) {
     for (k, c) in o.rgba.as_chunks::<4>().0.iter().enumerate() {
         put(k as u32 % o.w, k as u32 / o.w, c);
     }
-    for y in 0..h {
-        for x in 0..w {
-            put(x, o.h + 2 + y, &DARK);
-        }
-    }
-    let lit = i
-        .rgba
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .enumerate()
-        .filter(|(_, c)| c[3] > 0);
-    for (k, c) in lit {
-        let (x, y) = (k as u32 % i.w as u32, k as u32 / i.w as u32);
-        put(x + 2, o.h + 4 + y, &[c[0], c[1], c[2], 255]);
+    let lit = i.rgba.as_chunks::<4>().0.iter().enumerate();
+    for (k, c) in lit.filter(|(_, c)| c[3] > 0) {
+        put(k as u32 % w, o.h + 2 + k as u32 / w, c);
     }
     (o.w, o.h, o.rgba) = (wide, o.h + 2 + h, rgba);
 }

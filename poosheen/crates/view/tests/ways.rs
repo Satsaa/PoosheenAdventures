@@ -72,3 +72,39 @@ fn a_click_on_a_hatch_or_stairs_goes_there() {
     assert!(tried > 8 && within > 0, "{tried} tried, {within} within");
     assert!(wrong.is_empty(), "{tried} tried\n{}", wrong.join("\n"));
 }
+
+#[test]
+fn the_small_map_leads_where_it_shows() {
+    let content = Arc::new(Content::embedded().expect("content"));
+    let maker = Arc::new(Worlds::new(content.clone()));
+    let mut v = Viewer::new(content, maker.clone(), Settings::default());
+    v.patient = true;
+    v.resize(640, 400);
+    v.wanted();
+    v.made(maker.make(1, &|_, _| true));
+    let inside = |v: &mut Viewer| {
+        v.draw_mini();
+        let (i, _) = v.mini().expect("a small map");
+        assert_eq!(i.rgba.len(), i.w * i.h * 4);
+        (i.w as i32, i.h as i32, i.rgba.clone())
+    };
+    // In the open one is in the middle, and a pixel further is two tiles further.
+    v.visit_at((0, Point::new(150, 150)), None);
+    let (w, h, _) = inside(&mut v);
+    let from = v.tile_under(320.0, 200.0);
+    v.mini_tap(w / 2 + 10, h / 2 + 1);
+    let to = v.tile_under(320.0, 200.0);
+    assert!((to.0 - from.0 - 20.0).abs() < 4.0, "{from:?} {to:?}");
+    assert!((to.1 - from.1).abs() < 4.0, "{from:?} {to:?}");
+    // Its corners are no land.
+    v.mini_tap(0, 0);
+    assert_eq!(v.tile_under(320.0, 200.0), to);
+    // A place of two floors: the second plate is the other one, and one is back where it was bright.
+    v.visit_at((12, Point::new(13, 38)), None);
+    inside(&mut v);
+    v.mini_tap(5, 17);
+    assert_eq!(v.areas().1, 13);
+    inside(&mut v);
+    v.mini_tap(5, 7);
+    assert_eq!(v.areas().1, 12);
+}

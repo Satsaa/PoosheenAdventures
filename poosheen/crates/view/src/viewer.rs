@@ -1017,7 +1017,7 @@ impl Viewer {
     }
 
     /// Draws the small map again if what it shows is no longer so.
-    fn draw_mini(&mut self) {
+    pub fn draw_mini(&mut self) {
         let (Some(world), Some(scene)) = (&self.world, &self.scene) else {
             return;
         };
@@ -1025,15 +1025,13 @@ impl Viewer {
             return;
         }
         if self.mini.as_ref().is_none_or(|m| m.land != scene.land()) {
-            self.mini = Some(Mini::new(scene, world, &self.guide, &self.content));
+            let been = self.mini.take().map(Mini::been).unwrap_or_default();
+            self.mini = Some(Mini::new(scene, world, &self.guide, &self.content, been));
         }
-        let scale = self.scale();
-        let (w, h) = self.window;
-        let sight = (f64::from(w) / scale, f64::from(h) / scale);
         let blink = self.patient || (self.seconds * 2.0) as i64 % 2 == 0;
         let centre = self.centre;
         if let Some(m) = &mut self.mini {
-            m.show(centre, sight, blink);
+            m.show(centre, blink);
         }
     }
 

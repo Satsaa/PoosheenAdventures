@@ -89,7 +89,7 @@ header .icon[aria-pressed="false"] { color: inherit; }
 #signs .here { left: -7px; top: -7px; width: 14px; height: 14px; padding: 0; background: #fff; border: 3px solid #100e1e; border-radius: 50%; }
 #lands { position: fixed; top: calc(56px + env(safe-area-inset-top)); left: 8px; right: 8px; width: fit-content; max-width: calc(100vw - 16px); display: flex; overflow-x: auto; background: var(--back); border-radius: 10px; }
 #lands button { flex: none; height: 40px; padding: 0 12px; }
-#mini { position: fixed; inset: auto 8px calc(12px + env(safe-area-inset-bottom)) auto; box-sizing: content-box; padding: 6px; background: #100e1ecc; border-radius: 8px; image-rendering: pixelated; cursor: pointer; touch-action: manipulation; }
+#mini { position: fixed; inset: auto 8px calc(12px + env(safe-area-inset-bottom)) auto; image-rendering: pixelated; cursor: pointer; touch-action: manipulation; }
 #mini[hidden] { display: none; }
 #legend { position: fixed; top: calc(56px + env(safe-area-inset-top)); left: 8px; max-width: min(420px, calc(100vw - 16px)); margin: 0; padding: 6px 12px 8px; background: var(--back); border-radius: 10px; pointer-events: none; }
 #lands:not([hidden]) + #legend { top: calc(104px + env(safe-area-inset-top)); }

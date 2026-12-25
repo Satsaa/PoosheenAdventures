@@ -196,8 +196,8 @@ impl Sheet {
 }
 
 // Lit from the north-west, like the hills. Digits are steps of a ramp, dots let through what is below.
-const ROUND: [&str; 5] = [".454.", "45432", "44321", ".321.", "..0.."];
-const POINTED: [&str; 6] = ["..5..", ".543.", ".432.", "54321", "43211", "..0.."];
+pub const ROUND: [&str; 5] = [".454.", "45432", "44321", ".321.", "..0.."];
+pub const POINTED: [&str; 6] = ["..5..", ".543.", ".432.", "54321", "43211", "..0.."];
 const PEAK: [&str; 6] = [
     "....6....",
     "...662...",
