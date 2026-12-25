@@ -8,7 +8,6 @@ pub mod stair;
 mod surface;
 mod wall;
 
-#[cfg(test)]
 pub use rock::Hit as Struck;
 pub use wall::up_wall;
 
