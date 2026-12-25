@@ -1166,10 +1166,7 @@ pub fn pool(content: &Content, biome: Option<u16>) -> u16 {
     if let Some(w) = own {
         return w.index;
     }
-    let clear = content.materials.iter().find(|(_, _, m)| {
-        m.liquid.is_some_and(|l| l.swimmable) && m.tags.iter().any(|t| t.0 == "water")
-    });
-    clear.map_or(0, |m| m.0.index)
+    content.water().map_or(0, |r| r.index)
 }
 
 #[cfg(test)]

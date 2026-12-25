@@ -648,7 +648,9 @@ impl<'c> DataRule<'c> {
                 let (a, b) = (slot(from), slot(to));
                 for (e, x) in plan.edges() {
                     let free = x.data.bar == Bar::Open && !x.data.secret;
-                    if x.data.sight || open.is_some_and(|o| o != free) || edges.contains(&Some(e)) {
+                    // One only drops down has no door that could be shut.
+                    let other = |o: bool| o != free || o && x.data.drop;
+                    if x.data.sight || open.is_some_and(other) || edges.contains(&Some(e)) {
                         continue;
                     }
                     let fits = |old: Option<NodeId>, n: NodeId, other: usize| match old {
@@ -891,6 +893,9 @@ fn lock(
     if !worked.way.contains_key(&way) {
         return Err("only a plain way can be barred".into());
     }
+    if plan.edge(way).is_some_and(|e| e.data.drop) {
+        return Err("what one drops down has its own bolt".into());
+    }
     let (before, can) = worked.before(way);
     let signals = plan
         .nodes()
@@ -1091,6 +1096,21 @@ mod tests {
         for (_, _, r) in content.rules.iter() {
             assert!(used.contains_key(&r.name), "{} is never used", r.name);
         }
+    }
+
+    /// What bars a way would take the place of what keeps one from going back through it.
+    #[test]
+    fn what_one_drops_down_is_never_barred() {
+        let content = crate::known();
+        let mut drops = 0;
+        for seed in 0..300 {
+            let (plan, _) = grown(&content, seed);
+            for (e, x) in plan.edges().filter(|(_, x)| x.data.drop) {
+                drops += 1;
+                assert_eq!(x.data.bar, Bar::Open, "seed {seed}: way {}", e.0);
+            }
+        }
+        assert!(drops > 0);
     }
 
     #[test]

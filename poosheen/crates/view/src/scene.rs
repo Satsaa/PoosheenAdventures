@@ -728,9 +728,14 @@ impl Scene {
                     Who::Actor(_) => None,
                 })
                 .collect();
-            Rig::new(area, guide.parts(base.index), &content, |i| {
+            let mut rig = Rig::new(area, guide.parts(base.index), &content, |i| {
                 works.contains(&i)
-            })
+            });
+            let here =
+                |l: &&core_::Link| l.from.0 as usize == base.index && l.to.0 as usize == base.index;
+            let ends = world.links.iter().filter(here);
+            rig.join(area, ends.map(|l| (l.from.1, l.to.1)));
+            rig
         });
         let mut scene = Self {
             tide: Tide::default(),

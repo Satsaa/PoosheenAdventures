@@ -1153,3 +1153,36 @@ fn great_beasts_are_met_on_the_way() {
         "{dragons:?} dragons in {every:?}"
     );
 }
+
+/// What is dug and built after the land is made leaves its walls whole: each as deep as its steps ask for.
+#[test]
+fn walls_are_as_deep_as_they_are_high_when_all_is_built() {
+    use land::Rule;
+    all(|_, made, wrong| {
+        for (i, (field, area)) in made.plan.fields.iter().zip(&made.world.areas).enumerate() {
+            // The sea around islands in the sky is taken away, and with it what their shores stood on.
+            if field.sky {
+                continue;
+            }
+            let found = land::check(area).into_iter();
+            let bad = found.filter(|b| matches!(b.rule, Rule::Wall | Rule::Facing | Rule::Step));
+            wrong.extend(bad.map(|b| format!("area {i}: {b}")));
+        }
+    });
+}
+
+/// Only the land lies under the sky. Every place one goes into is as dim as it says, at any hour and in any weather.
+#[test]
+fn no_place_one_goes_into_has_a_sky() {
+    all(|_, made, wrong| {
+        let fields = made.plan.fields.len();
+        for (i, area) in made.world.areas.iter().enumerate() {
+            if area.dim.is_none() != (i < fields) {
+                wrong.push(format!("area {i}, {}: dim is {:?}", area.name, area.dim));
+            }
+        }
+        if made.world.areas.len() == fields {
+            wrong.push("there is no place to go into".into());
+        }
+    });
+}
