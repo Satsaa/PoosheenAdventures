@@ -146,6 +146,11 @@ impl Parts {
     pub fn give(&mut self, start: u32, n: u32) {
         self.free.give(start, n);
     }
+
+    /// The one that lies there.
+    pub fn at(&self, i: u32) -> Part {
+        self.all.get(i as usize).copied().unwrap_or_default()
+    }
 }
 
 #[cfg(test)]

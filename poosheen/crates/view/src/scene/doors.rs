@@ -121,6 +121,7 @@ fn falls(
             z: things[i].z - things[i].body.up,
             up: px / 2,
             reach: l.reach * px as f32 * SHORT,
+            steady: l.reach * px as f32 * SHORT,
             color: [16, 8, 0].map(|s| (l.color >> s & 255) as f32 / 255.0),
             power,
         },

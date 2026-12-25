@@ -12,8 +12,8 @@ use pa_view::settings::{self, Graphics, What};
 use pa_view::views::VIEWS;
 use pa_view::{
     Art, Dot, DotShape, Fetch, Frame, Lamp, Light, Looks, Maker, Oven, Piece, Scene, Settings,
-    Sprite, Strip, StripId, Studio, Supply, Switch, Switches, Things, Veil, Viewer, ZOOMS, Zoom,
-    kept,
+    Sprite, Stats, Strip, StripId, Studio, Supply, Switch, Switches, Things, Veil, Viewer, ZOOMS,
+    Zoom, kept,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
@@ -801,6 +801,11 @@ impl<'a> Set<'a> {
     }
 
     fn draw(&self, off: &mut Offscreen) -> Rgba {
+        self.drawn(off).0
+    }
+
+    /// The picture, and what it took.
+    fn drawn(&self, off: &mut Offscreen) -> (Rgba, Stats) {
         let canvas = off.canvas(SIZE.0, SIZE.1);
         let mut switches = Switches {
             shadows: self.shadows,
@@ -809,7 +814,7 @@ impl<'a> Set<'a> {
         if !self.mirrors {
             switches.knobs.set(Knob::ReflectionStrength, 0.0);
         }
-        off.renderer.render(
+        let stats = off.renderer.render(
             &Frame {
                 supply: self.yard,
                 soon: &[],
@@ -854,7 +859,7 @@ impl<'a> Set<'a> {
             &canvas.create_view(&Default::default()),
             SIZE,
         );
-        pixels(&off.read(&canvas).expect("a picture"))
+        (pixels(&off.read(&canvas).expect("a picture")), stats)
     }
 }
 
@@ -958,6 +963,61 @@ fn the_nearer_one_is_in_front_in_any_order() {
     assert!(changed(&bare, &one).len() > changed(&bare, &alone).len());
 }
 
+/// Shadows are kept from one picture to the next, and what is kept looks as if it were drawn anew.
+#[test]
+fn only_shadows_that_change_are_drawn_again() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let content = content();
+    let yard = Yard::new(&content, false);
+    let model = content.models.find("tree").expect("a tree");
+    let tree = |x| {
+        Sprite::new(
+            yard.things.id(model, "idle", Dir8::S),
+            Point::new(x, 120),
+            0,
+        )
+    };
+    let mut set = Set::new(&yard);
+    set.shadows = true;
+    set.sprites = vec![tree(100), tree(230)];
+    set.lamps = vec![Lamp {
+        at: Point::new(150, 110),
+        z: 0,
+        up: 12,
+        reach: 80.0,
+        steady: 80.0,
+        color: [1.0, 0.7, 0.4],
+        power: 1.0,
+    }];
+    let (first, all) = set.drawn(&mut off);
+    assert!(all.anew > 0, "there are no shadows");
+    let (again, still) = set.drawn(&mut off);
+    assert_eq!(still.anew, 0, "nothing has moved");
+    assert!(again == first, "what stands still looks different");
+
+    set.lamps[0].reach = 70.0;
+    set.lamps[0].power = 0.8;
+    let (dim, flicker) = set.drawn(&mut off);
+    assert_eq!(flicker.anew, 0, "a lamp that flickers moves no shadow");
+    assert!(dim != first, "the lamp does not flicker");
+
+    let mut change = |set: &Set, what: &str| {
+        let (kept, some) = set.drawn(&mut off);
+        assert!(some.anew > 0, "{what}: no shadow is drawn");
+        assert!(some.anew < all.anew, "{what}: every shadow is drawn again");
+        let mut fresh = Offscreen::new().expect("something to draw with");
+        let wrong = changed(&kept, &set.draw(&mut fresh));
+        assert!(wrong.is_empty(), "{what}: {} pixels are wrong", wrong.len());
+    };
+    set.sprites[0] = tree(103);
+    change(&set, "a tree moves");
+    for x in [40, 77, -60] {
+        set.corner = Point::new(x, x / 2);
+        change(&set, "the view moves");
+    }
+}
+
 #[test]
 fn light_stays_where_it_belongs() {
     let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
@@ -989,6 +1049,7 @@ fn light_stays_where_it_belongs() {
         z: 0,
         up: 12,
         reach,
+        steady: reach,
         color: [1.0, 0.7, 0.4],
         power: 1.0,
     }];

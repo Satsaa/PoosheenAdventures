@@ -19,7 +19,8 @@ struct Light {
     veil_colors: array<vec4<f32>, 3>,
     spell: vec4<f32>,     // pixels per tile where there is magic, or 0; which view of views.wgsl is asked for; whether the
     // mask holds shadows of the sun; height of the highest pixel of the land
-    sea: vec4<f32>,       // pixels between the points of the shore, or 0; layers of the mask that hold something
+    // Pixels between the points of the shore, or 0; layers of the mask that hold something; where in the mask the corner is.
+    sea: vec4<f32>,
     snow: vec4<i32>,      // corner of the sheet of snow, pixels per spot of it or 0
     k: Knobs,             // how all of it looks, by the names in knobs.rs, which writes this struct
 };
@@ -76,7 +77,10 @@ fn kind(p: vec2<i32>) -> i32 {
 
 // How much of what a light sends to a pixel things keep from it, by the number of the light's color, from 0.
 fn in_mask(p: vec2<i32>, color: i32) -> f32 {
-    let all = textureLoad(mask, p, color / 4, 0);
+    // It holds the world by its pixels, modulo its size: see held.rs.
+    let size = vec2<i32>(textureDimensions(mask));
+    let at = p + vec2<i32>(l.sea.zw);
+    let all = textureLoad(mask, select(at, at - size, at >= size), color / 4, 0);
     return dot(all, select(vec4<f32>(0.0), vec4<f32>(1.0), vec4<i32>(0, 1, 2, 3) == vec4<i32>(color % 4)));
 }
 
@@ -724,7 +728,8 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             if more.y > 0.0 {
                 free -= shade(before - spot.xy, id, more.y) * l.k.lamp_shadow_strength;
             }
-            if filled && more.z > 0.0 {
+            // The mask does not know that a flame that flickers reaches less far.
+            if filled && more.z > 0.0 && far < spot.w {
                 free *= 1.0 - in_mask(p, i32(more.z) - 1) * l.k.lamp_shadow_strength;
             }
             if filled && (k & 63) == OUTSIDE {

@@ -92,6 +92,7 @@ mod tests {
                 z: rng.below(300) as i32,
                 up: rng.below(60) as i32,
                 reach: 20.0 + rng.below(120) as f32,
+                steady: 140.0,
                 color: [1.0; 3],
                 power: 1.0,
             })

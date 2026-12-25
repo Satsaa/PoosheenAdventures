@@ -213,6 +213,7 @@ pub fn bolt(
         z,
         up: px,
         reach: 9.0 * unit,
+        steady: 9.0 * unit,
         color: [r, g, b],
         power: 0.9 * now.bright.sqrt(),
     });

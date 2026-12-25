@@ -3,6 +3,7 @@
 // in the way. Pixels are places in space here: east, south, up, as in light.wgsl.
 
 struct Throw {
+    // Of the picture, and the size of the mask, which is larger.
     corner: vec2<i32>,
     size: vec2<i32>,
     // To the sun, one pixel long on the picture's larger axis, and how many of those a shadow reaches: more than
@@ -26,6 +27,8 @@ struct Cast {
     @location(2) part: u32,
     // How long a lamp's shadow is, in 1/16 pixels, and which of the four colors holds it.
     @location(3) long: vec2<u32>,
+    // From a pixel of the picture to where the mask holds it: see held.rs.
+    @location(4) shift: vec2<i32>,
 };
 
 struct Flat {
@@ -42,6 +45,7 @@ struct Flat {
     @location(5) @interpolate(flat) info: vec4<i32>,
     // Where its thing stands, and whether the shadow in the sun ends too early, 0 to 1.
     @location(6) @interpolate(flat) at: vec4<f32>,
+    @location(7) @interpolate(flat) shift: vec2<i32>,
 };
 
 const EGG = 0;
@@ -138,8 +142,11 @@ fn vs(@builtin(vertex_index) v: u32, i: Cast) -> Flat {
         cut = smoothstep(1.0, 1.25, (middle.z + up - at.z) / max(l.way.z, 0.01) / max(most, 1.0));
     } else {
         let lamp = i.what.y;
-        let spot = textureLoad(lamps, vec2<i32>(lamp % 256 * 3, lamp / 256), 0);
-        light = vec4<f32>(spot.xyz - vec3<f32>(vec2<f32>(l.corner), 0.0), spot.w);
+        let texel = vec2<i32>(lamp % 256 * 3, lamp / 256);
+        let spot = textureLoad(lamps, texel, 0).xyz;
+        // As far as it ever reaches, or the shadows would have to be laid anew whenever it flickers.
+        let steady = textureLoad(lamps, texel + vec2<i32>(2, 0), 0).w;
+        light = vec4<f32>(spot - vec3<f32>(vec2<f32>(l.corner), 0.0), steady);
         most = f32(i.long.x) / 16.0;
         let away = middle - light.xyz;
         // How often the way from the lamp to the shape its shadow is long.
@@ -161,7 +168,7 @@ fn vs(@builtin(vertex_index) v: u32, i: Cast) -> Flat {
     let half = wide(p, aside) * grows + 2.5;
     let c = vec2<f32>(f32(v & 1u), f32(v >> 1u));
     let q = on_picture(middle) + along * mix(before, beyond, c.x) + aside * half * (c.y * 2.0 - 1.0);
-    let s = q / vec2<f32>(l.size) * 2.0 - 1.0;
+    let s = (q + vec2<f32>(i.shift)) / vec2<f32>(l.size) * 2.0 - 1.0;
     let into = into_of(p);
     var out: Flat;
     out.pos = vec4<f32>(s.x, -s.y, 0.5, 1.0);
@@ -172,6 +179,7 @@ fn vs(@builtin(vertex_index) v: u32, i: Cast) -> Flat {
     out.light = light;
     out.info = vec4<i32>(p.kind, i32(i.part) + 1, p.cuts, i32(i.long.y));
     out.at = vec4<f32>(at, cut);
+    out.shift = i.shift;
     return out;
 }
 
@@ -258,7 +266,7 @@ fn through(kind: i32, form: vec3<f32>, o: vec3<f32>, d: vec3<f32>) -> vec2<f32> 
 
 @fragment
 fn fs(in: Flat) -> @location(0) vec4<f32> {
-    let p = vec2<i32>(floor(in.pos.xy));
+    let p = vec2<i32>(floor(in.pos.xy)) - in.shift;
     let k = i32(textureLoad(paint, p, 0).w * 255.0 + 0.5);
     if k == 0 {
         discard;

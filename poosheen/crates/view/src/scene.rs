@@ -328,6 +328,7 @@ fn ember(content: &Content, palette: &Palette, cell: &Cell) -> Option<Lamp> {
         z: 0,
         up: 0,
         reach: 3.6,
+        steady: 3.6,
         color: [0, 1, 2].map(|i| f32::from(color[i]) / 255.0),
         power: m.glow * 0.6,
     })
@@ -619,6 +620,7 @@ impl Scene {
                     let l = Lamp {
                         at: Point::new(x * px + px / 2, y * px + px / 2),
                         reach: l.reach * px as f32,
+                        steady: l.reach * px as f32,
                         up: px / 2,
                         z: area
                             .cell(p, Tri::S)
@@ -1075,6 +1077,7 @@ impl Scene {
                 z: t.z,
                 up,
                 reach,
+                steady: l.reach * px,
                 color: [16, 8, 0].map(|s| (l.color >> s & 255) as f32 / 255.0),
                 power: l.power * (1.0 - 0.4 * low) * self.awake(t.thing),
             });

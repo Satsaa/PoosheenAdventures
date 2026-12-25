@@ -3,16 +3,17 @@
 use crate::atlas::{Atlas, Key, Place};
 use crate::bins::{BIN, Bins};
 use crate::frame::{
-    Dot, DotShape, Fetch, Frame, MAX_SWAPS, Overlay, Piece, Pose, Raised, Spell, Sprite, Supply,
-    Switches,
+    Dot, DotShape, Fetch, Frame, Lamp, MAX_SWAPS, Overlay, Piece, Pose, Raised, Spell, Sprite,
+    Supply, Switches,
 };
+use crate::held::{self, Held, Item, Span, key};
 use crate::knobs::{Knob, Knobs};
 use crate::mirror::{self, how};
 use crate::room::{self, Rect, Room};
 use crate::shade::{self, Shades};
 use crate::shore;
 use crate::snow::Sheet;
-use crate::throw::{self, Cast, Caster, Plan};
+use crate::throw::{self, Anew, Cast, Caster, Plan, Sun};
 use crate::views::{self, Stage};
 use art::Palette;
 use bytemuck::{Pod, Zeroable};
@@ -173,6 +174,8 @@ pub struct Stats {
     pub dots: usize,
     /// Pixels of the low-resolution picture that were lit.
     pub pixels: u32,
+    /// Pixels of the mask, counted in each of its layers, whose shadows were drawn anew.
+    pub anew: u32,
     /// Strips that were asked for and are not there yet.
     pub waiting: usize,
     pub pages: usize,
@@ -189,11 +192,28 @@ struct Chunk {
     rooms: Vec<Option<[i32; 4]>>,
     /// Which slots the buffer was made of, as one number.
     shown: Option<u64>,
+    /// The slot of each piece in it, and where that shows.
+    laid: Vec<Option<(u32, Span)>>,
+    /// The pieces in it whose outline or height changes with the time.
+    stirs: Vec<Stirs>,
     used_at: u64,
     highest: i32,
     lowest: i32,
     /// Its water, and what that could show.
     shore: mirror::Shore,
+}
+
+/// A piece of ground as shadows see it that moves.
+struct Stirs {
+    piece: usize,
+    strip: Key,
+    ahead: f32,
+    span: Span,
+}
+
+/// Where a picture shows on the map that reaches so far from a spot.
+const fn shown_at(at: Point, r: [i32; 4]) -> Span {
+    [at.x - r[0], at.y - r[1], at.x + r[2], at.y + r[3]]
 }
 
 impl Chunk {
@@ -217,6 +237,8 @@ impl Chunk {
             shore: mirror::Shore::new(supply, at, &pieces),
             pieces,
             shown: None,
+            laid: Vec::new(),
+            stirs: Vec::new(),
             used_at: 0,
             highest: 0,
             lowest: 0,
@@ -326,6 +348,7 @@ pub struct Renderer {
     foam: wgpu::RenderPipeline,
     tops: wgpu::RenderPipeline,
     mask: wgpu::RenderPipeline,
+    wipe: wgpu::RenderPipeline,
     light: wgpu::RenderPipeline,
     dots: wgpu::RenderPipeline,
     spread: wgpu::RenderPipeline,
@@ -346,6 +369,13 @@ pub struct Renderer {
     sprites: wgpu::Buffer,
     casts: wgpu::Buffer,
     casters: Vec<Caster>,
+    /// What of the mask is still true.
+    held: Held,
+    /// What shadows fall on, but for ground that stays as it is: things, and ground on its way.
+    fall_on: Vec<Item>,
+    fall_on_tide: Vec<Item>,
+    /// The lamps that threw shadows in the last picture, with their colors.
+    colors: Vec<(Lamp, u8)>,
     /// What is laid into water, and after that the foam.
     images: wgpu::Buffer,
     dot_buffer: wgpu::Buffer,
@@ -738,6 +768,7 @@ pub fn shaders() -> Vec<(&'static str, String)> {
         plain("look.wgsl", include_str!("look.wgsl")),
         plain("draw.wgsl", include_str!("draw.wgsl")),
         plain("mask.wgsl", include_str!("mask.wgsl")),
+        plain("wipe.wgsl", include_str!("wipe.wgsl")),
         plain("mirror.wgsl", include_str!("mirror.wgsl")),
         plain("tops.wgsl", include_str!("tops.wgsl")),
         plain("dots.wgsl", include_str!("dots.wgsl")),
@@ -867,6 +898,17 @@ impl Renderer {
                 strip: true,
             },
         );
+        let wipe = pipeline(
+            &device,
+            &PipelineSpec {
+                label: "wipe",
+                source: &shader("wipe.wgsl", include_str!("wipe.wgsl")),
+                buffers: &[],
+                targets: &[plain(LAYER)],
+                depth: None,
+                strip: false,
+            },
+        );
         let light = light(&device, false);
         let dots = pipeline(
             &device,
@@ -955,6 +997,10 @@ impl Renderer {
             sprites: growing_buffer(&device, "sprites", 1 << 16),
             casts: growing_buffer(&device, "casts", 1 << 16),
             casters: Vec::new(),
+            held: Held::default(),
+            fall_on: Vec::new(),
+            fall_on_tide: Vec::new(),
+            colors: Vec::new(),
             images: growing_buffer(&device, "images", 1 << 14),
             dot_buffer: growing_buffer(&device, "dots", 1 << 14),
             palette: data_texture(&device, "palette", (8, 1), F::Rgba8Unorm),
@@ -1003,6 +1049,7 @@ impl Renderer {
             foam,
             tops,
             mask,
+            wipe,
             light,
             dots,
             spread,
@@ -1139,7 +1186,8 @@ impl Renderer {
         };
         let view = |t: &wgpu::Texture| t.create_view(&Default::default());
         let picture = make("picture", LAYER, size);
-        let (mask, masks) = mask_texture(&self.device, size, throw::LEAST_LAYERS);
+        let (mask, masks) = mask_texture(&self.device, held::size(size), throw::LEAST_LAYERS);
+        self.held.forget();
         self.targets = Some(Targets {
             size,
             layers: [
@@ -1408,7 +1456,7 @@ impl Renderer {
         let supply = frame.supply;
         let mut missing = 0;
         let seen = self.ground(frame, room, started, &mut missing);
-        let raised = self.raise(supply, room, started, &mut missing);
+        let (raised, on_tide) = self.raise(frame, room, started, &mut missing);
         *waiting += missing;
         let next = Showing {
             place: supply.place(),
@@ -1421,6 +1469,7 @@ impl Renderer {
         }
         self.showing = Some(next);
         self.raised = raised.len() as u32;
+        self.fall_on_tide = on_tide;
         self.tide_of = supply
             .tide()
             .iter()
@@ -1473,14 +1522,16 @@ impl Renderer {
     /// Ground on its way up or down, as far as it is in view.
     fn raise(
         &mut self,
-        supply: &dyn Supply,
+        frame: &Frame,
         room: Rect,
         started: Instant,
         missing: &mut usize,
-    ) -> Vec<Inst> {
+    ) -> (Vec<Inst>, Vec<Item>) {
+        let supply = frame.supply;
+        let seconds = frame.seconds.rem_euclid(CLOCK) as f32;
         let [_, _, w, h] = room.within(room.from);
         let more = OVERHANG * supply.px();
-        let mut out = Vec::new();
+        let (mut out, mut items) = (Vec::new(), Vec::new());
         for r in supply.tide() {
             let (x, y) = (r.piece.at.x - room.from.x, r.piece.at.y - room.from.y);
             if x < -more || y < -more || x > w as i32 + more || y > h as i32 + more {
@@ -1492,10 +1543,27 @@ impl Renderer {
                 self.highest = self.highest.max(top);
                 self.land.0 = self.land.0.max(top);
                 self.land.1 = self.land.1.min(r.piece.z);
-                out.push(afloat(r, p.slot));
+                let inst = afloat(r, p.slot);
+                let strip = (supply.realm(), r.piece.strip);
+                let ahead = f32::from(inst.play[0] & 0x7fff) / 64.0;
+                let now = self
+                    .atlas
+                    .drawing(strip, seconds, ahead, Some(inst.play[1]));
+                let number = now.map_or(0, |d| u64::from(d.number));
+                let mut span = shown_at(r.piece.at, p.reach);
+                span[3] += i32::from(r.down);
+                items.push(Item {
+                    key: key(bytemuck::bytes_of(&inst)
+                        .iter()
+                        .map(|b| u64::from(*b))
+                        .chain([number])),
+                    span,
+                    layers: held::ALL,
+                });
+                out.push(inst);
             }
         }
-        out
+        (out, items)
     }
 
     /// Brings every chunk in view up to date and says which they are.
@@ -1637,6 +1705,33 @@ impl Renderer {
                             usage: wgpu::BufferUsages::VERTEX,
                         })
                 });
+                // Shadows on what came, went or is another picture now are drawn anew.
+                let laid: Vec<Option<(u32, Span)>> = chunk
+                    .pieces
+                    .iter()
+                    .zip(&spots)
+                    .map(|(p, s)| s.map(|s| (s.slot, shown_at(p.at, s.reach))))
+                    .collect();
+                chunk.laid.resize(laid.len(), None);
+                for (was, is) in chunk.laid.iter().zip(&laid).filter(|(a, b)| a != b) {
+                    for (_, span) in was.iter().chain(is) {
+                        self.held.stain(*span, held::ALL);
+                    }
+                }
+                chunk.laid = laid;
+                let there = chunk.pieces.iter().zip(&chunk.laid).enumerate();
+                chunk.stirs = there
+                    .filter_map(|(piece, (p, laid))| {
+                        let strip = (supply.realm(), p.strip);
+                        let span = laid.filter(|_| self.atlas.stirs(strip))?.1;
+                        Some(Stirs {
+                            piece,
+                            strip,
+                            ahead: f32::from((p.ahead * 64.0) as u16 & 0x7fff) / 64.0,
+                            span,
+                        })
+                    })
+                    .collect();
                 chunk.shown = Some(shown);
             }
             *unlaid += waiting;
@@ -1668,6 +1763,7 @@ impl Renderer {
         order.sort_unstable();
         let mut list = Vec::with_capacity(order.len());
         self.casters.clear();
+        self.fall_on.clear();
         let seconds = frame.seconds.rem_euclid(CLOCK) as f32;
         let sun = frame.light.casts(frame.switches.shadows).map(room::ray);
         let longest = frame.switches.knobs[Knob::ShadowLength].floor();
@@ -1723,16 +1819,29 @@ impl Renderer {
             let stands = u8::from(s.pose == Pose::Stands);
             // In 1/64 of a second. The highest bit says that it is out.
             let ahead = (s.ahead.max(0.0) * 64.0) as u16 & 0x7fff;
-            let key = (frame.supply.realm(), shows);
-            if let Some(heads) = self
+            let strip = (frame.supply.realm(), shows);
+            let now = self
                 .atlas
-                .heads(key, seconds, f32::from(ahead) / 64.0, hold)
-            {
-                self.casters.push(Caster {
-                    at: [s.at.x, s.at.y + s.z, s.z],
-                    girth: s.girth,
-                    heads,
+                .drawing(strip, seconds, f32::from(ahead) / 64.0, hold);
+            if let Some(d) = now {
+                // The card is told which one it is, so that its shadow is always that of what shows.
+                hold = Some(d.number);
+                let look = key([u64::from(strip.1.0), u64::from(d.number)]);
+                let (z, sort) = (s.z as u64, s.sort as u64);
+                let [x, y] = [s.at.x, s.at.y].map(|v| v as u64);
+                self.fall_on.push(Item {
+                    key: key([look, x, y, z, sort, u64::from(stands)]),
+                    span: shown_at(s.at, d.reach),
+                    layers: held::ALL,
                 });
+                if let Some(heads) = d.heads {
+                    self.casters.push(Caster {
+                        at: [s.at.x, s.at.y + s.z, s.z],
+                        girth: s.girth,
+                        heads,
+                        look,
+                    });
+                }
             }
             list.push(Inst {
                 at: [s.at.x, s.at.y],
@@ -1757,7 +1866,7 @@ impl Renderer {
     }
 
     /// Finds out who throws which shadows, and makes room for them.
-    fn plan(&mut self, frame: &Frame, room: &Room) -> Plan {
+    fn plan(&mut self, frame: &Frame) -> Plan {
         let toward = frame.light.casts(frame.switches.shadows);
         let lamps = if frame.switches.lamps && frame.light.lamps > 0.0 {
             &frame.lamps[..frame.lamps.len().min(MAX_LAMPS)]
@@ -1765,38 +1874,165 @@ impl Renderer {
             &[]
         };
         let many = frame.shades.map_or(0, |s| s.rows.len());
-        let long = frame.switches.knobs[Knob::LampShadowLength];
-        let plan = Plan::new(&self.casters, toward.is_some(), (lamps, many), long);
+        let knobs = &frame.switches.knobs;
+        let long = knobs[Knob::LampShadowLength];
+        let plan = Plan::new(
+            &self.casters,
+            toward.is_some(),
+            (lamps, many),
+            long,
+            &self.colors,
+        );
+        let colors = lamps.iter().copied().zip(plan.lamps.iter().copied());
+        self.colors = colors.filter(|l| l.1 > 0).collect();
+        if let Some(t) = &mut self.targets {
+            if t.masks.len() < plan.layers {
+                let size = held::size(t.size);
+                (t.mask, t.masks) = mask_texture(&self.device, size, plan.layers);
+                self.held.forget();
+                self.groups = None;
+            }
+            let low = self.land.1.clamp(-8192, 8192) as f32;
+            let bits = |k: Knob| u64::from(knobs[k].to_bits());
+            let place = self.showing.map_or([0; 3], |s| [s.place, s.realm, s.land]);
+            let own = [bits(Knob::ShadowLength), bits(Knob::ShadowFade)];
+            self.held.begin(
+                key(place.into_iter().chain(own)),
+                (t.mask.width(), t.mask.height()),
+                low,
+            );
+        }
+        plan
+    }
+
+    /// Finds out which parts of the mask are no longer true, and which shadows lie there. Where nothing moves these are
+    /// none, whatever the lamps do: how brightly they burn is a matter of the light.
+    fn anew(
+        &mut self,
+        frame: &Frame,
+        room: &Room,
+        plan: &Plan,
+        seen: &[(u64, Point)],
+    ) -> Vec<Anew> {
+        let Some((w, h)) = self
+            .targets
+            .as_ref()
+            .map(|t| (t.mask.width(), t.mask.height()))
+        else {
+            return Vec::new();
+        };
+        let low = self.land.1.clamp(-8192, 8192) as f32;
+        let knobs = &frame.switches.knobs;
+        let most = knobs[Knob::ShadowLength].floor();
+        // The same step as that of `light.wgsl`: a pixel along the longer axis of the picture.
+        let toward = frame.light.casts(frame.switches.shadows);
+        let way = toward.map_or([0.0, 0.0, 1.0], |t| self.held.way(room::ray(t), most));
+        let sun = Sun { way, most };
+        let corner = room.drawn.from;
+        let data = MaskData {
+            corner: [corner.x, corner.y],
+            size: [w as i32, h as i32],
+            way: [way[0], way[1], way[2], most],
+            low: [low, knobs[Knob::ShadowFade], 0.0, 0.0],
+        };
+        self.queue
+            .write_buffer(&self.mask_data, 0, bytemuck::bytes_of(&data));
+
+        let mut items = std::mem::take(&mut self.fall_on);
+        items.extend(&self.fall_on_tide);
+        let seconds = frame.seconds.rem_euclid(CLOCK) as f32;
+        for k in seen {
+            let Some(c) = self.chunks.get(k) else {
+                continue;
+            };
+            items.extend(c.stirs.iter().filter_map(|s| {
+                let now = self.atlas.drawing(s.strip, seconds, s.ahead, None)?;
+                let at = [k.1.x as u64, k.1.y as u64, s.piece as u64];
+                Some(Item {
+                    key: key(at.into_iter().chain([u64::from(now.number)])),
+                    span: s.span,
+                    layers: held::ALL,
+                })
+            }));
+        }
+        let parts = &self.atlas.parts;
+        let mut spans: Vec<Span> = Vec::with_capacity(plan.pairs.len());
+        for p in &plan.pairs {
+            let c = &self.casters[p.caster];
+            let key = p.key(&self.casters, sun, frame.lamps);
+            let span = self.held.span(key).unwrap_or_else(|| {
+                c.heads
+                    .iter()
+                    .map(|h| p.span(c, &parts.at(*h), sun, frame.lamps, low))
+                    .reduce(|a, b| {
+                        [
+                            a[0].min(b[0]),
+                            a[1].min(b[1]),
+                            a[2].max(b[2]),
+                            a[3].max(b[3]),
+                        ]
+                    })
+                    .unwrap_or_default()
+            });
+            spans.push(span);
+            items.push(Item {
+                key,
+                span,
+                layers: 1 << p.layer(),
+            });
+        }
+        let stale = self.held.anew(items, (room.lit, room.drawn), plan.layers);
+
+        let mut out = Vec::new();
+        let mut casts: Vec<Cast> = Vec::new();
+        for (layer, parts_of) in stale.iter().enumerate().filter(|s| !s.1.is_empty()) {
+            // From the picture into the mask, for each part.
+            let shifts: Vec<[i32; 2]> = parts_of
+                .iter()
+                .map(|s| {
+                    let to =
+                        |v: i32, corner: i32, size: u32| v.rem_euclid(size as i32) - (v - corner);
+                    [to(s[0], corner.x, w), to(s[1], corner.y, h)]
+                })
+                .collect();
+            let mut lists: Vec<Vec<Cast>> = vec![Vec::new(); parts_of.len()];
+            let own = plan.pairs.iter().zip(&spans);
+            for (p, span) in own.filter(|(p, _)| p.layer() == layer) {
+                let near = (0..parts_of.len()).filter(|i| held::meet(*span, parts_of[*i]));
+                let near: Vec<usize> = near.collect();
+                if near.is_empty() {
+                    continue;
+                }
+                let c = &self.casters[p.caster];
+                for head in c.heads.iter() {
+                    let span = p.span(c, &parts.at(*head), sun, frame.lamps, low);
+                    for i in near.iter().filter(|i| held::meet(span, parts_of[**i])) {
+                        lists[*i].push(p.cast(c, *head, shifts[*i]));
+                    }
+                }
+            }
+            for ((s, shift), list) in parts_of.iter().zip(shifts).zip(lists) {
+                let from = casts.len() as u32;
+                casts.extend(list);
+                out.push(Anew {
+                    layer,
+                    at: [
+                        (s[0] - corner.x + shift[0]) as u32,
+                        (s[1] - corner.y + shift[1]) as u32,
+                        (s[2] - s[0]) as u32,
+                        (s[3] - s[1]) as u32,
+                    ],
+                    casts: from..casts.len() as u32,
+                });
+            }
+        }
         fill_buffer(
             &self.device,
             &self.queue,
             &mut self.casts,
-            bytemuck::cast_slice(&plan.list),
+            bytemuck::cast_slice(&casts),
         );
-        if let Some(t) = &mut self.targets
-            && t.masks.len() < plan.layers.len()
-        {
-            (t.mask, t.masks) = mask_texture(&self.device, t.size, plan.layers.len());
-            self.groups = None;
-        }
-        // The same step as that of `light.wgsl`: a pixel along the longer axis of the picture.
-        let [x, y, z] = room::ray(toward.unwrap_or([0.0, 0.0, 1.0]));
-        let knobs = &frame.switches.knobs;
-        let Point { x: left, y: top } = room.drawn.from;
-        let data = MaskData {
-            corner: [left, top],
-            size: [room.size.0 as i32, room.size.1 as i32],
-            way: [x, y, z, knobs[Knob::ShadowLength].floor()],
-            low: [
-                self.land.1.clamp(-8192, 8192) as f32,
-                knobs[Knob::ShadowFade],
-                0.0,
-                0.0,
-            ],
-        };
-        self.queue
-            .write_buffer(&self.mask_data, 0, bytemuck::bytes_of(&data));
-        plan
+        out
     }
 
     /// Finds all that shows in the water of what is `lit`. Says where the images end in their buffer, and where the
@@ -2094,7 +2330,7 @@ impl Renderer {
                 _ => 0.0,
             };
             let color = plan.lamps.get(i).copied().unwrap_or(0);
-            data[i * 3 + 2] = [l.up as f32, unit, f32::from(color), 0.0];
+            data[i * 3 + 2] = [l.up as f32, unit, f32::from(color), l.steady.max(1.0)];
         }
         write_rows(
             &self.queue,
@@ -2184,6 +2420,12 @@ impl Renderer {
         list.len() as u32
     }
 
+    /// Where the mask holds what is so far east or south on the map.
+    fn in_mask(&self, at: i32, size: impl Fn(&wgpu::Texture) -> u32) -> f32 {
+        let size = self.targets.as_ref().map_or(1, |t| size(&t.mask));
+        at.rem_euclid(size as i32) as f32
+    }
+
     fn uniforms(&mut self, frame: &Frame, room: &Room, plan: &Plan) {
         let Point { x, y } = room.drawn.from;
         let corner = [x, y];
@@ -2258,9 +2500,9 @@ impl Renderer {
                     } else {
                         0.0
                     },
-                    plan.layers.len() as f32,
-                    0.0,
-                    0.0,
+                    plan.layers as f32,
+                    self.in_mask(x, |t| t.width()),
+                    self.in_mask(y, |t| t.height()),
                 ],
                 snow: frame.snow.map_or([0; 4], |s| [s.at.x, s.at.y, s.wide, 0]),
                 knobs: frame.switches.knobs,
@@ -2507,7 +2749,7 @@ impl Renderer {
         }
         ahead.clear();
         self.later = ahead;
-        let plan = self.plan(frame, &room);
+        let plan = self.plan(frame);
         let lamps = self.lamps(frame, &plan, room.drawn.from, room.size);
         let dots = self.dots(frame.dots);
         let stage = views::view(frame.switches.view).map(|v| v.stage);
@@ -2520,6 +2762,12 @@ impl Renderer {
             [room.drawn, room.lit, room.seen].map(|r| r.within(room.drawn.from));
         let only =
             |pass: &mut wgpu::RenderPass, [x, y, w, h]: [u32; 4]| pass.set_scissor_rect(x, y, w, h);
+        // A picture that nobody will see has none.
+        let anew = if self.covered && waiting > 0 {
+            Vec::new()
+        } else {
+            self.anew(frame, &room, &plan, &seen)
+        };
         let mut stats = Stats {
             chunks: seen.len(),
             sprites: sprites as usize,
@@ -2527,6 +2775,7 @@ impl Renderer {
             lamps,
             dots: dots as usize,
             pixels: lit[2] * lit[3],
+            anew: anew.iter().map(|a| a.at[2] * a.at[3]).sum(),
             waiting,
             pages: self.atlas.page_count(),
             ..Default::default()
@@ -2552,9 +2801,8 @@ impl Renderer {
         let bloom = frame.switches.bloom && stage != Some(Stage::Light);
         let keeps = bloom || stage == Some(Stage::After);
         let mut parts = Pass::ALL.to_vec();
-        let shadows = !plan.layers.is_empty();
         parts.retain(|p| match p {
-            Pass::Shadows => shadows,
+            Pass::Shadows => !anew.is_empty(),
             Pass::Dots => !early.is_empty(),
             Pass::Bloom => bloom,
             _ => true,
@@ -2633,18 +2881,27 @@ impl Renderer {
                 pass.draw(0..4, 0..sprites);
             }
         }
-        for (i, range) in plan.layers.iter().enumerate() {
+        for own in anew.chunk_by(|a, b| a.layer == b.layer) {
+            let layer = own[0].layer;
+            let (first, last) = (anew[0].layer, anew[anew.len() - 1].layer);
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("mask"),
-                color_attachments: &[attachment(&t.masks[i])],
-                timestamp_writes: time(Pass::Shadows, i == 0, i + 1 == plan.layers.len()),
+                color_attachments: &[onto(&t.masks[layer])],
+                timestamp_writes: time(Pass::Shadows, layer == first, layer == last),
                 ..Default::default()
             });
-            only(&mut pass, lit);
+            pass.set_pipeline(&self.wipe);
+            for a in own {
+                only(&mut pass, a.at);
+                pass.draw(0..3, 0..1);
+            }
             pass.set_pipeline(&self.mask);
             pass.set_bind_group(0, &g.mask, &[]);
             pass.set_vertex_buffer(0, self.casts.slice(..));
-            pass.draw(0..4, range.clone());
+            for a in own.iter().filter(|a| !a.casts.is_empty()) {
+                only(&mut pass, a.at);
+                pass.draw(0..4, a.casts.clone());
+            }
         }
         if images.1 > 0 {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -2823,9 +3080,9 @@ impl Renderer {
         )
     }
 
-    /// Side of the largest picture there can be.
+    /// Side of the largest picture there can be, which leaves room for a mask of its shadows.
     pub fn largest(&self) -> u32 {
-        self.device.limits().max_texture_dimension_2d
+        self.device.limits().max_texture_dimension_2d - held::MORE
     }
 
     /// The low-resolution picture of the last frame, with what is around the window.

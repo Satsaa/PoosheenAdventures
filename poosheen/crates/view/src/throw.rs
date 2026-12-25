@@ -1,9 +1,11 @@
-//! Which shapes throw which shadows. Each caster in the light of the sun, and each near a lamp, gives its shapes once,
-//! and `mask.wgsl` lays the shadow of each onto the picture. Lights whose light may meet have a color each there, so
+//! Who throws which shadows. Each caster in the light of the sun, and each near a lamp, gives its shapes, and `mask.wgsl`
+//! lays the shadow of each onto the picture. Lights whose light may meet have a color each there, so
 //! that the light pass finds the shadows of one in one place: see [`Plan`].
 
 use crate::frame::Lamp;
+use crate::held::{Span, key};
 use crate::shade::{length, stands_in_light};
+use art::Part;
 use bytemuck::{Pod, Zeroable};
 use std::ops::Range;
 use std::sync::Arc;
@@ -14,6 +16,8 @@ const COLORS: usize = 4;
 pub const LEAST_LAYERS: usize = 2;
 /// The most, so shadows of so many times [`COLORS`] lights can lie on one spot. Weaker lamps beyond have none.
 pub const MOST_LAYERS: usize = 4;
+/// So many pixels from where it was a lamp is still the same one.
+const SAME: i32 = 8;
 
 /// Something that throws shadows.
 pub struct Caster {
@@ -23,29 +27,174 @@ pub struct Caster {
     pub girth: f32,
     /// Its shapes, as numbers in [`crate::parts::Parts`].
     pub heads: Arc<[u32]>,
+    /// Another one for each drawing that it may show.
+    pub look: u64,
 }
 
 /// A shape in the light of one lamp or the sun, as `mask.wgsl` reads it.
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable, Debug, PartialEq, Eq)]
 pub struct Cast {
-    at: [i32; 2],
+    pub at: [i32; 2],
     /// Height, and which lamp or -1.
-    what: [i16; 2],
-    part: u32,
+    pub what: [i16; 2],
+    pub part: u32,
     /// How long the shadow is in 1/16 pixels, and which color it goes to.
-    long: [u16; 2],
+    pub long: [u16; 2],
+    /// From a pixel of the picture to where the mask holds it.
+    pub shift: [i16; 2],
 }
 
-pub const LAYOUT: [wgpu::VertexAttribute; 4] =
-    wgpu::vertex_attr_array![0 => Sint32x2, 1 => Sint16x2, 2 => Uint32, 3 => Uint16x2];
+pub const LAYOUT: [wgpu::VertexAttribute; 5] = wgpu::vertex_attr_array![0 => Sint32x2, 1 => Sint16x2, 2 => Uint32, 3 => Uint16x2, 4 => Sint16x2];
+
+/// The sun as shadows know it.
+#[derive(Clone, Copy)]
+pub struct Sun {
+    /// See [`crate::room::ray`].
+    pub way: [f32; 3],
+    /// How many of those a shadow reaches at most.
+    pub most: f32,
+}
+
+/// Somebody in the light of one lamp or the sun.
+#[derive(Clone, Copy, Debug)]
+pub struct Pair {
+    /// Its number among the casters.
+    pub caster: usize,
+    /// Which lamp, or `None` for the sun.
+    pub lamp: Option<usize>,
+    /// How long the shadow gets.
+    pub long: f32,
+    /// Of all colors of all layers, from 0.
+    pub color: usize,
+}
+
+impl Pair {
+    pub const fn layer(&self) -> usize {
+        self.color / COLORS
+    }
+
+    /// The same number for as long as the shadow stays as it is, but for what it falls on.
+    pub fn key(&self, casters: &[Caster], sun: Sun, lamps: &[Lamp]) -> u64 {
+        let c = &casters[self.caster];
+        let bits = |v: f32| u64::from(v.to_bits());
+        let light = self.lamp.map_or_else(
+            || {
+                let [x, y, z] = sun.way.map(bits);
+                [x, y, z, bits(sun.most)]
+            },
+            |i| {
+                let l = &lamps[i];
+                [
+                    l.at.x as u64,
+                    (l.at.y + l.z) as u64,
+                    (l.z + l.up) as u64,
+                    bits(l.steady),
+                ]
+            },
+        );
+        let own = [c.look, self.color as u64, bits(self.long)];
+        key(c.at.map(|v| v as u64).into_iter().chain(own).chain(light))
+    }
+
+    /// The shape for the card. `shift` leads into the mask.
+    pub fn cast(&self, c: &Caster, part: u32, shift: [i32; 2]) -> Cast {
+        Cast {
+            at: [c.at[0], c.at[1]],
+            what: [c.at[2] as i16, self.lamp.map_or(-1, |i| i as i16)],
+            part,
+            long: [(self.long * 16.0) as u16, (self.color % COLORS) as u16],
+            shift: shift.map(|v| v as i16),
+        }
+    }
+
+    /// Where on the map the shadow of one of its shapes may lie: all that `mask.wgsl` covers,
+    /// reckoned the same way. `low` is the lowest ground there is.
+    pub fn span(&self, c: &Caster, p: &Part, sun: Sun, lamps: &[Lamp], low: f32) -> Span {
+        let reach = |way| reach(p, way);
+        let wide = |[x, y]: [f32; 2]| reach([x, y, -y]);
+        let [x, y, up] = p.at();
+        let ground = c.at[2] as f32;
+        let middle = [x, y, ground + up];
+        let top = middle[2] + reach([0.0, 0.0, 1.0]);
+        let (falls, grows) = match self.lamp {
+            None => {
+                let [x, y, z] = sun.way;
+                let long = ((top - low) / z.max(0.01)).clamp(0.0, sun.most.max(0.0));
+                ([-x * long, (z - y) * long], 1.0)
+            }
+            Some(i) => {
+                let l = &lamps[i];
+                let from = [
+                    (l.at.x - c.at[0]) as f32 + 0.5,
+                    (l.at.y + l.z - c.at[1]) as f32 + 0.5,
+                    (l.z + l.up) as f32,
+                ];
+                let [x, y, z]: [f32; 3] = std::array::from_fn(|k| middle[k] - from[k]);
+                let side = reach([1.0, 0.0, 0.0]).max(reach([0.0, 1.0, 0.0]));
+                let mut long = self.long / (x.hypot(y) - side).max(4.0);
+                let under = from[2] - top;
+                if under > 0.5 {
+                    long = long.min((top - low) / under);
+                }
+                let far = (x * x + y * y + z * z).sqrt();
+                let long = long.clamp(0.0, l.steady.max(1.0) / far.max(1.0));
+                ([x * long, (y - z) * long], 1.0 + long)
+            }
+        };
+        let far = falls[0].hypot(falls[1]);
+        let along = if far > 0.01 {
+            falls.map(|v| v / far)
+        } else {
+            [1.0, 0.0]
+        };
+        let aside = [-along[1], along[0]];
+        let half = wide(aside) * grows + 2.5;
+        let ends = [-wide(along) - 2.5, far + wide(along) * grows + 2.5];
+        let middle = [middle[0], middle[1] - middle[2]];
+        let edge = |k: usize| {
+            let v = ends.map(|e| middle[k] + along[k] * e);
+            let more = (aside[k] * half).abs();
+            let to = c.at[k];
+            [
+                to + (v[0].min(v[1]) - more).floor() as i32 - 1,
+                to + (v[0].max(v[1]) + more).ceil() as i32 + 1,
+            ]
+        };
+        let ([left, right], [up, down]) = (edge(0), edge(1));
+        [left, up, right, down]
+    }
+}
+
+/// How far a shape reaches from its middle in a direction, as in `mask.wgsl`.
+fn reach(p: &Part, way: [f32; 3]) -> f32 {
+    let [x, y, z] = [0, 1, 2].map(|i| {
+        let a = p.axis(i);
+        (a[0] * way[0] + a[1] * way[1] + a[2] * way[2]).abs()
+    });
+    let whole = (x * x + y * y + z * z).sqrt();
+    match p.kind() {
+        art::cast::BOX => x + y + z,
+        art::cast::CONE => x.hypot(y) + z,
+        art::cast::LIMB => whole + z * p.form().2,
+        _ => whole,
+    }
+}
+
+/// A part of a layer of the mask to draw anew, and its shapes among all of them.
+pub struct Anew {
+    pub layer: usize,
+    /// Left, top, width and height in the mask.
+    pub at: [u32; 4],
+    pub casts: Range<u32>,
+}
 
 /// All shadows of a picture.
 #[derive(Default)]
 pub struct Plan {
-    pub list: Vec<Cast>,
-    /// What of the list goes to which layer.
-    pub layers: Vec<Range<u32>>,
+    pub pairs: Vec<Pair>,
+    /// How many layers hold any.
+    pub layers: usize,
     /// For each lamp the color that holds its shadows, counted from 1 over all layers, or 0 for none.
     pub lamps: Vec<u8>,
     /// Whether the first color of all holds the shadows of the sun.
@@ -53,34 +202,30 @@ pub struct Plan {
 }
 
 impl Plan {
-    /// Only the first `many` lamps throw any, `longer` times as long as usual.
+    /// Only the first `many` lamps throw any, `longer` times as long as usual. `had` are those of the last picture with
+    /// their colors, which they keep if they can.
     pub fn new(
         casters: &[Caster],
         sun: bool,
         (lamps, many): (&[Lamp], usize),
         longer: f32,
+        had: &[(Lamp, u8)],
     ) -> Self {
-        let mut colors: Vec<Vec<Cast>> = vec![Vec::new(); MOST_LAYERS * COLORS];
-        let mut add = |c: &Caster, lamp: i16, long: f32, color: usize| {
-            let [x, y, z] = c.at;
-            colors[color].extend(c.heads.iter().map(|part| Cast {
-                at: [x, y],
-                what: [z as i16, lamp],
-                part: *part,
-                long: [(long * 16.0) as u16, (color % COLORS) as u16],
-            }));
-        };
-        let sun = sun && casters.iter().any(|c| !c.heads.is_empty());
+        let sun = sun && !casters.is_empty();
+        let mut pairs = Vec::new();
         if sun {
-            for c in casters {
-                add(c, -1, 0.0, 0);
-            }
+            pairs.extend((0..casters.len()).map(|caster| Pair {
+                caster,
+                lamp: None,
+                long: 0.0,
+                color: 0,
+            }));
         }
         // The strongest first, then by where they are, so that who has none does not change with the order.
         let lamps_near = &lamps[..many.min(lamps.len())];
         let mut order: Vec<usize> = (0..lamps_near.len()).collect();
         order.sort_by(|a, b| {
-            let of = |i: &usize| (&lamps[*i], lamps[*i].reach * lamps[*i].power);
+            let of = |i: &usize| (&lamps[*i], lamps[*i].steady * lamps[*i].power);
             let ((a, p), (b, q)) = (of(a), of(b));
             q.total_cmp(&p)
                 .then((a.at.y, a.at.x, a.z).cmp(&(b.at.y, b.at.x, b.z)))
@@ -89,52 +234,71 @@ impl Plan {
         let mut taken: Vec<Vec<usize>> = vec![Vec::new(); MOST_LAYERS * COLORS];
         for i in order {
             let l = &lamps[i];
-            let near = |c: &&Caster| {
+            let near = |c: &usize| {
+                let c = &casters[*c];
                 let [x, y, z] = c.at;
                 let (dx, dy) = ((x - l.at.x) as f32, (y - l.at.y - l.z) as f32);
                 let far = (dx * dx + dy * dy).sqrt();
                 // Of what stands on another floor the head may still reach into the light.
-                far < l.reach + c.girth
+                far < l.steady + c.girth
                     && stands_in_light(c.girth, far)
-                    && (z as f32) < (l.z + l.up) as f32 + l.reach
+                    && (z as f32) < (l.z + l.up) as f32 + l.steady
             };
-            let mut all = casters.iter().filter(near).peekable();
+            let mut all = (0..casters.len()).filter(near).peekable();
             if all.peek().is_none() {
                 continue;
             }
-            let free = (usize::from(sun)..taken.len())
-                .find(|c| taken[*c].iter().all(|o| !meet(l, &lamps[*o])));
-            let Some(color) = free else { continue };
+            // Another color would mean to lay all its shadows anew, and so would taking that of another one.
+            let mut wished = [false; MOST_LAYERS * COLORS];
+            let mut own: Option<(i32, usize)> = None;
+            for (o, color) in had {
+                let color = usize::from(*color) - 1;
+                let far = apart(o, l);
+                if far <= SAME {
+                    if own.is_none_or(|k| far < k.0) {
+                        own = Some((far, color));
+                    }
+                } else if meet(o, l) {
+                    wished[color] = true;
+                }
+            }
+            let free = |c: &usize| taken[*c].iter().all(|o| !meet(l, &lamps[*o]));
+            let any = || (usize::from(sun)..taken.len()).filter(free);
+            let color = own
+                .map(|k| k.1)
+                .filter(|c| *c >= usize::from(sun) && free(c))
+                .or_else(|| any().find(|c| !wished[*c]))
+                .or_else(|| any().next());
+            let Some(color) = color else { continue };
             taken[color].push(i);
             out[i] = color as u8 + 1;
-            for c in all {
-                add(c, i as i16, length(c.girth) * longer, color);
-            }
-        }
-        let mut list = Vec::with_capacity(colors.iter().map(Vec::len).sum());
-        let mut layers = Vec::new();
-        for layer in colors.chunks(COLORS) {
-            let from = list.len() as u32;
-            layer.iter().for_each(|c| list.extend(c));
-            layers.push(from..list.len() as u32);
-        }
-        while layers.last().is_some_and(Range::is_empty) {
-            layers.pop();
+            pairs.extend(all.map(|caster| Pair {
+                caster,
+                lamp: Some(i),
+                long: length(casters[caster].girth) * longer,
+                color,
+            }));
         }
         Self {
-            list,
-            layers,
+            layers: pairs.iter().map(|p| p.layer() + 1).max().unwrap_or(0),
+            pairs,
             lamps: out,
             sun,
         }
     }
 }
 
+fn apart(a: &Lamp, b: &Lamp) -> i32 {
+    let south = |l: &Lamp| l.at.y + l.z;
+    let (dx, dy) = (a.at.x - b.at.x, south(a) - south(b));
+    dx.abs().max(dy.abs())
+}
+
 /// Whether there may be a pixel of the picture that both light. How high it is may make up for how far south it is.
 fn meet(a: &Lamp, b: &Lamp) -> bool {
     let up = |l: &Lamp| l.at.y - l.up;
     let (dx, dy) = ((a.at.x - b.at.x) as f32, (up(a) - up(b)) as f32);
-    let r = a.reach + b.reach;
+    let r = a.steady + b.steady;
     dx * dx + dy * dy * 0.5 < r * r
 }
 
@@ -149,6 +313,7 @@ mod tests {
             z: 0,
             up: 20,
             reach: 100.0,
+            steady: 100.0,
             color: [1.0; 3],
             power,
         }
@@ -159,6 +324,7 @@ mod tests {
             at: [x, y, 0],
             girth: 5.0,
             heads: Arc::from([1, 4, 6]),
+            look: 1,
         }
     }
 
@@ -167,7 +333,7 @@ mod tests {
         let lamps: Vec<Lamp> = (0..40).map(|i| lamp(i * 50, 1.0)).collect();
         let all: Vec<Caster> = (0..40).map(|i| caster(i * 50 + 20, 10)).collect();
         for sun in [false, true] {
-            let p = Plan::new(&all, sun, (&lamps, 40), 1.0);
+            let p = Plan::new(&all, sun, (&lamps, 40), 1.0, &[]);
             assert_eq!(p.sun, sun);
             for (i, a) in p.lamps.iter().enumerate() {
                 assert!(*a > u8::from(sun), "lamp {i}");
@@ -175,12 +341,10 @@ mod tests {
                     assert!(a != b || !meet(&lamps[i], &lamps[k]), "{i} and {k}");
                 }
             }
-            for (l, range) in p.layers.iter().enumerate() {
-                for c in &p.list[range.start as usize..range.end as usize] {
-                    let color = l * COLORS + usize::from(c.long[1]);
-                    let own = usize::try_from(c.what[1]).map_or(1, |i| usize::from(p.lamps[i]));
-                    assert_eq!(color + 1, own);
-                }
+            for c in &p.pairs {
+                let own = c.lamp.map_or(1, |i| usize::from(p.lamps[i]));
+                assert_eq!(c.color + 1, own);
+                assert!(c.layer() < p.layers);
             }
         }
     }
@@ -188,7 +352,7 @@ mod tests {
     #[test]
     fn where_there_are_too_many_the_strong_ones_keep_theirs() {
         let lamps: Vec<Lamp> = (0..30).map(|i| lamp(i, i as f32)).collect();
-        let p = Plan::new(&[caster(50, 0)], true, (&lamps, 30), 1.0);
+        let p = Plan::new(&[caster(50, 0)], true, (&lamps, 30), 1.0, &[]);
         assert!(p.lamps[..15].iter().all(|c| *c == 0));
         assert!(p.lamps[15..].iter().all(|c| *c > 0));
     }
@@ -200,14 +364,54 @@ mod tests {
             false,
             (&[lamp(0, 1.0)], 1),
             1.0,
+            &[],
         );
-        assert!(p.list.is_empty() && p.layers.is_empty() && p.lamps == [0]);
+        assert!(p.pairs.is_empty() && p.layers == 0 && p.lamps == [0]);
         let mut thin = caster(30, 0);
         thin.girth = 0.0;
         assert!(
-            Plan::new(&[thin], false, (&[lamp(0, 1.0)], 1), 1.0)
-                .list
+            Plan::new(&[thin], false, (&[lamp(0, 1.0)], 1), 1.0, &[])
+                .pairs
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn a_lamp_keeps_its_color_whoever_comes_and_goes() {
+        let all = [caster(20, 10), caster(90, 10), caster(160, 10)];
+        let mut lamps = vec![lamp(0, 1.0), lamp(70, 1.2), lamp(140, 1.4)];
+        let first = Plan::new(&all, true, (&lamps, 3), 1.0, &[]);
+        let had: Vec<(Lamp, u8)> = lamps.iter().copied().zip(first.lamps.clone()).collect();
+        // Now the weakest is the strongest, and a new one is stronger still.
+        lamps[0].power = 9.0;
+        lamps.insert(0, lamp(100, 20.0));
+        let then = Plan::new(&all, true, (&lamps, 4), 1.0, &had);
+        assert_eq!(then.lamps[1..], first.lamps);
+        assert!(!first.lamps.contains(&then.lamps[0]));
+    }
+
+    /// What is drawn anew is found by where shadows may lie.
+    #[test]
+    fn a_span_holds_the_shape_and_its_shadow() {
+        let sun = Sun {
+            way: [0.5, 0.2, 0.7],
+            most: 150.0,
+        };
+        let block = Part::block([0.0, 0.0, 20.0], [4.0, 4.0, 20.0]);
+        let of = |lamp, long| Pair {
+            caster: 0,
+            lamp,
+            long,
+            color: 0,
+        };
+        let c = caster(1000, 500);
+        let [left, up, right, down] = of(None, 0.0).span(&c, &block, sun, &[], 0.0);
+        // It is 40 high, so its shadow ends 40 / 0.7 * 0.5 pixels to the west.
+        assert!(left <= 1000 - 4 - 28 && right >= 1004);
+        assert!(up <= 500 - 44 && down >= 504);
+        assert!(left > 930 && right < 1040 && up > 430 && down < 550);
+        let lit = [lamp(960, 1.0)];
+        let [left, _, right, _] = of(Some(0), 24.0).span(&caster(1000, 0), &block, sun, &lit, 0.0);
+        assert!(left <= 996 && right >= 1004 + 12, "{left} to {right}");
     }
 }

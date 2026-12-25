@@ -1562,7 +1562,7 @@ impl Viewer {
         let least = knobs[Knob::LampLeast];
         air.lamps.retain(|l| l.reach >= least * scene.px() as f32);
         for l in &mut air.lamps {
-            l.reach *= knobs[Knob::LampReach];
+            l.widen(knobs[Knob::LampReach]);
         }
         self.lamps.append(&mut air.lamps);
         self.air = air;
@@ -1681,7 +1681,7 @@ impl Viewer {
             );
             scene.lamps(a, b, self.seconds, least, &mut self.lamps);
             for l in &mut self.lamps {
-                l.reach *= reach;
+                l.widen(reach);
             }
             if shaded {
                 scene.shade(
@@ -1735,7 +1735,7 @@ impl Viewer {
                 scene.lamps(a, b, 0.0, least, &mut self.lamps);
                 map.lamps(px, &mut self.lamps);
                 for l in &mut self.lamps {
-                    l.reach *= reach;
+                    l.widen(reach);
                 }
             }
             // From further away they are only specks on the picture.

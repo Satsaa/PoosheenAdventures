@@ -542,6 +542,7 @@ impl Particles<'_> {
                 z: f.z,
                 up: up as i32 + self.unit as i32 / 4,
                 reach: l.reach * self.unit,
+                steady: l.reach * self.unit,
                 color: [16, 8, 0].map(|s| (l.color >> s & 255) as f32 / 255.0),
                 power: l.power * power * self.strength,
             });
