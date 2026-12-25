@@ -1,2 +1,2 @@
 // Whatever else a horn is, it is old.
-(worn: ["horns"], form: Some(Long), least: 2.4, layers: [("rings", 1)])
+(worn: ["horns", "dragon-horns", "bull-horns"], form: Some(Long), least: 2.4, layers: [("rings", 1)])

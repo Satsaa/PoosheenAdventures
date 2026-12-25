@@ -3,7 +3,7 @@
     on: ["trunk", "bulk", "head", "coil"],
     layer: "skin",
     fit: (weight: 3, only: ["warmblood", "coldblood", "soft", "finned", "jelly"], never: ["furry", "feathered", "stony", "mineral"]),
-    lets: [("gap", "max(12 * px, hz * 0.34)")],
+    lets: [("gap", "max(11 * px, hz * 0.32)")],
     rows: "max(round(1.8 * hz / gap), 2)",
     times: "max(round(6.28 * hx / (gap * 1.5)), 4)",
     round: "(i + 0.5 * (j % 2)) * 360 / n + roll(-8, 8, j)",

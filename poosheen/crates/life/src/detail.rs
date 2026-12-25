@@ -172,9 +172,7 @@ fn lump(p: &Part, mirrored: bool, bones: &[Bone], rests: &[Rest]) -> Option<Lump
     if mirrored {
         at = across(at);
         turn = Mat::turn([p.turn[0], -p.turn[1], -p.turn[2]]);
-        if let Shape::Limb { to, .. } = &mut shape {
-            *to = across(*to);
-        }
+        shape = shape.across();
     }
     let on = rests[bone];
     let rest = Rest(on.0.then(&turn), on.out(at));
@@ -792,11 +790,7 @@ impl<'a> Body<'a> {
         self.call(IT, None);
         // They were made as if the place were the root. A mirrored one becomes two.
         let mirrored = |at: V3, turn: V3, shape: &Shape| {
-            let mut shape = *shape;
-            if let Shape::Limb { to, .. } = &mut shape {
-                *to = across(*to);
-            }
-            (across(at), [turn[0], -turn[1], -turn[2]], shape)
+            (across(at), [turn[0], -turn[1], -turn[2]], shape.across())
         };
         let mut new = Vec::new();
         for mut p in self.model.parts.split_off(parts) {

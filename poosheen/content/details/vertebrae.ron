@@ -1,7 +1,7 @@
 (
     on: ["trunk"],
     layer: "back",
-    fit: (weight: 2.5, only: ["warmblood", "coldblood", "hollow"], suits: [("gaunt", 5)], never: ["jelly", "furry", "feathered"]),
+    fit: (weight: 2.5, only: ["warmblood", "coldblood", "hollow"], suits: [("gaunt", 5)], never: ["jelly", "furry", "feathered", "dragon"]),
     rows: "max(round(1.7 * hz / (9 * px)), 4)",
     round: "180",
     up: "1 - 1.8 * (j - 0.5) / m",

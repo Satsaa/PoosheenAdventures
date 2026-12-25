@@ -1,9 +1,9 @@
 //! The parts of a model gathered into solids: what flows together is one, and lines run between them.
 
 use crate::grain::{lift, stands_out};
-use crate::pose::{Camera, Joint, bone, rest};
+use crate::pose::{Camera, Joint, Names, bone, rest};
 use crate::shape::{Faces, around, distance, thinnest};
-use crate::vec::{Mat, add, dot, each, len, mul};
+use crate::vec::{Mat, add, dot, each, len, mul, sub};
 use content::Model;
 use content::model::{Join, Shape, V3};
 use std::cell::OnceCell;
@@ -119,6 +119,15 @@ impl Placed {
         add(self.at, self.out.times(inside))
     }
 
+    /// A ball around all of it, on this joint.
+    fn within(&self, joint: &Joint) -> (V3, f32) {
+        let (lo, hi) = around(&self.shape);
+        let half = std::array::from_fn(|i| (hi[i] - lo[i]) * 0.5);
+        let middle = self.world(std::array::from_fn(|i| (hi[i] + lo[i]) * 0.5));
+        let scale = joint.scale.into_iter().fold(0.0, f32::max);
+        (middle, len(half) * scale + self.grown)
+    }
+
     /// A direction of the shape in the world, scale included.
     pub fn way_to_world(&self, inside: V3) -> V3 {
         self.out.times(inside)
@@ -187,6 +196,7 @@ impl Plan {
     /// Of all that is drawn, or else of all that only marks a place.
     pub fn new(model: &Model, marks: bool) -> Self {
         let joints = rest(model);
+        let names = Names::new(model);
         let camera = Camera {
             px: 64.0,
             depth: 1.0,
@@ -202,7 +212,7 @@ impl Plan {
                 ..joints[q.bone]
             };
             let placed = Placed::new(p.shape, p.at, p.turn, q.mirrored, &whole, camera)?;
-            let end = |b: &Option<String>| b.as_ref().map(|b| joints[bone(model, b)].at);
+            let end = |b: &Option<String>| b.as_ref().map(|b| joints[names.of(b)].at);
             Some(placed.toward(end(&p.toward), end(&p.and)))
         };
         let mut solids = 0;
@@ -210,7 +220,7 @@ impl Plan {
             if model.skins[part.skin].is_mark() != marks {
                 continue;
             }
-            let on = bone(model, &part.bone);
+            let on = names.of(&part.bone);
             let earlier = pieces.len();
             for mirrored in [false, true] {
                 if mirrored && !part.mirror {
@@ -286,6 +296,8 @@ pub struct Member {
     pub placed: Placed,
     pub part: usize,
     pub bone: usize,
+    /// All of it is so near this place in the world.
+    within: (V3, f32),
     pub soft: f32,
     pub grain: Option<content::model::Grain>,
     /// Skin and shape of what is taken out of it.
@@ -353,7 +365,9 @@ impl Solid {
                 let way = joint.turn.times([1.0, 0.0, 0.0]);
                 joint.ends.map(|far| (way, dot(way, joint.at) + far))
             });
+            let within = placed.within(&joints[piece.bone]);
             solid.pieces.push(Member {
+                within,
                 placed,
                 part: piece.part,
                 bone: piece.bone,
@@ -426,10 +440,18 @@ impl Solid {
 
     /// The members that have a say in the surface within `reach` of a point.
     pub fn near(&self, world: V3, among: u64, reach: f32) -> u64 {
+        // Of so many, those that are nowhere near are passed over before asking how far exactly.
+        const MANY: usize = 16;
         let one = self.pieces.len() == 1;
+        let many = self.pieces.len() > MANY;
         let mut out = 0;
         for (i, m) in self.pieces.iter().enumerate() {
             let most = self.softest + stands_out(m.grain) + reach * 2.0;
+            let (middle, ball) = m.within;
+            let off = sub(world, middle);
+            if many && dot(off, off) > (ball + most) * (ball + most) {
+                continue;
+            }
             if one || m.placed.distance(m.placed.inside(world)) < most {
                 out |= 1 << i;
             }

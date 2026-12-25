@@ -4,7 +4,7 @@ use crate::depth::Behind;
 use crate::face::stamps;
 use crate::grain::relief;
 use crate::line::{Drawn, Line, Scene};
-use crate::pose::{Camera, Joint, bone, pose, rest, time};
+use crate::pose::{Camera, Joint, Names, pose, rest, time};
 use crate::sheet::{Bitmap, Cover, Texel};
 use crate::solid::{Placed, Plan, Solid};
 use crate::trace::{Frame, Layer, NOTHING, start};
@@ -225,7 +225,8 @@ impl<'a> Baker<'a> {
     /// Which joints decide how a drawing looks.
     fn seen(&self) -> Vec<bool> {
         let mut seen = vec![false; self.model.bones.len() + 1];
-        let mut see = |name: &str| seen[bone(self.model, name)] = true;
+        let names = Names::new(self.model);
+        let mut see = |name: &str| seen[names.of(name)] = true;
         let drawn = |p: &&content::model::Part| !self.model.skins[p.skin].is_mark();
         for p in self.model.parts.iter().filter(drawn) {
             see(&p.bone);
@@ -317,12 +318,13 @@ impl<'a> Baker<'a> {
     /// Marks that are plain paint, by the bone they are on.
     fn marks(&self, joints: &[Joint]) -> Vec<(usize, usize, Placed)> {
         let mut out = Vec::new();
+        let names = Names::new(self.model);
         for m in &self.model.marks {
             if m.keep || self.px < m.from {
                 continue;
             }
-            let own = bone(self.model, &m.bone);
-            let on = m.on.as_ref().map_or(own, |b| bone(self.model, b));
+            let own = names.of(&m.bone);
+            let on = m.on.as_ref().map_or(own, |b| names.of(b));
             for mirrored in [false, true] {
                 if !mirrored || m.mirror {
                     let placed =

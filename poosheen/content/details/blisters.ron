@@ -2,8 +2,8 @@
 (
     on: ["trunk", "bulk", "head", "coil", "petal"],
     layer: "skin",
-    fit: (weight: 4, only: ["jelly", "soft", "slick", "coldblood", "wobbly", "bog"], suits: [("bog", 1.6), ("slick", 1.5), ("jelly", 1.5)], never: ["mineral", "furry", "feathered"]),
-    lets: [("gap", "max(14 * px, hx * 0.42)")],
+    fit: (weight: 4, only: ["jelly", "soft", "slick", "coldblood", "wobbly", "bog"], suits: [("bog", 1.6), ("slick", 1.5), ("jelly", 1.5)], never: ["mineral", "furry", "feathered", "dragon"]),
+    lets: [("gap", "max(12 * px, hx * 0.38)")],
     rows: "max(round(1.8 * hz / gap), 2)",
     times: "max(round(6 * hx / gap), 4)",
     round: "(i + 0.5 * (j % 2)) * 360 / n + roll(-10, 10, j)",

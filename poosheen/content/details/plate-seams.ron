@@ -3,7 +3,7 @@
     on: ["armor"],
     layer: "skin",
     fit: (weight: 3),
-    lets: [("gap", "max(14 * px, hx * 0.5)")],
+    lets: [("gap", "max(11 * px, hx * 0.44)")],
     rows: "max(round(1.8 * hz / gap), 2)",
     times: "max(round(6.28 * hx / gap), 5)",
     round: "(i + 0.5 * (j % 2)) * 360 / n",

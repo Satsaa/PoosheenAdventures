@@ -3,7 +3,7 @@
     on: ["trunk", "bulk", "head", "coil", "shell"],
     layer: "skin",
     fit: (weight: 3, only: ["mineral", "stony", "wooden", "hollow", "shelled"], never: ["furry", "feathered"]),
-    lets: [("gap", "max(15 * px, hx * 0.45)")],
+    lets: [("gap", "max(13 * px, hx * 0.40)")],
     rows: "max(round(1.7 * hz / gap), 2)",
     times: "max(round(6 * hx / gap), 4)",
     round: "(i + 0.5 * (j % 2)) * 360 / n + roll(-10, 10, j)",

@@ -4,6 +4,7 @@ use crate::vec::{Mat, add, each, sub};
 use content::Model;
 use content::model::{Clip, Motion, Track, V3};
 use core_::geom::Dir8;
+use std::collections::HashMap;
 use std::f32::consts::TAU;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -73,6 +74,24 @@ pub fn bone(model: &Model, name: &str) -> usize {
         .map_or(0, |i| i + 1)
 }
 
+/// The numbers of all bones by name, for who asks for many.
+pub struct Names<'a>(HashMap<&'a str, usize>);
+
+impl<'a> Names<'a> {
+    pub fn new(model: &'a Model) -> Self {
+        let mut all = HashMap::with_capacity(model.bones.len());
+        for (i, b) in model.bones.iter().enumerate() {
+            all.entry(b.name.as_str()).or_insert(i + 1);
+        }
+        Self(all)
+    }
+
+    /// The same as [`bone`].
+    pub fn of(&self, name: &str) -> usize {
+        self.0.get(name).copied().unwrap_or(0)
+    }
+}
+
 /// The time of a drawing, 0 to 1. A loop's last drawing leads into its first; a clip played once ends on
 /// its final pose.
 pub fn time(clip: &Clip, frame: u16) -> f32 {
@@ -127,9 +146,10 @@ fn joints(model: &Model, clip: Option<(&Clip, f32, Camera)>, view: Dir8) -> Vec<
         3 => -0.6,
         _ => 0.0,
     } * -eighths.signum() as f32;
+    let names = Names::new(model);
     let moved: Vec<(usize, &Track)> = clip.map_or_else(Vec::new, |(c, ..)| {
         // What moves a bone that is not there, such as a link's when nothing is linked, moves nothing.
-        let tracks = c.tracks.iter().map(|k| (bone(model, &k.bone), k));
+        let tracks = c.tracks.iter().map(|k| (names.of(&k.bone), k));
         tracks.filter(|(i, k)| *i > 0 || k.bone == "root").collect()
     });
     let mut out = Vec::with_capacity(model.bones.len() + 1);
@@ -157,7 +177,7 @@ fn joints(model: &Model, clip: Option<(&Clip, f32, Camera)>, view: Dir8) -> Vec<
                 scale: [1.0; 3],
                 ends: None,
             },
-            Some(b) => out[b.parent.as_ref().map_or(0, |p| bone(model, p)).min(i - 1)],
+            Some(b) => out[b.parent.as_ref().map_or(0, |p| names.of(p)).min(i - 1)],
         };
         let mut tread = parent.turn.times(tread);
         if let Some((.., camera)) = clip {
