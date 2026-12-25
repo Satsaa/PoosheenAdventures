@@ -49,9 +49,11 @@ fn ground_agrees_at_every_side() {
             continue;
         }
         let layers = &c.materials[content::Ref::new(m)].ground.layers;
-        let slabs = layers
-            .iter()
-            .any(|l| matches!(l.pattern, Pattern::Slabs { .. }));
+        // How dark the joints of slabs are.
+        let joint = layers.iter().find_map(|l| match l.pattern {
+            Pattern::Slabs { .. } => Some(paint::MIDDLE + l.shade - 2.0),
+            _ => None,
+        });
         let (mut seen, mut off) = (0, 0);
         for i in 0..600 {
             let die = |k: i32| (hash(i, k, 1) % (u32::from(kind.dice) + 1)) as u8;
@@ -65,7 +67,7 @@ fn ground_agrees_at_every_side() {
             };
             for k in 0..32 {
                 let along = (k as f32 + 0.5) / 32.0;
-                let place = [0, 1].map(|n| if by[n] == 1 { 1.0 + HAIR } else { along });
+                let place = |past: f32| [0, 1].map(|n| if by[n] == 1 { 1.0 + past } else { along });
                 // As laid: where chance decides at all corners, the tile is the first of its kind.
                 let ink = |tile: [i32; 2], corners: [u8; 4], place: [f32; 2]| {
                     let every = if corners.contains(&0) {
@@ -81,12 +83,14 @@ fn ground_agrees_at_every_side() {
                     let ink = set.stock.diced_ink(m, &s, dice);
                     (ink.ramp, ink.step)
                 };
-                let beyond = [0, 1].map(|n| place[n] - by[n] as f32);
+                let beyond = place(HAIR);
                 let next = [at[0] + by[0], at[1] + by[1]];
-                let (a, b) = (ink(at, one, place), ink(next, two, beyond));
+                let there = [0, 1].map(|n| beyond[n] - by[n] as f32);
+                let (a, b) = (ink(at, one, beyond), ink(next, two, there));
                 seen += 1;
-                // Slabs that end at the side may differ in tone, as any two slabs do.
-                off += usize::from(a.0 != b.0 || (a.1 - b.1).abs() > if slabs { 3.0 } else { 0.0 });
+                // Only a slab that begins behind a joint right at the side may differ in tone, as any two slabs do.
+                let begins = joint == Some(ink(at, one, place(-HAIR)).1);
+                off += usize::from(a.0 != b.0 || a.1 != b.1 && !begins);
             }
         }
         // Rounding may tip a pixel now and then.
