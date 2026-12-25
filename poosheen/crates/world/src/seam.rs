@@ -344,6 +344,44 @@ fn zone_by(f: &Field, p: Point) -> Option<u32> {
     near.into_iter().find(|z| *z != NONE)
 }
 
+/// The zones right before and right behind a bridge or stairs.
+fn sides(f: &Field, t: &core_::Placed) -> [BTreeSet<u32>; 2] {
+    let of = |all: Vec<Point>| -> BTreeSet<u32> {
+        let zones = all.into_iter().map(|p| f.zone_at(p));
+        zones.filter(|z| *z != NONE).collect()
+    };
+    if t.facing.diagonal() {
+        return crate::slant::ends(t).map(|p| of(vec![p]));
+    }
+    let ends = town::Strip::of(t).ends();
+    ends.map(|end| of(end.iter().map(|(x, y, _)| Point::new(*x, *y)).collect()))
+}
+
+/// Whether nobody needs a bridge or stairs of the plan any more, as new ones do the same nearby: they have to join
+/// what each way does that it may be part of. `ways` are those of the plan: where they begin, the zones they join and
+/// whether they are open to all. `new` are the corners new ones lead from and to, and the zones at both ends.
+fn spare(
+    t: &core_::Placed,
+    ends: &[BTreeSet<u32>; 2],
+    ways: &[(Point, [u32; 2], bool)],
+    new: &[(Point, Point, &[BTreeSet<u32>; 2])],
+) -> bool {
+    let (w, h) = (i32::from(t.span.0), i32::from(t.span.1));
+    let near = |p: Point| (p.x - t.at.x).abs() <= w + 2 && (p.y - t.at.y).abs() <= h + 2;
+    let middle = Point::new(t.at.x + w / 2, t.at.y + h / 2);
+    let done = |[a, b]: [u32; 2]| {
+        new.iter().any(|(from, to, [x, y])| {
+            let joined = x.contains(&a) && y.contains(&b) || x.contains(&b) && y.contains(&a);
+            let far = crate::build::apart(*from, middle).max(crate::build::apart(*to, middle));
+            joined && far <= 10
+        })
+    };
+    let mut of = ways.iter().filter(|w| near(w.0)).peekable();
+    // Its own way may be one that begins farther off.
+    let known = |z: &u32| ways.iter().any(|w| near(w.0) && w.1.contains(z));
+    of.peek().is_some() && of.all(|w| w.2 && done(w.1)) && ends.iter().flatten().all(known)
+}
+
 /// Where roads may be led over water or a cliff.
 fn may_cross<'a>(plan: &'a Plan<'a>) -> impl Fn(town::Over, Point, Point) -> bool + Sync + 'a {
     let f = &plan.fields[0];
@@ -402,7 +440,11 @@ fn may_cross<'a>(plan: &'a Plan<'a>) -> impl Fn(town::Over, Point, Point) -> boo
 
 /// The tiles that must stay free.
 fn kept(f: &Field) -> Vec<bool> {
-    f.uses.iter().map(|u| *u == Use::Keep).collect()
+    let mut kept: Vec<bool> = f.uses.iter().map(|u| *u == Use::Keep).collect();
+    for p in f.over.iter().filter(|p| f.area.has(**p)) {
+        kept[f.area.index(*p)] = true;
+    }
+    kept
 }
 
 /// Where the plan has put something down already, which no building is to hide.
@@ -503,36 +545,27 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
         }
     }
     // A narrow plank right beside the bridge of a road is of no use to anyone any more.
-    let ways = plan.ways.iter().filter_map(|w| {
-        let b = w.built.as_ref().filter(|b| b.field == 0)?;
-        Some((b.at, [w.from, w.to], w.needs.is_empty() && w.back))
-    });
-    let open: Vec<_> = ways.filter(|w| w.2).collect();
-    let zone = |p: Point| zone_by(f, p);
-    let joins: Vec<[Option<u32>; 2]> = new.iter().map(|c| [zone(c.from), zone(c.to)]).collect();
-    f.area.things.retain(|t| {
-        let kind = &content.things[Ref::new(t.thing)];
-        if !matches!(kind.stands, Stands::Across | Stands::Up) {
-            return true;
-        }
-        let (w, h) = (i32::from(t.span.0), i32::from(t.span.1));
-        let near = |p: Point| (p.x - t.at.x).abs() <= w + 2 && (p.y - t.at.y).abs() <= h + 2;
-        let Some((_, [a, b], _)) = open.iter().find(|o| near(o.0)) else {
-            return true;
-        };
-        let over = if kind.stands == Stands::Up {
-            town::Over::Wall
-        } else {
-            town::Over::Water
-        };
-        let middle = Point::new(t.at.x + w / 2, t.at.y + h / 2);
-        let same = |(c, j): (&&town::Crossing, &[Option<u32>; 2])| {
-            let ends = *j == [Some(*a), Some(*b)] || *j == [Some(*b), Some(*a)];
-            ends && c.over == over
-                && crate::build::apart(c.from, middle).max(crate::build::apart(c.to, middle)) <= 10
-        };
-        !new.iter().zip(&joins).any(same)
-    });
+    let ways: Vec<_> = (plan.ways.iter())
+        .filter_map(|w| {
+            let b = w.built.as_ref().filter(|b| b.field == 0)?;
+            Some((b.at, [w.from, w.to], w.needs.is_empty() && w.back))
+        })
+        .collect();
+    let joins: Vec<[BTreeSet<u32>; 2]> = new.iter().map(|c| sides(f, &c.placed)).collect();
+    let spare: Vec<bool> = (f.area.things.iter())
+        .map(|t| {
+            let of = match content.things[Ref::new(t.thing)].stands {
+                Stands::Up => town::Over::Wall,
+                Stands::Across => town::Over::Water,
+                _ => return false,
+            };
+            let own = new.iter().zip(&joins).filter(|(c, _)| c.over == of);
+            let own: Vec<_> = own.map(|(c, j)| (c.from, c.to, j)).collect();
+            spare(t, &sides(f, t), &ways, &own)
+        })
+        .collect();
+    let mut spare = spare.into_iter();
+    f.area.things.retain(|_| !spare.next().unwrap_or(false));
     f.area.things.extend(new.iter().map(|c| c.placed.clone()));
     let there = there(f, content);
     // Houses that found no place after all, and so nothing of theirs does.
@@ -1341,4 +1374,31 @@ pub fn people(
     }
     world.grown.extend(give.grown);
     world.notes = give.notes;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bridge_stays_while_one_of_its_ways_has_no_other() {
+        let at = |z: u32| BTreeSet::from([z]);
+        let old = core_::Placed {
+            thing: 0,
+            at: Point::new(10, 10),
+            level: 0,
+            facing: Dir8::S,
+            span: (2, 4),
+            seed: 0,
+            role: None,
+        };
+        let ends = [at(1), at(2)];
+        let new = [(Point::new(14, 9), Point::new(14, 14), &ends)];
+        let ways = [
+            (Point::new(10, 9), [1, 2], true),
+            (Point::new(11, 14), [2, 3], true),
+        ];
+        assert!(spare(&old, &ends, &ways[..1], &new));
+        assert!(!spare(&old, &ends, &ways, &new));
+    }
 }

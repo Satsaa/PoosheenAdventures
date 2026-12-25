@@ -220,6 +220,35 @@ fn what_grows_on_walls_and_water_stays_there() {
 }
 
 #[test]
+fn nothing_grows_between_hook_posts_or_before_open_necks() {
+    all(|_, made, wrong| {
+        for (k, (f, a)) in made.plan.fields.iter().zip(&made.world.areas).enumerate() {
+            let shut = |i: usize| made.plan.shut.contains(&(i as u32));
+            let necks = made.plan.necks.iter().enumerate();
+            let open = necks.filter(|(i, n)| {
+                let [a, b] = pa_world::field::ends(n).map(|p| f.zone_at(p));
+                let free = n.fill.iter().all(|p| f.use_at(*p) == pact::Use::Keep);
+                n.field == k && !shut(*i) && free && a != b
+            });
+            let mut keep = f.over.clone();
+            keep.extend(open.flat_map(|(_, n)| pa_world::field::ends(n)));
+            for t in &a.things {
+                let known = usize::from(t.thing) < CONTENT.things.len();
+                let grows = |k: &content::Thing| k.solid && k.nature.is_some();
+                if !known || !grows(&CONTENT.things[Ref::new(t.thing)]) {
+                    continue;
+                }
+                let on = |p: &&Point| {
+                    (t.at.x..t.at.x + i32::from(t.span.0)).contains(&p.x)
+                        && (t.at.y..t.at.y + i32::from(t.span.1)).contains(&p.y)
+                };
+                wrong.extend(keep.iter().find(on).map(|p| format!("something at {p:?}")));
+            }
+        }
+    });
+}
+
+#[test]
 fn nothing_is_put_behind_a_building() {
     all(|_, made, wrong| {
         let area = &made.world.areas[0];

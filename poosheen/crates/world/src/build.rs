@@ -38,6 +38,15 @@ impl Ground for Posted<'_> {
     }
 }
 
+/// How a thing throws whoever steps on it, if it does.
+fn launch(content: &Content, t: Ref<Thing>) -> Option<&Move> {
+    let mut does = content.things[t].mechanism.iter().flat_map(|m| &m.does);
+    does.find_map(|e| match e {
+        Effect::Launches(m) => Some(&content.moves[*m]),
+        _ => None,
+    })
+}
+
 pub fn apart(a: Point, b: Point) -> i32 {
     (a.x - b.x).abs().max((a.y - b.y).abs())
 }
@@ -305,9 +314,12 @@ impl Plan<'_> {
                 }
             }
         }
+        for (t, p) in &banks {
+            self.put(field, *t, *p, rng.next_u64());
+            self.fields[field].set(*p, Use::Taken);
+        }
         for (t, p) in banks {
-            self.put(field, t, p, rng.next_u64());
-            self.fields[field].set(p, Use::Taken);
+            self.clear(t, p, s, field);
         }
         let g = s.lines[0];
         let level = self.fields[field].level(g.a);
@@ -351,6 +363,31 @@ impl Plan<'_> {
             }
         }
         true
+    }
+
+    /// Keeps free what one is pulled over or lands on with the help of something on a bank.
+    fn clear(&mut self, t: Ref<Thing>, p: Point, s: &Spot, field: usize) {
+        /// So many tiles to land on are enough.
+        const FEW: usize = 14;
+        let f = &mut self.fields[field];
+        let g = s.lines[0];
+        let Some(m) = launch(self.content, t) else {
+            // Pulled along the line, one is stopped by whatever stands in it.
+            f.over
+                .extend((1..=i32::from(g.len)).map(|n| along(g.a, g.dir, n)));
+            return;
+        };
+        let sides = [f.zone_at(g.a), f.zone_at(g.b)];
+        let over = |q: Point| f.zone_at(q) != f.zone_at(p) && sides.contains(&f.zone_at(q));
+        let ground = Moving::new(&f.area, self.content);
+        let lands: BTreeSet<(i32, Point)> = reach(&ground, m, Stand::on(p, f.level(p)))
+            .iter()
+            .filter(|l| over(l.at) && f.use_at(l.at) != Use::Taken)
+            .map(|l| (apart(l.at, g.a).min(apart(l.at, g.b)), l.at))
+            .collect();
+        for (_, q) in lands.into_iter().take(FEW) {
+            f.set(q, Use::Keep);
+        }
     }
 
     fn shut_neck(
@@ -415,6 +452,13 @@ impl Plan<'_> {
                     f.set(*p, Use::Keep);
                 }
                 if y != z {
+                    // Nothing may close it from outside, and paths lead there.
+                    for (z, p) in [(y, a), (z, b)] {
+                        if f.use_at(p) == Use::Free {
+                            f.set(p, Use::Keep);
+                        }
+                        self.anchors[z as usize].push(p);
+                    }
                     self.ways.push(Way {
                         from: y,
                         to: z,
@@ -461,15 +505,7 @@ impl Plan<'_> {
         };
         let free = |p: Point| f.use_at(p) == Use::Free && f.room_at(p) >= 1;
         let kind = &content.things[t];
-        let launch = kind
-            .mechanism
-            .iter()
-            .flat_map(|m| &m.does)
-            .find_map(|e| match e {
-                Effect::Launches(m) => Some(&content.moves[*m]),
-                _ => None,
-            });
-        if let Some(m) = launch {
+        if let Some(m) = launch(content, t) {
             let ground = Moving::new(&f.area, content);
             let goal = f.zone_at(far);
             let mut best: Option<(f32, Point)> = None;
@@ -519,6 +555,11 @@ impl Plan<'_> {
             land: Moving::new(&f.area, content),
             post: p,
         };
+        // A boat may lie there already.
+        let g = &s.lines[0];
+        if (1..=i32::from(g.len)).any(|n| ground.blocked(along(g.a, g.dir, n))) {
+            return None;
+        }
         let ours = |q: Point| {
             let own = |q: Point| [f.zone_at(near), f.zone_at(far)].contains(&f.zone_at(q));
             // Half tiles are nobody's, and belong to the ground they hang on to.
@@ -586,7 +627,7 @@ impl Plan<'_> {
         let f = &self.fields[zone.field];
         let there = &self.zones[other as usize];
         let afloat = self.content.things[t].stands == Stands::Liquid;
-        // No boat lies under a bridge.
+        // No boat lies under a bridge, or where a hook pulls one over the water.
         let spans = f.area.things.iter().filter(|t| {
             self.content.grown_of(t.thing).is_none()
                 && self.content.things[Ref::new(t.thing)].span.is_some()
@@ -634,7 +675,7 @@ impl Plan<'_> {
             let weight =
                 (0.2 + f64::from(near.min(30)) / 30.0) * libm::exp(-f64::from(toward) / 25.0);
             if afloat && lead.is_some() {
-                if let Some(d) = f.dock(*p, |q| !bridged(q)) {
+                if let Some(d) = f.dock(*p, |q| !bridged(q) && !f.over.contains(&q)) {
                     let water = waters
                         .as_ref()
                         .map(|w| (zone.field, w[f.area.index(p.step(d))]));
@@ -684,6 +725,13 @@ impl Plan<'_> {
             }
         }
         if afloat {
+            // One has to get around it, and to it.
+            for (x, y) in (-2..=2).flat_map(|y| (-2..=2).map(move |x| (x, y))) {
+                let q = Point::new(p.x + x, p.y + y);
+                if f.use_at(q) == Use::Free {
+                    f.set(q, Use::Keep);
+                }
+            }
             // A shallow pond of its own, its corners cut.
             let water = pool(self.content, f.area.region(p));
             for y in -1..=1i32 {

@@ -42,7 +42,7 @@ impl Work<'_> {
             t.cells
                 .iter()
                 .all(|c| matches!(c.form, Form::Liquid { .. }))
-        }) && !self.has(x, y, THING | WAY | ALIEN)
+        }) && !self.has(x, y, THING | WAY | ALIEN | KEPT)
     }
 
     /// Puts a thing down if all its tiles are to be had. `but` are uses of a tile that do not matter.
