@@ -401,6 +401,9 @@ the seconds and sleeps by the hour.
 - **Turns.** The time of a pack is cut into turns of 8 to 23 seconds. In each it takes up one habit, drawn by the number of
   the turn. Where everybody stands when it ends follows from that habit alone, and the next begins there. So nothing before
   has to be worked out, nobody jumps, and the same moment always looks the same.
+- **Words of creatures are checked.** What a `fit` asks for has to be said by some biome, ground, place, theme, magic or
+  part of a creature, and the `foes` of a theme or an idea have to be asked for by some `fit`. Else the content does not
+  load: `content/src/answers.rs`.
 - **A habit** is a file in `habits`: who has it (`fit`, by the words of the species, its temper, how it gets about), at what
   `hours`, how `many` it takes, where everybody `ends`, and `beats`: what the first, the second, the prey and all others do
   at the same time. `Go`, `Do` a clip, `Strike` (one of its attacks, whatever it has), `Takes` a blow as it lands.

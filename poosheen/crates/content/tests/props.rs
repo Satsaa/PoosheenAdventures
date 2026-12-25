@@ -30,6 +30,27 @@ fn what_can_be_set_on_fire_gives_light_then() {
     assert!(seen > 2);
 }
 
+/// What glows on its own drawing alone stands in the dark like a sticker.
+#[test]
+fn what_glows_or_burns_candles_lights_what_is_around() {
+    let mut seen = 0;
+    for (_, name, t) in CONTENT.things.iter() {
+        let candles = t.models.iter().any(|m| {
+            let mut skins = CONTENT.models[m.0].skins.iter();
+            let shed = |s: &str| matches!(s, "candle" | "lamplight");
+            skins.any(|s| s.sheds.as_ref().is_some_and(|s| shed(&s.0)))
+        });
+        if candles || t.tags.iter().any(|t| t.0 == "glow") {
+            seen += 1;
+            assert!(
+                t.light.or(t.lit).is_some(),
+                "{name} glows and lights nothing"
+            );
+        }
+    }
+    assert!(seen > 12);
+}
+
 #[test]
 fn twice_mirrored_is_as_before_and_once_is_the_other_way() {
     let mut other = 0;

@@ -4,4 +4,6 @@
     tags: ["mushroom", "cave", "plant", "glow"],
     models: [("glow-caps", 3), ("glow-caps-indigo", 1)],
     strays: 0.25,
+    // Many stand together: one is hardly a light, and all of them are nearly a lamp.
+    light: (color: 0x7fe0b0, reach: 1.2, height: 0.2, power: 0.3),
 )

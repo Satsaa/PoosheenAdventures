@@ -1,1 +1,1 @@
-(name: "Ham", about: "Counted.", tags: ["ware", "savoury"], item: (make: (looks: 2)))
+(name: "Ham", about: "Counted.", tags: ["ware", "savoury", "food"], item: (make: (looks: 2)))

@@ -1,7 +1,7 @@
 // Grass remembers it for a year.
 (
     name: "Rotten breath",
-    fit: (needs: ["dragon", "foe"], weight: 5, only: ["bog", "wet", "forest", "venom"], suits: [("bog", 3)], never: ["fire", "ice"]),
+    fit: (needs: ["dragon", "foe"], weight: 5, only: ["bog", "wet", "forest", "rot-land"], suits: [("bog", 3)], never: ["fire", "ice"]),
     strikes: Reach(far: 2.4, wide: 1.8),
     seconds: (1.0, 1.1, 0.7),
     frames: (9, 12, 7),

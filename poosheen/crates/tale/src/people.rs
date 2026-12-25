@@ -6,7 +6,7 @@ use crate::quests::Held;
 use crate::{Quest, Scope, posts};
 use content::creature::{Breed, Kit};
 use content::tale::{Age, Change, Figure, Goes, Kin, Looks, Pronoun, Trade, Turn, Where};
-use content::{Content, Ref, Role, Wanted};
+use content::{Content, Ref, Role, Thing, Wanted};
 use core_::Rng;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -95,12 +95,14 @@ impl Person {
         trade.chain(figure).chain(breed).any(|t| t.0 == word)
     }
 
-    pub fn sells<'c>(&self, content: &'c Content) -> &'c [Wanted] {
-        match (self.trade, self.figure) {
-            (Some(t), _) => &content.trades[t].sells,
+    /// Whether it is among what they have for sale.
+    pub fn sells(&self, content: &Content, what: &Thing) -> bool {
+        let sells = match (self.trade, self.figure) {
+            (Some(t), _) => &content.trades[t].sells[..],
             (_, Some(f)) => &content.figures[f].sells,
             _ => &[],
-        }
+        };
+        sells.iter().any(|w| what.tags.iter().any(|t| t.0 == w.0))
     }
 
     /// Where the usual round has them.

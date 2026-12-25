@@ -1,7 +1,7 @@
 (
     name: "Dungeon",
     about: "Dug for a purpose that was forgotten, and kept by what moved in.",
-    tags: ["dungeon", "deep", "halls"],
+    tags: ["dungeon", "deep", "halls", "dark"],
     build: Halls,
     cells: ((7, 9), (6, 8)),
     symmetric: 0.6,

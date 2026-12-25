@@ -558,6 +558,8 @@ pub struct Who {
     pub elsewhere: Option<String>,
     /// Is no kin of theirs and lives in another house.
     pub stranger: Option<String>,
+    /// Has this for sale, of the things found before.
+    pub sells: Option<String>,
 }
 
 #[derive(Deserialize, Debug, Clone, Default)]
@@ -864,6 +866,9 @@ impl Names {
                     let named = [&w.town, &w.elsewhere, &w.stranger].into_iter().flatten();
                     for o in named.chain(w.kin.as_ref().map(|k| &k.1)) {
                         self.want(o, &[Person], out);
+                    }
+                    if let Some(t) = &w.sells {
+                        self.want(t, &[Thing], out);
                     }
                     (n, Person)
                 }

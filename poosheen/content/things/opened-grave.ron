@@ -3,4 +3,5 @@
     about: "Whoever lay here has moved further down.",
     tags: ["way-down", "grave", "flyblown"],
     models: [("opened-grave", 1)],
+    light: (color: 0xffb050, reach: 2.6, height: 0.8, power: 0.6, flicker: 0.3),
 )

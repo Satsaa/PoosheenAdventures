@@ -19,7 +19,7 @@
     stairs: "stairs",
     dim: (0.62, 0.78),
     likes: [("light", 1.6)],
-    foes: ["undead"],
+    foes: ["night"],
     words: ["Whispering", "Hollow", "Restless", "Nameless"],
     moods: [("cave-ghost", 1)],
     patches: [("mud", 2), ("cobble", 1), ("cave_floor", 1)],

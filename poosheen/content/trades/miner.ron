@@ -13,6 +13,7 @@
         (from: 18.5, at: Near(["inn", "gathering"]), does: "blinks"),
         (from: 21, at: Home, does: "sleeps", asleep: true),
     ],
+    sells: ["raw"],
     wants: [
         "to see what is under the lowest bit",
     ],
