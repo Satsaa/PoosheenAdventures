@@ -4,6 +4,7 @@
 // only drawn and told in words. No sort of place, find or lock is known by name but for its icon and color, and those
 // nobody has thought of yet get a plain one.
 import { act, state, graph_open, graph_lay, graph_rests } from "./view.js";
+import { style, tell } from "./late.js";
 
 const svgNS = "http://www.w3.org/2000/svg";
 // Icons, 24 wide, drawn as lines, by sort.
@@ -750,6 +751,7 @@ const restsLine = () => {
 const goTo = (at) => at && button("Show it in the world", "M12 21c-4-5-6-8-6-11a6 6 0 0 1 12 0c0 3-2 6-6 11zM12 10h.01", () => {
   act("goto", `${at.area},${at.x},${at.y}`);
   shut();
+  document.getElementById("world").focus();
 });
 
 function told() {
@@ -832,10 +834,12 @@ function search() {
     const counts = new Map();
     for (const a of by) counts.set(a.sort, (counts.get(a.sort) ?? 0) + 1);
     if (g.sort && !counts.has(g.sort)) counts.set(g.sort, 0);
+    const held = [...sorts.children].indexOf(document.activeElement);
     sorts.replaceChildren(...[...counts].map(([sort, n]) => {
       const known = all.find((a) => a.sort === sort);
       return el("button", { className: "key", "aria-pressed": g.sort === sort, onclick: () => { g.sort = g.sort === sort ? null : sort; refresh(); } }, icon(shape(known?.icon ?? sort)), `${sort} ${n}`);
     }));
+    sorts.children[held]?.focus();
     const hits = by.filter((a) => !g.sort || a.sort === g.sort);
     const on = low || g.sort;
     g.found = on ? { id: `${low}/${g.sort}`, nodes: new Set(hits.flatMap((a) => a.nodes)), ways: new Set(hits.flatMap((a) => a.ways ?? [])) } : null;
@@ -882,13 +886,19 @@ function side() {
   const of = { picked: () => g.picked && told(), search, weak: weakList, regions }[g.panel]?.();
   ui.side.hidden = !of;
   for (const [name, b] of Object.entries(ui.tabs)) b.setAttribute("aria-pressed", g.panel === name || (name === "map" && g.map));
-  if (!of) return;
+  // What one was at is made anew or goes away.
+  const held = ui.side.contains(document.activeElement);
+  if (!of) {
+    if (held) ui.canvas.focus();
+    return;
+  }
   const [name, sort, buttons, inside] = of;
   ui.side.replaceChildren(
     el("div", {}, g.panel === "picked" && g.from ? button("Back to the list", "M14 5l-7 7 7 7", () => panel(g.from), { style: "margin-left:-12px" }) : null, el("div", { className: "head" }, el("h2", { textContent: name }), sort && el("small", { textContent: sort })), ...buttons.filter(Boolean),
       button("Close", "M6 6l12 12M18 6L6 18", () => { g.panel = null; g.found = null; pick(null); side(); })),
     el("div", { id: "net-more" }, ...inside.filter(Boolean)),
   );
+  if (held) ui.side.focus();
 }
 
 // ---- The order of things.
@@ -922,7 +932,9 @@ function hand() {
   ui.count.textContent = `${places} / ${g.net.nodes.length}`;
   ui.slider.setAttribute("aria-valuetext", s?.node != null ? `${key(s.key)?.name ?? "to"} ${node(s.node).name}` : "");
   const order = [...g.net.keys.keys()].filter((k) => g.got.has(k) || asks(k).length).sort((a, b) => (g.got.get(a) ?? 1e9) - (g.got.get(b) ?? 1e9));
+  const held = [...ui.hand.children].indexOf(document.activeElement);
   ui.hand.replaceChildren(...order.map((k) => chip(k)));
+  ui.hand.children[held]?.focus({ preventScroll: true });
 }
 
 // ---- Coming and going.
@@ -971,10 +983,15 @@ function leave() {
   opened();
 }
 let watch = 0;
+/** Nothing beneath can be reached while the graph lies over it. */
+const others = (inert) => {
+  for (const e of document.body.children) if (e !== ui.root && e.id !== "failed") e.inert = inert;
+};
 function shut() {
   ui.root.hidden = true;
   clearInterval(watch);
-  act("covered", "");
+  act("behind", "");
+  others(false);
   document.getElementById("graph").focus();
 }
 
@@ -1001,8 +1018,8 @@ function build() {
   const foot = el("div", { id: "net-foot" }, el("div", { className: "row" },
     button("The find before", "M14 5l-7 7 7 7", () => jump(-1)), slider, button("The next find", "M10 5l7 7-7 7", () => jump(1)), count,
     button("All of it", "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", () => { look(whole()); draw(); })), hands);
-  const sidePart = el("section", { id: "net-side", "aria-live": "polite", hidden: true });
-  const root = el("section", { id: "net", hidden: true, "aria-label": "How the world hangs together" }, canvas,
+  const sidePart = el("section", { id: "net-side", "aria-live": "polite", tabIndex: -1, hidden: true });
+  const root = el("section", { id: "net", tabIndex: -1, hidden: true, "aria-label": "How the world hangs together" }, canvas,
     el("div", { id: "net-top" }, el("div", {}, back, el("span", { style: "width:8px" }), name), el("div", {}, ...Object.values(tabs), button("Close", "M6 6l12 12M18 6L6 18", shut))),
     sidePart, foot);
   root.onkeydown = (e) => {
@@ -1020,30 +1037,44 @@ function build() {
 }
 async function begin() {
   if (!ui) {
-    const style = el("link", { rel: "stylesheet", href: new URL("graph.css", import.meta.url).href });
-    await new Promise((done) => { style.onload = style.onerror = done; document.head.append(style); });
+    try {
+      await style("graph.css");
+    } catch {
+      return tell("This did not load. Try it again.");
+    }
     if (!ui) build();
   }
+  if (worlds() < 1) return tell("The world is still being made.");
   ui.root.hidden = false;
   if (!fresh()) {
     ui.root.hidden = true;
-    return;
+    return tell("Nothing is known of how this world hangs together.");
   }
   draw();
-  // Nobody sees the world beneath, so it need not be drawn.
-  act("covered", "yes");
+  // Nobody sees the world beneath, so it need only be drawn now and then.
+  act("behind", "yes");
+  others(true);
   // Another world may be on its way.
   clearInterval(watch);
   watch = setInterval(fresh, 500);
   ui.canvas.focus({ preventScroll: true });
 }
+/** How many worlds there were by now. The program itself may not have come yet. */
+function worlds() {
+  try {
+    return JSON.parse(state() || "{}").made ?? 0;
+  } catch {
+    return 0;
+  }
+}
 /** Sees to it that what is open is of the world there is now. */
 function fresh() {
-  const now = JSON.parse(state() || "{}").made ?? 0;
+  const now = worlds();
   if (now === made) return true;
-  g = null;
-  trail = [];
   if (!open(-1)) return false;
+  // Not of the world before.
+  trail = [];
+  ui.back.hidden = true;
   made = now;
   return true;
 }

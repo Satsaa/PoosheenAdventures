@@ -1,0 +1,115 @@
+// Opens every panel of the built page as on a phone, and says what does not hold:
+//   PW=<folder of playwright-core> CH=<chrome> node crates/web/tests/panels.cjs target/web [port]
+const { chromium } = require(process.env.PW);
+const [fs, http, path] = ["fs", "http", "path"].map(require);
+const [root, port = 8499] = process.argv.slice(2);
+const TYPES = { html: "text/html", js: "text/javascript", css: "text/css", wasm: "application/wasm" };
+
+// Files that do not come for now.
+const missing = new Set();
+const server = http.createServer((ask, to) => {
+  const name = path.normalize(ask.url.split("?")[0]).slice(1) || "index.html";
+  fs.readFile(path.join(root, name), (wrong, bytes) => {
+    if (wrong || missing.has(path.basename(name))) return to.writeHead(503).end();
+    to.writeHead(200, { "content-type": TYPES[name.split(".").pop()] ?? "application/octet-stream" }).end(bytes);
+  });
+});
+
+let faults = 0;
+const holds = (what, yes) => {
+  if (!yes) faults++;
+  console.log(yes ? "ok   " : "FAULT", what);
+};
+
+(async () => {
+  await new Promise((done) => server.listen(port, "127.0.0.1", done));
+  const browser = await chromium.launch({
+    executablePath: process.env.CH,
+    args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+  });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const p = await context.newPage();
+  p.setDefaultTimeout(60000);
+  const is = (test, ...of) => p.waitForFunction(test, of, { timeout: 8000 }).then(() => true, () => false);
+  const at = (where) => is(([w]) => !!document.activeElement.closest(w), where);
+
+  // Before there is a world.
+  await p.goto(`http://127.0.0.1:${port}/`);
+  await p.waitForFunction(() => document.getElementById("graph").onclick && document.getElementById("book-open").onclick);
+  await p.tap("#graph");
+  holds("the graph says that there is no world yet", await is(() => /still being made/.test(document.getElementById("notice")?.innerText)));
+  missing.add("book.css");
+  await p.tap("#book-open");
+  holds("a part that does not load is told of", await is(() => /encyclopedia/.test(document.getElementById("notice")?.innerText)));
+  holds("the page lives on without it", await p.isHidden("#failed"));
+  missing.clear();
+  if (await p.isVisible("#failed")) await p.reload();
+  missing.add("book-worker.js");
+  await p.tap("#book-open");
+  holds("the encyclopedia says that it waits for the world", await is(() => /still being made/.test(document.querySelector("#book .none")?.innerText)));
+  const stopped = await p.waitForSelector("#book .none button", { timeout: 90000 }).then(() => true, () => false);
+  holds("the encyclopedia says that it stopped", stopped);
+  missing.clear();
+  if (stopped) await p.tap("#book .none button");
+  else {
+    await p.reload();
+    await p.waitForFunction(() => document.getElementById("book-open").onclick);
+    await p.tap("#book-open");
+  }
+  await p.waitForSelector("#book [role=option]");
+  holds("and goes on when asked to", await p.isHidden("#book .none"));
+
+  // The encyclopedia.
+  await p.tap('#book nav [data-kind="creature"]');
+  await p.tap("#book [role=option]");
+  await p.waitForSelector('#book [title="Turn left"]');
+  holds("a page has the keys once it is open", await at("#book article"));
+  await p.focus('#book [title="Turn left"]');
+  const made = await p.evaluateHandle(() => document.activeElement);
+  await p.keyboard.press("Enter");
+  await p.waitForFunction((b) => !b.isConnected, made).catch(() => {});
+  holds("a button of the stage keeps the keys", await is(() => document.activeElement.title === "Turn left"));
+  await p.keyboard.press("Escape");
+  holds("Escape goes back to the list", await is(() => !document.querySelector("#book.reading") && document.querySelector("#book").open));
+  await p.click("#book [title=Close]");
+
+  // The sheet and the card.
+  await p.focus("#look");
+  await p.keyboard.press("Enter");
+  await p.waitForSelector("#singles .choices button");
+  const small = await p.evaluate(() => [...document.querySelectorAll("header button, #sheet button:not(#more), #sheet input")]
+    .filter((b) => b.checkVisibility()).map((b) => b.getBoundingClientRect()).filter((r) => r.width < 39.5 || r.height < 39.5).length);
+  holds("all in the sheet is large enough for a finger", small === 0);
+  await p.keyboard.press("Escape");
+  holds("Escape shuts the sheet", await is(() => !document.querySelector("#sheet.open")));
+  holds("and goes back to what opened it", await at("#look"));
+  holds("the open sheet does not lie on the card", await p.evaluate(() => {
+    const [card, sheet] = ["card", "sheet"].map((id) => document.getElementById(id));
+    card.hidden = false;
+    sheet.classList.add("open");
+    const seen = card.checkVisibility();
+    card.hidden = true;
+    sheet.classList.remove("open");
+    return !seen;
+  }));
+
+  // The graph.
+  await p.tap("#graph");
+  await p.waitForSelector("#net-hand button");
+  holds("nothing beneath the graph can be reached", await p.evaluate(() => document.querySelector("header").inert));
+  await p.focus("#net-hand button");
+  await p.keyboard.press("Enter");
+  await p.waitForSelector("#net-side");
+  holds("a chip keeps the keys", await at("#net-hand button"));
+  await p.keyboard.press("Escape");
+  holds("Escape shuts what the graph tells", await p.waitForSelector("#net-side", { state: "hidden", timeout: 3000 }).then(() => true, () => false));
+  await p.keyboard.press("Escape");
+  holds("and then the graph", await is(() => document.getElementById("net").hidden && !document.querySelector("header").inert));
+
+  await browser.close();
+  console.log(faults ? `${faults} faults` : "all holds");
+  process.exit(faults ? 1 : 0);
+})().catch((e) => {
+  console.log("FAULT", e.message);
+  process.exit(1);
+});

@@ -69,6 +69,11 @@ export function share(to, { wish, recipe, world }) {
     show("");
     from.focus();
   };
+  open.onkeydown = (e) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    shut.onclick();
+  };
   box.ondragover = (e) => { if (mode === "paste") e.preventDefault(); };
   box.ondrop = async (e) => {
     const [file] = e.dataTransfer.files;

@@ -25,6 +25,7 @@
 #book .rows:focus-visible .active, #book .top:focus-within ~ .rows .active { box-shadow: inset 0 0 0 2px #ffc86080; }
 @media (hover: hover) { #book .rows [role="option"]:hover { background: #ffffff0c; } }
 #book .none { grid-area: 3 / 1; margin: 24px; color: var(--quiet); }
+#book .none button { display: block; min-height: 44px; margin-top: 12px; padding: 0 16px; background: #ffffff14; color: var(--text); }
 #book.busy .top::after { content: ""; position: absolute; top: 0; left: 0; width: 30%; height: 2px; background: var(--on); animation: along 1.2s ease-in-out infinite alternate; }
 @keyframes along { to { left: 70%; } }
 
@@ -79,6 +80,11 @@
 #book .links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; }
 #book .links .link { padding: 6px 10px; background: #ffffff0f; border-radius: 8px; text-decoration: none; }
 @media (hover: hover) { #book .links .link:hover { background: #ffffff20; } #book .link:hover { text-decoration-color: currentColor; } }
+
+@media (pointer: coarse) {
+  #book .links .link { min-height: 40px; }
+  #book dd .link { padding: 11px 6px; margin: -11px -6px; }
+}
 
 @media (min-width: 800px) {
   #book { inset: 12px; width: auto; height: auto; padding: 0; border-radius: 14px; }
