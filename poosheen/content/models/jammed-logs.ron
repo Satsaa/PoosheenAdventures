@@ -1,7 +1,8 @@
 // Logs that the river has pushed into one another, across it and on top of each other. Down the river lies to its front,
 // and it reaches over both sides of its tile, so that the next one lies in it.
 (
-    front: 0.45,
+    // As deep as the ground, or those that lie aslant would not meet.
+    front: 0,
     kinds: 6,
     dials: [("heap", (0, 1))],
     lets: [("up", "lot(0, 1) < 0.5"), ("lean", "if(lot(0, 2) < 0.5, 1, -1)"), ("over", "lean * (18 + 24 * lot(0, 3))")],

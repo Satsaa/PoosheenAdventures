@@ -1227,7 +1227,11 @@ fn what_blocks_a_river_joins_its_banks_and_shuts_nobody_out() {
         let kind = &CONTENT.things[Ref::new(*t)];
         let fits = kind.solid && kind.stands == Stands::Liquid && kind.size == (1, 1);
         assert!(fits, "{} cannot lie across a river", kind.name);
-        let turns = |m: &(Ref<content::Model>, f32)| CONTENT.models[m.0].views == 8;
+        // Drawn as deep as the ground is, or two that touch at a corner only would not meet.
+        let turns = |m: &(Ref<content::Model>, f32)| {
+            let model = &CONTENT.models[m.0];
+            model.views == 8 && model.front == 0.0
+        };
         assert!(kind.models.iter().all(turns), "{} is not turned", kind.name);
     }
     let seen = std::sync::atomic::AtomicUsize::new(0);

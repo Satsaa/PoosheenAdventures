@@ -265,7 +265,7 @@ pub struct Blockage {
     /// The fewest and the most tiles of water from bank to bank.
     pub wide: (u8, u8),
     /// One of these is on every tile from bank to bank. They face down the river, and reach over the sides of their
-    /// tiles far enough to touch the next one across a corner as well.
+    /// tiles far enough to touch the next one across a corner as well. So their models have `front: 0`.
     pub of: Vec<(Ref<Thing>, f32)>,
     /// What the water has brought: how many of each, on the tiles just above it.
     #[serde(default)]

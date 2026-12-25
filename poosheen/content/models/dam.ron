@@ -1,7 +1,8 @@
 // What a beaver calls a wall: a bank of mud with sticks laid over it. Down the river lies to its front, where the sticks
 // hang over, and it reaches over both sides of its tile, so that the next one lies in it.
 (
-    front: 0.45,
+    // As deep as the ground, or those that lie aslant would not meet.
+    front: 0,
     kinds: 6,
     dials: [("high", (0.26, 0.34))],
     skins: [

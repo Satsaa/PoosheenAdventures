@@ -12,10 +12,10 @@ use std::collections::BTreeSet;
 
 /// Two of them are at least so many tiles apart.
 const APART: i32 = 40;
-/// The river goes straight on for so many tiles above and below.
-const STEADY: i32 = 2;
+/// The river goes straight on for so many tiles above and below. Few do so for longer.
+const STEADY: i32 = 1;
 /// Nothing else that was put down is so close: bridges, docks, what stands on a bank.
-const CLEAR: i32 = 3;
+const CLEAR: i32 = 2;
 
 /// A row of water across a river.
 struct Row {
