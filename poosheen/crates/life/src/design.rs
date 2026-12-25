@@ -37,8 +37,17 @@ pub struct Design<'a> {
     pub from: Vec<Chosen>,
 }
 
-/// The folder and the number of an entry that is wanted wherever it could be chosen.
-pub type Asks = Option<(&'static str, u16)>;
+/// Entries that are wanted wherever they could be chosen, by their folders and numbers: one, and what brings it along.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Asks(pub [Option<(&'static str, u16)>; 2]);
+
+impl Asks {
+    /// Those of one folder.
+    pub fn of<T: Kind>(self) -> impl Iterator<Item = Ref<T>> {
+        let all = self.0.into_iter().flatten();
+        all.filter(|a| a.0 == T::FOLDER).map(|a| Ref::new(a.1))
+    }
+}
 
 /// An entry by how well it fits. `more` is a factor of its own.
 pub fn choose<T: Kind>(
@@ -57,9 +66,8 @@ pub fn choose<T: Kind>(
         .filter(|w| w.1 > 0.0)
         .collect();
     let drawn = rng.weighted(all.iter().map(|w| w.1)).map(|i| all[i].0);
-    let asked = asks.filter(|a| a.0 == T::FOLDER).map(|a| Ref::new(a.1));
-    let asked = asked.filter(|a| all.iter().any(|w| w.0 == *a));
-    asked.or(drawn)
+    let may = |r: &Ref<T>| fit(*r, &set[*r]).is_some_and(|(f, _)| words.allows(f));
+    asks.of::<T>().find(may).or(drawn)
 }
 
 impl<'a> Design<'a> {
@@ -233,9 +241,13 @@ impl<'a> Design<'a> {
         let filled = rng.chance(f64::from(chance));
         let drawn = filled
             .then(|| {
-                choose(None, &content.features, &self.words, &mut rng, |_, f| {
-                    takes(f).then_some((&f.fit, 1.0))
-                })
+                choose(
+                    Asks::default(),
+                    &content.features,
+                    &self.words,
+                    &mut rng,
+                    |_, f| takes(f).then_some((&f.fit, 1.0)),
+                )
             })
             .flatten();
         let settled = self.wears.iter().enumerate().find_map(|(n, w)| {
@@ -252,7 +264,7 @@ impl<'a> Design<'a> {
                 // Those that fit before those that do not.
                 let mut rng = rng.fork("settled");
                 let by_fit = choose(
-                    None,
+                    Asks::default(),
                     &content.features,
                     &self.words,
                     &mut rng.clone(),
@@ -262,10 +274,9 @@ impl<'a> Design<'a> {
             }
             None => drawn,
         };
-        let asked = self.asks.filter(|a| a.0 == Feature::FOLDER);
-        let asked = asked.map(|a| Ref::new(a.1)).filter(|r| {
+        let asked = self.asks.of::<Feature>().find(|r| {
             let f = &content.features[*r];
-            takes(f) && self.words.weigh(&f.fit) > 0.0
+            takes(f) && self.words.allows(&f.fit)
         });
         let chosen = asked.or(chosen);
         // A variant or a showdown takes nothing back that was built on what its species has.

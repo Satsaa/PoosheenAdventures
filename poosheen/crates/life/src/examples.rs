@@ -1,13 +1,19 @@
 //! Creatures made up to show an entry: whoever tells of a way of life, an attack or a pattern wants to see some that
 //! have it, unlike each other, also when this world has none.
+//!
+//! They are not drawn until one turns up. The entry is asked for, along with what brings the words it needs, and only
+//! bodies, ranks and countries are taken that it can go with. So the first one grown mostly has it.
 
+use crate::design::Asks;
 use crate::species::{Circumstances, Species};
 use crate::{Creature, rank_word};
 use content::creature::{
-    Breed, Coat, Detail, Feature, Fit, Gait, Hide, Kit, Moves, Plan, Showdown, Temper, Variant, Way,
+    Attack, Breed, Coat, Detail, Feature, Fit, Gait, Hide, Kit, Moves, Plan, Showdown, Sketch,
+    Temper, Variant, Way, Zone,
 };
 use content::formula::Word;
-use content::{Content, Kind, Ref, Role, Words};
+use content::habit::Habit;
+use content::{Content, Kind, Ref, Role, Set, Words};
 use std::collections::BTreeSet;
 
 /// The folder and the number of an entry.
@@ -32,51 +38,89 @@ const RANKS: [Role; 5] = [
     Role::Boss,
 ];
 
-/// What brings other entries along when a creature has it.
-const BRINGS: [&str; 9] = [
+/// What brings words along, in the order it is chosen in: each goes by the words of those before it.
+static CHOSEN: [&str; 7] = [
     Way::FOLDER,
-    Variant::FOLDER,
     Showdown::FOLDER,
     Kit::FOLDER,
     Coat::FOLDER,
     Hide::FOLDER,
     Feature::FOLDER,
     Gait::FOLDER,
-    Detail::FOLDER,
 ];
 
-/// The words that some choice adds to a creature.
+/// So many species may be turned down for what it costs to grow one creature.
+const CHEAP: usize = 32;
+/// Once there are some, a body that did not get it so often is left alone.
+const VAIN: usize = 2;
+
+/// A breed with its plan, or a plan by itself.
+type Bodied = (Option<Ref<Breed>>, Ref<Plan>);
+
+/// What the choices of a creature add to its words, as far as the entry that is looked for goes by it.
 struct Given {
-    /// Once its body and way of life are settled.
+    /// Those of the entries that are chosen before it.
+    by: Vec<(Entry, Vec<u64>)>,
+    /// All of these that a species does not have yet.
     later: Words,
-    /// By any choice at all, so that no country has to bring them.
-    any: BTreeSet<u64>,
+    /// Any that a creature has by itself, so that no country has to bring them.
+    own: BTreeSet<u64>,
+    /// Those of the countries there are, which creatures may have as well.
+    land: BTreeSet<u64>,
+    /// Of each plan.
+    reach: Vec<Reach>,
 }
 
 impl Given {
-    fn of(c: &Content) -> Self {
-        let mut later = Words::default();
-        let words = (c.coats.iter().map(|e| &e.2.words))
-            .chain(c.hides.iter().map(|e| &e.2.words))
-            .chain(c.features.iter().map(|e| &e.2.words))
-            .chain(c.kits.iter().map(|e| &e.2.words))
-            .chain(c.gaits.iter().map(|e| &e.2.words))
-            .chain(c.variants.iter().map(|e| &e.2.words))
-            .chain(c.showdowns.iter().map(|e| &e.2.words));
-        words.for_each(|w| later.all(w));
-        let above = c.plans.iter().filter_map(|e| e.2.above.as_ref());
-        above.for_each(|a| later.all(&a.words));
-        for t in [
+    fn of(entry: Entry, c: &Content) -> Self {
+        fn each<T: Kind>(
+            set: &Set<T>,
+            words: impl Fn(Ref<T>, &T) -> Vec<u64>,
+        ) -> impl Iterator<Item = (Entry, Vec<u64>)> {
+            let all = set.iter();
+            all.map(move |(r, _, e)| ((T::FOLDER, r.index), words(r, e)))
+        }
+        fn keys(words: &[Word]) -> Vec<u64> {
+            words.iter().map(|w| w.key).collect()
+        }
+        // A habit goes by how somebody gets about, not by what else its gait says.
+        let habit = entry.0 == Habit::FOLDER;
+        let mut by: Vec<(Entry, Vec<u64>)> = Vec::new();
+        by.extend(each(&c.ways, |r, w| {
+            let mut own = keys(&w.words);
+            own.push(Word::key(c.ways.name(r)));
+            if habit {
+                own.push(Word::key(w.temper.word()));
+            }
+            own
+        }));
+        by.extend(each(&c.showdowns, |_, s| keys(&s.words)));
+        by.extend(each(&c.kits, |_, k| keys(&k.words)));
+        by.extend(each(&c.coats, |_, e| keys(&e.words)));
+        by.extend(each(&c.hides, |_, h| keys(&h.words)));
+        by.extend(each(&c.features, |_, f| keys(&f.words)));
+        by.extend(each(&c.gaits, |_, g| match habit {
+            true => vec![Word::key(g.moves.word())],
+            false => keys(&g.words),
+        }));
+
+        let above = || c.plans.iter().filter_map(|e| e.2.above.as_ref());
+        let mut own: BTreeSet<u64> = by.iter().flat_map(|b| b.1.iter().copied()).collect();
+        own.extend(above().flat_map(|a| keys(&a.words)));
+        own.extend(c.plans.iter().flat_map(|e| keys(&e.2.words)));
+        own.extend(c.breeds.iter().flat_map(|e| keys(&e.2.words)));
+        own.extend(RANKS.map(|r| Word::key(rank_word(r))));
+        own.extend(["foe", "dire", "champion"].map(Word::key));
+        let tempers = [
             Temper::Timid,
             Temper::Calm,
             Temper::Curious,
             Temper::Watchful,
             Temper::Lurking,
             Temper::Fierce,
-        ] {
-            later.add(t.word());
-        }
-        for m in [
+        ];
+        own.extend(tempers.map(|t| Word::key(t.word())));
+        let moves = [
             Moves::Walks,
             Moves::Hops,
             Moves::Slithers,
@@ -85,18 +129,42 @@ impl Given {
             Moves::Swims,
             Moves::Burrows,
             Moves::Rooted,
-        ] {
-            later.add(m.word());
+        ];
+        own.extend(moves.map(|m| Word::key(m.word())));
+
+        let before: &[&str] = match entry.0 {
+            Habit::FOLDER => &[Way::FOLDER, Showdown::FOLDER, Feature::FOLDER, Gait::FOLDER],
+            Variant::FOLDER => &CHOSEN[..2],
+            // Features go by each other.
+            Feature::FOLDER => &CHOSEN[..6],
+            f => {
+                let at = CHOSEN.iter().position(|c| *c == f);
+                &CHOSEN[..at.unwrap_or(CHOSEN.len())]
+            }
+        };
+        by.retain(|b| b.0 != entry && before.contains(&b.0.0));
+        let mut later = Words::default();
+        let settled = |f: &str| CHOSEN[..2].contains(&f);
+        let words = by.iter().filter(|b| !settled(b.0.0));
+        words.flat_map(|b| &b.1).copied().for_each(|w| later.put(w));
+        if !habit && before.contains(&Kit::FOLDER) {
+            above().for_each(|a| later.all(&a.words));
         }
-        let mut any: BTreeSet<u64> = later.keys().iter().copied().collect();
-        any.extend(c.ways.iter().map(|w| Word::key(w.1)));
-        let words = (c.ways.iter().map(|e| &e.2.words))
-            .chain(c.plans.iter().map(|e| &e.2.words))
-            .chain(c.breeds.iter().map(|e| &e.2.words));
-        any.extend(words.flatten().map(|w| w.key));
-        any.extend(RANKS.map(|r| Word::key(rank_word(r))));
-        any.extend(["foe", "dire", "champion"].map(Word::key));
-        Self { later, any }
+        let land = (c.biomes.iter().flat_map(|e| &e.2.tags))
+            .chain(c.themes.iter().flat_map(|e| &e.2.tags))
+            .map(|t| Word::key(&t.0));
+        Self {
+            by,
+            later,
+            own,
+            land: land.collect(),
+            reach: c.plans.iter().map(|p| Reach::of(p.0, c)).collect(),
+        }
+    }
+
+    /// Whether a country, an element or an hour may give this word.
+    fn wild(&self, w: &Word) -> bool {
+        self.land.contains(&w.key) || !self.own.contains(&w.key)
     }
 
     /// Whether a creature that has these words so far may still come to suit it.
@@ -106,6 +174,156 @@ impl Given {
             && fit.needs.iter().all(may)
             && (fit.only.is_empty() || fit.only.iter().any(may))
     }
+
+    /// Entries that bring a word along without which this cannot be.
+    fn bringers(&self, fit: &Fit) -> impl Iterator<Item = Entry> {
+        let mut wanted: Vec<u64> = fit.needs.iter().map(|w| w.key).collect();
+        wanted.retain(|w| !self.land.contains(w));
+        if !fit.only.iter().any(|w| self.wild(w)) {
+            wanted.extend(fit.only.iter().map(|w| w.key));
+        }
+        let brings = move |b: &&(Entry, Vec<u64>)| b.1.iter().any(|w| wanted.contains(w));
+        self.by.iter().filter(brings).map(|b| b.0)
+    }
+
+    /// Whether this can be on such a body at all.
+    fn can(&self, ask: Entry, (breed, plan): Bodied, c: &Content) -> bool {
+        fn among<T>(some: &[Ref<T>], entry: u16) -> bool {
+            some.is_empty() || some.iter().any(|r| r.index == entry)
+        }
+        let own = breed.map(|b| &c.breeds[b]);
+        let (p, reach) = (&c.plans[plan], &self.reach[usize::from(plan.index)]);
+        match ask.0 {
+            Plan::FOLDER => {
+                let above = p.joined.is_some() && c.plans[Ref::new(ask.1)].above.is_some();
+                plan.index == ask.1 || above
+            }
+            Breed::FOLDER => breed.is_some_and(|b| b.index == ask.1),
+            Way::FOLDER => match own.and_then(|b| b.way) {
+                Some(w) => w.index == ask.1,
+                None => p.ways.iter().any(|w| w.0.index == ask.1),
+            },
+            Gait::FOLDER => match own.and_then(|b| b.gait) {
+                Some(g) => g.index == ask.1,
+                None => p.gaits.iter().any(|g| g.0.index == ask.1),
+            },
+            Kit::FOLDER => own.is_some_and(|b| b.kits),
+            Coat::FOLDER => {
+                c.coats[Ref::new(ask.1)].base || own.is_none_or(|b| among(&b.coats, ask.1))
+            }
+            Hide::FOLDER => {
+                c.hides[Ref::new(ask.1)].base || own.is_none_or(|b| among(&b.hides, ask.1))
+            }
+            Showdown::FOLDER => own.is_none_or(|b| among(&b.showdowns, ask.1)),
+            Feature::FOLDER => {
+                let slot = c.features[Ref::new(ask.1)].slot.key;
+                reach.slots.contains(&slot)
+            }
+            Attack::FOLDER => {
+                let with = &c.attacks[Ref::new(ask.1)].with;
+                with.is_empty() || !p.things.is_empty() || reach.has(with)
+            }
+            Detail::FOLDER => {
+                let on = &c.details[Ref::new(ask.1)].on;
+                on.iter().any(|z| reach.zone(&c.zones[*z]))
+            }
+            Zone::FOLDER => reach.zone(&c.zones[Ref::new(ask.1)]),
+            _ => true,
+        }
+    }
+}
+
+/// What there may be on a plan, with everything that may be on that.
+#[derive(Default)]
+struct Reach {
+    slots: BTreeSet<u64>,
+    roles: BTreeSet<u64>,
+}
+
+impl Reach {
+    fn of(plan: Ref<Plan>, c: &Content) -> Self {
+        let p = &c.plans[plan];
+        let mut out = Self::default();
+        out.sketch(&p.sketch);
+        p.things.iter().for_each(|t| out.sketch(&t.sketch));
+        if let Some(j) = &p.joined {
+            out.sketch(&c.plans[j.lower.plan].sketch);
+            for (.., upper) in c.plans.iter() {
+                if let Some(a) = &upper.above {
+                    out.sketch(&upper.sketch);
+                    out.sketch(&a.sketch);
+                }
+            }
+        }
+        loop {
+            let had = out.slots.len();
+            for (.., f) in c.features.iter() {
+                if out.slots.contains(&f.slot.key) {
+                    out.sketch(&f.sketch);
+                }
+            }
+            if out.slots.len() == had {
+                return out;
+            }
+        }
+    }
+
+    fn sketch(&mut self, s: &Sketch) {
+        for b in &s.bones {
+            let named = || Word::key(b.name.text.trim_end_matches('-'));
+            self.roles
+                .insert(b.role.as_ref().map_or_else(named, |r| r.key));
+        }
+        for t in s.sockets.iter().flat_map(|s| &s.takes) {
+            self.slots.insert(t.key);
+            self.roles.insert(t.key);
+        }
+    }
+
+    fn has(&self, roles: &[Word]) -> bool {
+        roles.iter().any(|w| self.roles.contains(&w.key))
+    }
+
+    fn zone(&self, z: &Zone) -> bool {
+        z.rest || self.has(&z.roles) || self.has(&z.worn)
+    }
+}
+
+/// What a creature of a rank is grown for here.
+fn around(rank: Role, tags: Vec<String>, asks: Asks) -> Circumstances {
+    let great = matches!(rank, Role::Miniboss | Role::Boss);
+    Circumstances {
+        tags,
+        rank,
+        threat: if great { 0.7 } else { 0.3 },
+        asks,
+        ..Circumstances::default()
+    }
+}
+
+/// The ranks that may have it.
+fn ranks(entry: Entry, fit: Option<&Fit>) -> Vec<Role> {
+    let of = |r: Role| around(r, Vec::new(), Asks::default()).words();
+    let all = Words::of(RANKS.iter().flat_map(|r| of(*r).keys().to_vec()).collect());
+    let suits = |r: Role| {
+        let own = of(r);
+        // Words that are not about ranks may come from elsewhere.
+        let may = |w: &Word| own.has(w) || !all.has(w);
+        fit.is_none_or(|f| {
+            !f.never.iter().any(|w| own.has(w))
+                && f.needs.iter().all(may)
+                && (f.only.is_empty() || f.only.iter().any(may))
+        })
+    };
+    let bears = |r: Role| match entry.0 {
+        Showdown::FOLDER | Detail::FOLDER | Zone::FOLDER => {
+            matches!(r, Role::Miniboss | Role::Boss)
+        }
+        Attack::FOLDER => r != Role::Folk,
+        _ => true,
+    };
+    let some = RANKS.into_iter().filter(|r| bears(*r) && suits(*r));
+    some.collect()
 }
 
 /// Up to so many creatures that have an entry, of different plans as far as there are any. Those of `with` are
@@ -118,40 +336,63 @@ pub fn examples(
     tries: usize,
     content: &Content,
 ) -> Vec<Creature> {
-    let given = Given::of(content);
-    let mut asks = vec![entry];
-    asks.extend(with.iter().filter(|w| BRINGS.contains(&w.0)));
+    let given = Given::of(entry, content);
+    let fit = content.fit_of(entry.0, entry.1);
+    // It by itself comes last, as what it needs may then be missing.
+    let brings =
+        |w: &&Entry| CHOSEN.contains(&w.0) || [Variant::FOLDER, Detail::FOLDER].contains(&w.0);
+    let mut asks: Vec<Option<Entry>> = with.iter().filter(brings).copied().map(Some).collect();
+    asks.extend(fit.into_iter().flat_map(|f| given.bringers(f)).map(Some));
+    asks.push(None);
     let breeds = content.breeds.iter().map(|b| (Some(b.0), b.2.plan));
-    let mut bodies: Vec<(Option<Ref<Breed>>, Ref<Plan>)> = breeds.collect();
+    let mut bodies: Vec<Bodied> = breeds.collect();
     bodies.extend(content.plans.iter().map(|p| (None, p.0)));
     // Those that name it first.
     bodies.sort_by_key(|(breed, plan)| {
         let named = breed.map_or((Plan::FOLDER, plan.index), |b| (Breed::FOLDER, b.index));
         !with.contains(&named)
     });
+    // Each with what may be asked for on it, and how often it was grown in vain.
+    let mut bodies: Vec<(Bodied, Vec<Option<Entry>>, usize)> = bodies
+        .into_iter()
+        .filter(|b| given.can(entry, *b, content))
+        .map(|b| {
+            let can = |a: &&Option<Entry>| a.is_none_or(|a| given.can(a, b, content));
+            (b, asks.iter().filter(can).copied().collect(), 0)
+        })
+        .collect();
+    let ranks = ranks(entry, fit);
     let mut out: Vec<Creature> = Vec::new();
     let mut had: Vec<Ref<Plan>> = Vec::new();
-    let mut left = tries;
+    let mut left = tries * CHEAP;
     // Every rank in every country, then once more for bodies that were had already.
-    let rounds = RANKS.len() * COUNTRIES.len();
+    let rounds = ranks.len() * COUNTRIES.len();
     for round in 0..rounds * 2 {
-        for &(breed, plan) in &bodies {
+        if round == rounds && out.is_empty() {
+            break;
+        }
+        for (of, asks, vain) in &mut bodies {
             for (n, ask) in asks.iter().enumerate() {
-                if out.len() >= many || left == 0 {
+                if out.len() >= many || left < CHEAP {
                     return out;
                 }
-                if round < rounds && had.contains(&plan) {
-                    continue;
+                let enough = round < rounds && had.contains(&of.1);
+                if enough || !out.is_empty() && *vain >= VAIN {
+                    break;
                 }
-                let of = (breed, plan);
-                let Some(s) = attempt(entry, *ask, of, (round, n), &given, content) else {
+                let rank = ranks[round % ranks.len()];
+                let asks = Asks([Some(entry), *ask]);
+                let Some(s) = attempt(asks, *of, rank, (round, n), &given, content) else {
+                    left -= 1;
                     continue;
                 };
-                left -= 1;
+                left -= CHEAP;
                 let c = s.member(0, content);
                 if c.shows(entry.0, entry.1, content).is_some() {
-                    had.push(plan);
+                    had.push(of.1);
                     out.push(c);
+                } else {
+                    *vain += 1;
                 }
             }
         }
@@ -159,82 +400,62 @@ pub fn examples(
     out
 }
 
-/// A species that may have it, if one of this body can.
+/// A species that may have what is asked for, if one of this body can.
 fn attempt(
-    entry: Entry,
-    ask: Entry,
-    (breed, plan): (Option<Ref<Breed>>, Ref<Plan>),
+    asks: Asks,
+    (breed, plan): Bodied,
+    rank: Role,
     (round, n): (usize, usize),
     given: &Given,
     content: &Content,
 ) -> Option<Species> {
-    let rank = RANKS[round % RANKS.len()];
-    let own = breed.map(|b| &content.breeds[b]);
-    if own.is_some_and(|b| !b.ranks.contains(&rank)) || ask.0 == Kit::FOLDER && !own?.kits {
+    if breed.is_some_and(|b| !content.breeds[b].ranks.contains(&rank)) {
         return None;
     }
-    let mut fits: Vec<&Fit> = Vec::new();
-    fits.extend(content.fit_of(ask.0, ask.1));
-    if ask != entry {
-        fits.extend(content.fit_of(entry.0, entry.1));
-    }
+    let asked = || asks.0.into_iter().flatten();
+    let fits: Vec<&Fit> = asked().filter_map(|a| content.fit_of(a.0, a.1)).collect();
     let shuns = |t: &str| fits.iter().any(|f| f.never.iter().any(|w| w.text == t));
     let country = COUNTRIES[round % COUNTRIES.len()].iter().copied();
     let mut tags: Vec<&str> = country.filter(|t| !shuns(t)).collect();
     for f in &fits {
-        // Words that nothing else gives are those of a country, an element or an hour.
-        let hint = |w: &&Word| !given.any.contains(&w.key) && !shuns(&w.text);
+        let hint = |w: &&Word| given.wild(w) && !shuns(&w.text);
         tags.extend(f.needs.iter().filter(hint).map(|w| &w.text[..]));
         let some: Vec<&Word> = f.only.iter().filter(hint).collect();
         if !some.is_empty() {
             tags.push(&some[round % some.len()].text);
         }
     }
-    let great = matches!(rank, Role::Miniboss | Role::Boss);
-    let around = Circumstances {
-        tags: tags.into_iter().map(str::to_owned).collect(),
-        rank,
-        threat: if great { 0.7 } else { 0.3 },
-        asks: Some(ask),
-        ..Circumstances::default()
-    };
+    let around = around(rank, tags.into_iter().map(str::to_owned).collect(), asks);
     let seed = (round * 64 + n) as u64 + 1;
-    let s = match breed {
+    let mut s = match breed {
         Some(b) => Species::of_breed(b, &around, seed, content),
         None if around.words().weigh(&content.plans[plan].fit) > 0.0 => {
             Species::new(plan, &around, seed, content)
         }
         None => return None,
     };
-    let s = match ask.0 {
-        Way::FOLDER if s.way.index != ask.1 => return None,
-        Showdown::FOLDER if s.showdown.is_none_or(|d| d.index != ask.1) => return None,
-        Gait::FOLDER => {
-            let named = match own.and_then(|b| b.gait) {
-                Some(g) => g.index == ask.1,
-                None => {
-                    let mut all = content.plans[plan].gaits.iter();
-                    all.any(|g| g.0.index == ask.1)
-                }
-            };
-            named.then_some(s)?
+    let way = asks.of::<Way>().all(|w| w == s.way);
+    let showdown = asks.of::<Showdown>().all(|d| s.showdown == Some(d));
+    let mut words = s.words.clone();
+    if asks.of::<Habit>().next().is_some() {
+        words.add(content.ways[s.way].temper.word());
+    }
+    if !way || !showdown || !fits.iter().all(|f| given.could(&words, f)) {
+        return None;
+    }
+    if let Some(v) = asks.of::<Variant>().next() {
+        if !s.words.allows(&content.variants[v].fit) {
+            return None;
         }
-        Variant::FOLDER => {
-            let v = Ref::new(ask.1);
-            let suits = s.words.weigh(&content.variants[v].fit) > 0.0;
-            suits.then(|| s.varied(v, content))?
-        }
-        _ => s,
-    };
-    let could = fits.iter().all(|f| given.could(&s.words, f));
-    could.then_some(s)
+        s = s.varied(v, content);
+    }
+    Some(s)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use content::creature::{Act, Attack};
-    use content::habit::Habit;
+    use content::creature::Act;
 
     /// Whatever a creature can be made of or do can be seen on one.
     #[test]
@@ -259,7 +480,7 @@ mod tests {
         ];
         let mut without = Vec::new();
         for (entry, name) in entries.concat() {
-            let found = examples(entry, &[], 1, 400, &c);
+            let found = examples(entry, &[], 1, 60, &c);
             let clip = found.first().map(|f| f.shows(entry.0, entry.1, &c));
             match clip.flatten() {
                 Some(clip) => {
@@ -272,10 +493,48 @@ mod tests {
         assert!(without.is_empty(), "nobody has {}", without.join(", "));
     }
 
+    /// A spitter is seen spitting, also when it bites as well.
+    #[test]
+    fn a_way_of_life_is_seen_in_the_blow_made_for_it() {
+        let c = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
+        let mut checked = 0;
+        for (way, name, _) in c.ways.iter() {
+            let made = |s: &crate::Strike| {
+                let only = &c.attacks[s.of].fit.only;
+                !only.is_empty() && only.iter().all(|w| w.text == name)
+            };
+            for who in examples((Way::FOLDER, way.index), &[], 4, 200, &c) {
+                let Some(own) = who.strikes.iter().find(|s| made(s)) else {
+                    continue;
+                };
+                let clip = who.shows(Way::FOLDER, way.index, &c).expect("its way");
+                // Or in something it does besides, which is called like it.
+                let struck = who.strikes.iter().any(|s| s.clip == clip);
+                assert!(!struck || clip == own.clip, "{name} is seen in {clip}");
+                checked += usize::from(struck);
+            }
+        }
+        assert!(checked > 3, "only {checked} strike as they live");
+    }
+
+    #[test]
+    fn a_habit_is_seen_in_what_it_is_about() {
+        let c = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
+        for (habit, clip) in [("rest", "idle"), ("wander", "walk"), ("breaks", "hurt")] {
+            let entry = (Habit::FOLDER, c.habits.find(habit).expect("a habit").index);
+            let found = examples(entry, &[], 1, 400, &c);
+            let who = found.first().expect("somebody who has it");
+            let seen = who.shows(entry.0, entry.1, &c);
+            assert_eq!(seen.as_deref(), Some(clip), "{habit}");
+        }
+    }
+
     #[test]
     fn what_is_asked_for_changes_nothing_when_nothing_is() {
         let c = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
-        let plan = c.plans.find("quadruped").expect("a plan");
+        // One that can live in several ways.
+        let plan = c.plans.iter().find(|p| p.2.ways.len() > 2);
+        let plan = plan.expect("a plan").0;
         let of = |asks| {
             let around = Circumstances {
                 asks,
@@ -283,11 +542,11 @@ mod tests {
             };
             Species::new(plan, &around, 5, &c).member(0, &c)
         };
-        let usual = of(None);
+        let usual = of(Asks::default());
         // An entry of a folder that creatures know nothing of.
-        assert_eq!(usual.from, of(Some(("things", 0))).from);
+        assert_eq!(usual.from, of(Asks([Some(("things", 0)), None])).from);
         let way = usual.from.iter().find(|f| f.folder == Way::FOLDER);
         let way = way.expect("a way of life").entry;
-        assert_eq!(usual.from, of(Some((Way::FOLDER, way))).from);
+        assert_eq!(usual.from, of(Asks([Some((Way::FOLDER, way)), None])).from);
     }
 }

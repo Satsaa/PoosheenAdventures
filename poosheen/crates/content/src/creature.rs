@@ -1028,6 +1028,16 @@ pub struct Arena {
 }
 
 impl Sketch {
+    /// Whether some of it is covered in what one of these names stands for.
+    pub fn wears(&self, skins: &[Word]) -> bool {
+        let asked = |w: &Word| skins.iter().any(|s| s.key == w.key);
+        let shown = |w: &Word| match self.skins.iter().find(|s| s.0.key == w.key) {
+            Some((_, own)) => own.like.as_ref().is_some_and(asked),
+            None => asked(w),
+        };
+        self.parts.iter().any(|p| shown(&p.skin)) || self.marks.iter().any(|m| shown(&m.skin))
+    }
+
     /// Every number in it.
     pub fn numbers<'a>(&'a self, each: &mut impl FnMut(&'a Num)) {
         self.lets.iter().for_each(|l| each(&l.1));

@@ -9,6 +9,8 @@ pub type Spot = (u32, Point, Option<u32>);
 
 /// Places told of each entry at most. More are left out evenly.
 const SPOTS: usize = 64;
+/// Of the places told of an entry, about so many that follow each other are far apart.
+const APART: usize = 8;
 /// Ground is found again and again, so one spot of it in a square of so many tiles is enough.
 const PATCH: i32 = 24;
 
@@ -206,12 +208,42 @@ impl Grounds {
     }
 }
 
-/// Leaves so many spots that a page can hold them.
-pub fn thin(found: &mut [Found]) {
-    for f in found {
+/// Leaves so many spots that a page can hold them, but for entries that need them all, and puts them in an order in
+/// which the next is not beside the last.
+pub fn thin(found: &mut [Found], whole: impl Fn(usize) -> bool) {
+    for (i, f) in found.iter_mut().enumerate() {
         let n = f.spots.len();
-        if n > SPOTS {
+        if n > SPOTS && !whole(i) {
             f.spots = (0..SPOTS).map(|i| f.spots[i * n / SPOTS]).collect();
+        }
+        let spots = std::mem::take(&mut f.spots);
+        let step = spots.len().div_ceil(APART).max(1);
+        let turns = (0..step).flat_map(|from| spots[from..].iter().step_by(step));
+        f.spots = turns.copied().collect();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_next_place_is_not_beside_the_last() {
+        let of = |n: i32| Found {
+            spots: (0..n).map(|x| (0, Point::new(x, 0), None)).collect(),
+            ..Found::default()
+        };
+        let mut found = [of(0), of(1), of(40), of(100), of(100)];
+        thin(&mut found, |i| i == 4);
+        let many: Vec<usize> = found.iter().map(|f| f.spots.len()).collect();
+        assert_eq!(many, [0, 1, 40, SPOTS, 100]);
+        for f in &found {
+            let mut all: Vec<i32> = f.spots.iter().map(|s| s.1.x).collect();
+            let mut first = all.iter().take(5).zip(all.iter().skip(1).take(4));
+            assert!(first.all(|(a, b)| b - a > 4), "{all:?}");
+            all.sort_unstable();
+            all.dedup();
+            assert_eq!(all.len(), f.spots.len(), "one is there twice");
         }
     }
 }

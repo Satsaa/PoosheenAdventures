@@ -37,11 +37,15 @@ impl Words {
         self.0.binary_search(&word.key).is_ok()
     }
 
+    /// Whether nothing speaks against it, however seldom it is drawn. What weighs nothing is only ever given by name.
+    pub fn allows(&self, fit: &Fit) -> bool {
+        !fit.never.iter().any(|w| self.has(w))
+            && fit.needs.iter().all(|w| self.has(w))
+            && (fit.only.is_empty() || fit.only.iter().any(|w| self.has(w)))
+    }
+
     pub fn weigh(&self, fit: &Fit) -> f64 {
-        let out = fit.never.iter().any(|w| self.has(w))
-            || !fit.needs.iter().all(|w| self.has(w))
-            || !(fit.only.is_empty() || fit.only.iter().any(|w| self.has(w)));
-        if out {
+        if !self.allows(fit) {
             return 0.0;
         }
         let suits = fit.suits.iter().filter(|(w, _)| self.has(w));

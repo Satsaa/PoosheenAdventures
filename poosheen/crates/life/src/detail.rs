@@ -679,8 +679,7 @@ impl<'a> Body<'a> {
                     .fork(&layer.text);
                 let goes = |d: &Detail| d.layer.key == layer.key && d.on.contains(r);
                 let asks = self.design.asks;
-                let asked = asks.filter(|a| a.0 == Detail::FOLDER);
-                let wanted = asked.is_some_and(|a| goes(&content.details[Ref::new(a.1)]));
+                let wanted = asks.of::<Detail>().any(|r| goes(&content.details[r]));
                 if !rng.chance(f64::from(chance.of(&self.scope))) && !wanted {
                     continue;
                 }

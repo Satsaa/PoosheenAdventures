@@ -74,28 +74,34 @@ impl Content {
         }
     }
 
-    /// Items nobody has, each of another craft, to show an entry that no item is made with: a piece, a stuff, or what
-    /// a word does to all of them. Their name is that of the craft.
+    /// Items nobody has, each of another craft, to show an entry that no item is made with: a craft, a piece, a stuff,
+    /// or what a word does to all of them. Their name is that of the craft.
     pub fn samples(&self, folder: &str, entry: u16, many: usize) -> Vec<(Ref<Craft>, Model)> {
         let mut make = Make::default();
         let mut words = Words::default();
         let mut leans: Vec<(u64, f32)> = Vec::new();
         let mut lent = Vec::new();
-        let mut suit = |fit: &Fit| {
+        let suit = |words: &mut Words, fit: &Fit| {
             words.all(&fit.needs);
             words.all(&fit.only[..fit.only.len().min(1)]);
         };
+        // Pieces that show it, should no craft come to it by itself.
+        let mut shown: Vec<Ref<Piece>> = Vec::new();
         match folder {
+            Craft::FOLDER => lent.push((Craft::FOLDER, entry)),
             Piece::FOLDER => {
                 let r = Ref::new(entry);
-                suit(&self.pieces[r].fit);
+                suit(&mut words, &self.pieces[r].fit);
                 make.pieces.push((self.pieces[r].slot.clone(), vec![r]));
             }
             Stuff::FOLDER => {
                 let r = Ref::new(entry);
-                suit(&self.stuffs[r].fit);
-                let plays = self.stuffs[r].plays.iter();
-                make.stuffs.extend(plays.map(|w| (w.clone(), vec![r])));
+                suit(&mut words, &self.stuffs[r].fit);
+                let plays = &self.stuffs[r].plays;
+                make.stuffs
+                    .extend(plays.iter().map(|w| (w.clone(), vec![r])));
+                let pieces = self.pieces.iter();
+                shown.extend(pieces.filter(|p| p.2.sketch.wears(plays)).map(|p| p.0));
             }
             Trait::FOLDER => {
                 let t = &self.traits[Ref::new(entry)];
@@ -105,25 +111,50 @@ impl Content {
             }
             _ => return Vec::new(),
         }
-        let mut out = Vec::new();
-        for (r, name, craft) in self.crafts.iter() {
-            let mut words = words.clone();
-            words.all(&craft.fit.needs);
-            words.all(&craft.fit.only[..craft.fit.only.len().min(1)]);
-            words.all(&craft.words);
-            let rng = Rng::new(0x5a3e).fork(name);
-            let mut dealt = Dealt::new();
-            // What hangs on something else may need another try.
-            let found = (0..LOOKS).find_map(|look| {
-                let of = (look, LOOKS);
-                let made = bench(self, craft, &make, &words, &leans, rng, of, &mut dealt);
-                let (model, used) = made.ok()?;
-                let mut used = used.iter().chain(&lent);
-                used.any(|u| *u == (folder, entry)).then_some(model)
-            });
-            out.extend(found.map(|m| (r, m)));
-            if out.len() >= many {
+        let mut makes = vec![(make, words)];
+        for r in shown {
+            let (mut make, mut words) = makes[0].clone();
+            suit(&mut words, &self.pieces[r].fit);
+            make.pieces.push((self.pieces[r].slot.clone(), vec![r]));
+            makes.push((make, words));
+        }
+        let mut out: Vec<(Ref<Craft>, Model)> = Vec::new();
+        for (make, words) in &makes {
+            if !out.is_empty() {
                 break;
+            }
+            for (r, name, craft) in self.crafts.iter() {
+                if out.len() >= many {
+                    break;
+                }
+                if folder == Craft::FOLDER && r.index != entry {
+                    continue;
+                }
+                let mut words = words.clone();
+                words.all(&craft.fit.needs);
+                words.all(&craft.words);
+                let rng = Rng::new(0x5a3e).fork(name);
+                let look = |words: &Words| {
+                    let mut dealt = Dealt::new();
+                    // What hangs on something else may need another try.
+                    (0..LOOKS).find_map(|look| {
+                        let of = (look, LOOKS);
+                        let made = bench(self, craft, make, words, &leans, rng, of, &mut dealt);
+                        let (model, used) = made.ok()?;
+                        let mut used = used.iter().chain(&lent);
+                        used.any(|u| *u == (folder, entry)).then_some(model)
+                    })
+                };
+                // A cake is made as a pie is, but of other things.
+                let found = match craft.fit.only.is_empty() {
+                    true => look(&words),
+                    false => craft.fit.only.iter().find_map(|w| {
+                        let mut words = words.clone();
+                        words.put(w.key);
+                        look(&words)
+                    }),
+                };
+                out.extend(found.map(|m| (r, m)));
             }
         }
         out

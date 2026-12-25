@@ -5,7 +5,7 @@ use crate::creature::{Chosen, Creature, Going, Stage, Strike};
 use crate::design::{Design, choose};
 use crate::motion::{Clips, For, Shape, pace, stride};
 use crate::species::Species;
-use content::creature::{Act, Attack, Moves, Showdown, Strikes};
+use content::creature::{Act, Attack, Feature, Moves, Showdown, Strikes};
 use content::formula::{Scope, Word};
 use content::model::{Build, Clip, Form, Grain};
 use content::{Content, Kind, Light, Ref, Role};
@@ -112,7 +112,7 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
         {
             // The same layer on every clip it is for, or on none.
             let p = body.design.words.weigh(&a.fit);
-            let wanted = of.asks == Some((Act::FOLDER, r.index)) && p > 0.0;
+            let wanted = of.asks.of::<Act>().any(|a| a == r) && body.design.words.allows(&a.fit);
             if species.fork("layer").fork(name).chance(p) || wanted {
                 seen.push(Chosen::within(r, &clip.text));
                 acts.push((clip, a));
@@ -300,6 +300,10 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
         clip.is_none_or(|c| model.clips.contains_key(c) || c == "shot" && shoots)
     }));
     let mut words = of.words.clone();
+    // Whoever got wings has them, whatever its species was like before.
+    for f in from.iter().filter(|c| c.folder == Feature::FOLDER) {
+        words.all(&content.features[Ref::new(f.entry)].words);
+    }
     words.add(going.moves.word());
     words.add(way.temper.word());
     let Body {

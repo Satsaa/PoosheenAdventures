@@ -226,7 +226,7 @@ impl Traits {
         let bodies: Vec<Arc<Body>> = p.members.iter().map(|m| body(m.grown)).collect();
         let first = &bodies[0];
         let mut words = p.words.clone();
-        first.words.iter().for_each(|w| words.add(w));
+        first.words.keys().iter().for_each(|w| words.put(*w));
         let mut late = p.rng.fork("late");
         let armed = bodies.iter().all(|b| !b.blows.is_empty());
         let usual = p.members.iter().filter(|m| !matches!(m.lot, Lot::More(_)));

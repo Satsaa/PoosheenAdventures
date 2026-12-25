@@ -173,6 +173,25 @@ pub struct Growth {
     pub among: Option<Wanted>,
 }
 impl Growth {
+    /// Everything that may grow here in some country or other: first the things it names, then all species of its tags.
+    pub fn could(&self, content: &Content) -> Vec<Ref<Thing>> {
+        let mut out: Vec<Ref<Thing>> = self.of.iter().map(|o| o.0).collect();
+        for (tag, _) in &self.kin {
+            for t in content.species(&tag.0) {
+                if self.takes(&content.things[t]) && !out.contains(&t) {
+                    out.push(t);
+                }
+            }
+        }
+        out
+    }
+
+    /// Whether a species has the tag that all of them must have.
+    fn takes(&self, thing: &Thing) -> bool {
+        let among = |w: &Wanted| thing.tags.iter().any(|t| t.0 == w.0);
+        self.among.as_ref().is_none_or(among)
+    }
+
     /// What grows here in a country of this ground: all things it names, and one species for each tag, by `rng`.
     pub fn sorts(
         &self,
@@ -185,9 +204,8 @@ impl Growth {
             let before = self.kin[..k].iter().filter(|o| o.0 == *tag).count();
             let lives = |t: &Ref<Thing>| {
                 let thing = &content.things[*t];
-                let among = |w: &Wanted| thing.tags.iter().any(|t| t.0 == w.0);
                 let habitat = thing.habitat.as_ref();
-                self.among.as_ref().is_none_or(among)
+                self.takes(thing)
                     && habitat.is_none_or(|h| h.fit(ground, None) > 0.0)
                     && !out.iter().any(|o| o.0 == *t)
             };

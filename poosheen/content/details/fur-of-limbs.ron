@@ -1,5 +1,5 @@
 (
-    on: ["arm"],
+    on: ["arm", "leg"],
     layer: "wrap",
     fit: (weight: 2, only: ["furry"], never: ["handed"]),
     times: 7,
