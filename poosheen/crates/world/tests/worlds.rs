@@ -285,19 +285,29 @@ fn walked(made: &Made) -> Vec<(usize, Point, Point)> {
 }
 
 #[test]
-fn no_castle_hides_where_a_bridge_or_stairs_begin() {
+fn no_building_hides_where_a_bridge_or_stairs_begin() {
     all(|_, made, wrong| {
-        let ends = walked(made);
-        for s in made.plan.delves.iter().flat_map(|d| &d.sites) {
-            let area = &made.world.areas[s.field];
-            let castle = |b: &&core_::Building| b.cell(s.door.x - b.at.x, s.door.y - b.at.y) != 0;
-            let behind = area.buildings.iter().filter(castle);
-            let behind: BTreeSet<Point> = behind.flat_map(|b| CONTENT.veiled(b)).collect();
-            for (_, a, b) in ends.iter().filter(|e| e.0 == s.field) {
-                for p in [a, b].into_iter().filter(|p| behind.contains(p)) {
+        for (k, area) in made.world.areas[..made.plan.fields.len()]
+            .iter()
+            .enumerate()
+        {
+            let behind = area.buildings.iter().flat_map(|b| CONTENT.veiled(b));
+            let behind: BTreeSet<Point> = behind.collect();
+            for t in &area.things {
+                if CONTENT.grown_of(t.thing).is_some() {
+                    continue;
+                }
+                let thing = &CONTENT.things[Ref::new(t.thing)];
+                // One comes to a dock from one end only.
+                if thing.span.is_none_or(|s| CONTENT.spans[s].open) {
+                    continue;
+                }
+                let ends = town::Strip::of(t).ends();
+                let mut ends = ends.iter().flatten().map(|(x, y, _)| Point::new(*x, *y));
+                if let Some(p) = ends.find(|p| behind.contains(p)) {
                     wrong.push(format!(
-                        "{p:?} is behind the castle with its door at {:?}",
-                        s.door
+                        "{} at {:?} of area {k} has {p:?} behind a building",
+                        thing.name, t.at
                     ));
                 }
             }
@@ -366,15 +376,16 @@ fn what_is_joined_is_near() {
 /// What the machine's own library works out differs from one machine to the next, and a seed gives one world on all.
 #[test]
 fn worlds_come_out_the_same_on_every_machine() {
-    const OWN: [&str; 12] = [
+    const OWN: [&str; 13] = [
         ".ln(", ".exp(", ".sin(", ".cos(", ".tan(", ".atan2(", ".powf(", ".powi(", ".tanh(",
-        ".log2(", ".log10(", ".hypot(",
+        ".log2(", ".log10(", ".hypot(", ".cbrt(",
     ];
     let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let mut open: Vec<std::path::PathBuf> =
-        ["core", "graph", "inside", "land", "pact", "town", "world"]
-            .map(|c| crates.join(c).join("src"))
-            .into();
+    let mut open: Vec<std::path::PathBuf> = [
+        "core", "content", "graph", "inside", "land", "pact", "town", "world",
+    ]
+    .map(|c| crates.join(c).join("src"))
+    .into();
     let mut wrong = Vec::new();
     let mut read = 0;
     while let Some(at) = open.pop() {

@@ -340,7 +340,7 @@ fn deal<T: Kind>(
         .iter()
         .filter_map(|(r, _, e)| {
             let had = dealt.get(&(place.to_owned(), r.index)).copied();
-            let left = DEALT.powi(had.unwrap_or(0) as i32);
+            let left = libm::pow(DEALT, f64::from(had.unwrap_or(0)));
             Some((r, words.weigh(fit(r, e)?) * left))
         })
         .collect();
