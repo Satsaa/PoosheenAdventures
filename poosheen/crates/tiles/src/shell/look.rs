@@ -222,7 +222,9 @@ impl House<'_> {
                     self.b.seed,
                 );
                 let mut ink = stock.ground_ink(self.rubble(), &spot);
-                if n > 0.68 {
+                let gloom = self.gloom(self.blocks[h.block as usize].tower, h.x, h.y);
+                // What fell lies below where it was.
+                if n > 0.68 && gloom < 0.5 {
                     ink = plain(
                         stock.wall_ramp(m),
                         if n > 0.76 { MIDDLE + 1.0 } else { MIDDLE - 1.0 },
@@ -230,6 +232,7 @@ impl House<'_> {
                 } else {
                     ink.step -= 1.0;
                 }
+                ink.step = (ink.step - 2.0 * gloom).max(0.0);
                 (ink, FLAT, self.rubble())
             }
             Kind::Thing => self.thing(stock, h, built),
@@ -302,7 +305,7 @@ impl House<'_> {
         let (mut ink, frame, material) = self.made(stock, built, self.choice.walls);
         // Seen through a hole: the inside of the far wall, plain and dark.
         if is_inner(k, fx, fy) {
-            ink.step -= 1.0;
+            ink.step = (ink.step - 1.0 - 2.0 * self.gloom(k.tower, h.x, h.y)).max(0.0);
             return (ink, frame, material);
         }
         if z < 1.0 && ink.glow == 0.0 {
@@ -519,7 +522,19 @@ impl House<'_> {
         let m = stock.material(material);
         if matches!(k.roof, RoofForm::Flat { .. }) {
             let walk = self.shell.roof.top.as_ref().and_then(|t| t.walk);
-            if let Some((m, _)) = walk.filter(|_| self.walk(k, fx, fy)) {
+            let walk = walk.filter(|_| self.walk(k, fx, fy));
+            if self.broken_rim(k.tower, h.edge, fx, fy) {
+                // Its lip in the light, then how thick it is, and the dark under it.
+                let m = walk.map_or(material, |w| w.0.index);
+                let step = match h.under {
+                    0 => MIDDLE + 2.0,
+                    1 => MIDDLE,
+                    _ => MIDDLE - 1.0,
+                };
+                let frame = if h.under > 0 { facing(Dir8::S) } else { FLAT };
+                return (plain(stock.wall_ramp(m), step), frame, m);
+            }
+            if let Some((m, _)) = walk {
                 let end = [(0.0, 1.0), (0.0, -1.0), (1.0, 0.0), (-1.0, 0.0)]
                     .iter()
                     .any(|(x, y)| !self.walk(k, fx + x, fy + y));

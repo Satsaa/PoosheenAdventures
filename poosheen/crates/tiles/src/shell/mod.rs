@@ -664,7 +664,14 @@ impl<'a> House<'a> {
             }
             match k.roof {
                 RoofForm::Flat { parapet, crenels } if within => {
+                    let ring = (0.2 * self.px).round();
                     if roofed {
+                        // Holes show how thick it is. Over the walls that would be a band around the house.
+                        let thick = if ruin && inside.1 >= ring {
+                            2.0 * thick
+                        } else {
+                            thick
+                        };
                         // The walk along the wall is a step up.
                         let step = if self.walk(k, fx, fy) { 0.1 } else { 0.0 };
                         out.push(Slab {
@@ -674,7 +681,6 @@ impl<'a> House<'a> {
                             high: height as i32 + (step * self.px).round() as i32,
                         });
                     }
-                    let ring = (0.2 * self.px).round();
                     if inside.1 < ring && (!ruin || self.stands(inside.0, fx, fy) >= 1.0) {
                         let (side, _) = self.blocks[inside.0].nearest(fx, fy);
                         let along = if side % 4 == 2 { y } else { x };
