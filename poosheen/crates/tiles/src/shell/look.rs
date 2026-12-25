@@ -2,11 +2,12 @@
 
 use super::cover::Laid;
 use super::form::{Block, S, SE, SIDES, SW};
+use super::wall::{Built, is_inner};
 use super::{Hit, House, Kind, Pane, WindowLight, index, pick};
 use crate::bake::{FLAT, Frame, Stock, facing};
 use crate::noise::{hash, noise, unit};
-use crate::paint::{Ink, MIDDLE, Spot, look};
-use content::{Head, RoofForm, Shell};
+use crate::paint::{Ink, MIDDLE, Spot};
+use content::{RoofForm, Shell};
 use core_::{Building, Dir8, Point};
 
 /// What a family and a building chose where their shell leaves a choice.
@@ -28,6 +29,30 @@ pub struct Choice {
 impl Choice {
     pub const fn tower(&self) -> u16 {
         self.tower
+    }
+
+    pub const fn upper(&self) -> u16 {
+        self.upper
+    }
+
+    pub const fn shutters(&self) -> Option<u16> {
+        self.shutters
+    }
+
+    pub const fn boxes(&self) -> Option<u16> {
+        self.boxes
+    }
+
+    pub const fn cloth(&self) -> u16 {
+        self.cloth
+    }
+
+    pub const fn sign(&self) -> bool {
+        self.sign
+    }
+
+    pub const fn climber(&self) -> Option<u16> {
+        self.climber
     }
 
     #[cfg(test)]
@@ -141,12 +166,19 @@ impl From<&Hit> for At {
 }
 
 impl House<'_> {
-    /// The ink at a hit, how the surface lies, and the material it counts as. `laid` is what lies on a roof there.
-    pub fn look(&self, stock: &Stock, h: &Hit, laid: Option<Laid>) -> (Ink, Frame, u16) {
+    /// The ink at a hit, how the surface lies, and the material it counts as. `laid` is what lies on a roof there, and
+    /// `built` what a wall is built of.
+    pub fn look(
+        &self,
+        stock: &Stock,
+        h: &Hit,
+        laid: Option<Laid>,
+        built: Option<Built>,
+    ) -> (Ink, Frame, u16) {
         let h = &At::from(h);
         match h.kind {
             Kind::Wall => {
-                let (mut ink, frame, material) = self.wall(stock, h);
+                let (mut ink, frame, material) = self.wall(stock, h, built);
                 // What shines does not mind.
                 if ink.glow == 0.0 {
                     ink.step = (ink.step - self.under_eaves(h.block as usize, [h.x, h.y], h.under))
@@ -156,9 +188,9 @@ impl House<'_> {
             }
             Kind::Roof => self.shingles(stock, h, laid),
             Kind::Eave => self.eave(h),
-            Kind::Foot => self.foot_look(stock, h),
-            Kind::Parapet => self.parapet(stock, h),
-            Kind::Chimney => self.stack(stock, h),
+            Kind::Foot => self.foot_look(stock, h, built),
+            Kind::Parapet => self.parapet(stock, h, built),
+            Kind::Chimney => self.stack(stock, h, built),
             Kind::Awning => {
                 let [x0, _, line] = self.awning.unwrap_or_default();
                 let p = self.px;
@@ -200,8 +232,8 @@ impl House<'_> {
                 }
                 (ink, FLAT, self.rubble())
             }
-            Kind::Thing => self.thing(stock, h),
-            Kind::Dormer => self.dormer_wall(stock, h),
+            Kind::Thing => self.thing(stock, h, built),
+            Kind::Dormer => self.dormer_wall(stock, h, built),
             Kind::Hood => self.hood(stock, h, laid),
             Kind::Rafter => (
                 plain(self.beam(), MIDDLE - if h.under > 0 { 2.0 } else { 0.0 }),
@@ -211,12 +243,12 @@ impl House<'_> {
         }
     }
 
-    fn rubble(&self) -> u16 {
+    pub fn rubble(&self) -> u16 {
         self.shell.plinth.map_or(self.choice.walls, |p| p.0.index)
     }
 
     /// The ramp of its beams and boards.
-    fn beam(&self) -> u16 {
+    pub fn beam(&self) -> u16 {
         self.shell.door.ramp.index
     }
 
@@ -234,95 +266,46 @@ impl House<'_> {
         }
     }
 
-    pub fn masonry(&self, stock: &Stock, material: u16, u: f32, z: f32) -> Ink {
-        look(
-            stock.wall_look(material),
-            stock.material(material),
-            &self.spot(u, 512.0 - z),
-            9,
+    /// The top of a broken wall.
+    pub fn broken_top(&self, h: &At) -> bool {
+        h.under <= i32::from(!h.edge) && self.b.ruin > 0
+    }
+
+    /// What was built there, or what it is built of where nothing is.
+    pub fn made(&self, stock: &Stock, built: Option<Built>, material: u16) -> (Ink, Frame, u16) {
+        built.map_or_else(
+            || {
+                let ink = plain(stock.wall_ramp(material), MIDDLE);
+                (ink, facing(Dir8::S), material)
+            },
+            |b| {
+                let (ink, frame) = b.seen();
+                (ink, frame, b.material)
+            },
         )
     }
 
-    fn wall(&self, stock: &Stock, h: &At) -> (Ink, Frame, u16) {
+    fn wall(&self, stock: &Stock, h: &At, built: Option<Built>) -> (Ink, Frame, u16) {
         let p = self.px;
         let k = &self.blocks[h.block as usize];
         let (fx, fy, z) = (h.x as f32 + 0.5, h.y as f32 + 0.5, h.z as f32 - 0.5);
-        // The top of a broken wall.
-        if h.under <= i32::from(!h.edge) && self.b.ruin > 0 {
+        if self.broken_top(h) {
             let ink = plain(stock.wall_ramp(self.choice.walls), MIDDLE + 2.0);
             return (ink, FLAT, self.choice.walls);
         }
-        let side = [S, SE, SW]
-            .into_iter()
-            .filter(|s| k.real[*s])
-            .min_by(|a, b| k.depth(*a, fx, fy).total_cmp(&k.depth(*b, fx, fy)))
-            .unwrap_or(S);
-        let frame = match side {
-            SE => facing(Dir8::SE),
-            SW => facing(Dir8::SW),
-            _ => facing(Dir8::S),
-        };
+        let (mut ink, frame, material) = self.made(stock, built, self.choice.walls);
         // Seen through a hole: the inside of the far wall, plain and dark.
-        let inner = k.depth(side, fx, fy) > 2.0;
-        let storey = self.storey;
-        let floor = ((z / storey) as u8).min(if k.tower {
-            u8::MAX
-        } else {
-            self.b.floors.max(1) - 1
-        });
-        let up = z - f32::from(floor) * storey;
-        let material = if floor == 0 || k.tower {
-            self.choice.walls
-        } else {
-            self.choice.upper
-        };
-        // By the length of the wall itself, which is more than what is seen of it on a slanting side.
-        let slants = matches!(side, SE | SW);
-        let along = if slants {
-            fx * core::f32::consts::SQRT_2
-        } else {
-            fx
-        };
-        let mut ink = self.masonry(stock, material, along, z);
-        if inner {
+        if is_inner(k, fx, fy) {
             ink.step -= 1.0;
             return (ink, frame, material);
         }
-        let (from, to) = k.run(side);
-        if let Some((m, high)) = self.shell.plinth
-            && z < (high * p).round()
-        {
-            ink = self.masonry(stock, m.index, along, z);
-            if z > (high * p).round() - 1.0 {
-                ink = plain(stock.wall_ramp(m.index), MIDDLE + 2.0);
-            } else if z < 1.0 {
-                ink.step = 0.0;
-            }
-            // The door goes through it.
-            return self
-                .opening(h, k.tower, floor, up, (from, to), side)
-                .or_else(|| self.climber(fx, z))
-                .map_or((ink, frame, m.index), |i| (i, frame, m.index));
-        }
-        if z < 1.0 {
+        if z < 1.0 && ink.glow == 0.0 {
             ink.step = 0.0;
         }
-        if let Some(i) = self.opening(h, k.tower, floor, up, (from, to), side) {
-            return (i, frame, material);
+        if built.is_some_and(|b| !b.bare) {
+            return (ink, frame, material);
         }
-        if let Some(i) = self.climber(fx, z) {
-            return (i, frame, material);
-        }
-        if let Some(i) = self.frame(h, floor, up, (from, to), k.tower) {
-            return (i, frame, material);
-        }
-        // A course that says where a floor ends, and a board under the eaves.
-        if self.shell.frame.is_none() && floor > 0 && up < (p * 0.09).round() {
-            ink = plain(
-                self.choice.trim,
-                if up < 1.0 { MIDDLE - 2.0 } else { MIDDLE + 1.0 },
-            );
-        } else if self.over <= 0.0 && h.under < (p * 0.09) as i32 {
+        if self.over <= 0.0 && h.under < (p * 0.09) as i32 {
             ink.step -= 2.0;
         } else if self.b.ruin > 0 {
             // Green creeps up what nobody mends.
@@ -387,7 +370,7 @@ impl House<'_> {
         )
     }
 
-    fn foot_look(&self, stock: &Stock, h: &At) -> (Ink, Frame, u16) {
+    fn foot_look(&self, stock: &Stock, h: &At, built: Option<Built>) -> (Ink, Frame, u16) {
         let m = self.rubble();
         if h.under == 0 {
             // Beside the house one looks along it, and a bright one would be a line drawn up its side.
@@ -395,119 +378,31 @@ impl House<'_> {
             let step = if front { MIDDLE + 2.0 } else { MIDDLE - 1.0 };
             return (plain(stock.wall_ramp(m), step), FLAT, m);
         }
-        let mut ink = self.masonry(stock, m, h.x as f32 + 0.5, h.z as f32 - 0.5);
+        let (mut ink, frame, m) = self.made(stock, built, m);
         if h.z == 1 {
             ink.step = 0.0;
         }
-        (ink, facing(Dir8::S), m)
-    }
-
-    /// Beams between the panels of a wall.
-    fn frame(
-        &self,
-        h: &At,
-        floor: u8,
-        up: f32,
-        (from, to): (f32, f32),
-        tower: bool,
-    ) -> Option<Ink> {
-        let f = self.shell.frame?;
-        if tower || (floor == 0 && !f.ground_too) {
-            return None;
-        }
-        let p = self.px;
-        let ramp = self.beams;
-        let wide = (p * 0.1).round().max(2.0);
-        let storey = self.storey;
-        let x = h.x as f32 + 0.5;
-        let level = |a: f32, wide: f32| {
-            let step = if a < 1.0 {
-                MIDDLE - 2.0
-            } else if a > wide - 1.0 {
-                MIDDLE + 1.0
-            } else {
-                MIDDLE
-            };
-            plain(ramp, step)
-        };
-        let upright = |a: f32, wide: f32| {
-            let step = if a < 1.0 {
-                MIDDLE + 1.0
-            } else if a > wide - 1.0 {
-                MIDDLE - 2.0
-            } else {
-                MIDDLE
-            };
-            plain(ramp, step)
-        };
-        if up < wide && floor > 0 {
-            return Some(level(up, wide));
-        }
-        let top = h.under as f32;
-        if top < wide {
-            return Some(level(wide - top - 0.5, wide));
-        }
-        // Posts at both ends and between the bays.
-        if x - from < wide {
-            return Some(upright(x - from, wide));
-        }
-        if to - x < wide {
-            return Some(upright(wide - to + x, wide));
-        }
-        let bay = (x / p).floor();
-        let in_bay = x - bay * p;
-        let half = wide / 2.0;
-        if in_bay < half || p - in_bay < half {
-            return Some(upright((in_bay + half).rem_euclid(p), wide));
-        }
-        if self.has_window(bay as i32, floor, (from, to)) || self.door_at(h, bay as i32, floor) {
-            return None;
-        }
-        // A brace from one corner of the panel to the other.
-        let id = hash(
-            self.mirrored(bay as i32, (from, to)),
-            i32::from(floor),
-            self.b.seed ^ 0xb7,
-        );
-        if unit(id, 1) < f.braces && up < storey {
-            let t = in_bay / p;
-            let first = (bay * p + p / 2.0) < (from + to) / 2.0;
-            let t = if first { t } else { 1.0 - t };
-            let d = (up - wide) / (storey - wide) - t;
-            let near = d * (storey - wide) * core::f32::consts::FRAC_1_SQRT_2;
-            if near.abs() < wide / 2.0 {
-                return Some(plain(
-                    ramp,
-                    if near > wide / 2.0 - 1.0 {
-                        MIDDLE + 1.0
-                    } else if near < 1.0 - wide / 2.0 {
-                        MIDDLE - 2.0
-                    } else {
-                        MIDDLE
-                    },
-                ));
-            }
-        }
-        None
+        (ink, frame, m)
     }
 
     /// The bay as counted from the nearer end of its run, so that fronts are symmetrical.
-    fn mirrored(&self, bay: i32, (from, to): (f32, f32)) -> i32 {
+    pub fn mirrored(&self, bay: i32, (from, to): (f32, f32)) -> i32 {
         let first = (from / self.px).ceil() as i32;
         let last = (to / self.px).floor() as i32 - 1;
         (bay - first).min(last - bay)
     }
 
-    fn door_at(&self, h: &At, bay: i32, floor: u8) -> bool {
+    /// Whether a door is in this bay of a wall that looks south, whose foot is on this row of pixels.
+    pub fn door_at(&self, foot: i32, bay: i32, floor: u8) -> bool {
         floor == 0
             && self
                 .b
                 .doors
                 .iter()
-                .any(|(x, y)| i32::from(*x) == bay && h.y / self.px as i32 == i32::from(*y))
+                .any(|(x, y)| i32::from(*x) == bay && foot / self.px as i32 == i32::from(*y))
     }
 
-    fn has_window(&self, bay: i32, floor: u8, run: (f32, f32)) -> bool {
+    pub fn has_window(&self, bay: i32, floor: u8, run: (f32, f32)) -> bool {
         let Some(w) = &self.shell.windows else {
             return false;
         };
@@ -522,56 +417,6 @@ impl House<'_> {
         let column = unit(hash(k, 0, self.b.seed ^ 0x71d), 1) < w.share;
         let odd = unit(hash(k, i32::from(floor), self.b.seed ^ 0x72d), 1) < 0.12;
         column != odd
-    }
-
-    /// Doors and windows, with all that hangs about them.
-    fn opening(
-        &self,
-        h: &At,
-        tower: bool,
-        floor: u8,
-        up: f32,
-        run: (f32, f32),
-        side: usize,
-    ) -> Option<Ink> {
-        let p = self.px;
-        let x = h.x as f32 + 0.5;
-        let bay = (x / p).floor() as i32;
-        if side == S && !tower {
-            // A door may be wider than its bay leaves room for beside the posts.
-            if self.door_at(h, bay, floor)
-                && let Some(i) = self.door(x - (bay as f32 + 0.5) * p, up)
-            {
-                return Some(i);
-            }
-            if self.choice.sign
-                && floor == 0
-                && let Some(i) = self.sign(h, x, up, run)
-            {
-                return Some(i);
-            }
-            if self.door_at(h, bay, floor) {
-                return None;
-            }
-        }
-        // A tower has one above the other, high up.
-        let (bay_middle, high) = if tower {
-            let (from, to) = run;
-            ((from + to) / 2.0, up)
-        } else {
-            ((bay as f32 + 0.5) * p, up)
-        };
-        let there = if tower {
-            floor > 0
-        } else {
-            self.has_window(bay, floor, run)
-        };
-        if !there {
-            return None;
-        }
-        // One window is one, though a tower's lies between two bays.
-        let bay = if tower { -1 - i32::from(h.block) } else { bay };
-        self.window(x - bay_middle, high, bay, floor, tower)
     }
 
     /// A number for each window.
@@ -656,240 +501,6 @@ impl House<'_> {
         out
     }
 
-    pub fn window(&self, x: f32, up: f32, bay: i32, floor: u8, tower: bool) -> Option<Ink> {
-        let w = self.shell.windows.as_ref()?;
-        let p = self.px;
-        let storey = self.storey;
-        // Whole pixels, and even across so it has a middle.
-        let half = (w.size.0 * p / 2.0).round();
-        let tall = (w.size.1 * p).round();
-        let low = ((storey - tall) * if floor == 0 { 0.52 } else { 0.55 }).round();
-        let y = up - low;
-        let trim = self.choice.trim;
-        let arch = |x: f32, y: f32, grow: f32| {
-            // Inside an outline that is `grow` wider all around.
-            let (half, top) = (half + grow, tall + grow);
-            if x.abs() >= half || y < -grow || y >= top {
-                return false;
-            }
-            match w.head {
-                Head::Square => true,
-                Head::Arched => {
-                    let over = y - (top - half);
-                    over <= 0.0 || over * over + x * x <= half * half
-                }
-                Head::Round => {
-                    let (r, up) = (tall / 2.0, y - tall / 2.0);
-                    x * x + up * up <= (r + grow) * (r + grow)
-                }
-            }
-        };
-        let id = self.pane(bay, floor);
-        if self.b.ruin > 0 && arch(x, y, 0.0) {
-            // Panes go first.
-            return Some(plain(self.beam(), 0.0));
-        }
-        if arch(x, y, 0.0) {
-            let (nx, ny) = w.bars;
-            let bar = |v: f32, long: f32, n: u8| {
-                (1..=n).any(|i| (v - (long * f32::from(i) / f32::from(n + 1)).round()).abs() < 0.75)
-            };
-            if bar(x + half, 2.0 * half, nx) || bar(y, tall, ny) {
-                return Some(plain(trim, MIDDLE));
-            }
-            // Dark under the lintel, and a gleam across the panes.
-            let gleam = (x + half + y - (0.3 + 0.3 * unit(id, 2)) * (half * 2.0 + tall)).abs();
-            let dark = if !arch(x, y + 1.5, 0.0) {
-                0.0
-            } else if gleam < p * 0.05 {
-                MIDDLE + 2.0
-            } else if gleam < p * 0.12 {
-                MIDDLE
-            } else {
-                MIDDLE - 1.0
-            };
-            if let Some((l, wakes)) = w.lit.zip(self.wakes(id)) {
-                // Brighter toward the lamp in the room.
-                let step = if arch(x, y + 1.5, 0.0) { 0.0 } else { -1.0 };
-                let dark = dark as u8;
-                return Some(Ink {
-                    glow: f32::from(Pane { wakes, dark }.code()) / 255.0,
-                    ..plain(
-                        l.ramp.index,
-                        MIDDLE - 1.0 + step + if y < tall * 0.6 { 1.0 } else { 0.0 },
-                    )
-                });
-            }
-            return Some(plain(w.glass.index, dark));
-        }
-        let frame = (p / 16.0).round().max(1.0);
-        // The sill stands out below.
-        if (-frame - 1.0..0.0).contains(&y) && x.abs() < half + frame + 1.0 {
-            let lit = y >= -1.0;
-            return Some(plain(trim, if lit { MIDDLE + 2.0 } else { MIDDLE - 1.0 }));
-        }
-        if arch(x, y, frame) {
-            return Some(plain(
-                trim,
-                if y >= tall || x < 0.0 {
-                    MIDDLE + 1.0
-                } else {
-                    MIDDLE
-                },
-            ));
-        }
-        if arch(x, y, frame + 1.0) && y > 0.0 {
-            return Some(plain(trim, 0.0));
-        }
-        if tower {
-            return None;
-        }
-        if let Some(green) = self.choice.boxes
-            && x.abs() < half + frame + 1.0
-        {
-            let box_top = -frame - 1.0;
-            let deep = (p * 0.13).round();
-            if (box_top - deep..box_top).contains(&y) {
-                let bloom = unit(hash(x.floor() as i32, (y / 2.0).floor() as i32, id), 1);
-                return Some(if y < box_top - deep + 2.0 {
-                    plain(self.beam(), MIDDLE - 1.0)
-                } else if bloom < 0.45 {
-                    plain(green, MIDDLE + 1.0)
-                } else {
-                    plain(
-                        index(self.shell.windows.as_ref().and_then(|w| w.leaf)),
-                        MIDDLE - if bloom > 0.8 { 1.0 } else { 0.0 },
-                    )
-                });
-            }
-        }
-        if let Some(ramp) = self.choice.shutters {
-            let wide = (p * 0.14).round();
-            let d = x.abs() - half - frame;
-            if d >= 0.0 && d < wide && y >= 0.0 && y < tall {
-                let step = if d < 1.0 || y < 1.0 {
-                    MIDDLE - 2.0
-                } else if y >= tall - 1.0 || d >= wide - 1.0 {
-                    MIDDLE + 1.0
-                } else if (y as i32).rem_euclid(3) == 0 {
-                    MIDDLE - 1.0
-                } else {
-                    MIDDLE
-                };
-                return Some(plain(ramp, step));
-            }
-        }
-        None
-    }
-
-    /// Whether a point is within the outline of a door, `half` to each side and `top` high.
-    fn door_holds(&self, x: f32, up: f32, half: f32, top: f32) -> bool {
-        match self.shell.door.head {
-            Head::Square => true,
-            Head::Arched => {
-                let over = up - (top - half);
-                over <= 0.0 || over * over * 1.6 + x * x <= half * half
-            }
-            // As wide as it gets a little above the ground, which cuts it off.
-            Head::Round => {
-                let r = top * 0.56;
-                let (x, y) = (x / half, (up - (top - r)) / r);
-                x * x + y * y <= 1.0
-            }
-        }
-    }
-
-    fn door(&self, x: f32, up: f32) -> Option<Ink> {
-        let d = &self.shell.door;
-        let p = self.px;
-        let half = (d.size.0 * p / 2.0).round();
-        let tall = (d.size.1 * p).round();
-        let within = |grow: f32| {
-            let (half, top) = (half + grow, tall + grow);
-            if x.abs() >= half || up >= top {
-                return false;
-            }
-            self.door_holds(x, up, half, top)
-        };
-        let frame = (p * 0.09).round().max(1.0);
-        if within(0.0) {
-            if self.b.ruin > 0 {
-                return Some(plain(self.beam(), 0.0));
-            }
-            let ramp = d.ramp.index;
-            let plank = (x + half).rem_euclid((p * 0.16).round());
-            let hinge = [0.25, 0.75].iter().any(|h| (up - tall * h).abs() < 1.0) && x < half * 0.3;
-            let step = if up < 1.0
-                || !{
-                    let up = up + 2.0;
-                    up < tall && self.door_holds(x, up, half, tall)
-                } {
-                0.0
-            } else if hinge {
-                MIDDLE - 2.0
-            } else if plank < 1.0 {
-                MIDDLE - 1.0
-            } else if plank < 2.0 {
-                MIDDLE + 1.0
-            } else {
-                MIDDLE
-            };
-            // The knob.
-            if (x - half * 0.6).abs() < 1.1 && (up - tall * 0.45).abs() < 1.1 {
-                return Some(plain(d.knob.index, MIDDLE + 2.0));
-            }
-            return Some(plain(ramp, step));
-        }
-        if within(frame) {
-            // Laid stones or a board around it.
-            let joint = (up as i32).rem_euclid((p * 0.22) as i32) == 0 && up < tall - half * 0.6;
-            return Some(plain(
-                self.choice.trim,
-                if joint {
-                    MIDDLE - 2.0
-                } else if x < 0.0 || up > tall {
-                    MIDDLE + 2.0
-                } else {
-                    MIDDLE
-                },
-            ));
-        }
-        within(frame + 1.0).then(|| plain(self.choice.trim, 0.0))
-    }
-
-    /// A board that hangs beside the first door.
-    fn sign(&self, h: &At, x: f32, up: f32, (from, to): (f32, f32)) -> Option<Ink> {
-        let p = self.px;
-        let (dx, dy) = *self.b.doors.first()?;
-        if h.y / p as i32 != i32::from(dy) {
-            return None;
-        }
-        let middle = (f32::from(dx) + 0.5) * p;
-        let away = (self.shell.door.size.0 / 2.0 + 0.34) * p;
-        // On the side with more wall.
-        let at = if to - middle > middle - from {
-            middle + away
-        } else {
-            middle - away
-        };
-        let (hx, hy) = ((p * 0.2).round(), (p * 0.17).round());
-        let (sx, sy) = (x - at.round(), up - (p * 0.92).round());
-        if sx.abs() < hx && sy.abs() < hy {
-            let rim = sx.abs() > hx - 1.0 || sy.abs() > hy - 1.0;
-            let mark = sx.abs() + sy.abs() * 1.2 < p * 0.09;
-            return Some(if rim {
-                plain(self.beam(), 0.0)
-            } else if mark {
-                plain(self.choice.cloth, MIDDLE)
-            } else {
-                plain(self.beam(), MIDDLE + if sy > hy - 2.5 { 3.0 } else { 2.0 })
-            });
-        }
-        // Its two hooks.
-        let hook = (sx.abs() - hx * 0.6).abs() < 0.6 && (hy..hy + 3.0).contains(&sy);
-        hook.then(|| plain(self.beam(), 0.0))
-    }
-
     fn shingles(&self, stock: &Stock, h: &At, laid: Option<Laid>) -> (Ink, Frame, u16) {
         let p = self.px;
         let k = &self.blocks[h.block as usize];
@@ -956,8 +567,7 @@ impl House<'_> {
                 material,
             );
         }
-        let grown = self.grown(stock, h, material).filter(|_| !capped);
-        let (mut ink, frame, material) = grown.unwrap_or_else(|| match laid {
+        let (mut ink, frame, material) = match laid {
             Some(l) => {
                 let (ink, frame) = l.seen(&frame);
                 let ramp = stock.material(l.material).ramp.index;
@@ -965,7 +575,7 @@ impl House<'_> {
             }
             // Between the pieces, or where a slope shows too little for any.
             None => (plain(m.ramp.index, MIDDLE - 2.0), frame, material),
-        });
+        };
         ink.step -= self.under_dormers(fx, fy, h.z as f32);
         // The shade of what grows farther up.
         let over = || self.moss(k, fx - 1.5 * dx, fy - 1.5 * dy).is_some();
@@ -986,41 +596,6 @@ impl House<'_> {
         (ink, frame, material)
     }
 
-    /// Leaves on a wall: thick at the ground, thinner the higher they got.
-    fn climber(&self, fx: f32, z: f32) -> Option<Ink> {
-        let green = self.choice.climber?;
-        let p = self.px;
-        // Leaves of three pixels, each row set off against the next, so that they make no stripes.
-        let leaf = |x: f32, z: f32| {
-            let col = (x / 3.0).floor();
-            let up = z + 3.0 * unit(hash(col as i32, 5, self.b.seed), 1);
-            let row = (up / 3.0).floor();
-            (
-                hash(col as i32, row as i32, self.b.seed),
-                x - col * 3.0,
-                up - row * 3.0,
-            )
-        };
-        let here = |x: f32, z: f32| {
-            let n = noise(x / p, z / (2.0 * p), 0.9, [64.0; 2], self.b.seed ^ 0x1f7);
-            n + 0.18 * unit(leaf(x, z).0, 2) > 0.5 + 0.16 * z / p
-        };
-        if !here(fx, z) {
-            return None;
-        }
-        // Each is lit from above and the left, and dark where the next one begins.
-        let (own, x, up) = leaf(fx, z);
-        let tone = 2.0 * (unit(own, 3) - 0.5);
-        let step = if !here(fx, z - 1.0) || !here(fx + 1.0, z) || up < 1.0 && x > 1.0 {
-            MIDDLE - 2.0
-        } else if up >= 2.0 && x < 2.0 {
-            MIDDLE + 1.0 + tone
-        } else {
-            MIDDLE - 0.5 + tone
-        };
-        Some(plain(green, step))
-    }
-
     /// Whether another block's roof comes to the same height here and is the higher one beside it.
     fn valley(&self, own: usize, x: f32, y: f32) -> bool {
         let k = &self.blocks[own];
@@ -1038,21 +613,20 @@ impl House<'_> {
         })
     }
 
-    fn parapet(&self, stock: &Stock, h: &At) -> (Ink, Frame, u16) {
+    fn parapet(&self, stock: &Stock, h: &At, built: Option<Built>) -> (Ink, Frame, u16) {
         let ramp = stock.wall_ramp(self.choice.walls);
         if h.under == 0 || !h.edge {
             return (plain(ramp, MIDDLE + 2.0), FLAT, self.choice.walls);
         }
-        let mut ink = self.masonry(stock, self.choice.walls, h.x as f32, h.z as f32);
+        let (mut ink, frame, material) = self.made(stock, built, self.choice.walls);
         let k = &self.blocks[h.block as usize];
-        let far = k.depth(S, h.x as f32, h.y as f32) > self.px * 0.5;
-        if far {
+        if is_inner(k, h.x as f32 + 0.5, h.y as f32 + 0.5) {
             ink.step -= 1.0;
         }
-        (ink, facing(Dir8::S), self.choice.walls)
+        (ink, frame, material)
     }
 
-    fn stack(&self, stock: &Stock, h: &At) -> (Ink, Frame, u16) {
+    fn stack(&self, stock: &Stock, h: &At, built: Option<Built>) -> (Ink, Frame, u16) {
         let m = index(self.shell.chimney.map(|c| c.0));
         let [x0, y0, x1, y1] = self.chimney.unwrap_or_default();
         let ramp = stock.wall_ramp(m);
@@ -1061,11 +635,10 @@ impl House<'_> {
             let hole = h.x > x0 + 2 && h.x < x1 - 3 && h.y > y0 + 2 && h.y < y1 - 3;
             return (plain(ramp, if hole { 0.0 } else { MIDDLE + 2.0 }), FLAT, m);
         }
-        let ink = if h.under <= rim {
-            plain(ramp, if h.under == rim { 0.0 } else { MIDDLE + 1.0 })
-        } else {
-            self.masonry(stock, m, h.x as f32, h.z as f32)
-        };
-        (ink, facing(Dir8::S), m)
+        if h.under <= rim {
+            let step = if h.under == rim { 0.0 } else { MIDDLE + 1.0 };
+            return (plain(ramp, step), facing(Dir8::S), m);
+        }
+        self.made(stock, built, m)
     }
 }

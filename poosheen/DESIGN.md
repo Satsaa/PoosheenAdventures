@@ -492,7 +492,9 @@ scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is 
   plots, squares, uses and dressings of its own (`dress`) to the kind of settlement it is drawn for, and its tags become
   words of the town, which dressings, `households` and `themes` can ask for.
 - **A way to build** is a file in `shells`. Roofs have a line (`lines`: `Straight`, `Broken`, `Hat`, `Round`), may `sag`, have
-  `dormers` and `patches`; walls have `climbers`. What lies on a roof is the `cover` of its material: tiles, shakes, bundles.
+  `dormers` and `patches`; walls have `climbers`. Walls are built of solid
+  stones, boards, beams, windows and doors (`tiles::shell::joinery`), each baked for the side it is on: nothing flat is
+  ever pulled aslant. On slanting walls windows have square heads, as a circle seen aslant is a leaning egg. What lies on a roof is the `cover` of its material: tiles, shakes, bundles.
   Each piece and each cap is a solid model that the baker of `art` draws for the slope it lies on (`tiles/shell/piece.rs`),
   laid one by one at whole pixels, so all are alike and clean (`cover.rs`). All pieces of a roof
   have one true size and its courses are counted once, so each side has as many whichever way it looks; at the back, where
