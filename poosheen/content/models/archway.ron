@@ -4,7 +4,7 @@
     skins: [
         (ramp: "stone", grain: Some(Rock(0.24))),
         (ramp: "moss"),
-        (ramp: "soot"),
+        (ramp: "depth"),
     ],
     bones: [
         (name: "ivy", at: (0.27, 0.14, 0.94)),

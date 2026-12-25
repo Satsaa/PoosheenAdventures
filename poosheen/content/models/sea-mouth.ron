@@ -4,7 +4,7 @@
     kinds: 6,
     dials: [("wide", (0.6, 0.8)), ("high", (0.85, 1.1))],
     skins: [
-        (ramp: "midnight"), (ramp: "stone", grain: Some(Rock(0.34))), (ramp: "teal", grain: Some(Rock(0.2))), (ramp: "white", grain: Some(Rock(0.05))),
+        (ramp: "depth"), (ramp: "stone", grain: Some(Rock(0.34))), (ramp: "teal", grain: Some(Rock(0.2))), (ramp: "white", grain: Some(Rock(0.05))),
         (ramp: "teal", glow: 0.5, bare: true, sheer: 0.4), (ramp: "coral"), (ramp: "water", shine: 0.9, polish: 0.7), (ramp: "swamp"),
     ],
     local: [1],
@@ -12,7 +12,7 @@
     parts: [
         (skin: 0, shape: Box(("wide", 0.05, "high * 0.5"), 0.02), at: (0, 0.03, "high * 0.5")),
         (skin: 0, shape: Egg(("wide", 0.05, 0.38)), at: (0, 0.03, "high * 0.96")),
-        (skin: 4, shape: Egg(("wide * 0.5", 0.03, "high * 0.32")), at: (0, 0.07, "high * 0.4")),
+        (skin: 4, shape: Egg(("wide * 0.7", 0.03, 0.07)), at: (0, 0.07, 0.1)),
         (skin: 1, times: 13, shape: Egg(("roll(0.22, 0.32, 1)", "roll(0.2, 0.28, 2)", "roll(0.18, 0.26, 3)")), at: ("(wide + 0.2) * cos(i * 15)", 0.06, "high * 0.35 + (high * 0.65 + 0.42) * sin(i * 15)"), turn: (0, "90 - i * 15", 0)),
         (skin: 2, shape: Egg((0.27, 0.26, 0.3)), at: ("wide + 0.22", 0.1, 0.18), mirror: true),
         (skin: 6, shape: Egg(("wide * 0.94", 0.34, 0.02)), at: (0, 0.24, 0.01)),

@@ -4,7 +4,7 @@
     kinds: 6,
     dials: [("wide", (0.72, 0.92)), ("high", (0.72, 0.9))],
     skins: [
-        (ramp: "soot"), (ramp: "stone", grain: Some(Rock(0.34))), (ramp: "bone"), (ramp: "ember", glow: 1, bare: true), (ramp: "rock_light"), (ramp: "straw"),
+        (ramp: "depth"), (ramp: "stone", grain: Some(Rock(0.34))), (ramp: "bone"), (ramp: "ember", glow: 1, bare: true), (ramp: "rock_light"), (ramp: "straw"),
     ],
     local: [1, 4],
     bones: [(name: "eyes", at: ("roll(-0.3, 0.3, 1)", 0.11, "high * 0.55"))],

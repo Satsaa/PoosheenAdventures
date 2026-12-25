@@ -3,7 +3,7 @@
 (
     skins: [
         (ramp: "stone", grain: Some(Rock(0.24))),
-        (ramp: "soot"),
+        (ramp: "depth"),
         (ramp: "slate"),
         (ramp: "moss"),
     ],

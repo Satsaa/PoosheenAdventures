@@ -3,7 +3,7 @@
     front: 0.5,
     skins: [
         (ramp: "moss", grain: Some(Leaves(0.12))),
-        (ramp: "soot"),
+        (ramp: "depth"),
         (ramp: "stone", grain: Some(Rock(0.24))),
         (ramp: "petal-white"),
         (ramp: "pale_stone"),

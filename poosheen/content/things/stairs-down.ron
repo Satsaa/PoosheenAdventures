@@ -4,5 +4,5 @@
     tags: ["stairs-down", "stone"],
     models: [("stairs-down", 1)],
     stands: Wall,
-    light: (color: 0xffa850, reach: 3, height: 0.7, power: 0.7, flicker: 0.3),
+    light: (color: 0xffa850, reach: 1.8, height: 1.05, power: 0.45, flicker: 0.3),
 )

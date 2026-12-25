@@ -3,10 +3,11 @@
 (
     front: 0.5,
     kinds: 8,
+    snow: 0,
     dials: [("tall", (0.7, 1.35)), ("side", (-0.24, 0.24)), ("age", (0, 1))],
     skins: [
         (ramp: "bark", grain: Some(Rock(0.2))),
-        (ramp: "soot"),
+        (ramp: "depth"),
         (ramp: "wood"),
         (ramp: "moss"),
         (ramp: "mushroom"),

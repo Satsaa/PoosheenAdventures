@@ -613,8 +613,14 @@ impl Things {
             set,
             flipped: !walled && thing.turns_over(look, placed.facing, placed.seed),
         };
-        // A wall whose foot has come nearer has what is on it that much nearer too.
-        let nearer = wall.map_or(0, |w| (w.foot * px as f32).round() as i32);
+        // A wall whose foot has come nearer has what is on it that much nearer too. And the stones of a wild one stand out
+        // from it, or lie before it: a doorway there stands before them, or they would hide its posts.
+        const OUT: f32 = 0.125;
+        let nearer = wall.map_or(0, |w| {
+            let wild = set.is_some() && before && w.reach >= 1.0;
+            let out = if wild { OUT } else { 0.0 };
+            ((w.foot + out) * px as f32).round() as i32
+        });
         let joins = look.joins();
         // A model seen from straight above that one can walk over is part of the floor.
         let floor = thing.stands == Stands::Floor && !thing.solid;

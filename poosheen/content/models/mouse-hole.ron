@@ -3,7 +3,7 @@
     front: 0.6,
     skins: [
         (ramp: "stone", grain: Some(Rock(0.26))),
-        (ramp: "soot"),
+        (ramp: "depth"),
         (ramp: "white"),
     ],
     bones: [

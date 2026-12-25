@@ -4,7 +4,7 @@
     skins: [
         (ramp: "bark", grain: Some(Wood(0.09))),
         (ramp: "leaf", grain: Some(Leaves(0.3))),
-        (ramp: "soot"),
+        (ramp: "depth"),
         (ramp: "mushroom"),
         (ramp: "sun", glow: 1, bare: true),
         (ramp: "sun", glow: 1, bare: true, sheds: Some("lamplight")),

@@ -1,9 +1,9 @@
 //! What must hold for every model there is, whatever it looks like.
 
 use content::model::{Join, Part, Shape};
-use content::{Content, Model};
+use content::{Content, Model, Thing};
 use core_::geom::Dir8;
-use pa_art::{Baked, Baker, Baking, Bitmap, Cover, Line, Texel, bake_model};
+use pa_art::{Baked, Baker, Baking, Bitmap, Cover, Line, Palette, Texel, bake_model};
 use std::sync::LazyLock;
 
 static CONTENT: LazyLock<Content> =
@@ -501,4 +501,55 @@ fn no_shadow_is_painted() {
         }
     }
     assert!(painted.is_empty(), "a shadow painted under {painted:?}");
+}
+
+/// Whatever leads down or in, and stands open.
+fn leads_on(t: &Thing) -> bool {
+    const LEADS: [&str; 5] = [
+        "stairs-down",
+        "steps-out",
+        "hatch",
+        "way-down",
+        "cave-mouth",
+    ];
+    let tagged = |word: &str| t.tags.iter().any(|t| t.0 == word);
+    LEADS.iter().any(|w| tagged(w)) && !tagged("home")
+}
+
+/// A lamp moves what it lights up its ramp by whole steps. What one goes down or in by has to stay dark even so.
+#[test]
+fn a_way_down_is_dark_even_by_lamplight() {
+    let palette = Palette::new(&CONTENT.ramps);
+    let dark = |t: &&Texel| {
+        let own = usize::from(t.tone) * 6 / 255;
+        let row = palette.rows[usize::from(u16::from_le_bytes(t.ramp))];
+        let [r, g, b, _] = row[(own + 2).min(Palette::STEPS - 1)].map(u32::from);
+        t.cover == Cover::Full && t.glow == 0 && 299 * r + 587 * g + 114 * b < 30_000
+    };
+    let mut many = 0;
+    for (_, name, t) in CONTENT.things.iter().filter(|t| leads_on(t.2)) {
+        many += 1;
+        for m in t.models.iter().flat_map(|m| CONTENT.models[m.0].family()) {
+            let b = Baker::new(m, 32).bake("idle", 0, Dir8::S);
+            let all = b.texels.iter().filter(dark).count();
+            assert!(all > 60, "{name}: only {all} pixels are dark");
+        }
+    }
+    assert!(many > 10, "only {many} ways down");
+}
+
+/// The air around a lamp glows. Before a dark opening that would be a bright patch in it.
+#[test]
+fn no_lamp_burns_in_the_dark_of_a_way_down() {
+    for (_, name, t) in CONTENT.things.iter().filter(|t| leads_on(t.2)) {
+        let Some(light) = t.light else { continue };
+        for m in t.models.iter().flat_map(|m| CONTENT.models[m.0].family()) {
+            let depth = |p: &&Part| CONTENT.ramps.name(m.skins[p.skin].ramp) == "depth";
+            let open = m.parts.iter().filter(depth).filter(|p| !p.mirror);
+            let top = open.map(|p| p.at[2] + p.shape.reach([0.0, 0.0, 1.0]));
+            let top = top.fold(0.0, f32::max);
+            let clear = light.height <= 0.1 || light.height >= top;
+            assert!(clear, "{name}: at {}, and open up to {top}", light.height);
+        }
+    }
 }

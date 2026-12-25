@@ -4,5 +4,5 @@
     tags: ["cave-mouth", "wood", "mine"],
     models: [("mine-mouth", 1)],
     stands: Wall,
-    light: Some((color: 0xffb860, reach: 5, height: 1, power: 0.95, flicker: 0.2)),
+    light: Some((color: 0xffb860, reach: 5, height: 1.6, power: 0.95, flicker: 0.2)),
 )

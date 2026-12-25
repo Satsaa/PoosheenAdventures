@@ -4,7 +4,7 @@
     skins: [
         (ramp: "stone", grain: Some(Rock(0.3))),
         (ramp: "soil", grain: Some(Rock(0.2))),
-        (ramp: "soot"),
+        (ramp: "depth"),
         (ramp: "petal-yellow", glow: 1, bare: true),
     ],
     bones: [

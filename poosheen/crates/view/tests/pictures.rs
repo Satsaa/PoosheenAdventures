@@ -3,6 +3,7 @@
 use art::sheet::Cover;
 use art::{Bitmap, Palette};
 use content::Content;
+use content::ways::{Face, REACH};
 use core_::{AreaKind, Dir8, Form, Placed, Point, World};
 use pa_view::demo::Demo;
 use pa_view::knobs::{KNOBS, Kind};
@@ -1296,4 +1297,31 @@ fn one_thing_is_many_and_each_country_has_its_own() {
     let (red, white) = (shown(1, Some("badlands")), shown(1, Some("mountain")));
     assert_eq!(red.1, white.1);
     assert!(red.2 != white.2, "the same rock in the desert and the snow");
+}
+
+/// The stones of a wild wall stand out from it, and hid the posts of what was set into it.
+#[test]
+fn a_doorway_stands_before_the_stones_of_a_wild_wall() {
+    let content = content();
+    let things = Things::new(content.clone(), 32);
+    let placed = Placed {
+        thing: content.things.find("stairs-down").expect("stairs").index,
+        at: Point::new(0, 0),
+        level: 0,
+        facing: Dir8::S,
+        span: (1, 1),
+        seed: 1,
+        role: None,
+    };
+    let foot = |reach: f32| {
+        let wall = Face {
+            high: 1.0,
+            reach,
+            foot: 0.0,
+        };
+        let body = things.body_in(&placed, Some(wall), &[], None, Vec::new(), &[], "idle");
+        body.expect("stairs in a wall").at.y
+    };
+    assert_eq!(foot(REACH), 32, "at the foot of a wall in a house");
+    assert_eq!(foot(1.0), 36);
 }

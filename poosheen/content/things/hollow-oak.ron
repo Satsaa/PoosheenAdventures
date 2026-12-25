@@ -5,6 +5,6 @@
     models: [("hollow-oak", 1)],
     size: (3, 2),
     solid: true,
-    light: Some((color: 0xffd070, reach: 3, height: 1)),
+    light: Some((color: 0xffd070, reach: 3, height: 1.3)),
     habitat: Some((never: ["cold", "sand", "dry"])),
 )

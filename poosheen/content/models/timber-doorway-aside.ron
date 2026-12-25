@@ -2,7 +2,7 @@
 (
     skins: [
         (ramp: "timber", grain: Some(Wood(0.05))),
-        (ramp: "soot"),
+        (ramp: "depth"),
         (ramp: "wood-dark"),
     ],
     parts: [

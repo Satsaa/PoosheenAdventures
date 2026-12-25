@@ -1,29 +1,36 @@
-// Steps behind a doorway that sink away below. A small flame beside it.
+// Steps behind a doorway that sink away into the dark, each narrower and darker than the one before. A small flame over
+// the lintel, where its light does not fall in.
 (
     front: 0.8,
     skins: [
-        (ramp: "stone", grain: Some(Rock(0.24))),
-        (ramp: "soot"),
+        (ramp: "pale_stone", grain: Some(Rock(0.24))),
+        (ramp: "depth", bare: true),
         (ramp: "stone", grain: Some(Rock(0.2))),
         (ramp: "slate"),
+        (ramp: "soot"),
         (ramp: "flame", glow: 1, bare: true, sheds: Some("candle")),
-        (ramp: "petal-yellow", glow: 1, bare: true),
         (ramp: "iron"),
-        (ramp: "stone", glow: 1, bare: true, sheds: Some("draught")),
+        (ramp: "slate", bare: true, sheds: Some("draught")),
     ],
     bones: [
-        (name: "flame", at: (0.43, 0.08, 0.66)),
+        (name: "flame", at: (0, 0.2, 1.04)),
     ],
     parts: [
-        (skin: 0, shape: Box((0.5, 0.1, 0.56), 0.03), at: (0, -0.04, 0.56)),
-        (skin: 1, shape: Box((0.38, 0.4, 0.5), 0.06), at: (0, 0, 0.44), join: Cut),
-        (skin: 1, shape: Box((0.4, 0.02, 0.5), 0), at: (0, -0.16, 0.5)),
-        (skin: 3, shape: Box((0.2, 0.03, 0.045), 0.01), at: (0, -0.10, 0.36)),
-        (skin: 3, shape: Box((0.26, 0.03, 0.045), 0.01), at: (0, -0.04, 0.27)),
-        (skin: 2, shape: Box((0.32, 0.03, 0.045), 0.01), at: (0, 0.02, 0.17)),
-        (skin: 2, shape: Box((0.38, 0.03, 0.045), 0.01), at: (0, 0.08, 0.06)),
-        (bone: "flame", skin: 4, shape: Limb(to: (0, 0, 0.13), from_r: 0.045, to_r: 0.01), at: (0, 0.02, 0.02)),
-        (skin: 6, shape: Box((0.05, 0.05, 0.03), 0.01), at: (0.43, 0.08, 0.62)),
+        // What the wall is as thick as, and the dark behind it.
+        (skin: 1, shape: Box((0.4, 0.02, 0.48), 0), at: (0, -0.16, 0.48)),
+        (skin: 3, shape: Box((0.03, 0.05, 0.47), 0), at: (0.33, -0.1, 0.47), mirror: true),
+        (skin: 4, shape: Box((0.32, 0.03, 0.03), 0), at: (0, -0.1, 0.91)),
+        (skin: 4, shape: Box((0.22, 0.03, 0.022), 0), at: (0, -0.08, 0.235)),
+        (skin: 3, shape: Box((0.26, 0.03, 0.032), 0.01), at: (0, -0.04, 0.17)),
+        (skin: 2, shape: Box((0.32, 0.04, 0.045), 0.01), at: (0, 0.02, 0.08)),
+        // Posts on blocks, a lintel, and a sill that is worn in the middle.
+        (skin: 0, shape: Box((0.075, 0.12, 0.47), 0.02), at: (0.425, -0.02, 0.47), mirror: true),
+        (skin: 0, shape: Box((0.1, 0.15, 0.08), 0.02), at: (0.41, -0.02, 0.08), mirror: true),
+        (skin: 0, shape: Box((0.5, 0.14, 0.1), 0.03), at: (0, -0.02, 1.02)),
+        (skin: 0, shape: Box((0.1, 0.17, 0.13), 0.03), at: (0, -0.01, 1.03)),
+        (skin: 2, shape: Box((0.33, 0.08, 0.02), 0.01), at: (0, 0.1, 0.02)),
+        (skin: 6, shape: Box((0.06, 0.05, 0.02), 0.01), at: (0, 0.2, 1)),
+        (bone: "flame", skin: 5, shape: Limb(to: (0, 0, 0.13), from_r: 0.045, to_r: 0.01)),
         (skin: 7, shape: Egg((0.26, 0.05, 0.2)), at: (0, 0.1, 0.42)),
     ],
     clips: {

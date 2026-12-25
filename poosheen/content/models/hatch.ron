@@ -1,11 +1,14 @@
 // A hatch with the ends of a ladder. A rope end swings from it.
 (
     front: 0.1,
+    snow: 0,
     skins: [
         (ramp: "timber", grain: Some(Planks(0.18))),
-        (ramp: "soot"),
+        (ramp: "depth"),
         (ramp: "wood"),
         (ramp: "rope"),
+        (ramp: "soot"),
+        (ramp: "wood-dark"),
     ],
     bones: [
         (name: "rope", at: (0.26, -0.1, 0.14)),
@@ -19,6 +22,10 @@
         (skin: 2, shape: Box((0.17, 0.025, 0.02), 0.01), at: (0, -0.22, 0.1)),
         (skin: 2, shape: Box((0.17, 0.025, 0.02), 0.01), at: (0, -0.22, 0.22)),
         (bone: "rope", skin: 3, shape: Limb(to: (0, 0.26, -0.02), from_r: 0.025, to_r: 0.025)),
+        // The far side of the shaft, and rungs that go down into the dark.
+        (skin: 4, shape: Box((0.34, 0.07, 0.01), 0), at: (0, -0.27, 0.02)),
+        (skin: 5, shape: Box((0.17, 0.03, 0.01), 0), at: (0, -0.08, 0.03)),
+        (skin: 4, shape: Box((0.15, 0.025, 0.01), 0), at: (0, 0.06, 0.03)),
     ],
     views: 1,
 )

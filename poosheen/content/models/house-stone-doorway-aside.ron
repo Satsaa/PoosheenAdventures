@@ -2,7 +2,7 @@
 (
     skins: [
         (ramp: "stone-warm", grain: Some(Rock(0.2))),
-        (ramp: "soot"),
+        (ramp: "depth"),
         (ramp: "slate"),
     ],
     parts: [

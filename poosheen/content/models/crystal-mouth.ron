@@ -4,8 +4,8 @@
     kinds: 6,
     dials: [("wide", (0.42, 0.56)), ("high", (0.95, 1.2)), ("big", (0.85, 1.2))],
     skins: [
-        (ramp: "midnight"), (ramp: "stone", grain: Some(Rock(0.28))), (ramp: "crystal", shine: 1, polish: 0.6, glow: 0.5),
-        (ramp: "crystal", shine: 1, polish: 0.6, glow: 0.8), (ramp: "violet", glow: 0.7, bare: true, sheer: 0.4),
+        (ramp: "depth"), (ramp: "stone", grain: Some(Rock(0.28))), (ramp: "crystal", shine: 1, polish: 0.6, glow: 0.5),
+        (ramp: "crystal", shine: 1, polish: 0.6, glow: 0.8), (ramp: "violet", glow: 0.7, bare: true),
     ],
     dyes: [(2, ["crystal", "teal", "magenta"]), (3, ["crystal", "teal", "magenta"]), (4, ["violet", "teal", "magenta"])],
     local: [1],
@@ -13,7 +13,8 @@
     parts: [
         (skin: 0, shape: Box(("wide", 0.05, "high * 0.5"), 0.02), at: (0, 0.03, "high * 0.5")),
         (skin: 0, shape: Cone(base: "wide", tip: 0.06, height: 0.44), at: (0, 0.03, "high * 0.98")),
-        (bone: "gleam", skin: 4, shape: Egg(("wide * 0.55", 0.03, "high * 0.36"))),
+        // Some that have stayed inside.
+        (bone: "gleam", skin: 4, times: 5, shape: Egg((0.025, 0.02, "roll(0.03, 0.06, 22)")), at: ("wide * roll(-0.7, 0.7, 23)", 0, "high * roll(-0.3, 0.3, 24)")),
         (skin: 1, times: 5, shape: Box(("roll(0.2, 0.28, 1)", 0.22, "roll(0.2, 0.28, 2)"), 0.09), at: ("-(wide + 0.24 - 0.02 * i)", 0.04, "0.2 + 0.3 * i"), turn: (0, "roll(-16, 16, 3)", 0)),
         (skin: 1, times: 5, shape: Box(("roll(0.2, 0.28, 4)", 0.22, "roll(0.2, 0.28, 5)"), 0.09), at: ("wide + 0.24 - 0.02 * i", 0.04, "0.2 + 0.3 * i"), turn: (0, "roll(-16, 16, 6)", 0)),
         (skin: 1, shape: Box((0.44, 0.22, 0.17), 0.09), at: (0, 0.02, "high + 0.56"), turn: (0, "roll(-10, 10, 7)", 0)),
@@ -22,6 +23,6 @@
         (skin: 3, times: 8, shape: Crystal(sides: 6, foot: "big * roll(0.045, 0.065, 11)", wide: "big * roll(0.06, 0.085, 11)", at: 0.6, height: "big * roll(0.2, 0.36, 12)"), at: ("(wide + 0.1) * sin(-108 + 24 * i)", 0.3, "high * 0.55 + (high * 0.45 + 0.2) * cos(-108 + 24 * i)"), turn: (-14, "-108 + 24 * i + roll(-14, 14, 13)", 0)),
         (skin: 3, times: 6, shape: Crystal(sides: 6, foot: "roll(0.05, 0.08, 14)", wide: "roll(0.065, 0.1, 14)", at: 0.6, height: "roll(0.14, 0.4, 15)", cut: "if(lot(i, 21) < 0.3, 0.2, 0)", uneven: 0.5), at: ("(wide + roll(0.14, 0.66, 16)) * ((i % 2) * 2 - 1)", "roll(0.3, 0.42, 17)", 0), turn: (0, "roll(-24, 24, 18)", "roll(0, 40, 22)")),
     ],
-    clips: {"idle": (seconds: 5, frames: 12, tracks: [(bone: "gleam", of: Swell, waves: [(amount: (0.18, 0, 0.12))])])},
+    clips: {"idle": (seconds: 5, frames: 12, tracks: [(bone: "gleam", of: Swell, waves: [(amount: (0.1, 0, 0.12))])])},
     views: 1,
 )

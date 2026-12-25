@@ -1,13 +1,15 @@
 // A slab pushed aside, and steps under it that go down further than a grave should. A candle still burns.
 (
     front: 0.35,
+    snow: 0,
     skins: [
         (ramp: "stone", grain: Some(Rock(0.2))),
-        (ramp: "soot"),
+        (ramp: "depth"),
         (ramp: "slate"),
         (ramp: "moss"),
         (ramp: "white"),
         (ramp: "flame", glow: 1, bare: true, sheds: Some("candle")),
+        (ramp: "soot"),
     ],
     bones: [
         (name: "flame", at: (-0.36, -0.36, 0.72)),
@@ -17,7 +19,7 @@
         (skin: 1, shape: Box((0.32, 0.34, 0.2), 0), at: (0, 0.06, 0.16), join: Cut),
         (skin: 1, shape: Box((0.32, 0.34, 0.01), 0), at: (0, 0.06, 0.01)),
         (skin: 2, shape: Box((0.3, 0.07, 0.03), 0.01), at: (0, 0.32, 0.05)),
-        (skin: 2, shape: Box((0.3, 0.06, 0.02), 0.01), at: (0, 0.18, 0.025)),
+        (skin: 6, shape: Box((0.3, 0.06, 0.02), 0.01), at: (0, 0.18, 0.025)),
         (skin: 0, shape: Box((0.44, 0.09, 0.26), 0.03), at: (0, -0.4, 0.34)),
         (skin: 0, shape: Drum(r: 0.2, half: 0.09, round: 0.02), at: (0, -0.4, 0.6), turn: (90, 0, 0), join: Soft(0.01)),
         (skin: 2, shape: Box((0.12, 0.36, 0.05), 0.03), at: (0.4, 0.1, 0.15), turn: (0, -18, 7)),
