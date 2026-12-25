@@ -189,7 +189,7 @@ pub(crate) fn grow(
         if !bare.is_some_and(|l| l.starts_with("(grown:")) {
             continue;
         }
-        let made = options.from_str(text).map_err(|e| e.to_string());
+        let made = options.from_str(text).map_err(|e| crate::mistake(&e));
         match made.and_then(|g: Grown| g.model(&plans, &guises, &mut asked)) {
             Ok(made) => *text = made,
             Err(e) => problems.push(format!("{path}: {e}")),
@@ -327,7 +327,7 @@ fn read<T: Kind + serde::de::DeserializeOwned>(
             Ok(one) => {
                 out.insert(stem(path).to_owned(), one);
             }
-            Err(e) => problems.push(format!("{path}:{e}")),
+            Err(e) => problems.push(format!("{path}:{}", crate::mistake(&e))),
         }
     }
     out

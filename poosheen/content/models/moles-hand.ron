@@ -1,0 +1,43 @@
+// The dried hand of a very large mole, bound to a stick.
+(
+    front: 0.7,
+    size: 1.3,
+    skins: [
+        (ramp: "wood", grain: Some(Wood(0.05))),
+        (ramp: "soot", grain: Some(Fur(0.04))),
+        (ramp: "rose", shine: 0.2, polish: 0.2, grain: Some(Leather(0.05))),
+        (ramp: "bone", shine: 0.5, polish: 0.4),
+        (ramp: "rope", grain: Some(Weave(0.03))),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0), turn: (0, 36, 0)),
+        (name: "glint", parent: Some("item"), at: (0.12, 0.1, 0.62), swell: (-1, -1, -1), upright: true),
+    ],
+    parts: [
+        (bone: "item", skin: 0, shape: Limb(to: (0, 0, 0.27), from_r: 0.032, to_r: 0.032), at: (0, 0, 0.05)),
+        (bone: "item", skin: 1, shape: Limb(to: (0, 0, 0.12), from_r: 0.055, to_r: 0.085), at: (0, 0, 0.3)),
+        (bone: "item", skin: 4, shape: Ring(r: 0.05, tube: 0.018), at: (0, 0, 0.29), turn: (8, 6, 0)),
+        (bone: "item", skin: 4, shape: Ring(r: 0.054, tube: 0.018), at: (0, 0, 0.325), turn: (-8, -6, 0)),
+        // Broad as a spade, and a thumb on either side, as moles have it.
+        (bone: "item", skin: 2, shape: Egg((0.135, 0.06, 0.115)), at: (0, 0.01, 0.48)),
+        (bone: "item", skin: 1, shape: Egg((0.125, 0.05, 0.11)), at: (0, -0.02, 0.475)),
+        (bone: "item", skin: 2, shape: Limb(to: (0.14, 0.01, 0.07), from_r: 0.034, to_r: 0.03), at: (0, 0.01, 0.5), mirror: true, join: Soft(0.02)),
+        (bone: "item", skin: 2, shape: Limb(to: (0.07, 0.01, 0.12), from_r: 0.034, to_r: 0.03), at: (0, 0.01, 0.5), mirror: true, join: Soft(0.02)),
+        (bone: "item", skin: 2, shape: Limb(to: (0, 0.01, 0.13), from_r: 0.034, to_r: 0.03), at: (0, 0.01, 0.5), join: Soft(0.02)),
+        (bone: "item", skin: 3, shape: Limb(to: (0.06, 0.03, 0.09), from_r: 0.028, to_r: 0.005), at: (0.145, 0.02, 0.575), mirror: true),
+        (bone: "item", skin: 3, shape: Limb(to: (0.025, 0.03, 0.12), from_r: 0.028, to_r: 0.005), at: (0.072, 0.02, 0.625), mirror: true),
+        (bone: "item", skin: 3, shape: Limb(to: (0, 0.03, 0.13), from_r: 0.028, to_r: 0.005), at: (0, 0.02, 0.635)),
+        (bone: "glint", skin: 5, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 5, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 5, frames: 25, tracks: [
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.45, (0.6, 0.6, 0.6)), (0.5, (1, 1, 1)), (0.55, (0.6, 0.6, 0.6)), (0.6, (0, 0, 0))]),
+        ]),
+    },
+    grip: (at: (0, 0, 0.17), turn: (-12, -16, 0), floats: Some("item")),
+    // It lies about larger than it is worn, to be known at a glance.
+    forms: {"worn": (size: 0.9)},
+    views: 1,
+)

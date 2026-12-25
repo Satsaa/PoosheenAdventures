@@ -1,7 +1,7 @@
 //! Open ground as the plan sees it: which tiles hang together, what lies between, and what is still free.
 
-use content::{Ability, Content, Lay, Move, Ref};
-use core_::{Area, Building, Cell, Dir8, Form, Point, Tri};
+use content::{Ability, Content, Lay, Move, Ref, Stands};
+use core_::{Area, Building, Cell, Dir8, Form, Placed, Point, Tri};
 use graph::moves::{Ground, Land as Moving, Stand, reach};
 use pact::Use;
 use std::collections::{BTreeMap, BTreeSet};
@@ -84,6 +84,28 @@ pub fn whole(t: &core_::Tile) -> Option<Cell> {
         .then_some(c)
 }
 
+/// Whether one walks over something from bank to bank: a bridge, stairs or a dock.
+fn spans(content: &Content, t: &Placed) -> bool {
+    usize::from(t.thing) < content.things.len() && content.things[Ref::new(t.thing)].span.is_some()
+}
+
+/// The tiles something covers, with `banks` also those one walks onto it from.
+fn covers(content: &Content, t: &Placed, banks: bool) -> Vec<Point> {
+    let walked = spans(content, t);
+    if walked && t.facing.diagonal() {
+        return crate::slant::tiles(t.at, t.facing, t.span, banks);
+    }
+    let (w, h) = (i32::from(t.span.0.max(1)), i32::from(t.span.1.max(1)));
+    let (x, y) = match t.facing {
+        _ if !(walked && banks) => (0, 0),
+        Dir8::E | Dir8::W => (1, 0),
+        _ => (0, 1),
+    };
+    (-y..h + y)
+        .flat_map(|j| (-x..w + x).map(move |i| Point::new(t.at.x + i, t.at.y + j)))
+        .collect()
+}
+
 impl Field {
     pub fn new(area: Area, sky: bool) -> Self {
         let n = area.tiles.len();
@@ -133,6 +155,27 @@ impl Field {
     pub fn behind(&self, content: &Content) -> BTreeSet<Point> {
         let all = self.area.buildings.iter();
         all.flat_map(|b| content.veiled(b)).collect()
+    }
+
+    /// Where something is that no building may hide, nor the way onto it.
+    pub fn shown(&self, content: &Content) -> BTreeSet<Point> {
+        let all = self.area.things.iter();
+        all.flat_map(|t| covers(content, t, true)).collect()
+    }
+
+    /// Where no bridge can go over: another does, or a dock, a boat lies there, or a hook pulls one across.
+    pub fn crossed(&self, content: &Content) -> BTreeSet<Point> {
+        let afloat = |t: &Placed| {
+            usize::from(t.thing) < content.things.len()
+                && content.things[Ref::new(t.thing)].stands == Stands::Liquid
+        };
+        let all = self.area.things.iter();
+        let mut out = self.over.clone();
+        out.extend(
+            all.filter(|t| spans(content, t) || afloat(t))
+                .flat_map(|t| covers(content, t, false)),
+        );
+        out
     }
 
     pub fn zone_at(&self, p: Point) -> u32 {
@@ -250,7 +293,7 @@ impl Field {
     }
 }
 
-fn flood(
+pub(crate) fn flood(
     from: Point,
     seen: &mut [bool],
     area: &Area,
@@ -871,5 +914,45 @@ fn can(n: &content::Need, out: &mut Vec<Ref<Ability>>) {
         content::Need::Can(a) => out.push(*a),
         content::Need::All(of) => of.iter().for_each(|n| can(n, out)),
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core_::AreaKind;
+
+    #[test]
+    fn a_bridge_is_shown_with_its_banks_and_crossed_only_where_it_lies() {
+        let content = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
+        let mut f = Field::new(Area::new("", AreaKind::Surface, 20, 20), false);
+        let mut put = |name: &str, at: Point, facing: Dir8, span: (u16, u16)| {
+            f.area.things.push(Placed {
+                thing: content.things.find(name).expect("it is there").index,
+                at,
+                level: 0,
+                facing,
+                span,
+                seed: 0,
+                role: None,
+            });
+        };
+        put("plank-bridge", Point::new(4, 4), Dir8::E, (3, 2));
+        put("boat", Point::new(10, 4), Dir8::S, (1, 1));
+        put("chest", Point::new(12, 4), Dir8::S, (1, 1));
+        put("plank-bridge", Point::new(10, 12), Dir8::SE, (4, 2));
+        f.over.insert(Point::new(15, 4));
+        let (shown, crossed) = (f.shown(&content), f.crossed(&content));
+        let row = |of: &BTreeSet<Point>, y: i32| -> Vec<i32> {
+            of.iter().filter(|p| p.y == y).map(|p| p.x).collect()
+        };
+        assert_eq!(row(&shown, 4), [3, 4, 5, 6, 7, 10, 12]);
+        assert_eq!(row(&crossed, 5), [4, 5, 6]);
+        assert_eq!(row(&crossed, 4), [4, 5, 6, 10, 15]);
+        // A slanted one with all whole tiles before and behind it.
+        let slanted = f.area.things.last().expect("it was put there");
+        for p in crate::slant::ends(slanted) {
+            assert!(shown.contains(&p) && !crossed.contains(&p), "{p:?}");
+        }
     }
 }

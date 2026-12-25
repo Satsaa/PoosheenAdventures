@@ -133,7 +133,7 @@ pub fn draw(brief: &Brief, content: &Content, rng: &Rng) -> Scheme {
         grammar::finish(&mut plan, &rules, &mut story, &far);
     }
     settle(&mut plan, &story, &mouths, brief);
-    tidy(&mut plan, brief, content, states, &mut rng);
+    tidy(&mut plan, &story, &mouths, brief, states, &mut rng);
     Scheme {
         plan,
         idea,
@@ -395,26 +395,23 @@ fn treats(brief: &Brief, content: &Content) -> Vec<Ref<Thing>> {
     all.map(|t| t.0).collect()
 }
 
+/// How much is wrong with a plan, for whoever comes in by any of the entrances one may use first.
+fn faults(plan: &mut Plan, story: &Story, mouths: &[NodeId], brief: &Brief) -> usize {
+    let first = start(plan);
+    let mut n = 0;
+    for (a, _) in mouths.iter().zip(&brief.entrances).filter(|m| m.1.first) {
+        plan.change(first, |s| s.start = false);
+        plan.change(*a, |s| s.start = true);
+        n += flaws(plan, story).len();
+        plan.change(*a, |s| s.start = false);
+        plan.change(first, |s| s.start = true);
+    }
+    n
+}
+
 /// Opens what does not hold for somebody who comes in by another entrance first.
 pub fn settle(plan: &mut Plan, story: &Story, mouths: &[NodeId], brief: &Brief) {
-    let first = start(plan);
-    let arrive: Vec<NodeId> = mouths
-        .iter()
-        .zip(&brief.entrances)
-        .filter(|(_, e)| e.first)
-        .map(|(n, _)| *n)
-        .collect();
-    let bad = |plan: &mut Plan| {
-        let mut n = 0;
-        for a in &arrive {
-            plan.change(first, |s| s.start = false);
-            plan.change(*a, |s| s.start = true);
-            n += flaws(plan, story).len();
-            plan.change(*a, |s| s.start = false);
-            plan.change(first, |s| s.start = true);
-        }
-        n
-    };
+    let bad = |plan: &mut Plan| faults(plan, story, mouths, brief);
     let mut now = bad(plan);
     while now > 0 {
         let doubtful: Vec<EdgeId> = plan
@@ -439,8 +436,67 @@ pub fn settle(plan: &mut Plan, story: &Story, mouths: &[NodeId], brief: &Brief) 
     }
 }
 
+/// Which of the locks something is used up on.
+fn lock_of<'a>(content: &Content, g: &Gift, locks: &'a BTreeMap<String, usize>) -> Option<&'a str> {
+    let Gift::Item(t) = g else { return None };
+    let t = &content.things[*t];
+    t.item.as_ref().filter(|i| i.uses == Uses::Once)?;
+    let mut tags = t.tags.iter();
+    tags.find_map(|x| locks.get_key_value(&x.0).map(|l| l.0.as_str()))
+}
+
+/// Takes away keys there are more of than locks. Any key opens any lock of its sort, but not every one is had before
+/// it: the one goes that is missed least.
+fn spare(
+    plan: &mut Plan,
+    story: &Story,
+    mouths: &[NodeId],
+    brief: &Brief,
+    locks: &BTreeMap<String, usize>,
+) {
+    for (tag, many) in locks {
+        loop {
+            let mut keys: Vec<(NodeId, usize)> = Vec::new();
+            for (n, s) in plan.nodes() {
+                for (i, g) in s.gifts.iter().enumerate() {
+                    if lock_of(story.content, g, locks) == Some(tag.as_str()) {
+                        keys.push((n, i));
+                    }
+                }
+            }
+            if keys.len() <= *many {
+                break;
+            }
+            let mut best: Option<(usize, NodeId, usize)> = None;
+            for (n, i) in keys.into_iter().rev() {
+                let old = plan.get(n).map(|s| s.gifts.clone()).unwrap_or_default();
+                plan.change(n, |s| {
+                    s.gifts.remove(i);
+                });
+                let bad = faults(plan, story, mouths, brief);
+                plan.change(n, |s| s.gifts = old);
+                if best.is_none_or(|b| bad < b.0) {
+                    best = Some((bad, n, i));
+                }
+            }
+            let Some((_, n, i)) = best else { break };
+            plan.change(n, |s| {
+                s.gifts.remove(i);
+            });
+        }
+    }
+}
+
 /// Takes away what nothing asks for any more, and gives ends that were left empty something nice.
-pub fn tidy(plan: &mut Plan, brief: &Brief, content: &Content, states: u32, rng: &mut Rng) {
+pub fn tidy(
+    plan: &mut Plan,
+    story: &Story,
+    mouths: &[NodeId],
+    brief: &Brief,
+    states: u32,
+    rng: &mut Rng,
+) {
+    let content = story.content;
     let mut wanted: BTreeMap<String, usize> = BTreeMap::new();
     let mut heard = Vec::new();
     for (_, e) in plan.edges() {
@@ -450,6 +506,7 @@ pub fn tidy(plan: &mut Plan, brief: &Brief, content: &Content, states: u32, rng:
             _ => {}
         }
     }
+    spare(plan, story, mouths, brief, &wanted);
     let nodes: Vec<NodeId> = plan.nodes().map(|(n, _)| n).collect();
     for n in &nodes {
         let site = plan.get(*n).cloned().unwrap_or_default();
@@ -459,15 +516,8 @@ pub fn tidy(plan: &mut Plan, brief: &Brief, content: &Content, states: u32, rng:
             .filter(|g| match g {
                 Gift::Signal(s) => heard.contains(s) || *s < states,
                 Gift::Item(t) => {
-                    let t = &content.things[*t];
-                    if t.item.as_ref().is_none_or(|i| i.uses != Uses::Once) {
-                        return true;
-                    }
-                    let Some(tag) = t.tags.iter().find(|x| wanted.contains_key(&x.0)) else {
-                        return false;
-                    };
-                    let left = wanted.entry(tag.0.clone()).or_default();
-                    std::mem::replace(left, left.saturating_sub(1)) > 0
+                    let i = content.things[*t].item.as_ref();
+                    i.is_none_or(|i| i.uses != Uses::Once) || lock_of(content, g, &wanted).is_some()
                 }
             })
             .copied()
@@ -505,4 +555,47 @@ pub fn course(plan: &Plan, story: &Story) -> (BTreeMap<NodeId, f32>, Vec<NodeId>
     critical.sort_unstable();
     critical.dedup();
     (depth, critical)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A key that lies behind the only lock left opens nothing, so it is the other one that stays.
+    #[test]
+    fn the_key_one_can_get_to_stays() {
+        let content = Content::embedded().unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        let key = Gift::Item(content.things.find("small-key").expect("a key"));
+        let mut plan = plan::seed();
+        let (first, last) = (start(&plan), goal(&plan));
+        let holds = |gifts: Vec<Gift>| Site {
+            gifts,
+            ..Site::default()
+        };
+        let way = plan.edges().next().expect("a way").0;
+        plan.cut(way);
+        let behind = plan.add(holds(vec![key]));
+        let nook = plan.add(holds(vec![key]));
+        let door = Path {
+            bar: Bar::Spend("small-key".into()),
+            ..Path::default()
+        };
+        plan.join(first, behind, door);
+        plan.join(behind, last, Path::default());
+        plan.join(first, nook, Path::default());
+
+        let brief = Brief::new(content.places.find("ruin").expect("a ruin"), Why::Secret);
+        let story = Story::new(&content);
+        tidy(
+            &mut plan,
+            &story,
+            &[first],
+            &brief,
+            0,
+            &mut Rng::new(1).fork("tidy"),
+        );
+        assert_eq!(plan.get(nook).map(|s| s.gifts.clone()), Some(vec![key]));
+        assert_eq!(plan.get(behind).map(|s| s.gifts.clone()), Some(Vec::new()));
+        assert_eq!(flaws(&plan, &story), Vec::<String>::new());
+    }
 }

@@ -1,0 +1,7 @@
+(
+    name: "Coal censer",
+    about: "Swing it, and whatever is dry nearby begins to worry.",
+    tags: ["fire"],
+    models: [("coal-censer", 1)],
+    item: (grants: ["burn"], worn: "hand"),
+)

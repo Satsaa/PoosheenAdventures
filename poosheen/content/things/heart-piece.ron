@@ -3,5 +3,5 @@
     about: "Alone it does little. With others it beats.",
     tags: ["treasure", "heart"],
     models: [("heart-piece", 1)],
-    item: (),
+    item: (worth: Great),
 )

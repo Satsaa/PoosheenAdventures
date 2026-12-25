@@ -9,8 +9,8 @@
     pieces: 30,
     guard: (0, 0, 1),
     puts: [
-        (what: Things([("window", 1)]), at: Wall, many: 0.55),
         (what: Things([("hearth", 1)]), at: Head),
+        (what: Things([("window", 1)]), at: Wall, many: 0.55),
         (what: Things([("anvil", 1)]), at: Middle, with: [("barrel", (2, 0))]),
         (what: Things([("weapon-rack", 2), ("barrel", 1), ("crate", 1)]), at: North, many: 0.5),
         (what: Things([("barrel", 1), ("crate", 1)]), at: Corners, many: 0.6),

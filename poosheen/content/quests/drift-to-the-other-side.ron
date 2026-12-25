@@ -3,11 +3,11 @@
     about: "Only a flood reaches the spot. Something was left there by somebody who will not say why until it is back.",
     weight: 1.4,
     find: [
-        Person("asker", (any: ["old", "grown", "traveller"], never: ["ghostly-folk", "odd-knoblin"])),
+        Person("asker", (any: ["old", "grown", "traveller"], never: ["ghostly-folk", "odd-knoblin"], single: true)),
         Event("flood", (all: ["water-high"])),
         Place("bank", (any: ["water", "farmland"], never: ["in-town"], near: "asker", under: "flood")),
         Thing("box", (any: ["keepsake"])),
-        Person("kept", (any: ["old", "grown"], stranger: "asker", never: ["odd-knoblin"])),
+        Person("kept", (any: ["old", "grown"], stranger: "asker", never: ["odd-knoblin"], single: true)),
     ],
     asks: ["Every time the river comes up it brings back what I have thrown into it. I have thrown {the box} in twice. It always comes ashore at {bank}, and I always pretend that I do not see it. Next time, would you? I am too old to be followed by {a box}."],
     steps: [

@@ -1,7 +1,7 @@
 // First the light, and then you count, and there is nothing to count.
 (
     name: "Storm breath",
-    fit: (needs: ["dragon", "foe"], weight: 4, only: ["high", "shore", "open", "winding", "spark"], suits: [("winding", 2.5), ("high", 1.6), ("spark", 5)], never: ["fire", "dungeon", "cave"]),
+    fit: (needs: ["dragon", "foe"], weight: 4, only: ["high", "shore", "open", "winding", "storm-land"], suits: [("winding", 2.5), ("high", 1.6), ("storm-land", 5)], never: ["fire", "dungeon", "cave"]),
     strikes: Reach(far: 2.4, wide: 1.8),
     seconds: (1.0, 1.1, 0.7),
     frames: (9, 12, 7),

@@ -8,6 +8,6 @@
     holds: (
         top: 1.16,
         weight: 0,
-        usual: (any: ["clothing", "apparel", "cloth"], chance: 0.8, many: (1, 2)),
+        usual: (any: ["apparel", "cloth"], chance: 0.8, many: (1, 2)),
     ),
 )

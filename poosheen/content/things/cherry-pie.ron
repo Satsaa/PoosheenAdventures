@@ -1,1 +1,1 @@
-(name: "Cherry pie", about: "A piece is missing. There is always a piece missing.", tags: ["ware", "sweet"], item: (make: (looks: 3)))
+(name: "Cherry pie", about: "A piece is missing. There is always a piece missing.", tags: ["ware", "sweet", "food"], item: (make: (looks: 3)))

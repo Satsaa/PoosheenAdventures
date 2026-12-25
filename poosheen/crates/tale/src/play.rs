@@ -33,6 +33,8 @@ struct Last {
     /// The last few days asked for, each with all that goes on from the day before to two days after. More than one,
     /// as snow asks what the weather was.
     days: Vec<(u32, Arc<Vec<Happening>>)>,
+    /// The last moment asked for, as snow asks for the weather of thousands of places in the same one.
+    now: Option<(Time, Arc<Now>)>,
     wet: Option<(Vec<(u8, u32)>, Wet)>,
     about: Vec<Arc<About>>,
 }
@@ -188,10 +190,18 @@ impl Play {
         all
     }
 
-    fn now(&self, t: Time) -> Now {
+    /// What goes on at a time.
+    pub fn now(&self, t: Time) -> Arc<Now> {
+        if let Some((at, now)) = &self.last().now
+            && at.to_bits() == t.to_bits()
+        {
+            return now.clone();
+        }
         let all = self.days(t);
         let near = all.iter().filter(|h| h.from < t + 48.0 && h.to > t - 24.0);
-        self.tale.now_of(near.cloned(), t)
+        let now = Arc::new(self.tale.now_of(near.cloned(), t));
+        self.last().now = Some((t, now.clone()));
+        now
     }
 
     /// How strongly something with this scope is felt at a tile.
@@ -256,6 +266,9 @@ impl Play {
             .collect();
         let here = folk.iter().filter(|w| w.walks.is_none() && !w.asleep);
         let there = here.map(|w| (w.place, w.stand)).collect();
+        let stood = folk.iter().filter(|w| w.walks.is_none());
+        let mut stood: BTreeSet<Spot> =
+            stood.filter_map(|w| facts.spot(w.place, w.stand)).collect();
         let hour = crate::calendar::hour(t);
         out.homes = self.homes.awake(area, &self.world, &self.tale, &folk, hour);
         let out = &mut out.actors;
@@ -267,10 +280,10 @@ impl Play {
                 continue;
             };
             let id = 1 << 32 | i as u64;
-            let mut add = |walk: Option<Walk>| {
-                let mut placed = self.placed(own.thing, to, own.seed);
+            let mut add = |at: Spot, walk: Option<Walk>| {
+                let mut placed = self.placed(own.thing, at, own.seed);
                 let mut clip = None;
-                if walk.is_none() && !w.asleep {
+                if walk.is_none() && w.walks.is_none() && !w.asleep {
                     (clip, placed.facing) = self.does(w, own.seed, &there);
                 }
                 out.push(Actor {
@@ -285,23 +298,27 @@ impl Play {
             let from = w.coming.and_then(|(p, s, _)| facts.spot(p, s));
             let Some((from, (start, end))) = from.zip(w.walks) else {
                 if to.area == area {
-                    add(None);
+                    add(to, None);
                 }
                 continue;
             };
             until = until.min(end);
             let Some(legs) = self.paths.between(from, to, self.tale.content) else {
-                // Nobody sees them on a way that nobody knows.
+                // Whoever knows no way stays until it is time to be there, unless their tile is taken.
+                if stood.insert(from) && from.area == area {
+                    add(from, None);
+                }
                 continue;
             };
-            for (n, (leg, from, to)) in timed(&legs, start, end).enumerate() {
+            for (n, (leg, leaves, comes)) in timed(&legs, start, end).enumerate() {
                 if leg.area == area {
-                    add(Some(Walk {
-                        from,
-                        to,
+                    let walk = Walk {
+                        from: leaves,
+                        to: comes,
                         tiles: leg.tiles.clone(),
                         passes: n + 1 < legs.len(),
-                    }));
+                    };
+                    add(to, Some(walk));
                 }
             }
         }
@@ -723,6 +740,9 @@ impl Stage for Play {
             (Some(t), _) => &c.trades[t].about,
             _ => "",
         };
+        let facts = &self.tale.facts;
+        let home = facts.spot(p.home, p.bed);
+        let home = home.map_or((0, facts.places[p.home as usize].at), |s| (s.area, s.at));
         let calling = self.tale.calling(i);
         let mut letters = calling.chars();
         Some(Person {
@@ -732,7 +752,8 @@ impl Stage for Play {
                 .map_or_else(String::new, |l| l.to_uppercase().chain(letters).collect()),
             about: about.into(),
             does: if w.asleep { "sleeps".into() } else { w.does },
-            at: self.tale.facts.name(c, w.place).into(),
+            at: facts.name(c, w.place).into(),
+            home,
             says: self
                 .tale
                 .says(i, t, &self.story)

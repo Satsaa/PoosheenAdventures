@@ -13,7 +13,7 @@
         (from: 19.6, at: Near(["square", "gathering"]), does: "says that it will rain"),
         (from: 21, at: Home, does: "sleeps", asleep: true),
     ],
-    sells: ["harvest", "ware"],
+    sells: ["harvest", "savoury"],
     wants: [
         "a pumpkin so big that I can move in",
         "one year without beetles",

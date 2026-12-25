@@ -1,0 +1,6 @@
+(
+    name: "Stone with a hole",
+    about: "Seen through it, the room is the same, but for one guest more.",
+    models: [("holed-stone", 1)],
+    item: (grants: ["reveal"], worn: "hand"),
+)

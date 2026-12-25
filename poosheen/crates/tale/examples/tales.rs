@@ -309,6 +309,7 @@ fn people(t: &Tale) {
 
 fn quests(t: &Tale) {
     let c = t.content;
+    let story = Story::default();
     println!("\n== Quests");
     for q in &t.quests {
         let shape = &c.quests[q.shape];
@@ -316,7 +317,7 @@ fn quests(t: &Tale) {
         let f = &q.frames[0];
         println!(
             "\n# {} [{}]",
-            t.fill(&shape.name, f, g.home, 0.0, &mut Vec::new()),
+            t.fill(&shape.name, f, g.home, (0.0, &story), &mut Vec::new()),
             c.quests.name(q.shape)
         );
         println!(
@@ -330,16 +331,29 @@ fn quests(t: &Tale) {
         }
         println!(
             "  \"{}\"",
-            wrap(&t.fill(&q.ask, f, g.home, 0.0, &mut Vec::new()), 4)
+            wrap(
+                &t.fill(&q.ask, f, g.home, (0.0, &story), &mut Vec::new()),
+                4
+            )
         );
         let deed = |d: &tale::Deed, in_: usize| {
-            println!("{}- {}", " ".repeat(in_), wrap(&t.note(q, d, 0.0), in_ + 2));
+            println!(
+                "{}- {}",
+                " ".repeat(in_),
+                wrap(&t.note(q, d, (0.0, &story)), in_ + 2)
+            );
             if let Some(s) = &d.says {
                 println!(
                     "{}  \"{}\"",
                     " ".repeat(in_),
                     wrap(
-                        &t.fill(s, &q.frames[d.frame], g.home, 0.0, &mut Vec::new()),
+                        &t.fill(
+                            s,
+                            &q.frames[d.frame],
+                            g.home,
+                            (0.0, &story),
+                            &mut Vec::new()
+                        ),
                         in_ + 4
                     )
                 );
@@ -349,7 +363,10 @@ fn quests(t: &Tale) {
         for (i, e) in q.ends.iter().enumerate() {
             let s = &shape.ends[i];
             if let Some(x) = &s.choice {
-                println!("  * {}", t.fill(x, f, g.home, 0.0, &mut Vec::new()));
+                println!(
+                    "  * {}",
+                    t.fill(x, f, g.home, (0.0, &story), &mut Vec::new())
+                );
             }
             e.deeds.iter().for_each(|d| deed(d, 4));
             let thing = e
@@ -357,7 +374,10 @@ fn quests(t: &Tale) {
                 .map_or_else(String::new, |x| format!(" and {}", c.things[x].name));
             println!(
                 "    = \"{}\"",
-                wrap(&t.fill(&s.says[0], f, g.home, 0.0, &mut Vec::new()), 6)
+                wrap(
+                    &t.fill(&s.says[0], f, g.home, (0.0, &story), &mut Vec::new()),
+                    6
+                )
             );
             let (first, last) = (e.proof.visits.first(), e.proof.visits.last());
             if let (Some(a), Some(b)) = (first, last) {

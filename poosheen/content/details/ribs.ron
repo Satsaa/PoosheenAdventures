@@ -2,7 +2,7 @@
 (
     on: ["trunk"],
     layer: "build",
-    fit: (weight: 3, only: ["gaunt", "hollow", "warmblood", "serpent"], suits: [("gaunt", 6), ("dungeon", 1.6), ("ruin", 1.5)], never: ["mineral", "jelly", "wooden"]),
+    fit: (weight: 3, only: ["gaunt", "hollow", "warmblood"], suits: [("gaunt", 6), ("dungeon", 1.6), ("ruin", 1.5)], never: ["mineral", "jelly", "wooden"]),
     rows: 4,
     times: 4,
     both: true,

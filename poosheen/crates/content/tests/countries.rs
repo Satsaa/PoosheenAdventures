@@ -116,7 +116,7 @@ fn what_grows_or_lies_by_itself_keeps_to_no_grid() {
 #[test]
 fn each_country_is_known_at_a_glance() {
     let content = Content::embedded().unwrap();
-    let (mut leads, mut tints, mut airs) = (Vec::new(), Vec::new(), Vec::new());
+    let mut known: Vec<(&str, [String; 3])> = Vec::new();
     for (_, name, b) in content.biomes.iter() {
         let most = b.ground.iter().map(|g| g.1).fold(0.0, f32::max);
         assert_eq!(
@@ -133,23 +133,23 @@ fn each_country_is_known_at_a_glance() {
                 other.name
             );
         }
-        leads.push(b.ground[0].0.index);
-        tints.push(b.tint);
-        airs.push(b.air.first().map(|a| a.0.index));
+        let air = b.air.first().map(|a| content.particles.name(a.0));
+        let air = air.unwrap_or_else(|| panic!("{name}: nothing in its `air`"));
+        let own = [
+            format!(
+                "first `ground` \"{}\"",
+                content.materials.name(b.ground[0].0)
+            ),
+            format!("`tint` {:#08x}", b.tint),
+            format!("first `air` \"{air}\""),
+        ];
+        for (other, theirs) in &known {
+            for (mine, its) in own.iter().zip(theirs) {
+                assert_ne!(mine, its, "biomes/{name}.ron has the same as {other}.ron");
+            }
+        }
+        known.push((name, own));
     }
-    let n = leads.len();
-    assert!(!airs.contains(&None), "a country with nothing in its air");
-    leads.sort_unstable();
-    leads.dedup();
-    tints.sort_unstable();
-    tints.dedup();
-    airs.sort_unstable();
-    airs.dedup();
-    assert_eq!(
-        (leads.len(), tints.len(), airs.len()),
-        (n, n, n),
-        "ground, light and air"
-    );
 }
 
 #[test]

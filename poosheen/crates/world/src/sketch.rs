@@ -2,7 +2,7 @@
 
 use crate::dress::stays_whole;
 use crate::field::Field;
-use content::{Bit, Content, Ref, Scene, Stroke, Thing};
+use content::{Bit, Content, Ref, Scene, Shell, Stroke, Thing};
 use core_::{Dir8, Point, Rng};
 use pact::Use;
 use std::collections::BTreeMap;
@@ -97,8 +97,23 @@ impl Sketch {
         });
         free && stays_whole(f, at, self.w, self.h, |x, y| {
             shut(self.letter(x, y)) || ruin(x, y)
-        })
+        }) && !hides(f, content, s, at)
     }
+}
+
+/// Whether something is there already that one of its houses would hide.
+fn hides(f: &Field, content: &Content, s: &Scene, at: Point) -> bool {
+    if s.ruins.is_empty() {
+        return false;
+    }
+    let shown = f.shown(content);
+    s.ruins.iter().any(|r| {
+        let (w, h) = r.size;
+        let rows = |s: &(Ref<Shell>, f32)| content::hidden(&content.shells[s.0], w, h, 1);
+        let rows = i32::from(r.shells.iter().map(rows).max().unwrap_or(0));
+        let (x, y) = (at.x + i32::from(r.at.0), at.y + i32::from(r.at.1));
+        (y - rows..y).any(|y| (x..x + i32::from(w)).any(|x| shown.contains(&Point::new(x, y))))
+    })
 }
 
 /// What a scene is drawn on, its middle at 0, 0.
@@ -366,5 +381,36 @@ mod tests {
                 assert!(looks.len() > 2, "{name} looks the same every time");
             }
         }
+    }
+
+    #[test]
+    fn no_house_of_a_scene_hides_what_is_there() {
+        let mut area = core_::Area::new("", core_::AreaKind::Surface, 24, 24);
+        for t in &mut area.tiles {
+            *t = core_::Tile::all(core_::Cell {
+                form: core_::Form::Floor,
+                level: 0,
+                material: 0,
+            });
+        }
+        let mut f = Field::new(area, false);
+        f.zone.fill(0);
+        let r = CONTENT.scenes.find("old-house").expect("there is one");
+        let s = &CONTENT.scenes[r];
+        let k = Sketch::draw(s, &CONTENT, &mut Rng::new(1));
+        let at = Point::new(8, 10);
+        let chest = |y: i32| core_::Placed {
+            thing: CONTENT.things.find("chest").expect("there are some").index,
+            at: Point::new(at.x + i32::from(s.ruins[0].at.0) + 1, y),
+            level: 0,
+            facing: Dir8::S,
+            span: (1, 1),
+            seed: 0,
+            role: None,
+        };
+        f.area.things.push(chest(1));
+        assert!(k.fits(&f, &CONTENT, s, 0, at));
+        f.area.things.push(chest(at.y - 1));
+        assert!(!k.fits(&f, &CONTENT, s, 0, at));
     }
 }

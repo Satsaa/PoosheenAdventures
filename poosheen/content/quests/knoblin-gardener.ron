@@ -4,7 +4,7 @@
     weight: 3,
     find: [
         Person("knoblin", (all: ["odd-knoblin"])),
-        Person("host", (any: ["gardener", "farmer", "baker", "herbalist"])),
+        Person("host", (any: ["gardener", "farmer", "baker", "herbalist"], never: ["odd-knoblin"])),
         Person("guard", (any: ["guard", "elder", "storekeeper"], town: "host", stranger: "host")),
         Place("house", (home: "host", town: "host")),
         Thing("gift", (any: ["harvest", "sweet", "fruit"])),

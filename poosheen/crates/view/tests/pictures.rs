@@ -4,16 +4,16 @@ use art::sheet::Cover;
 use art::{Bitmap, Palette};
 use content::Content;
 use content::ways::{Face, REACH};
-use core_::{AreaKind, Dir8, Form, Placed, Point, World};
+use core_::{Area, AreaKind, Dir8, Form, Placed, Point, World};
 use pa_view::demo::Demo;
-use pa_view::knobs::{KNOBS, Kind, Knob};
+use pa_view::knobs::{KNOBS, Kind, Knob, Knobs};
 use pa_view::offscreen::Offscreen;
 use pa_view::settings::{self, Graphics, What};
 use pa_view::views::VIEWS;
 use pa_view::{
     Art, Dot, DotShape, Fetch, Frame, Lamp, Light, Looks, Maker, Oven, Piece, Scene, Settings,
-    Sprite, Stats, Strip, StripId, Studio, Supply, Switch, Switches, Things, Veil, Viewer, ZOOMS,
-    Zoom, kept,
+    Shades, Shore, Sprite, Stats, Strip, StripId, Studio, Supply, Switch, Switches, Things, Veil,
+    Viewer, ZOOMS, Zoom, kept,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
@@ -689,6 +689,8 @@ struct Yard {
     wall: bool,
     /// What the floor is to light and weather: see [`tiles::Surface`].
     surface: u8,
+    /// How deep it is there, if it is a liquid.
+    shore: Option<Shore>,
 }
 
 impl Yard {
@@ -698,6 +700,7 @@ impl Yard {
             palette: Palette::new(&content.ramps),
             wall,
             surface: 0,
+            shore: None,
         }
     }
 
@@ -711,7 +714,12 @@ impl Supply for Yard {
         1
     }
     fn land(&self) -> u64 {
-        u64::from(self.wall) | u64::from(self.surface) << 1
+        let names = self.shore.iter().flat_map(|s| &s.points);
+        let shore: u64 = names.map(|p| u64::from(p[2])).sum();
+        u64::from(self.wall) | u64::from(self.surface) << 1 | shore << 9
+    }
+    fn shore(&self) -> Option<Arc<Shore>> {
+        self.shore.clone().map(Arc::new)
     }
     fn px(&self) -> i32 {
         PX
@@ -744,6 +752,8 @@ impl Supply for Yard {
                 [128, 128, 255]
             };
             t.height = if floor { 0 } else { up.min(HIGH) as u8 };
+            // Only what shines a little is a liquid with a depth.
+            t.shine = if self.shore.is_some() { 20 } else { 0 };
         }
         Fetch::Ready(Strip::still(b))
     }
@@ -779,8 +789,13 @@ struct Set<'a> {
     lamps: Vec<Lamp>,
     dots: Vec<Dot>,
     shadows: bool,
+    toward: [f32; 3],
+    knobs: Knobs,
     /// Whether water shows what stands at it.
     mirrors: bool,
+    /// The number of what is shown in place of the picture, and settings that are not as usual.
+    view: usize,
+    seconds: f64,
     /// How white it is with snow, and where one looks.
     white: f32,
     corner: Point,
@@ -794,7 +809,11 @@ impl<'a> Set<'a> {
             lamps: Vec::new(),
             dots: Vec::new(),
             shadows: false,
+            toward: [-0.6, 0.48, 0.64],
+            knobs: Knobs::default(),
             mirrors: true,
+            view: 0,
+            seconds: 0.0,
             white: 0.0,
             corner: Point::new(0, 0),
         }
@@ -809,11 +828,18 @@ impl<'a> Set<'a> {
         let canvas = off.canvas(SIZE.0, SIZE.1);
         let mut switches = Switches {
             shadows: self.shadows,
-            ..Switches::default()
+            view: self.view,
+            ..Switches::of(self.knobs)
         };
         if !self.mirrors {
             switches.knobs.set(Knob::ReflectionStrength, 0.0);
         }
+        // No land stands in the way of the lamps.
+        let shades = Shades {
+            rows: vec![[u8::MAX; 256]; self.lamps.len()],
+            unit: 16,
+            made: 0,
+        };
         let stats = off.renderer.render(
             &Frame {
                 supply: self.yard,
@@ -821,11 +847,11 @@ impl<'a> Set<'a> {
                 corner: self.corner,
                 sight: (self.corner, SIZE),
                 zoom: 1,
-                seconds: 0.0,
+                seconds: self.seconds,
                 light: Light {
                     sun: [1.0, 0.95, 0.8],
                     sun_power: 0.6,
-                    toward: [-0.6, 0.48, 0.64],
+                    toward: self.toward,
                     sky: [0.6, 0.7, 1.0],
                     sky_power: 0.4,
                     rim: [1.0; 3],
@@ -847,7 +873,7 @@ impl<'a> Set<'a> {
                 },
                 sprites: &self.sprites,
                 lamps: &self.lamps,
-                shades: None,
+                shades: self.shadows.then_some(&shades),
                 spells: &[],
                 snow: None,
                 dots: &self.dots,
@@ -929,6 +955,149 @@ fn water_shows_what_the_picture_does_not() {
     assert_eq!(below(0, 60), 0, "grass shows nothing");
 }
 
+/// Ripples push whole rows of an image to and fro. Within a row nothing is doubled, dropped or pressed together.
+#[test]
+fn ripples_move_whole_rows() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let content = content();
+    let model = content.models.find("barrel").expect("a barrel");
+    let mut yard = Yard::new(&content, false);
+    yard.surface = tiles::Surface::WATER;
+    let strip = yard.things.id(model, "idle", Dir8::S);
+    let mut set = Set::new(&yard);
+    // What is laid into the water, before water and light do theirs.
+    set.view = 1 + VIEWS.iter().position(|v| v.id == "mirror").expect("one");
+    let (w, y) = (SIZE.0 as usize, 60);
+    let (mut shown, mut moved) = (0, 0);
+    for seconds in [0.0, 1.3, 2.9] {
+        set.seconds = seconds;
+        let mut draw = |sway: f32, there: bool| {
+            set.sprites = Vec::new();
+            if there {
+                set.sprites.push(Sprite::new(strip, Point::new(128, y), 0));
+            }
+            set.knobs.set(Knob::ReflectionSway, sway);
+            set.knobs.set(Knob::FoamStrength, 0.0);
+            set.draw(&mut off)
+        };
+        let (bare, still, sways) = (draw(0.0, false), draw(0.0, true), draw(5.0, true));
+        // Below the barrel itself.
+        for row in y as usize + 10..SIZE.1 as usize {
+            let of = |p: &Rgba| p[row * w..(row + 1) * w].to_vec();
+            let (bare, still, sways) = (of(&bare), of(&still), of(&sways));
+            if still == bare {
+                continue;
+            }
+            shown += 1;
+            let by = (-3..=3)
+                .find(|by: &i32| (4..w - 4).all(|x| sways[x] == still[(x as i32 + by) as usize]));
+            let by = by.unwrap_or_else(|| panic!("row {row} at {seconds} is torn"));
+            moved += usize::from(by != 0);
+        }
+    }
+    assert!(shown > 20, "only {shown} rows show in the water");
+    assert!(moved > 5, "only {moved} of {shown} rows move");
+}
+
+/// A line has a pixel in each step along its longer side whichever way it lies, and is drawn where the rest of the
+/// program thinks it is.
+#[test]
+fn lines_in_the_air_have_no_gaps() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let content = content();
+    let yard = Yard::new(&content, false);
+    let mut set = Set::new(&yard);
+    let bare = set.draw(&mut off);
+    let ways = [
+        (9, 6),
+        (6, 3),
+        (-6, 1),
+        (2, -5),
+        (-3, 9),
+        (0, 4),
+        (0, -4),
+        (2, 0),
+        (-2, 2),
+    ];
+    for (east, south) in ways {
+        let line: Vec<_> = DotShape::line(east, south).collect();
+        for p in line.windows(2) {
+            let ((a, b), (c, d)) = (p[0], p[1]);
+            assert!(
+                (a - c).abs() <= 1 && (b - d).abs() <= 1,
+                "{east}, {south}: {line:?}"
+            );
+        }
+        let half = |v: i8| i32::from(v.unsigned_abs().max(1)) / 2;
+        for shape in [DotShape::Streak(east, south), DotShape::Flake(east, south)] {
+            set.dots = vec![Dot {
+                at: Point::new(100, 100),
+                z: 0,
+                up: 0,
+                color: [255, 40, 40],
+                cover: 1.0,
+                glow: 0.0,
+                emits: 0.0,
+                shape,
+            }];
+            let got = set.draw(&mut off);
+            let place = |(x, y): (i32, i32)| (100 - half(east) + x, 100 - half(south) + y);
+            let mut want: Vec<_> = line.iter().map(|p| place(*p)).collect();
+            let color = |(x, y): (i32, i32)| got[(y * SIZE.0 as i32 + x) as usize];
+            // The head is in full color, and what is next to it, or at the far end of a streak, is not.
+            let (tail, head) = (color(want[0]), color(want[want.len() - 1]));
+            assert!(
+                tail != head || matches!(shape, DotShape::Flake(..)),
+                "{shape:?}"
+            );
+            if matches!(shape, DotShape::Flake(..)) {
+                assert!(tail != color(want[1]), "{shape:?} is a plain bar");
+            }
+            let mut seen: Vec<_> = changed(&bare, &got).iter().map(|p| (p.x, p.y)).collect();
+            want.sort_unstable();
+            seen.sort_unstable();
+            assert_eq!(seen, want, "{shape:?}");
+        }
+    }
+}
+
+/// Liquids meet in a wandering line, so that each also shows a little beyond the middle, where all points around tell of
+/// it alone. It is mixed there as well, or it would be a streak in a color of its own.
+#[test]
+fn a_liquid_is_mixed_on_both_sides_of_the_middle() {
+    const OTHER: u8 = 5;
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let content = content();
+    // The ground is of ramp 0 all over. Points before `middle` tell of another beside it, those after it of ramp 0.
+    let mut drawn = |middle: usize, share: u8| {
+        let across = SIZE.0 as usize / 16 + 1;
+        let point = |i: usize| {
+            let there = if i % across < middle { OTHER + 1 } else { 1 };
+            [0, 200, if share > 0 { there } else { 0 }, share]
+        };
+        let mut yard = Yard::new(&content, false);
+        yard.surface = tiles::Surface::WATER;
+        yard.shore = Some(Shore {
+            across: across as u32,
+            points: (0..across * (SIZE.1 as usize / 16 + 1))
+                .map(point)
+                .collect(),
+        });
+        Set::new(&yard).draw(&mut off)
+    };
+    let pure = drawn(0, 0);
+    let mixed = drawn(8, 128);
+    let beyond = changed(&pure, &mixed)
+        .into_iter()
+        .filter(|p| (130..140).contains(&p.x))
+        .count();
+    let all = 10 * SIZE.1 as usize;
+    assert!(beyond * 10 > all * 9, "{beyond} of {all} pixels are mixed");
+}
+
 #[test]
 fn the_nearer_one_is_in_front_in_any_order() {
     let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
@@ -971,8 +1140,9 @@ fn only_shadows_that_change_are_drawn_again() {
     let content = content();
     let yard = Yard::new(&content, false);
     let model = content.models.find("tree").expect("a tree");
-    let tree = |x| {
-        Sprite::new(
+    let tree = |x| Sprite {
+        girth: 6.0,
+        ..Sprite::new(
             yard.things.id(model, "idle", Dir8::S),
             Point::new(x, 120),
             0,
@@ -990,8 +1160,13 @@ fn only_shadows_that_change_are_drawn_again() {
         color: [1.0, 0.7, 0.4],
         power: 1.0,
     }];
+    set.knobs.set(Knob::LampShadowStrength, 0.0);
+    let clear = set.draw(&mut off);
+    set.knobs = Knobs::default();
+    let mut off = Offscreen::new().expect("something to draw with");
     let (first, all) = set.drawn(&mut off);
     assert!(all.anew > 0, "there are no shadows");
+    assert!(first != clear, "the lamp throws none");
     let (again, still) = set.drawn(&mut off);
     assert_eq!(still.anew, 0, "nothing has moved");
     assert!(again == first, "what stands still looks different");
@@ -1005,17 +1180,37 @@ fn only_shadows_that_change_are_drawn_again() {
     let mut change = |set: &Set, what: &str| {
         let (kept, some) = set.drawn(&mut off);
         assert!(some.anew > 0, "{what}: no shadow is drawn");
-        assert!(some.anew < all.anew, "{what}: every shadow is drawn again");
         let mut fresh = Offscreen::new().expect("something to draw with");
         let wrong = changed(&kept, &set.draw(&mut fresh));
         assert!(wrong.is_empty(), "{what}: {} pixels are wrong", wrong.len());
+        some.anew
+    };
+    let few = |anew: u32, what: &str| {
+        assert!(anew < all.anew, "{what}: every shadow is drawn again");
     };
     set.sprites[0] = tree(103);
-    change(&set, "a tree moves");
+    few(change(&set, "a tree moves"), "a tree moves");
     for x in [40, 77, -60] {
         set.corner = Point::new(x, x / 2);
-        change(&set, "the view moves");
+        few(change(&set, "the view moves"), "the view moves");
     }
+    set.lamps[0].at.x += 4;
+    few(change(&set, "a lamp is carried"), "a lamp is carried");
+    // With the sun these are more than one layer holds.
+    let one = set.lamps[0];
+    for (x, y) in [(120, 140), (135, 90), (170, 135), (75, 125)] {
+        set.lamps.push(Lamp {
+            at: Point::new(x, y),
+            ..one
+        });
+    }
+    change(&set, "lamps are lit");
+    set.lamps.truncate(1);
+    change(&set, "they are put out");
+    set.toward = [0.6, 0.48, 0.64];
+    change(&set, "the sun is elsewhere");
+    set.knobs.set(Knob::ShadowLength, 20.0);
+    change(&set, "shadows are shorter");
 }
 
 #[test]
@@ -1441,4 +1636,137 @@ fn a_doorway_stands_before_the_stones_of_a_wild_wall() {
     };
     assert_eq!(foot(REACH), 32, "at the foot of a wall in a house");
     assert_eq!(foot(1.0), 36);
+}
+
+/// Two rooms with a wall between them, and a lamp before it. None of its light is seen in the other room, while without
+/// the wall it gets there.
+#[test]
+fn light_ends_at_the_wall_between_two_rooms() {
+    use tiles::sketch::{octagon, raise};
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let content = content();
+    let stone = content.materials.find("calm_tiles").expect("a floor").index;
+    let lamp = content.things.find("street-lamp").expect("a lamp").index;
+    // Two tiles each way, all of it floor of the eastern room.
+    let mut seen = |wall: bool, lit: bool| {
+        let mut v = viewer_of(12.0, Zoom::Near(1), (64, 64), |w| {
+            let mut a = Area::new("Two rooms", AreaKind::Built, 26, 16);
+            a.dim = Some(0.4);
+            let rooms: &[(i32, i32)] = if wall { &[(4, 8), (14, 8)] } else { &[(4, 18)] };
+            for (x, wide) in rooms {
+                let mut toe = octagon(*x, 4, *wide, 8, 0);
+                // Counterclockwise, as for every hollow.
+                toe.reverse();
+                raise(&mut a, &toe, 0, stone, stone);
+            }
+            if lit {
+                a.things.push(Placed {
+                    thing: lamp,
+                    at: Point::new(11, 7),
+                    level: 0,
+                    facing: Dir8::S,
+                    span: (1, 1),
+                    seed: 1,
+                    role: None,
+                });
+            }
+            w.areas.push(a);
+        });
+        // What is bright spills over in the picture itself, wherever walls are.
+        for text in ["density=32", "lamp-reach=150%", "bloom-strength=0%"] {
+            v.draw_by(|g| g.say(text).map(|_| ())).expect("a setting");
+        }
+        v.go(4, Some(Point::new(15, 7)));
+        look(&mut off, &mut v)
+    };
+    let mut lights = |wall| {
+        let (dark, lit) = (seen(wall, false), seen(wall, true));
+        dark.iter().zip(&lit).filter(|(a, b)| a != b).count()
+    };
+    assert_eq!(lights(true), 0, "pixels beyond the wall are lit");
+    assert!(lights(false) > 500, "the lamp does not get that far");
+}
+
+/// Below the ground and in houses there is no sky, so neither rain nor lightning nor a red moon is seen there.
+#[test]
+fn no_sky_is_seen_indoors() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let content = content();
+    let mut v = viewer(22.0, Zoom::Near(1), SIZE);
+    // Magic wakes wherever it is.
+    let events = content.moods.iter().filter(|(_, _, m)| {
+        let brings = !m.brings.is_empty();
+        m.over == content::mood::Over::Event && m.stirs.is_none() && brings
+    });
+    let events: Vec<&str> = events.map(|(_, name, _)| name).collect();
+    assert!(events.len() > 5, "only {events:?}");
+    let mut change = |area: usize| {
+        v.go(area, None);
+        look(&mut off, &mut v);
+        let plain = look(&mut off, &mut v);
+        let open = v.light().open;
+        let changes = |name: &&str| {
+            v.flip_event(name);
+            let with = look(&mut off, &mut v);
+            v.flip_event(name);
+            with != plain
+        };
+        let all: Vec<&str> = events.iter().copied().filter(changes).collect();
+        (open, all)
+    };
+    for area in [2, 3] {
+        assert_eq!(change(area), (false, Vec::new()), "area {area}");
+    }
+    let (open, all) = change(0);
+    assert!(open && all.len() * 2 > events.len(), "only {all:?} outside");
+}
+
+/// Nothing that flies about is a block of one colour: it has no corners, and more than one shade.
+#[test]
+fn no_particle_is_a_block_of_one_colour() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let content = content();
+    let yard = Yard::new(&content, false);
+    let mut set = Set::new(&yard);
+    let plain = set.draw(&mut off);
+    let flecks = (0..8).map(|i| (3, DotShape::Fleck(3), Point::new(20 + i * 25, 60)));
+    let puffs = [6, 9, 12].into_iter().enumerate().flat_map(|(row, side)| {
+        (0..8).map(move |i| {
+            let at = Point::new(20 + i32::from(i) * 25, 85 + row as i32 * 25);
+            (side, DotShape::Puff(side, i), at)
+        })
+    });
+    let all: Vec<(u8, DotShape, Point)> = flecks.chain(puffs).collect();
+    // Each is seen where it is said to be, a little above its ground.
+    let dot = |(_, shape, at): &(u8, DotShape, Point)| Dot {
+        at: Point::new(at.x, at.y + 20),
+        z: 0,
+        up: 20,
+        color: [255, 200, 160],
+        cover: 1.0,
+        glow: 0.0,
+        emits: 0.0,
+        shape: *shape,
+    };
+    set.dots = all.iter().map(dot).collect();
+    let got = set.draw(&mut off);
+    let differ = changed(&plain, &got);
+    for (side, shape, at) in all {
+        let near = |p: &&Point| (p.x - at.x).abs() <= 10 && (p.y - at.y).abs() <= 10;
+        let own: Vec<Point> = differ.iter().filter(near).copied().collect();
+        let whole = usize::from(side).pow(2);
+        assert!(
+            own.len() > 3 && own.len() * 10 < whole * 7,
+            "{shape:?} fills {} of {whole} pixels",
+            own.len()
+        );
+        let shades = own
+            .iter()
+            .map(|p| got[(p.y * SIZE.0 as i32 + p.x) as usize]);
+        let shades: std::collections::BTreeSet<[u8; 4]> = shades.collect();
+        assert!(shades.len() > 1, "{shape:?} at {at:?} has one shade");
+    }
 }

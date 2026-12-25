@@ -6,7 +6,7 @@
         Person("eater", (any: ["outdoorsy", "bober", "guard", "fisher"], stranger: "cook")),
         Thing("soup", (all: ["hot-meal"])),
     ],
-    asks: ["{eater}, the {eater.trade}, forgot to eat again. It is always the same: out all day, and then faints into something. Take {eater.them} this. But run! Cold soup is an insult, and I have only this one pot to insult people with."],
+    asks: ["{eater} forgot to eat again. It is always the same: out all day, and then faints into something. Take {eater.them} this. But run! Cold soup is an insult, and I have only this one pot to insult people with."],
     steps: [
         (act: Buy("soup", "cook", 0), says: ["Both hands. Do not slosh. Go, go, go!"], log: "Take the soup from {cook}."),
         (act: Give(what: "soup", to: "eater"), within: Some(2.5), says: ["Is that... it STEAMS. All this way! ...Do not look, I have something in my eye. It is a carrot."], log: "Bring it to {eater} within two and a half hours."),

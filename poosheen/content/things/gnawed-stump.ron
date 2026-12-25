@@ -1,0 +1,7 @@
+(
+    name: "Gnawed stump",
+    about: "Done with the teeth, and to a point. Somebody takes pride in that.",
+    tags: ["wood"],
+    models: [("gnawed-stump", 1)],
+    solid: true,
+)

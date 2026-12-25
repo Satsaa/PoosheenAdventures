@@ -6,7 +6,7 @@ use crate::quests::Held;
 use crate::{Quest, Scope, posts};
 use content::creature::{Breed, Kit};
 use content::tale::{Age, Change, Figure, Goes, Kin, Looks, Pronoun, Trade, Turn, Where};
-use content::{Content, Ref, Role, Wanted};
+use content::{Content, Ref, Role, Thing, Wanted};
 use core_::Rng;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -76,6 +76,15 @@ pub struct Whereabouts {
 /// Tiles a person strolls in an hour of the day: a tile and a half a second when a day takes twelve minutes.
 pub const STROLL: f64 = 45.0;
 
+/// Hours nobody is longer on the road.
+const LONGEST: f64 = 1.5;
+
+/// Hours looked back on for when somebody was sent somewhere.
+pub const BACK: f64 = 24.0;
+
+/// Hours just before and just after a change.
+const BLINK: f64 = 1e-4;
+
 impl Person {
     pub fn full(&self) -> String {
         if self.family.is_empty() {
@@ -95,12 +104,14 @@ impl Person {
         trade.chain(figure).chain(breed).any(|t| t.0 == word)
     }
 
-    pub fn sells<'c>(&self, content: &'c Content) -> &'c [Wanted] {
-        match (self.trade, self.figure) {
-            (Some(t), _) => &content.trades[t].sells,
+    /// Whether it is among what they have for sale.
+    pub fn sells(&self, content: &Content, what: &Thing) -> bool {
+        let sells = match (self.trade, self.figure) {
+            (Some(t), _) => &content.trades[t].sells[..],
             (_, Some(f)) => &content.figures[f].sells,
             _ => &[],
-        }
+        };
+        sells.iter().any(|w| what.tags.iter().any(|t| t.0 == w.0))
     }
 
     /// Where the usual round has them.
@@ -362,6 +373,7 @@ fn household(
     // Who they are to the first of the house.
     let mut roles: Vec<(Option<Kin>, Age)> = Vec::new();
     for i in 0..=more {
+        let parents = roles.iter().filter(|r| r.0 == Some(Kin::Parent)).count();
         let role = if i == 0 {
             (
                 None,
@@ -378,7 +390,7 @@ fn household(
         } else {
             match r.weighted([6.0, 2.5, 1.0]) {
                 Some(0) => (Some(Kin::Child), Age::Young),
-                Some(1) => (Some(Kin::Parent), Age::Old),
+                Some(1) if parents < 2 => (Some(Kin::Parent), Age::Old),
                 _ => (Some(Kin::Sibling), Age::Grown),
             }
         };
@@ -906,6 +918,8 @@ impl Moment<'_> {
                             Stay {
                                 place,
                                 stand,
+                                // Even who would be in bed by now.
+                                asleep: false,
                                 ..home(does)
                             }
                         } else {
@@ -918,56 +932,86 @@ impl Moment<'_> {
         usual.clone()
     }
 
+    /// Whoever set out goes all the way, and only then looks where they are wanted by now.
     pub fn whereabouts(&self, p: PersonId, t: Time) -> Whereabouts {
-        self.trace(p, t, 3)
-    }
-
-    /// `back`: how many legs of their way may be looked back on.
-    fn trace(&self, p: PersonId, t: Time, back: u8) -> Whereabouts {
-        let now = self.stands(p, t);
-        let mut out = Whereabouts {
-            place: now.place,
-            stand: now.stand,
-            does: now.does,
-            asleep: now.asleep,
-            acts: now.acts,
-            coming: None,
-            walks: None,
+        let turns = self.turns(p, t);
+        let now = |at: Time| self.stands(p, (at + BLINK).min(t));
+        let there = |w: Stay, coming, walks: Option<(Time, Time)>| Whereabouts {
+            place: w.place,
+            stand: w.stand,
+            does: w.does,
+            asleep: w.asleep && walks.is_none(),
+            acts: w.acts,
+            coming,
+            walks,
         };
-        // The last moment something may have sent them on their way.
-        let midnight = f64::from(day(t)) * 24.0;
-        let turns = self.people[p as usize]
-            .round
-            .iter()
-            .map(|s| f64::from(s.from));
-        let turns = turns.flat_map(|h| [midnight + h, midnight + h - 24.0]);
-        let edges = self.on.iter().flat_map(|h| [h.from, h.to]);
-        let since = turns
-            .chain(edges)
-            .filter(|e| *e <= t && *e > t - 3.0)
-            .filter(|e| {
-                let before = self.stands(p, *e - 1e-4);
-                (before.place, before.stand) != (out.place, out.stand)
-            })
-            .fold(f64::MIN, f64::max);
-        if since >= 1e-4 {
-            let mut from = self.stands(p, since - 1e-4);
-            // Called away before they had come far, they set out from where they had been before.
-            if back > 0
-                && let Some((place, stand, share)) = self.trace(p, since - 1e-4, back - 1).coming
-                && share < 0.5
-            {
-                (from.place, from.stand) = (place, stand);
+        let Some(&first) = turns.first() else {
+            return there(self.stands(p, t), None, None);
+        };
+        let mut from = self.stands(p, first - BLINK);
+        let mut at = first;
+        loop {
+            let to = now(at);
+            if (to.place, to.stand) == (from.place, from.stand) {
+                match turns.iter().find(|e| **e > at) {
+                    Some(next) => at = *next,
+                    None => return there(self.stands(p, t), None, None),
+                }
+                continue;
             }
             // Nobody is on the road forever, however far it is.
-            let takes = (self.facts.apart(from.place, out.place) / STROLL).clamp(0.05, 1.5);
-            let share = (t - since) / takes;
-            if share < 1.0 && (from.place, from.stand) != (out.place, out.stand) {
-                out.asleep = false;
-                out.coming = Some((from.place, from.stand, share as f32));
-                out.walks = Some((since, since + takes));
+            let takes = (self.far(&from, &to) / STROLL).clamp(0.05, LONGEST);
+            if t < at + takes {
+                let share = ((t - at) / takes) as f32;
+                let coming = Some((from.place, from.stand, share));
+                return there(to, coming, Some((at, at + takes)));
+            }
+            at += takes;
+            from = to;
+        }
+    }
+
+    /// When somebody was sent elsewhere up to a time, the first of them at a moment they had surely arrived before.
+    fn turns(&self, p: PersonId, t: Time) -> Vec<Time> {
+        let midnight = f64::from(day(t)) * 24.0;
+        let round = self.people[p as usize].round.iter();
+        let round = round.map(|s| f64::from(s.from));
+        let round = round.flat_map(|h| [midnight + h, midnight + h - 24.0]);
+        let edges = self.on.iter().flat_map(|h| [h.from, h.to]);
+        let settled = self.story.settled.values().map(|s| s.0);
+        let mut edges: Vec<Time> = round
+            .chain(edges)
+            .chain(settled)
+            .filter(|e| *e <= t && *e > (t - BACK).max(BLINK))
+            .collect();
+        edges.sort_by(f64::total_cmp);
+        edges.dedup();
+        let mut out: Vec<Time> = Vec::new();
+        for e in edges.into_iter().rev() {
+            // On the way when they were sent off, and then on this one.
+            if out.last().copied().unwrap_or(t) - e >= 2.0 * LONGEST {
+                break;
+            }
+            let (a, b) = (
+                self.stands(p, e - BLINK),
+                self.stands(p, (e + BLINK).min(t)),
+            );
+            if (a.place, a.stand) != (b.place, b.stand) {
+                out.push(e);
             }
         }
+        out.reverse();
         out
+    }
+
+    /// Tiles between two places to stand, as the crow flies.
+    fn far(&self, a: &Stay, b: &Stay) -> f64 {
+        let spot = |s: &Stay| self.facts.spot(s.place, s.stand);
+        match (spot(a), spot(b)) {
+            (Some(x), Some(y)) if x.area == y.area => {
+                libm::hypot(f64::from(x.at.x - y.at.x), f64::from(x.at.y - y.at.y))
+            }
+            _ => self.facts.apart(a.place, b.place),
+        }
     }
 }

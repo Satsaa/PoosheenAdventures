@@ -5,7 +5,7 @@ use crate::creature::{Chosen, Creature, Going, Stage, Strike};
 use crate::design::{Design, choose};
 use crate::motion::{Clips, For, Shape, pace, stride};
 use crate::species::Species;
-use content::creature::{Act, Attack, Feature, Moves, Showdown, Strikes};
+use content::creature::{Act, Attack, Feature, Moves, Phase, Showdown, Strikes};
 use content::formula::{Scope, Word};
 use content::model::{Build, Clip, Form, Grain};
 use content::{Content, Kind, Light, Ref, Role};
@@ -250,7 +250,7 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
         });
     }
     body.model.clips.extend(clips);
-    let stage = showdown.map(|s| stage(s, &mut body));
+    let stage = showdown.map(|s| stage(s, &mut body, &attacks, content));
 
     let mut model = std::mem::take(&mut body.model);
     let going = Going {
@@ -454,27 +454,34 @@ fn attacks(
     // Whoever is an enemy can do something about it.
     let many = many.max(usize::from(of.rank == Role::Enemy && of.breed.is_none()));
     let mut out: Vec<Ref<Attack>> = settled.to_vec();
+    let words = &body.design.words;
+    let can = |a: &Attack| a.with.is_empty() || a.with.iter().any(|w| roles.contains(&w.key));
     while out.len() < many.max(settled.len()) {
-        let next = choose(
-            of.asks,
-            &content.attacks,
-            &body.design.words,
-            &mut rng,
-            |r, a| {
-                let can = a.with.is_empty() || a.with.iter().any(|w| roles.contains(&w.key));
-                let named = Word::key(content.attacks.name(r));
-                let wanted = phases
-                    .iter()
-                    .any(|p| p.attacks.iter().any(|w| w.key == named));
-                (can && !out.contains(&r)).then_some((&a.fit, if wanted { 12.0 } else { 1.0 }))
-            },
-        );
+        let next = choose(of.asks, &content.attacks, words, &mut rng, |r, a| {
+            let wanted = phases.iter().any(|p| names(p, r, content));
+            (can(a) && !out.contains(&r)).then_some((&a.fit, if wanted { 12.0 } else { 1.0 }))
+        });
         match next {
             Some(a) => out.push(a),
             None => break,
         }
     }
+    // And not only in some of them.
+    for p in phases {
+        if !out.iter().any(|a| names(p, *a, content)) {
+            let next = choose(of.asks, &content.attacks, words, &mut rng, |r, a| {
+                (can(a) && names(p, r, content)).then_some((&a.fit, 1.0))
+            });
+            out.extend(next);
+        }
+    }
     out
+}
+
+/// Whether a phase is about an attack.
+fn names(p: &Phase, a: Ref<Attack>, content: &Content) -> bool {
+    let name = Word::key(content.attacks.name(a));
+    p.attacks.iter().any(|w| w.key == name)
 }
 
 fn sized(s: Strikes, by: f32) -> Strikes {
@@ -493,7 +500,7 @@ fn sized(s: Strikes, by: f32) -> Strikes {
 }
 
 /// Phases become forms: what is lost is hidden from then on, what is bared is hidden until then.
-fn stage(s: &Showdown, body: &mut Body<'_>) -> Stage {
+fn stage(s: &Showdown, body: &mut Body<'_>, attacks: &[Ref<Attack>], content: &Content) -> Stage {
     let with = |words: &[Word]| -> Vec<bool> {
         let mut on: Vec<bool> = Vec::with_capacity(body.joints.len());
         for (j, b) in body.joints.iter().zip(&body.model.bones) {
@@ -525,6 +532,21 @@ fn stage(s: &Showdown, body: &mut Body<'_>) -> Stage {
                 .collect(),
         );
     }
+    let strikes = s.phases.iter().zip(&hidden).map(|(p, hidden)| {
+        let left = |w: &Word| {
+            let mut joints = body.joints.iter().zip(hidden);
+            joints.any(|(j, h)| j.role == w.key && !h)
+        };
+        let can = |n: &usize| {
+            let with = &content.attacks[attacks[*n]].with;
+            with.is_empty() || with.iter().any(left)
+        };
+        let able: Vec<usize> = (0..attacks.len()).filter(can).collect();
+        let named = able.iter().copied();
+        let named: Vec<usize> = named.filter(|n| names(p, attacks[*n], content)).collect();
+        if named.is_empty() { able } else { named }
+    });
+    let strikes = strikes.collect();
     let first = hidden[0].clone();
     for (b, h) in body.model.bones.iter_mut().zip(&first) {
         if *h {
@@ -551,6 +573,7 @@ fn stage(s: &Showdown, body: &mut Body<'_>) -> Stage {
         about: s.about.clone(),
         phases: s.phases.clone(),
         forms,
+        strikes,
         arena: s.arena.clone(),
     }
 }

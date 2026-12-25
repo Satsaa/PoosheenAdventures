@@ -674,7 +674,7 @@ impl Book {
         self.species[s].creature.clone()
     }
 
-    /// Finds everybody who lives here, wherever they are at noon or in the evening.
+    /// Finds everybody who lives here, wherever they are at noon or in the evening. They belong where they sleep.
     fn gather(&mut self) {
         let Some(stage) = self.stage() else { return };
         for t in [12.0, 21.0] {
@@ -685,8 +685,7 @@ impl Book {
             let Some(p) = stage.person(id, 12.0) else {
                 continue;
             };
-            let (area, placed) = &self.people[&id];
-            let homes: Vec<usize> = self.homes(*area, placed.at).collect();
+            let homes: Vec<usize> = self.homes(p.home.0, p.home.1).collect();
             let i = self.put(Entry {
                 id: format!("person/{id}"),
                 kind: "person",

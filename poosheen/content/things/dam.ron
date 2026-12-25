@@ -1,0 +1,8 @@
+(
+    name: "Beaver dam",
+    about: "No nail in it anywhere. It has been kicked, to see, and it held.",
+    tags: ["wood", "dam"],
+    models: [("dam", 1)],
+    stands: Liquid,
+    solid: true,
+)

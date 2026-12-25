@@ -86,6 +86,8 @@ pub struct Part {
     pub tells: Option<u32>,
     /// Its turn among those that have an order.
     pub turn: u8,
+    /// Looks like floor that gives way, and does not.
+    pub firm: bool,
     pub set: bool,
 }
 
@@ -105,7 +107,7 @@ pub struct Guide {
 wire! {
     Mark { name, sort, about, at, door, inside }
     Spot { folder, entry, at, thing }
-    Part { at, tiles, signs, hears, tells, turn, set }
+    Part { at, tiles, signs, hears, tells, turn, firm, set }
     Guide { marks, parts, spots, nets }
 }
 
@@ -289,6 +291,7 @@ fn parts(made: &Made, content: &Content) -> BTreeMap<u32, Parts> {
                 hears: part.hears.map(|(s, on)| (r.signal + u32::from(s), on)),
                 tells: part.tells.map(|s| r.signal + u32::from(s)),
                 turn: part.turn,
+                firm: part.firm,
                 set: part.set,
             };
         }

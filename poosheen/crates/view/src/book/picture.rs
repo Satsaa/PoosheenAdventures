@@ -1063,7 +1063,9 @@ impl Show {
             DotShape::Puff(n, _) => (i32::from(n), i32::from(n)),
             DotShape::Spark => (3, 3),
             DotShape::Beam(half, high) => (i32::from(half) * 2 + 1, i32::from(high)),
-            DotShape::Streak(h, lean) => (i32::from(lean.unsigned_abs().max(1)), i32::from(h)),
+            DotShape::Streak(east, south) | DotShape::Flake(east, south) => [east, south]
+                .map(|v| i32::from(v.unsigned_abs().max(1)))
+                .into(),
         };
         let low = if matches!(d.shape, DotShape::Beam(..)) {
             h
@@ -1097,12 +1099,15 @@ impl Show {
                     DotShape::Puff(side, own) => {
                         (cover, shade) = puff((x, y), i32::from(side), i32::from(own), d.cover);
                     }
-                    DotShape::Streak(_, lean) => {
-                        let own = y * w / h.max(1);
-                        if x != if lean < 0 { w - 1 - own } else { own } {
+                    DotShape::Streak(east, south) | DotShape::Flake(east, south) => {
+                        let Some(i) = DotShape::line(east, south).position(|p| p == (x, y)) else {
                             continue;
+                        };
+                        if matches!(d.shape, DotShape::Streak(..)) {
+                            cover *= ((i + 1) as f32 / w.max(h) as f32 * 4.0).ceil() / 4.0;
+                        } else if i % 2 == 1 {
+                            shade = 0.78;
                         }
-                        cover *= ((y as f32 + 1.0) / h as f32 * 4.0).ceil() / 4.0;
                     }
                     DotShape::Beam(..) => {
                         let up = 1.0 - (y as f32 + 0.5) / h as f32;

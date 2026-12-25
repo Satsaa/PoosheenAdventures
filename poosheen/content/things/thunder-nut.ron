@@ -1,0 +1,7 @@
+(
+    name: "Thunder nut",
+    about: "It has been angry since autumn. Throw it at something that deserves it.",
+    tags: ["fire"],
+    models: [("thunder-nut", 1)],
+    item: (grants: ["break"], uses: Refills),
+)

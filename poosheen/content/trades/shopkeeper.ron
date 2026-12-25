@@ -13,7 +13,7 @@
         (from: 20, at: Near(["inn", "square"]), does: "complains about prices"),
         (from: 21, at: Home, does: "sleeps", asleep: true),
     ],
-    sells: ["ware", "builder", "food"],
+    sells: ["ware", "builder", "charm"],
     wants: [
         "to sell the thing on the top shelf before it moves again",
         "a customer who does not say 'only looking'",

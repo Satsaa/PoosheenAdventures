@@ -2,7 +2,7 @@
     about: "More arms than one can watch. What a hook takes from a hand, that hand has lost.",
     titles: ["of the Many Hands", "Who Holds Everything", "Idol of the Sunken Court"],
     fit: (weight: 8, needs: ["many-armed"], only: ["boss", "miniboss"]),
-    words: ["armed"],
+    words: ["armed", "heavy"],
     tall: (3.6, 4.8),
     wears: [("weakspot", ["weak-eye", "weak-crystal", "weak-rune"])],
     phases: [

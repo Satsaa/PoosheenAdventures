@@ -6,7 +6,7 @@
 
 use content::{Content, Ref};
 use core_::{Area, Form, Tri};
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 
 /// Points to a tile.
 pub const POINTS: i32 = 2;
@@ -19,6 +19,14 @@ const ROUNDS: usize = 12;
 const CLEAR: [f32; 2] = [0.4, 3.0];
 /// Points over which one liquid turns into another, to each side.
 const MIXES: u16 = 5;
+/// Tiles beyond which a tile changes nothing. Evening out reaches farthest: over [`ROUNDS`] points to find out where, over
+/// as many again to do it, and over the points beside those.
+const REACH: i32 = 15;
+/// Tiles along a square of what is made anew where some tiles have changed.
+const SQUARE: i32 = 32;
+
+/// A box of tiles: from west and north, up to but without east and south.
+type Part = [i32; 4];
 
 /// What is known at each point, row by row.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,10 +59,13 @@ const fn touches(t: Tri) -> [(usize, usize); 4] {
     }
 }
 
-fn read(area: &Area, content: &Content, across: usize) -> Vec<Point> {
-    let mut points = vec![Point::default(); across * (area.h * POINTS + 1) as usize];
-    for (i, tile) in area.tiles.iter().enumerate() {
-        let (x, y) = (i % area.w as usize, i / area.w as usize);
+fn read(area: &Area, content: &Content, [west, north, east, south]: Part) -> Vec<Point> {
+    let across = ((east - west) * POINTS + 1) as usize;
+    let mut points = vec![Point::default(); across * ((south - north) * POINTS + 1) as usize];
+    let all = (north..south).flat_map(|y| (west..east).map(move |x| (x, y)));
+    for (x, y) in all {
+        let tile = &area.tiles[area.index(core_::Point::new(x, y))];
+        let (x, y) = ((x - west) as usize, (y - north) as usize);
         for t in Tri::ALL {
             let c = tile.cells[t as usize];
             let found = match c.form {
@@ -271,60 +282,129 @@ fn mixed(points: &[Point], across: usize) -> Vec<(u16, f32)> {
     out
 }
 
+/// What the light is told of each point of a part.
+fn told(area: &Area, content: &Content, part: Part) -> Vec<[u8; 4]> {
+    let across = ((part[2] - part[0]) * POINTS + 1) as usize;
+    let mut points = read(area, content, part);
+    let far = away(&points, across);
+    let others = mixed(&points, across);
+    even(&mut points, across);
+    let corner = [part[0], part[1]].map(|v| (v * POINTS) as usize);
+    for (i, (p, far)) in points.iter_mut().zip(&far).enumerate() {
+        if let Some(murk) = p.murk {
+            let at = [corner[0] + i % across, corner[1] + i / across];
+            p.steps += mud(at.map(|v| v as f32 / POINTS as f32), *far, murk);
+        }
+    }
+    let byte = |v: f32| v.round().clamp(0.0, 255.0) as u8;
+    let mut out: Vec<[u8; 4]> = points
+        .iter()
+        .zip(&far)
+        .zip(&others)
+        .map(|((p, far), (other, share))| {
+            // More ramps than a byte can tell do not mix.
+            let other = u8::try_from(other + 1).ok().filter(|_| *share > 0.0);
+            [
+                byte(p.steps * STEP),
+                byte(far * TILE),
+                other.unwrap_or(0),
+                other.map_or(0, |_| byte(share * 255.0)),
+            ]
+        })
+        .collect();
+    // A pixel of liquid may lie between points one of which is on land: that one says what those beside it do.
+    for i in 0..points.len() {
+        if points[i].ramp.is_none()
+            && let Some(k) = beside(i, across, points.len()).find(|k| points[*k].ramp.is_some())
+        {
+            let there = out[k];
+            out[i] = [there[0], out[i][1], there[2], there[3]];
+        }
+    }
+    out
+}
+
+fn wet(area: &Area) -> bool {
+    let liquid = |c: &core_::Cell| matches!(c.form, Form::Liquid { .. });
+    area.tiles.iter().any(|t| t.cells.iter().any(liquid))
+}
+
+/// The squares with all that some changed tiles reach.
+fn squares(area: &Area, changed: impl Iterator<Item = core_::Point>) -> BTreeSet<(i32, i32)> {
+    let mut out = BTreeSet::new();
+    for p in changed.filter(|p| area.has(*p)) {
+        let of = |v: i32, most: i32| {
+            [v - REACH, v + REACH].map(|v| v.clamp(0, most - 1).div_euclid(SQUARE))
+        };
+        for y in of(p.y, area.h) {
+            out.extend(of(p.x, area.w).map(|x| (x, y)));
+        }
+    }
+    out
+}
+
 impl Shore {
     /// `None` for an area without any liquid.
     pub fn of(area: &Area, content: &Content) -> Option<Self> {
-        let liquid = |c: &core_::Cell| matches!(c.form, Form::Liquid { .. });
-        if !area.tiles.iter().any(|t| t.cells.iter().any(liquid)) {
-            return None;
-        }
-        let across = (area.w * POINTS + 1) as usize;
-        let mut points = read(area, content, across);
-        let far = away(&points, across);
-        let others = mixed(&points, across);
-        even(&mut points, across);
-        for (i, (p, far)) in points.iter_mut().zip(&far).enumerate() {
-            if let Some(murk) = p.murk {
-                let at = [i % across, i / across].map(|v| v as f32 / POINTS as f32);
-                p.steps += mud(at, *far, murk);
-            }
-        }
-        let byte = |v: f32| v.round().clamp(0.0, 255.0) as u8;
-        let mut out: Vec<[u8; 4]> = points
-            .iter()
-            .zip(&far)
-            .zip(&others)
-            .map(|((p, far), (other, share))| {
-                // More ramps than a byte can tell do not mix.
-                let other = u8::try_from(other + 1).ok().filter(|_| *share > 0.0);
-                [
-                    byte(p.steps * STEP),
-                    byte(far * TILE),
-                    other.unwrap_or(0),
-                    other.map_or(0, |_| byte(share * 255.0)),
-                ]
-            })
-            .collect();
-        // A pixel of liquid may lie between points one of which is on land: that one says what those beside it do.
-        for i in 0..points.len() {
-            if points[i].ramp.is_none()
-                && let Some(k) = beside(i, across, points.len()).find(|k| points[*k].ramp.is_some())
-            {
-                let there = out[k];
-                out[i] = [there[0], out[i][1], there[2], there[3]];
-            }
-        }
-        Some(Self {
-            across: across as u32,
-            points: out,
+        wet(area).then(|| Self {
+            across: (area.w * POINTS + 1) as u32,
+            points: told(area, content, [0, 0, area.w, area.h]),
         })
+    }
+
+    /// The same as [`Shore::of`] for an area of which this is the shore, but for some tiles that have changed since. Made
+    /// anew is only what they reach.
+    pub fn changed(
+        &self,
+        area: &Area,
+        content: &Content,
+        tiles: impl Iterator<Item = core_::Point>,
+    ) -> Option<Self> {
+        let squares = squares(area, tiles);
+        // Around each more has to be read than is made.
+        let read = squares.len() as i32 * (SQUARE + 2 * REACH).pow(2);
+        if read > area.w * area.h || !wet(area) {
+            return Self::of(area, content);
+        }
+        let across = self.across as usize;
+        let mut points = self.points.clone();
+        for (x, y) in squares {
+            let (from, to) = (
+                [x, y].map(|v| v * SQUARE),
+                [x + 1, y + 1].map(|v| v * SQUARE),
+            );
+            let part = [
+                (from[0] - REACH).max(0),
+                (from[1] - REACH).max(0),
+                (to[0] + REACH).min(area.w),
+                (to[1] + REACH).min(area.h),
+            ];
+            let new = told(area, content, part);
+            let wide = ((part[2] - part[0]) * POINTS + 1) as usize;
+            // The last points of all lie on the far side of the last tiles.
+            let ends = [(to[0], area.w), (to[1], area.h)].map(|(to, most)| {
+                if to < most {
+                    to * POINTS
+                } else {
+                    most * POINTS + 1
+                }
+            });
+            let long = (ends[0] - from[0] * POINTS) as usize;
+            for down in from[1] * POINTS..ends[1] {
+                let at = down as usize * across + (from[0] * POINTS) as usize;
+                let own = (down - part[1] * POINTS) as usize * wide
+                    + ((from[0] - part[0]) * POINTS) as usize;
+                points[at..at + long].copy_from_slice(&new[own..own + long]);
+            }
+        }
+        Some(Self { points, ..*self })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use core_::{AreaKind, Cell};
+    use core_::{AreaKind, Cell, Rng};
     use tiles::sketch::{cell, fill, octagon};
 
     fn liquids(content: &Content) -> Vec<u16> {
@@ -428,10 +508,71 @@ mod tests {
         }
     }
 
+    /// Bridges, floods and pits, anywhere: what is made anew around them is what all of it would be.
+    #[test]
+    fn a_changed_tile_changes_only_what_it_reaches() {
+        let content = Content::embedded().expect("content");
+        let mut rng = Rng::new(3);
+        let (w, h) = (210, 170);
+        let wet = liquids(&content);
+        let murk = content.materials.iter();
+        let murk = murk.filter(|(_, _, m)| m.liquid.is_some_and(|l| l.murk.is_some()));
+        let wet: Vec<u16> = wet.into_iter().chain(murk.map(|m| m.0.index)).collect();
+        let any = |rng: &mut Rng| match rng.below(4) {
+            0 => cell(Form::Floor, 0, 0),
+            _ => {
+                let depth = 1 + rng.below(3) as u8;
+                cell(Form::Liquid { depth }, 0, wet[rng.below(wet.len())])
+            }
+        };
+        let mut a = Area::new("", AreaKind::Surface, w, h);
+        fill(&mut a, &octagon(0, 0, w, h, 0), cell(Form::Floor, 0, 0));
+        for _ in 0..90 {
+            let (x, y) = (rng.below(w as usize - 40), rng.below(h as usize - 40));
+            let (wide, high) = (8 + rng.below(32) as i32, 8 + rng.below(32) as i32);
+            let lake = octagon(x as i32, y as i32, wide, high, 3);
+            let of = any(&mut rng);
+            fill(&mut a, &lake, of);
+        }
+        let shore = Shore::of(&a, &content).expect("water");
+        let mut differ = 0;
+        for corner in [
+            (0, 0),
+            (w - 1, h - 1),
+            (31, 32),
+            (100, 63),
+            (77, 90),
+            (150, 20),
+        ] {
+            let mut b = a.clone();
+            let mut tiles = Vec::new();
+            for _ in 0..5 {
+                let near = |v: i32, r: usize, most: i32| (v + r as i32).min(most - 1);
+                let p = core_::Point::new(
+                    near(corner.0, rng.below(4), w),
+                    near(corner.1, rng.below(4), h),
+                );
+                let to = any(&mut rng);
+                fill(&mut b, &octagon(p.x, p.y, 1, 1, 0), to);
+                tiles.push(p);
+            }
+            assert!(squares(&b, tiles.iter().copied()).len() <= 4);
+            let new = shore.changed(&b, &content, tiles.into_iter());
+            assert!(new == Shore::of(&b, &content), "at {corner:?}");
+            differ += usize::from(new.as_ref() != Some(&shore));
+        }
+        assert!(differ > 3, "nothing changed");
+    }
+
     #[test]
     fn dry_land_has_no_shore() {
         let content = Content::embedded().expect("content");
         let a = Area::new("", AreaKind::Surface, 5, 5);
         assert_eq!(Shore::of(&a, &content), None);
+        // Nor is there one once the last water is gone.
+        let (s, _) = lake(&content, cell(Form::Floor, 0, 0));
+        let mut dry = Area::new("", AreaKind::Surface, 40, 40);
+        fill(&mut dry, &octagon(0, 0, 40, 40, 0), cell(Form::Floor, 0, 0));
+        assert_eq!(s.changed(&dry, &content, std::iter::empty()), None);
     }
 }
