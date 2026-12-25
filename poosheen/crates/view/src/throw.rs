@@ -12,8 +12,8 @@ use std::sync::Arc;
 
 /// Lights whose shadows one layer of the mask holds, one in each of its colors.
 const COLORS: usize = 4;
-/// The least layers a mask may have: old cards take an array of one for a plain picture.
-pub const LEAST_LAYERS: usize = 2;
+/// The least layers for lamps. The land's own shadow is one more, so the picture is never a plain one, which old cards would make of an array of one.
+pub const LEAST_LAYERS: usize = 1;
 /// The most, so shadows of so many times [`COLORS`] lights can lie on one spot. Weaker lamps beyond have none.
 pub const MOST_LAYERS: usize = 4;
 /// So many pixels from where it was a lamp is still the same one.

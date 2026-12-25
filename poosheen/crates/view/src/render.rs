@@ -304,7 +304,10 @@ struct Targets {
     tops: wgpu::TextureView,
     /// The same, with where on the way to the sun something may be.
     rays: wgpu::TextureView,
-    /// Shadows of things, a light in each color of each layer.
+    /// Shadows are in spots of so many pixels.
+    grain: u32,
+    /// Those of things, a light in each color of each layer. The last layer has those of land, as there is no place left
+    /// for a picture more in what the light may read.
     mask: wgpu::Texture,
     masks: Vec<wgpu::TextureView>,
     picture: wgpu::Texture,
@@ -313,6 +316,16 @@ struct Targets {
     shines: wgpu::TextureView,
     bloom: [wgpu::TextureView; 2],
     heads: wgpu::Texture,
+}
+
+impl Targets {
+    /// How many pixels of the world the mask holds across and down.
+    fn mask_size(&self) -> (u32, u32) {
+        (
+            self.mask.width() * self.grain,
+            self.mask.height() * self.grain,
+        )
+    }
 }
 
 /// The parts of a picture whose time is taken.
@@ -391,6 +404,7 @@ pub struct Renderer {
     foam: wgpu::RenderPipeline,
     tops: wgpu::RenderPipeline,
     rays: wgpu::RenderPipeline,
+    land_shade: wgpu::RenderPipeline,
     mask: wgpu::RenderPipeline,
     wipe: wgpu::RenderPipeline,
     light: wgpu::RenderPipeline,
@@ -488,6 +502,7 @@ struct Groups {
     mirror: [wgpu::BindGroup; 2],
     tops: wgpu::BindGroup,
     rays: wgpu::BindGroup,
+    land: wgpu::BindGroup,
     mask: wgpu::BindGroup,
     light: wgpu::BindGroup,
     dots: wgpu::BindGroup,
@@ -535,6 +550,11 @@ fn data_texture(
 }
 
 /// One picture for shadows with some layers, and each of them alone.
+/// How many spots of so many pixels hold a picture.
+fn in_spots((w, h): (u32, u32), grain: u32) -> (u32, u32) {
+    (w.div_ceil(grain), h.div_ceil(grain))
+}
+
 fn mask_texture(
     device: &wgpu::Device,
     size: (u32, u32),
@@ -818,6 +838,7 @@ pub fn shaders() -> Vec<(&'static str, String)> {
         plain("mirror.wgsl", include_str!("mirror.wgsl")),
         plain("tops.wgsl", include_str!("tops.wgsl")),
         plain("rays.wgsl", include_str!("rays.wgsl")),
+        plain("land.wgsl", include_str!("land.wgsl")),
         plain("dots.wgsl", include_str!("dots.wgsl")),
         plain("form.wgsl", include_str!("form.wgsl")),
     ]
@@ -929,6 +950,17 @@ impl Renderer {
                 },
             )
         });
+        let land_shade = pipeline(
+            &device,
+            &PipelineSpec {
+                label: "land",
+                source: &shader("land.wgsl", include_str!("land.wgsl")),
+                buffers: &[],
+                targets: &[plain(LAYER)],
+                depth: None,
+                strip: false,
+            },
+        );
         let mask = pipeline(
             &device,
             &PipelineSpec {
@@ -1103,6 +1135,7 @@ impl Renderer {
             foam,
             tops,
             rays,
+            land_shade,
             mask,
             wipe,
             light,
@@ -1211,8 +1244,9 @@ impl Renderer {
         }
     }
 
-    fn targets(&mut self, size: (u32, u32)) {
-        if self.targets.as_ref().is_some_and(|t| t.size == size) {
+    fn targets(&mut self, size: (u32, u32), grain: u32) {
+        let same = |t: &Targets| t.size == size && t.grain == grain;
+        if self.targets.as_ref().is_some_and(same) {
             return;
         }
         let quarter = (size.0.div_ceil(4), size.1.div_ceil(4));
@@ -1244,8 +1278,8 @@ impl Renderer {
         let picture = make("picture", LAYER, size);
         let (mask, masks) = mask_texture(
             &self.device,
-            held::size(size, self.largest()),
-            throw::LEAST_LAYERS,
+            in_spots(held::size(size, self.largest()), grain),
+            throw::LEAST_LAYERS + 1,
         );
         self.held.forget();
         self.targets = Some(Targets {
@@ -1261,6 +1295,7 @@ impl Renderer {
             lowest: view(&make("lowest", DEPTH, size)),
             tops: view(&make("tops", TOPS, squares)),
             rays: view(&make("rays", TOPS, squares)),
+            grain,
             mask,
             masks,
             picture_view: view(&picture),
@@ -1434,7 +1469,18 @@ impl Renderer {
         }
         self.palette_of = Some(supply.realm());
         self.swaps_known.clear();
-        let rows = &supply.palette().rows;
+        let palette = supply.palette();
+        let mut rows = palette.rows.clone();
+        // Colors have no use for how clear they are: there each liquid names its scum, low byte and high, from 1.
+        for row in &mut rows {
+            row[0][3] = 0;
+            row[1][3] = 0;
+        }
+        for (liquid, scum) in &palette.scum {
+            if let Some(row) = rows.get_mut(usize::from(*liquid)) {
+                [row[0][3], row[1][3]] = (scum + 1).to_le_bytes();
+            }
+        }
         self.palette = data_texture(
             &self.device,
             "palette",
@@ -1975,22 +2021,19 @@ impl Renderer {
         let colors = lamps.iter().copied().zip(plan.lamps.iter().copied());
         self.colors = colors.filter(|l| l.1 > 0).collect();
         if let Some(t) = &mut self.targets {
-            if t.masks.len() < plan.layers {
+            if t.masks.len() < plan.layers + 1 {
                 let most = self.device.limits().max_texture_dimension_2d;
-                let size = held::size(t.size, most);
-                (t.mask, t.masks) = mask_texture(&self.device, size, plan.layers);
+                let size = in_spots(held::size(t.size, most), t.grain);
+                (t.mask, t.masks) = mask_texture(&self.device, size, plan.layers + 1);
                 self.held.forget();
                 self.groups = None;
             }
             let low = self.land.1.clamp(-8192, 8192) as f32;
             let bits = |k: Knob| u64::from(knobs[k].to_bits());
             let place = self.showing.map_or([0; 3], |s| [s.place, s.realm, s.land]);
-            let own = [bits(Knob::ShadowLength), bits(Knob::ShadowFade)];
-            self.held.begin(
-                key(place.into_iter().chain(own)),
-                (t.mask.width(), t.mask.height()),
-                low,
-            );
+            let own = [bits(Knob::ShadowLength), u64::from(t.grain)];
+            self.held
+                .begin(key(place.into_iter().chain(own)), t.mask_size(), low);
         }
         plan
     }
@@ -2004,11 +2047,7 @@ impl Renderer {
         plan: &Plan,
         seen: &[(u64, Point)],
     ) -> Vec<Anew> {
-        let Some((w, h)) = self
-            .targets
-            .as_ref()
-            .map(|t| (t.mask.width(), t.mask.height()))
-        else {
+        let Some(((w, h), grain)) = self.targets.as_ref().map(|t| (t.mask_size(), t.grain)) else {
             return Vec::new();
         };
         let low = self.land.1.clamp(-8192, 8192) as f32;
@@ -2023,7 +2062,7 @@ impl Renderer {
             corner: [corner.x, corner.y],
             size: [w as i32, h as i32],
             way: [way[0], way[1], way[2], most],
-            low: [low, knobs[Knob::ShadowFade], 0.0, 0.0],
+            low: [low, grain as f32, 0.0, 0.0],
         };
         self.queue
             .write_buffer(&self.mask_data, 0, bytemuck::bytes_of(&data));
@@ -2071,7 +2110,9 @@ impl Renderer {
                 layers: 1 << p.layer(),
             });
         }
-        let stale = self.held.anew(items, (room.lit, room.drawn), plan.layers);
+        let stale = self
+            .held
+            .anew(items, (room.shaded(), room.drawn), plan.layers);
 
         let mut out = Vec::new();
         let mut casts: Vec<Cast> = Vec::new();
@@ -2107,11 +2148,12 @@ impl Renderer {
                 out.push(Anew {
                     layer,
                     at: [
-                        (s[0] - corner.x + shift[0]) as u32,
-                        (s[1] - corner.y + shift[1]) as u32,
-                        (s[2] - s[0]) as u32,
-                        (s[3] - s[1]) as u32,
-                    ],
+                        s[0] - corner.x + shift[0],
+                        s[1] - corner.y + shift[1],
+                        s[2] - s[0],
+                        s[3] - s[1],
+                    ]
+                    .map(|v| v as u32 / grain),
                     casts: from..casts.len() as u32,
                 });
             }
@@ -2142,6 +2184,8 @@ impl Renderer {
         let knobs = &frame.switches.knobs;
         let px = supply.px();
         let shows = knobs[Knob::ReflectionStrength] > 0.0;
+        // Said for the size at which a tile has 32 pixels.
+        let over = |k| (knobs[k] * px as f32 / 32.0).round() as i32;
         let sight = mirror::Sight {
             px,
             tier: supply.tier(),
@@ -2152,6 +2196,12 @@ impl Renderer {
             },
             wet: frame.light.open && frame.light.wet > 0.0,
             foam: knobs[Knob::FoamStrength] > 0.0,
+            above: mirror::Above {
+                land: over(Knob::ReflectionLand),
+                afloat: over(Knob::ReflectionAfloat),
+                bridges: over(Knob::ReflectionBridges),
+                houses: over(Knob::ReflectionHouses),
+            },
         };
         if sight.tall <= 0 && !sight.foam {
             return (0, 0);
@@ -2361,8 +2411,8 @@ impl Renderer {
                     self.atlas.find((supply.realm(), of.id), self.now);
                     foam.push(mirror::Inst {
                         at: [s.at.x, s.at.y],
-                        // What `rise` is short of is under water.
-                        zs: [i.rise as i16, i.water as i16],
+                        // What this is short of is under water.
+                        zs: [i.stands as i16, i.water as i16],
                         slot: p.slot,
                         play,
                         form: [0, how::FOAM],
@@ -2512,8 +2562,8 @@ impl Renderer {
     }
 
     /// Where the mask holds what is so far east or south on the map.
-    fn in_mask(&self, at: i32, size: impl Fn(&wgpu::Texture) -> u32) -> f32 {
-        let size = self.targets.as_ref().map_or(1, |t| size(&t.mask));
+    fn in_mask(&self, at: i32, size: impl Fn((u32, u32)) -> u32) -> f32 {
+        let size = self.targets.as_ref().map_or(1, |t| size(t.mask_size()));
         at.rem_euclid(size as i32) as f32
     }
 
@@ -2551,6 +2601,7 @@ impl Renderer {
             .filter(|a| shows && magic_near(*a, self.aura_tiers, &room.lit, frame.supply.px()))
             .map_or(0.0, |_| frame.supply.px() as f32);
         let and = |c: [f32; 3], w: f32| [c[0], c[1], c[2], w];
+        let grain = self.targets.as_ref().map_or(1, |t| t.grain as i32);
         self.queue.write_buffer(
             &self.light_data,
             0,
@@ -2592,15 +2643,17 @@ impl Renderer {
                         0.0
                     },
                     plan.layers as f32,
-                    self.in_mask(x, |t| t.width()),
-                    self.in_mask(y, |t| t.height()),
+                    self.in_mask(x, |s| s.0),
+                    self.in_mask(y, |s| s.1),
                 ],
-                snow: frame.snow.map_or([0; 4], |s| [s.at.x, s.at.y, s.wide, 0]),
+                snow: frame
+                    .snow
+                    .map_or([0, 0, 0, grain], |s| [s.at.x, s.at.y, s.wide, grain]),
                 knobs: frame.switches.knobs,
             }),
         );
         let knobs = &frame.switches.knobs;
-        // As far as `light.wgsl` looks for land that is in the way, or not at all.
+        // As far as `land.wgsl` looks for land that is in the way, or not at all.
         let toward = l.casts(frame.switches.shadows);
         let most = toward.map_or(0.0, |_| {
             knobs[Knob::ShadowLength]
@@ -2610,7 +2663,12 @@ impl Renderer {
         let [east, south, up] = toward.map_or([0.0, 0.0, 1.0], room::ray);
         let rays = RaysData {
             way: [east, south, up, most],
-            high: [self.land.0.clamp(-8192, 1 << 16) as f32, 0.0, 0.0, 0.0],
+            high: [
+                self.land.0.clamp(-8192, 1 << 16) as f32,
+                knobs[Knob::ShadowFade],
+                grain as f32,
+                0.0,
+            ],
         };
         self.queue
             .write_buffer(&self.rays_data, 0, bytemuck::bytes_of(&rays));
@@ -2759,6 +2817,17 @@ impl Renderer {
                 }),
             }),
             rays: bind(&self.rays, &self.rays_data, &[&t.tops]),
+            land: bind(
+                &self.land_shade,
+                &self.rays_data,
+                &[
+                    &t.layers[0],
+                    &t.layers[1],
+                    &t.layers[2],
+                    &t.layers[3],
+                    &t.rays,
+                ],
+            ),
             mask: bind(
                 &self.mask,
                 &self.mask_data,
@@ -2815,7 +2884,16 @@ impl Renderer {
             window.1.div_ceil(zoom).max(1),
         );
         let room = self.room(frame, size);
-        self.targets(room.size);
+        // On a card too small for the room around a picture that may begin anywhere, where no larger spots would.
+        let grain = frame.switches.spot(zoom);
+        self.targets(
+            room.size,
+            if room.on_spots(grain as i32) {
+                grain
+            } else {
+                1
+            },
+        );
         self.palette(frame.supply);
         if let Some(s) = frame.snow {
             self.snow(s);
@@ -3066,6 +3144,18 @@ impl Renderer {
         }
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("land"),
+                color_attachments: &[t.masks.last().and_then(attachment)],
+                ..Default::default()
+            });
+            let (w, h) = in_spots((w, h), t.grain);
+            only(&mut pass, [0, 0, w, h]);
+            pass.set_pipeline(&self.land_shade);
+            pass.set_bind_group(0, &g.land, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("light"),
                 color_attachments: &[attachment(&t.picture_view), shines()],
                 timestamp_writes: time(Pass::Light, false, true),
@@ -3155,7 +3245,7 @@ impl Renderer {
 
     /// Shows nothing but an overlay, for when there is no world yet.
     pub fn blank(&mut self, view: &wgpu::TextureView, overlay: Option<&Overlay>) {
-        self.targets((1, 1));
+        self.targets((1, 1), 1);
         self.overlay(overlay);
         self.show_uniform(1 << 14, [0; 2], overlay, &Switches::default());
         self.group();

@@ -192,27 +192,40 @@ struct Scene {
 
 /// Which pixels lie in the shadow of a block.
 fn shaded(off: &mut Offscreen, block: [i32; 4], up: f32) -> Vec<Point> {
-    darkened(
-        off,
-        &Scene {
-            block,
-            land: false,
-            top: false,
-            up,
-            lamp: None,
-            seconds: 0.0,
-            hold: None,
-            knobs: Knobs::default(),
-        },
-    )
+    darkened(off, &in_sun(block, up))
+}
+
+/// A block alone in the sun, with everything as usual.
+fn in_sun(block: [i32; 4], up: f32) -> Scene {
+    Scene {
+        block,
+        land: false,
+        top: false,
+        up,
+        lamp: None,
+        seconds: 0.0,
+        hold: None,
+        knobs: Knobs::default(),
+    }
 }
 
 const FOOT: Point = Point { x: 200, y: 130 };
 
 fn darkened(off: &mut Offscreen, scene: &Scene) -> Vec<Point> {
     let (with, without) = with_and_without(off, scene);
+    darker(&with, &without, 1)
+}
+
+/// Less than this, of 255, nobody sees.
+const SEEN: u8 = 6;
+
+/// Where two pictures differ by so much or more.
+fn darker(with: &Rgba, without: &Rgba, least: u8) -> Vec<Point> {
     (0..with.len())
-        .filter(|i| with[*i] != without[*i])
+        .filter(|i| {
+            let (a, b) = (with[*i], without[*i]);
+            (0..3).any(|c| a[c].abs_diff(b[c]) >= least)
+        })
         .map(|i| Point::new(i as i32 % SIZE.0 as i32, i as i32 / SIZE.0 as i32))
         .collect()
 }
@@ -359,9 +372,22 @@ fn a_shadow_is_whole_and_begins_at_the_foot() {
     for up in [16.0f32, 20.0, 35.0, 60.0] {
         for w in [2, 3, 8] {
             let block = [w, 40, 0, w];
-            let s = shaded(&mut off, block, up);
-            assert!(!s.is_empty(), "none of {w} at {up}");
-            assert!(is_one(&s, block), "torn: {w} wide with the sun at {up}");
+            for soft in [false, true] {
+                let mut scene = in_sun(block, up);
+                if !soft {
+                    scene.knobs.set(Knob::ShadowBlur, 0.0);
+                    scene.knobs.set(Knob::ShadowSpread, 0.0);
+                }
+                let (with, without) = with_and_without(&mut off, &scene);
+                // The last of a soft one is too faint for anyone to see how it ends.
+                let least = if soft { SEEN } else { 1 };
+                let s = darker(&with, &without, least);
+                assert!(!s.is_empty(), "none of {w} at {up}, soft: {soft}");
+                assert!(
+                    is_one(&s, block),
+                    "torn: {w} wide with the sun at {up}, soft: {soft}"
+                );
+            }
         }
     }
 }

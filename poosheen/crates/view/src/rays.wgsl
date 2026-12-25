@@ -1,11 +1,11 @@
 // After tops.wgsl and before the light: for each square of the picture, how far off on the way to the sun land may be in
-// the way of any of its pixels, so that `light.wgsl` looks only there, and in most squares nowhere. It never says less
+// the way of any of its pixels, so that `land.wgsl` looks only there, and in most squares nowhere. It never says less
 // than there is: without it all would look the same.
 
 struct Rays {
     // To the sun, one pixel long on the picture's larger axis, and how many of those a shadow of land reaches, or 0.
     way: vec4<f32>,
-    // Height of the highest pixel of the land.
+    // Height of the highest pixel of the land, and what land.wgsl knows.
     high: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> r: Rays;
@@ -27,8 +27,8 @@ fn holds(at: vec2<i32>) -> bool {
     return all(at >= vec2<i32>(0)) && all(at < vec2<i32>(textureDimensions(tops)));
 }
 
-// The first step at which something may be in the way plus 256 times the last, the highest pixel in this square and those
-// next to it, and the sorts and the highest land of tops.wgsl.
+// The first step at which something may be in the way plus 256 times the last, the highest pixel in this square and two
+// around it, and the sorts and the highest land of tops.wgsl.
 @fragment
 fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
     let at = vec2<i32>(floor(pos.xy));
@@ -37,9 +37,9 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
         return vec4<u32>(0u, 0u, own.zw);
     }
     var around = 0u;
-    for (var i = 0; i < 6; i++) {
-        // Beside it and to the north.
-        let q = at + vec2<i32>(i % 3 - 1, -(i / 3));
+    for (var i = 0; i < 25; i++) {
+        // As far around as `contact` in light.wgsl asks.
+        let q = at + vec2<i32>(i % 5 - 2, i / 5 - 2);
         if holds(q) {
             around = max(around, textureLoad(tops, q, 0).x);
         }

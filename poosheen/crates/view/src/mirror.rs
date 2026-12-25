@@ -6,8 +6,8 @@ use crate::frame::{Home, Piece, Pose, Sprite, StripId, Supply};
 use core_::Point;
 use tiles::{Layer, Surface};
 
-/// How many pixels of a thing are under water. `water.wgsl` has the same.
-const DRAUGHT: i32 = 4;
+/// How many pixels of a thing that stands in water are under it. `water.wgsl` has the same.
+pub const DRAUGHT: i32 = 4;
 
 /// A picture that is laid into the water, or foam around one that stands in it.
 #[repr(C)]
@@ -159,6 +159,20 @@ pub struct Sight {
     /// Whether there are puddles.
     pub wet: bool,
     pub foam: bool,
+    pub above: Above,
+}
+
+/// Pixels that things are taken to be above the water beside them, by what they are on. The image of whatever is so much
+/// higher lies twice as much lower.
+#[derive(Clone, Copy, PartialEq, Default, Debug)]
+pub struct Above {
+    /// On the ground, which ends in a bank.
+    pub land: i32,
+    /// In the water or on it.
+    pub afloat: i32,
+    /// Bridges and docks, and who is on them.
+    pub bridges: i32,
+    pub houses: i32,
 }
 
 impl Sight {
@@ -182,6 +196,8 @@ pub struct Image {
     pub water: i32,
     /// Pixels its foot is above that.
     pub rise: i32,
+    /// The same without what somebody has added to it: where the water goes around it.
+    pub stands: i32,
     /// Whether it stands in it.
     pub wades: bool,
 }
@@ -270,12 +286,17 @@ impl<'a, F: Fn(Point) -> Option<&'a Shore>> Land<'a, F> {
             return;
         }
         // What is raised, by a deck or as it flies, was moved up as much.
-        let mut raised = s.z.rem_euclid(sight.px);
+        let mut raised = if s.floats {
+            0
+        } else {
+            s.z.rem_euclid(sight.px)
+        };
+        let level = s.z - if s.floats { DRAUGHT } else { 0 };
         let sort = i32::from(s.sort);
-        if sort >= sight.px && (s.z - sort).rem_euclid(sight.px) == 0 {
+        if sort >= sight.px && (level - sort).rem_euclid(sight.px) == 0 {
             raised = sort;
         }
-        let ground = s.z - raised;
+        let ground = level - raised;
         let spot = |of: fn(&Shore) -> &Mask| {
             let (x, y) = (s.at.x, s.at.y + raised);
             self.any([x, y, x + 1, y + 1], |c, y| of(c).row(y))
@@ -285,26 +306,49 @@ impl<'a, F: Fn(Point) -> Option<&'a Shore>> Land<'a, F> {
             let spot = [s.at.x, s.at.y, s.at.x + 1, s.at.y + 1];
             let wades =
                 raised == 0 && ground == water && !decked && self.mirrors(spot, water, false);
-            let mut rise = sight.rise(ground - water) + raised;
-            if wades {
-                rise -= DRAUGHT;
-            } else if decked {
-                rise += tiles::span_drop(sight.px);
+            let mut stands = sight.rise(ground - water) + raised;
+            let mut rise = stands;
+            if decked {
+                stands += tiles::span_drop(sight.px);
+                rise = stands + sight.above.bridges;
+            } else if ground == water {
+                let under = [s.at.x, s.at.y + raised, s.at.x + 1, s.at.y + raised + 1];
+                if wades && !s.floats {
+                    stands -= DRAUGHT;
+                }
+                rise = stands
+                    + if wades || self.mirrors(under, water, false) {
+                        sight.above.afloat
+                    } else if self.mirrors(
+                        around(s.at, reach, stands, foot, sight.tall),
+                        water,
+                        false,
+                    ) {
+                        sight.above.land
+                    } else {
+                        // Puddles lie level with it.
+                        0
+                    };
             }
             // Only what is less than `tall` above the water is seen, and so far below its foot.
-            let top = s.at.y + 2 * rise + foot.min(reach[3]) - 1;
-            let bottom = s.at.y + rise + foot + sight.tall + 1;
-            let room = [
-                s.at.x - reach[0],
-                top,
-                s.at.x + reach[2],
-                bottom.max(top + 1),
-            ];
+            let room = around(s.at, reach, rise, foot, sight.tall);
             if wades || (rise < sight.tall && self.mirrors(room, water, sight.wet)) {
-                out.push(Image { water, rise, wades });
+                out.push(Image {
+                    water,
+                    rise,
+                    stands,
+                    wades,
+                });
             }
         }
     }
+}
+
+/// Where the image of something may be that has its foot so far above the water.
+fn around(at: Point, reach: [i32; 4], rise: i32, foot: i32, tall: i32) -> [i32; 4] {
+    let top = at.y + 2 * rise + foot.min(reach[3]) - 1;
+    let bottom = at.y + rise + foot + tall + 1;
+    [at.x - reach[0], top, at.x + reach[2], bottom.max(top + 1)]
 }
 
 /// A piece of the ground to lay into the water.
@@ -340,7 +384,12 @@ impl Shore {
                 upright: s.upright,
                 at: s.at,
                 water,
-                rise: sight.rise(s.z - water),
+                rise: sight.rise(s.z - water)
+                    + match (s.span, s.z == water) {
+                        (true, _) => sight.above.bridges,
+                        (false, true) => sight.above.houses,
+                        (false, false) => 0,
+                    },
                 stands: (s.span && s.z == water)
                     .then(|| s.own - water + tiles::span_drop(sight.px)),
                 ahead: s.ahead,
@@ -360,6 +409,12 @@ mod tests {
         tall: 96,
         wet: false,
         foam: true,
+        above: Above {
+            land: 3,
+            afloat: 0,
+            bridges: 0,
+            houses: 3,
+        },
     };
 
     /// Water to the south of row 4, at the height 0, and a deck over a tile of it.
@@ -394,25 +449,26 @@ mod tests {
 
     #[test]
     fn water_shows_what_stands_close_enough_to_it() {
-        let image = |rise, wades| {
+        let image = |stands, more, wades| {
             vec![Image {
                 water: 0,
-                rise,
+                rise: stands + more,
+                stands,
                 wades,
             }]
         };
         // In it, at it, a tile back from it, and farther than it could show.
-        assert_eq!(images(Point::new(100, 200), 0, 0), image(-DRAUGHT, true));
-        assert_eq!(images(Point::new(100, 120), 0, 0), image(0, false));
-        assert_eq!(images(Point::new(100, 60), 0, 0), image(0, false));
+        assert_eq!(images(Point::new(100, 200), 0, 0), image(-DRAUGHT, 0, true));
+        assert_eq!(images(Point::new(100, 120), 0, 0), image(0, 3, false));
+        assert_eq!(images(Point::new(100, 60), 0, 0), image(0, 3, false));
         assert_eq!(images(Point::new(100, 10), 0, 0), []);
         // On a cliff of one tile, whose wall takes two rows. Below the water there is none to see.
-        assert_eq!(images(Point::new(100, 60), 32, 0), image(64, false));
+        assert_eq!(images(Point::new(100, 60), 32, 0), image(64, 0, false));
         assert_eq!(images(Point::new(100, 60), 64, 0), []);
         assert_eq!(images(Point::new(100, 60), -32, 0), []);
         // On a deck that raises it by five, and in the air.
         let deck = 5 + tiles::span_drop(32);
-        assert_eq!(images(Point::new(300, 200), 5, 5), image(deck, false));
-        assert_eq!(images(Point::new(100, 160), 40, 40), image(40, false));
+        assert_eq!(images(Point::new(300, 200), 5, 5), image(deck, 0, false));
+        assert_eq!(images(Point::new(100, 160), 40, 40), image(40, 0, false));
     }
 }

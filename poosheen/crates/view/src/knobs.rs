@@ -191,6 +191,31 @@ knobs! {
         at: &[1.0],
     }
 
+    ShadowSpread {
+        id: "shadow-spread",
+        of: What::Soft,
+        name: "Blur with distance",
+        hint: "How much softer a shadow gets the farther off it is that throws it, in pixels for each of the way",
+        kind: Kind::Amount(0.0, 0.3, 0.01, Unit::Number),
+        at: &[0.0, 0.06, 0.12],
+    }
+    ShadowBlur {
+        id: "shadow-blur",
+        of: What::Soft,
+        name: "Blur everywhere",
+        hint: "How soft all shadows are, also right at the foot of what throws them",
+        kind: Kind::Amount(0.0, 8.0, 0.1, Unit::Pixels),
+        at: &[0.0, 0.5, 1.0],
+    }
+    ShadowSteps {
+        id: "shadow-steps",
+        of: What::Soft,
+        name: "Steps",
+        hint: "In how many steps a blurred edge goes from dark to light. 0 is without any",
+        kind: Kind::Amount(0.0, 12.0, 1.0, Unit::Number),
+        at: &[5.0],
+    }
+
     BloomStrength {
         id: "bloom-strength",
         of: What::Bloom,
@@ -272,6 +297,38 @@ knobs! {
         hint: "How far waves push an image to and fro. 0 is a mirror",
         kind: Kind::Amount(0.0, 12.0, 0.5, Unit::Pixels),
         at: &[5.0],
+    }
+    ReflectionLand {
+        id: "reflection-land",
+        of: What::Reflections,
+        name: "Height, on land",
+        hint: "How far above the water things on the ground beside it are. More moves their image down",
+        kind: Kind::Amount(-16.0, 32.0, 1.0, Unit::Pixels),
+        at: &[3.0],
+    }
+    ReflectionAfloat {
+        id: "reflection-afloat",
+        of: What::Reflections,
+        name: "Height, on water",
+        hint: "The same for what floats or stands in it. 0 is right at the water",
+        kind: Kind::Amount(-16.0, 32.0, 1.0, Unit::Pixels),
+        at: &[0.0],
+    }
+    ReflectionBridges {
+        id: "reflection-bridges",
+        of: What::Reflections,
+        name: "Height, bridges",
+        hint: "The same for bridges and docks, on top of how high they are built",
+        kind: Kind::Amount(-16.0, 32.0, 1.0, Unit::Pixels),
+        at: &[0.0],
+    }
+    ReflectionHouses {
+        id: "reflection-houses",
+        of: What::Reflections,
+        name: "Height, houses",
+        hint: "The same for houses that stand at the water",
+        kind: Kind::Amount(-16.0, 32.0, 1.0, Unit::Pixels),
+        at: &[3.0],
     }
     ReflectionLamps {
         id: "reflection-lamps",
@@ -469,13 +526,21 @@ knobs! {
         at: &[1.0],
     }
 
-    FineNooks {
-        id: "fine-nooks",
+    FineContact {
+        id: "fine-contact",
         of: What::Fine,
-        name: "Nooks",
-        hint: "How dark the ground is right in front of a wall or a foot",
-        kind: share(0.0, 0.6),
-        at: &[0.0, 0.28],
+        name: "Shade in corners",
+        hint: "How dark the ground gets toward the foot of a wall or of whatever stands on it",
+        kind: share(0.0, 1.5),
+        at: &[0.0, 1.0],
+    }
+    FineWidth {
+        id: "fine-width",
+        of: What::Fine,
+        name: "How far it goes",
+        hint: "How far from its corner that shade is seen, where a tile has 32 pixels",
+        kind: Kind::Amount(4.0, 16.0, 1.0, Unit::Pixels),
+        at: &[12.0],
     }
     FineCorners {
         id: "fine-corners",
@@ -822,7 +887,10 @@ mod tests {
         for e in KNOBS {
             let there = shaders.contains(&format!(".k.{}", e.id.replace('-', "_")));
             let here = viewer.contains(&format!("Knob::{:?}]", e.knob))
-                || viewer.contains(&format!("choice(Knob::{:?})", e.knob));
+                || ["choice", "over"]
+                    .map(|f| format!("{f}(Knob::{:?})", e.knob))
+                    .iter()
+                    .any(|w| viewer.contains(w));
             assert!(there || here, "nobody asks for {}", e.id);
         }
     }

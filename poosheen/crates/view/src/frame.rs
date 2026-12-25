@@ -252,6 +252,8 @@ pub struct Sprite {
     pub girth: f32,
     /// Whether it is somebody rather than something.
     pub alive: bool,
+    /// Lies on the water, not in it. `z` is a little higher for it: see [`crate::mirror::DRAUGHT`].
+    pub floats: bool,
 }
 
 impl Sprite {
@@ -270,6 +272,7 @@ impl Sprite {
             snow: 1.0,
             girth: 0.0,
             alive: false,
+            floats: false,
         }
     }
 }
@@ -433,6 +436,9 @@ impl Light {
     }
 }
 
+/// No spot of the shadows is larger, in pixels.
+pub const MOST_SPOT: u32 = 4;
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Switches {
     pub lamps: bool,
@@ -440,6 +446,10 @@ pub struct Switches {
     pub shadows: bool,
     /// Whether what shines spills over into the air.
     pub bloom: bool,
+    /// Pixels to a side of a spot of all shadows, 1, 2 or 4, and the zoom from which on outward it is as much again, 0 for
+    /// none.
+    pub grain: u32,
+    pub halved: u32,
     /// The number of what is shown in place of the picture, see [`crate::views`], or 0.
     pub view: usize,
     /// How all of it looks, which the shaders are told as it is.
@@ -453,9 +463,17 @@ impl Switches {
             lamps: knobs[Knob::LampStrength] > 0.0,
             shadows: knobs[Knob::ShadowStrength] > 0.0,
             bloom: knobs[Knob::BloomStrength] > 0.0,
+            grain: 1,
+            halved: 0,
             view: 0,
             knobs,
         }
+    }
+
+    /// How large a spot of the shadows is at a zoom.
+    pub fn spot(&self, zoom: u32) -> u32 {
+        let far = zoom <= self.halved;
+        (self.grain.max(1) << u32::from(far)).min(MOST_SPOT)
     }
 }
 

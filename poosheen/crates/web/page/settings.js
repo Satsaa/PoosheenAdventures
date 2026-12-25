@@ -80,17 +80,18 @@ export function settings(wish) {
       return el("button", { type: "button", textContent: plain(name), onclick: choose });
     });
     if (knobs) {
-      // The last choice is that of one's own values, which it shows and hides once it holds.
+      // The last choice is that of one's own values. Choosing it only makes them hold; a press on it while they do shows
+      // and hides them.
       const own = choices.at(-1);
       knobs.all.id = `knobs-${s.id}`;
       own.setAttribute("aria-controls", knobs.all.id);
       own.onclick = () => {
-        if (own.getAttribute("aria-pressed") !== "true") wish("set", `${s.id}=${s.choices.at(-1)}`);
-        else row.classList.toggle("shut");
+        if (own.getAttribute("aria-pressed") !== "true") return wish("set", `${s.id}=${s.choices.at(-1)}`);
+        knobs.all.hidden = !knobs.all.hidden;
         tell();
       };
     }
-    const tell = () => choices.at(-1).setAttribute("aria-expanded", !knobs.all.hidden && !row.classList.contains("shut"));
+    const tell = () => choices.at(-1).setAttribute("aria-expanded", !knobs.all.hidden);
     const all = el("span", { className: "choices" }, ...choices);
     all.setAttribute("role", "group");
     all.setAttribute("aria-label", s.name);
@@ -104,9 +105,9 @@ export function settings(wish) {
       line.classList.toggle("own", own);
       if (!knobs) return;
       const custom = at === choices.length - 1;
-      if (!custom) row.classList.remove("shut");
-      knobs.all.hidden = !custom;
-      if (custom) knobs.draw(values);
+      if (!custom) knobs.all.hidden = true;
+      else knobs.draw(values);
+      choices.at(-1).title = custom ? "Show or hide its values" : "";
       tell();
     };
     return { row, draw };

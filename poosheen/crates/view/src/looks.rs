@@ -57,9 +57,13 @@ impl Looks {
                 Some((bone, t.models.first()?.0))
             })
             .collect();
+        let mut palette = Palette::new(&content.ramps);
+        palette.scum = (content.materials.iter())
+            .filter_map(|(_, _, m)| Some((m.ramp.index, m.liquid?.scum?.index)))
+            .collect();
         Self {
             px,
-            palette: Palette::new(&content.ramps),
+            palette,
             things: Things::of(content.clone(), grown, px),
             set: Mutex::new(set),
             baker: Tileset::new(&content, px as u16),

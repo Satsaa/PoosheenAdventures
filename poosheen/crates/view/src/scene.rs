@@ -10,6 +10,7 @@ use crate::frame::{
 };
 use crate::guide::{Guide, Part, Parts};
 use crate::kiln::{Kiln, Store};
+use crate::mirror::DRAUGHT;
 use crate::orders::Orders;
 use crate::rig::Rig;
 use crate::shade::{self, Memory, Shades, Spot};
@@ -56,6 +57,8 @@ pub struct Body {
     pub crown: f32,
     /// See [`Sprite::snow`].
     pub snow: f32,
+    /// See [`Sprite::floats`].
+    pub floats: bool,
 }
 
 /// What somebody is seen doing.
@@ -885,7 +888,8 @@ impl Scene {
         out.extend(self.near(a, b).map(|t| Sprite {
             strip: t.body.strip,
             at: t.seen_at(),
-            z: t.z,
+            z: t.z + if t.body.floats { DRAUGHT } else { 0 },
+            floats: t.body.floats,
             sort: t.body.sort,
             pose: t.body.pose,
             swap: t.body.swap,

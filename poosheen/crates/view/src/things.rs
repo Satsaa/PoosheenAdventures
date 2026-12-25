@@ -334,6 +334,7 @@ impl Things {
             casts: guest.light.is_none().then_some(guest.girth),
             crown: 0.0,
             snow: guest.snow,
+            floats: false,
         })
     }
 
@@ -680,6 +681,7 @@ impl Things {
                 let usual = if thing.actor.is_some() { LIVING } else { 1.0 };
                 self.content.models[model].snow.unwrap_or(usual)
             },
+            floats: thing.stands == Stands::Liquid && thing.tags.iter().any(|t| t.0 == "floating"),
         })
     }
 

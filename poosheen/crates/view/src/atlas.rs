@@ -246,20 +246,24 @@ fn foot(b: &Bitmap) -> i32 {
 
 /// Whether so much of a picture stands behind its foot that it cannot just be turned over about that: each pixel would
 /// come out twice as far too low as it is behind, and what looks up would be seen from below. So it is with a deck, a
-/// well, a boat or a beast with a long body; not with a tree, a tuft or somebody.
+/// well, a boat or a beast with a long body; not with a tree, a tuft or somebody. And so it is with all that lies flat, a
+/// lily pad above all: rows of that are no height at all.
 fn deep(b: &Bitmap, foot: i32) -> bool {
     /// One in so many of its pixels, by more than so many rows.
     const PART: usize = 4;
     const ROWS: i32 = 4;
+    /// Pixels up to which something is flat.
+    const FLAT: u8 = 9;
     let w = usize::from(b.w.max(1));
     let seen = b
         .texels
         .iter()
         .enumerate()
         .filter(|(_, t)| t.cover != Cover::None);
+    let flat = seen.clone().all(|(_, t)| t.height <= FLAT);
     let behind = |(i, t): &(usize, &Texel)| {
         let under = (i / w) as i32 - b.pivot.y + i32::from(t.height);
-        t.height > 3 && foot - under > ROWS
+        (flat || t.height > 3) && foot - under > ROWS
     };
     seen.clone().filter(behind).count() * PART >= seen.count().max(1)
 }

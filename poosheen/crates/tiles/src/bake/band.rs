@@ -29,7 +29,9 @@ pub const fn frames(style: Style) -> u8 {
         | Style::Border(_)
         | Style::Foot { .. }
         | Style::Climb { .. }
-        | Style::Rise { .. } => 1,
+        | Style::Rise { .. }
+        | Style::Shore { .. }
+        | Style::Wash(_) => 1,
         _ => FLOW_FRAMES,
     }
 }
@@ -481,7 +483,7 @@ impl Stock {
         (off, first)
     }
 
-    /// Land above a liquid: its growth, its side where it looks at us, a dark line around both, and foam.
+    /// Land above a liquid: its growth, its side where it looks at us, and a dark line around both.
     fn shore(
         &self,
         [land, liquid]: [u16; 2],
@@ -497,7 +499,7 @@ impl Stock {
             return if at.s <= d {
                 self.grown(land, b, edge, at, spot)
             } else {
-                self.foam_line(liquid, at.s - d, at)
+                self.edge_line(liquid, at.s - d)
             };
         };
         let step = |step: f32| {
@@ -517,7 +519,7 @@ impl Stock {
             if here.off < 3.0 && BESIDE.into_iter().any(|by| look(by).off <= 0.0) {
                 return step(0.0);
             }
-            return self.foam_line(liquid, here.off, at);
+            return self.edge_line(liquid, here.off);
         }
         if here.below == 0 {
             return self.grown_to(d.max(at.s), land, at, spot);
@@ -719,7 +721,7 @@ impl Stock {
                 // Around a corner each stone goes on as it does on its wall, so nothing bends.
                 self.rock_top(afoot?, rock, face, at.at, at.off * at.slant / p)
             }
-            Style::Wash(liquid) => self.foam_line(liquid, at.s, at),
+            Style::Wash(liquid) => self.edge_line(liquid, at.s),
             Style::Froth(liquid) => self.froth(liquid, at),
             Style::Mist(liquid) => self.mist(liquid, at),
             Style::Brink(liquid) => {
@@ -949,45 +951,23 @@ impl Stock {
         Some(texel(&ink, &FLAT, 0.0, m))
     }
 
-    /// A dark line where the liquid begins and a bright one that breathes a little way out.
-    fn foam_line(&self, liquid: u16, s: f32, at: &At) -> Option<Texel> {
-        let p = self.px as f32;
+    /// The edge of a liquid too thick to foam: a dark line and a bright one beside it. Where one foams, the light draws all
+    /// that is at its edge: see `water.wgsl`.
+    fn edge_line(&self, liquid: u16, s: f32) -> Option<Texel> {
         let m = self.material(liquid);
-        let around = |size, s| noise(at.at[0], at.at[1], size, PERIOD, s);
-        let ink = |ramp: u16, step: f32| {
-            Some(texel(
-                &Ink {
-                    ramp,
-                    step,
-                    lean: [0.0; 2],
-                    rise: 0.0,
-                    glow: 0.0,
-                },
-                &FLAT,
-                0.0,
-                m,
-            ))
+        let step = match s {
+            _ if self.foam(liquid).is_some() || s > 2.0 => return None,
+            _ if s <= 1.0 => 0.0,
+            _ => MIDDLE + 1.0,
         };
-        let Some(foam) = self.foam(liquid) else {
-            return if s <= 1.0 {
-                ink(m.ramp.index, 0.0)
-            } else if s <= 2.0 {
-                ink(m.ramp.index, MIDDLE + 1.0)
-            } else {
-                None
-            };
+        let ink = Ink {
+            ramp: m.ramp.index,
+            step,
+            lean: [0.0; 2],
+            rise: 0.0,
+            glow: 0.0,
         };
-        let place = around(0.4, 41);
-        let swell = libm::sinf(TAU * (at.time + place)) * 0.03 * p;
-        let d = 0.09 * p + swell + place * 0.04 * p;
-        let broken = around(0.18, 43) > 0.3;
-        if s <= d {
-            ink(m.ramp.index, MIDDLE + 1.0)
-        } else if s <= d + (p / 20.0).max(1.0) && broken {
-            ink(foam, MIDDLE + 2.0)
-        } else {
-            None
-        }
+        Some(texel(&ink, &FLAT, 0.0, m))
     }
 
     /// Balls of foam that rise where a fall lands, grow and drift off.

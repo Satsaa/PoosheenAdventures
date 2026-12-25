@@ -96,6 +96,11 @@ fn stands(k: i32) -> bool {
     return k != 0 && (sort_of(k) == 0 || sort_of(k) == SPAN);
 }
 
+const ROUND = array<vec2<i32>, 8>(
+    vec2<i32>(0, -1), vec2<i32>(0, 1), vec2<i32>(1, 0), vec2<i32>(-1, 0),
+    vec2<i32>(1, -1), vec2<i32>(-1, -1), vec2<i32>(1, 1), vec2<i32>(-1, 1),
+);
+
 struct Image {
     ramp: i32,
     step: f32,
@@ -165,6 +170,156 @@ fn whiter(c: vec3<f32>, foam: vec3<f32>, much: f32) -> vec3<f32> {
     return mix(c, foam, much);
 }
 
+// How far it is to what water ends at, in pixels, up to 7, and whether that is a building. Looked for in eight directions.
+struct Bank {
+    far: f32,
+    built: bool,
+}
+
+// Whether a pixel of a building is over the ground it stands on, and not only seen before what lies behind it: straight
+// under it, on the ground, there is more of that building.
+fn stands_there(q: vec2<i32>, z: i32) -> bool {
+    let up = height(q) - z;
+    if up <= 2 {
+        return true;
+    }
+    let r = q - vec2<i32>(0, up);
+    return !inside(r) || ((kind(r) & 63) == BUILT && height(r) > z);
+}
+
+fn to_bank(p: vec2<i32>, z: i32) -> Bank {
+    var sorts = 0u;
+    for (var i = 0; i < 4; i++) {
+        sorts |= square(clamp(p + vec2<i32>((i & 1) * 12 - 6, (i >> 1u) * 12 - 6), vec2<i32>(0), l.size.xy - 1)).z;
+    }
+    if (sorts & BANK) == 0u {
+        return Bank(9.0, false);
+    }
+    var best = 9.0;
+    var built = false;
+    var ways = ROUND;
+    for (var i = 0; i < 8; i++) {
+        let way = ways[i];
+        let long = select(1.0, 1.4142, way.x != 0 && way.y != 0);
+        for (var n = 1; n <= 7 && f32(n) * long < best; n++) {
+            let q = p + way * n;
+            if !inside(q) {
+                break;
+            }
+            let k = kind(q);
+            let s = k & 31;
+            if (k & 32) == 0 && ((s >= 1 && s <= 8) || s == EDGE || s == BUILT) && height(q) >= z {
+                if s != BUILT || stands_there(q, z) {
+                    best = f32(n) * long;
+                    built = s == BUILT;
+                }
+                break;
+            }
+        }
+    }
+    return Bank(best, built);
+}
+
+// The bank right above a pixel, as the water at its foot shows it: how high it is there, and its ramp and step. Nothing
+// for 0.
+fn bank_in(p: vec2<i32>) -> vec3<i32> {
+    let high = i32(l.soil.w * 0.16 + 0.5);
+    for (var n = 1; n <= high; n++) {
+        let q = p - vec2<i32>(0, n);
+        if !inside(q) {
+            break;
+        }
+        let k = kind(q);
+        if is_water(k & 31) && (k & 32) == 0 {
+            continue;
+        }
+        let r = q - vec2<i32>(0, n - 1);
+        if (k & 63) != EDGE || !inside(r) || (kind(r) & 63) != EDGE {
+            break;
+        }
+        let a = textureLoad(paint, r, 0);
+        let step = select(0, i32(a.z * 6.0 + 0.5), (kind(r) & 64) != 0);
+        return vec3<i32>(n, i32(a.x * 255.0 + 0.5) + i32(a.y * 255.0 + 0.5) * 256, step);
+    }
+    return vec3<i32>(0);
+}
+
+// The scum on still water: how thick it lies, 0 to 3, and how light the leaf is, -1 to 1. It is made of small round
+// leaves, each of them there or not as a whole, so no border and no hole in it follows the grid of the noise.
+struct Scum {
+    much: f32,
+    tone: f32,
+}
+
+// A number for a leaf, 0 to 1.
+fn lot_of(cell: vec2<i32>, which: u32) -> f32 {
+    var h = u32(cell.x) * 374761393u + u32(cell.y) * 668265263u + which * 2246822519u;
+    h = (h ^ (h >> 13u)) * 1274126177u;
+    return f32((h ^ (h >> 16u)) & 1023u) / 1023.0;
+}
+
+// Billows at two slants at once: neither grid shows.
+fn swirl(p: vec2<f32>) -> f32 {
+    let a = vec2<f32>(p.x * 0.80 - p.y * 0.60, p.x * 0.60 + p.y * 0.80);
+    let b = vec2<f32>(p.x * 0.39 + p.y * 0.92, p.y * 0.39 - p.x * 0.92) * 1.17 + 53.0;
+    return (billow(a) + billow(b)) * 0.5;
+}
+
+fn scum_at(world: vec2<i32>, d: Depth) -> Scum {
+    let at = vec2<f32>(world) / l.soil.w;
+    let bend = vec2<f32>(swirl(at * 0.6 + 31.0), swirl(at * 0.6 + 87.0)) - 0.5;
+    let q = at + bend * 2.6;
+    // It gathers in shallows, else by the place in the world alone.
+    var much = 0.5 + (swirl(q * 0.42 + 13.0) - 0.5) * 1.1 + (swirl(q * 1.1 + 5.0) - 0.5) * 0.35;
+    much += 0.10 * (1.0 - smoothstep(0.1, 1.4, d.far));
+    // Out on the open water a few leaves drift together.
+    much = max(much, 0.18 + 0.42 * swirl(at * 1.9 + 47.0));
+    // Where another liquid flows in, it is washed away.
+    much -= 0.9 * d.share;
+    // The water tears it open in long bends, here and there.
+    let tear = abs(swirl(q * 0.9 + 71.0) - 0.5);
+    much -= 0.16 * (1.0 - smoothstep(0.0, 0.05, tear)) * smoothstep(0.42, 0.6, swirl(at * 0.5 + 23.0));
+    if much < 0.36 {
+        return Scum(0.0, 0.0);
+    }
+    // The leaf on top at this pixel, of all that reach it.
+    let wide = max(l.soil.w / 8.0, 2.0);
+    let here = vec2<f32>(world) + 0.5;
+    let cell = vec2<i32>(floor(here / wide));
+    var top = -1.0;
+    var out = Scum(0.0, 0.0);
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let c = cell + vec2<i32>(x, y);
+            let own = lot_of(c, 0u);
+            let there = much + (own - 0.5) * 0.16 - 0.47;
+            if there <= 0.0 || own <= top {
+                continue;
+            }
+            let mid = (vec2<f32>(c) + vec2<f32>(lot_of(c, 1u), lot_of(c, 2u))) * wide;
+            let off = (here - mid) * vec2<f32>(1.0, 1.2);
+            let r = wide * (0.50 + 0.38 * lot_of(c, 3u));
+            if dot(off, off) < r * r {
+                top = own;
+                out = Scum(clamp(1.0 + floor(there / 0.06), 1.0, 3.0), lot_of(c, 4u) * 2.0 - 1.0);
+            }
+        }
+    }
+    return out;
+}
+
+// What mirrors in water, laid over what is seen through it.
+fn mirrored(before: vec3<f32>, seen: Image, at: vec2<f32>, tint: vec3<f32>, still: f32, much_of_it: f32) -> vec3<f32> {
+    if seen.up <= 0.0 {
+        return before;
+    }
+    var image = stained(in_ramp(seen.step, seen.ramp), tint, l.air.z * still, l.hue.x * still) * 0.9;
+    image = mix(image, in_ramp(seen.step + 2.0, seen.ramp), min(seen.glow * 1.5, 1.0));
+    // Lost with the height, in a few steps with loose borders.
+    let much = floor((1.0 - seen.up) * 6.0 + billow(at / 3.0) - 0.2) / 6.0;
+    return mix(before, image, clamp(much, 0.0, 1.0) * l.k.reflection_strength * much_of_it);
+}
+
 // A pixel of water or of a puddle with all that is seen in and on it.
 fn watered(
     before: vec3<f32>, p: vec2<i32>, z: i32, world: vec2<i32>, tint: vec3<f32>, still: f32, ramp: i32, own: f32,
@@ -173,13 +328,25 @@ fn watered(
     var color = before;
     let at = vec2<f32>(world);
     let seen = image_in(p);
-    if seen.up > 0.0 {
-        var image = stained(in_ramp(seen.step, seen.ramp), tint, l.air.z * still, l.hue.x * still) * 0.9;
-        image = mix(image, in_ramp(seen.step + 2.0, seen.ramp), min(seen.glow * 1.5, 1.0));
-        // Lost with the height, in a few steps with loose borders.
-        let much = floor((1.0 - seen.up) * 6.0 + billow(at / 3.0) - 0.2) / 6.0;
-        color = mix(color, image, clamp(much, 0.0, 1.0) * l.k.reflection_strength * much_of_it);
+    var clear = 1.0;
+    if !pool {
+        let named = textureLoad(palette, vec2<i32>(0, ramp), 0).w * 255.0 + textureLoad(palette, vec2<i32>(1, ramp), 0).w * 65280.0;
+        let scum = i32(named + 0.5) - 1;
+        if scum >= 0 {
+            let leaf = scum_at(world, d);
+            let much = leaf.much;
+            // Thin it only dulls the water, thick it is a skin.
+            let film = in_ramp(1.6 + much * 0.4 + leaf.tone * 0.45, scum);
+            color = mix(color, stained(film, tint, l.air.z * still, l.hue.x * still), much * 0.25);
+            clear = 1.0 - much * 0.25;
+        }
+        let bank = bank_in(p);
+        if bank.x > 0 && l.k.reflection_strength > 0.0 {
+            let image = stained(in_ramp(f32(bank.z), bank.y), tint, l.air.z * still, l.hue.x * still) * 0.9;
+            color = mix(color, image, 0.7 * l.k.reflection_strength * clear);
+        }
     }
+    color = mirrored(color, seen, at, tint, still, much_of_it * clear);
     if !pool {
         // Waves run up the shore where the water behind them is wide and deep.
         let open = smoothstep(0.02, 0.2, d.steps) * smoothstep(0.25, 0.5, d.far) * (1.0 - smoothstep(1.0, 1.9, d.far));
@@ -187,6 +354,32 @@ fn watered(
             let t = d.far * 1.1 + l.air.w * (0.16 * l.k.foam_speed) + billow(at / 40.0) * 1.5;
             if fract(t) < 0.075 * l.k.foam_width && billow(at / 7.0 + floor(t) * 9.0) > 1.0 - open * (0.55 * l.k.foam_amount) {
                 color = mix(color, foam(ramp, tint, still), 0.55 * l.k.foam_strength);
+            }
+        }
+        // Where it meets land it laps, up and back again.
+        var bank = Bank(9.0, false);
+        if l.k.foam_strength > 0.0 {
+            bank = to_bank(p, z);
+        }
+        if bank.far < 8.0 && bank.built {
+            // Before masonry it does not run out: a line lies right at the wall and comes loose from it here and there.
+            let lift = sin((l.air.w * 0.35 * l.k.foam_speed + billow(at / (l.soil.w * 0.4) + 41.0)) * 6.2832);
+            let wide = l.k.foam_width * (1.5 + 0.8 * lift);
+            if bank.far <= max(wide, 1.0) {
+                color = whiter(color, foam(ramp, tint, still), min((0.62 + 0.2 * lift) * l.k.foam_strength, 1.0));
+            }
+        } else if bank.far < 8.0 {
+            let tile = l.soil.w;
+            let place = billow(at / (tile * 0.4) + 41.0);
+            let swell = sin((l.air.w * 0.35 * l.k.foam_speed + place) * 6.2832) * 0.035 * tile;
+            let line = 0.10 * tile + swell + place * 0.05 * tile;
+            let wide = max(tile / 20.0, 1.0) * l.k.foam_width;
+            let white = foam(ramp, tint, still);
+            if bank.far <= line {
+                // Thin water over the ground, where the last wave has just been.
+                color = mix(color, white, 0.10 * l.k.foam_strength);
+            } else if bank.far <= line + wide && billow(at / (tile * 0.2) + 43.0) > 0.52 - 0.22 * l.k.foam_amount {
+                color = mix(color, white, 0.62 * l.k.foam_strength);
             }
         }
         // Water is stirred up around what stands in it. What it shows of that begins right there and is not covered.
@@ -201,6 +394,25 @@ fn watered(
         }
     }
     return color;
+}
+
+// The foot of a bank, which water washes over and darkens.
+fn washed(before: vec3<f32>, p: vec2<i32>, z: i32, world: vec2<i32>, tint: vec3<f32>, still: f32) -> vec3<f32> {
+    for (var n = 1; n <= 2; n++) {
+        let q = p + vec2<i32>(0, n);
+        if !inside(q) {
+            break;
+        }
+        let k = kind(q);
+        if (k & 32) == 0 && is_water(k & 31) && height(q) <= z {
+            let a = textureLoad(paint, q, 0);
+            let ramp = i32(a.x * 255.0 + 0.5) + i32(a.y * 255.0 + 0.5) * 256;
+            let up = 0.5 + 0.5 * sin((l.air.w * 0.35 * l.k.foam_speed + billow(vec2<f32>(world) / (l.soil.w * 0.4) + 41.0)) * 6.2832);
+            let water = stained(in_ramp(3.0, ramp), tint, l.air.z * still, l.hue.x * still);
+            return mix(before, water, select(0.25 * up, 0.35 + 0.25 * up, n == 1));
+        }
+    }
+    return before;
 }
 
 // A pixel of a thing, a house or a pile, which may stand in water: below its line it is seen through the water, less
@@ -261,5 +473,6 @@ fn standing(
     let water = stained(in_sea(3.0 - sunk_steps(d, WATER), ramp, d), tint, l.air.z * still, l.hue.x * still);
     let deep = select(DRAUGHT + 1.0, l.soil.w * 0.6 - drop_of_span(), span);
     let much = floor(clamp(0.4 + 0.6 * below / deep, 0.0, 1.0) * 6.0 + 0.5) / 6.0;
-    return mix(before, water, much);
+    // Its image lies on the water, and so over what of it is under that.
+    return mirrored(mix(before, water, much), image_in(p), vec2<f32>(world), tint, still, 1.0);
 }

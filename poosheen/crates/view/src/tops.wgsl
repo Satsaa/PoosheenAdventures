@@ -45,6 +45,10 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
             if (k & 32u) != 0u || s == 0u || s == 17u {
                 sorts |= 1u;
             }
+            // What water can end at: an edge, a cliff, a house.
+            if (k & 32u) == 0u && ((s >= 1u && s <= 8u) || s == 12u || (k & 31u) == 19u) {
+                sorts |= 8u;
+            }
             if s == 9u || s == 18u {
                 sorts |= 2u;
             } else if s != 10u && s != 12u {

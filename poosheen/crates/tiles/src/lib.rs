@@ -408,7 +408,7 @@ impl Tileset {
             Some(Key::Skirt(_) | Key::Cap { .. }) => Surface::OUTSIDE,
             Some(Key::Shell { .. }) => Surface::BUILT,
             Some(Key::Band(b)) => match b.style {
-                key::Style::Shoal(liquid) => water(liquid),
+                key::Style::Shoal(liquid) | key::Style::Brink(liquid) => water(liquid),
                 key::Style::Grow { over, .. } | key::Style::Pass { over, .. } => ground(over),
                 key::Style::Rise { face, .. } => Surface::WALL + face as u8,
                 _ => Surface::EDGE,

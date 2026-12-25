@@ -24,7 +24,8 @@
 
 /* One's own values, under the setting they are of. */
 .knobs { margin: 0 4px 10px 17px; padding-left: 14px; border-left: 2px solid var(--line); }
-.shut .knobs { display: none; }
+.single .choices [aria-expanded][aria-pressed="true"]::after { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 1px 3px 7px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
+.single .choices [aria-expanded="true"]::after { margin-bottom: 0; transform: rotate(-135deg); }
 .knob { display: grid; grid-template-columns: 1fr auto 36px; align-items: center; padding: 5px 0 7px; }
 .knob > span:first-child { font-size: 13px; }
 .knob output { color: var(--quiet); font-size: 13px; font-variant-numeric: tabular-nums; }

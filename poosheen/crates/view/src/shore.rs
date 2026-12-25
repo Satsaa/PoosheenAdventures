@@ -16,7 +16,7 @@ const TILE: f32 = 40.0;
 /// Rounds of evening out. The slope between two depths gets about four times the root of it in points.
 const ROUNDS: usize = 12;
 /// Tiles from land at which drifts of mud begin, and at which they are as dark as they get.
-const CLEAR: [f32; 2] = [0.4, 3.0];
+const CLEAR: [f32; 2] = [0.3, 2.4];
 /// Points over which one liquid turns into another, to each side.
 const MIXES: u16 = 5;
 /// Tiles beyond which a tile changes nothing. Evening out reaches farthest: over [`ROUNDS`] points to find out where, over

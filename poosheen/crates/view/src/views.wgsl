@@ -91,7 +91,7 @@ fn shadows_of_things(p: vec2<i32>) -> vec3<f32> {
     let many = i32(l.sea.y) * 4;
     for (var i = 0; i < many; i++) {
         // The first is the sun's, if it throws any, and all others are lamps'.
-        c = max(c, sixth(i) * in_mask(p, i));
+        c = max(c, sixth(i) * min(in_mask(p, i) * 4.0, 1.0));
     }
     return c;
 }

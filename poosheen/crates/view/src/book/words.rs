@@ -108,6 +108,7 @@ const FIELDS: &[(&str, &str, How)] = &[
     ("liquid.swimmable", "One can swim", How::Plain),
     ("liquid.darkens", "", How::Hidden),
     ("liquid.murk", "", How::Hidden),
+    ("liquid.scum", "", How::Hidden),
     (
         "likes",
         "Likes it",

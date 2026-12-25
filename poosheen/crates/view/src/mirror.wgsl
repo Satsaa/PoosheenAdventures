@@ -28,6 +28,8 @@ const FLIP = 1;
 // Something by itself, which says how deep it is where a house says how its panes look.
 const THING = 2;
 const FOAM = 4;
+// As in water.wgsl.
+const DRAUGHT = 4;
 
 struct Inst {
     @location(0) at: vec2<i32>,
@@ -162,11 +164,14 @@ fn fs(in: Flat) -> Laid {
     let what = k & 31;
     let water = what == 9 || what == 18;
     let damp = view.wet != 0 && (what == 14 || what == 15);
-    if k == 0 || (k & 32) != 0 || !(water || damp) {
-        discard;
-    }
     let z = height(p);
-    if z - ((z % view.px) + view.px) % view.px != in.info.z {
+    if (k & 32) != 0 || what == 19 {
+        // Of what stands in the water, only that which is under it.
+        let line = in.info.z + select(DRAUGHT, -(view.px * 9) / 25, what == 17);
+        if (what != 0 && what != 17 && what != 19) || (in.how & FOAM) != 0 || z > line {
+            discard;
+        }
+    } else if !(water || damp) || z - ((z % view.px) + view.px) % view.px != in.info.z {
         discard;
     }
     if (in.how & FOAM) != 0 {
@@ -177,7 +182,7 @@ fn fs(in: Flat) -> Laid {
         return Laid(vec4<f32>(0.0, 0.0, 0.0, line), 0.5);
     }
     var side = 0;
-    if water {
+    if !damp {
         // Whole rows of it shift as two swells go by, toward the viewer and away. All of a row goes the same way at once:
         // if that hung on where along the row one is, pixels would be doubled and dropped.
         let row = f32(p.y + view.corner.y);
@@ -199,7 +204,7 @@ fn fs(in: Flat) -> Laid {
     let high = i32(textureLoad(atlas, in.rect.xy + t, in.info.x + 1, 0).w * 255.0 + 0.5);
     let up = in.info.y + select(high, in.info.w - own.y, turned);
     // Puddles lie between stones and tufts, which are no more than rough ground.
-    if up < select(5, 1, water) || up > view.tall {
+    if up < select(1, 5, damp) || up > view.tall {
         discard;
     }
     // What it shines like, as in draw.wgsl.

@@ -60,6 +60,7 @@ view shaders FOLDER           write the shaders as the card gets them
   --frames N        bench: frames to time
   --pan N           pixels of the window that the view moves with each picture, or frame of bench
   --each            bench: what each graphics setting and preset costs
+  --only NAME       the same of this setting alone, which takes far less long; may be repeated
   --start           bench: what there is to wait for before the first picture
 
   The folder CONTENT names is read instead of the entries built in, and the shaders in SHADERS likewise.";
@@ -97,6 +98,8 @@ struct Choices {
     still: bool,
     real: bool,
     each: bool,
+    /// Of these settings alone, or of all.
+    only: Vec<String>,
     start: bool,
 }
 
@@ -150,6 +153,7 @@ fn read(args: &[String]) -> Result<Choices, String> {
         still: false,
         real: false,
         each: false,
+        only: Vec::new(),
         start: false,
     };
     let mut args = args.iter();
@@ -218,6 +222,14 @@ fn read(args: &[String]) -> Result<Choices, String> {
             }
             "--pan" => c.pan = number(a, next()?)?,
             "--each" => c.each = true,
+            "--only" => {
+                let name = next()?.to_owned();
+                if !settings::ALL.iter().any(|s| s.id == name) {
+                    return Err(format!("no setting is called {name}"));
+                }
+                c.each = true;
+                c.only.push(name);
+            }
             "--start" => c.start = true,
             "--seconds" => {
                 let all = next()?.split(',').map(|s| number(a, s));
@@ -475,6 +487,29 @@ fn places(c: &Choices) -> Result<(), String> {
             m.about
         );
     }
+    // Where rivers fall: the first tile of each lip.
+    for (i, a) in found.world.areas.iter().enumerate() {
+        let falls = |p: Point| {
+            if !a.has(p) {
+                return None;
+            }
+            match a.cell(p, core_::Tri::S)?.form {
+                core_::Form::Fall { flow, row: 0 } => Some(flow),
+                _ => None,
+            }
+        };
+        for y in 0..a.h {
+            for x in 0..a.w {
+                let Some(flow) = falls(Point::new(x, y)) else {
+                    continue;
+                };
+                if falls(Point::new(x - 1, y)).is_none() && falls(Point::new(x, y - 1)).is_none() {
+                    let way = format!("{flow:?}");
+                    println!("fall      {way:<32} {}", spot((i as u32, Point::new(x, y))));
+                }
+            }
+        }
+    }
     // One spot in the midst of each piece of country.
     for (i, a) in found.world.areas.iter().enumerate() {
         for (n, r) in a.regions.iter().enumerate() {
@@ -600,11 +635,13 @@ fn each(
     off: &mut Offscreen,
     view: &wgpu::TextureView,
     frames: usize,
+    only: &[String],
 ) -> Result<(), String> {
     let mut best = Graphics::default();
     best.choose("best")?;
     let mut rows = vec![("best".to_owned(), best.clone())];
-    for (name, _) in &settings::PRESETS[..3] {
+    let presets = if only.is_empty() { 3 } else { 0 };
+    for (name, _) in &settings::PRESETS[..presets] {
         let mut g = best.clone();
         g.choose(name)?;
         rows.push(((*name).to_owned(), g));
@@ -613,6 +650,7 @@ fn each(
     for s in settings::ALL
         .iter()
         .filter(|s| !matches!(s.what, What::Rate | What::Debug))
+        .filter(|s| only.is_empty() || only.iter().any(|o| o == s.id))
     {
         for (i, choice) in s.choices.iter().enumerate() {
             if i != best.at(s.what) {
@@ -739,7 +777,7 @@ fn bench(mut c: Choices) -> Result<(), String> {
         off.renderer.patience = Some(PATIENCE);
     }
     if c.each {
-        return each(&mut v, &mut off, &view, frames);
+        return each(&mut v, &mut off, &view, frames, &c.only);
     }
     let Measured {
         cpu,

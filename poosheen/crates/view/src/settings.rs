@@ -101,6 +101,32 @@ settings! {
         usual: Usual::By([0, 3, 3, 3]),
         cost: 32,
     }
+    Soft {
+        id: "soft-shadows",
+        name: "Soft shadows",
+        icon: "M9 3.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9M12 14l3 2M14 18h1M18 17h1M17 20h1M20 20h1M9 17h1",
+        choices: &[set("off"), set("soft"), set("softer")],
+        usual: Usual::By([0, 1, 2, 2]),
+        cost: 20,
+    }
+    Grain {
+        id: "shadow-size",
+        name: "Shadow resolution",
+        icon: "M4 4h16v16H4zM4 12h8M12 4v16M12 8h8M16 4v8",
+        // Pixels to a side of what is one spot of all shadows.
+        choices: &[to("quarter", 4.0), to("half", 2.0), to("full", 1.0)],
+        usual: Usual::By([1, 1, 2, 2]),
+        cost: 20,
+    }
+    Zoomed {
+        id: "shadow-zoom",
+        name: "Halve shadow resolution at zoom",
+        icon: "M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12M14.5 14.5L20 20M7 10h6",
+        // Half as fine as chosen above where a pixel of the world is this many of the screen, and farther out.
+        choices: &[to("4x", 4.0), to("3x", 3.0), to("2x", 2.0), to("1x", 1.0), to("never", 0.0)],
+        usual: Usual::By([2, 3, 3, 4]),
+        cost: 10,
+    }
     Bloom {
         id: "bloom",
         name: "Glow in the air",
@@ -586,6 +612,8 @@ impl Graphics {
     /// What the renderer is told.
     pub fn switches(&self) -> Switches {
         Switches {
+            grain: self.value(What::Grain) as u32,
+            halved: self.value(What::Zoomed) as u32,
             view: self.at(What::Debug),
             ..Switches::of(self.knobs())
         }
@@ -933,7 +961,9 @@ mod tests {
             (K::SnowAmount, [0.0, 1.0, 1.0, 1.0]),
             (K::WetGround, [0.0, 1.0, 1.0, 1.0]),
             (K::RimStrength, [0.0, 1.0, 1.0, 1.0]),
-            (K::FineNooks, [0.0, 0.0, 0.28, 0.28]),
+            (K::FineContact, [0.0, 0.0, 1.0, 1.0]),
+            (K::ShadowBlur, [0.0, 0.5, 1.0, 1.0]),
+            (K::ShadowSpread, [0.0, 0.06, 0.12, 0.12]),
             (K::FineCorners, [0.0, 0.0, 1.0, 1.0]),
         ] {
             assert_eq!([low[k], medium[k], high[k], best[k]], was, "{k:?}");

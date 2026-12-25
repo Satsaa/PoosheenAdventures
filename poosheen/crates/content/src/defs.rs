@@ -422,6 +422,10 @@ pub struct Liquid {
     /// says and never come back.
     #[serde(default)]
     pub murk: Option<(f32, f32)>,
+    /// The ramp of a film that lies on it in ragged patches, most of all in corners where nothing stirs it. The light
+    /// draws it by the place in the world, so it never comes back either.
+    #[serde(default)]
+    pub scum: Option<Ref<Ramp>>,
 }
 
 /// A surface as layers of patterns, first at the bottom.

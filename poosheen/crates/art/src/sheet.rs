@@ -83,6 +83,8 @@ impl Bitmap {
 #[derive(Clone, Debug)]
 pub struct Palette {
     pub rows: Vec<[[u8; 4]; Self::STEPS + 1]>,
+    /// The ramp of a liquid and that of the scum afloat on it.
+    pub scum: Vec<(u16, u16)>,
 }
 
 impl Palette {
@@ -103,6 +105,7 @@ impl Palette {
         };
         Self {
             rows: ramps.iter().map(|(_, _, r)| row(r)).collect(),
+            scum: Vec::new(),
         }
     }
 }

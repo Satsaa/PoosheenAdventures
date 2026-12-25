@@ -9,6 +9,9 @@ pub const RAY: i32 = 150;
 /// How far what shines spills over: four times what `bloom.wgsl` reads around a pixel of its small pictures, and the
 /// way from one of those to the next.
 const GLOW: i32 = 36;
+/// How far around a pixel its shadow may be asked for, to blur it: `WIDEST` in `light.wgsl`, and as much more as a spot of
+/// coarse shadows is wide.
+pub const BLUR: i32 = 16;
 /// A pixel of those small pictures is so many wide. The room begins at a multiple of it in the world, or glows would
 /// change shape with every pixel one looks further.
 const GRID: i32 = 4;
@@ -91,7 +94,7 @@ impl Room {
         let north = side;
         let [east, south] = toward.map_or([0; 2], |t| {
             let [x, y, z] = ray(t);
-            [x, y - z].map(|v| (v * RAY as f32) as i32 + v.signum() as i32)
+            [x, y - z].map(|v| (v * RAY as f32) as i32 + v.signum() as i32 * (1 + BLUR))
         });
         let around = [
             side.max(-east),
@@ -102,7 +105,7 @@ impl Room {
         let lit = seen.wider([GLOW; 4]).on_grid();
         let drawn = lit.wider(around).on_grid();
         // The sun is on one side only, whichever.
-        let ray = RAY + 1;
+        let ray = RAY + 1 + BLUR;
         let across = side + side.max(ray);
         let down = (north.max(ray) + south_of).max(north + south_of.max(ray));
         let hold = |n: u32, more: i32| (n + (2 * GLOW + 4 * GRID + more) as u32).min(most);
@@ -116,13 +119,28 @@ impl Room {
         .held()
     }
 
+    /// Where shadows are asked for: around what is lit too, or they would be blurred with what is not there.
+    pub fn shaded(&self) -> Rect {
+        let (l, d) = (self.lit.wider([BLUR; 4]), self.drawn);
+        Rect {
+            from: Point::new(l.from.x.max(d.from.x), l.from.y.max(d.from.y)),
+            to: Point::new(l.to.x.min(d.to.x), l.to.y.min(d.to.y)),
+        }
+    }
+
+    /// Whether it begins where spots of so many pixels do, wherever on the map it is.
+    pub const fn on_spots(&self, grain: i32) -> bool {
+        let at = self.drawn.from;
+        at.x.rem_euclid(grain) == 0 && at.y.rem_euclid(grain) == 0
+    }
+
     /// Where that stands whose shadow may get to what is lit, if it is at most `most` steps long. More than is drawn.
     pub fn throws(&self, toward: Option<[f32; 3]>, most: f32) -> Rect {
         let [east, south] = toward.map_or([0; 2], |t| {
             let [x, y, z] = ray(t);
             [x, y - z].map(|v| (v * most).ceil() as i32)
         });
-        let l = self.lit;
+        let l = self.shaded();
         let far = l.wider([-east, -south, east, south].map(|v| v.max(0)));
         let d = self.drawn;
         Rect {

@@ -9,7 +9,7 @@ struct Throw {
     // To the sun, one pixel long on the picture's larger axis, and how many of those a shadow reaches: more than
     // light.wgsl looks for that of land.
     way: vec4<f32>,
-    // The lowest there is, and how much paler a shadow of the sun is at its farthest.
+    // The lowest there is, and how many pixels wide a spot of the mask is.
     low: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> l: Throw;
@@ -266,7 +266,8 @@ fn through(kind: i32, form: vec3<f32>, o: vec3<f32>, d: vec3<f32>) -> vec2<f32> 
 
 @fragment
 fn fs(in: Flat) -> @location(0) vec4<f32> {
-    let p = vec2<i32>(floor(in.pos.xy)) - in.shift;
+    let grain = i32(l.low.y);
+    let p = vec2<i32>(floor(in.pos.xy)) * grain + grain / 2 - in.shift;
     let k = i32(textureLoad(paint, p, 0).w * 255.0 + 0.5);
     if k == 0 {
         discard;
@@ -323,12 +324,13 @@ fn fs(in: Flat) -> @location(0) vec4<f32> {
     if met.y - met.x < 0.2 {
         discard;
     }
-    // As in light.wgsl: gone where it would be cut off.
+    // What is laid down is how near that is which throws the shadow, 0 being none at all: of several shadows on one spot the
+    // nearest then stays. `kept` in light.wgsl makes of it how dark that is and how soft.
     let part = met.x / in.form.w;
-    var much = (1.0 - l.low.y * part) * (1.0 - in.at.w * smoothstep(0.6, 1.0, part));
+    // As in land.wgsl: gone where it would be cut off.
+    var much = (0.1 + 0.9 * (1.0 - sqrt(clamp(part, 0.0, 1.0)))) * (1.0 - in.at.w * smoothstep(0.6, 1.0, part));
     if in.light.w > 0.0 {
-        // Light from elsewhere fills the shadow of a lamp, the more the longer it is.
-        much = clamp(1.6 * (1.0 - met.x * length(way.xy) / in.form.w), 0.0, 1.0) * 0.8;
+        much = clamp(1.0 - met.x * length(way.xy) / in.form.w, 0.0, 1.0);
     }
     return select(vec4<f32>(0.0), vec4<f32>(much), vec4<i32>(0, 1, 2, 3) == vec4<i32>(in.info.w));
 }

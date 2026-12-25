@@ -1454,6 +1454,16 @@ fn bands_meet_in_mitres() {
             let Style::Shore { land, liquid } = *style else {
                 continue;
             };
+            // Where a liquid foams, the light draws its edge.
+            let foams = |m: u16| {
+                c.materials[content::Ref::new(m)]
+                    .liquid
+                    .as_ref()
+                    .is_some_and(|l| l.foam.is_some())
+            };
+            if foams(liquid) {
+                continue;
+            }
             // The first pixels off the edge: strips of different edges may cross only farther out, where
             // land is narrower than its own shore.
             for y in 1..h - 1 {
