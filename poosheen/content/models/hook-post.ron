@@ -1,5 +1,7 @@
-// A post that a hook takes hold of.
+// A post that a hook takes hold of. Its top is worn round, cut to a point or capped with iron.
 (
+    kinds: 3,
+    dials: [("thick", (0.135, 0.16))],
     front: 0.5,
     skins: [
         (ramp: "wood", grain: Some(Wood(0.07))),
@@ -12,9 +14,11 @@
         (name: "tuft", at: (0.16, 0.1, 0)),
     ],
     parts: [
-        (skin: 0, shape: Drum(r: 0.15, half: 0.4, round: 0.04), at: (0, 0, 0.4)),
-        (skin: 1, shape: Drum(r: 0.165, half: 0.04, round: 0.01), at: (0, 0, 0.66)),
-        (skin: 1, shape: Drum(r: 0.165, half: 0.04, round: 0.01), at: (0, 0, 0.24)),
+        (skin: 0, shape: Drum(r: "thick", half: 0.4, round: 0.04), at: (0, 0, 0.4)),
+        (skin: 0, when: "(who - 1) * (who - 1) < 1", shape: Cone(base: "thick", tip: 0.03, height: 0.13), at: (0, 0, 0.76)),
+        (skin: 1, when: "who > 1", shape: Drum(r: "thick + 0.015", half: 0.045, round: 0.03), at: (0, 0, 0.8)),
+        (skin: 1, shape: Drum(r: "thick + 0.015", half: 0.04, round: 0.01), at: (0, 0, 0.66)),
+        (skin: 1, shape: Drum(r: "thick + 0.015", half: 0.04, round: 0.01), at: (0, 0, 0.24)),
         (bone: "ring", skin: 2, shape: Ring(r: 0.085, tube: 0.028), at: (0, 0, -0.08), turn: (90, 0, 0)),
         (bone: "tuft", skin: 3, shape: Blade(half: 0.045, length: 0.24, thick: 0.03, bend: 0.04)),
         (bone: "tuft", skin: 3, shape: Blade(half: 0.045, length: 0.2, thick: 0.03, bend: 0.04), at: (0.06, 0.02, 0), turn: (0, 28, 0)),
