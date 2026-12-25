@@ -216,8 +216,30 @@ fn darkened(off: &mut Offscreen, scene: &Scene) -> Vec<Point> {
     darker(&with, &without, 1)
 }
 
-/// Less than this, of 255, nobody sees.
-const SEEN: u8 = 6;
+/// Less than this, of 255, nobody sees, not even of nine pixels in a square together.
+const SEEN: i32 = 4;
+
+/// Where a picture is darker or lighter than another one for the eye, which takes a pixel together with those around it.
+fn dimmed(with: &Rgba, without: &Rgba) -> Vec<Point> {
+    let (w, h) = (SIZE.0 as i32, SIZE.1 as i32);
+    let off: Vec<i32> = with
+        .iter()
+        .zip(without)
+        .map(|(a, b)| (0..3).map(|c| i32::from(a[c].abs_diff(b[c]))).max())
+        .map(Option::unwrap_or_default)
+        .collect();
+    let all = |p: &Point| -> i32 {
+        (0..9)
+            .map(|i| (p.x + i % 3 - 1, p.y + i / 3 - 1))
+            .filter(|(x, y)| (0..w).contains(x) && (0..h).contains(y))
+            .map(|(x, y)| off[(y * w + x) as usize])
+            .sum()
+    };
+    (0..w * h)
+        .map(|i| Point::new(i % w, i / w))
+        .filter(|p| all(p) >= 9 * SEEN)
+        .collect()
+}
 
 /// Where two pictures differ by so much or more.
 fn darker(with: &Rgba, without: &Rgba, least: u8) -> Vec<Point> {
@@ -377,9 +399,12 @@ fn a_shadow_is_whole_and_begins_at_the_foot() {
                     scene.knobs.set(Knob::ShadowSpread, 0.0);
                 }
                 let (with, without) = with_and_without(&mut off, &scene);
-                // The last of a soft one is too faint for anyone to see how it ends.
-                let least = if soft { SEEN } else { 1 };
-                let s = darker(&with, &without, least);
+                // Nobody sees a lone pixel that is one step darker at the rim of a soft one, but streaks and holes.
+                let s = if soft {
+                    dimmed(&with, &without)
+                } else {
+                    darker(&with, &without, 1)
+                };
                 assert!(!s.is_empty(), "none of {w} at {up}, soft: {soft}");
                 assert!(
                     is_one(&s, block),

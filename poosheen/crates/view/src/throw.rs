@@ -4,6 +4,7 @@
 
 use crate::frame::Lamp;
 use crate::held::{Span, key};
+use crate::parts::Parts;
 use crate::shade::{length, stands_in_light};
 use art::Part;
 use bytemuck::{Pod, Zeroable};
@@ -108,6 +109,19 @@ impl Pair {
             long: [(self.long * 16.0) as u16, (self.color % COLORS) as u16],
             shift: shift.map(|v| v as i16),
         }
+    }
+
+    /// The same for each of its shapes.
+    pub fn spans(
+        &self,
+        c: &Caster,
+        parts: &Parts,
+        sun: Sun,
+        lamps: &[Lamp],
+        low: f32,
+    ) -> Box<[Span]> {
+        let of = |h: &u32| self.span(c, &parts.at(*h), sun, lamps, low);
+        c.heads.iter().map(of).collect()
     }
 
     /// Where on the map the shadow of one of its shapes may lie: all that `mask.wgsl` covers,
