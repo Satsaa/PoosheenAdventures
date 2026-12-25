@@ -146,7 +146,7 @@ pub fn join(rng: &Rng, g: &mut Ground, settings: &Settings, sites: &[Site], goal
         if island[from] != island[to] {
             continue;
         }
-        let ask = Prices {
+        let mut ask = Prices {
             wide,
             turn: 0.5,
             tier: 13.0,
@@ -165,6 +165,7 @@ pub fn join(rng: &Rng, g: &mut Ground, settings: &Settings, sites: &[Site], goal
             }
             continue;
         };
+        let line = past(g, &mut search, &mut ask, [a.thin, b.thin], line, &price);
         let long: f32 = line.at.windows(2).map(|w| far(w[0], w[1])).sum();
         // A second road has to be a short cut.
         if long > 0.65 * now {
@@ -205,6 +206,28 @@ pub fn join(rng: &Rng, g: &mut Ground, settings: &Settings, sites: &[Site], goal
     travel(&nodes, &mut legs);
     net.stretches = stretches(g, &legs);
     net
+}
+
+/// Where a road goes down a cliff and up again only to pass a lantern, a narrower one that fits beside it. Where none
+/// does, these are two ledges, and it takes both stairs.
+fn past(
+    g: &Ground,
+    search: &mut Search,
+    ask: &mut Prices,
+    [from, to]: [Point; 2],
+    line: Line,
+    price: &[f32],
+) -> Line {
+    if !line.returns() {
+        return line;
+    }
+    let thin = Prices { wide: 1, ..*ask };
+    let found = search.find(g, &thin, from, to, 0.6, |c| price[c]);
+    let Some(found) = found.filter(|l| !l.returns()) else {
+        return line;
+    };
+    *ask = thin;
+    found
 }
 
 fn far(a: Point, b: Point) -> f32 {
@@ -580,6 +603,39 @@ mod tests {
                 assert_eq!(across.count(), broad as usize, "{broad} wide at row {y}");
             }
         }
+    }
+
+    #[test]
+    fn no_road_goes_down_a_cliff_and_up_again_to_pass_something() {
+        let area = cliff();
+        let mut g = Ground::new(&area, Point::default(), 24, 24);
+        // Above the cliff only two rows are left to walk on.
+        g.free[..8 * 24].fill(0);
+        let (from, to) = (Point::new(10, 9), Point::new(15, 9));
+        let price = vec![1.0; 24 * 24];
+        let way = |g: &Ground| {
+            let mut search = Search::default();
+            let mut ask = Prices {
+                wide: WIDE,
+                turn: 0.5,
+                tier: 13.0,
+                bridge: (12.0, 1.6, 4.0),
+                longest: LONGEST,
+                known: 0.3,
+                most: f32::MAX,
+            };
+            let line = search.find(g, &ask, from, to, 0.6, |c| price[c]);
+            let line = line.expect("a way");
+            let before = line.leaps.len();
+            let line = past(g, &mut search, &mut ask, [from, to], line, &price);
+            (before, line.leaps.len(), ask.wide)
+        };
+        assert_eq!(way(&g), (0, 0, WIDE));
+        // Something stands in one of them, then in both.
+        g.free[8 * 24 + 12] = 0;
+        assert_eq!(way(&g), (2, 0, 1));
+        g.free[9 * 24 + 12] = 0;
+        assert_eq!(way(&g), (2, 2, WIDE), "two ledges");
     }
 
     #[test]

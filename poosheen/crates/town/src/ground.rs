@@ -161,7 +161,7 @@ struct Asked {
 
 /// Whether two crossings lead over the same thing side by side, so that one of them is enough. Those that follow
 /// each other on one way do not.
-fn side_by_side(a: &Leap, b: &Leap) -> bool {
+pub fn side_by_side(a: &Leap, b: &Leap) -> bool {
     const NEAR: i32 = 7;
     let near = |p: Point, q: Point| (p.x - q.x).abs().max((p.y - q.y).abs()) <= NEAR;
     let there = near(a.from, b.from) && near(a.to, b.to) && a.levels == b.levels;
