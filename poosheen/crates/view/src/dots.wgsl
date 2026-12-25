@@ -135,11 +135,11 @@ fn puff(q: vec2<i32>, side: i32, own: i32, much: f32) -> vec2<f32> {
 // Which pixel of a line this is, from its tail, or -1. There is one in each step along its longer side, so it has no
 // gaps however it lies. The same as `DotShape::line`.
 fn line(q: vec2<i32>, size: vec2<i32>, back: vec2<bool>) -> i32 {
-    let from = select(q, size - 1 - q, back);
+    let own = select(q, size - 1 - q, back);
     let long = max(size.x, size.y);
-    let i = select(from.y, from.x, size.x > size.y);
+    let i = select(own.y, own.x, size.x > size.y);
     let on = i * size / long;
-    return select(-1, i, from.x == on.x && from.y == on.y);
+    return select(-1, i, own.x == on.x && own.y == on.y);
 }
 
 @fragment
