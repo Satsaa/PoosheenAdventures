@@ -1,7 +1,7 @@
 //! The parts of a model gathered into solids: what flows together is one, and lines run between them.
 
 use crate::grain::{lift, stands_out};
-use crate::pose::{Camera, Joint, Names, bone, rest};
+use crate::pose::{Camera, Joint, Names, rest};
 use crate::shape::{Faces, around, distance, thinnest};
 use crate::vec::{Mat, add, dot, each, len, mul, sub};
 use content::Model;
@@ -18,6 +18,8 @@ pub struct Plan {
 pub struct Piece {
     pub part: usize,
     pub bone: usize,
+    /// The bones that say where it ends, for a web both of its corners.
+    pub ends: [Option<usize>; 2],
     pub mirrored: bool,
     /// None for what is taken out.
     pub solid: Option<usize>,
@@ -212,8 +214,8 @@ impl Plan {
                 ..joints[q.bone]
             };
             let placed = Placed::new(p.shape, p.at, p.turn, q.mirrored, &whole, camera)?;
-            let end = |b: &Option<String>| b.as_ref().map(|b| joints[names.of(b)].at);
-            Some(placed.toward(end(&p.toward), end(&p.and)))
+            let [end, and] = q.ends.map(|b| b.map(|b| joints[b].at));
+            Some(placed.toward(end, and))
         };
         let mut solids = 0;
         for (i, part) in model.parts.iter().enumerate() {
@@ -221,6 +223,7 @@ impl Plan {
                 continue;
             }
             let on = names.of(&part.bone);
+            let ends = [&part.toward, &part.and].map(|b| b.as_ref().map(|b| names.of(b)));
             let earlier = pieces.len();
             for mirrored in [false, true] {
                 if mirrored && !part.mirror {
@@ -229,6 +232,7 @@ impl Plan {
                 let mut piece = Piece {
                     part: i,
                     bone: on,
+                    ends,
                     mirrored,
                     solid: None,
                     soft: 0.0,
@@ -318,11 +322,6 @@ impl Solid {
 
     /// All solids of a drawing, by number. Hidden ones are empty.
     pub fn all(model: &Model, plan: &Plan, joints: &[Joint], camera: Camera) -> Vec<Self> {
-        let ends: Vec<[Option<usize>; 2]> = model
-            .parts
-            .iter()
-            .map(|p| [&p.toward, &p.and].map(|b| b.as_ref().map(|b| bone(model, b))))
-            .collect();
         let place = |p: &Piece| {
             let part = &model.parts[p.part];
             Placed::new(
@@ -334,7 +333,7 @@ impl Solid {
                 camera,
             )
             .map(|q| {
-                let [end, and] = ends[p.part].map(|b| b.map(|b| joints[b].at));
+                let [end, and] = p.ends.map(|b| b.map(|b| joints[b].at));
                 q.toward(end, and)
             })
         };
