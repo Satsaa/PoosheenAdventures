@@ -86,6 +86,17 @@ pub struct Mark {
 pub const MIDDLE: f32 = 3.0;
 
 pub fn look(look: &Look, material: &Material, spot: &Spot, seed: u32) -> Ink {
+    look_with(look, material, spot, seed, |_, _| None)
+}
+
+/// The same, where a layer may have a mark from elsewhere instead of its pattern's: from the layer and its seed.
+pub fn look_with(
+    look: &Look,
+    material: &Material,
+    spot: &Spot,
+    seed: u32,
+    own: impl Fn(&Layer, u32) -> Option<Mark>,
+) -> Ink {
     let mut ink = Ink {
         ramp: material.ramp.index,
         step: MIDDLE,
@@ -102,7 +113,8 @@ pub fn look(look: &Look, material: &Material, spot: &Spot, seed: u32) -> Ink {
             spot.patch = patch.take();
         }
         let spot = &spot;
-        let Some(m) = mark(layer, spot, hash(i as i32, 7, seed)) else {
+        let seed = hash(i as i32, 7, seed);
+        let Some(m) = own(layer, seed).or_else(|| mark(layer, spot, seed)) else {
             continue;
         };
         if m.solid || layer.ramp.is_some() || i == 0 {

@@ -165,6 +165,18 @@ impl Works {
     }
 }
 
+impl Drawn {
+    /// The pixel so many columns and rows from the spot it is laid at.
+    pub fn at(&self, x: i32, y: i32) -> Bit {
+        let (x, y) = (x - self.x0, y - self.y0);
+        if x < 0 || y < 0 || x >= self.w {
+            return Bit::None;
+        }
+        let at = (y * self.w + x) as usize;
+        self.bits.get(at).copied().unwrap_or(Bit::None)
+    }
+}
+
 /// Pixels of a wall to one of the picture.
 pub fn slant(side: usize) -> f32 {
     if side % 2 == 1 {
@@ -398,8 +410,8 @@ pub fn frame_beside(px: f32, side: usize) -> f32 {
     }
 }
 
-/// How far tufts reach aside, in columns, and up, and how many parts they have, for 32 pixels.
-pub const TUFTS: [([f32; 2], u8); 3] = [([1.6, 1.2], 2), ([2.8, 2.0], 5), ([4.0, 2.8], 9)];
+/// How many parts tufts have, for 32 pixels.
+pub const TUFTS: [u8; 3] = [2, 5, 9];
 
 /// Columns and rows that a crack may take.
 fn crack_size(px: f32, side: usize) -> [f32; 2] {
@@ -673,24 +685,27 @@ fn model(kit: &mut Kit, side: usize, what: What) -> Keep {
             Keep::Cell(size[0] * k, size[1])
         }
         What::Tuft { size, kind } => {
-            let q: f32 = if large { 1.0 } else { 0.6 };
-            let (half, n) = TUFTS[usize::from(size)];
+            let q: f32 = if large { 1.0 } else { 0.8 };
+            let n = TUFTS[usize::from(size)];
             let n = if large { n } else { n.div_ceil(2) };
+            // Each lies farther out than the one before it and in another direction, wherever the tuft ends, so a larger
+            // one is a smaller one with more around it.
+            let first = core::f32::consts::TAU * unit(hash(i32::from(kind), 0, 0x7f75), 0);
             for i in 0..n {
-                let id = hash(i32::from(i), i32::from(size) * 8 + i32::from(kind), 0x7f75);
-                let way = core::f32::consts::TAU * unit(id, 0);
-                let far = ((f32::from(i) + 0.5) / f32::from(n)).sqrt();
+                let id = hash(i32::from(i), i32::from(kind), 0x7f75);
+                let way = first + 2.4 * f32::from(i) + 0.5 * unit(id, 0);
+                let far = (f32::from(i) + 0.5).sqrt();
                 let up = far * libm::sinf(way);
-                let r = (1.0 + 0.7 * unit(id, 1)) * q.max(0.8);
+                let r = (1.0 + 0.7 * unit(id, 1)) * q;
                 let at = [
-                    half[0] * q * far * libm::cosf(way) * k,
+                    1.35 * q * far * libm::cosf(way) * k,
                     0.6 * r + 0.8,
-                    half[1] * q * up,
+                    0.95 * q * up,
                 ];
                 let egg = |more: f32| Shape::Egg([1.1 * r * k, 0.6 * r, 0.9 * r].map(|v| v + more));
                 kit.part((BODY, 3), egg(0.0), at, [0.0; 3], Join::Soft(0.0));
                 // Lighter above and darker below, but not by a line.
-                let step = match up + unit(id, 2) - 0.5 {
+                let step = match up / 3.0 + unit(id, 2) - 0.5 {
                     v if v < -0.2 => 2,
                     v if v > 0.25 => 4,
                     _ => continue,
@@ -1237,19 +1252,23 @@ mod tests {
         }
     }
 
-    /// Tufts on a wall are of more than one step, and larger ones cover more.
+    /// Tufts on a wall are of more than one step, and larger ones are smaller ones with more around them.
     #[test]
     fn tufts_on_walls_are_speckled() {
         for px in [16, 32] {
             for side in [SE, super::super::form::S, SW] {
                 for kind in 0..4 {
-                    let mut before = 0;
+                    let mut before = std::collections::BTreeSet::new();
                     for size in 0..TUFTS.len() as u8 {
                         let mut all = pixels(side, What::Tuft { size, kind }, px, false);
                         all.retain(|b| b.2 != Bit::Line);
                         let name = format!("side {side} at {px}, {size} {kind}");
-                        assert!(all.len() > before, "{name}: {} after {before}", all.len());
-                        before = all.len();
+                        let there: std::collections::BTreeSet<_> =
+                            all.iter().map(|b| (b.0, b.1)).collect();
+                        let (n, less) = (there.len(), before.len());
+                        assert!(n > less, "{name}: {n} after {less}");
+                        assert!(before.is_subset(&there), "{name}: {before:?} {there:?}");
+                        before = there;
                         let steps: std::collections::BTreeSet<_> = all
                             .iter()
                             .filter_map(|b| match b.2 {

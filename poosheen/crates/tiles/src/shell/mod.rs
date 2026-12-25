@@ -11,7 +11,7 @@
 mod cover;
 mod dormer;
 mod form;
-mod joinery;
+pub(crate) mod joinery;
 mod look;
 mod piece;
 mod ruin;

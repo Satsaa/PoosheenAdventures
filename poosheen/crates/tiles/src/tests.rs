@@ -306,7 +306,8 @@ fn slanted_walls_go_on() {
 }
 
 /// No picture of stone is sheared, stretched or pressed, whichever way a wall runs: a pixel to the east or south on
-/// the map is a pixel on the stones, and all walls of rock are cut out of one surface.
+/// the map is a pixel on the stones, and all walls of rock are cut out of one surface. Courses that run aslant are laid of
+/// stones of their own.
 #[test]
 fn stones_stand_upright() {
     let c = content();

@@ -109,7 +109,8 @@ fn turf_hangs_unevenly() {
 }
 
 /// No picture is made by shearing another. What water shows of a wall that looks at the viewer is its picture upside
-/// down; one that runs aslant is drawn anew, and its courses lie as level there as on the wall.
+/// down. Rock that runs aslant is drawn anew. Courses follow the foot of their wall, on it and in the water, and each stone
+/// of them is baked for either, so there one lies as deep as it is high.
 #[test]
 fn water_shows_no_wall_sheared() {
     let c = Content::embedded().unwrap();
@@ -125,9 +126,9 @@ fn water_shows_no_wall_sheared() {
         let walls = laid(&mut set, &a);
         for face in [Dir8::S, Dir8::SE, Dir8::SW] {
             // Pixels that stand out from the commonest tone on the wall, and those of them that are alike when each is
-            // only moved as far under the foot as it is above. Then pairs of neighbours that are alike in the water, in
-            // a row and along the foot.
-            let (mut n, mut moved, mut level, mut aslant) = (0, 0, 0, 0);
+            // only moved as far under the foot as it is above. Then pairs of neighbours that are alike on the wall and in
+            // the water, in a row and along the foot.
+            let (mut n, mut moved, mut level, mut aslant) = (0, 0, [0; 2], [0; 2]);
             for (k, b) in &walls {
                 let Key::Wall(w) = k else { continue };
                 if w.face != face {
@@ -160,11 +161,15 @@ fn water_shows_no_wall_sheared() {
                             n += 1;
                             moved += i32::from((from.tone, from.ramp) == (t.tone, t.ramp));
                         }
-                        let toward = y - face.delta().0;
-                        if let (Some(r), Some(s)) = (at(below, x + 1, y), at(below, x + 1, toward))
+                        let own = y + 1 - 2 * up;
+                        for (i, (b, y, t)) in
+                            [(b, own, from), (below, y, t)].into_iter().enumerate()
                         {
-                            level += i32::from(r.tone == t.tone);
-                            aslant += i32::from(s.tone == t.tone);
+                            let toward = y - face.delta().0;
+                            if let (Some(r), Some(s)) = (at(b, x + 1, y), at(b, x + 1, toward)) {
+                                level[i] += i32::from(r.tone == t.tone);
+                                aslant[i] += i32::from(s.tone == t.tone);
+                            }
                         }
                     }
                 }
@@ -174,9 +179,11 @@ fn water_shows_no_wall_sheared() {
                 assert_eq!(moved, n, "{wall} is not upside down");
                 continue;
             }
-            assert!(moved * 10 < n * 7, "{wall} {face:?}: {moved} of {n}");
             if coursed {
-                assert!(level > aslant, "{wall} {face:?}: {level} {aslant}");
+                let follow = level.iter().zip(&aslant).all(|(l, a)| a > l);
+                assert!(follow, "{wall} {face:?}: {level:?} {aslant:?}");
+            } else {
+                assert!(moved * 10 < n * 7, "{wall} {face:?}: {moved} of {n}");
             }
         }
     }

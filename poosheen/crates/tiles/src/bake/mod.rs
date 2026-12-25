@@ -1,6 +1,7 @@
 //! From a piece's name to its pixels.
 
 mod band;
+mod course;
 mod earth;
 mod eave;
 mod hang;
