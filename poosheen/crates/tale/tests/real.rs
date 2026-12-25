@@ -351,6 +351,24 @@ fn lives_well(
         let by = |n: i32| Point::new(p.x + n, p.y + n);
         look(0, (by(-20), by(20)), hour, 1000.0 * i as f64);
     }
+    // Whom one meets at a few spots is luck, so the look goes to where most are together too: a fight takes two.
+    let near = |p: &Point, far: i32| {
+        let close = |q: &&Point| (p.x - q.x).abs().max((p.y - q.y).abs()) <= far;
+        homes.iter().filter(close).count()
+    };
+    let mut crowds: Vec<Point> = Vec::new();
+    for i in 0..4 {
+        let free = homes.iter().filter(|p| {
+            let apart = |q: &Point| (p.x - q.x).abs().max((p.y - q.y).abs()) > 40;
+            crowds.iter().all(apart)
+        });
+        let Some(p) = free.max_by_key(|p| near(p, 6)).copied() else {
+            break;
+        };
+        crowds.push(p);
+        let by = |n: i32| Point::new(p.x + n, p.y + n);
+        look(0, (by(-10), by(10)), 11.0, 300.0 * f64::from(i));
+    }
     for area in (1..world.areas.len()).step_by(world.areas.len() / 3 + 1) {
         let a = &world.areas[area];
         let whole = (Point::new(0, 0), Point::new(a.w.min(60), a.h.min(60)));
