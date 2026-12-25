@@ -1,0 +1,62 @@
+// Stems that go up a wall from its foot, and leaves in clumps along them. Joint j of stem k: i = k * 6 + j + 1.
+(
+    name: "Climber",
+    about: "It has its foot in the ground and leans on whatever stands still long enough: cliffs, ruins, doors that nobody opens. How far up it has come says how long nobody has looked.",
+    sort: Plant,
+    many: 7,
+    dials: [("high", (0.8, 1.75)), ("stems", (2, 4.6)), ("thick", (0.35, 1)), ("bow", (0.03, 0.1))],
+    choices: [
+        [
+            {"how": "Green", "leaf": "leaf", "own": [1]},
+            {"how": "Dark", "leaf": "needle", "own": [1]},
+            {"how": "Scarlet", "leaf": "wilt-red", "own": []},
+            {"how": "Copper", "leaf": "ginger", "own": []},
+        ],
+        [
+            {"kind": "ivy", "bloom": "midnight", "hung": 5, "ball": 0.03},
+            {"kind": "wall-creeper", "bloom": "bone", "hung": 0, "ball": 0.03},
+            {"kind": "trumpet vine", "bloom": "petal-red", "hung": 8, "ball": 0.055},
+            {"kind": "bindweed", "bloom": "petal-white", "hung": 9, "ball": 0.055},
+            {"kind": "clematis", "bloom": "petal-violet", "hung": 9, "ball": 0.06},
+        ],
+    ],
+    called: "$how $kind",
+    thing: (
+        name: $called,
+        about: "It holds the wall up. Or it is waiting for the wall to be tired.",
+        tags: ["plant", "on-walls", "climbing", "leafy"],
+        models: [("~", 1)],
+        stands: Wall,
+        habitat: Some((never: ["cold", "sand", "dry", "aloft"])),
+    ),
+    model: (
+        front: 0.7,
+        kinds: 5,
+        flip: "who % 2",
+        dials: [("own", (0.6, 1.05))],
+        lets: [("s", "floor(stems)"), ("m", "s * 6"), ("h", "high * own / 5")],
+        skins: [
+            (ramp: "bark"),
+            (ramp: "$leaf", grain: Some(Leaves(0.12))),
+            (ramp: "$bloom"),
+        ],
+        local: $own,
+        bones: [
+            (name: "j{i}", times: "m", at: (
+                "0.34 * (2 * (floor((i - 1) / 6) + 0.5) / s - 1) + bow * sin(130 * i) + 0.06 * ((i - 1) % 6) * (lot(floor((i - 1) / 6), 1) - 0.5)",
+                0.05,
+                "0.03 + h * ((i - 1) % 6) * (0.62 + 0.38 * lot(floor((i - 1) / 6), 2))",
+            )),
+        ],
+        parts: [
+            (bone: "j{i}", times: "m", when: "(i - 1) % 6 < 5", skin: 0, shape: Limb(to: (0, 0, 0.1), from_r: "0.04 - 0.005 * ((i - 1) % 6)", to_r: "0.036 - 0.005 * ((i - 1) % 6)"), toward: Some("j{i+1}")),
+            // Leaves: thick in the middle, thin at the foot, and now and then none.
+            (bone: "j{i}", times: "m", when: "((i - 1) % 6 > 0) * (roll(0, 1, 1) < 0.35 + 0.65 * thick)", skin: 1, shape: Egg(("0.15 * roll(0.75, 1.2, 2) * (0.7 + 0.4 * thick)", 0.055, "0.12 * roll(0.75, 1.2, 3) * (0.7 + 0.4 * thick)")), at: ("roll(-0.07, 0.07, 4)", 0.04, "roll(-0.05, 0.05, 5)")),
+            (bone: "j{i}", times: "m", when: "((i - 1) % 6 > 0) * (roll(0, 1, 6) < 0.2 + 0.6 * thick)", skin: 1, shape: Egg((0.09, 0.045, 0.075)), at: ("(i % 2 * 2 - 1) * 0.13", 0.03, "roll(0.02, 0.1, 7)")),
+        ],
+        marks: [
+            (times: "$hung", skin: 2, shape: Egg(("$ball * roll(0.8, 1.1, 8)", 0.12, "$ball * roll(0.8, 1.1, 8)")), at: ("0.4 * (2 * (i - 0.5) / n - 1)", 0.12, "h * 5 * roll(0.25, 0.85, 9)")),
+        ],
+        views: 1,
+    ),
+)

@@ -1,0 +1,11 @@
+(
+    about: "What stood in the sun too long.",
+    at: [("dry", 2), ("wet", 0.2)],
+    only: ["dry", "open"],
+    never: ["cold", "path", "aloft"],
+    thick: 0.09,
+    stands: (0.2, 5),
+    near: [(Way, 0.4), (Home, 0)],
+    kin: [("withered", 2), ("withered", 2)],
+    among: "low",
+)

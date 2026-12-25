@@ -1,0 +1,10 @@
+(
+    name: "Great",
+    about: "One that was let alone for a very long time. It takes four times the ground, and gets it.",
+    way: Shape,
+    apart: true,
+    tags: ["great-one"],
+    called: "Great $it",
+    dials: [("great", (0.7, 1))],
+    thing: (size: (2, 2), solid: true, about: "Roads have been bent round it."),
+)

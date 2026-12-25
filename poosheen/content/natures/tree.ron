@@ -1,0 +1,158 @@
+// A trunk that is a chain of joints, boughs, and a heap of leafy balls round a middle one. Everything that is only another
+// shape of this is a dial from 0 to 1, which the guises turn: `bend` zigzags the joints, `split` parts two stems, `braid`
+// winds several round each other, `droop` hangs strands from the rim, `curl` gives fingers instead of boughs, `stilts`
+// lifts it all on roots, `bare` takes the leaves, `stout` and `great` thicken and enlarge it.
+(
+    name: "Crowned tree",
+    about: "A trunk, boughs that part, and a heap of leaves on top. Some stay low and wide, some shoot up and keep their crown together. Young ones, old ones and dead ones stand among each other, and hardly one of them has grown up without something happening to it.",
+    sort: Plant,
+    many: 10,
+    dials: [
+        ("tall", (0.75, 1.45)), ("flat", (0.55, 1.15)), ("wide", (0.8, 1.25)), ("loose", (0, 1)), ("turns", (0.55, 1.4)),
+        ("bend", (0, 0.3)), ("lean", (0, 0.18)), ("bare", (0, 0.12)), ("stout", (0, 0.2)), ("droop", (0, 0)),
+        ("split", (0, 0)), ("braid", (0, 0)), ("curl", (0, 0)), ("stilts", (0, 0)), ("great", (0, 0)),
+    ],
+    choices: [
+        [
+            {"hue": "Red", "leaf": "wilt-red", "own": []},
+            {"hue": "Green", "leaf": "leaf", "own": [1, 4]},
+            {"hue": "Amber", "leaf": "ginger", "own": []},
+            {"hue": "Dark", "leaf": "moss", "own": [1, 4]},
+            {"hue": "Plum", "leaf": "plum", "own": []},
+            {"hue": "Olive", "leaf": "olive", "own": []},
+            {"hue": "Yellow", "leaf": "wilt-yellow", "own": []},
+            {"hue": "Violet", "leaf": "wilt-violet", "own": []},
+        ],
+        [
+            {"kind": "oak", "bark": "bark", "other": "dry-bark", "fruit": "wood-dark", "hung": 0},
+            {"kind": "elm", "bark": "dry-bark", "other": "bark", "fruit": "wilt-yellow", "hung": 0},
+            {"kind": "apple", "bark": "bark", "other": "wood-dark", "fruit": "petal-red", "hung": 6},
+            {"kind": "linden", "bark": "wood-dark", "other": "bark", "fruit": "wilt-yellow", "hung": 7},
+            {"kind": "beech", "bark": "slate", "other": "ash-white", "fruit": "wood-dark", "hung": 0},
+            {"kind": "thorn", "bark": "ash-white", "other": "bark", "fruit": "wilt-red", "hung": 5},
+        ],
+    ],
+    called: "$hue $kind",
+    thing: (
+        name: $called,
+        about: "The leaves turn over before the wind gets there.",
+        tags: ["plant", "tree", "leafy", "broadleaf"],
+        models: [("~", 1)],
+        strays: 0.32,
+        litter: Some(("leaf_litter", 1.2)),
+        solid: true,
+        habitat: Some((never: ["cold", "sand", "dry", "aloft", "stony"])),
+        company: [(of: [("tussock", 1), ("twigs", 1.5), ("leaf-heap", 1.5), ("sapling", 0.6)], many: 0.7)],
+    ),
+    model: (
+        front: 0.5,
+        // The first is young and the last is dead.
+        kinds: 5,
+        flip: "who % 2",
+        dials: [("sway", (-1, 1)), ("own", (0.85, 1.15))],
+        lets: [
+            ("claws", "curl > 0.1"),
+            ("wound", "braid > 0.1"),
+            ("parted", "split > 0.1"),
+            ("veiled", "droop > 0.2"),
+            ("lifted", "stilts > 0.1"),
+            ("b", "if(who > 3, 1, bare)"),
+            ("leafy", "(b < 0.5) * (1 - claws)"),
+            ("size", "if(who < 1, 0.5, own) * (1 + 0.7 * great)"),
+            ("big", "0.44 * wide * size"),
+            ("top", "(0.4 + 0.72 * tall) * (0.45 + 0.55 * size)"),
+            ("lift", "0.55 * stilts * size"),
+            // The stems, and how many joints each has.
+            ("s", "if(wound, 2 + floor(2.9 * braid), 1 + parted)"),
+            ("q", "if(wound, 7, 5)"),
+            ("wind", "wound * 0.12 * size"),
+            ("thick", "(0.09 + 0.08 * wide) * size * (1 + 0.9 * stout) * if(wound, 0.62, if(parted, 0.78, 1))"),
+            ("side", "0.1 * sway + 0.5 * lean * size"),
+            ("apart", "0.42 * split * size"),
+            ("n", "if(who < 1, 3, 5 + round(2 * lot(0, 1) + 3 * great))"),
+            ("from", "lot(0, 2) * 360"),
+            ("reach", "0.72 + 0.4 * loose"),
+            ("rim", "big * 1.25"),
+            ("strands", "veiled * leafy * if(who < 1, 7, 9 + round(4 * loose + 3 * great))"),
+            ("hang", "(top + lift - 0.12) * droop"),
+            ("fingers", "claws * (3 + floor(3.9 * lot(4, 1)))"),
+            ("a", "0.34 * tall * size"),
+            ("hook", "14 + 34 * curl"),
+            ("legs", "lifted * (7 + floor(3.9 * lot(4, 2)))"),
+            ("stride", "0.26 + 0.18 * size"),
+        ],
+        skins: [
+            (ramp: "$bark", grain: Some(Wood(0.07))),
+            (ramp: "$leaf", grain: Some(Leaves(0.22))),
+            (ramp: "$fruit", shine: 0.4, polish: 0.4),
+            (ramp: "$other", grain: Some(Wood(0.06))),
+            (ramp: "$leaf", grain: Some(Leaves(0.13))),
+        ],
+        local: $own,
+        bones: [
+            // Joint j of stem k: i = k * q + j + 1. How high it is goes from 0 to 1 with j.
+            (name: "j{i}", times: "s * q", at: (
+                "side * ((i - 1) % q) / (q - 1) + (1 - wound) * bend * 0.2 * size * ((i - 1) % q % 2 * 2 - 1) * ((i - 1) % q > 0) * ((i - 1) % q < q - 1) * roll(0.7, 1.15, 31) + wind * cos(360 * floor((i - 1) / q) / s + 360 * turns * ((i - 1) % q) / (q - 1)) + parted * apart * (floor((i - 1) / q) * 2 - 1) * max(((i - 1) % q) / (q - 1) - 0.2, 0) / 0.8",
+                "wind * sin(360 * floor((i - 1) / q) / s + 360 * turns * ((i - 1) % q) / (q - 1))",
+                "0.07 + lift + top * ((i - 1) % q) / (q - 1) * (1 - 0.14 * parted * floor((i - 1) / q))",
+            )),
+            (name: "crown", at: ("side", 0, "top + lift")),
+            (name: "b{i}", parent: Some("crown"), times: "n", at: (
+                "big * reach * roll(0.8, 1.15, 1) * cos(from + 360 * i / n) + parted * apart * if(cos(from + 360 * i / n) > 0, 1, -1)",
+                "0.1 * sin(from + 200 * i)",
+                "big * flat * (0.4 + 0.85 * sin(from + 360 * i / n) * roll(0.75, 1, 2))",
+            )),
+            // Round the front of the rim, from left to right.
+            (name: "s{i}", parent: Some("crown"), times: "strands", at: ("-rim * cos(180 * (i - 0.5) / n)", "0.36 * rim * sin(180 * (i - 0.5) / n) + 0.05", "big * (0.25 + roll(-0.12, 0.2, 10))")),
+            (name: "f{i}", parent: Some("crown"), times: "fingers", at: ("0.055 * (i - (n + 1) / 2)", "0.02 * (i % 2)", -0.04), turn: (0, "(14 + 16 * loose) * (i - (n + 1) / 2) + roll(-7, 7, 11) - 0.4 * hook", 0)),
+            (name: "g{i}", parent: Some("f{i}"), times: "fingers", at: (0, 0, "a * roll(0.85, 1.15, 12)"), turn: (0, "hook * roll(0.7, 1.2, 13)", 0)),
+            (name: "h{i}", parent: Some("g{i}"), times: "fingers", at: (0, 0, "a * roll(0.65, 0.95, 14)"), turn: (0, "hook * roll(1.1, 1.8, 15)", 0)),
+            (name: "k{i}", times: "legs", at: ("stride * 0.72 * cos(360 * i / n + 12)", "stride * 0.5 * sin(360 * i / n + 12)", "lift * roll(0.7, 0.95, 16)")),
+        ],
+        places: [
+            (name: "front", bone: "j{floor((q + 1) / 2)}", at: (0, "wind + thick * 0.72", 0), size: "thick * 0.85"),
+            (name: "foot", at: (0, "wind + thick * 0.95", 0), size: "thick * 1.05", on: Some("j1")),
+            (name: "bough", bone: "b{i}", times: "n", when: "(1 - claws) * (i % 2) * (i < 6)", at: (0, "big * 0.3", "-big * 0.3 * leafy"), size: "0.1 * size"),
+        ],
+        parts: [
+            (bone: "j{i}", times: "s * q", when: "wound * ((i - 1) % q < q - 1)", skin: "floor((i - 1) / q) % 2 * 3", shape: Limb(to: (0, 0, 0.1), from_r: "thick * (1.1 - 0.4 * ((i - 1) % q) / (q - 1))", to_r: "thick * (1.04 - 0.4 * ((i - 1) % q) / (q - 1))"), toward: Some("j{i+1}")),
+            (bone: "j{i}", times: "s * q", when: "(1 - wound) * ((i - 1) % q < q - 1)", skin: 0, shape: Limb(to: (0, 0, 0.1), from_r: "thick * (1 - 0.13 * ((i - 1) % q))", to_r: "thick * (0.87 - 0.13 * ((i - 1) % q))"), toward: Some("j{i+1}"), join: Soft(0.03)),
+            // Roots that hold on to the ground.
+            (skin: 0, times: "(1 - lifted) * (4 + round(2 * stout + 2 * great))", shape: Limb(to: ("(thick * 1.9 + wind) * cos(i * 82 + roll(-22, 22, 21))", "(thick + wind * 0.6) * sin(i * 82 + roll(-22, 22, 21))", -0.12), from_r: "thick * if(wound, 0.8, 0.62 - 0.2 * stout)", to_r: 0.035), at: ("(thick * 0.5 + wind) * cos(i * 82)", "(thick * 0.3 + wind * 0.6) * sin(i * 82)", 0.17), join: Soft(0.06)),
+            // Roots that carry it, bent like the legs of a spider.
+            (skin: 0, times: "legs", shape: Limb(to: (0, 0, 0.1), from_r: 0.055, to_r: 0.042), at: (0, 0, "lift + 0.06 + 0.06 * (i % 3)"), toward: Some("k{i}"), join: Soft(0.03)),
+            (bone: "k{i}", skin: 0, times: "legs", shape: Limb(to: ("stride * 0.34 * cos(360 * i / n + 12)", "stride * 0.24 * sin(360 * i / n + 12)", "-lift - 0.05"), from_r: 0.042, to_r: 0.026), join: Soft(0.02)),
+            // Boughs.
+            (skin: 0, times: "n", when: "1 - claws", shape: Limb(to: (0, 0, 0.1), from_r: "thick * 0.42", to_r: 0.025), at: ("side * 0.85 + parted * apart * 0.8 * if(cos(from + 360 * i / n) > 0, 1, -1)", 0, "lift + top * roll(0.72, 0.9, 3)"), toward: Some("b{i}")),
+            // Twigs where there are no leaves.
+            (bone: "b{i}", times: "n", when: "(1 - claws) * (roll(0, 1, 30) < b)", skin: 0, shape: Limb(to: ("0.16 * size * cos(from + 360 * i / n)", 0, "roll(0.08, 0.24, 4) * size"), from_r: 0.03, to_r: 0.012)),
+            (bone: "b{i}", times: "n", when: "(1 - claws) * (roll(0, 1, 30) < b)", skin: 0, shape: Limb(to: ("roll(-0.14, 0.14, 5) * size", 0, "roll(0.1, 0.2, 6) * size"), from_r: 0.024, to_r: 0.012)),
+            // The strands behind the trunk, short and dark.
+            (bone: "crown", times: "veiled * leafy * 5", skin: 4, shape: Limb(to: (0, 0, "-hang * roll(0.5, 0.8, 17)"), from_r: "0.1 * size", to_r: 0.03), at: ("rim * (i - 3) * 0.36", "-0.3 * rim", "big * 0.3")),
+            // The crown.
+            (bone: "crown", times: "leafy * (1 + parted)", skin: 1, shape: Egg(("big * if(parted, 0.7, 0.86)", "big * 0.8", "big * 0.72 * flat")), at: ("parted * apart * (i * 2 - 3)", -0.05, "big * 0.4 * flat")),
+            (bone: "crown", when: "veiled * leafy", skin: 1, shape: Egg(("rim", "rim * 0.7", "big * 0.42")), at: (0, -0.06, "big * 0.38")),
+            (bone: "b{i}", times: "n", when: "(1 - claws) * (1 - (roll(0, 1, 30) < b))", skin: 1, shape: Egg(("big * roll(0.42, 0.68, 7)", "big * 0.55", "big * flat * roll(0.38, 0.58, 8)"))),
+            (bone: "b{i}", times: "n", when: "(1 - claws) * (1 - (roll(0, 1, 30) < b)) * (roll(0, 1, 9) > 0.4)", skin: 1, shape: Egg(("big * 0.32", "big * 0.32", "big * 0.24 * flat")), at: ("big * 0.42 * cos(from + 360 * i / n)", 0.04, "-big * 0.2"), join: Soft(0.02)),
+            // What hangs down from it.
+            (bone: "s{i}", times: "strands", when: "roll(0, 1, 18) > 0.24 * (1 - loose)", skin: 4, shape: Limb(to: ("-0.05 * cos(180 * (i - 0.5) / n)", 0.02, "-hang * roll(0.3, 0.5, 19)"), from_r: "0.1 * size + 0.01", to_r: "0.075 * size + 0.01"), join: Soft(0.03)),
+            (bone: "s{i}", times: "strands", when: "roll(0, 1, 18) > 0.24 * (1 - loose)", skin: 4, shape: Limb(to: ("-0.01 * cos(180 * (i - 0.5) / n)", 0, "-hang * roll(0.25, 0.5, 20)"), from_r: "0.075 * size + 0.01", to_r: 0.024), at: ("-0.05 * cos(180 * (i - 0.5) / n)", 0.02, "-hang * roll(0.3, 0.5, 19)"), join: Soft(0.03)),
+            // Fingers: three limbs each, every one turned further than the last, and a knuckle.
+            (bone: "f{i}", times: "fingers", skin: 0, shape: Limb(to: (0, 0, "a * roll(0.85, 1.15, 12)"), from_r: "thick * 0.5", to_r: "thick * 0.34"), join: Soft(0.05)),
+            (bone: "g{i}", times: "fingers", skin: 0, shape: Ball("thick * 0.4"), join: Soft(0.02)),
+            (bone: "g{i}", times: "fingers", skin: 0, shape: Limb(to: (0, 0, "a * roll(0.65, 0.95, 14)"), from_r: "thick * 0.33", to_r: "thick * 0.22"), join: Soft(0.02)),
+            (bone: "h{i}", times: "fingers", skin: 3, shape: Limb(to: (0.06, 0, "a * roll(0.4, 0.6, 22)"), from_r: "thick * 0.22", to_r: 0.01)),
+        ],
+        marks: [
+            (bone: "crown", times: "$hung * leafy * (who > 0) * (1 - veiled) * (1 - parted)", skin: 2, shape: Egg((0.05, "big", 0.05)), at: ("big * 1.1 * (2 * (i - 0.5) / n - 1)", "big * 0.9", "big * flat * roll(-0.1, 1, 23)")),
+        ],
+        clips: {
+            "idle": (seconds: 3.2, frames: 8, tracks: [
+                (bone: "crown", when: "leafy", of: Move, waves: [(amount: (0.03, 0, 0))]),
+                (bone: "b{i}", times: "n", when: "leafy", of: Move, waves: [(amount: (0.028, 0, "0.028 * cos(from + 360 * i / n)"), phase: "-0.07 * i")]),
+                (bone: "s{i}", times: "strands", of: Turn, waves: [(amount: (0, 4, 0), phase: "-0.06 * i")]),
+            ]),
+        },
+        views: 1,
+    ),
+)

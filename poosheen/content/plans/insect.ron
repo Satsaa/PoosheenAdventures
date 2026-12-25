@@ -1,5 +1,5 @@
-// Low, on many bent legs: beetles, spiders, ants, scorpions.
 (
+    about: "Low, on many bent legs: beetles, spiders, ants, scorpions.",
     nouns: ["Skitter", "Pincer", "Beetle", "Weaver", "Creeper"],
     fit: (weight: 1.4, suits: [("forest", 1.6), ("dry", 1.5), ("cave", 2.5), ("cold", 0.4), ("critter", 1.3)], never: ["water"]),
     words: ["armored-body", "legged", "coldhearted"],

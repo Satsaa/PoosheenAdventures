@@ -1,0 +1,51 @@
+// A round stone with its front broken off, and crystals that grow from its inner wall to the middle.
+(
+    name: "Geode",
+    about: "From behind it is a stone like others. It took one good knock to find out what it had been keeping to itself.",
+    sort: Rock,
+    many: 6,
+    dials: [("big", (0.26, 0.42)), ("points", (6, 9.9)), ("sharp", (0.42, 0.7)), ("sides", (4, 6.9))],
+    choices: [
+        [
+            {"how": "Violet", "gem": "petal-violet", "color": 0xb27aff},
+            {"how": "Blue", "gem": "petal-blue", "color": 0x6fb4ff},
+            {"how": "Rose", "gem": "rose", "color": 0xff8aa0},
+            {"how": "Smoky", "gem": "sunstone", "color": 0xe0c090},
+            {"how": "Green", "gem": "mint", "color": 0x70e8b0},
+        ],
+        [{"kind": "geode", "rind": "basalt"}, {"kind": "thunder egg", "rind": "rock"}, {"kind": "crystal purse", "rind": "slate"}],
+    ],
+    called: "$how $kind",
+    thing: (
+        name: $called,
+        about: "It hoped you would not turn it round.",
+        tags: ["stone", "gemmy", "geode-like"],
+        models: [("~", 1)],
+        strays: 0.3,
+        solid: true,
+        light: Some((color: $color, reach: 1.6, height: 0.3, power: 0.4)),
+        company: [(of: [("pebbles", 1)], many: 0.7)],
+    ),
+    model: (
+        front: 0.5,
+        kinds: 3,
+        flip: "who % 2",
+        dials: [("own", (0.8, 1.08)), ("lean", (-10, 10))],
+        lets: [("b", "big * own"), ("n", "floor(points)")],
+        skins: [
+            (ramp: "$rind", grain: Some(Rock(0.3))),
+            (ramp: "bone"),
+            (ramp: "$gem", glow: 0.35, shine: 0.9, polish: 0.8),
+        ],
+        bones: [(name: "it", at: (0, 0, "b * 0.86"), turn: (32, "lean", 0))],
+        parts: [
+            (bone: "it", skin: 0, shape: Egg(("b * 1.1", "b * 0.95", "b * 0.95"))),
+            (bone: "it", skin: 1, shape: Egg(("b * 1.02", "b * 0.3", "b * 0.88")), at: (0, "b * 0.42", 0)),
+            (bone: "it", skin: 1, shape: Egg(("b * 0.84", "b * 0.9", "b * 0.72")), at: (0, "b * 0.95", 0), join: Cut),
+            (bone: "it", times: "n", skin: 2, shape: Crystal(sides: "floor(sides)", foot: "b * 0.2", wide: "b * 0.25", at: 0.6, height: "b * sharp * roll(0.9, 1.5, 1)", uneven: 0.3), at: ("b * 0.72 * cos(360 * i / n)", "b * 0.38", "b * 0.6 * sin(360 * i / n)"), turn: ("-62 - 18 * sin(360 * i / n)", 0, "-24 * cos(360 * i / n)")),
+            (bone: "it", times: 3, skin: 2, shape: Crystal(sides: "floor(sides)", foot: "b * 0.22", wide: "b * 0.28", at: 0.6, height: "b * sharp * roll(1, 1.7, 2)", uneven: 0.3), at: ("b * 0.32 * cos(120 * i + 30)", "b * 0.16", "b * 0.26 * sin(120 * i + 30)"), turn: ("-78", 0, "roll(-14, 14, 3)")),
+            (times: 2, skin: 0, shape: Box(("roll(0.05, 0.1, 4)", 0.06, 0.05), 0.02), at: ("b * (roll(1.05, 1.35, 6) * (i % 2 * 2 - 1))", "b * roll(0.1, 0.8, 7)", 0.03), turn: (0, 0, "roll(0, 90, 5)")),
+        ],
+        views: 1,
+    ),
+)

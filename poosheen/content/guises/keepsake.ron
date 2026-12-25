@@ -1,0 +1,56 @@
+(
+    name: "With something in its roots",
+    about: "Something was lost here, and the roots found it first. They have it now. It can still be seen between them, which is the worst of it.",
+    way: Addition,
+    sort: Some(Plant),
+    never: ["palmy", "dryland"],
+    apart: true,
+    tags: ["roots", "lost"],
+    called: "$It with a lost $what",
+    dials: [("droop", (0, 0))],
+    choices: [[
+        {"what": "blade", "item": 0, "word": "It was pulled at until the roots pulled back."},
+        {"what": "crown", "item": 1, "word": "There is still a head's worth of room in it."},
+        {"what": "lantern", "item": 2, "word": "It is lit. It has no business being lit."},
+        {"what": "skull", "item": 3, "word": "He would not let go either."},
+        {"what": "cup", "item": 4, "word": "It fills when it rains, and the roots take turns."},
+    ]],
+    thing: (about: $word),
+    place: Some("foot"),
+    piece: Some((
+        // Bows of root come out of the trunk and down on both sides of it. None is in front of it.
+        lets: [("w", "0.2 + 0.45 * r"), ("h", "0.3 + 0.7 * r"), ("it", "$item"), ("y", "0.6 * w"), ("z", "h * 0.62")],
+        skins: [
+            (ramp: "iron", shine: 0.8, polish: 0.6),
+            (ramp: "gold", shine: 0.9, polish: 0.6),
+            (ramp: "bone"),
+            (ramp: "window-light", glow: 1),
+            (ramp: "soot"),
+        ],
+        parts: [
+            (times: 6, skin: "main", shape: Limb(to: ("w * (i % 2 * 2 - 1) * (0.92 - 0.2 * floor((i - 1) / 2))", "w * (0.75 - 0.5 * floor((i - 1) / 2))", "-h * 0.32"), from_r: 0.062, to_r: 0.052), at: (0, "-r * 0.3", "h"), join: Soft(0.04)),
+            (times: 6, skin: "main", shape: Limb(to: ("w * (i % 2 * 2 - 1) * roll(0.12, 0.35, 1)", "w * roll(0, 0.3, 2)", "-h * 0.7"), from_r: 0.052, to_r: 0.032), at: ("w * (i % 2 * 2 - 1) * (0.92 - 0.2 * floor((i - 1) / 2))", "w * (0.75 - 0.5 * floor((i - 1) / 2)) - r * 0.3", "h * 0.68"), join: Soft(0.03)),
+            // A blade with its point in the ground.
+            (when: "abs(it - 0) < 0.5", skin: 0, shape: Box((0.055, 0.02, 0.25), 0.01), at: (0, "y", "z - 0.12"), turn: (0, 8, 0)),
+            (when: "abs(it - 0) < 0.5", skin: 1, shape: Box((0.14, 0.035, 0.03), 0.015), at: (0.02, "y", "z + 0.1"), turn: (0, 8, 0)),
+            (when: "abs(it - 0) < 0.5", skin: "main", shape: Limb(to: (0.02, 0, 0.12), from_r: 0.034, to_r: 0.026), at: (0.02, "y", "z + 0.11")),
+            // A crown.
+            (when: "abs(it - 1) < 0.5", skin: 1, shape: Ring(r: 0.14, tube: 0.042), at: (0, "y", "z - 0.12"), turn: (14, 0, 0)),
+            (when: "abs(it - 1) < 0.5", times: 6, skin: 1, shape: Cone(base: 0.045, tip: 0.012, height: 0.14), at: ("0.14 * cos(60 * i)", "y + 0.14 * sin(60 * i)", "z - 0.11")),
+            // A lantern.
+            (when: "abs(it - 2) < 0.5", skin: 3, shape: Egg((0.105, 0.105, 0.125)), at: (0, "y", "z - 0.07")),
+            (when: "abs(it - 2) < 0.5", skin: 0, shape: Drum(r: 0.12, half: 0.03, round: 0.01), at: (0, "y", "z - 0.19")),
+            (when: "abs(it - 2) < 0.5", skin: 0, shape: Cone(base: 0.13, tip: 0.03, height: 0.09), at: (0, "y", "z + 0.02")),
+            // A skull.
+            (when: "abs(it - 3) < 0.5", skin: 2, shape: Egg((0.145, 0.13, 0.135)), at: (0, "y", "z - 0.04")),
+            (when: "abs(it - 3) < 0.5", skin: 2, shape: Box((0.08, 0.08, 0.065), 0.03), at: (0, "y + 0.04", "z - 0.17"), join: Soft(0.03)),
+            // A cup.
+            (when: "abs(it - 4) < 0.5", skin: 1, shape: Cone(base: 0.05, tip: 0.135, height: 0.16), at: (0, "y", "z - 0.06")),
+            (when: "abs(it - 4) < 0.5", skin: 1, shape: Limb(to: (0, 0, 0.14), from_r: 0.036, to_r: 0.036), at: (0, "y", "z - 0.18")),
+            (when: "abs(it - 4) < 0.5", skin: 1, shape: Drum(r: 0.1, half: 0.025, round: 0.01), at: (0, "y", "z - 0.19")),
+        ],
+        marks: [
+            (on: Some("own"), when: "abs(it - 3) < 0.5", skin: 4, shape: Egg((0.04, 0.1, 0.04)), at: (0.06, "y + 0.11", "z - 0.055"), mirror: true, keep: true),
+        ],
+    )),
+)

@@ -1,0 +1,53 @@
+// What hangs down a wall from its edge, in strands of two limbs each, long ones and short ones.
+(
+    name: "Hanging moss",
+    about: "It comes over the edge and goes on down. It has no hurry and no root, and in the evening one takes it for hair.",
+    sort: Plant,
+    many: 6,
+    dials: [("long", (0.55, 1.35)), ("strands", (6, 11.9)), ("fat", (0.03, 0.06)), ("ragged", (0.2, 0.75))],
+    choices: [
+        [
+            {"how": "Old man's", "leaf": "lichen", "end": "chalk"},
+            {"how": "Green", "leaf": "moss", "end": "frond"},
+            {"how": "Drowned girl's", "leaf": "mire", "end": "brick_green"},
+            {"how": "Rusty", "leaf": "lichen_rust", "end": "ginger"},
+        ],
+        [{"kind": "beard", "bead": 0}, {"kind": "hair", "bead": 0}, {"kind": "tassels", "bead": 1}],
+    ],
+    called: "$how $kind",
+    thing: (
+        name: $called,
+        about: "Do not comb it.",
+        tags: ["plant", "on-walls", "draping", "mossy"],
+        models: [("~", 1)],
+        stands: Wall,
+        habitat: Some((never: ["sand", "dry", "aloft"])),
+    ),
+    model: (
+        front: 0.7,
+        kinds: 4,
+        flip: "who % 2",
+        dials: [("own", (0.7, 1.1))],
+        lets: [("n", "floor(strands)"), ("top", 1.5)],
+        skins: [(ramp: "$leaf", grain: Some(Fur(0.05))), (ramp: "$end")],
+        bones: [
+            (name: "s{i}", times: "n", at: ("0.42 * (2 * (i - 0.5) / n - 1)", "0.04 + 0.03 * (i % 2)", "top + roll(-0.09, 0.05, 4)")),
+            (name: "e{i}", parent: Some("s{i}"), times: "n", at: ("roll(-0.03, 0.03, 2)", 0.02, "-long * own * (1 - ragged * roll(0, 1, 1)) * 0.55")),
+        ],
+        parts: [
+            (times: 7, skin: 0, shape: Egg(("roll(0.08, 0.13, 5)", 0.05, "roll(0.04, 0.09, 6)")), at: ("0.13 * (i - 4)", 0.02, "top + roll(-0.05, 0.05, 7)")),
+            (bone: "s{i}", times: "n", skin: 0, shape: Limb(to: (0, 0, 0.1), from_r: "fat * 1.1", to_r: "fat"), toward: Some("e{i}"), join: Soft(0.02)),
+            (bone: "e{i}", times: "n", skin: 0, shape: Limb(to: ("roll(-0.03, 0.03, 3)", 0, "-long * own * (1 - ragged * roll(0, 1, 1)) * 0.45"), from_r: "fat", to_r: 0.01), join: Soft(0.02)),
+            (bone: "e{i}", times: "n", when: "$bead", skin: 1, shape: Egg(("fat * 0.8", "fat * 0.8", "fat * 1.3")), at: (0, 0.01, "-long * own * (1 - ragged * roll(0, 1, 1)) * 0.45")),
+        ],
+        marks: [
+            (bone: "e{i}", times: "n", when: "i % 2", skin: 1, shape: Limb(to: (0, 0, "-long * own * 0.15"), from_r: 0.012, to_r: 0.012), at: (0, "fat", 0)),
+        ],
+        clips: {
+            "idle": (seconds: 4, frames: 8, tracks: [
+                (bone: "s{i}", times: "n", of: Turn, waves: [(amount: (0, 3, 0), phase: "-0.07 * i")]),
+            ]),
+        },
+        views: 1,
+    ),
+)

@@ -1,4 +1,5 @@
 (
+    about: "A ring for the head, with points to make a point.",
     fit: (only: ["crown", "tiara", "circlet", "diadem"]),
     front: 0.45,
     hold: (at: (0, 0, 0), turn: (0, 0, 0)),

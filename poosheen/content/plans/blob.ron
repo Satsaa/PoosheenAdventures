@@ -1,5 +1,5 @@
-// A drop that got up. What it swallowed is still in there.
 (
+    about: "A drop that got up. What it swallowed is still in there.",
     nouns: ["Blob", "Glob", "Pudding", "Ooze", "Wobble"],
     fit: (weight: 0.9, suits: [("wet", 1.8), ("bog", 2), ("cave", 2), ("dungeon", 1.6), ("dry", 0.4), ("critter", 0.8), ("boss", 1.3)]),
     words: ["jelly", "soft"],

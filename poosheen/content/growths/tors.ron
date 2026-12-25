@@ -6,4 +6,5 @@
     stands: (0.15, 8),
     near: [(Way, 0.3), (Edge, 1.8)],
     of: [("crag", 5), ("rock", 3), ("pebbles", 1.5)],
+    kin: [("shelved", 2), ("balanced", 1), ("pointed", 0.6), ("arched", 0.3)],
 )

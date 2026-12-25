@@ -1,0 +1,19 @@
+(
+    name: "With shelves",
+    about: "A fungus has moved in and put up shelves, one over the other, round one side of the trunk.",
+    way: Addition,
+    sort: Some(Plant),
+    never: ["dryland"],
+    tags: ["shelf-grown"],
+    called: "Shelved $it",
+    dials: [("droop", (0, 0))],
+    choices: [[{"shelf": "ginger", "under": "bone"}, {"shelf": "wilt-red", "under": "bone"}, {"shelf": "straw", "under": "clay"}]],
+    place: Some("front"),
+    piece: Some((
+        skins: [(ramp: "$shelf"), (ramp: "$under")],
+        parts: [
+            (times: 5, skin: 1, shape: Drum(r: "r * roll(0.5, 0.72, 1)", half: 0.018, round: 0.01), at: ("r * 0.75 * if(i % 3 < 1, -1, 1) * roll(0.7, 1, 2)", "-r * 0.35", "r * (0.62 * i - 2.1) - 0.02")),
+            (times: 5, skin: 0, shape: Egg(("r * roll(0.55, 0.78, 1)", "r * roll(0.55, 0.78, 1)", 0.036)), at: ("r * 0.75 * if(i % 3 < 1, -1, 1) * roll(0.7, 1, 2)", "-r * 0.35", "r * (0.62 * i - 2.1) + 0.012")),
+        ],
+    )),
+)

@@ -1,0 +1,21 @@
+(
+    name: "Grasping",
+    about: "Nobody has seen one with leaves. The boughs are bare and all of them curl the same way, as if something under the ground had just missed what it reached for.",
+    way: Shape,
+    apart: true,
+    tags: ["clawed", "eerie-tree"],
+    called: "Grasping $kind",
+    dials: [("curl", (0.05, 1)), ("bare", (1, 1)), ("lean", (0, 0.5)), ("stout", (0.1, 0.6))],
+    choices: [[
+        {"bark": "soot", "other": "bone"},
+        {"bark": "ash-white", "other": "soot"},
+        {"bark": "crow", "other": "ember"},
+        {"bark": "slate", "other": "dry-bark"},
+    ]],
+    thing: (
+        about: "It was one bough further to the left yesterday.",
+        litter: None,
+        habitat: Some((never: ["aloft"])),
+        company: [(of: [("twigs", 2), ("pebbles", 1)], many: 0.5)],
+    ),
+)

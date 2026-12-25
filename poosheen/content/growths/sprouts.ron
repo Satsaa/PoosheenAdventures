@@ -1,0 +1,10 @@
+(
+    about: "What came up this year.",
+    at: [("trees", 1.5), ("wet", 1.2)],
+    only: ["grass", "wooded"],
+    never: ["path", "aloft", "sand"],
+    thick: 0.1,
+    stands: (0.12, 5),
+    near: [(Way, 0.4), (Home, 0)],
+    kin: [("sprout", 2), ("sprout", 1)],
+)

@@ -1,0 +1,62 @@
+// Blocks set along a bow, each turned with it. The bow is as wide as two tiles, and what is under it is only shade.
+(
+    name: "Stone arch",
+    about: "The wind took the soft part and left the rest standing. Some are bows and some are gates, and one in every family has lost its middle.",
+    sort: Rock,
+    many: 5,
+    dials: [("high", (0.75, 1.25)), ("thick", (0.13, 0.2)), ("square", (0.6, 1)), ("rough", (0.02, 0.07)), ("lean", (0, 0.12))],
+    choices: [
+        [
+            {"how": "Leaning", "slant": 0.16},
+            {"how": "Broad", "slant": 0},
+            {"how": "Thin", "slant": -0.1},
+        ],
+        [{"kind": "needle's eye"}, {"kind": "gate"}, {"kind": "bow"}],
+    ],
+    called: "$how $kind",
+    thing: (
+        name: $called,
+        about: "Walk round. It is a while since anybody dared go through.",
+        tags: ["stone", "landform", "arched"],
+        models: [("~", 1)],
+        size: (2, 1),
+        strays: 0.1,
+        solid: true,
+        habitat: Some((never: ["aloft", "bog"])),
+        company: [(of: [("pebbles", 3), ("rock", 1)], many: 1.5)],
+    ),
+    model: (
+        front: 0.5,
+        kinds: 3,
+        flip: "who % 2",
+        dials: [("own", (0.85, 1.1))],
+        turn: (0, "14 * lean", 0),
+        lets: [("h", "high * own"), ("t", "thick * own"), ("broken", "who > 1")],
+        skins: [
+            (ramp: "stone", grain: Some(Rock(0.3))),
+            (ramp: "moss"),
+        ],
+        local: [0, 1],
+        bones: [
+            // From the left foot over the top to the right one: ten stones.
+            (name: "b{i}", times: 10, at: (
+                "-0.68 * (abs(cos(180 * (i - 1) / 9)) + square * 0.12 * sin(180 * (i - 1) / 9)) * if(i < 6, 1, -1) + $slant * sin(180 * (i - 1) / 9)",
+                "roll(-0.03, 0.03, 1)",
+                "0.1 + h * (mix(sin(180 * (i - 1) / 9), sqrt(sin(180 * (i - 1) / 9) + 0.0001), 0.5))",
+            ), turn: (0, "(i - 5.5) * 17 + roll(-8, 8, 2)", 0)),
+        ],
+        parts: [
+            (bone: "b{i}", times: 10, when: "1 - broken * (abs(i - 6) < 1.5)", skin: 0, shape: Box(("t * roll(1.05, 1.35, 3) + 0.13 * sin(180 * (i - 1) / 9)", "t * roll(1, 1.25, 4)", "t * roll(0.95, 1.15, 5) + 0.12 * (1 - sin(180 * (i - 1) / 9))"), 0.07), join: Soft(0.05)),
+            // Feet, wider than what they carry.
+            (skin: 0, shape: Box(("t * 1.7", "t * 1.7", 0.13), 0.06), at: (-0.7, 0.02, 0.07)),
+            (skin: 0, shape: Box(("t * 1.6", "t * 1.6", 0.16), 0.06), at: (0.7, 0.02, 0.09)),
+            // What fell out of the broken one.
+            (when: "broken", skin: 0, shape: Box((0.15, 0.13, 0.1), 0.05), at: (0.12, 0.2, 0.07), turn: (0, 14, 30)),
+            (when: "broken", skin: 0, shape: Box((0.09, 0.08, 0.07), 0.04), at: (-0.16, 0.3, 0.05), turn: (0, -10, 60)),
+        ],
+        marks: [
+            (bone: "b{i}", times: 10, when: "(i > 3) * (i < 8) * (1 - broken * (abs(i - 6) < 1.5))", skin: 1, shape: Egg(("t * 1.2", "t * 1.2", "0.05 + 0.03 * roll(0, 1, 6)")), at: (0, -0.03, "t * 1.05")),
+        ],
+        views: 1,
+    ),
+)

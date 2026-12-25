@@ -1,5 +1,5 @@
-// Armor that goes on without anybody in it. The pieces do not touch.
 (
+    about: "Armor that goes on without anybody in it. The pieces do not touch.",
     nouns: ["Revenant", "Empty Mail", "Husk-knight", "Vacant"],
     fit: (weight: 1, only: ["foe"], suits: [("ruin", 5), ("dungeon", 5), ("night", 2), ("open", 0.4), ("forest", 0.4)], never: ["water", "beach"]),
     words: ["handed", "mineral", "legged", "upright", "hollow", "small-mouth"],

@@ -1,0 +1,11 @@
+(
+    about: "A wood the fire went through, a stand of it here and there.",
+    at: [("hot", 1.6), ("wet", 0.3)],
+    only: ["trees", "dry", "open"],
+    never: ["cold", "path", "bog", "aloft"],
+    thick: 0.16,
+    stands: (0.035, 9),
+    near: [(Way, 0.4), (Home, 0)],
+    kin: [("burnt", 3), ("burnt", 2)],
+    among: "tree",
+)

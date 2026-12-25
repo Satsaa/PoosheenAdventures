@@ -1,5 +1,5 @@
-// Somebody piled it up and told it to stay. It is mostly shoulders.
 (
+    about: "Somebody piled it up and told it to stay. It is mostly shoulders.",
     nouns: ["Golem", "Cairn", "Boulder", "Warden", "Hulk"],
     fit: (weight: 0.8, suits: [("open", 0.4), ("rocky", 3), ("ruin", 4), ("dungeon", 3), ("cave", 2.5), ("cold", 1.3), ("critter", 0.1), ("boss", 1.6), ("miniboss", 1.6)]),
     words: ["mineral", "heavy", "legged", "upright"],

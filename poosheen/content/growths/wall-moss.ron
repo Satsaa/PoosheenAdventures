@@ -1,0 +1,8 @@
+(
+    about: "Moss that hangs from a wall where it drips.",
+    at: [("bog", 1.6), ("trees", 1.5), ("cold", 0.5)],
+    never: ["dry", "aloft"],
+    thick: 0.4,
+    stands: (0.2, 5),
+    kin: [("draping", 1)],
+)

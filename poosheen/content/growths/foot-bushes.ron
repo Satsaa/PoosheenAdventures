@@ -7,4 +7,5 @@
     stands: (0.5, 5),
     near: [(Foot, 2.2), (Edge, 1)],
     of: [("thorn-bush", 1.6), ("bush", 1), ("fern", 1.4), ("wilted-flowers", 0.8), ("eyed-bush", 0.1), ("rock", 0.7), ("sapling", 0.6)],
+    kin: [("shrub", 1.5), ("ferny", 0.8), ("leaning", 0.4)],
 )

@@ -1,0 +1,11 @@
+(
+    about: "Trees with a night of snow on them.",
+    at: [],
+    only: ["cold"],
+    never: ["path", "aloft"],
+    thick: 0.1,
+    stands: (0.4, 9),
+    near: [(Way, 0.4), (Home, 0)],
+    kin: [("snowed", 4), ("snowed", 2)],
+    among: "tree",
+)

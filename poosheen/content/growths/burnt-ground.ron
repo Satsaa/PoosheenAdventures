@@ -1,0 +1,11 @@
+(
+    about: "What the fire left low down.",
+    at: [("hot", 1.8), ("wet", 0.3)],
+    only: ["dry", "open", "trees"],
+    never: ["cold", "path", "bog", "aloft"],
+    thick: 0.12,
+    stands: (0.035, 6),
+    near: [(Way, 0.4), (Home, 0)],
+    kin: [("burnt", 2), ("burnt", 1)],
+    among: "low",
+)

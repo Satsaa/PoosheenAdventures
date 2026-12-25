@@ -17,6 +17,8 @@ const ICONS = {
   barrier: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
   "way-across": "M3 9c6 5 12 5 18 0M3 9v8M21 9v8M8 12v5M12 13v4M16 12v5M3 17h18",
   mark: "M12 21c-4-5-6-8-6-11a6 6 0 0 1 12 0c0 3-2 6-6 11zM12 10h.01",
+  rock: "M3 19l3-9 6-5 6 4 3 10zM6 10l6 3 6-4M12 13l-1 6",
+  plan: "M4 4h16v16H4zM4 9h16M9 9v11M13 13h4M13 16h4",
   region: "M9 4L3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20",
   biomes: "M3 19l6-10 4 6 2-3 6 7zM17 7h.01",
   materials: "M4 6h16v12H4zM4 12h16M10 6v6M15 12v6",
@@ -145,7 +147,8 @@ export async function make(page) {
 
   const take = (more) => {
     for (const e of more) {
-      e.find = `${e.name} ${titles.get(e.kind) ?? ""} ${e.tags}`.toLowerCase();
+      e.sort ??= titles.get(e.kind) ?? "";
+      e.find = `${e.name} ${titles.get(e.kind) ?? ""} ${e.sort} ${e.tags}`.toLowerCase();
       e.low = e.name.toLowerCase();
     }
     entries = entries.concat(more.filter((e) => e.name));
@@ -238,7 +241,7 @@ export async function make(page) {
       if (!row) {
         row = make_("div", { id: `b-${e.id}`, onclick: () => open(e.id) },
           make_("i", {}, make_("canvas")),
-          make_("span", {}, make_("b", { textContent: e.name }), make_("small", { textContent: titles.get(e.kind) })),
+          make_("span", {}, make_("b", { textContent: e.name }), make_("small", { textContent: e.sort })),
           make_("small", { textContent: e.count ?? "" }));
         row.setAttribute("role", "option");
         pool.set(e.id, row);
@@ -381,10 +384,28 @@ export async function make(page) {
     }
     const said = t.says.map((s) => make_("li", { textContent: `“${s}”` }));
     article.replaceChildren(
-      make_("div", { className: "stage" }, stage), looks,
+      make_("div", { className: "stage" }, stage), looks, row(t),
       make_("h2", {}, t.name, make_("small", { textContent: t.title })),
       make_("p", { textContent: t.about }), places, facts, make_("ul", {}, ...said), ...groups);
     article.scrollTop = 0;
+  }
+  // Several of its looks side by side. One of them chosen is on the stage.
+  function row(t) {
+    const all = Array.from({ length: t.row }, (_, i) =>
+      make_("button", { title: `${i + 1}`, onclick: () => look({ variant: i, clip: "", view: 4 }) }, make_("canvas")));
+    const mine = run;
+    (async () => {
+      const pictures = [];
+      for (const i of all.keys()) {
+        pictures.push(picture(await ask("thumb", `${t.id}:${i}`).catch(() => null)));
+        if (mine !== run) return;
+      }
+      // All of them as many times as the largest has room for, so that one can tell big from small.
+      const size = Math.max(...pictures.map((p) => (p ? Math.max(p.w, p.h) : 1)));
+      const times = Math.max(1, Math.floor(64 * (devicePixelRatio || 1) / size));
+      pictures.forEach((p, i) => p && paint(all[i].firstChild, p, 999, 999, times));
+    })();
+    return make_("div", { className: "row" }, ...all);
   }
   // How often one went to each, so that the next time leads to another.
   const goes = new Map();
@@ -412,6 +433,7 @@ export async function make(page) {
     && look({ ...show, variant: (show.variant + by + show.variants.length) % show.variants.length });
   function drawLooks() {
     const s = show;
+    article.querySelectorAll(".row button").forEach((b, i) => b.setAttribute("aria-pressed", i === s.variant));
     const parts = [];
     if (s.views > 1) {
       parts.push(make_("div", {}, button("left", "Turn left", () => turn(1)), button("right", "Turn right", () => turn(-1))));

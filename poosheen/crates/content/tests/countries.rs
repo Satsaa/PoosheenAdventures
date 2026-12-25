@@ -1,9 +1,23 @@
 //! Each country is to be known by what grows and lies there.
-use pa_content::{Biome, Content, Near, Thing, weigh};
-use std::collections::BTreeMap;
+use core_::Rng;
+use pa_content::{Biome, Content, Growth, Near, Ref, Stands, Tag, Thing, weigh};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// What a growth is made up of in a country of a world.
+fn sorts(
+    content: &Content,
+    name: &str,
+    biome: &Biome,
+    g: &Growth,
+    seed: u64,
+) -> Vec<(Ref<Thing>, f32)> {
+    let ground = &content.materials[biome.ground[0].0].tags;
+    let words: Vec<Tag> = biome.tags.iter().chain(ground).cloned().collect();
+    g.sorts(content, &words, &Rng::new(seed).fork(name))
+}
 
 /// How much of each thing is to be expected on the open ground of a country, away from water and walls.
-fn mix(content: &Content, biome: &Biome) -> BTreeMap<u16, f64> {
+fn mix(content: &Content, name: &str, biome: &Biome) -> BTreeMap<u16, f64> {
     let all: f32 = biome.ground.iter().map(|g| g.1).sum();
     let mut out = BTreeMap::new();
     for (material, share) in &biome.ground {
@@ -22,8 +36,10 @@ fn mix(content: &Content, biome: &Biome) -> BTreeMap<u16, f64> {
                 .iter()
                 .any(|(n, _)| matches!(n, Near::Home | Near::Magic(_)));
             let much = f64::from(g.thick * stands * share / all) * weigh(&g.at, has);
-            let parts: f32 = g.of.iter().map(|o| o.1).sum();
-            for (t, w) in g.of.iter().filter(|_| !homely) {
+            let mut of = sorts(content, name, biome, g, 1);
+            of.retain(|o| content.things[o.0].stands == Stands::Floor);
+            let parts: f32 = of.iter().map(|o| o.1).sum();
+            for (t, w) in of.iter().filter(|_| !homely) {
                 let thing: &Thing = &content.things[*t];
                 let lives = thing
                     .habitat
@@ -45,7 +61,7 @@ fn no_two_countries_grow_the_same() {
         .biomes
         .iter()
         .map(|(_, name, b)| {
-            let mix = mix(&content, b);
+            let mix = mix(&content, name, b);
             let all: f64 = mix.values().sum();
             assert!(all > 0.0, "nothing grows in {name}");
             assert!(mix.len() >= 5, "{name} has only {} sorts", mix.len());
@@ -72,12 +88,17 @@ fn what_grows_or_lies_by_itself_keeps_to_no_grid() {
     let content = Content::embedded().unwrap();
     let mut stiff = Vec::new();
     for (_, _, g) in content.growths.iter() {
-        for (t, _) in &g.of {
-            let thing = &content.things[*t];
+        let kin = g.kin.iter().flat_map(|k| content.species(&k.0.0));
+        for t in g.of.iter().map(|o| o.0).chain(kin) {
+            let thing = &content.things[t];
+            if thing.stands != Stands::Floor {
+                continue;
+            }
             let wild = thing
                 .tags
                 .iter()
-                .any(|t| ["plant", "rock"].contains(&t.0.as_str()));
+                .any(|t| ["plant", "rock"].contains(&t.0.as_str()))
+                || thing.nature.is_some();
             if wild && thing.strays <= 0.0 {
                 stiff.push(thing.name.clone());
             }
@@ -125,4 +146,50 @@ fn each_country_is_known_at_a_glance() {
         (n, n, n),
         "ground, light and air"
     );
+}
+
+#[test]
+fn a_country_has_species_of_its_own_and_other_worlds_have_others() {
+    let content = Content::embedded().unwrap();
+    let all = |seed: u64| -> Vec<BTreeSet<&str>> {
+        let country = |(_, name, b): (_, &str, &Biome)| {
+            let growths = content.growths.iter();
+            let of = growths.flat_map(|g| sorts(&content, name, b, g.2, seed));
+            let own = of.filter(|t| content.things[t.0].nature.is_some());
+            own.map(|t| content.things.name(t.0)).collect()
+        };
+        content.biomes.iter().map(country).collect()
+    };
+    let (one, other) = (all(1), all(2));
+    assert_eq!(one, all(1));
+    let alike = |a: &BTreeSet<&str>, b: &BTreeSet<&str>| {
+        a.intersection(b).count() as f32 / a.len().max(b.len()).max(1) as f32
+    };
+    for (a, b) in one.iter().zip(&other) {
+        assert!(a.is_empty() || alike(a, b) < 0.6, "{a:?} and {b:?}");
+    }
+    let mut pairs = one
+        .iter()
+        .enumerate()
+        .flat_map(|(i, a)| one[i + 1..].iter().map(move |b| (a, b)));
+    let twins = pairs.find(|(a, b)| a.len() > 4 && alike(a, b) > 0.6);
+    assert!(twins.is_none(), "{twins:?}");
+}
+
+#[test]
+fn every_plan_grows_somewhere() {
+    let content = Content::embedded().unwrap();
+    let mut asked = BTreeSet::new();
+    for (_, name, g) in content.growths.iter() {
+        assert!(!(g.of.is_empty() && g.kin.is_empty()), "{name} is nothing");
+        for (tag, _) in &g.kin {
+            let mut own = content.species(&tag.0).peekable();
+            assert!(own.peek().is_some(), "{name}: no plan gives {}", tag.0);
+            asked.extend(own.map(|t| t.index));
+        }
+    }
+    let idle = content.things.iter();
+    let idle = idle.filter(|t| t.2.nature.is_some() && !asked.contains(&t.0.index));
+    let idle: Vec<_> = idle.map(|t| t.1).collect();
+    assert!(idle.is_empty(), "nothing asks for {idle:?}");
 }

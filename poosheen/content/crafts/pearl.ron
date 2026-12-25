@@ -1,5 +1,5 @@
-// A pearl in half of the shell it came in, because a pearl alone is a ball.
 (
+    about: "A pearl in half of the shell it came in.",
     fit: (only: ["pearl"]),
     front: 0.6,
     hold: (at: (0, 0, 0.12), size: 0.75),

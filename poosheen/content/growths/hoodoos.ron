@@ -7,4 +7,5 @@
     stands: (0.26, 7),
     near: [(Way, 0.4)],
     of: [("hoodoo", 6), ("rock", 1.5), ("pebbles", 1)],
+    kin: [("shelved", 2), ("balanced", 1), ("arched", 0.5)],
 )

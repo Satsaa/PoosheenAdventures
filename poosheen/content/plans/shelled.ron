@@ -1,5 +1,5 @@
-// A house on its back and little to be seen of who lives in it.
 (
+    about: "A house on its back, and little to be seen of who lives in it.",
     nouns: ["Shellback", "Dome", "Hermit", "Plod"],
     fit: (weight: 1.1, suits: [("shore", 3), ("wet", 1.8), ("beach", 1.6), ("rocky", 1.5), ("forest", 0.8), ("cold", 0.6), ("critter", 1.3)]),
     words: ["shelled", "coldblood", "legged"],

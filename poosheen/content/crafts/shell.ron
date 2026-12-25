@@ -1,4 +1,5 @@
 (
+    about: "Somebody used to live in it. The sea still does, if one listens.",
     fit: (only: ["shell", "conch", "scallop", "cockle"]),
     front: 0.5,
     hold: (at: (0, 0, 0.14), size: 0.7),

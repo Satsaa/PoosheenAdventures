@@ -1,0 +1,9 @@
+(
+    about: "Pads on quiet water, near its bank.",
+    at: [("bog", 1.4)],
+    only: ["water", "wet"],
+    never: ["cold", "hot", "shore", "open-sea"],
+    thick: 0.34,
+    stands: (0.3, 4),
+    kin: [("floating", 1)],
+)

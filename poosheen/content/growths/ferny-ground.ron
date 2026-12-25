@@ -7,4 +7,5 @@
     stands: (0.3, 5),
     near: [(Way, 0.3)],
     of: [("fern", 8), ("mushroom", 0.6), ("sapling", 0.5)],
+    kin: [("ferny", 5)],
 )

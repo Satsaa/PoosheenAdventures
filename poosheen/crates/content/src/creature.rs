@@ -203,6 +203,9 @@ pub struct SkinSketch {
 #[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Plan {
+    /// What it is, in a line or two, for the encyclopedia.
+    #[serde(default)]
+    pub about: String,
     /// What such a creature is called: "Skitter", "Lurker".
     pub nouns: Vec<String>,
     #[serde(default)]

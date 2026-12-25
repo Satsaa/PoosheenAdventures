@@ -1,0 +1,87 @@
+// What lies and stands half in the water: cut off level with it, for the rest is under it. A trunk goes from its low end
+// under the water up to its broken one, lying at `rise` degrees; roots come up out of the water in bows and go down
+// into it again, by themselves or round the foot of a trunk. Piece k of bow b: i = b * 4 + k + 1.
+(
+    name: "Sunken wood",
+    about: "The swamp took it a long time ago and has not finished with it. One end is down in the dark, and the other is dry enough to sit on.",
+    sort: Plant,
+    many: 10,
+    dials: [("long", (0.8, 1.15)), ("thick", (0.1, 0.17)), ("steep", (0, 1)), ("bows", (3, 6.9)), ("high", (0.2, 0.5)), ("fat", (0.038, 0.06)), ("old", (0.2, 1))],
+    choices: [
+        [
+            {"kind": "log", "trunk": 1, "long": 1, "low": 4, "more": 9, "under": 0.4, "roots": 0, "hub": 0},
+            {"kind": "root", "trunk": 0, "long": 1, "low": 0, "more": 0, "under": 0, "roots": 1, "hub": 0},
+            {"kind": "stump", "trunk": 1, "long": 0.55, "low": 78, "more": 20, "under": 0.15, "roots": 1, "hub": 1},
+            {"kind": "snag", "trunk": 1, "long": 1.15, "low": 26, "more": 28, "under": 0.3, "roots": 0, "hub": 0},
+        ],
+        [
+            {"how": "Drowned", "bark": "dry-bark", "moss": "moss", "cap": "fur-pale"},
+            {"how": "Black", "bark": "wood-dark", "moss": "mire", "cap": "wilt-red"},
+            {"how": "Slimy", "bark": "bark", "moss": "mire", "cap": "ginger"},
+            {"how": "Pale", "bark": "ash-white", "moss": "lichen", "cap": "wilt-violet"},
+        ],
+    ],
+    called: "$how $kind",
+    thing: (
+        name: $called,
+        about: "Now and then it lets go of a bubble.",
+        tags: ["plant", "wood", "rotting", "sunken", "in-water"],
+        models: [("~", 1)],
+        strays: 0.15,
+        stands: Liquid,
+        habitat: Some((never: ["cold", "hot"])),
+    ),
+    model: (
+        front: 0.4,
+        kinds: 5,
+        flip: "who % 2",
+        dials: [("own", (0.85, 1.1)), ("lie", (-16, 16))],
+        turn: (0, 0, "lie"),
+        lets: [
+            ("hub", "$hub"),
+            ("rise", "$low + $more * steep"),
+            ("l", "long * $long * own"),
+            ("dx", "l * cos(rise)"),
+            ("dz", "l * sin(rise)"),
+            ("t", "thick * own"),
+            ("deep", "$under * dz + 0.35 * t * (1 - hub)"),
+            // Boughs that broke off, and the wheel of roots it was torn out with.
+            ("n", "$trunk * (2 + floor(2.9 * lot(0, 5)))"),
+            ("wheel", "$trunk * (rise < 20) * (lot(0, 6) < 0.6)"),
+            // A bow round a foot has only its outer side.
+            ("m", "$roots * floor(bows)"),
+            ("top", "if(hub, 62, 0)"),
+        ],
+        skins: [
+            (ramp: "$bark", grain: Some(Wood(0.06))),
+            (ramp: "$moss"),
+            (ramp: "$cap"),
+            (ramp: "mire"),
+        ],
+        local: [1],
+        places: [
+            (name: "bough", times: "n", when: "1 - hub", at: ("dx * (0.7 * i / (n + 1) - 0.25)", "t * 0.7", "dz * (0.25 + 0.7 * i / (n + 1)) - deep + t + 0.08"), size: 0.035),
+            (name: "bough", times: "min(m, 3)", at: ("if(hub, (0.15 + 0.17 * lot((i - 1), 1)) * own * cos(top) * cos(if(hub, 360 * (i - 1) / m + 40 * lot((i - 1), 3), 80 * lot((i - 1), 3) - 40)), 0.42 * (2 * ((i - 1) + 0.5) / m - 1)) - (0.15 + 0.17 * lot((i - 1), 1)) * own * cos(max(top, 90)) * cos(if(hub, 360 * (i - 1) / m + 40 * lot((i - 1), 3), 80 * lot((i - 1), 3) - 40))", "if(hub, (0.15 + 0.17 * lot((i - 1), 1)) * own * cos(top) * sin(if(hub, 360 * (i - 1) / m + 40 * lot((i - 1), 3), 80 * lot((i - 1), 3) - 40)) * 0.7, 0.4 * (lot((i - 1), 4) - 0.5)) - (0.15 + 0.17 * lot((i - 1), 1)) * own * cos(max(top, 90)) * sin(if(hub, 360 * (i - 1) / m + 40 * lot((i - 1), 3), 80 * lot((i - 1), 3) - 40)) * 0.7 + 0.03", "high * own * if(hub, 0.6, 1) * (0.55 + 0.6 * lot((i - 1), 2)) - 0.03"), size: "high * own * if(hub, 0.6, 1) * (0.55 + 0.6 * lot((i - 1), 2)) * 0.18"),
+        ],
+        parts: [
+            (when: "$trunk", skin: 0, shape: Limb(to: ("dx", 0, "dz"), from_r: "t", to_r: "t * 0.8"), at: ("-dx * 0.5", 0, "-deep")),
+            // It broke, and was not sawn.
+            (when: "$trunk", times: 5, skin: 0, shape: Cone(base: "t * 0.42", tip: 0.01, height: "t * 0.7 + roll(0.03, 0.2, 7)"), at: ("dx * 0.5 - sin(rise) * t * 0.42 * cos(72 * i)", "t * 0.42 * sin(72 * i)", "dz - deep + cos(rise) * t * 0.42 * cos(72 * i)"), turn: (0, "90 - rise", 0), join: Soft(0.03)),
+            (times: "n", skin: 0, shape: Limb(to: ("roll(-0.12, 0.12, 8)", "roll(-0.04, 0.1, 9)", "t + roll(0.08, 0.22, 10)"), from_r: "t * 0.36", to_r: 0.02), at: ("dx * (0.7 * i / (n + 1) - 0.25)", 0, "dz * (0.25 + 0.7 * i / (n + 1)) - deep"), join: Soft(0.03)),
+            (times: "7 * wheel", skin: 0, shape: Limb(to: ("roll(-0.12, 0.04, 11)", "(t + roll(0.08, 0.18, 12)) * cos(360 * i / 7)", "(t + roll(0.08, 0.2, 12)) * sin(360 * i / 7)"), from_r: "t * 0.36", to_r: 0.018), at: ("-dx * 0.5", 0, "-deep"), join: Soft(0.03)),
+            // The bows.
+            (times: "m * 4", skin: 0, shape: Limb(to: ("(0.15 + 0.17 * lot(floor((i - 1) / 4), 1)) * own * cos(if(hub, 360 * floor((i - 1) / 4) / m + 40 * lot(floor((i - 1) / 4), 3), 80 * lot(floor((i - 1) / 4), 3) - 40)) * (cos((top + (180 - top) * ((i - 1) % 4) / 4)) - cos((top + (180 - top) * (((i - 1) % 4) + 1) / 4)))", "(0.15 + 0.17 * lot(floor((i - 1) / 4), 1)) * own * sin(if(hub, 360 * floor((i - 1) / 4) / m + 40 * lot(floor((i - 1) / 4), 3), 80 * lot(floor((i - 1) / 4), 3) - 40)) * 0.7 * (cos((top + (180 - top) * ((i - 1) % 4) / 4)) - cos((top + (180 - top) * (((i - 1) % 4) + 1) / 4)))", "high * own * if(hub, 0.6, 1) * (0.55 + 0.6 * lot(floor((i - 1) / 4), 2)) * (sin((top + (180 - top) * (((i - 1) % 4) + 1) / 4)) - sin((top + (180 - top) * ((i - 1) % 4) / 4)))"), from_r: "fat * (1.15 - 0.12 * ((i - 1) % 4))", to_r: "fat * (1.03 - 0.12 * ((i - 1) % 4))"), at: ("if(hub, (0.15 + 0.17 * lot(floor((i - 1) / 4), 1)) * own * cos(top) * cos(if(hub, 360 * floor((i - 1) / 4) / m + 40 * lot(floor((i - 1) / 4), 3), 80 * lot(floor((i - 1) / 4), 3) - 40)), 0.42 * (2 * (floor((i - 1) / 4) + 0.5) / m - 1)) - (0.15 + 0.17 * lot(floor((i - 1) / 4), 1)) * own * cos((top + (180 - top) * ((i - 1) % 4) / 4)) * cos(if(hub, 360 * floor((i - 1) / 4) / m + 40 * lot(floor((i - 1) / 4), 3), 80 * lot(floor((i - 1) / 4), 3) - 40))", "if(hub, (0.15 + 0.17 * lot(floor((i - 1) / 4), 1)) * own * cos(top) * sin(if(hub, 360 * floor((i - 1) / 4) / m + 40 * lot(floor((i - 1) / 4), 3), 80 * lot(floor((i - 1) / 4), 3) - 40)) * 0.7, 0.4 * (lot(floor((i - 1) / 4), 4) - 0.5)) - (0.15 + 0.17 * lot(floor((i - 1) / 4), 1)) * own * cos((top + (180 - top) * ((i - 1) % 4) / 4)) * sin(if(hub, 360 * floor((i - 1) / 4) / m + 40 * lot(floor((i - 1) / 4), 3), 80 * lot(floor((i - 1) / 4), 3) - 40)) * 0.7", "high * own * if(hub, 0.6, 1) * (0.55 + 0.6 * lot(floor((i - 1) / 4), 2)) * sin((top + (180 - top) * ((i - 1) % 4) / 4)) - 0.03"), join: Soft(0.02)),
+            // Shelves of fungus, on what stays dry.
+            (when: "$trunk", times: "floor(old * 4.9)", skin: 2, shape: Egg((0.06, 0.055, 0.03)), at: ("dx * (0.42 - 0.13 * i)", "t * 0.85", "dz * (0.92 - 0.13 * i) - deep + 0.05")),
+            // The water.
+            (skin: 3, shape: Box((3, 3, 1), 0), at: (0, 0, -1), join: Cut),
+        ],
+        marks: [
+            (when: "$trunk", times: "2 + floor(old * 5)", skin: 1, shape: Egg(("roll(0.07, 0.17, 13)", "t * 0.95", "t * 0.5")), at: ("dx * (0.9 * (i - 0.5) / n - 0.45)", "roll(-0.05, 0.03, 14)", "dz * (0.05 + 0.9 * (i - 0.5) / n) - deep + t")),
+            (times: "m * 4", when: "roll(0, 1, 15) < old * 0.7", skin: 1, shape: Egg((0.09, 0.09, 0.04)), at: ("if(hub, (0.15 + 0.17 * lot(floor((i - 1) / 4), 1)) * own * cos(top) * cos(if(hub, 360 * floor((i - 1) / 4) / m + 40 * lot(floor((i - 1) / 4), 3), 80 * lot(floor((i - 1) / 4), 3) - 40)), 0.42 * (2 * (floor((i - 1) / 4) + 0.5) / m - 1)) - (0.15 + 0.17 * lot(floor((i - 1) / 4), 1)) * own * cos((top + (180 - top) * ((i - 1) % 4) / 4)) * cos(if(hub, 360 * floor((i - 1) / 4) / m + 40 * lot(floor((i - 1) / 4), 3), 80 * lot(floor((i - 1) / 4), 3) - 40))", "if(hub, (0.15 + 0.17 * lot(floor((i - 1) / 4), 1)) * own * cos(top) * sin(if(hub, 360 * floor((i - 1) / 4) / m + 40 * lot(floor((i - 1) / 4), 3), 80 * lot(floor((i - 1) / 4), 3) - 40)) * 0.7, 0.4 * (lot(floor((i - 1) / 4), 4) - 0.5)) - (0.15 + 0.17 * lot(floor((i - 1) / 4), 1)) * own * cos((top + (180 - top) * ((i - 1) % 4) / 4)) * sin(if(hub, 360 * floor((i - 1) / 4) / m + 40 * lot(floor((i - 1) / 4), 3), 80 * lot(floor((i - 1) / 4), 3) - 40)) * 0.7", "high * own * if(hub, 0.6, 1) * (0.55 + 0.6 * lot(floor((i - 1) / 4), 2)) * sin((top + (180 - top) * ((i - 1) % 4) / 4)) + fat - 0.03")),
+            // How far it is wet.
+            (skin: 3, shape: Box((3, 3, 0.03), 0), at: (0, 0, 0.01)),
+        ],
+        views: 1,
+    ),
+)

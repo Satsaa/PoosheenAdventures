@@ -1,0 +1,10 @@
+(
+    about: "Mushrooms as tall as people, where it is damp and dark.",
+    at: [("bog", 1.4)],
+    only: ["trees", "bog"],
+    never: ["cold", "path"],
+    thick: 0.26,
+    stands: (0.05, 4),
+    near: [(Foot, 2), (Way, 0.4)],
+    kin: [("capped", 3), ("capped", 1.5), ("threads", 1)],
+)

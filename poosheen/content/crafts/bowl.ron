@@ -1,4 +1,5 @@
 (
+    about: "Something hot in something round.",
     fit: (only: ["soup", "stew", "porridge", "bowl", "broth", "chowder"]),
     words: ["food"],
     front: 0.35,

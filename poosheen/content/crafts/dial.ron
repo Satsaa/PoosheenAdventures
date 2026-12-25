@@ -1,5 +1,5 @@
-// A small round thing with a face and a hand on it, which has a reason to move.
 (
+    about: "A small round thing with a face, and a hand that goes around on it.",
     fit: (only: ["watch", "compass", "clock"]),
     front: 0.65,
     lies: (-18, 0, 0),

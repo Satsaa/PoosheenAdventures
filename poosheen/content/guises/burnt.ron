@@ -1,0 +1,13 @@
+(
+    name: "Burnt",
+    about: "The fire has been here and has gone on. What it could not carry off is still standing.",
+    way: State,
+    sort: Some(Plant),
+    never: ["on-walls", "in-water"],
+    apart: true,
+    tags: ["burnt"],
+    called: "Burnt $it",
+    dials: [("bare", (0.55, 0.95))],
+    thing: (about: "It still smells of it when it rains.", litter: None, habitat: None, company: []),
+    wear: Some((leaves: ["ash-white", "soot"], wood: ["soot"], rest: ["soot", "slate"], dark: true)),
+)

@@ -1,0 +1,17 @@
+(
+    name: "Bearded",
+    about: "Moss that hangs from the boughs in beards. The older the tree, the longer, and it is combed by nobody but the wind.",
+    way: Addition,
+    sort: Some(Plant),
+    tags: ["mossy"],
+    called: "Bearded $it",
+    dials: [("droop", (0, 0))],
+    choices: [[{"beard": "moss"}, {"beard": "lichen"}, {"beard": "mire"}]],
+    place: Some("bough"),
+    piece: Some((
+        skins: [(ramp: "$beard")],
+        parts: [
+            (times: 3, skin: 0, shape: Limb(to: ("roll(-0.03, 0.03, 1)", 0.02, "-roll(1.6, 4.2, 2) * r"), from_r: 0.036, to_r: 0.014), at: ("r * 0.9 * (i - 2)", 0, "r * roll(0, 0.6, 3)")),
+        ],
+    )),
+)

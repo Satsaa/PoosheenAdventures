@@ -1,0 +1,76 @@
+// Stems with a head each. The head is one of five: a star, a bell that hangs, a flat umbrella of small ones, a spike, a ball.
+(
+    name: "Wild flower",
+    about: "A handful of stems with something on top: a star, a bell, a ball, a spike or an umbrella of small ones. They belong to whoever kneels down.",
+    sort: Plant,
+    many: 12,
+    dials: [("tall", (0.18, 0.5)), ("stems", (3, 7.9)), ("big", (0.75, 1.2))],
+    choices: [
+        [
+            {"kind": "starwort", "head": 0},
+            {"kind": "bellflower", "head": 1},
+            {"kind": "umbel", "head": 2},
+            {"kind": "candle-weed", "head": 3},
+            {"kind": "ball thistle", "head": 4},
+        ],
+        [
+            {"how": "Blue", "petal": "petal-blue", "eye": "petal-white"},
+            {"how": "White", "petal": "petal-white", "eye": "petal-yellow"},
+            {"how": "Yellow", "petal": "petal-yellow", "eye": "ginger"},
+            {"how": "Violet", "petal": "petal-violet", "eye": "petal-yellow"},
+            {"how": "Red", "petal": "petal-red", "eye": "soot"},
+            {"how": "Dusty", "petal": "wilt-violet", "eye": "bone"},
+        ],
+        [{"stalk": "leaf"}, {"stalk": "moss"}, {"stalk": "frond"}],
+    ],
+    called: "$how $kind",
+    thing: (
+        name: $called,
+        about: "It turned up on its own and asked for nothing.",
+        tags: ["plant", "low", "flower", "wild-bloom"],
+        models: [("~", 1)],
+        strays: 0.5,
+        habitat: Some((never: ["sand", "aloft"])),
+    ),
+    model: (
+        front: 0.4,
+        kinds: 5,
+        dials: [("own", (0.75, 1.15))],
+        lets: [("n", "floor(stems)"), ("b", "big * 0.085"), ("k", "$head"), ("star", "abs(k) < 0.5"), ("bell", "abs(k - 1) < 0.5"), ("flat", "abs(k - 2) < 0.5"), ("spike", "abs(k - 3) < 0.5"), ("ball", "abs(k - 4) < 0.5")],
+        skins: [(ramp: "$stalk"), (ramp: "$petal"), (ramp: "$eye")],
+        local: [0],
+        bones: [
+            (name: "h{i}", times: "n", at: ("0.36 * (2 * (i - 0.5) / n - 1) + roll(-0.04, 0.04, 1)", "roll(-0.18, 0.22, 2)", "tall * own * roll(0.7, 1.15, 3)")),
+        ],
+        places: [
+            (name: "heart", bone: "h{i}", times: "n", when: "1 - bell", at: (0, "0.02 + b * 0.35", 0), size: "b * 0.62"),
+        ],
+        parts: [
+            (times: "n", skin: 0, shape: Limb(to: (0, 0, 0.1), from_r: "0.018 + 0.012 * (big > 1.5)", to_r: "0.013 + 0.012 * (big > 1.5)"), at: ("0.22 * (2 * (i - 0.5) / n - 1)", "roll(-0.1, 0.14, 2)", 0), toward: Some("h{i}")),
+            (times: "n + 2", skin: 0, shape: Blade(half: 0.035, length: "tall * roll(0.35, 0.6, 4) + 0.04", thick: 0.018, bend: 0.12), at: ("0.24 * (2 * (i - 0.5) / n - 1)", "roll(-0.05, 0.12, 5)", 0), turn: (-12, "roll(-50, 50, 6)", 0)),
+            // A star: five petals that look up at whoever looks down, and a middle.
+            (bone: "h{i}", times: "n", when: "star", skin: 1, shape: Egg(("b * 1.35", "b * 0.5", "b * 0.42")), at: (0, 0.02, 0)),
+            (bone: "h{i}", times: "n", when: "star", skin: 1, shape: Egg(("b * 0.42", "b * 0.5", "b * 1.3")), at: (0, 0.02, 0)),
+            // Between those of a large one there is room for four more.
+            (bone: "h{i}", times: "n", when: "star * (big > 1.5)", skin: 1, shape: Egg(("b * 1.3", "b * 0.45", "b * 0.36")), at: (0, 0, 0), turn: (0, 45, 0)),
+            (bone: "h{i}", times: "n", when: "star * (big > 1.5)", skin: 1, shape: Egg(("b * 1.3", "b * 0.45", "b * 0.36")), at: (0, 0, 0), turn: (0, -45, 0)),
+            (bone: "h{i}", times: "n", when: "star", skin: 2, shape: Ball("b * 0.5"), at: (0, "0.02 + b * 0.5", 0)),
+            // A bell.
+            (bone: "h{i}", times: "n", when: "bell", skin: 0, shape: Limb(to: (0.06, 0.02, -0.02), from_r: 0.014, to_r: 0.014)),
+            (bone: "h{i}", times: "n", when: "bell", skin: 1, shape: Cone(base: "b * 1.05", tip: "b * 0.4", height: "b * 1.6"), at: (0.07, 0.02, "-0.02 - b * 1.6")),
+            (bone: "h{i}", times: "n", when: "bell", skin: 2, shape: Ball("b * 0.35"), at: (0.07, 0.04, "-0.03 - b * 1.6")),
+            // An umbrella.
+            (bone: "h{i}", times: "n", when: "flat", skin: 1, shape: Egg(("b * 1.6", "b * 1.2", "b * 0.45"))),
+            // A spike.
+            (bone: "h{i}", times: "n", when: "spike", skin: 1, shape: Limb(to: (0, 0, "-tall * 0.4 * own"), from_r: "b * 0.35", to_r: "b * 0.7"), at: (0, 0.01, 0.04)),
+            // A ball.
+            (bone: "h{i}", times: "n", when: "ball", skin: 1, shape: Ball("b * 0.95")),
+        ],
+        marks: [
+            (bone: "h{i}", times: "n", when: "flat", skin: 2, shape: Ball("b * 0.32"), at: ("-b * 0.6", "b * 0.4", "b * 0.5")),
+            (bone: "h{i}", times: "n", when: "flat", skin: 2, shape: Ball("b * 0.32"), at: ("b * 0.5", "b * 0.8", "b * 0.4")),
+            (bone: "h{i}", times: "n", when: "ball + spike", skin: 2, shape: Ball("b * 0.3"), at: (0, "b", "b * 0.3 - tall * 0.2 * spike")),
+        ],
+        views: 1,
+    ),
+)

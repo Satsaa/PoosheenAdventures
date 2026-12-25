@@ -1,0 +1,53 @@
+// A knot, and threads that run out from it over the ground and part. What shines is at the ends of them.
+(
+    name: "Thread fungus",
+    about: "Most of it is under the ground. What one sees are threads that look for something, and a small light at the end of each that has not found it.",
+    sort: Plant,
+    many: 5,
+    dials: [("arms", (5, 8.9)), ("far", (0.32, 0.5)), ("bulb", (0.02, 0.075)), ("rise", (0, 0.16))],
+    choices: [
+        [
+            {"how": "Seeking", "thread": "mushroom"},
+            {"how": "Wandering", "thread": "bone"},
+            {"how": "Patient", "thread": "wilt-violet"},
+        ],
+        [
+            {"kind": "threads", "glow": "mint", "color": 0x6fe0b8},
+            {"kind": "net", "glow": "indigo-glow", "color": 0x8a90ff},
+            {"kind": "fuse", "glow": "ember", "color": 0xff9a50},
+        ],
+    ],
+    called: "$how $kind",
+    thing: (
+        name: $called,
+        about: "Step over it. It is only being polite if you do the same.",
+        tags: ["plant", "low", "fungus", "threads", "glow"],
+        models: [("~", 1)],
+        strays: 0.5,
+        light: Some((color: $color, reach: 1.8, height: 0.15, power: 0.5)),
+        habitat: Some((never: ["cold", "sand", "dry", "aloft"])),
+    ),
+    model: (
+        kinds: 4,
+        dials: [("own", (0.75, 1.15))],
+        lets: [("n", "floor(arms)"), ("l", "far * own"), ("from", "lot(1, 1) * 360")],
+        skins: [
+            (ramp: "$thread"),
+            (ramp: "$glow", glow: 0.95),
+        ],
+        bones: [
+            (name: "a{i}", times: "n", at: ("l * 0.5 * cos(from + 360 * i / n)", "l * 0.42 * sin(from + 360 * i / n)", "0.02 + rise * 0.5")),
+            (name: "b{i}", times: "n", at: ("l * roll(0.85, 1.15, 1) * cos(from + 360 * i / n + roll(-24, 24, 2))", "l * 0.85 * roll(0.85, 1.15, 1) * sin(from + 360 * i / n + roll(-24, 24, 2))", "0.03 + rise * roll(0, 1.4, 3)")),
+            (name: "c{i}", times: "n", at: ("l * 1.05 * cos(from + 360 * i / n + 38)", "l * 0.9 * sin(from + 360 * i / n + 38)", 0.02)),
+        ],
+        parts: [
+            (skin: 0, shape: Egg((0.1, 0.09, "0.05 + rise * 0.4")), at: (0, 0, 0.02)),
+            (skin: 0, times: "n", shape: Limb(to: (0, 0, 0.1), from_r: 0.03, to_r: 0.02), at: (0, 0, 0.03), toward: Some("a{i}"), join: Soft(0.02)),
+            (bone: "a{i}", skin: 0, times: "n", shape: Limb(to: (0, 0, 0.1), from_r: 0.02, to_r: 0.012), toward: Some("b{i}"), join: Soft(0.01)),
+            (bone: "a{i}", skin: 0, times: "n", when: "i % 2", shape: Limb(to: (0, 0, 0.1), from_r: 0.016, to_r: 0.01), toward: Some("c{i}"), join: Soft(0.01)),
+            (bone: "b{i}", skin: 1, times: "n", shape: Egg(("bulb * 0.62 * roll(0.7, 1.1, 4) + 0.012", "bulb * 0.6 + 0.012", "bulb * 0.7 * roll(0.7, 1.1, 4) + 0.012"))),
+            (bone: "c{i}", skin: 1, times: "n", when: "i % 2", shape: Ball(0.028)),
+        ],
+        views: 1,
+    ),
+)

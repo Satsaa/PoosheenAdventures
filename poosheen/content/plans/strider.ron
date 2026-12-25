@@ -1,5 +1,5 @@
-// Two long legs, a long neck and a tail to balance it.
 (
+    about: "Two long legs, a long neck and a tail to balance it.",
     nouns: ["Strider", "Pecker", "Runner", "Raptor"],
     fit: (weight: 1, suits: [("open", 2), ("dry", 1.8), ("shore", 1.3), ("critter", 1.3), ("dungeon", 0.3)], never: ["water"]),
     words: ["coldblood", "legged", "jawed", "beaked", "quadruped"],

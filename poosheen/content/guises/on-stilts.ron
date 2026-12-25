@@ -1,0 +1,16 @@
+(
+    name: "On stilts",
+    about: "It stands in the water on its roots, holding up its skirts. The roots start high on the trunk and come down in bows, and there is always room for a boat's nose between them.",
+    way: Shape,
+    apart: true,
+    tags: ["wading"],
+    called: "Wading $it",
+    dials: [("stilts", (0.55, 1)), ("tall", (0.1, 0.6))],
+    thing: (
+        about: "At low water it looks as if it had just stopped walking.",
+        stands: Liquid,
+        litter: None,
+        habitat: Some((never: ["cold"])),
+        company: [],
+    ),
+)

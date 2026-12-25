@@ -1,0 +1,10 @@
+(
+    about: "Flowers that look back, a few together and seldom.",
+    at: [("bog", 1.6), ("trees", 1.4), ("settled", 0.3)],
+    only: ["grass", "wooded", "bog"],
+    never: ["cold", "path"],
+    thick: 0.16,
+    stands: (0.03, 3),
+    near: [(Way, 0.4), (Home, 0)],
+    kin: [("twisted-bloom", 2), ("twisted-bloom", 1)],
+)

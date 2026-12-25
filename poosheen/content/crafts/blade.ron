@@ -1,5 +1,6 @@
-// Whatever is held at one end and cuts with the other. `long` and `wide` are the measures of its blade.
+// `long` and `wide` are the measures of its blade.
 (
+    about: "Whatever is held at one end and cuts with the other.",
     fit: (only: ["sword", "blade", "saber", "dagger", "knife", "dirk", "cutlass", "rapier"]),
     words: ["arms"],
     front: 0.7,

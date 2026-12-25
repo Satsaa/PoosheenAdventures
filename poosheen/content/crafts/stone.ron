@@ -1,5 +1,5 @@
-// A cut stone, or one as it grew.
 (
+    about: "A cut stone, or one as it grew.",
     fit: (only: ["gem", "jewel", "crystal", "shard", "ruby", "sapphire", "emerald", "amethyst", "topaz", "onyx", "prism"]),
     hold: (at: (0, 0, 0.15), size: 0.8),
     size: (0.95, 1.1),

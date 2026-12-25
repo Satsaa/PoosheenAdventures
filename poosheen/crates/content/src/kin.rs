@@ -13,8 +13,8 @@
 use crate::creature::N3;
 use crate::formula::{Name, Num, Scope, Word};
 use crate::model::{
-    Bone, Clip, Form, Grip, Join, LINK, Mark, Model, Motion, Part, Shape, Signs, Skin, State,
-    Track, V3, Wave,
+    Bone, Clip, Form, Grain, Grip, Join, LINK, Mark, Model, Motion, Part, Shape, Signs, Skin,
+    State, Track, V3, Wave,
 };
 use crate::{Ramp, Ref};
 use serde::Deserialize;
@@ -31,6 +31,18 @@ pub struct Draft {
     /// How many members its family has.
     #[serde(default = "one")]
     kinds: u8,
+    /// For what is made of a [`crate::Nature`]: its number among its kin, and the measures all of its family share.
+    #[serde(default)]
+    strain: Option<(u16, Vec<(String, f32)>)>,
+    /// Where something may be put on it that is no part of its build.
+    #[serde(default)]
+    places: Vec<PlaceDraft>,
+    /// What is put there, by the name of the place: once in each that has it.
+    #[serde(default)]
+    pieces: Vec<(String, Piece)>,
+    /// What has become of it, one after the other.
+    #[serde(default)]
+    wear: Vec<Wear>,
     /// Measures in which they differ, from and to.
     #[serde(default)]
     dials: Vec<(String, (f32, f32))>,
@@ -116,6 +128,21 @@ trait Comes {
 }
 
 drafts! {
+    /// A place on it: the middle of a front, the foot, a bough. y leads out of it, toward the one who looks.
+    PlaceDraft {
+        name: String,
+        #[serde(default)]
+        bone: Name,
+        #[serde(default)]
+        at: N3,
+        #[serde(default)]
+        turn: N3,
+        /// Half the width there is: `r` in the formulas of what is put there.
+        size: Num,
+        /// The bone whose parts marks are painted on, if it is not the same.
+        #[serde(default)]
+        on: Option<Name>,
+    }
     BoneDraft {
         name: Name,
         #[serde(default)]
@@ -181,6 +208,51 @@ drafts! {
     }
 }
 
+/// Something made once for all models with a place for it. Its measures go by `r`, half the width of the place, and are
+/// from the middle of it. What it is made of is its own.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Piece {
+    #[serde(default)]
+    lets: Vec<(String, Num)>,
+    /// Its own, counted from 0. What it is put on is made of the skin `main`.
+    skins: Vec<Skin>,
+    #[serde(default)]
+    parts: Vec<PartDraft>,
+    /// Painted on whatever is at the place, or with `on: Some("own")` on the piece itself.
+    #[serde(default)]
+    marks: Vec<MarkDraft>,
+}
+
+/// What has become of a model, whatever it is.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct Wear {
+    /// Other colors for what has the grain of leaves, by turns,
+    leaves: Vec<Ref<Ramp>>,
+    /// for what has that of wood,
+    wood: Vec<Ref<Ramp>>,
+    /// and for all else.
+    rest: Vec<Ref<Ramp>>,
+    /// Nothing glows any more.
+    dark: bool,
+    /// Lies on top of the leaves, or of everything where there are none.
+    cover: Option<Ref<Ramp>>,
+    size: Num,
+}
+impl Default for Wear {
+    fn default() -> Self {
+        Self {
+            leaves: Vec::new(),
+            wood: Vec::new(),
+            rest: Vec::new(),
+            dark: false,
+            cover: None,
+            size: whole(),
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WaveDraft {
@@ -218,6 +290,78 @@ impl From<Draft> for Model {
         first.kin = Arc::new(all);
         first.faults = faults;
         first
+    }
+}
+
+/// Where a piece goes on one member.
+struct Spot {
+    /// The piece's own,
+    bone: String,
+    /// and the one its marks are painted on.
+    on: Option<String>,
+    /// Its first skin among those of the member.
+    first: usize,
+}
+
+impl Wear {
+    fn on(&self, skins: &mut Vec<Skin>, local: &mut Vec<usize>, parts: &mut Vec<Part>) {
+        let leafy = |s: &Skin| matches!(s.grain, Some(Grain::Leaves(_)));
+        for (k, s) in skins.iter_mut().enumerate() {
+            let own = match s.grain {
+                Some(Grain::Leaves(_)) => &self.leaves,
+                Some(Grain::Wood(_)) => &self.wood,
+                _ => &self.rest,
+            };
+            if self.dark {
+                s.glow = 0.0;
+                s.flow = None;
+            }
+            // What is drawn as particles or light has no color to change.
+            if !own.is_empty() && s.sheds.is_none() && !s.beams {
+                s.ramp = own[k % own.len()];
+                local.retain(|l| *l != k);
+            }
+        }
+        let Some(ramp) = self.cover else { return };
+        let some = parts.iter().any(|p| skins.get(p.skin).is_some_and(leafy));
+        let skin = skins.len();
+        skins.push(Skin {
+            ramp,
+            shine: 0.0,
+            polish: 0.0,
+            glow: 0.0,
+            grain: None,
+            bare: false,
+            sheds: None,
+            beams: false,
+            sheer: 0.0,
+            flow: None,
+        });
+        let lies = |p: &Part| {
+            let own = skins.get(p.skin);
+            let up = p.join != Join::Cut && !p.link;
+            up && own.is_some_and(|s| {
+                if some {
+                    leafy(s)
+                } else {
+                    s.sheds.is_none() && !s.beams
+                }
+            })
+        };
+        let on: Vec<Part> = (parts.iter().filter(|p| lies(p)))
+            .filter_map(|p| {
+                let (shape, up) = p.shape.topped()?;
+                let at = [p.at[0], p.at[1], p.at[2] + up];
+                Some(Part {
+                    skin,
+                    shape,
+                    at,
+                    join: Join::Hard,
+                    ..p.clone()
+                })
+            })
+            .collect();
+        parts.extend(on);
     }
 }
 
@@ -260,6 +404,73 @@ impl Growing<'_> {
         }
     }
 
+    /// `main` is the first skin of what a piece is put on.
+    fn skin(&mut self, skin: &Num, spot: Option<&Spot>) -> usize {
+        let first = spot.map_or(0.0, |s| s.first as f32);
+        self.scope.set("main", -first);
+        (self.num(skin) + first).max(0.0) as usize
+    }
+
+    /// Parts of the draft, or of a piece at a spot.
+    fn parts(&mut self, of: &[PartDraft], spot: Option<&Spot>, out: &mut Vec<Part>) {
+        for p in of {
+            self.each(p, |g, p| {
+                let bone = match spot {
+                    Some(s) => s.bone.clone(),
+                    None => match g.on(&p.bone) {
+                        Some(bone) => bone,
+                        None => return,
+                    },
+                };
+                let toward = match p.toward.as_ref().map(|t| g.on(t)) {
+                    Some(None) => return,
+                    t => t.flatten(),
+                };
+                out.push(Part {
+                    bone,
+                    skin: g.skin(&p.skin, spot),
+                    shape: p.shape.map(|n| g.num(n)),
+                    at: g.three(&p.at),
+                    turn: g.three(&p.turn),
+                    mirror: p.mirror,
+                    join: p.join,
+                    toward,
+                    link: p.link,
+                });
+            });
+        }
+    }
+
+    fn marks(&mut self, of: &[MarkDraft], spot: Option<&Spot>, out: &mut Vec<Mark>) {
+        for m in of {
+            self.each(m, |g, m| {
+                let (bone, on) = match spot {
+                    Some(s) if m.on.is_some() => (s.bone.clone(), None),
+                    Some(s) => (s.bone.clone(), s.on.clone()),
+                    None => {
+                        let Some(bone) = g.on(&m.bone) else { return };
+                        match m.on.as_ref().map(|t| g.on(t)) {
+                            Some(None) => return,
+                            t => (bone, t.flatten()),
+                        }
+                    }
+                };
+                out.push(Mark {
+                    bone,
+                    skin: g.skin(&m.skin, spot),
+                    shape: m.shape.map(|n| g.num(n)),
+                    at: g.three(&m.at),
+                    turn: g.three(&m.turn),
+                    mirror: m.mirror,
+                    keep: m.keep,
+                    on,
+                    from: m.from,
+                    glint: m.glint,
+                });
+            });
+        }
+    }
+
     /// The bone something is on. None if this member has none of it. A name that no bone of the file could have is
     /// kept, for [`Model`] to complain about.
     fn on(&mut self, name: &Name) -> Option<String> {
@@ -282,11 +493,15 @@ impl Draft {
         // The hero of `roll` as well: see `formula`.
         scope.set("who", f32::from(who));
         scope.set("kinds", f32::from(self.kinds));
+        let mut luck = f32::from(who);
+        if let Some((number, given)) = &self.strain {
+            luck += f32::from(*number + 1) * f32::from(MOST);
+            scope.put(crate::formula::LUCK, luck);
+            given.iter().for_each(|(name, v)| scope.set(name, *v));
+        }
         for (name, (from, to)) in &self.dials {
-            scope.set(
-                name,
-                from + (to - from) * spread(name, who, self.kinds.max(1)),
-            );
+            let at = spread(name, luck - f32::from(who), who, self.kinds.max(1));
+            scope.set(name, from + (to - from) * at);
         }
         let mut g = Growing {
             scope,
@@ -321,48 +536,56 @@ impl Draft {
                 g.bones.push(bone);
             });
         }
-        let mut parts = Vec::new();
-        for p in &self.parts {
-            g.each(p, |g, p| {
-                let Some(bone) = g.on(&p.bone) else { return };
-                let toward = match p.toward.as_ref().map(|t| g.on(t)) {
-                    Some(None) => return,
-                    t => t.flatten(),
-                };
-                parts.push(Part {
-                    bone,
-                    skin: g.num(&p.skin).max(0.0) as usize,
-                    shape: p.shape.map(|n| g.num(n)),
-                    at: g.three(&p.at),
-                    turn: g.three(&p.turn),
-                    mirror: p.mirror,
-                    join: p.join,
-                    toward,
-                    link: p.link,
-                });
-            });
+        let (mut parts, mut marks) = (Vec::new(), Vec::new());
+        g.parts(&self.parts, None, &mut parts);
+        g.marks(&self.marks, None, &mut marks);
+        let mut skins = self.skins.clone();
+        for (skin, ramps) in &self.dyes {
+            match (skins.get_mut(*skin), ramps.len()) {
+                (Some(s), 1..) => s.ramp = ramps[(usize::from(who) + skin) % ramps.len()],
+                _ => g
+                    .faults
+                    .push(format!("dyes: no skin {skin}, or nothing to dye it")),
+            }
         }
-        let mut marks = Vec::new();
-        for m in &self.marks {
-            g.each(m, |g, m| {
-                let Some(bone) = g.on(&m.bone) else { return };
-                let on = match m.on.as_ref().map(|t| g.on(t)) {
-                    Some(None) => return,
-                    t => t.flatten(),
-                };
-                marks.push(Mark {
-                    bone,
-                    skin: g.num(&m.skin).max(0.0) as usize,
-                    shape: m.shape.map(|n| g.num(n)),
-                    at: g.three(&m.at),
-                    turn: g.three(&m.turn),
-                    mirror: m.mirror,
-                    keep: m.keep,
-                    on,
-                    from: m.from,
-                    glint: m.glint,
+        let mut local = self.local.clone();
+        let mut size = g.num(&self.size);
+        for w in &self.wear {
+            size *= g.num(&w.size);
+            w.on(&mut skins, &mut local, &mut parts);
+        }
+        for (name, piece) in &self.pieces {
+            let first = skins.len();
+            skins.extend(piece.skins.iter().cloned());
+            for place in self.places.iter().filter(|p| p.name == *name) {
+                g.each(place, |g, place| {
+                    let own = g.bones.len();
+                    let at = Spot {
+                        bone: format!("{name}-{own}"),
+                        on: g.on(place.on.as_ref().unwrap_or(&place.bone)),
+                        first,
+                    };
+                    let (Some(parent), Some(_)) = (g.on(&place.bone), &at.on) else {
+                        return;
+                    };
+                    let bone = Bone {
+                        name: at.bone.clone(),
+                        parent: (parent != "root").then_some(parent),
+                        at: g.three(&place.at),
+                        turn: g.three(&place.turn),
+                        ..Bone::default()
+                    };
+                    g.bones.push(bone);
+                    let r = g.num(&place.size);
+                    g.scope.set("r", r);
+                    for (name, n) in &piece.lets {
+                        let v = g.num(n);
+                        g.scope.set(name, v);
+                    }
+                    g.parts(&piece.parts, Some(&at), &mut parts);
+                    g.marks(&piece.marks, Some(&at), &mut marks);
                 });
-            });
+            }
         }
         let flows = self.skins.iter().any(|s| s.flow.is_some());
         let mut clips = BTreeMap::new();
@@ -414,20 +637,11 @@ impl Draft {
         // What does not move needs no clip to say so.
         clips.entry("idle".into()).or_insert_with(Clip::still);
 
-        let mut skins = self.skins.clone();
-        for (skin, ramps) in &self.dyes {
-            match (skins.get_mut(*skin), ramps.len()) {
-                (Some(s), 1..) => s.ramp = ramps[(usize::from(who) + skin) % ramps.len()],
-                _ => g
-                    .faults
-                    .push(format!("dyes: no skin {skin}, or nothing to dye it")),
-            }
-        }
-        let (size, turn) = (g.num(&self.size), g.three(&self.turn));
+        let turn = g.three(&self.turn);
         let (stretch, flip) = (g.three(&self.stretch), g.num(&self.flip) > 0.0);
         let mut model = Model {
             skins,
-            local: self.local.clone(),
+            local,
             bones: g.bones,
             parts,
             marks,
@@ -465,12 +679,12 @@ impl Draft {
 }
 
 /// Where on a dial a member is, 0 to 1: each has a stretch of it to itself, in another order for each dial.
-fn spread(name: &str, who: u8, of: u8) -> f32 {
+fn spread(name: &str, strain: f32, who: u8, of: u8) -> f32 {
     let key = Word::key(name) as u32 as f32;
-    let place = |w: u8| crate::formula::chance(f32::from(w), key, 1.0);
+    let place = |w: u8| crate::formula::chance(strain + f32::from(w), key, 1.0);
     let own = place(who);
     let before = (0..of).filter(|w| (place(*w), *w) < (own, who)).count();
-    let within = crate::formula::chance(f32::from(who), key, 2.0);
+    let within = crate::formula::chance(strain + f32::from(who), key, 2.0);
     (before as f32 + within) / f32::from(of)
 }
 
@@ -596,6 +810,39 @@ impl Model {
 const WHOLE: &str = "whole";
 
 impl Shape {
+    /// What lies on top of it, and how much higher that is. Nothing stays on a blade.
+    fn topped(self) -> Option<(Self, f32)> {
+        Some(match self {
+            Self::Ball(r) => (Self::Egg([r * 0.88, r * 0.92, r * 0.6]), r * 0.5),
+            Self::Egg([x, y, z]) => (Self::Egg([x * 0.88, y * 0.92, z * 0.6]), z * 0.5),
+            Self::Box([x, y, z], round) => {
+                let high = (z * 0.5).min(0.05);
+                (
+                    Self::Box([x * 0.96, y * 0.96, high], round.min(high)),
+                    z - high * 0.4,
+                )
+            }
+            Self::Drum { r, half, round } => {
+                let high = (half * 0.5).min(0.05);
+                let own = Self::Drum {
+                    r: r * 0.96,
+                    half: high,
+                    round: round.min(high),
+                };
+                (own, half - high * 0.4)
+            }
+            Self::Limb { to, from_r, to_r } => (
+                Self::Limb {
+                    to,
+                    from_r: from_r * 0.8,
+                    to_r: to_r * 0.8,
+                },
+                from_r.min(to_r) * 0.5,
+            ),
+            _ => return None,
+        })
+    }
+
     /// Longer along each of its own axes.
     fn stretched(self, by: V3) -> Self {
         let round = (by[0] + by[1]) * 0.5;

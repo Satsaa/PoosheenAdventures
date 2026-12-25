@@ -6,4 +6,5 @@
     stands: (0.5, 7),
     near: [(Way, 0.5)],
     of: [("dry-brush", 6), ("aloe", 1.6), ("pebbles", 1.4), ("bones", 0.15)],
+    kin: [("succulent", 1)],
 )

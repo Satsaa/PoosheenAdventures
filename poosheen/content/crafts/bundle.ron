@@ -1,4 +1,5 @@
 (
+    about: "Soft things, rolled up and tied.",
     fit: (only: ["wool", "cloth", "silk", "linen", "bundle", "blanket", "yarn", "quilt", "ribbon"]),
     front: 0.45,
     hold: (at: (0, 0, 0.12), size: 0.75),

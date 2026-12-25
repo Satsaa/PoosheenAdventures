@@ -5,4 +5,5 @@
     thick: 0.007,
     near: [(Water, 8)],
     of: [("pebbles", 6), ("rock", 0.8)],
+    kin: [("washed", 3)],
 )

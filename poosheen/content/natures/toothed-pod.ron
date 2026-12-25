@@ -1,0 +1,58 @@
+// Two halves of a pod with teeth along the seam, on a stalk with a few leaves. One of a family is always wide open.
+(
+    name: "Toothed pod",
+    about: "A pod is there to open. These do, and there are teeth along the seam. What they keep inside looks soft.",
+    sort: Plant,
+    many: 5,
+    dials: [("tall", (0.16, 0.5)), ("fat", (0.17, 0.26)), ("long", (0.85, 1.35)), ("teeth", (3, 5.9))],
+    choices: [
+        [
+            {"how": "Green", "skin": "moss", "in": "magenta"},
+            {"how": "Liver", "skin": "plum", "in": "wilt-red"},
+            {"how": "Ripe", "skin": "wilt-red", "in": "petal-yellow"},
+            {"how": "Bog", "skin": "swamp", "in": "rose"},
+        ],
+        [{"kind": "snap-pod"}, {"kind": "grinner"}, {"kind": "maw-bean"}],
+    ],
+    called: "$how $kind",
+    thing: (
+        name: $called,
+        about: "It smells of jam. That is how it begins.",
+        tags: ["plant", "low", "flower", "toothed", "twisted-bloom", "flyblown"],
+        models: [("~", 1)],
+        strays: 0.4,
+        solid: true,
+        habitat: Some((never: ["cold", "sand", "stony", "aloft"])),
+    ),
+    model: (
+        front: 0.5,
+        kinds: 4,
+        flip: "who % 2",
+        dials: [("own", (0.75, 1.1)), ("gape", (16, 44))],
+        lets: [("n", "floor(teeth)"), ("f", "fat * own"), ("l", "fat * long * own"), ("h", "0.12 + tall * own + fat * 0.6")],
+        skins: [
+            (ramp: "$skin", shine: 0.35, polish: 0.4),
+            (ramp: "$in", shine: 0.6, polish: 0.7),
+            (ramp: "bone"),
+            (ramp: "moss"),
+        ],
+        bones: [
+            (name: "hinge", at: ("-l * 0.75 + 0.02", 0.04, "h")),
+            (name: "up", parent: Some("hinge"), turn: (8, "-gape", 0)),
+            (name: "low", parent: Some("hinge"), turn: (8, "gape * 0.35", 0)),
+        ],
+        parts: [
+            (skin: 3, shape: Limb(to: ("-0.03 - l * 0.4", 0, "h * 0.5"), from_r: 0.05, to_r: 0.045), at: (0.04, 0, 0.02)),
+            (skin: 3, shape: Limb(to: (0, 0, 0.1), from_r: 0.045, to_r: 0.05), at: ("0.01 - l * 0.4", 0, "0.02 + h * 0.5"), toward: Some("hinge"), join: Soft(0.02)),
+            (times: 4, skin: 3, shape: Blade(half: 0.09, length: "0.24 + 0.12 * roll(0, 1, 1)", thick: 0.03, bend: 0.2), at: (0.03, 0.02, 0.04), turn: ("-24 - 12 * (i % 2)", "(i - 2.5) * 48", 0)),
+            // Upper half, its flesh and its teeth; then the lower.
+            (bone: "up", skin: 0, shape: Egg(("l", "f * 0.8", "f * 0.62")), at: ("l * 0.95", 0, "f * 0.42")),
+            (bone: "low", skin: 0, shape: Egg(("l", "f * 0.8", "f * 0.6")), at: ("l * 0.95", 0, "-f * 0.42")),
+            (bone: "up", skin: 1, shape: Egg(("l * 0.8", "f * 0.62", "f * 0.2")), at: ("l * 0.95", 0.02, "f * 0.02")),
+            (bone: "low", skin: 1, shape: Egg(("l * 0.84", "f * 0.68", "f * 0.2")), at: ("l * 0.95", 0.02, "-f * 0.02")),
+            (bone: "up", times: "n", skin: 2, shape: Cone(base: 0.034, tip: 0.004, height: "f * 0.55"), at: ("l * (0.55 + 1.2 * (i - 0.5) / n)", "f * 0.66 * sin(30 + 130 * (i - 0.5) / n)", "f * 0.1"), turn: (180, 0, 0)),
+            (bone: "low", times: "n", skin: 2, shape: Cone(base: 0.034, tip: 0.004, height: "f * 0.5"), at: ("l * (0.68 + 1.2 * (i - 0.5) / n)", "f * 0.66 * sin(30 + 130 * (i - 0.5) / n)", "-f * 0.1")),
+        ],
+        views: 1,
+    ),
+)

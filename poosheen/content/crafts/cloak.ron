@@ -1,4 +1,5 @@
 (
+    about: "Cloth that hangs from the shoulders and has its own idea of drama.",
     fit: (only: ["cloak", "cape", "shawl", "robe", "mantle"]),
     words: ["clothing"],
     front: 0.6,

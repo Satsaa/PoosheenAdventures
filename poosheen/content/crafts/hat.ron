@@ -1,4 +1,5 @@
 (
+    about: "A roof for one head.",
     fit: (only: ["hat", "hood", "cap", "bonnet", "beret"]),
     words: ["clothing"],
     front: 0.45,

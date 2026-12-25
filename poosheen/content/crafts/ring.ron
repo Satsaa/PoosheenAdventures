@@ -1,4 +1,5 @@
 (
+    about: "A band for one finger, often with a stone on it.",
     fit: (only: ["ring", "signet"]),
     hold: (at: (0, 0, 0.2), size: 0.6),
     glint: (0.07, 0.08, 0.42),
