@@ -5,7 +5,7 @@ use crate::sketch::{cell, fill, octagon, raise};
 use crate::{CHUNK, Tileset};
 use art::{Bitmap, Cover};
 use content::Content;
-use core_::{Area, AreaKind, Dir8, Form, Point};
+use core_::{Area, AreaKind, Dir8, Form, Placed, Point};
 use std::collections::HashSet;
 
 fn hill(c: &Content, wall: &str, ground: &str) -> Area {
@@ -225,4 +225,56 @@ fn no_line_runs_along_a_slanted_foot() {
         }
     }
     assert!(strips > 20, "{strips}");
+}
+
+/// Ground and stones break up the foot of a wall right up to a door in it, and only calm down toward it. Without them the
+/// foot was a straight line for a tile on both sides.
+#[test]
+fn the_foot_is_broken_beside_a_door() {
+    let c = Content::embedded().unwrap();
+    let mut set = Tileset::new(&c, 32);
+    let mut a = hill(&c, "mossy_rock", "meadow");
+    let x = 23;
+    let is_wall = |p: Point| {
+        let cells = &a.tiles[a.index(p)].cells;
+        cells.iter().any(|c| matches!(c.form, Form::Wall { .. }))
+    };
+    let y = (0..a.h).rfind(|y| is_wall(Point::new(x, *y))).unwrap();
+    let mut feet = |a: &Area| {
+        let mut found = [const { Vec::new() }; 3];
+        for cy in 0..=(a.h - 1) / CHUNK {
+            for cx in 0..=(a.w - 1) / CHUNK {
+                for l in set.lay(a, Point::new(cx, cy)) {
+                    let Some(Key::Band(b)) = set.key(l.piece) else {
+                        continue;
+                    };
+                    let at = Point::new(l.x.div_euclid(32), l.y.div_euclid(32));
+                    if matches!(b.style, Style::Foot { .. } | Style::Climb { .. })
+                        && (y..=y + 1).contains(&at.y)
+                        && (x - 1..=x + 1).contains(&at.x)
+                    {
+                        found[(at.x - x + 1) as usize].push(b.quiet);
+                    }
+                }
+            }
+        }
+        found
+    };
+    let without = feet(&a);
+    assert!(without.iter().all(|f| !f.is_empty()), "{without:?}");
+    a.things.push(Placed {
+        thing: c.things.find("cave-mouth").unwrap().index,
+        at: Point::new(x, y),
+        level: 0,
+        facing: Dir8::S,
+        span: (1, 1),
+        seed: 0,
+        role: None,
+    });
+    let with = feet(&a);
+    assert!(with[1].is_empty(), "{with:?}");
+    for side in [0, 2] {
+        assert_eq!(with[side].len(), without[side].len(), "{with:?}");
+        assert!(with[side].iter().all(|(l, r)| l != r), "{with:?}");
+    }
 }

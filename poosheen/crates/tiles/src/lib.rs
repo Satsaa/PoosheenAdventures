@@ -64,7 +64,7 @@ impl Surface {
     pub const DRY: u8 = 13;
     pub const DAMP: u8 = 14;
     pub const WET: u8 = 15;
-    /// The dark outside of a room, where no lamp shines.
+    /// The dark outside of a room, where lamps shine no farther than over the edge of its walls.
     pub const OUTSIDE: u8 = 16;
     /// A bridge or a dock: over the water but for its piles.
     pub const SPAN: u8 = 17;
@@ -169,7 +169,7 @@ impl Tileset {
                     .iter()
                     .any(|c| matches!(c.form, core_::Form::Wall { .. }))
         };
-        let mut trod = Vec::new();
+        let (mut trod, mut stood) = (Vec::new(), Vec::new());
         for thing in &area.things {
             let far = 2 + i32::from(thing.span.0.max(thing.span.1));
             if thing.at.x < from.x - far
@@ -182,6 +182,7 @@ impl Tileset {
             let on = Strip::of(thing).tiles();
             if on.iter().any(|(p, _)| walls(*p)) {
                 for (p, _) in on {
+                    stood.push(p);
                     trod.extend((0..9).map(|i| Point::new(p.x + i % 3 - 1, p.y + i / 3 - 1)));
                 }
             }
@@ -190,6 +191,7 @@ impl Tileset {
         trod.dedup();
         let around = Around {
             trod,
+            stood,
             area,
             materials: &self.stock.materials,
             traits: &self.traits,
@@ -383,7 +385,7 @@ impl Tileset {
             Some(Key::Span(_)) => Surface::SPAN | Surface::FREE,
             Some(Key::Ground { material, .. } | Key::Scrap { material, .. }) => ground(*material),
             Some(Key::Skirt(s)) if s.pit => Surface::WALL + s.face as u8,
-            Some(Key::Skirt(_)) => Surface::OUTSIDE,
+            Some(Key::Skirt(_) | Key::Cap { .. }) => Surface::OUTSIDE,
             Some(Key::Shell { .. }) => Surface::BUILT,
             Some(Key::Band(b)) => match b.style {
                 key::Style::Shoal(liquid) => water(liquid),

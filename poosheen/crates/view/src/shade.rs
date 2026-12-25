@@ -547,4 +547,43 @@ mod tests {
             }
         }
     }
+
+    /// Walls are uneven, and their feet are baked as low as the ground that climbs over them. So whether a lamp gets to
+    /// one is asked for the floor before it, or black patches and straight lines run along it.
+    #[test]
+    fn light_on_walls_is_that_of_the_floor_before_them() {
+        let light = include_str!("light.wgsl");
+        for has in [
+            "free -= shade(before - spot.xy, id, more.y)",
+            "before = here.xy + heading(what) * BEFORE;",
+            "let up = on_wall(p, z, what);",
+        ] {
+            assert_eq!(light.matches(has).count(), 1, "{has}");
+        }
+    }
+
+    /// The rock behind a wall goes on from it. Where lamps ended at that edge, a straight line ran along it.
+    #[test]
+    fn lamps_shine_over_the_edge_of_a_wall() {
+        let light = include_str!("light.wgsl");
+        assert!(light.contains("let edge = brow(p, world);"));
+        assert!(light.contains("free *= shone;"));
+    }
+
+    /// The air around a lamp glows, but not in the dark a way leads into.
+    #[test]
+    fn no_haze_fills_a_dark_opening() {
+        let light = include_str!("light.wgsl");
+        assert!(light.contains("if thing && fog > 0.0 && dot(in_ramp(6.0, ramp), GRAY) < 0.1 {"));
+    }
+
+    /// Steps of light on round stones lie at one height all along a wall unless they wander.
+    #[test]
+    fn steps_of_light_wander_on_rock() {
+        let light = include_str!("light.wgsl");
+        let wanders = light.find("light += off * 0.12;").unwrap();
+        assert!(wanders < light.find("var step = band(light);").unwrap());
+        let made = light.lines().find(|l| l.contains("if charm > 0.0 || fire"));
+        assert!(made.is_some_and(|l| l.contains("|| craggy")));
+    }
 }

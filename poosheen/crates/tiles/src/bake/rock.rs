@@ -556,17 +556,25 @@ impl<'a> Mass<'a> {
         }
         // What hangs over the edge keeps the light off what is under it.
         if s.ends && up < 0.98 {
-            let under = under - 0.1 * self.stock.broken(s.material, at);
-            let dark = if under < 0.34 * s.covered {
-                2.0
-            } else if under < 0.5 * s.covered {
-                1.0
-            } else {
-                0.0
-            };
-            ink.step = (ink.step - dark).max(0.0);
+            let period = ROCK_PERIOD.map(f32::from);
+            let under = under - 0.1 * self.stock.broken(s.material, at)
+                + 0.2 * (noise(at[0], at[1], 0.22, period, 0x0ea) - 0.5);
+            ink.step = (ink.step - overhung(under, s.covered, near(0, 0).stone)).max(0.0);
         }
         Some((ink, frame, up))
+    }
+}
+
+/// Steps that rock is darker so far under the edge of a wall. Some stones stand farther out into the light than others: one
+/// depth for all would draw a straight line along the wall.
+fn overhung(under: f32, covered: f32, stone: u32) -> f32 {
+    let under = under + 0.3 * unit(stone, 5);
+    if under < 0.34 * covered {
+        2.0
+    } else if under < 0.5 * covered {
+        1.0
+    } else {
+        0.0
     }
 }
 
@@ -1141,5 +1149,22 @@ impl Stock {
             down: [0.0; 3],
         };
         (ink, frame, h.up)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The dark under the edge of a wall ends at another depth on every stone, never in one line along all of it.
+    #[test]
+    fn the_dark_under_an_edge_ends_stone_by_stone() {
+        for under in [0.1, 0.2, 0.3, 0.4] {
+            let dark = |i| overhung(under, 1.0, hash(i, 0, 7));
+            let first = dark(0);
+            assert!((1..200).any(|i| dark(i) != first), "{under}");
+        }
+        assert_eq!(overhung(0.0, 1.0, 1), 2.0);
+        assert_eq!(overhung(0.6, 1.0, 1), 0.0);
     }
 }
