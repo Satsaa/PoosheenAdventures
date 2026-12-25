@@ -149,10 +149,15 @@ async fn card(window: Arc<Window>, context: Option<u32>) -> Result<Card, String>
         })
         .await
         .map_err(|e| text(&e))?;
+    // What goes by the name of a clock in OpenGL is there for few cards, and in no browser.
+    let without = if adapter.get_info().backend == wgpu::Backend::Gl {
+        wgpu::Features::TIMESTAMP_QUERY
+    } else {
+        wgpu::Features::empty()
+    };
     let (device, queue) = adapter
         .request_device(&wgpu::DeviceDescriptor {
-            // Times are only measured without a screen.
-            required_features: features(&adapter) - wgpu::Features::TIMESTAMP_QUERY,
+            required_features: features(&adapter) - without,
             required_limits: limits(&adapter),
             ..Default::default()
         })
@@ -426,11 +431,13 @@ impl<H: Host> App<H> {
 
     fn draw(&mut self, events: &ActiveEventLoop) {
         let now = Instant::now();
-        if !self.held.is_empty() || self.viewer.settings.playing || self.host.wished() {
+        let timed = self.viewer.gauge.wants();
+        let busy = !self.held.is_empty() || self.viewer.settings.playing;
+        if busy || timed || self.host.wished() {
             self.stirred = now;
         }
         let resting = self.viewer.behind || now - self.stirred > REST;
-        let mut held = self.viewer.settings.graphics.between();
+        let mut held = self.viewer.graphics().between();
         if resting {
             held = held.max(SLOW[usize::from(self.viewer.behind || self.viewer.on_map())]);
         }
@@ -461,11 +468,17 @@ impl<H: Host> App<H> {
         let view = target.texture.create_view(&Default::default());
         let window = (c.config.width, c.config.height);
         let overlay = self.host.overlay(&self.viewer, window);
+        c.renderer.take_time(timed);
         let took = self.viewer.draw(&mut c.renderer, &view, overlay);
         if took.is_none() {
             c.renderer.blank(&view, overlay);
         }
         c.renderer.queue().present(target);
+        if let Some(took) = took.filter(|_| timed) {
+            let ratio = self.window.as_ref().map_or(1.0, |w| w.scale_factor());
+            let times = c.renderer.card_time(false);
+            self.viewer.timed(seconds, &took, times, (&c.name, ratio));
+        }
         if stale {
             c.surface.configure(c.renderer.device(), &c.config);
         }

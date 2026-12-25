@@ -8,18 +8,19 @@ use crate::country;
 use crate::drift::{Air, Blaze, Moment, drift, thrown};
 use crate::export;
 use crate::frame::{Dot, Fetch, Frame, Lamp, Light, Overlay, Sprite, StripId, Supply};
+use crate::gauge::{self, Gauge};
 use crate::guide::{Guide, Mark};
 use crate::kiln::Store;
 use crate::knobs::{Knob, Knobs};
 use crate::maker::{Found, Maker};
 use crate::mood;
 use crate::overview::Overview;
-use crate::render::{Renderer, Stats};
+use crate::render::{Renderer, Stats, Times};
 use crate::rig::Rig;
 use crate::room::Room;
 use crate::rule;
 use crate::scene::{Base, Clip, Scene, Studio, Who};
-use crate::settings::{Graphics, Pace, What};
+use crate::settings::{self, Graphics, Pace, What};
 use crate::shade::Shades;
 use crate::sky;
 use crate::snow::{Ask, Sky, Snow};
@@ -254,6 +255,7 @@ type Sight = (Point, (u16, u16));
 pub struct Viewer {
     pub settings: Settings,
     pace: Pace,
+    pub gauge: Gauge,
     /// See [`Renderer::covered`].
     pub covered: bool,
     /// Something else is looked at in front of the world, which then only needs to be drawn now and then.
@@ -410,6 +412,7 @@ impl Viewer {
             progress: None,
             share: 0.0,
             stop: false,
+            gauge: Gauge::default(),
             sprites: Vec::new(),
             soon: Vec::new(),
             lamps: Vec::new(),
@@ -1198,6 +1201,8 @@ impl Viewer {
 
     /// Changes how pictures are drawn.
     pub fn draw_by<T>(&mut self, change: impl FnOnce(&mut Graphics) -> T) -> T {
+        // Who chooses something wants to see that and not what is being tried.
+        self.gauge.stop();
         let before = self.settings.density();
         let done = change(&mut self.settings.graphics);
         if self.settings.density() != before {
@@ -1250,12 +1255,95 @@ impl Viewer {
 
     /// Hears how long the last picture took, as [`Pace::step`] wants it, and draws more or less if that is wished.
     pub fn paced(&mut self, took: f64, held: f64, resting: bool) {
-        if !self.settings.graphics.adapts() || self.covered || self.world.is_none() {
+        let adapts = self.settings.graphics.adapts() && !self.gauge.busy();
+        if !adapts || self.covered || self.world.is_none() {
             self.pace.pause();
             return;
         }
         let by = self.pace.step(took, held, resting);
         self.settings.graphics.shift(by);
+    }
+
+    /// What pictures are drawn by now: what was chosen, or what is being tried.
+    pub fn graphics(&self) -> &Graphics {
+        self.gauge.trial().unwrap_or(&self.settings.graphics)
+    }
+
+    /// Begins to measure what each graphics setting costs in this view. `page` is what the host has to say of itself.
+    pub fn measure(&mut self, page: &str) {
+        if self.scene.is_some() {
+            let spot = self.spot();
+            self.gauge.begin(&self.settings.graphics, page, spot);
+        }
+    }
+
+    fn spot(&self) -> gauge::Spot {
+        let s = &self.settings;
+        let area = self.scene.as_ref().map_or(0, |s| s.index);
+        let zoom = self.near.unwrap_or(s.zoom);
+        (area, s.seed, self.centre, zoom, self.window, s.hour)
+    }
+
+    /// Hears how long the last picture took, while [`Gauge::wants`] to: seconds since the one before, and what the card
+    /// says by now. `card` is its name, and `ratio` how many pixels a window has to one that pages count in.
+    pub fn timed(
+        &mut self,
+        seconds: f64,
+        took: &Took,
+        times: Option<Times>,
+        (card, ratio): (&str, f64),
+    ) {
+        self.gauge.smooth(seconds, took, times);
+        let spot = self.spot();
+        if self.covered || self.behind || !self.gauge.hear(seconds, took, times, spot) {
+            return;
+        }
+        let g = &self.settings.graphics;
+        let own = settings::ALL.iter().filter(|s| g.is_own(s.what));
+        let own = own.map(|s| {
+            let name = s.names().nth(g.at(s.what)).unwrap_or_default();
+            format!(", {}={name}", s.id)
+        });
+        let zoom = match self.zoom() {
+            Zoom::Near(n) => format!("{n} window pixels to a pixel"),
+            Zoom::Far(tiles, by) => format!("map, {tiles} tiles to {by} window pixels"),
+        };
+        let (areas, at) = self.areas();
+        let about = [
+            ("card", card.trim().to_owned()),
+            (
+                "window",
+                format!(
+                    "{}x{}, device pixel ratio {ratio:.2}",
+                    self.window.0, self.window.1
+                ),
+            ),
+            (
+                "zoom",
+                format!("{zoom}, {} pixels to a tile", self.settings.density()),
+            ),
+            (
+                "view",
+                format!(
+                    "{}, {:.0} east, {:.0} south, hour {:.1} (the clock is held), seed {}",
+                    areas.get(at).copied().unwrap_or_default(),
+                    self.centre.0,
+                    self.centre.1,
+                    self.settings.hour,
+                    self.settings.seed
+                ),
+            ),
+            (
+                "settings",
+                format!(
+                    "preset {}, level {}{}",
+                    g.preset(),
+                    g.level().name(),
+                    own.collect::<String>()
+                ),
+            ),
+        ];
+        self.gauge.end(&about);
     }
 
     /// Beyond midnight it is another day, though never one before the first.
@@ -1395,7 +1483,8 @@ impl Viewer {
         // After a pause of the whole program things go on where they were.
         let seconds = seconds.clamp(0.0, 0.25);
         self.seconds += seconds;
-        if self.settings.playing {
+        // A day is short, and all that is measured should be of the same hour.
+        if self.settings.playing && !self.gauge.busy() {
             self.set_hour(self.settings.hour + (seconds * 24.0 / DAY) as f32);
         }
         let started = Instant::now();
@@ -1615,6 +1704,7 @@ impl Viewer {
     fn drift(&mut self, light: &Light, room: &Room, knobs: &Knobs) {
         let (from, to) = (room.lit.from, room.lit.to);
         let air = self.country().air(&self.content);
+        let calm = !self.graphics().on(What::Float);
         let Some(mut scene) = self.scene.take() else {
             return;
         };
@@ -1622,7 +1712,7 @@ impl Viewer {
         let sun = light.casts(knobs[Knob::ShadowStrength] > 0.0);
         let far = room.throws(sun, knobs[Knob::ShadowLength]);
         scene.sprites(far.from, far.to, &mut self.sprites);
-        scene.calm = !self.settings.graphics.on(What::Float);
+        scene.calm = calm;
         scene.floating(a, b, self.seconds, &mut self.sprites, &mut self.dots);
         self.blazes.clear();
         scene.blazes(from, to, self.seconds, &mut self.blazes);
@@ -1713,8 +1803,7 @@ impl Viewer {
         }
         self.look_up();
         let stage = self.asked + started.elapsed();
-        let graphics = &self.settings.graphics;
-        let mut switches = graphics.switches();
+        let mut switches = self.graphics().switches();
         if self.on_map() {
             // Which is no cave, though it has no sky.
             switches.knobs.set(Knob::CaveLight, 1.0);
@@ -1865,10 +1954,10 @@ impl Viewer {
             }
             map
         } else {
-            if self.settings.graphics.on(What::Grid) {
+            if self.graphics().on(What::Grid) {
                 rule::grid(scene.area(), px, corner, end, &mut self.dots);
             }
-            if self.settings.graphics.on(What::Outlines) {
+            if self.graphics().on(What::Outlines) {
                 let land = (scene.area(), scene.land());
                 self.walls.show(land, px, (corner, end), &mut self.dots);
             }

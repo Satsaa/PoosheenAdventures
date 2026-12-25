@@ -89,6 +89,8 @@ looking along the picture (`blocked` in `light.wgsl`), and for lamps in rows of 
 
 What costs time can be turned down: `view/src/settings.rs` has one entry for each graphics setting, and the page, the
 window, `view --set` and `view bench --each` are made from that list.
+"Measure" in the page's graphics tab, or T in the window, tries them in the open view and writes down what each costs
+on that device (`view/src/gauge.rs`).
 What the choices of a setting mean is in `view/src/knobs.rs`: one entry for each number or choice behind a look, with its
 name, a hint, its range, the setting it belongs to and its value at each of that setting's choices. So "low" or "hard"
 are only names for sets of values, and "custom" is a set of one's own; the shaders know nothing but the values. To add
