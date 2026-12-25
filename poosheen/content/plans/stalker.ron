@@ -6,9 +6,23 @@
     ways: [("ambusher", 1.6), ("lurker", 1.4), ("summoner", 0.8), ("archer", 0.6), ("swarmer", 0.2)],
     gaits: [("stalk", 1)],
     size: (1.0, 1.15),
+    above: Some((
+        fit: (weight: 3),
+        words: ["gaunt"],
+        without: ["foot", "knee", "hip", "shroud"],
+        dials: [("bulk", (0.2, 0.9)), ("lop", (-0.5, 0.5))],
+        sketch: (parts: [
+            // Shoulders, and ribs that stand out over the waist.
+            (bone: "upper.body", skin: "main", shape: Egg(("up_bw * 1.38 * up_size", "up_bd * 1.20 * up_size", "up_bh * 0.50 * up_size")), at: (0, 0.01, "up_bh * 0.46 * up_size"), join: Soft(0.05)),
+            (bone: "upper.arm", skin: "main", shape: Egg(("0.086 * up_size", "0.081 * up_size", "0.084 * up_size")), at: ("-0.01 * side", 0, 0), join: Soft(0.03)),
+        ]),
+    )),
     sketch: (
-        dials: [("bulk", (0, 1)), ("tall", (0, 1)), ("head", (0, 1)), ("legs", (0.40, 0.56)), ("arms", (0, 1)), ("lop", (-1, 1))],
+        dials: [("bulk", (0, 1)), ("tall", (0, 1)), ("head", (0, 1)), ("legs", (0.40, 0.56)), ("arms", (0, 1)), ("lop", (-1, 1)), ("crouch", (-4, 1))],
         lets: [
+            // One in five sits folded together over its own knees.
+            ("c", "max(0, min(1, crouch))"),
+            ("legs", "legs * (1 - 0.55 * c)"),
             ("bw", "0.155 + 0.06 * bulk"),
             ("bd", "0.125 + 0.04 * bulk"),
             ("bh", "0.20 + 0.07 * tall"),
@@ -16,15 +30,15 @@
             ("hd", "0.165 + 0.03 * head"),
             ("hh", "0.165 + 0.04 * head"),
             ("bz", "legs + bh * 0.75"),
-            ("ua", "0.24 + 0.05 * arms"),
-            ("la", "0.24 + 0.08 * arms"),
+            ("ua", "(0.24 + 0.05 * arms) * (1 - 0.18 * c)"),
+            ("la", "(0.24 + 0.08 * arms) * (1 - 0.18 * c)"),
         ],
         bones: [
             (name: "foot", both: true, at: ("bw * 0.85 + 0.03", 0.06, 0.04), phase: "0.5 * (side < 0)"),
-            (name: "body", at: (0, 0, "bz"), turn: (-20, "4 * lop", 0)),
+            (name: "body", at: (0, 0, "bz"), turn: ("-20 - 14 * c", "4 * lop", 0)),
             (name: "hip", parent: "body", both: true, at: ("bw * 0.55", 0, "-bh * 0.75")),
-            (name: "knee", role: "knee", both: true, at: ("bw * 1.15 + 0.03", 0.14, "legs * 0.54"), follows: [("foot", 0.5), ("body", 0.5)]),
-            (name: "head", parent: "body", at: ("0.03 * lop", 0.13, "bh * 0.92 + hh * 0.35"), turn: (14, "-7 * lop", 0), cheat: 35),
+            (name: "knee", role: "knee", both: true, at: ("bw * (1.15 + 0.25 * c) + 0.03", "0.14 + 0.06 * c", "legs * (0.54 + 0.56 * c)"), follows: [("foot", 0.5), ("body", 0.5)]),
+            (name: "head", parent: "body", at: ("0.03 * lop", 0.13, "bh * 0.92 + hh * 0.35"), turn: ("14 + 16 * c", "-7 * lop", 0), cheat: 35),
             (name: "arm", parent: "body", both: true, at: ("bw * 1.12", 0.0, "bh * 0.66")),
             (name: "elbow", role: "elbow", parent: "arm", at: ("0.11", "-0.05", "-ua")),
             (name: "hand", parent: "elbow", at: ("0.01", "0.15", "-la * (1 + 0.12 * lop * side)")),
@@ -51,6 +65,7 @@
             (name: "muzzle", bone: "head", takes: ["muzzle"], dims: ("hw", "hd", "hh")),
             (name: "eyes", bone: "head", takes: ["eyes"], dims: ("hw", "hd", "hh")),
             (name: "horns", bone: "head", takes: ["horns"], dims: ("hw", "hd", "hh"), chance: 0.6),
+            (name: "wing", bone: "body", at: ("bw * 0.42", "-bd * 0.86", "bh * 0.62"), turn: (30, 0, 0), both: true, takes: ["great-wings"], size: 0.66, dims: ("bw", "bd", "bh"), chance: "0.05 + 0.05 * rank"),
             (name: "weapon", bone: "hand", side: Right, takes: ["lantern", "weapon"], chance: 0.35),
             (name: "bane", bone: "body", takes: ["bane"], dims: ("bw * 1.1", "bd * 1.1", "bh"), chance: "(rank > 0) * 0.45"),
             // For great ones.

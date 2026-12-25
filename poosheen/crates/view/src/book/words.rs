@@ -196,6 +196,9 @@ const FIELDS: &[(&str, &str, How)] = &[
     ("particles.brought", "", How::Hidden),
     // How a body is built and moves.
     ("sketch", "", How::Hidden),
+    ("joined", "", How::Hidden),
+    ("above", "", How::Hidden),
+    ("plans.things", "", How::Hidden),
     ("adds", "", How::Hidden),
     ("tracks", "", How::Hidden),
     ("shot", "", How::Hidden),

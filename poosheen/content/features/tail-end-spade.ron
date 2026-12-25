@@ -1,0 +1,14 @@
+// Flat, to steer with.
+(
+    slot: "tail-end",
+    fit: (weight: 2, suits: [("airborne", 2)]),
+    breaks: false,
+    sketch: (
+        dials: [("horns", (0.85, 1.25))],
+        parts: [
+            (skin: "accent", shape: Limb(to: ("0.10 * horns", "-0.13 * horns", 0.02), from_r: 0.030, to_r: 0.042), mirror: true),
+            (skin: "accent", shape: Limb(to: ("-0.09 * horns", "-0.17 * horns", 0.02), from_r: 0.042, to_r: 0.006), at: ("0.10 * horns", "-0.13 * horns", 0.02), mirror: true, join: Soft(0.03)),
+            (skin: "accent", shape: Limb(to: (0, "-0.29 * horns", 0.04), from_r: 0.040, to_r: 0.012), join: Soft(0.03)),
+        ],
+    ),
+)

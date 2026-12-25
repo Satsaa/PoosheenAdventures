@@ -1,0 +1,6 @@
+// The red of a coal that somebody thought was out.
+(
+    names: ["Red", "Ash", "Cinder", "Scorched"],
+    fit: (weight: 26, needs: ["foe", "dragon"], suits: [("fire", 5), ("rocky", 1.4), ("dry", 1.6)], never: ["cold", "bog", "wet"]),
+    ramps: [("main", ["maw", "magma-rock", "wilt-red"]), ("pale", ["badland", "rust"]), ("dark", ["soot"]), ("accent", ["rust", "basalt"]), ("horn", ["basalt", "bone"]), ("iris", ["flame"]), ("glare", ["flame"])],
+)

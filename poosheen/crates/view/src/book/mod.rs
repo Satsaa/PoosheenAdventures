@@ -954,6 +954,9 @@ impl Book {
         };
         add("breeds", g.breed);
         add("plans", Some(g.plan));
+        let whole = life::Species::of(g, &self.content);
+        let upper = whole.and_then(|s| s.upper(&self.content));
+        add("plans", upper.map(|p| p.index));
         add("ways", Some(g.way));
         add("variants", g.variant);
         add("showdowns", g.showdown);

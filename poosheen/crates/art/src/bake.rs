@@ -229,7 +229,7 @@ impl<'a> Baker<'a> {
         let drawn = |p: &&content::model::Part| !self.model.skins[p.skin].is_mark();
         for p in self.model.parts.iter().filter(drawn) {
             see(&p.bone);
-            p.toward.iter().for_each(|b| see(b));
+            p.toward.iter().chain(&p.and).for_each(|b| see(b));
         }
         for m in &self.model.marks {
             see(&m.bone);

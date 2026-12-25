@@ -1,0 +1,11 @@
+// It sat on a ledge for so long that everybody stopped looking up.
+(
+    names: ["Graven", "Ledge-bound", "Spouting"],
+    fit: (weight: 1.6, needs: ["upright"], only: ["ruin", "dungeon"], never: ["folk", "bog", "hooved"]),
+    words: ["mineral", "winged"],
+    leans: [("crouch", 1), ("bulk", 0.6), ("legs", -0.2)],
+    ramps: [("main", ["stone", "pale_stone", "stone-warm"]), ("dark", ["slate"]), ("pale", ["pale_stone"]), ("accent", ["stone", "slate"]), ("horn", ["stone-warm"])],
+    wears: [("great-wings", ["wings-great"])],
+    speed: 0.8,
+    threat: 0.2,
+)

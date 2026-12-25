@@ -1,0 +1,15 @@
+// Skin between its cheek bones, and it spreads it to look worse.
+(
+    slot: "dragon-cheeks",
+    fit: (weight: 1.4, suits: [("wet", 2), ("hot", 1.6), ("bog", 2)], never: ["winding"]),
+    words: ["frilled"],
+    names: ["Frilled"],
+    breaks: false,
+    sketch: (
+        dials: [("horns", (0.85, 1.25))],
+        parts: [
+            (skin: "accent", times: 3, shape: Web(a: ("(0.20 - 0.01 * i) * horns", -0.10, "0.14 - 0.10 * i"), b: ("(0.19 - 0.01 * i) * horns", -0.10, "0.04 - 0.10 * i"), thick: 0.014, sag: 0.2), at: ("hx * 0.72", "-hy * 0.35", "hz * (0.25 - 0.20 * i)"), mirror: true),
+            (skin: "horn", times: 4, shape: Limb(to: ("(0.21 - 0.01 * i) * horns", -0.10, "0.14 - 0.10 * i"), from_r: 0.022, to_r: 0.005), at: ("hx * 0.72", "-hy * 0.35", "hz * (0.25 - 0.20 * i)"), mirror: true),
+        ],
+    ),
+)

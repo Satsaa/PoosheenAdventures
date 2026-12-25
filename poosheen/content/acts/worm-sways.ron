@@ -1,0 +1,10 @@
+// It has no eyes worth the name. It listens, with all of itself.
+(
+    clips: ["idle", "alert", "threat", "sleep"],
+    layer: true,
+    fit: (needs: ["burrowing"]),
+    tracks: [
+        (role: "neck", of: Turn, waves: [(amount: (0, 4, 0), phase: "-i * 0.09"), (amount: (2, 0, 0), turns: 2, phase: "-i * 0.07")]),
+        (role: "coil", of: Move, waves: [(amount: (0, 0, 0.030), phase: "-i * 0.3")]),
+    ],
+)

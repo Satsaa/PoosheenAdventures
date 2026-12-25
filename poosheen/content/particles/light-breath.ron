@@ -1,0 +1,3 @@
+// Noon, all of it at once.
+(name: "Breath of light", from: Mark("light-breath"), many: 400, life: 0.7, starts: (-0.8, 0.8), spread: 1.0, moves: (0, 0.5, 0.45), varies: 1, gathers: -0.8, strays: (0.15, 1.2),
+ colors: [0xffffff, 0xfff0a8, 0xffc850, 0xc08030], glows: 1)

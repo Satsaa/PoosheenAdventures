@@ -106,6 +106,13 @@ impl<'a> Design<'a> {
             d.more.extend(l.iter().map(|(w, v)| (w.key, *v)));
         }
 
+        if let Some(a) = of
+            .upper(content)
+            .and_then(|p| content.plans[p].above.as_ref())
+        {
+            d.words.all(&a.words);
+        }
+
         // Colors and cover first: features may want to go with them.
         let of_breed = |some: Option<&Vec<Ref<Coat>>>, r| match some {
             Some(v) if !v.is_empty() => v.contains(&r),

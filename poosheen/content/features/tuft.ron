@@ -1,0 +1,13 @@
+(
+    slot: "tuft",
+    fit: (weight: 1),
+    sketch: (
+        dials: [("tail", (0.8, 1.3))],
+        skins: [("brush", (like: "dark", grain: Leaves(0.05)))],
+        bones: [(name: "tail")],
+        parts: [
+            (bone: "tail", skin: "main", shape: Limb(to: (0, 0.06, 0.15), from_r: 0.022, to_r: 0.030)),
+            (bone: "tail", skin: "brush", shape: Egg(("0.045 * tail", "0.045 * tail", "0.085 * tail")), at: (0, 0, "-0.05 * tail")),
+        ],
+    ),
+)

@@ -1,0 +1,16 @@
+// They feel the air before the rest of it does.
+(
+    slot: "dragon-cheeks",
+    fit: (weight: 1, only: ["winding"]),
+    words: ["whiskered"],
+    names: ["Whiskered"],
+    breaks: false,
+    sketch: (
+        dials: [("horns", (0.85, 1.25))],
+        parts: [
+            (skin: "accent", shape: Limb(to: ("0.18 * horns", 0.10, "0.06 * horns"), from_r: 0.022, to_r: 0.016), at: ("hx * 0.42", "hy * 1.55", "-hz * 0.30"), mirror: true),
+            (skin: "accent", shape: Limb(to: ("0.13 * horns", -0.16, "0.10 * horns"), from_r: 0.016, to_r: 0.005), at: ("hx * 0.42 + 0.18 * horns", "hy * 1.55 + 0.10", "-hz * 0.30 + 0.06 * horns"), mirror: true, join: Soft(0.01)),
+            (skin: "main", times: 4, shape: Limb(to: ("(0.13 - 0.01 * i) * horns", "-0.19 * horns", "0.09 - 0.065 * i"), from_r: 0.050, to_r: 0.006), at: ("hx * 0.60", "-hy * 0.50", "hz * (0.70 - 0.40 * (i - 1))"), mirror: true),
+        ],
+    ),
+)

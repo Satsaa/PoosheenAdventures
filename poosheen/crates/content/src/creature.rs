@@ -7,7 +7,7 @@
 //! other files: a [`Breed`] is a design someone thought out, in the same terms.
 
 use crate::formula::{Name, Num, Word};
-use crate::model::{Grain, Join, Motion, Shape};
+use crate::model::{Grain, Join, Model, Motion, Shape};
 use crate::{Ability, Kind, Light, Ramp, Ref, Role, Shed, Tag, Wanted};
 use serde::Deserialize;
 
@@ -57,7 +57,8 @@ pub struct Sketch {
     pub sockets: Vec<Socket>,
 }
 
-/// A bone. The one named `@` is what the sketch is fixed to; a feature's own joint is `root`.
+/// A bone. The one named `@` is what the sketch is fixed to; a feature's own joint is `root`. What a clip brings
+/// along may hang on the body: `^head` is the bone clips call head.
 #[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct BoneSketch {
@@ -107,6 +108,9 @@ pub struct PartSketch {
     pub join: Join,
     #[serde(default)]
     pub toward: Option<Name>,
+    /// For a web, the bone of its other corner.
+    #[serde(default)]
+    pub and: Option<Name>,
     #[serde(default)]
     pub times: Option<Num>,
     /// Left out unless more than 0.
@@ -221,16 +225,108 @@ pub struct Plan {
     /// 1 light, 2 like the hero, 3 heavy, for an ordinary one.
     #[serde(default = "plain")]
     pub weight: u8,
+    /// It is the lower body of another plan and carries the upper body of any that has one to give. Its own sketch
+    /// goes over that.
+    #[serde(default)]
+    pub joined: Option<Joined>,
+    /// Its upper body goes on the lower one of others.
+    #[serde(default)]
+    pub above: Option<Above>,
+    /// It is one of these things of the world, awake. Its own sketch goes over that.
+    #[serde(default)]
+    pub things: Vec<Sham>,
     #[serde(default)]
     pub sketch: Sketch,
 }
+
+/// A lower body with a place for an upper one: which, is drawn from all plans with [`Above`]. The lower one says how
+/// it gets about and the upper one how it fights: what both have a bone for, each does its own of in full and answers
+/// the other's with a share.
+///
+/// The sketch of the plan knows the bones of the lower one by their names, those of the upper one with `upper.`
+/// before them, and `waist` between them. Numbers are those of the lower one, and with `up_` before them those of
+/// the upper one.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Joined {
+    pub lower: Half,
+    /// Bones and sockets the upper one does without here, as the lower one has its own.
+    #[serde(default)]
+    pub bars: Vec<Word>,
+    /// The bone of the lower one that the waist is on, where on it, and how it leans. In numbers of the lower one.
+    #[serde(default = "trunk")]
+    pub on: Name,
+    pub at: N3,
+    #[serde(default)]
+    pub turn: N3,
+    /// The place of the upper one that comes to the waist, in its own numbers: `bw`, `bd` and `bh` are half as wide,
+    /// deep and high as any trunk is.
+    pub from: N3,
+    /// Of the upper one, in numbers of the lower one.
+    #[serde(default = "one")]
+    pub size: Num,
+    /// How wide the waist is where it leaves the lower one and where it goes over into the upper one, each in the
+    /// numbers of that one.
+    pub waist: (Num, Num),
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Half {
+    pub plan: Ref<Plan>,
+    /// Bones left out, with all that is on them or reaches for them, and sockets.
+    #[serde(default)]
+    pub without: Vec<Word>,
+    /// Measures it takes from another range than its plan has.
+    #[serde(default)]
+    pub dials: Vec<(String, (f32, f32))>,
+}
+
+/// What the upper body of a plan is on a lower one that is not its own.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Above {
+    #[serde(default)]
+    pub fit: Fit,
+    #[serde(default)]
+    pub words: Vec<Word>,
+    /// Its legs, and sockets it has no use for then.
+    pub without: Vec<Word>,
+    #[serde(default)]
+    pub dials: Vec<(String, (f32, f32))>,
+    /// Times what the lower one asks for. Both together are `up_size`.
+    #[serde(default = "fone")]
+    pub size: f32,
+    /// Goes over it, in the names and numbers of the sketch of a joined plan.
+    #[serde(default)]
+    pub sketch: Sketch,
+}
+
+/// A thing that can wake: as large as the real one and in all its colors. All of it is on a bone `body`, and its own
+/// bones keep their names. Sketches know its measures: half as wide, half as deep and as high as it is are `thing_x`,
+/// `thing_y` and `thing_z`.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Sham {
+    pub thing: Ref<Model>,
+    /// Instead of those of the plan.
+    pub nouns: Vec<String>,
+    #[serde(default)]
+    pub fit: Fit,
+    /// What shows when it opens.
+    pub sketch: Sketch,
+}
+
 impl Kind for Plan {
     const FOLDER: &'static str = "plans";
     fn problems(&self, out: &mut Vec<String>) {
         if self.ways.is_empty() || self.gaits.is_empty() || self.nouns.is_empty() {
             out.push("a plan has ways of life, gaits and nouns".into());
         }
-        self.sketch.problems(out);
+        // Whether the bones of what it is made from are there is only known when it is grown.
+        if self.joined.is_none() && self.things.is_empty() {
+            self.sketch.problems(out);
+        }
     }
 }
 
@@ -464,7 +560,7 @@ impl Kind for Detail {
         let fixed = s
             .parts
             .iter()
-            .all(|p| p.bone.text.is_empty() && p.toward.is_none());
+            .all(|p| p.bone.text.is_empty() && p.toward.is_none() && p.and.is_none());
         if !fixed
             || s.marks
                 .iter()
@@ -931,11 +1027,16 @@ impl Sketch {
         let ok = |n: &Name| {
             n.numbers().next().is_some()
                 || matches!(n.text.as_str(), "" | "@" | "root")
+                || n.text.starts_with('^')
                 || known.contains(&n.text.as_str())
                 || known.iter().any(|k| n.text.starts_with(k))
         };
         let used = self.parts.iter().map(|p| &p.bone);
-        let used = used.chain(self.parts.iter().filter_map(|p| p.toward.as_ref()));
+        let used = used.chain(
+            self.parts
+                .iter()
+                .flat_map(|p| p.toward.iter().chain(&p.and)),
+        );
         let used = used.chain(self.marks.iter().map(|m| &m.bone));
         let used = used.chain(self.marks.iter().filter_map(|m| m.on.as_ref()));
         let used = used.chain(self.bones.iter().filter_map(|b| b.parent.as_ref()));
@@ -977,6 +1078,9 @@ impl<N> Shape<N> {
                 .chain(tip)
                 .chain([cut, uneven])
                 .for_each(each),
+            Self::Web { a, b, thick, sag } => {
+                a.iter().chain(b).chain([thick, sag]).for_each(each);
+            }
         }
     }
 
@@ -1042,10 +1146,22 @@ impl<N> Shape<N> {
                 cut: f(cut),
                 uneven: f(uneven),
             },
+            Self::Web { a, b, thick, sag } => {
+                let (a, b) = (three(a), three(b));
+                Shape::Web {
+                    a,
+                    b,
+                    thick: f(thick),
+                    sag: f(sag),
+                }
+            }
         }
     }
 }
 
+fn trunk() -> Name {
+    Name::new("body")
+}
 const fn one() -> Num {
     Num::Is(1.0)
 }

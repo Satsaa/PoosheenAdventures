@@ -1,0 +1,16 @@
+// Round and full, and something lives in it.
+(
+    slot: "tree-crown",
+    fit: (weight: 2, suits: [("forest", 2)], never: ["cold", "dry"]),
+    names: ["Oaken", "Broad"],
+    sketch: (
+        dials: [("crown", (0.9, 1.2))],
+        skins: [("leafy", (like: "leaf", grain: Leaves(0.10)))],
+        bones: [(name: "crown", role: "crown")],
+        parts: [
+            (bone: "crown", times: 5, skin: "main", shape: Limb(to: ("0.24 * crown * cos(i * 72)", "0.18 * crown * sin(i * 72)", "0.20 * crown"), from_r: "hx * 0.42", to_r: 0.030), join: Soft(0.03)),
+            (bone: "crown", times: 9, skin: "leafy", shape: Ball("(0.150 + 0.030 * (i % 3)) * crown"), at: ("0.27 * crown * cos(i * 137)", "0.20 * crown * sin(i * 137)", "(0.24 + 0.05 * (i % 4)) * crown"), join: Soft(0.03)),
+            (bone: "crown", times: 40, skin: "leafy", shape: Limb(to: ("0.07 * cos(i * 137.5)", "0.07 * sin(i * 137.5)", "0.055 * sin(i * 47)"), from_r: 0.048, to_r: 0.006), at: ("0.37 * crown * cos(i * 137.5) * (1 - 0.35 * (i / 40))", "0.29 * crown * sin(i * 137.5) * (1 - 0.35 * (i / 40))", "(0.18 + 0.32 * i / 40) * crown")),
+        ],
+    ),
+)
