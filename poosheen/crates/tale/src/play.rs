@@ -33,6 +33,8 @@ struct Last {
     /// The last few days asked for, each with all that goes on from the day before to two days after. More than one,
     /// as snow asks what the weather was.
     days: Vec<(u32, Arc<Vec<Happening>>)>,
+    /// The last moment asked for, as snow asks for the weather of thousands of places in the same one.
+    now: Option<(Time, Arc<Now>)>,
     wet: Option<(Vec<(u8, u32)>, Wet)>,
     about: Vec<Arc<About>>,
 }
@@ -188,10 +190,18 @@ impl Play {
         all
     }
 
-    fn now(&self, t: Time) -> Now {
+    /// What goes on at a time.
+    pub fn now(&self, t: Time) -> Arc<Now> {
+        if let Some((at, now)) = &self.last().now
+            && at.to_bits() == t.to_bits()
+        {
+            return now.clone();
+        }
         let all = self.days(t);
         let near = all.iter().filter(|h| h.from < t + 48.0 && h.to > t - 24.0);
-        self.tale.now_of(near.cloned(), t)
+        let now = Arc::new(self.tale.now_of(near.cloned(), t));
+        self.last().now = Some((t, now.clone()));
+        now
     }
 
     /// How strongly something with this scope is felt at a tile.
