@@ -2016,13 +2016,19 @@ impl Supply for Scene {
     }
 
     fn shore(&self) -> Option<Arc<Shore>> {
-        let of = |area: &Area| Shore::of(area, &self.content).map(Arc::new);
-        self.turned.as_ref().map_or_else(
-            || {
-                let own = || of(&self.world.areas[self.index]);
-                self.base.shore.get_or_init(own).clone()
+        let whole = |area: &Area| Shore::of(area, &self.content).map(Arc::new);
+        let own = || whole(&self.world.areas[self.index]);
+        let own = self.base.shore.get_or_init(own).as_ref();
+        let Some(turned) = &self.turned else {
+            return own.cloned();
+        };
+        // Where there was no liquid at all, there may be some now.
+        own.map_or_else(
+            || whole(turned),
+            |s| {
+                let tiles = self.turn.0.iter().map(|t| t.0);
+                s.changed(turned, &self.content, tiles).map(Arc::new)
             },
-            of,
         )
     }
 
