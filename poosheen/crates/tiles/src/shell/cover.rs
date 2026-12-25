@@ -49,6 +49,8 @@ pub struct Laid {
     line: bool,
     /// Whether it is a cap, which goes over all else.
     pub cap: bool,
+    /// Whether it is of a course too thin for pieces, see [`Bed::lines`].
+    fine: bool,
     /// The way it faces, in 127ths.
     out: [i8; 3],
 }
@@ -57,7 +59,9 @@ impl Laid {
     /// What it shows on a slope that lies like this. Only toward the viewer are all its edges seen in their own light:
     /// elsewhere they would be mere specks, so there it takes half of its light from the slope, as caps do.
     pub fn seen(&self, slope: &Frame) -> (Ink, Frame) {
-        let own = if self.cap || slope.out[1] < 0.2 {
+        let own = if self.fine {
+            1.0
+        } else if self.cap || slope.out[1] < 0.2 {
             0.5
         } else {
             1.0
@@ -139,6 +143,27 @@ fn courses(size: &Size, over: f32, last: f32, line: &dyn Fn(f32) -> f32) -> Vec<
         at += n;
     }
     out
+}
+
+/// The least pixels in which a course is still told by a line and what is above it.
+const FINE: f32 = 2.0;
+
+/// For each course the first of those it is drawn as one with. `shown` is how many pixels each shows. Those with too few
+/// even for a line go together until they have enough for one and a tile's face, so there are fewer, but whole ones. The
+/// two below the eaves are never seen, and count for nothing.
+fn gathered(shown: impl Iterator<Item = f32>) -> Vec<usize> {
+    const ENOUGH: f32 = 3.0;
+    let mut first = 0;
+    let mut sum = ENOUGH;
+    let one = |(i, shows): (usize, f32)| {
+        let alone = i < 2 || shows >= FINE;
+        if alone || sum >= ENOUGH {
+            (first, sum) = (i, 0.0);
+        }
+        sum = if alone { ENOUGH } else { sum + shows.max(0.0) };
+        first
+    };
+    shown.enumerate().map(one).collect()
 }
 
 /// How pieces lie on one slope. Steps are counted in pixels along x, or along y where the slope looks east or west.
@@ -330,6 +355,7 @@ impl Bed<'_> {
                         step: (MIDDLE as i8 + own + step).clamp(0, 6),
                         line: false,
                         cap,
+                        fine: false,
                         out: normal.map(|v| (v * 127.0).round() as i8),
                     });
                 }
@@ -358,7 +384,7 @@ impl Bed<'_> {
         if self.under {
             // From below no more is seen of a roof than its steepest slopes, at a very flat angle.
             if c.form != CoverForm::Turf {
-                self.lines(s, &course);
+                self.lines(s, &course, &c);
             }
             return;
         }
@@ -432,7 +458,7 @@ impl Bed<'_> {
             }
         }
         if c.form != CoverForm::Turf {
-            self.lines(s, &course);
+            self.lines(s, &course, &c);
         }
     }
 
@@ -473,48 +499,98 @@ impl Bed<'_> {
                 step: MIDDLE as i8 - i8::from(dy >= 0.0),
                 line: false,
                 cap: false,
+                fine: false,
                 out: out.map(|v| (v / stretch(s) * 127.0).round() as i8),
             });
         }
     }
 
-    /// Draws the courses of which too little is seen for pieces: a fine line where each ends. Where not even that has
-    /// room beside the next, the slope is left plain.
-    fn lines(&mut self, s: &Slope, course: &Course) {
+    /// Draws the courses of which too little is seen for pieces: a fine line where each ends, and fainter ones between its
+    /// tiles where there is room. Of those with no room even for that, some go together as one. In water, where a slope
+    /// that shows so little is left plain, there are only the lines.
+    fn lines(&mut self, s: &Slope, course: &Course, c: &Cover) {
         let most = 0.5 * least(self.stock.px as f32);
         if !self.under && s.rows.iter().all(|r| course.shows(r) >= most) {
             return;
         }
         let (dx, dy) = SIDES[s.side];
+        let shown = |r: &Row| {
+            if self.under {
+                course.shows_under(r)
+            } else {
+                course.shows(r)
+            }
+        };
+        let groups = if self.under {
+            (0..s.rows.len()).collect()
+        } else {
+            gathered(s.rows.iter().map(shown))
+        };
+        let mut high = vec![0.0; s.rows.len()];
+        for (r, g) in s.rows.iter().zip(&groups) {
+            high[*g] += shown(r).max(0.0);
+        }
         let row = |i: usize| {
             let hit = self.hits.get(i).copied().flatten();
             let hit = hit.filter(|_| self.own[i] == s.own)?;
             let d = s.wall - (f32::from(hit.x) + 0.5) * dx - (f32::from(hit.y) + 0.5) * dy;
-            s.rows.partition_point(|r| r.at as f32 <= d).checked_sub(1)
+            let at = s
+                .rows
+                .partition_point(|r| r.at as f32 <= d)
+                .checked_sub(1)?;
+            Some((at, hit))
         };
+        let seed = s.seed ^ s.side as u32;
         for i in 0..self.own.len() {
-            let Some(at) = row(i) else {
+            let Some((at, hit)) = row(i) else {
                 continue;
             };
-            let r = &s.rows[at];
-            // In water a course ends up the picture, and none shows enough of itself for pieces.
-            let (shown, below) = if self.under {
-                (course.shows_under(r), i.checked_sub(self.w as usize))
-            } else {
-                (course.shows(r), Some(i + self.w as usize))
-            };
-            if !self.under && !(2.0..most).contains(&shown) {
+            let (r, group) = (&s.rows[at], groups[at]);
+            // Those have pieces.
+            if !self.under && shown(r) >= most {
                 continue;
             }
-            let ends = below.and_then(row).is_some_and(|below| below != at);
-            let line = ends && shown >= 2.0;
-            let out = [dx * r.steep, dy * r.steep, 1.0];
+            // In water a course ends up the picture, and none shows enough of itself for pieces.
+            let below = if self.under {
+                i.checked_sub(self.w as usize)
+            } else {
+                Some(i + self.w as usize)
+            };
+            let ends = below
+                .and_then(row)
+                .is_some_and(|(below, _)| groups[below] != group);
+            let line = ends && (!self.under || shown(r) >= FINE);
+            let along = match course.along {
+                [0, _] => hit.y,
+                _ => hit.x,
+            };
+            let beside = !self.under
+                && c.form != CoverForm::Straw
+                && high[group] > FINE
+                && (i32::from(along) - course.shift(c, group as i32 - 2, seed))
+                    .rem_euclid(course.wide)
+                    == 0;
+            // What looks away is darker, and no more than its edges catch the light from behind. A slope of which so
+            // little is seen would be one bright strip, so its tiles lie almost level.
+            let (face, steep) = if self.under {
+                (MIDDLE as i8, r.steep)
+            } else {
+                (MIDDLE as i8 - 1, r.steep.min(0.3))
+            };
+            let dark = match (line, beside) {
+                (true, _) if self.under => 1,
+                (true, _) => 2,
+                (false, true) => 1,
+                _ => 0,
+            };
+            let out = [dx * steep, dy * steep, 1.0];
             self.laid[i] = Some(Laid {
                 material: s.material,
-                step: MIDDLE as i8 - i8::from(line),
+                step: face - dark,
                 line,
                 cap: false,
-                out: out.map(|v| (v / stretch(r.steep) * 127.0).round() as i8),
+                fine: !self.under,
+                out: out.map(|v| (v / stretch(steep) * 127.0).round() as i8),
             });
         }
     }
@@ -1187,6 +1263,77 @@ mod tests {
                 (r.at + r.long) as f32 > 0.6 * k.reach || told.contains(&i),
                 "course {i} of {rows:?}: {told:?}"
             );
+        }
+    }
+
+    /// Courses too thin for a line go together until there is room for one, and none that has room is lost in them.
+    #[test]
+    fn thin_courses_go_together() {
+        let of = |shown: &[f32]| gathered(shown.iter().copied());
+        assert_eq!(of(&[0.5, 0.5, 2.5, 4.0]), [0, 1, 2, 3]);
+        assert_eq!(of(&[1.0; 9]), [0, 1, 2, 2, 2, 5, 5, 5, 8]);
+        assert_eq!(
+            of(&[1.0, 1.0, 1.5, 1.5, -3.0, 2.0, 0.5]),
+            [0, 1, 2, 2, 4, 5, 6]
+        );
+    }
+
+    /// However little is seen of the back of a roof, no part of it is left plain, or lit as if all of it were an edge.
+    #[test]
+    fn backs_are_never_plain() {
+        for px in [16u16, 32] {
+            let (c, mut stock) = stock(px);
+            let red = c.materials.find("red_tiles").unwrap().index;
+            let mut seen = 0;
+            for line in [
+                RoofLine::Straight,
+                RoofLine::Hat,
+                RoofLine::Broken,
+                RoofLine::Round,
+            ] {
+                for pitch in [0.6, 0.75, 0.9] {
+                    let mut b = house(8, 6);
+                    b.shell = plain_roof(&c, &mut stock, red, line);
+                    stock.shells[usize::from(b.shell)].roof.pitch = pitch;
+                    let house = House::new(&stock, &b, House::masses(&stock, &b));
+                    let k = house.blocks[0];
+                    let rows = house.rows(&k);
+                    let course = Course::new(&house.sizes[0], super::super::form::N);
+                    let name = format!("{line:?} {pitch} at {px}");
+                    let mut steps = std::collections::BTreeSet::new();
+                    let mut thin = 0;
+                    for part in 0..Plan::parts(&b) {
+                        let room = Room::of(&house, i32::from(part));
+                        let hits = raster(&house, &room);
+                        let laid = house.clad(&stock, &hits, &room);
+                        for (h, l) in hits.iter().zip(&laid) {
+                            let Some(h) = h.filter(|h| h.kind == Kind::Roof) else {
+                                continue;
+                            };
+                            let (side, d, _) = k.slope(f32::from(h.x) + 0.5, f32::from(h.y) + 0.5);
+                            let row = rows.partition_point(|r| r.at as f32 <= d) - 1;
+                            let shown = course.shows(&rows[row]);
+                            if side != 0 || shown >= 0.5 * least(f32::from(px)) {
+                                continue;
+                            }
+                            let l = l.unwrap_or_else(|| panic!("{name}: {}, {}", h.x, h.y));
+                            if !l.cap {
+                                thin += 1;
+                                steps.insert(l.step);
+                                assert!(l.fine && l.out[1] > -40, "{name}: {:?}", l.out);
+                            }
+                        }
+                    }
+                    seen += thin;
+                    // With more than a row or two there is always something to tell them by.
+                    let wide = i32::from(b.w) * i32::from(px);
+                    assert!(
+                        thin < 3 * wide || steps.len() > 1,
+                        "{name}: {thin}, {steps:?}"
+                    );
+                }
+            }
+            assert!(seen > 500, "{seen} at {px}");
         }
     }
 

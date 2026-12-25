@@ -47,10 +47,16 @@ pub enum What {
         thick: u8,
         rises: bool,
     },
-    /// Where plaster has another color, or something grows.
+    /// Where plaster has another color.
     Patch {
         wide: u8,
         high: u8,
+        kind: u8,
+    },
+    /// Some of what grows between stones and over them. Its spot is its middle.
+    Tuft {
+        /// Of [`TUFTS`].
+        size: u8,
         kind: u8,
     },
     Crack {
@@ -106,8 +112,10 @@ pub mod role {
     pub const KNOB: u8 = 7;
     pub const CLOTH: u8 = 8;
     pub const ALL: usize = 9;
+    /// What is painted on, but belongs to the wall and not to the piece.
+    pub const CLEAR: u8 = 9;
 }
-use role::{BLOOM, BODY, CLOTH, DOOR, GLASS, KNOB, LEAF, TRIM, WOOD};
+use role::{BLOOM, BODY, CLEAR, CLOTH, DOOR, GLASS, KNOB, LEAF, TRIM, WOOD};
 
 /// A pixel of a piece.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -222,7 +230,6 @@ impl Hole {
 
 /// Which pixels of a model are the piece's.
 enum Keep {
-    All,
     /// Its own part of a wall's surface: so many pixels of the wall long and high, from its spot.
     Cell(f32, f32),
     /// What stands out of the wall, and what is seen through this opening. The wall hides the rest.
@@ -295,12 +302,17 @@ impl Kit {
         self.part(skin, Shape::Box(half, round), at, [0.0; 3], Join::Soft(0.0));
     }
 
-    fn paint(&mut self, (role, step): (u8, u8), half: V3, at: V3, turn: V3) {
+    fn paint(&mut self, skin: (u8, u8), half: V3, at: V3, turn: V3) {
+        self.mark(skin, Shape::Box(half, 0.0), at, turn);
+    }
+
+    /// Paints whatever lies within a shape.
+    fn mark(&mut self, (role, step): (u8, u8), shape: Shape, at: V3, turn: V3) {
         let skin = self.skin(role, step);
         self.marks.push(Mark {
             bone: BONE.into(),
             skin,
-            shape: self.scaled(Shape::Box(half, 0.0)),
+            shape: self.scaled(shape),
             at: at.map(|v| v / self.px),
             turn,
             mirror: false,
@@ -322,6 +334,18 @@ impl Kit {
             [middle(x), 0.0, middle(z)],
             [0.0; 3],
         );
+    }
+
+    /// The bare surface of a wall, so many columns and rows from the spot, to paint on. Its own edges are out of sight.
+    fn canvas(&mut self, [wide, high]: [f32; 2], k: f32) {
+        let half = [(wide / 2.0 + 3.0) * k, 0.5, high / 2.0 + 3.0];
+        self.block((CLEAR, 3), half, [wide * k / 2.0, -0.5, high / 2.0], 0.0);
+    }
+
+    /// Paints one pixel of it, by its column and row.
+    fn dot(&mut self, skin: (u8, u8), [x, z]: [f32; 2], k: f32) {
+        let half = [0.45 * k, 0.5, 0.45];
+        self.paint(skin, half, [(x + 0.5) * k, 0.0, z + 0.5], [0.0; 3]);
     }
 
     /// An opening with a frame that stands out by a pixel, and what closes it, set back by `deep`. `frame` is how wide
@@ -362,6 +386,24 @@ const fn skin(ramp: u16) -> Skin {
 /// Pixels a frame is wide.
 pub fn frame_wide(px: f32) -> f32 {
     (px / 16.0).round().max(1.0)
+}
+
+/// Columns a frame is wide beside its opening. On a slanting side one also sees the inner side of the frame.
+pub fn frame_beside(px: f32, side: usize) -> f32 {
+    let wide = frame_wide(px);
+    if side % 2 == 1 {
+        (wide - 1.0).max(1.0)
+    } else {
+        wide
+    }
+}
+
+/// How far tufts reach aside, in columns, and up, and how many parts they have, for 32 pixels.
+pub const TUFTS: [([f32; 2], u8); 3] = [([1.6, 1.2], 2), ([2.8, 2.0], 5), ([4.0, 2.8], 9)];
+
+/// Columns and rows that a crack may take.
+fn crack_size(px: f32, side: usize) -> [f32; 2] {
+    [(0.7 * px / slant(side)).round(), (0.62 * px).round()]
 }
 
 fn bake(side: usize, what: What, px: i32, under: bool) -> Drawn {
@@ -406,7 +448,6 @@ fn bake(side: usize, what: What, px: i32, under: bool) -> Drawn {
         let up = if under { row - foot } else { foot - row };
         let (u, z) = (across * k, up - lift as f32 - shift);
         match &keep {
-            Keep::All => true,
             Keep::Cell(wide, high) => u > 0.0 && u < *wide && z > 0.0 && z < *high,
             Keep::Out(hole) => {
                 let south = if under {
@@ -430,6 +471,9 @@ fn bake(side: usize, what: What, px: i32, under: bool) -> Drawn {
         .flat_map(|y| (0..w).map(move |x| (x, y)))
         .map(|(x, y)| {
             if let Some(t) = full(x, y) {
+                if t.ramp[0] / 8 == CLEAR {
+                    return Bit::None;
+                }
                 let grain = ((f32::from(t.tone) - 128.0) / 42.5).round() as i8;
                 return Bit::Full {
                     role: t.ramp[0] / 8,
@@ -599,44 +643,104 @@ fn model(kit: &mut Kit, side: usize, what: What) -> Keep {
             Keep::Cell(w, h)
         }
         What::Patch { wide, high, kind } => {
-            let (w, h) = (f32::from(wide), f32::from(high));
-            // Scales one over the other, each of whole pixels.
-            for i in 0..4 {
-                let id = hash(i32::from(kind), i, 0x9a7c);
-                let half = [0, 1].map(|n| 0.25 + 0.2 * unit(id, n));
-                let from = [w, h].map(f32::round);
-                let size = [w * half[0], h * half[1]].map(|v| (2.0 * v).round().max(2.0));
-                let at: [f32; 2] = core::array::from_fn(|n| {
-                    ((from[n] - size[n]) * unit(id, 2 + n as u32)).round()
-                });
-                kit.block(
-                    (BODY, 3),
-                    [size[0] * k / 2.0, 0.5, size[1] / 2.0],
-                    [(at[0] + size[0] / 2.0) * k, -0.5, at[1] + size[1] / 2.0],
-                    0.0,
-                );
+            let size = [wide, high].map(f32::from);
+            kit.canvas(size, k);
+            // A few large blots that run into each other, and small ones all around their edges.
+            let mut blots = [([0.0; 2], [0.0; 2]); 3];
+            for i in 0..14 {
+                let id = hash(i as i32, i32::from(kind), 0x9a7c);
+                let way = core::f32::consts::TAU * unit(id, 0);
+                let way = [libm::cosf(way), libm::sinf(way)];
+                let (half, at): ([f32; 2], [f32; 2]) = if i < blots.len() {
+                    let half = [0, 1].map(|n| size[n] * (0.15 + 0.1 * unit(id, 1 + n as u32)));
+                    let at = [0, 1].map(|n| size[n] * (0.5 + 0.2 * way[n]));
+                    blots[i] = (half, at);
+                    (half, at)
+                } else {
+                    let (blot, middle) = blots[i % blots.len()];
+                    let far = 0.9 + 0.35 * unit(id, 1);
+                    let r = (0.09 * size[1] * (0.6 + 0.8 * unit(id, 2))).max(0.7);
+                    (
+                        [1.3 * r, r],
+                        [0, 1].map(|n| middle[n] + blot[n] * far * way[n]),
+                    )
+                };
+                // Wholly within its cell, which would cut it off along a line.
+                let at = [0, 1].map(|n| at[n].clamp(half[n] + 0.1, size[n] - half[n] - 0.1));
+                let blot = Shape::Egg([half[0] * k, p, half[1]]);
+                kit.mark((BODY, 3), blot, [at[0] * k, 0.0, at[1]], [0.0; 3]);
             }
-            Keep::Cell(w.round() * k, h.round())
+            Keep::Cell(size[0] * k, size[1])
+        }
+        What::Tuft { size, kind } => {
+            let q = if large { 1.0 } else { 0.6 };
+            let (half, n) = TUFTS[usize::from(size)];
+            let n = if large { n } else { n.div_ceil(2) };
+            for i in 0..n {
+                let id = hash(i32::from(i), i32::from(size) * 8 + i32::from(kind), 0x7f75);
+                let way = core::f32::consts::TAU * unit(id, 0);
+                let far = ((f32::from(i) + 0.5) / f32::from(n)).sqrt();
+                let up = far * libm::sinf(way);
+                let r = (1.0 + 0.7 * unit(id, 1)) * q.max(0.8);
+                let at = [
+                    half[0] * q * far * libm::cosf(way) * k,
+                    0.6 * r + 0.8,
+                    half[1] * q * up,
+                ];
+                let egg = |more: f32| Shape::Egg([1.1 * r * k, 0.6 * r, 0.9 * r].map(|v| v + more));
+                kit.part((BODY, 3), egg(0.0), at, [0.0; 3], Join::Soft(0.0));
+                // Lighter above and darker below, but not by a line.
+                let step = match up + unit(id, 2) - 0.5 {
+                    v if v < -0.2 => 2,
+                    v if v > 0.25 => 4,
+                    _ => continue,
+                };
+                kit.mark((BODY, step), egg(0.1), at, [0.0; 3]);
+            }
+            Keep::Out(None)
         }
         What::Crack { kind } => {
-            let mut from = [0.0, -0.2, 0.0];
-            for i in 0..4 {
-                let id = hash(i32::from(kind), i, 0xc4ac);
-                let way = if i % 2 == 0 { 1.0 } else { -0.4 };
-                let to = [
-                    way * (0.03 + 0.06 * unit(id, 0)) * p,
-                    0.0,
-                    -(0.06 + 0.06 * unit(id, 1)) * p,
-                ];
-                let limb = Shape::Limb {
-                    to,
-                    from_r: 0.5,
-                    to_r: 0.5,
-                };
-                kit.part((BODY, 3), limb, from, [0.0; 3], Join::Soft(0.0));
-                from = core::array::from_fn(|i| from[i] + to[i]);
+            let size = crack_size(p, side);
+            kit.canvas(size, k);
+            let dice = |i: i32, more: i32| hash(i, i32::from(kind) + 8 * more, 0xc4ac);
+            let id = dice(-1, 0);
+            let mut x = (size[0] * (0.35 + 0.3 * unit(id, 0))).floor();
+            let mut z = size[1] - 1.0;
+            let mut way = if unit(id, 1) < 0.5 { -1.0 } else { 1.0 };
+            let n = (size[1] * (0.65 + 0.3 * unit(id, 2))) as i32;
+            // Down the wall, now to one side and now to the other, and finer toward its end.
+            for i in 0..n {
+                let id = dice(i, 0);
+                let step = if i < n / 2 { 2 } else { 3 };
+                kit.dot((BODY, step), [x, z], k);
+                // A branch or two that leave it to the other side.
+                let forks = i == n / 3 || large && i == 2 * n / 3;
+                if forks {
+                    let (mut bx, mut bz) = (x, z);
+                    for b in 0..(n / 4).max(3) + (3.0 * unit(id, 3)) as i32 {
+                        bx -= way;
+                        if unit(dice(b, i), 0) < 0.6 {
+                            bz -= 1.0;
+                        }
+                        kit.dot((BODY, 3), [bx, bz], k);
+                    }
+                }
+                if x < 2.0 {
+                    way = 1.0;
+                } else if x > size[0] - 3.0 {
+                    way = -1.0;
+                } else if !forks && unit(id, 0) < 0.22 {
+                    way = -way;
+                }
+                if unit(id, 1) < 0.6 {
+                    x += way;
+                    if unit(id, 2) < 0.25 {
+                        kit.dot((BODY, step), [x, z], k);
+                    }
+                }
+                z -= 1.0;
             }
-            Keep::All
+            Keep::Cell(size[0] * k, size[1])
         }
         What::Leaf { kind } => {
             // One in front of two, each large enough to be told.
@@ -662,11 +766,13 @@ fn model(kit: &mut Kit, side: usize, what: What) -> Keep {
                 tall: f32::from(tall),
                 head,
             };
-            let frame = frame_wide(p);
-            let deep = frame;
-            kit.opening(&hole, [frame * k, frame], deep);
+            let (frame, beside) = (frame_wide(p), frame_beside(p, side));
+            // Who looks along a wall sees the less of what closes an opening the deeper it lies, so there it lies almost
+            // in the wall's surface.
+            let deep = if falls(side) == 0 { frame } else { 0.5 };
+            kit.opening(&hole, [beside * k, frame], deep);
             // The sill stands out below.
-            let sill = hole.half + (frame + 1.0) * k;
+            let sill = hole.half + (beside + 1.0) * k;
             let thick = frame + 1.0;
             let at = [0.0, 0.5, -thick / 2.0];
             kit.block((TRIM, 3), [sill, 1.5, thick / 2.0], at, 0.3);
@@ -1005,6 +1111,156 @@ mod tests {
                 !below.is_empty() && same * 10 < below.len() * 9,
                 "{side}: {same}"
             );
+        }
+    }
+
+    /// The dark of an open window is about as wide on a slanting wall as on one that looks south.
+    #[test]
+    fn openings_are_as_wide_aslant() {
+        for (px, under) in [(16, false), (32, false), (16, true), (32, true)] {
+            let (half, tall) = (px / 6, px / 2);
+            let what = What::Window {
+                half: half as u8,
+                tall: tall as u8,
+                head: Head::Square,
+                bars: (0, 0),
+                gleam: 0,
+                broken: true,
+            };
+            let dark = |side| {
+                let all = pixels(side, what, px, under);
+                let open = |b: &(i32, i32, Bit)| {
+                    b.1 == tall / 2 && matches!(b.2, Bit::Full { role: WOOD, .. })
+                };
+                all.into_iter().filter(open).count() as i32
+            };
+            let south = dark(super::super::form::S);
+            assert_eq!(south, 2 * half, "at {px}, water {under}");
+            for side in [SE, SW] {
+                let n = dark(side);
+                assert!(
+                    n + 2 >= south && n * 3 >= south * 2,
+                    "side {side} at {px}, water {under}: {n} of {south}"
+                );
+            }
+        }
+    }
+
+    /// The longest straight stretch of a piece's edge, level or upright, in pixels.
+    fn straight(all: &[(i32, i32, Bit)]) -> i32 {
+        let there: std::collections::BTreeSet<_> = all.iter().map(|b| (b.0, b.1)).collect();
+        let mut longest = 0;
+        for (dx, dz) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] {
+            let edge =
+                |x: i32, z: i32| there.contains(&(x, z)) && !there.contains(&(x + dx, z + dz));
+            for &(x, z) in &there {
+                let n = (0i32..).take_while(|n| edge(x + n * dz.abs(), z + n * dx.abs()));
+                longest = longest.max(n.count() as i32);
+            }
+        }
+        longest
+    }
+
+    /// Stains have no straight edges, which would show the cell they are laid in, and lie flat in the wall.
+    #[test]
+    fn stains_are_ragged() {
+        for (px, wide, high) in [(16, 13, 9), (32, 26, 18), (32, 18, 18)] {
+            for side in [SE, super::super::form::S, SW] {
+                for kind in 0..4 {
+                    let all = pixels(side, What::Patch { wide, high, kind }, px, false);
+                    let (w, h) = (i32::from(wide), i32::from(high));
+                    let n = all.len() as i32;
+                    assert!(n * 5 > w * h, "side {side} at {px}, {kind}: {n}");
+                    assert!(n * 5 < w * h * 4, "side {side} at {px}, {kind}: {n}");
+                    let edge = straight(&all);
+                    assert!(
+                        edge * 2 <= w.max(h) + 2,
+                        "side {side} at {px}, {kind}: {edge}"
+                    );
+                    let flat = |b: &Bit| matches!(b, Bit::Full { step: 3, .. });
+                    assert!(
+                        all.iter().all(|b| flat(&b.2)),
+                        "side {side} at {px}, {kind}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// A crack is one thing, a pixel wide, that goes down the wall and bends, and never a long level dash.
+    #[test]
+    fn cracks_bend_and_branch() {
+        for px in [16, 32] {
+            for side in [SE, super::super::form::S, SW] {
+                for kind in 0..6 {
+                    let all = pixels(side, What::Crack { kind }, px, false);
+                    let there: std::collections::BTreeSet<_> =
+                        all.iter().map(|b| (b.0, b.1)).collect();
+                    let name = format!("side {side} at {px}, {kind}");
+                    let rows = there
+                        .iter()
+                        .map(|p| p.1)
+                        .collect::<std::collections::BTreeSet<_>>();
+                    let columns = there
+                        .iter()
+                        .map(|p| p.0)
+                        .collect::<std::collections::BTreeSet<_>>();
+                    assert!(rows.len() as i32 * 3 > px, "{name}: {} rows", rows.len());
+                    assert!(columns.len() > 2, "{name}: {} columns", columns.len());
+                    // Somewhere it is in two places at once.
+                    let forks = rows.iter().any(|z| {
+                        let row: Vec<_> = there.iter().filter(|p| p.1 == *z).map(|p| p.0).collect();
+                        row.windows(2).any(|w| w[1] - w[0] > 1)
+                    });
+                    // In small there is not always room for a branch.
+                    assert!(forks || px < 24, "{name}");
+                    let level = there
+                        .iter()
+                        .map(|(x, z)| (0..).take_while(|n| there.contains(&(x + n, *z))).count())
+                        .max();
+                    assert!(level.is_some_and(|n| n <= 6), "{name}: {level:?}");
+                    let mut found = vec![*there.first().unwrap()];
+                    let mut left = there.clone();
+                    left.remove(&found[0]);
+                    let mut next = 0;
+                    while let Some((x, z)) = found.get(next).copied() {
+                        next += 1;
+                        for (dx, dz) in (-1..=1).flat_map(|a| (-1..=1).map(move |b| (a, b))) {
+                            if left.remove(&(x + dx, z + dz)) {
+                                found.push((x + dx, z + dz));
+                            }
+                        }
+                    }
+                    assert!(left.is_empty(), "{name}: {left:?} is apart");
+                }
+            }
+        }
+    }
+
+    /// Tufts on a wall are of more than one step, and larger ones cover more.
+    #[test]
+    fn tufts_on_walls_are_speckled() {
+        for px in [16, 32] {
+            for side in [SE, super::super::form::S, SW] {
+                for kind in 0..4 {
+                    let mut before = 0;
+                    for size in 0..TUFTS.len() as u8 {
+                        let mut all = pixels(side, What::Tuft { size, kind }, px, false);
+                        all.retain(|b| b.2 != Bit::Line);
+                        let name = format!("side {side} at {px}, {size} {kind}");
+                        assert!(all.len() > before, "{name}: {} after {before}", all.len());
+                        before = all.len();
+                        let steps: std::collections::BTreeSet<_> = all
+                            .iter()
+                            .filter_map(|b| match b.2 {
+                                Bit::Full { step, .. } => Some(step),
+                                _ => None,
+                            })
+                            .collect();
+                        assert!(size < 2 || steps.len() > 1, "{name}: {steps:?}");
+                    }
+                }
+            }
         }
     }
 

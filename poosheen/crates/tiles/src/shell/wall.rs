@@ -7,7 +7,7 @@
 //! there they have square heads.
 
 use super::form::{Block, E, N, S, SE, SIDES, SW, W};
-use super::joinery::{Bit, What, falls, frame_wide, role, slant};
+use super::joinery::{Bit, TUFTS, What, falls, frame_beside, frame_wide, role, slant};
 use super::look::{At, plain};
 use super::{Frame as Room, Hit, House, Kind, Pane, index};
 use crate::bake::{Frame, Stock};
@@ -322,9 +322,11 @@ impl Site<'_> {
             };
             let seed = seed ^ (0x5b1 * (n as u32 + 1));
             match l.pattern {
-                Pattern::Mottle { size } if l.cover < 1.0 => {
-                    self.patches(f, size, l.cover, bounds, &cast, seed);
-                }
+                // On a smooth wall that is a stain. What is found on stones or boards grows there.
+                Pattern::Mottle { size } if l.cover < 1.0 => match laid {
+                    None => self.patches(f, size, l.cover, bounds, &cast, seed),
+                    Some((c, ..)) => self.tufts(f, size, l.cover, c.high, bounds, &cast, seed),
+                },
                 Pattern::Cracks { size } => {
                     let own = ground.step - MIDDLE as i8 - 1;
                     // Between stones there are cracks enough.
@@ -437,11 +439,50 @@ impl Site<'_> {
         }
     }
 
+    /// Lays tufts where something grows on courses so many pixels high: most gladly along the joints between them, and
+    /// larger the farther within its patch.
+    fn tufts(
+        &mut self,
+        f: &Face,
+        size: f32,
+        share: f32,
+        high: i32,
+        [west, east, low, top]: [i32; 4],
+        cast: &Cast,
+        seed: u32,
+    ) {
+        let p = self.px();
+        let seed = seed ^ f.side as u32;
+        let each = if p < 24.0 { 2 } else { 3 };
+        for n in low.div_euclid(each)..=top.div_euclid(each) {
+            for k in west.div_euclid(each)..=east.div_euclid(each) {
+                let id = hash(k, n, seed);
+                let [aside, up] = [0, 1].map(|i| (unit(id, i) * each as f32) as i32);
+                let (x, z) = (k * each + aside, n * each + up);
+                let (u, v) = (x as f32 * slant(f.side) / p, z as f32 / p);
+                let at = |size, dice| noise(u, v, size, [64.0; 2], dice);
+                let joint = (z - f.low.max(0)).rem_euclid(high) >= high - 2;
+                let more = if joint { 0.06 } else { -0.04 };
+                let within =
+                    at(size, seed) + 0.2 * at(0.12, seed ^ 0x55) + more - (0.95 - 0.9 * share);
+                if within <= 0.0 {
+                    continue;
+                }
+                let what = What::Tuft {
+                    size: (within / 0.06).min(TUFTS.len() as f32 - 1.0) as u8,
+                    kind: (unit(id, 2) * 4.0) as u8,
+                };
+                let own = cast.own - i8::from(unit(id, 3) < 0.3);
+                self.put(f, what, (x, z), &Cast { own, ..*cast });
+            }
+        }
+    }
+
     fn cracks(&mut self, f: &Face, size: f32, share: f32, b: [i32; 4], cast: &Cast, seed: u32) {
         let p = self.px();
         let cell = [size * p / slant(f.side), size * p].map(|v| v.round().max(4.0) as i32);
-        for (x, z, id) in self.cells(f, cell, 3.0 * share, b, seed) {
-            let kind = (unit(id, 3) * 4.0) as u8;
+        for (x, z, id) in self.cells(f, cell, 2.0 * share, b, seed) {
+            let kind = (unit(id, 3) * 6.0) as u8;
             self.put(f, What::Crack { kind }, (x, z), cast);
         }
     }
@@ -846,7 +887,8 @@ impl House<'_> {
             }
             head = Head::Square;
         }
-        let half = (half / k).round().max(2.0);
+        // As many columns on every side, or little would be left of the panes where one looks along the wall.
+        let half = half.round().max(2.0);
         let trim = self.choice.trim;
         let broken = self.b.ruin > 0;
         let mut ramps = [trim; role::ALL];
@@ -871,13 +913,13 @@ impl House<'_> {
         if broken || !hangs {
             return;
         }
-        let frame = frame_wide(p);
+        let (frame, beside) = (frame_wide(p), frame_beside(p, f.side));
         if let Some(green) = self.choice.boxes() {
             let mut ramps = [green; role::ALL];
             ramps[usize::from(role::WOOD)] = self.beam();
             ramps[usize::from(role::LEAF)] = index(w.leaf);
             let planter = What::Planter {
-                half: (half + frame) as u8,
+                half: (half + beside) as u8,
                 high: (0.16 * p).round().max(4.0) as u8,
                 kind: (unit(pane, 4) * 3.0) as u8,
             };
@@ -894,7 +936,7 @@ impl House<'_> {
                 wide: wide as u8,
                 high: tall as u8,
             };
-            let off = (half + frame) as i32;
+            let off = (half + beside) as i32;
             for x in [x - off - wide as i32, x + off] {
                 site.put(f, shutter, (x, z), &self.cast(ramp));
             }
