@@ -12,7 +12,7 @@
         bars: ["bane", "regalia", "plating"],
         at: (0, 0.13, 0.05),
         turn: (4, 0, 0),
-        from: (0, 0, "-bh * 0.62"),
+        from: (0, 0, "-bh * 0.62 - 0.15"),
         size: 0.92,
         waist: (0.120, "bw * 0.44"),
     )),

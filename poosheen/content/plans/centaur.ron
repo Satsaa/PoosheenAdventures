@@ -11,7 +11,7 @@
         lower: (plan: "quadruped", without: ["head", "back", "tail", "bane", "regalia", "weakspot", "plating", "shroud", "pattern"], dials: [("legs", (0.36, 0.46)), ("bulk", (0.10, 0.50)), ("long", (0.8, 1.5)), ("chest", (0, 0.4))]),
         at: (0, "bl * 0.70", "bh * 0.30"),
         turn: (8, 0, 0),
-        from: (0, 0, "-bh * 0.42"),
+        from: (0, 0, "-bh * 0.42 - 0.20"),
         size: "1.04 + 0.6 * (bw - 0.21)",
         waist: ("bw * 0.70", "bw * 0.52"),
     )),

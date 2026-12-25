@@ -61,8 +61,8 @@ type Bodied = (Option<Ref<Breed>>, Ref<Plan>);
 struct Given {
     /// Those of the entries that are chosen before it.
     by: Vec<(Entry, Vec<u64>)>,
-    /// All of these that a species does not have yet.
-    later: Words,
+    /// Those of all upper bodies, which joined ones get, if the entry goes by them.
+    above: Words,
     /// Any that a creature has by itself, so that no country has to bring them.
     own: BTreeSet<u64>,
     /// Those of the countries there are, which creatures may have as well.
@@ -143,19 +143,16 @@ impl Given {
             }
         };
         by.retain(|b| b.0 != entry && before.contains(&b.0.0));
-        let mut later = Words::default();
-        let settled = |f: &str| CHOSEN[..2].contains(&f);
-        let words = by.iter().filter(|b| !settled(b.0.0));
-        words.flat_map(|b| &b.1).copied().for_each(|w| later.put(w));
+        let mut uppers = Words::default();
         if !habit && before.contains(&Kit::FOLDER) {
-            above().for_each(|a| later.all(&a.words));
+            above().for_each(|a| uppers.all(&a.words));
         }
         let land = (c.biomes.iter().flat_map(|e| &e.2.tags))
             .chain(c.themes.iter().flat_map(|e| &e.2.tags))
             .map(|t| Word::key(&t.0));
         Self {
             by,
-            later,
+            above: uppers,
             own,
             land: land.collect(),
             reach: c.plans.iter().map(|p| Reach::of(p.0, c)).collect(),
@@ -167,9 +164,17 @@ impl Given {
         self.land.contains(&w.key) || !self.own.contains(&w.key)
     }
 
-    /// Whether a creature that has these words so far may still come to suit it.
-    fn could(&self, words: &Words, fit: &Fit) -> bool {
-        let may = |w: &Word| words.has(w) || self.later.has(w);
+    /// Whether a species on such a body may still get this word from what is chosen after it.
+    fn later(&self, w: &Word, of: Bodied, c: &Content) -> bool {
+        let settled = |f: &str| CHOSEN[..2].contains(&f);
+        let mut open = self.by.iter().filter(|b| !settled(b.0.0));
+        c.plans[of.1].joined.is_some() && self.above.has(w)
+            || open.any(|(e, words)| words.contains(&w.key) && self.can(*e, of, c))
+    }
+
+    /// Whether a creature on such a body that has these words so far may still come to suit it.
+    fn could(&self, words: &Words, fit: &Fit, of: Bodied, c: &Content) -> bool {
+        let may = |w: &Word| words.has(w) || self.later(w, of, c);
         !fit.never.iter().any(|w| words.has(w))
             && fit.needs.iter().all(may)
             && (fit.only.is_empty() || fit.only.iter().any(may))
@@ -440,7 +445,12 @@ fn attempt(
     if asks.of::<Habit>().next().is_some() {
         words.add(content.ways[s.way].temper.word());
     }
-    if !way || !showdown || !fits.iter().all(|f| given.could(&words, f)) {
+    if !way
+        || !showdown
+        || !fits
+            .iter()
+            .all(|f| given.could(&words, f, (breed, plan), content))
+    {
         return None;
     }
     if let Some(v) = asks.of::<Variant>().next() {

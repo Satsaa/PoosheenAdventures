@@ -10,7 +10,7 @@
         fit: (weight: 3),
         words: ["gaunt"],
         without: ["foot", "knee", "hip", "shroud"],
-        dials: [("bulk", (0.2, 0.9)), ("lop", (-0.5, 0.5))],
+        dials: [("bulk", (0.2, 0.9)), ("arms", (0, 0.4)), ("lop", (-0.5, 0.5))],
         sketch: (parts: [
             // Shoulders, and ribs that stand out over the waist.
             (bone: "upper.body", skin: "main", shape: Egg(("up_bw * 1.38 * up_size", "up_bd * 1.20 * up_size", "up_bh * 0.50 * up_size")), at: (0, 0.01, "up_bh * 0.46 * up_size"), join: Soft(0.05)),

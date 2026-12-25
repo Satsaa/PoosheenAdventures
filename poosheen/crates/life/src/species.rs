@@ -233,7 +233,7 @@ impl Species {
     /// The thing it passes for, if its plan does that.
     pub fn sham<'c>(&self, content: &'c Content) -> Option<&'c Sham> {
         let all = &content.plans[self.plan].things;
-        let mut rng = Rng::new(self.seed).fork("sham");
+        let mut rng = Rng::new(self.seed).fork("guise");
         let likely = all.iter().map(|s| self.words.weigh(&s.fit));
         rng.weighted(likely).map(|i| &all[i]).or(all.first())
     }
