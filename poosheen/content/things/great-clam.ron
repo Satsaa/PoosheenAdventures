@@ -1,0 +1,14 @@
+(
+    name: "Great clam",
+    about: "It has eleven eyes along its lip, and all of them have seen you.",
+    tags: ["container", "shell"],
+    models: [("great-clam", 1)],
+    solid: true,
+    holds: (
+        top: 0.26,
+        locks: true,
+        at: [("flooded", 3), ("water", 2.5), ("shore", 1.5)],
+        only: ["water", "flooded", "shore", "beach", "seaside"],
+        usual: (any: ["treasure", "jewel", "money"], chance: 0.9, many: (1, 2)),
+    ),
+)

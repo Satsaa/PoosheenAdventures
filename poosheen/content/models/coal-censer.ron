@@ -1,0 +1,44 @@
+// A pierced iron bowl of coals on three chains, such as one swings in front of a coffin.
+(
+    grip: (at: (0, 0, 0.66), upright: true),
+    forms: {"worn": (size: 0.75)},
+    front: 0.6,
+    size: 1.15,
+    skins: [
+        (ramp: "iron", shine: 0.8, polish: 0.5),
+        (ramp: "brass", shine: 0.9, polish: 0.5),
+        (ramp: "ember", glow: 1),
+        (ramp: "flame", glow: 1, bare: true, sheds: Some("fire")),
+    ],
+    bones: [
+        (name: "bowl", at: (0, 0, 0.66)),
+        (name: "flame", parent: Some("bowl"), at: (0, 0.02, -0.3)),
+    ],
+    parts: [
+        // The bowl is cut open first, before there are chains to cut.
+        (bone: "bowl", skin: 0, shape: Egg((0.19, 0.19, 0.17)), at: (0, 0, -0.4)),
+        (bone: "bowl", skin: 2, shape: Box((0.3, 0.3, 0.2), 0), at: (0, 0, -0.16), join: Cut),
+        (bone: "bowl", skin: 1, shape: Ring(r: 0.05, tube: 0.02), turn: (90, 0, 0)),
+        (bone: "bowl", skin: 1, shape: Cone(base: 0.06, tip: 0.03, height: 0.05), at: (0, 0, -0.11)),
+        // Chains, link by link.
+        (bone: "bowl", skin: 0, times: 6, shape: Ball(0.02), at: ("0.045 + 0.025 * i", 0.03, "-0.13 - 0.045 * i"), mirror: true),
+        (bone: "bowl", skin: 0, times: 6, shape: Ball(0.02), at: (0, "-0.03 - 0.022 * i", "-0.13 - 0.045 * i")),
+        // The rim, the coals, and a foot that ends in a point.
+        (bone: "bowl", skin: 1, shape: Ring(r: 0.185, tube: 0.025), at: (0, 0, -0.37)),
+        (bone: "bowl", skin: 1, shape: Limb(to: (0, 0, -0.08), from_r: 0.045, to_r: 0.01), at: (0, 0, -0.56)),
+        (bone: "bowl", skin: 2, shape: Egg((0.14, 0.14, 0.05)), at: (0, 0, -0.36)),
+        (bone: "flame", skin: 3, shape: Limb(to: (0, 0, 0.12), from_r: 0.07, to_r: 0.015)),
+    ],
+    marks: [
+        // A grin of holes with the coals behind it.
+        (bone: "bowl", skin: 2, times: 5, shape: Egg((0.02, 0.05, 0.026)), at: ("0.058 * (i - 2)", "0.17 - 0.012 * abs(i - 2)", "-0.47 + 0.012 * abs(i - 2)"), keep: true),
+        (bone: "bowl", skin: 2, shape: Limb(to: (0.035, 0, 0.02), from_r: 0.015, to_r: 0.012), at: (0.045, 0.18, -0.425), mirror: true, keep: true),
+    ],
+    clips: {
+        "idle": (seconds: 1.6, frames: 10, tracks: [
+            (bone: "bowl", of: Turn, waves: [(amount: (0, 6, 0))]),
+            (bone: "flame", of: Swell, waves: [(amount: (0.12, 0, 0.35), turns: 2, phase: 0.2)]),
+        ]),
+    },
+    views: 1,
+)
