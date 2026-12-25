@@ -1,5 +1,5 @@
 (
-    name: "Basalt", ramp: "basalt", tags: ["hard", "stony", "hot"], covers: 26, ragged: 0.06,
+    name: "Basalt", ramp: "basalt", tags: ["hard", "stony", "hot"], covers: 26, ragged: 0.06, passes: ["wild", "underground"],
     ground: (layers: [
         (pattern: Pebbles(size: 0.5), relief: 0.04),
     ]),

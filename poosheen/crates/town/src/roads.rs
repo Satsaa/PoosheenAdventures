@@ -113,8 +113,8 @@ pub fn join(rng: &Rng, g: &mut Ground, settings: &Settings, sites: &[Site], goal
     let mut group: Vec<usize> = (0..n).collect();
     let mut legs: Vec<Leg> = Vec::new();
     let mut search = Search::default();
-    // Land that is known to be all one can reach from somewhere.
-    let mut island = vec![0u32; price.len()];
+    // Land that is known to be all one can reach from somewhere, by a way of one tile and by a wide one.
+    let mut island = [vec![0u32; price.len()], vec![0u32; price.len()]];
     let mut islands = 0;
     let mut close = vec![0u8; n];
     for (_, i, j) in pairs {
@@ -143,7 +143,8 @@ pub fn join(rng: &Rng, g: &mut Ground, settings: &Settings, sites: &[Site], goal
         let (Some(from), Some(to)) = (g.index(start), g.index(goal)) else {
             continue;
         };
-        if island[from] != island[to] {
+        let of = usize::from(wide > 1);
+        if island[of][from] != island[of][to] {
             continue;
         }
         let mut ask = Prices {
@@ -158,7 +159,7 @@ pub fn join(rng: &Rng, g: &mut Ground, settings: &Settings, sites: &[Site], goal
         let line = search.find(g, &ask, start, goal, 0.6, |c| price[c]);
         let Some(line) = line else {
             islands += 1;
-            for (c, k) in island.iter_mut().enumerate() {
+            for (c, k) in island[of].iter_mut().enumerate() {
                 if search.been(c) {
                     *k = islands;
                 }
@@ -719,5 +720,30 @@ mod tests {
         assert_eq!(up(&g, 6), Some(first), "the same may be used again");
         assert_eq!(up(&g, 11), None);
         assert!(up(&g, 16).is_some(), "far enough away");
+    }
+
+    #[test]
+    fn a_path_goes_where_no_wide_road_does() {
+        let mut area = Area::new("Meadow", AreaKind::Surface, 48, 40);
+        area.tiles.fill(Tile::all(Cell {
+            form: Form::Floor,
+            level: 0,
+            material: 0,
+        }));
+        let mut g = Ground::new(&area, Point::default(), 48, 40);
+        // Two meadows, with a gap a tile wide between them and somebody in it.
+        for (x, y) in (0..40)
+            .filter(|y| *y != 20)
+            .flat_map(|y| [22, 23, 24].map(|x| (x, y)))
+        {
+            g.free[y * 48 + x] = 0;
+        }
+        let goal = |x: i32, draws: f32| Goal {
+            at: Point::new(x, 20),
+            draws,
+        };
+        let goals = [goal(6, 1000.0), goal(40, 1000.0), goal(23, 0.1)];
+        let net = join(&Rng::new(1), &mut g, &Settings::default(), &[], &goals);
+        assert_eq!(net.cut_off, [0u32; 0]);
     }
 }

@@ -1,0 +1,15 @@
+(
+    name: "Bells behind a weight",
+    about: "The bells hang in a room that something has to hold open, and the order is shown outside.",
+    tags: ["music"],
+    weight: 1.5,
+    level: (0.1, 0.8),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Wall, Low]),
+        Gate(zone: "a", name: "ga", what: [Door]),
+        Put(name: "p", what: [Plate], zone: "main", tells: Some("ga")),
+        Put(name: "w", what: [Load, Block], zone: "main"),
+        Put(name: "s", what: [Chime], zone: "a", tells: Some("door")),
+    ],
+)

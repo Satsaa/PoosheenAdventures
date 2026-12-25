@@ -196,6 +196,30 @@ impl Entry {
     }
 }
 
+/// What a frame did not ask for, listed once in it, as finding out means going through all there is.
+#[derive(Default)]
+struct Unseen {
+    frame: Option<u64>,
+    /// The longest unseen last.
+    keys: Vec<Key>,
+}
+
+impl Unseen {
+    /// What was unseen for longest and is still there, to be dropped next.
+    fn next(&mut self, entries: &BTreeMap<Key, Entry>, now: u64) -> Option<Key> {
+        if self.frame != Some(now) {
+            let old = entries.iter().filter(|e| e.1.used_at < now);
+            let mut old: Vec<(u64, Key)> = old.map(|(k, e)| (e.used_at, *k)).collect();
+            old.sort_unstable_by(|a, b| b.cmp(a));
+            self.keys = old.into_iter().map(|o| o.1).collect();
+            self.frame = Some(now);
+        }
+        // Some was asked for since, or went and came again.
+        let still = |k: &Key| entries.get(k).is_some_and(|e| e.used_at < now);
+        std::iter::from_fn(|| self.keys.pop()).find(still)
+    }
+}
+
 /// What is needed to draw a strip.
 #[derive(Clone, Copy, Debug)]
 pub struct Place {
@@ -254,6 +278,7 @@ pub struct Atlas {
     pages: Vec<Page>,
     max_pages: usize,
     entries: BTreeMap<Key, Entry>,
+    unseen: Unseen,
     /// Table slots.
     free: Runs,
     pub parts: Parts,
@@ -310,6 +335,7 @@ impl Atlas {
             pages: vec![Page::default(), Page::default()],
             max_pages: max_pages.clamp(2, layers as usize),
             entries: BTreeMap::new(),
+            unseen: Unseen::default(),
             free: Runs::new(TABLE_SLOTS * TABLE_ROWS),
             parts: Parts::new(device),
             remade: 0,
@@ -420,14 +446,6 @@ impl Atlas {
         }
     }
 
-    /// What this frame has not asked for, the longest unseen last.
-    fn unseen(&self, now: u64) -> Vec<Key> {
-        let old = self.entries.iter().filter(|e| e.1.used_at < now);
-        let mut old: Vec<(u64, Key)> = old.map(|(k, e)| (e.used_at, *k)).collect();
-        old.sort_unstable_by(|a, b| b.cmp(a));
-        old.into_iter().map(|o| o.1).collect()
-    }
-
     fn grow(&mut self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder) -> bool {
         let (old, new) = (self.pages.len(), (self.pages.len() * 2).min(self.max_pages));
         if new == old {
@@ -474,13 +492,11 @@ impl Atlas {
         if frames == 0 {
             return None;
         }
-        // Found out only when something has to go.
-        let mut old: Option<Vec<Key>> = None;
         let slot = loop {
             if let Some(s) = self.slots(frames) {
                 break s;
             }
-            let key = old.get_or_insert_with(|| self.unseen(now)).pop()?;
+            let key = self.unseen.next(&self.entries, now)?;
             self.drop_entry(key);
         };
         let (parts, heads) = self.shapes(device, queue, &strip.frames[..frames as usize]);
@@ -546,7 +562,7 @@ impl Atlas {
                     queue.submit([encoder.finish()]);
                     continue;
                 }
-                match old.get_or_insert_with(|| self.unseen(now)).pop() {
+                match self.unseen.next(&self.entries, now) {
                     Some(k) => self.drop_entry(k),
                     None if !cleared => {
                         cleared = true;
@@ -817,6 +833,42 @@ mod tests {
         for name in ["tree", "reeds", "signpost"] {
             assert!(!is(name), "{name} is as good upside down");
         }
+    }
+
+    #[test]
+    fn what_goes_is_the_longest_unseen_that_nobody_asked_for_since() {
+        let entry = |used_at| Entry {
+            slot: 0,
+            frames: 1,
+            rate: 0,
+            spots: Vec::new(),
+            used_at,
+            reach: [0; 4],
+            top: 0,
+            parts: (0, 0),
+            heads: Vec::new(),
+            foot: 0,
+            deep: false,
+            stirs: false,
+        };
+        let key = |i| (1, StripId(i));
+        let mut all: BTreeMap<Key, Entry> = [(0, 3), (1, 1), (2, 9), (3, 2), (4, 4)]
+            .map(|(i, at)| (key(i), entry(at)))
+            .into();
+        let mut unseen = Unseen::default();
+        assert_eq!(unseen.next(&all, 9), Some(key(1)));
+        all.remove(&key(1));
+        // Listed once in a frame, though what was asked for since stays, and so does what is new.
+        let listed = unseen.keys.len();
+        all.insert(key(3), entry(9));
+        all.insert(key(1), entry(9));
+        assert_eq!(unseen.next(&all, 9), Some(key(0)));
+        assert_eq!(unseen.keys.len(), listed - 2);
+        all.remove(&key(0));
+        assert_eq!(unseen.next(&all, 9), Some(key(4)));
+        all.remove(&key(4));
+        assert_eq!(unseen.next(&all, 9), None);
+        assert_eq!(unseen.next(&all, 10), Some(key(1)));
     }
 
     #[test]

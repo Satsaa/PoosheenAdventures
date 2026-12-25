@@ -1,6 +1,8 @@
 // The encyclopedia: everything in the world that is shown. What it says and draws comes from the program (`Book`), in a
 // worker of its own where there may be one; nothing here knows any entry, and only the icons know kinds.
+
 import { style } from "./late.js";
+import { whole } from "./pixels.js";
 
 const ROW = 56;
 // So many looks are side by side below the stage. The arrows go through all.
@@ -62,7 +64,7 @@ const button = (name, label, onclick) => {
 };
 
 // Asks the program.
-async function asker({ hire, program }) {
+async function asker({ hire, program, broke }) {
   const worker = hire?.("book-worker.js");
   if (!worker) {
     const { Book, Screen } = await import("./view.js");
@@ -79,41 +81,27 @@ async function asker({ hire, program }) {
     };
   }
   let n = 0;
-  let heard = false;
-  let dead = false;
   const waits = new Map();
   worker.onmessage = ({ data: [i, made, wrong] }) => {
-    heard = true;
     // It may have been given up already.
     if (!waits.has(i)) return;
     const { done, fail } = waits.get(i);
     waits.delete(i);
     wrong ? fail(new Error(wrong)) : done(made);
   };
-  const lose = (why) => {
-    for (const { fail } of waits.values()) fail(new Error(why));
-    waits.clear();
-  };
   worker.onerror = (e) => {
     e.preventDefault();
-    // One that never answered anything did not even begin, and will not hear of what is asked later.
-    dead = !heard;
-    lose(e.message);
+    for (const { fail } of waits.values()) fail(new Error(e.message));
+    waits.clear();
+    broke(e);
   };
   worker.postMessage(program);
   const ask = (what, ...of) => new Promise((done, fail) => {
-    if (dead) return fail(new Error("nobody answers"));
     waits.set(++n, { done, fail });
     // A canvas is handed over, not copied.
     worker.postMessage([n, what, of], what === "screen" ? of : []);
   });
-  return Object.assign(ask, {
-    end() {
-      dead = true;
-      worker.terminate();
-      lose("ended");
-    },
-  });
+  return Object.assign(ask, { end: () => worker.terminate() });
 }
 
 // Asks one question at a time, what matters most first: the page and its stage, then where it leads to, the looks below
@@ -158,7 +146,7 @@ function picture(bytes) {
 // Shows it, every pixel of it as so many whole ones of the screen as fit.
 function paint(canvas, p, w, h, most = 99) {
   const dots = devicePixelRatio || 1;
-  const times = Math.max(1, Math.min(most, Math.floor(Math.min(w * dots / p.w, h * dots / p.h))));
+  const times = whole(Math.min(most, w * dots / p.w, h * dots / p.h));
   if (canvas.width !== p.w || canvas.height !== p.h) {
     canvas.width = p.w;
     canvas.height = p.h;
@@ -181,10 +169,8 @@ export async function make(page) {
   const rows = make_("div", { className: "rows", tabIndex: 0 }, inner);
   rows.setAttribute("role", "listbox");
   rows.setAttribute("aria-label", "Entries");
-  // Says why there is no list, and lets one try again where that may help.
-  const word = make_("span");
-  const again = make_("button", { textContent: "Try again", onclick: () => restart() });
-  const none = make_("p", { className: "none", hidden: true }, word, again);
+  // Says why there is no list.
+  const none = make_("p", { className: "none", hidden: true });
   none.setAttribute("role", "status");
   const article = make_("article", { tabIndex: -1 });
   const dialog = make_("dialog", { id: "book" },
@@ -192,8 +178,8 @@ export async function make(page) {
   dialog.setAttribute("aria-label", "Encyclopedia");
   document.body.append(dialog);
 
-  let answers = await asker(page);
-  let turns = inTurn(answers);
+  const asks = await asker(page);
+  const turns = inTurn(asks);
   const ask = (...of) => turns.ask(STAGE, () => true, ...of);
 
   // What there is.
@@ -207,42 +193,12 @@ export async function make(page) {
   let whole = Promise.resolve();
   let trail = [];
   let told = null;
-  let broken = false;
 
   const why = () => {
     const busy = dialog.classList.contains("busy");
-    word.textContent = broken ? "The encyclopedia stopped." : !busy ? "Nothing found" : page.made() < 1 ? "The world is still being made" : "Loading";
-    again.hidden = !broken;
-    none.hidden = !broken && seen.length > 0;
+    none.textContent = !busy ? "Nothing found" : page.made() < 1 ? "The world is still being made" : "Loading";
+    none.hidden = seen.length > 0;
   };
-  // Who answers the questions is gone: another one is asked from the beginning, for the same page.
-  function broke(e) {
-    console.error(e);
-    broken = true;
-    asked = told?.id ?? asked;
-    known = null;
-    entries = seen = [];
-    leave();
-    dialog.classList.remove("busy");
-    drawKinds();
-    sift();
-    if (dialog.open) again.focus();
-  }
-  async function restart() {
-    broken = false;
-    screen = null;
-    dialog.classList.add("busy");
-    why();
-    answers.end?.();
-    try {
-      answers = await asker(page);
-    } catch (e) {
-      return broke(e);
-    }
-    turns = inTurn(answers);
-    await fill(asked);
-    if (dialog.open && !dialog.contains(document.activeElement)) rows.focus();
-  }
 
   const take = (more) => {
     for (const e of more) {
@@ -292,7 +248,7 @@ export async function make(page) {
       dialog.classList.remove("busy");
       why();
     })();
-    whole.catch(broke);
+    whole.catch(page.broke);
     return true;
   }
 
@@ -437,18 +393,12 @@ export async function make(page) {
   async function open(id) {
     const mine = ++run;
     turns.hold(true);
-    const entry = () => turns.ask(STAGE, () => mine === run, "entry", id, page.time());
-    let text;
-    try {
+    const entry = () => turns.ask(STAGE, () => mine === run, "entry", id, page.time()).catch(() => null);
+    let text = await entry();
+    if (!text) {
+      // Somebody who is not known of yet.
+      await whole;
       text = await entry();
-      if (!text) {
-        // Somebody who is not known of yet.
-        await whole;
-        text = await entry();
-      }
-    } catch (e) {
-      if (mine === run) broke(e);
-      return;
     }
     if (mine !== run) return;
     if (!text) {
@@ -622,6 +572,7 @@ export async function make(page) {
   let solid = false;
   let canSolid = typeof OffscreenCanvas !== "undefined" && !!HTMLCanvasElement.prototype.transferControlToOffscreen;
   let screen = null;
+  let renewed = false;
   let eye = {};
   const CALM = matchMedia("(prefers-reduced-motion: reduce)");
   const bodily = () => solid && canSolid && !!show?.solid;
@@ -699,7 +650,14 @@ export async function make(page) {
     if (down === null) {
       // One picture may be lost, but not all of them.
       s.missed = (s.missed ?? 0) + 1;
-      if (s.missed > 20) give();
+      if (s.missed <= 20) return;
+      // The card may be lost. Another canvas gets another one, once.
+      if (renewed) return give();
+      renewed = true;
+      canvas.remove();
+      screen = null;
+      s.missed = 0;
+      s.embodied = false;
       return;
     }
     s.missed = 0;
@@ -854,18 +812,12 @@ export async function make(page) {
   let asked = "";
   async function fill(entry) {
     asked = entry;
-    if (broken) return;
-    try {
-      if (!await load()) return;
-    } catch (e) {
-      return broke(e);
-    }
+    if (!await load()) return;
+    asked = "";
     if (entry) {
       trail = [];
       await open(entry);
     } else if (told && !playing) play();
-    if (broken) return;
-    asked = "";
     // Room for a page that would stand empty.
     if (!told && WIDE.matches && seen.length) await open(seen[0].id);
     drawRows();
@@ -882,6 +834,11 @@ export async function make(page) {
     // There is another world than before.
     async remade() {
       if (dialog.open) await fill(asked || told?.id || "");
+    },
+    end() {
+      dialog.close();
+      dialog.remove();
+      asks.end?.();
     },
   };
 }

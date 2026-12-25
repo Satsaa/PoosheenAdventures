@@ -1,0 +1,8 @@
+(
+    name: "Jammed logs",
+    about: "Every one of them was on its way to the sea.",
+    tags: ["wood", "log-jam"],
+    models: [("jammed-logs", 1)],
+    stands: Liquid,
+    solid: true,
+)

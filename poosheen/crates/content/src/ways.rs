@@ -163,7 +163,7 @@ impl Model {
     fn built(&self, by: V3, at: V3, turn: V3) -> Self {
         const HOLD: &str = "set-in";
         let mut model = self.clone();
-        let all = |by: V3| (by[0] * by[1] * by[2]).cbrt();
+        let all = |by: V3| libm::cbrtf(by[0] * by[1] * by[2]);
         // How each bone is turned at rest, the root first.
         let mut turned: Vec<(&str, Turn)> = vec![("root", Turn::NONE)];
         let of = |turned: &[(&str, Turn)], name: &str| {
@@ -236,7 +236,7 @@ impl Shape {
     /// The same shape in other measures along its own axes. What is round about an axis stays so.
     fn shared(self, by: V3) -> Self {
         let round = |a: usize, b: usize| (by[a] * by[b]).sqrt();
-        let all = (by[0] * by[1] * by[2]).cbrt();
+        let all = libm::cbrtf(by[0] * by[1] * by[2]);
         match self {
             Self::Ball(r) => Self::Egg(by.map(|b| r * b)),
             Self::Egg(half) => Self::Egg(times(half, by)),

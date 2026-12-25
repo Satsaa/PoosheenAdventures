@@ -309,7 +309,7 @@ fn settle(plan: &mut Plan, land: &mut Land) -> Towns {
             may: &may,
         };
         let f = &plan.fields[0];
-        let (kept, there) = (kept(f), there(f, content));
+        let (kept, there) = (kept(f), f.shown(content));
         let stands = |b: &core_::Building| {
             let (w, h) = (i32::from(b.w), i32::from(b.h));
             !content.veiled(b).iter().any(|p| there.contains(p))
@@ -399,6 +399,20 @@ fn may_cross<'a>(plan: &'a Plan<'a>) -> impl Fn(town::Over, Point, Point) -> boo
         let joins = |[a, b]: [u32; 2]| ends.contains(&Some(a)) && ends.contains(&Some(b));
         barred.iter().any(|(p, of)| near(*p) && joins(*of))
     };
+    // Nor does one lead behind a castle, where nobody would see it.
+    let behind = f.behind(plan.content);
+    let is_hidden = move |from: Point, to: Point| {
+        /// Tiles to both sides of its middle that the broadest one takes.
+        const SIDE: i32 = 3;
+        let (x, y) = (to.x - from.x, to.y - from.y);
+        (0..=x.abs().max(y.abs())).any(|n| {
+            let p = Point::new(from.x + x.signum() * n, from.y + y.signum() * n);
+            let near = |q: &Point| {
+                (-SIDE..SIDE).contains(&(q.x - p.x)) && (-SIDE..SIDE).contains(&(q.y - p.y))
+            };
+            behind.iter().any(near)
+        })
+    };
     // Nor is a bridge built over water that one is around in a few steps.
     let is_around = move |from: Point, to: Point| {
         // Open necks belong to no zone and are ground all the same.
@@ -429,7 +443,9 @@ fn may_cross<'a>(plan: &'a Plan<'a>) -> impl Fn(town::Over, Point, Point) -> boo
             .ok()
             .and_then(|k| k.get(&(over, from, to)).copied());
         found.unwrap_or_else(|| {
-            let may = !passes_by(from, to) && !(over == town::Over::Water && is_around(from, to));
+            let may = !passes_by(from, to)
+                && !is_hidden(from, to)
+                && !(over == town::Over::Water && is_around(from, to));
             if let Ok(mut k) = known.lock() {
                 k.insert((over, from, to), may);
             }
@@ -447,12 +463,16 @@ fn kept(f: &Field) -> Vec<bool> {
     kept
 }
 
-/// Where the plan has put something down already, which no building is to hide.
-fn there(f: &Field, content: &content::Content) -> BTreeSet<Point> {
-    (f.area.things.iter())
-        .filter(|t| content.things[Ref::new(t.thing)].stands == Stands::Floor)
-        .map(|t| t.at)
-        .collect()
+/// Takes from a thin town wall what of it stands before something that has to be seen.
+fn unveil(content: &content::Content, b: &mut core_::Building, there: &BTreeSet<Point>) {
+    let (w, h) = (i32::from(b.w), i32::from(b.h));
+    while let Some(p) = content.veiled(b).into_iter().find(|p| there.contains(p)) {
+        let mut column = (0..h).map(|y| (y * w + p.x - b.at.x) as usize);
+        let Some(top) = column.find(|k| b.cells[*k] != 0) else {
+            return;
+        };
+        b.cells[top] = 0;
+    }
 }
 
 /// Puts what `town` planned into the plan, as far as it leaves everybody their way.
@@ -567,7 +587,7 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
     let mut spare = spare.into_iter();
     f.area.things.retain(|_| !spare.next().unwrap_or(false));
     f.area.things.extend(new.iter().map(|c| c.placed.clone()));
-    let there = there(f, content);
+    let there = f.shown(content);
     // Houses that found no place after all, and so nothing of theirs does.
     let mut gone: Vec<(usize, &core_::Building)> = Vec::new();
     let mut walls = Vec::new();
@@ -582,16 +602,18 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
                     && kept[f.area.index(p)]
             };
             let mut in_way = (0..d).any(|y| (0..w).any(|x| on(Point::new(b.at.x + x, b.at.y + y))));
-            // Town walls are there to part the ground, and leave gates in it: only a hole is made for a way.
+            // Town walls are there to part the ground, and leave gates in it: only a hole is made for a way,
+            // or where one would hide something.
             let wall = h.purpose.is_none();
             let mut b = b.clone();
-            if wall && in_way && w.min(d) == 1 {
+            if wall && w.min(d) == 1 {
                 for (k, c) in b.cells.iter_mut().enumerate() {
                     let k = k as i32;
                     if on(Point::new(b.at.x + k % w, b.at.y + k / w)) {
                         *c = 0;
                     }
                 }
+                unveil(content, &mut b, &there);
                 in_way = b.cells.iter().all(|c| *c == 0);
             }
             if in_way || content.veiled(&b).iter().any(|p| there.contains(p)) {
@@ -999,10 +1021,8 @@ fn take_in(plan: &mut Plan, field: usize, give: TownGive) -> Towns {
         }
     }
     for t in &give.things {
-        for y in 0..i32::from(t.span.1) {
-            for x in 0..i32::from(t.span.0) {
-                f.set(Point::new(t.at.x + x, t.at.y + y), Use::Taken);
-            }
+        for p in crate::slant::covers(t, content) {
+            f.set(p, Use::Taken);
         }
     }
     f.area.buildings.extend(give.buildings);
@@ -1400,5 +1420,32 @@ mod tests {
         ];
         assert!(spare(&old, &ends, &ways[..1], &new));
         assert!(!spare(&old, &ends, &ways, &new));
+    }
+
+    #[test]
+    fn a_town_wall_has_a_hole_before_the_end_of_a_bridge() {
+        let content = content::Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
+        let wall = |w: u8, h: u8| core_::Building {
+            shell: content.shells.find("town_wall").expect("it is there").index,
+            at: Point::new(10, 10),
+            w,
+            h,
+            cells: vec![15; usize::from(w) * usize::from(h)],
+            floors: 1,
+            doors: Vec::new(),
+            level: 0,
+            family: 0,
+            seed: 0,
+            ruin: 0,
+        };
+        let there = BTreeSet::from([Point::new(12, 9), Point::new(13, 9)]);
+        let mut along = wall(6, 1);
+        assert!(content.veiled(&along).iter().any(|p| there.contains(p)));
+        unveil(&content, &mut along, &there);
+        assert_eq!(along.cells, [15, 15, 0, 0, 15, 15]);
+        let mut down = wall(1, 6);
+        unveil(&content, &mut down, &BTreeSet::from([Point::new(10, 9)]));
+        assert!(!content.veiled(&down).contains(&Point::new(10, 9)));
+        assert_eq!((down.cells[0], down.cells[5]), (0, 15));
     }
 }

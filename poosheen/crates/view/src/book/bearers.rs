@@ -6,7 +6,7 @@ use super::census::Spot;
 use super::picture::Source;
 use super::{Book, Of, Page, capital, words};
 use content::pages::Node;
-use content::{Content, Growth, Kind, Model, Ref};
+use content::{Blockage, Content, Growth, Kind, Model, Ref};
 use core_::{Form, Tri};
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
@@ -277,8 +277,8 @@ impl Book {
             return Looks { all: living, from };
         }
         // Whatever has a place in a world and none in this one is not to be seen where others are.
-        let patches = folder == Growth::FOLDER && self.found[i].spots.is_empty();
-        let absent = patches || self.counted(i) == Some(0);
+        let parts = [Growth::FOLDER, Blockage::FOLDER].contains(&folder);
+        let absent = parts && self.found[i].spots.is_empty() || self.counted(i) == Some(0);
         for from in [
             Shown::Items,
             Shown::Samples,

@@ -1,7 +1,7 @@
 // It broke loose, and took part of the wall along.
 (
     slot: "bane",
-    fit: (weight: 1.1, suits: [("dungeon", 4), ("ruin", 2), ("brute", 2), ("ghostly", 1.6)], never: ["small-legs", "swarmer", "airborne-light"]),
+    fit: (weight: 1.1, suits: [("dungeon", 4), ("ruin", 2), ("brute", 2), ("ghostly", 1.6)], never: ["small-legs", "swarmer"]),
     words: ["shackled"],
     names: ["Shackled", "Escaped"],
     sketch: (

@@ -71,7 +71,8 @@ async function write(all) {
       await end;
       keeper.learn(id, head);
       gone.forEach((g) => keeper.lose(g));
-      const names = keeper.names();
+      // The page adds them to those it knows.
+      const names = keeper.names_in(id);
       postMessage(["names", names], [names.buffer]);
     } catch {
       await full_up();

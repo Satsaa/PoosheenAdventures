@@ -10,8 +10,8 @@
     pieces: 20,
     guard: (0, 0, 1),
     puts: [
-        (what: Things([("window", 1)]), at: Wall, many: 0.55),
         (what: Things([("hearth", 3), ("stove", 1)]), at: Head),
+        (what: Things([("window", 1)]), at: Wall, many: 0.55),
         (what: Things([("wall-picture", 1)]), at: Wall, many: 0.2),
         (what: Things([("rug", 1)]), at: Middle, many: 0.8),
         (what: Things([("table", 1)]), at: Strewn, many: 0.006, with: [("chair", (-1, 0)), ("chair", (1, 0))]),

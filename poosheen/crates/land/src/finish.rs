@@ -20,11 +20,7 @@ fn plain(content: &Content) -> u16 {
             .find(|(_, _, m)| m.liquid.is_some())
             .map(|(r, _, _)| r)
     };
-    content
-        .materials
-        .find("water")
-        .or_else(any)
-        .map_or(0, |r| r.index)
+    content.water().or_else(any).map_or(0, |r| r.index)
 }
 
 /// Per tile corner, tiles to the nearest shore, in tenths.

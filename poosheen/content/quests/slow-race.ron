@@ -4,7 +4,7 @@
     weight: 3,
     find: [
         Person("tutel", (all: ["slow"])),
-        Person("racer", (any: ["young", "rascal", "post"])),
+        Person("racer", (any: ["post", "bold"], never: ["child", "bober", "monke"])),
         Place("goal", (any: ["view", "trees", "old-stones", "beachside"], never: ["in-town"], near: "tutel")),
         Place("start", (any: ["wild"], never: ["dungeon-site", "in-town"], near: "goal")),
     ],

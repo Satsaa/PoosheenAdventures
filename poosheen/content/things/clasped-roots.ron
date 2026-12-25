@@ -1,0 +1,14 @@
+(
+    name: "Clasped roots",
+    about: "They hold on to it as a hand would. One should ask, and then wait.",
+    tags: ["container", "wood"],
+    models: [("clasped-roots", 1)],
+    solid: true,
+    holds: (
+        top: 0.34,
+        locks: true,
+        at: [("wooded", 2.5), ("mushrooms", 2), ("trees", 1.5)],
+        only: ["wooded", "trees", "forest", "mushrooms", "natural", "bog", "rough"],
+        usual: (any: ["treasure", "jewel", "keepsake"], chance: 0.9, many: (1, 2)),
+    ),
+)

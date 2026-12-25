@@ -2,7 +2,7 @@
     name: "The best views, unranked",
     about: "Somebody who cannot leave the house wants to know what it looks like. Go, look, and come back and tell it well.",
     find: [
-        Person("dreamer", (any: ["old", "learned", "young"], never: ["toud", "tutel", "ghostly-folk"])),
+        Person("dreamer", (any: ["old"])),
         Place("high", (any: ["view", "high-place"], never: ["in-town"])),
         Place("deep", (any: ["falls", "cave", "mine", "mire", "graves"], never: ["in-town"], near: "high")),
         Event("wonder", (any: ["wonder", "murk", "stars"])),

@@ -14,6 +14,7 @@ everything needed to play it must be in it and proven.
    in `content/`. If a file cannot say something, extend what files can say; never special-case one
    entry. No code outside tests mentions an entry by name. When you are about to write
    `if name == "..."`, the format is missing something.
+   [ADDING.md](ADDING.md) says for each kind how to add one, and how to see it.
 2. **Likelihoods, not counts.** Settings are densities and tendencies. Twice the tiles gives twice the
    things on average (`Rng::poisson`). No "number of regions", no quotas, no hard limits. A weight says
    how likely, and exceptions happen. But likely does not mean stupid: a choice looks at its
@@ -401,6 +402,9 @@ the seconds and sleeps by the hour.
 - **Turns.** The time of a pack is cut into turns of 8 to 23 seconds. In each it takes up one habit, drawn by the number of
   the turn. Where everybody stands when it ends follows from that habit alone, and the next begins there. So nothing before
   has to be worked out, nobody jumps, and the same moment always looks the same.
+- **Words of creatures are checked.** What a `fit` asks for has to be said by some biome, ground, place, theme, magic or
+  part of a creature, and the `foes` of a theme or an idea have to be asked for by some `fit`. Else the content does not
+  load: `content/src/answers.rs`.
 - **A habit** is a file in `habits`: who has it (`fit`, by the words of the species, its temper, how it gets about), at what
   `hours`, how `many` it takes, where everybody `ends`, and `beats`: what the first, the second, the prey and all others do
   at the same time. `Go`, `Do` a clip, `Strike` (one of its attacks, whatever it has), `Takes` a blow as it lands.
@@ -534,6 +538,9 @@ scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is 
 - **What places are called** is a file in `wordbooks`: `forms` by sort of place, with `words` to go into them, for whatever
   country, magic, sort of place or character of a town its `of` names. All that hold are mixed. `content::Namer` gives
   no name twice in a world and none that says a thing twice ("Tidal Tide temple"). A scene brings forms of its own (`names`).
+- **What blocks a river** is a file in `blockages`: `of`, a thing for every tile from bank to bank, however `wide` the river
+  is there, facing down it; what was caught `above`, and what is on the `banks`. One can always walk round it, and it is
+  never at a bridge or on the water between two docks.
 - **What grows** by itself is a file in `growths`: things it names (`of`), and `kin`, tags of which it takes one species each.
 - **Plants and rocks are grown from plans**, as creatures are. A file in `natures` is one plan, and there is one only where
   the build differs: a crowned tree, tiers, a palm, a tuft, a boulder, layers. It gives `many` plain species, each a thing

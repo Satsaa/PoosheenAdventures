@@ -1,0 +1,6 @@
+(
+    name: "Mole's hand",
+    about: "Its owner digs on without it. One hears him at night.",
+    models: [("moles-hand", 1)],
+    item: (grants: ["dig"], worn: "hand"),
+)

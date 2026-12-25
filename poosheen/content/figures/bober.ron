@@ -4,7 +4,7 @@
     tags: ["bober", "builder-folk", "crafts", "strong", "bold"],
     looks: Thing("bober"),
     pronoun: He,
-    lives: (any: ["water", "falls", "dock-site"], never: ["bog"], likes: [("wet", 2), ("forest", 2)]),
+    lives: (any: ["water", "falls", "dock-site", "dam-site"], never: ["bog"], likes: [("dam-site", 20), ("wet", 2), ("forest", 2)]),
     round: [
         (from: 5, at: Home, does: "gnaws, measures, gnaws"),
         (from: 12, at: Near(["trees"]), does: "chooses a tree, and tells it so"),

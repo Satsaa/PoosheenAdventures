@@ -190,5 +190,7 @@ pub struct Stage {
     pub phases: Vec<Phase>,
     /// The form of the model for each phase. None is the model as it is.
     pub forms: Vec<Option<String>>,
+    /// The strikes of each phase, by number: those it is about, or whatever can still be done with what is left.
+    pub strikes: Vec<Vec<usize>>,
     pub arena: Arena,
 }

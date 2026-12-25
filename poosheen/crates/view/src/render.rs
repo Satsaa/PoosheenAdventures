@@ -45,7 +45,7 @@ const LAYER: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /// How far each pixel goes on behind what is seen, or, for water, what it shows: see `mirror.wgsl`.
 const DEEP: wgpu::TextureFormat = LAYER;
-/// What there is in each square of so many pixels: see `tops.wgsl`.
+/// What there is in each square of so many pixels: see `tops.wgsl` and `rays.wgsl`.
 const TOPS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Uint;
 const SQUARE: u32 = 8;
 /// Beyond what is drawn what throws shadows by lamps still counts.
@@ -129,6 +129,14 @@ struct MaskData {
     low: [f32; 4],
 }
 
+/// See `rays.wgsl`.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct RaysData {
+    way: [f32; 4],
+    high: [f32; 4],
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct ShowData {
@@ -192,6 +200,8 @@ struct Chunk {
     rooms: Vec<Option<[i32; 4]>>,
     /// Which slots the buffer was made of, as one number.
     shown: Option<u64>,
+    /// Where none of its pictures is missing.
+    settled: Option<Settled>,
     /// The slot of each piece in it, and where that shows.
     laid: Vec<Option<(u32, Span)>>,
     /// The pieces in it whose outline or height changes with the time.
@@ -201,6 +211,36 @@ struct Chunk {
     lowest: i32,
     /// Its water, and what that could show.
     shore: mirror::Shore,
+}
+
+/// All that the pieces shown of a chunk follow from, but for where their pictures are.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Choice {
+    realm: u64,
+    /// The tiles in view.
+    low: (i32, i32),
+    high: (i32, i32),
+    /// Pictures around them are wished for too.
+    ahead: bool,
+    homes: u64,
+}
+
+/// What was found out about a chunk, which holds until something moves.
+struct Settled {
+    by: Choice,
+    /// Each picture in it once, and its slot.
+    strips: Vec<(crate::StripId, u32)>,
+}
+
+impl Settled {
+    /// Whether nothing is to be done for it. Asks for each picture, as that keeps it on the card.
+    fn holds(&self, by: Choice, mut find: impl FnMut(crate::StripId) -> Option<u32>) -> bool {
+        self.by == by
+            && self
+                .strips
+                .iter()
+                .all(|(id, slot)| find(*id) == Some(*slot))
+    }
 }
 
 /// A piece of ground as shadows see it that moves.
@@ -237,6 +277,7 @@ impl Chunk {
             shore: mirror::Shore::new(supply, at, &pieces),
             pieces,
             shown: None,
+            settled: None,
             laid: Vec::new(),
             stirs: Vec::new(),
             used_at: 0,
@@ -261,6 +302,8 @@ struct Targets {
     /// Which of all that is laid into water is nearest to it.
     lowest: wgpu::TextureView,
     tops: wgpu::TextureView,
+    /// The same, with where on the way to the sun something may be.
+    rays: wgpu::TextureView,
     /// Shadows of things, a light in each color of each layer.
     mask: wgpu::Texture,
     masks: Vec<wgpu::TextureView>,
@@ -347,6 +390,7 @@ pub struct Renderer {
     mirror: wgpu::RenderPipeline,
     foam: wgpu::RenderPipeline,
     tops: wgpu::RenderPipeline,
+    rays: wgpu::RenderPipeline,
     mask: wgpu::RenderPipeline,
     wipe: wgpu::RenderPipeline,
     light: wgpu::RenderPipeline,
@@ -361,6 +405,7 @@ pub struct Renderer {
     mirror_data: wgpu::Buffer,
     light_data: wgpu::Buffer,
     mask_data: wgpu::Buffer,
+    rays_data: wgpu::Buffer,
     show_data: wgpu::Buffer,
     /// Which step of the spilling over a pass is.
     steps: [wgpu::Buffer; 4],
@@ -442,6 +487,7 @@ struct Groups {
     draw: wgpu::BindGroup,
     mirror: [wgpu::BindGroup; 2],
     tops: wgpu::BindGroup,
+    rays: wgpu::BindGroup,
     mask: wgpu::BindGroup,
     light: wgpu::BindGroup,
     dots: wgpu::BindGroup,
@@ -771,6 +817,7 @@ pub fn shaders() -> Vec<(&'static str, String)> {
         plain("wipe.wgsl", include_str!("wipe.wgsl")),
         plain("mirror.wgsl", include_str!("mirror.wgsl")),
         plain("tops.wgsl", include_str!("tops.wgsl")),
+        plain("rays.wgsl", include_str!("rays.wgsl")),
         plain("dots.wgsl", include_str!("dots.wgsl")),
         plain("form.wgsl", include_str!("form.wgsl")),
     ]
@@ -865,17 +912,23 @@ impl Renderer {
                 },
             )
         });
-        let tops = pipeline(
-            &device,
-            &PipelineSpec {
-                label: "tops",
-                source: &shader("tops.wgsl", include_str!("tops.wgsl")),
-                buffers: &[],
-                targets: &[plain(TOPS)],
-                depth: None,
-                strip: false,
-            },
-        );
+        let [tops, rays] = [
+            ("tops", shader("tops.wgsl", include_str!("tops.wgsl"))),
+            ("rays", shader("rays.wgsl", include_str!("rays.wgsl"))),
+        ]
+        .map(|(label, source)| {
+            pipeline(
+                &device,
+                &PipelineSpec {
+                    label,
+                    source: &source,
+                    buffers: &[],
+                    targets: &[plain(TOPS)],
+                    depth: None,
+                    strip: false,
+                },
+            )
+        });
         let mask = pipeline(
             &device,
             &PipelineSpec {
@@ -991,6 +1044,7 @@ impl Renderer {
             mirror_data: uniform("mirror", size_of::<MirrorData>()),
             light_data: uniform("light", size_of::<LightData>()),
             mask_data: uniform("mask", size_of::<MaskData>()),
+            rays_data: uniform("rays", size_of::<RaysData>()),
             show_data: uniform("show", size_of::<ShowData>()),
             steps,
             steps_know: None,
@@ -1048,6 +1102,7 @@ impl Renderer {
             mirror,
             foam,
             tops,
+            rays,
             mask,
             wipe,
             light,
@@ -1161,6 +1216,7 @@ impl Renderer {
             return;
         }
         let quarter = (size.0.div_ceil(4), size.1.div_ceil(4));
+        let squares = (size.0.div_ceil(SQUARE), size.1.div_ceil(SQUARE));
         let make = |label, format, size: (u32, u32)| {
             self.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some(label),
@@ -1186,7 +1242,11 @@ impl Renderer {
         };
         let view = |t: &wgpu::Texture| t.create_view(&Default::default());
         let picture = make("picture", LAYER, size);
-        let (mask, masks) = mask_texture(&self.device, held::size(size), throw::LEAST_LAYERS);
+        let (mask, masks) = mask_texture(
+            &self.device,
+            held::size(size, self.largest()),
+            throw::LEAST_LAYERS,
+        );
         self.held.forget();
         self.targets = Some(Targets {
             size,
@@ -1199,11 +1259,8 @@ impl Renderer {
             .map(|(l, format)| view(&make(l, format, size))),
             depth: view(&make("depth", DEPTH, size)),
             lowest: view(&make("lowest", DEPTH, size)),
-            tops: view(&make(
-                "tops",
-                TOPS,
-                (size.0.div_ceil(SQUARE), size.1.div_ceil(SQUARE)),
-            )),
+            tops: view(&make("tops", TOPS, squares)),
+            rays: view(&make("rays", TOPS, squares)),
             mask,
             masks,
             picture_view: view(&picture),
@@ -1616,6 +1673,21 @@ impl Renderer {
             };
             let inside = |p: &crate::Piece| around(p, [edge; 4], 0);
             let ahead = self.patience.is_some() && !self.tight;
+            let (homes, awake) = supply.homes();
+            let by = Choice {
+                realm: supply.realm(),
+                low,
+                high,
+                ahead,
+                homes,
+            };
+            let slot = |id| Some(self.atlas.find((by.realm, id), self.now)?.slot);
+            if chunk.settled.as_ref().is_some_and(|s| s.holds(by, slot)) {
+                self.put(key, chunk);
+                seen.push(key);
+                continue;
+            }
+            let wished = self.later.len();
             // Asking for each also keeps its page from being dropped while it is in view.
             let mut spots = Vec::with_capacity(chunk.pieces.len());
             let mut last: Option<(crate::StripId, bool, Option<Place>)> = None;
@@ -1650,7 +1722,6 @@ impl Renderer {
                 last = Some((p.strip, near, place));
                 spots.push(place);
             }
-            let (homes, awake) = supply.homes();
             let shown = spots.iter().fold(1 ^ homes, |n: u64, s| {
                 let (slot, top) = s.map_or((0, 0), |s| (u64::from(s.slot) + 1, s.top as u64));
                 (n ^ slot ^ top << 32)
@@ -1734,11 +1805,18 @@ impl Renderer {
                     .collect();
                 chunk.shown = Some(shown);
             }
+            let missing = waiting > 0 || self.later.len() > wished || !self.failed.is_empty();
+            chunk.settled = (!missing && !self.full).then(|| {
+                let all = chunk.pieces.iter().zip(&spots);
+                let mut strips: Vec<_> = all
+                    .filter_map(|(p, s)| Some((p.strip, s.as_ref()?.slot)))
+                    .collect();
+                strips.sort_unstable();
+                strips.dedup();
+                Settled { by, strips }
+            });
             *unlaid += waiting;
-            self.highest = self.highest.max(chunk.highest);
-            self.land.0 = self.land.0.max(chunk.highest);
-            self.land.1 = self.land.1.min(chunk.lowest);
-            self.chunks.insert(key, chunk);
+            self.put(key, chunk);
             seen.push(key);
         }
         self.pressed = pressed;
@@ -1748,6 +1826,14 @@ impl Renderer {
             self.chunks.retain(|_, c| c.used_at >= old);
         }
         seen
+    }
+
+    /// Takes a chunk that is in view back among the others.
+    fn put(&mut self, key: (u64, Point), chunk: Chunk) {
+        self.highest = self.highest.max(chunk.highest);
+        self.land.0 = self.land.0.max(chunk.highest);
+        self.land.1 = self.land.1.min(chunk.lowest);
+        self.chunks.insert(key, chunk);
     }
 
     fn sprites(&mut self, frame: &Frame, room: Rect, started: Instant, waiting: &mut usize) -> u32 {
@@ -1767,6 +1853,7 @@ impl Renderer {
         let seconds = frame.seconds.rem_euclid(CLOCK) as f32;
         let sun = frame.light.casts(frame.switches.shadows).map(room::ray);
         let longest = frame.switches.knobs[Knob::ShadowLength].floor();
+        let low = self.land.1.clamp(-8192, 8192);
         for (_, _, i) in order {
             let s: &Sprite = &frame.sprites[i as usize];
             let far = room.far(s.at);
@@ -1782,9 +1869,11 @@ impl Renderer {
             } else {
                 0
             };
+            let over = (s.z - low).max(0);
             let outside = |r: [i32; 4]| {
-                // From itself to where its shadow in the sun ends.
-                let [dx, dy] = sun.map_or([0; 2], |s| room::falls(s, r[1] as f32, longest));
+                // From itself to where its shadow in the sun ends, on the lowest ground there is.
+                let high = (r[1] + over) as f32;
+                let [dx, dy] = sun.map_or([0; 2], |s| room::falls(s, high, longest));
                 x + r[2] + dx.max(0) <= -more
                     || y + r[3] + dy.max(0) <= -more
                     || x - r[0] + dx.min(0) >= size.0 as i32 + more
@@ -1887,7 +1976,8 @@ impl Renderer {
         self.colors = colors.filter(|l| l.1 > 0).collect();
         if let Some(t) = &mut self.targets {
             if t.masks.len() < plan.layers {
-                let size = held::size(t.size);
+                let most = self.device.limits().max_texture_dimension_2d;
+                let size = held::size(t.size, most);
                 (t.mask, t.masks) = mask_texture(&self.device, size, plan.layers);
                 self.held.forget();
                 self.groups = None;
@@ -2383,6 +2473,8 @@ impl Renderer {
     }
 
     fn dots(&mut self, dots: &[Dot]) -> u32 {
+        // How long a line is that way, and whether it goes back.
+        let side = |v: i8| v.unsigned_abs().clamp(1, 127) | if v < 0 { 128 } else { 0 };
         let list: Vec<DotInst> = dots
             .iter()
             .map(|d| {
@@ -2393,9 +2485,8 @@ impl Renderer {
                     DotShape::Puff(side, own) => (side, own, 6),
                     DotShape::Spark => (3, 3, 1),
                     DotShape::Beam(half, high) => (half * 2 + 1, high, 4),
-                    DotShape::Streak(h, lean) => {
-                        (lean.unsigned_abs().max(1), h, if lean < 0 { 3 } else { 2 })
-                    }
+                    DotShape::Streak(east, south) => (side(east), side(south), 2),
+                    DotShape::Flake(east, south) => (side(east), side(south), 3),
                 };
                 let [r, g, b] = d.color;
                 DotInst {
@@ -2508,6 +2599,21 @@ impl Renderer {
                 knobs: frame.switches.knobs,
             }),
         );
+        let knobs = &frame.switches.knobs;
+        // As far as `light.wgsl` looks for land that is in the way, or not at all.
+        let toward = l.casts(frame.switches.shadows);
+        let most = toward.map_or(0.0, |_| {
+            knobs[Knob::ShadowLength]
+                .min(knobs[Knob::ShadowLand])
+                .floor()
+        });
+        let [east, south, up] = toward.map_or([0.0, 0.0, 1.0], room::ray);
+        let rays = RaysData {
+            way: [east, south, up, most],
+            high: [self.land.0.clamp(-8192, 1 << 16) as f32, 0.0, 0.0, 0.0],
+        };
+        self.queue
+            .write_buffer(&self.rays_data, 0, bytemuck::bytes_of(&rays));
         if frame.switches.bloom && self.steps_know != Some(frame.switches.knobs) {
             self.steps_know = Some(frame.switches.knobs);
             for (what, buffer) in (0..).zip(&self.steps) {
@@ -2631,7 +2737,7 @@ impl Renderer {
                     &tex(&self.aura),
                     &tex(&self.spells),
                 ],
-                &[(14, &tex(&self.snow)), (15, &t.tops), (16, &mask)],
+                &[(14, &tex(&self.snow)), (15, &t.rays), (16, &mask)],
             )
         };
         self.groups = Some(Groups {
@@ -2652,6 +2758,7 @@ impl Renderer {
                     }
                 }),
             }),
+            rays: bind(&self.rays, &self.rays_data, &[&t.tops]),
             mask: bind(
                 &self.mask,
                 &self.mask_data,
@@ -2716,14 +2823,15 @@ impl Renderer {
         self.overlay(frame.overlay);
         let mut waiting = 0;
         self.highest = i32::MIN;
-        self.land = (i32::MIN, i32::MAX);
         // Should not everything find a place on the card, the ground may have holes, but nobody may be missing.
         let things_first = std::mem::take(&mut self.full) || self.tight;
         self.misses = 0;
         let mut sprites = 0;
         if things_first {
+            // How low the ground is they take from the last picture.
             sprites = self.sprites(frame, room.drawn, started, &mut waiting);
         }
+        self.land = (i32::MIN, i32::MAX);
         let seen = self.all_ground(frame, room.drawn, started, &mut waiting);
         if !things_first {
             sprites = self.sprites(frame, room.drawn, started, &mut waiting);
@@ -2931,6 +3039,8 @@ impl Renderer {
                 }
             }
         }
+        let [_, _, w, h] = drawn;
+        let squares = [0, 0, w.div_ceil(SQUARE), h.div_ceil(SQUARE)];
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("tops"),
@@ -2938,10 +3048,20 @@ impl Renderer {
                 timestamp_writes: time(Pass::Light, images.1 == 0, false),
                 ..Default::default()
             });
-            let [_, _, w, h] = drawn;
-            only(&mut pass, [0, 0, w.div_ceil(SQUARE), h.div_ceil(SQUARE)]);
+            only(&mut pass, squares);
             pass.set_pipeline(&self.tops);
             pass.set_bind_group(0, &g.tops, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("rays"),
+                color_attachments: &[attachment(&t.rays)],
+                ..Default::default()
+            });
+            only(&mut pass, squares);
+            pass.set_pipeline(&self.rays);
+            pass.set_bind_group(0, &g.rays, &[]);
             pass.draw(0..3, 0..1);
         }
         {
@@ -3080,9 +3200,9 @@ impl Renderer {
         )
     }
 
-    /// Side of the largest picture there can be, which leaves room for a mask of its shadows.
+    /// Side of the largest picture there can be.
     pub fn largest(&self) -> u32 {
-        self.device.limits().max_texture_dimension_2d - held::MORE
+        self.device.limits().max_texture_dimension_2d
     }
 
     /// The low-resolution picture of the last frame, with what is around the window.
@@ -3113,6 +3233,40 @@ impl Renderer {
 
 #[cfg(test)]
 mod tests {
+    use super::{Choice, Settled};
+    use crate::StripId;
+
+    #[test]
+    fn a_chunk_rests_until_the_view_or_a_picture_moves() {
+        let by = Choice {
+            realm: 1,
+            low: (0, 0),
+            high: (9, 5),
+            ahead: true,
+            homes: 7,
+        };
+        let strips = vec![(StripId(3), 30), (StripId(4), 40)];
+        let chunk = Settled { by, strips };
+        let mut asked = Vec::new();
+        assert!(chunk.holds(by, |id| {
+            asked.push(id);
+            Some(id.0 * 10)
+        }));
+        assert_eq!(asked, [StripId(3), StripId(4)], "or they would be dropped");
+        let there = |id: StripId| Some(id.0 * 10);
+        for other in [
+            Choice { realm: 2, ..by },
+            Choice { low: (1, 0), ..by },
+            Choice { high: (9, 6), ..by },
+            Choice { ahead: false, ..by },
+            Choice { homes: 8, ..by },
+        ] {
+            assert!(!chunk.holds(other, there));
+        }
+        assert!(!chunk.holds(by, |id| there(id).filter(|_| id.0 != 4)));
+        assert!(!chunk.holds(by, |id| there(id).map(|s| s + id.0 % 2)));
+    }
+
     /// Where `&&` and `||` stand side by side without parentheses. What draws here takes that, but browsers refuse the
     /// whole program, and then nothing at all is drawn.
     fn mixed(source: &str) -> Vec<usize> {

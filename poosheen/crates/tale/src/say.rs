@@ -33,7 +33,7 @@ impl<'c> Tale<'c> {
         let on = self.now(t, story);
         let mut add = |text: &Text, f: &Frame, quest: Option<u32>| {
             let mut claims = Vec::new();
-            let text = self.fill(text, f, here, t, &mut claims);
+            let text = self.fill(text, f, here, (t, story), &mut claims);
             out.push(Said {
                 text,
                 claims,
@@ -125,7 +125,7 @@ impl<'c> Tale<'c> {
         }
         tries.sort_by(|a, b| b.0.total_cmp(&a.0));
         let used = Used {
-            soon: Some((t, here)),
+            soon: Some((t, here, story.clone())),
             ..Used::default()
         };
         let mut many = 0;
@@ -145,7 +145,7 @@ impl<'c> Tale<'c> {
             };
             let got = self.bind(&l.find, &mut f, &used, &r, &mut budget, &mut |f| {
                 let mut claims = Vec::new();
-                let text = self.fill(x, f, here, t, &mut claims);
+                let text = self.fill(x, f, here, (t, story), &mut claims);
                 claims.extend(self.found(&l.find, f));
                 Some(Said {
                     text,

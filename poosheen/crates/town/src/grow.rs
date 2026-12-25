@@ -11,10 +11,10 @@ use crate::streets::Part;
 use crate::work::{
     ALIEN, BUILT, DOOR, GOAL, KEPT, PATH, PLOT, ROAD, SQUARE, STREET, THING, VEIL, Work,
 };
-use crate::{Crossing, Goal, Site, Town, Towns, Way, dress, folk, par, put};
+use crate::{Crossing, Goal, Site, Town, Towns, Way, dress, even, folk, par, put};
 use content::settle::{Character, Dressing, Road, Spot};
 use content::{Content, Ref, Tag};
-use core_::{Dir8, Form, Point, Rng};
+use core_::{Dir8, Form, Point, Rng, Tri};
 use land::Land;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -166,6 +166,13 @@ pub fn all(
     }
     let sills = sills(&out.towns, &out.paint);
     out.paint.extend(sills);
+    let grounds = content.roads.iter().map(|r| r.2.ground.index).collect();
+    let level = |p: Point, t: Tri| {
+        let i = g.index(p)?;
+        (g.free[i] >> t as u8 & 1 == 1).then_some(g.level[i])
+    };
+    let mended = even::even(&out.paint, &grounds, level, &stood(&out.towns, content));
+    out.paint.extend(mended);
     beside(
         &rng.fork("beside"),
         land,
@@ -408,6 +415,30 @@ fn grow(
         claims,
         dressed: w.dressed,
     }
+}
+
+/// Every tile that towns put something on.
+fn stood(towns: &[Town], content: &Content) -> BTreeSet<Point> {
+    let mut out = BTreeSet::new();
+    let mut put = |at: Point, w: u16, h: u16| {
+        let rows = 0..i32::from(h);
+        out.extend(
+            rows.flat_map(|y| (0..i32::from(w)).map(move |x| Point::new(at.x + x, at.y + y))),
+        );
+    };
+    for t in towns {
+        for b in t.houses.iter().map(|h| &h.building) {
+            put(b.at, b.w.into(), b.h.into());
+        }
+        for l in &t.lots {
+            put(l.at, l.w.into(), l.h.into());
+        }
+        for p in t.things.iter().chain(&t.docks) {
+            let (w, h) = content.things[Ref::new(p.thing)].size;
+            put(p.at, p.span.0.max(w.into()), p.span.1.max(h.into()));
+        }
+    }
+    out
 }
 
 /// Under each door the ground that lies before it, so that a path's frayed edge does not end short of the wall.

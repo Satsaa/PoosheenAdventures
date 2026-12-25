@@ -43,6 +43,16 @@ fn depth_at(world: vec2<i32>, ramp: i32) -> Depth {
             }
         }
     }
+    if d.other < 0 && d.share > 0.0 {
+        // This liquid has crept a little over to the other one's side, where each point only tells of this one. A point
+        // farther on lies beyond the line between them and names the other.
+        for (var i = 0; i < 16; i++) {
+            let v = textureLoad(shore, clamp(b + vec2<i32>(i & 3, i >> 2u) - 1, vec2<i32>(0), most), 0);
+            if v.z != 0u && i32(v.z) - 1 != ramp {
+                d.other = i32(v.z) - 1;
+            }
+        }
+    }
     return d;
 }
 

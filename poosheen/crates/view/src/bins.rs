@@ -18,6 +18,18 @@ pub struct Bins {
     spans: Vec<[i32; 4]>,
 }
 
+/// Whether a lamp may touch a bin of its span. What it lights is a ball, and that is an oval on the picture, as high as
+/// `span` says; its haze is a smaller circle within.
+fn touches(l: &Lamp, corner: (i32, i32), x: i32, y: i32) -> bool {
+    let off = |at: i32, from: i32| {
+        let near = at.clamp(from, from + BIN);
+        ((at - near).abs() - 1).max(0) as f32
+    };
+    let dx = off(l.at.x - corner.0, x * BIN);
+    let dy = off(l.at.y - l.up - corner.1, y * BIN);
+    dx * dx + dy * dy * 0.5 <= l.reach * l.reach
+}
+
 /// The part of the picture a lamp may touch: left, top, right, bottom.
 fn span(l: &Lamp, corner: (i32, i32)) -> [i32; 4] {
     let r = l.reach.ceil() as i32;
@@ -45,15 +57,15 @@ impl Bins {
                 y1.div_euclid(BIN).min(down - 1),
             ]);
         }
-        let each = |s: &[i32; 4], f: &mut dyn FnMut(usize)| {
+        let each = |(l, s): (&Lamp, &[i32; 4]), f: &mut dyn FnMut(usize)| {
             for y in s[1]..=s[3] {
-                for x in s[0]..=s[2] {
+                for x in (s[0]..=s[2]).filter(|x| touches(l, corner, *x, y)) {
                     f((y * across + x) as usize);
                 }
             }
         };
-        for s in &self.spans {
-            each(s, &mut |b| self.counts[b] += 1);
+        for one in lamps.iter().zip(&self.spans) {
+            each(one, &mut |b| self.counts[b] += 1);
         }
         self.heads.clear();
         let mut start = 0;
@@ -65,8 +77,8 @@ impl Bins {
         }
         self.list.clear();
         self.list.resize(start as usize, 0);
-        for (i, s) in self.spans.iter().enumerate() {
-            each(s, &mut |b| {
+        for (i, one) in lamps.iter().zip(&self.spans).enumerate() {
+            each(one, &mut |b| {
                 let head = &mut self.heads[b];
                 let (at, have) = (*head >> 8, *head & 255);
                 if have < self.counts[b] {
@@ -99,6 +111,13 @@ mod tests {
             .collect();
         let mut bins = Bins::default();
         bins.fill(&lamps, (0, 0), 500, 300);
+        // And few others do: the corners of what it may touch are left out.
+        let whole: i32 = bins
+            .spans
+            .iter()
+            .map(|s| (s[2] - s[0] + 1).max(0) * (s[3] - s[1] + 1).max(0))
+            .sum();
+        assert!((bins.list.len() as i32) < whole);
         for (i, l) in lamps.iter().enumerate() {
             // Points of space within reach.
             for _ in 0..400 {

@@ -40,24 +40,23 @@ const holds = (what, yes) => {
   holds("the graph says that there is no world yet", await is(() => /still being made/.test(document.getElementById("notice")?.innerText)));
   missing.add("book.css");
   await p.tap("#book-open");
-  holds("a part that does not load is told of", await is(() => /encyclopedia/.test(document.getElementById("notice")?.innerText)));
-  holds("the page lives on without it", await p.isHidden("#failed"));
+  const bar = () => is(() => /encyclopedia/.test(document.querySelector("#failed.bar:not([hidden])")?.innerText));
+  holds("a part that does not load is told of, and the page lives on", await bar());
   missing.clear();
-  if (await p.isVisible("#failed")) await p.reload();
-  missing.add("book-worker.js");
+  await p.reload();
+  await p.waitForFunction(() => document.getElementById("book-open").onclick);
   await p.tap("#book-open");
   holds("the encyclopedia says that it waits for the world", await is(() => /still being made/.test(document.querySelector("#book .none")?.innerText)));
-  const stopped = await p.waitForSelector("#book .none button", { timeout: 90000 }).then(() => true, () => false);
-  holds("the encyclopedia says that it stopped", stopped);
+  missing.add("book-worker.js");
+  await p.reload();
+  await p.waitForFunction(() => document.getElementById("book-open").onclick);
+  await p.tap("#book-open");
+  holds("the encyclopedia says that it stopped", await bar());
   missing.clear();
-  if (stopped) await p.tap("#book .none button");
-  else {
-    await p.reload();
-    await p.waitForFunction(() => document.getElementById("book-open").onclick);
-    await p.tap("#book-open");
-  }
-  await p.waitForSelector("#book [role=option]");
-  holds("and goes on when asked to", await p.isHidden("#book .none"));
+  await p.tap("#dismiss");
+  await p.tap("#book-open");
+  await p.waitForSelector("#book [role=option]", { timeout: 120000 });
+  holds("and opens again when asked to", await p.isHidden("#book .none"));
 
   // The encyclopedia.
   await p.tap('#book nav [data-kind="creature"]');

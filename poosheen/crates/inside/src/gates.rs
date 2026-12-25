@@ -3,7 +3,7 @@
 
 use crate::cast::asks;
 use crate::laws::whole_wall;
-use crate::make::{Hole, NOBODY, Plane, Work, open_way, state_thing};
+use crate::make::{Hole, NOBODY, Plane, Work, lid, open_way, state_thing};
 use crate::scheme::{crossings, stoppers};
 use content::{Ability, Built, Effect, Move, Reach, Ref, Stands, Thing};
 use core_::{Cell, Dir8, Point, Rng, Tile};
@@ -120,12 +120,8 @@ pub fn views(w: &mut Work) {
 }
 
 pub fn bar_all(w: &mut Work) {
-    let edges: Vec<(EdgeId, NodeId, NodeId, Path)> = w
-        .plan
-        .edges()
-        .map(|(e, x)| (e, x.from, x.to, x.data.clone()))
-        .collect();
-    for (e, a, b, path) in edges {
+    let edges: Vec<(EdgeId, Path)> = w.plan.edges().map(|(e, x)| (e, x.data.clone())).collect();
+    for (e, path) in edges {
         let mut rng = w.rng.fork("bar").nth(u64::from(e.0));
         let i = w.holes.iter().position(|h| h.edge == e);
         let done = match (&path.bar, i) {
@@ -136,9 +132,14 @@ pub fn bar_all(w: &mut Work) {
             }
             (Bar::Open, Some(i)) if path.drop => fill(w, i, "one-way", &mut rng),
             (Bar::Open, Some(_)) => true,
-            (Bar::Open, None) => true,
+            (Bar::Open, None) => {
+                if !path.drop {
+                    lead_back(w, e, path.secret, &mut rng);
+                }
+                true
+            }
             (bar, Some(i)) => shut(w, i, bar, &mut rng),
-            (bar, None) => shut_stairs(w, a, b, bar, &mut rng),
+            (bar, None) => shut_stairs(w, e, bar, &mut rng),
         };
         if !done {
             // Nothing here can carry it, so the way stays open. The plan is put in order afterwards.
@@ -314,17 +315,23 @@ fn bolt(w: &mut Work, i: usize, bar: &Bar, rng: &mut Rng) -> bool {
     t.is_some()
 }
 
+/// Where one was to drop and is to get back up after all, there is a hatch below too.
+fn lead_back(w: &mut Work, e: EdgeId, secret: bool, rng: &mut Rng) {
+    let mut links = w.links.iter_mut();
+    let Some((_, l)) = links.find(|(x, l)| *x == e && !l.back) else {
+        return;
+    };
+    l.back = true;
+    let (k, at) = l.to;
+    lid(w, k as usize, at, secret, rng.next_u64(), rng);
+}
+
 /// The same for stairs. What bars them stands in the doors they lead through, at both ends, as with any other way.
-fn shut_stairs(w: &mut Work, a: NodeId, b: NodeId, bar: &Bar, rng: &mut Rng) -> bool {
-    let link = w.links.iter().find(|l| {
-        let of = |(k, p): (u32, Point), n: NodeId| {
-            let c = &w.rooms[&n];
-            c.plane as u32 == k && c.fronts.iter().any(|f| f.0 == p || f.0.step(f.1) == p)
-        };
-        of(l.from, a) && of(l.to, b) || of(l.from, b) && of(l.to, a)
-    });
-    let Some(l) = link else { return false };
-    // Only a door in a wall can be shut.
+fn shut_stairs(w: &mut Work, e: EdgeId, bar: &Bar, rng: &mut Rng) -> bool {
+    let Some((_, l)) = w.links.iter().find(|l| l.0 == e) else {
+        return false;
+    };
+    // Only a door in a wall can be shut, and what is open at one end is not.
     let doors: Vec<(usize, Point, Dir8)> = [l.from, l.to]
         .into_iter()
         .filter_map(|(k, p)| {
@@ -332,7 +339,7 @@ fn shut_stairs(w: &mut Work, a: NodeId, b: NodeId, bar: &Bar, rng: &mut Rng) -> 
             Some((k as usize, p, out))
         })
         .collect();
-    if doors.first().is_none_or(|d| (d.0 as u32, d.1) != l.from) {
+    if doors.len() < 2 {
         return false;
     }
     let (t, role) = match bar {
@@ -442,12 +449,7 @@ fn change(w: &mut Work, i: usize, t: Ref<Thing>, signal: u32, rng: &mut Rng) -> 
     } else {
         return false;
     };
-    let widths: Vec<i32> = if drains {
-        vec![3, 2]
-    } else {
-        vec![least + 1, least]
-    };
-    for wide in widths {
+    for wide in [least + 1, least] {
         for side in [true, false] {
             let Some(m) = moat(w, i, side, 0, wide).or_else(|| moat(w, i, side, 1, wide)) else {
                 continue;
@@ -606,23 +608,19 @@ fn gap_for(w: &mut Work, i: usize, a: Ref<Ability>, m: &Move, rng: &mut Rng) -> 
     } else {
         Cell::default()
     };
+    // Others may get over it too, by flying, whatever it is filled with.
+    let others =
+        |b: &Ref<Ability>| *b != a && crossings(w.content, *b).any(|m| m.flies && m.to.is_empty());
+    let least = if !w.brief.have.contains(&a) && w.abilities().iter().any(others) {
+        too_wide(w)
+    } else {
+        0
+    };
     let widths: Vec<i32> = match m.reach {
-        Reach::Swim => vec![3, 2],
+        Reach::Swim => vec![least.max(2) + 1, least.max(2)],
         Reach::Disc(r) => vec![r as i32 - 1],
         Reach::Cross(r) => (3..=(r as i32 - 2).clamp(3, 5)).rev().collect(),
         Reach::Ring(_) => return false,
-    };
-    // Others get over it too, but whoever swims does not fly.
-    let least = if m.reach == Reach::Swim || w.brief.have.contains(&a) {
-        0
-    } else {
-        let others =
-            |b: &Ref<Ability>| *b != a && crossings(w.content, *b).any(|m| m.to.is_empty());
-        if w.brief.have.iter().chain(&w.brief.maybe).any(others) {
-            too_wide(w)
-        } else {
-            0
-        }
     };
     for wide in widths {
         if wide < least {

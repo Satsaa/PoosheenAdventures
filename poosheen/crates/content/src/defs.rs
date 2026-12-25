@@ -1179,6 +1179,10 @@ pub struct Thing {
     /// Where it is found and how readily, by tags of biomes, parts, themes or events.
     #[serde(default)]
     pub lives: Vec<Lives>,
+    /// It stands wherever one of these does as well, so many times as often. So a new prop, bridge or bush is one file,
+    /// and no room, street or growth has to name it.
+    #[serde(default)]
+    pub like: Vec<(Ref<Self>, f32)>,
     /// Where it can live at all, for what grows.
     #[serde(default)]
     pub habitat: Option<Habitat>,

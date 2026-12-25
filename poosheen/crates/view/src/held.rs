@@ -7,8 +7,6 @@ use crate::room::Rect;
 /// Side of a square in pixels. Less than what is drawn around what is lit, or those at the edge would be drawn again and
 /// again.
 const SQUARE: i32 = 16;
-/// The mask is so much larger than the picture, for squares that lie half in it.
-pub const MORE: u32 = 2 * SQUARE as u32;
 /// Of all layers.
 pub const ALL: u8 = u8::MAX;
 
@@ -55,9 +53,10 @@ pub struct Held {
     way: Option<[f32; 3]>,
 }
 
-/// Size of the mask for a picture.
-pub fn size((w, h): (u32, u32)) -> (u32, u32) {
-    let whole = |v: u32| v.next_multiple_of(SQUARE as u32) + SQUARE as u32;
+/// Size of the mask for a picture: larger, as squares may lie half in it. Where the card's largest, `most`, leaves no room
+/// for that, the squares at opposite edges share a place, which each fills in part and in every picture.
+pub fn size((w, h): (u32, u32), most: u32) -> (u32, u32) {
+    let whole = |v: u32| (v.next_multiple_of(SQUARE as u32) + SQUARE as u32).min(most);
     (whole(w), whole(h))
 }
 
@@ -132,7 +131,8 @@ impl Held {
         loop {
             let other = match (a.peek(), b.peek()) {
                 (Some(x), Some(y)) if x.key == y.key => {
-                    (a.next(), b.next());
+                    a.next();
+                    b.next();
                     continue;
                 }
                 (Some(x), Some(y)) if x.key < y.key => a.next(),
@@ -245,7 +245,7 @@ mod tests {
     fn what_stands_still_is_not_drawn_again() {
         let mut held = Held::default();
         let mut next = |items: &[Item], at: (i32, i32)| {
-            held.begin(1, size(DRAWN), 0.0);
+            held.begin(1, size(DRAWN, 8192), 0.0);
             held.anew(items.to_vec(), room(at.0, at.1), 2)
         };
         let [tree, folk] = [item(1, [80, 80, 100, 120]), item(2, [200, 100, 210, 110])];
@@ -268,7 +268,7 @@ mod tests {
 
     #[test]
     fn no_rectangle_goes_over_the_edge_of_the_mask() {
-        let (w, h) = size(DRAWN);
+        let (w, h) = size(DRAWN, 8192);
         for (x, y) in [(0, 0), (-333, 77), (5000, -1234)] {
             let mut held = Held::default();
             held.begin(1, (w, h), 0.0);
@@ -289,6 +289,33 @@ mod tests {
             {
                 let at = py.rem_euclid(h as i32) * w as i32 + px.rem_euclid(w as i32);
                 assert!(seen[at as usize], "{px},{py} is missing");
+            }
+        }
+    }
+
+    /// Each place of the mask holds that pixel of the world which is asked of it.
+    #[test]
+    fn a_mask_no_larger_than_the_picture_holds_all_of_it() {
+        let side = 320;
+        let (w, h) = size((side, side), side);
+        assert_eq!((w, h), (side, side));
+        let side = side as i32;
+        let mut held = Held::default();
+        let mut mask = vec![None; (w * h) as usize];
+        let place = |x: i32, y: i32| (y.rem_euclid(side) * side + x.rem_euclid(side)) as usize;
+        for (x, y) in [(0, 0), (5, 3), (6, 3), (22, -9), (-7, -9), (-7, 16)] {
+            let all = Rect {
+                from: Point::new(x, y),
+                to: Point::new(x + side, y + side),
+            };
+            held.begin(1, (w, h), 0.0);
+            for s in &held.anew(Vec::new(), (all, all), 1)[0] {
+                for (px, py) in (s[1]..s[3]).flat_map(|y| (s[0]..s[2]).map(move |x| (x, y))) {
+                    mask[place(px, py)] = Some((px, py));
+                }
+            }
+            for (px, py) in (y..y + side).flat_map(|y| (x..x + side).map(move |x| (x, y))) {
+                assert_eq!(mask[place(px, py)], Some((px, py)), "seen from {x},{y}");
             }
         }
     }

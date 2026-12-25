@@ -1,0 +1,11 @@
+(
+    name: "the dam",
+    about: "Water on both sides, and an argument in between.",
+    tags: ["dam-site", "water", "wild"],
+    seen: ["dam water", "dam"],
+    suits: (likes: [("wet", 1.5), ("forest", 1.5)]),
+    weight: 3,
+    riddles: [
+        "It was built with teeth, and stands in the way with all its might.",
+    ],
+)

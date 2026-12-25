@@ -219,6 +219,11 @@ fn darkened(off: &mut Offscreen, scene: &Scene) -> Vec<Point> {
 
 /// The picture with shadows, and the same without.
 fn with_and_without(off: &mut Offscreen, scene: &Scene) -> (Rgba, Rgba) {
+    with_and_without_at(off, scene, FOOT, 0)
+}
+
+/// The same with the block on ground that is `z` high, and there on the picture.
+fn with_and_without_at(off: &mut Offscreen, scene: &Scene, foot: Point, z: i32) -> (Rgba, Rgba) {
     let &Scene {
         block,
         land,
@@ -239,7 +244,7 @@ fn with_and_without(off: &mut Offscreen, scene: &Scene) -> (Rgba, Rgba) {
     let sprites = [Sprite {
         girth: 6.0,
         hold,
-        ..Sprite::new(StripId(1), FOOT, 0)
+        ..Sprite::new(StripId(1), foot, z)
     }];
     let lamps: Vec<Lamp> = lamp.into_iter().collect();
     // No land stands in the way.
@@ -359,6 +364,28 @@ fn a_shadow_is_whole_and_begins_at_the_foot() {
             assert!(is_one(&s, block), "torn: {w} wide with the sun at {up}");
         }
     }
+}
+
+/// From high up a shadow falls much farther than from level ground, and is seen where nothing else of its thing is.
+#[test]
+fn what_stands_high_and_out_of_view_throws_its_shadow_into_it() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let scene = Scene {
+        block: [8, 20, 0, 8],
+        land: false,
+        top: false,
+        up: 22.0,
+        lamp: None,
+        seconds: 0.0,
+        hold: None,
+        knobs: Knobs::default(),
+    };
+    // Four steps up, and its shadow falls 300 to 350 pixels to the west.
+    let foot = Point::new(SIZE.0 as i32 + 325, 130);
+    let (with, without) = with_and_without_at(&mut off, &scene, foot, 128);
+    let dark = (0..with.len()).filter(|i| with[*i] != without[*i]).count();
+    assert!(dark > 50, "only {dark} pixels are in its shadow");
 }
 
 #[test]
