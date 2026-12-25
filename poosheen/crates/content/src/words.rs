@@ -2,6 +2,7 @@
 
 use crate::creature::Fit;
 use crate::formula::Word;
+use crate::{Content, Kind, Ref, Set};
 
 /// A set of words. What is chosen adds its own, so later choices tell the same story.
 #[derive(Clone, Debug, Default)]
@@ -45,5 +46,32 @@ impl Words {
         }
         let suits = fit.suits.iter().filter(|(w, _)| self.has(w));
         f64::from(fit.weight) * suits.map(|(_, f)| f64::from(*f)).product::<f64>()
+    }
+}
+
+impl Content {
+    /// Which creatures an entry goes with, for what they are made of and do.
+    pub fn fit_of(&self, folder: &str, entry: u16) -> Option<&Fit> {
+        fn own<'a, T: Kind>(
+            set: &'a Set<T>,
+            (folder, entry): (&str, u16),
+            fit: impl Fn(&'a T) -> &'a Fit,
+        ) -> Option<&'a Fit> {
+            let known = T::FOLDER == folder && usize::from(entry) < set.len();
+            known.then(|| fit(&set[Ref::new(entry)]))
+        }
+        let of = (folder, entry);
+        own(&self.ways, of, |e| &e.fit)
+            .or_else(|| own(&self.gaits, of, |e| &e.fit))
+            .or_else(|| own(&self.acts, of, |e| &e.fit))
+            .or_else(|| own(&self.attacks, of, |e| &e.fit))
+            .or_else(|| own(&self.habits, of, |e| &e.fit))
+            .or_else(|| own(&self.coats, of, |e| &e.fit))
+            .or_else(|| own(&self.hides, of, |e| &e.fit))
+            .or_else(|| own(&self.features, of, |e| &e.fit))
+            .or_else(|| own(&self.details, of, |e| &e.fit))
+            .or_else(|| own(&self.kits, of, |e| &e.fit))
+            .or_else(|| own(&self.variants, of, |e| &e.fit))
+            .or_else(|| own(&self.showdowns, of, |e| &e.fit))
     }
 }

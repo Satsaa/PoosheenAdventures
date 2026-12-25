@@ -271,7 +271,7 @@ impl Wild {
                 let species =
                     Species::of(g, &self.content).expect("the world was made with this content");
                 let mut words = species.words;
-                words.add(body::temper(self.content.ways[species.way].temper));
+                words.add(self.content.ways[species.way].temper.word());
                 if f.sort.wet {
                     words.add("wades");
                 }
@@ -442,7 +442,7 @@ mod tests {
                 };
                 let species = Species::new(plan, &lives, seed, &c);
                 let mut words = species.words;
-                words.add(body::temper(c.ways[species.way].temper));
+                words.add(c.ways[species.way].temper.word());
                 let has = |between: Option<Between>, hour: f32| {
                     c.habits.iter().any(|(.., h)| {
                         h.between == between

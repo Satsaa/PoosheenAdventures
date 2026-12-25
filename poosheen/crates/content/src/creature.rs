@@ -386,6 +386,20 @@ pub enum Temper {
     Fierce,
 }
 
+impl Temper {
+    /// The word habits know it by.
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Timid => "timid",
+            Self::Calm => "calm",
+            Self::Curious => "curious",
+            Self::Watchful => "watchful",
+            Self::Lurking => "lurking",
+            Self::Fierce => "fierce",
+        }
+    }
+}
+
 #[derive(Deserialize, Debug, Clone, Copy)]
 #[serde(deny_unknown_fields)]
 pub struct Senses {
@@ -682,6 +696,22 @@ pub enum Moves {
     Burrows,
     /// Stays where it grew.
     Rooted,
+}
+
+impl Moves {
+    /// The word habits know it by.
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Walks => "walks",
+            Self::Hops => "hops",
+            Self::Slithers => "slithers",
+            Self::Flies => "flies",
+            Self::Floats => "floats",
+            Self::Swims => "swims",
+            Self::Burrows => "burrows",
+            Self::Rooted => "rooted",
+        }
+    }
 }
 
 /// A clip everybody has, or a layer on one: blinking, a tail that sways, a scratch behind the ear.

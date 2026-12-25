@@ -4,7 +4,7 @@
 //! lists things has to know. The same name gives the same looks. The looks of one item are dealt, not drawn: what
 //! one has already is less likely for the next, and dials are spread, so that they differ.
 
-use crate::creature::{MarkSketch, PartSketch, Sketch, SkinSketch, Socket};
+use crate::creature::{Fit, MarkSketch, PartSketch, Sketch, SkinSketch, Socket};
 use crate::formula::{Name, Num, Scope, Word};
 use crate::item::{Craft, Make, Piece, Stuff, Trait};
 use crate::model::{Bone, Clip, Flow, Form, Grip, Join, Mark, Model, Motion, Part, Shape, Skin};
@@ -43,6 +43,7 @@ impl Content {
             let name = self.things.name(r).to_owned();
             let made = looks(self, &name, thing);
             let mut own = Vec::new();
+            let mut of = Vec::new();
             let (mut light, mut craft) = (None, None);
             for (i, look) in made.into_iter().enumerate() {
                 match look {
@@ -52,6 +53,7 @@ impl Content {
                         craft = Some(l.craft);
                         let m = self.models.push(format!("{GROWN}{name}-{i:02}"), l.model);
                         self.things[r].models.push((m, 1.0));
+                        of.push((m, l.used));
                     }
                     Err(e) => own.push(e),
                 }
@@ -65,9 +67,66 @@ impl Content {
             let thing = &mut self.things[r];
             thing.light = thing.light.or(light);
             if let Some(item) = &mut thing.item {
-                item.make.get_or_insert_default().craft = craft;
+                let make = item.make.get_or_insert_default();
+                make.craft = craft;
+                make.of = of;
             }
         }
+    }
+
+    /// Items nobody has, each of another craft, to show an entry that no item is made with: a piece, a stuff, or what
+    /// a word does to all of them. Their name is that of the craft.
+    pub fn samples(&self, folder: &str, entry: u16, many: usize) -> Vec<(Ref<Craft>, Model)> {
+        let mut make = Make::default();
+        let mut words = Words::default();
+        let mut leans: Vec<(u64, f32)> = Vec::new();
+        let mut lent = Vec::new();
+        let mut suit = |fit: &Fit| {
+            words.all(&fit.needs);
+            words.all(&fit.only[..fit.only.len().min(1)]);
+        };
+        match folder {
+            Piece::FOLDER => {
+                let r = Ref::new(entry);
+                suit(&self.pieces[r].fit);
+                make.pieces.push((self.pieces[r].slot.clone(), vec![r]));
+            }
+            Stuff::FOLDER => {
+                let r = Ref::new(entry);
+                suit(&self.stuffs[r].fit);
+                let plays = self.stuffs[r].plays.iter();
+                make.stuffs.extend(plays.map(|w| (w.clone(), vec![r])));
+            }
+            Trait::FOLDER => {
+                let t = &self.traits[Ref::new(entry)];
+                words.all(&t.words);
+                leans.extend(t.leans.iter().map(|l| (l.0.key, l.1)));
+                lent.push((Trait::FOLDER, entry));
+            }
+            _ => return Vec::new(),
+        }
+        let mut out = Vec::new();
+        for (r, name, craft) in self.crafts.iter() {
+            let mut words = words.clone();
+            words.all(&craft.fit.needs);
+            words.all(&craft.fit.only[..craft.fit.only.len().min(1)]);
+            words.all(&craft.words);
+            let rng = Rng::new(0x5a3e).fork(name);
+            let mut dealt = Dealt::new();
+            // What hangs on something else may need another try.
+            let found = (0..LOOKS).find_map(|look| {
+                let of = (look, LOOKS);
+                let made = bench(self, craft, &make, &words, &leans, rng, of, &mut dealt);
+                let (model, used) = made.ok()?;
+                let mut used = used.iter().chain(&lent);
+                used.any(|u| *u == (folder, entry)).then_some(model)
+            });
+            out.extend(found.map(|m| (r, m)));
+            if out.len() >= many {
+                break;
+            }
+        }
+        out
     }
 }
 
@@ -75,6 +134,7 @@ struct Look {
     craft: Ref<Craft>,
     model: Model,
     light: Option<Light>,
+    used: Vec<(&'static str, u16)>,
 }
 
 /// What looks of one item have used up so far.
@@ -131,6 +191,7 @@ fn looks(content: &Content, name: &str, thing: &Thing) -> Vec<Result<Look, Strin
     let item = thing.item.as_ref();
     let make = item.and_then(|i| i.make.as_ref()).unwrap_or(&none);
     let (mut words, told) = gather(content, name, thing);
+    let traits: Vec<_> = told.iter().map(|t| (Trait::FOLDER, t.index)).collect();
     let told = told.iter().map(|t| &content.traits[*t]);
     let light = told.clone().find_map(|t| t.light);
     let mut leans: Vec<_> = told
@@ -165,37 +226,61 @@ fn looks(content: &Content, name: &str, thing: &Thing) -> Vec<Result<Look, Strin
     let many = if make.looks == 0 { LOOKS } else { make.looks };
     (0..many)
         .map(|look| {
-            let mut bench = Bench {
-                content,
-                make,
-                words: words.clone(),
-                leans: &leans,
-                rng,
-                look: u64::from(look),
-                looks: u64::from(many),
-                dealt: &mut dealt,
-                scope: Scope::default(),
-                model: Model {
-                    front: craft.front,
-                    views: 1,
-                    ..Model::default()
-                },
-                skins: Vec::new(),
-                roles: Vec::new(),
-                tracks: Vec::new(),
-                missing: None,
-            };
-            bench.build(craft);
-            match bench.missing {
-                Some(m) => Err(m),
-                None => Ok(Look {
+            let of = (look, many);
+            let made = bench(content, craft, make, &words, &leans, rng, of, &mut dealt);
+            made.map(|(model, mut used)| {
+                used.push((Craft::FOLDER, chosen.index));
+                used.extend(&traits);
+                Look {
                     craft: chosen,
-                    model: bench.model,
+                    model,
                     light,
-                }),
-            }
+                    used,
+                }
+            })
         })
         .collect()
+}
+
+type Made = (Model, Vec<(&'static str, u16)>);
+
+/// One look of so many, with the pieces and stuffs that went into it.
+fn bench(
+    content: &Content,
+    craft: &Craft,
+    make: &Make,
+    words: &Words,
+    leans: &[(u64, f32)],
+    rng: Rng,
+    (look, looks): (u8, u8),
+    dealt: &mut Dealt,
+) -> Result<Made, String> {
+    let mut bench = Bench {
+        content,
+        make,
+        words: words.clone(),
+        leans,
+        rng,
+        look: u64::from(look),
+        looks: u64::from(looks),
+        dealt,
+        scope: Scope::default(),
+        model: Model {
+            front: craft.front,
+            views: 1,
+            ..Model::default()
+        },
+        skins: Vec::new(),
+        roles: Vec::new(),
+        tracks: Vec::new(),
+        used: Vec::new(),
+        missing: None,
+    };
+    bench.build(craft);
+    match bench.missing {
+        Some(m) => Err(m),
+        None => Ok((bench.model, bench.used)),
+    }
 }
 
 /// One of a set by how well it fits, and by how often it was dealt in this place before.
@@ -249,6 +334,7 @@ struct Bench<'a> {
     /// What plays each part.
     roles: Vec<(u64, &'a Stuff)>,
     tracks: Vec<Track>,
+    used: Vec<(&'static str, u16)>,
     missing: Option<String>,
 }
 
@@ -556,6 +642,7 @@ impl<'a> Bench<'a> {
         let Some(piece) = piece.or_else(|| rng.pick(&given).copied()) else {
             return;
         };
+        self.used.push((Piece::FOLDER, piece.index));
         let piece = &content.pieces[piece];
         self.words.all(&piece.words);
         let mark = self.scope.mark();
@@ -628,7 +715,9 @@ impl<'a> Bench<'a> {
         } else {
             given.get((self.look as usize) % given.len()).copied()
         };
-        let stuff = &content.stuffs[found?];
+        let found = found?;
+        self.used.push((Stuff::FOLDER, found.index));
+        let stuff = &content.stuffs[found];
         self.words.all(&stuff.words);
         self.roles.push((role.key, stuff));
         Some(stuff)

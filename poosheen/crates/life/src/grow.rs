@@ -1,14 +1,14 @@
 //! From a design to a creature.
 
 use crate::body::{Body, HIDDEN};
-use crate::creature::{Creature, Going, Stage, Strike};
+use crate::creature::{Chosen, Creature, Going, Stage, Strike};
 use crate::design::{Design, choose};
 use crate::motion::{Clips, For, Shape, pace, stride};
 use crate::species::Species;
 use content::creature::{Act, Attack, Moves, Showdown, Strikes};
 use content::formula::{Scope, Word};
 use content::model::{Build, Clip, Form, Grain};
-use content::{Content, Light, Ref, Role};
+use content::{Content, Kind, Light, Ref, Role};
 use core_::Rng;
 use std::collections::BTreeSet;
 
@@ -75,12 +75,20 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
     // What it does.
     let mut rng = species.fork("gait");
     let gait = breed.and_then(|b| b.gait).or_else(|| {
-        choose(&content.gaits, &body.design.words, &mut rng, |r, g| {
-            let own = plan.gaits.iter().find(|q| q.0 == r)?;
-            Some((&g.fit, f64::from(own.1)))
-        })
+        choose(
+            of.asks,
+            &content.gaits,
+            &body.design.words,
+            &mut rng,
+            |r, g| {
+                let own = plan.gaits.iter().find(|q| q.0 == r)?;
+                Some((&g.fit, f64::from(own.1)))
+            },
+        )
     });
-    let gait = &content.gaits[gait.unwrap_or(plan.gaits[0].0)];
+    let gait = gait.unwrap_or(plan.gaits[0].0);
+    let mut seen = vec![Chosen::within(gait, "walk")];
+    let gait = &content.gaits[gait];
     body.design.words.all(&gait.words);
     let roles: BTreeSet<u64> = body.joints.iter().map(|j| j.role).collect();
     let attacks = attacks(of, &body, &roles, content);
@@ -88,18 +96,25 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
     let mut acts: Vec<(&Word, &Act)> = Vec::new();
     for clip in named {
         let mut rng = species.fork("act").fork(&clip.text);
-        let main = choose(&content.acts, &body.design.words, &mut rng, |_, a| {
-            (!a.layer && a.clips.contains(clip)).then_some((&a.fit, 1.0))
-        });
+        let main = choose(
+            of.asks,
+            &content.acts,
+            &body.design.words,
+            &mut rng,
+            |_, a| (!a.layer && a.clips.contains(clip)).then_some((&a.fit, 1.0)),
+        );
+        seen.extend(main.map(|a| Chosen::within(a, &clip.text)));
         acts.extend(main.map(|a| (clip, &content.acts[a])));
-        for (_, name, a) in content
+        for (r, name, a) in content
             .acts
             .iter()
             .filter(|(.., a)| a.layer && a.clips.contains(clip))
         {
             // The same layer on every clip it is for, or on none.
             let p = body.design.words.weigh(&a.fit);
-            if species.fork("layer").fork(name).chance(p) {
+            let wanted = of.asks == Some((Act::FOLDER, r.index)) && p > 0.0;
+            if species.fork("layer").fork(name).chance(p) || wanted {
+                seen.push(Chosen::within(r, &clip.text));
                 acts.push((clip, a));
             }
         }
@@ -213,6 +228,7 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
             clips.push((name.clone(), c.finish(&body, shape)));
         }
         let [windup, clip, recover] = names;
+        seen.push(Chosen::within(*r, &clip));
         strikes.push(Strike {
             of: *r,
             name: a.name.clone(),
@@ -270,6 +286,16 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
 
     // What it sends flying wears the same colors.
     let names: Vec<_> = attacks.iter().map(|a| &content.attacks[*a]).collect();
+    let mut from = std::mem::take(&mut body.design.from);
+    // What lies over clips it does not have is not seen.
+    let shoots = names.iter().any(|a| a.shot.is_some());
+    from.extend(seen.into_iter().filter(|c| {
+        let clip = c.clip.as_ref();
+        clip.is_none_or(|c| model.clips.contains_key(c) || c == "shot" && shoots)
+    }));
+    let mut words = of.words.clone();
+    words.add(going.moves.word());
+    words.add(way.temper.word());
     let Body {
         mut design,
         mut scope,
@@ -309,6 +335,8 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
         light,
         says,
         stage,
+        from,
+        words,
     }
 }
 
@@ -417,14 +445,20 @@ fn attacks(
     let many = many.max(usize::from(of.rank == Role::Enemy && of.breed.is_none()));
     let mut out: Vec<Ref<Attack>> = settled.to_vec();
     while out.len() < many.max(settled.len()) {
-        let next = choose(&content.attacks, &body.design.words, &mut rng, |r, a| {
-            let can = a.with.is_empty() || a.with.iter().any(|w| roles.contains(&w.key));
-            let named = Word::key(content.attacks.name(r));
-            let wanted = phases
-                .iter()
-                .any(|p| p.attacks.iter().any(|w| w.key == named));
-            (can && !out.contains(&r)).then_some((&a.fit, if wanted { 12.0 } else { 1.0 }))
-        });
+        let next = choose(
+            of.asks,
+            &content.attacks,
+            &body.design.words,
+            &mut rng,
+            |r, a| {
+                let can = a.with.is_empty() || a.with.iter().any(|w| roles.contains(&w.key));
+                let named = Word::key(content.attacks.name(r));
+                let wanted = phases
+                    .iter()
+                    .any(|p| p.attacks.iter().any(|w| w.key == named));
+                (can && !out.contains(&r)).then_some((&a.fit, if wanted { 12.0 } else { 1.0 }))
+            },
+        );
         match next {
             Some(a) => out.push(a),
             None => break,

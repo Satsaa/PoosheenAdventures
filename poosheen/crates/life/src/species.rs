@@ -1,6 +1,6 @@
 //! Species: what a region's creatures of one sort share, and their variants and champions.
 
-use crate::design::choose;
+use crate::design::{Asks, choose};
 use crate::judge;
 use crate::{Creature, grow};
 use content::Words;
@@ -21,6 +21,9 @@ pub struct Circumstances {
     pub hour: Option<Hour>,
     /// Fire, ice, spark, poison: a word like the others.
     pub element: Option<String>,
+    /// An entry somebody wants to see, by its folder and number: wherever it could be chosen, it is. Nothing in a
+    /// world asks for any.
+    pub asks: Asks,
 }
 
 impl Default for Circumstances {
@@ -32,6 +35,7 @@ impl Default for Circumstances {
             theme: None,
             hour: None,
             element: None,
+            asks: None,
         }
     }
 }
@@ -89,6 +93,7 @@ pub struct Species {
     pub rank: Role,
     pub threat: f32,
     pub words: Words,
+    pub asks: Asks,
 }
 
 impl Species {
@@ -117,10 +122,16 @@ impl Species {
         }
         let settled = breed.and_then(|b| content.breeds[b].way);
         let way = settled.or_else(|| {
-            choose(&content.ways, &words, &mut root.fork("way"), |r, w| {
-                let own = p.ways.iter().find(|(q, _)| *q == r)?;
-                Some((&w.fit, f64::from(own.1)))
-            })
+            choose(
+                c.asks,
+                &content.ways,
+                &words,
+                &mut root.fork("way"),
+                |r, w| {
+                    let own = p.ways.iter().find(|(q, _)| *q == r)?;
+                    Some((&w.fit, f64::from(own.1)))
+                },
+            )
         });
         // The first is what the plan is mostly for, should no way of life suit the circumstances.
         let way = way.unwrap_or(p.ways[0].0);
@@ -136,6 +147,7 @@ impl Species {
             rank: c.rank,
             threat: c.threat,
             words,
+            asks: c.asks,
         };
         if matches!(c.rank, Role::Miniboss | Role::Boss) {
             out.stage(content);
@@ -147,10 +159,16 @@ impl Species {
     fn stage(&mut self, content: &Content) {
         let settled = self.breed.map(|b| &content.breeds[b].showdowns);
         let mut rng = Rng::new(self.seed).fork("showdown");
-        self.showdown = choose(&content.showdowns, &self.words, &mut rng, |r, s| {
-            let ok = settled.is_none_or(|b| b.is_empty() || b.contains(&r));
-            ok.then_some((&s.fit, 1.0))
-        });
+        self.showdown = choose(
+            self.asks,
+            &content.showdowns,
+            &self.words,
+            &mut rng,
+            |r, s| {
+                let ok = settled.is_none_or(|b| b.is_empty() || b.contains(&r));
+                ok.then_some((&s.fit, 1.0))
+            },
+        );
         if let Some(s) = self.showdown {
             self.words.all(&content.showdowns[s].words);
         }
@@ -198,6 +216,7 @@ impl Species {
             rank: *RANKS.get(usize::from(g.rank))?,
             threat: g.threat,
             words: Words::of(g.words.clone()),
+            asks: None,
         })
     }
 
@@ -245,7 +264,7 @@ impl Species {
         if !rng.chance(likely.min(1.0)) {
             return None;
         }
-        let one = choose(&content.variants, &self.words, rng, |_, v| {
+        let one = choose(self.asks, &content.variants, &self.words, rng, |_, v| {
             Some((&v.fit, 1.0))
         })?;
         Some(self.varied(one, content))
@@ -273,7 +292,9 @@ impl Species {
 
 /// A plan that goes with the circumstances.
 pub fn plan_for(c: &Circumstances, rng: &mut Rng, content: &Content) -> Option<Ref<Plan>> {
-    choose(&content.plans, &c.words(), rng, |_, p| Some((&p.fit, 1.0)))
+    choose(c.asks, &content.plans, &c.words(), rng, |_, p| {
+        Some((&p.fit, 1.0))
+    })
 }
 
 /// The best looking of a handful of species of one plan, by their pictures. Dearer than [`Species::new`]: some
@@ -331,7 +352,7 @@ pub fn region(c: &Circumstances, many: f64, seed: u64, content: &Content) -> Vec
     let mut looks = Vec::new();
     for i in 0..n as u64 {
         let mut rng = root.nth(i);
-        let plan = choose(&content.plans, &words, &mut rng, |r, p| {
+        let plan = choose(c.asks, &content.plans, &words, &mut rng, |r, p| {
             // Seldom the same body twice.
             let had = out.iter().filter(|s| s.plan == r).count();
             Some((&p.fit, [1.0, 0.04][had.min(1)]))

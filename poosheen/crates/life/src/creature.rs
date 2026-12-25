@@ -1,8 +1,8 @@
 //! What comes out.
 
-use content::creature::Attack;
-use content::creature::{Arena, Moves, Phase, Senses, Strikes, Temper, Weakness};
-use content::{Light, Model, Ref, Role};
+use content::creature::{Arena, Attack, Moves, Phase, Senses, Strikes, Temper, Way, Weakness};
+use content::habit::{Deed, Habit};
+use content::{Content, Kind, Light, Model, Ref, Role, Words};
 
 #[derive(Clone, Debug)]
 pub struct Creature {
@@ -33,6 +33,96 @@ pub struct Creature {
     pub says: Vec<String>,
     /// For minibosses and bosses.
     pub stage: Option<Stage>,
+    /// Everything of the content that went into it.
+    pub from: Vec<Chosen>,
+    /// The words of its species, with how it gets about and its temper: what habits go by.
+    pub words: Words,
+}
+
+impl Creature {
+    /// The clip an entry of the content is best seen in, if this one has that entry. A habit is had by all it suits.
+    pub fn shows(&self, folder: &str, entry: u16, content: &Content) -> Option<String> {
+        if folder == Habit::FOLDER {
+            let habit = &content.habits[Ref::new(entry)];
+            let (armed, many) = (!self.strikes.is_empty(), usize::from(self.group.1));
+            let suits = habit.suits(&self.words, armed, many) > 0.0;
+            return suits.then(|| self.does(habit));
+        }
+        let mut own = self.from.iter();
+        let found = own.find(|c| c.folder == folder && c.entry == entry)?;
+        Some(match &found.clip {
+            Some(clip) => clip.clone(),
+            None if folder == Way::FOLDER => self.lives(Ref::new(entry), content),
+            None => "idle".into(),
+        })
+    }
+
+    fn strike(&self) -> Option<String> {
+        self.strikes.first().map(|s| s.clip.clone())
+    }
+
+    /// What it does for a living: a grazer grazes, a hider hides, and who lives by its teeth bites.
+    fn lives(&self, way: Ref<Way>, content: &Content) -> String {
+        let name = content.ways.name(way);
+        let mut clips = self.model.clips.keys();
+        let own = clips.find(|c| c.len() > 3 && name.starts_with(c.trim_end_matches('e')));
+        let own = own.cloned().or_else(|| self.strike());
+        own.unwrap_or_else(|| "walk".into())
+    }
+
+    /// The part of a habit that says most about it.
+    fn does(&self, habit: &Habit) -> String {
+        let deeds = || {
+            let all = habit.beats.iter();
+            all.flat_map(|b| [&b.first, &b.second, &b.all].into_iter().flatten())
+        };
+        let has = |c: &&String| self.model.clips.contains_key(*c);
+        let strikes = deeds().any(|d| *d == Deed::Strike);
+        let own = self.strike().filter(|_| strikes);
+        let own = own.or_else(|| {
+            deeds().find_map(|d| match d {
+                Deed::Do { clips, .. } | Deed::Takes(clips) => {
+                    clips.iter().find(has).filter(|c| *c != "idle").cloned()
+                }
+                _ => None,
+            })
+        });
+        let goes = || {
+            deeds().find_map(|d| match d {
+                Deed::Go { clip, .. } => {
+                    let own = clip.as_ref().filter(has).cloned();
+                    Some(own.unwrap_or_else(|| "walk".into()))
+                }
+                _ => None,
+            })
+        };
+        own.or_else(goes).unwrap_or_else(|| "idle".into())
+    }
+}
+
+/// An entry a creature was made with, and the clip it is seen in, where it is not seen in all of them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Chosen {
+    pub folder: &'static str,
+    pub entry: u16,
+    pub clip: Option<String>,
+}
+
+impl Chosen {
+    pub fn of<T: Kind>(entry: Ref<T>) -> Self {
+        Self {
+            folder: T::FOLDER,
+            entry: entry.index,
+            clip: None,
+        }
+    }
+
+    pub fn within<T: Kind>(entry: Ref<T>, clip: &str) -> Self {
+        Self {
+            clip: Some(clip.to_owned()),
+            ..Self::of(entry)
+        }
+    }
 }
 
 /// How it gets about, with its clip `walk`.
