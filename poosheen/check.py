@@ -63,6 +63,9 @@ def main():
         print(f"{'ok  ' if r.returncode == 0 else 'FAIL'} {home.name}/{name} {time.time() - start:.0f} s", flush=True)
         for took, test in slow(r.stdout):
             print(f"       {took:5.0f} s  {test}", flush=True)
+        if r.returncode:
+            # At once, so that it can be mended while the rest runs.
+            print(r.stdout[r.stdout.find("failures:"):], flush=True)
         return r, key, mark
 
     start = time.time()
@@ -74,7 +77,6 @@ def main():
             passed[key] = mark
         else:
             passed.pop(key, None)
-            print(r.stdout[r.stdout.find("failures:"):])
     store.write_text(json.dumps(passed, indent=1))
     cpu = resource.getrusage(resource.RUSAGE_CHILDREN)
     print(f"{len(done)} groups run, {len(programs) - len(done)} unchanged, {len(bad)} failed, "
