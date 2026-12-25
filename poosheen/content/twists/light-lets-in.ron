@@ -1,0 +1,16 @@
+(
+    name: "Light lets one in",
+    about: "What the plate wants lies in a room that only light opens.",
+    tags: ["light"],
+    weight: 2,
+    level: (0.1, 0.9),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Wall, Low]),
+        Gate(zone: "a", name: "ga", what: [Door]),
+        Put(name: "e", what: [Eye], zone: "main", tells: Some("ga")),
+        Beam(to: "e", mirrors: 2),
+        Put(name: "w", what: [Load], zone: "a"),
+        Put(name: "s", what: [Plate], zone: "main", tells: Some("door")),
+    ],
+)
