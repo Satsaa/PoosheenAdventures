@@ -68,3 +68,24 @@ fn half_of_the_crates_stand_mirrored_and_no_switch_does() {
         assert_eq!(half(name), 0, "{name}");
     }
 }
+
+/// Posts of one sort differ in what they are made of, not only in how large they are.
+#[test]
+fn no_post_is_a_bare_stick() {
+    let signs = (CONTENT.models.iter())
+        .map(|(_, name, _)| name)
+        .filter(|name| name.starts_with("sign"));
+    for name in signs.chain(["fence", "dock-post", "hook-post"]) {
+        let model = &CONTENT.models[CONTENT.models.find(name).unwrap()];
+        let mut builds: Vec<String> = (model.family())
+            .map(|m| {
+                let sort = |s: &Shape| format!("{:?}", std::mem::discriminant(s));
+                let parts: Vec<_> = (m.parts.iter()).map(|p| (p.skin, sort(&p.shape))).collect();
+                format!("{parts:?}")
+            })
+            .collect();
+        builds.sort_unstable();
+        builds.dedup();
+        assert!(builds.len() > 2, "{name} has {} builds", builds.len());
+    }
+}

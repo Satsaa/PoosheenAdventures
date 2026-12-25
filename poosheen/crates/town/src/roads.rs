@@ -402,21 +402,22 @@ pub fn made(g: &Ground, line: &Line, wide: i32, laid: i32, longest: i32) -> (Lin
 }
 
 /// A line and its widths for a wider way than it was laid out for: wider wherever there is room, in runs that are
-/// worth it, and over bridges and stairs that are as wide as the way before and behind them. Where one of them stays
-/// narrow, the way comes down to its width a few steps before. `now` is how wide it is so far.
+/// worth it, and over bridges and stairs that are as wide as the way before and behind them, or as there is room for.
+/// Where one of them stays narrower, the way comes down to its width step by step. `now` is how wide it is so far.
 pub fn broaden(g: &Ground, line: &Line, wide: i32, now: &[i32], longest: i32) -> (Line, Vec<i32>) {
-    let mut thin: Vec<usize> = Vec::new();
+    // The most that each leap is tried at.
+    let mut most: Vec<i32> = vec![wide; line.leaps.len()];
     loop {
-        // Those of its leaps that can be wider: the corners they join then, and which ones they were.
+        // Those of its leaps that can be wider: the corners they join then, and which of them they were.
         let mut wider: Vec<(usize, usize, Leap, usize)> = Vec::new();
-        for (i, _) in &line.leaps {
+        for (k, (i, old)) in line.leaps.iter().enumerate() {
             let i = *i as usize;
             let free = wider.last().map_or(0, |w| w.1);
+            let mut widths = (old.wide + 1..=most[k]).rev();
             if now[i].min(now[i + 1]) < wide
-                && !thin.contains(&i)
-                && let Some((a, b, l)) = stretch(g, line, i, wide, longest, free)
+                && let Some((a, b, l)) = widths.find_map(|w| stretch(g, line, i, w, longest, free))
             {
-                wider.push((a, b, l, i));
+                wider.push((a, b, l, k));
             }
         }
         let mut out = Line::default();
@@ -436,13 +437,21 @@ pub fn broaden(g: &Ground, line: &Line, wide: i32, now: &[i32], longest: i32) ->
             out.at.push(line.at[i]);
             widths.push(now[i]);
         }
-        widen(g, &out, wide, &mut widths);
+        let least = now.iter().copied().min().unwrap_or(wide);
+        for w in least + 1..=wide {
+            widen(g, &out, w, &mut widths);
+        }
         taper(&out.leaps, &mut widths);
-        // Not where the way itself stays narrow.
-        let before = thin.len();
-        let lone = |(at, _): &&(usize, usize)| widths[*at].min(widths[at + 1]) < wide;
-        thin.extend(made.iter().filter(lone).map(|m| m.1));
-        if thin.len() == before {
+        // No wider than the way itself is there.
+        let mut done = true;
+        for (at, k) in made {
+            let way = widths[at].min(widths[at + 1]);
+            if out.leap(at).is_some_and(|l| way < l.wide) {
+                most[k] = way;
+                done = false;
+            }
+        }
+        if done {
             return (out, widths);
         }
     }
@@ -507,15 +516,17 @@ fn widen(g: &Ground, line: &Line, wide: i32, out: &mut [i32]) {
     }
 }
 
-/// Brings a way down to the width of its leaps at both ends of them.
+/// Brings a way down to the width of its leaps at both ends of them, a tile at a time.
 fn taper(leaps: &[(u32, Leap)], wide: &mut [i32]) {
     const NEAR: usize = 3;
+    const EACH: usize = 2;
     for (i, l) in leaps {
-        let k = *i as usize;
-        let to = (k + 2 + NEAR).min(wide.len());
-        wide[k.saturating_sub(NEAR)..to]
-            .iter_mut()
-            .for_each(|w| *w = l.wide.min(*w));
+        let from = *i as usize;
+        for (k, w) in wide.iter_mut().enumerate() {
+            let far = if k > from { k - from - 1 } else { from - k };
+            let more = (far + EACH - 1).saturating_sub(NEAR) / EACH;
+            *w = (l.wide + more as i32).min(*w);
+        }
     }
 }
 
@@ -567,10 +578,8 @@ mod tests {
         a
     }
 
-    #[test]
-    fn a_road_keeps_its_width_up_a_cliff() {
-        let area = cliff();
-        let g = Ground::new(&area, Point::default(), 24, 24);
+    /// A line of the usual width from the meadow below straight to the one above.
+    fn upward(g: &Ground) -> Line {
         let (mut p, mut level) = (Point::new(12, 20), 0);
         let mut line = Line {
             at: vec![p],
@@ -586,6 +595,14 @@ mod tests {
             }
             line.at.push(p);
         }
+        line
+    }
+
+    #[test]
+    fn a_road_keeps_its_width_up_a_cliff() {
+        let area = cliff();
+        let g = Ground::new(&area, Point::default(), 24, 24);
+        let line = upward(&g);
         assert_eq!(line.leaps.len(), 1);
         for broad in 2..=4 {
             let now = vec![WIDE; line.at.len()];
@@ -603,6 +620,33 @@ mod tests {
                 assert_eq!(across.count(), broad as usize, "{broad} wide at row {y}");
             }
         }
+    }
+
+    #[test]
+    fn stairs_are_as_wide_as_there_is_room_for() {
+        let area = cliff();
+        let mut g = Ground::new(&area, Point::default(), 24, 24);
+        // Something beside the way on both sides of the cliff leaves three tiles of the four it wants.
+        for y in 8..15 {
+            g.free[y * 24 + 10] = 0;
+        }
+        let line = upward(&g);
+        let now = vec![WIDE; line.at.len()];
+        let (line, wide) = broaden(&g, &line, 4, &now, LONGEST);
+        assert_eq!(line.leaps[0].1.strip.wide, 3);
+        assert!(wide.iter().all(|w| *w == 3), "{wide:?}");
+    }
+
+    #[test]
+    fn a_road_narrows_step_by_step_before_narrow_stairs() {
+        let area = cliff();
+        let g = Ground::new(&area, Point::default(), 24, 24);
+        let leap = g.leap(Point::new(12, 13), Dir8::N, 1, 0, LONGEST);
+        let mut wide = vec![4; 24];
+        taper(&[(11, leap.expect("stairs"))], &mut wide);
+        assert_eq!((wide[0], wide[11], wide[12], wide[23]), (4, 1, 1, 4));
+        let even = wide.windows(2).all(|w| (w[0] - w[1]).abs() <= 1);
+        assert!(even, "{wide:?}");
     }
 
     #[test]

@@ -1,10 +1,15 @@
-//! Docks: where a street comes near water that is deep and wide enough, something long is built out over it.
+//! Docks: where a street comes near water that is deep and wide enough, something long is built out over it, and where
+//! one runs right into it, something as wide as the street.
 
 use crate::ground::Strip;
-use crate::work::{ALIEN, DOCK, SPAN, THING, WAY, Work};
+use crate::pen::{self, reach};
+use crate::work::{ALIEN, DOCK, SPAN, THING, USED, WAY, Work};
 use content::settle::Spot;
-use content::{Stands, Thing};
-use core_::{Dir8, Form, Placed};
+use content::{Ref, Stands, Thing};
+use core_::{Dir8, Form, Placed, Point, Rng};
+
+/// Shorter ones are of no use to a boat.
+const SHORTEST: i32 = 4;
 
 struct Place {
     worth: f32,
@@ -32,18 +37,144 @@ impl Work<'_> {
         of.max().unwrap_or(0)
     }
 
-    pub fn build_docks(&mut self) {
-        let least = self.least();
-        let mut r = self.rng.fork("docks");
-        let docks: Vec<_> = self
-            .content
+    /// What can be built out over water.
+    fn kinds(&self) -> Vec<Ref<Thing>> {
+        self.content
             .things
             .iter()
             .filter(|(_, _, t): &(_, _, &Thing)| {
                 t.stands == Stands::Across && t.span.is_some_and(|s| self.content.spans[s].open)
             })
             .map(|t| t.0)
-            .collect();
+            .collect()
+    }
+
+    /// How far something can be built out, `wide` tiles across, by the tile of the bank at its left side. 0 where that
+    /// is too short to be of use, or the water has less than `least` tiles.
+    fn berth(&self, (x, y): (i32, i32), d: Dir8, wide: i32, least: u32) -> i32 {
+        let ((dx, dy), (sx, sy)) = (d.delta(), d.turn(2).delta());
+        let at = |k: i32, side: i32| (x + dx * k + sx * side, y + dy * k + sy * side);
+        let Some(level) = self.tile(x, y).map(|i| self.g.level[i]) else {
+            return 0;
+        };
+        let much = self.tile(x + dx, y + dy).map_or(0, |i| self.waters[i].0);
+        if much == 0 || much < least {
+            return 0;
+        }
+        let wet = |k: i32, side: i32| {
+            let (x, y) = at(k, side);
+            self.wet(x, y, level)
+        };
+        let row = |k: i32| (0..wide).all(|side| wet(k, side));
+        // Water at both sides too, or it would lie along the bank.
+        let mut long = (1..=7)
+            .take_while(|k| row(*k) && (*k < 2 || (-2..wide + 2).all(|side| wet(*k, side))))
+            .count() as i32;
+        // There must be water left to go by boat, or it would be a bridge.
+        while long >= SHORTEST && !(1..=3).all(|k| row(long + k)) {
+            long -= 1;
+        }
+        // Nobody ties up a boat to the railing of a bridge.
+        let bridged = |long: i32| {
+            (0..=long + 1).any(|k| {
+                (-2..wide + 2).any(|side| {
+                    let (x, y) = at(k, side);
+                    self.tile(x, y)
+                        .is_some_and(|i| self.marks[i] & SPAN != 0 || self.g.spanned(i))
+                })
+            })
+        };
+        if long < SHORTEST || bridged(long) {
+            0
+        } else {
+            long
+        }
+    }
+
+    /// What a street that runs into water at a corner can be led out on, if the water has room for it.
+    pub fn jetty(&self, p: Point, d: Dir8, wide: i32) -> Option<Strip> {
+        if d.diagonal() || self.docks.len() as f32 >= 1.0 + self.site.homes / 12.0 {
+            return None;
+        }
+        let left = d.turn(-2);
+        let ((dx, dy), (lx, ly)) = (d.delta(), left.delta());
+        let (on, aside) = (reach(wide, d), reach(wide, left));
+        let from = Point::new(p.x + dx * on + lx * aside, p.y + dy * on + ly * aside);
+        // The bank has to be straight all along its foot.
+        let (x, y) = self.local(from);
+        let bank = (x - i32::from(dx + lx > 0), y - i32::from(dy + ly > 0));
+        let whole = |s: i32| {
+            self.tile(bank.0 - lx * s, bank.1 - ly * s)
+                .is_some_and(|i| self.g.free[i] == 15)
+        };
+        if !(0..wide).all(whole) {
+            return None;
+        }
+        let most = self.berth(bank, d, wide, self.least());
+        if most == 0 || self.kinds().is_empty() {
+            return None;
+        }
+        let mut r = self.rng.fork("jetties").at(p.x, p.y);
+        Some(Strip {
+            from,
+            facing: d,
+            long: SHORTEST + r.below((most - SHORTEST + 1) as usize) as i32,
+            wide,
+        })
+    }
+
+    /// Builds what [`Work::jetty`] found, and lets the street before it count as used.
+    pub fn build_jetty(&mut self, strip: Strip) {
+        let [foot, _] = strip.ends();
+        for (x, y, _) in &foot {
+            if let Some(i) = self.g.index(Point::new(*x, *y)) {
+                self.marks[i] |= USED;
+            }
+        }
+        let mut r = self.rng.fork("jetties").nth(self.docks.len() as u64);
+        let kinds = self.kinds();
+        let (x, y, _) = foot[0];
+        self.dock(&strip, self.local(Point::new(x, y)), &kinds, &mut r);
+        // No later street gets a bridge across it.
+        self.g.ask(&strip);
+    }
+
+    /// Whether what a street of a width runs onto at a corner is a dock.
+    pub fn at_dock(&self, p: Point, d: Dir8, wide: i32) -> bool {
+        pen::row(wide, d, 0).iter().any(|(x, y, _)| {
+            let (x, y) = self.local(Point::new(p.x + x, p.y + y));
+            self.has(x, y, DOCK)
+        })
+    }
+
+    /// Puts one there, stepped onto from a tile of the bank.
+    fn dock(&mut self, strip: &Strip, bank: (i32, i32), kinds: &[Ref<Thing>], r: &mut Rng) {
+        let Some(level) = self.tile(bank.0, bank.1).map(|i| self.g.level[i]) else {
+            return;
+        };
+        for (x, y, _) in strip.tiles() {
+            if let Some(i) = self.g.index(Point::new(x, y)) {
+                self.marks[i] |= THING | DOCK;
+            }
+        }
+        let thing = kinds[r.below(kinds.len())];
+        let (at, span) = strip.placed();
+        self.landings.push(bank);
+        self.docks.push(Placed {
+            thing: thing.index,
+            at,
+            level,
+            facing: strip.facing,
+            span,
+            seed: r.next_u64(),
+            role: None,
+        });
+    }
+
+    pub fn build_docks(&mut self) {
+        let least = self.least();
+        let mut r = self.rng.fork("docks");
+        let docks = self.kinds();
         if docks.is_empty() {
             return;
         }
@@ -56,38 +187,9 @@ impl Work<'_> {
                     if self.steps[i] > 25 || self.g.free[i] != 15 {
                         continue;
                     }
-                    let level = self.g.level[i];
                     for d in Dir8::CARDINAL {
-                        let ((dx, dy), (sx, sy)) = (d.delta(), d.turn(2).delta());
-                        // Water at both sides too, or it would lie along the bank.
-                        let row = |k: i32, side: i32| {
-                            self.wet(x + dx * k + sx * side, y + dy * k + sy * side, level)
-                        };
-                        let much = self.tile(x + dx, y + dy).map_or(0, |i| self.waters[i].0);
-                        if much == 0 || much < least || !row(1, 0) || !row(2, 0) {
-                            continue;
-                        }
-                        let mut long = (1..=7)
-                            .take_while(|k| {
-                                (-2..=2).all(|s| s == 0 && row(*k, 0) || *k < 2 || row(*k, s))
-                            })
-                            .count() as i32;
-                        // There must be water left to go by boat, or it would be a bridge.
-                        while long >= 4 && !(1..=3).all(|k| row(long + k, 0)) {
-                            long -= 1;
-                        }
-                        if long < 4 {
-                            continue;
-                        }
-                        // Nobody ties up a boat to the railing of a bridge.
-                        let bridged = (0..=long + 1).any(|k| {
-                            (-2..=2).any(|s| {
-                                let (x, y) = (x + dx * k + sx * s, y + dy * k + sy * s);
-                                self.tile(x, y)
-                                    .is_some_and(|i| self.marks[i] & SPAN != 0 || self.g.spanned(i))
-                            })
-                        });
-                        if bridged {
+                        let long = self.berth((x, y), d, 1, least);
+                        if long == 0 {
                             continue;
                         }
                         let near = self.docks.iter().any(|p| {
@@ -113,7 +215,7 @@ impl Work<'_> {
             let Some(p) = best.filter(|b| b.worth > -4.0) else {
                 break;
             };
-            let long = 4 + r.below((p.long - 3) as usize) as i32;
+            let long = SHORTEST + r.below((p.long - SHORTEST + 1) as usize) as i32;
             let (dx, dy) = p.d.delta();
             let (lx, ly) = p.d.turn(-2).delta();
             // The corner of the bank's tile that lies toward the water and to the left.
@@ -124,26 +226,10 @@ impl Work<'_> {
                 long,
                 wide: 1,
             };
-            let (at, span) = strip.placed();
             let Some(i) = self.tile(p.x, p.y) else { break };
             self.path(p.x, p.y);
             self.marks[i] |= WAY & crate::work::PATH;
-            for (x, y, _) in strip.tiles() {
-                if let Some(i) = self.g.index(core_::Point::new(x, y)) {
-                    self.marks[i] |= THING | DOCK;
-                }
-            }
-            let thing = docks[r.below(docks.len())];
-            self.landings.push((p.x, p.y));
-            self.docks.push(Placed {
-                thing: thing.index,
-                at,
-                level: self.g.level[i],
-                facing: p.d,
-                span,
-                seed: r.next_u64(),
-                role: None,
-            });
+            self.dock(&strip, (p.x, p.y), &docks, &mut r);
         }
         self.sum();
     }
