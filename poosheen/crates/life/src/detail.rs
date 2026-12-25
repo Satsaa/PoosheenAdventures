@@ -17,7 +17,7 @@ use content::formula::Word;
 use content::model::{Bone, Join, Part, Shape, V3};
 use std::f32::consts::PI;
 
-/// Pieces a whole creature may get. What is largest is seen to first.
+/// Pieces a whole creature may get. When that is not enough, those who ask for most get fewer.
 const MOST: usize = 700;
 const ONE: Mat = Mat::ONE;
 
@@ -103,6 +103,24 @@ struct Spot {
     half: V3,
     /// It is not the main shape of its bone.
     lesser: bool,
+}
+
+/// A detail that goes on a shape.
+struct Lay<'a, 's> {
+    detail: &'a Detail,
+    spot: &'s Spot,
+    sights: &'s [(Sight, V3)],
+    path: String,
+    /// A number of its own, for whatever differs from one to the next.
+    who: f32,
+    places: usize,
+}
+
+impl Lay<'_, '_> {
+    /// How many pieces come of it: nobody sees the others, or an eye would be behind them.
+    const fn likely(&self) -> usize {
+        self.places * 5 / 7
+    }
 }
 
 /// Where a piece goes: its left, outward and up as columns, and its place.
@@ -534,9 +552,15 @@ impl<'a> Body<'a> {
             }
         }
         found.sort_by(|a, b| b.0.total_cmp(&a.0));
-        let mut left = MOST;
-        for (_, name, zone, r, spots) in &found {
-            let spots: Vec<_> = spots.iter().map(|s| (s, ground.sights(s))).collect();
+        let found: Vec<_> = found
+            .into_iter()
+            .map(|(_, name, zone, r, spots)| {
+                let seen = spots.into_iter().map(|s| (ground.sights(&s), s));
+                (name, zone, r, seen.collect::<Vec<_>>())
+            })
+            .collect();
+        let mut lays = Vec::new();
+        for (name, zone, r, spots) in &found {
             for (layer, chance) in &zone.layers {
                 let mut rng = self
                     .design
@@ -554,14 +578,27 @@ impl<'a> Body<'a> {
                 let who = rng.below(1000) as f32;
                 let path = format!("detail/{name}/{}", layer.text);
                 let lesser = zone.lesser.iter().any(|l| l.key == layer.key);
-                let spots: Vec<_> = spots.iter().filter(|(s, _)| lesser || !s.lesser).collect();
-                for (k, (s, sights)) in spots.iter().enumerate() {
-                    // Eight arms are alike, also when it does not reach for all of them.
-                    let room = left / (spots.len() - k);
-                    let d = &content.details[drawn];
-                    left -= self.lay(d, s, &ground, sights, &path, who + k as f32, room);
+                for (k, (sights, spot)) in
+                    spots.iter().filter(|s| lesser || !s.1.lesser).enumerate()
+                {
+                    let mut lay = Lay {
+                        detail: &content.details[drawn],
+                        spot,
+                        sights,
+                        path: path.clone(),
+                        // Eight arms are alike.
+                        who: who + k as f32,
+                        places: 0,
+                    };
+                    lay.places = self.places(&lay, ground.px);
+                    lays.push(lay);
                 }
             }
+        }
+        let mut left = MOST;
+        for (k, lay) in lays.iter().enumerate() {
+            let each = fair(left, lays[k..].iter().map(Lay::likely));
+            left -= self.lay(lay, &ground, each, left);
         }
     }
 
@@ -683,35 +720,55 @@ impl<'a> Body<'a> {
         out
     }
 
-    /// The pieces of one detail on one shape, no more than there is `room` for. How many there are now.
-    fn lay(
-        &mut self,
-        d: &'a Detail,
-        spot: &Spot,
-        ground: &Ground<'_>,
-        sights: &[(Sight, V3)],
-        path: &str,
-        who: f32,
-        room: usize,
-    ) -> usize {
-        let mut laid = 0;
-        let start = self.scope.mark();
-        let side = self.joints[spot.bone].side;
-        let flip = side < 0.0;
-        for (axis, v) in ["hx", "hy", "hz"].into_iter().zip(spot.half) {
+    /// What the formulas of a detail may ask for on one shape.
+    fn measures(&mut self, lay: &Lay<'a, '_>, px: f32) {
+        for (axis, v) in ["hx", "hy", "hz"].into_iter().zip(lay.spot.half) {
             self.scope.set(axis, v);
         }
-        for (name, v) in [("px", ground.px), ("who", who), ("side", side)] {
+        let side = self.joints[lay.spot.bone].side;
+        for (name, v) in [("px", px), ("who", lay.who), ("side", side)] {
             self.scope.set(name, v);
         }
-        for (name, range) in &d.dials {
-            let v = self.design.dial(name, *range, path);
+        for (name, range) in &lay.detail.dials {
+            let v = self.design.dial(name, *range, &lay.path);
             self.scope.set(name, v);
         }
-        for (name, n) in &d.lets {
+        for (name, n) in &lay.detail.lets {
             let v = n.of(&self.scope);
             self.scope.set(name, v);
         }
+    }
+
+    /// In how many places a detail would like to have a piece.
+    fn places(&mut self, lay: &Lay<'a, '_>, px: f32) -> usize {
+        let d = lay.detail;
+        let start = self.scope.mark();
+        self.measures(lay, px);
+        let mut all = 0;
+        self.repeat(Some(&d.rows), |b| {
+            let (j, m) = (b.scope.get(I).unwrap_or(1.0), b.scope.get(N).unwrap_or(1.0));
+            b.scope.set("j", j);
+            b.scope.set("m", m);
+            b.repeat(Some(&d.times), |_| all += if d.both { 2 } else { 1 });
+        });
+        self.scope.back(start);
+        all
+    }
+
+    /// The pieces of one detail on one shape: about `each` at most, and never more than are `left`. How many there are
+    /// now.
+    fn lay(&mut self, lay: &Lay<'a, '_>, ground: &Ground<'_>, each: usize, left: usize) -> usize {
+        let (d, spot, sights) = (lay.detail, lay.spot, lay.sights);
+        // When there are not enough for all places, those that get none are spread evenly.
+        let some = if lay.likely() <= each {
+            lay.places
+        } else {
+            (each * 7 / 5).min(lay.places)
+        };
+        let (mut laid, mut place) = (0_usize, 0_usize);
+        let start = self.scope.mark();
+        let flip = self.joints[spot.bone].side < 0.0;
+        self.measures(lay, ground.px);
         let mut between = None;
         self.repeat(Some(&d.rows), |b| {
             let (j, m) = (b.scope.get(I).unwrap_or(1.0), b.scope.get(N).unwrap_or(1.0));
@@ -721,8 +778,10 @@ impl<'a> Body<'a> {
                 let (round, up) = (d.round.of(&b.scope), d.up.of(&b.scope));
                 let sides: &[f32] = if d.both { &[1.0, -1.0] } else { &[1.0] };
                 for s in sides {
-                    if laid == room {
-                        return;
+                    place += 1;
+                    let one = place * some / lay.places > (place - 1) * some / lay.places;
+                    if laid == left || !one {
+                        continue;
                     }
                     let flip = flip ^ (*s < 0.0);
                     let round = if flip { -round } else { round };
@@ -918,7 +977,36 @@ impl<'a> Body<'a> {
     }
 }
 
+/// How many each may have at most, so that together these get no more than there is. Who asks for less gets all of it.
+fn fair(mut there: usize, asked: impl Iterator<Item = usize>) -> usize {
+    let mut asked: Vec<usize> = asked.collect();
+    asked.sort_unstable();
+    for (k, a) in asked.iter().enumerate() {
+        let each = there / (asked.len() - k);
+        if *a > each {
+            return each;
+        }
+        there -= a;
+    }
+    usize::MAX
+}
+
 /// The skin of whatever a piece is on.
 const IT: u64 = Word::key("it");
 const I: u64 = Word::key("i");
 const N: u64 = Word::key("n");
+
+#[cfg(test)]
+mod tests {
+    use super::fair;
+
+    #[test]
+    fn who_asks_for_most_gives_way() {
+        let of = |there: usize, asked: &[usize]| fair(there, asked.iter().copied());
+        assert_eq!(of(100, &[10, 20, 30]), usize::MAX);
+        assert_eq!(of(60, &[10, 20, 30]), usize::MAX);
+        assert_eq!(of(50, &[30, 10, 20]), 20);
+        assert_eq!(of(70, &[100, 10, 200]), 30);
+        assert_eq!(of(0, &[5]), 0);
+    }
+}
