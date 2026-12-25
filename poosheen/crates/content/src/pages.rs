@@ -22,7 +22,7 @@ pub struct Link {
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Node {
-    /// A number, `true`, or the name of a choice.
+    /// A number, `true`, the name of a choice, or a word of a plan that is asked for: `$light`.
     Word(String),
     Text(String, Option<Points>),
     List(Vec<Self>),
@@ -156,7 +156,7 @@ impl Reader<'_> {
         self.space();
         let rest = self.rest();
         let end = rest
-            .find(|c: char| !(c.is_alphanumeric() || "_+-.#".contains(c)))
+            .find(|c: char| !(c.is_alphanumeric() || "_+-.#$".contains(c)))
             .unwrap_or(rest.len());
         let word = rest[..end].to_owned();
         self.at += end;

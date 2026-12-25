@@ -47,6 +47,9 @@ pub struct Nature {
 }
 impl Kind for Nature {
     const FOLDER: &'static str = "natures";
+    fn readable(text: &str) -> std::borrow::Cow<'_, str> {
+        readable(text).into()
+    }
     fn problems(&self, out: &mut Vec<String>) {
         if self.about.is_empty() {
             out.push("`about` says what it is".into());
@@ -101,6 +104,9 @@ pub struct Guise {
 }
 impl Kind for Guise {
     const FOLDER: &'static str = "guises";
+    fn readable(text: &str) -> std::borrow::Cow<'_, str> {
+        readable(text).into()
+    }
     fn problems(&self, out: &mut Vec<String>) {
         if self.about.is_empty() {
             out.push("`about` says what it is".into());
@@ -256,6 +262,42 @@ pub(crate) fn grow(
     }
 }
 
+/// What stands for the `$` of a word that is asked for outside of quotes, while a file is read: a value has to be a
+/// value before the word is put in.
+const ASKS: &str = "_asks_";
+
+/// The text with each `$` outside of quotes and remarks as something that can be read.
+fn readable(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let (mut quoted, mut remark) = (false, false);
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\n' => remark = false,
+            _ if remark => {}
+            '\\' if quoted => {
+                out.push(c);
+                out.extend(chars.next());
+                continue;
+            }
+            '"' => quoted = !quoted,
+            '/' if !quoted && chars.peek() == Some(&'/') => remark = true,
+            '$' if !quoted => {
+                out.push_str(ASKS);
+                continue;
+            }
+            _ => {}
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// A part of a file as it was written.
+fn written(raw: &RawValue) -> String {
+    raw.get_ron().replace(ASKS, "$")
+}
+
 /// All files of a kind that is needed before the others are.
 fn read<T: Kind + serde::de::DeserializeOwned>(
     files: &Files,
@@ -265,7 +307,7 @@ fn read<T: Kind + serde::de::DeserializeOwned>(
     let folder = format!("{}/", T::FOLDER);
     let mut out = BTreeMap::new();
     for (path, text) in files.iter().filter(|f| f.0.starts_with(&folder)) {
-        match options.from_str(text) {
+        match options.from_str(&T::readable(text)) {
             Ok(one) => {
                 out.insert(stem(path).to_owned(), one);
             }
@@ -387,7 +429,7 @@ impl Nature {
     ) -> Result<String, String> {
         let mut put = |raw: &RawValue| {
             fill(
-                raw.get_ron(),
+                &written(raw),
                 key,
                 |w| one.words.get(w).map(|v| (*v).to_owned()),
                 asked,
@@ -442,11 +484,11 @@ impl Nature {
                 "called" => Some(format!("{name:?}")),
                 _ => word(w),
             };
-            let mut thing = fill(self.thing.get_ron(), &key, word, asked)?;
+            let mut thing = fill(&written(&self.thing), &key, word, asked)?;
             let mut tags: Vec<&String> = Vec::new();
             for (_, g) in guises {
                 if let Some(own) = &g.thing {
-                    thing = over(&thing, &fill(own.get_ron(), &key, word, asked)?)?;
+                    thing = over(&thing, &fill(&written(own), &key, word, asked)?)?;
                 }
                 tags.extend(&g.tags);
             }

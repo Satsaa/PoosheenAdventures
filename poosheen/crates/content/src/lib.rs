@@ -68,6 +68,11 @@ include!(concat!(env!("OUT_DIR"), "/files.rs"));
 pub trait Kind: DeserializeOwned + 'static {
     const FOLDER: &'static str;
 
+    /// The text of a file as it can be read.
+    fn readable(text: &str) -> std::borrow::Cow<'_, str> {
+        text.into()
+    }
+
     /// What is wrong with this entry by itself.
     fn problems(&self, _out: &mut Vec<String>) {}
 
@@ -365,7 +370,7 @@ fn read<T: Kind>(files: &[(String, String)], problems: &mut Vec<String>) -> Set<
     };
     for (name, path, text) in found {
         READING.with_borrow_mut(|r| path.clone_into(&mut r.file));
-        match options.from_str::<T>(text) {
+        match options.from_str::<T>(&T::readable(text)) {
             Ok(entry) => {
                 let mut own = Vec::new();
                 entry.problems(&mut own);
