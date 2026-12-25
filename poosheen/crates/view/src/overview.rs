@@ -450,6 +450,8 @@ impl Supply for Overview {
         self.realm
     }
 
+    // The map is no ground that changes: its land is its realm.
+    #[allow(clippy::misnamed_getters)]
     fn land(&self) -> u64 {
         self.realm
     }
