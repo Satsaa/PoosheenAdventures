@@ -50,6 +50,8 @@ pub struct Settings {
     pub day: u32,
     pub playing: bool,
     pub graphics: Graphics,
+    /// By its number in [`ZOOMS`], but kept by how large it makes things, as there may be others some day.
+    #[serde(with = "times")]
     pub zoom: usize,
     pub events: Vec<String>,
 }
@@ -71,11 +73,25 @@ impl Default for Settings {
 
 impl Settings {
     pub fn read(text: &str) -> Self {
-        let mut s: Self = ron::from_str(text).unwrap_or_default();
+        let whole = ron::from_str(text);
+        let mut s: Self = whole.unwrap_or_else(|_| {
+            let kept = readable(text, &|t| ron::from_str::<Self>(t).is_ok());
+            ron::from_str(&kept).unwrap_or_default()
+        });
         if !matches!(ZOOMS.get(s.zoom), Some(Zoom::Near(_))) {
             s.zoom = Self::default().zoom;
         }
         s
+    }
+
+    /// Leaves the world of a seed that could not be made for the usual one. Whether that is another.
+    pub fn leave(&mut self, seed: u64) -> bool {
+        let usual = Self::default();
+        if self.seed != seed || self.recipe() == usual.recipe() {
+            return false;
+        }
+        (self.seed, self.dials) = (usual.seed, usual.dials);
+        true
     }
 
     pub fn recipe(&self) -> Recipe {
@@ -93,6 +109,93 @@ impl Settings {
     pub fn write(&self) -> String {
         ron::to_string(self).unwrap_or_default()
     }
+}
+
+/// A zoom as it is kept.
+mod times {
+    use super::{Settings, ZOOMS, Zoom};
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Kept {
+        Times(String),
+        /// As it was kept at first.
+        Number(usize),
+    }
+
+    pub fn serialize<S: Serializer>(at: &usize, to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_str(&match ZOOMS.get(*at) {
+            Some(Zoom::Near(n)) => n.to_string(),
+            // The map is not come back to.
+            _ => String::new(),
+        })
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<usize, D::Error> {
+        Ok(match Kept::deserialize(from)? {
+            Kept::Number(i) => i,
+            Kept::Times(t) => ZOOMS
+                .iter()
+                .position(|z| matches!(z, Zoom::Near(n) if n.to_string() == t))
+                .unwrap_or_else(|| Settings::default().zoom),
+        })
+    }
+}
+
+/// The fields of a struct in RON without those that `fits` cannot read, as a struct again. Where only a part of a field
+/// cannot be read, the rest of it stays.
+fn readable(text: &str, fits: &dyn Fn(&str) -> bool) -> String {
+    let mut kept = String::new();
+    for field in fields(text) {
+        let whole = |f: &str| format!("({kept}{f},)");
+        let good = if fits(&whole(field)) {
+            Some(field.to_owned())
+        } else {
+            field
+                .split_once(':')
+                .filter(|(_, of)| of.starts_with('('))
+                .map(|(name, of)| {
+                    let of = readable(of, &|of| fits(&whole(&format!("{name}:{of}"))));
+                    format!("{name}:{of}")
+                })
+                .filter(|f| fits(&whole(f)))
+        };
+        if let Some(good) = good {
+            kept = format!("{kept}{good},");
+        }
+    }
+    format!("({kept})")
+}
+
+/// What lies between the commas of a struct in RON.
+fn fields(text: &str) -> Vec<&str> {
+    let text = text.trim();
+    let text = text.strip_prefix('(').unwrap_or(text);
+    let text = text.strip_suffix(')').unwrap_or(text);
+    let (mut deep, mut quoted, mut escaped) = (0, false, false);
+    let mut out = Vec::new();
+    let mut from = 0;
+    for (i, c) in text.char_indices() {
+        if quoted {
+            quoted = escaped || c != '"';
+            escaped = c == '\\' && !escaped;
+            continue;
+        }
+        match c {
+            '"' => quoted = true,
+            '(' | '[' | '{' => deep += 1,
+            ')' | ']' | '}' => deep -= 1,
+            ',' if deep == 0 => {
+                out.push(text[from..i].trim());
+                from = i + 1;
+            }
+            _ => {}
+        }
+    }
+    out.push(text[from..].trim());
+    out.retain(|f| !f.is_empty());
+    out
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1793,5 +1896,68 @@ impl Viewer {
             stage,
             stats,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn chosen() -> Settings {
+        let mut s = Settings {
+            seed: 77,
+            hour: 3.25,
+            zoom: ZOOMS.len() - 1,
+            events: vec!["a \"b\", (c".into(), "rain".into()],
+            ..Settings::default()
+        };
+        s.dials.insert("woods".into(), "many".into());
+        s.graphics.choose("low").expect("a preset");
+        s.graphics.say("shadows=short").expect("a choice");
+        s
+    }
+
+    #[test]
+    fn settings_come_back() {
+        let s = chosen();
+        assert_eq!(Settings::read(&s.write()), s);
+        assert_eq!(Settings::read("no settings at all"), Settings::default());
+    }
+
+    #[test]
+    fn one_word_nobody_knows_any_more_does_not_take_the_rest_along() {
+        let s = chosen();
+        let text = s.write();
+        assert!(text.contains("Some(Low)"), "{text}");
+        let got = Settings::read(&text.replace("Some(Low)", "Some(Poor)"));
+        assert_eq!((got.seed, &got.dials), (s.seed, &s.dials));
+        assert_eq!((got.hour, &got.events), (s.hour, &s.events));
+        assert_eq!(got.zoom, s.zoom);
+        // The choices beside the one that is gone hold too.
+        assert_eq!(got.graphics.at(What::Shadows), 1);
+        let got = Settings::read(&text.replace("seed:77", "seed:many"));
+        assert_eq!(got.seed, Settings::default().seed);
+        assert_eq!(got.graphics, s.graphics);
+    }
+
+    #[test]
+    fn a_zoom_is_kept_by_how_large_it_makes_things() {
+        let text = chosen().write();
+        assert!(text.contains("zoom:\"8\""), "{text}");
+        // As it was kept before.
+        let old = Settings::read("(seed:5,zoom:9)");
+        assert_eq!((old.seed, ZOOMS[old.zoom]), (5, Zoom::Near(3)));
+        let gone = Settings::read("(seed:5,zoom:\"7\")");
+        assert_eq!((gone.seed, gone.zoom), (5, Settings::default().zoom));
+    }
+
+    #[test]
+    fn a_seed_that_cannot_be_made_is_left() {
+        let mut s = chosen();
+        assert!(!s.leave(78), "that was another one");
+        assert!(s.leave(77));
+        assert_eq!(s.recipe(), Settings::default().recipe());
+        assert_eq!(s.hour, 3.25);
+        assert!(!s.leave(s.seed), "there is no other");
     }
 }

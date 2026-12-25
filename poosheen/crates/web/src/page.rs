@@ -1,6 +1,7 @@
 //! What the page's script calls.
 
 use crate::book::bytes;
+use crate::canvas::Contexts;
 use crate::crew::{Workers, hire, keep_world};
 use crate::wire;
 use content::{Content, Recipe, dial};
@@ -15,7 +16,7 @@ use pa_view::{
     Found, Lettering, Maker, Settings, Side, Sort, Switch, Took, Viewer, Who, Worlds, ZOOMS, kept,
 };
 use serde::Serialize;
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -27,6 +28,8 @@ use winit::platform::web::WindowAttributesExtWebSys as _;
 use winit::window::{Window, WindowAttributes};
 
 const KEPT: &str = "poosheen.view.2";
+/// The seed the page is making a world of by itself. Found at the next start, it ended the program.
+const TRIED: &str = "poosheen.view.tried";
 
 /// The one place that says whose worlds are shown.
 fn maker(content: Arc<Content>) -> Arc<dyn Maker> {
@@ -69,6 +72,8 @@ enum Word {
 struct Shared {
     wishes: Vec<(String, String)>,
     state: String,
+    /// What is wrong, and whether that is the end of the picture.
+    trouble: Option<(String, bool)>,
     places: String,
     world: Rc<Vec<u8>>,
     /// The settings that hold and where one is, for who wants them as text.
@@ -80,6 +85,8 @@ struct Shared {
 
 thread_local! {
     static SHARED: RefCell<Shared> = RefCell::default();
+    /// See [`turns`]. By itself, as it is asked for when all else may be broken.
+    static TURNS: Cell<u32> = const { Cell::new(0) };
 }
 
 /// What holds of the graphics settings.
@@ -167,6 +174,7 @@ type Busy = (
 
 struct Page {
     canvas: HtmlCanvasElement,
+    contexts: Contexts,
     storage: Option<Storage>,
     saved: Settings,
     /// Compiled, for workers.
@@ -283,7 +291,13 @@ impl Page {
             self.alone = Some((recipe, wait - 1));
             return;
         }
+        if let Some(s) = &self.storage {
+            let _ = s.set_item(TRIED, &recipe.seed.to_string());
+        }
         let found = self.maker.follow(&recipe, &|_, _| true);
+        if let Some(s) = &self.storage {
+            let _ = s.remove_item(TRIED);
+        }
         self.world = Rc::new(found.as_ref().map_or_else(Vec::new, wire::write));
         v.made(found);
         self.tell(v);
@@ -434,13 +448,15 @@ impl Host for Page {
     }
 
     fn turn(&mut self, v: &mut Viewer) {
+        TURNS.set(TURNS.get().wrapping_add(1));
         let wishes = SHARED.with_borrow_mut(|s| std::mem::take(&mut s.wishes));
         for (what, value) in wishes {
             grant(v, &what, &value);
         }
-        // A worker busy with a world hears nothing, so stopping ends it.
+        // A worker busy with a world hears nothing, so stopping ends it. Before the first world there is nothing to go
+        // back to.
         let busy = self.worker.is_some() || self.seeking.is_some();
-        if v.stopping() && (busy || self.alone.take().is_some()) {
+        if v.stopping() && self.made > 0 && (busy || self.alone.take().is_some()) {
             self.seeking = None;
             self.end();
             v.made(None);
@@ -457,7 +473,8 @@ impl Host for Page {
                 }
                 Word::Broke(recipe) => {
                     self.end();
-                    // Where nothing is shown yet the page tries by itself, and says so if that ends badly too.
+                    // Where nothing is shown yet the page tries by itself. If that ends badly too, the next start
+                    // makes another world.
                     if self.made == 0 {
                         self.alone = Some((recipe, 3));
                     } else {
@@ -585,8 +602,25 @@ impl Host for Page {
     }
 
     fn failed(&mut self, why: &str) {
-        let text = serde_json::json!({ "failed": why }).to_string();
-        SHARED.with_borrow_mut(|s| s.state = text);
+        let says = format!("Nothing can be drawn here: {why}");
+        SHARED.with_borrow_mut(|s| s.trouble = Some((says, true)));
+    }
+
+    fn trouble(&mut self, says: Option<&str>) {
+        SHARED.with_borrow_mut(|s| s.trouble = says.map(|t| (t.to_owned(), false)));
+    }
+
+    fn context(&self) -> Option<u32> {
+        self.contexts.now()
+    }
+
+    fn at_most(&mut self, side: u32) {
+        // Larger than that it would be stretched.
+        let most = format!("{}px", (f64::from(side) / screen()).floor());
+        let style = self.canvas.style();
+        for of in ["max-width", "max-height"] {
+            let _ = style.set_property(of, &most);
+        }
     }
 }
 
@@ -607,6 +641,18 @@ pub fn start(
         .as_ref()
         .and_then(|s| s.get_item(KEPT).ok().flatten())
         .map_or_else(Settings::default, |t| Settings::read(&t));
+    let tried: Option<u64> = storage
+        .as_ref()
+        .and_then(|s| s.get_item(TRIED).ok().flatten())
+        .and_then(|t| t.parse().ok());
+    if let (Some(s), Some(seed)) = (&storage, tried) {
+        let _ = s.remove_item(TRIED);
+        if saved.leave(seed) {
+            let _ = s.set_item(KEPT, &saved.write());
+            let says = format!("The world {seed} could not be made here, so this is another one.");
+            SHARED.with_borrow_mut(|s| s.trouble = Some((says, false)));
+        }
+    }
     saved.graphics.calm = web_sys::window()
         .and_then(|w| w.match_media("(prefers-reduced-motion: reduce)").ok()?)
         .is_some_and(|m| m.matches());
@@ -614,6 +660,7 @@ pub fn start(
     let workers = Workers::hire(hire.as_ref(), &program, saved.density());
     let content = content()?;
     let host = Page {
+        contexts: Contexts::of(&canvas),
         canvas,
         storage,
         saved: saved.clone(),
@@ -713,6 +760,22 @@ pub fn portrait(entry: &str) -> Option<Vec<u8>> {
 #[wasm_bindgen]
 pub fn state() -> String {
     SHARED.with_borrow(|s| s.state.clone())
+}
+
+/// What is wrong, as JSON: in a sentence, and whether that is the end of the picture. Empty if nothing is.
+#[wasm_bindgen]
+pub fn trouble() -> String {
+    SHARED.with_borrow(|s| {
+        s.trouble
+            .as_ref()
+            .map_or_else(String::new, |t| serde_json::json!(t).to_string())
+    })
+}
+
+/// Grows for as long as the program goes on.
+#[wasm_bindgen]
+pub fn turns() -> u32 {
+    TURNS.get()
 }
 
 /// Where one can go in the world that is shown, as JSON.

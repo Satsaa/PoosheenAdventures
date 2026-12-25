@@ -1,5 +1,7 @@
 import { workers } from "./hire.js";
-import init, { start, act, state, places, portrait, world } from "./view.js";
+import init, { start, act, state, trouble, turns, places, portrait, world } from "./view.js";
+import { alive } from "./alive.js";
+import { cover as covers } from "./cover.js";
 import { settings } from "./settings.js";
 import { create } from "./create.js";
 import { tabs } from "./tabs.js";
@@ -134,7 +136,8 @@ const list = (to, items, make) => {
 function drawMaking(s) {
   canvas.classList.toggle("covered", cover !== null);
   $("making").hidden = s.progress === null && !cover;
-  $("stop").hidden = s.progress === null;
+  // Before the first world there is nothing to go back to.
+  $("stop").hidden = s.progress === null || !s.made;
   if (s.progress) {
     $("word").textContent = s.progress;
     $("share").value = s.share;
@@ -156,29 +159,17 @@ const press = (id, on) => $(id).setAttribute("aria-pressed", on);
 
 // A place nobody has seen yet stays covered until all of it is drawn, as its ground would have holes meanwhile. Not
 // for ever: when nothing more has come for a while, most of it is better than nothing.
-const STUCK = 20000;
-const LONGEST = 180000;
 let scene = "";
 let cover = null;
 function covering(s) {
   const now = `${s.made} ${s.area} ${s.density}`;
   if (now !== scene && s.made > 0 && s.progress === null && !s.map) {
     scene = now;
-    cover = { since: performance.now(), most: 0, left: Infinity, moved: performance.now() };
+    cover = covers(performance.now());
     wish("covered", "yes");
   }
   if (!cover) return;
-  cover.most = Math.max(cover.most, s.waiting);
-  const took = performance.now() - cover.since;
-  // Something was done if fewer are missing, or if more came to be known of.
-  if (s.waiting !== cover.left) {
-    cover.left = s.waiting;
-    cover.moved = performance.now();
-  }
-  const stuck = performance.now() - cover.moved > STUCK;
-  // Nothing missing right at the beginning may only mean that nothing was asked for yet.
-  const done = s.waiting === 0 && (cover.most > 0 || took > 500);
-  if (done || s.map || s.progress !== null || stuck || took > LONGEST) {
+  if (cover.done(s.waiting, performance.now()) || s.map || s.progress !== null) {
     cover = null;
     wish("covered", "");
   }
@@ -276,19 +267,49 @@ async function read(entry = "") {
     hire, program, world, wish,
     made: () => made,
     time: () => JSON.parse(last).time,
+    broke: lose,
   }));
   try {
-    (await book).open(entry);
+    await (await book).open(entry);
   } catch (e) {
-    book = undefined;
-    console.error(e);
+    lose(e);
   }
+}
+// A book that broke is of no more use. The next one that is opened is a new one.
+function lose(e) {
+  console.error(e);
+  if (!book) return;
+  book.then((b) => b.end()).catch(() => {});
+  book = undefined;
+  failed(`The encyclopedia closed, as something in it went wrong: ${e.message || "it did not load"}`, true);
 }
 $("book-open").onclick = () => read();
 
 let last = "";
+let told = "";
+let over = false;
+const life = alive(turns);
+const STOPPED = "The picture stopped. Load the page again to go on.";
 function show() {
   requestAnimationFrame(show);
+  // First of all, as nothing else may work any more.
+  const stopped = life.look(performance.now());
+  if (stopped && !over) failed(STOPPED);
+  else if (stopped === false && $("failed").firstChild.textContent === STOPPED) $("failed").hidden = true;
+  const wrong = trouble();
+  if (wrong !== told) {
+    told = wrong;
+    $("failed").hidden = true;
+    if (wrong) {
+      const [says, end] = JSON.parse(wrong);
+      over = end;
+      failed(says, !end);
+    } else {
+      // The new picture has everything to draw again.
+      scene = "";
+      last = "";
+    }
+  }
   const text = state();
   if (text && text === last && cover) {
     // The viewer may rest while the cover still has to go.
@@ -299,10 +320,6 @@ function show() {
   if (!text || text === last) return;
   last = text;
   const s = JSON.parse(text);
-  if (s.failed) {
-    failed(`Nothing can be drawn here: ${s.failed}`);
-    return;
-  }
   press("playing", s.playing);
   drawSettings(s.graphics);
   drawLegend(s.legend);
@@ -321,7 +338,7 @@ function show() {
   if (s.made !== made) {
     made = s.made;
     known = JSON.parse(places() || "null") ?? known;
-    book?.then((b) => b.remade()).catch(console.error);
+    book?.then((b) => b.remade()).catch(lose);
   }
   press("map", s.map);
   drawSigns(s);
@@ -348,12 +365,16 @@ function show() {
   }
 }
 
-const failed = (why) => {
-  $("failed").hidden = false;
-  $("failed").textContent = why;
-};
-// A lost graphics card ends the program; the page must not just stand still then.
-addEventListener("error", () => failed("The picture stopped. Load the page again to go on."));
+// Over all of the picture, or as a bar while there still is one.
+function failed(why, bar = false) {
+  const f = $("failed");
+  // What ended the picture is not hidden by less.
+  if (bar && !f.hidden && !f.classList.contains("bar")) return;
+  f.classList.toggle("bar", bar);
+  f.firstChild.textContent = why;
+  f.hidden = false;
+}
+$("dismiss").onclick = () => { $("failed").hidden = true; };
 
 try {
   // Compiled once, for the page and its workers.
@@ -373,6 +394,9 @@ try {
   for (const at of document.querySelectorAll("[data-share]")) share(at, others);
   hire = await hired;
   start(canvas, program, hire);
+  // Everything came through. From here on an error may be the program's end, or only that of a click.
+  removeEventListener("error", incomplete, true);
+  addEventListener("error", life.doubt);
   canvas.focus();
   requestAnimationFrame(show);
 } catch (e) {
