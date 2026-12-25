@@ -1934,7 +1934,7 @@ mod tests {
         assert_eq!((got.hour, &got.events), (s.hour, &s.events));
         assert_eq!(got.zoom, s.zoom);
         // The choices beside the one that is gone hold too.
-        assert_eq!(got.graphics.at(What::Shadows), 1);
+        assert_eq!(got.graphics.at(What::Sun), 1);
         let got = Settings::read(&text.replace("seed:77", "seed:many"));
         assert_eq!(got.seed, Settings::default().seed);
         assert_eq!(got.graphics, s.graphics);

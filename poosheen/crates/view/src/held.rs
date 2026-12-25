@@ -131,7 +131,8 @@ impl Held {
         loop {
             let other = match (a.peek(), b.peek()) {
                 (Some(x), Some(y)) if x.key == y.key => {
-                    (a.next(), b.next());
+                    a.next();
+                    b.next();
                     continue;
                 }
                 (Some(x), Some(y)) if x.key < y.key => a.next(),
