@@ -6,6 +6,7 @@ import { settings } from "./settings.js";
 import { create } from "./create.js";
 import { tabs } from "./tabs.js";
 import { share } from "./share.js";
+import { measure } from "./measure.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("world");
@@ -417,6 +418,7 @@ try {
   program = await compiled;
   await init({ module_or_path: program });
   drawSettings = settings(wish);
+  measure($("measure"), $("times"), wish);
   drawCreate = create(wish);
   const others = { wish, world: (w) => drawCreate.fill(w), recipe: () => drawCreate.text() };
   for (const at of document.querySelectorAll("[data-share]")) share(at, others);

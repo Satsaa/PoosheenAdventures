@@ -79,6 +79,8 @@ struct Shared {
     /// The settings that hold and where one is, for who wants them as text.
     now: Settings,
     place: Option<(usize, Point)>,
+    /// What [`measured`] says, and whether that still changes.
+    measured: (String, bool),
     /// Pictures of items that a card told of, by their entry.
     portraits: BTreeMap<String, Vec<u8>>,
 }
@@ -344,6 +346,9 @@ fn grant(v: &mut Viewer, what: &str, value: &str) {
         }
         // What it says of a world is for whoever asked for it: see [`check`].
         "take" => _ = v.take(value),
+        "measure" => v.measure(value),
+        "measure-stop" => v.gauge.stop(),
+        "times" => v.gauge.live = !value.is_empty(),
         "playing" => v.flip(Switch::Playing),
         "covered" => v.covered = !value.is_empty(),
         "behind" => v.behind = !value.is_empty(),
@@ -585,6 +590,11 @@ impl Host for Page {
                 }
             }
             s.state = text;
+            let wants = v.gauge.wants();
+            if wants || s.measured.1 {
+                let told = serde_json::to_string(&v.gauge.told()).unwrap_or_default();
+                s.measured = (told, wants);
+            }
             s.place = v.place();
             if s.now != v.settings {
                 s.now.clone_from(&v.settings);
@@ -760,6 +770,12 @@ pub fn portrait(entry: &str) -> Option<Vec<u8>> {
 #[wasm_bindgen]
 pub fn state() -> String {
     SHARED.with_borrow(|s| s.state.clone())
+}
+
+/// How measuring stands and what came of it, as JSON. Empty until somebody wants to know.
+#[wasm_bindgen]
+pub fn measured() -> String {
+    SHARED.with_borrow(|s| s.measured.0.clone())
 }
 
 /// What is wrong, as JSON: in a sentence, and whether that is the end of the picture. Empty if nothing is.

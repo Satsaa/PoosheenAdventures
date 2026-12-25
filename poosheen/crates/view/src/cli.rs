@@ -592,11 +592,12 @@ fn measure(
     skip: usize,
     pan: f64,
 ) -> Result<Measured, String> {
+    off.renderer.take_time(true);
     // What is seen at first is made before anything is measured.
     for _ in 0..3000 {
         v.advance(0.0);
         let took = v.draw(&mut off.renderer, view, None).ok_or("no world")?;
-        off.renderer.card_time();
+        off.renderer.card_time(true);
         if took.stats.waiting == 0 && took.stats.sprites + took.stats.pieces > 0 {
             break;
         }
@@ -610,7 +611,7 @@ fn measure(
         }
         v.advance(1.0 / 60.0);
         let took = v.draw(&mut off.renderer, view, None).ok_or("no world")?;
-        let times = off.renderer.card_time();
+        let times = off.renderer.card_time(true);
         if times.is_none() {
             off.renderer
                 .device()
@@ -622,7 +623,7 @@ fn measure(
             m.cpu.push(took.cpu);
             m.lacking += usize::from(took.stats.waiting > 0);
             m.stage.push(took.stage);
-            m.card.push(times.unwrap_or_default());
+            m.card.push(times.unwrap_or_default().passes);
         }
         m.last = took.stats;
     }

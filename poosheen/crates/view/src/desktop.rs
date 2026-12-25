@@ -181,6 +181,9 @@ impl Desktop {
         let clock = format!("{:02}:{:02}", s.hour as u32, (s.hour.fract() * 60.0) as u32);
         let name = areas.get(now).copied().unwrap_or("");
         out.push(format!("{name}  {clock}  m map  o places  ? keys"));
+        if let Some((what, at, of)) = v.gauge.told().step {
+            out.push(format!("measuring {at}/{of}  {}", what.replace('=', " ")));
+        }
         out.extend(v.date());
         out.extend(s.graphics.view().into_iter().flat_map(legend));
         if let Some(from) = self.places {
@@ -236,6 +239,7 @@ impl Desktop {
             format!("p      particles {}", on(s.graphics.on(What::Particles))),
             format!("x      density {}", s.density()),
             format!("g      seed {}", s.seed),
+            "t      measure what graphics cost".into(),
             "r      another seed".into(),
         ]);
         let all = v.events();
@@ -263,6 +267,9 @@ impl Host for Desktop {
     }
 
     fn turn(&mut self, v: &mut Viewer) {
+        if let Some(text) = v.gauge.found.take() {
+            println!("{text}");
+        }
         if v.stopping()
             && let Some(m) = &self.making
         {
@@ -416,6 +423,8 @@ impl Host for Desktop {
             }
             KeyCode::KeyO => self.places = if self.places.is_some() { None } else { Some(0) },
             KeyCode::KeyG => self.typing = Some(String::new()),
+            KeyCode::KeyT if v.gauge.busy() => v.gauge.stop(),
+            KeyCode::KeyT => v.measure(concat!("window ", env!("CARGO_PKG_VERSION"))),
             KeyCode::KeyR => v.rebuild(another(v.settings.seed)),
             KeyCode::Slash | KeyCode::F1 | KeyCode::Tab => self.help = !self.help,
             _ => return false,
