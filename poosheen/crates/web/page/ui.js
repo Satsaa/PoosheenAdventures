@@ -143,6 +143,15 @@ function drawMaking(s) {
     $("share").value = cover.most ? 100 * (1 - s.waiting / cover.most) : 0;
   }
 }
+// What the colors mean while something else is shown than the picture.
+function drawLegend(words) {
+  $("legend").hidden = !words;
+  // Written once, or it would be read aloud again and again.
+  const [name, says] = words ?? ["", ""];
+  if ($("legend").children[0].textContent === name) return;
+  $("legend").children[0].textContent = name;
+  $("legend").children[1].textContent = says;
+}
 const press = (id, on) => $(id).setAttribute("aria-pressed", on);
 
 // A place nobody has seen yet stays covered until all of it is drawn, as its ground would have holes meanwhile. Not
@@ -296,6 +305,7 @@ function show() {
   }
   press("playing", s.playing);
   drawSettings(s.graphics);
+  drawLegend(s.legend);
   drawCreate(s);
   press("follow", s.following);
   $("back").hidden = !s.back;

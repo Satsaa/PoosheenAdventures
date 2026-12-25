@@ -287,6 +287,7 @@ fn with_and_without(off: &mut Offscreen, scene: &Scene) -> (Rgba, Rgba) {
                 shades: shadows.then_some(&shades),
                 snow: None,
                 dots: &[],
+                guides: 0,
                 spells: &[],
                 switches: Switches {
                     lamps: lamp.is_some(),

@@ -99,6 +99,10 @@ pixel. `view/src/export.rs` writes and reads settings as text, a category (graph
 `--settings FILE` takes such a text, for a window as for `shot` and `bench`.
 To check places by eye there are `--set grid=on` (tile sides) and `--set outlines=on` (`tiles/src/outline.rs`: yellow is
 the top of a wall, blue its foot, pink where it turns, green what a house covers), taken from what draws the walls.
+`--set debug=normals` and the like show one thing the picture is made of in its place, with what its colors mean:
+heights, light alone, the mask of shadows, the atlas and more. To add one, append an entry to `VIEWS` in
+`view/src/views.rs`, and a `case` with its number to `views.wgsl` (what the light has at hand: put it in `Told` if it is
+not there yet) or to `look.wgsl` (textures that the light cannot see). Their programs are only made when asked for.
 
 No two trees are twins. A model file with `kinds: 8` is a family of eight: every measure in it may be a formula
 (`"tall * roll(0.4, 1, 2)"`), `dials` are measures spread evenly over the family, `lets` are names for formulas,

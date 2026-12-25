@@ -5,6 +5,7 @@
 
 use crate::frame::Switches;
 use crate::knobs::{Entry, KNOBS, Kind, Knob, Knobs};
+use crate::views::{self, View};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -20,7 +21,7 @@ pub struct Choice {
     pub value: f32,
 }
 
-const fn to(name: &'static str, value: f32) -> Choice {
+pub(crate) const fn to(name: &'static str, value: f32) -> Choice {
     Choice { name, value }
 }
 
@@ -209,6 +210,15 @@ settings! {
         name: "Show wall outlines",
         icon: "M4 20V9l5-5h11v11l-5 5zM4 9h11v11M15 9l5-5",
         choices: NO_YES,
+        usual: Usual::Always(0),
+        cost: 0,
+    }
+    Debug {
+        id: "debug",
+        name: "Debug view",
+        icon: "M12 4l9 5-9 5-9-5zM3 13l9 5 9-5M3 17l9 5 9-5",
+        // What the picture is made of, in its place.
+        choices: &views::CHOICES,
         usual: Usual::Always(0),
         cost: 0,
     }
@@ -563,7 +573,15 @@ impl Graphics {
 
     /// What the renderer is told.
     pub fn switches(&self) -> Switches {
-        Switches::of(self.knobs())
+        Switches {
+            view: self.at(What::Debug),
+            ..Switches::of(self.knobs())
+        }
+    }
+
+    /// What is shown in place of the picture, if anything is.
+    pub fn view(&self) -> Option<&'static View> {
+        views::view(self.at(What::Debug))
     }
 
     /// The least time between two pictures.

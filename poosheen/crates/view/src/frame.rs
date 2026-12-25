@@ -411,6 +411,8 @@ pub struct Switches {
     pub shadows: bool,
     /// Whether what shines spills over into the air.
     pub bloom: bool,
+    /// The number of what is shown in place of the picture, see [`crate::views`], or 0.
+    pub view: usize,
     /// How all of it looks, which the shaders are told as it is.
     pub knobs: Knobs,
 }
@@ -422,6 +424,7 @@ impl Switches {
             lamps: knobs[Knob::LampStrength] > 0.0,
             shadows: knobs[Knob::ShadowStrength] > 0.0,
             bloom: knobs[Knob::BloomStrength] > 0.0,
+            view: 0,
             knobs,
         }
     }
@@ -467,6 +470,9 @@ pub struct Frame<'a> {
     /// Where the snow lies of which [`Light::white`] is the most there is. Without it that much is everywhere.
     pub snow: Option<&'a Sheet>,
     pub dots: &'a [Dot],
+    /// How many of them, at the end, are lines to see something by and not part of the world. Only those are drawn over
+    /// what [`Switches::view`] shows.
+    pub guides: usize,
     pub spells: &'a [Spell],
     pub switches: Switches,
     /// Where there is no ground one sees the sky, else darkness.
