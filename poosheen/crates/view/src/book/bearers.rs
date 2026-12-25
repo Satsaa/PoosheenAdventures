@@ -206,7 +206,9 @@ impl Book {
         let looks = Arc::new(self.look_for(i, many));
         self.kept.retain(|k| k.0 != i);
         if self.kept.len() >= KEPT {
-            self.kept.remove(0);
+            // A list asks for one look of each only once, so those go before all looks of a page.
+            let once = self.kept.iter().position(|k| k.1 == 1);
+            self.kept.remove(once.unwrap_or(0));
         }
         self.kept.push((i, many, looks.clone()));
         looks

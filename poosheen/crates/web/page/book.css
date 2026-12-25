@@ -33,6 +33,11 @@
 #book.reading article { display: block; }
 #book.reading :is(nav, .rows, .none) { visibility: hidden; }
 #book .stage { height: min(300px, 42dvh); margin: 0 -10px; display: grid; place-items: center; overflow: hidden; background: #2a2540; border-radius: 12px; }
+/* Being drawn: a small line that comes only when it takes more than a moment. */
+#book .stage:not(.there)::after { content: ""; grid-area: 1 / 1; width: 48px; height: 2px; border-radius: 1px; background: linear-gradient(var(--quiet) 0 0) 0 0 / 16px 100% no-repeat #ffffff14; opacity: 0; animation: come 0.3s 0.5s forwards, draw 1.2s ease-in-out infinite alternate; }
+@keyframes come { to { opacity: 1; } }
+@keyframes draw { to { background-position: 100% 0; } }
+@media (prefers-reduced-motion: reduce) { #book .stage:not(.there)::after { animation: come 0.3s 0.5s forwards; } }
 #book .stage canvas { opacity: 0; }
 #book .stage.there canvas { opacity: 1; }
 #book .stage canvas { grid-area: 1 / 1; }
