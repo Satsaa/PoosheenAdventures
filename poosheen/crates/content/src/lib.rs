@@ -541,6 +541,14 @@ kinds! {
 }
 
 impl Content {
+    /// What most waters are filled with: the liquid tagged as water that one can swim in.
+    pub fn water(&self) -> Option<Ref<Material>> {
+        let clear = self.materials.iter().find(|(_, _, m)| {
+            m.liquid.is_some_and(|l| l.swimmable) && m.tags.iter().any(|t| t.0 == "water")
+        });
+        clear.map(|(r, _, _)| r)
+    }
+
     /// The number that stands for the span in `Placed::thing` where no thing is made of it.
     pub const fn bare_span(&self, span: Ref<Span>) -> u16 {
         self.things.len() as u16 + span.index

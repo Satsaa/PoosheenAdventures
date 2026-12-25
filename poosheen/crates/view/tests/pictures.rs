@@ -4,7 +4,7 @@ use art::sheet::Cover;
 use art::{Bitmap, Palette};
 use content::Content;
 use content::ways::{Face, REACH};
-use core_::{AreaKind, Dir8, Form, Placed, Point, World};
+use core_::{Area, AreaKind, Dir8, Form, Placed, Point, World};
 use pa_view::demo::Demo;
 use pa_view::knobs::{KNOBS, Kind, Knob};
 use pa_view::offscreen::Offscreen;
@@ -1441,4 +1441,137 @@ fn a_doorway_stands_before_the_stones_of_a_wild_wall() {
     };
     assert_eq!(foot(REACH), 32, "at the foot of a wall in a house");
     assert_eq!(foot(1.0), 36);
+}
+
+/// Two rooms with a wall between them, and a lamp before it. None of its light is seen in the other room, while without
+/// the wall it gets there.
+#[test]
+fn light_ends_at_the_wall_between_two_rooms() {
+    use tiles::sketch::{octagon, raise};
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let content = content();
+    let stone = content.materials.find("calm_tiles").expect("a floor").index;
+    let lamp = content.things.find("street-lamp").expect("a lamp").index;
+    // Two tiles each way, all of it floor of the eastern room.
+    let mut seen = |wall: bool, lit: bool| {
+        let mut v = viewer_of(12.0, Zoom::Near(1), (64, 64), |w| {
+            let mut a = Area::new("Two rooms", AreaKind::Built, 26, 16);
+            a.dim = Some(0.4);
+            let rooms: &[(i32, i32)] = if wall { &[(4, 8), (14, 8)] } else { &[(4, 18)] };
+            for (x, wide) in rooms {
+                let mut toe = octagon(*x, 4, *wide, 8, 0);
+                // Counterclockwise, as for every hollow.
+                toe.reverse();
+                raise(&mut a, &toe, 0, stone, stone);
+            }
+            if lit {
+                a.things.push(Placed {
+                    thing: lamp,
+                    at: Point::new(11, 7),
+                    level: 0,
+                    facing: Dir8::S,
+                    span: (1, 1),
+                    seed: 1,
+                    role: None,
+                });
+            }
+            w.areas.push(a);
+        });
+        // What is bright spills over in the picture itself, wherever walls are.
+        for text in ["density=32", "lamp-reach=150%", "bloom-strength=0%"] {
+            v.draw_by(|g| g.say(text).map(|_| ())).expect("a setting");
+        }
+        v.go(4, Some(Point::new(15, 7)));
+        look(&mut off, &mut v)
+    };
+    let mut lights = |wall| {
+        let (dark, lit) = (seen(wall, false), seen(wall, true));
+        dark.iter().zip(&lit).filter(|(a, b)| a != b).count()
+    };
+    assert_eq!(lights(true), 0, "pixels beyond the wall are lit");
+    assert!(lights(false) > 500, "the lamp does not get that far");
+}
+
+/// Below the ground and in houses there is no sky, so neither rain nor lightning nor a red moon is seen there.
+#[test]
+fn no_sky_is_seen_indoors() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let content = content();
+    let mut v = viewer(22.0, Zoom::Near(1), SIZE);
+    // Magic wakes wherever it is.
+    let events = content.moods.iter().filter(|(_, _, m)| {
+        let brings = !m.brings.is_empty();
+        m.over == content::mood::Over::Event && m.stirs.is_none() && brings
+    });
+    let events: Vec<&str> = events.map(|(_, name, _)| name).collect();
+    assert!(events.len() > 5, "only {events:?}");
+    let mut change = |area: usize| {
+        v.go(area, None);
+        look(&mut off, &mut v);
+        let plain = look(&mut off, &mut v);
+        let open = v.light().open;
+        let changes = |name: &&str| {
+            v.flip_event(name);
+            let with = look(&mut off, &mut v);
+            v.flip_event(name);
+            with != plain
+        };
+        let all: Vec<&str> = events.iter().copied().filter(changes).collect();
+        (open, all)
+    };
+    for area in [2, 3] {
+        assert_eq!(change(area), (false, Vec::new()), "area {area}");
+    }
+    let (open, all) = change(0);
+    assert!(open && all.len() * 2 > events.len(), "only {all:?} outside");
+}
+
+/// Nothing that flies about is a block of one colour: it has no corners, and more than one shade.
+#[test]
+fn no_particle_is_a_block_of_one_colour() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let content = content();
+    let yard = Yard::new(&content, false);
+    let mut set = Set::new(&yard);
+    let plain = set.draw(&mut off);
+    let flecks = (0..8).map(|i| (3, DotShape::Fleck(3), Point::new(20 + i * 25, 60)));
+    let puffs = [6, 9, 12].into_iter().enumerate().flat_map(|(row, side)| {
+        (0..8).map(move |i| {
+            let at = Point::new(20 + i32::from(i) * 25, 85 + row as i32 * 25);
+            (side, DotShape::Puff(side, i), at)
+        })
+    });
+    let all: Vec<(u8, DotShape, Point)> = flecks.chain(puffs).collect();
+    // Each is seen where it is said to be, a little above its ground.
+    let dot = |(_, shape, at): &(u8, DotShape, Point)| Dot {
+        at: Point::new(at.x, at.y + 20),
+        z: 0,
+        up: 20,
+        color: [255, 200, 160],
+        cover: 1.0,
+        glow: 0.0,
+        emits: 0.0,
+        shape: *shape,
+    };
+    set.dots = all.iter().map(dot).collect();
+    let got = set.draw(&mut off);
+    let differ = changed(&plain, &got);
+    for (side, shape, at) in all {
+        let near = |p: &&Point| (p.x - at.x).abs() <= 10 && (p.y - at.y).abs() <= 10;
+        let own: Vec<Point> = differ.iter().filter(near).copied().collect();
+        let whole = usize::from(side).pow(2);
+        assert!(
+            own.len() > 3 && own.len() * 10 < whole * 7,
+            "{shape:?} fills {} of {whole} pixels",
+            own.len()
+        );
+        let shades = own
+            .iter()
+            .map(|p| got[(p.y * SIZE.0 as i32 + p.x) as usize]);
+        let shades: std::collections::BTreeSet<[u8; 4]> = shades.collect();
+        assert!(shades.len() > 1, "{shape:?} at {at:?} has one shade");
+    }
 }

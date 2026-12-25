@@ -7,7 +7,7 @@ use content::{Content, Ref, Role, Stands, Uses, Why};
 use core_::{Area, AreaKind, Building, Cell, Dir8, Form, Placed, Point, Tile, Tri};
 use pa_inside::{Brief, Inside, Room, Treasure, Way, build, build_with_plan, laws, plot_of};
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::LazyLock;
+use std::sync::{LazyLock, OnceLock};
 
 static CONTENT: LazyLock<Content> =
     LazyLock::new(|| Content::embedded().unwrap_or_else(|e| panic!("{}", e.join("\n"))));
@@ -15,21 +15,40 @@ static CONTENT: LazyLock<Content> =
 /// Idea, theme, rooms and sizes of a place.
 type Row = (String, String, Vec<String>, String);
 
+/// Places that `each` has built, by seed and sort, as many tests look at the same ones. Of later seeds, which only one
+/// test looks at, none is kept.
+static BUILT: LazyLock<Vec<OnceLock<(Brief, Inside)>>> = LazyLock::new(|| {
+    let many = briefs::ALL.len() * core_::trials(60) as usize;
+    (0..many).map(|_| OnceLock::new()).collect()
+});
+
 /// Every sort of brief with so many seeds, on a few threads.
 fn each(seeds: std::ops::Range<u64>, look: impl Fn(&str, u64, &Brief, &Inside) + Sync) {
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let jobs: Vec<(&str, u64)> = briefs::ALL
-        .iter()
-        .flat_map(|n| seeds.clone().map(move |s| (*n, s)))
+    let jobs: Vec<(usize, u64)> = (0..briefs::ALL.len())
+        .flat_map(|n| seeds.clone().map(move |s| (n, s)))
         .collect();
     std::thread::scope(|s| {
         for _ in 0..4 {
             s.spawn(|| {
-                while let Some((name, seed)) =
+                while let Some(&(n, seed)) =
                     jobs.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
                 {
-                    let brief = briefs::brief(&CONTENT, name, *seed);
-                    look(name, *seed, &brief, &build(&brief, &CONTENT, *seed));
+                    let name = briefs::ALL[n];
+                    let make = || {
+                        let brief = briefs::brief(&CONTENT, name, seed);
+                        let x = build(&brief, &CONTENT, seed);
+                        (brief, x)
+                    };
+                    let fresh;
+                    let (brief, x) = match BUILT.get(seed as usize * briefs::ALL.len() + n) {
+                        Some(kept) => kept.get_or_init(make),
+                        None => {
+                            fresh = make();
+                            &fresh
+                        }
+                    };
+                    look(name, seed, brief, x);
                 }
             });
         }
@@ -357,6 +376,7 @@ fn whoever_comes_by_another_door_is_not_stuck() {
             let first = brief.entrances.iter().filter(|e| e.first).count();
             assert!(first > 1 && x.verdict.troubles.is_empty(), "{name} {seed}");
             let mut at: Vec<_> = x.doors.iter().map(|d| (d.area, d.at)).collect();
+            at.sort_unstable();
             at.dedup();
             assert_eq!(
                 at.len(),
