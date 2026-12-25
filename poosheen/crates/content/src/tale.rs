@@ -550,6 +550,8 @@ pub struct Who {
     pub all: Vec<Wanted>,
     pub never: Vec<Wanted>,
     pub likes: Vec<(Wanted, f32)>,
+    /// Has this for sale, of the things found before.
+    pub sells: Option<String>,
     /// Is this to somebody found before.
     pub kin: Option<(Kin, String)>,
     /// Lives in the same town as somebody found before.
@@ -558,8 +560,6 @@ pub struct Who {
     pub elsewhere: Option<String>,
     /// Is no kin of theirs and lives in another house.
     pub stranger: Option<String>,
-    /// Has this for sale, of the things found before.
-    pub sells: Option<String>,
 }
 
 #[derive(Deserialize, Debug, Clone, Default)]
