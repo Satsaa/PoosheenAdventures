@@ -49,7 +49,7 @@ pub use magic::{Aura, Magic};
 pub use model::Model;
 pub use mood::{Mood, Particle};
 pub use naming::Wordbook;
-pub use nature::{Guise, Nature, Sort, Way};
+pub use nature::{Guise, Nature, Realm, Way};
 pub use outdoors::*;
 pub use scene::*;
 pub use stood::Stood;

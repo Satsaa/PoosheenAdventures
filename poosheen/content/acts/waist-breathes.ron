@@ -1,0 +1,5 @@
+(
+    clips: ["idle", "alert"],
+    layer: true,
+    tracks: [(role: "waist", of: Turn, waves: [(amount: (1.6, 1.6, 3), phase: 0.3)])],
+)

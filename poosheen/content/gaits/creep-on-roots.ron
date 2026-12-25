@@ -1,0 +1,15 @@
+// Always most of the roots on the ground, and the crown a little late.
+(
+    moves: Walks,
+    seconds: 1.3,
+    frames: 12,
+    stride: "0.30 + legs * 0.6",
+    stands: 0.66,
+    lift: 0.07,
+    tracks: [
+        (role: "body", of: Turn, waves: [(amount: (0, 4, 0)), (amount: (2.5, 0, 0), turns: 2, phase: 0.2)]),
+        (role: "body", of: Move, waves: [(amount: (0, 0, 0.018), turns: 2)]),
+        (role: "arm", of: Turn, waves: [(amount: (12, 4, 0), phase: "0.5 * (side > 0)")]),
+        (role: "crown", of: Turn, waves: [(amount: (0, 3.5, 0), phase: -0.16)]),
+    ],
+)

@@ -1,0 +1,21 @@
+// All the way round, and the end of it is the last thing to come.
+(
+    name: "Tail lash",
+    fit: (needs: ["dragon"], weight: 2.5, suits: [("tail-club", 2)], never: ["winding"]),
+    strikes: Ring(far: 1.5),
+    seconds: (0.7, 0.45, 0.6),
+    frames: (7, 9, 6),
+    adds: (
+        bones: [(name: "scuff{i}", role: "scuff-lash", times: 6, at: ("wide * 0.30 * cos(i * 60)", "wide * 0.21 * sin(i * 60)", 0.04), swell: (-3, -3, -3))],
+        parts: [(bone: "scuff{i}", times: 6, skin: "cloud", shape: Ball("wide * 0.06"))],
+        skins: [("cloud", (like: "dust", sheds: Some("stone-dust")))],
+    ),
+    tracks: [
+        (role: "scuff-lash", of: Swell, keys: [(1.1, (0, 0, 0)), (1.25, (2.9, 2.9, 2.8)), (2, (2.7, 2.7, 2.6)), (2.2, (0, 0, 0))], late: "0.05 * i"),
+        (role: "root", of: Turn, keys: [(0, (0, 0, 0)), (0.7, (0, 0, -30)), (1, (0, 0, -36)), (1.5, (0, 0, 170)), (2, (0, 0, 360)), (3, (0, 0, 360))]),
+        (role: "lash", of: Turn, keys: [(0, (0, 0, 0)), (1, (0, 0, 7)), (1.45, (0, 0, -11)), (2.1, (0, 0, 6)), (2.6, (0, 0, -2)), (3, (0, 0, 0))], late: "0.02 * i"),
+        (role: "body", of: Move, keys: [(0, (0, 0, 0)), (1, (0, 0, -0.05)), (1.5, (0, 0, 0.02)), (3, (0, 0, 0))]),
+        (role: "neck", of: Turn, keys: [(0, (0, 0, 0)), (1, (0, 0, -9)), (1.5, (0, 0, 9)), (2.2, (0, 0, 0)), (3, (0, 0, 0))]),
+        (role: "wing", of: Turn, keys: [(0, (0, 0, 0)), (1, (0, -20, 0)), (2, (0, -16, 0)), (3, (0, 0, 0))]),
+    ],
+)

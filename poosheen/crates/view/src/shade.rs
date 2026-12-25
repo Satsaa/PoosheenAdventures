@@ -99,6 +99,9 @@ pub fn girth(model: &Model) -> f32 {
             Shape::Ring { r, tube } => (r + tube, -tube),
             Shape::Blade { half, .. } => (half, 0.0),
             Shape::Crystal { foot, wide, .. } => (foot.max(wide), 0.0),
+            Shape::Web { a, b, thick, .. } => {
+                (a[0].abs().max(b[0].abs()), a[2].min(b[2]).min(0.0) - thick)
+            }
         };
         parts.push(((b[0] + p.at[0]).abs() + r, b[2] + p.at[2] + low));
     }

@@ -112,6 +112,7 @@ impl Kit {
             mirror: false,
             join,
             toward: None,
+            and: None,
             link: false,
         });
     }

@@ -202,6 +202,60 @@ pub fn pose(model: &Model, clip: &Clip, t: f32, view: Dir8, camera: Camera) -> V
     now
 }
 
+/// The same between the drawings and not held to pixels: for what is not drawn in them. It faces south.
+pub fn free(model: &Model, clip: &Clip, t: f32, camera: Camera) -> Vec<Joint> {
+    joints(model, Some((clip, t, camera)), Dir8::S)
+}
+
+/// The time of a clip, 0 to 1, so many seconds after it began. At the moment a drawing comes up it is the [`time`] of
+/// that drawing; one that plays once then stays at its end.
+pub fn moment(clip: &Clip, seconds: f64) -> f32 {
+    let along = seconds / f64::from(clip.seconds.max(0.01));
+    if clip.once {
+        let n = f64::from(clip.frames.max(1));
+        (along * n / (n - 1.0).max(1.0)).clamp(0.0, 1.0) as f32
+    } else {
+        along.rem_euclid(1.0) as f32
+    }
+}
+
 pub fn rest(model: &Model) -> Vec<Joint> {
     joints(model, None, Dir8::S)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::vec::len;
+    use content::Content;
+
+    /// Where a drawing is, the free pose is as well, but for the way to the next whole pixel.
+    #[test]
+    fn the_free_pose_goes_through_every_drawing() {
+        let content = Content::embedded().expect("content");
+        let mut seen = 0;
+        for (_, name, model) in content.models.iter() {
+            let camera = Camera::new(model, 32);
+            for (word, clip) in &model.clips {
+                for f in 0..clip.frames {
+                    let drawn = pose(model, clip, time(clip, f), Dir8::S, camera);
+                    let seconds = f64::from(clip.seconds) * f64::from(f) / f64::from(clip.frames);
+                    let free = free(model, clip, moment(clip, seconds + 1e-7), camera);
+                    for (a, b) in drawn.iter().zip(&free) {
+                        let [x, y] = camera.flat(sub(a.at, b.at));
+                        let off = x.abs().max(y.abs()) * camera.px;
+                        assert!(off < 0.6, "{name} {word} {f}: {off} pixels off");
+                        let turned = (0..3).map(|i| len(sub(a.turn.0[i], b.turn.0[i])));
+                        assert!(
+                            turned.fold(0.0, f32::max) < 2e-3,
+                            "{name} {word} {f} turned"
+                        );
+                        assert!(len(sub(a.scale, b.scale)) < 2e-3, "{name} {word} {f} sized");
+                    }
+                    seen += 1;
+                }
+            }
+        }
+        assert!(seen > 1000);
+    }
 }

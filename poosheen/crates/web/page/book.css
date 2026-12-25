@@ -35,6 +35,14 @@
 #book .stage { height: min(300px, 42dvh); margin: 0 -10px; display: grid; place-items: center; overflow: hidden; background: #2a2540; border-radius: 12px; }
 #book .stage canvas { opacity: 0; }
 #book .stage.there canvas { opacity: 1; }
+#book .stage canvas { grid-area: 1 / 1; }
+#book .stage canvas.body { width: 100%; height: 100%; image-rendering: auto; touch-action: none; cursor: grab; visibility: hidden; }
+#book .stage canvas.body:active { cursor: grabbing; }
+#book .stage canvas.body:focus-visible { outline: 2px solid var(--on); outline-offset: -2px; }
+#book .stage.solid { background: #1a162b; }
+#book .stage.solid canvas { opacity: 0; }
+#book .stage.solid canvas.body { opacity: 1; visibility: visible; }
+#book .ways button { height: 40px; padding: 0 12px; }
 #book .looks { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin: 4px -10px 0; }
 #book .looks:empty { display: none; }
 #book .looks div { display: flex; align-items: center; max-width: 100%; }

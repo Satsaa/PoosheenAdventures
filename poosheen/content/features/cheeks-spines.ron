@@ -1,0 +1,14 @@
+// Laid flat when it is calm.
+(
+    slot: "dragon-cheeks",
+    fit: (weight: 2, never: ["winding"]),
+    words: ["spined"],
+    names: ["Bristling"],
+    breaks: false,
+    sketch: (
+        dials: [("horns", (0.85, 1.25))],
+        parts: [
+            (skin: "horn", times: 3, shape: Limb(to: ("(0.10 - 0.012 * i) * horns", "-0.10 * horns", "(0.03 - 0.045 * (i - 1)) * horns"), from_r: 0.028, to_r: 0.005), at: ("hx * 0.80", "-hy * 0.40", "hz * (0.15 - 0.34 * (i - 1))"), mirror: true),
+        ],
+    ),
+)

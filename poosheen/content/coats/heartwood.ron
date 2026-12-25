@@ -1,0 +1,6 @@
+// Bark, and something under it that is not sap.
+(
+    names: ["Rotwood", "Blackbark", "Hollow", "Graven"],
+    fit: (weight: 60, needs: ["foe", "treelike"]),
+    ramps: [("main", ["bark", "dry-bark", "wood-dark"]), ("pale", ["mushroom"]), ("dark", ["soot"]), ("accent", ["wilt-red", "wilt-violet", "lichen_rust"]), ("horn", ["bone"]), ("leaf", ["undergrowth", "needle", "wilt-red", "bog"]), ("iris", ["ember"]), ("glare", ["ember", "toxic", "magenta", "petal-yellow"])],
+)

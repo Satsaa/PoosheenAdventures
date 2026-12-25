@@ -370,6 +370,7 @@ impl<'a> Bench<'a> {
                 mirror: false,
                 join: Join::Hard,
                 toward: None,
+                and: None,
                 link: false,
             });
         }
@@ -500,6 +501,7 @@ impl<'a> Bench<'a> {
                 j => j,
             },
             toward: part.toward.as_ref().map(|t| self.bone(t, p)),
+            and: part.and.as_ref().map(|t| self.bone(t, p)),
             link: false,
         };
         self.model.parts.push(made);

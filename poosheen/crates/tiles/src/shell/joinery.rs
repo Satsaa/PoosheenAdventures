@@ -131,18 +131,19 @@ pub struct Drawn {
     pub bits: Vec<Bit>,
 }
 
-/// Those baked so far, by the side they are on.
+/// Those baked so far, by the side they are on, and whether water sees them.
 #[derive(Default)]
-pub struct Works(Mutex<HashMap<(u8, What), Arc<Drawn>, Quickly>>);
+pub struct Works(Mutex<HashMap<(u8, bool, What), Arc<Drawn>, Quickly>>);
 
 impl Works {
-    pub fn get(&self, side: usize, what: What, px: i32) -> Arc<Drawn> {
+    /// `under` is for what water shows: the same piece, seen from as far below as the viewer is above.
+    pub fn get(&self, side: usize, what: What, px: i32, under: bool) -> Arc<Drawn> {
         let known = || self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let name = (side as u8, what);
+        let name = (side as u8, under, what);
         if let Some(d) = known().get(&name) {
             return d.clone();
         }
-        let drawn = Arc::new(bake(side, what, px));
+        let drawn = Arc::new(bake(side, what, px, under));
         known().insert(name, drawn.clone());
         drawn
     }
@@ -227,6 +228,8 @@ enum Keep {
 
 struct Kit {
     px: f32,
+    /// Whether water sees it.
+    under: bool,
     skins: Vec<u16>,
     parts: Vec<Part>,
     marks: Vec<Mark>,
@@ -279,6 +282,7 @@ impl Kit {
             mirror: false,
             join,
             toward: None,
+            and: None,
             link: false,
         });
     }
@@ -357,17 +361,18 @@ pub fn frame_wide(px: f32) -> f32 {
     (px / 16.0).round().max(1.0)
 }
 
-fn bake(side: usize, what: What, px: i32) -> Drawn {
+fn bake(side: usize, what: What, px: i32, under: bool) -> Drawn {
     let p = px as f32;
     let mut kit = Kit {
         px: p,
+        under,
         skins: Vec::new(),
         parts: Vec::new(),
         marks: Vec::new(),
     };
     let keep = model(&mut kit, side, what);
     // Each pixel looks at the middle of its bit of wall.
-    let shift = 0.5 * falls(side) as f32;
+    let shift = 0.5 * (falls(side) * if under { -1 } else { 1 }) as f32;
     // Clear of the ground, under which a drawing tells no heights.
     let lift = px / 2;
     let model = Model {
@@ -382,20 +387,33 @@ fn bake(side: usize, what: What, px: i32) -> Drawn {
         clips: [("idle".to_owned(), Clip::still())].into(),
         ..Model::default()
     };
-    let b = Baker::new(&model, px as u16).bake("idle", 0, Dir8::ALL[side]);
+    let baker = if under {
+        Baker::mirrored(&model, px as u16)
+    } else {
+        Baker::new(&model, px as u16)
+    };
+    let b = baker.bake("idle", 0, Dir8::ALL[side]);
     let k = slant(side);
     let (w, h) = (i32::from(b.w), i32::from(b.h));
     let is_kept = |x: i32, y: i32, height: u8| {
         let across = (x - b.pivot.x) as f32 + 0.5;
-        let down = (y - b.pivot.y + lift) as f32 + 0.5;
-        // Where the line of sight comes through the wall's surface.
-        let (u, z) = (across * k, falls(side) as f32 * across - down - shift);
+        let row = (y - b.pivot.y) as f32 + 0.5;
+        // Rows from its spot down to where the line of sight comes through the wall's surface, and up to it in water.
+        let foot = falls(side) as f32 * across;
+        let up = if under { row - foot } else { foot - row };
+        let (u, z) = (across * k, up - lift as f32 - shift);
         match &keep {
             Keep::All => true,
             Keep::Cell(wide, high) => u > 0.0 && u < *wide && z > 0.0 && z < *high,
             Keep::Out(hole) => {
-                let south = down + f32::from(height) - lift as f32;
-                let out = (south - falls(side) as f32 * across) / k;
+                let south = if under {
+                    // Halves of a height are counted up, which here is toward the wall.
+                    let half = if falls(side) == 0 { 0.5 } else { 0.0 };
+                    row - f32::from(height) + half
+                } else {
+                    row + f32::from(height)
+                };
+                let out = (south - foot) / k;
                 out > 0.25 || hole.is_some_and(|o| o.holds(u, z))
             }
         }
@@ -428,7 +446,8 @@ fn bake(side: usize, what: What, px: i32) -> Drawn {
         .collect();
     Drawn {
         x0: -b.pivot.x,
-        y0: lift - b.pivot.y,
+        // The lowest row of a wall is the first above its foot, and in water the first below it.
+        y0: if under { 1 - lift } else { lift } - b.pivot.y,
         w,
         bits,
     }
@@ -671,13 +690,15 @@ fn model(kit: &mut Kit, side: usize, what: What) -> Keep {
             let at = [hole.half * (2.0 * far - 1.0), hole.tall * far];
             let turn = match falls(side) {
                 0 => 45.0,
-                // The angle whose tangent is the root of two.
+                // The angle whose tangent is the root of two. In water the wall's foot falls against its heights.
+                s if kit.under => 54.7356 * s as f32,
                 s => -54.7356 * s as f32,
             };
             pane(kit, (GLASS, 3), [2.0 * p, 0.085 * p], at, turn);
             pane(kit, (GLASS, 5), [2.0 * p, 0.035 * p], at, turn);
-            // The lintel keeps the light off the uppermost of what is seen.
-            let top = hole.tall - deep * k;
+            // The lintel keeps the light off the uppermost of what is seen. From below one sees up to it, and then its
+            // underside.
+            let top = hole.tall - if kit.under { 0.0 } else { deep * k };
             pane(kit, (GLASS, 0), [wide, 1.5], [0.0, top + 0.5], 0.0);
             let bar = if large { 2.0 } else { 1.0 };
             let across = (bar / k).round().max(1.0);
@@ -865,7 +886,7 @@ fn door(kit: &mut Kit, hole: &Hole, broken: bool) -> Keep {
             [z - 1.0, z + 1.0],
         );
     }
-    let top = tall - deep;
+    let top = tall - if kit.under { 0.0 } else { deep };
     leaf(kit, (DOOR, 0), across, [top - 1.0, top + 1.0]);
     let knob = Shape::Ball(if p < 24.0 { 0.8 } else { 1.2 });
     let at = [(0.6 * half).round(), 0.5 - deep, (0.45 * tall).round()];
@@ -878,11 +899,13 @@ mod tests {
     use super::*;
 
     /// The pixels of a piece, by column and by height above its spot, of which the lowest is 1.
-    fn pixels(side: usize, what: What, px: i32) -> Vec<(i32, i32, Bit)> {
-        let d = bake(side, what, px);
+    /// In water that is how far below it.
+    fn pixels(side: usize, what: What, px: i32, under: bool) -> Vec<(i32, i32, Bit)> {
+        let d = bake(side, what, px, under);
         let all = d.bits.iter().enumerate().map(|(i, bit)| {
             let (x, y) = (d.x0 + i as i32 % d.w, d.y0 + i as i32 / d.w);
-            (x, falls(side) * x - y, *bit)
+            let up = falls(side) * x - y;
+            (x, if under { -up } else { up }, *bit)
         });
         all.filter(|b| b.2 != Bit::None).collect()
     }
@@ -890,7 +913,7 @@ mod tests {
     /// Stones and beams fill their part of a wall on every side, and never reach into the next.
     #[test]
     fn pieces_keep_to_their_cells() {
-        for px in [16, 32] {
+        for (px, under) in [(16, false), (32, false), (16, true), (32, true)] {
             for side in [SE, super::super::form::S, SW] {
                 for (wide, high) in [(5u8, 4u8), (8, 6), (13, 9), (16, 3)] {
                     let stone = |rough, kind| What::Stone {
@@ -915,17 +938,17 @@ mod tests {
                         (board(true), 1, 70),
                     ] {
                         let (w, h) = (i32::from(wide) - joint, i32::from(high) - joint);
-                        let all = pixels(side, what, px);
+                        let all = pixels(side, what, px, under);
                         for (x, z, _) in &all {
                             assert!(
                                 (0..w).contains(x) && (1..=h).contains(z),
-                                "{what:?} on side {side} at {px}: {x}, {z}"
+                                "{what:?} on side {side} at {px}, water {under}: {x}, {z}"
                             );
                         }
                         let n = all.len() as i32;
                         assert!(
                             n * 100 >= w * h * least,
-                            "{what:?} on side {side} at {px}: {n} of {}",
+                            "{what:?} on side {side} at {px}, water {under}: {n} of {}",
                             w * h
                         );
                     }
@@ -934,10 +957,46 @@ mod tests {
         }
     }
 
+    /// What water shows of a stone or a window on a slanting wall is no sheared copy of what is seen of it: moving each
+    /// pixel as far below the foot as it is above does not give it.
+    #[test]
+    fn water_sees_pieces_of_their_own() {
+        let window = What::Window {
+            half: 6,
+            tall: 16,
+            head: Head::Square,
+            bars: (1, 1),
+            gleam: 1,
+            broken: false,
+        };
+        let steps = |side, under| {
+            let mut all: Vec<_> = pixels(side, window, 32, under)
+                .into_iter()
+                .filter_map(|(x, z, bit)| match bit {
+                    Bit::Full { role, step, .. } => Some((x, z, role, step)),
+                    _ => None,
+                })
+                .collect();
+            all.sort_unstable();
+            all
+        };
+        for side in [SE, SW] {
+            let (above, below) = (steps(side, false), steps(side, true));
+            let same = below
+                .iter()
+                .filter(|b| above.binary_search(b).is_ok())
+                .count();
+            assert!(
+                !below.is_empty() && same * 10 < below.len() * 9,
+                "{side}: {same}"
+            );
+        }
+    }
+
     /// A window is as wide and as high on every side, all of it is closed, and its panes are only seen through it.
     #[test]
     fn windows_are_whole() {
-        for px in [16, 32] {
+        for (px, under) in [(16, false), (32, false), (16, true), (32, true)] {
             for side in [SE, super::super::form::S, SW] {
                 let (half, tall) = (px / 6, px / 2);
                 let what = What::Window {
@@ -948,18 +1007,23 @@ mod tests {
                     gleam: 1,
                     broken: false,
                 };
-                let all = pixels(side, what, px);
+                let all = pixels(side, what, px, under);
                 let inside = |x: i32, z: i32| (-half..half).contains(&x) && (1..=tall).contains(&z);
                 let n = all.iter().filter(|b| inside(b.0, b.1)).count() as i32;
-                assert_eq!(n, 2 * half * tall, "side {side} at {px}");
+                assert_eq!(n, 2 * half * tall, "side {side} at {px}, water {under}");
                 let mut panes = 0;
                 for (x, z, bit) in all {
                     if matches!(bit, Bit::Full { role: GLASS, .. }) {
                         panes += 1;
-                        assert!(inside(x, z), "side {side} at {px}: {x}, {z}");
+                        assert!(inside(x, z), "side {side} at {px}, water {under}: {x}, {z}");
                     }
                 }
-                assert!(panes * 3 > n, "side {side} at {px}: {panes} of {n}");
+                // From below the sill hides some of it.
+                let least = if under { 6 } else { 3 };
+                assert!(
+                    panes * least > n,
+                    "side {side} at {px}, water {under}: {panes} of {n}"
+                );
             }
         }
     }

@@ -187,16 +187,16 @@ fn all_plans_are_listed_and_what_grows_from_them_is_of_their_sort() {
     }
     for (_, name, n) in content.natures.iter() {
         let title = match n.sort {
-            content::Sort::Plant => "Plant plan",
-            content::Sort::Rock => "Rock plan",
+            content::Realm::Plant => "Plant plan",
+            content::Realm::Rock => "Rock plan",
         };
         check(format!("natures/{name}"), title);
     }
     for (_, name, t) in content.things.iter() {
         let Some(n) = t.nature else { continue };
         let sort = match content.natures[n].sort {
-            content::Sort::Plant => "Plant",
-            content::Sort::Rock => "Rock",
+            content::Realm::Plant => "Plant",
+            content::Realm::Rock => "Rock",
         };
         assert_eq!(pa_view::about::sort_of(t), sort, "{name}");
     }

@@ -1,0 +1,7 @@
+// Asleep it is under its own wings.
+(
+    clips: ["sleep"],
+    layer: true,
+    fit: (needs: ["ribbed"], never: ["airborne"]),
+    tracks: [(role: "rib", of: Turn, keys: [(0, (0, "22 * (n - i) / (n - 1)", 0))])],
+)

@@ -1,0 +1,68 @@
+// What stands out of the ground is not the half of it.
+(
+    nouns: ["Worm", "Devourer", "Undermaw", "Delver"],
+    fit: (weight: 0.5, only: ["foe"], suits: [("miniboss", 3), ("boss", 4), ("dry", 5), ("cave", 1.6), ("rocky", 1.3), ("open", 1.2), ("cold", 0.7)], never: ["water", "settled"]),
+    words: ["coldblood", "jawed", "burrowing", "long-body"],
+    ways: [("burrower", 1)],
+    gaits: [("heave", 1)],
+    size: (1.0, 1.15),
+    weight: 3,
+    sketch: (
+        dials: [("bulk", (0, 1)), ("tall", (0, 1)), ("humps", (1.6, 3.4)), ("teeth", (0, 1)), ("lean", (-1, 1))],
+        lets: [
+            ("r", "0.155 + 0.045 * bulk"),
+            ("nk", "round(4 + 1.6 * tall)"),
+            ("gap", "0.150 + 0.015 * tall"),
+            ("humps", "round(humps)"),
+            ("legs", 0.04),
+        ],
+        skins: [("soil", (ramp: "bark", grain: Rock(0.08)))],
+        bones: [
+            (name: "body", at: (0, 0, 0.10), turn: (12, "10 * lean", 0)),
+            // Straight up, and over at the top, like a question.
+            (name: "neck0", role: "neck", parent: "body"),
+            (name: "neck{i}", role: "neck", times: "nk", parent: "neck{i-1}", at: ("-0.05 * lean * (i > 1)", "gap * sin(4 + 62 * (i / nk) * (i / nk))", "gap * cos(4 + 62 * (i / nk) * (i / nk))")),
+            (name: "head", parent: "neck{nk}", at: (0, 0.10, 0.05), turn: (-6, 0, 0), cheat: 30),
+            (name: "jaw", role: "jaw", parent: "head", both: true, at: ("r * 0.62", "r * 0.60", 0), turn: (0, 0, 0)),
+            (name: "chin", role: "jaw", parent: "head", at: (0, "r * 0.60", "-r * 0.62")),
+            (name: "hump{i}", role: "coil", times: "humps", at: ("(0.34 + 0.26 * i) * (1 - 2 * (i % 2)) * 0.80", "-0.16 - 0.13 * i", "-0.03")),
+        ],
+        parts: [
+            // The hole it came out of.
+            (bone: "root", times: 11, skin: "soil", shape: Egg(("0.080 + 0.030 * (i % 3)", "0.075 + 0.02 * (i % 2)", "0.045 + 0.022 * (i % 3)")), at: ("(r * 1.30 + 0.03) * cos(i * 32.7)", "(r * 1.15 + 0.03) * sin(i * 32.7)", 0.01)),
+            (bone: "neck0", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "r * 1.18", to_r: "r * 1.12"), toward: "neck1"),
+            (bone: "neck{i}", times: "nk - 1", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "r * (1.12 - 0.26 * (i - 1) / nk)", to_r: "r * (1.12 - 0.26 * i / nk)"), toward: "neck{i+1}", join: Soft(0.02)),
+            (bone: "neck{nk}", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "r * 0.88", to_r: "r * 1.02"), toward: "head", join: Soft(0.02)),
+            // Rings that overlap toward the tail.
+            (bone: "neck{i}", times: "nk", skin: "dark", shape: Ring(r: "r * (1.02 - 0.26 * i / nk)", tube: "r * 0.17"), turn: ("-4 - 62 * (i / nk) * (i / nk)", 0, 0)),
+            (bone: "neck{i}", times: "nk", skin: "horn", shape: Limb(to: (0, -0.11, 0.03), from_r: 0.040, to_r: 0.006), at: (0, "-r * (1.10 - 0.26 * i / nk)", 0)),
+            (bone: "head", skin: "main", shape: Egg(("r * 1.04", "r * 0.96", "r * 1.02")), join: Soft(0.03)),
+            (bone: "head", skin: "mouth", shape: Egg(("r * 0.74", "r * 0.62", "r * 0.74")), at: (0, "r * 0.72", 0), join: Cut),
+            // Three jaws that open like a bud, and teeth in rings behind them.
+            (bone: "head", times: 9, skin: "white", shape: Limb(to: ("-0.085 * cos(i * 40 + 10)", 0.03, "-0.085 * sin(i * 40 + 10)"), from_r: 0.026, to_r: 0.004), at: ("r * 0.70 * cos(i * 40 + 10)", "r * 0.62", "r * 0.70 * sin(i * 40 + 10)")),
+            (bone: "jaw", skin: "main", shape: Limb(to: ("r * 0.16", "r * 1.05", "r * 0.30"), from_r: "r * 0.46", to_r: "r * 0.10"), join: Soft(0.02)),
+            (bone: "jaw", times: 3, skin: "white", shape: Limb(to: (-0.07, 0.03, 0), from_r: 0.026, to_r: 0.004), at: ("-r * 0.06", "r * (0.18 + 0.26 * i)", "r * 0.09 * i")),
+            (bone: "chin", skin: "main", shape: Limb(to: (0, "r * 1.05", "-r * 0.30"), from_r: "r * 0.46", to_r: "r * 0.10"), join: Soft(0.02)),
+            (bone: "chin", times: 3, skin: "white", shape: Limb(to: (0, 0.03, 0.07), from_r: 0.026, to_r: 0.004), at: (0, "r * (0.18 + 0.26 * i)", "r * 0.06 - r * 0.09 * i")),
+            // Where the rest of it breaks the ground again.
+            (bone: "hump{1 + floor((i - 1) / 6)}", times: "humps * 6", skin: "main", shape: Limb(
+                to: ("r * 1.35 * (cos(((i - 1) % 6) * 30 + 30) - cos(((i - 1) % 6) * 30))", 0, "r * 1.55 * (sin(((i - 1) % 6) * 30 + 30) - sin(((i - 1) % 6) * 30))"),
+                from_r: "r * (0.86 - 0.10 * floor((i - 1) / 6))", to_r: "r * (0.86 - 0.10 * floor((i - 1) / 6))",
+            ), at: ("r * 1.35 * cos(((i - 1) % 6) * 30)", 0, "r * 1.55 * sin(((i - 1) % 6) * 30)"), turn: (0, 0, "26 * (1 - 2 * (floor((i - 1) / 6) % 2))")),
+            (bone: "hump{i}", times: "humps", skin: "horn", shape: Limb(to: (0, -0.03, 0.12), from_r: 0.042, to_r: 0.006), at: (0, 0, "r * (2.40 - 0.10 * i)")),
+            (bone: "hump{i}", times: "humps", skin: "soil", shape: Egg(("r * 1.05", "r * 0.90", 0.050)), at: ("r * 1.35", 0.10, 0.03), mirror: true),
+        ],
+        marks: [
+            (bone: "neck{i}", times: "nk", skin: "pale", shape: Egg(("r * 0.62", "r * 0.6", "gap * 0.62")), at: (0, "r * 1.1", 0)),
+        ],
+        sockets: [
+            (name: "eyes", bone: "head", at: (0, "-r * 0.20", "r * 0.42"), turn: (24, 0, 0), size: 0.9, takes: ["eyes"], dims: ("r", "r", "r * 0.8"), chance: 0.75),
+            (name: "horns", bone: "head", takes: ["horns"], dims: ("r", "r", "r"), chance: 0.45),
+            (name: "bane", bone: "neck1", takes: ["bane"], dims: ("r * 1.1", "r * 1.1", "gap * 1.4"), chance: "(rank > 0) * 0.3"),
+            // For great ones.
+            (name: "weakspot", bone: "neck2", at: (0, "r * 1.0", 0), turn: (-80, 0, 0), size: 1.4, takes: ["weakspot"], dims: ("r * 1.1", "r * 1.1", "gap * 1.4"), chance: 0),
+            (name: "plating", bone: "neck1", takes: ["plating"], dims: ("r * 1.15", "r * 1.15", "gap * 1.6"), chance: 0),
+            (name: "shroud", bone: "root", takes: ["shroud"], dims: ("r * 2.6 + 0.10", "r * 2.2 + 0.10", "gap * nk"), chance: 0),
+        ],
+    ),
+)

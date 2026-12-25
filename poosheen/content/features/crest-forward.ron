@@ -1,0 +1,15 @@
+// Bent round to where it is looking.
+(
+    slot: "dragon-horns",
+    fit: (weight: 1.5, suits: [("rocky", 1.8), ("charger", 2), ("cave", 1.4)], never: ["winding"]),
+    words: ["horned"],
+    names: ["Hook-horned"],
+    sketch: (
+        dials: [("horns", (0.85, 1.25))],
+        parts: [
+            (skin: "horn", shape: Limb(to: ("0.14 * horns", "-0.08 * horns", "0.10 * horns"), from_r: "0.066 * horns", to_r: "0.056 * horns"), at: ("hx * 0.60", "-hy * 0.20", "hz * 0.55"), mirror: true),
+            (skin: "horn", shape: Limb(to: ("0.05 * horns", "0.09 * horns", "0.15 * horns"), from_r: "0.056 * horns", to_r: "0.038 * horns"), at: ("hx * 0.60 + 0.14 * horns", "-hy * 0.20 - 0.08 * horns", "hz * 0.55 + 0.10 * horns"), mirror: true, join: Soft(0.02)),
+            (skin: "horn", shape: Limb(to: ("-0.03 * horns", "0.18 * horns", "0.06 * horns"), from_r: "0.038 * horns", to_r: 0.006), at: ("hx * 0.60 + 0.19 * horns", "-hy * 0.20 + 0.01 * horns", "hz * 0.55 + 0.25 * horns"), mirror: true, join: Soft(0.02)),
+        ],
+    ),
+)

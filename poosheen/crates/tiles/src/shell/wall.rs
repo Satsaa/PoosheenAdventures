@@ -67,12 +67,21 @@ struct Face {
     /// Pixels above the ground: above the first and up to the second.
     low: i32,
     high: i32,
+    /// Whether it is seen in water, where heights go down the picture.
+    under: bool,
 }
 
 impl Face {
     /// The point of the picture for a point of the wall, by its column and its height.
     fn spot(&self, x: i32, z: i32) -> (i32, i32) {
-        (x, self.lead + falls(self.side) * x - z)
+        let foot = self.lead + falls(self.side) * x;
+        (x, if self.under { foot + z } else { foot - z })
+    }
+
+    /// The height of the wall at a point of the picture.
+    fn height(&self, x: i32, y: i32) -> i32 {
+        let up = self.lead + falls(self.side) * x - y;
+        if self.under { -up } else { up }
     }
 
     fn between(self, low: i32, high: i32) -> Self {
@@ -176,7 +185,7 @@ impl Site<'_> {
         let mut out: Option<[i32; 4]> = None;
         for (i, _) in self.own.iter().enumerate().filter(|(_, o)| **o == f.own) {
             let (x, y) = (i as i32 % self.w + self.x0, i as i32 / self.w + self.y0);
-            let z = f.spot(x, 0).1 - y;
+            let z = f.height(x, y);
             if z <= f.low || z > f.high {
                 continue;
             }
@@ -188,7 +197,8 @@ impl Site<'_> {
 
     /// Puts a piece on a face, with its spot in this column and at this height.
     fn put(&mut self, f: &Face, what: What, (x, z): (i32, i32), cast: &Cast) {
-        let piece = self.stock.pieces.walls.get(f.side, what, self.stock.px);
+        let works = &self.stock.pieces.walls;
+        let piece = works.get(f.side, what, self.stock.px, f.under);
         let (x, y) = f.spot(x, z);
         for (i, bit) in piece.bits.iter().enumerate() {
             let (px, py) = (
@@ -200,7 +210,7 @@ impl Site<'_> {
                 continue;
             }
             let at = (row * self.w + col) as usize;
-            let z = f.spot(px, 0).1 - py;
+            let z = f.height(px, py);
             if self.own.get(at) != Some(&f.own) || z <= f.low || z > f.high {
                 continue;
             }
@@ -283,7 +293,7 @@ impl Site<'_> {
         };
         for i in 0..self.own.len() {
             let (x, y) = (i as i32 % self.w + self.x0, i as i32 / self.w + self.y0);
-            let z = f.spot(x, 0).1 - y;
+            let z = f.height(x, y);
             if self.own[i] == f.own && z > f.low && z <= f.high {
                 self.built[i] = Some(ground);
             }
@@ -585,6 +595,7 @@ impl House<'_> {
                 lead: i32::from(h.y),
                 low: i32::MIN / 2,
                 high: i32::MAX / 2,
+                under: room.under,
             };
             let walls = self.choice.walls;
             if own >= DORMER {
@@ -1026,6 +1037,65 @@ mod tests {
                 }
             }
             assert!(slanted > 1000, "{slanted}");
+        }
+    }
+
+    /// The same in water: every wall is built there too, as far below its foot as it is high, and nothing under the
+    /// ground is seen. And no slanting wall is the upright one with its pixels moved.
+    #[test]
+    fn water_shows_no_house_sheared() {
+        let c = Content::embedded().unwrap();
+        for px in [16u16, 32] {
+            let stock = crate::Tileset::new(&c, px).stock;
+            // Pixels of slanting walls that both show at one place, and those that are alike.
+            let (mut both, mut alike) = (0, 0);
+            for shell in 0..stock.shells.len() as u16 {
+                let b = house(shell, 7);
+                let house = House::new(&stock, &b, House::masses(&stock, &b));
+                for part in 0..super::super::Plan::parts(&b) {
+                    let mut walls = [BTreeMap::new(), BTreeMap::new()];
+                    for (under, seen) in walls.iter_mut().enumerate() {
+                        let room = if under == 1 {
+                            Room::below(&house, i32::from(part))
+                        } else {
+                            Room::of(&house, i32::from(part))
+                        };
+                        let hits = raster(&house, &room);
+                        let built = house.build(&stock, &hits, &room);
+                        for (i, (h, b)) in hits.iter().zip(&built).enumerate() {
+                            let Some(h) = h else {
+                                continue;
+                            };
+                            let own = house.face_at(h);
+                            assert_eq!(own != 0, b.is_some(), "shell {shell} at {px}: {own}");
+                            let (x, y, z) = (i32::from(h.x), i32::from(h.y), i32::from(h.z));
+                            if under == 1 {
+                                let row = i as i32 / (room.w + 2) + room.y0;
+                                assert_eq!(row, y + z, "shell {shell} at {px}");
+                                assert!(z > 0, "shell {shell} at {px}: {z} is under the ground");
+                            }
+                            let side = usize::from(own.saturating_sub(1) % 8);
+                            let Some(b) = b.filter(|_| (WALL..FOOT).contains(&own)) else {
+                                continue;
+                            };
+                            let lead = House::lead(&house.blocks[usize::from(h.block)], side, 0.0);
+                            assert_eq!(lead + falls(side) * x, y, "shell {shell} at {px}");
+                            if side != S {
+                                seen.insert((own, x, z), (b.ramp, b.step));
+                            }
+                        }
+                    }
+                    let [above, below] = walls;
+                    for (at, b) in &below {
+                        if let Some(a) = above.get(at) {
+                            both += 1;
+                            alike += usize::from(a == b);
+                        }
+                    }
+                }
+            }
+            assert!(both > 1000, "{both} at {px}");
+            assert!(alike * 100 < both * 99, "{alike} of {both} at {px}");
         }
     }
 

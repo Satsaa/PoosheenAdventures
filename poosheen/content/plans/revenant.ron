@@ -7,6 +7,12 @@
     gaits: [("amble", 1), ("stomp", 0.6)],
     size: (1.0, 1.12),
     weight: 3,
+    above: Some((
+        fit: (weight: 1, suits: [("ruin", 2), ("dungeon", 1.5), ("night", 1.5)]),
+        words: ["hollow"],
+        without: ["foot", "shroud"],
+        size: 0.80,
+    )),
     sketch: (
         dials: [("bulk", (0, 1)), ("tall", (0, 1)), ("head", (0, 1)), ("arms", (0, 1)), ("lop", (-1, 1)), ("crest", (0, 1))],
         lets: [
@@ -63,6 +69,7 @@
             (name: "garb", bone: "body", takes: ["sash", "bane"], dims: ("bw", "bd", "bh"), chance: 0.4),
             (name: "eyes", bone: "head", takes: ["visor"], dims: ("hw", "hd", "hh")),
             (name: "horns", bone: "head", takes: ["horns"], dims: ("hw", "hd", "hh"), chance: "0.7 * (crest < 0.5)"),
+            (name: "wing", bone: "body", at: ("bw * 0.42", "-bd * 0.90", "bh * 0.55"), turn: (30, 0, 0), both: true, takes: ["great-wings"], size: 0.66, dims: ("bw", "bd", "bh"), chance: "0.05 + 0.05 * rank"),
             (name: "shield", bone: "hand", side: Left, takes: ["shield"], chance: 0.08),
             (name: "weapon", bone: "hand", side: Right, takes: ["weapon"], size: 1.25),
             (name: "bane", bone: "body", takes: ["bane"], dims: ("bw", "bd", "bh"), chance: "(rank > 0) * 0.45"),

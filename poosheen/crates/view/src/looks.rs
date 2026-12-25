@@ -263,12 +263,12 @@ impl Looks {
     pub fn bake(&self, recipe: &Recipe) -> Fetch {
         match recipe {
             Recipe::Tile(key) => self.tile(key, false),
-            Recipe::House { like, row, part } => self.house(&self.plan(like), *row, *part),
+            Recipe::House { like, row, part } => self.house(&self.plan(like), *row, *part, false),
             Recipe::Model { look, clip, view } => self.things.bake(look, clip, *view, false),
             Recipe::Mirrored(of) => match &**of {
                 Recipe::Tile(key) => self.tile(key, true),
                 Recipe::House { like, row, part } => {
-                    turned_over(self.house(&self.plan(like), *row, *part))
+                    self.house(&self.plan(like), *row, *part, true)
                 }
                 Recipe::Model { look, clip, view } => self.things.bake(look, clip, *view, true),
                 Recipe::Mirrored(_) => Fetch::Never,
@@ -317,14 +317,18 @@ impl Looks {
         })
     }
 
-    fn house(&self, plan: &Plan, row: u8, part: u8) -> Fetch {
-        let made = self.building(plan, row, part);
+    fn house(&self, plan: &Plan, row: u8, part: u8, mirrored: bool) -> Fetch {
+        let made = self.building(plan, row, part, mirrored);
         made.map_or(Fetch::Never, |b| Fetch::Ready(Strip::still(b)))
     }
 
     /// One strip of a building is made at a time, and all its rows with it.
-    fn building(&self, plan: &Plan, row: u8, part: u8) -> Option<Bitmap> {
-        let mut out = self.baker.building(plan, row, part)?;
+    fn building(&self, plan: &Plan, row: u8, part: u8, mirrored: bool) -> Option<Bitmap> {
+        let mut out = if mirrored {
+            self.baker.building_mirrored(plan, row, part)?
+        } else {
+            self.baker.building(plan, row, part)?
+        };
         // A pane somebody sits behind shines at night only. A pixel has one color, so the other goes beside it.
         let shells = &self.content.shells;
         let shell = usize::from(plan.building.shell);
@@ -361,17 +365,6 @@ impl Looks {
     }
 }
 
-/// What water shows of a picture that has no other from below.
-fn turned_over(of: Fetch) -> Fetch {
-    match of {
-        Fetch::Ready(s) => Fetch::Ready(Strip {
-            frames: s.frames.iter().map(|b| Arc::new(b.mirrored())).collect(),
-            rate: s.rate,
-        }),
-        other => other,
-    }
-}
-
 /// An area with nothing but one building, at its corner.
 fn alone(b: &Building) -> Area {
     let mut area = Area::new("", core_::AreaKind::Surface, 0, 0);
@@ -399,12 +392,9 @@ impl Art for Looks {
         let mirrored = id.is_mirrored();
         match self.key(StripId(piece).upright().0) {
             None => Fetch::Never,
-            Some(Key::Shell { plan, row, part }) => {
-                let made = self
-                    .lot(plan)
-                    .map_or(Fetch::Never, |p| self.house(&p, row, part));
-                if mirrored { turned_over(made) } else { made }
-            }
+            Some(Key::Shell { plan, row, part }) => self
+                .lot(plan)
+                .map_or(Fetch::Never, |p| self.house(&p, row, part, mirrored)),
             Some(key) => self.tile(&key, mirrored),
         }
     }

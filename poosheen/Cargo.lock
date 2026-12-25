@@ -1319,6 +1319,7 @@ dependencies = [
 name = "pa_art"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "libm",
  "pa_content",
  "pa_core",
@@ -1491,8 +1492,10 @@ dependencies = [
  "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-cli-support",
+ "wasm-bindgen-futures",
  "web-sys",
  "web-time",
+ "wgpu",
  "winit",
 ]
 

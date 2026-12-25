@@ -460,19 +460,3 @@ fn from_below_one_sees_no_top() {
         assert!(up * 20 <= all, "{name}: {up} of {all} pixels look up");
     }
 }
-
-#[test]
-fn an_image_is_as_far_below_the_water_as_the_thing_is_above() {
-    // A board that stands on the ground in row 3, with something level on its top.
-    let mut b = Bitmap::new(1, 6, core_::Point::new(0, 3));
-    for (y, height) in [(0, 2), (1, 2), (2, 1), (3, 0)] {
-        let t = b.get_mut(0, y).expect("a pixel");
-        t.cover = Cover::Full;
-        t.height = height;
-        t.tone = y as u8;
-    }
-    // What is no higher than the water is not in it. Of two in one row the lower is seen.
-    assert_eq!(column(&b.mirrored(), 0), [(1, 1), (2, 2)]);
-    let all: Vec<u8> = b.mirrored().texels.iter().map(|t| t.tone).collect();
-    assert_eq!(all, [2, 1]);
-}

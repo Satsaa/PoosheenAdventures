@@ -79,6 +79,7 @@ pub fn crown(model: &Model) -> f32 {
             Shape::Ring { r, tube } => (r + tube, 0.0, 0.0),
             Shape::Blade { half, length, .. } => (half, length, 0.0),
             Shape::Crystal { wide, height, .. } => (wide, height * 0.3, 0.0),
+            Shape::Web { a, .. } => (0.0, a[2], a[0]),
         };
         if (from[2] + p.at[2] + top) * model.size > HEAD {
             wide = wide.max((from[0] + p.at[0] + far).abs() + r);

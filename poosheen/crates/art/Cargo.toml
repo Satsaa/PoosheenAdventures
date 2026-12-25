@@ -8,6 +8,7 @@ license.workspace = true
 core_.workspace = true
 content.workspace = true
 libm.workspace = true
+bytemuck.workspace = true
 
 # The browser has one thread for this and bakes piece by piece instead.
 [target.'cfg(not(target_family = "wasm"))'.dependencies]

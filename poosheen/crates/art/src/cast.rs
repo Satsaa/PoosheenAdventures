@@ -24,6 +24,8 @@ const FLAT: f32 = 0.3;
 const LEAST: f32 = 0.55;
 /// Pieces a ring is made of.
 const BEADS: usize = 10;
+/// Pieces a web is made of whose edge hangs in.
+const PLEATS: usize = 4;
 /// The most that is taken out of one shape.
 const CUTS: usize = 15;
 
@@ -310,6 +312,38 @@ fn simple(p: &Placed, more: f32, camera: Camera, out: &mut Vec<Part>) {
                 put(k, a, at, e, l);
             }
         }
+        Shape::Web { a, b, thick, sag } => {
+            let more = (thick + more).max(1e-4);
+            let across = add(b, mul(a, -1.0));
+            let facing = cross(a, b);
+            let (long, wide) = (len(across), len(facing));
+            // Folded shut it is no more than its bones.
+            if wide <= more * len(a).max(len(b)) {
+                limb([0.0; 3], a, [more; 2], &mut put);
+                limb([0.0; 3], b, [more; 2], &mut put);
+                return;
+            }
+            let facing = mul(facing, 1.0 / wide);
+            // From the edge between its ends to where it starts, and how far that is.
+            let (inward, deep) = (mul(cross(facing, across), 1.0 / long), wide / long);
+            let edge = |s: f32| {
+                let hangs = (sag * long * 4.0 * s * (1.0 - s)).min(deep * 0.9);
+                add(add(a, mul(across, s)), mul(inward, hangs))
+            };
+            // Flat cones with their tips where it starts, side by side.
+            let all = if sag > 0.0 { PLEATS } else { 1 };
+            for i in 0..all {
+                let [from, to] = [i, i + 1].map(|i| edge(i as f32 / all as f32));
+                let middle = mul(add(from, to), 0.5);
+                let way = unit(middle);
+                let aside = mul(add(to, mul(from, -1.0)), 0.5);
+                let aside = add(aside, mul(cross(facing, way), more));
+                let end = mul(way, len(middle) + more);
+                let wide = [aside, mul(facing, more)];
+                let (k, a, at, e, l) = cone([0.0; 3], end, wide, [0.0, 1.0]);
+                put(k, a, at, e, l);
+            }
+        }
     }
 }
 
@@ -378,7 +412,7 @@ mod tests {
         .expect("it is large enough")
     }
 
-    fn shapes() -> [Shape; 9] {
+    fn shapes() -> [Shape; 10] {
         [
             Shape::Ball(0.4),
             Shape::Egg([0.5, 0.3, 0.2]),
@@ -414,6 +448,12 @@ mod tests {
                 tip: [0.1, -0.05],
                 cut: 0.1,
                 uneven: 0.0,
+            },
+            Shape::Web {
+                a: [0.7, 0.0, 0.1],
+                b: [0.1, 0.6, 0.5],
+                thick: 0.05,
+                sag: 0.15,
             },
         ]
     }
