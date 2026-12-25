@@ -846,9 +846,11 @@ mod tests {
         let c = Content::embedded_with(&[("uses/kite_shop.ron", shop)])
             .unwrap_or_else(|e| panic!("{}", e.join("\n")));
         let [shop, bakery] = ["kite_shop", "bakery"].map(|u| c.uses.find(u).unwrap());
+        let kinds = c.settlements.iter().map(|(_, name, s)| (name, &s.has));
+        let own = c.characters.iter().map(|(_, name, s)| (name, &s.has));
         let mut towns = 0;
-        for (_, name, s) in c.settlements.iter() {
-            let likely = |u| s.has.iter().find(|h| h.what == u).map(|h| h.likely);
+        for (name, has) in kinds.chain(own) {
+            let likely = |u| has.iter().find(|h| h.what == u).map(|h| h.likely);
             let (new, old) = (likely(shop), likely(bakery));
             assert_eq!(new, old.map(|l| l * 0.5), "{name}");
             towns += usize::from(new.is_some());

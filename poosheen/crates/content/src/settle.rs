@@ -297,25 +297,27 @@ impl Kind for Use {
 }
 
 impl Content {
-    /// Gives settlements the buildings that are `like` those they have.
+    /// Gives settlements the buildings that are `like` those they have, by their kind or by their character.
     pub(crate) fn settle(&mut self) {
-        let all = self.uses.iter();
-        let like =
-            all.flat_map(|(this, _, u)| u.like.iter().map(move |(of, part)| (this, *of, *part)));
-        for (this, of, part) in like {
-            for s in &mut self.settlements.entries {
-                let home = s.lives.iter().find(|l| l.0 == of).map(|l| l.1);
-                if !s.lives.iter().any(|l| l.0 == this) {
-                    s.lives.extend(home.map(|often| (this, often * part)));
-                }
-                let other = s.has.iter().find(|h| h.what == of).cloned();
-                if !s.has.iter().any(|h| h.what == this) {
-                    s.has.extend(other.map(|h| Has {
-                        what: this,
-                        // Only what is named there makes a settlement what it is.
-                        likely: (h.likely * part).min(0.99),
-                        ..h
-                    }));
+        let kinds = self.settlements.entries.iter_mut();
+        let own = self.characters.entries.iter_mut();
+        let kinds = kinds.map(|s| (&mut s.lives, &mut s.has));
+        for (lives, has) in kinds.chain(own.map(|c| (&mut c.lives, &mut c.has))) {
+            for (this, _, new) in self.uses.iter() {
+                for &(of, part) in &new.like {
+                    let home = lives.iter().find(|l| l.0 == of).map(|l| l.1);
+                    if !lives.iter().any(|l| l.0 == this) {
+                        lives.extend(home.map(|often| (this, often * part)));
+                    }
+                    let other = has.iter().find(|h| h.what == of).copied();
+                    if !has.iter().any(|h| h.what == this) {
+                        has.extend(other.map(|h| Has {
+                            what: this,
+                            // Only what is named there makes a settlement what it is.
+                            likely: (h.likely * part).min(0.99),
+                            ..h
+                        }));
+                    }
                 }
             }
         }
