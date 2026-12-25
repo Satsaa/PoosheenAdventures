@@ -128,10 +128,13 @@ fn stand(rng: &Rng, x: f32, y: f32) -> f32 {
     1.0 / (1.0 + libm::expf(-1.7 * t))
 }
 
+/// Things, each with how much of a growth it makes up.
+type Weighed = Vec<(Ref<Thing>, f32)>;
+
 /// What each growth is made up of in each country of a world, which has species of its own.
 pub struct Sorts {
     /// By country and growth. The last is for land that belongs to none, where only what growths name is found.
-    of: Vec<Vec<Vec<(Ref<Thing>, f32)>>>,
+    of: Vec<Vec<Weighed>>,
 }
 
 impl Sorts {

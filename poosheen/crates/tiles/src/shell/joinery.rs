@@ -131,9 +131,12 @@ pub struct Drawn {
     pub bits: Vec<Bit>,
 }
 
-/// Those baked so far, by the side they are on, and whether water sees them.
+/// A piece, by the side it is on, and whether water sees it.
+type Which = (u8, bool, What);
+
+/// Those baked so far.
 #[derive(Default)]
-pub struct Works(Mutex<HashMap<(u8, bool, What), Arc<Drawn>, Quickly>>);
+pub struct Works(Mutex<HashMap<Which, Arc<Drawn>, Quickly>>);
 
 impl Works {
     /// `under` is for what water shows: the same piece, seen from as far below as the viewer is above.
