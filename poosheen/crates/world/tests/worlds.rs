@@ -389,6 +389,34 @@ fn every_way_into_a_cliff_leads_somewhere() {
     });
 }
 
+#[test]
+fn every_hatch_and_every_stair_leads_somewhere_else() {
+    let ways: BTreeSet<u16> = (CONTENT.things.iter())
+        .filter(|(_, _, t)| {
+            let tags = ["hatch", "hidden-hatch", "stairs-down", "stairs-up"];
+            t.tags.iter().any(|x| tags.contains(&x.0.as_str()))
+        })
+        .map(|(i, ..)| i.index)
+        .collect();
+    assert!(ways.len() > 3);
+    all(|_, made, wrong| {
+        let w = &made.world;
+        let links = w.links.iter().filter(|l| !w.next_room(l));
+        let ends: BTreeSet<(usize, Point)> = links
+            .flat_map(|l| [l.from, l.to])
+            .map(|(k, p)| (k as usize, p))
+            .collect();
+        for (k, a) in w.areas.iter().enumerate() {
+            for t in a.things.iter().filter(|t| ways.contains(&t.thing)) {
+                if !ends.contains(&(k, t.at)) {
+                    let name = &CONTENT.things[Ref::new(t.thing)].name;
+                    wrong.push(format!("{name} at {:?} of area {k}", t.at));
+                }
+            }
+        }
+    });
+}
+
 /// Ground that goes on into the next by itself is no farther than ground behind a bridge.
 #[test]
 fn what_is_joined_is_near() {

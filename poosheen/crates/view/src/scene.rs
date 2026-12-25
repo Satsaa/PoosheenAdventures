@@ -1318,6 +1318,11 @@ impl Scene {
         self.follow(now);
     }
 
+    /// Whether a thing bars a way when it is told to, and does not now.
+    pub fn lets_through(&self, thing: u32) -> bool {
+        self.rig.hears(thing) && self.rig.is_set(thing)
+    }
+
     pub fn is_set(&self, thing: u32) -> bool {
         self.rig.is_set(thing)
     }

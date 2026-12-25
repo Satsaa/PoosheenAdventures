@@ -81,6 +81,8 @@ struct Shared {
     place: Option<(usize, Point)>,
     /// What [`measured`] says, and whether that still changes.
     measured: (String, bool),
+    /// The small map and its number.
+    mini: (u64, Vec<u8>),
     /// Pictures of items that a card told of, by their entry.
     portraits: BTreeMap<String, Vec<u8>>,
 }
@@ -162,6 +164,8 @@ struct State<'a> {
     /// The names of countries: their lines, and the middle of them in the window.
     countries: Vec<(Vec<String>, i32, i32)>,
     here: Option<(i32, i32)>,
+    /// Changes when the small map does. None while there is none.
+    mini: Option<String>,
     /// What is pointed at, and what was picked.
     pointed: Option<(&'a str, &'a str, String)>,
     picked: Option<&'a Card>,
@@ -375,6 +379,12 @@ fn grant(v: &mut Viewer, what: &str, value: &str) {
         "unpick" => v.unpick(),
         "follow-picked" => v.follow_picked(),
         "map" => v.flip_map(),
+        "mini" => {
+            let mut at = value.split(',').filter_map(|n| n.parse().ok());
+            if let (Some(x), Some(y)) = (at.next(), at.next()) {
+                v.mini_tap(x, y);
+            }
+        }
         "land" => {
             if let Ok(i) = value.parse() {
                 v.show_map(i);
@@ -573,6 +583,7 @@ impl Host for Page {
                 .collect(),
             countries: banners.into_iter().map(|b| (b.lines, b.x, b.y)).collect(),
             here: v.was_here().map(|(x, y)| (x as i32, y as i32)),
+            mini: v.mini().map(|m| m.1.to_string()),
             pointed: v.pointed().map(|c| {
                 let holds = c.held().unwrap_or_default();
                 (c.name.as_str(), c.kind.as_str(), holds)
@@ -590,6 +601,11 @@ impl Host for Page {
                 }
             }
             s.state = text;
+            if let Some((i, n)) = v.mini()
+                && s.mini.0 != n
+            {
+                s.mini = (n, bytes(i));
+            }
             let wants = v.gauge.wants();
             if wants || s.measured.1 {
                 let told = serde_json::to_string(&v.gauge.told()).unwrap_or_default();
@@ -770,6 +786,12 @@ pub fn portrait(entry: &str) -> Option<Vec<u8>> {
 #[wasm_bindgen]
 pub fn state() -> String {
     SHARED.with_borrow(|s| s.state.clone())
+}
+
+/// The small map, as [`portrait`] gives its pictures.
+#[wasm_bindgen]
+pub fn mini() -> Vec<u8> {
+    SHARED.with_borrow(|s| s.mini.1.clone())
 }
 
 /// How measuring stands and what came of it, as JSON. Empty until somebody wants to know.

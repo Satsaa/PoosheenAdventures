@@ -889,7 +889,10 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     var beam = 0.0;
     if filled && deep > 0.0 {
         if l.hue.w > 0.0 {
-            sunny = patch_of_sun(vec2<f32>(f32(world.x), f32(world.y + z)), off, mix(0.50, 0.43, bright), select(3.0, 6.0, craggy));
+            if l.k.cloud_shade > 0.0 {
+                let patchy = patch_of_sun(vec2<f32>(f32(world.x), f32(world.y + z)), off, mix(0.50, 0.43, bright), select(3.0, 6.0, craggy));
+                sunny = 1.0 - (1.0 - patchy) * l.k.cloud_shade;
+            }
             beam = sunny * min(l.sun.w, 1.0) * (1.0 - dark);
         } else {
             sunny = 0.0;

@@ -1,5 +1,5 @@
 import { workers } from "./hire.js";
-import init, { start, act, state, trouble, turns, places, portrait, world } from "./view.js";
+import init, { start, act, state, trouble, turns, places, portrait, mini, world } from "./view.js";
 import { alive } from "./alive.js";
 import { cover as covers } from "./cover.js";
 import { settings } from "./settings.js";
@@ -213,6 +213,33 @@ function paintItem(canvas, entry, tries = 60) {
   canvas.style.height = `${h * times / dots}px`;
   canvas.getContext("2d").putImageData(new ImageData(pixels, w, h), 0, 0);
 }
+// The small map in the corner. A tap on it goes there.
+let small = null;
+function drawMini(s) {
+  const to = $("mini");
+  to.hidden = s.mini === null;
+  if (s.mini === null || s.mini === small) return;
+  small = s.mini;
+  const bytes = mini();
+  const [w, h] = new Uint32Array(bytes.buffer, bytes.byteOffset, 2);
+  if (!w || !h) return;
+  if (to.width !== w || to.height !== h) [to.width, to.height] = [w, h];
+  // Whole pixels of the screen to each of its own, and never much of a small screen.
+  const dots = devicePixelRatio || 1;
+  const times = Math.max(1, Math.floor(Math.min(200, innerWidth * 0.32) * dots / 80));
+  to.style.width = `${w * times / dots}px`;
+  to.style.height = `${h * times / dots}px`;
+  const pixels = new Uint8ClampedArray(bytes.buffer, bytes.byteOffset + 12, w * h * 4);
+  to.getContext("2d").putImageData(new ImageData(pixels, w, h), 0, 0);
+}
+$("mini").onclick = (e) => {
+  const to = $("mini");
+  // Its own pixels begin inside its padding.
+  const pad = parseFloat(getComputedStyle(to).paddingLeft);
+  const at = [(e.offsetX - pad) * to.width / parseFloat(to.style.width), (e.offsetY - pad) * to.height / parseFloat(to.style.height)];
+  wish("mini", at.map(Math.floor).join());
+  canvas.focus();
+};
 let picked;
 function drawCard(s) {
   tip.hidden = !s.pointed;
@@ -359,6 +386,7 @@ function show() {
     book?.then((b) => b.remade()).catch(lose);
   }
   press("map", s.map);
+  drawMini(s);
   drawSigns(s);
   drawCountries(s);
   $("lands").hidden = !s.map || known.lands.length < 2;

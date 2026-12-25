@@ -29,6 +29,7 @@ mod kiln;
 pub mod knobs;
 mod looks;
 mod maker;
+mod mini;
 mod mirror;
 pub mod mood;
 #[cfg(not(target_arch = "wasm32"))]

@@ -89,6 +89,8 @@ header .icon[aria-pressed="false"] { color: inherit; }
 #signs .here { left: -7px; top: -7px; width: 14px; height: 14px; padding: 0; background: #fff; border: 3px solid #100e1e; border-radius: 50%; }
 #lands { position: fixed; top: calc(56px + env(safe-area-inset-top)); left: 8px; right: 8px; width: fit-content; max-width: calc(100vw - 16px); display: flex; overflow-x: auto; background: var(--back); border-radius: 10px; }
 #lands button { flex: none; height: 40px; padding: 0 12px; }
+#mini { position: fixed; inset: auto 8px calc(12px + env(safe-area-inset-bottom)) auto; box-sizing: content-box; padding: 6px; background: #100e1ecc; border-radius: 8px; image-rendering: pixelated; cursor: pointer; touch-action: manipulation; }
+#mini[hidden] { display: none; }
 #legend { position: fixed; top: calc(56px + env(safe-area-inset-top)); left: 8px; max-width: min(420px, calc(100vw - 16px)); margin: 0; padding: 6px 12px 8px; background: var(--back); border-radius: 10px; pointer-events: none; }
 #lands:not([hidden]) + #legend { top: calc(104px + env(safe-area-inset-top)); }
 #legend b { display: block; font-weight: 600; }
@@ -133,7 +135,7 @@ header .icon[aria-pressed="false"] { color: inherit; }
   #place { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; flex: 0 1 auto; padding-right: 6px; font-size: 12px; line-height: 13px; white-space: normal; }
 }
 /* On a phone the open sheet needs the room of the card. */
-@media (max-width: 799px) { body:has(#sheet.open) #card { display: none; } }
+@media (max-width: 799px) { body:has(#sheet.open) :is(#card, #mini), body:has(#card:not([hidden])) #mini { display: none; } #mini { top: calc(56px + env(safe-area-inset-top)); bottom: auto; } }
 /* Fingers need more room than a mouse. */
 @media (pointer: coarse) {
   .icon, #lands button, #list button, #events button { min-height: 44px; }

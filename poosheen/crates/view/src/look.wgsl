@@ -54,13 +54,13 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
             let near = (d * 1048576.0 - 131072.0) / 16.0 / max(l.tile, 1.0);
             c = select(vec3<f32>(0.0), vec3<f32>(0.1 + 0.9 * fract(near)), d > 0.0);
         }
-        case 25: {
+        case 24: {
             c = textureLoad(shines, p, 0).xyz;
         }
-        case 26: {
+        case 25: {
             c = textureLoad(bloom, p / 4, 0).xyz * f32(l.bloom);
         }
-        case 27: {
+        case 26: {
             c = sheet(p - l.start);
         }
         default: {}

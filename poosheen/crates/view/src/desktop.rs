@@ -2,6 +2,7 @@
 //! drawn as a small overlay.
 
 use crate::app::Host;
+use crate::book::Image;
 use crate::chart::{Banner, Lettering, Side};
 use crate::frame::Overlay;
 use crate::guide::Sort;
@@ -40,6 +41,8 @@ pub struct Desktop {
     /// The graphics settings, while they are listed.
     panel: Option<Panel>,
     shown: (Vec<String>, (Vec<Label>, Vec<Banner>)),
+    /// The small map that is drawn on it.
+    mini: Option<u64>,
     overlay: Overlay,
     took: Took,
     /// Smoothed, in milliseconds.
@@ -124,6 +127,7 @@ impl Desktop {
                 typing: None,
                 panel: None,
                 shown: Default::default(),
+                mini: None,
                 overlay: Overlay::default(),
                 took: Took::default(),
                 cpu: 0.0,
@@ -325,13 +329,19 @@ impl Host for Desktop {
         let labels = labels(v, scale);
         let size = (window.0 / scale, window.1 / scale);
         let bare = labels.0.is_empty() && labels.1.is_empty();
+        let mini = v.mini();
         let fits = bare || size == (self.overlay.w, self.overlay.h);
         if (&lines, &labels) != (&self.shown.0, &self.shown.1)
+            || mini.map(|m| m.1) != self.mini
             || scale != self.overlay.scale
             || !fits
         {
             let version = self.overlay.version + 1;
             self.overlay = write(&lines, &labels, size, scale, version);
+            if let Some((m, _)) = mini {
+                beneath(&mut self.overlay, m);
+            }
+            self.mini = mini.map(|m| m.1);
             self.shown = (lines, labels);
         }
         // With labels it covers the whole window.
@@ -604,7 +614,11 @@ pub fn names(v: &Viewer, window: (u32, u32), map: bool) -> Overlay {
         Default::default()
     };
     let words = v.settings.graphics.view().map(legend).unwrap_or_default();
-    write(&words, &labels, size, scale, 1)
+    let mut out = write(&words, &labels, size, scale, 1);
+    if let Some((m, _)) = v.mini().filter(|_| map) {
+        beneath(&mut out, m);
+    }
+    out
 }
 
 /// A picture of so many pixels that text and marks are put on.
@@ -665,6 +679,37 @@ impl Sheet {
             }
         }
     }
+}
+
+/// Puts a picture under what is written, with a margin on a dark ground.
+fn beneath(o: &mut Overlay, i: &Image) {
+    let (w, h) = (i.w as u32 + 4, i.h as u32 + 4);
+    let wide = o.w.max(w);
+    let mut rgba = vec![0; (wide * (o.h + 2 + h) * 4) as usize];
+    let mut put = |x: u32, y: u32, c: &[u8]| {
+        let k = ((y * wide + x) * 4) as usize;
+        rgba[k..k + 4].copy_from_slice(c);
+    };
+    for (k, c) in o.rgba.as_chunks::<4>().0.iter().enumerate() {
+        put(k as u32 % o.w, k as u32 / o.w, c);
+    }
+    for y in 0..h {
+        for x in 0..w {
+            put(x, o.h + 2 + y, &DARK);
+        }
+    }
+    let lit = i
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c[3] > 0);
+    for (k, c) in lit {
+        let (x, y) = (k as u32 % i.w as u32, k as u32 / i.w as u32);
+        put(x + 2, o.h + 4 + y, &[c[0], c[1], c[2], 255]);
+    }
+    (o.w, o.h, o.rgba) = (wide, o.h + 2 + h, rgba);
 }
 
 const DARK: [u8; 4] = [16, 14, 30, 200];

@@ -495,6 +495,15 @@ knobs! {
         at: &[0.3, 0.12, 0.06],
     }
 
+    CloudShade {
+        id: "cloud-shade",
+        of: What::Clouds,
+        name: "Strength",
+        hint: "How dark the land is between the patches of sun that drift over it",
+        kind: share(0.0, 1.0),
+        at: &[0.0, 1.0],
+    }
+
     HazeStrength {
         id: "haze-strength",
         of: What::Haze,

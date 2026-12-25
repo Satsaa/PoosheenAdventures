@@ -234,6 +234,22 @@ settings! {
         usual: Usual::Always(1),
         cost: 0,
     }
+    Clouds {
+        id: "clouds",
+        name: "Drifting shade on the ground",
+        icon: "M7 17a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1A4.5 4.5 0 0 1 17 17zM8 21h8",
+        choices: &[set("off"), set("on")],
+        usual: Usual::Always(1),
+        cost: 1,
+    }
+    MiniMap {
+        id: "small-map",
+        name: "Small map",
+        icon: "M4 4h16v16H4zM4 10h6V4M10 14v6M14 10h6M17 14h.01",
+        choices: NO_YES,
+        usual: Usual::Always(1),
+        cost: 0,
+    }
     Grid {
         id: "grid",
         name: "Show grid",

@@ -158,6 +158,7 @@ fn skin(s: Skin) -> @location(0) vec4<f32> {
     }
     lit.tint = min(lit.tint, vec3<f32>(1.25));
     lit.step = clamp((light - 0.92) * 3.7, -2.3, 1.7) - (1.0 - s.normal.w) * 1.7;
+    let grazing = 1.0 - max(dot(normal, eye), 0.0);
     let tone = relief.a * 6.0;
 
     // Skins meet in a clean line, not in steps.

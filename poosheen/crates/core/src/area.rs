@@ -299,6 +299,21 @@ pub struct Grown {
     pub words: Vec<u64>,
 }
 
+impl World {
+    /// Whether a link is a door from room to room of one floor, which one sees through and walks through, and no way
+    /// that takes one elsewhere: a hatch may well come up again on its own floor.
+    pub fn next_room(&self, l: &Link) -> bool {
+        /// Doors in a row through a thick wall.
+        const NEAR: i32 = 4;
+        let kind = self.areas.get(l.from.0 as usize).map(|a| a.kind);
+        let (dx, dy) = (l.to.1.x - l.from.1.x, l.to.1.y - l.from.1.y);
+        l.from.0 == l.to.0
+            && kind != Some(AreaKind::Surface)
+            && (dx == 0 || dy == 0)
+            && dx.abs() + dy.abs() <= NEAR
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct World {
     pub seed: u64,

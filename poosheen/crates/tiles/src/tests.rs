@@ -785,7 +785,17 @@ fn grounds_never_repeat() {
 #[test]
 fn leaves_gather_along_banks() {
     const N: i32 = 96;
-    let c = content();
+    // Nothing need float in the world as it is now for whoever writes such a water to get it.
+    let pond = r#"(
+        name: "Pond", ramp: "water", covers: 5, tags: ["still"],
+        liquid: (speed: 0.3, swimmable: true, foam: "foam", darkens: 0.8),
+        ground: (layers: [
+            (pattern: Flat),
+            (pattern: Leaves(size: 0.4), ramp: "undergrowth", cover: 0.2),
+        ]),
+    )"#;
+    let c = Content::embedded_with(&[("materials/pond.ron", pond)])
+        .unwrap_or_else(|p| panic!("{}", p.join("\n")));
     let mut set = Tileset::new(&c, 32);
     let floats = |set: &Tileset, i: &crate::Instance| match set.key(i.piece) {
         Some(Key::Strew {

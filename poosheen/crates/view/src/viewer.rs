@@ -13,6 +13,7 @@ use crate::guide::{Guide, Mark};
 use crate::kiln::Store;
 use crate::knobs::{Knob, Knobs};
 use crate::maker::{Found, Maker};
+use crate::mini::{self, Mini};
 use crate::mood;
 use crate::overview::Overview;
 use crate::render::{Renderer, Stats, Times};
@@ -273,6 +274,7 @@ pub struct Viewer {
     overviews: Vec<Overview>,
     /// Of the area that is shown, for the map.
     countries: Vec<Country>,
+    mini: Option<Mini>,
     /// In tiles.
     centre: (f64, f64),
     trail: Vec<(usize, (f64, f64))>,
@@ -354,12 +356,6 @@ fn weathered(content: &Content, events: &[(Ref<Mood>, f32)]) -> [f32; 2] {
     })
 }
 
-/// A door from room to room within a place. The thing that stands there tells of it, or keeps it hidden.
-fn own_door(world: &World, l: &core_::Link) -> bool {
-    let kind = world.areas.get(l.from.0 as usize).map(|a| a.kind);
-    l.from.0 == l.to.0 && kind != Some(core_::AreaKind::Surface)
-}
-
 impl Viewer {
     pub fn new(content: Arc<Content>, maker: Arc<dyn Maker>, settings: Settings) -> Self {
         let events: Vec<(Ref<Mood>, f32)> = settings
@@ -386,6 +382,7 @@ impl Viewer {
             scene: None,
             overviews: Vec::new(),
             countries: Vec::new(),
+            mini: None,
             centre: (0.0, 0.0),
             trail: Vec::new(),
             follow: None,
@@ -974,7 +971,7 @@ impl Viewer {
         let way = world
             .links
             .iter()
-            .filter(|l| !own_door(world, l))
+            .filter(|l| !world.next_room(l))
             .flat_map(|l| [(l.from, l.to), (l.to, l.from)])
             .filter(|(from, _)| from.0 == area && far(from.1) < reach * reach)
             .min_by(|a, b| far(a.0.1).total_cmp(&far(b.0.1)));
@@ -991,7 +988,9 @@ impl Viewer {
         }
         let part = scene.part_near(at);
         let off = way.map_or(f64::MAX, |w| far(w.0.1).sqrt());
-        if let Some((thing, _)) = part.filter(|p| p.1 < off) {
+        // What bars a way is opened first, and then lets one through.
+        let open = |thing| off < 1.5 && scene.lets_through(thing);
+        if let Some((thing, _)) = part.filter(|p| p.1 < off && !open(p.0)) {
             // In a picture everything has come to rest.
             let now = if self.patient { f64::MIN } else { self.seconds };
             if let Some(s) = &mut self.scene {
@@ -1005,6 +1004,60 @@ impl Viewer {
             return;
         }
         self.pick(hit);
+    }
+
+    /// The small map, unless there is none now, and a number that changes when it does.
+    pub fn mini(&self) -> Option<(&Image, u64)> {
+        self.small().then(|| self.mini.as_ref().map(Mini::seen))?
+    }
+
+    /// Whether it is wanted. The large map says it all.
+    fn small(&self) -> bool {
+        self.settings.graphics.on(What::MiniMap) && !self.on_map() && self.scene.is_some()
+    }
+
+    /// Draws the small map again if what it shows is no longer so.
+    fn draw_mini(&mut self) {
+        let (Some(world), Some(scene)) = (&self.world, &self.scene) else {
+            return;
+        };
+        if !self.small() {
+            return;
+        }
+        if self.mini.as_ref().is_none_or(|m| m.land != scene.land()) {
+            self.mini = Some(Mini::new(scene, world, &self.guide, &self.content));
+        }
+        let scale = self.scale();
+        let (w, h) = self.window;
+        let sight = (f64::from(w) / scale, f64::from(h) / scale);
+        let blink = self.patient || (self.seconds * 2.0) as i64 % 2 == 0;
+        let centre = self.centre;
+        if let Some(m) = &mut self.mini {
+            m.show(centre, sight, blink);
+        }
+    }
+
+    /// Goes where a pixel of the small map points: to a spot, or to another floor.
+    pub fn mini_tap(&mut self, x: i32, y: i32) {
+        match self.mini.as_ref().and_then(|m| m.under(x, y)) {
+            Some(mini::Goal::Spot(x, y)) => {
+                self.follow = None;
+                self.look_around();
+                self.centre = (x, y);
+                self.stay_inside();
+            }
+            Some(mini::Goal::Floor(i)) => self.go(i, None),
+            None => {}
+        }
+    }
+
+    /// Where in the window the middle of a tile is, or would be if it were as wide.
+    pub fn tile_at(&self, at: Point) -> (f64, f64) {
+        let s = self.scale();
+        (
+            (f64::from(at.x) + 0.5 - self.centre.0) * s + f64::from(self.window.0) / 2.0,
+            (f64::from(at.y) + 0.5 - self.centre.1) * s + f64::from(self.window.1) / 2.0,
+        )
     }
 
     /// The tile and the pixel of the world under a window pixel.
@@ -1033,7 +1086,7 @@ impl Viewer {
         let way = world
             .links
             .iter()
-            .filter(|l| !own_door(world, l))
+            .filter(|l| !world.next_room(l))
             .flat_map(|l| [(l.from, l.to), (l.to, l.from)])
             .find(|(from, _)| {
                 // Doors are drawn above their tile.
@@ -1112,6 +1165,7 @@ impl Viewer {
 
     /// Finds out what is pointed at now, as it may have walked on, and what there is to tell.
     fn look_up(&mut self) {
+        self.draw_mini();
         // Nobody points out plain ground.
         self.pointed = self
             .pointer

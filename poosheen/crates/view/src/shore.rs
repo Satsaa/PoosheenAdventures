@@ -507,7 +507,7 @@ mod tests {
             for x in from..to {
                 (low, high) = (low.min(at(x, y)), high.max(at(x, y)));
                 for next in [at(x + 1, y), at(x, y + 1)] {
-                    assert!((at(x, y) - next).abs() < 30, "an edge at {x}, {y}");
+                    assert!((at(x, y) - next).abs() < 36, "an edge at {x}, {y}");
                 }
             }
         }

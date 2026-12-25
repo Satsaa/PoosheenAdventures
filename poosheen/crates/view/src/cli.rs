@@ -381,16 +381,18 @@ fn shot(c: &Choices) -> Result<(), String> {
     };
     let (w, h) = c.size;
     let side = PART.next_multiple_of(zoom);
-    // A view is nothing without the words for it.
-    let over =
-        (c.names || v.settings.graphics.view().is_some()).then(|| names(&v, c.size, c.names));
-    if let Some((x, y)) = c.point {
-        // Only what has been drawn can be pointed at.
+    if c.point.is_some() || c.names {
+        // Only what has been drawn can be pointed at, and be on the small map.
         let canvas = off.canvas(w, h);
         let view = canvas.create_view(&Default::default());
         v.draw(&mut off.renderer, &view, None).ok_or("no world")?;
+    }
+    if let Some((x, y)) = c.point {
         v.point(Some((f64::from(x), f64::from(y))));
     }
+    // A view is nothing without the words for it.
+    let over =
+        (c.names || v.settings.graphics.view().is_some()).then(|| names(&v, c.size, c.names));
     for (i, seconds) in c.seconds.iter().enumerate() {
         v.set_seconds(*seconds);
         if c.pan != 0.0 {
