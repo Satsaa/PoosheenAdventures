@@ -1,7 +1,7 @@
 (
     on: ["cloth"],
     layer: "hem",
-    fit: (weight: 2),
+    fit: (weight: 2, never: ["belled"]),
     times: "max(round(6.28 * hx / (8 * px)), 7)",
     round: "i * 360 / n",
     up: "-0.86 + roll(-0.06, 0.06, 1)",

@@ -2,7 +2,7 @@
 (
     on: ["cloth"],
     layer: "mend",
-    fit: (weight: 2),
+    fit: (weight: 2, never: ["belled"]),
     lets: [("gap", "max(13 * px, hx * 0.5)")],
     rows: "max(round(1.7 * hz / gap), 2)",
     times: "max(round(5.6 * hx / gap), 4)",

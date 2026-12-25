@@ -1,7 +1,7 @@
 //! What holds for every creature, whatever is put into the content.
 
 use art::{Baker, Bitmap, Cover};
-use content::creature::{Moves, Sketch};
+use content::creature::{Moves, Plan, Sketch};
 use content::formula::Word;
 use content::{Content, Kind, Role};
 use core_::Rng;
@@ -314,6 +314,63 @@ fn a_boss_shows_its_face_and_its_soft_spot() {
         wrong.len(),
         great.len()
     );
+}
+
+/// What a phase takes away is gone from then on. None of it may be fixed to the body, which stays.
+#[test]
+fn what_a_phase_takes_away_is_gone() {
+    let c = &*CONTENT;
+    let mut stays = Vec::new();
+    for (_, name, s) in c.showdowns.iter() {
+        for lost in s.phases.iter().flat_map(|p| &p.loses) {
+            let own = s.wears.iter().find(|w| w.0.key == lost.key);
+            for (r, feature, f) in c.features.iter() {
+                if f.slot.key != lost.key || own.is_some_and(|w| !w.1.contains(&r)) {
+                    continue;
+                }
+                let bones = f.sketch.bones.iter().filter_map(|b| b.parent.as_ref());
+                let parts = f.sketch.parts.iter().map(|p| &p.bone);
+                let marks = f.sketch.marks.iter().map(|m| &m.bone);
+                let mut on = bones.chain(parts).chain(marks);
+                if on.any(|b| b.text.starts_with(['@', '^'])) {
+                    stays.push(format!("{feature} of {name}"));
+                }
+            }
+        }
+    }
+    assert!(stays.is_empty(), "stays on the body: {}", stays.join(", "));
+
+    // A socket may be called otherwise than what goes in.
+    let called = |m: &Creature, lost: &Word| -> BTreeSet<&'static str> {
+        let is = |plan: u16| {
+            let mut from = m.from.iter();
+            from.any(|f| f.folder == Plan::FOLDER && f.entry == plan)
+        };
+        let plans = c.plans.iter().filter(|p| is(p.0.index));
+        let sockets = plans.flat_map(|p| &p.2.sketch.sockets);
+        let takes = sockets.filter(|s| s.takes.first().is_some_and(|w| w.key == lost.key));
+        let names = takes.filter_map(|s| s.name.text.split('{').next());
+        names.collect()
+    };
+    let mut gone = 0;
+    for (who, m) in crowd(core_::trials(12)) {
+        let Some(stage) = &m.stage else { continue };
+        let mut lost: BTreeSet<&str> = BTreeSet::new();
+        for (p, form) in stage.phases.iter().zip(&stage.forms) {
+            lost.extend(p.loses.iter().flat_map(|w| called(&m, w)));
+            lost.extend(p.loses.iter().map(|w| w.text.as_str()));
+            let formed = form.as_ref().and_then(|f| m.model.formed(f));
+            let bones = &formed.as_ref().unwrap_or(&m.model).bones;
+            for b in bones {
+                if lost.iter().any(|l| judge::named(&b.name, l)) {
+                    let hidden = b.swell.iter().all(|s| *s <= -1.0);
+                    assert!(hidden, "{who} still has {} in {}", b.name, p.name);
+                    gone += 1;
+                }
+            }
+        }
+    }
+    assert!(gone > 50, "only {gone} are lost");
 }
 
 /// What is large is gone over once more, on every plan, and is otherwise who it would have been. What is small stays as

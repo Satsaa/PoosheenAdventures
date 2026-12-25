@@ -9,14 +9,14 @@
         bones: [(name: "clapper", role: "tail", at: (0, 0.02, "-hz * 0.9 - trail * 0.6"))],
         parts: [
             (bone: "clapper", skin: "soul", shape: Ball("hx * 0.40")),
-            (bone: "@", skin: "bronze", shape: Cone(base: "hx * 1.28", tip: "hx * 0.72", height: "trail * 0.75 + hz * 0.55"), at: (0, 0, "-hz * 1.05 - trail * 0.72")),
-            (bone: "@", skin: "bronze", shape: Ring(r: "hx * 1.26", tube: 0.050), at: (0, 0, "-hz * 1.05 - trail * 0.72")),
-            (bone: "@", skin: "bronze", shape: Ring(r: "hx * 0.92", tube: 0.026), at: (0, 0, "-hz * 0.95")),
+            (skin: "bronze", shape: Cone(base: "hx * 1.28", tip: "hx * 0.72", height: "trail * 0.75 + hz * 0.55"), at: (0, 0, "-hz * 1.05 - trail * 0.72")),
+            (skin: "bronze", shape: Ring(r: "hx * 1.26", tube: 0.050), at: (0, 0, "-hz * 1.05 - trail * 0.72")),
+            (skin: "bronze", shape: Ring(r: "hx * 0.92", tube: 0.026), at: (0, 0, "-hz * 0.95")),
             (bone: "clapper", skin: "glow", shape: Limb(to: (0, 0.02, "-trail * 0.42"), from_r: 0.03, to_r: 0.085)),
         ],
         marks: [
-            (bone: "@", skin: "eye", shape: Limb(to: ("-hx * 0.22", 0, "hz * 0.75"), from_r: 0.026, to_r: 0.005), at: ("hx * 0.62", "hy * 1.1", "-hz * 1.05 - trail * 0.72")),
-            (bone: "@", skin: "eye", shape: Limb(to: ("hx * 0.24", 0, "hz * 0.30"), from_r: 0.012, to_r: 0.004), at: ("hx * 0.50", "hy * 1.1", "-hz * 0.9 - trail * 0.45")),
+            (skin: "eye", shape: Limb(to: ("-hx * 0.22", 0, "hz * 0.75"), from_r: 0.026, to_r: 0.005), at: ("hx * 0.62", "hy * 1.1", "-hz * 1.05 - trail * 0.72")),
+            (skin: "eye", shape: Limb(to: ("hx * 0.24", 0, "hz * 0.30"), from_r: 0.012, to_r: 0.004), at: ("hx * 0.50", "hy * 1.1", "-hz * 0.9 - trail * 0.45")),
         ],
     ),
 )

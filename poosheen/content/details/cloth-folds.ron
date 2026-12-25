@@ -2,7 +2,7 @@
 (
     on: ["cloth"],
     layer: "mend",
-    fit: (weight: 3),
+    fit: (weight: 3, never: ["belled"]),
     times: "max(round(6.28 * hx / max(9 * px, hx * 0.42)), 6)",
     round: "i * 360 / n + roll(-7, 7, 1)",
     up: "roll(-0.1, 0.4, 2)",
