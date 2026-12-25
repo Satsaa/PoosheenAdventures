@@ -1,0 +1,39 @@
+// What a beaver calls a wall: a bank of mud with sticks laid over it. Down the river lies to its front, where the sticks
+// hang over, and it reaches over both sides of its tile, so that the next one lies in it.
+(
+    front: 0.45,
+    kinds: 6,
+    dials: [("high", (0.26, 0.34))],
+    skins: [
+        (ramp: "mud", grain: Some(Rock(0.1))),
+        (ramp: "bark", grain: Some(Wood(0.05))),
+        (ramp: "wood"),
+        (ramp: "dry-bark", grain: Some(Wood(0.05))),
+        (ramp: "leaf"),
+        (ramp: "foam", bare: true, sheer: 0.3),
+        (ramp: "stone", grain: Some(Rock(0.2))),
+    ],
+    local: [4, 6],
+    parts: [
+        // The bank, steep below and flat above, where the mud was patted on.
+        (skin: 0, shape: Box((0.8, 0.2, "high * 0.72"), 0.12), at: (0, -0.02, "high * 0.4")),
+        (skin: 0, shape: Box((0.8, 0.2, 0.09), 0.06), at: (0, -0.24, 0.05), join: Soft(0.14)),
+        // Stones at its foot, or the river would take it from below.
+        (skin: 6, times: 4, shape: Egg(("roll(0.07, 0.12, 1)", 0.075, "roll(0.05, 0.08, 2)")), at: ("0.4 * (i - 2.5) + roll(-0.1, 0.1, 3)", 0.33, 0.03)),
+        // Thick ones along it, that hold all others.
+        (skin: 1, times: 2, shape: Limb(to: ("1.56 * cos(roll(-5, 5, 4))", "1.56 * sin(roll(-5, 5, 4))", "roll(-0.04, 0.04, 5)"), from_r: "roll(0.055, 0.075, 6)", to_r: 0.05), at: ("-0.78 * cos(roll(-5, 5, 4))", "0.2 - 0.1 * (i - 1) - 0.78 * sin(roll(-5, 5, 4))", "0.13 + (high - 0.02) * (i - 1)")),
+        // Those laid over the top, their butts to the water above.
+        (skin: 3, times: 7, shape: Limb(to: ("roll(-0.22, 0.22, 7)", "roll(0.42, 0.56, 8)", "-high * roll(0.6, 0.95, 9)"), from_r: "roll(0.034, 0.05, 10)", to_r: 0.024), at: ("0.22 * (i - 4) + roll(-0.05, 0.05, 11)", "roll(-0.14, -0.04, 12)", "high + roll(0.03, 0.12, 13)")),
+        // Peeled ones. That was lunch.
+        (skin: 2, times: 3, shape: Limb(to: ("roll(-0.4, 0.4, 14)", "roll(0.2, 0.4, 15)", "roll(-0.2, 0.05, 16)"), from_r: 0.036, to_r: 0.026), at: ("0.46 * (i - 2) + roll(-0.1, 0.1, 17)", "roll(-0.1, 0.02, 18)", "high + 0.1")),
+        // Some stick out as they like.
+        (skin: 1, times: 3, shape: Limb(to: ("roll(-0.2, 0.2, 19)", "roll(-0.1, 0.1, 20)", "roll(0.14, 0.3, 21)"), from_r: 0.028, to_r: 0.014), at: ("0.44 * (i - 2) + roll(-0.12, 0.12, 22)", "roll(-0.1, 0.05, 23)", "high")),
+        (skin: 4, when: "lot(0, 1) < 0.6", times: 4, shape: Egg((0.07, 0.03, 0.045)), at: ("lot(0, 2) * 0.8 - 0.4 + 0.07 * (i - 2.5)", 0.05, "high + 0.16 + 0.05 * (i % 2)"), turn: (0, "(i - 2.5) * 36", 0)),
+        // A little comes through. He knows.
+        (skin: 5, times: 4, shape: Egg(("roll(0.05, 0.1, 24)", "roll(0.025, 0.045, 25)", 0.01)), at: ("0.38 * (i - 2.5) + roll(-0.1, 0.1, 26)", "roll(0.44, 0.52, 27)", 0.006)),
+    ],
+    marks: [
+        // Cut to a point by teeth: pale ends.
+        (skin: 2, times: 7, shape: Ball(0.055), at: ("0.22 * (i - 4) + roll(-0.05, 0.05, 11)", "roll(-0.14, -0.04, 12)", "high + roll(0.03, 0.12, 13)")),
+    ],
+)

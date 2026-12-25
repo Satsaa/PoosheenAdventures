@@ -1,0 +1,30 @@
+// A log that has come down the river and lies in the water, bobbing.
+(
+    front: 0.4,
+    kinds: 4,
+    dials: [("long", (0.42, 0.62)), ("thick", (0.1, 0.14))],
+    lets: [("lie", "roll(-24, 24, 1)"), ("n", "floor(lot(0, 2) * 3)")],
+    skins: [
+        (ramp: "bark", grain: Some(Wood(0.06))),
+        (ramp: "wood"),
+        (ramp: "moss"),
+        (ramp: "foam", bare: true, sheer: 0.3),
+    ],
+    local: [2],
+    bones: [(name: "log", at: (0, 0, 0.05))],
+    parts: [
+        (bone: "log", skin: 0, shape: Limb(to: ("long * 2 * cos(lie)", "long * 2 * sin(lie)", 0), from_r: "thick", to_r: "thick * 0.8"), at: ("-long * cos(lie)", "-long * sin(lie)", 0)),
+        (bone: "log", skin: 0, times: "n", shape: Limb(to: ("roll(-0.12, 0.12, 3)", 0.03, "roll(0.1, 0.2, 4)"), from_r: 0.04, to_r: 0.02), at: ("long * (i / (n + 1) - 0.5)", 0, "thick * 0.7"), join: Soft(0.03)),
+        (skin: 3, times: 3, shape: Egg(("roll(0.06, 0.12, 5)", 0.035, 0.01)), at: ("0.3 * (i - 2) + roll(-0.06, 0.06, 6)", "roll(-0.3, -0.24, 7)", 0.006)),
+    ],
+    marks: [
+        (bone: "log", skin: 1, shape: Ball("thick * 0.8"), at: ("long * 1.06 * cos(lie)", "long * 1.06 * sin(lie)", 0)),
+        (bone: "log", skin: 2, times: "floor(lot(0, 8) * 4)", shape: Egg(("roll(0.07, 0.14, 9)", 0.1, 0.05)), at: ("long * roll(-0.7, 0.6, 10)", 0, "thick * 0.95")),
+    ],
+    clips: {
+        "idle": (seconds: 3.2, frames: 8, tracks: [
+            (bone: "log", of: Move, waves: [(amount: (0, 0, 0.022))]),
+            (bone: "log", of: Turn, waves: [(amount: (0, 2.5, 0), phase: 0.3)]),
+        ]),
+    },
+)

@@ -534,6 +534,9 @@ scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is 
 - **What places are called** is a file in `wordbooks`: `forms` by sort of place, with `words` to go into them, for whatever
   country, magic, sort of place or character of a town its `of` names. All that hold are mixed. `content::Namer` gives
   no name twice in a world and none that says a thing twice ("Tidal Tide temple"). A scene brings forms of its own (`names`).
+- **What blocks a river** is a file in `blockages`: `of`, a thing for every tile from bank to bank, however `wide` the river
+  is there, facing down it; what was caught `above`, and what is on the `banks`. One can always walk round it, and it is
+  never at a bridge or on the water between two docks.
 - **What grows** by itself is a file in `growths`: things it names (`of`), and `kin`, tags of which it takes one species each.
 - **Plants and rocks are grown from plans**, as creatures are. A file in `natures` is one plan, and there is one only where
   the build differs: a crowned tree, tiers, a palm, a tuft, a boulder, layers. It gives `many` plain species, each a thing

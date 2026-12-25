@@ -1,0 +1,8 @@
+(
+    name: "Beaver lodge",
+    about: "The door is under water, so that only polite people find it.",
+    tags: ["wood", "dam"],
+    models: [("beaver-lodge", 1)],
+    stands: Liquid,
+    solid: true,
+)
