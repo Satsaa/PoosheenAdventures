@@ -51,6 +51,18 @@ pub fn step(at: Point, dir: Dir8, along: i32, side: i32) -> [(Point, Tri); 2] {
     }
 }
 
+/// The tiles a bridge so long and wide lies on, with `banks` also those before and behind it.
+pub fn tiles(at: Point, dir: Dir8, (long, wide): (u16, u16), banks: bool) -> Vec<Point> {
+    let more = if banks { BANK } else { 0 };
+    let mut out: Vec<Point> = (-more..i32::from(long) + more)
+        .flat_map(|n| (0..i32::from(wide)).flat_map(move |s| step(at, dir, n, s)))
+        .map(|c| c.0)
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
 /// The whole tiles one comes from and goes to, for a bridge as it stands.
 pub fn ends(t: &Placed) -> [Point; 2] {
     let side = i32::from(t.span.1 / 2);

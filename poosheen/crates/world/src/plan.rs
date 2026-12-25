@@ -1099,7 +1099,9 @@ impl<'c> Plan<'c> {
         while !front.is_empty() {
             n += 1;
             let mut next = Vec::new();
-            for w in self.ways.iter().filter(|w| w.built.is_some()) {
+            // Ground may also go on into the next by itself.
+            let open = |w: &&Way| w.built.is_some() || w.needs.is_empty();
+            for w in self.ways.iter().filter(open) {
                 for (a, b) in [(w.from, w.to), (w.to, w.from)] {
                     if front.contains(&a) && out[b as usize] == u32::MAX {
                         out[b as usize] = n;
@@ -1330,6 +1332,14 @@ impl<'c> Plan<'c> {
             // Something may have come there since.
             let still = slant::slant(f, s.at, s.dir, s.wide, i32::from(s.long)) == Some(s);
             if !still || close(a, s.a) || close(b, s.b) {
+                continue;
+            }
+            // Nor may it cross another, or begin behind a castle.
+            let lies = slant::tiles(s.at, s.dir, (s.long, s.wide), false);
+            let (crossed, behind) = (f.crossed(self.content), f.behind(self.content));
+            if lies.iter().any(|p| crossed.contains(p))
+                || s.banks().iter().any(|p| behind.contains(p))
+            {
                 continue;
             }
             let level = f.level(s.a);
