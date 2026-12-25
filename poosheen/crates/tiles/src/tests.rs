@@ -152,6 +152,7 @@ fn walls_go_on() {
                                 foot: Rim::Ends,
                                 mix: None,
                                 mitre: 0,
+                                turns: Default::default(),
                                 mask: WHOLE,
                             };
                             let next = Wall {

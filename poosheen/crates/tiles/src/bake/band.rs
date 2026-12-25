@@ -1,7 +1,7 @@
 //! Strips along edges. Each is drawn by its distance from the edge, `s`, and the place along it, `t`, and
 //! cut at both ends where the strip of the next edge takes over.
 
-use super::rock::Afoot;
+use super::rock::{Afoot, Before};
 use super::surface::seed;
 use super::wall::SLAB;
 use super::{FLAT, FLOW_FRAMES, Stock, line, offset, texel};
@@ -129,6 +129,11 @@ struct At {
     south: f32,
 }
 
+/// Which of the eight ways a direction is.
+fn ways(out: [f32; 2]) -> [i32; 2] {
+    out.map(|v| if v.abs() < 0.1 { 0 } else { v.signum() as i32 })
+}
+
 impl Stock {
     pub fn band(&self, b: &Band, time: f32) -> Bitmap {
         let p = self.px as f32;
@@ -161,7 +166,9 @@ impl Stock {
         };
         let eave = self.eave(b, &line);
         let afoot = match b.style {
-            Style::Foot { rock, .. } | Style::Rise { rock, .. } => Some(self.afoot(rock, b.lies)),
+            Style::Foot { rock, .. } | Style::Rise { rock, .. } | Style::Climb { rock, .. } => {
+                Some(self.afoot(rock, b.lies))
+            }
             _ => None,
         };
         let ashore = match b.style {
@@ -227,7 +234,8 @@ impl Stock {
                     let spot = self.spot((0, 0), at.x, at.y, time);
                     self.eave_texel(e, b, &edge, [x, y - down], at.at, s, &spot)
                 } else {
-                    self.band_texel(b, &edge, &at, afoot.as_ref(), ashore.as_ref())
+                    let corner = [ox as f32 / p, oy as f32 / p];
+                    self.band_texel(b, &edge, &at, afoot.as_ref(), ashore.as_ref(), corner)
                 };
                 if let Some(texel) = texel {
                     out.texels[((y + m + room) * i32::from(size) + x + m) as usize] = texel;
@@ -573,6 +581,7 @@ impl Stock {
         at: &At,
         afoot: Option<&Afoot>,
         ashore: Option<&Ashore>,
+        corner: [f32; 2],
     ) -> Option<Texel> {
         let p = self.px as f32;
         let spot = || self.spot((0, 0), at.x, at.y, at.time);
@@ -631,13 +640,28 @@ impl Stock {
             // The stones of a wall that looks away stand up before the ground beyond it. This strip lies on
             // the wall, so there it goes the other way.
             Style::Climb { .. } if at.south > 0.3 => None,
-            Style::Climb { over, rock } => {
-                let d = self.creep(over, rock, at.at) * loose(at.t);
-                // A pixel or two would only draw a line along the foot.
-                if d < 2.0 {
+            Style::Climb { over, rock, deep } => {
+                if loose(at.t) < 0.3 {
                     return None;
                 }
-                let mut t = self.grown_to(d, over, at, spot())?;
+                // Along the wall, up from its foot, so this looks the other way.
+                let before = Before {
+                    afoot: afoot?,
+                    material: rock,
+                    deep: f32::from(deep) / 4.0,
+                    way: ways([edge.way[1], -edge.way[0]]),
+                    at: at.at,
+                    far: -at.s * at.slant / p,
+                    turns: &b.turns,
+                    corner,
+                    keeps: &|_, _| true,
+                };
+                if !self.climbs(&before) {
+                    return None;
+                }
+                let mut ink = self.ground_ink(over, &spot());
+                ink.step = (ink.step - self.shade(&before, loose(at.t))).max(0.0);
+                let mut t = texel(&ink, &FLAT, 0.0, self.material(over));
                 // The rock it covers is baked as low as the ground, see `rock_wall`.
                 t.height = 1;
                 Some(t)
@@ -676,8 +700,20 @@ impl Stock {
                 self.shore([land, liquid], b, edge, at, ashore, spot())
             }
             Style::Foot { rock, deep, on } => {
-                let foot = self.foot(rock, deep, edge, at, afoot?, keeps);
-                foot.or_else(|| self.beside_rock(on, rock, at, loose(at.t), &spot()))
+                // As walls measure their height: straight across them, or up the picture along a slant.
+                let before = Before {
+                    afoot: afoot?,
+                    material: rock,
+                    deep: f32::from(deep) / 4.0,
+                    way: ways([-edge.way[1], edge.way[0]]),
+                    at: at.at,
+                    far: at.s * at.slant / p,
+                    turns: &b.turns,
+                    corner,
+                    keeps: &keeps,
+                };
+                let foot = self.rock_foot(&before);
+                foot.or_else(|| self.beside_rock(on, &before, at, loose(at.t), &spot()))
             }
             Style::Rise { rock, face } => {
                 // Around a corner each stone goes on as it does on its wall, so nothing bends.
@@ -762,50 +798,53 @@ impl Stock {
         }
     }
 
-    /// The stones of a wall that stand out farther than its foot, and the dark they stand in.
-    /// `keeps` says where stones may lie.
-    fn foot(
-        &self,
-        rock: u16,
-        deep: u8,
-        edge: &Line,
-        at: &At,
-        afoot: &Afoot,
-        keeps: impl Fn([f32; 2], f32) -> bool,
-    ) -> Option<Texel> {
-        let p = self.px as f32;
-        let out = [-edge.way[1], edge.way[0]];
-        let way = out.map(|v| if v.abs() < 0.1 { 0 } else { v.signum() as i32 });
-        // As walls measure their height: straight across them, or up the picture along a slant.
-        let slant = if way[0] != 0 && way[1] != 0 {
-            core::f32::consts::SQRT_2
-        } else {
-            1.0
-        };
-        let far = at.s * slant / p;
-        self.rock_foot(afoot, rock, f32::from(deep) / 4.0, way, at.at, far, keeps)
+    /// Pixels that little light gets to right before a wall, here wider and there hardly any.
+    fn shaded(&self, at: [f32; 2], loose: f32) -> f32 {
+        let period = ROCK_PERIOD.map(f32::from);
+        let n = 0.6 * noise(at[0], at[1], 0.6, period, 0x5ad)
+            + 0.4 * noise(at[0], at[1], 0.16, period, 0x5ae);
+        self.px as f32 * (0.04 + 0.26 * (n - 0.2).max(0.0)) * (0.4 + 0.6 * loose)
     }
 
-    /// Ground right before a wall: little light gets there, so it is darker, here wider and there hardly at all.
-    /// Where that climbs over the foot, the foot is not here but up there.
-    fn beside_rock(&self, on: u16, rock: u16, at: &At, loose: f32, spot: &Spot) -> Option<Texel> {
-        let p = self.px as f32;
-        let period = ROCK_PERIOD.map(f32::from);
-        let n = 0.6 * noise(at.at[0], at.at[1], 0.6, period, 0x5ad)
-            + 0.4 * noise(at.at[0], at.at[1], 0.16, period, 0x5ae);
-        let bare = if at.south < -0.3 {
-            1.0
+    /// Steps that ground before rock is darker. It is the rock one sees that keeps the light off, wherever the ground ends
+    /// against that, so the shade goes along with it and not with the foot on the map.
+    fn shade(&self, before: &Before, loose: f32) -> f32 {
+        let wide = self.shaded(before.at, loose);
+        match self.to_rock(before, wide.max(1.5)) {
+            Some(off) if off < 0.45 * wide => 2.0,
+            Some(_) => 1.0,
+            None => 0.0,
+        }
+    }
+
+    /// Ground right before a wall, where that keeps the light off.
+    fn beside_rock(
+        &self,
+        on: u16,
+        before: &Before,
+        at: &At,
+        loose: f32,
+        spot: &Spot,
+    ) -> Option<Texel> {
+        let darker = if at.south < -0.3 || self.rock_of(before.material).is_none() {
+            let wide = self.shaded(at.at, loose);
+            // A slant runs through the middles of pixels, but only half of them lie on this side of it. Where there is
+            // hardly any shade those would be left as a dashed line along the foot.
+            if at.s > wide || wide < 0.5 * at.slant {
+                0.0
+            } else if at.s < 0.45 * wide {
+                2.0
+            } else {
+                1.0
+            }
         } else {
-            (-12.0 * self.climbing(rock, at.at)).clamp(0.0, 1.0)
+            self.shade(before, loose)
         };
-        let wide = p * (0.04 + 0.26 * (n - 0.2).max(0.0)) * (0.4 + 0.6 * loose) * bare;
-        // A slant runs through the middles of pixels, but only half of them lie on this side of it. Where there is hardly
-        // any shade those would be left as a dashed line along the foot.
-        if at.s > wide || wide < 0.5 * at.slant {
+        if darker == 0.0 {
             return None;
         }
         let mut ink = self.ground_ink(on, spot);
-        ink.step = (ink.step - if at.s < 0.45 * wide { 2.0 } else { 1.0 }).max(0.0);
+        ink.step = (ink.step - darker).max(0.0);
         Some(texel(&ink, &FLAT, 0.0, self.material(on)))
     }
 
@@ -1087,19 +1126,15 @@ mod tests {
     }
 
     #[test]
-    fn ground_climbs_over_a_foot_so_that_it_is_seen_or_not_at_all() {
-        let (set, rock, grass) = stock();
+    fn ground_lies_against_rock_here_and_there_and_goes_on_over_the_foot() {
+        let (set, rock, _) = stock();
         let (mut climbs, mut all) = (0, 0);
-        for y in 0..64 {
-            for x in 0..64 {
-                let at = [x as f32 / 8.0, y as f32 / 8.0];
-                let d = set.stock.creep(grass, rock, at);
-                assert!(d == 0.0 || d >= 2.0, "a line {d} wide at {at:?}");
-                // What lies before the foot asks the same.
-                assert_eq!(d > 0.0, set.stock.climbing(rock, at) > 0.0);
-                climbs += i32::from(d > 0.0);
-                all += 1;
-            }
+        for i in 0..64 * 64 {
+            let at = [(i % 64) as f32 / 8.0, (i / 64) as f32 / 8.0];
+            let on = set.stock.ground_up(rock, at, -0.01);
+            assert_eq!(on, set.stock.ground_up(rock, at, 0.01));
+            climbs += i32::from(on > 0.05);
+            all += 1;
         }
         assert!(
             (all / 4..all * 3 / 4).contains(&climbs),
@@ -1134,6 +1169,7 @@ mod tests {
                             moved: Default::default(),
                             more: (0, 0),
                             lies: 0,
+                            turns: Default::default(),
                             phase: (phase, 0),
                         },
                         0.0,

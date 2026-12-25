@@ -6,7 +6,7 @@ use super::band::Line;
 use super::rock::{Rock, V3, dot, sized};
 use super::{Frame, Stock, line, texel};
 use crate::around::{ANGLE, STOPS};
-use crate::key::{Band, ROCK_PERIOD, Style};
+use crate::key::{Band, ROCK_PERIOD, Style, Turns};
 use crate::noise::{cells, hash, noise, unit};
 use crate::paint::{Ink, MIDDLE, Spot};
 use art::Texel;
@@ -287,7 +287,7 @@ impl Stock {
         let tuft = || {
             let tuft = noise(at[0], at[1], 0.36, period, own ^ 0x5f);
             let tuft = ((tuft - 0.42) * 3.0).clamp(0.0, 1.0);
-            let tall = brow.blades * p * tuft * (0.5 + 1.2 * blade * blade) * (0.4 + shaggy);
+            let tall = brow.blades * p * tuft * (0.8 + 0.8 * blade * blade) * (0.4 + shaggy);
             if edge.way[0] < -0.3 {
                 tall.round() as i32
             } else {
@@ -310,8 +310,25 @@ impl Stock {
             return Some(texel(&turf, &super::FLAT, 0.0, ground));
         }
         let Some(c) = near(0, 0) else {
+            // So narrow a gap between two cushions would be a slit in the crest.
+            let bare = |k: i32| {
+                let at = [at[0] + k as f32 / p, at[1]];
+                near(k, 0).is_none() && s - k as f32 * edge.way[1] > reach(at)
+            };
+            let least = self.px / 5;
+            let run = |way: i32| (1..least).take_while(|k| bare(k * way)).count() as i32;
+            if away && 1 + run(1) + run(-1) < least {
+                let step = MIDDLE - if strand(1, 6) > 0.5 { 1.0 } else { 2.0 };
+                let ink = ink(ground.ramp.index, step);
+                return Some(texel(&ink, &super::FLAT, 0.0, ground));
+            }
             if brow.blades > 0.0 && edge.way[0] < -0.3 {
-                let tall = tuft();
+                // None as high as the band, or their tips were cut off in one line.
+                let tall = if s > p * (0.28 + 0.16 * strand(1, 6)) {
+                    0
+                } else {
+                    tuft()
+                };
                 let foot = (1..=tall).find(|k| {
                     near(0, *k).is_some() || s + edge.way[0] * *k as f32 <= reach(below(*k))
                 });
@@ -339,10 +356,24 @@ impl Stock {
             return Some(texel(&ink(root.index, step), &super::FLAT, 0.0, ground));
         };
         // Stones of the wall that reach up past it stand before it.
-        if let Some(up) = self.before((rock, b.lies), f32::from(deep) / 4.0, edge.way, at)
-            && up > c.up
-        {
-            return None;
+        let corner = [b.phase.0, b.phase.1].map(f32::from);
+        let stones = self.rock_of(rock).map(|r| r.lying(i32::from(b.lies)));
+        // More than the tip of one, or it would be a slit in the crest.
+        let stands = |k: i32| {
+            let at = [at[0] + k as f32 / p, at[1]];
+            let up = stones
+                .as_ref()
+                .and_then(|r| before(r, f32::from(deep) / 4.0, edge.way, at, (&b.turns, corner)));
+            // Nor where the ground reaches out over it.
+            let covered = away && s - k as f32 * edge.way[1] <= reach(at);
+            !covered && up.is_some_and(|up| near(k, 0).is_some_and(|c| up > c.up))
+        };
+        let least = self.px / 5;
+        if stands(0) {
+            let run = |way: i32| (1..least).take_while(|k| stands(k * way)).count() as i32;
+            if 1 + run(1) + run(-1) >= least {
+                return None;
+            }
         }
         let below = -c.up;
         let (dark, side) = ((below - skin) * p, below > skin);
@@ -411,30 +442,30 @@ impl Stock {
         turf.step = turf.step.max(0.0);
         Some(texel(&turf, &frame, 0.0, ground))
     }
+}
 
-    /// How high over the ground what one sees of the wall itself is here, if it is of stones.
-    fn before(
-        &self,
-        (rock, lies): (u16, u8),
-        deep: f32,
-        way: [f32; 2],
-        at: [f32; 2],
-    ) -> Option<f32> {
-        let stones = self.rock_of(rock)?.lying(i32::from(lies));
-        // The lower ground is on the right of an edge.
-        let out = [-way[1], way[0]].map(|v| if v.abs() < 0.1 { 0.0 } else { v.signum() });
-        let top = if deep == 0.0 { 0.0 } else { 1.0 };
-        let steep = if deep == 0.0 { 0.0 } else { deep - out[1] };
-        let hit = stones.look_among(
-            [at[0], at[1] + top, top],
-            sized([out[0], out[1], steep]),
-            0.1 * stones.cell[0],
-            |s| s.middle[2] <= top && unit(s.pile, 45) < 0.3,
-        );
-        let up = hit.up - top;
-        // What is higher than the ground would end along the tile's side.
-        (hit.stone != 0 && up <= 0.0).then_some(up)
-    }
+/// How high over the ground what one sees of the wall itself is here, if it is of stones.
+fn before(
+    stones: &Rock,
+    deep: f32,
+    way: [f32; 2],
+    at: [f32; 2],
+    (turns, corner): (&Turns, [f32; 2]),
+) -> Option<f32> {
+    // The lower ground is on the right of an edge.
+    let out = [-way[1], way[0]].map(|v| if v.abs() < 0.1 { 0.0 } else { v.signum() });
+    let top = if deep == 0.0 { 0.0 } else { 1.0 };
+    let steep = if deep == 0.0 { 0.0 } else { deep - out[1] };
+    let hit = stones.look_round(
+        [at[0], at[1] + top, top],
+        sized([out[0], out[1], steep]),
+        turns,
+        corner,
+        |s| s.middle[2] <= top && unit(s.pile, 45) < 0.3,
+    );
+    let up = hit.up - top;
+    // What is higher than the ground would end along the tile's side.
+    (hit.stone != 0 && up <= 0.0).then_some(up)
 }
 
 /// Where a ray enters a flat round cushion.

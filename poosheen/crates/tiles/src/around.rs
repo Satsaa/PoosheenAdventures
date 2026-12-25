@@ -1,7 +1,7 @@
 //! Reading the surroundings of a triangle: what grows over what, and where an edge ends.
 
 use crate::caps::Caps;
-use crate::key::{GROUND_PERIOD, Mix, PLAIN, ROCK_PERIOD, Rim, Style, WALL_PERIOD};
+use crate::key::{GROUND_PERIOD, Mix, PLAIN, ROCK_PERIOD, Rim, Style, Turn, Turns, WALL_PERIOD};
 use crate::north;
 use crate::paint::Trait;
 use crate::scraps::Passes;
@@ -217,9 +217,10 @@ impl<'a> Around<'a> {
                     deep: self.quarters(way),
                 })
             }
-            (Floor, Wall { .. }) if level && is_rock(lower) => Some(Style::Climb {
+            (Floor, Wall { face, .. }) if level && is_rock(lower) => Some(Style::Climb {
                 over: upper.material,
                 rock: lower.material,
+                deep: self.quarters(face),
             }),
             (Wall { face, .. }, Void) if self.area.kind != AreaKind::Surface && is_rock(upper) => {
                 Some(Style::Rise {
@@ -331,6 +332,69 @@ impl<'a> Around<'a> {
             walls: bits(&|m| m == other || m == c.material),
             others: bits(&|m| m == other),
         })
+    }
+
+    /// The slope of a wall that lies on a tile `by` tiles from the one it is told for.
+    fn slope(&self, (c, t): (Cell, Tri), [x, y]: [i32; 2]) -> Option<Turn> {
+        let Form::Wall { face, row } = c.form else {
+            return None;
+        };
+        let (dx, dy) = face.delta();
+        // The half of a slanted one that lies toward its foot begins there, see `wall::up_wall`.
+        let near = i32::from(face.diagonal() && !Tri::toward(face).contains(&t));
+        Some(Turn {
+            face,
+            foot: (i32::from(row) - near + dx.max(0) + dy.max(0) + dx * x + dy * y) as i8,
+            deep: self.area.wall_depth(face),
+            inside: false,
+        })
+    }
+
+    /// The walls that the one on a triangle turns into, as [`Turns`] has them. Cliffs that look straight north on the
+    /// land have a slope of their own, see [`crate::north`], and are left out.
+    pub fn turns(&self, p: Point, t: Tri) -> Turns {
+        let mut found = Turns::default();
+        let c = self.cell(p, t);
+        let lowered = |face: Dir8| self.lowers() && north::lowered(face);
+        let Some(own) = self.slope((c, t), [0, 0]).filter(|o| !lowered(o.face)) else {
+            return found;
+        };
+        // The nearest first.
+        let mut around: Vec<[i32; 2]> = (0..9).map(|k| [k % 3 - 1, k / 3 - 1]).collect();
+        around.sort_by_key(|[x, y]| x.abs() + y.abs());
+        let mut n = 0;
+        for [x, y] in around {
+            for u in Tri::ALL {
+                let o = self.cell(Point::new(p.x + x, p.y + y), u);
+                if o.level != c.level || !self.is_rock(o.material) {
+                    continue;
+                }
+                let Some(o) = self.slope((o, u), [x, y]) else {
+                    continue;
+                };
+                if o.face == own.face || own.face.apart(o.face) > 2 || lowered(o.face) {
+                    continue;
+                }
+                // Rock lies under both of two that it stands out between, and under either where they enclose ground:
+                // there the higher of the two is the one that is seen.
+                let middle = match t {
+                    Tri::N => [0.5, 0.2],
+                    Tri::E => [0.8, 0.5],
+                    Tri::S => [0.5, 0.8],
+                    Tri::W => [0.2, 0.5],
+                };
+                let turn = Turn {
+                    inside: own.up(middle) > o.up(middle),
+                    ..o
+                };
+                if n < found.len() && !found[..n].contains(&Some(turn)) {
+                    found[n] = Some(turn);
+                    n += 1;
+                }
+            }
+        }
+        found.sort_unstable();
+        found
     }
 
     /// Follows a wall up or down to where its tier ends, across mitres, and says what is there.

@@ -5,7 +5,7 @@
 use super::earth::{Earth, Ends};
 use super::wall::{Turned, falls};
 use super::{Frame, Stock, texel};
-use crate::key::{Mask, Mix, Phase, ROCK_PERIOD, Rim, Skirt, WALL_PERIOD, Wall};
+use crate::key::{Mask, Mix, Phase, ROCK_PERIOD, Rim, Skirt, Turns, WALL_PERIOD, Wall};
 use crate::noise::{Quickly, hash, noise, unit};
 use crate::north;
 use crate::paint::{Ink, MIDDLE};
@@ -240,6 +240,38 @@ impl Rock {
         best
     }
 
+    /// The same for a wall that turns into others: a stone that lies outside of one of those is no part of the rock, and
+    /// one within the rock of another is, where they enclose ground. So both sides of a turn have the same stones, and
+    /// none is cut in two along it. `corner` is that of the tile `turns` is told for.
+    pub fn look_round(
+        &self,
+        spot: V3,
+        out: V3,
+        turns: &Turns,
+        corner: [f32; 2],
+        holds: impl Fn(&Stone) -> bool,
+    ) -> Hit {
+        let beyond = 0.1 * self.cell[0];
+        if turns.iter().all(Option::is_none) {
+            return self.look_among(spot, out, beyond, holds);
+        }
+        let bay = turns.iter().flatten().any(|t| t.inside);
+        self.look_among(spot, out, if bay { self.cell[0] } else { beyond }, |s| {
+            let m = s.middle;
+            let place = [m[0] - corner[0], m[1] - m[2] - corner[1]];
+            let within = |t: &crate::key::Turn| {
+                let (dx, dy) = t.face.delta();
+                let deep = f32::from(t.deep);
+                let way = [dx as f32, dy as f32, deep - dy as f32];
+                (m[2] - t.up(place)) * deep / dot(way, way).sqrt() <= beyond
+            };
+            let own = dot(sub(m, spot), out) <= beyond;
+            (own || turns.iter().flatten().any(|t| t.inside && within(t)))
+                && turns.iter().flatten().all(|t| t.inside || within(t))
+                && holds(s)
+        })
+    }
+
     /// Where a ray enters a stone: six rough sides, a top and a bottom, and corners knocked off.
     pub fn strike(&self, id: u32, from: V3) -> Option<(f32, V3)> {
         if self.shape == Shape::Round {
@@ -367,8 +399,12 @@ impl Standing {
     }
 }
 
-/// How far tufts of ground that climbs over a foot stand up over it, in tiles.
-const TUFT: f32 = 0.12;
+/// Tiles up a wall from its foot beyond which no ground climbs, however deep a gap in the rock is.
+const CLIMBS: f32 = 0.44;
+/// Tiers it goes into a gap farther than it lies against the stones beside that.
+const GAP: f32 = 0.02;
+/// Tiers above which there is no ground against it at all.
+const MOST: f32 = 0.2 + GAP;
 /// The pixels around one that say how it is shaded.
 const NEAR: [(i32, i32); 9] = [
     (0, 0),
@@ -381,6 +417,9 @@ const NEAR: [(i32, i32); 9] = [
     (3, 0),
     (0, 2),
 ];
+
+/// Those right beside it.
+const AROUND: [(i32, i32); 4] = [(0, -1), (0, 1), (-1, 0), (1, 0)];
 
 /// What a wall is made of.
 pub(super) enum Body {
@@ -437,6 +476,11 @@ impl<'a> Mass<'a> {
         [0, 1].map(|i| (self.at[i] + pixel[i]) as f32 / self.stock.px as f32)
     }
 
+    /// The middle of a pixel there.
+    fn middle(&self, pixel: [i32; 2]) -> [f32; 2] {
+        self.place(pixel).map(|v| v + 0.5 / self.stock.px as f32)
+    }
+
     /// A place on the map, in tiles from the corner.
     fn within(&self, place: [f32; 2]) -> [f32; 2] {
         [0, 1].map(|i| place[i] - self.at[i] as f32 / self.stock.px as f32)
@@ -490,13 +534,13 @@ impl<'a> Mass<'a> {
                 Body::Rock(rock) => rock,
                 Body::Earth(earth) => return earth.look(spot, out, ends),
             };
-            let beyond = 0.1 * rock.cell[0];
+            let corner = self.at.map(|v| v as f32 / self.stock.px as f32);
             // One that stood on the edge would be cut off where the ground begins.
-            let hit = rock.look_among(spot, out, beyond, |k| {
+            let hit = rock.look_round(spot, out, &w.turns, corner, |k| {
                 (!s.ends || k.middle[2] <= 1.0) && holds(k)
             });
             if hit.stone == 0 && s.ends {
-                rock.look_among(spot, out, beyond, holds)
+                rock.look_round(spot, out, &w.turns, corner, holds)
             } else {
                 hit
             }
@@ -580,6 +624,40 @@ fn overhung(under: f32, covered: f32, stone: u32) -> f32 {
 pub struct Afoot {
     body: Body,
     seen: RefCell<HashMap<(i32, i32), Hit, Quickly>>,
+    /// Where they stand over the ground.
+    held: RefCell<HashMap<(i32, i32), bool, Quickly>>,
+}
+
+/// A place on a wall near its foot, or on the ground before that.
+pub(super) struct Before<'a> {
+    pub afoot: &'a Afoot,
+    pub material: u16,
+    /// Tiles from the wall's foot to its top.
+    pub deep: f32,
+    /// Where the wall looks.
+    pub way: [i32; 2],
+    pub at: [f32; 2],
+    /// Tiles before the foot, less than 0 on the wall.
+    pub far: f32,
+    pub turns: &'a Turns,
+    /// Of the tile `turns` is told for.
+    pub corner: [f32; 2],
+    /// Where stones may lie, and how far round.
+    pub keeps: &'a dyn Fn([f32; 2], f32) -> bool,
+}
+
+impl Before<'_> {
+    /// Tiles before the foot, so many pixels from here.
+    fn off(&self, px: i32, [x, y]: [i32; 2]) -> f32 {
+        self.far + (self.way[0] * x + self.way[1] * y) as f32 / px as f32
+    }
+}
+
+/// Whether ground lies over a wall that looks along `way` at a pixel or straight up the wall from there: what stands out
+/// again below that would be a splinter with nothing to hold it. `buried` says it for one pixel, and nothing where no
+/// ground gets.
+fn upward([dx, dy]: [i32; 2], buried: impl Fn(i32, i32) -> Option<bool>) -> bool {
+    (0..).map_while(|k| buried(-dx * k, -dy * k)).any(|b| b)
 }
 
 /// The stone of a wall that one sees at a spot beyond its top. As on the wall itself those that end there come first, and
@@ -702,40 +780,49 @@ impl Stock {
                 ..s
             };
             let near = |ox: i32, oy: i32| seen.at(x + ox, y + oy);
-            let Some((ink, frame, up)) = mass.show(&s, [x, y], near) else {
+            let Some((mut ink, frame, up)) = mass.show(&s, [x, y], near) else {
                 return Texel::default();
             };
-            let at = mass.place([x, y]);
-            let slant = s.slant();
-            // Where the ground may climb over the foot, the rock does not stand in its way.
-            let foot = s.up * s.deep * p / slant;
-            let stands = s.tier == 0 && w.foot == Rim::Ends;
-            // Of one that looks away it never does, and rock that lay as low as the ground would be in the shade of its own
-            // stones there. Nor does it over a stone that stands out before the foot, or it would cut that in two.
-            let most = self.climbs(s.material, at);
-            let climbs =
-                stands && s.way[1] >= 0 && most > 0.0 && foot < (most * s.covered + TUFT) * p + 1.0;
-            let whole = climbs
-                && match &*mass.body(&s) {
-                    Body::Rock(rock) => {
-                        let out =
-                            sized([s.way[0] as f32, s.way[1] as f32, s.deep - s.way[1] as f32]);
-                        let hit =
-                            rock.look_among(mass.spot(&s, [x, y]), out, 0.1 * rock.cell[0], |k| {
-                                self.stands_out(s.material, k, false)
-                            });
-                        hit.stone != 0 && hit.up > 0.0
-                    }
-                    Body::Earth(_) => false,
-                };
-            let up = if whole {
-                up.max(2.0 / p)
-            } else if climbs {
+            // The ground lies over the foot here and there. Of one that looks away nobody sees that.
+            let stands = s.tier == 0 && w.foot == Rim::Ends && s.way[1] >= 0;
+            let buried = |ox: i32, oy: i32| {
+                let s = self.standing(w, x + ox, y + oy);
+                let at = mass.middle([x + ox, y + oy]);
+                stands && self.buried(s.material, at, -s.up * s.deep, s.up, near(ox, oy))
+            };
+            let buried = |ox: i32, oy: i32| {
+                stands
+                    && upward(s.way, |i, j| {
+                        let (i, j) = (i + ox, j + oy);
+                        let t = self.standing(w, x + i, y + j);
+                        if t.up > MOST {
+                            return None;
+                        }
+                        // Farther from the tile than what has been looked at.
+                        let far = |v: i32| v < -Seen::ROUND || v >= px + Seen::ROUND;
+                        if far(x + i) || far(y + j) {
+                            let at = mass.middle([x + i, y + j]);
+                            let (hit, m) = mass.hit(&t, [x + i, y + j], home);
+                            return Some(self.buried(m, at, -t.up * t.deep, t.up, hit));
+                        }
+                        Some(buried(i, j))
+                    })
+            };
+            let up = if buried(0, 0) {
                 0.0
             } else {
+                // A stone ends in a line where it goes into the ground, on the wall as before it.
+                if stands
+                    && s.up * s.deep < CLIMBS + 2.0 / p
+                    && AROUND.iter().any(|(i, j)| buried(*i, *j))
+                {
+                    ink.step = 0.0;
+                }
                 // Stones reach over the line between two tiers, but not out of the top.
                 let most = if s.ends { 1.0 } else { 1.5 };
-                (up.min(most) + f32::from(s.tier) + goes).max(0.0)
+                // Not as low as the ground that lies over the foot, or that would cover it.
+                let least = if stands { 2.0 / p } else { 0.0 };
+                (up.min(most) + f32::from(s.tier) + goes).max(least)
             };
             texel(&ink, &frame, up * p, self.material(s.material))
         })
@@ -925,83 +1012,136 @@ impl Stock {
         Afoot {
             body: self.body(material).lying(i32::from(lies)),
             seen: RefCell::default(),
+            held: RefCell::default(),
         }
     }
 
-    /// A pixel of ground `far` tiles before a wall's foot, where a stone of the wall lies over it.
-    pub fn rock_foot(
-        &self,
-        afoot: &Afoot,
-        material: u16,
-        deep: f32,
-        [dx, dy]: [i32; 2],
-        at: [f32; 2],
-        far: f32,
-        keeps: impl Fn([f32; 2], f32) -> bool,
-    ) -> Option<Texel> {
+    /// What of a wall one sees so many pixels from a place.
+    fn seen_before(&self, b: &Before, [ox, oy]: [i32; 2]) -> Hit {
         let p = self.px as f32;
-        let out = sized([dx as f32, dy as f32, deep - dy as f32]);
-        let period = ROCK_PERIOD.map(f32::from);
-        // They stand in the ground, not on it, here deeper and there less: a level cut would show how flat it is.
-        let sunk = if dy < 0 {
-            0.0
-        } else {
-            0.16 * (noise(at[0], at[1], 0.24, period, 0x9d1) - 0.2).max(0.0)
-        };
-        let pixel = at.map(|v| (v * p).floor() as i32);
-        let hits: [Hit; NEAR.len()] = core::array::from_fn(|i| {
-            let (ox, oy) = NEAR[i];
-            let key = (pixel[0] + ox, pixel[1] + oy);
-            if let Some(hit) = afoot.seen.borrow().get(&key) {
-                return *hit;
+        let [dx, dy] = b.way;
+        let pixel = b.at.map(|v| (v * p).floor() as i32);
+        let key = (pixel[0] + ox, pixel[1] + oy);
+        if let Some(hit) = b.afoot.seen.borrow().get(&key) {
+            return *hit;
+        }
+        let z = -b.off(self.px, [ox, oy]) / b.deep;
+        let out = sized([dx as f32, dy as f32, b.deep - dy as f32]);
+        let (x, y) = (b.at[0] + ox as f32 / p, b.at[1] + oy as f32 / p);
+        let hit = match &b.afoot.body {
+            Body::Earth(earth) => {
+                let ends = Ends {
+                    foot: (b.keeps)([x, y], 0.0),
+                    top: false,
+                };
+                earth.look([x, y + z, z], out, ends)
             }
-            let z = -(far + (dx * ox + dy * oy) as f32 / p) / deep;
-            let (x, y) = (at[0] + ox as f32 / p, at[1] + oy as f32 / p);
-            let hit = match &afoot.body {
-                Body::Earth(earth) => {
-                    let ends = Ends {
-                        foot: keeps([x, y], 0.0),
-                        top: false,
-                    };
-                    earth.look([x, y + z, z], out, ends)
-                }
-                // Those whose middle is in the ground would show no more than a tip.
-                Body::Rock(rock) => rock.look_among([x, y + z, z], out, 0.1 * rock.cell[0], |s| {
-                    keeps([s.middle[0], s.middle[1]], 0.0) && self.stands_out(material, s, dy < 0)
-                }),
-            };
-            afoot.seen.borrow_mut().insert(key, hit);
-            hit
-        });
-        let near = |x: i32, y: i32| {
-            let i = NEAR.iter().position(|n| *n == (x, y));
-            hits[i.expect("one of those looked at")]
+            Body::Rock(rock) => rock.look_round([x, y + z, z], out, b.turns, b.corner, |s| {
+                // Of a wall that looks away one with its middle in the ground would show no more than a tip.
+                (b.keeps)([s.middle[0], s.middle[1]], 0.0) && (dy >= 0 || s.middle[2] > 0.02)
+            }),
         };
-        let stands = |h: Hit| h.stone != 0 && h.up > sunk;
+        b.afoot.seen.borrow_mut().insert(key, hit);
+        hit
+    }
+
+    /// Whether the wall stands over the ground so many pixels from a place, on the wall or before it.
+    fn stands(&self, b: &Before, [x, y]: [i32; 2]) -> bool {
+        let h = self.seen_before(b, [x, y]);
+        if h.soft || b.way[1] < 0 {
+            // They stand in the ground, not on it, here deeper and there less: a level cut would show how flat it is.
+            let period = ROCK_PERIOD.map(f32::from);
+            let sunk = if b.way[1] < 0 {
+                0.0
+            } else {
+                0.16 * (noise(b.at[0], b.at[1], 0.24, period, 0x9d1) - 0.2).max(0.0)
+            };
+            return h.stone != 0 && h.up > sunk;
+        }
+        if !self.held(b, [x, y]) {
+            return false;
+        }
+        if b.off(self.px, [x, y]) <= 0.0 {
+            return true;
+        }
+        // Before the foot the last of a stone may be as thin as a needle, and nobody would take that for one.
+        let [dx, dy] = b.way;
+        let wide = self.px / if dx * dy == 0 { 4 } else { 7 };
+        let run = |way: i32| {
+            (1..wide)
+                .take_while(|k| self.held(b, [x - dy * k * way, y + dx * k * way]))
+                .count() as i32
+        };
+        1 + run(1) + run(-1) >= wide
+    }
+
+    /// The same, however narrow it is there.
+    fn held(&self, b: &Before, [x, y]: [i32; 2]) -> bool {
+        let p = self.px as f32;
+        let pixel = b.at.map(|v| (v * p).floor() as i32);
+        let key = (pixel[0] + x, pixel[1] + y);
+        if let Some(held) = b.afoot.held.borrow().get(&key) {
+            return *held;
+        }
+        let held = !upward(b.way, |i, j| {
+            let (i, j) = (x + i, y + j);
+            let far = b.off(self.px, [i, j]);
+            let up = -far / b.deep;
+            (up <= MOST).then(|| {
+                let at = [b.at[0] + i as f32 / p, b.at[1] + j as f32 / p];
+                let hit = self.seen_before(b, [i, j]);
+                far > 0.0 && hit.stone == 0 || self.buried(b.material, at, far, up, hit)
+            })
+        });
+        b.afoot.held.borrow_mut().insert(key, held);
+        held
+    }
+
+    /// Pixels from a place on the ground to the rock it lies before, if that is no farther than `most`.
+    pub(super) fn to_rock(&self, b: &Before, most: f32) -> Option<f32> {
+        let [dx, dy] = b.way;
+        let slant = ((dx * dx + dy * dy) as f32).sqrt();
+        (1..)
+            .map_while(|k| (k as f32 * slant <= most).then_some(k))
+            .find(|k| self.stands(b, [-dx * k, -dy * k]))
+            .map(|k| k as f32 * slant)
+    }
+
+    /// A pixel of ground before a wall's foot, where a stone of the wall lies over it.
+    pub(super) fn rock_foot(&self, b: &Before) -> Option<Texel> {
+        let p = self.px as f32;
+        let (material, at, far) = (b.material, b.at, b.far);
+        let [dx, dy] = b.way;
+        let near = |x: i32, y: i32| self.seen_before(b, [x, y]);
+        let stands = |x: i32, y: i32| self.stands(b, [x, y]);
         let m = self.material(material);
-        if stands(hits[0]) {
+        if stands(0, 0) {
             let (mut ink, frame, up) = self.rock_ink(material, at, near);
             // No line where it goes on into the wall.
-            let ends = |(x, y): (i32, i32)| {
-                !stands(near(x, y)) && far + (dx * x + dy * y) as f32 / p > 0.0
-            };
+            let ends = |(x, y): (i32, i32)| !stands(x, y) && b.off(self.px, [x, y]) > 0.0;
             if [(0, 1), (1, 0), (-1, 0)].into_iter().any(ends) {
                 ink.step = 0.0;
             }
             return Some(texel(&ink, &frame, up.min(1.0) * p, m));
         }
-        if let Some(t) = self.scree(material, [dx, dy], at, far, keeps) {
+        if let Some(t) = self.scree(material, [dx, dy], at, far, b.keeps) {
             return Some(t);
         }
         // Where the ground meets the stone it is as dark as a line. Along rock that is seen from before, that lies in the
         // shade beside it, see `beside_rock`: a line would only say how straight the foot is.
         let meets = match (dx, dy < 0) {
-            (0, true) => stands(near(0, 1)),
+            (0, true) => stands(0, 1),
             (_, true) => true,
             _ => self.rock_of(material).is_none(),
         };
-        (stands(near(0, -1)) || far * p < 1.0 && meets)
+        (stands(0, -1) || far * p < 1.0 && meets)
             .then(|| super::line(self.wall_ramp(material), &super::FLAT))
+    }
+
+    /// Whether the ground before a wall lies over the wall at a place on that.
+    pub(super) fn climbs(&self, b: &Before) -> bool {
+        // Only up to there is there any.
+        matches!(b.afoot.body, Body::Rock(_)) && -b.far / b.deep <= MOST && !self.stands(b, [0, 0])
     }
 
     /// How far under the edge of a wall a place is as shadows go, which end unevenly.
@@ -1108,38 +1248,20 @@ impl Stock {
         ((n - 0.5) * 3.6).clamp(-1.0, 1.0)
     }
 
-    /// How far the ground before rock climbs over its foot here, in pixels.
-    pub(super) fn creep(&self, over: u16, rock: u16, at: [f32; 2]) -> f32 {
-        let p = self.px as f32;
-        let climbs = self.climbs(rock, at);
-        if climbs == 0.0 {
-            return 0.0;
-        }
-        let blade = unit(hash((at[0] * p / 2.0).floor() as i32, 5, 0x79), 1);
-        let tufts = if self.material(over).brow.is_some_and(|b| b.blades > 0.0) {
-            TUFT * blade * blade
-        } else {
-            0.0
-        };
-        (climbs + tufts) * p
+    /// How high the ground lies against rock, in tiers, `far` tiles before its foot or less than 0 on it. It is one
+    /// uneven ground on both sides of the foot, so each stone goes into it where it does, not where the map has the foot.
+    pub(super) fn ground_up(&self, rock: u16, at: [f32; 2], far: f32) -> f32 {
+        let period = ROCK_PERIOD.map(f32::from);
+        let fine = noise(at[0], at[1], 0.13, period, 0x9d1) - 0.5;
+        let up = (0.05 + 0.5 * self.climbing(rock, at) + 0.1 * fine).clamp(0.0, MOST - GAP);
+        // Whatever stands out farthest is in it before its strip ends.
+        up + 2.4 * (far - 0.22).max(0.0)
     }
 
-    /// Whether a stone of a wall stands whole before its foot, on the ground.
-    fn stands_out(&self, material: u16, s: &Stone, away: bool) -> bool {
-        if away {
-            // Of a wall that looks away they are the outline, and one left out would end straight at the foot.
-            return s.middle[2] > 0.02;
-        }
-        // Those whose middle is in the ground would show no more than a tip. Not all of a row, or they would stand like
-        // a fence, and none where the ground climbs over the foot.
-        s.middle[2] > 0.12 && unit(s.pile, 44) < 0.7 && self.climbs(material, s.column) == 0.0
-    }
-
-    /// The same without its tufts, in tiles. Either it climbs so far that one sees it, or not at all: then stones, broken
-    /// pieces and shade lie before the foot instead, and never both, or green would run between them and the wall.
-    fn climbs(&self, rock: u16, at: [f32; 2]) -> f32 {
-        let much = self.climbing(rock, at);
-        if much > 0.0 { 0.065 + 0.55 * much } else { 0.0 }
+    /// Whether the ground before a wall of rock lies over what is seen of it at a place, where the wall is `up`.
+    fn buried(&self, rock: u16, at: [f32; 2], far: f32, up: f32, hit: Hit) -> bool {
+        // Not up into every gap between two stones.
+        !hit.soft && -far < CLIMBS && hit.up.max(up - GAP) < self.ground_up(rock, at, far)
     }
 
     /// More than 0 where it climbs, and less the farther that is.
@@ -1162,43 +1284,55 @@ impl Stock {
         [dx, dy]: [i32; 2],
         at: [f32; 2],
         far: f32,
-        keeps: impl Fn([f32; 2], f32) -> bool,
+        keeps: &dyn Fn([f32; 2], f32) -> bool,
     ) -> Option<Texel> {
         let p = self.px as f32;
         let own = super::surface::seed(material);
-        let rock = Rock::new(0.3, 0.32, own ^ 0x5c4);
+        let rock = if dy < 0 {
+            Rock::new(0.3, 0.32, own ^ 0x5c4)
+        } else {
+            Rock::new(0.22, 0.22, own ^ 0x5c4)
+        };
         let period = ROCK_PERIOD.map(f32::from);
         let slant = ((dx * dx + dy * dy) as f32).sqrt();
         let hits: [Hit; NEAR.len()] = core::array::from_fn(|i| {
             let (ox, oy) = NEAR[i];
             let spot = [at[0] + ox as f32 / p, at[1] + oy as f32 / p, 0.0];
             rock.look_among(spot, [0.0, 0.0, 1.0], rock.cell[2], |s| {
-                let [x, y] = s.column;
+                // Before a wall that looks at us it is where one sees it that counts, up the picture from where it lies.
+                let [x, y] = if dy < 0 {
+                    s.column
+                } else {
+                    [s.middle[0], s.middle[1] - s.middle[2]]
+                };
                 let off = far + (dx as f32 * (x - at[0]) + dy as f32 * (y - at[1]));
                 let heap = noise(x, y, 0.8, period, own ^ 71);
-                // Beyond a wall that looks away a stone is seen as far off as it is high, and it has to
-                // fit between the wall and the end of the strip, or it is cut off straight.
-                let round = 0.5 * rock.cell[0] * slant;
-                let end = if dx == 0 { 0.97 } else { 0.47 * slant };
-                let fits = dy >= 0 || off > 0.8 * round && off + s.middle[2] + 1.1 * round < end;
+                // It fits between the wall and the end of the strip, or it is cut off straight.
+                let fits = if dy < 0 {
+                    let round = 0.5 * rock.cell[0] * slant;
+                    let end = if dx == 0 { 0.97 } else { 0.47 * slant };
+                    off > 0.8 * round && off + s.middle[2] + 1.1 * round < end
+                } else {
+                    let round = (0.62 * rock.cell[0] + 1.0 / p) * slant;
+                    off > round && off + round < 0.47 * slant
+                };
                 (0.0..rock.cell[2]).contains(&s.middle[2])
-                    && off > -0.1
-                    && keeps([x, y], 0.5 * rock.cell[0])
+                    && keeps([x, y], 0.62 * rock.cell[0])
                     && (dy < 0
                         || [-0.5, 0.5].iter().all(|k| {
                             let (i, j) = if dy == 0 { (0.0, *k) } else { (*k, 0.0) };
                             let side = [x + i * rock.cell[0], y + j * rock.cell[0]];
-                            self.climbs(material, side) == 0.0
+                            self.ground_up(material, side, 0.0) < 0.05
                         }))
                     && fits
-                    && off < 0.34 * slant
+                    && (dy >= 0 || off < 0.34 * slant)
                     // Of a wall that looks away from the viewer little else is seen of the foot.
                     // There they are the outline, so they lie in few heaps far apart, or they were a fence.
                     && unit(s.pile, 41)
                         < if dy < 0 {
                             (noise(x, y, 2.0, period, own ^ 73) - 0.6) * 5.0
                         } else {
-                            (heap - 0.2) * 2.6 - off / slant * 1.4
+                            (heap - 0.36) * 2.6 - off / slant * 1.4
                         }
             })
         });

@@ -112,7 +112,33 @@ pub struct Wall {
     pub mix: Option<Mix>,
     /// Two bits for each of the eight edges of the tile's triangles, see [`Mitre`].
     pub mitre: u16,
+    /// The walls it turns into.
+    pub turns: Turns,
     pub mask: Mask,
+}
+
+/// The walls of the same tier that one turns into near a tile. Stones reach over a turn, so the pieces on both sides of
+/// it have to agree on which of them there are.
+pub type Turns = [Option<Turn>; 3];
+
+/// A wall as a slope that goes on for ever, for one that turns into it.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
+pub struct Turn {
+    pub face: Dir8,
+    /// Tiles across it from its foot to the north-west corner of the piece's tile.
+    pub foot: i8,
+    /// Tiles across it from foot to top.
+    pub deep: u8,
+    /// Whether the two enclose lower ground, not rock.
+    pub inside: bool,
+}
+
+impl Turn {
+    /// How high it is at a place on the picture, in tiers. The place is in tiles from the tile's north-west corner.
+    pub fn up(self, [x, y]: [f32; 2]) -> f32 {
+        let (dx, dy) = self.face.delta();
+        (f32::from(self.foot) - dx as f32 * x - dy as f32 * y) / f32::from(self.deep)
+    }
 }
 
 /// Where two sorts of rock meet along a wall. All pieces about the place know the same nine tiles, so they agree on which
@@ -249,6 +275,8 @@ pub struct Band {
     pub more: (i8, i8),
     /// The level of the rock it shows, as in [`Wall`].
     pub lies: u8,
+    /// Those of the wall whose stones it shows.
+    pub turns: Turns,
     pub phase: Phase,
 }
 
@@ -293,10 +321,11 @@ pub enum Style {
         /// Tiles from its foot to its top, 0 when it hangs into the void.
         deep: u8,
     },
-    /// Ground that climbs unevenly over the foot of a wall of rock.
+    /// Ground that climbs unevenly over the foot of a wall of rock, `deep` as in [`Style::Foot`].
     Climb {
         over: u16,
         rock: u16,
+        deep: u8,
     },
     /// Border of floating ground where its underside is not seen.
     Border(u16),
@@ -410,14 +439,15 @@ pub struct Instance {
 
 // A key is all it takes to bake a piece elsewhere, or to find it again later.
 wire! {
-    Wall { material, face, row, depth, units, phase, drift, lies, north, top, foot, mix, mitre, mask }
+    Wall { material, face, row, depth, units, phase, drift, lies, north, top, foot, mix, mitre, turns, mask }
+    Turn { face, foot, deep, inside }
     Mix { other, walls, others }
     North { tiles }
     Shift { west, own, east }
     Skirt { material, face, row, phase, drift, pit, mask }
     Hang { under, before, phase, drift, mask }
     Over { material, edge, down, pours, laid }
-    Band { style, tri, edge, ends, quiet, moved, more, lies, phase }
+    Band { style, tri, edge, ends, quiet, moved, more, lies, turns, phase }
     Stair { span, material, face, row, depth, left, right, foot, top, phase, north, mask }
     SpanPart { span, facing, long, wide, part, layer }
 }
@@ -452,7 +482,7 @@ wire_choices! {
         4 Shoal(m),
         5 Foot { rock, deep, on },
         6 Crest { over, rock, deep },
-        7 Climb { over, rock },
+        7 Climb { over, rock, deep },
         9 Border(m),
         10 Froth(m),
         11 Brink(m),

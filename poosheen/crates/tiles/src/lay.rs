@@ -467,6 +467,11 @@ fn walls(a: &Around, p: Point, c: Cell, face: Dir8, row: u8, mask: Mask, out: &m
             foot: a.beyond(p, t, false),
             mix: a.mix(p, c),
             mitre: mitres(a, p, c, face, mask),
+            turns: if a.is_rock(c.material) {
+                a.turns(p, t)
+            } else {
+                Turns::default()
+            },
             mask,
         })
     };
@@ -523,6 +528,24 @@ fn mitres(a: &Around, p: Point, c: Cell, face: Dir8, mask: Mask) -> u16 {
         }
     }
     bits
+}
+
+/// Those of the wall on a triangle, as a band on the tile `p` counts. A band beside the end of a wall, where that does not
+/// look its way, has none.
+fn turns(a: &Around, (q, u): (Point, Tri), p: Point, way: Dir8) -> Turns {
+    if !matches!(a.cell(q, u).form, Form::Wall { face, .. } if face == way) {
+        return Turns::default();
+    }
+    a.turns(q, u).map(|t| {
+        t.map(|t| {
+            let (dx, dy) = t.face.delta();
+            let by = dx * (q.x - p.x) + dy * (q.y - p.y);
+            Turn {
+                foot: t.foot + by as i8,
+                ..t
+            }
+        })
+    })
 }
 
 fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
@@ -631,6 +654,12 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
                 }
                 (Style::Crest { .. }, _, Form::Wall { .. }) if style.rocky() => lies(lower.level),
                 _ => 0,
+            },
+            turns: match style {
+                Style::Foot { .. } => turns(a, (q, u), p, way),
+                Style::Climb { .. } => turns(a, (p, t), p, way.opposite()),
+                Style::Crest { .. } if style.rocky() => turns(a, (p, t), p, way),
+                _ => Turns::default(),
             },
             phase: match style {
                 s if s.rocky() => rocky_phase(p),

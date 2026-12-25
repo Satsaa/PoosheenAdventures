@@ -457,3 +457,124 @@ fn a_laid_wall_holds_no_boulders() {
         assert_eq!(kinds.len(), 1, "{name}");
     }
 }
+
+/// A wall and those it turns into meet at the same height, so a slope told to a neighbour is the wall's own there.
+#[test]
+fn walls_know_the_slopes_they_turn_into() {
+    let c = Content::embedded().unwrap();
+    for px in [16, 32] {
+        let mut set = Tileset::new(&c, px);
+        let a = hill(&c, "rock", "meadow");
+        let placed = walls(&mut set, &a);
+        let mut met = 0;
+        for (p, w) in &placed {
+            for t in w.turns.iter().flatten() {
+                let same = placed.iter().any(|(q, o)| {
+                    if o.face != t.face || (q.x - p.x).abs() > 1 || (q.y - p.y).abs() > 1 {
+                        return false;
+                    }
+                    let (mut n, mut off) = (0, 0.0_f32);
+                    let s = i32::from(px);
+                    for (x, y) in (0..s * s).map(|i| (i % s, i / s)) {
+                        if o.mask & (1 << crate::bake::triangle(x, y, s) as u8) == 0 {
+                            continue;
+                        }
+                        let up = set.stock.wall_place(o, x, y)[1] / s as f32 / f32::from(o.depth);
+                        let at = [(x, q.x - p.x), (y, q.y - p.y)]
+                            .map(|(v, by)| (v as f32 + 0.5) / s as f32 + by as f32);
+                        off = off.max((t.up(at) - up).abs());
+                        n += 1;
+                    }
+                    n > 0 && off < 0.01
+                });
+                assert!(same, "{p:?} {:?} into {t:?}", w.face);
+                met += 1;
+            }
+        }
+        assert!(met > 16, "{met}");
+    }
+}
+
+fn walls(set: &mut Tileset, a: &Area) -> Vec<(Point, Wall)> {
+    let of = |set: &Tileset, l: &crate::Instance| match set.key(l.piece) {
+        Some(Key::Wall(w)) => {
+            let n = set.px();
+            Some((Point::new(l.x.div_euclid(n), l.y.div_euclid(n)), *w))
+        }
+        _ => None,
+    };
+    let mut all = Vec::new();
+    for y in 0..=(a.h - 1) / CHUNK {
+        for x in 0..=(a.w - 1) / CHUNK {
+            let laid = set.lay(a, Point::new(x, y));
+            all.extend(laid.iter().filter_map(|l| of(set, l)));
+        }
+    }
+    all
+}
+
+/// A stone at the foot of a wall goes on before it as far as it is, and into the ground there: it does not end along the
+/// foot, nor at the end of the strip.
+#[test]
+fn no_stone_is_cut_off_at_the_foot() {
+    const N: i32 = 32;
+    let c = Content::embedded().unwrap();
+    for wall in ["rock", "basalt", "badlands", "mossy_rock"] {
+        let mut set = Tileset::new(&c, N as u16);
+        let a = hill(&c, wall, "meadow");
+        let feet: Vec<(Band, Bitmap)> = laid(&mut set, &a)
+            .into_iter()
+            .filter_map(|(k, b)| match k {
+                Key::Band(k) if matches!(k.style, Style::Foot { .. }) && k.edge == 0 => {
+                    Some((k, b))
+                }
+                _ => None,
+            })
+            .collect();
+        for (p, w) in walls(&mut set, &a) {
+            let (tri, by) = match w.face {
+                Dir8::E => (core_::Tri::W, (1, 0)),
+                Dir8::W => (core_::Tri::E, (-1, 0)),
+                Dir8::S => (core_::Tri::N, (0, 1)),
+                _ => continue,
+            };
+            if w.row != 0 || w.mask != WHOLE {
+                continue;
+            }
+            let phase = (
+                (p.x + by.0).rem_euclid(i32::from(ROCK_PERIOD[0])) as u8,
+                (p.y + by.1).rem_euclid(i32::from(ROCK_PERIOD[1])) as u8,
+            );
+            let Some((_, foot)) = feet.iter().find(|(b, _)| b.tri == tri && b.phase == phase)
+            else {
+                continue;
+            };
+            let bare = set.stock.rock_wall(&w);
+            let (mut cut, mut long, mut far) = (0, 0, 0);
+            // Not at the ends, where the next strip begins.
+            for k in 4..N - 4 {
+                let place = |s: i32| match w.face {
+                    Dir8::E => (s, k),
+                    Dir8::W => (N - 1 - s, k),
+                    _ => (k, s),
+                };
+                let (x, y) = place(N - 1);
+                let last = pixel(&bare, x, y);
+                let (x, y) = place(0);
+                let first = pixel(foot, x, y);
+                // The ground lies over what is as low as itself, and a line is where a stone ends.
+                if last.height > 1 && last.tone > 40 && first.cover == Cover::None {
+                    cut += 1;
+                    long = long.max(cut);
+                } else {
+                    cut = 0;
+                }
+                let (x, y) = place(14);
+                // Ending there on the ground it is whole.
+                far += i32::from(pixel(foot, x, y).height > 3);
+            }
+            assert!(long < 4, "{wall} {:?} at {p:?}: cut for {long}", w.face);
+            assert!(far < 3, "{wall} {:?} at {p:?}: {far} at the end", w.face);
+        }
+    }
+}
