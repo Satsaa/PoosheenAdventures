@@ -65,6 +65,15 @@ impl Lump {
         matches!(self.shape, Shape::Limb { to, from_r, to_r } if len(to) >= from_r.max(to_r))
     }
 
+    /// Whether it is a board, at least so wide from its middle.
+    fn is_flat(&self, least: f32) -> bool {
+        let Shape::Box(mut half, _) = self.shape else {
+            return false;
+        };
+        half.sort_unstable_by(f32::total_cmp);
+        half[0] * 3.0 < half[1] && half[1] >= least
+    }
+
     fn middle(&self) -> V3 {
         let (lo, hi) = self.corners();
         std::array::from_fn(|k| (lo[k] + hi[k]) * 0.5)
@@ -104,6 +113,8 @@ struct Spot {
     half: V3,
     /// It is not the main shape of its bone.
     lesser: bool,
+    /// It is a board, with a front and a back and nothing around it.
+    flat: bool,
 }
 
 /// A detail that goes on a shape.
@@ -163,15 +174,20 @@ fn across(v: V3) -> V3 {
     [-v[0], v[1], v[2]]
 }
 
+/// The number of the bone each bone is on.
+fn parents(bones: &[Bone]) -> Vec<Option<usize>> {
+    let on = |(i, b): (usize, &Bone)| {
+        let p = b.parent.as_ref()?;
+        bones[..i].iter().position(|q| q.name == *p)
+    };
+    bones.iter().enumerate().map(on).collect()
+}
+
 /// Where all bones are at rest, hidden or not.
-fn rests(bones: &[Bone]) -> Vec<Rest> {
+fn rests(bones: &[Bone], parents: &[Option<usize>]) -> Vec<Rest> {
     let mut out: Vec<Rest> = Vec::with_capacity(bones.len());
-    for (i, b) in bones.iter().enumerate() {
-        let on = b
-            .parent
-            .as_ref()
-            .and_then(|p| bones[..i].iter().position(|q| q.name == *p))
-            .map_or(Rest(ONE, [0.0; 3]), |p| out[p]);
+    for (b, on) in bones.iter().zip(parents) {
+        let on = on.map_or(Rest(ONE, [0.0; 3]), |p| out[p]);
         out.push(Rest(on.0.then(&Mat::turn(b.turn)), on.out(b.at)));
     }
     out
@@ -212,6 +228,7 @@ fn lump(p: &Part, mirrored: bool, bones: &[Bone], rests: &[Rest]) -> Option<Lump
 #[derive(Clone, Copy)]
 struct Sight {
     at: V3,
+    bone: usize,
     room: f32,
     /// It may lie under something that is worn, until that comes off.
     under: bool,
@@ -223,6 +240,9 @@ struct Sight {
 struct Ground<'z> {
     lumps: Vec<Lump>,
     rests: Vec<Rest>,
+    parents: Vec<Option<usize>>,
+    /// Bones with something cut out of them: one can look in.
+    open: Vec<usize>,
     clear: Vec<Sight>,
     /// The size of a pixel, at 32 to a tile.
     px: f32,
@@ -237,6 +257,10 @@ impl Ground<'_> {
             .filter(|&l| self.lumps[l].bone == bone)
             .collect();
         let least = zone.least * self.px;
+        if zone.form == Some(Form::Flat) {
+            let flat = own.iter().filter(|&&l| self.lumps[l].is_flat(least));
+            return flat.map(|&l| self.flat(bone, l)).collect();
+        }
         let thick = |long: bool| {
             own.iter()
                 .map(|&l| &self.lumps[l])
@@ -315,7 +339,39 @@ impl Ground<'_> {
             frame: columns(cross(front, up), front, up),
             half: [r, r, length * 0.5],
             lesser: false,
+            flat: false,
         })
+    }
+
+    /// A board, with its front toward the viewer.
+    fn flat(&self, bone: usize, l: usize) -> Spot {
+        let lump = &self.lumps[l];
+        let (_, half) = around(&lump.shape);
+        let way = |k: usize| {
+            let mut v = [0.0; 3];
+            v[k] = 1.0;
+            lump.rest.0.times(v)
+        };
+        let ways = [0, 1, 2].map(way);
+        let mut order = [0, 1, 2];
+        order.sort_by(|&a, &b| half[a].total_cmp(&half[b]));
+        let [thin, mut side, mut up] = order;
+        if ways[side][2].abs() > ways[up][2].abs() {
+            std::mem::swap(&mut side, &mut up);
+        }
+        let toward = |v: V3, to: V3| if dot(v, to) < 0.0 { mul(v, -1.0) } else { v };
+        let front = toward(ways[thin], [0.0, 0.93, 0.37]);
+        let above = toward(ways[up], [0.0, 0.0, 1.0]);
+        Spot {
+            lumps: vec![l],
+            bone,
+            other: None,
+            middle: lump.middle(),
+            frame: columns(cross(front, above), front, above),
+            half: [half[side], half[thin], half[up]],
+            lesser: false,
+            flat: true,
+        }
     }
 
     /// Round shapes of one bone that are one to the eye.
@@ -343,6 +399,7 @@ impl Ground<'_> {
             frame,
             half,
             lesser: false,
+            flat: false,
         }
     }
 
@@ -351,8 +408,26 @@ impl Ground<'_> {
         all.fold(f32::MAX, f32::min)
     }
 
-    /// The surface of a shape so many degrees around it and so far up, -1 to 1.
-    fn site(&self, spot: &Spot, round: f32, up: f32, hangs: bool) -> Option<Site> {
+    /// A place on a board and the way it faces there: from edge to edge of its front in half a turn, and back behind it.
+    fn on_board(spot: &Spot, round: f32, up: f32) -> (V3, V3) {
+        let [hx, hy, hz] = spot.half;
+        let round = (round + 90.0).rem_euclid(360.0) - 90.0;
+        let (across, side) = if round <= 90.0 {
+            (round / 90.0, 1.0)
+        } else {
+            ((180.0 - round) / 90.0, -1.0)
+        };
+        let at = [
+            across * 0.98 * hx,
+            side * hy,
+            up.clamp(-1.0, 1.0) * 0.98 * hz,
+        ];
+        let out = spot.frame.times([0.0, side, 0.0]);
+        (add(spot.middle, spot.frame.times(at)), out)
+    }
+
+    /// A place on anything else, felt for from outside, and the way it faces there.
+    fn on_round(&self, spot: &Spot, round: f32, up: f32) -> Option<(V3, V3)> {
         let a = round * PI / 180.0;
         let [hx, hy, hz] = spot.half;
         let way = unit([libm::sinf(a) * hx, libm::cosf(a) * hy, 0.0]);
@@ -377,7 +452,16 @@ impl Ground<'_> {
             v[k] = e;
             self.far(spot, add(p, v)) - self.far(spot, sub(p, v))
         };
-        let normal = unit([slope(0), slope(1), slope(2)]);
+        Some((p, unit([slope(0), slope(1), slope(2)])))
+    }
+
+    /// The surface of a shape so many degrees around it and so far up, -1 to 1.
+    fn site(&self, spot: &Spot, round: f32, up: f32, hangs: bool) -> Option<Site> {
+        let (p, normal) = if spot.flat {
+            Self::on_board(spot, round, up)
+        } else {
+            self.on_round(spot, round, up)?
+        };
         let above = [0.0, 0.0, 1.0];
         let (out, up) = if hangs {
             let out = beside(normal, above);
@@ -445,11 +529,27 @@ impl Ground<'_> {
             }
             false
         };
-        // An eye that is not on this shape is hidden by it or not, whatever grows there.
-        let apart = |s: &Sight| s.under || self.far(spot, s.at) > self.px * 2.0;
+        // An eye that is not on this shape is hidden by it or not, whatever grows there. One of something else may also
+        // be deep inside it.
+        let holds = self.open.contains(&spot.bone);
+        let apart = |s: &Sight| {
+            let far = self.far(spot, s.at) / self.px;
+            s.under || far > 2.0 || far < -2.0 && !holds && !self.carries(spot.bone, s.bone)
+        };
         let all = self.clear.iter().flat_map(|s| ways.map(|w| (*s, w)));
         all.filter(|(s, way)| !(apart(s) && hides(s.at, *way)))
             .collect()
+    }
+
+    /// Whether a bone is this one, or on it.
+    fn carries(&self, bone: usize, mut one: usize) -> bool {
+        while one != bone {
+            let Some(on) = self.parents[one] else {
+                return false;
+            };
+            one = on;
+        }
+        true
     }
 
     /// Whether something would stand before what must be seen from the start, or `later`, or in the ground.
@@ -486,11 +586,16 @@ impl<'a> Body<'a> {
     /// `spared` are roles of what must stay in sight, and `later` of what comes out in a later phase.
     pub fn detail(&mut self, size: f32, parts: usize, spared: &[u64], later: &[u64]) {
         let content = self.design.content;
-        let rests = rests(&self.model.bones);
+        let parents = parents(&self.model.bones);
+        let rests = rests(&self.model.bones, &parents);
         let hidden = |bones: &[Bone], b: usize| bones[b].swell.iter().all(|s| *s <= -1.0);
-        let mut lumps = Vec::new();
+        let (mut lumps, mut open) = (Vec::new(), Vec::new());
         for p in &self.model.parts[..parts] {
-            if matches!(p.join, Join::Cut) || self.model.skins[p.skin].is_mark() {
+            if matches!(p.join, Join::Cut) {
+                open.extend(self.model.bones.iter().position(|b| b.name == p.bone));
+                continue;
+            }
+            if self.model.skins[p.skin].is_mark() {
                 continue;
             }
             for mirrored in [false, true] {
@@ -520,6 +625,8 @@ impl<'a> Body<'a> {
             clear: Vec::new(),
             lumps,
             rests,
+            parents,
+            open,
             px: 1.0 / (32.0 * size),
             zones,
             trunk,
@@ -631,8 +738,7 @@ impl<'a> Body<'a> {
         let mut spare: Vec<f32> = vec![0.0; bones.len()];
         let mut comes = vec![false; bones.len()];
         for b in 0..bones.len() {
-            let above = bones[b].parent.as_ref();
-            let above = above.and_then(|p| bones[..b].iter().position(|q| q.name == *p));
+            let above = ground.parents[b];
             let role = self.joints[b].role;
             if self.joints[b].brought {
                 continue;
@@ -690,6 +796,7 @@ impl<'a> Body<'a> {
                     let mut sight = |p: V3| {
                         out.push(Sight {
                             at: ground.seen(rest.out(p), own),
+                            bone: b,
                             room: room * ground.px,
                             under,
                             later: comes[b],
@@ -805,15 +912,31 @@ impl<'a> Body<'a> {
                     if d.both {
                         b.scope.set("side", *s);
                     }
-                    if b.piece(d, spot, ground, sights, site, flip, up, &mut between) {
-                        laid += 1;
-                    }
+                    // Beside an eye there may be room for a smaller one.
+                    let fits = [1.0, 0.65].into_iter().any(|size| {
+                        b.piece(d, spot, ground, sights, site, flip, up, size, &mut between)
+                    });
+                    laid += usize::from(fits);
                     b.scope.back(mark);
                 }
             });
         });
         self.scope.back(start);
         laid
+    }
+
+    /// A bone at the same place as another, for all pieces there that come and go together.
+    fn goes_with(&mut self, on: String, end: &str, joint: Joint) -> String {
+        let own = format!("{on}-{end}");
+        if self.model.bones.iter().all(|b| b.name != own) {
+            self.model.bones.push(Bone {
+                name: own.clone(),
+                parent: Some(on),
+                ..Bone::default()
+            });
+            self.joints.push(joint);
+        }
+        own
     }
 
     /// One piece where it goes. False when there is no room for it.
@@ -830,6 +953,7 @@ impl<'a> Body<'a> {
         site: Site,
         flip: bool,
         up: f32,
+        size: f32,
         between: &mut Option<usize>,
     ) -> bool {
         // What stretches between two bones moves with the nearer one, or halfway between them.
@@ -852,7 +976,7 @@ impl<'a> Body<'a> {
         let near = near.min_by(|a, b| a.far(site.1).total_cmp(&b.far(site.1)));
         self.call(IT, near.map(|l| l.skin));
         let (parts, marks) = (self.model.parts.len(), self.model.marks.len());
-        let place = Place::root().flipped(flip);
+        let place = Place::root().flipped(flip).sized(size);
         for p in &d.sketch.parts {
             self.repeat(p.times.as_ref(), |b| b.part(&d.sketch, p, place));
         }
@@ -934,20 +1058,19 @@ impl<'a> Body<'a> {
             });
             name.clone_from(&self.model.bones[b].name);
         }
+        if self.feigns {
+            let joint = Joint {
+                role: BRISTLES,
+                ..Joint::default()
+            };
+            name = self.goes_with(name, "bristles", joint);
+        }
         if yields {
-            let own = format!("{name}-until");
-            if !self.model.bones.iter().any(|b| b.name == own) {
-                self.model.bones.push(Bone {
-                    name: own.clone(),
-                    parent: Some(name),
-                    ..Bone::default()
-                });
-                self.joints.push(Joint {
-                    yields: true,
-                    ..Joint::default()
-                });
-            }
-            name = own;
+            let joint = Joint {
+                yields: true,
+                ..Joint::default()
+            };
+            name = self.goes_with(name, "until", joint);
         }
         if let Some(role) = &d.role {
             // It swings by itself.
@@ -1006,6 +1129,8 @@ fn fair(mut there: usize, asked: impl Iterator<Item = usize>) -> usize {
 
 /// The skin of whatever a piece is on.
 const IT: u64 = Word::key("it");
+/// The role of what comes out on a thing that is none, when it wakes.
+const BRISTLES: u64 = Word::key("bristles");
 const I: u64 = Word::key("i");
 const N: u64 = Word::key("n");
 

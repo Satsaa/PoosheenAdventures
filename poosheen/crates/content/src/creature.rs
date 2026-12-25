@@ -510,6 +510,8 @@ impl Kind for Zone {
 pub enum Form {
     Round,
     Long,
+    /// Boards. Around one, -90 to 90 is its front from edge to edge, and the rest its back.
+    Flat,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]

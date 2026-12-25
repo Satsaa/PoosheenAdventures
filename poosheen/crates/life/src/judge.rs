@@ -1,5 +1,6 @@
 //! How well a creature reads, told from its picture.
 
+use crate::body::UPPER;
 use art::{Baker, Bitmap, Cover, Palette, Texel};
 use content::Model;
 use core_::geom::Dir8;
@@ -71,6 +72,11 @@ fn blind(model: &Model) -> Option<Model> {
 /// Starts of the names of bones that are bare on purpose, or no part of a creature.
 pub const SPARED: [&str; 2] = ["weakspot", "shroud"];
 
+/// Whether the name of a bone starts so, on either half of a joined body.
+pub fn named(bone: &str, start: &str) -> bool {
+    bone.strip_prefix(UPPER).unwrap_or(bone).starts_with(start)
+}
+
 /// The largest round patch of a drawing with nothing in it: no line, no edge, no other skin.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Bare {
@@ -92,18 +98,18 @@ pub fn bare(model: &Model, px: u16, view: Dir8, spared: &[&str]) -> Bare {
     const PAINT: usize = 40_000;
     let mut plain = model.clone();
     let skins = std::mem::take(&mut plain.skins);
-    let named = |skin: usize, name: usize| {
+    let painted = |skin: usize, name: usize| {
         let mut s = skins[skin].clone();
         (s.grain, s.flow, s.ramp.index) = (None, None, name as u16);
         s
     };
     // Every part and every mark in a color of its own, by which it is known in the drawing.
     for (i, p) in plain.parts.iter_mut().enumerate() {
-        plain.skins.push(named(p.skin, i));
+        plain.skins.push(painted(p.skin, i));
         p.skin = i;
     }
     for (i, m) in plain.marks.iter_mut().enumerate() {
-        plain.skins.push(named(m.skin, PAINT + i));
+        plain.skins.push(painted(m.skin, PAINT + i));
         m.skin = plain.skins.len() - 1;
         m.glint = None;
     }
@@ -118,7 +124,7 @@ pub fn bare(model: &Model, px: u16, view: Dir8, spared: &[&str]) -> Bare {
         let t = b.get(x, y).filter(|t| t.cover == Cover::Full)?;
         let part = of(t);
         let meant = part >= PAINT && model.marks[part - PAINT].keep
-            || part < PAINT && spared.iter().any(|s| model.parts[part].bone.starts_with(s))
+            || part < PAINT && spared.iter().any(|s| named(&model.parts[part].bone, s))
             || skins[skin(t)].glow > 0.5;
         (!meant).then_some(t)
     };
@@ -251,5 +257,18 @@ impl Look {
             .sum::<f32>()
             .sqrt();
         shape.sum::<f32>() / most.max(1e-3) * 0.6 + color.min(0.5) * 0.8
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::named;
+
+    #[test]
+    fn either_half_has_the_same_names() {
+        for bone in ["weakspot", "weakspot.heart", "upper.weakspot.heart"] {
+            assert!(named(bone, "weakspot"), "{bone}");
+        }
+        assert!(!named("upper.arm", "weakspot") && !named("arm.weakspot", "weakspot"));
     }
 }

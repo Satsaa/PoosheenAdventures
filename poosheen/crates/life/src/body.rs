@@ -80,6 +80,10 @@ impl Place<'_> {
     pub(crate) const fn flipped(self, flip: bool) -> Self {
         Self { flip, ..self }
     }
+
+    pub(crate) const fn sized(self, scale: f32) -> Self {
+        Self { scale, ..self }
+    }
 }
 
 pub struct Body<'a> {
@@ -92,11 +96,13 @@ pub struct Body<'a> {
     /// Names its features give it.
     pub names: Vec<&'a str>,
     skins: Vec<(usize, u64, usize)>,
+    /// It passes for a thing, and has nothing on it by which it could be told from one until it wakes.
+    pub feigns: bool,
 }
 
 const ZERO: V3 = [0.0; 3];
 /// Before the names of the upper half of a joined body, and before its numbers.
-const UPPER: &str = "upper.";
+pub const UPPER: &str = "upper.";
 const UP: &str = "up_";
 /// What one half of a joined body leaves to the other: the upper one while it goes, the lower one while it fights.
 const LEAVES: [f32; 2] = [0.6, 0.7];
@@ -137,6 +143,7 @@ impl<'a> Body<'a> {
             lights: Vec::new(),
             names: Vec::new(),
             skins: Vec::new(),
+            feigns: false,
         }
     }
 
@@ -171,6 +178,7 @@ impl<'a> Body<'a> {
             .fork("thing")
             .below(family.kin.len() + 1);
         let thing = family.member(one);
+        self.feigns = true;
         for (name, v) in ["thing_x", "thing_y", "thing_z"]
             .into_iter()
             .zip(thing.bulk())
