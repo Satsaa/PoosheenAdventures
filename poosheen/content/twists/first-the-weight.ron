@@ -1,0 +1,15 @@
+(
+    name: "First the weight",
+    about: "What lies in the pool is needed too, but it shuts the weight in for good.",
+    tags: ["water"],
+    level: (0, 0.8),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Water]),
+        Pocket(name: "b", by: [Wall, Low]),
+        Put(name: "s", what: [Button], zone: "a", tells: Some("door")),
+        Gate(zone: "b", name: "gb", what: [Door], hears: Some(("s", false))),
+        Put(name: "w", what: [Load], zone: "b"),
+        Put(name: "p", what: [Plate], zone: "main", tells: Some("door")),
+    ],
+)

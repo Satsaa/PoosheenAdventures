@@ -1347,6 +1347,7 @@ mod tests {
         let kit = Kit::new(content);
         for (name, have) in [
             ("Bells behind a weight", &["lift"][..]),
+            ("First the weight", &["lift", "dive", "float"][..]),
             ("Light lets one in", &["lift"][..]),
             ("Up by air, down by foot", &["lift"][..]),
             ("Weight behind thorns", &["lift", "burn"][..]),
