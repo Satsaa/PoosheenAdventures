@@ -197,9 +197,9 @@ impl Stock {
                     edge.way,
                 ),
             ];
-            for (_, from, way) in ends.into_iter().filter(|e| e.0 & TURNS != 0) {
+            for (end, from, way) in ends.into_iter().filter(|e| e.0 & TURNS != 0) {
                 if matches!(b.style, Style::Border(_)) {
-                    self.close(&mut out, material, from, way, -edge.way[1], (ox, oy));
+                    self.close(&mut out, material, end, from, way, -edge.way[1], (ox, oy));
                 } else {
                     self.cut(&mut out, material, from, way, (ox, oy));
                 }
@@ -209,12 +209,14 @@ impl Stock {
     }
 
     /// Ends a border where the ground turns toward the viewer: there one sees from the front how thick it is, as below the
-    /// ground beside it, and its outline goes on around that. It goes `way` to its end at `from`; `side` is less than 0 if
-    /// it lies west of the ground, and more if east.
+    /// ground beside it, and its outline goes on around that. It goes `way` to its `end` at `from`; `side` is less than 0
+    /// if it lies west of the ground, and more if east. A border north of the ground lies on neither side: where the ground
+    /// turns back below it to a sharp tip, nothing but the drop is past its end, and the outline goes down beside the tip.
     fn close(
         &self,
         out: &mut Bitmap,
         material: u16,
+        end: u8,
         from: [f32; 2],
         way: [f32; 2],
         side: f32,
@@ -228,16 +230,30 @@ impl Stock {
             (0..w).contains(&x) && (0..h).contains(&y) && border[(y * w + x) as usize]
         };
         let deep = (self.px as f32 * SLAB).round() as i32 + 3;
+        // Pixels right on the line where it ends are its own or past it, never neither.
+        let least = if end & TIES == 0 { -HAIR } else { HAIR };
+        let tip = way[1].abs() < HAIR && end & ANGLE == STRAIGHT;
+        let mut tips = Vec::new();
         let mut faces = Vec::new();
         let mut bare = Vec::new();
         for (x, y) in (0..w * h).map(|i| (i % w, i / w)) {
             let (px, py) = (x - out.pivot.x, y - out.pivot.y);
             let (dx, dy) = (px as f32 + 0.5 - from[0], py as f32 + 0.5 - from[1]);
-            let past = dx * way[0] + dy * way[1] > 0.0;
+            let past = dx * way[0] + dy * way[1];
             // Below the ground itself hangs its own side.
-            let free = dy < 0.0 || dx * side > 0.0;
-            if !past || !free || on(x, y) {
+            let free = tip || dy < 0.0 || dx * side > 0.0;
+            if past <= least || !free || on(x, y) {
                 continue;
+            }
+            // The ground at the tip, and its side below that, are no part of this band, but as high as a slab.
+            if tip
+                && dy > 0.0
+                && past < 2.0
+                && self
+                    .slab(material, [ox + px, oy + py], dy, Dir8::S)
+                    .is_some()
+            {
+                tips.push((x, y));
             }
             let below = (1..=deep).find(|k| on(x, y - k));
             let face = below
@@ -255,7 +271,7 @@ impl Stock {
             (0..w).contains(&x) && out.texels[(y * w + x) as usize].cover == Cover::Full
         };
         for (x, y) in bare {
-            if [-2, -1, 1, 2].into_iter().any(|by| full(out, x + by, y)) {
+            if tips.contains(&(x, y)) || [-2, -1, 1, 2].into_iter().any(|by| full(out, x + by, y)) {
                 out.texels[(y * w + x) as usize] = edge;
             }
         }
@@ -318,7 +334,7 @@ impl Stock {
     fn banked(&self, land: u16, b: &Band, edge: &Line, at: &At, [dx, dy]: [f32; 2]) -> Bank {
         let t = at.t + dx * edge.way[0] + dy * edge.way[1];
         let s = at.off + dy * edge.way[0] - dx * edge.way[1];
-        let d = self.growth(land, b, edge, t);
+        let wander = self.wander(land, b, edge, t);
         let mut best = Bank {
             off: f32::MAX,
             below: 0,
@@ -326,13 +342,10 @@ impl Stock {
         };
         for below in 0..=self.bank(land) {
             let up = below as f32;
-            let (off, own) = self.beyond(
-                land,
-                b,
-                edge,
-                [t - up * edge.way[1], s - up * edge.way[0]],
-                d,
-            );
+            let place = [t - up * edge.way[1], s - up * edge.way[0]];
+            // How it fills a corner is seen from both edges, so both must take it from the same place.
+            let d = wander.max(self.bends(land, b, edge, place[0]));
+            let (off, own) = self.beyond(land, b, edge, place, d);
             if off < best.off {
                 best = Bank { off, below, own };
             }
@@ -414,7 +427,8 @@ impl Stock {
         let look = |by: [f32; 2]| self.banked(land, b, edge, at, by);
         let here = look([0.0; 2]);
         if here.off > 0.0 {
-            if here.off < 1.5 && BESIDE.into_iter().any(|by| look(by).off <= 0.0) {
+            // Where land folds, the next pixel may lie on it though its edge seems farther than that.
+            if here.off < 3.0 && BESIDE.into_iter().any(|by| look(by).off <= 0.0) {
                 return step(0.0);
             }
             return self.foam_line(liquid, here.off, at);
@@ -443,6 +457,19 @@ impl Stock {
 
     /// How far a ground grows over its edge here. The same at every end, so that edges meet.
     fn growth(&self, material: u16, b: &Band, edge: &Line, t: f32) -> f32 {
+        self.wander(material, b, edge, t)
+            .max(self.bends(material, b, edge, t))
+    }
+
+    /// The part of its growth that it has from the corners at both ends.
+    fn bends(&self, material: u16, b: &Band, edge: &Line, t: f32) -> f32 {
+        let t = t.clamp(0.0, edge.long);
+        self.rest(material, b.ends.0, t)
+            .max(self.rest(material, b.ends.1, edge.long - t))
+    }
+
+    /// The part of its growth that comes and goes along the edge.
+    fn wander(&self, material: u16, b: &Band, edge: &Line, t: f32) -> f32 {
         let p = self.px as f32;
         let ragged = self.material(material).ragged.min(0.3) * p;
         if ragged <= 0.0 {
@@ -466,10 +493,7 @@ impl Stock {
         let near = near * near * (3.0 - 2.0 * near);
         let broad = noise(t / p + 0.37, 0.5, 0.31, [16.0, 1.0], id) - 0.35;
         let fine = noise(t / p, 0.5, 2.2 / p, [16.0, 1.0], id ^ 9) - 0.5;
-        (0.35 * ragged + near * ragged * (broad * 1.1 + fine * 0.35))
-            .max(0.0)
-            .max(self.rest(material, b.ends.0, t))
-            .max(self.rest(material, b.ends.1, edge.long - t))
+        (0.35 * ragged + near * ragged * (broad * 1.1 + fine * 0.35)).max(0.0)
     }
 
     fn band_texel(&self, b: &Band, edge: &Line, at: &At, afoot: Option<&Afoot>) -> Option<Texel> {
