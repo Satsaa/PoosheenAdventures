@@ -1,6 +1,6 @@
 //! From a design to a creature.
 
-use crate::body::{Body, HIDDEN};
+use crate::body::{Body, HIDDEN, UPPER};
 use crate::creature::{Chosen, Creature, Going, Stage, Strike};
 use crate::design::{Design, choose};
 use crate::motion::{Clips, For, Shape, pace, stride};
@@ -501,7 +501,9 @@ fn stage(s: &Showdown, body: &mut Body<'_>) -> Stage {
                 .parent
                 .as_ref()
                 .and_then(|p| body.model.bones.iter().position(|q| q.name == *p));
-            let named = |w: &Word| w.key == j.role || w.text == b.name;
+            // What the upper half of a joined body wears is called as on any other.
+            let own = b.name.strip_prefix(UPPER).unwrap_or(&b.name);
+            let named = |w: &Word| w.key == j.role || w.text == own;
             on.push(words.iter().any(named) || above.is_some_and(|p| on[p]));
         }
         on
