@@ -699,6 +699,28 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
             ));
         }
     }
+    // Paving is never just a scrap that hangs on nothing.
+    let mut whole: BTreeMap<u16, BTreeSet<Bit>> = BTreeMap::new();
+    for w in &towns.roads {
+        let made = &content.roads[w.made];
+        if !made.tags.iter().any(|t| t.0 == "laid") {
+            continue;
+        }
+        let ground = made.ground.index;
+        let on = |b: Bit| floor(b).filter(|_| painted.get(&b) == Some(&ground));
+        let seen = whole.entry(ground).or_default();
+        for b in w.line.iter().map(|p| (p.x, p.y, Tri::N as u8)) {
+            if on(b).is_none() || seen.contains(&b) {
+                continue;
+            }
+            let all = walk([b], on, &spans);
+            // Four to a tile.
+            if all.len() < 32 {
+                s.say(format!("a scrap of {} lies at {b:?}", made.name));
+            }
+            seen.extend(all);
+        }
+    }
     placing(&mut s, land, towns);
     let first = towns.towns.first().map(|t| t.site.at);
     for (i, g) in goals.iter().enumerate() {
@@ -715,6 +737,29 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
         }
     }
     s.faults
+}
+
+/// Roads lead from somewhere to somewhere: where one ends there is another way, a place or a goal, and not a cliff.
+fn ends(seed: u64, towns: &Towns, goals: &[Goal], content: &Content) -> Vec<String> {
+    let near = |a: Point, b: Point, most: i32| (a.x - b.x).abs().max((a.y - b.y).abs()) <= most;
+    let streets = || towns.towns.iter().flat_map(|t| &t.streets);
+    let mut out = Vec::new();
+    for (i, w) in towns.roads.iter().enumerate() {
+        for p in [w.line[0], w.line[w.line.len() - 1]] {
+            let others = towns.roads.iter().enumerate().filter(|o| o.0 != i);
+            let mut ways = others.map(|o| o.1).chain(streets());
+            let good = ways.any(|o| o.line.contains(&p))
+                || goals.iter().any(|g| near(g.at, p, 2))
+                || towns.towns.iter().any(|t| near(t.site.at, p, 2));
+            if !good {
+                let name = &content.roads[w.made].name;
+                out.push(format!(
+                    "seed {seed}: a {name} ends before nothing at {p:?}"
+                ));
+            }
+        }
+    }
+    out
 }
 
 fn report(faults: &[String]) {
@@ -758,6 +803,7 @@ fn grown_country_keeps_the_rules() {
             faults.push(format!("seed {seed}: nobody lives here"));
         }
         faults.extend(check(seed, &land, &towns, &goals, &content));
+        faults.extend(ends(seed, &towns, &goals, &content));
     }
     assert!(
         towns_in_all as u64 > seeds(),
@@ -812,6 +858,7 @@ fn roads_cross_only_where_they_may() {
             }
         }
         faults.extend(check(seed, &land, &towns, &[], &content));
+        faults.extend(ends(seed, &towns, &goals, &content));
     }
     assert!(crossed > 20, "only {crossed} crossings");
     report(&faults);
