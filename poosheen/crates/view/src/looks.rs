@@ -636,6 +636,7 @@ impl Art for Looks {
                     z: i32::from(b.level) * self.px,
                     up: l.up,
                     reach: l.reach,
+                    steady: l.reach,
                     color: [0, 1, 2].map(|i| f32::from(color[i]) / 255.0),
                     power: 0.7,
                 };

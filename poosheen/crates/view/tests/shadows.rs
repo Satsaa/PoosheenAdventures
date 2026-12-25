@@ -404,6 +404,7 @@ fn a_lamp_throws_shadows_away_from_itself() {
                     z: 0,
                     up: 24,
                     reach: 150.0,
+                    steady: 150.0,
                     color: [1.0; 3],
                     power: 1.0,
                 }),
@@ -435,6 +436,7 @@ fn shadows_do_what_the_settings_say() {
             z: 0,
             up: 24,
             reach: 150.0,
+            steady: 150.0,
             color: [1.0; 3],
             power: 1.0,
         };
@@ -523,6 +525,7 @@ fn no_shadow_lies_on_the_top_of_a_wall_indoors() {
             z: 0,
             up: 24,
             reach: 150.0,
+            steady: 150.0,
             color: [1.0; 3],
             power: 1.0,
         });

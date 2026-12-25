@@ -171,6 +171,17 @@ struct Entry {
     heads: Vec<Arc<[u32]>>,
     foot: i32,
     deep: bool,
+    /// See [`Atlas::stirs`].
+    stirs: bool,
+}
+
+/// One drawing of a strip.
+pub struct Drawing {
+    pub number: u16,
+    /// How far it reaches from its pivot: left, up, right, down.
+    pub reach: [i32; 4],
+    /// The parts that throw its shadow, if any do.
+    pub heads: Option<Arc<[u32]>>,
 }
 
 impl Entry {
@@ -227,6 +238,14 @@ fn deep(b: &Bitmap, foot: i32) -> bool {
         t.height > 3 && foot - under > ROWS
     };
     seen.clone().filter(behind).count() * PART >= seen.count().max(1)
+}
+
+/// Whether two pictures cover the same pixels, each at the same height.
+fn alike(a: &Arc<Bitmap>, b: &Arc<Bitmap>) -> bool {
+    let of = |t: &Texel| (t.cover != Cover::None, t.height);
+    Arc::ptr_eq(a, b)
+        || ((a.w, a.h, a.pivot) == (b.w, b.h, b.pivot)
+            && a.texels.iter().map(of).eq(b.texels.iter().map(of)))
 }
 
 pub struct Atlas {
@@ -319,14 +338,14 @@ impl Atlas {
         self.entries.get(&key).map(Entry::place)
     }
 
-    /// The parts that throw the shadow of a strip in the drawing that shows at a time, as `draw.wgsl` chooses it.
-    pub fn heads(
+    /// The drawing of a strip that shows at a time, as `draw.wgsl` chooses it.
+    pub fn drawing(
         &self,
         key: Key,
         seconds: f32,
         ahead: f32,
         hold: Option<u16>,
-    ) -> Option<Arc<[u32]>> {
+    ) -> Option<Drawing> {
         let e = self.entries.get(&key)?;
         let i = match hold {
             Some(h) => u32::from(h).min(e.frames - 1),
@@ -335,7 +354,22 @@ impl Atlas {
                 (on.floor() as i32).rem_euclid(e.frames as i32) as u32
             }
         };
-        e.heads.get(i as usize).filter(|h| !h.is_empty()).cloned()
+        let s = e.spots.get(i as usize)?;
+        Some(Drawing {
+            number: i as u16,
+            reach: [
+                s.pivot.0,
+                s.pivot.1,
+                s.w as i32 - s.pivot.0,
+                s.h as i32 - s.pivot.1,
+            ],
+            heads: e.heads.get(i as usize).filter(|h| !h.is_empty()).cloned(),
+        })
+    }
+
+    /// Whether some of a strip's drawings have another outline or other heights than the first.
+    pub fn stirs(&self, key: Key) -> bool {
+        self.entries.get(&key).is_some_and(|e| e.stirs)
     }
 
     /// Puts what throws the shadows of some drawings on the card. Where there is no room for it they throw none.
@@ -470,6 +504,7 @@ impl Atlas {
             heads,
             foot,
             deep: deep(&strip.frames[0], foot),
+            stirs: strip.frames.iter().any(|b| !alike(b, &strip.frames[0])),
         };
         let mut place = entry.place();
         self.entries.insert(key, entry);

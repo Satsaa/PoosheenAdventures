@@ -436,6 +436,7 @@ impl Overview {
                 z: 10,
                 up: 2,
                 reach: 12.0,
+                steady: 12.0,
                 color: std::array::from_fn(|i| {
                     lot.iter().map(|l| l.color[i]).sum::<f32>() / many as f32
                 }),

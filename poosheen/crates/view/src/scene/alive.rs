@@ -459,11 +459,13 @@ impl Scene {
                 *all += s * f32::from(one) / 255.0;
             }
         }
+        let reach = px * (1.6 + 2.4 * (size / px).min(1.0));
         (size > 0.0).then(|| Lamp {
             at: Point::new(t.at.x + (x / size) as i32, t.at.y + 2),
             z: t.z,
             up: (-y / size).max(1.0) as i32,
-            reach: px * (1.6 + 2.4 * (size / px).min(1.0)),
+            reach,
+            steady: reach,
             color: color.map(|c| c / size),
             power: 0.35 + 0.4 * (size / px).min(1.0),
         })

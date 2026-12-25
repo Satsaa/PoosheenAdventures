@@ -285,9 +285,19 @@ pub struct Lamp {
     pub up: i32,
     /// Pixels it reaches.
     pub reach: f32,
+    /// The farthest it ever does: a flame that flickers reaches less far now and then, and its shadows stay as they are.
+    pub steady: f32,
     /// 0 to 1 each.
     pub color: [f32; 3],
     pub power: f32,
+}
+
+impl Lamp {
+    /// Lets it reach so many times as far.
+    pub fn widen(&mut self, by: f32) {
+        self.reach *= by;
+        self.steady *= by;
+    }
 }
 
 /// A few pixels drawn over the lit picture.

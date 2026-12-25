@@ -57,6 +57,7 @@ view shaders FOLDER           write the shaders as the card gets them
   --things N        bench: things in view
   --lamps N         bench: lamps in view
   --frames N        bench: frames to time
+  --pan N           pixels of the window that the view moves with each picture, or frame of bench
   --each            bench: what each graphics setting and preset costs
   --start           bench: what there is to wait for before the first picture
 
@@ -79,6 +80,7 @@ struct Choices {
     things: usize,
     lamps: usize,
     frames: usize,
+    pan: f64,
     events: Vec<String>,
     taps: Vec<Point>,
     /// When, if not long ago.
@@ -134,6 +136,7 @@ fn read(args: &[String]) -> Result<Choices, String> {
         things: 2000,
         lamps: 200,
         frames: 120,
+        pan: 0.0,
         events: Vec::new(),
         taps: Vec::new(),
         tapped: None,
@@ -212,6 +215,7 @@ fn read(args: &[String]) -> Result<Choices, String> {
             "--set" => {
                 s.graphics.say(next()?)?;
             }
+            "--pan" => c.pan = number(a, next()?)?,
             "--each" => c.each = true,
             "--start" => c.start = true,
             "--seconds" => {
@@ -385,6 +389,9 @@ fn shot(c: &Choices) -> Result<(), String> {
     }
     for (i, seconds) in c.seconds.iter().enumerate() {
         v.set_seconds(*seconds);
+        if c.pan != 0.0 {
+            v.drag(-c.pan, 0.0);
+        }
         let out = match (c.seconds.len(), out.strip_suffix(".png")) {
             (2.., Some(name)) => format!("{name}-{}.png", i + 1),
             _ => out.to_owned(),
@@ -556,6 +563,7 @@ fn measure(
     view: &wgpu::TextureView,
     frames: usize,
     skip: usize,
+    pan: f64,
 ) -> Result<Measured, String> {
     // What is seen at first is made before anything is measured.
     for _ in 0..3000 {
@@ -570,6 +578,9 @@ fn measure(
     let mut m = Measured::default();
     for i in 0..frames {
         let start = std::time::Instant::now();
+        if pan != 0.0 {
+            v.drag(-pan, 0.0);
+        }
         v.advance(1.0 / 60.0);
         let took = v.draw(&mut off.renderer, view, None).ok_or("no world")?;
         let times = off.renderer.card_time();
@@ -632,7 +643,7 @@ fn each(
             v.draw_by(|to| to.clone_from(g));
             // All at the same moment, or flames and folk would differ.
             v.set_seconds(3.0);
-            let m = measure(v, off, view, 2 + frames.div_ceil(ROUNDS), 2)?;
+            let m = measure(v, off, view, 2 + frames.div_ceil(ROUNDS), 2, 0.0)?;
             let now = Row::of(&m);
             *found = Some(found.take().map_or(now, |f| f.or(now)));
         }
@@ -745,7 +756,7 @@ fn bench(mut c: Choices) -> Result<(), String> {
         all,
         lacking,
         last: s,
-    } = measure(&mut v, &mut off, &view, frames, 5)?;
+    } = measure(&mut v, &mut off, &view, frames, 5, c.pan)?;
     let middle = |mut v: Vec<Duration>| {
         v.sort_unstable();
         let ms = |i: usize| v[i].as_secs_f64() * 1e3;
@@ -762,6 +773,10 @@ fn bench(mut c: Choices) -> Result<(), String> {
     println!(
         "picture    {}x{}, {} world pixels lit",
         c.size.0, c.size.1, s.pixels
+    );
+    println!(
+        "anew       {} pixels of the mask of shadows in the last frame",
+        s.anew
     );
     println!(
         "instances  {} pieces in {} chunks, {} sprites, {} lamps, {} dots, {} atlas pages",
