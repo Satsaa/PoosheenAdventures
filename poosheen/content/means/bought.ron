@@ -3,5 +3,5 @@
     gives: (any: ["ware", "builder", "banana", "charm", "raw"]),
     weight: 1.2,
     find: [Person("seller", (sells: "it"))],
-    steps: [(act: Buy("it", "seller", 25), says: ["{the it}? My last one. It is always my last one.", "I was keeping it for somebody. You will do.", "Do not haggle. I cry, and then you pay more.", "For you, twenty-five. For anybody else, also twenty-five."], log: "{seller}, the {seller.trade}, has {a it} for sale.")],
+    steps: [(act: Buy("it", "seller", 25), says: ["{the it}? My last one. It is always my last one.", "I was keeping it for somebody. You will do.", "Do not haggle. I cry, and then you pay more.", "For you, twenty-five. For anybody else, also twenty-five."], log: "{seller} has {a it} for sale.")],
 )
