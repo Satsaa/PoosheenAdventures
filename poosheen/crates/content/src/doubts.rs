@@ -178,8 +178,8 @@ mod tests {
                 "nothing is to be seen",
             ),
             (
-                "abilities/sing.ron",
-                "(name: \"Singing\")",
+                "abilities/yodel.ron",
+                "(name: \"Yodeling\")",
                 "nothing asks for it",
             ),
             (
