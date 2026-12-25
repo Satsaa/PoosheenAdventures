@@ -3,7 +3,7 @@
 #[path = "../examples/insides/briefs.rs"]
 mod briefs;
 
-use content::{Content, Ref, Role, Stands, Uses, Why};
+use content::{Built, Content, Kind, Ref, Role, Stands, Uses, Why};
 use core_::{Area, AreaKind, Building, Cell, Dir8, Form, Placed, Point, Tile, Tri};
 use pa_inside::{Brief, Inside, build, build_with_plan, laws, plot_of};
 use std::collections::{BTreeMap, BTreeSet};
@@ -980,4 +980,67 @@ fn what_drains_a_pool_stands_on_its_bank() {
         }
     });
     assert!(drains.into_inner() > 0, "there is no pool to drain");
+}
+
+/// One sees a room from the south: no furniture stands before a window, and hardly any lamp before furniture.
+#[test]
+fn nothing_hides_a_window() {
+    let window = CONTENT.things.find("window").expect("it is there");
+    // Windows, those hidden, lamps, and those that hide something.
+    let many = std::sync::Mutex::new([0_usize; 4]);
+    each(0..core_::trials(16), |_, _, brief, x| {
+        if CONTENT.places[brief.place].build != Built::Home {
+            return;
+        }
+        let kind = |t: &Placed| &CONTENT.things[Ref::<content::Thing>::new(t.thing)];
+        // It covers a good part of the tile behind it.
+        let tall = |t: &Placed| {
+            let half = f32::from(t.span.1) / 2.0;
+            kind(t).solid
+                && kind(t).stands == Stands::Floor
+                && CONTENT.rise(Ref::new(t.thing)) > half + 0.3
+        };
+        let behind = |t: &Placed, o: &Placed| {
+            let (w, h) = (i32::from(o.span.0), i32::from(o.span.1));
+            o.at.y + h == t.at.y && t.at.x < o.at.x + w && o.at.x < t.at.x + i32::from(t.span.0)
+        };
+        let mut many = many.lock().unwrap();
+        for a in &x.areas {
+            for t in &a.things {
+                if t.thing == window.index {
+                    many[0] += 1;
+                    many[1] += usize::from(a.things.iter().any(|f| tall(f) && behind(f, t)));
+                }
+                if kind(t).light.is_some() && tall(t) && t.span == (1, 1) {
+                    let hides = |o: &Placed| kind(o).solid && behind(t, o);
+                    many[2] += 1;
+                    many[3] += usize::from(a.things.iter().any(hides));
+                }
+            }
+        }
+    });
+    let [windows, hidden, lamps, before] = many.into_inner().unwrap();
+    assert!(windows > 20, "only {windows} windows");
+    assert_eq!(hidden, 0, "windows of {windows} behind something");
+    assert!(before * 5 <= lamps, "{before} of {lamps} lamps hide things");
+}
+
+/// A large hall is no empty floor: some have several scenes.
+#[test]
+fn large_halls_have_more_than_one_scene() {
+    let most = std::sync::atomic::AtomicUsize::new(0);
+    each(0..core_::trials(16), |_, _, brief, x| {
+        if CONTENT.places[brief.place].build != Built::Halls {
+            return;
+        }
+        for r in &x.rooms {
+            let scenes = x.stood.iter().filter(|s| {
+                s.folder == content::Setpiece::FOLDER
+                    && s.at.0 == r.area
+                    && r.tiles.contains(&s.at.1)
+            });
+            most.fetch_max(scenes.count(), std::sync::atomic::Ordering::Relaxed);
+        }
+    });
+    assert!(most.into_inner() > 1);
 }
