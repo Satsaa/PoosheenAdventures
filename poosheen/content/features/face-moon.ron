@@ -8,11 +8,11 @@
         skins: [("mask", (like: "pale", shine: 0.3, polish: 0.5))],
         parts: [
             // A sickle: points on an arc.
-            (bone: "@", skin: "mask", times: 9, shape: Limb(to: ("hx * 0.95 * (cos(i * 22 + 90) - cos(i * 22 + 68))", 0, "hz * 1.15 * (sin(i * 22 + 90) - sin(i * 22 + 68))"), from_r: "hx * (0.36 - 0.012 * (i - 5) * (i - 5)) * 0.95", to_r: "hx * (0.36 - 0.012 * (i - 4) * (i - 4)) * 0.95"), at: ("hx * 0.95 * cos(i * 22 + 68)", "hy * 0.86", "hz * 1.15 * sin(i * 22 + 68)"), join: Soft(0.02)),
+            (skin: "mask", times: 9, shape: Limb(to: ("hx * 0.95 * (cos(i * 22 + 90) - cos(i * 22 + 68))", 0, "hz * 1.15 * (sin(i * 22 + 90) - sin(i * 22 + 68))"), from_r: "hx * (0.36 - 0.012 * (i - 5) * (i - 5)) * 0.95", to_r: "hx * (0.36 - 0.012 * (i - 4) * (i - 4)) * 0.95"), at: ("hx * 0.95 * cos(i * 22 + 68)", "hy * 0.86", "hz * 1.15 * sin(i * 22 + 68)"), join: Soft(0.02)),
         ],
         marks: [
-            (bone: "@", skin: "eye", shape: Egg((0.050, 0.3, 0.034)), at: ("-hx * 0.88", "hy * 1.1", "hz * 0.26"), turn: (0, 18, 0)),
-            (bone: "@", skin: "eye", shape: Limb(to: ("hx * 0.34", 0, "-hz * 0.20"), from_r: 0.010, to_r: 0.020), at: ("-hx * 0.80", "hy * 1.1", "-hz * 0.58")),
+            (skin: "eye", shape: Egg((0.050, 0.3, 0.034)), at: ("-hx * 0.88", "hy * 1.1", "hz * 0.26"), turn: (0, 18, 0)),
+            (skin: "eye", shape: Limb(to: ("hx * 0.34", 0, "-hz * 0.20"), from_r: 0.010, to_r: 0.020), at: ("-hx * 0.80", "hy * 1.1", "-hz * 0.58")),
         ],
     ),
 )

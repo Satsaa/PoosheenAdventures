@@ -2,15 +2,19 @@
 (
     slot: "face",
     fit: (weight: 1.4, suits: [("ruin", 3), ("magic", 3), ("forest", 1.6)]),
-    words: ["masked"],
+    words: ["visored", "masked"],
     names: ["Masked"],
     sketch: (
+        bones: [(name: "look")],
         parts: [
-            (bone: "@", skin: "horn", shape: Egg(("hx * 0.80", "hy * 0.5", "hz * 0.88")), at: (0, "hy * 0.62", "hz * 0.02")),
+            (skin: "horn", shape: Egg(("hx * 0.80", "hy * 0.5", "hz * 0.88")), at: (0, "hy * 0.62", "hz * 0.02")),
         ],
         marks: [
-            (bone: "@", skin: "dark", shape: Limb(to: ("hx * 0.22", 0, "-hz * 0.55"), from_r: 0.022, to_r: 0.006), at: ("-hx * 0.18", "hy", "hz * 0.86")),
-            (bone: "@", skin: "accent", shape: Box(("hx * 0.16", 0.4, 0.022), 0), at: ("hx * 0.5", "hy", "-hz * 0.28"), turn: (0, 12, 0), mirror: true),
+            // What looks out of it is not seen, so it has eyes of its own.
+            (bone: "look", on: "root", skin: "eye", shape: Egg(("hx * 0.19", 0.3, "hz * 0.17")), at: ("hx * 0.36", "hy * 1.06", "hz * 0.12"), turn: (0, -14, 0), mirror: true),
+            (bone: "look", on: "root", skin: "glare", shape: Egg((0.032, 0.3, 0.026)), at: ("hx * 0.34", "hy * 1.06", "hz * 0.11"), mirror: true, keep: true, glint: "glare"),
+            (skin: "dark", shape: Limb(to: ("hx * 0.22", 0, "-hz * 0.55"), from_r: 0.022, to_r: 0.006), at: ("-hx * 0.18", "hy", "hz * 0.86")),
+            (skin: "accent", shape: Box(("hx * 0.16", 0.4, 0.022), 0), at: ("hx * 0.5", "hy", "-hz * 0.28"), turn: (0, 12, 0), mirror: true),
         ],
     ),
 )

@@ -21,7 +21,7 @@ use web_time::Instant;
 /// Pixels to a tile of single things, and of whole scenes, which are many pictures.
 const NEAR: i32 = 32;
 const WIDE: i32 = 16;
-/// Looks of a plan that are shown.
+/// Looks of a plan that are shown, and things of a sort.
 const ROW: usize = 8;
 /// Tiles of a corner of the world.
 const CORNER: (i32, i32) = (12, 9);
@@ -231,54 +231,8 @@ impl Studio {
                 let one = |c: life::Creature| (c.name.clone(), Source::grown(c));
                 all.map(one).collect()
             }
-            "crafts" => {
-                let things = c.things.iter().map(|t| t.2);
-                let own = things.filter(|t| {
-                    let make = t.item.as_ref().and_then(|i| i.make.as_ref());
-                    make.and_then(|m| m.craft) == Some(Ref::new(index))
-                });
-                own.filter_map(|t| self.first_of(t)).take(ROW).collect()
-            }
-            "natures" => {
-                let own = |t: &&Thing| t.nature == Some(Ref::new(index));
-                let (worn, plain): (Vec<_>, Vec<_>) = (c.things.iter().map(|t| t.2))
-                    .filter(own)
-                    .partition(|t| !t.guises.is_empty());
-                let all = plain.into_iter().take(ROW - 2).chain(worn);
-                all.filter_map(|t| self.first_of(t)).take(ROW * 3).collect()
-            }
-            "guises" => {
-                let guise = Ref::new(index);
-                let things = c.things.iter().map(|t| t.2);
-                let own = things.filter(|t| t.guises.last() == Some(&guise));
-                own.filter_map(|t| self.first_of(t)).take(ROW * 2).collect()
-            }
-            "arms" => {
-                let arm = &c.arms[Ref::new(index)];
-                let own = c.things.iter().filter(|(_, name, t)| {
-                    let sort = t.item.as_ref().and_then(|_| c.arm_of(name, t));
-                    sort.is_some_and(|a| std::ptr::eq(a, arm))
-                });
-                own.filter_map(|t| self.first_of(t.2)).take(ROW).collect()
-            }
             "materials" => one(self.patch(index)),
             "shells" => (0..5).map(|i| (String::new(), house(index, i))).collect(),
-            // On whatever can show any of them.
-            "signs" => {
-                let sign = &c.signs[Ref::new(index)];
-                let things = c.things.iter().map(|t| t.2);
-                let all = things.filter_map(|t| {
-                    let model = &c.models[t.models.first()?.0];
-                    model.signs.as_ref()?;
-                    let shown = Source::Model {
-                        model: Arc::new(model.telling(&[sign])),
-                        light: t.light.or(t.lit),
-                        tags: Vec::new(),
-                    };
-                    Some((t.name.clone(), shown))
-                });
-                all.take(ROW).collect()
-            }
             "particles" => one(Source::Air(vec![(Ref::new(index), 1.0)])),
             "moods" => {
                 let brings = &c.moods[Ref::new(index)].brings;
@@ -290,6 +244,77 @@ impl Studio {
             }
             _ => Vec::new(),
         }
+    }
+
+    /// Things made or grown by a file, or that can show it: those first that are `here`, in this world.
+    pub fn things_of(
+        &self,
+        folder: &str,
+        index: u16,
+        here: &dyn Fn(Ref<Thing>) -> bool,
+    ) -> Vec<(Ref<Thing>, String, Source)> {
+        let c = &self.content;
+        let own = |is: &dyn Fn(&str, &Thing) -> bool| -> Vec<Ref<Thing>> {
+            let all = c.things.iter().filter(|(_, name, t)| is(name, t));
+            let mut all: Vec<_> = all.map(|t| t.0).collect();
+            all.sort_by_key(|r| !here(*r));
+            all
+        };
+        let mut sign = None;
+        let (all, many) = match folder {
+            "crafts" => {
+                let craft = |t: &Thing| t.item.as_ref()?.make.as_ref()?.craft;
+                (own(&|_, t| craft(t) == Some(Ref::new(index))), ROW)
+            }
+            "natures" => {
+                let all = own(&|_, t| t.nature == Some(Ref::new(index)));
+                let (worn, plain): (Vec<_>, Vec<_>) =
+                    (all.into_iter()).partition(|r| !c.things[*r].guises.is_empty());
+                // Some room is left for what they look like in other states.
+                let mut all: Vec<_> = plain.into_iter().take(ROW - 2).chain(worn).collect();
+                all.sort_by_key(|r| !here(*r));
+                (all, ROW * 3)
+            }
+            "guises" => {
+                let guise = Ref::new(index);
+                let mut all = own(&|_, t| t.guises.contains(&guise));
+                // What has only this, or this above all, shows it best.
+                all.sort_by_key(|r| (!here(*r), c.things[*r].guises.last() != Some(&guise)));
+                (all, ROW * 2)
+            }
+            "arms" => {
+                let arm = &c.arms[Ref::new(index)];
+                let sort = |name: &str, t: &Thing| {
+                    let sort = t.item.as_ref().and_then(|_| c.arm_of(name, t));
+                    sort.is_some_and(|a| std::ptr::eq(a, arm))
+                };
+                (own(&sort), ROW)
+            }
+            // On whatever can show any of them.
+            "signs" => {
+                sign = Some(&c.signs[Ref::new(index)]);
+                let shows = |t: &Thing| Some(c.models[t.models.first()?.0].signs.is_some());
+                (own(&|_, t| shows(t) == Some(true)), ROW)
+            }
+            _ => return Vec::new(),
+        };
+        let look = |r: Ref<Thing>| {
+            let t = &c.things[r];
+            let (name, source) = match sign {
+                Some(sign) => {
+                    let model = c.models[t.models.first()?.0].telling(&[sign]);
+                    let source = Source::Model {
+                        model: Arc::new(model),
+                        light: t.light.or(t.lit),
+                        tags: Vec::new(),
+                    };
+                    (t.name.clone(), source)
+                }
+                None => self.first_of(t)?,
+            };
+            Some((r, name, source))
+        };
+        all.into_iter().filter_map(look).take(many).collect()
     }
 
     /// Creatures as unlike each other as their plan has them: of all ranks, from all sorts of countries.

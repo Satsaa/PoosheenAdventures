@@ -37,6 +37,8 @@ const SHUNS: &str = "never";
 const AGAINST: [&str; 4] = ["needs", "opens", "weakness", "on"];
 /// Fields with words by which an entry is told in a world.
 const TOLD_BY: [&str; 2] = ["seen", "on"];
+/// Folders of what whole creatures are grown from. Their looks are such creatures.
+const BODIES: [&str; 2] = ["plans", "breeds"];
 /// What people do, which they are named after.
 pub(super) const WORK: [&str; 2] = ["trades", "figures"];
 
@@ -224,10 +226,19 @@ impl Book {
     fn look_for(&mut self, i: usize, many: usize) -> Looks {
         let all = self.own(i);
         if !all.is_empty() {
-            return Looks {
-                all,
-                from: Shown::Own,
+            let from = match self.entries[i].of {
+                Of::File(p) if BODIES.contains(&self.pages[p].folder) => {
+                    let known = self.owners(self.pages[p].folder, self.pages[p].index).0;
+                    let linked = all.iter().any(|l| l.to.is_some());
+                    if linked || !known.is_empty() {
+                        Shown::Living
+                    } else {
+                        Shown::Grown
+                    }
+                }
+                _ => Shown::Own,
             };
+            return Looks { all, from };
         }
         let Of::File(p) = self.entries[i].of else {
             return Looks {
@@ -240,6 +251,16 @@ impl Book {
             return Looks::default();
         }
         let mut living = self.living(folder, index, many);
+        if !living.iter().any(|l| self.leads(l)) {
+            // Rather an item that is here than a creature that is not.
+            let all = self.made_with(folder, index, many);
+            if all.first().is_some_and(|l| self.leads(l)) {
+                return Looks {
+                    all,
+                    from: Shown::Items,
+                };
+            }
+        }
         let from = if living.is_empty() {
             Shown::Grown
         } else {
@@ -292,6 +313,14 @@ impl Book {
         Looks::default()
     }
 
+    /// Whether there is somewhere to go to for a look.
+    fn leads(&self, look: &Look) -> bool {
+        let there = |to: usize| {
+            matches!(self.entries[to].of, Of::Person(_)) || !self.found[to].spots.is_empty()
+        };
+        !look.at.is_empty() || look.to.is_some_and(there)
+    }
+
     /// Looks that are its own.
     fn own(&mut self, i: usize) -> Vec<Look> {
         match self.entries[i].of.clone() {
@@ -301,8 +330,34 @@ impl Book {
                 if let Some((lit, at)) = lit.flatten() {
                     return vec![itself(String::new(), lit, at)];
                 }
-                let all = self.looks.of_file(folder, index).into_iter();
-                all.map(|(n, s)| itself(n, s, Vec::new())).collect()
+                let page = |t| {
+                    let id = format!("things/{}", self.content.things.name(t));
+                    self.ids.get(&id).copied()
+                };
+                let here = |t| page(t).is_some_and(|i| self.found[i].count > 0);
+                let things = self.looks.things_of(folder, index, &here);
+                if !things.is_empty() {
+                    let look = |(t, n, s)| Look {
+                        to: page(t),
+                        ..itself(n, s, Vec::new())
+                    };
+                    return things.into_iter().map(look).collect();
+                }
+                let mut all = if BODIES.contains(&folder) {
+                    self.living(folder, index, MANY)
+                } else {
+                    Vec::new()
+                };
+                // Of whoever lives here there may be enough. Those that could fill up what is left.
+                let left = match all.len() {
+                    0 => usize::MAX,
+                    n => MANY - n,
+                };
+                if left > 0 {
+                    let own = self.looks.of_file(folder, index).into_iter().take(left);
+                    all.extend(own.map(|(n, s)| itself(n, s, Vec::new())));
+                }
+                all
             }
             Of::Creature(s) => {
                 let members = self.species[s].members.clone();
@@ -351,7 +406,7 @@ impl Book {
         all.filter(is).collect()
     }
 
-    /// Creatures of this world that have it, those of unlike bodies first.
+    /// Creatures and people of this world that have it, those of unlike bodies first.
     fn living(&mut self, folder: &'static str, index: u16, many: usize) -> Vec<Look> {
         let content = self.content.clone();
         let mut found = Vec::new();
@@ -362,15 +417,58 @@ impl Book {
             }
         }
         // Some wait on no map until something calls them. They come last, as nobody can go to them.
-        found.sort_by_key(|(s, ..)| self.there(*s).is_none());
+        let (here, waiting): (Vec<_>, Vec<_>) = found
+            .into_iter()
+            .partition(|(s, ..)| self.there(*s).is_some());
         let mut plans = BTreeSet::new();
-        let (first, more): (Vec<_>, Vec<_>) = found.into_iter().partition(|(s, ..)| {
+        let (first, more): (Vec<_>, Vec<_>) = here.into_iter().partition(|(s, ..)| {
             let g = &self.world.grown[self.species[*s].members[0]];
             plans.insert(g.plan)
         });
-        let all = first.into_iter().chain(more).take(many);
-        all.map(|(s, c, clip)| body(&c, clip, self.there(s)))
-            .collect()
+        let look =
+            |(s, c, clip): (usize, Arc<life::Creature>, String)| body(&c, clip, self.there(s));
+        let here = first.into_iter().chain(more).take(many);
+        let mut all: Vec<Look> = here.map(look).collect();
+        let waiting: Vec<Look> = waiting.into_iter().take(many).map(look).collect();
+        all.extend(self.people_with(folder, index, many - all.len()));
+        all.extend(waiting);
+        all.truncate(many);
+        all
+    }
+
+    /// People who have it.
+    fn people_with(&mut self, folder: &str, index: u16, many: usize) -> Vec<Look> {
+        let mut out = Vec::new();
+        // They live by their work, not by habits.
+        if folder == content::habit::Habit::FOLDER {
+            return out;
+        }
+        for i in 0..self.entries.len() {
+            if out.len() >= many {
+                break;
+            }
+            let Of::Person(who) = self.entries[i].of else {
+                continue;
+            };
+            let Some(c) = self.somebody(who) else {
+                continue;
+            };
+            if let Some(clip) = c.shows(folder, index, &self.content) {
+                out.push(Look {
+                    name: self.entries[i].name.clone(),
+                    ..body(&c, clip, Some(i))
+                });
+            }
+        }
+        out
+    }
+
+    /// What a person is as a creature, if they were grown as one.
+    fn somebody(&mut self, who: u64) -> Option<Arc<life::Creature>> {
+        let n = self.content.grown_of(self.people.get(&who)?.1.thing)?;
+        let g = self.world.grown.get(n)?;
+        let grown = || life::creature(g, &self.content).map(Arc::new);
+        self.folk.entry(n).or_insert_with(grown).clone()
     }
 
     /// The clip a species of this world shows it in, if it has it.
@@ -629,7 +727,8 @@ impl Book {
         let things = |t: &usize| of_model && self.pages[*t].folder == "things";
         let thing = self.users_of(u, false).filter(things);
         let to = thing.max_by_key(|t| self.found[*t].count).unwrap_or(u);
-        for look in &mut all {
+        // Those that live here have pages of their own.
+        for look in all.iter_mut().filter(|l| l.to.is_none()) {
             look.name.clone_from(&self.entries[to].name);
             look.to = Some(to);
         }
@@ -673,7 +772,8 @@ impl Book {
             let mut out: Vec<Look> = Vec::new();
             from.clear();
             for u in users.iter().copied() {
-                if out.len() >= many {
+                let here = out.iter().filter(|l| self.leads(l)).count();
+                if here >= many || out.len() >= MANY {
                     break;
                 }
                 let all = self.bears(u);
@@ -693,6 +793,7 @@ impl Book {
                 out.extend(look);
             }
             if !out.is_empty() {
+                out.sort_by_key(|l| !self.leads(l));
                 return out;
             }
         }

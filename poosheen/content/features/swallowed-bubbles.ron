@@ -2,9 +2,9 @@
     slot: "swallowed",
     fit: (weight: 2),
     sketch: (marks: [
-        (bone: "@", skin: "pale", shape: Ball("hz * 0.13"), at: ("hx * 0.62", "hy * 0.7", "hz * 0.38")),
-        (bone: "@", skin: "pale", shape: Ball("hz * 0.09"), at: ("-hx * 0.72", "hy * 0.6", "-hz * 0.2")),
-        (bone: "@", skin: "pale", shape: Ball("hz * 0.07"), at: ("-hx * 0.52", "hy * 0.6", "hz * 0.62")),
-        (bone: "@", skin: "pale", shape: Ball("hz * 0.08"), at: ("hx * 0.70", "hy * 0.6", "-hz * 0.42")),
+        (on: "@", skin: "pale", shape: Ball("hz * 0.13"), at: ("hx * 0.62", "hy * 0.7", "hz * 0.38")),
+        (on: "@", skin: "pale", shape: Ball("hz * 0.09"), at: ("-hx * 0.72", "hy * 0.6", "-hz * 0.2")),
+        (on: "@", skin: "pale", shape: Ball("hz * 0.07"), at: ("-hx * 0.52", "hy * 0.6", "hz * 0.62")),
+        (on: "@", skin: "pale", shape: Ball("hz * 0.08"), at: ("hx * 0.70", "hy * 0.6", "-hz * 0.42")),
     ]),
 )

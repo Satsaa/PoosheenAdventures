@@ -2,7 +2,7 @@
 (
     on: ["cloth"],
     layer: "hem",
-    fit: (weight: 2),
+    fit: (weight: 2, never: ["belled"]),
     times: 14,
     round: "(i - 0.5) * 360 / n",
     up: "-0.30 - 0.06 * cos(i * 77)",
