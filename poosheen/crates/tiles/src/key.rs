@@ -318,6 +318,7 @@ pub struct Stair {
     /// Whether this is its lowest and highest part.
     pub foot: bool,
     pub top: bool,
+    /// Tiles (or tile diagonals) from its left side, for the stones.
     pub phase: u8,
     pub north: Option<North>,
     pub mask: Mask,

@@ -496,6 +496,130 @@ fn stairs_go_on() {
     }
 }
 
+/// A stair by itself, a strip wide.
+fn flight(span: u16, face: Dir8, row: u8, depth: u8) -> Stair {
+    Stair {
+        span,
+        material: 0,
+        face,
+        row,
+        depth,
+        left: 0,
+        right: 0,
+        foot: row == 0,
+        top: row + 1 == depth,
+        phase: 0,
+        north: None,
+        mask: WHOLE,
+    }
+}
+
+fn climbing(c: &Content) -> Vec<(u16, bool)> {
+    c.spans
+        .iter()
+        .filter(|(_, _, s)| span::climbs(s))
+        .map(|(r, _, s)| {
+            (
+                r.index,
+                matches!(s.deck.build, content::Build::Steps { .. }),
+            )
+        })
+        .collect()
+}
+
+/// Steps are bodies, so those that go down to the west are those that go down to the east turned over, pixel for pixel,
+/// and their edges are lines without a gap on every side.
+#[test]
+fn steps_are_the_same_on_every_side() {
+    let c = content();
+    let set = Tileset::new(&c, 32);
+    let over = |d: Dir8| {
+        let (x, y) = d.delta();
+        Dir8::ALL
+            .into_iter()
+            .find(|o| o.delta() == (-x, y))
+            .unwrap()
+    };
+    for (span, steps) in climbing(&c) {
+        for face in Dir8::ALL {
+            let depth = if face.southward() { 2 } else { 1 };
+            let mut edges: HashMap<i32, Vec<i32>> = HashMap::new();
+            let mut seen = 0;
+            for row in 0..depth {
+                for (x, y) in (0..32 * 32).map(|i| (i % 32, i / 32)) {
+                    let here = set.stock.stair_met(&flight(span, face, row, depth), x, y);
+                    let there =
+                        set.stock
+                            .stair_met(&flight(span, over(face), row, depth), 31 - x, y);
+                    let of = |t: &(bake::stair::Trod, f32, i32)| {
+                        let t = t.0;
+                        (t.step, t.deep, t.high, t.tall, t.cheek, t.last)
+                    };
+                    assert_eq!(
+                        here.as_ref().map(of),
+                        there.as_ref().map(of),
+                        "{face:?} {x} {y}"
+                    );
+                    let Some((t, ..)) = here else { continue };
+                    assert_eq!(t.side.map(over), there.unwrap().0.side, "{face:?} {x} {y}");
+                    seen += 1;
+                    if t.side.is_none() && t.deep == 0 && !t.cheek {
+                        edges.entry(t.step).or_default().push(t.line);
+                    }
+                }
+            }
+            assert!(seen > 100, "{face:?}: {seen}");
+            if !steps {
+                continue;
+            }
+            // Pixels of a slanting line lie two lines of the other way apart.
+            let next = if face.diagonal() { 2 } else { 1 };
+            assert!(edges.len() > 1, "{face:?}: {edges:?}");
+            for (step, mut lines) in edges {
+                lines.sort_unstable();
+                lines.dedup();
+                assert!(
+                    lines.windows(2).all(|w| w[1] - w[0] == next),
+                    "{face:?} {step}: {lines:?}"
+                );
+            }
+        }
+    }
+}
+
+/// A wall that is drawn lower has fewer steps, not pressed ones, and stones are as long on a slanting stair as on a
+/// straight one.
+#[test]
+fn no_step_is_pressed_or_drawn_out() {
+    let c = content();
+    let set = Tileset::new(&c, 32);
+    for (span, _) in climbing(&c) {
+        for face in Dir8::ALL {
+            for depth in 1..=3u8 {
+                let met = (0..32 * 32).find_map(|i| {
+                    set.stock
+                        .stair_met(&flight(span, face, 0, depth), i % 32, i / 32)
+                });
+                let (_, deep, count) = met.unwrap();
+                let every = deep * 32.0 / count as f32;
+                assert!(
+                    (7.0..=13.0).contains(&every),
+                    "{face:?} {depth}: {every} pixels"
+                );
+            }
+        }
+    }
+    let round = i32::from(WALL_PERIOD) * 32;
+    for (slant, pitch) in [(false, 1.0), (true, core::f32::consts::FRAC_1_SQRT_2)] {
+        for step in 0..8 {
+            let of = |line| bake::stair::stone(32, slant, line, step, 5);
+            let joints = (0..round).filter(|l| of(*l) != of(l - 1)).count();
+            let long = f32::from(WALL_PERIOD) * pitch / joints as f32;
+            assert!((0.5..0.6).contains(&long), "{slant} {step}: {long} tiles");
+        }
+    }
+}
+
 /// Things strewn about lie on their own ground, all of them, and stand across tile sides.
 #[test]
 fn strewn_things_keep_to_their_ground() {

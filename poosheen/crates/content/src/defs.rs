@@ -611,9 +611,9 @@ pub enum Build {
     Setts { row: f32, stone: f32 },
     /// One body.
     Solid,
-    /// Steps up a wall, this many to a tier.
+    /// Steps up a wall, this many to two tiles of it on the screen. A lower wall has fewer, not lower ones.
     Steps { per_tier: u8 },
-    /// Rungs of a ladder, this many to a tier.
+    /// Rungs of a ladder, counted in the same way.
     Rungs { per_tier: u8 },
 }
 
