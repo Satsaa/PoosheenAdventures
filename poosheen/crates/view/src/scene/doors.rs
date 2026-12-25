@@ -143,7 +143,7 @@ pub(super) fn under(area: &Area, from: Point, to: Point, part: f64, px: i32) -> 
 impl Scene {
     /// Light that comes through open doors, into a box of pixels.
     pub(super) fn through_doors(&self, from: Point, to: Point, least: f32, out: &mut Vec<Lamp>) {
-        for o in &self.doors.0 {
+        for o in &self.base.doors.0 {
             if o.bars.iter().any(|i| !self.is_set(*i)) {
                 continue;
             }

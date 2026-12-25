@@ -1,0 +1,6 @@
+(
+    name: "Ram's maul",
+    about: "He never went round anything while he lived, either.",
+    models: [("rams-maul", 1)],
+    item: (grants: ["strike"], worn: "hand"),
+)

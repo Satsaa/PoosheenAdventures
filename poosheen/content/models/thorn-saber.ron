@@ -1,0 +1,46 @@
+// A bramble as long as an arm, bent like a saber. Its sap still glows along the edge.
+(
+    front: 0.7,
+    size: 1.25,
+    skins: [
+        (ramp: "plum", shine: 0.4, polish: 0.3, grain: Some(Wood(0.05))),
+        (ramp: "magenta", shine: 0.5, polish: 0.4, glow: 0.7),
+        (ramp: "cloth", grain: Some(Weave(0.04))),
+        (ramp: "crimson", shine: 0.4, polish: 0.3),
+        (ramp: "leaf"),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0), turn: (0, 34, 0)),
+        (name: "glint", parent: Some("item"), at: (0.1, 0.06, 0.56), swell: (-1, -1, -1), upright: true),
+    ],
+    parts: [
+        (bone: "item", skin: 2, shape: Limb(to: (0, 0, 0.13), from_r: 0.036, to_r: 0.034), at: (0, 0, 0.09)),
+        // A bud for a pommel.
+        (bone: "item", skin: 3, shape: Egg((0.05, 0.05, 0.055)), at: (0, 0, 0.06)),
+        (bone: "item", skin: 4, shape: Blade(half: 0.03, length: 0.09, thick: 0.02, bend: 0.03), at: (0.02, 0.03, 0.09), turn: (0, 150, 0)),
+        // Two thorns curl round the hand.
+        (bone: "item", skin: 0, shape: Limb(to: (0.11, 0.01, 0.01), from_r: 0.036, to_r: 0.022), at: (0, 0, 0.24), mirror: true),
+        (bone: "item", skin: 0, shape: Limb(to: (0.03, 0, -0.08), from_r: 0.022, to_r: 0.004), at: (0.11, 0.01, 0.25), mirror: true, join: Soft(0.01)),
+        // The blade, and the light that runs along it.
+        (bone: "item", skin: 0, shape: Limb(to: (0.025, 0, 0.17), from_r: 0.05, to_r: 0.046), at: (0, 0, 0.25)),
+        (bone: "item", skin: 0, shape: Limb(to: (0.075, 0, 0.16), from_r: 0.046, to_r: 0.036), at: (0.025, 0, 0.42), join: Soft(0.01)),
+        (bone: "item", skin: 0, shape: Limb(to: (0.12, 0, 0.12), from_r: 0.036, to_r: 0.004), at: (0.1, 0, 0.58), join: Soft(0.01)),
+        (bone: "item", skin: 1, shape: Limb(to: (0.03, 0, 0.17), from_r: 0.016, to_r: 0.016), at: (0.04, 0.03, 0.27)),
+        (bone: "item", skin: 1, shape: Limb(to: (0.07, -0.005, 0.15), from_r: 0.016, to_r: 0.012), at: (0.07, 0.03, 0.44), join: Soft(0.01)),
+        (bone: "item", skin: 1, shape: Limb(to: (0.07, -0.01, 0.07), from_r: 0.012, to_r: 0.004), at: (0.14, 0.025, 0.59), join: Soft(0.01)),
+        // Thorns along the back.
+        (bone: "item", skin: 0, shape: Cone(base: 0.026, tip: 0.002, height: 0.09), at: (-0.03, 0, 0.32), turn: (0, -62, 0)),
+        (bone: "item", skin: 0, shape: Cone(base: 0.024, tip: 0.002, height: 0.09), at: (0.0, 0, 0.44), turn: (0, -54, 0)),
+        (bone: "item", skin: 0, shape: Cone(base: 0.022, tip: 0.002, height: 0.08), at: (0.06, 0, 0.56), turn: (0, -46, 0)),
+        (bone: "glint", skin: 5, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 5, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 5, frames: 25, tracks: [
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.45, (0.6, 0.6, 0.6)), (0.5, (1, 1, 1)), (0.55, (0.6, 0.6, 0.6)), (0.6, (0, 0, 0))]),
+        ]),
+    },
+    grip: (at: (0, 0, 0.14), turn: (-18, -24, 0), floats: Some("item")),
+    views: 1,
+)

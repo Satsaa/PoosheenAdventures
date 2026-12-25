@@ -1,0 +1,13 @@
+(
+    name: "Weight behind thorns",
+    about: "Fire clears the way to what the plate wants.",
+    tags: ["fire"],
+    level: (0.0, 0.5),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Wall, Low]),
+        Gate(zone: "a", name: "ga", what: [Fuse]),
+        Put(name: "w", what: [Load], zone: "a"),
+        Put(name: "s", what: [Plate], zone: "main", tells: Some("door")),
+    ],
+)

@@ -1,0 +1,46 @@
+// A ribbed shell as wide as a stool, a little open. Blue eyes sit in the dark along its lip, as those of a scallop do.
+(
+    front: 0.35,
+    snow: 0.4,
+    skins: [
+        (ramp: "shell", shine: 0.35, polish: 0.3, grain: Some(Rock(0.12))),
+        (ramp: "coral", shine: 0.3, polish: 0.3),
+        (ramp: "maw", shine: 0.5, polish: 0.4),
+        (ramp: "glass", glow: 1),
+        (ramp: "gold", shine: 1, polish: 0.4, glow: 0.4),
+        (ramp: "moss"),
+        (ramp: "white", shine: 0.9, polish: 0.7, glow: 0.3),
+    ],
+    bones: [
+        (name: "lid", at: (0, -0.26, 0.2)),
+        (name: "treasure", at: (0, 0.02, 0.17)),
+    ],
+    parts: [
+        (skin: 0, shape: Egg((0.43, 0.32, 0.2)), at: (0, 0, 0.2)),
+        (skin: 2, shape: Box((0.6, 0.6, 0.2), 0), at: (0, 0, 0.4), join: Cut),
+        (skin: 2, shape: Egg((0.36, 0.25, 0.13)), at: (0, 0, 0.21), join: Cut),
+        // Ribs from the hinge to a scalloped lip.
+        (skin: 1, times: 7, shape: Limb(to: ("0.125 * (i - 3)", "0.3 - 0.012 * abs(i - 3) * abs(i - 3)", 0.02), from_r: 0.05, to_r: 0.055), at: (0, 0, 0.13), join: Soft(0.03)),
+        (bone: "treasure", skin: 4, shape: Egg((0.24, 0.15, 0.06))),
+        (bone: "treasure", skin: 6, shape: Ball(0.07), at: (0.03, 0.04, 0.05)),
+        (bone: "lid", skin: 0, shape: Egg((0.43, 0.32, 0.25)), at: (0, 0.26, 0.05)),
+        (bone: "lid", skin: 2, shape: Box((0.6, 0.6, 0.3), 0), at: (0, 0.26, -0.25), join: Cut),
+        (bone: "lid", skin: 2, shape: Egg((0.36, 0.25, 0.17)), at: (0, 0.26, 0.04), join: Cut),
+        (bone: "lid", skin: 1, times: 7, shape: Limb(to: ("0.075 * (i - 3)", "0.2 - 0.01 * abs(i - 3)", "0.2 - 0.02 * abs(i - 3)"), from_r: 0.045, to_r: 0.05), at: ("0.02 * (i - 3)", 0.03, 0.08)),
+        (bone: "lid", skin: 1, times: 7, shape: Limb(to: ("0.05 * (i - 3)", "0.33 - 0.018 * abs(i - 3) * abs(i - 3)", "-0.2 + 0.02 * abs(i - 3)"), from_r: 0.05, to_r: 0.052), at: ("0.095 * (i - 3)", "0.23 - 0.01 * abs(i - 3)", "0.28 - 0.02 * abs(i - 3)"), join: Soft(0.03)),
+        (bone: "lid", skin: 0, shape: Limb(to: (0.2, 0, 0), from_r: 0.06, to_r: 0.06), at: (-0.1, 0, 0.06), join: Soft(0.03)),
+    ],
+    marks: [
+        (skin: 5, shape: Egg((0.1, 0.12, 0.08)), at: (-0.36, 0.1, 0.12)),
+        (skin: 3, times: 11, shape: Ball(0.016), at: ("0.066 * (i - 5)", "0.315 - 0.007 * (i - 5) * (i - 5)", 0.195), keep: true),
+    ],
+    // It thinks it over, then yawns.
+    clips: {
+        "open": (seconds: 1.1, frames: 12, once: true, tracks: [
+            (bone: "lid", of: Turn, keys: [(0, (0, 0, 0)), (0.12, (7, 0, 0)), (0.28, (3, 0, 0)), (0.85, (84, 0, 0)), (1, (78, 0, 0))]),
+            (bone: "treasure", of: Move, keys: [(0.5, (0, 0, 0)), (0.85, (0, 0, 0.05)), (1, (0, 0, 0.03))]),
+        ]),
+    },
+    states: {"set": (enters: Some("open"))},
+    views: 1,
+)

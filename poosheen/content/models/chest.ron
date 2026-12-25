@@ -28,7 +28,10 @@
         (bone: "lid", skin: 1, shape: Egg((0.05, 0.26, 0.345)), at: (0.27, 0.26, 0), mirror: true),
         (bone: "lid", skin: 5, shape: Box((0.6, 0.6, 0.3), 0), at: (0, 0.26, -0.3), join: Cut),
         (bone: "lid", skin: 1, shape: Box((0.42, 0.29, 0.03), 0.01), at: (0, 0.26, 0.01)),
-        (bone: "lid", skin: 5, shape: Box((0.35, 0.22, 0.2), 0.03), at: (0, 0.26, -0.03), join: Cut),
+        // Hollow as the lid is round, or its corners would be open. The rim is open all the way through.
+        (bone: "lid", skin: 5, shape: Box((0.35, 0.2, 0.1), 0.02), at: (0, 0.26, -0.06), join: Cut),
+        (bone: "lid", skin: 5, shape: Box((0.33, 0.13, 0.1), 0.03), at: (0, 0.26, 0.03), join: Cut),
+        (bone: "lid", skin: 5, shape: Egg((0.39, 0.215, 0.29)), at: (0, 0.26, 0), join: Cut),
         (bone: "lid", skin: 1, shape: Box((0.08, 0.03, 0.09), 0.02), at: (0, 0.56, -0.02)),
         (bone: "lid", skin: 2, shape: Box((0.02, 0.02, 0.035), 0), at: (0, 0.585, -0.03)),
         // A star of light that comes and goes.

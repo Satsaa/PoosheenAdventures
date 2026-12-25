@@ -9,8 +9,8 @@
     pieces: 24,
     guard: (0, 0, 1),
     puts: [
-        (what: Things([("window", 1)]), at: Wall, many: 0.55),
         (what: Things([("stove", 1)]), at: Head),
+        (what: Things([("window", 1)]), at: Wall, many: 0.55),
         (what: Things([("cupboard", 4), ("shelf", 1), ("barrel", 1), ("grain-sacks", 2), ("pot", 1)]), at: North, many: 0.6),
         (what: Things([("hung-pans", 2), ("hanging-herbs", 2), ("hung-hams", 1)]), at: Wall, many: 0.6),
         (what: Things([("table", 1)]), at: Middle, many: 0.95, with: [("chair", (-1, 0))]),

@@ -4,7 +4,7 @@
 
 use crate::Tale;
 use crate::bind::{Bound, Frame, Used};
-use crate::calendar::Time;
+use crate::calendar::{Story, Time};
 use crate::facts::{PlaceId, Spot};
 use crate::people::{PersonId, Stand};
 use crate::prove::Walk;
@@ -500,7 +500,7 @@ impl Tale<'_> {
     }
 
     /// The words of a deed for a book of tasks.
-    pub fn note(&self, q: &Quest, d: &Deed, now: Time) -> String {
+    pub fn note(&self, q: &Quest, d: &Deed, now: (Time, &Story)) -> String {
         let here = self.people[q.giver as usize].home;
         if let Some(t) = &d.log {
             return self.fill(t, &q.frames[d.frame], here, now, &mut Vec::new());

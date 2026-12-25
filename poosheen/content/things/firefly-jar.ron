@@ -1,0 +1,7 @@
+(
+    name: "Jar of fireflies",
+    about: "The lid is off. They like it better in there than out here.",
+    models: [("firefly-jar", 1)],
+    item: (grants: ["light"], worn: "hand"),
+    light: (color: 0xc8f078, reach: 5, power: 0.9, flicker: 0.1),
+)

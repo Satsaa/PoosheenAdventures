@@ -100,25 +100,8 @@ impl Maker for Gallery {
 
 /// What is built in, or what the folder in `CONTENT` holds: to see what a change of it does.
 fn content() -> Arc<Content> {
-    fn walk(dir: &std::path::Path, name: &str, out: &mut Vec<(String, String)>) {
-        for e in std::fs::read_dir(dir).expect("a folder").flatten() {
-            let whole = format!("{name}{}", e.file_name().to_string_lossy());
-            if e.path().is_dir() {
-                walk(&e.path(), &format!("{whole}/"), out);
-            } else if whole.ends_with(".ron") {
-                out.push((whole, std::fs::read_to_string(e.path()).expect("a text")));
-            }
-        }
-    }
-    let read = match std::env::var_os("CONTENT") {
-        None => Content::embedded(),
-        Some(root) => {
-            let mut files = Vec::new();
-            walk(root.as_ref(), "", &mut files);
-            files.sort();
-            Content::from_files(&files)
-        }
-    };
+    let read = std::env::var_os("CONTENT")
+        .map_or_else(Content::embedded, |root| Content::folder(root.as_ref()));
     Arc::new(read.unwrap_or_else(|p| panic!("{}", p.join("\n"))))
 }
 

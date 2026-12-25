@@ -66,12 +66,15 @@ pub struct Room {
     pub free: Vec<Point>,
     /// What the puzzle guards: a doorway or the place of a prize.
     pub goal: Point,
+    /// Tiles nobody walks on, where what it guards will stand: to be had from the goal and from nowhere else.
+    pub prizes: Vec<Point>,
     /// Whether walls may be put up inside.
     pub walls: bool,
 }
 
 impl Room {
-    /// From text: `#` wall, `.` floor, `~` water, space void, `^` ledge, `%` its wall, `I` entrance, `G` goal, `O` another way out.
+    /// From text: `#` wall, `.` floor, `~` water, space void, `^` ledge, `%` its wall, `I` entrance, `G` goal, `O` another way out,
+    /// `P` a prize.
     ///
     /// # Panics
     /// When it has no `I` or `G` or is larger than 32 by 32.
@@ -80,7 +83,7 @@ impl Room {
         let (h, w) = (rows.len(), rows.iter().map(|r| r.len()).max().unwrap_or(0));
         assert!(w <= SIDE as usize && h <= SIDE as usize);
         let mut ground = vec![Ground::Void; w * h];
-        let (mut entrance, mut goal, mut free) = (None, None, vec![]);
+        let (mut entrance, mut goal, mut free, mut prizes) = (None, None, vec![], vec![]);
         for (y, r) in rows.iter().enumerate() {
             for (x, c) in r.chars().enumerate() {
                 let p = Point::new(x as i32, y as i32);
@@ -88,10 +91,11 @@ impl Room {
                     'I' => entrance = Some(p),
                     'G' => goal = Some(p),
                     'O' => free.push(p),
+                    'P' => prizes.push(p),
                     _ => {}
                 }
                 ground[y * w + x] = match c {
-                    '#' => Ground::Wall,
+                    '#' | 'P' => Ground::Wall,
                     '~' => Ground::Liquid,
                     ' ' => Ground::Void,
                     '^' => Ground::Ledge,
@@ -109,6 +113,7 @@ impl Room {
             entrance: entrance.expect("an entrance"),
             free,
             goal: goal.expect("a goal"),
+            prizes,
             walls: true,
         }
     }
@@ -149,6 +154,7 @@ impl Room {
             cut: Mask::NONE,
             entrance: Point::new(entrance.x - corner.x, entrance.y - corner.y),
             goal: Point::new(goal.x - corner.x, goal.y - corner.y),
+            prizes: Vec::new(),
             free: free
                 .iter()
                 .map(|p| Point::new(p.x - corner.x, p.y - corner.y))

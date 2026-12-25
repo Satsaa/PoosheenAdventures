@@ -371,6 +371,18 @@ impl<'c> Kit<'c> {
                 hears,
             } => {
                 let z = named(&n.zones, zone)?;
+                // A door stands in a wall. Around a prize in the open there is none yet.
+                if z == GOAL && d.zones[GOAL].gaps.is_empty() && !d.room.prizes.is_empty() {
+                    let (edge, of) = if rng.chance(0.5) {
+                        (Edge::Low, &self.lows)
+                    } else {
+                        (Edge::Wall, &self.highs)
+                    };
+                    let fence = self.plain(d, of, ask, rng);
+                    if !d.pocket(edge, true, fence, rng) {
+                        return None;
+                    }
+                }
                 let edge = (!d.zones[z].gaps.is_empty()).then_some(d.zones[z].edge);
                 let fits = |s: Sort, _: Ref<Thing>| match edge {
                     None => matches!(s, Sort::Door | Sort::Rock | Sort::Hazard | Sort::Fuse),
@@ -618,7 +630,9 @@ impl<'c> Kit<'c> {
         kinds.sort_unstable();
         kinds.dedup();
         let themes = kinds.iter().map(|t| &self.content.things[*t].tags);
-        let suits: f64 = themes.map(|t| Self::theme(ask, t).max(0.01).ln()).sum();
+        let suits: f64 = themes
+            .map(|t| libm::log(Self::theme(ask, t).max(0.01)))
+            .sum();
         let worth = |p: &Proof| worth(p, things, pillars, ask.difficulty) + 0.5 * suits;
         proof.fooled = 1.0;
         if worth(&proof) <= least {
@@ -675,7 +689,7 @@ impl<'c> Kit<'c> {
                 left[k] *= 0.3;
                 (None, self.begins[k])
             } else {
-                let weights = pool.iter().map(|g| ((g.worth - top) / 1.5).exp());
+                let weights = pool.iter().map(|g| libm::exp((g.worth - top) / 1.5));
                 let Some(from) = rng.weighted(weights).map(|i| &pool[i]) else {
                     break;
                 };
@@ -717,7 +731,7 @@ impl<'c> Kit<'c> {
                 .product::<f64>();
             let alike = pool.iter().filter(|o| o.twists[0] == g.twists[0]).count();
             if good(g) > top - 1.5 {
-                ((good(g) - top) / 0.5).exp() * liked / alike as f64
+                libm::exp((good(g) - top) / 0.5) * liked / alike as f64
             } else {
                 0.0
             }
@@ -755,7 +769,7 @@ impl<'c> Kit<'c> {
             if t.find.iter().all(|(_, of)| there(of)) {
                 // Not the same thought over and over.
                 let again = from.twists.iter().filter(|n| **n == t.name).count();
-                liking * 0.4f64.powi(again as i32)
+                liking * libm::pow(0.4, again as f64)
             } else {
                 0.0
             }
@@ -1091,6 +1105,47 @@ mod tests {
         }
     }
 
+    /// What a puzzle keeps is out of reach until it is solved, and the door before it stands in a wall.
+    #[test]
+    fn a_prize_is_reached_by_its_puzzle_only() {
+        const HALL: &str = "################\n#..............#\n#......P.......#\n#......G.......#\n#..............#\n#..............#\n#..............#\n#..............#\n#..............#\n#..............#\n#######I########";
+        const BACK: &str = "################\n#......P.......#\n#.....PG.......#\n#..............#\n#..............#\n#..............#\n#..............#\n#..............#\n#..............#\nO..............#\n#######I########";
+        let content = &*CONTENT;
+        let kit = Kit::new(content);
+        let (mut made, mut doors) = (0, 0);
+        for seed in 0..40 {
+            let (_, mut ask, rng) = asked(content, seed);
+            // Nobody who flies needs any of it.
+            ask.maybe.clear();
+            let room = Room::parse([HALL, BACK][seed as usize % 2]);
+            let Some(p) = kit.compose(&room, &ask, &rng) else {
+                continue;
+            };
+            made += 1;
+            // Where one walks before anything is done: around all that is set there.
+            let there: Mask = p
+                .parts
+                .iter()
+                .flat_map(|p| p.tiles.iter().chain([&p.at]))
+                .map(|p| spot(*p))
+                .collect();
+            let from = Mask::one(spot(p.room.entrance));
+            let floor = p.room.floor().less(&there).or(&from);
+            let near = p.room.sides.flood(&floor, &from).grown();
+            for prize in &p.room.prizes {
+                assert!(!near.has(spot(*prize)), "seed {seed}: {:?}", p.twists);
+            }
+            let door = |q: &&Part| kit.is(q.thing, &[Sort::Door]) && q.at == p.room.goal;
+            assert!(!p.parts.iter().any(|q| door(&q)), "seed {seed}");
+            doors += p
+                .parts
+                .iter()
+                .filter(|q| kit.is(q.thing, &[Sort::Door]))
+                .count();
+        }
+        assert!(made >= 15 && doors > 0, "{made} made, {doors} doors");
+    }
+
     #[test]
     fn same_seed_same_puzzle() {
         let content = crate::known();
@@ -1264,6 +1319,38 @@ mod tests {
             p.is_some_and(|p| p.twists[0] == "Two doors, one pot")
         };
         assert!((0..30).any(|s| has(&s)));
+    }
+
+    /// Some twists are rare, so each is asked for here by its name.
+    #[test]
+    fn combined_ideas_come_up_and_can_be_solved() {
+        let content = &*CONTENT;
+        let kit = Kit::new(content);
+        for (name, have) in [
+            ("Bells behind a weight", &["lift"][..]),
+            ("Light lets one in", &["lift"][..]),
+            ("Up by air, down by foot", &["lift"][..]),
+            ("Weight behind thorns", &["lift", "burn"][..]),
+        ] {
+            let ask = Ask {
+                have: have
+                    .iter()
+                    .map(|a| content.abilities.find(a).unwrap())
+                    .collect(),
+                difficulty: 0.3,
+                theme: vec![(name.into(), 1000.0)],
+                ..Ask::default()
+            };
+            let made = |seed: u64| {
+                let room = Room::parse(ROOMS[seed as usize % 3]);
+                let p = kit.compose(&room, &ask, &Rng::new(seed));
+                p.filter(|p| p.twists[0] == name)
+            };
+            let p = (0..60).find_map(made);
+            let p = p.unwrap_or_else(|| panic!("{name} is never made"));
+            let m = Machine::new(content, &p.room, &p.parts, &p.have).unwrap();
+            assert!(prove::prove(&m, 100_000).is_ok(), "{name}");
+        }
     }
 
     #[test]

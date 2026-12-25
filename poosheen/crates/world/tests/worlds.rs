@@ -1,6 +1,6 @@
 //! What must hold in every world, looked for in finished ones.
 
-use content::{Content, Lay, Ref, Stands};
+use content::{Content, Lay, Ref, Setting, Stands};
 use core_::{Area, Form, Point};
 use pa_world::{Made, Neighbours, Settings, lay_out, make};
 use std::collections::{BTreeMap, BTreeSet};
@@ -181,6 +181,36 @@ fn nothing_stands_in_a_wall_the_water_or_a_house() {
     });
 }
 
+/// What a scene lays stays off the sides of cliffs and the water beside it.
+#[test]
+fn floors_lie_on_the_ground_alone() {
+    let mut floors: BTreeSet<u16> = (CONTENT.scenes.iter())
+        .flat_map(|(_, _, s)| s.ground.into_iter().chain(s.grounds.iter().map(|g| g.0)))
+        .map(|m| m.index)
+        .collect();
+    for (_, _, b) in CONTENT.biomes.iter() {
+        floors.remove(&b.cliff.index);
+    }
+    all(|_, made, wrong| {
+        for area in made.world.areas.iter().take(made.plan.fields.len()) {
+            for (i, t) in area.tiles.iter().enumerate() {
+                let bad = t.cells.iter().any(|c| match c.form {
+                    Form::Wall { .. } => floors.contains(&c.material),
+                    Form::Liquid { .. } => {
+                        let of = Ref::<content::Material>::new(c.material);
+                        CONTENT.materials[of].liquid.is_none()
+                    }
+                    _ => false,
+                });
+                if bad {
+                    let (x, y) = (i as i32 % area.w, i as i32 / area.w);
+                    wrong.push(format!("a floor over the edge at {x}, {y}"));
+                }
+            }
+        }
+    });
+}
+
 /// Climbers keep to walls and water plants to water, and neither is on a stair, a bridge or a dock.
 #[test]
 fn what_grows_on_walls_and_water_stays_there() {
@@ -270,6 +300,142 @@ fn nothing_is_put_behind_a_building() {
             }
         }
     });
+}
+
+/// The ends of what the plan has one walk over, by the field they are in.
+fn walked(made: &Made) -> Vec<(usize, Point, Point)> {
+    let built = made.plan.ways.iter().filter_map(|w| w.built.as_ref());
+    let spans = |b: &&pa_world::plan::Built| {
+        let lay = &CONTENT.crossings[b.kind].lay;
+        lay.iter().any(|l| matches!(l, Lay::Span(..)))
+    };
+    let ends = built.filter(spans);
+    ends.filter_map(|b| Some((b.field, b.at, b.over?)))
+        .collect()
+}
+
+#[test]
+fn no_building_hides_where_a_bridge_or_stairs_begin() {
+    all(|_, made, wrong| {
+        for (k, area) in made.world.areas[..made.plan.fields.len()]
+            .iter()
+            .enumerate()
+        {
+            let behind = area.buildings.iter().flat_map(|b| CONTENT.veiled(b));
+            let behind: BTreeSet<Point> = behind.collect();
+            for t in &area.things {
+                if CONTENT.grown_of(t.thing).is_some() {
+                    continue;
+                }
+                let thing = &CONTENT.things[Ref::new(t.thing)];
+                // One comes to a dock from one end only.
+                if thing.span.is_none_or(|s| CONTENT.spans[s].open) {
+                    continue;
+                }
+                let ends = town::Strip::of(t).ends();
+                let mut ends = ends.iter().flatten().map(|(x, y, _)| Point::new(*x, *y));
+                if let Some(p) = ends.find(|p| behind.contains(p)) {
+                    wrong.push(format!(
+                        "{} at {:?} of area {k} has {p:?} behind a building",
+                        thing.name, t.at
+                    ));
+                }
+            }
+        }
+    });
+}
+
+#[test]
+fn no_bridge_goes_over_a_boat_or_where_a_hook_pulls_one() {
+    all(|_, made, wrong| {
+        let jumps = made.plan.ends.iter().flat_map(|(a, b, _)| [*a, *b]);
+        let jumps: BTreeSet<(usize, Point)> = jumps.collect();
+        for (k, a, b) in walked(made) {
+            // Slanted ones do not end in a line.
+            if a.x != b.x && a.y != b.y {
+                continue;
+            }
+            let (dx, dy) = ((b.x - a.x).signum(), (b.y - a.y).signum());
+            let long = (b.x - a.x).abs().max((b.y - a.y).abs());
+            for p in (1..long).map(|n| Point::new(a.x + dx * n, a.y + dy * n)) {
+                if made.plan.fields[k].over.contains(&p) || jumps.contains(&(k, p)) {
+                    wrong.push(format!("the bridge from {a:?} to {b:?} at {p:?}"));
+                }
+            }
+        }
+    });
+}
+
+#[test]
+fn every_way_into_a_cliff_leads_somewhere() {
+    let mouths: BTreeSet<u16> = (CONTENT.fronts.iter())
+        .filter_map(|(_, _, f)| match &f.build {
+            Setting::Wall(t, _) => Some(t.index),
+            _ => None,
+        })
+        .collect();
+    all(|_, made, wrong| {
+        let sites = made.plan.delves.iter().flat_map(|d| &d.sites);
+        let doors: BTreeSet<(usize, Point)> = sites.map(|s| (s.field, s.door)).collect();
+        for k in 0..made.plan.fields.len() {
+            let all = made.world.areas[k].things.iter();
+            for t in all.filter(|t| mouths.contains(&t.thing)) {
+                if !doors.contains(&(k, t.at)) {
+                    let name = &CONTENT.things[Ref::new(t.thing)].name;
+                    wrong.push(format!("{name} at {:?} of area {k}", t.at));
+                }
+            }
+        }
+    });
+}
+
+/// Ground that goes on into the next by itself is no farther than ground behind a bridge.
+#[test]
+fn what_is_joined_is_near() {
+    all(|_, made, wrong| {
+        let steps = made.plan.steps();
+        for w in made.plan.ways.iter().filter(|w| w.needs.is_empty()) {
+            let (a, b) = (steps[w.from as usize], steps[w.to as usize]);
+            if a.abs_diff(b) > 1 {
+                wrong.push(format!("zone {} is {a} steps off, {} {b}", w.from, w.to));
+            }
+        }
+    });
+}
+
+/// What the machine's own library works out differs from one machine to the next, and a seed gives one world on all.
+#[test]
+fn worlds_come_out_the_same_on_every_machine() {
+    const OWN: [&str; 13] = [
+        ".ln(", ".exp(", ".sin(", ".cos(", ".tan(", ".atan2(", ".powf(", ".powi(", ".tanh(",
+        ".log2(", ".log10(", ".hypot(", ".cbrt(",
+    ];
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut open: Vec<std::path::PathBuf> = [
+        "core", "content", "graph", "inside", "land", "pact", "town", "world",
+    ]
+    .map(|c| crates.join(c).join("src"))
+    .into();
+    let mut wrong = Vec::new();
+    let mut read = 0;
+    while let Some(at) = open.pop() {
+        if at.is_dir() {
+            let inside = std::fs::read_dir(&at).expect("it can be read");
+            open.extend(inside.map(|e| e.expect("it can be read").path()));
+        } else if at.extension().is_some_and(|e| e == "rs") {
+            read += 1;
+            let text = std::fs::read_to_string(&at).expect("it can be read");
+            for (n, line) in text.lines().enumerate() {
+                // A square is only a product.
+                let line = line.replace(".powi(2)", "");
+                if OWN.iter().any(|f| line.contains(f)) {
+                    wrong.push(format!("{}:{}: {}", at.display(), n + 1, line.trim()));
+                }
+            }
+        }
+    }
+    assert!(read > 50, "only {read} files read");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// Before windows and doors, and beside a wall under the eaves.
@@ -1015,5 +1181,125 @@ fn great_beasts_are_met_on_the_way() {
     assert!(
         share(1) > share(0) * 3.0,
         "{dragons:?} dragons in {every:?}"
+    );
+}
+
+/// What is dug and built after the land is made leaves its walls whole: each as deep as its steps ask for.
+#[test]
+fn walls_are_as_deep_as_they_are_high_when_all_is_built() {
+    use land::Rule;
+    all(|_, made, wrong| {
+        for (i, (field, area)) in made.plan.fields.iter().zip(&made.world.areas).enumerate() {
+            // The sea around islands in the sky is taken away, and with it what their shores stood on.
+            if field.sky {
+                continue;
+            }
+            let found = land::check(area).into_iter();
+            let bad = found.filter(|b| matches!(b.rule, Rule::Wall | Rule::Facing | Rule::Step));
+            wrong.extend(bad.map(|b| format!("area {i}: {b}")));
+        }
+    });
+}
+
+/// Only the land lies under the sky. Every place one goes into is as dim as it says, at any hour and in any weather.
+#[test]
+fn no_place_one_goes_into_has_a_sky() {
+    all(|_, made, wrong| {
+        let fields = made.plan.fields.len();
+        for (i, area) in made.world.areas.iter().enumerate() {
+            if area.dim.is_none() != (i < fields) {
+                wrong.push(format!("area {i}, {}: dim is {:?}", area.name, area.dim));
+            }
+        }
+        if made.world.areas.len() == fields {
+            wrong.push("there is no place to go into".into());
+        }
+    });
+}
+
+/// What blocks a river goes from bank to bank, square to the way it runs. One can walk round it, and it keeps off bridges
+/// and off the water between two docks.
+#[test]
+fn what_blocks_a_river_joins_its_banks_and_shuts_nobody_out() {
+    let all_of = |b: &content::Blockage| b.of.iter().map(|o| o.0.index).collect::<Vec<_>>();
+    let across: BTreeSet<u16> = CONTENT.blockages.iter().flat_map(|b| all_of(b.2)).collect();
+    for t in &across {
+        let kind = &CONTENT.things[Ref::new(*t)];
+        let fits = kind.solid && kind.stands == Stands::Liquid && kind.size == (1, 1);
+        assert!(fits, "{} cannot lie across a river", kind.name);
+        let turns = |m: &(Ref<content::Model>, f32)| CONTENT.models[m.0].views == 8;
+        assert!(kind.models.iter().all(turns), "{} is not turned", kind.name);
+    }
+    let seen = std::sync::atomic::AtomicUsize::new(0);
+    all(|_, made, wrong| {
+        for (k, (f, a)) in made.plan.fields.iter().zip(&made.world.areas).enumerate() {
+            let pieces: BTreeMap<Point, core_::Dir8> = (a.things.iter())
+                .filter(|t| across.contains(&t.thing))
+                .map(|t| (t.at, t.facing))
+                .collect();
+            let floor = |p: Point| matches!(whole(a, p), Some((Form::Floor, _)));
+            for (p, flow) in &pieces {
+                if whole(a, *p).is_some() && a.flow_at(*p) != Some(*flow) {
+                    wrong.push(format!("{p:?} of area {k} does not face down the river"));
+                }
+                for d in [flow.turn(-2), flow.turn(2)] {
+                    let end = p.step(d);
+                    if pieces.contains_key(&end) {
+                        continue;
+                    }
+                    seen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let round = [flow.opposite(), *flow].map(|d| f.zone_at(end.step(d)));
+                    let same = |z: &u32| *z == f.zone_at(end) && *z != pa_world::field::NONE;
+                    if !floor(end) || !round.iter().all(same) {
+                        wrong.push(format!("{p:?} of area {k} reaches no bank to walk on"));
+                    }
+                }
+                if f.over.contains(p) {
+                    wrong.push(format!("{p:?} of area {k} is under a hook's way"));
+                }
+            }
+            for t in a
+                .things
+                .iter()
+                .filter(|t| CONTENT.grown_of(t.thing).is_none())
+            {
+                let kind = &CONTENT.things[Ref::new(t.thing)];
+                let boat = kind.stands == Stands::Liquid && kind.gate.is_some();
+                if kind.span.is_none() && !boat {
+                    continue;
+                }
+                let (w, h) = (i32::from(t.span.0), i32::from(t.span.1));
+                let long = if t.facing.diagonal() { w.max(h) } else { 0 };
+                let close = |p: &&Point| {
+                    (t.at.x - 1 - long..=t.at.x + w + long).contains(&p.x)
+                        && (t.at.y - 1 - long..=t.at.y + h + long).contains(&p.y)
+                };
+                if let Some(p) = pieces.keys().find(close) {
+                    wrong.push(format!("{p:?} of area {k} is at a {}", kind.name));
+                }
+            }
+            // With all of them taken for land, what was one water between two ends of a way still is.
+            let mut dry = a.clone();
+            for p in pieces.keys() {
+                if let Some(t) = dry.tile_mut(*p) {
+                    t.cells.iter_mut().for_each(|c| c.form = Form::Floor);
+                }
+            }
+            let (open, left) = (pa_world::field::bodies(a), pa_world::field::bodies(&dry));
+            let within = |l: &&core_::Link| l.from.0 as usize == k && l.to.0 as usize == k;
+            for l in made.world.links.iter().filter(within) {
+                let (from, to) = (a.index(l.from.1), a.index(l.to.1));
+                let joined = |of: &[u32]| of[from] != 0 && of[from] == of[to];
+                if joined(&open) && !joined(&left) {
+                    wrong.push(format!("no boat gets from {:?} to {:?}", l.from, l.to));
+                }
+            }
+        }
+    });
+    let seen = seen.into_inner();
+    println!("{} rivers blocked", seen / 2);
+    assert!(
+        seen > 0,
+        "no river is blocked anywhere, so this shows nothing"
     );
 }

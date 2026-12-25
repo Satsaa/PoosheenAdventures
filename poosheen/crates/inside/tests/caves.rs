@@ -59,6 +59,32 @@ fn every_place_below_has_a_light_of_its_own() {
     }
 }
 
+/// Patches of soil and rock on the floor of a cave pass into it, and show no line. Only ice, crystal and what somebody
+/// laid end where they end.
+#[test]
+fn ground_in_caves_has_no_hard_edges() {
+    let natural = |m: &&content::Material| {
+        let is = |w: &str| m.tags.iter().any(|t| t.0 == w);
+        is("wild") || is("underground") || is("hot")
+    };
+    let mut many = 0;
+    for (_, name, t) in CONTENT.themes.iter() {
+        let known = |m: &(Ref<content::Material>, f32)| &CONTENT.materials[m.0];
+        for floor in t.floor.iter().map(known).filter(natural) {
+            for patch in t.patches.iter().map(known).filter(natural) {
+                many += 1;
+                assert!(
+                    floor.name == patch.name || floor.passes_into(patch),
+                    "{name}: a line around {} on {}",
+                    patch.name,
+                    floor.name
+                );
+            }
+        }
+    }
+    assert!(many > 10);
+}
+
 /// Something lies within a few steps, wherever one stands.
 #[test]
 fn caves_are_no_empty_halls() {

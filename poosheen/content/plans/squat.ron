@@ -1,7 +1,7 @@
 (
     about: "Upright on two short legs, more head than anything else: goblins, imps, ogres.",
     nouns: ["Knuck", "Grub", "Bruiser", "Imp", "Gob", "Mug"],
-    fit: (weight: 1.4, suits: [("dungeon", 1.6), ("critter", 0.15)]),
+    fit: (weight: 1.4, suits: [("dungeon", 1.6), ("critter", 0.15)], never: ["water"]),
     words: ["handed", "warmblood", "legged", "upright"],
     ways: [("guard", 1), ("archer", 1), ("brute", 1.2), ("summoner", 0.8), ("swarmer", 0.7), ("charger", 0.5), ("grazer", 0.2)],
     gaits: [("waddle", 0.8), ("amble", 1), ("stomp", 0.3)],

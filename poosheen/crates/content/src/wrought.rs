@@ -28,7 +28,7 @@ pub(crate) fn work(
     if let Some((path, text)) = patterns.iter().find(|f| f.0 == WORDS) {
         match options.from_str(text) {
             Ok(words) => usual = words,
-            Err(e) => problems.push(format!("{path}:{e}")),
+            Err(e) => problems.push(format!("{path}:{}", crate::mistake(&e))),
         }
     }
     let mut magics: Vec<(String, Magic)> = Vec::new();
@@ -36,7 +36,7 @@ pub(crate) fn work(
     for (path, text) in files.iter().filter(|f| f.0.starts_with(&folder)) {
         match options.from_str(text) {
             Ok(m) => magics.push((crate::stem(path).to_owned(), m)),
-            Err(e) => problems.push(format!("{path}:{e}")),
+            Err(e) => problems.push(format!("{path}:{}", crate::mistake(&e))),
         }
     }
     let mut from = BTreeMap::new();

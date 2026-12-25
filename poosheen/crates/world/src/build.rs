@@ -230,6 +230,7 @@ impl Plan<'_> {
                 ..*g
             }
         };
+        let crossed = f.crossed(self.content);
         let mut found: Vec<(Spot, f64)> = Vec::new();
         for g in gaps.iter().filter(|g| fits(c.over, g)) {
             if !f.enchanted(self.content, &c.only, g.a) {
@@ -252,6 +253,11 @@ impl Plan<'_> {
                 lines: (0..wide).map(|n| moved(g, n)).collect(),
                 ahead,
             };
+            let over =
+                |g: &Gap| (1..=i32::from(g.len)).any(|n| crossed.contains(&along(g.a, g.dir, n)));
+            if !neck && s.lines.iter().any(over) {
+                continue;
+            }
             // Walls beside stairs, and banks beside a bridge, go straight on.
             let straight = neck || has(&moved(g, -1)) && has(&moved(g, wide));
             if matches!(g.over, Between::Wall(_)) && !straight {
@@ -589,10 +595,18 @@ impl Plan<'_> {
         rng: &mut Rng,
     ) -> Option<Point> {
         let place = of[rng.weighted(of.iter().map(|o| f64::from(o.1)))?].0;
+        let field = self.zones[from as usize].field;
+        let f = &self.fields[field];
+        let (things, buildings) = (f.area.things.len(), f.area.buildings.len());
+        let uses = f.uses.clone();
         let mut a = self.site(from, place, "way", rng)?;
         // Taken back should the other side have no room.
         let Some(b) = self.site(to, place, "way", rng) else {
-            self.unsite(&a);
+            let f = &mut self.fields[field];
+            f.area.things.truncate(things);
+            f.area.buildings.truncate(buildings);
+            f.uses = uses;
+            self.anchors[from as usize].pop();
             return None;
         };
         if let Some(b) = bar.map(|b| self.at_door(b, a.field, a.front, rng)) {
@@ -937,12 +951,11 @@ impl Plan<'_> {
                     content::hidden(&content.shells[s.0], size.0 as u8, size.1 as u8, floors)
                 };
                 let rows = i32::from(shells.iter().map(hides).max().unwrap_or(0));
-                let things = &self.fields[self.zones[z as usize].field].area.things;
+                let shown = self.fields[self.zones[z as usize].field].shown(content);
                 let clear = |p: Point| {
                     let (x, y) = (p.x - size.0 / 2, p.y - size.1);
-                    !things.iter().any(|t| {
-                        (x..x + size.0).contains(&t.at.x) && (y - rows..y).contains(&t.at.y)
-                    })
+                    !(y - rows..y)
+                        .any(|y| (x..x + size.0).any(|x| shown.contains(&Point::new(x, y))))
                 };
                 let at = self.body_site(z, size, court, rng, clear)?;
                 let ruin = ruin.0 + rng.below(usize::from(ruin.1 - ruin.0) + 1) as u8;
@@ -976,39 +989,6 @@ impl Plan<'_> {
             let at = Point::new(before.x - sketch.w / 2, before.y);
             sketch.fits(f, self.content, &self.content.scenes[*r], z, at)
         })
-    }
-
-    /// Takes back what [`Plan::site`] put down.
-    fn unsite(&mut self, s: &Site) {
-        let f = &mut self.fields[s.field];
-        // The door is the last thing or building there is, but for what stands beside it.
-        let near = |p: Point| apart(p, s.front) <= 2;
-        while f.area.things.last().is_some_and(|t| near(t.at)) {
-            if let Some(t) = f.area.things.pop() {
-                f.set(
-                    t.at,
-                    if f.zone_at(t.at) == s.zone {
-                        Use::Free
-                    } else {
-                        Use::Taken
-                    },
-                );
-            }
-        }
-        if f.area
-            .buildings
-            .last()
-            .is_some_and(|b| b.at.y + i32::from(b.h) == s.front.y)
-            && let Some(b) = f.area.buildings.pop()
-        {
-            for y in 0..i32::from(b.h) {
-                for x in 0..i32::from(b.w) {
-                    f.set(Point::new(b.at.x + x, b.at.y + y), Use::Free);
-                }
-            }
-        }
-        self.anchors[s.zone as usize].pop();
-        // What lay before it stays as it is, a place to come upon.
     }
 
     /// How good a tile is for something new: far from what is there.
@@ -1186,8 +1166,48 @@ pub fn pool(content: &Content, biome: Option<u16>) -> u16 {
     if let Some(w) = own {
         return w.index;
     }
-    let clear = content.materials.iter().find(|(_, _, m)| {
-        m.liquid.is_some_and(|l| l.swimmable) && m.tags.iter().any(|t| t.0 == "water")
-    });
-    clear.map_or(0, |m| m.0.index)
+    content.water().map_or(0, |r| r.index)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_way_through_with_no_room_for_its_other_end_leaves_nothing_behind() {
+        let content = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
+        let settings = crate::Settings {
+            land: land::Settings::sized(200, 150),
+            ..crate::Settings::default()
+        };
+        let (_, mut plan) =
+            crate::lay_out(3, &settings, &content, &mut |_, _| true).expect("nobody said to stop");
+        let mut through = content.crossings.iter().flat_map(|(_, _, c)| &c.lay);
+        let place = through.find_map(|l| match l {
+            Lay::Through(of) => Some(of[0].0),
+            _ => None,
+        });
+        let place = place.expect("there are tunnels");
+        // One zone where nothing has room any more.
+        let to = plan.zones.len() as u32 - 1;
+        let full = plan.zones[to as usize].clone();
+        for p in full.tiles {
+            plan.fields[full.field].set(p, Use::Taken);
+        }
+        let mut found = 0;
+        for from in 0..to {
+            let k = plan.zones[from as usize].field;
+            let now = |plan: &Plan| {
+                let f = &plan.fields[k];
+                let area = (f.area.things.clone(), f.area.buildings.clone());
+                (area, f.uses.clone(), plan.anchors.clone())
+            };
+            let before = now(&plan);
+            let mut rng = Rng::new(u64::from(from));
+            assert_eq!(plan.tunnel(&[(place, 1.0)], None, from, to, &mut rng), None);
+            assert!(now(&plan) == before, "zone {from} is not as it was");
+            found += u32::from(plan.site(from, place, "way", &mut rng).is_some());
+        }
+        assert!(found > 0, "no zone had room for the near end");
+    }
 }

@@ -7,9 +7,8 @@
     solid: true,
     // Whoever lies in it was given something for the way.
     holds: (
-        takes: [("antique", 2), ("jewel", 2), ("charm", 1)],
         top: 0.42,
-        only: ["grave", "crypt", "tomb", "graves"],
+        weight: 0,
         usual: (any: ["antique", "jewel", "charm"], chance: 0.6, many: (1, 2)),
     ),
 )

@@ -1,0 +1,6 @@
+(
+    name: "Thorn saber",
+    about: "It was a bramble once. It still catches on sleeves.",
+    models: [("thorn-saber", 1)],
+    item: (grants: ["cut"], worn: "hand"),
+)

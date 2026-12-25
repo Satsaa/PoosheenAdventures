@@ -5,12 +5,13 @@
 use crate::Threshold;
 use crate::laws;
 use crate::make::Work;
-use content::{Ability, Effect, Need, Ref, Uses};
+use content::{Ability, Effect, Need, Ref, Trigger, Uses};
 use core_::{Dir8, Form, Point};
 use graph::grammar::NodeId;
 use graph::moves::{Land, Stand, reach};
 use graph::plan::Gift;
 use graph::solve::{Got, Lock, Place, Problem, Solver, Trouble};
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// What came of looking at the tiles.
@@ -356,7 +357,7 @@ pub fn check(w: &Work, doors: &[Threshold]) -> (Verdict, BTreeSet<NodeId>) {
             }
         }
     }
-    for l in &w.links {
+    for (_, l) in &w.links {
         // What stands in the door shuts it, and the other end with it.
         let area = &w.planes[l.from.0 as usize].area;
         let bar = area.things.iter().find(|t| {
@@ -378,6 +379,44 @@ pub fn check(w: &Work, doors: &[Threshold]) -> (Verdict, BTreeSet<NodeId>) {
     }
     // What is to be had.
     let mut needed: Vec<(Place, String)> = Vec::new();
+    // Some of it is given up once all who keep it are gone, so one has to get to each of them.
+    let mut keepers: BTreeMap<u32, BTreeMap<Place, u32>> = BTreeMap::new();
+    for f in &w.foes {
+        let Some(s) = f.signal else { continue };
+        let of = keepers.entry(s).or_default();
+        let Some(p) = patches.near(w, f.area as usize, f.at) else {
+            guilty.insert(NodeId(f.node));
+            troubles.push(format!("nobody gets to who keeps room {}", f.node));
+            continue;
+        };
+        // Those of a puzzle are judged with it.
+        if let Entry::Vacant(e) = of.entry(p)
+            && !w.riddles.iter().any(|r| r.node == f.node)
+        {
+            let gone = facts.new_fact();
+            e.insert(gone);
+            problem.give(p, Got::Fact(gone), Lock::open());
+            needed.push((p, format!("who keeps room {}", f.node)));
+        }
+    }
+    let beaten = |s: Option<u32>| match s {
+        None => Some(Lock::open()),
+        Some(s) => keepers.get(&s).map(|all| {
+            let each = all.values().map(|f| Lock::fact(*f));
+            each.fold(Lock::open(), |l, f| l.and(&f))
+        }),
+    };
+    for r in &w.riddles {
+        for part in &r.puzzle.parts {
+            let on = content.things[part.thing].mechanism.iter();
+            let asks = on.flat_map(|m| &m.on).any(|t| *t == Trigger::Cleared);
+            let given = part.tells.map(|s| r.signal + u32::from(s));
+            if asks && given.is_some_and(|s| !keepers.contains_key(&s)) {
+                guilty.insert(NodeId(r.node));
+                troubles.push(format!("nobody is there to be beaten in room {}", r.node));
+            }
+        }
+    }
     for t in &w.treasures {
         let k = t.area as usize;
         let at = w.planes[k].area.things[t.inside as usize].at;
@@ -388,15 +427,20 @@ pub fn check(w: &Work, doors: &[Threshold]) -> (Verdict, BTreeSet<NodeId>) {
         };
         let item = &content.things[t.item];
         needed.push((p, format!("the {} in room {}", item.name, t.node)));
+        let Some(open) = beaten(t.signal) else {
+            guilty.insert(NodeId(t.node));
+            troubles.push(format!("nothing opens what lies in room {}", t.node));
+            continue;
+        };
         let Some(i) = &item.item else { continue };
         for a in &i.grants {
             let f = facts.can(*a);
-            problem.give(p, Got::Fact(f), Lock::open());
+            problem.give(p, Got::Fact(f), open.clone());
         }
         if i.uses == Uses::Once {
             for tag in &item.tags {
                 if let Some(kind) = facts.kinds.get(&tag.0) {
-                    problem.give(p, Got::Token(*kind), Lock::open());
+                    problem.give(p, Got::Token(*kind), open);
                     break;
                 }
             }
@@ -412,11 +456,18 @@ pub fn check(w: &Work, doors: &[Threshold]) -> (Verdict, BTreeSet<NodeId>) {
                 continue;
             };
             let at = w.planes[*k as usize].area.things[*i as usize].at;
+            // It may wait for a signal itself.
+            let by = w.signals.iter().position(|x| x.hearers.contains(&(*k, *i)));
+            let Some(open) = beaten(by.map(|s| s as u32)) else {
+                guilty.insert(n);
+                troubles.push(format!("nothing lets one give signal {s}"));
+                continue;
+            };
             match patches.near(w, *k as usize, at) {
                 Some(p) => {
                     needed.push((p, format!("signal {s}")));
                     let f = facts.signal(*s);
-                    problem.give(p, Got::Fact(f), Lock::open());
+                    problem.give(p, Got::Fact(f), open);
                 }
                 None => {
                     guilty.insert(n);

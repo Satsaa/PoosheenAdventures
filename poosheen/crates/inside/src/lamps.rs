@@ -1,7 +1,7 @@
 //! Light in rooms: beside the doors, so that one sees where to go, around what matters, and here and there where it
 //! would be darkest. Between lamps it stays dark.
 
-use crate::furnish::{fits, spots, stand};
+use crate::furnish::{fits, spots, stand, veils};
 use crate::laws::whole_wall;
 use crate::make::{Chamber, Work};
 use content::{Built, Ref, Spot, Thing};
@@ -62,10 +62,19 @@ fn brighten(w: &mut Work, n: NodeId, most: f32, rng: &mut Rng) {
             // Never beside another.
             let near = near.filter(|p| gloom(w, k, **p) > 0.8 * most);
             let near: Vec<Point> = near.copied().collect();
-            // What has no room there has none later either.
-            let found = near.iter().position(|p| stand(w, n, lamp, *p, seed));
-            let tried = &near[..found.map_or(near.len(), |i| i + 1)];
-            places.retain(|p| !tried.contains(p));
+            // Rather a lamp before a table than none, but never one before a window.
+            let seen = near
+                .iter()
+                .find(|p| !veils(w, n, lamp, **p, false) && stand(w, n, lamp, **p, seed));
+            let found = seen.or_else(|| {
+                near.iter()
+                    .find(|p| !veils(w, n, lamp, **p, true) && stand(w, n, lamp, **p, seed))
+            });
+            match found {
+                Some(p) => places.retain(|q| q != p),
+                // What has no place there has none later either.
+                None => places.retain(|q| !near.contains(q)),
+            }
             found.is_some()
         });
         if !set {
@@ -96,7 +105,7 @@ fn stands(w: &mut Work, n: NodeId, much: f32, rng: &mut Rng) {
     let seed = rng.next_u64();
     let mut set = |w: &mut Work, g: &[Point], t: Ref<Thing>| {
         for p in g {
-            left -= i32::from(stand(w, n, t, *p, seed));
+            left -= i32::from(!veils(w, n, t, *p, false) && stand(w, n, t, *p, seed));
         }
         left > 0
     };
@@ -192,6 +201,8 @@ fn doors(w: &mut Work, n: NodeId, rng: &mut Rng) {
         if rng.chance(0.5) {
             sides.reverse();
         }
+        // Rather where nothing stands before it.
+        sides.sort_by_key(|p| veils(w, n, lamp, *p, true));
         let both = rng.chance(BOTH);
         let seed = rng.next_u64();
         let mut hung = false;

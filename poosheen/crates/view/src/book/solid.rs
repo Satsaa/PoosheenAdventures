@@ -262,8 +262,18 @@ impl Solid {
                 DotShape::Puff(n, _) => ([f32::from(n) * 0.5 / fine; 2], Speck::PUFF),
                 DotShape::Spark => ([1.9 * pixel; 2], Speck::LIGHT),
                 DotShape::Beam(..) => continue,
-                DotShape::Streak(n, _) => {
-                    ([0.6 * pixel, f32::from(n) * 0.5 * pixel], Speck::STREAK)
+                DotShape::Streak(east, south) if east.unsigned_abs() > south.unsigned_abs() => {
+                    let long = f32::from(east.unsigned_abs()) * 0.5;
+                    ([long * pixel, 0.6 * pixel], Speck::DISC)
+                }
+                // One that rises has its tail below.
+                DotShape::Streak(_, south) => {
+                    ([0.6 * pixel, f32::from(south) * 0.5 * pixel], Speck::STREAK)
+                }
+                DotShape::Flake(east, south) => {
+                    let by = if east != 0 && south != 0 { 0.42 } else { 0.6 };
+                    let half = |v: i8| f32::from(v.unsigned_abs().max(1)) * by * pixel;
+                    ([half(east), half(south)], Speck::DISC)
                 }
             };
             let own = if let DotShape::Puff(_, own) = d.shape {

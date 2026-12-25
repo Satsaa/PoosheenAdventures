@@ -10,8 +10,8 @@
     never_with: ["blood"],
     signs: [(before: 8, seen: "Drums, very far off, and not together.", says: ["Drums. They are practicing. They are not getting better."])],
     changes: [
+        Appear(breed: "knoblin", rank: Miniboss, alone: true, at: (any: ["camp-site"])),
         Appear(breed: "knoblin", rank: Enemy, many: 5, at: (any: ["camp-site"])),
-        Appear(breed: "knoblin", rank: Miniboss, many: 0.8, at: (any: ["camp-site"])),
         Creatures(many: 0.7),
     ],
     says: ["All of them are at the camp tonight. If you have somewhere to go, go now.", "They vote by shouting. The deaf one is king."],

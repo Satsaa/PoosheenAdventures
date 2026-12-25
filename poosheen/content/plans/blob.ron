@@ -1,7 +1,7 @@
 (
     about: "A drop that got up. What it swallowed is still in there.",
     nouns: ["Blob", "Glob", "Pudding", "Ooze", "Wobble"],
-    fit: (weight: 0.9, suits: [("wet", 1.8), ("bog", 2), ("cave", 2), ("dungeon", 1.6), ("dry", 0.4), ("critter", 0.8), ("boss", 1.3)]),
+    fit: (weight: 0.9, suits: [("wet", 1.8), ("bog", 2), ("cave", 2), ("dungeon", 1.6), ("dry", 0.4), ("critter", 0.8), ("boss", 1.3)], never: ["water"]),
     words: ["jelly", "soft"],
     ways: [("swarmer", 1.4), ("spitter", 0.8), ("lurker", 0.5), ("ambusher", 0.5), ("grazer", 0.5)],
     gaits: [("ooze", 1)],

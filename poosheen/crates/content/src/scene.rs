@@ -252,15 +252,21 @@ impl Kind for Scene {
 #[derive(Deserialize, Debug, Clone)]
 pub enum Bit {
     /// One of these, and how likely there is one at all.
-    Any(Vec<(Ref<Thing>, f32)>, #[serde(default = "one")] f32),
+    Any(
+        #[serde(deserialize_with = "crate::picks")] Vec<(Ref<Thing>, f32)>,
+        #[serde(default = "one")] f32,
+    ),
     /// One of the first, or by the scene's decay one of the second, or nothing.
-    Worn(Vec<(Ref<Thing>, f32)>, Vec<(Ref<Thing>, f32)>),
+    Worn(
+        #[serde(deserialize_with = "crate::picks")] Vec<(Ref<Thing>, f32)>,
+        #[serde(deserialize_with = "crate::picks")] Vec<(Ref<Thing>, f32)>,
+    ),
     /// The first whose word holds there: a tag of the country or the ground. The last may have `""`, for anywhere else.
     By(Vec<(String, Self)>),
     /// One of the scene's keepsakes.
     Keepsake,
     /// One of these with something worth finding in it.
-    Prize(Vec<(Ref<Thing>, f32)>),
+    Prize(#[serde(deserialize_with = "crate::picks")] Vec<(Ref<Thing>, f32)>),
     /// A foe of this country, or its champion.
     Foe,
     Champion,

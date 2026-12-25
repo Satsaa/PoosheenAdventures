@@ -10,7 +10,7 @@
         top: 0.62,
         // Underground they are weights, and get carried off.
         at: [("dungeon", 0), ("cave", 0), ("home", 1.5), ("dry", 1.5)],
-        usual: (any: ["money", "sweet", "spice", "healing", "heart"], chance: 0.55, many: (1, 2)),
+        usual: (any: ["money", "sweet", "spice", "healing"], chance: 0.55, many: (1, 2)),
     ),
     mechanism: (does: [Carried("lift")], heavy: 2),
 )

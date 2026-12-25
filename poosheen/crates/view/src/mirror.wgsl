@@ -178,9 +178,12 @@ fn fs(in: Flat) -> Laid {
     }
     var side = 0;
     if water {
-        // Whole rows of it shift, more or less as the swell goes by.
-        let at = vec2<f32>(p + view.corner);
-        side = i32(round((billow(vec2<f32>(at.x / 24.0, at.y / 9.0 - view.seconds * 0.7)) - 0.5) * view.sway));
+        // Whole rows of it shift as two swells go by, toward the viewer and away. All of a row goes the same way at once:
+        // if that hung on where along the row one is, pixels would be doubled and dropped.
+        let row = f32(p.y + view.corner.y);
+        let near = billow(vec2<f32>(0.0, row / 9.0 - view.seconds * 0.7));
+        let away = billow(vec2<f32>(7.0, row / 14.0 + view.seconds * 0.4));
+        side = i32(round((near * 0.7 + away * 0.3 - 0.5) * view.sway));
     }
     let row = p.y - in.at.y - 2 * in.info.y;
     let turned = (in.how & FLIP) != 0;

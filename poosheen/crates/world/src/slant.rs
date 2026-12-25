@@ -2,6 +2,7 @@
 //! of a tile's diagonal, 0.7 tiles, and there is one triangle of a tile to each.
 
 use crate::field::{Field, NONE};
+use content::{Content, Ref};
 use core_::{Dir8, Form, Placed, Point, Tri};
 use pact::Use;
 
@@ -51,6 +52,18 @@ pub fn step(at: Point, dir: Dir8, along: i32, side: i32) -> [(Point, Tri); 2] {
     }
 }
 
+/// The tiles a bridge so long and wide lies on, with `banks` also those before and behind it.
+pub fn tiles(at: Point, dir: Dir8, (long, wide): (u16, u16), banks: bool) -> Vec<Point> {
+    let more = if banks { BANK } else { 0 };
+    let mut out: Vec<Point> = (-more..i32::from(long) + more)
+        .flat_map(|n| (0..i32::from(wide)).flat_map(move |s| step(at, dir, n, s)))
+        .map(|c| c.0)
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
 /// The whole tiles one comes from and goes to, for a bridge as it stands.
 pub fn ends(t: &Placed) -> [Point; 2] {
     let side = i32::from(t.span.1 / 2);
@@ -58,6 +71,23 @@ pub fn ends(t: &Placed) -> [Point; 2] {
         step(t.at, t.facing, -3, side)[0].0,
         step(t.at, t.facing, i32::from(t.span.0) + 2, side)[0].0,
     ]
+}
+
+/// Every tile a thing lies on. A bridge or stairs that lean cover no rectangle: their span counts along and across them.
+pub fn covers(t: &Placed, content: &Content) -> Vec<Point> {
+    let spans = if usize::from(t.thing) < content.things.len() {
+        content.things[Ref::new(t.thing)].span.is_some()
+    } else {
+        content.grown_of(t.thing).is_none()
+    };
+    if spans && t.facing.diagonal() {
+        let tiles = town::Strip::of(t).tiles();
+        return tiles.iter().map(|(x, y, _)| Point::new(*x, *y)).collect();
+    }
+    let (w, h) = (i32::from(t.span.0.max(1)), i32::from(t.span.1.max(1)));
+    (0..h)
+        .flat_map(|y| (0..w).map(move |x| Point::new(t.at.x + x, t.at.y + y)))
+        .collect()
 }
 
 /// Steps of bank there are on each side before whole tiles have to come.
