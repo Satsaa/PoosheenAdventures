@@ -331,8 +331,27 @@ pub enum DotShape {
     Spark,
     /// Light that rises, widest and brightest at its foot: half its width, and its height.
     Beam(u8, u8),
-    /// A line this many pixels tall that moves this many to the east from its top to its foot.
-    Streak(u8, i8),
+    /// A line that goes so far to the east and so far to the south from its tail, which fades. One of the two may be 0.
+    Streak(i8, i8),
+    /// The same, but no part of it fades and every second pixel is a tone darker.
+    Flake(i8, i8),
+}
+
+impl DotShape {
+    /// The pixels of a line from its tail on, counted from the north-west corner of the box around it. There is one in
+    /// each step along its longer side, so it has no gaps however it lies. The same as in `dots.wgsl`.
+    pub fn line(east: i8, south: i8) -> impl Iterator<Item = (i32, i32)> {
+        let side = |v: i8| i32::from(v.unsigned_abs().max(1));
+        let (w, h) = (side(east), side(south));
+        let long = w.max(h);
+        (0..long).map(move |i| {
+            let (x, y) = (i * w / long, i * h / long);
+            (
+                if east < 0 { w - 1 - x } else { x },
+                if south < 0 { h - 1 - y } else { y },
+            )
+        })
+    }
 }
 
 /// How a magic shows in the ground just now, by the number that [`Supply::aura`] calls it: see `content::magic::Veil`.

@@ -781,6 +781,10 @@ struct Set<'a> {
     shadows: bool,
     /// Whether water shows what stands at it.
     mirrors: bool,
+    /// The number of what is shown in place of the picture, and settings that are not as usual.
+    view: usize,
+    knobs: Vec<(Knob, f32)>,
+    seconds: f64,
     /// How white it is with snow, and where one looks.
     white: f32,
     corner: Point,
@@ -795,6 +799,9 @@ impl<'a> Set<'a> {
             dots: Vec::new(),
             shadows: false,
             mirrors: true,
+            view: 0,
+            knobs: Vec::new(),
+            seconds: 0.0,
             white: 0.0,
             corner: Point::new(0, 0),
         }
@@ -809,10 +816,14 @@ impl<'a> Set<'a> {
         let canvas = off.canvas(SIZE.0, SIZE.1);
         let mut switches = Switches {
             shadows: self.shadows,
+            view: self.view,
             ..Switches::default()
         };
         if !self.mirrors {
             switches.knobs.set(Knob::ReflectionStrength, 0.0);
+        }
+        for (knob, to) in &self.knobs {
+            switches.knobs.set(*knob, *to);
         }
         let stats = off.renderer.render(
             &Frame {
@@ -821,7 +832,7 @@ impl<'a> Set<'a> {
                 corner: self.corner,
                 sight: (self.corner, SIZE),
                 zoom: 1,
-                seconds: 0.0,
+                seconds: self.seconds,
                 light: Light {
                     sun: [1.0, 0.95, 0.8],
                     sun_power: 0.6,
@@ -927,6 +938,113 @@ fn water_shows_what_the_picture_does_not() {
     let gone = below(tiles::Surface::WATER, -9);
     assert!(gone > 40, "only {gone} pixels of it show in the water");
     assert_eq!(below(0, 60), 0, "grass shows nothing");
+}
+
+/// Ripples push whole rows of an image to and fro. Within a row nothing is doubled, dropped or pressed together.
+#[test]
+fn ripples_move_whole_rows() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let content = content();
+    let model = content.models.find("barrel").expect("a barrel");
+    let mut yard = Yard::new(&content, false);
+    yard.surface = tiles::Surface::WATER;
+    let strip = yard.things.id(model, "idle", Dir8::S);
+    let mut set = Set::new(&yard);
+    // What is laid into the water, before water and light do theirs.
+    set.view = 1 + VIEWS.iter().position(|v| v.id == "mirror").expect("one");
+    let (w, y) = (SIZE.0 as usize, 60);
+    let (mut shown, mut moved) = (0, 0);
+    for seconds in [0.0, 1.3, 2.9] {
+        set.seconds = seconds;
+        let mut draw = |sway: f32, there: bool| {
+            set.sprites = Vec::new();
+            if there {
+                set.sprites.push(Sprite::new(strip, Point::new(128, y), 0));
+            }
+            set.knobs = vec![(Knob::ReflectionSway, sway), (Knob::FoamStrength, 0.0)];
+            set.draw(&mut off)
+        };
+        let (bare, still, sways) = (draw(0.0, false), draw(0.0, true), draw(5.0, true));
+        // Below the barrel itself.
+        for row in y as usize + 10..SIZE.1 as usize {
+            let of = |p: &Rgba| p[row * w..(row + 1) * w].to_vec();
+            let (bare, still, sways) = (of(&bare), of(&still), of(&sways));
+            if still == bare {
+                continue;
+            }
+            shown += 1;
+            let by = (-3..=3)
+                .find(|by: &i32| (4..w - 4).all(|x| sways[x] == still[(x as i32 + by) as usize]));
+            let by = by.unwrap_or_else(|| panic!("row {row} at {seconds} is torn"));
+            moved += usize::from(by != 0);
+        }
+    }
+    assert!(shown > 20, "only {shown} rows show in the water");
+    assert!(moved > 5, "only {moved} of {shown} rows move");
+}
+
+/// A line has a pixel in each step along its longer side whichever way it lies, and is drawn where the rest of the
+/// program thinks it is.
+#[test]
+fn lines_in_the_air_have_no_gaps() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let content = content();
+    let yard = Yard::new(&content, false);
+    let mut set = Set::new(&yard);
+    let bare = set.draw(&mut off);
+    let ways = [
+        (9, 6),
+        (6, 3),
+        (-6, 1),
+        (2, -5),
+        (-3, 9),
+        (0, 4),
+        (0, -4),
+        (2, 0),
+        (-2, 2),
+    ];
+    for (east, south) in ways {
+        let line: Vec<_> = DotShape::line(east, south).collect();
+        for p in line.windows(2) {
+            let ((a, b), (c, d)) = (p[0], p[1]);
+            assert!(
+                (a - c).abs() <= 1 && (b - d).abs() <= 1,
+                "{east}, {south}: {line:?}"
+            );
+        }
+        let half = |v: i8| i32::from(v.unsigned_abs().max(1)) / 2;
+        for shape in [DotShape::Streak(east, south), DotShape::Flake(east, south)] {
+            set.dots = vec![Dot {
+                at: Point::new(100, 100),
+                z: 0,
+                up: 0,
+                color: [255, 40, 40],
+                cover: 1.0,
+                glow: 0.0,
+                emits: 0.0,
+                shape,
+            }];
+            let got = set.draw(&mut off);
+            let place = |(x, y): (i32, i32)| (100 - half(east) + x, 100 - half(south) + y);
+            let mut want: Vec<_> = line.iter().map(|p| place(*p)).collect();
+            let color = |(x, y): (i32, i32)| got[(y * SIZE.0 as i32 + x) as usize];
+            // The head is in full color, and what is next to it, or at the far end of a streak, is not.
+            let (tail, head) = (color(want[0]), color(want[want.len() - 1]));
+            assert!(
+                tail != head || matches!(shape, DotShape::Flake(..)),
+                "{shape:?}"
+            );
+            if matches!(shape, DotShape::Flake(..)) {
+                assert!(tail != color(want[1]), "{shape:?} is a plain bar");
+            }
+            let mut seen: Vec<_> = changed(&bare, &got).iter().map(|p| (p.x, p.y)).collect();
+            want.sort_unstable();
+            seen.sort_unstable();
+            assert_eq!(seen, want, "{shape:?}");
+        }
+    }
 }
 
 #[test]

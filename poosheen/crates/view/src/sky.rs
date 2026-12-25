@@ -183,7 +183,9 @@ pub fn bolt(
     let mut joints = Vec::new();
     let cover = now.bright.sqrt();
     way(rng.nth(0), (begin, high), (0.0, 0), unit, |x, wide, up| {
-        row(x, wide + 1, up, 0.9, cover);
+        // Nearly white, with an edge in its own color. The rest of it still touches from row to row.
+        row(x, wide, up, 0.9, cover);
+        row(x + wide, 1, up, 0.35, cover);
         if up % (px * 2) == 0 {
             joints.push((x, up));
         }
@@ -274,7 +276,10 @@ mod tests {
                 let (mut dots, mut lamps) = (Vec::new(), Vec::new());
                 bolt(&f, now, &strike, (0, 32), &mut dots, &mut lamps);
                 assert_eq!(lamps.len(), 1);
-                let trunk = &dots[..16 * 32];
+                let trunk: Vec<_> = dots[..2 * 16 * 32]
+                    .chunks(2)
+                    .map(|d| (d[0], d[1]))
+                    .collect();
                 let ends = |d: &Dot| match d.shape {
                     DotShape::Row(n) => {
                         let west = d.at.x - i32::from(n) / 2;
@@ -282,12 +287,17 @@ mod tests {
                     }
                     _ => unreachable!(),
                 };
+                for (core, edge) in &trunk {
+                    assert_eq!(core.up, edge.up);
+                    assert_eq!(ends(core).1, ends(edge).0, "the edge is off");
+                    assert!(core.color != edge.color, "all of one color");
+                }
                 for d in trunk.windows(2) {
-                    assert_eq!(d[0].up, d[1].up + 1);
-                    let (a, b) = (ends(&d[0]), ends(&d[1]));
+                    assert_eq!(d[0].0.up, d[1].0.up + 1);
+                    let (a, b) = (ends(&d[0].0), ends(&d[1].0));
                     assert!(a.0 <= b.1 && b.0 <= a.1, "{a:?} {b:?}");
                 }
-                let foot = trunk[trunk.len() - 1];
+                let foot = trunk[trunk.len() - 1].0;
                 assert!(foot.up <= 1 && foot.at.x.abs() < 6, "{foot:?}");
             }
         }

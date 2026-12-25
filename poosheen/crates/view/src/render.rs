@@ -2383,6 +2383,8 @@ impl Renderer {
     }
 
     fn dots(&mut self, dots: &[Dot]) -> u32 {
+        // How long a line is that way, and whether it goes back.
+        let side = |v: i8| v.unsigned_abs().clamp(1, 127) | if v < 0 { 128 } else { 0 };
         let list: Vec<DotInst> = dots
             .iter()
             .map(|d| {
@@ -2393,9 +2395,8 @@ impl Renderer {
                     DotShape::Puff(side, own) => (side, own, 6),
                     DotShape::Spark => (3, 3, 1),
                     DotShape::Beam(half, high) => (half * 2 + 1, high, 4),
-                    DotShape::Streak(h, lean) => {
-                        (lean.unsigned_abs().max(1), h, if lean < 0 { 3 } else { 2 })
-                    }
+                    DotShape::Streak(east, south) => (side(east), side(south), 2),
+                    DotShape::Flake(east, south) => (side(east), side(south), 3),
                 };
                 let [r, g, b] = d.color;
                 DotInst {
