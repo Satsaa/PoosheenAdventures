@@ -204,7 +204,9 @@ pub fn blocks(b: &Building, shell: &Shell, px: f32, roof: RoofForm, tall: f32) -
             sides: core::array::from_fn(|k| {
                 let d = sides[k] as f32 * px;
                 if k % 2 == 1 {
-                    d * core::f32::consts::FRAC_1_SQRT_2
+                    // It runs through the middles of pixels. Those are all on the same side of it, whatever is lost in
+                    // reckoning: to the north of a block they are its own, to the south they are not.
+                    d * core::f32::consts::FRAC_1_SQRT_2 - 0.01 * SIDES[k].1.signum()
                 } else {
                     d
                 }

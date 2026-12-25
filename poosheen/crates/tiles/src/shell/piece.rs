@@ -30,6 +30,14 @@ pub enum Name {
         /// 0 is a sound one. The others are narrower or shorter, each in its way.
         kind: u8,
     },
+    /// Some of what grows on a slope.
+    Tuft {
+        side: u8,
+        steep: u8,
+        /// Up to [`TUFTS`].
+        size: u8,
+        kind: u8,
+    },
     /// Lies on a ridge.
     Cap {
         /// Pixels to where the next one begins: east, south and up.
@@ -39,6 +47,14 @@ pub enum Name {
         straw: bool,
     },
 }
+
+/// Half the width and length of tufts in 32nds of a tile, and how many cushions they have, large and small tiles.
+pub const TUFTS: [([f32; 2], [u8; 2]); 4] = [
+    ([2.2, 1.6], [4, 3]),
+    ([4.2, 3.0], [9, 5]),
+    ([6.5, 5.0], [18, 9]),
+    ([9.0, 7.0], [32, 14]),
+];
 
 /// Quarters of a pixel, and of a pixel's rise for each pixel inward.
 pub const QUARTER: f32 = 0.25;
@@ -93,6 +109,8 @@ impl Pieces {
 /// Skins of the models: the ramp of each only says how much lighter it is.
 const BODY: usize = 0;
 const LIP: usize = 1;
+/// Of tufts only.
+const TIP: usize = 2;
 
 /// What a model is put together from, in pixels. `y` goes down the slope, `z` out of it.
 struct Kit {
@@ -196,6 +214,56 @@ pub fn stretch(steep: f32) -> f32 {
     (1.0 + steep * steep).sqrt()
 }
 
+/// One step along the eaves and one up the slope, on the picture.
+fn steps(side: u8, steep: f32) -> ([f32; 2], [f32; 2]) {
+    let (dx, dy) = SIDES[usize::from(side)];
+    let across = if dy == 0.0 { 1.0 } else { -dx * dy.signum() };
+    ([dy.abs(), across], [-dx, -dy - steep])
+}
+
+/// Small cushions close together, higher and larger toward the middle, some lighter and some darker. No two stand at the
+/// same height, so each takes the light for itself and their edge is ragged. Says how far down the slope they may reach.
+fn tuft(kit: &mut Kit, size: u8, kind: u8) -> f32 {
+    let q = kit.px / 32.0;
+    let (half, n) = TUFTS[usize::from(size)];
+    let half = half.map(|v| v * q.max(0.6));
+    let n = n[usize::from(kit.px < 24.0)];
+    for i in 0..n {
+        let id = hash(i32::from(i), i32::from(size) * 8 + i32::from(kind), 0x3055);
+        let way = core::f32::consts::TAU * unit(id, 0);
+        let far = ((f32::from(i) + 0.5) / f32::from(n)).sqrt() * (0.75 + 0.4 * unit(id, 1));
+        let r = (1.0 + 1.1 * unit(id, 2) * (1.0 - 0.5 * far)) * q.max(0.75);
+        let at = [
+            half[0] * far * libm::cosf(way),
+            half[1] * (far * libm::sinf(way) - 0.7),
+            (0.2 + 1.5 * (1.0 - far).max(0.0) * unit(id, 3)) * q.max(0.7),
+        ];
+        let egg = |more: f32| Shape::Egg([1.15 * r + more, r + more, 0.9 * r + more]);
+        kit.part(LIP, egg(0.0), at, [0.0; 3], Join::Soft(0.0));
+        let skin = match (8.0 * unit(id, 4)) as u8 {
+            0 | 1 => BODY,
+            2 | 3 => TIP,
+            _ => continue,
+        };
+        kit.marks.push(Mark {
+            bone: "piece".into(),
+            skin,
+            shape: kit.shape(egg(0.1)),
+            at: at.map(|v| v / kit.px),
+            turn: [0.0; 3],
+            mirror: false,
+            keep: false,
+            on: None,
+            from: 0,
+            glint: None,
+        });
+    }
+    // Nothing of them is under the slope.
+    let low = Shape::Box([kit.px; 3], 0.0);
+    kit.part(LIP, low, [0.0, 0.0, -kit.px], [0.0; 3], Join::Cut);
+    half[1]
+}
+
 fn bake(name: Name, px: i32) -> Baked {
     let mut kit = Kit {
         parts: Vec::new(),
@@ -225,11 +293,7 @@ fn bake(name: Name, px: i32) -> Baked {
             let thick = f32::from(thick) * QUARTER;
             let wide = f32::from(wide) * slant;
             let long = f32::from(long) * slant * stretch(steep);
-            // Cushions lie flat. All else rests on the course below.
-            let tilt = match form {
-                CoverForm::Turf => 0.0,
-                _ => degrees(thick, long),
-            };
+            let tilt = degrees(thick, long);
             // Goes on under the next two courses, so that no gap between those is open.
             let body = 2.0 * long + 0.5 * wide + 4.0;
             let mut half = (wide - 1.0) / 2.0;
@@ -240,7 +304,7 @@ fn bake(name: Name, px: i32) -> Baked {
             let mut short = 0.0;
             match kind {
                 0 => {}
-                _ if matches!(form, CoverForm::Straw | CoverForm::Turf) => {}
+                _ if form == CoverForm::Straw => {}
                 1 => (half, x) = (half - 0.5, x + 0.5),
                 n => short = f32::from(n) - 1.0,
             }
@@ -278,17 +342,6 @@ fn bake(name: Name, px: i32) -> Baked {
                         .collect();
                     kit.lipped(side, 2.0, &all);
                 }
-                CoverForm::Turf => {
-                    // A cushion that reaches under its neighbors, with a smaller one on it.
-                    let big = Shape::Egg([0.62 * wide, 0.68 * long, 1.4 * thick]);
-                    let at = [0.0, -0.5 * long, 0.0];
-                    kit.part(BODY, big, at, [0.0; 3], Join::Soft(0.0));
-                    let aside = 0.5 * (unit(id, 0) - 0.5) * wide;
-                    let up = -(0.35 + 0.3 * unit(id, 1)) * long;
-                    let small = Shape::Egg([0.3 * wide, 0.32 * long, 0.9 * thick]);
-                    let at = [aside, up, 0.9 * thick];
-                    kit.part(LIP, small, at, [0.0; 3], Join::Hard);
-                }
                 _ => {
                     let flat = |y0: f32, y1: f32| {
                         let half = [half, (y1 - y0) / 2.0, thick / 2.0];
@@ -318,18 +371,27 @@ fn bake(name: Name, px: i32) -> Baked {
                     }
                 }
             }
-            let (dx, dy) = SIDES[usize::from(side)];
-            along = [
-                dy.abs().max(0.0),
-                if dy == 0.0 { 1.0 } else { -dx * dy.signum() },
-            ];
-            inward = [-dx, -dy - steep];
+            (along, inward) = steps(side, steep);
             turn = [tilt - degrees(steep, 1.0), 0.0, 0.0];
             // Straws that run aslant over the picture are drawn thicker, or they would be mere specks.
             let straw = if side == 4 { 1.1 } else { 2.2 };
             grain = (form == CoverForm::Straw).then_some(Grain::Wood(straw / px as f32));
             view = Dir8::ALL[usize::from(side)];
             lift = 4.0 + end;
+        }
+        Name::Tuft {
+            side,
+            steep,
+            size,
+            kind,
+        } => {
+            let steep = f32::from(steep) * QUARTER;
+            let reach = tuft(&mut kit, size, kind);
+            (along, inward) = steps(side, steep);
+            turn = [-degrees(steep, 1.0), 0.0, 0.0];
+            grain = None;
+            view = Dir8::ALL[usize::from(side)];
+            lift = 4.0 + reach;
         }
         Name::Cap { way, half, straw } => {
             let [x, y, z] = way.map(f32::from);
@@ -363,7 +425,7 @@ fn bake(name: Name, px: i32) -> Baked {
     }
     let lift = lift.ceil();
     let model = Model {
-        skins: vec![skin(0, grain), skin(1, grain)],
+        skins: [0, 1, 2].map(|n| skin(n, grain)).into(),
         bones: vec![Bone {
             name: "piece".into(),
             at: [0.0, 0.0, lift / px as f32],

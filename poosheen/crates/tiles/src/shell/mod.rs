@@ -695,7 +695,7 @@ impl<'a> House<'a> {
                     // Pixels inward from where it ends.
                     let d = k.nearest(fx, fy).1 + self.over;
                     if d >= self.short(k, fx, fy) {
-                        let on = self.capped(k, fx, fy).max(self.moss_high(k, fx, fy));
+                        let on = self.capped(k, fx, fy);
                         out.push(Slab {
                             kind: Kind::Roof,
                             block: over as u8,
