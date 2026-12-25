@@ -34,8 +34,6 @@ pub struct Trait {
     pub period: u8,
     /// Size and share of its broad patches.
     pub patch: Option<(f32, f32)>,
-    /// Has things that a tile can arrange anew.
-    pub varies: bool,
 }
 
 impl Trait {
@@ -56,15 +54,6 @@ impl Trait {
                 Pattern::Mottle { size } if l.stirs == 0 && !wet => Some((size, l.cover)),
                 _ => None,
             }),
-            // One layer of patches lies as the map says; everything after it can vary by itself. A liquid is plain, and
-            // what there is on it lies there by itself.
-            varies: !wet
-                && (!loose
-                    || layers
-                        .iter()
-                        .filter(|l| matches!(l.pattern, Pattern::Mottle { .. }))
-                        .count()
-                        > 1),
         }
     }
 }

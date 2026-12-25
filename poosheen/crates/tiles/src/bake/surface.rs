@@ -6,7 +6,7 @@ use crate::noise::{hash, noise};
 use crate::paint::{Ink, MIDDLE, Spot, Trait, look};
 use art::Texel;
 use core::f32::consts::SQRT_2;
-use core_::{Dir8, Tri};
+use core_::Dir8;
 
 /// Two materials with the same pattern do not lie in step.
 pub const fn seed(material: u16) -> u32 {

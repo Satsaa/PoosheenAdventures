@@ -350,7 +350,7 @@ impl Stock {
         let before = if slant && t.side.is_some() { 2 } else { 1 };
         let joint = of(line - before) != here;
         let own = unit(hash(here, t.step, seed), 2);
-        let tone = if own < 0.25 {
+        let tone: f32 = if own < 0.25 {
             -1.0
         } else if own > 0.8 {
             1.0
