@@ -120,6 +120,8 @@ pub struct Person {
     /// What they do just now, and where.
     pub does: String,
     pub at: String,
+    /// The tile they come home to, and its area.
+    pub home: (u32, Point),
     /// What they would say, first what matters most.
     pub says: Vec<String>,
 }

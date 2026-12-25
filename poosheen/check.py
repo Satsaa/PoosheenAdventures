@@ -7,8 +7,9 @@
 
 The same seed gives the same world, so a test program that is the same to the byte gives the same answer.
 Content is part of the programs: a changed entry runs all tests that read it again.
+What is set from outside is not: with any of SETTINGS, as with --all, everything runs and no pass is kept for later.
 """
-import hashlib, json, os, re, resource, subprocess, sys, time
+import hashlib, json, os, re, resource, signal, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -16,6 +17,8 @@ HERE = Path(__file__).resolve().parent
 SIDE_BY_SIDE = int(os.environ.get("CHECKS", 3))
 # The longest first, so that none is left running alone at the end.
 SLOW = ["worlds", "pictures", "pa_tiles", "rules", "seeds", "creatures", "insides", "real", "pa_graph", "models"]
+# What tests read besides themselves.
+SETTINGS = re.compile("FULL|LAND_SEEDS|TOWN_SEEDS|SHADERS|CONTENT|WGPU_.*")
 
 
 def build(packages):
@@ -37,17 +40,33 @@ def slow(text):
     return sorted((x for x in all_of_them if x[0] > 10), reverse=True)
 
 
+def ignored(text):
+    """The tests that did not run, each with its reason."""
+    return re.findall(r"^test (\S+) \.\.\. ignored(?:, (.*))?$", text, re.M)
+
+
+def why(code, text):
+    """What went wrong: what the failed tests said, or the last words of a program that did not get so far."""
+    told = text.find("\nfailures:\n")
+    if told >= 0:
+        return text[told + 1:]
+    by = signal.Signals(-code).name if code < 0 else f"code {code}"
+    return f"it ended with {by} before it told of its tests. Its last lines:\n" + "\n".join(text.splitlines()[-40:])
+
+
 def main():
     args = sys.argv[1:]
     everything = "--all" in args
     programs = list(build([a for a in args if a != "--all"]))
     store = programs[0][2].parents[2] / "passed.json"
     passed = json.loads(store.read_text()) if store.exists() else {}
+    # A pass says nothing about a run that asks for something else.
+    own = everything or any(map(SETTINGS.fullmatch, os.environ))
     todo = []
     for name, home, exe in programs:
         key = f"{home.name}/{name}/{'main' if exe.name.startswith(name + '-') else ''}"
         mark = hashlib.sha256(exe.read_bytes()).hexdigest()
-        if everything or passed.get(key) != mark:
+        if own or passed.get(key) != mark:
             todo.append((name, home, exe, key, mark))
     todo.sort(key=lambda t: SLOW.index(t[0]) if t[0] in SLOW else len(SLOW))
 
@@ -63,9 +82,11 @@ def main():
         print(f"{'ok  ' if r.returncode == 0 else 'FAIL'} {home.name}/{name} {time.time() - start:.0f} s", flush=True)
         for took, test in slow(r.stdout):
             print(f"       {took:5.0f} s  {test}", flush=True)
+        for test, reason in ignored(r.stdout):
+            print(f"       left out  {test}: {reason or 'no reason given'}", flush=True)
         if r.returncode:
             # At once, so that it can be mended while the rest runs.
-            print(r.stdout[r.stdout.find("failures:"):], flush=True)
+            print(why(r.returncode, r.stdout), flush=True)
         return r, key, mark
 
     start = time.time()
@@ -73,10 +94,10 @@ def main():
         done = list(pool.map(run, todo))
     bad = [r for r, _, _ in done if r.returncode]
     for r, key, mark in done:
-        if r.returncode == 0:
-            passed[key] = mark
-        else:
+        if r.returncode:
             passed.pop(key, None)
+        elif not own:
+            passed[key] = mark
     store.write_text(json.dumps(passed, indent=1))
     cpu = resource.getrusage(resource.RUSAGE_CHILDREN)
     print(f"{len(done)} groups run, {len(programs) - len(done)} unchanged, {len(bad)} failed, "
@@ -84,4 +105,5 @@ def main():
     sys.exit(bool(bad))
 
 
-main()
+if __name__ == "__main__":
+    main()

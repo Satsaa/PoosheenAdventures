@@ -11,6 +11,7 @@
 //! 7. People and their stories, if somebody tells them.
 //! 8. [`prove`] walks the finished map.
 
+mod block;
 pub mod build;
 pub mod deep;
 pub mod dress;
@@ -256,6 +257,7 @@ pub fn make<'c>(
     let mut staged = std::mem::take(&mut plan.courts);
     staged.extend(scenes::scenes(&mut plan, &reached));
     magic::lines(&mut plan, &staged);
+    block::rivers(&mut plan);
     let sight = start::open(&mut plan, &towns, &staged);
     let growth = plan.rng.fork("growth");
     let sorts = dress::Sorts::of(content, &plan.rng.fork("kin"));

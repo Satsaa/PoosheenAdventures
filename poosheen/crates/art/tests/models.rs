@@ -1,7 +1,7 @@
 //! What must hold for every model there is, whatever it looks like.
 
 use content::model::{Join, Part, Shape};
-use content::{Content, Model, Thing};
+use content::{Content, Model, Stands, Thing};
 use core_::geom::Dir8;
 use pa_art::{Baked, Baker, Baking, Bitmap, Cover, Line, Palette, Texel, bake_model};
 use std::sync::LazyLock;
@@ -572,4 +572,152 @@ fn no_lamp_burns_in_the_dark_of_a_way_down() {
             assert!(clear, "{name}: at {}, and open up to {top}", light.height);
         }
     }
+}
+
+/// What is taken out of a round lid to make it hollow stays under its back: no light falls through it.
+#[test]
+fn hollow_lids_have_no_holes() {
+    let mut many = 0;
+    for m in CONTENT.models.iter().flat_map(|(.., m)| m.family()) {
+        let round = |p: &Part| p.bone == "lid" && matches!(p.shape, Shape::Egg(_));
+        let Some(first) = m.parts.iter().position(round) else {
+            continue;
+        };
+        let back = &m.parts[first];
+        let Shape::Egg([wide, deep, high]) = back.shape else {
+            continue;
+        };
+        // Not what saws its ends off, which is mirrored, nor what takes its lower half.
+        let hollows = m.parts[first..].iter().filter(|p| {
+            p.bone == "lid" && p.join == Join::Cut && !p.mirror && p.at[2] > -high * 0.5
+        });
+        for hollow in hollows {
+            many += 1;
+            for i in 0..=20 {
+                for k in 1..36 {
+                    let x = (i as f32 / 10.0 - 1.0) * wide * 0.7;
+                    let less = (1.0 - (x / wide).powi(2)).sqrt();
+                    let turn = (k as f32 * 5.0).to_radians();
+                    let p = [
+                        back.at[0] + x,
+                        back.at[1] + deep * less * turn.cos(),
+                        back.at[2] + high * less * turn.sin(),
+                    ];
+                    // The rim closes it farther down.
+                    if p[2] < 0.04 {
+                        continue;
+                    }
+                    let own: [f32; 3] = std::array::from_fn(|a| p[a] - hollow.at[a]);
+                    let far = pa_art::shape::distance(&hollow.shape, own);
+                    assert!(far > 0.0, "{:?} comes out at {p:?}", hollow.shape);
+                }
+            }
+        }
+    }
+    assert!(many > 0, "no hollow lid");
+}
+
+fn dark_part(m: &Model, p: &Part) -> bool {
+    CONTENT.ramps.name(m.skins[p.skin].ramp) == "depth"
+}
+
+fn cave_mouths() -> impl Iterator<Item = (&'static str, &'static Thing, &'static Model)> {
+    let mouths = CONTENT.things.iter();
+    let mouths = mouths.filter(|(.., t)| t.tags.iter().any(|t| t.0 == "cave-mouth"));
+    mouths.flat_map(|(_, name, t)| {
+        let family = t.models.iter().flat_map(|m| CONTENT.models[m.0].family());
+        family.map(move |m| (name, t, m))
+    })
+}
+
+/// Rock stands on the ground at both sides of a way into a cave, and none of it lies far off to one side.
+#[test]
+fn a_cave_mouth_stands_on_both_feet() {
+    let mut many = 0;
+    for (name, _, m) in cave_mouths() {
+        let open = |p: &&Part| dark_part(m, p) && !p.mirror && matches!(p.shape, Shape::Box(..));
+        let Some(open) = m.parts.iter().find(open) else {
+            continue;
+        };
+        many += 1;
+        let wide = open.shape.reach([1.0, 0.0, 0.0]);
+        let sides = [-1.0_f32, 1.0].map(|side| {
+            // How far out each part is on this side, or its twin on the other.
+            let out = |p: &Part| {
+                if p.mirror {
+                    p.at[0].abs()
+                } else {
+                    p.at[0] * side
+                }
+            };
+            let foot = m.parts.iter().any(|p| {
+                !dark_part(m, p)
+                    && out(p) > wide * 0.8
+                    && p.at[2] - p.shape.reach([0.0, 0.0, -1.0]) <= 0.1
+                    && p.at[2] + p.shape.reach([0.0, 0.0, 1.0]) >= 0.25
+            });
+            assert!(foot, "{name}: nothing stands beside it, toward {side}");
+            let far = |p: &Part| out(p) + p.shape.reach([side, 0.0, 0.0]);
+            m.parts.iter().map(far).fold(0.0, f32::max)
+        });
+        let [less, more] = [sides[0].min(sides[1]), sides[0].max(sides[1])];
+        assert!(more < less * 1.8, "{name}: {sides:?} to its sides");
+    }
+    assert!(many > 10, "only {many} mouths");
+}
+
+/// The dark in a wall begins behind rock that gets little light. Next to the bright rock around it, it would be a
+/// black patch.
+#[test]
+fn the_dark_of_a_cave_begins_behind_dim_rock() {
+    let palette = Palette::new(&CONTENT.ramps);
+    let row = |t: &Texel| usize::from(u16::from_le_bytes(t.ramp));
+    let mut many = 0;
+    for (name, t, m) in cave_mouths() {
+        if t.stands != Stands::Wall || !m.parts.iter().any(|p| dark_part(m, p)) {
+            continue;
+        }
+        many += 1;
+        let b = Baker::new(m, 32).bake("idle", 0, Dir8::S);
+        let dark = |t: &Texel| {
+            let [r, ..] = palette.rows[row(t)][3];
+            t.cover == Cover::Full && r < 0x10
+        };
+        let dim = |t: &Texel| {
+            let [r, g, b, _] = palette.rows[row(t)][3].map(u32::from);
+            t.cover == Cover::Full && !dark(t) && 299 * r + 587 * g + 114 * b < 70_000
+        };
+        let beside =
+            |two: &&[Texel]| dark(&two[0]) && dim(&two[1]) || dim(&two[0]) && dark(&two[1]);
+        let edge = b.texels.windows(2).filter(beside).count();
+        assert!(
+            edge > 20,
+            "{name}: the dark meets dim rock at {edge} pixels"
+        );
+    }
+    assert!(many > 10, "only {many} mouths");
+}
+
+/// One looks down into a well: its water is far below the rim.
+#[test]
+fn the_water_of_a_well_lies_deep() {
+    let mut many = 0;
+    let wells = CONTENT.things.iter();
+    for (_, name, t) in wells.filter(|(.., t)| t.tags.iter().any(|t| t.0 == "wellhead")) {
+        for m in t.models.iter().flat_map(|m| CONTENT.models[m.0].family()) {
+            let drum = |p: &&Part| matches!(p.shape, Shape::Drum { .. }) && p.join != Join::Cut;
+            let mut drums = m.parts.iter().filter(drum);
+            let top = |p: &Part| p.at[2] + p.shape.reach([0.0, 0.0, 1.0]);
+            let (Some(rim), Some(water)) = (drums.next(), drums.next()) else {
+                panic!("{name}: no rim or no water");
+            };
+            many += 1;
+            assert!(
+                top(water) < top(rim) * 0.5,
+                "{name}: water at {}",
+                top(water)
+            );
+        }
+    }
+    assert!(many > 0, "no wells");
 }

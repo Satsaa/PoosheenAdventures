@@ -10,6 +10,7 @@ mod turn;
 
 use crate::facts::PlaceId;
 use body::Body;
+use content::formula::Word;
 use content::{Content, Role};
 use core_::{Dir8, Placed, Point, Rng, World};
 use land::{Claim, Claims, Land, Range, Sort};
@@ -89,7 +90,7 @@ impl Wild {
         let of = &self.world.grown[grown];
         let creature =
             life::creature(of, &self.content).expect("the world was made with this content");
-        let made = Arc::new(Body::new(&creature, &self.content));
+        let made = Arc::new(Body::new(&creature));
         lock().entry(grown).or_insert(made).clone()
     }
 
@@ -304,7 +305,9 @@ impl Wild {
             };
             let suits = |p: &Option<Pack>| {
                 let p = p.as_ref()?;
-                let near = far(p) <= HUNT && p.level == own.level;
+                // A shore ends every hunt.
+                let wades = |p: &Pack| p.words.keys().contains(&Word::key("wades"));
+                let near = far(p) <= HUNT && p.level == own.level && wades(p) == wades(&own);
                 let one = near
                     && (pack::hunts(&own.words, &p.words, &self.content)
                         || pack::hunts(&p.words, &own.words, &self.content))
@@ -471,7 +474,7 @@ mod tests {
         let mut seen = 0;
         for (plan, name, _) in c.plans.iter().filter(|p| !p.2.things.is_empty()) {
             let own = Species::new(plan, &Circumstances::default(), 1, &c).member(0, &c);
-            let body = Body::new(&own, &c);
+            let body = Body::new(&own);
             let shows = |h: &Habit| {
                 let mut all = h.beats.iter().filter_map(|b| b.all.as_ref());
                 all.any(|d| matches!(d, Deed::Do { front: true, .. }))

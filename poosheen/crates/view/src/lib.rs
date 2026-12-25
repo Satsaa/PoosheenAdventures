@@ -50,6 +50,7 @@ mod things;
 mod throw;
 mod viewer;
 pub mod views;
+pub mod watch;
 mod worlds;
 
 pub use chart::{Banner, Lettering, Side, Sign};

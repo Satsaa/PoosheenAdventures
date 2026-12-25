@@ -51,7 +51,17 @@ impl Content {
             let Some(mut item) = thing.item.clone() else {
                 continue;
             };
-            if let Some(arm) = self.arm_of(name, thing) {
+            let arm = self.arm_of(name, thing);
+            if arm.is_none() && thing.tags.iter().any(|t| t.0 == "weapon") {
+                let sorts = self.arms.iter().flat_map(|a| &a.2.of);
+                let sorts: Vec<&str> = sorts.map(|w| w.text.as_str()).collect();
+                problems.push(format!(
+                    "things/{name}.ron: a weapon of no sort, so it would do nothing. Its name needs one of the words \
+                     that the files in arms/ have: {}",
+                    sorts.join(", ")
+                ));
+            }
+            if let Some(arm) = arm {
                 item.reach = item.reach.or(Some(arm.reach));
                 item.speed = item.speed.or(Some(arm.speed));
                 item.strength = item.strength.or(Some(arm.strength));

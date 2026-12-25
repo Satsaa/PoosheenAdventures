@@ -5,6 +5,7 @@ use crate::frame::Overlay;
 use crate::render::{Renderer, features, limits};
 use crate::settings::{Level, What};
 use crate::viewer::{Switch, Took, Viewer};
+use crate::watch::{Next, Rescue, Watch, tried};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use web_time::{Duration, Instant};
@@ -35,7 +36,16 @@ pub trait Host: 'static {
     fn stretch(&self) -> f64 {
         1.0
     }
+    /// There is no picture any more, and none will come.
     fn failed(&mut self, why: &str);
+    /// Something is wrong while the picture goes on or is about to come back. `None`: it is over.
+    fn trouble(&mut self, says: Option<&str>);
+    /// The number of what the window is drawn to: a page may lose it and get a new one. `None` in between.
+    fn context(&self) -> Option<u32> {
+        Some(0)
+    }
+    /// The picture can be no larger than this on either side, in pixels.
+    fn at_most(&mut self, _side: u32) {}
     /// Whether it is a device held in one hand, with a card to match.
     fn hand(&self) -> bool {
         false
@@ -52,6 +62,9 @@ struct Card {
     renderer: Renderer,
     info: wgpu::AdapterInfo,
     name: String,
+    watch: Watch,
+    /// See [`Host::context`].
+    context: Option<u32>,
 }
 
 enum News {
@@ -69,6 +82,7 @@ struct App<H> {
     viewer: Viewer,
     window: Option<Arc<Window>>,
     card: Option<Card>,
+    rescue: Rescue,
     news: EventLoopProxy<News>,
     last: Instant,
     /// When somebody last did something, or a picture was not yet whole.
@@ -95,6 +109,7 @@ pub fn run<H: Host>(host: H, viewer: Viewer) -> Result<(), String> {
         viewer,
         window: None,
         card: None,
+        rescue: Rescue::default(),
         news: events.create_proxy(),
         last: Instant::now(),
         stirred: Instant::now(),
@@ -117,7 +132,7 @@ pub fn run<H: Host>(host: H, viewer: Viewer) -> Result<(), String> {
     }
 }
 
-async fn card(window: Arc<Window>) -> Result<Card, String> {
+async fn card(window: Arc<Window>, context: Option<u32>) -> Result<Card, String> {
     let text = |e: &dyn std::fmt::Display| e.to_string();
     let instance = wgpu::util::new_instance_with_webgpu_detection(
         wgpu::InstanceDescriptor::new_without_display_handle_from_env(),
@@ -143,6 +158,7 @@ async fn card(window: Arc<Window>) -> Result<Card, String> {
         })
         .await
         .map_err(|e| text(&e))?;
+    let watch = Watch::over(&device);
     let mut config = surface
         .get_default_config(&adapter, size.width.max(1), size.height.max(1))
         .ok_or("this card cannot draw to this window")?;
@@ -154,25 +170,93 @@ async fn card(window: Arc<Window>) -> Result<Card, String> {
     config.present_mode = wgpu::PresentMode::AutoVsync;
     surface.configure(&device, &config);
     let info = adapter.get_info();
+    let format = config.format;
+    let renderer = tried(&device, || Renderer::new(device.clone(), queue, format)).await?;
     Ok(Card {
-        renderer: Renderer::new(device, queue, config.format),
+        renderer,
         surface,
         config,
         name: format!("{} ({:?})", info.name, info.backend),
         info,
+        watch,
+        context,
     })
+}
+
+/// What a card can draw of a window.
+fn fits((w, h): (u32, u32), most: u32) -> (u32, u32) {
+    (w.min(most), h.min(most))
 }
 
 impl<H: Host> App<H> {
     fn resize(&mut self, w: u32, h: u32) {
+        let Some(c) = &mut self.card else {
+            return self.viewer.resize(w, h);
+        };
+        let most = c.renderer.device().limits().max_texture_dimension_2d;
+        self.host.at_most(most);
+        // The same for both, or the pixels would not be whole ones.
+        let (w, h) = fits((w, h), most);
         self.viewer.resize(w, h);
-        if let Some(c) = &mut self.card
-            && w > 0
-            && h > 0
-        {
-            let most = c.renderer.device().limits().max_texture_dimension_2d;
-            (c.config.width, c.config.height) = (w.min(most), h.min(most));
+        if w > 0 && h > 0 {
+            (c.config.width, c.config.height) = (w, h);
             c.surface.configure(c.renderer.device(), &c.config);
+        }
+    }
+
+    /// Asks for a card, which comes as [`News`].
+    fn get_card(&self) {
+        let Some(window) = self.window.clone() else {
+            return;
+        };
+        let (news, context) = (self.news.clone(), self.host.context());
+        let get = async move {
+            let got = card(window, context).await;
+            // Failing to tell means the window is already gone.
+            let _ = news.send_event(News::Card(Box::new(got)));
+        };
+        #[cfg(target_arch = "wasm32")]
+        wasm_bindgen_futures::spawn_local(get);
+        #[cfg(not(target_arch = "wasm32"))]
+        pollster::block_on(get);
+    }
+
+    /// Hears what the card has to say, and sees to a new one when it is gone.
+    fn look_after(&mut self, seconds: f64, events: &ActiveEventLoop) {
+        let context = self.host.context();
+        if let Some(c) = &self.card {
+            let said = c.watch.take();
+            let taken = context != c.context;
+            let lost = said
+                .lost
+                .or_else(|| taken.then(|| "the browser took it away".into()));
+            if let Some(why) = lost {
+                self.card = None;
+                if self.rescue.lose() {
+                    self.host.trouble(Some(&format!(
+                        "The graphics card was lost ({why}). The picture begins again by itself."
+                    )));
+                } else {
+                    self.host
+                        .failed(&format!("the graphics card was lost again ({why})"));
+                    events.exit();
+                }
+                return;
+            }
+            if let Some(why) = said.wrong {
+                self.host.trouble(Some(&format!(
+                    "The graphics card refused a part of the picture: {why}"
+                )));
+            }
+        }
+        match self.rescue.pass(seconds, context.is_some()) {
+            Next::Wait => {}
+            Next::Begin => self.get_card(),
+            Next::GiveUp => {
+                self.host
+                    .failed("the graphics card was lost and did not come back");
+                events.exit();
+            }
         }
     }
 
@@ -340,7 +424,7 @@ impl<H: Host> App<H> {
         }
     }
 
-    fn draw(&mut self) {
+    fn draw(&mut self, events: &ActiveEventLoop) {
         let now = Instant::now();
         if !self.held.is_empty() || self.viewer.settings.playing || self.host.wished() {
             self.stirred = now;
@@ -362,6 +446,7 @@ impl<H: Host> App<H> {
         self.host.turn(&mut self.viewer);
         self.held_keys(seconds.min(0.1));
         self.viewer.advance(seconds);
+        self.look_after(seconds, events);
         let Some(c) = &mut self.card else { return };
         use wgpu::CurrentSurfaceTexture as Got;
         let (target, stale) = match c.surface.get_current_texture() {
@@ -406,17 +491,8 @@ impl<H: Host> ApplicationHandler<News> for App<H> {
                 return events.exit();
             }
         };
-        self.window = Some(window.clone());
-        let news = self.news.clone();
-        let get = async move {
-            let got = card(window).await;
-            // Failing to tell means the window is already gone.
-            let _ = news.send_event(News::Card(Box::new(got)));
-        };
-        #[cfg(target_arch = "wasm32")]
-        wasm_bindgen_futures::spawn_local(get);
-        #[cfg(not(target_arch = "wasm32"))]
-        pollster::block_on(get);
+        self.window = Some(window);
+        self.get_card();
     }
 
     fn user_event(&mut self, events: &ActiveEventLoop, News::Card(got): News) {
@@ -425,6 +501,9 @@ impl<H: Host> ApplicationHandler<News> for App<H> {
                 let level = Level::first(&c.info, self.host.hand());
                 self.viewer.draw_by(|g| g.begin(level));
                 self.card = Some(c);
+                if self.rescue.was_needed() {
+                    self.host.trouble(None);
+                }
                 self.last = Instant::now();
                 if let Some(w) = self.window.clone() {
                     let size = w.inner_size();
@@ -450,7 +529,7 @@ impl<H: Host> ApplicationHandler<News> for App<H> {
             }
             WindowEvent::Resized(s) => self.resize(s.width, s.height),
             WindowEvent::RedrawRequested => {
-                self.draw();
+                self.draw(events);
                 // Everything moves, so there is always a next frame.
                 if let Some(w) = &self.window {
                     w.request_redraw();
@@ -520,5 +599,17 @@ impl<H: Host> ApplicationHandler<News> for App<H> {
             }),
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fits;
+
+    #[test]
+    fn a_window_is_cut_to_what_the_card_can_draw() {
+        assert_eq!(fits((5120, 1440), 4096), (4096, 1440));
+        assert_eq!(fits((800, 600), 4096), (800, 600));
+        assert_eq!(fits((0, 0), 4096), (0, 0));
     }
 }

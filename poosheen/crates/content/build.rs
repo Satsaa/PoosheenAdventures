@@ -24,6 +24,14 @@ fn walk(dir: &Path, root: &Path, out: &mut Vec<(String, String)>) {
                 name,
                 path.canonicalize().unwrap().to_string_lossy().into_owned(),
             ));
+        } else if !path
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with('.'))
+        {
+            println!(
+                "cargo:warning={} is no .ron, so it is left out",
+                path.display()
+            );
         }
     }
 }

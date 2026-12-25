@@ -110,14 +110,16 @@
   </div>
 </section>
 
-<p id="failed" role="alert" hidden></p>
+<div id="failed" role="alert" hidden><p></p><button type="button" id="again">Load again</button><button type="button" id="dismiss">Close</button></div>
 <script>
 // Files that are missing or do not fit together cannot say so themselves.
-addEventListener("error", () => {
+function incomplete() {
   const failed = document.getElementById("failed");
   failed.hidden = false;
-  failed.textContent = "Not all of the page came through. Load it again to go on.";
-}, true);
+  failed.querySelector("p").textContent = "Not all of the page came through. Load it again to go on.";
+}
+addEventListener("error", incomplete, true);
+document.getElementById("again").onclick = () => location.reload();
 </script>
 <script type="module" src="ui.js"></script>
 <script type="module" src="graph.js"></script>

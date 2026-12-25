@@ -1,6 +1,8 @@
 // The encyclopedia: everything in the world that is shown. What it says and draws comes from the program (`Book`), in a
 // worker of its own where there may be one; nothing here knows any entry, and only the icons know kinds.
 
+import { whole } from "./pixels.js";
+
 const ROW = 56;
 // So many looks are side by side below the stage. The arrows go through all.
 const ASIDE = 8;
@@ -61,7 +63,7 @@ const button = (name, label, onclick) => {
 };
 
 // Asks the program.
-async function asker({ hire, program }) {
+async function asker({ hire, program, broke }) {
   const worker = hire?.("book-worker.js");
   if (!worker) {
     const { Book, Screen } = await import("./view.js");
@@ -90,13 +92,15 @@ async function asker({ hire, program }) {
     e.preventDefault();
     for (const { fail } of waits.values()) fail(new Error(e.message));
     waits.clear();
+    broke(e);
   };
   worker.postMessage(program);
-  return (what, ...of) => new Promise((done, fail) => {
+  const ask = (what, ...of) => new Promise((done, fail) => {
     waits.set(++n, { done, fail });
     // A canvas is handed over, not copied.
     worker.postMessage([n, what, of], what === "screen" ? of : []);
   });
+  return Object.assign(ask, { end: () => worker.terminate() });
 }
 
 // Asks one question at a time, what matters most first: the page and its stage, then where it leads to, the looks below
@@ -141,7 +145,7 @@ function picture(bytes) {
 // Shows it, every pixel of it as so many whole ones of the screen as fit.
 function paint(canvas, p, w, h, most = 99) {
   const dots = devicePixelRatio || 1;
-  const times = Math.max(1, Math.min(most, Math.floor(Math.min(w * dots / p.w, h * dots / p.h))));
+  const times = whole(Math.min(most, w * dots / p.w, h * dots / p.h));
   if (canvas.width !== p.w || canvas.height !== p.h) {
     canvas.width = p.w;
     canvas.height = p.h;
@@ -175,7 +179,8 @@ export async function make(page) {
   dialog.setAttribute("aria-label", "Encyclopedia");
   document.body.append(dialog);
 
-  const turns = inTurn(await asker(page));
+  const asks = await asker(page);
+  const turns = inTurn(asks);
   const ask = (...of) => turns.ask(STAGE, () => true, ...of);
 
   // What there is.
@@ -235,6 +240,7 @@ export async function make(page) {
       }
       dialog.classList.remove("busy");
     })();
+    whole.catch(page.broke);
     return true;
   }
 
@@ -555,6 +561,7 @@ export async function make(page) {
   let solid = false;
   let canSolid = typeof OffscreenCanvas !== "undefined" && !!HTMLCanvasElement.prototype.transferControlToOffscreen;
   let screen = null;
+  let renewed = false;
   let eye = {};
   const CALM = matchMedia("(prefers-reduced-motion: reduce)");
   const bodily = () => solid && canSolid && !!show?.solid;
@@ -635,7 +642,14 @@ export async function make(page) {
     if (down === null) {
       // One picture may be lost, but not all of them.
       s.missed = (s.missed ?? 0) + 1;
-      if (s.missed > 20) give();
+      if (s.missed <= 20) return;
+      // The card may be lost. Another canvas gets another one, once.
+      if (renewed) return give();
+      renewed = true;
+      canvas.remove();
+      screen = null;
+      s.missed = 0;
+      s.embodied = false;
       return;
     }
     s.missed = 0;
@@ -806,6 +820,11 @@ export async function make(page) {
     // There is another world than before.
     async remade() {
       if (dialog.open) await fill(asked || told?.id || "");
+    },
+    end() {
+      dialog.close();
+      dialog.remove();
+      asks.end?.();
     },
   };
 }

@@ -1,7 +1,7 @@
 (
     name: "Crypt",
     about: "Where those lie who had a name once.",
-    tags: ["dungeon", "crypt", "grave", "deep", "halls"],
+    tags: ["dungeon", "crypt", "grave", "deep", "halls", "dark"],
     build: Halls,
     cells: ((6, 8), (6, 7)),
     symmetric: 0.8,

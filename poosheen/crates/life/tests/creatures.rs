@@ -41,6 +41,9 @@ fn circumstances(land: usize, rank: Role, threat: f32) -> Circumstances {
     }
 }
 
+/// A crowd that more than one test looks at.
+static SOME: LazyLock<Vec<(String, Creature)>> = LazyLock::new(|| crowd(6));
+
 /// A crowd: `many` of each plan and rank, in countries where they can live, and all breeds.
 fn crowd(many: u64) -> Vec<(String, Creature)> {
     let c = &*CONTENT;
@@ -172,11 +175,8 @@ fn every_clip_moves() {
 
 #[test]
 fn planted_feet_stay_planted() {
-    let mut feet = 0;
-    for (who, m) in crowd(core_::trials(8))
-        .iter()
-        .filter(|(_, m)| m.going.moves == Moves::Walks)
-    {
+    let walk = |(who, m): &(String, Creature)| {
+        let mut feet = 0;
         let baker = Baker::new(&m.model, 32);
         let clip = &m.model.clips["walk"];
         let along = m.going.stride / f32::from(clip.frames) * 32.0;
@@ -205,7 +205,13 @@ fn planted_feet_stay_planted() {
             }
             assert!(held >= 2, "{who}: {} is never set down: {at:?}", bone.name);
         }
-    }
+        feet
+    };
+    let feet: usize = crowd(core_::trials(8))
+        .par_iter()
+        .filter(|(_, m)| m.going.moves == Moves::Walks)
+        .map(walk)
+        .sum();
     assert!(feet > 100, "only {feet} feet");
 }
 
@@ -387,7 +393,7 @@ fn looks_of_one_plan_differ() {
 
 #[test]
 fn nothing_floats_or_sinks() {
-    for (who, m) in crowd(6) {
+    SOME.par_iter().for_each(|(who, m)| {
         let b = Baker::new(&m.model, 32).bake("idle", 0, Dir8::S);
         let low = lowest(&b).unwrap_or_else(|| panic!("{who} is not to be seen"));
         let up = matches!(m.going.moves, Moves::Flies | Moves::Floats);
@@ -396,26 +402,24 @@ fn nothing_floats_or_sinks() {
         assert!(low <= reach, "{who} sinks: {low}");
         assert!(up || low >= -3, "{who} floats: {low}");
         assert!(full(&b) > 40, "{who} is a speck");
-    }
+    });
 }
 
 #[test]
 fn faces_are_seen_from_the_front_and_the_sides() {
-    let all = crowd(6);
     let views = [Dir8::S, Dir8::SE, Dir8::SW, Dir8::E, Dir8::W];
-    let mut hidden = Vec::new();
     // Those without eyes are all mouth.
-    for (who, m) in all
-        .iter()
+    let hidden: Vec<String> = SOME
+        .par_iter()
         .filter(|(_, m)| m.model.marks.iter().any(|k| k.glint.is_some()))
-    {
-        for v in views {
-            if judge::face(&m.model, 32, v) == 0 {
-                hidden.push(format!("{who} {v:?} {}", m.name));
-            }
-        }
-    }
-    let share = hidden.len() as f32 / (all.len() * views.len()) as f32;
+        .flat_map_iter(|(who, m)| {
+            let away = views
+                .into_iter()
+                .filter(move |v| judge::face(&m.model, 32, *v) == 0);
+            away.map(move |v| format!("{who} {v:?} {}", m.name))
+        })
+        .collect();
+    let share = hidden.len() as f32 / (SOME.len() * views.len()) as f32;
     println!("{share} hidden: {hidden:#?}");
     assert!(share < 0.01, "{share}: {hidden:#?}");
 }
@@ -548,6 +552,36 @@ fn what_a_phase_takes_away_is_gone() {
         }
     }
     assert!(gone > 50, "only {gone} are lost");
+}
+
+/// Every phase has something to fight with, and nobody swings what was taken from their hands.
+#[test]
+fn a_phase_fights_with_what_is_left() {
+    let c = &*CONTENT;
+    let mut empty = 0;
+    for (who, m) in crowd(core_::trials(30)) {
+        let Some(stage) = &m.stage else { continue };
+        assert_eq!(stage.strikes.len(), stage.phases.len(), "{who}");
+        let mut lost = false;
+        for (p, strikes) in stage.phases.iter().zip(&stage.strikes) {
+            assert!(
+                !strikes.is_empty() || m.strikes.is_empty(),
+                "{who}, {}",
+                p.name
+            );
+            lost |= p.loses.iter().any(|w| w.text == "weapon");
+            if !lost {
+                continue;
+            }
+            for s in strikes {
+                let name = c.attacks.name(m.strikes[*s].of);
+                let known = p.attacks.iter().any(|w| w.text == name);
+                assert!(known, "{who} does {name} in {}", p.name);
+                empty += 1;
+            }
+        }
+    }
+    assert!(empty > 0, "nobody lost a weapon");
 }
 
 /// What is large is gone over once more, on every plan, and is otherwise who it would have been. What is small stays as
@@ -913,7 +947,8 @@ fn code_names_no_entry() {
         for n in &names {
             assert!(
                 !text.contains(&format!("\"{n}\"")),
-                "{} asks for {n}",
+                "{} has the word \"{n}\", which is also the name of an entry. If the entry is new, give its file \
+                 another name; if the code is, let it ask for a word that entries carry",
                 path.display()
             );
         }

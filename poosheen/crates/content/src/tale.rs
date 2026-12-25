@@ -229,7 +229,11 @@ pub enum Change {
         #[serde(default)]
         variant: Option<Ref<Variant>>,
         /// On average at each place that suits.
+        #[serde(default = "one")]
         many: f32,
+        /// There is only this one: it comes once, to the place the event is about if that suits.
+        #[serde(default)]
+        alone: bool,
         at: Suits,
     },
     /// Things that show, on average this many at each place that suits.
@@ -550,6 +554,8 @@ pub struct Who {
     pub all: Vec<Wanted>,
     pub never: Vec<Wanted>,
     pub likes: Vec<(Wanted, f32)>,
+    /// Has this for sale, of the things found before.
+    pub sells: Option<String>,
     /// Is this to somebody found before.
     pub kin: Option<(Kin, String)>,
     /// Lives in the same town as somebody found before.
@@ -558,6 +564,8 @@ pub struct Who {
     pub elsewhere: Option<String>,
     /// Is no kin of theirs and lives in another house.
     pub stranger: Option<String>,
+    /// Is married to nobody.
+    pub single: bool,
 }
 
 #[derive(Deserialize, Debug, Clone, Default)]
@@ -864,6 +872,9 @@ impl Names {
                     let named = [&w.town, &w.elsewhere, &w.stranger].into_iter().flatten();
                     for o in named.chain(w.kin.as_ref().map(|k| &k.1)) {
                         self.want(o, &[Person], out);
+                    }
+                    if let Some(t) = &w.sells {
+                        self.want(t, &[Thing], out);
                     }
                     (n, Person)
                 }

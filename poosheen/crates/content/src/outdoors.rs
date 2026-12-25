@@ -99,9 +99,11 @@ pub struct Front {
     pub build: Setting,
     /// On both sides of the way in, two tiles from it.
     #[serde(default)]
+    #[serde(deserialize_with = "crate::picks")]
     pub beside: Vec<(Ref<Thing>, f32)>,
     /// More of them, further out and along the wall, so many on each side: what says from afar what sort of place it is.
     #[serde(default)]
+    #[serde(deserialize_with = "crate::picks")]
     pub flanks: Vec<(Ref<Thing>, f32)>,
     #[serde(default)]
     pub flanked: (u8, u8),
@@ -163,6 +165,7 @@ pub struct Growth {
     #[serde(default)]
     pub near: Vec<(Near, f32)>,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::picks")]
     pub of: Vec<(Ref<Thing>, f32)>,
     /// Species with these tags as well, one for each: the same one all over a country, and another in the next and in
     /// another world. A tag that is there twice gives two.
@@ -239,6 +242,48 @@ impl Content {
 }
 impl Kind for Growth {
     const FOLDER: &'static str = "growths";
+}
+
+/// What lies across a river from bank to bank, however wide that is there.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Blockage {
+    pub name: String,
+    #[serde(default)]
+    pub about: String,
+    /// More words: the tags of the ground on its bank.
+    #[serde(default)]
+    pub at: Factors,
+    /// Only where one of these words holds, if there are any.
+    #[serde(default)]
+    pub only: Vec<String>,
+    /// Never where one of these does.
+    #[serde(default)]
+    pub never: Vec<String>,
+    /// How many to a hundred tiles of river that have room for one.
+    pub often: f32,
+    /// The fewest and the most tiles of water from bank to bank.
+    pub wide: (u8, u8),
+    /// One of these is on every tile from bank to bank. They face down the river, and reach over the sides of their
+    /// tiles far enough to touch the next one across a corner as well.
+    pub of: Vec<(Ref<Thing>, f32)>,
+    /// What the water has brought: how many of each, on the tiles just above it.
+    #[serde(default)]
+    pub above: Vec<(Ref<Thing>, f32)>,
+    /// What is on the ground at its ends, and how many of each.
+    #[serde(default)]
+    pub banks: Vec<(Ref<Thing>, f32)>,
+}
+impl Kind for Blockage {
+    const FOLDER: &'static str = "blockages";
+    fn problems(&self, out: &mut Vec<String>) {
+        if self.of.is_empty() {
+            out.push("there is nothing in it".into());
+        }
+        if self.wide.0 == 0 || self.wide.0 > self.wide.1 {
+            out.push("`wide` goes from 1 or more to no less than that".into());
+        }
+    }
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]

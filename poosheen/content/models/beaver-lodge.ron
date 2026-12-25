@@ -1,0 +1,27 @@
+// A dome of sticks and mud with the water all around, and a hole on top for the air. No door is to be seen.
+(
+    front: 0.45,
+    kinds: 3,
+    dials: [("high", (0.42, 0.54))],
+    skins: [
+        (ramp: "mud", grain: Some(Rock(0.1))),
+        (ramp: "bark", grain: Some(Wood(0.05))),
+        (ramp: "dry-bark", grain: Some(Wood(0.05))),
+        (ramp: "wood"),
+        (ramp: "soot"),
+        (ramp: "foam", bare: true, sheer: 0.3),
+        (ramp: "leaf"),
+    ],
+    local: [6],
+    parts: [
+        (skin: 0, shape: Egg((0.54, 0.46, "high")), at: (0, 0, 0)),
+        // Leaning all round it, thick below and thin where they meet.
+        (skin: 1, times: 11, shape: Limb(to: ("-0.46 * cos(i * 33 + roll(-26, 26, 1))", "-0.4 * sin(i * 33 + roll(-26, 26, 1))", "high * roll(0.86, 1.02, 2)"), from_r: "roll(0.04, 0.055, 3)", to_r: 0.024), at: ("0.58 * cos(i * 33)", "0.5 * sin(i * 33)", 0.03)),
+        (skin: 2, times: 9, shape: Limb(to: ("roll(0.3, 0.5, 4) * cos(i * 40 + 90)", "roll(0.25, 0.4, 4) * sin(i * 40 + 90)", "roll(-0.12, 0.06, 5)"), from_r: 0.036, to_r: 0.024), at: ("0.4 * cos(i * 40 + 10)", "0.34 * sin(i * 40 + 10)", "high * roll(0.5, 0.8, 6)")),
+        (skin: 3, times: 4, shape: Limb(to: ("roll(-0.36, 0.36, 7)", 0.05, "roll(-0.06, 0.08, 8)"), from_r: 0.034, to_r: 0.026), at: ("0.2 * (i - 2.5)", "roll(0.2, 0.34, 9)", "high * roll(0.45, 0.8, 10)")),
+        (skin: 1, times: 4, shape: Limb(to: ("0.09 * (i - 2.5)", 0, "roll(0.12, 0.2, 11)"), from_r: 0.026, to_r: 0.014), at: ("0.07 * (i - 2.5)", "roll(-0.06, 0.06, 12)", "high * 0.94")),
+        (skin: 6, times: 3, shape: Egg((0.07, 0.03, 0.045)), at: ("0.3 + 0.07 * (i - 2)", 0.24, "high * 0.72 + 0.04 * (i % 2)"), turn: (0, "(i - 2) * 40", 0)),
+        (skin: 5, times: 8, shape: Egg(("roll(0.05, 0.11, 13)", 0.03, 0.01)), at: ("0.66 * cos(i * 45 + roll(-12, 12, 14))", "0.56 * sin(i * 45 + roll(-12, 12, 14))", 0.006)),
+    ],
+    views: 1,
+)

@@ -1,6 +1,6 @@
 (
     slot: "shell",
-    fit: (weight: 1.4, suits: [("charger", 4), ("hot", 2), ("threat", 1), ("gentle", 0.1), ("miniboss", 3), ("boss", 3)]),
+    fit: (weight: 1.4, suits: [("charger", 4), ("hot", 2), ("gentle", 0.1), ("miniboss", 3), ("boss", 3)]),
     words: ["spiked"],
     names: ["Spike-shelled"],
     sketch: (

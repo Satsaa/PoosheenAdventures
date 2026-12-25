@@ -1,0 +1,7 @@
+// Lies on a hatch nobody is to see at once.
+(
+    name: "Hollow gravel",
+    about: "Stones on boards. The boards were not meant to be noticed.",
+    tags: ["hidden-hatch"],
+    models: [("gravel", 1)],
+)

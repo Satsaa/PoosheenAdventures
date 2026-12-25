@@ -2,7 +2,7 @@
 //! try out new ones.
 
 use content::Content;
-use content::tale::{At, Find, Kin, YEAR};
+use content::tale::{At, Change, Find, Kin, Step, Text, YEAR};
 use graph::plan::Gift;
 use pa_tale as tale;
 use std::collections::{BTreeMap, BTreeSet};
@@ -222,6 +222,160 @@ fn quests_keep_out_of_each_others_way() {
     });
 }
 
+/// Tiles between where two stand, if they are in one area.
+fn tiles(t: &Tale, a: &Whereabouts, b: &Whereabouts) -> f64 {
+    let spot = |w: &Whereabouts| t.facts.spot(w.place, w.stand);
+    match (spot(a), spot(b)) {
+        (Some(a), Some(b)) if a.area == b.area => {
+            f64::from(a.at.x - b.at.x).hypot(f64::from(a.at.y - b.at.y))
+        }
+        _ => 0.0,
+    }
+}
+
+#[test]
+fn nobody_has_three_parents() {
+    let most = std::sync::Mutex::new(0);
+    over(0..core_::trials(200), |seed| {
+        let t = told(seed, 5);
+        for p in &t.people {
+            let many = |kin: Kin| p.kin.iter().filter(|k| k.0 == kin).count();
+            assert!(many(Kin::Partner) <= 1, "seed {seed}: {}", p.full());
+            assert!(many(Kin::Parent) <= 2, "seed {seed}: {}", p.full());
+            let mut most = most.lock().unwrap();
+            *most = many(Kin::Parent).max(*most);
+        }
+    });
+    assert_eq!(most.into_inner().unwrap(), 2, "nobody has both");
+}
+
+/// Whoever a story marries off, or has long outlived a husband, has no one at home.
+#[test]
+fn nobody_married_is_courted() {
+    let met = std::sync::Mutex::new(0);
+    over(0..core_::trials(60), |seed| {
+        let t = told(seed, 5);
+        for q in &t.quests {
+            for f in &t.content.quests[q.shape].find {
+                let Find::Person(name, who) = f else { continue };
+                if !who.single {
+                    continue;
+                }
+                let p = &t.people[q.frames[0].person(name).unwrap() as usize];
+                let wed = p.kin.iter().any(|k| k.0 == Kin::Partner);
+                assert!(!wed, "seed {seed}: {} is married", p.full());
+                *met.lock().unwrap() += 1;
+            }
+        }
+    });
+    assert!(met.into_inner().unwrap() > 0, "no story is about that");
+}
+
+/// Some of those out of the ordinary have no trade but their name, and "Bober, the Bober" is no way to speak of them.
+#[test]
+fn only_a_trade_is_told_as_one() {
+    let c = content();
+    let odd = |f: &content::tale::Figure| {
+        f.many.is_none() || f.name.starts_with("the ") || f.name.starts_with("somebody")
+    };
+    let check = |file: &str, finds: &[Find], texts: Vec<&Text>| {
+        for find in finds {
+            let Find::Person(name, who) = find else {
+                continue;
+            };
+            let suits = who.suits();
+            let fits = |f: &content::tale::Figure| {
+                who.kin.is_none() && suits.weigh(|w| f.tags.iter().any(|t| t.0 == w)) > 0.0
+            };
+            let Some((_, figure, _)) = c.figures.iter().find(|f| odd(f.2) && fits(f.2)) else {
+                continue;
+            };
+            for t in &texts {
+                t.fill(|n, field| {
+                    assert!(
+                        n != name || field != "trade",
+                        "{file}: {name} may be {figure}, who has no trade"
+                    );
+                    String::new()
+                });
+            }
+        }
+    };
+    let of = |steps: &'static [Step]| steps.iter().flat_map(|s| s.says.iter().chain(&s.log));
+    for (_, name, q) in c.quests.iter() {
+        let mut texts: Vec<&Text> = q.asks.iter().chain(&q.rumours).collect();
+        texts.extend(of(&q.steps));
+        for e in &q.ends {
+            texts.extend(of(&e.steps));
+            texts.extend(e.choice.iter().chain(&e.says).chain(&e.later));
+        }
+        check(name, &q.find, texts);
+    }
+    for (_, name, m) in c.means.iter() {
+        check(name, &m.find, of(&m.steps).collect());
+    }
+    for (_, name, l) in c.lines.iter() {
+        check(name, &l.find, l.says.iter().chain(&l.plain).collect());
+    }
+}
+
+/// Of whom there is only one, there is one whenever their event is on.
+#[test]
+fn who_comes_alone_is_one() {
+    let met = std::sync::Mutex::new(0);
+    over(0..core_::trials(24), |seed| {
+        let t = told(seed, 5);
+        let story = Story::default();
+        // Quests may need all the room there is.
+        let mut used = BTreeSet::new();
+        for q in &t.quests {
+            let ends = q.ends.iter();
+            let stays = ends.clone().flat_map(|e| &e.stays);
+            used.extend(q.held.iter().chain(stays).map(|h| h.place));
+            for d in q.deeds.iter().chain(ends.flat_map(|e| &e.deeds)) {
+                if let Done::Take(_, p, _) | Done::Beat(_, p, _) = d.what {
+                    used.insert(p);
+                }
+            }
+        }
+        let year = 24.0 * f64::from(YEAR);
+        for h in t.calendar.during(0.0, year, &story, t.content) {
+            for change in &t.content.events[h.event].changes {
+                let Change::Appear {
+                    breed,
+                    rank,
+                    alone: true,
+                    at,
+                    ..
+                } = change
+                else {
+                    continue;
+                };
+                let now = t.now(f64::midpoint(h.from, h.to), &story);
+                let same = now.on.iter().filter(|o| o.0.event == h.event).count();
+                let shown = t.shown(&now);
+                let own = shown.iter().filter(
+                    |s| matches!(s.what, Shows::Creature(b, r, _) if b == *breed && r == *rank),
+                );
+                let own = own.count();
+                let room = (0..t.facts.places.len() as u32).any(|p| {
+                    tale::calendar::place_weight(at, &t.facts, t.content, p) > 0.0
+                        && t.felt(h.scope, p)
+                        && !used.contains(&p)
+                        && !t.facts.places[p as usize].free.is_empty()
+                        && !shown.iter().any(|s| s.place == p)
+                });
+                let name = t.content.events.name(h.event);
+                assert!(own <= same, "seed {seed}: {own} at {same} {name}");
+                assert!(own > 0 || !room, "seed {seed}: nobody at {name}");
+                *met.lock().unwrap() += own;
+            }
+        }
+    });
+    let met = met.into_inner().unwrap();
+    assert!(met > 5, "only {met} came");
+}
+
 #[test]
 fn nobody_is_in_two_places_or_on_anothers_tile() {
     over(0..core_::trials(24), |seed| {
@@ -230,6 +384,9 @@ fn nobody_is_in_two_places_or_on_anothers_tile() {
         for i in 0..t.quests.len() as u32 {
             t.settle(i, 0, 30.0, &mut settled);
         }
+        let ends = t.quests.iter().flat_map(|q| &q.ends);
+        let holds = t.quests.iter().flat_map(|q| &q.held);
+        let holds: Vec<_> = holds.chain(ends.flat_map(|e| &e.stays)).collect();
         for story in [Story::default(), settled] {
             let mut last: Vec<Option<Whereabouts>> = vec![None; t.people.len()];
             for i in 0..24 * 4 * 12 {
@@ -239,7 +396,17 @@ fn nobody_is_in_two_places_or_on_anothers_tile() {
                 let mut taken: BTreeMap<(u32, Stand), u32> = BTreeMap::new();
                 for p in 0..t.people.len() as u32 {
                     let w = m.whereabouts(p, time);
-                    if let Some(o) = taken.insert((w.place, w.stand), p) {
+                    let me = &t.people[p as usize];
+                    let bed = w.place == me.home
+                        || me.round.iter().any(|s| s.asleep && s.place == w.place)
+                        || holds.iter().any(|h| h.who == p && h.asleep);
+                    assert!(
+                        !w.asleep || bed,
+                        "seed {seed}, hour {time}: {p} sleeps there: {w:?}"
+                    );
+                    // Two may be on their way to one tile when the first of them is wanted elsewhere by now.
+                    let stays = w.walks.is_none();
+                    if stays && let Some(o) = taken.insert((w.place, w.stand), p) {
                         let who = |p: u32| {
                             (
                                 t.people[p as usize].trade.map(|x| t.content.trades.name(x)),
@@ -253,8 +420,8 @@ fn nobody_is_in_two_places_or_on_anothers_tile() {
                             who(p)
                         );
                     }
-                    // Whoever turns up elsewhere has walked there: looked at closely, each step begins
-                    // where they stood, or where they had nearly arrived.
+                    // Whoever turns up elsewhere has walked there: looked at closely, each way begins where the last
+                    // one ended, and nobody runs.
                     if let Some(l) = &last[p as usize]
                         && l.place != w.place
                         && p % 5 == 0
@@ -263,15 +430,17 @@ fn nobody_is_in_two_places_or_on_anothers_tile() {
                         for k in 1..=25 {
                             let at = time - 0.25 + f64::from(k) * 0.01;
                             let now = m.whereabouts(p, at);
-                            if now.place != before.place {
-                                let from = now.coming.map(|c| c.0);
-                                let half = before.coming.filter(|c| c.2 < 0.5).map(|c| c.0);
-                                let ok = from.is_none() && half == Some(now.place)
-                                    || from == Some(half.unwrap_or(before.place))
-                                    || from == Some(before.place);
+                            if (now.place, now.stand) != (before.place, before.stand) {
+                                let from = now.coming.map(|c| (c.0, c.1));
                                 assert!(
-                                    ok,
+                                    from == Some((before.place, before.stand)),
                                     "seed {seed}, hour {at}: {p} came from nowhere, {before:?} {now:?}"
+                                );
+                                let (a, b) = now.walks.expect("whoever comes walks");
+                                let far = tiles(&t, &before, &now) / tale::people::STROLL;
+                                assert!(
+                                    b - a > far.min(1.5) - 1e-6,
+                                    "seed {seed}, hour {at}: {p} runs, {before:?} {now:?}"
                                 );
                             }
                             before = now;
@@ -290,15 +459,21 @@ fn what_people_claim_is_true() {
     let count = std::sync::Mutex::new([0usize; 5]);
     over(0..core_::trials(16), |seed| {
         let t = told(seed, 5);
-        let story = Story::default();
-        for p in 0..t.people.len() as u32 {
-            for d in [1.0, 11.0, 40.0] {
-                let time = d * 24.0 + 9.0 + f64::from(p % 9);
-                for s in t.says(p, time, &story) {
-                    assert!(!s.text.contains(['{', '<']), "{}", s.text);
-                    for c in &s.claims {
-                        count.lock().unwrap()[kind(c)] += 1;
-                        check_claim(&t, c, &s.text);
+        // What was done changes what is to come, and they know of it.
+        let mut settled = Story::default();
+        for i in 0..t.quests.len() as u32 {
+            t.settle(i, 0, 30.0, &mut settled);
+        }
+        for story in [Story::default(), settled] {
+            for p in 0..t.people.len() as u32 {
+                for d in [1.0, 11.0, 40.0] {
+                    let time = d * 24.0 + 9.0 + f64::from(p % 9);
+                    for s in t.says(p, time, &story) {
+                        assert!(!s.text.contains(['{', '<']), "{}", s.text);
+                        for c in &s.claims {
+                            count.lock().unwrap()[kind(c)] += 1;
+                            check_claim(&t, &story, c, &s.text);
+                        }
                     }
                 }
             }
@@ -319,7 +494,7 @@ const fn kind(c: &Claim) -> usize {
     }
 }
 
-fn check_claim(t: &Tale, c: &Claim, text: &str) {
+fn check_claim(t: &Tale, story: &Story, c: &Claim, text: &str) {
     match c {
         Claim::Toward(a, b, d) => {
             let (p, q) = (
@@ -346,7 +521,6 @@ fn check_claim(t: &Tale, c: &Claim, text: &str) {
         }
         Claim::Comes(e, at, now, days) => {
             // Counted day by day.
-            let story = Story::default();
             let mut d = 0;
             loop {
                 let from = if d == 0 {
@@ -355,7 +529,7 @@ fn check_claim(t: &Tale, c: &Claim, text: &str) {
                     f64::from(day(*now) + d) * 24.0
                 };
                 let to = f64::from(day(*now) + d + 1) * 24.0;
-                let on = t.calendar.during(from, to, &story, t.content);
+                let on = t.calendar.during(from, to, story, t.content);
                 if on.iter().any(|h| h.event == *e && t.felt(h.scope, *at)) {
                     break;
                 }
@@ -557,6 +731,51 @@ fn characters_turn_up() {
     for (name, n) in seen.into_inner().unwrap() {
         assert!(n >= least(&name), "{name} lives in {n} worlds of 40");
     }
+}
+
+/// Whoever sells something to the hero trades in such things, and everything that can be bought has somebody who does.
+#[test]
+fn a_thing_is_bought_from_somebody_who_sells_it() {
+    let c = content();
+    let mut names = BTreeSet::new();
+    for (_, name, m) in c.means.iter() {
+        let sellers = m.find.iter().filter_map(|f| match f {
+            Find::Person(n, w) => Some((n, w.sells.as_ref()?)),
+            _ => None,
+        });
+        for pair in sellers {
+            names.insert(pair);
+            for (_, what, t) in c.things.iter().filter(|t| t.2.item.is_some()) {
+                let has = |w: &str| t.tags.iter().any(|x| x.0 == w);
+                let mut trades = c.trades.iter();
+                let sold = trades.any(|(.., s)| s.sells.iter().any(|w| has(&w.0)));
+                assert!(
+                    m.gives.weigh(has) <= 0.0 || sold,
+                    "{name}: nobody sells {what}"
+                );
+            }
+        }
+    }
+    let seen = std::sync::atomic::AtomicU32::new(0);
+    over(0..20, |seed| {
+        let t = told(seed, 5);
+        for f in t.quests.iter().flat_map(|q| &q.frames) {
+            for (who, what) in &names {
+                let (Some(who), Some(what)) = (f.person(who), f.thing(what)) else {
+                    continue;
+                };
+                let (who, what) = (&t.people[who as usize], &c.things[what]);
+                assert!(
+                    who.sells(c, what),
+                    "seed {seed}: {} has no {}",
+                    who.given,
+                    what.name
+                );
+                seen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+    });
+    assert!(seen.into_inner() > 0);
 }
 
 /// A new event, trade, line and quest are one file each, and take part at once.

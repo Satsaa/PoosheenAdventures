@@ -6,14 +6,18 @@
     skins: [
         (ramp: "depth"), (ramp: "stone", grain: Some(Rock(0.34))), (ramp: "teal", grain: Some(Rock(0.2))), (ramp: "white", grain: Some(Rock(0.05))),
         (ramp: "teal", glow: 0.5, bare: true, sheer: 0.4), (ramp: "coral"), (ramp: "water", shine: 0.9, polish: 0.7), (ramp: "swamp"),
+        (ramp: "soot", grain: Some(Rock(0.2))),
     ],
     local: [1],
-    bones: [(name: "weed{i}", times: 7, at: ("(wide + 0.1) * (i - 3) / 3.2", 0.26, "high + 0.3 - 0.06 * abs(i - 3)"))],
+    bones: [(name: "weed{i}", times: 7, at: ("(wide + 0.1) * (i - 4) / 3.2", 0.26, "high + 0.3 - 0.06 * abs(i - 4)"))],
     parts: [
         (skin: 0, shape: Box(("wide", 0.05, "high * 0.5"), 0.02), at: (0, 0.03, "high * 0.5")),
         (skin: 0, shape: Egg(("wide", 0.05, 0.38)), at: (0, 0.03, "high * 0.96")),
+        // The rock inside, darker the farther in: walls and roof.
+        (skin: 8, times: 6, shape: Egg(("roll(0.12, 0.18, 40)", 0.05, "roll(0.18, 0.26, 41)")), at: ("(wide - roll(0.06, 0.12, 42)) * ((i % 2) * 2 - 1)", 0.1, "high * (0.16 + 0.32 * floor((i - 1) / 2))")),
+        (skin: 8, times: 3, shape: Egg(("wide * 0.4", 0.05, "roll(0.1, 0.17, 43)")), at: ("wide * 0.55 * (i - 2)", 0.1, "high + 0.18")),
         (skin: 4, shape: Egg(("wide * 0.7", 0.03, 0.07)), at: (0, 0.07, 0.1)),
-        (skin: 1, times: 13, shape: Egg(("roll(0.22, 0.32, 1)", "roll(0.2, 0.28, 2)", "roll(0.18, 0.26, 3)")), at: ("(wide + 0.2) * cos(i * 15)", 0.06, "high * 0.35 + (high * 0.65 + 0.42) * sin(i * 15)"), turn: (0, "90 - i * 15", 0)),
+        (skin: 1, times: 13, shape: Egg(("roll(0.22, 0.32, 1)", "roll(0.2, 0.28, 2)", "roll(0.18, 0.26, 3)")), at: ("(wide + 0.2) * cos((i - 1) * 15)", 0.06, "high * 0.35 + (high * 0.65 + 0.42) * sin((i - 1) * 15)"), turn: (0, "90 - (i - 1) * 15", 0)),
         (skin: 2, shape: Egg((0.27, 0.26, 0.3)), at: ("wide + 0.22", 0.1, 0.18), mirror: true),
         (skin: 6, shape: Egg(("wide * 0.94", 0.34, 0.02)), at: (0, 0.24, 0.01)),
         (skin: 5, shape: Limb(to: (0.06, 0, 0.18), from_r: 0.035, to_r: 0.024), at: ("wide + 0.18", 0.36, 0.04)),

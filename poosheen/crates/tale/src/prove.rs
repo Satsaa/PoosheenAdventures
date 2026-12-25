@@ -5,7 +5,7 @@ use crate::Tale;
 use crate::bind::AHEAD;
 use crate::calendar::{Happening, Story, Time, between, hour};
 use crate::facts::PlaceId;
-use crate::people::{Moment, PersonId};
+use crate::people::{BACK, Moment, PersonId};
 use crate::quests::{Deed, Done, Quest};
 
 /// Tiles a hero covers in an hour of the day, detours counted in.
@@ -36,8 +36,8 @@ struct Ahead<'t, 'c> {
 
 impl Ahead<'_, '_> {
     fn at(&mut self, t: Time) -> &[Happening] {
-        if self.to == 0.0 || t < self.from + 3.0 || t > self.to - 1.0 {
-            (self.from, self.to) = (t - 4.0, t + 72.0);
+        if self.to == 0.0 || t < self.from + BACK + 1.0 || t > self.to - 1.0 {
+            (self.from, self.to) = (t - BACK - 4.0, t + 72.0);
             self.on = self
                 .tale
                 .calendar

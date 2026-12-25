@@ -11,7 +11,6 @@
         (from: 19, at: Home, does: "reads about slugs"),
         (from: 22, at: Home, does: "sleeps", asleep: true),
     ],
-    sells: ["sweet"],
     wants: [
         "a blue rose, or failing that a quiet slug",
     ],

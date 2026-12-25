@@ -1,0 +1,18 @@
+(
+    name: "Robing room",
+    about: "Whoever is let in changes here first. Nobody has come back for their coat.",
+    serves: ["antechamber"],
+    at: [(at: "castle", weight: 2), (at: "temple", weight: 2), (at: "crypt", weight: 0.3)],
+    only: ["dungeon"],
+    cells: (1, 2),
+    outlines: [(Rect, 1)],
+    symmetric: 1,
+    lit: 1.3,
+    guard: (0, 0, 1),
+    puts: [
+        (what: Accent, at: Aisle, many: 0.8),
+        (what: Things([("wardrobe", 4), ("folding-screen", 1)]), at: North, many: 0.5),
+        (what: Things([("bench", 1)]), at: Sides, many: 0.5),
+        (what: Things([("candle-stand", 1)]), at: Corners, many: 0.7),
+    ],
+)

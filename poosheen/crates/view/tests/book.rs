@@ -127,21 +127,29 @@ fn links_lead_somewhere() {
 #[test]
 fn a_creature_is_told_of_seen_and_found() {
     let mut book = book();
-    let id = book
-        .ids()
-        .find(|i| i.starts_with("creature/"))
-        .expect("a creature")
-        .to_owned();
-    let p = page(&mut book, &id);
-    assert!(p["count"].as_u64().is_some_and(|n| n > 0));
-    assert!(p["spots"].as_array().is_some_and(|s| !s.is_empty()));
-    let shown: Value =
-        serde_json::from_str(&book.show(&id, 0, "", 4).expect("looks")).expect("JSON");
-    assert!(shown["clips"].as_array().is_some_and(|c| c.len() > 1));
-    assert_eq!(shown["views"], 8);
-    let small = book.thumb(&id).expect("a picture");
-    assert_eq!(small.rgba.len(), small.w * small.h * 4);
-    assert!(small.rgba.chunks(4).any(|p| p[3] > 0), "an empty picture");
+    let ids = book.ids().filter(|i| i.starts_with("creature/"));
+    let ids: Vec<String> = ids.map(str::to_owned).collect();
+    let mut stand = 0;
+    for (n, id) in ids.iter().enumerate() {
+        let p = page(&mut book, id);
+        // Some wait on no map until something calls them.
+        let there = p["count"].as_u64().expect("it is counted") > 0;
+        let spots = p["spots"].as_array().expect("a list");
+        assert_eq!(there, !spots.is_empty(), "{id}");
+        stand += usize::from(there);
+        // Pictures take their time.
+        if n % 10 > 0 {
+            continue;
+        }
+        let shown = seen(&mut book, id).expect("looks");
+        assert!(shown["clips"].as_array().is_some_and(|c| c.len() > 1));
+        assert_eq!(shown["views"], 8, "{id}");
+        let small = book.thumb(id).expect("a picture");
+        assert_eq!(small.rgba.len(), small.w * small.h * 4);
+        let any = small.rgba.chunks(4).any(|p| p[3] > 0);
+        assert!(any, "{id} has an empty picture");
+    }
+    assert!(stand * 2 > ids.len(), "only {stand} are anywhere");
 }
 
 #[test]
@@ -151,12 +159,16 @@ fn a_long_body_is_first_seen_at_an_angle() {
         let text = book.show(id, 0, "", 8).expect("looks");
         serde_json::from_str::<Value>(&text).expect("JSON")["view"].clone()
     };
-    for long in ["plans/naga", "plans/centaur", "plans/quadruped"] {
+    // A minotaur has a snout and carries its head before it.
+    for long in [
+        "plans/naga",
+        "plans/centaur",
+        "plans/quadruped",
+        "plans/minotaur",
+    ] {
         assert_eq!(first(long), 3, "{long}");
     }
-    for upright in ["plans/person", "plans/minotaur"] {
-        assert_eq!(first(upright), 4, "{upright}");
-    }
+    assert_eq!(first("plans/person"), 4);
 }
 
 #[test]
@@ -198,24 +210,31 @@ fn a_plan_shows_what_comes_of_it_and_is_named_there() {
             if title == "In this world" && id.starts_with("natures/") {
                 here += 1;
             }
-            let Some(first) = links.first().and_then(|l| l[0].as_str()) else {
-                continue;
-            };
             let known = match title {
                 "In this world" | "Not in this world" if id.starts_with("guises/") => "Also",
                 "Creatures" | "Bosses" | "In this world" | "Not in this world" => "Grown from",
                 "Items" => "Made after",
                 _ => continue,
             };
-            let back = page(&mut book, first)["facts"].clone();
-            let row = back.as_array().unwrap().iter().find(|f| f[0] == known);
-            let row = row.unwrap_or_else(|| panic!("{first} says nothing of {id}"));
-            assert!(row.to_string().contains(&id), "{first} is not of {id}");
-            *(if known == "Made after" {
+            // Some from all over the list. Behind the first items are those that only go with it.
+            let step = if title == "Items" {
+                links.len()
+            } else {
+                links.len().div_ceil(6)
+            };
+            for l in links.iter().step_by(step.max(1)) {
+                let one = l[0].as_str().unwrap();
+                let back = page(&mut book, one)["facts"].clone();
+                let row = back.as_array().unwrap().iter().find(|f| f[0] == known);
+                let row = row.unwrap_or_else(|| panic!("{one} says nothing of {id}"));
+                assert!(row.to_string().contains(&id), "{one} is not of {id}");
+            }
+            let count = if known == "Made after" {
                 &mut made
             } else {
                 &mut grown
-            }) += 1;
+            };
+            *count += usize::from(!links.is_empty());
         }
     }
     assert!(grown > 20, "only {grown} lead to something");
@@ -407,7 +426,7 @@ fn who_has_it_is_named_and_names_it() {
         let Some(here) = groups.iter().find(|g| g["title"] == "In this world") else {
             continue;
         };
-        for l in here["of"].as_array().unwrap().iter().take(2) {
+        for l in here["of"].as_array().unwrap() {
             let who = l[0].as_str().unwrap();
             let back = page(&mut book, who)["facts"].to_string();
             assert!(
@@ -517,12 +536,17 @@ fn each_of_a_kind_of_creatures_is_somewhere_else() {
         }
         let own = page(&mut book, id)["spots"].clone();
         let own = own.as_array().unwrap();
-        let second = shown(&mut book, id, 1);
         let of = |v: &Value| v["spots"].as_array().unwrap().clone();
         assert!(of(&first).iter().all(|s| own.contains(s)), "{id}");
         if first["apart"] == true {
-            let shared = of(&first).iter().any(|s| of(&second).contains(s));
-            assert!(!shared, "two of {id} are at one place");
+            let kin = names.iter().take_while(|n| **n == "").count();
+            let mut met = of(&first);
+            for n in 1..kin.min(6) {
+                let next = of(&shown(&mut book, id, n));
+                let shared = next.iter().any(|s| met.contains(s));
+                assert!(!shared, "two of {id} are at one place");
+                met.extend(next);
+            }
             checked += 1;
         }
     }

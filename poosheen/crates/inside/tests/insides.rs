@@ -3,11 +3,11 @@
 #[path = "../examples/insides/briefs.rs"]
 mod briefs;
 
-use content::{Content, Ref, Role, Stands, Uses, Why};
+use content::{Built, Content, Kind, Ref, Role, Stands, Uses, Why};
 use core_::{Area, AreaKind, Building, Cell, Dir8, Form, Placed, Point, Tile, Tri};
-use pa_inside::{Brief, Inside, build, build_with_plan, laws, plot_of};
+use pa_inside::{Brief, Inside, Room, Treasure, Way, build, build_with_plan, laws, plot_of};
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::LazyLock;
+use std::sync::{LazyLock, OnceLock};
 
 static CONTENT: LazyLock<Content> =
     LazyLock::new(|| Content::embedded().unwrap_or_else(|e| panic!("{}", e.join("\n"))));
@@ -15,21 +15,40 @@ static CONTENT: LazyLock<Content> =
 /// Idea, theme, rooms and sizes of a place.
 type Row = (String, String, Vec<String>, String);
 
+/// Places that `each` has built, by seed and sort, as many tests look at the same ones. Of later seeds, which only one
+/// test looks at, none is kept.
+static BUILT: LazyLock<Vec<OnceLock<(Brief, Inside)>>> = LazyLock::new(|| {
+    let many = briefs::ALL.len() * core_::trials(60) as usize;
+    (0..many).map(|_| OnceLock::new()).collect()
+});
+
 /// Every sort of brief with so many seeds, on a few threads.
 fn each(seeds: std::ops::Range<u64>, look: impl Fn(&str, u64, &Brief, &Inside) + Sync) {
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let jobs: Vec<(&str, u64)> = briefs::ALL
-        .iter()
-        .flat_map(|n| seeds.clone().map(move |s| (*n, s)))
+    let jobs: Vec<(usize, u64)> = (0..briefs::ALL.len())
+        .flat_map(|n| seeds.clone().map(move |s| (n, s)))
         .collect();
     std::thread::scope(|s| {
         for _ in 0..4 {
             s.spawn(|| {
-                while let Some((name, seed)) =
+                while let Some(&(n, seed)) =
                     jobs.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
                 {
-                    let brief = briefs::brief(&CONTENT, name, *seed);
-                    look(name, *seed, &brief, &build(&brief, &CONTENT, *seed));
+                    let name = briefs::ALL[n];
+                    let make = || {
+                        let brief = briefs::brief(&CONTENT, name, seed);
+                        let x = build(&brief, &CONTENT, seed);
+                        (brief, x)
+                    };
+                    let fresh;
+                    let (brief, x) = match BUILT.get(seed as usize * briefs::ALL.len() + n) {
+                        Some(kept) => kept.get_or_init(make),
+                        None => {
+                            fresh = make();
+                            &fresh
+                        }
+                    };
+                    look(name, seed, brief, x);
                 }
             });
         }
@@ -357,6 +376,7 @@ fn whoever_comes_by_another_door_is_not_stuck() {
             let first = brief.entrances.iter().filter(|e| e.first).count();
             assert!(first > 1 && x.verdict.troubles.is_empty(), "{name} {seed}");
             let mut at: Vec<_> = x.doors.iter().map(|d| (d.area, d.at)).collect();
+            at.sort_unstable();
             at.dedup();
             assert_eq!(
                 at.len(),
@@ -518,11 +538,9 @@ fn every_door_has_a_counterpart() {
                     t.at
                 );
                 // Stairs go down here and come up elsewhere, not through one wall.
-                let stairs = a.things.iter().any(|o| {
-                    let tags = &CONTENT.things[Ref::new(o.thing)].tags;
-                    o.at == t.at && tags.iter().any(|t| t.0.starts_with("stairs-"))
-                });
-                if let Some((l, q)) = to.filter(|to| to.0 as usize == k && !stairs) {
+                let through = |w: &Way| w.area as usize == k && w.tiles.contains(&t.at);
+                let through = x.ways.iter().any(through);
+                if let Some((l, q)) = to.filter(|to| to.0 as usize == k && through) {
                     let other = laws::whole_wall(&x.areas[l as usize], q);
                     assert_eq!(other, Some(face.opposite()), "{at}: {:?} to {q:?}", t.at);
                     let mut all = doors.lock().expect("no panic");
@@ -563,8 +581,7 @@ fn what_bars_a_way_stands_in_its_door() {
                     let there = &x.areas[l as usize];
                     let same = |o: &&Placed| o.at == q && o.thing == t.thing && o.role == t.role;
                     assert!(
-                        laws::whole_wall(there, q).is_none()
-                            || there.things.iter().any(|o| same(&o)),
+                        there.things.iter().any(|o| same(&o)),
                         "{at}: {} at {:?} bars one side only",
                         kind.name,
                         t.at
@@ -942,6 +959,25 @@ fn rooms_have_scenes_and_homes_have_people() {
     assert!(sorts.len() * 10 >= all * 9, "{} of {all}", sorts.len());
 }
 
+/// A puzzle knows where the chest stands that it keeps, so that nobody gets to it from outside.
+#[test]
+fn a_puzzle_knows_what_it_keeps() {
+    let seen = std::sync::atomic::AtomicUsize::new(0);
+    each(0..core_::trials(40), |name, seed, _, x| {
+        for r in &x.riddles {
+            let here = |t: &&Treasure| t.node == r.node && t.signal.is_none();
+            for t in x.treasures.iter().filter(here) {
+                let at = x.areas[t.area as usize].things[t.inside as usize].at;
+                let own = Point::new(at.x - r.corner.x, at.y - r.corner.y);
+                let kept = &r.puzzle.room.prizes;
+                assert!(kept.contains(&own), "{name} {seed}: {at:?}");
+                seen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+    });
+    assert!(seen.into_inner() > 0, "no puzzle keeps a chest");
+}
+
 /// What drains a pool stands beside all of it, as does whoever tells it to, and nothing that needs a floor stands on
 /// what is none.
 #[test]
@@ -980,4 +1016,242 @@ fn what_drains_a_pool_stands_on_its_bank() {
         }
     });
     assert!(drains.into_inner() > 0, "there is no pool to drain");
+}
+
+/// What a fight is about is only shut where there is somebody to fight, each of them on a tile of their own.
+#[test]
+fn who_keeps_something_is_there() {
+    let kept = std::sync::atomic::AtomicUsize::new(0);
+    each(0..core_::trials(40), |name, seed, _, x| {
+        let at = format!("{name} {seed}");
+        for t in x.treasures.iter().filter(|t| t.signal.is_some()) {
+            kept.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            assert!(
+                x.foes.iter().any(|f| f.signal == t.signal),
+                "{at}: nobody keeps what lies in room {}",
+                t.node
+            );
+        }
+        let mut taken = BTreeSet::new();
+        for f in x.foes.iter().filter(|f| f.rank == Role::Enemy) {
+            let area = &x.areas[f.area as usize];
+            let spot = (f.area, f.at.x, f.at.y);
+            assert!(taken.insert(spot), "{at}: two stand at {:?}", f.at);
+            let whole = area.tile(f.at).and_then(Tile::whole);
+            let floor = whole.is_none_or(|c| c.form == Form::Floor);
+            assert!(floor, "{at}: somebody stands on no floor at {:?}", f.at);
+            let stuck = solids(area, f.at);
+            assert!(
+                stuck.is_empty(),
+                "{at}: somebody is in {stuck:?} at {:?}",
+                f.at
+            );
+            let riddle = x.riddles.iter().any(|r| r.node == f.node);
+            assert!(
+                !riddle || f.signal.is_some(),
+                "{at}: somebody strayed into the puzzle in room {}",
+                f.node
+            );
+        }
+    });
+    assert!(kept.into_inner() > 0, "nothing is ever fought for");
+}
+
+/// Names of everything solid on a tile.
+fn solids(area: &Area, p: Point) -> Vec<&'static str> {
+    let on = |t: &&Placed| {
+        (t.at.x..t.at.x + i32::from(t.span.0)).contains(&p.x)
+            && (t.at.y..t.at.y + i32::from(t.span.1)).contains(&p.y)
+    };
+    let known = |t: &&Placed| usize::from(t.thing) < CONTENT.things.len();
+    let things = area.things.iter().filter(on).filter(known);
+    things
+        .map(|t| &CONTENT.things[Ref::new(t.thing)])
+        .filter(|t| t.solid)
+        .map(|t| t.name.as_str())
+        .collect()
+}
+
+/// No part of a puzzle is under the chest it keeps.
+#[test]
+fn nothing_else_stands_where_a_find_lies() {
+    each(0..core_::trials(40), |name, seed, _, x| {
+        for t in &x.treasures {
+            let area = &x.areas[t.area as usize];
+            let at = area.things[t.inside as usize].at;
+            let all = solids(area, at);
+            assert_eq!(all.len(), 1, "{name} {seed}: {all:?} at {at:?}");
+        }
+    });
+}
+
+/// Where one drops there is a hatch or a bolted door to go through, and nothing on the far side to go back by. A
+/// secret is hidden at both ends, by whatever sort of way it is reached.
+#[test]
+fn drops_lead_down_and_secrets_are_hidden() {
+    let drops = std::sync::atomic::AtomicUsize::new(0);
+    each(0..core_::trials(60), |name, seed, _, x| {
+        let at = format!("{name} {seed}");
+        let tagged = |(k, p): (u32, Point), tags: &[&str]| {
+            let area = &x.areas[k as usize];
+            let known = |t: &&Placed| usize::from(t.thing) < CONTENT.things.len();
+            area.things.iter().filter(known).any(|t| {
+                let thing = &CONTENT.things[Ref::new(t.thing)];
+                t.at == p && thing.tags.iter().any(|t| tags.contains(&t.0.as_str()))
+            })
+        };
+        let wall = |w: &&Way| !w.sight && !w.tiles.is_empty();
+        for w in x.ways.iter().filter(wall) {
+            let any = |tag: &str| w.tiles.iter().any(|p| tagged((w.area, *p), &[tag]));
+            let way = format!("{at}: the way from {} to {}", w.from, w.to);
+            assert!(!w.one_way || any("one-way"), "{way} can be walked back");
+            assert!(!w.secret || any("hidden"), "{way} is in plain sight");
+        }
+        let through = |e: (u32, Point)| {
+            let mut ways = x.ways.iter().filter(wall);
+            ways.any(|w| w.area == e.0 && w.tiles.contains(&e.1))
+        };
+        let mut hidden = 0;
+        for l in x.links.iter().filter(|l| !through(l.from)) {
+            let covers = ["hidden", "hidden-hatch"];
+            hidden += usize::from(tagged(l.from, &covers) && (!l.back || tagged(l.to, &covers)));
+            if !l.back {
+                drops.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let up = [
+                    "stairs-up",
+                    "stairs-down",
+                    "steps-out",
+                    "hatch",
+                    "hidden-hatch",
+                ];
+                assert!(
+                    tagged(l.from, &["hatch", "hidden-hatch"]),
+                    "{at}: {:?} is no way down",
+                    l.from
+                );
+                assert!(!tagged(l.to, &up), "{at}: {:?} looks like a way", l.to);
+            }
+        }
+        let stairs = |w: &&Way| w.secret && !w.sight && w.tiles.is_empty();
+        let secret = x.ways.iter().filter(stairs).count();
+        assert_eq!(hidden, secret, "{at}: secret stairs in plain sight");
+    });
+    assert!(drops.into_inner() > 0, "nobody ever drops to another floor");
+}
+
+/// The pools of a place that is about its water are too wide for whoever may come with wings.
+#[test]
+fn nobody_flies_over_what_is_to_be_drained() {
+    let glide = CONTENT.abilities.find("glide").expect("it is there");
+    let mut seen = 0;
+    for seed in 0..core_::trials(160) {
+        let mut brief = briefs::brief(&CONTENT, "dungeon", seed);
+        brief.holds.clear();
+        brief.have.clear();
+        brief.maybe = vec![glide];
+        let x = build(&brief, &CONTENT, seed);
+        for (k, area) in x.areas.iter().enumerate() {
+            for t in &area.things {
+                let known = usize::from(t.thing) < CONTENT.things.len();
+                let of = known.then(|| &CONTENT.things[Ref::new(t.thing)].mechanism);
+                let mut does = of.into_iter().flatten().flat_map(|m| &m.does);
+                // Lords and puzzles have pools of their own, for other ends.
+                let gate = |r: &Room| {
+                    r.area as usize == k
+                        && r.tiles.contains(&t.at)
+                        && x.riddles.iter().all(|y| y.node != r.node)
+                        && x.foes
+                            .iter()
+                            .all(|f| f.node != r.node || f.rank == Role::Enemy)
+                };
+                if !does.any(|e| matches!(e, content::Effect::Level(n) if *n < 0))
+                    || !x.rooms.iter().any(gate)
+                {
+                    continue;
+                }
+                seen += 1;
+                let pool = area.pool(t.at);
+                let floor = |p: Point| {
+                    let whole = area.tile(p).and_then(Tile::whole);
+                    whole.is_some_and(|c| c.form == Form::Floor)
+                };
+                for p in &pool {
+                    for d in Dir8::CARDINAL {
+                        if !floor(p.step(d.opposite())) {
+                            continue;
+                        }
+                        let (mut q, mut wide) = (*p, 0);
+                        while pool.contains(&q) {
+                            (q, wide) = (q.step(d), wide + 1);
+                        }
+                        assert!(!floor(q) || wide >= 3, "{seed}: {wide} tiles at {p:?}");
+                    }
+                }
+            }
+        }
+    }
+    assert!(seen > 0, "there is no pool to drain");
+}
+
+/// One sees a room from the south: no furniture stands before a window, and hardly any lamp before furniture.
+#[test]
+fn nothing_hides_a_window() {
+    let window = CONTENT.things.find("window").expect("it is there");
+    // Windows, those hidden, lamps, and those that hide something.
+    let many = std::sync::Mutex::new([0_usize; 4]);
+    each(0..core_::trials(16), |_, _, brief, x| {
+        if CONTENT.places[brief.place].build != Built::Home {
+            return;
+        }
+        let kind = |t: &Placed| &CONTENT.things[Ref::<content::Thing>::new(t.thing)];
+        // It covers a good part of the tile behind it.
+        let tall = |t: &Placed| {
+            let half = f32::from(t.span.1) / 2.0;
+            kind(t).solid
+                && kind(t).stands == Stands::Floor
+                && CONTENT.rise(Ref::new(t.thing)) > half + 0.3
+        };
+        let behind = |t: &Placed, o: &Placed| {
+            let (w, h) = (i32::from(o.span.0), i32::from(o.span.1));
+            o.at.y + h == t.at.y && t.at.x < o.at.x + w && o.at.x < t.at.x + i32::from(t.span.0)
+        };
+        let mut many = many.lock().unwrap();
+        for a in &x.areas {
+            for t in &a.things {
+                if t.thing == window.index {
+                    many[0] += 1;
+                    many[1] += usize::from(a.things.iter().any(|f| tall(f) && behind(f, t)));
+                }
+                if kind(t).light.is_some() && tall(t) && t.span == (1, 1) {
+                    let hides = |o: &Placed| kind(o).solid && behind(t, o);
+                    many[2] += 1;
+                    many[3] += usize::from(a.things.iter().any(hides));
+                }
+            }
+        }
+    });
+    let [windows, hidden, lamps, before] = many.into_inner().unwrap();
+    assert!(windows > 20, "only {windows} windows");
+    assert_eq!(hidden, 0, "windows of {windows} behind something");
+    assert!(before * 5 <= lamps, "{before} of {lamps} lamps hide things");
+}
+
+/// A large hall is no empty floor: some have several scenes.
+#[test]
+fn large_halls_have_more_than_one_scene() {
+    let most = std::sync::atomic::AtomicUsize::new(0);
+    each(0..core_::trials(16), |_, _, brief, x| {
+        if CONTENT.places[brief.place].build != Built::Halls {
+            return;
+        }
+        for r in &x.rooms {
+            let scenes = x.stood.iter().filter(|s| {
+                s.folder == content::Setpiece::FOLDER
+                    && s.at.0 == r.area
+                    && r.tiles.contains(&s.at.1)
+            });
+            most.fetch_max(scenes.count(), std::sync::atomic::Ordering::Relaxed);
+        }
+    });
+    assert!(most.into_inner() > 1);
 }

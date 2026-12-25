@@ -1,0 +1,29 @@
+// What a beaver leaves of a tree: a point with the marks of teeth all round it, and chips where he stood.
+(
+    front: 0.45,
+    kinds: 5,
+    dials: [("wide", (0.11, 0.18)), ("high", (0.16, 0.3))],
+    lets: [("lies", "lot(0, 1) < 0.4"), ("side", "if(lot(0, 2) < 0.5, -1, 1)")],
+    skins: [
+        (ramp: "bark", grain: Some(Wood(0.05))),
+        (ramp: "wood", grain: Some(Facets(0.06))),
+        (ramp: "straw"),
+        (ramp: "moss"),
+    ],
+    local: [3],
+    parts: [
+        (skin: 0, shape: Cone(base: "wide * 1.15", tip: "wide", height: "high"), at: (0, 0, 0)),
+        (skin: 0, times: 4, shape: Limb(to: ("(wide + 0.12) * cos(i * 90 + roll(-20, 20, 3))", "(wide + 0.08) * 0.7 * sin(i * 90 + roll(-20, 20, 3))", -0.03), from_r: "wide * 0.4", to_r: 0.03), at: (0, 0, 0.05), join: Soft(0.05)),
+        // The point, and the waist below it where he went round.
+        (skin: 1, shape: Cone(base: "wide * 0.98", tip: 0.015, height: "wide * 1.7"), at: (0, 0, "high")),
+        (skin: 1, shape: Ring(r: "wide * 1.04", tube: 0.02), at: (0, 0, "high + 0.005"), join: Soft(0.02)),
+        // What he left lying, for he was called away.
+        (skin: 0, when: "lies", shape: Limb(to: ("side * 0.42", 0.08, 0), from_r: 0.055, to_r: 0.04), at: ("side * 0.2", 0.18, 0.05)),
+        (skin: 1, when: "lies", shape: Limb(to: ("-side * 0.09", -0.02, 0), from_r: 0.05, to_r: 0.01), at: ("side * 0.2", 0.18, 0.05)),
+        (skin: 2, times: "7 + floor(lot(0, 4) * 5)", shape: Box((0.034, 0.018, 0.008), 0.004), at: ("roll(-0.38, 0.38, 5)", "roll(0.1, 0.36, 6)", 0.012), turn: (0, "roll(-12, 12, 7)", "roll(0, 180, 8)")),
+    ],
+    marks: [
+        (skin: 3, times: "floor(lot(0, 9) * 3)", shape: Egg(("roll(0.05, 0.09, 10)", 0.1, 0.06)), at: ("roll(-0.12, 0.12, 11)", "wide * 0.9", "high * roll(0.1, 0.6, 12)")),
+    ],
+    views: 1,
+)

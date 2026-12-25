@@ -78,6 +78,11 @@ impl Keeper {
         wire::put_names(self.shelf.names())
     }
 
+    /// What one pack has.
+    pub fn names_in(&self, id: String) -> Vec<u8> {
+        wire::put_names(self.shelf.names_in(&id))
+    }
+
     /// Forgets a pack that is gone.
     pub fn lose(&mut self, id: &str) {
         self.shelf.lose_pack(&id.to_owned());

@@ -1,7 +1,7 @@
 (
     name: "Great cave",
     about: "A cave with caves in it.",
-    tags: ["cave", "natural", "great"],
+    tags: ["cave", "natural", "great", "dark"],
     build: Cavern,
     cells: ((6, 11), (5, 9)),
     symmetric: 0,

@@ -5,7 +5,7 @@
     at: [(at: "herders", weight: 3), (at: "round-folk", weight: 2), (at: "urban", weight: 1.5)],
     weight: 0.6,
     mess: 0.15,
-    drops: [("wool-basket", 1)],
+    drops: [("wool-basket", 1), ("floor-cushion", 1), ("pot", 1)],
     rooms: [
         ("living", [
             (what: Things([("wool-basket", 1)]), at: Corners, many: 0.4),

@@ -1,0 +1,14 @@
+(
+    name: "Bone reliquary",
+    about: "A house for one finger. The rest of him built it.",
+    tags: ["container", "holy", "grave"],
+    models: [("bone-reliquary", 1)],
+    solid: true,
+    holds: (
+        top: 0.3,
+        locks: true,
+        at: [("crypt", 3), ("grave", 2), ("holy", 2)],
+        only: ["crypt", "grave", "graves", "holy", "tomb", "mourning", "ruin", "old-stones"],
+        usual: (any: ["antique", "jewel", "charm"], chance: 0.9, many: (1, 2)),
+    ),
+)
