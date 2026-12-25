@@ -215,6 +215,26 @@ fn what_moves_does_so_visibly_and_drawings_of_a_clip_share_their_room() {
     assert!(barely.is_empty(), "idle hardly moves: {barely:#?}");
 }
 
+/// The smallest there are, each of its family.
+#[test]
+fn sprouts_sway_or_stand_still() {
+    let mut barely = Vec::new();
+    for t in CONTENT.species("sprout") {
+        let family = CONTENT.models[CONTENT.things[t].models[0].0].family();
+        for (i, m) in family.enumerate().filter(|(_, m)| !m.is_still()) {
+            for px in SIZES {
+                let strip = Baker::new(m, px).strip("idle", Dir8::S);
+                let most = strip.iter().map(|b| differing(&strip[0], b)).max();
+                if most < Some(4) {
+                    let name = CONTENT.things.name(t);
+                    barely.push(format!("{name} ({i}) at {px}: {most:?} pixels"));
+                }
+            }
+        }
+    }
+    assert!(barely.is_empty(), "{barely:#?}");
+}
+
 /// What lives, hangs in the wind, runs or burns moves. All else may stand still, and then is one drawing: a rug has no
 /// reason to stir, nor has a cabbage.
 #[test]

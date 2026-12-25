@@ -5,7 +5,7 @@
 //!
 //! What is not a build of its own is a [`Guise`], written once in `guises/` and put on every plan it fits: a shape that
 //! turns the plan's dials (bent, weeping, great), a state (burnt, snowed on), or an addition in one of the plan's
-//! places (a door, a face, ore). Each gives every fitting plan one species more.
+//! places (a door, a face, ore). Each gives every fitting plan a species more, or as many as it says.
 //!
 //! In `called`, `thing` and `model`, `$word` is what the choices say of the species, put in as [`crate::wrought`] does.
 //! The model's formulas know the dials by name, so nothing has to be put into them.
@@ -76,6 +76,9 @@ pub struct Guise {
     /// Not for plans whose species carry one of these tags.
     #[serde(default)]
     pub never: Vec<String>,
+    /// How many species it gives each plan it fits. What fits few plans gives more, or every world would have the same.
+    #[serde(default = "single")]
+    pub many: u8,
     /// Only growths that ask for one of its own tags get it. Others are given it wherever its plan is asked for.
     #[serde(default)]
     pub apart: bool,
@@ -114,10 +117,17 @@ impl Kind for Guise {
         if self.place.is_some() != self.piece.is_some() {
             out.push("a `piece` needs a `place`, and a `place` a `piece`".into());
         }
+        if self.many == 0 {
+            out.push("`many` is 1 or more".into());
+        }
         if self.way == Way::Shape && self.dials.is_empty() {
             out.push("a shape turns `dials`".into());
         }
     }
+}
+
+const fn single() -> u8 {
+    1
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -229,14 +239,20 @@ pub(crate) fn grow(
                     && plan.takes(g.1, &places)
             });
             let shapes: Vec<_> = shapes.map(|(n, g)| (n.as_str(), g)).collect();
-            let mut worn = Vec::new();
-            if guise.way != Way::Shape && !shapes.is_empty() && rng.fork("shaped").unit() < 0.4 {
-                worn.push(shapes[rng.fork("shape").below(shapes.len())]);
+            let (mut shaped, mut shape) = (rng.fork("shaped"), rng.fork("shape"));
+            let mut number = rng.fork("number");
+            for _ in 0..guise.many {
+                let mut worn = Vec::new();
+                if guise.way != Way::Shape && !shapes.is_empty() && shaped.unit() < 0.4 {
+                    worn.push(shapes[shape.below(shapes.len())]);
+                }
+                worn.push((name.as_str(), guise));
+                let n = GUISED + (number.unit() * 4000.0) as u16;
+                let made = plan.species(key, n, &worn, &known.borrow(), &mut asked);
+                if !add(made, format!("{path} for guises/{name}.ron")) {
+                    break;
+                }
             }
-            worn.push((name.as_str(), guise));
-            let n = GUISED + (rng.fork("number").unit() * 4000.0) as u16;
-            let made = plan.species(key, n, &worn, &known.borrow(), &mut asked);
-            add(made, format!("{path} for guises/{name}.ron"));
         }
     }
     let words = |c: &[Vec<Words>]| -> BTreeSet<String> {
@@ -742,6 +758,17 @@ mod tests {
     }
 
     #[test]
+    fn a_guise_gives_as_many_species_as_it_says() {
+        let many = BENT.replace("way: Shape,", "way: Shape, many: 3,");
+        let content =
+            Content::embedded_with(&[("natures/test-tree.ron", PLAN), ("guises/askew.ron", &many)]);
+        let content = content.unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        let plan = content.natures.find("test-tree");
+        let own = content.species("askew");
+        assert_eq!(own.filter(|t| content.things[*t].nature == plan).count(), 3);
+    }
+
+    #[test]
     fn a_model_can_be_one_of_a_plan() {
         let own = r#"(grown: "test-tree", dials: [("tall", 5)], words: {"bark": "ember"}, guises: ["askew"], model: (kinds: 3))"#;
         let read = |own: &str| {
@@ -800,6 +827,15 @@ mod tests {
         );
         assert_eq!(m.parts.len(), 4, "only the leaves are covered");
         assert!(m.parts[3].skin == 3 && m.parts[3].at[2] > 1.0);
+    }
+
+    #[test]
+    fn what_is_worn_makes_it_sway_further() {
+        let content = Content::embedded_with(&[("models/test-one.ron", r#"(skins: [(ramp: "bark")], views: 1, bones: [(name: "top")],
+            parts: [(bone: "top", skin: 0, shape: Ball(0.5))], wear: [(size: 0.5, sways: 4)],
+            clips: {"idle": (seconds: 1, frames: 4, tracks: [(bone: "top", of: Move, waves: [(amount: (0.1, 0, 0))])])})"#)]).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        let m = &content.models[content.models.find("test-one").unwrap()];
+        assert!((m.clips["idle"].tracks[0].waves[0].amount[0] - 0.4).abs() < 1e-6);
     }
 
     #[test]

@@ -5,6 +5,7 @@
     never: ["dryland"],
     apart: true,
     tags: ["crystal-grown", "gemmy"],
+    many: 3,
     called: "$It with $what crystals",
     dials: [("droop", (0, 0))],
     choices: [[

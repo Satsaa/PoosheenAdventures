@@ -4,6 +4,7 @@
     way: Shape,
     apart: true,
     tags: ["wading"],
+    many: 5,
     called: "Wading $it",
     dials: [("stilts", (0.55, 1)), ("tall", (0.1, 0.6))],
     thing: (

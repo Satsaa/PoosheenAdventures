@@ -5,6 +5,7 @@
     never: ["palmy", "dryland"],
     apart: true,
     tags: ["housed", "eerie-tree"],
+    many: 3,
     called: "$It with a $paint door",
     dials: [("stout", (0.8, 1)), ("lean", (0, 0.1)), ("bend", (0, 0.2)), ("droop", (0, 0)), ("braid", (0, 0)), ("split", (0, 0)), ("bare", (0, 0.1))],
     choices: [[

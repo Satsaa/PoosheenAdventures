@@ -6,6 +6,7 @@
     never: ["dryland"],
     apart: true,
     tags: ["hollowed", "eerie-tree"],
+    many: 3,
     called: "Hollow $it",
     dials: [("stout", (0.5, 1)), ("droop", (0, 0)), ("braid", (0, 0)), ("split", (0, 0))],
     choices: [[{"eyes": 1}, {"eyes": 0}]],
