@@ -127,7 +127,8 @@ impl Clips {
                 }
                 let flip = j.flip;
                 let share = match track.of {
-                    Motion::Move | Motion::Turn => 1.0 - j.leaves[what as usize],
+                    Motion::Move => 1.0 - j.sits,
+                    Motion::Turn => 1.0 - j.leaves[what as usize],
                     Motion::Swell | Motion::Tread => 1.0,
                 };
                 let scope = &mut body.scope;

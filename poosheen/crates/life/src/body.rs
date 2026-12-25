@@ -28,9 +28,11 @@ pub struct Joint {
     pub own: bool,
     /// Lies where something comes out later, and is gone from then on.
     pub yields: bool,
-    /// What it leaves to the other half of a joined body, as shares of how far it is moved and turned: while it gets
-    /// about or rests, and while it fights.
+    /// What it leaves to the other half of a joined body, as shares of how far it is turned: while it gets about or
+    /// rests, and while it fights.
     pub leaves: [f32; 2],
+    /// Share of how far it is moved that it does not go along with, as it sits on a waist.
+    pub sits: f32,
 }
 
 /// Where a sketch goes.
@@ -106,6 +108,8 @@ pub const UPPER: &str = "upper.";
 const UP: &str = "up_";
 /// What one half of a joined body leaves to the other: the upper one while it goes, the lower one while it fights.
 const LEAVES: [f32; 2] = [0.6, 0.7];
+/// The trunk of the upper half hardly moves on its own: the waist would be drawn out like a neck.
+const SITS: f32 = 0.8;
 /// Out of sight, whatever a clip adds.
 pub const HIDDEN: f32 = -3.0;
 
@@ -179,15 +183,16 @@ impl<'a> Body<'a> {
             .below(family.kin.len() + 1);
         let thing = family.member(one);
         self.feigns = true;
+        // It is sized as a whole later on, along with its grain.
         for (name, v) in ["thing_x", "thing_y", "thing_z"]
             .into_iter()
-            .zip(thing.bulk())
+            .zip(times(thing.bulk(), 1.0 / thing.size))
         {
             self.scope.set(name, v);
         }
         self.model.front = thing.front;
         self.joint(None, "body", ZERO, ZERO);
-        let (skins, size) = (self.model.skins.len(), thing.size);
+        let skins = self.model.skins.len();
         self.model.skins.extend(thing.skins.iter().cloned());
         let named = |b: &str| if matches!(b, "" | "root") { "body" } else { b }.to_owned();
         for b in &thing.bones {
@@ -199,19 +204,12 @@ impl<'a> Body<'a> {
             });
             self.model.bones.push(Bone {
                 parent: Some(named(b.parent.as_deref().unwrap_or("root"))),
-                at: times(b.at, size),
                 ..b.clone()
             });
         }
         self.model.parts.extend(thing.parts.iter().map(|p| Part {
             bone: named(&p.bone),
             skin: p.skin + skins,
-            shape: p.shape.times(size),
-            at: times(p.at, size),
-            join: match p.join {
-                Join::Soft(k) => Join::Soft(k * size),
-                j => j,
-            },
             ..p.clone()
         }));
         self.model.marks.extend(thing.marks.iter().map(|m| Mark {
@@ -219,8 +217,6 @@ impl<'a> Body<'a> {
             on: m.on.as_deref().map(named),
             skin: m.skin + skins,
             glint: m.glint.map(|g| g + skins),
-            shape: m.shape.times(size),
-            at: times(m.at, size),
             ..m.clone()
         }));
     }
@@ -277,9 +273,12 @@ impl<'a> Body<'a> {
         self.drawing(upper, place, "upper", 0);
         // The waist goes up to the trunk of the upper half, and that flows into it.
         let trunk = (seat + 1..self.joints.len())
-            .find(|&b| self.model.bones[b].parent.as_deref() == Some("seat"))
-            .map(|b| self.model.bones[b].name.clone());
-        if let Some(trunk) = trunk {
+            .find(|&b| self.model.bones[b].parent.as_deref() == Some("seat"));
+        if let Some(b) = trunk {
+            // Not as high as on the legs it had: the seat says where it is.
+            self.model.bones[b].at = ZERO;
+            self.joints[b].sits = SITS;
+            let trunk = self.model.bones[b].name.clone();
             let grown = &mut self.model.parts[first..];
             grown[0].toward = Some(trunk.clone());
             let meets = grown[1..].iter_mut().find(|p| p.bone == trunk);
@@ -505,6 +504,7 @@ impl<'a> Body<'a> {
                         brought: false,
                         own: p.own,
                         leaves: [0.0; 2],
+                        sits: 0.0,
                         yields: false,
                     });
                     self.model.bones.push(Bone {
@@ -677,6 +677,7 @@ impl<'a> Body<'a> {
                 brought: false,
                 own: false,
                 leaves: [0.0; 2],
+                sits: 0.0,
                 yields: false,
             });
             self.model.bones.push(Bone {

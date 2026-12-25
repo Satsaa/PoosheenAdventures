@@ -259,8 +259,8 @@ pub struct Joined {
     pub at: N3,
     #[serde(default)]
     pub turn: N3,
-    /// The place of the upper one that comes to the waist, in its own numbers: `bw`, `bd` and `bh` are half as wide,
-    /// deep and high as any trunk is.
+    /// The place of the upper one that comes to the waist, from the middle of its trunk and in its own numbers: `bw`,
+    /// `bd` and `bh` are half as wide, deep and high as any trunk is. How far below the trunk is how long the waist is.
     pub from: N3,
     /// Of the upper one, in numbers of the lower one.
     #[serde(default = "one")]

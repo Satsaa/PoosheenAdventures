@@ -44,14 +44,14 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
     body.scope.set("tall", tall);
     body.scope.set("wide", wide);
     let between = |(a, b): (f32, f32), name: &str| a + (b - a) * species.fork(name).unit() as f32;
-    let size = match showdown {
-        Some(s) => {
+    let size = match (showdown, sham) {
+        (Some(s), _) => {
             let ranked = if of.rank == Role::Boss { 1.0 } else { 0.55 };
             between(s.tall, "tall") * ranked / tall.max(wide * 0.62).max(0.1)
         }
         // Whoever passes for a thing is as large as that.
-        None if sham.is_some() => 1.0,
-        None => {
+        (None, Some(s)) => content.models[s.thing].size,
+        (None, None) => {
             let ranked = if of.rank == Role::Critter {
                 0.62
             } else {
