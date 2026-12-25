@@ -2,6 +2,7 @@
 //! of a tile's diagonal, 0.7 tiles, and there is one triangle of a tile to each.
 
 use crate::field::{Field, NONE};
+use content::{Content, Ref};
 use core_::{Dir8, Form, Placed, Point, Tri};
 use pact::Use;
 
@@ -58,6 +59,23 @@ pub fn ends(t: &Placed) -> [Point; 2] {
         step(t.at, t.facing, -3, side)[0].0,
         step(t.at, t.facing, i32::from(t.span.0) + 2, side)[0].0,
     ]
+}
+
+/// Every tile a thing lies on. A bridge or stairs that lean cover no rectangle: their span counts along and across them.
+pub fn covers(t: &Placed, content: &Content) -> Vec<Point> {
+    let spans = if usize::from(t.thing) < content.things.len() {
+        content.things[Ref::new(t.thing)].span.is_some()
+    } else {
+        content.grown_of(t.thing).is_none()
+    };
+    if spans && t.facing.diagonal() {
+        let tiles = town::Strip::of(t).tiles();
+        return tiles.iter().map(|(x, y, _)| Point::new(*x, *y)).collect();
+    }
+    let (w, h) = (i32::from(t.span.0.max(1)), i32::from(t.span.1.max(1)));
+    (0..h)
+        .flat_map(|y| (0..w).map(move |x| Point::new(t.at.x + x, t.at.y + y)))
+        .collect()
 }
 
 /// Steps of bank there are on each side before whole tiles have to come.

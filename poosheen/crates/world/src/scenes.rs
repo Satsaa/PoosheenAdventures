@@ -272,7 +272,12 @@ pub fn lay_out(
             let rim = x == 0 || y == 0 || x == w - 1 || y == h - 1;
             let gone = sketch.decay * if rim { 0.7 } else { 0.3 };
             if let (Some(m), Some(t)) = (ground.filter(|_| !rng.chance(gone)), f.area.tile_mut(p)) {
-                t.cells.iter_mut().for_each(|c| c.material = m.index);
+                // Over the edge of a cliff or in water there is none to lay it on.
+                let floor = |c: &&mut Cell| c.form == Form::Floor;
+                t.cells
+                    .iter_mut()
+                    .filter(floor)
+                    .for_each(|c| c.material = m.index);
             }
             if c == '_' {
                 continue;

@@ -181,6 +181,36 @@ fn nothing_stands_in_a_wall_the_water_or_a_house() {
     });
 }
 
+/// What a scene lays stays off the sides of cliffs and the water beside it.
+#[test]
+fn floors_lie_on_the_ground_alone() {
+    let mut floors: BTreeSet<u16> = (CONTENT.scenes.iter())
+        .flat_map(|(_, _, s)| s.ground.into_iter().chain(s.grounds.iter().map(|g| g.0)))
+        .map(|m| m.index)
+        .collect();
+    for (_, _, b) in CONTENT.biomes.iter() {
+        floors.remove(&b.cliff.index);
+    }
+    all(|_, made, wrong| {
+        for area in made.world.areas.iter().take(made.plan.fields.len()) {
+            for (i, t) in area.tiles.iter().enumerate() {
+                let bad = t.cells.iter().any(|c| match c.form {
+                    Form::Wall { .. } => floors.contains(&c.material),
+                    Form::Liquid { .. } => {
+                        let of = Ref::<content::Material>::new(c.material);
+                        CONTENT.materials[of].liquid.is_none()
+                    }
+                    _ => false,
+                });
+                if bad {
+                    let (x, y) = (i as i32 % area.w, i as i32 / area.w);
+                    wrong.push(format!("a floor over the edge at {x}, {y}"));
+                }
+            }
+        }
+    });
+}
+
 /// Climbers keep to walls and water plants to water, and neither is on a stair, a bridge or a dock.
 #[test]
 fn what_grows_on_walls_and_water_stays_there() {

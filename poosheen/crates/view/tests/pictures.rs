@@ -12,8 +12,8 @@ use pa_view::settings::{self, Graphics, What};
 use pa_view::views::VIEWS;
 use pa_view::{
     Art, Dot, DotShape, Fetch, Frame, Lamp, Light, Looks, Maker, Oven, Piece, Scene, Settings,
-    Sprite, Stats, Strip, StripId, Studio, Supply, Switch, Switches, Things, Veil, Viewer, ZOOMS,
-    Zoom, kept,
+    Shore, Sprite, Stats, Strip, StripId, Studio, Supply, Switch, Switches, Things, Veil, Viewer,
+    ZOOMS, Zoom, kept,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
@@ -689,6 +689,8 @@ struct Yard {
     wall: bool,
     /// What the floor is to light and weather: see [`tiles::Surface`].
     surface: u8,
+    /// How deep it is there, if it is a liquid.
+    shore: Option<Shore>,
 }
 
 impl Yard {
@@ -698,6 +700,7 @@ impl Yard {
             palette: Palette::new(&content.ramps),
             wall,
             surface: 0,
+            shore: None,
         }
     }
 
@@ -711,7 +714,12 @@ impl Supply for Yard {
         1
     }
     fn land(&self) -> u64 {
-        u64::from(self.wall) | u64::from(self.surface) << 1
+        let names = self.shore.iter().flat_map(|s| &s.points);
+        let shore: u64 = names.map(|p| u64::from(p[2])).sum();
+        u64::from(self.wall) | u64::from(self.surface) << 1 | shore << 9
+    }
+    fn shore(&self) -> Option<Shore> {
+        self.shore.clone()
     }
     fn px(&self) -> i32 {
         PX
@@ -744,6 +752,8 @@ impl Supply for Yard {
                 [128, 128, 255]
             };
             t.height = if floor { 0 } else { up.min(HIGH) as u8 };
+            // Only what shines a little is a liquid with a depth.
+            t.shine = if self.shore.is_some() { 20 } else { 0 };
         }
         Fetch::Ready(Strip::still(b))
     }
@@ -927,6 +937,41 @@ fn water_shows_what_the_picture_does_not() {
     let gone = below(tiles::Surface::WATER, -9);
     assert!(gone > 40, "only {gone} pixels of it show in the water");
     assert_eq!(below(0, 60), 0, "grass shows nothing");
+}
+
+/// Liquids meet in a wandering line, so that each also shows a little beyond the middle, where all points around tell of
+/// it alone. It is mixed there as well, or it would be a streak in a color of its own.
+#[test]
+fn a_liquid_is_mixed_on_both_sides_of_the_middle() {
+    const OTHER: u8 = 5;
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let content = content();
+    // The ground is of ramp 0 all over. Points before `middle` tell of another beside it, those after it of ramp 0.
+    let mut drawn = |middle: usize, share: u8| {
+        let across = SIZE.0 as usize / 16 + 1;
+        let point = |i: usize| {
+            let there = if i % across < middle { OTHER + 1 } else { 1 };
+            [0, 200, if share > 0 { there } else { 0 }, share]
+        };
+        let mut yard = Yard::new(&content, false);
+        yard.surface = tiles::Surface::WATER;
+        yard.shore = Some(Shore {
+            across: across as u32,
+            points: (0..across * (SIZE.1 as usize / 16 + 1))
+                .map(point)
+                .collect(),
+        });
+        Set::new(&yard).draw(&mut off)
+    };
+    let pure = drawn(0, 0);
+    let mixed = drawn(8, 128);
+    let beyond = changed(&pure, &mixed)
+        .into_iter()
+        .filter(|p| (130..140).contains(&p.x))
+        .count();
+    let all = 10 * SIZE.1 as usize;
+    assert!(beyond * 10 > all * 9, "{beyond} of {all} pixels are mixed");
 }
 
 #[test]
