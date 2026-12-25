@@ -497,8 +497,9 @@ export async function make(page) {
       if (p && at === n) paint(small, p, 48, 48, 3 * (devicePixelRatio || 1));
     };
     if (pictured) parts.push(small);
-    if (many > 1) parts.push(button("back", "The place before", () => lead(n - 1)));
-    parts.push(make_("button", { title: "Go there", onclick: () => {
+    const ways = [];
+    if (many > 1) ways.push(button("back", "The place before", () => lead(n - 1)));
+    ways.push(make_("button", { title: "Go there", onclick: () => {
       if (t.event) page.wish("event", t.event);
       else page.wish("goto", spots[n].join(","));
       dialog.close();
@@ -507,8 +508,8 @@ export async function make(page) {
       lead(n + 1);
       if (last && s?.apart && !t.event) other(1);
     } }, icon("go"), said));
-    if (many > 1) parts.push(button("next", "The next place", () => lead(n + 1)));
-    box.replaceChildren(...parts);
+    if (many > 1) ways.push(button("next", "The next place", () => lead(n + 1)));
+    box.replaceChildren(...parts, make_("div", {}, ...ways));
     lead(goes.get(key) ?? 0);
   }
 
