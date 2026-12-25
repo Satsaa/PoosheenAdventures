@@ -324,3 +324,54 @@ fn the_top_of_a_rooms_wall_is_uneven() {
         assert!(heights.iter().all(|h| *h < 31), "{kind:?}: {kinds:?}");
     }
 }
+
+/// The rock between rooms goes on into what falls away beside it: the stones along the edge are the same ones on both
+/// sides, and as dark. Else a straight line runs through solid rock.
+#[test]
+fn rock_between_rooms_has_no_straight_edge() {
+    let c = Content::embedded().unwrap();
+    let set = Tileset::new(&c, 32);
+    for name in ["rock", "mossy_rock"] {
+        let material = c.materials.find(name).unwrap().index;
+        for (face, (dx, dy)) in [Dir8::N, Dir8::E, Dir8::S, Dir8::W].map(|f| (f, f.delta())) {
+            let (mut same, mut all) = (0, 0);
+            for k in 1..7 {
+                let cap = Key::Cap {
+                    material,
+                    phase: (k, 4),
+                    mask: WHOLE,
+                };
+                let (x, y) = ((i32::from(k) + dx) as u8, (4 + dy) as u8);
+                let (phase, drift) = if dx == 0 { (x, y) } else { (y, x) };
+                let skirt = Key::Skirt(Skirt {
+                    material,
+                    face,
+                    row: 0,
+                    phase,
+                    drift,
+                    pit: false,
+                    mask: WHOLE,
+                });
+                let [cap, skirt] = [cap, skirt].map(|k| set.stock.bake(&k).frames[0].clone());
+                for i in 0..32 {
+                    let [on, off] = match face {
+                        Dir8::N => [(i, 0), (i, 31)],
+                        Dir8::E => [(31, i), (0, i)],
+                        Dir8::S => [(i, 31), (i, 0)],
+                        _ => [(0, i), (31, i)],
+                    };
+                    let at = |b: &Bitmap, (x, y): (i32, i32)| {
+                        b.texels[((y + b.pivot.y) * i32::from(b.w) + x + b.pivot.x) as usize]
+                    };
+                    let (on, off) = (at(&cap, on), at(&skirt, off));
+                    all += 1;
+                    let turned = (0..3).any(|n| on.normal[n].abs_diff(off.normal[n]) > 24);
+                    // A step of tone at most.
+                    same += i32::from(!turned && on.tone.abs_diff(off.tone) < 48);
+                }
+            }
+            // From one row to the next some stones end anyway.
+            assert!(same * 10 > all * 6, "{name} {face:?}: {same} of {all}");
+        }
+    }
+}

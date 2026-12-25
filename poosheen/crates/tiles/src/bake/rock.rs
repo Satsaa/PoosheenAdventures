@@ -576,6 +576,11 @@ fn overhung(under: f32, covered: f32, stone: u32) -> f32 {
     }
 }
 
+/// The tone of rock that no light of a room gets to: all about a room, so that no line shows where one piece ends.
+pub(super) fn in_the_dark(step: f32) -> f32 {
+    (step * 0.4).floor().max(0.0)
+}
+
 /// The bodies of a wall seen before its foot or over its top, each pixel looked at once.
 pub struct Afoot {
     body: Body,
@@ -824,7 +829,7 @@ impl Stock {
         self.tile(mask, |x, y| {
             let at = [(ox + x) as f32 / p, (oy + y) as f32 / p];
             let (mut ink, frame, _) = self.rock_ink(material, at, |i, j| seen.at(x + i, y + j));
-            ink.step = (ink.step * 0.4).floor();
+            ink.step = in_the_dark(ink.step);
             texel(&ink, &frame, 0.0, self.material(material))
         })
     }
@@ -868,7 +873,8 @@ impl Stock {
         }
     }
 
-    /// The outside of a room: the same rock, sinking into the dark.
+    /// The outside of a room: the same rock, sinking into the dark. It goes on from the top of the wall, as the rock between
+    /// rooms does, and that rock's stones lie whole over the edge. Over a pit it goes down from the wall's foot.
     pub fn rock_skirt(&self, s: &Skirt) -> Bitmap {
         let px = self.px;
         let p = px as f32;
@@ -880,19 +886,37 @@ impl Stock {
         } else {
             (i32::from(s.phase) * px, i32::from(s.drift) * px)
         };
-        let twice = if s.face.diagonal() { 2.0 } else { 1.0 };
-        let spot = |x: i32, y: i32| {
+        let twice: f32 = if s.face.diagonal() { 2.0 } else { 1.0 };
+        let top = if s.pit { 0.0 } else { 1.0 };
+        let seen = Seen::with(px, |x, y| {
             let (cx, cy) = (x.clamp(0, px - 1), y.clamp(0, px - 1));
             let below =
                 self.skirt_place(s, cx, cy)[2] * twice + (dx * (x - cx) + dy * (y - cy)) as f32;
-            let z = -below / p;
-            [
+            let far = below / p;
+            let at = [
                 ((east + x) as f32 + 0.5) / p,
-                ((south + y) as f32 + 0.5) / p + z,
-                z,
-            ]
-        };
-        let seen = Seen::new(&body, px, out, spot);
+                ((south + y) as f32 + 0.5) / p,
+            ];
+            let spot = |z: f32| [at[0], at[1] + z, z];
+            let rock = match &body {
+                Body::Rock(rock) => rock,
+                Body::Earth(earth) => return earth.look(spot(top - far), out, Ends::default()),
+            };
+            let [wide, _, tall] = rock.cell;
+            let slack = 0.1 * wide;
+            if !s.pit {
+                // All that reach back over the edge.
+                let round = 0.62 * (wide * twice.sqrt() + if dy == 0 { 0.0 } else { tall });
+                let hit = rock.look_among(spot(top), [0.0, 0.0, 1.0], slack, |s| {
+                    let [mx, my] = [s.middle[0], s.middle[1] - s.middle[2]];
+                    far + dx as f32 * (mx - at[0]) + dy as f32 * (my - at[1]) < round
+                });
+                if hit.stone != 0 {
+                    return hit;
+                }
+            }
+            rock.look(spot(top - far), out)
+        });
         self.tile(s.mask, |x, y| {
             let at = [(east + x) as f32 / p, (south + y) as f32 / p];
             let (ink, frame, _) = self.rock_ink(s.material, at, |ox, oy| seen.at(x + ox, y + oy));
