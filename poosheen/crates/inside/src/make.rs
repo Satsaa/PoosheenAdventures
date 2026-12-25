@@ -279,7 +279,8 @@ pub struct Work<'c> {
     pub planes: Vec<Plane>,
     pub rooms: BTreeMap<NodeId, Chamber>,
     pub holes: Vec<Hole>,
-    pub links: Vec<Link>,
+    /// Ways by stairs and hatches.
+    pub links: Vec<(EdgeId, Link)>,
     pub signals: Vec<Signal>,
     pub riddles: Vec<Riddle>,
     pub treasures: Vec<Treasure>,
@@ -381,8 +382,9 @@ impl<'c> Work<'c> {
         let mut rng = self.rng.fork("settle");
         scheme::tidy(
             &mut self.plan,
+            &story,
+            mouths,
             self.brief,
-            self.content,
             self.scheme_states,
             &mut rng,
         );
@@ -520,9 +522,14 @@ pub fn build(brief: &Brief, content: &Content, seed: u64) -> (Inside, Plan) {
     gates::shortcuts(&mut w);
     gates::views(&mut w);
     w.settle(&mouths);
-    let bare = (w.planes.clone(), w.rooms.clone(), w.signals.clone());
+    let bare = (
+        w.planes.clone(),
+        w.rooms.clone(),
+        w.signals.clone(),
+        w.links.clone(),
+    );
     let strip = |w: &mut Work| {
-        (w.planes, w.rooms, w.signals) = bare.clone();
+        (w.planes, w.rooms, w.signals, w.links) = bare.clone();
         w.riddles.clear();
         w.treasures.clear();
         w.foes.clear();
@@ -1189,12 +1196,24 @@ fn north_wall(w: &Work, n: NodeId) -> Option<Point> {
         })
 }
 
-/// Sets a door on the wall south of a tile of a room, for a way that leads elsewhere, with what shows of that. Gives
-/// the tile it is on.
-fn door_south(w: &mut Work, n: NodeId, p: Point, shows: &str, seed: u64, rng: &mut Rng) -> Point {
+/// Sets a door on the wall south of a tile of a room, for a way that leads elsewhere, with what shows of that or what
+/// hides it. Gives the tile it is on.
+fn door_south(
+    w: &mut Work,
+    n: NodeId,
+    p: Point,
+    shows: &str,
+    secret: bool,
+    seed: u64,
+    rng: &mut Rng,
+) -> Point {
     let k = w.rooms[&n].plane;
     let out = p.step(Dir8::S);
-    let both = [gates::frame(w, false, rng), w.tagged(shows, rng)];
+    let both = if secret {
+        [None, w.tagged("hidden", rng)]
+    } else {
+        [gates::frame(w, false, rng), w.tagged(shows, rng)]
+    };
     for t in both.into_iter().flatten() {
         w.planes[k].put(w.content, t, out, Dir8::N, seed, None);
     }
@@ -1246,7 +1265,7 @@ fn lost(w: &Work, l: &Lattice) -> Vec<EdgeId> {
 }
 
 /// Joins floors: up from a door in a north wall to a door in the south wall of the room above or below, or
-/// from hatch to hatch where there is no such wall.
+/// from hatch to hatch where there is no such wall. Where one drops, there is a hatch above and nothing below.
 fn stairs(w: &mut Work, l: &Lattice, lost: &[EdgeId]) {
     let edges: Vec<(EdgeId, NodeId, NodeId)> = w
         .plan
@@ -1259,12 +1278,9 @@ fn stairs(w: &mut Work, l: &Lattice, lost: &[EdgeId]) {
     for (e, a, b) in edges {
         // From the room laid first.
         let first = |n: NodeId| w.cast.order.iter().position(|o| o.0 == n);
-        let down = w.plan.edge(e).is_some_and(|x| x.data.drop);
-        let (a, b) = if down || first(a) <= first(b) {
-            (a, b)
-        } else {
-            (b, a)
-        };
+        let path = w.plan.edge(e).map(|x| x.data.clone()).unwrap_or_default();
+        let ahead = first(a) <= first(b);
+        let (a, b) = if path.drop || ahead { (a, b) } else { (b, a) };
         let mut rng = w.rng.fork("stairs").nth(u64::from(e.0));
         let seed = rng.next_u64();
         // On one floor it is a tunnel under what lies between: down at both ends.
@@ -1276,44 +1292,80 @@ fn stairs(w: &mut Work, l: &Lattice, lost: &[EdgeId]) {
         };
         let here = w.rooms[&a].plane;
         let there = w.rooms[&b].plane;
-        let (from, front) = climb(w, a, lower, seed, &mut rng);
+        if path.drop {
+            let (from, to) = (nook(w, a), nook(w, b));
+            lid(w, here, from, path.secret, seed, &mut rng);
+            w.planes[there].keep(to);
+            if let Some(c) = w.rooms.get_mut(&a) {
+                c.fronts.push((from, Dir8::N));
+            }
+            if let Some(c) = w.rooms.get_mut(&b) {
+                // Whoever comes to it another way first does not come in here.
+                let i = if ahead { 0 } else { c.fronts.len() };
+                c.fronts.insert(i, (to, Dir8::N));
+            }
+            let link = Link {
+                from: (here as u32, from),
+                to: (there as u32, to),
+                back: false,
+            };
+            w.links.push((e, link));
+            continue;
+        }
+        let (from, front) = climb(w, a, lower, path.secret, seed, &mut rng);
         if let Some(c) = w.rooms.get_mut(&a) {
             c.fronts.push(front);
         }
         let south = if tunnel { None } else { south_wall(w, b) };
         let to = match south {
-            Some(p) => door_south(w, b, p, "steps-out", seed, &mut rng),
+            Some(p) => door_south(w, b, p, "steps-out", path.secret, seed, &mut rng),
             None => {
-                let (door, front) = climb(w, b, tunnel, seed, &mut rng);
+                let (door, front) = climb(w, b, tunnel, path.secret, seed, &mut rng);
                 if let Some(c) = w.rooms.get_mut(&b) {
                     c.fronts.insert(0, front);
                 }
                 door
             }
         };
-        let back = w.plan.edge(e).is_none_or(|x| !x.data.drop);
-        w.links.push(Link {
+        let link = Link {
             from: (here as u32, from),
             to: (there as u32, to),
-            back,
-        });
+            back: true,
+        };
+        w.links.push((e, link));
     }
+}
+
+/// Sets a hatch into the floor, or what hides one.
+pub fn lid(w: &mut Work, k: usize, at: Point, secret: bool, seed: u64, rng: &mut Rng) {
+    let tag = if secret { "hidden-hatch" } else { "hatch" };
+    if let Some(t) = w.tagged(tag, rng) {
+        w.planes[k].put(w.content, t, at, Dir8::S, seed, None);
+    }
+    w.planes[k].keep(at);
 }
 
 /// Stairs in a north wall of a room, or a hatch where it has none. Gives the tile that leads on, and the one
 /// before it with the way it looks.
-fn climb(w: &mut Work, n: NodeId, lower: bool, seed: u64, rng: &mut Rng) -> (Point, (Point, Dir8)) {
+fn climb(
+    w: &mut Work,
+    n: NodeId,
+    lower: bool,
+    secret: bool,
+    seed: u64,
+    rng: &mut Rng,
+) -> (Point, (Point, Dir8)) {
     let k = w.rooms[&n].plane;
-    let (at, before, tag) = match north_wall(w, n) {
-        Some(p) => (
-            p.step(Dir8::N),
-            p,
-            if lower { "stairs-down" } else { "stairs-up" },
-        ),
-        None => {
-            let p = nook(w, n);
-            (p, p, "hatch")
-        }
+    let Some(before) = north_wall(w, n) else {
+        let p = nook(w, n);
+        lid(w, k, p, secret, seed, rng);
+        return (p, (p, Dir8::N));
+    };
+    let at = before.step(Dir8::N);
+    let tag = match (secret, lower) {
+        (true, _) => "hidden",
+        (_, true) => "stairs-down",
+        _ => "stairs-up",
     };
     if let Some(t) = w.tagged(tag, rng) {
         w.planes[k].put(w.content, t, at, Dir8::S, seed, None);
@@ -1332,7 +1384,7 @@ fn threshold(w: &mut Work, n: NodeId, i: usize) -> Threshold {
     if mouth == Mouth::Door
         && let Some(p) = south_wall(w, n)
     {
-        let out = door_south(w, n, p, "way-out", seed, &mut rng);
+        let out = door_south(w, n, p, "way-out", false, seed, &mut rng);
         return Threshold {
             area: k as u32,
             at: p,

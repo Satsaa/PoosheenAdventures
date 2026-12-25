@@ -116,7 +116,7 @@ pub fn guard_all(w: &mut Work) {
     for ((i, q), p) in quests.iter().zip(&mut found) {
         let t = &mut trials[*i].0;
         if let Some(p) = p.take() {
-            write(w, t.node, p, q.corner, &mut t.rng);
+            write(w, t.node, p, q.corner, &q.stands, &mut t.rng);
             for (g, at) in t.gifts.iter().zip(&q.stands) {
                 set_out(w, t.node, g, (*at, Seat::Middle), None, &mut t.rng);
             }
@@ -237,39 +237,36 @@ fn carry_out(w: &mut Work, t: Trial) {
         let prize = arena::set(w, n, &mut rng.fork("arena"));
         let signal =
             (!gifts.is_empty()).then(|| w.signal(format!("the {} falls", rank_name(rank))));
-        fight(w, n, Some(rank), signal, &mut rng);
+        let focus = w.rooms[&n].focus;
+        fight(w, n, Some(rank), signal.map(|s| (s, focus)), &mut rng);
         // Never under whoever keeps it.
         let at = prize.unwrap_or_else(|| nook(w, n));
         lay(w, n, &gifts, at, signal, &mut rng);
         return;
     }
-    if !done {
-        ground::shape(w, n);
+    // Whoever strays into a puzzle would be in its way.
+    if done {
+        return;
     }
-    match kept {
+    ground::shape(w, n);
+    let fought = match kept {
         // What was to be kept by a puzzle none was found for is fought for, where there is fighting.
-        Some(0)
-            if !done && !gifts.is_empty() && guard.1 > 0.0 && w.cast.part[&n].tension > 0.35 =>
-        {
-            let signal = w.signal("its keepers are gone".into());
-            fight(w, n, None, Some(signal), &mut rng);
-            let at = w.rooms[&n].focus;
-            lay(w, n, &gifts, at, Some(signal), &mut rng);
-            return;
+        Some(0) => guard.1 > 0.0 && w.cast.part[&n].tension > 0.35,
+        Some(1) => true,
+        _ => false,
+    };
+    let at = w.rooms[&n].focus;
+    if fought && !gifts.is_empty() {
+        let signal = w.signal("its keepers are gone".into());
+        let kept = fight(w, n, None, Some((signal, at)), &mut rng);
+        if !kept {
+            // With no floor for anybody to stand on, there is nobody to be beaten for it.
+            w.signals.pop();
         }
-        Some(1) if !gifts.is_empty() => {
-            let signal = w.signal("its keepers are gone".into());
-            fight(w, n, None, Some(signal), &mut rng);
-            let at = w.rooms[&n].focus;
-            lay(w, n, &gifts, at, Some(signal), &mut rng);
-            return;
-        }
-        _ => {}
+        lay(w, n, &gifts, at, kept.then_some(signal), &mut rng);
+        return;
     }
-    if !done && !gifts.is_empty() {
-        let at = w.rooms[&n].focus;
-        lay(w, n, &gifts, at, None, &mut rng);
-    }
+    lay(w, n, &gifts, at, None, &mut rng);
     if purpose.foes > 0.0 {
         fight(w, n, None, None, &mut rng);
     }
@@ -435,8 +432,8 @@ fn think(kit: &Kit, q: &Quest, from: u64) -> Option<Puzzle> {
     None
 }
 
-/// Puts a puzzle on the floor of its room.
-fn write(w: &mut Work, n: NodeId, p: Puzzle, corner: Point, rng: &mut Rng) {
+/// Puts a puzzle on the floor of its room, around where gifts will lie.
+fn write(w: &mut Work, n: NodeId, p: Puzzle, corner: Point, stands: &[Point], rng: &mut Rng) {
     let k = w.rooms[&n].plane;
     let count = p
         .parts
@@ -461,7 +458,7 @@ fn write(w: &mut Work, n: NodeId, p: Puzzle, corner: Point, rng: &mut Rng) {
             if !w.rooms[&n].has(q) {
                 continue;
             }
-            let was = w.planes[k].walk(q);
+            let was = w.planes[k].walk(q) && !stands.contains(&q);
             match p.room.at(l) {
                 Ground::Void => w.planes[k].pour(q, 15, gap),
                 Ground::Liquid => w.planes[k].pour(q, 15, pool),
@@ -476,6 +473,8 @@ fn write(w: &mut Work, n: NodeId, p: Puzzle, corner: Point, rng: &mut Rng) {
         }
     }
     slivers(w, n);
+    stands.iter().for_each(|q| w.planes[k].keep(*q));
+    let mut fights = Vec::new();
     for part in &p.parts {
         let (lo, span) = part.lies();
         let role = part
@@ -503,9 +502,13 @@ fn write(w: &mut Work, n: NodeId, p: Puzzle, corner: Point, rng: &mut Rng) {
         }
         let cleared = |t: &Thing| t.mechanism.iter().any(|m| m.on.contains(&Trigger::Cleared));
         if cleared(&w.content.things[part.thing]) {
-            let signal = part.tells.map(|s| first + u32::from(s));
-            fight(w, n, None, signal, rng);
+            fights.extend(part.tells.map(|s| first + u32::from(s)));
         }
+    }
+    // Whoever is to be beaten stands where one comes in, on what floor the puzzle leaves.
+    let entry = w.rooms[&n].entry;
+    for signal in fights {
+        fight(w, n, None, Some((signal, entry)), rng);
     }
     // What is left stays clear, or pushing and carrying would run into furniture.
     let tiles = w.rooms[&n].tiles.clone();
@@ -696,24 +699,38 @@ pub fn source(w: &Work, n: NodeId, rng: &mut Rng) -> Option<Ref<Thing>> {
     w.choose(&all, rng)
 }
 
-/// Asks for enemies: one lord, or as many as the room and the brief can bear.
-fn fight(w: &mut Work, n: NodeId, lord: Option<Role>, signal: Option<u32>, rng: &mut Rng) {
+/// Asks for enemies: one lord, or as many as the room and the brief can bear. Those with a signal give it once all are
+/// gone, so they stand where one walks to them from the tile that comes with it. Tells whether there is anybody.
+fn fight(
+    w: &mut Work,
+    n: NodeId,
+    lord: Option<Role>,
+    signal: Option<(u32, Point)>,
+    rng: &mut Rng,
+) -> bool {
     let threat = w.brief.threat;
     if threat <= 0.0 && lord.is_none() && signal.is_none() {
-        return;
+        return false;
     }
     let c = &w.rooms[&n];
+    let k = c.plane;
     let purpose = &w.content.rooms[c.purpose];
-    let plane = &w.planes[c.plane];
-    let away = |p: &Point| (p.x - c.entry.x).abs().max((p.y - c.entry.y).abs());
-    let free: Vec<Point> = c
-        .tiles
-        .iter()
-        .copied()
-        .filter(|p| plane.walk(*p) && away(p) >= 3)
-        // What they keep will lie there, to be seen.
-        .filter(|p| signal.is_none() || (p.x - c.focus.x).abs().max((p.y - c.focus.y).abs()) > 1)
-        .collect();
+    let mut open = match signal {
+        Some((_, from)) => w.planes[k].flood(from, n.0, |_| true),
+        None => c.tiles.clone(),
+    };
+    let signal = signal.map(|s| s.0);
+    let plane = &w.planes[k];
+    open.retain(|p| plane.walk(*p) && !plane.is_kept(*p));
+    let far = |p: &Point, q: Point| (p.x - q.x).abs().max((p.y - q.y).abs());
+    let mut free = open.clone();
+    // What they keep will lie there, to be seen.
+    free.retain(|p| far(p, c.entry) >= 3 && (signal.is_none() || far(p, c.focus) > 1));
+    if free.is_empty() && signal.is_some() {
+        // In a small room there is one, as far from the way in as can be, but never where one stands before the chest.
+        open.retain(|p| ![c.entry, c.focus, c.focus.step(Dir8::S)].contains(p));
+        free.extend(open.into_iter().max_by_key(|p| far(p, c.entry)));
+    }
     let part = &w.cast.part[&n];
     let mut wants: Vec<String> = Vec::new();
     if lord.is_some() {
@@ -723,7 +740,7 @@ fn fight(w: &mut Work, n: NodeId, lord: Option<Role>, signal: Option<u32>, rng: 
     let strength = strength(threat, part.depth, lord.is_some());
     let slot = |at: Point, rank: Role| Slot {
         node: n.0,
-        area: c.plane as u32,
+        area: k as u32,
         at,
         rank,
         wants: wants.clone(),
@@ -752,11 +769,15 @@ fn fight(w: &mut Work, n: NodeId, lord: Option<Role>, signal: Option<u32>, rng: 
             * c.tiles.len() as f64
             / 28.0;
         let many = rng.poisson(mean).max(usize::from(signal.is_some()));
-        for _ in 0..many {
-            if let Some(p) = rng.pick(&free) {
-                new.push(slot(*p, Role::Enemy));
-            }
+        for _ in 0..many.min(free.len()) {
+            // Each on a tile of its own.
+            let p = free.swap_remove(rng.below(free.len()));
+            new.push(slot(p, Role::Enemy));
         }
+        // Nothing is set down on them afterwards.
+        new.iter().for_each(|f| w.planes[k].keep(f.at));
     }
+    let there = !new.is_empty();
     w.foes.extend(new);
+    there
 }

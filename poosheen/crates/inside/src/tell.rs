@@ -96,7 +96,7 @@ pub fn finish(
         .map(|i| own[i].0.index);
     let dark: Vec<_> = w.rooms.values().filter(|c| c.dark).collect();
     // Doors on both sides of a wall lead to each other.
-    let mut links = w.links;
+    let mut links: Vec<Link> = w.links.into_iter().map(|l| l.1).collect();
     for h in w.holes.iter().filter(|h| !h.open) {
         let Some(e) = w.plan.edge(h.edge).filter(|e| !e.data.sight) else {
             continue;
