@@ -17,13 +17,18 @@ struct Light {
     // Bands of light, see sky.wgsl: power, tiles apart, tiles a second. Last how much more what shines spills over.
     veil: vec4<f32>,
     veil_colors: array<vec4<f32>, 3>,
-    spell: vec4<f32>,     // pixels per tile where there is magic, or 0; nothing; whether the mask holds shadows of the
-    // sun; height of the highest pixel of the land
-    sea: vec4<f32>,       // pixels between the points of the shore, or 0
+    spell: vec4<f32>,     // pixels per tile where there is magic, or 0; which view of views.wgsl is asked for; whether the
+    // mask holds shadows of the sun; height of the highest pixel of the land
+    sea: vec4<f32>,       // pixels between the points of the shore, or 0; layers of the mask that hold something
     snow: vec4<i32>,      // corner of the sheet of snow, pixels per spot of it or 0
     k: Knobs,             // how all of it looks, by the names in knobs.rs, which writes this struct
 };
 @group(0) @binding(0) var<uniform> l: Light;
+
+// Whether this is the program that shows what it works with instead of the picture, see views.wgsl. The renderer makes it
+// from this one, by putting true here, when somebody first asks for it.
+const VIEWS = false;
+
 @group(0) @binding(1) var paint: texture_2d<f32>;
 @group(0) @binding(2) var normals: texture_2d<f32>;
 @group(0) @binding(3) var rest: texture_2d<f32>;
@@ -776,6 +781,12 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     // What the hour alone does to colors gives way where lamps take over.
     let still = 1.0 - lit * lit * 0.5;
 
+    // For views.wgsl alone: the light on this edge, the steps light has moved it, and what shadows and dark rooms leave.
+    var rimmed = vec3<f32>(0.0);
+    var moved = 0.0;
+    var left_over = vec3<f32>(1.0);
+    var sea = Depth(0.0, 9.0, -1, 0.0);
+
     var color = vec3<f32>(0.051, 0.035, 0.094);
     if !filled && (l.on.z & 1) != 0 {
         color = beyond(world, tint);
@@ -785,7 +796,6 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
         var own = a.z * 6.0;
         // What floats on a liquid is not of it, and neither shines nor glows.
         let runs = (is_water(what) || what == MELT) && shine + glow > 0.0;
-        var sea = Depth(0.0, 9.0, -1, 0.0);
         if runs {
             sea = depth_at(world, ramp);
             own -= sunk_steps(sea, what);
@@ -819,6 +829,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
                     shines = in_ramp(5.0, ramp) * shine * 0.15;
                 }
             }
+            moved = step;
             color = in_ramp(own + step, ramp);
             if runs {
                 color = in_sea(own + step, ramp, sea);
@@ -829,6 +840,9 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             let shade_tint = mix(vec3<f32>(1.0), mix(vec3<f32>(0.90, 0.84, 1.04), vec3<f32>(0.66, 0.54, 0.92), deep), shady);
             // Of the stones of a cliff only slivers look that way, and in a color of their own they were scratches on it.
             let lined = rim && !craggy;
+            if rim {
+                rimmed = rim_at.color * select(min(edge_light * l.k.rim_cover, 1.0) * min(l.k.rim_strength, 1.0), 0.3, craggy);
+            }
             if !lined {
                 color *= shade_tint;
             }
@@ -902,7 +916,8 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
         if l.k.shadow_color != 1.0 {
             violet = max(mix(vec3<f32>(dot(violet, GRAY)), violet, l.k.shadow_color), vec3<f32>(0.0));
         }
-        color *= max(mix(vec3<f32>(1.0), violet, dark * (1.0 - lit * 0.8) * max(l.k.shadow_strength, 1.0)), vec3<f32>(0.0));
+        left_over = max(mix(vec3<f32>(1.0), violet, dark * (1.0 - lit * 0.8) * max(l.k.shadow_strength, 1.0)), vec3<f32>(0.0));
+        color *= left_over;
         if deep > 0.0 {
             // The land recedes: darker, duller and toward teal and violet, so that whoever stands on it stands out.
             let back = deep * (1.0 - sunny * 0.72) * select(1.0, 0.45, thing);
@@ -916,12 +931,16 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             // The light on edges draws a thin line around everything that stands.
             if thing && edge_light > 0.0 && glow < 0.1 && exposed(p, z, rim_at.way) {
                 let edge = select(rim_at.color, vec3<f32>(1.0, 0.92, 0.56), shine > 0.5);
-                color = mix(color, edge, min(clamp(edge_light, 0.0, 1.0) * deep * l.k.rim_line * l.k.rim_strength, 1.0));
+                let much = min(clamp(edge_light, 0.0, 1.0) * deep * l.k.rim_line * l.k.rim_strength, 1.0);
+                color = mix(color, edge, much);
+                rimmed = max(rimmed, edge * much);
             }
         }
         if free < 0.99 {
             // Rooms without light of their own show what a lamp shows, and little more than outlines beyond it.
-            color *= mix(clamp(stepped(free, off), l.k.unlit_rooms, 1.0), 1.0, min(lit * 1.5, 1.0));
+            let much = mix(clamp(stepped(free, off), l.k.unlit_rooms, 1.0), 1.0, min(lit * 1.5, 1.0));
+            color *= much;
+            left_over *= much;
         }
         // Not up the walls of houses.
         if charm > 0.02 && !thing && !is_water(what) && n.z > 0.5 && abs(above) < 3 {
@@ -954,5 +973,29 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     // The eye rests in the middle.
     let far = (vec2<f32>(p - l.eye.xy) + 0.5) / vec2<f32>(l.eye.zw) - 0.5;
     color *= 1.0 - deep * l.k.dark_corners * smoothstep(0.12, 0.5, dot(far, far));
+    if VIEWS {
+        var t: Told;
+        t.kind = k;
+        t.z = z;
+        t.n = n;
+        t.shine = shine;
+        t.polish = polish;
+        t.glow = glow;
+        t.dark = dark;
+        t.light = tint * light * left_over;
+        t.moved = moved;
+        t.rim = rimmed;
+        t.lamps = lightest(flame) * lit;
+        t.haze = haze;
+        t.free = free;
+        t.sea = sea;
+        t.snow = snow;
+        t.damp = damp;
+        t.pool = pool;
+        t.brim = brim;
+        t.spell = spell_look.xyz * min(charm, 1.0);
+        // Nothing of it spills over.
+        return Seen(vec4<f32>(view_of(p, t), 1.0), vec4<f32>(0.0, 0.0, 0.0, 1.0));
+    }
     return Seen(vec4<f32>(color, 1.0), vec4<f32>(shines + haze * 0.16, 1.0));
 }

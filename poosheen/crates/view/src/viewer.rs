@@ -1707,6 +1707,8 @@ impl Viewer {
             self.drift(&light, &room, &knobs);
         }
         self.soon.clear();
+        let world_dots = self.dots.len();
+        let mut guides = 0;
         let scene = self.scene.as_ref()?;
         self.soon.extend(scene.soon());
         let supply: &dyn Supply = if let Some(tiles) = far {
@@ -1746,6 +1748,7 @@ impl Viewer {
                     scene.outline(w, self.seconds, &mut self.dots);
                 }
             }
+            guides = self.dots.len() - world_dots;
             scene
         };
         let stats = renderer.render(
@@ -1768,6 +1771,7 @@ impl Viewer {
                 shades: shaded.then_some(&self.shades),
                 snow: (light.white > 0.0).then(|| self.snow.known()),
                 dots: &self.dots,
+                guides,
                 spells: self.scene.as_ref().map_or(&[], Scene::spells),
                 switches,
                 open: self.scene.as_ref().is_some_and(Scene::floats),

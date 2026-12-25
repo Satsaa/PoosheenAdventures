@@ -7,6 +7,8 @@ const $ = (id) => document.getElementById(id);
 // Hundredths of the work below which nobody turns something off to save it.
 const DEAR = 5;
 const MANY = 4;
+// Nor do more than these in one row.
+const ROW = 10;
 
 // Words of the program have dashes for spaces, as they go into commands and files.
 const plain = (word) => word.replaceAll("-", " ");
@@ -95,6 +97,7 @@ export function settings(wish) {
     const line = dial(s.icon, s.name, s.cost >= DEAR ? `up to ${s.cost}% of the work` : "", all);
     // So many do not fit beside a name.
     line.classList.toggle("many", s.choices.length > MANY);
+    line.classList.toggle("long", s.choices.length > ROW);
     row.append(line, ...(knobs ? [knobs.all] : []));
     const draw = ([at, own, values]) => {
       choices.forEach((b, k) => b.setAttribute("aria-pressed", k === at));

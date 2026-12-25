@@ -8,6 +8,7 @@ use pa_view::demo::Demo;
 use pa_view::knobs::{KNOBS, Kind};
 use pa_view::offscreen::Offscreen;
 use pa_view::settings::{self, Graphics, What};
+use pa_view::views::VIEWS;
 use pa_view::{
     Art, Dot, DotShape, Fetch, Frame, Lamp, Light, Looks, Maker, Oven, Piece, Scene, Settings,
     Sprite, Strip, StripId, Studio, Supply, Switch, Switches, Things, Veil, Viewer, ZOOMS, Zoom,
@@ -533,6 +534,104 @@ fn every_graphics_setting_and_knob_is_seen_somewhere() {
     );
 }
 
+#[test]
+fn every_view_shows_something_of_its_own() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let halls = content().moods.find("halls-steel").expect("a mood").index;
+    let mut v = viewer_of(9.0, Zoom::Near(1), (240, 150), |w| {
+        // Dark rooms in the west of the cave, and a light of its own from behind.
+        let cave = &mut w.areas[3];
+        cave.mood = Some(halls);
+        cave.shade = (0..cave.tiles.len() as i32)
+            .map(|i| if i % cave.w < 9 { 0.0 } else { 1.0 })
+            .collect();
+    });
+    let say = |v: &mut Viewer, text: &str| {
+        v.draw_by(|g| g.say(text).map(|_| ())).expect("a setting");
+    };
+    let ids: Vec<&str> = std::iter::once("off")
+        .chain(VIEWS.iter().map(|w| w.id))
+        .collect();
+    let pairs = (0..ids.len()).flat_map(|b| (0..b).map(move |a| (a, b)));
+    let mut alike: Vec<(usize, usize)> = pairs.collect();
+    let mut empty = ids.clone();
+    // On land by day, at the shore, in the evening, in a cave, among lamps, in the rain and in the snow.
+    for (hour, event, area, x, y) in [
+        (9.0, "", 0, 30, 38),
+        (12.0, "", 0, 56, 66),
+        (22.0, "", 0, 30, 38),
+        (9.0, "", 3, 9, 12),
+        (9.0, "", 2, 9, 7),
+        (9.0, "rain", 0, 30, 38),
+        (9.0, "snowfall", 0, 30, 38),
+    ] {
+        if !event.is_empty() {
+            assert!(v.flip_event(event), "no {event}");
+        }
+        v.settings.hour = hour;
+        v.go(area, Some(Point::new(x, y)));
+        let mut plain = look(&mut off, &mut v);
+        let settled = (0..60).any(|_| {
+            let next = look(&mut off, &mut v);
+            let same = next == plain;
+            plain = next;
+            same
+        });
+        assert!(settled, "it never stays the same at {x},{y}, {event}");
+        let all: Vec<Rgba> = ids
+            .iter()
+            .map(|id| {
+                say(&mut v, &format!("debug={id}"));
+                look(&mut off, &mut v)
+            })
+            .collect();
+        say(&mut v, "debug=off");
+        assert!(look(&mut off, &mut v) == plain, "a view left something");
+        alike.retain(|(a, b)| all[*a] == all[*b]);
+        empty.retain(|id| {
+            let i = ids.iter().position(|o| o == id).expect("one of them");
+            colors(&all[i]) < 2
+        });
+        if !event.is_empty() {
+            v.flip_event(event);
+        }
+    }
+    let alike: Vec<_> = alike.iter().map(|(a, b)| (ids[*a], ids[*b])).collect();
+    assert!(alike.is_empty(), "nobody can tell apart {alike:?}");
+    // The stand-in world may have no magic on its ground.
+    empty.retain(|id| *id != "magic");
+    assert!(empty.is_empty(), "nothing is ever seen of {empty:?}");
+}
+
+#[test]
+fn guides_lie_over_views() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let mut v = viewer(9.0, Zoom::Near(1), (240, 150));
+    // At the foot of a cliff.
+    v.go(0, Some(Point::new(31, 18)));
+    // One of each stage.
+    for view in ["off", "normals", "depth"] {
+        for guide in ["grid", "outlines"] {
+            let mut with = |on: &str| {
+                v.draw_by(|g| {
+                    g.say(&format!("debug={view}"))?;
+                    g.say(&format!("{guide}={on}")).map(|_| ())
+                })
+                .expect("settings");
+                look(&mut off, &mut v)
+            };
+            let bare = with("off");
+            let lined = with("on");
+            let differ = bare.iter().zip(&lined).filter(|(a, b)| a != b).count();
+            assert!(differ > 0, "no {guide} over {view}");
+            assert!(differ < bare.len() / 2, "{guide} hides {view}");
+            assert!(with("off") == bare, "{guide} stays over {view}");
+        }
+    }
+}
+
 // The renderer alone, with a floor, a wall and real models.
 
 const PX: i32 = 32;
@@ -689,6 +788,7 @@ impl<'a> Set<'a> {
                 spells: &[],
                 snow: None,
                 dots: &self.dots,
+                guides: 0,
                 switches: Switches {
                     shadows: self.shadows,
                     ..Switches::default()

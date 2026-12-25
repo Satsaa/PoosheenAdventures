@@ -9,6 +9,7 @@ use crate::kept;
 use crate::maker::{Found, Maker, Say};
 use crate::settings::{Panel, Press, What};
 use crate::viewer::{Settings, Took, Viewer, Zoom};
+use crate::views::View;
 use ::store::Folder;
 use content::{Content, Recipe};
 use core_::wire;
@@ -171,6 +172,7 @@ impl Desktop {
         let name = areas.get(now).copied().unwrap_or("");
         out.push(format!("{name}  {clock}  m map  o places  ? keys"));
         out.extend(v.date());
+        out.extend(s.graphics.view().into_iter().flat_map(legend));
         if let Some(from) = self.places {
             out.push(String::new());
             let marks = v.marks();
@@ -548,11 +550,36 @@ const fn lettering(height: u32) -> u32 {
     }
 }
 
-/// The names on the map alone.
-pub fn names(v: &Viewer, window: (u32, u32)) -> Overlay {
+/// The words for what is shown in place of the picture, in lines short enough for a small window.
+fn legend(view: &View) -> Vec<String> {
+    const LONG: usize = 64;
+    let mut out = vec![format!("{}:", view.name)];
+    let mut line = String::new();
+    for word in view.says.split(' ') {
+        if !line.is_empty() && line.len() + 1 + word.len() > LONG {
+            out.push(std::mem::take(&mut line));
+        }
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push_str(word);
+    }
+    out.push(line);
+    out
+}
+
+/// What is written on a picture that nobody has a window for: the words for what is shown in its place, and, if they are
+/// wanted, the names on the map.
+pub fn names(v: &Viewer, window: (u32, u32), map: bool) -> Overlay {
     let scale = lettering(window.1);
     let size = (window.0 / scale, window.1 / scale);
-    write(&[], &labels(v, scale), size, scale, 1)
+    let labels = if map {
+        labels(v, scale)
+    } else {
+        Default::default()
+    };
+    let words = v.settings.graphics.view().map(legend).unwrap_or_default();
+    write(&words, &labels, size, scale, 1)
 }
 
 /// A picture of so many pixels that text and marks are put on.
@@ -672,5 +699,28 @@ fn write(
         scale,
         at: (0, 0),
         version,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::views::VIEWS;
+
+    #[test]
+    fn the_words_for_views_can_be_read() {
+        let unknown = glyph('\u{0}');
+        for v in VIEWS {
+            let lines = legend(v);
+            assert!(lines.len() > 1, "{} is not told", v.id);
+            assert_eq!(lines[1..].join(" "), v.says);
+            for l in &lines {
+                assert!(l.len() <= 64, "{l} is too long");
+                assert!(
+                    l.chars().all(|c| glyph(c) != unknown),
+                    "{l} has odd letters"
+                );
+            }
+        }
     }
 }

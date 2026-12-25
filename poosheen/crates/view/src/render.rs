@@ -4,6 +4,7 @@ use crate::atlas::{Atlas, Key, Place};
 use crate::bins::{BIN, Bins};
 use crate::frame::{
     Dot, DotShape, Fetch, Frame, MAX_SWAPS, Overlay, Piece, Pose, Raised, Spell, Sprite, Supply,
+    Switches,
 };
 use crate::knobs::{Knob, Knobs};
 use crate::mirror::{self, how};
@@ -12,11 +13,13 @@ use crate::shade::{self, Shades};
 use crate::shore;
 use crate::snow::Sheet;
 use crate::throw::{self, Cast, Caster, Plan};
+use crate::views::{self, Stage};
 use art::Palette;
 use bytemuck::{Pod, Zeroable};
 use core_::Point;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::ops::Range;
 use std::time::Duration;
 use web_time::Instant;
 use wgpu::util::DeviceExt as _;
@@ -134,8 +137,20 @@ struct ShowData {
     size: [i32; 2],
     from: [i32; 2],
     linear: i32,
-    pad: [i32; 3],
+    plain: i32,
+    pad: [i32; 2],
     knobs: Knobs,
+}
+
+/// See `look.wgsl`.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct LookData {
+    what: i32,
+    bloom: i32,
+    from: [i32; 2],
+    tile: f32,
+    pad: [f32; 3],
 }
 
 #[repr(C)]
@@ -257,6 +272,15 @@ impl Pass {
     ];
 }
 
+/// What shows one of [`views::VIEWS`]. Only made when somebody first asks for one.
+struct Views {
+    /// The light, but that it answers with what it knows.
+    light: wgpu::RenderPipeline,
+    /// What is only there after it.
+    look: wgpu::RenderPipeline,
+    look_data: wgpu::Buffer,
+}
+
 struct Timer {
     set: wgpu::QuerySet,
     resolve: wgpu::Buffer,
@@ -307,6 +331,7 @@ pub struct Renderer {
     spread: wgpu::RenderPipeline,
     spill: wgpu::RenderPipeline,
     show: wgpu::RenderPipeline,
+    views: Option<Views>,
     linear: bool,
 
     view_data: wgpu::Buffer,
@@ -392,6 +417,8 @@ struct Groups {
     dots: wgpu::BindGroup,
     bloom: [wgpu::BindGroup; 4],
     show: wgpu::BindGroup,
+    /// The light and what comes after it, for [`Views`].
+    views: Option<[wgpu::BindGroup; 2]>,
     atlas_remade: u64,
 }
 
@@ -651,8 +678,47 @@ fn tuned(name: &str, built_in: &'static str) -> String {
     crate::knobs::wgsl() + &text
 }
 
+/// The program of the light, or with `views` the one that shows what it works with.
+fn light(device: &wgpu::Device, views: bool) -> wgpu::RenderPipeline {
+    let mut source: String = [
+        Cow::Owned(tuned("light.wgsl", include_str!("light.wgsl"))),
+        shader("sky.wgsl", include_str!("sky.wgsl")),
+        shader("water.wgsl", include_str!("water.wgsl")),
+        shader("snow.wgsl", include_str!("snow.wgsl")),
+        shader("views.wgsl", include_str!("views.wgsl")),
+    ]
+    .concat();
+    if views {
+        source = source.replace(NO_VIEWS, "const VIEWS = true;");
+    }
+    pipeline(
+        device,
+        &PipelineSpec {
+            label: if views { "views" } else { "light" },
+            // They share what they know of the layers.
+            source: &source,
+            buffers: &[],
+            targets: &[whole(LAYER), whole(LAYER)],
+            depth: None,
+            strip: false,
+        },
+    )
+}
+
+/// Where `light.wgsl` says that it makes the picture.
+const NO_VIEWS: &str = "const VIEWS = false;";
+
+/// A target that takes what is drawn as it is.
+fn whole(format: wgpu::TextureFormat) -> Option<wgpu::ColorTargetState> {
+    Some(wgpu::ColorTargetState {
+        format,
+        blend: None,
+        write_mask: wgpu::ColorWrites::ALL,
+    })
+}
+
 /// Each shader as cards get it, by the name of its file, for compilers that look at them on their own. `light.wgsl`
-/// goes before `sky.wgsl`, `water.wgsl` and `snow.wgsl` in one program.
+/// goes before `sky.wgsl`, `water.wgsl`, `snow.wgsl` and `views.wgsl` in one program.
 pub fn shaders() -> Vec<(&'static str, String)> {
     let plain = |name, text| (name, shader(name, text).into_owned());
     vec![
@@ -668,6 +734,8 @@ pub fn shaders() -> Vec<(&'static str, String)> {
         plain("sky.wgsl", include_str!("sky.wgsl")),
         plain("water.wgsl", include_str!("water.wgsl")),
         plain("snow.wgsl", include_str!("snow.wgsl")),
+        plain("views.wgsl", include_str!("views.wgsl")),
+        plain("look.wgsl", include_str!("look.wgsl")),
         plain("draw.wgsl", include_str!("draw.wgsl")),
         plain("mask.wgsl", include_str!("mask.wgsl")),
         plain("mirror.wgsl", include_str!("mirror.wgsl")),
@@ -698,13 +766,7 @@ impl Renderer {
     /// `format` is that of the views given to [`Self::render`].
     pub fn new(device: wgpu::Device, queue: wgpu::Queue, format: wgpu::TextureFormat) -> Self {
         use wgpu::TextureFormat as F;
-        let plain = |format| {
-            Some(wgpu::ColorTargetState {
-                format,
-                blend: None,
-                write_mask: wgpu::ColorWrites::ALL,
-            })
-        };
+        let plain = whole;
         let over = || {
             Some(wgpu::ColorTargetState {
                 format: LAYER,
@@ -805,24 +867,7 @@ impl Renderer {
                 strip: true,
             },
         );
-        let light = pipeline(
-            &device,
-            &PipelineSpec {
-                label: "light",
-                // They share what they know of the layers.
-                source: &[
-                    Cow::Owned(tuned("light.wgsl", include_str!("light.wgsl"))),
-                    shader("sky.wgsl", include_str!("sky.wgsl")),
-                    shader("water.wgsl", include_str!("water.wgsl")),
-                    shader("snow.wgsl", include_str!("snow.wgsl")),
-                ]
-                .concat(),
-                buffers: &[],
-                targets: &[plain(LAYER), plain(LAYER)],
-                depth: None,
-                strip: false,
-            },
-        );
+        let light = light(&device, false);
         let dots = pipeline(
             &device,
             &PipelineSpec {
@@ -963,6 +1008,7 @@ impl Renderer {
             spread,
             spill,
             show,
+            views: None,
             linear: format != format.remove_srgb_suffix(),
             targets: None,
             groups: None,
@@ -1122,6 +1168,34 @@ impl Renderer {
                 (size.0.div_ceil(BIN as u32), size.1.div_ceil(BIN as u32)),
                 wgpu::TextureFormat::R32Uint,
             ),
+        });
+        self.groups = None;
+    }
+
+    /// Makes what shows views, if it is not there yet.
+    fn views(&mut self) {
+        if self.views.is_some() {
+            return;
+        }
+        self.views = Some(Views {
+            light: light(&self.device, true),
+            look: pipeline(
+                &self.device,
+                &PipelineSpec {
+                    label: "look",
+                    source: &shader("look.wgsl", include_str!("look.wgsl")),
+                    buffers: &[],
+                    targets: &[whole(LAYER)],
+                    depth: None,
+                    strip: false,
+                },
+            ),
+            look_data: self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("look"),
+                size: size_of::<LookData>() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
         });
         self.groups = None;
     }
@@ -2176,7 +2250,7 @@ impl Renderer {
                 veil_colors: l.veil.colors.map(|c| and(c, 0.0)),
                 spell: [
                     spell,
-                    0.0,
+                    frame.switches.view as f32,
                     f32::from(u8::from(plan.sun)),
                     self.land.0.clamp(-8192, 1 << 16) as f32,
                 ],
@@ -2186,7 +2260,7 @@ impl Renderer {
                     } else {
                         0.0
                     },
-                    0.0,
+                    plan.layers.len() as f32,
                     0.0,
                     0.0,
                 ],
@@ -2208,10 +2282,27 @@ impl Renderer {
         }
         let seen = room.seen.from;
         let from = [seen.x - x, seen.y - y];
-        self.show_uniform(frame.zoom.max(1), from, frame.overlay, frame.switches.knobs);
+        if let Some(v) = &self.views {
+            let look = LookData {
+                what: frame.switches.view as i32,
+                bloom: i32::from(frame.switches.bloom),
+                from,
+                tile: frame.supply.px() as f32,
+                pad: [0.0; 3],
+            };
+            self.queue
+                .write_buffer(&v.look_data, 0, bytemuck::bytes_of(&look));
+        }
+        self.show_uniform(frame.zoom.max(1), from, frame.overlay, &frame.switches);
     }
 
-    fn show_uniform(&self, zoom: u32, from: [i32; 2], overlay: Option<&Overlay>, knobs: Knobs) {
+    fn show_uniform(
+        &self,
+        zoom: u32,
+        from: [i32; 2],
+        overlay: Option<&Overlay>,
+        switches: &Switches,
+    ) {
         let (scale, at, of) = overlay.map_or((0, (0, 0), (0, 0)), |o| {
             (o.scale as i32, o.at, (o.w as i32, o.h as i32))
         });
@@ -2225,8 +2316,9 @@ impl Renderer {
                 size: [of.0, of.1],
                 from,
                 linear: i32::from(self.linear),
-                pad: [0; 3],
-                knobs,
+                plain: i32::from(views::view(switches.view).is_some()),
+                pad: [0; 2],
+                knobs: switches.knobs,
             }),
         );
     }
@@ -2279,6 +2371,29 @@ impl Renderer {
             bind_more(p, data, views, &[])
         };
         let pictures = [&pages, &tex(&self.atlas.table), &tex(&self.swaps)];
+        // Each program has a layout of its own, even where all is the same.
+        let light = |p: &wgpu::RenderPipeline| {
+            bind_more(
+                p,
+                &self.light_data,
+                &[
+                    &t.layers[0],
+                    &t.layers[1],
+                    &t.layers[2],
+                    &tex(&self.palette),
+                    &tex(&self.lamps),
+                    &tex(&t.heads),
+                    &tex(&self.list),
+                    &tex(&self.shades),
+                    &tex(&self.gloom),
+                    &tex(&self.shore),
+                    &t.layers[3],
+                    &tex(&self.aura),
+                    &tex(&self.spells),
+                ],
+                &[(14, &tex(&self.snow)), (15, &t.tops), (16, &mask)],
+            )
+        };
         self.groups = Some(Groups {
             lay: bind(&self.lay, &self.view_data, &pictures),
             draw: bind(&self.draw, &self.view_data, &pictures),
@@ -2308,26 +2423,7 @@ impl Renderer {
                     &t.layers[2],
                 ],
             ),
-            light: bind_more(
-                &self.light,
-                &self.light_data,
-                &[
-                    &t.layers[0],
-                    &t.layers[1],
-                    &t.layers[2],
-                    &tex(&self.palette),
-                    &tex(&self.lamps),
-                    &tex(&t.heads),
-                    &tex(&self.list),
-                    &tex(&self.shades),
-                    &tex(&self.gloom),
-                    &tex(&self.shore),
-                    &t.layers[3],
-                    &tex(&self.aura),
-                    &tex(&self.spells),
-                ],
-                &[(14, &tex(&self.snow)), (15, &t.tops), (16, &mask)],
-            ),
+            light: light(&self.light),
             dots: bind(&self.dots, &self.view_data, &[]),
             bloom: [
                 bind(&self.spread, &self.steps[0], &[&t.shines]),
@@ -2340,6 +2436,16 @@ impl Renderer {
                 &self.show_data,
                 &[&t.picture_view, &tex(&self.overlay)],
             ),
+            views: self.views.as_ref().map(|v| {
+                let after = [
+                    &t.depth,
+                    &t.shines,
+                    &t.bloom[0],
+                    &pages,
+                    &tex(&self.palette),
+                ];
+                [light(&v.light), bind(&v.look, &v.look_data, &after)]
+            }),
             atlas_remade: self.atlas.remade,
         });
     }
@@ -2406,6 +2512,10 @@ impl Renderer {
         let plan = self.plan(frame, &room);
         let lamps = self.lamps(frame, &plan, room.drawn.from, room.size);
         let dots = self.dots(frame.dots);
+        let stage = views::view(frame.switches.view).map(|v| v.stage);
+        if stage.is_some() {
+            self.views();
+        }
         self.uniforms(frame, &room, &plan);
         self.group();
         let [drawn, lit, shown] =
@@ -2434,12 +2544,20 @@ impl Renderer {
             return stats;
         }
 
-        let bloom = frame.switches.bloom;
+        // Over a view only guides are drawn. What is shown after the light still needs all that shines first.
+        let world = dots - (frame.guides as u32).min(dots);
+        let (early, late) = match stage {
+            None => (0..dots, 0..0),
+            Some(Stage::Light) => (world..dots, 0..0),
+            Some(Stage::After) => (0..world, world..dots),
+        };
+        let bloom = frame.switches.bloom && stage != Some(Stage::Light);
+        let keeps = bloom || stage == Some(Stage::After);
         let mut parts = Pass::ALL.to_vec();
         let shadows = !plan.layers.is_empty();
         parts.retain(|p| match p {
             Pass::Shadows => shadows,
-            Pass::Dots => dots > 0,
+            Pass::Dots => !early.is_empty(),
             Pass::Bloom => bloom,
             _ => true,
         });
@@ -2461,10 +2579,10 @@ impl Renderer {
             })
         };
         let times = |part: Pass| time(part, true, true);
-        // Where nothing spills over, what shines need not be kept.
+        // Where nothing spills over or is looked at, what shines need not be kept.
         let shines = || {
             let mut a = attachment(&t.shines);
-            if let Some(a) = a.as_mut().filter(|_| !bloom) {
+            if let Some(a) = a.as_mut().filter(|_| !keeps) {
                 a.ops.store = wgpu::StoreOp::Discard;
             }
             a
@@ -2579,16 +2697,20 @@ impl Renderer {
                 ..Default::default()
             });
             only(&mut pass, lit);
-            pass.set_pipeline(&self.light);
-            pass.set_bind_group(0, &g.light, &[]);
+            let own = self.views.as_ref().zip(g.views.as_ref());
+            let (p, group) = own
+                .filter(|_| stage == Some(Stage::Light))
+                .map_or((&self.light, &g.light), |(v, g)| (&v.light, &g[0]));
+            pass.set_pipeline(p);
+            pass.set_bind_group(0, group, &[]);
             pass.draw(0..3, 0..1);
         }
-        if dots > 0 {
+        let lay_dots = |encoder: &mut wgpu::CommandEncoder, range: Range<u32>, times| {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("dots"),
                 color_attachments: &[
                     onto(&t.picture_view),
-                    if bloom { onto(&t.shines) } else { shines() },
+                    if keeps { onto(&t.shines) } else { shines() },
                 ],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &t.depth,
@@ -2598,14 +2720,17 @@ impl Renderer {
                     }),
                     stencil_ops: None,
                 }),
-                timestamp_writes: times(Pass::Dots),
+                timestamp_writes: times,
                 ..Default::default()
             });
             only(&mut pass, lit);
             pass.set_pipeline(&self.dots);
             pass.set_bind_group(0, &g.dots, &[]);
             pass.set_vertex_buffer(0, self.dot_buffer.slice(..));
-            pass.draw(0..4, 0..dots);
+            pass.draw(0..4, range);
+        };
+        if !early.is_empty() {
+            lay_dots(&mut encoder, early, times(Pass::Dots));
         }
         let quarter = [
             lit[0] / 4,
@@ -2627,6 +2752,21 @@ impl Renderer {
             pass.set_bind_group(0, &g.bloom[i], &[]);
             pass.draw(0..3, 0..1);
         }
+        if stage == Some(Stage::After)
+            && let Some((v, groups)) = self.views.as_ref().zip(g.views.as_ref())
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("look"),
+                color_attachments: &[attachment(&t.picture_view)],
+                ..Default::default()
+            });
+            pass.set_pipeline(&v.look);
+            pass.set_bind_group(0, &groups[1], &[]);
+            pass.draw(0..3, 0..1);
+        }
+        if !late.is_empty() {
+            lay_dots(&mut encoder, late, None);
+        }
         self.show(&mut encoder, view, g, times(Pass::Enlarge));
         if let Some(t) = &self.timer {
             let n = t.parts.len() as u32;
@@ -2642,7 +2782,7 @@ impl Renderer {
     pub fn blank(&mut self, view: &wgpu::TextureView, overlay: Option<&Overlay>) {
         self.targets((1, 1));
         self.overlay(overlay);
-        self.show_uniform(1 << 14, [0; 2], overlay, Knobs::default());
+        self.show_uniform(1 << 14, [0; 2], overlay, &Switches::default());
         self.group();
         let (Some(t), Some(g)) = (&self.targets, &self.groups) else {
             return;

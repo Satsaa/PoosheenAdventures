@@ -373,7 +373,9 @@ fn shot(c: &Choices) -> Result<(), String> {
     };
     let (w, h) = c.size;
     let side = PART.next_multiple_of(zoom);
-    let over = c.names.then(|| names(&v, c.size));
+    // A view is nothing without the words for it.
+    let over =
+        (c.names || v.settings.graphics.view().is_some()).then(|| names(&v, c.size, c.names));
     if let Some((x, y)) = c.point {
         // Only what has been drawn can be pointed at.
         let canvas = off.canvas(w, h);
@@ -604,8 +606,11 @@ fn each(
         g.choose(name)?;
         rows.push(((*name).to_owned(), g));
     }
-    // How often pictures come changes nothing in them.
-    for s in settings::ALL.iter().filter(|s| s.what != What::Rate) {
+    // How often pictures come changes nothing in them, and what is shown in their place is none.
+    for s in settings::ALL
+        .iter()
+        .filter(|s| !matches!(s.what, What::Rate | What::Debug))
+    {
         for (i, choice) in s.choices.iter().enumerate() {
             if i != best.at(s.what) {
                 let mut g = best.clone();

@@ -9,7 +9,8 @@ struct Show {
     start: vec2<i32>,
     // The window wants linear values and encodes them itself.
     linear: i32,
-    pad0: i32,
+    // The picture is one of the views of views.rs, whose colors mean something and stay as they are.
+    plain: i32,
     pad1: i32,
     pad2: i32,
     k: Knobs,
@@ -45,7 +46,10 @@ fn graded(before: vec3<f32>) -> vec3<f32> {
 @fragment
 fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let p = vec2<i32>(floor(pos.xy));
-    var c = graded(textureLoad(picture, p / s.zoom + s.start, 0).xyz);
+    var c = textureLoad(picture, p / s.zoom + s.start, 0).xyz;
+    if s.plain == 0 {
+        c = graded(c);
+    }
     if s.scale > 0 {
         let q = p - s.at;
         let o = q / s.scale;

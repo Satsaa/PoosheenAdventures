@@ -126,6 +126,8 @@ struct State<'a> {
     playing: bool,
     /// Of the settings in the order of [`graphics`].
     graphics: Chosen,
+    /// What is shown in place of the picture: its name, and what the colors mean.
+    legend: Option<(&'a str, &'a str)>,
     density: i32,
     seed: String,
     /// What was chosen of [`dials`] for the world that is shown.
@@ -523,6 +525,7 @@ impl Host for Page {
             date: v.date(),
             playing: s.playing,
             graphics: Chosen::of(&s.graphics),
+            legend: s.graphics.view().map(|v| (v.name, v.says)),
             density: s.density(),
             seed: s.seed.to_string(),
             dials: Some(&s.dials),
