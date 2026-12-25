@@ -145,6 +145,21 @@ fn a_creature_is_told_of_seen_and_found() {
 }
 
 #[test]
+fn a_long_body_is_first_seen_at_an_angle() {
+    let mut book = book();
+    let mut first = |id: &str| {
+        let text = book.show(id, 0, "", 8).expect("looks");
+        serde_json::from_str::<Value>(&text).expect("JSON")["view"].clone()
+    };
+    for long in ["plans/naga", "plans/centaur", "plans/quadruped"] {
+        assert_eq!(first(long), 3, "{long}");
+    }
+    for upright in ["plans/person", "plans/minotaur"] {
+        assert_eq!(first(upright), 4, "{upright}");
+    }
+}
+
+#[test]
 fn a_plan_shows_what_comes_of_it_and_is_named_there() {
     let mut book = book();
     let of = |folder: &str, book: &Book| -> Vec<String> {

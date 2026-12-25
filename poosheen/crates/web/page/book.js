@@ -4,6 +4,8 @@
 const ROW = 56;
 // So many looks are side by side below the stage. The arrows go through all.
 const ASIDE = 8;
+// Seen from the side a thing is best told from.
+const BEST = 8;
 const WIDE = matchMedia("(min-width: 800px)");
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -399,7 +401,7 @@ export async function make(page) {
     // All of the page is made anew, also when it is the same.
     show = null;
     drawPage(told);
-    look(looked.get(told.id) ?? { variant: 0, clip: "", view: 4 });
+    look(looked.get(told.id) ?? { variant: 0, clip: "", view: BEST });
   }
 
   const link = ([text, to]) => {
@@ -443,7 +445,7 @@ export async function make(page) {
   // Several of its looks side by side. One of them chosen is on the stage.
   function row(id, many, names = []) {
     const all = Array.from({ length: many }, (_, i) =>
-      make_("button", { title: names[i] || `${i + 1}`, onclick: () => look({ variant: i, clip: "", view: 4 }) }, make_("canvas", { width: 1, height: 1 })));
+      make_("button", { title: names[i] || `${i + 1}`, onclick: () => look({ variant: i, clip: "", view: BEST }) }, make_("canvas", { width: 1, height: 1 })));
     const mine = run;
     (async () => {
       const pictures = [];
@@ -529,8 +531,8 @@ export async function make(page) {
       return;
     }
     const fresh = !show || show.id !== id;
-    show = { ...JSON.parse(got), id, view: how.view, since: performance.now() };
-    looked.set(id, { variant: show.variant, clip: how.clip, view: how.view });
+    show = { ...JSON.parse(got), id, since: performance.now() };
+    looked.set(id, { variant: show.variant, clip: how.clip, view: show.view });
     if (fresh) {
       article.querySelector(".stage").classList.remove("there", "solid");
       face();

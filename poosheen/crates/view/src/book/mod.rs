@@ -1145,7 +1145,7 @@ impl Book {
 
     // Pictures.
 
-    /// Puts an entry on the stage: which of its looks, doing what, seen from where. Says what there is to choose from.
+    /// Puts an entry on the stage: which of its looks, doing what, seen from where (eight: from its best side). Says what there is to choose from.
     pub fn show(&mut self, id: &str, variant: usize, clip: &str, view: usize) -> Option<String> {
         let i = self.find(id)?;
         let looks = self.all_looks(i);
@@ -1195,6 +1195,11 @@ impl Book {
             "links": links, "row": row, "note": looks.from.note(),
             "spots": spots, "there": there, "apart": apart,
         });
+        let view = if view < 8 {
+            view
+        } else {
+            source.best() as usize
+        };
         let show = Show::new(source, &clip, view, &mut self.looks);
         let (w, h) = show.size();
         self.shown = Some(((i, variant), show));
@@ -1204,7 +1209,7 @@ impl Book {
             .collect();
         let mut out = serde_json::json!({
             "variants": names, "variant": variant, "clips": clips, "titles": titles,
-            "clip": clip, "views": views, "w": w, "h": h, "solid": solid,
+            "clip": clip, "views": views, "view": view, "w": w, "h": h, "solid": solid,
         });
         if let (Some(out), serde_json::Value::Object(told)) = (out.as_object_mut(), told) {
             out.extend(told);

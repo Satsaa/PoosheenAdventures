@@ -169,6 +169,21 @@ impl Source {
             _ => 1,
         }
     }
+
+    /// The side it is first shown from. Most tell best what they are from the front. A body that is longer than
+    /// it is wide would hide behind its own head there, so that is seen at an angle.
+    pub fn best(&self) -> Dir8 {
+        let Self::Model { model, .. } = self else {
+            return Dir8::S;
+        };
+        let baker = Baker::new(model, WIDE as u16);
+        let wide = |view| i32::from(baker.room("idle", view).w);
+        if model.views == 8 && wide(Dir8::E) > wide(Dir8::S) {
+            Dir8::SE
+        } else {
+            Dir8::S
+        }
+    }
 }
 
 /// What pictures are made from.
@@ -1259,7 +1274,7 @@ pub fn thumb(source: Source, clip: &str, studio: &mut Studio) -> Image {
     if let Source::Model { model, .. } = &source
         && let Some(c) = model.clips.get(clip).filter(|_| clip != "idle")
     {
-        let b = Baker::new(model, WIDE as u16).bake(clip, c.frames * 2 / 5, Dir8::S);
+        let b = Baker::new(model, WIDE as u16).bake(clip, c.frames * 2 / 5, source.best());
         return portrait(&b, &studio.palette);
     }
     let clip = source.clips().into_iter().next().unwrap_or_default();
@@ -1285,7 +1300,8 @@ pub fn thumb(source: Source, clip: &str, studio: &mut Studio) -> Image {
         s => s,
     };
     let still = matches!(source, Source::Model { .. });
-    let mut show = Show::new(source, &clip, Dir8::S as usize, studio);
+    let view = source.best() as usize;
+    let mut show = Show::new(source, &clip, view, studio);
     if still {
         // Half as many pixels say enough at this size.
         show.px = WIDE;
