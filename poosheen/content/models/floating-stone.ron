@@ -1,4 +1,4 @@
-// A piece of the island that has not decided yet. It hangs above its own shadow.
+// A piece of the island that has not decided yet.
 (
     front: 0.5,
     kinds: 4,
@@ -9,11 +9,9 @@
         (ramp: "sunstone", grain: Some(Rock(0.24))),
         (ramp: "cloud_moss", grain: Some(Leaves(0.1))),
         (ramp: "petal-blue", glow: 0.7),
-        (ramp: "slate"),
     ],
     bones: [(name: "stone", at: (0, 0, 0.62)), (name: "bit", at: (0.34, 0.2, 0.36)), (name: "bit-2", at: (-0.32, 0.16, 0.5))],
     parts: [
-        (skin: 3, shape: Egg((0.3, 0.2, 0.02)), at: (0, 0, 0.01)),
         (bone: "stone", skin: 0, shape: Cone(base: 0.06, tip: 0.36, height: 0.42), at: (0, 0, -0.34)),
         (bone: "stone", skin: 0, shape: Drum(r: 0.38, half: 0.08, round: 0.04), at: (0, 0, 0.12)),
         (bone: "stone", skin: 1, shape: Egg((0.38, 0.36, 0.1)), at: (0, 0, 0.2)),

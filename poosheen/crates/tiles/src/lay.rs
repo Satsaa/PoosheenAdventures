@@ -10,6 +10,8 @@ use crate::scraps;
 use crate::span::Strip;
 use core_::{Area, AreaKind, Cell, Dir8, Form, Point, Tile, Tri};
 
+/// Tiles up that a floating edge is looked for. A slanted one is higher beside a tile that it is [`REACH`] above.
+const FAR: i32 = REACH + 2;
 /// Things in a group, about.
 const HEAP_SIZE: f32 = 3.5;
 
@@ -631,49 +633,18 @@ fn void(a: &Around, p: Point, mask: Mask, out: &mut Vec<Laid>) {
         if mask & bit == 0 {
             continue;
         }
-        let left = if t == Tri::E {
-            None
-        } else {
-            over(a, p, t, false)
-        };
-        let right = if t == Tri::W {
-            None
-        } else {
-            over(a, p, t, true)
-        };
-        let rock = [left, right]
-            .iter()
-            .flatten()
-            .any(|o| !o.pours && a.is_rock(o.material));
-        let (phase, drift) = if rock {
-            rocky_phase(p)
-        } else {
-            (p.x.rem_euclid(i32::from(WALL_PERIOD)) as u8, phase(p).1)
-        };
-        let hang = Hang {
-            left,
-            right,
-            phase,
-            drift,
-            mask: bit,
-        };
-        if hang.left.is_none() && hang.right.is_none() {
+        let Some(hang) = hang(a, p, t) else {
             continue;
-        }
+        };
         // The edge of a floor lies over the walls that go down behind it.
         if !inside {
             open &= !bit;
         }
-        let fits = |x: Option<Over>, y: Option<Over>| x.is_none() || y.is_none() || x == y;
         match hangs
             .iter_mut()
-            .find(|h| fits(h.left, hang.left) && fits(h.right, hang.right))
+            .find(|h| Hang { mask: 0, ..**h } == Hang { mask: 0, ..hang })
         {
-            Some(h) => {
-                h.left = h.left.or(hang.left);
-                h.right = h.right.or(hang.right);
-                h.mask |= bit;
-            }
+            Some(h) => h.mask |= bit,
             None => hangs.push(hang),
         }
     }
@@ -732,43 +703,81 @@ fn void(a: &Around, p: Point, mask: Mask, out: &mut Vec<Laid>) {
     }
 }
 
-/// For how many halves of a tile floating ground goes on in one direction, whether or not its edge turns, up to 2.
-fn goes_on(a: &Around, mut q: Point, mut right: bool, mut edge: Edge, way: i32) -> u8 {
-    let floats = |q: Point, t: Tri| a.area.has(q) && a.cell(q, t).form != Form::Void;
-    let is_edge = |q: Point, edge: Edge, right: bool| {
+/// What hangs in a void triangle.
+fn hang(a: &Around, p: Point, t: Tri) -> Option<Hang> {
+    let inside = a.area.kind != AreaKind::Surface;
+    let is_void = |q: Point, u: Tri| a.area.has(q) && a.cell(q, u).form == Form::Void;
+    let mut under = [None; 2 * AROUND + 2];
+    let mut before = 0;
+    for (i, over_it) in under.iter_mut().enumerate() {
+        // Halves from the tile's own left one.
+        let n = i as i32 - AROUND as i32;
+        let (q, right) = (Point::new(p.x + n.div_euclid(2), p.y), n.rem_euclid(2) == 1);
         let side = if right { Tri::E } else { Tri::W };
-        // The cell above the edge there, and the one below it.
-        let (above, below) = match (edge, right) {
-            (Edge::Side, _) => ((q, Tri::S), (Point::new(q.x, q.y + 1), Tri::N)),
-            (Edge::Falling, false) | (Edge::Rising, true) => ((q, Tri::N), (q, side)),
-            (Edge::Falling, true) | (Edge::Rising, false) => ((q, side), (q, Tri::S)),
-        };
-        floats(above.0, above.1) && !floats(below.0, below.1)
-    };
-    // Row of the end of an edge's half, in halves of a tile.
-    let end = |y: i32, edge: Edge, right: bool, east: bool| {
-        let far = i32::from(right) + i32::from(east);
-        2 * y
-            + match edge {
-                Edge::Side => 2,
-                Edge::Falling => far,
-                Edge::Rising => 2 - far,
-            }
-    };
-    for n in 0..2 {
-        let row = end(q.y, edge, right, way > 0);
-        let x = q.x + if right == (way > 0) { way } else { 0 };
-        right = !right;
-        let next = [Edge::Side, Edge::Falling, Edge::Rising]
+        // A triangle that has a part in this half, its own first.
+        let own = (q == p && (t == side || !matches!(t, Tri::E | Tri::W))).then_some(t);
+        let from = own
             .into_iter()
-            .flat_map(|e| (q.y - 1..=q.y + 1).map(move |y| (Point::new(x, y), e)))
-            .find(|(p, e)| end(p.y, *e, right, way < 0) == row && is_edge(*p, *e, right));
-        let Some((p, e)) = next else {
-            return n;
-        };
-        (q, edge) = (p, e);
+            .chain([Tri::S, side, Tri::N])
+            .find(|u| is_void(q, *u));
+        match from {
+            Some(u) => *over_it = over(a, q, u, right),
+            // Land stands here: what goes on behind it is found above that.
+            None if a.area.has(q) => {
+                before |= 1 << i;
+                *over_it = behind(a, q, right);
+            }
+            None => {}
+        }
     }
-    2
+    let (left, right) = (under[AROUND], under[AROUND + 1]);
+    let shown = |o: Option<Over>| o.is_some_and(|o| i32::from(o.down) <= REACH);
+    let any = t != Tri::E && shown(left) || t != Tri::W && shown(right);
+    if !any {
+        return None;
+    }
+    let mut alone = [None; 2 * AROUND + 2];
+    (alone[AROUND], alone[AROUND + 1]) = (left, right);
+    let any_rock = |of: &[Option<Over>]| {
+        of.iter()
+            .flatten()
+            .any(|o| !o.pours && a.is_rock(o.material))
+    };
+    // Only stones reach from one tile into the next.
+    if inside || !any_rock(&under) {
+        (under, before) = (alone, 0);
+    }
+    let rock = any_rock(&under);
+    let (phase, drift) = if rock {
+        rocky_phase(p)
+    } else {
+        (p.x.rem_euclid(i32::from(WALL_PERIOD)) as u8, phase(p).1)
+    };
+    Some(Hang {
+        under,
+        before,
+        phase,
+        drift,
+        mask: 1 << t as u8,
+    })
+}
+
+/// The floating edge above one half of a tile of land, beyond the void there is over that land.
+fn behind(a: &Around, p: Point, right: bool) -> Option<Over> {
+    let side = if right { Tri::E } else { Tri::W };
+    let (up, t) = (1..FAR).find_map(|up| {
+        let q = Point::new(p.x, p.y - up);
+        [Tri::S, side, Tri::N]
+            .into_iter()
+            .find(|t| a.area.has(q) && a.cell(q, *t).form == Form::Void)
+            .map(|t| (up, t))
+    })?;
+    let o = over(a, Point::new(p.x, p.y - up), t, right)?;
+    let down = i32::from(o.down) + up;
+    (down <= FAR).then_some(Over {
+        down: down as u8,
+        ..o
+    })
 }
 
 /// The floating edge straight above one half of a void triangle.
@@ -800,10 +809,6 @@ fn over(a: &Around, p: Point, t: Tri, right: bool) -> Option<Over> {
             material: c.material,
             edge,
             down: down as u8,
-            goes: (
-                goes_on(a, q, right, edge, -1),
-                goes_on(a, q, right, edge, 1),
-            ),
             pours: matches!(c.form, Form::Liquid { .. } | Form::Fall { .. }),
             laid: inside,
         }))
@@ -814,7 +819,7 @@ fn over(a: &Around, p: Point, t: Tri, right: bool) -> Option<Over> {
         }
     }
     // Indoors a floor shows how thick it is and no more, and liquids pour down for one tile.
-    let deep = if inside { 1 } else { REACH };
+    let deep = if inside { 1 } else { FAR };
     for down in 1..=deep {
         let q = Point::new(p.x, p.y - down);
         for (u, edge) in [(Tri::S, Edge::Side), (side, rising), (Tri::N, falling)] {

@@ -170,15 +170,30 @@ pub struct Skirt {
     pub mask: Mask,
 }
 
-/// What hangs below a floating edge, for the left and the right half of a tile.
+/// Halves of a tile that a [`Hang`] knows of to each side of its own two. A stone is seen a tile off at most, and what
+/// kind it is is decided half a tile farther.
+pub const AROUND: usize = 3;
+
+/// What hangs below a floating edge. Stones reach from tile to tile, so it knows the edge beside its own tile too, and
+/// all that show a stone agree on it.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Hang {
-    pub left: Option<Over>,
-    pub right: Option<Over>,
+    /// The edge above every half of a tile from west to east, [`AROUND`] of them before the tile's own and after it.
+    /// Beside the tile only where it matters.
+    pub under: [Option<Over>; 2 * AROUND + 2],
+    /// The halves without an edge where land stands before the others, a bit each.
+    pub before: u8,
     pub phase: u8,
     /// Where the tile is from north to south.
     pub drift: u8,
     pub mask: Mask,
+}
+
+impl Hang {
+    /// The edge above the tile's left or right half.
+    pub const fn own(&self, right: bool) -> Option<Over> {
+        self.under[AROUND + right as usize]
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -187,12 +202,24 @@ pub struct Over {
     pub edge: Edge,
     /// Tiles down from the tile that has the edge.
     pub down: u8,
-    /// Halves of a tile that floating ground goes on for, to the west and to the east of this one. 2 is far enough.
-    pub goes: (u8, u8),
     /// Liquid pours over it.
     pub pours: bool,
     /// A floor indoors: it only shows how thick it is. Land in the sky has a whole underside.
     pub laid: bool,
+}
+
+impl Over {
+    /// The row of the edge in a half of a tile, `along` from 0 at that half's west end to 1 at its east end, in tiles
+    /// from the top of the tile the piece lies on.
+    pub fn row(&self, right: bool, along: f32) -> f32 {
+        let x = 0.5 * (f32::from(u8::from(right)) + along);
+        let from = match self.edge {
+            Edge::Side => 1.0,
+            Edge::Falling => x,
+            Edge::Rising => 1.0 - x,
+        };
+        from - f32::from(self.down)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -379,8 +406,8 @@ wire! {
     North { tiles }
     Shift { west, own, east }
     Skirt { material, face, row, phase, drift, pit, mask }
-    Hang { left, right, phase, drift, mask }
-    Over { material, edge, down, goes, pours, laid }
+    Hang { under, before, phase, drift, mask }
+    Over { material, edge, down, pours, laid }
     Band { style, tri, edge, ends, quiet, moved, more, lies, phase }
     Stair { span, material, face, row, depth, left, right, foot, top, phase, north, mask }
     SpanPart { span, facing, long, wide, part, layer }

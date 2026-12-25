@@ -3,7 +3,7 @@
 use crate::key::*;
 use crate::sketch::{cell, fill, octagon, raise};
 use crate::{CHUNK, Tileset};
-use art::Bitmap;
+use art::{Bitmap, Cover};
 use content::Content;
 use core_::{Area, AreaKind, Dir8, Form, Point};
 use std::collections::HashSet;
@@ -180,4 +180,49 @@ fn water_shows_no_wall_sheared() {
             }
         }
     }
+}
+
+/// On a slant half of the pixels right on the foot are the ground's and half are the wall's. Nothing is drawn on those of
+/// the ground alone, or a dashed line runs before the cliff.
+#[test]
+fn no_line_runs_along_a_slanted_foot() {
+    const N: i32 = 32;
+    let c = Content::embedded().unwrap();
+    let mut strips = 0;
+    for wall in ["rock", "basalt", "badlands", "meadow"] {
+        let mut set = Tileset::new(&c, N as u16);
+        for (k, b) in laid(&mut set, &hill(&c, wall, "meadow")) {
+            let Key::Band(band) = k else { continue };
+            if !matches!(band.style, Style::Foot { .. }) || band.edge == 0 {
+                continue;
+            }
+            // Earth has a line of its own there.
+            let rock = c.materials.find(wall).unwrap().index;
+            if set.stock.rock_of(rock).is_none() {
+                continue;
+            }
+            strips += 1;
+            let at = |x: i32, y: i32| {
+                b.get(x + b.pivot.x, y + b.pivot.y)
+                    .map_or(Cover::None, |t| t.cover)
+            };
+            for slant in [false, true] {
+                let mut alone = 0;
+                for x in 0..N {
+                    let y = if slant { N - 1 - x } else { x };
+                    let beside = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+                        .iter()
+                        .any(|(i, j)| at(x + i, y + j) != Cover::None);
+                    alone = if at(x, y) == Cover::Full && !beside {
+                        alone + 1
+                    } else {
+                        0
+                    };
+                    // The side of a stone may run along it for a little.
+                    assert!(alone < 10, "{wall}: a line along the foot, {band:?}");
+                }
+            }
+        }
+    }
+    assert!(strips > 20, "{strips}");
 }
