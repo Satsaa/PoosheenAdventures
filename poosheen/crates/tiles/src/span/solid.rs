@@ -472,6 +472,28 @@ fn strike(stock: &Stock, place: &Place, s: &Solid, hit: &Hit) -> Option<Struck> 
     Some(rock.look([east / p, south / p, hit.z / p], [out[0], out[1], 0.0]))
 }
 
+/// The stones that natural rock shows from above, lying in space like those of its sides: the one at a pixel, and whether
+/// another begins there.
+fn trodden(stock: &Stock, place: &Place, s: &Solid, hit: &Hit) -> Option<(Struck, bool)> {
+    if s.cut.is_some() || stock.coursed(s.material) {
+        return None;
+    }
+    let rock = stock.rock_of(s.material)?;
+    let p = stock.px as f32;
+    let [east, south] = place.world(hit.a, hit.c);
+    let at = |x: f32, y: f32| {
+        rock.look(
+            [(east + x) / p, (south + y) / p, hit.z / p],
+            [0.0, 0.0, 1.0],
+        )
+    };
+    let here = at(0.0, 0.0);
+    let begins = [(-1.0, 0.0), (0.0, -1.0)]
+        .into_iter()
+        .any(|(x, y)| at(x, y).stone != here.stone);
+    Some((here, begins))
+}
+
 /// The tone of a wall of squared stones in courses, `along` it and up. They stand on the wall itself and are as long and
 /// as high on every one, however slantwise that is seen; `joint` is how much of it a column of pixels shows.
 fn coursed(p: f32, along: f32, up: f32, joint: f32) -> f32 {
@@ -641,6 +663,26 @@ fn shade(
             ink.step = MIDDLE + 1.0;
         } else if top {
             ink = ground();
+            if let Some((here, begins)) = trodden(stock, place, s, &hit) {
+                // Each stone has its shade, and all are worn: short strokes, and only faint joints.
+                ink.step += match unit(here.stone, 3) {
+                    _ if begins || here.stone == 0 => -2.0,
+                    x if x < 0.35 => -1.0,
+                    x if x > 0.75 => 1.0,
+                    _ => 0.0,
+                };
+                let [x, y] = on_map.map(|v| v.floor() as i32);
+                let id = hash(y, 0, 0x70c);
+                let run = (x + (id & 7) as i32).div_euclid(4);
+                ink.step += match unit(hash(run, y, 0x70d), 1) {
+                    x if x < 0.12 => -1.0,
+                    x if x > 0.95 => 1.0,
+                    _ => 0.0,
+                };
+                // Trodden flat, so it leans only half as much as the stone did.
+                let [x, y, z] = here.facing;
+                frame.out = [x * 0.4, y * 0.4, z.abs().max(0.8)];
+            }
             // Rounded off where it falls away.
             if let Shape::Block { c, .. } = s.shape {
                 let d = (hit.c - c[0]).min(c[1] - hit.c);
