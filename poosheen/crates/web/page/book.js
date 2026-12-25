@@ -1,6 +1,8 @@
 // The encyclopedia: everything in the world that is shown. What it says and draws comes from the program (`Book`), in a
 // worker of its own where there may be one; nothing here knows any entry, and only the icons know kinds.
 
+import { whole } from "./pixels.js";
+
 const ROW = 56;
 // So many looks are side by side below the stage. The arrows go through all.
 const ASIDE = 8;
@@ -143,7 +145,7 @@ function picture(bytes) {
 // Shows it, every pixel of it as so many whole ones of the screen as fit.
 function paint(canvas, p, w, h, most = 99) {
   const dots = devicePixelRatio || 1;
-  const times = Math.max(1, Math.min(most, Math.floor(Math.min(w * dots / p.w, h * dots / p.h))));
+  const times = whole(Math.min(most, w * dots / p.w, h * dots / p.h));
   if (canvas.width !== p.w || canvas.height !== p.h) {
     canvas.width = p.w;
     canvas.height = p.h;
