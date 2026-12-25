@@ -476,8 +476,8 @@ fn every_graphics_setting_and_knob_is_seen_somewhere() {
     let usual = Graphics::default();
     let choices = settings::ALL
         .iter()
-        // This one is not in the picture but between pictures.
-        .filter(|s| s.what != What::Rate)
+        // These are not in the picture but between pictures.
+        .filter(|s| !matches!(s.what, What::Rate | What::Float))
         .flat_map(|s| s.choices.iter().map(move |c| (s, c.name)))
         .filter(|(s, c)| s.names().nth(usual.at(s.what)) != Some(*c))
         .map(|(s, c)| format!("{}={c}", s.id));

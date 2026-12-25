@@ -5,7 +5,8 @@
 struct Throw {
     corner: vec2<i32>,
     size: vec2<i32>,
-    // To the sun, one pixel long on the picture's larger axis, and how many of those a shadow reaches.
+    // To the sun, one pixel long on the picture's larger axis, and how many of those a shadow reaches: more than
+    // light.wgsl looks for that of land.
     way: vec4<f32>,
     // The lowest there is, and how much paler a shadow of the sun is at its farthest.
     low: vec4<f32>,

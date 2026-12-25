@@ -1,3 +1,3 @@
-// Frost blown out of a mouth: fast, wide and gone again.
-(name: "Frost breath", from: Mark("frost-breath"), many: 400, life: 0.7, starts: (-0.8, 0.8), spread: 1.0, moves: (0, 0.5, 0.35), varies: 1, gathers: -0.7, strays: (0.2, 1.4), shape: Fleck(3, 1),
- tones: [6, 6, 5, 4, 3, 2], glows: 0.85)
+// Frost blown out of a mouth: fast, wide and gone again. White only where it is new, and blue where it goes out.
+(name: "Frost breath", from: Mark("frost-breath"), many: 440, life: 0.8, starts: (-0.8, 0.8), spread: 1.2, moves: (0, 0.5, 0.3), varies: 1, gathers: -0.9, strays: (0.25, 1.4), shape: Fleck(3, 1),
+ colors: [0xe8faff, 0xa8e0f8, 0x70c0ec, 0x4c98d8, 0x3870b8, 0x2c5094], glows: 0.7)

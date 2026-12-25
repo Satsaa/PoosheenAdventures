@@ -5,6 +5,9 @@ use core_::Point;
 
 /// The longest way a ray toward the sun goes, in pixels along the picture's longer axis. `light.wgsl` has the same.
 pub const RAY: i32 = 150;
+/// The shadows of things are not looked for pixel by pixel, so they may be so many times as long as those of land. With
+/// less, what stands taller than about two tiles has a pale crown on the ground when the sun is low.
+pub const THINGS: f32 = 3.0;
 /// How far what shines spills over: four times what `bloom.wgsl` reads around a pixel of its small pictures, and the
 /// way from one of those to the next.
 const GLOW: i32 = 36;
@@ -89,8 +92,8 @@ impl Room {
         let (side, south_of) = (px * 5 / 8 + 6, px * 5 / 4 + 4);
         let north = side;
         let [east, south] = toward.map_or([0; 2], |t| {
-            let step = ray(t);
-            step.map(|v| (v * RAY as f32) as i32 + v.signum() as i32)
+            let [x, y, z] = ray(t);
+            [x, y - z].map(|v| (v * RAY as f32) as i32 + v.signum() as i32)
         });
         let around = [
             side.max(-east),
@@ -115,6 +118,21 @@ impl Room {
         .held()
     }
 
+    /// Where that stands whose shadow may get to what is lit, if it is at most `most` steps long. More than is drawn.
+    pub fn throws(&self, toward: Option<[f32; 3]>, most: f32) -> Rect {
+        let [east, south] = toward.map_or([0; 2], |t| {
+            let [x, y, z] = ray(t);
+            [x, y - z].map(|v| (v * most).ceil() as i32)
+        });
+        let l = self.lit;
+        let far = l.wider([-east, -south, east, south].map(|v| v.max(0)));
+        let d = self.drawn;
+        Rect {
+            from: Point::new(d.from.x.min(far.from.x), d.from.y.min(far.from.y)),
+            to: Point::new(d.to.x.max(far.to.x), d.to.y.max(far.to.y)),
+        }
+    }
+
     /// Cut where the card's largest picture ends, from the outside in. What is seen always fits.
     fn held(mut self) -> Self {
         let cut = |from: &mut i32, to: &mut i32, seen: (i32, i32), size: u32| {
@@ -137,11 +155,18 @@ impl Room {
     }
 }
 
-/// A step of a ray toward the sun on the picture, as `light.wgsl` takes it: a pixel along the longer axis.
-fn ray([east, south, up]: [f32; 3]) -> [f32; 2] {
-    let down = south - up;
-    let long = east.abs().max(down.abs()).max(0.35);
-    [east / long, down / long]
+/// A step of a ray toward the sun, as the shaders take it: east, south and up, and a pixel long along the longer axis of
+/// the picture.
+pub fn ray([east, south, up]: [f32; 3]) -> [f32; 3] {
+    let long = east.abs().max((south - up).abs()).max(0.35);
+    [east, south, up].map(|v| v / long)
+}
+
+/// Where the shadow of something ends on the picture, seen from what throws it: `high` pixels over the ground, in a light
+/// that `step` leads to, and at most so many steps long.
+pub fn falls([x, y, z]: [f32; 3], high: f32, most: f32) -> [i32; 2] {
+    let long = (high.max(0.0) / z.max(0.01)).min(most);
+    [x, y - z].map(|v| (-v * long).round() as i32)
 }
 
 #[cfg(test)]
@@ -160,7 +185,8 @@ mod tests {
             let corner = Point::new(i * 7 - 900, 500 - i * 11);
             let r = Room::new(corner, window, Some(toward), 32, 8192);
             assert_eq!(r.size, size);
-            let step = ray(toward);
+            let [x, y, z] = ray(toward);
+            let step = [x, y - z];
             for (x, y) in [
                 (r.lit.from.x, r.lit.from.y),
                 (r.lit.to.x - 1, r.lit.to.y - 1),
@@ -173,6 +199,39 @@ mod tests {
             let [_, _, w, h] = r.drawn.within(r.drawn.from);
             assert!(w <= size.0 && h <= size.1, "{w}x{h} in {size:?}");
             assert_eq!(r.drawn.from.x.rem_euclid(GRID), 0);
+        }
+    }
+
+    #[test]
+    fn the_shadow_of_a_tall_tree_is_whole_when_the_sun_is_low() {
+        // As low as it gets while it still shines with all its strength, on each side.
+        for from in [108.0_f32, 246.0] {
+            let ((sin, cos), (up, flat)) =
+                (from.to_radians().sin_cos(), 22_f32.to_radians().sin_cos());
+            let toward = [sin * flat, -cos * flat, up];
+            let step = ray(toward);
+            // Five tiles.
+            let high = 160.0;
+            let most = RAY as f32 * THINGS;
+            assert!(
+                high / step[2] <= most,
+                "{from}: {} of {most}",
+                high / step[2]
+            );
+            assert_eq!(falls(step, high, most), falls(step, high, f32::MAX));
+            // Away from the sun, and not without end.
+            let [x, _] = falls(step, high, most);
+            assert!(x as f32 * step[0] < 0.0);
+            assert!(falls(step, 100.0 * high, most)[0].abs() as f32 <= most + 1.0);
+            // And it is there while the tree itself is far out of view.
+            let r = Room::new(Point::new(0, 0), (300, 200), Some(toward), 32, 8192);
+            let all = r.throws(Some(toward), most);
+            let [dx, dy] = falls(step, high, most);
+            for end in [r.lit.from, Point::new(r.lit.to.x - 1, r.lit.to.y - 1)] {
+                let (x, y) = (end.x - dx, end.y - dy);
+                assert!(x >= all.from.x && x <= all.to.x, "{from}: {x} of {all:?}");
+                assert!(y >= all.from.y && y <= all.to.y, "{from}: {y} of {all:?}");
+            }
         }
     }
 

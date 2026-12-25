@@ -8,7 +8,7 @@ use crate::frame::{
 };
 use crate::knobs::{Knob, Knobs};
 use crate::mirror::{self, how};
-use crate::room::{Rect, Room};
+use crate::room::{self, Rect, Room};
 use crate::shade::{self, Shades};
 use crate::shore;
 use crate::snow::Sheet;
@@ -743,6 +743,11 @@ pub fn shaders() -> Vec<(&'static str, String)> {
         plain("dots.wgsl", include_str!("dots.wgsl")),
         plain("form.wgsl", include_str!("form.wgsl")),
     ]
+}
+
+/// How many steps toward the sun the shadow of a thing may be long.
+fn things_reach(frame: &Frame) -> f32 {
+    frame.switches.knobs[Knob::ShadowLength].floor() * room::THINGS
 }
 
 /// Whether there is any magic on the ground that is seen in a box of pixels, which is drawn as much further up as it is
@@ -1669,6 +1674,8 @@ impl Renderer {
         let mut list = Vec::with_capacity(order.len());
         self.casters.clear();
         let seconds = frame.seconds.rem_euclid(CLOCK) as f32;
+        let sun = frame.light.casts(frame.switches.shadows).map(room::ray);
+        let longest = things_reach(frame);
         for (_, _, i) in order {
             let s: &Sprite = &frame.sprites[i as usize];
             let far = room.far(s.at);
@@ -1685,10 +1692,12 @@ impl Renderer {
                 0
             };
             let outside = |r: [i32; 4]| {
-                x + r[2] <= -more
-                    || y + r[3] <= -more
-                    || x - r[0] >= size.0 as i32 + more
-                    || y - r[1] >= size.1 as i32 + more
+                // From itself to where its shadow in the sun ends.
+                let [dx, dy] = sun.map_or([0; 2], |s| room::falls(s, r[1] as f32, longest));
+                x + r[2] + dx.max(0) <= -more
+                    || y + r[3] + dy.max(0) <= -more
+                    || x - r[0] + dx.min(0) >= size.0 as i32 + more
+                    || y - r[1] + dy.min(0) >= size.1 as i32 + more
             };
             // What nobody will see is not worth making yet, and where it is one knows before.
             if self
@@ -1776,19 +1785,13 @@ impl Renderer {
             self.groups = None;
         }
         // The same step as that of `light.wgsl`: a pixel along the longer axis of the picture.
-        let [x, y, z] = toward.unwrap_or([0.0, 0.0, 1.0]);
-        let along = x.abs().max((y - z).abs()).max(0.35);
+        let [x, y, z] = room::ray(toward.unwrap_or([0.0, 0.0, 1.0]));
         let knobs = &frame.switches.knobs;
         let Point { x: left, y: top } = room.drawn.from;
         let data = MaskData {
             corner: [left, top],
             size: [room.size.0 as i32, room.size.1 as i32],
-            way: [
-                x / along,
-                y / along,
-                z / along,
-                knobs[Knob::ShadowLength].floor(),
-            ],
+            way: [x, y, z, things_reach(frame)],
             low: [
                 self.land.1.clamp(-8192, 8192) as f32,
                 knobs[Knob::ShadowFade],

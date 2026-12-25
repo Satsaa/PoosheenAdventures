@@ -113,8 +113,8 @@ struct Aloft<'a> {
 }
 
 impl Standing {
-    /// Its items that are to be seen.
-    fn aloft(&self, px: i32, seconds: f64) -> impl Iterator<Item = Aloft<'_>> {
+    /// Its items that are to be seen, at so many pixels per tile and at that moment. `calm` ones do not float.
+    fn aloft(&self, (px, seconds, calm): (i32, f64, bool)) -> impl Iterator<Item = Aloft<'_>> {
         let held = self.held.as_deref();
         let since = seconds - self.turned;
         let own = self.seen_at();
@@ -133,7 +133,7 @@ impl Standing {
             // Fast at first, and gently to its place.
             let up = 1.0 - (1.0 - up).powi(2);
             h.floats.iter().map(move |of| {
-                let float = hover(seconds, of.seed);
+                let float = if calm { 0 } else { hover(seconds, of.seed) };
                 let over = libm::round(up * f64::from(rest)) as i32 + float;
                 Aloft {
                     // They spread as they come up.
@@ -152,12 +152,11 @@ impl Standing {
     /// Whether one of its items is seen at a pixel, by what is known of a picture.
     pub(super) fn holds_up(
         &self,
-        px: i32,
-        seconds: f64,
+        when: (i32, f64, bool),
         covers: impl Fn(StripId, Point) -> bool,
         p: Point,
     ) -> bool {
-        self.aloft(px, seconds)
+        self.aloft(when)
             .any(|a| covers(a.of.strip, Point::new(p.x - a.at.x, p.y - a.at.y)))
     }
 }
@@ -180,7 +179,7 @@ impl Scene {
         for t in self.near(a, b).filter(|t| t.held.is_some()) {
             let top = t.held.as_ref().map_or(0, |h| h.top);
             let own = t.seen_at();
-            for i in t.aloft(px, seconds) {
+            for i in t.aloft((px, seconds, self.calm)) {
                 out.push(Sprite {
                     sort: t.body.sort + 1,
                     pose: Pose::Stands,
@@ -305,6 +304,24 @@ mod tests {
             out.len()
         };
         assert_eq!(many(&scene, 5.0), 1);
+        let heights = |s: &Scene| {
+            let of = |i: i32| {
+                let (mut out, mut dots) = (Vec::new(), Vec::new());
+                let (a, b) = (Point::new(0, 0), Point::new(320, 320));
+                s.floating(a, b, f64::from(i) / 10.0, &mut out, &mut dots);
+                out[0].at.y
+            };
+            (0..28).map(of).collect::<BTreeSet<i32>>()
+        };
+        let floats = heights(&scene);
+        assert_eq!(floats.len(), FLOAT as usize + 1);
+        scene.calm = true;
+        let lowest = floats.last().copied();
+        assert_eq!(
+            heights(&scene).into_iter().collect::<Vec<_>>(),
+            Vec::from_iter(lowest)
+        );
+        scene.calm = false;
         scene.switch(1, 10.0);
         assert_eq!(many(&scene, 10.1), 1, "it is still opening");
         assert_eq!(many(&scene, 12.0), 3);

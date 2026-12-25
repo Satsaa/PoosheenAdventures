@@ -1,0 +1,3 @@
+// The air that it goes through, as bright as a morning.
+(name: "Haze of light", from: Mark("light-breath"), many: 9, life: 0.7, starts: (-0.5, 0.6), spread: 1.6, moves: (0, 0.5, 0.1), varies: 0.8, gathers: -0.9, strays: (0.15, 0.4), shape: Puff(11, 27),
+ tones: [5, 4, 3, 2, 1], glows: 0.6)

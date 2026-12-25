@@ -3,6 +3,7 @@
 use core_::Dir8;
 use pa_content::Content;
 use pa_content::model::Shape;
+use pa_content::mood::{self, Origin};
 use std::sync::LazyLock;
 
 static CONTENT: LazyLock<Content> =
@@ -88,4 +89,58 @@ fn no_post_is_a_bare_stick() {
         builds.dedup();
         assert!(builds.len() > 2, "{name} has {} builds", builds.len());
     }
+}
+
+/// Whoever holds something behind doors or under a lid shows it.
+#[test]
+fn furniture_that_holds_something_can_be_seen_to_open() {
+    let mut seen = 0;
+    for (_, name, t) in CONTENT.things.iter() {
+        let holds = t.holds.as_ref().is_some_and(|h| !h.shown);
+        if !holds || !t.tags.iter().any(|t| t.0 == "furniture") {
+            continue;
+        }
+        seen += 1;
+        for m in &t.models {
+            let set = CONTENT.models[m.0].states.get("set");
+            assert!(
+                set.is_some_and(|s| s.enters.is_some()),
+                "{name} stays shut while what is in it comes out"
+            );
+        }
+    }
+    assert!(seen >= 3);
+}
+
+/// A breath is made of flecks that each have their own shade, in a haze, and gives light. Single dots of one color look
+/// like sand.
+#[test]
+fn every_breath_has_a_body_and_a_haze() {
+    let mut seen = 0;
+    for (_, name, a) in CONTENT.attacks.iter() {
+        let words = a.adds.skins.iter().filter_map(|(_, s)| s.sheds.as_ref());
+        for word in words.filter(|w| w.0.ends_with("-breath")) {
+            seen += 1;
+            let of = CONTENT.particles.iter().map(|(.., p)| p);
+            let of: Vec<_> = of
+                .filter(|p| matches!(&p.from, Origin::Mark(w) if w.0 == word.0))
+                .collect();
+            let any = |f: &dyn Fn(&mood::Particle) -> bool| of.iter().any(|p| f(p));
+            assert!(
+                any(
+                    &|p| matches!(p.shape, mood::Shape::Fleck(a, b) if a.max(b) == 3)
+                        && p.glows > 0.5
+                ),
+                "{name}: {} has no body that gives light",
+                word.0
+            );
+            assert!(
+                any(&|p| matches!(p.shape, mood::Shape::Puff(..))),
+                "{name}: {} has no haze",
+                word.0
+            );
+            assert!(!any(&|p| p.shape == mood::Shape::Dot), "{name}: dots");
+        }
+    }
+    assert!(seen >= 6);
 }
