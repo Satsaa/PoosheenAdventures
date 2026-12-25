@@ -1,5 +1,7 @@
-// Boards that point where roads lead.
+// Boards that point where roads lead, on a post that ends in a point, a knob or a little roof.
 (
+    kinds: 6,
+    dials: [("high", (0.94, 1.04)), ("thick", (0.05, 0.068))],
     front: 0.6,
     skins: [
         (ramp: "wood-dark", grain: Some(Wood(0.05))),
@@ -10,21 +12,31 @@
     ],
     bones: [
         (name: "tuft", at: (0, 0, 0)),
-        (name: "top", at: (0, 0, 0)),
+        (name: "post", turn: (0, "roll(-4, 4, 1)", 0)),
+        (name: "top", parent: Some("post"), at: (0, 0, "high - 0.15"), turn: (0, "roll(-6, 6, 2)", 0)),
+        (name: "low", parent: Some("post"), at: (0, 0, "high - 0.4"), turn: (0, "roll(-7, 7, 3)", 0)),
+        (name: "third", when: "who % 2 < 1", parent: Some("post"), at: (0, 0, "high - 0.61"), turn: (0, "roll(-7, 7, 5)", 0)),
     ],
     parts: [
         (skin: 4, shape: Egg((0.2, 0.15, 0.09)), at: (0, 0, 0.04)),
-        (skin: 0, shape: Limb(to: (0, 0, 1.05), from_r: 0.055, to_r: 0.045), at: (0, 0, 0.05)),
-        (bone: "top", skin: 1, shape: Box((0.3, 0.03, 0.09), 0.01), at: (0.16, 0.05, 0.92)),
-        (bone: "top", skin: 1, shape: Box((0.065, 0.03, 0.065), 0.01), at: (0.45, 0.05, 0.92), turn: (0, 45, 0)),
-        (skin: 1, shape: Box((0.27, 0.03, 0.085), 0.01), at: (-0.14, 0.05, 0.66)),
-        (skin: 1, shape: Box((0.06, 0.03, 0.06), 0.01), at: (-0.41, 0.05, 0.66), turn: (0, 45, 0)),
+        (skin: 4, times: "floor(lot(0, 6) * 3.9)", shape: Egg(("roll(0.07, 0.11, 7)", 0.08, "roll(0.06, 0.1, 8)")), at: ("0.17 * (i - n / 2 - 0.5)", 0.12, 0.04)),
+        (bone: "post", skin: 0, shape: Limb(to: (0, 0, "high - 0.05"), from_r: "thick", to_r: "thick * 0.85"), at: (0, 0, 0.05)),
+        (bone: "post", skin: 0, when: "who % 3 < 1", shape: Cone(base: "thick * 1.3", tip: 0, height: 0.13), at: (0, 0, "high - 0.02")),
+        (bone: "post", skin: 1, when: "(who + 2) % 3 < 1", shape: Ball("thick * 1.35"), at: (0, 0, "high + 0.03")),
+        (bone: "post", skin: 1, when: "(who + 1) % 3 < 1", shape: Box((0.12, 0.1, 0.025), 0.01), at: (0.085, 0.02, "high + 0.03"), turn: (0, 28, 0), mirror: true),
+        (bone: "top", skin: 1, shape: Box((0.3, 0.03, 0.09), 0.01), at: (0.16, 0.05, 0)),
+        (bone: "top", skin: 1, shape: Box((0.065, 0.03, 0.065), 0.01), at: (0.45, 0.05, 0), turn: (0, 45, 0)),
+        (bone: "low", skin: 1, shape: Box((0.27, 0.03, 0.085), 0.01), at: (-0.14, 0.05, 0)),
+        (bone: "low", skin: 1, shape: Box((0.06, 0.03, 0.06), 0.01), at: (-0.41, 0.05, 0), turn: (0, 45, 0)),
+        (bone: "third", skin: 1, shape: Box((0.2, 0.03, 0.07), 0.01), at: (0.12, 0.05, 0)),
+        (bone: "third", skin: 1, shape: Box((0.05, 0.03, 0.05), 0.01), at: (0.32, 0.05, 0), turn: (0, 45, 0)),
         (bone: "tuft", skin: 3, shape: Blade(half: 0.045, length: 0.22, thick: 0.03, bend: 0.04), at: (0.16, 0.1, 0)),
         (bone: "tuft", skin: 3, shape: Blade(half: 0.045, length: 0.18, thick: 0.03, bend: 0.04), at: (0.22, 0.1, 0), turn: (0, 28, 0)),
     ],
     marks: [
-        (bone: "top", skin: 2, shape: Box((0.18, 0.1, 0.017), 0), at: (0.18, 0.06, 0.92)),
-        (skin: 2, shape: Box((0.15, 0.1, 0.017), 0), at: (-0.16, 0.06, 0.66)),
+        (bone: "top", skin: 2, shape: Box((0.18, 0.1, 0.017), 0), at: (0.18, 0.06, 0)),
+        (bone: "low", skin: 2, shape: Box((0.15, 0.1, 0.017), 0), at: (-0.16, 0.06, 0)),
+        (bone: "third", skin: 2, shape: Box((0.1, 0.1, 0.015), 0), at: (0.12, 0.06, 0)),
     ],
     views: 1,
 )

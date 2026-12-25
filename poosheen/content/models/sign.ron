@@ -1,5 +1,7 @@
-// A sign with a little roof, and writing large enough to be seen from the road.
+// A sign with a little roof, and writing large enough to be seen from the road. Its post has sunk a little to one side
+// or the other, with stones around the foot.
 (
+    kinds: 3,
     front: 0.6,
     skins: [
         (ramp: "cloth", grain: Some(Planks(0.14))),
@@ -7,13 +9,15 @@
         (ramp: "moss"),
         (ramp: "soot"),
         (ramp: "roof-red", grain: Some(Planks(0.1))),
+        (ramp: "stone", grain: Some(Rock(0.2))),
     ],
     bones: [
-        (name: "board", at: (0, 0.07, 0.86)),
+        (name: "board", at: (0, 0.07, 0.86), turn: (0, "2.5 * (who - 1)", 0)),
         (name: "tuft", at: (0.14, 0.1, 0)),
     ],
     parts: [
-        (skin: 1, shape: Box((0.055, 0.05, 0.44), 0.02), at: (0, 0, 0.44)),
+        (skin: 1, shape: Box((0.065, 0.055, 0.44), 0.02), at: (0, 0, 0.44)),
+        (skin: 5, times: "1 + who", shape: Egg(("roll(0.08, 0.12, 1)", 0.08, "roll(0.05, 0.09, 2)")), at: ("0.15 * (i - n / 2 - 0.5) - 0.05", 0.05, 0.03)),
         (bone: "board", skin: 1, shape: Box((0.41, 0.04, 0.24), 0.02), at: (0, 0, -0.24)),
         (bone: "board", skin: 0, shape: Box((0.35, 0.05, 0.18), 0), at: (0, 0.012, -0.25)),
         (bone: "board", skin: 4, shape: Box((0.25, 0.1, 0.035), 0.01), at: (0.21, 0.03, 0.03), turn: (0, 17, 0), mirror: true),

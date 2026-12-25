@@ -598,6 +598,16 @@ fn finish(w: &Work) -> Finished {
                 across(to, to + STRAIGHT);
             }
         }
+        // Right up to a jetty over its whole width, too.
+        let (end, broad) = (s.line.at[to], s.wide[to]);
+        let d = toward(s.line.at[to - 1], end);
+        if s.road.is_none() && w.at_dock(end, d, broad) {
+            let foot = pen::heel(broad, d).iter();
+            paint.extend(foot.map(|(x, y, m)| {
+                let q = Point::new(end.x + x, end.y + y);
+                (q, *m, road.ground.index)
+            }));
+        }
         // Those of roads are there with the road.
         if s.road.is_some() {
             wider.extend(laid.leaps.into_iter().filter(|l| l.known.is_none()));

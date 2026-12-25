@@ -894,6 +894,47 @@ fn every_kind_can_grow_anywhere() {
     report(&faults);
 }
 
+/// A street leads over water, out onto a jetty, or stops well before the bank. Only one that was taken back to its
+/// last house may stand right before it.
+#[test]
+fn hardly_any_street_runs_into_water() {
+    let content = content();
+    let (mut all, mut blunt) = (0, Vec::new());
+    for seed in 0..seeds() {
+        let land = country(seed, &content);
+        let towns = town::plan(seed, &land, &content, &Settings::default(), &[]);
+        let wet = |b: Bit| {
+            let c = land
+                .area
+                .cell(Point::new(b.0, b.1), Tri::ALL[usize::from(b.2)]);
+            c.is_some_and(|c| matches!(c.form, Form::Liquid { .. }))
+        };
+        for t in &towns.towns {
+            let docks: BTreeSet<Bit> = (t.docks.iter())
+                .flat_map(|d| split(Strip::of(d).tiles()))
+                .collect();
+            for (i, w) in t.streets.iter().enumerate() {
+                let [.., q, p] = w.line[..] else { continue };
+                let mut others = t.streets.iter().enumerate().filter(|o| o.0 != i);
+                let goes_on = others.any(|(_, o)| o.line.contains(&p))
+                    || towns.roads.iter().any(|r| r.line.contains(&p));
+                if goes_on {
+                    continue;
+                }
+                all += 1;
+                let next = pen::step(i32::from(w.wide), pen::toward(q, p));
+                let next: Vec<Bit> =
+                    split(next.iter().map(|b| (p.x + b.0, p.y + b.1, b.2))).collect();
+                if next.iter().any(|b| wet(*b)) && !next.iter().any(|b| docks.contains(b)) {
+                    blunt.push(format!("seed {seed}: {p:?} in {}", t.site.name));
+                }
+            }
+        }
+    }
+    assert!(all > 0, "no street ends anywhere");
+    assert!(blunt.len() * 20 <= all, "of {all}: {blunt:#?}");
+}
+
 #[test]
 fn the_same_on_any_number_of_threads() {
     let content = content();

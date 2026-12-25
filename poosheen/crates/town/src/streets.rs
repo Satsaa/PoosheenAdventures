@@ -1,11 +1,13 @@
 //! Streets: first the roads that lead there, then the square, then one street after another where there is
 //! room for houses along it.
 
-use crate::ground::Over;
+use crate::ground::{Over, Strip};
 use crate::pen::{self, toward};
 use crate::roads;
 use crate::route::Line;
-use crate::work::{FAR, ROAD, SPAN, SQUARE, STREET, Street, USED, WAY, Work};
+use crate::work::{
+    ALIEN, BUILT, FAR, KEPT, PLOT, ROAD, SPAN, SQUARE, STREET, Street, THING, USED, WAY, Work,
+};
 use content::Ref;
 use content::settle::{Road, Shape};
 use core_::{Dir8, Form, Point, Rng};
@@ -30,6 +32,8 @@ pub struct Part {
 struct Idea {
     line: Line,
     joined: bool,
+    /// Built out over the water it ends at.
+    jetty: Option<Strip>,
     worth: f32,
 }
 
@@ -126,6 +130,9 @@ impl Work<'_> {
                 joined: idea.joined,
             });
             self.mark_street(self.streets.len() - 1);
+            if let Some(strip) = idea.jetty {
+                self.build_jetty(strip);
+            }
             self.sum();
         }
     }
@@ -269,12 +276,41 @@ impl Work<'_> {
         d
     }
 
-    /// Whether a cliff keeps a way from going on.
-    fn walled(&self, p: Point, d: Dir8, wide: i32) -> bool {
+    /// Whether a cliff or water keeps a way from going on.
+    fn barred(&self, p: Point, d: Dir8, wide: i32) -> bool {
+        let bars = |f: Form| matches!(f, Form::Wall { .. } | Form::Liquid { .. });
         pen::step(wide, d).iter().any(|(x, y, _)| {
             let tile = self.g.area.tile(Point::new(p.x + x, p.y + y));
-            tile.is_some_and(|t| t.cells.iter().any(|c| matches!(c.form, Form::Wall { .. })))
+            tile.is_some_and(|t| t.cells.iter().any(|c| bars(c.form)))
         })
+    }
+
+    /// Brings a street to an end that is meant: a jetty where the water has room for one, and else not right up to
+    /// a cliff or a bank, as if it went on there. It keeps `least` corners.
+    fn bring_to_end(&self, line: &mut Line, wide: i32, least: usize) -> Option<Strip> {
+        const CLEAR: usize = 2;
+        while line.at.len() > least.max(1) {
+            let n = line.at.len();
+            let (p, d) = (line.at[n - 1], toward(line.at[n - 2], line.at[n - 1]));
+            let next = p.step(d);
+            let off = if self.barred(p, d, wide) {
+                0
+            } else if self.barred(next, d, wide) {
+                1
+            } else {
+                break;
+            };
+            let level = self.g.fits(p, wide)?;
+            if off == 0 || self.g.step(p, d, wide, level) {
+                let end = if off == 0 { p } else { next };
+                if let Some(strip) = self.jetty(end, d, wide) {
+                    line.at.extend((off == 1).then_some(end));
+                    return Some(strip);
+                }
+            }
+            line.at.truncate((n + off - CLEAR).max(least));
+        }
+        None
     }
 
     fn idea(
@@ -321,11 +357,6 @@ impl Work<'_> {
                     (spare < 2.5).then_some((spare, to, leap))
                 });
                 let Some((_, to, leap)) = leaps.min_by(|a, b| a.0.total_cmp(&b.0)) else {
-                    if self.walled(p, now, wide) {
-                        // Not right up to a cliff, as if it went on there.
-                        let least = line.leaps.last().map_or(1, |l| l.0 as usize + 2);
-                        line.at.truncate(i.saturating_sub(2).max(least));
-                    }
                     break;
                 };
                 now = to;
@@ -384,16 +415,23 @@ impl Work<'_> {
             worth += (room - 0.25) * away * fronts;
         }
         // No bridge to nowhere.
-        if !joined
+        while !joined
             && let Some((k, _)) = line.leaps.last().copied()
             && line.at.len() < k as usize + 7
         {
             line.leaps.pop();
             line.at.truncate(k as usize + 1);
         }
+        let mut jetty = None;
+        if !joined {
+            let least = line.leaps.last().map_or(1, |l| l.0 as usize + 2);
+            jetty = self.bring_to_end(&mut line, wide, least);
+            worth += f32::from(jetty.is_some());
+        }
         (line.at.len() > if first { 3 } else { 6 } || joined && line.at.len() > 4).then_some(Idea {
             line,
             joined,
+            jetty,
             worth,
         })
     }
@@ -482,6 +520,38 @@ impl Work<'_> {
         self.sum();
     }
 
+    /// Where a street that was taken back now ends right before water, a small place to stand there, if it has room.
+    fn round_off(&mut self) {
+        const BACK: usize = 3;
+        const MORE: i32 = 2;
+        for k in 0..self.streets.len() {
+            let s = &self.streets[k];
+            let n = s.line.at.len();
+            if s.road.is_some() || s.joined {
+                continue;
+            }
+            let (p, wide) = (s.line.at[n - 1], s.wide[n - 1]);
+            let d = toward(s.line.at[n - 2], p);
+            if self.at_dock(p, d, wide) || !self.barred(p, d, wide) {
+                continue;
+            }
+            let after = s.line.leaps.last().map_or(1, |l| l.0 as usize + 2);
+            let broad = (wide + MORE).min(pen::WIDEST as i32);
+            let place = (after.max(n.saturating_sub(BACK))..n).rev().find(|i| {
+                let at = s.line.at[*i];
+                let used = BUILT | PLOT | THING | ALIEN | KEPT | SPAN;
+                self.g.fits(at, broad).is_some()
+                    && pen::spot(broad).iter().all(|(x, y, _)| {
+                        let (x, y) = self.local(Point::new(at.x + x, at.y + y));
+                        !self.has(x, y, used)
+                    })
+            });
+            if let Some(i) = place {
+                self.streets[k].wide[i] = broad;
+            }
+        }
+    }
+
     /// Takes back the ends of streets that lead to nothing.
     pub fn prune(&mut self) {
         loop {
@@ -560,6 +630,7 @@ impl Work<'_> {
             }
         }
         self.streets.retain(|s| s.line.at.len() > 1);
+        self.round_off();
         for m in &mut self.marks {
             *m &= !SPAN;
             if *m & ROAD == 0 {

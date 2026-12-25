@@ -1,7 +1,7 @@
 (
     name: "Dock",
     deck: (material: "planks", build: Boards(per_tile: 4, gap: 0.1), uneven: 0.15),
-    rails: (build: Beams(0), height: 0.18, thick: 0.13, posts: (1, 0)),
+    rails: (build: Beams(0), height: 0.18, thick: 0.13, posts: (1, 0.12)),
     support: Piles(every: 1, size: 0.18, down: 0.6, material: "planks"),
     rise: (0.1, 0.5),
     open: true,

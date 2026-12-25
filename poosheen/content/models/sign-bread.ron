@@ -1,18 +1,27 @@
 // The sign of the baker: a board that swings from its post.
 (
+    kinds: 3,
+    dials: [("thick", (0.05, 0.064))],
     front: 0.8,
     skins: [
-        (ramp: "wood-dark"),
+        (ramp: "wood-dark", grain: Some(Wood(0.05))),
         (ramp: "cloth"),
         (ramp: "iron"),
         (ramp: "crust"),
         (ramp: "cream"),
+        (ramp: "stone", grain: Some(Rock(0.2))),
     ],
     bones: [
         (name: "board", at: (0.06, 0, 1.12)),
     ],
     parts: [
-        (skin: 0, shape: Limb(to: (0, 0, 1.2), from_r: 0.05, to_r: 0.04), at: (-0.34, 0, 0)),
+        (skin: 0, shape: Limb(to: (0, 0, 1.16), from_r: "thick", to_r: "thick * 0.85"), at: (-0.34, 0, 0)),
+        (skin: 0, when: "who < 1", shape: Cone(base: "thick * 1.4", tip: 0, height: 0.12), at: (-0.34, 0, 1.15)),
+        (skin: 2, when: "(who - 1) * (who - 1) < 1", shape: Ball("thick * 1.25"), at: (-0.34, 0, 1.2)),
+        (skin: 0, when: "who > 1", shape: Box((0.1, 0.09, 0.03), 0.01), at: (-0.34, 0, 1.2)),
+        (skin: 0, shape: Limb(to: (0.17, 0, 0.2), from_r: 0.03, to_r: 0.026), at: (-0.34, 0, 0.93)),
+        (skin: 2, shape: Drum(r: "thick + 0.018", half: 0.025, round: 0.01), at: (-0.34, 0, 0.9)),
+        (skin: 5, times: "1 + who", shape: Egg(("roll(0.08, 0.12, 1)", 0.09, "roll(0.06, 0.1, 2)")), at: ("0.13 * (i - n / 2 - 0.5) - 0.34", 0.04, 0.03)),
         (skin: 2, shape: Limb(to: (0.66, 0, 0), from_r: 0.028, to_r: 0.028), at: (-0.34, 0, 1.14)),
         (bone: "board", skin: 0, shape: Box((0.29, 0.03, 0.29), 0.05), at: (0, 0, -0.35)),
         (bone: "board", skin: 1, shape: Box((0.24, 0.035, 0.24), 0.04), at: (0, 0.01, -0.35)),
