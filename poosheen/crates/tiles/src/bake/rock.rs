@@ -886,7 +886,7 @@ impl Stock {
         } else {
             (i32::from(s.phase) * px, i32::from(s.drift) * px)
         };
-        let twice = if s.face.diagonal() { 2.0 } else { 1.0 };
+        let twice: f32 = if s.face.diagonal() { 2.0 } else { 1.0 };
         let top = if s.pit { 0.0 } else { 1.0 };
         let seen = Seen::with(px, |x, y| {
             let (cx, cy) = (x.clamp(0, px - 1), y.clamp(0, px - 1));
