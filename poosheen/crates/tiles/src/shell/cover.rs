@@ -181,6 +181,11 @@ impl Course {
         row.long as f32 * (1.0 + row.steep * SIDES[self.side].1)
     }
 
+    /// The same in water, which only sees what falls more steeply than it looks up.
+    fn shows_under(&self, row: &Row) -> f32 {
+        row.long as f32 * (row.steep * SIDES[self.side].1 - 1.0)
+    }
+
     /// Steps by which a row of pieces lies aside. Crooked ones do by a little more or less than half a piece. No gap may
     /// lie over that of the course below, or the roof under them would show.
     fn shift(&self, c: &Cover, row: i32, seed: u32) -> i32 {
@@ -243,6 +248,8 @@ struct Bed<'a> {
     /// The slope at each pixel. 0 is none.
     own: Vec<u16>,
     laid: Vec<Option<Laid>>,
+    /// Whether it is seen in water.
+    under: bool,
 }
 
 /// The numbers of slopes: eight for each block, then two for each dormer.
@@ -352,6 +359,13 @@ impl Bed<'_> {
         };
         let c = cover_of(self.stock.material(s.material));
         let course = Course::new(&s.size, s.side);
+        if self.under {
+            // From below no more is seen of a roof than its steepest slopes, at a very flat angle.
+            if c.form != CoverForm::Turf {
+                self.lines(s, &course);
+            }
+            return;
+        }
         // Pieces may reach so far from their spot.
         let far = 3 * self.stock.px / 2;
         let seed = s.seed ^ s.side as u32;
@@ -466,7 +480,7 @@ impl Bed<'_> {
     /// room beside the next, the slope is left plain.
     fn lines(&mut self, s: &Slope, course: &Course) {
         let most = 0.5 * least(self.stock.px as f32);
-        if s.rows.iter().all(|r| course.shows(r) >= most) {
+        if !self.under && s.rows.iter().all(|r| course.shows(r) >= most) {
             return;
         }
         let (dx, dy) = SIDES[s.side];
@@ -481,10 +495,17 @@ impl Bed<'_> {
                 continue;
             };
             let r = &s.rows[at];
-            if !(2.0..most).contains(&course.shows(r)) {
+            // In water a course ends up the picture, and none shows enough of itself for pieces.
+            let (shown, below) = if self.under {
+                (course.shows_under(r), i.checked_sub(self.w as usize))
+            } else {
+                (course.shows(r), Some(i + self.w as usize))
+            };
+            if !self.under && !(2.0..most).contains(&shown) {
                 continue;
             }
-            let line = row(i + self.w as usize).is_some_and(|below| below != at);
+            let ends = below.and_then(row).is_some_and(|below| below != at);
+            let line = ends && shown >= 2.0;
             let out = [dx * r.steep, dy * r.steep, 1.0];
             self.laid[i] = Some(Laid {
                 material: s.material,
@@ -702,6 +723,7 @@ impl House<'_> {
             w: room.w + 2,
             laid: vec![None; own.len()],
             own,
+            under: room.under,
         };
         for (i, k) in self.blocks.iter().enumerate() {
             let line = |d: f32| self.risen(k, d);
@@ -764,7 +786,7 @@ impl House<'_> {
             }
             // Its caps, from where it leaves the big roof to its front.
             let c = cover_of(stock.material(self.choice.roof));
-            if c.form == CoverForm::Turf {
+            if c.form == CoverForm::Turf || bed.under {
                 continue;
             }
             let each = (0.26 * self.px).round().max(least(self.px)) as i32;
@@ -833,7 +855,7 @@ impl House<'_> {
     fn cap(&self, bed: &mut Bed, block: usize, material: u16) {
         let k = &self.blocks[block];
         let c = cover_of(bed.stock.material(material));
-        if c.form == CoverForm::Turf {
+        if c.form == CoverForm::Turf || bed.under {
             return;
         }
         let half = cap_half(&c, self.px);

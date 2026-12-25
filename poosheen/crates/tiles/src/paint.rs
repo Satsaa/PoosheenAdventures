@@ -810,6 +810,23 @@ pub fn reach(layer: &Layer, px: f32, flow: Option<Dir8>) -> [f32; 3] {
     }
 }
 
+/// Whether things of a loose layer grow up from their spot. Stones lie about it.
+pub const fn grows(layer: &Layer) -> bool {
+    matches!(
+        layer.pattern,
+        Pattern::Tufts { .. } | Pattern::Flowers { .. }
+    )
+}
+
+/// Whether things of a loose layer stand up from the ground, so that water by them shows them.
+pub const fn stands(layer: &Layer) -> bool {
+    grows(layer)
+        || matches!(
+            layer.pattern,
+            Pattern::Pebbles { .. } | Pattern::Boulders { .. }
+        )
+}
+
 /// Things of a loose layer to a tile.
 pub fn crowd(layer: &Layer) -> f32 {
     let every = match layer.pattern {

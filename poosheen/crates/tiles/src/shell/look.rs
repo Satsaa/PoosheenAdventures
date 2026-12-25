@@ -243,6 +243,14 @@ impl House<'_> {
         }
     }
 
+    /// What is seen from below of matter that hangs over the ground: the boards of a roof, and the dark side of all else.
+    pub fn underside(&self, h: &Hit, ink: Ink) -> Ink {
+        match h.kind {
+            Kind::Roof | Kind::Eave | Kind::Hood => plain(self.beam(), 1.0),
+            _ => Ink { step: 1.0, ..ink },
+        }
+    }
+
     pub fn rubble(&self) -> u16 {
         self.shell.plinth.map_or(self.choice.walls, |p| p.0.index)
     }
