@@ -60,7 +60,8 @@ enum News {
 
 /// After so long without anybody doing anything, pictures come more slowly.
 const REST: Duration = Duration::from_secs(1);
-/// Between two pictures then: of the world, where leaves and water move, and of the map, where nothing does.
+/// Between two pictures then: of the world, where leaves and water move, and of what hardly shows it: the
+/// map, where nothing moves, and a world behind something else.
 const SLOW: [Duration; 2] = [Duration::from_millis(50), Duration::from_secs(1)];
 
 struct App<H> {
@@ -344,10 +345,10 @@ impl<H: Host> App<H> {
         if !self.held.is_empty() || self.viewer.settings.playing || self.host.wished() {
             self.stirred = now;
         }
-        let resting = now - self.stirred > REST;
+        let resting = self.viewer.behind || now - self.stirred > REST;
         let mut held = self.viewer.settings.graphics.between();
         if resting {
-            held = held.max(SLOW[usize::from(self.viewer.on_map())]);
+            held = held.max(SLOW[usize::from(self.viewer.behind || self.viewer.on_map())]);
         }
         let left = held.saturating_sub(now - self.last);
         if !left.is_zero() {

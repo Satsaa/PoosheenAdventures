@@ -151,6 +151,8 @@ pub struct Viewer {
     pace: Pace,
     /// See [`Renderer::covered`].
     pub covered: bool,
+    /// Something else is looked at in front of the world, which then only needs to be drawn now and then.
+    pub behind: bool,
     content: Arc<Content>,
     maker: Arc<dyn Maker>,
     world: Option<Arc<World>>,
@@ -264,6 +266,7 @@ impl Viewer {
             settings,
             pace: Pace::default(),
             covered: false,
+            behind: false,
             content,
             maker,
             world: None,

@@ -332,6 +332,7 @@ fn grant(v: &mut Viewer, what: &str, value: &str) {
         "take" => _ = v.take(value),
         "playing" => v.flip(Switch::Playing),
         "covered" => v.covered = !value.is_empty(),
+        "behind" => v.behind = !value.is_empty(),
         "event" => {
             v.press_event(value);
         }

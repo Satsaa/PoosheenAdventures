@@ -443,7 +443,7 @@ export async function make(page) {
   // Several of its looks side by side. One of them chosen is on the stage.
   function row(id, many, names = []) {
     const all = Array.from({ length: many }, (_, i) =>
-      make_("button", { title: names[i] || `${i + 1}`, onclick: () => look({ variant: i, clip: "", view: 4 }) }, make_("canvas")));
+      make_("button", { title: names[i] || `${i + 1}`, onclick: () => look({ variant: i, clip: "", view: 4 }) }, make_("canvas", { width: 1, height: 1 })));
     const mine = run;
     (async () => {
       const pictures = [];
@@ -757,6 +757,7 @@ export async function make(page) {
     }
     e.preventDefault();
   };
+  dialog.onclose = () => page.wish("behind", "");
   dialog.oncancel = (e) => {
     if (told && !WIDE.matches) {
       e.preventDefault();
@@ -794,6 +795,7 @@ export async function make(page) {
   return {
     open(entry) {
       if (!dialog.open) dialog.showModal();
+      page.wish("behind", "yes");
       if (WIDE.matches) search.focus();
       else rows.focus();
       return fill(entry);
