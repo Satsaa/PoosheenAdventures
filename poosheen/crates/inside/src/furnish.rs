@@ -5,13 +5,20 @@ use crate::ground::paint;
 use crate::lamps;
 use crate::make::{NOBODY, Work};
 use crate::scheme::lives;
-use content::{Built, Household, Put, Ref, Spot, Stands, Thing, What};
+use content::{Built, Household, Put, Ref, Spot, Stands, Stood, Thing, What};
 use core_::{Cell, Dir8, Form, Placed, Point, Rng, Tile};
 use graph::grammar::NodeId;
 
 pub fn furnish_all(w: &mut Work) {
     let nodes: Vec<NodeId> = w.cast.order.iter().map(|o| o.0).collect();
-    let household = household(w);
+    let content = w.content;
+    let lives = household(w);
+    // They are met where one comes in.
+    if let (Some(r), Some(n)) = (lives, nodes.first()) {
+        let at = (w.rooms[n].plane as u32, w.rooms[n].focus);
+        w.stood.push(Stood::of(r, at));
+    }
+    let household = lives.map(|r| &content.households[r]);
     let mut pieces = Vec::new();
     // Clusters that come once in a place and have.
     let mut told = Vec::new();
@@ -64,7 +71,7 @@ pub fn furnish_all(w: &mut Work) {
 }
 
 /// Who lives in a home, drawn by what it is for and where it lies. Nobody does in any other place.
-fn household<'c>(w: &Work<'c>) -> Option<&'c Household> {
+fn household(w: &Work) -> Option<Ref<Household>> {
     if w.place.build != Built::Home {
         return None;
     }
@@ -73,14 +80,14 @@ fn household<'c>(w: &Work<'c>) -> Option<&'c Household> {
             || w.idea.tags.iter().any(|x| x.0 == t)
             || w.theme.tags.iter().any(|x| x.0 == t)
     };
-    let of: Vec<(&Household, f64)> = w
+    let of: Vec<(Ref<Household>, f64)> = w
         .content
         .households
         .iter()
-        .map(|(_, _, h)| {
+        .map(|(r, _, h)| {
             let suits = h.of.is_empty() || h.of.iter().any(|t| has(&t.0));
             let much = f64::from(h.weight) * lives(&h.at, has);
-            (h, if suits { much } else { 0.0 })
+            (r, if suits { much } else { 0.0 })
         })
         .collect();
     let mut rng = w.rng.fork("household");

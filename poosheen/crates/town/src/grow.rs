@@ -12,7 +12,7 @@ use crate::work::{
     ALIEN, BUILT, DOOR, GOAL, KEPT, PATH, PLOT, ROAD, SQUARE, STREET, THING, VEIL, Work,
 };
 use crate::{Crossing, Goal, Site, Town, Towns, Way, dress, folk, par, put};
-use content::settle::{Character, Road, Spot};
+use content::settle::{Character, Dressing, Road, Spot};
 use content::{Content, Ref, Tag};
 use core_::{Dir8, Form, Point, Rng};
 use land::Land;
@@ -27,6 +27,7 @@ struct Grown {
     wider: Vec<Leap>,
     /// What it lays of roads.
     claims: Vec<Claim>,
+    dressed: Vec<(Ref<Dressing>, Point)>,
 }
 
 /// Tags of the country a tile lies in.
@@ -134,6 +135,7 @@ pub fn all(
     }
     for (i, t) in grown.into_iter().enumerate() {
         out.paint.extend(t.paint);
+        out.dressed.extend(t.dressed);
         out.crossings
             .extend(t.crossings.into_iter().map(|c| Crossing {
                 town: Some(i as u32),
@@ -281,6 +283,7 @@ fn grow(
         docks: Vec::new(),
         landings: Vec::new(),
         things: Vec::new(),
+        dressed: Vec::new(),
         paths: Vec::new(),
         soil: Vec::new(),
         steps: Vec::new(),
@@ -403,6 +406,7 @@ fn grow(
         crossings,
         wider,
         claims,
+        dressed: w.dressed,
     }
 }
 
@@ -660,7 +664,7 @@ fn beside(
             mark(taken, p.at, s.0.into(), s.1.into());
         }
     }
-    for (_, name, d) in content.dressings.iter().filter(|d| d.2.at == Spot::Road) {
+    for (which, name, d) in content.dressings.iter().filter(|d| d.2.at == Spot::Road) {
         for (k, road) in roads.iter().enumerate() {
             let mut r = rng.fork(name).nth(k as u64);
             let made = &content.roads[road.made];
@@ -692,6 +696,7 @@ fn beside(
                     if free {
                         mark(taken, at, w, h);
                         let level = g.index(at).map_or(0, |i| g.level[i]);
+                        out.dressed.push((which, at));
                         out.things
                             .push(dress::placed(thing, at, level, r.next_u64()));
                         break;

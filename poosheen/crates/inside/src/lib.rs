@@ -58,6 +58,8 @@ pub struct Inside {
     /// Who should live here, for the builder of creatures.
     pub foes: Vec<Slot>,
     pub signals: Vec<Signal>,
+    /// Where what has no mark of its own was put to use, by its own floors.
+    pub stood: Vec<content::Stood>,
     pub verdict: Verdict,
 }
 

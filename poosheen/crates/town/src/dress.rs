@@ -190,15 +190,21 @@ impl Work<'_> {
         self.heart(&mut rng.fork("heart"));
         let content = self.content;
         // Its own first, so that these get the best places.
-        let all: Vec<(&str, &Dressing)> = self
+        let all: Vec<(&str, &Dressing, Option<Ref<Dressing>>)> = self
             .own
             .iter()
-            .map(|d| (d.name.as_str(), d))
-            .chain(content.dressings.iter().map(|(_, name, d)| (name, d)))
+            .map(|d| (d.name.as_str(), d, None))
+            .chain(
+                content
+                    .dressings
+                    .iter()
+                    .map(|(r, name, d)| (name, d, Some(r))),
+            )
             .collect();
         for spot in ORDER {
-            for (name, d) in all.iter().filter(|d| d.1.at == spot) {
+            for (name, d, which) in all.iter().filter(|d| d.1.at == spot) {
                 let mut r = rng.fork(name);
+                let before = self.things.len();
                 match spot {
                     Spot::Door | Spot::Front | Spot::Side | Spot::Back => self.at_houses(&mut r, d),
                     Spot::Square => self.about(&mut r, d),
@@ -212,6 +218,9 @@ impl Work<'_> {
                     Spot::Dock => self.at_docks(&mut r, d),
                     Spot::Heart | Spot::Road => {}
                     _ => self.along(&mut r, d),
+                }
+                if let (Some(r), Some(t)) = (which, self.things.get(before)) {
+                    self.dressed.push((*r, t.at));
                 }
             }
         }
@@ -261,25 +270,29 @@ impl Work<'_> {
             return;
         };
         let content = self.content;
-        let all: Vec<&Dressing> = content
+        let all: Vec<(&Dressing, Option<Ref<Dressing>>)> = content
             .dressings
             .iter()
-            .map(|d| d.2)
-            .chain(self.own)
-            .filter(|d| d.at == Spot::Heart)
+            .map(|d| (d.2, Some(d.0)))
+            .chain(self.own.iter().map(|d| (d, None)))
+            .filter(|d| d.0.at == Spot::Heart)
             .collect();
         let of: Vec<f64> = all
             .iter()
-            .map(|d| f64::from(share(d, self.site.wealth, self.site.care, &self.words)))
+            .map(|d| f64::from(share(d.0, self.site.wealth, self.site.care, &self.words)))
             .collect();
-        let Some(thing) = r.weighted(of).and_then(|i| Self::pick(all[i], r)) else {
+        let Some(i) = r.weighted(of) else { return };
+        let Some(thing) = Self::pick(all[i].0, r) else {
             return;
         };
         let (w, h) = self.size(thing);
         let (x, y) = ((x0 + x1 - w) / 2, (y0 + y1 - h) / 2);
         // Two tiles to walk by on every side.
         if x - x0 >= 2 && y - y0 >= 2 && x1 - x - w >= 2 && y1 - y - h >= 1 {
-            self.put(r, thing, (x, y), WAY | DOOR, u8::MAX);
+            let stands = self.put(r, thing, (x, y), WAY | DOOR, u8::MAX);
+            if let Some(which) = all[i].1.filter(|_| stands) {
+                self.dressed.push((which, self.world(x, y)));
+            }
         }
     }
 

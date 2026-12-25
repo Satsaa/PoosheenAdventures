@@ -9,7 +9,9 @@ use crate::scheme::{self, Scheme, lives, stoppers};
 use crate::walls::{Shape, enclose, octagon};
 use crate::{Inside, Riddle, Room, Signal, Slot, Threshold, Treasure, Way};
 use crate::{cave, check, furnish, gates, tell, trials};
-use content::{Built, Content, Hinge, Idea, Need, Outline, Place, Purpose, Ref, Theme, Thing};
+use content::{
+    Built, Content, Hinge, Idea, Need, Outline, Place, Purpose, Ref, Stood, Theme, Thing,
+};
 use core_::{Area, AreaKind, Cell, Dir8, Form, Link, Placed, Point, Rng, Tri};
 use graph::grammar::{EdgeId, NodeId};
 use graph::plan::{Bar, Path, Plan, Story, Worked, flaws};
@@ -282,6 +284,8 @@ pub struct Work<'c> {
     pub riddles: Vec<Riddle>,
     pub treasures: Vec<Treasure>,
     pub foes: Vec<Slot>,
+    /// Set pieces, clusters and who lives here, with the plane and tile.
+    pub stood: Vec<Stood>,
     /// What everybody has on getting to each room.
     pub surely: BTreeMap<NodeId, Vec<Ref<content::Ability>>>,
     /// Rooms that are to have nothing special about their floor.
@@ -502,6 +506,7 @@ pub fn build(brief: &Brief, content: &Content, seed: u64) -> (Inside, Plan) {
         riddles: Vec::new(),
         treasures: Vec::new(),
         foes: Vec::new(),
+        stood: Vec::new(),
         surely: BTreeMap::new(),
         plain: BTreeSet::new(),
         floor,
@@ -521,6 +526,7 @@ pub fn build(brief: &Brief, content: &Content, seed: u64) -> (Inside, Plan) {
         w.riddles.clear();
         w.treasures.clear();
         w.foes.clear();
+        w.stood.clear();
     };
     let verdict = loop {
         gates::bar_all(&mut w);

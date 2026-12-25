@@ -221,6 +221,13 @@ fn spots(made: &Made, content: &Content) -> Vec<Spot> {
         }
         out.extend(b.rooms.iter().map(|r| spot(r.0, r.1)));
     }
+    let within = made.deep.built.iter().flat_map(|b| &b.stood);
+    out.extend(within.chain(&made.stood).map(|s| Spot {
+        folder: s.folder.into(),
+        entry: s.entry,
+        at: s.at,
+        thing: None,
+    }));
     for r in &made.deep.riddles {
         let (room, from) = (&r.puzzle.room, r.corner);
         let middle = Point::new(from.x + room.w / 2, from.y + room.h / 2);

@@ -135,6 +135,7 @@ pub fn finish(
         treasures: w.treasures,
         foes: w.foes,
         signals: w.signals,
+        stood: w.stood,
         verdict,
     };
     (inside, w.plan)

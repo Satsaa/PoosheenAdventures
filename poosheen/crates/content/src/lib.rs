@@ -30,6 +30,7 @@ pub mod pages;
 mod scene;
 pub mod script;
 pub mod settle;
+mod stood;
 pub mod tale;
 mod veil;
 pub mod ways;
@@ -51,6 +52,7 @@ pub use naming::Wordbook;
 pub use nature::{Guise, Nature, Sort, Way};
 pub use outdoors::*;
 pub use scene::*;
+pub use stood::Stood;
 pub use veil::hidden;
 pub use words::Words;
 

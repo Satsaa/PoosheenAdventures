@@ -5,7 +5,7 @@ use crate::furnish::{covered, fits, pick, spots, stand};
 use crate::make::Work;
 use crate::trials::slivers;
 use crate::walls::octagon;
-use content::{Bed, Cluster, Of, Ref, Spot, Stands};
+use content::{Bed, Cluster, Of, Ref, Spot, Stands, Stood};
 use core_::{Cell, Dir8, Form, Point, Rng, Tile};
 use graph::grammar::NodeId;
 use std::collections::BTreeMap;
@@ -97,6 +97,8 @@ pub fn strew(w: &mut Work, n: NodeId, told: &mut Vec<Ref<Cluster>>) {
         };
         if gather(w, n, cluster, spot, p, &ways, &mut rng) {
             middles.push(p);
+            let plane = w.rooms[&n].plane as u32;
+            w.stood.push(Stood::of(kind, (plane, p)));
             // Another of the same is less of a sight.
             fit[i].1 *= if cluster.once { 0.0 } else { 0.5 };
             if cluster.once {

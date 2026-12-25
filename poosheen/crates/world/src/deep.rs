@@ -24,6 +24,8 @@ pub struct Built {
     pub theme: Ref<content::Theme>,
     /// What each room is for, and where what matters in it is.
     pub rooms: Vec<(Ref<content::Purpose>, (u32, core_::Point))>,
+    /// Set pieces, clusters and households, in the areas of the world.
+    pub stood: Vec<content::Stood>,
     pub troubles: Vec<String>,
 }
 
@@ -208,6 +210,9 @@ pub fn dig(plan: &Plan, content: &Content, rng: &Rng, world: &mut World) -> Deep
         for a in place.ways.iter_mut().map(|w| &mut w.area) {
             *a += first;
         }
+        // The areas of the rooms are those of the world by now.
+        let of = place.rooms.iter();
+        let rooms = of.map(|r| (r.purpose, (r.area, r.focus))).collect();
         deep.within.push(Within {
             start,
             rooms: std::mem::take(&mut place.rooms),
@@ -230,10 +235,13 @@ pub fn dig(plan: &Plan, content: &Content, rng: &Rng, world: &mut World) -> Deep
                 .collect(),
             idea: place.idea,
             theme: place.theme,
-            rooms: place
-                .rooms
-                .iter()
-                .map(|r| (r.purpose, (r.area + first, r.focus)))
+            rooms,
+            stood: std::mem::take(&mut place.stood)
+                .into_iter()
+                .map(|s| content::Stood {
+                    at: (s.at.0 + first, s.at.1),
+                    ..s
+                })
                 .collect(),
             troubles: place.verdict.troubles,
         });

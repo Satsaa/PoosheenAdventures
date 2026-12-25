@@ -5,7 +5,7 @@ use crate::field::{Field, NONE};
 use crate::plan::{Delve, Plan, Site};
 use crate::prove::Proof;
 use crate::scenes::Staged;
-use content::{Ref, Stands, Why};
+use content::{Ref, Stands, Stood, Why};
 use core_::{Dir8, Point, World};
 use land::Land;
 use pact::{
@@ -26,6 +26,8 @@ pub struct Neighbours {
 pub struct Towns {
     pub towns: Vec<Town>,
     pub spots: Vec<(u32, Spot)>,
+    /// What was put to use to build them, which the finished map does not say.
+    pub stood: Vec<Stood>,
     /// Houses to be given an inside: their town, what they are for, the tile before the door, and their plan.
     doors: Vec<(u32, Inhabited)>,
 }
@@ -583,6 +585,9 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
             }
             f.area.buildings.push(b.clone());
             let lived = b.ruin == 0 && t.site.ruin == 0;
+            if let (Some(u), Some(front)) = (h.purpose, h.fronts.first()) {
+                out.stood.push(Stood::of(u, (0, *front)));
+            }
             if let (Some(u), Some(front), true) = (h.purpose, h.fronts.first(), lived) {
                 doors.push((u, *front, inside::plot_of(&b, 5)));
             }
@@ -625,7 +630,12 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
                 },
             )
         }));
+        out.stood.push(Stood::of(t.site.kind, (0, middle)));
+        let sets = t.character.map(|c| Stood::of(c, (0, middle)));
+        out.stood.extend(sets);
         for l in &t.lots {
+            let inside = Point::new(l.at.x + i32::from(l.w) / 2, l.at.y + i32::from(l.h) / 2);
+            out.stood.push(Stood::of(l.plot, (0, inside)));
             let kind = &content.plots[l.plot];
             for what in &kind.tags {
                 out.spots.push((
@@ -672,6 +682,16 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
     for t in own.chain(&made.things) {
         put(f, content, &kept, &behind, t);
     }
+    let there: BTreeSet<Point> = f.area.things.iter().map(|t| t.at).collect();
+    let dressed = made.dressed.iter().filter(|d| there.contains(&d.1));
+    out.stood.extend(dressed.map(|d| Stood::of(d.0, (0, d.1))));
+    let ways = made
+        .roads
+        .iter()
+        .chain(made.towns.iter().flat_map(|t| &t.streets));
+    let ways = ways.filter_map(|w| Some((w.made, w.line.get(w.line.len() / 2)?)));
+    out.stood
+        .extend(ways.map(|(made, at)| Stood::of(made, (0, *at))));
     for (town, (u, front, plot)) in std::mem::take(&mut out.doors) {
         let zone = plan.fields[0].zone_at(front);
         let use_ = &content.uses[u];
@@ -1003,6 +1023,7 @@ fn take_in(plan: &mut Plan, field: usize, give: TownGive) -> Towns {
         towns: give.towns,
         spots: give.spots.into_iter().map(|s| (field as u32, s)).collect(),
         doors: Vec::new(),
+        stood: Vec::new(),
     }
 }
 
