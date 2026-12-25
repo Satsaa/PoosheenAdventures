@@ -3,7 +3,7 @@
     about: "After a storm that was no weather, there are pieces lying about. Somebody wants one, and somebody wants it put back.",
     weight: 1.8,
     find: [
-        Person("asker", (any: ["wizard", "magic", "learned", "rascal"])),
+        Person("asker", (any: ["wizard", "magic", "learned"])),
         Event("storm", (all: ["spell-storm"])),
         Place("source", (any: ["spellbound"], never: ["in-town"], under: "storm")),
         Person("elder", (any: ["old", "wise"], stranger: "asker")),

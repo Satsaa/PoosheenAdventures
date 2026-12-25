@@ -1,6 +1,7 @@
 //! Where a tale touches the land: the stops of each quest, and the ways that events open and shut.
 
 use crate::Tale;
+use crate::calendar::Story;
 use crate::facts::{PlaceId, Spot, carries};
 use crate::people::PersonId;
 use crate::quests::{Deed, Done, Quest};
@@ -45,7 +46,7 @@ impl Tale<'_> {
         };
         let abilities = &self.content.abilities;
         Stop {
-            says: self.note(q, d, crate::real::MORNING),
+            says: self.note(q, d, (crate::real::MORNING, &Story::default())),
             at,
             over,
             needs: d.needs.iter().map(|a| abilities[*a].name.clone()).collect(),
@@ -75,7 +76,7 @@ impl Tale<'_> {
                 &shape.name,
                 &q.frames[0],
                 self.people[q.giver as usize].home,
-                crate::real::MORNING,
+                (crate::real::MORNING, &Story::default()),
                 &mut Vec::new(),
             ),
             sort: "quest".into(),

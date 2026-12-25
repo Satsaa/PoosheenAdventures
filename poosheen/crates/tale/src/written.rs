@@ -3,6 +3,7 @@
 
 use crate::Tale;
 use crate::bind::{Bound, Claim, Frame, Used};
+use crate::calendar::Story;
 use crate::facts::PlaceId;
 use crate::people::PersonId;
 use content::tale::Inscription;
@@ -110,7 +111,7 @@ impl Tale<'_> {
         let r = rng.fork("found").nth(u64::from(who));
         self.bind(&x.find, &mut f, &Used::default(), &r, &mut 30, &mut |f| {
             let mut claims = Vec::new();
-            let text = self.fill(&x.says[n], f, here, 0.0, &mut claims);
+            let text = self.fill(&x.says[n], f, here, (0.0, &Story::default()), &mut claims);
             let shows = claims.iter().any(|c| matches!(c, Claim::Toward(..)));
             (near || !shows).then_some(text)
         })

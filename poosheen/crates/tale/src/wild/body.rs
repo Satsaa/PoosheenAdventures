@@ -1,8 +1,7 @@
 //! What has to be known of a creature to have it live: its clips, how it gets about, what it can do to others.
 
+use content::Words;
 use content::creature::{Moves, Strikes};
-use content::formula::Word;
-use content::{Content, Words};
 use life::Creature;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -65,7 +64,7 @@ impl Blow {
 }
 
 impl Body {
-    pub fn new(c: &Creature, content: &Content) -> Self {
+    pub fn new(c: &Creature) -> Self {
         let clips = &c.model.clips;
         let clips: BTreeMap<_, _> = clips
             .iter()
@@ -115,32 +114,21 @@ impl Body {
                 }
             })
             .collect();
-        let every: Vec<usize> = (0..blows.len()).collect();
         let mut phases = vec![Phase {
             form: None,
             speed: 1.0,
-            blows: every.clone(),
+            blows: (0..blows.len()).collect(),
         }];
         if let Some(stage) = &c.stage {
             phases = stage
                 .phases
                 .iter()
                 .zip(&stage.forms)
-                .map(|(p, form)| {
-                    let wanted = |i: &usize| {
-                        let of = c.strikes[*i].of;
-                        let name = Word::key(content.attacks.name(of));
-                        p.attacks.iter().any(|w| w.key == name)
-                    };
-                    let mut blows: Vec<usize> = every.iter().copied().filter(wanted).collect();
-                    if blows.is_empty() {
-                        blows.clone_from(&every);
-                    }
-                    Phase {
-                        form: form.clone(),
-                        speed: p.speed.max(0.2),
-                        blows,
-                    }
+                .zip(&stage.strikes)
+                .map(|((p, form), strikes)| Phase {
+                    form: form.clone(),
+                    speed: p.speed.max(0.2),
+                    blows: strikes.clone(),
                 })
                 .collect();
         }

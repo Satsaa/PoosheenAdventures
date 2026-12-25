@@ -40,7 +40,7 @@ use content::tale::{Change, Event, Trading};
 use content::{Content, Mood, Ref, Role, Thing};
 use core_::Rng;
 use facts::{Asked, Harmless, Known, carries};
-use people::Moment;
+use people::{BACK, Moment};
 use std::collections::BTreeMap;
 
 pub struct Tale<'c> {
@@ -237,10 +237,26 @@ impl<'c> Tale<'c> {
             }
         }
         for (n, (h, change)) in self.changes(now).enumerate() {
-            let (many, at) = match change {
-                Change::Appear { many, at, .. } | Change::Shows { many, at, .. } => (*many, at),
+            let (many, alone, at) = match change {
+                Change::Appear {
+                    many, alone, at, ..
+                } => (*many, *alone, at),
+                Change::Shows { many, at, .. } => (*many, false, at),
                 _ => continue,
             };
+            let own = match h.scope {
+                Scope::Place(p) => Some(p),
+                _ => None,
+            };
+            let only = own
+                .into_iter()
+                .chain(0..self.facts.places.len() as u32)
+                .filter(|_| alone)
+                .find(|p| {
+                    calendar::place_weight(at, &self.facts, c, *p) > 0.0
+                        && left[*p as usize] > 0
+                        && self.felt(h.scope, *p)
+                });
             for p in 0..self.facts.places.len() as u32 {
                 let place = &self.facts.places[p as usize];
                 let fits = calendar::place_weight(at, &self.facts, c, p);
@@ -248,7 +264,12 @@ impl<'c> Tale<'c> {
                     continue;
                 }
                 let mut r = Rng::new(h.seed).nth(u64::from(p)).nth(n as u64);
-                for _ in 0..r.poisson(f64::from(many) * fits) {
+                let come = if alone {
+                    usize::from(only == Some(p))
+                } else {
+                    r.poisson(f64::from(many) * fits)
+                };
+                for _ in 0..come {
                     let what = match change {
                         Change::Appear {
                             breed,
@@ -347,7 +368,8 @@ impl<'c> Tale<'c> {
 
     /// What goes on close enough to a time to matter for where people are.
     pub fn around(&self, t: Time, story: &Story) -> Vec<Happening> {
-        self.calendar.during(t - 4.0, t + 1.0, story, self.content)
+        self.calendar
+            .during(t - BACK - 1.0, t + 1.0, story, self.content)
     }
 
     pub fn moment<'a>(&'a self, on: &'a [Happening], story: &'a Story) -> Moment<'a> {

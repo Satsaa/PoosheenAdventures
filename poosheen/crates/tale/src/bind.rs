@@ -85,8 +85,9 @@ pub struct Used {
     pub ways: Vec<usize>,
     /// Words that were said. Nothing is told twice in one world.
     pub said: Vec<Text>,
-    /// Somebody speaks at this time and place: only events that come there soon are worth a word.
-    pub soon: Option<(Time, PlaceId)>,
+    /// Somebody speaks at this time and place, after what has come to pass: only events that come there soon are worth
+    /// a word.
+    pub soon: Option<(Time, PlaceId, Story)>,
 }
 
 /// Days ahead that people can tell.
@@ -126,6 +127,9 @@ impl Tale<'_> {
         if w.town.as_ref().is_some_and(|n| town(n) != Some(own))
             || w.elsewhere.as_ref().is_some_and(|n| town(n) == Some(own))
         {
+            return 0.0;
+        }
+        if w.single && me.kin.iter().any(|k| k.0 == Kin::Partner) {
             return 0.0;
         }
         if let Some((kin, n)) = &w.kin {
@@ -300,14 +304,19 @@ impl Tale<'_> {
     }
 
     /// Checks too dear to make for every candidate.
-    fn stands_up(&self, find: &Find, b: Bound, f: &Frame, soon: Option<(Time, PlaceId)>) -> bool {
+    fn stands_up(
+        &self,
+        find: &Find,
+        b: Bound,
+        f: &Frame,
+        soon: Option<&(Time, PlaceId, Story)>,
+    ) -> bool {
         match (find, b) {
-            (Find::Event(..), Bound::Event(e)) => soon.is_none_or(|(now, here)| {
-                let story = Story::default();
+            (Find::Event(..), Bound::Event(e)) => soon.is_none_or(|(now, here, story)| {
                 let next = self
                     .calendar
-                    .next(e, here, now, 10, &self.facts, &story, self.content);
-                next.is_some_and(|h| h.from > now && h.from < now + TELLS * 24.0)
+                    .next(e, *here, *now, 10, &self.facts, story, self.content);
+                next.is_some_and(|h| h.from > *now && h.from < *now + TELLS * 24.0)
             }),
             (Find::Place(_, s), Bound::Place(p)) => {
                 let under = s.under.as_ref().and_then(|n| f.event(n));
@@ -348,7 +357,7 @@ impl Tale<'_> {
                 return None;
             }
             *budget -= 1;
-            if !self.stands_up(find, b, frame, used.soon) {
+            if !self.stands_up(find, b, frame, used.soon.as_ref()) {
                 continue;
             }
             frame.0.push((name.clone(), b));
@@ -369,11 +378,11 @@ impl Tale<'_> {
         t: &Text,
         f: &Frame,
         here: PlaceId,
-        now: Time,
+        (now, story): (Time, &Story),
         claims: &mut Vec<Claim>,
     ) -> String {
         t.fill(|name, field| match f.get(name) {
-            Some(b) => self.word(b, field, here, now, claims),
+            Some(b) => self.word(b, field, here, (now, story), claims),
             None => format!("<{name}>"),
         })
     }
@@ -414,7 +423,7 @@ impl Tale<'_> {
         b: Bound,
         field: &str,
         here: PlaceId,
-        now: Time,
+        (now, story): (Time, &Story),
         claims: &mut Vec<Claim>,
     ) -> String {
         let c = self.content;
@@ -451,9 +460,9 @@ impl Tale<'_> {
             Bound::Thing(t) => c.things[t].name.to_lowercase(),
             Bound::Foe(b) => c.breeds[b].name.to_lowercase(),
             Bound::Event(e) if field == "days" => {
-                let next =
-                    self.calendar
-                        .next(e, here, now, AHEAD, &self.facts, &Story::default(), c);
+                let next = self
+                    .calendar
+                    .next(e, here, now, AHEAD, &self.facts, story, c);
                 let Some(h) = next else {
                     return "one day".into();
                 };

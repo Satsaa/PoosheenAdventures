@@ -229,7 +229,11 @@ pub enum Change {
         #[serde(default)]
         variant: Option<Ref<Variant>>,
         /// On average at each place that suits.
+        #[serde(default = "one")]
         many: f32,
+        /// There is only this one: it comes once, to the place the event is about if that suits.
+        #[serde(default)]
+        alone: bool,
         at: Suits,
     },
     /// Things that show, on average this many at each place that suits.
@@ -558,6 +562,8 @@ pub struct Who {
     pub elsewhere: Option<String>,
     /// Is no kin of theirs and lives in another house.
     pub stranger: Option<String>,
+    /// Is married to nobody.
+    pub single: bool,
 }
 
 #[derive(Deserialize, Debug, Clone, Default)]

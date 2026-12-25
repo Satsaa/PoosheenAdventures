@@ -1,5 +1,7 @@
 //! The same rules in worlds as they are really made.
 
+use content::creature::Moves;
+use content::formula::Word;
 use content::{Content, Ref};
 use core_::{Form, Point, World};
 use pa_tale as tale;
@@ -8,7 +10,7 @@ use pact::{TaleAsk, TaleGive};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use tale::{Facts, Play, Tale};
+use tale::{Facts, Play, Story, Tale};
 use world::{Made, Neighbours, Settings, make};
 
 thread_local!(static TOLD: RefCell<Option<(Facts, TaleGive)>> = const { RefCell::new(None) });
@@ -154,6 +156,85 @@ fn plays_well(seed: u64, world: &World, play: &Play) -> (usize, usize) {
         }
     }
     out
+}
+
+/// Whoever is about is somewhere: at home, at work or on their way. One who knows no way waits for the time to be there,
+/// unless somebody took their tile. And nobody jumps.
+fn nobody_is_lost(seed: u64, world: &World, play: &Play) {
+    let (t, story) = (play.tale(), Story::default());
+    let look = |hour: f64| {
+        let mut at: BTreeMap<u64, Vec<(u32, Point, bool)>> = BTreeMap::new();
+        for area in 0..world.areas.len() as u32 {
+            for a in play.act(area, hour).actors {
+                let own = at.entry(a.id).or_default();
+                match &a.walk {
+                    None => own.push((area, a.placed.at, true)),
+                    Some(w) => own.extend(w.tiles.first().map(|s| (area, s.0, false))),
+                }
+            }
+        }
+        at
+    };
+    for step in 0..40 {
+        let hour = 30.0 + f64::from(step) * 1.37;
+        let at = look(hour);
+        let on = t.around(hour, &story);
+        let moment = t.moment(&on, &story);
+        let all: Vec<_> = (0..t.people.len() as u32)
+            .map(|p| moment.whereabouts(p, hour))
+            .collect();
+        for (p, w) in all.iter().enumerate() {
+            // A bed without a tile of its own is not seen.
+            let Some(spot) = t.facts.spot(w.place, w.stand) else {
+                continue;
+            };
+            let Some(own) = at.get(&(1 << 32 | p as u64)) else {
+                let from = w.coming.and_then(|c| t.facts.spot(c.0, c.1));
+                let from = from.expect("only who has no way is not seen");
+                let stood = at.values().flatten();
+                let taken = stood
+                    .filter(|s| s.2)
+                    .any(|s| (s.0, s.1) == (from.area, from.at));
+                assert!(taken, "seed {seed}, hour {hour}: {p} is nowhere, {w:?}");
+                continue;
+            };
+            if w.walks.is_none() {
+                assert_eq!(own[..], [(spot.area, spot.at, true)], "seed {seed}");
+            }
+        }
+    }
+}
+
+/// Animals that live in water are made for it. Answers how many there are.
+fn swims_well(seed: u64, world: &World, content: &Content) -> usize {
+    let mut many = 0;
+    for area in &world.areas {
+        for t in &area.things {
+            let grown = content.grown_of(t.thing).and_then(|g| world.grown.get(g));
+            let animal = |g: &&core_::Grown| g.rank == content::Role::Critter as u8;
+            let Some(g) = grown
+                .filter(animal)
+                .filter(|_| is_wet(area, t.at) == Some(true))
+            else {
+                continue;
+            };
+            let own = life::creature(g, content).expect("the world was made with this content");
+            let swims = matches!(
+                own.going.moves,
+                Moves::Swims | Moves::Floats | Moves::Flies | Moves::Slithers
+            );
+            let shelled = own.words.has(&Word::new("shelled"));
+            assert!(swims || shelled, "seed {seed}: {} at {:?}", own.name, t.at);
+            many += 1;
+        }
+    }
+    many
+}
+
+/// Whether a tile is water or the like. Nothing for one of two halves.
+fn is_wet(area: &core_::Area, p: Point) -> Option<bool> {
+    let cell = area.tile(p).and_then(core_::Tile::whole)?;
+    Some(matches!(cell.form, Form::Liquid { .. }))
 }
 
 /// Nobody has their place in a door, right before one, or in the passage between two rooms.
@@ -313,6 +394,11 @@ fn lives_well(
                     seen.insert(p.whose, p);
                     continue;
                 }
+                // Those of the water stay in it, and all others out of it.
+                let wet = match p.whose {
+                    Whose::Thing(i) => is_wet(map, map.things[i as usize].at),
+                    Whose::Actor(_) => None,
+                };
                 // Between two tiles, both have to do.
                 for x in [p.at.0.floor(), p.at.0.ceil()] {
                     for y in [p.at.1.floor(), p.at.1.ceil()] {
@@ -321,6 +407,7 @@ fn lives_well(
                         let ok = cell.is_some_and(|c| {
                             c.level == p.level
                                 && matches!(c.form, Form::Floor | Form::Liquid { .. })
+                                && wet.is_none_or(|w| w == matches!(c.form, Form::Liquid { .. }))
                         });
                         assert!(
                             ok,
@@ -384,6 +471,7 @@ fn tales_fit_real_worlds() {
     let seen = std::sync::Mutex::new((0, 0, 0, 0, 0, 0, 0, 0));
     let done = std::sync::Mutex::new(BTreeSet::new());
     let lights = std::sync::Mutex::new(Lights::default());
+    let swimmers = std::sync::Mutex::new(0);
     over(0..core_::trials(8), |seed| {
         let (made, facts, give) = real(seed, &c);
         assert_eq!(facts.flaws(), Vec::<String>::new(), "seed {seed}");
@@ -416,6 +504,14 @@ fn tales_fit_real_worlds() {
         }
         done.lock().unwrap().extend(acts);
         let (acted, walked) = plays_well(seed, &world, &play);
+        nobody_is_lost(seed, &world, &play);
+        *swimmers.lock().unwrap() += swims_well(seed, &world, &c);
+        for (p, own) in t.people.iter().enumerate() {
+            let told = play.person(1 << 32 | p as u64, 21.0).expect("one of them");
+            if let Some(bed) = t.facts.spot(own.home, own.bed) {
+                assert_eq!(told.home, (bed.area, bed.at), "seed {seed}: {}", told.name);
+            }
+        }
         let (clips, moved) = lives_well(seed, &world, &play, &c);
         assert!(moved > 500, "seed {seed}: nobody moves");
         done.lock().unwrap().extend(clips);
@@ -456,6 +552,7 @@ fn tales_fit_real_worlds() {
         n.7 += play.floods().count();
         n.3 += t.facts.places.iter().filter(|p| p.within.is_some()).count();
     });
+    assert!(*swimmers.lock().unwrap() > 0, "nobody lives in water");
     // One small town may be up all together; the towns of the world are not.
     let lights = lights.into_inner().unwrap();
     println!("{lights:?}");
