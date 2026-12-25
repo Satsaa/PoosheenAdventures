@@ -325,6 +325,8 @@ impl<'c> Draft<'c> {
             if around.less(&target).less(&front).meets(&self.taken) && !goal
                 || around.less(&front).meets(&self.taken)
                 || band.meets(&target)
+                // What bars a doorway stands in it, never on the tile before it.
+                || !prize && band.meets(&bare)
                 || goal && !prize && !tiles.covers(&bare)
                 || goal && !around.covers(&sides)
             {
