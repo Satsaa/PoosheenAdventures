@@ -1,6 +1,6 @@
 //! The cheapest way for a road over a stretch of ground.
 
-use crate::ground::{Ground, Leap, Over};
+use crate::ground::{Ground, Leap, Over, side_by_side};
 use crate::pen;
 use core_::{Dir8, Point};
 use std::cmp::Reverse;
@@ -55,6 +55,14 @@ impl Line {
     pub fn straight(&self, from: usize, to: usize) -> bool {
         let way = |i: usize| pen::toward(self.at[i], self.at[i + 1]);
         (from..to).all(|i| self.leap(i).is_none() && way(i) == way(from))
+    }
+
+    /// Whether it goes over something and right beside that back again, only to get around what stands in its way.
+    pub fn returns(&self) -> bool {
+        let leaps = || self.leaps.iter().map(|l| &l.1);
+        let new = |a: &Leap, b: &Leap| a.known.is_none() || b.known.is_none();
+        (leaps().enumerate())
+            .any(|(i, a)| leaps().skip(i + 1).any(|b| new(a, b) && side_by_side(a, b)))
     }
 
     /// Every tile a way along it touches, also between the ends of a leap, some more than once.
