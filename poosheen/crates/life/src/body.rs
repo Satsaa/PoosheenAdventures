@@ -1,5 +1,6 @@
 //! Sketches put together into one model: formulas worked out, sides mirrored, features fixed to sockets.
 
+use crate::creature::Chosen;
 use crate::design::Design;
 use content::creature::{
     Above, Joined, MarkSketch, PartSketch, Plan, Sham, Side, Sketch, SkinSketch, Socket,
@@ -640,6 +641,7 @@ impl<'a> Body<'a> {
                 self.scope.back(mark);
                 continue;
             }
+            self.design.from.push(Chosen::of(chosen));
             let flip = p.flip ^ (side < 0.0);
             let size = s.size.of(&self.scope);
             let mut at = times(three(&s.at, &self.scope), p.scale);

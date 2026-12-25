@@ -13,13 +13,16 @@ mod body;
 mod creature;
 mod design;
 mod detail;
+mod examples;
 mod grow;
 pub mod judge;
 mod motion;
 mod species;
 
 pub use content::Words;
-pub use creature::{Creature, Going, Stage, Strike};
+pub use creature::{Chosen, Creature, Going, Stage, Strike};
+pub use design::Asks;
+pub use examples::{COUNTRIES, Entry, examples};
 pub use species::{Circumstances, Species, best_of, plan_for, rank_word, region};
 
 use content::creature::Plan;

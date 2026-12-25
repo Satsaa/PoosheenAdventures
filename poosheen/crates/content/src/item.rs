@@ -8,7 +8,7 @@
 use crate::creature::{Fit, N3, Sketch, SkinSketch};
 use crate::formula::Word;
 use crate::model::{Track, V3};
-use crate::{Ability, Kind, Light, Ref};
+use crate::{Ability, Kind, Light, Model, Ref};
 use serde::Deserialize;
 
 /// What an item says about its making. Everything may be left out.
@@ -27,6 +27,9 @@ pub struct Make {
     pub pieces: Vec<(Word, Vec<Ref<Piece>>)>,
     /// Where dials like to be, 0 to 1. `fine` and `age` are dials of every item.
     pub leans: Vec<(Word, f32)>,
+    /// What went into each look, by folder and number. Known once content is read.
+    #[serde(skip)]
+    pub of: Vec<(Ref<Model>, Vec<(&'static str, u16)>)>,
 }
 
 /// How a sort of item is built. Its sketch is drawn upright, facing south, in tiles. Formulas know its dials, `fine`

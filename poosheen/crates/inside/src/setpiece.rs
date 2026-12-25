@@ -4,7 +4,7 @@ use crate::furnish::{all_passable, covered, fits, pick};
 use crate::ground::paint;
 use crate::make::Work;
 use crate::scheme::lives;
-use content::{Built, Household, Lie, Ref, Setpiece, Stands, Thing, What};
+use content::{Built, Household, Lie, Ref, Setpiece, Stands, Stood, Thing, What};
 use core_::{Cell, Dir8, Form, Point, Rng, Tile};
 use graph::grammar::NodeId;
 
@@ -53,7 +53,9 @@ pub fn stage(
             return;
         };
         let (r, _) = of.swap_remove(i);
-        if lay(w, n, &w.content.setpieces[r], rng) {
+        if let Some(middle) = lay(w, n, &w.content.setpieces[r], rng) {
+            let plane = w.rooms[&n].plane as u32;
+            w.stood.push(Stood::of(r, (plane, middle)));
             used.push(r);
             left -= 1;
         }
@@ -76,7 +78,8 @@ struct Tiled<'c> {
     under: bool,
 }
 
-fn lay(w: &mut Work, n: NodeId, s: &Setpiece, rng: &mut Rng) -> bool {
+/// Gives the middle of it.
+fn lay(w: &mut Work, n: NodeId, s: &Setpiece, rng: &mut Rng) -> Option<Point> {
     let read = |rows: &[String], under: bool| {
         let mut out = Vec::new();
         for (y, row) in (0..).zip(rows) {
@@ -106,9 +109,7 @@ fn lay(w: &mut Work, n: NodeId, s: &Setpiece, rng: &mut Rng) -> bool {
         if let Bit::Of(what) = b.bit
             && !kinds.iter().any(|k| k.0 == b.letter)
         {
-            let Some(t) = pick(w, what, rng) else {
-                return false;
-            };
+            let t = pick(w, what, rng)?;
             kinds.push((b.letter, t));
         }
     }
@@ -155,7 +156,7 @@ fn lay(w: &mut Work, n: NodeId, s: &Setpiece, rng: &mut Rng) -> bool {
             }
         })
     });
-    let Some(o) = good else { return false };
+    let o = good?;
     let at = |b: &Tiled| Point::new(o.x + b.at.0, o.y + b.at.1);
     // Nobody's way may be shut by it, and it may not stand in its own.
     let mut shut: Vec<Point> = Vec::new();
@@ -178,7 +179,7 @@ fn lay(w: &mut Work, n: NodeId, s: &Setpiece, rng: &mut Rng) -> bool {
     all.sort_unstable();
     all.dedup();
     if all.len() < count || !all_passable(w, n, &shut) {
-        return false;
+        return None;
     }
     let k = w.rooms[&n].plane;
     let seed = rng.next_u64();
@@ -196,7 +197,7 @@ fn lay(w: &mut Work, n: NodeId, s: &Setpiece, rng: &mut Rng) -> bool {
             _ => w.planes[k].keep(p),
         }
     }
-    true
+    Some(Point::new(o.x + wide / 2, o.y + high / 2))
 }
 
 fn free(w: &Work, n: NodeId, p: Point) -> bool {

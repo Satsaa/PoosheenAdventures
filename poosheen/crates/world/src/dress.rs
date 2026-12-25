@@ -190,8 +190,15 @@ fn holds_up(f: &Field, near: &Nearby, p: Point) -> Option<Stands> {
 /// So many tiles from land things grow in water.
 const SHORE: u8 = 3;
 
-/// Everything that grows, on all ground that is still free. `woods` says how thick trees stand, 1 being usual.
-pub fn grow(f: &mut Field, content: &Content, sorts: &Sorts, rng: &Rng, woods: f32) {
+/// Everything that grows, on all ground that is still free. `woods` says how thick trees stand, 1 being usual. Tells
+/// some of the places where each growth came up.
+pub fn grow(
+    f: &mut Field,
+    content: &Content,
+    sorts: &Sorts,
+    rng: &Rng,
+    woods: f32,
+) -> Vec<(Ref<Growth>, Point)> {
     let growths: Vec<(&Growth, Rng)> = content
         .growths
         .iter()
@@ -207,8 +214,8 @@ pub fn grow(f: &mut Field, content: &Content, sorts: &Sorts, rng: &Rng, woods: f
     let near = Nearby::of(f, content);
     let f_ = &*f;
     // How well each goes with the ground there, by all that decides it.
-    let rows: Vec<Vec<(Point, u16)>> = land::par::map(h as usize, |y| {
-        let mut out: Vec<(Point, u16)> = Vec::new();
+    let rows: Vec<Vec<(Point, u16, u16)>> = land::par::map(h as usize, |y| {
+        let mut out: Vec<(Point, u16, u16)> = Vec::new();
         let mut known: BTreeMap<(u16, u16, bool, u8), Vec<f64>> = BTreeMap::new();
         for x in 0..w {
             let p = Point::new(x, y as i32);
@@ -262,7 +269,8 @@ pub fn grow(f: &mut Field, content: &Content, sorts: &Sorts, rng: &Rng, woods: f
                         .map(|(((g, _), by), of)| fit(g, of) * by)
                         .collect()
                 });
-            for (((g, own), fit), sorts) in growths.iter().zip(fits.iter()).zip(sorts) {
+            let all = growths.iter().zip(fits.iter()).zip(sorts);
+            for (n, (((g, own), fit), sorts)) in (0..).zip(all) {
                 if *fit <= 0.0 {
                     continue;
                 }
@@ -300,7 +308,7 @@ pub fn grow(f: &mut Field, content: &Content, sorts: &Sorts, rng: &Rng, woods: f
                 if r.chance((share * 1.6).min(1.0))
                     && let Some(k) = r.weighted(of)
                 {
-                    out.push((p, sorts[k].0.index));
+                    out.push((p, sorts[k].0.index, n));
                     break;
                 }
             }
@@ -324,7 +332,17 @@ pub fn grow(f: &mut Field, content: &Content, sorts: &Sorts, rng: &Rng, woods: f
             })
         })
     };
-    for (p, t) in rows.into_iter().flatten() {
+    let mut stood = Vec::new();
+    let mut many = vec![0_u32; content.growths.len()];
+    for (p, t, growth) in rows.into_iter().flatten() {
+        let mut came = || {
+            // The first, the second, the fourth and so on: a few, from all over.
+            let n = &mut many[usize::from(growth)];
+            *n += 1;
+            if n.is_power_of_two() {
+                stood.push((Ref::new(growth), p));
+            }
+        };
         let rng = rng.at(p.x, p.y);
         let thing = &content.things[Ref::new(t)];
         if thing.stands != Stands::Floor {
@@ -334,9 +352,11 @@ pub fn grow(f: &mut Field, content: &Content, sorts: &Sorts, rng: &Rng, woods: f
             f.area
                 .things
                 .push(placed(thing, Ref::new(t), p, level, seed));
+            came();
             continue;
         }
         if put(f, &mut feet, content, &clears, Ref::new(t), p, &rng) {
+            came();
             company(
                 f,
                 &mut feet,
@@ -348,6 +368,7 @@ pub fn grow(f: &mut Field, content: &Content, sorts: &Sorts, rng: &Rng, woods: f
             );
         }
     }
+    stood
 }
 
 /// Puts something that grows where there is room for it. Between the trees there is always a way on: nothing solid

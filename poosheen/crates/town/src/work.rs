@@ -125,6 +125,8 @@ pub struct Work<'a> {
     /// Where one steps onto each dock.
     pub landings: Vec<(i32, i32)>,
     pub things: Vec<Placed>,
+    /// The first place of each dressing.
+    pub dressed: Vec<(Ref<Dressing>, Point)>,
     pub paths: Vec<Point>,
     /// Grounds of plots.
     pub soil: Vec<(Point, u8, u16)>,

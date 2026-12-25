@@ -141,6 +141,8 @@ pub struct Made<'c> {
     pub stock: Vec<Treasure>,
     pub proof: Proof,
     pub facts: Vec<pact::Fact>,
+    /// Where the makings of towns, houses and halls and what grows came to stand, for what the map does not say.
+    pub stood: Vec<content::Stood>,
 }
 
 impl Made<'_> {
@@ -258,7 +260,9 @@ pub fn make<'c>(
     let growth = plan.rng.fork("growth");
     let sorts = dress::Sorts::of(content, &plan.rng.fork("kin"));
     for (i, f) in plan.fields.iter_mut().enumerate() {
-        dress::grow(f, content, &sorts, &growth.nth(i as u64), settings.woods);
+        let grown = dress::grow(f, content, &sorts, &growth.nth(i as u64), settings.woods);
+        let at = |(g, p)| content::Stood::of(g, (i as u32, p));
+        towns.stood.extend(grown.into_iter().map(at));
     }
     if !progress("Digging caves and dungeons", 0.64) {
         return None;
@@ -316,6 +320,7 @@ pub fn make<'c>(
         staged,
         proof,
         facts,
+        stood: towns.stood,
     })
 }
 

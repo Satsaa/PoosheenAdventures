@@ -1,7 +1,7 @@
 //! What has to be known of a creature to have it live: its clips, how it gets about, what it can do to others.
 
 use content::Content;
-use content::creature::{Moves, Strikes, Temper};
+use content::creature::{Moves, Strikes};
 use content::formula::Word;
 use life::Creature;
 use std::collections::BTreeMap;
@@ -164,19 +164,7 @@ impl Body {
             tall: c.tall,
             blows,
             phases,
-            words: [
-                match c.going.moves {
-                    Moves::Walks => "walks",
-                    Moves::Hops => "hops",
-                    Moves::Slithers => "slithers",
-                    Moves::Flies => "flies",
-                    Moves::Floats => "floats",
-                    Moves::Swims => "swims",
-                    Moves::Burrows => "burrows",
-                    Moves::Rooted => "rooted",
-                },
-                temper(c.temper),
-            ],
+            words: [c.going.moves.word(), c.temper.word()],
             clips,
         }
     }
@@ -204,16 +192,5 @@ impl Body {
             Some(form) => format!("{clip}@{form}").into(),
             None => clip.into(),
         }
-    }
-}
-
-pub const fn temper(t: Temper) -> &'static str {
-    match t {
-        Temper::Timid => "timid",
-        Temper::Calm => "calm",
-        Temper::Curious => "curious",
-        Temper::Watchful => "watchful",
-        Temper::Lurking => "lurking",
-        Temper::Fierce => "fierce",
     }
 }

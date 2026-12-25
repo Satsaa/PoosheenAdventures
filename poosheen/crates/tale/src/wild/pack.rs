@@ -228,12 +228,12 @@ impl Traits {
         let mut words = p.words.clone();
         first.words.iter().for_each(|w| words.add(w));
         let mut late = p.rng.fork("late");
+        let armed = bodies.iter().all(|b| !b.blows.is_empty());
+        let usual = p.members.iter().filter(|m| !matches!(m.lot, Lot::More(_)));
+        let usual = usual.count();
         let habits = content.habits.iter().filter_map(|(r, _, h)| {
-            let can = !h.strikes() || bodies.iter().all(|b| !b.blows.is_empty());
-            let usual = p.members.iter().filter(|m| !matches!(m.lot, Lot::More(_)));
-            let enough = usual.count() >= usize::from(h.many);
-            let weight = words.weigh(&h.fit);
-            (can && enough && weight > 0.0).then_some((r, weight, h.hours))
+            let weight = h.suits(&words, armed, usual);
+            (weight > 0.0).then_some((r, weight, h.hours))
         });
         // Room to the sides for its body, and to the north for what is tall, which would stand before the wall there.
         let girth = bodies.iter().map(|b| b.girth).fold(0.0, f32::max);

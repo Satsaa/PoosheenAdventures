@@ -3,8 +3,8 @@
 //! The time of a pack is cut into turns of some ten seconds. For each it takes up one habit that suits it, and by its
 //! end everybody stands where the habit says. So where somebody is at any moment follows from the clock alone.
 
-use crate::Kind;
 use crate::creature::Fit;
+use crate::{Kind, Words};
 use serde::Deserialize;
 
 /// Something a pack does for a turn.
@@ -108,6 +108,14 @@ impl Habit {
         self.beats
             .iter()
             .any(|b| [&b.first, &b.second, &b.all].contains(&&Some(Deed::Strike)))
+    }
+
+    /// How often a pack of so many takes it up beside its other habits, 0 for never. The words are those `fit` knows.
+    pub fn suits(&self, words: &Words, armed: bool, many: usize) -> f64 {
+        if self.strikes() && !armed || many < usize::from(self.many) {
+            return 0.0;
+        }
+        words.weigh(&self.fit)
     }
 }
 

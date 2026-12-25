@@ -3,6 +3,7 @@
 //!
 //! It is made when somebody opens it, away from whoever draws the world, and hands out JSON and pictures.
 
+mod bearers;
 mod census;
 mod picture;
 mod solid;
@@ -107,8 +108,10 @@ struct Page {
     index: u16,
     node: Node,
     /// The entries it speaks of, and tags it asks for.
-    to: Vec<usize>,
+    ties: bearers::Ties,
     asks: Vec<String>,
+    /// What stands before its fields.
+    preface: String,
 }
 
 /// Creatures of one design.
@@ -140,6 +143,8 @@ pub struct Book {
     grounds: census::Grounds,
     people: BTreeMap<u64, (u32, Placed)>,
     looks: picture::Studio,
+    /// What was last found to show, with the entry it is of and how many were asked for.
+    kept: Vec<(usize, usize, Arc<bearers::Looks>)>,
     shown: Option<((usize, usize), Show)>,
     /// What was last looked at as a body, kept while another clip of it is chosen.
     solid: Option<((usize, usize), Solid)>,
@@ -191,6 +196,8 @@ struct Told {
     event: Option<String>,
     facts: Vec<(String, Vec<Value>)>,
     says: Vec<String>,
+    /// What this kind of entry is, and where it applies.
+    means: &'static str,
     /// So many of its looks are to be seen side by side.
     row: usize,
     groups: Vec<Group>,
@@ -203,6 +210,9 @@ fn small(kind: &str) -> &'static str {
 /// The species of a plan that grow in this world, and those that only could.
 const HERE: &str = "In this world";
 const NOT_HERE: &str = "Not in this world";
+
+/// Folders a creature's page has told of as what it was grown from, and one that says nothing to a reader.
+const ORIGINS: [&str; 6] = ["breeds", "plans", "ways", "variants", "showdowns", "zones"];
 
 /// Entries told in one group of links.
 const GROUP: usize = 60;
@@ -237,6 +247,7 @@ impl Book {
             found: Vec::new(),
             grounds: census::Grounds::default(),
             people: BTreeMap::new(),
+            kept: Vec::new(),
             shown: None,
             solid: None,
         };
@@ -262,7 +273,7 @@ impl Book {
             own.entry(&l.file).or_default().push(l.clone());
         }
         // Folders live as long as the program does where links name them; the few nobody points at are kept too.
-        let mut all: Vec<(&'static str, String, Node)> = Vec::new();
+        let mut all: Vec<(&'static str, String, Node, String)> = Vec::new();
         for (path, text) in &self.files {
             let (Some(folder), Some(stem)) = (path.split('/').next(), path.rsplit('/').next())
             else {
@@ -274,12 +285,13 @@ impl Book {
             };
             let known = self.folders.entry(folder.to_owned());
             let folder = *known.or_insert_with(|| Box::leak(folder.to_owned().into_boxed_str()));
-            all.push((folder, stem.trim_end_matches(".ron").to_owned(), node));
+            let stem = stem.trim_end_matches(".ron").to_owned();
+            all.push((folder, stem, node, bearers::preface(text)));
         }
         // The numbers of the content are those of the names in order.
         all.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
         let mut before = ("", 0);
-        for (folder, stem, node) in all {
+        for (folder, stem, node, preface) in all {
             let index = if before.0 == folder { before.1 + 1 } else { 0 };
             before = (folder, index);
             let kind = if folder == "things" {
@@ -311,8 +323,9 @@ impl Book {
                 folder,
                 index,
                 node,
-                to: Vec::new(),
+                ties: bearers::Ties::default(),
                 asks: Vec::new(),
+                preface,
             });
             self.put(Entry {
                 id: format!("{folder}/{stem}"),
@@ -324,11 +337,15 @@ impl Book {
         }
         for i in 0..self.pages.len() {
             let (mut to, mut asks) = (BTreeSet::new(), BTreeSet::new());
+            let mut ties = bearers::Ties::default();
             self.pages[i]
                 .node
                 .points(&mut Vec::new(), &mut |path, word, points| match points {
                     Points::At(folder) => {
-                        to.extend(self.ids.get(&format!("{folder}/{word}")).copied());
+                        if let Some(other) = self.ids.get(&format!("{folder}/{word}")) {
+                            to.insert(*other);
+                            ties.add(path, *other);
+                        }
                     }
                     // What it shuns is no friend of it.
                     Points::Wants if !path.iter().any(|p| p.starts_with("never")) => {
@@ -339,7 +356,7 @@ impl Book {
             for t in &to {
                 self.named.entry(*t).or_default().push(i);
             }
-            self.pages[i].to = to.into_iter().collect();
+            self.pages[i].ties = ties;
             self.pages[i].asks = asks.into_iter().collect();
         }
     }
@@ -361,6 +378,7 @@ impl Book {
         self.grounds = census::Grounds::new(&self.world, &self.guide.marks);
         self.stage = None;
         self.people.clear();
+        self.kept.clear();
         self.shown = None;
         self.solid = None;
         self.looks.enter(self.world.grown.clone());
@@ -529,6 +547,8 @@ impl Book {
     /// The entries by and by, as some take a while to be found out: files and places, then creatures, then people.
     /// `None` when there are no more.
     pub fn index(&mut self, step: usize) -> Option<String> {
+        // More is known after each.
+        self.kept.clear();
         let of_creatures = |entries: &[Entry], yes: bool| -> Vec<usize> {
             let all = entries.iter().enumerate();
             all.filter(|(_, e)| matches!(e.of, Of::Creature(_)) == yes)
@@ -618,8 +638,9 @@ impl Book {
         let counts = match &self.entries[i].of {
             Of::File(p) => {
                 let folder = self.pages[*p].folder;
+                // Of what grows in patches the guide knows only some places.
                 ["things", "spans", "materials", "shells", "biomes"].contains(&folder)
-                    || self.guide.spots.iter().any(|s| s.folder == folder)
+                    || folder != "growths" && self.guide.spots.iter().any(|s| s.folder == folder)
             }
             Of::Creature(_) => true,
             _ => false,
@@ -711,7 +732,7 @@ impl Book {
             told.spots = spots.map(|(a, p, t)| (*a, p.x, p.y, who(t))).collect();
         }
         if self.sort(i).is_some() {
-            told.row = self.sources(i, 0).len();
+            told.row = self.all_looks(i).all.len();
         }
         self.tell_homes(i, &mut told);
         serde_json::to_string(&told).ok()
@@ -756,7 +777,8 @@ impl Book {
     fn tell_file(&self, i: usize, p: usize, told: &mut Told) {
         let page = &self.pages[p];
         let about = page.node.field("about").and_then(Node::text);
-        told.about = about.unwrap_or_default().into();
+        told.about = about.map_or_else(|| page.preface.clone(), str::to_owned);
+        told.means = words::means(page.folder);
         let said = words::tell(&page.node, page.folder, self);
         told.facts = said.rows;
         told.says = said.says;
@@ -787,6 +809,7 @@ impl Book {
         }
         self.tell_guises(page, told);
         self.by_kind(self.grown_from(page), &mut told.groups);
+        self.tell_bearers(i, page, told);
         let mut near: Vec<usize> = self.named.get(&i).cloned().unwrap_or_default();
         // Models have the names of what they show, which says nothing more.
         near.retain(|n| self.pages[*n].folder != "models");
@@ -859,6 +882,35 @@ impl Book {
                     .push(("Goes with".into(), on.map(|e| vec![e]).collect()));
             }
             _ => {}
+        }
+    }
+
+    /// Who has it, and who has not: creatures, items and people.
+    fn tell_bearers(&self, i: usize, page: &Page, told: &mut Told) {
+        let mut share = |of: usize, all: usize, what: &str| {
+            let text = format!("{of} of {all} {what}");
+            told.facts
+                .push(("In this world".into(), vec![vec![(text, String::new())]]));
+        };
+        // A plan has told of its own already.
+        let (own, all) = self.owners(page.folder, page.index);
+        let made = ["crafts", "plans"].contains(&page.folder);
+        if !own.is_empty() && !made {
+            share(own.len(), all, "sorts of creatures");
+            told.groups.extend(self.group(HERE, &own));
+        }
+        let work = self.at_work(i);
+        if bearers::WORK.contains(&page.folder) && !self.people.is_empty() {
+            share(work.len(), self.people.len(), "people");
+            told.groups.extend(self.group(HERE, &work));
+        }
+        let items = if made { Vec::new() } else { self.bearers(page) };
+        if !items.is_empty() {
+            let count = |n: &usize| self.found[*n].count > 0;
+            let (here, not): (Vec<usize>, Vec<usize>) = items.into_iter().partition(count);
+            share(here.len(), here.len() + not.len(), "sorts of items with it");
+            told.groups.extend(self.group(HERE, &here));
+            told.groups.extend(self.group(NOT_HERE, &not));
         }
     }
 
@@ -968,6 +1020,22 @@ impl Book {
         add("variants", g.variant);
         add("showdowns", g.showdown);
         told.facts.push(("Grown from".into(), from));
+        // And what it was given, by what that is.
+        let mut given: BTreeMap<&str, Vec<Value>> = BTreeMap::new();
+        for chosen in &c.from {
+            if ORIGINS.contains(&chosen.folder) {
+                continue;
+            }
+            let of = given.entry(chosen.folder).or_default();
+            let bit = self.nth(chosen.folder, chosen.entry);
+            of.extend(bit.filter(|b| !of.contains(b)));
+        }
+        // Its blows were told of already, with how hard they are.
+        let given = given.into_iter().map(|(folder, of)| match folder {
+            "attacks" => ("Strikes by".into(), of),
+            _ => (title(folder), of),
+        });
+        told.facts.extend(given);
         let drops = c
             .drops
             .iter()
@@ -979,6 +1047,13 @@ impl Book {
             .collect();
         let drops: Vec<usize> = drops.into_iter().collect();
         told.groups.extend(self.group("Drops one of", &drops));
+    }
+
+    /// A link to an entry by its number.
+    fn nth(&self, folder: &str, index: u16) -> Option<Value> {
+        let first = self.pages.partition_point(|p| p.folder < folder);
+        let page = self.pages.get(first + usize::from(index))?;
+        (page.folder == folder).then(|| vec![self.bit(first + usize::from(index))])
     }
 
     fn bit(&self, i: usize) -> (String, String) {
@@ -1007,11 +1082,9 @@ impl Book {
         told.says = p.says;
         let word = |s: &str| vec![vec![(capital(s), String::new())]];
         told.facts = vec![("Now".into(), word(&p.does)), ("At".into(), word(&p.at))];
-        let calling = p.calling.to_lowercase();
-        let own = self.entries.iter().position(|e| {
-            (e.id.starts_with("trades/") || e.id.starts_with("figures/"))
-                && (e.name.to_lowercase() == calling || e.name == told.name)
-        });
+        let own = self
+            .find(&format!("person/{who}"))
+            .and_then(|person| (0..self.pages.len()).find(|page| self.works(person, *page)));
         if let Some(i) = own {
             told.facts.push(("Work".into(), vec![vec![self.bit(i)]]));
         }
@@ -1050,94 +1123,31 @@ impl Book {
 
     // Pictures.
 
-    /// What there is to see of an entry, each with a name. What has no looks of its own is shown by what it is used in.
-    fn sources(&mut self, i: usize, depth: usize) -> Vec<(String, Source)> {
-        let own = match self.entries[i].of.clone() {
-            Of::File(p) => {
-                let (folder, index) = (self.pages[p].folder, self.pages[p].index);
-                self.looks.of_file(folder, index)
-            }
-            Of::Creature(s) => {
-                let members = self.species[s].members.clone();
-                self.looks.of_grown(&members, &self.world)
-            }
-            Of::Person(who) => {
-                let placed = self.people.get(&who).map(|p| p.1.clone());
-                placed
-                    .and_then(|p| self.looks.of_placed(&p, &self.world))
-                    .into_iter()
-                    .collect()
-            }
-            Of::Mark(m) => {
-                let m = &self.guide.marks[m];
-                let inside = m.door.is_some();
-                let spots = [
-                    Some((if inside { "Inside" } else { "" }, m.at)),
-                    m.door.map(|d| ("Outside", d)),
-                ];
-                let spots = spots.into_iter().flatten();
-                spots
-                    .filter_map(|(n, at)| Some((n.into(), self.looks.of_spot(&self.world, at)?)))
-                    .collect()
-            }
-            Of::Region(..) => Vec::new(),
-        };
-        if !own.is_empty() {
-            return own;
-        }
-        // Some of the spots, far apart.
-        let spots = &self.found[i].spots;
-        let step = spots.len().div_ceil(6).max(1);
-        let there: Vec<(u32, Point)> = spots.iter().step_by(step).map(|s| (s.0, s.1)).collect();
-        let there = there
-            .into_iter()
-            .filter_map(|at| self.looks.of_spot(&self.world, at));
-        let there: Vec<_> = there.map(|s| (String::new(), s)).collect();
-        if !there.is_empty() || depth == 0 {
-            return there;
-        }
-        let Of::File(p) = self.entries[i].of else {
-            return there;
-        };
-        // For these, what they happen to name is no picture of them.
-        if plan_sort(self.pages[p].folder).is_some() || self.pages[p].folder == "arms" {
-            return there;
-        }
-        let to = self.pages[p].to.clone();
-        let from = self.named.get(&i).cloned().unwrap_or_default();
-        for other in to.into_iter().chain(from).take(24) {
-            // Colors are no picture of anything.
-            if self.pages[other].folder == "ramps" {
-                continue;
-            }
-            let name = self.entries[other].name.clone();
-            if let Some((_, s)) = self.sources(other, depth - 1).into_iter().next() {
-                return vec![(name, s)];
-            }
-        }
-        there
-    }
-
     /// Puts an entry on the stage: which of its looks, doing what, seen from where. Says what there is to choose from.
     pub fn show(&mut self, id: &str, variant: usize, clip: &str, view: usize) -> Option<String> {
         let i = self.find(id)?;
-        let mut all = self.sources(i, 2);
+        let looks = self.all_looks(i);
+        let all = &looks.all;
         if all.is_empty() {
             self.shown = None;
             return None;
         }
         let variant = variant.min(all.len() - 1);
         let entry = &self.entries[i].name;
-        let names: Vec<String> = all.iter().map(|a| words::look(&a.0, entry)).collect();
-        let source = all.swap_remove(variant).1;
+        let names: Vec<String> = all.iter().map(|a| words::look(&a.name, entry)).collect();
+        let to = |l: &bearers::Look| l.to.map_or("", |to| self.entries[to].id.as_str());
+        let links: Vec<&str> = all.iter().map(to).collect();
+        // Those that only have it stand side by side, to be told from each other.
+        let row = looks.from != bearers::Shown::Own;
+        let source = all[variant].source.clone();
         let clips = source.clips();
         let views = source.views();
         let solid = matches!(source, Source::Model { .. });
-        let clip = if clips.iter().any(|c| c == clip) {
-            clip.to_owned()
-        } else {
-            clips.first().cloned().unwrap_or_default()
-        };
+        let known = |c: &&str| clips.iter().any(|k| k == c);
+        let clip = [clip, all[variant].clip.as_str()].into_iter().find(known);
+        let clip = clip.map(str::to_owned).or_else(|| clips.first().cloned());
+        let clip = clip.unwrap_or_default();
+        let told = serde_json::json!({ "links": links, "row": row, "note": looks.from.note() });
         let show = Show::new(source, &clip, view, &mut self.looks);
         let (w, h) = show.size();
         self.shown = Some(((i, variant), show));
@@ -1145,13 +1155,14 @@ impl Book {
             .iter()
             .map(|c| capital(&plain(&c.replace('.', " "))))
             .collect();
-        Some(
-            serde_json::json!({
-                "variants": names, "variant": variant, "clips": clips, "titles": titles,
-                "clip": clip, "views": views, "w": w, "h": h, "solid": solid,
-            })
-            .to_string(),
-        )
+        let mut out = serde_json::json!({
+            "variants": names, "variant": variant, "clips": clips, "titles": titles,
+            "clip": clip, "views": views, "w": w, "h": h, "solid": solid,
+        });
+        if let (Some(out), serde_json::Value::Object(told)) = (out.as_object_mut(), told) {
+            out.extend(told);
+        }
+        Some(out.to_string())
     }
 
     /// The stage at a moment. Whatever is not drawn yet is, for about so many thousandths of a second.
@@ -1162,10 +1173,21 @@ impl Book {
 
     /// A small picture for a list. `plans/blob:2` is that of its third look.
     pub fn thumb(&mut self, id: &str) -> Option<Image> {
-        let (id, look) = id.split_once(':').unwrap_or((id, "0"));
+        let (id, n) = id
+            .split_once(':')
+            .map_or((id, None), |(id, n)| (id, Some(n)));
         let i = self.find(id)?;
-        let source = self.sources(i, 2).into_iter().nth(look.parse().ok()?)?.1;
-        Some(picture::thumb(source, &mut self.looks))
+        // In a list one is enough.
+        let looks = match n {
+            Some(_) => self.all_looks(i),
+            None => self.looks_of(i, 1),
+        };
+        let look = looks.all.get(n.unwrap_or("0").parse::<usize>().ok()?)?;
+        Some(picture::thumb(
+            look.source.clone(),
+            &look.clip,
+            &mut self.looks,
+        ))
     }
 
     /// Ids of all entries known so far.

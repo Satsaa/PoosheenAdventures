@@ -29,7 +29,7 @@ mod work;
 pub use content::hidden;
 pub use ground::{Bounds, Held, May, NOBODYS, Over, Strip};
 
-use content::settle::{Character, Road as Making, Settlement, Use};
+use content::settle::{Character, Dressing, Road as Making, Settlement, Use};
 use content::{Content, Ref};
 use core_::{Building, Placed, Point, Rng};
 use land::Land;
@@ -183,6 +183,8 @@ pub struct Towns {
     pub cut_off: Vec<u32>,
     /// Grounds to lay, later over earlier: tile, triangles, material.
     pub paint: Vec<(Point, u8, u16)>,
+    /// Where each dressing put something.
+    pub dressed: Vec<(Ref<Dressing>, Point)>,
 }
 
 /// Plans settlements and roads for a surface. What stands on it already is left alone, and bridges and

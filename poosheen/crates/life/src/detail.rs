@@ -8,13 +8,14 @@
 //! spot is left out.
 
 use crate::body::{Body, Joint, Place};
+use crate::creature::Chosen;
 use crate::design::choose;
 use art::shape::{around, distance};
 use art::vec::{Mat, add, dot, len, mul, sub, unit};
-use content::Ref;
 use content::creature::{Along, Detail, Form, Zone};
 use content::formula::Word;
 use content::model::{Bone, Join, Part, Shape, V3};
+use content::{Kind, Ref};
 use std::f32::consts::PI;
 
 /// Pieces a whole creature may get. When that is not enough, those who ask for most get fewer.
@@ -568,13 +569,19 @@ impl<'a> Body<'a> {
                     .fork("detail")
                     .fork(name)
                     .fork(&layer.text);
-                if !rng.chance(f64::from(chance.of(&self.scope))) {
+                let goes = |d: &Detail| d.layer.key == layer.key && d.on.contains(r);
+                let asks = self.design.asks;
+                let asked = asks.filter(|a| a.0 == Detail::FOLDER);
+                let wanted = asked.is_some_and(|a| goes(&content.details[Ref::new(a.1)]));
+                if !rng.chance(f64::from(chance.of(&self.scope))) && !wanted {
                     continue;
                 }
-                let drawn = choose(&content.details, &self.design.words, &mut rng, |_, d| {
-                    (d.layer.key == layer.key && d.on.contains(r)).then_some((&d.fit, 1.0))
+                let words = &self.design.words;
+                let drawn = choose(asks, &content.details, words, &mut rng, |_, d| {
+                    goes(d).then_some((&d.fit, 1.0))
                 });
                 let Some(drawn) = drawn else { continue };
+                let before = left;
                 let who = rng.below(1000) as f32;
                 let path = format!("detail/{name}/{}", layer.text);
                 let lesser = zone.lesser.iter().any(|l| l.key == layer.key);
@@ -592,6 +599,9 @@ impl<'a> Body<'a> {
                     };
                     lay.places = self.places(&lay, ground.px);
                     lays.push(lay);
+                }
+                if left < before {
+                    self.design.from.extend([Chosen::of(drawn), Chosen::of(*r)]);
                 }
             }
         }

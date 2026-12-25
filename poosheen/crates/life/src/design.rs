@@ -1,6 +1,7 @@
 //! The choices a creature is made of. They follow from the seed of its species by the name of what is chosen,
 //! so every member makes the same ones, and a variant differs only where it says so.
 
+use crate::creature::Chosen;
 use crate::species::Species;
 use content::Words;
 use content::creature::{Coat, Feature, Fit, Hide, Kit, SkinSketch, Socket};
@@ -31,10 +32,17 @@ pub struct Design<'a> {
     late: usize,
     ramps: Vec<&'a Ramps>,
     skins: Vec<&'a [(Word, SkinSketch)]>,
+    pub asks: Asks,
+    /// All that was chosen so far.
+    pub from: Vec<Chosen>,
 }
+
+/// The folder and the number of an entry that is wanted wherever it could be chosen.
+pub type Asks = Option<(&'static str, u16)>;
 
 /// An entry by how well it fits. `more` is a factor of its own.
 pub fn choose<T: Kind>(
+    asks: Asks,
     set: &Set<T>,
     words: &Words,
     rng: &mut Rng,
@@ -48,7 +56,10 @@ pub fn choose<T: Kind>(
         })
         .filter(|w| w.1 > 0.0)
         .collect();
-    rng.weighted(all.iter().map(|w| w.1)).map(|i| all[i].0)
+    let drawn = rng.weighted(all.iter().map(|w| w.1)).map(|i| all[i].0);
+    let asked = asks.filter(|a| a.0 == T::FOLDER).map(|a| Ref::new(a.1));
+    let asked = asked.filter(|a| all.iter().any(|w| w.0 == *a));
+    asked.or(drawn)
 }
 
 impl<'a> Design<'a> {
@@ -75,7 +86,14 @@ impl<'a> Design<'a> {
             late: 0,
             ramps: Vec::new(),
             skins: Vec::new(),
+            asks: of.asks,
+            from: vec![Chosen::of(of.plan), Chosen::of(of.way)],
         };
+        let upper = of.upper(content);
+        d.from.extend(upper.map(Chosen::of));
+        d.from.extend(of.breed.map(Chosen::of));
+        d.from.extend(of.variant.map(Chosen::of));
+        d.from.extend(of.showdown.map(Chosen::of));
         let way = &content.ways[of.way];
         let lean = |l: &[(Word, f32)], hold: f32| -> Vec<_> {
             l.iter().map(|(w, v)| (w.key, *v, hold)).collect()
@@ -86,11 +104,12 @@ impl<'a> Design<'a> {
             d.toward.extend(lean(&b.leans, 0.88));
             if b.kits {
                 let mut rng = d.member.fork("kit");
-                d.kit = choose(&content.kits, &d.words, &mut rng, |_, k| {
+                d.kit = choose(of.asks, &content.kits, &d.words, &mut rng, |_, k| {
                     Some((&k.fit, 1.0))
                 });
             }
         }
+        d.from.extend(d.kit.map(Chosen::of));
         let kit = d.kit.map(|k| &content.kits[k]);
         let variant = of.variant.map(|v| &content.variants[v]);
         let showdown = of.showdown.map(|s| &content.showdowns[s]);
@@ -106,10 +125,7 @@ impl<'a> Design<'a> {
             d.more.extend(l.iter().map(|(w, v)| (w.key, *v)));
         }
 
-        if let Some(a) = of
-            .upper(content)
-            .and_then(|p| content.plans[p].above.as_ref())
-        {
+        if let Some(a) = upper.and_then(|p| content.plans[p].above.as_ref()) {
             d.words.all(&a.words);
         }
 
@@ -119,23 +135,31 @@ impl<'a> Design<'a> {
             _ => true,
         };
         let mut rng = d.species.fork("coat");
-        let coat = choose(&content.coats, &d.words, &mut rng, |r, c| {
+        let coat = choose(of.asks, &content.coats, &d.words, &mut rng, |r, c| {
             let ok = !c.base && of_breed(breed.map(|b| &b.coats), r);
             ok.then_some((&c.fit, 1.0))
         });
         let coat = coat.or_else(|| breed.and_then(|b| b.coats.first().copied()));
+        d.from.extend(coat.map(Chosen::of));
         d.coat = coat.map(|c| &content.coats[c]);
         if let Some(c) = d.coat {
             d.words.all(&c.words);
         }
         let mut rng = d.species.fork("hide");
-        let hide = choose(&content.hides, &d.words, &mut rng, |r, h: &Hide| {
-            let ok = match breed {
-                Some(b) if !b.hides.is_empty() => b.hides.contains(&r),
-                _ => true,
-            };
-            (ok && !h.base).then_some((&h.fit, 1.0))
-        });
+        let hide = choose(
+            of.asks,
+            &content.hides,
+            &d.words,
+            &mut rng,
+            |r, h: &Hide| {
+                let ok = match breed {
+                    Some(b) if !b.hides.is_empty() => b.hides.contains(&r),
+                    _ => true,
+                };
+                (ok && !h.base).then_some((&h.fit, 1.0))
+            },
+        );
+        d.from.extend(hide.map(Chosen::of));
         let hide = hide.map(|h| &content.hides[h]);
         if let Some(h) = hide {
             d.words.all(&h.words);
@@ -151,15 +175,19 @@ impl<'a> Design<'a> {
         d.ramps.extend(kit.map(|k| &k.ramps[..]));
         d.ramps.extend(breed.map(|b| &b.ramps[..]));
         d.ramps.extend(d.coat.map(|c| &c.ramps[..]));
-        let base = content.coats.iter().filter(|(.., c)| c.base);
-        d.ramps.extend(base.map(|(.., c)| &c.ramps[..]));
+        for (r, _, c) in content.coats.iter().filter(|(.., c)| c.base) {
+            d.from.push(Chosen::of(r));
+            d.ramps.push(&c.ramps);
+        }
 
         d.skins.extend(variant.map(|v| &v.skins[..]));
         d.skins.extend(showdown.map(|s| &s.skins[..]));
         d.skins.extend(breed.map(|b| &b.skins[..]));
         d.skins.extend(hide.map(|h| &h.skins[..]));
-        let base = content.hides.iter().filter(|(.., h)| h.base);
-        d.skins.extend(base.map(|(.., h)| &h.skins[..]));
+        for (r, _, h) in content.hides.iter().filter(|(.., h)| h.base) {
+            d.from.push(Chosen::of(r));
+            d.skins.push(&h.skins);
+        }
         d
     }
 
@@ -195,6 +223,7 @@ impl<'a> Design<'a> {
     pub fn feature(&mut self, s: &Socket, path: &str, chance: f32) -> Option<Ref<Feature>> {
         let content = self.content;
         let mut rng = self.species.fork(path).fork("feature");
+        let takes = |f: &Feature| s.takes.iter().any(|t| t.key == f.slot.key);
         let wants = self
             .wants
             .iter()
@@ -204,11 +233,8 @@ impl<'a> Design<'a> {
         let filled = rng.chance(f64::from(chance));
         let drawn = filled
             .then(|| {
-                choose(&content.features, &self.words, &mut rng, |_, f| {
-                    s.takes
-                        .iter()
-                        .any(|t| t.key == f.slot.key)
-                        .then_some((&f.fit, 1.0))
+                choose(None, &content.features, &self.words, &mut rng, |_, f| {
+                    takes(f).then_some((&f.fit, 1.0))
                 })
             })
             .flatten();
@@ -225,13 +251,23 @@ impl<'a> Design<'a> {
             Some((_, some)) => {
                 // Those that fit before those that do not.
                 let mut rng = rng.fork("settled");
-                let by_fit = choose(&content.features, &self.words, &mut rng.clone(), |r, f| {
-                    some.contains(&r).then_some((&f.fit, 1.0))
-                });
+                let by_fit = choose(
+                    None,
+                    &content.features,
+                    &self.words,
+                    &mut rng.clone(),
+                    |r, f| some.contains(&r).then_some((&f.fit, 1.0)),
+                );
                 by_fit.or_else(|| rng.pick(some).copied())
             }
             None => drawn,
         };
+        let asked = self.asks.filter(|a| a.0 == Feature::FOLDER);
+        let asked = asked.map(|a| Ref::new(a.1)).filter(|r| {
+            let f = &content.features[*r];
+            takes(f) && self.words.weigh(&f.fit) > 0.0
+        });
+        let chosen = asked.or(chosen);
         // A variant or a showdown takes nothing back that was built on what its species has.
         let kept = if late { drawn } else { None };
         for f in [kept, chosen].into_iter().flatten() {
