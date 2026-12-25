@@ -503,6 +503,23 @@ mod tests {
         assert!(without.is_empty(), "nobody has {}", without.join(", "));
     }
 
+    /// Folds and patches lie on the cloth itself, not on the body in it, and a beast may be plated on its back.
+    #[test]
+    fn clothes_and_plates_are_worn_by_somebody() {
+        let c = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
+        let cloth = c.zones.find("cloth").expect("cloth");
+        let on = c.details.iter().filter(|d| d.2.on.contains(&cloth));
+        let mut entries: Vec<Entry> = on.map(|d| (Detail::FOLDER, d.0.index)).collect();
+        assert!(!entries.is_empty(), "nothing lies on cloth");
+        entries.push((Zone::FOLDER, cloth.index));
+        let plated = c.features.find("armor-back").expect("a plated back");
+        entries.push((Feature::FOLDER, plated.index));
+        for entry in entries {
+            let found = examples(entry, &[], 1, 200, &c);
+            assert!(!found.is_empty(), "nobody has {entry:?}");
+        }
+    }
+
     /// A spitter is seen spitting, also when it bites as well.
     #[test]
     fn a_way_of_life_is_seen_in_the_blow_made_for_it() {
