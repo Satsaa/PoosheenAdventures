@@ -41,6 +41,22 @@ impl Line {
             .map(|k| &self.leaps[k].1)
     }
 
+    /// What of it lies between two of its corners.
+    pub fn part(&self, from: usize, to: usize) -> Self {
+        let within = |l: &&(u32, Leap)| (from..to).contains(&(l.0 as usize));
+        let leaps = self.leaps.iter().filter(within);
+        Self {
+            at: self.at[from..=to].to_vec(),
+            leaps: leaps.map(|l| (l.0 - from as u32, l.1)).collect(),
+        }
+    }
+
+    /// Whether it runs straight on over the ground from one corner to another.
+    pub fn straight(&self, from: usize, to: usize) -> bool {
+        let way = |i: usize| pen::toward(self.at[i], self.at[i + 1]);
+        (from..to).all(|i| self.leap(i).is_none() && way(i) == way(from))
+    }
+
     /// Every tile a way along it touches, also between the ends of a leap, some more than once.
     pub fn covers(&self, wide: &[i32]) -> Vec<Point> {
         let mut out = Vec::new();

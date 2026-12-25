@@ -20,6 +20,8 @@ fn choose<T: Copy>(r: &mut Rng, of: &[(T, f32)]) -> Option<T> {
 
 /// A part of a road in the window.
 pub struct Part {
+    /// The stretch of it, by number.
+    pub of: usize,
     pub line: Line,
     /// How wide the road is at each corner.
     pub wide: Vec<i32>,
@@ -61,7 +63,12 @@ impl Work<'_> {
             i32::from(self.content.roads[side].wide),
         );
         let mut long = 0.0;
-        for Part { line, wide: road } in through {
+        for Part {
+            of,
+            line,
+            wide: road,
+        } in through
+        {
             let near = line.at.iter().any(|p| {
                 let (x, y) = self.local(*p);
                 self.out(x, y) < self.core
@@ -86,7 +93,7 @@ impl Work<'_> {
                 wide,
                 made: main,
                 main: true,
-                road: true,
+                road: Some(of),
                 joined: true,
             });
             self.mark_street(self.streets.len() - 1);
@@ -115,7 +122,7 @@ impl Work<'_> {
                 wide: vec![wide; n],
                 made: if first { main } else { side },
                 main: first,
-                road: false,
+                road: None,
                 joined: idea.joined,
             });
             self.mark_street(self.streets.len() - 1);
@@ -125,7 +132,7 @@ impl Work<'_> {
 
     /// Not a road that only passes far from the middle, on its way to somebody else.
     fn leads_here(&self, s: &Street) -> bool {
-        !s.road
+        s.road.is_none()
             || s.line.at.iter().any(|p| {
                 let (x, y) = self.local(*p);
                 self.out(x, y) < self.core
@@ -480,7 +487,7 @@ impl Work<'_> {
         loop {
             let mut any = false;
             for k in 0..self.streets.len() {
-                if self.streets[k].road {
+                if self.streets[k].road.is_some() {
                     continue;
                 }
                 // Other ways that run into it count as a use.
