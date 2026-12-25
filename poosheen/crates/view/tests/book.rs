@@ -112,7 +112,7 @@ fn a_plan_shows_what_comes_of_it_and_is_named_there() {
         let own = book.ids().filter(|i| i.starts_with(folder));
         own.map(str::to_owned).collect()
     };
-    let (mut grown, mut made) = (0, 0);
+    let (mut grown, mut made, mut here) = (0, 0, 0);
     for id in [
         of("plans/", &book),
         of("natures/", &book),
@@ -138,12 +138,15 @@ fn a_plan_shows_what_comes_of_it_and_is_named_there() {
         for g in p["groups"].as_array().unwrap() {
             let title = g["title"].as_str().unwrap();
             let links = g["of"].as_array().unwrap();
+            if title == "In this world" && id.starts_with("natures/") {
+                here += 1;
+            }
             let Some(first) = links.first().and_then(|l| l[0].as_str()) else {
                 continue;
             };
             let known = match title {
-                "Plants" | "Rocks" if id.starts_with("guises/") => "Also",
-                "Creatures" | "Bosses" | "Plants" | "Rocks" => "Grown from",
+                "In this world" | "Not in this world" if id.starts_with("guises/") => "Also",
+                "Creatures" | "Bosses" | "In this world" | "Not in this world" => "Grown from",
                 "Items" => "Made after",
                 _ => continue,
             };
@@ -151,7 +154,7 @@ fn a_plan_shows_what_comes_of_it_and_is_named_there() {
             let row = back.as_array().unwrap().iter().find(|f| f[0] == known);
             let row = row.unwrap_or_else(|| panic!("{first} says nothing of {id}"));
             assert!(row.to_string().contains(&id), "{first} is not of {id}");
-            *(if known == "Items" {
+            *(if known == "Made after" {
                 &mut made
             } else {
                 &mut grown
@@ -160,6 +163,43 @@ fn a_plan_shows_what_comes_of_it_and_is_named_there() {
     }
     assert!(grown > 20, "only {grown} lead to something");
     assert!(made > 20, "only {made} are made from");
+    assert!(
+        here > 15,
+        "only {here} plans of plants and rocks have grown here"
+    );
+}
+
+/// All of them are in one list, each called by what grows from it, and a burnt tree is no stone.
+#[test]
+fn all_plans_are_listed_and_what_grows_from_them_is_of_their_sort() {
+    let content = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
+    let mut book = book();
+    let mut check = |id: String, title: &str| {
+        let p = page(&mut book, &id);
+        assert_eq!(
+            (p["kind"].as_str(), p["title"].as_str()),
+            (Some("plan"), Some(title)),
+            "{id}"
+        );
+    };
+    for (_, name, _) in content.plans.iter() {
+        check(format!("plans/{name}"), "Body plan");
+    }
+    for (_, name, n) in content.natures.iter() {
+        let title = match n.sort {
+            content::Sort::Plant => "Plant plan",
+            content::Sort::Rock => "Rock plan",
+        };
+        check(format!("natures/{name}"), title);
+    }
+    for (_, name, t) in content.things.iter() {
+        let Some(n) = t.nature else { continue };
+        let sort = match content.natures[n].sort {
+            content::Sort::Plant => "Plant",
+            content::Sort::Rock => "Rock",
+        };
+        assert_eq!(pa_view::about::sort_of(t), sort, "{name}");
+    }
 }
 
 /// Not one of something its page happens to name.

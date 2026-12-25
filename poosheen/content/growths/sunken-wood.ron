@@ -1,0 +1,9 @@
+(
+    about: "Logs that went half under, and roots that stand in the swamp without their trees.",
+    at: [("bog", 1)],
+    only: ["bog"],
+    never: ["cold", "hot"],
+    thick: 0.11,
+    stands: (0.5, 7),
+    kin: [("sunken", 1), ("sunken", 1), ("sunken", 1), ("sunken", 1), ("sunken", 0.7)],
+)

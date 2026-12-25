@@ -315,7 +315,7 @@ pub fn sort_of(t: &content::Thing) -> &'static str {
         "Puzzle part"
     } else if matches!(t.stands, Stands::Across | Stands::Up) {
         "Way across"
-    } else if t.habitat.is_some() && has("plant") {
+    } else if has("plant") && (t.habitat.is_some() || t.nature.is_some()) {
         "Plant"
     } else if has("rock") || t.nature.is_some() {
         "Rock"

@@ -195,6 +195,10 @@ fn small(kind: &str) -> &'static str {
     KINDS.iter().find(|k| k.0 == kind).map_or("thing", |k| k.0)
 }
 
+/// The species of a plan that grow in this world, and those that only could.
+const HERE: &str = "In this world";
+const NOT_HERE: &str = "Not in this world";
+
 /// Entries told in one group of links.
 const GROUP: usize = 60;
 
@@ -779,7 +783,23 @@ impl Book {
         let mut near: Vec<usize> = self.named.get(&i).cloned().unwrap_or_default();
         // Models have the names of what they show, which says nothing more.
         near.retain(|n| self.pages[*n].folder != "models");
-        self.by_kind(near.iter().copied(), &mut told.groups);
+        // What there is of anything is not known at first.
+        let counted = self.found.iter().any(|c| c.count > 0);
+        if counted && ["natures", "guises"].contains(&page.folder) {
+            // A world has only some of the species there could be.
+            let (grown, other): (Vec<usize>, Vec<usize>) = near
+                .iter()
+                .partition(|n| self.pages[**n].folder == "things");
+            let count = |n: usize| self.found.get(n).map_or(0, |c| c.count);
+            let (mut here, not): (Vec<usize>, Vec<usize>) =
+                grown.into_iter().partition(|n| count(*n) > 0);
+            here.sort_by_key(|n| std::cmp::Reverse(count(*n)));
+            told.groups.extend(self.group(HERE, &here));
+            told.groups.extend(self.group(NOT_HERE, &not));
+            self.by_kind(other, &mut told.groups);
+        } else {
+            self.by_kind(near.iter().copied(), &mut told.groups);
+        }
         let tags = &self.entries[i].tags;
         let ask = self.pages.iter().enumerate();
         let ask = ask.filter(|(n, p)| {

@@ -3,7 +3,7 @@
     about: "Nobody has watered it. All its colors have gone the same way, and the rest will follow.",
     way: State,
     sort: Some(Plant),
-    never: ["floating", "kelpy"],
+    never: ["in-water"],
     apart: true,
     tags: ["withered"],
     called: "Withered $it",

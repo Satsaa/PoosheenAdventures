@@ -18,7 +18,7 @@
     thing: (
         name: $called,
         about: "Something let go of your foot just now. It was this, probably.",
-        tags: ["plant", "kelpy", "seaweed"],
+        tags: ["plant", "in-water", "kelpy", "seaweed"],
         models: [("~", 1)],
         strays: 0.2,
         stands: Liquid,

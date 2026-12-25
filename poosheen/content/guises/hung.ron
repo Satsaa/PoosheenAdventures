@@ -3,6 +3,7 @@
     about: "Somebody has climbed up and hung things in it, all at the same height. Nobody has seen who, and nobody takes them down.",
     way: Addition,
     sort: Some(Plant),
+    never: ["in-water"],
     apart: true,
     tags: ["hung"],
     called: "$It hung with $what",

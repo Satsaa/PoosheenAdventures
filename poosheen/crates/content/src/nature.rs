@@ -590,7 +590,7 @@ mod tests {
         let own: Vec<_> = content
             .things
             .iter()
-            .filter(|t| t.2.nature == plan)
+            .filter(|t| t.2.nature == plan && t.2.guises.is_empty())
             .collect();
         assert_eq!(own.len(), 6);
         let mut names: Vec<_> = own.iter().map(|t| &t.2.name).collect();

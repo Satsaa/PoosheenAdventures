@@ -3,7 +3,7 @@
     about: "What lies on it came down in one night and has not been in a hurry since.",
     way: State,
     sort: Some(Plant),
-    never: ["on-walls", "floating", "kelpy", "palmy", "dryland"],
+    never: ["on-walls", "in-water", "palmy", "dryland"],
     apart: true,
     tags: ["snowed"],
     called: "Snowed-on $it",

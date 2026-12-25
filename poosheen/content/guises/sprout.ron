@@ -3,7 +3,7 @@
     about: "It has only just come up, and already looks like what it means to be.",
     way: State,
     sort: Some(Plant),
-    never: ["on-walls", "floating", "kelpy"],
+    never: ["on-walls", "in-water"],
     apart: true,
     tags: ["sprout"],
     called: "$It sprout",

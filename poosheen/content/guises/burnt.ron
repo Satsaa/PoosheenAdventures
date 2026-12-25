@@ -3,7 +3,7 @@
     about: "The fire has been here and has gone on. What it could not carry off is still standing.",
     way: State,
     sort: Some(Plant),
-    never: ["on-walls", "floating", "kelpy"],
+    never: ["on-walls", "in-water"],
     apart: true,
     tags: ["burnt"],
     called: "Burnt $it",

@@ -18,7 +18,7 @@
     thing: (
         name: $called,
         about: "It holds a frog, and the frog holds its breath.",
-        tags: ["plant", "floating", "waterside", "midges"],
+        tags: ["plant", "in-water", "floating", "waterside", "midges"],
         models: [("~", 1)],
         strays: 0.2,
         stands: Liquid,
