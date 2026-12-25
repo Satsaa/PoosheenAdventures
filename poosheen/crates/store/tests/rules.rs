@@ -161,6 +161,22 @@ fn a_shelf_gathers_before_it_writes() {
 }
 
 #[test]
+fn a_shelf_tells_what_each_pack_has() {
+    let mut s: Shelf<u8> = Shelf::new(7);
+    for (id, names) in [(1, 0..3_u128), (2, 3..5)] {
+        for n in names.clone() {
+            s.put(Squeezed::new(n, b"some", 1).unwrap());
+        }
+        let full = s.fill(|| id, true).unwrap();
+        assert!(s.learn(id, &full.pack.bytes[..full.pack.head]));
+        let mut own: Vec<u128> = s.names_in(&id).collect();
+        own.sort_unstable();
+        assert_eq!(own, names.collect::<Vec<_>>());
+    }
+    assert_eq!(s.names().count(), 5);
+}
+
+#[test]
 fn names_differ_wherever_their_bytes_do() {
     let mut all = std::collections::HashSet::new();
     for len in 0..40 {

@@ -61,6 +61,12 @@ impl<P: Clone + PartialEq> Shelf<P> {
         self.known.keys().copied()
     }
 
+    /// What one pack has.
+    pub fn names_in(&self, id: &P) -> impl Iterator<Item = Name> {
+        let own = self.known.iter().filter(move |(_, (p, _))| p == id);
+        own.map(|(name, _)| *name)
+    }
+
     pub fn find(&self, name: Name) -> Option<(P, Entry)> {
         self.known.get(&name).cloned()
     }

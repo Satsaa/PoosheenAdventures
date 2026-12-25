@@ -18,7 +18,7 @@ use crate::render::{Renderer, Stats};
 use crate::rig::Rig;
 use crate::room::Room;
 use crate::rule;
-use crate::scene::{Clip, Scene, Studio, Who};
+use crate::scene::{Base, Clip, Scene, Studio, Who};
 use crate::settings::{Graphics, Pace, What};
 use crate::shade::Shades;
 use crate::sky;
@@ -37,6 +37,8 @@ use web_time::Instant;
 const DAY: f64 = 240.0;
 /// Seconds an event takes to come or go.
 const EVENT: f32 = 3.0;
+/// Areas whose [`Base`] is kept, so that a house, its cellar and the surface are gone between without a wait.
+const BASES: usize = 4;
 
 /// What is remembered from one visit to the next.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
@@ -262,6 +264,8 @@ pub struct Viewer {
     guide: Arc<Guide>,
     /// How the parts of areas were left.
     rigs: BTreeMap<usize, Rig>,
+    /// Of the areas one was in last, that of now at the end.
+    bases: Vec<Arc<Base>>,
     studio: Option<Studio>,
     scene: Option<Scene>,
     overviews: Vec<Overview>,
@@ -375,6 +379,7 @@ impl Viewer {
             world: None,
             guide: Arc::default(),
             rigs: BTreeMap::new(),
+            bases: Vec::new(),
             studio: None,
             scene: None,
             overviews: Vec::new(),
@@ -566,6 +571,7 @@ impl Viewer {
     fn paint_again(&mut self) {
         let Some(world) = &self.world else { return };
         let art = self.maker.art(world, self.settings.density());
+        self.bases.clear();
         self.studio = Some(if self.away {
             Studio::away(art)
         } else if self.patient {
@@ -586,10 +592,22 @@ impl Viewer {
             let (index, rig) = s.leave();
             self.rigs.insert(index, rig);
         }
-        let scene = Scene::known(
+        let base = self.bases.iter().position(|b| b.index == index);
+        let base = base.map(|i| self.bases.remove(i)).unwrap_or_else(|| {
+            let base = Base::of(world, &self.guide, index, studio, &self.content);
+            Arc::new(base)
+        });
+        self.bases.push(base.clone());
+        // The surface takes longest and is always come back to.
+        if self.bases.len() > BASES
+            && let Some(i) = self.bases.iter().position(|b| b.index != 0)
+        {
+            self.bases.remove(i);
+        }
+        let scene = Scene::on(
+            base,
             world.clone(),
             &self.guide,
-            index,
             studio.clone(),
             self.content.clone(),
             self.rigs.remove(&index),

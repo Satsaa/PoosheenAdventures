@@ -192,6 +192,8 @@ struct Chunk {
     rooms: Vec<Option<[i32; 4]>>,
     /// Which slots the buffer was made of, as one number.
     shown: Option<u64>,
+    /// Where none of its pictures is missing.
+    settled: Option<Settled>,
     /// The slot of each piece in it, and where that shows.
     laid: Vec<Option<(u32, Span)>>,
     /// The pieces in it whose outline or height changes with the time.
@@ -201,6 +203,36 @@ struct Chunk {
     lowest: i32,
     /// Its water, and what that could show.
     shore: mirror::Shore,
+}
+
+/// All that the pieces shown of a chunk follow from, but for where their pictures are.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Choice {
+    realm: u64,
+    /// The tiles in view.
+    low: (i32, i32),
+    high: (i32, i32),
+    /// Pictures around them are wished for too.
+    ahead: bool,
+    homes: u64,
+}
+
+/// What was found out about a chunk, which holds until something moves.
+struct Settled {
+    by: Choice,
+    /// Each picture in it once, and its slot.
+    strips: Vec<(crate::StripId, u32)>,
+}
+
+impl Settled {
+    /// Whether nothing is to be done for it. Asks for each picture, as that keeps it on the card.
+    fn holds(&self, by: Choice, mut find: impl FnMut(crate::StripId) -> Option<u32>) -> bool {
+        self.by == by
+            && self
+                .strips
+                .iter()
+                .all(|(id, slot)| find(*id) == Some(*slot))
+    }
 }
 
 /// A piece of ground as shadows see it that moves.
@@ -237,6 +269,7 @@ impl Chunk {
             shore: mirror::Shore::new(supply, at, &pieces),
             pieces,
             shown: None,
+            settled: None,
             laid: Vec::new(),
             stirs: Vec::new(),
             used_at: 0,
@@ -1620,6 +1653,21 @@ impl Renderer {
             };
             let inside = |p: &crate::Piece| around(p, [edge; 4], 0);
             let ahead = self.patience.is_some() && !self.tight;
+            let (homes, awake) = supply.homes();
+            let by = Choice {
+                realm: supply.realm(),
+                low,
+                high,
+                ahead,
+                homes,
+            };
+            let slot = |id| Some(self.atlas.find((by.realm, id), self.now)?.slot);
+            if chunk.settled.as_ref().is_some_and(|s| s.holds(by, slot)) {
+                self.put(key, chunk);
+                seen.push(key);
+                continue;
+            }
+            let wished = self.later.len();
             // Asking for each also keeps its page from being dropped while it is in view.
             let mut spots = Vec::with_capacity(chunk.pieces.len());
             let mut last: Option<(crate::StripId, bool, Option<Place>)> = None;
@@ -1654,7 +1702,6 @@ impl Renderer {
                 last = Some((p.strip, near, place));
                 spots.push(place);
             }
-            let (homes, awake) = supply.homes();
             let shown = spots.iter().fold(1 ^ homes, |n: u64, s| {
                 let (slot, top) = s.map_or((0, 0), |s| (u64::from(s.slot) + 1, s.top as u64));
                 (n ^ slot ^ top << 32)
@@ -1738,11 +1785,18 @@ impl Renderer {
                     .collect();
                 chunk.shown = Some(shown);
             }
+            let missing = waiting > 0 || self.later.len() > wished || !self.failed.is_empty();
+            chunk.settled = (!missing && !self.full).then(|| {
+                let all = chunk.pieces.iter().zip(&spots);
+                let mut strips: Vec<_> = all
+                    .filter_map(|(p, s)| Some((p.strip, s.as_ref()?.slot)))
+                    .collect();
+                strips.sort_unstable();
+                strips.dedup();
+                Settled { by, strips }
+            });
             *unlaid += waiting;
-            self.highest = self.highest.max(chunk.highest);
-            self.land.0 = self.land.0.max(chunk.highest);
-            self.land.1 = self.land.1.min(chunk.lowest);
-            self.chunks.insert(key, chunk);
+            self.put(key, chunk);
             seen.push(key);
         }
         self.pressed = pressed;
@@ -1752,6 +1806,14 @@ impl Renderer {
             self.chunks.retain(|_, c| c.used_at >= old);
         }
         seen
+    }
+
+    /// Takes a chunk that is in view back among the others.
+    fn put(&mut self, key: (u64, Point), chunk: Chunk) {
+        self.highest = self.highest.max(chunk.highest);
+        self.land.0 = self.land.0.max(chunk.highest);
+        self.land.1 = self.land.1.min(chunk.lowest);
+        self.chunks.insert(key, chunk);
     }
 
     fn sprites(&mut self, frame: &Frame, room: Rect, started: Instant, waiting: &mut usize) -> u32 {
@@ -3122,6 +3184,40 @@ impl Renderer {
 
 #[cfg(test)]
 mod tests {
+    use super::{Choice, Settled};
+    use crate::StripId;
+
+    #[test]
+    fn a_chunk_rests_until_the_view_or_a_picture_moves() {
+        let by = Choice {
+            realm: 1,
+            low: (0, 0),
+            high: (9, 5),
+            ahead: true,
+            homes: 7,
+        };
+        let strips = vec![(StripId(3), 30), (StripId(4), 40)];
+        let chunk = Settled { by, strips };
+        let mut asked = Vec::new();
+        assert!(chunk.holds(by, |id| {
+            asked.push(id);
+            Some(id.0 * 10)
+        }));
+        assert_eq!(asked, [StripId(3), StripId(4)], "or they would be dropped");
+        let there = |id: StripId| Some(id.0 * 10);
+        for other in [
+            Choice { realm: 2, ..by },
+            Choice { low: (1, 0), ..by },
+            Choice { high: (9, 6), ..by },
+            Choice { ahead: false, ..by },
+            Choice { homes: 8, ..by },
+        ] {
+            assert!(!chunk.holds(other, there));
+        }
+        assert!(!chunk.holds(by, |id| there(id).filter(|_| id.0 != 4)));
+        assert!(!chunk.holds(by, |id| there(id).map(|s| s + id.0 % 2)));
+    }
+
     /// Where `&&` and `||` stand side by side without parentheses. What draws here takes that, but browsers refuse the
     /// whole program, and then nothing at all is drawn.
     fn mixed(source: &str) -> Vec<usize> {

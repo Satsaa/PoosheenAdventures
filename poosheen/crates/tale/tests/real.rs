@@ -403,6 +403,8 @@ fn tales_fit_real_worlds() {
         let world = Arc::new(made.world.clone());
         let play = Play::of(&world, &c).expect("it has a tale");
         assert_eq!(play.tale().people.len(), t.people.len());
+        // Snow asks for one moment at thousands of places, which is only worked out once.
+        assert!(Arc::ptr_eq(&play.now(100.5), &play.now(100.5)));
         shuts_nothing_needed(seed, &made, &play);
         let (acts, own) = is_lively(seed, &world, &play);
         {
