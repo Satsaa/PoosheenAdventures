@@ -6,8 +6,8 @@ use crate::House;
 use crate::work::{ALIEN, BUILT, DOOR, PATH, PLOT, SQUARE, STREET, THING, VEIL, WALLED, WAY, Work};
 use content::hidden;
 use content::settle::Walls;
-use content::{Ref, Shell};
-use core_::{Building, Form, Rng};
+use content::{Ref, Shell, Stands, Thing};
+use core_::{Building, Form, Placed, Rng};
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
@@ -298,6 +298,7 @@ impl Work<'_> {
                                 == 0
                     })
                 }) && self.unseen(*a, *b, 2, high)
+                    && self.spares(&self.building(shell, [*a, *b, a + 2, b + 2], 2, seed))
             });
             if let Some((a, b)) = free {
                 self.stand_up(shell, [a, b, a + 2, b + 2], 2, seed);
@@ -333,31 +334,66 @@ impl Work<'_> {
     }
 
     fn stand_up(&mut self, shell: Ref<Shell>, [x, y, x1, y1]: [i32; 4], floors: u8, seed: u32) {
-        let (bw, bh) = (x1 - x, y1 - y);
+        let building = self.building(shell, [x, y, x1, y1], floors, seed);
         self.mark([x, y, x1, y1], BUILT | WALLED);
-        let ruin = self.site.ruin;
         self.houses.push(House {
-            building: Building {
-                shell: shell.index,
-                at: self.world(x, y),
-                w: bw as u8,
-                h: bh as u8,
-                cells: vec![15; (bw * bh) as usize],
-                floors,
-                doors: Vec::new(),
-                level: self.tile(x, y).map_or(0, |i| self.g.level[i]),
-                family: self.family,
-                // All of one make, but a ruin falls as it likes.
-                seed: if ruin > 0 {
-                    seed ^ (x * 977 + y) as u32
-                } else {
-                    seed
-                },
-                ruin,
-            },
+            building,
             purpose: None,
             fronts: Vec::new(),
         });
+    }
+
+    fn building(
+        &self,
+        shell: Ref<Shell>,
+        [x, y, x1, y1]: [i32; 4],
+        floors: u8,
+        seed: u32,
+    ) -> Building {
+        let (bw, bh) = (x1 - x, y1 - y);
+        let ruin = self.site.ruin;
+        Building {
+            shell: shell.index,
+            at: self.world(x, y),
+            w: bw as u8,
+            h: bh as u8,
+            cells: vec![15; (bw * bh) as usize],
+            floors,
+            doors: Vec::new(),
+            level: self.tile(x, y).map_or(0, |i| self.g.level[i]),
+            family: self.family,
+            // All of one make, but a ruin falls as it likes.
+            seed: if ruin > 0 {
+                seed ^ (x * 977 + y) as u32
+            } else {
+                seed
+            },
+            ruin,
+        }
+    }
+
+    /// Whether what grows in the gardens, which are there before the walls, may stand as near to a building as it
+    /// does. Fences may stand anywhere.
+    fn spares(&self, b: &Building) -> bool {
+        let most = self.content.bounds(b);
+        let fence = |t: &Placed| {
+            self.lots.iter().any(|l| {
+                let border = &self.content.plots[l.plot].border;
+                border.iter().any(|b| b.0.index == t.thing)
+                    && (0..i32::from(l.w)).contains(&(t.at.x - l.at.x))
+                    && (0..i32::from(l.h)).contains(&(t.at.y - l.at.y))
+            })
+        };
+        self.things.iter().all(|t| {
+            let kind: Ref<Thing> = Ref::new(t.thing);
+            let thing = &self.content.things[kind];
+            let (w, h) = (i32::from(thing.size.0), i32::from(thing.size.1));
+            let (rise, foot) = (self.content.rise(kind), t.at.y + h - 1);
+            let hidden = most.iter().any(|(p, high)| {
+                p.y == foot && (t.at.x..t.at.x + w).contains(&p.x) && rise > *high
+            });
+            !hidden || thing.stands == Stands::Wall || fence(t)
+        })
     }
 
     /// Bars where the wall goes on at the other side of a stream.
