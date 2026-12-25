@@ -160,7 +160,7 @@ pub const VIEWS: &[View] = &[
     lit(
         "squares",
         "Tops of squares",
-        "The highest pixel in each square of 8, colored as in the view of height, by which rays of shadow skip what is lower.",
+        "The highest pixel of the land in each square of 8, colored as in the view of height, by which rays of shadow skip what is lower.",
     ),
     after(
         "spill",

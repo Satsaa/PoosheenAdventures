@@ -45,7 +45,7 @@ const LAYER: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /// How far each pixel goes on behind what is seen, or, for water, what it shows: see `mirror.wgsl`.
 const DEEP: wgpu::TextureFormat = LAYER;
-/// What there is in each square of so many pixels: see `tops.wgsl`.
+/// What there is in each square of so many pixels: see `tops.wgsl` and `rays.wgsl`.
 const TOPS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Uint;
 const SQUARE: u32 = 8;
 /// Beyond what is drawn what throws shadows by lamps still counts.
@@ -127,6 +127,14 @@ struct MaskData {
     size: [i32; 2],
     way: [f32; 4],
     low: [f32; 4],
+}
+
+/// See `rays.wgsl`.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct RaysData {
+    way: [f32; 4],
+    high: [f32; 4],
 }
 
 #[repr(C)]
@@ -294,6 +302,8 @@ struct Targets {
     /// Which of all that is laid into water is nearest to it.
     lowest: wgpu::TextureView,
     tops: wgpu::TextureView,
+    /// The same, with where on the way to the sun something may be.
+    rays: wgpu::TextureView,
     /// Shadows of things, a light in each color of each layer.
     mask: wgpu::Texture,
     masks: Vec<wgpu::TextureView>,
@@ -380,6 +390,7 @@ pub struct Renderer {
     mirror: wgpu::RenderPipeline,
     foam: wgpu::RenderPipeline,
     tops: wgpu::RenderPipeline,
+    rays: wgpu::RenderPipeline,
     mask: wgpu::RenderPipeline,
     wipe: wgpu::RenderPipeline,
     light: wgpu::RenderPipeline,
@@ -394,6 +405,7 @@ pub struct Renderer {
     mirror_data: wgpu::Buffer,
     light_data: wgpu::Buffer,
     mask_data: wgpu::Buffer,
+    rays_data: wgpu::Buffer,
     show_data: wgpu::Buffer,
     /// Which step of the spilling over a pass is.
     steps: [wgpu::Buffer; 4],
@@ -475,6 +487,7 @@ struct Groups {
     draw: wgpu::BindGroup,
     mirror: [wgpu::BindGroup; 2],
     tops: wgpu::BindGroup,
+    rays: wgpu::BindGroup,
     mask: wgpu::BindGroup,
     light: wgpu::BindGroup,
     dots: wgpu::BindGroup,
@@ -804,6 +817,7 @@ pub fn shaders() -> Vec<(&'static str, String)> {
         plain("wipe.wgsl", include_str!("wipe.wgsl")),
         plain("mirror.wgsl", include_str!("mirror.wgsl")),
         plain("tops.wgsl", include_str!("tops.wgsl")),
+        plain("rays.wgsl", include_str!("rays.wgsl")),
         plain("dots.wgsl", include_str!("dots.wgsl")),
         plain("form.wgsl", include_str!("form.wgsl")),
     ]
@@ -898,17 +912,23 @@ impl Renderer {
                 },
             )
         });
-        let tops = pipeline(
-            &device,
-            &PipelineSpec {
-                label: "tops",
-                source: &shader("tops.wgsl", include_str!("tops.wgsl")),
-                buffers: &[],
-                targets: &[plain(TOPS)],
-                depth: None,
-                strip: false,
-            },
-        );
+        let [tops, rays] = [
+            ("tops", shader("tops.wgsl", include_str!("tops.wgsl"))),
+            ("rays", shader("rays.wgsl", include_str!("rays.wgsl"))),
+        ]
+        .map(|(label, source)| {
+            pipeline(
+                &device,
+                &PipelineSpec {
+                    label,
+                    source: &source,
+                    buffers: &[],
+                    targets: &[plain(TOPS)],
+                    depth: None,
+                    strip: false,
+                },
+            )
+        });
         let mask = pipeline(
             &device,
             &PipelineSpec {
@@ -1024,6 +1044,7 @@ impl Renderer {
             mirror_data: uniform("mirror", size_of::<MirrorData>()),
             light_data: uniform("light", size_of::<LightData>()),
             mask_data: uniform("mask", size_of::<MaskData>()),
+            rays_data: uniform("rays", size_of::<RaysData>()),
             show_data: uniform("show", size_of::<ShowData>()),
             steps,
             steps_know: None,
@@ -1081,6 +1102,7 @@ impl Renderer {
             mirror,
             foam,
             tops,
+            rays,
             mask,
             wipe,
             light,
@@ -1194,6 +1216,7 @@ impl Renderer {
             return;
         }
         let quarter = (size.0.div_ceil(4), size.1.div_ceil(4));
+        let squares = (size.0.div_ceil(SQUARE), size.1.div_ceil(SQUARE));
         let make = |label, format, size: (u32, u32)| {
             self.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some(label),
@@ -1236,11 +1259,8 @@ impl Renderer {
             .map(|(l, format)| view(&make(l, format, size))),
             depth: view(&make("depth", DEPTH, size)),
             lowest: view(&make("lowest", DEPTH, size)),
-            tops: view(&make(
-                "tops",
-                TOPS,
-                (size.0.div_ceil(SQUARE), size.1.div_ceil(SQUARE)),
-            )),
+            tops: view(&make("tops", TOPS, squares)),
+            rays: view(&make("rays", TOPS, squares)),
             mask,
             masks,
             picture_view: view(&picture),
@@ -2579,6 +2599,21 @@ impl Renderer {
                 knobs: frame.switches.knobs,
             }),
         );
+        let knobs = &frame.switches.knobs;
+        // As far as `light.wgsl` looks for land that is in the way, or not at all.
+        let toward = l.casts(frame.switches.shadows);
+        let most = toward.map_or(0.0, |_| {
+            knobs[Knob::ShadowLength]
+                .min(knobs[Knob::ShadowLand])
+                .floor()
+        });
+        let [east, south, up] = toward.map_or([0.0, 0.0, 1.0], room::ray);
+        let rays = RaysData {
+            way: [east, south, up, most],
+            high: [self.land.0.clamp(-8192, 1 << 16) as f32, 0.0, 0.0, 0.0],
+        };
+        self.queue
+            .write_buffer(&self.rays_data, 0, bytemuck::bytes_of(&rays));
         if frame.switches.bloom && self.steps_know != Some(frame.switches.knobs) {
             self.steps_know = Some(frame.switches.knobs);
             for (what, buffer) in (0..).zip(&self.steps) {
@@ -2702,7 +2737,7 @@ impl Renderer {
                     &tex(&self.aura),
                     &tex(&self.spells),
                 ],
-                &[(14, &tex(&self.snow)), (15, &t.tops), (16, &mask)],
+                &[(14, &tex(&self.snow)), (15, &t.rays), (16, &mask)],
             )
         };
         self.groups = Some(Groups {
@@ -2723,6 +2758,7 @@ impl Renderer {
                     }
                 }),
             }),
+            rays: bind(&self.rays, &self.rays_data, &[&t.tops]),
             mask: bind(
                 &self.mask,
                 &self.mask_data,
@@ -3003,6 +3039,8 @@ impl Renderer {
                 }
             }
         }
+        let [_, _, w, h] = drawn;
+        let squares = [0, 0, w.div_ceil(SQUARE), h.div_ceil(SQUARE)];
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("tops"),
@@ -3010,10 +3048,20 @@ impl Renderer {
                 timestamp_writes: time(Pass::Light, images.1 == 0, false),
                 ..Default::default()
             });
-            let [_, _, w, h] = drawn;
-            only(&mut pass, [0, 0, w.div_ceil(SQUARE), h.div_ceil(SQUARE)]);
+            only(&mut pass, squares);
             pass.set_pipeline(&self.tops);
             pass.set_bind_group(0, &g.tops, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("rays"),
+                color_attachments: &[attachment(&t.rays)],
+                ..Default::default()
+            });
+            only(&mut pass, squares);
+            pass.set_pipeline(&self.rays);
+            pass.set_bind_group(0, &g.rays, &[]);
             pass.draw(0..3, 0..1);
         }
         {
