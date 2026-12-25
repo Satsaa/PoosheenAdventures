@@ -285,8 +285,9 @@ What `grants` carries no tag by which things are sold or given away.
   needs to know: whatever is a way or stands in one is built anew in the measures of its wall before it is drawn
   (`Model::set_in`), and laid down where the wall looks elsewhere than south.
 - **Homes have walls that somebody built.** What is `built`, laid or boarded has courses, plaster and joinery (`dress`
-  in a material: foot board, beam, posts, panels, a painted row); all else is grown rock, in crags. Only caves,
-  hermitages and dens live between rocks.
+  in a material: foot board, beam, posts, panels, a painted row); all else is grown rock, in crags. Where such a wall runs
+  aslant its courses follow its foot and meet those of the walls beside it, laid of stones baked for that side
+  (`tiles/bake/course.rs`). Only caves, hermitages and dens live between rocks.
 - Towns grow from streets and lots, not from templates: rectangles, L and symmetric plans, diagonals now and
   then, own materials and habits per town, tendencies shared by region. Not limited by cliffs.
 - Beyond the edge of a room or island, walls continue down into the dark; floating ground shows its

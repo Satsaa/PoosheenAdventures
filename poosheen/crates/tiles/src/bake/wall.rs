@@ -8,9 +8,9 @@ use crate::key::{
 };
 use crate::noise::{cells, hash, noise, unit, wave};
 use crate::north::deep;
-use crate::paint::{Ink, MIDDLE, Spot, look};
+use crate::paint::{Ink, MIDDLE, Mark, Spot, look, look_with};
 use art::{Bitmap, Cover, Texel};
-use content::Dress;
+use content::{Dress, Layer};
 use core::f32::consts::SQRT_2;
 use core_::{Dir8, Point, Tri};
 
@@ -47,9 +47,8 @@ const ONE: f32 = 1.0 / GONE;
 pub(super) const SLAB: f32 = 0.17;
 
 /// Where a slanting wall is drawn for the water before it. What the water shows is a wall that runs the other way,
-/// hanging upside down, so just that wall is baked upright from the same body of rock or the same courses, and turned
-/// over whole. Its rows count southward from the line about which all that is on the map is turned over, so walls that
-/// meet still do. Nothing of the wall's own picture goes into it.
+/// hanging upside down, so just that wall is baked upright from the same body of rock, and turned over whole. Its
+/// rows count southward from the line about which all that is on the map is turned over, so walls that meet still do. Nothing of the wall's own picture goes into it.
 pub(super) struct Turned {
     /// The row below the wall's lowest one on its own tile, at the first column, and by how much that grows with each.
     pub toe: i32,
@@ -88,11 +87,21 @@ impl Turned {
 
 impl Stock {
     /// The stones of a wall at a place on the map, in pixels. They are drawn upright and at one size whichever way
-    /// the wall runs, as one surface across all corners: a slanting wall is cut out of it, never sheared, and one
-    /// seen at a flat angle shows less of it, never a pressed picture.
+    /// the wall runs, as one surface across all corners: one seen at a flat angle shows less of it, never a pressed
+    /// picture. Courses on a slanting wall are not from here, see [`Self::course`].
     pub(super) fn stones(&self, material: u16, x: f32, y: f32) -> Ink {
+        self.stones_with(material, x, y, |_, _| None)
+    }
+
+    fn stones_with(
+        &self,
+        material: u16,
+        x: f32,
+        y: f32,
+        own: impl Fn(&Layer, u32) -> Option<Mark>,
+    ) -> Ink {
         let p = self.px as f32;
-        look(
+        look_with(
             self.wall_look(material),
             self.material(material),
             &Spot {
@@ -105,6 +114,7 @@ impl Stock {
                 patch: None,
             },
             seed(material) ^ 0xa11,
+            own,
         )
     }
 
@@ -118,10 +128,24 @@ impl Stock {
         }
     }
 
-    /// The texture of a wall, with its relief turned the way the wall looks.
-    fn masonry(&self, material: u16, face: Dir8, along: f32, across: f32) -> Ink {
+    /// The texture of a wall, with its relief turned the way the wall looks. `up` are the pixels above the foot of all its
+    /// tiers, and `under` is for what water shows. Only courses that run aslant ask for these.
+    pub(super) fn masonry(
+        &self,
+        material: u16,
+        face: Dir8,
+        [along, across]: [f32; 2],
+        up: f32,
+        under: bool,
+    ) -> Ink {
         let [x, y] = self.on_stones(material, face, along, across);
-        let mut ink = self.stones(material, x, y);
+        let aslant = face.diagonal() && self.coursed(material);
+        let mut ink = self.stones_with(material, x, y, |layer, seed| {
+            let at = [along, up].map(|v| v.floor() as i32);
+            aslant
+                .then(|| self.course(layer.pattern, face, at, under, seed))
+                .flatten()
+        });
         let (dx, dy) = face.delta();
         if dy == 0 {
             if !self.coursed(material) {
@@ -147,7 +171,7 @@ impl Stock {
     /// Cliffs lean back as much as the viewer looks down on them, so they count as upright.
     ///
     /// One that looks at the viewer is its own picture upside down. That of one that runs aslant would be sheared, so it
-    /// is drawn anew where [`Turned`] has it.
+    /// is drawn anew: rock where [`Turned`] has it, and courses of stones baked as the water sees them.
     pub(super) fn wall_mirrored(&self, w: &Wall) -> Bitmap {
         let p = self.px;
         // One that stands on another counts its heights from the foot of that.
@@ -247,7 +271,12 @@ impl Stock {
         let squeeze = top / p / f32::from(w.units);
         let tall = up / squeeze;
         let natural = self.natural(w.material);
-        let mut ink = self.masonry(w.material, w.face, along, across);
+        // Where the map has it, for a foot that has moved cuts its courses off and does not press them.
+        let below = met.is_some_and(|m| m.below);
+        let tiers = i32::from(w.row) + i32::from(w.depth) * (i32::from(w.lies) - i32::from(below));
+        let high = up_wall(w.face, x, y, self.px) + (tiers * self.px) as f32;
+        let at = [along, across];
+        let mut ink = self.masonry(w.material, w.face, at, high, turned.is_some());
         let frame = facing(w.face);
         let m = self.material(w.material);
         let base = tall / f32::from(w.units) + tier * p;
@@ -559,8 +588,16 @@ impl Stock {
         let sideways = matches!(s.face, Dir8::E | Dir8::W);
         let [along, across, below] = self.skirt_place(s, x, y);
         let natural = self.natural(s.material);
-        let (ink, frame) =
-            rock.unwrap_or_else(|| (self.masonry(s.material, s.face, along, across), frame));
+        let (ink, frame) = rock.unwrap_or_else(|| {
+            // Its courses go on below those of a wall that stands on the edge.
+            let up = if s.face.diagonal() {
+                -2.0 * below
+            } else {
+                -below
+            };
+            let at = [along, across];
+            (self.masonry(s.material, s.face, at, up, false), frame)
+        });
         // By the place on the map and not along the wall, so the end has no jump at a corner.
         let period = [f32::from(GROUND_PERIOD); 2];
         let place = if sideways {
@@ -621,7 +658,8 @@ impl Stock {
         let p = self.px as f32;
         let along = x as f32 + 0.5;
         let (frame, m) = (facing(face), self.material(material));
-        let mut ink = self.masonry(material, face, along, y as f32 + 0.5);
+        let at = [along, y as f32 + 0.5];
+        let mut ink = self.masonry(material, face, at, -below, false);
         let uneven = if self.natural(material) {
             wave(along / p, 0.2, f32::from(WALL_PERIOD), 79) * 1.4
         } else {
@@ -687,7 +725,8 @@ impl Stock {
         if o.laid {
             return self.slab(o.material, [x, y], below, face);
         }
-        let mut ink = self.masonry(o.material, face, along, y as f32 + 0.5);
+        let at = [along, y as f32 + 0.5];
+        let mut ink = self.masonry(o.material, face, at, -below, false);
         let lip = (p * 0.1).round();
         if below < lip {
             ink.ramp = self.wall_ramp(o.material);
