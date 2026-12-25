@@ -670,11 +670,17 @@ impl<'c> Kit<'c> {
             (LOOKS as f32 * effort) as usize,
             (MOST as f32 * effort) as usize,
         );
+        // Beyond good, all are as good, but for those that anybody gets through by chance: no other worth makes up for
+        // that.
+        let good = |g: &Grown| {
+            let chance = by_chance(&g.proof, ask.difficulty);
+            (g.worth + chance).min(GOOD * full) - chance
+        };
         for i in 0..most {
             let top = pool.iter().map(|g| g.worth).fold(f64::MIN, f64::max);
             // As good as it gets, or good enough for the time it took.
-            let good = pool.iter().filter(|g| g.worth >= GOOD * full).count();
-            if good > 3 || i >= looks && top >= 0.45 * full {
+            let done = pool.iter().filter(|g| good(g) >= GOOD * full).count();
+            if done > 3 || i >= looks && top >= 0.45 * full {
                 break;
             }
             // While nothing good is there, rather something else than more of the same.
@@ -720,8 +726,7 @@ impl<'c> Kit<'c> {
                 g.worth -= 3.0;
             }
         }
-        // One of the best, or the same few thoughts would win everywhere. Beyond good, all are as good.
-        let good = |g: &Grown| g.worth.min(GOOD * full);
+        // One of the best, or the same few thoughts would win everywhere.
         let top = pool.iter().map(good).fold(f64::MIN, f64::max);
         let near = |g: &Grown| {
             let liked = g
@@ -850,7 +855,6 @@ fn worth(p: &Proof, things: f32, pillars: f32, difficulty: f32) -> f64 {
     let wanted = wanted(difficulty);
     let steps = 2.0 + 7.0 * difficulty;
     let off = p.steps as f32 - steps;
-    let luck = (p.luck - (0.4 - difficulty).max(0.06)).max(0.0);
     // A plan that just works is an errand, which is well enough for a first room.
     let errand = if p.fooled < 0.3 {
         6.0 * difficulty
@@ -861,10 +865,14 @@ fn worth(p: &Proof, things: f32, pillars: f32, difficulty: f32) -> f64 {
         - errand
         - 0.45 * off.max(0.0)
         - 0.4 * (things - 2.0).max(0.0)
-        - 25.0 * luck
         - 0.12 * pillars
         - 0.05 * p.solution.len() as f32;
-    f64::from(w)
+    f64::from(w) - by_chance(p, difficulty)
+}
+
+/// What it costs a puzzle that doing anything at random solves it more often than its difficulty allows.
+fn by_chance(p: &Proof, difficulty: f32) -> f64 {
+    f64::from(40.0 * (p.luck - (0.4 - difficulty).max(0.06)).max(0.0))
 }
 
 #[cfg(test)]
@@ -1176,6 +1184,17 @@ mod tests {
             // Asked for, when it did not come by itself.
             // What shows an order comes with one, as likely as the others that do.
             let mut found = used.contains(&r) || kit.tellers.contains(&r);
+            // What it asks for: something to be done to it, or a body that can push it.
+            let asks = |a: &Ref<Ability>| {
+                let body = content.abilities[*a].body;
+                let pushes = |e: &Effect| match e {
+                    Effect::Slides(b) | Effect::Glides(b) => {
+                        *b > machine::PLAIN && body >= Some(*b)
+                    }
+                    _ => false,
+                };
+                m.on.contains(&Trigger::Can(*a)) || m.does.iter().any(pushes)
+            };
             for seed in 0..240 {
                 if found {
                     break;
@@ -1188,7 +1207,7 @@ mod tests {
                         .map(|a| a.0)
                         .filter(|a| match seed % 3 {
                             0 => true,
-                            1 => m.on.contains(&Trigger::Can(*a)),
+                            1 => asks(a),
                             _ => content.abilities[*a]
                                 .moves
                                 .iter()

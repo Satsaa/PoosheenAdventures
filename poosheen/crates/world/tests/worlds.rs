@@ -673,12 +673,8 @@ fn riddles_point_at_their_own_parts() {
         for r in &made.deep.riddles {
             let things = &made.world.areas[r.area as usize].things;
             for part in &r.puzzle.parts {
-                // A part over several tiles is put down at their north-west corner.
-                let all = || part.tiles.iter().chain([&part.at]);
-                let (x, y) = (all().map(|p| p.x).min(), all().map(|p| p.y).min());
-                let at = x
-                    .zip(y)
-                    .map(|(x, y)| Point::new(x + r.corner.x, y + r.corner.y));
+                let lies = part.lies().0;
+                let at = Point::new(lies.x + r.corner.x, lies.y + r.corner.y);
                 let ends = [(part.hears.map(|h| h.0), true), (part.tells, false)];
                 for (s, hears) in ends.into_iter().filter_map(|(s, h)| Some((s?, h))) {
                     let signal = &made.deep.signals[(r.signal + u32::from(s)) as usize];
@@ -690,7 +686,7 @@ fn riddles_point_at_their_own_parts() {
                     let own = |(area, i): &(u32, u32)| {
                         let t = things.get(*i as usize);
                         *area == r.area
-                            && t.is_some_and(|t| Some(t.at) == at && t.thing == part.thing.index)
+                            && t.is_some_and(|t| t.at == at && t.thing == part.thing.index)
                     };
                     if !of.iter().any(own) {
                         wrong.push(format!(
