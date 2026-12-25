@@ -580,6 +580,21 @@ mod tests {
         assert!(light.contains("if thing && fog > 0.0 && dot(in_ramp(6.0, ramp), GRAY) < 0.1 {"));
     }
 
+    /// Creatures that shine are in the middle of their own glow, which was laid over their lines and shade like milk.
+    #[test]
+    fn no_haze_hides_a_creature() {
+        let light = include_str!("light.wgsl");
+        let spares = light.find("    if creature {\n").unwrap();
+        let none = spares
+            + light[spares..]
+                .find("haze = vec3<f32>(0.0);\n    }")
+                .unwrap();
+        // Neither in the picture nor in what spills over from it.
+        for laid in ["color += haze * (", "shines + haze * 0.16"] {
+            assert!(none < light.find(laid).unwrap(), "{laid}");
+        }
+    }
+
     /// Steps of light on round stones lie at one height all along a wall unless they wander.
     #[test]
     fn steps_of_light_wander_on_rock() {

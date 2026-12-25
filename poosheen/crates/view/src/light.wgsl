@@ -545,6 +545,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     let world = p + l.corner;
     let filled = k != 0;
     let thing = (k & 32) != 0;
+    let creature = thing && (k & 31) >= 1 && (k & 31) <= 16;
     let z = i32(c.x * 255.0 + 0.5) + i32(c.y * 255.0 + 0.5) * 256 - 8192;
 
     var n = vec3<f32>(0.0, 0.0, 1.0);
@@ -852,7 +853,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     // How hard light on edges is here, and from where it comes.
     if l.k.rim_strength > 0.0 {
         edge_light += lit * l.k.rim_lamps;
-        edge_light *= select(l.k.rim_ground, select(l.k.rim_things, l.k.rim_creatures, (k & 31) >= 1 && (k & 31) <= 16), thing);
+        edge_light *= select(l.k.rim_ground, select(l.k.rim_things, l.k.rim_creatures, creature), thing);
     }
     let rim_at = rim_light(fire_way, flame);
     // What the hour alone does to colors gives way where lamps take over.
@@ -1050,6 +1051,10 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
         }
     }
     color = min(color, vec3<f32>(1.0));
+    if creature {
+        // The glow of the air is around it and not before it, or its own lamp would hide its lines and shade.
+        haze = vec3<f32>(0.0);
+    }
     color += haze * (vec3<f32>(1.0) - color) * 0.4;
     // The eye rests in the middle.
     let far = (vec2<f32>(p - l.eye.xy) + 0.5) / vec2<f32>(l.eye.zw) - 0.5;
