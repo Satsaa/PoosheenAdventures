@@ -171,7 +171,7 @@ impl Search {
                     let Some(j) = g.index(next) else { continue };
                     let long = if d.diagonal() { 1.414 } else { 1.0 };
                     (j, level, long * price(j))
-                } else if turned <= 1
+                } else if (turned <= 1 || self.may_turn(g, p, i, d))
                     && let Some(leap) = g.leap(at, d, p.wide, level, p.longest)
                     && let Some(j) = g.index(leap.to)
                 {
@@ -211,6 +211,16 @@ impl Search {
             }
         }
         None
+    }
+
+    /// Whether a way that comes along the foot or the brink of something may turn there and go straight over it, at a
+    /// right angle: only from the ground, and where it has room before the stairs or the bridge to come round. Each
+    /// corner is reached in one way only, so without this none could go up a cliff that it runs along.
+    fn may_turn(&self, g: &Ground, p: &Prices, i: usize, d: Dir8) -> bool {
+        let at = g.point(i);
+        let came = Dir8::ALL[self.way[i] as usize];
+        g.point(self.from[i] as usize).step(came) == at
+            && g.step(at, d.opposite(), p.wide, self.level[i])
     }
 
     /// Corners the last search has been to.
