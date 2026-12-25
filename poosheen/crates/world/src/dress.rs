@@ -628,11 +628,10 @@ impl Nearby {
         }
         let mut held = vec![false; n];
         for t in &f.area.things {
-            for y in t.at.y - 1..=t.at.y + i32::from(t.span.1) {
-                for x in t.at.x - 1..=t.at.x + i32::from(t.span.0) {
-                    let p = Point::new(x, y);
-                    if f.area.has(p) {
-                        held[f.area.index(p)] = true;
+            for p in crate::slant::covers(t, content) {
+                for q in Dir8::ALL.map(|d| p.step(d)).into_iter().chain([p]) {
+                    if f.area.has(q) {
+                        held[f.area.index(q)] = true;
                     }
                 }
             }
@@ -731,6 +730,32 @@ mod tests {
         let near = Nearby::of(&f, &content);
         let at = |x, y| holds_up(&f, &near, Point::new(x, y));
         assert_eq!((at(3, 1), at(3, 2)), (Some(Stands::Liquid), None));
+    }
+
+    #[test]
+    fn nothing_grows_through_a_bridge_that_leans() {
+        let content = Content::embedded().unwrap();
+        let bridge = content.things.find("stone-bridge").expect("a bridge");
+        // From the upper right to the lower left, so that it lies on the other side of where it begins.
+        let lies = Placed {
+            thing: bridge.index,
+            at: Point::new(7, 1),
+            level: 0,
+            facing: Dir8::SW,
+            span: (6, 2),
+            seed: 0,
+            role: None,
+        };
+        let mut f = land(0, 9);
+        f.area.things.push(lies.clone());
+        let mut near = Nearby::of(&f, &content);
+        // All of it as near to land as things grow.
+        near.shore.iter_mut().for_each(|s| s.0 = 1);
+        let under = crate::slant::covers(&lies, &content);
+        let grows = |p: &Point| f.area.has(*p) && holds_up(&f, &near, *p).is_some();
+        assert!(under.len() > 6 && !under.iter().any(grows), "{under:?}");
+        // Off to its side there is only water.
+        assert!(grows(&Point::new(0, 0)) && grows(&Point::new(8, 4)));
     }
 
     #[test]

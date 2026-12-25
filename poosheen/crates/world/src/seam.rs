@@ -1021,10 +1021,8 @@ fn take_in(plan: &mut Plan, field: usize, give: TownGive) -> Towns {
         }
     }
     for t in &give.things {
-        for y in 0..i32::from(t.span.1) {
-            for x in 0..i32::from(t.span.0) {
-                f.set(Point::new(t.at.x + x, t.at.y + y), Use::Taken);
-            }
+        for p in crate::slant::covers(t, content) {
+            f.set(p, Use::Taken);
         }
     }
     f.area.buildings.extend(give.buildings);
