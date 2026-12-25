@@ -379,13 +379,19 @@ export async function make(page) {
     const places = make_("div", { className: "go" });
     if (t.count !== null) places.append(make_("span", { textContent: `${t.count.toLocaleString("en")} ${t.unit || "in this world"}` }));
     if (t.spots.length || t.event) {
-      let at = goes.get(t.id) ?? 0;
+      const many = t.spots.length;
+      const at = () => (goes.get(t.id) ?? 0) % Math.max(many, 1);
+      // The page stays as it is while one is away, so the button says anew where it leads.
+      const words = () => (t.event ? "Go to the next" : many > 1 ? `Go to ${at() + 1} of ${many}` : "Go there");
+      const said = make_("span", { textContent: words() });
       const b = make_("button", { title: "Go there", onclick: () => {
-        goes.set(t.id, at + 1);
+        const to = t.spots[at()];
+        goes.set(t.id, at() + 1);
+        said.textContent = words();
         if (t.event) page.wish("event", t.event);
-        else page.wish("goto", t.spots[at % t.spots.length].join(","));
+        else page.wish("goto", to.join(","));
         dialog.close();
-      } }, icon("go"), t.event ? "Go to the next" : t.spots.length > 1 ? `Go to ${at % t.spots.length + 1} of ${t.spots.length}` : "Go there");
+      } }, icon("go"), said);
       places.append(b);
     }
     const said = t.says.map((s) => make_("li", { textContent: `“${s}”` }));
