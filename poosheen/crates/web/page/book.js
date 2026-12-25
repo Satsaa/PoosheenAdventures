@@ -200,10 +200,16 @@ export async function make(page) {
     drawKinds();
     sift(true);
   };
-  // Reads a world, if it is another than the last one.
+  // Reads a world, if it is another than the last one. False while there is none yet: without one, all that is found
+  // would be said to be nowhere.
   async function load() {
     const now = page.made();
-    if (known === now) return;
+    if (now < 1) {
+      dialog.classList.add("busy");
+      none.hidden = true;
+      return false;
+    }
+    if (known === now) return true;
     known = now;
     entries = [];
     thumbs.clear();
@@ -227,6 +233,7 @@ export async function make(page) {
       }
       dialog.classList.remove("busy");
     })();
+    return true;
   }
 
   // Kinds.
@@ -769,23 +776,31 @@ export async function make(page) {
   };
   WIDE.onchange = () => { back.hidden = !told || (WIDE.matches && trail.length < 2); drawRows(); };
 
+  // What was asked for before there was a world.
+  let asked = "";
+  async function fill(entry) {
+    asked = entry;
+    if (!await load()) return;
+    asked = "";
+    if (entry) {
+      trail = [];
+      await open(entry);
+    } else if (told && !playing) play();
+    // Room for a page that would stand empty.
+    if (!told && WIDE.matches && seen.length) await open(seen[0].id);
+    drawRows();
+    drawThumbs();
+  }
   return {
-    async open(entry) {
+    open(entry) {
       if (!dialog.open) dialog.showModal();
       if (WIDE.matches) search.focus();
       else rows.focus();
-      await load();
-      if (entry) {
-        trail = [];
-        await open(entry);
-      } else if (told) {
-        if (!playing) play();
-      } else if (WIDE.matches && seen.length) {
-        // Room for a page that would stand empty.
-        await open(seen[0].id);
-      }
-      drawRows();
-      drawThumbs();
+      return fill(entry);
+    },
+    // There is another world than before.
+    async remade() {
+      if (dialog.open) await fill(asked || told?.id || "");
     },
   };
 }

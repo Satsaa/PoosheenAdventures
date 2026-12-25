@@ -321,6 +321,7 @@ function show() {
   if (s.made !== made) {
     made = s.made;
     known = JSON.parse(places() || "null") ?? known;
+    book?.then((b) => b.remade()).catch(console.error);
   }
   press("map", s.map);
   drawSigns(s);
