@@ -321,6 +321,53 @@ fn round_corner(p: vec2<i32>, z: i32, face: i32) -> vec2<f32> {
     return sum / many - heading(face);
 }
 
+// How far before a wall its light is looked up, in pixels: the stones of one lie at many depths, and the ground before
+// them says for all alike whether light gets there.
+const BEFORE = 9.0;
+// How far lamps shine over the edge of a wall onto the rock behind it, in pixels.
+const BROW = 24;
+
+// The height of a pixel of a wall. Where ground may climb over the foot, rock is baked as low as that ground, see
+// `rock_wall`, so what stands higher up on it says how high it is there.
+fn on_wall(p: vec2<i32>, z: i32, face: i32) -> i32 {
+    let tier = i32(l.soil.w);
+    if ((z % tier) + tier) % tier != 0 {
+        return z;
+    }
+    for (var i = 4; i <= 16; i += 4) {
+        let q = p - vec2<i32>(round(heading(face) * f32(i)));
+        if surface(q) != face {
+            return z;
+        }
+        let up = height(q) - z;
+        if up > 0 && up < tier {
+            return z + max(up - i, 0);
+        }
+    }
+    return z;
+}
+
+// The wall whose top a pixel of the rock behind it is near to: its face, or 0, its height and how many pixels off it is.
+// Lamps shine a little way over that edge.
+fn brow(p: vec2<i32>, world: vec2<i32>) -> vec3<i32> {
+    let less = i32(4.0 * billow(vec2<f32>(world) / 3.0 + 23.0));
+    for (var i = 0; i < BROW; i++) {
+        let far = (i / 4 + 1) * 4 - less;
+        let side = i % 4;
+        // South, west, north and east.
+        let q = p + vec2<i32>(heading(5 + 2 * side - select(0, 8, side > 1))) * far;
+        if side == 0 && inside(q) && (kind(q) & 32) != 0 {
+            // A door, a stair or a lamp hides the wall it is on.
+            return vec3<i32>(5, height(p) + i32(l.soil.w), far);
+        }
+        let s = surface(q);
+        if s >= 1 && s <= 8 {
+            return vec3<i32>(s, height(q), far);
+        }
+    }
+    return vec3<i32>(0);
+}
+
 // Whether a thing ends here toward the light on its edges: beside, above or below it is something far lower. `way` has
 // the signs of where that light is, 0 where it is neither to one side nor the other.
 fn exposed(p: vec2<i32>, z: i32, way: vec2<i32>) -> bool {
@@ -514,7 +561,8 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
 
     let what = sort_of(k);
     // The tops of walls and what falls away behind them, without a sky above. Nothing in a room is higher, so nothing
-    // throws a shadow there, and all sides lie alike in the light of the room and none in that of its lamps.
+    // throws a shadow there, and all sides lie alike in the light of the room and, but near a wall, none in that of its
+    // lamps.
     let above_rooms = what == OUTSIDE && l.hue.w <= 0.0;
     if above_rooms {
         n = vec3<f32>(0.0, 0.0, 1.0);
@@ -621,7 +669,29 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
         let start = i32(head >> 8u);
         let count = i32(head & 255u);
         // Where this pixel is in space; the row on the map plus its height is how far south it is.
-        let here = vec3<f32>(f32(world.x) + 0.5, f32(world.y + z) + 0.5, f32(z));
+        var here = vec3<f32>(f32(world.x) + 0.5, f32(world.y + z) + 0.5, f32(z));
+        // Of walls and the rock right behind them the spot before the wall, which lies in the wall's own room.
+        var before = here.xy;
+        var shone = 0.0;
+        if count > 0 {
+            if filled && (k & 63) == OUTSIDE {
+                let edge = brow(p, world);
+                if edge.x > 0 {
+                    // It is drawn as low as the floor, but goes on from the top of the wall.
+                    here = vec3<f32>(here.x, f32(world.y + edge.y) + 0.5, f32(edge.y));
+                    before = here.xy + heading(edge.x) * (BEFORE + f32(edge.z));
+                    if heading(edge.x).y < 0.0 {
+                        // One that looks north lies where it is drawn.
+                        before.y -= f32(edge.y);
+                    }
+                    shone = 0.9 * (1.0 - f32(edge.z) / f32(BROW));
+                }
+            } else if rock {
+                let up = on_wall(p, z, what);
+                here = vec3<f32>(here.x, f32(world.y + up) + 0.5, f32(up));
+                before = here.xy + heading(what) * BEFORE;
+            }
+        }
         // How much of a roof this is. The joints between tiles look aside, so what lies beside them says it for them.
         var roof = 0.0;
         if filled && (k & 63) == BUILT && count > 0 {
@@ -648,13 +718,13 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             var free = 1.0;
             let more = textureLoad(lamps, at + vec2<i32>(2, 0), 0);
             if more.y > 0.0 {
-                free -= shade(-d.xy, id, more.y) * l.k.lamp_shadow_strength;
+                free -= shade(before - spot.xy, id, more.y) * l.k.lamp_shadow_strength;
             }
             if filled && more.z > 0.0 {
                 free *= 1.0 - in_mask(p, i32(more.z) - 1) * l.k.lamp_shadow_strength;
             }
             if filled && (k & 63) == OUTSIDE {
-                free = 0.0;
+                free *= shone;
             }
             if free <= 0.0 {
                 continue;
@@ -715,8 +785,12 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     let charm = spell.much * spell_look.w;
     var off = 0.0;
     let deep = l.hue.z;
-    if charm > 0.0 || fire + fog > 0.0 || free < 0.99 || deep > 0.0 || l.veil.x > 0.0 {
+    if charm > 0.0 || fire + fog > 0.0 || free < 0.99 || deep > 0.0 || l.veil.x > 0.0 || craggy {
         off = ragged(world, select(3.0, a.z * 6.0, filled && (k & 64) != 0));
+    }
+    if craggy {
+        // Round stones turn away from the light at one height all along a wall, so there its steps wander as well.
+        light += off * 0.12;
     }
     let lit = stepped(min(fire * 2.0, 1.0), off);
     if fog > 0.0 {
@@ -793,6 +867,10 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     }
     if filled {
         let ramp = i32(a.x * 255.0 + 0.5) + i32(a.y * 255.0 + 0.5) * 256;
+        if thing && fog > 0.0 && dot(in_ramp(6.0, ramp), GRAY) < 0.1 {
+            // A way into the dark, which is no brighter at its brightest. The glow of the air does not fill it.
+            haze = vec3<f32>(0.0);
+        }
         var own = a.z * 6.0;
         // What floats on a liquid is not of it, and neither shines nor glows.
         let runs = (is_water(what) || what == MELT) && shine + glow > 0.0;

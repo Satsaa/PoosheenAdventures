@@ -561,14 +561,18 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
     let Some(style) = a.style(upper, lower, way) else {
         return;
     };
-    let trod = a.trod.contains(&p) || a.trod.contains(&q);
-    if trod && matches!(style, Style::Foot { .. } | Style::Climb { .. }) {
+    // The foot of a wall only gives way to the stair or door itself, or it would end in a straight line beside it. What
+    // lies at its top keeps farther from it.
+    let foot = matches!(style, Style::Foot { .. } | Style::Climb { .. });
+    let near = if foot { &a.stood } else { &a.trod };
+    let trod = near.contains(&p) || near.contains(&q);
+    if trod && foot {
         return;
     }
     let quiet = |v: Vertex| match v {
         Vertex::Corner(c) if style.rocky() => [(0, 0), (-1, 0), (0, -1), (-1, -1)]
             .iter()
-            .any(|(x, y)| a.trod.contains(&Point::new(c.x + x, c.y + y))),
+            .any(|(x, y)| near.contains(&Point::new(c.x + x, c.y + y))),
         _ => false,
     };
     let ends = (

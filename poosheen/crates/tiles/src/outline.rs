@@ -111,6 +111,7 @@ pub fn outlines(area: &Area, px: i32, from: Point, to: Point) -> Vec<Line> {
         px,
         caps: Caps::default(),
         trod: Vec::new(),
+        stood: Vec::new(),
     };
     let houses: Vec<&Building> = area
         .buildings

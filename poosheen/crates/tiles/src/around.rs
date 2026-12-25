@@ -19,6 +19,8 @@ pub struct Around<'a> {
     pub caps: Caps,
     /// Tiles where stairs and doors stand on walls, and those beside them.
     pub trod: Vec<Point>,
+    /// Of those only the ones they stand on.
+    pub stood: Vec<Point>,
 }
 
 /// Set on an end when the band has the pixels right on the line where it ends. Of two that share a line,
