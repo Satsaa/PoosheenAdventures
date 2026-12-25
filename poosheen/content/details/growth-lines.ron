@@ -1,0 +1,16 @@
+// It keeps count.
+(
+    on: ["shell"],
+    layer: "skin",
+    fit: (weight: 3),
+    lets: [("many", "max(round(1.1 * hz / max(8 * px, hz * 0.2)), 3)")],
+    rows: "many",
+    times: 16,
+    round: "(i - 0.5) * 360 / n",
+    up: "1.0 - 1.15 * (j - 0.3) / m + 0.03 * sin(i * 130 + j * 50)",
+    sketch: (
+        lets: [("u", "1.0 - 1.15 * (j - 0.3) / m"), ("w", "3.7 * max(hx, hy) / n * sqrt(1.06 - u * u)")],
+        parts: [(skin: "it", shape: Egg(("w", "2.4 * px", "2.6 * px")), at: (0, "0.3 * px", 0), turn: (-15, "roll(-9, 9, j)", 0))],
+        marks: [(skin: "dark", shape: Egg(("w", "5 * px", "1 * px")), at: (0, 0, "-3 * px"))],
+    ),
+)

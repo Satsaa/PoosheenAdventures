@@ -122,7 +122,13 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
             .flat_map(|s| s.phases.iter().flat_map(|p| &p.weak));
         let spared: Vec<u64> = weak.chain(&way.weakness.at).map(|w| w.key).collect();
         let skins = body.model.skins.len();
-        body.detail(size, parts, &spared);
+        let phases = || showdown.iter().flat_map(|s| s.phases.iter());
+        // What is there from the start has to be seen from the start.
+        let first = phases().take(1).flat_map(|p| &p.bares);
+        let first: Vec<u64> = first.map(|w| w.key).collect();
+        let later = phases().skip(1).flat_map(|p| &p.bares).map(|w| w.key);
+        let later: Vec<u64> = later.filter(|w| !first.contains(w)).collect();
+        body.detail(size, parts, &spared, &later);
         refine(&mut body, skins, size);
     }
 
@@ -471,7 +477,13 @@ fn stage(s: &Showdown, body: &mut Body<'_>) -> Stage {
         }
         let covered =
             |b: usize| bared[n + 1..].iter().any(|v| v[b]) && !bared[..=n].iter().any(|v| v[b]);
-        hidden.push((0..lost.len()).map(|b| lost[b] || covered(b)).collect());
+        let out = bared[..=n].iter().flatten().any(|v| *v);
+        let gone = |b: usize| out && body.joints[b].yields;
+        hidden.push(
+            (0..lost.len())
+                .map(|b| lost[b] || covered(b) || gone(b))
+                .collect(),
+        );
     }
     let first = hidden[0].clone();
     for (b, h) in body.model.bones.iter_mut().zip(&first) {

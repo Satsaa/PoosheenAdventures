@@ -1,6 +1,6 @@
 // Its back is made of hoops.
 (
-    on: ["trunk", "bulk"],
+    on: ["trunk", "bulk", "tail"],
     layer: "cover",
     fit: (weight: 6, only: ["chitin", "armored-body"]),
     rows: "max(round(hz / (6.5 * px)), 3)",

@@ -134,10 +134,17 @@ impl Layer {
             .iter()
             .map(|m| Hull::new(m, solid.softest, away, camera))
             .collect();
-        let mut sights = Vec::with_capacity(layer.away.len());
-        for y in frame.y0..frame.y1 {
-            for x in frame.x0..frame.x1 {
-                sights.push(sight(solid, &boxes, start(x, y, camera)));
+        // Each member is looked for only where its box is on the picture: great creatures have many small ones.
+        let mut sights = vec![Sight::NOTHING; layer.away.len()];
+        for (n, (m, hull)) in solid.pieces.iter().zip(&boxes).enumerate() {
+            let f = hull.seen(m, camera, frame);
+            for y in f.y0..f.y1 {
+                for x in f.x0..f.x1 {
+                    let met = hull.crossed(m.placed.inside(start(x, y, camera)));
+                    if let (Some((near, far)), Some(i)) = (met, frame.index(x, y)) {
+                        sights[i].meets(n, near, far);
+                    }
+                }
             }
         }
         let hidden = veil.hides(frame, &sights);
@@ -257,6 +264,30 @@ impl<'a> Hull<'a> {
         }
     }
 
+    /// The pixels of a frame through which it may be met, and one more on each side.
+    fn seen(&self, m: &Member, camera: Camera, frame: Frame) -> Frame {
+        if matches!(self.round, Round::Faces(..)) {
+            // Its corners are farther out than those of the box.
+            return frame;
+        }
+        let middle = std::array::from_fn(|i| (self.lo[i] + self.hi[i]) * 0.5);
+        let middle = camera.flat(m.placed.world(middle));
+        let mut half = [0.0f32; 2];
+        for i in 0..3 {
+            let mut side = [0.0; 3];
+            side[i] = (self.hi[i] - self.lo[i]) * 0.5;
+            let side = camera.flat(m.placed.way_to_world(side));
+            half = [half[0] + side[0].abs(), half[1] + side[1].abs()];
+        }
+        let at = |v: f32| (v * camera.px).floor() as i32;
+        Frame {
+            x0: frame.x0.max(at(middle[0] - half[0]) - 1),
+            y0: frame.y0.max(at(middle[1] - half[1]) - 1),
+            x1: frame.x1.min(at(middle[0] + half[0]) + 2),
+            y1: frame.y1.min(at(middle[1] + half[1]) + 2),
+        }
+    }
+
     fn crossed(&self, from: V3) -> Option<(f32, f32)> {
         let round = match self.round {
             Round::No => (f32::MIN, f32::MAX),
@@ -305,20 +336,18 @@ struct Sight {
     among: u64,
 }
 
-fn sight(solid: &Solid, boxes: &[Hull], from: V3) -> Sight {
-    let mut out = Sight {
+impl Sight {
+    const NOTHING: Self = Self {
         near: NOTHING,
         far: f32::MIN,
         among: 0,
     };
-    for (i, (m, b)) in solid.pieces.iter().zip(boxes).enumerate() {
-        if let Some((a, z)) = b.crossed(m.placed.inside(from)) {
-            out.near = out.near.min(a);
-            out.far = out.far.max(z);
-            out.among |= 1 << i;
-        }
+
+    fn meets(&mut self, member: usize, near: f32, far: f32) {
+        self.near = self.near.min(near);
+        self.far = self.far.max(far);
+        self.among |= 1 << member;
     }
-    out
 }
 
 /// The nearest surface drawn so far, pixel by pixel.

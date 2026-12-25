@@ -1,0 +1,2 @@
+// The thick end of whatever is long.
+(roles: ["seg", "coil", "neck", "rear", "tail", "lash", "waist"], worn: ["tail"], least: 6, layers: [("skin", 1)])

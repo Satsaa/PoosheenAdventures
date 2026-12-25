@@ -455,9 +455,12 @@ pub struct Zone {
     /// Roles of its bones, of those that are the plan's own.
     #[serde(default)]
     pub roles: Vec<Word>,
-    /// And of those that came with a feature. Without either it is whatever bones of a plan no other zone asks for.
+    /// And of those that came with a feature.
     #[serde(default)]
     pub worn: Vec<Word>,
+    /// Also whatever bones of a plan no zone asks for.
+    #[serde(default)]
+    pub rest: bool,
     /// Only shapes like that. Otherwise what is round of a bone, and what is long when nothing is.
     #[serde(default)]
     pub form: Option<Form>,
@@ -468,6 +471,9 @@ pub struct Zone {
     pub least: f32,
     /// What goes on it, one over the other: each takes one detail, this likely.
     pub layers: Vec<(Word, Num)>,
+    /// Those of them that also go on the smaller shapes of the same bone, such as the shoulders of a breastplate.
+    #[serde(default)]
+    pub lesser: Vec<Word>,
     /// Roles of what no detail may hide, wherever it is.
     #[serde(default)]
     pub clear: Vec<Word>,
@@ -477,6 +483,11 @@ impl Kind for Zone {
     fn problems(&self, out: &mut Vec<String>) {
         if self.layers.is_empty() {
             out.push("a zone has layers".into());
+        }
+        for l in &self.lesser {
+            if !self.layers.iter().any(|(k, _)| k.key == l.key) {
+                out.push(format!("{} is no layer of it", l.text));
+            }
         }
     }
 }

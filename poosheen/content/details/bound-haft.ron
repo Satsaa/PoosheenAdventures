@@ -1,0 +1,14 @@
+// It has broken twice, and so has whoever it broke on.
+(
+    on: ["held"],
+    layer: "haft",
+    fit: (weight: 2),
+    rows: 3,
+    times: 7,
+    round: "(i - 0.5) * 360 / n",
+    up: "-0.85 + 0.36 * (j - 1)",
+    sketch: (
+        parts: [(skin: "metal", shape: Box(("5.4 * hx / n", "1.6 * px", "2 * px"), "0.8 * px"), at: (0, "0.4 * px", 0), join: Soft(0.004))],
+        marks: [(skin: "dark", shape: Limb(to: (0, 0, "-0.26 * hz"), from_r: "1.1 * px", to_r: "0.6 * px"), at: (0, 0, "-3 * px"))],
+    ),
+)

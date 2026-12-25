@@ -1,0 +1,19 @@
+// More patch than cloth by now, and none of it from the same grave.
+(
+    on: ["cloth"],
+    layer: "mend",
+    fit: (weight: 2),
+    lets: [("gap", "max(13 * px, hx * 0.5)")],
+    rows: "max(round(1.7 * hz / gap), 2)",
+    times: "max(round(5.6 * hx / gap), 4)",
+    round: "(i + 0.5 * (j % 2)) * 360 / n + roll(-14, 14, j)",
+    up: "1.0 - 2 * (j - 0.5) / m + roll(-0.1, 0.1, j + 5)",
+    sketch: (
+        skins: [("patch", (any: ["wood", "rust", "soot"], grain: Weave(0.05)))],
+        lets: [("s", "gap * roll(0.26, 0.42, j + 3)")],
+        parts: [
+            (skin: "patch", when: "roll(0, 1, j + 7) - 0.45", shape: Box(("s", "1.4 * px", "s * 0.8"), "0.6 * px"), at: (0, "0.6 * px", 0), turn: (0, "roll(-20, 20, j + 9)", 0)),
+            (skin: "it", when: "0.45 - roll(0, 1, j + 7)", shape: Limb(to: ("s * 0.5", 0, "-gap * 0.9"), from_r: "1.4 * px", to_r: "2.4 * px"), at: (0, "0.3 * px", "gap * 0.4")),
+        ],
+    ),
+)

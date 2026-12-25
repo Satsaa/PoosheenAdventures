@@ -17,7 +17,7 @@ use content::formula::Word;
 use content::model::{Bone, Join, Part, Shape, V3};
 use std::f32::consts::PI;
 
-/// Pieces a whole creature may get. What is largest is seen to first.
+/// Pieces a whole creature may get. When that is not enough, those who ask for most get fewer.
 const MOST: usize = 700;
 const ONE: Mat = Mat::ONE;
 
@@ -64,6 +64,11 @@ impl Lump {
         matches!(self.shape, Shape::Limb { to, from_r, to_r } if len(to) >= from_r.max(to_r))
     }
 
+    fn middle(&self) -> V3 {
+        let (lo, hi) = self.corners();
+        std::array::from_fn(|k| (lo[k] + hi[k]) * 0.5)
+    }
+
     /// The box around it, in the world.
     fn corners(&self) -> (V3, V3) {
         let (lo, hi) = around(&self.shape);
@@ -96,6 +101,26 @@ struct Spot {
     /// Its own left, front and up in the world, as columns. Up is toward the body.
     frame: Mat,
     half: V3,
+    /// It is not the main shape of its bone.
+    lesser: bool,
+}
+
+/// A detail that goes on a shape.
+struct Lay<'a, 's> {
+    detail: &'a Detail,
+    spot: &'s Spot,
+    sights: &'s [(Sight, V3)],
+    path: String,
+    /// A number of its own, for whatever differs from one to the next.
+    who: f32,
+    places: usize,
+}
+
+impl Lay<'_, '_> {
+    /// How many pieces come of it: nobody sees the others, or an eye would be behind them.
+    const fn likely(&self) -> usize {
+        self.places * 5 / 7
+    }
 }
 
 /// Where a piece goes: its left, outward and up as columns, and its place.
@@ -165,9 +190,7 @@ fn lump(p: &Part, mirrored: bool, bones: &[Bone], rests: &[Rest]) -> Option<Lump
     if mirrored {
         at = across(at);
         turn = Mat::turn([p.turn[0], -p.turn[1], -p.turn[2]]);
-        if let Shape::Limb { to, .. } = &mut shape {
-            *to = across(*to);
-        }
+        shape = shape.across();
     }
     let on = rests[bone];
     let rest = Rest(on.0.then(&turn), on.out(at));
@@ -184,12 +207,22 @@ fn lump(p: &Part, mirrored: bool, bones: &[Bone], rests: &[Rest]) -> Option<Lump
     })
 }
 
+/// A place in the world that must be seen, and how much room there has to be around it.
+#[derive(Clone, Copy)]
+struct Sight {
+    at: V3,
+    room: f32,
+    /// It may lie under something that is worn, until that comes off.
+    under: bool,
+    /// It comes out only later, and what lies there until then may go.
+    later: bool,
+}
+
 /// All there is to know of a body before it gets its details.
 struct Ground<'z> {
     lumps: Vec<Lump>,
     rests: Vec<Rest>,
-    /// What must be seen: places in the world, and how much room there has to be around them.
-    clear: Vec<(V3, f32)>,
+    clear: Vec<Sight>,
     /// The size of a pixel, at 32 to a tile.
     px: f32,
     zones: Vec<(&'z str, &'z Zone, Ref<Zone>)>,
@@ -219,72 +252,97 @@ impl Ground<'_> {
         };
         let round = thick(false) >= least && zone.form != Some(Form::Long);
         if round {
-            let lumps = some(false, 0.5);
-            let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
-            for (a, b) in lumps.iter().map(|&l| self.lumps[l].corners()) {
-                for k in 0..3 {
-                    (lo[k], hi[k]) = (lo[k].min(a[k]), hi[k].max(b[k]));
-                }
+            let main = some(false, 0.5);
+            let mut out = vec![self.round(zone, bone, main.clone())];
+            if !zone.lesser.is_empty() {
+                // What sticks out of it, such as the shoulders of a breastplate.
+                let sticks = |l: &usize| {
+                    let middle = self.lumps[*l].middle();
+                    !main.contains(l) && main.iter().all(|&m| self.lumps[m].far(middle) > -least)
+                };
+                let small = some(false, least / thick(false)).into_iter();
+                out.extend(small.filter(sticks).map(|l| Spot {
+                    lesser: true,
+                    ..self.round(zone, bone, vec![l])
+                }));
+                let long = some(true, least / thick(true)).into_iter().filter(sticks);
+                out.extend(
+                    long.filter_map(|l| self.long(l))
+                        .map(|s| Spot { lesser: true, ..s }),
+                );
             }
-            let half: V3 = std::array::from_fn(|k| (hi[k] - lo[k]) * 0.5);
-            let lies = zone.along == Along::Longest && half[1] > half[0].max(half[2]) * 1.15;
-            let (frame, half) = if lies {
-                // On all fours: its up is where the head is, and its front the belly.
-                let m = columns([1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]);
-                (m, [half[0], half[2], half[1]])
-            } else {
-                (ONE, half)
-            };
-            return vec![Spot {
-                lumps,
-                bone,
-                other: None,
-                middle: std::array::from_fn(|k| (hi[k] + lo[k]) * 0.5),
-                frame,
-                half,
-            }];
+            return out;
         }
         if zone.form == Some(Form::Round) || thick(true) < least {
             return Vec::new();
         }
-        let long = some(true, 0.6);
-        long.into_iter()
-            .filter_map(|l| {
-                let lump = &self.lumps[l];
-                let Shape::Limb { to, .. } = lump.shape else {
-                    return None;
-                };
-                let (mut a, mut b) = (lump.rest.1, lump.rest.out(to));
-                let turned = len(sub(a, self.trunk)) > len(sub(b, self.trunk));
-                let length = len(sub(a, b));
-                if lump.thick() < least {
-                    return None;
-                }
-                let (mut near, mut other) = (lump.bone, lump.toward);
-                if turned {
-                    (a, b) = (b, a);
-                    if let Some(t) = lump.toward {
-                        (near, other) = (t, Some(lump.bone));
-                    }
-                }
-                let up = unit(sub(a, b));
-                let front = if up[1].abs() > 0.8 {
-                    [0.0, 0.0, -1.0]
-                } else {
-                    [0.0, 1.0, 0.0]
-                };
-                let front = unit(beside(front, up));
-                let r = lump.thick();
-                Some(Spot {
-                    lumps: vec![l],
-                    bone: near,
-                    other,
-                    middle: mul(add(a, b), 0.5),
-                    frame: columns(cross(front, up), front, up),
-                    half: [r, r, length * 0.5],
-                })
-            })
+        let long = some(true, 0.6).into_iter();
+        long.filter(|&l| self.lumps[l].thick() >= least)
+            .filter_map(|l| self.long(l))
             .collect()
+    }
+
+    /// A long shape by itself, with its up toward the trunk.
+    fn long(&self, l: usize) -> Option<Spot> {
+        let lump = &self.lumps[l];
+        let Shape::Limb { to, .. } = lump.shape else {
+            return None;
+        };
+        let (mut a, mut b) = (lump.rest.1, lump.rest.out(to));
+        let turned = len(sub(a, self.trunk)) > len(sub(b, self.trunk));
+        let length = len(sub(a, b));
+        let (mut near, mut other) = (lump.bone, lump.toward);
+        if turned {
+            (a, b) = (b, a);
+            if let Some(t) = lump.toward {
+                (near, other) = (t, Some(lump.bone));
+            }
+        }
+        let up = unit(sub(a, b));
+        let front = if up[1].abs() > 0.8 {
+            [0.0, 0.0, -1.0]
+        } else {
+            [0.0, 1.0, 0.0]
+        };
+        let front = unit(beside(front, up));
+        let r = lump.thick();
+        Some(Spot {
+            lumps: vec![l],
+            bone: near,
+            other,
+            middle: mul(add(a, b), 0.5),
+            frame: columns(cross(front, up), front, up),
+            half: [r, r, length * 0.5],
+            lesser: false,
+        })
+    }
+
+    /// Round shapes of one bone that are one to the eye.
+    fn round(&self, zone: &Zone, bone: usize, lumps: Vec<usize>) -> Spot {
+        let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+        for (a, b) in lumps.iter().map(|&l| self.lumps[l].corners()) {
+            for k in 0..3 {
+                (lo[k], hi[k]) = (lo[k].min(a[k]), hi[k].max(b[k]));
+            }
+        }
+        let half: V3 = std::array::from_fn(|k| (hi[k] - lo[k]) * 0.5);
+        let lies = zone.along == Along::Longest && half[1] > half[0].max(half[2]) * 1.15;
+        let (frame, half) = if lies {
+            // On all fours: its up is where the head is, and its front the belly.
+            let m = columns([1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]);
+            (m, [half[0], half[2], half[1]])
+        } else {
+            (ONE, half)
+        };
+        Spot {
+            lumps,
+            bone,
+            other: None,
+            middle: std::array::from_fn(|k| (hi[k] + lo[k]) * 0.5),
+            frame,
+            half,
+            lesser: false,
+        }
     }
 
     fn far(&self, spot: &Spot, p: V3) -> f32 {
@@ -327,7 +385,7 @@ impl Ground<'_> {
             }
             (unit(out), above)
         } else {
-            if normal[2] < -0.8 {
+            if normal[2] < -0.6 {
                 // Nobody looks at it from there.
                 return None;
             }
@@ -341,9 +399,14 @@ impl Ground<'_> {
             (normal, unit(up))
         };
         let buried = add(p, mul(normal, self.px * 2.5));
-        // What it wears may come off.
+        // What it wears may come off, but not from itself.
         let covered = |(l, lump): (usize, &Lump)| {
-            lump.own && !spot.lumps.contains(&l) && lump.bone != spot.bone && lump.far(buried) < 0.0
+            let stays = if spot.lesser {
+                lump.own || lump.bone == spot.bone
+            } else {
+                lump.own && lump.bone != spot.bone
+            };
+            stays && !spot.lumps.contains(&l) && lump.far(buried) < 0.0
         };
         if self.lumps.iter().enumerate().any(covered) {
             return None;
@@ -351,10 +414,11 @@ impl Ground<'_> {
         Some(Rest(columns(cross(out, up), out, up), p))
     }
 
-    /// Where what is painted on the body at this place comes out, on the way to the viewer.
-    fn seen(&self, mut p: V3) -> V3 {
+    /// Where what is painted on the body at this place comes out, on the way to the viewer. What has a shape of its
+    /// `own` is seen where that ends.
+    fn seen(&self, mut p: V3, own: Option<&Lump>) -> V3 {
         for _ in 0..200 {
-            let own = self.lumps.iter().filter(|l| l.own);
+            let own = self.lumps.iter().filter(|l| l.own).chain(own);
             if own.map(|l| l.far(p)).fold(f32::MAX, f32::min) >= 0.0 {
                 break;
             }
@@ -363,42 +427,63 @@ impl Ground<'_> {
         p
     }
 
-    /// Whether something would stand before what must be seen, or in the ground.
-    fn in_the_way(&self, lump: &Lump) -> bool {
+    /// What must be seen with something on this shape, and from where: not what the shape itself hides.
+    fn sights(&self, spot: &Spot) -> Vec<(Sight, V3)> {
+        // Toward the viewer, who looks down on it from the south, the southwest and the southeast.
+        let ways = [0.0f32, 0.62, -0.62]
+            .map(|turned| unit([libm::sinf(turned) * 0.93, libm::cosf(turned) * 0.93, 0.37]));
+        let end = len(spot.half) * 2.0 + len(sub(spot.middle, self.trunk));
+        let hides = |p: V3, way: V3| {
+            let mut t = 0.0;
+            while t <= end {
+                let d = self.far(spot, add(p, mul(way, t)));
+                if d < -self.px {
+                    return true;
+                }
+                t += d.max(self.px);
+            }
+            false
+        };
+        // An eye that is not on this shape is hidden by it or not, whatever grows there.
+        let apart = |s: &Sight| s.under || self.far(spot, s.at) > self.px * 2.0;
+        let all = self.clear.iter().flat_map(|s| ways.map(|w| (*s, w)));
+        all.filter(|(s, way)| !(apart(s) && hides(s.at, *way)))
+            .collect()
+    }
+
+    /// Whether something would stand before what must be seen from the start, or `later`, or in the ground.
+    fn in_the_way(&self, lump: &Lump, sights: &[(Sight, V3)], later: bool) -> bool {
         let (lo, hi) = lump.corners();
         if lo[2] < self.low - self.px * 1.5 {
             return true;
         }
         let middle: V3 = std::array::from_fn(|k| (lo[k] + hi[k]) * 0.5);
         let ball = len(sub(hi, middle));
-        // Toward the viewer, who looks down on it from the south, the southwest and the southeast.
-        [0.0f32, 0.62, -0.62].into_iter().any(|turned| {
-            let way = unit([libm::sinf(turned) * 0.93, libm::cosf(turned) * 0.93, 0.37]);
-            self.clear.iter().any(|&(p, room)| {
-                let to = sub(middle, p);
-                let along = dot(to, way);
-                if len(beside(to, way)) > ball + room || along < -ball {
-                    return false;
+        let mut sights = sights.iter().filter(|s| s.0.later == later);
+        sights.any(|&(Sight { at: p, room, .. }, way)| {
+            let to = sub(middle, p);
+            let along = dot(to, way);
+            if len(beside(to, way)) > ball + room || along < -ball {
+                return false;
+            }
+            // Feels its way along the line of sight.
+            let (mut t, end) = ((along - ball).max(0.0), along + ball);
+            while t <= end {
+                let d = lump.far(add(p, mul(way, t)));
+                if d < room {
+                    return true;
                 }
-                // Feels its way along the line of sight.
-                let (mut t, end) = ((along - ball).max(0.0), along + ball);
-                while t <= end {
-                    let d = lump.far(add(p, mul(way, t)));
-                    if d < room {
-                        return true;
-                    }
-                    t += d.max(room);
-                }
-                false
-            })
+                t += d.max(room);
+            }
+            false
         })
     }
 }
 
 impl<'a> Body<'a> {
     /// Goes over everything large once more. Of its parts only the first `parts` count: the rest is brought by clips.
-    /// `spared` are roles of what must stay in sight.
-    pub fn detail(&mut self, size: f32, parts: usize, spared: &[u64]) {
+    /// `spared` are roles of what must stay in sight, and `later` of what comes out in a later phase.
+    pub fn detail(&mut self, size: f32, parts: usize, spared: &[u64], later: &[u64]) {
         let content = self.design.content;
         let rests = rests(&self.model.bones);
         let hidden = |bones: &[Bone], b: usize| bones[b].swell.iter().all(|s| *s <= -1.0);
@@ -439,7 +524,7 @@ impl<'a> Body<'a> {
             trunk,
             low,
         };
-        ground.clear = self.in_sight(&ground, parts, spared);
+        ground.clear = self.in_sight(&ground, parts, spared, later);
 
         let claimed: Vec<u64> = ground
             .zones
@@ -454,10 +539,7 @@ impl<'a> Body<'a> {
                 let j = &self.joints[b];
                 let named = |by: &[Word]| by.iter().any(|w| w.key == j.role);
                 let within = match j.own {
-                    true if zone.roles.is_empty() && zone.worn.is_empty() => {
-                        !claimed.contains(&j.role)
-                    }
-                    true => named(&zone.roles),
+                    true => named(&zone.roles) || zone.rest && !claimed.contains(&j.role),
                     false => named(&zone.worn),
                 };
                 if within && !j.brought {
@@ -470,8 +552,15 @@ impl<'a> Body<'a> {
             }
         }
         found.sort_by(|a, b| b.0.total_cmp(&a.0));
-        let mut left = MOST;
-        for (_, name, zone, r, spots) in &found {
+        let found: Vec<_> = found
+            .into_iter()
+            .map(|(_, name, zone, r, spots)| {
+                let seen = spots.into_iter().map(|s| (ground.sights(&s), s));
+                (name, zone, r, seen.collect::<Vec<_>>())
+            })
+            .collect();
+        let mut lays = Vec::new();
+        for (name, zone, r, spots) in &found {
             for (layer, chance) in &zone.layers {
                 let mut rng = self
                     .design
@@ -488,24 +577,46 @@ impl<'a> Body<'a> {
                 let Some(drawn) = drawn else { continue };
                 let who = rng.below(1000) as f32;
                 let path = format!("detail/{name}/{}", layer.text);
-                for (k, s) in spots.iter().enumerate() {
-                    // Eight arms are alike, also when it does not reach for all of them.
-                    let room = left / (spots.len() - k);
-                    let d = &content.details[drawn];
-                    left -= self.lay(d, s, &ground, &path, who + k as f32, room);
+                let lesser = zone.lesser.iter().any(|l| l.key == layer.key);
+                for (k, (sights, spot)) in
+                    spots.iter().filter(|s| lesser || !s.1.lesser).enumerate()
+                {
+                    let mut lay = Lay {
+                        detail: &content.details[drawn],
+                        spot,
+                        sights,
+                        path: path.clone(),
+                        // Eight arms are alike.
+                        who: who + k as f32,
+                        places: 0,
+                    };
+                    lay.places = self.places(&lay, ground.px);
+                    lays.push(lay);
                 }
             }
+        }
+        let mut left = MOST;
+        for (k, lay) in lays.iter().enumerate() {
+            let each = fair(left, lays[k..].iter().map(Lay::likely));
+            left -= self.lay(lay, &ground, each, left);
         }
     }
 
     /// Places on what must be seen, with the room they need. Of eyes, and of what has one of the roles that are
     /// `spared` or hangs on it, that is all of it; of what else is in a face or shines, the middle.
-    fn in_sight(&self, ground: &Ground<'_>, parts: usize, spared: &[u64]) -> Vec<(V3, f32)> {
+    fn in_sight(
+        &self,
+        ground: &Ground<'_>,
+        parts: usize,
+        spared: &[u64],
+        later: &[u64],
+    ) -> Vec<Sight> {
         const ALL: f32 = 1.6;
         const MIDDLE: f32 = 0.5;
         let bones = &self.model.bones;
         let within = |by: &[Word], role: u64| by.iter().any(|w| w.key == role);
         let mut spare: Vec<f32> = vec![0.0; bones.len()];
+        let mut comes = vec![false; bones.len()];
         for b in 0..bones.len() {
             let above = bones[b].parent.as_ref();
             let above = above.and_then(|p| bones[..b].iter().position(|q| q.name == *p));
@@ -516,6 +627,7 @@ impl<'a> Body<'a> {
             let zones = || ground.zones.iter().map(|z| z.1);
             // What gets details of its own is not a part of the face it hangs on.
             let apart = zones().any(|z| within(&z.roles, role) || within(&z.worn, role));
+            comes[b] = later.contains(&role) || above.is_some_and(|p| comes[p]);
             spare[b] = if spared.contains(&role) {
                 ALL
             } else if zones().any(|z| within(&z.clear, role)) {
@@ -526,44 +638,63 @@ impl<'a> Body<'a> {
         }
         let largest = ground.lumps.iter().map(Lump::thick).fold(0.0, f32::max);
         let mut out = Vec::new();
-        let mut see = |shape: &Shape, bone: &str, at: V3, turn: V3, mirror: bool, room: f32| {
-            let Some(b) = bones.iter().position(|b| b.name == bone) else {
-                return;
-            };
-            let room = room.max(spare[b]);
-            if room <= 0.0 || self.joints[b].brought {
-                return;
-            }
-            let (lo, hi) = around(shape);
-            if art::shape::thinnest(shape) > largest * 0.6 {
-                return;
-            }
-            for flip in [false, true] {
-                if flip && !mirror {
-                    continue;
-                }
-                let (at, turn) = if flip {
-                    (across(at), [turn[0], -turn[1], -turn[2]])
-                } else {
-                    (at, turn)
+        let mut see =
+            |shape: &Shape, bone: &str, at: V3, turn: V3, mirror: bool, room: f32, solid: bool| {
+                let Some(b) = bones.iter().position(|b| b.name == bone) else {
+                    return;
                 };
-                let on = ground.rests[b];
-                let rest = Rest(on.0.then(&Mat::turn(turn)), on.out(at));
-                let middle: V3 = std::array::from_fn(|k| (lo[k] + hi[k]) * 0.5);
-                let px = room * ground.px;
-                out.push((ground.seen(rest.out(middle)), px));
-                if room < ALL {
-                    continue;
+                // A weak spot, which has nothing over it once it can be hit.
+                let under = room < ALL && spare[b] >= ALL;
+                let room = room.max(spare[b]);
+                if room <= 0.0 || self.joints[b].brought {
+                    return;
                 }
-                for k in 0..8 {
-                    let (s, c) = libm::sincosf(k as f32 * PI / 4.0);
-                    let mut p = middle;
-                    p[0] += (hi[0] - lo[0]) * 0.46 * c;
-                    p[2] += (hi[2] - lo[2]) * 0.46 * s;
-                    out.push((ground.seen(rest.out(p)), px));
+                let (lo, hi) = around(shape);
+                if art::shape::thinnest(shape) > largest * 0.6 {
+                    return;
                 }
-            }
-        };
+                for flip in [false, true] {
+                    if flip && !mirror {
+                        continue;
+                    }
+                    let (at, turn) = if flip {
+                        (across(at), [turn[0], -turn[1], -turn[2]])
+                    } else {
+                        (at, turn)
+                    };
+                    let on = ground.rests[b];
+                    let rest = Rest(on.0.then(&Mat::turn(turn)), on.out(at));
+                    let middle: V3 = std::array::from_fn(|k| (lo[k] + hi[k]) * 0.5);
+                    let own = Lump {
+                        shape: *shape,
+                        bone: b,
+                        toward: None,
+                        skin: 0,
+                        own: false,
+                        rest,
+                    };
+                    let own = (solid && under).then_some(&own);
+                    let mut sight = |p: V3| {
+                        out.push(Sight {
+                            at: ground.seen(rest.out(p), own),
+                            room: room * ground.px,
+                            under,
+                            later: comes[b],
+                        });
+                    };
+                    sight(middle);
+                    if room < ALL {
+                        continue;
+                    }
+                    for k in 0..8 {
+                        let (s, c) = libm::sincosf(k as f32 * PI / 4.0);
+                        let mut p = middle;
+                        p[0] += (hi[0] - lo[0]) * 0.46 * c;
+                        p[2] += (hi[2] - lo[2]) * 0.46 * s;
+                        sight(p);
+                    }
+                }
+            };
         let shines = |s: usize| {
             if self.model.skins[s].glow > 0.5 {
                 MIDDLE
@@ -573,42 +704,71 @@ impl<'a> Body<'a> {
         };
         for m in &self.model.marks {
             let room = if m.keep { ALL } else { shines(m.skin) };
-            see(&m.shape, &m.bone, m.at, m.turn, m.mirror, room);
+            see(&m.shape, &m.bone, m.at, m.turn, m.mirror, room, false);
         }
         for p in &self.model.parts[..parts] {
-            see(&p.shape, &p.bone, p.at, p.turn, p.mirror, shines(p.skin));
+            see(
+                &p.shape,
+                &p.bone,
+                p.at,
+                p.turn,
+                p.mirror,
+                shines(p.skin),
+                true,
+            );
         }
         out
     }
 
-    /// The pieces of one detail on one shape, no more than there is `room` for. How many there are now.
-    fn lay(
-        &mut self,
-        d: &'a Detail,
-        spot: &Spot,
-        ground: &Ground<'_>,
-        path: &str,
-        who: f32,
-        room: usize,
-    ) -> usize {
-        let mut laid = 0;
-        let start = self.scope.mark();
-        let side = self.joints[spot.bone].side;
-        let flip = side < 0.0;
-        for (axis, v) in ["hx", "hy", "hz"].into_iter().zip(spot.half) {
+    /// What the formulas of a detail may ask for on one shape.
+    fn measures(&mut self, lay: &Lay<'a, '_>, px: f32) {
+        for (axis, v) in ["hx", "hy", "hz"].into_iter().zip(lay.spot.half) {
             self.scope.set(axis, v);
         }
-        for (name, v) in [("px", ground.px), ("who", who), ("side", side)] {
+        let side = self.joints[lay.spot.bone].side;
+        for (name, v) in [("px", px), ("who", lay.who), ("side", side)] {
             self.scope.set(name, v);
         }
-        for (name, range) in &d.dials {
-            let v = self.design.dial(name, *range, path);
+        for (name, range) in &lay.detail.dials {
+            let v = self.design.dial(name, *range, &lay.path);
             self.scope.set(name, v);
         }
-        for (name, n) in &d.lets {
+        for (name, n) in &lay.detail.lets {
             let v = n.of(&self.scope);
             self.scope.set(name, v);
         }
+    }
+
+    /// In how many places a detail would like to have a piece.
+    fn places(&mut self, lay: &Lay<'a, '_>, px: f32) -> usize {
+        let d = lay.detail;
+        let start = self.scope.mark();
+        self.measures(lay, px);
+        let mut all = 0;
+        self.repeat(Some(&d.rows), |b| {
+            let (j, m) = (b.scope.get(I).unwrap_or(1.0), b.scope.get(N).unwrap_or(1.0));
+            b.scope.set("j", j);
+            b.scope.set("m", m);
+            b.repeat(Some(&d.times), |_| all += if d.both { 2 } else { 1 });
+        });
+        self.scope.back(start);
+        all
+    }
+
+    /// The pieces of one detail on one shape: about `each` at most, and never more than are `left`. How many there are
+    /// now.
+    fn lay(&mut self, lay: &Lay<'a, '_>, ground: &Ground<'_>, each: usize, left: usize) -> usize {
+        let (d, spot, sights) = (lay.detail, lay.spot, lay.sights);
+        // When there are not enough for all places, those that get none are spread evenly.
+        let some = if lay.likely() <= each {
+            lay.places
+        } else {
+            (each * 7 / 5).min(lay.places)
+        };
+        let (mut laid, mut place) = (0_usize, 0_usize);
+        let start = self.scope.mark();
+        let flip = self.joints[spot.bone].side < 0.0;
+        self.measures(lay, ground.px);
         let mut between = None;
         self.repeat(Some(&d.rows), |b| {
             let (j, m) = (b.scope.get(I).unwrap_or(1.0), b.scope.get(N).unwrap_or(1.0));
@@ -618,8 +778,10 @@ impl<'a> Body<'a> {
                 let (round, up) = (d.round.of(&b.scope), d.up.of(&b.scope));
                 let sides: &[f32] = if d.both { &[1.0, -1.0] } else { &[1.0] };
                 for s in sides {
-                    if laid == room {
-                        return;
+                    place += 1;
+                    let one = place * some / lay.places > (place - 1) * some / lay.places;
+                    if laid == left || !one {
+                        continue;
                     }
                     let flip = flip ^ (*s < 0.0);
                     let round = if flip { -round } else { round };
@@ -630,7 +792,7 @@ impl<'a> Body<'a> {
                     if d.both {
                         b.scope.set("side", *s);
                     }
-                    if b.piece(d, spot, ground, site, flip, up, &mut between) {
+                    if b.piece(d, spot, ground, sights, site, flip, up, &mut between) {
                         laid += 1;
                     }
                     b.scope.back(mark);
@@ -651,6 +813,7 @@ impl<'a> Body<'a> {
         d: &'a Detail,
         spot: &Spot,
         ground: &Ground<'_>,
+        sights: &[(Sight, V3)],
         site: Site,
         flip: bool,
         up: f32,
@@ -686,11 +849,7 @@ impl<'a> Body<'a> {
         self.call(IT, None);
         // They were made as if the place were the root. A mirrored one becomes two.
         let mirrored = |at: V3, turn: V3, shape: &Shape| {
-            let mut shape = *shape;
-            if let Shape::Limb { to, .. } = &mut shape {
-                *to = across(*to);
-            }
-            (across(at), [turn[0], -turn[1], -turn[2]], shape)
+            (across(at), [turn[0], -turn[1], -turn[2]], shape.across())
         };
         let mut new = Vec::new();
         for mut p in self.model.parts.split_off(parts) {
@@ -718,21 +877,25 @@ impl<'a> Body<'a> {
             }
             painted.push(m);
         }
-        let blocks = |shape: &Shape, at: V3, turn: V3| {
-            ground.in_the_way(&Lump {
-                shape: *shape,
-                bone: 0,
-                toward: None,
-                skin: 0,
-                own: false,
-                rest: Rest(site.0.then(&Mat::turn(turn)), site.out(at)),
+        let blocks = |later: bool| {
+            let made = new.iter().map(|p| (p.shape, p.at, p.turn));
+            let mut all = made.chain(painted.iter().map(|m| (m.shape, m.at, m.turn)));
+            all.any(|(shape, at, turn)| {
+                let lump = Lump {
+                    shape,
+                    bone: 0,
+                    toward: None,
+                    skin: 0,
+                    own: false,
+                    rest: Rest(site.0.then(&Mat::turn(turn)), site.out(at)),
+                };
+                ground.in_the_way(&lump, sights, later)
             })
         };
-        if new.iter().any(|p| blocks(&p.shape, p.at, p.turn))
-            || painted.iter().any(|m| blocks(&m.shape, m.at, m.turn))
-        {
+        if blocks(false) {
             return false;
         }
+        let yields = blocks(true);
 
         let mut name = self.model.bones[bone].name.clone();
         let mut inner = Rest(on.0.flipped().then(&site.0), on.back(site.1));
@@ -757,6 +920,21 @@ impl<'a> Body<'a> {
                 self.model.bones.len() - 1
             });
             name.clone_from(&self.model.bones[b].name);
+        }
+        if yields {
+            let own = format!("{name}-until");
+            if !self.model.bones.iter().any(|b| b.name == own) {
+                self.model.bones.push(Bone {
+                    name: own.clone(),
+                    parent: Some(name),
+                    ..Bone::default()
+                });
+                self.joints.push(Joint {
+                    yields: true,
+                    ..Joint::default()
+                });
+            }
+            name = own;
         }
         if let Some(role) = &d.role {
             // It swings by itself.
@@ -799,7 +977,36 @@ impl<'a> Body<'a> {
     }
 }
 
+/// How many each may have at most, so that together these get no more than there is. Who asks for less gets all of it.
+fn fair(mut there: usize, asked: impl Iterator<Item = usize>) -> usize {
+    let mut asked: Vec<usize> = asked.collect();
+    asked.sort_unstable();
+    for (k, a) in asked.iter().enumerate() {
+        let each = there / (asked.len() - k);
+        if *a > each {
+            return each;
+        }
+        there -= a;
+    }
+    usize::MAX
+}
+
 /// The skin of whatever a piece is on.
 const IT: u64 = Word::key("it");
 const I: u64 = Word::key("i");
 const N: u64 = Word::key("n");
+
+#[cfg(test)]
+mod tests {
+    use super::fair;
+
+    #[test]
+    fn who_asks_for_most_gives_way() {
+        let of = |there: usize, asked: &[usize]| fair(there, asked.iter().copied());
+        assert_eq!(of(100, &[10, 20, 30]), usize::MAX);
+        assert_eq!(of(60, &[10, 20, 30]), usize::MAX);
+        assert_eq!(of(50, &[30, 10, 20]), 20);
+        assert_eq!(of(70, &[100, 10, 200]), 30);
+        assert_eq!(of(0, &[5]), 0);
+    }
+}

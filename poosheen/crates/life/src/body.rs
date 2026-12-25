@@ -25,6 +25,8 @@ pub struct Joint {
     pub brought: bool,
     /// Of the plan itself, and not of a feature.
     pub own: bool,
+    /// Lies where something comes out later, and is gone from then on.
+    pub yields: bool,
     /// What it leaves to the other half of a joined body, as shares of how far it is moved and turned: while it gets
     /// about or rests, and while it fights.
     pub leaves: [f32; 2],
@@ -494,6 +496,7 @@ impl<'a> Body<'a> {
                         brought: false,
                         own: p.own,
                         leaves: [0.0; 2],
+                        yields: false,
                     });
                     self.model.bones.push(Bone {
                         name: format!("{}{name}{end}", p.prefix),
@@ -664,6 +667,7 @@ impl<'a> Body<'a> {
                 brought: false,
                 own: false,
                 leaves: [0.0; 2],
+                yields: false,
             });
             self.model.bones.push(Bone {
                 name: name.clone(),

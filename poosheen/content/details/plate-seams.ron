@@ -1,0 +1,17 @@
+// Beaten from many small pieces by someone who had no large one.
+(
+    on: ["armor"],
+    layer: "skin",
+    fit: (weight: 3),
+    lets: [("gap", "max(11 * px, hx * 0.44)")],
+    rows: "max(round(1.8 * hz / gap), 2)",
+    times: "max(round(6.28 * hx / gap), 5)",
+    round: "(i + 0.5 * (j % 2)) * 360 / n",
+    up: "1.0 - 2 * (j - 0.5) / m",
+    sketch: (parts: [
+        (skin: "it", shape: Limb(to: (0, 0, "gap"), from_r: "1.7 * px", to_r: "1.7 * px"), at: (0, "0.1 * px", "-gap * 0.5")),
+        (skin: "it", shape: Limb(to: ("gap * 0.5", "-gap * gap * 0.12 / hx", 0), from_r: "1.7 * px", to_r: "1.5 * px"), at: (0, "0.1 * px", "-gap * 0.5"), mirror: true),
+        (skin: "trim", shape: Ball("2.1 * px"), at: (0, "0.6 * px", "-gap * 0.5")),
+        (skin: "dark", when: "roll(0, 1, j + 3) - 0.4", shape: Ball("1.5 * px"), at: ("gap * 0.25", "0 * px", "gap * 0.05")),
+    ]),
+)

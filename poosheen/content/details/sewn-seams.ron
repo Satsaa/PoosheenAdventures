@@ -1,0 +1,18 @@
+// Whoever sewed it shut was in a hurry.
+(
+    on: ["trunk", "bulk", "head", "coil"],
+    layer: "skin",
+    fit: (weight: 2.5, only: ["stuffed", "handed", "gaunt", "quadruped"], suits: [("stuffed", 3), ("gaunt", 1.6)], never: ["mineral", "wooden", "ghostly", "furry", "feathered", "jelly"]),
+    lets: [("gap", "max(17 * px, hx * 0.55)")],
+    rows: "max(round(1.7 * hz / gap), 2)",
+    times: "max(round(5.6 * hx / gap), 4)",
+    round: "(i + 0.5 * (j % 2)) * 360 / n + roll(-12, 12, j)",
+    up: "1.0 - 2 * (j - 0.5) / m + roll(-0.08, 0.08, j + 5)",
+    sketch: (
+        lets: [("l", "gap * roll(0.32, 0.46, j + 3)"), ("t", "roll(-55, 55, j + 9)")],
+        parts: [
+            (skin: "it", shape: Limb(to: (0, 0, "l * 2"), from_r: "2.2 * px", to_r: "1.2 * px"), at: ("-l * sin(t)", "-0.4 * px", "-l * cos(t)"), turn: (0, "t", 0)),
+            (skin: "horn", times: 3, shape: Limb(to: ("6 * px", 0, 0), from_r: "1 * px", to_r: "1 * px"), at: ("(i - 2) * l * 0.55 * sin(t) - 3 * px * cos(t)", "1.6 * px", "(i - 2) * l * 0.55 * cos(t) + 3 * px * sin(t)"), turn: (0, "t", 0)),
+        ],
+    ),
+)

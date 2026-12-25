@@ -7,22 +7,28 @@ use crate::grain::stands_out;
 use crate::pose::Camera;
 use crate::shape::{Faces, around};
 use crate::solid::Solid;
-use crate::trace::{Layer, start, through};
+use crate::trace::{Frame, Layer, start, through};
 use crate::vec::{add, dot, each, len, mul, sub};
 use content::model::{Shape, V3};
 
 /// Stretches of the line of sight looked at for one pixel. Hardly any pixel has a quarter of it behind it.
 const MOST: usize = 64;
+/// Pixels along the side of a cell.
+const CELL: i32 = 8;
 
 /// All that may lie behind a pixel, made ready for many.
 pub struct Behind {
     /// For each solid its members: the direction of sight in the member's own space, and what it is larger by there.
     ways: Vec<Vec<(V3, f32)>>,
+    /// The solids that may be met in each cell of the picture, in their order: great creatures have hundreds.
+    cells: Vec<Vec<usize>>,
+    /// Of the picture.
+    frame: Frame,
     camera: Camera,
 }
 
 impl Behind {
-    pub fn new(solids: &[Solid], camera: Camera) -> Self {
+    pub fn new(solids: &[Solid], layers: &[Layer], frame: Frame, camera: Camera) -> Self {
         let away = camera.away();
         let ways = |s: &Solid| {
             let one = |m: &crate::solid::Member| {
@@ -31,10 +37,39 @@ impl Behind {
             };
             s.pieces.iter().map(one).collect()
         };
-        Self {
+        let mut out = Self {
             ways: solids.iter().map(ways).collect(),
+            cells: Vec::new(),
+            frame,
             camera,
+        };
+        let (wide, high) = out.size();
+        out.cells.resize(wide * high, Vec::new());
+        for (i, f) in layers.iter().map(|l| l.frame).enumerate() {
+            if f.x0 >= f.x1 || f.y0 >= f.y1 {
+                continue;
+            }
+            let ((x0, y0), (x1, y1)) = (out.cell(f.x0, f.y0), out.cell(f.x1 - 1, f.y1 - 1));
+            for y in y0..=y1 {
+                for x in x0..=x1 {
+                    out.cells[y * wide + x].push(i);
+                }
+            }
         }
+        out
+    }
+
+    /// Cells across and down.
+    fn size(&self) -> (usize, usize) {
+        let cells = |n: usize| n / CELL as usize + 1;
+        (cells(self.frame.wide()), cells(self.frame.high()))
+    }
+
+    /// The cell a pixel is in. What is outside the picture belongs to those at its edge.
+    fn cell(&self, x: i32, y: i32) -> (usize, usize) {
+        let (wide, high) = self.size();
+        let one = |v: i32, most: usize| ((v / CELL).max(0) as usize).min(most - 1);
+        (one(x - self.frame.x0, wide), one(y - self.frame.y0, high))
     }
 
     /// From where the line of sight through a pixel first meets something, `first`, to where it comes out into the air,
@@ -49,8 +84,10 @@ impl Behind {
         let from = start(x, y, self.camera);
         let mut met = [(0.0f32, 0.0f32); MOST];
         let mut n = 0;
-        for ((solid, layer), ways) in solids.iter().zip(layers).zip(&self.ways) {
-            let mut among = layer.among(x, y, first);
+        let (column, row) = self.cell(x, y);
+        for &s in &self.cells[row * self.size().0 + column] {
+            let (solid, ways) = (&solids[s], &self.ways[s]);
+            let mut among = layers[s].among(x, y, first);
             while among != 0 && n < MOST {
                 let i = among.trailing_zeros() as usize;
                 among &= among - 1;

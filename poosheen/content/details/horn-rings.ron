@@ -1,0 +1,15 @@
+// One for every winter.
+(
+    on: ["horn"],
+    layer: "rings",
+    fit: (weight: 3),
+    rows: "max(round(1.3 * hz / max(6 * px, hx * 0.62)), 2)",
+    times: 3,
+    round: "(i - 1) * 120 + 12 * j",
+    up: "0.92 - 1.3 * (j - 0.5) / m",
+    sketch: (
+        lets: [("w", "hx * (1.0 + 0.8 * (0.92 - 1.3 * (j - 0.5) / m))")],
+        parts: [(skin: "it", shape: Egg(("w * 0.98", "max(w * 0.34, 2.2 * px)", "max(hx * 0.24, 2.4 * px)")), at: (0, "-w * 0.10", 0), turn: (-14, 0, 0))],
+        marks: [(skin: "dark", shape: Egg(("w * 1.1", "4 * px", "1 * px")), at: (0, 0, "-max(hx * 0.24, 2.4 * px) - 0.6 * px"))],
+    ),
+)

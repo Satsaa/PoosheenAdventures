@@ -1,0 +1,20 @@
+// It has frowned with all of its body for a long time.
+(
+    on: ["trunk", "bulk", "head", "coil"],
+    layer: "skin",
+    fit: (weight: 3, only: ["warmblood", "coldblood", "soft", "finned", "jelly"], never: ["furry", "feathered", "stony", "mineral"]),
+    lets: [("gap", "max(11 * px, hz * 0.32)")],
+    rows: "max(round(1.8 * hz / gap), 2)",
+    times: "max(round(6.28 * hx / (gap * 1.5)), 4)",
+    round: "(i + 0.5 * (j % 2)) * 360 / n + roll(-8, 8, j)",
+    up: "1.0 - 2 * (j - 0.5) / m + roll(-0.06, 0.06, j + 5)",
+    sketch: (
+        lets: [("w", "gap * roll(0.55, 0.8, j + 3)"), ("t", "roll(-14, 14, j + 8)")],
+        parts: [
+            (skin: "it", shape: Limb(to: ("w * 0.8", "-w * 0.16", "-w * 0.22"), from_r: "2.6 * px", to_r: "1 * px"), mirror: true, turn: (0, "t", 0)),
+        ],
+        marks: [
+            (skin: "dark", shape: Limb(to: ("w * 0.8", "-w * 0.16", "-w * 0.22"), from_r: "1.6 * px", to_r: "0.8 * px"), at: (0, 0, "-3 * px"), mirror: true, turn: (0, "t", 0)),
+        ],
+    ),
+)

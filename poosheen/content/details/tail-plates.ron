@@ -1,7 +1,7 @@
 (
     on: ["tail"],
     layer: "ridge",
-    fit: (weight: 3, only: ["scaly", "coldblood", "chitin", "armored-body"], never: ["soft", "jelly", "tentacled"]),
+    fit: (weight: 3, only: ["scaly", "coldblood", "chitin", "armored-body"], never: ["soft", "jelly", "tentacled", "dragon", "burrowing"]),
     rows: "max(round(1.8 * hz / max(9 * px, hx * 0.7)), 2)",
     round: 180,
     up: "0.9 - 1.8 * (j - 0.5) / m",

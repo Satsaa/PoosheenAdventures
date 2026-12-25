@@ -1,0 +1,17 @@
+// It has been used.
+(
+    on: ["horn"],
+    layer: "rings",
+    fit: (weight: 1.5),
+    rows: 3,
+    times: 3,
+    round: "(i - 1) * 120 + roll(-25, 25, i + 3 * j)",
+    up: "0.8 - 0.5 * (j - 1)",
+    sketch: (
+        lets: [("w", "hx * (1.0 + 0.8 * (0.8 - 0.5 * (j - 1)))")],
+        parts: [
+            (skin: "it", shape: Egg(("w * 0.5", "max(w * 0.3, 2.2 * px)", "hz * 0.24")), at: ("w * roll(-0.4, 0.4, i + 5 * j)", "-w * 0.06", 0), turn: (-6, "roll(-14, 14, i + j)", 0)),
+        ],
+        marks: [(skin: "dark", shape: Limb(to: ("w * roll(-0.5, 0.5, j + i)", 0, "-hz * 0.34"), from_r: "1.4 * px", to_r: "0.6 * px"), at: ("w * 0.3", 0, "hz * 0.2"))],
+    ),
+)

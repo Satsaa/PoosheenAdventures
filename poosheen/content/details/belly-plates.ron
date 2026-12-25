@@ -2,7 +2,7 @@
 (
     on: ["trunk"],
     layer: "build",
-    fit: (weight: 4, only: ["scaly", "coldblood"], suits: [("scaly", 3)], never: ["jelly", "soft", "shelled", "one-eyed"]),
+    fit: (weight: 4, only: ["scaly", "coldblood"], suits: [("scaly", 3)], never: ["jelly", "soft", "shelled", "one-eyed", "dragon"]),
     lets: [("many", "max(round(1.7 * hz / max(8 * px, hz * 0.22)), 3)")],
     rows: "many",
     up: "-0.85 + 1.75 * (j - 0.5) / m",

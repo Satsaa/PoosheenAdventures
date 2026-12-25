@@ -357,6 +357,39 @@ fn the_great_have_detail_and_the_small_have_none() {
     assert!(plain.is_empty(), "{plain:#?}");
 }
 
+/// A great one is no blob: wherever one looks there is an edge or a piece not far away.
+#[test]
+fn the_great_have_no_large_smooth_surface() {
+    // Of all that is drawn. What is smaller than the other is a cheek or a horn, however small its owner.
+    const SHARE: f32 = 0.05;
+    const FAR: f32 = 5.0;
+    let c = &*CONTENT;
+    let plans: Vec<_> = c.plans.iter().collect();
+    let smooth: Vec<String> = plans
+        .into_par_iter()
+        .flat_map_iter(|(plan, name, _)| {
+            let of = move |rank: Role, seed: u64| {
+                let at = circumstances(seed as usize * 4 % LANDS.len(), rank, 0.5);
+                let m = Species::new(plan, &at, seed, c).member(0, c);
+                let forms = m.stage.iter().flat_map(|s| &s.forms);
+                let forms = forms.map(|f| f.as_ref().and_then(|f| m.model.formed(f)));
+                let found = forms.enumerate().filter_map(|(k, form)| {
+                    let model = form.unwrap_or_else(|| m.model.clone());
+                    let bare = judge::bare(&model, 32, Dir8::S, &judge::SPARED);
+                    let part = &model.parts[bare.part.min(model.parts.len() - 1)].bone;
+                    (bare.share > SHARE && bare.far > FAR)
+                        .then(|| format!("{name} {rank:?} {seed}, form {k}: {bare:?} on {part}"))
+                });
+                found.collect::<Vec<_>>()
+            };
+            [Role::Miniboss, Role::Boss]
+                .into_iter()
+                .flat_map(move |rank| (0..3).flat_map(move |seed| of(rank, seed)))
+        })
+        .collect();
+    assert!(smooth.is_empty(), "{smooth:#?}");
+}
+
 #[test]
 fn species_of_a_region_differ() {
     let c = &*CONTENT;

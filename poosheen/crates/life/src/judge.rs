@@ -68,6 +68,101 @@ fn blind(model: &Model) -> Option<Model> {
     Some(blind)
 }
 
+/// Starts of the names of bones that are bare on purpose, or no part of a creature.
+pub const SPARED: [&str; 2] = ["weakspot", "shroud"];
+
+/// The largest round patch of a drawing with nothing in it: no line, no edge, no other skin.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Bare {
+    /// How far it goes from its middle, in pixels.
+    pub far: f32,
+    /// Its share of all that is drawn.
+    pub share: f32,
+    pub at: (i32, i32),
+    /// The part of the model it is on.
+    pub part: usize,
+}
+
+/// Where a creature is barest, seen from a side. Grain does not count, for a ball with hair painted on it is still a
+/// ball. Neither do eyes and what glows: they are bare on purpose, and so is what is on bones whose names start with one
+/// of those that are `spared`.
+pub fn bare(model: &Model, px: u16, view: Dir8, spared: &[&str]) -> Bare {
+    // How far two pixels side by side may lean apart on one surface: a bit less than 20 degrees.
+    const EVEN: f32 = 0.94;
+    const PAINT: usize = 40_000;
+    let mut plain = model.clone();
+    let skins = std::mem::take(&mut plain.skins);
+    let named = |skin: usize, name: usize| {
+        let mut s = skins[skin].clone();
+        (s.grain, s.flow, s.ramp.index) = (None, None, name as u16);
+        s
+    };
+    // Every part and every mark in a color of its own, by which it is known in the drawing.
+    for (i, p) in plain.parts.iter_mut().enumerate() {
+        plain.skins.push(named(p.skin, i));
+        p.skin = i;
+    }
+    for (i, m) in plain.marks.iter_mut().enumerate() {
+        plain.skins.push(named(m.skin, PAINT + i));
+        m.skin = plain.skins.len() - 1;
+        m.glint = None;
+    }
+    let b = Baker::new(&plain, px).bake("idle", 0, view);
+    let of = |t: &Texel| usize::from(u16::from_le_bytes(t.ramp));
+    let normal = |t: &Texel| t.normal.map(|v| (f32::from(v) - 128.0) / 127.0);
+    let skin = |t: &Texel| match of(t) {
+        i if i >= PAINT => model.marks[i - PAINT].skin,
+        i => model.parts[i].skin,
+    };
+    let blank = |x: i32, y: i32| {
+        let t = b.get(x, y).filter(|t| t.cover == Cover::Full)?;
+        let part = of(t);
+        let meant = part >= PAINT && model.marks[part - PAINT].keep
+            || part < PAINT && spared.iter().any(|s| model.parts[part].bone.starts_with(s))
+            || skins[skin(t)].glow > 0.5;
+        (!meant).then_some(t)
+    };
+    let (w, h) = (i32::from(b.w), i32::from(b.h));
+    // How far it is to an edge, by steps to the sides and across.
+    let mut far = vec![0.0f32; b.texels.len()];
+    let at = |x: i32, y: i32| (y * w + x) as usize;
+    for (x, y, t) in shown(&b) {
+        let even = blank(x, y).is_some()
+            && [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().all(|(i, j)| {
+                blank(x + i, y + j).is_some_and(|o| {
+                    let (m, n) = (normal(t), normal(o));
+                    skin(o) == skin(t) && m[0] * n[0] + m[1] * n[1] + m[2] * n[2] > EVEN
+                })
+            });
+        far[at(x, y)] = if even { f32::MAX } else { 0.0 };
+    }
+    let mut out = Bare::default();
+    for back in [false, true] {
+        for i in 0..w * h {
+            let i = if back { w * h - 1 - i } else { i };
+            let (x, y, s) = (i % w, i / w, if back { 1 } else { -1 });
+            for (dx, dy, d) in [
+                (s, 0, 1.0),
+                (0, s, 1.0),
+                (s, s, std::f32::consts::SQRT_2),
+                (-s, s, std::f32::consts::SQRT_2),
+            ] {
+                let inside = (0..w).contains(&(x + dx)) && (0..h).contains(&(y + dy));
+                let next = if inside { far[at(x + dx, y + dy)] } else { 0.0 };
+                far[at(x, y)] = far[at(x, y)].min(next + d);
+            }
+            if back && far[at(x, y)] > out.far {
+                out.far = far[at(x, y)];
+                out.at = (x - b.pivot.x, y - b.pivot.y);
+                out.part = b.get(x, y).map_or(0, of);
+            }
+        }
+    }
+    let all = shown(&b).count().max(1);
+    out.share = std::f32::consts::PI * out.far * out.far / all as f32;
+    out
+}
+
 pub fn look(model: &Model, palette: &Palette) -> Look {
     let (mut out, front) = glance(model, palette);
     out.face = faces(model, &front);

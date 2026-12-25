@@ -1,0 +1,19 @@
+// Others have tried.
+(
+    on: ["trunk", "bulk", "head", "coil"],
+    layer: "skin",
+    fit: (weight: 0.6, never: ["furry", "feathered", "ghostly"]),
+    lets: [("gap", "max(12 * px, hx * 0.40)")],
+    rows: "max(round(1.8 * hz / gap), 2)",
+    times: "max(round(5.8 * hx / gap), 4)",
+    round: "(i + 0.5 * (j % 2)) * 360 / n + roll(-12, 12, j)",
+    up: "1.02 - 2 * (j - 0.5) / m + roll(-0.09, 0.09, j + 5)",
+    sketch: (
+        lets: [("l", "gap * roll(0.26, 0.42, j + 3)"), ("t", "roll(20, 70, j + 9) * (1 - 2 * (i % 2))")],
+        parts: [
+            (skin: "it", shape: Limb(to: (0, 0, "l * 2"), from_r: "2.8 * px", to_r: "1.4 * px"), at: ("-l * sin(t)", "-0.4 * px", "-l * cos(t)"), turn: (0, "t", 0)),
+            (skin: "it", when: "roll(0, 1, j + 30) - 0.5", shape: Limb(to: (0, 0, "l * 1.2"), from_r: "2 * px", to_r: "1.2 * px"), at: ("-l * 0.6 * sin(t) + 5 * px * cos(t)", "-0.4 * px", "-l * 0.6 * cos(t) - 5 * px * sin(t)"), turn: (0, "t", 0)),
+        ],
+        marks: [(skin: "dark", shape: Limb(to: (0, 0, "l * 1.6"), from_r: "1 * px", to_r: "0.6 * px"), at: ("-l * 0.8 * sin(t)", 0, "-l * 0.8 * cos(t)"), turn: (0, "t", 0))],
+    ),
+)

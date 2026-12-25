@@ -1,0 +1,2 @@
+// Somebody sewed it, and nobody has mended it since.
+(worn: ["raiment", "clothes", "garb", "sleeves", "hat"], least: 6, layers: [("mend", 1), ("hem", 1)], lesser: ["mend"])

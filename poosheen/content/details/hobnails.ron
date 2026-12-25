@@ -1,0 +1,14 @@
+// Each of them was a horseshoe's once.
+(
+    on: ["held"],
+    layer: "haft",
+    fit: (weight: 2),
+    rows: 3,
+    times: 5,
+    round: "(i + 0.5 * (j % 2)) * 360 / n",
+    up: "-0.92 + 0.24 * (j - 1)",
+    sketch: (
+        parts: [(skin: "metal", shape: Egg(("2.4 * px", "2.2 * px", "2.4 * px")))],
+        marks: [(skin: "dark", shape: Ball("3.4 * px"))],
+    ),
+)

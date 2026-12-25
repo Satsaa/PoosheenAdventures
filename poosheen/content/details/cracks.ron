@@ -1,0 +1,20 @@
+// It has been one piece for a very long time, and is getting tired of it.
+(
+    on: ["trunk", "bulk", "head", "coil", "shell"],
+    layer: "skin",
+    fit: (weight: 3, only: ["mineral", "stony", "wooden", "hollow", "shelled"], never: ["furry", "feathered"]),
+    lets: [("gap", "max(13 * px, hx * 0.40)")],
+    rows: "max(round(1.7 * hz / gap), 2)",
+    times: "max(round(6 * hx / gap), 4)",
+    round: "(i + 0.5 * (j % 2)) * 360 / n + roll(-10, 10, j)",
+    up: "1.0 - 2 * (j - 0.5) / m + roll(-0.08, 0.08, j + 5)",
+    sketch: (
+        lets: [("a", "gap * roll(-0.4, 0.4, j + 3)"), ("b", "gap * roll(-0.4, 0.4, j + 21)")],
+        parts: [(skin: "it", shape: Box(("gap * 0.20", "2 * px", "gap * 0.16"), "0.8 * px"), at: ("a + gap * 0.16", "0.3 * px", "gap * 0.12"), turn: ("roll(-14, 6, j + 50)", "roll(-30, 30, j + 51)", "roll(-12, 12, j + 52)"))],
+        marks: [
+            (skin: "dark", shape: Limb(to: ("a", 0, "-gap * 0.45"), from_r: "0.9 * px", to_r: "1.7 * px"), at: (0, 0, "gap * 0.45")),
+            (skin: "dark", shape: Limb(to: ("b - a", 0, "-gap * 0.45"), from_r: "1.7 * px", to_r: "0.7 * px"), at: ("a", 0, 0)),
+            (skin: "dark", shape: Limb(to: ("-a * 1.1", 0, "-gap * 0.22"), from_r: "1.3 * px", to_r: "0.6 * px"), at: ("a", 0, 0)),
+        ],
+    ),
+)
