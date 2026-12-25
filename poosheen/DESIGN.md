@@ -149,6 +149,10 @@ its foot, and every bridge, is baked a second time as the water sees it, from be
 its own picture upside down. That follows from the picture's own heights, and `underside` in a model says otherwise.
 Foam lies where those heights cross the water. Only sway, waves and rings of rain are left to `water.wgsl`.
 
+A liquid is `Flat`, and all there is to see on it (strokes of light, patches, boulders, leaves, bubbles) is strewn piece by
+piece by the place in the world, so none of it comes back after a few tiles. What floats gathers along banks, in corners and
+about what stands there. Drifts of mud (`murk`) are in the depth (`view::shore`), not in the picture.
+
 The map is drawn from the area's data in a light of its own (mood `map`): roads, rivers and coasts are never
 lost between two pixels, woods and peaks are small signs. Towns are named first, then countries in large
 letters, then what is near.

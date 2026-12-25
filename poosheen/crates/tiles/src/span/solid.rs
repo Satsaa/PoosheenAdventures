@@ -438,9 +438,7 @@ fn shade(stock: &Stock, place: &Place, s: &Solid, hit: &Hit, edge: bool, below: 
         px: [place.step, p],
         period: [place.repeat, 4.0],
         time: 0.0,
-        flow: None,
         variant: 0,
-        lively: 1.0,
         patch: None,
     };
     if let Some(cut) = &s.cut {

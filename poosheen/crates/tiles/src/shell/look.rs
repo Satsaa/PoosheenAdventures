@@ -227,9 +227,7 @@ impl House<'_> {
             px: [self.px; 2],
             period: [8.0, 8.0],
             time: 0.0,
-            flow: None,
             variant: 0,
-            lively: 1.0,
             patch: None,
         }
     }

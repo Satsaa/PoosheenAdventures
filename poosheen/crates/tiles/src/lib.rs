@@ -8,6 +8,7 @@
 //! piece is a cut-out of one along tile sides and diagonals, and whatever is drawn where two surfaces meet is
 //! a strip that ends at its neighbour's in a shared mitre.
 
+mod afloat;
 mod around;
 mod bake;
 mod caps;
@@ -97,14 +98,12 @@ impl Tileset {
             .iter()
             .map(|(_, _, m)| m.clone())
             .collect();
-        // What lies about on dry ground is drawn by itself, across tile sides.
+        // What lies about on a ground or a liquid is drawn by itself, across tile sides.
         let strewn = materials
             .iter_mut()
             .map(|m| {
-                if m.liquid.is_some() {
-                    return Vec::new();
-                }
-                let (loose, own) = m.ground.layers.drain(..).partition(content::Layer::loose);
+                let wet = m.liquid.is_some();
+                let (loose, own) = m.ground.layers.drain(..).partition(|l| l.loose(wet));
                 m.ground.layers = own;
                 loose
             })
@@ -208,6 +207,11 @@ impl Tileset {
                 && Point::new(tile(thing.at.x), tile(thing.at.y)) == chunk
             {
                 scraps::litter(&around, thing.at, *m, *far, thing.seed as u32, &mut laid);
+            }
+            if Point::new(tile(thing.at.x), tile(thing.at.y)) == chunk
+                && self.things.get(usize::from(thing.thing)) == Some(&None)
+            {
+                lay::gather(&around, thing.at, thing.seed as u32, &mut laid);
             }
         }
         for thing in &area.things {
@@ -356,6 +360,17 @@ impl Tileset {
         };
         match self.keys.get(i as usize) {
             Some(Key::Wall(w)) => Surface::WALL + w.face as u8,
+            // Leaves lie on the water and hide what is in it. All else there is light on it.
+            Some(Key::Strew {
+                material, layer, ..
+            }) if known(*material).is_some_and(|m| m.liquid.is_some()) => {
+                let own = &self.stock.strewn[usize::from(*material)][usize::from(*layer)];
+                if own.floats() {
+                    Surface::DRY
+                } else {
+                    water(*material)
+                }
+            }
             Some(Key::Liquid { material, .. }) => water(*material),
             Some(Key::Fall { .. }) => Surface::FALL,
             Some(Key::Span(_)) => Surface::SPAN | Surface::FREE,
