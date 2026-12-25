@@ -37,7 +37,7 @@ pub struct Creature {
     pub stage: Option<Stage>,
     /// Everything of the content that went into it.
     pub from: Vec<Chosen>,
-    /// The words of its species, with how it gets about and its temper: what habits go by.
+    /// The words of its species and of the features it got, with how it gets about and its temper: what habits go by.
     pub words: Words,
 }
 

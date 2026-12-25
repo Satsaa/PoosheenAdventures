@@ -21,8 +21,7 @@ pub struct Circumstances {
     pub hour: Option<Hour>,
     /// Fire, ice, spark, poison: a word like the others.
     pub element: Option<String>,
-    /// An entry somebody wants to see, by its folder and number: wherever it could be chosen, it is. Nothing in a
-    /// world asks for any.
+    /// What somebody wants to see: wherever it could be chosen, it is. Nothing in a world asks for any.
     pub asks: Asks,
 }
 
@@ -35,7 +34,7 @@ impl Default for Circumstances {
             theme: None,
             hour: None,
             element: None,
-            asks: None,
+            asks: Asks::default(),
         }
     }
 }
@@ -216,7 +215,7 @@ impl Species {
             rank: *RANKS.get(usize::from(g.rank))?,
             threat: g.threat,
             words: Words::of(g.words.clone()),
-            asks: None,
+            asks: Asks::default(),
         })
     }
 

@@ -59,6 +59,16 @@ fn page(book: &mut Book, id: &str) -> Value {
     serde_json::from_str(&text).expect("JSON")
 }
 
+/// All texts in a part of a page, however deep.
+fn said(part: &Value) -> Vec<&str> {
+    match part {
+        Value::String(s) => vec![s],
+        Value::Array(all) => all.iter().flat_map(said).collect(),
+        Value::Object(all) => all.values().flat_map(said).collect(),
+        _ => Vec::new(),
+    }
+}
+
 #[test]
 fn every_file_has_a_page() {
     let book = book();
@@ -155,8 +165,11 @@ fn a_plan_shows_what_comes_of_it_and_is_named_there() {
             !p["about"].as_str().unwrap().is_empty(),
             "{id} says nothing"
         );
-        let text = format!("{}{}{}", p["name"], p["facts"], p["groups"]);
-        assert!(!text.contains(['{', '~']), "{id}: {text}");
+        for part in ["name", "facts", "groups"] {
+            for text in said(&p[part]) {
+                assert!(!text.contains(['{', '~']), "{id}: {text}");
+            }
+        }
         let title = p["title"].as_str().unwrap();
         let known = ["Variation", "State", "Addition"].contains(&title) || title.ends_with("plan");
         assert!(known, "{id} is a {title}");
@@ -314,6 +327,28 @@ fn every_entry_that_can_be_seen_has_a_picture() {
     // Should this fail, more is missing from the world than one would think.
     let all = ids.iter().filter(|i| told.contains(i)).count();
     assert!(all * 20 < ids.len(), "only told of: {told:?}");
+}
+
+/// What grows in patches is shown by what would grow there, where this world has none of it.
+#[test]
+fn what_grows_nowhere_is_shown_by_what_would_grow() {
+    let content = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
+    let mut book = book();
+    for (_, name, growth) in content.growths.iter() {
+        let id = format!("growths/{name}");
+        let could = growth.could(&content).into_iter();
+        let could: BTreeSet<String> = could
+            .map(|t| format!("things/{}", content.things.name(t)))
+            .collect();
+        assert!(!could.is_empty(), "nothing could ever grow of {id}");
+        let show = seen(&mut book, &id).unwrap_or_else(|| panic!("{id} shows nothing"));
+        if !show["note"].as_str().unwrap().contains("goes into it") {
+            continue;
+        }
+        for l in show["links"].as_array().unwrap() {
+            assert!(could.contains(l.as_str().unwrap()), "{id} shows {l}");
+        }
+    }
 }
 
 /// Who has it does what the page is about, and is not just standing there.

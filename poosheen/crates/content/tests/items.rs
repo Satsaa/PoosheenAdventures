@@ -2,7 +2,7 @@
 
 use core_::Rng;
 use pa_content::formula::{Num, Word};
-use pa_content::{Content, Model, Ref, Seat, Uses, Worth, reach};
+use pa_content::{Content, Kind, Model, Ref, Seat, Uses, Worth, reach};
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
@@ -183,4 +183,28 @@ fn great_items_are_mostly_shown_and_what_merely_stands_about_holds_nothing_neede
         }
     }
     assert!(found > 500);
+}
+
+/// What no item is made with can still be seen on one that somebody could make.
+#[test]
+fn all_that_items_are_made_with_can_be_seen_on_a_sample() {
+    fn all<T: Kind>(set: &pa_content::Set<T>) -> Vec<(&'static str, u16, String)> {
+        let all = set.iter();
+        all.map(|(r, name, _)| (T::FOLDER, r.index, name.to_owned()))
+            .collect()
+    }
+    let c = &*CONTENT;
+    let entries = [
+        all(&c.crafts),
+        all(&c.pieces),
+        all(&c.stuffs),
+        all(&c.traits),
+    ];
+    let mut without = Vec::new();
+    for (folder, entry, name) in entries.concat() {
+        if c.samples(folder, entry, 1).is_empty() {
+            without.push(format!("{folder}/{name}"));
+        }
+    }
+    assert!(without.is_empty(), "nothing shows {}", without.join(", "));
 }

@@ -1,8 +1,8 @@
 //! What has to be known of a creature to have it live: its clips, how it gets about, what it can do to others.
 
-use content::Content;
 use content::creature::{Moves, Strikes};
 use content::formula::Word;
+use content::{Content, Words};
 use life::Creature;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -22,7 +22,7 @@ pub struct Body {
     /// One at least. The first is how it is met.
     pub phases: Vec<Phase>,
     /// See [`content::habit::Habit::fit`].
-    pub words: [&'static str; 2],
+    pub words: Words,
 }
 
 pub struct Blow {
@@ -164,7 +164,7 @@ impl Body {
             tall: c.tall,
             blows,
             phases,
-            words: [c.going.moves.word(), c.temper.word()],
+            words: c.words.clone(),
             clips,
         }
     }

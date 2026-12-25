@@ -6,7 +6,7 @@ use super::census::Spot;
 use super::picture::Source;
 use super::{Book, Of, Page, capital, words};
 use content::pages::Node;
-use content::{Content, Kind, Model, Ref};
+use content::{Content, Growth, Kind, Model, Ref};
 use core_::{Form, Point, Tri};
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
@@ -17,7 +17,9 @@ const MANY: usize = 8;
 /// With fewer than so many in this world, others are grown beside them.
 const FEW: usize = 3;
 /// Creatures grown to find some that have it: where there is one already, and where there is none.
-const TRIES: (usize, usize) = (40, 240);
+const TRIES: (usize, usize) = (12, 60);
+/// Creatures grown with a coat that nobody wears, to find one in the colours asked for.
+const DYED: usize = 12;
 /// Corners of the world, where it is not the entry itself that is there.
 const CORNERS: usize = 6;
 /// How many files there may be between an entry and what shows it: a leap, the ability to do it, the boots.
@@ -81,7 +83,7 @@ impl Shown {
             Self::Told => "Places like it in this world.",
             Self::Users => "Seen on what has it.",
             Self::Against => "Seen on what it is good for.",
-            Self::Parts => "There is none in this world. This is what goes into it.",
+            Self::Parts => "None is known in this world. This is what goes into it.",
         }
     }
 }
@@ -254,7 +256,8 @@ impl Book {
             return Looks { all: living, from };
         }
         // Whatever has a place in a world and none in this one is not to be seen where others are.
-        let absent = self.counted(i) == Some(0);
+        let patches = folder == Growth::FOLDER && self.found[i].spots.is_empty();
+        let absent = patches || self.counted(i) == Some(0);
         for from in [
             Shown::Items,
             Shown::Samples,
@@ -661,7 +664,7 @@ impl Book {
             });
             let mut out: Vec<Look> = Vec::new();
             from.clear();
-            for u in users {
+            for u in users.iter().copied() {
                 if out.len() >= many {
                     break;
                 }
@@ -672,6 +675,14 @@ impl Book {
                 let shows = |l: &Look| ramp.is_none_or(|r| l.source.dyed(r));
                 let look = all.into_iter().find(shows);
                 out.extend(look.filter(|l| !out.iter().any(|o| o.to == l.to && o.name == l.name)));
+            }
+            if let Some(ramp) = ramp
+                && out.is_empty()
+            {
+                // Nobody here is of these colours, but somebody could be.
+                let grown = users.iter().map(|u| self.grown(*u, DYED, DYED * 2));
+                let look = grown.flatten().find(|l| l.source.dyed(ramp));
+                out.extend(look);
             }
             if !out.is_empty() {
                 return out;
@@ -684,7 +695,18 @@ impl Book {
     fn parts(&mut self, p: usize, many: usize) -> Vec<Look> {
         /// Neither is a part of anything by itself.
         const LOOSE: [&str; 3] = ["ramps", "particles", "moods"];
-        let all: Vec<usize> = self.pages[p].ties.has.iter().copied().collect();
+        let page = &self.pages[p];
+        let all: Vec<usize> = if page.folder == Growth::FOLDER {
+            // Not what it grows by, and also what it only names by a tag.
+            let growth = &self.content.growths[Ref::new(page.index)];
+            let things = growth.could(&self.content).into_iter();
+            things
+                .map(|t| format!("things/{}", self.content.things.name(t)))
+                .filter_map(|id| self.ids.get(&id).copied())
+                .collect()
+        } else {
+            page.ties.has.iter().copied().collect()
+        };
         let mut out = Vec::new();
         for e in all {
             if out.len() >= many {

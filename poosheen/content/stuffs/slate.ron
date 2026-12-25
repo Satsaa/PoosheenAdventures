@@ -1,1 +1,1 @@
-(plays: ["stone"], fit: (suits: [("shade", 3)]), skin: (ramp: "slate", shine: 0.1, grain: Rock(0.13)))
+(plays: ["matrix"], fit: (suits: [("shade", 3)]), skin: (ramp: "slate", shine: 0.1, grain: Rock(0.13)))

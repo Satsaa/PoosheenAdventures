@@ -1,5 +1,6 @@
 (
     names: ["Gale", "Storm", "Dawn"],
     fit: (weight: 3, only: ["airborne", "beaked"], never: ["foe", "mineral", "ghostly"], suits: [("high", 2), ("shore", 2), ("cave", 0.3)]),
+    words: ["feathered"],
     ramps: [("main", ["sky", "crimson", "white", "ginger"]), ("pale", ["cream"]), ("dark", ["navy", "wolf"]), ("accent", ["sun", "petal-red"]), ("horn", ["sun"])],
 )
