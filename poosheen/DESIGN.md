@@ -145,10 +145,11 @@ crisp shadows.
 
 Water shows what stands at it and over it, not what the picture happens to hold (`view::mirror`). Each thing, wall,
 house and bridge there is laid into the water once more, as far below it as it is above. What reaches far back from its
-foot, and every bridge, is baked a second time as the water sees it, from below (`Baker::mirrored`), and so is a wall
-that runs aslant, or its picture would be sheared; all else is its own picture upside down. That follows from the
-picture's own heights, and `underside` in a model says otherwise. Foam lies where those heights cross the water. Only
-sway, waves and rings of rain are left to `water.wgsl`.
+foot, and every bridge, is baked a second time as the water sees it, from below (`Baker::mirrored`), and so are cliffs
+that run aslant and every house (`Plan::mirrored`, of wall pieces baked from below); what is strewn about is turned over
+one by one. All else is its own picture upside down. No pixel is ever moved by its own height, for that shears. Which
+of them it is follows from the picture's own heights, and `underside` in a model says otherwise. Foam lies where those
+heights cross the water. Only sway, waves and rings of rain are left to `water.wgsl`.
 
 A liquid is `Flat`, and all there is to see on it (strokes of light, patches, boulders, leaves, bubbles) is strewn piece by
 piece by the place in the world, so none of it comes back after a few tiles. What floats gathers along banks, in corners and

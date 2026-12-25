@@ -695,6 +695,54 @@ fn leaves_gather_along_banks() {
     assert!(some > 0, "nothing floats anywhere");
 }
 
+/// Water shows a lone tuft or flower as it is, upside down about its foot: each pixel a row farther down is a row higher.
+/// What lies flat is not in it.
+#[test]
+fn water_turns_strewn_things_over_whole() {
+    let c = content();
+    let set = Tileset::new(&c, 32);
+    let (mut some, mut flat) = (0, 0);
+    for (m, layers) in set.stock.strewn.iter().enumerate() {
+        for (l, layer) in layers.iter().enumerate() {
+            let key = Key::Strew {
+                material: m as u16,
+                layer: l as u8,
+                variant: 0,
+                lone: true,
+                flow: None,
+            };
+            let below = set.mirrored(&key);
+            if !crate::paint::stands(layer) {
+                assert!(below.is_none(), "{layer:?}");
+                flat += 1;
+                continue;
+            }
+            let (Some(below), true) = (below, crate::paint::grows(layer)) else {
+                continue;
+            };
+            let above = set.picture(&key);
+            assert_eq!(above.frames.len(), below.frames.len(), "{layer:?}");
+            for (a, b) in above.frames.iter().zip(&below.frames) {
+                let at = |b: &art::Bitmap, x: i32, y: i32| {
+                    b.get(x + b.pivot.x, y + b.pivot.y)
+                        .filter(|t| t.cover != Cover::None)
+                        .copied()
+                };
+                for (x, up) in (-32..32).flat_map(|x| (1..32).map(move |up| (x, up))) {
+                    let (a, b) = (at(a, x, -up), at(b, x, up));
+                    let look = |t: art::Texel| (t.ramp, t.tone);
+                    assert_eq!(a.map(look), b.map(look), "{layer:?}: {x}, {up}");
+                    if let Some(b) = b {
+                        assert_eq!(i32::from(b.height), up, "{layer:?}: {x}, {up}");
+                        some += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(some > 100 && flat > 0, "{some}, {flat}");
+}
+
 /// Things strewn about lie on their own ground, all of them, and stand across tile sides.
 #[test]
 fn strewn_things_keep_to_their_ground() {
