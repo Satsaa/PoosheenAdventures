@@ -14,8 +14,9 @@ pub struct Prices {
     pub turn: f32,
     /// For each tier of stairs.
     pub tier: f32,
-    /// For a bridge, and for each tile of it.
-    pub bridge: (f32, f32),
+    /// For a bridge, for each tile of it, and for each that lies over dry ground: one that crosses a stream aslant
+    /// is far too large for it.
+    pub bridge: (f32, f32, f32),
     /// Longest bridge, in tiles.
     pub longest: i32,
     /// Share of the price of a leap where there is one already.
@@ -38,6 +39,22 @@ impl Line {
             .binary_search_by_key(&(i as u32), |l| l.0)
             .ok()
             .map(|k| &self.leaps[k].1)
+    }
+
+    /// What of it lies between two of its corners.
+    pub fn part(&self, from: usize, to: usize) -> Self {
+        let within = |l: &&(u32, Leap)| (from..to).contains(&(l.0 as usize));
+        let leaps = self.leaps.iter().filter(within);
+        Self {
+            at: self.at[from..=to].to_vec(),
+            leaps: leaps.map(|l| (l.0 - from as u32, l.1)).collect(),
+        }
+    }
+
+    /// Whether it runs straight on over the ground from one corner to another.
+    pub fn straight(&self, from: usize, to: usize) -> bool {
+        let way = |i: usize| pen::toward(self.at[i], self.at[i + 1]);
+        (from..to).all(|i| self.leap(i).is_none() && way(i) == way(from))
     }
 
     /// Every tile a way along it touches, also between the ends of a leap, some more than once.
@@ -154,9 +171,18 @@ impl Search {
                         Over::Wall => {
                             p.tier * f32::from((leap.levels.1 - leap.levels.0).unsigned_abs())
                         }
-                        Over::Water => p.bridge.0 + p.bridge.1 * leap.strip.long as f32,
+                        Over::Water => {
+                            p.bridge.0
+                                + p.bridge.1 * leap.strip.length()
+                                + p.bridge.2 * g.dry(&leap.strip)
+                        }
                     };
-                    let c = if leap.known.is_some() { c * p.known } else { c };
+                    let c = if leap.known.is_some() {
+                        // Best through its middle.
+                        c * p.known + 1.5 * leap.aside as f32
+                    } else {
+                        c
+                    };
                     (j, leap.levels.1, c)
                 } else {
                     continue;

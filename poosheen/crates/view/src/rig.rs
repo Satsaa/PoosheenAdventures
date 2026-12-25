@@ -96,11 +96,16 @@ impl Rig {
                     Effect::Crumbles { at_once: false, .. } => Some(Change::Falls),
                     _ => None,
                 });
+            let at = part.at.unwrap_or(placed.at);
+            let tiles = match ground {
+                Some(Change::Dries) => basin(area, at, part.tiles),
+                _ => part.tiles,
+            };
             rig.names.insert(i, rig.devices.len());
             rig.devices.push(Device {
                 thing: i,
-                at: part.at.unwrap_or(placed.at),
-                tiles: part.tiles,
+                at,
+                tiles,
                 facing: placed.facing,
                 hears: part.hears,
                 tells: part.tells,
@@ -309,6 +314,21 @@ impl Rig {
         out
     }
 
+    /// Whether anything here can be drained.
+    pub fn drains(&self) -> bool {
+        let of = |d: &Device| d.ground == Some(Change::Dries);
+        self.devices.iter().any(of)
+    }
+
+    /// All tiles that liquid can leave.
+    pub fn pools(&self) -> impl Iterator<Item = Point> {
+        let of = |d: &&Device| d.ground == Some(Change::Dries);
+        self.devices
+            .iter()
+            .filter(of)
+            .flat_map(|d| d.tiles.iter().copied())
+    }
+
     /// The tiles that are otherwise now.
     pub fn ground(&self, area: &Area) -> Vec<(Point, Tile)> {
         let mut out = Vec::new();
@@ -333,6 +353,24 @@ impl Rig {
         }
         out
     }
+}
+
+/// All the water that goes with a pool: what was told of it and the cut corners beside that, or, where nothing was,
+/// the whole pool a tile lies in or beside.
+fn basin(area: &Area, at: Point, told: Vec<Point>) -> Vec<Point> {
+    if told.is_empty() {
+        return area.pool(at);
+    }
+    let mut out = told;
+    for i in 0..out.len() {
+        for q in Dir8::CARDINAL.map(|d| out[i].step(d)) {
+            let cut = area.wet(q).is_some() && area.tile(q).is_some_and(|t| t.whole().is_none());
+            if cut && area.wet(q) == area.wet(out[i]) && !out.contains(&q) {
+                out.push(q);
+            }
+        }
+    }
+    out
 }
 
 /// A tile of a pool without its water: floor as it is beside the pool.

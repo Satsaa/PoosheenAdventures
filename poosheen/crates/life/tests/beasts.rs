@@ -143,13 +143,13 @@ fn both_halves_are_there() {
 fn dragons_are_mostly_great() {
     let c = &*CONTENT;
     let share = |rank: Role| {
-        let n = 4000;
-        let of = (0..n).filter(|&i| {
+        const TRIES: usize = 4000;
+        let of = (0..TRIES).filter(|&i| {
             let mut rng = Rng::new(3).nth(i as u64);
             let plan = plan_for(&at(i % LANDS.len(), rank), &mut rng, c);
             plan.is_some_and(|p| c.plans[p].words.iter().any(|w| w.text == "dragon"))
         });
-        of.count() as f32 / n as f32
+        of.count() as f32 / TRIES as f32
     };
     let [enemy, miniboss, boss] = RANKS.map(share);
     println!("dragons: {enemy} of enemies, {miniboss} of minibosses, {boss} of bosses");

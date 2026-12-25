@@ -1,7 +1,7 @@
 // Anything can be one. That is all there is to know about them, and it does not help.
 (
     nouns: ["Mimic"],
-    fit: (weight: 1.0, only: ["foe"], suits: [("dungeon", 4), ("ruin", 4), ("cave", 1.6), ("settled", 0.5), ("open", 0.5), ("boss", 0.1), ("miniboss", 0.5)], never: ["water"]),
+    fit: (weight: 1.0, only: ["foe"], suits: [("dungeon", 3), ("ruin", 2.5), ("cave", 1.6), ("settled", 0.5), ("open", 0.5), ("boss", 0.1), ("miniboss", 0.5)], never: ["water"]),
     words: ["mimic", "legged", "jawed"],
     ways: [("sham", 1)],
     gaits: [("scurry", 1)],

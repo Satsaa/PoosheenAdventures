@@ -1,1 +1,1 @@
-(name: "Bronze dagger", about: "Short, but it gets to the point.", tags: ["weapon", "curio"], item: (make: (stuffs: [("metal", ["bronze", "green-bronze"])])))
+(name: "Bronze dagger", about: "Short, but it gets to the point.", tags: ["weapon", "curio"], item: (uses: Breaks(60), make: (stuffs: [("metal", ["bronze", "green-bronze"])])))

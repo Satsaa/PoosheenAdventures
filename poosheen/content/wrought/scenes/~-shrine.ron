@@ -7,15 +7,16 @@
     at: [("~-land", $shrine), ("ledge", 3)],
     only: ["~-land"],
     lays: [
-        ["f.h.f", ".....", "c...s"],
-        ["s.h.s", ".....", ".f.f.", "..c.."],
-        [".fhf.", "s...s", "..c.."],
-        ["f.h", "...", "c.s"],
+        // What was left for it lies in the middle, before it, with room to walk round.
+        ["f.h.f", ".....", "..c..", "s...s"],
+        ["s.h.s", ".....", "f.c.f", "....."],
+        [".fhf.", ".....", "s.c.s", "....."],
+        ["f.h.f", ".....", "..c..", "....."],
     ],
     key: {
         'h': Any([("~-shrine", 1)]),
         'f': Any([("~-sprout", 1)], 0.8),
         's': Any([("~-menhir", 1)], 0.6),
-        'c': Prize([("pot", 1), ("chest", 1)]),
+        'c': Prize([("item-pedestal", 2), ("offering-stone", 2)]),
     },
 )

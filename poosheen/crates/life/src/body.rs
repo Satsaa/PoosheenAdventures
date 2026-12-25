@@ -231,9 +231,9 @@ impl<'a> Body<'a> {
         let wide = j.waist.0.of(&self.scope);
         let lows = self.scope.since(start);
 
-        let above = self.scope.mark();
+        let after = self.scope.mark();
         self.numbers(upper, "upper", &above.dials);
-        let ups = self.scope.since(above);
+        let ups = self.scope.since(after);
         let from = times(three(&j.from, &self.scope), -size);
         let narrow = j.waist.1.of(&self.scope) * size;
         let waist = self.joint(on, "waist", at, turn);

@@ -7,7 +7,7 @@
     temper: Lurking,
     senses: (sight: 3.5, angle: 360, hearing: 3),
     speed: 1.2,
-    weakness: (about: "Lands badly when it misses.", during: ["recover"], to: ["light", "cut"]),
+    weakness: (about: "Lands badly when it misses.", during: ["recover"], to: ["light", "shine", "cut"]),
     attacks: (1, 2),
     drops: ["money"],
 )

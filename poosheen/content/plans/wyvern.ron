@@ -1,7 +1,7 @@
 // Two legs, and what would have been arms carries it.
 (
     nouns: ["Wyvern", "Skydrake", "Shrieker", "Gallowswing"],
-    fit: (weight: 0.12, only: ["foe"], suits: [("miniboss", 7), ("boss", 12), ("high", 2.5), ("shore", 1.6), ("open", 1.4), ("dry", 1.4), ("cave", 0.5)], never: ["water"]),
+    fit: (weight: 0.12, only: ["foe"], suits: [("miniboss", 9), ("boss", 16), ("high", 2.5), ("shore", 1.6), ("open", 1.4), ("dry", 1.4), ("cave", 0.5)], never: ["water"]),
     words: ["dragon", "flyer", "coldblood", "jawed", "airborne"],
     ways: [("swooper", 2.4), ("spitter", 0.8)],
     gaits: [("fly", 1)],

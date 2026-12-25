@@ -1,12 +1,13 @@
 //! Looking at a world: camera, clock, choices. Knows neither window nor page; both only pass on what is wished.
 
 use crate::about::{Card, Hit, Telling};
+use crate::book::{Image, portrait};
 use crate::chart::{self, Banner, Country, Lettering, Sign, Wish};
 use crate::coming::Eyes;
 use crate::country;
 use crate::drift::{Air, Blaze, Moment, drift, thrown};
 use crate::export;
-use crate::frame::{Dot, Frame, Lamp, Light, Overlay, Sprite, StripId, Supply};
+use crate::frame::{Dot, Fetch, Frame, Lamp, Light, Overlay, Sprite, StripId, Supply};
 use crate::guide::{Guide, Mark};
 use crate::kiln::Store;
 use crate::knobs::{Knob, Knobs};
@@ -17,14 +18,14 @@ use crate::render::{Renderer, Stats};
 use crate::rig::Rig;
 use crate::room::Room;
 use crate::rule;
-use crate::scene::{Scene, Studio, Who};
+use crate::scene::{Clip, Scene, Studio, Who};
 use crate::settings::{Graphics, Pace, What};
-use crate::shade::{Casting, Shades};
+use crate::shade::Shades;
 use crate::sky;
 use crate::snow::{Ask, Sky, Snow};
 use content::mood::{Flashes, Over};
-use content::{Content, Mood, Particle, Recipe, Ref};
-use core_::{AreaKind, Point, World};
+use content::{Content, Kind, Mood, Particle, Recipe, Ref, Thing};
+use core_::{AreaKind, Dir8, Placed, Point, World};
 use pact::stage::{Act, Clock, Stage, Time};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -961,6 +962,27 @@ impl Viewer {
         self.told.get(&self.picked?).filter(|c| !c.name.is_empty())
     }
 
+    /// A small picture of an item on a [`Card`], by its entry there. None while it is being made.
+    pub fn portrait(&self, entry: &str) -> Option<Image> {
+        let name = entry.strip_prefix(<Thing as Kind>::FOLDER)?;
+        let thing = self.content.things.find(name.strip_prefix('/')?)?;
+        let art = &self.scene.as_ref()?.studio.art;
+        let placed = Placed {
+            thing: thing.index,
+            at: Point::new(0, 0),
+            level: 0,
+            facing: Dir8::S,
+            span: (1, 1),
+            seed: 0,
+            role: None,
+        };
+        let body = art.actor(&placed, Clip::Idle)?;
+        match art.strip(body.strip) {
+            Fetch::Ready(s) => Some(portrait(s.frames.first()?, art.palette())),
+            _ => None,
+        }
+    }
+
     /// Finds out what is pointed at now, as it may have walked on, and what there is to tell.
     fn look_up(&mut self) {
         // Nobody points out plain ground.
@@ -992,15 +1014,23 @@ impl Viewer {
                 Hit::Who(w) => scene.known_as(w),
                 _ => None,
             };
-            let card = telling.card(hit, who);
+            let holds = match hit {
+                Hit::Who(w) => scene.contents(w),
+                _ => None,
+            };
+            let card = telling.card(hit, who, holds);
             self.told.insert(hit, card);
         }
     }
 
     /// The same as [`Viewer::click`] on a tile, wherever one looks. Whether there was anything to switch.
     pub fn tap(&mut self, at: Point) -> bool {
+        self.tap_at(at, if self.patient { f64::MIN } else { self.seconds })
+    }
+
+    /// The same at a moment of the clock everything moves by.
+    pub fn tap_at(&mut self, at: Point, now: f64) -> bool {
         let px = self.settings.density();
-        let now = if self.patient { f64::MIN } else { self.seconds };
         let Some(s) = &mut self.scene else {
             return false;
         };
@@ -1464,7 +1494,9 @@ impl Viewer {
         let Some(mut scene) = self.scene.take() else {
             return;
         };
-        scene.sprites(room.drawn.from, room.drawn.to, &mut self.sprites);
+        let (a, b) = (room.drawn.from, room.drawn.to);
+        scene.sprites(a, b, &mut self.sprites);
+        scene.floating(a, b, self.seconds, &mut self.sprites, &mut self.dots);
         self.blazes.clear();
         scene.blazes(from, to, self.seconds, &mut self.blazes);
         let brought: Vec<(Ref<Particle>, f32)> = self
@@ -1646,20 +1678,20 @@ impl Viewer {
                 l.reach *= reach;
             }
             if shaded {
-                let how = Casting {
-                    still: match knobs.choice(Knob::LampShadowOf) {
-                        0 => false,
-                        1 => indoors,
-                        _ => true,
-                    },
-                    long: knobs[Knob::LampShadowLength],
-                    reach,
+                // Who has no width throws none in the light of lamps.
+                let still = match knobs.choice(Knob::LampShadowOf) {
+                    0 => false,
+                    1 => indoors,
+                    _ => true,
                 };
+                for s in self.sprites.iter_mut().filter(|s| still && s.alive) {
+                    s.girth = 0.0;
+                }
                 scene.shade(
                     lit_from,
                     lit_to,
                     self.seconds,
-                    how,
+                    reach,
                     &mut self.lamps,
                     &mut self.shades,
                 );
@@ -1678,6 +1710,7 @@ impl Viewer {
         let scene = self.scene.as_ref()?;
         self.soon.extend(scene.soon());
         let supply: &dyn Supply = if let Some(tiles) = far {
+            self.overviews.retain(|o| o.land == scene.land());
             if !self.overviews.iter().any(|o| o.tiles == tiles) {
                 self.overviews
                     .push(Overview::new(scene, &self.content, tiles));

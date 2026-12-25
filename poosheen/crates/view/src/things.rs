@@ -4,7 +4,7 @@
 use crate::frame::{Fetch, Fires, Pose, Strip, StripId};
 use crate::recipe::{Look, Recipe};
 use crate::scene::{Acts, Body, Once};
-use crate::shade::{Footing, footing};
+use crate::shade::girth;
 use crate::snow::crown;
 use art::{Baker, Bitmap};
 use content::ways::{Face, Opening, Seen};
@@ -70,8 +70,8 @@ struct Guest {
     light: Option<content::Light>,
     /// How far before its feet the light hangs, in dots.
     front: i32,
-    /// See [`footing`].
-    footing: Footing,
+    /// See [`girth`].
+    girth: f32,
     snow: f32,
 }
 
@@ -83,7 +83,7 @@ pub struct Things {
     grown: Vec<Grown>,
     px: i32,
     /// How each model of the content stands in the light of lamps, for each of its family.
-    footings: Vec<Vec<Footing>>,
+    girths: Vec<Vec<f32>>,
     /// How far what is over one's head reaches, of each of them, in tiles.
     crowns: Vec<Vec<f32>>,
     /// Beams of light, by model and the ways they go, a bit each by [`Dir8`].
@@ -122,10 +122,10 @@ impl Things {
         Self {
             grown,
             beams,
-            footings: content
+            girths: content
                 .models
                 .iter()
-                .map(|m| m.2.family().map(footing).collect())
+                .map(|m| m.2.family().map(girth).collect())
                 .collect(),
             crowns: content
                 .models
@@ -221,6 +221,9 @@ impl Things {
 
     /// Of what a picture is made: see [`Recipe`].
     pub fn recipe(&self, id: StripId) -> Option<Recipe> {
+        if id.is_mirrored() {
+            return Some(Recipe::Mirrored(Box::new(self.recipe(id.upright())?)));
+        }
         let clip = self.with(id, |m| m.clips.keys().nth(clip_of(id)).cloned())??;
         let model = (id.0 / (CLIPS * VIEWS)) as usize;
         let look = match model.checked_sub(self.content.models.len()) {
@@ -238,7 +241,7 @@ impl Things {
     }
 
     /// The picture of a recipe. It is the same as the one whose recipe it is.
-    pub fn bake(&self, look: &Look, clip: &str, view: Dir8) -> Fetch {
+    pub fn bake(&self, look: &Look, clip: &str, view: Dir8, under: bool) -> Fetch {
         let lock = || self.made.lock().unwrap_or_else(PoisonError::into_inner);
         let key = write(look);
         let known = lock().asked.get(&key).cloned();
@@ -257,7 +260,7 @@ impl Things {
             lock().asked.insert(key, model.clone());
             model
         });
-        model.map_or(Fetch::Never, |m| self.baked(&m, clip, view))
+        model.map_or(Fetch::Never, |m| self.baked(&m, clip, view, under))
     }
 
     /// How many models were made for recipes.
@@ -303,7 +306,7 @@ impl Things {
                     model: model as u32,
                     light,
                     front,
-                    footing: footing(&made.models[model]),
+                    girth: crate::shade::girth(&made.models[model]),
                     snow,
                 }
             });
@@ -328,7 +331,7 @@ impl Things {
             lit: None,
             // In front of the body, not within it, or it would light only what is behind.
             light_at: Point::new(0, guest.front),
-            casts: guest.light.is_none().then_some(guest.footing),
+            casts: guest.light.is_none().then_some(guest.girth),
             crown: 0.0,
             snow: guest.snow,
         })
@@ -377,6 +380,38 @@ impl Things {
         })?
     }
 
+    /// The same picture with an item peeping out of it. None if one cannot see into it.
+    pub fn filled(&self, id: StripId, item: Ref<Thing>) -> Option<StripId> {
+        const INSIDE: &str = "inside";
+        if !self.with(id, |m| m.bones.iter().any(|b| b.name == INSIDE))? {
+            return None;
+        }
+        let model = (id.0 / (CLIPS * VIEWS)) as usize;
+        let mut outfit = match model.checked_sub(self.content.models.len()) {
+            None => Outfit {
+                model: Ref::new(model as u16),
+                member: 0,
+                home: None,
+                beside: Vec::new(),
+                wears: Vec::new(),
+                shows: Vec::new(),
+                signs: Vec::new(),
+                set: None,
+                flipped: false,
+            },
+            Some(i) => {
+                let made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
+                match made.looks.get(i)? {
+                    Look::Dressed(o) => o.clone(),
+                    _ => return None,
+                }
+            }
+        };
+        let of = self.content.things[item].models.first()?.0;
+        outfit.shows.push((INSIDE.into(), of, 70, true));
+        Some(self.dressed(&outfit, "idle", view_of(id)))
+    }
+
     /// Light on a tile, from what a thing sends out.
     pub fn beam(&self, thing: u16, ways: u8) -> Option<StripId> {
         let model = self.known(thing)?.beam?;
@@ -395,10 +430,18 @@ impl Things {
         })?
     }
 
+    /// Whether water shows it as it is from below: see [`Model::underside`].
+    pub fn mirrored(&self, id: StripId, deep: bool) -> Option<StripId> {
+        let below = self.with(id, |m| m.underside.unwrap_or(deep))?;
+        below.then(|| id.mirrored())
+    }
+
     pub fn strip(&self, id: StripId) -> Fetch {
+        let under = id.is_mirrored();
+        let id = id.upright();
         let baked = self.with(id, |m| {
             let clip = m.clips.keys().nth(clip_of(id))?;
-            Some(self.baked(m, clip, view_of(id)))
+            Some(self.baked(m, clip, view_of(id), under))
         });
         baked.flatten().unwrap_or(Fetch::Never)
     }
@@ -450,16 +493,24 @@ impl Things {
         found
     }
 
-    fn baked(&self, model: &Model, name: &str, view: Dir8) -> Fetch {
+    fn baked(&self, model: &Model, name: &str, view: Dir8, under: bool) -> Fetch {
         let Some(clip) = model.clips.get(name) else {
             return Fetch::Never;
         };
-        let baked = Baker::new(model, self.px as u16).strip(name, view);
+        let baker = if under {
+            Baker::mirrored(model, self.px as u16)
+        } else {
+            Baker::new(model, self.px as u16)
+        };
+        let baked = baker.strip(name, view);
         // Drawings that are the same share their room on the card, and if all are, one is enough: what moves may be
         // only its fire.
         let mut frames: Vec<Arc<Bitmap>> = Vec::with_capacity(baked.len());
         for b in baked {
-            let known = frames.iter().find(|a| ***a == b).cloned();
+            let same = |a: &&Arc<Bitmap>| {
+                (a.w, a.h, a.pivot) == (b.w, b.h, b.pivot) && a.texels == b.texels
+            };
+            let known = frames.iter().find(same).cloned();
             frames.push(known.unwrap_or_else(|| Arc::new(b)));
         }
         let moves = frames.iter().any(|f| !Arc::ptr_eq(f, &frames[0]));
@@ -612,7 +663,7 @@ impl Things {
                 let low = !(thing.solid || thing.actor.is_some());
                 let shines = thing.light.is_some() || thing.lit.is_some();
                 let none = low || shines || thing.stands == Stands::Wall || walled;
-                (!none).then_some(self.footings[usize::from(model.index)][member])
+                (!none).then_some(self.girths[usize::from(model.index)][member])
             },
             crown: if thing.stands == Stands::Floor {
                 self.crowns[usize::from(model.index)][member]

@@ -60,6 +60,9 @@ pub struct Model {
     pub sunk: bool,
     /// How well fallen snow stays on it, 0 to 1. Unsaid it is all for things and little for whoever is warm.
     pub snow: Option<f32>,
+    /// Whether water at its foot shows a picture of it made from below, or its usual one upside down. Unsaid its shape
+    /// decides: upside down, what reaches far back would show its top instead of its underside.
+    pub underside: Option<bool>,
     /// The others its file makes: see [`crate::kin`].
     pub kin: Arc<Vec<Self>>,
     /// What is wrong with the file it came from.
@@ -152,6 +155,7 @@ impl Default for Model {
             runs: false,
             sunk: false,
             snow: None,
+            underside: None,
             kin: Arc::default(),
             faults: Vec::new(),
         }

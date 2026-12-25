@@ -1,0 +1,1 @@
+(name: "Wand of light", about: "It was lent by the morning, which has not asked for it back.", tags: ["wonder", "treasure"], item: (does: ["light"], make: (looks: 2)))

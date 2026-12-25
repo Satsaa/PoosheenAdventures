@@ -6,7 +6,7 @@ use crate::Threshold;
 use crate::laws;
 use crate::make::Work;
 use content::{Ability, Effect, Need, Ref, Uses};
-use core_::{Dir8, Form, Point, Tile};
+use core_::{Dir8, Form, Point};
 use graph::grammar::NodeId;
 use graph::moves::{Land, Stand, reach};
 use graph::plan::Gift;
@@ -552,28 +552,17 @@ fn shore(w: &Work, k: usize, p: Point) -> bool {
     })
 }
 
-/// The patches around the pool a tile lies in.
+/// The patches around the pool beside a tile.
 fn shores(w: &Work, patches: &Patches, k: usize, at: Point) -> Vec<Place> {
-    let area = &w.planes[k].area;
-    let wet = |p: Point| {
-        area.tile(p)
-            .and_then(Tile::whole)
-            .is_some_and(|c| matches!(c.form, Form::Liquid { .. }))
-    };
-    let (mut seen, mut out) = (vec![at], Vec::new());
-    let mut i = 0;
-    while i < seen.len() {
-        for d in Dir8::CARDINAL {
-            let q = seen[i].step(d);
-            if wet(q) && !seen.contains(&q) {
-                seen.push(q);
-            } else if let Some(p) = patches.at(w, k, q)
-                && !out.contains(&p)
-            {
-                out.push(p);
-            }
+    let pool = w.planes[k].area.pool(at);
+    let mut out = Vec::new();
+    for q in pool.iter().flat_map(|p| Dir8::CARDINAL.map(|d| p.step(d))) {
+        if !pool.contains(&q)
+            && let Some(p) = patches.at(w, k, q)
+            && !out.contains(&p)
+        {
+            out.push(p);
         }
-        i += 1;
     }
     out
 }

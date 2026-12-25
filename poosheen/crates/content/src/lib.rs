@@ -6,6 +6,7 @@
 //!
 //! A new *kind* of entry is a struct with [`Kind`] and one line in [`kinds!`].
 
+mod arms;
 mod cluster;
 mod craft;
 pub mod creature;
@@ -15,6 +16,7 @@ pub mod formula;
 pub mod habit;
 
 mod flip;
+mod holder;
 mod inside;
 pub mod item;
 pub mod kin;
@@ -33,10 +35,12 @@ pub mod ways;
 mod words;
 mod wrought;
 
+pub use arms::{Arm, WELLS_UP};
 pub use cluster::*;
 pub use craft::reach;
 pub use defs::*;
 pub use dial::{Dial, Recipe};
+pub use holder::{Holder, Seat, Usual, Worth};
 pub use inside::*;
 pub use item::{Craft, Make, Piece, Stuff, Trait};
 pub use magic::{Aura, Magic};
@@ -435,6 +439,7 @@ macro_rules! kinds {
                     })*
                 }
                 if problems.is_empty() {
+                    content.arm(&mut problems);
                     content.craft(&mut problems);
                 }
                 // A failed entry shifts the numbers after it, so a set with problems is never handed out.
@@ -520,6 +525,7 @@ kinds! {
     pieces: Piece,
     stuffs: Stuff,
     traits: Trait,
+    arms: Arm,
     dials: Dial,
 }
 

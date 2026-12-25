@@ -4,6 +4,7 @@
 use super::cover::Laid;
 use super::form::{Block, E, S, W};
 use super::look::{At, plain};
+use super::wall::Built;
 use super::{House, Kind, Slab};
 use crate::bake::{Frame, Stock, facing};
 use crate::noise::{hash, unit};
@@ -27,7 +28,7 @@ pub struct Dormer {
     /// Half the width of the caps on its ridge.
     pub cap: f32,
     /// Its number for windows. Never that of a bay of the walls.
-    id: i32,
+    pub id: i32,
 }
 
 /// How steep its own small roof is.
@@ -185,32 +186,22 @@ impl House<'_> {
         }
     }
 
-    pub fn dormer_wall(&self, stock: &Stock, h: &At) -> (Ink, Frame, u16) {
+    pub fn dormer_wall(&self, stock: &Stock, h: &At, built: Option<Built>) -> (Ink, Frame, u16) {
         let d = &self.dormers[h.block as usize];
         let (x, up) = (h.x as f32 + 0.5 - d.x, h.z as f32 - 0.5 - d.base);
         let material = self.choice.walls;
-        let frame = facing(Dir8::S);
-        // The window as in a wall whose sill is at the slope.
-        let size = self.shell.windows.as_ref().map_or(0.0, |w| w.size.1);
-        let storey = self.shell.storey * self.px;
-        let low = ((storey - (size * self.px).round()) * 0.55).round();
-        if let Some(i) = self.window(x, up + low - 0.12 * self.px, d.id, 1, true) {
-            return (i, frame, material);
-        }
-        // Its own eaves keep the light off.
-        if h.under < 2 {
-            return (plain(self.choice.trim, MIDDLE - 2.0), frame, material);
-        }
+        let trim = |step: f32| (plain(self.choice.trim, step), facing(Dir8::S), material);
         let post = d.half - x.abs() < (0.08 * self.px).round();
-        if post || up < 1.5 {
-            let step = if x < 0.0 { MIDDLE + 1.0 } else { MIDDLE - 1.0 };
-            return (plain(self.choice.trim, step), frame, material);
+        if built.is_some_and(|b| b.bare) {
+            // Its own eaves keep the light off.
+            if h.under < 2 {
+                return trim(MIDDLE - 2.0);
+            }
+            if post || up < 1.5 {
+                return trim(MIDDLE + if x < 0.0 { 1.0 } else { -1.0 });
+            }
         }
-        (
-            self.masonry(stock, material, h.x as f32, h.z as f32),
-            frame,
-            material,
-        )
+        self.made(stock, built, material)
     }
 
     pub fn hood(&self, stock: &Stock, h: &At, laid: Option<Laid>) -> (Ink, Frame, u16) {

@@ -247,6 +247,22 @@ pub struct Part {
     pub group: u8,
 }
 
+impl Part {
+    /// North-west corner and size of where it is put down: all it acts on, or its own tile where it stands apart
+    /// from that, as a sluice does beside its pool.
+    pub fn lies(&self) -> (Point, (u16, u16)) {
+        if !self.tiles.contains(&self.at) {
+            return (self.at, (1, 1));
+        }
+        let all = || self.tiles.iter();
+        let lo = |of: fn(&Point) -> i32| all().map(of).min().unwrap_or(0);
+        let hi = |of: fn(&Point) -> i32| all().map(of).max().unwrap_or(0);
+        let (x, y) = (lo(|p| p.x), lo(|p| p.y));
+        let size = (hi(|p| p.x) - x + 1, hi(|p| p.y) - y + 1);
+        (Point::new(x, y), (size.0 as u16, size.1 as u16))
+    }
+}
+
 /// A finished room. Signals are numbered; each is on when all its sources are set, or, for sources that
 /// flip, when an odd number is. Sources that fall back in time stay when several are all set at once.
 #[derive(Clone, Debug)]
@@ -318,17 +334,13 @@ impl Puzzle {
             }
         }
         for (i, part) in self.parts.iter().enumerate() {
-            let (mut lo, mut hi) = (part.at, part.at);
-            for t in &part.tiles {
-                lo = Point::new(lo.x.min(t.x), lo.y.min(t.y));
-                hi = Point::new(hi.x.max(t.x), hi.y.max(t.y));
-            }
+            let (lo, span) = part.lies();
             area.things.push(Placed {
                 thing: part.thing.index,
                 at: place(lo),
                 level: area_level + i8::from(self.room.at(part.at) == Ground::Ledge),
                 facing: part.facing,
-                span: ((hi.x - lo.x + 1) as u16, (hi.y - lo.y + 1) as u16),
+                span,
                 seed: seed.wrapping_add(i as u64),
                 role: part.hears.map(|h| h.0).or(part.tells).map(u32::from),
             });

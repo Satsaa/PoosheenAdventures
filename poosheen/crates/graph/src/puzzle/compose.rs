@@ -975,6 +975,57 @@ mod tests {
         assert!(some * 100 >= ROWS.len() * 95, "only {some}");
     }
 
+    /// What a switch does to the ground reaches further than the tile it stands on, and never takes that away.
+    #[test]
+    fn switches_change_more_than_their_tile_and_never_their_own() {
+        let content = &*CONTENT;
+        let mut drains = 0;
+        for (seed, p) in ROWS.iter().filter_map(|(s, p)| Some((s, p.as_ref()?))) {
+            let does = |p: &Part, f: fn(&Effect) -> bool| {
+                let of = &content.things[p.thing].mechanism;
+                of.iter().flat_map(|m| &m.does).any(f)
+            };
+            for part in &p.parts {
+                let name = &content.things[part.thing].name;
+                let (level, spans) = (
+                    does(part, |e| matches!(e, Effect::Level(_))),
+                    does(part, |e| *e == Effect::Spans),
+                );
+                if level {
+                    drains += 1;
+                    assert!(part.tiles.len() > 1, "seed {seed}: {name} has one tile");
+                    assert!(
+                        !part.tiles.contains(&part.at),
+                        "seed {seed}: {name} is in it"
+                    );
+                    assert_eq!(p.room.at(part.at), Ground::Floor, "seed {seed}: {name}");
+                    // Nothing lies in it that would be gone with the water.
+                    for q in p.parts.iter().filter(|q| part.tiles.contains(&q.at)) {
+                        let q = &content.things[q.thing];
+                        let lies = q.stands == content::Stands::Liquid;
+                        assert!(!lies, "seed {seed}: {name} dries {}", q.name);
+                    }
+                    // All of the pool, not a part of it.
+                    for t in &part.tiles {
+                        for q in Dir8::CARDINAL.map(|d| t.step(d)) {
+                            let wet = p.room.at(q) == Ground::Liquid;
+                            assert!(!wet || part.tiles.contains(&q), "seed {seed}: {name}");
+                        }
+                    }
+                }
+                if !(level || spans) {
+                    continue;
+                }
+                for by in p.parts.iter().filter(|b| b.tells.is_some()) {
+                    let own = part.tiles.contains(&by.at);
+                    let hears = part.hears.map(|h| Some(h.0)) == Some(by.tells);
+                    assert!(!(own && hears), "seed {seed}: {name} takes its switch away");
+                }
+            }
+        }
+        assert!(drains > 0, "no pool was ever drained");
+    }
+
     #[test]
     fn puzzles_are_about_an_idea() {
         let hard: Vec<&Puzzle> = ROWS

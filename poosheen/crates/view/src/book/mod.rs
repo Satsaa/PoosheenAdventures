@@ -7,9 +7,10 @@ mod census;
 mod picture;
 mod words;
 
-pub use picture::Image;
+pub use picture::{Image, portrait};
+pub(crate) use words::hearts;
 
-use crate::about::{capital, of_creature, sort_of};
+use crate::about::{capital, of_creature, of_item, sort_of};
 use crate::guide::{Guide, Sort};
 use crate::maker::{Found, Maker};
 use census::{Found as Counted, Numbers};
@@ -65,6 +66,7 @@ const FOLDERS: &[(&str, &str)] = &[
     ("wordbooks", "Books of names"),
     ("inscriptions", "Writing on stones"),
     ("dials", "Settings of a world"),
+    ("arms", "Sorts of weapons"),
 ];
 
 #[derive(Clone, PartialEq, Debug)]
@@ -710,7 +712,13 @@ impl Book {
         told.says = said.says;
         told.says.truncate(6);
         if page.folder == "things" {
-            let sort = sort_of(&self.content.things[Ref::new(page.index)]);
+            let thing = &self.content.things[Ref::new(page.index)];
+            let sort = sort_of(thing);
+            // As its sort fills it in, not as its file has it.
+            let item = thing.item.iter().flat_map(|i| of_item(i, &self.content));
+            let item = item
+                .map(|(label, all)| (label.to_owned(), all.into_iter().map(|w| vec![w]).collect()));
+            told.facts.splice(0..0, item);
             told.title = if sort.is_empty() { "Thing" } else { sort }.to_owned();
         }
         if page.folder == "materials" {
@@ -977,7 +985,8 @@ impl Book {
             return None;
         }
         let variant = variant.min(all.len() - 1);
-        let names: Vec<String> = all.iter().map(|a| a.0.clone()).collect();
+        let entry = &self.entries[i].name;
+        let names: Vec<String> = all.iter().map(|a| words::look(&a.0, entry)).collect();
         let source = all.swap_remove(variant).1;
         let clips = source.clips();
         let views = source.views();

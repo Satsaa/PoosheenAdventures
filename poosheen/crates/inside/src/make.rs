@@ -561,6 +561,11 @@ pub fn build(brief: &Brief, content: &Content, seed: u64) -> (Inside, Plan) {
         strip(&mut w);
         w.settle(&mouths);
     };
+    // Whatever was laid after the gaps were poured has to get to the walls too.
+    let all: Vec<NodeId> = w.rooms.keys().copied().collect();
+    for n in all {
+        trials::slivers(&mut w, n);
+    }
     tell::finish(w, idea, theme_ref, doors, verdict)
 }
 

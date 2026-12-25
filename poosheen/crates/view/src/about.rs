@@ -1,12 +1,13 @@
 //! What there is to tell about whatever is pointed at. All of it is read from the content and from the world, so that
 //! whatever is added there has its card without another word here.
 
+use crate::book::hearts;
 use crate::frame::{Dot, DotShape, Strip, StripId};
 use crate::guide::Guide;
 use crate::scene::Who;
 use art::Cover;
 use content::creature::{Strikes, Temper};
-use content::{Content, Hour, Need, Ref, Role, Stands, Uses};
+use content::{Content, Hour, Item, Need, Ref, Role, Stands, Uses};
 use core_::{Area, Form, Point, World};
 use pact::stage::{Stage, Time};
 use serde::Serialize;
@@ -31,10 +32,41 @@ pub struct Card {
     /// What is told, and what there is to tell.
     pub facts: Vec<(&'static str, String)>,
     pub says: Vec<String>,
+    /// What is in it or on it. None for what is not made for that.
+    pub holds: Option<Vec<Held>>,
     /// Whether it gets about, so that one may want to follow it.
     pub roams: bool,
     /// Its page in the [book](crate::book).
     pub entry: String,
+}
+
+/// Some of the same item in something.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize)]
+pub struct Held {
+    pub name: String,
+    pub kind: String,
+    pub many: usize,
+    pub entry: String,
+}
+
+impl Card {
+    /// What it holds, in one line.
+    pub fn held(&self) -> Option<String> {
+        let all: Vec<String> = self
+            .holds
+            .as_ref()?
+            .iter()
+            .map(|h| match h.many {
+                1 => h.name.clone(),
+                n => format!("{} \u{d7}{n}", h.name),
+            })
+            .collect();
+        Some(if all.is_empty() {
+            "Empty".into()
+        } else {
+            all.join(", ")
+        })
+    }
 }
 
 /// Which pixels of the drawings of a strip are there.
@@ -132,7 +164,7 @@ impl Mask {
 
 /// Strips that are not of things have none.
 pub fn has_mask(id: StripId) -> bool {
-    id.0 < crate::things::Things::IDS
+    id.0 < crate::things::Things::IDS && !id.is_mirrored()
 }
 
 /// All that is known where the card is asked for.
@@ -158,6 +190,54 @@ fn listed(all: &[String], last: &str) -> String {
         [one] => one.clone(),
         [most @ .., end] => format!("{} {last} {end}", most.join(", ")),
     }
+}
+
+/// What an item is good for and what it costs: words, each with the entry it leads to, if any.
+pub fn of_item(i: &Item, content: &Content) -> Vec<(&'static str, Vec<(String, String)>)> {
+    let word = |s: String| vec![(s, String::new())];
+    let thing = |t: Ref<content::Thing>| {
+        let id = format!("things/{}", content.things.name(t));
+        (content.things[t].name.clone(), id)
+    };
+    let can = |all: &[Ref<content::Ability>]| {
+        let one = |a: &Ref<content::Ability>| {
+            let id = format!("abilities/{}", content.abilities.name(*a));
+            (content.abilities[*a].name.clone(), id)
+        };
+        all.iter().map(one).collect::<Vec<_>>()
+    };
+    let sort = |a: Ref<content::Arm>| {
+        let name = content.arms.name(a);
+        (format!("any {name}"), format!("arms/{name}"))
+    };
+    let costs = match i.uses {
+        Uses::Kept if i.strength.is_some() => word("nothing".into()),
+        Uses::Kept => Vec::new(),
+        Uses::Refills => word("used up, and found again and again".into()),
+        Uses::Once => word("used up for good".into()),
+        Uses::Magic(n) => word(format!("{n} magic each time")),
+        Uses::Breaks(n) => word(format!("breaks after {n} uses")),
+        Uses::Spends(t) => vec![thing(t)],
+    };
+    let label = if matches!(i.uses, Uses::Spends(_)) {
+        "Uses up"
+    } else {
+        "Costs"
+    };
+    let number =
+        |n: Option<f32>, unit: &str| n.map_or_else(Vec::new, |n| word(format!("{n} {unit}")));
+    let hits = i.strength.filter(|s| *s > 0.0);
+    let mut out = vec![
+        ("Teaches", can(&i.grants)),
+        ("Also does", can(&i.does)),
+        ("Works with", i.with.map(sort).into_iter().collect()),
+        (label, costs),
+        ("Reach", number(i.reach, "tiles")),
+        ("Speed", number(i.speed, "a second")),
+        ("Strength", hits.map_or_else(Vec::new, |h| word(hearts(h)))),
+    ];
+    out.retain(|f| !f.1.is_empty());
+    out
 }
 
 /// What there is to tell of a creature, wherever it is.
@@ -248,7 +328,13 @@ impl Telling<'_> {
         &self.world.areas[self.area]
     }
 
-    pub fn card(&self, hit: Hit, who: Option<(u16, u64)>) -> Card {
+    /// `holds`: what is in it, if it is made to hold something.
+    pub fn card(
+        &self,
+        hit: Hit,
+        who: Option<(u16, u64)>,
+        holds: Option<Vec<Ref<content::Thing>>>,
+    ) -> Card {
         let mut card = match (hit, who) {
             (Hit::Who(w), Some((thing, _))) => self.who(w, thing),
             (Hit::Way(_, to), _) => self.way(to),
@@ -257,7 +343,37 @@ impl Telling<'_> {
             _ => Card::default(),
         };
         card.facts.retain(|f| !f.1.is_empty());
+        card.holds = holds.map(|all| self.held(&all));
         card
+    }
+
+    fn held(&self, items: &[Ref<content::Thing>]) -> Vec<Held> {
+        let things = &self.content.things;
+        let mut out: Vec<Held> = Vec::new();
+        for r in items {
+            let entry = format!("things/{}", things.name(*r));
+            if let Some(h) = out.iter_mut().find(|h| h.entry == entry) {
+                h.many += 1;
+                continue;
+            }
+            let t = &things[*r];
+            // The word that fewest others go by says most.
+            let common = |tag: &str| {
+                let all = things.iter().filter(|x| x.2.item.is_some());
+                all.filter(|x| x.2.tags.iter().any(|o| o.0 == tag)).count()
+            };
+            let kind = t.tags.iter().min_by_key(|w| common(&w.0));
+            out.push(Held {
+                name: t.name.clone(),
+                kind: kind.map_or_else(
+                    || sort_of(t).to_owned(),
+                    |w| capital(&w.0.replace(['-', '_'], " ")),
+                ),
+                many: 1,
+                entry,
+            });
+        }
+        out
     }
 
     fn who(&self, who: Who, thing: u16) -> Card {
@@ -270,6 +386,7 @@ impl Telling<'_> {
                 about: p.about,
                 facts: vec![("Now", capital(&p.does)), ("At", capital(&p.at))],
                 says: p.says,
+                holds: None,
                 roams: true,
                 entry: format!("person/{id}"),
             };
@@ -307,18 +424,15 @@ impl Telling<'_> {
             facts.push(("Needs", capital(&self.need(&g.needs))));
         }
         if let Some(i) = &t.item {
-            let grants: Vec<String> = i
-                .grants
-                .iter()
-                .map(|a| self.content.abilities[*a].name.to_lowercase())
-                .collect();
-            facts.push(("Teaches", capital(&listed(&grants, "and"))));
-            let uses = match i.uses {
-                Uses::Kept => "",
-                Uses::Refills => "Used up, and found again and again",
-                Uses::Once => "Used up for good",
+            let words = |all: Vec<(String, String)>| {
+                let all: Vec<_> = all.into_iter().map(|w| w.0.to_lowercase()).collect();
+                capital(&listed(&all, "and"))
             };
-            facts.push(("Use", uses.into()));
+            let told = of_item(i, self.content).into_iter();
+            facts.extend(told.map(|(label, all)| (label, words(all))));
+        }
+        if let Some(n) = t.refills {
+            facts.push(("Gives back", format!("{n} magic")));
         }
         Card {
             name: t.name.clone(),

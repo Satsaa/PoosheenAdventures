@@ -1,0 +1,2 @@
+// Stones lie about everywhere, so nobody counts them.
+(of: ["slingshot", "sling"], reach: 9, speed: 1.5, strength: 2, does: ["shoot"])

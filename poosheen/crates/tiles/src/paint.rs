@@ -1,6 +1,7 @@
 //! Looks to ink: what a surface has at one point. Every pattern is a function of the place in the world
 //! that wraps after a few tiles, so two pieces that show neighbouring places agree at their edge.
 
+use crate::afloat;
 use crate::noise::{cells, hash, noise, unit, wave};
 use content::{Layer, Look, Material, Pattern};
 use core::f32::consts::TAU;
@@ -18,11 +19,8 @@ pub struct Spot {
     pub period: [f32; 2],
     /// Time in the loop, 0 to 1.
     pub time: f32,
-    pub flow: Option<Dir8>,
     /// Another arrangement of whatever lies wholly inside the tile. What crosses its sides stays.
     pub variant: u32,
-    /// How visible what moves is here, 0 to 1.
-    pub lively: f32,
     /// Whether broad patches cover the tile's corners, clockwise from north-west. Chosen for each corner of
     /// the map, so patches have no pattern. Without it they wrap like the rest.
     pub patch: Option<[bool; 4]>,
@@ -36,8 +34,6 @@ pub struct Trait {
     pub period: u8,
     /// Size and share of its broad patches.
     pub patch: Option<(f32, f32)>,
-    /// Has things that a tile can arrange anew.
-    pub varies: bool,
 }
 
 impl Trait {
@@ -47,7 +43,7 @@ impl Trait {
         // What is strewn about is not part of the surface.
         let loose = layers
             .iter()
-            .all(|l| l.loose() || matches!(l.pattern, Pattern::Flat | Pattern::Mottle { .. }));
+            .all(|l| l.loose(wet) || matches!(l.pattern, Pattern::Flat | Pattern::Mottle { .. }));
         Self {
             period: if layers.len() == 1 && loose && !wet {
                 2
@@ -58,19 +54,6 @@ impl Trait {
                 Pattern::Mottle { size } if l.stirs == 0 && !wet => Some((size, l.cover)),
                 _ => None,
             }),
-            varies: if wet {
-                layers
-                    .iter()
-                    .any(|l| matches!(l.pattern, Pattern::Boulders { .. }))
-            } else {
-                // One layer of patches lies as the map says; everything after it can vary by itself.
-                !loose
-                    || layers
-                        .iter()
-                        .filter(|l| matches!(l.pattern, Pattern::Mottle { .. }))
-                        .count()
-                        > 1
-            },
         }
     }
 }
@@ -89,15 +72,15 @@ pub struct Ink {
 }
 
 #[derive(Default)]
-struct Mark {
-    shade: f32,
-    lean: [f32; 2],
-    rise: f32,
+pub struct Mark {
+    pub shade: f32,
+    pub lean: [f32; 2],
+    pub rise: f32,
     /// Hides what is below instead of shading it.
-    solid: bool,
-    foam: bool,
+    pub solid: bool,
+    pub foam: bool,
     /// Has the ground's own color rather than the layer's.
-    stalk: bool,
+    pub stalk: bool,
 }
 
 pub const MIDDLE: f32 = 3.0;
@@ -119,23 +102,10 @@ pub fn look(look: &Look, material: &Material, spot: &Spot, seed: u32) -> Ink {
             spot.patch = patch.take();
         }
         let spot = &spot;
-        let Some(m) = mark(
-            layer,
-            spot,
-            material.liquid.is_some(),
-            hash(i as i32, 7, seed),
-        ) else {
+        let Some(m) = mark(layer, spot, hash(i as i32, 7, seed)) else {
             continue;
         };
-        if let Some(foam) = material
-            .liquid
-            .as_ref()
-            .and_then(|l| l.foam)
-            .filter(|_| m.foam)
-        {
-            ink.ramp = foam.index;
-            ink.step = MIDDLE + 1.0 + m.shade;
-        } else if m.solid || layer.ramp.is_some() || i == 0 {
+        if m.solid || layer.ramp.is_some() || i == 0 {
             ink.ramp = layer.ramp.unwrap_or(material.ramp).index;
             ink.step = MIDDLE + layer.shade + m.shade;
         } else {
@@ -294,7 +264,7 @@ fn stone(s: &Spot, su: f32, sv: f32, jitter: [f32; 2], seed: u32) -> Stone {
     }
 }
 
-fn mark(layer: &Layer, s: &Spot, liquid: bool, seed: u32) -> Option<Mark> {
+fn mark(layer: &Layer, s: &Spot, seed: u32) -> Option<Mark> {
     let stirs = f32::from(layer.stirs);
     let plain = |shade: f32| Mark {
         shade,
@@ -335,8 +305,11 @@ fn mark(layer: &Layer, s: &Spot, liquid: bool, seed: u32) -> Option<Mark> {
                     * s.window();
             (n > 0.5 + (0.5 - layer.cover) * 0.85).then(|| plain(0.0))
         }
-        // These only ever lie on dry ground, strewn.
-        Pattern::Tufts { .. } | Pattern::Flowers { .. } => None,
+        // These are only ever strewn.
+        Pattern::Tufts { .. }
+        | Pattern::Flowers { .. }
+        | Pattern::Leaves { .. }
+        | Pattern::Bubbles { .. } => None,
         Pattern::Pebbles { size } => {
             if layer.cover >= 1.0 {
                 return Some(fitted(&stone(s, size, size, [0.5; 2], seed), 0.9, 0.35));
@@ -352,19 +325,16 @@ fn mark(layer: &Layer, s: &Spot, liquid: bool, seed: u32) -> Option<Mark> {
                 round(d, r * s.px[0])
             })
         }
-        Pattern::Boulders { size } => {
-            // Room for the foam as well.
-            let foam = 3.4 / s.px[0];
-            s.scatter(size, seed).find_map(|(id, at)| {
-                if unit(id, 5) >= layer.cover {
-                    return None;
-                }
-                let r = size * (0.24 + 0.12 * unit(id, 6));
-                let at = s.keep(at, [r * 1.1 + foam; 2], [r * 1.1 + foam; 2]);
-                let d = [(s.u - at[0]) * s.px[0], (s.v - at[1]) * s.px[1]];
-                boulder(d, r * s.px[0], id, s.px[0], s.time, liquid)
-            })
-        }
+        Pattern::Boulders { size } => s.scatter(size, seed).find_map(|(id, at)| {
+            if unit(id, 5) >= layer.cover {
+                return None;
+            }
+            let r = size * (0.24 + 0.12 * unit(id, 6));
+            let room = r * 1.1 + 1.2 / s.px[0];
+            let at = s.keep(at, [room; 2], [room; 2]);
+            let d = [(s.u - at[0]) * s.px[0], (s.v - at[1]) * s.px[1]];
+            boulder(d, r * s.px[0], id, s.px[0], s.time, false)
+        }),
         Pattern::Slabs { w, h, gap, stagger } => Some(slab(s, w, h, gap, stagger, seed)),
         Pattern::Planks { w, length } => Some(plank(s, w, length, seed)),
         Pattern::Furrows { w } => Some(furrow(s, w, seed)),
@@ -408,7 +378,8 @@ fn mark(layer: &Layer, s: &Spot, liquid: bool, seed: u32) -> Option<Mark> {
                 None
             }
         }
-        Pattern::Ripples { size } if layer.stirs > 0 => glint(layer, s, size, stirs, seed),
+        // Strokes that come and go are strewn.
+        Pattern::Ripples { .. } if layer.stirs > 0 => None,
         Pattern::Ripples { size } => {
             let n = cells(s.period[1], size) as f32;
             let line = |s: &Spot| {
@@ -816,7 +787,7 @@ fn furrow(s: &Spot, w: f32, seed: u32) -> Mark {
 }
 
 /// How far things of a loose layer reach from their foot, in pixels: to the sides, up and down.
-pub fn reach(layer: &Layer, px: f32) -> [f32; 3] {
+pub fn reach(layer: &Layer, px: f32, flow: Option<Dir8>) -> [f32; 3] {
     match layer.pattern {
         Pattern::Tufts { size, lean } => {
             let tall = (size * px * 1.2).round().max(2.0);
@@ -829,7 +800,12 @@ pub fn reach(layer: &Layer, px: f32) -> [f32; 3] {
             [r + 1.0, 2.6 * r + 2.0, 1.0]
         }
         Pattern::Pebbles { size } => [size * 0.42 * px + 1.0; 3],
-        Pattern::Boulders { size } => [size * 0.42 * px + 2.0; 3],
+        // With the foam about it.
+        Pattern::Boulders { size } => [size * 0.48 * px + 4.4; 3],
+        Pattern::Ripples { size } => afloat::sweep(size, px, flow),
+        Pattern::Mottle { size } => [afloat::blot_size(size) * px + 1.0; 3],
+        Pattern::Leaves { size } => [size * 0.5 * px + 2.0; 3],
+        Pattern::Bubbles { .. } => [2.0; 3],
         _ => [0.0; 3],
     }
 }
@@ -838,7 +814,14 @@ pub fn reach(layer: &Layer, px: f32) -> [f32; 3] {
 pub fn crowd(layer: &Layer) -> f32 {
     let every = match layer.pattern {
         Pattern::Tufts { size, .. } => size * 1.35,
-        Pattern::Pebbles { size } | Pattern::Boulders { size } | Pattern::Flowers { size } => size,
+        Pattern::Pebbles { size }
+        | Pattern::Boulders { size }
+        | Pattern::Flowers { size }
+        | Pattern::Leaves { size }
+        | Pattern::Bubbles { size } => size,
+        // Rows of strokes lie closer than strokes in a row.
+        Pattern::Ripples { size } => size * 0.77,
+        Pattern::Mottle { size } => return afloat::blots(size, layer.cover),
         _ => return 0.0,
     };
     layer.cover / (every * every).max(0.01)
@@ -852,7 +835,11 @@ pub fn thing(
     id: u32,
     px: f32,
     time: f32,
+    flow: Option<Dir8>,
 ) -> Option<Ink> {
+    let liquid = material.liquid.as_ref();
+    // What comes and goes has a time of its own.
+    let life = (time * f32::from(layer.stirs) + unit(id, 4)).fract();
     // A gust bends them over and lets go, then they swing back once and rest. Each a little after its neighbour.
     let gust = if layer.stirs > 0 {
         let t = (time * f32::from(layer.stirs) + 0.12 * unit(id, 5)).fract();
@@ -881,18 +868,29 @@ pub fn thing(
             id,
             px,
             time,
-            false,
+            liquid.is_some(),
         ),
+        Pattern::Ripples { size } => afloat::stroke([x, y], id, size, px, life, flow),
+        Pattern::Mottle { size } => afloat::blot([x, y], id, afloat::blot_size(size) * px, life),
+        Pattern::Leaves { size } => afloat::leaves([x, y], id, size * 0.5 * px),
+        Pattern::Bubbles { .. } => afloat::bubble([x, y], life),
         _ => None,
     }?;
     let relief = (layer.relief * 8.0).min(1.5);
+    let foam = liquid.and_then(|l| l.foam).filter(|_| m.foam);
+    let (ramp, step) = if let Some(foam) = foam {
+        (foam, MIDDLE + 1.0)
+    } else if m.solid || layer.ramp.is_some() {
+        let own = layer.ramp.filter(|_| !m.stalk);
+        (own.unwrap_or(material.ramp), MIDDLE + layer.shade)
+    } else {
+        // It shades the surface it lies on.
+        let below = material.ground.layers.first().map_or(0.0, |l| l.shade);
+        (material.ramp, MIDDLE + below + layer.shade)
+    };
     Some(Ink {
-        ramp: layer
-            .ramp
-            .filter(|_| !m.stalk)
-            .unwrap_or(material.ramp)
-            .index,
-        step: MIDDLE + layer.shade + m.shade,
+        ramp: ramp.index,
+        step: step + m.shade,
         lean: m.lean.map(|l| l * relief),
         rise: m.rise * layer.relief * px,
         glow: 0.0,
@@ -965,72 +963,4 @@ fn flower(x: f32, y: f32, size: f32, id: u32, sway: f32) -> Option<Mark> {
         stalk: true,
         ..Mark::default()
     })
-}
-
-/// Short bright strokes that grow, drift with the stream and vanish. Each has its own time, so the loop
-/// has no start.
-fn glint(layer: &Layer, s: &Spot, size: f32, stirs: f32, seed: u32) -> Option<Mark> {
-    let n = [cells(s.period[0], size), cells(s.period[1], size * 0.6)];
-    let c = [s.period[0] / n[0] as f32, s.period[1] / n[1] as f32];
-    let base = [(s.u / c[0]).floor() as i32, (s.v / c[1]).floor() as i32];
-    let along = s.flow.map_or([1.0, 0.0], |d| {
-        let (x, y) = d.delta();
-        let k = if d.diagonal() {
-            core::f32::consts::FRAC_1_SQRT_2
-        } else {
-            1.0
-        };
-        [x as f32 * k, y as f32 * k]
-    });
-    for j in -2..=2 {
-        for i in -2..=2 {
-            let (gi, gj) = (base[0] + i, base[1] + j);
-            let id = hash(gi.rem_euclid(n[0]), gj.rem_euclid(n[1]), seed);
-            if unit(id, 3) >= layer.cover {
-                continue;
-            }
-            let life = (s.time * stirs + unit(id, 4)).fract();
-            let grown = libm::sinf(core::f32::consts::PI * life);
-            let drift = if s.flow.is_some() {
-                (life - 0.5) * 0.9
-            } else {
-                (life - 0.5) * 0.12
-            };
-            let at = [
-                (gi as f32 + unit(id, 1)) * c[0] + along[0] * drift,
-                (gj as f32 + unit(id, 2)) * c[1] + along[1] * drift,
-            ];
-            let d = [(s.u - at[0]) * s.px[0], (s.v - at[1]) * s.px[1]];
-            let a = d[0] * along[0] + d[1] * along[1];
-            let half = size * s.px[0] * (0.22 + 0.22 * unit(id, 5)) * grown * s.lively;
-            if half < 1.0 {
-                continue;
-            }
-            // A slight bow, up at the ends, for still water.
-            let bow = if s.flow.is_none() {
-                (a / half).powi(2) * 1.4
-            } else {
-                0.0
-            };
-            let b = d[1] * along[0] - d[0] * along[1] + bow;
-            let wide = if s.flow.is_some_and(Dir8::diagonal) {
-                0.75
-            } else {
-                0.5
-            };
-            if a.abs() < half && b.abs() <= wide {
-                return Some(Mark {
-                    shade: if a.abs() < half * 0.5 { 2.0 } else { 1.0 },
-                    ..Mark::default()
-                });
-            }
-            if a.abs() < half * 0.8 && (b - 1.5).abs() <= wide {
-                return Some(Mark {
-                    shade: -1.0,
-                    ..Mark::default()
-                });
-            }
-        }
-    }
-    None
 }

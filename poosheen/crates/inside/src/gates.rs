@@ -452,19 +452,45 @@ fn change(w: &mut Work, i: usize, t: Ref<Thing>, signal: u32, rng: &mut Rng) -> 
             let Some(m) = moat(w, i, side, 0, wide).or_else(|| moat(w, i, side, 1, wide)) else {
                 continue;
             };
-            dig(w, i, side, &m, cell);
-            let facing = m.out;
-            let (at, span) = if drains {
-                (m.first, (1, 1))
-            } else {
-                run(m.first, facing, wide)
+            let beside = bank(w, i, side, &m);
+            // What drains it stands on the bank: in the water it would stand on what it takes away.
+            let (at, facing, span) = match (drains, beside) {
+                (false, _) => {
+                    let (at, span) = run(m.first, m.out, wide);
+                    (at, m.out, span)
+                }
+                (true, Some(at)) => (at, Dir8::S, (1, 1)),
+                (true, None) => continue,
             };
+            dig(w, i, side, &m, cell);
             let n = w.planes[k].span(w.content, t, at, facing, span, rng.next_u64(), Some(signal));
             w.hear(signal, k, n);
             return true;
         }
     }
     false
+}
+
+/// Floor beyond a gap and beside it, next to the way over it but not on it.
+fn bank(w: &Work, i: usize, far: bool, m: &Moat) -> Option<Point> {
+    let h = &w.holes[i];
+    let c = &w.rooms[&if far { h.b } else { h.a }];
+    let plane = &w.planes[h.plane];
+    let fronts = || c.fronts.iter().map(|f| f.0);
+    let (dx, dy) = m.out.delta();
+    let free = |p: &Point| {
+        let on_the_way = (p.x - m.land.x) * dy == (p.y - m.land.y) * dx;
+        !on_the_way
+            && !m.band.contains(p)
+            && !m.pocket.contains(p)
+            && plane.walk(*p)
+            && !plane.is_kept(*p)
+            && fronts().all(|f| f != *p)
+            && Dir8::ALL.iter().any(|d| m.band.contains(&p.step(*d)))
+    };
+    let far = |p: &Point| (p.x - m.land.x).pow(2) + (p.y - m.land.y).pow(2);
+    let all = c.tiles.iter().filter(|p| free(p)).copied();
+    all.min_by_key(|p| (far(p), p.y, p.x))
 }
 
 /// North-west corner and size of a run of tiles.

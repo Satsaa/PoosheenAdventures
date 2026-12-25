@@ -38,6 +38,7 @@ view shaders FOLDER           write the shaders as the card gets them
   --event NAME      go to when it next happens, near the middle if it does there soon; may be repeated
   --point X,Y       point at a pixel of the window, and say what is there
   --tap X,Y         switch what stands at a tile, or go through; may be repeated
+  --tapped S        the moment of the last of them, to see what follows on its way; otherwise all has come to rest
   --tag NAME        of places: only things with this tag or of this name
   --still           nobody moves and nothing happens
   --size WxH        of the picture
@@ -80,6 +81,8 @@ struct Choices {
     frames: usize,
     events: Vec<String>,
     taps: Vec<Point>,
+    /// When, if not long ago.
+    tapped: Option<f64>,
     point: Option<(i32, i32)>,
     tag: Option<String>,
     /// Somebody asked for a zoom, or for a spot to be seen at the usual one.
@@ -133,6 +136,7 @@ fn read(args: &[String]) -> Result<Choices, String> {
         frames: 120,
         events: Vec::new(),
         taps: Vec::new(),
+        tapped: None,
         point: None,
         tag: None,
         zoomed: false,
@@ -189,6 +193,7 @@ fn read(args: &[String]) -> Result<Choices, String> {
                 let (x, y) = pair(a, next()?, ',')?;
                 c.taps.push(Point::new(x, y));
             }
+            "--tapped" => c.tapped = Some(number(a, next()?)?),
             "--point" => c.point = Some(pair(a, next()?, ',')?),
             "--tag" => c.tag = Some(next()?.clone()),
             "--names" => c.names = true,
@@ -322,8 +327,12 @@ fn viewer(
             return Err(format!("\"{e}\" never happens here"));
         }
     }
-    for t in &c.taps {
-        if !v.tap(*t) {
+    for (i, t) in c.taps.iter().enumerate() {
+        let tapped = match c.tapped.filter(|_| i + 1 == c.taps.len()) {
+            Some(now) => v.tap_at(*t, now),
+            None => v.tap(*t),
+        };
+        if !tapped {
             return Err(format!("nothing to switch at {},{}", t.x, t.y));
         }
     }

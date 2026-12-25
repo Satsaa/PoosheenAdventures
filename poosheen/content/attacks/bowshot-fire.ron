@@ -1,0 +1,33 @@
+// As any arrow, but for its head.
+(
+    name: "Fire arrow",
+    fit: (only: ["fire", "fiery"], needs: ["bow"], weight: 400),
+    with: ["held"],
+    strikes: Shot(far: 8, count: 1, angle: 0, speed: 7),
+    seconds: (0.7, 0.16, 0.4),
+    frames: (7, 3, 4),
+    adds: (
+        bones: [(name: "nock", at: ("-wide * 0.22", 0.22, "tall * 0.36"), swell: (-3, -3, -3))],
+        parts: [
+            (bone: "nock", skin: "wood", shape: Limb(to: (0, 0.34, 0), from_r: 0.02, to_r: 0.02)),
+            (bone: "nock", skin: "head", shape: Egg((0.055, 0.075, 0.055)), at: (0, 0.36, 0)),
+        ],
+        skins: [("head", (ramp: "ember", glow: 0.9, bare: true, sheds: Some("item-fire")))],
+    ),
+    shot: (
+        bones: [(name: "shot", at: (0, 0, 0.45))],
+        parts: [
+            (bone: "shot", skin: "wood", shape: Limb(to: (0, 0.42, 0), from_r: 0.022, to_r: 0.022), at: (0, -0.24, 0)),
+            (bone: "shot", skin: "head", shape: Egg((0.07, 0.11, 0.07)), at: (0, 0.18, 0)),
+            (bone: "shot", skin: "accent", shape: Box((0.055, 0.06, 0.012), 0.005), at: (0, -0.22, 0)),
+        ],
+        skins: [("head", (ramp: "ember", glow: 0.9, bare: true, sheds: Some("item-fire")))],
+    ),
+    tracks: [
+        (role: "nock", of: Swell, keys: [(0.3, (0, 0, 0)), (0.4, (3, 3, 3)), (1, (3, 3, 3)), (1.05, (0, 0, 0))]),
+        (role: "nock", of: Move, keys: [(0.4, (0, 0, 0)), (1, (0, -0.10, 0))]),
+        (role: "arm", of: Turn, when: "side < 0", keys: [(0, (0, 0, 0)), (0.4, (52, 18, 0)), (1, (54, 18, 0)), (2, (50, 18, 0)), (3, (0, 0, 0))]),
+        (role: "arm", of: Turn, when: "side > 0", keys: [(0, (0, 0, 0)), (0.4, (60, 46, 0)), (1, (30, -10, 0)), (1.3, (20, -50, 0)), (2.2, (16, -40, 0)), (3, (0, 0, 0))]),
+        (role: "body", of: Turn, keys: [(0, (0, 0, 0)), (1, (6, 0, 10)), (1.4, (-5, 0, -4)), (3, (0, 0, 0))]),
+    ],
+)

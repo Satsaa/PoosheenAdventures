@@ -1,7 +1,7 @@
 // Four legs, two wings and a neck that is in no hurry.
 (
     nouns: ["Dragon", "Drake", "Wyrm", "Firstborn"],
-    fit: (weight: 0.05, only: ["foe"], suits: [("miniboss", 14), ("boss", 34), ("high", 1.8), ("rocky", 1.6), ("cave", 1.3), ("fire", 2), ("cold", 1.4), ("ruin", 1.4), ("settled", 0.6)], never: ["water"]),
+    fit: (weight: 0.05, only: ["foe"], suits: [("miniboss", 20), ("boss", 46), ("high", 1.8), ("rocky", 1.6), ("cave", 1.8), ("dungeon", 3.5), ("fire", 2), ("cold", 1.4), ("ruin", 1.4), ("settled", 0.6)], never: ["water"]),
     words: ["dragon", "coldblood", "legged", "quadruped", "jawed", "heavy", "great-winged"],
     ways: [("spitter", 1.6), ("charger", 0.7), ("brute", 0.5)],
     gaits: [("stomp", 1)],

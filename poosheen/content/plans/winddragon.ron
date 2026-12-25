@@ -1,7 +1,7 @@
 // No wings and no hurry. The air carries it because it always has.
 (
     nouns: ["Wind Dragon", "Longwyrm", "Skyriver", "Cloudcoil"],
-    fit: (weight: 0.05, only: ["foe"], suits: [("miniboss", 12), ("boss", 26), ("high", 2.5), ("cold", 1.5), ("shore", 1.8), ("wet", 1.5), ("forest", 1.2), ("cave", 0.7)]),
+    fit: (weight: 0.05, only: ["foe"], suits: [("miniboss", 16), ("boss", 34), ("high", 2.5), ("cold", 1.5), ("shore", 1.8), ("wet", 1.5), ("forest", 1.2), ("cave", 0.7), ("dungeon", 1.6)]),
     words: ["dragon", "flyer", "coldblood", "jawed", "airborne", "winding"],
     ways: [("spitter", 1.6), ("swooper", 0.8)],
     gaits: [("wind-along", 1)],

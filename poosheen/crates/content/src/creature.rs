@@ -236,8 +236,9 @@ pub struct Plan {
     pub sketch: Sketch,
 }
 
-/// A lower body with a place for an upper one: which, is drawn from all plans with [`Above`]. The lower one says how it gets about and the upper one
-/// how it fights: what both have a bone for, each does its own of in full and answers the other's with a share.
+/// A lower body with a place for an upper one: which, is drawn from all plans with [`Above`]. The lower one says how
+/// it gets about and the upper one how it fights: what both have a bone for, each does its own of in full and answers
+/// the other's with a share.
 ///
 /// The sketch of the plan knows the bones of the lower one by their names, those of the upper one with `upper.`
 /// before them, and `waist` between them. Numbers are those of the lower one, and with `up_` before them those of

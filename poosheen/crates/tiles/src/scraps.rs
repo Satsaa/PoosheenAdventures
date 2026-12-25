@@ -10,7 +10,7 @@ use crate::paint;
 use art::Bitmap;
 use content::Material;
 use core::f32::consts::TAU;
-use core_::{Cell, Form, Point, Tri};
+use core_::{Cell, Dir8, Form, Point, Tri};
 
 /// How far scraps reach from their middle, about, in tiles.
 const SIZES: [f32; 3] = [0.17, 0.34, 0.6];
@@ -92,6 +92,61 @@ impl Around<'_> {
             })
         })
     }
+
+    /// The same for something on a liquid, down to the triangle: creeks are narrow. What a stream carries stays where
+    /// that runs about the same way.
+    pub fn floats(
+        &self,
+        p: Point,
+        by: Point,
+        on: Cell,
+        flow: Option<Dir8>,
+        [side, up, down]: [f32; 3],
+    ) -> bool {
+        let px = self.px as f32;
+        // The box in tiles from the tile's corner, with whole pixels.
+        let (x0, x1) = ((by.x as f32 - side) / px, (by.x as f32 + side + 1.0) / px);
+        let (y0, y1) = ((by.y as f32 - up) / px, (by.y as f32 + down + 1.0) / px);
+        // The way from a side to the middle of a tile that is open to what lies between two places along that side.
+        let peak = |from: f32, to: f32| {
+            let m = 0.5f32.clamp(from, to);
+            m.min(1.0 - m)
+        };
+        let fits = |c: &Cell| {
+            matches!(c.form, Form::Liquid { .. })
+                && (c.level, c.material) == (on.level, on.material)
+        };
+        let along = |q: Point| {
+            let (Some(a), Some(b)) = (flow, self.area.flow_at(q)) else {
+                return true;
+            };
+            let ((ax, ay), (bx, by)) = (a.delta(), b.delta());
+            ax * bx + ay * by > 0
+        };
+        (y0.floor() as i32..=y1.floor() as i32).all(|y| {
+            (x0.floor() as i32..=x1.floor() as i32).all(|x| {
+                let q = Point::new(p.x + x, p.y + y);
+                let Some(tile) = self.area.tile(q) else {
+                    return true;
+                };
+                let (left, right) = ((x0 - x as f32).max(0.0), (x1 - x as f32).min(1.0));
+                let (top, low) = ((y0 - y as f32).max(0.0), (y1 - y as f32).min(1.0));
+                if right <= left || low <= top {
+                    return true;
+                }
+                along(q)
+                    && Tri::ALL.iter().all(|t| {
+                        let touched = match t {
+                            Tri::N => top < peak(left, right),
+                            Tri::S => 1.0 - low < peak(left, right),
+                            Tri::W => left < peak(top, low),
+                            Tri::E => 1.0 - right < peak(top, low),
+                        };
+                        !touched || fits(&tile.cells[*t as usize])
+                    })
+            })
+        })
+    }
 }
 
 fn scrap(
@@ -168,7 +223,7 @@ pub fn about(a: &Around, p: Point, c: Cell, out: &mut Vec<Laid>) {
             by,
             c.level,
             there.material,
-            paint::reach(&strewn[layer], px),
+            paint::reach(&strewn[layer], px, None),
         ) {
             out.push(Laid {
                 key: Key::Strew {
@@ -176,6 +231,7 @@ pub fn about(a: &Around, p: Point, c: Cell, out: &mut Vec<Laid>) {
                     layer: layer as u8,
                     variant: (id >> 7) as u8 % crate::key::HEAPS,
                     lone: true,
+                    flow: None,
                 },
                 at: p,
                 by,

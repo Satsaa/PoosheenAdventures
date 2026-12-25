@@ -84,6 +84,8 @@ pub struct Draft {
     sunk: bool,
     #[serde(default)]
     snow: Option<f32>,
+    #[serde(default)]
+    underside: Option<bool>,
 }
 
 /// How often something comes, and whether at all.
@@ -369,6 +371,7 @@ impl Draft {
                 });
             });
         }
+        let flows = self.skins.iter().any(|s| s.flow.is_some());
         let mut clips = BTreeMap::new();
         for (name, c) in &self.clips {
             let mut tracks = Vec::new();
@@ -390,8 +393,8 @@ impl Draft {
                     });
                 });
             }
-            // One that has none of what its idle moves stands still.
-            if name == "idle" && tracks.is_empty() && !c.tracks.is_empty() {
+            // One that has none of what a clip moves has no such clip: it stands still, or has no lid to open.
+            if tracks.is_empty() && !c.tracks.is_empty() && (name == "idle" || !flows) {
                 continue;
             }
             clips.insert(
@@ -404,6 +407,16 @@ impl Draft {
                     tracks,
                 },
             );
+        }
+        // Nor is it ever in a state that those clips show. A clip that no member has stays named, to be complained of.
+        let lost = |c: &Option<String>| {
+            let named = c.as_ref();
+            named.is_some_and(|c| self.clips.contains_key(c) && !clips.contains_key(c))
+        };
+        let mut states = self.states.clone();
+        states.retain(|_, s| !lost(&s.enters) && !lost(&s.stays));
+        for s in states.values_mut().filter(|s| lost(&s.leaves)) {
+            s.leaves = None;
         }
         // What does not move needs no clip to say so.
         clips.entry("idle".into()).or_insert_with(Clip::still);
@@ -431,13 +444,14 @@ impl Draft {
             size,
             forms: self.forms.clone(),
             grip: self.grip.clone(),
-            states: self.states.clone(),
+            states,
             signs: self.signs.clone(),
             runes: self.runes.iter().map(|r| r.of_member(who)).collect(),
             square: self.square,
             runs: self.runs,
             sunk: self.sunk,
             snow: self.snow,
+            underside: self.underside,
             kin: Arc::default(),
             faults: Vec::new(),
         };
@@ -733,6 +747,30 @@ mod tests {
             assert_eq!(m.bones.len(), 1 + twigs + bud);
             assert_eq!(m.parts.len(), twigs + bud);
         }
+    }
+
+    #[test]
+    fn one_without_a_lid_cannot_be_opened() {
+        let text = |state: &str| {
+            format!(
+                r#"(
+                    kinds: 4, skins: [], parts: [], views: 1,
+                    bones: [(name: "lid", when: Some("who % 2"))],
+                    clips: {{"open": (seconds: 1, frames: 2, once: true, tracks: [
+                        (bone: "lid", of: Turn, keys: [(0, (0, 0, 0)), (1, (90, 0, 0))]),
+                    ])}},
+                    states: {{"set": (enters: Some("{state}"))}},
+                )"#
+            )
+        };
+        for m in read(&text("open")).family() {
+            let lid = !m.bones.is_empty();
+            assert_eq!(m.clips.contains_key("open"), lid);
+            assert_eq!(m.states.contains_key("set"), lid);
+        }
+        // A clip that nobody has is still named, for the model to complain about.
+        let all = read(&text("opne"));
+        assert!(all.family().all(|m| m.states.contains_key("set")));
     }
 
     #[test]
