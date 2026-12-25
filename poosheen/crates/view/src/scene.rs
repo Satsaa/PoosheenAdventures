@@ -602,7 +602,11 @@ impl Scene {
                     Who::Actor(_) => None,
                 })
                 .collect();
-            Rig::new(area, guide.parts(index), &content, |i| works.contains(&i))
+            let mut rig = Rig::new(area, guide.parts(index), &content, |i| works.contains(&i));
+            let here = |l: &&core_::Link| l.from.0 as usize == index && l.to.0 as usize == index;
+            let ends = world.links.iter().filter(here);
+            rig.join(area, ends.map(|l| (l.from.1, l.to.1)));
+            rig
         });
         let mut falls = Vec::new();
         let mut embers = Vec::new();

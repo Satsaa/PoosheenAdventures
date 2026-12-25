@@ -372,7 +372,7 @@ fn quest(w: &Work, n: NodeId, gifts: &[Gift], hard: f32, rng: &Rng) -> Option<Qu
         .collect();
     let local = |p: Point| Point::new(p.x - corner.x, p.y - corner.y);
     let free: Vec<Point> = free.into_iter().map(local).collect();
-    let room = graph::puzzle::Room::from_area(
+    let mut room = graph::puzzle::Room::from_area(
         &area,
         Point::default(),
         (area.w, area.h),
@@ -380,6 +380,7 @@ fn quest(w: &Work, n: NodeId, gifts: &[Gift], hard: f32, rng: &Rng) -> Option<Qu
         local(goal),
         &free,
     )?;
+    room.prizes = stands.iter().map(|p| local(*p)).collect();
     // What lies here is not had yet.
     let new = |a: &Ref<content::Ability>| {
         !w.brief.have.contains(a)

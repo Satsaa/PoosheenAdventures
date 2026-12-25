@@ -5,7 +5,7 @@ mod briefs;
 
 use content::{Content, Ref, Role, Stands, Uses, Why};
 use core_::{Area, AreaKind, Building, Cell, Dir8, Form, Placed, Point, Tile, Tri};
-use pa_inside::{Brief, Inside, build, build_with_plan, laws, plot_of};
+use pa_inside::{Brief, Inside, Treasure, build, build_with_plan, laws, plot_of};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
@@ -940,6 +940,25 @@ fn rooms_have_scenes_and_homes_have_people() {
     assert!(whole.len() >= 5, "only these set pieces: {whole:?}");
     let (sorts, all) = homes.into_inner().unwrap();
     assert!(sorts.len() * 10 >= all * 9, "{} of {all}", sorts.len());
+}
+
+/// A puzzle knows where the chest stands that it keeps, so that nobody gets to it from outside.
+#[test]
+fn a_puzzle_knows_what_it_keeps() {
+    let seen = std::sync::atomic::AtomicUsize::new(0);
+    each(0..core_::trials(40), |name, seed, _, x| {
+        for r in &x.riddles {
+            let here = |t: &&Treasure| t.node == r.node && t.signal.is_none();
+            for t in x.treasures.iter().filter(here) {
+                let at = x.areas[t.area as usize].things[t.inside as usize].at;
+                let own = Point::new(at.x - r.corner.x, at.y - r.corner.y);
+                let kept = &r.puzzle.room.prizes;
+                assert!(kept.contains(&own), "{name} {seed}: {at:?}");
+                seen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+    });
+    assert!(seen.into_inner() > 0, "no puzzle keeps a chest");
 }
 
 /// What drains a pool stands beside all of it, as does whoever tells it to, and nothing that needs a floor stands on

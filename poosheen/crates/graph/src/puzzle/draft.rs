@@ -295,7 +295,11 @@ impl<'c> Draft<'c> {
         };
         let entry = Mask::one(spot(self.room.entrance));
         let mut found: Vec<((Mask, Mask), f64)> = Vec::new();
+        // What the goal is there for lies within, and nobody gets to it from outside.
+        let prizes: Mask = self.room.prizes.iter().map(|p| spot(*p)).collect();
+        let sides = prizes.grown().and(&inside);
         let ground = inside.or(&target);
+        let whole = if goal { ground.or(&prizes) } else { ground };
         let flat = main.or(&target).less(&self.room.cut);
         let bare = front.less(&target);
         let twins: Vec<_> = self.zones[1..]
@@ -307,7 +311,7 @@ impl<'c> Draft<'c> {
             let tiles = rect(x, y, w, h);
             // The walls of a ledge are not those of the room: whole ground lies between them, all around.
             let apart = || flat.covers(&rect(x - 2, y - 2, w + 4, h + 4));
-            if !ground.covers(&tiles)
+            if !whole.covers(&tiles)
                 || goal != tiles.meets(&front)
                 || edge == Edge::Ledge && !apart()
             {
@@ -316,11 +320,13 @@ impl<'c> Draft<'c> {
             let band = rect(x - thick, y - thick, w + 2 * thick, h + 2 * thick)
                 .less(&tiles)
                 .and(&inside);
+            let tiles = tiles.less(&prizes);
             let around = tiles.or(&band);
             if around.less(&target).less(&front).meets(&self.taken) && !goal
                 || around.less(&front).meets(&self.taken)
                 || band.meets(&target)
                 || goal && !prize && !tiles.covers(&bare)
+                || goal && !around.covers(&sides)
             {
                 return;
             }

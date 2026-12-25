@@ -1,0 +1,14 @@
+(
+    name: "Up by air, down by foot",
+    about: "The flower throws one up to the weight, and with it one hops down again.",
+    tags: ["plant"],
+    weight: 1.5,
+    level: (0.0, 0.6),
+    then: [
+        Gate(zone: "goal", name: "door", what: [Door]),
+        Pocket(name: "a", by: [Ledge]),
+        Gate(zone: "a", name: "ga", what: [Flower]),
+        Put(name: "w", what: [Load], zone: "a"),
+        Put(name: "s", what: [Plate], zone: "main", tells: Some("door")),
+    ],
+)

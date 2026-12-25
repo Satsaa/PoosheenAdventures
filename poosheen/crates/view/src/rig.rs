@@ -33,6 +33,10 @@ struct Device {
     /// Stops a beam while it is not open.
     solid: bool,
     ground: Option<Change>,
+    /// Looks like floor that gives way, and holds.
+    firm: bool,
+    /// What stands in the other end of the same door.
+    pair: Option<usize>,
     set: bool,
     /// When a set part falls back by itself.
     until: Option<f64>,
@@ -93,7 +97,7 @@ impl Rig {
                 .flat_map(|m| &m.does)
                 .find_map(|e| match e {
                     Effect::Level(n) if *n < 0 => Some(Change::Dries),
-                    Effect::Crumbles { at_once: false, .. } => Some(Change::Falls),
+                    Effect::Crumbles { .. } => Some(Change::Falls),
                     _ => None,
                 });
             let at = part.at.unwrap_or(placed.at);
@@ -123,6 +127,8 @@ impl Rig {
                 reflects: does(&Effect::Reflects),
                 solid: blocks,
                 ground,
+                firm: part.firm,
+                pair: None,
                 set: part.set,
                 until: None,
             });
@@ -131,6 +137,32 @@ impl Rig {
         rig.settle(area, f64::MIN);
         rig.news.clear();
         rig
+    }
+
+    /// Doors have two ends, and what opens one opens the other. `ends` are the tiles of both.
+    pub fn join(&mut self, area: &Area, ends: impl Iterator<Item = (Point, Point)>) {
+        let kind = |d: &Device| area.things[d.thing as usize].thing;
+        for (a, b) in ends {
+            let all = &self.devices;
+            let at = |p: Point| (0..all.len()).filter(move |i| all[*i].at == p);
+            let both = at(a)
+                .flat_map(|i| at(b).map(move |k| (i, k)))
+                .find(|(i, k)| all[*i].opens && kind(&all[*i]) == kind(&all[*k]));
+            let Some((i, k)) = both else { continue };
+            // One that opens when a signal goes out says so at one end only.
+            let hears = [i, k].map(|i| self.devices[i].hears);
+            let not = hears.into_iter().flatten().find(|h| !h.1);
+            let hears = not.or(hears[0]).or(hears[1]);
+            for (i, other) in [(i, k), (k, i)] {
+                let d = &mut self.devices[i];
+                (d.hears, d.pair) = (hears, Some(other));
+                if let Some((s, when)) = hears {
+                    d.set = self.on.get(&s) == Some(&when);
+                }
+            }
+        }
+        self.settle(area, f64::MIN);
+        self.news.clear();
     }
 
     pub fn has(&self, thing: u32) -> bool {
@@ -152,17 +184,20 @@ impl Rig {
         std::mem::take(&mut self.news)
     }
 
+    /// Sets a part or puts it back, and with a door its other end.
     fn turn(&mut self, i: usize, set: bool, now: f64) {
-        let d = &mut self.devices[i];
-        if d.set == set {
-            return;
+        for i in [Some(i), self.devices[i].pair].into_iter().flatten() {
+            let d = &mut self.devices[i];
+            if d.set == set || set && d.firm {
+                continue;
+            }
+            d.set = set;
+            d.until = match d.holds {
+                Holds::For(s) if set => Some(now + f64::from(s)),
+                _ => None,
+            };
+            self.news.push((d.thing, set));
         }
-        d.set = set;
-        d.until = match d.holds {
-            Holds::For(s) if set => Some(now + f64::from(s)),
-            _ => None,
-        };
-        self.news.push((d.thing, set));
     }
 
     /// Switches a thing by hand.
@@ -201,7 +236,7 @@ impl Rig {
             let (at, by) = (self.devices[i].at, self.devices[i].catches.clone());
             for k in 0..self.devices.len() {
                 let d = &self.devices[k];
-                let near = (d.at.x - at.x).abs().max((d.at.y - at.y).abs()) == 1;
+                let near = (d.at.x - at.x).abs() + (d.at.y - at.y).abs() == 1;
                 if near && !d.set && d.catches.iter().any(|t| by.contains(t)) {
                     self.turn(k, true, now);
                     if self.devices[k].spreads {
@@ -219,10 +254,10 @@ impl Rig {
             .filter(|i| due(&self.devices[*i]))
             .collect();
         for i in &late {
-            // Several that were all set at once stay so.
+            // Several that all fall back in time, and were all set at once, stay so.
             let d = &mut self.devices[*i];
             d.until = None;
-            if !d.tells.is_some_and(|s| self.on.get(&s) == Some(&true)) || self.alone(*i) {
+            if !d.tells.is_some_and(|s| self.on.get(&s) == Some(&true)) || !self.stays(*i) {
                 self.turn(*i, false, now);
             }
         }
@@ -232,9 +267,12 @@ impl Rig {
         !late.is_empty()
     }
 
-    fn alone(&self, i: usize) -> bool {
+    /// Whether a timed source has others of its signal, and all of them are timed.
+    fn stays(&self, i: usize) -> bool {
         let same = |d: &&Device| d.tells == self.devices[i].tells;
-        self.devices.iter().filter(same).count() == 1
+        let timed = |d: &Device| matches!(d.holds, Holds::For(_));
+        let mut all = self.devices.iter().filter(same);
+        all.clone().count() > 1 && all.all(timed)
     }
 
     /// Everything that follows, until nothing does any more.
@@ -466,6 +504,98 @@ mod tests {
         assert_eq!(rig.news().len(), 3);
         rig.switch(&a, l, 1.0);
         assert_eq!(state(&rig), [false, false, true]);
+    }
+
+    /// Both ends of a door in a wall, and what is done to one of them.
+    #[test]
+    fn what_opens_one_end_of_a_door_opens_the_other() {
+        let c = Content::embedded().expect("content");
+        let rock = with(&c, |t| t.solid && t.gate.is_some() && t.mechanism.is_none());
+        let bars = with(&c, |t| has(t, None, Effect::Opens));
+        let ends = |x| (Point::new(x, 1), Point::new(x, 3));
+        let mut a = floor(8, 6);
+        let [r, s] = [1, 3].map(|y| put(&mut a, rock, 1, y, Dir8::S));
+        let [x, y] = [1, 3].map(|y| put(&mut a, bars, 3, y, Dir8::S));
+        let alone = put(&mut a, rock, 5, 1, Dir8::S);
+        // Only one end knows that it opens when the signal goes out.
+        let hears = |on| Part {
+            hears: Some((0, on)),
+            ..Part::default()
+        };
+        let parts = Parts::from([(x, hears(false)), (y, hears(true))]);
+        let mut rig = Rig::new(&a, &parts, &c, |_| true);
+        rig.join(&a, [ends(1), ends(3), ends(5)].into_iter());
+        assert!(rig.is_set(x) && rig.is_set(y));
+        assert!(rig.news().is_empty());
+        rig.switch(&a, r, 0.0);
+        assert!(rig.is_set(r) && rig.is_set(s) && !rig.is_set(alone));
+        assert_eq!(rig.news().len(), 2);
+        rig.switch(&a, y, 0.0);
+        assert!(!rig.is_set(x) && !rig.is_set(y));
+    }
+
+    #[test]
+    fn floor_that_gives_way_is_gone_and_the_firm_one_holds() {
+        let c = Content::embedded().expect("content");
+        for at_once in [false, true] {
+            let gives = with(&c, |t| {
+                let mut does = t.mechanism.iter().flat_map(|m| &m.does);
+                does.any(|e| matches!(e, Effect::Crumbles { at_once: o, .. } if *o == at_once))
+            });
+            let mut a = floor(5, 3);
+            let [l, f] = [1, 3].map(|x| put(&mut a, gives, x, 1, Dir8::S));
+            let firm = Part {
+                firm: true,
+                ..Part::default()
+            };
+            let mut rig = Rig::new(&a, &Parts::from([(f, firm)]), &c, |_| false);
+            rig.switch(&a, l, 0.0);
+            rig.switch(&a, f, 0.0);
+            assert_eq!(rig.ground(&a), [(Point::new(1, 1), Tile::default())]);
+            assert!(!rig.is_set(f));
+        }
+    }
+
+    /// What falls back in time stays only with others that do.
+    #[test]
+    fn a_timed_lever_falls_back_beside_one_that_stays() {
+        let c = Content::embedded().expect("content");
+        let holds = |f: fn(Holds) -> bool| {
+            with(&c, |t| {
+                has(t, Some(Trigger::Touch), Effect::Signal)
+                    && t.mechanism
+                        .as_ref()
+                        .is_some_and(|m| f(m.holds) && !m.ordered)
+            })
+        };
+        let clock = holds(|h| matches!(h, Holds::For(_)));
+        let great = holds(|h| h == Holds::Stays);
+        for (other, left) in [(great, false), (clock, true)] {
+            let mut a = floor(5, 3);
+            let both = [(clock, 1), (other, 3)].map(|(t, x)| put(&mut a, t, x, 1, Dir8::S));
+            let tells = || Part {
+                tells: Some(0),
+                ..Part::default()
+            };
+            let mut rig = Rig::new(&a, &Parts::from(both.map(|i| (i, tells()))), &c, |_| false);
+            both.iter().for_each(|i| rig.switch(&a, *i, 0.0));
+            rig.pass(&a, 1000.0);
+            assert_eq!(rig.is_set(both[0]), left);
+        }
+    }
+
+    #[test]
+    fn fire_goes_to_the_four_sides_only() {
+        let c = Content::embedded().expect("content");
+        let hedge = with(&c, |t| {
+            let mut does = t.mechanism.iter().flat_map(|m| &m.does);
+            does.any(|e| *e == Effect::Spreads)
+        });
+        let mut a = floor(6, 6);
+        let all = [(1, 1), (2, 1), (3, 2)].map(|(x, y)| put(&mut a, hedge, x, y, Dir8::S));
+        let mut rig = Rig::new(&a, &Parts::new(), &c, |_| false);
+        rig.switch(&a, all[0], 0.0);
+        assert_eq!(all.map(|i| rig.is_set(i)), [true, true, false]);
     }
 
     #[test]
