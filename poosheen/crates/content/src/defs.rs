@@ -956,7 +956,7 @@ pub struct Lit {
     pub share: f32,
 }
 
-#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Head {
     Square,
     Arched,
