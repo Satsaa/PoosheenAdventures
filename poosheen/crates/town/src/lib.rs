@@ -14,6 +14,7 @@ mod grow;
 mod lots;
 mod par;
 pub mod pen;
+mod pieces;
 mod plots;
 mod put;
 mod roads;
@@ -142,7 +143,7 @@ pub struct Town {
     pub streets: Vec<Way>,
 }
 
-/// A stretch of road or street from one meeting of ways to the next.
+/// A stretch of road or street of one make, at most from one meeting of roads to the next.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Way {
     pub line: Vec<Point>,
@@ -173,6 +174,7 @@ pub struct Crossing {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Towns {
     pub towns: Vec<Town>,
+    /// Roads between places, but for what towns lay of them as streets of their own.
     pub roads: Vec<Way>,
     pub crossings: Vec<Crossing>,
     /// What stands beside the roads.

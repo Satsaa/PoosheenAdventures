@@ -50,8 +50,8 @@ pub struct Street {
     pub wide: Vec<i32>,
     pub made: Ref<Road>,
     pub main: bool,
-    /// Part of a road between places.
-    pub road: bool,
+    /// The stretch of road between places it is a part of, by number.
+    pub road: Option<usize>,
     /// Its far end runs into another way.
     pub joined: bool,
 }
