@@ -1,5 +1,6 @@
 //! Walls that rise, outsides that sink into the dark, and undersides.
 
+use super::rock::in_the_dark;
 use super::surface::seed;
 use super::{FLAT, Frame, Stock, facing, line, offset, texel, triangle};
 use crate::key::{
@@ -532,7 +533,7 @@ impl Stock {
             dice: None,
         };
         let mut ink = look(self.wall_look(material), m, &spot, seed(material) ^ 0xa11);
-        ink.step = (ink.step * 0.4).floor().max(0.0);
+        ink.step = in_the_dark(ink.step);
         ink.lean = [0.0; 2];
         texel(&ink, &FLAT, 0.0, m)
     }
@@ -586,7 +587,7 @@ impl Stock {
         let sideways = matches!(s.face, Dir8::E | Dir8::W);
         let [along, across, below] = self.skirt_place(s, x, y);
         let natural = self.natural(s.material);
-        let (ink, frame) = rock.unwrap_or_else(|| {
+        let (mut ink, frame) = rock.unwrap_or_else(|| {
             // Its courses go on below those of a wall that stands on the edge.
             let up = if s.face.diagonal() {
                 -2.0 * below
@@ -596,6 +597,9 @@ impl Stock {
             let at = [along, across];
             (self.masonry(s.material, s.face, at, up, false), frame)
         });
+        if !s.pit {
+            ink.step = in_the_dark(ink.step);
+        }
         // By the place on the map and not along the wall, so the end has no jump at a corner.
         let period = [f32::from(GROUND_PERIOD); 2];
         let place = if sideways {
