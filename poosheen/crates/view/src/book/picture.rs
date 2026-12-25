@@ -110,6 +110,8 @@ pub enum Source {
         area: Arc<Area>,
         from: Point,
         tiles: (i32, i32),
+        /// The tile it is shown for, which is not in the middle at the edge of an area.
+        about: Point,
         px: i32,
         /// Seen in this mood at an hour, rather than in plain daylight.
         mood: Option<(Ref<Mood>, f32)>,
@@ -427,10 +429,12 @@ impl Studio {
                 }
             }
         }
+        let from = Point::new(if raised { 2 } else { 5 }, 4);
         Source::Ground {
             area: Arc::new(area),
-            from: Point::new(if raised { 2 } else { 5 }, 4),
+            from,
             tiles: (7, 6),
+            about: Point::new(from.x + 3, from.y + 3),
             px: NEAR,
             mood: None,
         }
@@ -491,6 +495,7 @@ impl Studio {
             area: Arc::new(out),
             from: Point::new(EDGE, EDGE),
             tiles: (w, h),
+            about: shift(at),
             px: WIDE,
             mood: None,
         })
@@ -532,6 +537,7 @@ fn house(shell: u16, n: u32) -> Source {
         tiles: (area.w, area.h),
         area: Arc::new(area),
         from: Point::new(0, 0),
+        about: at,
         px: WIDE,
         mood: None,
     }
@@ -733,6 +739,7 @@ impl Show {
                 from,
                 tiles,
                 px,
+                about: _,
                 mood: _,
             } => {
                 let looks = studio.looks(*px);
@@ -1236,10 +1243,15 @@ pub fn thumb(source: Source, clip: &str, studio: &mut Studio) -> Image {
             area,
             from,
             tiles,
+            about,
             px,
             mood,
         } if tiles == CORNER || px == NEAR => Source::Ground {
-            from: Point::new(from.x + tiles.0 / 2 - 2, from.y + tiles.1 / 2 - 2),
+            from: Point::new(
+                (about.x - 2).clamp(from.x, from.x + tiles.0 - 3),
+                (about.y - 2).clamp(from.y, from.y + tiles.1 - 3),
+            ),
+            about,
             area,
             tiles: (3, 3),
             px: WIDE,

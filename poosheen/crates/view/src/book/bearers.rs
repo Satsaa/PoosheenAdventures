@@ -2,6 +2,7 @@
 //! made with it, the corner of the world where it stands, the people whose work it is. It goes by what the world and
 //! the content say of one another, so that a new file, and a new folder, is shown without a word here.
 
+use super::census::Spot;
 use super::picture::Source;
 use super::{Book, Of, Page, capital, words};
 use content::pages::Node;
@@ -17,7 +18,7 @@ const MANY: usize = 8;
 const FEW: usize = 3;
 /// Creatures grown to find some that have it: where there is one already, and where there is none.
 const TRIES: (usize, usize) = (40, 240);
-/// Corners of the world.
+/// Corners of the world, where it is not the entry itself that is there.
 const CORNERS: usize = 6;
 /// How many files there may be between an entry and what shows it: a leap, the ability to do it, the boots.
 const FAR: usize = 3;
@@ -45,6 +46,8 @@ pub(super) struct Look {
     pub source: Source,
     /// What it does to show what it is shown for. Empty for whatever it does first.
     pub clip: String,
+    /// Where in the world this very one is, if that is known better than from its entry.
+    pub at: Vec<Spot>,
 }
 
 /// Who is shown.
@@ -167,6 +170,29 @@ fn body(c: &life::Creature, clip: String, to: Option<usize>) -> Look {
         to,
         source,
         clip,
+        at: Vec::new(),
+    }
+}
+
+/// One of the looks of an entry itself.
+fn itself(name: String, source: Source, at: Vec<Spot>) -> Look {
+    Look {
+        name,
+        to: None,
+        source,
+        clip: String::new(),
+        at,
+    }
+}
+
+/// The hour that best shows what comes and goes: the middle of all the time it may be there, or noon for what may come
+/// at any hour.
+fn best_hour(starts: (f32, f32), lasts: (f32, f32)) -> f32 {
+    let (from, to) = (starts.0, starts.1 + lasts.1);
+    if to - from >= 24.0 {
+        12.0
+    } else {
+        f32::midpoint(from, to).rem_euclid(24.0)
     }
 }
 
@@ -251,7 +277,10 @@ impl Book {
                 _ => Vec::new(),
             };
             if !all.is_empty() {
-                all.truncate(many);
+                // Of what is there itself, every place is one to go to.
+                if from != Shown::There {
+                    all.truncate(many);
+                }
                 return Looks { all, from };
             }
         }
@@ -260,24 +289,31 @@ impl Book {
 
     /// Looks that are its own.
     fn own(&mut self, i: usize) -> Vec<Look> {
-        let own = match self.entries[i].of.clone() {
+        match self.entries[i].of.clone() {
             Of::File(p) => {
                 let (folder, index) = (self.pages[p].folder, self.pages[p].index);
                 let lit = (folder == "moods").then(|| self.lit(i, Ref::new(index)));
-                match lit.flatten() {
-                    Some(lit) => vec![(String::new(), lit)],
-                    None => self.looks.of_file(folder, index),
+                if let Some((lit, at)) = lit.flatten() {
+                    return vec![itself(String::new(), lit, at)];
                 }
+                let all = self.looks.of_file(folder, index).into_iter();
+                all.map(|(n, s)| itself(n, s, Vec::new())).collect()
             }
             Of::Creature(s) => {
                 let members = self.species[s].members.clone();
-                self.looks.of_grown(&members, &self.world)
+                let all = self.looks.of_grown(&members, &self.world);
+                // After its members come the forms of the first.
+                let who = members.iter().chain(std::iter::repeat(&members[0]));
+                let all = all.into_iter().zip(who);
+                all.map(|((n, s), who)| itself(n, s, self.spots_of(i, *who)))
+                    .collect()
             }
             Of::Person(who) => {
                 let placed = self.people.get(&who).map(|p| p.1.clone());
                 placed
                     .and_then(|p| self.looks.of_placed(&p, &self.world))
                     .into_iter()
+                    .map(|(n, s)| itself(n, s, Vec::new()))
                     .collect()
             }
             Of::Mark(m) => {
@@ -289,19 +325,25 @@ impl Book {
                 ];
                 let spots = spots.into_iter().flatten();
                 spots
-                    .filter_map(|(n, at)| Some((n.into(), self.looks.of_spot(&self.world, at)?)))
+                    .filter_map(|(n, at)| {
+                        let source = self.looks.of_spot(&self.world, at)?;
+                        Some(itself(n.into(), source, vec![(at.0, at.1, None)]))
+                    })
                     .collect()
             }
             Of::Region(..) => Vec::new(),
+        }
+    }
+
+    /// Where one member of a kind of creatures is, by its number among all that were grown.
+    fn spots_of(&self, i: usize, who: usize) -> Vec<Spot> {
+        let is = |s: &Spot| {
+            let things = &self.world.areas[s.0 as usize].things;
+            let thing = s.2.and_then(|t| things.get(t as usize));
+            thing.and_then(|t| self.content.grown_of(t.thing)) == Some(who)
         };
-        own.into_iter()
-            .map(|(name, source)| Look {
-                name,
-                to: None,
-                source,
-                clip: String::new(),
-            })
-            .collect()
+        let all = self.found[i].spots.iter().copied();
+        all.filter(is).collect()
     }
 
     /// Creatures of this world that have it, those of unlike bodies first.
@@ -411,6 +453,7 @@ impl Book {
             to: Some(i),
             source: model(self.content.models[look].clone(), None),
             clip: String::new(),
+            at: Vec::new(),
         })
         .collect()
     }
@@ -423,6 +466,7 @@ impl Book {
                 to: None,
                 source: model(m, None),
                 clip: String::new(),
+                at: Vec::new(),
             })
             .collect()
     }
@@ -470,30 +514,31 @@ impl Book {
         out
     }
 
-    /// Corners of the world where it is.
+    /// Corners of the world where it is: all of them on its own page.
     fn standing(&self, i: usize, many: usize) -> Vec<Look> {
-        let spots: Vec<_> = self.found[i].spots.iter().map(|s| (s.0, s.1)).collect();
-        let mut all = self.corners(&spots, many);
+        let spots = &self.found[i].spots;
+        let many = if many < MANY { many } else { spots.len() };
+        let mut all = self.corners(spots.iter().take(many));
         for look in &mut all {
             look.to = look.to.filter(|to| *to != i);
         }
         all
     }
 
-    /// Some of these spots, far apart, each called by the place it is in.
-    fn corners(&self, spots: &[(u32, Point)], many: usize) -> Vec<Look> {
-        let step = spots.len().div_ceil(many.clamp(1, CORNERS)).max(1);
-        let some = spots.iter().step_by(step);
-        some.filter_map(|at| {
-            let home = self.homes(at.0, at.1).last();
-            Some(Look {
-                name: home.map_or_else(String::new, |h| self.entries[h].name.clone()),
-                to: home,
-                source: self.looks.of_spot(&self.world, *at)?,
-                clip: String::new(),
+    /// The world around these spots, each called by the place it is in.
+    fn corners<'a>(&self, spots: impl Iterator<Item = &'a Spot>) -> Vec<Look> {
+        spots
+            .filter_map(|at| {
+                let home = self.homes(at.0, at.1).last();
+                Some(Look {
+                    name: home.map_or_else(String::new, |h| self.entries[h].name.clone()),
+                    to: home,
+                    source: self.looks.of_spot(&self.world, (at.0, at.1))?,
+                    clip: String::new(),
+                    at: vec![*at],
+                })
             })
-        })
-        .collect()
+            .collect()
     }
 
     /// What its file says it looks like, one of each.
@@ -526,12 +571,13 @@ impl Book {
             .collect();
         told.sort_by_key(|t| Reverse(t.len()));
         for words in told {
-            let mut spots = Vec::new();
+            let mut spots: Vec<Spot> = Vec::new();
             for m in &self.guide.marks {
                 let name = m.name.to_lowercase();
                 let own: Vec<&str> = name.split(' ').chain([m.sort.name()]).collect();
                 if words.iter().all(|w| own.contains(w)) {
-                    spots.push(m.door.unwrap_or(m.at));
+                    let at = m.door.unwrap_or(m.at);
+                    spots.push((at.0, at.1, None));
                 }
             }
             for (i, e) in self.entries.iter().enumerate() {
@@ -539,10 +585,11 @@ impl Book {
                     continue;
                 };
                 if words.iter().all(|w| e.tags.iter().any(|t| t == w)) {
-                    spots.push((first.0, first.1));
+                    spots.push(*first);
                 }
             }
-            let there = self.corners(&spots, many);
+            let step = spots.len().div_ceil(many.clamp(1, CORNERS)).max(1);
+            let there = self.corners(spots.iter().step_by(step));
             if !there.is_empty() {
                 return there;
             }
@@ -653,31 +700,23 @@ impl Book {
         out
     }
 
-    /// A corner of the world in the light of a mood: a place that has it, or any under the same sky.
-    fn lit(&self, i: usize, mood: Ref<content::Mood>) -> Option<Source> {
+    /// A corner of the world in the light of a mood: a place that has it, and where that is, or any under the same sky.
+    fn lit(&self, i: usize, mood: Ref<content::Mood>) -> Option<(Source, Vec<Spot>)> {
         use content::mood::Over;
-        let of = |folder: &str| {
-            let all = self.users_of(i, false);
-            all.filter(|u| self.pages[*u].folder == folder)
-                .collect::<Vec<usize>>()
-        };
-        let m = &self.content.moods[mood];
-        let themes = of("themes");
-        let own = themes.iter().find_map(|t| self.found[*t].spots.first());
-        let below = matches!(m.over, Over::Under | Over::Within);
+        let users: Vec<usize> = self.users_of(i, false).collect();
+        let own = users.iter().find_map(|u| self.found[*u].spots.first());
+        let over = self.content.moods[mood].over;
+        let below = matches!(over, Over::Under | Over::Within);
         let marks = &self.guide.marks;
         let any = marks.iter().find(|k| k.door.is_some() == below);
         let at = own.map(|s| (s.0, s.1)).or_else(|| Some(any?.at))?;
-        // One that is the same all day is seen when it comes.
-        let comes = of("events").first().map(|e| {
-            let Of::File(p) = self.entries[*e].of else {
-                return 12.0;
-            };
-            let event = &self.content.events[Ref::new(self.pages[p].index)];
-            (event.starts.0 + 1.0).rem_euclid(24.0)
+        let comes = users.iter().find(|u| self.pages[**u].folder == "events");
+        let hour = comes.map_or(12.0, |e| {
+            let event = &self.content.events[Ref::new(self.pages[*e].index)];
+            best_hour(event.starts, event.lasts)
         });
-        let hour = comes.filter(|_| m.keys.len() == 1).unwrap_or(12.0);
-        Some(self.looks.of_spot(&self.world, at)?.under(mood, hour))
+        let source = self.looks.of_spot(&self.world, at)?.under(mood, hour);
+        Some((source, own.copied().into_iter().collect()))
     }
 
     /// Things with an entry, for its page.
@@ -701,6 +740,14 @@ mod tests {
         assert_eq!(t.has, BTreeSet::from([2, 4]));
         assert_eq!(t.against, BTreeSet::from([1]));
         assert_eq!(t.worn, BTreeSet::from([4]));
+    }
+
+    #[test]
+    fn what_comes_at_night_is_seen_at_night() {
+        let near = |a: f32, b: f32| assert!((a - b).abs() < 0.01, "{a} is not {b}");
+        near(best_hour((20.0, 20.6), (8.5, 9.4)), 1.0);
+        near(best_hour((5.0, 9.0), (3.0, 6.0)), 10.0);
+        near(best_hour((0.0, 24.0), (1.5, 4.0)), 12.0);
     }
 
     #[test]

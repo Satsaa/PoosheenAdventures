@@ -31,6 +31,9 @@ use words::{Leads, plain};
 /// A few words with where each leads: the id of an entry, `#` and a tag, `0x` and a color, or nowhere.
 type Value = Vec<(String, String)>;
 
+/// Somewhere a page leads to, as `Told::spots` has it.
+type WayTo = (u32, i32, i32, String);
+
 /// Kinds in the order they are shown. The rest comes after them, by the names of their folders.
 const KINDS: &[(&str, &str)] = &[
     ("creature", "Creatures"),
@@ -191,7 +194,7 @@ struct Told {
     /// What is counted, if it is not the thing itself.
     unit: &'static str,
     /// Area, east, south, and who is to be seen there: `t` and a number of a thing, or `a` and one of an actor.
-    spots: Vec<(u32, i32, i32, String)>,
+    spots: Vec<WayTo>,
     /// The name by which the viewer goes to when it is next.
     event: Option<String>,
     facts: Vec<(String, Vec<Value>)>,
@@ -201,6 +204,12 @@ struct Told {
     /// So many of its looks are to be seen side by side.
     row: usize,
     groups: Vec<Group>,
+}
+
+fn ways_to(spots: &[census::Spot]) -> Vec<WayTo> {
+    let who = |t: &Option<u32>| t.map_or_else(String::new, |t| format!("t{t}"));
+    let all = spots.iter();
+    all.map(|(a, p, t)| (*a, p.x, p.y, who(t))).collect()
 }
 
 fn small(kind: &str) -> &'static str {
@@ -522,7 +531,9 @@ impl Book {
                 *f.homes.entry(h).or_default() += 1;
             }
         }
-        census::thin(&mut found);
+        // Each of a kind of creatures is shown where it is, so none may be missing.
+        let whole = |i: usize| matches!(self.entries[i].of, Of::Creature(_));
+        census::thin(&mut found, whole);
         self.found = found;
     }
 
@@ -727,9 +738,7 @@ impl Book {
             Of::Region(..) => self.tell_residents(i, &mut told),
         }
         if told.spots.is_empty() {
-            let spots = self.found[i].spots.iter();
-            let who = |t: &Option<u32>| t.map_or_else(String::new, |t| format!("t{t}"));
-            told.spots = spots.map(|(a, p, t)| (*a, p.x, p.y, who(t))).collect();
+            told.spots = ways_to(&self.found[i].spots);
         }
         if self.sort(i).is_some() {
             told.row = self.all_looks(i).all.len();
@@ -1139,15 +1148,30 @@ impl Book {
         let links: Vec<&str> = all.iter().map(to).collect();
         // Those that only have it stand side by side, to be told from each other.
         let row = looks.from != bearers::Shown::Own;
-        let source = all[variant].source.clone();
+        let look = &all[variant];
+        let source = look.source.clone();
+        // Where this very look is, or else the entry, or else whoever is shown for it.
+        let own = &self.found[i].spots;
+        let spots = match look.to {
+            _ if !look.at.is_empty() => &look.at,
+            Some(to) if own.is_empty() => &self.found[to].spots,
+            _ => own,
+        };
+        let spots = ways_to(spots);
+        let there = matches!(source, Source::Ground { .. }) && !look.at.is_empty();
+        let apart = all.len() > 1 && all.iter().all(|l| !l.at.is_empty());
         let clips = source.clips();
         let views = source.views();
         let solid = matches!(source, Source::Model { .. });
         let known = |c: &&str| clips.iter().any(|k| k == c);
-        let clip = [clip, all[variant].clip.as_str()].into_iter().find(known);
+        let clip = [clip, look.clip.as_str()].into_iter().find(known);
         let clip = clip.map(str::to_owned).or_else(|| clips.first().cloned());
         let clip = clip.unwrap_or_default();
-        let told = serde_json::json!({ "links": links, "row": row, "note": looks.from.note() });
+        // The places to go to from here, whether they are what is on the stage, and whether each look has its own.
+        let told = serde_json::json!({
+            "links": links, "row": row, "note": looks.from.note(),
+            "spots": spots, "there": there, "apart": apart,
+        });
         let show = Show::new(source, &clip, view, &mut self.looks);
         let (w, h) = show.size();
         self.shown = Some(((i, variant), show));
@@ -1188,6 +1212,13 @@ impl Book {
             &look.clip,
             &mut self.looks,
         ))
+    }
+
+    /// A small picture of somewhere a page leads to.
+    pub fn place(&mut self, area: u32, x: i32, y: i32) -> Option<Image> {
+        let at = (area, Point::new(x, y));
+        let source = self.looks.of_spot(&self.world, at)?;
+        Some(picture::thumb(source, "", &mut self.looks))
     }
 
     /// Ids of all entries known so far.

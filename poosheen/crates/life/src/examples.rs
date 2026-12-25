@@ -272,6 +272,42 @@ mod tests {
         assert!(without.is_empty(), "nobody has {}", without.join(", "));
     }
 
+    /// A spitter is seen spitting, also when it bites as well.
+    #[test]
+    fn a_way_of_life_is_seen_in_the_blow_made_for_it() {
+        let c = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
+        let mut checked = 0;
+        for (way, name, _) in c.ways.iter() {
+            let made = |s: &crate::Strike| {
+                let only = &c.attacks[s.of].fit.only;
+                !only.is_empty() && only.iter().all(|w| w.text == name)
+            };
+            for who in examples((Way::FOLDER, way.index), &[], 4, 200, &c) {
+                let Some(own) = who.strikes.iter().find(|s| made(s)) else {
+                    continue;
+                };
+                let clip = who.shows(Way::FOLDER, way.index, &c).expect("its way");
+                // Or in something it does besides, which is called like it.
+                let struck = who.strikes.iter().any(|s| s.clip == clip);
+                assert!(!struck || clip == own.clip, "{name} is seen in {clip}");
+                checked += usize::from(struck);
+            }
+        }
+        assert!(checked > 3, "only {checked} strike as they live");
+    }
+
+    #[test]
+    fn a_habit_is_seen_in_what_it_is_about() {
+        let c = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
+        for (habit, clip) in [("rest", "idle"), ("wander", "walk"), ("breaks", "hurt")] {
+            let entry = (Habit::FOLDER, c.habits.find(habit).expect("a habit").index);
+            let found = examples(entry, &[], 1, 400, &c);
+            let who = found.first().expect("somebody who has it");
+            let seen = who.shows(entry.0, entry.1, &c);
+            assert_eq!(seen.as_deref(), Some(clip), "{habit}");
+        }
+    }
+
     #[test]
     fn what_is_asked_for_changes_nothing_when_nothing_is() {
         let c = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));

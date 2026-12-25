@@ -388,3 +388,120 @@ fn every_folder_says_what_it_is() {
         assert!(means.as_str().is_some_and(|m| !m.is_empty()), "{folder}");
     }
 }
+
+fn shown(book: &mut Book, id: &str, variant: usize) -> Value {
+    let text = book.show(id, variant, "", 4);
+    let text = text.unwrap_or_else(|| panic!("{id} shows nothing"));
+    serde_json::from_str(&text).expect("JSON")
+}
+
+/// Whichever look is chosen is the one that is shown, and where it leads is what one sees.
+#[test]
+fn every_look_leads_to_where_it_is() {
+    let mut book = book();
+    let ids: Vec<String> = book.ids().map(str::to_owned).collect();
+    let (mut places, mut folders) = (0, BTreeSet::new());
+    for id in &ids {
+        let Some(first) = seen(&mut book, id) else {
+            continue;
+        };
+        let many = first["variants"].as_array().unwrap().len();
+        let own = page(&mut book, id)["spots"].clone();
+        let own = own.as_array().unwrap();
+        if first["there"] != true {
+            continue;
+        }
+        // All places it is told to be at can be looked at, one after the other. A place itself has its door besides.
+        if first["row"] == true && !own.is_empty() {
+            assert_eq!(many, own.len(), "{id}");
+        }
+        for n in [0, many / 2, many - 1] {
+            let look = shown(&mut book, id, n);
+            assert_eq!(look["variant"], n, "{id}");
+            let spots = look["spots"].as_array().unwrap();
+            assert_eq!(spots.len(), 1, "{id}: {spots:?}");
+            if first["row"] == true && !own.is_empty() {
+                assert_eq!(spots[0], own[n], "{id}");
+            }
+        }
+        places += 1;
+        folders.insert(id.split('/').next().unwrap_or_default());
+    }
+    assert!(places > 200, "only {places} are places");
+    for folder in ["rooms", "fronts", "scenes", "mark"] {
+        assert!(folders.contains(folder), "{folder} not in {folders:?}");
+    }
+}
+
+/// The way inside and the way in are two places.
+#[test]
+fn a_place_is_seen_from_inside_and_outside() {
+    let mut book = book();
+    let ids: Vec<String> = book.ids().map(str::to_owned).collect();
+    let mut checked = 0;
+    for id in ids.iter().filter(|i| i.starts_with("mark/")) {
+        let inside = shown(&mut book, id, 0);
+        if inside["variants"].as_array().unwrap().len() < 2 {
+            continue;
+        }
+        let outside = shown(&mut book, id, 1);
+        assert_eq!(inside["apart"], true, "{id}");
+        assert_ne!(inside["spots"], outside["spots"], "{id}");
+        checked += 1;
+    }
+    assert!(checked > 5, "only {checked} have an inside");
+}
+
+/// The third of a kind leads to the third, not to the first of them.
+#[test]
+fn each_of_a_kind_of_creatures_is_somewhere_else() {
+    let mut book = book();
+    let ids: Vec<String> = book.ids().map(str::to_owned).collect();
+    let mut checked = 0;
+    for id in ids.iter().filter(|i| i.starts_with("creature/")) {
+        let first = shown(&mut book, id, 0);
+        let names = first["variants"].as_array().unwrap();
+        // Forms have names, and are all of the first.
+        if names.get(1).is_none_or(|n| n != "") {
+            continue;
+        }
+        let own = page(&mut book, id)["spots"].clone();
+        let own = own.as_array().unwrap();
+        let second = shown(&mut book, id, 1);
+        let of = |v: &Value| v["spots"].as_array().unwrap().clone();
+        assert!(of(&first).iter().all(|s| own.contains(s)), "{id}");
+        if first["apart"] == true {
+            let shared = of(&first).iter().any(|s| of(&second).contains(s));
+            assert!(!shared, "two of {id} are at one place");
+            checked += 1;
+        }
+    }
+    assert!(checked > 5, "only {checked} kinds have several");
+}
+
+/// Of what is nowhere itself, one can go to whoever is shown for it, and see where that is.
+#[test]
+fn who_is_shown_can_be_gone_to() {
+    let mut book = book();
+    let ids: Vec<String> = book.ids().map(str::to_owned).collect();
+    let mut checked = 0;
+    for id in ids.iter().filter(|i| i.starts_with("ways/")) {
+        let look = shown(&mut book, id, 0);
+        let who = look["links"][0].as_str().unwrap().to_owned();
+        if who.is_empty() {
+            continue;
+        }
+        let spots = page(&mut book, &who)["spots"].clone();
+        assert!(!spots.as_array().unwrap().is_empty(), "{who} is nowhere");
+        assert_eq!(look["spots"], spots, "{id} leads elsewhere than {who}");
+        let n = |k: usize| look["spots"][0][k].as_i64().unwrap();
+        let there = book.place(n(0) as u32, n(1) as i32, n(2) as i32);
+        let there = there.expect("a picture");
+        assert!(
+            there.rgba.chunks(4).any(|p| p[3] > 0),
+            "{id}: an empty picture"
+        );
+        checked += 1;
+    }
+    assert!(checked > 5, "only {checked} are lived here");
+}

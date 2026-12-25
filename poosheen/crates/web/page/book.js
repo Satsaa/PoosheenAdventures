@@ -2,6 +2,8 @@
 // worker of its own where there may be one; nothing here knows any entry, and only the icons know kinds.
 
 const ROW = 56;
+// So many looks are side by side below the stage. The arrows go through all.
+const ASIDE = 8;
 const WIDE = matchMedia("(min-width: 800px)");
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -172,6 +174,9 @@ export async function make(page) {
     thumbs.clear();
     wanted.length = 0;
     trail = [];
+    // The same ids are something else there.
+    goes.clear();
+    looked.clear();
     leave();
     dialog.classList.add("busy");
     await ask("open", page.world());
@@ -343,8 +348,10 @@ export async function make(page) {
     const at = seen.findIndex((e) => e.id === told.id);
     if (at >= 0) active = at;
     drawRows();
+    // All of the page is made anew, also when it is the same.
+    show = null;
     drawPage(told);
-    look({ variant: 0, clip: "", view: 4 });
+    look(looked.get(told.id) ?? { variant: 0, clip: "", view: 4 });
   }
 
   const link = ([text, to]) => {
@@ -376,31 +383,14 @@ export async function make(page) {
       if (g.all > g.of.length) all.append(make_("small", { textContent: `+${g.all - g.of.length}` }));
       return make_("section", {}, make_("h3", {}, g.title, make_("small", { textContent: g.all })), all);
     });
-    const places = make_("div", { className: "go" });
-    if (t.count !== null) places.append(make_("span", { textContent: `${t.count.toLocaleString("en")} ${t.unit || "in this world"}` }));
-    if (t.spots.length || t.event) {
-      const many = t.spots.length;
-      const at = () => (goes.get(t.id) ?? 0) % Math.max(many, 1);
-      // The page stays as it is while one is away, so the button says anew where it leads.
-      const words = () => (t.event ? "Go to the next" : many > 1 ? `Go to ${at() + 1} of ${many}` : "Go there");
-      const said = make_("span", { textContent: words() });
-      const b = make_("button", { title: "Go there", onclick: () => {
-        const to = t.spots[at()];
-        goes.set(t.id, at() + 1);
-        said.textContent = words();
-        if (t.event) page.wish("event", t.event);
-        else page.wish("goto", to.join(","));
-        dialog.close();
-      } }, icon("go"), said);
-      places.append(b);
-    }
     const said = t.says.map((s) => make_("li", { textContent: `“${s}”` }));
     article.replaceChildren(
       make_("div", { className: "stage" }, stage), looks, row(t.id, t.row),
       make_("p", { className: "note" }),
       make_("h2", {}, t.name, make_("small", { textContent: t.title })),
-      make_("p", { textContent: t.about }), make_("p", { className: "means", textContent: t.means }), places, facts, make_("ul", {}, ...said), ...groups);
+      make_("p", { textContent: t.about }), make_("p", { className: "means", textContent: t.means }), make_("div", { className: "go" }), facts, make_("ul", {}, ...said), ...groups);
     article.scrollTop = 0;
+    drawGo(false);
   }
   // Several of its looks side by side. One of them chosen is on the stage.
   function row(id, many, names = []) {
@@ -420,8 +410,58 @@ export async function make(page) {
     })();
     return make_("div", { className: "row" }, ...all);
   }
-  // How often one went to each, so that the next time leads to another.
+  // Where each look of an entry leads to by now, and what was last looked at of it.
   const goes = new Map();
+  const looked = new Map();
+
+  // How many there are, and the way to one of them: to what is on the stage, or to one of the places it is at, with a
+  // picture of that. `known` once it is known what is on the stage, if anything.
+  function drawGo(known) {
+    const t = told;
+    const s = show;
+    const box = article.querySelector(".go");
+    const key = `${t.id}:${s?.variant ?? "-"}`;
+    const of = `${key} ${known}`;
+    if (box.dataset.of === of) return;
+    box.dataset.of = of;
+    const parts = [];
+    if (t.count !== null) parts.push(make_("span", { textContent: `${t.count.toLocaleString("en")} ${t.unit || "in this world"}` }));
+    const spots = s?.spots.length ? s.spots : t.spots;
+    if (!spots.length && !t.event) {
+      box.replaceChildren(...parts);
+      return;
+    }
+    const many = t.event ? 1 : spots.length;
+    // Whoever is shown for having it may be somewhere, while it is nowhere itself.
+    const whose = s && !s.there && !t.spots.length && s.links[s.variant] ? s.variants[s.variant] : "";
+    const one = t.event ? "Go to the next" : whose ? `Go to ${whose}` : "Go there";
+    const pictured = known && !t.event && !s?.there;
+    const small = make_("canvas");
+    const said = make_("span");
+    let n;
+    const lead = async (to) => {
+      const at = n = (to + many) % many;
+      goes.set(key, at);
+      said.textContent = many > 1 ? `Go to ${at + 1} of ${many}` : one;
+      if (!pictured) return;
+      const p = picture(await ask("place", ...spots[at].slice(0, 3)).catch(() => null));
+      if (p && at === n) paint(small, p, 48, 48, 3 * (devicePixelRatio || 1));
+    };
+    if (pictured) parts.push(small);
+    if (many > 1) parts.push(button("back", "The place before", () => lead(n - 1)));
+    parts.push(make_("button", { title: "Go there", onclick: () => {
+      if (t.event) page.wish("event", t.event);
+      else page.wish("goto", spots[n].join(","));
+      dialog.close();
+      // The next time leads to another.
+      const last = n + 1 >= many;
+      lead(n + 1);
+      if (last && s?.apart && !t.event) other(1);
+    } }, icon("go"), said));
+    if (many > 1) parts.push(button("next", "The next place", () => lead(n + 1)));
+    box.replaceChildren(...parts);
+    lead(goes.get(key) ?? 0);
+  }
 
   // The stage. `look` asks for something to be on it; then picture follows picture, never one before the last is there.
   async function look(how) {
@@ -433,20 +473,23 @@ export async function make(page) {
     looks.hidden = !got;
     if (!got) {
       show = null;
+      drawGo(true);
       return;
     }
     const fresh = !show || show.id !== id;
     show = { ...JSON.parse(got), id, view: how.view, since: performance.now() };
+    looked.set(id, { variant: show.variant, clip: how.clip, view: how.view });
     if (fresh) {
       article.querySelector(".stage").classList.remove("there", "solid");
       face();
       // Those that only have what the page is about are known once they were looked for.
       article.querySelector(".note").textContent = show.note;
       if (!told.row && show.row && show.variants.length > 1) {
-        article.querySelector(".row").replaceWith(row(id, show.variants.length, show.variants));
+        article.querySelector(".row").replaceWith(row(id, Math.min(show.variants.length, ASIDE), show.variants));
       }
     }
     drawLooks();
+    drawGo(true);
     if (!playing) play();
   }
   const turn = (by) => (bodily() ? spin(by * 30, 0) : show && show.views > 1 && look({ ...show, view: (show.view + by + 8) % 8 }));

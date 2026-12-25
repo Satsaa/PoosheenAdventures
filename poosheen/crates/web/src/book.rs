@@ -63,6 +63,10 @@ impl Book {
         self.inner.thumb(id).as_ref().map(bytes)
     }
 
+    pub fn place(&mut self, area: u32, x: i32, y: i32) -> Option<Vec<u8>> {
+        self.inner.place(area, x, y).as_ref().map(bytes)
+    }
+
     /// Draws what is on the stage as a body, in all pixels of a screen of this size. `down` is no number for a look at it
     /// that suits it. Answers how many degrees one looks down on it.
     #[allow(clippy::too_many_arguments)]

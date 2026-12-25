@@ -1,8 +1,10 @@
 //! What comes out.
 
 use content::creature::{Arena, Attack, Moves, Phase, Senses, Strikes, Temper, Way, Weakness};
+use content::formula::Word;
 use content::habit::{Deed, Habit};
 use content::{Content, Kind, Light, Model, Ref, Role, Words};
+use std::cmp::Reverse;
 
 #[derive(Clone, Debug)]
 pub struct Creature {
@@ -66,18 +68,42 @@ impl Creature {
         let name = content.ways.name(way);
         let mut clips = self.model.clips.keys();
         let own = clips.find(|c| c.len() > 3 && name.starts_with(c.trim_end_matches('e')));
-        let own = own.cloned().or_else(|| self.strike());
+        let own = own.cloned().or_else(|| self.blow(way, content));
         own.unwrap_or_else(|| "walk".into())
+    }
+
+    /// The blow that goes best with a way of life: one that is made for it by name, or for what those who live so are.
+    fn blow(&self, way: Ref<Way>, content: &Content) -> Option<String> {
+        let own = Word::key(content.ways.name(way));
+        let words = &content.ways[way].words;
+        let rank = |s: &Strike| {
+            let fit = &content.attacks[s.of].fit;
+            let asks = || fit.only.iter().chain(&fit.needs);
+            if asks().any(|w| w.key == own) {
+                3
+            } else if fit.suits.iter().any(|(w, f)| w.key == own && *f > 1.0) {
+                2
+            } else {
+                u8::from(asks().any(|a| words.iter().any(|w| w.key == a.key)))
+            }
+        };
+        let all = self.strikes.iter().enumerate();
+        let best = all.max_by_key(|(n, s)| (rank(s), Reverse(*n)));
+        best.map(|(_, s)| s.clip.clone())
     }
 
     /// The part of a habit that says most about it.
     fn does(&self, habit: &Habit) -> String {
+        // What two of them do says more than what the others do meanwhile.
         let deeds = || {
-            let all = habit.beats.iter();
-            all.flat_map(|b| [&b.first, &b.second, &b.all].into_iter().flatten())
+            let first = habit.beats.iter().filter_map(|b| b.first.as_ref());
+            let second = habit.beats.iter().filter_map(|b| b.second.as_ref());
+            let all = habit.beats.iter().filter_map(|b| b.all.as_ref());
+            first.chain(second).chain(all)
         };
         let has = |c: &&String| self.model.clips.contains_key(*c);
-        let strikes = deeds().any(|d| *d == Deed::Strike);
+        // Between two phases a blow only ends it.
+        let strikes = habit.between.is_none() && deeds().any(|d| *d == Deed::Strike);
         let own = self.strike().filter(|_| strikes);
         let own = own.or_else(|| {
             deeds().find_map(|d| match d {
@@ -96,6 +122,11 @@ impl Creature {
                 _ => None,
             })
         };
+        // Who stands there for all the time that is left does it for that.
+        let still = |c: &String| c == "idle";
+        let rests = deeds()
+            .any(|d| matches!(d, Deed::Do { clips, lasts: None } if clips.iter().all(still)));
+        let goes = || goes().filter(|_| !rests);
         own.or_else(goes).unwrap_or_else(|| "idle".into())
     }
 }
