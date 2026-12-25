@@ -1186,7 +1186,11 @@ impl Renderer {
         };
         let view = |t: &wgpu::Texture| t.create_view(&Default::default());
         let picture = make("picture", LAYER, size);
-        let (mask, masks) = mask_texture(&self.device, held::size(size), throw::LEAST_LAYERS);
+        let (mask, masks) = mask_texture(
+            &self.device,
+            held::size(size, self.largest()),
+            throw::LEAST_LAYERS,
+        );
         self.held.forget();
         self.targets = Some(Targets {
             size,
@@ -1767,6 +1771,7 @@ impl Renderer {
         let seconds = frame.seconds.rem_euclid(CLOCK) as f32;
         let sun = frame.light.casts(frame.switches.shadows).map(room::ray);
         let longest = frame.switches.knobs[Knob::ShadowLength].floor();
+        let low = self.land.1.clamp(-8192, 8192);
         for (_, _, i) in order {
             let s: &Sprite = &frame.sprites[i as usize];
             let far = room.far(s.at);
@@ -1782,9 +1787,11 @@ impl Renderer {
             } else {
                 0
             };
+            let over = (s.z - low).max(0);
             let outside = |r: [i32; 4]| {
-                // From itself to where its shadow in the sun ends.
-                let [dx, dy] = sun.map_or([0; 2], |s| room::falls(s, r[1] as f32, longest));
+                // From itself to where its shadow in the sun ends, on the lowest ground there is.
+                let high = (r[1] + over) as f32;
+                let [dx, dy] = sun.map_or([0; 2], |s| room::falls(s, high, longest));
                 x + r[2] + dx.max(0) <= -more
                     || y + r[3] + dy.max(0) <= -more
                     || x - r[0] + dx.min(0) >= size.0 as i32 + more
@@ -1887,7 +1894,8 @@ impl Renderer {
         self.colors = colors.filter(|l| l.1 > 0).collect();
         if let Some(t) = &mut self.targets {
             if t.masks.len() < plan.layers {
-                let size = held::size(t.size);
+                let most = self.device.limits().max_texture_dimension_2d;
+                let size = held::size(t.size, most);
                 (t.mask, t.masks) = mask_texture(&self.device, size, plan.layers);
                 self.held.forget();
                 self.groups = None;
@@ -2716,14 +2724,15 @@ impl Renderer {
         self.overlay(frame.overlay);
         let mut waiting = 0;
         self.highest = i32::MIN;
-        self.land = (i32::MIN, i32::MAX);
         // Should not everything find a place on the card, the ground may have holes, but nobody may be missing.
         let things_first = std::mem::take(&mut self.full) || self.tight;
         self.misses = 0;
         let mut sprites = 0;
         if things_first {
+            // How low the ground is they take from the last picture.
             sprites = self.sprites(frame, room.drawn, started, &mut waiting);
         }
+        self.land = (i32::MIN, i32::MAX);
         let seen = self.all_ground(frame, room.drawn, started, &mut waiting);
         if !things_first {
             sprites = self.sprites(frame, room.drawn, started, &mut waiting);
@@ -3080,9 +3089,9 @@ impl Renderer {
         )
     }
 
-    /// Side of the largest picture there can be, which leaves room for a mask of its shadows.
+    /// Side of the largest picture there can be.
     pub fn largest(&self) -> u32 {
-        self.device.limits().max_texture_dimension_2d - held::MORE
+        self.device.limits().max_texture_dimension_2d
     }
 
     /// The low-resolution picture of the last frame, with what is around the window.

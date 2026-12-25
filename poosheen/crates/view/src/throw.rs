@@ -18,6 +18,8 @@ pub const LEAST_LAYERS: usize = 2;
 pub const MOST_LAYERS: usize = 4;
 /// So many pixels from where it was a lamp is still the same one.
 const SAME: i32 = 8;
+/// How much stronger a lamp counts that has a color already: more than a flame loses for a moment in [`crate::Scene::lamps`].
+const FIRM: f32 = 1.7;
 
 /// Something that throws shadows.
 pub struct Caster {
@@ -221,11 +223,19 @@ impl Plan {
                 color: 0,
             }));
         }
-        // The strongest first, then by where they are, so that who has none does not change with the order.
+        // The strongest first, then by where they are, so that who has none changes neither with the order nor with the
+        // flicker.
         let lamps_near = &lamps[..many.min(lamps.len())];
+        let strong: Vec<f32> = lamps_near
+            .iter()
+            .map(|l| {
+                let firm = had.iter().any(|(o, _)| apart(o, l) <= SAME);
+                l.steady * l.power * if firm { FIRM } else { 1.0 }
+            })
+            .collect();
         let mut order: Vec<usize> = (0..lamps_near.len()).collect();
         order.sort_by(|a, b| {
-            let of = |i: &usize| (&lamps[*i], lamps[*i].steady * lamps[*i].power);
+            let of = |i: &usize| (&lamps[*i], strong[*i]);
             let ((a, p), (b, q)) = (of(a), of(b));
             q.total_cmp(&p)
                 .then((a.at.y, a.at.x, a.z).cmp(&(b.at.y, b.at.x, b.z)))
@@ -355,6 +365,30 @@ mod tests {
         let p = Plan::new(&[caster(50, 0)], true, (&lamps, 30), 1.0, &[]);
         assert!(p.lamps[..15].iter().all(|c| *c == 0));
         assert!(p.lamps[15..].iter().all(|c| *c > 0));
+    }
+
+    #[test]
+    fn where_there_are_too_many_a_flicker_changes_nothing() {
+        let mut lamps: Vec<Lamp> = (0..17).map(|i| lamp(i * 10, 1.0)).collect();
+        lamps[16].power = 0.9;
+        let all = [caster(80, 10)];
+        let first = Plan::new(&all, false, (&lamps, 17), 1.0, &[]);
+        assert_eq!(first.lamps.iter().filter(|c| **c == 0).count(), 1);
+        assert_eq!(first.lamps[16], 0);
+        let had: Vec<(Lamp, u8)> = lamps[..16]
+            .iter()
+            .copied()
+            .zip(first.lamps.clone())
+            .collect();
+        // As low as a flame gets, and the one without at its brightest.
+        lamps[..16].iter_mut().for_each(|l| l.power = 0.6);
+        lamps[16].power = 1.0;
+        let then = Plan::new(&all, false, (&lamps, 17), 1.0, &had);
+        assert_eq!(then.lamps, first.lamps);
+        // One that is much stronger has its shadows all the same.
+        lamps[16].power = 3.0;
+        let then = Plan::new(&all, false, (&lamps, 17), 1.0, &had);
+        assert!(then.lamps[16] > 0);
     }
 
     #[test]

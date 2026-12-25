@@ -6,14 +6,14 @@ use content::Content;
 use content::ways::{Face, REACH};
 use core_::{AreaKind, Dir8, Form, Placed, Point, World};
 use pa_view::demo::Demo;
-use pa_view::knobs::{KNOBS, Kind, Knob};
+use pa_view::knobs::{KNOBS, Kind, Knob, Knobs};
 use pa_view::offscreen::Offscreen;
 use pa_view::settings::{self, Graphics, What};
 use pa_view::views::VIEWS;
 use pa_view::{
     Art, Dot, DotShape, Fetch, Frame, Lamp, Light, Looks, Maker, Oven, Piece, Scene, Settings,
-    Sprite, Stats, Strip, StripId, Studio, Supply, Switch, Switches, Things, Veil, Viewer, ZOOMS,
-    Zoom, kept,
+    Shades, Sprite, Stats, Strip, StripId, Studio, Supply, Switch, Switches, Things, Veil, Viewer,
+    ZOOMS, Zoom, kept,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
@@ -779,6 +779,8 @@ struct Set<'a> {
     lamps: Vec<Lamp>,
     dots: Vec<Dot>,
     shadows: bool,
+    toward: [f32; 3],
+    knobs: Knobs,
     /// Whether water shows what stands at it.
     mirrors: bool,
     /// How white it is with snow, and where one looks.
@@ -794,6 +796,8 @@ impl<'a> Set<'a> {
             lamps: Vec::new(),
             dots: Vec::new(),
             shadows: false,
+            toward: [-0.6, 0.48, 0.64],
+            knobs: Knobs::default(),
             mirrors: true,
             white: 0.0,
             corner: Point::new(0, 0),
@@ -809,11 +813,17 @@ impl<'a> Set<'a> {
         let canvas = off.canvas(SIZE.0, SIZE.1);
         let mut switches = Switches {
             shadows: self.shadows,
-            ..Switches::default()
+            ..Switches::of(self.knobs)
         };
         if !self.mirrors {
             switches.knobs.set(Knob::ReflectionStrength, 0.0);
         }
+        // No land stands in the way of the lamps.
+        let shades = Shades {
+            rows: vec![[u8::MAX; 256]; self.lamps.len()],
+            unit: 16,
+            made: 0,
+        };
         let stats = off.renderer.render(
             &Frame {
                 supply: self.yard,
@@ -825,7 +835,7 @@ impl<'a> Set<'a> {
                 light: Light {
                     sun: [1.0, 0.95, 0.8],
                     sun_power: 0.6,
-                    toward: [-0.6, 0.48, 0.64],
+                    toward: self.toward,
                     sky: [0.6, 0.7, 1.0],
                     sky_power: 0.4,
                     rim: [1.0; 3],
@@ -847,7 +857,7 @@ impl<'a> Set<'a> {
                 },
                 sprites: &self.sprites,
                 lamps: &self.lamps,
-                shades: None,
+                shades: self.shadows.then_some(&shades),
                 spells: &[],
                 snow: None,
                 dots: &self.dots,
@@ -971,8 +981,9 @@ fn only_shadows_that_change_are_drawn_again() {
     let content = content();
     let yard = Yard::new(&content, false);
     let model = content.models.find("tree").expect("a tree");
-    let tree = |x| {
-        Sprite::new(
+    let tree = |x| Sprite {
+        girth: 6.0,
+        ..Sprite::new(
             yard.things.id(model, "idle", Dir8::S),
             Point::new(x, 120),
             0,
@@ -990,8 +1001,13 @@ fn only_shadows_that_change_are_drawn_again() {
         color: [1.0, 0.7, 0.4],
         power: 1.0,
     }];
+    set.knobs.set(Knob::LampShadowStrength, 0.0);
+    let clear = set.draw(&mut off);
+    set.knobs = Knobs::default();
+    let mut off = Offscreen::new().expect("something to draw with");
     let (first, all) = set.drawn(&mut off);
     assert!(all.anew > 0, "there are no shadows");
+    assert!(first != clear, "the lamp throws none");
     let (again, still) = set.drawn(&mut off);
     assert_eq!(still.anew, 0, "nothing has moved");
     assert!(again == first, "what stands still looks different");
@@ -1005,17 +1021,37 @@ fn only_shadows_that_change_are_drawn_again() {
     let mut change = |set: &Set, what: &str| {
         let (kept, some) = set.drawn(&mut off);
         assert!(some.anew > 0, "{what}: no shadow is drawn");
-        assert!(some.anew < all.anew, "{what}: every shadow is drawn again");
         let mut fresh = Offscreen::new().expect("something to draw with");
         let wrong = changed(&kept, &set.draw(&mut fresh));
         assert!(wrong.is_empty(), "{what}: {} pixels are wrong", wrong.len());
+        some.anew
+    };
+    let few = |anew: u32, what: &str| {
+        assert!(anew < all.anew, "{what}: every shadow is drawn again");
     };
     set.sprites[0] = tree(103);
-    change(&set, "a tree moves");
+    few(change(&set, "a tree moves"), "a tree moves");
     for x in [40, 77, -60] {
         set.corner = Point::new(x, x / 2);
-        change(&set, "the view moves");
+        few(change(&set, "the view moves"), "the view moves");
     }
+    set.lamps[0].at.x += 4;
+    few(change(&set, "a lamp is carried"), "a lamp is carried");
+    // With the sun these are more than one layer holds.
+    let one = set.lamps[0];
+    for (x, y) in [(120, 140), (135, 90), (170, 135), (75, 125)] {
+        set.lamps.push(Lamp {
+            at: Point::new(x, y),
+            ..one
+        });
+    }
+    change(&set, "lamps are lit");
+    set.lamps.truncate(1);
+    change(&set, "they are put out");
+    set.toward = [0.6, 0.48, 0.64];
+    change(&set, "the sun is elsewhere");
+    set.knobs.set(Knob::ShadowLength, 20.0);
+    change(&set, "shadows are shorter");
 }
 
 #[test]
