@@ -1,10 +1,9 @@
 //! Walls that rise, outsides that sink into the dark, and undersides.
 
-use super::rock::in_the_dark;
 use super::surface::seed;
 use super::{FLAT, Frame, Stock, facing, line, offset, texel, triangle};
 use crate::key::{
-    Edge, GROUND_PERIOD, Hang, Key, Mitre, Over, Phase, REACH, ROCK_PERIOD, Rim, Skirt,
+    Edge, GROUND_PERIOD, Hang, Key, Mask, Mitre, Over, Phase, REACH, ROCK_PERIOD, Rim, Skirt,
     WALL_PERIOD, WHOLE, Wall,
 };
 use crate::noise::{cells, hash, noise, unit, wave};
@@ -12,7 +11,7 @@ use crate::north::deep;
 use crate::paint::{Ink, MIDDLE, Mark, Spot, look, look_with};
 use art::{Bitmap, Cover, Texel};
 use content::{Dress, Layer};
-use core::f32::consts::SQRT_2;
+use core::f32::consts::{FRAC_1_SQRT_2, SQRT_2};
 use core_::{Dir8, Point, Tri};
 
 /// Pixels from the foot of the row, up the wall as the map measures it: straight, or up the screen for
@@ -37,6 +36,31 @@ pub fn up_wall(face: Dir8, x: i32, y: i32, px: i32) -> f32 {
 fn along(face: Dir8, phase: u8, x: i32, y: i32, px: i32) -> f32 {
     let sideways = matches!(face, Dir8::E | Dir8::W);
     (i32::from(phase) * px + if sideways { y } else { x }) as f32 + 0.5
+}
+
+/// How far a pixel is, in tiles, from where the rock between rooms falls away: 1 where that is not near. `open` is as in
+/// [`Key::Cap`].
+pub(super) fn falls(open: &[Mask; 9], x: i32, y: i32, px: i32) -> f32 {
+    let p = px as f32;
+    let mut near = 1.0_f32;
+    for (i, &mask) in open.iter().enumerate() {
+        // From the middle of that tile.
+        let east = (x as f32 + 0.5) / p + 0.5 - (i % 3) as f32;
+        let south = (y as f32 + 0.5) / p + 0.5 - (i / 3) as f32;
+        for t in Tri::ALL {
+            if mask & (1 << t as u8) == 0 {
+                continue;
+            }
+            let (dx, dy) = t.side().delta();
+            let out = east * dx as f32 + south * dy as f32;
+            let aside = (east * dy as f32 - south * dx as f32).abs();
+            let far = (out - 0.5)
+                .max(aside - 0.5)
+                .max((aside - out) * FRAC_1_SQRT_2);
+            near = near.min(far);
+        }
+    }
+    near.max(0.0)
 }
 
 /// Share of its reach at which what goes down is gone.
@@ -520,7 +544,14 @@ impl Stock {
     }
 
     /// The rock between rooms: the same stones as their walls, in the dark.
-    pub fn cap_texel(&self, material: u16, phase: Phase, x: i32, y: i32) -> Texel {
+    pub fn cap_texel(
+        &self,
+        material: u16,
+        phase: Phase,
+        open: &[Mask; 9],
+        x: i32,
+        y: i32,
+    ) -> Texel {
         let p = self.px as f32;
         let (ox, oy) = offset(phase, self.px);
         let m = self.material(material);
@@ -533,9 +564,39 @@ impl Stock {
             dice: None,
         };
         let mut ink = look(self.wall_look(material), m, &spot, seed(material) ^ 0xa11);
-        ink.step = in_the_dark(ink.step);
+        let far = falls(open, x, y, self.px);
+        ink.step = self.cap_step(material, ink.step, 0, [spot.u, spot.v], far);
         ink.lean = [0.0; 2];
         texel(&ink, &FLAT, 0.0, m)
+    }
+
+    /// The tone of the rock between rooms, `far` tiles from where it falls away. There it is as bright as what falls away,
+    /// so that no line shows between them, and it darkens from there as that does.
+    pub(super) fn cap_step(
+        &self,
+        material: u16,
+        step: f32,
+        stone: u32,
+        place: [f32; 2],
+        far: f32,
+    ) -> f32 {
+        let deep = (far + self.frays(material, stone, place, far)) / ONE;
+        (step - (deep * 5.0).floor()).max((step * 0.4).floor())
+    }
+
+    /// Tiles that natural rock is darker than at its depth, by the place on the map and by the stone, so that it does not
+    /// darken along lines. By the place nothing at the edge itself, or the edge would show as a line, and by the stone
+    /// nothing at the end, which has no jump at a corner.
+    fn frays(&self, material: u16, stone: u32, place: [f32; 2], far: f32) -> f32 {
+        if !self.natural(material) {
+            return 0.0;
+        }
+        let period = [f32::from(GROUND_PERIOD); 2];
+        let n = |size: f32, k: u32| {
+            noise(place[0], place[1], size, period, seed(material) ^ k) * 2.0 - 1.0
+        };
+        let wobble = (n(0.34, 5) * 0.8 + n(0.14, 6) * 0.2).abs();
+        0.24 * wobble * (far / 0.3).min(1.0) + 0.2 * unit(stone, 6) * (1.0 - far).max(0.0)
     }
 
     /// Darkens course by course. `None` once it is lost in the dark.
@@ -544,13 +605,12 @@ impl Stock {
         material: u16,
         mut ink: Ink,
         below: f32,
-        wobble: f32,
+        frays: f32,
         reach: f32,
         frame: &Frame,
     ) -> Option<Texel> {
         let p = self.px as f32;
-        let wobble = wobble * reach * 0.22;
-        let deep = (below / p + wobble.max(-below / p)) / reach;
+        let deep = (below / p + frays) / reach;
         if deep > GONE {
             return None;
         }
@@ -580,14 +640,13 @@ impl Stock {
         s: &Skirt,
         x: i32,
         y: i32,
-        rock: Option<(Ink, Frame)>,
+        rock: Option<(Ink, Frame, u32)>,
     ) -> Texel {
         let p = self.px as f32;
         let frame = facing(s.face);
         let sideways = matches!(s.face, Dir8::E | Dir8::W);
         let [along, across, below] = self.skirt_place(s, x, y);
-        let natural = self.natural(s.material);
-        let (mut ink, frame) = rock.unwrap_or_else(|| {
+        let (ink, frame, stone) = rock.unwrap_or_else(|| {
             // Its courses go on below those of a wall that stands on the edge.
             let up = if s.face.diagonal() {
                 -2.0 * below
@@ -595,27 +654,15 @@ impl Stock {
                 -below
             };
             let at = [along, across];
-            (self.masonry(s.material, s.face, at, up, false), frame)
+            (self.masonry(s.material, s.face, at, up, false), frame, 0)
         });
-        if !s.pit {
-            ink.step = in_the_dark(ink.step);
-        }
-        // By the place on the map and not along the wall, so the end has no jump at a corner.
-        let period = [f32::from(GROUND_PERIOD); 2];
         let place = if sideways {
             [across / p, along / p]
         } else {
             [along / p, across / p]
         };
-        let n = |size: f32, k: u32| {
-            noise(place[0], place[1], size, period, seed(s.material) ^ k) * 2.0 - 1.0
-        };
-        let wobble = if natural {
-            n(0.34, 5) * 0.8 + n(0.14, 6) * 0.2
-        } else {
-            0.0
-        };
-        self.sink(s.material, ink, below, wobble.abs(), ONE, &frame)
+        let frays = self.frays(s.material, stone, place, below / p);
+        self.sink(s.material, ink, below, frays, ONE, &frame)
             .unwrap_or_default()
     }
 
