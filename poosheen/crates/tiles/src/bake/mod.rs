@@ -3,6 +3,7 @@
 mod band;
 mod earth;
 mod eave;
+mod hang;
 mod rock;
 pub mod stair;
 mod surface;
@@ -74,7 +75,10 @@ impl Stock {
             }
             Key::Fall { .. } => FLOW_FRAMES,
             Key::Hang(h) => {
-                if h.left.or(h.right).is_some_and(|o| o.pours) {
+                if [false, true]
+                    .iter()
+                    .any(|r| h.own(*r).is_some_and(|o| o.pours))
+                {
                     FLOW_FRAMES
                 } else {
                     1
@@ -212,13 +216,8 @@ impl Stock {
             } => self.tile(*mask, |x, y| self.cap_texel(*material, *phase, x, y)),
             Key::Skirt(s) if !self.coursed(s.material) => self.rock_skirt(s),
             Key::Skirt(s) => self.tile(s.mask, |x, y| self.skirt_texel(s, x, y, None)),
-            Key::Hang(h)
-                if [h.left, h.right]
-                    .iter()
-                    .flatten()
-                    .any(|o| !o.pours && !o.laid && !self.coursed(o.material)) =>
-            {
-                self.rock_hang(h)
+            Key::Hang(h) if h.under.iter().flatten().any(|o| self.hangs_in_stones(o)) => {
+                self.rock_hang(h, time)
             }
             Key::Hang(h) => self.tile(h.mask, |x, y| self.hang_texel(h, x, y, time)),
             Key::Band(b) => self.band(b, time),

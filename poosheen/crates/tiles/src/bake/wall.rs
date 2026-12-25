@@ -3,8 +3,8 @@
 use super::surface::seed;
 use super::{FLAT, Frame, Stock, facing, line, offset, texel, triangle};
 use crate::key::{
-    Edge, GROUND_PERIOD, Hang, Key, Mitre, Over, Phase, ROCK_PERIOD, Rim, Skirt, WALL_PERIOD,
-    WHOLE, Wall,
+    Edge, GROUND_PERIOD, Hang, Key, Mitre, Over, Phase, REACH, ROCK_PERIOD, Rim, Skirt,
+    WALL_PERIOD, WHOLE, Wall,
 };
 use crate::noise::{cells, hash, noise, unit, wave};
 use crate::north::deep;
@@ -593,8 +593,11 @@ impl Stock {
     }
 
     pub fn hang_texel(&self, h: &Hang, x: i32, y: i32, time: f32) -> Texel {
-        let over = if 2 * x < self.px { h.left } else { h.right };
-        let Some(o) = over else {
+        // Its other half may hang from far above, see [`Hang::under`].
+        let own = h
+            .own(2 * x >= self.px)
+            .filter(|o| i32::from(o.down) <= REACH);
+        let Some(o) = own else {
             return Texel::default();
         };
         let (below, face) = self.hang_place(&o, x, y);

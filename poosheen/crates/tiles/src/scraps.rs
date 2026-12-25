@@ -61,8 +61,14 @@ pub fn needs(s: f32) -> f32 {
 }
 
 /// Decides between two grounds at a place in tiles. Both sides of an edge ask it, so they agree on every pixel.
+/// Noise lies on a grid as the tiles do, and the line between two grounds would run dead straight along it for half a
+/// tile here and there. So the place is wound about before it is asked for.
 pub fn edge([u, v]: [f32; 2]) -> f32 {
-    noise(u, v, 0.62, PERIOD, 0x9a55) * 0.6 + noise(u, v, 0.15, PERIOD, 0x9a56) * 0.4
+    let wind = |seed: u32| 0.25 * (noise(u, v, 0.45, PERIOD, seed) - 0.5);
+    let (x, y) = (u + wind(0x9a57), v + wind(0x9a58));
+    noise(x, y, 0.62, PERIOD, 0x9a55) * 0.57
+        + noise(x, y, 0.27, PERIOD, 0x9a56) * 0.25
+        + noise(u, v, 0.09, PERIOD, 0x9a59) * 0.18
 }
 
 impl Around<'_> {

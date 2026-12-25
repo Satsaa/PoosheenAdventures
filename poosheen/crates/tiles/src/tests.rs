@@ -396,7 +396,7 @@ fn dark_deepens_evenly() {
         let laid = lay_all(&mut set, &a);
         let at = places(&set, &a, &laid, |k, x, y| match k {
             Key::Hang(h) => {
-                let o = if 2 * x < 16 { h.left } else { h.right }?;
+                let o = h.own(2 * x >= 16)?;
                 Some((o.material, set.stock.hang_place(&o, x, y).0))
             }
             _ => None,
@@ -1259,7 +1259,7 @@ fn walls_go_down_a_pit_and_floors_do_not() {
                     }
                     Key::Hang(h) => {
                         for (x, y) in (0..n * n).map(|k| (k % n, k / n)) {
-                            let Some(o) = (if 2 * x < n { h.left } else { h.right }) else {
+                            let Some(o) = h.own(2 * x >= n) else {
                                 continue;
                             };
                             assert!(o.laid);
@@ -2116,6 +2116,45 @@ fn soft_edges_have_no_line() {
             crate::scraps::needs(s) >= 0.5
                 && crate::scraps::needs(s) <= crate::scraps::needs(s + 0.1)
         );
+    }
+}
+
+/// Where one ground passes into another the line between them winds, whichever way the edge runs and wherever on the map
+/// it is: nowhere does it run straight for long.
+#[test]
+fn grounds_part_along_no_straight_line() {
+    use crate::scraps::{PERIOD, edge, needs};
+    const N: i32 = 32;
+    const AROUND: i32 = 15;
+    for east in [false, true] {
+        let [along, across] = if east {
+            [PERIOD[0], PERIOD[1]]
+        } else {
+            [PERIOD[1], PERIOD[0]]
+        };
+        for line in 0..across as i32 {
+            // Whether the ground beyond the edge lies `off` pixels past it.
+            let beyond = |t: i32, off: i32| {
+                let (u, v) = (
+                    (t as f32 + 0.5) / N as f32,
+                    line as f32 + (off as f32 + 0.5) / N as f32,
+                );
+                let n = edge(if east { [u, v] } else { [v, u] });
+                let needs = needs((off as f32 + 0.5).abs() / (0.46 * N as f32));
+                if off < 0 { 1.0 - n > needs } else { n <= needs }
+            };
+            for off in -AROUND..AROUND {
+                let mut run = 0;
+                for t in 0..along as i32 * N {
+                    run = if beyond(t, off - 1) == beyond(t, off) {
+                        0
+                    } else {
+                        run + 1
+                    };
+                    assert!(run <= 12, "{run} pixels straight at {line} and {off}");
+                }
+            }
+        }
     }
 }
 

@@ -639,6 +639,33 @@ mod tests {
     }
 
     #[test]
+    fn a_road_along_a_cliff_turns_up_its_stairs_where_it_has_room() {
+        let area = cliff();
+        let price = vec![1.0; 24 * 24];
+        let way = |rows: usize| {
+            let mut g = Ground::new(&area, Point::default(), 24, 24);
+            // So many rows below the cliff, and nothing to walk on above where it starts.
+            g.free[(12 + rows) * 24..].fill(0);
+            for y in 0..10 {
+                g.free[y * 24..y * 24 + 9].fill(0);
+            }
+            let ask = Prices {
+                wide: WIDE,
+                turn: 0.5,
+                tier: 13.0,
+                bridge: (12.0, 1.6, 4.0),
+                longest: LONGEST,
+                known: 0.3,
+                most: f32::MAX,
+            };
+            let (from, to) = (Point::new(3, 13), Point::new(20, 9));
+            Search::default().find(&g, &ask, from, to, 0.6, |c| price[c])
+        };
+        assert_eq!(way(3).expect("a way").leaps.len(), 1);
+        assert_eq!(way(2), None, "it would go onto the stairs from their side");
+    }
+
+    #[test]
     fn of_two_stairs_side_by_side_one_is_enough() {
         let area = cliff();
         let mut g = Ground::new(&area, Point::default(), 24, 24);

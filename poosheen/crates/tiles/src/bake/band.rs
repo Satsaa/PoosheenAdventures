@@ -792,7 +792,9 @@ impl Stock {
             (-12.0 * self.climbing(rock, at.at)).clamp(0.0, 1.0)
         };
         let wide = p * (0.04 + 0.26 * (n - 0.2).max(0.0)) * (0.4 + 0.6 * loose) * bare;
-        if at.s > wide {
+        // A slant runs through the middles of pixels, but only half of them lie on this side of it. Where there is hardly
+        // any shade those would be left as a dashed line along the foot.
+        if at.s > wide || wide < 0.5 * at.slant {
             return None;
         }
         let mut ink = self.ground_ink(on, spot);

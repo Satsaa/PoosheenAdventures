@@ -460,3 +460,45 @@ fn from_below_one_sees_no_top() {
         assert!(up * 20 <= all, "{name}: {up} of {all} pixels look up");
     }
 }
+
+/// What stands on the ground throws a real shadow, and so does what hangs over it. So none has a shadow painted under
+/// it: a flat thing on the ground without light of its own, and nothing but air between it and all the rest.
+#[test]
+fn no_shadow_is_painted() {
+    let flat = |s: &Shape| match *s {
+        Shape::Egg(by) | Shape::Box(by, _) => by[2] <= 0.03 && by[0].min(by[1]) > 0.1,
+        Shape::Drum { r, half, .. } => half <= 0.03 && r > 0.1,
+        _ => false,
+    };
+    // How far a part goes down from its place at most, however it is turned.
+    let down = |p: &Part| match p.shape {
+        Shape::Ball(r) => r,
+        Shape::Egg([x, y, z]) | Shape::Box([x, y, z], _) => x.hypot(y).hypot(z),
+        Shape::Drum { r, half, .. } => r.hypot(half),
+        Shape::Cone { base, tip, .. } if p.turn == [0.0; 3] => base.max(tip),
+        _ => f32::MAX,
+    };
+    let mut painted = Vec::new();
+    for (_, name, m) in CONTENT.models.iter() {
+        let high = |p: &Part| {
+            let mut z = p.at[2];
+            let mut bone = Some(p.bone.as_str());
+            while let Some(b) = bone.and_then(|n| m.bones.iter().find(|b| b.name == n)) {
+                z += b.at[2];
+                bone = b.parent.as_deref();
+            }
+            z
+        };
+        for (i, p) in m.parts.iter().enumerate() {
+            let skin = &m.skins[p.skin];
+            if !flat(&p.shape) || high(p).abs() > 0.06 || skin.glow > 0.0 || skin.bare {
+                continue;
+            }
+            let mut rest = (0..m.parts.len()).filter(|k| *k != i).peekable();
+            if rest.peek().is_some() && rest.all(|k| high(&m.parts[k]) - down(&m.parts[k]) > 0.1) {
+                painted.push(name);
+            }
+        }
+    }
+    assert!(painted.is_empty(), "a shadow painted under {painted:?}");
+}

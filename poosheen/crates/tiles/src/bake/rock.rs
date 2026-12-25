@@ -5,7 +5,7 @@
 use super::earth::{Earth, Ends};
 use super::wall::Turned;
 use super::{Frame, Stock, texel};
-use crate::key::{Hang, Mask, Mix, Phase, ROCK_PERIOD, Rim, Skirt, WALL_PERIOD, Wall};
+use crate::key::{Mask, Mix, Phase, ROCK_PERIOD, Rim, Skirt, WALL_PERIOD, Wall};
 use crate::noise::{Quickly, hash, noise, unit};
 use crate::north;
 use crate::paint::{Ink, MIDDLE};
@@ -76,13 +76,28 @@ pub struct Hit {
     pub soft: bool,
 }
 
+impl Hit {
+    /// Where a wall that looks along `out` has nothing at all.
+    pub const fn nothing(out: V3) -> Self {
+        Self {
+            near: -1.0,
+            facing: out,
+            up: 0.0,
+            stone: 0,
+            sits: 0.0,
+            ramp: None,
+            soft: false,
+        }
+    }
+}
+
 /// A stone's place among the others.
 pub struct Stone {
     pub id: u32,
     pub middle: V3,
     /// The same for all that stand over one another, as is `column`, the middle of their cell.
     pub pile: u32,
-    column: [f32; 2],
+    pub column: [f32; 2],
 }
 
 impl Rock {
@@ -283,6 +298,15 @@ impl Rock {
         (enter > leave).then_some((enter, facing))
     }
 
+    /// Whether one sees a stone at a column of the picture, `off` tiles east of its middle.
+    pub fn reaches(&self, id: u32, off: f32) -> bool {
+        let [w, _, h] = self.cell;
+        // Up and down past the ends of any stone.
+        let far = 1.2 * (w + h);
+        off.abs() < w
+            && (-64..=64).any(|k| self.strike(id, [off, far * k as f32 / 64.0, 0.0]).is_some())
+    }
+
     /// A broken stone that water has rolled about: its corners are gone, and its sides swell.
     fn pebble(&self, id: u32, from: V3) -> Option<(f32, V3)> {
         let broken = Self {
@@ -359,7 +383,7 @@ const NEAR: [(i32, i32); 9] = [
 ];
 
 /// What a wall is made of.
-enum Body {
+pub(super) enum Body {
     Rock(Rock),
     Earth(Earth),
 }
@@ -553,7 +577,7 @@ pub struct Afoot {
 }
 
 /// What is seen on a tile and a little around it.
-struct Seen {
+pub(super) struct Seen {
     hits: Vec<Hit>,
     wide: i32,
 }
@@ -568,7 +592,7 @@ impl Seen {
         })
     }
 
-    fn with(px: i32, look: impl Fn(i32, i32) -> Hit) -> Self {
+    pub(super) fn with(px: i32, look: impl Fn(i32, i32) -> Hit) -> Self {
         let wide = px + 2 * Self::ROUND;
         let hits = (0..wide * wide)
             .map(|i| look(i % wide - Self::ROUND, i / wide - Self::ROUND))
@@ -576,7 +600,7 @@ impl Seen {
         Self { hits, wide }
     }
 
-    fn at(&self, x: i32, y: i32) -> Hit {
+    pub(super) fn at(&self, x: i32, y: i32) -> Hit {
         self.hits[((y + Self::ROUND) * self.wide + x + Self::ROUND) as usize]
     }
 }
@@ -604,7 +628,7 @@ impl Stock {
         }
     }
 
-    fn body(&self, material: u16) -> Body {
+    pub(super) fn body(&self, material: u16) -> Body {
         match self.earth_of(material) {
             Some(e) => Body::Earth(e),
             None => Body::Rock(
@@ -928,7 +952,7 @@ impl Stock {
 
     /// How the top of rock breaks by the place on the map: the higher, the farther its shadow reaches down. Up to 1
     /// either way.
-    fn broken(&self, material: u16, at: [f32; 2]) -> f32 {
+    pub(super) fn broken(&self, material: u16, at: [f32; 2]) -> f32 {
         let own = super::surface::seed(material) ^ 0xb40;
         let period = ROCK_PERIOD.map(f32::from);
         let n = 0.55 * noise(at[0], at[1], 0.8, period, own)
@@ -1050,109 +1074,8 @@ impl Stock {
         lies(near(0, -1)).then(|| super::line(self.wall_ramp(material), &super::FLAT))
     }
 
-    /// What hangs below land in the sky: stones hold on to one another, fewer the farther down, and end in the air.
-    pub fn rock_hang(&self, h: &Hang) -> Bitmap {
-        let px = self.px;
-        let p = px as f32;
-        let (east, south) = (i32::from(h.phase) * px, i32::from(h.drift) * px);
-        let sides = [(h.left, false), (h.right, true)].map(|(o, right)| {
-            let o = o.filter(|o| !o.pours && !o.laid && !self.coursed(o.material))?;
-            let body = self.body(o.material);
-            let (_, face) = self.hang_place(&o, 0, 0);
-            let out = sized([face.delta().0 as f32, 1.0, 0.0]);
-            let own = super::surface::seed(o.material);
-            let period = ROCK_PERIOD.map(f32::from);
-            // Where the land ends, no stone reaches past it.
-            let half = f32::from(h.phase) + if right { 0.5 } else { 0.0 };
-            let reach = match &body {
-                Body::Rock(rock) => 0.42 * rock.cell[0],
-                Body::Earth(_) => 0.0,
-            };
-            let west = if o.goes.0 < 2 {
-                half - 0.5 * f32::from(o.goes.0) + reach
-            } else {
-                f32::MIN
-            };
-            let east_end = if o.goes.1 < 2 {
-                half + 0.5 + 0.5 * f32::from(o.goes.1) - reach
-            } else {
-                f32::MAX
-            };
-            let hits = Seen::with(px, |x, y| {
-                let z = -self.hang_place(&o, x, y).0 / p;
-                let at = [
-                    ((east + x) as f32 + 0.5) / p,
-                    ((south + y) as f32 + 0.5) / p,
-                ];
-                let long = |x: f32, y: f32| {
-                    let long = noise(x, y, 0.9, period, own ^ 22);
-                    0.55 + 1.6 * long * long
-                };
-                let rock = match &body {
-                    Body::Rock(rock) => rock,
-                    Body::Earth(earth) => {
-                        let ends = Ends {
-                            foot: false,
-                            top: true,
-                        };
-                        let hit = earth.look([at[0], at[1] + z, z], out, ends);
-                        // It crumbles away, sooner toward its sides.
-                        let on = [at[0], at[1] + z + hit.near];
-                        let side = (at[0] - west).min(east_end - at[0]).max(0.0);
-                        let ragged = 0.5 * noise(on[0], on[1], 0.16, period, own ^ 23)
-                            + (side * 2.5).min(1.0) * long(on[0], on[1]);
-                        return Hit {
-                            stone: if -hit.up < ragged { hit.stone } else { 0 },
-                            ..hit
-                        };
-                    }
-                };
-                rock.look_among([at[0], at[1] + z, z], out, 0.1 * rock.cell[0], |s| {
-                    // Whole piles end at one depth, so what hangs always hangs on something.
-                    let [x, y] = s.column;
-                    (west..=east_end).contains(&x)
-                        && -s.middle[2] < long(x, y) + 0.5 * unit(s.pile, 40)
-                })
-            });
-            Some((o, hits, face))
-        });
-        self.tile(h.mask, |x, y| {
-            let Some((o, seen, _)) = &sides[usize::from(2 * x >= px)] else {
-                return self.hang_texel(h, x, y, 0.0);
-            };
-            let (below, _) = self.hang_place(o, x, y);
-            let at = [(east + x) as f32 / p, (south + y) as f32 / p];
-            let near = |ox: i32, oy: i32| seen.at(x + ox, y + oy);
-            let (mut ink, frame, _) = self.rock_ink(o.material, at, near);
-            // The overhang keeps the light off what is right under it.
-            if below < (0.55 + 0.15 * self.broken(o.material, at)) * p {
-                ink.step = (ink.step - 1.0).max(0.0);
-            }
-            if near(0, 0).stone == 0 {
-                // Between stones one sees into the dark only where there is more rock around.
-                let shut = [(-3, 0), (3, 0), (0, 2), (0, -3)]
-                    .iter()
-                    .all(|(ox, oy)| near(*ox, *oy).stone != 0);
-                return if shut || below < 0.4 * p {
-                    super::line(ink.ramp, &frame)
-                } else {
-                    Texel::default()
-                };
-            }
-            if [(0, 1), (-1, 0), (1, 0)]
-                .iter()
-                .any(|(ox, oy)| near(*ox, *oy).stone == 0)
-            {
-                return super::line(ink.ramp, &frame);
-            }
-            // Darker stone by stone, not along a line across them.
-            ink.step = (ink.step - (-near(0, 0).sits * 0.9).floor().max(0.0)).max(1.0);
-            texel(&ink, &frame, 0.0, self.material(o.material))
-        })
-    }
-
     /// A pixel of rock from what is seen there and around it.
-    fn rock_ink(
+    pub(super) fn rock_ink(
         &self,
         material: u16,
         at: [f32; 2],
