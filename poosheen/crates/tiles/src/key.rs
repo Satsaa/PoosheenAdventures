@@ -4,14 +4,13 @@
 use crate::north::{North, Shift, Slope};
 use core_::{Dir8, Tri, wire, wire_choices};
 
-/// Tiles after which any ground repeats. Variants hide it.
+/// Tiles after which the noise in a ground repeats at its edges. Amid it chance decides, see [`crate::paint::Dice`].
 pub const GROUND_PERIOD: u8 = 4;
 /// Tiles after which a wall repeats along its length.
 pub const WALL_PERIOD: u8 = 8;
 /// The same for one of grown rock or earth, eastward and southward: more than a view shows of it. Whole numbers of
 /// the other two periods, for ground and water lie along them.
 pub const ROCK_PERIOD: [u8; 2] = [32, 24];
-pub const VARIANTS: u8 = 5;
 /// Arrangements of strewn things.
 pub const HEAPS: u8 = 12;
 /// Tiles of dark a skirt or an underside reaches down.
@@ -28,9 +27,9 @@ pub enum Key {
     Ground {
         material: u16,
         phase: Phase,
-        variant: u8,
-        /// Corners of the tile under a broad patch, a bit each, clockwise from north-west.
-        patch: u8,
+        /// What chance says at the corners of the tile, two bits each, clockwise from north-west: see
+        /// [`crate::paint::Dice`].
+        corners: u8,
         mask: Mask,
     },
     /// Loose things of one layer of a ground or a liquid, a few together or one alone, that lie across tile sides.
@@ -365,7 +364,7 @@ pub struct SpanPart {
 pub enum Layer {
     /// Covers every triangle that is not void exactly once.
     Ground,
-    /// Where grounds pass into each other, and scraps of one on another.
+    /// Cracks and ripples in a ground, where grounds pass into each other, and scraps of one on another.
     Worn,
     /// Tufts and stones that lie across tile sides, on their own ground and what it passes into.
     Strew,
@@ -414,7 +413,7 @@ wire! {
 }
 wire_choices! {
     Key {
-        0 Ground { material, phase, variant, patch, mask },
+        0 Ground { material, phase, corners, mask },
         1 Strew { material, layer, variant, lone, flow },
         2 Scrap { material, size, shape },
         3 Liquid { material, mask },

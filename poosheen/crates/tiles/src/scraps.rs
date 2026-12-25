@@ -8,7 +8,7 @@ use crate::lay::Laid;
 use crate::noise::{hash, noise, unit};
 use crate::paint;
 use art::Bitmap;
-use content::Material;
+use content::{Layer as Coat, Material};
 use core::f32::consts::TAU;
 use core_::{Cell, Dir8, Form, Point, Tri};
 
@@ -74,27 +74,30 @@ pub fn edge([u, v]: [f32; 2]) -> f32 {
 impl Around<'_> {
     /// Whether something of a ground may lie on all of these pixels about a place `by` in a tile: everything there
     /// is level with it, and that ground or what it passes into.
-    pub fn takes(
+    pub fn takes(&self, p: Point, by: Point, level: i8, m: u16, reach: [f32; 3]) -> bool {
+        self.about(p, by, reach, |c| {
+            c.form == Form::Floor
+                && c.level == level
+                && (c.material == m || self.passes.between(c.material, m))
+        })
+    }
+
+    /// Whether all tiles in reach of a place `by` in a tile are of a kind.
+    pub fn about(
         &self,
         p: Point,
         by: Point,
-        level: i8,
-        m: u16,
         [side, up, down]: [f32; 3],
+        fits: impl Fn(&Cell) -> bool,
     ) -> bool {
         let px = self.px as f32;
         let tile = |v: i32, by: f32| v + (by / px).floor() as i32;
         let (x0, x1) = (tile(p.x, by.x as f32 - side), tile(p.x, by.x as f32 + side));
         let (y0, y1) = (tile(p.y, by.y as f32 - up), tile(p.y, by.y as f32 + down));
-        let fits = |c: &Cell| {
-            c.form == Form::Floor
-                && c.level == level
-                && (c.material == m || self.passes.between(c.material, m))
-        };
         (y0..=y1).all(|y| {
             (x0..=x1).all(|x| {
                 let tile = self.area.tile(Point::new(x, y));
-                tile.is_none_or(|t| t.cells.iter().all(fits))
+                tile.is_none_or(|t| t.cells.iter().all(&fits))
             })
         })
     }
@@ -210,20 +213,22 @@ pub fn about(a: &Around, p: Point, c: Cell, out: &mut Vec<Laid>) {
         }
         let by = place(id);
         let strewn = &a.strewn[usize::from(there.material)];
-        if unit(id, 6) < 0.5 || strewn.is_empty() {
+        // Cracks and the like stay in their own ground.
+        let many = |l: &Coat| if l.inlaid() { 0.0 } else { paint::crowd(l) };
+        let all: f32 = strewn.iter().map(many).sum();
+        if unit(id, 6) < 0.5 || all <= 0.0 {
             let size = usize::from(far < 1.5 && unit(id, 7) < 0.55)
                 + usize::from(far < 2.2 && unit(id, 8) < 0.5);
             scrap(a, p, by, c.level, there.material, size, id, out);
             continue;
         }
         // One of what is common there.
-        let all: f32 = strewn.iter().map(paint::crowd).sum();
         let mut at = unit(id, 7) * all;
         let layer = strewn.iter().position(|l| {
-            at -= paint::crowd(l);
-            at <= 0.0
+            at -= many(l);
+            at <= 0.0 && many(l) > 0.0
         });
-        let layer = layer.unwrap_or(0);
+        let Some(layer) = layer else { continue };
         if a.takes(
             p,
             by,
@@ -329,7 +334,7 @@ impl Stock {
                     + noise(at[0], at[1], 0.13, [4.0; 2], id ^ 7) * 0.45;
                 if n > 0.5 + (d - 0.72) * 0.85 {
                     out.texels[(y * wide + x) as usize] =
-                        self.ground_texel(material, phase, x, y, 0, 0, 0.0);
+                        self.ground_texel(material, phase, x, y, 0, 0.0);
                 }
             }
         }

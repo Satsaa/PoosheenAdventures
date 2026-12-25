@@ -132,23 +132,27 @@ fn ground(a: &Around, p: Point, tile: &Tile, out: &mut Vec<Laid>) {
     }
 }
 
-/// The corners of a tile a broad patch lies over. Only where all four tiles about a corner are alike, so
-/// that no patch ever reaches the edge of its ground.
-fn patches(a: &Around, p: Point, c: Cell, amid: bool) -> u8 {
-    let Some((size, cover)) = a.traits[c.material as usize].patch else {
+/// What the dice say at the corners of a tile of ground, see [`paint::Dice`]. Only where all four tiles about a corner
+/// are alike, so that no patch ever reaches the edge of its ground and that joins what lies along it.
+fn corners(a: &Around, p: Point, c: Cell, amid: bool) -> u8 {
+    let kind = a.traits[c.material as usize];
+    if kind.dice == 0 {
         return 0;
-    };
-    let mut bits = 0;
+    }
+    let mut out = 0;
     for (i, (x, y)) in [(0, 0), (1, 0), (1, 1), (0, 1)].into_iter().enumerate() {
         let v = Point::new(p.x + x, p.y + y);
-        let n = noise(
-            v.x as f32 + 0.5,
-            v.y as f32 + 0.5,
-            size * 2.3,
-            [8192.0; 2],
-            u32::from(c.material) ^ 0xb10b,
-        ) * 0.9
-            + unit(hash(v.x, v.y, 0xb1 ^ u32::from(c.material)), 0) * 0.1;
+        let there = kind.patch.is_none_or(|(size, cover)| {
+            let n = noise(
+                v.x as f32 + 0.5,
+                v.y as f32 + 0.5,
+                size * 2.3,
+                [8192.0; 2],
+                u32::from(c.material) ^ 0xb10b,
+            ) * 0.9
+                + unit(hash(v.x, v.y, 0xb1 ^ u32::from(c.material)), 0) * 0.1;
+            n < 0.5 + (cover - 0.5) * 0.7
+        });
         let alike = || {
             [(-1, -1), (0, -1), (-1, 0), (0, 0)]
                 .into_iter()
@@ -157,17 +161,17 @@ fn patches(a: &Around, p: Point, c: Cell, amid: bool) -> u8 {
                     a.area.tile(q).is_none_or(|t| t.whole() == Some(c))
                 })
         };
-        if n < 0.5 + (cover - 0.5) * 0.7 && (amid || alike()) {
-            bits |= 1 << i;
+        if there && (amid || alike()) {
+            let die = 1 + hash(v.x, v.y, 0xd1e ^ u32::from(c.material)) % u32::from(kind.dice);
+            out |= (die as u8) << (2 * i);
         }
     }
-    bits
+    out
 }
 
 /// The piece of level ground, liquid or fall on a tile.
-fn level_key(a: &Around, p: Point, c: Cell, mask: Mask, patch: u8) -> Key {
+fn level_key(a: &Around, p: Point, c: Cell, mask: Mask, corners: u8) -> Key {
     let kind = a.traits[c.material as usize];
-    let dice = (hash(p.x, p.y, 0x7a) % u32::from(VARIANTS)) as u8;
     match c.form {
         Form::Liquid { .. } => Key::Liquid {
             material: c.material,
@@ -182,15 +186,13 @@ fn level_key(a: &Around, p: Point, c: Cell, mask: Mask, patch: u8) -> Key {
         },
         _ => {
             let (x, y) = phase(p);
+            // Where chance decides at all four corners, only the joints count from the map.
+            let all = (0..4).all(|i| corners >> (2 * i) & 3 != 0);
+            let [w, h] = if all { kind.grid } else { [kind.period; 2] };
             Key::Ground {
                 material: c.material,
-                phase: (x % kind.period, y % kind.period),
-                // Cut tiles are many already, and so are the ways patches lie.
-                variant: match patch {
-                    0 if mask == WHOLE => dice,
-                    b => b,
-                },
-                patch,
+                phase: (x % w, y % h),
+                corners,
                 mask,
             }
         }
@@ -198,13 +200,13 @@ fn level_key(a: &Around, p: Point, c: Cell, mask: Mask, patch: u8) -> Key {
 }
 
 fn surface(a: &Around, p: Point, c: Cell, mask: Mask, amid: bool, out: &mut Vec<Laid>) {
-    let patch = if mask == WHOLE && c.form == Form::Floor {
-        patches(a, p, c, amid)
+    let corners = if mask == WHOLE && c.form == Form::Floor {
+        corners(a, p, c, amid)
     } else {
         0
     };
     out.push(Laid {
-        key: level_key(a, p, c, mask, patch),
+        key: level_key(a, p, c, mask, corners),
         at: p,
         by: Point::default(),
         layer: Layer::Ground,
@@ -243,8 +245,9 @@ fn strew(a: &Around, p: Point, c: Cell, mask: Mask, amid: bool, out: &mut Vec<La
         // Many of a kind come in groups, as flowers do. What else catches the eye stands alone, and rafts of leaves find
         // their own way into every corner.
         let common = crowd > 0.4;
-        let grouped =
-            common && !layer.floats() || matches!(layer.pattern, content::Pattern::Flowers { .. });
+        let inlaid = !wet && layer.inlaid();
+        let grouped = common && !layer.floats() && !inlaid
+            || matches!(layer.pattern, content::Pattern::Flowers { .. });
         let share = crowd / if grouped { HEAP_SIZE } else { 1.0 };
         let dice = hash(p.x, p.y, 0x5_7e1 ^ (i as u32) << 8 ^ u32::from(c.material));
         let luck = unit(dice, 0);
@@ -284,6 +287,8 @@ fn strew(a: &Around, p: Point, c: Cell, mask: Mask, amid: bool, out: &mut Vec<La
             let fits = |reach| {
                 if wet {
                     a.floats(p, by, c, flow, reach)
+                } else if inlaid {
+                    a.about(p, by, reach, |q| *q == c)
                 } else {
                     a.takes(p, by, c.level, c.material, reach)
                 }
@@ -304,8 +309,17 @@ fn strew(a: &Around, p: Point, c: Cell, mask: Mask, amid: bool, out: &mut Vec<La
                 },
                 at: p,
                 by,
-                layer: Layer::Strew,
-                order: p.y * a.px + by.y + if wet { above(i) } else { 0 },
+                layer: if inlaid { Layer::Worn } else { Layer::Strew },
+                order: p.y * a.px
+                    + by.y
+                    + if inlaid {
+                        // Under all that lies on the ground or passes into it.
+                        above(i) - above(INLAID)
+                    } else if wet {
+                        above(i)
+                    } else {
+                        0
+                    },
                 level: c.level,
             });
         }
@@ -317,6 +331,9 @@ fn heap(own: [f32; 3], px: f32) -> [f32; 3] {
     let all = [0.75 * px, 0.6 * px, 0.4 * px];
     core::array::from_fn(|i| all[i].max(own[i]))
 }
+
+/// More layers than any ground has.
+const INLAID: usize = 64;
 
 /// What lies flat on a liquid lies in the order of its layers, rather than the more southern on top.
 const fn above(layer: usize) -> i32 {

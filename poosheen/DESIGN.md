@@ -159,6 +159,10 @@ A liquid is `Flat`, and all there is to see on it (strokes of light, patches, bo
 piece by the place in the world, so none of it comes back after a few tiles. What floats gathers along banks, in corners and
 about what stands there. Drifts of mud (`murk`) are in the depth (`view::shore`), not in the picture.
 
+No dry ground repeats either (`grounds_never_repeat` looks at each). Cracks and ripples are strewn in it like that. For the
+rest, slabs and stones and patches, the map throws a die at each corner of its tiles (`tiles::paint::Dice`): what lies
+nearest to a corner is chosen by it, so tiles agree at their sides, and there are few enough of them to bake.
+
 The map is drawn from the area's data in a light of its own (mood `map`): roads, rivers and coasts are never
 lost between two pixels, woods and peaks are small signs. Towns are named first, then countries in large
 letters, then what is near.

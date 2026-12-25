@@ -221,7 +221,7 @@ impl Stock {
                     south: edge.way[0],
                 };
                 let texel = if let Some(e) = &eave {
-                    let spot = self.spot((0, 0), at.x, at.y, 0, time);
+                    let spot = self.spot((0, 0), at.x, at.y, time);
                     self.eave_texel(e, b, &edge, [x, y - down], at.at, s, &spot)
                 } else {
                     self.band_texel(b, &edge, &at, afoot.as_ref(), ashore.as_ref())
@@ -572,7 +572,7 @@ impl Stock {
         ashore: Option<&Ashore>,
     ) -> Option<Texel> {
         let p = self.px as f32;
-        let spot = || self.spot((0, 0), at.x, at.y, 0, at.time);
+        let spot = || self.spot((0, 0), at.x, at.y, at.time);
         let flat = |ramp: u16, step: f32, material: u16| {
             let ink = Ink {
                 ramp,
@@ -1068,7 +1068,7 @@ mod tests {
                             time: 0.0,
                             south: 1.0,
                         };
-                        let spot = stock.spot((0, 0), 0, 0, 0, 0.0);
+                        let spot = stock.spot((0, 0), 0, 0, 0.0);
                         let texel = stock.verge(under, 0.0, &at, &spot).unwrap();
                         texel.tone < 60
                     })

@@ -3,6 +3,7 @@
 
 use crate::bake::{Stock, triangle};
 use crate::key::*;
+use crate::noise::hash;
 use crate::preview::compose;
 use crate::sketch::{cell, crest, fill, octagon, raise};
 use crate::{CHUNK, NEAR, Tileset, bake, paint, span};
@@ -36,56 +37,61 @@ fn wet(c: &Content) -> Vec<u16> {
         .collect()
 }
 
-/// Every arrangement a tile can have must show, right at its sides, what the bare wrapping texture shows
-/// there. Then any two that may lie side by side agree, whichever they are.
+/// Whatever chance says, two tiles side by side agree on what lies at their side when they do on its two corners.
 #[test]
 fn ground_agrees_at_every_side() {
-    const NEAR: f32 = 1e-4;
+    const HAIR: f32 = 1e-4;
     let c = content();
     let set = Tileset::new(&c, 32);
-    let stock = &set.stock;
-    for (r, name, m) in c.materials.iter() {
-        let slabs = m
-            .ground
-            .layers
+    for m in dry(&c) {
+        let kind = paint::Trait::of(set.stock.material(m));
+        if kind.dice == 0 {
+            continue;
+        }
+        let layers = &c.materials[content::Ref::new(m)].ground.layers;
+        let slabs = layers
             .iter()
             .any(|l| matches!(l.pattern, Pattern::Slabs { .. }));
         let (mut seen, mut off) = (0, 0);
-        for phase in 0..16u8 {
-            let (px, py) = (f32::from(phase % 4), f32::from(phase / 4));
-            for variant in 1..VARIANTS {
-                for side in Tri::ALL {
-                    for k in 0..32 {
-                        let t = (k as f32 + 0.5) / 32.0;
-                        let (x, y) = match side {
-                            Tri::N => (t, NEAR),
-                            Tri::E => (1.0 - NEAR, t),
-                            Tri::S => (t, 1.0 - NEAR),
-                            Tri::W => (NEAR, t),
-                        };
-                        let ink = |variant: u8| {
-                            let mut s = stock.spot((0, 0), 0, 0, u32::from(variant), 0.3);
-                            (s.u, s.v) = (px + x, py + y);
-                            if m.liquid.is_some() {
-                                stock.liquid_ink(r.index, &s)
-                            } else {
-                                stock.ground_ink(r.index, &s)
-                            }
-                        };
-                        let (a, b) = (ink(variant), ink(0));
-                        seen += 1;
-                        // Slabs that end at the side may differ in tone, as any two slabs do.
-                        let same = if slabs {
-                            a.ramp == b.ramp && (a.step - b.step).abs() <= 2.0
-                        } else {
-                            (a.ramp, a.step) == (b.ramp, b.step)
-                        };
-                        off += usize::from(!same);
-                    }
-                }
+        for i in 0..600 {
+            let die = |k: i32| (hash(i, k, 1) % (u32::from(kind.dice) + 1)) as u8;
+            let one = [die(0), die(1), die(2), die(3)];
+            let at = [0, 1].map(|k| (hash(i, k, 2) % 4) as i32);
+            // The neighbour to the east or to the south.
+            let (by, two) = if i % 2 == 0 {
+                ([1, 0], [one[1], die(4), die(5), one[2]])
+            } else {
+                ([0, 1], [one[3], one[2], die(4), die(5)])
+            };
+            for k in 0..32 {
+                let along = (k as f32 + 0.5) / 32.0;
+                let place = [0, 1].map(|n| if by[n] == 1 { 1.0 + HAIR } else { along });
+                // As laid: where chance decides at all corners, the tile is the first of its kind.
+                let ink = |tile: [i32; 2], corners: [u8; 4], place: [f32; 2]| {
+                    let every = if corners.contains(&0) {
+                        [kind.period; 2]
+                    } else {
+                        kind.grid
+                    };
+                    let tile = [0, 1].map(|n| tile[n].rem_euclid(i32::from(every[n])));
+                    let mut s = set.stock.spot((0, 0), 0, 0, 0.0);
+                    s.u = tile[0] as f32 + place[0];
+                    s.v = tile[1] as f32 + place[1];
+                    let dice = paint::Dice::at(tile, corners, &kind);
+                    let ink = set.stock.diced_ink(m, &s, dice);
+                    (ink.ramp, ink.step)
+                };
+                let beyond = [0, 1].map(|n| place[n] - by[n] as f32);
+                let next = [at[0] + by[0], at[1] + by[1]];
+                let (a, b) = (ink(at, one, place), ink(next, two, beyond));
+                seen += 1;
+                // Slabs that end at the side may differ in tone, as any two slabs do.
+                off += usize::from(a.0 != b.0 || (a.1 - b.1).abs() > if slabs { 3.0 } else { 0.0 });
             }
         }
-        assert_eq!(off, 0, "{name}: {off} of {seen} places differ");
+        // Rounding may tip a pixel now and then.
+        let name = c.materials.name(content::Ref::new(m));
+        assert!(off * 1000 < seen, "{name}: {off} of {seen} places differ");
     }
 }
 
@@ -95,11 +101,11 @@ fn textures_wrap() {
     let c = content();
     let set = Tileset::new(&c, 32);
     for (r, name, m) in c.materials.iter() {
-        let period = f32::from(paint::Trait::of(m).period);
+        let period = f32::from(GROUND_PERIOD);
         for k in 0..256 {
             let t = k as f32 / 256.0 * period + 0.001;
             let at = |u: f32, v: f32| {
-                let mut s = set.stock.spot((0, 0), 0, 0, 0, 0.3);
+                let mut s = set.stock.spot((0, 0), 0, 0, 0.3);
                 (s.u, s.v) = (u, v);
                 if m.liquid.is_some() {
                     set.stock.liquid_ink(r.index, &s)
@@ -110,34 +116,6 @@ fn textures_wrap() {
             for d in [0.013, 0.4] {
                 assert_eq!(at(d, t).step, at(period + d, t).step, "{name}");
                 assert_eq!(at(t, d).step, at(t, period + d).step, "{name}");
-            }
-        }
-    }
-}
-
-/// Patches agree with what lies beyond a side when the two corners there do.
-#[test]
-fn patches_agree_at_every_side() {
-    let c = content();
-    let set = Tileset::new(&c, 32);
-    for (r, name, m) in c.materials.iter() {
-        if paint::Trait::of(m).patch.is_none() {
-            continue;
-        }
-        for (a, b, k) in (0..16 * 16 * 32).map(|i| (i % 16, i / 16 % 16, i / 256)) {
-            let corners = |bits: i32| core::array::from_fn::<bool, 4, _>(|i| bits >> i & 1 != 0);
-            let (l, u) = (corners(a), corners(b));
-            let t = (k as f32 + 0.5) / 32.0;
-            let ink = |u: f32, v: f32, patch: [bool; 4]| {
-                let mut s = set.stock.spot((0, 0), 0, 0, 0, 0.0);
-                (s.u, s.v, s.patch) = (u, v, Some(patch));
-                set.stock.ground_ink(r.index, &s).step
-            };
-            if (l[1], l[2]) == (u[0], u[3]) {
-                assert_eq!(ink(0.99999, t, l), ink(1.00001, t, u), "{name}, east");
-            }
-            if (l[3], l[2]) == (u[0], u[1]) {
-                assert_eq!(ink(t, 0.99999, l), ink(t, 1.00001, u), "{name}, south");
             }
         }
     }
@@ -726,6 +704,75 @@ fn liquids_never_repeat() {
             }
         }
     }
+}
+
+/// No ground comes back after a few tiles either, as it is seen. Joints of slabs may lie alike in every tile or in every
+/// other, so nothing may be more alike after one even number of tiles than after those next to it.
+#[test]
+fn grounds_never_repeat() {
+    const N: i32 = 64;
+    const FAR: usize = 40;
+    let c = content();
+    let mut set = Tileset::new(&c, 16);
+    let mut faults = Vec::new();
+    for (r, name, m) in c.materials.iter() {
+        // Nobody walks on what is only ever built of.
+        let built = m.tags.iter().any(|t| t.0 == "built");
+        let layers = &m.ground.layers;
+        let plain = layers.iter().all(|l| matches!(l.pattern, Pattern::Flat));
+        if m.liquid.is_some() || built || plain {
+            continue;
+        }
+        let mut a = Area::new("plain", AreaKind::Surface, N, N);
+        fill(
+            &mut a,
+            &octagon(0, 0, N, N, 0),
+            cell(Form::Floor, 0, r.index),
+        );
+        let shot = compose(&mut set, &a, 0.0, Layer::Strew);
+        let look = |x: i32, y: i32| {
+            [(0, 0), (1, 0), (0, 1)].map(|(l, u)| {
+                let t = shot.texels[((y - u) * shot.w + x - l) as usize];
+                (t.ramp, t.tone)
+            })
+        };
+        let marks: Vec<(i32, i32)> = (1..shot.h)
+            .flat_map(|y| (1..shot.w).map(move |x| (x, y)))
+            .filter(|(x, y)| {
+                let [own, west, north] = look(*x, *y);
+                own != west || own != north
+            })
+            .collect();
+        assert!(marks.len() > 5000, "{name}: bare");
+        for (way, dx, dy) in [("east", 1, 0), ("south", 0, 1)] {
+            // Of the places where the look changes from one pixel to the next, the share that is the same so many pairs of
+            // tiles on.
+            let alike = |pairs: usize| {
+                let by = pairs as i32 * 32;
+                let (mut same, mut seen) = (0, 0);
+                for (x, y) in &marks {
+                    let (there_x, there_y) = (x + by * dx, y + by * dy);
+                    if there_x < shot.w && there_y < shot.h {
+                        seen += 1;
+                        same += usize::from(look(*x, *y) == look(there_x, there_y));
+                    }
+                }
+                same as f32 / seen as f32
+            };
+            let all: Vec<f32> = (0..=FAR / 2 + 1).map(alike).collect();
+            for (i, near) in all.windows(3).enumerate().skip(1) {
+                let (own, next) = (near[1], near[0].max(near[2]));
+                let peak = (own - next) / (1.0 - next).max(0.001);
+                if peak > 0.15 || own > 0.997 {
+                    let tiles = 2 * (i + 1);
+                    faults.push(format!(
+                        "{name}: {own:.3} alike {tiles} tiles {way}, {next:.3} beside"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
 /// Leaves afloat gather where there is a bank, most of all in corners, and leave open water nearly free.

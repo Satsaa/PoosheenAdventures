@@ -33,6 +33,8 @@ pub struct Stock {
     pub materials: Vec<Material>,
     /// What lies about on each, taken out of its ground.
     pub strewn: Vec<Vec<Layer>>,
+    /// The ground of each as walls and roofs show it: with its cracks, which nobody strews there.
+    pub built: Vec<Look>,
     pub spans: Vec<Span>,
     pub shells: Vec<Shell>,
     /// Buildings laid so far, each sort once.
@@ -166,11 +168,10 @@ impl Stock {
             Key::Ground {
                 material,
                 phase,
-                variant,
-                patch,
+                corners,
                 mask,
             } => self.tile(*mask, |x, y| {
-                self.ground_texel(*material, *phase, x, y, u32::from(*variant), *patch, time)
+                self.ground_texel(*material, *phase, x, y, *corners, time)
             }),
             Key::Strew {
                 material,
@@ -382,8 +383,8 @@ impl Stock {
 
     /// A material's wall, or its ground when it has none.
     pub fn wall_look(&self, i: u16) -> &Look {
-        let m = self.material(i);
-        m.wall.as_ref().unwrap_or(&m.ground)
+        let own = self.material(i).wall.as_ref();
+        own.unwrap_or(&self.built[i as usize])
     }
 
     pub fn wall_ramp(&self, i: u16) -> u16 {

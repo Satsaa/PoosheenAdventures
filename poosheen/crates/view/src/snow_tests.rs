@@ -155,6 +155,32 @@ fn fires_and_crowns_keep_snow_away() {
     assert_eq!(at(&s, 15.0, 10.0), open);
 }
 
+/// No round hole with a sharp rim about a fire: the snow comes nearer on one side than on another.
+#[test]
+fn snow_melts_in_no_circle() {
+    let content = content();
+    let area = meadow(&content);
+    for (x, y) in [(10.0, 10.0), (20.0, 12.0), (14.0, 27.0)] {
+        let fire = Stander {
+            at: (x, y),
+            warmth: 2.5,
+            ..Stander::default()
+        };
+        let s = laid_on(&area, &content, &[fire]);
+        let open = f32::from(at(&s, x + 6.0, y + 6.0)[0]);
+        let rim = |k: i32| {
+            let (sin, cos) = (k as f32 / 32.0 * std::f32::consts::TAU).sin_cos();
+            let mut far = (0..60).map(|i| i as f32 * 0.1);
+            let half = |r: &f32| f32::from(at(&s, x + cos * r, y + sin * r)[0]) > open * 0.5;
+            far.find(half).unwrap()
+        };
+        let (near, wide) = (0..32)
+            .map(rim)
+            .fold((f32::MAX, 0.0f32), |(a, b), r| (a.min(r), b.max(r)));
+        assert!(wide - near > 0.6, "a circle: {near} to {wide}");
+    }
+}
+
 #[test]
 fn snow_gathers_behind_what_keeps_the_wind_off() {
     let content = content();

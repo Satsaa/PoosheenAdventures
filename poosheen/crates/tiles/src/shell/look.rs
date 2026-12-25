@@ -221,7 +221,7 @@ impl House<'_> {
                     [64.0; 2],
                     self.b.seed,
                 );
-                let mut ink = stock.ground_ink(self.rubble(), &spot);
+                let mut ink = stock.built_ink(self.rubble(), &spot);
                 if n > 0.68 {
                     ink = plain(
                         stock.wall_ramp(m),
@@ -267,8 +267,7 @@ impl House<'_> {
             px: [self.px; 2],
             period: [8.0, 8.0],
             time: 0.0,
-            variant: 0,
-            patch: None,
+            dice: None,
         }
     }
 
@@ -528,7 +527,7 @@ impl House<'_> {
                 } else if end {
                     plain(stock.wall_ramp(m.index), MIDDLE + 2.0)
                 } else {
-                    stock.ground_ink(m.index, &self.spot(fx, fy))
+                    stock.built_ink(m.index, &self.spot(fx, fy))
                 };
                 return (
                     ink,
@@ -536,7 +535,7 @@ impl House<'_> {
                     m.index,
                 );
             }
-            let mut ink = stock.ground_ink(material, &self.spot(fx, fy));
+            let mut ink = stock.built_ink(material, &self.spot(fx, fy));
             if h.edge && h.under > 0 {
                 ink.step -= 2.0;
             }
