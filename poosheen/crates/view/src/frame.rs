@@ -105,7 +105,7 @@ pub trait Supply {
         None
     }
     /// How deep its liquids are, and how far from land. Part of the ground as well.
-    fn shore(&self) -> Option<Shore> {
+    fn shore(&self) -> Option<Arc<Shore>> {
         None
     }
     /// Pixels per tile.

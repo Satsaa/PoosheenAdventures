@@ -21,7 +21,7 @@ use core_::{Area, Cell, Dir8, Form, Placed, Point, Rng, Tile, Tri, World};
 use pact::stage::{Act, Actor, Time};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 mod alive;
 mod doors;
@@ -455,14 +455,37 @@ type Laid = (Arc<Vec<(Point, Tile)>>, Vec<u32>);
 /// Grounds whose names are remembered.
 const NAMES: usize = 32;
 
-/// One area, ready to be looked at.
-pub struct Scene {
+/// What takes long to find out about an area, and is the same each time somebody comes to it.
+pub(crate) struct Base {
+    pub index: usize,
+    /// The name of the ground as the map has it.
+    land: u64,
+    /// See [`Supply::shore`]. Of that ground, once somebody asked for it.
+    shore: OnceLock<Option<Arc<Shore>>>,
     /// How dark which rooms are, see [`crate::gloom`].
     gloom: Vec<f32>,
     /// How much magic lies on each tile, and which, see [`content::magic::auras`], and how high the tile is.
     aura: Vec<[u8; 4]>,
-    /// Which kinds there are at all, and how each is just now.
+    /// Which kinds there are at all, and how each is at first.
     here: Vec<bool>,
+    spells: Vec<Spell>,
+    /// Everything before anybody touched it.
+    things: Vec<Standing>,
+    grid: Vec<Vec<u32>>,
+    across: i32,
+    roaming: Vec<u32>,
+    farthest: i32,
+    falls: Vec<Source>,
+    /// Light that glowing ground and lit windows give, sorted by row.
+    embers: Vec<Ember>,
+    chimneys: Vec<(u16, Source)>,
+    doors: doors::Doors,
+}
+
+/// One area, ready to be looked at.
+pub struct Scene {
+    base: Arc<Base>,
+    /// How each kind of magic is just now.
     spells: Vec<Spell>,
     pub world: Arc<World>,
     pub index: usize,
@@ -472,11 +495,6 @@ pub struct Scene {
     things: Vec<Standing>,
     /// Things by chunk of their spot.
     grid: Vec<Vec<u32>>,
-    across: i32,
-    falls: Vec<Source>,
-    /// Light that glowing ground and lit windows give, sorted by row.
-    embers: Vec<Ember>,
-    chimneys: Vec<(u16, Source)>,
     /// See [`Supply::homes`].
     homes: (u64, Vec<u8>),
     /// See [`Light::dusk`].
@@ -513,26 +531,19 @@ pub struct Scene {
     /// Actors as they were seen before.
     known: HashMap<(u16, u64, Clip, Dir8), Option<Body>>,
     alive: Alive,
-    doors: doors::Doors,
     /// See [`Scene::show`].
     show: Vec<Clip>,
     /// Items stay where they rest and do not float.
     pub calm: bool,
 }
 
-impl Scene {
-    pub fn new(world: Arc<World>, index: usize, studio: Studio, content: Arc<Content>) -> Self {
-        Self::known(world, &Guide::default(), index, studio, content, None)
-    }
-
-    /// With what is known of its puzzles. `rig` is how their parts were left, if somebody has been here.
-    pub(crate) fn known(
-        world: Arc<World>,
+impl Base {
+    pub fn of(
+        world: &World,
         guide: &Guide,
         index: usize,
-        studio: Studio,
-        content: Arc<Content>,
-        rig: Option<Rig>,
+        studio: &Studio,
+        content: &Content,
     ) -> Self {
         let area = &world.areas[index];
         let px = studio.art.px();
@@ -564,7 +575,7 @@ impl Scene {
                 roaming.push(things.len() as u32);
             }
             let items = inside.get(&i).map_or(&[][..], |v| v);
-            let held = Held::of(&*studio.art, &content, &t, body.strip, items);
+            let held = Held::of(&*studio.art, content, &t, body.strip, items);
             things.push(Standing {
                 who: Who::Thing(i),
                 thing: t.thing,
@@ -581,29 +592,13 @@ impl Scene {
                 hold: None,
                 dark: false,
                 set: false,
-                dusk: evening(&world, &content, t.thing, t.seed),
+                dusk: evening(world, content, t.thing, t.seed),
                 left: false,
                 flashes: false,
                 held: held.map(Arc::new),
                 turned: f64::MIN,
             });
         }
-        let rig = rig.unwrap_or_else(|| {
-            let works: BTreeSet<u32> = things
-                .iter()
-                .filter(|t| t.thing < content.things.len() as u16)
-                .filter(|t| {
-                    let shows = |state| studio.art.states(t.idle, state).is_some();
-                    let opens = |h: &Arc<Held>| !h.shown && !h.items.is_empty();
-                    shows("set") || shows("unset") || t.held.as_ref().is_some_and(opens)
-                })
-                .filter_map(|t| match t.who {
-                    Who::Thing(i) => Some(i as u32),
-                    Who::Actor(_) => None,
-                })
-                .collect();
-            Rig::new(area, guide.parts(index), &content, |i| works.contains(&i))
-        });
         let mut falls = Vec::new();
         let mut embers = Vec::new();
         for y in 0..area.h {
@@ -615,7 +610,7 @@ impl Scene {
                     && let Some(l) = area
                         .tile(p)
                         .and_then(Tile::whole)
-                        .and_then(|c| ember(&content, studio.art.palette(), &c))
+                        .and_then(|c| ember(content, studio.art.palette(), &c))
                 {
                     let l = Lamp {
                         at: Point::new(x * px + px / 2, y * px + px / 2),
@@ -669,35 +664,94 @@ impl Scene {
             .collect();
         // Of what is not here nothing needs to be looked for.
         let here = spells.iter().map(|s| s.much > 0.0).collect();
-        let land = next_id();
+        Self {
+            index,
+            land: next_id(),
+            shore: OnceLock::new(),
+            gloom: crate::gloom::of(area),
+            aura,
+            here,
+            spells,
+            doors: doors::Doors::of(world, index, content, &things, px),
+            things,
+            grid,
+            across,
+            roaming,
+            farthest,
+            falls,
+            embers,
+            chimneys,
+        }
+    }
+}
+
+impl Scene {
+    pub fn new(world: Arc<World>, index: usize, studio: Studio, content: Arc<Content>) -> Self {
+        Self::known(world, &Guide::default(), index, studio, content, None)
+    }
+
+    /// With what is known of its puzzles. `rig` is how their parts were left, if somebody has been here.
+    pub(crate) fn known(
+        world: Arc<World>,
+        guide: &Guide,
+        index: usize,
+        studio: Studio,
+        content: Arc<Content>,
+        rig: Option<Rig>,
+    ) -> Self {
+        let base = Base::of(&world, guide, index, &studio, &content);
+        Self::on(Arc::new(base), world, guide, studio, content, rig)
+    }
+
+    /// The same where the most of it was found out before, for this world and studio.
+    pub(crate) fn on(
+        base: Arc<Base>,
+        world: Arc<World>,
+        guide: &Guide,
+        studio: Studio,
+        content: Arc<Content>,
+        rig: Option<Rig>,
+    ) -> Self {
+        let rig = rig.unwrap_or_else(|| {
+            let area = &world.areas[base.index];
+            let works: BTreeSet<u32> = base
+                .things
+                .iter()
+                .filter(|t| t.thing < content.things.len() as u16)
+                .filter(|t| {
+                    let shows = |state| studio.art.states(t.idle, state).is_some();
+                    let opens = |h: &Arc<Held>| !h.shown && !h.items.is_empty();
+                    shows("set") || shows("unset") || t.held.as_ref().is_some_and(opens)
+                })
+                .filter_map(|t| match t.who {
+                    Who::Thing(i) => Some(i as u32),
+                    Who::Actor(_) => None,
+                })
+                .collect();
+            Rig::new(area, guide.parts(base.index), &content, |i| {
+                works.contains(&i)
+            })
+        });
         let mut scene = Self {
             tide: Tide::default(),
             seen: AtomicU64::new(0),
             afloat: Vec::new(),
             place: next_id(),
-            names: vec![(Laid::default(), land)],
+            names: vec![(Laid::default(), base.land)],
             alive: Alive::new(&content),
-            doors: doors::Doors::of(&world, index, &content, &things, px),
             show: Vec::new(),
             calm: false,
-            index,
-            gloom: crate::gloom::of(area),
-            aura,
-            here,
-            spells,
+            index: base.index,
+            spells: base.spells.clone(),
             studio,
             content,
-            land,
-            things,
-            grid,
-            across,
-            falls,
-            embers,
-            chimneys,
+            land: base.land,
+            things: base.things.clone(),
+            grid: base.grid.clone(),
             homes: (0, Vec::new()),
             night: f32::MAX,
-            farthest,
-            roaming,
+            farthest: base.farthest,
+            roaming: base.roaming.clone(),
             memory: Memory::default(),
             cast: Vec::new(),
             hides: Arc::default(),
@@ -712,6 +766,7 @@ impl Scene {
             beams: Vec::new(),
             staged: Arc::default(),
             world,
+            base,
         };
         for k in 0..scene.things.len() {
             scene.rest(k);
@@ -754,12 +809,12 @@ impl Scene {
 
     fn still(&self, from: Point, to: Point) -> impl Iterator<Item = &Standing> {
         let side = self.studio.art.px() * CHUNK;
-        let down = self.grid.len() as i32 / self.across;
+        let down = self.grid.len() as i32 / self.base.across;
         let ys =
             from.y.div_euclid(side).clamp(0, down - 1)..=to.y.div_euclid(side).clamp(0, down - 1);
-        let xs = from.x.div_euclid(side).clamp(0, self.across - 1)
-            ..=to.x.div_euclid(side).clamp(0, self.across - 1);
-        ys.flat_map(move |y| xs.clone().map(move |x| (y * self.across + x) as usize))
+        let xs = from.x.div_euclid(side).clamp(0, self.base.across - 1)
+            ..=to.x.div_euclid(side).clamp(0, self.base.across - 1);
+        ys.flat_map(move |y| xs.clone().map(move |x| (y * self.base.across + x) as usize))
             .flat_map(|c| &self.grid[c])
             .map(|&i| &self.things[i as usize])
     }
@@ -970,7 +1025,7 @@ impl Scene {
     pub fn wake(&mut self, t: Time, events: &[(Ref<Mood>, f32)]) {
         let px = self.studio.art.px() as f32;
         let now = self.content.magics.iter().map(|(r, _, m)| {
-            if !self.here[usize::from(r.index)] {
+            if !self.base.here[usize::from(r.index)] {
                 return Spell::default();
             }
             let v = &m.veil;
@@ -1033,10 +1088,11 @@ impl Scene {
     pub fn lamps(&self, from: Point, to: Point, seconds: f64, least: f32, out: &mut Vec<Lamp>) {
         let px = self.studio.art.px() as f32;
         let first = self
+            .base
             .embers
             .partition_point(|l| l.lamp.at.y < from.y - self.farthest);
         out.extend(
-            self.embers[first..]
+            self.base.embers[first..]
                 .iter()
                 .take_while(|l| l.lamp.at.y <= to.y + self.farthest)
                 .filter(|l| l.house.is_none_or(|(h, wakes)| self.shines(h, wakes)))
@@ -1917,7 +1973,7 @@ impl Scene {
     /// Finds something of the map under the chunk of where it will be, by its number here.
     fn moves(&mut self, i: usize, at: Point) {
         let side = self.studio.art.px() * CHUNK;
-        let (across, last) = (self.across, self.grid.len() as i32 - 1);
+        let (across, last) = (self.base.across, self.grid.len() as i32 - 1);
         let chunk = |p: Point| {
             (p.y.div_euclid(side) * across + p.x.div_euclid(side)).clamp(0, last) as usize
         };
@@ -1952,15 +2008,22 @@ impl Supply for Scene {
 
     fn gloom(&self) -> Option<(u32, &[f32])> {
         let across = self.area().w * crate::gloom::FINE;
-        (!self.gloom.is_empty()).then_some((across as u32, &self.gloom))
+        (!self.base.gloom.is_empty()).then_some((across as u32, &self.base.gloom))
     }
 
     fn aura(&self) -> Option<(u32, &[[u8; 4]])> {
-        (!self.aura.is_empty()).then_some((self.area().w as u32, &self.aura))
+        (!self.base.aura.is_empty()).then_some((self.area().w as u32, &self.base.aura))
     }
 
-    fn shore(&self) -> Option<Shore> {
-        Shore::of(self.area(), &self.content)
+    fn shore(&self) -> Option<Arc<Shore>> {
+        let of = |area: &Area| Shore::of(area, &self.content).map(Arc::new);
+        self.turned.as_ref().map_or_else(
+            || {
+                let own = || of(&self.world.areas[self.index]);
+                self.base.shore.get_or_init(own).clone()
+            },
+            of,
+        )
     }
 
     fn px(&self) -> i32 {
@@ -2052,11 +2115,11 @@ impl Around for Scene {
         let px = self.studio.art.px() as f32;
         match of {
             Origin::Air | Origin::Liquid | Origin::Mark(_) | Origin::Others => {}
-            Origin::Falls => out.extend(self.falls.iter().filter(|s| inside(s.at))),
+            Origin::Falls => out.extend(self.base.falls.iter().filter(|s| inside(s.at))),
             Origin::Chimneys => {
                 let up = |i: u16| self.homes.1.get(usize::from(i)).is_none_or(|up| *up > 1);
                 // The smoke is as far up the picture as the roof is high.
-                let all = self.chimneys.iter().filter(|c| up(c.0)).map(|c| c.1);
+                let all = self.base.chimneys.iter().filter(|c| up(c.0)).map(|c| c.1);
                 out.extend(all.filter(|s| inside(Point::new(s.at.x, s.at.y - s.up))));
             }
             Origin::Flames(least) => out.extend(self.near(from, to).filter_map(|t| {
@@ -2164,8 +2227,14 @@ mod tests {
             areas: vec![area],
             ..World::default()
         });
-        let art = Arc::new(Looks::new(content.clone(), 16));
-        let mut scene = Scene::new(world, 0, Studio::patient(art), content.clone());
+        let studio = Studio::patient(Arc::new(Looks::new(content.clone(), 16)));
+        let guide = Guide::default();
+        let base = Arc::new(Base::of(&world, &guide, 0, &studio, &content));
+        let come = || {
+            let (world, studio) = (world.clone(), studio.clone());
+            Scene::on(base.clone(), world, &guide, studio, content.clone(), None)
+        };
+        let mut scene = come();
         scene.turn(0.0);
         let stands = |s: &Scene| {
             let mut out = Vec::new();
@@ -2194,6 +2263,14 @@ mod tests {
         assert!(steps.sum::<i32>() > 0);
         assert_eq!(dry(&scene), pool.len());
         assert!(scene.tide().is_empty() && scene.land() != wet);
+        // Whoever comes there anew finds it as it was at first.
+        let mut anew = come();
+        anew.turn(0.0);
+        assert_eq!((stands(&anew), dry(&anew)), (None, 0));
+        assert!(anew.land() == wet && anew.place() != place);
+        let (full, again) = (anew.shore().unwrap(), anew.shore().unwrap());
+        assert!(Arc::ptr_eq(&full, &again));
+        assert_eq!(scene.shore(), None);
         // Down again, turned back halfway, and down for good.
         scene.switch(0, 30.0);
         scene.turn(30.5);
