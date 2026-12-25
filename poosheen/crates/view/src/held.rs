@@ -3,10 +3,13 @@
 //! pixels, each at its place modulo the size of the mask, so nothing in it moves when the view does.
 
 use crate::room::Rect;
+use std::collections::HashMap;
 
 /// Side of a square in pixels. Less than what is drawn around what is lit, or those at the edge would be drawn again and
 /// again.
 const SQUARE: i32 = 16;
+/// So many squares that need it not are drawn anew as well where that makes one rectangle of two.
+const SPARE: i32 = 3;
 /// Of all layers.
 pub const ALL: u8 = u8::MAX;
 
@@ -49,6 +52,8 @@ pub struct Held {
     /// The lowest ground there is, and whether it was when their spans were made.
     low: f32,
     level: bool,
+    /// Where each shape of a shadow lies, by the key of that, for as long as the ground is no lower or higher.
+    shapes: HashMap<u64, Box<[Span]>>,
     /// The way to the sun that its shadows were laid for.
     way: Option<[f32; 3]>,
 }
@@ -69,11 +74,15 @@ impl Held {
             self.size = size;
             self.holds = [0; 4];
             self.items.clear();
+            self.shapes.clear();
             self.way = None;
             self.stale.clear();
             self.stale.resize((size[0] * size[1]) as usize, ALL);
         }
-        self.level &= self.low == low;
+        if self.low != low {
+            self.level = false;
+            self.shapes.clear();
+        }
         self.low = low;
     }
 
@@ -97,6 +106,11 @@ impl Held {
     pub fn span(&self, key: u64) -> Option<Span> {
         let i = self.items.binary_search_by_key(&key, |i| i.key).ok()?;
         self.level.then(|| self.items[i].span)
+    }
+
+    /// Where the shapes of a shadow lie, reckoned only once by `make`.
+    pub fn shapes(&mut self, key: u64, make: impl FnOnce() -> Box<[Span]>) -> &[Span] {
+        self.shapes.entry(key).or_insert_with(make)
     }
 
     fn slot(&self, x: i32, y: i32) -> usize {
@@ -144,6 +158,12 @@ impl Held {
         }
         self.items = items;
         self.level = true;
+        // What moves leaves some behind with every step.
+        if self.shapes.len() > 2 * self.items.len() + 64 {
+            let items = &self.items;
+            self.shapes
+                .retain(|k, _| items.binary_search_by_key(k, |i| i.key).is_ok());
+        }
 
         let (lit, drawn) = room;
         let had = self.holds;
@@ -207,6 +227,31 @@ impl Held {
                     Some(s) => s[3] = y + 1,
                     None => out.push([from, y, x, y + 1]),
                 }
+            }
+        }
+        // Each is work for whoever records the picture, and a shadow that lies in several is laid in each.
+        let area = |s: &Span| (s[2] - s[0]) * (s[3] - s[1]);
+        let cell = |s: &Span| [s[0].div_euclid(w), s[1].div_euclid(h)];
+        let mut i = 0;
+        while i < out.len() {
+            let a = out[i];
+            let joined = (i + 1..out.len()).find_map(|k| {
+                let b = out[k];
+                let both = [
+                    a[0].min(b[0]),
+                    a[1].min(b[1]),
+                    a[2].max(b[2]),
+                    a[3].max(b[3]),
+                ];
+                (cell(&a) == cell(&b) && area(&both) <= area(&a) + area(&b) + SPARE)
+                    .then_some((k, both))
+            });
+            match joined {
+                Some((k, both)) => {
+                    out[i] = both;
+                    out.swap_remove(k);
+                }
+                None => i += 1,
             }
         }
         out

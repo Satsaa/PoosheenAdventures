@@ -12,8 +12,8 @@ fn vs(@builtin(vertex_index) v: u32) -> @builtin(position) vec4<f32> {
     return vec4<f32>(f32(v & 1u) * 4.0 - 1.0, f32(v >> 1u) * 4.0 - 1.0, 0.0, 1.0);
 }
 
-// The highest pixel, the lowest, both as they are stored, and which of the sorts of light.wgsl there are, and the
-// highest that is no thing. Where there is nothing at all the highest is lower than the lowest.
+// The highest pixel, the lowest, both as they are stored, and which of the sorts of light.wgsl there are, with 16 for any
+// thing or nothing at all, and the highest that is no thing. Where there is nothing at all the highest is lower than the lowest.
 @fragment
 fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
     let corner = vec2<i32>(floor(pos.xy)) * SQUARE;
@@ -30,6 +30,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
             }
             let k = u32(textureLoad(paint, p, 0).w * 255.0 + 0.5);
             if k == 0u {
+                sorts |= 16u;
                 continue;
             }
             let r = textureLoad(rest, p, 0);
@@ -38,6 +39,8 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
             low = min(low, z);
             if (k & 32u) == 0u {
                 land = max(land, z);
+            } else {
+                sorts |= 16u;
             }
             // The numbers are those of `tiles::Surface`, as in light.wgsl: water, melt, edge, span and mire.
             // Things have a number of their own there, for snow, and so has what is built.

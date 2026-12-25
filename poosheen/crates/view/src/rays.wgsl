@@ -27,22 +27,13 @@ fn holds(at: vec2<i32>) -> bool {
     return all(at >= vec2<i32>(0)) && all(at < vec2<i32>(textureDimensions(tops)));
 }
 
-// The first step at which something may be in the way plus 256 times the last, the highest pixel in this square and two
-// around it, and the sorts and the highest land of tops.wgsl.
+// The first step at which something may be in the way plus 256 times the last, nothing, and the sorts and the highest land of tops.wgsl.
 @fragment
 fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
     let at = vec2<i32>(floor(pos.xy));
     let own = textureLoad(tops, at, 0);
     if own.x < own.y {
         return vec4<u32>(0u, 0u, own.zw);
-    }
-    var around = 0u;
-    for (var i = 0; i < 25; i++) {
-        // As far around as `contact` in light.wgsl asks.
-        let q = at + vec2<i32>(i % 5 - 2, i / 5 - 2);
-        if holds(q) {
-            around = max(around, textureLoad(tops, q, 0).x);
-        }
     }
     let low = f32(own.y) - 8192.0;
     let d = vec2<f32>(r.way.x, r.way.y - r.way.z);
@@ -71,5 +62,5 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
             last = end;
         }
     }
-    return vec4<u32>(u32(first) + u32(last) * 256u, around, own.zw);
+    return vec4<u32>(u32(first) + u32(last) * 256u, 0u, own.zw);
 }

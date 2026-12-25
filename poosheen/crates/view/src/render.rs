@@ -19,7 +19,7 @@ use art::Palette;
 use bytemuck::{Pod, Zeroable};
 use core_::Point;
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -50,6 +50,8 @@ const DEEP: wgpu::TextureFormat = LAYER;
 /// What there is in each square of so many pixels: see `tops.wgsl` and `rays.wgsl`.
 const TOPS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Uint;
 const SQUARE: u32 = 8;
+/// Side of a spot in `spots.wgsl`.
+const SPOT: u32 = 4;
 /// Beyond what is drawn what throws shadows by lamps still counts.
 const AROUND: i32 = 64;
 
@@ -136,6 +138,15 @@ struct MaskData {
 struct RaysData {
     way: [f32; 4],
     high: [f32; 4],
+}
+
+/// See `spots.wgsl`.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct NearData {
+    mask: [i32; 4],
+    around: [i32; 4],
+    more: [f32; 4],
 }
 
 #[repr(C)]
@@ -303,8 +314,11 @@ struct Targets {
     /// Which of all that is laid into water is nearest to it.
     lowest: wgpu::TextureView,
     tops: wgpu::TextureView,
-    /// The same, with where on the way to the sun something may be.
+    /// The same, with where on the way to the sun something may be. Below that is what there is around each square, as
+    /// the light may read no picture more.
     rays: wgpu::TextureView,
+    /// What of shadows is in each spot of [`SPOT`] pixels, to find that out.
+    spots: wgpu::TextureView,
     /// Shadows are in spots of so many pixels.
     grain: u32,
     /// Those of things, a light in each color of each layer. The last layer has those of land, as there is no place left
@@ -335,7 +349,7 @@ pub enum Pass {
     Pictures,
     Shadows,
     Mirrors,
-    /// What light needs to know of the land: tops, rays, and what lies in its shadow.
+    /// What light needs to know of the land: tops, rays, what lies in its shadow, and where any shadow is.
     Land,
     Light,
     Dots,
@@ -459,6 +473,8 @@ pub struct Renderer {
     tops: wgpu::RenderPipeline,
     rays: wgpu::RenderPipeline,
     land_shade: wgpu::RenderPipeline,
+    spots: wgpu::RenderPipeline,
+    near: wgpu::RenderPipeline,
     mask: wgpu::RenderPipeline,
     wipe: wgpu::RenderPipeline,
     light: wgpu::RenderPipeline,
@@ -474,6 +490,7 @@ pub struct Renderer {
     light_data: wgpu::Buffer,
     mask_data: wgpu::Buffer,
     rays_data: wgpu::Buffer,
+    near_data: wgpu::Buffer,
     show_data: wgpu::Buffer,
     /// Which step of the spilling over a pass is.
     steps: [wgpu::Buffer; 4],
@@ -532,6 +549,8 @@ pub struct Renderer {
     tight: bool,
     /// Pictures that found no room: how often, and when last.
     failed: BTreeMap<Key, (u32, u64)>,
+    /// Those there are none of, so nobody wishes for them again and again.
+    never: BTreeSet<Key>,
     /// How many did not in this frame.
     misses: u32,
     /// What may come into view next and is not there yet.
@@ -557,6 +576,8 @@ struct Groups {
     tops: wgpu::BindGroup,
     rays: wgpu::BindGroup,
     land: wgpu::BindGroup,
+    spots: wgpu::BindGroup,
+    near: wgpu::BindGroup,
     mask: wgpu::BindGroup,
     light: wgpu::BindGroup,
     dots: wgpu::BindGroup,
@@ -603,12 +624,12 @@ fn data_texture(
     })
 }
 
-/// One picture for shadows with some layers, and each of them alone.
 /// How many spots of so many pixels hold a picture.
 fn in_spots((w, h): (u32, u32), grain: u32) -> (u32, u32) {
     (w.div_ceil(grain), h.div_ceil(grain))
 }
 
+/// One picture for shadows with some layers, and each of them alone.
 fn mask_texture(
     device: &wgpu::Device,
     size: (u32, u32),
@@ -663,6 +684,9 @@ fn write_rows(queue: &wgpu::Queue, to: &wgpu::Texture, data: &[u8], w: u32, texe
 }
 
 const LAYERS: usize = 8;
+/// The widest that `light.wgsl` blurs a shadow, and how long it takes one of a lamp to be, by the same names there.
+const WIDEST: f32 = 12.0;
+const LAMP_LONG: f32 = 48.0;
 
 /// Where the chunks lie of which something may be in view.
 fn spots(supply: &dyn Supply, room: Rect) -> Vec<Point> {
@@ -893,6 +917,8 @@ pub fn shaders() -> Vec<(&'static str, String)> {
         plain("tops.wgsl", include_str!("tops.wgsl")),
         plain("rays.wgsl", include_str!("rays.wgsl")),
         plain("land.wgsl", include_str!("land.wgsl")),
+        plain("spots.wgsl", include_str!("spots.wgsl")),
+        plain("near.wgsl", include_str!("near.wgsl")),
         plain("dots.wgsl", include_str!("dots.wgsl")),
         plain("form.wgsl", include_str!("form.wgsl")),
     ]
@@ -987,9 +1013,11 @@ impl Renderer {
                 },
             )
         });
-        let [tops, rays] = [
+        let [tops, rays, spots, near] = [
             ("tops", shader("tops.wgsl", include_str!("tops.wgsl"))),
             ("rays", shader("rays.wgsl", include_str!("rays.wgsl"))),
+            ("spots", shader("spots.wgsl", include_str!("spots.wgsl"))),
+            ("near", shader("near.wgsl", include_str!("near.wgsl"))),
         ]
         .map(|(label, source)| {
             pipeline(
@@ -1106,6 +1134,7 @@ impl Renderer {
             light_data: uniform("light", size_of::<LightData>()),
             mask_data: uniform("mask", size_of::<MaskData>()),
             rays_data: uniform("rays", size_of::<RaysData>()),
+            near_data: uniform("near", size_of::<NearData>()),
             show_data: uniform("show", size_of::<ShowData>()),
             steps,
             steps_know: None,
@@ -1165,6 +1194,8 @@ impl Renderer {
             tops,
             rays,
             land_shade,
+            spots,
+            near,
             mask,
             wipe,
             light,
@@ -1184,6 +1215,7 @@ impl Renderer {
             pressed: false,
             tight: false,
             failed: BTreeMap::new(),
+            never: BTreeSet::new(),
             misses: 0,
             later: Vec::new(),
             highest: 0,
@@ -1214,12 +1246,14 @@ impl Renderer {
         self.groups = None;
         self.tight = false;
         self.failed.clear();
+        self.never.clear();
     }
 
     /// Forgets the pictures and the ground of all suppliers but these. Call when a world is left for good.
     pub fn keep(&mut self, realms: &[u64], lands: &[u64]) {
         self.chunks.retain(|k, _| lands.contains(&k.0));
         self.atlas.keep_realms(realms);
+        self.never.retain(|k| realms.contains(&k.0));
     }
 
     fn get(
@@ -1269,7 +1303,10 @@ impl Renderer {
                 *waiting += 1;
                 None
             }
-            Fetch::Never => None,
+            Fetch::Never => {
+                self.never.insert(key);
+                None
+            }
         }
     }
 
@@ -1323,7 +1360,8 @@ impl Renderer {
             depth: view(&make("depth", DEPTH, size)),
             lowest: view(&make("lowest", DEPTH, size)),
             tops: view(&make("tops", TOPS, squares)),
-            rays: view(&make("rays", TOPS, squares)),
+            rays: view(&make("rays", TOPS, (squares.0, squares.1 * 2))),
+            spots: view(&make("spots", TOPS, in_spots(size, SPOT))),
             grain,
             mask,
             masks,
@@ -1762,7 +1800,7 @@ impl Renderer {
                 seen.push(key);
                 continue;
             }
-            let wished = self.later.len();
+            let mut lost = false;
             // Asking for each also keeps its page from being dropped while it is in view.
             let mut spots = Vec::with_capacity(chunk.pieces.len());
             let mut last: Option<(crate::StripId, bool, Option<Place>)> = None;
@@ -1777,8 +1815,9 @@ impl Renderer {
                     Some((id, was, place)) if id == p.strip && (was || !near) => place,
                     _ if !near => {
                         let known = self.atlas.find((supply.realm(), p.strip), self.now);
-                        if known.is_none() {
+                        if known.is_none() && !self.never.contains(&(by.realm, p.strip)) {
                             self.later.push((far(p.at), p.strip));
+                            lost = true;
                         }
                         known
                     }
@@ -1794,6 +1833,8 @@ impl Renderer {
                         place
                     }
                 };
+                // What failed is tried again, and what is wished for is still to come.
+                lost |= place.is_none() && self.failed.contains_key(&(by.realm, p.strip));
                 last = Some((p.strip, near, place));
                 spots.push(place);
             }
@@ -1880,8 +1921,7 @@ impl Renderer {
                     .collect();
                 chunk.shown = Some(shown);
             }
-            let missing = waiting > 0 || self.later.len() > wished || !self.failed.is_empty();
-            chunk.settled = (!missing && !self.full).then(|| {
+            chunk.settled = (waiting == 0 && !lost && !self.full).then(|| {
                 let all = chunk.pieces.iter().zip(&spots);
                 let mut strips: Vec<_> = all
                     .filter_map(|(p, s)| Some((p.strip, s.as_ref()?.slot)))
@@ -2118,14 +2158,18 @@ impl Renderer {
             }));
         }
         let parts = &self.atlas.parts;
-        let mut spans: Vec<Span> = Vec::with_capacity(plan.pairs.len());
+        let mut spans: Vec<(u64, Span)> = Vec::with_capacity(plan.pairs.len());
         for p in &plan.pairs {
             let c = &self.casters[p.caster];
             let key = p.key(&self.casters, sun, frame.lamps);
-            let span = self.held.span(key).unwrap_or_else(|| {
-                c.heads
+            let known = self.held.span(key);
+            let span = known.unwrap_or_else(|| {
+                let shapes = self
+                    .held
+                    .shapes(key, || p.spans(c, parts, sun, frame.lamps, low));
+                shapes
                     .iter()
-                    .map(|h| p.span(c, &parts.at(*h), sun, frame.lamps, low))
+                    .copied()
                     .reduce(|a, b| {
                         [
                             a[0].min(b[0]),
@@ -2136,7 +2180,7 @@ impl Renderer {
                     })
                     .unwrap_or_default()
             });
-            spans.push(span);
+            spans.push((key, span));
             items.push(Item {
                 key,
                 span,
@@ -2161,16 +2205,18 @@ impl Renderer {
                 .collect();
             let mut lists: Vec<Vec<Cast>> = vec![Vec::new(); parts_of.len()];
             let own = plan.pairs.iter().zip(&spans);
-            for (p, span) in own.filter(|(p, _)| p.layer() == layer) {
+            for (p, (key, span)) in own.filter(|(p, _)| p.layer() == layer) {
                 let near = (0..parts_of.len()).filter(|i| held::meet(*span, parts_of[*i]));
                 let near: Vec<usize> = near.collect();
                 if near.is_empty() {
                     continue;
                 }
                 let c = &self.casters[p.caster];
-                for head in c.heads.iter() {
-                    let span = p.span(c, &parts.at(*head), sun, frame.lamps, low);
-                    for i in near.iter().filter(|i| held::meet(span, parts_of[**i])) {
+                let shapes = self
+                    .held
+                    .shapes(*key, || p.spans(c, parts, sun, frame.lamps, low));
+                for (head, span) in c.heads.iter().zip(shapes) {
+                    for i in near.iter().filter(|i| held::meet(*span, parts_of[**i])) {
                         lists[*i].push(p.cast(c, *head, shifts[*i]));
                     }
                 }
@@ -2704,6 +2750,35 @@ impl Renderer {
         };
         self.queue
             .write_buffer(&self.rays_data, 0, bytemuck::bytes_of(&rays));
+        // As far as `light.wgsl` looks around a pixel, in spots of `spots.wgsl`: `fallen_shade`, `contact`, `together`.
+        let blur = |long: f32| {
+            let wide = knobs[Knob::ShadowBlur] + knobs[Knob::ShadowSpread] * long;
+            let wide = wide.min(WIDEST).ceil().max(1.5 * grain as f32);
+            (wide / SPOT as f32).ceil() as i32
+        };
+        let corners = 0.95 * knobs[Knob::FineWidth] * frame.supply.px() as f32 / 32.0;
+        let near = NearData {
+            mask: [
+                self.in_mask(x, |s| s.0) as i32,
+                self.in_mask(y, |s| s.1) as i32,
+                grain,
+                plan.layers as i32,
+            ],
+            around: [
+                blur(knobs[Knob::ShadowLength]),
+                blur(LAMP_LONG),
+                (corners.ceil() / SPOT as f32).ceil() as i32,
+                (17 + grain / 2 + SQUARE as i32 - 1) / SQUARE as i32,
+            ],
+            more: [
+                knobs[Knob::ShadowFade],
+                f32::from(u8::from(plan.sun)),
+                room.size.1.div_ceil(SQUARE) as f32,
+                0.0,
+            ],
+        };
+        self.queue
+            .write_buffer(&self.near_data, 0, bytemuck::bytes_of(&near));
         if frame.switches.bloom && self.steps_know != Some(frame.switches.knobs) {
             self.steps_know = Some(frame.switches.knobs);
             for (what, buffer) in (0..).zip(&self.steps) {
@@ -2860,6 +2935,8 @@ impl Renderer {
                     &t.rays,
                 ],
             ),
+            spots: bind(&self.spots, &self.near_data, &[&mask, &t.layers[2]]),
+            near: bind(&self.near, &self.near_data, &[&t.spots, &t.tops]),
             mask: bind(
                 &self.mask,
                 &self.mask_data,
@@ -3176,13 +3253,40 @@ impl Renderer {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("land"),
                 color_attachments: &[t.masks.last().and_then(attachment)],
+                ..Default::default()
+            });
+            // Without a sun it is empty.
+            if frame.light.casts(frame.switches.shadows).is_some() {
+                let (w, h) = in_spots((w, h), t.grain);
+                only(&mut pass, [0, 0, w, h]);
+                pass.set_pipeline(&self.land_shade);
+                pass.set_bind_group(0, &g.land, &[]);
+                pass.draw(0..3, 0..1);
+            }
+        }
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("spots"),
+                color_attachments: &[attachment(&t.spots)],
+                ..Default::default()
+            });
+            let (w, h) = in_spots((w, h), SPOT);
+            only(&mut pass, [0, 0, w, h]);
+            pass.set_pipeline(&self.spots);
+            pass.set_bind_group(0, &g.spots, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("near"),
+                color_attachments: &[onto(&t.rays)],
                 timestamp_writes: time(Pass::Land, false, true),
                 ..Default::default()
             });
-            let (w, h) = in_spots((w, h), t.grain);
-            only(&mut pass, [0, 0, w, h]);
-            pass.set_pipeline(&self.land_shade);
-            pass.set_bind_group(0, &g.land, &[]);
+            let [_, _, w, h] = squares;
+            only(&mut pass, [0, t.size.1.div_ceil(SQUARE), w, h]);
+            pass.set_pipeline(&self.near);
+            pass.set_bind_group(0, &g.near, &[]);
             pass.draw(0..3, 0..1);
         }
         {
