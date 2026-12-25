@@ -164,21 +164,26 @@ fn what_hangs_has_an_outline_on_every_open_side() {
     }
 }
 
-/// Between two sorts of land the stones of each stand among those of the other.
+/// Under a border between two sorts of land none is cut off there: the stones of each reach in among those of the other.
+/// At a single place either may lean over the other all the way down, so it takes many of them to tell.
 #[test]
 fn two_sorts_of_land_mix_under_their_border() {
     let c = Content::embedded().unwrap();
     const N: i32 = 16;
+    const WIDE: i32 = 5;
     for pair in PAIRS {
+        let of = pair.map(|n| c.materials.find(n).unwrap().index);
         let mut set = Tileset::new(&c, N as u16);
-        let mut a = Area::new("border", AreaKind::Surface, 24, 40);
-        for (x, name) in [(2, pair[0]), (12, pair[1])] {
-            for y in (2..34).step_by(8) {
-                let m = c.materials.find(name).unwrap().index;
-                fill(&mut a, &octagon(x, y, 10, 4, 0), cell(Form::Floor, 0, m));
+        // Strips of the one and the other in turn. All of it lies within the way after which stones come back.
+        let mut a = Area::new("border", AreaKind::Surface, 34, 28);
+        let whose = |x: i32| ((x - 2) / WIDE % 2) as usize;
+        for x in (2..32).step_by(WIDE as usize) {
+            for y in [2, 10, 18] {
+                let land = octagon(x, y, WIDE, 4, 0);
+                fill(&mut a, &land, cell(Form::Floor, 0, of[whose(x)]));
             }
         }
-        let first = c.materials.find(pair[0]).unwrap().index;
+        // Pixels of the first under the second, and of the second under the first.
         let mut over = [0; 2];
         for ((p, t), h) in &hangs(&mut set, &a) {
             let look = set.stock.hang_look(h);
@@ -189,12 +194,12 @@ fn two_sorts_of_land_mix_under_their_border() {
                 let Some((hit, m)) = look(2 * x >= N, x, y) else {
                     continue;
                 };
-                let west = p.x < 12;
-                if hit.stone != 0 && west != (m == first) {
-                    over[usize::from(west)] += 1;
+                let above = whose(p.x);
+                if hit.stone != 0 && m != of[above] {
+                    over[1 - above] += 1;
                 }
             }
         }
-        assert!(over.iter().all(|n| *n > 40), "{pair:?}: {over:?}");
+        assert!(over.iter().all(|n| *n > 200), "{pair:?}: {over:?}");
     }
 }
