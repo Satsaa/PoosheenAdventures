@@ -1,0 +1,15 @@
+// More hide than it needs.
+(
+    on: ["trunk", "leg", "arm", "tail", "bulk"],
+    layer: "cover",
+    fit: (weight: 2.5, only: ["warmblood", "coldblood", "soft"], never: ["furry", "scaly", "feathered", "jelly", "ghostly", "stuffed", "gaunt"]),
+    rows: "max(round(1.5 * hz / max(11 * px, hz * 0.34)), 2)",
+    times: 11,
+    round: "(i - 0.5) * 360 / n",
+    up: "0.6 - 1.35 * (j - 0.5) / m + 0.10 * cos((i - 0.5) * 360 / n) - 0.06",
+    sketch: (
+        lets: [("w", "3.6 * hx / n")],
+        parts: [(skin: "it", shape: Egg(("w", "3.2 * px", "min(hz * 0.6 / m, 6 * px)")), turn: ("-12", 0, "roll(-7, 7, j)"), join: Soft(0.012))],
+        marks: [(skin: "dark", shape: Egg(("w * 0.8", "4 * px", "0.9 * px")), at: (0, 0, "-min(hz * 0.6 / m, 6 * px) * 0.95"))],
+    ),
+)

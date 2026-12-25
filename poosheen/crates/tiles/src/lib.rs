@@ -8,6 +8,7 @@
 //! piece is a cut-out of one along tile sides and diagonals, and whatever is drawn where two surfaces meet is
 //! a strip that ends at its neighbour's in a shared mitre.
 
+mod afloat;
 mod around;
 mod bake;
 mod caps;
@@ -31,7 +32,7 @@ pub use bake::Piece;
 pub use key::{Instance, Key, Layer};
 pub use north::{LOST, TALL};
 pub use shell::{Pane, Plan, WindowLight};
-pub use span::{Strip, height as span_height};
+pub use span::{Strip, climbs, drop as span_drop, height as span_height};
 
 use around::Around;
 use bake::Stock;
@@ -97,14 +98,12 @@ impl Tileset {
             .iter()
             .map(|(_, _, m)| m.clone())
             .collect();
-        // What lies about on dry ground is drawn by itself, across tile sides.
+        // What lies about on a ground or a liquid is drawn by itself, across tile sides.
         let strewn = materials
             .iter_mut()
             .map(|m| {
-                if m.liquid.is_some() {
-                    return Vec::new();
-                }
-                let (loose, own) = m.ground.layers.drain(..).partition(content::Layer::loose);
+                let wet = m.liquid.is_some();
+                let (loose, own) = m.ground.layers.drain(..).partition(|l| l.loose(wet));
                 m.ground.layers = own;
                 loose
             })
@@ -209,6 +208,11 @@ impl Tileset {
             {
                 scraps::litter(&around, thing.at, *m, *far, thing.seed as u32, &mut laid);
             }
+            if Point::new(tile(thing.at.x), tile(thing.at.y)) == chunk
+                && self.things.get(usize::from(thing.thing)) == Some(&None)
+            {
+                lay::gather(&around, thing.at, thing.seed as u32, &mut laid);
+            }
         }
         for thing in &area.things {
             let Some(Some(index)) = self.things.get(thing.thing as usize) else {
@@ -294,6 +298,17 @@ impl Tileset {
         self.stock.bake(key)
     }
 
+    /// The same as water shows them: what stands at it turned over, and what spans it from below. Heights count from
+    /// the water, and rows from where the piece is if the water lies level with what that belongs to.
+    pub fn mirrored(&self, key: &Key) -> Option<Piece> {
+        self.stock.bake_mirrored(key)
+    }
+
+    /// Whether [`Self::mirrored`] has anything to show of a laid piece.
+    pub fn mirrors(&self, i: u32) -> bool {
+        self.key(i).is_some_and(|k| self.stock.mirrors(k))
+    }
+
     /// A row of a strip of a building that need not be laid, as [`Key::Shell`] names it. Nothing more is
     /// made for it than that and what its strip is seen of.
     pub fn building(&self, plan: &Plan, row: u8, part: u8) -> Option<art::Bitmap> {
@@ -345,6 +360,17 @@ impl Tileset {
         };
         match self.keys.get(i as usize) {
             Some(Key::Wall(w)) => Surface::WALL + w.face as u8,
+            // Leaves lie on the water and hide what is in it. All else there is light on it.
+            Some(Key::Strew {
+                material, layer, ..
+            }) if known(*material).is_some_and(|m| m.liquid.is_some()) => {
+                let own = &self.stock.strewn[usize::from(*material)][usize::from(*layer)];
+                if own.floats() {
+                    Surface::DRY
+                } else {
+                    water(*material)
+                }
+            }
             Some(Key::Liquid { material, .. }) => water(*material),
             Some(Key::Fall { .. }) => Surface::FALL,
             Some(Key::Span(_)) => Surface::SPAN | Surface::FREE,

@@ -26,6 +26,8 @@ fn grid(v: V3) -> V3 {
 pub struct Camera {
     pub px: f32,
     pub depth: f32,
+    /// Looks up from below the ground, as still water sees what is over it.
+    pub under: bool,
 }
 
 impl Camera {
@@ -33,18 +35,32 @@ impl Camera {
         Self {
             px: f32::from(px.max(1)) * model.size,
             depth: 1.0 - model.front.clamp(0.0, 1.0),
+            under: false,
         }
+    }
+
+    /// The one that looks down. It decides the pose, whoever looks at it.
+    pub const fn upright(self) -> Self {
+        Self {
+            under: false,
+            ..self
+        }
+    }
+
+    /// Which way on the picture a height goes: up, or down where all hangs from the ground.
+    pub const fn rise(&self) -> f32 {
+        if self.under { 1.0 } else { -1.0 }
     }
 
     /// Tiles right and down on the picture.
     pub fn flat(&self, p: V3) -> [f32; 2] {
-        [p[0], p[1] * self.depth - p[2]]
+        [p[0], p[1] * self.depth + p[2] * self.rise()]
     }
 
     /// Away from the viewer.
     pub fn away(&self) -> V3 {
         let n = (1.0 + self.depth * self.depth).sqrt();
-        [0.0, -1.0 / n, -self.depth / n]
+        [0.0, -1.0 / n, self.depth / n * self.rise()]
     }
 }
 
@@ -170,6 +186,7 @@ fn joints(model: &Model, clip: Option<(&Clip, f32, Camera)>, view: Dir8) -> Vec<
 /// The joints at a time of a clip. They travel by whole pixels from where they rest: a drawing that moves
 /// as a whole is then the same drawing moved, and its lines do not crawl.
 pub fn pose(model: &Model, clip: &Clip, t: f32, view: Dir8, camera: Camera) -> Vec<Joint> {
+    let camera = camera.upright();
     let rest = joints(model, None, view);
     let mut now = joints(model, Some((clip, t, camera)), view);
     for (j, r) in now.iter_mut().zip(&rest) {

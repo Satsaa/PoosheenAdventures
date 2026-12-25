@@ -1,9 +1,11 @@
 //! Sketches put together into one model: formulas worked out, sides mirrored, features fixed to sockets.
 
 use crate::design::Design;
-use content::creature::{MarkSketch, PartSketch, Side, Sketch, SkinSketch, Socket};
+use content::creature::{
+    Above, Joined, MarkSketch, PartSketch, Plan, Sham, Side, Sketch, SkinSketch, Socket,
+};
 use content::formula::{Name, Num, Scope, Word};
-use content::model::{Bone, Flow, Join, Mark, Model, Part, Skin, V3};
+use content::model::{Bone, Flow, Join, Mark, Model, Part, Shape, Skin, V3};
 use content::{Light, Ref};
 
 /// What clips need to know of a bone.
@@ -21,11 +23,16 @@ pub struct Joint {
     pub follows: Vec<(usize, f32)>,
     /// Brought along by a clip rather than part of it.
     pub brought: bool,
+    /// Of the plan itself, and not of a feature.
+    pub own: bool,
+    /// What it leaves to the other half of a joined body, as shares of how far it is moved and turned: while it gets
+    /// about or rests, and while it fights.
+    pub leaves: [f32; 2],
 }
 
 /// Where a sketch goes.
 #[derive(Clone, Copy)]
-struct Place<'p> {
+pub(crate) struct Place<'p> {
     /// Before the names of its bones.
     prefix: &'p str,
     /// The bone it is fixed to, and its own joint.
@@ -38,6 +45,38 @@ struct Place<'p> {
     side: f32,
     i: f32,
     n: f32,
+    /// It is a body, and not something on one.
+    own: bool,
+    /// Bones and sockets left out.
+    gone: &'p [&'p Name],
+}
+
+impl Place<'_> {
+    /// Where a body starts.
+    pub(crate) const fn root() -> Self {
+        Self {
+            prefix: "",
+            on: None,
+            joint: None,
+            at: ZERO,
+            scale: 1.0,
+            flip: false,
+            side: 0.0,
+            i: 1.0,
+            n: 1.0,
+            own: true,
+            gone: &[],
+        }
+    }
+
+    /// Whether there is nothing on a bone of this name, or no socket of it.
+    fn lacks(&self, name: &Name) -> bool {
+        self.gone.iter().any(|g| *g == name || g.fits(&name.text))
+    }
+
+    pub(crate) const fn flipped(self, flip: bool) -> Self {
+        Self { flip, ..self }
+    }
 }
 
 pub struct Body<'a> {
@@ -53,6 +92,11 @@ pub struct Body<'a> {
 }
 
 const ZERO: V3 = [0.0; 3];
+/// Before the names of the upper half of a joined body, and before its numbers.
+const UPPER: &str = "upper.";
+const UP: &str = "up_";
+/// What one half of a joined body leaves to the other: the upper one while it goes, the lower one while it fights.
+const LEAVES: [f32; 2] = [0.6, 0.7];
 /// Out of sight, whatever a clip adds.
 pub const HIDDEN: f32 = -3.0;
 
@@ -93,20 +137,184 @@ impl<'a> Body<'a> {
         }
     }
 
-    /// The body itself.
-    pub fn plan(&mut self, sketch: &'a Sketch) {
+    /// The body itself, with the upper one it carries or the thing it is.
+    pub fn plan(&mut self, plan: &'a Plan, upper: Option<&'a Plan>, sham: Option<&'a Sham>) {
+        let above = upper.and_then(|u| Some((u, u.above.as_ref()?)));
+        if let (Some(j), Some((u, a))) = (&plan.joined, above) {
+            self.joined(j, &u.sketch, a);
+        }
+        if let Some(s) = sham {
+            self.thing(s.thing);
+        }
+        self.body(&plan.sketch);
+        if let Some((_, a)) = above {
+            self.body(&a.sketch);
+        }
+        if let Some(s) = sham {
+            self.body(&s.sketch);
+        }
+    }
+
+    pub fn body(&mut self, sketch: &'a Sketch) {
+        self.sketch(sketch, Place::root(), "", 0);
+    }
+
+    /// A thing of the world, whole, as a body.
+    fn thing(&mut self, of: Ref<Model>) {
+        let family = &self.design.content.models[of];
+        let one = self
+            .design
+            .species()
+            .fork("thing")
+            .below(family.kin.len() + 1);
+        let thing = family.member(one);
+        for (name, v) in ["thing_x", "thing_y", "thing_z"]
+            .into_iter()
+            .zip(thing.bulk())
+        {
+            self.scope.set(name, v);
+        }
+        self.model.front = thing.front;
+        self.joint(None, "body", ZERO, ZERO);
+        let (skins, size) = (self.model.skins.len(), thing.size);
+        self.model.skins.extend(thing.skins.iter().cloned());
+        let named = |b: &str| if matches!(b, "" | "root") { "body" } else { b }.to_owned();
+        for b in &thing.bones {
+            self.joints.push(Joint {
+                role: Word::key(b.name.trim_end_matches(|c: char| c.is_ascii_digit())),
+                i: 1.0,
+                n: 1.0,
+                ..Joint::default()
+            });
+            self.model.bones.push(Bone {
+                parent: Some(named(b.parent.as_deref().unwrap_or("root"))),
+                at: times(b.at, size),
+                ..b.clone()
+            });
+        }
+        self.model.parts.extend(thing.parts.iter().map(|p| Part {
+            bone: named(&p.bone),
+            skin: p.skin + skins,
+            shape: p.shape.times(size),
+            at: times(p.at, size),
+            join: match p.join {
+                Join::Soft(k) => Join::Soft(k * size),
+                j => j,
+            },
+            ..p.clone()
+        }));
+        self.model.marks.extend(thing.marks.iter().map(|m| Mark {
+            bone: named(&m.bone),
+            on: m.on.as_deref().map(named),
+            skin: m.skin + skins,
+            glint: m.glint.map(|g| g + skins),
+            shape: m.shape.times(size),
+            at: times(m.at, size),
+            ..m.clone()
+        }));
+    }
+
+    /// The upper body of one plan, set with a waist on the lower body of another.
+    fn joined(&mut self, j: &'a Joined, upper: &'a Sketch, above: &Above) {
+        let lower = &self.design.content.plans[j.lower.plan].sketch;
+        let start = self.scope.mark();
+        self.numbers(lower, "", &j.lower.dials);
         let place = Place {
-            prefix: "",
-            on: None,
-            joint: None,
+            gone: &without(lower, &j.lower.without),
+            ..Place::root()
+        };
+        self.drawing(lower, place, "", 0);
+        let under = self.joints.len();
+        let on = self.find(&j.on, Place::root(), 0.0);
+        let (at, turn) = (three(&j.at, &self.scope), three(&j.turn, &self.scope));
+        let size = j.size.of(&self.scope) * above.size;
+        let wide = j.waist.0.of(&self.scope);
+        let lows = self.scope.since(start);
+
+        let after = self.scope.mark();
+        self.numbers(upper, "upper", &above.dials);
+        let ups = self.scope.since(after);
+        let from = times(three(&j.from, &self.scope), -size);
+        let narrow = j.waist.1.of(&self.scope) * size;
+        let waist = self.joint(on, "waist", at, turn);
+        let seat = self.joint(Some(waist), "seat", from, ZERO);
+        let first = self.model.parts.len();
+        let skin = self.skin(upper, &Word::new("main"));
+        self.model.parts.push(Part {
+            bone: "waist".into(),
+            skin,
+            shape: Shape::Limb {
+                to: [0.0, 0.0, wide],
+                from_r: wide,
+                to_r: narrow,
+            },
             at: ZERO,
-            scale: 1.0,
-            flip: false,
-            side: 0.0,
+            turn: ZERO,
+            mirror: false,
+            join: Join::Soft(wide * 0.6),
+            toward: None,
+            and: None,
+            link: false,
+        });
+        let place = Place {
+            prefix: UPPER,
+            joint: Some(seat),
+            scale: size,
+            gone: &without(upper, &[&above.without[..], &j.bars].concat()),
+            ..Place::root()
+        };
+        self.drawing(upper, place, "upper", 0);
+        // The waist goes up to the trunk of the upper half, and that flows into it.
+        let trunk = (seat + 1..self.joints.len())
+            .find(|&b| self.model.bones[b].parent.as_deref() == Some("seat"))
+            .map(|b| self.model.bones[b].name.clone());
+        if let Some(trunk) = trunk {
+            let grown = &mut self.model.parts[first..];
+            grown[0].toward = Some(trunk.clone());
+            let meets = grown[1..].iter_mut().find(|p| p.bone == trunk);
+            if let Some(p) = meets.filter(|p| p.skin == skin && p.join == Join::Hard) {
+                p.join = Join::Soft(narrow * 0.6);
+            }
+        }
+
+        // One movement for both.
+        let (low, up) = self.joints.split_at_mut(under);
+        for a in low.iter_mut().filter(|a| a.own) {
+            for b in up.iter_mut().filter(|b| b.own && b.role == a.role) {
+                b.leaves[0] = LEAVES[0];
+                a.leaves[1] = LEAVES[1];
+            }
+        }
+
+        // Clips and gaits know all numbers, and where both have one of a name it is that of the lower half.
+        self.scope.back(start);
+        for name in names(upper) {
+            if let Some(v) = ups.iter().rev().find(|v| v.0 == Word::key(name)) {
+                self.scope.put(v.0, v.1);
+                self.scope.set(&format!("{UP}{name}"), v.1);
+            }
+        }
+        lows.into_iter().for_each(|(k, v)| self.scope.put(k, v));
+        self.scope.set(&format!("{UP}size"), size);
+    }
+
+    /// A joint of the body that is in no sketch. It is called what clips call it.
+    fn joint(&mut self, on: Option<usize>, name: &str, at: V3, turn: V3) -> usize {
+        self.joints.push(Joint {
+            role: Word::key(name),
             i: 1.0,
             n: 1.0,
-        };
-        self.sketch(sketch, place, "", 0);
+            own: true,
+            ..Joint::default()
+        });
+        self.model.bones.push(Bone {
+            name: name.into(),
+            parent: on.map(|q| self.model.bones[q].name.clone()),
+            at,
+            turn,
+            ..Bone::default()
+        });
+        self.joints.len() - 1
     }
 
     /// Something brought along by a clip: hidden until the clip shows it.
@@ -117,14 +325,8 @@ impl<'a> Body<'a> {
         let mark = self.scope.mark();
         let place = Place {
             prefix,
-            on: None,
-            joint: None,
-            at: ZERO,
-            scale: 1.0,
-            flip: false,
-            side: 0.0,
-            i: 1.0,
-            n: 1.0,
+            own: false,
+            ..Place::root()
         };
         let first = self.joints.len();
         self.sketch(sketch, place, prefix, 0);
@@ -143,7 +345,16 @@ impl<'a> Body<'a> {
         match name.text.as_str() {
             "" | "root" => return p.joint,
             "@" => return p.on,
-            _ => {}
+            t => {
+                if let Some(role) = t.strip_prefix('^') {
+                    let role = Word::key(role);
+                    let is = |own: bool| {
+                        (self.joints.iter())
+                            .position(|j| j.role == role && j.own == own && !j.brought)
+                    };
+                    return is(true).or_else(|| is(false)).or(p.joint);
+                }
+            }
         }
         let name = format!("{}{}", p.prefix, name.of(&self.scope));
         self.bone(&name).or_else(|| {
@@ -158,7 +369,7 @@ impl<'a> Body<'a> {
 
     /// Sides on which something fixed to a bone is drawn.
     fn sides(&self, bone: &Name, p: Place) -> &'static [f32] {
-        if matches!(bone.text.as_str(), "" | "root" | "@") {
+        if matches!(bone.text.as_str(), "" | "root" | "@") || bone.text.starts_with('^') {
             return &[0.0];
         }
         let name = format!("{}{}", p.prefix, bone.of(&self.scope));
@@ -170,28 +381,48 @@ impl<'a> Body<'a> {
     }
 
     fn sketch(&mut self, sketch: &'a Sketch, p: Place, path: &str, depth: usize) {
+        self.scope.set("side", p.side);
+        self.numbers(sketch, path, &[]);
+        self.drawing(sketch, p, path, depth);
+    }
+
+    /// Its dials, some of them from other ranges, and what is worked out from them.
+    fn numbers(&mut self, sketch: &Sketch, path: &str, other: &[(String, (f32, f32))]) {
         for (name, range) in &sketch.dials {
+            let range = other.iter().find(|o| o.0 == *name).map_or(range, |o| &o.1);
             let v = self.design.dial(name, *range, path);
             self.scope.set(name, v);
         }
-        self.scope.set("side", p.side);
         for (name, n) in &sketch.lets {
             let v = n.of(&self.scope);
             self.scope.set(name, v);
         }
+    }
+
+    fn drawing(&mut self, sketch: &'a Sketch, p: Place, path: &str, depth: usize) {
         self.bones(sketch, p);
         for part in &sketch.parts {
+            let ends = part.toward.iter().chain(&part.and);
+            if ends.chain([&part.bone]).any(|b| p.lacks(b)) {
+                continue;
+            }
             self.repeat(part.times.as_ref(), |b| b.part(sketch, part, p));
         }
         for mark in &sketch.marks {
+            if mark.on.iter().chain([&mark.bone]).any(|b| p.lacks(b)) {
+                continue;
+            }
             self.repeat(mark.times.as_ref(), |b| b.mark(sketch, mark, p));
         }
         for socket in &sketch.sockets {
+            if p.lacks(&socket.bone) || p.lacks(&socket.name) {
+                continue;
+            }
             self.repeat(socket.times.as_ref(), |b| b.socket(socket, p, path, depth));
         }
     }
 
-    fn repeat(&mut self, n: Option<&Num>, mut each: impl FnMut(&mut Self)) {
+    pub(crate) fn repeat(&mut self, n: Option<&Num>, mut each: impl FnMut(&mut Self)) {
         let all = count(n, &self.scope);
         for i in 1..=all {
             let mark = self.scope.mark();
@@ -208,6 +439,9 @@ impl<'a> Body<'a> {
         let first = self.model.bones.len();
         let mut follows = Vec::new();
         for b in &sketch.bones {
+            if p.lacks(&b.name) {
+                continue;
+            }
             let all = count(b.times.as_ref(), &self.scope);
             for i in 1..=all {
                 let mark = self.scope.mark();
@@ -258,6 +492,8 @@ impl<'a> Body<'a> {
                         phase: b.phase.as_ref().map(|n| n.of(&self.scope)),
                         follows: Vec::new(),
                         brought: false,
+                        own: p.own,
+                        leaves: [0.0; 2],
                     });
                     self.model.bones.push(Bone {
                         name: format!("{}{name}{end}", p.prefix),
@@ -283,7 +519,7 @@ impl<'a> Body<'a> {
         debug_assert!(first <= self.joints.len() && self.joints.len() == self.model.bones.len());
     }
 
-    fn part(&mut self, sketch: &'a Sketch, part: &'a PartSketch, p: Place) {
+    pub(crate) fn part(&mut self, sketch: &'a Sketch, part: &'a PartSketch, p: Place) {
         for &side in self.sides(&part.bone, p) {
             let mark = self.scope.mark();
             self.scope
@@ -317,6 +553,7 @@ impl<'a> Body<'a> {
                         .toward
                         .as_ref()
                         .map(|t| self.name(self.find(t, p, side))),
+                    and: part.and.as_ref().map(|t| self.name(self.find(t, p, side))),
                     link: false,
                 };
                 self.model.parts.push(made);
@@ -325,7 +562,7 @@ impl<'a> Body<'a> {
         }
     }
 
-    fn mark(&mut self, sketch: &'a Sketch, m: &'a MarkSketch, p: Place) {
+    pub(crate) fn mark(&mut self, sketch: &'a Sketch, m: &'a MarkSketch, p: Place) {
         for &side in self.sides(&m.bone, p) {
             let mark = self.scope.mark();
             self.scope
@@ -425,6 +662,8 @@ impl<'a> Body<'a> {
                 phase: None,
                 follows: Vec::new(),
                 brought: false,
+                own: false,
+                leaves: [0.0; 2],
             });
             self.model.bones.push(Bone {
                 name: name.clone(),
@@ -449,6 +688,8 @@ impl<'a> Body<'a> {
                 side: if side == 0.0 { p.side } else { side },
                 i,
                 n,
+                own: false,
+                gone: &[],
             };
             // The same choice on both sides, but its words count once.
             if k == 0 || self.names.is_empty() {
@@ -473,6 +714,12 @@ impl<'a> Body<'a> {
             }
             self.scope.back(mark);
         }
+    }
+
+    /// From here on this name is that skin, or nothing.
+    pub(crate) fn call(&mut self, name: u64, skin: Option<usize>) {
+        self.skins.retain(|s| (s.0, s.1) != (0, name));
+        self.skins.extend(skin.map(|s| (0, name, s)));
     }
 
     /// The number of a skin, made when it is first asked for.
@@ -514,6 +761,30 @@ impl<'a> Body<'a> {
         self.skins.push((place, name.key, i));
         i
     }
+}
+
+/// The names of the numbers of a sketch.
+fn names(sketch: &Sketch) -> impl Iterator<Item = &String> {
+    let dials = sketch.dials.iter().map(|d| &d.0);
+    dials.chain(sketch.lets.iter().map(|l| &l.0))
+}
+
+/// Which bones and sockets of a sketch are gone without these: bones take along what hangs on them.
+fn without<'s>(sketch: &'s Sketch, left_out: &[Word]) -> Vec<&'s Name> {
+    let said = |n: &Name| left_out.iter().any(|w| w.text == n.text);
+    let sockets = sketch.sockets.iter().map(|s| &s.name).filter(|n| said(n));
+    let mut gone: Vec<&Name> = sockets.collect();
+    for b in &sketch.bones {
+        let hangs = |g: &&Name| {
+            b.parent
+                .as_ref()
+                .is_some_and(|p| **g == *p || g.fits(&p.text))
+        };
+        if said(&b.name) || gone.iter().any(hangs) {
+            gone.push(&b.name);
+        }
+    }
+    gone
 }
 
 const I: u64 = Word::key("i");

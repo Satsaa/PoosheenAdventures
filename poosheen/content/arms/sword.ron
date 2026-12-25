@@ -1,0 +1,1 @@
+(of: ["sword", "blade", "saber", "cutlass", "rapier"], reach: 1.2, speed: 2, strength: 4, does: ["cut"])

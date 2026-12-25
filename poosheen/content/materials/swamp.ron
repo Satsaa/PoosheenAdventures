@@ -1,10 +1,12 @@
 (
-    name: "Swamp", ramp: "bog", covers: 6, snow: 0.5, tags: ["wet"], shine: 0.3,
-    liquid: (speed: 0.3, swimmable: false, darkens: 0.8),
+    name: "Swamp", ramp: "mire", covers: 6, snow: 0.5, tags: ["wet", "still"], shine: 0.5,
+    liquid: (speed: 0.3, swimmable: false, foam: "mire_foam", darkens: 0.8, murk: (8, 1.3)),
     ground: (layers: [
         (pattern: Flat),
-        (pattern: Mottle(size: 0.9), cover: 0.35, shade: -1, stirs: 1),
-        (pattern: Ripples(size: 0.6), cover: 0.2, stirs: 1),
-        (pattern: Pebbles(size: 0.33), ramp: "undergrowth", cover: 0.14, shade: 1),
+        (pattern: Ripples(size: 0.5), cover: 0.05, shade: -1, stirs: 1),
+        (pattern: Leaves(size: 0.6), ramp: "undergrowth", cover: 0.8),
+        (pattern: Leaves(size: 0.4), ramp: "undergrowth", cover: 0.2, shade: 1),
+        (pattern: Leaves(size: 0.22), ramp: "undergrowth", cover: 0.09),
+        (pattern: Bubbles(size: 1), cover: 0.05, stirs: 1),
     ]),
 )

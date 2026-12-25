@@ -1,0 +1,37 @@
+// A sawn stump with a cloth laid over it: a table for one thing.
+(
+    front: 0.42,
+    kinds: 5,
+    dials: [("wide", (0.24, 0.29))],
+    lets: [("side", "if(lot(0, 1) < 0.5, -1, 1)")],
+    skins: [
+        (ramp: "bark", grain: Some(Wood(0.06))),
+        (ramp: "straw"),
+        (ramp: "crimson", grain: Some(Weave(0.05))),
+        (ramp: "moss"),
+        (ramp: "petal-white"),
+        (ramp: "flame", glow: 1, bare: true, sheds: Some("candle")),
+    ],
+    bones: [(name: "flame", at: ("-side * (wide + 0.1)", 0.2, 0.17))],
+    dyes: [(2, ["crimson", "petal-blue", "wilt-red", "teal"])],
+    parts: [
+        (skin: 0, shape: Cone(base: "wide * 1.15", tip: "wide", height: 0.32), at: (0, 0, 0.02)),
+        (skin: 0, times: 5, shape: Limb(to: ("(wide + 0.13) * cos(i * 72 + roll(-20, 20, 4))", "(wide + 0.08) * 0.7 * sin(i * 72 + roll(-20, 20, 4))", -0.04), from_r: "wide * 0.42", to_r: 0.03), at: (0, 0, 0.07), join: Soft(0.06)),
+        (skin: 1, shape: Drum(r: "wide * 0.9", half: 0.012, round: 0), at: (0, 0, 0.345)),
+        (skin: 2, shape: Box((0.14, "wide * 0.98", 0.015), 0.005), at: (0, 0, 0.365)),
+        (skin: 2, shape: Box((0.14, 0.015, 0.08), 0.005), at: (0, "wide * 1.04", 0.29)),
+        (skin: 4, shape: Egg((0.09, 0.08, 0.025)), at: ("-side * (wide + 0.1)", 0.2, 0.01)),
+        (skin: 4, shape: Cone(base: 0.05, tip: 0.042, height: 0.16), at: ("-side * (wide + 0.1)", 0.2, 0)),
+        (bone: "flame", skin: 5, shape: Limb(to: (0, 0, 0.11), from_r: 0.036, to_r: 0.012)),
+    ],
+    marks: [
+        (skin: 3, times: 2, shape: Egg(("roll(0.05, 0.1, 10)", 0.3, "roll(0.04, 0.08, 11)")), at: ("wide * roll(-1.1, 1.1, 12)", "wide * 0.5", "roll(0.05, 0.2, 13)")),
+    ],
+    clips: {
+        "idle": (seconds: 1.4, frames: 8, tracks: [
+            (bone: "flame", of: Turn, waves: [(amount: (0, 15, 0))]),
+            (bone: "flame", of: Swell, waves: [(amount: (0.1, 0, 0.4), turns: 2)]),
+        ]),
+    },
+    views: 1,
+)

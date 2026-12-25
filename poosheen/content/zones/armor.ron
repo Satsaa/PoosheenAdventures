@@ -1,0 +1,2 @@
+// What it has been given to wear can be seen to have been made, and to have been hit.
+(worn: ["plating", "wingcase"], along: Longest, least: 8, layers: [("wear", 1), ("trim", 1), ("rivets", 0.8)])

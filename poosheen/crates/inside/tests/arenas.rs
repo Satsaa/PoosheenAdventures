@@ -103,7 +103,7 @@ fn lords_stand_clear_of_walls_and_of_what_lies_about() {
             let (w, h) = (i32::from(thing.size.0), i32::from(thing.size.1));
             let near = (t.at.x - r..t.at.x + w + r).contains(&at.x)
                 && (t.at.y - r..t.at.y + h + r).contains(&at.y);
-            let bulky = thing.solid || thing.holds;
+            let bulky = thing.solid || thing.holds.is_some();
             assert!(!(near && bulky), "{}: a {} under it", m.what, thing.name);
         }
     });

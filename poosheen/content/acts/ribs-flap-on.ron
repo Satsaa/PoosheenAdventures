@@ -1,0 +1,9 @@
+// The skin fills on the way down, and the fingers close on the way up.
+(
+    clips: ["walk"],
+    layer: true,
+    fit: (needs: ["airborne", "ribbed"]),
+    tracks: [
+        (role: "rib", of: Turn, keys: [(0, (0, "-40 * (n - i) / (n - 1)", 0))], waves: [(amount: (0, "12 * (n - i) / (n - 1)", 0), phase: -0.1)]),
+    ],
+)

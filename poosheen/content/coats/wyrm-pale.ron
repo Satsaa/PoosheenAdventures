@@ -1,0 +1,6 @@
+// White as something that has been under the snow since before there were names for it.
+(
+    names: ["White", "Rime", "Winter", "Hoar"],
+    fit: (weight: 60, needs: ["foe", "dragon", "cold"], never: ["fire"]),
+    ramps: [("main", ["pale_stone", "storm", "slate"]), ("pale", ["ash-white"]), ("dark", ["midnight"]), ("accent", ["brick_blue", "navy", "wilt-violet"]), ("horn", ["basalt", "ice"]), ("iris", ["ice"]), ("glare", ["ice", "indigo-glow"])],
+)

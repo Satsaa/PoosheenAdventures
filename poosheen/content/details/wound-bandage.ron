@@ -1,0 +1,17 @@
+// The loose end is not loose by accident.
+(
+    on: ["arm", "leg"],
+    layer: "wrap",
+    fit: (weight: 1.6, only: ["handed", "gaunt", "stuffed"], suits: [("gaunt", 2.5), ("ruin", 1.6), ("dry", 1.5)], never: ["ghostly", "mineral"]),
+    rows: 4,
+    times: 8,
+    round: "(i - 0.5) * 360 / n",
+    up: "0.05 - 0.19 * (j - 1) + 0.04 * sin((i - 0.5) * 360 / n + 90 * j)",
+    sketch: (
+        skins: [("linen", (any: ["cream", "bone", "pale_stone"], grain: Weave(0.05)))],
+        parts: [
+            (skin: "linen", shape: Box(("3.9 * hx / n", "1.3 * px", "max(hz * 0.07, 2 * px)"), "0.6 * px"), at: (0, "1 * px", 0), turn: (0, "roll(-12, 12, j)", 0), join: Soft(0.002)),
+            (skin: "linen", when: "0.5 - abs(i - 2) - abs(j - 3)", shape: Limb(to: ("2 * px", "4 * px", "-14 * px"), from_r: "2 * px", to_r: "1.4 * px"), at: (0, "2 * px", 0)),
+        ],
+    ),
+)

@@ -1,5 +1,6 @@
 //! What the page's script calls.
 
+use crate::book::bytes;
 use crate::crew::{Workers, hire, keep_world};
 use crate::wire;
 use content::{Content, Recipe, dial};
@@ -73,6 +74,8 @@ struct Shared {
     /// The settings that hold and where one is, for who wants them as text.
     now: Settings,
     place: Option<(usize, Point)>,
+    /// Pictures of items that a card told of, by their entry.
+    portraits: BTreeMap<String, Vec<u8>>,
 }
 
 thread_local! {
@@ -149,7 +152,7 @@ struct State<'a> {
     countries: Vec<(Vec<String>, i32, i32)>,
     here: Option<(i32, i32)>,
     /// What is pointed at, and what was picked.
-    pointed: Option<(&'a str, &'a str)>,
+    pointed: Option<(&'a str, &'a str, String)>,
     picked: Option<&'a Card>,
 }
 
@@ -544,11 +547,22 @@ impl Host for Page {
                 .collect(),
             countries: banners.into_iter().map(|b| (b.lines, b.x, b.y)).collect(),
             here: v.was_here().map(|(x, y)| (x as i32, y as i32)),
-            pointed: v.pointed().map(|c| (c.name.as_str(), c.kind.as_str())),
+            pointed: v.pointed().map(|c| {
+                let holds = c.held().unwrap_or_default();
+                (c.name.as_str(), c.kind.as_str(), holds)
+            }),
             picked: v.picked(),
         };
         let text = serde_json::to_string(&state).unwrap_or_default();
+        let items = v.picked().and_then(|c| c.holds.as_ref());
         SHARED.with_borrow_mut(|s| {
+            for i in items.into_iter().flatten() {
+                if !s.portraits.contains_key(&i.entry)
+                    && let Some(p) = v.portrait(&i.entry)
+                {
+                    s.portraits.insert(i.entry.clone(), bytes(&p));
+                }
+            }
             s.state = text;
             s.place = v.place();
             if s.now != v.settings {
@@ -680,6 +694,12 @@ pub fn dials() -> Result<String, JsError> {
 #[wasm_bindgen]
 pub fn act(what: String, value: String) {
     SHARED.with_borrow_mut(|s| s.wishes.push((what, value)));
+}
+
+/// The picture of an item on the card, as the book gives pictures. None until it is made.
+#[wasm_bindgen]
+pub fn portrait(entry: &str) -> Option<Vec<u8>> {
+    SHARED.with_borrow(|s| s.portraits.get(entry).cloned())
 }
 
 /// Everything the page shows, as JSON.

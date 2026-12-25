@@ -1,2 +1,3 @@
-(name: "Drying ground", tags: ["yard", "dock"], wide: (6, 9), deep: (4, 6),
-    rows: [(things: [("fish-rack", 1)], every: (3, 2), share: 0.8), (things: [("barrel", 2), ("crate", 1)], every: (2, 1), share: 0.12)], likes: [(Water, 2.5)])
+(name: "Drying ground", tags: ["yard", "dock"], wide: (6, 7), deep: (4, 4), ground: "trail",
+    border: [("fence", 1)],
+    rows: [(things: [("fish-rack", 1)], every: (2, 2), share: 0.75)], likes: [(Water, 2.5)])

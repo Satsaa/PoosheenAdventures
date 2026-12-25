@@ -1,0 +1,25 @@
+// It had enough legs already, and then somebody grew out of it.
+(
+    nouns: ["Arachne", "Spinner", "Eightlegs", "Webwife"],
+    fit: (weight: 0.8, only: ["foe"], suits: [("cave", 3), ("forest", 1.8), ("dungeon", 2), ("dark", 2), ("cold", 0.4), ("miniboss", 1.6), ("boss", 1.6)], never: ["water"]),
+    words: ["handed", "armored-body", "legged", "coldhearted", "spidery"],
+    ways: [("ambusher", 1.6), ("summoner", 1), ("lurker", 0.6)],
+    gaits: [("scuttle", 1)],
+    size: (1.0, 1.15),
+    joined: Some((
+        lower: (plan: "insect", without: ["head", "claws", "tail"], dials: [("bulk", (0.45, 1.1)), ("pairs", (3.6, 4.4)), ("legs", (0.18, 0.28)), ("reach", (1.0, 1.9)), ("lean", (0.7, 1.4))]),
+        bars: ["bane", "regalia", "weakspot", "plating"],
+        at: (0, 0.13, 0.05),
+        turn: (4, 0, 0),
+        from: (0, 0, "-bh * 0.62"),
+        size: 0.92,
+        waist: (0.120, "bw * 0.44"),
+    )),
+    sketch: (
+        lets: [("waist_y", 0.13), ("waist_z", "bz")],
+        parts: [
+            // Legs as thick as they have to be now.
+            (bone: "knee{i}", times: "pairs", skin: "dark", shape: Egg((0.058, 0.058, 0.066)), join: Soft(0.02)),
+        ],
+    ),
+)

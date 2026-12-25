@@ -1,10 +1,10 @@
 //! Says what was made and why, for people.
 
 use crate::check::Verdict;
-use crate::make::{Work, finished_rooms, finished_ways};
+use crate::make::{Chamber, NOBODY, Plane, Work, finished_rooms, finished_ways};
 use crate::{Inside, Threshold};
 use content::{Content, Idea, Ref, Theme};
-use core_::Link;
+use core_::{Dir8, Form, Link, Tile};
 use graph::grammar::{Item, NodeId};
 use graph::plan::{self, Bar, Gift, Plan, Worked};
 
@@ -52,6 +52,25 @@ pub fn reasons(w: &Work, n: NodeId) -> Vec<String> {
     out
 }
 
+/// How dark each tile of a floor is, or nothing where no room is dark. The walls of a room are as dark as it is, and so is
+/// the floor that they cut. Those of the rooms beside are not, as the top of a wall lies between.
+fn shade<'a>(plane: &Plane, dark: impl Iterator<Item = &'a Chamber>) -> Vec<f32> {
+    let area = &plane.area;
+    let mut out = Vec::new();
+    for c in dark {
+        out.resize(area.tiles.len(), 1.0);
+        let shows = |t: &Tile| t.cells.iter().any(|c| c.form != Form::Void);
+        let around = c.tiles.iter().flat_map(|p| Dir8::ALL.map(|d| p.step(d)));
+        let edge = around
+            .filter(|q| plane.owner(*q) == NOBODY)
+            .filter(|q| area.tile(*q).is_some_and(shows));
+        for p in c.tiles.iter().copied().chain(edge) {
+            out[area.index(p)] = c.gloom;
+        }
+    }
+    out
+}
+
 pub fn finish(
     w: Work,
     idea: Ref<Idea>,
@@ -91,6 +110,7 @@ pub fn finish(
         }));
     }
     for (k, p) in w.planes.into_iter().enumerate() {
+        let shade = shade(&p, dark.iter().copied().filter(|c| c.plane == k));
         let mut a = p.area;
         a.name = if many > 1 {
             format!("{name}, floor {}", k + 1)
@@ -99,16 +119,7 @@ pub fn finish(
         };
         a.dim = Some(dim);
         a.mood = mood;
-        if dark.iter().any(|c| c.plane == k) {
-            // Dark is only within, not on the walls of the rooms beside.
-            a.shade = vec![1.0; a.tiles.len()];
-            for c in dark.iter().filter(|c| c.plane == k) {
-                for p in &c.tiles {
-                    let i = a.index(*p);
-                    a.shade[i] = c.gloom;
-                }
-            }
-        }
+        a.shade = shade;
         areas.push(a);
     }
     let inside = Inside {

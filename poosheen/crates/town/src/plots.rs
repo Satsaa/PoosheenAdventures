@@ -73,7 +73,7 @@ impl Work<'_> {
             for y in ys {
                 for x in xs.clone() {
                     let at = [x, y, x + w, y + h];
-                    if !self.sums.free(at) {
+                    if !self.sums.free(at) || !p.border.is_empty() && !self.around(at) {
                         continue;
                     }
                     // At the south side people go in, so that is where the path should be.
@@ -114,6 +114,19 @@ impl Work<'_> {
         }
     }
 
+    /// Whether one can walk all around it, so that a fence there parts no ground from other ground.
+    fn around(&self, [x0, y0, x1, y1]: [i32; 4]) -> bool {
+        let Some(level) = self.tile(x0, y0).map(|i| self.g.level[i]) else {
+            return false;
+        };
+        let rows = (x0 - 1..=x1).flat_map(|x| [(x, y0 - 1), (x, y1)]);
+        rows.chain((y0..y1).flat_map(|y| [(x0 - 1, y), (x1, y)]))
+            .all(|(x, y)| {
+                self.tile(x, y)
+                    .is_some_and(|i| self.g.free[i] == 15 && self.g.level[i] == level)
+            })
+    }
+
     /// Takes the ground and finds the tile of its edge where one goes in.
     fn enclose(&mut self, at: [i32; 4]) -> Option<(i32, i32)> {
         let [x0, y0, x1, y1] = at;
@@ -124,10 +137,15 @@ impl Work<'_> {
             .flat_map(|x| [((x, y1 - 1), (x, y1)), ((x, y0), (x, y0 - 1))])
             .chain((y0 + 1..y1 - 1).flat_map(|y| [((x0, y), (x0 - 1, y)), ((x1 - 1, y), (x1, y))]));
         let gate = sides
-            .filter_map(|(edge, out)| Some((self.steps[self.tile(out.0, out.1)?], edge, out)))
-            .filter(|g| g.0 != FAR)
+            .filter_map(|(edge, out)| {
+                // A post stands on each side of it, and more than the one of the corner if there is room.
+                let along = |v: i32, a: i32, b: i32| b - a >= 5 && (v == a + 1 || v == b - 2);
+                let corner = along(edge.0, x0, x1) || along(edge.1, y0, y1);
+                Some((corner, self.steps[self.tile(out.0, out.1)?], edge, out))
+            })
+            .filter(|g| g.1 != FAR)
             .min();
-        let Some((_, edge, out)) = gate else {
+        let Some((_, _, edge, out)) = gate else {
             for y in y0..y1 {
                 for x in x0..x1 {
                     if let Some(i) = self.tile(x, y) {
@@ -155,14 +173,23 @@ impl Work<'_> {
     ) {
         let p = &self.content.plots[plot];
         let level = self.g.level[self.tile(x0, y0).unwrap_or(0)];
+        // What was sown in furrows stands in line.
+        let tries = if p.ground.is_some() { 16 } else { 1 };
         let put = |work: &mut Self, r: &mut Rng, thing: u16, x: i32, y: i32| {
+            let of = &work.content.things[Ref::new(thing)];
+            let off = |seed: &u64| {
+                let [x, y] = of.astray(*seed);
+                libm::hypotf(x, y)
+            };
+            let seeds = (0..tries).map(|_| r.next_u64());
+            let seed = seeds.min_by(|a, b| off(a).total_cmp(&off(b)));
             work.things.push(Placed {
                 thing,
                 at: work.world(x, y),
                 level,
                 facing: Dir8::S,
                 span: (1, 1),
-                seed: r.next_u64(),
+                seed: seed.unwrap_or(0),
                 role: None,
             });
         };
@@ -213,6 +240,7 @@ impl Work<'_> {
                     if x + w > inner[2]
                         || y + h > inner[3]
                         || tiles().any(|t| used.contains(&t) || before_gate(t))
+                        || !self.clears(thing, x, y)
                         || !r.chance(share)
                     {
                         continue;

@@ -1,27 +1,32 @@
 //! Puts the parts together: roads made as their travel asks, every settlement grown by itself, and what
 //! stands along the roads.
 
-use crate::ground::{Ground, Leap};
+use crate::ground::{Ground, Leap, Strip};
 use crate::pen::{self, toward};
-use crate::roads::{self, Net, Stretch};
+use crate::pieces::{self, Claim, SCRAP};
+use crate::roads::{self, LONGEST, Net};
 use crate::route::Line;
 use crate::sites::factor;
 use crate::streets::Part;
-use crate::work::{ALIEN, BUILT, DOOR, GOAL, PATH, PLOT, ROAD, SQUARE, STREET, THING, VEIL, Work};
-use crate::{Crossing, Goal, Site, Town, Towns, Way, dress, folk, par, put, streets};
+use crate::work::{
+    ALIEN, BUILT, DOOR, GOAL, KEPT, PATH, PLOT, ROAD, SQUARE, STREET, THING, VEIL, Work,
+};
+use crate::{Crossing, Goal, Site, Town, Towns, Way, dress, folk, par, put};
 use content::settle::{Character, Road, Spot};
 use content::{Content, Ref, Tag};
-use core_::{Form, Point, Rng};
+use core_::{Dir8, Form, Point, Rng};
 use land::Land;
-
-/// Longest bridge of a road, in tiles, when it is fitted to its width.
-const LONGEST: i32 = 9;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A town with what it lays.
 struct Grown {
     town: Town,
     paint: Vec<(Point, u8, u16)>,
     crossings: Vec<Crossing>,
+    /// Those of roads that are as wide here as its streets.
+    wider: Vec<Leap>,
+    /// What it lays of roads.
+    claims: Vec<Claim>,
 }
 
 /// Tags of the country a tile lies in.
@@ -73,45 +78,60 @@ pub fn all(
     };
     // Bends of one road stay of one make, as do the roads of a region.
     let mut taken = vec![false; g.free.len()];
-    let mut widths: Vec<Vec<i32>> = Vec::new();
+    let mut lines: Vec<(Line, Vec<i32>)> = Vec::new();
+    let (mut makes, mut stretches) = (Vec::new(), Vec::new());
     for s in &net.stretches {
         let middle = s.line.at[s.line.at.len() / 2];
         let words = country(land, content, middle);
         let region = land.area.owner[land.area.index(middle)][0];
         let mut r = rng.fork("make").nth(u64::from(region));
         let Some(kind) = made(&mut r, content, &words, s.travel) else {
-            widths.push(vec![s.laid; s.line.at.len()]);
+            lines.push((s.line.clone(), vec![s.laid; s.line.at.len()]));
+            makes.push(None);
             continue;
         };
         let road = &content.roads[kind];
         let broad = i32::from(road.wide);
-        let wide = roads::widened(g, &s.line, broad, s.laid);
-        let laid = put::lay(g, &s.line, &wide, s.laid, LONGEST, road.ground.index);
-        for i in s.line.covers(&wide).into_iter().filter_map(|p| g.index(p)) {
+        let (line, wide) = roads::made(g, &s.line, broad, s.laid, LONGEST);
+        let laid = put::lay(&line, &wide, road.ground.index);
+        for i in line.covers(&wide).into_iter().filter_map(|p| g.index(p)) {
             taken[i] = true;
         }
-        out.paint.extend(laid.paint);
         out.crossings.extend(
             laid.leaps
                 .iter()
                 .filter_map(|l| put::crossing(l, road, content, region.into(), None)),
         );
         let least = wide.iter().copied().min().unwrap_or(s.laid);
-        out.roads.push(put::way(&s.line, least, kind, s.travel));
-        widths.push(wide);
+        stretches.push(put::way(&line, least, kind, s.travel));
+        makes.push(Some(kind));
+        lines.push((line, wide));
     }
-    let grown = par::map(sites.len(), |i| {
-        grow(
-            rng,
-            land,
-            content,
-            g,
-            (net, &widths, &taken),
-            goals,
-            &sites,
-            i,
-        )
+    let mut grown = par::map(sites.len(), |i| {
+        grow(rng, land, content, g, (&lines, &taken), goals, &sites, i)
     });
+    let claims: Vec<Claim> = grown
+        .iter_mut()
+        .flat_map(|t| std::mem::take(&mut t.claims))
+        .collect();
+    let whole = lines.iter().map(|l| &l.0).zip(makes);
+    let mut pieces = pieces::split(whole, &claims);
+    pieces::join(&mut pieces, |m| {
+        let road = &content.roads[m];
+        (road.ground.index, road.travel)
+    });
+    // Where two meet the better made one goes on whole, and the lesser ends at its side.
+    let travel = |m: Ref<Road>| content.roads[m].travel;
+    pieces.sort_by(|a, b| travel(a.made).total_cmp(&travel(b.made)));
+    for p in pieces.iter().filter(|p| !p.town) {
+        let (line, wide) = &lines[p.of];
+        let (line, wide) = (line.part(p.from, p.to), &wide[p.from..=p.to]);
+        let ground = content.roads[p.made].ground.index;
+        out.paint.extend(put::lay(&line, wide, ground).paint);
+        let least = wide.iter().copied().min().unwrap_or(roads::WIDE);
+        let carries = net.stretches[p.of].travel;
+        out.roads.push(put::way(&line, least, p.made, carries));
+    }
     for (i, t) in grown.into_iter().enumerate() {
         out.paint.extend(t.paint);
         out.crossings
@@ -119,14 +139,38 @@ pub fn all(
                 town: Some(i as u32),
                 ..c
             }));
+        for l in t.wider {
+            let tiles = l.strip.tiles();
+            let on = |s: Strip| {
+                s.tiles()
+                    .iter()
+                    .any(|(x, y, _)| tiles.iter().any(|t| (t.0, t.1) == (*x, *y)))
+            };
+            let of_road = |c: &&mut Crossing| {
+                let own = Strip::of(&c.placed);
+                c.town.is_none()
+                    && !c.known
+                    && c.over == l.over
+                    && own.wide < l.strip.wide
+                    && on(own)
+            };
+            if let Some(c) = out.crossings.iter_mut().find(of_road) {
+                (c.from, c.to, c.levels) = (l.from, l.to, l.levels);
+                (c.placed.at, c.placed.span) = l.strip.placed();
+                c.placed.facing = l.strip.facing;
+            }
+        }
         out.towns.push(t.town);
     }
+    let sills = sills(&out.towns, &out.paint);
+    out.paint.extend(sills);
     beside(
         &rng.fork("beside"),
         land,
         content,
         g,
         goals,
+        &stretches,
         &mut taken,
         &mut out,
     );
@@ -134,7 +178,7 @@ pub fn all(
 }
 
 /// The parts of a road's line that lie in a window, with how wide the road is there.
-fn parts(s: &Stretch, wide: &[i32], w: &Ground) -> Vec<Part> {
+fn parts(of: usize, line: &Line, wide: &[i32], w: &Ground) -> Vec<Part> {
     let edge = pen::WIDEST as i32;
     let inside = |p: Point| {
         let (x, y) = (p.x - w.at.x, p.y - w.at.y);
@@ -142,21 +186,22 @@ fn parts(s: &Stretch, wide: &[i32], w: &Ground) -> Vec<Part> {
     };
     let mut out = Vec::new();
     let none = || Part {
+        of,
         line: Line::default(),
         wide: Vec::new(),
-        laid: s.laid,
     };
     let mut now = none();
-    for (i, p) in s.line.at.iter().enumerate() {
+    for (i, p) in line.at.iter().enumerate() {
+        // A leap out of the window ends the part.
+        let leap = line.leap(i).filter(|_| inside(line.at[i + 1]));
         if inside(*p) {
-            if let Some(l) = s.line.leap(i).filter(|l| inside(l.to)) {
+            if let Some(l) = leap {
                 now.line.leaps.push((now.line.at.len() as u32, *l));
             }
             now.line.at.push(*p);
             now.wide.push(wide[i]);
         }
-        // A leap out of the window ends the part.
-        let ends = !inside(*p) || s.line.leap(i).is_some_and(|l| !inside(l.to));
+        let ends = !inside(*p) || line.leap(i).is_some() && leap.is_none();
         if ends && !now.wide.is_empty() {
             out.push(std::mem::replace(&mut now, none()));
         }
@@ -188,7 +233,7 @@ fn grow(
     land: &Land,
     content: &Content,
     g: &Ground,
-    (net, widths, taken): (&Net, &[Vec<i32>], &[bool]),
+    (lines, taken): (&[(Line, Vec<i32>)], &[bool]),
     goals: &[Goal],
     sites: &[Site],
     me: usize,
@@ -234,6 +279,7 @@ fn grow(
         houses: Vec::new(),
         lots: Vec::new(),
         docks: Vec::new(),
+        landings: Vec::new(),
         things: Vec::new(),
         paths: Vec::new(),
         soil: Vec::new(),
@@ -241,6 +287,8 @@ fn grow(
         sums: crate::work::Sums::default(),
         core,
         water: Vec::new(),
+        waters: Vec::new(),
+        most: vec![f32::MAX; n],
         family,
         own: character.map_or(&[], |c| &content.characters[c].dress),
     };
@@ -265,6 +313,9 @@ fn grow(
         } else if g.index(p).is_some_and(|k| taken[k]) {
             w.marks[i] |= STREET | ROAD;
         }
+        if g.area.has(p) && g.held.kept.get(g.area.index(p)) == Some(&true) {
+            w.marks[i] |= KEPT;
+        }
     }
     for goal in goals {
         let (x, y) = w.local(goal.at);
@@ -284,22 +335,25 @@ fn grow(
         }
     }
     w.water = water(&w.g);
-    let through = net
-        .stretches
+    w.waters = waters(&w.g, content);
+    let through = lines
         .iter()
-        .zip(widths)
-        .flat_map(|(s, wide)| parts(s, wide, &w.g))
+        .enumerate()
+        .flat_map(|(of, (line, wide))| parts(of, line, wide, &w.g))
         .collect();
     w.lay_out(through);
     w.build_docks();
     w.build();
+    w.heed();
+    w.sum();
     w.yards();
     w.prune();
     w.fortify();
+    w.heed();
     w.sum();
     w.walk();
     w.fields();
-    let (mut paint, leaps, ways, gates) = finish(&w);
+    let (mut paint, leaps, wider, ways, gates, claims) = finish(&w);
     let below = w.soil.len() + w.paths.len();
     if let Some(m) = paint.get(below).map(|p| p.2) {
         // Under the streets, like all paths.
@@ -347,7 +401,59 @@ fn grow(
         },
         paint,
         crossings,
+        wider,
+        claims,
     }
+}
+
+/// Under each door the ground that lies before it, so that a path's frayed edge does not end short of the wall.
+fn sills(towns: &[Town], paint: &[(Point, u8, u16)]) -> Vec<(Point, u8, u16)> {
+    let all = towns.iter().flat_map(|t| &t.houses).flat_map(|h| &h.fronts);
+    let mut top: BTreeMap<Point, Option<u16>> = all.map(|f| (*f, None)).collect();
+    for (p, _, m) in paint.iter().filter(|p| p.1 == 15) {
+        if let Some(of) = top.get_mut(p) {
+            *of = Some(*m);
+        }
+    }
+    top.into_iter()
+        .filter_map(|(f, m)| Some((Point::new(f.x, f.y - 1), 15, m?)))
+        .collect()
+}
+
+/// The waters of a window, as [`Work::waters`] tells them. What burns or drifts in the sky is none.
+fn waters(g: &Ground, content: &Content) -> Vec<(u32, u32)> {
+    let mut wet: Vec<bool> = (0..g.free.len())
+        .map(|i| {
+            g.area.tile(g.point(i)).is_some_and(|t| {
+                t.cells.iter().any(|c| {
+                    let of = &content.materials[Ref::new(c.material)].tags;
+                    matches!(c.form, Form::Liquid { .. })
+                        && of.iter().any(|t| t.0 == "water" || t.0 == "wet")
+                })
+            })
+        })
+        .collect();
+    let mut out = vec![(0, 0); wet.len()];
+    for begin in 0..wet.len() {
+        if !std::mem::take(&mut wet[begin]) {
+            continue;
+        }
+        let mut all = vec![begin];
+        let mut n = 0;
+        while n < all.len() {
+            let p = g.point(all[n]);
+            for d in Dir8::CARDINAL {
+                if let Some(j) = g.index(p.step(d)).filter(|j| wet[*j]) {
+                    wet[j] = false;
+                    all.push(j);
+                }
+            }
+            n += 1;
+        }
+        let much = (all.len() as u32, begin as u32);
+        all.into_iter().for_each(|i| out[i] = much);
+    }
+    out
 }
 
 /// Nearness to water, 0 to 1, for each tile of a window.
@@ -384,9 +490,16 @@ fn water(g: &Ground) -> Vec<f32> {
 type Finished = (
     Vec<(Point, u8, u16)>,
     Vec<(Leap, Ref<Road>)>,
+    Vec<Leap>,
     Vec<Way>,
     Vec<Point>,
+    Vec<Claim>,
 );
+
+/// Steps for which a road runs straight before the ground of a town begins on it, and how much further out that may
+/// be.
+const STRAIGHT: usize = 2;
+const BEND: usize = 6;
 
 /// Lays the grounds of all streets, now that it is known how far the settlement reaches along each road.
 fn finish(w: &Work) -> Finished {
@@ -403,61 +516,91 @@ fn finish(w: &Work) -> Finished {
     if let Some(m) = ground(false) {
         paint.extend(w.paths.iter().map(|p| (*p, 15, m)));
     }
-    let mut leaps = Vec::new();
+    let (mut leaps, mut wider) = (Vec::new(), Vec::new());
     let mut ways = Vec::new();
-    let mut gates = Vec::new();
+    let (mut gates, mut claims) = (Vec::new(), Vec::new());
     let reach = 5;
     let lived = |p: &Point| {
         let (x, y) = w.local(*p);
         (y - reach..=y + reach)
             .any(|y| (x - reach..=x + reach).any(|x| w.has(x, y, BUILT | SQUARE | PLOT)))
     };
+    let mouths: BTreeSet<Point> = (w.streets.iter().filter(|s| s.road.is_none()))
+        .flat_map(|s| s.line.at.first().into_iter().chain(s.line.at.last()))
+        .copied()
+        .collect();
     let mut order: Vec<_> = w.streets.iter().collect();
     // The main ones lie on top.
     order.sort_by_key(|s| s.main);
     for s in order {
         let road = &w.content.roads[s.made];
-        let (mut from, mut to) = (0, s.line.at.len());
-        if s.road {
-            let Some(first) = s.line.at.iter().position(lived) else {
+        let n = s.line.at.len();
+        let (mut from, mut to) = (0, n.saturating_sub(1));
+        if s.road.is_some() {
+            let Some(mut first) = s.line.at.iter().position(lived) else {
                 continue;
             };
-            let last = s.line.at.iter().rposition(lived).unwrap_or(first);
-            if first > 0 {
-                gates.push(s.line.at[first]);
+            let mut last = s.line.at.iter().rposition(lived).unwrap_or(first);
+            // Where a street turns off a little further out, there is nothing of the road to be seen between.
+            let mouth = |i: &usize| mouths.contains(&s.line.at[*i]);
+            while let Some(i) = (first.saturating_sub(SCRAP)..first).find(mouth) {
+                first = i;
             }
-            if last + 1 < s.line.at.len() {
-                gates.push(s.line.at[last]);
+            while let Some(i) = (last + 1..n.min(last + 1 + SCRAP)).rfind(mouth) {
+                last = i;
             }
-            (from, to) = (first, last + 1);
+            // The ground changes where the road runs straight, not in a bend.
+            let even =
+                |i: &usize| *i >= STRAIGHT && i + 1 < n && s.line.straight(i - STRAIGHT, i + 1);
+            let even_on = |i: &usize| i + STRAIGHT < n && s.line.straight(i - 1, i + STRAIGHT);
+            let mut near = (first.saturating_sub(BEND)..=first).rev();
+            from = near.find(even).unwrap_or(first);
+            let mut near = last.max(1)..=(last + BEND).min(n - 1);
+            to = near.find(even_on).unwrap_or(last);
+            if from > 0 {
+                gates.push(s.line.at[from]);
+            }
+            if to + 1 < n {
+                gates.push(s.line.at[to]);
+            }
         }
-        if to - from < 2 {
+        if to <= from {
             continue;
         }
-        let line = Line {
-            at: s.line.at[from..to].to_vec(),
-            leaps: s
-                .line
-                .leaps
-                .iter()
-                .filter(|l| (from..to - 1).contains(&(l.0 as usize)))
-                .map(|l| (l.0 - from as u32, l.1))
-                .collect(),
-        };
-        let laid = put::lay(
-            &w.g,
-            &line,
-            &s.wide[from..to],
-            s.laid,
-            streets::LONGEST,
-            road.ground.index,
-        );
+        let line = s.line.part(from, to);
+        let laid = put::lay(&line, &s.wide[from..=to], road.ground.index);
         paint.extend(laid.paint);
+        if let Some(of) = s.road {
+            claims.push(Claim {
+                of,
+                ends: [s.line.at[from], s.line.at[to]],
+                made: s.made,
+            });
+            // Right across the road, which would go on in two horns beside the cut corners of the pen.
+            let mut across = |at: usize, out: usize| {
+                let wide = &s.wide[at.min(out)..=at.max(out)];
+                let w = wide.iter().copied().min().unwrap_or(1);
+                let (p, d) = (s.line.at[at], toward(s.line.at[at], s.line.at[out]));
+                let end = pen::heel(w, d).iter();
+                paint.extend(end.map(|(x, y, m)| {
+                    let q = Point::new(p.x + x, p.y + y);
+                    (q, *m, road.ground.index)
+                }));
+            };
+            if from >= STRAIGHT && s.line.straight(from - STRAIGHT, from) {
+                across(from, from - STRAIGHT);
+            }
+            if to + STRAIGHT < n && s.line.straight(to, to + STRAIGHT) {
+                across(to, to + STRAIGHT);
+            }
+        }
         // Those of roads are there with the road.
-        if !s.road {
+        if s.road.is_some() {
+            wider.extend(laid.leaps.into_iter().filter(|l| l.known.is_none()));
+        } else {
             leaps.extend(laid.leaps.into_iter().map(|l| (l, s.made)));
         }
-        let wide = s.wide[from..to].iter().copied().min().unwrap_or(s.laid);
+        let wide = s.wide[from..=to].iter().copied().min().unwrap_or(1);
         ways.push(put::way(&line, wide, s.made, 0.0));
     }
     if let Some(m) = w.square.and_then(|_| ground(true)) {
@@ -469,7 +612,7 @@ fn finish(w: &Work) -> Finished {
             .map_or(m, |g| g.index);
         paint.extend(w.square_cells.iter().map(|(p, mask)| (*p, *mask, own)));
     }
-    (paint, leaps, ways, gates)
+    (paint, leaps, wider, ways, gates, claims)
 }
 
 /// What stands beside the roads: signs, milestones, shrines.
@@ -479,6 +622,7 @@ fn beside(
     content: &Content,
     g: &Ground,
     goals: &[Goal],
+    roads: &[Way],
     taken: &mut [bool],
     out: &mut Towns,
 ) {
@@ -517,7 +661,7 @@ fn beside(
         }
     }
     for (_, name, d) in content.dressings.iter().filter(|d| d.2.at == Spot::Road) {
-        for (k, road) in out.roads.iter().enumerate() {
+        for (k, road) in roads.iter().enumerate() {
             let mut r = rng.fork(name).nth(k as u64);
             let made = &content.roads[road.made];
             let mut words = country(land, content, road.line[road.line.len() / 2]);

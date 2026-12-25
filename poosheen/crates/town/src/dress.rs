@@ -2,10 +2,15 @@
 //! that one could not walk around it.
 
 use crate::lots::suits;
-use crate::work::{ALIEN, BUILT, DOOR, PATH, SQUARE, STREET, THING, USED, VEIL, WAY, Work};
+use crate::work::{
+    ALIEN, BUILT, DOCK, DOOR, KEPT, PATH, SQUARE, STREET, THING, USED, VEIL, WAY, Work,
+};
 use content::settle::{Dressing, Spot};
 use content::{Ref, Stands, Tag, Thing};
 use core_::{Dir8, Form, Placed, Point, Rng};
+
+/// How many of one thing the uses of houses bring to one door.
+const SOME: u8 = 2;
 
 /// How much there is of something with these leanings, for each place it could be.
 pub fn share(d: &Dressing, wealth: f32, care: f32, words: &[Tag]) -> f32 {
@@ -41,25 +46,105 @@ impl Work<'_> {
     }
 
     /// Puts a thing down if all its tiles are to be had. `but` are uses of a tile that do not matter.
-    fn put(&mut self, r: &mut Rng, thing: Ref<Thing>, x: i32, y: i32, but: u16) -> bool {
+    /// `alike` is how many such things there may be close together.
+    fn put(
+        &mut self,
+        r: &mut Rng,
+        thing: Ref<Thing>,
+        (x, y): (i32, i32),
+        but: u16,
+        alike: u8,
+    ) -> bool {
         let (w, h) = self.size(thing);
+        let solid = self.content.things[thing].solid;
         let wet = self.content.things[thing].stands == Stands::Liquid;
         let mut tiles = (y..y + h).flat_map(|y| (x..x + w).map(move |x| (x, y)));
         if !tiles.all(|(x, y)| {
             if wet {
                 self.wet_free(x, y)
             } else {
-                self.open(x, y, but)
+                self.open(x, y, but) && !(solid && self.has(x, y, KEPT))
             }
-        }) {
+        }) || !self.clears(thing, x, y)
+            || self.about_here(thing, x, y) >= usize::from(alike)
+        {
             return false;
         }
+        let seed = self.seed(r, thing, x, y);
         self.mark([x, y, x + w, y + h], THING);
         let level = self.g.level[self.tile(x, y).unwrap_or(0)];
         let level = if wet { self.site.level } else { level };
         let at = self.world(x, y);
-        self.things.push(placed(thing, at, level, r.next_u64()));
+        self.things.push(placed(thing, at, level, seed));
         true
+    }
+
+    /// Whether something would hide no window and no door there, and no eaves would hide it.
+    pub fn clears(&self, thing: Ref<Thing>, x: i32, y: i32) -> bool {
+        let ((w, h), rise) = (self.size(thing), self.content.rise(thing));
+        (y..y + h).all(|b| {
+            (x..x + w).all(|a| {
+                // What is deeper than a tile stands with its middle nearer to the wall than its last row.
+                let more = (y + h - 1 - b) as f32 / 2.0;
+                self.tile(a, b)
+                    .is_none_or(|i| rise - more.max(0.0) <= self.most[i])
+            })
+        })
+    }
+
+    /// How many such things stand within a few tiles. What grows may stand as thick as it likes.
+    fn about_here(&self, thing: Ref<Thing>, x: i32, y: i32) -> usize {
+        const NEAR: i32 = 5;
+        if self.content.things[thing]
+            .tags
+            .iter()
+            .any(|t| t.0 == "plant")
+        {
+            return 0;
+        }
+        let p = self.world(x, y);
+        let same = |t: &&Placed| {
+            t.thing == thing.index && (t.at.x - p.x).abs().max((t.at.y - p.y).abs()) <= NEAR
+        };
+        self.things.iter().filter(same).count()
+    }
+
+    /// The seed for something, by which it strays from its tile: not over a way, a wall or a bank if it can.
+    fn seed(&self, r: &mut Rng, thing: Ref<Thing>, x: i32, y: i32) -> u64 {
+        /// So far to its sides ground belongs to a tile alone.
+        const OWN: f32 = 0.2;
+        let first = r.next_u64();
+        let of = &self.content.things[thing];
+        if of.strays <= OWN {
+            return first;
+        }
+        let (w, h) = self.size(thing);
+        let wet = of.stands == Stands::Liquid;
+        let leans = |seed: u64| {
+            let [a, b] = of.astray(seed);
+            let side = |v: f32, long: i32| if v > OWN { long } else { -i32::from(v < -OWN) };
+            let (a, b) = (side(a, w), side(b, h));
+            let bad = |(a, b): &(i32, i32)| {
+                let free = if wet {
+                    self.wet_free(x + a, y + b)
+                } else {
+                    self.open(x + a, y + b, 0)
+                };
+                (*a, *b) != (0, 0) && !free
+            };
+            [(a, 0), (0, b), (a, b)].iter().filter(|s| bad(s)).count()
+        };
+        let more = r.fork("lean");
+        (0..12)
+            .map(|k| {
+                if k == 0 {
+                    first
+                } else {
+                    more.nth(k).next_u64()
+                }
+            })
+            .min_by_key(|s| leans(*s))
+            .unwrap_or(first)
     }
 
     fn pick(d: &Dressing, r: &mut Rng) -> Option<Ref<Thing>> {
@@ -67,18 +152,20 @@ impl Work<'_> {
             .map(|i| d.things[i].0)
     }
 
-    /// One, or several side by side.
-    fn group(&mut self, r: &mut Rng, d: &Dressing, x: i32, y: i32, but: u16) {
+    /// One, or several side by side, each further to the east, or to the west if `west`.
+    fn group(&mut self, r: &mut Rng, d: &Dressing, (x, y): (i32, i32), west: bool, but: u16) {
         let n = d.group.0 + r.below(usize::from(d.group.1 - d.group.0) + 1) as u8;
         let mut x = x;
         for _ in 0..n {
             let Some(thing) = Self::pick(d, r) else {
                 return;
             };
-            if !self.put(r, thing, x, y, but) {
+            let w = self.size(thing).0;
+            let at = if west { x + 1 - w } else { x };
+            if !self.put(r, thing, (at, y), but, d.alike) {
                 return;
             }
-            x += self.size(thing).0;
+            x += if west { -w } else { w };
         }
     }
 
@@ -122,6 +209,7 @@ impl Work<'_> {
                             self.at_gate(&mut r, d, *g);
                         }
                     }
+                    Spot::Dock => self.at_docks(&mut r, d),
                     Spot::Heart | Spot::Road => {}
                     _ => self.along(&mut r, d),
                 }
@@ -152,13 +240,17 @@ impl Work<'_> {
                 if r.chance(0.5) {
                     spots.chunks_mut(2).for_each(<[i32]>::reverse);
                 }
-                for x in spots {
-                    // Before a wall, not before a recess.
-                    let wall = (0..w).all(|k| self.has(x + k, y - 1, BUILT));
-                    if wall && self.put(r, *thing, x, y, DOOR) {
-                        break;
-                    }
-                }
+                // Before a wall, not before a recess, and further from it if it would hide a window.
+                let wall = |x: &i32| (0..w).all(|k| self.has(x + k, y - 1, BUILT));
+                let walls: Vec<i32> = spots.into_iter().filter(wall).collect();
+                let row = |far: i32| walls.iter().map(move |x| (*x, y + far));
+                let b = &self.houses[k].building;
+                let (left, right) = (self.local(b.at).0, self.local(b.at).0 + i32::from(b.w));
+                // Or at the corner of the house.
+                let ends = [(right, y), (left - w, y), (right + 1, y), (left - w - 1, y)];
+                let all: Vec<_> = row(0).chain(row(1)).chain(ends).chain(row(2)).collect();
+                all.into_iter()
+                    .any(|at| self.put(r, *thing, at, DOOR, SOME));
             }
         }
     }
@@ -187,7 +279,7 @@ impl Work<'_> {
         let (x, y) = ((x0 + x1 - w) / 2, (y0 + y1 - h) / 2);
         // Two tiles to walk by on every side.
         if x - x0 >= 2 && y - y0 >= 2 && x1 - x - w >= 2 && y1 - y - h >= 1 {
-            self.put(r, thing, x, y, WAY | DOOR);
+            self.put(r, thing, (x, y), WAY | DOOR, u8::MAX);
         }
     }
 
@@ -222,7 +314,7 @@ impl Work<'_> {
                 self.square_cells.contains(&(self.world(x, y), 15)) && !came
             };
             if let Some(k) = (0..4).find(free) {
-                self.put(r, thing, x + k * dx, y + k * dy, SQUARE);
+                self.put(r, thing, (x + k * dx, y + k * dy), SQUARE, u8::MAX);
             }
         }
     }
@@ -282,7 +374,7 @@ impl Work<'_> {
                 // Where there is no room on this side, a little further on.
                 if spots
                     .iter()
-                    .any(|(a, b)| self.put(r, thing, x + a, y + b, 0))
+                    .any(|(a, b)| self.put(r, thing, (x + a, y + b), 0, d.alike))
                 {
                     (gone, side) = (0.0, -side);
                 }
@@ -321,7 +413,7 @@ impl Work<'_> {
             let Some((x, y)) = r.pick(&spots).copied() else {
                 return;
             };
-            self.put(r, thing, x, y, SQUARE);
+            self.put(r, thing, (x, y), SQUARE, d.alike);
         }
     }
 
@@ -333,6 +425,11 @@ impl Work<'_> {
             };
             let mut words = self.words.clone();
             words.extend(what.tags.iter().cloned());
+            // Where a place has none of it, no house there has.
+            let never = |w: &Tag| d.suits.iter().any(|(o, much)| *much <= 0.0 && o.0 == w.0);
+            if self.words.iter().any(never) {
+                continue;
+            }
             // What a house is counts before where it is.
             let own = d
                 .suits
@@ -357,7 +454,8 @@ impl Work<'_> {
                 Spot::Door => [door - 1, door + 1, door - 2, door + 2]
                     .into_iter()
                     .filter(|x| self.has(*x, front - 1, BUILT))
-                    .map(|x| (x, front))
+                    // What is higher than a sill stands a step from the wall.
+                    .flat_map(|x| [(x, front), (x, front + 1)])
                     .collect(),
                 Spot::Front => (x..x + w)
                     .filter(|x| (x - door).abs() > 1)
@@ -368,6 +466,7 @@ impl Work<'_> {
                     })
                     .collect(),
                 Spot::Side => (y + 1..y + deep)
+                    .chain([front])
                     .flat_map(|y| [(x - 1, y), (x + w, y)])
                     .collect(),
                 // As near behind it as one sees it past the roof.
@@ -388,11 +487,15 @@ impl Work<'_> {
                 spots.rotate_left(from);
             } else if from % 2 == 1 {
                 spots.reverse();
-                spots.sort_by_key(|s| (s.0 - door).abs());
+                spots.sort_by_key(|s| ((s.0 - door).abs(), s.1));
             }
+            if d.at == Spot::Front {
+                spots.extend([(x - 1, front), (x + w, front)]);
+            }
+            let left = x;
             for (x, y) in spots {
                 let before = self.things.len();
-                self.group(&mut r, d, x, y, but);
+                self.group(&mut r, d, (x, y), x < left, but);
                 if self.things.len() > before {
                     break;
                 }
@@ -419,13 +522,64 @@ impl Work<'_> {
             // The second on the other side of the way.
             let across = first
                 .is_none_or(|(c, e)| (2 * a + 1) * (2 * c + 1) + (2 * b + 1) * (2 * e + 1) < 0);
-            if across && self.put(r, thing, x + a, y + b, 0) {
+            if across && self.put(r, thing, (x + a, y + b), 0, u8::MAX) {
                 if first.is_some() || d.group.1 < 2 {
                     return;
                 }
                 first = Some((a, b));
             }
         }
+    }
+
+    /// Boats beside each dock, with water all around them, as many as there is water for, and goods where one
+    /// steps ashore.
+    fn at_docks(&mut self, r: &mut Rng, d: &Dressing) {
+        const ASHORE: i32 = 2;
+        let much = share(d, self.site.wealth, self.site.care, &self.words);
+        for k in 0..self.landings.len() {
+            let mut r = r.nth(k as u64);
+            for _ in 0..r.poisson(f64::from(much)) {
+                let Some(thing) = Self::pick(d, &mut r) else {
+                    return;
+                };
+                let (x, y) = self.landings[k];
+                let wet = self.content.things[thing].stands == Stands::Liquid;
+                let far = if wet { 9 } else { ASHORE };
+                let mut spots: Vec<(u64, i32, i32)> = (y - far..=y + far)
+                    .flat_map(|b| (x - far..=x + far).map(move |a| (a, b)))
+                    .filter(|(a, b)| !wet || self.moors(d, thing, *a, *b))
+                    .map(|(a, b)| (r.at(a, b).next_u64(), a, b))
+                    .collect();
+                spots.sort_unstable();
+                for (_, a, b) in spots {
+                    let before = self.things.len();
+                    self.group(&mut r, d, (a, b), false, 0);
+                    if self.things.len() > before {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whether a boat can lie there: beside a dock, clear of everything else, on water that has room for one more.
+    fn moors(&self, d: &Dressing, thing: Ref<Thing>, x: i32, y: i32) -> bool {
+        let (w, h) = self.size(thing);
+        let Some((much, which)) = self.tile(x, y).map(|i| self.waters[i]) else {
+            return false;
+        };
+        let there = self.things.iter().filter(|t| {
+            d.things.iter().any(|o| o.0.index == t.thing)
+                && self
+                    .g
+                    .index(t.at)
+                    .is_some_and(|i| self.waters[i].1 == which)
+        });
+        let around = || (y - 1..=y + h).flat_map(|b| (x - 1..=x + w).map(move |a| (a, b)));
+        let within = |(a, b): (i32, i32)| (x..x + w).contains(&a) || (y..y + h).contains(&b);
+        much >= (there.count() as u32 + 1) * u32::from(d.room).max(1)
+            && around().all(|(a, b)| self.has(a, b, DOCK) || self.wet_free(a, b))
+            && around().any(|(a, b)| within((a, b)) && self.has(a, b, DOCK))
     }
 
     fn beside(&self, x: i32, y: i32, what: u16) -> bool {
@@ -443,10 +597,9 @@ impl Work<'_> {
         let forks: Vec<(i32, i32)> = self
             .streets
             .iter()
-            .filter(|s| !s.road)
+            .filter(|s| s.road.is_none())
             .map(|s| self.local(s.line.at[0]))
             .collect();
-        let docks: Vec<(i32, i32)> = self.docks.iter().map(|p| self.local(p.at)).collect();
         let near = |of: &[(i32, i32)], x: i32, y: i32, far: i32| {
             of.iter()
                 .any(|(a, b)| (a - x).abs() <= far && (b - y).abs() <= far)
@@ -469,9 +622,6 @@ impl Work<'_> {
                                 .iter()
                                 .any(|k| self.wet_free(x + k.delta().0, y + k.delta().1))
                     }
-                    Spot::Dock => {
-                        near(&docks, x, y, 6) && (self.wet_free(x, y) || self.open(x, y, 0))
-                    }
                     _ => {
                         self.open(x, y, 0)
                             && !self.beside(x, y, WAY)
@@ -484,9 +634,8 @@ impl Work<'_> {
             }
         }
         let n = match d.at {
-            // For each fork or dock, not for each tile about it.
+            // For each fork, not for each tile about it.
             Spot::Fork => r.poisson(f64::from(much) * forks.len() as f64),
-            Spot::Dock => r.poisson(f64::from(much) * docks.len() as f64),
             _ => r.poisson(f64::from(much) * spots.len() as f64),
         };
         spots.sort_unstable();
@@ -501,7 +650,7 @@ impl Work<'_> {
                 continue;
             }
             let before = self.things.len();
-            self.group(r, d, x, y, 0);
+            self.group(r, d, (x, y), false, 0);
             if self.things.len() > before {
                 done.push((x, y));
             }

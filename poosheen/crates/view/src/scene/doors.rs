@@ -153,7 +153,7 @@ impl Scene {
                     && l.at.y + r >= from.y
                     && l.at.y - r <= to.y;
                 let t = &self.things[*i];
-                if seen && l.reach >= least && !t.dark && !t.gone && !self.is_out(t) {
+                if seen && l.reach >= least && !t.dark && !t.is_hidden() && !self.is_out(t) {
                     out.push(*l);
                 }
             }

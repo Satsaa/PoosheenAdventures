@@ -33,19 +33,25 @@ pub const WALLED: u16 = 1024;
 pub const ROAD: u16 = 2048;
 /// Before a goal of a road, such as a way down. Unlike before a house, nothing at all may stand there.
 pub const GOAL: u16 = 4096;
-const TAKEN: u16 = WAY | BUILT | VEIL | PLOT | THING | DOOR | ALIEN | GOAL;
+/// Under a dock.
+pub const DOCK: u16 = 8192;
+/// Has to stay free for something else of the world. Ways may lead over it.
+pub const KEPT: u16 = 16384;
+/// Under a bridge or stairs and right beside them, where their posts stand: one comes to them from their ends only.
+pub const SPAN: u16 = 32768;
+const TAKEN: u16 = WAY | BUILT | VEIL | PLOT | THING | DOOR | ALIEN | GOAL | SPAN;
 
 pub const FAR: u16 = u16::MAX;
+/// Where nothing higher than this may stand, no garden is laid out either.
+const LOW: f32 = 0.5;
 
 pub struct Street {
     pub line: Line,
     pub wide: Vec<i32>,
-    /// Width its line was laid out for.
-    pub laid: i32,
     pub made: Ref<Road>,
     pub main: bool,
-    /// Part of a road between places.
-    pub road: bool,
+    /// The stretch of road between places it is a part of, by number.
+    pub road: Option<usize>,
     /// Its far end runs into another way.
     pub joined: bool,
 }
@@ -59,6 +65,7 @@ pub struct Sums {
     taken: Vec<u32>,
     built: Vec<u32>,
     open: Vec<u32>,
+    wet: Vec<u32>,
 }
 
 impl Sums {
@@ -83,6 +90,11 @@ impl Sums {
     /// Whether nothing is there that must be seen.
     pub fn dull(&self, r: [i32; 4]) -> bool {
         self.of(&self.built, r) == 0 && self.of(&self.open, r) == 0
+    }
+
+    /// Whether there is no water at all.
+    pub fn dry(&self, r: [i32; 4]) -> bool {
+        self.of(&self.wet, r) == 0
     }
 
     /// Share of a rectangle that is free.
@@ -110,6 +122,8 @@ pub struct Work<'a> {
     pub houses: Vec<House>,
     pub lots: Vec<Lot>,
     pub docks: Vec<Placed>,
+    /// Where one steps onto each dock.
+    pub landings: Vec<(i32, i32)>,
     pub things: Vec<Placed>,
     pub paths: Vec<Point>,
     /// Grounds of plots.
@@ -121,6 +135,10 @@ pub struct Work<'a> {
     pub core: f32,
     /// By sense: 0 to 1 at each tile, for the ones that do not change as it grows.
     pub water: Vec<f32>,
+    /// How many tiles of water, one beside the other, each tile of it belongs to, and which of these it is.
+    pub waters: Vec<(u32, u32)>,
+    /// How high something may rise on each tile without hiding a window or a door, or being hidden by eaves.
+    pub most: Vec<f32>,
     pub family: u32,
     /// What only stands about in places like this one.
     pub own: &'a [Dressing],
@@ -164,6 +182,17 @@ impl Work<'_> {
         }
     }
 
+    /// Learns what may stand about the buildings there are.
+    pub fn heed(&mut self) {
+        for h in &self.houses {
+            for (p, high) in self.content.bounds(&h.building) {
+                if let Some(i) = self.g.index(p) {
+                    self.most[i] = self.most[i].min(high);
+                }
+            }
+        }
+    }
+
     /// Marks what a street covers.
     pub fn mark_street(&mut self, k: usize) {
         let s = &self.streets[k];
@@ -173,8 +202,15 @@ impl Work<'_> {
             .into_iter()
             .filter_map(|p| self.g.index(p))
             .collect();
+        let beside: Vec<usize> = (s.line.leaps.iter())
+            .flat_map(|l| l.1.strip.broader().tiles())
+            .filter_map(|(x, y, _)| self.g.index(Point::new(x, y)))
+            .collect();
         for i in on {
             self.marks[i] |= STREET;
+        }
+        for i in beside {
+            self.marks[i] |= SPAN;
         }
     }
 
@@ -187,20 +223,24 @@ impl Work<'_> {
             taken: vec![0; n],
             built: vec![0; n],
             open: vec![0; n],
+            wet: vec![0; n],
         };
         let row = (w + 1) as usize;
         for y in 0..h as usize {
-            let mut run = [0u32; 3];
+            let mut run = [0u32; 4];
             for x in 0..w as usize {
                 let i = y * w as usize + x;
                 let m = self.marks[i];
-                run[0] += u32::from(self.g.free[i] != 15 || m & TAKEN != 0);
+                let shut = m & (TAKEN | KEPT) != 0;
+                run[0] += u32::from(self.g.free[i] != 15 || shut || self.most[i] < LOW);
                 run[1] += u32::from(m & (BUILT | WALLED) != 0);
-                run[2] += u32::from(m & (WAY | PLOT | DOOR) != 0);
+                run[2] += u32::from(m & (WAY | PLOT | DOOR | SPAN) != 0);
+                run[3] += u32::from(self.waters[i].0 > 0);
                 let k = (y + 1) * row + x + 1;
                 s.taken[k] = s.taken[k - row] + run[0];
                 s.built[k] = s.built[k - row] + run[1];
                 s.open[k] = s.open[k - row] + run[2];
+                s.wet[k] = s.wet[k - row] + run[3];
             }
         }
         self.sums = s;
@@ -213,7 +253,7 @@ impl Work<'_> {
         self.steps.resize(self.marks.len(), FAR);
         let mut line: VecDeque<u32> = VecDeque::new();
         for (i, m) in self.marks.iter().enumerate() {
-            if m & WAY != 0 && self.g.free[i] == 15 {
+            if m & WAY != 0 && m & SPAN == 0 && self.g.free[i] == 15 {
                 self.steps[i] = 0;
                 line.push_back(i as u32);
             }

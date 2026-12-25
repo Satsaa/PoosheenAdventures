@@ -223,3 +223,37 @@ fn densities_follow_the_land_and_the_settings() {
         assert!(more > 1.7, "{} only {more:.2} times as many", names[k]);
     }
 }
+
+/// Where the water of one region turns into another's, it does not do so along a line drawn with a ruler.
+#[test]
+fn waters_meet_along_no_straight_line() {
+    const MOST: i32 = 10;
+    let content = content();
+    let mut met = 0;
+    for seed in 0..core_::trials(12) {
+        let made = make(seed, Settings::sized(300, 260), &content);
+        let a = &made.area;
+        let of = |x: i32, y: i32, t: usize| {
+            let c = a.tiles.get(a.index(core_::Point::new(x, y)))?.cells[t];
+            matches!(c.form, core_::Form::Liquid { .. }).then_some(c.material)
+        };
+        for along in [false, true] {
+            let (long, wide) = if along { (a.h, a.w) } else { (a.w, a.h) };
+            for j in 0..wide - 1 {
+                let mut run = 0;
+                for i in 0..long {
+                    let sides = if along {
+                        [of(j, i, 1), of(j + 1, i, 3)]
+                    } else {
+                        [of(i, j, 2), of(i, j + 1, 0)]
+                    };
+                    let differ = matches!(sides, [Some(p), Some(q)] if p != q);
+                    run = if differ { run + 1 } else { 0 };
+                    met += i32::from(differ);
+                    assert!(run <= MOST, "seed {seed}: {i}, {j}, along {along}");
+                }
+            }
+        }
+    }
+    assert!(met > 0, "no two waters met");
+}

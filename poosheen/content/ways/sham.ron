@@ -1,0 +1,13 @@
+(
+    about: "Is a thing among things, until somebody wants something from it.",
+    fit: (weight: 3, only: ["mimic"]),
+    words: ["fierce", "melee", "ambusher"],
+    leans: [("bulk", 0.5)],
+    temper: Lurking,
+    senses: (sight: 1.6, angle: 360, hearing: 1),
+    speed: 1.1,
+    weakness: (about: "It has to open up to bite. What is inside is all soft.", during: ["windup", "recover"], at: ["mouth"], to: ["throw", "shoot"]),
+    group: (1, 1),
+    attacks: (1, 2),
+    drops: ["money"],
+)

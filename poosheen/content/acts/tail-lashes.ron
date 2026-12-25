@@ -1,0 +1,6 @@
+// A long tail thinks for itself, from the root to the end.
+(
+    clips: ["idle", "walk", "alert", "threat", "sleep", "roar"],
+    layer: true,
+    tracks: [(role: "lash", of: Turn, waves: [(amount: (0, 0, "3.0 + 0.5 * i"), phase: "-i * 0.09"), (amount: ("1.0 + 0.2 * i", 0, 0), phase: "0.2 - i * 0.08")])],
+)

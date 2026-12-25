@@ -24,6 +24,8 @@ pub enum Recipe {
         clip: String,
         view: Dir8,
     },
+    /// What water shows of any of them.
+    Mirrored(Box<Recipe>),
 }
 
 /// How to come by a model.
@@ -52,6 +54,7 @@ wire_choices! {
         0 Tile(key),
         1 House { like, row, part },
         2 Model { look, clip, view },
+        3 Mirrored(of),
     }
     Look {
         0 Plain(model),

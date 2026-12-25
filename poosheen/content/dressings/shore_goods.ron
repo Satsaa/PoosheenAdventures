@@ -1,1 +1,1 @@
-(name: "Goods at the water", things: [("barrel", 1), ("crate", 1)], at: Shore, every: 24, suits: [("harbour", 1)], else: 0)
+(name: "What waits for a ship", things: [("barrel", 1), ("crate", 1)], at: Dock, every: 1, group: (2, 3), suits: [("harbour", 1)], else: 0)

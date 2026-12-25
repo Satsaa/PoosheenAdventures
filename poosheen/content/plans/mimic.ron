@@ -1,0 +1,138 @@
+// Anything can be one. That is all there is to know about them, and it does not help.
+(
+    nouns: ["Mimic"],
+    fit: (weight: 1.0, only: ["foe"], suits: [("dungeon", 3), ("ruin", 2.5), ("cave", 1.6), ("settled", 0.5), ("open", 0.5), ("boss", 0.1), ("miniboss", 0.5)], never: ["water"]),
+    words: ["mimic", "legged", "jawed"],
+    ways: [("sham", 1)],
+    gaits: [("scurry", 1)],
+    size: (1.0, 1.0),
+    things: [
+        // A treasure chest, and it is glad to see you.
+        (
+            thing: "chest",
+            nouns: ["Mimic", "Biting Chest", "Greedy Chest"],
+            fit: (suits: [("dungeon", 5), ("ruin", 4), ("cave", 2), ("settled", 0.2), ("open", 0.3)]),
+            sketch: (
+                skins: [("flesh", (like: "tongue", shine: 0.5, polish: 0.6)), ("fang", (like: "white"))],
+                bones: [
+                    (name: "fangs", role: "fangs", parent: "body", at: (0, 0.25, 0.33)),
+                    (name: "overbite", role: "fangs", parent: "lid", at: (0, 0.50, 0)),
+                    (name: "tongue", role: "tongue", parent: "body", at: (0.03, 0.10, 0.31), turn: (0, 0, -6)),
+                    (name: "tongue2", role: "tongue", parent: "tongue", at: (0, 0.22, 0.02)),
+                    (name: "peep", role: "peep", parent: "body", at: (-0.06, -0.06, 0.40)),
+                ],
+                parts: [
+                    (bone: "fangs", times: 7, skin: "fang", shape: Limb(to: (0, 0.02, "0.10 + 0.05 * (i % 2)"), from_r: 0.040, to_r: 0.005), at: ("0.100 * (i - 4)", 0, 0)),
+                    (bone: "fangs", times: 2, skin: "fang", shape: Limb(to: (0, 0.01, 0.10), from_r: 0.036, to_r: 0.005), at: (0.36, "-0.13 * i", 0), mirror: true),
+                    (bone: "overbite", times: 6, skin: "fang", shape: Limb(to: (0, 0.02, "-0.09 - 0.05 * (i % 2)"), from_r: 0.040, to_r: 0.005), at: ("0.110 * (i - 3.5)", 0, 0)),
+                    (bone: "tongue", skin: "flesh", shape: Limb(to: (0, 0.22, 0.02), from_r: 0.085, to_r: 0.075)),
+                    (bone: "tongue2", skin: "flesh", shape: Limb(to: (0.03, 0.10, -0.24), from_r: 0.075, to_r: 0.030), join: Soft(0.02)),
+                    (bone: "peep", skin: "white", shape: Ball(0.085)),
+                    (bone: "peep", skin: "white", shape: Ball(0.050), at: (0.17, 0.01, -0.02)),
+                ],
+                marks: [
+                    (bone: "peep", skin: "glare", shape: Egg((0.036, 0.1, 0.044)), at: (0, 0.08, 0), keep: true, glint: "glare"),
+                    (bone: "peep", skin: "eye", shape: Egg((0.014, 0.1, 0.034)), at: (0, 0.08, 0), keep: true),
+                    (bone: "peep", skin: "eye", shape: Egg((0.020, 0.1, 0.024)), at: (0.17, 0.05, -0.02), keep: true),
+                ],
+            ),
+        ),
+        // It was not there yesterday, and nobody asked.
+        (
+            thing: "pot",
+            nouns: ["Hungry Pot", "Potgrub", "Cracked Host"],
+            fit: (suits: [("settled", 1), ("dungeon", 4), ("ruin", 4), ("dry", 1.5), ("cave", 1.5)]),
+            sketch: (
+                skins: [("flesh", (like: "tongue", shine: 0.5, polish: 0.6)), ("fang", (like: "white"))],
+                bones: [
+                    (name: "fangs", role: "fangs", parent: "body", at: (0, 0, "thing_z * 0.92")),
+                    (name: "tongue", role: "tongue", parent: "body", at: (0.02, "thing_y * 0.35", "thing_z * 0.95")),
+                    (name: "tongue2", role: "tongue", parent: "tongue", at: (0, "thing_y * 0.55", 0.05)),
+                    (name: "stalk", role: "stalk", both: true, parent: "body", at: ("thing_x * 0.20", "-0.02", "thing_z * 0.90")),
+                    (name: "peep", role: "peep", parent: "stalk", at: (0.06, 0, "0.18 + 0.05 * (side > 0)")),
+                ],
+                parts: [
+                    (bone: "fangs", times: 9, skin: "fang", shape: Limb(to: ("-0.03 * cos(i * 40)", "-0.03 * sin(i * 40)", "0.10 + 0.04 * (i % 2)"), from_r: 0.030, to_r: 0.004), at: ("thing_x * 0.56 * cos(i * 40)", "thing_x * 0.56 * sin(i * 40)", 0)),
+                    (bone: "tongue", skin: "flesh", shape: Limb(to: (0, "thing_y * 0.55", 0.05), from_r: 0.055, to_r: 0.055)),
+                    (bone: "tongue2", skin: "flesh", shape: Limb(to: (0.02, 0.09, -0.22), from_r: 0.055, to_r: 0.020), join: Soft(0.02)),
+                    (bone: "stalk", skin: "flesh", shape: Limb(to: (0, 0, 0.1), from_r: 0.030, to_r: 0.024), toward: "peep"),
+                    (bone: "peep", skin: "white", shape: Ball(0.058)),
+                ],
+                marks: [
+                    (bone: "peep", skin: "glare", shape: Egg((0.030, 0.1, 0.034)), at: (0, 0.06, 0), keep: true, glint: "glare"),
+                    (bone: "peep", skin: "eye", shape: Egg((0.012, 0.1, 0.028)), at: (0, 0.06, 0), keep: true),
+                ],
+            ),
+        ),
+        // There is no house to it. That should have been enough.
+        (
+            thing: "lone-door",
+            nouns: ["Door That Bites", "Threshold", "Wrong Door"],
+            fit: (suits: [("dungeon", 3), ("ruin", 3), ("forest", 1.4), ("night", 2), ("settled", 0.4)]),
+            sketch: (
+                skins: [("flesh", (like: "tongue", shine: 0.5, polish: 0.6)), ("fang", (like: "white"))],
+                bones: [
+                    (name: "fangs", role: "fangs", parent: "body", at: (0, 0.10, 0)),
+                    (name: "tongue", role: "tongue", parent: "body", at: (0.08, 0.03, 0.22)),
+                    (name: "tongue2", role: "tongue", parent: "tongue", at: (0.02, 0.28, 0.03)),
+                    (name: "peep", role: "peep", times: 3, parent: "body", at: (0, 0.02, 0)),
+                ],
+                parts: [
+                    (bone: "fangs", times: 6, skin: "fang", shape: Limb(to: ("-0.12 - 0.05 * (i % 2)", 0.03, 0), from_r: 0.036, to_r: 0.005), at: (0.29, 0, "0.14 + 0.18 * i"), mirror: true),
+                    (bone: "fangs", times: 4, skin: "fang", shape: Limb(to: (0, 0.03, "-0.13 - 0.05 * (i % 2)"), from_r: 0.036, to_r: 0.005), at: ("0.12 * (i - 2.5)", 0, 1.34)),
+                    (bone: "tongue", skin: "flesh", shape: Limb(to: (0.02, 0.28, 0.03), from_r: 0.095, to_r: 0.090)),
+                    (bone: "tongue2", skin: "flesh", shape: Limb(to: (0.05, 0.14, -0.22), from_r: 0.090, to_r: 0.035), join: Soft(0.02)),
+                    (bone: "peep", times: 3, skin: "white", shape: Ball("0.072 - 0.010 * i"), at: ("0.10 - 0.09 * (i % 2)", 0, "1.22 - 0.15 * i")),
+                ],
+                marks: [
+                    (bone: "peep", times: 3, skin: "glare", shape: Egg((0.030, 0.1, 0.034)), at: ("0.10 - 0.09 * (i % 2)", 0.07, "1.22 - 0.15 * i"), keep: true, glint: "glare"),
+                    (bone: "peep", times: 3, skin: "eye", shape: Egg((0.012, 0.1, 0.028)), at: ("0.10 - 0.09 * (i % 2)", 0.07, "1.22 - 0.15 * i"), keep: true),
+                ],
+            ),
+        ),
+        // One is not supposed to hear it swallow.
+        (
+            thing: "well",
+            nouns: ["Thirsty Well", "Wellmaw", "Drinker"],
+            fit: (suits: [("settled", 0.6), ("open", 1), ("ruin", 3), ("dungeon", 1), ("dry", 1.6)]),
+            sketch: (
+                skins: [("flesh", (like: "tongue", shine: 0.5, polish: 0.6)), ("fang", (like: "white"))],
+                bones: [
+                    (name: "fangs", role: "fangs", parent: "body", at: (0, 0, 0.42)),
+                    (name: "tongue", role: "tongue", parent: "body", at: (0.05, 0.14, 0.42)),
+                    (name: "tongue2", role: "tongue", parent: "tongue", at: (0.02, 0.32, 0.06)),
+                    (name: "peep", role: "peep", both: true, parent: "body", at: (0.12, -0.04, "0.62 + 0.06 * (side > 0)")),
+                ],
+                parts: [
+                    (bone: "fangs", times: 13, skin: "fang", shape: Limb(to: ("-0.07 * cos(i * 27.7)", "-0.07 * sin(i * 27.7)", "0.13 + 0.05 * (i % 2)"), from_r: 0.044, to_r: 0.005), at: ("0.385 * cos(i * 27.7)", "0.385 * sin(i * 27.7)", 0)),
+                    (bone: "tongue", skin: "flesh", shape: Limb(to: (0.02, 0.32, 0.06), from_r: 0.100, to_r: 0.090)),
+                    (bone: "tongue2", skin: "flesh", shape: Limb(to: (0.04, 0.12, -0.34), from_r: 0.090, to_r: 0.035), join: Soft(0.02)),
+                    (bone: "peep", skin: "flesh", shape: Limb(to: (-0.04, 0, -0.26), from_r: 0.040, to_r: 0.050)),
+                    (bone: "peep", skin: "white", shape: Ball(0.085)),
+                ],
+                marks: [
+                    (bone: "peep", skin: "glare", shape: Egg((0.036, 0.1, 0.044)), at: (0, 0.08, 0), keep: true, glint: "glare"),
+                    (bone: "peep", skin: "eye", shape: Egg((0.014, 0.1, 0.034)), at: (0, 0.08, 0), keep: true),
+                ],
+            ),
+        ),
+    ],
+    sketch: (
+        dials: [("reach", (0.9, 1.15))],
+        lets: [("stand", "0.17 * reach"), ("legs", "stand")],
+        bones: [
+            (name: "foot{i}", role: "foot", times: 3, both: true, at: ("thing_x + 0.11", "thing_y * 0.86 * (2 - i) * 0.95", 0.02), phase: "0.33 * i + 0.5 * (side > 0)"),
+            (name: "knee{i}", role: "knee", times: 3, both: true, at: ("thing_x + 0.10", "thing_y * 0.86 * (2 - i) * 0.90", "stand + 0.15"), follows: [("foot{i}", 0.5), ("body", 0.5)]),
+            (name: "hip{i}", role: "hip", times: 3, both: true, parent: "body", at: ("thing_x * 0.74", "thing_y * 0.55 * (2 - i)", 0.05)),
+        ],
+        parts: [
+            (bone: "foot{i}", times: 3, skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: 0.014, to_r: 0.040), toward: "knee{i}"),
+            (bone: "knee{i}", times: 3, skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: 0.042, to_r: 0.052), toward: "hip{i}", join: Soft(0.01)),
+        ],
+        sockets: [
+            (name: "weakspot", bone: "body", at: (0, "thing_y", "thing_z * 0.4"), turn: (-90, 0, 0), size: 0.9, takes: ["weakspot"], dims: ("thing_x", "thing_y", "thing_z * 0.5"), chance: 0),
+            (name: "plating", bone: "body", at: (0, 0, "thing_z * 0.4"), takes: ["plating"], dims: ("thing_x", "thing_y", "thing_z * 0.4"), chance: 0),
+            (name: "shroud", bone: "body", takes: ["shroud"], dims: ("thing_x + 0.12", "thing_y + 0.12", "thing_z"), chance: 0),
+        ],
+    ),
+)

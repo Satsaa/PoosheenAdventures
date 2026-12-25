@@ -31,11 +31,14 @@ impl Thing {
         self.stands == Stands::Wall && WAYS.iter().any(|w| self.tagged(w))
     }
 
-    /// Shuts whatever way it stands in until something is done about it.
+    /// Shuts whatever way it stands in: until something is done about it, or for good, as what one only sees through does.
     pub fn bars(&self) -> bool {
         let opens = |m: &crate::Mechanism| m.on.is_empty() && m.does.contains(&Effect::Opens);
         self.gate.as_ref().is_some_and(|g| self.solid || g.stays)
-            || self.solid && (self.mechanism.as_ref().is_some_and(opens) || self.tagged("one-way"))
+            || self.solid
+                && (self.mechanism.as_ref().is_some_and(opens)
+                    || self.tagged("one-way")
+                    || self.tagged("grate"))
     }
 }
 
@@ -287,6 +290,12 @@ impl Shape {
                 cut,
                 uneven,
             },
+            Self::Web { a, b, thick, sag } => Self::Web {
+                a: times(a, by),
+                b: times(b, by),
+                thick: thick * all,
+                sag,
+            },
         }
     }
 }
@@ -340,6 +349,7 @@ mod tests {
             mirror: false,
             join: crate::model::Join::Hard,
             toward: None,
+            and: None,
             link: false,
         };
         let model = Model {
@@ -371,6 +381,7 @@ mod tests {
             mirror: false,
             join: crate::model::Join::Hard,
             toward: None,
+            and: None,
             link: false,
         };
         let model = Model {

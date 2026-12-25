@@ -1,1 +1,1 @@
-(name: "Market", things: [("market-stall", 1)], at: Square, every: 32, rich: 0.4, suits: [("ruined", 0), ("monastery", 0), ("urban", 1), ("desert", 1.2), ("harbour", 0.8), ("woods", 0.3)], else: 0.55)
+(name: "Market", things: [("market-stall", 1)], at: Square, every: 32, alike: 6, rich: 0.4, suits: [("ruined", 0), ("monastery", 0), ("urban", 1), ("desert", 1.2), ("harbour", 0.8), ("woods", 0.3)], else: 0.55)

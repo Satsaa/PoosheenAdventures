@@ -33,12 +33,14 @@ pub enum Key {
         patch: u8,
         mask: Mask,
     },
-    /// Loose things of one layer of a ground, a few together or one alone, that lie across tile sides.
+    /// Loose things of one layer of a ground or a liquid, a few together or one alone, that lie across tile sides.
     Strew {
         material: u16,
         layer: u8,
         variant: u8,
         lone: bool,
+        /// For what a stream carries along.
+        flow: Option<Dir8>,
     },
     /// A ragged patch of one ground that lies on another, see [`crate::scraps`].
     Scrap {
@@ -46,13 +48,9 @@ pub enum Key {
         size: u8,
         shape: u8,
     },
+    /// All of a liquid is alike. What there is to see on it is strewn.
     Liquid {
         material: u16,
-        phase: Phase,
-        flow: Option<Dir8>,
-        /// Sides beyond which the liquid runs another way: strokes keep clear of them.
-        calm: u8,
-        variant: u8,
         mask: Mask,
     },
     Fall {
@@ -109,9 +107,45 @@ pub struct Wall {
     pub north: Option<North>,
     pub top: Rim,
     pub foot: Rim,
+    /// Set where a wall of another sort of rock or earth goes on beside it.
+    pub mix: Option<Mix>,
     /// Two bits for each of the eight edges of the tile's triangles, see [`Mitre`].
     pub mitre: u16,
     pub mask: Mask,
+}
+
+/// Where two sorts of rock meet along a wall. All pieces about the place know the same nine tiles, so they agree on which
+/// is where, and stones of one lie in the other without a line between them.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Mix {
+    pub other: u16,
+    /// The tile and those around it, a bit each, row by row from the north-west: those with a wall of either sort, and
+    /// those where it is of the other one.
+    pub walls: u16,
+    pub others: u16,
+}
+
+impl Mix {
+    /// How far a place belongs to the piece's own sort: 1 amid it, -1 amid the other. In tiles from the north-west corner
+    /// of the piece's tile.
+    pub fn own(self, at: [f32; 2]) -> f32 {
+        let [x, y] = at.map(|v| (v + 0.5).clamp(0.0, 2.0));
+        let (mut sum, mut all) = (0.0, 0.0);
+        for k in 0..9_u16 {
+            if self.walls >> k & 1 == 0 {
+                continue;
+            }
+            let near = |v: f32, i: u16| (1.0 - (v - f32::from(i)).abs()).max(0.0);
+            let share = near(x, k % 3) * near(y, k / 3);
+            all += share;
+            sum += if self.others >> k & 1 == 1 {
+                -share
+            } else {
+                share
+            };
+        }
+        if all > 1e-4 { sum / all } else { 1.0 }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -212,10 +246,11 @@ pub enum Style {
     /// One liquid over another.
     Shoal(u16),
     /// The foot of a wall of rock, whose stones stand out onto the ground. `deep` quarters of a tile lie between its foot
-    /// and top.
+    /// and top. The ground before it is `on`.
     Foot {
         rock: u16,
         deep: u8,
+        on: u16,
     },
     /// Ground hanging over the top of a wall or into the void. Over `rock` it is a body of its own, see `bake::eave`;
     /// [`PLAIN`] elsewhere.
@@ -281,6 +316,7 @@ pub struct Stair {
     /// Whether this is its lowest and highest part.
     pub foot: bool,
     pub top: bool,
+    /// Tiles (or tile diagonals) from its left side, for the stones.
     pub phase: u8,
     pub north: Option<North>,
     pub mask: Mask,
@@ -338,7 +374,8 @@ pub struct Instance {
 
 // A key is all it takes to bake a piece elsewhere, or to find it again later.
 wire! {
-    Wall { material, face, row, depth, units, phase, drift, lies, north, top, foot, mitre, mask }
+    Wall { material, face, row, depth, units, phase, drift, lies, north, top, foot, mix, mitre, mask }
+    Mix { other, walls, others }
     North { tiles }
     Shift { west, own, east }
     Skirt { material, face, row, phase, drift, pit, mask }
@@ -351,9 +388,9 @@ wire! {
 wire_choices! {
     Key {
         0 Ground { material, phase, variant, patch, mask },
-        1 Strew { material, layer, variant, lone },
+        1 Strew { material, layer, variant, lone, flow },
         2 Scrap { material, size, shape },
-        3 Liquid { material, phase, flow, calm, variant, mask },
+        3 Liquid { material, mask },
         4 Fall { material, flow, phase, north, mask },
         5 Wall(w),
         6 Cap { material, phase, mask },
@@ -377,7 +414,7 @@ wire_choices! {
         2 Shore { land, liquid },
         3 Wash(m),
         4 Shoal(m),
-        5 Foot { rock, deep },
+        5 Foot { rock, deep, on },
         6 Crest { over, rock, deep },
         7 Climb { over, rock },
         9 Border(m),

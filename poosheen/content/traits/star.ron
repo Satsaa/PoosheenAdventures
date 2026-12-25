@@ -1,1 +1,1 @@
-(of: ["star", "moon", "lunar", "night"], words: ["star", "magic"], light: (color: 0xa8a0ff, reach: 2.2, height: 0.4, power: 0.6))
+(of: ["star", "moon", "lunar", "night"], words: ["star", "magic"], does: ["shine"], light: (color: 0xa8a0ff, reach: 2.2, height: 0.4, power: 0.6))

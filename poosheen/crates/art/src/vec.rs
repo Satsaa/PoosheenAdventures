@@ -12,6 +12,13 @@ pub fn sub(a: V3, b: V3) -> V3 {
 pub fn mul(a: V3, by: f32) -> V3 {
     [a[0] * by, a[1] * by, a[2] * by]
 }
+pub fn cross(a: V3, b: V3) -> V3 {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
 /// Side by side, for scales.
 pub fn each(a: V3, b: V3) -> V3 {
     [a[0] * b[0], a[1] * b[1], a[2] * b[2]]

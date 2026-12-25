@@ -1,0 +1,17 @@
+(
+    on: ["trunk", "bulk"],
+    layer: "back",
+    fit: (weight: 4, only: ["wooden", "plantlike"]),
+    rows: 2,
+    times: 4,
+    round: "180 + 52 * (i - 2.5) + roll(-10, 10, j)",
+    up: "0.95 - 0.45 * (j - 1)",
+    sketch: (
+        lets: [("s", "hx * roll(0.5, 1.0, j)"), ("b", "roll(-0.4, 0.4, j + 3) * s")],
+        parts: [
+            (skin: "it", shape: Limb(to: ("b", "s * 0.6", "s * 0.5"), from_r: "max(s * 0.17, 3 * px)", to_r: "2 * px"), join: Soft(0.006)),
+            (skin: "it", shape: Limb(to: ("-b * 0.7 + 4 * px", "s * 0.1", "s * 0.45"), from_r: "2 * px", to_r: "0.9 * px"), at: ("b", "s * 0.6", "s * 0.5"), join: Soft(0.004)),
+            (skin: "it", shape: Limb(to: ("-b * 0.9 - 4 * px", "s * 0.3", "s * 0.1"), from_r: "1.8 * px", to_r: "0.9 * px"), at: ("b * 0.6", "s * 0.36", "s * 0.3"), join: Soft(0.004)),
+        ],
+    ),
+)

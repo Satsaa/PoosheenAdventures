@@ -4,7 +4,7 @@ use crate::design::choose;
 use crate::judge;
 use crate::{Creature, grow};
 use content::Words;
-use content::creature::{Breed, Plan, Showdown, Variant, Way};
+use content::creature::{Breed, Plan, Sham, Showdown, Variant, Way};
 use content::{Content, Hour, Ref, Role};
 use core_::Rng;
 
@@ -199,6 +199,25 @@ impl Species {
             threat: g.threat,
             words: Words::of(g.words.clone()),
         })
+    }
+
+    /// Whose upper body it has, if its plan carries one.
+    pub fn upper(&self, content: &Content) -> Option<Ref<Plan>> {
+        content.plans[self.plan].joined.as_ref()?;
+        let mut rng = Rng::new(self.seed).fork("upper");
+        let all = content.plans.iter();
+        let all: Vec<_> = all
+            .filter_map(|(r, _, p)| Some((r, self.words.weigh(&p.above.as_ref()?.fit))))
+            .collect();
+        rng.weighted(all.iter().map(|a| a.1)).map(|i| all[i].0)
+    }
+
+    /// The thing it passes for, if its plan does that.
+    pub fn sham<'c>(&self, content: &'c Content) -> Option<&'c Sham> {
+        let all = &content.plans[self.plan].things;
+        let mut rng = Rng::new(self.seed).fork("sham");
+        let likely = all.iter().map(|s| self.words.weigh(&s.fit));
+        rng.weighted(likely).map(|i| &all[i]).or(all.first())
     }
 
     /// One of them. The same number is the same creature.

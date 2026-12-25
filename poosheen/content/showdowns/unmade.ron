@@ -1,0 +1,14 @@
+(
+    about: "They broke it into three so that it would be three times as weak. Nobody checked the sum.",
+    titles: ["Who Was Taken Apart", "the Quarrel of Three", "Head of the Table"],
+    fit: (weight: 20, needs: ["taken-apart"], only: ["boss", "miniboss"]),
+    words: ["fierce"],
+    tall: (3.8, 4.8),
+    leans: [("head", 0.3), ("arms", 0.4)],
+    wears: [("weakspot", ["weak-rune", "weak-key", "weak-crystal", "weak-eye"]), ("plating", ["plating-iron", "plating-rock", "plating-crust"])],
+    phases: [
+        (name: "Hands first", about: "The head keeps out of it. Whoever lets the hands hit the floor has a moment to climb on one.", opens: ["strike", "grapple"], weak: ["head"], hearts: 0.5, attacks: ["hands-down", "hands-clap"]),
+        (name: "Face to face", about: "It has cracked across the brow, and now it comes down to look.", loses: ["plating"], bares: ["weakspot"], weak: ["weakspot"], hearts: 0.5, speed: 1.3, attacks: ["hands-clap", "hands-down"]),
+    ],
+    arena: (size: (17, 14), pillars: 4),
+)

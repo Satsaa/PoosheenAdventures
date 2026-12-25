@@ -1,0 +1,26 @@
+// The upper jaw ends in a hook, as on something that tears more than it chews.
+(
+    slot: "dragon-head",
+    fit: (weight: 1.3, suits: [("high", 1.8), ("dry", 1.6), ("airborne", 1.6), ("ruin", 1.4)], never: ["winding"]),
+    sketch: (
+        dials: [("head", (0.92, 1.12)), ("snout", (0.9, 1.2))],
+        lets: [("hw", "0.150 * head"), ("hd", "0.20 * head"), ("hh", "0.140 * head"), ("sn", "0.22 * snout")],
+        bones: [(name: "jaw", at: (0, "hd * 0.15", "-hh * 0.60"), turn: (-12, 0, 0))],
+        parts: [
+            (bone: "@", skin: "main", shape: Egg(("hw", "hd", "hh")), join: Soft(0.04)),
+            (bone: "@", skin: "horn", shape: Limb(to: (0, "sn", -0.02), from_r: "hw * 0.72", to_r: "hw * 0.44"), at: (0, "hd * 0.50", "-hh * 0.02")),
+            (bone: "@", skin: "horn", shape: Limb(to: (0, 0.07, -0.13), from_r: "hw * 0.44", to_r: 0.008), at: (0, "hd * 0.50 + sn", "-hh * 0.02 - 0.02"), join: Soft(0.02)),
+            (bone: "@", skin: "dark", shape: Limb(to: ("-hw * 0.40", "hd * 0.70", "-hh * 0.30"), from_r: 0.046, to_r: 0.014), at: ("hw * 0.76", "-hd * 0.10", "hh * 0.70"), mirror: true),
+            (bone: "jaw", skin: "horn", shape: Limb(to: (0, "hd * 0.35 + sn * 0.85", 0), from_r: "hw * 0.56", to_r: "hw * 0.20")),
+        ],
+        marks: [
+            (bone: "@", skin: "eye", shape: Egg((0.022, 0.05, 0.012)), at: ("hw * 0.40", "hd * 0.55 + sn * 0.75", "hh * 0.20"), mirror: true, keep: true),
+            (bone: "jaw", skin: "mouth", shape: Box(("hw", "sn * 1.4", 0.030), 0), at: (0, "sn", "hw * 0.40")),
+        ],
+        sockets: [
+            (name: "eyes", bone: "@", takes: ["eyes"], dims: ("hw", "hd", "hh")),
+            (name: "crest", bone: "@", takes: ["dragon-horns"], dims: ("hw", "hd", "hh")),
+            (name: "cheek", bone: "@", takes: ["dragon-cheeks"], dims: ("hw", "hd", "hh"), chance: 0.4),
+        ],
+    ),
+)

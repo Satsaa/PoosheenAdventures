@@ -5,7 +5,8 @@ use crate::key::{GROUND_PERIOD, Phase};
 use crate::noise::{hash, noise};
 use crate::paint::{Ink, MIDDLE, Spot, Trait, look};
 use art::Texel;
-use core_::{Dir8, Tri};
+use core::f32::consts::SQRT_2;
+use core_::Dir8;
 
 /// Two materials with the same pattern do not lie in step.
 pub const fn seed(material: u16) -> u32 {
@@ -22,9 +23,7 @@ impl Stock {
             px: [p, p],
             period: [f32::from(GROUND_PERIOD); 2],
             time,
-            flow: None,
             variant,
-            lively: 1.0,
             patch: None,
         }
     }
@@ -61,43 +60,15 @@ impl Stock {
         )
     }
 
-    /// A liquid as it is where it is shallow. Its depth is a matter of light.
+    /// A liquid as it is where it is shallow and nothing lies on it. Its depth is a matter of light.
     pub fn liquid_ink(&self, material: u16, spot: &Spot) -> Ink {
         let m = self.material(material);
         look(&m.ground, m, spot, seed(material))
     }
 
-    pub fn liquid_texel(
-        &self,
-        material: u16,
-        phase: Phase,
-        flow: Option<Dir8>,
-        calm: u8,
-        variant: u32,
-        x: i32,
-        y: i32,
-        time: f32,
-    ) -> Texel {
-        let mut spot = self.spot(phase, x, y, variant, time);
-        spot.flow = flow;
-        let reach = self.px as f32 * 0.3;
-        for t in Tri::ALL {
-            if calm & (1 << t as u8) != 0 {
-                let d = match t {
-                    Tri::N => y,
-                    Tri::E => self.px - 1 - x,
-                    Tri::S => self.px - 1 - y,
-                    Tri::W => x,
-                };
-                spot.lively = spot.lively.min(d as f32 / reach);
-            }
-        }
-        texel(
-            &self.liquid_ink(material, &spot),
-            &FLAT,
-            0.0,
-            self.material(material),
-        )
+    pub fn liquid_texel(&self, material: u16, x: i32, y: i32) -> Texel {
+        let ink = self.liquid_ink(material, &self.spot((0, 0), x, y, 0, 0.0));
+        texel(&ink, &FLAT, 0.0, self.material(material))
     }
 
     /// Falling liquid: streaks straight along the flow that race down it, whatever way the wall looks.
@@ -105,17 +76,20 @@ impl Stock {
         let p = self.px as f32;
         let period = f32::from(GROUND_PERIOD);
         let (dx, dy) = flow.delta();
-        // Tile diagonals for a diagonal fall, so that it wraps with the tiles.
+        // Half tile diagonals for a diagonal fall, so that it wraps with the tiles. A strand is as wide and as long there as
+        // anywhere, so in these it is more.
+        let slant = if flow.diagonal() { SQRT_2 } else { 1.0 };
         let (px, py) = ((x as f32 + 0.5) / p, (y as f32 + 0.5) / p);
         let along = px * dx as f32 + py * dy as f32;
         let across = px * dy as f32 - py * dx as f32;
         let s = seed(material);
         // Strands a few pixels wide, broken a few times to a tile of fall.
         let run = |size: f32, breaks: f32, s: u32| {
+            let (size, breaks) = (size * slant, (breaks / slant).round());
             let high = size * breaks;
             noise(across, (along - time) * high, size, [period, high], s)
         };
-        let n = noise(across, 0.5, 0.19, [period, 1.0], s) * 0.3
+        let n = noise(across, 0.5, 0.19 * slant, [period, 1.0], s) * 0.3
             + run(0.11, 2.0, s ^ 1) * 0.45
             + run(0.06, 3.0, s ^ 2) * 0.25;
         let m = self.material(material);

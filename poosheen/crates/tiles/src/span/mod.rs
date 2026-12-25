@@ -131,7 +131,11 @@ pub fn height(span: &Span, long: f32, along: f32) -> f32 {
         let k = ((along.min(long - along)) / over).clamp(0.0, 1.0);
         rise * (over / span.rise.1.max(0.01)).min(1.0) * k * (2.0 - k)
     };
-    up - sag
+    // Level at both banks and in the middle, so there is no bend anywhere.
+    let (each, most) = span.bow;
+    let k = 1.0 - (2.0 * t - 1.0).abs();
+    let bow = (each * long).min(most) * k * k * (3.0 - 2.0 * k);
+    up + bow - sag
 }
 
 /// Names the pieces of a span and says where they go. `level` is that of its banks.
@@ -185,33 +189,70 @@ pub fn climbs(span: &Span) -> bool {
     matches!(span.deck.build, Build::Steps { .. } | Build::Rungs { .. })
 }
 
-pub fn bake(stock: &Stock, s: &SpanPart) -> Bitmap {
+/// All that hides or shades within a picture of a layer.
+fn picture(
+    stock: &Stock,
+    s: &SpanPart,
+    range: core::ops::RangeInclusive<i32>,
+    part: Option<i32>,
+) -> Bitmap {
     let span = &stock.spans[s.span as usize];
     let b = build::Builder::new(stock, span, s);
-    let part = i32::from(s.part);
-    let solids = b.parts(part - 3..=part + 3);
+    let solids = b.parts(range.clone());
+    // Light passes only where no layer is in its way, so each has to know of the others.
+    let others: Vec<solid::Solid> = [Layer::Deck, Layer::Support, Layer::Back, Layer::Front]
+        .into_iter()
+        .filter(|l| *l != s.layer)
+        .flat_map(|layer| {
+            build::Builder::new(stock, span, &SpanPart { layer, ..*s }).parts(range.clone())
+        })
+        .collect();
     let round = !matches!(span.rails.map(|r| r.build), Some(Rail::Parapet));
     solid::draw(
         stock,
         &b.place(),
         &solids,
-        Some(part),
+        &others,
+        part,
         round,
         below(s.layer, stock.px),
     )
 }
 
+pub fn bake(stock: &Stock, s: &SpanPart) -> Bitmap {
+    let part = i32::from(s.part);
+    picture(stock, s, part - 3..=part + 3, Some(part))
+}
+
+/// Pixels water lies lower than the banks for whatever spans it. `water.wgsl` has the same.
+pub const fn drop(px: i32) -> i32 {
+    px * 36 / 100
+}
+
+/// What water that lies [`drop`] below the banks sees of a part: its underside, and the sides that look at the viewer.
+/// Heights count from the water, and rows from where its foot would touch that.
+pub fn bake_mirrored(stock: &Stock, s: &SpanPart) -> Bitmap {
+    let span = &stock.spans[s.span as usize];
+    let b = build::Builder::new(stock, span, s);
+    let part = i32::from(s.part);
+    let solids = b.parts(part - 3..=part + 3);
+    let round = !matches!(span.rails.map(|r| r.build), Some(Rail::Parapet));
+    let down = drop(stock.px);
+    let place = solid::Place {
+        under: Some(down as f32),
+        ..b.place()
+    };
+    let mut out = solid::draw(stock, &place, &solids, &[], Some(part), round, down);
+    out.pivot.y -= 2 * down;
+    out
+}
+
 #[cfg(test)]
 pub fn bake_whole(stock: &Stock, s: &SpanPart) -> Bitmap {
-    let span = &stock.spans[s.span as usize];
-    let b = build::Builder::new(stock, span, &SpanPart { part: 0, ..*s });
-    let round = !matches!(span.rails.map(|r| r.build), Some(Rail::Parapet));
-    solid::draw(
+    picture(
         stock,
-        &b.place(),
-        &b.parts(0..=i32::from(s.long)),
+        &SpanPart { part: 0, ..*s },
+        0..=i32::from(s.long),
         None,
-        round,
-        below(s.layer, stock.px),
     )
 }

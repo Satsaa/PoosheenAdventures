@@ -4,5 +4,11 @@
     tags: ["container", "chest"],
     models: [("chest", 1)],
     solid: true,
-    holds: true,
+    // For whatever is worth locking up, and there is nothing it would refuse.
+    holds: (
+        top: 0.36,
+        locks: true,
+        at: [("dungeon", 1.5), ("open", 0.6)],
+        usual: (any: ["treasure", "jewel", "antique", "money"], chance: 0.9, many: (1, 3)),
+    ),
 )

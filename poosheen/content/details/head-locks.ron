@@ -1,0 +1,13 @@
+(
+    on: ["head"],
+    layer: "cover",
+    fit: (weight: 5, only: ["furry"]),
+    rows: 3,
+    times: 9,
+    round: "180 + (i - 5) * 30 + 15 * (j % 2)",
+    up: "0.95 - 0.28 * (j - 1)",
+    sketch: (
+        lets: [("s", "hx * roll(0.30, 0.48, j)")],
+        parts: [(skin: "it", shape: Limb(to: ("roll(-0.3, 0.3, j) * s", "s * 0.6", "-s * 0.8"), from_r: "max(s * 0.32, 3 * px)", to_r: "0.8 * px"), at: (0, "-1 * px", 0), join: Soft(0.004))],
+    ),
+)

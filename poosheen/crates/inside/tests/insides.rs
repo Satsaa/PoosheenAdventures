@@ -3,8 +3,8 @@
 #[path = "../examples/insides/briefs.rs"]
 mod briefs;
 
-use content::{Content, Ref, Role, Uses, Why};
-use core_::{Area, AreaKind, Building, Cell, Dir8, Form, Placed, Point, Tile};
+use content::{Content, Ref, Role, Stands, Uses, Why};
+use core_::{Area, AreaKind, Building, Cell, Dir8, Form, Placed, Point, Tile, Tri};
 use pa_inside::{Brief, Inside, build, build_with_plan, laws, plot_of};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
@@ -582,6 +582,167 @@ fn what_bars_a_way_stands_in_its_door() {
     assert_eq!(seen.len(), 4, "some way is never barred: {seen:?}");
 }
 
+/// What is in a wall looks the way the wall does, and is made to be seen in one that looks there.
+#[test]
+fn whatever_is_in_a_wall_is_made_for_it() {
+    let wrong = std::sync::Mutex::new(BTreeMap::<String, u32>::new());
+    each(0..core_::trials(40), |name, seed, _, x| {
+        for a in &x.areas {
+            for t in &a.things {
+                let Some(face) = laws::whole_wall(a, t.at) else {
+                    continue;
+                };
+                if CONTENT.grown_of(t.thing).is_some() {
+                    continue;
+                }
+                let kind = &CONTENT.things[Ref::new(t.thing)];
+                // These reach from there to somewhere else.
+                if matches!(kind.stands, Stands::Across | Stands::Up) {
+                    continue;
+                }
+                let on = kind.stands == Stands::Wall;
+                // What has no depth lies on the stones, whichever way they look.
+                let flat = kind.models.iter().all(|m| CONTENT.models[m.0].front <= 0.0);
+                // Of a wall that looks away from the viewer nothing is seen, only what comes in through it.
+                let made = match face {
+                    Dir8::S => on || kind.bars(),
+                    Dir8::N => true,
+                    _ => kind.bars() || on && (kind.aside.is_some() || flat),
+                };
+                if t.facing != face || !made {
+                    let what = format!(
+                        "{} facing {:?} in a wall that faces {face:?}",
+                        kind.name, t.facing
+                    );
+                    let mut wrong = wrong.lock().expect("no panic");
+                    *wrong
+                        .entry(format!("{what}, as in {name} {seed}"))
+                        .or_default() += 1;
+                }
+            }
+        }
+    });
+    let wrong = wrong.into_inner().expect("no panic");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Floor that a slanting wall cuts off, by tile, with all that it touches of the rooms.
+fn cut_off(x: &Inside, mut look: impl FnMut(&Area, Point, Cell, &[Cell])) {
+    for (k, a) in x.areas.iter().enumerate() {
+        let own: BTreeSet<Point> = x
+            .rooms
+            .iter()
+            .filter(|r| r.area as usize == k)
+            .flat_map(|r| r.tiles.iter().copied())
+            .collect();
+        let wall = |c: &Cell| matches!(c.form, Form::Wall { .. });
+        for p in (0..a.h).flat_map(|y| (0..a.w).map(move |x| Point::new(x, y))) {
+            let t = a.tile(p).expect("within");
+            if own.contains(&p) || !t.cells.iter().any(wall) || t.whole().is_some() {
+                continue;
+            }
+            let floor = |c: &Cell| c.form == Form::Floor;
+            let of = |t: &Tri| {
+                let [.., (q, u)] = t.neighbours(p);
+                own.contains(&q)
+                    .then(|| a.tile(q).map(|t| t.cells[u as usize]))?
+            };
+            let bits = Tri::ALL
+                .into_iter()
+                .filter(|b| floor(&t.cells[*b as usize]));
+            let beside: Vec<Cell> = bits.clone().filter_map(|b| of(&b)).filter(floor).collect();
+            for b in bits {
+                look(a, p, t.cells[b as usize], &beside);
+            }
+        }
+    }
+}
+
+/// No room has a floor of two materials only because a wall cuts some of its tiles.
+#[test]
+fn floors_go_on_into_cut_tiles() {
+    let (many, wrong) = (
+        std::sync::Mutex::new(BTreeSet::new()),
+        std::sync::Mutex::new(Vec::new()),
+    );
+    each(0..core_::trials(40), |name, seed, _, x| {
+        cut_off(x, |_, p, c, beside| {
+            let level = || beside.iter().filter(|b| b.level == c.level);
+            if level().next().is_none() {
+                return;
+            }
+            many.lock().expect("no panic").insert(c.material);
+            if level().all(|b| b.material != c.material) {
+                let is = &CONTENT.materials[Ref::new(c.material)].name;
+                wrong
+                    .lock()
+                    .expect("no panic")
+                    .push(format!("{name} {seed}: {is} at {p:?}"));
+            }
+        });
+    });
+    let (many, wrong) = (
+        many.into_inner().expect("no panic"),
+        wrong.into_inner().expect("no panic"),
+    );
+    assert!(
+        wrong.is_empty(),
+        "{} tiles: {:#?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(12)]
+    );
+    assert!(many.len() > 3, "too few sorts of floor to tell: {many:?}");
+}
+
+/// A dark room is as dark at its walls, and on them, as in its middle, and the rooms beside it are not.
+#[test]
+fn dark_rooms_are_dark_up_to_their_walls() {
+    let seen = std::sync::atomic::AtomicU32::new(0);
+    each(0..core_::trials(60), |name, seed, _, x| {
+        for r in x.rooms.iter().filter(|r| r.dark) {
+            let a = &x.areas[r.area as usize];
+            let shade = |p: Point| a.shade[a.index(p)];
+            let own = shade(r.tiles[0]);
+            assert!(own < 1.0, "{name} {seed}: room {} is not dark", r.node);
+            seen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            for p in &r.tiles {
+                for q in Dir8::ALL.map(|d| p.step(d)) {
+                    let shows = a
+                        .tile(q)
+                        .is_some_and(|t| t.cells.iter().any(|c| c.form != Form::Void));
+                    let other = x
+                        .rooms
+                        .iter()
+                        .any(|o| o.area == r.area && o.node != r.node && o.tiles.contains(&q));
+                    if shows && !other {
+                        assert_eq!(shade(q), own, "{name} {seed}: at {q:?}, beside {p:?}");
+                    }
+                }
+            }
+        }
+        for r in x.rooms.iter().filter(|r| !r.dark) {
+            let a = &x.areas[r.area as usize];
+            if a.shade.is_empty() {
+                continue;
+            }
+            for p in &r.tiles {
+                for q in Dir8::ALL.map(|d| p.step(d)).into_iter().chain([*p]) {
+                    if a.tile(q)
+                        .is_some_and(|t| t.whole().is_none_or(|c| c.form != Form::Void))
+                    {
+                        assert_eq!(
+                            a.shade[a.index(q)],
+                            1.0,
+                            "{name} {seed}: dark spills to {q:?}"
+                        );
+                    }
+                }
+            }
+        }
+    });
+    assert!(seen.into_inner() > 0, "no room is dark");
+}
+
 fn cell_of(form: Form, level: i8) -> Tile {
     Tile::all(Cell {
         form,
@@ -779,4 +940,44 @@ fn rooms_have_scenes_and_homes_have_people() {
     assert!(whole.len() >= 5, "only these set pieces: {whole:?}");
     let (sorts, all) = homes.into_inner().unwrap();
     assert!(sorts.len() * 10 >= all * 9, "{} of {all}", sorts.len());
+}
+
+/// What drains a pool stands beside all of it, as does whoever tells it to, and nothing that needs a floor stands on
+/// what is none.
+#[test]
+fn what_drains_a_pool_stands_on_its_bank() {
+    let drains = std::sync::atomic::AtomicUsize::new(0);
+    each(0..core_::trials(12), |name, seed, _, inside| {
+        let does = |t: &Placed, f: fn(&content::Effect) -> bool| {
+            let known = usize::from(t.thing) < CONTENT.things.len();
+            let of = known.then(|| &CONTENT.things[Ref::new(t.thing)].mechanism);
+            of.into_iter().flatten().flat_map(|m| &m.does).any(f)
+        };
+        for (k, area) in inside.areas.iter().enumerate() {
+            for t in &area.things {
+                if !does(t, |e| matches!(e, content::Effect::Level(_))) {
+                    continue;
+                }
+                drains.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let place = format!("{name} {seed}, area {k} at {:?}", t.at);
+                let own = area.tile(t.at).and_then(Tile::whole).map(|c| c.form);
+                assert_eq!(own, Some(Form::Floor), "{place}");
+                let pool = area.pool(t.at);
+                assert!(pool.len() > 1, "{place} drains {} tiles", pool.len());
+                assert!(!pool.contains(&t.at), "{place}");
+                let same = inside.signals.iter().filter(|s| {
+                    let mut heard = s.hearers.iter();
+                    heard.any(|h| h.0 as usize == k && area.things[h.1 as usize].at == t.at)
+                });
+                for (_, by) in same.flat_map(|s| &s.sources).filter(|b| b.0 as usize == k) {
+                    let by = area.things[*by as usize].at;
+                    assert!(
+                        !pool.contains(&by),
+                        "{place} drowns what turns it at {by:?}"
+                    );
+                }
+            }
+        }
+    });
+    assert!(drains.into_inner() > 0, "there is no pool to drain");
 }

@@ -1,0 +1,18 @@
+// Three plates, and a dent for each of those who tried.
+(
+    on: ["arm"],
+    layer: "shoulder",
+    fit: (weight: 3, only: ["handed"], suits: [("dungeon", 2.5), ("ruin", 2), ("guard", 2), ("mineral", 0.7), ("armored", 2)], never: ["ghostly", "wooden", "many-armed", "jelly"]),
+    dials: [("spiky", (0.0, 1.0))],
+    lets: [("r", "max(hx * 1.7, 7 * px)")],
+    rows: 3,
+    up: "0.95 - 0.30 * j",
+    round: 90,
+    sketch: (
+        parts: [
+            (skin: "metal", shape: Egg(("r * (1.12 - 0.08 * j)", "r * 0.40", "r * 0.62")), at: (0, "r * (0.10 - 0.06 * j)", 0), turn: (16, 0, 0)),
+            (skin: "trim", times: 3, shape: Ball("1.7 * px"), at: ("r * 0.42 * (i - 2)", "r * 0.40", "-r * 0.22")),
+            (skin: "metal", when: "spiky - 0.45 - 0.3 * (j - 1)", shape: Cone(base: "r * 0.24", tip: "0.8 * px", height: "r * 1.1"), at: (0, "r * 0.30", "r * 0.2"), turn: (-60, 0, 0)),
+        ],
+    ),
+)

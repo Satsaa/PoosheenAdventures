@@ -1,6 +1,6 @@
 //! The same rules in worlds as they are really made.
 
-use content::Content;
+use content::{Content, Ref};
 use core_::{Form, Point, World};
 use pa_tale as tale;
 use pact::stage::{Clock, Pose, Stage as _, Whose};
@@ -477,4 +477,36 @@ fn tales_fit_real_worlds() {
         n.0 > 80 && n.1 > 80 && n.2 > 8 && n.4 > 0 && n.6 > 50 && n.7 > 500,
         "{n:?}"
     );
+}
+
+/// Items that events bring are laid out on something.
+fn lays_out_items(seed: u64, play: &Play, content: &Content) -> usize {
+    let mut many = 0;
+    for i in 0..120 {
+        for a in &play.act(0, f64::from(i) * 13.0).actors {
+            let known = usize::from(a.placed.thing) < content.things.len();
+            let Some(own) = known.then(|| &content.things[Ref::new(a.placed.thing)]) else {
+                continue;
+            };
+            assert!(own.item.is_none(), "{} lies bare, seed {seed}", own.name);
+            for item in &a.holds {
+                assert!(own.holds.as_ref().is_some_and(|h| h.shown), "{}", own.name);
+                assert!(content.things[Ref::new(*item)].item.is_some());
+                many += 1;
+            }
+        }
+    }
+    many
+}
+
+#[test]
+fn items_of_events_are_laid_out_on_something() {
+    let c = Arc::new(Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n"))));
+    let many = std::sync::Mutex::new(0);
+    over(0..3, |seed| {
+        let world = Arc::new(real(seed, &c).0.world);
+        let play = Play::of(&world, &c).expect("it has a tale");
+        *many.lock().unwrap() += lays_out_items(seed, &play, &c);
+    });
+    assert!(*many.lock().unwrap() > 0, "events bring nothing");
 }

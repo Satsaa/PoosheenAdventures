@@ -1,0 +1,14 @@
+(
+    about: "The floor has been hollow for a long time. Now it has noticed somebody walking on it.",
+    titles: ["Who Eats from Below", "the Long Hunger", "Under Everything"],
+    fit: (weight: 14, needs: ["burrowing"], only: ["boss", "miniboss"]),
+    words: ["fierce"],
+    tall: (3.6, 4.8),
+    leans: [("bulk", 0.5), ("humps", 0.3)],
+    wears: [("weakspot", ["weak-boil", "weak-ember", "weak-crystal", "weak-eye"]), ("plating", ["plating-crust", "plating-rock", "plating-bark", "plating-shell"])],
+    phases: [
+        (name: "Below", about: "It comes up where the last step fell. Throw something, and it comes up there.", opens: ["throw", "dig"], weak: ["head"], hearts: 0.55, attacks: ["erupt", "swallow"]),
+        (name: "Half out", about: "The ring around its throat has split, and there is no room to go back down.", loses: ["plating"], bares: ["weakspot"], weak: ["weakspot"], opens: ["strike"], hearts: 0.45, speed: 1.35, attacks: ["swallow", "erupt"]),
+    ],
+    arena: (size: (18, 14), round: true, pillars: 0),
+)

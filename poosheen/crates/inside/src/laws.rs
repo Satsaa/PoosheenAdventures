@@ -110,14 +110,18 @@ pub fn doors(area: &Area, content: &Content, [a, b]: [Point; 2], dir: Dir8) -> V
             if !(t.at.x..t.at.x + w).contains(&p.x) || !(t.at.y..t.at.y + h).contains(&p.y) {
                 continue;
             }
-            set |= content.things[Ref::new(t.thing)].stands == Stands::Wall;
+            let kind = &content.things[Ref::new(t.thing)];
+            set |= kind.stands == Stands::Wall;
+            if kind.stands != Stands::Wall && !kind.bars() {
+                out.push(format!(
+                    "the {} at {},{} is not made to stand in a wall",
+                    kind.name, p.x, p.y
+                ));
+            }
             if t.facing != out_of {
                 out.push(format!(
                     "the {} at {},{} looks {:?}, its wall {out_of:?}",
-                    content.things[Ref::new(t.thing)].name,
-                    p.x,
-                    p.y,
-                    t.facing
+                    kind.name, p.x, p.y, t.facing
                 ));
             }
             here.push((t.thing, t.role));

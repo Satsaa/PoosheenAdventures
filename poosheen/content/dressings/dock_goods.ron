@@ -1,1 +1,1 @@
-(name: "Goods at the dock", things: [("crate", 2), ("barrel", 2), ("dock-post", 1)], at: Dock, every: 0.5, group: (1, 2))
+(name: "Goods at the dock", things: [("crate", 2), ("barrel", 2), ("dock-post", 1)], at: Dock, every: 0.8, group: (1, 3))

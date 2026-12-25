@@ -1099,6 +1099,17 @@ pub fn thumb(source: Source, studio: &mut Studio) -> Image {
     cut(show.frame(3.0, f64::MAX, studio))
 }
 
+/// A drawing as it is in full daylight, for a list.
+pub fn portrait(b: &Bitmap, palette: &Palette) -> Image {
+    let d = Drawn::of(b, palette, &Sky::DAY, false);
+    cut(Image {
+        w: usize::from(b.w),
+        h: usize::from(b.h),
+        rgba: d.rgba.into_flattened(),
+        waiting: 0,
+    })
+}
+
 /// Without its empty edges.
 fn cut(image: Image) -> Image {
     let seen = |x: usize, y: usize| image.rgba[(y * image.w + x) * 4 + 3] > 0;

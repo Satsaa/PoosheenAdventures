@@ -1,0 +1,6 @@
+// Old iron and old blood. It does not shine; it has been shone on.
+(
+    names: ["Black", "Iron", "Dread", "Elder"],
+    fit: (weight: 26, needs: ["foe", "dragon"], suits: [("cave", 1.5), ("dungeon", 1.5), ("ruin", 1.5), ("cold", 0.3), ("bog", 0.3)]),
+    ramps: [("main", ["basalt", "crow", "slate"]), ("pale", ["mushroom", "rock"]), ("dark", ["soot"]), ("accent", ["wilt-red", "maw", "wilt-violet"]), ("horn", ["bone", "soot"]), ("iris", ["ember"]), ("glare", ["ember", "sun"])],
+)

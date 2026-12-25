@@ -1,0 +1,13 @@
+(
+    on: ["head"],
+    layer: "jaw",
+    fit: (weight: 3, only: ["scaly", "coldblood", "chitin", "armored-body"], suits: [("scaly", 2)], never: ["jelly", "soft"]),
+    times: 4,
+    both: true,
+    round: "62 + 17 * (i - 1)",
+    up: "-0.42 + 0.10 * (i - 1)",
+    sketch: (parts: [
+        (skin: "horn", shape: Limb(to: (0, "hx * (0.18 + 0.07 * i)", "-hz * 0.10"), from_r: "max(hx * 0.10, 2.6 * px)", to_r: "0.8 * px")),
+        (skin: "it", shape: Egg(("hx * 0.17", "3 * px", "hz * 0.13"))),
+    ]),
+)

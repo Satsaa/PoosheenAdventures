@@ -77,11 +77,13 @@ impl Placed {
         Some(placed)
     }
 
-    /// The same limb, ending at this place instead.
-    pub fn toward(mut self, end: V3) -> Self {
-        let inside = self.inside(end);
-        if let Shape::Limb { to, .. } = &mut self.shape {
-            *to = inside;
+    /// The same limb or web, ending at these places instead, where there are any.
+    pub fn toward(mut self, end: Option<V3>, and: Option<V3>) -> Self {
+        let (end, and) = (end.map(|e| self.inside(e)), and.map(|e| self.inside(e)));
+        match &mut self.shape {
+            Shape::Limb { to, .. } => *to = end.unwrap_or(*to),
+            Shape::Web { a, b, .. } => (*a, *b) = (end.unwrap_or(*a), and.unwrap_or(*b)),
+            _ => {}
         }
         self
     }
@@ -116,13 +118,18 @@ impl Placed {
         add(self.at, self.out.times(inside))
     }
 
+    /// A direction of the shape in the world, scale included.
+    pub fn way_to_world(&self, inside: V3) -> V3 {
+        self.out.times(inside)
+    }
+
     /// Left, top, right and bottom on the picture plane, in tiles.
     pub fn reach(&self, camera: Camera) -> [f32; 4] {
         let c = camera.flat(self.at);
         let m = &self.out.0;
         let rows = [
             m[0],
-            std::array::from_fn(|i| m[1][i] * camera.depth - m[2][i]),
+            std::array::from_fn(|i| m[1][i] * camera.depth + m[2][i] * camera.rise()),
         ];
         let mut out = [0.0; 4];
         for (axis, row) in rows.into_iter().enumerate() {
@@ -152,7 +159,7 @@ impl Placed {
                     let e = disc(r) + tube * len(row);
                     (-e, e)
                 }
-                Shape::Crystal { .. } => {
+                Shape::Crystal { .. } | Shape::Web { .. } => {
                     (-self.shape.reach(row.map(|v| -v)), self.shape.reach(row))
                 }
                 Shape::Box(..) | Shape::Blade { .. } => {
@@ -182,6 +189,7 @@ impl Plan {
         let camera = Camera {
             px: 64.0,
             depth: 1.0,
+            under: false,
         };
         let mut pieces: Vec<Piece> = Vec::new();
         let mut solids = 0;
@@ -230,9 +238,11 @@ impl Plan {
                                 };
                                 let d =
                                     Placed::new(p.shape, p.at, p.turn, q.mirrored, &whole, camera)
-                                        .map(|q| match &p.toward {
-                                            Some(b) => q.toward(joints[bone(model, b)].at),
-                                            None => q,
+                                        .map(|q| {
+                                            let end = |b: &Option<String>| {
+                                                b.as_ref().map(|b| joints[bone(model, b)].at)
+                                            };
+                                            q.toward(end(&p.toward), end(&p.and))
                                         })
                                         .map_or(f32::MAX, |p| p.distance(p.inside(middle)));
                                 (d, q.solid)
@@ -291,10 +301,10 @@ impl Solid {
 
     /// All solids of a drawing, by number. Hidden ones are empty.
     pub fn all(model: &Model, plan: &Plan, joints: &[Joint], camera: Camera) -> Vec<Self> {
-        let toward: Vec<Option<usize>> = model
+        let ends: Vec<[Option<usize>; 2]> = model
             .parts
             .iter()
-            .map(|p| p.toward.as_ref().map(|b| bone(model, b)))
+            .map(|p| [&p.toward, &p.and].map(|b| b.as_ref().map(|b| bone(model, b))))
             .collect();
         let place = |p: &Piece| {
             let part = &model.parts[p.part];
@@ -306,9 +316,9 @@ impl Solid {
                 &joints[p.bone],
                 camera,
             )
-            .map(|q| match toward[p.part] {
-                Some(b) => q.toward(joints[b].at),
-                None => q,
+            .map(|q| {
+                let [end, and] = ends[p.part].map(|b| b.map(|b| joints[b].at));
+                q.toward(end, and)
             })
         };
         let mut out: Vec<Self> = (0..plan.solids)
@@ -351,6 +361,7 @@ impl Solid {
 
     /// Small round things sit squarely on whole pixels, or they come out lopsided.
     fn settle(&mut self, camera: Camera) {
+        let camera = camera.upright();
         let [only] = &mut self.pieces[..] else {
             return;
         };

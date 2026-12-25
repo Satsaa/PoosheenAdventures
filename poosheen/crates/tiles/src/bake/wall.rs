@@ -1,15 +1,14 @@
-//! Walls that rise, outsides that sink into the dark, undersides, and steps.
+//! Walls that rise, outsides that sink into the dark, and undersides.
 
 use super::surface::seed;
 use super::{FLAT, Frame, Stock, facing, line, offset, texel, triangle};
-use crate::key::{
-    Edge, GROUND_PERIOD, Hang, Mitre, Over, Phase, Rim, Skirt, Stair, WALL_PERIOD, Wall,
-};
-use crate::noise::{hash, noise, unit, wave};
+use crate::key::{Edge, GROUND_PERIOD, Hang, Mitre, Over, Phase, Rim, Skirt, WALL_PERIOD, Wall};
+use crate::noise::{cells, hash, noise, unit, wave};
 use crate::north::deep;
 use crate::paint::{Ink, MIDDLE, Spot, look};
-use art::Texel;
-use content::{Build, Dress};
+use art::{Bitmap, Cover, Texel};
+use content::Dress;
+use core::f32::consts::SQRT_2;
 use core_::{Dir8, Tri};
 
 /// Pixels from the foot of the row, up the wall as the map measures it: straight, or up the screen for
@@ -41,6 +40,9 @@ const GONE: f32 = 0.92;
 /// The reach of walls that go down for just one tile.
 const ONE: f32 = 1.0 / GONE;
 
+/// How thick the floors of rooms are, in tiles.
+pub(super) const SLAB: f32 = 0.17;
+
 impl Stock {
     /// The stones of a wall at a place on the map, in pixels. They are drawn upright and at one size whichever way
     /// the wall runs, as one surface across all corners: a slanting wall is cut out of it, never sheared, and one
@@ -56,9 +58,7 @@ impl Stock {
                 px: [p, p],
                 period: [f32::from(WALL_PERIOD), f32::from(GROUND_PERIOD)],
                 time: 0.0,
-                flow: None,
                 variant: 0,
-                lively: 1.0,
                 patch: None,
             },
             seed(material) ^ 0xa11,
@@ -98,6 +98,40 @@ impl Stock {
 
     fn natural(&self, material: u16) -> bool {
         self.material(material).ragged > 0.0
+    }
+
+    /// A wall as water at its foot shows it: turned over about the line where it stands. Cliffs lean back as much as the
+    /// viewer looks down on them, so they count as upright.
+    pub(super) fn wall_mirrored(&self, w: &Wall, b: &Bitmap) -> Bitmap {
+        let p = self.px;
+        // One that stands on another counts its heights from the foot of that.
+        let more = if w.foot == Rim::Ends {
+            0
+        } else {
+            i32::from(w.depth) * p
+        };
+        // No water shows more of anything than this.
+        let most = (4 * p).min(255);
+        let mut out = Bitmap::new(b.w, (3 * most) as u16, b.pivot);
+        for (i, t) in b.texels.iter().enumerate() {
+            let (x, y) = (i % usize::from(b.w), i / usize::from(b.w));
+            let (x, y) = (x as i32 - b.pivot.x, y as i32 - b.pivot.y);
+            let on = |v: i32| v.clamp(0, p - 1);
+            let toe = up_wall(w.face, on(x), on(y), p) + (on(y) - y) as f32;
+            // The row below the lowest one of the wall here.
+            let foot = (y as f32 + 0.5 + toe).floor() as i32 + i32::from(w.row) * p + more;
+            let up = foot - y;
+            if t.cover == Cover::None || !(1..=most).contains(&up) {
+                continue;
+            }
+            if let Some(there) = out.get_mut(x + b.pivot.x, foot + up - 1 + b.pivot.y) {
+                *there = Texel {
+                    height: up as u8,
+                    ..*t
+                };
+            }
+        }
+        out
     }
 
     /// Where a pixel is on its wall: along it and up from its toe. All a wall shows follows from these.
@@ -164,7 +198,7 @@ impl Stock {
             let far = 9.0 * p;
             let foot = if w.foot == Rim::Ends { up } else { up + far };
             let head = if w.top == Rim::Ends { 0.0 } else { far };
-            self.dressed(d, along, foot, from_top - lip + head)
+            self.dressed(d, w.face, along, foot, from_top - lip + head)
         }) {
             ink = i;
         }
@@ -211,10 +245,27 @@ impl Stock {
 
     /// The joinery of a wall, if a pixel is on any: `up` pixels from the floor and `down` from the lip. Every board is
     /// light where the light comes from and dark where it ends, so that it stands out of the wall.
-    fn dressed(&self, d: &Dress, along: f32, up: f32, down: f32) -> Option<Ink> {
+    ///
+    /// All of it is upright. Along a wall that runs aslant a pixel is 1.4 pixels of the wall, so there are fewer of them
+    /// to a post and more posts to a tile of the map, and none is drawn out.
+    fn dressed(&self, d: &Dress, face: Dir8, along: f32, up: f32, down: f32) -> Option<Ink> {
         let p = self.px as f32;
         // Walls come round after so many tiles, and all that hangs on a place must with them.
-        let along = along.rem_euclid(f32::from(WALL_PERIOD) * p);
+        let round = f32::from(WALL_PERIOD);
+        let along = along.rem_euclid(round * p);
+        let slant = if face.diagonal() { SQRT_2 } else { 1.0 };
+        // Of things that stand so many tiles apart: how far it is from one to the next, which this is, and how far from
+        // where that begins, in whole pixels.
+        let nth = |every: f32, along: f32| {
+            let each = round * p / cells(round * slant, every) as f32;
+            let mut i = (along / each).floor();
+            if along < (i * each).round() {
+                i -= 1.0;
+            } else if along >= ((i + 1.0) * each).round() {
+                i += 1.0;
+            }
+            (each, i, along - (i * each).round())
+        };
         let wide = |tiles: f32| (tiles * p).round();
         let ink = |ramp: u16, step: f32| {
             Some(Ink {
@@ -227,7 +278,11 @@ impl Stock {
         };
         // Short darker lines along the wood.
         let grain = |along: f32, across: f32, ramp: u16| {
-            let own = hash((along / 4.0).floor() as i32, across as i32, u32::from(ramp));
+            let own = hash(
+                (along * slant / 4.0).floor() as i32,
+                across as i32,
+                u32::from(ramp),
+            );
             if unit(own, 2) < 0.22 { -1.0 } else { 0.0 }
         };
         // From its dark end, and where it is along itself.
@@ -248,13 +303,15 @@ impl Stock {
             return board(wide(d.beam) - down - 0.5, wide(d.beam), along);
         }
         if let Some((every, thick)) = d.posts {
-            let (every, thick) = (f32::from(every) * p, wide(thick));
-            let at = (along + (thick / 2.0).floor()).rem_euclid(every);
-            if at < thick {
+            let thick = wide(thick / slant).max(2.0);
+            // Its shadow, or its flank where that is seen, which on a wall that looks east of south is the other one.
+            let before = f32::from(u8::from(face == Dir8::SE));
+            let (_, _, at) = nth(f32::from(every), along + (thick / 2.0).floor() + before);
+            let at = at - before;
+            if (0.0..thick).contains(&at) {
                 return board(thick - at - 0.5, thick, up);
             }
-            // Its shadow.
-            if at < thick + 1.0 {
+            if at < 0.0 || before == 0.0 && at < thick + 1.0 {
                 return ink(d.ramp.index, 0.0);
             }
         }
@@ -265,9 +322,8 @@ impl Stock {
                     return board(up - high + rail, rail, along);
                 }
                 // Four boards to a tile, whatever its pixels.
-                let one = p / 4.0;
-                let at = along.rem_euclid(one);
-                let own = unit(hash((along / one) as i32, 7, u32::from(ramp.index)), 1);
+                let (_, i, at) = nth(0.25, along);
+                let own = unit(hash(i as i32, 7, u32::from(ramp.index)), 1);
                 return ink(
                     ramp.index,
                     if at < 1.0 {
@@ -282,9 +338,19 @@ impl Stock {
             }
         }
         if let Some((ramp, at)) = d.painted {
-            let one = p / 4.0;
-            let off = (along.rem_euclid(one) - one / 2.0).abs() + (up - at * p).abs();
-            if off < one * 0.4 {
+            let (each, i, _) = nth(0.25, along);
+            // Whole ones, upright on the picture, each as high over the floor as the next. Along a slant the floor rises or
+            // falls by a row with each column.
+            let climb = if slant > 1.0 {
+                face.delta().0 as f32
+            } else {
+                0.0
+            };
+            let on = |i: f32| {
+                let x = along - ((i * each).round() + (each / 2.0).floor());
+                x.abs() + (up - at * p + climb * x).abs() < p * 0.1
+            };
+            if on(i) || slant > 1.0 && (on(i - 1.0) || on(i + 1.0)) {
                 return ink(ramp.index, MIDDLE);
             }
         }
@@ -355,9 +421,7 @@ impl Stock {
             px: [p, p],
             period: [f32::from(GROUND_PERIOD); 2],
             time: 0.0,
-            flow: None,
             variant: 0,
-            lively: 1.0,
             patch: None,
         };
         let mut ink = look(self.wall_look(material), m, &spot, seed(material) ^ 0xa11);
@@ -462,6 +526,37 @@ impl Stock {
             .unwrap_or_default()
     }
 
+    /// The side of a floor, so far below its edge: a lit rim, the slab in its own shade, and a dark line below. Broken rock
+    /// is not as even.
+    pub(super) fn slab(
+        &self,
+        material: u16,
+        [x, y]: [i32; 2],
+        below: f32,
+        face: Dir8,
+    ) -> Option<Texel> {
+        let p = self.px as f32;
+        let along = x as f32 + 0.5;
+        let (frame, m) = (facing(face), self.material(material));
+        let mut ink = self.masonry(material, face, along, y as f32 + 0.5);
+        let uneven = if self.natural(material) {
+            wave(along / p, 0.2, f32::from(WALL_PERIOD), 79) * 1.4
+        } else {
+            0.0
+        };
+        let thick = (p * SLAB + uneven).round();
+        if below < 1.0 {
+            ink.ramp = self.wall_ramp(material);
+            ink.step = MIDDLE + 1.0;
+            Some(texel(&ink, &frame, 0.0, m))
+        } else if below < thick {
+            ink.step = (ink.step - if below + 2.0 < thick { 1.0 } else { 2.0 }).max(1.0);
+            Some(texel(&ink, &frame, 0.0, m))
+        } else {
+            (below < thick + 1.0).then(|| line(ink.ramp, &frame))
+        }
+    }
+
     fn underside(
         &self,
         o: &Over,
@@ -506,26 +601,10 @@ impl Stock {
                 texel(&ink, &frame, 0.0, m)
             });
         }
-        let mut ink = self.masonry(o.material, face, along, y as f32 + 0.5);
         if o.laid {
-            // A lit rim, the slab's side in its own shade, and a dark line below. Broken rock is not as even.
-            let uneven = if self.natural(o.material) {
-                wave(along / p, 0.2, f32::from(WALL_PERIOD), 79) * 1.4
-            } else {
-                0.0
-            };
-            let thick = (p * 0.17 + uneven).round();
-            return if below < 1.0 {
-                ink.ramp = self.wall_ramp(o.material);
-                ink.step = MIDDLE + 1.0;
-                Some(texel(&ink, &frame, 0.0, m))
-            } else if below < thick {
-                ink.step = (ink.step - if below + 2.0 < thick { 1.0 } else { 2.0 }).max(1.0);
-                Some(texel(&ink, &frame, 0.0, m))
-            } else {
-                (below < thick + 1.0).then(|| line(ink.ramp, &frame))
-            };
+            return self.slab(o.material, [x, y], below, face);
         }
+        let mut ink = self.masonry(o.material, face, along, y as f32 + 0.5);
         let lip = (p * 0.1).round();
         if below < lip {
             ink.ramp = self.wall_ramp(o.material);
@@ -535,162 +614,69 @@ impl Stock {
         }
         self.sink(o.material, ink, below, 0.0, ONE, &frame)
     }
+}
 
-    /// Where a pixel is on a stair: from the left side of its strip as one looks down it, the strip's width,
-    /// and up from the toe.
-    pub fn stair_place(&self, s: &Stair, x: i32, y: i32) -> [f32; 3] {
-        let p = self.px as f32;
-        let (dx, dy) = s.face.delta();
-        // A pixel right on a cut is measured from inside its own triangle.
-        let (ix, iy) = triangle(x, y, self.px).side().delta();
-        let (fx, fy) = (
-            x as f32 + 0.5 + 0.01 * ix as f32,
-            y as f32 + 0.5 + 0.01 * iy as f32,
-        );
-        let across = (fy * dx as f32 - fx * dy as f32).rem_euclid(p);
-        let k = if s.face.diagonal() {
-            core::f32::consts::FRAC_1_SQRT_2
-        } else {
-            1.0
-        };
-        let up = (i32::from(s.row) * self.px) as f32 + up_wall(s.face, x, y, self.px);
-        [across * k, p * k, up]
-    }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Tileset;
+    use content::Content;
+    use std::sync::Arc;
 
-    /// Steps straight up a wall between two low cheeks.
-    pub fn stair_texel(&self, s: &Stair, x: i32, y: i32) -> Texel {
-        let p = self.px as f32;
-        let span = &self.spans[s.span as usize];
-        let deck = span.deck.material.map_or(s.material, |m| m.index);
-        let frame = facing(s.face);
-        let (dx, dy) = s.face.delta();
-        let [across, strip, mut up] = self.stair_place(s, x, y);
-        let mut depth = f32::from(s.depth);
-        let mut goes = false;
-        if let Some(m) = s.north.and_then(|n| n.meet(x, y, self.px)) {
-            // Under it there may be more steps, which go on up to its own.
-            if m.open || m.below && (s.foot || m.ends) {
-                return Texel::default();
-            }
-            depth = deep(s.face, s.depth, true);
-            up = m.up * depth * p;
-            goes = m.below;
-        }
-        let top = depth * p;
-        let from_left = across;
-        let from_right = strip - across;
-        let m = self.material(deck);
-        if let Some(rail) = &span.rails {
-            let rail_material = rail.material.map_or(s.material, |m| m.index);
-            let wide = (rail.thick * p).round().max(3.0);
-            let d = if s.left == 0 && from_left < wide {
-                Some((from_left, true))
-            } else if s.right == 0 && from_right < wide {
-                Some((from_right, false))
-            } else {
-                None
-            };
-            if let Some((d, _)) = d {
-                let ramp = self.wall_ramp(rail_material);
-                // The cheek ends in a square block at its foot and at its top.
-                let block =
-                    (s.foot && up < wide + 1.0) || (s.top && !goes && top - up < wide + 1.0);
-                let seam = (s.foot && (up - wide - 1.0).abs() < 0.5)
-                    || (s.top && !goes && (top - up - wide - 1.0).abs() < 0.5);
-                let step = if d >= wide - 1.0 || d < 1.0 || (s.foot && up < 1.0) || seam {
-                    0.0
-                } else if d < 2.0 || block {
-                    MIDDLE + 2.0
-                } else {
-                    MIDDLE + 1.0
-                };
-                return texel(
-                    &Ink {
-                        ramp,
-                        step,
-                        lean: [0.0; 2],
-                        rise: rail.height * p,
-                        glow: 0.0,
-                    },
-                    &FLAT,
-                    up / depth,
-                    self.material(rail_material),
-                );
-            }
-        }
-        match span.deck.build {
-            Build::Rungs { per_tier } => {
-                let every = top / f32::from(per_tier.max(1));
-                let q = up.rem_euclid(every);
-                let thick = (p / 10.0).round().max(2.0);
-                if q >= thick + 1.0 {
-                    return Texel::default();
+    /// What is painted on a wall is whole and upright, not sheared where the wall runs aslant.
+    #[test]
+    fn painted_diamonds_are_as_wide_as_high() {
+        let content = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
+        let set = Tileset::new(&Arc::new(content), 32);
+        let dresses = set.stock.materials.iter().filter_map(|m| m.dress);
+        let mut met = 0;
+        for d in dresses.filter(|d| d.painted.is_some()) {
+            let (ramp, _) = d.painted.unwrap();
+            for face in Dir8::ALL {
+                let climb = if face.diagonal() { face.delta().0 } else { 0 };
+                let half = if face.diagonal() { 0.0 } else { 0.5 };
+                // By column and by row up the picture.
+                let mut on: Vec<(i32, i32)> = Vec::new();
+                for x in 0..90 {
+                    for up in 3..30 {
+                        let ink =
+                            set.stock
+                                .dressed(&d, face, x as f32 + 0.5, up as f32 + half, 100.0);
+                        if ink.is_some_and(|i| i.ramp == ramp.index) {
+                            on.push((x, up + climb * x));
+                        }
+                    }
                 }
-                let step = if q < 1.0 {
-                    0.0
-                } else if q >= thick {
-                    MIDDLE + 2.0
-                } else {
-                    MIDDLE
-                };
-                texel(
-                    &Ink {
-                        ramp: m.ramp.index,
-                        step,
-                        lean: [0.0; 2],
-                        rise: 2.0,
-                        glow: 0.0,
-                    },
-                    &FLAT,
-                    up / depth,
-                    m,
-                )
-            }
-            build => {
-                let n = if let Build::Steps { per_tier } = build {
-                    per_tier
-                } else {
-                    6
-                };
-                let every = top / f32::from(n.max(1));
-                let i = (up / every).floor();
-                // From the front edge of a tread: a riser below it shows only when it looks at us.
-                let q = up - i * every;
-                let riser = match s.face {
-                    Dir8::S => 0.45,
-                    Dir8::SE | Dir8::SW => 0.4,
-                    Dir8::E | Dir8::W => 0.25,
-                    _ => 0.0,
-                } * every;
-                let worn = hash(i as i32, s.material.into(), 5).is_multiple_of(7);
-                let along = i32::from(s.phase) * self.px + if dx != 0 && dy == 0 { y } else { x };
-                let joint = matches!(s.face, Dir8::S | Dir8::N)
-                    && (along + (i as i32 % 2) * self.px / 2).rem_euclid(self.px) == 0;
-                let ramp = self.wall_ramp(deck);
-                let (step, frame) = if q < 1.0 {
-                    (0.0, frame)
-                } else if q < riser {
-                    (MIDDLE - 1.0, frame)
-                } else if q < riser + 1.0 {
-                    (MIDDLE + 3.0, FLAT)
-                } else if joint {
-                    (MIDDLE - 1.0, FLAT)
-                } else {
-                    (MIDDLE + if worn { 0.0 } else { 1.0 }, FLAT)
-                };
-                texel(
-                    &Ink {
-                        ramp,
-                        step,
-                        lean: [0.0; 2],
-                        rise: 0.0,
-                        glow: 0.0,
-                    },
-                    &frame,
-                    (i + 0.5) * every / depth,
-                    m,
-                )
+                while let Some(first) = on.pop() {
+                    let mut all = vec![first];
+                    let mut next = 0;
+                    while let Some(&(x, y)) = all.get(next) {
+                        next += 1;
+                        on.retain(|o| {
+                            let near = (o.0 - x).abs() + (o.1 - y).abs() == 1;
+                            if near {
+                                all.push(*o);
+                            }
+                            !near
+                        });
+                    }
+                    let size = |of: fn(&(i32, i32)) -> i32| {
+                        let (lo, hi) = (all.iter().map(of).min(), all.iter().map(of).max());
+                        hi.unwrap() - lo.unwrap() + 1
+                    };
+                    let (wide, high) = (size(|o| o.0), size(|o| o.1));
+                    // Those at the ends of the piece are cut.
+                    let cut = all.iter().any(|o| o.0 == 0 || o.0 == 89);
+                    if !cut {
+                        assert!(
+                            (wide - high).abs() <= 1 && wide > 4,
+                            "{face:?}: {wide} {high}"
+                        );
+                        met += 1;
+                    }
+                }
             }
         }
+        assert!(met > 40, "{met}");
     }
 }

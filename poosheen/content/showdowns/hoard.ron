@@ -1,0 +1,15 @@
+(
+    about: "Nobody knows what it wants the gold for. It cannot count, but it knows when one is missing.",
+    titles: ["Who Sleeps on Gold", "the Last Account", "Warden of the Heap", "Bane of Seven Kings"],
+    fit: (weight: 14, needs: ["dragon"], only: ["boss", "miniboss"], suits: [("cave", 2), ("ruin", 2), ("dungeon", 2), ("rocky", 1.4)], never: ["airborne"]),
+    words: ["fierce"],
+    tall: (4.4, 5.4),
+    leans: [("bulk", 0.3), ("neck", 0.2), ("horns", 0.3)],
+    wears: [("weakspot", ["weak-ember", "weak-crystal", "weak-eye", "weak-stitch", "weak-frozen"]), ("plating", ["plating-breast", "plating-rock", "plating-crust", "plating-ice", "plating-iron"])],
+    phases: [
+        (name: "Disturbed", about: "Half its hoard is stuck to it, and no blade goes through. When it breathes in, the plates part.", weak: ["head"], opens: ["strike", "throw"], hearts: 0.4, speed: 0.8, attacks: ["breath-dragon-fire", "breath-dragon-frost", "breath-dragon-shade", "breath-dragon-venom", "tail-lash"]),
+        (name: "Robbed", about: "The plates have fallen off with the coins, and under them there is a place that never healed.", loses: ["plating"], bares: ["weakspot"], weak: ["weakspot", "head"], hearts: 0.35, attacks: ["wing-gust", "snap", "charge"]),
+        (name: "Beyond price", about: "It no longer cares about the gold. Now it breathes without stopping to breathe.", bares: ["weakspot"], weak: ["weakspot"], hearts: 0.25, speed: 1.35, attacks: ["breath-dragon-fire", "breath-dragon-light", "breath-dragon-storm", "snap"]),
+    ],
+    arena: (size: (19, 15), pillars: 4),
+)

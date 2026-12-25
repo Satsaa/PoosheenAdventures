@@ -14,6 +14,7 @@ mod grow;
 mod lots;
 mod par;
 pub mod pen;
+mod pieces;
 mod plots;
 mod put;
 mod roads;
@@ -26,7 +27,7 @@ mod walls;
 mod work;
 
 pub use content::hidden;
-pub use ground::{NOBODYS, Over, Strip};
+pub use ground::{Bounds, Held, May, NOBODYS, Over, Strip};
 
 use content::settle::{Character, Road as Making, Settlement, Use};
 use content::{Content, Ref};
@@ -142,7 +143,7 @@ pub struct Town {
     pub streets: Vec<Way>,
 }
 
-/// A stretch of road or street from one meeting of ways to the next.
+/// A stretch of road or street of one make, at most from one meeting of roads to the next.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Way {
     pub line: Vec<Point>,
@@ -173,6 +174,7 @@ pub struct Crossing {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Towns {
     pub towns: Vec<Town>,
+    /// Roads between places, but for what towns lay of them as streets of their own.
     pub roads: Vec<Way>,
     pub crossings: Vec<Crossing>,
     /// What stands beside the roads.
@@ -206,11 +208,21 @@ pub fn plan_at(
     goals: &[Goal],
     sites: Vec<Site>,
 ) -> Towns {
-    plan_in(seed, land, content, settings, goals, sites, None)
+    plan_in(
+        seed,
+        land,
+        content,
+        settings,
+        goals,
+        sites,
+        None,
+        Held::default(),
+    )
 }
 
-/// The same in a world where not all ground is joined yet, and must not be: `country` says for every tile which
-/// it belongs to, or [`NOBODYS`]. New bridges and stairs only join ground of the same one.
+/// The same in a world where not all ground is joined yet, and must not be. Roads go only where they may cross, so
+/// every bridge and all stairs planned here have to be built: without them a road ends at a cliff. `held` is
+/// what else it asks for.
 pub fn plan_in(
     seed: u64,
     land: &Land,
@@ -218,13 +230,15 @@ pub fn plan_in(
     settings: &Settings,
     goals: &[Goal],
     sites: Vec<Site>,
-    country: Option<&[u32]>,
+    bounds: Option<Bounds>,
+    held: Held,
 ) -> Towns {
     let rng = Rng::new(seed).fork("towns");
     let mut ground = put::survey(&land.area, content);
-    if let Some(c) = country {
-        ground.within(c);
+    if let Some(b) = bounds {
+        ground.within(b);
     }
+    ground.held = held;
     let net = roads::join(&rng.fork("roads"), &mut ground, settings, &sites, goals);
     grow::all(&rng, land, content, &ground, &net, goals, sites)
 }

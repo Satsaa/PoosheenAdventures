@@ -1,0 +1,16 @@
+// Something with small teeth was very patient.
+(
+    on: ["armor"],
+    layer: "wear",
+    fit: (weight: 1.5),
+    lets: [("gap", "max(12 * px, hx * 0.38)")],
+    rows: "max(round(1.7 * hz / gap), 2)",
+    times: "max(round(5 * hx / gap), 4)",
+    round: "(i + 0.5 * (j % 2)) * 360 / n + roll(-12, 12, j)",
+    up: "1.06 - 2 * (j - 0.5) / m + roll(-0.1, 0.1, j + 9)",
+    sketch: (
+        lets: [("r", "gap * roll(0.16, 0.36, j + 3)")],
+        parts: [(skin: "it", shape: Egg(("r * 1.4", "max(r * 0.5, 2 * px)", "r * 1.2")), join: Soft(0.005))],
+        marks: [(skin: "dark", shape: Ball("r * 0.62"), at: (0, "max(r * 0.5, 2 * px)", "r * 0.1"))],
+    ),
+)

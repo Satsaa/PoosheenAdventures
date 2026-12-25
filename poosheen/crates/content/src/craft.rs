@@ -75,18 +75,29 @@ struct Look {
 /// What looks of one item have used up so far.
 type Dealt = BTreeMap<(String, u16), u32>;
 
-fn looks(content: &Content, name: &str, thing: &Thing) -> Vec<Result<Look, String>> {
-    let none = Make::default();
-    let item = thing.item.as_ref();
-    let make = item.and_then(|i| i.make.as_ref()).unwrap_or(&none);
+fn split(t: &str) -> Vec<String> {
+    let parts = t.split(|c: char| !c.is_alphanumeric());
+    parts
+        .filter(|w| !w.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// The words of its name and of its file's, each by itself, the last first: that says what it is.
+pub fn names(name: &str, thing: &Thing) -> Vec<Words> {
+    let named = split(&thing.name).into_iter().rev();
+    let named = named.chain(split(name).into_iter().rev()).map(|w| {
+        let mut one = Words::default();
+        one.add(&w);
+        one
+    });
+    named.collect()
+}
+
+/// All words an item has, and the traits they bring.
+pub fn gather(content: &Content, name: &str, thing: &Thing) -> (Words, Vec<Ref<Trait>>) {
     let mut words = Words::default();
-    let split = |t: &str| -> Vec<String> {
-        let parts = t.split(|c: char| !c.is_alphanumeric());
-        parts
-            .filter(|w| !w.is_empty())
-            .map(str::to_lowercase)
-            .collect()
-    };
+    let item = thing.item.as_ref();
     let grants = item.iter().flat_map(|i| &i.grants);
     let said = thing.tags.iter().map(|t| t.0.as_str());
     let said = said.chain(grants.map(|a| content.abilities.name(*a)));
@@ -94,9 +105,9 @@ fn looks(content: &Content, name: &str, thing: &Thing) -> Vec<Result<Look, Strin
         words.add(w);
         split(w).iter().for_each(|w| words.add(w));
     }
-    words.all(&make.words);
-    let mut leans = Vec::new();
-    let mut light = None;
+    if let Some(make) = item.and_then(|i| i.make.as_ref()) {
+        words.all(&make.words);
+    }
     let mut told: Vec<Ref<Trait>> = Vec::new();
     // What one adds may bring another.
     while let Some((r, _, t)) = content
@@ -105,21 +116,29 @@ fn looks(content: &Content, name: &str, thing: &Thing) -> Vec<Result<Look, Strin
         .find(|(r, _, t)| !told.contains(r) && t.of.iter().any(|w| words.has(w)))
     {
         words.all(&t.words);
-        leans.extend(t.leans.iter().map(|l| (l.0.key, l.1)));
-        light = light.or(t.light);
         told.push(r);
     }
+    (words, told)
+}
+
+fn looks(content: &Content, name: &str, thing: &Thing) -> Vec<Result<Look, String>> {
+    let none = Make::default();
+    let item = thing.item.as_ref();
+    let make = item.and_then(|i| i.make.as_ref()).unwrap_or(&none);
+    let (mut words, told) = gather(content, name, thing);
+    let told = told.iter().map(|t| &content.traits[*t]);
+    let light = told.clone().find_map(|t| t.light);
+    let mut leans: Vec<_> = told
+        .flat_map(|t| t.leans.iter().map(|l| (l.0.key, l.1)))
+        .collect();
     leans.extend(make.leans.iter().map(|l| (l.0.key, l.1)));
 
     let rng = Rng::new(0x17e3).fork(name);
     let mut dealt = Dealt::new();
     // What a thing is, its name says last: a cherry pie is a pie, and a pot of hot soup is soup. Then its other words.
-    let named = split(&thing.name).into_iter().rev();
-    let named = named.chain(split(name).into_iter().rev()).map(|w| {
-        let mut one = Words::default();
-        one.add(&w);
-        one
-    });
+    let named = names(name, thing);
+    let last = named.len();
+    let named = named.into_iter();
     let craft = make.craft.or_else(|| {
         named
             .chain([words.clone()])
@@ -129,8 +148,7 @@ fn looks(content: &Content, name: &str, thing: &Thing) -> Vec<Result<Look, Strin
                 let mut none = Dealt::new();
                 deal(&content.crafts, &words, &mut rng, "", &mut none, |_, c| {
                     // One that takes anything waits until all has been said.
-                    let last = i == split(&thing.name).len() + split(name).len();
-                    (last || !c.fit.only.is_empty()).then_some(&c.fit)
+                    (i == last || !c.fit.only.is_empty()).then_some(&c.fit)
                 })
             })
     });
@@ -346,6 +364,7 @@ impl<'a> Bench<'a> {
                 mirror: false,
                 join: Join::Hard,
                 toward: None,
+                and: None,
                 link: false,
             });
         }
@@ -476,6 +495,7 @@ impl<'a> Bench<'a> {
                 j => j,
             },
             toward: part.toward.as_ref().map(|t| self.bone(t, p)),
+            and: part.and.as_ref().map(|t| self.bone(t, p)),
             link: false,
         };
         self.model.parts.push(made);

@@ -8,6 +8,7 @@
 //! The same shapes, poses and paint make a body to be seen from all around ([`form`]), whose skin [`net`] spins.
 
 mod bake;
+pub mod cast;
 mod depth;
 mod face;
 pub mod form;
@@ -16,14 +17,15 @@ mod line;
 mod net;
 mod pose;
 pub mod preview;
-mod shape;
+pub mod shape;
 pub mod sheet;
 mod solid;
 mod trace;
-mod vec;
+pub mod vec;
 mod whole;
 
 pub use bake::{Baker, Drawing, Fire, Room, measure, measure_way};
+pub use cast::Part;
 pub use line::Line;
 pub use sheet::{Bitmap, Cover, Palette, Texel};
 pub use whole::{Baked, Baking, bake_model};

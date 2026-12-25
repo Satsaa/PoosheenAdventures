@@ -1,0 +1,46 @@
+// A tall urn on a foot, with a waist of gold and a lid that has a knob. They stood it here and did not come back.
+(
+    front: 0.4,
+    kinds: 6,
+    dials: [("fat", (0.21, 0.27)), ("tall", (0.24, 0.3))],
+    lets: [
+        ("top", "0.12 + tall * 1.9"),
+        ("lid", "lot(0, 1) < 0.75"),
+        ("ears", "lot(0, 2) < 0.6"),
+        ("cracked", "lot(0, 3) < 0.5"),
+        ("side", "if(lot(0, 4) < 0.5, -1, 1)"),
+    ],
+    skins: [
+        (ramp: "slate", shine: 0.3, polish: 0.4),
+        (ramp: "soot"),
+        (ramp: "gold", shine: 0.8, polish: 0.5),
+    ],
+    dyes: [(0, ["slate", "stone-warm", "ash-white", "clay"])],
+    bones: [
+        (name: "lid", when: "lid", at: (0, 0, "top + 0.06")),
+        // Where what is in it can be seen.
+        (name: "inside", when: "1 - lid", at: (0, 0, "top - 0.1")),
+    ],
+    parts: [
+        (skin: 0, shape: Cone(base: 0.17, tip: 0.07, height: 0.12)),
+        (skin: 0, shape: Egg(("fat", "fat", "tall")), at: (0, 0, "0.1 + tall"), join: Soft(0.03)),
+        (skin: 0, shape: Drum(r: "fat * 0.62", half: 0.05, round: 0.01), at: (0, 0, "top"), join: Soft(0.05)),
+        (skin: 0, shape: Ring(r: "fat * 0.66", tube: 0.035), at: (0, 0, "top + 0.05")),
+        (skin: 1, shape: Drum(r: "fat * 0.56", half: 0.2, round: 0), at: (0, 0, "top + 0.14"), join: Cut),
+        (skin: 2, shape: Ring(r: "fat * 0.99", tube: 0.022), at: (0, 0, "0.1 + tall")),
+        (skin: 0, when: "ears", shape: Ring(r: 0.08, tube: 0.024), at: ("fat * 0.95", 0, "top - 0.12"), turn: (90, 0, 0), mirror: true),
+        (bone: "lid", skin: 0, when: "lid", shape: Egg(("fat * 0.76", "fat * 0.76", 0.06))),
+        (bone: "lid", skin: 2, when: "lid", shape: Ball(0.04), at: (0, 0, 0.08)),
+    ],
+    marks: [
+        (skin: 1, when: "cracked", shape: Box((0.011, 0.5, "tall * 0.4"), 0), at: ("side * fat * 0.45", "fat * 0.6", "tall * 1.5"), turn: (0, "side * 22", 0)),
+    ],
+    clips: {
+        "open": (seconds: 0.6, frames: 7, once: true, tracks: [
+            (bone: "lid", of: Move, keys: [(0, (0, 0, 0)), (0.35, (0.03, 0, 0.13)), (1, (0.2, -0.05, 0))]),
+            (bone: "lid", of: Turn, keys: [(0, (0, 0, 0)), (0.35, (0, -8, 0)), (0.85, (0, 44, 0)), (1, (0, 38, 0))]),
+        ]),
+    },
+    states: {"set": (enters: Some("open"))},
+    views: 1,
+)

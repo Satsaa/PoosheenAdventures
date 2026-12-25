@@ -1,6 +1,6 @@
 //! Distances to the solid shapes, and the boxes they fit in.
 
-use crate::vec::{dot, len, sub};
+use crate::vec::{cross, dot, len, mul, sub};
 use content::model::{Shape, V3};
 
 /// The flat faces a crystal is cut into, made ready for many looks at it.
@@ -228,7 +228,38 @@ pub fn distance(shape: &Shape, p: V3) -> f32 {
                 / steep
         }
         Shape::Crystal { .. } => Faces::of(shape).map_or(f32::MAX, |f| f.distance(p)),
+        Shape::Web { a, b, thick, sag } => web(p, a, b, sag) - thick,
     }
+}
+
+/// How far from the skin between the origin, `a` and `b`, whose edge from `a` to `b` hangs in.
+fn web(p: V3, a: V3, b: V3, sag: f32) -> f32 {
+    let along = |p: V3, to: V3| (dot(p, to) / dot(to, to).max(1e-9)).clamp(0.0, 1.0);
+    let edge = |p: V3, to: V3| len(sub(p, mul(to, along(p, to))));
+    let across = sub(b, a);
+    let facing = cross(a, b);
+    let wide = len(facing);
+    // Folded shut it is no more than its bones.
+    if wide < 1e-5 {
+        return edge(p, a).min(edge(p, b));
+    }
+    let facing = mul(facing, 1.0 / wide);
+    // Out of the skin over each edge, along the skin.
+    let over = |from: V3, way: V3| dot(cross(way, facing), sub(p, from));
+    let inside = over([0.0; 3], a) < 0.0 && over(a, across) < 0.0 && over(b, mul(b, -1.0)) < 0.0;
+    let flat = if inside {
+        dot(p, facing).abs()
+    } else {
+        edge(p, a).min(edge(p, b)).min(edge(sub(p, a), across))
+    };
+    let long = len(across);
+    if sag <= 0.0 || long < 1e-5 {
+        return flat;
+    }
+    let s = along(sub(p, a), across);
+    let hangs = sag * long * 4.0 * s * (1.0 - s);
+    let beyond = over(a, across) / long + hangs;
+    flat.max(beyond / (1.0 + 16.0 * sag * sag).sqrt())
 }
 
 /// A cone with a ball at each end.
@@ -293,6 +324,10 @@ pub fn around(shape: &Shape) -> (V3, V3) {
                 [tip[0].max(r), tip[1].max(r), height],
             )
         }
+        Shape::Web { a, b, thick, .. } => (
+            std::array::from_fn(|k| a[k].min(b[k]).min(0.0) - thick),
+            std::array::from_fn(|k| a[k].max(b[k]).max(0.0) + thick),
+        ),
     }
 }
 
@@ -309,6 +344,7 @@ pub fn thinnest(shape: &Shape) -> f32 {
         Shape::Crystal {
             foot, wide, height, ..
         } => foot.max(wide).min(height * 0.5),
+        Shape::Web { thick, .. } => thick,
     }
 }
 
@@ -340,6 +376,38 @@ mod tests {
         assert!(distance(&PRISM, [0.05, -0.03, 1.0]).abs() < 1e-5);
         assert!(distance(&PRISM, [0.05, -0.03, 1.1]) > 0.0);
         assert!(distance(&PRISM, [0.0, 0.0, 0.0]).abs() < 1e-5);
+    }
+
+    /// The skin of a wing reaches its bones, hangs in between their ends, and is nothing but bones when shut.
+    #[test]
+    fn a_web_spans_its_bones() {
+        let (a, b) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.2]);
+        let skin = |b: V3, p: V3| {
+            let web = Shape::Web {
+                a,
+                b,
+                thick: 0.01,
+                sag: 0.2,
+            };
+            distance(&web, p)
+        };
+        for p in [[0.0; 3], a, b, [0.5, 0.0, 0.0], [0.2, 0.2, 0.04]] {
+            assert!(skin(b, p) < 0.0, "{p:?}");
+        }
+        assert!(skin(b, [0.5, 0.5, 0.1]) > 0.1, "its edge hangs in");
+        assert!(skin(b, [0.2, 0.2, 0.3]) > 0.2);
+        assert!(skin(b, [-0.5, 0.0, 0.0]) > 0.4);
+        assert!(skin(a, [0.5, 0.0, 0.0]) < 0.0 && skin(a, [0.5, 0.3, 0.0]) > 0.2);
+        // Never more than the truth: no step of a ray goes through it.
+        for i in 0..4000 {
+            let v = |k: i32| ((i * k) % 211) as f32 / 211.0 * 2.0 - 0.5;
+            let (p, q) = ([v(37), v(53), v(71)], [v(41), v(59), v(73)]);
+            let apart = len(sub(p, q)) + 1e-4;
+            assert!(
+                (skin(b, p) - skin(b, q)).abs() <= apart * 1.05,
+                "{p:?} {q:?}"
+            );
+        }
     }
 
     /// What is broken off is gone, and nothing else is.
