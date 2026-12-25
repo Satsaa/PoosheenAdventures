@@ -1,7 +1,7 @@
 //! Reading the surroundings of a triangle: what grows over what, and where an edge ends.
 
 use crate::caps::Caps;
-use crate::key::{GROUND_PERIOD, PLAIN, ROCK_PERIOD, Rim, Style, WALL_PERIOD};
+use crate::key::{GROUND_PERIOD, Mix, PLAIN, ROCK_PERIOD, Rim, Style, WALL_PERIOD};
 use crate::north;
 use crate::paint::Trait;
 use crate::scraps::Passes;
@@ -26,6 +26,8 @@ pub struct Around<'a> {
 pub const TIES: u8 = 16;
 /// Set on an end where the band does not go on along another edge.
 pub const STOPS: u8 = 32;
+/// Set beside [`STOPS`] where both grounds go on around the corner, but another sort of band lies between them there.
+pub const TURNS: u8 = 64;
 /// The angle alone.
 pub const ANGLE: u8 = 15;
 
@@ -73,6 +75,42 @@ impl Vertex {
             Self::Middle(_) => Dir8::SE.turn(2 * i as i32),
         }
     }
+}
+
+/// Where a band goes on: the tile, as steps from its own, with the triangle and edge that [`crate::key::Band`] names.
+/// `end` is what [`Around::end`] says of the one in this triangle, at its start if `clockwise`.
+pub fn next(tri: Tri, edge: u8, end: u8, clockwise: bool) -> (Point, Tri, u8) {
+    let here = Point::new(0, 0);
+    let corners = [here, Point::new(1, 0), Point::new(1, 1), Point::new(0, 1)];
+    let k = tri as usize;
+    let v = match (edge, clockwise) {
+        (0, true) | (2, false) => Vertex::Corner(corners[k]),
+        (0, false) | (1, true) => Vertex::Corner(corners[(k + 1) % 4]),
+        _ => Vertex::Middle(here),
+    };
+    // From the first lower cell to the last. Each end has half of what they take up.
+    let n = v.cells();
+    let more = (usize::from(end & ANGLE) * n / 8).max(1) - 1;
+    let start = (0..n).find(|i| v.cell(*i) == (here, tri)).unwrap_or(0);
+    let last = if clockwise {
+        start + more
+    } else {
+        start + n - more % n
+    };
+    let (p, t) = v.cell(last % n);
+    let edge = match v {
+        Vertex::Middle(_) => 2 - u8::from(clockwise),
+        Vertex::Corner(o) => {
+            // The side of a triangle starts at the corner of its own number, and the cuts meet both ends of it.
+            let starts = corners[t as usize] == Point::new(o.x - p.x, o.y - p.y);
+            match (starts, clockwise) {
+                (true, true) => 2,
+                (false, false) => 1,
+                _ => 0,
+            }
+        }
+    };
+    (p, t, edge)
 }
 
 /// Up a wall that looks this way, as steps between tiles.
@@ -163,6 +201,7 @@ impl<'a> Around<'a> {
             (Wall { .. }, Floor) if level && is_rock(upper) => Some(Style::Foot {
                 rock: upper.material,
                 deep: self.quarters(way),
+                on: lower.material,
             }),
             (Floor, Wall { .. }) if above => {
                 let rock = if is_rock(lower) {
@@ -233,14 +272,16 @@ impl<'a> Around<'a> {
                 v.onward(next).opposite()
             };
             let run_angle = (run * 16 / n) as u8;
-            if self
-                .style(there, here, onward.opposite())
-                .is_some_and(|s| s.goes_on_as(style))
-            {
+            let looks = self.style(there, here, onward.opposite());
+            if looks.is_some_and(|s| s.goes_on_as(style)) {
                 return (run_angle / 2) | if clockwise { TIES } else { 0 };
             }
             if self.kin(upper, here) != self.kin(upper, there) {
-                return open(at, run_angle.min(4));
+                // The same sort of ground goes on, but its next edge is not seen as this one is.
+                let sort = |s: Style| core::mem::discriminant(&s);
+                let same = self.kin(there, here) == self.kin(upper, here);
+                let turns = same && looks.map(sort) != Some(sort(style));
+                return open(at, run_angle.min(4)) | if turns { TURNS } else { 0 };
             }
             at = next;
         }
@@ -251,6 +292,37 @@ impl<'a> Around<'a> {
     fn kin(&self, upper: Cell, lower: Cell) -> Option<core::mem::Discriminant<Style>> {
         self.style(upper, lower, Dir8::N)
             .map(|s| core::mem::discriminant(&s))
+    }
+
+    /// What another sort of rock goes on beside a wall in the tiles around it, and where.
+    pub fn mix(&self, p: Point, c: Cell) -> Option<Mix> {
+        if !self.is_rock(c.material) {
+            return None;
+        }
+        let of = |x: i32, y: i32| {
+            let q = Point::new(p.x + x, p.y + y);
+            Tri::ALL
+                .map(|t| self.cell(q, t))
+                .into_iter()
+                .find(|o| o.level == c.level && matches!(o.form, Form::Wall { .. }))
+                .map(|o| o.material)
+        };
+        // Row by row, as the bits are.
+        let around: [Option<u16>; 9] =
+            core::array::from_fn(|k| of(k as i32 % 3 - 1, k as i32 / 3 - 1));
+        // The nearest of another sort.
+        let other = [4, 1, 3, 5, 7, 0, 2, 6, 8]
+            .into_iter()
+            .filter_map(|k: usize| around[k])
+            .find(|m| *m != c.material && self.is_rock(*m))?;
+        let bits = |has: &dyn Fn(u16) -> bool| {
+            (0..9).fold(0, |b, k| b | u16::from(around[k].is_some_and(has)) << k)
+        };
+        Some(Mix {
+            other,
+            walls: bits(&|m| m == other || m == c.material),
+            others: bits(&|m| m == other),
+        })
     }
 
     /// Follows a wall up or down to where its tier ends, across mitres, and says what is there.

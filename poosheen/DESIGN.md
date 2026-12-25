@@ -79,6 +79,13 @@ strong silhouettes, few and saturated colors per ramp, deep purple shadows, brig
 earned by what is there (outline, overlap, seam, fold) and stay unbroken; small faces stay readable at
 16 px. Light is live: each pixel has a normal, height and shine; light is banded, never a smooth
 gradient. Point lights and cast shadows can each be switched off.
+
+Shadows of things and creatures come from their models and not from their pictures: each drawing carries the simple
+shapes it was baked from (`art::Part`), and the card lays the shadow of each shape in the light of the sun, the moon or
+a lamp onto the pixels of the world (`view/src/throw.rs`, `mask.wgsl`). So they stand at the foot, move with the drawing
+that shows, fall over whatever is there, and a new model needs nothing for it. What land and houses throw is found by
+looking along the picture (`blocked` in `light.wgsl`), and for lamps in rows of directions (`shade.rs`).
+
 What costs time can be turned down: `view/src/settings.rs` has one entry for each graphics setting, and the page, the
 window, `view --set` and `view bench --each` are made from that list.
 What the choices of a setting mean is in `view/src/knobs.rs`: one entry for each number or choice behind a look, with its
@@ -136,6 +143,16 @@ where a stack begins and ends is there a foot and a lip. The sun leaves rock by 
 it is behind an edge counts, not only whether, and least where the rock hardly looks toward it. All else throws and takes
 crisp shadows.
 
+Water shows what stands at it and over it, not what the picture happens to hold (`view::mirror`). Each thing, wall,
+house and bridge there is laid into the water once more, as far below it as it is above. What reaches far back from
+its foot, and every bridge, is baked a second time as the water sees it, from below (`Baker::mirrored`); all else is
+its own picture upside down. That follows from the picture's own heights, and `underside` in a model says otherwise.
+Foam lies where those heights cross the water. Only sway, waves and rings of rain are left to `water.wgsl`.
+
+A liquid is `Flat`, and all there is to see on it (strokes of light, patches, boulders, leaves, bubbles) is strewn piece by
+piece by the place in the world, so none of it comes back after a few tiles. What floats gathers along banks, in corners and
+about what stands there. Drifts of mud (`murk`) are in the depth (`view::shore`), not in the picture.
+
 The map is drawn from the area's data in a light of its own (mood `map`): roads, rivers and coasts are never
 lost between two pixels, woods and peaks are small signs. Towns are named first, then countries in large
 letters, then what is near.
@@ -160,9 +177,16 @@ An item without a model gets some while content is read (`content::craft`), name
 - `fine` and `age`, 0 to 1, are dials of every item: trim, shine, rust. The looks of one item are dealt, so they differ.
 - So `(name: "Rusty dagger", item: ())` is enough. `item: (make: (...))` says more: words, craft, stuffs, pieces, looks.
 
-What matters to the story keeps a model drawn by hand. Items lie still; light catches on them now and then. A thing
-that `shows` items (shop stand, rack, table) has bones they lie on. See all with
+What matters to the story keeps a model drawn by hand. Items as wares lie still; light catches on them now and then. A
+thing that `shows` items (shop stand, rack, table) has bones they lie on. See all with
 `cargo run -p pa_art --example item-sheet`, or some with `--only weapon`.
+
+Nothing worth taking lies on bare ground. A thing that `holds` items has them in it (chest, pot, urn, sack) or, `shown`,
+on it (pedestal, offering stone, stump). Its file says which tags and what `worth` it is for, `at` which places it is
+likely and where alone it is found (`only`), what is `usual` in one that merely stands about, and whether it `locks`.
+Whoever puts an item into the world asks `Content::holder`, so a new holder or item is one file. Great items get stands in
+the middle of a place. A holder's model may have a bone `inside`, where the first of its items peeps out, and a state `set`
+for how it is opened. Items on a stand, and those that came out of something, float by whole pixels: `view/scene/held.rs`.
 
 ### Weapons and magic
 
@@ -471,10 +495,15 @@ scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is 
 - **What sets a town apart** is a file in `characters`: gardeners, lamplighters, a crooked place. It adds ways to build,
   plots, squares, uses and dressings of its own (`dress`) to the kind of settlement it is drawn for, and its tags become
   words of the town, which dressings, `households` and `themes` can ask for.
-- **A way to build** is a file in `shells`. Roofs have a line (`lines`: `Straight`, `Broken`, `Hat`, `Round`), may `sag`, have
-  `dormers` and `patches`; walls have `climbers`. What lies on a roof is the `cover` of its material: tiles, shakes, bundles.
-  Each piece and each cap is a solid model that the baker of `art` draws for the slope it lies on (`tiles/shell/piece.rs`),
-  laid one by one at whole pixels, so all are alike and clean (`cover.rs`). Slopes seen from the side get larger ones. A shell with `plans` of its own gets those footprints whatever it is for.
+- **A way to build** is a file in `shells`. Roofs have a line (`lines`: `Straight`, `Broken`, `Hat`, `Round`), may
+  `sag`, have `dormers` and `patches`; walls have `climbers`. Walls are built of solid stones, boards, beams, windows
+  and doors (`tiles::shell::joinery`), each baked for the side it is on: nothing flat is ever pulled aslant. On slanting
+  walls windows have square heads, as a circle seen aslant is a leaning egg. What lies on a roof is the `cover` of its
+  material: tiles, shakes, bundles. Each piece and each cap is a solid model that the baker of `art` draws for the slope
+  it lies on (`tiles/shell/piece.rs`), laid one by one at whole pixels, so all are alike and clean (`cover.rs`). All
+  pieces of a roof have one true size and its courses are counted once, so each side has as many whichever way it looks;
+  at the back, where pieces have no room, each course is a fine line. A shell with `plans` of its own gets those
+  footprints whatever it is for.
 - **Who lives in a home** is a file in `households`: what they have, by what a room serves, and how much of it lies about
   (`mess`). It is drawn by the use of the house, its town and the country.
 - **A set piece** is a file in `setpieces`: a drawing of things that belong together, for rooms that serve certain words. It is

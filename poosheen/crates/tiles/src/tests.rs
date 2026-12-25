@@ -168,6 +168,7 @@ fn walls_go_on() {
                                 north: None,
                                 top: Rim::Ends,
                                 foot: Rim::Ends,
+                                mix: None,
                                 mitre: 0,
                                 mask: WHOLE,
                             };
@@ -495,6 +496,205 @@ fn stairs_go_on() {
     }
 }
 
+/// A stair by itself, a strip wide.
+fn flight(span: u16, face: Dir8, row: u8, depth: u8) -> Stair {
+    Stair {
+        span,
+        material: 0,
+        face,
+        row,
+        depth,
+        left: 0,
+        right: 0,
+        foot: row == 0,
+        top: row + 1 == depth,
+        phase: 0,
+        north: None,
+        mask: WHOLE,
+    }
+}
+
+fn climbing(c: &Content) -> Vec<(u16, bool)> {
+    c.spans
+        .iter()
+        .filter(|(_, _, s)| span::climbs(s))
+        .map(|(r, _, s)| {
+            (
+                r.index,
+                matches!(s.deck.build, content::Build::Steps { .. }),
+            )
+        })
+        .collect()
+}
+
+/// Steps are bodies, so those that go down to the west are those that go down to the east turned over, pixel for pixel,
+/// and their edges are lines without a gap on every side.
+#[test]
+fn steps_are_the_same_on_every_side() {
+    let c = content();
+    let set = Tileset::new(&c, 32);
+    let over = |d: Dir8| {
+        let (x, y) = d.delta();
+        Dir8::ALL
+            .into_iter()
+            .find(|o| o.delta() == (-x, y))
+            .unwrap()
+    };
+    for (span, steps) in climbing(&c) {
+        for face in Dir8::ALL {
+            let depth = if face.southward() { 2 } else { 1 };
+            let mut edges: HashMap<i32, Vec<i32>> = HashMap::new();
+            let mut seen = 0;
+            for row in 0..depth {
+                for (x, y) in (0..32 * 32).map(|i| (i % 32, i / 32)) {
+                    let here = set.stock.stair_met(&flight(span, face, row, depth), x, y);
+                    let there =
+                        set.stock
+                            .stair_met(&flight(span, over(face), row, depth), 31 - x, y);
+                    let of = |t: &(bake::stair::Trod, f32, i32)| {
+                        let t = t.0;
+                        (t.step, t.deep, t.high, t.tall, t.cheek, t.last)
+                    };
+                    assert_eq!(
+                        here.as_ref().map(of),
+                        there.as_ref().map(of),
+                        "{face:?} {x} {y}"
+                    );
+                    let Some((t, ..)) = here else { continue };
+                    assert_eq!(t.side.map(over), there.unwrap().0.side, "{face:?} {x} {y}");
+                    seen += 1;
+                    if t.side.is_none() && t.deep == 0 && !t.cheek {
+                        edges.entry(t.step).or_default().push(t.line);
+                    }
+                }
+            }
+            assert!(seen > 100, "{face:?}: {seen}");
+            if !steps {
+                continue;
+            }
+            // Pixels of a slanting line lie two lines of the other way apart.
+            let next = if face.diagonal() { 2 } else { 1 };
+            assert!(edges.len() > 1, "{face:?}: {edges:?}");
+            for (step, mut lines) in edges {
+                lines.sort_unstable();
+                lines.dedup();
+                assert!(
+                    lines.windows(2).all(|w| w[1] - w[0] == next),
+                    "{face:?} {step}: {lines:?}"
+                );
+            }
+        }
+    }
+}
+
+/// A wall that is drawn lower has fewer steps, not pressed ones, and stones are as long on a slanting stair as on a
+/// straight one.
+#[test]
+fn no_step_is_pressed_or_drawn_out() {
+    let c = content();
+    let set = Tileset::new(&c, 32);
+    for (span, _) in climbing(&c) {
+        for face in Dir8::ALL {
+            for depth in 1..=3u8 {
+                let met = (0..32 * 32).find_map(|i| {
+                    set.stock
+                        .stair_met(&flight(span, face, 0, depth), i % 32, i / 32)
+                });
+                let (_, deep, count) = met.unwrap();
+                let every = deep * 32.0 / count as f32;
+                assert!(
+                    (7.0..=13.0).contains(&every),
+                    "{face:?} {depth}: {every} pixels"
+                );
+            }
+        }
+    }
+    let round = i32::from(WALL_PERIOD) * 32;
+    for (slant, pitch) in [(false, 1.0), (true, core::f32::consts::FRAC_1_SQRT_2)] {
+        for step in 0..8 {
+            let of = |line| bake::stair::stone(32, slant, line, step, 5);
+            let joints = (0..round).filter(|l| of(*l) != of(l - 1)).count();
+            let long = f32::from(WALL_PERIOD) * pitch / joints as f32;
+            assert!((0.5..0.6).contains(&long), "{slant} {step}: {long} tiles");
+        }
+    }
+}
+
+/// No liquid comes back after a few tiles: what lies on it lies otherwise wherever one looks.
+#[test]
+fn liquids_never_repeat() {
+    const N: i32 = 64;
+    let c = content();
+    let mut set = Tileset::new(&c, 32);
+    for m in wet(&c) {
+        let mut a = Area::new("sea", AreaKind::Surface, N, N);
+        fill(
+            &mut a,
+            &octagon(0, 0, N, N, 0),
+            cell(Form::Liquid { depth: 1 }, 0, m),
+        );
+        let laid = lay_all(&mut set, &a);
+        let there: std::collections::HashSet<_> = laid
+            .iter()
+            .filter(|i| i.layer == Layer::Strew)
+            .map(|i| (i.x, i.y, i.piece))
+            .collect();
+        assert!(there.len() > 20, "{m}: bare");
+        for by in 1..=40 {
+            for (x, y) in [(by * 32, 0), (0, by * 32)] {
+                let again = there
+                    .iter()
+                    .filter(|(a, b, p)| there.contains(&(a + x, b + y, *p)))
+                    .count();
+                assert!(again * 20 < there.len(), "{m}: {again} again after {by}");
+            }
+        }
+    }
+}
+
+/// Leaves afloat gather where there is a bank, most of all in corners, and leave open water nearly free.
+#[test]
+fn leaves_gather_along_banks() {
+    const N: i32 = 96;
+    let c = content();
+    let mut set = Tileset::new(&c, 32);
+    let floats = |set: &Tileset, i: &crate::Instance| match set.key(i.piece) {
+        Some(Key::Strew {
+            material, layer, ..
+        }) => set.stock.strewn[usize::from(*material)][usize::from(*layer)].floats(),
+        _ => false,
+    };
+    let mut some = 0;
+    for m in wet(&c) {
+        let mut a = Area::new("lake", AreaKind::Surface, N, N);
+        let land = cell(Form::Floor, 0, dry(&c)[0]);
+        fill(&mut a, &octagon(0, 0, N, N, 0), land);
+        let water = cell(Form::Liquid { depth: 1 }, 0, m);
+        fill(&mut a, &octagon(4, 4, N - 8, N - 8, 0), water);
+        let laid = lay_all(&mut set, &a);
+        let (mut near, mut amid) = (0, 0);
+        for i in laid.iter().filter(|i| floats(&set, i)) {
+            let away = |v: i32| (v / 32 - 4).min(N - 5 - v / 32);
+            if away(i.x).min(away(i.y)) < 2 {
+                near += 1;
+            } else {
+                amid += 1;
+            }
+        }
+        if near + amid == 0 {
+            continue;
+        }
+        some += 1;
+        // Rows of tiles next to land, and all others.
+        let (edge, open) = (2 * 4 * (N - 10), (N - 12) * (N - 12));
+        assert!(
+            near * open > 5 * amid * edge,
+            "{m}: {near} near, {amid} amid"
+        );
+    }
+    assert!(some > 0, "nothing floats anywhere");
+}
+
 /// Things strewn about lie on their own ground, all of them, and stand across tile sides.
 #[test]
 fn strewn_things_keep_to_their_ground() {
@@ -520,6 +720,18 @@ fn strewn_things_keep_to_their_ground() {
                         i.y - b.pivot.y + k as i32 / i32::from(b.w),
                     );
                     let p = Point::new(x.div_euclid(32), y.div_euclid(32));
+                    if c.materials[content::Ref::new(*material)].liquid.is_some() {
+                        tiles.insert(p);
+                        // On water they may lie before a slanting bank, but no pixel lies on it.
+                        let on = a.cell(p, triangle(x.rem_euclid(32), y.rem_euclid(32), 32));
+                        assert!(
+                            on.is_none_or(|o| matches!(o.form, Form::Liquid { .. })
+                                && (o.level, o.material) == (i.level, *material)),
+                            "{:?} at {x}, {y}",
+                            set.key(i.piece)
+                        );
+                        continue;
+                    }
                     if tiles.insert(p)
                         && let Some(tile) = a.tile(p)
                     {
@@ -737,6 +949,167 @@ fn pit_room(c: &Content, seed: u64) -> Area {
         }
     }
     a
+}
+
+/// Where a floor ends one sees from the front how thick it is, and a dark line goes around all of it, whichever way it
+/// turns there: above a liquid, and above a pit.
+#[test]
+fn floors_are_outlined_wherever_they_end() {
+    let c = content();
+    let find = |name: &str| c.materials.find(name).expect("a material").index;
+    let water = find("water");
+    let wet = [
+        Some(c.materials[content::Ref::new(water)].ramp.index),
+        c.materials[content::Ref::new(water)]
+            .liquid
+            .as_ref()
+            .and_then(|l| l.foam)
+            .map(|f| f.index),
+    ];
+    let shapes: [&[(i32, i32)]; 4] = [
+        &octagon(3, 3, 5, 4, 0),
+        &octagon(3, 3, 6, 5, 2),
+        &[
+            (2, 3),
+            (5, 3),
+            (5, 4),
+            (6, 4),
+            (8, 2),
+            (9, 2),
+            (9, 8),
+            (7, 6),
+            (5, 8),
+            (4, 8),
+            (4, 6),
+            (2, 6),
+        ],
+        &[
+            (2, 4),
+            (4, 2),
+            (9, 2),
+            (7, 4),
+            (9, 6),
+            (6, 9),
+            (3, 6),
+            (3, 5),
+        ],
+    ];
+    let mut bare = Vec::new();
+    for px in [16, 32] {
+        let mut set = Tileset::new(&c, px);
+        for below in [cell(Form::Liquid { depth: 1 }, 0, water), Cell::default()] {
+            // Rock and turf hang over a drop as they grow, and end in blades and splinters too thin for a line.
+            let many = if below.form == Form::Void { 2 } else { 3 };
+            for name in ["plaza", "cobble", "badlands"].into_iter().take(many) {
+                for (i, shape) in shapes.iter().enumerate() {
+                    let mut a = Area::new("ends", AreaKind::Built, 12, 12);
+                    fill(&mut a, &octagon(0, 0, 12, 12, 0), below);
+                    fill(&mut a, shape, cell(Form::Floor, 0, find(name)));
+                    let seen = compose(&mut set, &a, 0.0, Layer::Edge);
+                    let out = |t: &Texel| {
+                        t.cover == Cover::None || wet.contains(&Some(u16::from_le_bytes(t.ramp)))
+                    };
+                    let mut many = 0;
+                    for (i0, j0, _) in pairs(seen.w, seen.h) {
+                        for (land, off) in [(i0, j0), (j0, i0)] {
+                            let (land, off) = (&seen.texels[land], &seen.texels[off]);
+                            if out(land) || !out(off) {
+                                continue;
+                            }
+                            many += 1;
+                            if land.cover != Cover::Line && land.tone != 0 {
+                                let (x, y) = (i0 as i32 % seen.w, i0 as i32 / seen.w);
+                                let over = below.form;
+                                bare.push(format!(
+                                    "{name} over {over:?}, shape {i}, {px} pixels: {x},{y}"
+                                ));
+                            }
+                        }
+                    }
+                    assert!(many > 100);
+                }
+            }
+        }
+    }
+    assert!(
+        bare.is_empty(),
+        "{} without a line: {:#?}",
+        bare.len(),
+        &bare[..bare.len().min(60)]
+    );
+}
+
+/// The bank of a pond wanders along every edge, the straight ones and the slanting ones. What is built keeps its line.
+#[test]
+fn natural_shores_wander_and_built_ones_do_not() {
+    const PX: i32 = 32;
+    const CUT: i32 = 2;
+    let c = content();
+    let find = |name: &str| c.materials.find(name).expect("a material").index;
+    let water = find("water");
+    let liquid = &c.materials[content::Ref::new(water)];
+    let foam = liquid.liquid.as_ref().and_then(|l| l.foam);
+    let wet = [Some(liquid.ramp.index), foam.map(|f| f.index)];
+    let mut set = Tileset::new(&c, PX as u16);
+    // How far the first land that one meets from outside comes and goes, along three sides and two slants.
+    let mut spread = |name: &str| {
+        let (from, long) = (2, 8);
+        let mut a = Area::new("an island", AreaKind::Surface, 12, 12);
+        let sea = cell(Form::Liquid { depth: 1 }, 0, water);
+        fill(&mut a, &octagon(0, 0, 12, 12, 0), sea);
+        let land = cell(Form::Floor, 0, find(name));
+        fill(&mut a, &octagon(from, from, long, long, CUT), land);
+        let seen = compose(&mut set, &a, 0.0, Layer::Edge);
+        let on = |x: i32, y: i32| {
+            let t = &seen.texels[(y * seen.w + x) as usize];
+            t.cover != Cover::None && !wet.contains(&Some(u16::from_le_bytes(t.ramp)))
+        };
+        let (w, h) = (12 * PX, 12 * PX);
+        let down = |x: i32| (0..h).find(|y| on(x, *y)).expect("land");
+        let east = |y: i32| (0..w).find(|x| on(*x, y)).expect("land");
+        let west = |y: i32| (0..w).find(|x| on(w - 1 - x, y)).expect("land");
+        // Away from the corners, which are round.
+        let (near, far) = (from * PX + PX / 2, (from + long) * PX - PX / 2);
+        let side = || near + CUT * PX..far - CUT * PX;
+        let edges: [Vec<i32>; 5] = [
+            side().map(down).collect(),
+            side().map(east).collect(),
+            side().map(west).collect(),
+            (near..near + (CUT - 1) * PX).map(|x| down(x) + x).collect(),
+            (far - (CUT - 1) * PX..far).map(|x| down(x) - x).collect(),
+        ];
+        edges.map(|at| {
+            let mean = at.iter().sum::<i32>() as f32 / at.len() as f32;
+            let off = at.iter().map(|v| (*v as f32 - mean).powi(2));
+            (off.sum::<f32>() / at.len() as f32).sqrt()
+        })
+    };
+    let mut all = 0.0;
+    let natural = [
+        "grass",
+        "badlands",
+        "meadow",
+        "prairie",
+        "forest_floor",
+        "leaf_litter",
+        "moor",
+        "marsh",
+        "fell",
+        "snow",
+    ];
+    for name in natural {
+        let ragged = c.materials[content::Ref::new(find(name))].ragged;
+        // As a share of how ragged it is.
+        let edges = spread(name).map(|s| s / (ragged * PX as f32));
+        let mean = edges.iter().sum::<f32>() / edges.len() as f32;
+        assert!(mean > 0.1, "{name} is nearly straight: {edges:?}");
+        all += mean / natural.len() as f32;
+    }
+    assert!(all > 0.15, "shores hardly wander: {all}");
+    for name in ["plaza", "cobble"] {
+        let [north, west, east, ..] = spread(name);
+        assert_eq!([north, west, east], [0.0; 3], "{name} is not straight");
+    }
 }
 
 /// Over a pit in a room every wall goes on down, whichever way it looks, and is lost in the dark. A floor never does:
@@ -1075,6 +1448,38 @@ fn whole(stock: &Stock, span: u16, facing: Dir8, long: u16, layer: Layer) -> art
             layer,
         },
     )
+}
+
+/// Whoever is in the water sees the underside of a bridge, which is lower than what those above it see.
+#[test]
+fn water_sees_bridges_from_below() {
+    let c = content();
+    let set = Tileset::new(&c, 32);
+    for (r, name, s) in c.spans.iter() {
+        for facing in [Dir8::E, Dir8::S, Dir8::SE] {
+            let key = Key::Span(SpanPart {
+                span: r.index,
+                facing,
+                long: 3,
+                wide: 2,
+                part: 1,
+                layer: Layer::Deck,
+            });
+            let below = set.stock.bake_mirrored(&key);
+            assert_eq!(below.is_none(), span::climbs(s), "{name}");
+            let Some(below) = below else { continue };
+            let mean = |b: &art::Bitmap| {
+                let seen = b.texels.iter().filter(|t| t.cover != Cover::None);
+                let (n, sum) = seen.fold((0, 0), |(n, s), t| (n + 1, s + i32::from(t.height)));
+                assert!(n > 0, "{name} {facing:?} is not there");
+                sum as f32 / n as f32
+            };
+            // One counts from the water, the other from a tile below the banks.
+            let above = mean(&set.stock.bake(&key).frames[0]) - 32.0;
+            let under = mean(&below.frames[0]) - span::drop(32) as f32;
+            assert!(under < above, "{name} {facing:?}: {under} is above {above}");
+        }
+    }
 }
 
 /// Footprints of rectangles with their corners cut, joined by chance.
@@ -1477,6 +1882,35 @@ fn depth_has_no_edge_of_its_own() {
         fill(&mut a, &octagon(2, 2, 4, 4, 0), of(3));
         assert_eq!(shallow.len(), set.lay(&a, Point::default()).len());
     }
+}
+
+/// A bridge leaves its banks level, climbs gently and has no bend, however long it is.
+#[test]
+fn bridges_rise_gently() {
+    const STEP: f32 = 1.0 / 32.0;
+    let c = content();
+    let mut some = 0;
+    for (_, name, s) in c.spans.iter().filter(|(_, _, s)| s.bow.0 > 0.0) {
+        some += 1;
+        for long in 1..=24u8 {
+            let long = f32::from(long);
+            let at = |k: i32| span::height(s, long, k as f32 * STEP);
+            let slope = |k: i32| (at(k + 1) - at(k)) / STEP;
+            let all = (long / STEP) as i32;
+            assert!(
+                slope(0).abs() < 0.03,
+                "{name} {long}: starts with {}",
+                slope(0)
+            );
+            assert!(at(all / 2) > 0.7 * STEP, "{name} {long}: does not rise");
+            for k in 1..all {
+                assert!(slope(k).abs() < 0.25, "{name} {long}: too steep at {k}");
+                let bend = (slope(k) - slope(k - 1)).abs();
+                assert!(bend < 0.06, "{name} {long}: bends by {bend} at {k}");
+            }
+        }
+    }
+    assert!(some > 0, "no bridge rises");
 }
 
 /// The light finds the water's line on piles by their heights, so those go on below the banks.

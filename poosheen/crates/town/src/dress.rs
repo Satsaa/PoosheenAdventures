@@ -597,7 +597,7 @@ impl Work<'_> {
         let forks: Vec<(i32, i32)> = self
             .streets
             .iter()
-            .filter(|s| !s.road)
+            .filter(|s| s.road.is_none())
             .map(|s| self.local(s.line.at[0]))
             .collect();
         let near = |of: &[(i32, i32)], x: i32, y: i32, far: i32| {

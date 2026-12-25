@@ -237,6 +237,35 @@ impl Area {
         }
     }
 
+    /// The level of the liquid in any part of a tile.
+    pub fn wet(&self, p: Point) -> Option<i8> {
+        let cells = self.tile(p)?.cells;
+        let liquid = |c: &&Cell| matches!(c.form, Form::Liquid { .. });
+        cells.iter().find(liquid).map(|c| c.level)
+    }
+
+    /// All of the pool a tile lies in or, where it is dry, that lies beside it: what drains when a pool does.
+    pub fn pool(&self, at: Point) -> Vec<Point> {
+        let mut out: Vec<Point> = if self.wet(at).is_some() {
+            vec![at]
+        } else {
+            let round = Dir8::ALL.iter().map(|d| at.step(*d));
+            round.filter(|p| self.wet(*p).is_some()).collect()
+        };
+        let mut seen: std::collections::BTreeSet<_> = out.iter().map(|p| (p.y, p.x)).collect();
+        let mut i = 0;
+        while i < out.len() {
+            let p = out[i];
+            i += 1;
+            for q in Dir8::CARDINAL.map(|d| p.step(d)) {
+                if self.wet(q).is_some() && self.wet(q) == self.wet(p) && seen.insert((q.y, q.x)) {
+                    out.push(q);
+                }
+            }
+        }
+        out
+    }
+
     /// Tiles a wall of this area is deep per tier when it looks `face`.
     pub const fn wall_depth(&self, face: Dir8) -> u8 {
         match self.kind {

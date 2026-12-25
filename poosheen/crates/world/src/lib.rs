@@ -136,6 +136,9 @@ pub struct Made<'c> {
     pub plan: Plan<'c>,
     pub deep: Deep,
     pub staged: Vec<scenes::Staged>,
+    /// What lies in and on things about the land and in houses beside [`Deep::treasures`]: nothing one needs, and
+    /// nothing any way counts on.
+    pub stock: Vec<Treasure>,
     pub proof: Proof,
     pub facts: Vec<pact::Fact>,
 }
@@ -304,7 +307,9 @@ pub fn make<'c>(
     start::hero(&plan, &mut world);
     let facts = seam::facts(&plan, &deep, &staged, &towns, &proof, &world);
     seam::people(&mut world, &facts, &towns, neighbours, &plan);
+    let stock = stock(&world, &staged, &deep, content);
     progress("Done", 1.0).then_some(Made {
+        stock,
         world,
         plan,
         deep,
@@ -721,6 +726,41 @@ fn bury(plan: &mut Plan) {
     }
 }
 
+/// What scenes have of their own, and what is in whatever merely stands about.
+fn stock(
+    world: &World,
+    staged: &[scenes::Staged],
+    deep: &Deep,
+    content: &Content,
+) -> Vec<Treasure> {
+    let mut out = Vec::new();
+    for s in staged {
+        let own = s.finds.iter().map(|(inside, item)| Treasure {
+            area: s.field as u32,
+            inside: *inside,
+            item: *item,
+        });
+        out.extend(own);
+    }
+    let all = deep.treasures.iter().chain(&out);
+    let taken: BTreeSet<(u32, u32)> = all.map(|t| (t.area, t.inside)).collect();
+    for (area, a) in world.areas.iter().enumerate() {
+        for (inside, t) in a.things.iter().enumerate() {
+            let at = (area as u32, inside as u32);
+            if usize::from(t.thing) >= content.things.len() || taken.contains(&at) {
+                continue;
+            }
+            let usual = content.usual(Ref::new(t.thing), t.seed).into_iter();
+            out.extend(usual.map(|item| Treasure {
+                area: at.0,
+                inside: at.1,
+                item,
+            }));
+        }
+    }
+    out
+}
+
 /// What lies in the chests of scenes.
 fn prizes(plan: &Plan, staged: &[scenes::Staged], deep: &mut Deep) {
     let mut rng = plan.rng.fork("prizes");
@@ -731,7 +771,11 @@ fn prizes(plan: &Plan, staged: &[scenes::Staged], deep: &mut Deep) {
                 plan.content,
                 &f.words(plan.content, f.area.things[*p as usize].at),
             );
-            if let Some(i) = rng.weighted(treats.iter().map(|t| t.1)) {
+            let of = Ref::new(f.area.things[*p as usize].thing);
+            let holds = plan.content.things[of].holds.as_ref();
+            // Not everything goes into a pot.
+            let fits = |item| holds.map_or(1.0, |h| h.takes(&plan.content.things[item]));
+            if let Some(i) = rng.weighted(treats.iter().map(|t| t.1 * fits(t.0))) {
                 deep.treasures.push(Treasure {
                     area: s.field as u32,
                     inside: *p,

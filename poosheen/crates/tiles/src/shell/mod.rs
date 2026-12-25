@@ -11,10 +11,12 @@
 mod cover;
 mod dormer;
 mod form;
+mod joinery;
 mod look;
 mod piece;
 mod ruin;
 mod top;
+mod wall;
 
 use crate::bake::{Stock, crop, line};
 use crate::key::{Key, Layer};
@@ -38,8 +40,13 @@ pub struct Plan {
     parts: Vec<OnceLock<Strip>>,
 }
 
-/// What is seen at each pixel of a strip and one more to each side, and what lies on its roofs there, if it has any.
-type Strip = (Vec<Option<Hit>>, Vec<Option<cover::Laid>>);
+/// What is seen at each pixel of a strip and one more to each side, what lies on its roofs there, if it has any, and
+/// what its walls are built of.
+type Strip = (
+    Vec<Option<Hit>>,
+    Vec<Option<cover::Laid>>,
+    Vec<Option<wall::Built>>,
+);
 
 impl Plan {
     /// Tiles across a strip.
@@ -86,12 +93,13 @@ impl Plan {
         let mut house = House::new(stock, &self.building, blocks.clone());
         house.left = Some(left);
         let frame = Frame::of(&house, i32::from(part));
-        let (hits, laid) = hits.get_or_init(|| {
+        let strip = hits.get_or_init(|| {
             let hits = raster(&house, &frame);
             let laid = house.clad(stock, &hits, &frame);
-            (hits, laid)
+            let built = house.build(stock, &hits, &frame);
+            (hits, laid, built)
         });
-        (row < self.building.h).then(|| paint(stock, &house, hits, laid, &frame, i32::from(row)))
+        (row < self.building.h).then(|| paint(stock, &house, strip, &frame, i32::from(row)))
     }
 }
 
@@ -277,6 +285,9 @@ impl Frame {
     }
 }
 
+/// Pixels the roof of a tower rises for each pixel inward. Towers are narrow, so theirs are steep.
+const TOWER: f32 = 1.3;
+
 /// A building with everything about it decided, in pixels.
 struct House<'a> {
     b: &'a Building,
@@ -306,6 +317,8 @@ struct House<'a> {
     caps: [f32; 2],
     /// What those two are covered with.
     covers: [content::Cover; 2],
+    /// How large the pieces of that are.
+    sizes: [cover::Size; 2],
     /// What grows on its roofs in patches: the material, the share of the roof, and a number of its own.
     moss: Vec<(u16, f32, u32)>,
     /// For a ruin, what is left of its roofs.
@@ -346,6 +359,7 @@ impl<'a> House<'a> {
         let px = stock.px as f32;
         let tall = Self::height(shell, b, px);
         let over = (shell.roof.overhang * px).round();
+        let bare = cover::cover_of(stock.material(0));
         let mut house = Self {
             b,
             shell,
@@ -367,12 +381,14 @@ impl<'a> House<'a> {
             line: Self::line(shell, b),
             sag: shell.roof.sag * 1.4 * unit(hash(b.seed as i32, 11, 0x40b5e), 0),
             caps: [0.0; 2],
-            covers: [cover::cover_of(stock.material(0)); 2],
+            covers: [bare; 2],
+            sizes: [cover::Size::of(&bare, px, 0.0); 2],
             moss: Vec::new(),
             left: None,
         };
         house.covers =
             [house.choice.roof, house.choice.tower()].map(|m| cover::cover_of(stock.material(m)));
+        house.sizes = house.sized();
         house.caps = house.covers.map(|c| cover::cap_half(&c, px));
         house.moss = house.mosses(stock);
         house.chimney = house.place_chimney();
@@ -480,9 +496,8 @@ impl<'a> House<'a> {
 
     /// How high a roof has risen so far inward from its walls, had it never sunk.
     fn risen(&self, k: &Block, d: f32) -> f32 {
-        // Towers are narrow, so theirs are steep.
         if k.tower {
-            return d * 1.3;
+            return d * TOWER;
         }
         self.line.at(d / k.reach).0 * k.reach * self.shell.roof.pitch
     }
@@ -499,7 +514,7 @@ impl<'a> House<'a> {
     /// Pixels a roof rises for each pixel inward at a point.
     fn steep(&self, k: &Block, x: f32, y: f32) -> f32 {
         if k.tower {
-            return 1.3;
+            return TOWER;
         }
         let d = k.slope(x, y).1;
         self.line.at(d / k.reach).1 * self.shell.roof.pitch
@@ -776,14 +791,7 @@ fn row_of(house: &House, hit: &Hit) -> i32 {
 }
 
 /// Paints those pixels of a strip that stand on one row of tiles.
-fn paint(
-    stock: &Stock,
-    house: &House,
-    hits: &[Option<Hit>],
-    laid: &[Option<cover::Laid>],
-    f: &Frame,
-    row: i32,
-) -> Bitmap {
+fn paint(stock: &Stock, house: &House, (hits, laid, built): &Strip, f: &Frame, row: i32) -> Bitmap {
     let mut out = Bitmap::new(f.w as u16, f.h as u16, Point::new(-f.x0, -f.y0));
     let at = |x: i32, y: i32| {
         if y < 0 || y >= f.h {
@@ -806,11 +814,9 @@ fn paint(
                     && hit.kind != Kind::Floor
             });
             let (mut ink, face, material) = {
-                let laid = laid
-                    .get((y * (f.w + 2) + x + 1) as usize)
-                    .copied()
-                    .flatten();
-                house.look(stock, &hit, laid)
+                let i = (y * (f.w + 2) + x + 1) as usize;
+                let laid = laid.get(i).copied().flatten();
+                house.look(stock, &hit, laid, built[i])
             };
             out.texels[(y * f.w + x) as usize] = if outer && hit.kind != Kind::Floor {
                 line(ink.ramp, &face)

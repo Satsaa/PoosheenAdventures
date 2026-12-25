@@ -261,12 +261,20 @@ const fn puddles() -> f32 {
 }
 impl Layer {
     /// Single things that lie or grow about, rather than the surface itself.
-    pub fn loose(&self) -> bool {
+    pub fn loose(&self, on_liquid: bool) -> bool {
         match self.pattern {
             Pattern::Tufts { .. } | Pattern::Boulders { .. } | Pattern::Flowers { .. } => true,
+            Pattern::Leaves { .. } | Pattern::Bubbles { .. } => true,
             Pattern::Pebbles { .. } => self.cover < 1.0,
+            Pattern::Ripples { .. } => self.stirs > 0,
+            Pattern::Mottle { .. } => on_liquid,
             _ => false,
         }
+    }
+
+    /// Whether it lies on water, hides that, and gathers where nothing drives it away.
+    pub fn floats(&self) -> bool {
+        matches!(self.pattern, Pattern::Leaves { .. })
     }
 }
 impl Kind for Material {
@@ -278,6 +286,23 @@ impl Kind for Material {
         }
         if self.liquid.is_some() && !(self.passes.is_empty() && self.bares.is_empty()) {
             out.push("only dry ground passes into other ground".into());
+        }
+        let layers = &self.ground.layers;
+        if self.liquid.is_some() {
+            let plain = |l: &Layer| matches!(l.pattern, Pattern::Flat);
+            if !layers.first().is_some_and(plain) || !layers[1..].iter().all(|l| l.loose(true)) {
+                out.push("a liquid is `Flat`, with loose things on it".into());
+            }
+        } else if layers
+            .iter()
+            .any(|l| l.floats() || l.stirs > 0 && matches!(l.pattern, Pattern::Ripples { .. }))
+        {
+            out.push("only a liquid has leaves afloat or ripples that stir".into());
+        }
+        if let Some((size, steps)) = self.liquid.and_then(|l| l.murk)
+            && !(size >= 1.0 && (0.0..=3.0).contains(&steps))
+        {
+            out.push("`murk` is a tile wide or more and 0 to 3 steps dark".into());
         }
         if !(0.0..=1.5).contains(&self.snow) {
             out.push("`snow` goes from 0 to 1.5".into());
@@ -382,6 +407,10 @@ pub struct Liquid {
     /// Steps down the ramp for each tile of depth after the first.
     #[serde(default = "darkens")]
     pub darkens: f32,
+    /// Drifts of mud in it, off its banks: how wide they are, in tiles, and how many steps darker. They lie as the map
+    /// says and never come back.
+    #[serde(default)]
+    pub murk: Option<(f32, f32)>,
 }
 
 /// A surface as layers of patterns, first at the bottom.
@@ -535,6 +564,14 @@ pub enum Pattern {
     Boulders {
         size: f32,
     },
+    /// Rafts of small leaves on a liquid. They gather along banks, in corners and about what stands there.
+    Leaves {
+        size: f32,
+    },
+    /// Gas that comes up here and there.
+    Bubbles {
+        size: f32,
+    },
 }
 
 /// Something that reaches across a gap or up a wall, put together for any length, width and direction.
@@ -555,6 +592,9 @@ pub struct Span {
     /// How far the deck climbs above its ends, and over how many tiles it does so.
     #[serde(default)]
     pub rise: (f32, f32),
+    /// How high the middle stands above the ends, per tile of length, and at most: one gentle swell from bank to bank.
+    #[serde(default)]
+    pub bow: (f32, f32),
     /// What it rests on at the banks.
     #[serde(default)]
     pub ends: Option<Ends>,
@@ -567,6 +607,15 @@ impl Kind for Span {
     fn problems(&self, out: &mut Vec<String>) {
         if self.rise.0 != 0.0 && !(0.0..=2.5).contains(&self.rise.1) {
             out.push("a deck climbs over 0 to 2.5 tiles".into());
+        }
+        // Three times the middle's height per tile is its steepest, and one still walks there.
+        if !(0.0..=0.15).contains(&self.bow.0) || self.bow.1 < 0.0 {
+            out.push("a deck bows 0 to 0.15 for each tile".into());
+        }
+        if let Build::Setts { row, stone } = self.deck.build
+            && (row < 0.1 || stone < 0.1)
+        {
+            out.push("stones are a tenth of a tile or more".into());
         }
         if self.support.is_some_and(|s| s.every() == 0) {
             out.push("supports stand 1 tile apart or more".into());
@@ -594,11 +643,14 @@ pub enum Build {
     Boards { per_tile: u8, gap: f32 },
     /// Trunks laid along, this many to a tile of width.
     Logs { per_tile: u8 },
+    /// Stones laid across in rows on one body: a row takes this much of the way, a stone about this much of its width.
+    /// Each lies level, so a deck that climbs does so stone by stone.
+    Setts { row: f32, stone: f32 },
     /// One body.
     Solid,
-    /// Steps up a wall, this many to a tier.
+    /// Steps up a wall, this many to two tiles of it on the screen. A lower wall has fewer, not lower ones.
     Steps { per_tier: u8 },
-    /// Rungs of a ladder, this many to a tier.
+    /// Rungs of a ladder, counted in the same way.
     Rungs { per_tier: u8 },
 }
 
@@ -617,6 +669,9 @@ pub struct Rails {
     /// Share of the height the rail in front has. It stands between us and the deck, so it is kept low.
     #[serde(default = "half")]
     pub near: f32,
+    /// How long the stones of a low wall are.
+    #[serde(default = "half")]
+    pub stone: f32,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -625,7 +680,7 @@ pub enum Rail {
     Rope,
     /// Straight beams above each other.
     Beams(u8),
-    /// A low wall.
+    /// A low wall. On a bridge it stands outside the way, built of single stones.
     Parapet,
 }
 
@@ -901,7 +956,7 @@ pub struct Lit {
     pub share: f32,
 }
 
-#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Head {
     Square,
     Arched,
@@ -1139,9 +1194,9 @@ pub struct Thing {
     pub refills: Option<u8>,
     #[serde(default)]
     pub gate: Option<Gate>,
-    /// Can contain an item.
+    /// Can contain an item, or show one.
     #[serde(default)]
-    pub holds: bool,
+    pub holds: Option<crate::Holder>,
     /// Where people can be at it, and what they do there: sit on it, look over what is for sale.
     #[serde(default)]
     pub posts: Vec<Post>,
@@ -1191,6 +1246,9 @@ impl Kind for Thing {
     fn problems(&self, out: &mut Vec<String>) {
         if self.posts.iter().any(|p| p.looks > 7) {
             out.push("one looks one of eight ways, 0 to 7".into());
+        }
+        if let Some(h) = &self.holds {
+            h.problems(self.solid, out);
         }
     }
 }
@@ -1354,6 +1412,9 @@ pub struct Item {
     /// Quarters of a heart one hit takes, as those of an [`crate::creature::Attack`].
     #[serde(default)]
     pub strength: Option<f32>,
+    /// What it is worth as a find, if that is not plain from the rest: see [`Thing::worth`].
+    #[serde(default)]
+    pub worth: Option<crate::Worth>,
     /// How it is made, for one without a model. It may say nothing: then its words decide. With models and this as
     /// well it has both.
     #[serde(default)]

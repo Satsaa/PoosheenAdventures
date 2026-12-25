@@ -4,4 +4,10 @@
     tags: ["furniture"],
     models: [("wardrobe", 1)],
     solid: true,
+    // Nobody who hides something hides it there, but it is not empty.
+    holds: (
+        top: 1.16,
+        weight: 0,
+        usual: (any: ["clothing", "apparel", "cloth"], chance: 0.8, many: (1, 2)),
+    ),
 )

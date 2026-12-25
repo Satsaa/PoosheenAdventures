@@ -1,0 +1,18 @@
+// Where something came down: earth thrown up in a ring, stones round it, and a floor that still glows.
+(
+    front: 0.3,
+    kinds: 4,
+    skins: [
+        (ramp: "soil", grain: Some(Rock(0.2))),
+        (ramp: "stone", grain: Some(Rock(0.2))),
+        (ramp: "sun", glow: 0.7),
+        (ramp: "soot"),
+    ],
+    parts: [
+        (skin: 0, shape: Ring(r: 0.36, tube: 0.1), at: (0, 0, 0.03)),
+        (skin: 3, shape: Drum(r: 0.32, half: 0.02, round: 0), at: (0, 0, 0.03)),
+        (skin: 2, shape: Drum(r: 0.17, half: 0.015, round: 0), at: (0, 0, 0.05)),
+        (skin: 1, times: 6, shape: Ball("roll(0.05, 0.1, 1)"), at: ("0.38 * cos(i * 60 + roll(-18, 18, 2))", "0.34 * sin(i * 60 + roll(-18, 18, 2))", 0.09)),
+    ],
+    views: 1,
+)

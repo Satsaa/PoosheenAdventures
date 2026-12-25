@@ -3,17 +3,19 @@
 //! course from the back to the front. From one to the next it is always the same number of whole pixels, so all sound
 //! pieces of a slope are the same picture. Caps are laid along ridges and hips in the same way.
 //!
-//! A slope that is seen at a slant shows less of itself. Its courses are laid wider there, until a piece has room
-//! for its shape: what cannot be drawn in the pixels there are is not drawn small but fewer and larger.
+//! All pieces of a roof have one true size ([`Size`]), chosen once and large enough to be told on every slope that
+//! looks toward the viewer or aside. The courses are counted once as well ([`courses`]), up the slope itself, so every
+//! side of a roof has as many, whichever way it looks. A slope only shows them longer or shorter. At the back, where
+//! too little is seen for pieces, each course is a fine line.
 
 use super::dormer;
 use super::form::{Block, SIDES};
-use super::look::{At, plain};
+use super::look::plain;
 use super::piece::{Dot, Name, QUARTER, stretch};
 use super::{Frame as Room, Hit, House, Kind};
 use crate::bake::{Frame, Stock};
 use crate::noise::{hash, noise, unit};
-use crate::paint::{Ink, MIDDLE, Spot};
+use crate::paint::{Ink, MIDDLE};
 use content::{Cover, CoverForm, Material, Pattern, RoofForm};
 
 /// What a material is laid as when it does not say.
@@ -54,7 +56,7 @@ impl Laid {
     /// What it shows on a slope that lies like this. Only toward the viewer are all its edges seen in their own light:
     /// elsewhere they would be mere specks, so there it takes half of its light from the slope, as caps do.
     pub fn seen(&self, slope: &Frame) -> (Ink, Frame) {
-        let own = if self.cap || slope.out[1] < 0.3 {
+        let own = if self.cap || slope.out[1] < 0.2 {
             0.5
         } else {
             1.0
@@ -75,6 +77,69 @@ fn least(px: f32) -> f32 {
     if px < 24.0 { 7.0 } else { 9.0 }
 }
 
+/// The same for how far apart two pieces of one course begin, and two courses, whichever side they are on.
+fn room(px: f32) -> [f32; 2] {
+    if px < 24.0 { [6.0, 5.0] } else { [8.0, 6.0] }
+}
+
+/// The true size of the pieces of a roof, the same on all its sides.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Size {
+    /// Pixels along the eaves from a piece to the next.
+    wide: f32,
+    /// Pixels of the slope itself from a course to the next.
+    long: f32,
+}
+
+impl Size {
+    /// For a roof that rises by no more than so many pixels for each pixel inward. A slope that looks aside shows
+    /// no more of a course than the ground under it, which is least where the roof is steepest.
+    pub fn of(c: &Cover, px: f32, steepest: f32) -> Self {
+        let [wide, long] = room(px);
+        Self {
+            wide: (c.w * px).max(wide).round(),
+            long: (c.h * px).max(long * stretch(steepest)),
+        }
+    }
+
+    /// Whole pixels of ground under a course where the roof rises like this.
+    fn ground(&self, steep: f32) -> i32 {
+        (self.long / stretch(steep)).round().max(1.0) as i32
+    }
+}
+
+/// A course of a roof, on whichever of its sides.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Row {
+    /// Pixels inward from the wall to where it begins, and to the next one from there.
+    at: i32,
+    long: i32,
+    /// Pixels it rises for each of those.
+    steep: f32,
+}
+
+/// The courses of a roof from its eaves to so far inward. Two more come first that begin below the eaves, to be seen
+/// between the ends of the first. `line` is the height of the roof so far inward.
+fn courses(size: &Size, over: f32, last: f32, line: &dyn Fn(f32) -> f32) -> Vec<Row> {
+    let steep = |at: i32, n: i32| (line((at + n) as f32) - line(at as f32)) / n as f32;
+    // By the slope where it begins, and then by all of the course.
+    let long = |at: i32| size.ground(steep(at, size.ground(steep(at, 2))));
+    let row = |at: i32, long: i32| Row {
+        at,
+        long,
+        steep: steep(at.max(0), long).max(0.0),
+    };
+    let mut at = -over.round() as i32;
+    let first = long(at);
+    let mut out = vec![row(at - 2 * first, first), row(at - first, first)];
+    while (at as f32) < last {
+        let n = long(at);
+        out.push(row(at, n));
+        at += n;
+    }
+    out
+}
+
 /// How pieces lie on one slope. Steps are counted in pixels along x, or along y where the slope looks east or west.
 pub struct Course {
     side: usize,
@@ -88,7 +153,7 @@ pub struct Course {
 }
 
 impl Course {
-    pub fn new(c: &Cover, px: f32, side: usize) -> Self {
+    pub fn new(size: &Size, side: usize) -> Self {
         let (dx, dy) = SIDES[side];
         let sign = |v: f32| if v == 0.0 { 0 } else { v.signum() as i32 };
         let (sx, sy) = (sign(dx), sign(dy));
@@ -97,7 +162,6 @@ impl Course {
         } else {
             1.0
         };
-        let wide = (c.w * px).max(least(px) - if side == super::S { 1.0 } else { 0.0 });
         Self {
             side,
             // Always toward the viewer or to the east.
@@ -108,27 +172,13 @@ impl Course {
             },
             inward: [-sx, -sy],
             slant,
-            wide: (wide / slant).round().max(3.0) as i32,
+            wide: (size.wide / slant).round().max(3.0) as i32,
         }
     }
 
-    /// Steps up to the next course where the slope rises so many pixels for each pixel inward, or None where it is
-    /// seen so much from its edge that there is nothing to tell.
-    pub fn long(&self, c: &Cover, px: f32, steep: f32) -> Option<i32> {
-        let [ax, ay] = self.along.map(|v| v as f32);
-        let [ix, iy] = self.inward.map(|v| v as f32);
-        let iy = iy - steep * self.slant;
-        // Pixels across a course on the picture for each step inward.
-        let shows = (ax * iy - ay * ix).abs() / (ax * ax + ay * ay).sqrt();
-        let own = c.h * px / (self.slant * stretch(steep));
-        // From the side the ends of bundles are all there is to straw, so there they are closer.
-        let (own, least) = if c.form == CoverForm::Straw && self.side != super::S {
-            (0.65 * own, 0.8 * least(px))
-        } else {
-            (own, least(px))
-        };
-        let long = own.max(least / shows.max(0.01));
-        (long < 1.6 * px).then(|| long.round() as i32)
+    /// Pixels of the picture across a course. None or less where the slope is seen from its edge or from behind.
+    fn shows(&self, row: &Row) -> f32 {
+        row.long as f32 * (1.0 + row.steep * SIDES[self.side].1)
     }
 
     /// Steps by which a row of pieces lies aside. Crooked ones do by a little more or less than half a piece. No gap may
@@ -143,9 +193,9 @@ impl Course {
         row.rem_euclid(2) * (self.wide / 2) + astray
     }
 
-    /// Steps inward from a side that lie a number of pixels in, and the other way round.
-    fn steps(&self, d: f32) -> f32 {
-        d / self.slant
+    /// Steps inward from a side to a point so many pixels in.
+    fn steps(&self, d: i32) -> i32 {
+        (d as f32 / self.slant).ceil() as i32
     }
 
     /// The point so many steps inward from a side and along it. The side is given by how far it is from the origin.
@@ -169,8 +219,9 @@ struct Slope<'a> {
     side: usize,
     /// How far the wall below it is from the origin.
     wall: f32,
-    /// Pixels it reaches out beyond that.
-    over: f32,
+    size: Size,
+    /// Its courses, the same as on all other sides.
+    rows: &'a [Row],
     material: u16,
     seed: u32,
     /// Height of the slope so far inward, leaving out that it may sag, and for a point too.
@@ -178,6 +229,8 @@ struct Slope<'a> {
     high: &'a dyn Fn(f32, [i32; 2]) -> f32,
     /// What some of its pieces are of instead.
     patched: bool,
+    /// Whether a piece lies here, by its middle.
+    grows: &'a dyn Fn(f32, f32) -> bool,
 }
 
 /// Where pieces are laid: the picture of a strip, with one more pixel to each side.
@@ -231,10 +284,15 @@ impl Bed<'_> {
                 side,
                 ..
             } => (if side == 4 { 3 } else { 1 }, i8::from(side == 4)),
-            Name::Laid { side: 4, .. } => (3, if small { 1 } else { 2 }),
-            // Their ends make the courses. Lines up the slope as well would be a net of crooked meshes from there.
-            Name::Laid { side: 2 | 6, .. } => (2, 0),
-            Name::Laid { .. } => (2, 1),
+            // Cushions grow into each other.
+            Name::Laid {
+                form: CoverForm::Turf,
+                ..
+            } => (1, 0),
+            // Whatever way it looks, a slope toward the viewer is built of the same tiles with the same edges.
+            Name::Laid { side: 3..=5, .. } => (3, if small { 1 } else { 2 }),
+            // Their ends make the courses. Lines beside them as well would leave little between, here and at the back.
+            Name::Laid { .. } => (2, 0),
             Name::Cap { .. } => (2, 1),
         };
         for (i, dot) in piece.dots.iter().enumerate() {
@@ -293,33 +351,19 @@ impl Bed<'_> {
             return;
         };
         let c = cover_of(self.stock.material(s.material));
-        let course = Course::new(&c, px, s.side);
+        let course = Course::new(&s.size, s.side);
         // Pieces may reach so far from their spot.
         let far = 3 * self.stock.px / 2;
         let seed = s.seed ^ s.side as u32;
-        let steep = |m: i32, n: i32| {
-            let (a, b) = (m as f32 * course.slant, (m + n) as f32 * course.slant);
-            ((s.line)(b) - (s.line)(a)) / (b - a)
-        };
-        let mut at = -course.steps(s.over).floor() as i32;
-        // By the slope where it begins, and then by all of the course.
-        let long = |at: i32| {
-            let first = course.long(&c, px, steep(at, 2))?;
-            course.long(&c, px, steep(at, first)).or(Some(first))
-        };
-        // Two courses begin below the eaves, to be seen between the ends of the first.
-        let mut row = -2;
-        let first = long(at);
-        at -= 2 * first.unwrap_or(0);
-        // No slope goes on for longer than the building is wide.
-        let last = i32::from(house.b.w.max(house.b.h)) * self.stock.px;
-        while at < last {
-            let Some(n) = (if row < 0 { first } else { long(at) }) else {
-                // It may bend toward the viewer farther up.
-                (at, row) = (at + 2, row + 1);
+        for (row, r) in (-2..).zip(s.rows) {
+            // Less than that is only lines, see [`Bed::lines`].
+            if course.shows(r) < 0.5 * least(px) {
                 continue;
-            };
-            let bent = ((steep(at.max(0), n) / QUARTER).round()).clamp(0.0, 40.0) as u8;
+            }
+            let at = course.steps(r.at);
+            // On a slanting side courses may be a pixel nearer or farther, but all have the same pieces.
+            let n = (r.long as f32 / course.slant).round();
+            let bent = (r.steep / QUARTER).round().min(40.0) as u8;
             let d = at as f32 * course.slant;
             let base = course.point(s.wall, at, course.shift(&c, row, seed));
             // Those that can reach the picture, by the way along which they lie most plainly.
@@ -344,9 +388,16 @@ impl Bed<'_> {
                 if x < x0 - far || x > x1 + far || y < y0 - far || y > y1 + far {
                     continue;
                 }
+                // What is seen of it reaches from its lower end to the next course.
+                let middle = 0.5 * n * course.slant;
+                let (dx, dy) = SIDES[s.side];
+                let at = [spot[0] as f32 - middle * dx, spot[1] as f32 - middle * dy];
+                if !(s.grows)(at[0], at[1]) {
+                    continue;
+                }
                 let patch = s
                     .patched
-                    .then(|| house.mended(self.stock, spot, at, s.side))
+                    .then(|| house.mended(self.stock, spot, r.at, s.side))
                     .flatten();
                 let material = patch.unwrap_or(s.material);
                 let of = cover_of(self.stock.material(material));
@@ -355,7 +406,7 @@ impl Bed<'_> {
                 } else {
                     0
                 };
-                let kind = if of.form == CoverForm::Straw {
+                let kind = if matches!(of.form, CoverForm::Straw | CoverForm::Turf) {
                     (unit(id, 5) * 4.0) as u8 * 3
                 } else {
                     kind
@@ -377,8 +428,71 @@ impl Bed<'_> {
                 };
                 self.put(name, (x, y), material, own, |o, _, _| o == s.own);
             }
-            at += n;
-            row += 1;
+        }
+        if c.form != CoverForm::Turf {
+            self.lines(s, &course);
+        }
+    }
+
+    /// The soil under what grows on a slope. `steep` is how much that rises there, where anything grows.
+    fn soil(
+        &mut self,
+        own: u16,
+        side: usize,
+        material: u16,
+        steep: impl Fn(f32, f32) -> Option<f32>,
+    ) {
+        let (dx, dy) = SIDES[side];
+        for i in 0..self.own.len() {
+            let Some(hit) = self.hits[i].filter(|_| self.own[i] == own) else {
+                continue;
+            };
+            let Some(s) = steep(f32::from(hit.x) + 0.5, f32::from(hit.y) + 0.5) else {
+                continue;
+            };
+            let out = [dx * s, dy * s, 1.0];
+            self.laid[i] = Some(Laid {
+                material,
+                // At the back nothing stands out of it that would be lighter.
+                step: MIDDLE as i8 - i8::from(dy >= 0.0),
+                line: false,
+                cap: false,
+                out: out.map(|v| (v / stretch(s) * 127.0).round() as i8),
+            });
+        }
+    }
+
+    /// Draws the courses of which too little is seen for pieces: a fine line where each ends. Where not even that has
+    /// room beside the next, the slope is left plain.
+    fn lines(&mut self, s: &Slope, course: &Course) {
+        let most = 0.5 * least(self.stock.px as f32);
+        if s.rows.iter().all(|r| course.shows(r) >= most) {
+            return;
+        }
+        let (dx, dy) = SIDES[s.side];
+        let row = |i: usize| {
+            let hit = self.hits.get(i).copied().flatten();
+            let hit = hit.filter(|_| self.own[i] == s.own)?;
+            let d = s.wall - (f32::from(hit.x) + 0.5) * dx - (f32::from(hit.y) + 0.5) * dy;
+            s.rows.partition_point(|r| r.at as f32 <= d).checked_sub(1)
+        };
+        for i in 0..self.own.len() {
+            let Some(at) = row(i) else {
+                continue;
+            };
+            let r = &s.rows[at];
+            if !(2.0..most).contains(&course.shows(r)) {
+                continue;
+            }
+            let line = row(i + self.w as usize).is_some_and(|below| below != at);
+            let out = [dx * r.steep, dy * r.steep, 1.0];
+            self.laid[i] = Some(Laid {
+                material: s.material,
+                step: MIDDLE as i8 - i8::from(line),
+                line,
+                cap: false,
+                out: out.map(|v| (v / stretch(r.steep) * 127.0).round() as i8),
+            });
         }
     }
 }
@@ -487,14 +601,14 @@ impl House<'_> {
             return 0.0;
         }
         let c = &self.covers[usize::from(k.tower)];
-        let course = Course::new(c, self.px, side);
+        let course = Course::new(&self.sizes[usize::from(k.tower)], side);
         let seed = self.b.seed ^ side as u32;
         // Steps along the eaves, as the first course counts them.
         let (x, y) = (x.floor(), y.floor());
         let along = match course.along {
             [_, 0] => x,
             [0, _] => y,
-            _ => y + course.steps(self.over) * course.inward[1] as f32,
+            _ => y - (course.steps(-self.over as i32) * course.inward[1]) as f32,
         };
         let along = along - course.shift(c, 0, seed) as f32;
         let wide = course.wide as f32;
@@ -534,6 +648,21 @@ impl House<'_> {
         }
     }
 
+    /// The size of what lies on the main roof, and on towers.
+    pub fn sized(&self) -> [Size; 2] {
+        let main = (0..=10).map(|i| self.line.at(i as f32 / 10.0).1 * self.shell.roof.pitch);
+        let steepest = [main.fold(0.0, f32::max), super::TOWER];
+        core::array::from_fn(|i| Size::of(&self.covers[i], self.px, steepest[i]))
+    }
+
+    /// The courses on each slope of a block.
+    fn rows(&self, k: &Block) -> Vec<Row> {
+        let size = &self.sizes[usize::from(k.tower)];
+        // No slope goes on for longer than the building is wide.
+        let last = f32::from(self.b.w.max(self.b.h)) * self.px;
+        courses(size, self.over, last, &|d| self.risen(k, d))
+    }
+
     /// Lays the pieces of all slopes that are seen in a strip.
     pub fn clad(&self, stock: &Stock, hits: &[Option<Hit>], room: &Room) -> Vec<Option<Laid>> {
         let turf = |m: u16| cover_of(stock.material(m)).form == CoverForm::Turf;
@@ -549,13 +678,13 @@ impl House<'_> {
             .map(|h| match h {
                 Some(h) if h.kind == Kind::Roof => {
                     let k = &self.blocks[usize::from(h.block)];
-                    if matches!(k.roof, RoofForm::Flat { .. }) || turf(material(k)) {
+                    if matches!(k.roof, RoofForm::Flat { .. }) {
                         return 0;
                     }
                     let side = k.slope(f32::from(h.x) + 0.5, f32::from(h.y) + 0.5).0;
                     number(h.block, side)
                 }
-                Some(h) if h.kind == Kind::Hood && !turf(self.choice.roof) => {
+                Some(h) if h.kind == Kind::Hood => {
                     let east = f32::from(h.x) + 0.5 > self.dormers[usize::from(h.block)].x;
                     HOODS + 2 * u16::from(h.block) + u16::from(east)
                 }
@@ -579,46 +708,65 @@ impl House<'_> {
             let high = |d: f32, [x, y]: [i32; 2]| {
                 k.walls + self.risen(k, d) * (1.0 - self.sunk(k, x as f32, y as f32))
             };
+            let rows = self.rows(k);
             for side in 0..8 {
+                let steep = |x: f32, y: f32| Some(self.steep(k, x, y));
+                if turf(material(k)) {
+                    bed.soil(number(i as u8, side), side, material(k), steep);
+                }
                 bed.cover(
                     self,
                     &Slope {
                         own: number(i as u8, side),
                         side,
                         wall: k.sides[side],
-                        over: self.over,
+                        size: self.sizes[usize::from(k.tower)],
+                        rows: &rows,
                         material: material(k),
                         seed: self.b.seed,
                         line: &|d| k.walls + line(d),
                         high: &high,
                         patched: !k.tower,
+                        grows: &|_, _| true,
                     },
                 );
+                self.overgrow(&mut bed, i, side);
             }
             self.cap(&mut bed, i, material(k));
         }
         for (i, d) in self.dormers.iter().enumerate() {
             let high = |a: f32| d.base + d.tall + a * dormer::PITCH;
             let first = HOODS + 2 * i as u16;
+            // Of the same pieces as the roof it stands in.
+            let rows = courses(&self.sizes[0], d.over, d.half, &high);
             for (east, side) in [(0, super::form::W), (1, super::form::E)] {
                 let x = if east == 1 { d.x } else { -d.x };
+                if turf(self.choice.roof) {
+                    let steep = |_: f32, _: f32| Some(dormer::PITCH);
+                    bed.soil(first + east, side, self.choice.roof, steep);
+                }
                 bed.cover(
                     self,
                     &Slope {
                         own: first + east,
                         side,
                         wall: x + d.half,
-                        over: d.over,
+                        size: self.sizes[0],
+                        rows: &rows,
                         material: self.choice.roof,
                         seed: self.b.seed ^ i as u32,
                         line: &high,
                         high: &|a, _| high(a),
                         patched: false,
+                        grows: &|_, _| true,
                     },
                 );
             }
             // Its caps, from where it leaves the big roof to its front.
             let c = cover_of(stock.material(self.choice.roof));
+            if c.form == CoverForm::Turf {
+                continue;
+            }
             let each = (0.26 * self.px).round().max(least(self.px)) as i32;
             let end = (d.front + d.over) as i32;
             let z = high(d.half).round() as i32;
@@ -637,9 +785,57 @@ impl House<'_> {
         bed.laid
     }
 
+    /// Lays cushions of what grows on a slope over its pieces, see [`House::moss`].
+    fn overgrow(&self, bed: &mut Bed, block: usize, side: usize) {
+        let k = &self.blocks[block];
+        if k.tower || self.moss.is_empty() || !k.real[side] || SIDES[side].1 < 0.0 {
+            return;
+        }
+        let own = number(block as u8, side);
+        for (n, (m, ..)) in self.moss.iter().enumerate() {
+            let of_it = |x: f32, y: f32| {
+                let there = self.moss(k, x, y);
+                there.is_some_and(|g| g.0 == *m) && k.slope(x, y).0 == side
+            };
+            bed.soil(own, side, *m, |x, y| {
+                of_it(x, y).then(|| self.steep(k, x, y))
+            });
+            let c = cover_of(bed.stock.material(*m));
+            let steepest = (0..=10)
+                .map(|i| self.line.at(i as f32 / 10.0).1 * self.shell.roof.pitch)
+                .fold(0.0, f32::max);
+            let size = Size::of(&c, self.px, steepest);
+            let line = |d: f32| self.risen(k, d);
+            let rows = courses(&size, self.over, k.reach, &line);
+            let high = |d: f32, [x, y]: [i32; 2]| {
+                let (x, y) = (x as f32, y as f32);
+                k.walls + line(d) * (1.0 - self.sunk(k, x, y)) + self.moss_high(k, x, y)
+            };
+            bed.cover(
+                self,
+                &Slope {
+                    own,
+                    side,
+                    wall: k.sides[side],
+                    size,
+                    rows: &rows,
+                    material: *m,
+                    seed: self.b.seed ^ (0x9e5 + n as u32),
+                    line: &|d| k.walls + line(d),
+                    high: &high,
+                    patched: false,
+                    grows: &of_it,
+                },
+            );
+        }
+    }
+
     fn cap(&self, bed: &mut Bed, block: usize, material: u16) {
         let k = &self.blocks[block];
         let c = cover_of(bed.stock.material(material));
+        if c.form == CoverForm::Turf {
+            return;
+        }
         let half = cap_half(&c, self.px);
         let first = number(block as u8, 0);
         let mine = |o: u16| (first..first + 8).contains(&o);
@@ -726,76 +922,7 @@ impl House<'_> {
         0.09 * self.px * within * (2.0 - within) * begun
     }
 
-    /// What a pixel of a roof shows where something grows on it: the material, and how high that is there.
-    pub fn grown(&self, stock: &Stock, h: &At, material: u16) -> Option<(Ink, Frame, u16)> {
-        let p = self.px;
-        let k = &self.blocks[h.block as usize];
-        let (x, y) = (h.x as f32 + 0.5, h.y as f32 + 0.5);
-        let side = k.slope(x, y).0;
-        let (dx, dy) = SIDES[side];
-        let steep = self.steep(k, x, y);
-        // By the length of the slope itself.
-        let lie = |x: f32, y: f32| {
-            let d = k.depth(side, x, y);
-            [(x * dy - y * dx) / p, (d + self.over) * stretch(steep) / p]
-        };
-        let at = lie(x, y);
-        let turf = |m: u16| cover_of(stock.material(m)).form == CoverForm::Turf;
-        let patch = self.moss(k, x, y).map(|m| m.0);
-        let material = patch.or_else(|| turf(material).then_some(material))?;
-        let c = cover_of(stock.material(material));
-        // Soft lumps.
-        let high = |x: f32, y: f32| {
-            let [u, v] = lie(x, y);
-            let n = noise(u, v, c.w, [64.0; 2], self.b.seed);
-            let fine = noise(u, v, 0.09, [64.0; 2], self.b.seed ^ 9);
-            let lumps = c.thick * p * (n + 0.4 * c.uneven * fine);
-            lumps
-                + if patch.is_some() {
-                    1.5 * self.moss_high(k, x, y)
-                } else {
-                    0.0
-                }
-        };
-        let lean = |a: f32, b: f32| (a - b) / 1.2;
-        let n = [
-            dx * steep + 0.8 * lean(high(x - 0.6, y), high(x + 0.6, y)),
-            dy * steep + 0.8 * lean(high(x, y - 0.6), high(x, y + 0.6)),
-            1.0,
-        ];
-        let len = (n[0] * n[0] + n[1] * n[1] + 1.0).sqrt();
-        let mut ink = stock.ground_ink(
-            material,
-            &Spot {
-                u: at[0] + 256.0,
-                v: 256.0 - at[1],
-                px: [p; 2],
-                period: [8.0, 8.0],
-                time: 0.0,
-                flow: None,
-                variant: 0,
-                lively: 1.0,
-                patch: None,
-            },
-        );
-        if patch.is_some() {
-            // It is a body: dark where it ends down the slope, light where it begins.
-            let bare = |by: f32| self.moss(k, x + dx * by, y + dy * by).is_none();
-            if bare(1.2) {
-                ink.step -= 2.0;
-            } else if bare(-1.2) {
-                ink.step += 1.0;
-            }
-        }
-        let frame = Frame {
-            out: n.map(|v| v / len),
-            along: [1.0, 0.0, 0.0],
-            down: [0.0, 1.0, 0.0],
-        };
-        Some((ink, frame, material))
-    }
-
-    /// What a piece of the roof was mended with, by where it lies and how many steps up the slope.
+    /// What a piece of the roof was mended with, by where it lies and how many pixels inward.
     fn mended(&self, stock: &Stock, spot: [i32; 2], up: i32, side: usize) -> Option<u16> {
         let (dx, dy) = SIDES[side];
         let [x, y] = spot.map(|v| v as f32);
@@ -908,21 +1035,19 @@ mod tests {
         n
     }
 
-    /// On whatever slope a piece lies, enough of it is seen to tell its shape, or the slope is left without any.
+    /// On whatever slope a piece lies, enough of it is seen to tell its shape, but for those at the back.
     #[test]
     fn every_piece_has_room_for_its_shape() {
         for px in [16u16, 32] {
             let (_, stock) = stock(px);
             let p = f32::from(px);
             for (m, c) in covers(&stock) {
-                for side in 0..8 {
-                    for quarters in 0..=8u8 {
-                        let steep = f32::from(quarters) * QUARTER;
-                        let course = Course::new(&c, p, side);
-                        let Some(long) = course.long(&c, p, steep) else {
-                            assert!(!(2..=6).contains(&side), "nothing lies on side {side}");
-                            continue;
-                        };
+                for quarters in 0..=8u8 {
+                    let steep = f32::from(quarters) * QUARTER;
+                    let size = Size::of(&c, p, steep);
+                    for side in 2..=6 {
+                        let course = Course::new(&size, side);
+                        let long = (size.ground(steep) as f32 / course.slant).round() as i32;
                         let name = Name::Laid {
                             form: c.form,
                             side: side as u8,
@@ -934,15 +1059,11 @@ mod tests {
                         };
                         let rise = (long as f32 * course.slant * steep).round() as i32;
                         let up = [long * course.inward[0], long * course.inward[1] - rise];
-                        if up[1] > 0 && side != 0 {
-                            // Its courses are seen from behind, one over the other.
-                            continue;
-                        }
                         let piece = stock.pieces.get(name, i32::from(px));
                         let n = free(&piece, course.along.map(|v| v * course.wide), up);
-                        let least = least(p) * least(p) * 0.4;
+                        let [wide, long] = room(p);
                         assert!(
-                            n as f32 >= least,
+                            n as f32 >= 0.5 * wide * long,
                             "{} on side {side}, rising {steep}, at {px}: {n} pixels",
                             stock.material(m).name
                         );
@@ -952,8 +1073,96 @@ mod tests {
         }
     }
 
-    /// What has a pattern of pieces is laid in pieces. As turf its pattern would be drawn onto the slope and pulled
-    /// aslant with it.
+    /// A roof has as many courses on each of its sides, and as many as the same roof turned another way.
+    #[test]
+    fn courses_are_as_many_on_every_side() {
+        let lines = [
+            RoofLine::Straight,
+            RoofLine::Hat,
+            RoofLine::Broken,
+            RoofLine::Round,
+        ];
+        for px in [16u16, 32] {
+            let (c, mut stock) = stock(px);
+            for ((m, _), line) in covers(&stock)
+                .into_iter()
+                .flat_map(|m| lines.map(|line| (m, line)))
+            {
+                let shell = plain_roof(&c, &mut stock, m, line);
+                for form in [RoofForm::Hip, RoofForm::Gable] {
+                    stock.shells[usize::from(shell)].roof.forms = vec![(form, 1.0)];
+                    let name = format!("{} {line:?} {form:?} at {px}", stock.material(m).name);
+                    // The ridge runs east on the one and south on the other.
+                    let [a, b] = [(7, 4), (4, 7)].map(|(w, h)| {
+                        let mut b = house(w, h);
+                        b.shell = shell;
+                        let house = House::new(&stock, &b, House::masses(&stock, &b));
+                        assert_eq!(house.blocks.len(), 1);
+                        let k = house.blocks[0];
+                        let mut rows = house.rows(&k);
+                        rows.retain(|r| (r.at as f32) < k.reach);
+                        (house.sizes[0], rows)
+                    });
+                    assert_eq!(a, b, "{name}");
+                    let (size, rows) = a;
+                    for side in 0..8 {
+                        let course = Course::new(&size, side);
+                        let at: Vec<i32> = rows.iter().map(|r| course.steps(r.at)).collect();
+                        assert!(at.is_sorted_by(|a, b| a < b), "{name}, side {side}: {at:?}");
+                        for (at, r) in at.iter().zip(&rows) {
+                            let off = *at as f32 * course.slant - r.at as f32;
+                            assert!((0.0..course.slant).contains(&off), "{name}: {off}");
+                            // None is left out where the slope is seen.
+                            assert!(
+                                !(2..=6).contains(&side)
+                                    || course.shows(r) >= 0.5 * least(px.into()),
+                                "{name}, side {side}: {r:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// At the back of a roof, where pieces have no room, a line tells each course.
+    #[test]
+    fn courses_at_the_back_are_lines() {
+        let (c, mut stock) = stock(32);
+        let red = c.materials.find("red_tiles").unwrap().index;
+        let mut b = house(8, 6);
+        b.shell = plain_roof(&c, &mut stock, red, RoofLine::Straight);
+        let house = House::new(&stock, &b, House::masses(&stock, &b));
+        let k = house.blocks[0];
+        let rows = house.rows(&k);
+        let course = Course::new(&house.sizes[0], super::super::form::N);
+        let shown = course.shows(&rows[2]);
+        assert!((2.0..4.5).contains(&shown), "{shown}");
+        let mut told = std::collections::BTreeSet::new();
+        for part in 0..Plan::parts(&b) {
+            let room = Room::of(&house, i32::from(part));
+            let hits = raster(&house, &room);
+            let laid = house.clad(&stock, &hits, &room);
+            for (h, l) in hits.iter().zip(&laid) {
+                let (Some(h), Some(l)) = (h, l) else {
+                    continue;
+                };
+                let (side, d, _) = k.slope(f32::from(h.x) + 0.5, f32::from(h.y) + 0.5);
+                if h.kind == Kind::Roof && side == 0 && l.line && !l.cap {
+                    told.insert(rows.partition_point(|r| r.at as f32 <= d) - 1);
+                }
+            }
+        }
+        // Caps lie on the last ones.
+        for (i, r) in rows.iter().enumerate().skip(2) {
+            assert!(
+                (r.at + r.long) as f32 > 0.6 * k.reach || told.contains(&i),
+                "course {i} of {rows:?}: {told:?}"
+            );
+        }
+    }
+
+    /// What has a pattern of pieces is laid in pieces, and not as something that grows.
     #[test]
     fn turf_has_no_pieces() {
         let c = Content::embedded().unwrap();
@@ -982,13 +1191,13 @@ mod tests {
                 .as_mut()
                 .unwrap()
                 .uneven = 0.0;
-            let cover = cover_of(stock.material(m));
             let mut b = house(8, 6);
             b.shell = plain_roof(&c, &mut stock, m, RoofLine::Straight);
+            let size = House::new(&stock, &b, House::masses(&stock, &b)).sizes[0];
             for part in 0..Plan::parts(&b) {
                 let (w, own, laid) = strip(&stock, &b, i32::from(part));
                 for side in [2, 4, 6] {
-                    let course = Course::new(&cover, 32.0, side);
+                    let course = Course::new(&size, side);
                     let [dx, dy] = course.along.map(|v| v * course.wide);
                     let capped = |x: i32, y: i32| {
                         (-2..=2).any(|dy| {

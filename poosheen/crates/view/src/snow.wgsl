@@ -82,6 +82,11 @@ fn lie_of(k: i32, up: f32) -> i32 {
     if is_water(s) {
         return 4;
     }
+    // Turf that hangs over a cliff and stones before its foot are no roofs: on what is steep of them snow lies as on rock,
+    // and no ice hangs there.
+    if s == EDGE {
+        return select(1, 0, up > 0.93);
+    }
     // Tiles on a gentle roof look up nearly as much as a level one does.
     return select(2, 0, (s >= DRY && s != SPAN) || up > select(0.93, 0.985, s == 0));
 }

@@ -155,6 +155,8 @@ pub struct Actor {
     pub id: u64,
     /// Where it stands, or where its way ends.
     pub placed: Placed,
+    /// The items in it or on it, by their numbers in the content.
+    pub holds: Vec<u16>,
     pub asleep: bool,
     /// What it does where it stands, by the name of a clip of its model. Its idle, or its sleep, if left out.
     pub clip: Option<Arc<str>>,

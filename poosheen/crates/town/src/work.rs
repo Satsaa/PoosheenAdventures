@@ -37,7 +37,9 @@ pub const GOAL: u16 = 4096;
 pub const DOCK: u16 = 8192;
 /// Has to stay free for something else of the world. Ways may lead over it.
 pub const KEPT: u16 = 16384;
-const TAKEN: u16 = WAY | BUILT | VEIL | PLOT | THING | DOOR | ALIEN | GOAL;
+/// Under a bridge or stairs and right beside them, where their posts stand: one comes to them from their ends only.
+pub const SPAN: u16 = 32768;
+const TAKEN: u16 = WAY | BUILT | VEIL | PLOT | THING | DOOR | ALIEN | GOAL | SPAN;
 
 pub const FAR: u16 = u16::MAX;
 /// Where nothing higher than this may stand, no garden is laid out either.
@@ -46,12 +48,10 @@ const LOW: f32 = 0.5;
 pub struct Street {
     pub line: Line,
     pub wide: Vec<i32>,
-    /// Width its line was laid out for.
-    pub laid: i32,
     pub made: Ref<Road>,
     pub main: bool,
-    /// Part of a road between places.
-    pub road: bool,
+    /// The stretch of road between places it is a part of, by number.
+    pub road: Option<usize>,
     /// Its far end runs into another way.
     pub joined: bool,
 }
@@ -202,8 +202,15 @@ impl Work<'_> {
             .into_iter()
             .filter_map(|p| self.g.index(p))
             .collect();
+        let beside: Vec<usize> = (s.line.leaps.iter())
+            .flat_map(|l| l.1.strip.broader().tiles())
+            .filter_map(|(x, y, _)| self.g.index(Point::new(x, y)))
+            .collect();
         for i in on {
             self.marks[i] |= STREET;
+        }
+        for i in beside {
+            self.marks[i] |= SPAN;
         }
     }
 
@@ -227,7 +234,7 @@ impl Work<'_> {
                 let shut = m & (TAKEN | KEPT) != 0;
                 run[0] += u32::from(self.g.free[i] != 15 || shut || self.most[i] < LOW);
                 run[1] += u32::from(m & (BUILT | WALLED) != 0);
-                run[2] += u32::from(m & (WAY | PLOT | DOOR) != 0);
+                run[2] += u32::from(m & (WAY | PLOT | DOOR | SPAN) != 0);
                 run[3] += u32::from(self.waters[i].0 > 0);
                 let k = (y + 1) * row + x + 1;
                 s.taken[k] = s.taken[k - row] + run[0];
@@ -246,7 +253,7 @@ impl Work<'_> {
         self.steps.resize(self.marks.len(), FAR);
         let mut line: VecDeque<u32> = VecDeque::new();
         for (i, m) in self.marks.iter().enumerate() {
-            if m & WAY != 0 && self.g.free[i] == 15 {
+            if m & WAY != 0 && m & SPAN == 0 && self.g.free[i] == 15 {
                 self.steps[i] = 0;
                 line.push_back(i as u32);
             }

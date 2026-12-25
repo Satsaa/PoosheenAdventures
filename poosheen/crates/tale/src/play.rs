@@ -11,7 +11,7 @@ use crate::real::countries;
 use crate::wild::{Company, Guest, Wild};
 use crate::{Happening, Now, Shows, Tale, wet};
 use content::tale::{Change, Goes, Phase, SEASON, Season};
-use content::{Content, Mood, Ref};
+use content::{Content, Mood, Ref, Seat};
 use core_::wire::read;
 use core_::{Dir8, Placed, Point, Rng, Tile, World};
 use pact::stage::{Act, Actor, Clock, Event, Person, Pose, Stage, Time, Walk};
@@ -276,6 +276,7 @@ impl Play {
                 out.push(Actor {
                     id,
                     placed,
+                    holds: Vec::new(),
                     asleep: w.asleep,
                     clip,
                     walk,
@@ -408,6 +409,7 @@ impl Play {
                             seed: own.next_u64(),
                             role: None,
                         },
+                        holds: Vec::new(),
                         asleep: false,
                         walk: None,
                         clip: None,
@@ -657,9 +659,17 @@ impl Stage for Play {
             let Shows::Thing(thing) = s.what else {
                 continue;
             };
+            // An item is laid out on something, as it is there for all to see.
+            let c = self.tale.content;
+            let has = |w: &str| self.tale.facts.suits(c, s.place, w);
+            let mut own = Rng::new(s.seed).fork("holder");
+            let on = c.things[thing].item.is_some();
+            let on = on.then(|| c.holder(thing, Seat::Shown, has, &mut own));
+            let on = on.flatten();
             out.actors.push(Actor {
                 id: 2 << 32 | s.seed >> 32,
-                placed: self.placed(thing.index, s.spot, s.seed),
+                placed: self.placed(on.unwrap_or(thing).index, s.spot, s.seed),
+                holds: on.map(|_| thing.index).into_iter().collect(),
                 asleep: false,
                 clip: None,
                 walk: None,

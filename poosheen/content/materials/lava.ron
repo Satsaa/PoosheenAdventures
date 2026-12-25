@@ -3,7 +3,7 @@
     liquid: (speed: 0.3, swimmable: false, darkens: 0.8),
     ground: (layers: [
         (pattern: Flat, shade: -2),
-        (pattern: Mottle(size: 0.8), cover: 0.45, shade: 1, stirs: 1),
+        (pattern: Mottle(size: 0.65), cover: 0.45, shade: 1, stirs: 1),
         (pattern: Ripples(size: 0.5), cover: 0.25, stirs: 1),
         (pattern: Mottle(size: 0.5), ramp: "crust", cover: 0.3, stirs: 1),
     ]),
