@@ -673,7 +673,7 @@ fn model(kit: &mut Kit, side: usize, what: What) -> Keep {
             Keep::Cell(size[0] * k, size[1])
         }
         What::Tuft { size, kind } => {
-            let q = if large { 1.0 } else { 0.6 };
+            let q: f32 = if large { 1.0 } else { 0.6 };
             let (half, n) = TUFTS[usize::from(size)];
             let n = if large { n } else { n.div_ceil(2) };
             for i in 0..n {

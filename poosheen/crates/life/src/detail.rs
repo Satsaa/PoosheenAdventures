@@ -560,7 +560,8 @@ impl<'a> Body<'a> {
                 (name, zone, r, seen.collect::<Vec<_>>())
             })
             .collect();
-        let mut lays = Vec::new();
+        // What is laid, and what it was chosen from.
+        let (mut lays, mut from) = (Vec::new(), Vec::new());
         for (name, zone, r, spots) in &found {
             for (layer, chance) in &zone.layers {
                 let mut rng = self
@@ -581,7 +582,6 @@ impl<'a> Body<'a> {
                     goes(d).then_some((&d.fit, 1.0))
                 });
                 let Some(drawn) = drawn else { continue };
-                let before = left;
                 let who = rng.below(1000) as f32;
                 let path = format!("detail/{name}/{}", layer.text);
                 let lesser = zone.lesser.iter().any(|l| l.key == layer.key);
@@ -599,16 +599,19 @@ impl<'a> Body<'a> {
                     };
                     lay.places = self.places(&lay, ground.px);
                     lays.push(lay);
-                }
-                if left < before {
-                    self.design.from.extend([Chosen::of(drawn), Chosen::of(*r)]);
+                    from.push([Chosen::of(drawn), Chosen::of(*r)]);
                 }
             }
         }
         let mut left = MOST;
         for (k, lay) in lays.iter().enumerate() {
             let each = fair(left, lays[k..].iter().map(Lay::likely));
-            left -= self.lay(lay, &ground, each, left);
+            let laid = self.lay(lay, &ground, each, left);
+            left -= laid;
+            // The next of the same choice was chosen from the same.
+            if laid > 0 && !self.design.from.ends_with(&from[k]) {
+                self.design.from.extend(from[k].clone());
+            }
         }
     }
 

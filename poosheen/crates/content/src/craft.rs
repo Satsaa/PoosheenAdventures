@@ -6,7 +6,7 @@
 
 use crate::creature::{Fit, MarkSketch, PartSketch, Sketch, SkinSketch, Socket};
 use crate::formula::{Name, Num, Scope, Word};
-use crate::item::{Craft, Make, Piece, Stuff, Trait};
+use crate::item::{Craft, Make, Piece, Stuff, Trait, Used};
 use crate::model::{Bone, Clip, Flow, Form, Grip, Join, Mark, Model, Motion, Part, Shape, Skin};
 use crate::model::{Track, V3};
 use crate::words::Words;
@@ -134,7 +134,7 @@ struct Look {
     craft: Ref<Craft>,
     model: Model,
     light: Option<Light>,
-    used: Vec<(&'static str, u16)>,
+    used: Used,
 }
 
 /// What looks of one item have used up so far.
@@ -242,7 +242,7 @@ fn looks(content: &Content, name: &str, thing: &Thing) -> Vec<Result<Look, Strin
         .collect()
 }
 
-type Made = (Model, Vec<(&'static str, u16)>);
+type Made = (Model, Used);
 
 /// One look of so many, with the pieces and stuffs that went into it.
 fn bench(
@@ -334,7 +334,7 @@ struct Bench<'a> {
     /// What plays each part.
     roles: Vec<(u64, &'a Stuff)>,
     tracks: Vec<Track>,
-    used: Vec<(&'static str, u16)>,
+    used: Used,
     missing: Option<String>,
 }
 

@@ -44,7 +44,7 @@ pub use defs::*;
 pub use dial::{Dial, Recipe};
 pub use holder::{Holder, Seat, Usual, Worth};
 pub use inside::*;
-pub use item::{Craft, Make, Piece, Stuff, Trait};
+pub use item::{Craft, Make, Piece, Stuff, Trait, Used};
 pub use magic::{Aura, Magic};
 pub use model::Model;
 pub use mood::{Mood, Particle};

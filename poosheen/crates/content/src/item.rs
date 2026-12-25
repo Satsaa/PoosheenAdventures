@@ -29,8 +29,11 @@ pub struct Make {
     pub leans: Vec<(Word, f32)>,
     /// What went into each look, by folder and number. Known once content is read.
     #[serde(skip)]
-    pub of: Vec<(Ref<Model>, Vec<(&'static str, u16)>)>,
+    pub of: Vec<(Ref<Model>, Used)>,
 }
+
+/// What something is made with: folders, and numbers in them.
+pub type Used = Vec<(&'static str, u16)>;
 
 /// How a sort of item is built. Its sketch is drawn upright, facing south, in tiles. Formulas know its dials, `fine`
 /// and `age` from 0 to 1, and every word the item has as 1.
