@@ -101,13 +101,15 @@ struct Tile {
     is: bool,
 }
 
+/// Of a mark that must stay readable: which solid it is on, its middle, and a glint with the middle and size of that.
+type Kept = (usize, V3, Option<(usize, V3, f32)>);
+
 /// A mark where it is, in the space of the bone it is on.
 struct Laid {
     mark: usize,
     on: usize,
     placed: Placed,
-    /// For one that must stay readable: which solid it is on, its middle, half its size, and a glint.
-    keep: Option<(usize, V3, Option<(usize, V3, f32)>)>,
+    keep: Option<Kept>,
     /// How far from its middle it may paint.
     reach: f32,
 }

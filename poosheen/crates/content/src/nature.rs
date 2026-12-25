@@ -30,7 +30,7 @@ pub struct Nature {
     pub name: String,
     /// What it is, for the encyclopedia.
     pub about: String,
-    pub sort: Sort,
+    pub sort: Realm,
     /// How many plain species there are of it, without those a guise gives.
     pub many: u8,
     /// Measures in which its species differ, from and to. They are spread evenly over them. Those that guises turn go
@@ -55,7 +55,7 @@ impl Kind for Nature {
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Sort {
+pub enum Realm {
     Plant,
     Rock,
 }
@@ -69,7 +69,7 @@ pub struct Guise {
     pub way: Way,
     /// For one sort only, if it says so.
     #[serde(default)]
-    pub sort: Option<Sort>,
+    pub sort: Option<Realm>,
     /// Not for plans whose species carry one of these tags.
     #[serde(default)]
     pub never: Vec<String>,

@@ -601,8 +601,8 @@ impl Book {
             Of::File(p) if self.pages[p].folder == "natures" => {
                 let sort = self.content.natures[Ref::new(self.pages[p].index)].sort;
                 Some(match sort {
-                    content::Sort::Plant => "Plant plan",
-                    content::Sort::Rock => "Rock plan",
+                    content::Realm::Plant => "Plant plan",
+                    content::Realm::Rock => "Rock plan",
                 })
             }
             Of::File(p) if self.pages[p].folder == "guises" => {
