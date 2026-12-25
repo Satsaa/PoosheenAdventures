@@ -690,7 +690,8 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     // Many on one spot make it no brighter than one close by, and keep their color.
     var free = 1.0;
     if filled && l.hue.y > 0.0 {
-        free = reaches(vec2<f32>(f32(world.x), f32(world.y + z)) + 0.5);
+        // A thing stands on a spot farther down the picture. Walls are drawn on the very tiles that are theirs.
+        free = reaches(vec2<f32>(f32(world.x), f32(world.y + select(0, z, thing))) + 0.5);
     }
     // Magic lies on the ground, and on whatever stands there.
     var spell = Aura(0.0, 0);

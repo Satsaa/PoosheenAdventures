@@ -77,6 +77,42 @@ impl Vertex {
     }
 }
 
+/// Where a band goes on: the tile, as steps from its own, with the triangle and edge that [`crate::key::Band`] names.
+/// `end` is what [`Around::end`] says of the one in this triangle, at its start if `clockwise`.
+pub fn next(tri: Tri, edge: u8, end: u8, clockwise: bool) -> (Point, Tri, u8) {
+    let here = Point::new(0, 0);
+    let corners = [here, Point::new(1, 0), Point::new(1, 1), Point::new(0, 1)];
+    let k = tri as usize;
+    let v = match (edge, clockwise) {
+        (0, true) | (2, false) => Vertex::Corner(corners[k]),
+        (0, false) | (1, true) => Vertex::Corner(corners[(k + 1) % 4]),
+        _ => Vertex::Middle(here),
+    };
+    // From the first lower cell to the last. Each end has half of what they take up.
+    let n = v.cells();
+    let more = (usize::from(end & ANGLE) * n / 8).max(1) - 1;
+    let start = (0..n).find(|i| v.cell(*i) == (here, tri)).unwrap_or(0);
+    let last = if clockwise {
+        start + more
+    } else {
+        start + n - more % n
+    };
+    let (p, t) = v.cell(last % n);
+    let edge = match v {
+        Vertex::Middle(_) => 2 - u8::from(clockwise),
+        Vertex::Corner(o) => {
+            // The side of a triangle starts at the corner of its own number, and the cuts meet both ends of it.
+            let starts = corners[t as usize] == Point::new(o.x - p.x, o.y - p.y);
+            match (starts, clockwise) {
+                (true, true) => 2,
+                (false, false) => 1,
+                _ => 0,
+            }
+        }
+    };
+    (p, t, edge)
+}
+
 /// Up a wall that looks this way, as steps between tiles.
 pub const fn up(face: Dir8) -> (i32, i32) {
     match face {

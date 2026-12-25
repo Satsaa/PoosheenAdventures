@@ -828,6 +828,79 @@ fn floors_are_outlined_wherever_they_end() {
     );
 }
 
+/// The bank of a pond wanders along every edge, the straight ones and the slanting ones. What is built keeps its line.
+#[test]
+fn natural_shores_wander_and_built_ones_do_not() {
+    const PX: i32 = 32;
+    const CUT: i32 = 2;
+    let c = content();
+    let find = |name: &str| c.materials.find(name).expect("a material").index;
+    let water = find("water");
+    let liquid = &c.materials[content::Ref::new(water)];
+    let foam = liquid.liquid.as_ref().and_then(|l| l.foam);
+    let wet = [Some(liquid.ramp.index), foam.map(|f| f.index)];
+    let mut set = Tileset::new(&c, PX as u16);
+    // How far the first land that one meets from outside comes and goes, along three sides and two slants.
+    let mut spread = |name: &str| {
+        let (from, long) = (2, 8);
+        let mut a = Area::new("an island", AreaKind::Surface, 12, 12);
+        let sea = cell(Form::Liquid { depth: 1 }, 0, water);
+        fill(&mut a, &octagon(0, 0, 12, 12, 0), sea);
+        let land = cell(Form::Floor, 0, find(name));
+        fill(&mut a, &octagon(from, from, long, long, CUT), land);
+        let seen = compose(&mut set, &a, 0.0, Layer::Edge);
+        let on = |x: i32, y: i32| {
+            let t = &seen.texels[(y * seen.w + x) as usize];
+            t.cover != Cover::None && !wet.contains(&Some(u16::from_le_bytes(t.ramp)))
+        };
+        let (w, h) = (12 * PX, 12 * PX);
+        let down = |x: i32| (0..h).find(|y| on(x, *y)).expect("land");
+        let east = |y: i32| (0..w).find(|x| on(*x, y)).expect("land");
+        let west = |y: i32| (0..w).find(|x| on(w - 1 - x, y)).expect("land");
+        // Away from the corners, which are round.
+        let (near, far) = (from * PX + PX / 2, (from + long) * PX - PX / 2);
+        let side = || near + CUT * PX..far - CUT * PX;
+        let edges: [Vec<i32>; 5] = [
+            side().map(down).collect(),
+            side().map(east).collect(),
+            side().map(west).collect(),
+            (near..near + (CUT - 1) * PX).map(|x| down(x) + x).collect(),
+            (far - (CUT - 1) * PX..far).map(|x| down(x) - x).collect(),
+        ];
+        edges.map(|at| {
+            let mean = at.iter().sum::<i32>() as f32 / at.len() as f32;
+            let off = at.iter().map(|v| (*v as f32 - mean).powi(2));
+            (off.sum::<f32>() / at.len() as f32).sqrt()
+        })
+    };
+    let mut all = 0.0;
+    let natural = [
+        "grass",
+        "badlands",
+        "meadow",
+        "prairie",
+        "forest_floor",
+        "leaf_litter",
+        "moor",
+        "marsh",
+        "fell",
+        "snow",
+    ];
+    for name in natural {
+        let ragged = c.materials[content::Ref::new(find(name))].ragged;
+        // As a share of how ragged it is.
+        let edges = spread(name).map(|s| s / (ragged * PX as f32));
+        let mean = edges.iter().sum::<f32>() / edges.len() as f32;
+        assert!(mean > 0.1, "{name} is nearly straight: {edges:?}");
+        all += mean / natural.len() as f32;
+    }
+    assert!(all > 0.15, "shores hardly wander: {all}");
+    for name in ["plaza", "cobble"] {
+        let [north, west, east, ..] = spread(name);
+        assert_eq!([north, west, east], [0.0; 3], "{name} is not straight");
+    }
+}
+
 /// Over a pit in a room every wall goes on down, whichever way it looks, and is lost in the dark. A floor never does:
 /// it shows a few pixels of how thick it is, on its lower side.
 #[test]

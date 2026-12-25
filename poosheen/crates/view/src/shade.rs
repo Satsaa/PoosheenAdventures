@@ -184,7 +184,10 @@ impl Land<'_> {
         const STEP: f32 = 3.0;
         // Light has to get a little into a face that looks south, or all of an upright one were dark.
         const FACE: f32 = 5.0;
-        let mut inside = false;
+        // The wall that a lamp hangs on is no wall before it: light leaves that one to where it looks.
+        let mut own = self.cell(x, y - self.level as f32 * self.px);
+        own = own.filter(|c| self.area.kind != AreaKind::Surface && self.rises(c));
+        let mut inside = own.is_some();
         let mut d = STEP;
         while d < far {
             let (x, y) = (x + dx * d, y + dy * d);
@@ -210,21 +213,49 @@ impl Land<'_> {
             if dy < 0.0 && self.cell(x, row + leans + FACE).is_some_and(faces) {
                 return Some(d);
             }
-            let within = self.cell(x, row).is_some_and(|c| self.rises(&c));
-            if inside && !within {
-                return Some(d);
+            let within = self.cell(x, row).filter(|c| self.rises(c));
+            if within.is_none() {
+                let looks = own.take().is_some_and(|c| match c.form {
+                    Form::Wall { face, .. } | Form::Fall { flow: face, .. } => {
+                        let (fx, fy) = face.delta();
+                        fx as f32 * dx + fy as f32 * dy > 0.0
+                    }
+                    _ => false,
+                });
+                if inside && !looks {
+                    return Some(d);
+                }
+            } else if own.is_some() {
+                own = within;
             }
-            inside = within;
+            inside = within.is_some();
             d += STEP;
         }
         None
     }
 }
 
+/// The level of the ground that a lamp belongs to. Without a sky that is not told by how high it is: one that hangs up on a
+/// wall would be over all walls, and shine into the rooms beside.
+fn level(area: &Area, px: i32, spot: Spot) -> i32 {
+    let most = spot.z.div_euclid(px);
+    if area.kind == AreaKind::Surface {
+        return most;
+    }
+    let lies = |level: &i32| {
+        let row = spot.at.y + spot.z - level * px;
+        let tile = Point::new(spot.at.x.div_euclid(px), row.div_euclid(px));
+        let on = |v: i32| (v.rem_euclid(px) as f32 + 0.5) / px as f32;
+        let cell = area.cell(tile, Tri::at(on(spot.at.x), on(row)));
+        cell.is_some_and(|c| c.form != Form::Void && i32::from(c.level) == *level)
+    };
+    (0..=most).rev().find(lies).unwrap_or(most)
+}
+
 /// What the land takes of a lamp's light.
 fn land(area: &Area, px: i32, spot: Spot, far: f32, scale: f32) -> Row {
     let mut row = [CLEAR; WAYS];
-    let level = spot.z.div_euclid(px);
+    let level = level(area, px, spot);
     let tile = Point::new(spot.at.x.div_euclid(px), spot.at.y.div_euclid(px));
     let tiles = (far / px as f32) as i32 + 2;
     let near = |b: &&Building| {
@@ -478,6 +509,39 @@ mod tests {
                 110.0
             };
             assert!(f32::from(*s) > far * 0.8, "way {x:.2} {y:.2} ends at {s}");
+        }
+    }
+
+    #[test]
+    fn a_lamp_high_on_a_wall_lights_its_room_and_not_the_next() {
+        let mut a = Area::new("a room", AreaKind::Built, 20, 20);
+        let square = |x, y, w, h| octagon(x, y, w, h, 0);
+        fill(&mut a, &square(5, 5, 8, 8), cell(Form::Floor, 0, 0));
+        let sides = [
+            (square(4, 5, 1, 8), Dir8::E),
+            (square(13, 5, 1, 8), Dir8::W),
+            (square(5, 4, 8, 1), Dir8::S),
+            (square(5, 13, 8, 1), Dir8::N),
+        ];
+        for (side, face) in sides {
+            fill(&mut a, &side, cell(Form::Wall { face, row: 0 }, 0, 0));
+        }
+        // In the middle of the west wall and of the east wall, a third of a tile up and more than a tile.
+        for (x, room) in [(4, 0), (13, WAYS / 2)] {
+            for z in [PX / 3, PX + 8] {
+                let spot = Spot {
+                    at: Point::new(x * PX + PX / 2, 9 * PX - z),
+                    z,
+                    up: 8,
+                };
+                let r = row_of(&a, spot, 120.0);
+                assert_eq!(r[room], CLEAR, "{z} up it does not light its room");
+                let back = r[(room + WAYS / 2) % WAYS];
+                assert!(
+                    (PX / 2 - 3..=PX / 2 + 3).contains(&i32::from(back)),
+                    "{z} up it lights what is {back} behind its wall"
+                );
+            }
         }
     }
 }
