@@ -3,7 +3,7 @@
 use crate::key::*;
 use crate::sketch::{cell, fill, octagon, raise};
 use crate::{CHUNK, Tileset};
-use art::{Bitmap, Cover};
+use art::{Bitmap, Cover, Texel};
 use content::Content;
 use core_::{Area, AreaKind, Dir8, Form, Placed, Point};
 use std::collections::HashSet;
@@ -15,6 +15,15 @@ fn hill(c: &Content, wall: &str, ground: &str) -> Area {
     fill(&mut a, &[(0, 0), (46, 0), (46, 30), (0, 30)], floor);
     raise(&mut a, &octagon(2, 2, 42, 26, 4), 0, m(wall), m(ground));
     a
+}
+
+/// The pixel at a spot counted from the pivot. Pictures are cut to what is in them: outside there is nothing.
+fn pixel(b: &Bitmap, x: i32, y: i32) -> Texel {
+    let (x, y) = (x + b.pivot.x, y + b.pivot.y);
+    if !(0..i32::from(b.w)).contains(&x) || !(0..i32::from(b.h)).contains(&y) {
+        return Texel::default();
+    }
+    b.texels[(y * i32::from(b.w) + x) as usize]
 }
 
 fn laid(set: &mut Tileset, a: &Area) -> Vec<(Key, Bitmap)> {
@@ -309,10 +318,7 @@ fn the_top_of_a_rooms_wall_is_uneven() {
                 continue;
             }
             for x in 0..32 {
-                let there = |up: &i32| {
-                    let at = (31 - up + b.pivot.y) * i32::from(b.w) + b.pivot.x + x;
-                    b.texels[at as usize].cover != Cover::None
-                };
+                let there = |up: &i32| pixel(&b, x, 31 - up).cover != Cover::None;
                 heights.push((0..32).take_while(there).count());
             }
         }
@@ -360,11 +366,11 @@ fn rock_between_rooms_has_no_straight_edge() {
                         Dir8::S => [(i, 31), (i, 0)],
                         _ => [(0, i), (31, i)],
                     };
-                    let at = |b: &Bitmap, (x, y): (i32, i32)| {
-                        b.texels[((y + b.pivot.y) * i32::from(b.w) + x + b.pivot.x) as usize]
-                    };
-                    let (on, off) = (at(&cap, on), at(&skirt, off));
+                    let (on, off) = (pixel(&cap, on.0, on.1), pixel(&skirt, off.0, off.1));
                     all += 1;
+                    if on.cover == Cover::None || off.cover == Cover::None {
+                        continue;
+                    }
                     let turned = (0..3).any(|n| on.normal[n].abs_diff(off.normal[n]) > 24);
                     // A step of tone at most.
                     same += i32::from(!turned && on.tone.abs_diff(off.tone) < 48);
