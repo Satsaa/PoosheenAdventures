@@ -736,7 +736,8 @@ fn code_names_no_entry() {
         for n in &names {
             assert!(
                 !text.contains(&format!("\"{n}\"")),
-                "{} asks for {n}",
+                "{} has the word \"{n}\", which is also the name of an entry. If the entry is new, give its file \
+                 another name; if the code is, let it ask for a word that entries carry",
                 path.display()
             );
         }

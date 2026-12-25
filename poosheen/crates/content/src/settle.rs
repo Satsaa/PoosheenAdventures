@@ -3,7 +3,7 @@
 //!
 //! Likelihoods are of the kind "one for so many homes", so a town twice as large has twice as much.
 
-use crate::{Kind, Material, Ref, Shell, Tag, Thing, Wanted};
+use crate::{Content, Kind, Material, Ref, Shell, Tag, Thing, Wanted};
 use serde::Deserialize;
 
 /// What a place is like, each 0 to 1. Used with a factor: above 0 it is sought, below 0 shunned.
@@ -256,6 +256,7 @@ pub struct Use {
     pub bank: u8,
     /// What stands beside its door, and how likely.
     #[serde(default)]
+    #[serde(deserialize_with = "crate::picks")]
     pub front: Vec<(Ref<Thing>, f32)>,
     /// What is set into its wall over the door, such as the sails of a mill.
     #[serde(default)]
@@ -272,6 +273,9 @@ pub struct Use {
     /// Whether anyone may walk in and buy, sleep, pray.
     #[serde(default)]
     pub open: bool,
+    /// Every settlement that has one of these has it as well, so many times as often. So a new building is one file.
+    #[serde(default)]
+    pub like: Vec<(Ref<Self>, f32)>,
 }
 impl Kind for Use {
     const FOLDER: &'static str = "uses";
@@ -288,6 +292,32 @@ impl Kind for Use {
         }
         if self.floors.0 == 0 {
             out.push("a building has a floor".into());
+        }
+    }
+}
+
+impl Content {
+    /// Gives settlements the buildings that are `like` those they have.
+    pub(crate) fn settle(&mut self) {
+        let all = self.uses.iter();
+        let like =
+            all.flat_map(|(this, _, u)| u.like.iter().map(move |(of, part)| (this, *of, *part)));
+        for (this, of, part) in like {
+            for s in &mut self.settlements.entries {
+                let home = s.lives.iter().find(|l| l.0 == of).map(|l| l.1);
+                if !s.lives.iter().any(|l| l.0 == this) {
+                    s.lives.extend(home.map(|often| (this, often * part)));
+                }
+                let other = s.has.iter().find(|h| h.what == of).cloned();
+                if !s.has.iter().any(|h| h.what == this) {
+                    s.has.extend(other.map(|h| Has {
+                        what: this,
+                        // Only what is named there makes a settlement what it is.
+                        likely: (h.likely * part).min(0.99),
+                        ..h
+                    }));
+                }
+            }
         }
     }
 }
@@ -324,6 +354,7 @@ pub struct Plot {
     pub ground: Option<Ref<Material>>,
     /// What stands around it. There is always a way in.
     #[serde(default)]
+    #[serde(deserialize_with = "crate::picks")]
     pub border: Vec<(Ref<Thing>, f32)>,
     #[serde(default)]
     pub rows: Vec<Row>,
@@ -350,6 +381,7 @@ impl Kind for Plot {
 #[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Row {
+    #[serde(deserialize_with = "crate::picks")]
     pub things: Vec<(Ref<Thing>, f32)>,
     /// Tiles from one to the next, east and south.
     #[serde(default = "each")]
@@ -378,7 +410,9 @@ pub struct Road {
     #[serde(default)]
     pub country: Vec<(Wanted, f32)>,
     /// What takes it over water and up walls.
+    #[serde(deserialize_with = "crate::picks")]
     pub bridges: Vec<(Ref<Thing>, f32)>,
+    #[serde(deserialize_with = "crate::picks")]
     pub stairs: Vec<(Ref<Thing>, f32)>,
 }
 impl Kind for Road {
@@ -398,6 +432,7 @@ impl Kind for Road {
 #[serde(deny_unknown_fields)]
 pub struct Dressing {
     pub name: String,
+    #[serde(deserialize_with = "crate::picks")]
     pub things: Vec<(Ref<Thing>, f32)>,
     pub at: Spot,
     /// For places along something: tiles from one to the next on average. For single places: how many

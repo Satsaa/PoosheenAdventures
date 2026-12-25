@@ -19,6 +19,7 @@ view                          open a window
 view shot [choices] out.png   write a picture
 view bench [choices]          measure
 view places [choices]         where towns, dungeons, bosses and puzzles are
+view check                    what is wrong with the entries, and what is perhaps not as it was meant
 view knobs                    all that can be set about the look, one by one
 view export [choices] [FILE]  write settings as text, of graphics unless --of says world or view
 view shaders FOLDER           write the shaders as the card gets them
@@ -261,39 +262,30 @@ fn taken(file: &str, s: &mut Settings) -> Result<export::Taken, String> {
     Ok(got)
 }
 
-/// Every entry under a folder, named as those built in are.
-fn walk(dir: &Path, name: &str, out: &mut Vec<(String, String)>) -> std::io::Result<()> {
-    for entry in std::fs::read_dir(dir)? {
-        let path = entry?.path();
-        let own = path
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned();
-        let whole = if name.is_empty() {
-            own
-        } else {
-            format!("{name}/{own}")
-        };
-        if path.is_dir() {
-            walk(&path, &whole, out)?;
-        } else if whole.ends_with(".ron") {
-            out.push((whole, std::fs::read_to_string(&path)?));
-        }
-    }
-    Ok(())
+/// The files built in, or those of the folder in `CONTENT`.
+fn files() -> Result<Vec<(String, String)>, String> {
+    let Some(root) = std::env::var_os("CONTENT") else {
+        return Ok(Content::embedded_files());
+    };
+    Content::files(Path::new(&root)).map_err(|p| p.join("\n"))
 }
 
 fn content() -> Result<Arc<Content>, String> {
-    let Some(root) = std::env::var_os("CONTENT") else {
-        return Content::embedded().map(Arc::new).map_err(|p| p.join("\n"));
-    };
-    let mut files = Vec::new();
-    walk(Path::new(&root), "", &mut files).map_err(|e| format!("{}: {e}", root.display()))?;
-    files.sort();
-    Content::from_files(&files)
+    Content::from_files(&files()?)
         .map(Arc::new)
         .map_err(|p| p.join("\n"))
+}
+
+/// Says what is wrong with the content, and what of it is probably not as it was meant.
+fn check() -> Result<(), String> {
+    let files = files()?;
+    Content::from_files(&files).map_err(|p| p.join("\n"))?;
+    let doubts = Content::doubts(&files).map_err(|p| p.join("\n"))?;
+    println!("{} files, all of them can be read", files.len());
+    for d in &doubts {
+        println!("perhaps not as meant: {d}");
+    }
+    Ok(())
 }
 
 fn viewer(
@@ -855,6 +847,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         Some("bench") => bench(turned(read(&args[1..])?)?),
         Some("places") => places(&turned(read(&args[1..])?)?),
         Some("export") => told(&turned(read(&args[1..])?)?),
+        Some("check") => check(),
         Some("knobs") => {
             print!("{}", knobs::list());
             Ok(())
