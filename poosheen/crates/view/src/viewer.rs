@@ -1678,15 +1678,6 @@ impl Viewer {
                 l.reach *= reach;
             }
             if shaded {
-                // Who has no width throws none in the light of lamps.
-                let still = match knobs.choice(Knob::LampShadowOf) {
-                    0 => false,
-                    1 => indoors,
-                    _ => true,
-                };
-                for s in self.sprites.iter_mut().filter(|s| still && s.alive) {
-                    s.girth = 0.0;
-                }
                 scene.shade(
                     lit_from,
                     lit_to,
@@ -1705,6 +1696,17 @@ impl Viewer {
         };
         if far.is_none() {
             self.drift(&light, &room, &knobs);
+        }
+        let still = match knobs.choice(Knob::LampShadowOf) {
+            0 => false,
+            1 => indoors,
+            _ => true,
+        };
+        if shaded && still {
+            // Who has no width throws none in the light of lamps.
+            for s in self.sprites.iter_mut().filter(|s| s.alive) {
+                s.girth = 0.0;
+            }
         }
         self.soon.clear();
         let world_dots = self.dots.len();

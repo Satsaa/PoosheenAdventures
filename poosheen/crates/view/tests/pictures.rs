@@ -5,7 +5,7 @@ use art::{Bitmap, Palette};
 use content::Content;
 use core_::{AreaKind, Dir8, Form, Placed, Point, World};
 use pa_view::demo::Demo;
-use pa_view::knobs::{KNOBS, Kind};
+use pa_view::knobs::{KNOBS, Kind, Knob};
 use pa_view::offscreen::Offscreen;
 use pa_view::settings::{self, Graphics, What};
 use pa_view::views::VIEWS;
@@ -534,6 +534,48 @@ fn every_graphics_setting_and_knob_is_seen_somewhere() {
     );
 }
 
+/// Whoever is alive can go without a shadow in the light of lamps, and a barrel beside them keeps its own.
+#[test]
+fn only_the_living_go_without_shadows_of_lamps() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let content = content();
+    let lives = |t: &Placed| {
+        let known = content.things.iter().find(|k| k.0.index == t.thing);
+        known.is_none_or(|k| k.2.actor.is_some())
+    };
+    let barrel = content.things.find("barrel").expect("a barrel").index;
+    for folk in [true, false] {
+        let mut v = viewer_of(9.0, Zoom::Near(1), (240, 150), |w| {
+            let halls = &mut w.areas[2];
+            halls.things.retain(|t| folk || !lives(t));
+            let lamp = halls.things.iter().find(|t| t.at == Point::new(6, 4));
+            let lamp = lamp.expect("a lamp").clone();
+            for (thing, x, y) in [(lamp.thing, 8, 11), (barrel, 7, 12)] {
+                halls.things.push(Placed {
+                    thing,
+                    at: Point::new(x, y),
+                    ..lamp.clone()
+                });
+            }
+            halls.things.sort_by_key(|t| (t.at.y, t.at.x));
+        });
+        // Somebody stands two tiles from the lamp.
+        v.go(2, Some(Point::new(9, 11)));
+        look(&mut off, &mut v);
+        let mut with = |text: &str| {
+            v.draw_by(|g| g.say(text).map(|_| ())).expect("a setting");
+            look(&mut off, &mut v)
+        };
+        let all = with("lamp-shadow-of=everything");
+        for of in ["still-things-indoors", "still-things"] {
+            let same = with(&format!("lamp-shadow-of={of}")) == all;
+            assert_eq!(same, !folk, "{of}, with folk: {folk}");
+        }
+        assert!(with("lamp-shadow-where=nowhere") != all, "no shadows");
+    }
+}
+
 #[test]
 fn every_view_shows_something_of_its_own() {
     let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
@@ -681,7 +723,7 @@ impl Supply for Yard {
         let size = PX * self.chunk();
         let mut b = match id.0.checked_sub(Things::IDS) {
             None => return self.things.strip(id),
-            Some(0) => Bitmap::new(size as u16, size as u16, Point::new(0, 0)),
+            Some(0) => Bitmap::new(PX as u16, PX as u16, Point::new(0, 0)),
             Some(_) => Bitmap::new(
                 size as u16,
                 (HIGH + DEEP) as u16,
@@ -707,9 +749,9 @@ impl Supply for Yard {
 
     fn pieces(&self, chunk: Point) -> Vec<Piece> {
         let side = PX * self.chunk();
-        let piece = |n, y| Piece {
+        let piece = |n, x: i32, y| Piece {
             strip: self.own(n),
-            at: Point::new(chunk.x * side, y),
+            at: Point::new(chunk.x * side + x, y),
             z: 0,
             layer: n as u8,
             stands: None,
@@ -717,9 +759,14 @@ impl Supply for Yard {
             surface: self.surface,
             house: None,
         };
-        let mut all = vec![piece(0, chunk.y * side)];
+        // A piece for each tile, as real ground has: that is how one knows where there is water.
+        let tiles =
+            (0..self.chunk().pow(2)).map(|i| (i % self.chunk() * PX, i / self.chunk() * PX));
+        let mut all: Vec<Piece> = tiles
+            .map(|(x, y)| piece(0, x, chunk.y * side + y))
+            .collect();
         if self.wall && chunk.y == 0 {
-            all.push(piece(1, FOOT));
+            all.push(piece(1, 0, FOOT));
         }
         all
     }
@@ -731,6 +778,8 @@ struct Set<'a> {
     lamps: Vec<Lamp>,
     dots: Vec<Dot>,
     shadows: bool,
+    /// Whether water shows what stands at it.
+    mirrors: bool,
     /// How white it is with snow, and where one looks.
     white: f32,
     corner: Point,
@@ -744,6 +793,7 @@ impl<'a> Set<'a> {
             lamps: Vec::new(),
             dots: Vec::new(),
             shadows: false,
+            mirrors: true,
             white: 0.0,
             corner: Point::new(0, 0),
         }
@@ -751,6 +801,13 @@ impl<'a> Set<'a> {
 
     fn draw(&self, off: &mut Offscreen) -> Rgba {
         let canvas = off.canvas(SIZE.0, SIZE.1);
+        let mut switches = Switches {
+            shadows: self.shadows,
+            ..Switches::default()
+        };
+        if !self.mirrors {
+            switches.knobs.set(Knob::ReflectionStrength, 0.0);
+        }
         off.renderer.render(
             &Frame {
                 supply: self.yard,
@@ -789,10 +846,7 @@ impl<'a> Set<'a> {
                 snow: None,
                 dots: &self.dots,
                 guides: 0,
-                switches: Switches {
-                    shadows: self.shadows,
-                    ..Switches::default()
-                },
+                switches,
                 open: false,
                 overlay: None,
             },
@@ -850,11 +904,13 @@ fn water_shows_what_the_picture_does_not() {
         let mut yard = Yard::new(&content, false);
         yard.surface = surface;
         let mut set = Set::new(&yard);
-        let bare = set.draw(&mut off);
         let strip = yard.things.id(model, "idle", Dir8::S);
         set.sprites = vec![Sprite::new(strip, Point::new(128, y), 0)];
         let with = set.draw(&mut off);
-        changed(&bare, &with)
+        // Its hoops shine on whatever is around it, so it stands there in both.
+        set.mirrors = false;
+        let without = set.draw(&mut off);
+        changed(&without, &with)
             .into_iter()
             .filter(move |p| p.y > y + 8)
             .count()
