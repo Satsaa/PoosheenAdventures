@@ -2,7 +2,7 @@
 //! try out new ones.
 
 use content::Content;
-use content::tale::{At, Change, Find, Kin, YEAR};
+use content::tale::{At, Change, Find, Kin, Step, Text, YEAR};
 use graph::plan::Gift;
 use pa_tale as tale;
 use std::collections::{BTreeMap, BTreeSet};
@@ -247,6 +247,76 @@ fn nobody_has_three_parents() {
         }
     });
     assert_eq!(most.into_inner().unwrap(), 2, "nobody has both");
+}
+
+/// Whoever a story marries off, or has long outlived a husband, has no one at home.
+#[test]
+fn nobody_married_is_courted() {
+    let met = std::sync::Mutex::new(0);
+    over(0..core_::trials(60), |seed| {
+        let t = told(seed, 5);
+        for q in &t.quests {
+            for f in &t.content.quests[q.shape].find {
+                let Find::Person(name, who) = f else { continue };
+                if !who.single {
+                    continue;
+                }
+                let p = &t.people[q.frames[0].person(name).unwrap() as usize];
+                let wed = p.kin.iter().any(|k| k.0 == Kin::Partner);
+                assert!(!wed, "seed {seed}: {} is married", p.full());
+                *met.lock().unwrap() += 1;
+            }
+        }
+    });
+    assert!(met.into_inner().unwrap() > 0, "no story is about that");
+}
+
+/// Some of those out of the ordinary have no trade but their name, and "Bober, the Bober" is no way to speak of them.
+#[test]
+fn only_a_trade_is_told_as_one() {
+    let c = content();
+    let odd = |f: &content::tale::Figure| {
+        f.many.is_none() || f.name.starts_with("the ") || f.name.starts_with("somebody")
+    };
+    let check = |file: &str, finds: &[Find], texts: Vec<&Text>| {
+        for find in finds {
+            let Find::Person(name, who) = find else {
+                continue;
+            };
+            let suits = who.suits();
+            let fits = |f: &content::tale::Figure| {
+                who.kin.is_none() && suits.weigh(|w| f.tags.iter().any(|t| t.0 == w)) > 0.0
+            };
+            let Some((_, figure, _)) = c.figures.iter().find(|f| odd(f.2) && fits(f.2)) else {
+                continue;
+            };
+            for t in &texts {
+                t.fill(|n, field| {
+                    assert!(
+                        n != name || field != "trade",
+                        "{file}: {name} may be {figure}, who has no trade"
+                    );
+                    String::new()
+                });
+            }
+        }
+    };
+    let of = |steps: &'static [Step]| steps.iter().flat_map(|s| s.says.iter().chain(&s.log));
+    for (_, name, q) in c.quests.iter() {
+        let mut texts: Vec<&Text> = q.asks.iter().chain(&q.rumours).collect();
+        texts.extend(of(&q.steps));
+        for e in &q.ends {
+            texts.extend(of(&e.steps));
+            texts.extend(e.choice.iter().chain(&e.says).chain(&e.later));
+        }
+        check(name, &q.find, texts);
+    }
+    for (_, name, m) in c.means.iter() {
+        check(name, &m.find, of(&m.steps).collect());
+    }
+    for (_, name, l) in c.lines.iter() {
+        check(name, &l.find, l.says.iter().chain(&l.plain).collect());
+    }
 }
 
 /// Of whom there is only one, there is one whenever their event is on.

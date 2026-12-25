@@ -3,7 +3,7 @@
     about: "The stream has gone thin. Upstream somebody is very proud of the reason.",
     weight: 2,
     find: [
-        Person("dry", (any: ["farmer", "fisher", "gardener"])),
+        Person("dry", (any: ["farmer", "fisher", "gardener"], never: ["odd-knoblin"])),
         Person("bober", (all: ["bober"])),
         Thing("part", (any: ["builder"])),
         Place("stream", (any: ["water", "farmland"], never: ["in-town"], near: "dry")),

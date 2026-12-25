@@ -129,6 +129,9 @@ impl Tale<'_> {
         {
             return 0.0;
         }
+        if w.single && me.kin.iter().any(|k| k.0 == Kin::Partner) {
+            return 0.0;
+        }
         if let Some((kin, n)) = &w.kin {
             let other = f.person(n).map(|o| &self.people[o as usize]);
             if !other.is_some_and(|o| o.kin.contains(&(*kin, p))) {

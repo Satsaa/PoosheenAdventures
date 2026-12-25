@@ -562,6 +562,8 @@ pub struct Who {
     pub elsewhere: Option<String>,
     /// Is no kin of theirs and lives in another house.
     pub stranger: Option<String>,
+    /// Is married to nobody.
+    pub single: bool,
 }
 
 #[derive(Deserialize, Debug, Clone, Default)]
