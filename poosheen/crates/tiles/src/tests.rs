@@ -587,6 +587,82 @@ fn steps_are_the_same_on_every_side() {
     }
 }
 
+/// No part of a stair or ladder touches the wall behind it without a dark line between them, and none runs out of its
+/// strip or down to the ground, where there would be no place for that line.
+#[test]
+fn stairs_have_a_whole_outline() {
+    let c = content();
+    let set = Tileset::new(&c, 32);
+    for (span, steps) in climbing(&c) {
+        for face in Dir8::ALL {
+            let depth = if face.southward() { 2 } else { 1 };
+            for row in 0..depth {
+                let s = flight(span, face, row, depth);
+                let (mut lines, mut dark) = (0, 0);
+                for (x, y) in (0..32 * 32).map(|i| (i % 32, i / 32)) {
+                    if set.stock.stair_met(&s, x, y).is_none() {
+                        continue;
+                    }
+                    let here = format!("{span} {face:?} {row} {x} {y}");
+                    let [across, wide, up] = set.stock.stair_place(&s, x, y);
+                    assert!(across > 0.9 && across < wide - 0.9, "{here}: {across}");
+                    let top = f32::from(depth) * 32.0;
+                    assert!(up > 0.9 && (steps || up < top - 0.9), "{here}: {up}");
+                    for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                        let (x, y) = (x + dx, y + dy);
+                        if !(0..32).contains(&x) || !(0..32).contains(&y) {
+                            continue;
+                        }
+                        // Over the crest and the foot of a row the tile goes on with another one.
+                        let near = set.stock.stair_place(&s, x, y);
+                        if (near[2] - up).abs() > 2.0 || (near[0] - across).abs() > 2.0 {
+                            continue;
+                        }
+                        if set.stock.stair_met(&s, x, y).is_none() {
+                            let beside = set.stock.stair_texel(&s, x, y);
+                            assert_eq!(beside.cover, Cover::Line, "{here}: {x} {y}");
+                            lines += 1;
+                        }
+                    }
+                    dark += 1;
+                }
+                assert!(lines > 30 && dark > 100, "{span} {face:?}: {lines} {dark}");
+            }
+        }
+    }
+}
+
+/// The top of a step is lit and its front dark, and what parts its stones is fainter than what parts the steps.
+#[test]
+fn steps_are_lit_above_and_dark_before() {
+    let c = content();
+    let set = Tileset::new(&c, 32);
+    for (span, _) in climbing(&c).into_iter().filter(|(_, steps)| *steps) {
+        for face in [Dir8::S, Dir8::SE, Dir8::SW] {
+            let s = flight(span, face, 0, 2);
+            let (mut tops, mut fronts) = (Vec::new(), Vec::new());
+            for (x, y) in (0..32 * 32).map(|i| (i % 32, i / 32)) {
+                let Some((t, ..)) = set.stock.stair_met(&s, x, y) else {
+                    continue;
+                };
+                if t.cheek {
+                    continue;
+                }
+                let of = if t.side.is_some() {
+                    &mut fronts
+                } else {
+                    &mut tops
+                };
+                of.push((f32::from(set.stock.stair_texel(&s, x, y).tone) * 6.0 / 255.0).round());
+            }
+            let least = tops.iter().copied().fold(f32::MAX, f32::min);
+            let most = fronts.iter().copied().fold(0.0, f32::max);
+            assert!(!tops.is_empty() && !fronts.is_empty(), "{face:?}");
+            assert!(least >= most + 2.0, "{face:?}: {least} {most}");
+        }
+    }
+}
+
 /// A wall that is drawn lower has fewer steps, not pressed ones, and stones are as long on a slanting stair as on a
 /// straight one.
 #[test]

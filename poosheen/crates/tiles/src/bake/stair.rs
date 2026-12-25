@@ -5,7 +5,7 @@
 //! Places are counted in lines. Along the strip and across it a line is a pixel, or for a strip that runs aslant the
 //! pixels that touch by their corners, which are 0.7 pixels apart. So every edge is an unbroken line of whole pixels.
 
-use super::{FLAT, Stock, facing, texel, triangle};
+use super::{FLAT, Stock, facing, line as dark, texel, triangle};
 use crate::key::{Stair, WALL_PERIOD};
 use crate::noise::{cells, hash, unit};
 use crate::north::deep;
@@ -29,6 +29,8 @@ pub struct Trod {
     /// Pixels above the foot of the step, and how many the body has there.
     pub high: i32,
     pub tall: i32,
+    /// Pixels up the wall from the toe to where its foot is.
+    pub up: i32,
     /// The way the side looks that is seen, or none for the top.
     pub side: Option<Dir8>,
     /// Whether it is of a cheek or a rail.
@@ -57,6 +59,9 @@ struct Flight {
     cheek: i32,
     /// How thick the rungs are, for a ladder.
     rung: Option<i32>,
+    /// Lines kept free at each end, where the outline has its place. Of the two a slanting strip has there, the outer
+    /// one may belong to the next tile.
+    margin: i32,
 }
 
 impl Flight {
@@ -64,6 +69,24 @@ impl Flight {
     fn edge(&self, i: i32) -> i32 {
         let (tier, i) = (i.div_euclid(self.count), i.rem_euclid(self.count));
         tier * self.top + (i * self.top + self.count / 2) / self.count
+    }
+
+    /// How far a line is within the body from its left and right side. The far cheek is set in by its height, so that
+    /// all of it shows within the strip.
+    fn sides(&self, line: i32) -> (i32, i32) {
+        let dx = self.face.delta().0;
+        let all = self.riser + self.over + self.post;
+        let set = if self.cheek > 0 { all } else { 0 };
+        (
+            line - self.margin - if dx > 0 { set } else { 0 },
+            self.wide - 1 - line - self.margin - if dx < 0 { set } else { 0 },
+        )
+    }
+
+    /// Whether a line is of the body or of the outline beside it.
+    fn within(&self, line: i32) -> bool {
+        let (from_left, from_right) = self.sides(line);
+        !(self.left && from_left < -1 || self.right && from_right < -1)
     }
 
     /// What stands at a place on a step: how high, whether it is a cheek, how far from its front and how deep it shows.
@@ -74,12 +97,9 @@ impl Flight {
         if self.left && line < 0 || self.right && line >= self.wide {
             return None;
         }
-        let (dx, dy) = self.face.delta();
-        // The far cheek is set in by its height, so that all of it shows within the strip.
+        let dy = self.face.delta().1;
         let all = self.riser + self.over + self.post;
-        let set = if self.cheek > 0 { all } else { 0 };
-        let from_left = line - if dx > 0 { set } else { 0 };
-        let from_right = self.wide - 1 - line - if dx < 0 { set } else { 0 };
+        let (from_left, from_right) = self.sides(line);
         if self.left && from_left < 0 || self.right && from_right < 0 {
             return None;
         }
@@ -93,6 +113,12 @@ impl Flight {
             } else {
                 (from + (every - thick) / 2, self.riser, thick)
             };
+            // A line stays free below them and above them too.
+            let low = self.margin + if dy < 0 { all } else { 0 };
+            let high = self.top - 1 - if dy > 0 { all } else { 0 };
+            if self.foot && up < low || self.head && up >= high {
+                return None;
+            }
             let deep = up - from;
             return (0..long)
                 .contains(&deep)
@@ -114,6 +140,10 @@ impl Flight {
         } else if dy < 0 && self.foot && i == 0 {
             start += more;
             long -= more;
+        }
+        if self.foot && i == 0 {
+            start += self.margin;
+            long -= self.margin;
         }
         // The line right on the crest belongs to both sides.
         if self.head && self.face.diagonal() && i == self.count - 1 {
@@ -164,6 +194,7 @@ impl Flight {
                     deep,
                     high,
                     tall,
+                    up: u,
                     side,
                     cheek,
                     last: deep + 1 == shown,
@@ -232,6 +263,12 @@ impl Stock {
 
     /// The step, cheek or rung a pixel shows, how many tiles deep its wall is and how many steps that has.
     pub fn stair_met(&self, s: &Stair, x: i32, y: i32) -> Option<(Trod, f32, i32)> {
+        let (flight, [line, up], depth) = self.stair_flight(s, x, y)?;
+        flight.meet(line, up).map(|t| (t, depth, flight.count))
+    }
+
+    /// The stair a pixel is on, its line and its height there, and how many tiles deep the wall is.
+    fn stair_flight(&self, s: &Stair, x: i32, y: i32) -> Option<(Flight, [i32; 2], f32)> {
         let p = self.px as f32;
         let span = &self.spans[usize::from(s.span)];
         let slant = s.face.diagonal();
@@ -249,7 +286,6 @@ impl Stock {
         }
         let whole = |tiles: f32| (tiles * p).round().max(1.0) as i32;
         let lines = |tiles: f32| whole(if slant { tiles / FRAC_1_SQRT_2 } else { tiles });
-        let dy = s.face.delta().1;
         // As many as the wall is tall: on a lower one there are fewer, never pressed ones.
         let count = |per_tier: u8| ((depth * f32::from(per_tier) / 2.0).round() as i32).max(2);
         let top = whole(depth);
@@ -260,7 +296,7 @@ impl Stock {
         };
         let every = depth / count as f32;
         let (riser, post) = match (rung, s.face) {
-            (Some(_), _) => (whole(if dy > 0 { 0.06 } else { 0.03 }), 0),
+            (Some(_), _) => (whole(0.03), 0),
             (None, Dir8::S) => (whole(every * 0.45), whole(0.06)),
             (None, Dir8::SE | Dir8::SW) => (whole(every * 0.42), whole(0.06)),
             (None, Dir8::E | Dir8::W) => (whole(0.06), whole(0.06)),
@@ -280,6 +316,7 @@ impl Stock {
             post: if span.rails.is_some() { post } else { 0 },
             cheek: span.rails.map_or(0, |r| lines(r.thick)),
             rung,
+            margin: 1 + i32::from(slant),
         };
         let across = self.stair_across(s.face, x, y);
         let line = if slant {
@@ -287,15 +324,64 @@ impl Stock {
         } else {
             across.floor()
         } as i32;
-        flight
-            .meet(line, (up + 0.01).floor() as i32)
-            .map(|t| (t, depth, count))
+        Some((flight, [line, (up + 0.01).floor() as i32], depth))
+    }
+
+    /// What a pixel of the wall beside a stair shows of it: its outline, whole on every side, and under a ladder the
+    /// shadow where it stands.
+    fn stair_beside(&self, s: &Stair, x: i32, y: i32) -> Option<Texel> {
+        let (flight, [line, up], depth) = self.stair_flight(s, x, y)?;
+        let (dx, dy) = s.face.delta();
+        let inside = |v: i32| (0..self.px).contains(&v);
+        let body = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+            .into_iter()
+            .any(|(ox, oy)| {
+                let n = line + oy * dx - ox * dy;
+                let mut u = up - ox * dx - oy * dy;
+                // Where a wall is drawn lower, a row may be more or less than a pixel of it.
+                if s.north.is_some()
+                    && inside(x + ox)
+                    && inside(y + oy)
+                    && let Some((_, [_, there], _)) = self.stair_flight(s, x + ox, y + oy)
+                    && (there - u).abs() < 4
+                {
+                    u = there;
+                }
+                flight.meet(n, u).is_some()
+            });
+        let low = flight.foot && flight.within(line);
+        let height = up as f32 / depth;
+        if body || low && up < flight.margin {
+            let own = self.spans[usize::from(s.span)].deck.material;
+            let ramp = match (flight.rung, own) {
+                (Some(_), Some(m)) => self.material(m.index).ramp.index,
+                (_, own) => self.wall_ramp(own.map_or(s.material, |m| m.index)),
+            };
+            return Some(Texel {
+                height: height.round().clamp(0.0, 255.0) as u8,
+                ..dark(ramp, &facing(s.face))
+            });
+        }
+        (flight.rung.is_some() && low && up <= flight.margin + 1).then(|| {
+            texel(
+                &Ink {
+                    ramp: self.wall_ramp(s.material),
+                    step: if up == flight.margin { 0.0 } else { 1.0 },
+                    lean: [0.0; 2],
+                    rise: 0.0,
+                    glow: 0.0,
+                },
+                &facing(s.face),
+                height,
+                self.material(s.material),
+            )
+        })
     }
 
     /// Steps straight up a wall between two low cheeks, or the rungs and rails of a ladder.
     pub fn stair_texel(&self, s: &Stair, x: i32, y: i32) -> Texel {
         let Some((t, depth, count)) = self.stair_met(s, x, y) else {
-            return Texel::default();
+            return self.stair_beside(s, x, y).unwrap_or_default();
         };
         let span = &self.spans[usize::from(s.span)];
         let rail = span.rails.filter(|_| t.cheek).and_then(|r| r.material);
@@ -308,13 +394,16 @@ impl Stock {
             (m.ramp.index, stave(&t, line))
         } else {
             let seed = u32::from(s.material) ^ 0x57e9;
-            (
-                self.wall_ramp(index),
-                self.tread(&t, s.face.diagonal(), line, seed),
-            )
+            (self.wall_ramp(index), self.tread(&t, s.face, line, seed))
         };
         let frame = t.side.map_or(FLAT, facing);
         let every = depth * self.px as f32 / count as f32;
+        // A ladder climbs evenly with its wall, so no part of it throws a shadow on the next.
+        let base = if wood {
+            t.up as f32
+        } else {
+            (t.step as f32 + 0.5) * every
+        };
         texel(
             &Ink {
                 ramp,
@@ -324,67 +413,61 @@ impl Stock {
                 glow: 0.0,
             },
             &frame,
-            (t.step as f32 + 0.5) * every / depth,
+            base / depth,
             m,
         )
     }
 
-    /// How light a pixel of a step is: single stones with their joints, light along the edge and dark where the next
-    /// one stands on them.
-    fn tread(&self, t: &Trod, slant: bool, line: i32, seed: u32) -> f32 {
+    /// How light a pixel of a step is: a lit top with a brighter edge, and a dark front below it. The joints of its
+    /// stones are faint beside that, or a stair would look like a wall.
+    fn tread(&self, t: &Trod, face: Dir8, line: i32, seed: u32) -> f32 {
+        let own = |k: i32, n: u32| unit(hash(k, t.step, seed), n);
+        // Where no fronts are seen, a dark line tells one step from the next.
+        let behind = if face.delta().1 > 0 {
+            MIDDLE
+        } else {
+            MIDDLE - 3.0
+        };
         if t.cheek {
             // One stone to a step.
-            let own = (unit(hash(t.step, 0, seed), 3) * 2.0).floor();
             return match t.side {
-                Some(_) if t.high == 0 => 0.0,
+                Some(d) if d == face && t.high == 0 => MIDDLE - 2.0,
                 Some(d) if d.delta().1 > 0 && t.high + 1 == t.tall => MIDDLE,
                 Some(_) => MIDDLE - 1.0,
-                None if t.last => 0.0,
-                None if t.deep == 0 => MIDDLE + 3.0,
-                None => MIDDLE + 1.0 + own,
+                None if t.last => MIDDLE,
+                None if t.deep == 0 => MIDDLE + 2.0,
+                None => MIDDLE + 1.0,
             };
         }
-        let of = |line: i32| stone(self.px, slant, line, t.step, seed);
+        let of = |line: i32| stone(self.px, face.diagonal(), line, t.step, seed);
         let here = of(line);
-        // Of a front that runs aslant only every other line has a pixel.
-        let before = if slant && t.side.is_some() { 2 } else { 1 };
-        let joint = of(line - before) != here;
-        let own = unit(hash(here, t.step, seed), 2);
-        let tone: f32 = if own < 0.25 {
-            -1.0
-        } else if own > 0.8 {
-            1.0
-        } else {
-            0.0
-        };
-        let chip = unit(hash(line, t.deep * 64 + t.high, seed), 4) < 0.04;
         match t.side {
-            Some(_) if joint => 0.0,
-            Some(_) if t.high + 1 == t.tall => MIDDLE - 2.0,
-            Some(_) => MIDDLE - 1.0 + tone.min(0.0),
-            None if t.last => 0.0,
-            None if joint => MIDDLE - 2.0,
+            // In the shadow of the edge.
+            Some(_) if t.high + 1 == t.tall => MIDDLE - 3.0,
+            Some(_) => MIDDLE - 2.0,
             None if t.deep == 0 => MIDDLE + 3.0,
-            None => MIDDLE + 1.0 + if chip { -1.0 } else { tone },
+            None if t.last => behind,
+            None if of(line - 1) != here => MIDDLE,
+            None if own(line * 64 + t.deep, 4) < 0.03 => MIDDLE,
+            None if own(here, 2) > 0.75 => MIDDLE + 2.0,
+            None => MIDDLE + 1.0,
         }
     }
 }
 
-/// How light a pixel of a ladder is.
+/// How light a pixel of a ladder is. What stands behind it is kept off by its outline.
 fn stave(t: &Trod, line: i32) -> f32 {
     // Short darker strokes along the wood.
     let (long, across) = if t.cheek {
-        (t.step * 64 + t.deep, line)
+        (t.up, line)
     } else {
-        (line, t.deep)
+        (line, t.step * 8 + t.deep)
     };
     let own = hash(long.div_euclid(5), across, 0x1add);
     let grain = if unit(own, 2) < 0.22 { -1.0 } else { 0.0 };
     match t.side {
-        Some(_) if t.high == 0 => 0.0,
         Some(_) => MIDDLE - 1.0,
         None if t.cheek => MIDDLE + 1.0 + grain,
-        None if t.last => MIDDLE - 1.0,
         None => MIDDLE + 2.0 + grain,
     }
 }
