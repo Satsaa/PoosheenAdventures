@@ -1,0 +1,11 @@
+// The hands do not keep time with the head.
+(
+    clips: ["idle", "alert", "sleep", "stunned"],
+    layer: true,
+    fit: (needs: ["taken-apart"]),
+    tracks: [
+        (role: "arm", of: Move, waves: [(amount: (0.02, 0, 0.055), phase: "0.18 + 0.33 * (side > 0)")]),
+        (role: "hand", of: Turn, waves: [(amount: (6, 4, 5), phase: "0.3 * side")]),
+        (role: "finger", of: Turn, waves: [(amount: (10, 0, 0), phase: "i * 0.09 + 0.2 * side")]),
+    ],
+)

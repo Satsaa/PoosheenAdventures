@@ -5,7 +5,7 @@
 //! what its maker says of it.
 
 use crate::frame::{Fetch, Strip};
-use art::{Bitmap, Cover, Texel};
+use art::{Bitmap, Cover, Part, Texel};
 use core_::Point;
 use core_::wire::{Wire, write};
 use std::sync::Arc;
@@ -14,6 +14,8 @@ use store::{Mark, Name, digest};
 /// Bytes of a pixel, and so after how many of them one means the same again: see [`store::Squeezed::new`].
 pub const STEP: u8 = 12;
 const TEXEL: usize = STEP as usize;
+/// Bytes of a [`Part`].
+const PART: usize = 32;
 
 /// The fingerprint of this program with some content.
 pub fn mark(content: Mark) -> Mark {
@@ -36,8 +38,8 @@ pub fn world(recipe: &str) -> Name {
     digest(&[&[2], recipe.as_bytes()].concat())
 }
 
-/// A picture as bytes: how fast it goes, which drawing comes when, the size of each, and all their pixels. Nothing at
-/// all if there is no such picture. Drawings that are shown more than once are there once.
+/// A picture as bytes: how fast it goes, which drawing comes when, the size of each, and all their pixels, then
+/// what of each throws shadows. Nothing at all if there is no such picture. Drawings that are shown more than once are there once.
 pub fn put_strip(strip: &Fetch) -> Vec<u8> {
     let Fetch::Ready(strip) = strip else {
         return Vec::new();
@@ -52,7 +54,7 @@ pub fn put_strip(strip: &Fetch) -> Vec<u8> {
         }
     }
     let texels: usize = own.iter().map(|b| b.texels.len()).sum();
-    let mut out = Vec::with_capacity(texels * TEXEL + own.len() * 12 + order.len() * 2 + 32);
+    let mut out = Vec::with_capacity(texels * TEXEL + own.len() * 16 + order.len() * 2 + 32);
     strip.rate.put(&mut out);
     order.put(&mut out);
     (own.len() as u32).put(&mut out);
@@ -60,6 +62,7 @@ pub fn put_strip(strip: &Fetch) -> Vec<u8> {
         b.w.put(&mut out);
         b.h.put(&mut out);
         b.pivot.put(&mut out);
+        (b.parts.len() as u32).put(&mut out);
     }
     out.resize(out.len().next_multiple_of(TEXEL), 0);
     for t in own.iter().flat_map(|b| &b.texels) {
@@ -79,6 +82,9 @@ pub fn put_strip(strip: &Fetch) -> Vec<u8> {
             t.deep,
         ]);
     }
+    for v in own.iter().flat_map(|b| &b.parts).flat_map(|p| p.0) {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
     out
 }
 
@@ -90,11 +96,13 @@ pub fn get_strip(all: &[u8]) -> Option<Fetch> {
     let mut from = all;
     let rate = f32::get(&mut from)?;
     let order: Vec<u16> = Wire::get(&mut from)?;
-    let sizes: Vec<((u16, u16), Point)> = Wire::get(&mut from)?;
+    let sizes: Vec<((u16, u16), (Point, u32))> = Wire::get(&mut from)?;
     let start = (all.len() - from.len()).next_multiple_of(TEXEL);
     let mut from = all.get(start..)?;
     let mut own = Vec::with_capacity(sizes.len());
-    for ((w, h), pivot) in sizes {
+    let texels = |s: &((u16, u16), _)| usize::from(s.0.0) * usize::from(s.0.1) * TEXEL;
+    let mut casts = from.get(sizes.iter().map(texels).sum::<usize>()..)?;
+    for ((w, h), (pivot, parts)) in sizes {
         let (body, rest) = from.split_at_checked(usize::from(w) * usize::from(h) * TEXEL)?;
         from = rest;
         let texels = body.as_chunks::<TEXEL>().0.iter().map(|t| Texel {
@@ -112,16 +120,24 @@ pub fn get_strip(all: &[u8]) -> Option<Fetch> {
             glow: t[10],
             deep: t[11],
         });
+        let (body, rest) = casts.split_at_checked(parts as usize * PART)?;
+        casts = rest;
+        let parts = body.as_chunks::<PART>().0.iter().map(|p| {
+            let two = p.as_chunks::<2>().0;
+            Part(std::array::from_fn(|i| i16::from_le_bytes(two[i])))
+        });
         own.push(Arc::new(Bitmap {
             w,
             h,
             pivot,
             texels: texels.collect(),
+            parts: parts.collect(),
         }));
     }
     let frames = order.iter().map(|i| own.get(usize::from(*i)).cloned());
     let frames = frames.collect::<Option<_>>()?;
-    from.is_empty()
+    casts
+        .is_empty()
         .then_some(Fetch::Ready(Strip { rate, frames }))
 }
 
@@ -143,6 +159,7 @@ mod tests {
             glow: 10,
             deep: 11,
         };
+        b.parts = vec![Part::block([1.0, -2.0, 3.0], [0.5; 3]); 3];
         let (b, c) = (Arc::new(b), Arc::new(Bitmap::default()));
         let strip = Fetch::Ready(Strip {
             rate: 2.5,

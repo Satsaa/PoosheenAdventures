@@ -1,0 +1,61 @@
+// A body too thin to need such wings, and hands it gave up for them.
+(
+    nouns: ["Harpy", "Carrionwife", "Screecher", "Nightwing"],
+    fit: (weight: 0.9, only: ["foe"], suits: [("high", 3), ("shore", 2), ("ruin", 1.8), ("night", 2), ("cave", 1.5), ("rocky", 1.5), ("settled", 0.3)], never: ["water"]),
+    words: ["flyer", "airborne", "warmblood", "upright", "gaunt"],
+    ways: [("swooper", 3), ("spitter", 0.3)],
+    gaits: [("fly", 1)],
+    size: (1.0, 1.12),
+    sketch: (
+        dials: [("bulk", (0, 1)), ("tall", (0, 1)), ("head", (0, 1)), ("height", (0.30, 0.42)), ("chest", (0, 1))],
+        lets: [
+            ("hover", "height"),
+            ("bw", "0.115 + 0.035 * bulk"),
+            ("bd", "0.105 + 0.025 * bulk"),
+            ("bh", "0.19 + 0.05 * tall"),
+            ("hw", "0.135 + 0.025 * head"),
+            ("hd", "0.150 + 0.02 * head"),
+            ("hh", "0.150 + 0.025 * head"),
+            ("bz", "height + 0.20 + bh"),
+        ],
+        bones: [
+            (name: "body", at: (0, 0, "bz"), turn: (-14, 0, 0)),
+            (name: "head", parent: "body", at: (0, 0.09, "bh * 0.98 + hh * 0.45"), turn: (12, 0, 0), cheat: 35),
+            (name: "hip", parent: "body", both: true, at: ("bw * 0.55", 0, "-bh * 0.78")),
+            (name: "claw", parent: "hip", both: true, at: (0.045, 0.09, -0.15), turn: (-14, 0, 0)),
+            (name: "tail", parent: "body", at: (0, "-bd * 0.6", "-bh * 0.80"), turn: (-26, 0, 0)),
+        ],
+        parts: [
+            (bone: "body", skin: "main", shape: Egg(("bw * 0.80", "bd * 0.86", "bh * 0.66")), at: (0, 0, "-bh * 0.48")),
+            (bone: "body", skin: "main", shape: Egg(("bw * 1.12", "bd * 1.20", "bh * 0.62")), at: (0, 0.02, "bh * 0.34"), join: Soft(0.06)),
+            (bone: "body", skin: "main", shape: Limb(to: (0, 0.07, "bh * 0.50"), from_r: 0.058, to_r: 0.046), at: (0, 0.02, "bh * 0.66"), join: Soft(0.03)),
+            (bone: "head", skin: "main", shape: Egg(("hw", "hd", "hh"))),
+            // Hair that was never combed, blown back.
+            (bone: "head", skin: "dark", times: 7, shape: Limb(to: ("0.045 * (i - 4)", -0.20, "0.05 - 0.030 * abs(i - 4)"), from_r: 0.052, to_r: 0.006), at: ("hw * 0.22 * (i - 4)", "-hd * 0.40", "hh * (0.72 - 0.05 * (i - 4) * (i - 4))"), join: Soft(0.02)),
+            (bone: "hip", skin: "main", shape: Limb(to: (0.045, 0.09, -0.15), from_r: 0.082, to_r: 0.040), join: Soft(0.03)),
+            (bone: "claw", skin: "horn", shape: Limb(to: (0, -0.05, -0.15), from_r: 0.030, to_r: 0.026)),
+            (bone: "claw", times: 3, skin: "horn", shape: Limb(to: ("0.045 * (i - 2)", 0.10, -0.06), from_r: 0.030, to_r: 0.005), at: ("0.014 * (i - 2)", -0.045, -0.15)),
+            (bone: "claw", skin: "horn", shape: Limb(to: (0, -0.07, -0.05), from_r: 0.026, to_r: 0.005), at: (0, -0.055, -0.15)),
+            (bone: "tail", times: 5, skin: "dark", shape: Blade(half: 0.036, length: "0.27 - 0.02 * abs(i - 3)", thick: 0.018, bend: 0), turn: (150, "13 * (i - 3)", 0)),
+        ],
+        marks: [
+            (bone: "body", skin: "pale", shape: Egg(("bw * 0.72", "bd * 0.7", "bh * 0.74")), at: (0, "bd * 0.95", "bh * 0.16")),
+        ],
+        // What it would not be itself without is always there: poor ones have less of all else.
+        sockets: [
+            (name: "wing", bone: "body", at: ("bw * 0.95", 0, "bh * 0.62"), both: true, turn: (0, 24, 16), takes: ["arm-wings", "great-wings"], size: 0.84, dims: ("bw", "bd", "bh"), chance: 9),
+            (name: "visage", bone: "head", takes: ["visage"], dims: ("hw", "hd", "hh"), chance: 0.25),
+            (name: "muzzle", bone: "head", takes: ["muzzle"], dims: ("hw", "hd", "hh")),
+            (name: "eyes", bone: "head", takes: ["eyes"], dims: ("hw", "hd", "hh")),
+            (name: "ear", bone: "head", takes: ["ears"], dims: ("hw", "hd", "hh"), chance: 0.6),
+            (name: "horns", bone: "head", takes: ["horns"], dims: ("hw", "hd", "hh"), chance: 0.25),
+            (name: "pattern", bone: "body", takes: ["pattern"], dims: ("bw", "bd", "bh"), chance: 0.3),
+            (name: "bane", bone: "body", takes: ["bane"], dims: ("bw", "bd", "bh"), chance: "(rank > 0) * 0.35"),
+            // For great ones.
+            (name: "regalia", bone: "body", takes: ["regalia"], dims: ("bw * 1.1", "bd * 1.1", "bh"), chance: "(rank > 1) * 0.5"),
+            (name: "weakspot", bone: "body", at: (0, "bd * 1.05", "bh * 0.10"), turn: (-80, 0, 0), size: 1.2, takes: ["weakspot"], dims: ("bw * 1.1", "bd * 1.1", "bh"), chance: 0),
+            (name: "plating", bone: "body", takes: ["plating"], dims: ("bw * 1.1", "bd * 1.1", "bh"), chance: 0),
+            (name: "shroud", bone: "body", at: (0, 0, "-(bh)"), takes: ["shroud"], dims: ("(bw * 1.1) * 1.8 + 0.10", "(bd * 1.1) * 1.8 + 0.10", "bh + (bh)"), chance: 0),
+        ],
+    ),
+)

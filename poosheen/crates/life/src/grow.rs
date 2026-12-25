@@ -3,7 +3,7 @@
 use crate::body::{Body, HIDDEN};
 use crate::creature::{Creature, Going, Stage, Strike};
 use crate::design::{Design, choose};
-use crate::motion::{Clips, Shape, pace, stride};
+use crate::motion::{Clips, For, Shape, pace, stride};
 use crate::species::Species;
 use content::creature::{Act, Attack, Moves, Showdown, Strikes};
 use content::formula::{Scope, Word};
@@ -34,7 +34,9 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
     scope.set("rank", rank);
     scope.set("threat", of.threat);
     let mut body = Body::new(design, scope);
-    body.plan(&plan.sketch);
+    let upper = of.upper(content).map(|p| &content.plans[p]);
+    let sham = of.sham(content);
+    body.plan(plan, upper, sham);
 
     // How big.
     let reach = art::measure(&body.model);
@@ -47,6 +49,8 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
             let ranked = if of.rank == Role::Boss { 1.0 } else { 0.55 };
             between(s.tall, "tall") * ranked / tall.max(wide * 0.62).max(0.1)
         }
+        // Whoever passes for a thing is as large as that.
+        None if sham.is_some() => 1.0,
         None => {
             let ranked = if of.rank == Role::Critter {
                 0.62
@@ -57,10 +61,14 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
             between(plan.size, "size") * between(way.size, "way-size") * ranked * bred
         }
     };
-    let size = size
-        * variant.map_or(1.0, |v| v.size)
+    let own_size = variant.map_or(1.0, |v| v.size)
         * kit.map_or(1.0, |k| k.size)
         * (1.0 + own.fork("size").normal().clamp(-2.0, 2.0) as f32 * 0.045);
+    let size = if sham.is_some() {
+        size
+    } else {
+        size * own_size
+    };
     body.model.size = size;
     refine(&mut body, 0, size);
 
@@ -154,9 +162,9 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
     {
         let mut c = Clips::new(body.joints.len());
         c.walk(&body, steps, walk);
-        c.lay(&mut body, &gait.tracks, walk);
+        c.lay(&mut body, &gait.tracks, walk, For::Going);
         for a in layers("walk") {
-            c.lay(&mut body, &a.tracks, walk);
+            c.lay(&mut body, &a.tracks, walk, For::Going);
         }
         clips.push(("walk".into(), c.finish(&body, walk)));
     }
@@ -170,9 +178,9 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
             to: 1.0,
         };
         let mut c = Clips::new(body.joints.len());
-        c.lay(&mut body, &a.tracks, shape);
+        c.lay(&mut body, &a.tracks, shape, For::Going);
         for a in layers(&clip.text) {
-            c.lay(&mut body, &a.tracks, shape);
+            c.lay(&mut body, &a.tracks, shape, For::Going);
         }
         clips.push((clip.text.clone(), c.finish(&body, shape)));
     }
@@ -204,9 +212,9 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
                 to: k as f32 + 1.0,
             };
             let mut c = Clips::new(body.joints.len());
-            c.lay(&mut body, &a.tracks, shape);
+            c.lay(&mut body, &a.tracks, shape, For::Fighting);
             for l in layers("attack") {
-                c.lay(&mut body, &l.tracks, shape);
+                c.lay(&mut body, &l.tracks, shape, For::Fighting);
             }
             clips.push((name.clone(), c.finish(&body, shape)));
         }
@@ -338,7 +346,7 @@ fn shot<'a>(
     content: &'a Content,
 ) -> (Design<'a>, Scope, content::Model) {
     let mut body = Body::new(design, scope);
-    body.plan(sketch);
+    body.body(sketch);
     let shape = Shape {
         seconds: 0.4,
         frames: 4,
@@ -354,7 +362,7 @@ fn shot<'a>(
         .iter()
         .filter(|(.., a)| a.clips.iter().any(|w| w.key == key))
     {
-        c.lay(&mut body, &a.tracks, shape);
+        c.lay(&mut body, &a.tracks, shape, For::Going);
     }
     let clip = c.finish(&body, shape);
     body.model.clips.insert("idle".into(), clip);
@@ -521,7 +529,9 @@ fn name(
     }
     let kind = of.breed.map_or_else(
         || {
-            let noun = pick(&content.plans[of.plan].nouns, "noun").unwrap_or_default();
+            let sham = of.sham(content).map(|s| &s.nouns);
+            let nouns = sham.unwrap_or(&content.plans[of.plan].nouns);
+            let noun = pick(nouns, "noun").unwrap_or_default();
             // Named after what is most striking on it, or after its color.
             let color = coat.and_then(|c| pick(&c.names, "coat"));
             let mark = species

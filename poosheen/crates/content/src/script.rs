@@ -260,6 +260,7 @@ pub(crate) fn engrave(model: &mut Model, magics: &Set<Magic>) {
                     mirror: false,
                     join: Join::Soft(0.0),
                     toward: None,
+                    and: None,
                     link: false,
                 });
             }

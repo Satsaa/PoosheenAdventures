@@ -10,7 +10,7 @@
     accent: [("planks", 1)],
     liquid: [("water", 1)],
     chasms: 0,
-    lamps: [("candle-stand", 1), ("lantern", 1)],
+    lamps: [("candle-stand", 1), ("house-lantern", 1)],
     glow: [],
     pillars: [("barrel", 1)],
     clutter: [("pot", 2), ("barrel", 2), ("crate", 1), ("flowers", 1)],

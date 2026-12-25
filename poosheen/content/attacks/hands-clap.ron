@@ -1,0 +1,23 @@
+// They meet in the middle. It is not applause.
+(
+    name: "Clap",
+    fit: (needs: ["taken-apart"], weight: 7),
+    with: ["arm"],
+    strikes: Reach(far: 1.4, wide: 1.6),
+    seconds: (0.8, 0.26, 0.8),
+    frames: (8, 5, 7),
+    hurts: 3,
+    adds: (
+        bones: [(name: "chip{i}", role: "chip", times: 8, at: ("0.10 * cos(i * 45)", "0.52 + 0.06 * sin(i * 45)", 0.05), swell: (-3, -3, -3))],
+        parts: [(bone: "chip{i}", times: 8, skin: "cloud", shape: Ball("wide * 0.05"))],
+        skins: [("cloud", (like: "dust", sheds: Some("stone-dust")))],
+    ),
+    tracks: [
+        (role: "chip", of: Swell, keys: [(1.38, (0, 0, 0)), (1.46, (3, 3, 2.9)), (2, (2.7, 2.7, 2.6)), (2.2, (0, 0, 0))]),
+        (role: "chip", of: Move, keys: [(1.38, (0, 0, 0.35)), (2.2, ("0.30 * cos(i * 45)", 0, "0.35 + 0.22 * sin(i * 45)"))]),
+        (role: "arm", of: Move, keys: [(0, (0, 0, 0)), (0.8, ("0.22 * side", 0.05, 0.05)), (1, ("0.26 * side", 0.05, 0.05)), (1.4, ("-(hw + 0.22) * side", 0.30, 0)), (2, ("-(hw + 0.20) * side", 0.30, 0)), (3, (0, 0, 0))]),
+        (role: "hand", of: Turn, keys: [(0, (0, 0, 0)), (0.9, (6, 0, "70 * side")), (1.4, (6, 0, "76 * side")), (2, (6, 0, "76 * side")), (3, (0, 0, 0))]),
+        (role: "body", of: Turn, keys: [(0, (0, 0, 0)), (1, (8, 0, 0)), (1.4, (-9, 0, 0)), (3, (0, 0, 0))]),
+        (role: "jaw", of: Turn, keys: [(0, (0, 0, 0)), (1, (-20, 0, 0)), (1.42, (2, 0, 0)), (3, (0, 0, 0))]),
+    ],
+)

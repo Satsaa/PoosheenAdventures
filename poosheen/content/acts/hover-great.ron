@@ -1,0 +1,15 @@
+(
+    clips: ["hover"],
+    fit: (needs: ["great-winged"]),
+    seconds: 1.0,
+    frames: 12,
+    tracks: [
+        (role: "root", of: Move, keys: [(0, (0, 0, 0.75))], waves: [(amount: (0, 0, 0.05), phase: 0.5)]),
+        (role: "body", of: Turn, keys: [(0, (10, 0, 0))]),
+        (role: "foot", of: Move, keys: [(0, (0, -0.09, 0.12))], waves: [(amount: (0, 0.02, 0.02), phase: "0.5 * (side > 0)")]),
+        (role: "wing", of: Turn, keys: [(0, (0, 6, 0))], waves: [(amount: (0, 40, 8), phase: 0.25)]),
+        (role: "wingtip", of: Turn, waves: [(amount: (0, 24, 0), phase: 0.08)]),
+        (role: "rib", of: Turn, keys: [(0, (0, "-42 * (n - i) / (n - 1)", 0))], waves: [(amount: (0, "10 * (n - i) / (n - 1)", 0), phase: 0.0)]),
+        (role: "lash", of: Turn, waves: [(amount: (0, 0, "3 + 0.4 * i"), phase: "-i * 0.09")]),
+    ],
+)

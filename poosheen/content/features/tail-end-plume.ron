@@ -1,0 +1,12 @@
+// It never got this near a fire without a reason.
+(
+    slot: "tail-end",
+    fit: (weight: 1, only: ["winding"]),
+    breaks: false,
+    sketch: (
+        dials: [("horns", (0.85, 1.25))],
+        parts: [
+            (skin: "dark", times: 5, shape: Limb(to: ("0.06 * (i - 3)", "-0.24 * horns", "0.10 - 0.04 * abs(i - 3)"), from_r: 0.050, to_r: 0.006), at: ("0.012 * (i - 3)", 0.02, 0), join: Soft(0.02)),
+        ],
+    ),
+)

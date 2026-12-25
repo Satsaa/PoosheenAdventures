@@ -1,0 +1,15 @@
+// Out to the side, under the horns.
+(
+    slot: "cow-ear",
+    fit: (weight: 1),
+    breaks: true,
+    sketch: (
+        dials: [("ears", (0.8, 1.2))],
+        bones: [(name: "ear", role: "ear", turn: (0, "14 * ears", 0))],
+        parts: [
+            (bone: "ear", skin: "main", shape: Limb(to: ("0.075 * ears", -0.01, 0.0), from_r: 0.026, to_r: 0.044)),
+            (bone: "ear", skin: "main", shape: Limb(to: ("0.055 * ears", -0.005, -0.012), from_r: 0.044, to_r: 0.012), at: ("0.075 * ears", -0.01, 0), join: Soft(0.01)),
+        ],
+        marks: [(bone: "ear", skin: "dark", shape: Egg(("0.055 * ears", 0.05, 0.020)), at: ("0.08 * ears", 0.05, 0))],
+    ),
+)

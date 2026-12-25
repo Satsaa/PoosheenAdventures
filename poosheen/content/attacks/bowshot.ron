@@ -6,7 +6,7 @@
     seconds: (0.7, 0.16, 0.4),
     frames: (7, 3, 4),
     adds: (
-        bones: [(name: "nock", at: ("-wide * 0.22", 0.22, "tall * 0.36"), swell: (-3, -3, -3))],
+        bones: [(name: "nock", at: ("-wide * 0.22", "0.22 + waist_y", "if(waist_z, waist_z + (tall - waist_z) * 0.36, tall * 0.36)"), swell: (-3, -3, -3))],
         parts: [
             (bone: "nock", skin: "wood", shape: Limb(to: (0, 0.34, 0), from_r: 0.02, to_r: 0.02)),
             (bone: "nock", skin: "metal", shape: Limb(to: (0, 0.09, 0), from_r: 0.045, to_r: 0.006), at: (0, 0.34, 0)),

@@ -162,7 +162,7 @@ knobs! {
         id: "lamp-shadow-of",
         of: What::LampShadows,
         name: "Shadows of",
-        hint: "What stands still has them made once and kept, which saves work; whoever moves then has none",
+        hint: "Whoever is alive may go without, which saves work where many are about",
         kind: Kind::Choice(&["everything", "still-things-indoors", "still-things"]),
         at: &[0.0, 1.0, 0.0],
     }
@@ -272,14 +272,6 @@ knobs! {
         hint: "How brightly lamps are drawn out over water and puddles",
         kind: share(0.0, 2.0),
         at: &[0.0, 1.0],
-    }
-    ReflectionGlitter {
-        id: "reflection-glitter",
-        of: What::Reflections,
-        name: "Glitter",
-        hint: "How many dashes of sun and moon there are on the waves",
-        kind: share(0.0, 5.0),
-        at: &[1.0],
     }
 
     FoamStrength {
@@ -818,7 +810,7 @@ mod tests {
             include_str!("show.wgsl"),
         ]
         .concat();
-        let viewer = include_str!("viewer.rs");
+        let viewer = [include_str!("viewer.rs"), include_str!("render.rs")].concat();
         for e in KNOBS {
             let there = shaders.contains(&format!(".k.{}", e.id.replace('-', "_")));
             let here = viewer.contains(&format!("Knob::{:?}]", e.knob))

@@ -1,6 +1,7 @@
 //! From an area to pieces: looks at what surrounds each triangle and names what belongs there.
 
 use crate::around::{Around, Vertex};
+use crate::bake::triangle;
 use crate::key::*;
 use crate::noise::{hash, noise, unit};
 use crate::north::Shift;
@@ -166,28 +167,10 @@ fn level_key(a: &Around, p: Point, c: Cell, mask: Mask, patch: u8) -> Key {
     let kind = a.traits[c.material as usize];
     let dice = (hash(p.x, p.y, 0x7a) % u32::from(VARIANTS)) as u8;
     match c.form {
-        Form::Liquid { .. } => {
-            let flow = a.area.flow_at(p);
-            let mut calm = 0;
-            for t in Tri::ALL {
-                let q = p.step(t.side());
-                if a.area.has(q) && a.area.flow_at(q) != flow {
-                    calm |= 1 << t as u8;
-                }
-            }
-            Key::Liquid {
-                material: c.material,
-                phase: phase(p),
-                flow,
-                calm,
-                variant: if kind.varies && mask == WHOLE {
-                    dice
-                } else {
-                    0
-                },
-                mask,
-            }
-        }
+        Form::Liquid { .. } => Key::Liquid {
+            material: c.material,
+            mask,
+        },
         Form::Fall { flow, .. } => Key::Fall {
             material: c.material,
             flow,
@@ -227,14 +210,16 @@ fn surface(a: &Around, p: Point, c: Cell, mask: Mask, amid: bool, out: &mut Vec<
         level: c.level,
     });
     if c.form == Form::Floor && mask == WHOLE {
-        strew(a, p, c, amid, out);
+        strew(a, p, c, mask, amid, out);
         scraps::about(a, p, c, out);
+    } else if matches!(c.form, Form::Liquid { .. }) {
+        strew(a, p, c, mask, amid, out);
     }
 }
 
 /// Lets things lie about on a tile, each at any pixel of it. They keep to their own ground: where a few
 /// together would leave it, one alone may still have room.
-fn strew(a: &Around, p: Point, c: Cell, amid: bool, out: &mut Vec<Laid>) {
+fn strew(a: &Around, p: Point, c: Cell, mask: Mask, amid: bool, out: &mut Vec<Laid>) {
     let layers = &a.strewn[c.material as usize];
     if layers.is_empty() {
         return;
@@ -250,27 +235,61 @@ fn strew(a: &Around, p: Point, c: Cell, amid: bool, out: &mut Vec<Laid>) {
         )
     };
     let px = a.px as f32;
+    let wet = c.form != Form::Floor;
     for (i, layer) in layers.iter().enumerate() {
         let crowd = paint::crowd(layer);
-        // Many of a kind come in groups, as flowers do. What else catches the eye stands alone.
+        // Many of a kind come in groups, as flowers do. What else catches the eye stands alone, and rafts of leaves find
+        // their own way into every corner.
         let common = crowd > 0.4;
-        let grouped = common || matches!(layer.pattern, content::Pattern::Flowers { .. });
+        let grouped =
+            common && !layer.floats() || matches!(layer.pattern, content::Pattern::Flowers { .. });
         let share = crowd / if grouped { HEAP_SIZE } else { 1.0 };
         let dice = hash(p.x, p.y, 0x5_7e1 ^ (i as u32) << 8 ^ u32::from(c.material));
         let luck = unit(dice, 0);
         // The noise is not worth asking where even the thickest place would have none.
-        if share * if common { 2.2 } else { 2.2 * 2.2 } + luck < 1.0 {
+        let most = if layer.floats() {
+            THICKEST
+        } else if common {
+            2.2
+        } else {
+            2.2 * 2.2
+        };
+        if share * most + luck < 1.0 {
             continue;
         }
-        let field = (place(0x57e ^ (i as u32) << 12) * 2.4 - 0.2).max(0.0);
-        let n = (share * field * if common { 1.0 } else { field } + luck) as u32;
+        let there = place(0x57e ^ (i as u32) << 12);
+        let field = (there * 2.4 - 0.2).max(0.0);
+        let many = if layer.floats() {
+            gathers(shelter(a, p), there)
+        } else if common {
+            field
+        } else {
+            field * field
+        };
+        let n = (share * many + luck) as u32;
+        let flow = a
+            .area
+            .flow_at(p)
+            .filter(|_| matches!(layer.pattern, content::Pattern::Ripples { .. }));
+        // A stream turns amid itself.
+        let amid = amid && flow.is_none();
         for k in 0..n {
             let dice = hash(k as i32, i as i32, dice);
             let by = Point::new((unit(dice, 1) * px) as i32, (unit(dice, 2) * px) as i32);
-            let fits = |reach| a.takes(p, by, c.level, c.material, reach);
+            if mask & 1 << triangle(by.x, by.y, a.px) as u8 == 0 {
+                continue;
+            }
+            let fits = |reach| {
+                if wet {
+                    a.floats(p, by, c, flow, reach)
+                } else {
+                    a.takes(p, by, c.level, c.material, reach)
+                }
+            };
+            let own = paint::reach(layer, px, flow);
             // Among its like there is always room, as no group is wider than a tile about its middle.
-            let lone = !grouped || !(amid || fits([0.75 * px, 0.6 * px, 0.4 * px]));
-            if lone && !amid && !fits(paint::reach(layer, px)) {
+            let lone = !grouped || !(amid || fits(heap(own, px)));
+            if lone && !amid && !fits(own) {
                 continue;
             }
             out.push(Laid {
@@ -279,11 +298,94 @@ fn strew(a: &Around, p: Point, c: Cell, amid: bool, out: &mut Vec<Laid>) {
                     layer: i as u8,
                     variant: (dice >> 7) as u8 % HEAPS,
                     lone,
+                    flow,
                 },
                 at: p,
                 by,
                 layer: Layer::Strew,
-                order: p.y * a.px + by.y,
+                order: p.y * a.px + by.y + if wet { above(i) } else { 0 },
+                level: c.level,
+            });
+        }
+    }
+}
+
+/// Room for a few things together that reach so far each.
+fn heap(own: [f32; 3], px: f32) -> [f32; 3] {
+    let all = [0.75 * px, 0.6 * px, 0.4 * px];
+    core::array::from_fn(|i| all[i].max(own[i]))
+}
+
+/// What lies flat on a liquid lies in the order of its layers, rather than the more southern on top.
+const fn above(layer: usize) -> i32 {
+    (layer as i32) << 24
+}
+
+/// The most [`gathers`] says.
+const THICKEST: f32 = 4.5;
+
+/// How much floats together at a place, given how sheltered it is and what chance says of the place, 0 to 1. Not all
+/// along a bank, and far from any only here and there.
+fn gathers(shelter: f32, there: f32) -> f32 {
+    let banks = shelter * (there * 4.0 - 1.1).clamp(0.0, 2.0);
+    let open = ((there - 0.82) * 6.0).clamp(0.0, 0.8);
+    (banks + open).min(THICKEST)
+}
+
+/// How much bank there is about a tile of a liquid: 0 far out, 1 along a straight one, more in corners and creeks.
+fn shelter(a: &Around, p: Point) -> f32 {
+    let mut land = 0.0;
+    for y in -2..=2i32 {
+        for x in -2..=2i32 {
+            let c = a.cell(Point::new(p.x + x, p.y + y), Tri::S);
+            if !matches!(c.form, Form::Liquid { .. } | Form::Fall { .. }) {
+                land += if x.abs().max(y.abs()) < 2 { 1.0 } else { 0.4 };
+            }
+        }
+    }
+    (land / 5.8f32).min(2.0)
+}
+
+/// Lets what floats gather about something that stands in a liquid.
+pub fn gather(a: &Around, p: Point, seed: u32, out: &mut Vec<Laid>) {
+    let c = a.cell(p, Tri::S);
+    if !matches!(c.form, Form::Liquid { .. }) {
+        return;
+    }
+    let px = a.px as f32;
+    for (i, layer) in a.strewn[c.material as usize].iter().enumerate() {
+        if !layer.floats() {
+            continue;
+        }
+        let own = paint::reach(layer, px, None);
+        for k in 0..5 {
+            let id = hash(k, i as i32, seed ^ 0x9a7);
+            if unit(id, 1) > 0.7 {
+                continue;
+            }
+            let (sin, cos) = libm::sincosf(core::f32::consts::TAU * unit(id, 2));
+            let far = 0.3 + 0.5 * unit(id, 3);
+            let (x, y) = ((0.5 + cos * far) * px, (0.5 + sin * far) * px);
+            let q = Point::new(p.x + (x / px).floor() as i32, p.y + (y / px).floor() as i32);
+            let by = Point::new(
+                (x.floor() as i32).rem_euclid(a.px),
+                (y.floor() as i32).rem_euclid(a.px),
+            );
+            if !a.floats(q, by, c, None, own) {
+                continue;
+            }
+            out.push(Laid {
+                key: Key::Strew {
+                    material: c.material,
+                    layer: i as u8,
+                    variant: (id >> 7) as u8 % HEAPS,
+                    lone: true,
+                    flow: None,
+                },
+                at: q,
+                by,
+                layer: Layer::Strew,
+                order: q.y * a.px + by.y + above(i),
                 level: c.level,
             });
         }
@@ -344,6 +446,7 @@ fn walls(a: &Around, p: Point, c: Cell, face: Dir8, row: u8, mask: Mask, out: &m
             north,
             top: a.beyond(p, t, true),
             foot: a.beyond(p, t, false),
+            mix: a.mix(p, c),
             mitre: mitres(a, p, c, face, mask),
             mask,
         })
@@ -883,12 +986,7 @@ pub fn stairs(a: &Around, span: u16, strip: &Strip, chunk: Point, size: i32, out
                 right: right.min(1) as u8,
                 foot: row == 0 && a.beyond(p, t, false) == Rim::Ends,
                 top: row + 1 == depth && a.beyond(p, t, true) == Rim::Ends,
-                phase: (if matches!(face, Dir8::E | Dir8::W) {
-                    p.y
-                } else {
-                    p.x
-                })
-                .rem_euclid(i32::from(WALL_PERIOD)) as u8,
+                phase: left.rem_euclid(i32::from(WALL_PERIOD)) as u8,
                 north: a.north(p, c.level),
                 mask: bit,
             };

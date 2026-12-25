@@ -149,7 +149,7 @@ fn crossed(shape: &Shape, from: V3, way: V3, more: f32) -> Option<(f32, f32)> {
             all.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
         }
         Shape::Crystal { .. } => Faces::of(shape)?.crossed(from, way, more),
-        Shape::Box(..) | Shape::Ring { .. } | Shape::Blade { .. } => {
+        Shape::Box(..) | Shape::Ring { .. } | Shape::Blade { .. } | Shape::Web { .. } => {
             let (lo, hi) = around(shape);
             let mut out = (f32::MIN, f32::MAX);
             for i in 0..3 {
@@ -157,6 +157,29 @@ fn crossed(shape: &Shape, from: V3, way: V3, more: f32) -> Option<(f32, f32)> {
             }
             Some(out)
         }
+    }
+}
+
+/// The same for the simple shapes of [`crate::cast`], in their own space.
+pub fn simple(kind: i16, from: V3, way: V3, (p, q, long): (f32, f32, f32)) -> Option<(f32, f32)> {
+    use crate::cast::{BOX, EGG, LIMB};
+    const UP: V3 = [0.0, 0.0, 1.0];
+    match kind {
+        EGG => through(from, way, 1.0),
+        BOX => {
+            let all = (0..3).map(|i| slab(from[i], way[i], -1.0, 1.0));
+            all.reduce(|a, b| shared(a?, b?))?
+        }
+        LIMB => {
+            let ends = [
+                through(add(from, mul(UP, long)), way, p),
+                through(sub(from, mul(UP, long)), way, q),
+            ];
+            let middle = (long > 1e-3).then(|| frustum(from, way, UP, (-long, p), (long, q)));
+            let all = ends.into_iter().chain(middle).flatten();
+            all.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+        }
+        _ => frustum(from, way, UP, (-1.0, p), (1.0, q)),
     }
 }
 

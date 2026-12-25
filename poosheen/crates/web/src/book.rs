@@ -13,7 +13,7 @@ pub struct Book {
 }
 
 /// Width, height and how many drawings are still to come, four bytes each, then the pixels.
-fn bytes(i: &Image) -> Vec<u8> {
+pub fn bytes(i: &Image) -> Vec<u8> {
     let mut out = Vec::with_capacity(i.rgba.len() + 12);
     for n in [i.w, i.h, i.waiting] {
         out.extend((n as u32).to_le_bytes());

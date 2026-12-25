@@ -1,0 +1,27 @@
+// An arm, a hand and skin between the fingers. They open and close at the wrist, and the skin goes along.
+(
+    slot: "great-wings",
+    fit: (weight: 2, suits: [("night", 2), ("cave", 4), ("dungeon", 2), ("dark", 2)]),
+    words: ["winged", "ribbed"],
+    sketch: (
+        dials: [("wings", (0.88, 1.15)), ("ribs", (3.6, 5.4)), ("sag", (0.14, 0.26))],
+        lets: [("ribs", "round(ribs)"), ("w", "0.92 * wings"), ("gape", "54 / (ribs - 1)")],
+        skins: [("web", (like: "accent"))],
+        bones: [
+            (name: "hold", role: "flank", at: ("-hx * 0.10", "-hy * 0.95", "-hz * 0.55")),
+            (name: "wing", role: "wing"),
+            (name: "wrist", role: "wingtip", parent: "wing", at: ("w * 0.36", "-w * 0.16", "w * 0.52")),
+            (name: "rib{i}", role: "rib", times: "ribs", parent: "wrist"),
+            (name: "tip{i}", role: "ribtip", times: "ribs", parent: "rib{i}", at: ("w * (0.93 - 0.085 * i) * cos(44 + gape * (i - 1))", "-w * (0.05 + 0.065 * i)", "-w * (0.93 - 0.085 * i) * sin(44 + gape * (i - 1))")),
+        ],
+        parts: [
+            (bone: "rib{i}", times: "ribs - 1", skin: "web", shape: Web(a: (0.1, 0, 0), b: (0, 0, -0.1), thick: 0.013, sag: "sag"), toward: "tip{i}", and: "tip{i+1}"),
+            (bone: "wrist", skin: "web", shape: Web(a: (0.1, 0, 0), b: (0, 0, -0.1), thick: 0.013, sag: "sag"), toward: "tip{ribs}", and: "hold"),
+            (bone: "wing", skin: "web", shape: Web(a: (0.1, 0, 0), b: (0, 0, -0.1), thick: 0.013, sag: 0), toward: "wrist", and: "hold"),
+            (bone: "wing", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: 0.075, to_r: 0.044), toward: "wrist", join: Soft(0.03)),
+            (bone: "wrist", skin: "main", shape: Ball(0.052), join: Soft(0.02)),
+            (bone: "wrist", skin: "horn", shape: Limb(to: (0.03, 0.05, 0.14), from_r: 0.034, to_r: 0.005), at: (0, 0, 0.02)),
+            (bone: "rib{i}", times: "ribs", skin: "main", shape: Limb(to: (0.1, 0, 0), from_r: 0.032, to_r: 0.012), toward: "tip{i}"),
+        ],
+    ),
+)

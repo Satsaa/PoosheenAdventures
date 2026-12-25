@@ -1,6 +1,6 @@
 (
     name: "Fire breath",
-    fit: (only: ["boss", "miniboss"], needs: ["jawed"], weight: 2, suits: [("fiery", 4), ("fire", 3), ("many-headed", 4)], never: ["ice", "water"]),
+    fit: (only: ["boss", "miniboss"], needs: ["jawed"], weight: 2, suits: [("fiery", 4), ("fire", 3), ("many-headed", 4)], never: ["ice", "water", "dragon"]),
     strikes: Reach(far: 1.8, wide: 1.6),
     seconds: (0.9, 0.8, 0.6),
     frames: (8, 9, 6),

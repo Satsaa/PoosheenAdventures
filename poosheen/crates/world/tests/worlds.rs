@@ -843,3 +843,110 @@ fn what_grows_keeps_company() {
         }
     });
 }
+
+#[test]
+fn nothing_worth_taking_lies_on_bare_ground() {
+    let seen = std::sync::Mutex::new((0, BTreeSet::new()));
+    all(|_, made, wrong| {
+        let mut held: BTreeMap<(u32, u32), Vec<_>> = BTreeMap::new();
+        for t in made.deep.treasures.iter().chain(&made.stock) {
+            held.entry((t.area, t.inside)).or_default().push(t.item);
+        }
+        for ((area, inside), items) in &held {
+            let on = &made.world.areas[*area as usize].things[*inside as usize];
+            let on = &CONTENT.things[Ref::new(on.thing)];
+            let Some(h) = &on.holds else {
+                wrong.push(format!("{} holds something", on.name));
+                continue;
+            };
+            for i in items {
+                let i = &CONTENT.things[*i];
+                let usual = h.usual.iter().flat_map(|u| &u.any);
+                let usual = usual.clone().any(|w| i.tags.iter().any(|t| t.0 == w.0));
+                if i.item.is_none() || h.takes(i) <= 0.0 && !usual {
+                    wrong.push(format!("{} in {}", i.name, on.name));
+                }
+            }
+            let mut seen = seen.lock().unwrap();
+            seen.0 += items.len();
+            seen.1.insert(on.name.clone());
+        }
+        for (k, a) in made.world.areas.iter().enumerate() {
+            let kind = |t: &core_::Placed| {
+                let known = usize::from(t.thing) < CONTENT.things.len();
+                known.then(|| &CONTENT.things[Ref::new(t.thing)])
+            };
+            let solid = a.things.iter().filter(|t| kind(t).is_some_and(|k| k.solid));
+            let solid: BTreeSet<Point> = solid.map(|t| t.at).collect();
+            for (i, t) in a.things.iter().enumerate() {
+                let Some(own) = kind(t) else { continue };
+                if own.item.is_some() {
+                    wrong.push(format!("{} lies bare at {:?} of area {k}", own.name, t.at));
+                }
+                if !own.holds.as_ref().is_some_and(|h| h.shown) {
+                    continue;
+                }
+                if !held.contains_key(&(k as u32, i as u32)) {
+                    wrong.push(format!(
+                        "{} shows nothing at {:?} of area {k}",
+                        own.name, t.at
+                    ));
+                }
+                // One can come up to it, and see it.
+                let free = [(0, 1), (0, -1), (1, 0), (-1, 0)].iter().filter(|(x, y)| {
+                    let p = Point::new(t.at.x + x, t.at.y + y);
+                    let floor = whole(a, p).is_some_and(|c| c.0 == Form::Floor);
+                    floor && !solid.contains(&p)
+                });
+                if free.count() == 0 {
+                    wrong.push(format!(
+                        "{} is walled in at {:?} of area {k}",
+                        own.name, t.at
+                    ));
+                }
+            }
+        }
+    });
+    let seen = seen.into_inner().unwrap();
+    assert!(seen.0 > 200 && seen.1.len() > 6, "{seen:?}");
+}
+
+/// Whoever is made for it is met there, and not only told of: bulls and horsemen somewhere in a few worlds, and dragons
+/// mostly where somebody great waits.
+#[test]
+fn great_beasts_are_met_on_the_way() {
+    use content::Role;
+    let horseman = CONTENT.plans.find("centaur").expect("there is one");
+    // Each sort: how many of common foes and how many of those with a room or an arena.
+    let met = std::sync::Mutex::new([[0usize; 2]; 4]);
+    all(|_, made, _| {
+        let mut had = BTreeSet::new();
+        for g in &made.world.grown {
+            let great = g.rank == Role::Miniboss as u8 || g.rank == Role::Boss as u8;
+            if !(great || g.rank == Role::Enemy as u8) || !had.insert((g.seed, great)) {
+                continue;
+            }
+            let plan = Ref::new(g.plan);
+            let is = |word: &str| CONTENT.plans[plan].words.iter().any(|w| w.text == word);
+            let sorts = [true, is("dragon"), is("bullish"), plan == horseman];
+            let mut met = met.lock().unwrap();
+            for (n, _) in met.iter_mut().zip(sorts).filter(|s| s.1) {
+                n[usize::from(great)] += 1;
+            }
+        }
+    });
+    let met = met.into_inner().unwrap();
+    println!(
+        "[common, great] of all {:?}, dragons {:?}, bulls {:?}, horsemen {:?}",
+        met[0], met[1], met[2], met[3]
+    );
+    let [every, dragons, bulls, horsemen] = met;
+    assert!(bulls[0] + bulls[1] > 0, "no bull in {every:?}");
+    assert!(horsemen[0] + horsemen[1] > 0, "no horseman in {every:?}");
+    assert!(dragons[1] > 1, "{dragons:?} dragons in {every:?}");
+    let share = |i: usize| dragons[i] as f32 / every[i].max(1) as f32;
+    assert!(
+        share(1) > share(0) * 3.0,
+        "{dragons:?} dragons in {every:?}"
+    );
+}

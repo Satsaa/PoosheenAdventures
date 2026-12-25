@@ -3,6 +3,7 @@
 
 use super::form::{Block, E, N, S, W};
 use super::look::At;
+use super::wall::Built;
 use super::{House, Kind, Slab, index, pick};
 use crate::bake::{FLAT, Frame, Stock, facing};
 use crate::noise::{hash, noise, unit};
@@ -282,7 +283,7 @@ impl House<'_> {
             .find(|(_, _, r, d)| d < r)
     }
 
-    pub fn thing(&self, stock: &Stock, h: &At) -> (Ink, Frame, u16) {
+    pub fn thing(&self, stock: &Stock, h: &At, built: Option<Built>) -> (Ink, Frame, u16) {
         let i = &self.items[h.block as usize];
         let walls = self.choice.walls;
         let Some(top) = &self.shell.roof.top else {
@@ -328,11 +329,7 @@ impl House<'_> {
                 if x.abs() < half + 2.0 && (z as f32) < tall + 2.0 {
                     return (ink(self.choice.trim, MIDDLE + 1.0), front, walls);
                 }
-                (
-                    self.masonry(stock, walls, h.x as f32, h.z as f32),
-                    front,
-                    walls,
-                )
+                self.made(stock, built, walls)
             }
             Fixture::Trapdoor => {
                 if !level {

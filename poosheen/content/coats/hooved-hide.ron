@@ -1,0 +1,6 @@
+// Short hide, and the long hair on neck and hocks a shade darker than the rest.
+(
+    names: ["Dun", "Black-hided", "Red-hided", "Brindled"],
+    fit: (weight: 70, needs: ["hooved"], suits: [("bog", 0.4), ("cold", 0.5)]),
+    ramps: [("main", ["beaver", "bark", "rust", "crow", "cat-fur", "chocolate"]), ("pale", ["fur-pale", "mushroom"]), ("dark", ["soot", "crow"]), ("accent", ["maw", "wilt-red"]), ("horn", ["bone"]), ("iris", ["ember"]), ("glare", ["ember", "petal-red"])],
+)

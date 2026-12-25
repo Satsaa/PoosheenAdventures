@@ -8,14 +8,14 @@
     only: ["sky"],
     decay: (0, 0.8),
     grown: [
-        (1, [Patch(wide: (3, 4.4), deep: (2, 3)), At(of: 's', at: (0, -1)), Rows(of: 'p', many: (2, 4), rows: (2, 3), every: (2, 3)), Beside(of: 'c', what: 's')]),
-        (1, [Patch(wide: (3, 4), deep: (2.6, 3.4)), At(of: 's', at: (0, 0)), Ring(of: 'p', far: (2.6, 3.4), every: (2, 2.6)), Beside(of: 'l', what: 's')]),
+        (1, [Patch(wide: (3, 4.4), deep: (2, 3)), At(of: 's', at: (0, -2)), At(of: 'c', at: (0, 0)), Rows(of: 'p', many: (2, 4), rows: (2, 3), every: (2, 3))]),
+        (1, [Patch(wide: (3, 4), deep: (2.6, 3.4)), At(of: 'c', at: (0, 0)), At(of: 's', at: (0, -2)), Ring(of: 'p', far: (2.6, 3.4), every: (2, 2.6)), Beside(of: 'l', what: 's')]),
     ],
     key: {
         'p': Worn([("pillar", 1)], [("broken-pillar", 1), ("floating-stone", 1)]),
         's': Any([("altar", 1)]),
         'l': Any([("star-lily", 1), ("wax-candles", 1)]),
-        'c': Prize([("chest", 1)]),
+        'c': Prize([("item-pedestal", 1)]),
     },
     ground: Some("sun_slabs"),
 )

@@ -11,7 +11,7 @@
     key: {
         'l': Any([("star-lily", 1)]),
         'x': Any([("crystal-cluster", 2), ("crystal-shards", 1)]),
-        '*': Prize([("chest", 1)]),
+        '*': Prize([("item-pedestal", 1)]),
     },
     ground: Some("crystal"),
 )

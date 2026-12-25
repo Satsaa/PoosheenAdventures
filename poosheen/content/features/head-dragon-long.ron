@@ -1,0 +1,29 @@
+// A long skull made for reaching into places.
+(
+    slot: "dragon-head",
+    fit: (weight: 2, suits: [("airborne", 1.5), ("winding", 2.5)]),
+    sketch: (
+        dials: [("head", (0.92, 1.12)), ("snout", (0.85, 1.25))],
+        lets: [("hw", "0.145 * head"), ("hd", "0.19 * head"), ("hh", "0.125 * head"), ("sn", "0.30 * snout")],
+        bones: [(name: "jaw", at: (0, "hd * 0.20", "-hh * 0.62"), turn: (-9, 0, 0))],
+        parts: [
+            (bone: "@", skin: "main", shape: Egg(("hw", "hd", "hh")), join: Soft(0.04)),
+            (bone: "@", skin: "main", shape: Limb(to: (0, "sn", -0.045), from_r: "hw * 0.74", to_r: "hw * 0.50"), at: (0, "hd * 0.42", "-hh * 0.06"), join: Soft(0.03)),
+            (bone: "@", skin: "main", shape: Ball("hw * 0.27"), at: ("hw * 0.30", "hd * 0.42 + sn + 0.015", "hh * 0.02 - 0.02"), mirror: true, join: Soft(0.015)),
+            // A ridge over each eye that runs down to the nose.
+            (bone: "@", skin: "horn", shape: Limb(to: ("-hw * 0.42", "hd * 0.95", "-hh * 0.40"), from_r: 0.040, to_r: 0.012), at: ("hw * 0.72", "-hd * 0.05", "hh * 0.72"), mirror: true),
+            (bone: "@", skin: "white", times: 4, shape: Limb(to: (0, 0.008, "-0.055 - 0.022 * (i % 2)"), from_r: 0.017, to_r: 0.004), at: ("hw * (0.62 - 0.06 * i)", "hd * 0.55 + sn * 0.24 * i", "-hh * 0.40 - 0.010 * i"), mirror: true),
+            (bone: "jaw", skin: "main", shape: Limb(to: (0, "hd * 0.30 + sn", 0), from_r: "hw * 0.60", to_r: "hw * 0.34")),
+            (bone: "jaw", skin: "horn", shape: Limb(to: (0, 0.05, -0.075), from_r: 0.030, to_r: 0.005), at: (0, "hd * 0.25 + sn", -0.02)),
+        ],
+        marks: [
+            (bone: "@", skin: "eye", shape: Egg((0.018, 0.04, 0.014)), at: ("hw * 0.30", "hd * 0.42 + sn + hw * 0.26", "hh * 0.02 - 0.012"), mirror: true, keep: true),
+            (bone: "jaw", skin: "mouth", shape: Box(("hw", "sn * 1.2", 0.030), 0), at: (0, "sn * 0.8", "hw * 0.46")),
+        ],
+        sockets: [
+            (name: "eyes", bone: "@", takes: ["eyes"], dims: ("hw", "hd", "hh")),
+            (name: "crest", bone: "@", takes: ["dragon-horns"], dims: ("hw", "hd", "hh")),
+            (name: "cheek", bone: "@", takes: ["dragon-cheeks"], dims: ("hw", "hd", "hh"), chance: 0.6),
+        ],
+    ),
+)

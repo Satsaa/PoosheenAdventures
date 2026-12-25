@@ -1,0 +1,16 @@
+// Branched like a stag, and older than the wood.
+(
+    slot: "dragon-horns",
+    fit: (weight: 1, only: ["winding"]),
+    words: ["horned"],
+    names: ["Antlered"],
+    sketch: (
+        dials: [("horns", (0.85, 1.25))],
+        parts: [
+            (skin: "horn", shape: Limb(to: ("0.12 * horns", "-0.15 * horns", "0.20 * horns"), from_r: "0.046 * horns", to_r: "0.034 * horns"), at: ("hx * 0.45", "-hy * 0.15", "hz * 0.65"), mirror: true),
+            (skin: "horn", shape: Limb(to: ("0.05 * horns", "-0.18 * horns", "0.16 * horns"), from_r: "0.034 * horns", to_r: 0.005), at: ("hx * 0.45 + 0.12 * horns", "-hy * 0.15 - 0.15 * horns", "hz * 0.65 + 0.20 * horns"), mirror: true, join: Soft(0.02)),
+            (skin: "horn", shape: Limb(to: ("0.13 * horns", "0.02 * horns", "0.10 * horns"), from_r: "0.030 * horns", to_r: 0.005), at: ("hx * 0.45 + 0.11 * horns", "-hy * 0.15 - 0.13 * horns", "hz * 0.65 + 0.17 * horns"), mirror: true, join: Soft(0.02)),
+            (skin: "horn", shape: Limb(to: ("0.02 * horns", "0.10 * horns", "0.11 * horns"), from_r: "0.028 * horns", to_r: 0.005), at: ("hx * 0.45 + 0.05 * horns", "-hy * 0.15 - 0.06 * horns", "hz * 0.65 + 0.09 * horns"), mirror: true, join: Soft(0.02)),
+        ],
+    ),
+)

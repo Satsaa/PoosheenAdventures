@@ -37,6 +37,13 @@ impl Shape {
     }
 }
 
+/// What tracks are for: which half of a joined body leads them.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum For {
+    Going,
+    Fighting,
+}
+
 /// How a creature walks, worked out.
 #[derive(Clone, Copy, Debug)]
 pub struct Stride {
@@ -100,6 +107,7 @@ impl Clips {
         body: &mut Body<'_>,
         tracks: impl IntoIterator<Item = &'t TrackSketch>,
         shape: Shape,
+        what: For,
     ) {
         let mut waves: Vec<(V3, f32, f32)> = Vec::new();
         let mut keys: Vec<(f32, V3)> = Vec::new();
@@ -118,6 +126,10 @@ impl Clips {
                     continue;
                 }
                 let flip = j.flip;
+                let share = match track.of {
+                    Motion::Move | Motion::Turn => 1.0 - j.leaves[what as usize],
+                    Motion::Swell | Motion::Tread => 1.0,
+                };
                 let scope = &mut body.scope;
                 let mark = scope.mark();
                 scope.set("side", j.side);
@@ -155,7 +167,7 @@ impl Clips {
                                 v[i] += amount[i] * s;
                             }
                         }
-                        v
+                        v.map(|v| v * share)
                     });
                 }
                 scope.back(mark);

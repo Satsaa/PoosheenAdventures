@@ -1,0 +1,63 @@
+// Two legs, and what would have been arms carries it.
+(
+    nouns: ["Wyvern", "Skydrake", "Shrieker", "Gallowswing"],
+    fit: (weight: 0.12, only: ["foe"], suits: [("miniboss", 9), ("boss", 16), ("high", 2.5), ("shore", 1.6), ("open", 1.4), ("dry", 1.4), ("cave", 0.5)], never: ["water"]),
+    words: ["dragon", "flyer", "coldblood", "jawed", "airborne"],
+    ways: [("swooper", 2.4), ("spitter", 0.8)],
+    gaits: [("fly", 1)],
+    size: (1.0, 1.15),
+    weight: 2,
+    sketch: (
+        dials: [("bulk", (0, 1)), ("neck", (0, 1)), ("tail", (0, 1)), ("height", (0.52, 0.66))],
+        lets: [
+            ("bw", "0.150 + 0.045 * bulk"),
+            ("bl", "0.27 + 0.05 * bulk"),
+            ("bh", "0.165 + 0.045 * bulk"),
+            ("hover", "height"),
+            ("bz", "height + bh"),
+            ("nk", "round(3 + 1.4 * neck)"),
+            ("gap", "0.105 + 0.020 * neck"),
+            ("nr", "0.090 + 0.020 * bulk"),
+            ("tn", "round(7 + 3 * tail)"),
+            ("tg", "0.112 + 0.016 * tail"),
+        ],
+        bones: [
+            // Hung from its wings, chest up.
+            (name: "body", at: (0, 0, "bz"), turn: (34, 0, 0)),
+            (name: "hip", parent: "body", both: true, at: ("bw * 0.62", "-bl * 0.58", "-bh * 0.20")),
+            (name: "claw", parent: "hip", both: true, at: (0.05, 0.13, -0.16), turn: (-20, 0, 0)),
+            (name: "neck0", role: "neck", parent: "body", at: (0, "bl * 0.74", "bh * 0.22")),
+            (name: "neck{i}", role: "neck", times: "nk", parent: "neck{i-1}", at: (0, "gap * cos(8 - 34 * i / nk)", "gap * sin(8 - 34 * i / nk) + 0.02")),
+            (name: "head", parent: "neck{nk}", at: (0, 0.10, -0.01), turn: (-38, 0, 0), cheat: 30),
+            (name: "tail0", role: "tail", parent: "body", at: (0, "-bl * 0.80", 0), turn: (8, 0, 5)),
+            (name: "tail{i}", role: "lash", times: "tn", parent: "tail{i-1}", at: (0, "-tg", 0), turn: ("-7 + 2.2 * i", 0, "-9 - 3 * tail")),
+        ],
+        parts: [
+            (bone: "hip", skin: "main", shape: Limb(to: (0.05, 0.13, -0.16), from_r: "0.088 + 0.02 * bulk", to_r: 0.050), join: Soft(0.03)),
+            (bone: "claw", skin: "main", shape: Limb(to: (0.01, -0.05, -0.17), from_r: 0.046, to_r: 0.034), join: Soft(0.02)),
+            (bone: "claw", times: 3, skin: "horn", shape: Limb(to: ("0.045 * (i - 2)", 0.095, -0.085), from_r: 0.032, to_r: 0.005), at: ("0.01 + 0.022 * (i - 2)", -0.045, -0.17)),
+            (bone: "claw", skin: "horn", shape: Limb(to: (0, -0.07, -0.07), from_r: 0.030, to_r: 0.005), at: (0.01, -0.06, -0.17)),
+            (bone: "body", skin: "main", shape: Egg(("bw * 0.88", "bl", "bh * 0.86"))),
+            (bone: "body", skin: "main", shape: Egg(("bw * 1.28", "bl * 0.62", "bh * 1.18")), at: (0, "bl * 0.40", "bh * 0.05"), join: Soft(0.07)),
+            (bone: "neck0", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "nr * 1.45", to_r: "nr * 1.12"), toward: "neck1", join: Soft(0.05)),
+            (bone: "neck{i}", times: "nk - 1", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "nr * (1.12 - 0.34 * (i - 1) / nk)", to_r: "nr * (1.12 - 0.34 * i / nk)"), toward: "neck{i+1}", join: Soft(0.02)),
+            (bone: "neck{nk}", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "nr * 0.80", to_r: "nr * 0.84"), toward: "head", join: Soft(0.02)),
+            (bone: "neck{i}", times: "nk", skin: "horn", shape: Limb(to: (0, -0.07, 0.08), from_r: 0.030, to_r: 0.005), at: (0, -0.02, "nr * (0.98 - 0.34 * i / nk)")),
+            (bone: "body", times: 3, skin: "pale", shape: Egg(("bw * (0.84 - 0.10 * i)", "bl * 0.26", 0.05)), at: (0, "bl * (1.02 - 0.42 * i)", "-bh * (0.80 + 0.12 * i - 0.05 * i * i)")),
+            (bone: "body", times: 4, skin: "horn", shape: Limb(to: (0, -0.08, 0.095), from_r: 0.036, to_r: 0.005), at: (0, "bl * (0.90 - 0.36 * i)", "bh * (1.10 - 0.07 * i)")),
+            (bone: "tail0", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "bw * 0.64", to_r: "bw * 0.50"), toward: "tail1", join: Soft(0.05)),
+            (bone: "tail{i}", times: "tn - 1", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "bw * 0.50 * (1.06 - 0.84 * (i - 1) / tn)", to_r: "bw * 0.50 * (1.06 - 0.84 * i / tn)"), toward: "tail{i+1}", join: Soft(0.02)),
+        ],
+        // What it would not be itself without is always there: poor ones have less of all else.
+        sockets: [
+            (name: "wing", bone: "body", at: ("bw * 0.92", "bl * 0.44", "bh * 0.62"), turn: (-30, 0, 0), both: true, takes: ["great-wings"], size: 1.04, dims: ("bw", "bl", "bh"), chance: 9),
+            (name: "skull", bone: "head", takes: ["dragon-head"], size: 0.92, chance: 9),
+            (name: "end", bone: "tail{tn}", takes: ["tail-end"], size: 0.95),
+            (name: "bane", bone: "body", takes: ["bane"], dims: ("bw", "bl", "bh"), chance: "(rank > 0) * 0.2"),
+            // For great ones.
+            (name: "weakspot", bone: "body", at: (0, "bl * 0.52", "-bh * 1.08"), turn: (-150, 0, 0), size: 1.2, takes: ["weakspot"], dims: ("bw", "bl", "bh"), chance: 0),
+            (name: "plating", bone: "body", takes: ["plating"], dims: ("bw", "bl", "bh"), chance: 0),
+            (name: "shroud", bone: "body", at: (0, 0, "-(bh)"), turn: (-34, 0, 0), takes: ["shroud"], dims: ("bw * 1.8 + 0.10", "bl * 1.2 + 0.10", "bh * 2"), chance: 0),
+        ],
+    ),
+)

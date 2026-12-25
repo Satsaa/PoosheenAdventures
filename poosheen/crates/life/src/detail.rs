@@ -158,7 +158,11 @@ fn rests(bones: &[Bone]) -> Vec<Rest> {
     out
 }
 
+/// None of skin between bones: that is thin, and folds.
 fn lump(p: &Part, mirrored: bool, bones: &[Bone], rests: &[Rest]) -> Option<Lump> {
+    if matches!(p.shape, Shape::Web { .. }) {
+        return None;
+    }
     let bone = bones.iter().position(|b| b.name == p.bone)?;
     let toward = p
         .toward

@@ -1,0 +1,15 @@
+// It has knocked down worse walls than yours.
+(
+    slot: "tail-end",
+    fit: (weight: 1.5, suits: [("rocky", 2), ("brute", 2), ("heavy", 1.5)], never: ["airborne", "winding"]),
+    words: ["tail-club"],
+    names: ["Mace-tailed"],
+    breaks: false,
+    sketch: (
+        dials: [("horns", (0.85, 1.25))],
+        parts: [
+            (skin: "horn", shape: Egg(("0.105 * horns", "0.13 * horns", "0.10 * horns")), at: (0, -0.07, 0)),
+            (skin: "horn", times: 7, shape: Limb(to: ("0.10 * cos(i * 137)", "-0.05 + 0.02 * i", "0.10 * sin(i * 137)"), from_r: 0.034, to_r: 0.005), at: ("0.08 * horns * cos(i * 137)", "-0.16 + 0.025 * i", "0.08 * horns * sin(i * 137)")),
+        ],
+    ),
+)

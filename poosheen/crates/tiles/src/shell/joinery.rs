@@ -1,0 +1,967 @@
+//! What walls are built of, as solid models: stones, boards, logs, beams, windows, doors, and what hangs about them.
+//! The baker of `art` turns each to the side of the house it is on and draws it there, so nothing is ever drawn flat and
+//! pulled aslant. How they are put on a wall is told in [`super::wall`].
+//!
+//! Models are measured in pixels: x along the wall, y out of it, z up. On a slanting side a pixel of the picture is
+//! [`slant`] pixels of the wall long, so whatever is a whole number of pixels wide there has clean edges.
+
+use super::form::{SE, SW};
+use crate::noise::{Quickly, hash, unit};
+use art::{Baker, Cover};
+use content::model::{Bone, Clip, Join, Mark, Part, Shape, Skin, V3};
+use content::{Head, Model, Ref};
+use core_::Dir8;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+
+/// All that the pixels of a piece depend on. Widths are in pixels of the picture, heights in pixels.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum What {
+    /// A stone with the joint above and beside it. A rough one is rounded, and there are a few sorts of it.
+    Stone {
+        wide: u8,
+        high: u8,
+        rough: bool,
+        kind: u8,
+    },
+    /// A board or a log that lies along the wall, with the joint above and beside it.
+    Board {
+        wide: u8,
+        high: u8,
+        log: bool,
+        kind: u8,
+    },
+    /// A length of a beam that lies along the wall, and of one that stands. The next one goes on without a joint.
+    Beam {
+        wide: u8,
+        high: u8,
+    },
+    Post {
+        wide: u8,
+        high: u8,
+    },
+    /// From one lower corner of a panel to the upper one across. Only toward the viewer.
+    Brace {
+        wide: u8,
+        high: u8,
+        thick: u8,
+        rises: bool,
+    },
+    /// Where plaster has another color, or something grows.
+    Patch {
+        wide: u8,
+        high: u8,
+        kind: u8,
+    },
+    Crack {
+        kind: u8,
+    },
+    /// Some leaves of what climbs a wall.
+    Leaf {
+        kind: u8,
+    },
+    /// Its spot is the middle of its lower edge, as with all that follows.
+    Window {
+        half: u8,
+        tall: u8,
+        head: Head,
+        bars: (u8, u8),
+        /// Where the gleam runs over the panes.
+        gleam: u8,
+        /// Without its panes.
+        broken: bool,
+    },
+    Shutter {
+        wide: u8,
+        high: u8,
+    },
+    /// Box and flowers. They stand under their spot.
+    Planter {
+        half: u8,
+        high: u8,
+        kind: u8,
+    },
+    /// Only toward the viewer.
+    Door {
+        half: u8,
+        tall: u8,
+        head: Head,
+        broken: bool,
+    },
+    Sign {
+        half: u8,
+        high: u8,
+    },
+}
+
+/// What a pixel is of. Whoever lays the piece knows the color of that.
+pub mod role {
+    pub const BODY: u8 = 0;
+    pub const TRIM: u8 = 1;
+    pub const GLASS: u8 = 2;
+    pub const WOOD: u8 = 3;
+    pub const LEAF: u8 = 4;
+    pub const BLOOM: u8 = 5;
+    pub const DOOR: u8 = 6;
+    pub const KNOB: u8 = 7;
+    pub const CLOTH: u8 = 8;
+    pub const ALL: usize = 9;
+}
+use role::{BLOOM, BODY, CLOTH, DOOR, GLASS, KNOB, LEAF, TRIM, WOOD};
+
+/// A pixel of a piece.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Bit {
+    None,
+    /// The line around what stands out of the wall.
+    Line,
+    Full {
+        role: u8,
+        /// Of its ramp, 0 to 6.
+        step: i8,
+        normal: V3,
+    },
+}
+
+pub struct Drawn {
+    /// From the spot it is laid at to its left and upper edge.
+    pub x0: i32,
+    pub y0: i32,
+    pub w: i32,
+    pub bits: Vec<Bit>,
+}
+
+/// Those baked so far, by the side they are on.
+#[derive(Default)]
+pub struct Works(Mutex<HashMap<(u8, What), Arc<Drawn>, Quickly>>);
+
+impl Works {
+    pub fn get(&self, side: usize, what: What, px: i32) -> Arc<Drawn> {
+        let known = || self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let name = (side as u8, what);
+        if let Some(d) = known().get(&name) {
+            return d.clone();
+        }
+        let drawn = Arc::new(bake(side, what, px));
+        known().insert(name, drawn.clone());
+        drawn
+    }
+
+    #[cfg(test)]
+    pub fn count(&self) -> usize {
+        self.0.lock().unwrap().len()
+    }
+}
+
+/// Pixels of a wall to one of the picture.
+pub fn slant(side: usize) -> f32 {
+    if side % 2 == 1 {
+        core::f32::consts::SQRT_2
+    } else {
+        1.0
+    }
+}
+
+/// Rows of the picture by which a wall's foot goes down from one column to the next.
+pub fn falls(side: usize) -> i32 {
+    match side {
+        SE => -1,
+        SW => 1,
+        _ => 0,
+    }
+}
+
+/// The outline of an opening.
+#[derive(Clone, Copy)]
+struct Hole {
+    half: f32,
+    tall: f32,
+    head: Head,
+}
+
+impl Hole {
+    fn holds(&self, x: f32, z: f32) -> bool {
+        let Self { half, tall, head } = *self;
+        let round = || {
+            let up = z - (tall - half);
+            up * up + x * x <= half * half
+        };
+        match head {
+            Head::Square => x.abs() < half && z > 0.0 && z < tall,
+            Head::Arched => x.abs() < half && z > 0.0 && (z < tall - half || round()),
+            Head::Round => round(),
+        }
+    }
+
+    /// Solids that fill it and `aside` and `grow` more to its sides and up and down, from one depth to another.
+    fn filled(&self, [aside, grow]: [f32; 2], back: f32, front: f32) -> Vec<(Shape, V3, V3)> {
+        let (y, deep) = ((back + front) / 2.0, (front - back) / 2.0);
+        let half = self.half + aside;
+        let block = |low: f32, top: f32| {
+            let shape = Shape::Box([half, deep, (top - low) / 2.0], 0.0);
+            (shape, [0.0, y, (top + low) / 2.0], [0.0; 3])
+        };
+        let middle = self.tall - self.half;
+        let drum = Shape::Drum {
+            r: half,
+            half: deep,
+            round: 0.0,
+        };
+        let drum = (drum, [0.0, y, middle], [90.0, 0.0, 0.0]);
+        match self.head {
+            Head::Square => vec![block(-grow, self.tall + grow)],
+            Head::Arched => vec![block(-grow, middle), drum],
+            Head::Round => vec![drum],
+        }
+    }
+}
+
+/// Which pixels of a model are the piece's.
+enum Keep {
+    All,
+    /// Its own part of a wall's surface: so many pixels of the wall long and high, from its spot.
+    Cell(f32, f32),
+    /// What stands out of the wall, and what is seen through this opening. The wall hides the rest.
+    Out(Option<Hole>),
+}
+
+struct Kit {
+    px: f32,
+    skins: Vec<u16>,
+    parts: Vec<Part>,
+    marks: Vec<Mark>,
+}
+
+/// All parts of a piece are on this one, so that openings go through all that came before them.
+const BONE: &str = "piece";
+
+impl Kit {
+    /// The skin for a step of a role's ramp.
+    fn skin(&mut self, role: u8, step: u8) -> usize {
+        let code = u16::from(role) * 8 + u16::from(step);
+        self.skins
+            .iter()
+            .position(|s| *s == code)
+            .unwrap_or_else(|| {
+                self.skins.push(code);
+                self.skins.len() - 1
+            })
+    }
+
+    fn scaled(&self, shape: Shape) -> Shape {
+        let p = self.px;
+        match shape {
+            Shape::Ball(r) => Shape::Ball(r / p),
+            Shape::Egg(h) => Shape::Egg(h.map(|v| v / p)),
+            Shape::Box(h, round) => Shape::Box(h.map(|v| v / p), round / p),
+            Shape::Limb { to, from_r, to_r } => Shape::Limb {
+                to: to.map(|v| v / p),
+                from_r: from_r / p,
+                to_r: to_r / p,
+            },
+            Shape::Drum { r, half, round } => Shape::Drum {
+                r: r / p,
+                half: half / p,
+                round: round / p,
+            },
+            s => s,
+        }
+    }
+
+    fn part(&mut self, (role, step): (u8, u8), shape: Shape, at: V3, turn: V3, join: Join) {
+        let skin = self.skin(role, step);
+        self.parts.push(Part {
+            bone: BONE.into(),
+            skin,
+            shape: self.scaled(shape),
+            at: at.map(|v| v / self.px),
+            turn,
+            mirror: false,
+            join,
+            toward: None,
+            and: None,
+            link: false,
+        });
+    }
+
+    /// Flows into what there is of the same skin, without a line.
+    fn block(&mut self, skin: (u8, u8), half: V3, at: V3, round: f32) {
+        self.part(skin, Shape::Box(half, round), at, [0.0; 3], Join::Soft(0.0));
+    }
+
+    fn paint(&mut self, (role, step): (u8, u8), half: V3, at: V3, turn: V3) {
+        let skin = self.skin(role, step);
+        self.marks.push(Mark {
+            bone: BONE.into(),
+            skin,
+            shape: self.scaled(Shape::Box(half, 0.0)),
+            at: at.map(|v| v / self.px),
+            turn,
+            mirror: false,
+            keep: false,
+            on: None,
+            from: 0,
+            glint: None,
+        });
+    }
+
+    /// Paints a part of the front from one corner to the other, however deep it is.
+    fn front(&mut self, skin: (u8, u8), x: [f32; 2], z: [f32; 2]) {
+        let middle = |v: [f32; 2]| (v[0] + v[1]) / 2.0;
+        let half = |v: [f32; 2]| (v[1] - v[0]) / 2.0;
+        let deep = self.px;
+        self.paint(
+            skin,
+            [half(x), deep, half(z)],
+            [middle(x), 0.0, middle(z)],
+            [0.0; 3],
+        );
+    }
+
+    /// An opening with a frame that stands out by a pixel, and what closes it, set back by `deep`. `frame` is how wide
+    /// that is beside the opening and over it.
+    fn opening(&mut self, hole: &Hole, frame: [f32; 2], deep: f32) {
+        for (shape, at, turn) in hole.filled(frame, -deep - 1.0, 1.0) {
+            self.part((TRIM, 3), shape, at, turn, Join::Soft(0.0));
+        }
+        for (shape, at, turn) in hole.filled([0.0; 2], -deep - 2.0, 2.0) {
+            self.part((TRIM, 2), shape, at, turn, Join::Cut);
+        }
+        // Reaches on behind the frame, where it is not seen.
+        let (half, tall) = (hole.half + 2.0, hole.tall / 2.0 + 4.0);
+        self.block(
+            (TRIM, 3),
+            [half, 1.0, tall],
+            [0.0, -deep - 1.0, hole.tall / 2.0],
+            0.0,
+        );
+    }
+}
+
+const fn skin(ramp: u16) -> Skin {
+    Skin {
+        ramp: Ref::new(ramp),
+        shine: 0.0,
+        polish: 0.0,
+        glow: 0.0,
+        grain: None,
+        bare: false,
+        sheds: None,
+        beams: false,
+        sheer: 0.0,
+        flow: None,
+    }
+}
+
+/// Pixels a frame is wide.
+pub fn frame_wide(px: f32) -> f32 {
+    (px / 16.0).round().max(1.0)
+}
+
+fn bake(side: usize, what: What, px: i32) -> Drawn {
+    let p = px as f32;
+    let mut kit = Kit {
+        px: p,
+        skins: Vec::new(),
+        parts: Vec::new(),
+        marks: Vec::new(),
+    };
+    let keep = model(&mut kit, side, what);
+    // Each pixel looks at the middle of its bit of wall.
+    let shift = 0.5 * falls(side) as f32;
+    // Clear of the ground, under which a drawing tells no heights.
+    let lift = px / 2;
+    let model = Model {
+        skins: kit.skins.iter().map(|s| skin(*s)).collect(),
+        bones: vec![Bone {
+            name: BONE.into(),
+            at: [0.0, 0.0, (lift as f32 + shift) / p],
+            ..Bone::default()
+        }],
+        parts: kit.parts,
+        marks: kit.marks,
+        clips: [("idle".to_owned(), Clip::still())].into(),
+        ..Model::default()
+    };
+    let b = Baker::new(&model, px as u16).bake("idle", 0, Dir8::ALL[side]);
+    let k = slant(side);
+    let (w, h) = (i32::from(b.w), i32::from(b.h));
+    let is_kept = |x: i32, y: i32, height: u8| {
+        let across = (x - b.pivot.x) as f32 + 0.5;
+        let down = (y - b.pivot.y + lift) as f32 + 0.5;
+        // Where the line of sight comes through the wall's surface.
+        let (u, z) = (across * k, falls(side) as f32 * across - down - shift);
+        match &keep {
+            Keep::All => true,
+            Keep::Cell(wide, high) => u > 0.0 && u < *wide && z > 0.0 && z < *high,
+            Keep::Out(hole) => {
+                let south = down + f32::from(height) - lift as f32;
+                let out = (south - falls(side) as f32 * across) / k;
+                out > 0.25 || hole.is_some_and(|o| o.holds(u, z))
+            }
+        }
+    };
+    let full = |x: i32, y: i32| {
+        b.get(x, y)
+            .filter(|t| t.cover == Cover::Full && is_kept(x, y, t.height))
+    };
+    let outlined = matches!(keep, Keep::Out(_));
+    let bits = (0..h)
+        .flat_map(|y| (0..w).map(move |x| (x, y)))
+        .map(|(x, y)| {
+            if let Some(t) = full(x, y) {
+                let grain = ((f32::from(t.tone) - 128.0) / 42.5).round() as i8;
+                return Bit::Full {
+                    role: t.ramp[0] / 8,
+                    step: ((t.ramp[0] % 8) as i8 + grain).clamp(0, 6),
+                    normal: t.normal.map(|v| (f32::from(v) - 128.0) / 127.0),
+                };
+            }
+            let beside = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+                .iter()
+                .any(|(dx, dy)| full(x + dx, y + dy).is_some());
+            if outlined && beside {
+                Bit::Line
+            } else {
+                Bit::None
+            }
+        })
+        .collect();
+    Drawn {
+        x0: -b.pivot.x,
+        y0: lift - b.pivot.y,
+        w,
+        bits,
+    }
+}
+
+/// Puts a piece together and says which of its pixels count.
+fn model(kit: &mut Kit, side: usize, what: What) -> Keep {
+    let (p, k) = (kit.px, slant(side));
+    let large = p >= 24.0;
+    match what {
+        What::Stone {
+            wide,
+            high,
+            rough,
+            kind,
+        } => {
+            // A pixel is left for the joint.
+            let (w, h) = ((f32::from(wide) - 1.0) * k, f32::from(high) - 1.0);
+            if rough {
+                stone(kit, k, [w, h], kind);
+            } else {
+                kit.block(
+                    (BODY, 3),
+                    [w / 2.0, 1.0, h / 2.0],
+                    [w / 2.0, -1.0, h / 2.0],
+                    0.4,
+                );
+                if h >= 2.0 {
+                    kit.front((BODY, 4), [-1.0, w + 1.0], [h - 1.0, h + 1.0]);
+                }
+                if h >= 4.0 {
+                    kit.front((BODY, 2), [-1.0, w + 1.0], [-1.0, 1.0]);
+                }
+                // Some have lost a corner.
+                if h >= 6.0 && kind > 1 {
+                    let x = if kind == 2 { 0.0 } else { w };
+                    let off = Shape::Box([1.2 * k, 3.0, 1.2], 0.0);
+                    kit.part((BODY, 1), off, [x, 0.0, h], [0.0; 3], Join::Cut);
+                }
+            }
+            Keep::Cell(w, h)
+        }
+        What::Board {
+            wide,
+            high,
+            log,
+            kind,
+        } => {
+            let (w, h) = ((f32::from(wide) - 1.0) * k, f32::from(high) - 1.0);
+            if log {
+                // So far back that its lower edge is seen where its part of the wall begins.
+                let r = f32::from(high) / 2.0;
+                let back = r * (1.0 - (1.0 + k * k).sqrt()) / k;
+                let trunk = Shape::Drum {
+                    r,
+                    half: w / 2.0,
+                    round: 0.4,
+                };
+                let at = [w / 2.0, back, r];
+                kit.part((BODY, 3), trunk, at, [0.0, 90.0, 0.0], Join::Soft(0.0));
+                kit.paint(
+                    (BODY, 4),
+                    [w, p, 0.2 * r],
+                    [w / 2.0, back, 1.45 * r],
+                    [0.0; 3],
+                );
+                kit.paint(
+                    (BODY, 2),
+                    [w, p, 0.3 * r],
+                    [w / 2.0, back, 0.3 * r],
+                    [0.0; 3],
+                );
+            } else {
+                kit.block(
+                    (BODY, 3),
+                    [w / 2.0, 1.0, h / 2.0],
+                    [w / 2.0, -1.0, h / 2.0],
+                    0.4,
+                );
+                kit.front((BODY, 4), [-1.0, w + 1.0], [h - 1.0, h + 1.0]);
+            }
+            // The grain of the wood.
+            if h >= 4.0 {
+                for i in 0..3u32 {
+                    let id = hash(i32::from(kind), i as i32, 0x3a7);
+                    let x = (unit(id, 0) * (f32::from(wide) - 9.0)).max(0.0).round() * k;
+                    let long = (3.0 + 5.0 * unit(id, 1)).round() * k;
+                    let z = 1.0 + (unit(id, 2) * (h - 3.0)).floor();
+                    kit.front((BODY, 2), [x, x + long], [z, z + 1.0]);
+                }
+            }
+            Keep::Cell(w, h)
+        }
+        What::Beam { wide, high } => {
+            let (w, h) = (f32::from(wide) * k, f32::from(high));
+            // Goes on at both ends, so that no end of it is seen.
+            kit.block(
+                (BODY, 3),
+                [w / 2.0 + p, 1.0, h / 2.0],
+                [w / 2.0, -1.0, h / 2.0],
+                0.0,
+            );
+            let all = [-p, w + p];
+            if h >= 2.0 {
+                kit.front((BODY, 4), all, [h - 1.0, h + 1.0]);
+            }
+            if h >= 3.0 {
+                kit.front((BODY, 1), all, [-1.0, 1.0]);
+            }
+            Keep::Cell(w, h)
+        }
+        What::Post { wide, high } => {
+            let (w, h) = (f32::from(wide) * k, f32::from(high));
+            kit.block(
+                (BODY, 3),
+                [w / 2.0, 1.0, h / 2.0 + p],
+                [w / 2.0, -1.0, h / 2.0],
+                0.0,
+            );
+            let all = [-p, h + p];
+            kit.front((BODY, 4), [-1.0, k], all);
+            if wide >= 3 {
+                kit.front((BODY, 1), [w - k, w + 1.0], all);
+            }
+            Keep::Cell(w, h)
+        }
+        What::Brace {
+            wide,
+            high,
+            thick,
+            rises,
+        } => {
+            let (w, h) = (f32::from(wide), f32::from(high));
+            let half = f32::from(thick) / 2.0;
+            let turn = libm::atan2f(h, w).to_degrees() * if rises { -1.0 } else { 1.0 };
+            let long = w.hypot(h) / 2.0 + half;
+            let middle = [w / 2.0, -1.0, h / 2.0];
+            let beam = Shape::Box([long, 1.0, half], 0.0);
+            kit.part((BODY, 3), beam, middle, [0.0, turn, 0.0], Join::Soft(0.0));
+            // Light along its upper edge and dark along the lower one.
+            let (sin, cos) = (libm::sinf(turn.to_radians()), libm::cosf(turn.to_radians()));
+            for (step, by) in [(4, half), (1, -half)] {
+                let at = [middle[0] + sin * by, 0.0, middle[2] + cos * by];
+                kit.paint((BODY, step), [long + 1.0, p, 0.9], at, [0.0, turn, 0.0]);
+            }
+            Keep::Cell(w, h)
+        }
+        What::Patch { wide, high, kind } => {
+            let (w, h) = (f32::from(wide), f32::from(high));
+            // Scales one over the other, each of whole pixels.
+            for i in 0..4 {
+                let id = hash(i32::from(kind), i, 0x9a7c);
+                let half = [0, 1].map(|n| 0.25 + 0.2 * unit(id, n));
+                let from = [w, h].map(f32::round);
+                let size = [w * half[0], h * half[1]].map(|v| (2.0 * v).round().max(2.0));
+                let at: [f32; 2] = core::array::from_fn(|n| {
+                    ((from[n] - size[n]) * unit(id, 2 + n as u32)).round()
+                });
+                kit.block(
+                    (BODY, 3),
+                    [size[0] * k / 2.0, 0.5, size[1] / 2.0],
+                    [(at[0] + size[0] / 2.0) * k, -0.5, at[1] + size[1] / 2.0],
+                    0.0,
+                );
+            }
+            Keep::Cell(w.round() * k, h.round())
+        }
+        What::Crack { kind } => {
+            let mut from = [0.0, -0.2, 0.0];
+            for i in 0..4 {
+                let id = hash(i32::from(kind), i, 0xc4ac);
+                let way = if i % 2 == 0 { 1.0 } else { -0.4 };
+                let to = [
+                    way * (0.03 + 0.06 * unit(id, 0)) * p,
+                    0.0,
+                    -(0.06 + 0.06 * unit(id, 1)) * p,
+                ];
+                let limb = Shape::Limb {
+                    to,
+                    from_r: 0.5,
+                    to_r: 0.5,
+                };
+                kit.part((BODY, 3), limb, from, [0.0; 3], Join::Soft(0.0));
+                from = core::array::from_fn(|i| from[i] + to[i]);
+            }
+            Keep::All
+        }
+        What::Leaf { kind } => {
+            // One in front of two, each large enough to be told.
+            let r = if large { 2.0 } else { 1.5 };
+            let id = hash(i32::from(kind), 0, 0x1eaf);
+            let turn = 50.0 * (unit(id, 0) - 0.5);
+            let leaf = Shape::Egg([0.95 * r * k, 0.6 * r, r]);
+            let at = [0.5 * r, 0.8 * r, 0.0];
+            kit.part((LEAF, 3), leaf, at, [0.0, turn, 0.0], Join::Hard);
+            kit.front((LEAF, 4), [-2.0 * r, 2.0 * r], [0.1 * r, 2.0 * r]);
+            Keep::Out(None)
+        }
+        What::Window {
+            half,
+            tall,
+            head,
+            bars,
+            gleam,
+            broken,
+        } => {
+            let hole = Hole {
+                half: f32::from(half) * k,
+                tall: f32::from(tall),
+                head,
+            };
+            let frame = frame_wide(p);
+            let deep = frame;
+            kit.opening(&hole, [frame * k, frame], deep);
+            // The sill stands out below.
+            let sill = hole.half + (frame + 1.0) * k;
+            let thick = frame + 1.0;
+            let at = [0.0, 0.5, -thick / 2.0];
+            kit.block((TRIM, 3), [sill, 1.5, thick / 2.0], at, 0.3);
+            kit.front((TRIM, 5), [-sill - 1.0, sill + 1.0], [-0.6, 0.0]);
+            kit.front((TRIM, 2), [-sill - 1.0, sill + 1.0], [-thick - 1.0, -1.0]);
+            // The panes: what is farther back than the frame.
+            let pane = |kit: &mut Kit, skin, half: [f32; 2], at: [f32; 2], turn: f32| {
+                kit.paint(
+                    skin,
+                    [half[0], 0.4, half[1]],
+                    [at[0], -deep, at[1]],
+                    [0.0, turn, 0.0],
+                );
+            };
+            let (wide, middle) = (hole.half + 4.0, [0.0, hole.tall / 2.0]);
+            let all = [wide, hole.tall];
+            if broken {
+                pane(kit, (WOOD, 0), all, middle, 0.0);
+                return Keep::Out(Some(hole));
+            }
+            pane(kit, (GLASS, 2), all, middle, 0.0);
+            // A gleam, which on every side runs down the picture in clean steps.
+            let far = 0.25 + 0.15 * f32::from(gleam);
+            let at = [hole.half * (2.0 * far - 1.0), hole.tall * far];
+            let turn = match falls(side) {
+                0 => 45.0,
+                // The angle whose tangent is the root of two.
+                s => -54.7356 * s as f32,
+            };
+            pane(kit, (GLASS, 3), [2.0 * p, 0.085 * p], at, turn);
+            pane(kit, (GLASS, 5), [2.0 * p, 0.035 * p], at, turn);
+            // The lintel keeps the light off the uppermost of what is seen.
+            let top = hole.tall - deep * k;
+            pane(kit, (GLASS, 0), [wide, 1.5], [0.0, top + 0.5], 0.0);
+            let bar = if large { 2.0 } else { 1.0 };
+            let across = (bar / k).round().max(1.0);
+            let place = |long: f32, i: u8, n: u8, bar: f32| {
+                (long * f32::from(i) / f32::from(n + 1) - bar / 2.0).round() + bar / 2.0
+            };
+            let mut rod = |half: V3, x: f32, z: f32| {
+                kit.block((TRIM, 3), half, [x, -deep, z], 0.0);
+                let around = [half[0] + 0.05, half[1] + 0.3, half[2] + 0.05];
+                kit.paint((TRIM, 3), around, [x, -deep + 0.4, z], [0.0; 3]);
+            };
+            for i in 1..=bars.0 {
+                let x = place(2.0 * f32::from(half), i, bars.0, across) - f32::from(half);
+                let size = [across * k / 2.0, 1.0, hole.tall / 2.0];
+                rod(size, x * k, hole.tall / 2.0);
+            }
+            for i in 1..=bars.1 {
+                let z = place(hole.tall, i, bars.1, bar);
+                rod([hole.half, 1.0, bar / 2.0], 0.0, z);
+            }
+            Keep::Out(Some(hole))
+        }
+        What::Shutter { wide, high } => {
+            let (w, h) = (f32::from(wide) * k, f32::from(high));
+            kit.block(
+                (BODY, 3),
+                [w / 2.0, 0.75, h / 2.0],
+                [w / 2.0, 0.75, h / 2.0],
+                0.0,
+            );
+            // Laths, in a frame of its own where there is room.
+            for i in 0..high / 3 {
+                let z = 3.0 * f32::from(i);
+                kit.front((BODY, 2), [-1.0, w + 1.0], [z, z + 1.0]);
+            }
+            kit.front((BODY, 4), [-1.0, w + 1.0], [h - 1.0, h + 1.0]);
+            Keep::Out(None)
+        }
+        What::Planter { half, high, kind } => {
+            let (w, h) = (f32::from(half) * k, f32::from(high));
+            let out = (0.09 * p).round().max(2.0);
+            let trough = (0.45 * h).round().max(2.0);
+            let front = out / 2.0;
+            let at = [0.0, front, trough / 2.0 - h];
+            let box_half = [w, front, trough / 2.0];
+            kit.part(
+                (WOOD, 2),
+                Shape::Box(box_half, 0.3),
+                at,
+                [0.0; 3],
+                Join::Hard,
+            );
+            let hedge = h - trough;
+            kit.block(
+                (LEAF, 2),
+                [w - 0.5 * k, front, hedge / 2.0],
+                [0.0, front, -hedge / 2.0],
+                0.5,
+            );
+            let n = i32::from(half) * 2 / 3;
+            for i in 0..n {
+                let id = hash(i, i32::from(kind), 0xb100);
+                let x = (-f32::from(half) + 1.5 + 3.0 * i as f32 + unit(id, 0).round()) * k;
+                let z = -0.7 * hedge * unit(id, 1);
+                let r = if large { 1.3 } else { 0.9 };
+                // Some are only leaves.
+                let skin = if unit(id, 2) < 0.7 {
+                    (BLOOM, 4)
+                } else {
+                    (LEAF, 4)
+                };
+                kit.part(
+                    skin,
+                    Shape::Ball(r),
+                    [x, out - 0.3, z],
+                    [0.0; 3],
+                    Join::Hard,
+                );
+            }
+            Keep::Out(None)
+        }
+        What::Door {
+            half,
+            tall,
+            head,
+            broken,
+        } => door(
+            kit,
+            &Hole {
+                half: f32::from(half),
+                tall: f32::from(tall),
+                head,
+            },
+            broken,
+        ),
+        What::Sign { half, high } => {
+            let (w, h) = (f32::from(half), f32::from(high));
+            let board = Shape::Box([w, 0.75, h], 0.3);
+            kit.part((WOOD, 5), board, [0.0, 1.75, h], [0.0; 3], Join::Hard);
+            kit.front(
+                (WOOD, 6),
+                [-w - 1.0, w + 1.0],
+                [2.0 * h - 1.0, 2.0 * h + 1.0],
+            );
+            kit.front((WOOD, 3), [-w - 1.0, w + 1.0], [-1.0, 1.0]);
+            let mark = 0.075 * p;
+            kit.paint((CLOTH, 3), [mark, p, mark], [0.0, 0.0, h], [0.0, 45.0, 0.0]);
+            for x in [-1.0, 1.0] {
+                let hook = Shape::Box([0.5, 0.5, 2.0], 0.0);
+                let at = [x * (0.6 * w).round() + 0.5, 1.5, 2.0 * h + 1.5];
+                kit.part((WOOD, 1), hook, at, [0.0; 3], Join::Hard);
+            }
+            Keep::Out(None)
+        }
+    }
+}
+
+/// A rounded stone, bedded to its middle, that is seen whole within `w` and `h`.
+fn stone(kit: &mut Kit, k: f32, [w, h]: [f32; 2], kind: u8) {
+    let id = hash(i32::from(kind), 0, 0x570e);
+    let r = (0.3 * h.min(w)).clamp(0.6, 0.09 * kit.px);
+    // Some are a pixel smaller.
+    let less = if h >= 5.0 { unit(id, 0).round() } else { 0.0 };
+    let aside = if w >= 6.0 {
+        unit(id, 1).round() * k
+    } else {
+        0.0
+    };
+    // A round edge is seen from farther around, and the more so the more it is seen aslant.
+    let high = (h - less - 2.0 * r * ((1.0 + k * k).sqrt() - 1.0)).max(2.0 * r);
+    let wide = (w - aside - 2.0 * r * (k - 1.0)).max(2.0 * r);
+    let middle = [(w - aside) / 2.0, 0.0, (h - less) / 2.0];
+    kit.block((BODY, 3), [wide / 2.0, r, high / 2.0], middle, 0.95 * r);
+    if h >= 4.0 {
+        let z = middle[2];
+        let all = [-1.0, w + 1.0];
+        kit.front((BODY, 4), all, [z + 0.2 * high, h + r]);
+        kit.front((BODY, 2), all, [-r - 1.0, z - 0.32 * high]);
+    }
+}
+
+fn door(kit: &mut Kit, hole: &Hole, broken: bool) -> Keep {
+    let p = kit.px;
+    let frame = (0.09 * p).round().max(1.0);
+    let deep = frame_wide(p);
+    kit.opening(hole, [frame; 2], deep);
+    let Hole { half, tall, .. } = *hole;
+    // The stones it is set in: joints up both sides.
+    let each = (0.22 * p).round();
+    let mut z = each;
+    while z < tall - 0.6 * half {
+        for x in [-half - frame / 2.0, half + frame / 2.0] {
+            let at = [x, 1.0, z + 0.5];
+            kit.paint((TRIM, 1), [frame / 2.0 + 0.4, 1.0, 0.5], at, [0.0; 3]);
+        }
+        z += each;
+    }
+    let leaf = |kit: &mut Kit, skin, x: [f32; 2], z: [f32; 2]| {
+        kit.paint(
+            skin,
+            [(x[1] - x[0]) / 2.0, 0.4, (z[1] - z[0]) / 2.0],
+            [(x[0] + x[1]) / 2.0, -deep, (z[0] + z[1]) / 2.0],
+            [0.0; 3],
+        );
+    };
+    let up = [-p, tall + p];
+    let across = [-half - 2.0, half + 2.0];
+    if broken {
+        leaf(kit, (WOOD, 0), across, up);
+        return Keep::Out(Some(*hole));
+    }
+    leaf(kit, (DOOR, 3), across, up);
+    let plank = (0.16 * p).round();
+    let mut x = -half + plank;
+    while x < half - 1.0 {
+        leaf(kit, (DOOR, 2), [x, x + 1.0], up);
+        leaf(kit, (DOOR, 4), [x + 1.0, x + 2.0], up);
+        x += plank;
+    }
+    for z in [0.25, 0.75].map(|z| (z * tall).round()) {
+        leaf(
+            kit,
+            (DOOR, 1),
+            [-half - 1.0, 0.3 * half],
+            [z - 1.0, z + 1.0],
+        );
+    }
+    let top = tall - deep;
+    leaf(kit, (DOOR, 0), across, [top - 1.0, top + 1.0]);
+    let knob = Shape::Ball(if p < 24.0 { 0.8 } else { 1.2 });
+    let at = [(0.6 * half).round(), 0.5 - deep, (0.45 * tall).round()];
+    kit.part((KNOB, 5), knob, at, [0.0; 3], Join::Hard);
+    Keep::Out(Some(*hole))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The pixels of a piece, by column and by height above its spot, of which the lowest is 1.
+    fn pixels(side: usize, what: What, px: i32) -> Vec<(i32, i32, Bit)> {
+        let d = bake(side, what, px);
+        let all = d.bits.iter().enumerate().map(|(i, bit)| {
+            let (x, y) = (d.x0 + i as i32 % d.w, d.y0 + i as i32 / d.w);
+            (x, falls(side) * x - y, *bit)
+        });
+        all.filter(|b| b.2 != Bit::None).collect()
+    }
+
+    /// Stones and beams fill their part of a wall on every side, and never reach into the next.
+    #[test]
+    fn pieces_keep_to_their_cells() {
+        for px in [16, 32] {
+            for side in [SE, super::super::form::S, SW] {
+                for (wide, high) in [(5u8, 4u8), (8, 6), (13, 9), (16, 3)] {
+                    let stone = |rough, kind| What::Stone {
+                        wide,
+                        high,
+                        rough,
+                        kind,
+                    };
+                    let board = |log| What::Board {
+                        wide,
+                        high,
+                        log,
+                        kind: 1,
+                    };
+                    // How much of its own part each fills at least, in hundredths.
+                    for (what, joint, least) in [
+                        (What::Beam { wide, high }, 0, 100),
+                        (What::Post { wide, high }, 0, 100),
+                        (stone(false, 0), 1, 80),
+                        (stone(true, 1), 1, 45),
+                        (board(false), 1, 80),
+                        (board(true), 1, 70),
+                    ] {
+                        let (w, h) = (i32::from(wide) - joint, i32::from(high) - joint);
+                        let all = pixels(side, what, px);
+                        for (x, z, _) in &all {
+                            assert!(
+                                (0..w).contains(x) && (1..=h).contains(z),
+                                "{what:?} on side {side} at {px}: {x}, {z}"
+                            );
+                        }
+                        let n = all.len() as i32;
+                        assert!(
+                            n * 100 >= w * h * least,
+                            "{what:?} on side {side} at {px}: {n} of {}",
+                            w * h
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// A window is as wide and as high on every side, all of it is closed, and its panes are only seen through it.
+    #[test]
+    fn windows_are_whole() {
+        for px in [16, 32] {
+            for side in [SE, super::super::form::S, SW] {
+                let (half, tall) = (px / 6, px / 2);
+                let what = What::Window {
+                    half: half as u8,
+                    tall: tall as u8,
+                    head: Head::Square,
+                    bars: (1, 1),
+                    gleam: 1,
+                    broken: false,
+                };
+                let all = pixels(side, what, px);
+                let inside = |x: i32, z: i32| (-half..half).contains(&x) && (1..=tall).contains(&z);
+                let n = all.iter().filter(|b| inside(b.0, b.1)).count() as i32;
+                assert_eq!(n, 2 * half * tall, "side {side} at {px}");
+                let mut panes = 0;
+                for (x, z, bit) in all {
+                    if matches!(bit, Bit::Full { role: GLASS, .. }) {
+                        panes += 1;
+                        assert!(inside(x, z), "side {side} at {px}: {x}, {z}");
+                    }
+                }
+                assert!(panes * 3 > n, "side {side} at {px}: {panes} of {n}");
+            }
+        }
+    }
+}
