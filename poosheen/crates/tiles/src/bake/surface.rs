@@ -112,20 +112,18 @@ impl Stock {
             + run(0.11, 2.0, s ^ 1) * 0.45
             + run(0.06, 3.0, s ^ 2) * 0.25;
         let m = self.material(material);
-        let foam = self.foam(material);
-        let (ramp, step) = if n > 0.68 {
-            (foam.unwrap_or(m.ramp.index), MIDDLE + 2.0)
-        } else if n > 0.61 {
-            (foam.unwrap_or(m.ramp.index), MIDDLE + 1.0)
-        } else if n > 0.5 {
-            (m.ramp.index, MIDDLE + 1.0)
+        // Its own colors to the lightest: plain white is violet in the shade that a fall is so often in.
+        let step = if n > 0.68 {
+            MIDDLE + 2.0
+        } else if n > 0.55 {
+            MIDDLE + 1.0
         } else if n > 0.24 {
-            (m.ramp.index, MIDDLE)
+            MIDDLE
         } else {
-            (m.ramp.index, MIDDLE - 1.0)
+            MIDDLE - 1.0
         };
         Ink {
-            ramp,
+            ramp: m.ramp.index,
             step,
             lean: [0.0; 2],
             rise: 0.0,

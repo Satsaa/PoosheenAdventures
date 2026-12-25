@@ -777,13 +777,15 @@ impl Stock {
                 }
                 // The rock keeps it in as banks do the water above: a dark wet edge, deeper where one looks at it from
                 // below, and white that runs down beside that.
-                let wet = p * (0.03 + 0.07 * place + if at.south > 0.3 { 0.14 } else { 0.0 });
+                let ragged = noise(at.at[0], at.at[1], 0.12, PERIOD, 36);
+                let below = if at.south > 0.3 { 0.09 } else { 0.0 };
+                let wet = p * (0.02 + 0.05 * place + 0.06 * ragged + below * (0.4 + ragged));
                 let white = wet + p * (0.02 + 0.12 * run(0.25, 33) * place * 1.5);
                 if at.s <= wet.max(1.0) {
-                    let deep = if at.s <= 0.5 * wet { 0.0 } else { 1.0 };
+                    let deep = if at.s <= 0.4 * wet { 0.0 } else { 1.0 };
                     flat(self.material(liquid).ramp.index, deep, liquid)
                 } else if at.s <= white {
-                    flat(ramp, MIDDLE + 1.0, liquid)
+                    flat(self.material(liquid).ramp.index, MIDDLE + 2.0, liquid)
                 } else {
                     None
                 }
@@ -1016,11 +1018,12 @@ impl Stock {
 
     fn white(&self, liquid: u16, inside: f32) -> Option<Texel> {
         let m = self.material(liquid);
-        let ramp = self.foam(liquid).unwrap_or(m.ramp.index);
+        // Its own lightest colors, as in the fall itself: see `fall_ink`.
+        let ramp = m.ramp.index;
         let step = if inside <= -1.4 {
             MIDDLE + 3.0
         } else if inside <= 0.0 {
-            MIDDLE + 1.0
+            MIDDLE + 2.0
         } else {
             return None;
         };
