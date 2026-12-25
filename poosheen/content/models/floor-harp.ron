@@ -9,7 +9,7 @@
     skins: [(ramp: "wood", shine: 0.4, polish: 0.4), (ramp: "straw", shine: 0.8), (ramp: "brass", shine: 0.9, polish: 0.5)],
     parts: [
         (skin: 0, shape: Box((0.26, 0.15, 0.045), 0.02), at: (0, 0, 0.045)),
-        (skin: 1, times: 6, shape: Limb(to: ("0.02 * i", 0, "0.44 + 0.05 * i"), from_r: 0.009, to_r: 0.009), at: ("0.2 - 0.075 * i", 0, "0.42 - 0.045 * i")),
+        (skin: 1, times: 6, shape: Limb(to: ("0.02 * (i - 1)", 0, "0.44 + 0.05 * (i - 1)"), from_r: 0.009, to_r: 0.009), at: ("0.2 - 0.075 * (i - 1)", 0, "0.42 - 0.045 * (i - 1)")),
         (skin: 0, shape: Limb(to: (0.42, 0, 0.42), from_r: 0.075, to_r: 0.05), at: (-0.2, 0, 0.1)),
         (skin: 0, shape: Limb(to: (0, 0, 0.86), from_r: 0.045, to_r: 0.045), at: (-0.24, 0, 0.1)),
         (skin: 0, shape: Limb(to: (0.24, 0, -0.14), from_r: 0.05, to_r: 0.045), at: (-0.24, 0, 0.97)),

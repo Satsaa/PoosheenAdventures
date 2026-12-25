@@ -12,8 +12,8 @@
         (bone: "ball", skin: 1, shape: Egg(("0.33 * wide", 0.21, 0.09)), at: (0, 0, 0)),
         (bone: "lid", skin: 5, shape: Egg(("0.36 * wide", 0.21, 0.075)), at: (0, 0.13, 0.02)),
         (bone: "low", skin: 5, shape: Egg(("0.35 * wide", 0.09, 0.06)), at: (0, 0, 0)),
-        (skin: 4, times: 9, shape: Blade(half: 0.035, length: "roll(0.14, 0.28, 1)", thick: 0.025, bend: -0.05), at: ("wide * 0.095 * (i - 4)", "-0.3 + 0.012 * (i - 4) * (i - 4)", 0.03), turn: (0, "(i - 4) * 11", 0)),
-        (skin: 4, times: 7, shape: Blade(half: 0.03, length: "roll(0.08, 0.15, 2)", thick: 0.025, bend: 0.05), at: ("wide * 0.11 * (i - 3)", "0.33 - 0.014 * (i - 3) * (i - 3)", 0.01), turn: (0, "(i - 3) * 13", 0)),
+        (skin: 4, times: 9, shape: Blade(half: 0.035, length: "roll(0.14, 0.28, 1)", thick: 0.025, bend: -0.05), at: ("wide * 0.095 * (i - 5)", "-0.3 + 0.012 * (i - 5) * (i - 5)", 0.03), turn: (0, "(i - 5) * 11", 0)),
+        (skin: 4, times: 7, shape: Blade(half: 0.03, length: "roll(0.08, 0.15, 2)", thick: 0.025, bend: 0.05), at: ("wide * 0.11 * (i - 4)", "0.33 - 0.014 * (i - 4) * (i - 4)", 0.01), turn: (0, "(i - 4) * 13", 0)),
     ],
     marks: [
         (bone: "ball", skin: 2, shape: Ball(0.135), at: (0, 0, 0.06), keep: true),

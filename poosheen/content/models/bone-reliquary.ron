@@ -36,11 +36,11 @@
         (bone: "treasure", skin: 5, shape: Limb(to: (0.02, 0, 0.14), from_r: 0.025, to_r: 0.018), at: (0, 0, 0.03)),
         // Each door hangs on a brass post and has four ribs that reach a little past the middle.
         (bone: "left", skin: 2, shape: Limb(to: (0, 0, 0.36), from_r: 0.016, to_r: 0.016), at: (0.03, 0, -0.18)),
-        (bone: "left", skin: 0, times: 4, shape: Limb(to: (0.12, 0.05, 0.015), from_r: 0.022, to_r: 0.022), at: (0.03, 0, "-0.16 + 0.1 * i")),
-        (bone: "left", skin: 0, times: 4, shape: Limb(to: (0.12, -0.03, -0.03), from_r: 0.022, to_r: 0.012), at: (0.15, 0.05, "-0.145 + 0.1 * i"), join: Soft(0.01)),
+        (bone: "left", skin: 0, times: 4, shape: Limb(to: (0.12, 0.05, 0.015), from_r: 0.022, to_r: 0.022), at: (0.03, 0, "-0.16 + 0.1 * (i - 1)")),
+        (bone: "left", skin: 0, times: 4, shape: Limb(to: (0.12, -0.03, -0.03), from_r: 0.022, to_r: 0.012), at: (0.15, 0.05, "-0.145 + 0.1 * (i - 1)"), join: Soft(0.01)),
         (bone: "right", skin: 2, shape: Limb(to: (0, 0, 0.36), from_r: 0.016, to_r: 0.016), at: (-0.03, 0, -0.18)),
-        (bone: "right", skin: 0, times: 4, shape: Limb(to: (-0.12, 0.05, 0.015), from_r: 0.022, to_r: 0.022), at: (-0.03, 0, "-0.11 + 0.1 * i")),
-        (bone: "right", skin: 0, times: 4, shape: Limb(to: (-0.12, -0.03, -0.03), from_r: 0.022, to_r: 0.012), at: (-0.15, 0.05, "-0.095 + 0.1 * i"), join: Soft(0.01)),
+        (bone: "right", skin: 0, times: 4, shape: Limb(to: (-0.12, 0.05, 0.015), from_r: 0.022, to_r: 0.022), at: (-0.03, 0, "-0.11 + 0.1 * (i - 1)")),
+        (bone: "right", skin: 0, times: 4, shape: Limb(to: (-0.12, -0.03, -0.03), from_r: 0.022, to_r: 0.012), at: (-0.15, 0.05, "-0.095 + 0.1 * (i - 1)"), join: Soft(0.01)),
     ],
     marks: [
         (bone: "skull", skin: 3, shape: Ball(0.026), at: (0.036, 0.075, 0.035), mirror: true, keep: true),

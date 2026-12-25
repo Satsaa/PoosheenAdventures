@@ -21,11 +21,11 @@
         (bone: "stone", skin: 0, when: "broken", shape: Box((0.6, 0.5, 0.4), 0), at: (0, 0, "h * 1.75 + 0.3"), turn: (0, "side * 28", 0), join: Cut),
         (skin: 0, when: "broken", shape: Box(("w * 0.8", 0.12, 0.09), 0.05), at: ("side * 0.3", 0.24, 0.08), turn: (0, "side * 8", "side * 20")),
         (skin: 0, times: 4, shape: Box(("roll(0.06, 0.12, 4)", 0.07, 0.05), 0.035), at: ("0.3 * cos(i * 90 + roll(-30, 30, 5))", "0.2 * sin(i * 90 + roll(-30, 30, 5)) + 0.04", 0.03)),
-        (skin: 3, times: "floor(lot(0, 6) * 6)", shape: Blade(half: 0.04, length: "roll(0.13, 0.27, 7)", thick: 0.03, bend: 0.03), at: ("-side * (w + 0.04) + 0.05 * (i - 2)", 0.19, 0), turn: (0, "(i - 2) * 14", 0)),
+        (skin: 3, times: "floor(lot(0, 6) * 6)", shape: Blade(half: 0.04, length: "roll(0.13, 0.27, 7)", thick: 0.03, bend: 0.03), at: ("-side * (w + 0.04) + 0.05 * (i - 3)", 0.19, 0), turn: (0, "(i - 3) * 14", 0)),
     ],
     marks: [
         (bone: "stone", skin: 1, times: "floor(moss * 5)", shape: Egg(("roll(0.08, 0.16, 8)", 0.3, "roll(0.06, 0.16, 9)")), at: ("w * roll(-1, 1, 10)", 0, "h * roll(0.1, 2.2, 11)")),
-        (bone: "stone", skin: 2, when: "carved", times: 3, shape: Box(("w * roll(0.3, 0.6, 12)", 0.3, 0.013), 0), at: (0, 0.1, "h * (0.7 + 0.3 * i)"), turn: (0, "roll(-35, 35, 13)", 0)),
+        (bone: "stone", skin: 2, when: "carved", times: 3, shape: Box(("w * roll(0.3, 0.6, 12)", 0.3, 0.013), 0), at: (0, 0.1, "h * (0.7 + 0.3 * (i - 1))"), turn: (0, "roll(-35, 35, 13)", 0)),
         (bone: "stone", skin: 2, when: "carved", shape: Box((0.014, 0.3, "h * 0.45"), 0), at: ("side * 0.02", 0.1, "h")),
     ],
     views: 1,
