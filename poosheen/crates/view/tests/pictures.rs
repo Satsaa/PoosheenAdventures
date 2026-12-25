@@ -718,8 +718,8 @@ impl Supply for Yard {
         let shore: u64 = names.map(|p| u64::from(p[2])).sum();
         u64::from(self.wall) | u64::from(self.surface) << 1 | shore << 9
     }
-    fn shore(&self) -> Option<Shore> {
-        self.shore.clone()
+    fn shore(&self) -> Option<Arc<Shore>> {
+        self.shore.clone().map(Arc::new)
     }
     fn px(&self) -> i32 {
         PX
