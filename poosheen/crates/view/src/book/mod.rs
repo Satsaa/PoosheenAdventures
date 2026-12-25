@@ -145,6 +145,10 @@ pub struct Book {
     found: Vec<Counted>,
     grounds: census::Grounds,
     people: BTreeMap<u64, (u32, Placed)>,
+    /// What people are as creatures, by their numbers among the world's grown.
+    folk: BTreeMap<usize, Option<Arc<life::Creature>>>,
+    /// The hour a page was last read at.
+    now: Time,
     looks: picture::Studio,
     /// What was last found to show, with the entry it is of and how many were asked for.
     kept: Vec<(usize, usize, Arc<bearers::Looks>)>,
@@ -256,6 +260,8 @@ impl Book {
             found: Vec::new(),
             grounds: census::Grounds::default(),
             people: BTreeMap::new(),
+            folk: BTreeMap::new(),
+            now: 12.0,
             kept: Vec::new(),
             shown: None,
             solid: None,
@@ -387,6 +393,7 @@ impl Book {
         self.grounds = census::Grounds::new(&self.world, &self.guide.marks);
         self.stage = None;
         self.people.clear();
+        self.folk.clear();
         self.kept.clear();
         self.shown = None;
         self.solid = None;
@@ -715,6 +722,7 @@ impl Book {
     /// All there is to tell of an entry at a time.
     pub fn entry(&mut self, id: &str, t: Time) -> Option<String> {
         let i = self.find(id)?;
+        self.now = t;
         let mut told = Told {
             id: self.entries[i].id.clone(),
             name: self.entries[i].name.clone(),
@@ -1083,9 +1091,7 @@ impl Book {
         };
         // Where they are by now.
         self.seek(&*stage, t);
-        if let Some((a, at)) = self.people.get(&who) {
-            told.spots = vec![(*a, at.at.x, at.at.y, format!("a{who}"))];
-        }
+        told.spots = self.way_to(who);
         told.title.clone_from(&p.calling);
         told.about = p.about;
         told.says = p.says;
@@ -1097,6 +1103,13 @@ impl Book {
         if let Some(i) = own {
             told.facts.push(("Work".into(), vec![vec![self.bit(i)]]));
         }
+    }
+
+    /// Where somebody was last seen.
+    fn way_to(&self, who: u64) -> Vec<WayTo> {
+        let at = self.people.get(&who).into_iter();
+        at.map(|(a, p)| (*a, p.at.x, p.at.y, format!("a{who}")))
+            .collect()
     }
 
     /// Who and what is in a country or place, the most frequent first.
@@ -1142,6 +1155,16 @@ impl Book {
             return None;
         }
         let variant = variant.min(all.len() - 1);
+        let person = all[variant].to.and_then(|to| match self.entries[to].of {
+            Of::Person(who) => Some(who),
+            _ => None,
+        });
+        // People are somewhere else every hour.
+        if person.is_some()
+            && let Some(stage) = self.stage()
+        {
+            self.seek(&*stage, self.now);
+        }
         let entry = &self.entries[i].name;
         let names: Vec<String> = all.iter().map(|a| words::look(&a.name, entry)).collect();
         let to = |l: &bearers::Look| l.to.map_or("", |to| self.entries[to].id.as_str());
@@ -1152,12 +1175,12 @@ impl Book {
         let source = look.source.clone();
         // Where this very look is, or else the entry, or else whoever is shown for it.
         let own = &self.found[i].spots;
-        let spots = match look.to {
-            _ if !look.at.is_empty() => &look.at,
-            Some(to) if own.is_empty() => &self.found[to].spots,
-            _ => own,
+        let spots = match (look.to, person) {
+            _ if !look.at.is_empty() => ways_to(&look.at),
+            (_, Some(who)) if own.is_empty() => self.way_to(who),
+            (Some(to), _) if own.is_empty() => ways_to(&self.found[to].spots),
+            _ => ways_to(own),
         };
-        let spots = ways_to(spots);
         let there = matches!(source, Source::Ground { .. }) && !look.at.is_empty();
         let apart = all.len() > 1 && all.iter().all(|l| !l.at.is_empty());
         let clips = source.clips();

@@ -545,3 +545,59 @@ fn who_is_shown_can_be_gone_to() {
     }
     assert!(checked > 5, "only {checked} are lived here");
 }
+
+/// Whatever is shown on others is shown first on somebody or something of this world, if any has it, and leads there.
+#[test]
+fn who_lives_here_is_shown_before_who_could() {
+    let mut book = book();
+    let made = ["creature/", "person/", "mark/", "region/"];
+    // Their looks are always others than themselves.
+    let sorts = ["plans", "breeds", "natures", "guises", "crafts", "arms"];
+    let ids: Vec<String> = book.ids().map(str::to_owned).collect();
+    let (mut wrong, mut met) = (Vec::new(), BTreeSet::new());
+    let mut people = 0;
+    for id in ids
+        .iter()
+        .filter(|i| !made.iter().any(|m| i.starts_with(m)))
+    {
+        let Some(show) = seen(&mut book, id) else {
+            continue;
+        };
+        let folder = id.split('/').next().unwrap_or_default();
+        let links = said(&show["links"]);
+        let itself = show["row"] != true && !sorts.contains(&folder);
+        let p = page(&mut book, id);
+        if itself || !p["spots"].as_array().unwrap().is_empty() {
+            continue;
+        }
+        let mut stands = |who: &str| {
+            let spots = page(&mut book, who)["spots"].clone();
+            spots.as_array().is_some_and(|s| !s.is_empty())
+        };
+        let mut has = Vec::new();
+        for g in p["groups"].as_array().unwrap() {
+            let here = g["title"] == "In this world" || folder == "crafts";
+            let all = g["of"].as_array().unwrap().iter();
+            has.extend(all.filter_map(|l| l[0].as_str()).filter(|to| {
+                to.starts_with("creature/")
+                    || here && (to.starts_with("things/") || to.starts_with("person/"))
+            }));
+        }
+        let first = links[0];
+        let leads = !first.is_empty() && stands(first);
+        if leads {
+            assert_ne!(show["spots"], serde_json::json!([]), "{id} leads nowhere");
+            people += usize::from(folder == "breeds" && first.starts_with("person/"));
+            met.insert(folder);
+        } else if has.iter().any(|who| stands(who)) {
+            wrong.push(id);
+        }
+    }
+    assert!(wrong.is_empty(), "somebody here has {wrong:?}");
+    for folder in [
+        "plans", "breeds", "natures", "guises", "details", "features", "ways",
+    ] {
+        assert!(met.contains(folder), "no {folder} lead to anybody");
+    }
+    assert!(people > 0, "nobody is of a breed");
+}
