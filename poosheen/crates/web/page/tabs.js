@@ -13,6 +13,7 @@ export function tabs(open) {
     for (const id in TABS) {
       $(id).setAttribute("aria-pressed", isOpen && id === at);
       $(TABS[id]).hidden = id !== at;
+      $(id).toggleAttribute("data-last", id === at);
     }
   };
   for (const id in TABS) {

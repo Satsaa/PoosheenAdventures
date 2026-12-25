@@ -64,7 +64,7 @@ test("a program that stopped is told of once", () => {
 // As much of a browser as the book needs to be opened.
 function element() {
   const e = {
-    style: {}, dataset: {}, open: false, removed: false,
+    style: {}, dataset: {}, value: "", open: false, removed: false,
     classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
     append() {}, replaceChildren() {}, setAttribute() {}, addEventListener() {}, focus() {},
     querySelector: () => null, querySelectorAll: () => [],

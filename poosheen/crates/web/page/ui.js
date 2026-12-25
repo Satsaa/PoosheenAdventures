@@ -12,17 +12,24 @@ const canvas = $("world");
 
 const wish = (what, value = "") => act(what, String(value));
 
-for (const id of ["playing", "follow", "back", "stop", "map", "unpick", "follow-picked"]) {
-  $(id).onclick = () => wish(id);
-}
-for (const b of document.querySelectorAll("[data-act]")) {
-  b.onclick = () => wish(b.dataset.act, b.dataset.value);
-}
+// The keys of the world are only heard by it. So it has them again after a click, and when a button goes away.
+const does = (b, what, value) => {
+  b.onclick = (e) => {
+    wish(what, value);
+    if (e.detail || ["back", "stop", "unpick"].includes(what)) canvas.focus();
+  };
+};
+for (const id of ["playing", "follow", "back", "stop", "map", "unpick", "follow-picked"]) does($(id), id);
+for (const b of document.querySelectorAll("[data-act]")) does(b, b.dataset.act, b.dataset.value);
 $("hour").oninput = (e) => wish("hour", e.target.value);
 // The sheet opens by a tap on its handle or by pulling it. A pull ends in a click too, which must not undo it.
 const sheet = $("sheet");
+const narrow = () => innerWidth < 800;
 const open = (yes) => {
+  if (!yes && $("rest").contains(document.activeElement)) canvas.focus();
   sheet.classList.toggle("open", yes);
+  // What is in it is only written while it is open.
+  last = "";
   $("more").setAttribute("aria-expanded", yes);
   marks(yes);
 };
@@ -56,7 +63,8 @@ let made = -1;
 let sort = "dungeon";
 const go = (what, value) => {
   wish(what, value);
-  if (innerWidth < 800) open(false);
+  if ($("signs").contains(document.activeElement)) canvas.focus();
+  if (narrow()) open(false);
 };
 function drawSigns(s) {
   $("signs").hidden = !s.map;
@@ -204,6 +212,7 @@ function paintItem(canvas, entry, tries = 60) {
   canvas.style.height = `${h * times / dots}px`;
   canvas.getContext("2d").putImageData(new ImageData(pixels, w, h), 0, 0);
 }
+let picked;
 function drawCard(s) {
   tip.hidden = !s.pointed;
   canvas.style.cursor = s.pointed ? "pointer" : "";
@@ -214,6 +223,9 @@ function drawCard(s) {
   const card = $("card");
   const c = s.picked;
   card.hidden = !c;
+  // On a phone the sheet and the card have the same room: the one that came last has it.
+  if (c && c.name !== picked && narrow() && sheet.classList.contains("open")) open(false);
+  picked = c?.name;
   if (!c) return;
   card.querySelector("h2").textContent = c.name;
   card.querySelector("small").textContent = c.kind;
@@ -262,11 +274,15 @@ let drawCreate;
 let book;
 let hire;
 let program;
+// It needs the program as well, which may still be on its way.
+let begun;
+const ready = new Promise((done) => { begun = done; });
 async function read(entry = "") {
-  book ??= import("./book.js").then((m) => m.make({
+  $("book-open").setAttribute("aria-busy", "true");
+  book ??= Promise.all([import("./book.js"), ready]).then(([m]) => m.make({
     hire, program, world, wish,
     made: () => made,
-    time: () => JSON.parse(last).time,
+    time: () => JSON.parse(state()).time,
     broke: lose,
   }));
   try {
@@ -274,6 +290,7 @@ async function read(entry = "") {
   } catch (e) {
     lose(e);
   }
+  $("book-open").removeAttribute("aria-busy");
 }
 // A book that broke is of no more use. The next one that is opened is a new one.
 function lose(e) {
@@ -359,17 +376,28 @@ function show() {
     b.onclick = () => wish("event", name);
     return b;
   });
-  if (sheet.classList.contains("open")) {
+  if (sheet.classList.contains("open") && !$("around").hidden) {
     drawPlaces(s);
     $("numbers").textContent = `${s.card} · ${s.cpu.toFixed(1)} · ${s.things} things · ${s.lights} lights`;
   }
 }
+
+// Escape shuts what is open, wherever in it one is. In the world the program hears it itself.
+addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || e.defaultPrevented || e.target === canvas) return;
+  if (sheet.classList.contains("open")) {
+    open(false);
+    ["places", "look", "create"].map($).find((b) => "last" in b.dataset).focus();
+  } else if (!$("card").hidden) $("unpick").click();
+});
 
 // Over all of the picture, or as a bar while there still is one.
 function failed(why, bar = false) {
   const f = $("failed");
   // What ended the picture is not hidden by less.
   if (bar && !f.hidden && !f.classList.contains("bar")) return;
+  // Nothing may lie over it.
+  if (!bar) $("book")?.close();
   f.classList.toggle("bar", bar);
   f.firstChild.textContent = why;
   f.hidden = false;
@@ -394,6 +422,7 @@ try {
   for (const at of document.querySelectorAll("[data-share]")) share(at, others);
   hire = await hired;
   start(canvas, program, hire);
+  begun();
   // Everything came through. From here on an error may be the program's end, or only that of a click.
   removeEventListener("error", incomplete, true);
   addEventListener("error", life.doubt);

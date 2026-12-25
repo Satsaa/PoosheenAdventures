@@ -23,6 +23,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--on); outlin
 @media (hover: hover) { button:hover { background: #ffffff14; } }
 [aria-pressed="true"] { color: var(--on); }
 [aria-pressed="false"] { color: var(--quiet); }
+[aria-busy="true"] { animation: beat 1s steps(2) infinite; }
 #playing .on, #playing[aria-pressed="true"] .off { display: none; }
 #playing[aria-pressed="true"] .on { display: inline; }
 
@@ -92,7 +93,8 @@ header .icon[aria-pressed="false"] { color: inherit; }
 #lands:not([hidden]) + #legend { top: calc(104px + env(safe-area-inset-top)); }
 #legend b { display: block; font-weight: 600; }
 #numbers { margin: 0; padding: 6px 10px; color: var(--quiet); font-size: 12px; font-variant-numeric: tabular-nums; }
-#failed { position: fixed; inset: 0; margin: 0; padding: 20vh 10vw; background: #000; white-space: pre-wrap; overflow-y: auto; }
+#notice { position: fixed; z-index: 6; top: 30%; left: 50%; translate: -50% 0; width: max-content; max-width: calc(100vw - 32px); margin: 0; padding: 12px 16px; background: var(--back); border-radius: 12px; pointer-events: none; }
+#failed { position: fixed; z-index: 9; inset: 0; margin: 0; padding: 20vh 10vw; background: #000; white-space: pre-wrap; overflow-y: auto; }
 #failed button { height: 40px; padding: 0 12px; color: var(--on); }
 #failed:not(.bar) #dismiss { display: none; }
 #failed.bar { inset: calc(56px + env(safe-area-inset-top)) 8px auto; max-height: 40dvh; padding: 4px 12px; background: var(--back); border-radius: 10px; }
@@ -124,6 +126,18 @@ header .icon[aria-pressed="false"] { color: inherit; }
 #card dt { color: var(--quiet); }
 #card dd { margin: 0; }
 #card ul { list-style: none; margin: 10px 10px 0 0; padding: 0; display: grid; gap: 6px; font-style: italic; }
+
+/* Beside all the buttons a long name needs more than one line. */
+@media (max-width: 499px) {
+  #place { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; flex: 0 1 auto; padding-right: 6px; font-size: 12px; line-height: 13px; white-space: normal; }
+}
+/* On a phone the open sheet needs the room of the card. */
+@media (max-width: 799px) { body:has(#sheet.open) #card { display: none; } }
+/* Fingers need more room than a mouse. */
+@media (pointer: coarse) {
+  .icon, #lands button, #list button, #events button { min-height: 44px; }
+  #signs button::before { inset: -9px; }
+}
 
 @media (min-width: 800px) {
   #card { left: auto; top: 12px; right: 12px; width: 320px; max-height: calc(100dvh - 24px); }

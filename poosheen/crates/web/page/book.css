@@ -80,6 +80,11 @@
 #book .links .link { padding: 6px 10px; background: #ffffff0f; border-radius: 8px; text-decoration: none; }
 @media (hover: hover) { #book .links .link:hover { background: #ffffff20; } #book .link:hover { text-decoration-color: currentColor; } }
 
+@media (pointer: coarse) {
+  #book .links .link { min-height: 40px; }
+  #book dd .link { padding: 11px 6px; margin: -11px -6px; }
+}
+
 @media (min-width: 800px) {
   #book { inset: 12px; width: auto; height: auto; padding: 0; border-radius: 14px; }
   #book[open] { grid-template: auto 1fr / 190px 300px 1fr; }
