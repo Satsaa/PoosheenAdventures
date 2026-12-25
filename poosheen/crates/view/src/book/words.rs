@@ -23,6 +23,8 @@ enum How {
     Clock,
     /// Only those of a list that count for more than this.
     Above(f32),
+    /// Each word of it, however many and however deep.
+    Every,
     /// Fields that lean to one side or the other of a middle: the field, less and more.
     Leans(f32, &'static [(&'static str, &'static str, &'static str)]),
 }
@@ -184,6 +186,264 @@ const FIELDS: &[(&str, &str, How)] = &[
     ("crafts.lies", "", How::Hidden),
     ("crafts.hold", "", How::Hidden),
     ("crafts.glint", "", How::Hidden),
+    // Whom something goes with.
+    ("fit.only", "Only with", How::Plain),
+    ("fit.suits", "Most at home with", How::Above(1.0)),
+    ("fit.needs", "Needs", How::Plain),
+    ("fit.never", "Never with", How::Plain),
+    ("ways.words", "Makes for", How::Plain),
+    ("coats.words", "Makes for", How::Plain),
+    ("hides.words", "Makes for", How::Plain),
+    ("features.words", "Makes for", How::Plain),
+    ("kits.words", "Makes for", How::Plain),
+    ("variants.words", "Makes for", How::Plain),
+    ("showdowns.words", "Makes for", How::Plain),
+    ("gaits.words", "Makes for", How::Plain),
+    ("traits.words", "Makes for", How::Plain),
+    ("leans", "Stands out by", How::Above(0.6)),
+    // How creatures live, move and strike.
+    ("ways.temper", "Behavior", How::Plain),
+    ("senses.sight", "Sees", How::Unit("tiles")),
+    ("senses.angle", "Sees around it", How::Unit("degrees")),
+    ("senses.hearing", "Hears", How::Unit("tiles")),
+    ("weakness.about", "Weakness", How::Plain),
+    ("weakness.during", "Open to it in", How::Plain),
+    ("weakness.at", "Weak spot", How::Plain),
+    ("weakness.to", "What helps", How::Plain),
+    ("ways.attacks", "Strikes in", How::Unit("ways")),
+    ("ways.group", "Together", How::Unit("at a time")),
+    ("ways.range", "Keeps away", How::Unit("tiles")),
+    ("ways.speed", "Speed", How::Unit("times the usual")),
+    ("variants.speed", "Speed", How::Unit("times the usual")),
+    ("variants.threat", "", How::Hidden),
+    ("variants.skins", "", How::Hidden),
+    ("coats.base", "", How::Hidden),
+    ("hides.base", "", How::Hidden),
+    ("hides.skins", "", How::Hidden),
+    ("habits.beats", "", How::Hidden),
+    ("habits.between", "", How::Hidden),
+    ("habits.ends", "", How::Hidden),
+    ("prey.only", "Goes after", How::Plain),
+    ("prey.never", "Never after", How::Plain),
+    ("acts.clips", "Seen in", How::Plain),
+    ("acts.layer", "", How::Hidden),
+    ("acts.once", "", How::Hidden),
+    ("acts.sunk", "", How::Hidden),
+    ("gaits.sunk", "", How::Hidden),
+    ("attacks.with", "Strikes with", How::Plain),
+    ("attacks.strikes", "Strikes by", How::Plain),
+    ("features.slot", "Place on the body", How::Plain),
+    ("features.breaks", "Can be broken off", How::Plain),
+    ("details.on", "Grows on", How::Plain),
+    ("details.layer", "", How::Hidden),
+    ("details.rows", "", How::Hidden),
+    ("details.times", "", How::Hidden),
+    ("details.round", "", How::Hidden),
+    ("details.up", "", How::Hidden),
+    ("details.lets", "", How::Hidden),
+    ("details.both", "", How::Hidden),
+    ("details.hangs", "", How::Hidden),
+    ("details.dials", "", How::Hidden),
+    ("zones.roles", "Parts", How::Plain),
+    ("zones.layers", "Room for", How::Plain),
+    ("zones.least", "", How::Hidden),
+    ("zones.along", "", How::Hidden),
+    ("zones.form", "", How::Hidden),
+    ("zones.worn", "", How::Hidden),
+    ("zones.clear", "", How::Hidden),
+    ("showdowns.titles", "Called", How::Every),
+    ("showdowns.phases", "How it goes", How::Plain),
+    ("showdowns.tall", "Height", How::Unit("tiles")),
+    ("showdowns.arena", "", How::Hidden),
+    ("breeds.ranks", "", How::Hidden),
+    ("breeds.mixed", "", How::Hidden),
+    ("breeds.kits", "", How::Hidden),
+    // What items are made of.
+    ("stuffs.plays", "Used for", How::Plain),
+    ("pieces.slot", "Part of an item", How::Plain),
+    ("skin.polish", "", How::Hidden),
+    ("skin.grain", "", How::Hidden),
+    ("skin.bare", "", How::Hidden),
+    ("skin.sheds", "", How::Hidden),
+    ("traits.of", "For what is", How::Plain),
+    // Places and what is in them.
+    ("rooms.serves", "Serves for", How::Plain),
+    ("rooms.at", "Mostly in", How::Plain),
+    ("rooms.only", "Only in", How::Plain),
+    ("rooms.cells", "", How::Hidden),
+    ("rooms.outlines", "", How::Hidden),
+    ("rooms.symmetric", "", How::Hidden),
+    ("rooms.guard", "", How::Hidden),
+    ("rooms.tension", "", How::Hidden),
+    ("rooms.lit", "", How::Hidden),
+    ("rooms.foes", "", How::Hidden),
+    ("rooms.puts", "", How::Hidden),
+    ("rooms.lay", "", How::Hidden),
+    ("rooms.littered", "", How::Hidden),
+    ("rooms.dark", "", How::Hidden),
+    ("rooms.hollow", "", How::Hidden),
+    ("rooms.pieces", "", How::Hidden),
+    ("rooms.accent", "", How::Hidden),
+    ("setpieces.serves", "Stands in a room for", How::Plain),
+    ("setpieces.at", "Mostly in", How::Plain),
+    ("setpieces.only", "Only in", How::Plain),
+    ("setpieces.lay", "", How::Hidden),
+    ("setpieces.key", "", How::Hidden),
+    ("setpieces.place", "", How::Hidden),
+    ("clusters.at", "Mostly in", How::Plain),
+    ("clusters.only", "Only in", How::Plain),
+    ("clusters.by", "Stands by", How::Plain),
+    ("clusters.things", "Things", How::Plain),
+    ("bed.of", "On", How::Plain),
+    ("bed.deep", "", How::Hidden),
+    ("bed.wide", "", How::Hidden),
+    ("clusters.once", "", How::Hidden),
+    ("households.at", "Mostly at", How::Plain),
+    ("households.mess", "", How::Hidden),
+    ("households.rooms", "", How::Hidden),
+    ("places.rules", "Laid out by", How::Plain),
+    ("places.cells", "", How::Hidden),
+    ("places.symmetric", "", How::Hidden),
+    ("places.grows", "", How::Hidden),
+    ("places.rest", "", How::Hidden),
+    ("places.shortcuts", "", How::Hidden),
+    ("places.littered", "", How::Hidden),
+    ("places.hollow", "", How::Hidden),
+    ("places.puts", "", How::Hidden),
+    ("places.found", "", How::Hidden),
+    ("themes.of", "For", How::Plain),
+    ("themes.at", "Mostly in", How::Plain),
+    ("themes.dim", "", How::Hidden),
+    ("themes.darkest", "", How::Hidden),
+    ("themes.chasms", "", How::Hidden),
+    ("themes.hollow", "", How::Hidden),
+    ("themes.puts", "", How::Hidden),
+    ("themes.patches", "", How::Hidden),
+    ("ideas.of", "For", How::Plain),
+    ("ideas.why", "What for", How::Plain),
+    ("ideas.steps", "", How::Hidden),
+    ("ideas.beats", "", How::Hidden),
+    ("ideas.grounds", "", How::Hidden),
+    ("fronts.of", "For", How::Plain),
+    ("fronts.at", "Mostly at", How::Plain),
+    ("fronts.beside", "Beside it", How::Plain),
+    ("fronts.court", "", How::Hidden),
+    ("growths.of", "Of", How::Plain),
+    ("growths.at", "Mostly in", How::Plain),
+    ("growths.only", "Only in", How::Plain),
+    ("growths.never", "Never in", How::Plain),
+    ("growths.near", "Near", How::Plain),
+    ("growths.thick", "", How::Hidden),
+    ("growths.stands", "", How::Hidden),
+    ("dressings.things", "Things", How::Plain),
+    ("dressings.at", "Stands", How::Plain),
+    ("dressings.suits", "Found where it is", How::Above(0.5)),
+    ("dressings.every", "", How::Hidden),
+    ("dressings.else", "", How::Hidden),
+    ("dressings.care", "", How::Hidden),
+    ("dressings.group", "", How::Hidden),
+    ("dressings.rich", "", How::Hidden),
+    ("plots.rows", "In it", How::Plain),
+    ("plots.border", "Around it", How::Plain),
+    ("plots.ground", "Ground", How::Plain),
+    ("plots.wide", "", How::Hidden),
+    ("plots.deep", "", How::Hidden),
+    ("roads.wide", "Width", How::Unit("tiles")),
+    ("uses.plans", "Shape", How::Plain),
+    ("uses.home", "Room for", How::Unit("people")),
+    ("uses.work", "Works there", How::Plain),
+    ("uses.front", "In front of it", How::Plain),
+    ("uses.wide", "", How::Hidden),
+    ("uses.deep", "", How::Hidden),
+    ("settlements.streets.main", "Main street", How::Plain),
+    ("settlements.streets.side", "Side streets", How::Plain),
+    ("settlements.builds", "Houses", How::Plain),
+    ("settlements.homes", "", How::Hidden),
+    ("settlements.apart", "", How::Hidden),
+    ("squares", "Square", How::Plain),
+    ("characters.of", "In", How::Plain),
+    ("characters.wealth", "", How::Hidden),
+    ("characters.care", "", How::Hidden),
+    ("deck.material", "Made of", How::Plain),
+    ("deck.build", "", How::Hidden),
+    ("deck.uneven", "", How::Hidden),
+    ("deck.thick", "", How::Hidden),
+    ("rails.build", "", How::Hidden),
+    ("rails.height", "", How::Hidden),
+    ("rails.thick", "", How::Hidden),
+    ("support.every", "", How::Hidden),
+    ("support.down", "", How::Hidden),
+    ("spans.ends", "", How::Hidden),
+    ("spans.bow", "", How::Hidden),
+    ("spans.sag", "", How::Hidden),
+    ("spans.rise", "", How::Hidden),
+    ("spans.open", "", How::Hidden),
+    ("crossings.over", "Over", How::Plain),
+    ("crossings.lay", "Made of", How::Plain),
+    ("moods.over", "Seen", How::Plain),
+    ("moods.keys", "", How::Hidden),
+    ("moods.shade", "", How::Hidden),
+    ("moods.kindles", "", How::Hidden),
+    ("moods.veils", "", How::Hidden),
+    ("moods.flashes", "", How::Hidden),
+    ("signs.shape", "", How::Hidden),
+    ("magics.at", "Mostly in", How::Above(1.0)),
+    ("magics.hums", "One hears", How::Plain),
+    ("magics.script", "", How::Hidden),
+    ("magics.veil", "", How::Hidden),
+    ("magics.wakes", "", How::Hidden),
+    ("magics.often", "", How::Hidden),
+    ("magics.words", "", How::Hidden),
+    ("climb_range", "", How::Hidden),
+    ("moves.reach", "Reaches", How::Plain),
+    // People, and what happens to them.
+    ("lives.any", "Lives in", How::Plain),
+    ("lives.never", "Never lives in", How::Plain),
+    ("figures.pronoun", "", How::Hidden),
+    ("sites.seen", "Told by", How::Plain),
+    ("inscriptions.on", "Written on", How::Plain),
+    ("inscriptions.find", "", How::Hidden),
+    ("events.signs", "Signs of it", How::Plain),
+    ("events.changes", "What changes", How::Plain),
+    ("events.mood", "Its light", How::Plain),
+    ("events.called", "", How::Hidden),
+    ("lines.who.any", "Said by", How::Plain),
+    ("lines.who.all", "Said by", How::Plain),
+    ("lines.who.never", "Never by", How::Plain),
+    ("lines.when", "When", How::Plain),
+    ("lines.plain", "", How::Hidden),
+    ("lines.find", "", How::Hidden),
+    ("names.breeds", "For", How::Plain),
+    ("names.she", "For her", How::Every),
+    ("names.he", "For him", How::Every),
+    ("names.any", "For anybody", How::Every),
+    ("names.family", "Family names from", How::Every),
+    ("wordbooks.of", "For", How::Plain),
+    ("wordbooks.words", "Words in it", How::Every),
+    ("wordbooks.forms", "", How::Hidden),
+    ("wordbooks.at", "", How::Hidden),
+    ("quests.find", "", How::Hidden),
+    ("quests.steps", "", How::Hidden),
+    ("quests.ends", "", How::Hidden),
+    ("means.gives.any", "Gives one of", How::Plain),
+    ("means.find", "", How::Hidden),
+    ("means.steps", "", How::Hidden),
+    ("rewards.coins", "Coins", How::Plain),
+    ("rewards.things.any", "One of", How::Plain),
+    ("rewards.things.never", "Never", How::Plain),
+    ("rewards.from.any", "From", How::Plain),
+    ("rewards.from.never", "Never from", How::Plain),
+    ("rewards.effort", "", How::Hidden),
+    ("rewards.thing", "", How::Hidden),
+    ("rules.find", "", How::Hidden),
+    ("rules.then", "", How::Hidden),
+    ("rules.minds", "", How::Hidden),
+    ("twists.find", "", How::Hidden),
+    ("dials.under", "Found under", How::Plain),
+    ("dials.choices", "Choices", How::Every),
+    ("dials.usual", "Usually", How::Plain),
+    ("dials.turns", "", How::Hidden),
+    ("dials.icon", "", How::Hidden),
     // How bits fly and blows land is seen better than read.
     ("particles.starts", "Begins", How::Unit("tiles up")),
     ("particles.spread", "Within", How::Unit("tiles")),
@@ -339,8 +599,210 @@ const CHOICES: &[(&str, &str)] = &[
     ("Sky", "under the open sky"),
     ("Under", "below the ground"),
     ("Things", ""),
+    ("Within", "in places of its own"),
+    ("Event", "while something happens"),
     ("Mark", ""),
 ];
+
+/// What an entry of a folder is and where it counts, for who meets one for the first time. A folder without a line
+/// here is told by its files alone.
+const MEANS: &[(&str, &str)] = &[
+    (
+        "ways",
+        "A way of life is what a creature does with its days: how it behaves, what it notices, how it strikes and what helps against it. Every creature has one.",
+    ),
+    (
+        "habits",
+        "A habit is what a creature does while nobody bothers it. Those it suits take turns at it.",
+    ),
+    ("gaits", "How a body gets from one place to another."),
+    (
+        "acts",
+        "Something a body does by itself, or as part of something else it does.",
+    ),
+    (
+        "attacks",
+        "A way to strike. A creature knows those that its body and its way of life allow.",
+    ),
+    (
+        "features",
+        "A part that a body may have or not. What suits a creature is chosen for its species, and all of them have it.",
+    ),
+    (
+        "details",
+        "Small things that cover a part of a large body, so that the great look finer than the small.",
+    ),
+    ("zones", "A part of a body that details can grow on."),
+    ("coats", "The colors a creature can have."),
+    ("hides", "What covers a creature: fur, scales, stone."),
+    (
+        "kits",
+        "What somebody wears and carries, all of it together.",
+    ),
+    (
+        "variants",
+        "Something that can have happened to any creature it suits, and changes how it looks and fights.",
+    ),
+    (
+        "showdowns",
+        "How a fight with a boss goes, from its first blow to its last.",
+    ),
+    (
+        "breeds",
+        "Creatures of one kind, which look alike and differ as neighbors do.",
+    ),
+    (
+        "arms",
+        "A sort of weapon. Every weapon is of one, and has its reach and speed from it.",
+    ),
+    (
+        "traits",
+        "Something an item can be besides what it is. Its name and its looks tell of it.",
+    ),
+    ("stuffs", "What parts of items are made of."),
+    (
+        "pieces",
+        "A part of an item. Items of one sort differ by their parts.",
+    ),
+    (
+        "abilities",
+        "Something one can do. Many ways are closed to who cannot.",
+    ),
+    ("moves", "How somebody gets about in one leap or step."),
+    (
+        "magics",
+        "A magic of its own, with its own colors, signs and places.",
+    ),
+    (
+        "signs",
+        "A sign that stones, doors and switches bear. Those with the same one belong together.",
+    ),
+    ("ramps", "A color from its darkest shade to its lightest."),
+    ("materials", "What the ground and walls are made of."),
+    ("models", "The shape that something is drawn from."),
+    ("particles", "What flies, falls or drifts through the air."),
+    (
+        "moods",
+        "The light in a place or at an hour, and what it brings into the air.",
+    ),
+    (
+        "biomes",
+        "A sort of country, with its own ground, plants and creatures.",
+    ),
+    (
+        "growths",
+        "Plants and stones that grow together where the ground suits them.",
+    ),
+    (
+        "scenes",
+        "Something to come upon out in the country, set down as a whole.",
+    ),
+    ("crossings", "A way over a gap, a wall or water."),
+    ("spans", "What bridges and stairs are built as."),
+    (
+        "settlements",
+        "A sort of settlement: which houses, streets and squares it has.",
+    ),
+    (
+        "characters",
+        "What makes one village unlike the next. Some settlements have one.",
+    ),
+    (
+        "shells",
+        "How houses are built: walls, roof, windows and doors.",
+    ),
+    ("uses", "What a house is for."),
+    (
+        "plots",
+        "A piece of land beside the houses that is used for something.",
+    ),
+    ("roads", "A sort of road or street."),
+    (
+        "dressings",
+        "What people put along streets, squares and houses.",
+    ),
+    (
+        "fronts",
+        "How the way into a place below looks from outside.",
+    ),
+    (
+        "places",
+        "A sort of place to go into, and how it is laid out.",
+    ),
+    ("themes", "What a place below is built of and lit by."),
+    ("rooms", "A sort of room in places below and houses."),
+    ("clusters", "Things that lie together in caves and rooms."),
+    (
+        "setpieces",
+        "Things set up together, always in the same way, to tell of who was here.",
+    ),
+    (
+        "households",
+        "Who lives in a house, told by what lies about in it.",
+    ),
+    (
+        "ideas",
+        "What a place below is about, from its door to its end.",
+    ),
+    (
+        "twists",
+        "A sort of puzzle. No two rooms with it are the same.",
+    ),
+    (
+        "trades",
+        "What somebody does for a living, and how the day goes with it.",
+    ),
+    (
+        "figures",
+        "Somebody out of the ordinary. Few worlds have all of them.",
+    ),
+    (
+        "sites",
+        "A sort of place that people speak of, send others to and meet at.",
+    ),
+    ("inscriptions", "What can be read on stones and signs."),
+    (
+        "events",
+        "Something that happens in the world now and then. It can be seen coming.",
+    ),
+    (
+        "quests",
+        "Something people ask for. Who asks and where it leads is another each time.",
+    ),
+    (
+        "means",
+        "A way to come by something that somebody else asks for. Quests are made longer by it.",
+    ),
+    (
+        "rewards",
+        "What people give for help. The more it was, the more they give.",
+    ),
+    (
+        "lines",
+        "What people say when they are spoken to and have nothing else on their mind.",
+    ),
+    (
+        "names",
+        "Where people have their names from, and those of their families.",
+    ),
+    (
+        "wordbooks",
+        "Words that places are named with. Every name on the map is put together from them.",
+    ),
+    (
+        "rules",
+        "One step in laying out a place below: it adds a detour, a lock, a secret. Places are made by many of them, one after the other.",
+    ),
+    (
+        "dials",
+        "Something one can choose before a world is made. The same choices and the same number always give the same world.",
+    ),
+];
+
+/// What the entries of a folder are, or nothing if nobody has said.
+pub fn means(folder: &str) -> &'static str {
+    MEANS.iter().find(|m| m.0 == folder).map_or("", |m| m.1)
+}
 
 /// Names as files and programs write them, for people: `key-block`, `HeavyBody`.
 pub fn plain(name: &str) -> String {
@@ -455,6 +917,11 @@ fn rows<'a>(node: &'a Node, path: &mut Vec<&'a str>, leads: &dyn Leads, out: &mu
         };
         match (inner, how) {
             (_, How::Hidden) => {}
+            (n, How::Every) => {
+                let mut all = Vec::new();
+                each(n, &mut all);
+                add(out, label, all.into_iter().map(|w| vec![word(w)]).collect());
+            }
             (Node::Fields(own), How::Leans(middle, sides)) => {
                 let leans = sides.iter().filter_map(|(f, less, more)| {
                     let v = own.iter().find(|o| o.0 == *f).and_then(|o| numeric(&o.1))?;
@@ -482,6 +949,18 @@ fn rows<'a>(node: &'a Node, path: &mut Vec<&'a str>, leads: &dyn Leads, out: &mu
             (n, how) => add(out, label, value_of(n, how, leads)),
         }
         path.pop();
+    }
+}
+
+/// All that is written in it, each once.
+fn each<'a>(n: &'a Node, out: &mut Vec<&'a str>) {
+    match n {
+        Node::Text(t, _) if !out.contains(&&t[..]) => out.push(t),
+        Node::List(all) | Node::Row(all) => all.iter().for_each(|n| each(n, out)),
+        Node::Fields(all) => all.iter().for_each(|(_, n)| each(n, out)),
+        Node::Pairs(all) => all.iter().for_each(|(_, n)| each(n, out)),
+        Node::Named(_, n) => each(n, out),
+        Node::Text(..) | Node::Word(_) => {}
     }
 }
 
@@ -678,6 +1157,16 @@ mod tests {
         assert_eq!(row(&t, "Bounce height"), "2.5");
         assert_eq!(row(&t, "Mood swings"), "wet, often");
         assert_eq!(t.rows[1].1[0][0].1, "#wet");
+    }
+
+    #[test]
+    fn a_book_of_names_tells_them_all() {
+        let of = |text: &str| tell(&Node::read(text, &[]).unwrap(), "names", &Nowhere);
+        let many: Vec<String> = (0..40).map(|i| format!("\"N{i}\"")).collect();
+        let t = of(&format!("(she: [{}])", many.join(", ")));
+        assert_eq!(t.rows[0].1.len(), 40);
+        let t = of("(family: ([\"Moon\", \"Sun\"], [\"paw\", \"Sun\"]))");
+        assert_eq!(row(&t, "Family names from"), "Moon, Sun, paw");
     }
 
     #[test]

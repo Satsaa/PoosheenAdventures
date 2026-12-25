@@ -390,20 +390,21 @@ export async function make(page) {
     }
     const said = t.says.map((s) => make_("li", { textContent: `“${s}”` }));
     article.replaceChildren(
-      make_("div", { className: "stage" }, stage), looks, row(t),
+      make_("div", { className: "stage" }, stage), looks, row(t.id, t.row),
+      make_("p", { className: "note" }),
       make_("h2", {}, t.name, make_("small", { textContent: t.title })),
-      make_("p", { textContent: t.about }), places, facts, make_("ul", {}, ...said), ...groups);
+      make_("p", { textContent: t.about }), make_("p", { className: "means", textContent: t.means }), places, facts, make_("ul", {}, ...said), ...groups);
     article.scrollTop = 0;
   }
   // Several of its looks side by side. One of them chosen is on the stage.
-  function row(t) {
-    const all = Array.from({ length: t.row }, (_, i) =>
-      make_("button", { title: `${i + 1}`, onclick: () => look({ variant: i, clip: "", view: 4 }) }, make_("canvas")));
+  function row(id, many, names = []) {
+    const all = Array.from({ length: many }, (_, i) =>
+      make_("button", { title: names[i] || `${i + 1}`, onclick: () => look({ variant: i, clip: "", view: 4 }) }, make_("canvas")));
     const mine = run;
     (async () => {
       const pictures = [];
       for (const i of all.keys()) {
-        pictures.push(picture(await ask("thumb", `${t.id}:${i}`).catch(() => null)));
+        pictures.push(picture(await ask("thumb", `${id}:${i}`).catch(() => null)));
         if (mine !== run) return;
       }
       // All of them as many times as the largest has room for, so that one can tell big from small.
@@ -433,13 +434,18 @@ export async function make(page) {
     if (fresh) {
       article.querySelector(".stage").classList.remove("there", "solid");
       face();
+      // Those that only have what the page is about are known once they were looked for.
+      article.querySelector(".note").textContent = show.note;
+      if (!told.row && show.row && show.variants.length > 1) {
+        article.querySelector(".row").replaceWith(row(id, show.variants.length, show.variants));
+      }
     }
     drawLooks();
     if (!playing) play();
   }
   const turn = (by) => (bodily() ? spin(by * 30, 0) : show && show.views > 1 && look({ ...show, view: (show.view + by + 8) % 8 }));
   const other = (by) => show && show.variants.length > 1
-    && look({ ...show, variant: (show.variant + by + show.variants.length) % show.variants.length });
+    && look({ ...show, clip: show.row ? "" : show.clip, variant: (show.variant + by + show.variants.length) % show.variants.length });
 
   // As a body: drawn by the card for every picture of the screen, as it is at that moment. There is one canvas for it,
   // which goes from stage to stage, and it is only made when somebody wants to see one.
@@ -559,12 +565,14 @@ export async function make(page) {
     if (s.views > 1 || bodily()) {
       parts.push(make_("div", {}, button("left", "Turn left", () => turn(1)), button("right", "Turn right", () => turn(-1))));
     }
+    const name = s.variants[s.variant];
+    const to = s.links[s.variant];
+    const called = name && to && to !== told.id ? link([name, to]) : make_("span", { textContent: name });
     if (s.variants.length > 1) {
-      const name = s.variants[s.variant];
       parts.push(make_("div", {}, button("back", "The one before", () => other(-1)),
-        make_("span", { textContent: `${name ? `${name} ` : ""}${s.variant + 1}/${s.variants.length}` }),
+        called, make_("span", { textContent: `${name ? "\u00a0" : ""}${s.variant + 1}/${s.variants.length}` }),
         button("next", "The next one", () => other(1))));
-    }
+    } else if (name) parts.push(make_("div", {}, called));
     if (s.clips.length > 1) {
       const all = s.clips.map((c, i) => {
         const b = make_("button", { textContent: s.titles[i], onclick: () => look({ ...show, clip: c }) });

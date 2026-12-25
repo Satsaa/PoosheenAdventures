@@ -9,7 +9,7 @@ use crate::scene::{Art, bodies};
 use art::preview::{Sky, lit};
 use art::{Baker, Bitmap, Cover, Fire, Palette};
 use content::mood::Origin;
-use content::{Content, Model, Particle, Ref, Role, Stands, Thing};
+use content::{Content, Model, Mood, Particle, Ref, Role, Stands, Thing};
 use core_::{
     Area, AreaKind, Building, Cell, Dir8, Form, Grown, Placed, Point, Rng, Tile, Tri, World,
 };
@@ -98,6 +98,7 @@ pub(super) const LIGHT: Light = Light {
 };
 
 /// Something to look at.
+#[derive(Clone)]
 pub enum Source {
     Model {
         model: Arc<Model>,
@@ -110,6 +111,8 @@ pub enum Source {
         from: Point,
         tiles: (i32, i32),
         px: i32,
+        /// Seen in this mood at an hour, rather than in plain daylight.
+        mood: Option<(Ref<Mood>, f32)>,
     },
     /// Particles by themselves, with how many of them.
     Air(Vec<(Ref<Particle>, f32)>),
@@ -129,6 +132,23 @@ impl Source {
             model: Arc::new(c.model),
             light: c.light,
             tags: Vec::new(),
+        }
+    }
+
+    /// The same corner in another light, with what that brings.
+    #[must_use]
+    pub fn under(mut self, of: Ref<Mood>, hour: f32) -> Self {
+        if let Self::Ground { mood, .. } = &mut self {
+            *mood = Some((of, hour));
+        }
+        self
+    }
+
+    /// Whether a ramp may be seen on it: for certain on a model, while grounds are not looked through.
+    pub fn dyed(&self, ramp: u16) -> bool {
+        match self {
+            Self::Model { model, .. } => model.skins.iter().any(|s| s.ramp.index == ramp),
+            Self::Ground { .. } | Self::Air(_) => true,
         }
     }
 
@@ -241,6 +261,22 @@ impl Studio {
             }
             "materials" => one(self.patch(index)),
             "shells" => (0..5).map(|i| (String::new(), house(index, i))).collect(),
+            // On whatever can show any of them.
+            "signs" => {
+                let sign = &c.signs[Ref::new(index)];
+                let things = c.things.iter().map(|t| t.2);
+                let all = things.filter_map(|t| {
+                    let model = &c.models[t.models.first()?.0];
+                    model.signs.as_ref()?;
+                    let shown = Source::Model {
+                        model: Arc::new(model.telling(&[sign])),
+                        light: t.light.or(t.lit),
+                        tags: Vec::new(),
+                    };
+                    Some((t.name.clone(), shown))
+                });
+                all.take(ROW).collect()
+            }
             "particles" => one(Source::Air(vec![(Ref::new(index), 1.0)])),
             "moods" => {
                 let brings = &c.moods[Ref::new(index)].brings;
@@ -263,15 +299,7 @@ impl Studio {
             Role::Enemy,
             Role::Boss,
         ];
-        const FROM: [&[&str]; 7] = [
-            &["forest", "trees"],
-            &["bog", "wet"],
-            &["dry", "sand"],
-            &["cave", "dungeon", "dark"],
-            &["cold", "high"],
-            &["shore", "water"],
-            &["open", "settled"],
-        ];
+        const FROM: [&[&str]; 7] = life::COUNTRIES;
         let c = &self.content;
         let fits = |ranks: &[Role]| -> Vec<life::Creature> {
             let all = (0..ranks.len() * FROM.len()).map(|i| life::Circumstances {
@@ -404,6 +432,7 @@ impl Studio {
             from: Point::new(if raised { 2 } else { 5 }, 4),
             tiles: (7, 6),
             px: NEAR,
+            mood: None,
         }
     }
 
@@ -463,6 +492,7 @@ impl Studio {
             from: Point::new(EDGE, EDGE),
             tiles: (w, h),
             px: WIDE,
+            mood: None,
         })
     }
 }
@@ -503,6 +533,32 @@ fn house(shell: u16, n: u32) -> Source {
         area: Arc::new(area),
         from: Point::new(0, 0),
         px: WIDE,
+        mood: None,
+    }
+}
+
+/// How a mood lights a corner of the world at an hour: as on the map, in the few steps that drawings know here.
+fn sky(content: &Content, mood: Ref<Mood>, hour: f32) -> Sky {
+    use content::mood::Over;
+    let over = content.moods[mood].over;
+    let (over, laid) = match over {
+        Over::Event => (Over::Sky, vec![(mood, 1.0)]),
+        Over::Within => (Over::Under, vec![(mood, 1.0)]),
+        over => (over, Vec::new()),
+    };
+    let l = crate::mood::light(&content.moods, over, hour, &laid);
+    let up = l.toward[2].max(0.0);
+    // The color goes into the tint, how far sun and shade are apart into the two powers.
+    let tint = |k: usize| l.sun[k] * l.sun_power * up + l.sky[k] * l.sky_power;
+    let sun = 1.3 * l.sun_power / (l.sun_power + l.sky_power).max(0.01);
+    let (color, much) = l.shade;
+    Sky {
+        toward: l.toward,
+        sun,
+        fill: 1.0 - sun * up,
+        tint: std::array::from_fn(|k| tint(k).clamp(0.08, 1.12)),
+        shade: std::array::from_fn(|k| Sky::DAY.shade[k] * (1.0 - much) + color[k] * much),
+        rim: l.rim_power,
     }
 }
 
@@ -596,6 +652,7 @@ struct Laid {
 /// A stage with something on it.
 pub struct Show {
     source: Source,
+    sky: Sky,
     clip: String,
     view: Dir8,
     px: i32,
@@ -613,7 +670,15 @@ const OWN: StripId = StripId(0);
 impl Show {
     pub fn new(source: Source, clip: &str, view: usize, studio: &mut Studio) -> Self {
         let view = Dir8::ALL[view % 8];
+        let sky = match &source {
+            Source::Ground {
+                mood: Some((mood, hour)),
+                ..
+            } => sky(&studio.content, *mood, *hour),
+            _ => Sky::DAY,
+        };
         let mut show = Self {
+            sky,
             clip: clip.to_owned(),
             view,
             px: NEAR,
@@ -668,6 +733,7 @@ impl Show {
                 from,
                 tiles,
                 px,
+                mood: _,
             } => {
                 let looks = studio.looks(*px);
                 self.px = *px;
@@ -802,7 +868,7 @@ impl Show {
                         frames: s
                             .frames
                             .iter()
-                            .map(|b| Some(Drawn::of(b, &studio.palette, &Sky::DAY, stands)))
+                            .map(|b| Some(Drawn::of(b, &studio.palette, &self.sky, stands)))
                             .collect(),
                     }),
                     _ => None,
@@ -894,10 +960,15 @@ impl Show {
                 run(&around, hour, &[(*r, *many)], &fires, Some(*r));
             }
         } else {
-            if let Source::Ground { area, .. } = &self.source {
+            let (mut hour, mut brought) = (12.0, &[][..]);
+            if let Source::Ground { area, mood, .. } = &self.source {
                 around.open = area.dim.is_none();
+                if let Some((mood, at)) = mood {
+                    (hour, brought) = (*at, &content.moods[*mood].brings[..]);
+                }
             }
-            run(&around, 12.0, &[], &self.blazes(seconds, studio), None);
+            let fires = self.blazes(seconds, studio);
+            run(&around, hour, brought, &fires, None);
         }
         for d in &air.dots {
             self.dot(d, seconds, out);
@@ -1151,8 +1222,14 @@ impl Around for Near<'_> {
     }
 }
 
-/// One small picture: a single drawing of a thing, or a few tiles.
-pub fn thumb(source: Source, studio: &mut Studio) -> Image {
+/// One small picture: a single drawing of a thing, or a few tiles. In the midst of a clip, if one is given.
+pub fn thumb(source: Source, clip: &str, studio: &mut Studio) -> Image {
+    if let Source::Model { model, .. } = &source
+        && let Some(c) = model.clips.get(clip).filter(|_| clip != "idle")
+    {
+        let b = Baker::new(model, WIDE as u16).bake(clip, c.frames * 2 / 5, Dir8::S);
+        return portrait(&b, &studio.palette);
+    }
     let clip = source.clips().into_iter().next().unwrap_or_default();
     let source = match source {
         Source::Ground {
@@ -1160,11 +1237,13 @@ pub fn thumb(source: Source, studio: &mut Studio) -> Image {
             from,
             tiles,
             px,
+            mood,
         } if tiles == CORNER || px == NEAR => Source::Ground {
             from: Point::new(from.x + tiles.0 / 2 - 2, from.y + tiles.1 / 2 - 2),
             area,
             tiles: (3, 3),
             px: WIDE,
+            mood,
         },
         s => s,
     };

@@ -25,6 +25,35 @@ fn book() -> std::sync::MutexGuard<'static, Book> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+fn seen(book: &mut Book, id: &str) -> Option<Value> {
+    let text = book.show(id, 0, "", 4)?;
+    Some(serde_json::from_str(&text).expect("JSON"))
+}
+
+/// Folders of what cannot be seen by itself or on anybody. A new folder is either here, with a line on what it is in
+/// `book/words.rs`, or every entry of it has a picture.
+const TEXT: [&str; 8] = [
+    "dials",
+    "lines",
+    "means",
+    "names",
+    "quests",
+    "rewards",
+    "rules",
+    "wordbooks",
+];
+
+/// Folders of what is only told by something that a world may lack: a stone to write on, a place of that sort. Most
+/// of their entries have a picture, and each that has none says how it is told.
+const TOLD: [&str; 6] = [
+    "events",
+    "households",
+    "ideas",
+    "inscriptions",
+    "sites",
+    "twists",
+];
+
 fn page(book: &mut Book, id: &str) -> Value {
     let text = book.entry(id, 12.0).unwrap_or_else(|| panic!("no {id}"));
     serde_json::from_str(&text).expect("JSON")
@@ -238,5 +267,124 @@ fn a_plan_names_its_variations_states_and_additions() {
         assert!(row.contains(one), "{row}");
         let back = page(&mut book, one)["facts"].to_string();
         assert!(back.contains("natures/tree"), "{back}");
+    }
+}
+
+/// Whatever can be seen is, on what has it.
+#[test]
+fn every_entry_that_can_be_seen_has_a_picture() {
+    let mut book = book();
+    let made = ["creature", "person", "mark", "region"];
+    let ids: Vec<String> = book.ids().map(str::to_owned).collect();
+    let known: BTreeSet<String> = ids.iter().cloned().collect();
+    let mut folders = BTreeSet::new();
+    let (mut bare, mut told) = (Vec::new(), Vec::new());
+    for id in &ids {
+        let folder = id.split('/').next().unwrap_or_default();
+        if made.contains(&folder) {
+            continue;
+        }
+        folders.insert(folder);
+        let show = seen(&mut book, id);
+        if TEXT.contains(&folder) {
+            assert!(show.is_none(), "{id} is text, and shows something");
+            continue;
+        }
+        let Some(show) = show else {
+            // What has a place in worlds and none in this one is not to be found in it.
+            let absent = page(&mut book, id)["count"] == 0;
+            if TOLD.contains(&folder) || absent {
+                told.push(id.clone());
+            } else {
+                bare.push(id.clone());
+            }
+            continue;
+        };
+        let (names, links) = (&show["variants"], &show["links"]);
+        let (names, links) = (names.as_array().unwrap(), links.as_array().unwrap());
+        assert_eq!(names.len(), links.len(), "{id}");
+        for l in links.iter().filter_map(Value::as_str) {
+            assert!(l.is_empty() || known.contains(l), "{id} shows {l}");
+        }
+    }
+    assert!(bare.is_empty(), "nothing to see of {bare:?}");
+    for folder in TEXT.iter().chain(&TOLD) {
+        assert!(folders.contains(folder), "there is no folder {folder}");
+    }
+    // Should this fail, more is missing from the world than one would think.
+    let all = ids.iter().filter(|i| told.contains(i)).count();
+    assert!(all * 20 < ids.len(), "only told of: {told:?}");
+}
+
+/// Who has it does what the page is about, and is not just standing there.
+#[test]
+fn what_creatures_do_is_seen_done() {
+    let mut book = book();
+    let ids: Vec<String> = book.ids().map(str::to_owned).collect();
+    for id in ids.iter().filter(|i| i.starts_with("attacks/")) {
+        let show = seen(&mut book, id).unwrap_or_else(|| panic!("{id} shows nothing"));
+        // What is let fly has no clips of its own.
+        let clips = show["clips"].as_array().unwrap();
+        let still = clips.len() > 1 && show["clip"] == "idle";
+        assert!(!still, "{id}: {show}");
+        assert!(show["row"] == true, "{id} is no creature: {show}");
+    }
+    for (id, not) in [
+        ("ways/ambusher", "idle"),
+        ("habits/graze", "idle"),
+        ("gaits/amble", "idle"),
+    ] {
+        let show = seen(&mut book, id).unwrap_or_else(|| panic!("{id} shows nothing"));
+        assert_ne!(show["clip"], not, "{id}: {show}");
+        let names = show["variants"].as_array().unwrap();
+        let unlike: BTreeSet<&str> = names.iter().filter_map(Value::as_str).collect();
+        assert!(unlike.len() >= 2, "{id} is seen on {names:?} only");
+    }
+}
+
+/// The page of a way of life names the creatures of this world that live so, and theirs name it.
+#[test]
+fn who_has_it_is_named_and_names_it() {
+    let mut book = book();
+    let ids: Vec<String> = book.ids().map(str::to_owned).collect();
+    let mut checked = 0;
+    for id in ids
+        .iter()
+        .filter(|i| i.starts_with("ways/") || i.starts_with("features/"))
+    {
+        let p = page(&mut book, id);
+        let groups = p["groups"].as_array().unwrap();
+        let Some(here) = groups.iter().find(|g| g["title"] == "In this world") else {
+            continue;
+        };
+        for l in here["of"].as_array().unwrap().iter().take(2) {
+            let who = l[0].as_str().unwrap();
+            let back = page(&mut book, who)["facts"].to_string();
+            assert!(
+                back.contains(&format!("\"{id}\"")),
+                "{who} says nothing of {id}"
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked > 30, "only {checked} have anything");
+}
+
+/// What a folder is for is said on the page of each of its entries.
+#[test]
+fn every_folder_says_what_it_is() {
+    let mut book = book();
+    let ids: Vec<String> = book.ids().map(str::to_owned).collect();
+    let mut met = BTreeSet::new();
+    for id in &ids {
+        let folder = id.split('/').next().unwrap_or_default();
+        // These are told by the sort of thing or plan they are.
+        let plain = ["things", "plans", "natures", "guises", "crafts"];
+        let made = ["creature", "person", "mark", "region"];
+        if plain.contains(&folder) || made.contains(&folder) || !met.insert(folder) {
+            continue;
+        }
+        let means = page(&mut book, id)["means"].clone();
+        assert!(means.as_str().is_some_and(|m| !m.is_empty()), "{folder}");
     }
 }

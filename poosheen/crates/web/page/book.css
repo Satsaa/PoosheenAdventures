@@ -57,6 +57,7 @@
 #book h2 small { margin-left: 10px; color: var(--on); font-size: 14px; }
 #book article > p { margin: 4px 0 0; max-width: 65ch; }
 #book article > p:empty, #book dl:empty, #book ul:empty, #book .go:empty { display: none; }
+#book article > :is(.note, .means) { color: var(--quiet); font-size: 14px; }
 #book .go { display: flex; align-items: center; gap: 12px; margin-top: 10px; color: var(--quiet); }
 #book .go button { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; background: #ffffff14; color: var(--text); }
 #book dl { margin: 14px 0 0; display: grid; gap: 6px; }
