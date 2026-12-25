@@ -249,7 +249,7 @@ fn faces_are_seen_from_the_front_and_the_sides() {
 fn shown(model: &content::Model, start: &str) -> usize {
     let mut without = model.clone();
     for b in &mut without.bones {
-        if b.name.starts_with(start) {
+        if judge::named(&b.name, start) {
             b.swell = [-3.0; 3];
         }
     }
@@ -273,11 +273,11 @@ fn a_boss_shows_its_face_and_its_soft_spot() {
         .par_iter()
         .flat_map_iter(|(who, m)| {
             let mut wrong = Vec::new();
-            let has = |start: &str| m.model.bones.iter().any(|b| b.name.starts_with(start));
+            let has = |start: &str| m.model.bones.iter().any(|b| judge::named(&b.name, start));
             if has("shroud") {
                 let mut open = m.model.clone();
                 for b in &mut open.bones {
-                    if b.name.starts_with("shroud") {
+                    if judge::named(&b.name, "shroud") {
                         b.swell = [-3.0; 3];
                     }
                 }
@@ -355,6 +355,41 @@ fn the_great_have_detail_and_the_small_have_none() {
         }
     }
     assert!(plain.is_empty(), "{plain:#?}");
+}
+
+/// What grows on a great one that passes for a thing comes out when it wakes, and until then shows nothing.
+#[test]
+fn details_do_not_give_away_what_feigns() {
+    let c = &*CONTENT;
+    let of = |b: &str| b.contains("-bristles");
+    for (plan, name, _) in c.plans.iter().filter(|p| !p.2.things.is_empty()) {
+        for seed in 0..6 {
+            for rank in [Role::Miniboss, Role::Boss] {
+                let model = Species::new(plan, &circumstances(10, rank, 0.5), seed, c)
+                    .member(0, c)
+                    .model;
+                let last = model.clips["feign"].frames - 1;
+                let mut without = model.clone();
+                without.parts.retain(|p| !of(&p.bone));
+                without.marks.retain(|m| !of(&m.bone));
+                let who = format!("{name} {rank:?} {seed}");
+                assert!(without.parts.len() < model.parts.len(), "{who} has none");
+                let drawn = |m: &content::Model, clip: &str, frame| {
+                    let b = Baker::new(m, 32).bake(clip, frame, Dir8::S);
+                    let all = b.texels.iter().filter(|t| t.cover != Cover::None);
+                    all.map(|t| (t.ramp, t.tone, t.cover)).collect::<Vec<_>>()
+                };
+                assert!(
+                    drawn(&model, "feign", last) == drawn(&without, "feign", last),
+                    "{who} can be told by what grows on it"
+                );
+                assert!(
+                    drawn(&model, "idle", 0) != drawn(&without, "idle", 0),
+                    "{who} never shows what grows on it"
+                );
+            }
+        }
+    }
 }
 
 /// A great one is no blob: wherever one looks there is an edge or a piece not far away.

@@ -1,0 +1,2 @@
+// Doors, roofs and sides of things: flat, with a front and a back.
+(roles: ["body"], worn: ["leaf"], form: Some(Flat), least: 6, layers: [("boards", 1)])

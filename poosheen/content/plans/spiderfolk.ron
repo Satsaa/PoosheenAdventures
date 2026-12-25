@@ -7,8 +7,9 @@
     gaits: [("scuttle", 1)],
     size: (1.0, 1.15),
     joined: Some((
-        lower: (plan: "insect", without: ["head", "claws", "tail"], dials: [("bulk", (0.45, 1.1)), ("pairs", (3.6, 4.4)), ("legs", (0.18, 0.28)), ("reach", (1.0, 1.9)), ("lean", (0.7, 1.4))]),
-        bars: ["bane", "regalia", "weakspot", "plating"],
+        // Its soft spot is on its chest: on top of the abdomen the rest of it would stand before it.
+        lower: (plan: "insect", without: ["head", "claws", "tail", "weakspot"], dials: [("bulk", (0.45, 1.1)), ("pairs", (3.6, 4.4)), ("legs", (0.18, 0.28)), ("reach", (1.0, 1.9)), ("lean", (0.7, 1.4))]),
+        bars: ["bane", "regalia", "plating"],
         at: (0, 0.13, 0.05),
         turn: (4, 0, 0),
         from: (0, 0, "-bh * 0.62"),

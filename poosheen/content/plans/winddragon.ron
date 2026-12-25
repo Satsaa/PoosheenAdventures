@@ -48,7 +48,7 @@
             (name: "end", bone: "seg{segs}", takes: ["tail-end"], size: 1.1),
             (name: "bane", bone: "body", takes: ["bane"], dims: ("r * 1.4", "r * 1.5", "r * 1.4"), chance: "(rank > 0) * 0.15"),
             // For great ones.
-            (name: "weakspot", bone: "body", at: (0, "r * 1.35", "-r * 0.55"), turn: (-105, 0, 0), takes: ["weakspot"], dims: ("r * 1.4", "r * 1.5", "r * 1.4"), chance: 0),
+            (name: "weakspot", bone: "body", at: (0, "r * 1.25", "-r * 0.72"), turn: (-105, 0, 0), size: 1.35, takes: ["weakspot"], dims: ("r * 1.4", "r * 1.5", "r * 1.4"), chance: 0),
             (name: "plating", bone: "body", takes: ["plating"], dims: ("r * 1.4", "r * 1.6", "r * 1.4"), chance: 0),
             (name: "shroud", bone: "body", at: (0, 0, "-(r * 2)"), takes: ["shroud"], dims: ("r * 3 + 0.10", "r * 2.4 + 0.10", "r * 5"), chance: 0),
         ],

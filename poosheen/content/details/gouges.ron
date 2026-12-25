@@ -1,0 +1,22 @@
+// It has been opened before, by someone in a hurry.
+(
+    on: ["board"],
+    layer: "boards",
+    fit: (weight: 1.2),
+    lets: [("gap", "max(12 * px, hx * 0.26)")],
+    rows: "max(round(2 * hz / gap), 2)",
+    // As many on its front as on its back.
+    times: "2 * max(round(2 * hx / gap), 2)",
+    round: "(i - 0.5) * 360 / n - 90 + roll(-4, 4, j)",
+    up: "1 - 2 * (j - 0.5) / m + roll(-0.06, 0.06, j + 5)",
+    sketch: (
+        lets: [("l", "gap * roll(0.30, 0.44, j + 3)"), ("t", "roll(18, 42, j + 9)")],
+        parts: [
+            // What was torn up beside them.
+            (skin: "it", times: 2, shape: Limb(to: (0, 0, "l * 2"), from_r: "1.5 * px", to_r: "2.2 * px"), at: ("-l * sin(t) + (i - 1.5) * gap * 0.32", "0.6 * px", "-l * cos(t)"), turn: (0, "t", 0)),
+        ],
+        marks: [
+            (skin: "dark", times: 3, shape: Limb(to: (0, 0, "l * 1.7"), from_r: "0.7 * px", to_r: "1.3 * px"), at: ("-l * 0.85 * sin(t) + (i - 2) * gap * 0.32", 0, "-l * 0.85 * cos(t)"), turn: (0, "t", 0)),
+        ],
+    ),
+)
