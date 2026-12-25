@@ -7,7 +7,7 @@ use super::picture::Source;
 use super::{Book, Of, Page, capital, words};
 use content::pages::Node;
 use content::{Content, Growth, Kind, Model, Ref};
-use core_::{Form, Point, Tri};
+use core_::{Form, Tri};
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
 use std::sync::Arc;

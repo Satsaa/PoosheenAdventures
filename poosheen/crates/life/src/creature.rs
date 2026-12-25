@@ -125,7 +125,7 @@ impl Creature {
         // Who stands there for all the time that is left does it for that.
         let still = |c: &String| c == "idle";
         let rests = deeds()
-            .any(|d| matches!(d, Deed::Do { clips, lasts: None } if clips.iter().all(still)));
+            .any(|d| matches!(d, Deed::Do { clips, lasts: None, .. } if clips.iter().all(still)));
         let goes = || goes().filter(|_| !rests);
         own.or_else(goes).unwrap_or_else(|| "idle".into())
     }

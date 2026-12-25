@@ -12,10 +12,10 @@ use crate::creature::Chosen;
 use crate::design::choose;
 use art::shape::{around, distance};
 use art::vec::{Mat, add, dot, len, mul, sub, unit};
+use content::Ref;
 use content::creature::{Along, Detail, Form, Zone};
 use content::formula::Word;
 use content::model::{Bone, Join, Part, Shape, V3};
-use content::{Kind, Ref};
 use std::f32::consts::PI;
 
 /// Pieces a whole creature may get. When that is not enough, those who ask for most get fewer.
