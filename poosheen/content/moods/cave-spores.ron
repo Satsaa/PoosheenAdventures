@@ -3,7 +3,7 @@
     about: "The caps make their own evening, and the air is thick with what they shed.",
     over: Within,
     keys: [
-        (at: 0, sky: 0x5fa8a4, sky_power: 0.62, rim: 0xafd3d1, rim_power: 0.6, lamps: 1.35, haze: 1.3, own: 0.25, deep: 0.78),
+        (at: 0, sky: 0x5fa8a4, sky_power: 0.62, lamps: 1.35, haze: 1.3, own: 0.25, deep: 0.78),
     ],
     brings: [("drifting-spores", 1), ("green-breath", 0.6)],
 )

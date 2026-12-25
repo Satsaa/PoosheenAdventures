@@ -1730,13 +1730,6 @@ impl Viewer {
             }
         } else {
             let mut light = self.light();
-            if knobs[Knob::RimStrength] <= 0.0 {
-                light.rim_power = 0.0;
-            } else if !light.open {
-                // Where a cave has none of its own, more of it is still some.
-                let much = knobs[Knob::RimCaves];
-                light.rim_power = light.rim_power * much.min(1.0) + (much - 1.0).max(0.0) * 0.6;
-            }
             let up_to_all = |v: &mut f32, much: f32| *v = (*v * much).min(v.max(1.0));
             up_to_all(&mut light.wet, knobs[Knob::WetGround]);
             up_to_all(&mut light.deep, knobs[Knob::DuskDepth]);
@@ -1829,6 +1822,7 @@ impl Viewer {
             1 => indoors,
             _ => true,
         };
+        switches.kept = still;
         if shaded && still {
             // Who has no width throws none in the light of lamps.
             for s in self.sprites.iter_mut().filter(|s| s.alive) {

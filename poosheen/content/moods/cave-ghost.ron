@@ -3,7 +3,7 @@
     about: "Nobody is carrying it.",
     over: Within,
     keys: [
-        (at: 0, sky: 0x9cb498, sky_power: 0.62, rim: 0xcdd9cb, rim_power: 0.6, lamps: 1.35, haze: 1.4, own: 0.2, deep: 0.82),
+        (at: 0, sky: 0x9cb498, sky_power: 0.62, lamps: 1.35, haze: 1.4, own: 0.2, deep: 0.82),
     ],
     brings: [("pale-drift", 1)],
 )

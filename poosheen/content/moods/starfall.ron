@@ -3,7 +3,7 @@
     about: "A deep clear night, and light that runs over the land and is gone.",
     over: Event,
     keys: [
-        (at: 0, sun: 0xa8c4ff, sun_power: 0.46, sky: 0x4858e8, sky_power: 0.48, rim: 0xe0f0ff, rim_power: 1),
+        (at: 0, sun: 0xa8c4ff, sun_power: 0.46, sky: 0x4858e8, sky_power: 0.48),
     ],
     brings: [("shooting-stars", 1), ("fallen-stars", 1), ("far-stars", 1)],
 )

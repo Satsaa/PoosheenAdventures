@@ -91,8 +91,6 @@ pub fn lit(mut light: Light, f: &Flashes, now: Flash, strength: f32) -> Light {
     // Hard shadows: what it does not reach stays as dark as it was.
     light.sky = std::array::from_fn(|i| mix(light.sky[i], color[i], by * 0.35));
     light.sky_power = mix(light.sky_power, 0.46, by);
-    light.rim = std::array::from_fn(|i| mix(light.rim[i], color[i], by));
-    light.rim_power = mix(light.rim_power, 1.0, by);
     light.soak *= 1.0 - 0.5 * by;
     light.deep *= 1.0 - 0.8 * by;
     light

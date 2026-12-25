@@ -333,7 +333,7 @@ pub enum Style {
     Froth(u16),
     /// Where liquid tips over.
     Brink(u16),
-    /// Sides of a fall, on the fall and on the wall beside it.
+    /// Sides of a fall, on it: beside ground, and within the wall it runs down.
     Spray(u16),
     Spill(u16),
     /// Before the foot of a fall.

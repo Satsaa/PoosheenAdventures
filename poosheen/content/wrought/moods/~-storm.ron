@@ -2,7 +2,7 @@
     name: "$storm",
     about: "$storm-about",
     over: Event,
-    keys: [(at: 0, sun: $pale, sun_power: 0.4, sky: $glow, sky_power: 0.32, rim: $pale, rim_power: 1, haze: 0.8, soak: 0.6, own: 0.34, deep: 0.85)],
+    keys: [(at: 0, sun: $pale, sun_power: 0.4, sky: $glow, sky_power: 0.32, haze: 0.8, soak: 0.6, own: 0.34, deep: 0.85)],
     brings: [("~-gust", 2), ("~-surge", 1)],
     stirs: ("~", 1.6),
 )

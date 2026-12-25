@@ -61,6 +61,37 @@ function fine(setting, wish) {
   return { all, draw: (values) => knobs.forEach((k, i) => k.draw(values[i])) };
 }
 
+/// A setting whose choices are steps of one amount. It has least of it on the left, which is the last choice: the most
+/// work.
+function sliding(setting, wish) {
+  const last = setting.choices.length - 1;
+  const word = el("small", { id: `${setting.id}-word` });
+  const hand = el("input", { type: "range", min: 0, max: last, step: 1 });
+  hand.setAttribute("aria-label", setting.name);
+  const say = (at) => {
+    word.textContent = setting.steps[at];
+    hand.setAttribute("aria-valuetext", setting.steps[at]);
+  };
+  let moved = 0;
+  hand.oninput = () => {
+    moved = performance.now();
+    const at = last - hand.value;
+    say(at);
+    wish("set", `${setting.id}=${setting.choices[at]}`);
+  };
+  const line = dial(setting.icon, setting.name, "", hand);
+  line.classList.add("sliding");
+  line.children[1].append(word);
+  const row = el("div", { className: "single" }, line);
+  const draw = ([at, own]) => {
+    line.classList.toggle("own", own);
+    if (performance.now() - moved < 300) return;
+    hand.value = last - at;
+    say(at);
+  };
+  return { row, draw };
+}
+
 /// Makes the buttons, once the program runs. Answers with what shows the state of things on them.
 export function settings(wish) {
   const known = JSON.parse(graphics());
@@ -73,6 +104,7 @@ export function settings(wish) {
   $("presets").append(...presets);
 
   const singles = known.settings.map((s) => {
+    if (s.steps) return sliding(s, wish);
     const row = el("div", { className: "single" });
     const knobs = s.knobs.length ? fine(s, wish) : null;
     const choices = s.choices.map((name) => {

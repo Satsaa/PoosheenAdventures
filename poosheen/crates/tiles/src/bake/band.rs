@@ -775,24 +775,15 @@ impl Stock {
                         None
                     };
                 }
-                // Over the rock beside it, wider here and there, with its white edge running down.
-                let rest = |end: u8, t: f32| {
-                    if end & STOPS == 0 {
-                        1.0
-                    } else {
-                        (t / (0.4 * p)).clamp(0.0, 1.0).sqrt()
-                    }
-                };
-                let ends = rest(b.ends.0, at.t) * rest(b.ends.1, edge.long - at.t);
-                let d =
-                    ends * p * (0.03 + 0.2 * place * (0.5 + run(0.25, 33)) + 0.04 * run(0.11, 34));
-                if at.s <= d - (p / 16.0).max(1.0) {
-                    let step = if run(0.17, 36) > 0.5 { 1.0 } else { 0.0 };
-                    flat(self.material(liquid).ramp.index, MIDDLE + step, liquid)
-                } else if at.s <= d {
-                    flat(ramp, MIDDLE + 2.0, liquid)
-                } else if at.s <= d + 1.0 {
-                    Some(line(self.material(liquid).ramp.index, &FLAT))
+                // The rock keeps it in as banks do the water above: a dark wet edge, deeper where one looks at it from
+                // below, and white that runs down beside that.
+                let wet = p * (0.03 + 0.07 * place + if at.south > 0.3 { 0.14 } else { 0.0 });
+                let white = wet + p * (0.02 + 0.12 * run(0.25, 33) * place * 1.5);
+                if at.s <= wet.max(1.0) {
+                    let deep = if at.s <= 0.5 * wet { 0.0 } else { 1.0 };
+                    flat(self.material(liquid).ramp.index, deep, liquid)
+                } else if at.s <= white {
+                    flat(ramp, MIDDLE + 1.0, liquid)
                 } else {
                     None
                 }
@@ -970,63 +961,57 @@ impl Stock {
         Some(texel(&ink, &FLAT, 0.0, m))
     }
 
-    /// Balls of foam that rise where a fall lands, grow and drift off.
+    /// Where a fall comes down: white lobes that swell and sink, then rings that run out over the water and break up.
     fn froth(&self, liquid: u16, at: &At) -> Option<Texel> {
         let p = self.px as f32;
-        let d = self.balls(at, 51, |id, life| {
-            (
-                0.02 + (0.18 + 0.2 * unit(id, 3)) * life,
-                (0.1 + 0.09 * unit(id, 4)) * libm::sinf(PI * (0.25 + 0.75 * life)),
-            )
-        });
-        self.white(liquid, self.loose(at, d.min(at.s - p * 0.07)))
+        let wide = p * (0.05 + self.lobes(at, 51) * 0.17);
+        if at.s <= wide {
+            // Darker holes come and go in it.
+            let hole = noise(
+                at.at[0],
+                at.at[1],
+                0.13,
+                PERIOD,
+                52 + (at.time * 8.0) as u32,
+            );
+            return self.white(liquid, if hole > 0.66 { 0.0 } else { -2.0 });
+        }
+        let out = (at.s - wide) / (0.42 * p);
+        if out >= 1.0 {
+            return None;
+        }
+        let ring = (out * 2.0 - at.time).rem_euclid(1.0) * 0.21 * p;
+        let there = noise(at.at[0], at.at[1], 0.22, PERIOD, 53) > 0.3 + 0.45 * out;
+        self.white(liquid, if ring < 1.0 && there { 0.0 } else { f32::MAX })
     }
 
-    /// Puffs that stand before the foot of the fall, smaller the higher they get.
+    /// The foot of the fall, where white climbs it a little.
     fn mist(&self, liquid: u16, at: &At) -> Option<Texel> {
-        let d = self.balls(at, 57, |id, life| {
-            (
-                (0.04 + 0.4 * unit(id, 3)) * life,
-                (0.05 + 0.09 * unit(id, 4)) * (1.0 - life * life),
-            )
-        });
-        self.white(liquid, self.loose(at, d.min(at.s - 0.05 * self.px as f32)))
-    }
-
-    /// Spray is loose pixels, thinner toward its edge, never a white ball.
-    fn loose(&self, at: &At, inside: f32) -> f32 {
-        let round = i32::from(GROUND_PERIOD) * self.px;
-        let (x, y) = (at.x.rem_euclid(round), at.y.rem_euclid(round));
-        let step = (at.time * 8.0) as u32;
-        let there = (0.25 - inside * 0.12).clamp(0.0, 0.7);
-        if unit(hash(x, y, 63 + step), 1) < there {
-            inside
-        } else {
-            f32::MAX
-        }
-    }
-
-    /// Pixels to the nearest of many balls along an edge, less than 0 inside. `go` says how far from the edge
-    /// one is at a time of its life, and how big, in tiles.
-    fn balls(&self, at: &At, seed: u32, go: impl Fn(u32, f32) -> (f32, f32)) -> f32 {
         let p = self.px as f32;
-        // Five to a tile of the edge, whichever way it runs.
-        let many = (5.0 * at.slant).round();
-        let n = i32::from(GROUND_PERIOD) * many as i32;
-        let every = p / many;
-        let base = (at.u / every).floor() as i32;
-        let mut best = f32::MAX;
-        for i in -2..=2 {
-            for ball in 0..2 {
-                let id = hash((base + i).rem_euclid(n), ball, seed);
-                let (s, r) = go(id, (at.time + unit(id, 1)).fract());
-                let u = ((base + i) as f32 + unit(id, 2)) * every;
-                let along = (at.u - u) * at.slant;
-                let d = (along * along + (at.s - s * p).powi(2)).sqrt() - r * p;
-                best = best.min(d);
-            }
-        }
-        best
+        let high = p * (0.03 + self.lobes(at, 57) * 0.16);
+        self.white(
+            liquid,
+            if at.s <= high - 1.5 {
+                -2.0
+            } else {
+                at.s - high
+            },
+        )
+    }
+
+    /// How far foam reaches at a place of an edge, 0 to 1: round lobes that swell and sink, each in its own time.
+    fn lobes(&self, at: &At, seed: u32) -> f32 {
+        let p = self.px as f32;
+        let period = f32::from(GROUND_PERIOD);
+        let n = |size: f32, k: u32| {
+            let many = (period * at.slant / size).round();
+            let along = at.u / p / period * many;
+            let i = along.floor();
+            let id = hash((i as i32).rem_euclid(many as i32), 5, seed ^ k);
+            let beat = 0.7 + 0.3 * libm::sinf(TAU * (at.time + unit(id, 1)));
+            libm::sinf(PI * (along - i)).sqrt() * beat * (0.5 + 0.5 * unit(id, 2))
+        };
+        n(0.37, 1).max(0.8 * n(0.23, 2))
     }
 
     fn white(&self, liquid: u16, inside: f32) -> Option<Texel> {

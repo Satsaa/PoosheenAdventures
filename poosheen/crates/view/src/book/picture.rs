@@ -79,8 +79,6 @@ pub(super) const LIGHT: Light = Light {
     toward: [0.0, 0.0, 1.0],
     sky: [1.0; 3],
     sky_power: 0.7,
-    rim: [0.0; 3],
-    rim_power: 0.0,
     shift: 0.0,
     lamps: 1.0,
     dusk: 2.0,
@@ -604,7 +602,6 @@ fn sky(content: &Content, mood: Ref<Mood>, hour: f32) -> Sky {
         fill: 1.0 - sun * up,
         tint: std::array::from_fn(|k| tint(k).clamp(0.08, 1.12)),
         shade: std::array::from_fn(|k| Sky::DAY.shade[k] * (1.0 - much) + color[k] * much),
-        rim: l.rim_power,
     }
 }
 

@@ -11,10 +11,10 @@ pub const RAY: i32 = 150;
 const GLOW: i32 = 36;
 /// How far around a pixel its shadow may be asked for, to blur it: `WIDEST` in `light.wgsl`, and as much more as a spot of
 /// coarse shadows is wide.
-pub const BLUR: i32 = 16;
+pub const BLUR: i32 = 24;
 /// A pixel of those small pictures is so many wide. The room begins at a multiple of it in the world, or glows would
-/// change shape with every pixel one looks further.
-const GRID: i32 = 4;
+/// change shape with every pixel one looks further. And at one of the largest spot of shadows, which is wider.
+const GRID: i32 = crate::frame::MOST_SPOT as i32;
 
 /// Left, top, right and bottom, the latter two excluded.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

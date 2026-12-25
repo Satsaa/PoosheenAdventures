@@ -3,10 +3,10 @@
     about: "Ink and paper light: even, from the north-west as on old maps, and by night blue without hiding anything.",
     over: Map,
     keys: [
-        (at: 0,    sun: 0xa8c0ff, sun_power: 0.5,  from: 315, up: 42, sky: 0x7088e0, sky_power: 0.62, rim: 0xc0e8ff, rim_power: 0, shift: 0, lamps: 1.3, haze: 0.9, soak: 0.2, own: 0.25, deep: 0),
-        (at: 5,    sun: 0xa8c0ff, sun_power: 0.5,  from: 315, up: 42, sky: 0x7890e0, sky_power: 0.66, rim: 0xc0e8ff, rim_power: 0, shift: 0, lamps: 1.2, haze: 0.8, soak: 0.2, own: 0.25, deep: 0),
-        (at: 7,    sun: 0xffe8c8, sun_power: 0.75, from: 315, up: 42, sky: 0xe0dcf0, sky_power: 0.66, rim: 0xffffff, rim_power: 0, shift: 0, lamps: 0,   haze: 0,   soak: 0,   own: 0.15, deep: 0),
-        (at: 17.5, sun: 0xffe8c8, sun_power: 0.75, from: 315, up: 42, sky: 0xe0dcf0, sky_power: 0.66, rim: 0xffffff, rim_power: 0, shift: 0, lamps: 0,   haze: 0,   soak: 0,   own: 0.15, deep: 0),
-        (at: 20,   sun: 0xa8c0ff, sun_power: 0.5,  from: 315, up: 42, sky: 0x7088e0, sky_power: 0.62, rim: 0xc0e8ff, rim_power: 0, shift: 0, lamps: 1.3, haze: 0.9, soak: 0.2, own: 0.25, deep: 0),
+        (at: 0,    sun: 0xa8c0ff, sun_power: 0.5,  from: 315, up: 42, sky: 0x7088e0, sky_power: 0.62, shift: 0, lamps: 1.3, haze: 0.9, soak: 0.2, own: 0.25, deep: 0),
+        (at: 5,    sun: 0xa8c0ff, sun_power: 0.5,  from: 315, up: 42, sky: 0x7890e0, sky_power: 0.66, shift: 0, lamps: 1.2, haze: 0.8, soak: 0.2, own: 0.25, deep: 0),
+        (at: 7,    sun: 0xffe8c8, sun_power: 0.75, from: 315, up: 42, sky: 0xe0dcf0, sky_power: 0.66, shift: 0, lamps: 0,   haze: 0,   soak: 0,   own: 0.15, deep: 0),
+        (at: 17.5, sun: 0xffe8c8, sun_power: 0.75, from: 315, up: 42, sky: 0xe0dcf0, sky_power: 0.66, shift: 0, lamps: 0,   haze: 0,   soak: 0,   own: 0.15, deep: 0),
+        (at: 20,   sun: 0xa8c0ff, sun_power: 0.5,  from: 315, up: 42, sky: 0x7088e0, sky_power: 0.62, shift: 0, lamps: 1.3, haze: 0.9, soak: 0.2, own: 0.25, deep: 0),
     ],
 )

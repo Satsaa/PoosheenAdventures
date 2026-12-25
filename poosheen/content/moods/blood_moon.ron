@@ -3,7 +3,7 @@
     about: "The moon hangs low and red. What it reaches is red, and what it does not is colder than on other nights.",
     over: Event,
     keys: [
-        (at: 0, sun: 0xff4838, sun_power: 0.95, from: 242, up: 26, sky: 0x5848c0, sky_power: 0.40, rim: 0xff5040, rim_power: 1, lamps: 0.8, haze: 0.6, soak: 0.40, own: 0.34, deep: 0.7),
+        (at: 0, sun: 0xff4838, sun_power: 0.95, from: 242, up: 26, sky: 0x5848c0, sky_power: 0.40, lamps: 0.8, haze: 0.6, soak: 0.40, own: 0.34, deep: 0.7),
     ],
     shade: Some((0x3860c8, 0.85)),
     kindles: 1.2,

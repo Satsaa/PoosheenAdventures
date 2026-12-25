@@ -384,8 +384,6 @@ pub struct Light {
     pub toward: [f32; 3],
     pub sky: [f32; 3],
     pub sky_power: f32,
-    pub rim: [f32; 3],
-    pub rim_power: f32,
     pub shift: f32,
     pub lamps: f32,
     /// How dark people find it, as the brightness of the lamps of an ordinary day at that hour: see [`dusk`]. 1.1 is
@@ -437,7 +435,10 @@ impl Light {
 }
 
 /// No spot of the shadows is larger, in pixels.
-pub const MOST_SPOT: u32 = 4;
+pub const MOST_SPOT: u32 = 8;
+
+/// The closest zoom, where shadows are as fine as they were chosen to be. Farther out they may get coarser.
+const CLOSEST: f32 = 8.0;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Switches {
@@ -446,10 +447,12 @@ pub struct Switches {
     pub shadows: bool,
     /// Whether what shines spills over into the air.
     pub bloom: bool,
-    /// Pixels to a side of a spot of all shadows, 1, 2 or 4, and the zoom from which on outward it is as much again, 0 for
-    /// none.
+    /// Pixels to a side of a spot of all shadows, 1, 2 or 4, and how many times that doubles each time the world gets half
+    /// as large on the screen: 0 for never.
     pub grain: u32,
-    pub halved: u32,
+    pub halved: f32,
+    /// Whether shadows of things stay as they were drawn first, though the things sway or burn.
+    pub kept: bool,
     /// The number of what is shown in place of the picture, see [`crate::views`], or 0.
     pub view: usize,
     /// How all of it looks, which the shaders are told as it is.
@@ -464,7 +467,8 @@ impl Switches {
             shadows: knobs[Knob::ShadowStrength] > 0.0,
             bloom: knobs[Knob::BloomStrength] > 0.0,
             grain: 1,
-            halved: 0,
+            halved: 0.0,
+            kept: false,
             view: 0,
             knobs,
         }
@@ -472,8 +476,9 @@ impl Switches {
 
     /// How large a spot of the shadows is at a zoom.
     pub fn spot(&self, zoom: u32) -> u32 {
-        let far = zoom <= self.halved;
-        (self.grain.max(1) << u32::from(far)).min(MOST_SPOT)
+        let out = (CLOSEST / zoom.max(1) as f32).log2().max(0.0);
+        let times = (self.halved * out + 0.001) as u32;
+        (self.grain.max(1) << times.min(8)).min(MOST_SPOT)
     }
 }
 

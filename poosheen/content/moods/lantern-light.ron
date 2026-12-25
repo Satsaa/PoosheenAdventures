@@ -3,7 +3,7 @@
     about: "Warm from below, blue from above.",
     over: Event,
     keys: [
-        (at: 0, sky: 0x5058d8, sky_power: 0.52, rim: 0xffb868, rim_power: 0.9, lamps: 1.35, haze: 0.8),
+        (at: 0, sky: 0x5058d8, sky_power: 0.52, lamps: 1.35, haze: 0.8),
     ],
     brings: [("sky-lanterns", 1), ("rising-lanterns", 1), ("lantern-stars", 1)],
     kindles: 0.3,

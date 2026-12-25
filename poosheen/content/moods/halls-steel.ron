@@ -3,7 +3,7 @@
     about: "Grey daylight that lost its way in the corridors.",
     over: Within,
     keys: [
-        (at: 0, sky: 0x8898c4, sky_power: 0.65, rim: 0xc3cbe1, rim_power: 0.9, lamps: 1.25, haze: 0.9, own: 0.25, deep: 0.72),
+        (at: 0, sky: 0x8898c4, sky_power: 0.65, lamps: 1.25, haze: 0.9, own: 0.25, deep: 0.72),
     ],
     brings: [("cave-dust", 0.7)],
 )

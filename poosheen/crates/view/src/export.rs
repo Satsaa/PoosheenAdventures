@@ -435,7 +435,7 @@ mod tests {
                     let mut got = Settings::default();
                     // Whoever reads it had something else, and may have come to another level.
                     got.graphics.begin(crate::settings::Level::Low);
-                    got.graphics.say("rim-strength=3%").expect("a knob");
+                    got.graphics.say("lamp-strength=3%").expect("a knob");
                     got.graphics.say("grid=on").expect("a choice");
                     let t = read(&text, &mut got, &c);
                     assert!(t.remarks.is_empty(), "{:?}", t.remarks);
@@ -488,23 +488,23 @@ mod tests {
         let c = content();
         let (s, t) = back(
             "> Poosheen Settings: graphics (program 9.0, format 1)\n\
-             > - `Rim Strength: 900%`\n\
+             > - `Lamp Strength: 900%`\n\
              > edges_of_night = 4\n\
-             rim-width = blue\n\
+             fine-width = blue\n\
              bloom = off   # said\n\
              lamps = purple\n\
              nonsense",
             &c,
         );
-        assert_eq!(s.graphics.knob(Knob::RimStrength), 2.0);
+        assert_eq!(s.graphics.knob(Knob::LampStrength), 2.0);
         assert!(!s.graphics.on(What::Bloom) && s.graphics.on(What::Lamps));
         assert_eq!((t.lines, t.remarks.len()), (2, 5), "{:?}", t.remarks);
         // Without a head, and of a head nobody knows.
         assert_eq!(
-            back("rim-strength = 40%", &c)
+            back("lamp-strength = 40%", &c)
                 .0
                 .graphics
-                .knob(Knob::RimStrength),
+                .knob(Knob::LampStrength),
             0.4
         );
         assert_eq!(back("poosheen settings: sound\nbloom = off", &c).1.lines, 0);
@@ -522,7 +522,7 @@ mod tests {
     fn no_text_makes_it_panic() {
         let c = content();
         let mut s = Settings::default();
-        s.graphics.say("edges=custom").expect("a choice");
+        s.graphics.say("lamps=custom").expect("a choice");
         let good = Category::ALL
             .map(|k| write(k, &s, Some((1, Point::new(2, 3))), &c))
             .concat();
@@ -545,10 +545,10 @@ mod tests {
             "zoom = 0",
             "seed = -1",
             "events = ,",
-            "rim-strength = NaN",
-            "rim-strength = 1e999",
-            "rim-from = 7",
-            "edges = 9",
+            "lamp-strength = NaN",
+            "lamp-strength = 1e999",
+            "lamp-shadow-of = 7",
+            "lamps = 9",
             "quality = ",
             "ä = ö",
             "rate = custom",
@@ -557,7 +557,7 @@ mod tests {
         .into();
         bad.push("x".repeat(3 * LONGEST));
         bad.push("ä".repeat(LONGEST));
-        bad.push("rim-strength = 1\n".repeat(20_000));
+        bad.push("lamp-strength = 1\n".repeat(20_000));
         bad.push("warp = 1\n".repeat(20_000));
         // The good text with a letter changed or the rest cut off, over and over.
         let letters = ['=', '#', '-', ' ', '\n', '9', 'ß', '\u{202e}', '%', ':'];

@@ -113,13 +113,13 @@ impl Stock {
             + run(0.06, 3.0, s ^ 2) * 0.25;
         let m = self.material(material);
         let foam = self.foam(material);
-        let (ramp, step) = if n > 0.65 {
+        let (ramp, step) = if n > 0.68 {
             (foam.unwrap_or(m.ramp.index), MIDDLE + 2.0)
-        } else if n > 0.57 {
+        } else if n > 0.61 {
             (foam.unwrap_or(m.ramp.index), MIDDLE + 1.0)
-        } else if n > 0.47 {
+        } else if n > 0.5 {
             (m.ramp.index, MIDDLE + 1.0)
-        } else if n > 0.32 {
+        } else if n > 0.24 {
             (m.ramp.index, MIDDLE)
         } else {
             (m.ramp.index, MIDDLE - 1.0)
@@ -148,9 +148,9 @@ impl Stock {
     }
 }
 
-/// Water lies less steep than its wall, so it stays bright.
+/// Water lies far less steep than its wall, so it stays as bright as what it comes from.
 fn gentle(d: Dir8) -> Frame {
     let mut f = facing(d);
-    f.out = [f.out[0] * 0.4, f.out[1] * 0.4, 0.95];
+    f.out = [f.out[0] * 0.15, f.out[1] * 0.15, 0.98];
     f
 }

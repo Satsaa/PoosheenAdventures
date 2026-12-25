@@ -15,7 +15,6 @@ struct Told {
     light: vec3<f32>,
     // Steps along the ramp.
     moved: f32,
-    rim: vec3<f32>,
     lamps: vec3<f32>,
     haze: vec3<f32>,
     free: f32,
@@ -119,16 +118,16 @@ fn view_of(p: vec2<i32>, t: Told) -> vec3<f32> {
     let which = i32(l.spell.y);
     // These are there also where nothing is.
     switch which {
-        case 16: {
+        case 15: {
             if l.on.x == 0 {
                 return none;
             }
             return heat(f32(textureLoad(heads, p / 32, 0).x & 255u) / 16.0);
         }
-        case 17: {
+        case 16: {
             return min(t.haze, vec3<f32>(1.0));
         }
-        case 24: {
+        case 23: {
             let land = i32(square(p).w);
             // Nothing at all is in it, or things alone.
             if land == 0 {
@@ -186,36 +185,33 @@ fn view_of(p: vec2<i32>, t: Told) -> vec3<f32> {
             return select(vec3<f32>(1.0, 0.85, 0.2), vec3<f32>(0.2, 0.4, 1.0), t.moved < 0.0) * min(abs(t.moved) / 3.0, 1.0);
         }
         case 14: {
-            return min(t.rim, vec3<f32>(1.0));
-        }
-        case 15: {
             return t.lamps;
         }
-        case 18: {
+        case 17: {
             return vec3<f32>(t.free);
         }
-        case 19: {
+        case 18: {
             if (is_water(what) || what == MELT) && t.shine + t.glow > 0.0 {
                 return depth_color(t.sea);
             }
             return none;
         }
-        case 20: {
+        case 19: {
             if is_water(what) {
                 return image_color(p);
             }
             return none;
         }
-        case 21: {
+        case 20: {
             return select(vec3<f32>(1.0), vec3<f32>(0.3, 0.8, 1.0), t.snow.ice) * clamp(t.snow.cover, 0.0, 1.0);
         }
-        case 22: {
+        case 21: {
             if t.pool {
                 return select(vec3<f32>(0.2, 0.4, 1.0), vec3<f32>(1.0), t.brim);
             }
             return vec3<f32>(0.0, t.damp, 0.0);
         }
-        case 23: {
+        case 22: {
             return min(t.spell, vec3<f32>(1.0));
         }
         default: {

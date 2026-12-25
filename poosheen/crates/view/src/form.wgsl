@@ -1,5 +1,5 @@
 // A model by itself, from any side, in the light of a dark room that turns with whoever looks: a warm key from the upper
-// left, purple where it does not reach, and a thin cool rim from behind. Colors are those of its ramps, and light moves
+// left, and purple where it does not reach. Colors are those of its ramps, and light moves
 // along them as it does in the world, only softly.
 
 struct View {
@@ -88,7 +88,6 @@ fn step_of(row: i32, step: f32) -> vec3<f32> {
 struct Lit {
     // Steps along the ramp.
     step: f32,
-    rim: f32,
     // Toward the key light and the lamp.
     mirror: f32,
     tint: vec3<f32>,
@@ -118,9 +117,8 @@ fn wears(skin: i32, tone: f32, lit: Lit, world: vec3<f32>) -> vec3<f32> {
         color = mix(step_of(other, step), color, part);
         own = mix(step_of(other, bright), own, part);
     }
-    // What lies in shade is purple, what the light behind it touches is cool.
+    // What lies in shade is purple.
     color *= mix(vec3<f32>(1.0), vec3<f32>(0.80, 0.70, 1.0), clamp(-lit.step * 0.5, 0.0, 1.0));
-    color = mix(color, color * vec3<f32>(0.92, 1.02, 1.16) + vec3<f32>(0.03, 0.04, 0.07), lit.rim);
     color *= lit.tint;
     return mix(color, own, has.z);
 }
@@ -142,7 +140,6 @@ fn skin(s: Skin) -> @location(0) vec4<f32> {
     }
     let eye = normalize(view.eye.xyz - s.world);
     let key = normalize(view.up.xyz * 0.66 - view.right.xyz * 0.55 + view.toward.xyz * 0.52);
-    let rim = normalize(view.right.xyz * 0.62 - view.toward.xyz * 0.62 + view.up.xyz * 0.35);
     var lit: Lit;
     lit.mirror = max(dot(normal, normalize(key + eye)), 0.0);
     lit.tint = vec3<f32>(0.98, 0.94, 0.95);
@@ -161,9 +158,6 @@ fn skin(s: Skin) -> @location(0) vec4<f32> {
     }
     lit.tint = min(lit.tint, vec3<f32>(1.25));
     lit.step = clamp((light - 0.92) * 3.7, -2.3, 1.7) - (1.0 - s.normal.w) * 1.7;
-    let grazing = 1.0 - max(dot(normal, eye), 0.0);
-    lit.rim = smoothstep(0.45, 0.95, dot(normal, rim)) * smoothstep(0.35, 0.85, grazing);
-    lit.step = mix(lit.step, max(lit.step + 1.0, 0.4), lit.rim);
     let tone = relief.a * 6.0;
 
     // Skins meet in a clean line, not in steps.

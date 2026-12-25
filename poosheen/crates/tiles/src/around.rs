@@ -230,7 +230,7 @@ impl<'a> Around<'a> {
             }
             (Fall { .. }, Liquid { .. }) if level => Some(Style::Froth(lower.material)),
             (Liquid { .. }, Fall { .. }) if level => Some(Style::Mist(lower.material)),
-            (Fall { .. }, Wall { .. }) if level => Some(Style::Spill(upper.material)),
+            (Wall { .. }, Fall { .. }) if level => Some(Style::Spill(lower.material)),
             (Liquid { .. }, Fall { .. }) if above => Some(Style::Brink(lower.material)),
             (Floor, Fall { .. }) => Some(Style::Spray(lower.material)),
             (Floor, Void) if !way.southward() => Some(Style::Border(upper.material)),

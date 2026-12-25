@@ -3,7 +3,7 @@
     about: "Curtains of green and violet hang over the land, and the land shows them again. They move when one looks away.",
     over: Event,
     keys: [
-        (at: 0, sun: 0x90c8ff, sun_power: 0.30, sky: 0x4858e0, sky_power: 0.52, rim: 0x70ffb8, rim_power: 1, soak: 0.35, own: 0.25),
+        (at: 0, sun: 0x90c8ff, sun_power: 0.30, sky: 0x4858e0, sky_power: 0.52, soak: 0.35, own: 0.25),
     ],
     veils: Some((colors: [0x40ffa0, 0x38c8f0, 0xb060ff], power: 1.1, apart: 11, wanders: 0.25)),
     brings: [("polar-light", 1), ("polar-glitter", 1)],

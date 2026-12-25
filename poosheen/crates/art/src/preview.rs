@@ -23,8 +23,6 @@ pub struct Sky {
     pub tint: Rgb,
     /// Multiplied into shade.
     pub shade: Rgb,
-    /// The cool light from behind.
-    pub rim: f32,
 }
 
 impl Sky {
@@ -34,7 +32,6 @@ impl Sky {
         fill: 0.42,
         tint: [1.0, 1.0, 0.98],
         shade: [0.90, 0.84, 1.04],
-        rim: 1.0,
     };
     pub const NIGHT: Self = Self {
         toward: [0.45, 0.25, 0.86],
@@ -42,7 +39,6 @@ impl Sky {
         fill: 0.34,
         tint: [0.42, 0.48, 0.86],
         shade: [0.86, 0.80, 1.05],
-        rim: 1.0,
     };
 }
 
@@ -98,11 +94,6 @@ pub fn lit(t: &Texel, at: [f32; 3], palette: &Palette, sky: &Sky, lamps: &[Lamp]
 
     let mut step = band(light);
     let shaded = step < 0.0;
-    let behind = dot(n, unit([0.62, -0.62, 0.35]));
-    let rim = sky.rim > 0.0 && behind > 0.80;
-    if rim {
-        step = (step + 1.0).max(0.0);
-    }
     let shine = f32::from(t.shine) / 255.0;
     let polish = f32::from(t.polish) / 255.0;
     if shine > 0.1 && gleam > 0.86 + 0.11 * polish {
@@ -112,9 +103,7 @@ pub fn lit(t: &Texel, at: [f32; 3], palette: &Palette, sky: &Sky, lamps: &[Lamp]
     let own = f32::from(t.tone) / STEP;
     let i = (own + step).round().clamp(0.0, last) as usize;
     let mut out = rgb(i);
-    if rim {
-        out = [out[0] * 0.94, out[1] * 1.0, (out[2] * 1.08).min(1.0)];
-    } else if shaded {
+    if shaded {
         out = std::array::from_fn(|k| out[k] * sky.shade[k]);
     }
     let out: Rgb = std::array::from_fn(|k| out[k] * tint[k]);

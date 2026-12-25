@@ -6,7 +6,6 @@ struct Light {
     sun: vec4<f32>,       // color, power
     toward: vec4<f32>,    // direction, ramp shift
     sky: vec4<f32>,       // color, power
-    rim: vec4<f32>,       // color, power
     air: vec4<f32>,       // lamps, haze, soak, seconds
     // lamps on, shadows of the sun on, 1 for open sky, height of the highest pixel
     on: vec4<i32>,
@@ -396,6 +395,7 @@ fn stepped(v: f32, off: f32) -> f32 {
 // Surfaces, as `tiles::Surface` numbers them.
 const WATER = 9;
 const MELT = 10;
+const FALL = 11;
 const EDGE = 12;
 const DRY = 13;
 const DAMP = 14;
@@ -496,70 +496,8 @@ fn brow(p: vec2<i32>, world: vec2<i32>) -> vec3<i32> {
     return vec3<i32>(0);
 }
 
-// Whether a thing ends here toward the light on its edges: beside, above or below it is something far lower. `way` has
-// the signs of where that light is, 0 where it is neither to one side nor the other.
-fn exposed(p: vec2<i32>, z: i32, way: vec2<i32>) -> bool {
-    let wide = i32(l.k.rim_width);
-    for (var i = 0; i < 2 * wide; i++) {
-        let far = i / 2 + 1;
-        let q = p + select(vec2<i32>(way.x, 0), vec2<i32>(0, way.y), (i & 1) == 1) * far;
-        if inside(q) && kind(q) != 0 && z - height(q) > 7 {
-            return true;
-        }
-    }
-    return false;
-}
-
-// Light on edges: where it is, as normals point, and its color.
-struct Rim {
-    to: vec3<f32>,
-    way: vec2<i32>,
-    color: vec3<f32>,
-};
-
 fn lightest(c: vec3<f32>) -> vec3<f32> {
     return c / max(max(c.x, max(c.y, c.z)), 0.01);
-}
-
-// `lamps` is the way to the lamps that shine here, each by how much it does, and `flame` their color.
-fn rim_light(lamps: vec2<f32>, flame: vec3<f32>) -> Rim {
-    // From behind, on the side the sun is not.
-    var r = Rim(
-        normalize(vec3<f32>(clamp(-l.toward.x * 2.0, -0.62, 0.62), -0.62, 0.35)),
-        vec2<i32>(select(1, -1, l.toward.x > 0.0), -1),
-        l.rim.xyz,
-    );
-    let which = i32(l.k.rim_from);
-    let sun = l.sun.w > 0.02 && length(l.toward.xy) > 0.05;
-    let lit = length(lamps) > 0.02;
-    var own = select(l.rim.xyz, l.sun.xyz, l.sun.w > 0.02);
-    if which > 0 {
-        var to = vec2<f32>(0.0, -1.0);
-        if (which <= 2 || !lit) && sun {
-            // The second light of a place without lamps is what the sky throws back, across from the sun.
-            to = normalize(l.toward.xy) * select(-1.0, 1.0, which <= 2);
-            own = select(l.sky.xyz, l.sun.xyz, which <= 2);
-        } else if lit {
-            to = normalize(lamps);
-            own = flame;
-        }
-        if which == 2 || which == 4 {
-            to = -to;
-        }
-        r.to = normalize(vec3<f32>(to * 0.87, 0.35));
-        r.way = vec2<i32>(sign(to) * step(vec2<f32>(0.35), abs(to)));
-    }
-    let tint = i32(l.k.rim_tint);
-    if tint == 1 {
-        r.color = lightest(own);
-    } else if tint == 2 {
-        r.color = vec3<f32>(1.0);
-    } else if tint == 3 {
-        r.color = vec3<f32>(1.0, 0.80, 0.42);
-    } else if tint == 4 {
-        r.color = vec3<f32>(0.55, 0.80, 1.0);
-    }
-    return r;
 }
 
 // Patches of sun between the shadows of clouds and crowns, in a few steps, drifting slowly. 0 is shade, 1 sun.
@@ -772,10 +710,6 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     var light = (l.sky.w + l.sun.w * facing) * scale;
     // Without a sky what lies level is still told from what stands, if only just.
     light *= select(0.74 + 0.26 * max(n.z, 0.0), 1.0, l.hue.w > 0.0);
-    // The light on edges is the sky's, and as weak as that is, unless more is wished in the dark.
-    var hour = min(dot(tint, GRAY) * 1.5, 1.0);
-    hour += (1.0 - hour) * l.k.rim_night;
-    var edge_light = l.rim.w * hour * (1.0 - (1.0 - l.k.rim_shadow) * dark);
     // The sun is mirrored by metal, glass and gems alone: what is merely smooth has no light patch from it.
     let sunlit = mirror(n, l.toward.xyz) * min(l.sun.w * 1.6, 1.0) * (1.0 - dark);
     var gleam = select(0.0, sunlit, metal);
@@ -792,7 +726,6 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     var haze = vec3<f32>(0.0);
     var fire = 0.0;
     var fire_tint = vec3<f32>(0.0);
-    var fire_way = vec2<f32>(0.0);
     var fog = 0.0;
     var shimmer = vec3<f32>(0.0);
     if l.on.x != 0 {
@@ -893,7 +826,6 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             }
             fire += falls;
             fire_tint += what.xyz * falls;
-            fire_way += to.xy * falls;
             gleam = max(gleam, mirror(n, to) * min(near * 1.5, 1.0) * free);
         }
     }
@@ -986,17 +918,10 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
         tint += hung.xyz * hung.w * 0.45;
         sunny = max(sunny, min(hung.w * 1.3, 1.0));
     }
-    // How hard light on edges is here, and from where it comes.
-    if l.k.rim_strength > 0.0 {
-        edge_light += lit * l.k.rim_lamps;
-        edge_light *= select(l.k.rim_ground, select(l.k.rim_things, l.k.rim_creatures, creature), thing);
-    }
-    let rim_at = rim_light(fire_way, flame);
     // What the hour alone does to colors gives way where lamps take over.
     let still = 1.0 - lit * lit * 0.5;
 
-    // For views.wgsl alone: the light on this edge, the steps light has moved it, and what shadows and dark rooms leave.
-    var rimmed = vec3<f32>(0.0);
+    // For views.wgsl alone: the steps light has moved it, and what shadows and dark rooms leave.
     var moved = 0.0;
     var left_over = vec3<f32>(1.0);
     var sea = Depth(0.0, 9.0, -1, 0.0);
@@ -1013,10 +938,10 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
         }
         var own = a.z * 6.0;
         // What floats on a liquid is not of it, and neither shines nor glows.
-        let runs = (is_water(what) || what == MELT) && shine + glow > 0.0;
+        let runs = (is_water(what) || what == MELT || what == FALL) && shine + glow > 0.0;
         if runs {
             sea = depth_at(world, ramp);
-            own -= sunk_steps(sea, what);
+            own -= sunk_steps(sea, select(what, WATER, what == FALL));
         }
         if (k & 64) == 0 {
             let ink = textureLoad(palette, vec2<i32>(7, ramp), 0).xyz;
@@ -1031,12 +956,6 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             if n.z > 0.9 && !thing {
                 step = clamp(step, -1.0, 1.0);
             }
-            let rim = edge_light > 0.0 && dot(n, rim_at.to) > l.k.rim_sharpness;
-            let before = step;
-            if rim {
-                step = max(step + 1.0, 0.0);
-            }
-            let raised = step - before;
             if shine > 0.1 && gleam > 0.86 + 0.11 * polish {
                 if thing {
                     step += 1.0 + floor(shine * 2.0 + 0.5);
@@ -1056,26 +975,8 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             // there the color of shade comes by degrees, or whole stones would switch from day to night.
             let shady = select(f32(shaded), floor((1.0 - smoothstep(0.40, 0.78, light)) * 5.0 + 0.5) / 5.0, craggy);
             let shade_tint = mix(vec3<f32>(1.0), mix(vec3<f32>(0.90, 0.84, 1.04), vec3<f32>(0.66, 0.54, 0.92), deep), shady);
-            // Of the stones of a cliff only slivers look that way, and in a color of their own they were scratches on it.
-            let lined = rim && !craggy;
-            if rim {
-                rimmed = rim_at.color * select(min(edge_light * l.k.rim_cover, 1.0) * min(l.k.rim_strength, 1.0), 0.3, craggy);
-            }
-            if !lined {
-                color *= shade_tint;
-            }
+            color *= shade_tint;
             color = stained(color, tint, l.air.z * still, l.hue.x * still);
-            if lined {
-                color = mix(color, rim_at.color, min(edge_light * l.k.rim_cover * max(l.k.rim_strength, 1.0), 1.0));
-                if l.k.rim_strength < 1.0 {
-                    // Softer, it lies between that and what the edge would be without.
-                    var plain = in_ramp(own + step - raised, ramp);
-                    if runs {
-                        plain = in_sea(own + step - raised, ramp, sea);
-                    }
-                    color = mix(stained(plain * shade_tint, tint, l.air.z * still, l.hue.x * still), color, l.k.rim_strength);
-                }
-            }
         }
         if pool {
             // The sky lies in it, in still patches, within a dark brim.
@@ -1150,13 +1051,6 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
                 color *= mix(1.0, 0.90, deep * (1.0 - beam));
             }
             color += color * l.sun.xyz * l.sun.xyz * beam * deep * 0.30;
-            // The light on edges draws a thin line around everything that stands.
-            if thing && edge_light > 0.0 && glow < 0.1 && exposed(p, z, rim_at.way) {
-                let edge = select(rim_at.color, vec3<f32>(1.0, 0.92, 0.56), shine > 0.5);
-                let much = min(clamp(edge_light, 0.0, 1.0) * deep * l.k.rim_line * l.k.rim_strength, 1.0);
-                color = mix(color, edge, much);
-                rimmed = max(rimmed, edge * much);
-            }
         }
         if free < 0.99 {
             // Rooms without light of their own show what a lamp shows, and little more than outlines beyond it.
@@ -1210,7 +1104,6 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
         t.dark = dark;
         t.light = tint * light * left_over;
         t.moved = moved;
-        t.rim = rimmed;
         t.lamps = lightest(flame) * lit;
         t.haze = haze;
         t.free = free;

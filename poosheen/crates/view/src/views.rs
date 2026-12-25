@@ -108,11 +108,6 @@ pub const VIEWS: &[View] = &[
         "How far light moves each pixel along its row of colors: blue is darker, black is not at all, yellow is lighter.",
     ),
     lit(
-        "rim-light",
-        "Rim light",
-        "The light on edges in its color, faint on rock where it only makes a stone one step lighter.",
-    ),
-    lit(
         "lamplight",
         "Lamplight",
         "The light of all lamps together, in its color and in the steps it is drawn with.",

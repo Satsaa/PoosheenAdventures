@@ -105,7 +105,6 @@ struct LightData {
     sun: [f32; 4],
     toward: [f32; 4],
     sky: [f32; 4],
-    rim: [f32; 4],
     air: [f32; 4],
     on: [i32; 4],
     hue: [f32; 4],
@@ -1961,6 +1960,10 @@ impl Renderer {
             if let Some(d) = now {
                 // The card is told which one it is, so that its shadow is always that of what shows.
                 hold = Some(d.number);
+                // One that is kept is that of the first drawing for good, and what falls on it stays as well.
+                let kept = frame.switches.kept && !s.alive;
+                let first = kept.then(|| self.atlas.drawing(strip, 0.0, 0.0, Some(0)));
+                let d = first.flatten().unwrap_or(d);
                 let look = key([u64::from(strip.1.0), u64::from(d.number)]);
                 let (z, sort) = (s.z as u64, s.sort as u64);
                 let [x, y] = [s.at.x, s.at.y].map(|v| v as u64);
@@ -2070,7 +2073,7 @@ impl Renderer {
         let mut items = std::mem::take(&mut self.fall_on);
         items.extend(&self.fall_on_tide);
         let seconds = frame.seconds.rem_euclid(CLOCK) as f32;
-        for k in seen {
+        for k in seen.iter().filter(|_| !frame.switches.kept) {
             let Some(c) = self.chunks.get(k) else {
                 continue;
             };
@@ -2611,7 +2614,6 @@ impl Renderer {
                 sun: and(l.sun, l.sun_power),
                 toward: and(l.toward, l.shift),
                 sky: and(l.sky, l.sky_power),
-                rim: and(l.rim, l.rim_power),
                 air: [
                     l.lamps,
                     l.haze,
@@ -2884,16 +2886,12 @@ impl Renderer {
             window.1.div_ceil(zoom).max(1),
         );
         let room = self.room(frame, size);
-        // On a card too small for the room around a picture that may begin anywhere, where no larger spots would.
-        let grain = frame.switches.spot(zoom);
-        self.targets(
-            room.size,
-            if room.on_spots(grain as i32) {
-                grain
-            } else {
-                1
-            },
-        );
+        // On a card too small for the room around a picture that may begin anywhere, where large spots would not.
+        let mut grain = frame.switches.spot(zoom);
+        while !room.on_spots(grain as i32) {
+            grain /= 2;
+        }
+        self.targets(room.size, grain);
         self.palette(frame.supply);
         if let Some(s) = frame.snow {
             self.snow(s);

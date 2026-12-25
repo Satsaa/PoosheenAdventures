@@ -59,6 +59,21 @@ const fn touches(t: Tri) -> [(usize, usize); 4] {
     }
 }
 
+/// A fall is as deep as what pours over its edge, so that its color goes on down it.
+fn poured(area: &Area, at: core_::Point, c: core_::Cell) -> core_::Cell {
+    let Form::Fall { flow, .. } = c.form else {
+        return c;
+    };
+    let (dx, dy) = flow.delta();
+    let above = (1..=4)
+        .map(|i| core_::Point::new(at.x - dx * i, at.y - dy * i))
+        .take_while(|p| p.x >= 0 && p.y >= 0 && p.x < area.w && p.y < area.h)
+        .flat_map(|p| area.tiles[area.index(p)].cells)
+        .find(|o| matches!(o.form, Form::Liquid { .. }) && o.material == c.material);
+    let form = above.map_or(Form::Liquid { depth: 1 }, |o| o.form);
+    core_::Cell { form, ..c }
+}
+
 fn read(area: &Area, content: &Content, [west, north, east, south]: Part) -> Vec<Point> {
     let across = ((east - west) * POINTS + 1) as usize;
     let mut points = vec![Point::default(); across * ((south - north) * POINTS + 1) as usize];
@@ -68,6 +83,11 @@ fn read(area: &Area, content: &Content, [west, north, east, south]: Part) -> Vec
         let (x, y) = ((x - west) as usize, (y - north) as usize);
         for t in Tri::ALL {
             let c = tile.cells[t as usize];
+            let c = &poured(
+                area,
+                core_::Point::new(west + x as i32, north + y as i32),
+                c,
+            );
             let found = match c.form {
                 Form::Liquid { depth } if usize::from(c.material) < content.materials.len() => {
                     let m = &content.materials[Ref::new(c.material)];
@@ -75,8 +95,6 @@ fn read(area: &Area, content: &Content, [west, north, east, south]: Part) -> Vec
                     let steps = f32::from(depth.max(1) - 1) * darkens;
                     Some((m.ramp.index, steps.min(3.0), m.liquid.and_then(|l| l.murk)))
                 }
-                // It goes on over the edge.
-                Form::Fall { .. } => continue,
                 _ => None,
             };
             for (dx, dy) in touches(t) {

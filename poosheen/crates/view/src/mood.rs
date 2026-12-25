@@ -8,8 +8,8 @@ use content::{Mood, Ref, Set};
 /// A mood read at an hour: what it says, and nothing where it says nothing.
 #[derive(Clone, Copy)]
 struct Said {
-    numbers: [Option<f32>; 11],
-    colors: [Option<[f32; 3]>; 3],
+    numbers: [Option<f32>; 10],
+    colors: [Option<[f32; 3]>; 2],
 }
 
 /// Darker than anybody waits for.
@@ -87,8 +87,8 @@ pub fn covering(moods: &Set<Mood>, over: Over) -> Option<Ref<Mood>> {
 pub fn light(moods: &Set<Mood>, over: Over, hour: f32, events: &[(Ref<Mood>, f32)]) -> Light {
     let mut said = covering(moods, over).map_or(
         Said {
-            numbers: [None; 11],
-            colors: [None; 3],
+            numbers: [None; 10],
+            colors: [None; 2],
         },
         |m| read(&moods[m], hour),
     );
@@ -118,21 +118,19 @@ pub fn light(moods: &Set<Mood>, over: Over, hour: f32, events: &[(Ref<Mood>, f32
         ],
         sky: c(1),
         sky_power: n(3, 0.5),
-        rim: c(2),
-        rim_power: n(4, 0.3),
-        shift: n(5, 0.0),
-        lamps: n(6, 1.0),
+        shift: n(4, 0.0),
+        lamps: n(5, 1.0),
         dusk: if over == Over::Sky {
             // A storm at night dims the lamps, but nobody puts them out for it. One by day makes people light them.
-            let usual = covering(moods, over).and_then(|m| read(&moods[m], hour).numbers[6]);
-            usual.unwrap_or(1.0).max(n(6, 1.0))
+            let usual = covering(moods, over).and_then(|m| read(&moods[m], hour).numbers[5]);
+            usual.unwrap_or(1.0).max(n(5, 1.0))
         } else {
             NIGHT
         },
-        haze: n(7, 0.0),
-        soak: n(8, 0.4),
-        own: n(9, 0.0),
-        deep: n(10, 0.0),
+        haze: n(6, 0.0),
+        soak: n(7, 0.4),
+        own: n(8, 0.0),
+        deep: n(9, 0.0),
         open: true,
         wet: 0.0,
         white: 0.0,
@@ -175,7 +173,6 @@ pub fn dimmed(mut light: Light, dim: Option<f32>) -> Light {
         let by = 0.25 + d.clamp(0.0, 1.0) * 1.5;
         light.sun_power *= by;
         light.sky_power *= by;
-        light.rim_power *= by.min(1.0);
     }
     light
 }

@@ -3,11 +3,11 @@
     about: "The sky races. Cold light through torn cloud, and nothing stays where it is.",
     over: Event,
     keys: [
-        (at: 0,  sun: 0x88b0e0, sun_power: 0.3,  sky: 0x4878b8, sky_power: 0.4,  rim: 0xa8d0f0, rim_power: 0.9, lamps: 0.8, haze: 0.2, soak: 0.4),
-        (at: 6,  sun: 0xd0dcd0, sun_power: 0.5,  sky: 0x90b0c0, sky_power: 0.48, rim: 0xe0f0f0, rim_power: 0.8, lamps: 0.6, haze: 0.1, soak: 0.25),
-        (at: 10, sun: 0xdcecd0, sun_power: 0.55, sky: 0x90b8c4, sky_power: 0.46, rim: 0xf0fff0, rim_power: 0.8, lamps: 0.3, haze: 0,   soak: 0.22),
-        (at: 17, sun: 0xe0e0b8, sun_power: 0.55, sky: 0x8cacc0, sky_power: 0.46, rim: 0xf0fff0, rim_power: 0.8, lamps: 0.4, haze: 0,   soak: 0.25),
-        (at: 21, sun: 0x88b0e0, sun_power: 0.3,  sky: 0x4878b8, sky_power: 0.42, rim: 0xa8d0f0, rim_power: 0.9, lamps: 0.8, haze: 0.2, soak: 0.4),
+        (at: 0,  sun: 0x88b0e0, sun_power: 0.3,  sky: 0x4878b8, sky_power: 0.4,  lamps: 0.8, haze: 0.2, soak: 0.4),
+        (at: 6,  sun: 0xd0dcd0, sun_power: 0.5,  sky: 0x90b0c0, sky_power: 0.48, lamps: 0.6, haze: 0.1, soak: 0.25),
+        (at: 10, sun: 0xdcecd0, sun_power: 0.55, sky: 0x90b8c4, sky_power: 0.46, lamps: 0.3, haze: 0,   soak: 0.22),
+        (at: 17, sun: 0xe0e0b8, sun_power: 0.55, sky: 0x8cacc0, sky_power: 0.46, lamps: 0.4, haze: 0,   soak: 0.25),
+        (at: 21, sun: 0x88b0e0, sun_power: 0.3,  sky: 0x4878b8, sky_power: 0.42, lamps: 0.8, haze: 0.2, soak: 0.4),
     ],
     brings: [("blown-leaves", 1), ("wind-streaks", 1)],
 )

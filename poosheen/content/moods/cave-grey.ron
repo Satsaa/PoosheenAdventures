@@ -3,7 +3,7 @@
     about: "Wet stone that gives back what little there is, without adding to it.",
     over: Within,
     keys: [
-        (at: 0, sky: 0xb0b6b0, sky_power: 0.85, rim: 0xd7dad7, rim_power: 0.6, lamps: 1.2, haze: 0.8, own: 0.25, deep: 0.7),
+        (at: 0, sky: 0xb0b6b0, sky_power: 0.85, lamps: 1.2, haze: 0.8, own: 0.25, deep: 0.7),
     ],
     brings: [("cave-mist", 0.7), ("cave-dust", 0.6)],
 )

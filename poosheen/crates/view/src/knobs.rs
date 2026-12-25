@@ -1,8 +1,8 @@
 //! What a look is made of: every number and choice behind the graphics settings, each described once in the list below.
 //! A setting's choices are named sets of these values, and "custom" is a set of one's own. The page's sliders, what is
 //! remembered, exported and read back, the command line and the uniform of the shaders are all made from that list, so a
-//! new knob is one entry in it and the place that asks for it: `l.k.rim_width` in light.wgsl and what goes with it,
-//! `s.k.` in bloom.wgsl and show.wgsl, `knobs[Knob::RimWidth]` in Rust.
+//! new knob is one entry in it and the place that asks for it: `l.k.fine_width` in light.wgsl and what goes with it,
+//! `s.k.` in bloom.wgsl and show.wgsl, `knobs[Knob::FineWidth]` in Rust.
 
 use crate::settings::What;
 use std::fmt::Write as _;
@@ -170,7 +170,7 @@ knobs! {
         id: "lamp-shadow-of",
         of: What::LampShadows,
         name: "Shadows of",
-        hint: "Whoever is alive may go without, which saves work where many are about",
+        hint: "Shadows of still things are drawn once and kept, also where they sway or burn. Whoever is alive then throws none by lamps",
         kind: Kind::Choice(&["everything", "still-things-indoors", "still-things"]),
         at: &[0.0, 1.0, 0.0],
     }
@@ -411,119 +411,6 @@ knobs! {
         hint: "How many rings rain makes on water",
         kind: share(0.0, 2.5),
         at: &[0.0, 1.0],
-    }
-
-    RimFrom {
-        id: "rim-from",
-        of: What::Edges,
-        name: "Comes from",
-        hint: "The main light is the sun or moon; the second is the lamps near by, or else the sky across from the sun. Inverse is the far side of it. Behind is from the back of the picture, always",
-        kind: Kind::Choice(&["behind", "main-light", "main-light-inverse", "second-light", "second-light-inverse"]),
-        at: &[0.0],
-    }
-    RimStrength {
-        id: "rim-strength",
-        of: What::Edges,
-        name: "Strength",
-        hint: "How bright it is in all",
-        kind: share(0.0, 2.0),
-        at: &[0.0, 0.5, 0.75, 1.0],
-    }
-    RimTint {
-        id: "rim-tint",
-        of: What::Edges,
-        name: "Color",
-        hint: "Hour is what the time of day says, light the color of the sun or lamp it comes from",
-        kind: Kind::Choice(&["hour", "light", "white", "gold", "cool"]),
-        at: &[0.0],
-    }
-    RimCover {
-        id: "rim-cover",
-        of: What::Edges,
-        name: "Color on edges",
-        hint: "How much of its color lies on edges. At 0 they are only lighter",
-        kind: share(0.0, 1.0),
-        at: &[0.3],
-    }
-    RimLine {
-        id: "rim-line",
-        of: What::Edges,
-        name: "Line around things",
-        hint: "The thin line where something stands out from what is behind it",
-        kind: share(0.0, 1.0),
-        at: &[0.7],
-    }
-    RimWidth {
-        id: "rim-width",
-        of: What::Edges,
-        name: "Width of the line",
-        hint: "In pixels of the picture",
-        kind: Kind::Amount(1.0, 4.0, 1.0, Unit::Pixels),
-        at: &[1.0],
-    }
-    RimSharpness {
-        id: "rim-sharpness",
-        of: What::Edges,
-        name: "Sharpness",
-        hint: "High only lights what faces it straight, low also what is half turned away",
-        kind: share(0.4, 0.98),
-        at: &[0.8],
-    }
-    RimGround {
-        id: "rim-ground",
-        of: What::Edges,
-        name: "On land and walls",
-        hint: "How much of it cliffs, ground and houses get",
-        kind: share(0.0, 1.0),
-        at: &[1.0],
-    }
-    RimThings {
-        id: "rim-things",
-        of: What::Edges,
-        name: "On things",
-        hint: "How much of it trees, stones and furniture get",
-        kind: share(0.0, 1.0),
-        at: &[1.0],
-    }
-    RimCreatures {
-        id: "rim-creatures",
-        of: What::Edges,
-        name: "On creatures",
-        hint: "How much of it people and animals get",
-        kind: share(0.0, 1.0),
-        at: &[1.0],
-    }
-    RimShadow {
-        id: "rim-shadow",
-        of: What::Edges,
-        name: "In shadow",
-        hint: "How much of it is left where the sun does not get to",
-        kind: share(0.0, 1.0),
-        at: &[0.5],
-    }
-    RimNight {
-        id: "rim-night",
-        of: What::Edges,
-        name: "In the dark",
-        hint: "0 is as dim as the hour is, 100% as bright as by day",
-        kind: share(0.0, 1.0),
-        at: &[0.0],
-    }
-    RimLamps {
-        id: "rim-lamps",
-        of: What::Edges,
-        name: "From lamps",
-        hint: "How much more of it there is where a lamp shines",
-        kind: share(0.0, 1.5),
-        at: &[0.0],
-    }
-    RimCaves {
-        id: "rim-caves",
-        of: What::Edges,
-        name: "In caves",
-        hint: "How much of it there is where no sky is",
-        kind: share(0.0, 3.0),
-        at: &[1.0],
     }
 
     FineContact {
@@ -913,12 +800,12 @@ mod tests {
                 assert_eq!(e.read(&e.say(v)), Ok(v), "{} {}", e.id, e.say(v));
             }
         }
-        let strong = Knob::RimStrength.entry();
+        let strong = Knob::LampStrength.entry();
         assert_eq!(strong.read("40%"), strong.read(" 0.4 "));
         assert_eq!(strong.read("9000%"), Ok(2.0));
         assert_eq!(strong.read("-1"), Ok(0.0));
-        assert_eq!(Knob::RimWidth.entry().read("2px"), Ok(2.0));
-        assert_eq!(Knob::RimFrom.entry().read("Main light"), Ok(1.0));
+        assert_eq!(Knob::FineWidth.entry().read("5px"), Ok(5.0));
+        assert_eq!(Knob::LampShadowOf.entry().read("Still things"), Ok(2.0));
         for bad in [
             "", "much", "NaN", "inf", "%", "1e99999", "1 2", "2 px", "٣", "0x10", "--1",
         ] {

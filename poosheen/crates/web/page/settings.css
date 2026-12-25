@@ -21,6 +21,8 @@
 .dial.many .choices button { flex: 1 1 auto; padding: 0 4px; }
 .dial.long .choices { flex-wrap: wrap; }
 .dial.long .choices button { padding: 0 8px; }
+.dial.sliding { flex-wrap: wrap; padding-bottom: 6px; }
+.dial.sliding input { flex: 1 0 calc(100% - 28px); min-width: 0; height: 32px; margin: 0 0 0 28px; accent-color: var(--on); touch-action: pan-y; }
 
 /* One's own values, under the setting they are of. */
 .knobs { margin: 0 4px 10px 17px; padding-left: 14px; border-left: 2px solid var(--line); }
@@ -70,5 +72,5 @@
 @media (pointer: coarse) {
   .choices button, .knob .icon { min-width: 40px; height: 40px; min-height: 40px; }
   .knob { grid-template-columns: 1fr auto 40px; }
-  .knob input, .share .row button { height: 40px; }
+  .knob input, .dial.sliding input, .share .row button { height: 40px; }
 }

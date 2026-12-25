@@ -537,6 +537,41 @@ fn every_graphics_setting_and_knob_is_seen_somewhere() {
 
 /// Whoever is alive can go without a shadow in the light of lamps, and a barrel beside them keeps its own.
 #[test]
+fn shadows_that_are_kept_are_not_drawn_again() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let content = content();
+    let yard = Yard::new(&content, false);
+    let model = content.models.find("tree").expect("a tree");
+    let mut set = Set::new(&yard);
+    set.shadows = true;
+    set.sprites = vec![Sprite {
+        girth: 6.0,
+        ..Sprite::new(
+            yard.things.id(model, "idle", Dir8::S),
+            Point::new(100, 120),
+            0,
+        )
+    }];
+    // How much of the shadows is drawn while the tree sways for some seconds.
+    let sways = |set: &mut Set| {
+        let mut off = Offscreen::new().expect("something to draw with");
+        set.seconds = 0.0;
+        assert!(set.drawn(&mut off).1.anew > 0, "there are no shadows");
+        (1..12)
+            .map(|i| {
+                set.seconds = f64::from(i) * 0.37;
+                set.drawn(&mut off).1.anew
+            })
+            .sum::<u32>()
+    };
+    assert!(sways(&mut set) > 0, "the shadow does not sway");
+    set.kept = true;
+    assert_eq!(sways(&mut set), 0, "it is drawn again though it is kept");
+    set.sprites[0].alive = true;
+    assert!(sways(&mut set) > 0, "that of somebody alive stands still");
+}
+
+#[test]
 fn only_the_living_go_without_shadows_of_lamps() {
     let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     let mut off = Offscreen::new().expect("something to draw with");
@@ -789,6 +824,8 @@ struct Set<'a> {
     lamps: Vec<Lamp>,
     dots: Vec<Dot>,
     shadows: bool,
+    /// Whether shadows stay as they were drawn first.
+    kept: bool,
     toward: [f32; 3],
     knobs: Knobs,
     /// Whether water shows what stands at it.
@@ -809,6 +846,7 @@ impl<'a> Set<'a> {
             lamps: Vec::new(),
             dots: Vec::new(),
             shadows: false,
+            kept: false,
             toward: [-0.6, 0.48, 0.64],
             knobs: Knobs::default(),
             mirrors: true,
@@ -829,6 +867,7 @@ impl<'a> Set<'a> {
         let mut switches = Switches {
             shadows: self.shadows,
             view: self.view,
+            kept: self.kept,
             ..Switches::of(self.knobs)
         };
         if !self.mirrors {
@@ -854,8 +893,6 @@ impl<'a> Set<'a> {
                     toward: self.toward,
                     sky: [0.6, 0.7, 1.0],
                     sky_power: 0.4,
-                    rim: [1.0; 3],
-                    rim_power: 0.3,
                     shift: 0.0,
                     lamps: 1.0,
                     dusk: 2.0,

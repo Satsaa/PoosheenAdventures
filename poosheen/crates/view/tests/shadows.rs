@@ -283,8 +283,6 @@ fn with_and_without_at(off: &mut Offscreen, scene: &Scene, foot: Point, z: i32) 
                     toward: [cos * 0.95, cos * (1.0f32 - 0.95 * 0.95).sqrt(), sin],
                     sky: [1.0; 3],
                     sky_power: 0.4,
-                    rim: [1.0; 3],
-                    rim_power: 0.0,
                     shift: 0.0,
                     lamps: 1.0,
                     dusk: 0.0,

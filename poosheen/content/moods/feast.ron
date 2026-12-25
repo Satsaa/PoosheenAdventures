@@ -3,11 +3,11 @@
     about: "Everything a little warmer than it is, and all lamps lit though it is day.",
     over: Event,
     keys: [
-        (at: 0,  sky: 0x9868d0, sky_power: 0.5,  rim: 0xffc870, rim_power: 1,    lamps: 1.6, haze: 0.7,  soak: 0.4),
-        (at: 6,  sky: 0xf0c0c8, sky_power: 0.58, rim: 0xffd890, rim_power: 0.9,  lamps: 1,   haze: 0.4,  soak: 0.25),
-        (at: 10, sky: 0xffd8b0, sky_power: 0.58, rim: 0xffe8a0, rim_power: 0.9,  lamps: 0.7, haze: 0.25, soak: 0.25),
-        (at: 16, sky: 0xffc8a8, sky_power: 0.6,  rim: 0xffe090, rim_power: 0.95, lamps: 0.8, haze: 0.3,  soak: 0.28),
-        (at: 20, sky: 0xa870d0, sky_power: 0.6,  rim: 0xffc870, rim_power: 1,    lamps: 1.6, haze: 0.7,  soak: 0.4),
+        (at: 0,  sky: 0x9868d0, sky_power: 0.5,     lamps: 1.6, haze: 0.7,  soak: 0.4),
+        (at: 6,  sky: 0xf0c0c8, sky_power: 0.58,  lamps: 1,   haze: 0.4,  soak: 0.25),
+        (at: 10, sky: 0xffd8b0, sky_power: 0.58,  lamps: 0.7, haze: 0.25, soak: 0.25),
+        (at: 16, sky: 0xffc8a8, sky_power: 0.6,  lamps: 0.8, haze: 0.3,  soak: 0.28),
+        (at: 20, sky: 0xa870d0, sky_power: 0.6,     lamps: 1.6, haze: 0.7,  soak: 0.4),
     ],
     brings: [("confetti", 1)],
 )

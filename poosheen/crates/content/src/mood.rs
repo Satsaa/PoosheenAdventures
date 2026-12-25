@@ -115,9 +115,6 @@ pub struct Key {
     /// Light from everywhere.
     pub sky: Option<u32>,
     pub sky_power: Option<f32>,
-    /// Thin light on the edges that turn away from the viewer.
-    pub rim: Option<u32>,
-    pub rim_power: Option<f32>,
     /// Steps along every ramp.
     pub shift: Option<f32>,
     /// How bright lamps burn.
@@ -136,13 +133,12 @@ pub struct Key {
 
 impl Key {
     /// Everything said, in one order: numbers, then colors.
-    pub const fn numbers(&self) -> [Option<f32>; 11] {
+    pub const fn numbers(&self) -> [Option<f32>; 10] {
         [
             self.sun_power,
             self.from,
             self.up,
             self.sky_power,
-            self.rim_power,
             self.shift,
             self.lamps,
             self.haze,
@@ -152,8 +148,8 @@ impl Key {
         ]
     }
 
-    pub const fn colors(&self) -> [Option<u32>; 3] {
-        [self.sun, self.sky, self.rim]
+    pub const fn colors(&self) -> [Option<u32>; 2] {
+        [self.sun, self.sky]
     }
 }
 
@@ -208,7 +204,7 @@ impl Kind for Mood {
             out.push("every key of a mood must set the same fields".into());
         }
         if !matches!(self.over, Over::Event | Over::Within)
-            && self.keys.iter().any(|k| says(k) != ([true; 11], [true; 3]))
+            && self.keys.iter().any(|k| says(k) != ([true; 10], [true; 2]))
         {
             out.push("only an event or the light of a place may leave fields out".into());
         }

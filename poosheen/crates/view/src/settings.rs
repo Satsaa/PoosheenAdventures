@@ -5,6 +5,7 @@
 
 use crate::frame::Switches;
 use crate::knobs::{Entry, KNOBS, Kind, Knob, Knobs};
+use crate::viewer::{ZOOMS, Zoom};
 use crate::views::{self, View};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -120,11 +121,21 @@ settings! {
     }
     Zoomed {
         id: "shadow-zoom",
-        name: "Halve shadow resolution at zoom",
+        name: "Halve shadows when zooming out",
         icon: "M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12M14.5 14.5L20 20M7 10h6",
-        // Half as fine as chosen above where a pixel of the world is this many of the screen, and farther out.
-        choices: &[to("4x", 4.0), to("3x", 3.0), to("2x", 2.0), to("1x", 1.0), to("never", 0.0)],
-        usual: Usual::By([2, 3, 3, 4]),
+        // How many times each time the world gets half as large on the screen. Each of these differs from the one before
+        // it at some zoom.
+        choices: &[
+            to("at-once", 3.0),
+            to("quickest", 2.0),
+            to("quicker", 1.5),
+            to("quick", 1.0),
+            to("slow", 0.75),
+            to("slower", 0.5),
+            to("slowest", 0.34),
+            to("never", 0.0),
+        ],
+        usual: Usual::By([3, 4, 5, 7]),
         cost: 10,
     }
     Bloom {
@@ -165,14 +176,6 @@ settings! {
         icon: "M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5",
         choices: NO_YES,
         usual: Usual::By([0, 1, 1, 1]),
-        cost: 1,
-    }
-    Edges {
-        id: "edges",
-        name: "Light on edges",
-        icon: "M5 20V10a7 7 0 0 1 7-7M9 20V11a4 4 0 0 1 8 0v9z",
-        choices: &[set("off"), set("dim"), set("medium"), set("hard")],
-        usual: Usual::By([0, 3, 3, 3]),
         cost: 1,
     }
     Fine {
@@ -273,6 +276,14 @@ impl Setting {
     pub fn knobs(&self) -> impl Iterator<Item = &'static Entry> {
         let what = self.what;
         KNOBS.iter().filter(move |e| e.of == what)
+    }
+
+    /// Whether its choices are steps of one amount, which a slider shows best: what each of them comes to, in words.
+    fn steps(&self) -> Option<Vec<String>> {
+        (self.what == What::Zoomed).then(|| {
+            let all = self.choices.iter();
+            all.map(|c| halvings(c.value)).collect()
+        })
     }
 
     fn tunable(&self) -> bool {
@@ -566,7 +577,7 @@ impl Graphics {
         Ok(())
     }
 
-    /// Makes a choice as it is written: `shadows=off`, or `rim-strength=40%` for a knob, which makes its setting one's
+    /// Makes a choice as it is written: `shadows=off`, or `lamp-strength=40%` for a knob, which makes its setting one's
     /// own.
     ///
     /// # Errors
@@ -613,7 +624,7 @@ impl Graphics {
     pub fn switches(&self) -> Switches {
         Switches {
             grain: self.value(What::Grain) as u32,
-            halved: self.value(What::Zoomed) as u32,
+            halved: self.value(What::Zoomed),
             view: self.at(What::Debug),
             ..Switches::of(self.knobs())
         }
@@ -660,6 +671,28 @@ pub fn list() -> String {
     out
 }
 
+/// At which zooms shadows get coarser, for a value of [`What::Zoomed`].
+fn halvings(much: f32) -> String {
+    let switches = Switches {
+        halved: much,
+        ..Switches::default()
+    };
+    let mut was = 1;
+    let mut out = Vec::new();
+    for zoom in ZOOMS.iter().rev() {
+        let Zoom::Near(n) = zoom else { continue };
+        let spot = switches.spot(*n);
+        if spot > was {
+            out.push(format!("1/{spot} at {n}x"));
+        }
+        was = spot;
+    }
+    if out.is_empty() {
+        return "never".into();
+    }
+    out.join(", ")
+}
+
 /// The settings with their knobs, as the page makes its rows from it.
 pub fn told() -> serde_json::Value {
     let all = ALL.iter().map(|s| {
@@ -675,7 +708,7 @@ pub fn told() -> serde_json::Value {
         });
         let names: Vec<&str> = s.names().collect();
         serde_json::json!({
-            "id": s.id, "name": s.name, "icon": s.icon, "cost": s.cost, "choices": names,
+            "id": s.id, "name": s.name, "icon": s.icon, "cost": s.cost, "choices": names, "steps": s.steps(),
             "knobs": serde_json::Value::from_iter(knobs),
         })
     });
@@ -897,6 +930,30 @@ mod tests {
     }
 
     #[test]
+    fn each_step_halves_shadows_sooner_than_the_next() {
+        let all = What::Zoomed.setting().choices;
+        let spots = |c: &Choice| {
+            let halved = c.value;
+            [8, 6, 4, 3, 2, 1].map(|zoom| {
+                Switches {
+                    halved,
+                    ..Switches::default()
+                }
+                .spot(zoom)
+            })
+        };
+        assert_eq!(spots(&all[all.len() - 1]), [1; 6]);
+        for two in all.windows(2) {
+            let [sooner, later] = [&two[0], &two[1]].map(spots);
+            assert_eq!(sooner[0], 1, "the closest is as fine as was chosen");
+            assert!(sooner != later, "{} is {}", two[0].name, two[1].name);
+            assert!(sooner.iter().zip(later).all(|(s, l)| *s >= l));
+        }
+        assert_eq!(halvings(1.0), "1/2 at 4x, 1/4 at 2x, 1/8 at 1x");
+        assert_eq!(halvings(0.0), "never");
+    }
+
+    #[test]
     fn a_choice_of_ones_own_begins_as_what_it_was() {
         for l in Level::ALL {
             for s in ALL.iter().filter(|s| s.tunable()) {
@@ -960,7 +1017,6 @@ mod tests {
             (K::FoamStrength, [0.0, 0.0, 1.0, 1.0]),
             (K::SnowAmount, [0.0, 1.0, 1.0, 1.0]),
             (K::WetGround, [0.0, 1.0, 1.0, 1.0]),
-            (K::RimStrength, [0.0, 1.0, 1.0, 1.0]),
             (K::FineContact, [0.0, 0.0, 1.0, 1.0]),
             (K::ShadowBlur, [0.0, 0.5, 1.0, 1.0]),
             (K::ShadowSpread, [0.0, 0.06, 0.12, 0.12]),
@@ -1024,16 +1080,16 @@ mod tests {
         assert!(g.on(What::Lamps));
         // There was only on and off.
         for (was, is) in [("on", 1.0), ("off", 0.0)] {
-            let old = format!("(preset:Some(Low),own:{{\"edges\":\"{was}\"}})");
-            let g: Graphics = ron::from_str(&old).expect("edges");
-            assert_eq!(g.knob(Knob::RimStrength), is);
+            let old = format!("(preset:Some(Low),own:{{\"lamps\":\"{was}\"}})");
+            let g: Graphics = ron::from_str(&old).expect("lamps");
+            assert_eq!(g.knob(Knob::LampStrength), is);
         }
         // Damaged, or by a version that had other ends.
-        let odd = "(own:{\"edges\":\"custom\"},custom:{\"rim-strength\":99.0,\"rim-width\":NaN,\"warp\":1.0})";
+        let odd = "(own:{\"lamps\":\"custom\",\"fine\":\"custom\"},custom:{\"lamp-strength\":99.0,\"fine-width\":NaN,\"warp\":1.0})";
         let g: Graphics = ron::from_str(odd).expect("the rest");
-        assert_eq!(g.knob(Knob::RimStrength), 2.0);
-        assert_eq!(g.knob(Knob::RimWidth), 1.0);
-        assert_eq!(g.knob(Knob::RimLine), 0.7);
+        assert_eq!(g.knob(Knob::LampStrength), 2.0);
+        assert_eq!(g.knob(Knob::FineWidth), 12.0);
+        assert_eq!(g.knob(Knob::FineRagged), 1.0);
     }
 
     #[test]
@@ -1041,7 +1097,7 @@ mod tests {
         for l in Level::ALL {
             let mut g = Graphics::default();
             g.choose(l.name()).expect("a preset");
-            g.say("rim-strength=30%").expect("a knob");
+            g.say("lamp-strength=30%").expect("a knob");
             for s in ALL.iter().filter(|s| g.on(s.what)) {
                 let mut other = g.clone();
                 other.flip(&[s.what]);
