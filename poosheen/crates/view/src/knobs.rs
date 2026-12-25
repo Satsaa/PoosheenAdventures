@@ -80,7 +80,15 @@ knobs! {
         id: "shadow-length",
         of: What::Sun,
         name: "Length",
-        hint: "How far from a pixel land can still shade it, and things from three times as far. Long ones cost most",
+        hint: "How long a shadow can be. With less than 400 those of tall trees are pale at their end when the sun is low",
+        kind: Kind::Amount(8.0, 450.0, 1.0, Unit::Pixels),
+        at: &[450.0],
+    }
+    ShadowLand {
+        id: "shadow-land",
+        of: What::Sun,
+        name: "Length, of land",
+        hint: "How long the shadow of a cliff or a wall can be, if Length allows it. Long ones cost most",
         kind: Kind::Amount(8.0, 150.0, 1.0, Unit::Pixels),
         at: &[150.0, 48.0, 150.0],
     }

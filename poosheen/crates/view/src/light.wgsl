@@ -627,7 +627,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     let takes = select(1.0, smoothstep(0.05, 0.6, min(facing, dot(straight, l.toward.xyz))), craggy);
     if filled && !above_rooms && l.on.y != 0 && facing > 0.0 && takes > 0.0 && l.sun.w > 0.02 {
         let along = max(abs(l.toward.x), max(abs(l.toward.y - l.toward.z), 0.35));
-        dark = blocked(p, z, l.toward.xyz / along, i32(l.k.shadow_length), craggy);
+        dark = blocked(p, z, l.toward.xyz / along, i32(min(l.k.shadow_length, l.k.shadow_land)), craggy);
         if l.spell.z > 0.0 {
             dark = max(dark, in_mask(p, 0));
         }

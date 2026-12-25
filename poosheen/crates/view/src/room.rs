@@ -3,11 +3,9 @@
 
 use core_::Point;
 
-/// The longest way a ray toward the sun goes, in pixels along the picture's longer axis. `light.wgsl` has the same.
+/// The longest way a ray toward the sun goes, in pixels along the picture's longer axis: the most that
+/// `Knob::ShadowLand` can be. The shadows of things are not looked for pixel by pixel, and may be longer.
 pub const RAY: i32 = 150;
-/// The shadows of things are not looked for pixel by pixel, so they may be so many times as long as those of land. With
-/// less, what stands taller than about two tiles has a pale crown on the ground when the sun is low.
-pub const THINGS: f32 = 3.0;
 /// How far what shines spills over: four times what `bloom.wgsl` reads around a pixel of its small pictures, and the
 /// way from one of those to the next.
 const GLOW: i32 = 36;
@@ -172,6 +170,7 @@ pub fn falls([x, y, z]: [f32; 3], high: f32, most: f32) -> [i32; 2] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::knobs::{Knob, Knobs};
 
     #[test]
     fn a_room_holds_every_ray_and_never_changes_its_size() {
@@ -212,7 +211,7 @@ mod tests {
             let step = ray(toward);
             // Five tiles.
             let high = 160.0;
-            let most = RAY as f32 * THINGS;
+            let most = Knobs::default()[Knob::ShadowLength];
             assert!(
                 high / step[2] <= most,
                 "{from}: {} of {most}",

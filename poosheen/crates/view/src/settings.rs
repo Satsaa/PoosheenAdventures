@@ -920,7 +920,7 @@ mod tests {
         let [low, medium, high, best] = ["low", "medium", "high", "best"].map(of);
         for (k, was) in [
             (K::ShadowStrength, [0.0, 1.0, 1.0, 1.0]),
-            (K::ShadowLength, [150.0, 48.0, 48.0, 150.0]),
+            (K::ShadowLand, [150.0, 48.0, 48.0, 150.0]),
             (K::LampStrength, [1.0; 4]),
             (K::LampLeast, [2.9, 0.0, 0.0, 0.0]),
             (K::LampShadowWhere, [0.0, 2.0, 2.0, 2.0]),

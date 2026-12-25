@@ -745,11 +745,6 @@ pub fn shaders() -> Vec<(&'static str, String)> {
     ]
 }
 
-/// How many steps toward the sun the shadow of a thing may be long.
-fn things_reach(frame: &Frame) -> f32 {
-    frame.switches.knobs[Knob::ShadowLength].floor() * room::THINGS
-}
-
 /// Whether there is any magic on the ground that is seen in a box of pixels, which is drawn as much further up as it is
 /// high. Where there is none, no pixel has to look for it.
 /// `tiers` are between the lowest land and the highest.
@@ -1675,7 +1670,7 @@ impl Renderer {
         self.casters.clear();
         let seconds = frame.seconds.rem_euclid(CLOCK) as f32;
         let sun = frame.light.casts(frame.switches.shadows).map(room::ray);
-        let longest = things_reach(frame);
+        let longest = frame.switches.knobs[Knob::ShadowLength].floor();
         for (_, _, i) in order {
             let s: &Sprite = &frame.sprites[i as usize];
             let far = room.far(s.at);
@@ -1791,7 +1786,7 @@ impl Renderer {
         let data = MaskData {
             corner: [left, top],
             size: [room.size.0 as i32, room.size.1 as i32],
-            way: [x, y, z, things_reach(frame)],
+            way: [x, y, z, knobs[Knob::ShadowLength].floor()],
             low: [
                 self.land.1.clamp(-8192, 8192) as f32,
                 knobs[Knob::ShadowFade],
