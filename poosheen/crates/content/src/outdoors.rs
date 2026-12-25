@@ -99,9 +99,11 @@ pub struct Front {
     pub build: Setting,
     /// On both sides of the way in, two tiles from it.
     #[serde(default)]
+    #[serde(deserialize_with = "crate::picks")]
     pub beside: Vec<(Ref<Thing>, f32)>,
     /// More of them, further out and along the wall, so many on each side: what says from afar what sort of place it is.
     #[serde(default)]
+    #[serde(deserialize_with = "crate::picks")]
     pub flanks: Vec<(Ref<Thing>, f32)>,
     #[serde(default)]
     pub flanked: (u8, u8),
@@ -163,6 +165,7 @@ pub struct Growth {
     #[serde(default)]
     pub near: Vec<(Near, f32)>,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::picks")]
     pub of: Vec<(Ref<Thing>, f32)>,
     /// Species with these tags as well, one for each: the same one all over a country, and another in the next and in
     /// another world. A tag that is there twice gives two.

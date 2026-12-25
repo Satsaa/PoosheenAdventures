@@ -97,13 +97,17 @@ pub struct Theme {
     /// Share of gaps in the floor that have no bottom rather than something in them.
     #[serde(default = "half")]
     pub chasms: f32,
+    #[serde(deserialize_with = "crate::picks")]
     pub lamps: Vec<(Ref<Thing>, f32)>,
     /// What glows by itself in dark corners.
     #[serde(default)]
+    #[serde(deserialize_with = "crate::picks")]
     pub glow: Vec<(Ref<Thing>, f32)>,
     /// Stands in rows and corners.
+    #[serde(deserialize_with = "crate::picks")]
     pub pillars: Vec<(Ref<Thing>, f32)>,
     /// Lies about where nobody tidied up.
+    #[serde(deserialize_with = "crate::picks")]
     pub clutter: Vec<(Ref<Thing>, f32)>,
     /// Splits rooms up.
     pub divider: Ref<Thing>,
@@ -306,6 +310,7 @@ pub struct Household {
     pub mess: f32,
     /// What does. Without it, what the theme has for that.
     #[serde(default)]
+    #[serde(deserialize_with = "crate::picks")]
     pub drops: Vec<(Ref<Thing>, f32)>,
     /// What they have, by the word a room serves. `"any"` is every room. It gets its place before what such rooms
     /// have anyway.
@@ -386,7 +391,7 @@ pub enum Lie {
 
 #[derive(Deserialize, Debug, Clone)]
 pub enum What {
-    Things(Vec<(Ref<Thing>, f32)>),
+    Things(#[serde(deserialize_with = "crate::picks")] Vec<(Ref<Thing>, f32)>),
     Lamp,
     Glow,
     Pillar,

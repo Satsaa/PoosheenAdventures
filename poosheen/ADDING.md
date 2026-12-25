@@ -1,0 +1,171 @@
+# Adding something
+
+One new thing is one new file in `content/`, named with small letters and `-` or `_`. No Rust, no list to put it in.
+What an entry is called elsewhere is its file name; what it is *like* are its `tags`, and most things find each other by
+those. The quickest way is to copy the nearest entry of the same folder. Every field is explained where it is declared,
+in `crates/content/src`.
+
+## See whether it works
+
+`view` is the program: `cargo run --release -p pa_view --`. Build it once. With `CONTENT=content` before it, it reads
+the folder as it is now, so a changed file needs no build.
+
+    CONTENT=content view check                         what is wrong, and what nothing would ever show
+    CONTENT=content view places --seed 1 --tag stove   where there are some
+    CONTENT=content view shot --seed 1 --at X,Y --zoom 2 out.png
+
+An error names the file and line, the field, what is allowed and the nearest name. `./check.py content` runs the tests
+of the content, `./check.py` all that a change touches.
+
+## Something that stands about
+
+A prop, plant, piece of furniture, lamp or bridge. `like` is all it takes to be found: wherever a stove may stand, this
+may too, 0.3 times as often. A new look is a second file, in `models`.
+
+```ron
+// things/tea-stove.ron
+(
+    name: "Tea stove",
+    about: "It whistles when it wants company.",
+    tags: ["furniture"],
+    models: [("stove", 1)],
+    solid: true,
+    like: [("stove", 0.3)],
+)
+```
+
+A bridge is a thing that has a `span` and is like another bridge. How it is built is an entry of `spans`.
+
+```ron
+// things/birch-bridge.ron
+(name: "Birch bridge", about: "Squeaks politely.", tags: ["bridge"], stands: Across, span: "log_bridge", like: [("log-bridge", 0.5)])
+```
+
+Whole families of plants and stones, each with another look, are one file in `natures`; a new way for all plants to grow
+is one in `guises`.
+
+## An item or weapon
+
+Its picture is made from its name and tags: `Pear pie` is a pie with pears in it. Tags say who has it: `ware` is sold,
+`treasure` lies in chests, `food`, `raw`, `curio`, `hot-meal` and others are asked for by trades and quests.
+
+```ron
+// things/walnut-bread.ron
+(name: "Walnut bread", about: "Fights back a little.", tags: ["food", "ware"], item: ())
+```
+
+A weapon has the tag `weapon`, and a word in its name that an entry of `arms` knows. A word of `traits` in the name,
+such as `frost`, does the rest. A new sort of weapon is a file in `arms`.
+
+```ron
+// things/frost-sickle.ron
+(name: "Frost sickle", about: "For winter wheat.", tags: ["weapon", "treasure"], item: ())
+```
+
+See all in one picture: `cargo run --release -p pa_art --example item-sheet -- out --only sickle`.
+
+## A skill
+
+The skill, and an item that teaches it. The worlds see to it that the item is found before it is needed. What answers to
+the skill, such as a gate `on: [Can("juggle")]`, is a thing with a `mechanism`.
+
+```ron
+// abilities/juggle.ron
+(name: "Juggle", about: "Keep three things in the air.")
+```
+
+```ron
+// things/juggling-balls.ron
+(name: "Juggling balls", about: "There were four.", tags: ["treasure"], models: [("pot", 1)], item: (grants: ["juggle"]))
+```
+
+A magic is one file in `magics`: its colors, script, sounds and words. Shrines, spells and lands follow from it.
+
+## A building
+
+`like` puts it into every settlement that has the other. To have it in one sort only, name it in the `has` of that entry
+of `settlements` instead. `built` is a tag of `shells`, `yard` names `plots`.
+
+```ron
+// uses/kite-shop.ron
+(name: "Kite shop", tags: ["trade"], built: "shop", wide: (5, 6), deep: (4, 5), front: [("barrel", 0.4)], work: [("carver", 1, 1)], open: true, like: [("bakery", 0.5)])
+```
+
+## Somebody, or some beast
+
+A person's day is a file in `trades`, somebody in particular one in `figures`. Creatures are drawn from parts that fit
+each other, so a new one is a new part: `features` (horns, ears, fins), `coats`, `hides`, `habits`, `attacks`, `ways`, or
+a whole body in `plans`. `fit` says whom it suits.
+
+```ron
+// habits/listen.ron
+(
+    about: "Was that a twig?",
+    fit: (weight: 1),
+    beats: [(all: Go(part: 0.4)), (all: Do(clips: ["alert"], lasts: (1, 3))), (all: Go())],
+)
+```
+
+    CONTENT=content cargo run --release -p pa_life --example bestiary -- regions out
+    cargo run -p pa_tale --example tales -- 5 people
+
+## Rooms, puzzles, scenes
+
+| Folder | It is | Asked for by |
+|---|---|---|
+| `rooms` | a room of a cave, dungeon or house | what it `serves`, in the themes of `only` |
+| `setpieces` | things that belong together in a room | the same |
+| `rules`, `twists` | a step in the plan of a dungeon, and what makes a puzzle odd | the pattern they `find` |
+| `crossings` | how one gets over something | what it is `over` |
+| `scenes`, `clusters`, `growths` | what lies together or grows outdoors | the tags of the country in `only`, `at` |
+| `themes`, `places` | the look of an inside, and a sort of inside | tags |
+
+```ron
+// setpieces/tea-for-one.ron
+(
+    name: "Tea for one",
+    about: "The other chair is for the coat.",
+    serves: ["living"],
+    only: ["home"],
+    weight: 0.5,
+    lay: ["ctc"],
+    key: {
+        'c': Things([("chair", 1)]),
+        't': Things([("table", 1)]),
+    },
+)
+```
+
+## Weather, light and events
+
+Something that goes on for a while is one file in `events`. Its `mood` is the light and names what flies about, so new
+weather is up to three: `events`, `moods`, `particles`. See it with `view shot --event NAME`, or a mood alone with `--mood`.
+
+```ron
+// events/soft-evening.ron
+(
+    name: "Soft evening",
+    called: "the soft evening",
+    about: "Too warm to go in.",
+    tags: ["weather"],
+    at: Regions((never: ["cold"])),
+    chance: 0.1,
+    starts: (17, 19),
+    lasts: (2, 4),
+    mood: ("heat", 0.3),
+    says: ["Five more minutes. I said that an hour ago."],
+)
+```
+
+A particle comes with a `mood`, a biome (`air`), or a clip of a model that has its mark.
+
+## A country
+
+One file in `biomes`. A test wants each to be known at a glance: its own ground, tint and first `air`, and at least five
+sorts of growth. Growth comes by itself where `only` of a `growths` entry fits its tags. New ground is an entry of
+`materials`, with the colors of a `ramps`.
+
+## Words
+
+`quests`, `lines`, `names`, `means`, `rewards` and what else people say: see "What one file can say" in
+[DESIGN.md](DESIGN.md). The encyclopedia writes its pages from the entries by itself.

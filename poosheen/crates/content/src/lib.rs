@@ -12,6 +12,7 @@ mod craft;
 pub mod creature;
 mod defs;
 pub mod dial;
+mod doubts;
 pub mod formula;
 pub mod habit;
 
@@ -144,11 +145,43 @@ struct Reading {
     offered: BTreeSet<String>,
     wanted: BTreeMap<String, String>,
     file: String,
+    /// The text of what could not be read: what it offers is not known.
+    unread: Vec<String>,
+    /// For each thing those that stand where it does, and how often: see [`Thing::like`].
+    like: BTreeMap<u16, Vec<(u16, f32)>>,
     /// What the files point at, in the order it is read, if anybody wants to know.
     trace: Option<Vec<pages::Link>>,
 }
 
 impl Reading {
+    /// Notes what stands where another thing does, before the first list of things is read. That all of it is right is
+    /// seen when the things themselves are.
+    fn liken(&mut self, files: &[(String, String)]) {
+        let names = self.names.get(Thing::FOLDER).map_or(&[][..], Vec::as_slice);
+        let number = |name: &str| {
+            let at = names.binary_search_by(|n| n.as_str().cmp(name));
+            at.ok().map(|i| i as u16)
+        };
+        for (path, text) in files {
+            let thing = path.split('/').next() == Some(Thing::FOLDER) && text.contains("like:");
+            let Some(node) = thing.then(|| pages::Node::read(text, &[])).flatten() else {
+                continue;
+            };
+            let Some(pages::Node::List(all)) = node.field("like") else {
+                continue;
+            };
+            for one in all {
+                if let pages::Node::Row(of) = one
+                    && let [pages::Node::Text(that, _), pages::Node::Word(often)] = &of[..]
+                    && let (Some(this), Some(that)) = (number(stem(path)), number(that))
+                    && let Ok(often) = often.parse::<f32>()
+                {
+                    self.like.entry(that).or_default().push((this, often));
+                }
+            }
+        }
+    }
+
     fn note(&mut self, points: pages::Points, word: &str) {
         if let Some(t) = &mut self.trace {
             t.push(pages::Link {
@@ -174,13 +207,27 @@ impl<'de, T: Kind> Deserialize<'de> for Ref<T> {
                 .binary_search(&name)
                 .map(|i| Self::new(i as u16))
                 .map_err(|_| {
-                    let near = nearest(&name, names)
-                        .map(|n| format!(", did you mean \"{n}\"?"))
-                        .unwrap_or_default();
+                    let near = meant(&name, names.iter().map(String::as_str));
                     D::Error::custom(format!("no \"{name}\" in {}{near}", T::FOLDER))
                 })
         })
     }
+}
+
+/// Reads a list of things to choose from by weight, and adds those that stand wherever one of them does.
+pub(crate) fn picks<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<(Ref<Thing>, f32)>, D::Error> {
+    let mut all = Vec::<(Ref<Thing>, f32)>::deserialize(d)?;
+    READING.with_borrow(|r| {
+        for i in 0..all.len() {
+            let (of, often) = all[i];
+            for (this, part) in r.like.get(&of.index).into_iter().flatten() {
+                if all.iter().all(|a| a.0.index != *this) {
+                    all.push((Ref::new(*this), often * part));
+                }
+            }
+        }
+    });
+    Ok(all)
 }
 
 /// A word an entry carries, for others to ask for with [`Wanted`].
@@ -214,6 +261,9 @@ impl<'de> Deserialize<'de> for Wanted {
     }
 }
 
+/// Before the word of a [`Shed`], among those that are asked for.
+const PARTICLES: &str = "particles from ";
+
 /// What a mark gives off, by the word its particles go by. A word of its own sort, so that it is never taken for a
 /// tag of something else; one that no particle answers to is an error.
 #[derive(Clone, PartialEq, Eq, Debug, PartialOrd, Ord)]
@@ -228,9 +278,7 @@ impl<'de> Deserialize<'de> for Shed {
         let word = String::deserialize(d)?;
         READING.with_borrow_mut(|r| {
             let file = r.file.clone();
-            r.wanted
-                .entry(format!("particles from {word}"))
-                .or_insert(file);
+            r.wanted.entry(format!("{PARTICLES}{word}")).or_insert(file);
         });
         Ok(Self(word))
     }
@@ -239,29 +287,39 @@ impl<'de> Deserialize<'de> for Shed {
 impl<'de> Deserialize<'de> for Sheds {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let word = String::deserialize(d)?;
-        READING.with_borrow_mut(|r| r.offered.insert(format!("particles from {word}")));
+        READING.with_borrow_mut(|r| r.offered.insert(format!("{PARTICLES}{word}")));
         Ok(Self(word))
     }
 }
 
-fn nearest<'a>(name: &str, of: &'a [String]) -> Option<&'a String> {
+/// The one of some names that was perhaps meant, to put behind what says that there is none of this name.
+fn meant<'a>(name: &str, of: impl IntoIterator<Item = &'a str>) -> String {
+    let near = nearest(name, of);
+    near.map_or_else(String::new, |n| format!(", did you mean \"{n}\"?"))
+}
+
+fn nearest<'a>(name: &str, of: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
+    let name: Vec<char> = name.chars().collect();
+    // Letters added, left out, taken for others, or two of them swapped.
     let distance = |b: &str| {
         let b: Vec<char> = b.chars().collect();
+        let mut before: Vec<usize> = Vec::new();
         let mut row: Vec<usize> = (0..=b.len()).collect();
-        for (i, c) in name.chars().enumerate() {
-            let mut corner = row[0];
-            row[0] = i + 1;
-            for j in 0..b.len() {
-                let next = (corner + usize::from(b[j] != c))
-                    .min(row[j] + 1)
-                    .min(row[j + 1] + 1);
-                corner = row[j + 1];
-                row[j + 1] = next;
+        for i in 1..=name.len() {
+            let mut next = vec![i];
+            for j in 1..=b.len() {
+                let other = usize::from(name[i - 1] != b[j - 1]);
+                let mut least = (row[j - 1] + other).min(row[j] + 1).min(next[j - 1] + 1);
+                if i > 1 && j > 1 && name[i - 1] == b[j - 2] && name[i - 2] == b[j - 1] {
+                    least = least.min(before[j - 2] + 1);
+                }
+                next.push(least);
             }
+            before = std::mem::replace(&mut row, next);
         }
         row[b.len()]
     };
-    of.iter()
+    of.into_iter()
         .map(|n| (distance(n), n))
         .filter(|(d, _)| *d <= 3)
         .min()
@@ -353,6 +411,46 @@ fn options() -> ron::Options {
     ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME)
 }
 
+/// Where and how a file is not as it has to be, what may stand there, and what was perhaps meant.
+pub(crate) fn mistake(e: &ron::error::SpannedError) -> String {
+    use ron::Error::{
+        DuplicateStructField, MissingStructField, NoSuchEnumVariant, NoSuchStructField,
+    };
+    let within = |outer: &Option<String>| {
+        let outer = outer.as_ref();
+        outer.map_or_else(String::new, |o| format!(" in {o}"))
+    };
+    let none = |what: &str, found: &str, outer: &Option<String>, may: &[&str]| {
+        let near = meant(found, may.iter().copied());
+        let end = if near.is_empty() { "." } else { "" };
+        let may = may.join(", ");
+        format!(
+            "no {what} \"{found}\"{}{near}{end} There are: {may}",
+            within(outer)
+        )
+    };
+    let why = match &e.code {
+        NoSuchStructField {
+            expected,
+            found,
+            outer,
+        } => none("field", found, outer, expected),
+        NoSuchEnumVariant {
+            expected,
+            found,
+            outer,
+        } => none("choice", found, outer, expected),
+        MissingStructField { field, outer } => {
+            format!("the field \"{field}\"{} is missing", within(outer))
+        }
+        DuplicateStructField { field, outer } => {
+            format!("the field \"{field}\"{} is there twice", within(outer))
+        }
+        other => other.to_string(),
+    };
+    format!("{}: {why}", e.span)
+}
+
 fn read<T: Kind>(files: &[(String, String)], problems: &mut Vec<String>) -> Set<T> {
     let options = options();
     let mut found: Vec<(&str, &str, &str)> = files
@@ -383,7 +481,10 @@ fn read<T: Kind>(files: &[(String, String)], problems: &mut Vec<String>) -> Set<
                 set.names.push(name.to_owned());
                 set.entries.push(entry);
             }
-            Err(e) => problems.push(format!("{path}:{e}")),
+            Err(e) => {
+                READING.with_borrow_mut(|r| r.unread.push(text.to_owned()));
+                problems.push(format!("{path}:{}", mistake(&e)));
+            }
         }
     }
     set
@@ -423,17 +524,29 @@ macro_rules! kinds {
                     let folder = path.split('/').next().unwrap_or("");
                     match folders.iter().find(|f| **f == folder) {
                         Some(f) => reading.names.entry(f).or_default().push(stem(path).to_owned()),
-                        None => problems.push(format!("{path}: no kind of content lives in \"{folder}\"")),
+                        None => {
+                            let near = meant(folder, folders);
+                            let end = if near.is_empty() { "." } else { "" };
+                            problems.push(format!(
+                                "{path}: no kind of content lives in \"{folder}\"{near}{end} There are: {}",
+                                folders.join(", ")
+                            ));
+                        }
                     }
                 }
                 reading.names.values_mut().for_each(|n| n.sort_unstable());
+                reading.liken(files);
                 READING.set(reading);
                 let mut content = Self { mark, $($field: read::<$kind>(files, &mut problems)),* };
                 let reading = READING.take();
                 for (word, file) in &reading.wanted {
-                    if !reading.offered.contains(word) {
+                    // It may well be in what could not be read, which has been told.
+                    let bare = format!("\"{}\"", word.trim_start_matches(PARTICLES));
+                    let hidden = reading.unread.iter().any(|t| t.contains(&bare));
+                    if !hidden && !reading.offered.contains(word) {
                         let text = files.iter().find(|(p, _)| p == file).map_or("", |(_, t)| t);
-                        let p = format!("nothing carries the tag \"{word}\"");
+                        let near = meant(word, reading.offered.iter().map(String::as_str));
+                        let p = format!("nothing carries the tag \"{word}\"{near}");
                         problems.push(format!("{file}{}: {p}", line(text, &p)));
                     }
                 }
@@ -448,6 +561,7 @@ macro_rules! kinds {
                     })*
                 }
                 if problems.is_empty() {
+                    content.settle();
                     content.arm(&mut problems);
                     content.craft(&mut problems);
                 }
@@ -616,26 +730,48 @@ impl Content {
     /// # Errors
     /// Every problem found, each with its file.
     pub fn folder(root: &Path) -> Result<Self, Vec<String>> {
-        fn walk(dir: &Path, root: &Path, out: &mut Vec<(String, String)>) -> std::io::Result<()> {
+        Self::from_files(&Self::files(root)?)
+    }
+
+    /// The files of a content folder: paths under it and their text.
+    ///
+    /// # Errors
+    /// What cannot be read, and what lies there without being an entry, but for hidden files and an editor's copies.
+    pub fn files(root: &Path) -> Result<Vec<(String, String)>, Vec<String>> {
+        fn walk(
+            dir: &Path,
+            root: &Path,
+            out: &mut Vec<(String, String)>,
+            strays: &mut Vec<String>,
+        ) -> std::io::Result<()> {
             for entry in std::fs::read_dir(dir)? {
                 let path = entry?.path();
+                let name = path.strip_prefix(root).unwrap_or(&path);
+                let name = name.to_string_lossy().replace('\\', "/");
+                let own = name.rsplit('/').next().unwrap_or("");
+                if own.starts_with(['.', '#']) || own.ends_with('~') {
+                    continue;
+                }
                 if path.is_dir() {
-                    walk(&path, root, out)?;
+                    walk(&path, root, out, strays)?;
                 } else if path.extension().is_some_and(|e| e == "ron") {
-                    let name = path
-                        .strip_prefix(root)
-                        .unwrap_or(&path)
-                        .to_string_lossy()
-                        .replace('\\', "/");
                     out.push((name, std::fs::read_to_string(&path)?));
+                } else {
+                    strays.push(format!(
+                        "{name}: nobody reads it, the name of an entry ends in .ron"
+                    ));
                 }
             }
             Ok(())
         }
-        let mut files = Vec::new();
-        walk(root, root, &mut files).map_err(|e| vec![format!("{}: {e}", root.display())])?;
+        let (mut files, mut strays) = (Vec::new(), Vec::new());
+        walk(root, root, &mut files, &mut strays)
+            .map_err(|e| vec![format!("{}: {e}", root.display())])?;
+        if !strays.is_empty() {
+            return Err(strays);
+        }
         files.sort_unstable();
-        Self::from_files(&files)
+        Ok(files)
     }
 }
 
@@ -677,18 +813,80 @@ mod tests {
     fn a_tag_nobody_carries_is_an_error() {
         let e = Content::from_files(&files(&[(
             "things/a.ron",
-            "(name: \"A\", lives: [(at: \"mooon\", weight: 1)])",
+            "(name: \"A\", tags: [\"moon\"], lives: [(at: \"mooon\", weight: 1)])",
         )]))
         .err()
         .unwrap();
-        assert!(e[0].contains("mooon"), "{e:?}");
+        assert!(e[0].contains("\"mooon\", did you mean \"moon\""), "{e:?}");
+    }
+
+    #[test]
+    fn what_a_broken_file_offers_is_not_missed() {
+        let e = Content::from_files(&files(&[
+            (
+                "things/a.ron",
+                "(name: \"A\", lives: [(at: \"fen\", weight: 1)])",
+            ),
+            ("things/b.ron", "(name: \"B\", tags: [\"fen\"], colour: 3)"),
+        ]))
+        .err()
+        .unwrap();
+        assert!(e.len() == 1 && e[0].starts_with("things/b.ron:1:"), "{e:?}");
+    }
+
+    #[test]
+    fn a_new_prop_stands_where_another_does() {
+        let gong = "(name: \"Gong\", like: [(\"stove\", 0.5)], models: [(\"statue\", 1)])";
+        let c = Content::embedded_with(&[("things/gong.ron", gong)])
+            .unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        let gong = c.things.find("gong").unwrap();
+        let kitchen = &c.rooms[c.rooms.find("kitchen").unwrap()];
+        let there = kitchen.puts.iter().any(|p| match &p.what {
+            What::Things(all) => all.contains(&(gong, 0.5)),
+            _ => false,
+        });
+        assert!(there, "{:?}", kitchen.puts);
+    }
+
+    #[test]
+    fn a_new_building_stands_where_another_does() {
+        let shop = "(name: \"Kite shop\", tags: [\"trade\"], built: \"shop\", wide: (5, 6), deep: (4, 5), \
+                    like: [(\"bakery\", 0.5)])";
+        let c = Content::embedded_with(&[("uses/kite_shop.ron", shop)])
+            .unwrap_or_else(|e| panic!("{}", e.join("\n")));
+        let [shop, bakery] = ["kite_shop", "bakery"].map(|u| c.uses.find(u).unwrap());
+        let mut towns = 0;
+        for (_, name, s) in c.settlements.iter() {
+            let likely = |u| s.has.iter().find(|h| h.what == u).map(|h| h.likely);
+            let (new, old) = (likely(shop), likely(bakery));
+            assert_eq!(new, old.map(|l| l * 0.5), "{name}");
+            towns += usize::from(new.is_some());
+        }
+        assert!(towns > 0);
     }
 
     #[test]
     fn an_unknown_field_or_folder_is_an_error() {
-        assert!(
-            Content::from_files(&files(&[("things/a.ron", "(name: \"A\", colour: 3)")])).is_err()
-        );
-        assert!(Content::from_files(&files(&[("thigns/a.ron", "(name: \"A\")")])).is_err());
+        for (path, text, why) in [
+            (
+                "things/a.ron",
+                "(name: \"A\", tgas: [])",
+                "no field \"tgas\" in Thing, did you mean \"tags\"? There are: name, ",
+            ),
+            (
+                "things/a.ron",
+                "(name: \"A\", stands: Flor)",
+                "no choice \"Flor\" in Stands, did you mean \"Floor\"? There are: Floor, Wall",
+            ),
+            (
+                "things/a.ron",
+                "(about: \"A\")",
+                "the field \"name\" in Thing is missing",
+            ),
+            ("thigns/a.ron", "(name: \"A\")", "did you mean \"things\"?"),
+        ] {
+            let e = Content::from_files(&files(&[(path, text)])).err().unwrap();
+            assert!(e[0].starts_with(path) && e[0].contains(why), "{e:?}");
+        }
     }
 }

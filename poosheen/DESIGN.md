@@ -14,6 +14,7 @@ everything needed to play it must be in it and proven.
    in `content/`. If a file cannot say something, extend what files can say; never special-case one
    entry. No code outside tests mentions an entry by name. When you are about to write
    `if name == "..."`, the format is missing something.
+   [ADDING.md](ADDING.md) says for each kind how to add one, and how to see it.
 2. **Likelihoods, not counts.** Settings are densities and tendencies. Twice the tiles gives twice the
    things on average (`Rng::poisson`). No "number of regions", no quotas, no hard limits. A weight says
    how likely, and exceptions happen. But likely does not mean stupid: a choice looks at its
