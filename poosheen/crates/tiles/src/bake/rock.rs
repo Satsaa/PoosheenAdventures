@@ -374,13 +374,16 @@ impl Body {
     }
 }
 
+/// A material and a tier.
+type Which = (u16, i8);
+
 /// All that a piece of a wall is of, on whatever way it is looked at. Pixels count from a corner, which is `at` on the map.
 struct Mass<'a> {
     stock: &'a Stock,
     wall: &'a Wall,
     at: [i32; 2],
     /// Of each material and tier that shows, made when it is first met.
-    bodies: RefCell<Vec<((u16, i8), Rc<Body>)>>,
+    bodies: RefCell<Vec<(Which, Rc<Body>)>>,
 }
 
 impl<'a> Mass<'a> {
