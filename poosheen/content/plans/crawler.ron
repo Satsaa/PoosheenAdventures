@@ -23,7 +23,7 @@
             (name: "head", parent: "body", at: (0, 0.13, "r * 0.75"), cheat: 35),
             (name: "arm", parent: "body", both: true, at: ("r * 0.9", 0.06, "-r * 0.3")),
             (name: "seg{i}", role: "coil", times: "segs", at: ("bow * 0.24 * sin(i * 48)", "0.04 - i * gap", "legs + r * 0.62 + rise * 0.42 * (i < 2)")),
-            (name: "foot{i}", role: "foot", times: "segs", both: true, at: ("bow * 0.24 * sin(i * 48) + side * 0 + r * (1.9 - 0.10 * i) * 1", "0.10 - i * gap", 0.005), phase: "((i * 2 + 3 * (side < 0)) % 6) / 6"),
+            (name: "foot{i}", role: "foot", times: "segs", both: true, at: ("side * bow * 0.24 * sin(i * 48) + r * (1.9 - 0.10 * i)", "0.10 - i * gap", 0.005), phase: "((i * 2 + 3 * (side < 0)) % 6) / 6"),
         ],
         parts: [
             (bone: "foot{i}", times: "segs", skin: "horn", shape: Limb(to: (0, 0, 0.1), from_r: 0.016, to_r: 0.040), toward: "seg{i}"),
@@ -33,6 +33,7 @@
             (bone: "body", skin: "pale", times: 3, shape: Egg(("r * 0.74", "r * 0.34", "r * 0.30")), at: (0, "r * (0.72 - 0.10 * i)", "r * (0.62 - 0.60 * i)")),
             (bone: "arm", skin: "horn", shape: Limb(to: (0.11, 0.09, 0.03), from_r: 0.034, to_r: 0.026)),
             (bone: "arm", skin: "horn", shape: Limb(to: (-0.03, 0.10, -0.12), from_r: 0.026, to_r: 0.005), at: (0.11, 0.09, 0.03), join: Soft(0.01)),
+            (bone: "body", skin: "main", shape: Limb(to: (0, 0.1, 0), from_r: "r * 0.85", to_r: "hh * 0.62"), at: (0, 0.02, "r * 0.3"), toward: "head", join: Soft(0.03)),
             (bone: "head", skin: "main", shape: Egg(("hw", "hd", "hh"))),
         ],
         sockets: [

@@ -8,9 +8,12 @@
     size: (0.95, 1.1),
     weight: 1,
     sketch: (
-        dials: [("bulk", (0, 1)), ("lids", (0, 1)), ("count", (4.6, 7.4)), ("spikes", (0, 1)), ("lop", (-1, 1)), ("arms", (0, 1))],
+        dials: [("bulk", (0, 1)), ("lids", (0, 1)), ("count", (4.6, 7.4)), ("spikes", (0, 1)), ("lop", (-1, 1)), ("arms", (0, 1)), ("stalks", (0.6, 7.4)), ("pupil", (0, 3))],
         lets: [
             ("count", "round(count)"),
+            ("stalks", "round(stalks)"),
+            ("long", "0.55 + 0.75 * arms"),
+            ("stalk", "0.09 + 0.16 * spikes"),
             ("hw", "0.25 + 0.07 * bulk"),
             ("hd", "0.24 + 0.06 * bulk"),
             ("hh", "0.24 + 0.06 * bulk"),
@@ -25,15 +28,15 @@
             (name: "body", at: (0, 0, "hover + 0.20 + hh"), turn: (0, "10 * lop", 0), cheat: 30),
             (name: "eyes", role: "eyes", parent: "body", at: (0, "hd * 0.34", 0)),
             (name: "limb{i}", role: "limb", times: "count", parent: "body", at: ("hw * 0.62 * cos(i * 360 / count)", "hd * 0.55 * sin(i * 360 / count) - 0.03", "-hh * 0.70")),
-            (name: "curl{i}", role: "curl", times: "count", parent: "limb{i}", at: ("0.05 * cos(i * 360 / count)", "0.04 * sin(i * 360 / count)", "-0.15 - 0.05 * (i % 2)")),
-            (name: "stalk{i}", role: "dangle", times: 5, parent: "body", at: ("hw * 0.70 * cos(i * 36 - 18)", "-hd * 0.25", "hh * (0.30 + 0.55 * sin(i * 36 - 18))")),
+            (name: "curl{i}", role: "curl", times: "count", parent: "limb{i}", at: ("0.05 * cos(i * 360 / count)", "0.04 * sin(i * 360 / count)", "-long * (0.15 + 0.05 * (i % 2))")),
+            (name: "stalk{i}", role: "dangle", times: "stalks", parent: "body", at: ("hw * 0.70 * cos((i - 0.5) * 180 / stalks)", "-hd * 0.25", "hh * (0.30 + 0.55 * sin((i - 0.5) * 180 / stalks))")),
         ],
         parts: [
-            (bone: "limb{i}", times: "count", skin: "main", shape: Limb(to: ("0.05 * cos(i * 360 / count)", "0.04 * sin(i * 360 / count)", "-0.15 - 0.05 * (i % 2)"), from_r: 0.056, to_r: 0.036)),
-            (bone: "curl{i}", times: "count", skin: "main", shape: Limb(to: ("0.07 * (1 - 2 * (i % 2))", 0.02, "-0.10 - 0.05 * (i % 3)"), from_r: 0.036, to_r: 0.008), join: Soft(0.01)),
+            (bone: "limb{i}", times: "count", skin: "main", shape: Limb(to: ("0.05 * cos(i * 360 / count)", "0.04 * sin(i * 360 / count)", "-long * (0.15 + 0.05 * (i % 2))"), from_r: 0.056, to_r: 0.036)),
+            (bone: "curl{i}", times: "count", skin: "main", shape: Limb(to: ("0.07 * (1 - 2 * (i % 2))", 0.02, "-long * (0.10 + 0.05 * (i % 3))"), from_r: 0.036, to_r: 0.008), join: Soft(0.01)),
             (bone: "body", skin: "main", shape: Egg(("hw", "hd", "hh"))),
-            (bone: "stalk{i}", times: 5, skin: "main", shape: Limb(to: ("(0.12 + 0.07 * spikes) * cos(i * 36 - 18)", -0.03, "(0.12 + 0.07 * spikes) * sin(i * 36 - 18) + 0.03"), from_r: 0.050, to_r: 0.018), join: Soft(0.03)),
-            (bone: "stalk{i}", times: 5, skin: "light", shape: Ball(0.026), at: ("(0.12 + 0.07 * spikes) * cos(i * 36 - 18)", -0.02, "(0.12 + 0.07 * spikes) * sin(i * 36 - 18) + 0.03")),
+            (bone: "stalk{i}", times: "stalks", skin: "main", shape: Limb(to: ("stalk * cos((i - 0.5) * 180 / stalks)", -0.03, "stalk * sin((i - 0.5) * 180 / stalks) + 0.03"), from_r: 0.050, to_r: 0.018), join: Soft(0.03)),
+            (bone: "stalk{i}", times: "stalks", skin: "light", shape: Ball(0.030), at: ("stalk * cos((i - 0.5) * 180 / stalks)", -0.02, "stalk * sin((i - 0.5) * 180 / stalks) + 0.03")),
             (bone: "eyes", skin: "ball", shape: Ball("r"), at: (0, "hd * 0.08", 0)),
             (bone: "body", skin: "main", shape: Limb(to: ("-r * 1.7", 0, "r * (0.10 + 0.30 * lids)"), from_r: "r * 0.30", to_r: "r * 0.22"), at: ("r * 0.85", "hd * 0.92", "r * (0.80 - 0.22 * lids)")),
             (bone: "body", skin: "main", shape: Limb(to: ("-r * 1.6", 0, "-r * 0.08"), from_r: "r * 0.18", to_r: "r * 0.18"), at: ("r * 0.8", "hd * 0.88", "-r * 0.86")),
@@ -43,9 +46,11 @@
             (bone: "eyes", skin: "mouth", shape: Limb(to: ("-r * 0.5", 0, "-r * 0.22"), from_r: 0.006, to_r: 0.010), at: ("-r * 0.45", "hd * 0.08 + r", "-r * 0.16")),
             (bone: "eyes", skin: "eye", shape: Ball("r * 0.62"), at: (0, "hd * 0.08 + r", 0)),
             (bone: "eyes", skin: "light", shape: Ball("r * 0.50"), at: (0, "hd * 0.08 + r", 0)),
-            (bone: "eyes", skin: "eye", shape: Egg(("max(r * 0.10, 0.016)", "r * 0.7", "r * 0.44")), at: (0, "hd * 0.08 + r", 0), keep: true, glint: "light"),
+            // A slit, a bar like that of a goat, or round.
+            (bone: "eyes", skin: "eye", shape: Egg(("if(pupil - 2, r * 0.24, if(pupil - 1, r * 0.46, max(r * 0.10, 0.016)))", "r * 0.7", "if(pupil - 2, r * 0.24, if(pupil - 1, max(r * 0.11, 0.018), r * 0.44))")), at: (0, "hd * 0.08 + r", 0), keep: true, glint: "light"),
         ],
         sockets: [
+            (name: "wing", both: true, bone: "body", at: (0, -0.08, "hh * 0.25"), takes: ["wings"], dims: ("hw", "hd", "hh"), chance: 0.3),
             (name: "muzzle", bone: "body", at: (0, 0, "-hh * 0.42"), takes: ["wail"], dims: ("hw", "hd", "hh"), chance: 0),
             (name: "bane", bone: "body", takes: ["bane"], dims: ("hw", "hd", "hh"), chance: "(rank > 0) * 0.45"),
             // For great ones.

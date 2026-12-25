@@ -7,7 +7,7 @@
     gaits: [("amble", 1)],
     size: (0.95, 1.1),
     sketch: (
-        dials: [("bulk", (0, 1)), ("legs", (0.16, 0.34)), ("neck", (0, 1)), ("head", (0, 1)), ("long", (0, 1))],
+        dials: [("bulk", (0, 1)), ("legs", (0.16, 0.34)), ("neck", (0, 1)), ("head", (0, 1)), ("long", (0, 1)), ("arms", (0, 1)), ("nape", (0, 1))],
         lets: [
             ("grim", "rank > 0"),
             ("bw", "0.19 + 0.10 * bulk"),
@@ -33,11 +33,18 @@
             (bone: "foot", skin: "horn", shape: Limb(to: (0, 0, 0.1), from_r: 0.036, to_r: 0.044), toward: "knee", join: Soft(0.01)),
             (bone: "knee", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: 0.06, to_r: "0.09 + 0.03 * bulk"), toward: "hip"),
             (bone: "body", skin: "main", shape: Egg(("bw", "bl", "bh"))),
-            (bone: "arm", skin: "main", shape: Limb(to: (0.03, 0.09, -0.07), from_r: 0.04, to_r: 0.03)),
+            // Arms to snatch with, or wings that never carried it.
+            (bone: "arm", when: "arms > 0.5", skin: "main", shape: Limb(to: (0.04, 0.12, -0.10), from_r: 0.050, to_r: 0.036)),
+            (bone: "arm", when: "arms > 0.5", times: 3, skin: "horn", shape: Limb(to: ("0.022 * (i - 2)", 0.06, -0.06), from_r: 0.022, to_r: 0.005), at: ("0.04 + 0.022 * (i - 2)", 0.12, -0.10)),
+            (bone: "arm", when: "arms < 0.5", times: 4, skin: "dark", shape: Limb(to: ("0.09 - 0.015 * i", "-0.14 - 0.035 * i", "0.07 - 0.055 * i"), from_r: 0.045, to_r: 0.022), at: (0.02, 0, 0.02), join: Soft(0.01)),
+            (bone: "arm", when: "arms < 0.5", skin: "main", shape: Limb(to: (0.06, -0.10, 0.03), from_r: 0.060, to_r: 0.045), at: (0.02, 0.01, 0.02)),
             (bone: "neck", skin: "main", shape: Limb(to: (0, 0.1, 0.2), from_r: "bw * (0.62 - 0.10 * grim)", to_r: "hw * (0.60 - 0.16 * grim)"), toward: "head", join: Soft(0.06)),
             (bone: "body", when: "grim", skin: "main", shape: Egg(("bw * 0.8", "bl * 0.6", "bh * 0.7")), at: (0, "-bl * 0.10", "bh * 0.55"), join: Soft(0.06)),
             (bone: "body", when: "grim", times: 4, skin: "dark", shape: Limb(to: (0, -0.08, "0.13 - 0.02 * abs(i - 2)"), from_r: 0.040, to_r: 0.006), at: (0, "bl * (0.66 - 0.36 * i)", "bh * 1.10")),
             (bone: "head", skin: "main", shape: Egg(("hw", "hd", "hh")), join: Soft(0.03)),
+            // Feathers down the back of its head and neck.
+            (bone: "head", when: "nape > 0.4", times: 3, skin: "accent", shape: Limb(to: (0, "-0.10 - 0.05 * nape", "0.09 - 0.05 * i"), from_r: 0.042, to_r: 0.008), at: (0, "-hd * (0.55 + 0.12 * i)", "hh * (1.10 - 0.42 * i)")),
+            (bone: "neck", when: "nape > 0.4", times: 2, skin: "accent", shape: Limb(to: (0, "-0.09 - 0.04 * nape", -0.03), from_r: 0.040, to_r: 0.008), at: (0, "-bw * 0.42", "0.10 - 0.07 * i")),
         ],
         sockets: [
             (name: "belly", bone: "body", takes: ["belly"], dims: ("bw", "bl", "bh"), chance: 0.7),

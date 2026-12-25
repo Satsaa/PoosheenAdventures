@@ -13,6 +13,8 @@
             ("segs", "round(7 + 4 * long)"),
             ("r", "0.105 + 0.06 * bulk"),
             ("gap", "r * 1.35"),
+            // How far round the wave each segment is from the one before it. Its gait goes by this too.
+            ("wind", 40),
             ("bend", "0.34 + 0.08 * long"),
             ("hw", "0.20 + 0.08 * head"),
             ("hd", "0.21 + 0.06 * head"),
@@ -21,7 +23,7 @@
         ],
         bones: [
             (name: "seg0", role: "seg", at: (0, 0.10, "r")),
-            (name: "seg{i}", role: "seg", times: "segs", at: ("bend * sin(i * 62) * min(1, i * 0.6)", "0.12 - i * gap * 0.8", "r * (1 - 0.6 * i / (segs + 1))")),
+            (name: "seg{i}", role: "seg", times: "segs", at: ("bend * sin(i * wind) * min(1, i * 0.6)", "0.12 - i * gap * 0.8", "r * (1 - 0.6 * i / (segs + 1))")),
             (name: "body", at: (0, 0.0, "nz")),
             (name: "head", parent: "body", at: (0, 0.14, "hh * 0.35")),
         ],
@@ -29,6 +31,7 @@
             (bone: "seg{i}", times: "segs", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "r * (1 - 0.75 * i / segs)", to_r: "r * (1 - 0.75 * (i - 1) / segs)"), toward: "seg{i-1}", join: Soft(0.02)),
             (bone: "seg0", skin: "main", shape: Limb(to: (0, 0, 0.2), from_r: "r * 1.06", to_r: "r * 0.9"), toward: "body", join: Soft(0.03)),
             (bone: "body", skin: "main", when: "hood", shape: Egg(("0.12 + 0.16 * hood", 0.06, "0.12 + 0.10 * hood")), at: (0, -0.02, -0.06), join: Soft(0.05)),
+            (bone: "body", skin: "main", shape: Limb(to: (0, 0.1, 0), from_r: "r * 0.90", to_r: "r * 0.84"), at: (0, 0, 0), toward: "head", join: Soft(0.03)),
             (bone: "head", skin: "main", shape: Egg(("hw", "hd", "hh")), join: Soft(0.03)),
             (bone: "seg{i}", when: "grim", times: "segs", skin: "horn", shape: Limb(to: ("0.03 * (1 - 2 * (i % 2))", -0.06, "r * 1.1 * (1 - 0.6 * i / segs)"), from_r: 0.034, to_r: 0.006), at: (0, 0, "r * 0.8 * (1 - 0.6 * i / segs)")),
             (bone: "head", when: "grim", skin: "horn", times: 3, shape: Limb(to: ("0.05 + 0.03 * i", -0.05, "0.05 - 0.045 * i"), from_r: 0.030, to_r: 0.005), at: ("hw * 0.86", -0.02, "hh * (0.55 - 0.42 * (i - 1))"), mirror: true),

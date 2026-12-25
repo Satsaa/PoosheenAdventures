@@ -3,6 +3,7 @@
 use art::{Baker, Bitmap, Cover};
 use content::creature::{Moves, Plan, Sketch};
 use content::formula::Word;
+use content::model::{Bone, Part, Shape};
 use content::{Content, Kind, Role};
 use core_::Rng;
 use core_::geom::Dir8;
@@ -206,6 +207,182 @@ fn planted_feet_stay_planted() {
         }
     }
     assert!(feet > 100, "only {feet} feet");
+}
+
+/// `many` foes of a plan, in any country.
+fn foes(plan: &str, many: u64) -> Vec<Creature> {
+    let c = &*CONTENT;
+    let (r, ..) = c.plans.iter().find(|p| p.1 == plan).expect("the plan");
+    (0..many)
+        .into_par_iter()
+        .map(|i| {
+            let at = circumstances(i as usize % LANDS.len(), Role::Enemy, 0.5);
+            Species::new(r, &at, i, c).member(0, c)
+        })
+        .collect()
+}
+
+/// A wave goes back along a body as fast as the body goes on, so each part of it comes to where another was.
+#[test]
+fn a_winding_body_does_not_slide() {
+    let mut seen = 0;
+    for (who, m) in crowd(6)
+        .iter()
+        .filter(|(_, m)| m.going.moves == Moves::Slithers)
+    {
+        let baker = Baker::new(&m.model, 32);
+        let clip = &m.model.clips["walk"];
+        let later = clip.frames / 3;
+        let on = m.going.stride / m.model.size * f32::from(later) / f32::from(clip.frames);
+        // From the neck to the tail: how far back each is, and how far aside in a drawing. The first few swing less.
+        let segs: Vec<_> = (2..)
+            .map_while(|i| {
+                let name = format!("seg{i}");
+                m.model.bones.iter().find(|b| b.name == name)
+            })
+            .collect();
+        let aside = |f: u16, name: &str| {
+            let (at, _) = baker.spot("walk", f, Dir8::S, name).expect("a bone");
+            at.x as f32
+        };
+        for b in &segs {
+            let y = b.at[1] + on;
+            for w in segs.windows(2) {
+                let (front, back) = (w[0].at[1], w[1].at[1]);
+                if y > front || y <= back {
+                    continue;
+                }
+                seen += 1;
+                let (x0, x1) = (aside(0, &w[0].name), aside(0, &w[1].name));
+                let was = x0 + (x1 - x0) * (front - y) / (front - back);
+                let off = (aside(later, &b.name) - was).abs();
+                assert!(off < 3.5, "{who}: {} slides aside by {off}", b.name);
+            }
+        }
+    }
+    assert!(seen > 20, "only {seen} looked at");
+}
+
+/// However far a head is thrown forward to bite, something joins it to the body.
+#[test]
+fn a_bite_does_not_tear_the_head_off() {
+    let c = &*CONTENT;
+    let mut bites = 0;
+    for (who, m) in crowd(core_::trials(8)) {
+        let head = m.model.bones.iter().find(|b| b.name == "head");
+        if head.and_then(|h| h.parent.as_deref()) != Some("body") {
+            continue;
+        }
+        let baker = Baker::new(&m.model, 32);
+        for s in m.strikes.iter().filter(|s| c.attacks[s.of].name == "Bite") {
+            bites += 1;
+            for f in 0..m.model.clips[&s.clip].frames {
+                let spot = |b: &str| baker.spot(&s.clip, f, Dir8::E, b).expect("a bone").0;
+                let (a, b) = (spot("body"), spot("head"));
+                let picture = baker.bake(&s.clip, f, Dir8::E);
+                for part in 0..=8 {
+                    let x = a.x + (b.x - a.x) * part / 8 + picture.pivot.x;
+                    let y = a.y + (b.y - a.y) * part / 8 + picture.pivot.y;
+                    let there = picture.get(x, y).is_some_and(|t| t.cover != Cover::None);
+                    assert!(there, "{who}: open at {part} in {} {f}", s.clip);
+                }
+            }
+        }
+    }
+    assert!(bites > 10, "only {bites} bites");
+}
+
+/// What is held to stab with is used, and goes forward, on long arms too, though the body leans into it.
+#[test]
+fn a_thrust_goes_forward() {
+    let c = &*CONTENT;
+    let mut seen = 0;
+    for (who, m) in crowd(core_::trials(12)) {
+        if m.words.has(&Word::new("stabs")) {
+            let claws = m.strikes.iter().any(|s| c.attacks[s.of].name == "Rake");
+            assert!(!claws, "{who} claws with a spear in its hand");
+        }
+        let baker = Baker::new(&m.model, 32);
+        for s in m
+            .strikes
+            .iter()
+            .filter(|s| c.attacks[s.of].name == "Thrust")
+        {
+            let Some(hand) = (m.model.bones.iter()).find(|b| b.name.ends_with("hand-right")) else {
+                continue;
+            };
+            seen += 1;
+            let last = |clip: &str| {
+                let f = m.model.clips[clip].frames - 1;
+                let (at, _) = baker.spot(clip, f, Dir8::E, &hand.name).expect("a bone");
+                at.x
+            };
+            let by = last(&s.clip) - last(&s.windup);
+            assert!(by as f32 >= 0.45 * 32.0, "{who}: only {by} forward");
+        }
+    }
+    assert!(seen > 2, "only {seen} thrusts");
+}
+
+/// A body that bends to one side has its legs with it: each segment is in the middle of its two feet.
+#[test]
+fn feet_stand_on_both_sides_of_their_segment() {
+    let mut seen = 0;
+    for m in foes("crawler", 12) {
+        let x = |name: String| {
+            m.model
+                .bones
+                .iter()
+                .find(|b| b.name == name)
+                .map(|b| b.at[0])
+        };
+        for i in 1.. {
+            let Some(mid) = x(format!("seg{i}")) else {
+                break;
+            };
+            let foot = |end: &str| x(format!("foot{i}-{end}")).expect("a foot");
+            let off = (foot("left") + foot("right")) / 2.0 - mid;
+            assert!(off.abs() < 0.01, "the feet of segment {i} are {off} aside");
+            seen += 1;
+        }
+    }
+    assert!(seen > 50, "only {seen} segments");
+}
+
+/// What breaks the ground behind a worm is one body, which goes off to one side.
+#[test]
+fn a_worm_lies_on_one_side() {
+    for m in foes("worm", 12) {
+        let humps = m.model.bones.iter().filter(|b| b.name.starts_with("hump"));
+        let sides: BTreeSet<bool> = humps.map(|b| b.at[0] > 0.0).collect();
+        assert_eq!(sides.len(), 1, "it has two tails");
+    }
+}
+
+/// Plans whose looks hang on a part of their own have more than one kind of it.
+#[test]
+fn looks_of_one_plan_differ() {
+    let kinds = |plan: &str, of: &dyn Fn(&Creature) -> usize| {
+        foes(plan, 40).iter().map(of).collect::<BTreeSet<_>>().len()
+    };
+    let webs = |m: &Creature| {
+        let web = |p: &&Part| p.bone == "body" && matches!(p.shape, Shape::Web { .. });
+        m.model.parts.iter().filter(web).count()
+    };
+    let stalks = |m: &Creature| {
+        let stalk = |b: &&Bone| b.name.starts_with("stalk");
+        m.model.bones.iter().filter(stalk).count()
+    };
+    assert!(kinds("fish", &webs) > 1, "all fish have one kind of fin");
+    let arms = |m: &Creature| {
+        let arm = |p: &&Part| p.bone == "arm-left";
+        m.model.parts.iter().filter(arm).count()
+    };
+    assert!(kinds("strider", &arms) > 1, "all have the same arms");
+    assert!(
+        kinds("watcher", &stalks) > 3,
+        "all watchers have the same stalks"
+    );
 }
 
 #[test]

@@ -8,10 +8,10 @@
     size: (1.05, 1.2),
     weight: 3,
     joined: Some((
-        lower: (plan: "quadruped", without: ["head", "back", "tail", "bane", "regalia", "weakspot", "plating", "shroud", "pattern"], dials: [("legs", (0.36, 0.46)), ("bulk", (0.10, 0.50)), ("long", (0.8, 1.5)), ("chest", (0, 0.4))]),
+        lower: (plan: "quadruped", without: ["head", "back", "tail", "bane", "regalia", "weakspot", "plating", "shroud", "pattern"], dials: [("legs", (0.36, 0.46)), ("bulk", (0.10, 0.50)), ("long", (0.8, 1.5)), ("chest", (0, 0.1))]),
         at: (0, "bl * 0.70", "bh * 0.30"),
         turn: (8, 0, 0),
-        from: (0, 0, "-bh * 0.42 - 0.20"),
+        from: (0, 0, "-bh * 0.42 - 0.27"),
         size: "1.04 + 0.6 * (bw - 0.21)",
         waist: ("bw * 0.70", "bw * 0.52"),
     )),
@@ -26,6 +26,8 @@
         parts: [
             // A mane from the skull to where the horse begins.
             (bone: "upper.body", times: 5, skin: "hair", shape: Egg((0.055, 0.075, "up_bh * 0.24 * up_size")), at: (0, "-up_bd * (0.80 + 0.08 * (i % 2)) * up_size", "up_bh * (1.10 - 0.38 * i) * up_size")),
+            // And in front, where the skin of the one goes over into the coat of the other.
+            (bone: "waist", times: 7, skin: "hair", shape: Limb(to: ("0.05 * cos(i * 30 - 30)", "0.05 * sin(i * 30 - 30)", "-0.10 - 0.05 * (i % 2)"), from_r: 0.060, to_r: 0.014), at: ("bw * 0.62 * cos(i * 30 - 30)", "bw * 0.62 * sin(i * 30 - 30)", "bh * 0.34"), join: Soft(0.02)),
             (bone: "tail", skin: "hair", shape: Limb(to: (0, -0.13, -0.05), from_r: 0.050, to_r: 0.075)),
             (bone: "tail2", skin: "hair", shape: Limb(to: (0, -0.05, "-bz * 0.62"), from_r: 0.075, to_r: 0.022), join: Soft(0.02)),
             // What it wears of leather, it has taken from riders.
