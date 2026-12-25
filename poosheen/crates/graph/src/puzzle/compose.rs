@@ -618,7 +618,9 @@ impl<'c> Kit<'c> {
         kinds.sort_unstable();
         kinds.dedup();
         let themes = kinds.iter().map(|t| &self.content.things[*t].tags);
-        let suits: f64 = themes.map(|t| Self::theme(ask, t).max(0.01).ln()).sum();
+        let suits: f64 = themes
+            .map(|t| libm::log(Self::theme(ask, t).max(0.01)))
+            .sum();
         let worth = |p: &Proof| worth(p, things, pillars, ask.difficulty) + 0.5 * suits;
         proof.fooled = 1.0;
         if worth(&proof) <= least {
@@ -675,7 +677,7 @@ impl<'c> Kit<'c> {
                 left[k] *= 0.3;
                 (None, self.begins[k])
             } else {
-                let weights = pool.iter().map(|g| ((g.worth - top) / 1.5).exp());
+                let weights = pool.iter().map(|g| libm::exp((g.worth - top) / 1.5));
                 let Some(from) = rng.weighted(weights).map(|i| &pool[i]) else {
                     break;
                 };
@@ -717,7 +719,7 @@ impl<'c> Kit<'c> {
                 .product::<f64>();
             let alike = pool.iter().filter(|o| o.twists[0] == g.twists[0]).count();
             if good(g) > top - 1.5 {
-                ((good(g) - top) / 0.5).exp() * liked / alike as f64
+                libm::exp((good(g) - top) / 0.5) * liked / alike as f64
             } else {
                 0.0
             }
@@ -755,7 +757,7 @@ impl<'c> Kit<'c> {
             if t.find.iter().all(|(_, of)| there(of)) {
                 // Not the same thought over and over.
                 let again = from.twists.iter().filter(|n| **n == t.name).count();
-                liking * 0.4f64.powi(again as i32)
+                liking * libm::pow(0.4, again as f64)
             } else {
                 0.0
             }
