@@ -102,6 +102,8 @@ struct Leg {
     clip: Arc<str>,
     how: How,
     far: (f32, f32),
+    /// Turned to the viewer.
+    front: bool,
 }
 
 /// What somebody does in a turn. Between its legs it idles where it is.
@@ -173,7 +175,11 @@ impl Track {
             return Seen {
                 at,
                 up: 0.0,
-                facing: on.filter(|_| moves).unwrap_or_else(|| look(far, on)),
+                facing: match on {
+                    _ if l.front => Dir8::S,
+                    Some(on) if moves => on,
+                    on => look(far, on),
+                },
                 clip: l.clip.clone(),
                 part: shown,
             };
@@ -226,10 +232,10 @@ enum Act<'a> {
         rounds: f32,
         far: f32,
     },
-    Once(&'a str, f32),
+    Once(Shown<'a>, f32),
     /// Seconds there and back, and between.
-    Held(&'a str, f32, f32),
-    Round(&'a str, f32),
+    Held(Shown<'a>, f32, f32),
+    Round(Shown<'a>, f32),
     /// Which blow, and how much of the way goes with it.
     Strike(usize, f32),
     Takes(&'a str, f32),
@@ -238,6 +244,13 @@ enum Act<'a> {
 struct Plan<'a> {
     parts: &'a [Part<'a>],
     beats: Vec<(bool, Vec<Option<Act<'a>>>)>,
+}
+
+/// What somebody does for a while, in which clip and whether turned to the viewer.
+#[derive(Clone, Copy)]
+struct Shown<'a> {
+    clip: &'a str,
+    front: bool,
 }
 
 /// The straight end of a way that is left for a blow is this long at least.
@@ -318,15 +331,23 @@ impl<'a> Plan<'a> {
                             far,
                         })
                     }
-                    Deed::Do { clips, lasts } => {
+                    Deed::Do {
+                        clips,
+                        lasts,
+                        front,
+                    } => {
                         let (clip, long, once) = p.body.first(clips);
                         let (a, b) = lasts.unwrap_or(WHILE);
                         let lasts = lasts.is_some();
                         let stays = r.range(a.into(), b.into()) as f32;
+                        let shown = Shown {
+                            clip,
+                            front: *front,
+                        };
                         Some(match once {
-                            true if lasts => Act::Held(clip, long, stays),
-                            true => Act::Once(clip, long),
-                            false => Act::Round(clip, stays),
+                            true if lasts => Act::Held(shown, long, stays),
+                            true => Act::Once(shown, long),
+                            false => Act::Round(shown, stays),
                         })
                     }
                     Deed::Strike => {
@@ -457,6 +478,10 @@ pub fn play(
             }
             let far = done[i];
             let mut legs = Vec::new();
+            let front = matches!(
+                act,
+                Some(Act::Once(s, _) | Act::Held(s, ..) | Act::Round(s, _)) if s.front
+            );
             let mut leg = |clip: &str, how, from: f32, to: f32, far: (f32, f32)| {
                 legs.push(Leg {
                     from,
@@ -464,6 +489,7 @@ pub fn play(
                     clip: p.body.called(clip, phase),
                     how,
                     far,
+                    front,
                 });
             };
             match act {
@@ -486,12 +512,14 @@ pub fn play(
                     leg(clip.unwrap_or("walk"), how, start, end, (far, far + more));
                     done[i] += more;
                 }
-                Some(Act::Once(clip, long)) => leg(clip, How::Once, from, from + long, (far, far)),
-                Some(Act::Held(clip, long, _)) => {
-                    let share = (long / (to - from).max(1e-3)).min(0.5);
-                    leg(clip, How::Held(share), from, to, (far, far));
+                Some(Act::Once(shown, long)) => {
+                    leg(shown.clip, How::Once, from, from + long, (far, far));
                 }
-                Some(Act::Round(clip, _)) => leg(clip, How::Round, from, to, (far, far)),
+                Some(Act::Held(shown, long, _)) => {
+                    let share = (long / (to - from).max(1e-3)).min(0.5);
+                    leg(shown.clip, How::Held(share), from, to, (far, far));
+                }
+                Some(Act::Round(shown, _)) => leg(shown.clip, How::Round, from, to, (far, far)),
                 Some(Act::Takes(clip, long)) => {
                     let start = from + plan.lands(n);
                     leg(clip, How::Once, start, start + long, (far, far));

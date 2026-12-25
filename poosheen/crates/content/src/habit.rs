@@ -95,6 +95,9 @@ pub enum Deed {
         /// this is not said; else it stays as it ends for so long and goes back the way it came.
         #[serde(default)]
         lasts: Option<(f32, f32)>,
+        /// Turned to the viewer all the while, whatever way it goes before and after.
+        #[serde(default)]
+        front: bool,
     },
     /// One of its attacks, from the first sign of it to the last. One that leaps or charges goes the end of its way with it.
     Strike,
@@ -142,7 +145,7 @@ impl Kind for Habit {
         {
             let ok = match d {
                 Deed::Go { pace, part, .. } => *pace > 0.0 && (0.0..=1.0).contains(part),
-                Deed::Do { clips, lasts } => {
+                Deed::Do { clips, lasts, .. } => {
                     !clips.is_empty() && lasts.is_none_or(|(a, b)| 0.0 <= a && a <= b)
                 }
                 Deed::Takes(clips) => !clips.is_empty(),

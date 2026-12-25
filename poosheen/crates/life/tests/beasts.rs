@@ -42,9 +42,10 @@ fn at(land: usize, rank: Role) -> Circumstances {
     }
 }
 
+/// Whether something is drawn there. A line is as good as a surface: arms and belts before a waist have them.
 fn covered(b: &Bitmap, x: i32, y: i32) -> bool {
     b.get(x + b.pivot.x, y + b.pivot.y)
-        .is_some_and(|t| t.cover == Cover::Full)
+        .is_some_and(|t| t.cover != Cover::None)
 }
 
 /// Every upper body there is goes on every lower one, at every rank.
@@ -161,7 +162,8 @@ fn dragons_are_mostly_great() {
     );
 }
 
-/// Until it wakes there is nothing to tell it by: pixel for pixel the thing it passes for.
+/// Until it wakes there is nothing to tell it by: pixel for pixel the thing it passes for. A thing with one view is
+/// drawn from the front whichever way it stands, and what passes for it turns that way.
 #[test]
 fn what_feigns_looks_like_the_real_thing() {
     let c = &*CONTENT;
@@ -177,7 +179,8 @@ fn what_feigns_looks_like_the_real_thing() {
             had.insert(thing);
             let m = s.member(seed, c);
             let last = m.model.clips["feign"].frames - 1;
-            for view in [Dir8::S, Dir8::E] {
+            let turned = (c.models[thing].views > 1).then_some(Dir8::E);
+            for view in std::iter::once(Dir8::S).chain(turned) {
                 let sham = Baker::new(&m.model, 32).bake("feign", last, view);
                 let real = c.models[thing].family().any(|k| {
                     let mut still = k.clone();
@@ -191,7 +194,7 @@ fn what_feigns_looks_like_the_real_thing() {
         }
         assert_eq!(had.len(), p.things.len(), "{name} is never some of them");
     }
-    assert!(seen > 60, "only {seen}");
+    assert!(seen > 40, "only {seen}");
 }
 
 /// The same picture, whatever empty room there is around it.
