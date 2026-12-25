@@ -13,18 +13,15 @@ use std::collections::BTreeMap;
 pub fn paths(plan: &mut Plan) {
     let rng = plan.rng.fork("paths");
     let ways: Vec<Vec<Point>> = land::par::map(plan.zones.len(), |z| {
-        let mut to = plan.anchors[z].clone();
+        let f = &plan.fields[plan.zones[z].field];
+        let at = plan.anchors[z].iter();
+        let mut to: Vec<Point> = at.filter_map(|p| ashore(f, z as u32, *p)).collect();
         to.sort_unstable();
         to.dedup();
         if to.len() < 2 {
             return Vec::new();
         }
-        path(
-            &plan.fields[plan.zones[z].field],
-            z as u32,
-            &to,
-            &rng.nth(z as u64),
-        )
+        path(f, z as u32, &to, &rng.nth(z as u64))
     });
     let worn = plan.rng.fork("worn");
     for (z, way) in ways.into_iter().enumerate() {
@@ -41,6 +38,17 @@ pub fn paths(plan: &mut Plan) {
                 }
             }
         }
+    }
+}
+
+/// Where a way to something ends: there, or beside it if it lies in a pond of its own.
+fn ashore(f: &Field, z: u32, p: Point) -> Option<Point> {
+    let mut beside = Dir8::CARDINAL.iter().map(|d| p.step(*d).step(*d));
+    let free = |q: &Point| f.zone_at(*q) == z && f.use_at(*q) != Use::Taken;
+    if f.zone_at(p) == z {
+        Some(p)
+    } else {
+        beside.find(free)
     }
 }
 
@@ -346,6 +354,13 @@ pub fn grow(
         let rng = rng.at(p.x, p.y);
         let thing = &content.things[Ref::new(t)];
         if thing.stands != Stands::Floor {
+            let (w, h) = (i32::from(thing.size.0), i32::from(thing.size.1));
+            let mut tiles = (0..h).flat_map(|y| (0..w).map(move |x| Point::new(p.x + x, p.y + y)));
+            // Large ones reach over more than the tile they were chosen for.
+            let holds = |q: Point| f.area.has(q) && holds_up(f, &near, q) == Some(thing.stands);
+            if !tiles.all(|q| q == p || holds(q)) {
+                continue;
+            }
             // Nothing is in the way there, and nobody walks there: the tile stays what it was.
             let seed = feet.seed(f, thing, p, &rng);
             let level = f.level(p);
@@ -559,7 +574,8 @@ struct Nearby {
     magic: Vec<(u8, u8)>,
     /// For water: tiles to the nearest land, up to [`SHORE`] and one more, and where that is.
     shore: Vec<(u8, Point)>,
-    /// Something is there or beside it: a stair on a wall, a dock and the way of its boat.
+    /// Something is there or beside it: a stair on a wall, a dock and the way of its boat, or a hook
+    /// pulls one over it.
     held: Vec<bool>,
 }
 
@@ -621,6 +637,9 @@ impl Nearby {
                 }
             }
         }
+        for p in f.over.iter().filter(|p| f.area.has(**p)) {
+            held[f.area.index(*p)] = true;
+        }
         let wall = |p: Point| {
             f.area.tile(p).is_some_and(|t| {
                 t.cells
@@ -678,5 +697,55 @@ impl Nearby {
             }
         };
         if holds { by } else { 1.0 }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core_::{Area, AreaKind, Cell};
+
+    /// Ground all over, but for water from `x` to right before `to`.
+    fn land(x: i32, to: i32) -> Field {
+        let mut area = Area::new("", AreaKind::Surface, 9, 5);
+        for i in 0..area.tiles.len() {
+            let wet = (x..to).contains(&(i as i32 % 9));
+            area.tiles[i] = Tile::all(Cell {
+                form: if wet {
+                    Form::Liquid { depth: 1 }
+                } else {
+                    Form::Floor
+                },
+                level: 0,
+                material: 0,
+            });
+        }
+        Field::new(area, false)
+    }
+
+    #[test]
+    fn nothing_grows_where_a_hook_pulls_one_over_the_water() {
+        let content = Content::embedded().unwrap();
+        let mut f = land(2, 7);
+        f.over.extend((2..7).map(|x| Point::new(x, 2)));
+        let near = Nearby::of(&f, &content);
+        let at = |x, y| holds_up(&f, &near, Point::new(x, y));
+        assert_eq!((at(3, 1), at(3, 2)), (Some(Stands::Liquid), None));
+    }
+
+    #[test]
+    fn a_way_leads_to_the_side_of_a_pond() {
+        let mut f = land(9, 9);
+        f.zone.fill(0);
+        let pond = Point::new(5, 2);
+        for (x, y) in (-1..=1).flat_map(|y| (-1..=1).map(move |x| (x, y))) {
+            let p = Point::new(pond.x + x, pond.y + y);
+            let i = f.area.index(p);
+            f.zone[i] = NONE;
+            f.set(p, Use::Taken);
+        }
+        let to = ashore(&f, 0, pond).expect("ground beside it");
+        let way = path(&f, 0, &[to, Point::new(0, 0)], &Rng::new(1));
+        assert!(way.contains(&to) && way.contains(&Point::new(0, 0)));
     }
 }

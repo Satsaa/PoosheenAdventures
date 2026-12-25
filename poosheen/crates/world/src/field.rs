@@ -12,6 +12,8 @@ pub const NONE: u32 = u32::MAX;
 pub struct Field {
     pub area: Area,
     pub uses: Vec<Use>,
+    /// No ground, but one is pulled over it by a hook: nothing may stand there.
+    pub over: BTreeSet<Point>,
     /// The zone of each tile of whole level ground, or [`NONE`].
     pub zone: Vec<u32>,
     /// Tiles to the nearest one that is not of the zone, up to 255.
@@ -94,6 +96,7 @@ impl Field {
         Self {
             area,
             uses,
+            over: BTreeSet::new(),
             zone: vec![NONE; n],
             room: vec![0; n],
             sky,
