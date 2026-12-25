@@ -1030,12 +1030,20 @@ pub struct Arena {
 impl Sketch {
     /// Whether some of it is covered in what one of these names stands for.
     pub fn wears(&self, skins: &[Word]) -> bool {
-        let asked = |w: &Word| skins.iter().any(|s| s.key == w.key);
-        let shown = |w: &Word| match self.skins.iter().find(|s| s.0.key == w.key) {
+        self.worn(skins).next().is_some()
+    }
+
+    /// What decides whether each part and mark is there that is covered in what one of these names stands for.
+    pub fn worn<'a>(&'a self, skins: &'a [Word]) -> impl Iterator<Item = Option<&'a Num>> {
+        let asked = move |w: &Word| skins.iter().any(|s| s.key == w.key);
+        let shown = move |w: &Word| match self.skins.iter().find(|s| s.0.key == w.key) {
             Some((_, own)) => own.like.as_ref().is_some_and(asked),
             None => asked(w),
         };
-        self.parts.iter().any(|p| shown(&p.skin)) || self.marks.iter().any(|m| shown(&m.skin))
+        let parts = self.parts.iter().map(|p| (&p.skin, p.when.as_ref()));
+        let marks = self.marks.iter().map(|m| (&m.skin, m.when.as_ref()));
+        let all = parts.chain(marks).filter(move |(skin, _)| shown(skin));
+        all.map(|(_, when)| when)
     }
 
     /// Every number in it.

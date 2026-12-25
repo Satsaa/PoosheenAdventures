@@ -8,7 +8,7 @@
         skins: [("web", (like: "cloth"))],
         bones: [(name: "sail", role: "sail", both: true, at: ("hx * 0.62", "-hy * 0.15", "-hz * 0.45"))],
         parts: [
-            (bone: "@", skin: "main", shape: Limb(to: (0.03, -0.02, "-trail - hz * 0.7"), from_r: "hx * 0.80", to_r: 0.02), at: (0, 0, "-hz * 0.45"), join: Soft(0.05)),
+            (skin: "main", shape: Limb(to: (0.03, -0.02, "-trail - hz * 0.7"), from_r: "hx * 0.80", to_r: 0.02), at: (0, 0, "-hz * 0.45"), join: Soft(0.05)),
             (bone: "sail", skin: "web", times: 4, shape: Blade(half: "0.10 - 0.008 * i", length: "0.60 - 0.055 * i", thick: 0.018, bend: 0), at: ("0.05 * (4 - i)", "-0.012 * i", "0.02"), turn: (0, "82 + 24 * i", 0)),
             (bone: "sail", skin: "main", shape: Limb(to: (0.44, 0, 0.12), from_r: 0.040, to_r: 0.012), at: (0, 0.02, 0.02)),
         ],

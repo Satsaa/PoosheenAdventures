@@ -361,13 +361,15 @@ impl Book {
                 found.push((s, c, clip));
             }
         }
+        // Some wait on no map until something calls them. They come last, as nobody can go to them.
+        found.sort_by_key(|(s, ..)| self.there(*s).is_none());
         let mut plans = BTreeSet::new();
         let (first, more): (Vec<_>, Vec<_>) = found.into_iter().partition(|(s, ..)| {
             let g = &self.world.grown[self.species[*s].members[0]];
             plans.insert(g.plan)
         });
         let all = first.into_iter().chain(more).take(many);
-        all.map(|(s, c, clip)| body(&c, clip, self.page_of(s)))
+        all.map(|(s, c, clip)| body(&c, clip, self.there(s)))
             .collect()
     }
 
@@ -413,6 +415,12 @@ impl Book {
     fn page_of(&self, s: usize) -> Option<usize> {
         let first = self.species[s].members[0];
         self.ids.get(&format!("creature/{first}")).copied()
+    }
+
+    /// The page of a species of which one stands somewhere in this world.
+    fn there(&self, s: usize) -> Option<usize> {
+        let stands = |i: &usize| !self.found[*i].spots.is_empty();
+        self.page_of(s).filter(stands)
     }
 
     /// Creatures that could have it.

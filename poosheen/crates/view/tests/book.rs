@@ -522,7 +522,12 @@ fn who_is_shown_can_be_gone_to() {
     let mut checked = 0;
     for id in ids.iter().filter(|i| i.starts_with("ways/")) {
         let look = shown(&mut book, id, 0);
-        let who = look["links"][0].as_str().unwrap().to_owned();
+        let links: Vec<&str> = said(&look["links"]);
+        for one in links.iter().filter(|l| !l.is_empty()) {
+            let spots = page(&mut book, one)["spots"].clone();
+            assert_ne!(spots, serde_json::json!([]), "{id}: {one} is nowhere");
+        }
+        let who = links[0].to_owned();
         if who.is_empty() {
             continue;
         }

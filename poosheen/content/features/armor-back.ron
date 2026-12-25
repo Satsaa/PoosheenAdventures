@@ -1,6 +1,7 @@
+// Somebody strapped it on, to keep the beast at a gate.
 (
     slot: "back",
-    fit: (weight: 0.5, only: ["armored"], suits: [("fierce", 2)]),
+    fit: (weight: 0.5, needs: ["foe"], only: ["armored", "dungeon", "ruin"], suits: [("fierce", 2)], never: ["jelly", "ghostly", "plantlike", "water", "fire"]),
     names: ["Plate-backed"],
     sketch: (
         parts: [

@@ -114,9 +114,22 @@ impl Content {
         let mut makes = vec![(make, words)];
         for r in shown {
             let (mut make, mut words) = makes[0].clone();
-            suit(&mut words, &self.pieces[r].fit);
-            make.pieces.push((self.pieces[r].slot.clone(), vec![r]));
-            makes.push((make, words));
+            let (piece, stuff) = (&self.pieces[r], &self.stuffs[Ref::new(entry)]);
+            suit(&mut words, &piece.fit);
+            make.pieces.push((piece.slot.clone(), vec![r]));
+            makes.push((make.clone(), words.clone()));
+            // It may be there only on what has a word: verdigris on copper.
+            let whens = piece.sketch.worn(&stuff.plays).flatten();
+            for name in whens.flat_map(Num::names) {
+                let shuns = |f: &Fit| f.never.iter().any(|w| w.text == *name);
+                let dial = piece.sketch.dials.iter().any(|d| d.0 == *name);
+                if dial || shuns(&stuff.fit) || shuns(&piece.fit) {
+                    continue;
+                }
+                let mut words = words.clone();
+                words.add(name);
+                makes.push((make.clone(), words));
+            }
         }
         let mut out: Vec<(Ref<Craft>, Model)> = Vec::new();
         for (make, words) in &makes {
