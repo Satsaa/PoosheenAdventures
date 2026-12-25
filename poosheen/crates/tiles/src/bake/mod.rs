@@ -4,10 +4,12 @@ mod band;
 mod earth;
 mod eave;
 mod rock;
+pub mod stair;
 mod surface;
 mod wall;
 
 #[cfg(test)]
+pub use rock::Hit as Struck;
 pub use wall::up_wall;
 
 use crate::key::{Key, Mask, Phase, WHOLE};
