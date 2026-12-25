@@ -1,9 +1,11 @@
 //! The book as a page's script has it, in a worker or, without one, beside the picture.
 
+use crate::canvas::Contexts;
 use crate::wire;
 use content::Content;
 use pa_view::book::{Book as Inner, Image, Turned};
 use pa_view::form::Easel;
+use pa_view::watch::{Watch, tried};
 use pa_view::{Worlds, features, limits};
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
@@ -101,6 +103,10 @@ pub struct Screen {
     easel: Easel,
     most: u32,
     name: String,
+    watch: Watch,
+    contexts: Contexts,
+    /// The card is lost, or refuses to draw. There is no other for the same canvas.
+    gone: bool,
 }
 
 #[wasm_bindgen]
@@ -110,6 +116,7 @@ impl Screen {
     pub async fn on(canvas: web_sys::OffscreenCanvas) -> Result<Self, JsError> {
         let text = |e: &dyn std::fmt::Display| JsError::new(&e.to_string());
         let size = (canvas.width().max(1), canvas.height().max(1));
+        let contexts = Contexts::of(&canvas);
         let instance = wgpu::util::new_instance_with_webgpu_detection(
             wgpu::InstanceDescriptor::new_without_display_handle(),
         )
@@ -132,6 +139,7 @@ impl Screen {
             })
             .await
             .map_err(|e| text(&e))?;
+        let watch = Watch::over(&device);
         let mut config = surface
             .get_default_config(&adapter, size.0, size.1)
             .ok_or_else(|| JsError::new("this card cannot draw here"))?;
@@ -141,12 +149,19 @@ impl Screen {
         }
         surface.configure(&device, &config);
         let info = adapter.get_info();
+        let format = config.format;
+        let easel = tried(&device, || Easel::new(device.clone(), queue, format))
+            .await
+            .map_err(|e| text(&e))?;
         Ok(Self {
             most: device.limits().max_texture_dimension_2d,
-            easel: Easel::new(device, queue, config.format),
+            easel,
             name: format!("{} ({:?})", info.name, info.backend),
             surface,
             config,
+            watch,
+            contexts,
+            gone: false,
         })
     }
 
@@ -163,6 +178,11 @@ impl Screen {
         draw: impl FnOnce(&mut Easel, &wgpu::TextureView, (u32, u32)) -> Option<T>,
     ) -> Option<T> {
         use wgpu::CurrentSurfaceTexture as Got;
+        let said = self.watch.take();
+        self.gone |= said.lost.is_some() || said.wrong.is_some() || self.contexts.now() != Some(0);
+        if self.gone {
+            return None;
+        }
         let size = (w.clamp(1, self.most), h.clamp(1, self.most));
         if (self.config.width, self.config.height) != size {
             (self.config.width, self.config.height) = size;

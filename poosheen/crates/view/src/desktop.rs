@@ -426,6 +426,12 @@ impl Host for Desktop {
     fn failed(&mut self, why: &str) {
         eprintln!("no picture: {why}");
     }
+
+    fn trouble(&mut self, says: Option<&str>) {
+        if let Some(says) = says {
+            eprintln!("{says}");
+        }
+    }
 }
 
 /// Another seed, short enough to say aloud.
