@@ -684,6 +684,18 @@ fn model(kit: &mut Kit, side: usize, what: What) -> Keep {
             let place = |long: f32, i: u8, n: u8, bar: f32| {
                 (long * f32::from(i) / f32::from(n + 1) - bar / 2.0).round() + bar / 2.0
             };
+            // As many bars as leave half of the opening to the panes. The frame hides some of those from who looks along
+            // it, and so does each bar, by as much as they stand out before the panes.
+            let fitting = |most: u8, long: f32, bar: f32, aslant: f32| {
+                let open = long / 2.0 - (deep + 1.0) * aslant;
+                let fits = |n: &u8| f32::from(*n) * (bar + aslant) <= open;
+                (1..=most).rev().find(fits).unwrap_or(0)
+            };
+            let aside = falls(side).abs() as f32 / k;
+            let bars = (
+                fitting(bars.0, 2.0 * f32::from(half), across, aside),
+                fitting(bars.1, hole.tall, bar, k),
+            );
             let mut rod = |half: V3, x: f32, z: f32| {
                 kit.block((TRIM, 3), half, [x, -deep, z], 0.0);
                 let around = [half[0] + 0.05, half[1] + 0.3, half[2] + 0.05];
