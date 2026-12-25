@@ -623,9 +623,7 @@ fn shade(
                 px: [p, p],
                 period: [f32::from(GROUND_PERIOD); 2],
                 time: 0.0,
-                flow: None,
                 variant: 0,
-                lively: 1.0,
                 patch: None,
             },
         )
