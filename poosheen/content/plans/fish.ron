@@ -7,7 +7,7 @@
     gaits: [("swim", 1)],
     size: (0.95, 1.15),
     sketch: (
-        dials: [("bulk", (0, 1)), ("long", (0, 1)), ("fins", (0.8, 1.5)), ("spin", (0, 1))],
+        dials: [("bulk", (0, 1)), ("long", (0, 1)), ("fins", (0.8, 1.5)), ("spin", (0, 1)), ("crest", (0, 3))],
         lets: [("grim", "rank > 0"), ("hw", "0.20 + 0.10 * bulk"), ("hd", "0.28 + 0.08 * long"), ("hh", "0.20 + 0.10 * bulk")],
         bones: [
             (name: "body", at: (0, 0.05, "hh + 0.03")),
@@ -22,7 +22,11 @@
             (bone: "tailfin", skin: "accent", shape: Blade(half: 0.07, length: "0.18 * fins", thick: 0.025, bend: -0.08), turn: (140, 0, 0)),
             (bone: "body", when: "grim", skin: "horn", times: 4, shape: Limb(to: ("0.10 + 0.02 * i", -0.06, "0.12 - 0.05 * i"), from_r: 0.030, to_r: 0.005), at: ("hw * (0.50 + 0.12 * i)", "-0.05 * i", "hh * (0.92 - 0.26 * i)"), mirror: true),
             (bone: "fin", skin: "accent", shape: Blade(half: 0.10, length: "0.24 * fins", thick: 0.025, bend: -0.1), turn: (0, 112, -20)),
-            (bone: "body", skin: "accent", times: 4, shape: Limb(to: (0, -0.10, "(0.24 - 0.04 * i) * fins"), from_r: 0.045, to_r: 0.012), at: (0, "0.16 - 0.10 * i", "hh * (0.98 - 0.03 * i * i)"), join: Soft(0.04)),
+            // On its back: a row of spikes, a sail on ribs, or one fin.
+            (bone: "body", skin: "accent", when: "(crest > 1) * (crest < 2)", shape: Web(a: (0, 0.02, "0.26 * fins"), b: (0, "-hd * 1.1", "0.14 * fins"), thick: 0.022, sag: 0.12), at: (0, "hd * 0.55", "hh * 0.80")),
+            (bone: "body", skin: "accent", when: "(crest > 1) * (crest < 2)", times: 4, shape: Limb(to: (0, "0.06 - 0.10 * i", "(0.29 - 0.035 * i) * fins"), from_r: 0.034, to_r: 0.016), at: (0, "hd * 0.55 - 0.03 * i", "hh * 0.80")),
+            (bone: "body", skin: "accent", when: "crest > 2", shape: Web(a: (0, "-hd * 0.75", "0.32 * fins"), b: (0, "-hd * 0.80", 0), thick: 0.034, sag: 0.10), at: (0, "hd * 0.35", "hh * 0.86")),
+            (bone: "body", skin: "accent", when: "crest < 1", times: 4, shape: Limb(to: (0, -0.10, "(0.24 - 0.04 * i) * fins"), from_r: 0.045, to_r: 0.012), at: (0, "0.16 - 0.10 * i", "hh * (0.98 - 0.03 * i * i)"), join: Soft(0.04)),
         ],
         marks: [(bone: "body", skin: "pale", shape: Egg(("hw * 0.9", "hd", "hh * 0.5")), at: (0, 0.08, "-hh * 0.72"))],
         sockets: [
