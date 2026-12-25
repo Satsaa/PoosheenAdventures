@@ -426,7 +426,7 @@ impl Wild {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use content::habit::Between;
+    use content::habit::{Between, Deed, Habit};
     use life::Circumstances;
 
     /// Whatever grows has something to do at any hour, and whoever has phases gets through them.
@@ -461,5 +461,40 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// What passes for a thing shows its front while it does, as most things have no other side. Then it goes on as it
+    /// likes.
+    #[test]
+    fn who_passes_for_a_thing_shows_its_front() {
+        let c = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
+        let mut seen = 0;
+        for (plan, name, _) in c.plans.iter().filter(|p| !p.2.things.is_empty()) {
+            let own = Species::new(plan, &Circumstances::default(), 1, &c).member(0, &c);
+            let body = Body::new(&own, &c);
+            let shows = |h: &Habit| {
+                let mut all = h.beats.iter().filter_map(|b| b.all.as_ref());
+                all.any(|d| matches!(d, Deed::Do { front: true, .. }))
+            };
+            let mut habits = c.habits.iter().map(|h| h.2);
+            let habit = habits
+                .find(|h| shows(h) && own.words.weigh(&h.fit) > 0.0)
+                .unwrap_or_else(|| panic!("{name} never shows its front"));
+            let part = turn::Part {
+                body: &body,
+                role: turn::Role::Other,
+                phase: 0,
+                before: 0,
+                way: turn::Way::new((0..5).map(|x| Point::new(x, 0)).collect()),
+                looks: (Dir8::N, Dir8::W),
+            };
+            let (tracks, _) = turn::play(&[part], habit, 60.0, &Rng::new(5), |_, _, far| far);
+            let at = |t: f32| tracks[0].at(t).facing;
+            assert_eq!(at(1.0), Dir8::S, "{name}");
+            assert!((0..600).any(|t| at(t as f32 * 0.1) == Dir8::E), "{name}");
+            assert_eq!(at(60.1), Dir8::W, "{name}");
+            seen += 1;
+        }
+        assert!(seen > 0);
     }
 }

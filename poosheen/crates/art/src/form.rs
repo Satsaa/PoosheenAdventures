@@ -1281,35 +1281,51 @@ mod tests {
     /// Webs between bones lie on what the drawings show of them at every moment, open or folded.
     #[test]
     fn webs_go_along_with_their_bones() {
-        let content = Content::embedded().expect("content");
-        let all = (content.models.iter()).flat_map(|m| std::iter::once(m.2).chain(m.2.kin.iter()));
-        let winged = all.filter(|m| m.parts.iter().any(|p| p.and.is_some()));
+        // Only creatures have wings, and they are not among the models: a wing alone, that beats.
+        let wing = r#"(
+            front: 0.5,
+            skins: [(ramp: "bark"), (ramp: "leaf")],
+            bones: [
+                (name: "wrist", at: (0.2, 0, 0.9)),
+                (name: "hold", at: (0, 0, 0.3)),
+                (name: "rib{i}", times: 3, parent: "wrist"),
+                (name: "tip{i}", times: 3, parent: "rib{i}", at: ("0.7 * cos(30 * i - 30)", "-0.05 * i", "-0.7 * sin(30 * i - 30)")),
+            ],
+            parts: [
+                (bone: "rib{i}", times: 2, skin: 1, shape: Web(a: (0.1, 0, 0), b: (0, 0, -0.1), thick: 0.013, sag: 0.2), toward: "tip{i}", and: "tip{i+1}"),
+                (bone: "wrist", skin: 1, shape: Web(a: (0.1, 0, 0), b: (0, 0, -0.1), thick: 0.013, sag: 0.2), toward: "tip3", and: "hold"),
+                (bone: "rib{i}", times: 3, skin: 0, shape: Limb(to: (0.1, 0, 0), from_r: 0.03, to_r: 0.012), toward: "tip{i}"),
+            ],
+            clips: {"idle": (seconds: 1, frames: 8, tracks: [
+                (bone: "rib1", of: Turn, waves: [(amount: (0, 22, 0))]),
+                (bone: "rib3", of: Turn, waves: [(amount: (0, -22, 0))]),
+            ])},
+        )"#;
+        let content = Content::embedded_with(&[("models/test-wing.ron", wing)]).expect("content");
+        let named = content.models.iter().find(|m| m.1 == "test-wing");
+        let model = named.expect("the wing").2;
+        let (word, clip) = model.clips.iter().next().expect("a clip");
+        let mut form = Form::new(Arc::new(model.clone()));
         let mut seen = 0;
-        for model in winged.take(3) {
-            let mut form = Form::new(Arc::new(model.clone()));
-            for (word, clip) in &model.clips {
-                for k in 0..4 {
-                    let seconds = f64::from(clip.seconds) * f64::from(k) / 4.0;
-                    form.pose(word, seconds);
-                    let joints = free(model, clip, moment(clip, seconds), form.camera);
-                    let solids = Solid::all(&form.model, &form.plan, &joints, form.camera);
-                    for s in form.skins.iter().filter(|s| s.loose && s.web.is_some()) {
-                        let part = form.plan.pieces[s.piece].part;
-                        // Those that flow into others are not on their own surface.
-                        let [m] = &solids[s.solid].pieces[..] else {
-                            continue;
-                        };
-                        assert_eq!(m.part, part);
-                        let thick = thinnest(&m.placed.shape) * m.placed.scale + m.placed.grown;
-                        for c in &form.corners[s.first..s.first + s.quads.len() * 4] {
-                            let d = m.placed.distance(m.placed.inside(c.at));
-                            // Where its edge would hang in beyond its foot, nothing is left of it but there.
-                            let foot = len(sub(c.at, m.placed.at)) < thick * 2.0;
-                            let on = d < thick * 0.2 + stands_out(m.grain) + 1e-4;
-                            assert!(on || (foot && d.is_finite()), "{word} {seconds}: {d} off");
-                            seen += 1;
-                        }
-                    }
+        for k in 0..4 {
+            let seconds = f64::from(clip.seconds) * f64::from(k) / 4.0;
+            form.pose(word, seconds);
+            let joints = free(model, clip, moment(clip, seconds), form.camera);
+            let solids = Solid::all(&form.model, &form.plan, &joints, form.camera);
+            for s in form.skins.iter().filter(|s| s.loose && s.web.is_some()) {
+                let part = form.plan.pieces[s.piece].part;
+                let [m] = &solids[s.solid].pieces[..] else {
+                    panic!("a web that flows into something else");
+                };
+                assert_eq!(m.part, part);
+                let thick = thinnest(&m.placed.shape) * m.placed.scale + m.placed.grown;
+                for c in &form.corners[s.first..s.first + s.quads.len() * 4] {
+                    let d = m.placed.distance(m.placed.inside(c.at));
+                    // Where its edge would hang in beyond its foot, nothing is left of it but there.
+                    let foot = len(sub(c.at, m.placed.at)) < thick * 2.0;
+                    let on = d < thick * 0.2 + stands_out(m.grain) + 1e-4;
+                    assert!(on || (foot && d.is_finite()), "{word} {seconds}: {d} off");
+                    seen += 1;
                 }
             }
         }
