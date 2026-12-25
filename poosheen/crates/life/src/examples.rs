@@ -512,8 +512,9 @@ mod tests {
         let mut entries: Vec<Entry> = on.map(|d| (Detail::FOLDER, d.0.index)).collect();
         assert!(!entries.is_empty(), "nothing lies on cloth");
         entries.push((Zone::FOLDER, cloth.index));
-        let plated = c.features.find("armor-back").expect("a plated back");
-        entries.push((Feature::FOLDER, plated.index));
+        // Features of armor are told by their names, as no other thing they have in common says it.
+        let plates = c.features.iter().filter(|f| f.1.starts_with("armor-"));
+        entries.extend(plates.map(|f| (Feature::FOLDER, f.0.index)));
         for entry in entries {
             let found = examples(entry, &[], 1, 200, &c);
             assert!(!found.is_empty(), "nobody has {entry:?}");

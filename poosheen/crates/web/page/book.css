@@ -28,7 +28,7 @@
 #book.busy .top::after { content: ""; position: absolute; top: 0; left: 0; width: 30%; height: 2px; background: var(--on); animation: along 1.2s ease-in-out infinite alternate; }
 @keyframes along { to { left: 70%; } }
 
-#book canvas { transition: none; flex: none; display: block; position: static; height: auto; opacity: 1; image-rendering: pixelated; touch-action: auto; }
+#book canvas { transition: none; flex: none; display: block; position: static; width: auto; height: auto; opacity: 1; image-rendering: pixelated; touch-action: auto; }
 #book article { display: none; grid-area: 2 / 1 / 4 / 1; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 24px; outline: none; background: #14111f; overflow-wrap: anywhere; }
 #book.reading article { display: block; }
 #book.reading :is(nav, .rows, .none) { visibility: hidden; }

@@ -13,13 +13,15 @@
             nouns: ["Mimic", "Biting Chest", "Greedy Chest"],
             fit: (suits: [("dungeon", 5), ("ruin", 4), ("cave", 2), ("settled", 0.2), ("open", 0.3)]),
             sketch: (
-                skins: [("flesh", (like: "tongue", shine: 0.5, polish: 0.6)), ("fang", (like: "white"))],
+                skins: [("flesh", (like: "tongue", shine: 0.5, polish: 0.6)), ("fang", (like: "white")), ("board", (ramp: "wood", shine: 0.3, polish: 0.2, grain: Planks(0.2))), ("nail", (like: "metal", shine: 0.6, polish: 0.5))],
                 bones: [
                     (name: "fangs", role: "fangs", parent: "body", at: (0, 0.25, 0.33)),
                     (name: "overbite", role: "fangs", parent: "lid", at: (0, 0.50, 0)),
                     (name: "tongue", role: "tongue", parent: "body", at: (0.03, 0.10, 0.31), turn: (0, 0, -6)),
                     (name: "tongue2", role: "tongue", parent: "tongue", at: (0, 0.22, 0.02)),
                     (name: "peep", role: "peep", parent: "body", at: (-0.08, 0.24, 0.52)),
+                    // In the middle of the barrel that the lid is half of.
+                    (name: "mended", role: "bristles", parent: "lid", at: (0, 0.26, 0)),
                 ],
                 parts: [
                     (bone: "fangs", times: 7, skin: "fang", shape: Limb(to: (0, 0.02, "0.10 + 0.05 * (i % 2)"), from_r: 0.040, to_r: 0.005), at: ("0.100 * (i - 4)", 0, 0)),
@@ -32,6 +34,10 @@
                     (bone: "peep", skin: "flesh", shape: Limb(to: (-0.08, -0.17, -0.18), from_r: 0.026, to_r: 0.040), at: (0.17, 0.01, -0.02)),
                     (bone: "peep", skin: "white", shape: Ball(0.085)),
                     (bone: "peep", skin: "white", shape: Ball(0.050), at: (0.17, 0.01, -0.02)),
+                    // The lid of a great one has been nailed shut before, more than once.
+                    (bone: "mended", when: "rank > 1", times: 3, skin: "board", shape: Box((0.16, 0.026, 0.045), 0.008), at: ("0.06 * (i % 2) - 0.03", "0.27 * cos(26 * i - 2)", "0.36 * sin(26 * i - 2)"), turn: ("26.5 * i - 8.5", "3 - 6 * (i % 2)", 0)),
+                    (bone: "mended", when: "rank > 1", times: 3, skin: "nail", shape: Ball(0.019), at: ("0.06 * (i % 2) + 0.09", "0.296 * cos(26 * i - 2)", "0.386 * sin(26 * i - 2)")),
+                    (bone: "mended", when: "rank > 1", times: 3, skin: "nail", shape: Ball(0.019), at: ("0.06 * (i % 2) - 0.15", "0.296 * cos(26 * i - 2)", "0.386 * sin(26 * i - 2)")),
                 ],
                 marks: [
                     (bone: "peep", skin: "glare", shape: Egg((0.036, 0.1, 0.044)), at: (0, 0.08, 0), keep: true, glint: "glare"),
