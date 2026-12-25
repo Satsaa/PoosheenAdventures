@@ -18,13 +18,15 @@ fn repeat(span: &Span) -> i32 {
 }
 
 /// A shorter span whose part looks the same, so that long ones need no pieces of their own. One that sags
-/// or stands on arches is shaped by its whole length, and is its own likeness.
+/// or stands on arches is shaped by its whole length, and so are the stones of one that is a single rock. These are
+/// their own likeness.
 pub fn likeness(span: &Span, long: i32, part: i32) -> (i32, i32) {
     let q = repeat(span);
     let short = 2 * END + 2 * q + (long - 2 * END).rem_euclid(q);
     if span.sag.0 > 0.0
         || span.bow.0 > 0.0
         || matches!(span.support, Some(Support::Arches { .. }))
+        || span.deck.build == Build::Solid
         || long <= short
     {
         (long, part)

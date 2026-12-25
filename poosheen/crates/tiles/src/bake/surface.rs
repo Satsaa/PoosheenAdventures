@@ -5,6 +5,7 @@ use crate::key::{GROUND_PERIOD, Phase};
 use crate::noise::{hash, noise};
 use crate::paint::{Ink, MIDDLE, Spot, Trait, look};
 use art::Texel;
+use core::f32::consts::SQRT_2;
 use core_::{Dir8, Tri};
 
 /// Two materials with the same pattern do not lie in step.
@@ -105,17 +106,20 @@ impl Stock {
         let p = self.px as f32;
         let period = f32::from(GROUND_PERIOD);
         let (dx, dy) = flow.delta();
-        // Tile diagonals for a diagonal fall, so that it wraps with the tiles.
+        // Half tile diagonals for a diagonal fall, so that it wraps with the tiles. A strand is as wide and as long there as
+        // anywhere, so in these it is more.
+        let slant = if flow.diagonal() { SQRT_2 } else { 1.0 };
         let (px, py) = ((x as f32 + 0.5) / p, (y as f32 + 0.5) / p);
         let along = px * dx as f32 + py * dy as f32;
         let across = px * dy as f32 - py * dx as f32;
         let s = seed(material);
         // Strands a few pixels wide, broken a few times to a tile of fall.
         let run = |size: f32, breaks: f32, s: u32| {
+            let (size, breaks) = (size * slant, (breaks / slant).round());
             let high = size * breaks;
             noise(across, (along - time) * high, size, [period, high], s)
         };
-        let n = noise(across, 0.5, 0.19, [period, 1.0], s) * 0.3
+        let n = noise(across, 0.5, 0.19 * slant, [period, 1.0], s) * 0.3
             + run(0.11, 2.0, s ^ 1) * 0.45
             + run(0.06, 3.0, s ^ 2) * 0.25;
         let m = self.material(material);

@@ -884,12 +884,7 @@ pub fn stairs(a: &Around, span: u16, strip: &Strip, chunk: Point, size: i32, out
                 right: right.min(1) as u8,
                 foot: row == 0 && a.beyond(p, t, false) == Rim::Ends,
                 top: row + 1 == depth && a.beyond(p, t, true) == Rim::Ends,
-                phase: (if matches!(face, Dir8::E | Dir8::W) {
-                    p.y
-                } else {
-                    p.x
-                })
-                .rem_euclid(i32::from(WALL_PERIOD)) as u8,
+                phase: left.rem_euclid(i32::from(WALL_PERIOD)) as u8,
                 north: a.north(p, c.level),
                 mask: bit,
             };

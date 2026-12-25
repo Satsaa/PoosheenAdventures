@@ -7,14 +7,14 @@ use super::wall::SLAB;
 use super::{FLAT, FLOW_FRAMES, Stock, line, offset, texel};
 use crate::around::{ANGLE, STOPS, TIES, TURNS, next};
 use crate::key::{Band, GROUND_PERIOD, PLAIN, ROCK_PERIOD, Style};
-use crate::noise::{hash, noise, unit};
+use crate::noise::{cells, hash, noise, unit};
 use crate::north::LOST;
 use crate::paint::{Ink, MIDDLE, Spot};
 use crate::scraps;
 use art::sheet::Cover;
 use art::{Bitmap, Texel};
 use content::Edging;
-use core::f32::consts::{PI, TAU};
+use core::f32::consts::{PI, SQRT_2, TAU};
 use core_::{Dir8, Point, Tri};
 
 /// The end of a strip that goes on straight, in sixteenths of a turn.
@@ -116,8 +116,11 @@ struct At {
     s: f32,
     /// The same as `s`, but straight on past the ends of the edge.
     off: f32,
-    /// Along the edge, in pixels of the map: goes on from edge to edge and wraps with the tiles.
+    /// Where the nearest place of the edge is, in pixels of the map east or south: goes on from edge to edge and wraps
+    /// with the tiles. All that is the same here lies straight across the edge.
     u: f32,
+    /// Pixels of the edge to one of `u`: more than one along a slant, where nothing may be drawn out for it.
+    slant: f32,
     /// The place in tiles, for noise that goes on around corners too.
     at: [f32; 2],
     time: f32,
@@ -194,14 +197,25 @@ impl Stock {
                 if s > most {
                     continue;
                 }
-                let u = if edge.way[0].abs() > 0.1 { wx } else { wy };
+                let u = if edge.way[0].abs() > 0.1 {
+                    wx + off * edge.way[1]
+                } else {
+                    wy
+                };
+                let slant = if (edge.way[0] * edge.way[1]).abs() > 0.1 {
+                    SQRT_2
+                } else {
+                    1.0
+                };
                 let at = At {
                     x: ox + x,
                     y: oy + y,
                     t,
                     s,
                     off,
-                    u,
+                    // A hair on, as along a slant these are halves, and rounding would decide.
+                    u: u + 0.01,
+                    slant,
                     at: [wx / p, wy / p],
                     time,
                     south: edge.way[0],
@@ -672,11 +686,17 @@ impl Stock {
                 // The water above goes on over the lip in slow round lobes, then breaks.
                 let period = f32::from(GROUND_PERIOD);
                 let lobe = |size: f32, shift: f32| {
-                    let n = (period / size).round();
+                    let n = (period * at.slant / size).round();
                     libm::sinf(PI * n * (at.u / p + shift) / period).abs()
                 };
                 let sway = 0.05 * libm::sinf(TAU * at.time);
-                let n = noise(at.u / p, at.time * 4.0, 0.2, [period, 4.0], 31);
+                let n = noise(
+                    at.u / p * at.slant,
+                    at.time * 4.0,
+                    0.2,
+                    [period * at.slant, 4.0],
+                    31,
+                );
                 let d =
                     p * (0.13 + 0.09 * lobe(0.5, sway) + 0.05 * lobe(0.31, 0.2 - sway) + 0.05 * n);
                 if at.s <= d - p * 0.08 {
@@ -698,7 +718,9 @@ impl Stock {
                 let ramp = self
                     .foam(liquid)
                     .unwrap_or(self.material(liquid).ramp.index);
-                let run = |size: f32, k: u32| noise(at.u / p - at.time, 0.5, size, [1.0, 1.0], k);
+                let run = |size: f32, k: u32| {
+                    noise(at.u / p - at.time, 0.5, size / at.slant, [1.0, 1.0], k)
+                };
                 let place = noise(at.at[0], at.at[1], 0.4, PERIOD, 35);
                 if matches!(b.style, Style::Spray(_)) {
                     let d = p * (0.04 + 0.13 * run(0.2, 33) * place * 1.5);
@@ -804,16 +826,19 @@ impl Stock {
                 if s > wide + 1.0 {
                     return None;
                 }
-                let n = i32::from(GROUND_PERIOD) * 3;
+                // Three stones to a tile of its length, whichever way it runs.
+                let n = cells(f32::from(GROUND_PERIOD) * at.slant, 1.0 / 3.0);
                 let every = f32::from(GROUND_PERIOD) * p / n as f32;
+                // Joints are one line of pixels wide. Those across a slant lie half as far apart.
+                let fine = if at.slant > 1.0 { 0.5 } else { 1.0 };
                 let i = (at.u / every).floor();
                 let along = at.u - i * every;
                 let id = hash((i as i32).rem_euclid(n), 5, seed(under));
                 ink.ramp = m.ramp.index;
                 ink.lean = [0.0; 2];
-                ink.step = if s > wide || along < 1.0 {
+                ink.step = if s > wide || along < fine {
                     MIDDLE - 2.0
-                } else if along < 2.0 || s < 1.0 {
+                } else if along < 2.0 * fine || s < 1.0 {
                     MIDDLE + 2.0
                 } else {
                     MIDDLE + if unit(id, 1) < 0.3 { 0.0 } else { 1.0 }
@@ -825,7 +850,13 @@ impl Stock {
                 }
                 ink.ramp = m.ramp.index;
                 ink.lean = [0.0; 2];
-                let n = noise(at.u / p, 0.5, 0.4, [f32::from(GROUND_PERIOD), 1.0], 63);
+                let n = noise(
+                    at.u / p,
+                    0.5,
+                    0.4 / at.slant,
+                    [f32::from(GROUND_PERIOD), 1.0],
+                    63,
+                );
                 ink.step = if s > wide {
                     0.0
                 } else if s < 1.0 {
@@ -937,10 +968,10 @@ impl Stock {
     /// Spray is loose pixels, thinner toward its edge, never a white ball.
     fn loose(&self, at: &At, inside: f32) -> f32 {
         let round = i32::from(GROUND_PERIOD) * self.px;
-        let u = (at.u.floor() as i32).rem_euclid(round);
+        let (x, y) = (at.x.rem_euclid(round), at.y.rem_euclid(round));
         let step = (at.time * 8.0) as u32;
         let there = (0.25 - inside * 0.12).clamp(0.0, 0.7);
-        if unit(hash(u, at.s.floor() as i32, 63 + step), 1) < there {
+        if unit(hash(x, y, 63 + step), 1) < there {
             inside
         } else {
             f32::MAX
@@ -951,8 +982,10 @@ impl Stock {
     /// one is at a time of its life, and how big, in tiles.
     fn balls(&self, at: &At, seed: u32, go: impl Fn(u32, f32) -> (f32, f32)) -> f32 {
         let p = self.px as f32;
-        let n = i32::from(GROUND_PERIOD) * 5;
-        let every = p / 5.0;
+        // Five to a tile of the edge, whichever way it runs.
+        let many = (5.0 * at.slant).round();
+        let n = i32::from(GROUND_PERIOD) * many as i32;
+        let every = p / many;
         let base = (at.u / every).floor() as i32;
         let mut best = f32::MAX;
         for i in -2..=2 {
@@ -960,7 +993,8 @@ impl Stock {
                 let id = hash((base + i).rem_euclid(n), ball, seed);
                 let (s, r) = go(id, (at.time + unit(id, 1)).fract());
                 let u = ((base + i) as f32 + unit(id, 2)) * every;
-                let d = ((at.u - u).powi(2) + (at.s - s * p).powi(2)).sqrt() - r * p;
+                let along = (at.u - u) * at.slant;
+                let d = (along * along + (at.s - s * p).powi(2)).sqrt() - r * p;
                 best = best.min(d);
             }
         }
@@ -1000,6 +1034,47 @@ mod tests {
         let of = |name| content.materials.find(name).expect("it is there").index;
         let (rock, grass) = (of("rock"), of("grass"));
         (Tileset::new(&Arc::new(content), 32), rock, grass)
+    }
+
+    /// The stones of a kerb are as long along a slant as along a straight way.
+    #[test]
+    fn no_kerb_is_drawn_out() {
+        let (set, ..) = stock();
+        let stock = &set.stock;
+        let kerbs = (0..stock.materials.len() as u16)
+            .filter(|m| {
+                let verge = stock.material(*m).verge;
+                verge.is_some_and(|v| matches!(v.build, Edging::Kerb))
+            })
+            .collect::<Vec<_>>();
+        assert!(!kerbs.is_empty());
+        for under in kerbs {
+            for (slant, by) in [(1.0, 1.0), (SQRT_2, 0.5)] {
+                let round = f32::from(GROUND_PERIOD) * 32.0;
+                let many = (round / by) as i32;
+                let joints = (0..many)
+                    .filter(|i| {
+                        let at = At {
+                            x: 0,
+                            y: 0,
+                            t: 0.0,
+                            s: 2.5,
+                            off: 2.5,
+                            u: *i as f32 * by + 0.01,
+                            slant,
+                            at: [0.0; 2],
+                            time: 0.0,
+                            south: 1.0,
+                        };
+                        let spot = stock.spot((0, 0), 0, 0, 0, 0.0);
+                        let texel = stock.verge(under, 0.0, &at, &spot).unwrap();
+                        texel.tone < 60
+                    })
+                    .count();
+                let long = f32::from(GROUND_PERIOD) * slant / joints as f32;
+                assert!((0.31..0.36).contains(&long), "{slant}: {long} tiles");
+            }
+        }
     }
 
     #[test]
