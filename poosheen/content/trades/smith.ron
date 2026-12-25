@@ -13,7 +13,7 @@
         (from: 18.5, at: Near(["inn", "square"]), does: "does not talk about iron"),
         (from: 21.5, at: Home, does: "sleeps", asleep: true),
     ],
-    sells: ["builder"],
+    sells: ["builder", "weapon"],
     wants: [
         "to make one thing nobody ever hits anything with",
         "a quiet apprentice",

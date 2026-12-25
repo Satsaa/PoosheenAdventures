@@ -6,6 +6,7 @@
 //!
 //! A new *kind* of entry is a struct with [`Kind`] and one line in [`kinds!`].
 
+mod answers;
 mod arms;
 mod cluster;
 mod craft;
@@ -565,6 +566,12 @@ macro_rules! kinds {
                     content.arm(&mut problems);
                     content.craft(&mut problems);
                 }
+                if problems.is_empty() {
+                    problems.extend(content.unanswered().into_iter().map(|(file, p)| {
+                        let text = files.iter().find(|(f, _)| *f == file).map_or("", |(_, t)| t);
+                        format!("{file}{}: {p}", line(text, &p))
+                    }));
+                }
                 // A failed entry shifts the numbers after it, so a set with problems is never handed out.
                 if problems.is_empty() {
                     let mut content = content;
@@ -865,6 +872,27 @@ mod tests {
             towns += usize::from(new.is_some());
         }
         assert!(towns > 0);
+    }
+
+    #[test]
+    fn a_word_no_creature_has_or_heeds_is_an_error() {
+        let grave = include_str!("../../../content/themes/grave.ron")
+            .replace("foes: [\"night\"]", "foes: [\"undead\"]");
+        for (path, text, why) in [
+            (
+                "habits/hum.ron",
+                "(about: \"\", beats: [()],\n fit: (only: [\"airborn\"]))",
+                "habits/hum.ron:2: no creature is ever \"airborn\"",
+            ),
+            (
+                "themes/grave.ron",
+                grave.as_str(),
+                "foes that are \"undead\" are like all others",
+            ),
+        ] {
+            let e = Content::embedded_with(&[(path, text)]).err().unwrap();
+            assert!(e.len() == 1 && e[0].contains(why), "{e:?}");
+        }
     }
 
     #[test]

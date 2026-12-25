@@ -11,7 +11,7 @@
         (from: 18, at: Near(["square"]), does: "sells it as a bargain", acts: "sell"),
         (from: 21, at: Home, does: "sleeps", asleep: true),
     ],
-    sells: ["harvest", "ware"],
+    sells: ["harvest", "fruit", "apparel", "charm"],
     wants: [
         "one customer who does not squeeze the fruit",
     ],

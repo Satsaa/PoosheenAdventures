@@ -1,0 +1,14 @@
+(
+    name: "Iron coffer",
+    about: "The keyhole has teeth. Somebody has fed it lately.",
+    tags: ["container", "chest"],
+    models: [("iron-coffer", 1)],
+    solid: true,
+    // Where there are guards there is something to guard.
+    holds: (
+        top: 0.38,
+        locks: true,
+        at: [("castle", 2.5), ("mine", 2.5), ("tower", 1.5), ("dungeon", 1.3), ("open", 0.3), ("holy", 0.3)],
+        usual: (any: ["money", "treasure", "weapon"], chance: 0.9, many: (1, 3)),
+    ),
+)

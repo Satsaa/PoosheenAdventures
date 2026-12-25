@@ -1,6 +1,6 @@
 (
     slot: "horns",
-    fit: (weight: 0.6, only: ["cave", "ice", "mineral", "crystal"], suits: [("cave", 2), ("ice", 3)], never: ["folk", "airborne", "tentacled", "ghostly", "finned"]),
+    fit: (weight: 0.6, only: ["cave", "ice", "mineral"], suits: [("cave", 2), ("ice", 3)], never: ["folk", "airborne", "tentacled", "ghostly", "finned"]),
     words: ["crystalline"],
     names: ["Shard"],
     light: (color: 0xd0d0ff, reach: 1.6, power: 0.5),

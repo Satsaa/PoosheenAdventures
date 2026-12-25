@@ -19,7 +19,7 @@
     stairs: "stairs",
     dim: (0.80, 0.92),
     likes: [("earth", 2)],
-    foes: ["desert"],
+    foes: ["dry"],
     words: ["Sandy", "Warm", "Whistling"],
     moods: [("cave-amber", 1)],
     patches: [("dirt", 1), ("wet_sand", 1), ("badlands", 2)],

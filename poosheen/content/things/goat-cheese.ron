@@ -1,1 +1,1 @@
-(name: "Goat cheese", about: "It knows when you have entered the room.", tags: ["ware", "savoury"], models: [("goat-cheese", 1)], item: ())
+(name: "Goat cheese", about: "It knows when you have entered the room.", tags: ["ware", "savoury", "food"], models: [("goat-cheese", 1)], item: ())
