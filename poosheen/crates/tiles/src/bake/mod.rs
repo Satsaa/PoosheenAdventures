@@ -246,7 +246,7 @@ impl Stock {
     pub fn bake_mirrored(&self, key: &Key) -> Option<Piece> {
         let mut frames = match key {
             _ if !self.mirrors(key) => return None,
-            Key::Wall(w) => vec![self.wall_mirrored(w, &self.picture(key, 0.0))],
+            Key::Wall(w) => vec![self.wall_mirrored(w)],
             Key::Span(s) => vec![crate::span::bake_mirrored(self, s)],
             Key::Strew { .. } => {
                 let Piece { frames, .. } = self.bake(key);

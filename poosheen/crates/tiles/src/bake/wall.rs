@@ -2,14 +2,17 @@
 
 use super::surface::seed;
 use super::{FLAT, Frame, Stock, facing, line, offset, texel, triangle};
-use crate::key::{Edge, GROUND_PERIOD, Hang, Mitre, Over, Phase, Rim, Skirt, WALL_PERIOD, Wall};
+use crate::key::{
+    Edge, GROUND_PERIOD, Hang, Key, Mitre, Over, Phase, ROCK_PERIOD, Rim, Skirt, WALL_PERIOD,
+    WHOLE, Wall,
+};
 use crate::noise::{cells, hash, noise, unit, wave};
 use crate::north::deep;
 use crate::paint::{Ink, MIDDLE, Spot, look};
 use art::{Bitmap, Cover, Texel};
 use content::Dress;
 use core::f32::consts::SQRT_2;
-use core_::{Dir8, Tri};
+use core_::{Dir8, Point, Tri};
 
 /// Pixels from the foot of the row, up the wall as the map measures it: straight, or up the screen for
 /// a wall that looks diagonally.
@@ -42,6 +45,46 @@ const ONE: f32 = 1.0 / GONE;
 
 /// How thick the floors of rooms are, in tiles.
 pub(super) const SLAB: f32 = 0.17;
+
+/// Where a slanting wall is drawn for the water before it. What the water shows is a wall that runs the other way,
+/// hanging upside down, so just that wall is baked upright from the same body of rock or the same courses, and turned
+/// over whole. Its rows count southward from the line about which all that is on the map is turned over, so walls that
+/// meet still do. Nothing of the wall's own picture goes into it.
+pub(super) struct Turned {
+    /// The row below the wall's lowest one on its own tile, at the first column, and by how much that grows with each.
+    pub toe: i32,
+    climb: i32,
+    /// Pixels it stands above the foot of the wall under it.
+    more: i32,
+}
+
+impl Turned {
+    /// By the way a wall looks, and a column with the row below the lowest one there.
+    const fn new(face: Dir8, [x, toe]: [i32; 2], more: i32) -> Self {
+        let climb = -face.delta().0;
+        Self {
+            toe: toe - climb * x,
+            climb,
+            more,
+        }
+    }
+
+    /// The row of the upright wall that is seen at a row of the water, and the other way round.
+    const fn row(seen: i32) -> i32 {
+        -1 - seen
+    }
+
+    /// Pixels above its toe.
+    pub const fn up(&self, x: i32, y: i32) -> i32 {
+        -self.toe - self.climb * x - 2 * self.more - y
+    }
+
+    /// The place on the wall's own tile that has the same column and height, in pixels.
+    pub fn home(&self, [x, y]: [f32; 2]) -> [f32; 2] {
+        let toe = self.toe as f32 + self.climb as f32 * (x - 0.5);
+        [x, 2.0 * toe + 2.0 * self.more as f32 + y]
+    }
+}
 
 impl Stock {
     /// The stones of a wall at a place on the map, in pixels. They are drawn upright and at one size whichever way
@@ -102,34 +145,52 @@ impl Stock {
         self.material(material).ragged > 0.0
     }
 
-    /// A wall as water at its foot shows it: turned over about the line where it stands. Cliffs lean back as much as the
-    /// viewer looks down on them, so they count as upright.
-    pub(super) fn wall_mirrored(&self, w: &Wall, b: &Bitmap) -> Bitmap {
+    /// A wall as water at its foot shows it, each pixel as far under the line where the wall stands as it is above.
+    /// Cliffs lean back as much as the viewer looks down on them, so they count as upright.
+    ///
+    /// One that looks at the viewer is its own picture upside down. That of one that runs aslant would be sheared, so it
+    /// is drawn anew where [`Turned`] has it.
+    pub(super) fn wall_mirrored(&self, w: &Wall) -> Bitmap {
         let p = self.px;
         // One that stands on another counts its heights from the foot of that.
-        let more = if w.foot == Rim::Ends {
-            0
-        } else {
-            i32::from(w.depth) * p
-        };
+        let goes = i32::from(w.foot != Rim::Ends);
+        let more = goes * i32::from(w.depth) * p;
+        // The rows under those of the lowest tier in which the water has this one, so that the stones go on.
+        let lower = 2 * i32::from(w.depth) * (i32::from(w.lies) - goes);
+        let period = i32::from(ROCK_PERIOD[1]);
+        // Far enough on that no row is less than 0.
+        let south = (2 * period - (i32::from(w.drift) + lower).rem_euclid(period)) * p;
+        let slants = w.face.diagonal();
+        let own = (!slants).then(|| self.picture(&Key::Wall(*w), 0.0));
+        let rock = (slants && !self.coursed(w.material)).then(|| self.rock_turned(w, south));
         // No water shows more of anything than this.
         let most = (4 * p).min(255);
-        let mut out = Bitmap::new(b.w, (3 * most) as u16, b.pivot);
-        for (i, t) in b.texels.iter().enumerate() {
-            let (x, y) = (i % usize::from(b.w), i / usize::from(b.w));
-            let (x, y) = (x as i32 - b.pivot.x, y as i32 - b.pivot.y);
-            let on = |v: i32| v.clamp(0, p - 1);
-            let toe = up_wall(w.face, on(x), on(y), p) + (on(y) - y) as f32;
-            // The row below the lowest one of the wall here.
-            let foot = (y as f32 + 0.5 + toe).floor() as i32 + i32::from(w.row) * p + more;
-            let up = foot - y;
-            if t.cover == Cover::None || !(1..=most).contains(&up) {
+        let mut out = Bitmap::new(p as u16, (3 * most) as u16, Point::new(0, 0));
+        for (x, y) in (0..p * p).map(|i| (i % p, i / p)) {
+            let there = w.mask == WHOLE || w.mask & (1 << triangle(x, y, p) as u8) != 0;
+            // What shows of a cliff behind it that looks away stands elsewhere.
+            if !there || w.north.is_some_and(|n| n.meet(x, y, p).is_some()) {
                 continue;
             }
-            if let Some(there) = out.get_mut(x + b.pivot.x, foot + up - 1 + b.pivot.y) {
+            // The row below the lowest one of the wall here.
+            let toe = (y as f32 + 0.5 + self.wall_place(w, x, y)[1]).floor() as i32;
+            let up = toe + more - y;
+            if !(1..=most).contains(&up) {
+                continue;
+            }
+            let row = toe + more + up - 1;
+            let turned = Turned::new(w.face, [x, toe], more);
+            let t = match (&own, &rock) {
+                (Some(own), _) => own.get(x, y).copied().unwrap_or_default(),
+                (_, Some(rock)) => rock(&turned, x, Turned::row(row)),
+                _ => self.wall_at(w, x, y, Some(south + Turned::row(row))),
+            };
+            if t.cover != Cover::None
+                && let Some(there) = out.get_mut(x, row)
+            {
                 *there = Texel {
                     height: up as u8,
-                    ..*t
+                    ..t
                 };
             }
         }
@@ -151,13 +212,21 @@ impl Stock {
     }
 
     pub fn wall_texel(&self, w: &Wall, x: i32, y: i32) -> Texel {
+        self.wall_at(w, x, y, None)
+    }
+
+    /// A pixel of a wall. `turned` is the row of its stones there when it is drawn as [`Turned`] has it.
+    fn wall_at(&self, w: &Wall, x: i32, y: i32, turned: Option<i32>) -> Texel {
         let p = self.px as f32;
         let met = w.north.and_then(|n| n.meet(x, y, self.px));
         if met.is_some_and(|m| m.open) {
             return Texel::default();
         }
         let [along, mut up] = self.wall_place(w, x, y);
-        let across = self.across(w.face, w.drift, x, y);
+        let across = turned.map_or_else(
+            || self.across(w.face, w.drift, x, y),
+            |row| row as f32 + 0.5,
+        );
         let mut top = f32::from(w.depth) * p;
         let mut on = *w;
         let mut tier = f32::from(u8::from(w.foot != Rim::Ends));
@@ -200,7 +269,8 @@ impl Stock {
             let far = 9.0 * p;
             let foot = if w.foot == Rim::Ends { up } else { up + far };
             let head = if w.top == Rim::Ends { 0.0 } else { far };
-            self.dressed(d, w.face, along, foot, from_top - lip + head)
+            let down = from_top - lip + head;
+            self.dressed(d, w.face, along, foot, down, turned.is_some())
         }) {
             ink = i;
         }
@@ -250,7 +320,16 @@ impl Stock {
     ///
     /// All of it is upright. Along a wall that runs aslant a pixel is 1.4 pixels of the wall, so there are fewer of them
     /// to a post and more posts to a tile of the map, and none is drawn out.
-    fn dressed(&self, d: &Dress, face: Dir8, along: f32, up: f32, down: f32) -> Option<Ink> {
+    /// Where the wall is `turned` its floor climbs the other way.
+    fn dressed(
+        &self,
+        d: &Dress,
+        face: Dir8,
+        along: f32,
+        up: f32,
+        down: f32,
+        turned: bool,
+    ) -> Option<Ink> {
         let p = self.px as f32;
         // Walls come round after so many tiles, and all that hangs on a place must with them.
         let round = f32::from(WALL_PERIOD);
@@ -344,7 +423,8 @@ impl Stock {
             // Whole ones, upright on the picture, each as high over the floor as the next. Along a slant the floor rises or
             // falls by a row with each column.
             let climb = if slant > 1.0 {
-                face.delta().0 as f32
+                let climb = face.delta().0 as f32;
+                if turned { -climb } else { climb }
             } else {
                 0.0
             };
@@ -627,6 +707,25 @@ mod tests {
     use content::Content;
     use std::sync::Arc;
 
+    /// A wall that water shows keeps each pixel's height and place on its tile.
+    #[test]
+    fn a_turned_wall_is_as_high() {
+        for (face, more) in [(Dir8::SE, 0), (Dir8::SW, 0), (Dir8::SE, 64), (Dir8::SW, 64)] {
+            let first = Turned::new(face, [0, 40], more);
+            for x in 0..32 {
+                let toe = 40 - face.delta().0 * x;
+                let t = Turned::new(face, [x, toe], more);
+                assert_eq!(t.toe, first.toe);
+                for up in 1..=64 {
+                    let row = Turned::row(toe + more + up + more - 1);
+                    assert_eq!(t.up(x, row), up);
+                    let home = t.home([x as f32 + 0.5, row as f32 + 0.5]);
+                    assert_eq!(home, [x as f32 + 0.5, (toe - up) as f32 + 0.5]);
+                }
+            }
+        }
+    }
+
     /// What is painted on a wall is whole and upright, not sheared where the wall runs aslant.
     #[test]
     fn painted_diamonds_are_as_wide_as_high() {
@@ -636,16 +735,17 @@ mod tests {
         let mut met = 0;
         for d in dresses.filter(|d| d.painted.is_some()) {
             let (ramp, _) = d.painted.unwrap();
-            for face in Dir8::ALL {
+            let ways = Dir8::ALL.into_iter().flat_map(|f| [(f, false), (f, true)]);
+            for (face, turned) in ways.filter(|(f, turned)| f.diagonal() || !turned) {
                 let climb = if face.diagonal() { face.delta().0 } else { 0 };
+                let climb = if turned { -climb } else { climb };
                 let half = if face.diagonal() { 0.0 } else { 0.5 };
                 // By column and by row up the picture.
                 let mut on: Vec<(i32, i32)> = Vec::new();
                 for x in 0..90 {
                     for up in 3..30 {
-                        let ink =
-                            set.stock
-                                .dressed(&d, face, x as f32 + 0.5, up as f32 + half, 100.0);
+                        let (along, above) = (x as f32 + 0.5, up as f32 + half);
+                        let ink = set.stock.dressed(&d, face, along, above, 100.0, turned);
                         if ink.is_some_and(|i| i.ramp == ramp.index) {
                             on.push((x, up + climb * x));
                         }
