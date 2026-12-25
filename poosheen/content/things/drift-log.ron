@@ -1,0 +1,8 @@
+(
+    name: "Drifting log",
+    about: "It bumps against the others and says sorry, in log.",
+    tags: ["wood", "log-jam"],
+    models: [("drift-log", 1)],
+    stands: Liquid,
+    solid: true,
+)

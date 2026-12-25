@@ -293,7 +293,7 @@ impl Field {
     }
 }
 
-fn flood(
+pub(crate) fn flood(
     from: Point,
     seen: &mut [bool],
     area: &Area,

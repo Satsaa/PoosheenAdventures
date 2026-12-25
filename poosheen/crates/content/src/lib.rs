@@ -522,6 +522,7 @@ kinds! {
     crossings: Crossing,
     fronts: Front,
     growths: Growth,
+    blockages: Blockage,
     natures: Nature,
     guises: Guise,
     scenes: Scene,
