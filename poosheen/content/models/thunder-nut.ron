@@ -1,0 +1,43 @@
+// A chestnut in its burr that has split along its seams, with a storm shut up inside.
+(
+    front: 0.6,
+    skins: [
+        (ramp: "wood-dark", shine: 0.5, polish: 0.4),
+        (ramp: "olive", shine: 0.2, polish: 0.2),
+        (ramp: "sky", glow: 1),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "body", at: (0, 0, 0)),
+        (name: "spark", parent: Some("body"), at: (0.02, 0.1, 0.62)),
+    ],
+    parts: [
+        (bone: "body", skin: 0, shape: Egg((0.235, 0.23, 0.25)), at: (0, 0, 0.29)),
+        (bone: "body", skin: 0, shape: Cone(base: 0.09, tip: 0.012, height: 0.13), at: (0, 0, 0.48), join: Soft(0.05)),
+        // What is left of the burr, open like a cup.
+        (bone: "body", skin: 1, shape: Egg((0.27, 0.26, 0.19)), at: (0, 0, 0.19)),
+        (bone: "body", skin: 1, times: 9, shape: Cone(base: 0.035, tip: 0.003, height: 0.13), at: ("0.06 * (i - 5)", "0.22 - 0.012 * (i - 5) * (i - 5)", "0.2 + 0.05 * abs(i - 5 - 2 * floor((i - 5) / 2))"), turn: (-70, "14 * (i - 5)", 0)),
+        (bone: "body", skin: 1, times: 7, shape: Cone(base: 0.035, tip: 0.003, height: 0.12), at: ("0.07 * (i - 4)", "0.2 - 0.016 * (i - 4) * (i - 4)", 0.12), turn: (-86, "16 * (i - 4)", 0)),
+        (bone: "body", skin: 1, shape: Cone(base: 0.04, tip: 0.003, height: 0.13), at: (0.23, 0, 0.29), turn: (0, 66, 0), mirror: true),
+        (bone: "body", skin: 1, shape: Cone(base: 0.04, tip: 0.003, height: 0.13), at: (0.24, 0, 0.17), turn: (0, 88, 0), mirror: true),
+        (bone: "spark", skin: 3, shape: Limb(to: (0.07, 0, -0.07), from_r: 0.012, to_r: 0.012), at: (-0.06, 0, 0.08)),
+        (bone: "spark", skin: 3, shape: Limb(to: (-0.04, 0, -0.03), from_r: 0.012, to_r: 0.012), at: (0.01, 0, 0.01)),
+        (bone: "spark", skin: 3, shape: Limb(to: (0.06, 0, -0.08), from_r: 0.012, to_r: 0.012), at: (-0.03, 0, -0.02)),
+    ],
+    marks: [
+        // Cracks, crooked as lightning is.
+        (bone: "body", skin: 2, shape: Limb(to: (0.05, 0, -0.08), from_r: 0.017, to_r: 0.017), at: (-0.03, 0.17, 0.53), keep: true),
+        (bone: "body", skin: 2, shape: Limb(to: (-0.07, 0, -0.05), from_r: 0.017, to_r: 0.017), at: (0.02, 0.21, 0.45), keep: true),
+        (bone: "body", skin: 2, shape: Limb(to: (0.04, 0, -0.08), from_r: 0.017, to_r: 0.017), at: (-0.05, 0.22, 0.4), keep: true),
+        (bone: "body", skin: 2, shape: Limb(to: (0.08, 0, 0.03), from_r: 0.015, to_r: 0.01), at: (0.03, 0.2, 0.45)),
+        (bone: "body", skin: 2, shape: Limb(to: (0.06, 0, -0.07), from_r: 0.014, to_r: 0.01), at: (-0.17, 0.15, 0.45)),
+    ],
+    clips: {
+        "idle": (seconds: 1.8, frames: 12, tracks: [
+            // It crackles twice and then holds its breath.
+            (bone: "spark", of: Swell, keys: [(0, (-1, -1, -1)), (0.08, (0, 0, 0)), (0.17, (-1, -1, -1)), (0.25, (0.3, 0, 0.3)), (0.34, (-1, -1, -1)), (1, (-1, -1, -1))]),
+            (bone: "body", of: Swell, waves: [(amount: (0.03, 0.03, 0.03))]),
+        ]),
+    },
+    views: 1,
+)

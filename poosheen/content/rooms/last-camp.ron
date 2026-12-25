@@ -1,0 +1,18 @@
+(
+    name: "Camp before the door",
+    about: "Somebody meant to go in tomorrow. There are a great many scratches for the days.",
+    serves: ["antechamber"],
+    at: [(at: "ruin", weight: 3), (at: "castle", weight: 1.5), (at: "holy", weight: 0.4)],
+    only: ["dungeon"],
+    cells: (1, 2),
+    outlines: [(Rect, 2), (Ell, 1)],
+    symmetric: 0.2,
+    lit: 0.8,
+    guard: (0, 0, 1),
+    puts: [
+        (what: Things([("cold-fire", 1)]), at: Middle),
+        (what: Things([("left-bed", 1)]), at: Around, many: 0.4),
+        (what: Things([("crate", 2), ("weapon-rack", 1), ("torn-banner", 1)]), at: North, many: 0.3),
+        (what: Things([("pot", 2), ("bones", 1)]), at: Corners, many: 0.7),
+    ],
+)

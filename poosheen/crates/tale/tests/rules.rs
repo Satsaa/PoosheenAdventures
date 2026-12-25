@@ -733,6 +733,51 @@ fn characters_turn_up() {
     }
 }
 
+/// Whoever sells something to the hero trades in such things, and everything that can be bought has somebody who does.
+#[test]
+fn a_thing_is_bought_from_somebody_who_sells_it() {
+    let c = content();
+    let mut names = BTreeSet::new();
+    for (_, name, m) in c.means.iter() {
+        let sellers = m.find.iter().filter_map(|f| match f {
+            Find::Person(n, w) => Some((n, w.sells.as_ref()?)),
+            _ => None,
+        });
+        for pair in sellers {
+            names.insert(pair);
+            for (_, what, t) in c.things.iter().filter(|t| t.2.item.is_some()) {
+                let has = |w: &str| t.tags.iter().any(|x| x.0 == w);
+                let mut trades = c.trades.iter();
+                let sold = trades.any(|(.., s)| s.sells.iter().any(|w| has(&w.0)));
+                assert!(
+                    m.gives.weigh(has) <= 0.0 || sold,
+                    "{name}: nobody sells {what}"
+                );
+            }
+        }
+    }
+    let seen = std::sync::atomic::AtomicU32::new(0);
+    over(0..20, |seed| {
+        let t = told(seed, 5);
+        for f in t.quests.iter().flat_map(|q| &q.frames) {
+            for (who, what) in &names {
+                let (Some(who), Some(what)) = (f.person(who), f.thing(what)) else {
+                    continue;
+                };
+                let (who, what) = (&t.people[who as usize], &c.things[what]);
+                assert!(
+                    who.sells(c, what),
+                    "seed {seed}: {} has no {}",
+                    who.given,
+                    what.name
+                );
+                seen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+    });
+    assert!(seen.into_inner() > 0);
+}
+
 /// A new event, trade, line and quest are one file each, and take part at once.
 #[test]
 fn one_file_is_enough() {

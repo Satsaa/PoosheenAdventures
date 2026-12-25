@@ -144,6 +144,11 @@ impl Tale<'_> {
                 return 0.0;
             }
         }
+        if let Some(t) = w.sells.as_ref().and_then(|n| f.thing(n))
+            && !me.sells(self.content, &self.content.things[t])
+        {
+            return 0.0;
+        }
         let near = f.0.iter().find_map(|(_, b)| match b {
             Bound::Person(o) => Some(self.people[*o as usize].home),
             _ => None,

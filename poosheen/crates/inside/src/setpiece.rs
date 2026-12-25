@@ -10,9 +10,11 @@ use graph::grammar::NodeId;
 
 /// What leaves a room as its purpose has it, against the weights of all set pieces that suit it.
 const NONE: f64 = 0.8;
+/// Tiles of floor for one more chance at one, where the purpose does not say.
+const ROOM: usize = 60;
 
-/// Gives a room at most one of them, or as many as its purpose says for its size. `used` are those the place has
-/// already: it hardly ever has the same twice.
+/// Gives a room as many of them as its purpose says for its size, or else maybe one, and maybe more in a large one.
+/// `used` are those the place has already: it hardly ever has the same twice.
 pub fn stage(
     w: &mut Work,
     n: NodeId,
@@ -39,19 +41,24 @@ pub fn stage(
         })
         .collect();
     let each = w.content.rooms[w.rooms[&n].purpose].pieces;
+    let tiles = w.rooms[&n].tiles.len();
     let mut left = 1 + if each > 0.0 {
-        (w.rooms[&n].tiles.len() as f32 / each) as usize
+        (tiles as f32 / each) as usize
     } else {
-        0
+        tiles / ROOM
     };
     // A room that is to be full of them does not go without.
     let none = if each > 0.0 { 0.0 } else { NONE };
     // One that has no room makes way for another.
     while left > 0 && !of.is_empty() {
         let weights = of.iter().map(|o| o.1).chain([none]);
-        let Some(i) = rng.weighted(weights).filter(|i| *i < of.len()) else {
+        let Some(i) = rng.weighted(weights) else {
             return;
         };
+        if i == of.len() {
+            left -= 1;
+            continue;
+        }
         let (r, _) = of.swap_remove(i);
         if let Some(middle) = lay(w, n, &w.content.setpieces[r], rng) {
             let plane = w.rooms[&n].plane as u32;

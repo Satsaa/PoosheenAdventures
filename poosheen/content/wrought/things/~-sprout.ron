@@ -1,7 +1,9 @@
 (
     name: "$Called flower",
     about: "It grows only where the ground remembers something.",
-    tags: ["flower", "~"],
+    tags: ["flower", "~", "glow"],
     models: [("~-sprout", 1)],
+    // Many stand together.
+    light: (color: $glow, reach: 1.1, height: 0.4, power: 0.3),
     habitat: (never: ["wet"]),
 )

@@ -49,6 +49,7 @@ export function create(wish) {
   const text = () => (seed.value.trim() || "1") + rows.map((r) => r.said()).sort().join("");
   const look = () => {
     $("dice").disabled = busy;
+    $("make").textContent = busy ? "Being made" : "Make this world";
     $("make").disabled = busy || text() === shown || !seed.checkValidity();
     $("as-usual").disabled = rows.every((r) => !r.said());
   };
@@ -74,7 +75,11 @@ export function create(wish) {
     else seed.value = number;
     look();
   };
-  seed.oninput = () => { touched = true; look(); };
+  seed.oninput = () => {
+    touched = true;
+    told.textContent = seed.checkValidity() ? "" : "A seed is a number of up to 19 digits.";
+    look();
+  };
   // No form: the frame the page may run in lets none be sent, and says nothing of it.
   $("make").onclick = make;
   seed.onkeydown = (e) => {

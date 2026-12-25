@@ -30,6 +30,27 @@ fn what_can_be_set_on_fire_gives_light_then() {
     assert!(seen > 2);
 }
 
+/// What glows on its own drawing alone stands in the dark like a sticker.
+#[test]
+fn what_glows_or_burns_candles_lights_what_is_around() {
+    let mut seen = 0;
+    for (_, name, t) in CONTENT.things.iter() {
+        let candles = t.models.iter().any(|m| {
+            let mut skins = CONTENT.models[m.0].skins.iter();
+            let shed = |s: &str| matches!(s, "candle" | "lamplight");
+            skins.any(|s| s.sheds.as_ref().is_some_and(|s| shed(&s.0)))
+        });
+        if candles || t.tags.iter().any(|t| t.0 == "glow") {
+            seen += 1;
+            assert!(
+                t.light.or(t.lit).is_some(),
+                "{name} glows and lights nothing"
+            );
+        }
+    }
+    assert!(seen > 12);
+}
+
 #[test]
 fn twice_mirrored_is_as_before_and_once_is_the_other_way() {
     let mut other = 0;
@@ -143,4 +164,35 @@ fn every_breath_has_a_body_and_a_haze() {
         }
     }
     assert!(seen >= 6);
+}
+
+/// Within `times` the first is 1, not 0. A row laid out around the middle it would have from 0 stands to one side, and
+/// pairs counted so come apart.
+#[test]
+fn rows_and_pairs_are_counted_from_one() {
+    let files = Content::embedded_files();
+    let models = files.iter().filter(|(path, _)| path.starts_with("models/"));
+    let mut rows = 0;
+    for (path, text) in models {
+        assert!(
+            !text.contains("floor(i / "),
+            "{path}: pairs are floor((i - 1) / 2)"
+        );
+        for of in text.split("times: ").skip(1) {
+            let line = of.lines().next().unwrap_or_default();
+            let Some(many) = line.split(',').next().and_then(|n| n.parse::<u8>().ok()) else {
+                continue;
+            };
+            rows += 1;
+            // Of three, `i - 1` may as well count what comes before.
+            let from = if many > 3 { "(i - " } else { "abs(i - " };
+            let wrong = format!("{from}{})", (f32::from(many) - 1.0) / 2.0);
+            let right = (f32::from(many) + 1.0) / 2.0;
+            assert!(
+                many < 3 || !line.contains(&wrong),
+                "{path}: the middle of {many} is {right}, not as in {wrong}"
+            );
+        }
+    }
+    assert!(rows > 100, "only {rows} rows");
 }

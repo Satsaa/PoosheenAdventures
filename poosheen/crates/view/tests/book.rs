@@ -159,12 +159,16 @@ fn a_long_body_is_first_seen_at_an_angle() {
         let text = book.show(id, 0, "", 8).expect("looks");
         serde_json::from_str::<Value>(&text).expect("JSON")["view"].clone()
     };
-    for long in ["plans/naga", "plans/centaur", "plans/quadruped"] {
+    // A minotaur has a snout and carries its head before it.
+    for long in [
+        "plans/naga",
+        "plans/centaur",
+        "plans/quadruped",
+        "plans/minotaur",
+    ] {
         assert_eq!(first(long), 3, "{long}");
     }
-    for upright in ["plans/person", "plans/minotaur"] {
-        assert_eq!(first(upright), 4, "{upright}");
-    }
+    assert_eq!(first("plans/person"), 4);
 }
 
 #[test]

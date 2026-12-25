@@ -19,7 +19,7 @@
     stairs: "stairs",
     dim: (0.59, 0.72),
     likes: [("light", 2.5), ("earth", 2)],
-    foes: ["desert"],
+    foes: ["dry"],
     words: ["Buried", "Golden", "Sunlit", "Forgotten"],
     moods: [("cave-amber", 1)],
 )

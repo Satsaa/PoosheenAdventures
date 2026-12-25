@@ -1,1 +1,1 @@
-(name: "Banana", about: "Bent, as is right.", tags: ["banana", "fruit"], models: [("banana", 1)], item: ())
+(name: "Banana", about: "Bent, as is right.", tags: ["banana", "fruit", "food"], models: [("banana", 1)], item: ())

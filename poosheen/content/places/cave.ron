@@ -1,7 +1,7 @@
 (
     name: "Cave",
     about: "Water made it, and took its time.",
-    tags: ["cave", "natural"],
+    tags: ["cave", "natural", "dark"],
     build: Cavern,
     cells: ((5, 9), (4, 8)),
     symmetric: 0,

@@ -4,4 +4,5 @@
     tags: ["mushroom", "cave", "plant", "glow"],
     models: [("shelf-fungus", 1)],
     stands: Wall,
+    light: (color: 0x7fe0b0, reach: 1.8, height: 0.6, power: 0.5),
 )

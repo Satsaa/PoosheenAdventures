@@ -440,3 +440,20 @@ fn the_outside_of_a_room_starts_as_bright_as_its_wall() {
         assert!(outside > 0.6 * wall, "{name}: {outside} beside {wall}");
     }
 }
+
+/// Between two rooms of a house the wall is as laid as beside them: boulders have a relief, and this has none.
+#[test]
+fn a_laid_wall_holds_no_boulders() {
+    let c = Content::embedded().unwrap();
+    let set = Tileset::new(&c, 32);
+    for name in ["green-panels", "brick-wall", "panelled-plaster"] {
+        let cap = set.stock.bake(&Key::Cap {
+            material: c.materials.find(name).unwrap().index,
+            phase: (4, 4),
+            open: [0; 9],
+            mask: WHOLE,
+        });
+        let kinds: HashSet<_> = cap.frames[0].texels.iter().map(|t| t.normal).collect();
+        assert_eq!(kinds.len(), 1, "{name}");
+    }
+}

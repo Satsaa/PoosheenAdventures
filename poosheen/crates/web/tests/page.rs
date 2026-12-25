@@ -5,8 +5,9 @@ use std::process::Command;
 
 #[test]
 fn the_scripts_do_what_they_should() {
-    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/page.mjs");
-    let Ok(out) = Command::new("node").arg("--test").arg(tests).output() else {
+    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let tests = ["page.mjs", "pixels.test.mjs"].map(|t| tests.join(t));
+    let Ok(out) = Command::new("node").arg("--test").args(tests).output() else {
         eprintln!("not tried, as there is no node here");
         return;
     };

@@ -3,11 +3,15 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 
 // Node may take the page's files for another kind of script, so they are handed over as what they are.
-const load = async (name) => {
+const address = async (name) => {
   const text = await readFile(new URL(`../page/${name}`, import.meta.url), "utf8");
-  const whole = text.replaceAll("import.meta.url", '"http://localhost/"');
-  return import(`data:text/javascript;base64,${Buffer.from(whole).toString("base64")}`);
+  let whole = text.replaceAll("import.meta.url", '"http://localhost/"');
+  for (const [said, other] of text.matchAll(/^import .* from "\.\/(.+)";$/gm)) {
+    whole = whole.replace(said, said.replace(`./${other}`, await address(other)));
+  }
+  return `data:text/javascript;base64,${Buffer.from(whole).toString("base64")}`;
 };
+const load = async (name) => import(await address(name));
 const { cover } = await load("cover.js");
 const { alive } = await load("alive.js");
 
@@ -60,7 +64,7 @@ test("a program that stopped is told of once", () => {
 // As much of a browser as the book needs to be opened.
 function element() {
   const e = {
-    style: {}, dataset: {}, open: false, removed: false,
+    style: {}, dataset: {}, value: "", open: false, removed: false,
     classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
     append() {}, replaceChildren() {}, setAttribute() {}, addEventListener() {}, focus() {},
     querySelector: () => null, querySelectorAll: () => [],

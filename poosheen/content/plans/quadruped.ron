@@ -37,6 +37,7 @@
             (bone: "fore", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "lr", to_r: "lr * 1.4"), toward: "shoulder"),
             (bone: "fore", skin: "main", shape: Egg(("lr * 1.4", "lr * 1.7", 0.06)), at: (0, 0.03, 0), join: Soft(0.02)),
             (bone: "fore", when: "grim", times: 3, skin: "horn", shape: Limb(to: ("0.012 * (i - 2)", 0.075, -0.02), from_r: 0.028, to_r: 0.006), at: ("lr * 0.75 * (i - 2)", "lr * 1.5", 0)),
+            (bone: "body", skin: "main", shape: Limb(to: (0, 0.1, 0), from_r: "bh * 0.62", to_r: "hh * 0.66"), at: (0, "bl * 0.50", "bh * 0.10"), toward: "head", join: Soft(0.03)),
             (bone: "head", skin: "main", shape: Egg(("hw", "hd", "hh"))),
         ],
         sockets: [

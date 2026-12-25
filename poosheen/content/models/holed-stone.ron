@@ -1,0 +1,46 @@
+// A grey stone with a hole the sea made. There is an eye in it if one looks from the right side.
+(
+    front: 0.7,
+    size: 1.45,
+    skins: [
+        (ramp: "stone", shine: 0.15, polish: 0.2, grain: Some(Rock(0.12))),
+        (ramp: "violet", shine: 0.8, polish: 0.6, glow: 0.6),
+        (ramp: "crystal", shine: 1, polish: 0.8, glow: 1),
+        (ramp: "rope", grain: Some(Weave(0.03))),
+        (ramp: "crow", shine: 0.3, polish: 0.2),
+        (ramp: "soot"),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [
+        (name: "item", at: (0, 0, 0), turn: (0, -10, 0)),
+        (name: "glint", parent: Some("item"), at: (-0.16, 0.12, 0.42), swell: (-1, -1, -1), upright: true),
+    ],
+    parts: [
+        // Worn thinner on one side.
+        (bone: "item", skin: 0, shape: Ring(r: 0.15, tube: 0.075), at: (0, 0, 0.24), turn: (90, 0, 0)),
+        (bone: "item", skin: 0, shape: Egg((0.1, 0.075, 0.12)), at: (-0.15, 0, 0.2), join: Soft(0.05)),
+        (bone: "item", skin: 0, shape: Egg((0.12, 0.07, 0.075)), at: (0.05, 0, 0.1), join: Soft(0.05)),
+        // What looks back.
+        (bone: "item", skin: 1, shape: Egg((0.095, 0.03, 0.095)), at: (0.005, -0.01, 0.24)),
+        (bone: "item", skin: 2, shape: Egg((0.05, 0.03, 0.055)), at: (0.01, 0.012, 0.24)),
+        // A cord to carry it by, and a feather.
+        (bone: "item", skin: 3, shape: Ring(r: 0.078, tube: 0.02), at: (0.02, 0, 0.39), turn: (0, 90, 0)),
+        (bone: "item", skin: 3, shape: Limb(to: (0.05, 0, 0.13), from_r: 0.018, to_r: 0.018), at: (0.02, 0, 0.45)),
+        (bone: "item", skin: 3, shape: Ball(0.032), at: (0.07, 0, 0.58)),
+        (bone: "item", skin: 4, shape: Blade(half: 0.035, length: 0.2, thick: 0.02, bend: 0.03), at: (0.06, 0.04, 0.45), turn: (0, 140, 0)),
+        (bone: "glint", skin: 6, shape: Limb(to: (0, 0, 0.18), from_r: 0.012, to_r: 0.012), at: (0, 0, -0.09)),
+        (bone: "glint", skin: 6, shape: Limb(to: (0.18, 0, 0), from_r: 0.012, to_r: 0.012), at: (-0.09, 0, 0)),
+    ],
+    marks: [
+        (bone: "item", skin: 5, shape: Box((0.011, 0.04, 0.042), 0), at: (0.012, 0.04, 0.24), keep: true),
+    ],
+    clips: {
+        "idle": (seconds: 5, frames: 25, tracks: [
+            (bone: "glint", of: Swell, keys: [(0.4, (0, 0, 0)), (0.45, (0.6, 0.6, 0.6)), (0.5, (1, 1, 1)), (0.55, (0.6, 0.6, 0.6)), (0.6, (0, 0, 0))]),
+        ]),
+    },
+    grip: (at: (0.05, 0, 0.5), turn: (0, 0, 0), floats: Some("item")),
+    // It lies about larger than it is worn, to be known at a glance.
+    forms: {"worn": (size: 0.7)},
+    views: 1,
+)

@@ -1,0 +1,12 @@
+(
+    name: "Beaver dam",
+    about: "Sticks, mud, and a very firm opinion about where the water should be.",
+    at: [("trees", 2), ("wet", 1.5), ("bog", 0.3)],
+    only: ["trees", "wet", "settled", "hills"],
+    never: ["aloft", "hot"],
+    often: 12,
+    wide: (2, 8),
+    of: [("dam", 1)],
+    above: [("beaver-lodge", 0.8)],
+    banks: [("gnawed-stump", 2.4), ("twigs", 1.2)],
+)

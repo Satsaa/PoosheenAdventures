@@ -15,6 +15,8 @@
             ("gap", "0.150 + 0.015 * tall"),
             ("humps", "round(humps)"),
             ("legs", 0.04),
+            // The side the rest of it lies on.
+            ("way", "if(lean, 1, -1)"),
         ],
         skins: [("soil", (ramp: "bark", grain: Rock(0.08)))],
         bones: [
@@ -25,7 +27,7 @@
             (name: "head", parent: "neck{nk}", at: (0, 0.10, 0.05), turn: (-6, 0, 0), cheat: 30),
             (name: "jaw", role: "jaw", parent: "head", both: true, at: ("r * 0.62", "r * 0.60", 0), turn: (0, 0, 0)),
             (name: "chin", role: "jaw", parent: "head", at: (0, "r * 0.60", "-r * 0.62")),
-            (name: "hump{i}", role: "coil", times: "humps", at: ("(0.34 + 0.26 * i) * (1 - 2 * (i % 2)) * 0.80", "-0.16 - 0.13 * i", "-0.03")),
+            (name: "hump{i}", role: "coil", times: "humps", at: ("way * (0.14 + 0.36 * i)", "-0.10 - 0.32 * i", "-0.03"), turn: (0, 0, "-42 * way")),
         ],
         parts: [
             // The hole it came out of.
@@ -47,8 +49,8 @@
             // Where the rest of it breaks the ground again.
             (bone: "hump{1 + floor((i - 1) / 6)}", times: "humps * 6", skin: "main", shape: Limb(
                 to: ("r * 1.35 * (cos(((i - 1) % 6) * 30 + 30) - cos(((i - 1) % 6) * 30))", 0, "r * 1.55 * (sin(((i - 1) % 6) * 30 + 30) - sin(((i - 1) % 6) * 30))"),
-                from_r: "r * (0.86 - 0.10 * floor((i - 1) / 6))", to_r: "r * (0.86 - 0.10 * floor((i - 1) / 6))",
-            ), at: ("r * 1.35 * cos(((i - 1) % 6) * 30)", 0, "r * 1.55 * sin(((i - 1) % 6) * 30)"), turn: (0, 0, "26 * (1 - 2 * (floor((i - 1) / 6) % 2))")),
+                from_r: "r * (0.86 - 0.16 * floor((i - 1) / 6))", to_r: "r * (0.86 - 0.16 * floor((i - 1) / 6))",
+            ), at: ("r * 1.35 * cos(((i - 1) % 6) * 30)", 0, "r * 1.55 * sin(((i - 1) % 6) * 30)")),
             (bone: "hump{i}", times: "humps", skin: "horn", shape: Limb(to: (0, -0.03, 0.12), from_r: 0.042, to_r: 0.006), at: (0, 0, "r * (2.40 - 0.10 * i)")),
             (bone: "hump{i}", times: "humps", skin: "soil", shape: Egg(("r * 1.05", "r * 0.90", 0.050)), at: ("r * 1.35", 0.10, 0.03), mirror: true),
         ],

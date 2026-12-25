@@ -211,7 +211,9 @@ impl Stock {
                 phase,
                 open,
                 mask,
-            } if self.rock_of(*material).is_some() => self.rock_cap(*material, *phase, open, *mask),
+            } if !self.coursed(*material) && self.rock_of(*material).is_some() => {
+                self.rock_cap(*material, *phase, open, *mask)
+            }
             Key::Cap {
                 material,
                 phase,

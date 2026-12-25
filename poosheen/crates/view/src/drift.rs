@@ -598,17 +598,12 @@ impl Particles<'_> {
         let mut shape = match k.shape {
             Shape::Dot => DotShape::Row(1),
             Shape::Spark => DotShape::Spark,
-            Shape::Streak(n) => DotShape::Streak(n, (speed[0] / px.max(1.0) * px * 0.9) as i8),
+            Shape::Streak(n) => streak(n, (speed[0], speed[1] - speed[2] + k.falls * t)),
             // Turned over about three times a second.
             Shape::Flake => {
                 let turn = libm::floor(self.now.seconds * 3.0 + f64::from(phase) * 7.0) as i64 & 3;
-                let by = 2;
-                [
-                    DotShape::Row(by),
-                    DotShape::Streak(by, by as i8),
-                    DotShape::Streak(by, 0),
-                    DotShape::Streak(by, -(by as i8)),
-                ][turn as usize]
+                let (east, south) = [(2, 0), (2, 2), (0, 2), (-2, 2)][turn as usize];
+                DotShape::Flake(east, south)
             }
             Shape::Fleck(from, to) => {
                 let (from, to) = (f32::from(from), f32::from(to));
@@ -634,7 +629,11 @@ impl Particles<'_> {
             if !matches!(k.shape, Shape::Streak(_)) || since > 0.1 {
                 return;
             }
-            shape = DotShape::Row(if since > 0.05 { 2 } else { 1 });
+            shape = if since > 0.05 {
+                DotShape::Flake(2, 0)
+            } else {
+                DotShape::Row(1)
+            };
             rise = 0.0;
         }
         let up = rise as i32;
@@ -702,9 +701,66 @@ impl Particles<'_> {
     }
 }
 
+/// A line so many pixels long that lies along the way something goes on the picture, east and south.
+fn streak(long: u8, (x, y): (f32, f32)) -> DotShape {
+    let most = x.abs().max(y.abs());
+    if most == 0.0 {
+        return DotShape::Row(1);
+    }
+    let side = |v: f32| (v / most * f32::from(long.clamp(1, 127))).round() as i8;
+    DotShape::Streak(side(x), side(y))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Whatever is drawn as a line lies along its way on the picture, with its head in front.
+    #[test]
+    fn streaks_lie_along_their_flight() {
+        let c = content::Content::embedded().unwrap();
+        let mut tried = 0;
+        for (_, name, k) in c.particles.iter() {
+            let Shape::Streak(n) = k.shape else { continue };
+            let (x, y) = (k.moves.0, k.moves.1 - k.moves.2);
+            let DotShape::Streak(east, south) = streak(n, (x, y)) else {
+                panic!("{name} does not move");
+            };
+            let long = f32::from(east).hypot(f32::from(south));
+            // Both by how far the head is ahead and by how far it is off the way.
+            let (along, off) = (
+                (f32::from(east) * x + f32::from(south) * y) / x.hypot(y),
+                (f32::from(east) * y - f32::from(south) * x).abs() / x.hypot(y),
+            );
+            assert!(along > 0.9 * long && off <= 0.6, "{name}: {east}, {south}");
+            assert_eq!(
+                DotShape::line(east, south).count(),
+                usize::from(n),
+                "{name}"
+            );
+            tried += 1;
+        }
+        assert!(tried > 5);
+    }
+
+    /// Nothing in the air is a bar of one color.
+    #[test]
+    fn nothing_that_drifts_is_a_plain_bar() {
+        let c = content::Content::embedded().unwrap();
+        let mut flakes = 0;
+        for (mood, name, m) in c.moods.iter() {
+            for i in 0..if m.brings.is_empty() { 0 } else { 5 } {
+                for d in seen(&c, mood, f64::from(i) * 0.37, (960, 540)).dots {
+                    match d.shape {
+                        DotShape::Row(n) | DotShape::Post(n) => assert_eq!(n, 1, "{name}"),
+                        DotShape::Flake(..) => flakes += 1,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        assert!(flakes > 0);
+    }
 
     #[test]
     fn hours_go_round_midnight() {

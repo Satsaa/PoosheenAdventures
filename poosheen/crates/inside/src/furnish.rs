@@ -9,6 +9,9 @@ use content::{Built, Household, Put, Ref, Spot, Stands, Stood, Thing, What};
 use core_::{Cell, Dir8, Form, Placed, Point, Rng, Tile};
 use graph::grammar::NodeId;
 
+/// How much of a tile may be covered by what stands before it, so that one still sees what is there.
+const SHOWS: f32 = 0.3;
+
 pub fn furnish_all(w: &mut Work) {
     let nodes: Vec<NodeId> = w.cast.order.iter().map(|o| o.0).collect();
     let content = w.content;
@@ -253,6 +256,21 @@ pub fn pick(w: &Work, what: &What, rng: &mut Rng) -> Option<Ref<Thing>> {
     }
 }
 
+/// The same, but the more of a kind a room has the less likely is another, where something else would do as well.
+fn another(w: &Work, n: NodeId, what: &What, rng: &mut Rng) -> Option<Ref<Thing>> {
+    let What::Things(of) = what else {
+        return pick(w, what, rng);
+    };
+    let c = &w.rooms[&n];
+    let things = &w.planes[c.plane].area.things;
+    let rarer = |(t, much): &(Ref<Thing>, f32)| {
+        let same = things.iter().filter(|o| o.thing == t.index && c.has(o.at));
+        (*t, much / (1 + same.count()) as f32)
+    };
+    let of: Vec<(Ref<Thing>, f32)> = of.iter().map(rarer).collect();
+    w.choose(&of, rng)
+}
+
 fn place(w: &mut Work, n: NodeId, put: &Put, rng: &mut Rng) {
     let mut groups = spots(w, n, put.at);
     let mut must = usize::from(put.least);
@@ -279,7 +297,7 @@ fn place(w: &mut Work, n: NodeId, put: &Put, rng: &mut Rng) {
         }
     }
     // Rows and corners are of one kind. What is strewn about is not.
-    let mut same = pick(w, &put.what, rng);
+    let mut same = another(w, n, &put.what, rng);
     for g in groups {
         if !rng.chance(f64::from(put.many)) && must == 0 {
             continue;
@@ -289,20 +307,24 @@ fn place(w: &mut Work, n: NodeId, put: &Put, rng: &mut Rng) {
             Spot::Strewn | Spot::Open | Spot::North | Spot::Shore | Spot::Sides | Spot::Edge
         ) && put.least == 0
         {
-            same = pick(w, &put.what, rng);
+            same = another(w, n, &put.what, rng);
         }
         let Some(t) = same else { return };
         let seed = rng.next_u64();
-        let all = g.iter().all(|p| fits(w, n, t, *p));
+        let good = |p: &Point| fits(w, n, t, *p) && !veils(w, n, t, *p, false);
+        let all = g.iter().all(good);
         if !all && (g.len() == 1 || matches!(put.at, Spot::Rows(..))) {
             continue;
         }
         for p in g {
-            if stand(w, n, t, p, seed) {
+            if !veils(w, n, t, p, false) && stand(w, n, t, p, seed) {
                 must = must.saturating_sub(1);
                 for (o, (dx, dy)) in &put.with {
                     let q = Point::new(p.x + i32::from(*dx), p.y + i32::from(*dy));
-                    stand(w, n, *o, q, seed);
+                    // A chair may stand before its table, but not before a window.
+                    if !veils(w, n, *o, q, true) {
+                        stand(w, n, *o, q, seed);
+                    }
                 }
             }
         }
@@ -334,6 +356,34 @@ pub fn fits(w: &Work, n: NodeId, t: Ref<Thing>, p: Point) -> bool {
             } else {
                 plane.walk(q)
             }
+    })
+}
+
+/// Whether a thing put there would hide another behind it, or be hidden itself. One sees rooms from the south, so that
+/// what is tall covers what stands or hangs north of it. With `hung` only what hangs on walls is asked about.
+pub fn veils(w: &Work, n: NodeId, t: Ref<Thing>, p: Point, hung: bool) -> bool {
+    // Of each what it is, its north-west tile and its size.
+    type One = (Ref<Thing>, Point, (i32, i32));
+    let things = &w.content.things;
+    let hides = |(a, p, (aw, ah)): One, (b, q, (bw, bh)): One| {
+        let (front, back) = (&things[a], &things[b]);
+        let wall = back.stands == Stands::Wall;
+        let rows = p.y - (q.y + bh - 1);
+        front.solid
+            && front.stands == Stands::Floor
+            && (wall || back.solid && !hung)
+            && rows > 0
+            && p.x < q.x + bw
+            && q.x < p.x + aw
+            && w.content.rise(a) > ah as f32 / 2.0 + (rows - 1) as f32 + SHOWS
+    };
+    let size = things[t].size;
+    let own = (t, p, (i32::from(size.0), i32::from(size.1)));
+    let there = &w.planes[w.rooms[&n].plane].area.things;
+    there.iter().any(|o| {
+        let span = (i32::from(o.span.0), i32::from(o.span.1));
+        let other = (Ref::new(o.thing), o.at, span);
+        hides(own, other) || hides(other, own)
     })
 }
 

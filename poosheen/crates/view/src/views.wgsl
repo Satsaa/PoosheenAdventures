@@ -129,12 +129,12 @@ fn view_of(p: vec2<i32>, t: Told) -> vec3<f32> {
             return min(t.haze, vec3<f32>(1.0));
         }
         case 24: {
-            let s = textureLoad(tops, p / SQUARE, 0);
-            // Nothing at all is in it.
-            if s.x < s.y {
+            let land = i32(square(p).w);
+            // Nothing at all is in it, or things alone.
+            if land == 0 {
                 return none;
             }
-            return tiers(i32(s.x) - 8192);
+            return tiers(land - 8192);
         }
         default: {}
     }

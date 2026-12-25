@@ -147,6 +147,46 @@ fn every_item_has_something_to_be_found_in_or_shown_on_anywhere() {
     }
 }
 
+/// Or every lock of a sort of place is on the same chest.
+#[test]
+fn there_is_a_choice_of_what_is_locked_wherever_a_plan_locks() {
+    let key = CONTENT.things.find("small-key").unwrap();
+    for (_, place, p) in CONTENT.places.iter() {
+        let has = |w: &str| p.tags.iter().any(|t| t.0 == w);
+        if !has("dungeon") && !has("cave") {
+            continue;
+        }
+        let shut = CONTENT
+            .things
+            .iter()
+            .filter(|(t, ..)| CONTENT.suits(*t, key, Seat::Shut, has) > 0.0);
+        assert!(shut.count() > 1, "one lock is like another in {place}");
+        let mut rooms = CONTENT.rooms.iter().filter(|(.., r)| {
+            let here = r.only.is_empty() || r.only.iter().any(|w| has(&w.0));
+            here && r.serves.iter().any(|w| w.0 == "antechamber")
+        });
+        assert!(
+            !has("dungeon") || rooms.nth(1).is_some(),
+            "all great doors have the same room before them in {place}"
+        );
+    }
+}
+
+/// Two worlds need not give the same thing for the same task.
+#[test]
+fn most_abilities_are_found_in_more_than_one_shape() {
+    let mut ways = vec![0; CONTENT.abilities.iter().count()];
+    for item in CONTENT.things.iter().filter_map(|t| t.2.item.as_ref()) {
+        for a in &item.grants {
+            ways[usize::from(a.index)] += 1;
+        }
+    }
+    let (some, two) = [1, 2]
+        .map(|n| ways.iter().filter(|w| **w >= n).count())
+        .into();
+    assert!(two * 2 > some, "{two} of {some}");
+}
+
 #[test]
 fn great_items_are_mostly_shown_and_what_merely_stands_about_holds_nothing_needed() {
     let great = CONTENT.things.iter().filter(|t| t.2.item.is_some());

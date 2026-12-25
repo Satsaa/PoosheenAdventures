@@ -1,0 +1,6 @@
+(
+    name: "Rib harp",
+    about: "It plays on for a moment after one has stopped.",
+    models: [("rib-harp", 1)],
+    item: (grants: ["chime"], worn: "hand"),
+)

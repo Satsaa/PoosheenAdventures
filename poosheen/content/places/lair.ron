@@ -1,7 +1,7 @@
 (
     name: "Lair",
     about: "The bones before the door are a kind of nameplate.",
-    tags: ["cave", "natural", "beasts"],
+    tags: ["cave", "natural", "beasts", "dark"],
     build: Cavern,
     cells: ((5, 8), (5, 7)),
     symmetric: 0,

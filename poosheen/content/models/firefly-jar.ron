@@ -1,0 +1,44 @@
+// A jar with a wire to hang it by, and three lights in it that cannot sit still.
+(
+    grip: (at: (0, 0, 0.62), upright: true),
+    forms: {"worn": (size: 0.72)},
+    front: 0.6,
+    size: 1.15,
+    skins: [
+        (ramp: "teal", shine: 1, polish: 0.8, glow: 0.2, sheer: 0.5),
+        (ramp: "iron", shine: 0.8, polish: 0.5),
+        (ramp: "petal-yellow", glow: 1, bare: true),
+        (ramp: "moss", glow: 0.3, grain: Some(Leaves(0.05))),
+        (ramp: "teal", shine: 1, polish: 0.8, glow: 0.4),
+        (ramp: "bark", grain: Some(Wood(0.04))),
+    ],
+    bones: [
+        (name: "jar", at: (0, 0, 0.62)),
+        (name: "a", parent: Some("jar"), at: (-0.05, 0.06, -0.3)),
+        (name: "b", parent: Some("jar"), at: (0.06, 0.05, -0.38)),
+        (name: "c", parent: Some("jar"), at: (0.01, 0.04, -0.22)),
+    ],
+    parts: [
+        // Moss and a stick, that they may feel at home.
+        (bone: "jar", skin: 3, shape: Egg((0.15, 0.14, 0.05)), at: (0, 0, -0.53)),
+        (bone: "jar", skin: 5, shape: Limb(to: (0.16, 0, 0.2), from_r: 0.014, to_r: 0.01), at: (-0.09, 0, -0.52)),
+        (bone: "a", skin: 2, shape: Ball(0.05)),
+        (bone: "b", skin: 2, shape: Ball(0.044)),
+        (bone: "c", skin: 2, shape: Ball(0.038)),
+        (bone: "jar", skin: 0, shape: Drum(r: 0.18, half: 0.19, round: 0.07), at: (0, 0, -0.39)),
+        (bone: "jar", skin: 4, shape: Ring(r: 0.13, tube: 0.028), at: (0, 0, -0.18)),
+        (bone: "jar", skin: 1, shape: Ring(r: 0.135, tube: 0.014), at: (0, 0, -0.215)),
+        (bone: "jar", skin: 1, shape: Limb(to: (-0.135, 0, 0.19), from_r: 0.014, to_r: 0.014), at: (0.135, 0, -0.2), mirror: true),
+        (bone: "jar", skin: 1, shape: Ring(r: 0.04, tube: 0.016), at: (0, 0, 0.02), turn: (90, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 2.4, frames: 14, tracks: [
+            (bone: "jar", of: Turn, waves: [(amount: (0, 4, 0))]),
+            (bone: "a", of: Move, waves: [(amount: (0.05, 0, 0)), (amount: (0, 0, 0.06), phase: 0.25)]),
+            (bone: "b", of: Move, waves: [(amount: (0.04, 0, 0), phase: 0.5), (amount: (0, 0, 0.05), turns: 2, phase: 0.1)]),
+            (bone: "c", of: Move, waves: [(amount: (0.07, 0, 0), phase: 0.3), (amount: (0, 0, 0.03), turns: 2)]),
+            (bone: "b", of: Swell, waves: [(amount: (0.3, 0.3, 0.3), turns: 1, phase: 0.4)]),
+        ]),
+    },
+    views: 1,
+)

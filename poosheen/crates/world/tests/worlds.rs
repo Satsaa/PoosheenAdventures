@@ -181,6 +181,36 @@ fn nothing_stands_in_a_wall_the_water_or_a_house() {
     });
 }
 
+/// What a scene lays stays off the sides of cliffs and the water beside it.
+#[test]
+fn floors_lie_on_the_ground_alone() {
+    let mut floors: BTreeSet<u16> = (CONTENT.scenes.iter())
+        .flat_map(|(_, _, s)| s.ground.into_iter().chain(s.grounds.iter().map(|g| g.0)))
+        .map(|m| m.index)
+        .collect();
+    for (_, _, b) in CONTENT.biomes.iter() {
+        floors.remove(&b.cliff.index);
+    }
+    all(|_, made, wrong| {
+        for area in made.world.areas.iter().take(made.plan.fields.len()) {
+            for (i, t) in area.tiles.iter().enumerate() {
+                let bad = t.cells.iter().any(|c| match c.form {
+                    Form::Wall { .. } => floors.contains(&c.material),
+                    Form::Liquid { .. } => {
+                        let of = Ref::<content::Material>::new(c.material);
+                        CONTENT.materials[of].liquid.is_none()
+                    }
+                    _ => false,
+                });
+                if bad {
+                    let (x, y) = (i as i32 % area.w, i as i32 / area.w);
+                    wrong.push(format!("a floor over the edge at {x}, {y}"));
+                }
+            }
+        }
+    });
+}
+
 /// Climbers keep to walls and water plants to water, and neither is on a stair, a bridge or a dock.
 #[test]
 fn what_grows_on_walls_and_water_stays_there() {
@@ -1181,4 +1211,95 @@ fn no_place_one_goes_into_has_a_sky() {
             wrong.push("there is no place to go into".into());
         }
     });
+}
+
+/// What blocks a river goes from bank to bank, square to the way it runs. One can walk round it, and it keeps off bridges
+/// and off the water between two docks.
+#[test]
+fn what_blocks_a_river_joins_its_banks_and_shuts_nobody_out() {
+    let all_of = |b: &content::Blockage| b.of.iter().map(|o| o.0.index).collect::<Vec<_>>();
+    let across: BTreeSet<u16> = CONTENT.blockages.iter().flat_map(|b| all_of(b.2)).collect();
+    for t in &across {
+        let kind = &CONTENT.things[Ref::new(*t)];
+        let fits = kind.solid && kind.stands == Stands::Liquid && kind.size == (1, 1);
+        assert!(fits, "{} cannot lie across a river", kind.name);
+        // Drawn as deep as the ground is, or two that touch at a corner only would not meet.
+        let turns = |m: &(Ref<content::Model>, f32)| {
+            let model = &CONTENT.models[m.0];
+            model.views == 8 && model.front == 0.0
+        };
+        assert!(kind.models.iter().all(turns), "{} is not turned", kind.name);
+    }
+    let seen = std::sync::atomic::AtomicUsize::new(0);
+    all(|_, made, wrong| {
+        for (k, (f, a)) in made.plan.fields.iter().zip(&made.world.areas).enumerate() {
+            let pieces: BTreeMap<Point, core_::Dir8> = (a.things.iter())
+                .filter(|t| across.contains(&t.thing))
+                .map(|t| (t.at, t.facing))
+                .collect();
+            let floor = |p: Point| matches!(whole(a, p), Some((Form::Floor, _)));
+            for (p, flow) in &pieces {
+                if whole(a, *p).is_some() && a.flow_at(*p) != Some(*flow) {
+                    wrong.push(format!("{p:?} of area {k} does not face down the river"));
+                }
+                for d in [flow.turn(-2), flow.turn(2)] {
+                    let end = p.step(d);
+                    if pieces.contains_key(&end) {
+                        continue;
+                    }
+                    seen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let round = [flow.opposite(), *flow].map(|d| f.zone_at(end.step(d)));
+                    let same = |z: &u32| *z == f.zone_at(end) && *z != pa_world::field::NONE;
+                    if !floor(end) || !round.iter().all(same) {
+                        wrong.push(format!("{p:?} of area {k} reaches no bank to walk on"));
+                    }
+                }
+                if f.over.contains(p) {
+                    wrong.push(format!("{p:?} of area {k} is under a hook's way"));
+                }
+            }
+            for t in a
+                .things
+                .iter()
+                .filter(|t| CONTENT.grown_of(t.thing).is_none())
+            {
+                let kind = &CONTENT.things[Ref::new(t.thing)];
+                let boat = kind.stands == Stands::Liquid && kind.gate.is_some();
+                if kind.span.is_none() && !boat {
+                    continue;
+                }
+                let (w, h) = (i32::from(t.span.0), i32::from(t.span.1));
+                let long = if t.facing.diagonal() { w.max(h) } else { 0 };
+                let close = |p: &&Point| {
+                    (t.at.x - 1 - long..=t.at.x + w + long).contains(&p.x)
+                        && (t.at.y - 1 - long..=t.at.y + h + long).contains(&p.y)
+                };
+                if let Some(p) = pieces.keys().find(close) {
+                    wrong.push(format!("{p:?} of area {k} is at a {}", kind.name));
+                }
+            }
+            // With all of them taken for land, what was one water between two ends of a way still is.
+            let mut dry = a.clone();
+            for p in pieces.keys() {
+                if let Some(t) = dry.tile_mut(*p) {
+                    t.cells.iter_mut().for_each(|c| c.form = Form::Floor);
+                }
+            }
+            let (open, left) = (pa_world::field::bodies(a), pa_world::field::bodies(&dry));
+            let within = |l: &&core_::Link| l.from.0 as usize == k && l.to.0 as usize == k;
+            for l in made.world.links.iter().filter(within) {
+                let (from, to) = (a.index(l.from.1), a.index(l.to.1));
+                let joined = |of: &[u32]| of[from] != 0 && of[from] == of[to];
+                if joined(&open) && !joined(&left) {
+                    wrong.push(format!("no boat gets from {:?} to {:?}", l.from, l.to));
+                }
+            }
+        }
+    });
+    let seen = seen.into_inner();
+    println!("{} rivers blocked", seen / 2);
+    assert!(
+        seen > 0,
+        "no river is blocked anywhere, so this shows nothing"
+    );
 }

@@ -99,6 +99,17 @@ fn content_that_could_leave_somebody_without_a_key_is_refused() {
 }
 
 #[test]
+fn a_weapon_of_no_sort_is_told_which_sorts_there_are() {
+    let text = "(name: \"Zorblat\", tags: [\"weapon\"], item: (make: (craft: \"orb\")))";
+    let why = Content::embedded_with(&[("things/a-thing.ron", text)]).err();
+    let why = why.expect("it would do nothing");
+    assert!(
+        why[0].starts_with("things/a-thing.ron: ") && why[0].contains("sickle"),
+        "{why:?}"
+    );
+}
+
+#[test]
 fn a_name_makes_a_weapon_and_its_element_does_something() {
     let file = [
         (

@@ -554,6 +554,8 @@ pub struct Who {
     pub all: Vec<Wanted>,
     pub never: Vec<Wanted>,
     pub likes: Vec<(Wanted, f32)>,
+    /// Has this for sale, of the things found before.
+    pub sells: Option<String>,
     /// Is this to somebody found before.
     pub kin: Option<(Kin, String)>,
     /// Lives in the same town as somebody found before.
@@ -870,6 +872,9 @@ impl Names {
                     let named = [&w.town, &w.elsewhere, &w.stranger].into_iter().flatten();
                     for o in named.chain(w.kin.as_ref().map(|k| &k.1)) {
                         self.want(o, &[Person], out);
+                    }
+                    if let Some(t) = &w.sells {
+                        self.want(t, &[Thing], out);
                     }
                     (n, Person)
                 }

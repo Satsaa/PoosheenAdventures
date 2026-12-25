@@ -5,7 +5,7 @@ use pa_view::watch::{Watch, tried};
 
 fn shader(device: &wgpu::Device, source: &str) -> wgpu::ShaderModule {
     device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: None,
+        label: Some("cloth"),
         source: wgpu::ShaderSource::Wgsl(source.into()),
     })
 }
@@ -20,7 +20,8 @@ fn a_refused_shader_is_told_and_not_fatal() {
     assert!(pollster::block_on(good).is_ok());
     let bad = tried(device, || shader(device, "fn f() -> i32 { return no; }"));
     let why = pollster::block_on(bad).expect_err("it should be refused");
-    assert!(why.contains("no"), "{why}");
+    // Which one it is. What is wrong with it is said by the browser itself.
+    assert!(why.contains("cloth"), "{why}");
     assert!(watch.take().wrong.is_none(), "it was answered already");
 
     // Later on nobody waits for an answer, and it may happen with every picture.

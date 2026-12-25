@@ -110,10 +110,13 @@
   </div>
 </section>
 
+<p id="notice" role="status" hidden></p>
 <div id="failed" role="alert" hidden><p></p><button type="button" id="again">Load again</button><button type="button" id="dismiss">Close</button></div>
 <script>
 // Files that are missing or do not fit together cannot say so themselves.
-function incomplete() {
+function incomplete(e) {
+  // One that is asked for later can be asked for again.
+  if ("late" in (e.target.dataset ?? {})) return;
   const failed = document.getElementById("failed");
   failed.hidden = false;
   failed.querySelector("p").textContent = "Not all of the page came through. Load it again to go on.";

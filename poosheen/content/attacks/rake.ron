@@ -1,7 +1,7 @@
 // One long arm goes back over the shoulder, and comes round low with all its claws.
 (
     name: "Rake",
-    fit: (only: ["clawed-hands", "clawed"], weight: 6, suits: [("ambusher", 2), ("miniboss", 1.5)], never: ["swings", "mineral"]),
+    fit: (only: ["clawed-hands", "clawed"], weight: 6, suits: [("ambusher", 2), ("miniboss", 1.5)], never: ["swings", "stabs", "mineral"]),
     with: ["arm"],
     strikes: Reach(far: 1.1, wide: 1.4),
     seconds: (0.6, 0.18, 0.55),
