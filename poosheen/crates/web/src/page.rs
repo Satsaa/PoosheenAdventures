@@ -602,10 +602,13 @@ pub fn start(
 ) -> Result<(), JsError> {
     console_error_panic_hook::set_once();
     let storage = web_sys::window().and_then(|w| w.local_storage().ok().flatten());
-    let saved = storage
+    let mut saved = storage
         .as_ref()
         .and_then(|s| s.get_item(KEPT).ok().flatten())
         .map_or_else(Settings::default, |t| Settings::read(&t));
+    saved.graphics.calm = web_sys::window()
+        .and_then(|w| w.match_media("(prefers-reduced-motion: reduce)").ok()?)
+        .is_some_and(|m| m.matches());
     // Before it reads the content, so that they do at the same time.
     let workers = Workers::hire(hire.as_ref(), &program, saved.density());
     let content = content()?;

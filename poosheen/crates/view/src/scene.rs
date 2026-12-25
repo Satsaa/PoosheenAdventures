@@ -515,6 +515,8 @@ pub struct Scene {
     doors: doors::Doors,
     /// See [`Scene::show`].
     show: Vec<Clip>,
+    /// Items stay where they rest and do not float.
+    pub calm: bool,
 }
 
 impl Scene {
@@ -675,6 +677,7 @@ impl Scene {
             alive: Alive::new(&content),
             doors: doors::Doors::of(&world, index, &content, &things, px),
             show: Vec::new(),
+            calm: false,
             index,
             gloom: crate::gloom::of(area),
             aura,
@@ -1165,7 +1168,7 @@ impl Scene {
                 let at = Point::new(p.x - seen.x, p.y - seen.y);
                 self.mask(t)
                     .is_some_and(|m| m.covers(at, seconds + f64::from(t.ahead), t.hold))
-                    || t.held.is_some() && t.holds_up(px, seconds, covers, p)
+                    || t.held.is_some() && t.holds_up((px, seconds, self.calm), covers, p)
             })
             .max_by_key(|t| {
                 (

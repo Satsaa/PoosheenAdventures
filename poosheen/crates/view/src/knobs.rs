@@ -80,7 +80,7 @@ knobs! {
         id: "shadow-length",
         of: What::Sun,
         name: "Length",
-        hint: "How far from a pixel something can still shade it. Long ones cost most",
+        hint: "How far from a pixel land can still shade it, and things from three times as far. Long ones cost most",
         kind: Kind::Amount(8.0, 150.0, 1.0, Unit::Pixels),
         at: &[150.0, 48.0, 150.0],
     }

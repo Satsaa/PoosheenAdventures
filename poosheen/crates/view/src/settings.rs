@@ -181,6 +181,14 @@ settings! {
         usual: Usual::Always(1),
         cost: 0,
     }
+    Float {
+        id: "float",
+        name: "Items that float",
+        icon: "M8 3h8v7H8zM12 14v7M9 18l3 3 3-3",
+        choices: NO_YES,
+        usual: Usual::Always(1),
+        cost: 0,
+    }
     Rate {
         id: "rate",
         name: "Pictures a second at most",
@@ -341,6 +349,9 @@ pub struct Graphics {
     /// The values of the knobs of settings that are [`CUSTOM`], by their names.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     custom: BTreeMap<String, f32>,
+    /// The system asks for less motion, so nothing floats unless it was chosen here. Found out anew at each start.
+    #[serde(skip)]
+    pub calm: bool,
 }
 
 impl Graphics {
@@ -359,6 +370,7 @@ impl Graphics {
 
     fn usual(&self, what: What) -> usize {
         match what.setting().usual {
+            _ if self.calm && what == What::Float => 0,
             Usual::By(levels) => usize::from(levels[self.level() as usize]),
             Usual::Always(i) => usize::from(i),
         }
@@ -941,6 +953,22 @@ mod tests {
         assert!(!g.shift(1), "what was chosen does not adapt");
         assert!(g.say("lamps=blue").is_err() && g.say("lamp=off").is_err());
         assert!(g.choose("great").is_err());
+    }
+
+    #[test]
+    fn nothing_floats_where_the_system_asks_for_less_motion() {
+        let mut g = Graphics::default();
+        assert!(g.on(What::Float));
+        g.calm = true;
+        assert!(!g.on(What::Float) && !g.is_own(What::Float));
+        // Who wants it all the same has it, also the next time.
+        g.say("float=on").expect("a choice");
+        assert!(g.on(What::Float));
+        let text = ron::to_string(&g).expect("text");
+        let mut back: Graphics = ron::from_str(&text).expect("the same");
+        assert!(!back.calm, "{text}");
+        back.calm = true;
+        assert_eq!(back, g);
     }
 
     #[test]

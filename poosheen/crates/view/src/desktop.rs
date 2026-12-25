@@ -87,6 +87,15 @@ fn kept_or_made(
     made
 }
 
+/// Whether the system asks for less motion. Only desktops that keep it where GNOME does are asked; elsewhere there is the
+/// setting itself.
+fn calm() -> bool {
+    std::process::Command::new("gsettings")
+        .args(["get", "org.gnome.desktop.interface", "enable-animations"])
+        .output()
+        .is_ok_and(|o| o.stdout.trim_ascii() == b"false")
+}
+
 fn settings_file() -> Option<PathBuf> {
     let folder = env("XDG_CONFIG_HOME")
         .or_else(|| env("APPDATA"))
@@ -98,10 +107,11 @@ impl Desktop {
     /// The settings of last time, and a host that keeps them.
     pub fn new(maker: Arc<dyn Maker>, store: Option<Arc<Folder>>) -> (Self, Settings) {
         let file = settings_file();
-        let saved = file
+        let mut saved = file
             .as_ref()
             .and_then(|f| std::fs::read_to_string(f).ok())
             .map_or_else(Settings::default, |t| Settings::read(&t));
+        saved.graphics.calm = calm();
         (
             Self {
                 maker,
