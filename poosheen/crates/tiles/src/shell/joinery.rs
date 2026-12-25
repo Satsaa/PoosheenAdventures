@@ -433,7 +433,15 @@ fn bake(side: usize, what: What, px: i32, under: bool) -> Drawn {
     // Clear of the ground, under which a drawing tells no heights.
     let lift = px / 2;
     let model = Model {
-        skins: kit.skins.iter().map(|s| skin(*s)).collect(),
+        skins: kit
+            .skins
+            .iter()
+            .map(|s| Skin {
+                // The parts of a tuft grow into each other, without a line where one is before another.
+                bare: matches!(what, What::Tuft { .. }),
+                ..skin(*s)
+            })
+            .collect(),
         bones: vec![Bone {
             name: BONE.into(),
             at: [0.0, 0.0, (lift as f32 + shift) / p],
@@ -687,7 +695,8 @@ fn model(kit: &mut Kit, side: usize, what: What) -> Keep {
         What::Tuft { size, kind } => {
             let q: f32 = if large { 1.0 } else { 0.8 };
             let n = TUFTS[usize::from(size)];
-            let n = if large { n } else { n.div_ceil(2) };
+            // Never one alone, which the baker would move onto whole pixels, away from where it is in a larger tuft.
+            let n = if large { n } else { n.div_ceil(2).max(2) };
             // Each lies farther out than the one before it and in another direction, wherever the tuft ends, so a larger
             // one is a smaller one with more around it.
             let first = core::f32::consts::TAU * unit(hash(i32::from(kind), 0, 0x7f75), 0);
@@ -702,7 +711,8 @@ fn model(kit: &mut Kit, side: usize, what: What) -> Keep {
                     0.6 * r + 0.8,
                     0.95 * q * up,
                 ];
-                let egg = |more: f32| Shape::Egg([1.1 * r * k, 0.6 * r, 0.9 * r].map(|v| v + more));
+                // Thinner than a pixel, so that the baker leaves its edge ragged.
+                let egg = |more: f32| Shape::Egg([1.1 * r * k, 0.45, 0.9 * r].map(|v| v + more));
                 kit.part((BODY, 3), egg(0.0), at, [0.0; 3], Join::Soft(0.0));
                 // Lighter above and darker below, but not by a line.
                 let step = match up / 3.0 + unit(id, 2) - 0.5 {
