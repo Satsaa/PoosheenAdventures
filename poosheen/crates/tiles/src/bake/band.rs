@@ -5,7 +5,7 @@ use super::rock::Afoot;
 use super::surface::seed;
 use super::wall::SLAB;
 use super::{FLAT, FLOW_FRAMES, Stock, line, offset, texel};
-use crate::around::{ANGLE, STOPS, TIES, TURNS};
+use crate::around::{ANGLE, STOPS, TIES, TURNS, next};
 use crate::key::{Band, GROUND_PERIOD, PLAIN, ROCK_PERIOD, Style};
 use crate::noise::{hash, noise, unit};
 use crate::north::LOST;
@@ -48,6 +48,29 @@ struct Bank {
     below: i32,
     /// Whether it is that of the edge itself, not of the one that it turns into.
     own: bool,
+}
+
+/// How far a ground grows over an edge, all along it.
+struct Growth(Vec<f32>);
+
+impl Growth {
+    /// So many to a pixel.
+    const FINE: f32 = 4.0;
+
+    fn at(&self, t: f32) -> f32 {
+        let i = (t * Self::FINE).clamp(0.0, (self.0.len() - 1) as f32);
+        let (k, part) = (i as usize, i.fract());
+        let next = self.0[(k + 1).min(self.0.len() - 1)];
+        self.0[k] + (next - self.0[k]) * part
+    }
+}
+
+/// How land that stands above a liquid grows over an edge, and over those that it goes on along at both ends. Each edge
+/// wanders as it likes, so the bands of two that meet see the same land only if both know both.
+struct Ashore {
+    own: Growth,
+    /// With how long they are. Nothing where the band stops.
+    next: [Option<(Growth, f32)>; 2],
 }
 
 /// An edge in pixels of its tile, with the lower ground on its right.
@@ -135,6 +158,12 @@ impl Stock {
             Style::Foot { rock, .. } => Some(self.afoot(rock, b.lies)),
             _ => None,
         };
+        let ashore = match b.style {
+            Style::Shore { land, .. } if self.material(land).bank > 0.0 => {
+                Some(self.ashore(land, b, &edge))
+            }
+            _ => None,
+        };
         for y in -m - room..self.px + m + low {
             for x in -m..self.px + m {
                 // It is measured from where its edge is on the map, but shows what belongs to where it is seen.
@@ -181,7 +210,7 @@ impl Stock {
                     let spot = self.spot((0, 0), at.x, at.y, 0, time);
                     self.eave_texel(e, b, &edge, [x, y - down], at.at, s, &spot)
                 } else {
-                    self.band_texel(b, &edge, &at, afoot.as_ref())
+                    self.band_texel(b, &edge, &at, afoot.as_ref(), ashore.as_ref())
                 };
                 if let Some(texel) = texel {
                     out.texels[((y + m + room) * i32::from(size) + x + m) as usize] = texel;
@@ -308,20 +337,39 @@ impl Stock {
         }
     }
 
-    /// How far a ground is over its edge right where edges meet, `t` from there.
-    fn rest(&self, material: u16, end: u8, t: f32) -> f32 {
-        let p = self.px as f32;
-        let ragged = self.material(material).ragged.min(0.3) * p;
-        if ragged <= 0.0 {
-            return 0.0;
-        }
-        // Into a corner it grows round, and a sharp one it fills.
-        let bend = match end & ANGLE {
-            1 => 0.9 * p,
-            2 => 0.5 * p,
-            _ => return 0.35 * ragged,
+    fn ashore(&self, land: u16, b: &Band, edge: &Line) -> Ashore {
+        let along = |b: &Band, edge: &Line| {
+            let many = (edge.long * Growth::FINE).ceil() as usize;
+            let at = |i: usize| self.growth(land, b, edge, i as f32 / Growth::FINE);
+            Growth((0..=many).map(at).collect())
         };
-        (0.35 * ragged).max((bend - t).max(0.0).powi(2) / bend)
+        let next = [(b.ends.0, true), (b.ends.1, false)].map(|(end, clockwise)| {
+            if end & STOPS != 0 {
+                return None;
+            }
+            let (by, tri, edge) = next(b.tri, b.edge, end, clockwise);
+            let phase =
+                |at: u8, by: i32| (i32::from(at) + by).rem_euclid(i32::from(GROUND_PERIOD)) as u8;
+            // How it ends beyond is not known here, and is too far off to matter.
+            let ends = if clockwise {
+                (STRAIGHT, end)
+            } else {
+                (end, STRAIGHT)
+            };
+            let there = Band {
+                tri,
+                edge,
+                ends,
+                phase: (phase(b.phase.0, by.x), phase(b.phase.1, by.y)),
+                ..*b
+            };
+            let line = Line::new(tri, edge, self.px as f32);
+            Some((along(&there, &line), line.long))
+        });
+        Ashore {
+            own: along(b, edge),
+            next,
+        }
     }
 
     /// Pixels a bank is high.
@@ -331,10 +379,17 @@ impl Stock {
 
     /// What of the land there is at some pixels from the place `at`. All of it is as high as its bank, so what one sees of
     /// it below its edge is that edge again so far down the picture, whichever way it goes and wherever it turns.
-    fn banked(&self, land: u16, b: &Band, edge: &Line, at: &At, [dx, dy]: [f32; 2]) -> Bank {
+    fn banked(
+        &self,
+        land: u16,
+        b: &Band,
+        edge: &Line,
+        ashore: &Ashore,
+        at: &At,
+        [dx, dy]: [f32; 2],
+    ) -> Bank {
         let t = at.t + dx * edge.way[0] + dy * edge.way[1];
         let s = at.off + dy * edge.way[0] - dx * edge.way[1];
-        let wander = self.wander(land, b, edge, t);
         let mut best = Bank {
             off: f32::MAX,
             below: 0,
@@ -343,9 +398,7 @@ impl Stock {
         for below in 0..=self.bank(land) {
             let up = below as f32;
             let place = [t - up * edge.way[1], s - up * edge.way[0]];
-            // How it fills a corner is seen from both edges, so both must take it from the same place.
-            let d = wander.max(self.bends(land, b, edge, place[0]));
-            let (off, own) = self.beyond(land, b, edge, place, d);
+            let (off, own) = self.beyond(b, edge, ashore, place);
             if off < best.off {
                 best = Bank { off, below, own };
             }
@@ -357,15 +410,17 @@ impl Stock {
     }
 
     /// Pixels to the top of the land that this edge bounds, and the one it turns into at its nearer end, and whether this
-    /// one is nearer. `d` is how far the land grows over this edge.
-    fn beyond(&self, land: u16, b: &Band, edge: &Line, [t, s]: [f32; 2], d: f32) -> (f32, bool) {
+    /// one is nearer.
+    fn beyond(&self, b: &Band, edge: &Line, ashore: &Ashore, [t, s]: [f32; 2]) -> (f32, bool) {
         let more = [b.more.0, b.more.1].map(|q| f32::from(q) * LOST * self.px as f32);
         let (from, to) = (t + more[0], edge.long + more[1] - t);
-        let (end, a) = if from < to {
+        let starts = from < to;
+        let (end, a) = if starts {
             (b.ends.0, from)
         } else {
             (b.ends.1, to)
         };
+        let d = ashore.own.at(t);
         let far = |a: f32, s: f32| {
             let past = (-a).max(0.0);
             (past * past + s * s).sqrt()
@@ -386,12 +441,17 @@ impl Stock {
         };
         let other = far(a2, s2);
         let first = own <= other;
+        // The next edge ends where this one starts.
+        let grown = |(growth, long): &(Growth, f32)| growth.at(if starts { long - a2 } else { a2 });
         let off = if !lower {
             -1.0
         } else if first {
             own - d
         } else {
-            other - self.rest(land, end, a2.max(0.0))
+            other
+                - ashore.next[usize::from(!starts)]
+                    .as_ref()
+                    .map_or(0.0, grown)
         };
         (off, first)
     }
@@ -403,17 +463,18 @@ impl Stock {
         b: &Band,
         edge: &Line,
         at: &At,
+        ashore: Option<&Ashore>,
         spot: Spot,
     ) -> Option<Texel> {
         let d = self.growth(land, b, edge, at.t);
         let m = self.material(land);
-        if m.bank <= 0.0 {
+        let Some(ashore) = ashore else {
             return if at.s <= d {
                 self.grown(land, b, edge, at, spot)
             } else {
                 self.foam_line(liquid, at.s - d, at)
             };
-        }
+        };
         let step = |step: f32| {
             let ink = Ink {
                 ramp: self.wall_ramp(land),
@@ -424,7 +485,7 @@ impl Stock {
             };
             Some(texel(&ink, &FLAT, 0.0, m))
         };
-        let look = |by: [f32; 2]| self.banked(land, b, edge, at, by);
+        let look = |by: [f32; 2]| self.banked(land, b, edge, ashore, at, by);
         let here = look([0.0; 2]);
         if here.off > 0.0 {
             // Where land folds, the next pixel may lie on it though its edge seems farther than that.
@@ -457,19 +518,6 @@ impl Stock {
 
     /// How far a ground grows over its edge here. The same at every end, so that edges meet.
     fn growth(&self, material: u16, b: &Band, edge: &Line, t: f32) -> f32 {
-        self.wander(material, b, edge, t)
-            .max(self.bends(material, b, edge, t))
-    }
-
-    /// The part of its growth that it has from the corners at both ends.
-    fn bends(&self, material: u16, b: &Band, edge: &Line, t: f32) -> f32 {
-        let t = t.clamp(0.0, edge.long);
-        self.rest(material, b.ends.0, t)
-            .max(self.rest(material, b.ends.1, edge.long - t))
-    }
-
-    /// The part of its growth that comes and goes along the edge.
-    fn wander(&self, material: u16, b: &Band, edge: &Line, t: f32) -> f32 {
         let p = self.px as f32;
         let ragged = self.material(material).ragged.min(0.3) * p;
         if ragged <= 0.0 {
@@ -480,23 +528,35 @@ impl Stock {
             b.tri as i32 * 4 + i32::from(b.edge),
             seed(material),
         );
+        let rest = 0.35 * ragged;
         let t = t.clamp(0.0, edge.long);
-        // Level where edges meet, so that no peak marks the tiles' corners, nor the end of a bank. Around a corner one bank
-        // stands before the other, and that is so a little farther.
-        let level = |end: u8| match b.style {
-            Style::Shore { .. } if end & ANGLE == STRAIGHT => self.bank(material) as f32,
-            Style::Shore { .. } => self.bank(material) as f32 + 0.25 * p,
-            _ => 0.0,
-        };
-        let free = (t - level(b.ends.0)).min(edge.long - t - level(b.ends.1));
-        let near = (free.max(0.0) / (0.3 * p)).min(1.0);
+        // Level where edges meet, so that no peak marks the tiles' corners.
+        let near = (t.min(edge.long - t) / (0.3 * p)).min(1.0);
         let near = near * near * (3.0 - 2.0 * near);
         let broad = noise(t / p + 0.37, 0.5, 0.31, [16.0, 1.0], id) - 0.35;
         let fine = noise(t / p, 0.5, 2.2 / p, [16.0, 1.0], id ^ 9) - 0.5;
-        (0.35 * ragged + near * ragged * (broad * 1.1 + fine * 0.35)).max(0.0)
+        let own = (rest + near * ragged * (broad * 1.1 + fine * 0.35)).max(0.0);
+        // Into a corner it grows round, and a sharp one it fills.
+        let round = |end: u8, t: f32| {
+            let bend = match end & ANGLE {
+                1 => 0.9 * p,
+                2 => 0.5 * p,
+                _ => return 0.0,
+            };
+            (bend - t).max(0.0).powi(2) / bend
+        };
+        own.max(round(b.ends.0, t))
+            .max(round(b.ends.1, edge.long - t))
     }
 
-    fn band_texel(&self, b: &Band, edge: &Line, at: &At, afoot: Option<&Afoot>) -> Option<Texel> {
+    fn band_texel(
+        &self,
+        b: &Band,
+        edge: &Line,
+        at: &At,
+        afoot: Option<&Afoot>,
+        ashore: Option<&Ashore>,
+    ) -> Option<Texel> {
         let p = self.px as f32;
         let spot = || self.spot((0, 0), at.x, at.y, 0, at.time);
         let flat = |ramp: u16, step: f32, material: u16| {
@@ -595,7 +655,9 @@ impl Stock {
                 let ink = self.liquid_ink(liquid, &spot());
                 Some(texel(&ink, &FLAT, 0.0, self.material(liquid)))
             }
-            Style::Shore { land, liquid } => self.shore([land, liquid], b, edge, at, spot()),
+            Style::Shore { land, liquid } => {
+                self.shore([land, liquid], b, edge, at, ashore, spot())
+            }
             Style::Foot { rock, deep, on } => {
                 let foot = self.foot(rock, deep, edge, at, afoot?, keeps);
                 foot.or_else(|| self.beside_rock(on, rock, at, loose(at.t), &spot()))
