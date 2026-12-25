@@ -4,5 +4,5 @@
     tags: ["cave-mouth", "crystal", "stone"],
     models: [("crystal-mouth", 1)],
     stands: Wall,
-    light: Some((color: 0xb088f0, reach: 5, height: 0.8, power: 0.95)),
+    light: Some((color: 0xb088f0, reach: 5, height: 1.7, power: 0.8)),
 )

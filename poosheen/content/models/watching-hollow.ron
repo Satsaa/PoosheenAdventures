@@ -4,7 +4,7 @@
     skins: [
         (ramp: "soil", grain: Some(Rock(0.26))),
         (ramp: "moss", grain: Some(Leaves(0.18))),
-        (ramp: "soot"),
+        (ramp: "depth"),
         (ramp: "petal-yellow", glow: 1, bare: true),
         (ramp: "bark"),
     ],

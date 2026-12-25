@@ -2,7 +2,7 @@
 (
     skins: [
         (ramp: "clay", grain: Some(Rock(0.12))),
-        (ramp: "soot"),
+        (ramp: "depth"),
         (ramp: "wood-dark"),
         (ramp: "teal"),
     ],

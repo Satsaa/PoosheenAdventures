@@ -4,7 +4,7 @@
     kinds: 5,
     dials: [("high", (1.12, 1.32)), ("sag", (-4, 4))],
     skins: [
-        (ramp: "soot"), (ramp: "timber", grain: Some(Wood(0.09))), (ramp: "stone", grain: Some(Rock(0.28))), (ramp: "iron", shine: 0.7, polish: 0.4),
+        (ramp: "depth"), (ramp: "timber", grain: Some(Wood(0.09))), (ramp: "stone", grain: Some(Rock(0.28))), (ramp: "iron", shine: 0.7, polish: 0.4),
         (ramp: "wood", grain: Some(Planks(0.12))), (ramp: "light", glow: 1), (ramp: "wood-dark", grain: Some(Wood(0.08))),
     ],
     local: [2],

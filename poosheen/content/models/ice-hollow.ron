@@ -3,7 +3,7 @@
     front: 0.5,
     skins: [
         (ramp: "ice", shine: 0.9, polish: 0.5),
-        (ramp: "midnight"),
+        (ramp: "depth"),
         (ramp: "snow"),
         (ramp: "ice_light", glow: 0.3),
     ],

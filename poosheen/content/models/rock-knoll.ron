@@ -6,7 +6,7 @@
     dials: [("lean", (-0.42, 0.42)), ("top", (0.95, 1.5)), ("broad", (0.86, 1.1)), ("moss", (0, 1)), ("horn", (0, 1))],
     skins: [
         (ramp: "stone", grain: Some(Rock(0.34))),
-        (ramp: "soot"),
+        (ramp: "depth"),
         (ramp: "moss"),
     ],
     local: [0, 2],

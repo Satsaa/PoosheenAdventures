@@ -4,7 +4,7 @@
     kinds: 6,
     dials: [("wide", (0.46, 0.6)), ("high", (0.85, 1.05))],
     skins: [
-        (ramp: "soot"), (ramp: "stone", grain: Some(Rock(0.28))), (ramp: "mushroom", glow: 0.35), (ramp: "cream"), (ramp: "moss"), (ramp: "mint", glow: 0.9), (ramp: "undergrowth", grain: Some(Rock(0.12))),
+        (ramp: "depth"), (ramp: "stone", grain: Some(Rock(0.28))), (ramp: "mushroom", glow: 0.35), (ramp: "cream"), (ramp: "moss"), (ramp: "mint", glow: 0.9), (ramp: "undergrowth", grain: Some(Rock(0.12))),
     ],
     dyes: [(2, ["mushroom", "indigo-glow", "petal-violet", "crimson"])],
     local: [1, 4],

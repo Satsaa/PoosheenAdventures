@@ -4,5 +4,5 @@
     tags: ["cave-mouth", "mushroom", "plant", "glow"],
     models: [("mushroom-mouth", 1)],
     stands: Wall,
-    light: Some((color: 0x8fe8b8, reach: 4.5, height: 0.9, power: 0.85)),
+    light: Some((color: 0x8fe8b8, reach: 4.5, height: 1.7, power: 0.7)),
 )
