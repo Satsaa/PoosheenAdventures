@@ -4,20 +4,22 @@
     size: 1.05,
     skins: [
         (ramp: "stone", grain: Some(Rock(0.2))),
-        (ramp: "petal-blue", shine: 0.9, polish: 0.6),
+        (ramp: "deep_water", shine: 0.9, polish: 0.6),
         (ramp: "wood", grain: Some(Wood(0.05))),
         (ramp: "roof-red", grain: Some(Planks(0.14))),
-        (ramp: "soot"),
+        (ramp: "soot", grain: Some(Rock(0.16))),
         (ramp: "cloth"),
     ],
     bones: [
         (name: "bucket", at: (0, 0.05, 0.95)),
-        (name: "gleam", at: (-0.1, 0.05, 0.4)),
+        (name: "gleam", at: (-0.1, -0.12, 0.09)),
     ],
     parts: [
         (skin: 0, shape: Drum(r: 0.42, half: 0.21, round: 0.04), at: (0, 0, 0.21)),
-        (skin: 4, shape: Drum(r: 0.31, half: 0.2, round: 0), at: (0, 0, 0.46), join: Cut),
-        (skin: 1, shape: Drum(r: 0.31, half: 0.01, round: 0), at: (0, 0, 0.36)),
+        // Its wall inside, the stones of the rim and then those that get no light, and the water far down.
+        (skin: 0, shape: Drum(r: 0.31, half: 0.1, round: 0), at: (0, 0, 0.44), join: Cut),
+        (skin: 4, shape: Drum(r: 0.31, half: 0.16, round: 0), at: (0, 0, 0.19), join: Cut),
+        (skin: 1, shape: Drum(r: 0.31, half: 0.01, round: 0), at: (0, 0, 0.05)),
         (skin: 2, shape: Limb(to: (0, 0, 0.75), from_r: 0.045, to_r: 0.045), at: (0.37, 0, 0.4), mirror: true),
         (skin: 2, shape: Limb(to: (0.74, 0, 0), from_r: 0.035, to_r: 0.035), at: (-0.37, 0, 0.98)),
         (skin: 3, shape: Box((0.52, 0.26, 0.03), 0.01), at: (0, 0.18, 1.2), turn: (-34, 0, 0)),
