@@ -645,8 +645,7 @@ fn shade(
                 px: [p, p],
                 period: [f32::from(GROUND_PERIOD); 2],
                 time: 0.0,
-                variant: 0,
-                patch: None,
+                dice: None,
             },
         )
     };

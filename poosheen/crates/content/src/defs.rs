@@ -266,8 +266,19 @@ impl Layer {
             Pattern::Tufts { .. } | Pattern::Boulders { .. } | Pattern::Flowers { .. } => true,
             Pattern::Leaves { .. } | Pattern::Bubbles { .. } => true,
             Pattern::Pebbles { .. } => self.cover < 1.0,
-            Pattern::Ripples { .. } => self.stirs > 0,
-            Pattern::Mottle { .. } => on_liquid,
+            Pattern::Ripples { .. } => self.stirs > 0 || !on_liquid,
+            Pattern::Mottle { .. } => self.stirs > 0 || on_liquid,
+            Pattern::Cracks { .. } => !on_liquid,
+            _ => false,
+        }
+    }
+
+    /// Whether it is in the surface of dry ground rather than on it: cracks, lines of the wind, patches that stir. Loose
+    /// all the same, or it would come back after a few tiles.
+    pub fn inlaid(&self) -> bool {
+        match self.pattern {
+            Pattern::Cracks { .. } | Pattern::Mottle { .. } => true,
+            Pattern::Ripples { .. } => self.stirs == 0,
             _ => false,
         }
     }
@@ -500,7 +511,9 @@ pub struct Layer {
     pub stirs: u8,
 }
 
-/// General patterns. Sizes are in tiles. All of them repeat without a seam.
+/// General patterns. Sizes are in tiles. On walls and roofs all of them repeat without a seam. Ground never repeats: what
+/// is fitted together there has no piece longer than a tile and is chosen by chance for each corner of the map's tiles,
+/// and cracks, ripples and all that lies about are strewn. `Strata` and `Thatch` are not for grounds.
 #[derive(Deserialize, Debug, Clone, Copy)]
 pub enum Pattern {
     Flat,

@@ -91,7 +91,7 @@ fn read(area: &Area, content: &Content, across: usize) -> Vec<Point> {
 }
 
 /// Smooth chance, 0 to 1, with a value of its own at each whole place.
-fn chance(x: f32, y: f32, seed: u32) -> f32 {
+pub fn chance(x: f32, y: f32, seed: u32) -> f32 {
     let at = |i: i32, j: i32| {
         let mut h = seed ^ (i as u32).wrapping_mul(0x85eb_ca6b);
         h = (h ^ h >> 13)

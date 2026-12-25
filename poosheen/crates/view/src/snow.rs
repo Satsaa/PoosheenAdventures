@@ -5,6 +5,7 @@
 //! things) is `snow.wgsl`'s.
 
 use crate::scene::cuts;
+use crate::shore::chance;
 use content::{Content, Material, Model, Ref, Snowy, model::Shape};
 use core_::{Area, Cell, Form, Point, Tri};
 use std::collections::BTreeMap;
@@ -86,6 +87,18 @@ pub fn crown(model: &Model) -> f32 {
         }
     }
     wide * model.size
+}
+
+/// Snow melts unevenly: how much farther from a fire a place counts than it is, 0.7 to 1.3. In lobes about a tile wide.
+fn ragged(x: f32, y: f32) -> f32 {
+    let n = chance(x * 0.9, y * 0.9, 0x7a3) * 0.6 + chance(x * 1.9, y * 1.9, 0x7a4) * 0.4;
+    1.0 + 0.6 * ((n - 0.5) * 1.7).clamp(-0.5, 0.5)
+}
+
+/// What a fire leaves of the snow, so far from it in parts of its warmth. It fades slowly, so that `needs` in `snow.wgsl`
+/// breaks up the rim as it does all other edges of snow.
+fn thaws(far: f32) -> f32 {
+    ((far - 0.3) / 0.8).clamp(0.0, 1.0)
 }
 
 /// A square of land: what each spot makes of the snow that falls on it.
@@ -187,12 +200,13 @@ impl Lay<'_> {
                 near * self.holds(c.material)
             }
         };
+        let ragged = ragged(x, y);
         for s in self.near.iter().filter(|s| s.level == c.level) {
             let (dx, dy) = (x - s.at.0, y - s.at.1);
             let far = dx.hypot(dy);
-            if far < s.warmth {
-                // Nothing at all for the inner half.
-                warm = warm.min((far / s.warmth * 2.0 - 1.0).max(0.0));
+            if s.warmth > 0.0 {
+                // Nothing at all lies near it, and then ever more.
+                warm = warm.min(thaws(far / s.warmth * ragged));
             }
             if !matches!(c.form, Form::Floor) {
                 continue;

@@ -6,7 +6,8 @@
 //!
 //! Why nothing has a seam: textures are functions of the place in the world that wrap after a few tiles, a
 //! piece is a cut-out of one along tile sides and diagonals, and whatever is drawn where two surfaces meet is
-//! a strip that ends at its neighbour's in a shared mitre.
+//! a strip that ends at its neighbour's in a shared mitre. Why no ground repeats: the map throws dice at the
+//! corners of its tiles, and what lies nearest to a corner is chosen by them.
 
 mod afloat;
 mod around;
@@ -18,6 +19,7 @@ mod cliff_tests;
 mod hang_tests;
 pub mod key;
 mod lay;
+mod lines;
 mod noise;
 mod north;
 pub mod outline;
@@ -38,7 +40,7 @@ pub use span::{Strip, climbs, drop as span_drop, height as span_height};
 
 use around::Around;
 use bake::Stock;
-use content::{Content, Material, Ref, Span};
+use content::{Content, Look, Material, Pattern, Ref, Span};
 use core_::{Area, Building, Point};
 use std::collections::HashMap;
 
@@ -100,6 +102,17 @@ impl Tileset {
             .iter()
             .map(|(_, _, m)| m.clone())
             .collect();
+        let built = materials
+            .iter()
+            .map(|m| {
+                let wet = m.liquid.is_some();
+                let mut look = m.ground.clone();
+                look.layers.retain(|l| {
+                    !l.loose(wet) || l.inlaid() && !matches!(l.pattern, Pattern::Mottle { .. })
+                });
+                look
+            })
+            .collect::<Vec<Look>>();
         // What lies about on a ground or a liquid is drawn by itself, across tile sides.
         let strewn = materials
             .iter_mut()
@@ -121,6 +134,7 @@ impl Tileset {
                 px: i32::from(px),
                 materials,
                 strewn,
+                built,
                 spans: content.spans.iter().map(|(_, _, s)| s.clone()).collect(),
                 shells: content.shells.iter().map(|(_, _, s)| s.clone()).collect(),
                 plans: Vec::new(),
@@ -377,6 +391,12 @@ impl Tileset {
                 } else {
                     water(*material)
                 }
+            }
+            // A crack is a part of its ground.
+            Some(Key::Strew {
+                material, layer, ..
+            }) if self.stock.strewn[usize::from(*material)][usize::from(*layer)].inlaid() => {
+                ground(*material)
             }
             Some(Key::Liquid { material, .. }) => water(*material),
             Some(Key::Fall { .. }) => Surface::FALL,

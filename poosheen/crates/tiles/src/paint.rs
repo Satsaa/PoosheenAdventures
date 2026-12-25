@@ -1,8 +1,11 @@
 //! Looks to ink: what a surface has at one point. Every pattern is a function of the place in the world
-//! that wraps after a few tiles, so two pieces that show neighbouring places agree at their edge.
+//! that wraps after a few tiles, so two pieces that show neighbouring places agree at their edge. On grounds the map
+//! throws [`Dice`] besides, so that nothing ever comes back.
 
 use crate::afloat;
-use crate::noise::{cells, hash, noise, unit, wave};
+use crate::key::GROUND_PERIOD;
+use crate::lines;
+use crate::noise::{between, cells, hash, noise, unit, wave};
 use content::{Layer, Look, Material, Pattern};
 use core::f32::consts::TAU;
 use core_::Dir8;
@@ -19,42 +22,141 @@ pub struct Spot {
     pub period: [f32; 2],
     /// Time in the loop, 0 to 1.
     pub time: f32,
-    /// Another arrangement of whatever lies wholly inside the tile. What crosses its sides stays.
-    pub variant: u32,
-    /// Whether broad patches cover the tile's corners, clockwise from north-west. Chosen for each corner of
-    /// the map, so patches have no pattern. Without it they wrap like the rest.
-    pub patch: Option<[bool; 4]>,
+    /// What chance says about it. Without it all wraps.
+    pub dice: Option<Dice>,
 }
 
 /// What laying needs to know of a material's ground.
 #[derive(Clone, Copy)]
 pub struct Trait {
-    /// Tiles after which it wraps. Loose things may wrap soon, as each tile arranges its own; what is fitted
-    /// together would show it.
+    /// Tiles after which it wraps where no dice are thrown, at the edges of a ground.
     pub period: u8,
-    /// Size and share of its broad patches.
+    /// Tiles eastward and southward after which the joints of what is fitted together lie alike.
+    pub grid: [u8; 2],
+    /// The most the dice say at a corner of the map's tiles. 0 for ground that has nothing to choose.
+    pub dice: u8,
+    /// Size and share of its broad patches, which lie where the dice do.
     pub patch: Option<(f32, f32)>,
 }
 
 impl Trait {
     pub fn of(m: &Material) -> Self {
-        let layers = &m.ground.layers;
         let wet = m.liquid.is_some();
         // What is strewn about is not part of the surface.
-        let loose = layers
-            .iter()
-            .all(|l| l.loose(wet) || matches!(l.pattern, Pattern::Flat | Pattern::Mottle { .. }));
-        Self {
-            period: if layers.len() == 1 && loose && !wet {
-                2
-            } else {
-                4
-            },
-            patch: layers.iter().find_map(|l| match l.pattern {
-                Pattern::Mottle { size } if l.stirs == 0 && !wet => Some((size, l.cover)),
-                _ => None,
-            }),
+        let own = || m.ground.layers.iter().filter(move |l| !l.loose(wet));
+        let patch = own().find_map(|l| match l.pattern {
+            Pattern::Mottle { size } => Some((size, l.cover)),
+            _ => None,
+        });
+        let mut grid = [1, 1];
+        let (mut fitted, mut thrown) = (false, true);
+        for l in own() {
+            let lies = match l.pattern {
+                Pattern::Flat | Pattern::Mottle { .. } => continue,
+                Pattern::Strata { .. } | Pattern::Thatch { .. } => {
+                    thrown = false;
+                    [1, 1]
+                }
+                // Rows that are set off need another one beside them.
+                Pattern::Slabs { w, h, stagger, .. } if stagger > 0.0 && cells(1.0, h) == 1 => {
+                    [whole(w), 2]
+                }
+                Pattern::Slabs { w, h, .. } | Pattern::Scales { w, h } => [whole(w), whole(h)],
+                _ => [1, 1],
+            };
+            fitted = true;
+            grid = [grid[0].max(lies[0]), grid[1].max(lies[1])];
         }
+        Self {
+            period: if fitted { GROUND_PERIOD } else { 1 },
+            grid,
+            dice: match grid {
+                _ if !thrown || !fitted && patch.is_none() => 0,
+                [1, 1] => 3,
+                // It has more pieces already.
+                _ => 2,
+            },
+            patch,
+        }
+    }
+}
+
+/// Tiles, one or two, in which things of about this size fit without a rest.
+fn whole(size: f32) -> u8 {
+    if (cells(1.0, size) as f32 * size - 1.0).abs() < 0.16 {
+        1
+    } else {
+        2
+    }
+}
+
+/// Chance on a ground. The map throws a die for each corner of its tiles, and what lies nearest to a corner is chosen by
+/// it, so all four tiles about it show the same and no ground ever comes back. Nothing may reach past two corners.
+#[derive(Clone, Copy)]
+pub struct Dice {
+    tile: [f32; 2],
+    grid: [f32; 2],
+    /// A number for each corner of the tile, clockwise from north-west.
+    own: [u32; 4],
+    /// Whether a broad patch lies over it.
+    patch: [bool; 4],
+}
+
+impl Dice {
+    /// `corners` is 0 at the edge of a ground, where it must go on as the bands there do, and where no patch lies.
+    pub fn at(tile: [i32; 2], corners: [u8; 4], kind: &Trait) -> Self {
+        let period = i32::from(kind.period);
+        let own = |i: usize| {
+            let (x, y) = [(0, 0), (1, 0), (1, 1), (0, 1)][i];
+            match corners[i] {
+                0 => hash(
+                    (tile[0] + x).rem_euclid(period),
+                    (tile[1] + y).rem_euclid(period),
+                    0xba5e,
+                ),
+                die => hash(i32::from(die), 0, 0xd1ce),
+            }
+        };
+        Self {
+            tile: tile.map(|v| v as f32),
+            grid: kind.grid.map(f32::from),
+            own: core::array::from_fn(own),
+            patch: corners.map(|c| c > 0),
+        }
+    }
+
+    /// The number of the corner nearest to a place. A hair more than half, so that all agree on what is halfway.
+    fn near(&self, at: [f32; 2]) -> u32 {
+        let past = |i: usize| at[i] - self.tile[i] + 0.501 >= 1.0;
+        self.own[match (past(0), past(1)) {
+            (false, false) => 0,
+            (true, false) => 1,
+            (true, true) => 2,
+            (false, true) => 3,
+        }]
+    }
+
+    /// A number for a slab that begins at a place, from all the corners that every tile it lies on has. It is no larger
+    /// than a tile.
+    fn under(&self, from: [f32; 2], size: [f32; 2]) -> u32 {
+        const HAIR: f32 = 0.01;
+        let lies = |i: usize, far: bool| {
+            let start = from[i] - self.tile[i];
+            if far {
+                start > -HAIR
+            } else {
+                start + size[i] < 1.0 + HAIR
+            }
+        };
+        [
+            (0, false, false),
+            (1, true, false),
+            (3, false, true),
+            (2, true, true),
+        ]
+        .into_iter()
+        .filter(|(_, east, south)| lies(0, *east) && lies(1, *south))
+        .fold(0, |all, (i, _, _)| hash(self.own[i] as i32, 0, all))
     }
 }
 
@@ -104,15 +206,7 @@ pub fn look_with(
         rise: 0.0,
         glow: 0.0,
     };
-    let mut patch = spot.patch;
     for (i, layer) in look.layers.iter().enumerate() {
-        let mut spot = *spot;
-        spot.patch = None;
-        if matches!(layer.pattern, Pattern::Mottle { .. }) {
-            // The first patches of a ground lie as the map says, further ones wrap.
-            spot.patch = patch.take();
-        }
-        let spot = &spot;
         let seed = hash(i as i32, 7, seed);
         let Some(m) = own(layer, seed).or_else(|| mark(layer, spot, seed)) else {
             continue;
@@ -144,31 +238,33 @@ pub fn main_ramp(look: &Look, material: &Material) -> u16 {
 }
 
 impl Spot {
-    fn inside(&self, u: f32, v: f32, ru: f32, rv: f32) -> bool {
-        (u - ru).floor() == (u + ru).floor() && (v - rv).floor() == (v + rv).floor()
+    /// How many cells of about this size a grid has, at least so many to a tile where dice are thrown, and how large they
+    /// are.
+    fn grid(&self, size: [f32; 2], least: i32) -> ([i32; 2], [f32; 2]) {
+        let over = self.dice.map_or(self.period, |d| d.grid);
+        let n: [i32; 2] = core::array::from_fn(|i| {
+            let n = cells(over[i], size[i]);
+            if self.dice.is_some() {
+                n.max(least * over[i] as i32)
+            } else {
+                n
+            }
+        });
+        (n, core::array::from_fn(|i| over[i] / n[i] as f32))
     }
 
-    /// Hash of a feature: the variant counts only when the feature cannot reach another tile.
-    fn pick(&self, id: u32, u: f32, v: f32, ru: f32, rv: f32) -> u32 {
-        if self.variant > 0 && self.inside(u, v, ru, rv) {
-            hash(id as i32, self.variant as i32, 0x77)
-        } else {
-            id
-        }
+    /// Hash of a cell of a grid of `n`, whose middle is `at`.
+    fn chance(&self, [i, j]: [i32; 2], n: [i32; 2], at: [f32; 2], seed: u32) -> u32 {
+        let own = self.dice.map_or(0, |d| d.near(at));
+        hash(i.rem_euclid(n[0]), j.rem_euclid(n[1]), seed ^ own)
     }
 
-    /// Fades to nothing at the sides of the tile.
-    fn window(&self) -> f32 {
-        let f = |x: f32| {
-            let d = (x - x.floor()).min(x.ceil() - x);
-            // Lines look a pixel up for their lit side, so the last pixels must be bare already.
-            ((d - 1.6 / self.px[0]) * 5.0).clamp(0.0, 1.0)
-        };
-        if self.variant == 0 {
-            0.0
-        } else {
-            f(self.u) * f(self.v)
-        }
+    /// Noise that is chosen by the dice as well, at another place than this one.
+    fn rough(&self, u: f32, v: f32, size: [f32; 2], seed: u32) -> f32 {
+        let (n, c) = self.grid(size, 1);
+        between([u / c[0], v / c[1]], |i, j| {
+            self.chance([i, j], n, [i as f32 * c[0], j as f32 * c[1]], seed)
+        })
     }
 
     /// Places strewn about this one, `spread` apart, nearer ones to the viewer first. The tile's own hash
@@ -180,7 +276,7 @@ impl Spot {
         let wrap = |v: f32, period: f32| (v as i32).rem_euclid(period as i32);
         let home = hash(
             wrap(tile[0], self.period[0]) * 64 + wrap(tile[1], self.period[1]),
-            self.variant as i32,
+            0,
             seed,
         );
         // Only cells of this tile: things are kept inside it.
@@ -228,8 +324,9 @@ struct Stone {
 
 /// The stone of an irregular fitted grid that covers a point.
 fn stone(s: &Spot, su: f32, sv: f32, jitter: [f32; 2], seed: u32) -> Stone {
-    let n = [cells(s.period[0], su), cells(s.period[1], sv)];
-    let c = [s.period[0] / n[0] as f32, s.period[1] / n[1] as f32];
+    let (n, c) = s.grid([su, sv], 2);
+    // With dice no stone may reach so far that the next tile but one would decide about it.
+    let jitter = jitter.map(|j| if s.dice.is_some() { j.min(0.5) } else { j });
     let g = [s.u / c[0], s.v / c[1]];
     let base = [g[0].floor() as i32, g[1].floor() as i32];
     let stagger = if n[1] % 2 == 0 { 0.5 } else { 0.0 };
@@ -237,8 +334,9 @@ fn stone(s: &Spot, su: f32, sv: f32, jitter: [f32; 2], seed: u32) -> Stone {
     let (mut best, mut near) = (0, f32::MAX);
     for k in 0..25 {
         let (i, j) = (base[0] + k as i32 % 5 - 2, base[1] + k as i32 / 5 - 2);
-        let id = hash(i.rem_euclid(n[0]), j.rem_euclid(n[1]), seed);
         let shift = if j.rem_euclid(2) == 1 { stagger } else { 0.0 };
+        let middle = [(i as f32 + 0.5 + shift) * c[0], (j as f32 + 0.5) * c[1]];
+        let id = s.chance([i, j], n, middle, seed);
         let p = [
             i as f32 + 0.5 + shift + (unit(id, 1) - 0.5) * jitter[0],
             j as f32 + 0.5 + (unit(id, 2) - 0.5) * jitter[1],
@@ -277,7 +375,6 @@ fn stone(s: &Spot, su: f32, sv: f32, jitter: [f32; 2], seed: u32) -> Stone {
 }
 
 fn mark(layer: &Layer, s: &Spot, seed: u32) -> Option<Mark> {
-    let stirs = f32::from(layer.stirs);
     let plain = |shade: f32| Mark {
         shade,
         ..Mark::default()
@@ -287,34 +384,26 @@ fn mark(layer: &Layer, s: &Spot, seed: u32) -> Option<Mark> {
             solid: true,
             ..Mark::default()
         }),
-        Pattern::Mottle { size } if s.patch.is_some() => {
-            let on = s.patch.unwrap_or_default().map(|b| f32::from(u8::from(b)));
+        Pattern::Mottle { size } if s.dice.is_some() => {
+            let (tile, patch) = s.dice.map_or(([0.0; 2], [false; 4]), |d| (d.tile, d.patch));
+            let on = patch.map(|b| f32::from(u8::from(b)));
             let ease = |x: f32| {
-                let t = x - x.floor();
+                let t = x.clamp(0.0, 1.0);
                 t * t * (3.0 - 2.0 * t)
             };
-            let (x, y) = (ease(s.u), ease(s.v));
+            let (x, y) = (ease(s.u - tile[0]), ease(s.v - tile[1]));
             let top = on[0] + (on[1] - on[0]) * x;
             let low = on[3] + (on[2] - on[3]) * x;
             // The wobble alone never reaches the threshold, so a side between two bare corners is bare.
-            let n = noise(s.u, s.v, 0.5, s.period, seed) * 0.65
-                + noise(s.u, s.v, (size * 0.2).max(0.14), s.period, seed ^ 5) * 0.35;
+            let fine = (size * 0.2).max(0.14);
+            let n = s.rough(s.u, s.v, [0.5; 2], seed) * 0.65
+                + s.rough(s.u, s.v, [fine; 2], seed ^ 5) * 0.35;
             let away = ((n - 0.5) * 1.9).clamp(-0.49, 0.49);
             (top + (low - top) * y + away > 0.5).then(|| plain(0.0))
         }
         Pattern::Mottle { size } => {
-            let turn = TAU * s.time * stirs.min(1.0);
-            let (du, dv) = if stirs > 0.0 {
-                (size * 0.3 * libm::cosf(turn), size * 0.3 * libm::sinf(turn))
-            } else {
-                (0.0, 0.0)
-            };
-            let (u, v) = (s.u + du, s.v + dv);
-            let n = noise(u, v, size, s.period, seed) * 0.66
-                + noise(u, v, size * 0.45, s.period, seed ^ 5) * 0.34
-                + (noise(u, v, size * 0.6, s.period, hash(s.variant as i32, 3, seed)) - 0.5)
-                    * 0.7
-                    * s.window();
+            let n = noise(s.u, s.v, size, s.period, seed) * 0.66
+                + noise(s.u, s.v, size * 0.45, s.period, seed ^ 5) * 0.34;
             (n > 0.5 + (0.5 - layer.cover) * 0.85).then(|| plain(0.0))
         }
         // These are only ever strewn.
@@ -378,8 +467,7 @@ fn mark(layer: &Layer, s: &Spot, seed: u32) -> Option<Mark> {
         Pattern::Cracks { size } => {
             let there = |s: &Spot| {
                 let t = stone(s, size, size, [0.9; 2], seed);
-                let broken = noise(s.u, s.v, size * 0.8, s.period, seed ^ 3)
-                    + noise(s.u, s.v, 0.5, s.period, hash(s.variant as i32, 9, seed)) * s.window();
+                let broken = noise(s.u, s.v, size * 0.8, s.period, seed ^ 3);
                 t.edge < 0.75 && broken < layer.cover
             };
             if there(s) {
@@ -573,25 +661,22 @@ fn boulder(d: [f32; 2], r: f32, id: u32, px: f32, time: f32, liquid: bool) -> Op
 }
 
 fn slab(s: &Spot, w: f32, h: f32, gap: f32, stagger: f32, seed: u32) -> Mark {
-    let n = [cells(s.period[0], w), cells(s.period[1], h)];
-    let c = [s.period[0] / n[0] as f32, s.period[1] / n[1] as f32];
+    let (n, c) = s.grid([w, h], 1);
     let y = s.v / c[1];
     let row = y.floor() as i32;
-    let x = s.u / c[0] - stagger * row.rem_euclid(n[1]) as f32;
+    let set_off = stagger * row.rem_euclid(n[1]) as f32;
+    let x = s.u / c[0] - set_off;
     let col = x.floor() as i32;
-    let id = hash(col.rem_euclid(n[0]), row.rem_euclid(n[1]), seed);
+    let from = [(col as f32 + set_off) * c[0], row as f32 * c[1]];
+    let own = s.dice.map_or(0, |d| d.under(from, c));
+    let id = hash(col.rem_euclid(n[0]), row.rem_euclid(n[1]), seed ^ own);
     let (fx, fy) = (x - x.floor(), y - y.floor());
     let (l, r) = (fx * c[0] * s.px[0], (1.0 - fx) * c[0] * s.px[0]);
     let (t, b) = (fy * c[1] * s.px[1], (1.0 - fy) * c[1] * s.px[1]);
     // At least one whole pixel of joint, and joints lie right and below so they are never doubled.
     let joint = (gap * s.px[0].min(s.px[1])).round().max(1.0);
     let (r, b) = (r - joint, b - joint);
-    let middle = [
-        (col as f32 + 0.5 + stagger * row.rem_euclid(n[1]) as f32) * c[0],
-        (row as f32 + 0.5) * c[1],
-    ];
     let worn = unit(id, 2) < 0.6;
-    let id = s.pick(id, middle[0], middle[1], c[0] * 0.49, c[1] * 0.49);
     let own = match (unit(id, 1) * 100.0) as u32 {
         0..9 => -1.0,
         9..15 => 1.0,
@@ -627,21 +712,22 @@ fn slab(s: &Spot, w: f32, h: f32, gap: f32, stagger: f32, seed: u32) -> Mark {
 
 /// A tile among rows that hang over the next lower one, half a tile apart.
 fn scale(s: &Spot, w: f32, h: f32, seed: u32) -> Mark {
-    let mut n = [cells(s.period[0], w), cells(s.period[1], h)];
+    let (mut n, mut c) = s.grid([w, h], 1);
     // Rows are set off by turns, so there must be an even number of them.
-    n[1] += n[1] % 2;
-    let c = [s.period[0] / n[0] as f32, s.period[1] / n[1] as f32];
+    if n[1] % 2 == 1 {
+        c[1] *= n[1] as f32 / (n[1] + 1) as f32;
+        n[1] += 1;
+    }
     let y = s.v / c[1];
     let row = y.floor();
     let down = (y - row) * c[1] * s.px[1];
     let of = |row: f32| {
-        let x = s.u / c[0] + 0.5 * row.rem_euclid(2.0);
+        let set_off = 0.5 * row.rem_euclid(2.0);
+        let x = s.u / c[0] + set_off;
         let col = x.floor();
-        let id = hash(
-            (col as i32).rem_euclid(n[0]),
-            (row as i32).rem_euclid(n[1]),
-            seed,
-        );
+        // With what hangs down of it.
+        let middle = [(col + 0.5 - set_off) * c[0], (row + 0.67) * c[1]];
+        let id = s.chance([col as i32, row as i32], n, middle, seed);
         // Pixels from its left side, and how far its round edge hangs below its row there.
         let t = x - col;
         (
@@ -719,25 +805,33 @@ fn thatch(s: &Spot, h: f32, seed: u32) -> Mark {
 }
 
 fn plank(s: &Spot, w: f32, length: f32, seed: u32) -> Mark {
-    let n = [cells(s.period[0], length), cells(s.period[1], w)];
-    let c = [s.period[0] / n[0] as f32, s.period[1] / n[1] as f32];
+    let (n, c) = s.grid([length, w], 1);
     let y = s.v / c[1];
     let row = (y.floor() as i32).rem_euclid(n[1]);
-    let x = s.u / c[0] + unit(hash(row, 1, seed), 0).mul_add(0.8, 0.1);
-    let id = hash((x.floor() as i32).rem_euclid(n[0]), row, seed);
     let b = (y.ceil() - y) * c[1] * s.px[1];
     let t = (y - y.floor()) * c[1] * s.px[1];
-    let l = (x - x.floor()) * c[0] * s.px[0];
-    let r = c[0] * s.px[0] - l;
+    // Which one it is, and pixels from its two ends.
+    let (id, l, r) = if let Some(Dice { tile, own, .. }) = s.dice {
+        // One ends in each tile, anywhere but near the sides. Those that cross a side are chosen by its two corners.
+        let side = |a: usize, b: usize| hash(own[a] as i32, own[b] as i32, seed);
+        let (west, east) = (side(0, 3), side(1, 2));
+        let end = 0.2 + 0.6 * unit(hash(west as i32, east as i32, hash(row, 1, seed)), 0);
+        let past = (s.u - tile[0] - end) * s.px[0];
+        if past < 0.0 {
+            (hash(row, 2, west), f32::MAX, -past)
+        } else {
+            (hash(row, 2, east), past, f32::MAX)
+        }
+    } else {
+        let x = s.u / c[0] + unit(hash(row, 1, seed), 0).mul_add(0.8, 0.1);
+        let l = (x - x.floor()) * c[0] * s.px[0];
+        let id = hash((x.floor() as i32).rem_euclid(n[0]), row, seed);
+        (id, l, c[0] * s.px[0] - l)
+    };
     let own = [0.0, 0.0, -1.0, 0.0][(unit(id, 1) * 4.0) as usize % 4];
     let nail = (l - 2.5).abs() < 0.6 || (r - 2.5).abs() < 0.6;
-    let grain = noise(
-        s.u * 1.0,
-        s.v * s.px[1],
-        0.35,
-        [s.period[0], s.period[1] * s.px[1]],
-        id,
-    );
+    let [wide, high] = s.dice.map_or(s.period, |d| d.grid);
+    let grain = noise(s.u, s.v * s.px[1], 0.35, [wide, high * s.px[1]], id);
     let shade = if b < 1.0 || l < 1.0 || (nail && (t - c[1] * s.px[1] * 0.45).abs() < 0.8) {
         -2.0
     } else if t < 1.0 {
@@ -758,15 +852,19 @@ fn plank(s: &Spot, w: f32, length: f32, seed: u32) -> Mark {
 
 /// A ridge of turned earth: lit where it looks north to the light, crumbling down its near side into a dark furrow.
 fn furrow(s: &Spot, w: f32, seed: u32) -> Mark {
-    let n = cells(s.period[1], w);
-    let every = s.period[1] / n as f32 * s.px[1];
+    let high = s.grid([1.0, w], 1).1[1];
+    let every = high * s.px[1];
     // Ploughed by hand: no furrow is quite straight, and each clod lies a little beside the next.
-    let bent = wave(s.u, 0.9, s.period[0], seed) * 0.05;
+    let bent = (s.rough(s.u, s.v, [0.9; 2], seed) * 2.0 - 1.0) * 0.05;
     let own = |row: i32, salt: u32, size: f32| {
-        let of = hash(row.rem_euclid(n), salt as i32, seed);
-        noise(s.u, 0.5, size, [s.period[0], 1.0], of)
+        s.rough(
+            s.u,
+            row as f32 * high,
+            [size, high],
+            hash(salt as i32, 3, seed),
+        )
     };
-    let y = s.v / s.period[1] * n as f32 + bent;
+    let y = s.v / high + bent;
     let row = y.round() as i32;
     // Pixels from the crest, down the picture.
     let d = (y - y.round()) * every;
@@ -774,7 +872,7 @@ fn furrow(s: &Spot, w: f32, seed: u32) -> Mark {
     let north = half * (0.42 + 0.34 * own(row, 1, 0.17));
     let south = half * (0.5 + 0.36 * own(row, 2, 0.14));
     // Clods lie as they broke: more of them catch light near the crest than low on the flank.
-    let clod = noise(s.u, s.v, 0.1, s.period, seed ^ 0x51ed) - 0.16 * d / half;
+    let clod = s.rough(s.u, s.v, [0.1; 2], seed ^ 0x51ed) - 0.16 * d / half;
     let (shade, lean, rise) = if d < -north || d > south {
         (if clod < 0.34 { -3.0 } else { -2.0 }, 0.0, 0.0)
     } else if d < 1.4 - north {
@@ -814,6 +912,8 @@ pub fn reach(layer: &Layer, px: f32, flow: Option<Dir8>) -> [f32; 3] {
         Pattern::Pebbles { size } => [size * 0.42 * px + 1.0; 3],
         // With the foam about it.
         Pattern::Boulders { size } => [size * 0.48 * px + 4.4; 3],
+        Pattern::Ripples { size } if layer.inlaid() => lines::ripple_reach(size, px),
+        Pattern::Cracks { size } => lines::crack_reach(size, px),
         Pattern::Ripples { size } => afloat::sweep(size, px, flow),
         Pattern::Mottle { size } => [afloat::blot_size(size) * px + 1.0; 3],
         Pattern::Leaves { size } => [size * 0.5 * px + 2.0; 3],
@@ -848,6 +948,8 @@ pub fn crowd(layer: &Layer) -> f32 {
         | Pattern::Flowers { size }
         | Pattern::Leaves { size }
         | Pattern::Bubbles { size } => size,
+        Pattern::Cracks { size } => size * 1.4,
+        Pattern::Ripples { size } if layer.inlaid() => size * 1.22,
         // Rows of strokes lie closer than strokes in a row.
         Pattern::Ripples { size } => size * 0.77,
         Pattern::Mottle { size } => return afloat::blots(size, layer.cover),
@@ -899,6 +1001,8 @@ pub fn thing(
             time,
             liquid.is_some(),
         ),
+        Pattern::Cracks { size } => lines::crack([x, y], id, size, px),
+        Pattern::Ripples { size } if layer.inlaid() => lines::ripple([x, y], id, size, px),
         Pattern::Ripples { size } => afloat::stroke([x, y], id, size, px, life, flow),
         Pattern::Mottle { size } => afloat::blot([x, y], id, afloat::blot_size(size) * px, life),
         Pattern::Leaves { size } => afloat::leaves([x, y], id, size * 0.5 * px),
@@ -917,11 +1021,18 @@ pub fn thing(
         let below = material.ground.layers.first().map_or(0.0, |l| l.shade);
         (material.ramp, MIDDLE + below + layer.shade)
     };
+    let rise = if layer.inlaid() {
+        // As high as the ground, or that would hide it.
+        let own = material.ground.layers.iter().map(|l| l.relief);
+        own.fold(0.0, f32::max)
+    } else {
+        m.rise * layer.relief
+    };
     Some(Ink {
         ramp: ramp.index,
         step: step + m.shade,
         lean: m.lean.map(|l| l * relief),
-        rise: m.rise * layer.relief * px,
+        rise: rise * px,
         glow: 0.0,
     })
 }

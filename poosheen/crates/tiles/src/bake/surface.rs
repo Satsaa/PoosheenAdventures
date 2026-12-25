@@ -3,7 +3,7 @@
 use super::{FLAT, Frame, Stock, facing, offset, texel};
 use crate::key::{GROUND_PERIOD, Phase};
 use crate::noise::{hash, noise};
-use crate::paint::{Ink, MIDDLE, Spot, Trait, look};
+use crate::paint::{Dice, Ink, MIDDLE, Spot, Trait, look};
 use art::Texel;
 use core::f32::consts::SQRT_2;
 use core_::Dir8;
@@ -14,7 +14,7 @@ pub const fn seed(material: u16) -> u32 {
 }
 
 impl Stock {
-    pub fn spot(&self, phase: Phase, x: i32, y: i32, variant: u32, time: f32) -> Spot {
+    pub fn spot(&self, phase: Phase, x: i32, y: i32, time: f32) -> Spot {
         let (ox, oy) = offset(phase, self.px);
         let p = self.px as f32;
         Spot {
@@ -23,8 +23,7 @@ impl Stock {
             px: [p, p],
             period: [f32::from(GROUND_PERIOD); 2],
             time,
-            variant,
-            patch: None,
+            dice: None,
         }
     }
 
@@ -34,26 +33,46 @@ impl Stock {
         phase: Phase,
         x: i32,
         y: i32,
-        variant: u32,
-        patch: u8,
+        corners: u8,
         time: f32,
     ) -> Texel {
         let m = self.material(material);
-        let mut spot = self.spot(phase, x, y, variant, time);
-        spot.patch = Some(core::array::from_fn(|i| patch >> i & 1 != 0));
-        texel(&self.ground_ink(material, &spot), &FLAT, 0.0, m)
+        let tile = [phase.0, phase.1].map(i32::from);
+        let corners = core::array::from_fn(|i| corners >> (2 * i) & 3);
+        let dice = Dice::at(tile, corners, &Trait::of(m));
+        let spot = self.spot(phase, x, y, time);
+        texel(&self.diced_ink(material, &spot, dice), &FLAT, 0.0, m)
     }
 
-    /// Ground at a spot, wrapped as its material does.
+    /// Ground at a spot of the edge of its like, where no dice are thrown and it wraps.
     pub fn ground_ink(&self, material: u16, spot: &Spot) -> Ink {
+        let tile = [spot.u, spot.v].map(|v| v.floor() as i32);
+        let kind = Trait::of(self.material(material));
+        self.diced_ink(material, spot, Dice::at(tile, [0; 4], &kind))
+    }
+
+    /// Ground at a spot, as the map's dice say.
+    pub fn diced_ink(&self, material: u16, spot: &Spot, dice: Dice) -> Ink {
         let m = self.material(material);
-        let period = f32::from(Trait::of(m).period);
         look(
             &m.ground,
             m,
             &Spot {
-                period: [period; 2],
-                patch: Some(spot.patch.unwrap_or_default()),
+                period: [f32::from(GROUND_PERIOD); 2],
+                dice: Some(dice),
+                ..*spot
+            },
+            seed(material),
+        )
+    }
+
+    /// The surface of what is built of a material, with the cracks in it.
+    pub fn built_ink(&self, material: u16, spot: &Spot) -> Ink {
+        look(
+            &self.built[material as usize],
+            self.material(material),
+            &Spot {
+                period: [f32::from(GROUND_PERIOD); 2],
                 ..*spot
             },
             seed(material),
@@ -67,7 +86,7 @@ impl Stock {
     }
 
     pub fn liquid_texel(&self, material: u16, x: i32, y: i32) -> Texel {
-        let ink = self.liquid_ink(material, &self.spot((0, 0), x, y, 0, 0.0));
+        let ink = self.liquid_ink(material, &self.spot((0, 0), x, y, 0.0));
         texel(&ink, &FLAT, 0.0, self.material(material))
     }
 

@@ -27,19 +27,17 @@ pub fn cells(period: f32, size: f32) -> i32 {
 /// Value noise in 0..1, repeating every `period`.
 pub fn noise(u: f32, v: f32, size: f32, period: [f32; 2], seed: u32) -> f32 {
     let n = [cells(period[0], size), cells(period[1], size)];
-    let (x, y) = (u * n[0] as f32 / period[0], v * n[1] as f32 / period[1]);
+    let at = [u * n[0] as f32 / period[0], v * n[1] as f32 / period[1]];
+    between(at, |i, j| {
+        hash(i.rem_euclid(n[0]), j.rem_euclid(n[1]), seed)
+    })
+}
+
+/// Value noise at a place on a grid, whose points have these hashes.
+pub fn between([x, y]: [f32; 2], of: impl Fn(i32, i32) -> u32) -> f32 {
     let (i, j) = (x.floor(), y.floor());
     let (fx, fy) = (ease(x - i), ease(y - j));
-    let at = |a: i32, b: i32| {
-        unit(
-            hash(
-                (i as i32 + a).rem_euclid(n[0]),
-                (j as i32 + b).rem_euclid(n[1]),
-                seed,
-            ),
-            0,
-        )
-    };
+    let at = |a: i32, b: i32| unit(of(i as i32 + a, j as i32 + b), 0);
     let top = at(0, 0) + (at(1, 0) - at(0, 0)) * fx;
     let low = at(0, 1) + (at(1, 1) - at(0, 1)) * fx;
     top + (low - top) * fy
