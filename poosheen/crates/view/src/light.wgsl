@@ -66,6 +66,14 @@ const SUN_LESS = 2u;
 const SUN_LAND = 4u;
 const SUN_THINGS = 8u;
 const LEVEL = 16u;
+// Nothing but open ground, something built, what ground breaks off at; things or nothing; rock with more than one face; level
+// ground with or without things.
+const PLAIN = 32u;
+const HOUSES = 64u;
+const BANKS = 128u;
+const THINGS = 256u;
+const BENDS = 512u;
+const FLAT = 1024u;
 
 @vertex
 fn vs(@builtin(vertex_index) v: u32) -> @builtin(position) vec4<f32> {
@@ -136,10 +144,16 @@ fn spot_of(p: vec2<i32>) -> vec2<i32> {
 }
 
 // Whether two pixels lie on one surface, or nearly: shadows do not run from the ground up to who stands on it.
-fn together(p: vec2<i32>, z: i32, thing: bool, q: vec2<i32>) -> bool {
-    let k = kind(q);
-    if k == 0 || ((k & 32) != 0) != thing {
-        return false;
+// `near` is what `nearby` knows, third.
+fn together(p: vec2<i32>, z: i32, thing: bool, q: vec2<i32>, near: u32) -> bool {
+    if (near & THINGS) != 0u {
+        let k = kind(q);
+        if k == 0 || ((k & 32) != 0) != thing {
+            return false;
+        }
+    }
+    if !thing && (near & FLAT) != 0u {
+        return true;
     }
     let off = abs(q - p);
     return abs(height(q) - z) <= 2 + 2 * max(off.x, off.y);
@@ -147,6 +161,12 @@ fn together(p: vec2<i32>, z: i32, thing: bool, q: vec2<i32>) -> bool {
 
 // The widest that a shadow is blurred, in pixels to each side. room.rs lights so much more than is seen.
 const WIDEST = 12.0;
+
+// How far off a shadow is felt that is blurred so wide.
+fn reach_of(wide: f32) -> f32 {
+    let grain = f32(l.snow.w);
+    return 1.4 * max(wide, select(0.0, 0.8 * grain, grain > 1.0)) + 1.5;
+}
 
 // The shadow of a light on a pixel: hard as it was laid, or blurred, and that the more the farther off it is that
 // throws it. First it asks how far off that is, and only then around so far. `rough` is rock, whose shade is no matter of
@@ -177,7 +197,7 @@ fn fallen_shade(p: vec2<i32>, z: i32, thing: bool, color: i32, sun: bool, rough:
                 continue;
             }
             let much = kept(q, color, sun, near.z).x;
-            let w = select(1.0 - f.x, f.x, o.x == 1) * select(1.0 - f.y, f.y, o.y == 1) * select(0.001, 1.0, together(p, z, thing, q));
+            let w = select(1.0 - f.x, f.x, o.x == 1) * select(1.0 - f.y, f.y, o.y == 1) * select(0.001, 1.0, together(p, z, thing, q, near.z));
             sum += much * w;
             all += w;
             hit += select(0.0, w, much > 0.0);
@@ -188,21 +208,22 @@ fn fallen_shade(p: vec2<i32>, z: i32, thing: bool, color: i32, sun: bool, rough:
         }
         return select(0.0, most, hit * 2.0 >= all && all > 0.0);
     }
-    if select((near.y & bit) == 0u, (near.z & SUN_LESS) == 0u, sun) {
+    if select(((near.x >> 16u) & bit) == 0u, (near.z & SUN_LESS) == 0u, sun) {
         return own.x;
     }
     let spread = l.k.shadow_spread;
     let blur = l.k.shadow_blur;
-    let reach = select(LAMP_LONG, l.k.shadow_length, sun);
-    let widest = min(blur + spread * reach, WIDEST);
+    // Of the sun it is known how wide those are that get here. A small disc is asked in fewer places.
+    let widest = min(select(blur + spread * LAMP_LONG, reach_of(f32(near.z >> 16u) / 4.0), sun), WIDEST);
+    let looks = clamp(i32(6.0 + widest), 8, 16);
     // Turned by an angle that never comes round again, spots fill a disc evenly. Each counts the less the farther out it
     // is, and none drops out at once: a width that jumps from pixel to pixel would show as steps.
     var way = vec2<f32>(1.0, 0.0);
     var wide = select(0.0, min(blur + spread * own.y, WIDEST), own.x > 0.0);
     var many = select(0.0, 1.0, own.x > 0.0);
     var whole = own.x > 0.0;
-    for (var i = 0; i < 16; i++) {
-        let far = widest * sqrt((f32(i) + 0.5) / 16.0);
+    for (var i = 0; i < looks; i++) {
+        let far = widest * sqrt((f32(i) + 0.5) / f32(looks));
         let q = p + vec2<i32>(round(way * far));
         way = vec2<f32>(way.x * -0.73737 - way.y * 0.67549, way.x * 0.67549 - way.y * 0.73737);
         if !inside(q) {
@@ -236,7 +257,7 @@ fn fallen_shade(p: vec2<i32>, z: i32, thing: bool, color: i32, sun: bool, rough:
         let part = (f32(i) + 0.5) / f32(asks);
         let q = p + vec2<i32>(round(way * wide * 1.4 * sqrt(part)));
         way = vec2<f32>(way.x * -0.73737 - way.y * 0.67549, way.x * 0.67549 - way.y * 0.73737);
-        if inside(q) && (level || together(p, z, thing, spot_of(q))) {
+        if inside(q) && (level || together(p, z, thing, spot_of(q), near.z)) {
             // Down to nothing at the rim: what is thin would come apart into streaks where a spot meets it or just does not.
             let w = 1.0 - part;
             sum += kept(q, color, sun, near.z).x * w;
@@ -339,8 +360,9 @@ fn stained(c: vec3<f32>, light: vec3<f32>, soak: f32, own: f32) -> vec3<f32> {
 
 // How much of the sky is hidden from a spot of level ground by what stands close to it: walls, rock and feet. It asks
 // around in rings, takes each pixel there for the place in space that it is, and counts the more the nearer and the more
-// overhead it lies. Soft by itself, so it needs neither steps nor specks.
-fn contact(p: vec2<i32>, z: i32) -> f32 {
+// overhead it lies. Soft by itself, so it needs neither steps nor specks. `asks` are those of them, by
+// bits, that may be high enough: see near.wgsl.
+fn contact(p: vec2<i32>, z: i32, asks: u32) -> f32 {
     let tile = l.soil.w / 32.0;
     let wide = l.k.fine_width * tile;
     var sum = 0.0;
@@ -353,7 +375,7 @@ fn contact(p: vec2<i32>, z: i32) -> f32 {
         if i % 8 == 7 {
             way = select(vec2<f32>(1.0, 0.0), vec2<f32>(0.92387953, 0.38268343), ((i / 8) & 1) == 0);
         }
-        if !inside(q) {
+        if ((asks >> u32(i)) & 1u) == 0u || !inside(q) {
             continue;
         }
         let r = textureLoad(rest, q, 0);
@@ -363,14 +385,14 @@ fn contact(p: vec2<i32>, z: i32) -> f32 {
         }
         let up = f32(i32(r.x * 255.0 + 0.5) + i32(r.y * 255.0 + 0.5) * 256 - 8192 - z);
         // Cobbles, sills and tufts are part of the ground.
-        let rises = smoothstep(3.0, 7.0, up / tile);
-        if rises <= 0.0 {
+        let much = smoothstep(3.0, 7.0, up / tile);
+        if much <= 0.0 {
             continue;
         }
         let to = vec3<f32>(vec2<f32>(q - p) + vec2<f32>(0.0, up), up);
         let far = length(to);
         let near = max(1.0 - far / (wide * 1.8), 0.0);
-        sum += rises * near * up / far;
+        sum += much * near * up / far;
     }
     return min(sum / 9.0, 1.0);
 }
@@ -467,7 +489,8 @@ fn round_corner(p: vec2<i32>, z: i32, face: i32) -> vec2<f32> {
         let far = l.soil.w * select(0.28, 0.55, i >= 8);
         let q = p + vec2<i32>(round(heading(i % 8 + 1) * far));
         let s = surface(q);
-        if s >= 1 && s <= 8 && abs(height(q) - z) < i32(l.soil.w) {
+        // Those that face as this one does are taken to be of the same wall.
+        if s >= 1 && s <= 8 && (s == face || abs(height(q) - z) < i32(l.soil.w)) {
             sum += heading(s);
             many += 1.0;
         }
@@ -667,7 +690,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     }
     var bent = 0.0;
     let straight = n;
-    if what >= 1 && what <= 8 && l.k.fine_corners > 0.0 {
+    if what >= 1 && what <= 8 && l.k.fine_corners > 0.0 && (near_by.z & BENDS) != 0u {
         let bend = round_corner(p, z, what) * l.k.fine_corners;
         bent = length(bend);
         // It turns, but stays as steep.
@@ -692,7 +715,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
         }
     }
     if filled && l.hue.w > 0.0 && l.soil.y > 0.0 {
-        snow = fallen(p, k, z, n);
+        snow = fallen(p, k, z, n, near_by.z);
     }
     let snowed = snow.cover > 0.0;
     let level_ground = n.z > 0.93;
@@ -745,11 +768,11 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     // Shade in corners is for level ground. Rock carries the dark of its own cracks in its picture, and a roof or a
     // slope rises by itself.
     let stair = (snowed && (what == 0 || what == SPAN) && !level_ground) || (what == 0 && straight.z < 0.985);
-    // Where nothing close by is higher there is none: see `rises` in `contact`.
-    let lowest = f32(i32(near_by.w) - 8192 - z) <= 3.0 * l.soil.w / 32.0;
+    // Where nothing close by is higher there is none: see `much` in `contact`.
+    let lowest = near_by.w == 0u || f32(i32(near_by.y) - 8192 - z) <= 3.0 * l.soil.w / 32.0;
     var close = 0.0;
     if filled && seen && !lowest && !thing && n.z > 0.9 && l.k.fine_contact > 0.0 && !above_rooms && !rock && !stair && what != MELT {
-        close = contact(p, z) * l.k.fine_contact;
+        close = contact(p, z, near_by.w) * l.k.fine_contact;
     }
 
     var haze = vec3<f32>(0.0);
@@ -981,7 +1004,9 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             color = mix(ink, in_ramp(1.0, ramp), soft) * (0.35 + 0.65 * tint) * mix(1.0, 0.75, deep);
         } else {
             // On a bend the border between two steps breaks up instead of running straight down.
-            light += (billow(vec2<f32>(world) / 3.0) - 0.5) * min(bent, 0.4) * 0.35;
+            if bent > 0.0 {
+                light += (billow(vec2<f32>(world) / 3.0) - 0.5) * min(bent, 0.4) * 0.35;
+            }
             var step = band(light);
             let shaded = step < 0.0;
             // Level ground stays readable as the same ground in shade and right under a lamp.

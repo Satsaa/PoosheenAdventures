@@ -49,6 +49,8 @@ const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const DEEP: wgpu::TextureFormat = LAYER;
 /// What there is in each square of so many pixels: see `tops.wgsl` and `rays.wgsl`.
 const TOPS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Uint;
+/// What the light reads of them, with twice as much in each.
+const RAYS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Uint;
 const SQUARE: u32 = 8;
 /// Side of a spot in `spots.wgsl`.
 const SPOT: u32 = 4;
@@ -147,6 +149,8 @@ struct NearData {
     mask: [i32; 4],
     around: [i32; 4],
     more: [f32; 4],
+    soft: [f32; 4],
+    corners: [u32; 256],
 }
 
 #[repr(C)]
@@ -491,6 +495,8 @@ pub struct Renderer {
     mask_data: wgpu::Buffer,
     rays_data: wgpu::Buffer,
     near_data: wgpu::Buffer,
+    /// Mixes the spots of a sheet.
+    smooth: wgpu::Sampler,
     show_data: wgpu::Buffer,
     /// Which step of the spilling over a pass is.
     steps: [wgpu::Buffer; 4],
@@ -924,6 +930,33 @@ pub fn shaders() -> Vec<(&'static str, String)> {
     ]
 }
 
+/// Which of the 32 pixels that `contact` in `light.wgsl` asks, for a pixel anywhere in a square, may lie in each spot in and
+/// around that square, by bits. `wide` is how far it looks, in pixels. What lies beyond the last spots counts to those.
+fn corner_asks(wide: f32) -> [u32; 256] {
+    // As `HELD` in `near.wgsl`: so many spots on each side of the two of a square.
+    const HELD: i32 = 7;
+    let spot = |v: i32| v.div_euclid(SPOT as i32).clamp(-HELD, HELD + 1) + HELD;
+    let mut out = [0; 256];
+    for i in 0..32 {
+        let ring = i / 8;
+        // Every other ring is turned by half of what lies between two of its pixels.
+        let turn = (i % 8) as f32 * 45.0 + (ring % 2) as f32 * 22.5;
+        let far = wide * (ring as f32 + 0.8) / 4.0;
+        let (south, east) = turn.to_radians().sin_cos();
+        // One more on each side for how either rounds.
+        let span = |v: f32| {
+            let v = (v * far).round() as i32;
+            spot(v - 1)..=spot(v + SQUARE as i32)
+        };
+        for y in span(south) {
+            for x in span(east) {
+                out[(y * 16 + x) as usize] |= 1 << i;
+            }
+        }
+    }
+    out
+}
+
 /// Whether there is any magic on the ground that is seen in a box of pixels, which is drawn as much further up as it is
 /// high. Where there is none, no pixel has to look for it.
 /// `tiers` are between the lowest land and the highest.
@@ -1014,19 +1047,23 @@ impl Renderer {
             )
         });
         let [tops, rays, spots, near] = [
-            ("tops", shader("tops.wgsl", include_str!("tops.wgsl"))),
-            ("rays", shader("rays.wgsl", include_str!("rays.wgsl"))),
-            ("spots", shader("spots.wgsl", include_str!("spots.wgsl"))),
-            ("near", shader("near.wgsl", include_str!("near.wgsl"))),
+            ("tops", shader("tops.wgsl", include_str!("tops.wgsl")), TOPS),
+            ("rays", shader("rays.wgsl", include_str!("rays.wgsl")), RAYS),
+            (
+                "spots",
+                shader("spots.wgsl", include_str!("spots.wgsl")),
+                TOPS,
+            ),
+            ("near", shader("near.wgsl", include_str!("near.wgsl")), RAYS),
         ]
-        .map(|(label, source)| {
+        .map(|(label, source, format)| {
             pipeline(
                 &device,
                 &PipelineSpec {
                     label,
                     source: &source,
                     buffers: &[],
-                    targets: &[plain(TOPS)],
+                    targets: &[plain(format)],
                     depth: None,
                     strip: false,
                 },
@@ -1135,6 +1172,12 @@ impl Renderer {
             mask_data: uniform("mask", size_of::<MaskData>()),
             rays_data: uniform("rays", size_of::<RaysData>()),
             near_data: uniform("near", size_of::<NearData>()),
+            smooth: device.create_sampler(&wgpu::SamplerDescriptor {
+                label: Some("smooth"),
+                mag_filter: wgpu::FilterMode::Linear,
+                min_filter: wgpu::FilterMode::Linear,
+                ..Default::default()
+            }),
             show_data: uniform("show", size_of::<ShowData>()),
             steps,
             steps_know: None,
@@ -1360,7 +1403,7 @@ impl Renderer {
             depth: view(&make("depth", DEPTH, size)),
             lowest: view(&make("lowest", DEPTH, size)),
             tops: view(&make("tops", TOPS, squares)),
-            rays: view(&make("rays", TOPS, (squares.0, squares.1 * 2))),
+            rays: view(&make("rays", RAYS, (squares.0, squares.1 * 2))),
             spots: view(&make("spots", TOPS, in_spots(size, SPOT))),
             grain,
             mask,
@@ -2751,12 +2794,12 @@ impl Renderer {
         self.queue
             .write_buffer(&self.rays_data, 0, bytemuck::bytes_of(&rays));
         // As far as `light.wgsl` looks around a pixel, in spots of `spots.wgsl`: `fallen_shade`, `contact`, `together`.
-        let blur = |long: f32| {
-            let wide = knobs[Knob::ShadowBlur] + knobs[Knob::ShadowSpread] * long;
-            let wide = wide.min(WIDEST).ceil().max(1.5 * grain as f32);
-            (wide / SPOT as f32).ceil() as i32
-        };
+        let wide = knobs[Knob::ShadowBlur] + knobs[Knob::ShadowSpread] * LAMP_LONG;
+        let wide = wide.min(WIDEST).ceil().max(1.5 * grain as f32);
+        let blur = (wide / SPOT as f32).ceil() as i32;
         let corners = 0.95 * knobs[Knob::FineWidth] * frame.supply.px() as f32 / 32.0;
+        // `round_corner`.
+        let bends = (0.55 * frame.supply.px() as f32).ceil() as i32 + 1;
         let near = NearData {
             mask: [
                 self.in_mask(x, |s| s.0) as i32,
@@ -2765,17 +2808,24 @@ impl Renderer {
                 plan.layers as i32,
             ],
             around: [
-                blur(knobs[Knob::ShadowLength]),
-                blur(LAMP_LONG),
+                blur,
                 (corners.ceil() / SPOT as f32).ceil() as i32,
-                (17 + grain / 2 + SQUARE as i32 - 1) / SQUARE as i32,
+                ((17 + grain / 2).max(bends) + SQUARE as i32 - 1) / SQUARE as i32,
+                frame.supply.px(),
             ],
             more: [
                 knobs[Knob::ShadowFade],
                 f32::from(u8::from(plan.sun)),
                 room.size.1.div_ceil(SQUARE) as f32,
-                0.0,
+                WIDEST,
             ],
+            soft: [
+                knobs[Knob::ShadowBlur],
+                knobs[Knob::ShadowSpread],
+                knobs[Knob::ShadowLength],
+                knobs[Knob::ShadowLength].min(knobs[Knob::ShadowLand]),
+            ],
+            corners: corner_asks(knobs[Knob::FineWidth] * frame.supply.px() as f32 / 32.0),
         };
         self.queue
             .write_buffer(&self.near_data, 0, bytemuck::bytes_of(&near));
@@ -2860,7 +2910,8 @@ impl Renderer {
         let bind_more = |p: &wgpu::RenderPipeline,
                          data: &wgpu::Buffer,
                          views: &[&View],
-                         more: &[(u32, &View)]| {
+                         more: &[(u32, &View)],
+                         smooth: Option<u32>| {
             let mut entries = vec![wgpu::BindGroupEntry {
                 binding: 0,
                 resource: data.as_entire_binding(),
@@ -2872,6 +2923,10 @@ impl Renderer {
                     resource: wgpu::BindingResource::TextureView(v),
                 }
             }));
+            entries.extend(smooth.map(|binding| wgpu::BindGroupEntry {
+                binding,
+                resource: wgpu::BindingResource::Sampler(&self.smooth),
+            }));
             self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: None,
                 layout: &p.get_bind_group_layout(0),
@@ -2879,7 +2934,7 @@ impl Renderer {
             })
         };
         let bind = |p: &wgpu::RenderPipeline, data: &wgpu::Buffer, views: &[&View]| {
-            bind_more(p, data, views, &[])
+            bind_more(p, data, views, &[], None)
         };
         let pictures = [&pages, &tex(&self.atlas.table), &tex(&self.swaps)];
         // Each program has a layout of its own, even where all is the same.
@@ -2903,6 +2958,7 @@ impl Renderer {
                     &tex(&self.spells),
                 ],
                 &[(14, &tex(&self.snow)), (15, &t.rays), (16, &mask)],
+                Some(17),
             )
         };
         self.groups = Some(Groups {
