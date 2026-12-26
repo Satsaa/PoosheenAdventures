@@ -1265,7 +1265,7 @@ fn lost(w: &Work, l: &Lattice) -> Vec<EdgeId> {
 }
 
 /// Joins floors: up from a door in a north wall to a door in the south wall of the room above or below, or
-/// from hatch to hatch where there is no such wall. Where one drops, there is a hatch above and nothing below.
+/// by a hatch or a ladder where there is no such wall. Where one drops, there is a hatch above and nothing below.
 fn stairs(w: &mut Work, l: &Lattice, lost: &[EdgeId]) {
     let edges: Vec<(EdgeId, NodeId, NodeId)> = w
         .plan
@@ -1339,13 +1339,23 @@ fn stairs(w: &mut Work, l: &Lattice, lost: &[EdgeId]) {
 /// Sets a hatch into the floor, or what hides one.
 pub fn lid(w: &mut Work, k: usize, at: Point, secret: bool, seed: u64, rng: &mut Rng) {
     let tag = if secret { "hidden-hatch" } else { "hatch" };
+    set(w, tag, k, at, seed, rng);
+}
+
+/// Stands a ladder to the floor above into a room, or what hides one.
+pub fn ladder(w: &mut Work, k: usize, at: Point, secret: bool, seed: u64, rng: &mut Rng) {
+    let tag = if secret { "hidden-ladder" } else { "ladder-up" };
+    set(w, tag, k, at, seed, rng);
+}
+
+fn set(w: &mut Work, tag: &str, k: usize, at: Point, seed: u64, rng: &mut Rng) {
     if let Some(t) = w.tagged(tag, rng) {
         w.planes[k].put(w.content, t, at, Dir8::S, seed, None);
     }
     w.planes[k].keep(at);
 }
 
-/// Stairs in a north wall of a room, or a hatch where it has none. Gives the tile that leads on, and the one
+/// Stairs in a north wall of a room, or a hatch or a ladder where it has none. Gives the tile that leads on, and the one
 /// before it with the way it looks.
 fn climb(
     w: &mut Work,
@@ -1358,7 +1368,8 @@ fn climb(
     let k = w.rooms[&n].plane;
     let Some(before) = north_wall(w, n) else {
         let p = nook(w, n);
-        lid(w, k, p, secret, seed, rng);
+        let set = if lower { lid } else { ladder };
+        set(w, k, p, secret, seed, rng);
         return (p, (p, Dir8::N));
     };
     let at = before.step(Dir8::N);
@@ -1391,7 +1402,7 @@ fn threshold(w: &mut Work, n: NodeId, i: usize) -> Threshold {
             out: Some(out),
         };
     }
-    // Dropped, or up through water, or a hatch where no wall would do.
+    // Dropped, or up through water, or up a ladder where no wall would do.
     let c = &w.rooms[&n];
     let middle = Point::new(c.at.x + c.size.0 / 2, c.at.y + c.size.1 / 2);
     let near = |p: &&Point| {
@@ -1406,7 +1417,7 @@ fn threshold(w: &mut Work, n: NodeId, i: usize) -> Threshold {
         Mouth::Hole { lift: true } => ("lift", true),
         Mouth::Hole { lift: false } => ("", false),
         Mouth::Dive => ("", true),
-        Mouth::Door => ("hatch", true),
+        Mouth::Door => ("ladder-up", true),
     };
     if let Some(t) = w.tagged(tag, &mut rng) {
         w.planes[k].put(w.content, t, p, Dir8::S, seed, None);

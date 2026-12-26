@@ -173,6 +173,10 @@ pub fn all(
     };
     let mended = even::even(&out.paint, &grounds, level, &stood(&out.towns, content));
     out.paint.extend(mended);
+    let new = out.crossings.iter().map(|c| Strip::of(&c.placed));
+    let ends = (g.known.iter().copied().chain(new)).flat_map(|s| s.ends());
+    let feet = even::feet(&out.paint, &grounds, level, ends);
+    out.paint.extend(feet);
     beside(
         &rng.fork("beside"),
         land,

@@ -1,0 +1,8 @@
+// Where a room has no wall for stairs to go up in.
+(
+    name: "Ladder up",
+    about: "It leads up, into a light that has no hurry.",
+    tags: ["ladder-up", "wood"],
+    models: [("ladder-up", 1)],
+    light: (color: 0xc8dcd8, reach: 3, height: 1.4, power: 0.6),
+)

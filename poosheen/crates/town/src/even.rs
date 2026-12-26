@@ -1,6 +1,7 @@
 //! Evens out what roads leave where they are laid on each other: notches in a slanted edge, and scraps of one ground
 //! that show between others.
 
+use crate::pen::Bit;
 use core_::{Dir8, Point, Tri};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -58,6 +59,40 @@ pub fn even(
     let mut out = scraps(&top, &level);
     top.lay(&out);
     out.extend(notches(&top, &level, stood));
+    out
+}
+
+/// Where a road reaches the end of stairs or a bridge with only a part of its width, it does so with all of it.
+/// `ends` are the grounds right before them.
+pub fn feet(
+    paint: &[Paint],
+    roads: &BTreeSet<u16>,
+    level: impl Fn(Point, Tri) -> Option<i8>,
+    ends: impl IntoIterator<Item = Vec<Bit>>,
+) -> Vec<Paint> {
+    let mut top = Top {
+        of: BTreeMap::new(),
+        roads,
+    };
+    top.lay(paint);
+    let mut out = Vec::new();
+    for end in ends {
+        let mut most: BTreeMap<u16, usize> = BTreeMap::new();
+        let mut open = Vec::new();
+        for (x, y, mask) in end {
+            let p = Point::new(x, y);
+            for t in Tri::ALL.into_iter().filter(|t| mask >> *t as u8 & 1 == 1) {
+                match top.road(p, t) {
+                    Some(m) => *most.entry(m).or_default() += 1,
+                    None if level(p, t).is_some() => open.push((p, 1 << t as u8)),
+                    None => {}
+                }
+            }
+        }
+        if let Some((m, _)) = most.into_iter().max_by_key(|m| m.1) {
+            out.extend(open.into_iter().map(|(p, mask)| (p, mask, m)));
+        }
+    }
     out
 }
 
@@ -205,6 +240,24 @@ mod tests {
             p.1 &= 1 << Tri::S as u8 | 1 << Tri::W as u8;
         }
         paint
+    }
+
+    #[test]
+    fn a_road_comes_to_stairs_over_their_whole_width() {
+        let roads = BTreeSet::from([COBBLE, PLANKS]);
+        let end = || (4..7).map(|x| (x, 3, 15)).collect::<Vec<Bit>>();
+        let at = |x: i32| Point::new(x, 3);
+        // The road's pen has its corners cut.
+        let paint = [(at(4), 6, PLANKS), (at(5), 15, PLANKS), (at(6), 12, PLANKS)];
+        let level = |p: Point, _: Tri| (p.x < 7).then_some(0);
+        let all_of = |paint: &[Paint]| {
+            let more = feet(paint, &roads, level, [end()]);
+            let own = all(&paint.iter().copied().chain(more).collect::<Vec<_>>());
+            own.iter().filter(|t| t.2 == PLANKS).count()
+        };
+        assert_eq!(all_of(&paint), 12);
+        // No road, nothing to do.
+        assert_eq!(all_of(&[]), 0);
     }
 
     #[test]

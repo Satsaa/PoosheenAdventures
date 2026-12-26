@@ -523,10 +523,12 @@ fn taper(leaps: &[(u32, Leap)], wide: &mut [i32]) {
     const EACH: usize = 2;
     for (i, l) in leaps {
         let from = *i as usize;
+        // One that is there already may be wider than what the way was laid out for.
+        let own = l.known.map_or(l.wide, |_| l.wide.max(l.strip.wide));
         for (k, w) in wide.iter_mut().enumerate() {
             let far = if k > from { k - from - 1 } else { from - k };
             let more = (far + EACH - 1).saturating_sub(NEAR) / EACH;
-            *w = (l.wide + more as i32).min(*w);
+            *w = (own + more as i32).min(*w);
         }
     }
 }
@@ -648,6 +650,28 @@ mod tests {
         assert_eq!((wide[0], wide[11], wide[12], wide[23]), (4, 1, 1, 4));
         let even = wide.windows(2).all(|w| (w[0] - w[1]).abs() <= 1);
         assert!(even, "{wide:?}");
+    }
+
+    #[test]
+    fn a_road_stays_wide_up_to_wide_stairs_that_are_there() {
+        let area = cliff();
+        let mut g = Ground::new(&area, Point::default(), 24, 24);
+        let first = g.leap(Point::new(12, 14), Dir8::N, 4, 0, LONGEST);
+        g.know(first.expect("stairs").strip);
+        let line = upward(&g);
+        assert!(line.leaps[0].1.known.is_some());
+        let mut wide = vec![3; line.at.len()];
+        taper(&line.leaps, &mut wide);
+        assert!(wide.iter().all(|w| *w == 3), "{wide:?}");
+        let laid = put::lay(&line, &vec![WIDE; line.at.len()], 7);
+        // Just before them it is as wide as they are.
+        for y in [9, 12] {
+            let across = (0..24).filter(|x| {
+                let on = laid.paint.iter().filter(|b| b.0 == Point::new(*x, y));
+                on.fold(0, |mask, b| mask | b.1) == 15
+            });
+            assert!(across.count() >= 4, "at row {y}");
+        }
     }
 
     #[test]

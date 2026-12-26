@@ -7,7 +7,14 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// What is seen as a way down or up.
-const WAYS: [&str; 4] = ["hatch", "hidden-hatch", "stairs-down", "stairs-up"];
+const WAYS: [&str; 6] = [
+    "hatch",
+    "hidden-hatch",
+    "ladder-up",
+    "hidden-ladder",
+    "stairs-down",
+    "stairs-up",
+];
 /// How many are tried of each kind of thing. Every place one goes to is laid out anew, which takes a while.
 const EACH: usize = 6;
 

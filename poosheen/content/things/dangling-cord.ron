@@ -1,0 +1,7 @@
+// What hides a ladder up: whoever pulls at it finds the rest.
+(
+    name: "Dangling cord",
+    about: "It hangs out of the dark overhead. Something up there is tied to it.",
+    tags: ["hidden-ladder", "rope"],
+    models: [("dangling-cord", 1)],
+)

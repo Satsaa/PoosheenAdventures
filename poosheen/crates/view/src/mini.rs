@@ -1014,7 +1014,7 @@ fn rises(world: &World, content: &Content, at: (u32, Point)) -> Option<bool> {
         .filter(|t| t.at == at.1 && usize::from(t.thing) < content.things.len());
     own.flat_map(|t| &content.things[Ref::new(t.thing)].tags)
         .find_map(|t| match t.0.as_str() {
-            "stairs-up" => Some(true),
+            "stairs-up" | "ladder-up" | "hidden-ladder" => Some(true),
             "stairs-down" | "hatch" | "hidden-hatch" => Some(false),
             _ => None,
         })

@@ -393,7 +393,14 @@ fn every_way_into_a_cliff_leads_somewhere() {
 fn every_hatch_and_every_stair_leads_somewhere_else() {
     let ways: BTreeSet<u16> = (CONTENT.things.iter())
         .filter(|(_, _, t)| {
-            let tags = ["hatch", "hidden-hatch", "stairs-down", "stairs-up"];
+            let tags = [
+                "hatch",
+                "hidden-hatch",
+                "ladder-up",
+                "hidden-ladder",
+                "stairs-down",
+                "stairs-up",
+            ];
             t.tags.iter().any(|x| tags.contains(&x.0.as_str()))
         })
         .map(|(i, ..)| i.index)

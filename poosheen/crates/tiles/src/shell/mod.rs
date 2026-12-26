@@ -611,6 +611,40 @@ impl<'a> House<'a> {
         })
     }
 
+    /// Whether two pixels side by side belong to parts of the house that each have an outline, and `a` to the one in
+    /// front. Where parts only meet there is none.
+    fn stands_before(&self, a: &Hit, b: &Hit) -> bool {
+        // A tower goes on up from its walls through its roof, and so does every wing.
+        let part = |h: &Hit| match h.kind {
+            Kind::Wall | Kind::Roof | Kind::Eave | Kind::Foot | Kind::Rafter => {
+                (Kind::Wall, h.block)
+            }
+            Kind::Dormer | Kind::Hood => (Kind::Dormer, h.block),
+            kind => (kind, h.block),
+        };
+        let tower = |h: &Hit| {
+            part(h).0 == Kind::Wall && self.blocks[h.block as usize].tower
+                || h.kind == Kind::Parapet && self.blocks[h.block as usize].tower
+        };
+        if a.kind == Kind::Floor || b.kind == Kind::Floor || part(a) == part(b) {
+            return false;
+        }
+        // What stands on a level roof has a line at its foot too, if it stands up from it at all.
+        let whole = match a.kind {
+            Kind::Thing => self.items[a.block as usize].tall(self.px) > 4.0,
+            _ => tower(a) && b.kind == Kind::Roof,
+        };
+        // Towers stand out of the walls beside them only a little, and are a building of their own all the same.
+        let least = if whole {
+            i16::MIN
+        } else if tower(a) && !tower(b) {
+            0
+        } else {
+            4
+        };
+        a.y - b.y > least
+    }
+
     /// Everything over a pixel of ground.
     fn slabs(&self, x: i32, y: i32, out: &mut Vec<Slab>) {
         let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
@@ -924,7 +958,8 @@ fn paint(stock: &Stock, house: &House, (hits, laid, built): &Strip, f: &Frame, r
             let Some(hit) = at(x, y).filter(|h| row_of(house, h) == row) else {
                 continue;
             };
-            // Outlined against the world, and where it stands well before another part of itself.
+            // Outlined against the world and against the parts of itself it stands before. What only stands before
+            // more of the same part is dark there.
             let sides = [(-1, 0), (1, 0), (0, -1), (0, 1)].map(|(dx, dy)| at(x + dx, y + dy));
             let outer = sides.iter().any(Option::is_none);
             // Beside it and toward its foot.
@@ -934,6 +969,7 @@ fn paint(stock: &Stock, house: &House, (hits, laid, built): &Strip, f: &Frame, r
                     && hit.y - o.y > 4
                     && hit.kind != Kind::Floor
             });
+            let inner = sides.iter().flatten().any(|o| house.stands_before(&hit, o));
             let (mut ink, face, material) = {
                 let i = (y * (f.w + 2) + x + 1) as usize;
                 let laid = laid.get(i).copied().flatten();
@@ -943,11 +979,11 @@ fn paint(stock: &Stock, house: &House, (hits, laid, built): &Strip, f: &Frame, r
                 ink = house.underside(&hit, ink);
             }
             let up = hit.z.max(0);
-            out.texels[(y * f.w + x) as usize] = if outer && hit.kind != Kind::Floor {
+            out.texels[(y * f.w + x) as usize] = if (outer || inner) && hit.kind != Kind::Floor {
                 let line = line(ink.ramp, &face);
                 Texel {
-                    // Water shows by that where it is.
-                    height: if f.under {
+                    // Water shows by that where it is. Within the house it is as high as what it goes around.
+                    height: if f.under || !outer {
                         up.min(255) as u8
                     } else {
                         line.height
@@ -1070,6 +1106,55 @@ mod tests {
                 assert!(house.over > 0.0);
             });
         }
+    }
+
+    /// Towers are buildings of their own: a line parts them from the walls beside them, which goes around whichever is
+    /// in front.
+    #[test]
+    fn towers_have_an_outline_before_the_walls() {
+        let c = Content::embedded().unwrap();
+        let set = crate::Tileset::new(&c, 32);
+        let mut many = 0;
+        for (r, name, _) in c.shells.iter().filter(|s| s.2.towers.is_some()) {
+            let b = Building {
+                shell: r.index,
+                at: Point::default(),
+                w: 9,
+                h: 5,
+                cells: vec![15; 45],
+                floors: 1,
+                doors: vec![(4, 4)],
+                level: 0,
+                family: 1,
+                seed: 7,
+                ruin: 0,
+            };
+            let house = House::new(&set.stock, &b, House::masses(&set.stock, &b));
+            let tower = |h: &Hit| house.blocks[usize::from(h.block)].tower;
+            for part in 0..Plan::parts(&b) {
+                let room = Frame::of(&house, i32::from(part));
+                let hits = raster(&house, &room);
+                for pair in hits.windows(2) {
+                    let [Some(a), Some(b)] = pair else { continue };
+                    let walls = a.kind == Kind::Wall && b.kind == Kind::Wall;
+                    if !walls || tower(a) == tower(b) || a.y == b.y {
+                        continue;
+                    }
+                    let (front, back) = if a.y > b.y { (a, b) } else { (b, a) };
+                    if tower(front) {
+                        many += 1;
+                        assert!(
+                            house.stands_before(front, back),
+                            "{name} at {}, {}",
+                            front.x,
+                            front.y
+                        );
+                        assert!(!house.stands_before(back, front), "{name}");
+                    }
+                }
+            }
+        }
+        assert!(many > 50, "only {many} pixels where a tower meets a wall");
     }
 
     /// The wall just under its eaves lies in their shade, whatever hides its top.

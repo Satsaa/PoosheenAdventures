@@ -1,0 +1,23 @@
+// A cord out of the dark with a knot and a ring at its end.
+(
+    front: 0.3,
+    snow: 0,
+    skins: [
+        (ramp: "rope"),
+        (ramp: "iron", shine: 0.5),
+    ],
+    bones: [
+        (name: "cord", at: (0, 0, 2.2)),
+    ],
+    parts: [
+        (bone: "cord", skin: 0, shape: Limb(to: (0, 0, -1.5), from_r: 0.03, to_r: 0.03)),
+        (bone: "cord", skin: 0, shape: Egg((0.06, 0.06, 0.07)), at: (0, 0, -1.48)),
+        (bone: "cord", skin: 1, shape: Ring(r: 0.1, tube: 0.028), at: (0, 0, -1.63), turn: (90, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 3, frames: 8, tracks: [
+            (bone: "cord", of: Turn, waves: [(amount: (0, 2, 0))]),
+        ]),
+    },
+    views: 1,
+)

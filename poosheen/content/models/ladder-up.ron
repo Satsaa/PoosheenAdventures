@@ -1,0 +1,39 @@
+// A ladder that stands on the floor and goes up out of sight, in the light that falls down its hole.
+(
+    front: 0.3,
+    snow: 0,
+    skins: [
+        (ramp: "timber", grain: Some(Wood(0.12))),
+        (ramp: "wood"),
+        (ramp: "rope"),
+        (ramp: "glass", glow: 1, bare: true, beams: true),
+        (ramp: "stone-warm", grain: Some(Rock(0.24))),
+    ],
+    bones: [
+        (name: "beam", at: (0, -0.16, 0)),
+    ],
+    parts: [
+        // What came down when the hole was made, and holds its feet.
+        (skin: 4, shape: Egg((0.13, 0.1, 0.09)), at: (0.38, 0.12, 0.03)),
+        (skin: 4, shape: Egg((0.1, 0.09, 0.07)), at: (-0.39, 0.16, 0.03)),
+        (skin: 4, shape: Egg((0.07, 0.06, 0.05)), at: (0.24, 0.27, 0.02)),
+        (skin: 0, shape: Limb(to: (-0.02, -0.26, 2.3), from_r: 0.05, to_r: 0.042), at: (0.25, 0.14, 0), mirror: true),
+        (skin: 1, shape: Limb(to: (0.5, 0, 0), from_r: 0.034, to_r: 0.034), at: (-0.25, 0.115, 0.24)),
+        (skin: 1, shape: Limb(to: (0.5, 0, 0.02), from_r: 0.034, to_r: 0.034), at: (-0.25, 0.08, 0.54)),
+        (skin: 1, shape: Limb(to: (0.49, 0, 0), from_r: 0.034, to_r: 0.034), at: (-0.245, 0.045, 0.85)),
+        (skin: 1, shape: Limb(to: (0.49, 0, -0.02), from_r: 0.034, to_r: 0.034), at: (-0.245, 0.01, 1.16)),
+        (skin: 1, shape: Limb(to: (0.48, 0, 0), from_r: 0.034, to_r: 0.034), at: (-0.24, -0.025, 1.47)),
+        (skin: 1, shape: Limb(to: (0.48, 0, 0), from_r: 0.034, to_r: 0.034), at: (-0.24, -0.06, 1.78)),
+        (skin: 1, shape: Limb(to: (0.47, 0, 0), from_r: 0.034, to_r: 0.034), at: (-0.235, -0.095, 2.08)),
+        // Bound where it broke once.
+        (skin: 2, shape: Drum(r: 0.075, half: 0.05, round: 0.02), at: (0.243, 0.045, 0.85)),
+        (skin: 2, shape: Drum(r: 0.07, half: 0.04, round: 0.02), at: (-0.237, -0.025, 1.47)),
+        (bone: "beam", skin: 3, shape: Box((0.36, 0.01, 1.2), 0), at: (0, 0, 1.2)),
+    ],
+    clips: {
+        "idle": (seconds: 3.2, frames: 8, tracks: [
+            (bone: "beam", of: Swell, waves: [(amount: (0.05, 0, 0))]),
+        ]),
+    },
+    views: 1,
+)

@@ -3,7 +3,7 @@
 
 use crate::cast::asks;
 use crate::laws::whole_wall;
-use crate::make::{Hole, NOBODY, Plane, Work, lid, open_way, state_thing};
+use crate::make::{Hole, NOBODY, Plane, Work, ladder, open_way, state_thing};
 use crate::scheme::{crossings, stoppers};
 use content::{Ability, Built, Effect, Move, Reach, Ref, Stands, Thing};
 use core_::{Cell, Dir8, Point, Rng, Tile};
@@ -315,7 +315,7 @@ fn bolt(w: &mut Work, i: usize, bar: &Bar, rng: &mut Rng) -> bool {
     t.is_some()
 }
 
-/// Where one was to drop and is to get back up after all, there is a hatch below too.
+/// Where one was to drop and is to get back up after all, there is a ladder below.
 fn lead_back(w: &mut Work, e: EdgeId, secret: bool, rng: &mut Rng) {
     let mut links = w.links.iter_mut();
     let Some((_, l)) = links.find(|(x, l)| *x == e && !l.back) else {
@@ -323,7 +323,7 @@ fn lead_back(w: &mut Work, e: EdgeId, secret: bool, rng: &mut Rng) {
     };
     l.back = true;
     let (k, at) = l.to;
-    lid(w, k as usize, at, secret, rng.next_u64(), rng);
+    ladder(w, k as usize, at, secret, rng.next_u64(), rng);
 }
 
 /// The same for stairs. What bars them stands in the doors they lead through, at both ends, as with any other way.

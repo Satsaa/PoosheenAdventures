@@ -1113,7 +1113,7 @@ fn drops_lead_down_and_secrets_are_hidden() {
         };
         let mut hidden = 0;
         for l in x.links.iter().filter(|l| !through(l.from)) {
-            let covers = ["hidden", "hidden-hatch"];
+            let covers = ["hidden", "hidden-hatch", "hidden-ladder"];
             hidden += usize::from(tagged(l.from, &covers) && (!l.back || tagged(l.to, &covers)));
             if !l.back {
                 drops.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -1123,6 +1123,8 @@ fn drops_lead_down_and_secrets_are_hidden() {
                     "steps-out",
                     "hatch",
                     "hidden-hatch",
+                    "ladder-up",
+                    "hidden-ladder",
                 ];
                 assert!(
                     tagged(l.from, &["hatch", "hidden-hatch"]),

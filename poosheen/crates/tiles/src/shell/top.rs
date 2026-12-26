@@ -38,6 +38,13 @@ const fn size(f: Fixture) -> (f32, f32, f32) {
     }
 }
 
+impl Item {
+    /// Its height, in pixels.
+    pub fn tall(&self, px: f32) -> f32 {
+        size(self.what).2 * px
+    }
+}
+
 /// Tiles the low wall takes from a roof.
 const RING: f32 = 0.2;
 
