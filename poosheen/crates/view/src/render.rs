@@ -1,6 +1,6 @@
 //! Draws a [`Frame`]: pictures into layers, light on the layers, small lights, enlarged to the window.
 
-use crate::atlas::{Atlas, Key, Place};
+use crate::atlas::{Atlas, Drawing, Key, Place};
 use crate::bins::{BIN, Bins};
 use crate::frame::{
     Dot, DotShape, Fetch, Frame, Lamp, MAX_SWAPS, Overlay, Piece, Pose, Raised, Spell, Sprite,
@@ -13,7 +13,7 @@ use crate::room::{self, Rect, Room};
 use crate::shade::{self, Shades};
 use crate::shore;
 use crate::snow::Sheet;
-use crate::throw::{self, Anew, Cast, Caster, Lows, Plan, Sun};
+use crate::throw::{self, Anew, Cast, Caster, Lows, Plan, Shape, Sun};
 use crate::views::{self, Stage};
 use art::Palette;
 use bytemuck::{Pod, Zeroable};
@@ -710,6 +710,8 @@ fn write_from(queue: &wgpu::Queue, to: &wgpu::Texture, row: u32, data: &[u8], w:
 }
 
 const LAYERS: usize = 8;
+/// The layer of the mask that shadows of the sun lie in.
+const SUN: u8 = 1;
 /// The widest that `light.wgsl` blurs a shadow, and how long it takes one of a lamp to be, by the same names there.
 const WIDEST: f32 = 12.0;
 
@@ -1887,6 +1889,7 @@ impl Renderer {
                         .chain([number])),
                     span,
                     layers: held::ALL,
+                    below: true,
                 });
                 out.push(inst);
             }
@@ -2196,24 +2199,36 @@ impl Renderer {
             if let Some(d) = now {
                 // The card is told which one it is, so that its shadow is always that of what shows.
                 hold = Some(d.number);
-                // One that is kept is that of the first drawing for good, and what falls on it stays as well.
+                // For lamps whose shadows are kept it is as in its first drawing for good, also for what falls on it.
                 let kept = frame.switches.kept && !s.alive;
                 let first = kept.then(|| self.atlas.drawing(strip, 0.0, 0.0, Some(0)));
-                let d = first.flatten().unwrap_or(d);
-                let look = key([u64::from(strip.1.0), u64::from(d.number)]);
+                let first = first.flatten();
+                let look = |d: &Drawing| key([u64::from(strip.1.0), u64::from(d.number)]);
                 let (z, sort) = (s.z as u64, s.sort as u64);
                 let [x, y] = [s.at.x, s.at.y].map(|v| v as u64);
-                self.fall_on.push(Item {
-                    key: key([look, x, y, z, sort, u64::from(stands)]),
+                let on = |d: &Drawing, layers: u8| Item {
+                    key: key([look(d), x, y, z, sort, u64::from(stands), layers.into()]),
                     span: shown_at(s.at, d.reach),
-                    layers: held::ALL,
-                });
-                if let Some(heads) = d.heads {
+                    layers,
+                    below: true,
+                };
+                match &first {
+                    Some(f) if sun.is_some() => self.fall_on.extend([on(&d, SUN), on(f, !SUN)]),
+                    Some(f) => self.fall_on.push(on(f, held::ALL)),
+                    None => self.fall_on.push(on(&d, held::ALL)),
+                }
+                let shape = |d: &Drawing| Shape {
+                    heads: d.heads.clone().unwrap_or_else(|| Arc::from([])),
+                    look: look(d),
+                };
+                let own = shape(&d);
+                let lamps = first.as_ref().map_or_else(|| own.clone(), shape);
+                if !(own.heads.is_empty() && lamps.heads.is_empty()) {
                     self.casters.push(Caster {
                         at: [s.at.x, s.at.y + s.z, s.z],
                         girth: s.girth,
-                        heads,
-                        look,
+                        sun: own,
+                        lamps,
                     });
                 }
             }
@@ -2256,6 +2271,7 @@ impl Renderer {
             (lamps, many),
             long,
             &self.colors,
+            frame.switches.kept,
         );
         let colors = lamps.iter().copied().zip(plan.lamps.iter().copied());
         self.colors = colors.filter(|l| l.1 > 0).collect();
@@ -2317,7 +2333,12 @@ impl Renderer {
         let mut items = std::mem::take(&mut self.fall_on);
         items.extend(&self.fall_on_tide);
         let seconds = frame.seconds.rem_euclid(CLOCK) as f32;
-        for k in seen.iter().filter(|_| !frame.switches.kept) {
+        let layers = match (frame.switches.kept, plan.sun) {
+            (false, _) => held::ALL,
+            (true, true) => SUN,
+            (true, false) => 0,
+        };
+        for k in seen.iter().filter(|_| layers > 0) {
             let Some(c) = self.chunks.get(k) else {
                 continue;
             };
@@ -2327,7 +2348,8 @@ impl Renderer {
                 Some(Item {
                     key: key(at.into_iter().chain([u64::from(now.number)])),
                     span: s.span,
-                    layers: held::ALL,
+                    layers,
+                    below: true,
                 })
             }));
         }
@@ -2359,6 +2381,7 @@ impl Renderer {
                 key,
                 span,
                 layers: 1 << p.layer(),
+                below: false,
             });
         }
         let stale = self
@@ -2389,7 +2412,7 @@ impl Renderer {
                 let shapes = self
                     .held
                     .shapes(*key, || p.spans(c, parts, sun, frame.lamps, &self.lows.0));
-                for (head, (span, low)) in c.heads.iter().zip(shapes) {
+                for (head, (span, low)) in p.shape(c).heads.iter().zip(shapes) {
                     let part = parts.at(*head);
                     let sort = p.sort(&part);
                     let high = c.at[2] + part.at()[2] as i32;

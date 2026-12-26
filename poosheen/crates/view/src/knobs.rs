@@ -170,9 +170,9 @@ knobs! {
         id: "lamp-shadow-of",
         of: What::LampShadows,
         name: "Shadows of",
-        hint: "Shadows of still things are drawn once and kept, also where they sway or burn. Whoever is alive then throws none by lamps",
+        hint: "Shadows of still things are drawn once and kept, also where they sway or burn. By lamps whoever is alive then throws none, nor does anything by a lamp that is carried",
         kind: Kind::Choice(&["everything", "still-things-indoors", "still-things"]),
-        at: &[0.0, 1.0, 0.0],
+        at: &[0.0, 1.0, 0.0, 2.0, 0.0],
     }
     LampShadowStrength {
         id: "lamp-shadow-strength",

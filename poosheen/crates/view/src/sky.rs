@@ -216,6 +216,7 @@ pub fn bolt(
         steady: 9.0 * unit,
         color: [r, g, b],
         power: 0.9 * now.bright.sqrt(),
+        moves: true,
     });
 }
 

@@ -86,9 +86,18 @@ pub struct Caster {
     pub at: [i32; 3],
     /// See [`crate::Sprite::girth`].
     pub girth: f32,
-    /// Its shapes, as numbers in [`crate::parts::Parts`].
+    /// What of it stands in the light of the sun.
+    pub sun: Shape,
+    /// The same for lamps: another one where their shadows are kept.
+    pub lamps: Shape,
+}
+
+/// The form of something as one drawing shows it.
+#[derive(Clone)]
+pub struct Shape {
+    /// Its parts, as numbers in [`crate::parts::Parts`].
     pub heads: Arc<[u32]>,
-    /// Another one for each drawing that it may show.
+    /// Another one for each drawing.
     pub look: u64,
 }
 
@@ -155,6 +164,13 @@ impl Pair {
         }
     }
 
+    pub const fn shape<'a>(&self, c: &'a Caster) -> &'a Shape {
+        match self.lamp {
+            None => &c.sun,
+            Some(_) => &c.lamps,
+        }
+    }
+
     pub const fn layer(&self) -> usize {
         self.color / COLORS
     }
@@ -178,7 +194,7 @@ impl Pair {
                 ]
             },
         );
-        let own = [c.look, self.color as u64, bits(self.long)];
+        let own = [self.shape(c).look, self.color as u64, bits(self.long)];
         key(c.at.map(|v| v as u64).into_iter().chain(own).chain(light))
     }
 
@@ -213,7 +229,7 @@ impl Pair {
             let low = lows.under(span(low));
             (span(low), low)
         };
-        c.heads.iter().map(of).collect()
+        self.shape(c).heads.iter().map(of).collect()
     }
 
     /// Where on the map the shadow of one of its shapes may lie: all that `mask.wgsl` covers,
@@ -336,15 +352,22 @@ pub struct Plan {
 
 impl Plan {
     /// Only the first `many` lamps throw any, `longer` times as long as usual. `had` are those of the last picture with
-    /// their colors, which they keep if they can.
+    /// their colors, which they keep if they can. `kept` says that shadows of lamps stay as they are: then lamps that
+    /// move throw none, and no layer has some of a lamp beside those of the sun, which are drawn anew all the time.
     pub fn new(
         casters: &[Caster],
         sun: bool,
         (lamps, many): (&[Lamp], usize),
         longer: f32,
         had: &[(Lamp, u8)],
+        kept: bool,
     ) -> Self {
         let sun = sun && !casters.is_empty();
+        let first = match (sun, kept) {
+            (false, _) => 0,
+            (true, false) => 1,
+            (true, true) => COLORS,
+        };
         let mut pairs = Vec::new();
         if sun {
             pairs.extend((0..casters.len()).map(|caster| Pair {
@@ -364,7 +387,9 @@ impl Plan {
                 l.steady * l.power * if firm { FIRM } else { 1.0 }
             })
             .collect();
-        let mut order: Vec<usize> = (0..lamps_near.len()).collect();
+        let mut order: Vec<usize> = (0..lamps_near.len())
+            .filter(|i| !(kept && lamps_near[*i].moves))
+            .collect();
         order.sort_by(|a, b| {
             let of = |i: &usize| (&lamps[*i], strong[*i]);
             let ((a, p), (b, q)) = (of(a), of(b));
@@ -404,10 +429,10 @@ impl Plan {
                 }
             }
             let free = |c: &usize| taken[*c].iter().all(|o| !meet(l, &lamps[*o]));
-            let any = || (usize::from(sun)..taken.len()).filter(free);
+            let any = || (first..taken.len()).filter(free);
             let color = own
                 .map(|k| k.1)
-                .filter(|c| *c >= usize::from(sun) && free(c))
+                .filter(|c| *c >= first && free(c))
                 .or_else(|| any().find(|c| !wished[*c]))
                 .or_else(|| any().next());
             let Some(color) = color else { continue };
@@ -450,6 +475,7 @@ mod tests {
 
     fn lamp(x: i32, power: f32) -> Lamp {
         Lamp {
+            moves: false,
             at: Point::new(x, 0),
             z: 0,
             up: 20,
@@ -461,11 +487,15 @@ mod tests {
     }
 
     fn caster(x: i32, y: i32) -> Caster {
+        let shape = Shape {
+            heads: Arc::from([1, 4, 6]),
+            look: 1,
+        };
         Caster {
             at: [x, y, 0],
             girth: 5.0,
-            heads: Arc::from([1, 4, 6]),
-            look: 1,
+            sun: shape.clone(),
+            lamps: shape,
         }
     }
 
@@ -474,7 +504,7 @@ mod tests {
         let lamps: Vec<Lamp> = (0..40).map(|i| lamp(i * 50, 1.0)).collect();
         let all: Vec<Caster> = (0..40).map(|i| caster(i * 50 + 20, 10)).collect();
         for sun in [false, true] {
-            let p = Plan::new(&all, sun, (&lamps, 40), 1.0, &[]);
+            let p = Plan::new(&all, sun, (&lamps, 40), 1.0, &[], false);
             assert_eq!(p.sun, sun);
             for (i, a) in p.lamps.iter().enumerate() {
                 assert!(*a > u8::from(sun), "lamp {i}");
@@ -491,9 +521,23 @@ mod tests {
     }
 
     #[test]
+    fn lamps_whose_shadows_are_kept_have_layers_without_the_sun() {
+        let mut lamps: Vec<Lamp> = (0..6).map(|i| lamp(i * 50, 1.0)).collect();
+        lamps[2].moves = true;
+        let all: Vec<Caster> = (0..6).map(|i| caster(i * 50 + 20, 10)).collect();
+        let p = Plan::new(&all, true, (&lamps, 6), 1.0, &[], true);
+        assert!(p.pairs.iter().all(|p| p.lamp.is_none() == (p.layer() == 0)));
+        let none: Vec<usize> = (0..6).filter(|i| p.lamps[*i] == 0).collect();
+        assert_eq!(none, [2], "only one that is carried throws none");
+        // Without the sun there is room in the first as well.
+        let p = Plan::new(&all, false, (&lamps, 6), 1.0, &[], true);
+        assert!(p.pairs.iter().any(|p| p.layer() == 0));
+    }
+
+    #[test]
     fn where_there_are_too_many_the_strong_ones_keep_theirs() {
         let lamps: Vec<Lamp> = (0..30).map(|i| lamp(i, i as f32)).collect();
-        let p = Plan::new(&[caster(50, 0)], true, (&lamps, 30), 1.0, &[]);
+        let p = Plan::new(&[caster(50, 0)], true, (&lamps, 30), 1.0, &[], false);
         assert!(p.lamps[..15].iter().all(|c| *c == 0));
         assert!(p.lamps[15..].iter().all(|c| *c > 0));
     }
@@ -503,7 +547,7 @@ mod tests {
         let mut lamps: Vec<Lamp> = (0..17).map(|i| lamp(i * 10, 1.0)).collect();
         lamps[16].power = 0.9;
         let all = [caster(80, 10)];
-        let first = Plan::new(&all, false, (&lamps, 17), 1.0, &[]);
+        let first = Plan::new(&all, false, (&lamps, 17), 1.0, &[], false);
         assert_eq!(first.lamps.iter().filter(|c| **c == 0).count(), 1);
         assert_eq!(first.lamps[16], 0);
         let had: Vec<(Lamp, u8)> = lamps[..16]
@@ -514,11 +558,11 @@ mod tests {
         // As low as a flame gets, and the one without at its brightest.
         lamps[..16].iter_mut().for_each(|l| l.power = 0.6);
         lamps[16].power = 1.0;
-        let then = Plan::new(&all, false, (&lamps, 17), 1.0, &had);
+        let then = Plan::new(&all, false, (&lamps, 17), 1.0, &had, false);
         assert_eq!(then.lamps, first.lamps);
         // One that is much stronger has its shadows all the same.
         lamps[16].power = 3.0;
-        let then = Plan::new(&all, false, (&lamps, 17), 1.0, &had);
+        let then = Plan::new(&all, false, (&lamps, 17), 1.0, &had, false);
         assert!(then.lamps[16] > 0);
     }
 
@@ -530,12 +574,13 @@ mod tests {
             (&[lamp(0, 1.0)], 1),
             1.0,
             &[],
+            false,
         );
         assert!(p.pairs.is_empty() && p.layers == 0 && p.lamps == [0]);
         let mut thin = caster(30, 0);
         thin.girth = 0.0;
         assert!(
-            Plan::new(&[thin], false, (&[lamp(0, 1.0)], 1), 1.0, &[])
+            Plan::new(&[thin], false, (&[lamp(0, 1.0)], 1), 1.0, &[], false)
                 .pairs
                 .is_empty()
         );
@@ -545,12 +590,12 @@ mod tests {
     fn a_lamp_keeps_its_color_whoever_comes_and_goes() {
         let all = [caster(20, 10), caster(90, 10), caster(160, 10)];
         let mut lamps = vec![lamp(0, 1.0), lamp(70, 1.2), lamp(140, 1.4)];
-        let first = Plan::new(&all, true, (&lamps, 3), 1.0, &[]);
+        let first = Plan::new(&all, true, (&lamps, 3), 1.0, &[], false);
         let had: Vec<(Lamp, u8)> = lamps.iter().copied().zip(first.lamps.clone()).collect();
         // Now the weakest is the strongest, and a new one is stronger still.
         lamps[0].power = 9.0;
         lamps.insert(0, lamp(100, 20.0));
-        let then = Plan::new(&all, true, (&lamps, 4), 1.0, &had);
+        let then = Plan::new(&all, true, (&lamps, 4), 1.0, &had, false);
         assert_eq!(then.lamps[1..], first.lamps);
         assert!(!first.lamps.contains(&then.lamps[0]));
     }

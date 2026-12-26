@@ -468,6 +468,7 @@ impl Scene {
             steady: reach,
             color: color.map(|c| c / size),
             power: 0.35 + 0.4 * (size / px).min(1.0),
+            moves: true,
         })
     }
 }

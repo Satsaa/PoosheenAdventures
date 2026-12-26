@@ -545,6 +545,7 @@ impl Particles<'_> {
                 steady: l.reach * self.unit,
                 color: [16, 8, 0].map(|s| (l.color >> s & 255) as f32 / 255.0),
                 power: l.power * power * self.strength,
+                moves: true,
             });
         }
         if let Some((thing, until)) = k.carries

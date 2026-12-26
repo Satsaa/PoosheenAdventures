@@ -432,6 +432,7 @@ impl Overview {
             let many = lot.len() as i32;
             let mean = |f: &dyn Fn(&Lamp) -> i32| lot.iter().map(f).sum::<i32>() / many;
             lamps.push(Lamp {
+                moves: false,
                 at: Point::new(mean(&|l| l.at.x), mean(&|l| l.at.y)),
                 z: 10,
                 up: 2,

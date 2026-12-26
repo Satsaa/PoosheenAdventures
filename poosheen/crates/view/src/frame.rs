@@ -293,6 +293,8 @@ pub struct Lamp {
     /// 0 to 1 each.
     pub color: [f32; 3],
     pub power: f32,
+    /// Whether somebody carries it, or it is only there for a moment. No shadow of it can be kept.
+    pub moves: bool,
 }
 
 impl Lamp {
@@ -451,7 +453,8 @@ pub struct Switches {
     /// as large on the screen: 0 for never.
     pub grain: u32,
     pub halved: f32,
-    /// Whether shadows of things stay as they were drawn first, though the things sway or burn.
+    /// Whether shadows in the light of lamps stay as they were drawn first, though the things sway or burn. Lamps that
+    /// move throw none then.
     pub kept: bool,
     /// The number of what is shown in place of the picture, see [`crate::views`], or 0.
     pub view: usize,

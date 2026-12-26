@@ -88,6 +88,9 @@ that shows, fall over whatever is there, and a new model needs nothing for it. E
 from how closely the ray to the light passes the shape and how far off that is, so nothing has to blur it afterwards.
 What land and houses throw is found by looking along the picture (`blocked` in `land.wgsl`) and has no shape to reckon
 with, so that alone is blurred (`fallen_shade` in `light.wgsl`), and for lamps in rows of directions (`shade.rs`).
+What was laid is kept from one picture to the next, and only squares in which something changed are laid again (`held.rs`).
+On a device held in one hand lamps throw the shadows of still things only (`lamp-shadows` on `still`): as in the first
+drawing of each thing, in layers of their own, so that nothing is laid again but where somebody walks through one.
 
 The light is drawn in three steps: `soft.wgsl` finds the shade of the sun for each pixel, `sorts.wgsl` sorts pixels by what
 is there, and `light.wgsl` runs as several programs, each with only what its pixels need: lamps, liquids, spells or snow.
