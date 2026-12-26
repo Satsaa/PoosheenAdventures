@@ -13,7 +13,8 @@ fn vs(@builtin(vertex_index) v: u32) -> @builtin(position) vec4<f32> {
 }
 
 // The highest pixel, the lowest, both as they are stored, and which of the sorts of light.wgsl there are, with 16 for any
-// thing or nothing at all, and the highest that is no thing. Where there is nothing at all the highest is lower than the lowest.
+// thing or nothing at all, 32 for all but open ground, 64 for what was built, and from 256 on a bit for each way that rock
+// faces, and the highest that is no thing. Where there is nothing at all the highest is lower than the lowest.
 @fragment
 fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
     let corner = vec2<i32>(floor(pos.xy)) * SQUARE;
@@ -30,7 +31,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
             }
             let k = u32(textureLoad(paint, p, 0).w * 255.0 + 0.5);
             if k == 0u {
-                sorts |= 16u;
+                sorts |= 48u;
                 continue;
             }
             let r = textureLoad(rest, p, 0);
@@ -51,6 +52,15 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
             // What water can end at: an edge, a cliff, a house.
             if (k & 32u) == 0u && ((s >= 1u && s <= 8u) || s == 12u || (k & 31u) == 19u) {
                 sorts |= 8u;
+            }
+            if (k & 32u) != 0u || s < 13u || s > 15u {
+                sorts |= 32u;
+            }
+            if (k & 32u) == 0u && ((k & 31u) == 17u || (k & 31u) == 19u) {
+                sorts |= 64u;
+            }
+            if s >= 1u && s <= 8u {
+                sorts |= 128u << s;
             }
             if s == 9u || s == 18u {
                 sorts |= 2u;
