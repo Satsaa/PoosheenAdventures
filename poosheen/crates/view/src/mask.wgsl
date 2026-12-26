@@ -9,9 +9,13 @@ struct Throw {
     // To the sun, one pixel long on the picture's larger axis, and how many of those a shadow reaches: more than
     // light.wgsl looks for that of land.
     way: vec4<f32>,
-    // The lowest there is, and how many pixels wide a spot of the mask is.
-    low: vec4<f32>,
+    // How soft edges are everywhere, and how much softer for each pixel that what throws them is off. How much paler a
+    // shadow is at its farthest, and how many pixels wide a spot of the mask is.
+    soft: vec4<f32>,
 };
+// Whether this program is for shapes that nothing is taken out of, in the light of the sun: most of all, and it needs less.
+const PLAIN = false;
+
 @group(0) @binding(0) var<uniform> l: Throw;
 // See art::Part: four texels each.
 @group(0) @binding(1) var parts: texture_2d<i32>;
@@ -25,7 +29,7 @@ struct Cast {
     @location(0) at: vec2<i32>,
     @location(1) what: vec2<i32>,
     @location(2) part: u32,
-    // How long a lamp's shadow is, in 1/16 pixels, and which of the four colors holds it.
+    // How long a lamp's shadow is, in 1/16 pixels, and which of the four colors holds it, below the lowest ground there.
     @location(3) long: vec2<u32>,
     // From a pixel of the picture to where the mask holds it: see held.rs.
     @location(4) shift: vec2<i32>,
@@ -99,6 +103,14 @@ fn wide(p: Part, way: vec2<f32>) -> f32 {
     return reach(p, vec3<f32>(way, -way.y));
 }
 
+// How far the edge of a shadow is from half dark to none or all, for something so far off, in pixels.
+const WIDEST = 12.0;
+fn edge_of(far: f32) -> f32 {
+    return 1.1 * min(l.soft.x + l.soft.y * far, WIDEST);
+}
+// How long the shadow of a lamp counts as for that, whatever threw it, in pixels.
+const LAMP_LONG = 48.0;
+
 fn on_picture(p: vec3<f32>) -> vec2<f32> {
     return vec2<f32>(p.x, p.y - p.z);
 }
@@ -128,16 +140,29 @@ fn vs(@builtin(vertex_index) v: u32, i: Cast) -> Flat {
     let at = vec3<f32>(vec2<f32>(i.at - l.corner), f32(i.what.x));
     let middle = at + p.middle;
     let up = reach(p, vec3<f32>(0.0, 0.0, 1.0));
-    let low = l.low.x;
+    let low = f32(i.long.y >> 2u) - 8192.0;
     // A line on the picture along which the shadow falls, and how much wider it is at its end.
     var falls = vec2<f32>(0.0);
     var grows = 1.0;
     var light = vec4<f32>(l.way.xyz, 0.0);
     var most = l.way.w;
+    // How soft its edge is at most where it begins and where it ends.
+    var soft = vec2<f32>(0.0);
     var cut = 0.0;
-    if i.what.y < 0 {
+    if PLAIN || i.what.y < 0 {
         let long = clamp((middle.z + up - low) / max(l.way.z, 0.01), 0.0, l.way.w);
-        falls = -on_picture(l.way.xyz) * long;
+        let step = -on_picture(l.way.xyz);
+        falls = step * long;
+        soft = vec2<f32>(edge_of(long));
+        // A ray to a pixel comes from no farther off than the shape is along the shadow, so near that it is harder.
+        if length(step) > 0.5 {
+            let first = 1.1 * l.soft.x;
+            let past = long + (2.0 * wide(p, normalize(step)) + first + soft.y) / length(step);
+            let last = 1.1 * (l.soft.x + l.soft.y * past);
+            if last < 2.0 * soft.y {
+                soft = vec2<f32>(first, last);
+            }
+        }
         // One that is whole on level ground stays dark to its end.
         cut = smoothstep(1.0, 1.25, (middle.z + up - at.z) / max(l.way.z, 0.01) / max(most, 1.0));
     } else {
@@ -159,14 +184,15 @@ fn vs(@builtin(vertex_index) v: u32, i: Cast) -> Flat {
         long = clamp(long, 0.0, light.w / max(length(away), 1.0));
         falls = on_picture(away) * long;
         grows = 1.0 + long;
+        soft = vec2<f32>(edge_of(LAMP_LONG));
     }
     let far = length(falls);
     let along = select(vec2<f32>(1.0, 0.0), falls / max(far, 0.001), far > 0.01);
     let aside = vec2<f32>(-along.y, along.x);
-    let before = -wide(p, along) - 2.5;
-    let beyond = far + wide(p, along) * grows + 2.5;
-    let half = wide(p, aside) * grows + 2.5;
     let c = vec2<f32>(f32(v & 1u), f32(v >> 1u));
+    let before = -wide(p, along) - soft.x - 2.5;
+    let beyond = far + wide(p, along) * grows + soft.y + 2.5;
+    let half = wide(p, aside) * grows + mix(soft.x, soft.y, c.x) + 2.5;
     let q = on_picture(middle) + along * mix(before, beyond, c.x) + aside * half * (c.y * 2.0 - 1.0);
     let s = (q + vec2<f32>(i.shift)) / vec2<f32>(l.size) * 2.0 - 1.0;
     let into = into_of(p);
@@ -177,7 +203,7 @@ fn vs(@builtin(vertex_index) v: u32, i: Cast) -> Flat {
     out.z = into.z;
     out.form = vec4<f32>(p.form, most);
     out.light = light;
-    out.info = vec4<i32>(p.kind, i32(i.part) + 1, p.cuts, i32(i.long.y));
+    out.info = vec4<i32>(p.kind, i32(i.part) + 1, p.cuts, i32(i.long.y & 3u));
     out.at = vec4<f32>(at, cut);
     out.shift = i.shift;
     return out;
@@ -264,9 +290,111 @@ fn through(kind: i32, form: vec3<f32>, o: vec3<f32>, d: vec3<f32>) -> vec2<f32> 
     return through_ball(o, d, 1.0);
 }
 
+// How a line passes a shape, as seen along it.
+struct Edge {
+    // How much of a light so wide is hidden behind the shape, 0 to 1: half of it where the line just touches.
+    much: f32,
+    // Between which distances the line is inside, or twice where it comes nearest.
+    met: vec2<f32>,
+};
+
+// What part of an edge as wide as `soft` to each side lies on this side of it.
+fn part_of(off: f32, soft: f32) -> f32 {
+    return smoothstep(-soft, soft, off);
+}
+
+// `east` and `south` are the steps of one pixel on level ground, in the shape's own space, as is all else. From far off a
+// lamp's shadow is larger than what throws it: `lamp` is how far off that is, or 0 for the sun.
+fn edge(kind: i32, form: vec3<f32>, o: vec3<f32>, d: vec3<f32>, east: vec3<f32>, south: vec3<f32>, lamp: f32) -> Edge {
+    var out: Edge;
+    out.much = 0.0;
+    let c = cross(o, d);
+    if kind == BOX {
+        // Its outline has three pairs of sides.
+        let e = cross(east, d);
+        let s = cross(south, d);
+        let wide = abs(d).yzx + abs(d).zxy;
+        let k = vec3<f32>(some(d.x), some(d.y), some(d.z));
+        let a = (-1.0 - o) / k;
+        let b = (1.0 - o) / k;
+        let near = min(a, b);
+        let far = max(a, b);
+        out.met = vec2<f32>(max(near.x, max(near.y, near.z)), min(far.x, min(far.y, far.z)));
+        if out.met.x > out.met.y {
+            out.met = vec2<f32>(0.5 * (out.met.x + out.met.y));
+        }
+        let soft = soft_at(out.met.x, lamp);
+        let px = vec3<f32>(larger(out.met.x, lamp)) / max(sqrt(e * e + s * s), vec3<f32>(0.0000001));
+        let off = (wide - abs(c)) * px;
+        let all = 2.0 * wide * px;
+        out.much = (part_of(off.x, soft) - part_of(off.x - all.x, soft)) * (part_of(off.y, soft) - part_of(off.y - all.y, soft)) * (part_of(off.z, soft) - part_of(off.z - all.z, soft));
+        return out;
+    }
+    // All others are what lies between two rounds, or one: looked at along the line these are discs of one shape.
+    var at = c;
+    var along = vec3<f32>(0.0);
+    var e = cross(east, d);
+    var s = cross(south, d);
+    var k = length(d);
+    var r = vec2<f32>(1.0, 0.0);
+    if kind == CONE {
+        at = vec3<f32>(o.xy * d.z - d.xy * o.z, 0.0);
+        along = vec3<f32>(-d.xy, 0.0);
+        e = vec3<f32>(east.xy * d.z - d.xy * east.z, 0.0);
+        s = vec3<f32>(south.xy * d.z - d.xy * south.z, 0.0);
+        k = abs(some(d.z));
+        r = 0.5 * vec2<f32>(form.x + form.y, form.y - form.x);
+    } else if kind == LIMB {
+        along = vec3<f32>(-d.y, d.x, 0.0) * form.z;
+        r = 0.5 * vec2<f32>(form.x + form.y, form.y - form.x);
+    }
+    // The one of them that the line comes nearest to, from -1 to 1.
+    var which = 0.0;
+    let long = dot(along, along);
+    if long > 0.000000000001 {
+        which = dot(at, along) / long;
+        let leans = r.y * k;
+        let left = long - leans * leans;
+        if left > 0.0 {
+            which += leans * length(at - which * along) / sqrt(long * left);
+        } else {
+            which = sign(r.y);
+        }
+        which = clamp(which, -1.0, 1.0);
+    }
+    let away = at - which * along;
+    let far = length(away);
+    let n = away / max(far, 0.0000001);
+    let size = (r.x + r.y * which) * k;
+    if kind == CONE {
+        out.met = vec2<f32>((which - o.z) / some(d.z));
+    } else {
+        out.met = vec2<f32>((which * select(0.0, form.z, kind == LIMB) * d.z - dot(o, d)) / max(dot(d, d), 0.0000001));
+    }
+    if far < size {
+        let t = through(kind, form, o, d);
+        if t.x <= t.y {
+            out.met = t;
+        }
+    }
+    let soft = soft_at(out.met.x, lamp);
+    let px = larger(out.met.x, lamp) / max(length(vec2<f32>(dot(n, e), dot(n, s))), 0.0000001);
+    let off = (size - far) * px;
+    out.much = part_of(off, soft) - part_of(off - 2.0 * size * px, soft);
+    return out;
+}
+
+fn larger(far: f32, lamp: f32) -> f32 {
+    return select(1.0, lamp / max(lamp - far, 1.0), !PLAIN && lamp > 0.0);
+}
+
+fn soft_at(far: f32, lamp: f32) -> f32 {
+    return max(edge_of(select(max(far, 0.0), min(max(far, 0.0), LAMP_LONG), !PLAIN && lamp > 0.0)), 0.001);
+}
+
 @fragment
 fn fs(in: Flat) -> @location(0) vec4<f32> {
-    let grain = i32(l.low.y);
+    let grain = i32(l.soft.w);
     let p = vec2<i32>(floor(in.pos.xy)) * grain + grain / 2 - in.shift;
     let k = i32(textureLoad(paint, p, 0).w * 255.0 + 0.5);
     if k == 0 {
@@ -284,53 +412,69 @@ fn fs(in: Flat) -> @location(0) vec4<f32> {
     }
     var way = in.light.xyz;
     var far = in.form.w;
-    if in.light.w > 0.0 {
+    var lamp = 0.0;
+    if !PLAIN && in.light.w > 0.0 {
         let to = in.light.xyz - origin;
-        let long = length(to);
-        if long >= in.light.w {
+        lamp = length(to);
+        if lamp >= in.light.w {
             discard;
         }
-        way = to / max(long, 0.001);
-        far = long - 2.0;
+        way = to / max(lamp, 0.001);
+        far = lamp - 2.0;
     }
-    let o = origin - in.at.xyz;
-    let own = vec4<f32>(o, 1.0);
-    let s = through(
+    let own = vec4<f32>(origin - in.at.xyz, 1.0);
+    let s = edge(
         in.info.x,
         in.form.xyz,
         vec3<f32>(dot(in.x, own), dot(in.y, own), dot(in.z, own)),
         vec3<f32>(dot(in.x.xyz, way), dot(in.y.xyz, way), dot(in.z.xyz, way)),
+        vec3<f32>(in.x.x, in.y.x, in.z.x),
+        vec3<f32>(in.x.y, in.y.y, in.z.y),
+        lamp,
     );
-    var met = vec2<f32>(max(s.x, near), min(s.y, far));
+    var much = s.much;
+    // A line that only touches is inside for no way at all.
+    let least = min(0.2, s.met.y - s.met.x);
+    var met = vec2<f32>(max(s.met.x, near), min(s.met.y, far));
+    if much < 0.004 || met.y - met.x < least {
+        discard;
+    }
     // Twice, as one may reach on where another ends.
-    for (var i = 0; i < in.info.z * 2; i++) {
-        if met.y - met.x < 0.2 {
-            break;
-        }
+    for (var i = 0; !PLAIN && i < in.info.z * 2; i++) {
         let q = part_at(in.info.y + i % in.info.z);
         let m = into_of(q);
-        let t = through(
+        let t = edge(
             q.kind,
             q.form,
             vec3<f32>(dot(m.x, own), dot(m.y, own), dot(m.z, own)),
             vec3<f32>(dot(m.x.xyz, way), dot(m.y.xyz, way), dot(m.z.xyz, way)),
+            vec3<f32>(m.x.x, m.y.x, m.z.x),
+            vec3<f32>(m.x.y, m.y.y, m.z.y),
+            lamp,
         );
-        if t.x <= met.x {
-            met.x = max(met.x, t.y);
-        } else if t.y >= met.y {
-            met.y = min(met.y, t.x);
+        // What it takes away: a hole where nothing is left, and else the one end or the other.
+        if t.met.x <= met.x + 0.2 && t.met.y >= met.y - 0.2 {
+            if i < in.info.z {
+                much *= 1.0 - t.much;
+            }
+        } else if t.much > 0.5 && t.met.x <= met.x {
+            met.x = max(met.x, t.met.y);
+        } else if t.much > 0.5 && t.met.y >= met.y {
+            met.y = min(met.y, t.met.x);
         }
     }
-    if met.y - met.x < 0.2 {
+    if much < 0.004 || met.y - met.x < least {
         discard;
     }
-    // What is laid down is how near that is which throws the shadow, 0 being none at all: of several shadows on one spot the
-    // nearest then stays. `kept` in light.wgsl makes of it how dark that is and how soft.
+    // Of the sun it is gone where it would be cut off, as in land.wgsl. Light from elsewhere fills the shadow of a lamp, the
+    // more the longer it is.
     let part = met.x / in.form.w;
-    // As in land.wgsl: gone where it would be cut off.
-    var much = (0.1 + 0.9 * (1.0 - sqrt(clamp(part, 0.0, 1.0)))) * (1.0 - in.at.w * smoothstep(0.6, 1.0, part));
-    if in.light.w > 0.0 {
-        much = clamp(1.0 - met.x * length(way.xy) / in.form.w, 0.0, 1.0);
+    if !PLAIN && in.light.w > 0.0 {
+        much *= min(1.6 * clamp(1.0 - met.x * length(way.xy) / in.form.w, 0.0, 1.0), 1.0);
+        return select(vec4<f32>(0.0), vec4<f32>(much), vec4<i32>(0, 1, 2, 3) == vec4<i32>(in.info.w));
     }
-    return select(vec4<f32>(0.0), vec4<f32>(much), vec4<i32>(0, 1, 2, 3) == vec4<i32>(in.info.w));
+    // How dark it is, and in the last how much of what lies there already it covers: see render.rs.
+    let left = (0.1 + 0.9 * (1.0 - sqrt(clamp(part, 0.0, 1.0)))) * (1.0 - in.at.w * smoothstep(0.6, 1.0, part));
+    let dark = min(10.0 * left, 1.0) * (1.0 - l.soft.z * part);
+    return vec4<f32>(much * dark, 0.0, 0.0, much);
 }

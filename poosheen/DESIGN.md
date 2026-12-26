@@ -84,8 +84,13 @@ gradient. Point lights and cast shadows can each be switched off.
 Shadows of things and creatures come from their models and not from their pictures: each drawing carries the simple
 shapes it was baked from (`art::Part`), and the card lays the shadow of each shape in the light of the sun, the moon or
 a lamp onto the pixels of the world (`view/src/throw.rs`, `mask.wgsl`). So they stand at the foot, move with the drawing
-that shows, fall over whatever is there, and a new model needs nothing for it. What land and houses throw is found by
-looking along the picture (`blocked` in `light.wgsl`), and for lamps in rows of directions (`shade.rs`).
+that shows, fall over whatever is there, and a new model needs nothing for it. Each is laid with its soft edge, reckoned
+from how closely the ray to the light passes the shape and how far off that is, so nothing has to blur it afterwards.
+What land and houses throw is found by looking along the picture (`blocked` in `land.wgsl`) and has no shape to reckon
+with, so that alone is blurred (`fallen_shade` in `light.wgsl`), and for lamps in rows of directions (`shade.rs`).
+
+The light is drawn in three steps: `soft.wgsl` finds the shade of the sun for each pixel, `sorts.wgsl` sorts pixels by what
+is there, and `light.wgsl` runs as several programs, each with only what its pixels need: lamps, liquids, spells or snow.
 
 What costs time can be turned down: `view/src/settings.rs` has one entry for each graphics setting, and the page, the
 window, `view --set` and `view bench --each` are made from that list.
@@ -146,7 +151,7 @@ ground goes on over the rest, with its edge, its falls and its stairs. Where sev
 what those above it have lost. The map, and where one walks, know nothing of it. Rooms keep walls of a whole tile.
 
 Rock is one mass, whatever pieces and tiers it is made of: its stones lie in space, a tier up is a tile south, and only
-where a stack begins and ends is there a foot and a lip. The sun leaves rock by degrees (`blocked` in `light.wgsl`): how far
+where a stack begins and ends is there a foot and a lip. The sun leaves rock by degrees (`blocked` in `land.wgsl`): how far
 it is behind an edge counts, not only whether, and least where the rock hardly looks toward it. All else throws and takes
 crisp shadows.
 

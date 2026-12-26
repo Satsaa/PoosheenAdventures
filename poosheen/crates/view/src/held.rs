@@ -49,11 +49,10 @@ pub struct Held {
     stale: Vec<u8>,
     /// By their keys.
     items: Vec<Item>,
-    /// The lowest ground there is, and whether it was when their spans were made.
-    low: f32,
+    /// Whether the ground is as low everywhere as when their spans were made.
     level: bool,
-    /// Where each shape of a shadow lies, by the key of that, for as long as the ground is no lower or higher.
-    shapes: HashMap<u64, Box<[Span]>>,
+    /// Where each shape of a shadow lies and the lowest ground there, by the key of that, for as long as that is so.
+    shapes: HashMap<u64, Box<[(Span, i32)]>>,
     /// The way to the sun that its shadows were laid for.
     way: Option<[f32; 3]>,
 }
@@ -66,8 +65,9 @@ pub fn size((w, h): (u32, u32), most: u32) -> (u32, u32) {
 }
 
 impl Held {
-    /// Begins a picture. All that is held is lost where `of` is another one than before.
-    pub fn begin(&mut self, of: u64, (w, h): (u32, u32), low: f32) {
+    /// Begins a picture. All that is held is lost where `of` is another one than before. `level` says that the ground is as
+    /// low everywhere as in the last one.
+    pub fn begin(&mut self, of: u64, (w, h): (u32, u32), level: bool) {
         let size = [w as i32 / SQUARE, h as i32 / SQUARE];
         if self.of != Some(of) || self.size != size {
             self.of = Some(of);
@@ -79,11 +79,10 @@ impl Held {
             self.stale.clear();
             self.stale.resize((size[0] * size[1]) as usize, ALL);
         }
-        if self.low != low {
+        if !level {
             self.level = false;
             self.shapes.clear();
         }
-        self.low = low;
     }
 
     /// Forgets all, as the mask is another one now.
@@ -109,7 +108,11 @@ impl Held {
     }
 
     /// Where the shapes of a shadow lie, reckoned only once by `make`.
-    pub fn shapes(&mut self, key: u64, make: impl FnOnce() -> Box<[Span]>) -> &[Span] {
+    pub fn shapes(
+        &mut self,
+        key: u64,
+        make: impl FnOnce() -> Box<[(Span, i32)]>,
+    ) -> &[(Span, i32)] {
         self.shapes.entry(key).or_insert_with(make)
     }
 
@@ -290,7 +293,7 @@ mod tests {
     fn what_stands_still_is_not_drawn_again() {
         let mut held = Held::default();
         let mut next = |items: &[Item], at: (i32, i32)| {
-            held.begin(1, size(DRAWN, 8192), 0.0);
+            held.begin(1, size(DRAWN, 8192), true);
             held.anew(items.to_vec(), room(at.0, at.1), 2)
         };
         let [tree, folk] = [item(1, [80, 80, 100, 120]), item(2, [200, 100, 210, 110])];
@@ -316,7 +319,7 @@ mod tests {
         let (w, h) = size(DRAWN, 8192);
         for (x, y) in [(0, 0), (-333, 77), (5000, -1234)] {
             let mut held = Held::default();
-            held.begin(1, (w, h), 0.0);
+            held.begin(1, (w, h), true);
             let (lit, drawn) = room(x, y);
             let all = held.anew(Vec::new(), (lit, drawn), 1);
             let mut seen = vec![false; (w * h) as usize];
@@ -353,7 +356,7 @@ mod tests {
                 from: Point::new(x, y),
                 to: Point::new(x + side, y + side),
             };
-            held.begin(1, (w, h), 0.0);
+            held.begin(1, (w, h), true);
             for s in &held.anew(Vec::new(), (all, all), 1)[0] {
                 for (px, py) in (s[1]..s[3]).flat_map(|y| (s[0]..s[2]).map(move |x| (x, y))) {
                     mask[place(px, py)] = Some((px, py));

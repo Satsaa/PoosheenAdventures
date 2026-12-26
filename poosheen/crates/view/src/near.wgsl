@@ -34,10 +34,10 @@ fn reach_of(wide: f32) -> f32 {
     return max(1.4 * max(wide, select(0.0, 0.8 * grain, grain > 1.0)) + 1.5, 1.5 * grain);
 }
 
-// First the colors of the mask with any shadow nearby, and from bit 16 on those with less than a whole one. Third of the sun:
-// 1 for any shadow, 2 for less than a whole one, 4 for that of land and 8 for that of things, 16 where all is level ground;
+// First the colors of the mask with any shadow nearby. Third of the sun:
+// 1 for any shadow, 2 where that of land is not a whole one, 4 for that of land and 8 for that of things, 16 where all is level ground;
 // 32 where there is nothing but open ground, 64 for something built, 128 for what breaks off, 256 for things or nothing,
-// 512 for rock that faces more ways than one, 1024 where all is level but for things; from bit 16 on how wide its shadows
+// 512 for rock that faces more ways than one, 1024 where all is level but for things, 2048 for some liquid; from bit 16 on how wide those of land
 // are blurred at most, in quarters of a pixel. Second the highest pixel, and last which of the pixels that `contact` asks
 // may be higher than the one it is for.
 @fragment
@@ -46,7 +46,6 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
     let most = vec2<i32>(textureDimensions(spots));
     let wide = max(FAR, max(n.around.x, n.around.y));
     var some = 0u;
-    var less = 0u;
     var high = 0u;
     // Cobbles and the like are part of the ground: see `much` in `contact`.
     let ground = f32(textureLoad(tops, at, 0).y) + 3.0 * f32(n.around.w) / 32.0;
@@ -54,7 +53,6 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
     // How wide the shadows of the sun are that get here, and how far off the nearest of each sort is.
     var soft = -1.0;
     var lit = 1000.0;
-    var land = 1000.0;
     var things = 1000.0;
     for (var y = -wide; y < SPOTS + wide; y++) {
         for (var x = -wide; x < SPOTS + wide; x++) {
@@ -67,7 +65,6 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
             let off = max(max(-x, x - SPOTS + 1), max(-y, y - SPOTS + 1));
             if off <= n.around.x {
                 some |= s.x;
-                less |= s.y;
             }
             if off <= FAR {
                 // In pixels, from the nearest one of the square to the nearest one of the spot.
@@ -79,7 +76,6 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
                     }
                 }
                 lit = select(lit, min(lit, far), (s.z & 2u) != 0u);
-                land = select(land, min(land, far), (s.z & 4u) != 0u);
                 things = select(things, min(things, far), n.more.y > 0.0 && (s.x & 1u) != 0u);
             }
             if off <= n.around.y {
@@ -94,8 +90,12 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
     var sun = 0u;
     if soft >= 0.0 {
         let reach = reach_of(soft);
-        sun = 1u | select(0u, 2u, lit <= reach) | select(0u, 4u, land <= reach) | select(0u, 8u, things <= reach);
+        sun = 1u | 4u | select(0u, 2u, lit <= reach);
         sun |= u32(soft * 4.0) << 16u;
+    }
+    // Of things it asks only the pixel itself, or the spots about it.
+    if things <= select(0.0, 1.5 * f32(n.mask.z), n.mask.z > 1) {
+        sun |= 1u | 8u;
     }
     var top = 0u;
     var land_top = 0u;
@@ -124,8 +124,9 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
         sun |= 16u;
     }
     sun |= select(0u, 1024u, land_top <= low + 4u);
+    sun |= select(0u, 2048u, (close & 2u) != 0u);
     let faces = sorts >> 8u;
     sun |= select(0u, 32u, (close & 32u) == 0u) | (close & 64u) | select(0u, 128u, (close & 8u) != 0u);
     sun |= select(0u, 256u, (sorts & 16u) != 0u) | select(0u, 512u, (faces & (faces - min(faces, 1u))) != 0u);
-    return vec4<u32>(some | (less << 16u), high, sun, asks);
+    return vec4<u32>(some, high, sun, asks);
 }

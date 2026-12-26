@@ -8,6 +8,7 @@ use crate::parts::Parts;
 use crate::shade::{length, stands_in_light};
 use art::Part;
 use bytemuck::{Pod, Zeroable};
+use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -21,6 +22,63 @@ pub const MOST_LAYERS: usize = 4;
 const SAME: i32 = 8;
 /// How much stronger a lamp counts that has a color already: more than a flame loses for a moment in [`crate::Scene::lamps`].
 const FIRM: f32 = 1.7;
+
+/// No ground counts as lower or higher.
+const LOWEST: i32 = -8192;
+const HIGHEST: i32 = 8191;
+/// Side of a spot of [`Lows`] in pixels, and how far around it is asked: what stands for a cliff may begin at its top.
+const LOW: i32 = 64;
+const AROUND: i32 = 96;
+
+/// The lowest ground there is, spot by spot. Shadows are looked for no farther than to there.
+#[derive(Default, PartialEq, Eq)]
+pub struct Lows {
+    spots: HashMap<[i32; 2], i32>,
+    all: Option<i32>,
+}
+
+impl Lows {
+    /// Takes in ground of a height that shows there.
+    pub fn add(&mut self, span: Span, z: i32) {
+        let z = z.clamp(LOWEST, HIGHEST);
+        let [left, up, right, down] =
+            [span[0], span[1], span[2] - 1, span[3] - 1].map(|v| v.div_euclid(LOW));
+        for spot in (up..=down).flat_map(|y| (left..=right).map(move |x| [x, y])) {
+            self.put(spot, z);
+        }
+        self.all = Some(self.all.map_or(z, |a| a.min(z)));
+    }
+
+    fn put(&mut self, spot: [i32; 2], z: i32) {
+        self.spots
+            .entry(spot)
+            .and_modify(|l| *l = z.min(*l))
+            .or_insert(z);
+    }
+
+    /// Takes in all that another one knows.
+    pub fn join(&mut self, other: &Self) {
+        for (spot, z) in &other.spots {
+            self.put(*spot, *z);
+        }
+        self.all = self.all.into_iter().chain(other.all).min();
+    }
+
+    fn all(&self) -> i32 {
+        self.all.unwrap_or(LOWEST)
+    }
+
+    /// The lowest in and around a part of the map. Where nothing is known it may be as low as anywhere.
+    fn under(&self, [left, up, right, down]: Span) -> i32 {
+        let [left, up, right, down] =
+            [left - AROUND, up - AROUND, right + AROUND, down + AROUND].map(|v| v.div_euclid(LOW));
+        let spots = (up..=down).flat_map(|y| (left..=right).map(move |x| [x, y]));
+        spots
+            .filter_map(|s| self.spots.get(&s).copied())
+            .min()
+            .unwrap_or_else(|| self.all())
+    }
+}
 
 /// Something that throws shadows.
 pub struct Caster {
@@ -42,7 +100,8 @@ pub struct Cast {
     /// Height, and which lamp or -1.
     pub what: [i16; 2],
     pub part: u32,
-    /// How long the shadow is in 1/16 pixels, and which color it goes to.
+    /// How long the shadow is in 1/16 pixels. Then which color it goes to, and from bit 2 on the lowest ground it may lie on,
+    /// from [`LOWEST`] on.
     pub long: [u16; 2],
     /// From a pixel of the picture to where the mask holds it.
     pub shift: [i16; 2],
@@ -57,6 +116,20 @@ pub struct Sun {
     pub way: [f32; 3],
     /// How many of those a shadow reaches at most.
     pub most: f32,
+    /// How soft the edge of any shadow is, and how much softer for each pixel that what throws it is off.
+    pub soft: [f32; 2],
+}
+
+/// The widest that an edge is, to each side.
+const WIDEST: f32 = 12.0;
+/// How long the shadow of a lamp counts as for that.
+const LAMP_LONG: f32 = 48.0;
+
+impl Sun {
+    /// `edge_of` in `mask.wgsl`.
+    fn edge(&self, far: f32) -> f32 {
+        1.1 * (self.soft[0] + self.soft[1] * far).min(WIDEST)
+    }
 }
 
 /// Somebody in the light of one lamp or the sun.
@@ -73,6 +146,15 @@ pub struct Pair {
 }
 
 impl Pair {
+    /// Which program lays the shadow of a shape: the first for the common sort, in the sun and with nothing taken out,
+    /// the second for the others in the sun, and the last for those of lamps.
+    pub fn sort(&self, p: &Part) -> usize {
+        match self.lamp {
+            None => usize::from(p.cuts() > 0),
+            Some(_) => 2,
+        }
+    }
+
     pub const fn layer(&self) -> usize {
         self.color / COLORS
     }
@@ -101,26 +183,36 @@ impl Pair {
     }
 
     /// The shape for the card. `shift` leads into the mask.
-    pub fn cast(&self, c: &Caster, part: u32, shift: [i32; 2]) -> Cast {
+    pub fn cast(&self, c: &Caster, part: u32, low: i32, shift: [i32; 2]) -> Cast {
         Cast {
             at: [c.at[0], c.at[1]],
             what: [c.at[2] as i16, self.lamp.map_or(-1, |i| i as i16)],
             part,
-            long: [(self.long * 16.0) as u16, (self.color % COLORS) as u16],
+            long: [
+                (self.long * 16.0) as u16,
+                ((low - LOWEST) << 2) as u16 | (self.color % COLORS) as u16,
+            ],
             shift: shift.map(|v| v as i16),
         }
     }
 
-    /// The same for each of its shapes.
+    /// Where the shadow of each of its shapes may lie, and the lowest ground there.
     pub fn spans(
         &self,
         c: &Caster,
         parts: &Parts,
         sun: Sun,
         lamps: &[Lamp],
-        low: f32,
-    ) -> Box<[Span]> {
-        let of = |h: &u32| self.span(c, &parts.at(*h), sun, lamps, low);
+        lows: &Lows,
+    ) -> Box<[(Span, i32)]> {
+        let of = |h: &u32| {
+            let p = parts.at(*h);
+            let span = |low: i32| self.span(c, &p, sun, lamps, low as f32);
+            // The lower the ground the farther a shadow gets, and there the ground may be higher.
+            let low = lows.under(span(lows.all()));
+            let low = lows.under(span(low));
+            (span(low), low)
+        };
         c.heads.iter().map(of).collect()
     }
 
@@ -133,11 +225,26 @@ impl Pair {
         let ground = c.at[2] as f32;
         let middle = [x, y, ground + up];
         let top = middle[2] + reach([0.0, 0.0, 1.0]);
-        let (falls, grows) = match self.lamp {
+        let (falls, grows, soft) = match self.lamp {
             None => {
                 let [x, y, z] = sun.way;
                 let long = ((top - low) / z.max(0.01)).clamp(0.0, sun.most.max(0.0));
-                ([-x * long, (z - y) * long], 1.0)
+                {
+                    // Near what throws it it is harder: see `mask.wgsl`.
+                    let falls = [-x, z - y];
+                    let step = falls[0].hypot(falls[1]);
+                    let mut soft = [sun.edge(long); 2];
+                    if step > 0.5 {
+                        let along = falls.map(|v| v / step);
+                        let first = 1.1 * sun.soft[0];
+                        let far = long + (2.0 * wide(along) + first + soft[1]) / step;
+                        let last = 1.1 * (sun.soft[0] + sun.soft[1] * far);
+                        if last < 2.0 * soft[1] {
+                            soft = [first, last];
+                        }
+                    }
+                    (falls.map(|v| v * long), 1.0, soft)
+                }
             }
             Some(i) => {
                 let l = &lamps[i];
@@ -155,7 +262,11 @@ impl Pair {
                 }
                 let far = (x * x + y * y + z * z).sqrt();
                 let long = long.clamp(0.0, l.steady.max(1.0) / far.max(1.0));
-                ([x * long, (y - z) * long], 1.0 + long)
+                (
+                    [x * long, (y - z) * long],
+                    1.0 + long,
+                    [sun.edge(LAMP_LONG); 2],
+                )
             }
         };
         let far = falls[0].hypot(falls[1]);
@@ -165,16 +276,21 @@ impl Pair {
             [1.0, 0.0]
         };
         let aside = [-along[1], along[0]];
-        let half = wide(aside) * grows + 2.5;
-        let ends = [-wide(along) - 2.5, far + wide(along) * grows + 2.5];
+        let halves = soft.map(|s| wide(aside) * grows + s + 2.5);
+        let ends = [
+            -wide(along) - soft[0] - 2.5,
+            far + wide(along) * grows + soft[1] + 2.5,
+        ];
         let middle = [middle[0], middle[1] - middle[2]];
         let edge = |k: usize| {
-            let v = ends.map(|e| middle[k] + along[k] * e);
-            let more = (aside[k] * half).abs();
+            let v: [f32; 4] = std::array::from_fn(|i| {
+                let side = if i < 2 { -1.0 } else { 1.0 };
+                middle[k] + along[k] * ends[i % 2] + aside[k] * halves[i % 2] * side
+            });
             let to = c.at[k];
             [
-                to + (v[0].min(v[1]) - more).floor() as i32 - 1,
-                to + (v[0].max(v[1]) + more).ceil() as i32 + 1,
+                to + v.into_iter().fold(f32::MAX, f32::min).floor() as i32 - 1,
+                to + v.into_iter().fold(f32::MIN, f32::max).ceil() as i32 + 1,
             ]
         };
         let ([left, right], [up, down]) = (edge(0), edge(1));
@@ -202,7 +318,8 @@ pub struct Anew {
     pub layer: usize,
     /// Left, top, width and height in the mask.
     pub at: [u32; 4],
-    pub casts: Range<u32>,
+    /// By [`Pair::sort`].
+    pub casts: [Range<u32>; 3],
 }
 
 /// All shadows of a picture.
@@ -444,6 +561,7 @@ mod tests {
         let sun = Sun {
             way: [0.5, 0.2, 0.7],
             most: 150.0,
+            soft: [0.0; 2],
         };
         let block = Part::block([0.0, 0.0, 20.0], [4.0, 4.0, 20.0]);
         let of = |lamp, long| Pair {

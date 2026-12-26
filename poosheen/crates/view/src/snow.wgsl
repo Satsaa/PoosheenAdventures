@@ -21,6 +21,9 @@ struct Fallen {
     rows: f32,
 };
 
+// Less than so much on the ground and on what stands there covers nothing at all, see `cover_of`.
+const LEAST = vec2<f32>(0.043, 0.054);
+
 const BARE = Fallen(0.0, vec3<f32>(0.0, 0.0, 1.0), 0.0, false, 0.0, 0.0);
 
 // From deep blue shade to the white of a glint. 4 lies level in daylight.
@@ -178,67 +181,75 @@ fn roof_normal(p: vec2<i32>, n: vec3<f32>) -> vec3<f32> {
     return normalize(sum);
 }
 
-// The cover of a pixel of open ground that has `here`, see `cover_of`.
-fn on_ground(p: vec2<i32>, world: vec2<i32>, here: f32, exact: bool) -> f32 {
-    let c = here * 1.15 - needs(world, select(here * 1.15, 9.0, exact));
-    if c <= 0.0 {
+// The cover of one pixel. Whatever is bare is 0 or less, and how much less matters only if it is to be `exact`. `near` is what
+// `nearby` knows, third. All sorts of places go one way through this as far as they can: cards lay out every call anew.
+fn cover_of(p: vec2<i32>, much: vec2<f32>, exact: bool, near: u32) -> f32 {
+    if !inside(p) {
+        return 1.0;
+    }
+    // Open ground, unless it turns out otherwise.
+    var k = 0;
+    var n = vec3<f32>(0.0, 0.0, 1.0);
+    var lie = 0;
+    var here = much.x;
+    if (near & PLAIN) == 0u {
+        k = kind(p);
+        let s = sort_of(k);
+        // Of anything else it does not matter here.
+        if (k & 32) == 0 && (s == EDGE || s == 0 || s == SPAN) {
+            n = normal_at(p);
+        }
+        lie = lie_of(k, n.z);
+        if lie == 5 {
+            return 0.0;
+        }
+        if s == 0 || s == SPAN {
+            // A bridge is as flat as snowy ground, but what the map has there is the water below it.
+            here = max(much.x, much.y * 0.8);
+        }
+    }
+    var cap = 9.0;
+    if lie == 1 || lie == 3 {
+        cap = cap_of(p, k, lie, much);
+        if lie == 3 || cap == 0.0 {
+            return cap;
+        }
+        // The last snow is on a wall only where it is on the ground, or it were flecks.
+        here = much.x;
+    }
+    var most = here * 1.15;
+    var part = 1.0;
+    if lie == 4 {
+        part = 0.75;
+        most = (much.x * 1.2 - 0.15) / part;
+    } else if lie == 2 {
+        part = 0.72;
+        most = (much.y * 1.3 - 0.1) / part;
+    }
+    let c = min((most - needs(pattern(p, k), select(most, 9.0, exact && (lie == 0 || lie == 2)))) * part, cap);
+    if c <= 0.0 || lie == 1 {
         return c;
     }
     let r = textureLoad(rest, p, 0);
     if r.w > 0.02 {
-        return 0.0;
+        return select(0.0, -0.01, lie == 2);
+    }
+    if lie == 2 {
+        return select(c, 0.0, upright(p, n));
     }
     // Tufts and stones look out of thin snow, and wear caps in deep.
     let tier = max(i32(l.soil.w), 1);
     let z = i32(r.x * 255.0 + 0.5) + i32(r.y * 255.0 + 0.5) * 256 - 8192;
     let up = (z % tier + tier) % tier;
-    if up > 1 && up < 14 {
+    if lie == 0 && up > 1 && up < 14 {
         // Never so bare that the ground beside it would count as such, see DRIFTS.
         return min(c, max(here * 0.9 - 0.35 - 0.8 * (1.0 - normal_at(p).z), -0.2));
     }
     return c;
 }
 
-// The cover of one pixel. Whatever is bare is 0 or less, and how much less matters only if it is to be `exact`. `near` is what
-// `nearby` knows, third.
-fn cover_of(p: vec2<i32>, much: vec2<f32>, exact: bool, near: u32) -> f32 {
-    if !inside(p) {
-        return 1.0;
-    }
-    if (near & PLAIN) != 0u {
-        return on_ground(p, p + l.corner, much.x, exact);
-    }
-    return cover_with(p, kind(p), much, exact);
-}
-
-// The same for one inside, of a known kind.
-fn cover_with(p: vec2<i32>, k: i32, much: vec2<f32>, exact: bool) -> f32 {
-    let s = sort_of(k);
-    var n = vec3<f32>(0.0, 0.0, 1.0);
-    // Of anything else it does not matter here.
-    if (k & 32) == 0 && (s == EDGE || s == 0 || s == SPAN) {
-        n = normal_at(p);
-    }
-    let lie = lie_of(k, n.z);
-    if lie == 5 {
-        return 0.0;
-    }
-    if lie == 0 {
-        // A bridge is as flat as snowy ground, but what the map has there is the water below it.
-        return on_ground(p, pattern(p, k), select(much.x, max(much.x, much.y * 0.8), s == 0 || s == SPAN), exact);
-    }
-    if lie == 4 {
-        let c = much.x * 1.2 - 0.15 - needs(p + l.corner, (much.x * 1.2 - 0.15) / 0.75) * 0.75;
-        return select(c, 0.0, c > 0.0 && textureLoad(rest, p, 0).w > 0.02);
-    }
-    if lie == 2 {
-        let most = (much.y * 1.3 - 0.1) / 0.72;
-        let c = (most - needs(pattern(p, k), select(most, 9.0, exact))) * 0.72;
-        if c > 0.0 && textureLoad(rest, p, 0).w > 0.02 {
-            return -0.01;
-        }
-        return select(c, 0.0, c > 0.0 && upright(p, n));
-    }
+// The cover of rock and of things.
+fn cap_of(p: vec2<i32>, k: i32, lie: i32, much: vec2<f32>) -> f32 {
     var stays = much.y;
     if lie == 1 {
         // However deep it is: a face white all over could not be told from the ground.
@@ -270,28 +281,26 @@ fn cover_with(p: vec2<i32>, k: i32, much: vec2<f32>, exact: bool) -> f32 {
             many += 1.0;
         }
     }
-    let c = up / many - least;
-    // The last snow is on a wall only where it is on the ground, or it were flecks.
-    return select(c, min(c, much.x * 1.15 - needs(p + l.corner, much.x * 1.15)), lie == 1);
+    return up / many - least;
 }
 
-// Ice that hangs from a snowy edge over this pixel of a wall.
-fn icicle(p: vec2<i32>, z: i32, much: vec2<f32>) -> f32 {
+// The snowy edge that ice may hang from over this pixel of a wall, as so many pixels up, or 0.
+fn icicle(p: vec2<i32>, z: i32, much: vec2<f32>) -> i32 {
     let world = p + l.corner;
     let own = speck(vec2<i32>(world.x, 77));
     let long = i32(own * own * 7.0 * grain() * clamp(much.y * 1.5, 0.0, 1.0));
     for (var i = 1; i <= long; i++) {
         let q = p - vec2<i32>(0, i);
         if !inside(q) {
-            return 0.0;
+            return 0;
         }
         // The edge stands before the wall, so on the same line of sight it is higher than the wall goes on.
         if height(q) - z - i >= 2 {
             let k = kind(q);
-            return select(0.0, 1.0, (k & 32) == 0 && lie_of(k, 0.0) == 2 && cover_of(q - vec2<i32>(0, 2), much, false, 0u) > 0.0);
+            return select(0, i + 2, (k & 32) == 0 && lie_of(k, 0.0) == 2);
         }
     }
-    return 0.0;
+    return 0;
 }
 
 // Whether the ground breaks off here: rock begins within two pixels, and goes down. Single stones stand out of it, so
@@ -327,33 +336,71 @@ fn course(z: i32, world: vec2<i32>, aside: bool) -> bool {
 fn fallen(p: vec2<i32>, k: i32, z: i32, n: vec3<f32>, near: u32) -> Fallen {
     let world = p + l.corner;
     let much = lies(world);
-    // Less covers nothing at all, see `cover_of`.
-    if much.x < 0.043 && much.y < 0.054 {
+    if all(much < LEAST) {
         return BARE;
     }
     let lie = lie_of(k, n.z);
     if lie == 5 {
         return BARE;
     }
+    let plain = (near & PLAIN) != 0u;
+    // How much it is here, then what else there is to ask. Where it is bare: over a wall, where ice may hang from, and one
+    // up, as the edge of a patch throws a line of shade on what is below it. Else to the south, the east, and south again.
     var c = 0.0;
-    if (near & PLAIN) != 0u {
-        c = on_ground(p, world, much.x, false);
-    } else {
-        c = cover_with(p, k, much, false);
-    }
-    if c <= 0.0 {
-        if lie == 2 && much.y > 0.35 && (c == 0.0 || upright(p, n)) && icicle(p, z, much) > 0.0 {
+    var south = 0.0;
+    var east = 0.0;
+    var next = 1.0;
+    for (var i = 0; i < 6; i++) {
+        var way = vec2<i32>(0);
+        var exact = false;
+        if i == 1 {
+            if c > 0.0 || lie != 2 || much.y <= 0.35 || (c != 0.0 && !upright(p, n)) {
+                continue;
+            }
+            way.y = -icicle(p, z, much);
+            if way.y == 0 {
+                continue;
+            }
+        } else if i == 2 {
+            if c > 0.0 {
+                continue;
+            }
+            if (k & 64) == 0 || (plain && c * grain() < -DRIFTS) {
+                return BARE;
+            }
+            way.y = -1;
+        } else if i == 3 {
+            way.y = 1;
+            exact = lie == 0 || lie == 2;
+        } else if i == 4 {
+            if lie != 0 && lie != 2 {
+                break;
+            }
+            way.x = 1;
+            exact = true;
+        } else if i == 5 {
+            if south <= 0.0 || c <= 0.05 {
+                break;
+            }
+            way.y = 2;
+        }
+        let there = cover_of(p + way, much, exact, select(near, 0u, i == 1));
+        if i == 0 {
+            c = there;
+        } else if i == 1 && there > 0.0 {
             return Fallen(0.2, vec3<f32>(0.0, 0.5, 0.86), 0.0, true, 0.0, 0.0);
+        } else if i == 2 {
+            var out = BARE;
+            out.under = select(0.0, 1.0, there > 0.0);
+            return out;
+        } else if i == 3 {
+            south = there;
+        } else if i == 4 {
+            east = there;
+        } else if i == 5 {
+            next = there;
         }
-        // The edge of a patch throws a line of shade on what is below it.
-        var out = BARE;
-        let far = (near & PLAIN) != 0u && c * grain() < -DRIFTS;
-        if (k & 64) != 0 && !far && cover_of(p - vec2<i32>(0, 1), much, false, near) > 0.0 {
-            out.under = 1.0;
-        }
-        return out;
     }
-    let south = cover_of(p + vec2<i32>(0, 1), much, lie == 0 || lie == 2, near);
     if lie == 1 || lie == 3 {
         // Soft over whatever is under it, and thick at its lower edge.
         let soft = normalize(mix(n, vec3<f32>(0.0, 0.0, 1.0), 0.4));
@@ -364,7 +411,6 @@ fn fallen(p: vec2<i32>, k: i32, z: i32, n: vec3<f32>, near: u32) -> Fallen {
         return Fallen(c, vec3<f32>(0.0, 0.0, 1.0), select(0.0, 1.0, south <= 0.0), true, 0.0, 0.0);
     }
     // Its surface: round at the edges, and low drifts within.
-    let east = cover_of(p + vec2<i32>(1, 0), much, true, near);
     let slope = vec2<f32>(c - east, c - south);
     let steep = mix(9.0, 3.0, smoothstep(0.04, 0.25, c)) * grain();
     var way = normalize(vec3<f32>(clamp(slope * steep, vec2<f32>(-0.7), vec2<f32>(0.7)), 1.0));
@@ -409,7 +455,7 @@ fn fallen(p: vec2<i32>, k: i32, z: i32, n: vec3<f32>, near: u32) -> Fallen {
     if south <= 0.0 || (lie == 0 && (near & BANKS) != 0u && brink(p, z)) {
         // Where a cliff begins has to be seen however deep it lies.
         tone -= 2.0;
-    } else if cover_of(p + vec2<i32>(0, 2), much, false, near) <= 0.0 && c > 0.05 {
+    } else if next <= 0.0 {
         tone -= 1.0;
     }
     return Fallen(c, way, tone, false, 0.0, rows);
