@@ -432,6 +432,11 @@ fn grant(v: &mut Viewer, what: &str, value: &str) {
     }
 }
 
+/// Large ones that can be touched are computers more often than not.
+fn in_hand() -> bool {
+    web_sys::window().is_some_and(|w| w.navigator().max_touch_points() > 0 && is_small(&w))
+}
+
 pub(crate) fn is_small(w: &Browser) -> bool {
     let side = |v: Result<JsValue, JsValue>| v.ok().and_then(|v| v.as_f64());
     let sides = [side(w.inner_width()), side(w.inner_height())];
@@ -619,8 +624,7 @@ impl Host for Page {
     }
 
     fn hand(&self) -> bool {
-        // Large ones that can be touched are computers more often than not.
-        web_sys::window().is_some_and(|w| w.navigator().max_touch_points() > 0 && is_small(&w))
+        in_hand()
     }
 
     fn wished(&self) -> bool {
@@ -682,6 +686,7 @@ pub fn start(
     saved.graphics.calm = web_sys::window()
         .and_then(|w| w.match_media("(prefers-reduced-motion: reduce)").ok()?)
         .is_some_and(|m| m.matches());
+    saved.graphics.hand = in_hand();
     // Before it reads the content, so that they do at the same time.
     let workers = Workers::hire(hire.as_ref(), &program, saved.density());
     let content = content()?;

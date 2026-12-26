@@ -35,6 +35,8 @@ pub struct Item {
     pub span: Span,
     /// A bit for each layer.
     pub layers: u8,
+    /// Whether it is no shadow, but what one may fall on. Where none does it changes nothing.
+    pub below: bool,
 }
 
 #[derive(Default)]
@@ -144,6 +146,7 @@ impl Held {
     ) -> Vec<Vec<Span>> {
         items.sort_unstable_by_key(|i| i.key);
         let old = std::mem::take(&mut self.items);
+        let mut changed: Vec<Item> = Vec::new();
         let (mut a, mut b) = (old.iter().peekable(), items.iter().peekable());
         loop {
             let other = match (a.peek(), b.peek()) {
@@ -157,7 +160,18 @@ impl Held {
                 _ => b.next(),
             };
             let Some(i) = other else { break };
-            self.stain(i.span, i.layers);
+            changed.push(*i);
+        }
+        let all = old.iter().chain(&items);
+        let shadows: Vec<&Item> = all.filter(|s| !s.below).collect();
+        for i in changed {
+            let layers = if i.below {
+                let on = shadows.iter().filter(|s| meet(s.span, i.span));
+                on.fold(0, |n, s| n | s.layers) & i.layers
+            } else {
+                i.layers
+            };
+            self.stain(i.span, layers);
         }
         self.items = items;
         self.level = true;
@@ -281,6 +295,7 @@ mod tests {
             key: key([name]),
             span,
             layers: ALL,
+            below: false,
         }
     }
 
@@ -312,6 +327,29 @@ mod tests {
             .collect();
         assert_eq!(steps.iter().filter(|s| **s > 0).count(), 2, "{steps:?}");
         assert!(steps.iter().all(|s| *s <= 2 * 16 * 192));
+    }
+
+    #[test]
+    fn who_walks_where_no_shadow_lies_changes_none() {
+        let mut held = Held::default();
+        let mut next = |items: &[Item]| {
+            held.begin(1, size(DRAWN, 8192), true);
+            held.anew(items.to_vec(), room(0, 0), 2)
+        };
+        let shadow = Item {
+            layers: 2,
+            ..item(1, [80, 80, 100, 120])
+        };
+        let folk = |name, x| Item {
+            below: true,
+            ..item(name, [x, 100, x + 10, 110])
+        };
+        next(&[shadow, folk(2, 200)]);
+        assert_eq!(pixels(&next(&[shadow, folk(3, 180)])), 0);
+        let there = next(&[shadow, folk(4, 95)]);
+        assert!(there[0].is_empty() && !there[1].is_empty(), "{there:?}");
+        // And where one was.
+        assert_eq!(next(&[shadow, folk(5, 200)]), there);
     }
 
     #[test]

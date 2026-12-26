@@ -334,6 +334,7 @@ fn ember(content: &Content, palette: &Palette, cell: &Cell) -> Option<Lamp> {
         steady: 3.6,
         color: [0, 1, 2].map(|i| f32::from(color[i]) / 255.0),
         power: m.glow * 0.6,
+        moves: false,
     })
 }
 
@@ -883,8 +884,6 @@ impl Scene {
             sort: 1,
             ..Sprite::new(*strip, *at, *z)
         }));
-        let things = &self.content.things;
-        let known = |k: u16| (usize::from(k) < things.len()).then(|| &things[Ref::new(k)]);
         out.extend(self.near(a, b).map(|t| Sprite {
             strip: t.body.strip,
             at: t.seen_at(),
@@ -899,8 +898,15 @@ impl Scene {
             out: self.is_out(t),
             snow: t.body.snow,
             girth: t.body.casts.map_or(0.0, |r| r * px as f32),
-            alive: t.roams || known(t.thing).is_some_and(|k| k.actor.is_some()),
+            alive: self.walks(t),
         }));
+    }
+
+    /// Whether it may walk about.
+    fn walks(&self, t: &Standing) -> bool {
+        let things = &self.content.things;
+        let actor = |k: u16| things[Ref::new(k)].actor.is_some();
+        t.roams || usize::from(t.thing) < things.len() && actor(t.thing)
     }
 
     /// Things that hang in the air.
@@ -1145,6 +1151,7 @@ impl Scene {
                 steady: l.reach * px,
                 color: [16, 8, 0].map(|s| (l.color >> s & 255) as f32 / 255.0),
                 power: l.power * (1.0 - 0.4 * low) * self.awake(t.thing),
+                moves: self.walks(t),
             });
         }
     }

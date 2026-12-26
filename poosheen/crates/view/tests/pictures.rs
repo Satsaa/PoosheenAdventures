@@ -552,23 +552,66 @@ fn shadows_that_are_kept_are_not_drawn_again() {
             0,
         )
     }];
-    // How much of the shadows is drawn while the tree sways for some seconds.
-    let sways = |set: &mut Set| {
+    let lamp = Lamp {
+        moves: false,
+        at: Point::new(150, 110),
+        z: 0,
+        up: 12,
+        reach: 80.0,
+        steady: 80.0,
+        color: [1.0, 0.7, 0.4],
+        power: 1.0,
+    };
+    // How much of the shadows is drawn while the tree sways for some seconds and somebody walks.
+    let sways = |set: &mut Set, walk: Option<i32>| {
         let mut off = Offscreen::new().expect("something to draw with");
-        set.seconds = 0.0;
-        assert!(set.drawn(&mut off).1.anew > 0, "there are no shadows");
-        (1..12)
+        let tree = set.sprites[0];
+        (0..12)
             .map(|i| {
                 set.seconds = f64::from(i) * 0.37;
-                set.drawn(&mut off).1.anew
+                let walk = walk.map(|x| Sprite {
+                    at: Point::new(x + i, 120),
+                    girth: 0.0,
+                    alive: true,
+                    ..tree
+                });
+                set.sprites.truncate(1);
+                set.sprites.extend(walk);
+                let anew = set.drawn(&mut off).1.anew;
+                assert!(i > 0 || anew > 0, "there are no shadows");
+                if i > 0 { anew } else { 0 }
             })
             .sum::<u32>()
     };
-    assert!(sways(&mut set) > 0, "the shadow does not sway");
+    // Those of the sun go on, as only lamps are asked for.
     set.kept = true;
-    assert_eq!(sways(&mut set), 0, "it is drawn again though it is kept");
-    set.sprites[0].alive = true;
-    assert!(sways(&mut set) > 0, "that of somebody alive stands still");
+    let sun = sways(&mut set, None);
+    assert!(sun > 0, "the shadow of the sun does not sway");
+    set.lamps = vec![lamp];
+    assert_eq!(sways(&mut set, None), sun, "those of the lamp are redrawn");
+    set.kept = false;
+    assert!(sways(&mut set, None) > sun, "those of the lamp stand still");
+    // At night there are only these.
+    set.sun = 0.0;
+    assert!(sways(&mut set, None) > 0, "the shadow does not sway");
+    set.kept = true;
+    assert_eq!(sways(&mut set, None), 0, "it is drawn again");
+    assert_eq!(
+        sways(&mut set, Some(260)),
+        0,
+        "who walks far off redraws it"
+    );
+    assert!(
+        sways(&mut set, Some(50)) > 0,
+        "it does not fall on who walks"
+    );
+    // One that is carried has none that could be kept.
+    let with = set.draw(&mut Offscreen::new().expect("something to draw with"));
+    set.lamps[0].moves = true;
+    let mut off = Offscreen::new().expect("something to draw with");
+    let (without, stats) = set.drawn(&mut off);
+    assert_eq!(stats.anew, 0, "it throws some");
+    assert!(with != without, "the lamp threw none");
 }
 
 #[test]
@@ -824,9 +867,10 @@ struct Set<'a> {
     lamps: Vec<Lamp>,
     dots: Vec<Dot>,
     shadows: bool,
-    /// Whether shadows stay as they were drawn first.
+    /// Whether those of lamps stay as they were drawn first.
     kept: bool,
     toward: [f32; 3],
+    sun: f32,
     knobs: Knobs,
     /// Whether water shows what stands at it.
     mirrors: bool,
@@ -848,6 +892,7 @@ impl<'a> Set<'a> {
             shadows: false,
             kept: false,
             toward: [-0.6, 0.48, 0.64],
+            sun: 0.6,
             knobs: Knobs::default(),
             mirrors: true,
             view: 0,
@@ -889,7 +934,7 @@ impl<'a> Set<'a> {
                 seconds: self.seconds,
                 light: Light {
                     sun: [1.0, 0.95, 0.8],
-                    sun_power: 0.6,
+                    sun_power: self.sun,
                     toward: self.toward,
                     sky: [0.6, 0.7, 1.0],
                     sky_power: 0.4,
@@ -1189,6 +1234,7 @@ fn only_shadows_that_change_are_drawn_again() {
     set.shadows = true;
     set.sprites = vec![tree(100), tree(230)];
     set.lamps = vec![Lamp {
+        moves: false,
         at: Point::new(150, 110),
         z: 0,
         up: 12,
@@ -1277,6 +1323,7 @@ fn light_stays_where_it_belongs() {
 
     let (at, reach) = (Point::new(190, 90), 40.0);
     set.lamps = vec![Lamp {
+        moves: false,
         at,
         z: 0,
         up: 12,

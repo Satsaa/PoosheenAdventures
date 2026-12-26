@@ -124,6 +124,7 @@ fn falls(
             steady: l.reach * px as f32 * SHORT,
             color: [16, 8, 0].map(|s| (l.color >> s & 255) as f32 / 255.0),
             power,
+            moves: false,
         },
     ))
 }

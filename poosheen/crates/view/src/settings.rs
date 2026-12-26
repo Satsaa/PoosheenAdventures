@@ -98,8 +98,9 @@ settings! {
         id: "lamp-shadows",
         name: "Shadows of lamps",
         icon: "M4 4h6l2 6H2zM7 10v10M14 20l7-3v3z",
-        choices: &[set("off"), set("indoors-still"), set("indoors"), set("on")],
-        usual: Usual::By([0, 3, 3, 3]),
+        choices: &[set("off"), set("indoors-still"), set("indoors"), set("still"), set("on")],
+        // On a device held in one hand "still": see [`Graphics::hand`].
+        usual: Usual::By([0, 4, 4, 4]),
         cost: 32,
     }
     Soft {
@@ -405,7 +406,14 @@ pub struct Graphics {
     /// The system asks for less motion, so nothing floats unless it was chosen here. Found out anew at each start.
     #[serde(skip)]
     pub calm: bool,
+    /// It is a device held in one hand: there lamps throw the shadows of still things only, which are kept, unless
+    /// something else was chosen here. Found out as well.
+    #[serde(skip)]
+    pub hand: bool,
 }
+
+/// The choice of [`What::LampShadows`] whose shadows are drawn once.
+const STORED: usize = 3;
 
 impl Graphics {
     pub fn level(&self) -> Level {
@@ -424,7 +432,11 @@ impl Graphics {
     fn usual(&self, what: What) -> usize {
         match what.setting().usual {
             _ if self.calm && what == What::Float => 0,
-            Usual::By(levels) => usize::from(levels[self.level() as usize]),
+            Usual::By(levels) => {
+                let i = usize::from(levels[self.level() as usize]);
+                let stored = self.hand && what == What::LampShadows;
+                if stored { i.min(STORED) } else { i }
+            }
             Usual::Always(i) => usize::from(i),
         }
     }
@@ -1071,6 +1083,30 @@ mod tests {
         assert!(!back.calm, "{text}");
         back.calm = true;
         assert_eq!(back, g);
+    }
+
+    #[test]
+    fn lamps_throw_kept_shadows_on_a_device_in_a_hand() {
+        assert_eq!(What::LampShadows.setting().choices[STORED].name, "still");
+        let mut g = Graphics::default();
+        assert_eq!(g.knob(Knob::LampShadowOf), 0.0);
+        g.hand = true;
+        for (level, still) in [("low", false), ("medium", true), ("best", true)] {
+            g.choose(level).expect("a preset");
+            assert_eq!(g.on(What::LampShadows), still, "{level}");
+            assert_eq!(g.knob(Knob::LampShadowOf) == 2.0, still, "{level}");
+        }
+        assert!(!g.is_own(What::LampShadows));
+        assert_eq!(g.knob(Knob::LampShadowWhere), 2.0);
+        // Who chose something keeps it, also the next time.
+        for own in ["on", "indoors", "off"] {
+            g.say(&format!("lamp-shadows={own}")).expect("a choice");
+            let text = ron::to_string(&g).expect("text");
+            let mut back: Graphics = ron::from_str(&text).expect("the same");
+            back.hand = true;
+            assert_eq!(back.at(What::LampShadows), g.at(What::LampShadows));
+            assert!(back.is_own(What::LampShadows), "{own}");
+        }
     }
 
     #[test]

@@ -643,6 +643,7 @@ impl Art for Looks {
                     steady: l.reach,
                     color: [0, 1, 2].map(|i| f32::from(color[i]) / 255.0),
                     power: 0.7,
+                    moves: false,
                 };
                 Some(Ember {
                     lamp,
