@@ -13,7 +13,7 @@ use crate::room::{self, Rect, Room};
 use crate::shade::{self, Shades};
 use crate::shore;
 use crate::snow::Sheet;
-use crate::throw::{self, Anew, Cast, Caster, Plan, Sun};
+use crate::throw::{self, Anew, Cast, Caster, Lows, Plan, Sun};
 use crate::views::{self, Stage};
 use art::Palette;
 use bytemuck::{Pod, Zeroable};
@@ -44,6 +44,8 @@ const LOOKOUT: i32 = 10;
 /// Strip clocks turn over at this many seconds, to keep their fractions exact.
 const CLOCK: f64 = 3600.0;
 const LAYER: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+/// What `soft.wgsl` tells.
+const SOFT: wgpu::TextureFormat = wgpu::TextureFormat::Rg8Unorm;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /// How far each pixel goes on behind what is seen, or, for water, what it shows: see `mirror.wgsl`.
 const DEEP: wgpu::TextureFormat = LAYER;
@@ -131,7 +133,7 @@ struct MaskData {
     corner: [i32; 2],
     size: [i32; 2],
     way: [f32; 4],
-    low: [f32; 4],
+    soft: [f32; 4],
 }
 
 /// See `rays.wgsl`.
@@ -225,6 +227,7 @@ struct Chunk {
     used_at: u64,
     highest: i32,
     lowest: i32,
+    lows: Lows,
     /// Its water, and what that could show.
     shore: mirror::Shore,
 }
@@ -299,6 +302,7 @@ impl Chunk {
             used_at: 0,
             highest: 0,
             lowest: 0,
+            lows: Lows::default(),
         }
     }
 }
@@ -332,6 +336,8 @@ struct Targets {
     picture: wgpu::Texture,
     picture_view: wgpu::TextureView,
     /// What of it shines, and two quarter-sized pictures to spread that in.
+    /// How much of the sun and of the sky is kept from each pixel, see `soft.wgsl`.
+    soft: wgpu::TextureView,
     shines: wgpu::TextureView,
     bloom: [wgpu::TextureView; 2],
     heads: wgpu::Texture,
@@ -355,6 +361,8 @@ pub enum Pass {
     Mirrors,
     /// What light needs to know of the land: tops, rays, what lies in its shadow, and where any shadow is.
     Land,
+    /// How much of the sun and the sky is kept from each pixel.
+    Soft,
     Light,
     Dots,
     Bloom,
@@ -362,11 +370,12 @@ pub enum Pass {
 }
 
 impl Pass {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Pictures,
         Self::Shadows,
         Self::Mirrors,
         Self::Land,
+        Self::Soft,
         Self::Light,
         Self::Dots,
         Self::Bloom,
@@ -479,9 +488,9 @@ pub struct Renderer {
     land_shade: wgpu::RenderPipeline,
     spots: wgpu::RenderPipeline,
     near: wgpu::RenderPipeline,
-    mask: wgpu::RenderPipeline,
+    mask: [wgpu::RenderPipeline; 3],
     wipe: wgpu::RenderPipeline,
-    light: wgpu::RenderPipeline,
+    lights: Lights,
     dots: wgpu::RenderPipeline,
     spread: wgpu::RenderPipeline,
     spill: wgpu::RenderPipeline,
@@ -529,7 +538,6 @@ pub struct Renderer {
     aura_of: Option<u64>,
     /// Between the lowest tile of it and the highest.
     aura_tiers: i32,
-    spells: wgpu::Texture,
     spells_known: Vec<Spell>,
     shore: wgpu::Texture,
     /// The ground it belongs to, and whether that has any liquid.
@@ -566,6 +574,8 @@ pub struct Renderer {
     highest: i32,
     /// The same for the ground alone, and its lowest place.
     land: (i32, i32),
+    /// How low the ground in view is and where, and how it was in the last frame.
+    lows: (Lows, Lows),
 }
 
 /// A picture as a sprite uses it now.
@@ -584,8 +594,10 @@ struct Groups {
     land: wgpu::BindGroup,
     spots: wgpu::BindGroup,
     near: wgpu::BindGroup,
-    mask: wgpu::BindGroup,
-    light: wgpu::BindGroup,
+    mask: [wgpu::BindGroup; 3],
+    soft: wgpu::BindGroup,
+    sort: wgpu::BindGroup,
+    light: Vec<wgpu::BindGroup>,
     dots: wgpu::BindGroup,
     bloom: [wgpu::BindGroup; 4],
     show: wgpu::BindGroup,
@@ -669,12 +681,20 @@ fn mask_texture(
 }
 
 fn write_rows(queue: &wgpu::Queue, to: &wgpu::Texture, data: &[u8], w: u32, texel: u32) {
+    write_from(queue, to, 0, data, w, texel);
+}
+
+/// The same from a row on.
+fn write_from(queue: &wgpu::Queue, to: &wgpu::Texture, row: u32, data: &[u8], w: u32, texel: u32) {
     let h = data.len() as u32 / (w * texel);
     if h == 0 {
         return;
     }
     queue.write_texture(
-        to.as_image_copy(),
+        wgpu::TexelCopyTextureInfo {
+            origin: wgpu::Origin3d { x: 0, y: row, z: 0 },
+            ..to.as_image_copy()
+        },
         data,
         wgpu::TexelCopyBufferLayout {
             offset: 0,
@@ -692,7 +712,6 @@ fn write_rows(queue: &wgpu::Queue, to: &wgpu::Texture, data: &[u8], w: u32, texe
 const LAYERS: usize = 8;
 /// The widest that `light.wgsl` blurs a shadow, and how long it takes one of a lamp to be, by the same names there.
 const WIDEST: f32 = 12.0;
-const LAMP_LONG: f32 = 48.0;
 
 /// Where the chunks lie of which something may be in view.
 fn spots(supply: &dyn Supply, room: Rect) -> Vec<Point> {
@@ -750,12 +769,20 @@ struct PipelineSpec<'a> {
     source: &'a str,
     buffers: &'a [Option<wgpu::VertexBufferLayout<'a>>],
     targets: &'a [Option<wgpu::ColorTargetState>],
-    /// Whether it writes depth, and whether depth can hide it.
-    depth: Option<(bool, bool)>,
+    /// Whether it writes depth, and which depth it is drawn at.
+    depth: Option<(bool, wgpu::CompareFunction)>,
     strip: bool,
 }
 
+/// What is nearer, or as near, hides the rest.
+const NEARER: wgpu::CompareFunction = wgpu::CompareFunction::GreaterEqual;
+const ANYWHERE: wgpu::CompareFunction = wgpu::CompareFunction::Always;
+
 fn pipeline(device: &wgpu::Device, s: &PipelineSpec) -> wgpu::RenderPipeline {
+    pipeline_of(device, s, "fs")
+}
+
+fn pipeline_of(device: &wgpu::Device, s: &PipelineSpec, answers: &str) -> wgpu::RenderPipeline {
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some(s.label),
         source: wgpu::ShaderSource::Wgsl(s.source.into()),
@@ -777,21 +804,17 @@ fn pipeline(device: &wgpu::Device, s: &PipelineSpec) -> wgpu::RenderPipeline {
             },
             ..Default::default()
         },
-        depth_stencil: s.depth.map(|(write, hidden)| wgpu::DepthStencilState {
+        depth_stencil: s.depth.map(|(write, compare)| wgpu::DepthStencilState {
             format: DEPTH,
             depth_write_enabled: Some(write),
-            depth_compare: Some(if hidden {
-                wgpu::CompareFunction::GreaterEqual
-            } else {
-                wgpu::CompareFunction::Always
-            }),
+            depth_compare: Some(compare),
             stencil: Default::default(),
             bias: Default::default(),
         }),
         multisample: Default::default(),
         fragment: Some(wgpu::FragmentState {
             module: &module,
-            entry_point: Some("fs"),
+            entry_point: Some(answers),
             compilation_options: Default::default(),
             targets: s.targets,
         }),
@@ -858,28 +881,95 @@ fn tuned(name: &str, built_in: &'static str) -> String {
     crate::knobs::wgsl() + &text
 }
 
-/// The program of the light, or with `views` the one that shows what it works with.
-fn light(device: &wgpu::Device, views: bool) -> wgpu::RenderPipeline {
-    let mut source: String = [
+/// Which parts each program of the light has, by the bits in `light.wgsl`, those with less first. `sorts.wgsl` gives each
+/// pixel to the first that has all it needs.
+const PROGRAMS: [u32; 7] = [0, LAMPS, WATERS, MAGIC, LAMPS | WATERS | MAGIC, SNOWS, 15];
+const LAMPS: u32 = 1;
+const WATERS: u32 = 2;
+const MAGIC: u32 = 4;
+const SNOWS: u32 = 8;
+
+/// The programs that go over the picture for the light.
+struct Lights {
+    soft: wgpu::RenderPipeline,
+    /// Tells which of the `parts` has a pixel, by depth.
+    sort: wgpu::RenderPipeline,
+    parts: [wgpu::RenderPipeline; PROGRAMS.len()],
+}
+
+impl Lights {
+    fn new(device: &wgpu::Device) -> Self {
+        let source = light_source();
+        let sorts = PROGRAMS.map(|p| format!("{p}u")).join(", ");
+        let sorts = format!("array<u32, {}>({sorts})", PROGRAMS.len());
+        let spec = PipelineSpec {
+            label: "soft",
+            source: &source,
+            buffers: &[],
+            targets: &[whole(SOFT)],
+            depth: None,
+            strip: false,
+        };
+        let nothing = || {
+            whole(LAYER).map(|t| wgpu::ColorTargetState {
+                write_mask: wgpu::ColorWrites::empty(),
+                ..t
+            })
+        };
+        Self {
+            soft: pipeline_of(device, &spec, "fs_soft"),
+            sort: pipeline_of(
+                device,
+                &PipelineSpec {
+                    label: "sort",
+                    source: &source.replace("array<u32, 1>(ALL)", &sorts),
+                    targets: &[nothing(), nothing()],
+                    depth: Some((true, ANYWHERE)),
+                    ..spec
+                },
+                "fs_sort",
+            ),
+            parts: PROGRAMS.map(|has| {
+                let source = source.replace("const HAS = 15u;", &format!("const HAS = {has}u;"));
+                light(device, "light", &source, wgpu::CompareFunction::Equal)
+            }),
+        }
+    }
+}
+
+/// The depth at which a program of [`PROGRAMS`] is, as in `sorts.wgsl`.
+fn depth_of(program: usize) -> f32 {
+    (program + 1) as f32 / 16.0
+}
+
+fn light_source() -> String {
+    // They share what they know of the layers.
+    [
         Cow::Owned(tuned("light.wgsl", include_str!("light.wgsl"))),
         shader("sky.wgsl", include_str!("sky.wgsl")),
         shader("water.wgsl", include_str!("water.wgsl")),
         shader("snow.wgsl", include_str!("snow.wgsl")),
+        shader("soft.wgsl", include_str!("soft.wgsl")),
+        shader("sorts.wgsl", include_str!("sorts.wgsl")),
         shader("views.wgsl", include_str!("views.wgsl")),
     ]
-    .concat();
-    if views {
-        source = source.replace(NO_VIEWS, "const VIEWS = true;");
-    }
+    .concat()
+}
+
+fn light(
+    device: &wgpu::Device,
+    label: &str,
+    source: &str,
+    at: wgpu::CompareFunction,
+) -> wgpu::RenderPipeline {
     pipeline(
         device,
         &PipelineSpec {
-            label: if views { "views" } else { "light" },
-            // They share what they know of the layers.
-            source: &source,
+            label,
+            source,
             buffers: &[],
             targets: &[whole(LAYER), whole(LAYER)],
-            depth: None,
+            depth: Some((false, at)),
             strip: false,
         },
     )
@@ -898,7 +988,7 @@ fn whole(format: wgpu::TextureFormat) -> Option<wgpu::ColorTargetState> {
 }
 
 /// Each shader as cards get it, by the name of its file, for compilers that look at them on their own. `light.wgsl`
-/// goes before `sky.wgsl`, `water.wgsl`, `snow.wgsl` and `views.wgsl` in one program.
+/// goes before `sky.wgsl`, `water.wgsl`, `snow.wgsl`, `soft.wgsl`, `sorts.wgsl` and `views.wgsl` in one program.
 pub fn shaders() -> Vec<(&'static str, String)> {
     let plain = |name, text| (name, shader(name, text).into_owned());
     vec![
@@ -914,6 +1004,8 @@ pub fn shaders() -> Vec<(&'static str, String)> {
         plain("sky.wgsl", include_str!("sky.wgsl")),
         plain("water.wgsl", include_str!("water.wgsl")),
         plain("snow.wgsl", include_str!("snow.wgsl")),
+        plain("soft.wgsl", include_str!("soft.wgsl")),
+        plain("sorts.wgsl", include_str!("sorts.wgsl")),
         plain("views.wgsl", include_str!("views.wgsl")),
         plain("look.wgsl", include_str!("look.wgsl")),
         plain("draw.wgsl", include_str!("draw.wgsl")),
@@ -989,7 +1081,7 @@ impl Renderer {
         let inst = wgpu::vertex_attr_array![0 => Sint32x2, 1 => Sint16x2, 2 => Uint32, 3 => Uint16x2, 4 => Uint8x4];
         let dot =
             wgpu::vertex_attr_array![0 => Sint32x2, 1 => Sint16x2, 2 => Unorm8x4, 3 => Uint8x4];
-        let [lay, draw] = [("lay", false), ("draw", true)].map(|(label, hidden)| {
+        let [lay, draw] = [("lay", ANYWHERE), ("draw", NEARER)].map(|(label, at)| {
             pipeline(
                 &device,
                 &PipelineSpec {
@@ -1001,7 +1093,7 @@ impl Renderer {
                         attributes: &inst,
                     })],
                     targets: &[plain(LAYER), plain(LAYER), plain(LAYER), plain(DEEP)],
-                    depth: Some((true, hidden)),
+                    depth: Some((true, at)),
                     strip: true,
                 },
             )
@@ -1041,7 +1133,7 @@ impl Renderer {
                         blend,
                         write_mask,
                     })],
-                    depth: Some((hides, hides)),
+                    depth: Some((hides, if hides { NEARER } else { ANYWHERE })),
                     strip: true,
                 },
             )
@@ -1080,28 +1172,49 @@ impl Renderer {
                 strip: false,
             },
         );
-        let mask = pipeline(
-            &device,
-            &PipelineSpec {
-                label: "mask",
-                source: &shader("mask.wgsl", include_str!("mask.wgsl")),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: size_of::<Cast>() as u64,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &throw::LAYOUT,
-                })],
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: LAYER,
-                    blend: Some(wgpu::BlendState {
-                        color: most,
-                        alpha: most,
-                    }),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-                depth: None,
-                strip: true,
-            },
-        );
+        // Shadows in the sun lie over each other like paint, the nearest last, and in a color of their own. Those of lamps
+        // share the others, so each takes its part of the light that those before it left.
+        let paints = wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::One,
+            dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+            operation: wgpu::BlendOperation::Add,
+        };
+        let leaves = wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::OneMinusDst,
+            dst_factor: wgpu::BlendFactor::One,
+            operation: wgpu::BlendOperation::Add,
+        };
+        let source = shader("mask.wgsl", include_str!("mask.wgsl"));
+        let plain_only = source.replace("const PLAIN = false;", "const PLAIN = true;");
+        let mask = [
+            (plain_only.as_str(), paints, wgpu::ColorWrites::RED),
+            (&source, paints, wgpu::ColorWrites::RED),
+            (&source, leaves, wgpu::ColorWrites::ALL),
+        ]
+        .map(|(source, both, write_mask)| {
+            pipeline(
+                &device,
+                &PipelineSpec {
+                    label: "mask",
+                    source,
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: size_of::<Cast>() as u64,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &throw::LAYOUT,
+                    })],
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: LAYER,
+                        blend: Some(wgpu::BlendState {
+                            color: both,
+                            alpha: both,
+                        }),
+                        write_mask,
+                    })],
+                    depth: None,
+                    strip: true,
+                },
+            )
+        });
         let wipe = pipeline(
             &device,
             &PipelineSpec {
@@ -1113,7 +1226,7 @@ impl Renderer {
                 strip: false,
             },
         );
-        let light = light(&device, false);
+        let lights = Lights::new(&device);
         let dots = pipeline(
             &device,
             &PipelineSpec {
@@ -1125,7 +1238,7 @@ impl Renderer {
                     attributes: &dot,
                 })],
                 targets: &[over(), over()],
-                depth: Some((false, true)),
+                depth: Some((false, NEARER)),
                 strip: true,
             },
         );
@@ -1185,6 +1298,7 @@ impl Renderer {
             casts: growing_buffer(&device, "casts", 1 << 16),
             casters: Vec::new(),
             held: Held::default(),
+            lows: Default::default(),
             fall_on: Vec::new(),
             fall_on_tide: Vec::new(),
             colors: Vec::new(),
@@ -1195,7 +1309,7 @@ impl Renderer {
             lamps: data_texture(
                 &device,
                 "lamps",
-                (LAMPS_ACROSS as u32 * 3, LAMP_ROWS),
+                (LAMPS_ACROSS as u32 * 3, LAMP_ROWS + 1),
                 F::Rgba32Float,
             ),
             shades: data_texture(
@@ -1210,7 +1324,6 @@ impl Renderer {
             aura: data_texture(&device, "aura", (1, 1), F::Rgba8Uint),
             aura_of: None,
             aura_tiers: 0,
-            spells: data_texture(&device, "spells", (3, 1), F::Rgba32Float),
             spells_known: Vec::new(),
             shore: data_texture(&device, "shore", (1, 1), F::Rgba8Uint),
             shore_of: None,
@@ -1241,7 +1354,7 @@ impl Renderer {
             near,
             mask,
             wipe,
-            light,
+            lights,
             dots,
             spread,
             spill,
@@ -1409,6 +1522,7 @@ impl Renderer {
             mask,
             masks,
             picture_view: view(&picture),
+            soft: view(&make("soft", SOFT, size)),
             shines: view(&make("shines", LAYER, size)),
             bloom: ["bloom", "bloom aside"].map(|l| view(&make(l, LAYER, quarter))),
             picture,
@@ -1428,7 +1542,12 @@ impl Renderer {
             return;
         }
         self.views = Some(Views {
-            light: light(&self.device, true),
+            light: light(
+                &self.device,
+                "views",
+                &light_source().replace(NO_VIEWS, "const VIEWS = true;"),
+                ANYWHERE,
+            ),
             look: pipeline(
                 &self.device,
                 &PipelineSpec {
@@ -1502,21 +1621,15 @@ impl Renderer {
             self.groups = None;
         }
         if self.spells_known != frame.spells && !frame.spells.is_empty() {
-            if self.spells_known.len() != frame.spells.len() {
-                self.spells = data_texture(
-                    &self.device,
-                    "spells",
-                    (3, frame.spells.len() as u32),
-                    wgpu::TextureFormat::Rgba32Float,
-                );
-                self.groups = None;
-            }
             self.spells_known = frame.spells.to_vec();
-            write_rows(
+            // A row below the lamps, as `spell_at` in `light.wgsl` reads it: cards promise no more pictures than there are.
+            let row = &self.spells_known[..self.spells_known.len().min(LAMPS_ACROSS)];
+            write_from(
                 &self.queue,
-                &self.spells,
-                bytemuck::cast_slice(frame.spells),
-                3,
+                &self.lamps,
+                LAMP_ROWS,
+                bytemuck::cast_slice(row),
+                row.len() as u32 * 3,
                 16,
             );
         }
@@ -1719,6 +1832,7 @@ impl Renderer {
                 self.highest = self.highest.max(c.highest);
                 self.land.0 = self.land.0.max(c.highest);
                 self.land.1 = self.land.1.min(c.lowest);
+                self.lows.0.join(&c.lows);
                 // Asking for them keeps their pages from being dropped.
                 for p in &c.pieces {
                     self.atlas.find((old.realm, p.strip), self.now);
@@ -1765,6 +1879,7 @@ impl Renderer {
                 let number = now.map_or(0, |d| u64::from(d.number));
                 let mut span = shown_at(r.piece.at, p.reach);
                 span[3] += i32::from(r.down);
+                self.lows.0.add(span, r.piece.z);
                 items.push(Item {
                     key: key(bytemuck::bytes_of(&inst)
                         .iter()
@@ -1942,6 +2057,13 @@ impl Renderer {
                     .zip(&spots)
                     .map(|(p, s)| s.map(|s| (s.slot, shown_at(p.at, s.reach))))
                     .collect();
+                chunk.lows = Lows::default();
+                for (p, l) in chunk.pieces.iter().zip(&laid) {
+                    // What is still to come may show anywhere around.
+                    let side = supply.px();
+                    let span = l.map_or(shown_at(p.at, [side; 4]), |l| l.1);
+                    chunk.lows.add(span, p.z);
+                }
                 chunk.laid.resize(laid.len(), None);
                 for (was, is) in chunk.laid.iter().zip(&laid).filter(|(a, b)| a != b) {
                     for (_, span) in was.iter().chain(is) {
@@ -1991,6 +2113,7 @@ impl Renderer {
         self.highest = self.highest.max(chunk.highest);
         self.land.0 = self.land.0.max(chunk.highest);
         self.land.1 = self.land.1.min(chunk.lowest);
+        self.lows.0.join(&chunk.lows);
         self.chunks.insert(key, chunk);
     }
 
@@ -2144,12 +2267,20 @@ impl Renderer {
                 self.held.forget();
                 self.groups = None;
             }
-            let low = self.land.1.clamp(-8192, 8192) as f32;
             let bits = |k: Knob| u64::from(knobs[k].to_bits());
             let place = self.showing.map_or([0; 3], |s| [s.place, s.realm, s.land]);
-            let own = [bits(Knob::ShadowLength), u64::from(t.grain)];
-            self.held
-                .begin(key(place.into_iter().chain(own)), t.mask_size(), low);
+            let own = [
+                bits(Knob::ShadowLength),
+                bits(Knob::ShadowBlur),
+                bits(Knob::ShadowSpread),
+                bits(Knob::ShadowFade),
+                u64::from(t.grain),
+            ];
+            self.held.begin(
+                key(place.into_iter().chain(own)),
+                t.mask_size(),
+                self.lows.0 == self.lows.1,
+            );
         }
         plan
     }
@@ -2166,19 +2297,19 @@ impl Renderer {
         let Some(((w, h), grain)) = self.targets.as_ref().map(|t| (t.mask_size(), t.grain)) else {
             return Vec::new();
         };
-        let low = self.land.1.clamp(-8192, 8192) as f32;
         let knobs = &frame.switches.knobs;
         let most = knobs[Knob::ShadowLength].floor();
         // The same step as that of `light.wgsl`: a pixel along the longer axis of the picture.
         let toward = frame.light.casts(frame.switches.shadows);
         let way = toward.map_or([0.0, 0.0, 1.0], |t| self.held.way(room::ray(t), most));
-        let sun = Sun { way, most };
+        let soft = [Knob::ShadowBlur, Knob::ShadowSpread].map(|k| knobs[k]);
+        let sun = Sun { way, most, soft };
         let corner = room.drawn.from;
         let data = MaskData {
             corner: [corner.x, corner.y],
             size: [w as i32, h as i32],
             way: [way[0], way[1], way[2], most],
-            low: [low, grain as f32, 0.0, 0.0],
+            soft: [soft[0], soft[1], knobs[Knob::ShadowFade], grain as f32],
         };
         self.queue
             .write_buffer(&self.mask_data, 0, bytemuck::bytes_of(&data));
@@ -2209,10 +2340,10 @@ impl Renderer {
             let span = known.unwrap_or_else(|| {
                 let shapes = self
                     .held
-                    .shapes(key, || p.spans(c, parts, sun, frame.lamps, low));
+                    .shapes(key, || p.spans(c, parts, sun, frame.lamps, &self.lows.0));
                 shapes
                     .iter()
-                    .copied()
+                    .map(|s| s.0)
                     .reduce(|a, b| {
                         [
                             a[0].min(b[0]),
@@ -2246,7 +2377,7 @@ impl Renderer {
                     [to(s[0], corner.x, w), to(s[1], corner.y, h)]
                 })
                 .collect();
-            let mut lists: Vec<Vec<Cast>> = vec![Vec::new(); parts_of.len()];
+            let mut lists: Vec<[Vec<(i32, Cast)>; 3]> = vec![Default::default(); parts_of.len()];
             let own = plan.pairs.iter().zip(&spans);
             for (p, (key, span)) in own.filter(|(p, _)| p.layer() == layer) {
                 let near = (0..parts_of.len()).filter(|i| held::meet(*span, parts_of[*i]));
@@ -2257,16 +2388,24 @@ impl Renderer {
                 let c = &self.casters[p.caster];
                 let shapes = self
                     .held
-                    .shapes(*key, || p.spans(c, parts, sun, frame.lamps, low));
-                for (head, span) in c.heads.iter().zip(shapes) {
+                    .shapes(*key, || p.spans(c, parts, sun, frame.lamps, &self.lows.0));
+                for (head, (span, low)) in c.heads.iter().zip(shapes) {
+                    let part = parts.at(*head);
+                    let sort = p.sort(&part);
+                    let high = c.at[2] + part.at()[2] as i32;
                     for i in near.iter().filter(|i| held::meet(*span, parts_of[**i])) {
-                        lists[*i].push(p.cast(c, *head, shifts[*i]));
+                        lists[*i][sort].push((high, p.cast(c, *head, *low, shifts[*i])));
                     }
                 }
             }
             for ((s, shift), list) in parts_of.iter().zip(shifts).zip(lists) {
-                let from = casts.len() as u32;
-                casts.extend(list);
+                let ranges = list.map(|mut l| {
+                    // What is low lies near its shadow, which is darker there.
+                    l.sort_by_key(|(high, c)| (-high, c.at, c.part));
+                    let from = casts.len() as u32;
+                    casts.extend(l.into_iter().map(|l| l.1));
+                    from..casts.len() as u32
+                });
                 out.push(Anew {
                     layer,
                     at: [
@@ -2276,7 +2415,7 @@ impl Renderer {
                         s[3] - s[1],
                     ]
                     .map(|v| v as u32 / grain),
-                    casts: from..casts.len() as u32,
+                    casts: ranges,
                 });
             }
         }
@@ -2794,9 +2933,7 @@ impl Renderer {
         self.queue
             .write_buffer(&self.rays_data, 0, bytemuck::bytes_of(&rays));
         // As far as `light.wgsl` looks around a pixel, in spots of `spots.wgsl`: `fallen_shade`, `contact`, `together`.
-        let wide = knobs[Knob::ShadowBlur] + knobs[Knob::ShadowSpread] * LAMP_LONG;
-        let wide = wide.min(WIDEST).ceil().max(1.5 * grain as f32);
-        let blur = (wide / SPOT as f32).ceil() as i32;
+        let blur = (1.5 * grain as f32 / SPOT as f32).ceil() as i32;
         let corners = 0.95 * knobs[Knob::FineWidth] * frame.supply.px() as f32 / 32.0;
         // `round_corner`.
         let bends = (0.55 * frame.supply.px() as f32).ceil() as i32 + 1;
@@ -2814,7 +2951,7 @@ impl Renderer {
                 frame.supply.px(),
             ],
             more: [
-                knobs[Knob::ShadowFade],
+                0.0,
                 f32::from(u8::from(plan.sun)),
                 room.size.1.div_ceil(SQUARE) as f32,
                 WIDEST,
@@ -2822,7 +2959,7 @@ impl Renderer {
             soft: [
                 knobs[Knob::ShadowBlur],
                 knobs[Knob::ShadowSpread],
-                knobs[Knob::ShadowLength],
+                0.0,
                 knobs[Knob::ShadowLength].min(knobs[Knob::ShadowLand]),
             ],
             corners: corner_asks(knobs[Knob::FineWidth] * frame.supply.px() as f32 / 32.0),
@@ -2937,30 +3074,34 @@ impl Renderer {
             bind_more(p, data, views, &[], None)
         };
         let pictures = [&pages, &tex(&self.atlas.table), &tex(&self.swaps)];
-        // Each program has a layout of its own, even where all is the same.
-        let light = |p: &wgpu::RenderPipeline| {
-            bind_more(
-                p,
-                &self.light_data,
-                &[
-                    &t.layers[0],
-                    &t.layers[1],
-                    &t.layers[2],
-                    &tex(&self.palette),
-                    &tex(&self.lamps),
-                    &tex(&t.heads),
-                    &tex(&self.list),
-                    &tex(&self.shades),
-                    &tex(&self.gloom),
-                    &tex(&self.shore),
-                    &t.layers[3],
-                    &tex(&self.aura),
-                    &tex(&self.spells),
-                ],
-                &[(14, &tex(&self.snow)), (15, &t.rays), (16, &mask)],
-                Some(17),
-            )
+        // What the light reads, by number. Each program has a layout of its own, even where all is the same.
+        let read = [
+            (1, &t.layers[0]),
+            (2, &t.layers[1]),
+            (3, &t.layers[2]),
+            (4, &tex(&self.palette)),
+            (5, &tex(&self.lamps)),
+            (6, &tex(&t.heads)),
+            (7, &tex(&self.list)),
+            (8, &tex(&self.shades)),
+            (9, &tex(&self.gloom)),
+            (10, &tex(&self.shore)),
+            (11, &t.layers[3]),
+            (12, &tex(&self.aura)),
+            (13, &t.soft),
+            (14, &tex(&self.snow)),
+            (15, &t.rays),
+            (16, &mask),
+        ];
+        let some = |p: &wgpu::RenderPipeline, which: &[u32], smooth: Option<u32>| {
+            let own: Vec<_> = read
+                .iter()
+                .copied()
+                .filter(|r| which.contains(&r.0))
+                .collect();
+            bind_more(p, &self.light_data, &[], &own, smooth)
         };
+        let light = |p: &wgpu::RenderPipeline| bind_more(p, &self.light_data, &[], &read, Some(17));
         self.groups = Some(Groups {
             lay: bind(&self.lay, &self.view_data, &pictures),
             draw: bind(&self.draw, &self.view_data, &pictures),
@@ -2993,18 +3134,22 @@ impl Renderer {
             ),
             spots: bind(&self.spots, &self.near_data, &[&mask, &t.layers[2]]),
             near: bind(&self.near, &self.near_data, &[&t.spots, &t.tops]),
-            mask: bind(
-                &self.mask,
-                &self.mask_data,
-                &[
-                    &tex(&self.atlas.parts.texture),
-                    &tex(&self.lamps),
-                    &t.layers[0],
-                    &t.layers[1],
-                    &t.layers[2],
-                ],
-            ),
-            light: light(&self.light),
+            mask: [0, 1, 2].map(|i| {
+                bind(
+                    &self.mask[i],
+                    &self.mask_data,
+                    &[
+                        &tex(&self.atlas.parts.texture),
+                        &tex(&self.lamps),
+                        &t.layers[0],
+                        &t.layers[1],
+                        &t.layers[2],
+                    ],
+                )
+            }),
+            soft: some(&self.lights.soft, &[1, 2, 3, 15, 16], None),
+            sort: some(&self.lights.sort, &[1, 2, 3, 5, 6, 7, 12, 14, 15], Some(17)),
+            light: self.lights.parts.iter().map(light).collect(),
             dots: bind(&self.dots, &self.view_data, &[]),
             bloom: [
                 bind(&self.spread, &self.steps[0], &[&t.shines]),
@@ -3071,6 +3216,7 @@ impl Renderer {
             sprites = self.sprites(frame, room.drawn, started, &mut waiting);
         }
         self.land = (i32::MIN, i32::MAX);
+        self.lows.1 = std::mem::take(&mut self.lows.0);
         let seen = self.all_ground(frame, room.drawn, started, &mut waiting);
         if !things_first {
             sprites = self.sprites(frame, room.drawn, started, &mut waiting);
@@ -3121,7 +3267,6 @@ impl Renderer {
             mirrored: images.1 as usize,
             lamps,
             dots: dots as usize,
-            pixels: lit[2] * lit[3],
             anew: anew.iter().map(|a| a.at[2] * a.at[3]).sum(),
             waiting,
             pages: self.atlas.page_count(),
@@ -3147,6 +3292,9 @@ impl Renderer {
         };
         let bloom = frame.switches.bloom && stage != Some(Stage::Light);
         let keeps = bloom || stage == Some(Stage::After);
+        // Where nothing spills over nobody needs what lies around the window.
+        let lit = if keeps { lit } else { shown };
+        stats.pixels = lit[2] * lit[3];
         let mut parts = Pass::ALL.to_vec();
         parts.retain(|p| match p {
             Pass::Shadows => !anew.is_empty(),
@@ -3244,12 +3392,18 @@ impl Renderer {
                 only(&mut pass, a.at);
                 pass.draw(0..3, 0..1);
             }
-            pass.set_pipeline(&self.mask);
-            pass.set_bind_group(0, &g.mask, &[]);
             pass.set_vertex_buffer(0, self.casts.slice(..));
-            for a in own.iter().filter(|a| !a.casts.is_empty()) {
-                only(&mut pass, a.at);
-                pass.draw(0..4, a.casts.clone());
+            for (sort, (program, group)) in self.mask.iter().zip(&g.mask).enumerate() {
+                let mut own = own.iter().filter(|a| !a.casts[sort].is_empty()).peekable();
+                if own.peek().is_none() {
+                    continue;
+                }
+                pass.set_pipeline(program);
+                pass.set_bind_group(0, group, &[]);
+                for a in own {
+                    only(&mut pass, a.at);
+                    pass.draw(0..4, a.casts[sort].clone());
+                }
             }
         }
         if images.1 > 0 {
@@ -3345,21 +3499,54 @@ impl Renderer {
             pass.set_bind_group(0, &g.near, &[]);
             pass.draw(0..3, 0..1);
         }
+        let own = self.views.as_ref().zip(g.views.as_ref());
+        let own = own.filter(|_| stage == Some(Stage::Light));
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("soft"),
+                color_attachments: &[attachment(&t.soft)],
+                timestamp_writes: times(Pass::Soft),
+                ..Default::default()
+            });
+            only(&mut pass, lit);
+            pass.set_pipeline(&self.lights.soft);
+            pass.set_bind_group(0, &g.soft, &[]);
+            pass.draw(0..3, 0..1);
+        }
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("light"),
                 color_attachments: &[attachment(&t.picture_view), shines()],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &t.lowest,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(0.0),
+                        store: wgpu::StoreOp::Discard,
+                    }),
+                    stencil_ops: None,
+                }),
                 timestamp_writes: times(Pass::Light),
                 ..Default::default()
             });
             only(&mut pass, lit);
-            let own = self.views.as_ref().zip(g.views.as_ref());
-            let (p, group) = own
-                .filter(|_| stage == Some(Stage::Light))
-                .map_or((&self.light, &g.light), |(v, g)| (&v.light, &g[0]));
-            pass.set_pipeline(p);
-            pass.set_bind_group(0, group, &[]);
-            pass.draw(0..3, 0..1);
+            if let Some((v, group)) = own {
+                pass.set_pipeline(&v.light);
+                pass.set_bind_group(0, &group[0], &[]);
+                pass.draw(0..3, 0..1);
+            } else {
+                pass.set_pipeline(&self.lights.sort);
+                pass.set_bind_group(0, &g.sort, &[]);
+                pass.draw(0..3, 0..1);
+                let (w, h) = (t.size.0 as f32, t.size.1 as f32);
+                for (i, (p, group)) in self.lights.parts.iter().zip(&g.light).enumerate() {
+                    let at = depth_of(i);
+                    // All of it lies at that very depth, with nothing to round.
+                    pass.set_viewport(0.0, 0.0, w, h, at, at);
+                    pass.set_pipeline(p);
+                    pass.set_bind_group(0, group, &[]);
+                    pass.draw(0..3, 0..1);
+                }
+            }
         }
         let lay_dots = |encoder: &mut wgpu::CommandEncoder, range: Range<u32>, times| {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

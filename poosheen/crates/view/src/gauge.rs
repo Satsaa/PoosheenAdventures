@@ -81,6 +81,19 @@ fn trials(now: &Graphics) -> Vec<(String, Graphics)> {
         g.set(s.what, 0);
         all.push((format!("{}={}", s.id, s.choices[0].name), g));
     }
+    // What no setting saves, and what one kind of shadow adds to that.
+    let mut least = now.clone();
+    for s in ALL.iter().filter(|s| !left_out(s.what)) {
+        least.set(s.what, 0);
+    }
+    for (name, kept) in [("shadows", What::Sun), ("lamps", What::Lamps)] {
+        if now.on(kept) {
+            let mut g = least.clone();
+            g.set(kept, now.at(kept));
+            all.push((format!("all off but {name}"), g));
+        }
+    }
+    all.push(("all off".to_owned(), least));
     for l in Level::ALL {
         let mut g = now.clone();
         // It comes from the list of those there are.
@@ -355,6 +368,17 @@ mod tests {
         now.set(What::Lamps, 0);
         let all = trials(&now);
         assert_eq!(all[0].1, all[all.len() - 1].1);
+        let named = |n: &str| all.iter().find(|t| t.0 == n).map(|t| &t.1);
+        let (least, sun) = (named("all off"), named("all off but shadows"));
+        let (least, sun) = (least.expect("a trial"), sun.expect("a trial"));
+        assert!(named("all off but lamps").is_none());
+        for s in ALL
+            .iter()
+            .filter(|s| all[0].1.at(s.what) != least.at(s.what))
+        {
+            assert_eq!(least.at(s.what), 0, "{}", s.id);
+            assert_eq!(sun.on(s.what), s.what == What::Sun, "{}", s.id);
+        }
         for s in ALL.iter().filter(|s| s.what != What::Rate) {
             let tried: Vec<_> = all
                 .iter()
