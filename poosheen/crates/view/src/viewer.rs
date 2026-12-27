@@ -1363,8 +1363,10 @@ impl Viewer {
             Zoom::Far(tiles, by) => format!("map, {tiles} tiles to {by} window pixels"),
         };
         let (areas, at) = self.areas();
+        let (held, most) = crate::owned::held();
         let about = [
             ("card", card.trim().to_owned()),
+            ("memory", format!("{held} MB on the card, {most} at most")),
             (
                 "window",
                 format!(

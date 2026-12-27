@@ -2,6 +2,7 @@
 //! for the longest time, one by one: after a walk every page holds something that is in view.
 
 use crate::frame::{Strip, StripId};
+use crate::owned;
 use crate::parts::{Parts, Runs};
 use crate::quick::Map;
 use art::{Bitmap, Cover, Part, Texel};
@@ -309,8 +310,8 @@ fn alike(a: &Arc<Bitmap>, b: &Arc<Bitmap>) -> bool {
 }
 
 pub struct Atlas {
-    pub texture: wgpu::Texture,
-    pub table: wgpu::Texture,
+    pub texture: owned::Texture,
+    pub table: owned::Texture,
     pages: Vec<Page>,
     max_pages: usize,
     entries: Map<Key, Entry>,
@@ -332,8 +333,8 @@ const fn layer_size(w: u32, h: u32) -> wgpu::Extent3d {
     }
 }
 
-fn make_texture(device: &wgpu::Device, pages: usize) -> wgpu::Texture {
-    device.create_texture(&wgpu::TextureDescriptor {
+fn make_texture(device: &wgpu::Device, pages: usize) -> owned::Texture {
+    let made = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("atlas"),
         size: wgpu::Extent3d {
             width: PAGE,
@@ -349,7 +350,8 @@ fn make_texture(device: &wgpu::Device, pages: usize) -> wgpu::Texture {
             | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
         texture_binding_view_dimension: None,
-    })
+    });
+    made.into()
 }
 
 impl Atlas {
@@ -357,7 +359,7 @@ impl Atlas {
         let layers = device.limits().max_texture_array_layers / LAYERS;
         Self {
             texture: make_texture(device, 2),
-            table: device.create_texture(&wgpu::TextureDescriptor {
+            table: owned::Texture::from(device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("strips"),
                 size: layer_size(TABLE_SLOTS * 2, TABLE_ROWS),
                 mip_level_count: 1,
@@ -367,7 +369,7 @@ impl Atlas {
                 usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
                 texture_binding_view_dimension: None,
-            }),
+            })),
             pages: vec![Page::default(), Page::default()],
             max_pages: max_pages.clamp(2, layers as usize),
             entries: Map::default(),
@@ -492,17 +494,20 @@ impl Atlas {
         }
     }
 
-    fn grow(&mut self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder) -> bool {
+    fn grow(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) -> bool {
         let (old, new) = (self.pages.len(), (self.pages.len() * 2).min(self.max_pages));
         if new == old {
             return false;
         }
         let texture = make_texture(device, new);
+        let mut encoder = device.create_command_encoder(&Default::default());
         encoder.copy_texture_to_texture(
             self.texture.as_image_copy(),
             texture.as_image_copy(),
             self.texture.size(),
         );
+        // Before the old one goes.
+        queue.submit([encoder.finish()]);
         self.texture = texture;
         self.pages.resize_with(new, Page::default);
         self.remade += 1;
@@ -604,9 +609,7 @@ impl Atlas {
                 if let Some(f) = found {
                     break Some(f);
                 }
-                let mut encoder = device.create_command_encoder(&Default::default());
-                if self.grow(device, &mut encoder) {
-                    queue.submit([encoder.finish()]);
+                if self.grow(device, queue) {
                     continue;
                 }
                 match self.unseen.next(&self.entries, now) {

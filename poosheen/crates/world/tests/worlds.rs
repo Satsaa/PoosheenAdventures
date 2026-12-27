@@ -983,6 +983,48 @@ fn worlds_end_in_many_ways() {
     assert!(places.values().all(|n| n * 5 < many * 2), "{places:?}");
 }
 
+/// Roads are two tiles wide and gates are one: a road lies as far to one side of a gate as to the other.
+#[test]
+fn a_road_meets_a_gate_in_its_middle() {
+    let path = |m: u16| {
+        let tags = &CONTENT.materials[Ref::<content::Material>::new(m)].tags;
+        tags.iter().any(|t| t.0 == "path")
+    };
+    let met = std::sync::atomic::AtomicUsize::new(0);
+    all(|_, made, wrong| {
+        let area = &made.world.areas[0];
+        // Doors of houses are not gates.
+        let house =
+            |d: &&pa_world::plan::Delve| matches!(d.why, content::Why::Home | content::Why::Trade);
+        let sites = (made.plan.delves.iter()).filter(|d| !d.secret && !house(d));
+        for s in sites.flat_map(|d| &d.sites) {
+            let cliff = matches!(CONTENT.fronts[s.look].build, Setting::Wall(..));
+            if s.field != 0 || !cliff || s.gate != s.front || s.hole.is_some() {
+                continue;
+            }
+            let of = |x: i32| {
+                area.tile(Point::new(s.gate.x + x, s.gate.y))
+                    .map(|t| t.cells)
+            };
+            let Some(here) = of(0).filter(|c| path(c[0].material)) else {
+                continue;
+            };
+            let open = |x: i32| {
+                of(x).is_some_and(|c| {
+                    c.iter()
+                        .all(|c| c.form == Form::Floor && c.level == here[0].level)
+                })
+            };
+            let on = |x: i32| of(x).is_some_and(|c| c.iter().all(|c| path(c.material)));
+            met.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if on(-1) != on(1) && open(-1) && open(1) {
+                wrong.push(format!("a road beside the gate at {:?}", s.gate));
+            }
+        }
+    });
+    assert!(met.into_inner() > 0, "no road leads to any gate");
+}
+
 #[test]
 fn no_cave_mouth_hides_the_front_of_a_house() {
     all(|_, made, wrong| {

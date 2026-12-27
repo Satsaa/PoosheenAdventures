@@ -1,6 +1,7 @@
 //! A model by itself on the card: turned, near or far, lit, at any moment. The world has nothing to do with it; the book
 //! shows with it what a thing looks like when it is not drawn in pixels.
 
+use crate::owned;
 use crate::render::shader;
 use art::form::{Corner, Form, Place};
 use bytemuck::{Pod, Zeroable};
@@ -91,23 +92,28 @@ pub struct Easel {
     shadow: wgpu::RenderPipeline,
     air: wgpu::RenderPipeline,
     /// Of the size of the last picture.
-    canvas: Option<((u32, u32), [wgpu::TextureView; 2])>,
+    canvas: Option<((u32, u32), [Drawn; 2])>,
 }
+
+/// What is drawn on, which the view of it needs.
+type Drawn = (wgpu::TextureView, owned::Texture);
 
 /// A form as the card has it.
 pub struct Body {
-    corners: wgpu::Buffer,
-    places: wgpu::Buffer,
-    order: wgpu::Buffer,
+    corners: owned::Buffer,
+    places: owned::Buffer,
+    order: owned::Buffer,
     /// Of them, and those before what lets light through.
     many: u32,
     sheer: u32,
-    bones: wgpu::Texture,
-    worn: wgpu::Texture,
-    grain: wgpu::Texture,
-    view: wgpu::Buffer,
+    bones: owned::Texture,
+    worn: owned::Texture,
+    grain: owned::Texture,
+    /// Only its view is asked, and that needs it.
+    _skins: owned::Texture,
+    view: owned::Buffer,
     group: wgpu::BindGroup,
-    air: Option<wgpu::Buffer>,
+    air: Option<owned::Buffer>,
 }
 
 fn texture(
@@ -115,8 +121,8 @@ fn texture(
     label: &str,
     (width, height): (u32, u32),
     format: wgpu::TextureFormat,
-) -> wgpu::Texture {
-    device.create_texture(&wgpu::TextureDescriptor {
+) -> owned::Texture {
+    let made = device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
         size: wgpu::Extent3d {
             width,
@@ -130,7 +136,8 @@ fn texture(
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
         texture_binding_view_dimension: None,
-    })
+    });
+    made.into()
 }
 
 /// Writes some rows of a texture, the first of them given.
@@ -331,7 +338,7 @@ impl Easel {
                 mapped_at_creation: false,
             });
             queue.write_buffer(&b, 0, bytes);
-            b
+            owned::Buffer::from(b)
         };
         let patches = form.corners.len() as u32 / 4;
         let order: Vec<u32> = (0..patches)
@@ -357,7 +364,7 @@ impl Easel {
         let grain = texture(device, "grain", size, wgpu::TextureFormat::Rgba8Unorm);
         write(queue, &grain, 0, bytemuck::cast_slice(&form.sheet.grain));
         let view = buffer("view", bytemuck::bytes_of(&View::zeroed()), Use::UNIFORM);
-        let shown = |t: &wgpu::Texture| t.create_view(&Default::default());
+        let shown = |t: &owned::Texture| t.create_view(&Default::default());
         let [b, s, w, g] = [&bones, &table, &worn, &grain].map(shown);
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("form"),
@@ -398,6 +405,7 @@ impl Easel {
             bones,
             worn,
             grain,
+            _skins: table,
             view,
             group,
             air: None,
@@ -435,12 +443,13 @@ impl Easel {
                 .as_ref()
                 .is_none_or(|b| b.size() < air.len() as u64)
             {
-                body.air = Some(device.create_buffer(&wgpu::BufferDescriptor {
+                let air = device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some("air"),
                     size: (air.len() as u64 * 2).max(4096),
                     usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
                     mapped_at_creation: false,
-                }));
+                });
+                body.air = Some(air.into());
             }
             if let Some(b) = &body.air {
                 queue.write_buffer(b, 0, air);
@@ -463,11 +472,11 @@ impl Easel {
                     view_formats: &[],
                     texture_binding_view_dimension: None,
                 });
-                t.create_view(&Default::default())
+                (t.create_view(&Default::default()), t.into())
             };
             self.canvas = Some(((w, h), [make(self.format), make(DEPTH)]));
         }
-        let Some((_, [color, depth])) = &self.canvas else {
+        let Some((_, [(color, _), (depth, _)])) = &self.canvas else {
             return;
         };
         let mut encoder = device.create_command_encoder(&Default::default());

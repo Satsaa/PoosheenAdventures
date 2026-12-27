@@ -9,6 +9,7 @@ use crate::frame::{
 use crate::held::{self, Held, Item, Span, key};
 use crate::knobs::{Knob, Knobs};
 use crate::mirror::{self, how};
+use crate::owned;
 use crate::room::{self, Rect, Room};
 use crate::shade::{self, Shades};
 use crate::shore;
@@ -19,6 +20,7 @@ use art::Palette;
 use bytemuck::{Pod, Zeroable};
 use core_::Point;
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::sync::Arc;
@@ -219,7 +221,7 @@ pub struct Stats {
 }
 
 struct Chunk {
-    buffer: Option<wgpu::Buffer>,
+    buffer: Option<owned::Buffer>,
     /// Where the pieces of each layer end, and last those that stand.
     ends: [u32; LAYERS + 1],
     pieces: Vec<Piece>,
@@ -354,16 +356,18 @@ struct Targets {
     grain: u32,
     /// Those of things, a light in each color of each layer. The last layer has those of land, as there is no place left
     /// for a picture more in what the light may read.
-    mask: wgpu::Texture,
+    mask: owned::Texture,
     masks: Vec<wgpu::TextureView>,
-    picture: wgpu::Texture,
+    picture: owned::Texture,
     picture_view: wgpu::TextureView,
     /// What of it shines, and two quarter-sized pictures to spread that in.
     /// How much of the sun and of the sky is kept from each pixel, see `soft.wgsl`.
     soft: wgpu::TextureView,
     shines: wgpu::TextureView,
     bloom: [wgpu::TextureView; 2],
-    heads: wgpu::Texture,
+    heads: owned::Texture,
+    /// Those that only their views are asked of.
+    _rest: Vec<owned::Texture>,
 }
 
 impl Targets {
@@ -493,7 +497,7 @@ pub struct Renderer {
     chunks: BTreeMap<(u64, Point), Chunk>,
     showing: Option<Showing>,
     /// What lies over the ground, its pictures, and how much of it there is.
-    tide: wgpu::Buffer,
+    tide: owned::Buffer,
     tide_of: Vec<Key>,
     raised: u32,
     bins: Bins,
@@ -522,21 +526,21 @@ pub struct Renderer {
     views: Option<Views>,
     linear: bool,
 
-    view_data: wgpu::Buffer,
-    mirror_data: wgpu::Buffer,
-    light_data: wgpu::Buffer,
-    mask_data: wgpu::Buffer,
-    rays_data: wgpu::Buffer,
-    near_data: wgpu::Buffer,
+    view_data: owned::Buffer,
+    mirror_data: owned::Buffer,
+    light_data: owned::Buffer,
+    mask_data: owned::Buffer,
+    rays_data: owned::Buffer,
+    near_data: owned::Buffer,
     /// Mixes the spots of a sheet.
     smooth: wgpu::Sampler,
-    show_data: wgpu::Buffer,
+    show_data: owned::Buffer,
     /// Which step of the spilling over a pass is.
-    steps: [wgpu::Buffer; 4],
+    steps: [owned::Buffer; 4],
     /// What they were told last.
     steps_know: Option<Knobs>,
-    sprites: wgpu::Buffer,
-    casts: wgpu::Buffer,
+    sprites: owned::Buffer,
+    casts: owned::Buffer,
     casters: Vec<Caster>,
     /// What of the mask is still true.
     held: Held,
@@ -546,31 +550,31 @@ pub struct Renderer {
     /// The lamps that threw shadows in the last picture, with their colors.
     colors: Vec<(Lamp, u8)>,
     /// What is laid into water, and after that the foam.
-    images: wgpu::Buffer,
-    dot_buffer: wgpu::Buffer,
-    palette: wgpu::Texture,
-    swaps: wgpu::Texture,
-    lamps: wgpu::Texture,
-    shades: wgpu::Texture,
+    images: owned::Buffer,
+    dot_buffer: owned::Buffer,
+    palette: owned::Texture,
+    swaps: owned::Texture,
+    lamps: owned::Texture,
+    shades: owned::Texture,
     /// What is in it.
     shades_known: Shades,
-    gloom: wgpu::Texture,
+    gloom: owned::Texture,
     /// The ground it belongs to.
     gloom_of: Option<u64>,
     /// How much magic lies on which tile, and what each kind looks like now.
-    aura: wgpu::Texture,
+    aura: owned::Texture,
     aura_of: Option<u64>,
     /// Between the lowest tile of it and the highest.
     aura_tiers: i32,
     spells_known: Vec<Spell>,
-    shore: wgpu::Texture,
+    shore: owned::Texture,
     /// The ground it belongs to, and whether that has any liquid.
     shore_of: Option<(u64, bool)>,
     /// Where snow lies, and which sheet of it that is.
-    snow: wgpu::Texture,
+    snow: owned::Texture,
     snow_of: u64,
-    list: wgpu::Texture,
-    overlay: wgpu::Texture,
+    list: owned::Texture,
+    overlay: owned::Texture,
     targets: Option<Targets>,
     groups: Option<Groups>,
     timer: Option<Timer>,
@@ -651,8 +655,8 @@ fn data_texture(
     label: &str,
     (w, h): (u32, u32),
     format: wgpu::TextureFormat,
-) -> wgpu::Texture {
-    device.create_texture(&wgpu::TextureDescriptor {
+) -> owned::Texture {
+    let made = device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
         size: wgpu::Extent3d {
             width: w,
@@ -666,7 +670,8 @@ fn data_texture(
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
         texture_binding_view_dimension: None,
-    })
+    });
+    made.into()
 }
 
 /// How many spots of so many pixels hold a picture.
@@ -686,7 +691,7 @@ fn mask_texture(
     device: &wgpu::Device,
     size: (u32, u32),
     layers: usize,
-) -> (wgpu::Texture, Vec<wgpu::TextureView>) {
+) -> (owned::Texture, Vec<wgpu::TextureView>) {
     let all = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("mask"),
         size: wgpu::Extent3d {
@@ -711,7 +716,7 @@ fn mask_texture(
         })
     };
     let each = (0..layers).map(one).collect();
-    (all, each)
+    (all.into(), each)
 }
 
 fn write_rows(queue: &wgpu::Queue, to: &wgpu::Texture, data: &[u8], w: u32, texel: u32) {
@@ -865,16 +870,22 @@ fn pipeline_of(device: &wgpu::Device, s: &PipelineSpec, answers: &str) -> wgpu::
     })
 }
 
-fn growing_buffer(device: &wgpu::Device, label: &str, size: u64) -> wgpu::Buffer {
-    device.create_buffer(&wgpu::BufferDescriptor {
+fn growing_buffer(device: &wgpu::Device, label: &str, size: u64) -> owned::Buffer {
+    let made = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some(label),
         size,
         usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
-    })
+    });
+    made.into()
 }
 
-fn fill_buffer(device: &wgpu::Device, queue: &wgpu::Queue, buffer: &mut wgpu::Buffer, data: &[u8]) {
+fn fill_buffer(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    buffer: &mut owned::Buffer,
+    data: &[u8],
+) {
     if data.len() as u64 > buffer.size() {
         *buffer = growing_buffer(device, "instances", (data.len() as u64).next_power_of_two());
     }
@@ -1359,12 +1370,12 @@ impl Renderer {
             },
         );
         let uniform = |label, size| {
-            device.create_buffer(&wgpu::BufferDescriptor {
+            owned::Buffer::from(device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(label),
                 size: size as u64,
                 usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
-            })
+            }))
         };
         let steps = [(); 4].map(|()| uniform("step", size_of::<StepData>()));
         // 24 pages are 288 MB, which only a very varied stretch of world ever fills.
@@ -1612,6 +1623,8 @@ impl Renderer {
             }
             return;
         }
+        // The old ones make room first.
+        self.targets = None;
         let quarter = (size.0.div_ceil(4), size.1.div_ceil(4));
         let squares = (size.0.div_ceil(SQUARE), size.1.div_ceil(SQUARE));
         let make = |label, format, size: (u32, u32)| {
@@ -1637,7 +1650,12 @@ impl Renderer {
                 texture_binding_view_dimension: None,
             })
         };
-        let view = |t: &wgpu::Texture| t.create_view(&Default::default());
+        let rest = RefCell::new(Vec::new());
+        let view = |t: wgpu::Texture| {
+            let v = t.create_view(&Default::default());
+            rest.borrow_mut().push(owned::Texture::from(t));
+            v
+        };
         let picture = make("picture", LAYER, size);
         let (mask, masks) = mask(&self.device);
         self.held.forget();
@@ -1649,32 +1667,33 @@ impl Renderer {
                 ("rest", LAYER),
                 ("deep", DEEP),
             ]
-            .map(|(l, format)| view(&make(l, format, size))),
-            depth: view(&make("depth", DEPTH, size)),
-            lowest: view(&make("lowest", DEPTH, size)),
-            tops: view(&make("tops", TOPS, squares)),
-            highs: view(&make("highs", TOPS, squares)),
-            lows: view(&make("lows", TOPS, squares)),
-            corners: view(&make("corners", RAYS, (squares.0, squares.1 * 2))),
-            blocks: view(&make("blocks", TOPS, in_spots(squares, BLOCK))),
+            .map(|(l, format)| view(make(l, format, size))),
+            depth: view(make("depth", DEPTH, size)),
+            lowest: view(make("lowest", DEPTH, size)),
+            tops: view(make("tops", TOPS, squares)),
+            highs: view(make("highs", TOPS, squares)),
+            lows: view(make("lows", TOPS, squares)),
+            corners: view(make("corners", RAYS, (squares.0, squares.1 * 2))),
+            blocks: view(make("blocks", TOPS, in_spots(squares, BLOCK))),
             // As high as `rays`, which it is drawn with. The lower half stays empty.
-            told: view(&make("told", RAYS, (squares.0, squares.1 * 2))),
-            rays: view(&make("rays", RAYS, (squares.0, squares.1 * 2))),
-            spots: view(&make("spots", TOPS, in_spots(size, SPOT))),
+            told: view(make("told", RAYS, (squares.0, squares.1 * 2))),
+            rays: view(make("rays", RAYS, (squares.0, squares.1 * 2))),
+            spots: view(make("spots", TOPS, in_spots(size, SPOT))),
             grain,
             mask,
             masks,
-            picture_view: view(&picture),
-            soft: view(&make("soft", SOFT, size)),
-            shines: view(&make("shines", LAYER, size)),
-            bloom: ["bloom", "bloom aside"].map(|l| view(&make(l, LAYER, quarter))),
-            picture,
+            picture_view: picture.create_view(&Default::default()),
+            soft: view(make("soft", SOFT, size)),
+            shines: view(make("shines", LAYER, size)),
+            bloom: ["bloom", "bloom aside"].map(|l| view(make(l, LAYER, quarter))),
+            picture: picture.into(),
             heads: data_texture(
                 &self.device,
                 "heads",
                 (size.0.div_ceil(BIN as u32), size.1.div_ceil(BIN as u32)),
                 wgpu::TextureFormat::R32Uint,
             ),
+            _rest: rest.into_inner(),
         });
         self.groups = None;
     }
@@ -2193,12 +2212,12 @@ impl Renderer {
                     .unwrap_or(0);
                 chunk.lowest = chunk.pieces.iter().map(|p| p.z).min().unwrap_or(0);
                 chunk.buffer = (!list.is_empty()).then(|| {
-                    self.device
-                        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                            label: Some("chunk"),
-                            contents: bytemuck::cast_slice(&list),
-                            usage: wgpu::BufferUsages::VERTEX,
-                        })
+                    let what = wgpu::util::BufferInitDescriptor {
+                        label: Some("chunk"),
+                        contents: bytemuck::cast_slice(&list),
+                        usage: wgpu::BufferUsages::VERTEX,
+                    };
+                    self.device.create_buffer_init(&what).into()
                 });
                 // Shadows on what came, went or is another picture now are drawn anew.
                 let laid: Vec<Option<(u32, Span)>> = chunk
@@ -3928,7 +3947,7 @@ impl Renderer {
 
     /// The low-resolution picture of the last frame, with what is around the window.
     pub fn picture(&self) -> Option<&wgpu::Texture> {
-        self.targets.as_ref().map(|t| &t.picture)
+        self.targets.as_ref().map(|t| &*t.picture)
     }
 
     /// Whether the card's clock runs from now on. While it does not, it costs nothing.

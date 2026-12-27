@@ -492,6 +492,9 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
             has("path") && has("hard")
         })
         .collect();
+    let path: Vec<bool> = (content.materials.iter())
+        .map(|(_, _, m)| m.tags.iter().any(|t| t.0 == "path"))
+        .collect();
     let laid = |f: &Field, p: Point| {
         f.area
             .tile(p)
@@ -548,6 +551,9 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
         for s in d.sites.iter().filter(|s| s.field == 0) {
             let at = s.gate;
             doorstep(f, &road, at);
+            if s.hole.is_none() && s.gate == s.front && s.front == s.door.step(Dir8::S) {
+                forecourt(f, &path, at);
+            }
         }
     }
     // Towns do not know of these last steps, so nothing of theirs may come to stand there.
@@ -956,6 +962,48 @@ fn doorstep(f: &mut Field, road: &std::collections::BTreeMap<Point, u16>, at: Po
             }
         }
         rim = next;
+    }
+}
+
+/// Roads are two tiles wide and a door is one, so before a door to which a road leads the ground is paved to both sides
+/// alike, as far down as there is room on both.
+fn forecourt(f: &mut Field, path: &[bool], at: Point) {
+    const DEEP: i32 = 3;
+    let Some(m) = f.area.tile(at).map(|t| t.cells[0].material) else {
+        return;
+    };
+    if !path[usize::from(m)] {
+        return;
+    }
+    let (zone, level) = (f.zone_at(at), f.level(at));
+    let free = |p: Point| {
+        f.use_at(p) != Use::Taken
+            && f.zone_at(p) == zone
+            && f.area.tile(p).is_some_and(|t| {
+                (t.cells.iter()).all(|c| c.form == core_::Form::Floor && c.level == level)
+            })
+    };
+    let deep = (0..DEEP)
+        .take_while(|y| (-1..=1).all(|x| free(Point::new(at.x + x, at.y + y))))
+        .count() as i32;
+    for y in 0..deep {
+        for x in -1..=1 {
+            let p = Point::new(at.x + x, at.y + y);
+            // Its far corners are cut.
+            let on = match x {
+                -1 if y == deep - 1 => core_::Tri::toward(Dir8::NE),
+                1 if y == deep - 1 => core_::Tri::toward(Dir8::NW),
+                _ => &core_::Tri::ALL[..],
+            };
+            if let Some(t) = f.area.tile_mut(p) {
+                for k in on {
+                    t.cells[*k as usize].material = m;
+                }
+            }
+            if f.use_at(p) == Use::Free {
+                f.set(p, Use::Keep);
+            }
+        }
     }
 }
 

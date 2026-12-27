@@ -65,6 +65,8 @@ struct Card {
     watch: Watch,
     /// See [`Host::context`].
     context: Option<u32>,
+    /// When it was got.
+    since: Instant,
 }
 
 enum News {
@@ -185,6 +187,7 @@ async fn card(window: Arc<Window>, context: Option<u32>) -> Result<Card, String>
         info,
         watch,
         context,
+        since: Instant::now(),
     })
 }
 
@@ -236,6 +239,10 @@ impl<H: Host> App<H> {
                 .lost
                 .or_else(|| taken.then(|| "the browser took it away".into()));
             if let Some(why) = lost {
+                // The card's own words are long and cut short, and tell little.
+                let (held, most) = crate::owned::held();
+                let long = c.since.elapsed().as_secs();
+                let why = format!("after {long} s with {held} MB on it, {most} at most: {why}");
                 self.card = None;
                 if self.rescue.lose() {
                     self.host.trouble(Some(&format!(

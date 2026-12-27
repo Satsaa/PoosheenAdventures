@@ -1,6 +1,7 @@
 //! What throws shadows, on the graphics card: the shapes that the drawings in the atlas are of, one after the other in a
 //! texture, as not every card lets a vertex read a list. A drawing's shapes come and go with it.
 
+use crate::owned;
 use art::Part;
 use std::collections::BTreeMap;
 
@@ -48,15 +49,15 @@ impl Runs {
 }
 
 pub struct Parts {
-    pub texture: wgpu::Texture,
+    pub texture: owned::Texture,
     free: Runs,
     /// The same as on the card.
     all: Vec<Part>,
     most: u32,
 }
 
-fn make(device: &wgpu::Device, rows: u32) -> wgpu::Texture {
-    device.create_texture(&wgpu::TextureDescriptor {
+fn make(device: &wgpu::Device, rows: u32) -> owned::Texture {
+    let made = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("parts"),
         size: wgpu::Extent3d {
             width: ACROSS * 4,
@@ -70,7 +71,8 @@ fn make(device: &wgpu::Device, rows: u32) -> wgpu::Texture {
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
         texture_binding_view_dimension: None,
-    })
+    });
+    made.into()
 }
 
 impl Parts {
