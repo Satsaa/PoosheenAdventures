@@ -681,7 +681,7 @@ impl Things {
                 let usual = if thing.actor.is_some() { LIVING } else { 1.0 };
                 self.content.models[model].snow.unwrap_or(usual)
             },
-            floats: thing.stands == Stands::Liquid && thing.tags.iter().any(|t| t.0 == "floating"),
+            floats: thing.stands == Stands::Liquid,
         })
     }
 

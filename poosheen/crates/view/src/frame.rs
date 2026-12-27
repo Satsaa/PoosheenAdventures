@@ -252,7 +252,8 @@ pub struct Sprite {
     pub girth: f32,
     /// Whether it is somebody rather than something.
     pub alive: bool,
-    /// Lies on the water, not in it. `z` is a little higher for it: see [`crate::mirror::DRAUGHT`].
+    /// Is a thing of the water: its model is what one sees of it from the surface up, and nothing of it is drawn as
+    /// under water. Whoever wades is in it instead, as deep as [`crate::mirror::DRAUGHT`].
     pub floats: bool,
 }
 

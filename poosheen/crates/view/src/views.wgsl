@@ -58,7 +58,7 @@ fn heat(v: f32) -> vec3<f32> {
 
 fn sort_color(k: i32) -> vec3<f32> {
     if (k & 32) != 0 {
-        let alive = (k & 31) >= 1 && (k & 31) <= 16;
+        let alive = (k & 31) >= 1 && (k & 31) < 16;
         return select(vec3<f32>(0.60, 0.40, 0.90), vec3<f32>(1.0, 0.45, 0.70), alive);
     }
     let s = k & 31;

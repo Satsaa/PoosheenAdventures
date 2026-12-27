@@ -127,7 +127,7 @@ fn height(p: vec2<i32>) -> i32 {
 // How stirred up the water is by what comes out of it close by: 1 right at it, less a bit farther out.
 fn ring(in: Flat, p: vec2<i32>) -> f32 {
     let world = p + view.corner;
-    let swell = 1.2 + 0.7 * sin(view.seconds * 1.7 + speck(world / 24) * 6.3);
+    let swell = 1.5 + 0.5 * sin(view.seconds * 1.7 + speck(world / 24) * 6.3);
     let wide = min(swell * view.foam, 2.6);
     var best = 9.0;
     for (var y = -2; y <= 2; y++) {
@@ -136,10 +136,10 @@ fn ring(in: Flat, p: vec2<i32>) -> f32 {
             if t.x < 0 || t.y < 0 || t.x >= in.rect.z || t.y >= in.rect.w {
                 continue;
             }
-            // Its own heights say where it passes through the water.
+            // Its own heights say where it passes through the water. A hull bulges over the line, so a little above it counts.
             let high = i32(textureLoad(atlas, in.rect.xy + t, in.info.x + 1, 0).w * 255.0 + 0.5);
             let above = high + in.info.y;
-            if abs(above) > 2 || textureLoad(atlas, in.rect.xy + t, in.info.x, 0).w == 0.0 {
+            if above < -2 || above > view.px / 5 || textureLoad(atlas, in.rect.xy + t, in.info.x, 0).w == 0.0 {
                 continue;
             }
             // The line is on the ground, which may be hidden behind what rises before it. Seen slantwise, a ring is an
@@ -165,10 +165,11 @@ fn fs(in: Flat) -> Laid {
     let water = what == 9 || what == 18;
     let damp = view.wet != 0 && (what == 14 || what == 15);
     let z = height(p);
-    if (k & 32) != 0 || what == 19 {
-        // Of what stands in the water, only that which is under it.
-        let line = in.info.z + select(DRAUGHT, -(view.px * 9) / 25, what == 17);
-        if (what != 0 && what != 17 && what != 19) || (in.how & FOAM) != 0 || z > line {
+    let pile = (k & 63) == 17;
+    if (k & 32) != 0 || pile || what == 19 {
+        // Of what stands in the water, only that which is under it. Of what floats (48) nothing is.
+        let line = in.info.z + select(DRAUGHT, -(view.px * 9) / 25, pile);
+        if (k & 63) == 48 || (in.how & FOAM) != 0 || z > line {
             discard;
         }
     } else if !(water || damp) || z - ((z % view.px) + view.px) % view.px != in.info.z {

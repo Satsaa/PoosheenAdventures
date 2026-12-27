@@ -386,6 +386,13 @@ fn watered(
         if seen.foam > 0 && seen.up == 0.0 {
             color = stained(between(own + 0.5 * f32(seen.foam), ramp), tint, l.air.z * still, l.hue.x * still);
         }
+        // The same broken line as before a bank, right where it comes out.
+        if seen.foam > 1 && l.k.foam_strength > 0.0 {
+            let lap = billow(at / (l.soil.w * 0.16) + vec2<f32>(43.0, l.air.w * 0.25 * l.k.foam_speed));
+            if lap > 0.6 - 0.25 * l.k.foam_amount {
+                color = mix(color, foam(ramp, tint, still), 0.5 * l.k.foam_strength);
+            }
+        }
     }
     if l.soil.z > 0.0 && much_of_it > 0.9 {
         let ring = drops(world, l.soil.z * 0.4);
@@ -420,7 +427,7 @@ fn washed(before: vec3<f32>, p: vec2<i32>, z: i32, world: vec2<i32>, tint: vec3<
 fn standing(
     before: vec3<f32>, p: vec2<i32>, z: i32, k: i32, world: vec2<i32>, tint: vec3<f32>, still: f32,
 ) -> vec3<f32> {
-    if l.sea.x == 0.0 {
+    if l.sea.x == 0.0 || (k & 63) == AFLOAT {
         return before;
     }
     let span = (k & 63) == SPAN;

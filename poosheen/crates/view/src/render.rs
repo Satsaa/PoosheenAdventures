@@ -757,12 +757,18 @@ fn shelf(p: &crate::Piece) -> usize {
 }
 
 /// What a thing is to snow, where the ground has its [`tiles::Surface`]: 0 where all of it stays, then 17 to 31 for
-/// less and less. Somebody alive has 1 to 16 for the same.
-fn thaws(snow: f32, alive: bool) -> u8 {
-    match (((1.0 - snow.clamp(0.0, 1.0)) * 15.0).round() as u8, alive) {
-        (n, true) => 1 + n,
-        (0, false) => 0,
-        (n, false) => 16 + n,
+/// less and less. Somebody alive has 1 to 15 for the same, and 16 is a thing of the water, see [`Sprite::floats`].
+fn thaws(s: &Sprite) -> u8 {
+    let gone = 1.0 - s.snow.clamp(0.0, 1.0);
+    if s.floats {
+        return 16;
+    }
+    if s.alive {
+        return 1 + (gone * 14.0).round() as u8;
+    }
+    match (gone * 15.0).round() as u8 {
+        0 => 0,
+        n => 16 + n,
     }
 }
 
@@ -2239,7 +2245,7 @@ impl Renderer {
                 play: [ahead | u16::from(s.out) << 15, hold.unwrap_or(u16::MAX)],
                 misc: [
                     0,
-                    2 | stands | thaws(s.snow, s.alive) << 2,
+                    2 | stands | thaws(s) << 2,
                     s.swap as u8,
                     (s.swap >> 8) as u8,
                 ],

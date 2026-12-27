@@ -11,10 +11,9 @@
         (ramp: "dry-bark", grain: Some(Wood(0.05))),
         (ramp: "wood"),
         (ramp: "moss"),
-        (ramp: "foam", bare: true, sheer: 0.3),
         (ramp: "leaf"),
     ],
-    local: [3, 5],
+    local: [3, 4],
     parts: [
         // Those that lie in the water, from bank to bank.
         (skin: 0, times: 3, shape: Limb(to: ("1.64 * cos(roll(-9, 9, 1))", "1.64 * sin(roll(-9, 9, 1))", 0), from_r: "roll(0.12, 0.15, 2)", to_r: "roll(0.1, 0.13, 3)"), at: ("-0.82 * cos(roll(-9, 9, 1))", "0.27 * (i - 2) - 0.82 * sin(roll(-9, 9, 1))", 0.07)),
@@ -27,10 +26,7 @@
         (skin: 1, when: "up", times: 2, shape: Limb(to: ("lean * roll(0.06, 0.2, 8)", 0.04, "roll(0.08, 0.2, 9)"), from_r: 0.03, to_r: 0.014), at: ("lean * (0.3 - 0.3 * (0.35 + 0.25 * i))", 0, "0.2 + (0.6 + 0.24 * heap) * (0.35 + 0.25 * i)"), join: Soft(0.03)),
         // Boughs that broke off and were caught.
         (skin: 1, times: 5, shape: Limb(to: ("roll(-0.3, 0.3, 10)", "roll(-0.1, 0.22, 11)", "roll(0.04, 0.24, 12)"), from_r: 0.032, to_r: 0.016), at: ("0.3 * (i - 3) + roll(-0.1, 0.1, 13)", "roll(-0.2, 0.3, 14)", "roll(0.24, 0.36, 15)")),
-        (skin: 5, when: "lot(0, 4) < 0.5", times: 3, shape: Egg((0.075, 0.03, 0.045)), at: ("-0.4 * lean + 0.07 * (i - 2)", "0.3", "0.3 + 0.05 * (i % 2)"), turn: (0, "(i - 2) * 40", 0)),
-        // The water is white where it has to go under.
-        (skin: 4, times: 6, shape: Egg(("roll(0.08, 0.17, 16)", "roll(0.03, 0.055, 17)", 0.012)), at: ("0.26 * (i - 3.5)", "-0.46 + roll(-0.05, 0.04, 18)", 0.008)),
-        (skin: 4, times: 4, shape: Egg(("roll(0.05, 0.12, 19)", "roll(0.03, 0.05, 20)", 0.012)), at: ("0.38 * (i - 2.5) + roll(-0.1, 0.1, 21)", "0.5 + roll(-0.05, 0.05, 22)", 0.008)),
+        (skin: 4, when: "lot(0, 4) < 0.5", times: 3, shape: Egg((0.075, 0.03, 0.045)), at: ("-0.4 * lean + 0.07 * (i - 2)", "0.3", "0.3 + 0.05 * (i % 2)"), turn: (0, "(i - 2) * 40", 0)),
     ],
     marks: [
         // The ends where they broke.

@@ -291,7 +291,7 @@ impl<'a, F: Fn(Point) -> Option<&'a Shore>> Land<'a, F> {
         } else {
             s.z.rem_euclid(sight.px)
         };
-        let level = s.z - if s.floats { DRAUGHT } else { 0 };
+        let level = s.z;
         let sort = i32::from(s.sort);
         if sort >= sight.px && (level - sort).rem_euclid(sight.px) == 0 {
             raised = sort;

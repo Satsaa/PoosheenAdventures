@@ -256,9 +256,9 @@ fn cap_of(p: vec2<i32>, k: i32, lie: i32, much: vec2<f32>) -> f32 {
         stays = min(much.x, 1.0) * 0.05;
     } else if (k & 31) > OUTSIDE {
         stays *= f32(31 - (k & 31)) / 15.0;
-    } else if (k & 31) > 0 {
+    } else if (k & 31) > 0 && (k & 63) != AFLOAT {
         // Somebody alive.
-        stays *= f32(16 - (k & 31)) / 15.0;
+        stays *= f32(15 - (k & 31)) / 14.0;
     }
     // Outlines stay, or neither things nor cliffs could be told from the ground.
     if stays < 0.06 || (k & 64) == 0 || textureLoad(rest, p, 0).w > 0.02 {

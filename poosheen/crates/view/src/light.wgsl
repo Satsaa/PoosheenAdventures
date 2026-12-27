@@ -469,6 +469,8 @@ const DRY = 13;
 const DAMP = 14;
 const WET = 15;
 const OUTSIDE = 16;
+// A thing of the water, from its surface up.
+const AFLOAT = 48;
 const SPAN = 17;
 const MIRE = 18;
 const BUILT = 19;
@@ -680,7 +682,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     let world = p + l.corner;
     let filled = k != 0;
     let thing = (k & 32) != 0;
-    let creature = thing && (k & 31) >= 1 && (k & 31) <= 16;
+    let creature = thing && (k & 31) >= 1 && (k & 63) < AFLOAT;
     let z = i32(c.x * 255.0 + 0.5) + i32(c.y * 255.0 + 0.5) * 256 - 8192;
 
     var n = vec3<f32>(0.0, 0.0, 1.0);
