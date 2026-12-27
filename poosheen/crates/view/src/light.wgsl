@@ -450,18 +450,16 @@ fn reaches(at: vec2<f32>) -> f32 {
     return mix(mix(nw, ne, f.x), mix(sw, se, f.x), f.y);
 }
 
-const FADES = 1.8;
-
 // How much brighter a lamp close by makes what it shines on.
 const LAMP_LIFT = 0.32;
 
-// Light in steps. The faint ones are small, so that it fades into what is around it instead of ending at an edge.
+// How much each ring of its light stands out by day.
+const DAY_RINGS = 0.5;
+
+// Light in steps, each as wide as the next, so that every ring around a lamp can be told from the one within it.
 fn stepped(v: f32, off: f32) -> f32 {
     let steps = l.k.lamp_steps;
-    let s = pow(v, 1.0 / FADES) * steps;
-    let to = s + off * min(s, 1.0);
-    // Fainter than one whole step nobody sees it, and `shone_on` leaves it out.
-    return select(0.0, pow(floor(to + 0.5) / steps, FADES), to >= 1.0);
+    return max(floor(v * steps + 0.5 + off * min(v * steps, 1.0)), 0.0) / steps;
 }
 
 // Surfaces, as `tiles::Surface` numbers them.
@@ -955,6 +953,8 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     let flame = fire_tint / max(fire, 0.001);
     let warm = mix(vec3<f32>(dot(flame, GRAY)), flame, min((0.55 + 0.4 * l.hue.z) * l.k.lamp_color, 1.0));
     tint = mix(tint, warm * 1.1 / max(max(warm.x, max(warm.y, warm.z)), 0.001), lit * 0.85);
+    // By day there is little left for a lamp to add. Without this only one of its rings would be told from the ground.
+    tint *= 1.0 + DAY_RINGS * lit * bright;
     // The glow of magic in steps, as if the ground itself were a lamp turned low.
     let spelled = stepped(min(charm * 0.9, 1.0), off);
     var spell_tint = vec3<f32>(0.0);
@@ -1038,8 +1038,8 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             }
             var step = band(light);
             var shaded = f32(step < 0.0);
-            // Level ground stays readable as the same ground in shade and right under a lamp. From the one to the other
-            // it goes by degrees, as a whole step would draw a line around every lamp.
+            // Level ground stays readable as the same ground in shade and right under a lamp. Each ring of light takes its
+            // share of the way from the one to the other: by day a whole step at once would show one ring and no more.
             var rise = 0.0;
             if n.z > 0.9 && !thing {
                 step = clamp(step, -1.0, 1.0);
