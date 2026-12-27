@@ -4,24 +4,56 @@
 
 const PROGRAMS = array<u32, 1>(ALL);
 
-// Whether any lamp of its square gets to a pixel or to the air before it, as light.wgsl has it.
-fn shone_on(p: vec2<i32>, k: i32, z: i32) -> bool {
+// Whether light of lamps shows on a pixel or in the air before it, as light.wgsl has it. That goes in steps, so what stays
+// below the first of them is nothing, however many lamps get there. It is reckoned as if nothing stood in their way.
+fn shone_on(p: vec2<i32>, k: i32, z: i32, parts: u32) -> bool {
     let head = textureLoad(heads, p / 32, 0).x;
     let start = i32(head >> 8u);
     let count = i32(head & 255u);
+    if count == 0 {
+        return false;
+    }
     let what = sort_of(k);
-    if count > 0 && ((what >= 1 && what <= 8) || what == OUTSIDE) {
-        // Those are lit as something else is that is near.
+    if k != 0 && what == OUTSIDE {
+        // That is lit as the wall before it.
         return true;
     }
+    // Rock may be taken to be up to a tile higher than it is drawn, see `on_wall`.
+    let rock = what >= 1 && what <= 8;
+    let slack = select(0.0, 1.5 * l.soil.w, rock);
     let world = p + l.corner;
     let here = vec3<f32>(f32(world.x) + 0.5, f32(world.y + z) + 0.5, f32(z));
+    let n = normalize(textureLoad(normals, p, 0).xyz * 255.0 - 128.0);
+    // How far the borders of steps may be off at most, see `ragged`.
+    let own = textureLoad(paint, p, 0).z * 6.0;
+    let off = (0.6 + max(own - 3.0, 0.0) * 0.14) * l.k.fine_ragged;
+    let least = 0.499 / (l.k.lamp_steps * (1.0 + off));
+    var fire = 0.0;
+    var fog = 0.0;
     for (var i = 0; i < count; i++) {
         let e = start + i;
         let id = i32(textureLoad(list, vec2<i32>(e % 1024, e / 1024), 0).x);
-        let spot = textureLoad(lamps, vec2<i32>(id % 256 * 3, id / 256), 0);
-        let off = here.xy - vec2<f32>(0.0, here.z) - vec2<f32>(spot.x, spot.y - spot.z);
-        if length(off) * (1.9 / l.k.haze_size) < spot.w || (k != 0 && length(spot.xyz - here) < spot.w) {
+        let at = vec2<i32>(id % 256 * 3, id / 256);
+        let spot = textureLoad(lamps, at, 0);
+        let d = spot.xyz - here;
+        let far = length(d);
+        let away = 1.0 - length(here.xy - vec2<f32>(0.0, here.z) - vec2<f32>(spot.x, spot.y - spot.z)) / spot.w * (1.9 / l.k.haze_size);
+        let left = select(0.0, 1.0 - max(far - slack, 0.0) / spot.w, k != 0);
+        if away <= 0.0 && left <= 0.0 {
+            continue;
+        }
+        // Water mirrors the flame itself.
+        if (parts & WATERS) != 0u {
+            return true;
+        }
+        let power = textureLoad(lamps, at + vec2<i32>(1, 0), 0).w * l.air.x;
+        fog += max(away, 0.0) * max(away, 0.0) * power;
+        // Snow lies another way than what is under it, and rock may be bent.
+        let meets = select(max(dot(n, d / max(far, 0.001)), 0.0), 1.0, rock || (parts & SNOWS) != 0u);
+        if left > 0.0 {
+            fire += left * (1.0 - l.k.lamp_fall + l.k.lamp_fall * left) * power * (0.45 + 0.55 * meets);
+        }
+        if fire * 2.0 >= least || fog >= least {
             return true;
         }
     }
@@ -33,33 +65,36 @@ fn parts_of(p: vec2<i32>, k: i32) -> u32 {
     let what = sort_of(k);
     let thing = (k & 32) != 0;
     let near = nearby(p);
+    let open = l.hue.w > 0.0;
     var parts = 0u;
     let z = height(p);
-    if l.on.x != 0 && shone_on(p, k, z) {
-        parts |= LAMPS;
-    }
     if l.veil.x > 0.0 {
         parts |= MAGIC;
     }
-    if k == 0 {
-        return parts;
-    }
-    if l.spell.x > 0.0 {
-        let spell = aura_at(vec2<f32>(footing(p + l.corner, z).xy) + 0.5);
-        if spell.much > 0.0 && spell_at(spell.kind, 0).w > 0.0 {
-            parts |= MAGIC;
+    if k != 0 {
+        if l.spell.x > 0.0 {
+            let spell = aura_at(vec2<f32>(footing(p + l.corner, z).xy) + 0.5);
+            if spell.much > 0.0 && spell_at(spell.kind, 0).w > 0.0 {
+                parts |= MAGIC;
+            }
+        }
+        if is_water(what) || what == MELT || what == FALL {
+            parts |= WATERS;
+        }
+        if open && l.soil.x > 0.0 && (what == DAMP || what == WET) && puddle(vec2<f32>(p + l.corner), what) > -SHORE {
+            parts |= WATERS;
+        }
+        // What water may stand around or wash over. A span looks for it further down.
+        if l.sea.x != 0.0 && (what == SPAN || ((near.z & LIQUIDS) != 0u && (thing || what == 0 || what == EDGE))) {
+            parts |= WATERS;
+        }
+        // Thin snow lies in patches, and most ground between them has none.
+        if open && l.soil.y > 0.0 && snowy(p, k, near.z) {
+            parts |= SNOWS;
         }
     }
-    let open = l.hue.w > 0.0;
-    if is_water(what) || what == MELT || what == FALL || (open && l.soil.x > 0.0 && (what == DAMP || what == WET)) {
-        parts |= WATERS;
-    }
-    // What water may stand around or wash over. A span looks for it further down.
-    if l.sea.x != 0.0 && (what == SPAN || ((near.z & LIQUIDS) != 0u && (thing || what == 0 || what == EDGE))) {
-        parts |= WATERS;
-    }
-    if open && l.soil.y > 0.0 && any(lies(p + l.corner) >= LEAST) {
-        parts |= SNOWS;
+    if l.on.x != 0 && shone_on(p, k, z, parts) {
+        parts |= LAMPS;
     }
     return parts;
 }

@@ -21,6 +21,7 @@ struct Light {
     // Pixels between the points of the shore, or 0; layers of the mask that hold something; where in the mask the corner is.
     sea: vec4<f32>,
     snow: vec4<i32>,      // corner of the sheet of snow, pixels per spot of it or 0, pixels per spot of all shadows
+    rings: array<vec4<i32>, 16>, // the 32 pixels around one that `contact` asks, two in each
     k: Knobs,             // how all of it looks, by the names in knobs.rs, which writes this struct
 };
 @group(0) @binding(0) var<uniform> l: Light;
@@ -378,36 +379,30 @@ fn stained(c: vec3<f32>, light: vec3<f32>, soak: f32, own: f32) -> vec3<f32> {
 // How much of the sky is hidden from a spot of level ground by what stands close to it: walls, rock and feet. It asks
 // around in rings, takes each pixel there for the place in space that it is, and counts the more the nearer and the more
 // overhead it lies. Soft by itself, so it needs neither steps nor specks. `asks` are those of them, by
-// bits, that may be high enough: see near.wgsl.
+// bits, that may be high enough: see near.wgsl. No other is even looked at.
 fn contact(p: vec2<i32>, z: i32, asks: u32) -> f32 {
     let tile = l.soil.w / 32.0;
     let wide = l.k.fine_width * tile;
     var sum = 0.0;
-    var way = vec2<f32>(1.0, 0.0);
-    for (var i = 0; i < 32; i++) {
-        let ring = f32(i / 8);
-        let q = p + vec2<i32>(round(way * wide * (ring + 0.8) / 4.0));
-        // On by an eighth of a turn, and each ring is turned against the last one.
-        way = vec2<f32>(way.x - way.y, way.x + way.y) * 0.70710678;
-        if i % 8 == 7 {
-            way = select(vec2<f32>(1.0, 0.0), vec2<f32>(0.92387953, 0.38268343), ((i / 8) & 1) == 0);
-        }
-        if ((asks >> u32(i)) & 1u) == 0u || !inside(q) {
+    var left = asks;
+    while left != 0u {
+        // The number of the lowest bit, as the exponent of what it is worth: not every card has a word for it.
+        let i = i32(bitcast<u32>(f32(left & (~left + 1u))) >> 23u) - 127;
+        left &= left - 1u;
+        let two = l.rings[i / 2];
+        let way = select(two.xy, two.zw, (i & 1) == 1);
+        let q = p + way;
+        if !inside(q) {
             continue;
         }
         let r = textureLoad(rest, q, 0);
-        // A flame hides nothing.
-        if r.w >= 0.5 {
-            continue;
-        }
         let up = f32(i32(r.x * 255.0 + 0.5) + i32(r.y * 255.0 + 0.5) * 256 - 8192 - z);
-        // Cobbles, sills and tufts are part of the ground.
+        // A flame hides nothing. Cobbles, sills and tufts are part of the ground.
         let much = smoothstep(3.0, 7.0, up / tile);
-        if much <= 0.0 {
+        if r.w >= 0.5 || much <= 0.0 {
             continue;
         }
-        let to = vec3<f32>(vec2<f32>(q - p) + vec2<f32>(0.0, up), up);
-        let far = length(to);
+        let far = length(vec3<f32>(vec2<f32>(way) + vec2<f32>(0.0, up), up));
         let near = max(1.0 - far / (wide * 1.8), 0.0);
         sum += much * near * up / far;
     }
@@ -664,6 +659,14 @@ fn hue_of(color: vec3<f32>, bright: f32) -> vec3<f32> {
     return select(mix(color, vec3<f32>(1.0), (bright - 0.6) * 1.4), mix(dark, color, bright / 0.6), bright < 0.6);
 }
 
+// How deep in a puddle a pixel of wet ground is, less than 0 beside it. The same hollows fill first and dry last.
+fn puddle(at: vec2<f32>, what: i32) -> f32 {
+    let hollow = billow(at / vec2<f32>(26.0, 17.0) + 71.0) * 0.75 + billow(at / vec2<f32>(8.0, 6.0)) * 0.25;
+    return hollow - 1.0 + l.soil.x * select(0.38, 0.48, what == WET) * l.k.puddles;
+}
+// So far beside it the ground is wet enough to mirror a little.
+const SHORE = 0.14;
+
 struct Seen {
     @location(0) color: vec4<f32>,
     // What spills over into the air around it.
@@ -723,12 +726,10 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     if filled && l.hue.w > 0.0 && l.soil.x > 0.0 {
         let at = vec2<f32>(world);
         if (HAS & WATERS) != 0u && (what == DAMP || what == WET) {
-            // The same hollows fill first and dry last.
-            let hollow = billow(at / vec2<f32>(26.0, 17.0) + 71.0) * 0.75 + billow(at / vec2<f32>(8.0, 6.0)) * 0.25;
-            let deep_in = hollow - 1.0 + l.soil.x * select(0.38, 0.48, what == WET) * l.k.puddles;
+            let deep_in = puddle(at, what);
             pool = deep_in > 0.0;
             brim = deep_in < 0.018;
-            damp = smoothstep(-0.14, 0.0, deep_in) * smoothstep(0.1, 0.5, l.soil.x);
+            damp = smoothstep(-SHORE, 0.0, deep_in) * smoothstep(0.1, 0.5, l.soil.x);
         }
     }
     if (HAS & SNOWS) != 0u && filled && l.hue.w > 0.0 && l.soil.y > 0.0 {
@@ -853,7 +854,8 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             // Walls and what stands about keep its light from here, and from the air before here.
             var free = 1.0;
             let more = textureLoad(lamps, at + vec2<i32>(2, 0), 0);
-            if more.y > 0.0 {
+            // So near no wall is, whichever way one looks.
+            if more.y > 0.0 && length(before - spot.xy) / more.y > more.x {
                 free -= shade(before - spot.xy, id, more.y) * l.k.lamp_shadow_strength;
             }
             // The mask does not know that a flame that flickers reaches less far.
