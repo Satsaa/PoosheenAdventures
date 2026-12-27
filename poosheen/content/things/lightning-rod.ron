@@ -1,0 +1,8 @@
+(
+    name: "Lightning rod",
+    about: "Somebody hoped it would rather have this than him.",
+    tags: ["storm", "stone"],
+    models: [("lightning-rod", 1)],
+    solid: true,
+    light: Some((color: 0xa0c8ff, reach: 2.2, height: 1.5, power: 0.55, flicker: 0.6)),
+)

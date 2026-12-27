@@ -1,0 +1,12 @@
+(
+    name: "Where it stays wet",
+    about: "Best not to ask what the bubbles are.",
+    traces: Some((only: ["flooding", "mire-wyrm"], weight: 4.8)),
+    weight: 1,
+    by: [(Edge, 2), (Corners, 1)],
+    bed: Some((of: Is("swamp"), wide: (3, 6), deep: (3, 4))),
+    things: [
+        (what: Things([("reeds", 2), ("slime-trail", 1)]), many: (1, 2), far: (0, 1)),
+        (what: Things([("puffballs", 1), ("mushroom", 1), ("slime-trail", 2)]), many: (1, 3), far: (1, 2)),
+    ],
+)

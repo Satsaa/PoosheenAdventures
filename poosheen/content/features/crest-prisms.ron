@@ -1,0 +1,17 @@
+// They ring when it turns its head. It hates that.
+(
+    slot: "dragon-horns",
+    fit: (only: ["crystal-wyrm"], weight: 150),
+    words: ["horned"],
+    names: ["Prism-horned"],
+    breaks: false,
+    sketch: (
+        dials: [("horns", (0.9, 1.2))],
+        skins: [("prism", (ramp: "petal-violet", shine: 0.95, polish: 0.5, glow: 0.3)), ("pane", (ramp: "crystal", shine: 0.95, polish: 0.5, glow: 0.45)), ("glint", (ramp: "crystal", sheds: Some("crystal-glint")))],
+        parts: [
+            (skin: "prism", shape: Crystal(sides: 6, foot: "0.05 * horns", wide: "0.066 * horns", at: 0.7, height: "0.42 * horns", cut: 0, uneven: 0.5), at: ("hx * 0.42", "-hy * 0.2", "hz * 0.55"), turn: (38, 28, 0), mirror: true),
+            (skin: "pane", shape: Crystal(sides: 6, foot: "0.034 * horns", wide: "0.045 * horns", at: 0.7, height: "0.25 * horns", cut: 0, uneven: 0.5), at: ("hx * 0.78", "-hy * 0.3", "hz * 0.2"), turn: (48, 60, 20), mirror: true),
+            (skin: "pane", shape: Crystal(sides: 6, foot: "0.03 * horns", wide: "0.042 * horns", at: 0.7, height: "0.2 * horns", cut: 0, uneven: 0.5), at: (0, 0, "hz * 0.8"), turn: (24, 0, 10)),
+        ],
+    ),
+)

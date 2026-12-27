@@ -1,0 +1,20 @@
+// A small piece of the bog that comes along.
+(
+    slot: "dragon-back",
+    fit: (only: ["mire-wyrm"], weight: 150),
+    words: ["slimy"],
+    names: ["Overgrown"],
+    breaks: false,
+    sketch: (
+        dials: [("horns", (0.9, 1.2))],
+        skins: [("moss", (ramp: "moss", grain: Fur(0.06))), ("cap", (ramp: "toxic", glow: 0.35)), ("stem", (ramp: "mushroom")), ("weed", (ramp: "swamp")), ("drip", (ramp: "toxic", sheds: Some("item-venom")))],
+        parts: [
+            (skin: "moss", shape: Egg(("hx * 0.80", "hy * 0.80", "hz * 0.34")), at: (0, 0, "hz * 0.82")),
+            (times: 2, skin: "moss", shape: Egg(("hx * 0.34", "hy * 0.26", "hz * 0.4")), at: ("hx * 0.78", "hy * (0.9 - 0.6 * i)", "hz * 0.42"), mirror: true, join: Soft(0.03)),
+            (times: 4, skin: "weed", shape: Limb(to: (0.02, 0, "-0.14 - 0.05 * (i % 2)"), from_r: 0.022, to_r: 0.006), at: ("hx * 0.92", "hy * (0.95 - 0.42 * i)", "hz * 0.34"), mirror: true),
+            (times: 4, skin: "stem", shape: Limb(to: (0, 0, "0.10 + 0.05 * (i % 3)"), from_r: 0.026, to_r: 0.02), at: ("hx * 0.36 * cos(i * 130)", "hy * (0.72 - 0.36 * i)", "hz * 1.02")),
+            (times: 4, skin: "cap", shape: Egg(("0.062 + 0.012 * (i % 3)", "0.062 + 0.012 * (i % 3)", 0.036)), at: ("hx * 0.36 * cos(i * 130)", "hy * (0.72 - 0.36 * i)", "hz * 1.02 + 0.10 + 0.05 * (i % 3)")),
+            (skin: "drip", shape: Ball(0.12), at: (0, 0, "hz * 1.3")),
+        ],
+    ),
+)

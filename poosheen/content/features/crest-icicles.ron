@@ -1,0 +1,16 @@
+// A crown that grows a little every winter, and there have been many.
+(
+    slot: "dragon-horns",
+    fit: (only: ["frost-wyrm"], weight: 150),
+    words: ["horned"],
+    names: ["Ice-crowned"],
+    breaks: false,
+    sketch: (
+        dials: [("horns", (0.9, 1.2))],
+        skins: [("icy", (ramp: "ice", grain: Facets(0.08), shine: 0.9, polish: 0.5)), ("chill", (ramp: "ice", sheds: Some("frost")))],
+        parts: [
+            (times: 5, skin: "icy", shape: Crystal(sides: 5, foot: "0.034 * horns", wide: "0.045 * horns", at: 0.4, height: "(0.34 - 0.05 * abs(i - 3)) * horns", cut: 0, uneven: 0.6), at: ("hx * 0.30 * (i - 3)", "-hy * 0.25", "hz * 0.62"), turn: ("34 + 4 * abs(i - 3)", "17 * (i - 3)", 0)),
+            (skin: "icy", shape: Crystal(sides: 5, foot: 0.026, wide: 0.034, at: 0.4, height: "0.19 * horns", cut: 0, uneven: 0.6), at: ("hx * 0.85", "-hy * 0.25", "hz * 0.05"), turn: (60, 58, 0), mirror: true),
+        ],
+    ),
+)

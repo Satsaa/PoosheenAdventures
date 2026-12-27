@@ -2,6 +2,7 @@
 (
     name: "Hands down",
     fit: (needs: ["taken-apart"], weight: 9),
+    words: ["smashing"],
     with: ["arm"],
     strikes: Ring(far: 1.5),
     seconds: (0.9, 0.3, 0.9),

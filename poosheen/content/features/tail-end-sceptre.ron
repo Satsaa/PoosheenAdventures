@@ -1,0 +1,16 @@
+// It has knighted several people with it. Once each.
+(
+    slot: "tail-end",
+    fit: (only: ["gold-wyrm"], weight: 150),
+    breaks: false,
+    sketch: (
+        dials: [("horns", (0.9, 1.2))],
+        skins: [("gilt", (ramp: "gold", shine: 1.0, polish: 0.7)), ("jewel", (ramp: "crimson", grain: Facets(0.05), shine: 0.9, polish: 0.6, glow: 0.25)), ("gleam", (ramp: "sun", sheds: Some("gold-glint")))],
+        parts: [
+            (skin: "gilt", shape: Ring(r: 0.062, tube: 0.020), at: (0, "-0.05 * horns", 0), turn: (90, 0, 0)),
+            (skin: "jewel", shape: Ball("0.08 * horns"), at: (0, "-0.14 * horns", 0)),
+            (times: 4, skin: "gilt", shape: Limb(to: ("0.05 * cos(i * 90)", "-0.13 * horns", "0.05 * sin(i * 90)"), from_r: 0.022, to_r: 0.012), at: ("0.055 * cos(i * 90)", "-0.06 * horns", "0.055 * sin(i * 90)")),
+            (skin: "gilt", shape: Limb(to: (0, "-0.1 * horns", 0), from_r: 0.03, to_r: 0.004), at: (0, "-0.2 * horns", 0)),
+        ],
+    ),
+)

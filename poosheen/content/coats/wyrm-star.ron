@@ -1,0 +1,7 @@
+// The night did not end all at once. Some of it got up and left.
+(
+    names: ["Star", "Arcane", "Astral", "Spellbound"],
+    fit: (weight: 1.5, needs: ["foe", "dragon"], suits: [("magic", 8), ("wizardry", 4), ("high", 3), ("holy", 6), ("night", 3), ("tower", 6), ("bog", 0.3), ("fire", 0.3)]),
+    words: ["star-wyrm", "magic"],
+    ramps: [("main", ["indigo-glow", "plum", "violet"]), ("pale", ["petal-violet"]), ("dark", ["midnight"]), ("accent", ["magenta"]), ("horn", ["petal-white", "sun"]), ("iris", ["magenta"]), ("glare", ["magenta"])],
+)

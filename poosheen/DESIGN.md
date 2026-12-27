@@ -284,9 +284,12 @@ What `grants` carries no tag by which things are sold or given away.
   (`inside::lord`), and `arena` of its showdown is what the room becomes: size, round or not, water, an edge to fall
   over, pillars, what it `holds` (any tag of a thing, a mechanism or a ground). It stands a third of the way in, clear
   of the walls and with room above for its height; the reward lies beside it. Under it lies its sign: a thing with
-  `emblem`, which says by the words of creatures whom it suits. What it left behind is a cluster with `traces` for such
-  words in place of `only`. Great lamps (tag `great-lamp`) stand at its sides and lamps hang on the wall behind it, and
-  its own light comes from the middle of its body: a lord is seen by its shape even in a `dark` arena.
+  `emblem`, which says by the words of creatures whom it suits. What it left behind is a cluster with `traces` for
+  such words in place of `only`. Attacks have words too (`smashing`, `hurling`, `freezing`): a phase of a showdown
+  names attacks by them or one by one, and traces follow, so that the floor of whoever smashes is smashed. A lord's
+  room has at least four such groups of its own, before anything of the place. Great lamps (tag `great-lamp`) stand at
+  its sides and lamps hang on the wall behind it, and its own light comes from the middle of its body: a lord is seen
+  by its shape even in a `dark` arena.
 - Lamps hang beside doors first (tag `wall-lamp`, with a look `aside` for the other walls), stand around what matters
   next, and then where it is darkest. Between them it stays dark. `lives` says where a sort of lamp belongs.
   A theme with `darkest` promises more: lamps are set until no tile is farther from one. A wall that was built names the
@@ -437,7 +440,10 @@ the seconds and sleeps by the hour.
   for its usual roles, and what no zone knows goes to the zone with `rest`. The layers in `lesser` also go on the
   smaller lumps of a bone. No great one may have a large smooth patch (a test measures it). Try with `CONTENT=content
   bestiary bosses <folder>`, which needs no build for a changed file; `bare` rings the smoothest places there are, and
-  `blows` shows the attacks.
+  `blows` shows the attacks. `asked --with attacks/smash,coats/wyrm-star` shows these on whoever can have them.
+- **A kind of dragon is a coat with a word**, such as `frost-wyrm`. Its horns, back, tail end, breath, one attack of its
+  own (`wyrm-art`) and what lies about in its lair are entries that fit only that word.
+  Where each is at home is only odds: any kind may turn up anywhere now and then, and no kind belongs to a difficulty.
 - **Foes keep out of towns.** `world::living::peaceful` is a town that is no ruin and what lies around it. Only events bring
   foes there. Guests of events live like all others, on what ground is left.
 

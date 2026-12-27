@@ -1,0 +1,7 @@
+// Most of it has already gone on ahead.
+(
+    names: ["Bone", "Marrow", "Ossuary", "Hollow"],
+    fit: (weight: 1.5, needs: ["foe", "dragon"], suits: [("grave", 14), ("crypt", 8), ("dungeon", 4), ("ruin", 4), ("dry", 4), ("night", 1.5), ("bog", 0.3), ("water", 0.3)]),
+    words: ["bone-wyrm"],
+    ramps: [("main", ["bone", "petal-white"]), ("pale", ["ash-white"]), ("dark", ["soot"]), ("accent", ["mushroom", "crow"]), ("horn", ["ash-white", "bone"]), ("iris", ["ghost"]), ("glare", ["ghost"])],
+)

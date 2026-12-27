@@ -1,0 +1,16 @@
+// After enough years of lying on it, one does not get up without it.
+(
+    slot: "dragon-back",
+    fit: (only: ["gold-wyrm"], weight: 150),
+    names: ["Coin-scaled"],
+    breaks: false,
+    sketch: (
+        dials: [("horns", (0.9, 1.2))],
+        skins: [("gilt", (ramp: "gold", shine: 1.0, polish: 0.7)), ("jewel", (ramp: "crimson", grain: Facets(0.05), shine: 0.9, polish: 0.6, glow: 0.25)), ("gleam", (ramp: "sun", sheds: Some("gold-glint")))],
+        parts: [
+            (times: 17, skin: "gilt", shape: Drum(r: 0.052, half: 0.010, round: 0.004), at: ("hx * 0.92 * cos(i * 137.5)", "hy * (1.05 - 0.115 * i)", "hz * (0.42 + 0.52 * abs(sin(i * 137.5)))"), turn: ("30 * sin(i * 80)", "58 * cos(i * 137.5)", 0)),
+            (times: 4, skin: "jewel", shape: Crystal(sides: 6, foot: 0.034, wide: 0.052, at: 0.45, height: 0.1, cut: 0.02, uneven: 0.2), at: (0, "hy * (1.0 - 0.45 * i)", "hz * 0.98"), turn: (12, 0, "i * 30")),
+            (skin: "gleam", shape: Egg(("hx", "hy", 0.12)), at: (0, 0, "hz * 0.9")),
+        ],
+    ),
+)

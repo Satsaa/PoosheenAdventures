@@ -575,8 +575,15 @@ fn a_phase_fights_with_what_is_left() {
             }
             for s in strikes {
                 let name = c.attacks.name(m.strikes[*s].of);
-                let known = p.attacks.iter().any(|w| w.text == name);
+                let attack = &c.attacks[m.strikes[*s].of];
+                // A phase asks for an attack by its name or by a word that it says.
+                let known = p
+                    .attacks
+                    .iter()
+                    .any(|w| w.text == name || attack.words.contains(w));
                 assert!(known, "{who} does {name} in {}", p.name);
+                let held = attack.with.iter().any(|w| w.text == "held");
+                assert!(!held, "{who} swings nothing in {}", p.name);
                 empty += 1;
             }
         }

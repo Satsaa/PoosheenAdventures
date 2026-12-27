@@ -8,7 +8,7 @@
     wears: [("raiment", ["raiment-bell"]), ("face", ["face-moon", "face-mask", "face-lantern"]), ("weakspot", ["weak-ember", "weak-crystal", "weak-boil"])],
     phases: [
         (name: "Tolling", about: "Each stroke runs along the floor. The crack in the bronze is not there for nothing.", opens: ["break", "chime", "strike"], hearts: 0.5, speed: 0.75, attacks: ["slam", "cast"]),
-        (name: "Unhoused", about: "The bell lies in pieces, and what lived in it has nowhere to go.", loses: ["raiment"], bares: ["weakspot"], weak: ["weakspot"], hearts: 0.5, speed: 1.5, attacks: ["dive", "burst", "grab"]),
+        (name: "Unhoused", about: "The bell lies in pieces, and what lived in it has nowhere to go.", loses: ["raiment"], bares: ["weakspot"], weak: ["weakspot"], hearts: 0.5, speed: 1.5, attacks: ["dive", "burst", "grab", "seizing"]),
     ],
     arena: (size: (14, 12), pillars: 4),
 )

@@ -1,0 +1,17 @@
+// Icicles, only the wrong way up.
+(
+    slot: "dragon-back",
+    fit: (only: ["frost-wyrm"], weight: 150),
+    names: ["Glacial"],
+    breaks: false,
+    light: (color: 0x90d8ff, reach: 2.6, power: 0.6),
+    sketch: (
+        dials: [("horns", (0.9, 1.2))],
+        skins: [("icy", (ramp: "ice", grain: Facets(0.08), shine: 0.9, polish: 0.5)), ("chill", (ramp: "ice", sheds: Some("frost")))],
+        parts: [
+            (times: 5, skin: "icy", shape: Crystal(sides: 5, foot: 0.05, wide: 0.066, at: 0.35, height: "(0.36 - 0.045 * abs(i - 2.6)) * horns", cut: 0, uneven: 0.8), at: (0, "hy * (1.05 - 0.36 * i)", "hz * 0.80"), turn: ("26 + 4 * i", "7 * (1 - 2 * (i % 2))", "i * 40")),
+            (times: 3, skin: "icy", shape: Crystal(sides: 5, foot: 0.036, wide: 0.05, at: 0.35, height: "0.23 * horns", cut: 0, uneven: 0.8), at: ("hx * 0.55", "hy * (1.0 - 0.55 * i)", "hz * 0.66"), turn: ("26 + 4 * i", 34, "i * 50"), mirror: true),
+            (skin: "chill", shape: Egg(("hx * 1.1", "hy * 0.9", 0.10)), at: (0, 0, "hz * 1.1")),
+        ],
+    ),
+)

@@ -1,6 +1,7 @@
 (
     name: "Belly flop",
     fit: (only: ["glutton"], weight: 20),
+    words: ["smashing"],
     strikes: Ring(far: 1.4),
     seconds: (0.8, 0.5, 1.0),
     frames: (8, 7, 8),

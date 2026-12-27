@@ -1,0 +1,20 @@
+// A shallow pit, the slabs around it tilted up, and cracks that run on into the room.
+(
+    front: 0.2,
+    kinds: 4,
+    lets: [("big", "roll(1.9, 2.5, 1)")],
+    skins: [
+        (ramp: "soot", bare: true),
+        (ramp: "stone", grain: Some(Rock(0.22))),
+        (ramp: "basalt", grain: Some(Rock(0.2))),
+    ],
+    local: [1],
+    parts: [
+        (skin: 2, shape: Egg(("0.31 * big", "0.24 * big", 0.012))),
+        (skin: 0, shape: Egg(("0.19 * big", "0.14 * big", 0.015)), at: ("roll(-0.05, 0.05, 2)", -0.02, 0)),
+        (skin: 0, times: 8, shape: Limb(to: ("0.24 * big * cos(i * 45 + roll(-14, 14, 3))", "0.18 * big * sin(i * 45 + roll(-14, 14, 3))", 0), from_r: 0.03, to_r: 0.005), at: ("0.22 * big * cos(i * 45)", "0.17 * big * sin(i * 45)", 0.006)),
+        (skin: 1, times: 11, shape: Box(("roll(0.07, 0.14, 4)", "roll(0.06, 0.1, 5)", 0.024), 0.012), at: ("0.31 * big * cos(i * 33 + 20)", "0.24 * big * sin(i * 33 + 20)", 0.03), turn: ("24 * sin(i * 33 + 20)", "-26 * cos(i * 33 + 20)", "i * 33 + roll(-20, 20, 6)")),
+        (skin: 1, times: "6 + floor(lot(0, 7) * 4)", shape: Ball("roll(0.022, 0.045, 8)"), at: ("roll(-0.44, 0.44, 9) * big", "roll(-0.34, 0.36, 10) * big", 0.02)),
+    ],
+    views: 1,
+)

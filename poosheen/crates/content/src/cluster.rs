@@ -18,7 +18,7 @@ pub struct Cluster {
     #[serde(default)]
     pub only: Vec<Wanted>,
     /// It is what a lord leaves behind, and only in the room of one with such words: its kind, its way of life, what
-    /// its fight is about.
+    /// its fight is about, what its attacks do.
     #[serde(default)]
     pub traces: Option<Fit>,
     /// Factors by the same tags, 1 when none is met.
