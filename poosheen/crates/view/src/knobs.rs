@@ -155,7 +155,7 @@ knobs! {
         name: "Steps",
         hint: "In how many steps light goes over into the dark",
         kind: Kind::Amount(2.0, 16.0, 1.0, Unit::Number),
-        at: &[5.0],
+        at: &[8.0],
     }
 
     LampShadowWhere {

@@ -6,7 +6,7 @@
     front: 0.7,
     size: (1.12, 1.24),
     lies: (0, 42, 0),
-    hold: (at: (0, 0, 0.12)),
+    hold: (at: (0, 0, 0.12), turn: (0, -74, -88)),
     glint: ("0.02", 0.04, "top + long * 0.7"),
     sketch: (
         dials: [("stout", (0, 1))],

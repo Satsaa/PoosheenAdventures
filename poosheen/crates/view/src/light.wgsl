@@ -450,9 +450,18 @@ fn reaches(at: vec2<f32>) -> f32 {
     return mix(mix(nw, ne, f.x), mix(sw, se, f.x), f.y);
 }
 
+const FADES = 1.8;
+
+// How much brighter a lamp close by makes what it shines on.
+const LAMP_LIFT = 0.32;
+
+// Light in steps. The faint ones are small, so that it fades into what is around it instead of ending at an edge.
 fn stepped(v: f32, off: f32) -> f32 {
     let steps = l.k.lamp_steps;
-    return max(floor(v * steps + 0.5 + off * min(v * steps, 1.0)), 0.0) / steps;
+    let s = pow(v, 1.0 / FADES) * steps;
+    let to = s + off * min(s, 1.0);
+    // Fainter than one whole step nobody sees it, and `shone_on` leaves it out.
+    return select(0.0, pow(floor(to + 0.5) / steps, FADES), to >= 1.0);
 }
 
 // Surfaces, as `tiles::Surface` numbers them.
@@ -940,7 +949,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     if fog > 0.0 {
         haze *= stepped(min(fog, 1.0), off) / fog * l.air.y;
     }
-    light += lit * 0.32;
+    light += lit * LAMP_LIFT;
     // Beside a flame the blue of the night is no longer seen. Eyes take its light for nearly white, so that colors
     // are what they are by day and only a little warmer.
     let flame = fire_tint / max(fire, 0.001);
@@ -1028,10 +1037,18 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
                 light += (billow(vec2<f32>(world) / 3.0) - 0.5) * min(bent, 0.4) * 0.35;
             }
             var step = band(light);
-            let shaded = step < 0.0;
-            // Level ground stays readable as the same ground in shade and right under a lamp.
+            var shaded = f32(step < 0.0);
+            // Level ground stays readable as the same ground in shade and right under a lamp. From the one to the other
+            // it goes by degrees, as a whole step would draw a line around every lamp.
+            var rise = 0.0;
             if n.z > 0.9 && !thing {
                 step = clamp(step, -1.0, 1.0);
+                if lit > 0.0 {
+                    let without = light - lit * LAMP_LIFT;
+                    step = clamp(band(without), -1.0, 1.0);
+                    rise = clamp(band(without + LAMP_LIFT), -1.0, 1.0) - step;
+                    shaded = mix(f32(step < 0.0), f32(step + rise < 0.0), lit);
+                }
             }
             if shine > 0.1 && gleam > 0.86 + 0.11 * polish {
                 if thing {
@@ -1043,14 +1060,21 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
                     shines = in_ramp(5.0, ramp) * shine * 0.15;
                 }
             }
-            moved = step;
+            moved = step + rise * lit;
             color = in_ramp(own + step, ramp);
             if runs {
                 color = in_sea(own + step, ramp, sea);
             }
+            if rise > 0.0 {
+                var lifted = in_ramp(own + step + rise, ramp);
+                if runs {
+                    lifted = in_sea(own + step + rise, ramp, sea);
+                }
+                color = mix(color, lifted, lit);
+            }
             // A cliff has many sides, each lit a little less than the next, and all of one turns as the hour goes. So
             // there the color of shade comes by degrees, or whole stones would switch from day to night.
-            let shady = select(f32(shaded), floor((1.0 - smoothstep(0.40, 0.78, light)) * 5.0 + 0.5) / 5.0, craggy);
+            let shady = select(shaded, floor((1.0 - smoothstep(0.40, 0.78, light)) * 5.0 + 0.5) / 5.0, craggy);
             let shade_tint = mix(vec3<f32>(1.0), mix(vec3<f32>(0.90, 0.84, 1.04), vec3<f32>(0.66, 0.54, 0.92), deep), shady);
             color *= shade_tint;
             color = stained(color, tint, l.air.z * still, l.hue.x * still);

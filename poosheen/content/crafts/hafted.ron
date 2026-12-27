@@ -5,7 +5,7 @@
     front: 0.7,
     size: (1.1, 1.25),
     lies: (0, 40, 0),
-    hold: (at: (0, 0, 0.15)),
+    hold: (at: (0, 0, 0.15), turn: (0, -74, -88)),
     glint: (0.1, 0.1, "long"),
     sketch: (
         dials: [("reach", (0.48, 0.58)), ("bend", (-1, 1))],

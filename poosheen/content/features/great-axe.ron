@@ -6,7 +6,7 @@
     names: ["Axe"],
     sketch: (
         dials: [("edge", (0.85, 1.25))],
-        bones: [(name: "weapon", role: "held", turn: (18, 12, 0))],
+        bones: [(name: "weapon", role: "held", turn: (0, -74, -88))],
         parts: [
             (bone: "weapon", skin: "wood", shape: Limb(to: (0, 0, 0.92), from_r: 0.027, to_r: 0.027), at: (0, 0.03, -0.30)),
             (bone: "weapon", skin: "metal", shape: Box(("0.055 * edge", 0.020, "0.060 * edge"), 0.012), at: ("0.055 * edge", 0.03, 0.48), mirror: true),

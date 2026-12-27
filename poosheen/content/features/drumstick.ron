@@ -4,7 +4,7 @@
     words: ["swings"],
     sketch: (
         skins: [("meat", (ramp: "rust", shine: 0.6, polish: 0.5))],
-        bones: [(name: "tool", role: "held", turn: (-6, 12, 0))],
+        bones: [(name: "tool", role: "held", turn: (0, -74, -88))],
         parts: [
             (bone: "tool", skin: "horn", shape: Limb(to: (0, 0, 0.18), from_r: 0.032, to_r: 0.032), at: (0, 0.05, -0.02)),
             (bone: "tool", skin: "horn", shape: Ball(0.042), at: (0.03, 0.05, -0.05), mirror: true),

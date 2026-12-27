@@ -30,7 +30,8 @@
         // What has come down, to both sides of the way.
         (skin: 1, times: 5, shape: Box(("roll(0.07, 0.17, 15)", 0.1, "roll(0.05, 0.12, 16)"), 0.05), at: ("(wide + roll(0.12, 0.6, 17)) * ((i % 2) * 2 - 1)", "roll(0.26, 0.44, 18)", 0.06), turn: (0, "roll(-12, 12, 19)", "roll(0, 90, 20)")),
         (skin: 4, times: 8, shape: Blade(half: 0.045, length: "roll(0.14, 0.34, 21)", thick: 0.03, bend: 0.05), at: ("(wide + roll(0.06, 0.62, 22)) * ((i % 2) * 2 - 1)", "roll(0.32, 0.46, 23)", 0), turn: (0, "roll(-24, 24, 24)", 0)),
-        (bone: "root{i}", times: 5, skin: 2, when: "roll(0, 1, 25) < 0.35 + 0.6 * moss", shape: Limb(to: ("roll(-0.06, 0.06, 26)", 0.01, "-roll(0.18, 0.56, 27)"), from_r: 0.034, to_r: 0.01)),
+        // A fringe at both sides, longest at the edge: one root alone in the middle looks like a mistake.
+        (bone: "root{i}", times: 5, skin: 2, shape: Limb(to: ("roll(-0.06, 0.06, 26)", 0.01, "-0.04 - roll(0.14, 0.28, 27) * abs(i - 3) * (0.7 + 0.3 * moss)"), from_r: 0.034, to_r: 0.01)),
     ],
     marks: [
         (skin: 2, times: "floor(2 + moss * 7)", shape: Egg(("roll(0.1, 0.26, 28)", 0.4, "roll(0.05, 0.11, 29)")), at: ("roll(-0.9, 0.9, 30)", 0, "high + roll(0.36, 0.72, 31)")),

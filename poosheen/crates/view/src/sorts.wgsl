@@ -27,7 +27,7 @@ fn shone_on(p: vec2<i32>, k: i32, z: i32, parts: u32) -> bool {
     // How far the borders of steps may be off at most, see `ragged`.
     let own = textureLoad(paint, p, 0).z * 6.0;
     let off = (0.6 + max(own - 3.0, 0.0) * 0.14) * l.k.fine_ragged;
-    let least = 0.499 / (l.k.lamp_steps * (1.0 + off));
+    let least = pow(0.999 / (l.k.lamp_steps * (1.0 + off)), FADES);
     var fire = 0.0;
     var fog = 0.0;
     for (var i = 0; i < count; i++) {

@@ -3,7 +3,7 @@
     fit: (weight: 1.2, only: ["handed"], suits: [("guard", 1.5), ("swarmer", 1.6), ("archer", 0), ("summoner", 0), ("brute", 0.7)], never: ["folk"]),
     words: ["blade", "swings"],
     sketch: (
-        bones: [(name: "weapon", role: "held", turn: (20, 18, 0))],
+        bones: [(name: "weapon", role: "held", turn: (0, -74, -88))],
         parts: [
             (bone: "weapon", skin: "wood", shape: Limb(to: (0, 0, 0.10), from_r: 0.03, to_r: 0.03), at: (0, 0.03, -0.06)),
             (bone: "weapon", skin: "trim", shape: Box((0.085, 0.03, 0.022), 0.01), at: (0, 0.03, 0.06)),
