@@ -16,6 +16,10 @@ const ROOM: f64 = 11.0;
 const TRACES: f64 = 0.45;
 /// How much rather that is of the lord than of the place.
 const OWN: f64 = 6.0;
+/// Groups that a lord's room has at least, and that are the lord's own: a room shows who fights in it.
+const OWED: usize = 4;
+/// Places tried for each of those.
+const TRIES: usize = 4;
 /// Tiles of floor to one patch of other ground.
 const PATCH: f64 = 34.0;
 
@@ -72,8 +76,20 @@ pub fn strew(w: &mut Work, n: NodeId, told: &mut Vec<Ref<Cluster>>) {
     // Where a middle may be, asked for once a room.
     let mut free: BTreeMap<String, Vec<Point>> = BTreeMap::new();
     let mut middles: Vec<Point> = Vec::new();
-    for _ in 0..rng.poisson(much * floor / ROOM) {
-        let Some(i) = rng.weighted(fit.iter().map(|x| x.1)) else {
+    let owed = if lord.is_some() { OWED } else { 0 };
+    let many = rng.poisson(much * floor / ROOM);
+    for turn in 0..many.max(owed * TRIES) {
+        // The turns beyond are for what is owed: not every place has room for every group.
+        if turn >= many && middles.len() >= owed {
+            break;
+        }
+        // What is the lord's own comes first, while there is room for it.
+        let own = |r| w.content.clusters[r].traces.is_some();
+        let first = middles.len() < owed && fit.iter().any(|x| x.1 > 0.0 && own(x.0));
+        let Some(i) = rng.weighted(
+            fit.iter()
+                .map(|x| if first && !own(x.0) { 0.0 } else { x.1 }),
+        ) else {
             return;
         };
         let kind = fit[i].0;

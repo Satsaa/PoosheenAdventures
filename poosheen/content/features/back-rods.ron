@@ -1,0 +1,18 @@
+// It collects lightning. This is where it keeps it.
+(
+    slot: "dragon-back",
+    fit: (only: ["storm-wyrm"], weight: 150),
+    names: ["Charged"],
+    breaks: false,
+    light: (color: 0xa0c8ff, reach: 3.0, power: 0.8, flicker: 0.6),
+    sketch: (
+        dials: [("horns", (0.9, 1.2))],
+        skins: [("rod", (ramp: "brass", shine: 0.9, polish: 0.6)), ("charge", (ramp: "ice", glow: 1.0, sheds: Some("item-storm"))), ("arc", (ramp: "window-light", glow: 1.0))],
+        parts: [
+            (times: 3, skin: "rod", shape: Limb(to: (0, -0.05, "(0.27 - 0.045 * abs(i - 2)) * horns"), from_r: 0.026, to_r: 0.015), at: (0, "hy * (1.05 - 0.5 * i)", "hz * 0.85")),
+            (times: 3, skin: "rod", shape: Ring(r: 0.048, tube: 0.013), at: (0, "hy * (1.05 - 0.5 * i) - 0.02", "hz * 0.85 + 0.10")),
+            (times: 3, skin: "arc", shape: Ball(0.045), at: (0, "hy * (1.05 - 0.5 * i) - 0.05", "hz * 0.85 + (0.29 - 0.045 * abs(i - 2)) * horns")),
+            (times: 3, skin: "charge", shape: Ball(0.15), at: (0, "hy * (1.05 - 0.5 * i) - 0.05", "hz * 0.85 + 0.25 * horns")),
+        ],
+    ),
+)

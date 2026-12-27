@@ -1,6 +1,7 @@
 (
     name: "Bolt",
     fit: (only: ["staff", "magic"], weight: 6),
+    words: ["conjuring"],
     strikes: Shot(far: 7, count: 3, angle: 40, speed: 4),
     seconds: (0.9, 0.25, 0.5),
     frames: (9, 4, 5),

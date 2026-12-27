@@ -1,7 +1,8 @@
 // What it breathes it has been keeping warm for years.
 (
     name: "Dragon fire",
-    fit: (needs: ["dragon", "foe"], weight: 2, suits: [("fiery", 6), ("fire", 6), ("dry", 2), ("rocky", 1.5)], never: ["ice", "water", "cold"]),
+    fit: (needs: ["dragon", "foe"], only: ["fire-wyrm"], weight: 40),
+    words: ["breath", "burning"],
     strikes: Reach(far: 2.4, wide: 1.8),
     seconds: (1.0, 1.1, 0.7),
     frames: (9, 12, 7),

@@ -1,7 +1,8 @@
-// First the light, and then you count, and there is nothing to count.
+// First the light, and then what the light was about.
 (
-    name: "Storm breath",
-    fit: (needs: ["dragon", "foe"], weight: 4, only: ["high", "shore", "open", "winding", "storm-land"], suits: [("winding", 2.5), ("high", 1.6), ("storm-land", 5)], never: ["fire", "dungeon", "cave"]),
+    name: "Dragon storm",
+    fit: (needs: ["dragon", "foe"], only: ["storm-wyrm"], weight: 40),
+    words: ["breath", "sparking"],
     strikes: Reach(far: 2.4, wide: 1.8),
     seconds: (1.0, 1.1, 0.7),
     frames: (9, 12, 7),

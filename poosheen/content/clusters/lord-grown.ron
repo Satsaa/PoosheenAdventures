@@ -1,0 +1,12 @@
+(
+    name: "What it let grow",
+    about: "It is quite proud of these.",
+    traces: Some((only: ["crystallising", "crystal-wyrm"], weight: 5.2)),
+    weight: 1,
+    by: [(Edge, 2), (Corners, 1)],
+    bed: Some((of: Is("crystal"), wide: (2, 4), deep: (2, 3))),
+    things: [
+        (what: Things([("crystal-cluster", 2), ("great-crystal", 1)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("crystal-shards", 3), ("crystal-cluster", 1)]), many: (1, 3), far: (1, 2)),
+    ],
+)

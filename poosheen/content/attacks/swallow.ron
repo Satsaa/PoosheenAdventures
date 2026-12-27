@@ -2,6 +2,7 @@
 (
     name: "Swallow",
     fit: (needs: ["burrowing"], weight: 6),
+    words: ["seizing"],
     strikes: Reach(far: 1.7, wide: 1.0),
     seconds: (0.9, 0.3, 0.8),
     frames: (9, 6, 7),

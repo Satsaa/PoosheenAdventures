@@ -67,6 +67,7 @@
         sockets: [
             (name: "wing", bone: "body", at: ("bw * 0.62", "bl * 0.30", "bh * 0.78"), both: true, takes: ["great-wings"], dims: ("bw", "bl", "bh"), chance: 9),
             (name: "skull", bone: "head", takes: ["dragon-head"], size: 1.06, chance: 9),
+            (name: "back", bone: "body", takes: ["dragon-back"], dims: ("bw", "bl", "bh"), chance: 9),
             (name: "end", bone: "tail{tn}", takes: ["tail-end"]),
             (name: "pattern", bone: "body", takes: ["pattern"], dims: ("bw", "bl", "bh"), chance: 0.4),
             (name: "bane", bone: "body", takes: ["bane"], dims: ("bw", "bl", "bh"), chance: "(rank > 0) * 0.25"),

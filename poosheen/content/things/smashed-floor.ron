@@ -1,0 +1,7 @@
+(
+    name: "Smashed floor",
+    about: "Something came down here, and did not mind what was under it.",
+    tags: ["stone"],
+    size: (2, 2),
+    models: [("smashed-floor", 1)],
+)

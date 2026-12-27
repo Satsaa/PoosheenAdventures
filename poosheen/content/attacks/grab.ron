@@ -1,6 +1,7 @@
 (
     name: "Grab",
     fit: (only: ["grabber", "tentacled", "grabbing"], weight: 3),
+    words: ["seizing"],
     with: ["arm", "limb"],
     strikes: Grab(far: 1.3),
     seconds: (0.7, 0.24, 0.6),

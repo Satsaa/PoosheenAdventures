@@ -2,6 +2,7 @@
 (
     name: "Tail lash",
     fit: (needs: ["dragon"], weight: 2.5, suits: [("tail-club", 2)], never: ["winding"]),
+    words: ["sweeping"],
     strikes: Ring(far: 1.5),
     seconds: (0.7, 0.45, 0.6),
     frames: (7, 9, 6),
