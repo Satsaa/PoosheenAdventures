@@ -13,12 +13,23 @@ fn is_bare() -> bool {
     return l.hue.w <= 0.0 || (l.soil.x <= 0.0 && l.soil.y <= 0.0);
 }
 
+// For each spot of four pixels in a square, line by line, which pixels `contact` has to ask: see near.wgsl.
+@group(0) @binding(18) var corners: texture_2d<u32>;
+
+// The number of the spot of its square that a pixel is in.
+fn spot_in(p: vec2<i32>) -> u32 {
+    return u32((p.x >> 2u) & 1) + u32((p.y >> 2u) & 1) * 2u;
+}
+
 // Goes to red.
 @fragment
 fn fs_sun(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let p = vec2<i32>(floor(pos.xy));
-    let near = nearby(p);
-    if l.on.y == 0 || l.sun.w <= 0.02 || (near.z & SUN_ANY) == 0u {
+    var near = nearby(p);
+    // What gets to its square may not get to its own spot.
+    let own = near.y >> spot_in(p);
+    near.z &= ~(select(SUN_THINGS, 0u, (own & 1u) != 0u) | select(SUN_LAND, 0u, (own & 16u) != 0u) | select(SUN_LESS, 0u, (own & 256u) != 0u));
+    if l.on.y == 0 || l.sun.w <= 0.02 || (near.z & (SUN_THINGS | SUN_LAND)) == 0u {
         return vec4<f32>(0.0);
     }
     let k = kind(p);
@@ -52,20 +63,21 @@ fn fs_sun(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
 @fragment
 fn fs_sky(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let p = vec2<i32>(floor(pos.xy));
-    let near = nearby(p);
-    if near.w == 0u || l.k.fine_contact <= 0.0 || !is_seen(p) {
+    if l.k.fine_contact <= 0.0 || !is_seen(p) {
+        return vec4<f32>(0.0);
+    }
+    let asks = textureLoad(corners, p / SQUARE + vec2<i32>(0, i32(textureDimensions(corners).y) / 2), 0)[spot_in(p)];
+    if asks == 0u {
         return vec4<f32>(0.0);
     }
     let k = kind(p);
     let what = sort_of(k);
     let rock = what >= 1 && what <= 8;
-    let z = height(p);
-    let lowest = f32(i32(near.y) - 8192 - z) <= 3.0 * l.soil.w / 32.0;
-    if k == 0 || (k & 32) != 0 || rock || what == MELT || (what == OUTSIDE && l.hue.w <= 0.0) || lowest {
+    if k == 0 || (k & 32) != 0 || rock || what == MELT || (what == OUTSIDE && l.hue.w <= 0.0) {
         return vec4<f32>(0.0);
     }
     if is_bare() && normalize(textureLoad(normals, p, 0).xyz * 255.0 - 128.0).z <= 0.9 {
         return vec4<f32>(0.0);
     }
-    return vec4<f32>(0.0, contact(p, z, near.w), 0.0, 1.0);
+    return vec4<f32>(0.0, contact(p, height(p), asks), 0.0, 1.0);
 }

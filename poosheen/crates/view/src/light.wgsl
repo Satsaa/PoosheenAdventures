@@ -171,32 +171,46 @@ fn of_spots(p: vec2<i32>, z: i32, thing: bool, color: i32, hard: bool, near: u32
     let at = (vec2<f32>(p) + 0.5) / f32(grain) - 0.5;
     let base = vec2<i32>(floor(at));
     let f = at - floor(at);
+    // Between four that are all dark or all lit it is the same, whatever they lie on.
+    var each = vec4<f32>(-1.0);
+    for (var i = 0; i < 4; i++) {
+        let q = (base + vec2<i32>(i & 1, i >> 1u)) * grain + grain / 2;
+        if !inside(q) {
+            continue;
+        }
+        if color < 0 {
+            each[i] = kept(q).x;
+        } else {
+            each[i] = in_mask(q, color);
+        }
+    }
+    if all(each <= vec4<f32>(0.0)) {
+        return 0.0;
+    }
+    if all(each == vec4<f32>(1.0)) {
+        return 1.0;
+    }
     var sum = 0.0;
-    var all = 0.0;
+    var whole = 0.0;
     var hit = 0.0;
     var most = 0.0;
     for (var i = 0; i < 4; i++) {
         let o = vec2<i32>(i & 1, i >> 1u);
         let q = (base + o) * grain + grain / 2;
-        if !inside(q) {
+        let much = each[i];
+        if much < 0.0 {
             continue;
-        }
-        var much = 0.0;
-        if color < 0 {
-            much = kept(q).x;
-        } else {
-            much = in_mask(q, color);
         }
         let w = select(1.0 - f.x, f.x, o.x == 1) * select(1.0 - f.y, f.y, o.y == 1) * select(0.001, 1.0, together(p, z, thing, q, near));
         sum += much * w;
-        all += w;
+        whole += w;
         hit += select(0.0, w, much > 0.0);
         most = max(most, much);
     }
     if !hard {
-        return sum / max(all, 0.00001);
+        return sum / max(whole, 0.00001);
     }
-    return select(0.0, most, hit * 2.0 >= all && all > 0.0);
+    return select(0.0, most, hit * 2.0 >= whole && whole > 0.0);
 }
 
 // The shadow of things on a pixel in the light of a color of the mask. `near` is what `nearby` knows.

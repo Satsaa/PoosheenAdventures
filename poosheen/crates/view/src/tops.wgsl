@@ -23,6 +23,8 @@ struct Known {
     @location(0) all: vec4<u32>,
     // The highest pixel but for flames in each spot of spots.wgsl, line by line.
     @location(1) highs: vec4<u32>,
+    // The lowest pixel of open ground in each of them, all that `contact` in light.wgsl may darken, or as high as can be.
+    @location(2) lows: vec4<u32>,
 };
 
 @fragment
@@ -33,6 +35,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Known {
     var low = 65535u;
     var land = 0u;
     var highs = vec4<u32>(0u);
+    var lows = vec4<u32>(65535u);
     var grounds = 0u;
     var things = false;
     var gaps = false;
@@ -48,15 +51,19 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Known {
             let z = u32(r.x * 255.0 + 0.5) + u32(r.y * 255.0 + 0.5) * 256u;
             high = max(high, z);
             low = min(low, z);
+            let here = vec4<i32>((x >> 2u) + (y >> 2u) * 2) == vec4<i32>(0, 1, 2, 3);
             if (k & 32u) == 0u {
+                let sort = 1u << (k & 31u);
                 land = max(land, z);
-                grounds |= 1u << (k & 31u);
+                grounds |= sort;
+                if (sort & (ROCK | (1u << 10u))) == 0u {
+                    lows = min(lows, select(vec4<u32>(65535u), vec4<u32>(z), here));
+                }
             } else {
                 things = true;
             }
             if r.w < 0.5 {
-                let spot = (x >> 2u) + (y >> 2u) * 2;
-                highs = max(highs, select(vec4<u32>(0u), vec4<u32>(z), vec4<i32>(spot) == vec4<i32>(0, 1, 2, 3)));
+                highs = max(highs, select(vec4<u32>(0u), vec4<u32>(z), here));
             }
         }
     }
@@ -73,5 +80,5 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Known {
     all |= select(0u, 2u, (grounds & water) != 0u);
     all |= select(0u, 4u, (grounds & ~(water | (1u << 10u) | (1u << 12u))) != 0u);
     all |= select(0u, 53u, things) | select(0u, 48u, gaps);
-    return Known(vec4<u32>(high, low, all, land), highs);
+    return Known(vec4<u32>(high, low, all, land), highs, lows);
 }

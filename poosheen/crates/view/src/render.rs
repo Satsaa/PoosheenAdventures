@@ -337,6 +337,10 @@ struct Targets {
     tops: wgpu::TextureView,
     /// The highest pixel but for flames in each of the four spots of a square.
     highs: wgpu::TextureView,
+    /// The lowest pixel of open ground in each of those.
+    lows: wgpu::TextureView,
+    /// Which pixels each spot of a square asks for the shade in corners, in the lower half, as `rays` has it.
+    corners: wgpu::TextureView,
     /// The highest land in blocks of [`BLOCK`] squares.
     blocks: wgpu::TextureView,
     /// What is asked of a square all at once by `near.wgsl`, and whether something may be on the way to the sun.
@@ -1099,20 +1103,20 @@ fn rings(wide: f32) -> [[i32; 2]; 32] {
     })
 }
 
-/// Which of the 32 pixels that `contact` in `light.wgsl` asks, for a pixel anywhere in a square, may lie in each spot in and
-/// around that square, by bits. `wide` is how far it looks, in pixels. What lies beyond the last spots counts to those.
+/// Which of the 32 pixels that `contact` in `light.wgsl` asks, for a pixel anywhere in a spot, may lie in each spot around
+/// that one, by bits. `wide` is how far it looks, in pixels. What lies beyond the last spots counts to those.
 fn corner_asks(wide: f32) -> [u32; 256] {
-    // As `HELD` in `near.wgsl`: so many spots on each side of the two of a square.
+    // As `HELD` in `near.wgsl`: so many spots on each side of one.
     const HELD: i32 = 7;
-    let spot = |v: i32| v.div_euclid(SPOT as i32).clamp(-HELD, HELD + 1) + HELD;
+    let spot = |v: i32| v.div_euclid(SPOT as i32).clamp(-HELD, HELD) + HELD;
     let mut out = [0; 256];
     let asked = rings(wide);
     for i in 0..32 {
         let [east, south] = asked[i];
-        let span = |v: i32| spot(v)..=spot(v + SQUARE as i32 - 1);
+        let span = |v: i32| spot(v)..=spot(v + SPOT as i32 - 1);
         for y in span(south) {
             for x in span(east) {
-                out[(y * 16 + x) as usize] |= 1 << i;
+                out[(y * (2 * HELD + 1) + x) as usize] |= 1 << i;
             }
         }
     }
@@ -1212,7 +1216,7 @@ impl Renderer {
             (
                 "tops",
                 shader("tops.wgsl", include_str!("tops.wgsl")),
-                &[plain(TOPS), plain(TOPS)][..],
+                &[plain(TOPS), plain(TOPS), plain(TOPS)][..],
             ),
             (
                 "blocks",
@@ -1232,7 +1236,7 @@ impl Renderer {
             (
                 "near",
                 shader("near.wgsl", include_str!("near.wgsl")),
-                &[plain(RAYS)],
+                &[plain(RAYS), plain(RAYS)],
             ),
         ]
         .map(|(label, source, targets)| {
@@ -1650,6 +1654,8 @@ impl Renderer {
             lowest: view(&make("lowest", DEPTH, size)),
             tops: view(&make("tops", TOPS, squares)),
             highs: view(&make("highs", TOPS, squares)),
+            lows: view(&make("lows", TOPS, squares)),
+            corners: view(&make("corners", RAYS, (squares.0, squares.1 * 2))),
             blocks: view(&make("blocks", TOPS, in_spots(squares, BLOCK))),
             // As high as `rays`, which it is drawn with. The lower half stays empty.
             told: view(&make("told", RAYS, (squares.0, squares.1 * 2))),
@@ -3287,6 +3293,7 @@ impl Renderer {
             (14, &tex(&self.snow)),
             (15, &t.rays),
             (16, &mask),
+            (18, &t.corners),
         ];
         let some = |p: &wgpu::RenderPipeline, which: &[u32], smooth: Option<u32>| {
             let own: Vec<_> = read
@@ -3296,7 +3303,9 @@ impl Renderer {
                 .collect();
             bind_more(p, &self.light_data, &[], &own, smooth)
         };
-        let light = |p: &wgpu::RenderPipeline| bind_more(p, &self.light_data, &[], &read, Some(17));
+        // The last is only for `soft.wgsl`.
+        let light =
+            |p: &wgpu::RenderPipeline| bind_more(p, &self.light_data, &[], &read[..16], Some(17));
         self.groups = Some(Groups {
             lay: bind(&self.lay, &self.view_data, &pictures),
             draw: bind(&self.draw, &self.view_data, &pictures),
@@ -3340,7 +3349,11 @@ impl Renderer {
                 &self.near_data,
                 &[&mask, &t.told, &t.layers[2]],
             ),
-            near: bind(&self.near, &self.near_data, &[&t.spots, &t.told, &t.highs]),
+            near: bind(
+                &self.near,
+                &self.near_data,
+                &[&t.spots, &t.told, &t.highs, &t.lows],
+            ),
             mask: [0, 1, 2].map(|i| {
                 bind(
                     &self.mask[i],
@@ -3356,7 +3369,7 @@ impl Renderer {
             }),
             soft: [
                 some(&self.lights.soft[0], &[1, 2, 3, 15, 16], None),
-                some(&self.lights.soft[1], &[1, 2, 3, 15], None),
+                some(&self.lights.soft[1], &[1, 2, 3, 18], None),
             ],
             sort: some(&self.lights.sort, &[1, 2, 3, 5, 6, 7, 12, 14, 15], Some(17)),
             light: self.lights.parts.iter().map(light).collect(),
@@ -3659,7 +3672,11 @@ impl Renderer {
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("tops"),
-                color_attachments: &[attachment(&t.tops), attachment(&t.highs)],
+                color_attachments: &[
+                    attachment(&t.tops),
+                    attachment(&t.highs),
+                    attachment(&t.lows),
+                ],
                 timestamp_writes: time(Pass::Land, true, false),
                 ..Default::default()
             });
@@ -3718,7 +3735,7 @@ impl Renderer {
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("near"),
-                color_attachments: &[onto(&t.rays)],
+                color_attachments: &[onto(&t.rays), attachment(&t.corners)],
                 timestamp_writes: time(Pass::Land, false, true),
                 ..Default::default()
             });
