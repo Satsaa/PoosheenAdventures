@@ -904,20 +904,22 @@ fn tuned(name: &str, built_in: &'static str) -> String {
 
 /// Which parts each program of the light has, by the bits in `light.wgsl`, those with less first. `sorts.wgsl` gives each
 /// pixel to the first that has all it needs.
-const PROGRAMS: [u32; 8] = [
+const PROGRAMS: [u32; 9] = [
     0,
     LAMPS,
     WATERS,
+    WATERS | SHORES,
     MAGIC,
-    LAMPS | WATERS | MAGIC,
+    LAMPS | WATERS | SHORES | MAGIC,
     SNOWS,
     LAMPS | SNOWS,
-    15,
+    LAMPS | WATERS | SHORES | MAGIC | SNOWS,
 ];
 const LAMPS: u32 = 1;
 const WATERS: u32 = 2;
 const MAGIC: u32 = 4;
 const SNOWS: u32 = 8;
+const SHORES: u32 = 16;
 
 /// The programs that go over the picture for the light.
 struct Lights {
@@ -975,7 +977,7 @@ impl Lights {
                 "fs_sort",
             ),
             parts: PROGRAMS.map(|has| {
-                let source = source.replace("const HAS = 15u;", &format!("const HAS = {has}u;"));
+                let source = source.replace("const HAS = 31u;", &format!("const HAS = {has}u;"));
                 light(device, "light", &source, wgpu::CompareFunction::Equal)
             }),
         }
@@ -1743,13 +1745,7 @@ impl Renderer {
         let down = (shore.points.len() as u32 / across).clamp(1, most);
         let size = (across.min(most), down);
         self.shore = data_texture(&self.device, "shore", size, wgpu::TextureFormat::Rgba8Uint);
-        let points: Vec<[u8; 4]> = shore
-            .points
-            .chunks_exact(across as usize)
-            .take(down as usize)
-            .flat_map(|row| &row[..size.0 as usize])
-            .copied()
-            .collect();
+        let points = shore.with_open(size.0 as usize, down as usize);
         write_rows(
             &self.queue,
             &self.shore,
@@ -1789,14 +1785,15 @@ impl Renderer {
         self.swaps_known.clear();
         let palette = supply.palette();
         let mut rows = palette.rows.clone();
-        // Colors have no use for how clear they are: there each liquid names its scum, low byte and high, from 1.
+        // Colors have no use for how clear they are: there each liquid names its scum: what is left of it by 255, from 1,
+        // so that 0 there is none at all, and how often that goes into it.
         for row in &mut rows {
             row[0][3] = 0;
             row[1][3] = 0;
         }
         for (liquid, scum) in &palette.scum {
             if let Some(row) = rows.get_mut(usize::from(*liquid)) {
-                [row[0][3], row[1][3]] = (scum + 1).to_le_bytes();
+                [row[0][3], row[1][3]] = [(scum % 255) as u8 + 1, (scum / 255) as u8];
             }
         }
         self.palette = data_texture(

@@ -32,13 +32,15 @@ const VIEWS = false;
 
 // The parts that this program has. The renderer makes several of it, by putting less here, and sorts.wgsl gives each pixel to
 // one with all that it needs: a program with everything needs so much room for each pixel that cards run it for few at a time.
-const HAS = 15u;
-const ALL = 15u;
-// Lamps, liquids and what stands in them, magic and what hangs in the sky, snow.
+const HAS = 31u;
+const ALL = 31u;
+// Lamps, liquids, magic and what hangs in the sky, snow, and where liquids meet something: banks, what stands in them, and
+// puddles. Open water has no use for the last, and most water is open.
 const LAMPS = 1u;
 const WATERS = 2u;
 const MAGIC = 4u;
 const SNOWS = 8u;
+const SHORES = 16u;
 
 @group(0) @binding(1) var paint: texture_2d<f32>;
 @group(0) @binding(2) var normals: texture_2d<f32>;
@@ -734,7 +736,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
     var damp = 0.0;
     if filled && l.hue.w > 0.0 && l.soil.x > 0.0 {
         let at = vec2<f32>(world);
-        if (HAS & WATERS) != 0u && (what == DAMP || what == WET) {
+        if (HAS & SHORES) != 0u && (what == DAMP || what == WET) {
             let deep_in = puddle(at, what);
             pool = deep_in > 0.0;
             brim = deep_in < 0.018;
@@ -1061,9 +1063,10 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
                 }
             }
             moved = step + rise * lit;
-            color = in_ramp(own + step, ramp);
             if runs {
                 color = in_sea(own + step, ramp, sea);
+            } else {
+                color = in_ramp(own + step, ramp);
             }
             if rise > 0.0 {
                 var lifted = in_ramp(own + step + rise, ramp);
@@ -1111,16 +1114,16 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             color *= vec3<f32>(0.66, 0.68, 0.80);
         }
         if mirrors {
-            color = watered(color, p, z, world, tint, still, ramp, own, sea, !is_water(what), select(max(damp * 0.4, f32(pool)), 1.0, is_water(what)));
+            color = watered(color, p, z, world, tint, still, ramp, own, sea, (HAS & SHORES) != 0u && !is_water(what), near_by.z, select(max(damp * 0.4, f32(pool)), 1.0, is_water(what)));
             if shimmer.x + shimmer.y + shimmer.z > 0.0 {
                 let share = select(damp * 0.5, 1.0, is_water(what) || pool);
                 let seen = floor(min(shimmer * l.k.reflection_lamps, vec3<f32>(1.0)) * 4.0 + 0.5) / 4.0 * share;
                 color += seen * (vec3<f32>(1.0) - color) * 0.75;
                 shines = max(shines, seen * 0.35);
             }
-        } else if (HAS & WATERS) != 0u && (thing || what == 0 || what == SPAN) {
+        } else if (HAS & SHORES) != 0u && (thing || what == 0 || what == SPAN) {
             color = standing(color, p, z, k, world, tint, still);
-        } else if (HAS & WATERS) != 0u && what == EDGE && !snowed && l.sea.x != 0.0 && (square(min(p + vec2<i32>(0, 2), l.size.xy - 1)).z & LIQUID) != 0u {
+        } else if (HAS & SHORES) != 0u && what == EDGE && !snowed && l.sea.x != 0.0 && (square(min(p + vec2<i32>(0, 2), l.size.xy - 1)).z & LIQUID) != 0u {
             color = washed(color, p, z, world, tint, still);
         }
         if (HAS & MAGIC) != 0u && hung.w > 0.0 {

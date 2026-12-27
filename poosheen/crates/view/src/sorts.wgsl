@@ -80,13 +80,17 @@ fn parts_of(p: vec2<i32>, k: i32) -> u32 {
         }
         if is_water(what) || what == MELT || what == FALL {
             parts |= WATERS;
+            // As far as `to_bank` and `bank_in` look.
+            if (near.z & BANKS) != 0u {
+                parts |= SHORES;
+            }
         }
         if open && l.soil.x > 0.0 && (what == DAMP || what == WET) && puddle(vec2<f32>(p + l.corner), what) > -SHORE {
-            parts |= WATERS;
+            parts |= WATERS | SHORES;
         }
         // What water may stand around or wash over. A span looks for it further down.
         if l.sea.x != 0.0 && (what == SPAN || ((near.z & LIQUIDS) != 0u && (thing || what == 0 || what == EDGE))) {
-            parts |= WATERS;
+            parts |= WATERS | SHORES;
         }
         // Thin snow lies in patches, and most ground between them has none.
         if open && l.soil.y > 0.0 && snowy(p, k, near.z) {

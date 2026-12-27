@@ -19,6 +19,9 @@ const ROUNDS: usize = 12;
 const CLEAR: [f32; 2] = [0.3, 2.4];
 /// Points over which one liquid turns into another, to each side.
 const MIXES: u16 = 5;
+/// So far from land, in the parts of a tile that a byte has, no shader tells one distance from another: nothing in
+/// `water.wgsl` asks beyond 1.9 tiles.
+const OUT: u8 = 77;
 /// Tiles beyond which a tile changes nothing. Evening out reaches farthest: over [`ROUNDS`] points to find out where, over
 /// as many again to do it, and over the points beside those.
 const REACH: i32 = 15;
@@ -362,6 +365,41 @@ fn squares(area: &Area, changed: impl Iterator<Item = core_::Point>) -> BTreeSet
 }
 
 impl Shore {
+    /// The points as shaders get them, of so many from the west and north. One without another liquid says in its last
+    /// byte whether all that a pixel between it and the next may lie between are as deep as it, and out on the water:
+    /// lines of equal depth wander by less than a point, so that is one more to each side.
+    pub fn with_open(&self, across: usize, down: usize) -> Vec<[u8; 4]> {
+        let rows = self.points.chunks_exact(self.across as usize).take(down);
+        let mut out: Vec<[u8; 4]> = rows.flat_map(|row| &row[..across]).copied().collect();
+        // For each point of the row before, how many are alike from there up of which the four to the west are as well.
+        let mut alike = vec![0u8; across];
+        for y in 0..out.len() / across {
+            let row = y * across;
+            let mut run = 0u8;
+            for x in 0..across {
+                let p = out[row + x];
+                // Just between two of the parts of a step that `between` goes in, rounding could tell one from the other.
+                let open = p[2] == 0 && p[1] >= OUT && p[0] % 40 != 20;
+                let as_before = x > 0 && out[row + x - 1][0] == p[0];
+                run = match (open, as_before) {
+                    (false, _) => 0,
+                    (true, false) => 1,
+                    (true, true) => (run + 1).min(4),
+                };
+                let as_above = y > 0 && out[row - across + x][0] == p[0];
+                alike[x] = match (run == 4, as_above) {
+                    (false, _) => 0,
+                    (true, false) => 1,
+                    (true, true) => (alike[x] + 1).min(4),
+                };
+                if alike[x] == 4 {
+                    out[row - 2 * across + x - 2][3] = 1;
+                }
+            }
+        }
+        out
+    }
+
     /// `None` for an area without any liquid.
     pub fn of(area: &Area, content: &Content) -> Option<Self> {
         wet(area).then(|| Self {
@@ -580,6 +618,34 @@ mod tests {
             differ += usize::from(new.as_ref() != Some(&shore));
         }
         assert!(differ > 3, "nothing changed");
+    }
+
+    /// Where a point is said to lie in open water, all it could be mixed with are as deep, and most of a lake is such.
+    #[test]
+    fn open_water_is_alike_all_around() {
+        let content = Content::embedded().expect("content");
+        let m = liquids(&content)[0];
+        for depth in 1..=3 {
+            let (s, _) = lake(&content, cell(Form::Liquid { depth }, 0, m));
+            let across = s.across as usize;
+            let down = s.points.len() / across;
+            let out = s.with_open(across, down);
+            let mut open = 0;
+            for (i, p) in out.iter().enumerate() {
+                let all = || {
+                    let (x, y) = (i % across, i / across);
+                    (x > 0 && y > 0 && x + 2 < across && y + 2 < down)
+                        && (0..16).all(|k| {
+                            let o = s.points[(y + k / 4 - 1) * across + x + k % 4 - 1];
+                            o[2] == 0 && o[0] == p[0] && o[1] >= OUT && o[0] % 40 != 20
+                        })
+                };
+                assert_eq!(p[..3], s.points[i][..3]);
+                assert_eq!(p[2] == 0 && p[3] == 1, all(), "point {i}");
+                open += usize::from(p[2] == 0 && p[3] == 1);
+            }
+            assert!(open > 200, "only {open} points at depth {depth}");
+        }
     }
 
     #[test]

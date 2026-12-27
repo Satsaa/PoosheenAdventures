@@ -19,12 +19,19 @@ fn depth_at(world: vec2<i32>, ramp: i32) -> Depth {
         return d;
     }
     let at = vec2<f32>(world) + 0.5;
+    let most = vec2<i32>(textureDimensions(shore)) - 1;
+    if !VIEWS {
+        // Where all points that this could lie between are alike, as they are out on most water, one says it all.
+        let v = textureLoad(shore, clamp(vec2<i32>(floor(at / l.sea.x)), vec2<i32>(0), most), 0);
+        if v.z == 0u && v.w != 0u {
+            return Depth(f32(v.x) / 80.0, f32(v.y) / 40.0, -1, 0.0);
+        }
+    }
     // Lines of equal depth wander a little, or they would run along the tiles.
     let off = vec2<f32>(billow(at / 15.0 + 3.0), billow(at / 15.0 + 60.0)) - 0.5;
     let q = (at + off * l.soil.w * 0.4) / l.sea.x;
     let b = vec2<i32>(floor(q));
     let f = fract(q);
-    let most = vec2<i32>(textureDimensions(shore)) - 1;
     d.far = 0.0;
     for (var i = 0; i < 4; i++) {
         let o = vec2<i32>(i & 1, i >> 1u);
@@ -66,7 +73,11 @@ const PARTS = 6.0;
 fn between(step: f32, ramp: i32) -> vec3<f32> {
     let s = floor(clamp(step, 0.0, 6.0) * PARTS + 0.5) / PARTS;
     let low = floor(s);
-    return mix(in_ramp(low, ramp), in_ramp(low + 1.0, ramp), s - low);
+    let own = in_ramp(low, ramp);
+    if s == low {
+        return own;
+    }
+    return mix(own, in_ramp(low + 1.0, ramp), s - low);
 }
 
 fn in_sea(step: f32, ramp: i32, d: Depth) -> vec3<f32> {
@@ -323,16 +334,17 @@ fn mirrored(before: vec3<f32>, seen: Image, at: vec2<f32>, tint: vec3<f32>, stil
 // A pixel of water or of a puddle with all that is seen in and on it.
 fn watered(
     before: vec3<f32>, p: vec2<i32>, z: i32, world: vec2<i32>, tint: vec3<f32>, still: f32, ramp: i32, own: f32,
-    d: Depth, pool: bool, much_of_it: f32,
+    d: Depth, pool: bool, near: u32, much_of_it: f32,
 ) -> vec3<f32> {
     var color = before;
     let at = vec2<f32>(world);
     let seen = image_in(p);
     var clear = 1.0;
     if !pool {
-        let named = textureLoad(palette, vec2<i32>(0, ramp), 0).w * 255.0 + textureLoad(palette, vec2<i32>(1, ramp), 0).w * 65280.0;
-        let scum = i32(named + 0.5) - 1;
-        if scum >= 0 {
+        // Most have none, and then the first says so.
+        let named = i32(textureLoad(palette, vec2<i32>(0, ramp), 0).w * 255.0 + 0.5);
+        if named > 0 {
+            let scum = named - 1 + i32(textureLoad(palette, vec2<i32>(1, ramp), 0).w * 255.0 + 0.5) * 255;
             let leaf = scum_at(world, d);
             let much = leaf.much;
             // Thin it only dulls the water, thick it is a skin.
@@ -340,10 +352,12 @@ fn watered(
             color = mix(color, stained(film, tint, l.air.z * still, l.hue.x * still), much * 0.25);
             clear = 1.0 - much * 0.25;
         }
-        let bank = bank_in(p);
-        if bank.x > 0 && l.k.reflection_strength > 0.0 {
-            let image = stained(in_ramp(f32(bank.z), bank.y), tint, l.air.z * still, l.hue.x * still) * 0.9;
-            color = mix(color, image, 0.7 * l.k.reflection_strength * clear);
+        if (HAS & SHORES) != 0u && (near & BANKS) != 0u && l.k.reflection_strength > 0.0 {
+            let bank = bank_in(p);
+            if bank.x > 0 {
+                let image = stained(in_ramp(f32(bank.z), bank.y), tint, l.air.z * still, l.hue.x * still) * 0.9;
+                color = mix(color, image, 0.7 * l.k.reflection_strength * clear);
+            }
         }
     }
     color = mirrored(color, seen, at, tint, still, much_of_it * clear);
@@ -358,7 +372,7 @@ fn watered(
         }
         // Where it meets land it laps, up and back again.
         var bank = Bank(9.0, false);
-        if l.k.foam_strength > 0.0 {
+        if (HAS & SHORES) != 0u && (near & BANKS) != 0u && l.k.foam_strength > 0.0 {
             bank = to_bank(p, z);
         }
         if bank.far < 8.0 && bank.built {
