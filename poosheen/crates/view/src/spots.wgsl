@@ -1,5 +1,5 @@
 // After the shadows and before near.wgsl: for each spot of a few pixels, in which colors of the mask there is any shadow,
-// and whether that of land is anything else than whole. Also how high it is there.
+// and whether that of land is anything else than whole.
 
 struct Near {
     // Where in the mask the corner of the picture is, pixels per spot of it, and how many layers hold shadows of things.
@@ -16,10 +16,14 @@ struct Near {
 };
 @group(0) @binding(0) var<uniform> n: Near;
 @group(0) @binding(1) var mask: texture_2d_array<f32>;
-@group(0) @binding(2) var rest: texture_2d<f32>;
+// The second picture of rays.wgsl.
+@group(0) @binding(2) var told: texture_2d<u32>;
+// For its size.
+@group(0) @binding(3) var rest: texture_2d<f32>;
 
-// Side of a spot, as in near.wgsl and render.rs.
+// Side of a spot, as in near.wgsl and render.rs, and of a square of tops.wgsl.
 const SPOT = 4;
+const SQUARE = 8;
 // So much of a shadow counts as all: light.wgsl takes what differs less for the same.
 const ALL = 0.9875;
 
@@ -29,7 +33,7 @@ fn vs(@builtin(vertex_index) v: u32) -> @builtin(position) vec4<f32> {
 }
 
 // A bit for each color of the mask where there is any. Third of the shadow of land: 1 for any, 2 for not all, and from 256
-// on how wide any of it is blurred at most, in quarters of a pixel. Last the highest pixel but for flames, as it is stored.
+// on how wide any of it is blurred at most, in quarters of a pixel.
 @fragment
 fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
     let corner = vec2<i32>(floor(pos.xy)) * SPOT;
@@ -37,8 +41,13 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
     let grain = n.mask.z;
     let across = vec2<i32>(textureDimensions(mask)) * grain;
     let land = i32(textureNumLayers(mask)) - 1;
+    // Where nothing is in the way there is no shadow of land: land.wgsl has not even looked.
+    let way = (textureLoad(told, corner / SQUARE, 0).z & 0xffffu) != 0u;
     var some = 0u;
-    var sun = 0u;
+    var sun = select(2u, 0u, way);
+    if !way && n.mask.w == 0 {
+        return vec4<u32>(0u, 0u, sun, 0u);
+    }
     var wide = 0.0;
     for (var y = 0; y < SPOT; y += grain) {
         for (var x = 0; x < SPOT; x += grain) {
@@ -49,13 +58,16 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
             // See `in_mask` and `kept` in light.wgsl.
             let at = p + n.mask.xy;
             let held = select(at, at - across, at >= across) / grain;
-            let g = textureLoad(mask, p / grain, land, 0).xy;
-            sun |= select(0u, 1u, g.x > 0.0) | select(0u, 2u, g.x < ALL);
             for (var i = 0; i < n.mask.w; i++) {
                 let bits = vec4<u32>(1u, 2u, 4u, 8u) << vec4<u32>(u32(i) * 4u);
                 let a = select(vec4<u32>(0u), bits, textureLoad(mask, held, i, 0) > vec4<f32>(0.0));
                 some |= a.x | a.y | a.z | a.w;
             }
+            if !way {
+                continue;
+            }
+            let g = textureLoad(mask, p / grain, land, 0).xy;
+            sun |= select(0u, 1u, g.x > 0.0) | select(0u, 2u, g.x < ALL);
             if g.x > 0.0 {
                 // As `kept` has it.
                 let far = (1.0 - g.y) * (1.0 - g.y) * n.soft.w;
@@ -63,15 +75,5 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
             }
         }
     }
-    var high = 0u;
-    for (var i = 0; i < SPOT * SPOT; i++) {
-        let p = corner + vec2<i32>(i % SPOT, i / SPOT);
-        if p.x < size.x && p.y < size.y {
-            let r = textureLoad(rest, p, 0);
-            if r.w < 0.5 {
-                high = max(high, u32(r.x * 255.0 + 0.5) + u32(r.y * 255.0 + 0.5) * 256u);
-            }
-        }
-    }
-    return vec4<u32>(some, 0u, sun | (u32(ceil(wide * 4.0)) << 8u), high);
+    return vec4<u32>(some, 0u, sun | (u32(ceil(wide * 4.0)) << 8u), 0u);
 }

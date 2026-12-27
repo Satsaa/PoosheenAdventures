@@ -58,6 +58,8 @@ const RAYS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Uint;
 const SQUARE: u32 = 8;
 /// Side of a spot in `spots.wgsl`.
 const SPOT: u32 = 4;
+/// Squares along a block of `blocks.wgsl`, as there.
+const BLOCK: u32 = 4;
 /// Beyond what is drawn what throws shadows by lamps still counts.
 const AROUND: i32 = 64;
 
@@ -333,6 +335,12 @@ struct Targets {
     /// Which of all that is laid into water is nearest to it.
     lowest: wgpu::TextureView,
     tops: wgpu::TextureView,
+    /// The highest pixel but for flames in each of the four spots of a square.
+    highs: wgpu::TextureView,
+    /// The highest land in blocks of [`BLOCK`] squares.
+    blocks: wgpu::TextureView,
+    /// What is asked of a square all at once by `near.wgsl`, and whether something may be on the way to the sun.
+    told: wgpu::TextureView,
     /// The same, with where on the way to the sun something may be. Below that is what there is around each square, as
     /// the light may read no picture more.
     rays: wgpu::TextureView,
@@ -495,6 +503,7 @@ pub struct Renderer {
     mirror: wgpu::RenderPipeline,
     foam: wgpu::RenderPipeline,
     tops: wgpu::RenderPipeline,
+    blocks: wgpu::RenderPipeline,
     rays: wgpu::RenderPipeline,
     land_shade: wgpu::RenderPipeline,
     spots: wgpu::RenderPipeline,
@@ -603,6 +612,7 @@ struct Groups {
     draw: wgpu::BindGroup,
     mirror: [wgpu::BindGroup; 2],
     tops: wgpu::BindGroup,
+    blocks: wgpu::BindGroup,
     rays: wgpu::BindGroup,
     land: wgpu::BindGroup,
     spots: wgpu::BindGroup,
@@ -658,6 +668,13 @@ fn data_texture(
 /// How many spots of so many pixels hold a picture.
 fn in_spots((w, h): (u32, u32), grain: u32) -> (u32, u32) {
     (w.div_ceil(grain), h.div_ceil(grain))
+}
+
+/// All boxes of so many pixels to a side that have any of a rectangle's.
+fn in_boxes([x, y, w, h]: [u32; 4], side: u32) -> [u32; 4] {
+    let from = [x / side, y / side];
+    let to = [(x + w).div_ceil(side), (y + h).div_ceil(side)];
+    [from[0], from[1], to[0] - from[0], to[1] - from[1]]
 }
 
 /// One picture for shadows with some layers, and each of them alone.
@@ -1060,6 +1077,7 @@ pub fn shaders() -> Vec<(&'static str, String)> {
         plain("wipe.wgsl", include_str!("wipe.wgsl")),
         plain("mirror.wgsl", include_str!("mirror.wgsl")),
         plain("tops.wgsl", include_str!("tops.wgsl")),
+        plain("blocks.wgsl", include_str!("blocks.wgsl")),
         plain("rays.wgsl", include_str!("rays.wgsl")),
         plain("land.wgsl", include_str!("land.wgsl")),
         plain("spots.wgsl", include_str!("spots.wgsl")),
@@ -1190,24 +1208,41 @@ impl Renderer {
                 },
             )
         });
-        let [tops, rays, spots, near] = [
-            ("tops", shader("tops.wgsl", include_str!("tops.wgsl")), TOPS),
-            ("rays", shader("rays.wgsl", include_str!("rays.wgsl")), RAYS),
+        let [tops, blocks, rays, spots, near] = [
+            (
+                "tops",
+                shader("tops.wgsl", include_str!("tops.wgsl")),
+                &[plain(TOPS), plain(TOPS)][..],
+            ),
+            (
+                "blocks",
+                shader("blocks.wgsl", include_str!("blocks.wgsl")),
+                &[plain(TOPS)],
+            ),
+            (
+                "rays",
+                shader("rays.wgsl", include_str!("rays.wgsl")),
+                &[plain(RAYS), plain(RAYS)],
+            ),
             (
                 "spots",
                 shader("spots.wgsl", include_str!("spots.wgsl")),
-                TOPS,
+                &[plain(TOPS)],
             ),
-            ("near", shader("near.wgsl", include_str!("near.wgsl")), RAYS),
+            (
+                "near",
+                shader("near.wgsl", include_str!("near.wgsl")),
+                &[plain(RAYS)],
+            ),
         ]
-        .map(|(label, source, format)| {
+        .map(|(label, source, targets)| {
             pipeline(
                 &device,
                 &PipelineSpec {
                     label,
                     source: &source,
                     buffers: &[],
-                    targets: &[plain(format)],
+                    targets,
                     depth: None,
                     strip: false,
                 },
@@ -1400,6 +1435,7 @@ impl Renderer {
             mirror,
             foam,
             tops,
+            blocks,
             rays,
             land_shade,
             spots,
@@ -1613,6 +1649,10 @@ impl Renderer {
             depth: view(&make("depth", DEPTH, size)),
             lowest: view(&make("lowest", DEPTH, size)),
             tops: view(&make("tops", TOPS, squares)),
+            highs: view(&make("highs", TOPS, squares)),
+            blocks: view(&make("blocks", TOPS, in_spots(squares, BLOCK))),
+            // As high as `rays`, which it is drawn with. The lower half stays empty.
+            told: view(&make("told", RAYS, (squares.0, squares.1 * 2))),
             rays: view(&make("rays", RAYS, (squares.0, squares.1 * 2))),
             spots: view(&make("spots", TOPS, in_spots(size, SPOT))),
             grain,
@@ -3275,7 +3315,15 @@ impl Renderer {
                     }
                 }),
             }),
-            rays: bind(&self.rays, &self.rays_data, &[&t.tops]),
+            blocks: self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: None,
+                layout: &self.blocks.get_bind_group_layout(0),
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&t.tops),
+                }],
+            }),
+            rays: bind(&self.rays, &self.rays_data, &[&t.tops, &t.highs, &t.blocks]),
             land: bind(
                 &self.land_shade,
                 &self.rays_data,
@@ -3287,8 +3335,12 @@ impl Renderer {
                     &t.rays,
                 ],
             ),
-            spots: bind(&self.spots, &self.near_data, &[&mask, &t.layers[2]]),
-            near: bind(&self.near, &self.near_data, &[&t.spots, &t.tops]),
+            spots: bind(
+                &self.spots,
+                &self.near_data,
+                &[&mask, &t.told, &t.layers[2]],
+            ),
+            near: bind(&self.near, &self.near_data, &[&t.spots, &t.told, &t.highs]),
             mask: [0, 1, 2].map(|i| {
                 bind(
                     &self.mask[i],
@@ -3602,10 +3654,12 @@ impl Renderer {
         }
         let [_, _, w, h] = drawn;
         let squares = [0, 0, w.div_ceil(SQUARE), h.div_ceil(SQUARE)];
+        // Nothing asks for shadows farther out than this, or for what is around a square that is not lit.
+        let shaded = room.shaded().within(room.drawn.from);
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("tops"),
-                color_attachments: &[attachment(&t.tops)],
+                color_attachments: &[attachment(&t.tops), attachment(&t.highs)],
                 timestamp_writes: time(Pass::Land, true, false),
                 ..Default::default()
             });
@@ -3616,8 +3670,19 @@ impl Renderer {
         }
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("blocks"),
+                color_attachments: &[attachment(&t.blocks)],
+                ..Default::default()
+            });
+            only(&mut pass, in_boxes(squares, BLOCK));
+            pass.set_pipeline(&self.blocks);
+            pass.set_bind_group(0, &g.blocks, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("rays"),
-                color_attachments: &[attachment(&t.rays)],
+                color_attachments: &[attachment(&t.rays), attachment(&t.told)],
                 ..Default::default()
             });
             only(&mut pass, squares);
@@ -3633,8 +3698,7 @@ impl Renderer {
             });
             // Without a sun it is empty.
             if frame.light.casts(frame.switches.shadows).is_some() {
-                let (w, h) = in_spots((w, h), t.grain);
-                only(&mut pass, [0, 0, w, h]);
+                only(&mut pass, in_boxes(shaded, t.grain));
                 pass.set_pipeline(&self.land_shade);
                 pass.set_bind_group(0, &g.land, &[]);
                 pass.draw(0..3, 0..1);
@@ -3646,8 +3710,7 @@ impl Renderer {
                 color_attachments: &[attachment(&t.spots)],
                 ..Default::default()
             });
-            let (w, h) = in_spots((w, h), SPOT);
-            only(&mut pass, [0, 0, w, h]);
+            only(&mut pass, in_boxes(shaded, SPOT));
             pass.set_pipeline(&self.spots);
             pass.set_bind_group(0, &g.spots, &[]);
             pass.draw(0..3, 0..1);
@@ -3659,8 +3722,8 @@ impl Renderer {
                 timestamp_writes: time(Pass::Land, false, true),
                 ..Default::default()
             });
-            let [_, _, w, h] = squares;
-            only(&mut pass, [0, t.size.1.div_ceil(SQUARE), w, h]);
+            let [x, y, w, h] = in_boxes(lit, SQUARE);
+            only(&mut pass, [x, y + t.size.1.div_ceil(SQUARE), w, h]);
             pass.set_pipeline(&self.near);
             pass.set_bind_group(0, &g.near, &[]);
             pass.draw(0..3, 0..1);

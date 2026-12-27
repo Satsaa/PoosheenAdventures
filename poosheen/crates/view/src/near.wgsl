@@ -13,7 +13,9 @@ struct Near {
 };
 @group(0) @binding(0) var<uniform> n: Near;
 @group(0) @binding(1) var spots: texture_2d<u32>;
-@group(0) @binding(2) var tops: texture_2d<u32>;
+// The second pictures of rays.wgsl and of tops.wgsl.
+@group(0) @binding(2) var told: texture_2d<u32>;
+@group(0) @binding(3) var highs: texture_2d<u32>;
 
 // How many spots of spots.wgsl are along a square of tops.wgsl.
 const SPOTS = 2;
@@ -34,55 +36,104 @@ fn reach_of(wide: f32) -> f32 {
     return max(1.4 * max(wide, select(0.0, 0.8 * grain, grain > 1.0)) + 1.5, 1.5 * grain);
 }
 
+// How many spots one is from the square, and how far that is at least, in pixels, from the nearest one of the square to the
+// nearest one of the spot.
+fn off_of(x: i32, y: i32) -> i32 {
+    return max(max(-x, x - SPOTS + 1), max(-y, y - SPOTS + 1));
+}
+
+fn far_of(off: i32) -> f32 {
+    return f32(max(off * SPOT - SPOT + 1, 0));
+}
+
 // First the colors of the mask with any shadow nearby. Third of the sun:
 // 1 for any shadow, 2 where that of land is not a whole one, 4 for that of land and 8 for that of things, 16 where all is level ground;
 // 32 where there is nothing but open ground, 64 for something built, 128 for what breaks off, 256 for things or nothing,
 // 512 for rock that faces more ways than one, 1024 where all is level but for things, 2048 for some liquid; from bit 16 on how wide those of land
-// are blurred at most, in quarters of a pixel. Second the highest pixel, and last which of the pixels that `contact` asks
-// may be higher than the one it is for.
+// are blurred at most, in quarters of a pixel. Second the highest pixel of those that are higher than the ground here, and
+// last which of the pixels that `contact` asks may be higher than the one it is for.
 @fragment
 fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
     let at = vec2<i32>(floor(pos.xy)) - vec2<i32>(0, i32(n.more.z));
     let most = vec2<i32>(textureDimensions(spots));
-    let wide = max(FAR, max(n.around.x, n.around.y));
+    let squares = vec2<i32>(textureDimensions(highs));
     var some = 0u;
     var high = 0u;
     // Cobbles and the like are part of the ground: see `much` in `contact`.
-    let ground = f32(textureLoad(tops, at, 0).y) + 3.0 * f32(n.around.w) / 32.0;
+    let ground = f32(textureLoad(told, at, 0).x >> 16u) + 3.0 * f32(n.around.w) / 32.0;
     var asks = 0u;
     // How wide the shadows of the sun are that get here, and how far off the nearest of each sort is.
     var soft = -1.0;
     var lit = 1000.0;
     var things = 1000.0;
-    for (var y = -wide; y < SPOTS + wide; y++) {
-        for (var x = -wide; x < SPOTS + wide; x++) {
+    // Of things only the spots right about it count.
+    for (var y = -n.around.x; y < SPOTS + n.around.x; y++) {
+        for (var x = -n.around.x; x < SPOTS + n.around.x; x++) {
             let q = at * SPOTS + vec2<i32>(x, y);
             if any(q < vec2<i32>(0)) || any(q >= most) {
                 continue;
             }
-            let s = textureLoad(spots, q, 0);
-            // How far from the square that is.
-            let off = max(max(-x, x - SPOTS + 1), max(-y, y - SPOTS + 1));
-            if off <= n.around.x {
-                some |= s.x;
+            let s = textureLoad(spots, q, 0).x;
+            some |= s;
+            things = select(things, min(things, far_of(off_of(x, y))), n.more.y > 0.0 && (s & 1u) != 0u);
+        }
+    }
+    var top = 0u;
+    var land_top = 0u;
+    var low = 65535u;
+    var sorts = 0u;
+    var close = 0u;
+    // All else is asked by squares, and by their spots only where something may be in one of them.
+    let wide = max(n.around.z, (max(FAR, n.around.y) + 1) / 2);
+    for (var y = -wide; y <= wide; y++) {
+        for (var x = -wide; x <= wide; x++) {
+            let q = at + vec2<i32>(x, y);
+            if any(q < vec2<i32>(0)) || any(q >= squares) {
+                continue;
             }
-            if off <= FAR {
-                // In pixels, from the nearest one of the square to the nearest one of the spot.
-                let far = f32(max(off * SPOT - SPOT + 1, 0));
-                if (s.z & 1u) != 0u {
-                    let gets = f32(s.z >> 8u) / 4.0;
-                    if far <= max(min(reach_of(gets), n.more.w), 1.5 * f32(n.mask.z)) {
-                        soft = max(soft, gets);
+            let t = textureLoad(told, q, 0);
+            let away = max(abs(x), abs(y));
+            if away <= n.around.z {
+                top = max(top, t.x & 0xffffu);
+                low = min(low, t.x >> 16u);
+                land_top = max(land_top, t.y >> 16u);
+                sorts |= t.y & 0xffffu;
+                close |= select(0u, t.y & 0xffffu, away <= 1);
+            }
+            // How many spots off the nearest in that square is.
+            let nearest = max(2 * away - 1, 0);
+            let shaded = nearest <= FAR && (t.z & 0xffffu) != 0u;
+            if nearest <= FAR && !shaded {
+                // No land throws a shadow there.
+                lit = min(lit, far_of(nearest));
+            }
+            let higher = nearest <= n.around.y && f32(t.z >> 16u) > ground;
+            if !shaded && !higher {
+                continue;
+            }
+            var tall = vec4<u32>(0u);
+            if higher {
+                tall = textureLoad(highs, q, 0);
+            }
+            for (var i = 0; i < 4; i++) {
+                let o = vec2<i32>(x, y) * SPOTS + vec2<i32>(i & 1, i >> 1u);
+                let off = off_of(o.x, o.y);
+                if shaded && off <= FAR && all(at * SPOTS + o < most) {
+                    let s = textureLoad(spots, at * SPOTS + o, 0).z;
+                    let far = far_of(off);
+                    if (s & 1u) != 0u {
+                        let gets = f32(s >> 8u) / 4.0;
+                        if far <= max(min(reach_of(gets), n.more.w), 1.5 * f32(n.mask.z)) {
+                            soft = max(soft, gets);
+                        }
                     }
+                    lit = select(lit, min(lit, far), (s & 2u) != 0u);
                 }
-                lit = select(lit, min(lit, far), (s.z & 2u) != 0u);
-                things = select(things, min(things, far), n.more.y > 0.0 && (s.x & 1u) != 0u);
-            }
-            if off <= n.around.y {
-                high = max(high, s.w);
-                if f32(s.w) > ground {
-                    let i = (clamp(y, -HELD, SPOTS + HELD - 1) + HELD) * (SPOTS + 2 * HELD) + clamp(x, -HELD, SPOTS + HELD - 1) + HELD;
-                    asks |= n.corners[i / 4][i % 4];
+                if off <= n.around.y && f32(tall[i]) > ground {
+                    high = max(high, tall[i]);
+                    let c = clamp(o, vec2<i32>(-HELD), vec2<i32>(SPOTS + HELD - 1)) + HELD;
+                    let bits = c.y * (SPOTS + 2 * HELD) + c.x;
+                    asks |= n.corners[bits / 4][bits % 4];
                 }
             }
         }
@@ -96,28 +147,6 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
     // Of things it asks only the pixel itself, or the spots about it.
     if things <= select(0.0, 1.5 * f32(n.mask.z), n.mask.z > 1) {
         sun |= 1u | 8u;
-    }
-    var top = 0u;
-    var land_top = 0u;
-    var low = 65535u;
-    var sorts = 0u;
-    var close = 0u;
-    let squares = vec2<i32>(textureDimensions(tops));
-    for (var y = -n.around.z; y <= n.around.z; y++) {
-        for (var x = -n.around.z; x <= n.around.z; x++) {
-            let q = at + vec2<i32>(x, y);
-            if any(q < vec2<i32>(0)) || any(q >= squares) {
-                continue;
-            }
-            let t = textureLoad(tops, q, 0);
-            top = max(top, t.x);
-            land_top = max(land_top, t.w);
-            low = min(low, t.y);
-            sorts |= t.z;
-            if max(abs(x), abs(y)) <= 1 {
-                close |= t.z;
-            }
-        }
     }
     // See `together` in light.wgsl.
     if (sorts & 16u) == 0u && top >= low && top - low <= 4u {

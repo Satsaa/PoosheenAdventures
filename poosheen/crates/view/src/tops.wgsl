@@ -12,26 +12,36 @@ fn vs(@builtin(vertex_index) v: u32) -> @builtin(position) vec4<f32> {
     return vec4<f32>(f32(v & 1u) * 4.0 - 1.0, f32(v >> 1u) * 4.0 - 1.0, 0.0, 1.0);
 }
 
-// The highest pixel, the lowest, both as they are stored, and which of the sorts of light.wgsl there are, with 16 for any
-// thing or nothing at all, 32 for all but open ground, 64 for what was built, and from 256 on a bit for each way that rock
-// faces, and the highest that is no thing. Where there is nothing at all the highest is lower than the lowest.
+// Pixels of a square are asked together for what sorts of ground there are, a bit for each number of `tiles::Surface`, as
+// `paint` has them: 9 water, 10 melt, 12 edge, 17 span, 18 mire and 19 what is built. 1 to 8 are the ways that rock faces.
+const ROCK = 0x1feu;
+
+struct Known {
+    // The highest pixel, the lowest, both as they are stored, and which of the sorts of light.wgsl there are, with 16 for
+    // any thing or nothing at all, 32 for all but open ground, 64 for what was built, and from 256 on a bit for each way
+    // that rock faces, and the highest that is no thing. Where there is nothing at all the highest is lower than the lowest.
+    @location(0) all: vec4<u32>,
+    // The highest pixel but for flames in each spot of spots.wgsl, line by line.
+    @location(1) highs: vec4<u32>,
+};
+
 @fragment
-fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
+fn fs(@builtin(position) pos: vec4<f32>) -> Known {
     let corner = vec2<i32>(floor(pos.xy)) * SQUARE;
-    let size = vec2<i32>(textureDimensions(paint));
+    let size = min(vec2<i32>(textureDimensions(paint)) - corner, vec2<i32>(SQUARE));
     var high = 0u;
     var low = 65535u;
     var land = 0u;
-    var sorts = 0u;
-    for (var y = 0; y < SQUARE; y++) {
-        for (var x = 0; x < SQUARE; x++) {
+    var highs = vec4<u32>(0u);
+    var grounds = 0u;
+    var things = false;
+    var gaps = false;
+    for (var y = 0; y < size.y; y++) {
+        for (var x = 0; x < size.x; x++) {
             let p = corner + vec2<i32>(x, y);
-            if p.x >= size.x || p.y >= size.y {
-                continue;
-            }
             let k = u32(textureLoad(paint, p, 0).w * 255.0 + 0.5);
             if k == 0u {
-                sorts |= 48u;
+                gaps = true;
                 continue;
             }
             let r = textureLoad(rest, p, 0);
@@ -40,34 +50,28 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
             low = min(low, z);
             if (k & 32u) == 0u {
                 land = max(land, z);
+                grounds |= 1u << (k & 31u);
             } else {
-                sorts |= 16u;
+                things = true;
             }
-            // The numbers are those of `tiles::Surface`, as in light.wgsl: water, melt, edge, span and mire.
-            // Things have a number of their own there, for snow, and so has what is built.
-            let s = select(k & 31u, 0u, (k & 32u) != 0u || (k & 31u) == 19u);
-            if (k & 32u) != 0u || s == 0u || s == 17u {
-                sorts |= 1u;
-            }
-            // What water can end at: an edge, a cliff, a house.
-            if (k & 32u) == 0u && ((s >= 1u && s <= 8u) || s == 12u || (k & 31u) == 19u) {
-                sorts |= 8u;
-            }
-            if (k & 32u) != 0u || s < 13u || s > 15u {
-                sorts |= 32u;
-            }
-            if (k & 32u) == 0u && ((k & 31u) == 17u || (k & 31u) == 19u) {
-                sorts |= 64u;
-            }
-            if s >= 1u && s <= 8u {
-                sorts |= 128u << s;
-            }
-            if s == 9u || s == 18u {
-                sorts |= 2u;
-            } else if s != 10u && s != 12u {
-                sorts |= 4u;
+            if r.w < 0.5 {
+                let spot = (x >> 2u) + (y >> 2u) * 2;
+                highs = max(highs, select(vec4<u32>(0u), vec4<u32>(z), vec4<i32>(spot) == vec4<i32>(0, 1, 2, 3)));
             }
         }
     }
-    return vec4<u32>(high, low, sorts, land);
+    let any_of = vec4<u32>(grounds) & vec4<u32>(
+        // What stands, and what water can end at: an edge, a cliff, a house.
+        (1u << 0u) | (1u << 17u) | (1u << 19u),
+        ROCK | (1u << 12u) | (1u << 19u),
+        ~(7u << 13u),
+        (1u << 17u) | (1u << 19u),
+    );
+    let water = (1u << 9u) | (1u << 18u);
+    let sorts = select(vec4<u32>(0u), vec4<u32>(1u, 8u, 32u, 64u), any_of != vec4<u32>(0u));
+    var all = sorts.x | sorts.y | sorts.z | sorts.w | ((grounds & ROCK) << 7u);
+    all |= select(0u, 2u, (grounds & water) != 0u);
+    all |= select(0u, 4u, (grounds & ~(water | (1u << 10u) | (1u << 12u))) != 0u);
+    all |= select(0u, 53u, things) | select(0u, 48u, gaps);
+    return Known(vec4<u32>(high, low, all, land), highs);
 }

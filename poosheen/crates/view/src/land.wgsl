@@ -131,8 +131,12 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         return vec4<f32>(0.0);
     }
     let where_to = square(p).x;
+    // Most squares have nothing in the way, and need not be asked what they are.
+    if where_to == 0u {
+        return vec4<f32>(0.0);
+    }
     let k = kind(p);
-    if k == 0 || where_to == 0u {
+    if k == 0 {
         return vec4<f32>(0.0);
     }
     let n = normalize(textureLoad(normals, p, 0).xyz * 255.0 - 128.0);
