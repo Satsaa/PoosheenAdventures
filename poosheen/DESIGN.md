@@ -94,6 +94,8 @@ drawing of each thing, in layers of their own, so that nothing is laid again but
 
 The light is drawn in three steps: `soft.wgsl` finds the shade of the sun for each pixel, `sorts.wgsl` sorts pixels by what
 is there, and `light.wgsl` runs as several programs, each with only what its pixels need: lamps, liquids, spells or snow.
+Sorting is by what truly shows on a pixel, not by the weather or by how far a lamp reaches: ground between two patches of
+snow is plain ground, and so is what gets less of a lamp than its first step of light.
 
 What costs time can be turned down: `view/src/settings.rs` has one entry for each graphics setting, and the page, the
 window, `view --set` and `view bench --each` are made from that list.

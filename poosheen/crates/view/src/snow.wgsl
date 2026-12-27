@@ -333,6 +333,35 @@ fn course(z: i32, world: vec2<i32>, aside: bool) -> bool {
         && billow(at / vec2<f32>(27.0, 19.0) + 7.0) > 0.36;
 }
 
+// Whether `fallen` finds anything on a pixel, or a patch right above it that shades it. It may say so where there is none.
+fn snowy(p: vec2<i32>, k: i32, near: u32) -> bool {
+    let much = lies(p + l.corner);
+    if all(much < LEAST) {
+        return false;
+    }
+    let n = normal_at(p);
+    let lie = lie_of(k, n.z);
+    if lie == 5 {
+        return false;
+    }
+    // As in the first steps there.
+    for (var i = 0; i < 2; i++) {
+        let c = cover_of(p - vec2<i32>(0, i), much, false, near);
+        if c > 0.0 {
+            return true;
+        }
+        if i == 0 {
+            if lie == 2 && much.y > 0.35 {
+                return true;
+            }
+            if (k & 64) == 0 || ((near & PLAIN) != 0u && c * grain() < -DRIFTS) {
+                return false;
+            }
+        }
+    }
+    return false;
+}
+
 fn fallen(p: vec2<i32>, k: i32, z: i32, n: vec3<f32>, near: u32) -> Fallen {
     let world = p + l.corner;
     let much = lies(world);

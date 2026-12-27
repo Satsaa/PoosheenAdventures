@@ -124,6 +124,7 @@ struct LightData {
     spell: [f32; 4],
     sea: [f32; 4],
     snow: [i32; 4],
+    rings: [[i32; 2]; 32],
     knobs: Knobs,
 }
 
@@ -595,7 +596,7 @@ struct Groups {
     spots: wgpu::BindGroup,
     near: wgpu::BindGroup,
     mask: [wgpu::BindGroup; 3],
-    soft: wgpu::BindGroup,
+    soft: [wgpu::BindGroup; 2],
     sort: wgpu::BindGroup,
     light: Vec<wgpu::BindGroup>,
     dots: wgpu::BindGroup,
@@ -891,7 +892,16 @@ fn tuned(name: &str, built_in: &'static str) -> String {
 
 /// Which parts each program of the light has, by the bits in `light.wgsl`, those with less first. `sorts.wgsl` gives each
 /// pixel to the first that has all it needs.
-const PROGRAMS: [u32; 7] = [0, LAMPS, WATERS, MAGIC, LAMPS | WATERS | MAGIC, SNOWS, 15];
+const PROGRAMS: [u32; 8] = [
+    0,
+    LAMPS,
+    WATERS,
+    MAGIC,
+    LAMPS | WATERS | MAGIC,
+    SNOWS,
+    LAMPS | SNOWS,
+    15,
+];
 const LAMPS: u32 = 1;
 const WATERS: u32 = 2;
 const MAGIC: u32 = 4;
@@ -899,7 +909,8 @@ const SNOWS: u32 = 8;
 
 /// The programs that go over the picture for the light.
 struct Lights {
-    soft: wgpu::RenderPipeline,
+    /// Before it: how much of the sun is kept from each pixel, and how much of the sky.
+    soft: [wgpu::RenderPipeline; 2],
     /// Tells which of the `parts` has a pixel, by depth.
     sort: wgpu::RenderPipeline,
     parts: [wgpu::RenderPipeline; PROGRAMS.len()],
@@ -914,7 +925,7 @@ impl Lights {
             label: "soft",
             source: &source,
             buffers: &[],
-            targets: &[whole(SOFT)],
+            targets: &[],
             depth: None,
             strip: false,
         };
@@ -925,7 +936,21 @@ impl Lights {
             })
         };
         Self {
-            soft: pipeline_of(device, &spec, "fs_soft"),
+            soft: [
+                ("fs_sun", wgpu::ColorWrites::RED),
+                ("fs_sky", wgpu::ColorWrites::GREEN),
+            ]
+            .map(|(answers, write_mask)| {
+                let target = whole(SOFT).map(|t| wgpu::ColorTargetState { write_mask, ..t });
+                pipeline_of(
+                    device,
+                    &PipelineSpec {
+                        targets: &[target],
+                        ..spec
+                    },
+                    answers,
+                )
+            }),
             sort: pipeline_of(
                 device,
                 &PipelineSpec {
@@ -1030,6 +1055,18 @@ pub fn shaders() -> Vec<(&'static str, String)> {
     ]
 }
 
+/// The 32 pixels around one that `contact` in `light.wgsl` asks, which looks so far, in pixels: four rings of eight, every
+/// other one turned by half of what lies between two of its pixels.
+fn rings(wide: f32) -> [[i32; 2]; 32] {
+    std::array::from_fn(|i| {
+        let ring = i / 8;
+        let turn = (i % 8) as f32 * 45.0 + (ring % 2) as f32 * 22.5;
+        let far = wide * (ring as f32 + 0.8) / 4.0;
+        let (south, east) = turn.to_radians().sin_cos();
+        [east, south].map(|v| (v * far).round_ties_even() as i32)
+    })
+}
+
 /// Which of the 32 pixels that `contact` in `light.wgsl` asks, for a pixel anywhere in a square, may lie in each spot in and
 /// around that square, by bits. `wide` is how far it looks, in pixels. What lies beyond the last spots counts to those.
 fn corner_asks(wide: f32) -> [u32; 256] {
@@ -1037,17 +1074,10 @@ fn corner_asks(wide: f32) -> [u32; 256] {
     const HELD: i32 = 7;
     let spot = |v: i32| v.div_euclid(SPOT as i32).clamp(-HELD, HELD + 1) + HELD;
     let mut out = [0; 256];
+    let asked = rings(wide);
     for i in 0..32 {
-        let ring = i / 8;
-        // Every other ring is turned by half of what lies between two of its pixels.
-        let turn = (i % 8) as f32 * 45.0 + (ring % 2) as f32 * 22.5;
-        let far = wide * (ring as f32 + 0.8) / 4.0;
-        let (south, east) = turn.to_radians().sin_cos();
-        // One more on each side for how either rounds.
-        let span = |v: f32| {
-            let v = (v * far).round() as i32;
-            spot(v - 1)..=spot(v + SQUARE as i32)
-        };
+        let [east, south] = asked[i];
+        let span = |v: i32| spot(v)..=spot(v + SQUARE as i32 - 1);
         for y in span(south) {
             for x in span(east) {
                 out[(y * 16 + x) as usize] |= 1 << i;
@@ -2760,7 +2790,10 @@ impl Renderer {
                 _ => 0.0,
             };
             let color = plan.lamps.get(i).copied().unwrap_or(0);
-            data[i * 3 + 2] = [l.up as f32, unit, f32::from(color), l.steady.max(1.0)];
+            // How near the nearest wall is, in units.
+            let row = frame.shades.and_then(|s| s.rows.get(i));
+            let clear = row.map_or(0, |r| r.iter().copied().min().unwrap_or(0));
+            data[i * 3 + 2] = [f32::from(clear), unit, f32::from(color), l.steady.max(1.0)];
         }
         write_rows(
             &self.queue,
@@ -2938,6 +2971,9 @@ impl Renderer {
                 snow: frame
                     .snow
                     .map_or([0, 0, 0, grain], |s| [s.at.x, s.at.y, s.wide, grain]),
+                rings: rings(
+                    frame.switches.knobs[Knob::FineWidth] * frame.supply.px() as f32 / 32.0,
+                ),
                 knobs: frame.switches.knobs,
             }),
         );
@@ -3176,7 +3212,10 @@ impl Renderer {
                     ],
                 )
             }),
-            soft: some(&self.lights.soft, &[1, 2, 3, 15, 16], None),
+            soft: [
+                some(&self.lights.soft[0], &[1, 2, 3, 15, 16], None),
+                some(&self.lights.soft[1], &[1, 2, 3, 15], None),
+            ],
             sort: some(&self.lights.sort, &[1, 2, 3, 5, 6, 7, 12, 14, 15], Some(17)),
             light: self.lights.parts.iter().map(light).collect(),
             dots: bind(&self.dots, &self.view_data, &[]),
@@ -3538,9 +3577,11 @@ impl Renderer {
                 ..Default::default()
             });
             only(&mut pass, lit);
-            pass.set_pipeline(&self.lights.soft);
-            pass.set_bind_group(0, &g.soft, &[]);
-            pass.draw(0..3, 0..1);
+            for (p, group) in self.lights.soft.iter().zip(&g.soft) {
+                pass.set_pipeline(p);
+                pass.set_bind_group(0, group, &[]);
+                pass.draw(0..3, 0..1);
+            }
         }
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
