@@ -1,23 +1,32 @@
-// A wall that is only pretence. It wavers.
+// A wall that is only pretence: its stones drift, and what dreams are made of runs over them.
 (
     front: 0.5,
     skins: [
-        (ramp: "petal-violet", glow: 0.4, sheer: 0.3),
-        (ramp: "light", glow: 0.8, bare: true, sheer: 0.4),
+        (ramp: "petal-violet", grain: Some(Rock(0.2)), glow: 0.08),
+        (ramp: "petal-violet", glow: 0.35, flow: Some((ramps: ["petal-violet", "plum", "plum", "plum"], band: 0.14))),
     ],
     bones: [
-        (name: "wall", at: (0, 0, 0)),
-        (name: "line", at: (0, 0, 0.48)),
+        (name: "low", at: (0, 0, 0)),
+        (name: "middle", at: (0, 0, 0.36)),
+        (name: "high", at: (0, 0, 0.7)),
     ],
     parts: [
-        (bone: "wall", skin: 0, shape: Box((0.48, 0.3, 0.48), 0.04), at: (0, 0, 0.48)),
-        (bone: "line", skin: 1, shape: Box((0.44, 0.02, 0.03), 0), at: (0, 0.32, 0)),
+        (skin: 1, shape: Box((0.42, 0.06, 0.36), 0.03), at: (0, 0, 0.36)),
+        (skin: 1, shape: Egg((0.42, 0.06, 0.34)), at: (0, 0, 0.7)),
+        (bone: "low", skin: 0, shape: Box((0.18, 0.1, 0.13), 0.04), at: (-0.21, 0, 0.16)),
+        (bone: "low", skin: 0, shape: Box((0.17, 0.1, 0.12), 0.04), at: (0.21, 0.01, 0.15)),
+        (bone: "middle", skin: 0, shape: Box((0.09, 0.1, 0.13), 0.04), at: (-0.31, 0, 0.14)),
+        (bone: "middle", skin: 0, shape: Box((0.2, 0.1, 0.12), 0.04), at: (0.02, 0.01, 0.14)),
+        (bone: "middle", skin: 0, shape: Box((0.09, 0.1, 0.13), 0.04), at: (0.32, 0, 0.14)),
+        (bone: "high", skin: 0, shape: Box((0.14, 0.1, 0.11), 0.05), at: (-0.15, 0, 0.13)),
+        (bone: "high", skin: 0, shape: Box((0.13, 0.1, 0.1), 0.05), at: (0.16, 0.01, 0.12)),
     ],
     clips: {
-        "idle": (seconds: 2.4, frames: 8, tracks: [
-            (bone: "wall", of: Swell, waves: [(amount: (0, 0.12, 0.05))]),
-            (bone: "line", of: Move, waves: [(amount: (0, 0, 0.36))]),
+        "idle": (seconds: 3.2, frames: 12, tracks: [
+            (bone: "low", of: Move, waves: [(amount: (0.02, 0, 0.012))]),
+            (bone: "middle", of: Move, waves: [(amount: (-0.022, 0, 0.014), phase: 0.3)]),
+            (bone: "high", of: Move, waves: [(amount: (0.02, 0, 0.012), phase: 0.6)]),
         ]),
     },
-    views: 1,
+    views: 8,
 )
