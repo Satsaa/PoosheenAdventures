@@ -456,6 +456,7 @@ impl<H: Host> App<H> {
         self.look_after(seconds, events);
         let Some(c) = &mut self.card else { return };
         use wgpu::CurrentSurfaceTexture as Got;
+        let begun = Instant::now();
         let (target, stale) = match c.surface.get_current_texture() {
             Got::Success(t) => (t, false),
             Got::Suboptimal(t) => (t, true),
@@ -465,15 +466,21 @@ impl<H: Host> App<H> {
             }
             _ => return,
         };
+        let mut wait = begun.elapsed();
         let view = target.texture.create_view(&Default::default());
         let window = (c.config.width, c.config.height);
         let overlay = self.host.overlay(&self.viewer, window);
         c.renderer.take_time(timed);
-        let took = self.viewer.draw(&mut c.renderer, &view, overlay);
+        let mut took = self.viewer.draw(&mut c.renderer, &view, overlay);
         if took.is_none() {
             c.renderer.blank(&view, overlay);
         }
+        let begun = Instant::now();
         c.renderer.queue().present(target);
+        wait += begun.elapsed();
+        if let Some(took) = &mut took {
+            took.wait = wait;
+        }
         if let Some(took) = took.filter(|_| timed) {
             let ratio = self.window.as_ref().map_or(1.0, |w| w.scale_factor());
             let times = c.renderer.card_time(false);

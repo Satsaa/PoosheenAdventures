@@ -3,6 +3,7 @@
 
 use crate::frame::{Strip, StripId};
 use crate::parts::{Parts, Runs};
+use crate::quick::Map;
 use art::{Bitmap, Cover, Part, Texel};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -175,6 +176,22 @@ struct Entry {
     stirs: bool,
 }
 
+/// When a strip shows which of its drawings.
+#[derive(Clone, Copy)]
+pub struct Beat {
+    frames: u32,
+    /// Drawings per second, in 1/256.
+    rate: i32,
+}
+
+impl Beat {
+    /// The number of the drawing that shows at a time, as `draw.wgsl` chooses it.
+    pub fn at(self, seconds: f32, ahead: f32) -> u32 {
+        let on = (seconds + ahead) * (self.rate as f32 / 256.0);
+        (on.floor() as i32).rem_euclid(self.frames as i32) as u32
+    }
+}
+
 /// One drawing of a strip.
 pub struct Drawing {
     pub number: u16,
@@ -185,6 +202,21 @@ pub struct Drawing {
 }
 
 impl Entry {
+    /// What the table says of a drawing.
+    fn row(&self, i: usize) -> [i32; 8] {
+        let at = self.spots[i];
+        [
+            at.x as i32,
+            at.y as i32,
+            at.w as i32,
+            at.h as i32,
+            at.pivot.0,
+            at.pivot.1,
+            at.page as i32 * LAYERS as i32,
+            self.frames as i32 | self.rate << 10,
+        ]
+    }
+
     const fn place(&self) -> Place {
         Place {
             slot: self.slot,
@@ -206,7 +238,7 @@ struct Unseen {
 
 impl Unseen {
     /// What was unseen for longest and is still there, to be dropped next.
-    fn next(&mut self, entries: &BTreeMap<Key, Entry>, now: u64) -> Option<Key> {
+    fn next(&mut self, entries: &Map<Key, Entry>, now: u64) -> Option<Key> {
         if self.frame != Some(now) {
             let old = entries.iter().filter(|e| e.1.used_at < now);
             let mut old: Vec<(u64, Key)> = old.map(|(k, e)| (e.used_at, *k)).collect();
@@ -281,7 +313,7 @@ pub struct Atlas {
     pub table: wgpu::Texture,
     pages: Vec<Page>,
     max_pages: usize,
-    entries: BTreeMap<Key, Entry>,
+    entries: Map<Key, Entry>,
     unseen: Unseen,
     /// Table slots.
     free: Runs,
@@ -338,7 +370,7 @@ impl Atlas {
             }),
             pages: vec![Page::default(), Page::default()],
             max_pages: max_pages.clamp(2, layers as usize),
-            entries: BTreeMap::new(),
+            entries: Map::default(),
             unseen: Unseen::default(),
             free: Runs::new(TABLE_SLOTS * TABLE_ROWS),
             parts: Parts::new(device),
@@ -379,10 +411,11 @@ impl Atlas {
         let e = self.entries.get(&key)?;
         let i = match hold {
             Some(h) => u32::from(h).min(e.frames - 1),
-            None => {
-                let on = (seconds + ahead) * (e.rate as f32 / 256.0);
-                (on.floor() as i32).rem_euclid(e.frames as i32) as u32
+            None => Beat {
+                frames: e.frames,
+                rate: e.rate,
             }
+            .at(seconds, ahead),
         };
         let s = e.spots.get(i as usize)?;
         Some(Drawing {
@@ -394,6 +427,15 @@ impl Atlas {
                 s.h as i32 - s.pivot.1,
             ],
             heads: e.heads.get(i as usize).filter(|h| !h.is_empty()).cloned(),
+        })
+    }
+
+    /// How many drawings a strip has, and which one shows when: see [`Beat`].
+    pub fn beat(&self, key: Key) -> Option<Beat> {
+        let e = self.entries.get(&key)?;
+        Some(Beat {
+            frames: e.frames,
+            rate: e.rate,
         })
     }
 
@@ -480,7 +522,8 @@ impl Atlas {
         }
     }
 
-    /// Puts a strip on the card. `None` when everything there is needed for the frame `now`.
+    /// Puts a strip on the card. `None` when everything there is needed for the frame `now`. For one that is made `ahead`
+    /// nothing is moved either, as that takes many times as long as a frame may.
     ///
     /// Must be called outside of recording: growing copies the pages and submits that at once, so that what is
     /// written afterwards lands in the new ones.
@@ -490,7 +533,7 @@ impl Atlas {
         queue: &wgpu::Queue,
         key: Key,
         strip: &Strip,
-        now: u64,
+        (now, ahead): (u64, bool),
     ) -> Option<Place> {
         let frames = (strip.frames.len() as u32).min(TABLE_SLOTS);
         if frames == 0 {
@@ -568,6 +611,7 @@ impl Atlas {
                 }
                 match self.unseen.next(&self.entries, now) {
                     Some(k) => self.drop_entry(k),
+                    None if ahead => break None,
                     None if !cleared => {
                         cleared = true;
                         if !self.clear_page(device, queue) {
@@ -607,19 +651,34 @@ impl Atlas {
         Some(place)
     }
 
+    /// Tells the table where all there is lies. Thousands of small writes take longer than one large one.
+    fn note_all(&self, queue: &wgpu::Queue) {
+        let last = self.entries.values().map(|e| e.slot + e.frames).max();
+        let rows = last.unwrap_or(0).div_ceil(TABLE_SLOTS);
+        if rows == 0 {
+            return;
+        }
+        let mut all = vec![[0; 8]; (rows * TABLE_SLOTS) as usize];
+        for e in self.entries.values() {
+            for i in 0..e.spots.len() {
+                all[e.slot as usize + i] = e.row(i);
+            }
+        }
+        queue.write_texture(
+            self.table.as_image_copy(),
+            bytemuck::cast_slice(&all),
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(TABLE_SLOTS * 32),
+                rows_per_image: None,
+            },
+            layer_size(TABLE_SLOTS * 2, rows),
+        );
+    }
+
     /// Tells the table where a drawing of a strip is.
     fn note(&self, queue: &wgpu::Queue, e: &Entry, i: usize) {
-        let at = e.spots[i];
-        let row = [
-            at.x as i32,
-            at.y as i32,
-            at.w as i32,
-            at.h as i32,
-            at.pivot.0,
-            at.pivot.1,
-            at.page as i32 * LAYERS as i32,
-            e.frames as i32 | e.rate << 10,
-        ];
+        let row = e.row(i);
         let s = e.slot + i as u32;
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
@@ -658,7 +717,7 @@ impl Atlas {
         });
         let mut moves: Vec<(Key, usize, Spot)> = all.collect();
         // High ones first, so that low ones fill what they leave.
-        moves.sort_by_key(|m| std::cmp::Reverse(m.2.h));
+        moves.sort_unstable_by_key(|m| (std::cmp::Reverse(m.2.h), m.0, m.1));
         let mut goes = Vec::with_capacity(moves.len());
         for (_, _, s) in &moves {
             let mut others = self.pages.iter_mut().enumerate().filter(|p| p.0 != from);
@@ -691,6 +750,8 @@ impl Atlas {
             }
         }
         queue.submit([encoder.finish()]);
+        // Few go one by one.
+        let apart = moves.len() < 200;
         for ((key, i, was), (page, (x, y))) in moves.into_iter().zip(goes) {
             let Some(e) = self.entries.get_mut(&key) else {
                 continue;
@@ -704,9 +765,12 @@ impl Atlas {
                 let s = &mut e.spots[*k];
                 (s.page, s.x, s.y) = (page, x, y);
             }
-            for k in all {
+            for k in all.into_iter().filter(|_| apart) {
                 self.note(queue, &self.entries[&key], k);
             }
+        }
+        if !apart {
+            self.note_all(queue);
         }
         self.pages[from] = Page::default();
         true
@@ -720,6 +784,7 @@ impl Atlas {
         for (k, e) in &self.entries {
             all.extend(e.spots.iter().filter(|s| !s.again).map(|s| (*k, *s)));
         }
+        all.sort_unstable_by_key(|(k, s)| (*k, s.page, s.y, s.x));
         let sizes: Vec<_> = all.iter().map(|(_, s)| (s.w, s.h)).collect();
         let Some((pages, places)) = packed(&sizes, self.pages.len()) else {
             return false;
@@ -758,11 +823,7 @@ impl Atlas {
                 (s.page, s.x, s.y) = *to;
             }
         }
-        for e in self.entries.values() {
-            for i in 0..e.spots.len() {
-                self.note(queue, e, i);
-            }
-        }
+        self.note_all(queue);
         self.texture = texture;
         self.pages = pages;
         self.remade += 1;
@@ -856,9 +917,10 @@ mod tests {
             stirs: false,
         };
         let key = |i| (1, StripId(i));
-        let mut all: BTreeMap<Key, Entry> = [(0, 3), (1, 1), (2, 9), (3, 2), (4, 4)]
+        let mut all: Map<Key, Entry> = [(0, 3), (1, 1), (2, 9), (3, 2), (4, 4)]
+            .into_iter()
             .map(|(i, at)| (key(i), entry(at)))
-            .into();
+            .collect();
         let mut unseen = Unseen::default();
         assert_eq!(unseen.next(&all, 9), Some(key(1)));
         all.remove(&key(1));

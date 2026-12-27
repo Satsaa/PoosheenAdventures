@@ -37,6 +37,7 @@ pub mod offscreen;
 mod orders;
 mod overview;
 mod parts;
+mod quick;
 mod recipe;
 mod render;
 mod rig;

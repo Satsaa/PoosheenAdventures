@@ -8,6 +8,8 @@ use tiles::{Layer, Surface};
 
 /// How many pixels of a thing that stands in water are under it. `water.wgsl` has the same.
 pub const DRAUGHT: i32 = 4;
+/// How wet the ground has to be for puddles to show anything. `light.wgsl` has the same.
+pub const DAMP: f32 = 0.1;
 
 /// A picture that is laid into the water, or foam around one that stands in it.
 #[repr(C)]
@@ -188,6 +190,8 @@ pub struct Land<'a, F: Fn(Point) -> Option<&'a Shore>> {
     pub sight: Sight,
     /// Tiles along a chunk.
     pub side: i32,
+    /// What is looked at, in pixels: left, top, right, bottom. Water beside it shows nothing to anybody.
+    pub view: [i32; 4],
 }
 
 /// Something that stands or hangs somewhere, and the water that shows it.
@@ -215,10 +219,13 @@ impl<'a, F: Fn(Point) -> Option<&'a Shore>> Land<'a, F> {
             for x in from..=to {
                 bits |= 1u32 << x;
             }
-            for y in y0..=y1 {
-                let cy = y.div_euclid(self.side);
-                let chunk = (self.get)(Point::new(cx, cy));
-                if chunk.is_some_and(|c| of(c, y - cy * self.side) & bits != 0) {
+            for cy in y0.div_euclid(self.side)..=y1.div_euclid(self.side) {
+                let Some(chunk) = (self.get)(Point::new(cx, cy)) else {
+                    continue;
+                };
+                let from = (y0 - cy * self.side).max(0);
+                let to = (y1 - cy * self.side).min(self.side - 1);
+                if (from..=to).any(|y| of(chunk, y) & bits != 0) {
                     return true;
                 }
             }
@@ -249,6 +256,30 @@ impl<'a, F: Fn(Point) -> Option<&'a Shore>> Land<'a, F> {
         out.sort_unstable();
         out.dedup();
         out
+    }
+
+    /// Those of `levels` whose water can be seen from here.
+    pub fn seen(&self, levels: &[i32]) -> Vec<i32> {
+        let seen = |w: &i32| self.mirrors(self.about(), *w, self.sight.wet);
+        levels.iter().copied().filter(seen).collect()
+    }
+
+    /// What is looked at and a tile around it.
+    fn about(&self) -> [i32; 4] {
+        let [left, top, right, bottom] = self.view;
+        let by = self.sight.px;
+        [left - by, top - by, right + by, bottom + by]
+    }
+
+    /// Whether an image that may lie in `room` can be seen: rows of it shift, but by less than a tile.
+    pub fn shown(&self, room: [i32; 4], water: i32) -> bool {
+        let about = self.about();
+        let left = (room[0] - self.sight.px).max(about[0]);
+        let right = (room[2] + self.sight.px).min(about[2]);
+        let (top, bottom) = (room[1].max(about[1]), room[3].min(about[3]));
+        left < right
+            && top < bottom
+            && self.mirrors([left, top, right, bottom], water, self.sight.wet)
     }
 
     /// Which pieces of a chunk have water before them, each with its height.
@@ -332,7 +363,11 @@ impl<'a, F: Fn(Point) -> Option<&'a Shore>> Land<'a, F> {
             }
             // Only what is less than `tall` above the water is seen, and so far below its foot.
             let room = around(s.at, reach, rise, foot, sight.tall);
-            if wades || (rise < sight.tall && self.mirrors(room, water, sight.wet)) {
+            if wades
+                || (rise < sight.tall
+                    && self.mirrors(room, water, sight.wet)
+                    && self.shown(room, water))
+            {
                 out.push(Image {
                     water,
                     rise,
@@ -432,11 +467,16 @@ mod tests {
     }
 
     fn images(at: Point, z: i32, sort: i16) -> Vec<Image> {
+        images_in([0, 0, 1024, 1024], at, z, sort)
+    }
+
+    fn images_in(view: [i32; 4], at: Point, z: i32, sort: i16) -> Vec<Image> {
         let shore = lake();
         let land = Land {
             get: |c| (c == Point::new(0, 0)).then_some(&shore),
             sight: SIGHT,
             side: 32,
+            view,
         };
         let sprite = Sprite {
             sort,
@@ -470,5 +510,26 @@ mod tests {
         let deck = 5 + tiles::span_drop(32);
         assert_eq!(images(Point::new(300, 200), 5, 5), image(deck, 0, false));
         assert_eq!(images(Point::new(100, 160), 40, 40), image(40, 0, false));
+    }
+    #[test]
+    fn water_that_nobody_sees_shows_nothing() {
+        // Three tiles of land are between what is looked at and the water, or half a tile, or none.
+        let at = Point::new(100, 120);
+        assert_eq!(images_in([0, 0, 1024, 32], at, 0, 0), []);
+        assert_eq!(images_in([500, 0, 1024, 1024], at, 0, 0), []);
+        assert_eq!(images_in([0, 0, 1024, 112], at, 0, 0).len(), 1);
+        assert_eq!(images_in([0, 0, 1024, 140], at, 0, 0).len(), 1);
+        let shore = lake();
+        let seen = |view| {
+            let land = Land {
+                get: |c| (c == Point::new(0, 0)).then_some(&shore),
+                sight: SIGHT,
+                side: 32,
+                view,
+            };
+            land.seen(&[0, 32])
+        };
+        assert_eq!(seen([0, 0, 1024, 1024]), [0]);
+        assert!(seen([0, 0, 1024, 64]).is_empty());
     }
 }

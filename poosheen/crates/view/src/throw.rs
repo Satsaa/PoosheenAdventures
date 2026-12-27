@@ -8,7 +8,6 @@ use crate::parts::Parts;
 use crate::shade::{length, stands_in_light};
 use art::Part;
 use bytemuck::{Pod, Zeroable};
-use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -33,35 +32,86 @@ const AROUND: i32 = 96;
 /// The lowest ground there is, spot by spot. Shadows are looked for no farther than to there.
 #[derive(Default, PartialEq, Eq)]
 pub struct Lows {
-    spots: HashMap<[i32; 2], i32>,
+    /// The first spot, and how many there are across.
+    from: [i32; 2],
+    wide: i32,
+    /// Row by row, [`NOWHERE`] where no ground is known. No row or column more than there are known spots in.
+    spots: Vec<i32>,
     all: Option<i32>,
 }
 
+/// In place of a height.
+const NOWHERE: i32 = i32::MAX;
+
 impl Lows {
+    const fn high(&self) -> i32 {
+        if self.wide == 0 {
+            0
+        } else {
+            self.spots.len() as i32 / self.wide
+        }
+    }
+
+    /// Makes room for spots, the last ones excluded.
+    fn hold(&mut self, [left, up, right, down]: Span) {
+        let [x, y] = self.from;
+        let had = [x, y, x + self.wide, y + self.high()];
+        let to = if self.wide == 0 {
+            [left, up, right, down]
+        } else {
+            [
+                left.min(had[0]),
+                up.min(had[1]),
+                right.max(had[2]),
+                down.max(had[3]),
+            ]
+        };
+        if to == had {
+            return;
+        }
+        let wide = to[2] - to[0];
+        let mut spots = vec![NOWHERE; (wide * (to[3] - to[1])) as usize];
+        if self.wide > 0 {
+            for (i, row) in self.spots.chunks_exact(self.wide as usize).enumerate() {
+                let at = (had[1] - to[1] + i as i32) * wide + had[0] - to[0];
+                spots[at as usize..][..row.len()].copy_from_slice(row);
+            }
+        }
+        (self.from, self.wide, self.spots) = ([to[0], to[1]], wide, spots);
+    }
+
     /// Takes in ground of a height that shows there.
     pub fn add(&mut self, span: Span, z: i32) {
         let z = z.clamp(LOWEST, HIGHEST);
+        self.all = Some(self.all.map_or(z, |a| a.min(z)));
         let [left, up, right, down] =
             [span[0], span[1], span[2] - 1, span[3] - 1].map(|v| v.div_euclid(LOW));
-        for spot in (up..=down).flat_map(|y| (left..=right).map(move |x| [x, y])) {
-            self.put(spot, z);
+        if right < left || down < up {
+            return;
         }
-        self.all = Some(self.all.map_or(z, |a| a.min(z)));
-    }
-
-    fn put(&mut self, spot: [i32; 2], z: i32) {
-        self.spots
-            .entry(spot)
-            .and_modify(|l| *l = z.min(*l))
-            .or_insert(z);
+        self.hold([left, up, right + 1, down + 1]);
+        for y in up - self.from[1]..=down - self.from[1] {
+            let row = &mut self.spots[(y * self.wide) as usize..];
+            for low in &mut row[(left - self.from[0]) as usize..=(right - self.from[0]) as usize] {
+                *low = z.min(*low);
+            }
+        }
     }
 
     /// Takes in all that another one knows.
     pub fn join(&mut self, other: &Self) {
-        for (spot, z) in &other.spots {
-            self.put(*spot, *z);
-        }
         self.all = self.all.into_iter().chain(other.all).min();
+        if other.wide == 0 {
+            return;
+        }
+        let [x, y] = other.from;
+        self.hold([x, y, x + other.wide, y + other.high()]);
+        for (i, row) in other.spots.chunks_exact(other.wide as usize).enumerate() {
+            let at = (y - self.from[1] + i as i32) * self.wide + x - self.from[0];
+            for (low, z) in self.spots[at as usize..].iter_mut().zip(row) {
+                *low = (*low).min(*z);
+            }
+        }
     }
 
     fn all(&self) -> i32 {
@@ -72,11 +122,17 @@ impl Lows {
     fn under(&self, [left, up, right, down]: Span) -> i32 {
         let [left, up, right, down] =
             [left - AROUND, up - AROUND, right + AROUND, down + AROUND].map(|v| v.div_euclid(LOW));
-        let spots = (up..=down).flat_map(|y| (left..=right).map(move |x| [x, y]));
-        spots
-            .filter_map(|s| self.spots.get(&s).copied())
-            .min()
-            .unwrap_or_else(|| self.all())
+        let across = (left - self.from[0]).max(0)..(right + 1 - self.from[0]).min(self.wide);
+        let rows = (up - self.from[1]).max(0)..(down + 1 - self.from[1]).min(self.high());
+        if across.is_empty() {
+            return self.all();
+        }
+        let of = |y: i32| {
+            let row = &self.spots[(y * self.wide) as usize..];
+            row[across.start as usize..across.end as usize].iter().min()
+        };
+        let low = rows.filter_map(of).min().copied();
+        low.filter(|z| *z != NOWHERE).unwrap_or_else(|| self.all())
     }
 }
 
@@ -225,9 +281,17 @@ impl Pair {
             let p = parts.at(*h);
             let span = |low: i32| self.span(c, &p, sun, lamps, low as f32);
             // The lower the ground the farther a shadow gets, and there the ground may be higher.
-            let low = lows.under(span(lows.all()));
-            let low = lows.under(span(low));
-            (span(low), low)
+            let mut low = lows.all();
+            let mut reaches = span(low);
+            for _ in 0..2 {
+                let under = lows.under(reaches);
+                if under == low {
+                    break;
+                }
+                low = under;
+                reaches = span(low);
+            }
+            (reaches, low)
         };
         self.shape(c).heads.iter().map(of).collect()
     }
@@ -497,6 +561,37 @@ mod tests {
             sun: shape.clone(),
             lamps: shape,
         }
+    }
+
+    #[test]
+    fn the_lowest_ground_is_known_spot_by_spot() {
+        let mut all = Lows::default();
+        assert_eq!(all.under([0, 0, 1, 1]), all.all());
+        // Two chunks, one far to the north-west of the other and lower, and nothing between them.
+        let (mut near, mut far) = (Lows::default(), Lows::default());
+        near.add([0, 0, 4 * LOW, 2 * LOW], 64);
+        near.add([LOW, 0, 2 * LOW, LOW], 32);
+        far.add([-90 * LOW, -80 * LOW, -89 * LOW, -79 * LOW], -96);
+        all.join(&near);
+        all.join(&far);
+        let mut other = Lows::default();
+        other.join(&far);
+        other.join(&near);
+        assert!(all == other);
+        let spot = |x: i32, y: i32| [x * LOW + AROUND, y * LOW + AROUND].map(|v| v + 1);
+        // Asked without what is around, it says what lies right there.
+        let at = |x, y| {
+            let [x, y] = spot(x, y);
+            all.under([x, y, x + 1 - 2 * AROUND, y + 1 - 2 * AROUND])
+        };
+        assert_eq!([at(0, 0), at(1, 0), at(3, 1)], [64, 32, 64]);
+        assert_eq!(at(-90, -80), -96);
+        assert_eq!(
+            at(-40, -40),
+            -96,
+            "where nothing is known it may be as low as anywhere"
+        );
+        assert_eq!(all.under([0, 0, LOW, LOW]), 32);
     }
 
     #[test]

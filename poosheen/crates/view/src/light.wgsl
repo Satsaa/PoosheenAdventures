@@ -738,7 +738,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
             let deep_in = puddle(at, what);
             pool = deep_in > 0.0;
             brim = deep_in < 0.018;
-            damp = smoothstep(-SHORE, 0.0, deep_in) * smoothstep(0.1, 0.5, l.soil.x);
+            damp = smoothstep(-SHORE, 0.0, deep_in) * smoothstep(0.1, 0.5, l.soil.x); // `mirror::DAMP`
         }
     }
     if (HAS & SNOWS) != 0u && filled && l.hue.w > 0.0 && l.soil.y > 0.0 {

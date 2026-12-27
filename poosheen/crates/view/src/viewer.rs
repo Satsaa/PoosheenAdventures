@@ -240,6 +240,8 @@ pub struct Took {
     pub cpu: Duration,
     /// What went into asking what happens and putting everybody where they are.
     pub stage: Duration,
+    /// Waiting for the window to hand out a picture to draw on and to take it back. None of it is in `cpu`.
+    pub wait: Duration,
     pub stats: Stats,
 }
 
@@ -2047,6 +2049,7 @@ impl Viewer {
         Some(Took {
             cpu: started.elapsed(),
             stage,
+            wait: Duration::ZERO,
             stats,
         })
     }

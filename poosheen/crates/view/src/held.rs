@@ -2,8 +2,8 @@
 //! still, so only the squares of it are drawn anew where something changed or came into view. It holds the world by its
 //! pixels, each at its place modulo the size of the mask, so nothing in it moves when the view does.
 
+use crate::quick::Map;
 use crate::room::Rect;
-use std::collections::HashMap;
 
 /// Side of a square in pixels. Less than what is drawn around what is lit, or those at the edge would be drawn again and
 /// again.
@@ -54,7 +54,7 @@ pub struct Held {
     /// Whether the ground is as low everywhere as when their spans were made.
     level: bool,
     /// Where each shape of a shadow lies and the lowest ground there, by the key of that, for as long as that is so.
-    shapes: HashMap<u64, Box<[(Span, i32)]>>,
+    shapes: Map<u64, Box<[(Span, i32)]>>,
     /// The way to the sun that its shadows were laid for.
     way: Option<[f32; 3]>,
 }
@@ -125,15 +125,24 @@ impl Held {
 
     /// Says that something changed there.
     pub fn stain(&mut self, span: Span, layers: u8) {
+        for i in self.under(span) {
+            self.stale[i] |= layers;
+        }
+    }
+
+    /// The slots of all squares that something touches.
+    fn under(&self, span: Span) -> impl Iterator<Item = usize> + use<> {
         let [left, up, right, down] = self.holds;
         let from = |v: i32, least: i32| v.div_euclid(SQUARE).max(least);
         let to = |v: i32, most: i32| (-(-v).div_euclid(SQUARE)).min(most);
-        for y in from(span[1], up)..to(span[3], down) {
-            for x in from(span[0], left)..to(span[2], right) {
-                let i = self.slot(x, y);
-                self.stale[i] |= layers;
-            }
-        }
+        let across = from(span[0], left)..to(span[2], right);
+        let [w, h] = self.size;
+        (from(span[1], up)..to(span[3], down)).flat_map(move |y| {
+            let row = y.rem_euclid(h) * w;
+            across
+                .clone()
+                .map(move |x| (row + x.rem_euclid(w)) as usize)
+        })
     }
 
     /// What has to be drawn anew in each of so many layers, now that these items are all there is. No span goes over the
@@ -162,16 +171,20 @@ impl Held {
             let Some(i) = other else { break };
             changed.push(*i);
         }
-        let all = old.iter().chain(&items);
-        let shadows: Vec<&Item> = all.filter(|s| !s.below).collect();
-        for i in changed {
-            let layers = if i.below {
-                let on = shadows.iter().filter(|s| meet(s.span, i.span));
-                on.fold(0, |n, s| n | s.layers) & i.layers
-            } else {
-                i.layers
-            };
-            self.stain(i.span, layers);
+        // Which layers have a shadow in which square, now or before: what comes, goes or moves elsewhere changes none.
+        let mut shaded = Vec::new();
+        if changed.iter().any(|i| i.below) {
+            shaded.resize(self.stale.len(), 0);
+            for s in old.iter().chain(&items).filter(|s| !s.below) {
+                for i in self.under(s.span) {
+                    shaded[i] |= s.layers;
+                }
+            }
+        }
+        for c in changed {
+            for i in self.under(c.span) {
+                self.stale[i] |= c.layers & if c.below { shaded[i] } else { ALL };
+            }
         }
         self.items = items;
         self.level = true;

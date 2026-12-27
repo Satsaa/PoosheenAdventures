@@ -11,6 +11,9 @@ use std::time::Duration;
 /// Seconds and pictures that a change has to settle, and those that are measured then.
 const SETTLE: (f64, usize) = (0.35, 4);
 const TAKE: (f64, usize) = (0.85, 5);
+/// After so many trials comes what holds now once more, as cards and their clocks change with time.
+const AGAIN: usize = 4;
+const NOW: &str = "now";
 /// Seconds after which pictures that are still being made are waited for no longer.
 const PATIENCE: f64 = 3.0;
 
@@ -65,7 +68,7 @@ fn ms(d: Duration) -> f64 {
     d.as_secs_f64() * 1e3
 }
 
-/// What is tried one after the other. What holds now comes twice, as cards and their clocks change with time.
+/// What is tried one after the other, with what holds now before, between and after.
 fn trials(now: &Graphics) -> Vec<(String, Graphics)> {
     // The screen holds pictures back enough.
     let free = |mut g: Graphics| {
@@ -73,7 +76,7 @@ fn trials(now: &Graphics) -> Vec<(String, Graphics)> {
         g
     };
     let now = free(now.clone());
-    let mut all = vec![("now".to_owned(), now.clone())];
+    let mut all = Vec::new();
     // Other pixels would all have to be made first, and what is shown in place of the picture is none.
     let left_out = |w| matches!(w, What::Rate | What::Debug | What::Density);
     for s in ALL.iter().filter(|s| !left_out(s.what) && now.on(s.what)) {
@@ -100,8 +103,13 @@ fn trials(now: &Graphics) -> Vec<(String, Graphics)> {
         let _ = g.choose(l.name());
         all.push((format!("preset {}", l.name()), free(g)));
     }
-    all.push(("now, again".to_owned(), now));
-    all
+    let mut out = Vec::new();
+    for some in all.chunks(AGAIN) {
+        out.push((NOW.to_owned(), now.clone()));
+        out.extend_from_slice(some);
+    }
+    out.push((NOW.to_owned(), now));
+    out
 }
 
 impl Gauge {
@@ -194,12 +202,13 @@ impl Gauge {
     }
 }
 
-/// The mean without the tenth that is least by `by` and the one that is most. Not what lies in the middle: browsers
-/// round times to a tenth of a millisecond, and only a mean sees between those steps.
+/// The mean without the quarter that is least by `by` and the one that is most, so that a few hiccups count for nothing.
+/// Not what lies in the middle: browsers round times to a tenth of a millisecond, and only a mean sees between those
+/// steps.
 fn mean<T: Copy>(all: &[T], by: impl Fn(T) -> f64, of: impl Fn(T) -> f64) -> Option<f64> {
     let mut all = all.to_vec();
     all.sort_unstable_by(|a, b| by(*a).total_cmp(&by(*b)));
-    let cut = all.len() / 10;
+    let cut = all.len() / 4;
     let all = &all[cut..all.len() - cut];
     (!all.is_empty()).then(|| all.iter().map(|v| of(*v)).sum::<f64>() / all.len() as f64)
 }
@@ -231,6 +240,14 @@ impl Step {
 }
 
 impl Run {
+    /// What holds now, by the trials it was measured at.
+    fn nows(&self, timed: bool) -> Vec<(usize, f64)> {
+        let all = self.trials.iter().zip(&self.steps).enumerate();
+        all.filter(|(_, ((name, _), _))| name == NOW)
+            .filter_map(|(i, (_, s))| Some((i, s.main(timed)?)))
+            .collect()
+    }
+
     fn write(&self, about: &[(&str, String)]) -> String {
         let timed = self.steps.iter().any(|s| !s.card.is_empty());
         let mut out = String::from("What the graphics settings cost here\n");
@@ -256,17 +273,35 @@ impl Run {
         );
         line(
             "times",
-            "milliseconds; cpu is all before the card, of which scene and render are parts",
+            "milliseconds; cpu is all this side does for a picture, of which scene and render are parts, and most the \
+             longest of all",
+        );
+        line(
+            "",
+            "ground, shadow and submit are parts of render; wait is for the window to give and take a picture, and not \
+             in cpu",
         );
         line(
             "",
             if timed {
-                "gpu is from the first pass to the last; +- and % compare it to the first line"
+                "gpu is from the first pass to the last; +- and % compare it to what holds now, as measured before and \
+                 after"
             } else {
                 "THE CARD GIVES NO TIMES HERE, so there is only the time between pictures (frame), which the screen \
                  rounds up to its own beat; +- and % compare that"
             },
         );
+        let nows = self.nows(timed);
+        if !nows.is_empty() {
+            let all: Vec<_> = nows.iter().map(|n| format!("{:.1}", n.1)).collect();
+            line(
+                "now",
+                &format!(
+                    "{}, one after the other: less than they differ by is noise",
+                    all.join(" ")
+                ),
+            );
+        }
         if self.moved {
             line(
                 "",
@@ -284,18 +319,33 @@ impl Run {
             head.insert(1, "gpu");
             head.extend(names.iter().map(String::as_str));
         }
-        head.extend(["cpu", "scene", "render", "frame", "95%", "frames"]);
+        head.extend([
+            "cpu", "most", "scene", "render", "ground", "shadow", "submit",
+        ]);
+        head.extend(["wait", "frame", "95%", "frames"]);
         head.extend(["sprites", "lamps", "dots", "shadow-px"].map(|n| n));
         let mut rows = vec![head.into_iter().map(str::to_owned).collect::<Vec<_>>()];
         let number = |v: Option<f64>| v.map_or("-".into(), |v| format!("{v:.2}"));
-        let first = self.steps.first().and_then(|s| s.main(timed));
+        let nows = self.nows(timed);
+        // As it would have been at a trial, from the ones before and after it.
+        let beside = |i: usize| {
+            let before = nows.iter().rfind(|n| n.0 < i)?;
+            let after = nows.iter().find(|n| n.0 > i).unwrap_or(before);
+            let part = (i - before.0) as f64 / (after.0 - before.0).max(1) as f64;
+            Some(before.1 + (after.1 - before.1) * part)
+        };
+        let last = self.steps.len().saturating_sub(1);
         for (i, ((name, _), s)) in self.trials.iter().zip(&self.steps).enumerate() {
+            let again = name == NOW;
+            if again && i > 0 && i < last {
+                continue;
+            }
             let main = s.main(timed);
             let mut row = vec![name.clone()];
             if timed {
                 row.push(number(main));
             }
-            let both = first.zip(main).filter(|(f, _)| i > 0 && *f > 0.0);
+            let both = beside(i).zip(main).filter(|(f, _)| !again && *f > 0.0);
             row.extend(both.map_or([String::new(), String::new()], |(f, m)| {
                 [
                     format!("{:+.2}", m - f),
@@ -306,8 +356,17 @@ impl Run {
                 row.extend(Pass::ALL.map(|p| number(s.card(|t| t.passes[p as usize]))));
             }
             row.push(number(s.cpu(|t| t.cpu)));
-            row.push(number(s.cpu(|t| t.stage)));
-            row.push(number(s.cpu(|t| t.stats.cpu)));
+            let most = s.took.iter().map(|t| t.cpu).max();
+            row.push(number(most.map(ms)));
+            let parts: [fn(Took) -> Duration; 5] = [
+                |t| t.stage,
+                |t| t.stats.cpu,
+                |t| t.stats.ground,
+                |t| t.stats.shadows,
+                |t| t.stats.submit,
+            ];
+            row.extend(parts.map(|of| number(s.cpu(of))));
+            row.push(number(mean(&s.took, |t| ms(t.wait), |t| ms(t.wait))));
             row.extend([50, 95].map(|n| number(among(&s.gaps, n))));
             row.push(s.gaps.len().to_string());
             let last = s.took.last().map(|t| t.stats).unwrap_or_default();
@@ -408,7 +467,11 @@ mod tests {
             .expect("a table")
             .lines()
             .collect();
-        assert_eq!(table.len(), trials(&now).len() + 1);
+        let tried = trials(&now);
+        let nows = tried.iter().filter(|t| t.0 == NOW).count();
+        assert!(nows > 3 && tried.chunks(AGAIN + 1).all(|c| c[0].0 == NOW));
+        // Only the first and the last of them have a line.
+        assert_eq!(table.len(), tried.len() - nows + 2 + 1);
         assert!(table.iter().all(|l| l.len() == table[0].len()), "{text}");
         let lamps = table.iter().find(|l| l.starts_with("lamps=off"));
         assert!(lamps.expect("lamps").contains("-1.00"), "{text}");

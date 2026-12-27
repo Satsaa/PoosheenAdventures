@@ -1,6 +1,6 @@
 //! Draws a [`Frame`]: pictures into layers, light on the layers, small lights, enlarged to the window.
 
-use crate::atlas::{Atlas, Drawing, Key, Place};
+use crate::atlas::{Atlas, Beat, Drawing, Key, Place};
 use crate::bins::{BIN, Bins};
 use crate::frame::{
     Dot, DotShape, Fetch, Frame, Lamp, MAX_SWAPS, Overlay, Piece, Pose, Raised, Spell, Sprite,
@@ -41,6 +41,8 @@ const OVERHANG: i32 = 4;
 /// Tiles around what is drawn whose ground is made ahead, so that a walk finds it there. More would fill the card
 /// with what nobody may ever see: a chunk is much larger than a window.
 const LOOKOUT: i32 = 10;
+/// Frames in which nothing is made ahead after there was no room for it.
+const REST: u64 = 300;
 /// Strip clocks turn over at this many seconds, to keep their fractions exact.
 const CLOCK: f64 = 3600.0;
 const LAYER: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -208,6 +210,10 @@ pub struct Stats {
     pub pages: usize,
     /// Preparing and recording, without waiting for the card.
     pub cpu: Duration,
+    /// Parts of that: finding out what of the ground is there, who throws which shadows where, and handing it over.
+    pub ground: Duration,
+    pub shadows: Duration,
+    pub submit: Duration,
 }
 
 struct Chunk {
@@ -250,6 +256,9 @@ struct Settled {
     by: Choice,
     /// Each picture in it once, and its slot.
     strips: Vec<(crate::StripId, u32)>,
+    /// Pictures around the view that are still to come, and where the nearest piece with each is. The chunk is only gone
+    /// through again once all of them are there, or the view has moved on: they come one by one over many frames.
+    lacks: Vec<(crate::StripId, Point)>,
 }
 
 impl Settled {
@@ -265,8 +274,9 @@ impl Settled {
 
 /// A piece of ground as shadows see it that moves.
 struct Stirs {
-    piece: usize,
-    strip: Key,
+    /// One number for where it is.
+    piece: u64,
+    beat: Beat,
     ahead: f32,
     span: Span,
 }
@@ -562,6 +572,8 @@ pub struct Renderer {
     pressed: bool,
     /// Whether a frame has needed more pictures than there is room for.
     tight: bool,
+    /// Until which frame nothing is made ahead.
+    rests: u64,
     /// Pictures that found no room: how often, and when last.
     failed: BTreeMap<Key, (u32, u64)>,
     /// Those there are none of, so nobody wishes for them again and again.
@@ -1408,6 +1420,7 @@ impl Renderer {
             spend: None,
             pressed: false,
             tight: false,
+            rests: 0,
             failed: BTreeMap::new(),
             never: BTreeSet::new(),
             misses: 0,
@@ -1439,6 +1452,7 @@ impl Renderer {
         self.showing = None;
         self.groups = None;
         self.tight = false;
+        self.rests = 0;
         self.failed.clear();
         self.never.clear();
     }
@@ -1448,6 +1462,42 @@ impl Renderer {
         self.chunks.retain(|k, _| lands.contains(&k.0));
         self.atlas.keep_realms(realms);
         self.never.retain(|k| realms.contains(&k.0));
+    }
+
+    const fn looks_ahead(&self) -> bool {
+        self.patience.is_some() && !self.tight && self.now >= self.rests
+    }
+
+    /// As [`Renderer::get`], for what nobody sees yet. Whether it is still to come.
+    fn get_ahead(
+        &mut self,
+        supply: &dyn Supply,
+        id: crate::StripId,
+        far: i32,
+        started: Instant,
+    ) -> bool {
+        let key: Key = (supply.realm(), id);
+        if self.atlas.find(key, self.now).is_some() || self.never.contains(&key) {
+            return false;
+        }
+        if self.spend.is_some_and(|p| started.elapsed() > p) {
+            return true;
+        }
+        match supply.wanted(id, far) {
+            Fetch::Ready(strip) => {
+                let how = (self.now, true);
+                let place = self.atlas.add(&self.device, &self.queue, key, &strip, how);
+                if place.is_none() && !strip.frames.is_empty() {
+                    self.rests = self.now + REST;
+                }
+                false
+            }
+            Fetch::Later => true,
+            Fetch::Never => {
+                self.never.insert(key);
+                false
+            }
+        }
     }
 
     fn get(
@@ -1477,9 +1527,9 @@ impl Renderer {
         }
         match supply.wanted(id, far) {
             Fetch::Ready(strip) => {
-                let place = self
-                    .atlas
-                    .add(&self.device, &self.queue, key, &strip, self.now);
+                let place =
+                    self.atlas
+                        .add(&self.device, &self.queue, key, &strip, (self.now, false));
                 if place.is_some() {
                     self.failed.remove(&key);
                 } else if !strip.frames.is_empty() {
@@ -1505,8 +1555,19 @@ impl Renderer {
     }
 
     fn targets(&mut self, size: (u32, u32), grain: u32) {
-        let same = |t: &Targets| t.size == size && t.grain == grain;
-        if self.targets.as_ref().is_some_and(same) {
+        let most = self.largest();
+        let mask = |d: &wgpu::Device| {
+            let size = in_spots(held::size(size, most), grain);
+            mask_texture(d, size, throw::LEAST_LAYERS + 1)
+        };
+        if let Some(t) = self.targets.as_mut().filter(|t| t.size == size) {
+            if t.grain != grain {
+                // All else is as it was, and making it anew would hold a phone up for long.
+                (t.mask, t.masks) = mask(&self.device);
+                t.grain = grain;
+                self.held.forget();
+                self.groups = None;
+            }
             return;
         }
         let quarter = (size.0.div_ceil(4), size.1.div_ceil(4));
@@ -1536,11 +1597,7 @@ impl Renderer {
         };
         let view = |t: &wgpu::Texture| t.create_view(&Default::default());
         let picture = make("picture", LAYER, size);
-        let (mask, masks) = mask_texture(
-            &self.device,
-            in_spots(held::size(size, self.largest()), grain),
-            throw::LEAST_LAYERS + 1,
-        );
+        let (mask, masks) = mask(&self.device);
         self.held.forget();
         self.targets = Some(Targets {
             size,
@@ -1982,7 +2039,7 @@ impl Renderer {
                     && p.at.y - r[1] < (high.1 + by) * edge
             };
             let inside = |p: &crate::Piece| around(p, [edge; 4], 0);
-            let ahead = self.patience.is_some() && !self.tight;
+            let ahead = self.looks_ahead();
             let (homes, awake) = supply.homes();
             let by = Choice {
                 realm: supply.realm(),
@@ -1992,12 +2049,23 @@ impl Renderer {
                 homes,
             };
             let slot = |id| Some(self.atlas.find((by.realm, id), self.now)?.slot);
-            if chunk.settled.as_ref().is_some_and(|s| s.holds(by, slot)) {
-                self.put(key, chunk);
-                seen.push(key);
-                continue;
+            if let Some(s) = chunk.settled.as_ref().filter(|s| s.holds(by, slot)) {
+                let mut still = false;
+                for (id, at) in &s.lacks {
+                    let strip = (by.realm, *id);
+                    if self.atlas.find(strip, self.now).is_none() && !self.never.contains(&strip) {
+                        self.later.push((far(*at), *id));
+                        still = true;
+                    }
+                }
+                if still || s.lacks.is_empty() {
+                    self.put(key, chunk);
+                    seen.push(key);
+                    continue;
+                }
             }
             let mut lost = false;
+            let mut lacks = Vec::new();
             // Asking for each also keeps its page from being dropped while it is in view.
             let mut spots = Vec::with_capacity(chunk.pieces.len());
             let mut last: Option<(crate::StripId, bool, Option<Place>)> = None;
@@ -2014,7 +2082,7 @@ impl Renderer {
                         let known = self.atlas.find((supply.realm(), p.strip), self.now);
                         if known.is_none() && !self.never.contains(&(by.realm, p.strip)) {
                             self.later.push((far(p.at), p.strip));
-                            lost = true;
+                            lacks.push((p.strip, p.at));
                         }
                         known
                     }
@@ -2116,8 +2184,8 @@ impl Renderer {
                         let strip = (supply.realm(), p.strip);
                         let span = laid.filter(|_| self.atlas.stirs(strip))?.1;
                         Some(Stirs {
-                            piece,
-                            strip,
+                            piece: crate::held::key([at.x, at.y, piece as i32].map(|v| v as u64)),
+                            beat: self.atlas.beat(strip)?,
                             ahead: f32::from((p.ahead * 64.0) as u16 & 0x7fff) / 64.0,
                             span,
                         })
@@ -2132,7 +2200,9 @@ impl Renderer {
                     .collect();
                 strips.sort_unstable();
                 strips.dedup();
-                Settled { by, strips }
+                lacks.sort_unstable_by_key(|(id, at)| (*id, far(*at)));
+                lacks.dedup_by_key(|l| l.0);
+                Settled { by, strips, lacks }
             });
             *unlaid += waiting;
             self.put(key, chunk);
@@ -2206,7 +2276,7 @@ impl Renderer {
                 .is_none()
                 && frame.supply.room(s.strip).is_some_and(outside)
             {
-                if self.patience.is_some() && !self.tight {
+                if self.looks_ahead() {
                     // They may walk into view, and the ground does not.
                     self.later.push((far / 2, s.strip));
                 }
@@ -2378,15 +2448,14 @@ impl Renderer {
             let Some(c) = self.chunks.get(k) else {
                 continue;
             };
-            items.extend(c.stirs.iter().filter_map(|s| {
-                let now = self.atlas.drawing(s.strip, seconds, s.ahead, None)?;
-                let at = [k.1.x as u64, k.1.y as u64, s.piece as u64];
-                Some(Item {
-                    key: key(at.into_iter().chain([u64::from(now.number)])),
+            items.extend(c.stirs.iter().map(|s| {
+                let now = s.beat.at(seconds, s.ahead);
+                Item {
+                    key: key([s.piece, u64::from(now)]),
                     span: s.span,
                     layers,
                     below: true,
-                })
+                }
             }));
         }
         let parts = &self.atlas.parts;
@@ -2514,7 +2583,7 @@ impl Renderer {
             } else {
                 0
             },
-            wet: frame.light.open && frame.light.wet > 0.0,
+            wet: frame.light.open && frame.light.wet > mirror::DAMP,
             foam: knobs[Knob::FoamStrength] > 0.0,
             above: mirror::Above {
                 land: over(Knob::ReflectionLand),
@@ -2532,6 +2601,7 @@ impl Renderer {
             right > lit.from.x && bottom > lit.from.y && left < lit.to.x && top < lit.to.y
         };
         let side = supply.chunk();
+        let view = [lit.from.x, lit.from.y, lit.to.x, lit.to.y];
         // The ground that is seen, which may still be the one before: see `all_ground`.
         let lands: BTreeMap<Point, u64> = seen.iter().map(|k| (k.1, k.0)).collect();
         let rest = self.showing.map_or(supply.land(), |s| s.land);
@@ -2550,9 +2620,12 @@ impl Renderer {
             get: |p| chunks.get(&named(p)).map(|c| &c.shore),
             sight,
             side,
+            view,
         };
         let levels = land.levels(seen.iter().map(|s| s.1));
-        if levels.is_empty() {
+        // Most lakes and all puddles of a dry day are where nobody sees them.
+        let shown = land.seen(&levels);
+        if shown.is_empty() {
             return (0, 0);
         }
         let stale = seen.iter().filter(|k| chunks[k].shore.is_stale(of));
@@ -2581,7 +2654,7 @@ impl Renderer {
         for s in &standing {
             let here = |id| self.atlas.look((supply.realm(), id)).is_some();
             if s.at.y < drawn.from.y + px && !here(s.strip) {
-                land.images(s, guess, 0, &levels, &mut images);
+                land.images(s, guess, 0, &shown, &mut images);
                 if images
                     .iter()
                     .any(|i| s.at.y + i.rise + sight.tall > lit.from.y)
@@ -2598,6 +2671,7 @@ impl Renderer {
             get: |p| chunks.get(&named(p)).map(|c| &c.shore),
             sight,
             side,
+            view,
         };
         let mut found: Vec<(&Sprite, StripUse, Vec<mirror::Image>)> = Vec::new();
         for s in standing {
@@ -2607,7 +2681,7 @@ impl Renderer {
             let Some(((id, p), hold)) = place else {
                 continue;
             };
-            land.images(s, p.reach, p.foot, &levels, &mut images);
+            land.images(s, p.reach, p.foot, &shown, &mut images);
             if !images.is_empty() {
                 let of = StripUse { id, place: p, hold };
                 found.push((s, of, images.clone()));
@@ -2618,29 +2692,48 @@ impl Renderer {
                 c.shore.learn(of, near);
             }
         }
-        let laid: Vec<mirror::Laid> = seen
+        let chunks = &self.chunks;
+        let land = mirror::Land {
+            get: |p| chunks.get(&named(p)).map(|c| &c.shore),
+            sight,
+            side,
+            view,
+        };
+        // Each with whether anybody sees its image, as far as that is known without its picture.
+        let laid: Vec<(mirror::Laid, bool)> = seen
             .iter()
-            .flat_map(|k| self.chunks[k].shore.laid(sight))
+            .flat_map(|k| chunks[k].shore.laid(sight))
+            .filter(|l| {
+                // How far any of it may be from its spot.
+                let far = px * 8;
+                let y = l.at.y + 2 * l.rise;
+                shown.contains(&l.water) && sees([l.at.x - far, y - far, l.at.x + far, y + far])
+            })
+            .map(|l| {
+                let place = self.atlas.find((supply.realm(), l.strip), self.now);
+                let is = place.is_none_or(|p| {
+                    let y = l.at.y + 2 * l.rise;
+                    let [left, up, right, down] = p.reach;
+                    land.shown([l.at.x - left, y - up, l.at.x + right, y + down], l.water)
+                });
+                (l, is)
+            })
             .collect();
 
         let mut list: Vec<mirror::Inst> = Vec::new();
         let mut foam: Vec<mirror::Inst> = Vec::new();
         let sway = (knobs[Knob::ReflectionSway] * 0.5).ceil() as i32;
         let (_, awake) = supply.homes();
-        for l in laid {
-            // How far any of it may be from its spot.
-            let far = px * 8;
+        for (l, is_seen) in laid {
             let y = l.at.y + 2 * l.rise;
-            if !sees([l.at.x - far, y - far, l.at.x + far, y + far]) {
-                continue;
-            }
             let away = lit.far(l.at);
             let play = l.house.map_or((l.ahead * 64.0) as u16 & 0x7fff, |h| {
                 let up = awake.get(usize::from(h.index)).copied();
                 u16::from(h.dusk) << 8 | u16::from(up.unwrap_or(tiles::Pane::LAST))
             });
             let own = if l.house.is_none() { how::THING } else { 0 };
-            if l.rise < sight.tall
+            if is_seen
+                && l.rise < sight.tall
                 && let Some(p) = self.get(supply, l.strip, away, started, waiting)
             {
                 let [left, up, right, down] = p.reach;
@@ -3285,7 +3378,9 @@ impl Renderer {
         }
         self.land = (i32::MIN, i32::MAX);
         self.lows.1 = std::mem::take(&mut self.lows.0);
+        let begun = Instant::now();
         let seen = self.all_ground(frame, room.drawn, started, &mut waiting);
+        let ground = begun.elapsed();
         if !things_first {
             sprites = self.sprites(frame, room.drawn, started, &mut waiting);
         }
@@ -3297,20 +3392,23 @@ impl Renderer {
         let soon = frame.soon.iter().map(|id| (0, *id));
         for (far, id) in soon.chain(ahead.iter().copied()) {
             // They only take what room and time are left.
-            if waiting > 0 || self.full || open.len() == OPEN || begun.elapsed() > AHEAD {
+            if waiting > 0
+                || self.full
+                || open.len() == OPEN
+                || begun.elapsed() > AHEAD
+                || !self.looks_ahead()
+            {
                 break;
             }
-            let mut later = 0;
-            if !open.contains(&id) {
-                self.get(frame.supply, id, far, started, &mut later);
-            }
-            if later > 0 {
+            if !open.contains(&id) && self.get_ahead(frame.supply, id, far, started) {
                 open.push(id);
             }
         }
         ahead.clear();
         self.later = ahead;
+        let begun = Instant::now();
         let plan = self.plan(frame);
+        let planned = begun.elapsed();
         let lamps = self.lamps(frame, &plan, room.drawn.from, room.size);
         let dots = self.dots(frame.dots);
         let stage = views::view(frame.switches.view).map(|v| v.stage);
@@ -3323,6 +3421,7 @@ impl Renderer {
             [room.drawn, room.lit, room.seen].map(|r| r.within(room.drawn.from));
         let only =
             |pass: &mut wgpu::RenderPass, [x, y, w, h]: [u32; 4]| pass.set_scissor_rect(x, y, w, h);
+        let begun = Instant::now();
         // A picture that nobody will see has none.
         let anew = if self.covered && waiting > 0 {
             Vec::new()
@@ -3330,6 +3429,8 @@ impl Renderer {
             self.anew(frame, &room, &plan, &seen)
         };
         let mut stats = Stats {
+            ground,
+            shadows: planned + begun.elapsed(),
             chunks: seen.len(),
             sprites: sprites as usize,
             mirrored: images.1 as usize,
@@ -3686,7 +3787,9 @@ impl Renderer {
             encoder.resolve_query_set(&t.set, 0..n * 2, &t.resolve, 0);
             encoder.copy_buffer_to_buffer(&t.resolve, 0, &t.read, 0, u64::from(n) * 16);
         }
+        let begun = Instant::now();
         self.queue.submit([encoder.finish()]);
+        stats.submit = begun.elapsed();
         if let Some(t) = self.timer.as_mut().filter(|t| t.asked.is_none()) {
             t.ask();
         }
@@ -3810,7 +3913,11 @@ mod tests {
             homes: 7,
         };
         let strips = vec![(StripId(3), 30), (StripId(4), 40)];
-        let chunk = Settled { by, strips };
+        let chunk = Settled {
+            by,
+            strips,
+            lacks: Vec::new(),
+        };
         let mut asked = Vec::new();
         assert!(chunk.holds(by, |id| {
             asked.push(id);
