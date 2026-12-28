@@ -347,6 +347,7 @@ fn ember(content: &Content, palette: &Palette, cell: &Cell) -> Option<Lamp> {
         color: [0, 1, 2].map(|i| f32::from(color[i]) / 255.0),
         power: m.glow * 0.6,
         moves: false,
+        before: 0,
     })
 }
 
@@ -1209,6 +1210,7 @@ impl Scene {
                 color: [16, 8, 0].map(|s| (l.color >> s & 255) as f32 / 255.0),
                 power: l.power * (1.0 - 0.4 * low) * self.awake(t.thing),
                 moves: self.walks(t),
+                before: t.body.light_at.y,
             });
         }
     }

@@ -73,6 +73,10 @@ struct Shown {
     low: bool,
 }
 
+/// A piece that has water before it: its number, the height of that, and whether it is part of a wall that goes right down
+/// into it.
+type Near = (u32, i32, bool);
+
 /// What a chunk has to do with water.
 #[derive(Default)]
 pub struct Shore {
@@ -81,9 +85,11 @@ pub struct Shore {
     /// Ground on which puddles stand when it rains, by its height.
     damp: Vec<(i32, Mask)>,
     decks: Mask,
+    /// Walls, by the ground they stand on.
+    walls: Vec<(i32, Mask)>,
     shown: Vec<Shown>,
     /// Those that have water before them, each with its height, and what that was found out from.
-    near: Option<(u64, Vec<(u32, i32)>)>,
+    near: Option<(u64, Vec<Near>)>,
 }
 
 impl Shore {
@@ -103,6 +109,7 @@ impl Shore {
             let to = match p.surface & 31 {
                 Surface::WATER | Surface::MIRE => Some(&mut out.water),
                 Surface::DAMP | Surface::WET => Some(&mut out.damp),
+                Surface::WALL..Surface::WATER => Some(&mut out.walls),
                 _ => None,
             };
             if let Some(to) = to {
@@ -112,7 +119,9 @@ impl Shore {
                 });
                 let (x, y) = tile(p.at);
                 to[i].1.set(x, y);
-                continue;
+                if p.surface & 31 >= Surface::WATER {
+                    continue;
+                }
             }
             let strip = match last {
                 Some((id, m)) if id == p.strip => m,
@@ -244,6 +253,27 @@ impl<'a, F: Fn(Point) -> Option<&'a Shore>> Land<'a, F> {
         })
     }
 
+    /// Whether the wall over this pixel goes right down into the water, with no ground between that would hold its image off.
+    fn plunges(&self, at: Point, ground: i32, water: i32) -> bool {
+        if ground != water {
+            return false;
+        }
+        let px = self.sight.px;
+        let row = |i: i32| {
+            let y = (at.y.div_euclid(px) + i) * px;
+            [at.x, y, at.x + 1, y + 1]
+        };
+        let wall = |i: &i32| {
+            self.any(row(*i), |c, y| {
+                let own = c.walls.iter().find(|m| m.0 == ground);
+                own.map_or(0, |m| m.1.row(y))
+            })
+        };
+        // None is higher than this.
+        let foot = (0..8).find(|i| !wall(i));
+        foot.is_some_and(|i| i > 0 && self.mirrors(row(i), water, false))
+    }
+
     /// Heights of the water in some chunks.
     pub fn levels(&self, chunks: impl Iterator<Item = Point>) -> Vec<i32> {
         let mut out = Vec::new();
@@ -283,7 +313,7 @@ impl<'a, F: Fn(Point) -> Option<&'a Shore>> Land<'a, F> {
     }
 
     /// Which pieces of a chunk have water before them, each with its height.
-    pub fn near(&self, chunk: &Shore, levels: &[i32]) -> Vec<(u32, i32)> {
+    pub fn near(&self, chunk: &Shore, levels: &[i32]) -> Vec<Near> {
         let mut out = Vec::new();
         for (i, s) in chunk.shown.iter().enumerate() {
             for &w in levels.iter().filter(|w| **w <= s.z) {
@@ -295,7 +325,8 @@ impl<'a, F: Fn(Point) -> Option<&'a Shore>> Land<'a, F> {
                 let y = s.at.y + 2 * rise;
                 let room = [s.at.x + left, y + top, s.at.x + right, y + bottom];
                 if self.mirrors(room, w, self.sight.wet && !s.low) {
-                    out.push((i as u32, w));
+                    let middle = Point::new(s.at.x + self.sight.px / 2, s.at.y);
+                    out.push((i as u32, w, self.plunges(middle, s.z, w)));
                 }
             }
         }
@@ -333,10 +364,16 @@ impl<'a, F: Fn(Point) -> Option<&'a Shore>> Land<'a, F> {
             self.any([x, y, x + 1, y + 1], |c, y| of(c).row(y))
         };
         let decked = spot(|c| &c.decks);
+        // What hangs on a wall is drawn before it, over the first row of what lies at its foot.
+        let wall = Point::new(s.at.x, s.at.y - sight.px / 2);
         for &water in levels.iter().filter(|w| **w <= ground) {
+            let hangs = sort == 1 && self.plunges(wall, ground, water);
             let spot = [s.at.x, s.at.y, s.at.x + 1, s.at.y + 1];
-            let wades =
-                raised == 0 && ground == water && !decked && self.mirrors(spot, water, false);
+            let wades = !hangs
+                && raised == 0
+                && ground == water
+                && !decked
+                && self.mirrors(spot, water, false);
             let mut stands = sight.rise(ground - water) + raised;
             let mut rise = stands;
             if decked {
@@ -348,7 +385,7 @@ impl<'a, F: Fn(Point) -> Option<&'a Shore>> Land<'a, F> {
                     stands -= DRAUGHT;
                 }
                 rise = stands
-                    + if wades || self.mirrors(under, water, false) {
+                    + if hangs || wades || self.mirrors(under, water, false) {
                         sight.above.afloat
                     } else if self.mirrors(
                         around(s.at, reach, stands, foot, sight.tall),
@@ -406,13 +443,13 @@ impl Shore {
         self.near.as_ref().is_none_or(|n| n.0 != of)
     }
 
-    pub fn learn(&mut self, of: u64, near: Vec<(u32, i32)>) {
+    pub fn learn(&mut self, of: u64, near: Vec<Near>) {
         self.near = Some((of, near));
     }
 
     pub fn laid(&self, sight: Sight) -> impl Iterator<Item = Laid> + '_ {
         let near = self.near.iter().flat_map(|n| &n.1);
-        near.map(move |&(i, water)| {
+        near.map(move |&(i, water, plunges)| {
             let s = &self.shown[i as usize];
             Laid {
                 strip: s.strip,
@@ -422,6 +459,7 @@ impl Shore {
                 rise: sight.rise(s.z - water)
                     + match (s.span, s.z == water) {
                         (true, _) => sight.above.bridges,
+                        (false, true) if plunges => sight.above.afloat,
                         (false, true) => sight.above.houses,
                         (false, false) => 0,
                     },
@@ -464,6 +502,44 @@ mod tests {
         s.water.push((0, water));
         s.decks.set(9, 6);
         s
+    }
+
+    #[test]
+    fn a_wall_in_the_water_is_shown_right_at_it() {
+        let mut shore = lake();
+        let mut walls = Mask::default();
+        (2..4).for_each(|y| walls.set(3, y));
+        // This one has a row of ground before it.
+        walls.set(5, 2);
+        shore.walls.push((0, walls));
+        let land = Land {
+            get: |c| (c == Point::new(0, 0)).then_some(&shore),
+            sight: SIGHT,
+            side: 32,
+            view: [0, 0, 1024, 1024],
+        };
+        for y in [64, 96] {
+            assert!(land.plunges(Point::new(112, y), 0, 0));
+        }
+        assert!(!land.plunges(Point::new(176, 64), 0, 0));
+        assert!(!land.plunges(Point::new(112, 64), 32, 0), "it stands above");
+        assert!(!land.plunges(Point::new(200, 64), 0, 0), "no wall");
+        // A lamp on it does not stand in the water, though that lies where the lamp is drawn.
+        let lamp = Sprite {
+            sort: 1,
+            ..Sprite::new(StripId(0), Point::new(112, 131), 0)
+        };
+        let mut out = Vec::new();
+        land.images(&lamp, [10, 60, 10, 4], 2, &[0], &mut out);
+        assert_eq!(
+            out,
+            [Image {
+                water: 0,
+                rise: 0,
+                stands: 0,
+                wades: false,
+            }]
+        );
     }
 
     fn images(at: Point, z: i32, sort: i16) -> Vec<Image> {

@@ -631,6 +631,7 @@ fn shadows_that_are_kept_are_not_drawn_again() {
     }];
     let lamp = Lamp {
         moves: false,
+        before: 0,
         at: Point::new(150, 110),
         z: 0,
         up: 12,
@@ -1312,6 +1313,7 @@ fn only_shadows_that_change_are_drawn_again() {
     set.sprites = vec![tree(100), tree(230)];
     set.lamps = vec![Lamp {
         moves: false,
+        before: 0,
         at: Point::new(150, 110),
         z: 0,
         up: 12,
@@ -1401,6 +1403,7 @@ fn light_stays_where_it_belongs() {
     let (at, reach) = (Point::new(190, 90), 40.0);
     set.lamps = vec![Lamp {
         moves: false,
+        before: 0,
         at,
         z: 0,
         up: 12,

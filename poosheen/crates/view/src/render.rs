@@ -3146,7 +3146,9 @@ impl Renderer {
             // How near the nearest wall is, in units.
             let row = frame.shades.and_then(|s| s.rows.get(i));
             let clear = row.map_or(0, |r| r.iter().copied().min().unwrap_or(0));
-            data[i * 3 + 2] = [f32::from(clear), unit, f32::from(color), l.steady.max(1.0)];
+            // A color is a whole number, and what is left over says how far it hangs before its wall.
+            let color = f32::from(color) + l.before.clamp(0, 63) as f32 / 64.0;
+            data[i * 3 + 2] = [f32::from(clear), unit, color, l.steady.max(1.0)];
         }
         write_rows(
             &self.queue,

@@ -540,6 +540,7 @@ mod tests {
     fn lamp(x: i32, power: f32) -> Lamp {
         Lamp {
             moves: false,
+            before: 0,
             at: Point::new(x, 0),
             z: 0,
             up: 20,

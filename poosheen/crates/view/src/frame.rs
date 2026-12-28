@@ -330,6 +330,8 @@ pub struct Lamp {
     pub power: f32,
     /// Whether somebody carries it, or it is only there for a moment. No shadow of it can be kept.
     pub moves: bool,
+    /// Pixels it hangs before the wall that carries it, to light that wall. Water shows it where the wall is.
+    pub before: i32,
 }
 
 impl Lamp {

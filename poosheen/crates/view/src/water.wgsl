@@ -131,13 +131,14 @@ fn image_in(p: vec2<i32>) -> Image {
 }
 
 // How much of a lamp shows in level water at `z`: its image, drawn out toward the viewer and broken by ripples.
-fn flame_in_water(world: vec2<f32>, z: i32, spot: vec4<f32>) -> f32 {
+// It hangs so many pixels `before` its wall, and is seen in the water as if it hung on it.
+fn flame_in_water(world: vec2<f32>, z: i32, spot: vec4<f32>, before: f32) -> f32 {
     let up = spot.z - f32(z);
     // What floats on the water itself has no image apart from it.
     if up <= l.soil.w * 0.4 || up > l.soil.w * 3.0 {
         return 0.0;
     }
-    let row = spot.y - f32(z) + up;
+    let row = spot.y - f32(z) + up - before * 2.0;
     let long = l.soil.w * select(0.35, 0.8, world.y > row);
     let y = abs(world.y - row) / long;
     let wide = l.soil.w * 0.17 * (1.0 + y);
@@ -325,10 +326,12 @@ fn mirrored(before: vec3<f32>, seen: Image, at: vec2<f32>, tint: vec3<f32>, stil
         return before;
     }
     var image = stained(in_ramp(seen.step, seen.ramp), tint, l.air.z * still, l.hue.x * still) * 0.9;
-    image = mix(image, in_ramp(seen.step + 2.0, seen.ramp), min(seen.glow * 1.5, 1.0));
+    let burns = min(seen.glow * 1.5, 1.0);
+    image = mix(image, in_ramp(seen.step + 2.0, seen.ramp), burns);
     // Lost with the height, in a few steps with loose borders.
     let much = floor((1.0 - seen.up) * 6.0 + billow(at / 3.0) - 0.2) / 6.0;
-    return mix(before, image, clamp(much, 0.0, 1.0) * l.k.reflection_strength * much_of_it);
+    // What burns is seen from any height.
+    return mix(before, image, max(clamp(much, 0.0, 1.0), burns) * l.k.reflection_strength * much_of_it);
 }
 
 // A pixel of water or of a puddle with all that is seen in and on it.

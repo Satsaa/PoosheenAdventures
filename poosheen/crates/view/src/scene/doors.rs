@@ -125,6 +125,7 @@ fn falls(
             color: [16, 8, 0].map(|s| (l.color >> s & 255) as f32 / 255.0),
             power,
             moves: false,
+            before: 0,
         },
     ))
 }

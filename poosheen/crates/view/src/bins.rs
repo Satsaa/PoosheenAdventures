@@ -101,6 +101,7 @@ mod tests {
         let lamps: Vec<Lamp> = (0..60)
             .map(|_| Lamp {
                 moves: false,
+                before: 0,
                 at: Point::new(rng.below(700) as i32 - 100, rng.below(500) as i32 - 100),
                 z: rng.below(300) as i32,
                 up: rng.below(60) as i32,
