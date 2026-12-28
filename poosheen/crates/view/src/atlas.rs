@@ -391,6 +391,15 @@ impl Atlas {
         self.pages.len() >= self.max_pages
     }
 
+    /// Bytes of what was in use in the last so many frames, and of all that fits.
+    pub fn use_of(&self, now: u64, last: u64) -> [u64; 2] {
+        let lately = self.entries.values().filter(|e| e.used_at + last >= now);
+        let own = lately.flat_map(|e| e.spots.iter().filter(|s| !s.again));
+        let texels: u64 = own.map(|s| u64::from(s.w * s.h)).sum();
+        let all = self.max_pages as u64 * u64::from(PAGE * PAGE);
+        [texels, all].map(|t| t * u64::from(LAYERS) * 4)
+    }
+
     /// Where a strip is, if it is here. Notes that it is in use, so it stays for this frame.
     pub fn find(&mut self, key: Key, now: u64) -> Option<Place> {
         let e = self.entries.get_mut(&key)?;

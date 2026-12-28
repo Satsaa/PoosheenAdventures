@@ -84,6 +84,14 @@ fn trials(now: &Graphics) -> Vec<(String, Graphics)> {
         g.set(s.what, 0);
         all.push((format!("{}={}", s.id, s.choices[0].name), g));
     }
+    // Of these more than one step tells something: how much each drawing takes.
+    for step in ["half", "2x"].into_iter().filter(|_| now.on(What::Motion)) {
+        let mut g = now.clone();
+        let text = format!("{}={step}", What::Motion.setting().id);
+        if g.say(&text).is_ok() {
+            all.push((text, g));
+        }
+    }
     // What no setting saves, and what one kind of shadow adds to that.
     let mut least = now.clone();
     for s in ALL.iter().filter(|s| !left_out(s.what)) {
@@ -323,7 +331,7 @@ impl Run {
             "cpu", "most", "scene", "render", "ground", "shadow", "submit",
         ]);
         head.extend(["wait", "frame", "95%", "frames"]);
-        head.extend(["sprites", "lamps", "dots", "shadow-px"].map(|n| n));
+        head.extend(["sprites", "lamps", "dots", "shadow-px", "pictures-mb"].map(|n| n));
         let mut rows = vec![head.into_iter().map(str::to_owned).collect::<Vec<_>>()];
         let number = |v: Option<f64>| v.map_or("-".into(), |v| format!("{v:.2}"));
         let nows = self.nows(timed);
@@ -373,6 +381,7 @@ impl Run {
             row.extend([last.sprites, last.lamps, last.dots].map(|n| n.to_string()));
             let anew = |t: Took| f64::from(t.stats.anew);
             row.push(mean(&s.took, anew, anew).map_or("-".into(), |n| format!("{n:.0}")));
+            row.push(format!("{:.0}", last.filled[0] as f64 / f64::from(1 << 20)));
             rows.push(row);
         }
         let wide: Vec<usize> = (0..rows[0].len())
@@ -444,7 +453,8 @@ mod tests {
                 .filter(|t| t.0.split_once('=').is_some_and(|n| n.0 == s.id))
                 .collect();
             let there = now.on(s.what) && !matches!(s.what, What::Debug | What::Density);
-            assert_eq!(tried.len(), usize::from(there), "{}", s.id);
+            let more = if s.what == What::Motion { 2 } else { 0 };
+            assert_eq!(tried.len(), usize::from(there) * (1 + more), "{}", s.id);
             for o in ALL.iter().filter(|_| there) {
                 let should = if o.what == s.what {
                     0

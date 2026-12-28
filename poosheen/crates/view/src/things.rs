@@ -6,8 +6,9 @@ use crate::recipe::{Look, Recipe};
 use crate::scene::{Acts, Body, Once};
 use crate::shade::girth;
 use crate::snow::crown;
+use crate::tempo::Pace;
 use crate::work;
-use art::{Baker, Bitmap, Measured};
+use art::{Baker, Bitmap, Measured, drawings};
 use content::ways::{Face, Opening, Seen};
 use content::{Biome, Content, Model, Ref, Stands, Thing};
 use core_::geom::Dir8;
@@ -230,8 +231,14 @@ impl Things {
         if id.is_mirrored() {
             return Some(Recipe::Mirrored(Box::new(self.recipe(id.upright())?)));
         }
+        if id.pace() != Pace::USUAL {
+            return Some(Recipe::Paced {
+                pace: id.pace(),
+                of: Box::new(self.recipe(id.bare())?),
+            });
+        }
         let clip = self.with(id, |m| m.clips.keys().nth(clip_of(id)).cloned())??;
-        let model = (id.0 / (CLIPS * VIEWS)) as usize;
+        let model = model_of(id) as usize;
         let look = match model.checked_sub(self.content.models.len()) {
             None => Look::Plain(Ref::new(model as u16)),
             Some(i) => {
@@ -247,7 +254,7 @@ impl Things {
     }
 
     /// The picture of a recipe. It is the same as the one whose recipe it is.
-    pub fn bake(&self, look: &Look, clip: &str, view: Dir8, under: bool) -> Fetch {
+    pub fn bake(&self, look: &Look, clip: &str, view: Dir8, how: How) -> Fetch {
         let lock = || self.made.lock().unwrap_or_else(PoisonError::into_inner);
         let key = write(look);
         let known = lock().asked.get(&key).cloned();
@@ -266,7 +273,7 @@ impl Things {
             lock().asked.insert(key, model.clone());
             model
         });
-        model.map_or(Fetch::Never, |m| self.baked(&m, clip, view, under))
+        model.map_or(Fetch::Never, |m| self.baked(&m, clip, view, how))
     }
 
     /// How many models were made for recipes.
@@ -346,7 +353,7 @@ impl Things {
 
     /// The model a picture is of, by the number in its name.
     fn with<T>(&self, id: StripId, tell: impl FnOnce(&Model) -> T) -> Option<T> {
-        let model = (id.0 / (CLIPS * VIEWS)) as usize;
+        let model = model_of(id) as usize;
         let first = self.content.models.len();
         if model < first {
             return Some(tell(&self.content.models[Ref::new(model as u16)]));
@@ -362,20 +369,13 @@ impl Things {
     pub fn states(&self, id: StripId, state: &str) -> Option<Acts> {
         self.with(id, |m| {
             let s = m.states.get(state)?;
-            let name = |clip: &String| {
-                number(
-                    id.0 / (CLIPS * VIEWS),
-                    m,
-                    clip,
-                    Dir8::ALL[(id.0 % VIEWS) as usize],
-                )
-            };
+            let name = |clip: &String| number(model_of(id), m, clip, view_of(id)).paced(id.pace());
             let once = |clip: &Option<String>| {
                 let clip = clip.as_ref()?;
                 let c = m.clips.get(clip)?;
                 Some(Once {
                     strip: name(clip),
-                    frames: c.frames,
+                    frames: drawings(c, id.pace().times()),
                     seconds: c.seconds,
                 })
             };
@@ -393,7 +393,7 @@ impl Things {
         if !self.with(id, |m| m.bones.iter().any(|b| b.name == INSIDE))? {
             return None;
         }
-        let model = (id.0 / (CLIPS * VIEWS)) as usize;
+        let model = model_of(id) as usize;
         let mut outfit = match model.checked_sub(self.content.models.len()) {
             None => Outfit {
                 model: Ref::new(model as u16),
@@ -416,7 +416,8 @@ impl Things {
         };
         let of = self.content.things[item].models.first()?.0;
         outfit.shows.push((INSIDE.into(), of, 70, true));
-        Some(self.dressed(&outfit, "idle", view_of(id)))
+        let filled = self.dressed(&outfit, "idle", view_of(id));
+        Some(filled.paced(id.pace()))
     }
 
     /// Light on a tile, from what a thing sends out.
@@ -433,7 +434,7 @@ impl Things {
     pub fn lasts(&self, id: StripId) -> Option<(u16, f32)> {
         self.with(id, |m| {
             let clip = m.clips.values().nth(clip_of(id))?;
-            Some((clip.frames, clip.seconds))
+            Some((drawings(clip, id.pace().times()), clip.seconds))
         })?
     }
 
@@ -444,11 +445,9 @@ impl Things {
     }
 
     pub fn strip(&self, id: StripId) -> Fetch {
-        let under = id.is_mirrored();
-        let id = id.upright();
         let baked = self.with(id, |m| {
             let clip = m.clips.keys().nth(clip_of(id))?;
-            Some(self.baked(m, clip, view_of(id), under))
+            Some(self.baked(m, clip, view_of(id), How::of(id)))
         });
         baked.flatten().unwrap_or(Fetch::Never)
     }
@@ -466,7 +465,7 @@ impl Things {
         let found = self.with(id, |m| {
             let name = m.clips.keys().nth(clip_of(id))?;
             let view = view_of(id);
-            let r = Baker::new(m, self.px as u16).room(name, view);
+            let r = self.baker(m, How::of(id.upright())).room(name, view);
             let (x, y) = (r.pivot.x, r.pivot.y);
             Some([x, y, i32::from(r.w) - x, i32::from(r.h) - y])
         });
@@ -495,7 +494,7 @@ impl Things {
             let Some(name) = m.clips.keys().nth(clip_of(id)) else {
                 return Some(None);
             };
-            let baker = Baker::new(m, self.px as u16);
+            let baker = self.baker(m, How::of(id.upright()));
             while started.elapsed() < patience {
                 if let Some(r) = baker.room_soon(name, view_of(id), &mut so_far) {
                     let (x, y) = (r.pivot.x, r.pivot.y);
@@ -529,7 +528,7 @@ impl Things {
         let found = self.with(id, |m| {
             let (name, clip) = m.clips.iter().nth(clip_of(id))?;
             let view = view_of(id);
-            let frames = Baker::new(m, self.px as u16).fires(name, view);
+            let frames = self.baker(m, How::of(id.upright())).fires(name, view);
             let any = frames.iter().any(|f| !f.is_empty());
             any.then(|| {
                 Arc::new(Fires {
@@ -543,16 +542,20 @@ impl Things {
         found
     }
 
-    fn baked(&self, model: &Model, name: &str, view: Dir8, under: bool) -> Fetch {
-        let Some(clip) = model.clips.get(name) else {
-            return Fetch::Never;
-        };
-        let baker = if under {
+    fn baker<'a>(&self, model: &'a Model, how: How) -> Baker<'a> {
+        let baker = if how.under {
             Baker::mirrored(model, self.px as u16)
         } else {
             Baker::new(model, self.px as u16)
         };
-        let baked = baker.strip(name, view);
+        baker.paced(how.pace.times())
+    }
+
+    fn baked(&self, model: &Model, name: &str, view: Dir8, how: How) -> Fetch {
+        let Some(clip) = model.clips.get(name) else {
+            return Fetch::Never;
+        };
+        let baked = self.baker(model, how).strip(name, view);
         // Drawings that are the same share their room on the card, and if all are, one is enough: what moves may be
         // only its fire.
         let mut frames: Vec<Arc<Bitmap>> = Vec::with_capacity(baked.len());
@@ -782,6 +785,27 @@ fn formed(c: life::Creature, form: &str) -> Model {
         Some(model) => model,
         None => c.model.formed(form).unwrap_or(c.model),
     }
+}
+
+/// Which of the pictures of one motion are asked for.
+#[derive(Clone, Copy, Debug)]
+pub struct How {
+    /// As water at its foot shows it.
+    pub under: bool,
+    pub pace: Pace,
+}
+
+impl How {
+    pub const fn of(id: StripId) -> Self {
+        Self {
+            under: id.is_mirrored(),
+            pace: id.pace(),
+        }
+    }
+}
+
+const fn model_of(id: StripId) -> u32 {
+    id.bare().0 / (CLIPS * VIEWS)
 }
 
 const fn clip_of(id: StripId) -> usize {

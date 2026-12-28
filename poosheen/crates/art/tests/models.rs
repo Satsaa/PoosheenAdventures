@@ -85,6 +85,38 @@ fn room_may_be_measured_bit_by_bit() {
     }
 }
 
+/// More drawings of a motion are those there are with others between them, so it moves as fast as ever. Without any
+/// motion there is one left of a loop, and the first and the last of what plays once.
+#[test]
+fn a_motion_may_have_more_drawings_or_fewer() {
+    let mut new = 0;
+    for (_, name, m) in CONTENT.models.iter().step_by(5) {
+        for (clip, c) in m.clips.iter().filter(|(_, c)| c.frames > 1) {
+            let of = |pace: f32| Baker::new(m, 16).paced(pace).strip(clip, Dir8::S);
+            let same = |a: &Bitmap, b: &Bitmap| {
+                let at = |b: &Bitmap, x, y| b.get(b.pivot.x + x, b.pivot.y + y).copied();
+                let bare = |t: Option<Texel>| t.filter(|t| t.cover != Cover::None);
+                (-64..64).all(|y| (-64..64).all(|x| bare(at(a, x, y)) == bare(at(b, x, y))))
+            };
+            let (usual, still) = (of(1.0), of(0.0));
+            assert!(same(&still[0], &usual[0]), "{name} {clip}");
+            if c.once {
+                assert_eq!(still.len(), 2, "{name} {clip}");
+                assert!(same(&still[1], &usual[usual.len() - 1]), "{name} {clip}");
+                continue;
+            }
+            let more = of(2.0);
+            let lengths = [still.len(), usual.len(), more.len()];
+            assert_eq!(lengths, [1, usual.len(), usual.len() * 2], "{name} {clip}");
+            for (i, b) in usual.iter().enumerate() {
+                assert!(same(b, &more[i * 2]), "{name} {clip}, drawing {i}");
+                new += usize::from(!same(b, &more[i * 2 + 1]));
+            }
+        }
+    }
+    assert!(new > 100, "only {new} drawings are new");
+}
+
 /// Two neighbours drawn side by side: no line and no gap runs across what links them.
 #[test]
 fn links_go_on_into_the_neighbour() {

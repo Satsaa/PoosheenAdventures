@@ -21,6 +21,8 @@ struct One {
     /// The same without the time that others had the processor.
     own: Duration,
     waiting: usize,
+    /// Bytes of the atlas that are in use.
+    filled: u64,
     work: Work,
 }
 
@@ -124,6 +126,7 @@ fn main() -> Result<(), String> {
     let gap = Duration::from_secs_f64(number("gap", 50.0) / 1e3);
     let made = number("made", 8.0) as usize;
     let mut known: HashMap<StripId, Fetch> = HashMap::new();
+    let baking = std::cell::Cell::new(Duration::ZERO);
     // What was asked for at one picture is there two later.
     let mut under_way: VecDeque<Vec<(StripId, Fetch)>> = VecDeque::from([Vec::new(), Vec::new()]);
     let mut turn = |v: &mut Viewer, by: (f64, f64), number: usize, most: usize| -> Option<One> {
@@ -136,7 +139,12 @@ fn main() -> Result<(), String> {
                 break;
             }
             now.extend(ids.into_iter().map(|id| {
-                let got = known.entry(id).or_insert_with(|| art.strip(id));
+                let got = known.entry(id).or_insert_with(|| {
+                    let began = own();
+                    let got = art.strip(id);
+                    baking.set(baking.get() + own().saturating_sub(began));
+                    got
+                });
                 (id, got.clone())
             }));
         }
@@ -158,6 +166,7 @@ fn main() -> Result<(), String> {
             whole,
             own: ran,
             waiting: took.stats.waiting,
+            filled: took.stats.filled[0],
             work: work::take(),
         })
     };
@@ -170,6 +179,7 @@ fn main() -> Result<(), String> {
             break;
         }
     }
+    let at_first = baking.get();
     let by = (number("x", 8.0), number("y", 0.0));
     let frames = number("frames", 600.0) as usize;
     let still: Vec<One> = (0..60)
@@ -198,6 +208,14 @@ fn main() -> Result<(), String> {
         );
     }
     println!("on the card {most} MB at most");
+    let mb = |set: &[One]| set.iter().map(|o| o.filled).max().unwrap_or(0) >> 20;
+    println!(
+        "pictures   {} MB in use still, {} MB moving; {:.2} s to make the first, {:.2} s all",
+        mb(&still),
+        mb(&all),
+        at_first.as_secs_f64(),
+        baking.get().as_secs_f64()
+    );
     print!("{:>6}{:>7}{:>7}", "number", "whole", "own");
     TIMES.iter().for_each(|t| print!("{:>7}", t.1));
     COUNTS.iter().for_each(|c| print!("{:>6}", c.1));
@@ -208,6 +226,7 @@ fn main() -> Result<(), String> {
             whole: Duration::ZERO,
             own: Duration::ZERO,
             waiting: 0,
+            filled: 0,
             work: Work::ZERO,
         };
         let n = set.len().max(1);

@@ -408,9 +408,9 @@ impl Overview {
             pieces: pieces.into_iter().map(Arc::new).collect(),
             palette: art.palette().clone(),
             // Scenes count up from one, so the other half of the numbers is free.
-            realm: 1 << 63 | scene.land() << 8 | u64::from(tiles as u8),
+            realm: 1 << 63 | scene.soil() << 8 | u64::from(tiles as u8),
             place: 1 << 63 | scene.place() << 8 | u64::from(tiles as u8),
-            land: scene.land(),
+            land: scene.soil(),
         }
     }
 

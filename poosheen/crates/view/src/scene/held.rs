@@ -4,6 +4,7 @@
 
 use super::{Art, Clip, Scene, Standing, Who};
 use crate::frame::{Dot, DotShape, Pose, Sprite, StripId};
+use crate::tempo::Pace;
 use content::{Content, Ref, Thing};
 use core_::{Dir8, Placed, Point, Rng};
 
@@ -27,7 +28,7 @@ pub fn hover(seconds: f64, seed: u64) -> i32 {
 }
 
 /// What is in or on a thing.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Held {
     pub items: Vec<Ref<Thing>>,
     floats: Vec<Floats>,
@@ -39,8 +40,9 @@ pub struct Held {
     pub hint: Option<StripId>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Floats {
+    item: Ref<Thing>,
     strip: StripId,
     /// Of its foot from the middle of what holds it.
     x: i32,
@@ -79,6 +81,7 @@ impl Held {
             };
             let [left, _, right, _] = art.room(body.strip).unwrap_or([art.px() / 3; 4]);
             floats.push(Floats {
+                item: *item,
                 strip: body.strip,
                 x: far + left,
                 wide: left + right,
@@ -101,6 +104,16 @@ impl Held {
             shown: holds.shown,
             hint: first.and_then(|i| art.filled(idle, *i)),
         })
+    }
+
+    /// The same where it moves otherwise, by itself and by what each item does.
+    pub fn paced(&self, own: Pace, of: impl Fn(Ref<Thing>) -> Pace) -> Self {
+        let mut new = self.clone();
+        new.hint = self.hint.map(|h| h.paced(own));
+        for f in &mut new.floats {
+            f.strip = f.strip.paced(of(f.item));
+        }
+        new
     }
 }
 

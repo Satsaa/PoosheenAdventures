@@ -50,6 +50,7 @@ mod shade;
 mod shore;
 mod sky;
 mod snow;
+mod tempo;
 mod things;
 mod throw;
 mod viewer;
@@ -70,6 +71,7 @@ pub use render::{MAX_LAMPS, PATIENCE, Pass, Renderer, Stats, Times, features, li
 pub use scene::{Acts, Art, Body, Clip, Once, Scene, Studio, Who};
 pub use shade::Shades;
 pub use snow::Sheet;
+pub use tempo::{Mover, Pace, Paces};
 pub use things::{Outfit, Things};
 pub use viewer::{Settings, Switch, Took, Viewer, ZOOMS, Zoom};
 pub use worlds::Worlds;

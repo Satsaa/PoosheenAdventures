@@ -92,14 +92,25 @@ impl<'a> Names<'a> {
     }
 }
 
-/// The time of a drawing, 0 to 1. A loop's last drawing leads into its first; a clip played once ends on
+/// How many drawings a clip has where there are so many times as many as usual, for the same motion in the same time.
+/// With none at all a loop stands still as it begins. What plays once keeps its first drawing and its last, for it stays
+/// as it ends.
+pub fn drawings(clip: &Clip, pace: f32) -> u16 {
+    let least = if clip.once { 2 } else { 1 };
+    if clip.frames <= 1 {
+        return clip.frames;
+    }
+    (libm::roundf(f32::from(clip.frames) * pace) as u16).max(least)
+}
+
+/// The time of a drawing among so many, 0 to 1. A loop's last drawing leads into its first; a clip played once ends on
 /// its final pose.
-pub fn time(clip: &Clip, frame: u16) -> f32 {
-    let n = clip.frames.max(1);
-    if clip.once {
-        f32::from(frame.min(n - 1)) / f32::from((n - 1).max(1))
+pub fn time(once: bool, drawings: u16, number: u16) -> f32 {
+    let n = drawings.max(1);
+    if once {
+        f32::from(number.min(n - 1)) / f32::from((n - 1).max(1))
     } else {
-        f32::from(frame % n) / f32::from(n)
+        f32::from(number % n) / f32::from(n)
     }
 }
 
@@ -258,7 +269,13 @@ mod tests {
             let camera = Camera::new(model, 32);
             for (word, clip) in &model.clips {
                 for f in 0..clip.frames {
-                    let drawn = pose(model, clip, time(clip, f), Dir8::S, camera);
+                    let drawn = pose(
+                        model,
+                        clip,
+                        time(clip.once, clip.frames, f),
+                        Dir8::S,
+                        camera,
+                    );
                     let seconds = f64::from(clip.seconds) * f64::from(f) / f64::from(clip.frames);
                     let free = free(model, clip, moment(clip, seconds + 1e-7), camera);
                     for (a, b) in drawn.iter().zip(&free) {

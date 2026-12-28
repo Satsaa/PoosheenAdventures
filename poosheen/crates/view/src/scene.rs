@@ -14,6 +14,7 @@ use crate::orders::Orders;
 use crate::rig::Rig;
 use crate::shade::{self, Memory, Shades, Spot};
 use crate::snow::Stander;
+use crate::tempo::{Mover, Pace, Paces};
 use art::Palette;
 use content::mood::{Mood, Origin};
 use content::{Content, Kind, Ref, Role, Snowy, Thing};
@@ -157,6 +158,8 @@ pub trait Art: Send + Sync {
     fn some_pieces(&self, area: &Area, _land: u64, chunk: Point, _rows: i32) -> Option<Vec<Piece>> {
         Some(self.pieces(area, chunk))
     }
+    /// Gives pieces of the ground as many drawings as what moves of them is to have.
+    fn pace(&self, _pieces: &mut [Piece], _paces: &Paces) {}
     /// A thing, or `None` for one that is not seen. `beside` says on which sides another of its kind stands,
     /// `signs` which signs it shows.
     fn body(&self, area: &Area, thing: &Placed, beside: &[Dir8], signs: &[u8]) -> Option<Body>;
@@ -548,6 +551,8 @@ pub struct Scene {
     show: Vec<Clip>,
     /// Items stay where they rest and do not float.
     pub calm: bool,
+    /// See [`Scene::set_paces`].
+    paces: Paces,
 }
 
 impl Base {
@@ -759,6 +764,7 @@ impl Scene {
             alive: Alive::new(&content),
             show: Vec::new(),
             calm: false,
+            paces: Paces::default(),
             index: base.index,
             spells: base.spells.clone(),
             studio,
@@ -793,6 +799,48 @@ impl Scene {
         scene.ebb(f64::MIN);
         scene.shine();
         scene
+    }
+
+    /// Says how many drawings everything that moves is to have. What is seen stays until its new picture is there.
+    pub fn set_paces(&mut self, paces: Paces) {
+        if self.paces == paces {
+            return;
+        }
+        self.paces = paces;
+        self.known.clear();
+        self.soon_at = None;
+        let mut things = std::mem::take(&mut self.things);
+        let mut cast = std::mem::take(&mut self.cast);
+        let mut others = std::mem::take(&mut self.alive.others);
+        let all = things.iter_mut().chain(others.values_mut());
+        for t in all.chain(cast.iter_mut().map(|a| &mut a.now)) {
+            self.pace(t);
+        }
+        (self.things, self.cast, self.alive.others) = (things, cast, others);
+        let turning: BTreeSet<usize> = self.turning.iter().map(|t| t.who).collect();
+        for k in (0..self.things.len()).filter(|k| !turning.contains(k)) {
+            self.rest(k);
+        }
+        self.shine();
+        self.lay_tide();
+    }
+
+    fn pace_of(&self, thing: u16) -> Pace {
+        let mover = Mover::find(&self.content, &self.world.grown, thing);
+        self.paces.at(mover)
+    }
+
+    fn pace(&self, t: &mut Standing) {
+        let own = self.pace_of(t.thing);
+        t.body.strip = t.body.strip.paced(own);
+        t.idle = t.idle.paced(own);
+        let held = t.held.as_ref();
+        t.held = held.map(|h| Arc::new(h.paced(own, |i| self.pace_of(i.index))));
+    }
+
+    /// The name of the ground, however it moves.
+    pub(crate) const fn soil(&self) -> u64 {
+        self.land
     }
 
     /// Whether the land hangs in the sky, so that one sees that around it.
@@ -1491,6 +1539,7 @@ impl Scene {
         let own = &self.world.areas[self.index];
         let px = self.studio.art.px();
         let lamp = self.rig.lamp.and_then(|i| own.things.get(i as usize));
+        let pace = self.paces.at(Mover::Works);
         self.beams = lamp.map_or_else(Vec::new, |lamp| {
             let tiles = self.rig.beam.iter();
             tiles
@@ -1499,7 +1548,7 @@ impl Scene {
                     Some((
                         at,
                         i32::from(lamp.level) * px,
-                        self.studio.art.beam(lamp, *ways)?,
+                        self.studio.art.beam(lamp, *ways)?.paced(pace),
                     ))
                 })
                 .collect()
@@ -1588,6 +1637,7 @@ impl Scene {
                 body.strip,
                 &actor.holds.iter().map(|t| Ref::new(*t)).collect::<Vec<_>>(),
             );
+            let held = held.map(|h| h.paced(body.strip.pace(), |i| self.pace_of(i.index)));
             let own = Rng::new(actor.placed.seed);
             let mut now = Standing {
                 who: Who::Actor(actor.id),
@@ -1924,7 +1974,11 @@ impl Scene {
             facing,
             ..who.clone()
         };
-        let body = self.studio.art.actor(&who, clip);
+        let pace = self.pace_of(who.thing);
+        let body = self.studio.art.actor(&who, clip).map(|b| Body {
+            strip: b.strip.paced(pace),
+            ..b
+        });
         self.known.insert(key, body);
         body
     }
@@ -2021,7 +2075,7 @@ impl Supply for Scene {
     }
 
     fn land(&self) -> u64 {
-        self.land
+        self.land | self.paces.ground() << 40
     }
 
     fn place(&self) -> u64 {
@@ -2086,6 +2140,10 @@ impl Supply for Scene {
         self.wanted(id, 0)
     }
 
+    fn drawings(&self, id: StripId) -> Option<u16> {
+        self.studio.art.lasts(id).map(|l| l.0)
+    }
+
     fn wanted(&self, id: StripId, far: i32) -> Fetch {
         let s = &self.studio;
         let got = match &s.orders {
@@ -2111,7 +2169,9 @@ impl Supply for Scene {
             chunk.x >= 0 && chunk.y >= 0 && chunk.x * CHUNK < area.w && chunk.y * CHUNK < area.h;
         if some {
             let art = &self.studio.art;
-            art.some_pieces(area, self.land, chunk, rows)
+            let mut all = art.some_pieces(area, self.land, chunk, rows)?;
+            art.pace(&mut all, &self.paces);
+            Some(all)
         } else {
             Some(Vec::new())
         }
