@@ -160,13 +160,13 @@ impl Held {
         self.of = None;
     }
 
-    /// The way to the sun for shadows of up to `most` steps. It goes on all the time, but the old one will do for as long
-    /// as no shadow would end half a pixel elsewhere.
-    pub fn way(&mut self, way: [f32; 3], most: f32) -> [f32; 3] {
+    /// The way to the sun for shadows of up to `most` steps, thrown by what is no more than so `tall` over the ground. It
+    /// goes on all the time, but the old one will do for as long as no shadow would end half a pixel elsewhere.
+    pub fn way(&mut self, way: [f32; 3], most: f32, tall: f32) -> [f32; 3] {
         let flat = |[x, y, z]: [f32; 3]| [x, y].map(|v| v / z.max(0.01));
         let same = self.way.filter(|old| {
             let ([a, b], [c, d]) = (flat(*old), flat(way));
-            (a - c).abs().max((b - d).abs()) * way[2].max(0.01) * most < 0.5
+            (a - c).abs().max((b - d).abs()) * (way[2].max(0.01) * most).min(tall) < 0.5
         });
         *self.way.insert(same.unwrap_or(way))
     }
@@ -712,15 +712,24 @@ mod tests {
     fn the_sun_moves_its_shadows_by_half_pixels() {
         let mut held = Held::default();
         let way = |i: i32| [1.0, i as f32 * 0.0001, 0.8];
-        let first = held.way(way(0), 150.0);
+        let first = held.way(way(0), 150.0, 1000.0);
         assert_eq!(first, way(0));
         let mut turns = 0;
         for i in 1..=1000 {
             let was = held.way;
-            let now = held.way(way(i), 150.0);
+            let now = held.way(way(i), 150.0, 1000.0);
             assert!((now[1] - way(i)[1]).abs() * 150.0 < 0.5);
             turns += usize::from(was != Some(now));
         }
         assert!((20..50).contains(&turns), "{turns}");
+        // Those of what is low end sooner, so it may wait longer.
+        let mut fewer = 0;
+        for i in 1000..=2000 {
+            let was = held.way;
+            let now = held.way(way(i), 150.0, 60.0);
+            assert!((now[1] - way(i)[1]).abs() / 0.8 * 60.0 < 0.5);
+            fewer += usize::from(was != Some(now));
+        }
+        assert!((10..=turns * 2 / 3).contains(&fewer), "{fewer}");
     }
 }

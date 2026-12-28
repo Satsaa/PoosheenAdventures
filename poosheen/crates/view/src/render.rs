@@ -675,6 +675,8 @@ pub struct Renderer {
     /// What shadows fall on, but for ground that stays as it is: things, and ground on its way.
     fall_on: Vec<Item>,
     fall_on_tide: Vec<Item>,
+    /// How high the highest of those is that throw shadows.
+    tallest: i32,
     /// How much stirred in the ground of the last picture.
     stirred: usize,
     /// The lamps that threw shadows in the last picture, with their colors.
@@ -1601,6 +1603,7 @@ impl Renderer {
             lows: Default::default(),
             fall_on: Vec::new(),
             fall_on_tide: Vec::new(),
+            tallest: i32::MIN,
             stirred: 0,
             colors: Vec::new(),
             images: growing_buffer(&device, "images", 1 << 14),
@@ -2567,6 +2570,7 @@ impl Renderer {
         order.sort_unstable();
         let mut list = Vec::with_capacity(order.len());
         self.casters.clear();
+        self.tallest = i32::MIN;
         self.fall_on.clear();
         let seconds = frame.seconds.rem_euclid(CLOCK) as f32;
         let sun = frame.light.casts(frame.switches.shadows).map(room::ray);
@@ -2682,6 +2686,7 @@ impl Renderer {
                 let own = shape(&d);
                 let lamps = first.as_ref().map_or_else(|| own.clone(), shape);
                 if !(own.heads.is_empty() && lamps.heads.is_empty()) {
+                    self.tallest = self.tallest.max(s.z + place.top);
                     self.casters.push(Caster {
                         at: [s.at.x, s.at.y + s.z, s.z],
                         girth: s.girth,
@@ -2816,7 +2821,11 @@ impl Renderer {
         let most = knobs[Knob::ShadowLength].floor();
         // The same step as that of `light.wgsl`: a pixel along the longer axis of the picture.
         let toward = frame.light.casts(frame.switches.shadows);
-        let way = toward.map_or([0.0, 0.0, 1.0], |t| self.held.way(room::ray(t), most));
+        let way = toward.map_or([0.0, 0.0, 1.0], |t| {
+            // On the lowest ground there is.
+            let tall = self.tallest.saturating_sub(self.land.1).max(0) as f32;
+            self.held.way(room::ray(t), most, tall)
+        });
         let soft = [Knob::ShadowBlur, Knob::ShadowSpread].map(|k| knobs[k]);
         let sun = Sun { way, most, soft };
         let corner = room.drawn.from;
