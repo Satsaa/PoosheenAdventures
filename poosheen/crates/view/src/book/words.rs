@@ -197,6 +197,7 @@ const FIELDS: &[(&str, &str, How)] = &[
     ("ways.words", "Makes for", How::Plain),
     ("coats.words", "Makes for", How::Plain),
     ("hides.words", "Makes for", How::Plain),
+    ("attacks.words", "Known as", How::Plain),
     ("features.words", "Makes for", How::Plain),
     ("kits.words", "Makes for", How::Plain),
     ("variants.words", "Makes for", How::Plain),

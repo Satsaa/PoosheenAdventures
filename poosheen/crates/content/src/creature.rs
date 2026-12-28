@@ -768,6 +768,10 @@ pub struct Attack {
     pub name: String,
     #[serde(default)]
     pub fit: Fit,
+    /// What sort it is and what it does to the ground. A phase of a fight can ask for it by these, and whoever has it
+    /// is known by them: a room shows what its lord does.
+    #[serde(default)]
+    pub words: Vec<Word>,
     /// Bones with one of these roles are what it is done with.
     #[serde(default)]
     pub with: Vec<Word>,

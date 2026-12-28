@@ -1,0 +1,35 @@
+// It is a shadow. Shadows go where one stands.
+(
+    name: "Gone under",
+    fit: (needs: ["foe"], only: ["shade-wyrm"], weight: 10, suits: [("dragon", 4)]),
+    words: ["wyrm-art", "darkening"],
+    strikes: Surface(far: 5),
+    seconds: (1.1, 1.0, 0.7),
+    frames: (9, 10, 6),
+    rests: 3,
+    hurts: 3,
+    adds: (
+        bones: [
+            (name: "murk", role: "murk", at: (0, 0, 0.004), swell: (-3, -3, -3)),
+            (name: "reek{i}", role: "reek", times: 8, at: ("wide * 0.40 * cos(i * 45)", "wide * 0.28 * sin(i * 45)", 0.1), swell: (-3, -3, -3)),
+        ],
+        parts: [
+            (bone: "murk", skin: "black", shape: Egg(("wide * 0.40", "wide * 0.27", 0.012))),
+            (bone: "murk", times: 9, skin: "rim", shape: Limb(to: ("wide * 0.20 * cos(i * 40 + 75)", "wide * 0.14 * sin(i * 40 + 75)", 0), from_r: 0.016, to_r: 0.004), at: ("wide * 0.36 * cos(i * 40)", "wide * 0.25 * sin(i * 40)", 0.012)),
+            (bone: "murk", times: 5, skin: "rim", shape: Limb(to: ("wide * 0.13 * cos(i * 72 + 95)", "wide * 0.09 * sin(i * 72 + 95)", 0), from_r: 0.014, to_r: 0.003), at: ("wide * 0.17 * cos(i * 72)", "wide * 0.12 * sin(i * 72)", 0.014)),
+            (bone: "murk", times: 9, skin: "black", shape: Limb(to: ("wide * 0.24 * cos(i * 40)", "wide * 0.17 * sin(i * 40)", 0), from_r: 0.055, to_r: 0.008), at: ("wide * 0.36 * cos(i * 40)", "wide * 0.25 * sin(i * 40)", 0)),
+            (bone: "reek{i}", times: 8, skin: "smoke", shape: Ball(0.15)),
+        ],
+        skins: [("black", (ramp: "soot", grain: Rock(0.12))), ("rim", (ramp: "violet", glow: 0.6)), ("smoke", (ramp: "violet", sheds: Some("shade-breath")))],
+    ),
+    tracks: [
+        (role: "murk", of: Swell, keys: [(0.15, (0, 0, 0)), (0.6, (3, 3, 3)), (2.2, (3, 3, 3)), (2.7, (0, 0, 0))]),
+        (role: "body", of: Swell, keys: [(0.45, (0, 0, 0)), (0.95, (-0.45, -0.45, -0.86)), (1.35, (-0.45, -0.45, -0.86)), (1.55, (0.05, 0, 0.12)), (1.8, (0, 0, 0))]),
+        (role: "body", of: Move, keys: [(0, (0, 0, 0)), (0.4, (0, 0, 0.05)), (0.95, (0, 0, "-tall * 0.30")), (1.35, (0, 0, "-tall * 0.30")), (1.6, (0, 0.05, 0.16)), (1.85, (0, 0.04, -0.06)), (3, (0, 0, 0))]),
+        (role: "*", of: Swell, keys: [(0.93, (0, 0, 0)), (0.98, (-4, -4, -4)), (1.33, (-4, -4, -4)), (1.38, (0, 0, 0))]),
+        (role: "reek", of: Swell, keys: [(0.4, (0, 0, 0)), (0.6, (3, 3, 3)), (1.1, (2, 2, 2)), (1.35, (3.4, 3.4, 3.8)), (1.8, (3, 3, 3)), (1.95, (0, 0, 0))]),
+        (role: "neck", of: Turn, keys: [(1.35, (0, 0, 0)), (1.6, (-9, 0, 0)), (2.1, (-6, 0, 0)), (3, (0, 0, 0))]),
+        (role: "jaw", of: Turn, keys: [(1.35, (0, 0, 0)), (1.55, (-36, 0, 0)), (2.1, (-20, 0, 0)), (2.4, (0, 0, 0))]),
+        (role: "wing", of: Turn, keys: [(1.35, (0, 40, 0)), (1.65, (0, -30, 0)), (2.2, (0, -8, 0)), (3, (0, 0, 0))]),
+    ],
+)

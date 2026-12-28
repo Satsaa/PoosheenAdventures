@@ -2,6 +2,7 @@
 (
     name: "Clap",
     fit: (needs: ["taken-apart"], weight: 7),
+    words: ["smashing"],
     with: ["arm"],
     strikes: Reach(far: 1.4, wide: 1.6),
     seconds: (0.8, 0.26, 0.8),

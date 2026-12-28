@@ -7,8 +7,8 @@
     leans: [("bulk", 0.3)],
     wears: [("weakspot", ["weak-crystal", "weak-rune"]), ("plating", ["plating-rock", "plating-crystal", "plating-ice"]), ("back", []), ("growth", []), ("core", []), ("garb", ["loincloth"])],
     phases: [
-        (name: "Encrusted", about: "Stone has grown over the crystal. Lead its charge into a pillar, and it cracks.", opens: ["break", "strike", "throw"], hearts: 0.4, attacks: ["slam", "charge"]),
-        (name: "Shining", about: "The crystal is free. When it glows it is about to burst.", loses: ["plating"], bares: ["weakspot"], weak: ["weakspot"], hearts: 0.6, speed: 1.2, attacks: ["burst", "cast"]),
+        (name: "Encrusted", about: "Stone has grown over the crystal. Lead its charge into a pillar, and it cracks.", opens: ["break", "strike", "throw"], hearts: 0.4, attacks: ["slam", "charge", "smashing", "hurling"]),
+        (name: "Shining", about: "The crystal is free. When it glows it is about to burst.", loses: ["plating"], bares: ["weakspot"], weak: ["weakspot"], hearts: 0.6, speed: 1.2, attacks: ["burst", "cast", "quaking"]),
     ],
     arena: (size: (13, 11), pillars: 5),
 )

@@ -1,0 +1,7 @@
+// It was asleep in the rock. The rock went on without noticing.
+(
+    names: ["Crystal", "Prism", "Facet", "Quartz"],
+    fit: (weight: 1.5, needs: ["foe", "dragon"], suits: [("cave", 5), ("rocky", 3), ("magic", 4), ("bog", 0.3), ("fire", 0.3)]),
+    words: ["crystal-wyrm", "crystalline"],
+    ramps: [("main", ["teal", "slate"]), ("pale", ["mint"]), ("dark", ["midnight"]), ("accent", ["petal-violet"]), ("horn", ["petal-violet"]), ("iris", ["crystal"]), ("glare", ["crystal"])],
+)

@@ -1,0 +1,8 @@
+(
+    name: "Heap of gold",
+    about: "All of it is counted. It is better not to touch any.",
+    tags: ["gold", "ruin"],
+    models: [("coin-heap", 1)],
+    solid: true,
+    light: Some((color: 0xffd060, reach: 1.8, height: 0.3, power: 0.45)),
+)

@@ -1,0 +1,11 @@
+(
+    name: "Where it was lighter",
+    about: "Somebody lit these. Somebody else did not care for it.",
+    traces: Some((only: ["darkening", "shade-wyrm"], weight: 4.8)),
+    weight: 1,
+    by: [(Edge, 2), (Corners, 1)],
+    things: [
+        (what: Things([("dead-lamp", 2), ("statue", 0.6)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("wax-candles", 0.5), ("bones", 1), ("scorched-floor", 0.3), ("cobweb", 1)]), many: (1, 3), far: (1, 2)),
+    ],
+)

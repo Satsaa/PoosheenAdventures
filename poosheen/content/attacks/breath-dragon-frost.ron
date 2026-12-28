@@ -1,7 +1,8 @@
-// The air falls out of the air.
+// It breathes out, and it is January.
 (
-    name: "Killing frost",
-    fit: (needs: ["dragon", "foe"], weight: 6, only: ["ice", "cold"], suits: [("ice", 3)], never: ["fire"]),
+    name: "Dragon frost",
+    fit: (needs: ["dragon", "foe"], only: ["frost-wyrm"], weight: 40),
+    words: ["breath", "freezing"],
     strikes: Reach(far: 2.4, wide: 1.8),
     seconds: (1.0, 1.1, 0.7),
     frames: (9, 12, 7),

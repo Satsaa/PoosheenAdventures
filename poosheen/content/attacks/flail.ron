@@ -1,0 +1,35 @@
+// All of them at once, and it is not particular about which hits what.
+(
+    name: "Flail",
+    fit: (needs: ["tentacled"], only: ["boss", "miniboss"], weight: 7),
+    words: ["smashing"],
+    with: ["limb"],
+    strikes: Ring(far: 1.7),
+    seconds: (0.95, 0.55, 0.8),
+    frames: (8, 8, 6),
+    rests: 3,
+    hurts: 3,
+    adds: (
+        bones: [
+            (name: "chunk{i}", role: "chunk", times: 10, at: ("wide * 0.40 * cos(i * 36 + 12)", "0.1 + 0.62 * wide * 0.40 * sin(i * 36 + 12)", 0.04), swell: (-3, -3, -3)),
+            (name: "crack", role: "crack", at: (0, 0.1, 0.006), swell: (-3, -3, -3)),
+        ],
+        parts: [
+            (bone: "chunk{i}", times: 10, skin: "stone", shape: Box(("0.055 * (1 + 0.35 * (i % 3))", "0.04675 * (1 + 0.2 * (i % 2))", "0.0385 * (1 + 0.25 * (i % 3))"), 0.012), turn: ("i * 37", "i * 61", "i * 23")),
+            (bone: "chunk{i}", times: 10, skin: "cloud", shape: Ball("0.09 + 0.02 * (i % 3)")),
+            (bone: "crack", times: 9, skin: "split", shape: Limb(to: ("wide * 0.40 * (0.75 + 0.35 * (i % 3)) * cos(i * 40 + 8)", "wide * 0.40 * (0.5 + 0.22 * (i % 3)) * sin(i * 40 + 8)", 0), from_r: 0.026, to_r: 0.004)),
+            (bone: "crack", times: 9, skin: "split", shape: Limb(to: ("wide * 0.40 * 0.36 * cos(i * 40 + 44)", "wide * 0.40 * 0.24 * sin(i * 40 + 44)", 0), from_r: 0.014, to_r: 0.003), at: ("wide * 0.40 * 0.42 * cos(i * 40 + 8)", "wide * 0.40 * 0.29 * sin(i * 40 + 8)", 0)),
+        ],
+        skins: [("stone", (ramp: "rock", grain: Rock(0.1))), ("cloud", (like: "dust", sheds: Some("stone-dust"))), ("split", (ramp: "soot"))],
+    ),
+    tracks: [
+        (role: "chunk", of: Swell, keys: [(1.3, (0, 0, 0)), (1.35, (3, 3, 3)), (2.1, (3, 3, 3)), (2.28, (0, 0, 0))]),
+        (role: "chunk", of: Move, keys: [(1.3, (0, 0, 0)), (1.54, ("0.13 * cos(i * 36 + 12)", "0.0806 * sin(i * 36 + 12)", "0.35 + 0.14 * (i % 3)")), (1.82, ("0.24 * cos(i * 36 + 12)", "0.1488 * sin(i * 36 + 12)", 0)), (1.9, ("0.26 * cos(i * 36 + 12)", "0.1612 * sin(i * 36 + 12)", 0.05)), (2.0, ("0.28 * cos(i * 36 + 12)", "0.1736 * sin(i * 36 + 12)", 0))]),
+        (role: "chunk", of: Turn, keys: [(1.3, (0, 0, 0)), (1.82, ("200 - 130 * (i % 3)", "90 * (i % 2)", 0))]),
+        (role: "crack", of: Swell, keys: [(1.28, (0, 0, 0)), (1.36, (2.9, 2.9, 3)), (1.5, (3, 3, 3)), (2.75, (3, 3, 3)), (2.95, (0, 0, 0))]),
+        (role: "limb", of: Turn, keys: [(0, (0, 0, 0)), (0.6, (0, -50, 0)), (1, (0, -66, 0)), (1.3, (0, 16, 0)), (1.5, (0, -12, 0)), (1.66, (0, 14, 0)), (2.3, (0, 10, 0)), (3, (0, 0, 0))], late: "0.03 * (i % 3)"),
+        (role: "curl", of: Turn, keys: [(0, (0, 0, 0)), (1, (0, -40, 0)), (1.3, (0, 16, 0)), (2.3, (0, 8, 0)), (3, (0, 0, 0))]),
+        (role: "body", of: Move, keys: [(0, (0, 0, 0)), (1, (0, 0, 0.1)), (1.3, (0, 0, -0.12)), (1.5, (0, 0, 0)), (1.68, (0, 0, -0.1)), (2.3, (0, 0, -0.08)), (3, (0, 0, 0))]),
+        (role: "body", of: Swell, keys: [(0, (0, 0, 0)), (1, (-0.06, -0.06, 0.12)), (1.3, (0.12, 0.1, -0.14)), (1.5, (0, 0, 0)), (1.68, (0.09, 0.08, -0.1)), (3, (0, 0, 0))]),
+    ],
+)

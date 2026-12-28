@@ -52,6 +52,7 @@
         sockets: [
             (name: "wing", bone: "body", at: ("bw * 0.92", "bl * 0.44", "bh * 0.62"), turn: (-30, 0, 0), both: true, takes: ["great-wings"], size: 1.04, dims: ("bw", "bl", "bh"), chance: 9),
             (name: "skull", bone: "head", takes: ["dragon-head"], size: 0.92, chance: 9),
+            (name: "back", bone: "body", takes: ["dragon-back"], dims: ("bw", "bl", "bh"), size: 0.85, chance: 9),
             (name: "end", bone: "tail{tn}", takes: ["tail-end"], size: 0.95),
             (name: "bane", bone: "body", takes: ["bane"], dims: ("bw", "bl", "bh"), chance: "(rank > 0) * 0.2"),
             // For great ones.

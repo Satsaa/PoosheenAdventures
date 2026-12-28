@@ -8,8 +8,8 @@
     wears: [("shroud", ["shroud-sand"]), ("plating", ["plating-ribs", "plating-shell", "plating-rock"]), ("weakspot", ["weak-crystal", "weak-eye", "weak-boil"]), ("back", []), ("growth", [])],
     phases: [
         (name: "In the storm", about: "It turns with the wind. When the wind drops, it has to breathe.", opens: ["shoot", "throw"], hearts: 0.35, speed: 1.2, attacks: ["spin", "whirl", "erupt"]),
-        (name: "Settled", about: "The sand lies still, and so does nothing else.", loses: ["shroud"], opens: ["strike", "break", "dig"], hearts: 0.3, attacks: ["charge", "slam", "bite"]),
-        (name: "Dried out", about: "Without its shell the sun gets at it, too.", loses: ["plating"], bares: ["weakspot"], weak: ["weakspot"], hearts: 0.35, speed: 1.3, attacks: ["pounce", "bite", "spit"]),
+        (name: "Settled", about: "The sand lies still, and so does nothing else.", loses: ["shroud"], opens: ["strike", "break", "dig"], hearts: 0.3, attacks: ["charge", "slam", "bite", "smashing"]),
+        (name: "Dried out", about: "Without its shell the sun gets at it, too.", loses: ["plating"], bares: ["weakspot"], weak: ["weakspot"], hearts: 0.35, speed: 1.3, attacks: ["pounce", "bite", "spit", "quaking"]),
     ],
     arena: (size: (17, 13), pillars: 2, round: true),
 )

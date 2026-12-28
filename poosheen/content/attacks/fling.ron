@@ -1,0 +1,42 @@
+// No hands, and it has never missed them.
+(
+    name: "Flung rock",
+    fit: (needs: ["jawed"], only: ["boss", "miniboss"], weight: 3.5, suits: [("rocky", 1.6), ("cave", 1.4), ("long-body", 1.5)], never: ["handed", "many-headed", "mimic", "water", "dragon", "folk"]),
+    words: ["hurling"],
+    with: ["head"],
+    strikes: Shot(far: 7, count: 1, angle: 0, speed: 6, lobbed: true),
+    seconds: (1.4, 0.32, 0.8),
+    frames: (10, 5, 6),
+    rests: 3,
+    hurts: 3,
+    adds: (
+        bones: [
+            (name: "chunk{i}", role: "chunk", times: 5, at: ("wide * 0.16 * cos(i * 72 + 12)", "wide * 0.62 + 0.62 * wide * 0.16 * sin(i * 72 + 12)", 0.04), swell: (-3, -3, -3)),
+            (name: "load", role: "load", parent: "^head", at: (0, 0.3, -0.1), swell: (-3, -3, -3)),
+        ],
+        parts: [
+            (bone: "chunk{i}", times: 5, skin: "stone", shape: Box(("0.04 * (1 + 0.35 * (i % 3))", "0.034 * (1 + 0.2 * (i % 2))", "0.028 * (1 + 0.25 * (i % 3))"), 0.012), turn: ("i * 37", "i * 61", "i * 23")),
+            (bone: "chunk{i}", times: 5, skin: "cloud", shape: Ball("0.09 + 0.02 * (i % 3)")),
+            (bone: "load", skin: "rough", shape: Crystal(sides: 7, foot: 0.13, wide: 0.18, at: 0.55, height: 0.34, cut: 0.22, uneven: 0.8), at: (0.0, 0.0, -0.15), turn: (0, 0, 20)),
+            (bone: "load", skin: "rough", shape: Box((0.09, 0.08, 0.07), 0.02), at: (0.098, 0.022, -0.06), turn: (20, 30, 40)),
+            (bone: "load", skin: "rough", shape: Box((0.07, 0.08, 0.06), 0.02), at: (-0.105, 0.015, 0.045), turn: (50, 10, 20)),
+        ],
+        skins: [("stone", (ramp: "rock", grain: Rock(0.1))), ("cloud", (like: "dust", sheds: Some("stone-dust"))), ("rough", (ramp: "rock", grain: Rock(0.13)))],
+    ),
+    shot: (
+        bones: [(name: "shot", at: (0, 0, 0.45)), (name: "trail", role: "trail", parent: "shot", at: (0, -0.12, 0))],
+        parts: [(bone: "shot", skin: "rough", shape: Crystal(sides: 7, foot: 0.17, wide: 0.24, at: 0.55, height: 0.44, cut: 0.22, uneven: 0.8), at: (0, 0, -0.2), turn: (0, 0, 20)), (bone: "shot", skin: "rough", shape: Box((0.12, 0.10, 0.09), 0.02), at: (0.13, 0.03, -0.08), turn: (20, 30, 40)), (bone: "shot", skin: "rough", shape: Box((0.09, 0.10, 0.08), 0.02), at: (-0.14, 0.02, 0.06), turn: (50, 10, 20)), (bone: "trail", skin: "cloud", shape: Ball(0.12))],
+        skins: [("rough", (ramp: "rock", grain: Rock(0.13))), ("cloud", (like: "dust", sheds: Some("stone-dust")))],
+    ),
+    tracks: [
+        (role: "chunk", of: Swell, keys: [(0.45, (0, 0, 0)), (0.5, (3, 3, 3)), (1.25, (3, 3, 3)), (1.43, (0, 0, 0))]),
+        (role: "chunk", of: Move, keys: [(0.45, (0, 0, 0)), (0.69, ("0.13 * cos(i * 72 + 12)", "0.0806 * sin(i * 72 + 12)", "0.25 + 0.14 * (i % 3)")), (0.97, ("0.24 * cos(i * 72 + 12)", "0.1488 * sin(i * 72 + 12)", 0)), (1.05, ("0.26 * cos(i * 72 + 12)", "0.1612 * sin(i * 72 + 12)", 0.05)), (1.15, ("0.28 * cos(i * 72 + 12)", "0.1736 * sin(i * 72 + 12)", 0))]),
+        (role: "chunk", of: Turn, keys: [(0.45, (0, 0, 0)), (0.97, ("200 - 130 * (i % 3)", "90 * (i % 2)", 0))]),
+        (role: "load", of: Swell, keys: [(0.42, (0, 0, 0)), (0.48, (2.8, 2.8, 2.4)), (0.6, (3, 3, 3)), (1.2, (3, 3, 3)), (1.23, (0, 0, 0))]),
+        (role: "body", of: Turn, keys: [(0, (0, 0, 0)), (0.4, (-20, 0, 0)), (0.55, (-20, 0, 0)), (1, (11, 0, 0)), (1.22, (-12, 0, 0)), (1.8, (-8, 0, 0)), (3, (0, 0, 0))]),
+        (role: "body", of: Move, keys: [(0, (0, 0, 0)), (0.4, (0, 0.06, "-0.05 - 0.05 * tall")), (0.55, (0, 0.06, "-0.05 - 0.05 * tall")), (1, (0, -0.1, 0.03)), (1.22, (0, 0.12, 0)), (3, (0, 0, 0))]),
+        (role: "neck", of: Turn, keys: [(0, (0, 0, 0)), (0.4, (-14, 0, 0)), (0.55, (-14, 0, 0)), (1, (9, 0, 0)), (1.22, (-9, 0, 0)), (1.8, (-4, 0, 0)), (3, (0, 0, 0))]),
+        (role: "head", of: Turn, keys: [(0, (0, 0, 0)), (0.4, (-26, 0, 0)), (0.55, (-24, 0, 0)), (1, (30, 0, 12)), (1.22, (-6, 0, -4)), (1.8, (0, 0, 0)), (3, (0, 0, 0))]),
+        (role: "jaw", of: Turn, keys: [(0.2, (0, 0, 0)), (0.4, (-34, 0, 0)), (0.6, (-22, 0, 0)), (1.1, (-22, 0, 0)), (1.22, (-42, 0, 0)), (1.9, (0, 0, 0))]),
+    ],
+)

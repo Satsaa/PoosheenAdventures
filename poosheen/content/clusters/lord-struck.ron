@@ -1,0 +1,11 @@
+(
+    name: "Where it hit",
+    about: "Twice in the same place. It is not picky.",
+    traces: Some((only: ["sparking", "storm-wyrm"], weight: 6)),
+    weight: 1,
+    by: [(Edge, 2), (Open, 1), (Corners, 1)],
+    things: [
+        (what: Things([("lightning-rod", 1)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("scorched-floor", 3), ("gravel", 1)]), many: (1, 3), far: (1, 2)),
+    ],
+)

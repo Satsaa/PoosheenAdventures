@@ -1,7 +1,8 @@
-// It is as bright as noon, and as kind.
+// Noon, out of a mouth, and all of it at once.
 (
-    name: "White breath",
-    fit: (needs: ["dragon", "foe"], weight: 1.6, only: ["ruin", "dry", "hot", "high"], suits: [("ruin", 2)], never: ["fire", "dark", "ice"]),
+    name: "Molten light",
+    fit: (needs: ["dragon", "foe"], only: ["gold-wyrm"], weight: 40),
+    words: ["breath", "gilding"],
     strikes: Reach(far: 2.4, wide: 1.8),
     seconds: (1.0, 1.1, 0.7),
     frames: (9, 12, 7),

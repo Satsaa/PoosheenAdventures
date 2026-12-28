@@ -1,0 +1,7 @@
+(
+    name: "Torn-out boulder",
+    about: "Not from here. It arrived.",
+    tags: ["rock", "stone"],
+    models: [("torn-boulder", 1)],
+    solid: true,
+)

@@ -1,0 +1,11 @@
+(
+    name: "Where it struck",
+    about: "It missed. The floor did not.",
+    traces: Some((only: ["smashing", "quaking"], weight: 6)),
+    weight: 1,
+    by: [(Open, 1)],
+    things: [
+        (what: Things([("smashed-floor", 1)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("rubble", 1), ("gravel", 2), ("torn-boulder", 0.4)]), many: (1, 3), far: (2, 2)),
+    ],
+)

@@ -1,0 +1,7 @@
+// It has lain on the gold so long that nobody can say where one ends.
+(
+    names: ["Gold", "Gilded", "Hoard", "Brazen"],
+    fit: (weight: 1.5, needs: ["foe", "dragon"], suits: [("dungeon", 4), ("ruin", 4), ("castle", 8), ("settled", 4), ("bog", 0.3), ("cold", 0.3)]),
+    words: ["gold-wyrm"],
+    ramps: [("main", ["brass", "gold"]), ("pale", ["sun"]), ("dark", ["rust"]), ("accent", ["crimson"]), ("horn", ["cream", "bone"]), ("iris", ["crimson"]), ("glare", ["sun"])],
+)

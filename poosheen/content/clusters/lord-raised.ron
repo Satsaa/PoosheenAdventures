@@ -1,0 +1,11 @@
+(
+    name: "What it calls on",
+    about: "They come when they are needed, and lie down again after.",
+    traces: Some((only: ["bone-raising", "bone-wyrm"], weight: 5.2)),
+    weight: 1,
+    by: [(Corners, 2), (Edge, 1)],
+    things: [
+        (what: Things([("great-ribs", 2), ("bone-heap", 1)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("bones", 3), ("open-grave", 0.6)]), many: (1, 3), far: (1, 2)),
+    ],
+)

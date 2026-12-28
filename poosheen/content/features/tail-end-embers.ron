@@ -1,0 +1,16 @@
+// It lights its own way out, backwards.
+(
+    slot: "tail-end",
+    fit: (only: ["fire-wyrm"], weight: 150),
+    breaks: false,
+    sketch: (
+        dials: [("horns", (0.9, 1.2))],
+        skins: [("coal", (ramp: "lava", glow: 1.0)), ("licks", (ramp: "ember", glow: 0.9, bare: true, sheds: Some("fire")))],
+        parts: [
+            (skin: "horn", shape: Limb(to: (0, "-0.12 * horns", 0.02), from_r: 0.05, to_r: 0.03), join: Soft(0.02)),
+            (skin: "coal", shape: Limb(to: (0, "-0.13 * horns", 0.05), from_r: 0.034, to_r: 0.006), at: (0, "-0.11 * horns", 0.02)),
+            (skin: "licks", shape: Ball(0.11), at: (0, "-0.16 * horns", 0.06)),
+            (skin: "licks", shape: Ball(0.08), at: (0, "-0.24 * horns", 0.1)),
+        ],
+    ),
+)

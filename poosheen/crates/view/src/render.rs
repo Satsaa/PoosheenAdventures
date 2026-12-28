@@ -483,12 +483,15 @@ pub struct Times {
 
 struct Timer {
     set: wgpu::QuerySet,
-    resolve: wgpu::Buffer,
-    read: wgpu::Buffer,
+    resolve: owned::Buffer,
+    read: owned::Buffer,
     /// Those the picture had whose times were taken last. Only what was written may be read.
     parts: Vec<Pass>,
     /// Times are on their way, and whether they are there. No others are taken until they were read.
     asked: Option<Arc<AtomicBool>>,
+    runs: bool,
+    /// Those on their way are from before the clock last stopped.
+    stale: bool,
 }
 
 impl Timer {
@@ -498,12 +501,12 @@ impl Timer {
             return None;
         }
         let buffer = |usage| {
-            device.create_buffer(&wgpu::BufferDescriptor {
+            owned::Buffer::from(device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("times"),
                 size: TIMES,
                 usage: usage | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
-            })
+            }))
         };
         Some(Self {
             set: device.create_query_set(&wgpu::QuerySetDescriptor {
@@ -515,7 +518,14 @@ impl Timer {
             read: buffer(wgpu::BufferUsages::MAP_READ),
             parts: Vec::new(),
             asked: None,
+            runs: true,
+            stale: false,
         })
+    }
+
+    /// Whether the next picture's times are to be taken.
+    fn free(&self) -> bool {
+        self.runs && self.asked.is_none()
     }
 
     fn ask(&mut self) {
@@ -3713,10 +3723,10 @@ impl Renderer {
             Pass::Bloom => bloom,
             _ => true,
         });
-        if let Some(t) = self.timer.as_mut().filter(|t| t.asked.is_none()) {
+        if let Some(t) = self.timer.as_mut().filter(|t| t.free()) {
             t.parts.clone_from(&parts);
         }
-        let timer = self.timer.as_ref().filter(|t| t.asked.is_none());
+        let timer = self.timer.as_ref().filter(|t| t.free());
         let (Some(t), Some(g)) = (&self.targets, &self.groups) else {
             return stats;
         };
@@ -4047,7 +4057,7 @@ impl Renderer {
         let _watch = work::watch(Part::Submit);
         self.queue.submit([encoder.finish()]);
         stats.submit = begun.elapsed();
-        if let Some(t) = self.timer.as_mut().filter(|t| t.asked.is_none()) {
+        if let Some(t) = self.timer.as_mut().filter(|t| t.free()) {
             t.ask();
         }
         stats.cpu = started.elapsed();
@@ -4113,8 +4123,11 @@ impl Renderer {
 
     /// Whether the card's clock runs from now on. While it does not, it costs nothing.
     pub fn take_time(&mut self, yes: bool) {
-        if yes != self.timer.is_some() {
-            self.timer = yes.then(|| Timer::new(&self.device)).flatten();
+        // Made once: a browser would keep every one there ever was.
+        match &mut self.timer {
+            Some(t) if t.runs != yes => (t.runs, t.stale) = (yes, t.asked.is_some()),
+            None if yes => self.timer = Timer::new(&self.device),
+            _ => {}
         }
     }
 
@@ -4137,6 +4150,9 @@ impl Renderer {
             bytemuck::pod_collect_to_vec(&t.read.slice(..bytes).get_mapped_range().ok()?);
         t.read.unmap();
         t.asked = None;
+        if std::mem::take(&mut t.stale) {
+            return None;
+        }
         let tick = f64::from(self.queue.get_timestamp_period());
         let long = |from: u64, to: u64| {
             Duration::from_nanos((to.saturating_sub(from) as f64 * tick) as u64)

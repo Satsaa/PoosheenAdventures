@@ -1,0 +1,19 @@
+// One can see straight through to the other side of the matter.
+(
+    slot: "dragon-back",
+    fit: (only: ["bone-wyrm"], weight: 150),
+    names: ["Bare-ribbed"],
+    breaks: false,
+    light: (color: 0x90f0e0, reach: 3.0, power: 0.7, flicker: 0.3),
+    sketch: (
+        dials: [("horns", (0.9, 1.2))],
+        skins: [("bare", (ramp: "bone", grain: Rock(0.05))), ("old", (ramp: "shell")), ("soul", (ramp: "ghost", glow: 1.0, sheds: Some("soul-fire"))), ("hollow", (ramp: "soot"))],
+        parts: [
+            (skin: "hollow", shape: Egg(("hx * 1.02", "hy * 0.62", "hz * 0.80")), at: (0, "-hy * 0.05", "hz * 0.02")),
+            (times: 5, skin: "bare", shape: Limb(to: ("hx * 0.92", 0, "-hz * 0.45"), from_r: 0.03, to_r: 0.034), at: (0, "hy * (0.95 - 0.33 * i)", "hz * 1.08"), mirror: true),
+            (times: 5, skin: "bare", shape: Limb(to: ("hx * 0.14", 0, "-hz * 0.85"), from_r: 0.034, to_r: 0.022), at: ("hx * 0.98", "hy * (0.95 - 0.33 * i)", "hz * 0.58"), mirror: true, join: Soft(0.015)),
+            (times: 6, skin: "bare", shape: Limb(to: (0, -0.05, 0.15), from_r: 0.036, to_r: 0.01), at: (0, "hy * (1.10 - 0.33 * i)", "hz * 1.02")),
+            (skin: "soul", shape: Ball("hx * 0.55"), at: (0, "-hy * 0.05", "hz * 0.2")),
+        ],
+    ),
+)

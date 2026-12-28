@@ -1,0 +1,19 @@
+// Two horns burnt black, and the ends still going.
+(
+    slot: "dragon-horns",
+    fit: (only: ["fire-wyrm"], weight: 150),
+    words: ["horned"],
+    names: ["Ember-horned"],
+    breaks: false,
+    sketch: (
+        dials: [("horns", (0.9, 1.2))],
+        skins: [("coal", (ramp: "lava", glow: 1.0)), ("licks", (ramp: "ember", glow: 0.9, bare: true, sheds: Some("fire")))],
+        parts: [
+            (skin: "horn", shape: Limb(to: ("0.13 * horns", "-0.15 * horns", "0.1 * horns"), from_r: "0.066 * horns", to_r: "0.05 * horns"), at: ("hx * 0.5", "-hy * 0.2", "hz * 0.55"), mirror: true),
+            (skin: "horn", shape: Limb(to: ("0.02 * horns", "-0.06 * horns", "0.17 * horns"), from_r: "0.05 * horns", to_r: "0.028 * horns"), at: ("hx * 0.5 + 0.13 * horns", "-hy * 0.2 - 0.15 * horns", "hz * 0.55 + 0.10 * horns"), mirror: true, join: Soft(0.02)),
+            (skin: "coal", shape: Limb(to: ("-0.02 * horns", "0.03 * horns", "0.1 * horns"), from_r: "0.028 * horns", to_r: 0.005), at: ("hx * 0.5 + 0.15 * horns", "-hy * 0.2 - 0.21 * horns", "hz * 0.55 + 0.27 * horns"), mirror: true),
+            (skin: "horn", shape: Limb(to: ("0.1 * horns", "-0.12 * horns", "-0.01 * horns"), from_r: "0.036 * horns", to_r: 0.005), at: ("hx * 0.82", "-hy * 0.35", "hz * 0.0"), mirror: true),
+            (skin: "licks", shape: Ball(0.10), at: (0, "-hy * 0.45", "hz * 0.75")),
+        ],
+    ),
+)

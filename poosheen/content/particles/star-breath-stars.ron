@@ -1,0 +1,3 @@
+// And the stars that are in it.
+(name: "Star breath stars", from: Mark("star-breath"), many: 50, life: 1.0, starts: (-0.6, 1.0), spread: 1.2, moves: (0, 0.5, -0.2), varies: 1, gathers: -0.9, strays: (0.3, 1.0), blinks: 0.6, shape: Spark,
+ colors: [0xfffce0, 0xffe070, 0xf8a0e8], glows: 1)
