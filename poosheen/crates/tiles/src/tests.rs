@@ -850,7 +850,7 @@ fn water_turns_strewn_things_over_whole() {
                 lone: true,
                 flow: None,
             };
-            let below = set.mirrored(&key);
+            let below = set.mirrored(&key, 1.0);
             if !crate::paint::stands(layer) {
                 assert!(below.is_none(), "{layer:?}");
                 flat += 1;
@@ -1681,7 +1681,7 @@ fn water_sees_bridges_from_below() {
                 part: 1,
                 layer: Layer::Deck,
             });
-            let below = set.stock.bake_mirrored(&key);
+            let below = set.stock.bake_mirrored(&key, 1.0);
             assert_eq!(below.is_none(), span::climbs(s), "{name}");
             let Some(below) = below else { continue };
             let mean = |b: &art::Bitmap| {

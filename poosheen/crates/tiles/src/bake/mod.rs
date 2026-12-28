@@ -52,7 +52,25 @@ pub struct Piece {
     pub seconds: f32,
 }
 
+/// What moves of a piece.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Stirs {
+    /// What grows or lies on land.
+    Growth,
+    /// Water and the like, and what lies on it.
+    Flow,
+}
+
 impl Stock {
+    pub fn stirs(&self, key: &Key) -> Option<Stirs> {
+        let land = match key {
+            Key::Ground { .. } => true,
+            Key::Strew { .. } => !self.afloat(key),
+            _ => false,
+        };
+        (self.frames(key) > 1).then_some(if land { Stirs::Growth } else { Stirs::Flow })
+    }
+
     pub fn frames(&self, key: &Key) -> u8 {
         match *key {
             Key::Ground { material, .. } => {
@@ -153,7 +171,20 @@ impl Stock {
     }
 
     pub fn bake(&self, key: &Key) -> Piece {
-        let n = self.frames(key);
+        self.bake_paced(key, 1.0)
+    }
+
+    /// How many drawings a piece has where there are so many times as many as usual: one at least.
+    fn many(&self, key: &Key, pace: f32) -> u8 {
+        match self.frames(key) {
+            1 => 1,
+            n => libm::roundf(f32::from(n) * pace).max(1.0) as u8,
+        }
+    }
+
+    /// The same with so many times the drawings to its motion, which takes as long as before.
+    pub fn bake_paced(&self, key: &Key, pace: f32) -> Piece {
+        let n = self.many(key, pace);
         let mut frames: Vec<Bitmap> = (0..n)
             .map(|f| self.picture(key, f32::from(f) / f32::from(n)))
             .collect();
@@ -249,7 +280,7 @@ impl Stock {
 
     /// A piece as still water before it or under it shows it. A pixel is as high above the water as it says, and its
     /// row is where the water shows it if that lies as high as what the piece belongs to.
-    pub fn bake_mirrored(&self, key: &Key) -> Option<Piece> {
+    pub fn bake_mirrored(&self, key: &Key, pace: f32) -> Option<Piece> {
         let mut frames = match key {
             _ if !self.mirrors(key) => return None,
             Key::Wall(w) => vec![self.wall_mirrored(w)],
@@ -261,7 +292,7 @@ impl Stock {
                 lone,
                 flow,
             } => {
-                let n = self.frames(key);
+                let n = self.many(key, pace);
                 let seen = |f: u8| {
                     let time = f32::from(f) / f32::from(n);
                     self.strewn(*material, *layer, *variant, *lone, *flow, time, true)

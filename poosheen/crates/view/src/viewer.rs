@@ -25,6 +25,7 @@ use crate::settings::{self, Graphics, Pace, What};
 use crate::shade::Shades;
 use crate::sky;
 use crate::snow::{Ask, Sky, Snow};
+use crate::tempo::{Paces, Smooth};
 use crate::work::{self, Part};
 use content::mood::{Flashes, Over};
 use content::{Content, Kind, Mood, Particle, Recipe, Ref, Thing};
@@ -259,6 +260,7 @@ type Sight = (Point, (u16, u16));
 pub struct Viewer {
     pub settings: Settings,
     pace: Pace,
+    smooth: Smooth,
     pub gauge: Gauge,
     /// See [`Renderer::covered`].
     pub covered: bool,
@@ -373,6 +375,7 @@ impl Viewer {
             making: None,
             settings,
             pace: Pace::default(),
+            smooth: Smooth::default(),
             covered: false,
             behind: false,
             content,
@@ -1027,7 +1030,7 @@ impl Viewer {
         if !self.small() {
             return;
         }
-        if self.mini.as_ref().is_none_or(|m| m.land != scene.land()) {
+        if self.mini.as_ref().is_none_or(|m| m.land != scene.soil()) {
             let been = self.mini.take().map(Mini::been).unwrap_or_default();
             self.mini = Some(Mini::new(scene, world, &self.guide, &self.content, been));
         }
@@ -1322,6 +1325,22 @@ impl Viewer {
     /// What pictures are drawn by now: what was chosen, or what is being tried.
     pub fn graphics(&self) -> &Graphics {
         self.gauge.trial().unwrap_or(&self.settings.graphics)
+    }
+
+    /// How many drawings everything that moves is to have now.
+    fn paces(&mut self) -> Paces {
+        let knobs = self.graphics().knobs();
+        let each = [
+            knobs[Knob::MotionClutter],
+            knobs[Knob::MotionWorks],
+            knobs[Knob::MotionPlants],
+            knobs[Knob::MotionFolk],
+            knobs[Knob::MotionEnemies],
+            knobs[Knob::MotionBosses],
+        ];
+        let asked = Paces::new(knobs[Knob::MotionAll], each);
+        let realm = self.studio.as_ref().map_or(0, |s| s.realm);
+        self.smooth.now(asked, realm)
     }
 
     /// Begins to measure what each graphics setting costs in this view. `page` is what the host has to say of itself.
@@ -1853,6 +1872,10 @@ impl Viewer {
             o.turn();
         }
         let watch = work::watch(Part::Stage);
+        let paces = self.paces();
+        if let Some(s) = &mut self.scene {
+            s.set_paces(paces);
+        }
         self.perform();
         let t = self.time();
         if let Some(s) = &mut self.scene {
@@ -1986,7 +2009,7 @@ impl Viewer {
         let scene = self.scene.as_ref()?;
         self.soon.extend(scene.soon());
         let supply: &dyn Supply = if let Some(tiles) = far {
-            self.overviews.retain(|o| o.land == scene.land());
+            self.overviews.retain(|o| o.land == scene.soil());
             if !self.overviews.iter().any(|o| o.tiles == tiles) {
                 self.overviews
                     .push(Overview::new(scene, &self.content, tiles));
@@ -2054,6 +2077,9 @@ impl Viewer {
             view,
             window,
         );
+        if self.smooth.hear(&stats) {
+            renderer.loosen();
+        }
         Some(Took {
             cpu: started.elapsed(),
             stage,

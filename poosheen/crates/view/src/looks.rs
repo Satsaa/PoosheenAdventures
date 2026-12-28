@@ -5,7 +5,8 @@ use crate::frame::{Fetch, Fires, Home, Lamp, Piece, Strip, StripId, dusk};
 use crate::guide::Part;
 use crate::recipe::Recipe;
 use crate::scene::{Acts, Art, Body, Clip, Ember};
-use crate::things::Things;
+use crate::tempo::{Pace, Paces};
+use crate::things::{How, Things};
 use art::{Bitmap, Palette};
 use content::ways::{Face, REACH};
 use content::{Content, Effect, Model, Ref, Role, Stands};
@@ -333,18 +334,23 @@ impl Looks {
 
     /// Makes a picture from its recipe alone.
     pub fn bake(&self, recipe: &Recipe) -> Fetch {
+        let how = How {
+            under: false,
+            pace: Pace::USUAL,
+        };
+        self.bake_so(recipe, how)
+    }
+
+    fn bake_so(&self, recipe: &Recipe, how: How) -> Fetch {
         match recipe {
-            Recipe::Tile(key) => self.tile(key, false),
-            Recipe::House { like, row, part } => self.house(&self.plan(like), *row, *part, false),
-            Recipe::Model { look, clip, view } => self.things.bake(look, clip, *view, false),
-            Recipe::Mirrored(of) => match &**of {
-                Recipe::Tile(key) => self.tile(key, true),
-                Recipe::House { like, row, part } => {
-                    self.house(&self.plan(like), *row, *part, true)
-                }
-                Recipe::Model { look, clip, view } => self.things.bake(look, clip, *view, true),
-                Recipe::Mirrored(_) => Fetch::Never,
-            },
+            Recipe::Tile(key) => self.tile(key, how),
+            Recipe::House { like, row, part } => {
+                self.house(&self.plan(like), *row, *part, how.under)
+            }
+            Recipe::Model { look, clip, view } => self.things.bake(look, clip, *view, how),
+            Recipe::Mirrored(_) if how.under => Fetch::Never,
+            Recipe::Mirrored(of) => self.bake_so(of, How { under: true, ..how }),
+            Recipe::Paced { pace, of } => self.bake_so(of, How { pace: *pace, ..how }),
         }
     }
 
@@ -370,11 +376,12 @@ impl Looks {
         plan
     }
 
-    fn tile(&self, key: &Key, mirrored: bool) -> Fetch {
-        let baked = if mirrored {
-            self.baker.mirrored(key)
+    fn tile(&self, key: &Key, how: How) -> Fetch {
+        let pace = how.pace.times();
+        let baked = if how.under {
+            self.baker.mirrored(key, pace)
         } else {
-            Some(self.baker.picture(key))
+            Some(self.baker.paced(key, pace))
         };
         let Some(baked) = baked else {
             return Fetch::Never;
@@ -437,6 +444,11 @@ impl Looks {
     }
 }
 
+/// The number of a piece of ground, if a picture is of one.
+fn piece_of(id: StripId) -> Option<u32> {
+    id.bare().0.checked_sub(Things::IDS)
+}
+
 /// An area with nothing but one building, at its corner.
 fn alone(b: &Building) -> Area {
     let mut area = Area::new("", core_::AreaKind::Surface, 0, 0);
@@ -458,21 +470,21 @@ impl Art for Looks {
     }
 
     fn strip(&self, id: StripId) -> Fetch {
-        let Some(piece) = id.0.checked_sub(Things::IDS) else {
+        let Some(piece) = piece_of(id) else {
             return self.things.strip(id);
         };
-        let mirrored = id.is_mirrored();
-        match self.key(StripId(piece).upright().0) {
+        let how = How::of(id);
+        match self.key(piece) {
             None => Fetch::Never,
             Some(Key::Shell { plan, row, part }) => self
                 .lot(plan)
-                .map_or(Fetch::Never, |p| self.house(&p, row, part, mirrored)),
-            Some(key) => self.tile(&key, mirrored),
+                .map_or(Fetch::Never, |p| self.house(&p, row, part, how.under)),
+            Some(key) => self.tile(&key, how),
         }
     }
 
     fn mirrored(&self, id: StripId, deep: bool) -> Option<StripId> {
-        let Some(piece) = id.0.checked_sub(Things::IDS) else {
+        let Some(piece) = piece_of(id) else {
             return self.things.mirrored(id, deep);
         };
         let set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
@@ -492,13 +504,17 @@ impl Art for Looks {
     fn recipe(&self, id: StripId) -> Option<Vec<u8>> {
         let mirrored = id.is_mirrored();
         let id = id.upright();
-        let recipe = match id.0.checked_sub(Things::IDS) {
+        let recipe = match piece_of(id) {
             None => self.things.recipe(id)?,
             Some(piece) => match self.key(piece)? {
                 Key::Shell { plan, row, part } => Recipe::House {
                     like: self.lot(plan)?.building.clone(),
                     row,
                     part,
+                },
+                key if id.pace() != Pace::USUAL => Recipe::Paced {
+                    pace: id.pace(),
+                    of: Box::new(Recipe::Tile(key)),
                 },
                 key => Recipe::Tile(key),
             },
@@ -512,7 +528,7 @@ impl Art for Looks {
 
     fn kin(&self, id: StripId) -> Option<u64> {
         // A strip of a building is worked out as a whole, whichever of its rows is asked for.
-        match self.key(id.upright().0.checked_sub(Things::IDS)?)? {
+        match self.key(piece_of(id)?)? {
             Key::Shell { plan, part, .. } => Some(u64::from(plan) << 8 | u64::from(part)),
             _ => None,
         }
@@ -529,7 +545,7 @@ impl Art for Looks {
         if id.is_mirrored() {
             return None;
         }
-        let Some(piece) = id.0.checked_sub(Things::IDS) else {
+        let Some(piece) = piece_of(id) else {
             return self.things.room(id);
         };
         let set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
@@ -577,6 +593,17 @@ impl Art for Looks {
             }
         }
         Some(self.finished(&mut set, area, chunk, laying))
+    }
+
+    fn pace(&self, pieces: &mut [Piece], paces: &Paces) {
+        if paces.ground() == 0 {
+            return;
+        }
+        let set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
+        for p in pieces {
+            let stirs = piece_of(p.strip).and_then(|i| set.stirs(i));
+            paces.give(p, stirs);
+        }
     }
 
     fn body(&self, area: &Area, thing: &Placed, beside: &[Dir8], signs: &[u8]) -> Option<Body> {

@@ -187,6 +187,23 @@ settings! {
         usual: Usual::By([0, 0, 1, 1]),
         cost: 13,
     }
+    Motion {
+        id: "animation",
+        name: "Smoothness of motion",
+        icon: "M4 8h9M2 12h9M4 16h9M17 6l4 6-4 6",
+        // Times as many drawings as usual. More is a matter of taste, so no level has it.
+        choices: &[
+            set("off"),
+            set("half"),
+            set("no-clutter"),
+            set("usual"),
+            set("1.5x"),
+            set("2x"),
+            set("3x"),
+        ],
+        usual: Usual::By([2, 3, 3, 3]),
+        cost: 1,
+    }
     Darkness {
         id: "darkness",
         name: "Darkness",
@@ -947,7 +964,12 @@ mod tests {
             match s.usual {
                 Usual::By(l) => {
                     assert!(l.is_sorted(), "{}: a higher level does less", s.id);
-                    assert_eq!(usize::from(l[3]), s.most(), "{}: the best is not all", s.id);
+                    let all = usize::from(l[3]) == s.most();
+                    assert!(
+                        all || s.what == What::Motion,
+                        "{}: the best is not all",
+                        s.id
+                    );
                 }
                 Usual::Always(n) => assert!(usize::from(n) <= s.most()),
             }

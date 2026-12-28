@@ -4,7 +4,7 @@ use crate::depth::Behind;
 use crate::face::stamps;
 use crate::grain::relief;
 use crate::line::{Drawn, Line, Scene};
-use crate::pose::{Camera, Joint, Names, pose, rest, time};
+use crate::pose::{Camera, Joint, Names, drawings, pose, rest, time};
 use crate::sheet::{Bitmap, Cover, Texel};
 use crate::solid::{Placed, Plan, Solid};
 use crate::trace::{Frame, Layer, NOTHING, start};
@@ -22,6 +22,8 @@ pub struct Baker<'a> {
     plan: Plan,
     camera: Camera,
     px: u16,
+    /// See [`Baker::paced`].
+    pace: f32,
 }
 
 /// The room a clip needs in one view, the same for all its drawings.
@@ -67,7 +69,23 @@ impl<'a> Baker<'a> {
             plan: Plan::new(model, false),
             camera: Camera::new(model, px),
             px,
+            pace: 1.0,
         }
+    }
+
+    /// The same with so many times the drawings to each motion, which takes as long as before: see [`drawings`].
+    #[must_use]
+    pub const fn paced(mut self, pace: f32) -> Self {
+        self.pace = pace;
+        self
+    }
+
+    fn many(&self, clip: &Clip) -> u16 {
+        drawings(clip, self.pace)
+    }
+
+    fn time(&self, clip: &Clip, frame: u16) -> f32 {
+        time(clip.once, self.many(clip), frame)
     }
 
     /// The same model as still water sees it: from as far below the ground as the viewer is above it. A pixel's row is
@@ -95,13 +113,13 @@ impl<'a> Baker<'a> {
     }
 
     fn solids(&self, clip: &Clip, frame: u16, view: Dir8) -> (Vec<Joint>, Vec<Solid>) {
-        let joints = pose(self.model, clip, time(clip, frame), view, self.camera);
+        let joints = pose(self.model, clip, self.time(clip, frame), view, self.camera);
         let solids = Solid::all(self.model, &self.plan, &joints, self.camera);
         (joints, solids)
     }
 
     fn frame(&self, clip: &Clip, view: Dir8) -> Frame {
-        Self::framed(self.reach(clip, view, 0..clip.frames))
+        Self::framed(self.reach(clip, view, 0..self.many(clip)))
     }
 
     /// How far some of its drawings reach.
@@ -136,7 +154,7 @@ impl<'a> Baker<'a> {
         let i = self.model.bones.iter().position(|b| b.name == on)? + 1;
         let clip = self.clip(clip)?;
         let view = self.view(view);
-        let at = pose(self.model, clip, time(clip, frame), view, self.camera)[i].at;
+        let at = pose(self.model, clip, self.time(clip, frame), view, self.camera)[i].at;
         // Halves go up, as in the pose: what rests on one must not jump about it.
         let whole = |v: f32| (v * self.camera.px + 0.501).floor();
         let [x, y] = self.camera.flat(at).map(whole);
@@ -154,9 +172,10 @@ impl<'a> Baker<'a> {
         }
         let plan = Plan::new(self.model, true);
         let px = self.camera.px;
-        (0..c.frames)
+        (0..self.many(c))
             .map(|f| {
-                let joints = pose(self.model, c, time(c, f), self.view(view), self.camera);
+                let t = self.time(c, f);
+                let joints = pose(self.model, c, t, self.view(view), self.camera);
                 let solids = Solid::all(self.model, &plan, &joints, self.camera);
                 let fire = |s: &Solid| {
                     let [left, top, right, low] = s.reach(self.camera)?;
@@ -198,12 +217,12 @@ impl<'a> Baker<'a> {
             return Some(self.room(clip, view));
         };
         let i = so_far.drawings;
-        if i < c.frames {
+        if i < self.many(c) {
             let more = self.reach(c, self.view(view), i..i + 1);
             so_far.all = so_far.all.into_iter().chain(more).reduce(Frame::with);
             so_far.drawings += 1;
         }
-        (so_far.drawings >= c.frames).then(|| room(&Self::framed(so_far.all)))
+        (so_far.drawings >= self.many(c)).then(|| room(&Self::framed(so_far.all)))
     }
 
     pub fn bake(&self, clip: &str, frame: u16, view: Dir8) -> Bitmap {
@@ -235,8 +254,8 @@ impl<'a> Baker<'a> {
         let seen = self.seen();
         let mut poses: Vec<Vec<Joint>> = Vec::new();
         let mut strip: Vec<Bitmap> = Vec::new();
-        for f in 0..c.frames {
-            let mut now = pose(self.model, c, time(c, f), view, self.camera);
+        for f in 0..self.many(c) {
+            let mut now = pose(self.model, c, self.time(c, f), view, self.camera);
             let mut on = seen.iter();
             now.retain(|_| on.next().copied().unwrap_or(false));
             let known = poses.iter().position(|then| *then == now);
@@ -304,7 +323,7 @@ impl<'a> Baker<'a> {
             layers: &layers,
             behind: Behind::new(&solids, &layers, frame, self.camera),
             marks: self.marks(&joints),
-            time: time(clip, number),
+            time: self.time(clip, number),
         };
         let room = room(&frame);
         let mut bitmap = Bitmap::new(room.w, room.h, room.pivot);

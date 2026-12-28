@@ -8,6 +8,7 @@ use crate::knobs::{Knob, Knobs};
 use crate::shade::Shades;
 pub use crate::shore::Shore;
 use crate::snow::Sheet;
+use crate::tempo::Pace;
 use art::{Bitmap, Palette};
 use core_::Point;
 use std::sync::Arc;
@@ -32,6 +33,25 @@ impl StripId {
 
     pub const fn is_mirrored(self) -> bool {
         self.0 & Self::MIRRORED != 0
+    }
+
+    /// Where the name says how many drawings the motion has: see [`Pace`].
+    const PACE: u32 = 27;
+
+    /// The name of the same with so many times the drawings.
+    #[must_use]
+    pub const fn paced(self, pace: Pace) -> Self {
+        Self(self.0 & !(7 << Self::PACE) | pace.code() << Self::PACE)
+    }
+
+    pub const fn pace(self) -> Pace {
+        Pace::of(self.0 >> Self::PACE & 7)
+    }
+
+    /// The name it has in any pace and either way up.
+    #[must_use]
+    pub const fn bare(self) -> Self {
+        self.upright().paced(Pace::USUAL)
     }
 
     /// Itself as whoever looks down on it sees it.
@@ -133,6 +153,10 @@ pub trait Supply {
     /// The same for who has only so much time, and may ask again: `None` when that was not enough.
     fn room_soon(&self, id: StripId, _patience: Duration) -> Option<Option<[i32; 4]>> {
         Some(self.room(id))
+    }
+    /// How many drawings a picture has, before it is made.
+    fn drawings(&self, _id: StripId) -> Option<u16> {
+        None
     }
     /// The picture that still water at the foot of something shows of it: a pixel is as high above the water as it says,
     /// and in the row where the water shows it if it lies level with the foot. `None` where the usual one upside down
