@@ -14,7 +14,7 @@ use crate::room::{self, Rect, Room};
 use crate::shade::{self, Shades};
 use crate::shore;
 use crate::snow::Sheet;
-use crate::throw::{self, Anew, Cast, Caster, Lows, Plan, Shape, Sun};
+use crate::throw::{self, Anew, Cast, Caster, Lows, Plan, SORTS, Shape, Sun, order_of};
 use crate::views::{self, Stage};
 use art::Palette;
 use bytemuck::{Pod, Zeroable};
@@ -605,6 +605,8 @@ pub struct Renderer {
     /// What shadows fall on, but for ground that stays as it is: things, and ground on its way.
     fall_on: Vec<Item>,
     fall_on_tide: Vec<Item>,
+    /// How much stirred in the ground of the last picture.
+    stirred: usize,
     /// The lamps that threw shadows in the last picture, with their colors.
     colors: Vec<(Lamp, u8)>,
     /// What is laid into water, and after that the foam.
@@ -1527,6 +1529,7 @@ impl Renderer {
             lows: Default::default(),
             fall_on: Vec::new(),
             fall_on_tide: Vec::new(),
+            stirred: 0,
             colors: Vec::new(),
             images: growing_buffer(&device, "images", 1 << 14),
             dot_buffer: growing_buffer(&device, "dots", 1 << 14),
@@ -2683,18 +2686,20 @@ impl Renderer {
             (true, true) => NOW,
             (true, false) => held::LAND,
         };
+        let mut stirs = Vec::with_capacity(self.stirred);
         for k in seen {
             let Some(c) = self.chunks.get(k) else {
                 continue;
             };
-            items.extend(c.stirs.iter().map(|s| {
+            stirs.extend(c.stirs.iter().map(|s| {
                 let now = s.beat.at(seconds, s.ahead);
-                Item {
+                let item = Item {
                     key: key([s.piece, u64::from(now)]),
                     span: s.span,
                     layers,
                     below: true,
-                }
+                };
+                (s.piece, item)
             }));
         }
         let parts = &self.atlas.parts;
@@ -2702,24 +2707,8 @@ impl Renderer {
         for p in &plan.pairs {
             let c = &self.casters[p.caster];
             let key = p.key(&self.casters, sun, frame.lamps);
-            let known = self.held.span(key);
-            let span = known.unwrap_or_else(|| {
-                let shapes = self
-                    .held
-                    .shapes(key, || p.spans(c, parts, sun, frame.lamps, &self.lows.0));
-                shapes
-                    .iter()
-                    .map(|s| s.0)
-                    .reduce(|a, b| {
-                        [
-                            a[0].min(b[0]),
-                            a[1].min(b[1]),
-                            a[2].max(b[2]),
-                            a[3].max(b[3]),
-                        ]
-                    })
-                    .unwrap_or_default()
-            });
+            let make = || p.spans(c, parts, sun, frame.lamps, &self.lows.0);
+            let span = self.held.laid(key, make).span;
             spans.push((key, span));
             items.push(Item {
                 key,
@@ -2728,9 +2717,10 @@ impl Renderer {
                 below: false,
             });
         }
+        self.stirred = stirs.len();
         let stale = self
             .held
-            .anew(items, (room.shaded(), room.drawn), plan.layers);
+            .anew(items, stirs, (room.shaded(), room.drawn), plan.layers);
         let fallen = self.targets.as_ref().filter(|_| keeps).map(|t| {
             let mut asked = self.held.land(lit);
             if room.is_cut() {
@@ -2754,33 +2744,55 @@ impl Renderer {
                     [to(s[0], corner.x, w), to(s[1], corner.y, h)]
                 })
                 .collect();
-            let mut lists: Vec<[Vec<(i32, Cast)>; 3]> = vec![Default::default(); parts_of.len()];
+            // Of each cast the list it goes to, by part and sort, and what those are ordered by.
+            let mut found: Vec<(usize, u128, Cast)> = Vec::new();
+            let mut many = vec![0; parts_of.len() * SORTS + 1];
+            let mut near: Vec<usize> = Vec::new();
             let own = plan.pairs.iter().zip(&spans);
             for (p, (key, span)) in own.filter(|(p, _)| p.layer() == layer) {
-                let near = (0..parts_of.len()).filter(|i| held::meet(*span, parts_of[*i]));
-                let near: Vec<usize> = near.collect();
+                near.clear();
+                near.extend((0..parts_of.len()).filter(|i| held::meet(*span, parts_of[*i])));
                 if near.is_empty() {
                     continue;
                 }
                 let c = &self.casters[p.caster];
-                let shapes = self
-                    .held
-                    .shapes(*key, || p.spans(c, parts, sun, frame.lamps, &self.lows.0));
+                let make = || p.spans(c, parts, sun, frame.lamps, &self.lows.0);
+                let shapes = &self.held.laid(*key, make).shapes;
                 for (head, (span, low)) in p.shape(c).heads.iter().zip(shapes) {
+                    let mut near = near
+                        .iter()
+                        .filter(|i| held::meet(*span, parts_of[**i]))
+                        .peekable();
+                    if near.peek().is_none() {
+                        continue;
+                    }
                     let part = parts.at(*head);
                     let sort = p.sort(&part);
                     let high = c.at[2] + part.at()[2] as i32;
-                    for i in near.iter().filter(|i| held::meet(*span, parts_of[**i])) {
-                        lists[*i][sort].push((high, p.cast(c, *head, *low, shifts[*i])));
+                    for i in near {
+                        let cast = p.cast(c, *head, *low, shifts[*i]);
+                        let list = i * SORTS + sort;
+                        many[list + 1] += 1;
+                        found.push((list, order_of(high, &cast), cast));
                     }
                 }
             }
-            for ((s, shift), list) in parts_of.iter().zip(shifts).zip(lists) {
-                let ranges = list.map(|mut l| {
-                    // What is low lies near its shadow, which is darker there.
-                    l.sort_by_key(|(high, c)| (-high, c.at, c.part));
+            for i in 1..many.len() {
+                many[i] += many[i - 1];
+            }
+            let mut next = many.clone();
+            let mut order = vec![(0, 0); found.len()];
+            for (i, (list, by, _)) in found.iter().enumerate() {
+                order[next[*list]] = (*by, i);
+                next[*list] += 1;
+            }
+            for (i, (s, shift)) in parts_of.iter().zip(shifts).enumerate() {
+                let ranges = std::array::from_fn(|sort| {
+                    let list = i * SORTS + sort;
+                    let own = &mut order[many[list]..many[list + 1]];
+                    own.sort_unstable();
                     let from = casts.len() as u32;
-                    casts.extend(l.into_iter().map(|l| l.1));
+                    casts.extend(own.iter().map(|o| found[o.1].2));
                     from..casts.len() as u32
                 });
                 out.push(Anew {

@@ -21,7 +21,8 @@ const _: () = assert!(crate::throw::MOST_LAYERS < 7);
 pub type Span = [i32; 4];
 
 pub fn meet(a: Span, b: Span) -> bool {
-    a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
+    // All at once: which one says no is hard to guess, and it is asked very often.
+    (a[0] < b[2]) & (b[0] < a[2]) & (a[1] < b[3]) & (b[1] < a[3])
 }
 
 /// One number for several, another one for others.
@@ -43,6 +44,20 @@ pub struct Item {
     pub below: bool,
 }
 
+/// Where a shadow lies.
+pub struct Laid {
+    /// For each of its shapes, with the lowest ground there.
+    pub shapes: Box<[(Span, i32)]>,
+    /// All of them together.
+    pub span: Span,
+    /// When it was last asked for, by [`Held::sweeps`].
+    asked: u32,
+}
+
+/// Whatever sways comes back to each of its drawings, so as many shapes are remembered at least, and at most twice as many
+/// beside those that are in use: 1.3 to 2.6 MB.
+const SHAPES: usize = 1 << 16;
+
 #[derive(Default)]
 pub struct Held {
     /// What all of it was made for.
@@ -55,10 +70,15 @@ pub struct Held {
     stale: Vec<u8>,
     /// By their keys.
     items: Vec<Item>,
-    /// Whether the ground is as low everywhere as when their spans were made.
-    level: bool,
-    /// Where each shape of a shadow lies and the lowest ground there, by the key of that, for as long as that is so.
-    shapes: Map<u64, Box<[(Span, i32)]>>,
+    /// What stirs in the ground, by its number and in the order in which it was told.
+    stirs: Vec<(u64, Item)>,
+    /// Where shadows lie, by the keys of those, for as long as that is so.
+    shapes: Map<u64, Laid>,
+    /// How many shapes those are, how many there may be before those are dropped that nobody asked for since the last time,
+    /// and how often that was done.
+    many: usize,
+    most: usize,
+    sweeps: u32,
     /// The way to the sun that its shadows were laid for.
     way: Option<[f32; 3]>,
     /// What the shadows of land are kept for, if they are.
@@ -77,6 +97,42 @@ pub fn size((w, h): (u32, u32), most: u32) -> (u32, u32) {
     (whole(w), whole(h))
 }
 
+/// The squares of a part of the world with the slots that a mask of so many has for them, line by line.
+fn squares(
+    [left, up, right, down]: Span,
+    [w, h]: [i32; 2],
+) -> impl Iterator<Item = (usize, i32, i32)> {
+    let first = left.rem_euclid(w.max(1));
+    (up..down).flat_map(move |y| {
+        let row = y.rem_euclid(h) * w;
+        let mut next = first;
+        (left..right).map(move |x| {
+            let at = next;
+            next = if at + 1 == w { 0 } else { at + 1 };
+            ((row + at) as usize, x, y)
+        })
+    })
+}
+
+/// What only one of two lists has, both by their keys.
+fn differ(old: &[Item], new: &[Item], out: &mut Vec<Item>) {
+    let (mut a, mut b) = (old.iter().peekable(), new.iter().peekable());
+    loop {
+        let other = match (a.peek(), b.peek()) {
+            (Some(x), Some(y)) if x.key == y.key => {
+                a.next();
+                b.next();
+                continue;
+            }
+            (Some(x), Some(y)) if x.key < y.key => a.next(),
+            (Some(_), None) => a.next(),
+            _ => b.next(),
+        };
+        let Some(i) = other else { break };
+        out.push(*i);
+    }
+}
+
 impl Held {
     /// Begins a picture. All that is held is lost where `of` is another one than before. `level` says that the ground is as
     /// low everywhere as in the last one.
@@ -87,15 +143,15 @@ impl Held {
             self.size = size;
             self.holds = [0; 4];
             self.items.clear();
-            self.shapes.clear();
+            self.stirs.clear();
+            self.lay_none();
             self.way = None;
             self.drawn = [0; 4];
             self.stale.clear();
             self.stale.resize((size[0] * size[1]) as usize, ALL);
         }
         if !level {
-            self.level = false;
-            self.shapes.clear();
+            self.lay_none();
         }
     }
 
@@ -115,24 +171,33 @@ impl Held {
         *self.way.insert(same.unwrap_or(way))
     }
 
-    /// Where something of the last picture was, if that is still true.
-    pub fn span(&self, key: u64) -> Option<Span> {
-        let i = self.items.binary_search_by_key(&key, |i| i.key).ok()?;
-        self.level.then(|| self.items[i].span)
+    fn lay_none(&mut self) {
+        self.shapes.clear();
+        self.many = 0;
     }
 
-    /// Where the shapes of a shadow lie, reckoned only once by `make`.
-    pub fn shapes(
-        &mut self,
-        key: u64,
-        make: impl FnOnce() -> Box<[(Span, i32)]>,
-    ) -> &[(Span, i32)] {
-        self.shapes.entry(key).or_insert_with(make)
-    }
-
-    fn slot(&self, x: i32, y: i32) -> usize {
-        let [w, h] = self.size;
-        (y.rem_euclid(h) * w + x.rem_euclid(w)) as usize
+    /// Where a shadow lies, reckoned only once by `make`.
+    pub fn laid(&mut self, key: u64, make: impl FnOnce() -> Box<[(Span, i32)]>) -> &Laid {
+        let many = &mut self.many;
+        let laid = self.shapes.entry(key).or_insert_with(|| {
+            let shapes = make();
+            *many += shapes.len();
+            let both = |a: Span, b: Span| {
+                [
+                    a[0].min(b[0]),
+                    a[1].min(b[1]),
+                    a[2].max(b[2]),
+                    a[3].max(b[3]),
+                ]
+            };
+            Laid {
+                span: shapes.iter().map(|s| s.0).reduce(both).unwrap_or_default(),
+                shapes,
+                asked: 0,
+            }
+        });
+        laid.asked = self.sweeps;
+        laid
     }
 
     /// Says that something changed there.
@@ -166,9 +231,7 @@ impl Held {
         }
         let now = [lit.from.x, lit.from.y, lit.to.x, lit.to.y];
         let was = std::mem::replace(&mut self.lit, now);
-        let [left, up, right, down] = self.holds;
-        for (x, y) in (up..down).flat_map(|y| (left..right).map(move |x| (x, y))) {
-            let i = self.slot(x, y);
+        for (i, x, y) in squares(self.holds, self.size) {
             let [a, b, c, d] = [x, y, x + 1, y + 1].map(|v| v * SQUARE);
             let [a, b, c, d] = [a.max(now[0]), b.max(now[1]), c.min(now[2]), d.min(now[3])];
             // Where only a part of it was lit the rest is still to come.
@@ -217,47 +280,51 @@ impl Held {
         let [left, up, right, down] = self.holds;
         let from = |v: i32, least: i32| v.div_euclid(SQUARE).max(least);
         let to = |v: i32, most: i32| (-(-v).div_euclid(SQUARE)).min(most);
-        let across = from(span[0], left)..to(span[2], right);
-        let [w, h] = self.size;
-        (from(span[1], up)..to(span[3], down)).flat_map(move |y| {
-            let row = y.rem_euclid(h) * w;
-            across
-                .clone()
-                .map(move |x| (row + x.rem_euclid(w)) as usize)
-        })
+        let part = [
+            from(span[0], left),
+            from(span[1], up),
+            to(span[2], right),
+            to(span[3], down),
+        ];
+        squares(part, self.size).map(|s| s.0)
     }
 
-    /// What has to be drawn anew in each of so many layers, now that these items are all there is. No span goes over the
+    /// What has to be drawn anew in each of so many layers, now that these items are all there is, and what stirs in the
+    /// ground, each with its number. No span goes over the
     /// edge of the mask, nor beyond what is drawn, and it is taken for done.
     pub fn anew(
         &mut self,
         mut items: Vec<Item>,
+        stirs: Vec<(u64, Item)>,
         room: (Rect, Rect),
         layers: usize,
     ) -> Vec<Vec<Span>> {
         items.sort_unstable_by_key(|i| i.key);
         let old = std::mem::take(&mut self.items);
         let mut changed: Vec<Item> = Vec::new();
-        let (mut a, mut b) = (old.iter().peekable(), items.iter().peekable());
-        loop {
-            let other = match (a.peek(), b.peek()) {
-                (Some(x), Some(y)) if x.key == y.key => {
-                    a.next();
-                    b.next();
-                    continue;
-                }
-                (Some(x), Some(y)) if x.key < y.key => a.next(),
-                (Some(_), None) => a.next(),
-                _ => b.next(),
-            };
-            let Some(i) = other else { break };
-            changed.push(*i);
+        differ(&old, &items, &mut changed);
+        // There is far more of it than of all else, but it stays in its order for as long as the same ground is in view.
+        let stirred = std::mem::replace(&mut self.stirs, stirs);
+        let same = stirred.len() == self.stirs.len();
+        if same && stirred.iter().zip(&self.stirs).all(|(a, b)| a.0 == b.0) {
+            let all = stirred.iter().zip(&self.stirs);
+            changed.extend(
+                all.filter(|(a, b)| a.1.key != b.1.key)
+                    .flat_map(|(a, b)| [a.1, b.1]),
+            );
+        } else {
+            let [a, b] = [&stirred, &self.stirs].map(|l| {
+                let mut l: Vec<Item> = l.iter().map(|s| s.1).collect();
+                l.sort_unstable_by_key(|i| i.key);
+                l
+            });
+            differ(&a, &b, &mut changed);
         }
         // Which layers have a shadow in which square, now or before: what comes, goes or moves elsewhere changes none.
         let mut shaded = Vec::new();
         if changed.iter().any(|i| i.below) {
             shaded.resize(self.stale.len(), 0);
-            for s in old.iter().chain(&items).filter(|s| !s.below) {
+            for s in changed.iter().chain(&items).filter(|s| !s.below) {
                 for i in self.under(s.span) {
                     shaded[i] |= s.layers;
                 }
@@ -273,12 +340,13 @@ impl Held {
             }
         }
         self.items = items;
-        self.level = true;
         // What moves leaves some behind with every step.
-        if self.shapes.len() > 2 * self.items.len() + 64 {
-            let items = &self.items;
-            self.shapes
-                .retain(|k, _| items.binary_search_by_key(k, |i| i.key).is_ok());
+        if self.many > self.most.max(SHAPES) {
+            let now = self.sweeps;
+            self.shapes.retain(|_, l| l.asked == now);
+            self.many = self.shapes.values().map(|l| l.shapes.len()).sum();
+            self.most = self.many + SHAPES;
+            self.sweeps = now.wrapping_add(1);
         }
 
         let (lit, drawn) = room;
@@ -289,11 +357,11 @@ impl Held {
             -(-lit.to.x).div_euclid(SQUARE),
             -(-lit.to.y).div_euclid(SQUARE),
         ];
-        let [left, up, right, down] = self.holds;
-        for (x, y) in (up..down).flat_map(|y| (left..right).map(move |x| (x, y))) {
-            if !meet(had, [x, y, x + 1, y + 1]) {
-                let i = self.slot(x, y);
-                self.stale[i] = ALL;
+        if had != self.holds {
+            for (i, x, y) in squares(self.holds, self.size) {
+                if !meet(had, [x, y, x + 1, y + 1]) {
+                    self.stale[i] = ALL;
+                }
             }
         }
         let edge = [drawn.from.x, drawn.from.y, drawn.to.x, drawn.to.y];
@@ -308,11 +376,10 @@ impl Held {
                 .collect()
             })
             .collect();
-        for (x, y) in (up..down).flat_map(|y| (left..right).map(move |x| (x, y))) {
+        for (i, x, y) in squares(self.holds, self.size) {
             // Where only a part of it is drawn the rest is still to come.
             let [a, b, c, d] = [x, y, x + 1, y + 1].map(|v| v * SQUARE);
             if a >= edge[0] && b >= edge[1] && c <= edge[2] && d <= edge[3] {
-                let i = self.slot(x, y);
                 self.stale[i] &= LAND | ALL << layers;
             }
         }
@@ -323,17 +390,29 @@ impl Held {
     fn stained(&self, layer: u8) -> Vec<Span> {
         let [left, up, right, down] = self.holds;
         let [w, h] = self.size;
-        let stale = |x: i32, y: i32| self.stale[self.slot(x, y)] & layer != 0;
         let mut out: Vec<Span> = Vec::new();
         for y in up..down {
-            let mut x = left;
+            let row = (y.rem_euclid(h) * w) as usize;
+            let row = &self.stale[row..row + w as usize];
+            let (mut x, mut at) = (left, left.rem_euclid(w) as usize);
             while x < right {
                 let from = x;
-                while x < right && stale(x, y) && (x == from || x.rem_euclid(w) != 0) {
+                while x < right && row[at] & layer != 0 {
                     x += 1;
+                    at += 1;
+                    if at == row.len() {
+                        break;
+                    }
                 }
-                if x == from {
+                let none = x == from;
+                if none {
                     x += 1;
+                    at += 1;
+                }
+                if at == row.len() {
+                    at = 0;
+                }
+                if none {
                     continue;
                 }
                 let above = out
@@ -359,7 +438,7 @@ impl Held {
                     a[2].max(b[2]),
                     a[3].max(b[3]),
                 ];
-                (cell(&a) == cell(&b) && area(&both) <= area(&a) + area(&b) + SPARE)
+                (area(&both) <= area(&a) + area(&b) + SPARE && cell(&a) == cell(&b))
                     .then_some((k, both))
             });
             match joined {
@@ -408,7 +487,7 @@ mod tests {
         let mut held = Held::default();
         let mut next = |items: &[Item], at: (i32, i32)| {
             held.begin(1, size(DRAWN, 8192), true);
-            held.anew(items.to_vec(), room(at.0, at.1), 2)
+            held.anew(items.to_vec(), Vec::new(), room(at.0, at.1), 2)
         };
         let [tree, folk] = [item(1, [80, 80, 100, 120]), item(2, [200, 100, 210, 110])];
         let all = pixels(&next(&[tree, folk], (0, 0)));
@@ -433,7 +512,7 @@ mod tests {
         let mut held = Held::default();
         let mut next = |items: &[Item]| {
             held.begin(1, size(DRAWN, 8192), true);
-            held.anew(items.to_vec(), room(0, 0), 2)
+            held.anew(items.to_vec(), Vec::new(), room(0, 0), 2)
         };
         let shadow = Item {
             layers: 2,
@@ -452,13 +531,62 @@ mod tests {
     }
 
     #[test]
+    fn what_stirs_changes_only_its_own_place() {
+        let mut held = Held::default();
+        let mut next = |stirs: &[(u64, u64, i32)]| {
+            held.begin(1, size(DRAWN, 8192), true);
+            let all = stirs.iter().map(|(piece, now, x)| {
+                let below = Item {
+                    below: true,
+                    ..item(key([*piece, *now]), [*x, 100, x + 10, 110])
+                };
+                (*piece, below)
+            });
+            let shadow = item(1, [32, 32, 288, 208]);
+            held.anew(vec![shadow], all.collect(), room(0, 0), 1)
+        };
+        next(&[(5, 0, 80), (6, 0, 200)]);
+        assert_eq!(pixels(&next(&[(5, 0, 80), (6, 0, 200)])), 0);
+        let one = next(&[(5, 0, 80), (6, 1, 200)]);
+        assert_eq!(one[0], [[192, 96, 224, 112]]);
+        // Other ground comes into view, in another order.
+        assert_eq!(pixels(&next(&[(6, 1, 200), (5, 0, 80)])), 0);
+        assert_eq!(
+            next(&[(7, 0, 144), (6, 1, 200), (5, 0, 80)])[0],
+            [[144, 96, 160, 112]]
+        );
+        assert_eq!(next(&[(7, 0, 144), (5, 0, 80)])[0], [[192, 96, 224, 112]]);
+    }
+
+    #[test]
+    fn where_shadows_lie_is_forgotten_when_nobody_asks() {
+        let mut held = Held::default();
+        let shapes = 64;
+        let mut made = 0;
+        for i in 0..5000 {
+            held.begin(1, size(DRAWN, 8192), true);
+            for k in [0, i] {
+                let laid = held.laid(k, || {
+                    made += 1;
+                    vec![([k as i32, 0, 9, 9], 0); shapes].into()
+                });
+                assert_eq!(laid.span, [k as i32, 0, 9, 9]);
+            }
+            held.anew(Vec::new(), Vec::new(), room(0, 0), 1);
+            assert!(held.many <= 2 * SHAPES + 4 * shapes);
+        }
+        assert_eq!(made, 5000);
+        assert!(held.sweeps > 1);
+    }
+
+    #[test]
     fn no_rectangle_goes_over_the_edge_of_the_mask() {
         let (w, h) = size(DRAWN, 8192);
         for (x, y) in [(0, 0), (-333, 77), (5000, -1234)] {
             let mut held = Held::default();
             held.begin(1, (w, h), true);
             let (lit, drawn) = room(x, y);
-            let all = held.anew(Vec::new(), (lit, drawn), 1);
+            let all = held.anew(Vec::new(), Vec::new(), (lit, drawn), 1);
             let mut seen = vec![false; (w * h) as usize];
             for s in &all[0] {
                 for (px, py) in (s[1]..s[3]).flat_map(|y| (s[0]..s[2]).map(move |x| (x, y))) {
@@ -494,7 +622,7 @@ mod tests {
                 to: Point::new(x + side, y + side),
             };
             held.begin(1, (w, h), true);
-            for s in &held.anew(Vec::new(), (all, all), 1)[0] {
+            for s in &held.anew(Vec::new(), Vec::new(), (all, all), 1)[0] {
                 for (px, py) in (s[1]..s[3]).flat_map(|y| (s[0]..s[2]).map(move |x| (x, y))) {
                     mask[place(px, py)] = Some((px, py));
                 }
@@ -513,7 +641,7 @@ mod tests {
             held.begin(1, (w, h), true);
             held.lies(of);
             let (lit, drawn) = room(at, 0);
-            held.anew(items.to_vec(), (lit, drawn), 1);
+            held.anew(items.to_vec(), Vec::new(), (lit, drawn), 1);
             held.land(lit)
         };
         let many = |marks: &[u8]| marks.iter().filter(|m| **m > 0).count();
@@ -549,7 +677,7 @@ mod tests {
         let mut next = |of: u64, items: &[Item], at: i32| {
             held.begin(of, (w, h), true);
             let (lit, drawn) = room(at, 0);
-            held.anew(items.to_vec(), (lit, drawn), 1);
+            held.anew(items.to_vec(), Vec::new(), (lit, drawn), 1);
             let boxes = held.boxes(drawn);
             // Each has a place of its own.
             let (w, h) = (w as i32 / SQUARE, h as i32 / SQUARE);

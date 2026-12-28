@@ -250,7 +250,13 @@ impl Pair {
                 ]
             },
         );
-        let own = [self.shape(c).look, self.color as u64, bits(self.long)];
+        let shape = self.shape(c);
+        let own = [
+            shape.look,
+            shape.heads.len() as u64,
+            self.color as u64,
+            bits(self.long),
+        ];
         key(c.at.map(|v| v as u64).into_iter().chain(own).chain(light))
     }
 
@@ -393,13 +399,23 @@ fn reach(p: &Part, way: [f32; 3]) -> f32 {
     }
 }
 
+/// How many programs there are for shadows: see [`Pair::sort`].
+pub const SORTS: usize = 3;
+
+/// One number to order casts by, for a shape so high: what is low lies near its shadow, which is darker there, and comes
+/// last. Then by where they are and what they are.
+pub fn order_of(high: i32, c: &Cast) -> u128 {
+    let up = |v: i32| u128::from(v as u32 ^ 1 << 31);
+    up(-high) << 96 | up(c.at[0]) << 64 | up(c.at[1]) << 32 | u128::from(c.part)
+}
+
 /// A part of a layer of the mask to draw anew, and its shapes among all of them.
 pub struct Anew {
     pub layer: usize,
     /// Left, top, width and height in the mask.
     pub at: [u32; 4],
     /// By [`Pair::sort`].
-    pub casts: [Range<u32>; 3],
+    pub casts: [Range<u32>; SORTS],
 }
 
 /// All shadows of a picture.
@@ -560,6 +576,31 @@ mod tests {
             girth: 5.0,
             sun: shape.clone(),
             lamps: shape,
+        }
+    }
+
+    #[test]
+    fn casts_are_ordered_from_above() {
+        let cast = |x, y, part| Cast {
+            at: [x, y],
+            what: [0, -1],
+            part,
+            long: [0; 2],
+            shift: [0; 2],
+        };
+        let mut all = Vec::new();
+        for high in [-70, -1, 0, 5, 300] {
+            for x in [-9, 0, 4000] {
+                for y in [-2000, -1, 8] {
+                    all.extend([0, 7, 70_000].map(|part| (high, cast(x, y, part))));
+                }
+            }
+        }
+        for (high, a) in &all {
+            for (low, b) in &all {
+                let known = (-high, a.at, a.part).cmp(&(-low, b.at, b.part));
+                assert_eq!(order_of(*high, a).cmp(&order_of(*low, b)), known);
+            }
         }
     }
 
