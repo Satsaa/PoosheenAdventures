@@ -273,7 +273,14 @@ impl Held {
                     a[2].max(b[2]),
                     a[3].max(b[3]),
                 ];
-                (cell(&a) == cell(&b) && area(&both) <= area(&a) + area(&b) + SPARE)
+                // Where two lie over each other a shadow would be laid twice, and be darker there.
+                let alone = || {
+                    let others = out.iter().enumerate();
+                    others
+                        .filter(|(n, _)| *n != i && *n != k)
+                        .all(|(_, o)| !meet(both, *o))
+                };
+                (cell(&a) == cell(&b) && area(&both) <= area(&a) + area(&b) + SPARE && alone())
                     .then_some((k, both))
             });
             match joined {
@@ -363,6 +370,30 @@ mod tests {
         assert!(there[0].is_empty() && !there[1].is_empty(), "{there:?}");
         // And where one was.
         assert_eq!(next(&[shadow, folk(5, 200)]), there);
+    }
+
+    #[test]
+    fn no_square_is_drawn_twice() {
+        let mut rng = core_::Rng::new(5);
+        for _ in 0..500 {
+            let (wide, high) = (12, 9);
+            let stale: Vec<u8> = (0..wide * high)
+                .map(|_| (rng.below(3) == 0).into())
+                .collect();
+            let held = Held {
+                size: [wide, high],
+                holds: [0, 0, wide, high],
+                stale: stale.clone(),
+                ..Held::default()
+            };
+            let mut times = vec![0; stale.len()];
+            for [left, up, right, down] in held.stained(1) {
+                for (x, y) in (up..down).flat_map(|y| (left..right).map(move |x| (x, y))) {
+                    times[(y * wide + x) as usize] += 1;
+                }
+            }
+            assert!(times.iter().zip(&stale).all(|(n, s)| *n <= 1 && *n >= *s));
+        }
     }
 
     #[test]
