@@ -53,6 +53,7 @@ mod snow;
 mod tempo;
 mod things;
 mod throw;
+mod trail;
 mod viewer;
 pub mod views;
 pub mod watch;

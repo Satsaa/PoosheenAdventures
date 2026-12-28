@@ -2,12 +2,13 @@
 //! hears of it, and the picture would stand still or stay black without a word.
 
 use std::sync::{Arc, Mutex, MutexGuard, Once, PoisonError};
+use web_time::Instant;
 
 /// What was said since somebody last asked.
 #[derive(Default)]
 pub struct Said {
     /// Why the card is gone.
-    pub lost: Option<String>,
+    pub lost: Option<(String, Instant)>,
     /// The first thing it ever refused.
     pub wrong: Option<String>,
 }
@@ -23,7 +24,7 @@ impl Watch {
         device.set_device_lost_callback(move |why, text| {
             // That it ends when nobody uses it any more is as it should be.
             if why != wgpu::DeviceLostReason::Destroyed {
-                lost.said().lost = Some(text);
+                lost.said().lost = Some((text, Instant::now()));
             }
         });
         let (wrong, first) = (watch.clone(), Once::new());
