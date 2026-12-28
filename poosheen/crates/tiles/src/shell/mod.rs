@@ -36,6 +36,8 @@ pub struct Plan {
     pub building: Building,
     /// What all strips need to know of the whole.
     whole: OnceLock<(Vec<Block>, Left)>,
+    /// See [`Plan::room`], for each strip.
+    rooms: OnceLock<Vec<[i32; 4]>>,
     /// What is seen in each strip, and what lies on its roofs.
     parts: Vec<OnceLock<Strip>>,
     /// The same as water before it sees it, for those strips that stand at any.
@@ -69,6 +71,7 @@ impl Plan {
         Self {
             building,
             whole: OnceLock::new(),
+            rooms: OnceLock::new(),
             parts: none(),
             below: none(),
         }
@@ -79,11 +82,18 @@ impl Plan {
     }
 
     /// How far any row of a strip may reach from where the building is: left, up, right, down.
+    /// It is asked of every row, and to work out how the building stands takes a while, so that is done once.
     pub(crate) fn room(&self, stock: &Stock, part: u8) -> [i32; 4] {
-        let blocks = House::masses(stock, &self.building);
-        let house = House::new(stock, &self.building, blocks);
-        let f = Frame::of(&house, i32::from(part));
-        [-f.x0, -f.y0, f.x0 + f.w, f.y0 + f.h]
+        let rooms = self.rooms.get_or_init(|| {
+            let blocks = House::masses(stock, &self.building);
+            let house = House::new(stock, &self.building, blocks);
+            let room = |part| {
+                let f = Frame::of(&house, i32::from(part));
+                [-f.x0, -f.y0, f.x0 + f.w, f.y0 + f.h]
+            };
+            (0..Self::parts(&self.building)).map(room).collect()
+        });
+        rooms.get(usize::from(part)).copied().unwrap_or_default()
     }
 
     /// What stands on a row of tiles in a strip.

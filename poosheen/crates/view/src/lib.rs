@@ -55,6 +55,7 @@ mod throw;
 mod viewer;
 pub mod views;
 pub mod watch;
+pub mod work;
 mod worlds;
 
 pub use chart::{Banner, Lettering, Side, Sign};

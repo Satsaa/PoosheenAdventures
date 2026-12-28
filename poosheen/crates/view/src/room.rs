@@ -24,7 +24,7 @@ pub struct Rect {
 }
 
 impl Rect {
-    fn wider(self, [left, top, right, bottom]: [i32; 4]) -> Self {
+    pub fn wider(self, [left, top, right, bottom]: [i32; 4]) -> Self {
         Self {
             from: Point::new(self.from.x - left, self.from.y - top),
             to: Point::new(self.to.x + right, self.to.y + bottom),

@@ -14,7 +14,8 @@ use core_::wire::write;
 use core_::{Area, AreaKind, Building, Form, Grown, Placed, Point, Rng, Tri};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
-use tiles::{CHUNK, Instance, Key, Layer, Plan, Tileset, span_height};
+use std::time::Duration;
+use tiles::{CHUNK, Instance, Key, Layer, Laying, Plan, Tileset, span_height};
 
 pub struct Looks {
     content: Arc<Content>,
@@ -23,6 +24,8 @@ pub struct Looks {
     things: Things,
     /// Lays chunks and names their pieces. Its lock is never held while something is baked.
     set: Mutex<Tileset>,
+    /// The chunk that is laid bit by bit, and of which ground it is. Locked before `set` where both are.
+    laying: Mutex<Option<((u64, Point), Laying)>>,
     /// Bakes by name, and never learns one.
     baker: Tileset,
     /// By the number of its plan. Names of buildings mean something only to tiles that have laid them.
@@ -66,6 +69,7 @@ impl Looks {
             palette,
             things: Things::of(content.clone(), grown, px),
             set: Mutex::new(set),
+            laying: Mutex::default(),
             baker: Tileset::new(&content, px as u16),
             lots: Mutex::default(),
             built: Mutex::default(),
@@ -95,6 +99,70 @@ impl Looks {
             surface: set.surface(i.piece),
             house,
         }
+    }
+
+    /// All of a chunk whose tiles are laid.
+    fn finished(&self, set: &mut Tileset, area: &Area, chunk: Point, laying: Laying) -> Vec<Piece> {
+        let home = |i: &Instance| {
+            let side = CHUNK * self.px;
+            Point::new(i.x.div_euclid(side), i.y.div_euclid(side)) == chunk
+        };
+        let of_span = |set: &Tileset, i: &Instance| matches!(set.key(i.piece), Some(Key::Span(_)));
+        let mut all = set.finish(area, laying);
+        all.retain(|i| !matches!(set.key(i.piece), Some(Key::Shell { .. })));
+        let mut houses: HashMap<(u32, i32, i32), Home> = HashMap::new();
+        for (index, b) in area.buildings.iter().enumerate() {
+            let rows = self.rows(b, chunk);
+            let mut parts = Vec::new();
+            for row in rows {
+                if parts.is_empty() {
+                    parts = set.lay(&alone(b), Point::new(0, 0));
+                }
+                for i in &parts {
+                    if let Some(Key::Shell { plan, row: r, .. }) = set.key(i.piece)
+                        && *r == row
+                    {
+                        let mut lots = self.lots.lock().unwrap_or_else(PoisonError::into_inner);
+                        lots.entry(*plan)
+                            .or_insert_with(|| Arc::new(Plan::new(Plan::of(b))));
+                        let (x, y) = (i.x + b.at.x * self.px, i.y + b.at.y * self.px);
+                        let home = Home {
+                            index: index as u16,
+                            dusk: dusk(u64::from(b.seed)),
+                        };
+                        houses.insert((i.piece, x, y), home);
+                        all.push(Instance {
+                            x,
+                            y,
+                            order: i.order + b.at.y * self.px,
+                            level: b.level,
+                            ..*i
+                        });
+                    }
+                }
+            }
+        }
+        // A bridge is laid whole with the chunk it begins in. Its parts go to the chunks they lie in, or a long
+        // one would vanish as soon as its beginning is out of view.
+        all.retain(|i| !of_span(set, i));
+        for s in &area.things {
+            if self.span(s.thing).is_none() {
+                continue;
+            }
+            let start = Point::new(s.at.x.div_euclid(CHUNK), s.at.y.div_euclid(CHUNK));
+            let far = i32::from(s.span.0.max(s.span.1)) / CHUNK + 1;
+            if (start.x - chunk.x).abs() > far || (start.y - chunk.y).abs() > far {
+                continue;
+            }
+            let mut alone = Area::new("", area.kind, 0, 0);
+            alone.things.push(s.clone());
+            let parts = set.lay(&alone, start);
+            all.extend(parts.into_iter().filter(|i| of_span(set, i) && home(i)));
+        }
+        all.sort_by_key(|i| (i.layer, i.order));
+        all.iter()
+            .map(|i| self.piece(i, set, houses.get(&(i.piece, i.x, i.y)).copied()))
+            .collect()
     }
 
     /// Pixels a bridge raises whoever stands on a spot of the map, given in pixels.
@@ -450,6 +518,13 @@ impl Art for Looks {
         }
     }
 
+    fn room_soon(&self, id: StripId, patience: Duration) -> Option<Option<[i32; 4]>> {
+        if id.is_mirrored() || id.0 >= Things::IDS {
+            return Some(self.room(id));
+        }
+        self.things.room_soon(id, patience)
+    }
+
     fn room(&self, id: StripId) -> Option<[i32; 4]> {
         if id.is_mirrored() {
             return None;
@@ -474,66 +549,34 @@ impl Art for Looks {
 
     fn pieces(&self, area: &Area, chunk: Point) -> Vec<Piece> {
         let mut set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
-        let home = |i: &Instance| {
-            let side = CHUNK * self.px;
-            Point::new(i.x.div_euclid(side), i.y.div_euclid(side)) == chunk
+        let mut laying = set.begin(area, chunk);
+        set.go_on(area, &mut laying, CHUNK);
+        self.finished(&mut set, area, chunk, laying)
+    }
+
+    fn some_pieces(&self, area: &Area, land: u64, chunk: Point, rows: i32) -> Option<Vec<Piece>> {
+        let mut under_way = self.laying.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
+        let all = rows >= CHUNK;
+        let mut laying = match under_way.take_if(|l| l.0 == (land, chunk)) {
+            Some((_, l)) => l,
+            None => {
+                let begun = set.begin(area, chunk);
+                if !all {
+                    *under_way = Some(((land, chunk), begun));
+                    return None;
+                }
+                begun
+            }
         };
-        let of_span = |set: &Tileset, i: &Instance| matches!(set.key(i.piece), Some(Key::Span(_)));
-        let mut all = set.lay(area, chunk);
-        all.retain(|i| !matches!(set.key(i.piece), Some(Key::Shell { .. })));
-        let mut houses: HashMap<(u32, i32, i32), Home> = HashMap::new();
-        for (index, b) in area.buildings.iter().enumerate() {
-            let rows = self.rows(b, chunk);
-            let mut parts = Vec::new();
-            for row in rows {
-                if parts.is_empty() {
-                    parts = set.lay(&alone(b), Point::new(0, 0));
-                }
-                for i in &parts {
-                    if let Some(Key::Shell { plan, row: r, .. }) = set.key(i.piece)
-                        && *r == row
-                    {
-                        let mut lots = self.lots.lock().unwrap_or_else(PoisonError::into_inner);
-                        lots.entry(*plan)
-                            .or_insert_with(|| Arc::new(Plan::new(Plan::of(b))));
-                        let (x, y) = (i.x + b.at.x * self.px, i.y + b.at.y * self.px);
-                        let home = Home {
-                            index: index as u16,
-                            dusk: dusk(u64::from(b.seed)),
-                        };
-                        houses.insert((i.piece, x, y), home);
-                        all.push(Instance {
-                            x,
-                            y,
-                            order: i.order + b.at.y * self.px,
-                            level: b.level,
-                            ..*i
-                        });
-                    }
-                }
+        if !laying.is_over() {
+            set.go_on(area, &mut laying, rows);
+            if !all {
+                *under_way = Some(((land, chunk), laying));
+                return None;
             }
         }
-        // A bridge is laid whole with the chunk it begins in. Its parts go to the chunks they lie in, or a long
-        // one would vanish as soon as its beginning is out of view.
-        all.retain(|i| !of_span(&set, i));
-        for s in &area.things {
-            if self.span(s.thing).is_none() {
-                continue;
-            }
-            let start = Point::new(s.at.x.div_euclid(CHUNK), s.at.y.div_euclid(CHUNK));
-            let far = i32::from(s.span.0.max(s.span.1)) / CHUNK + 1;
-            if (start.x - chunk.x).abs() > far || (start.y - chunk.y).abs() > far {
-                continue;
-            }
-            let mut alone = Area::new("", area.kind, 0, 0);
-            alone.things.push(s.clone());
-            let parts = set.lay(&alone, start);
-            all.extend(parts.into_iter().filter(|i| of_span(&set, i) && home(i)));
-        }
-        all.sort_by_key(|i| (i.layer, i.order));
-        all.iter()
-            .map(|i| self.piece(i, &set, houses.get(&(i.piece, i.x, i.y)).copied()))
-            .collect()
+        Some(self.finished(&mut set, area, chunk, laying))
     }
 
     fn body(&self, area: &Area, thing: &Placed, beside: &[Dir8], signs: &[u8]) -> Option<Body> {

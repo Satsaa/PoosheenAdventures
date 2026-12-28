@@ -32,6 +32,13 @@ pub struct Room {
     pub pivot: Point,
 }
 
+/// How far [`Baker::room_soon`] got.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Measured {
+    drawings: u16,
+    all: Option<Frame>,
+}
+
 /// Something that burns or sends up light, on a picture.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fire {
@@ -94,18 +101,26 @@ impl<'a> Baker<'a> {
     }
 
     fn frame(&self, clip: &Clip, view: Dir8) -> Frame {
+        Self::framed(self.reach(clip, view, 0..clip.frames))
+    }
+
+    /// How far some of its drawings reach.
+    fn reach(&self, clip: &Clip, view: Dir8, drawings: std::ops::Range<u16>) -> Option<Frame> {
+        drawings
+            .flat_map(|f| self.solids(clip, f, view).1)
+            .filter_map(|s| s.reach(self.camera))
+            .map(|r| Frame::of(r, self.camera.px))
+            .reduce(Frame::with)
+    }
+
+    fn framed(all: Option<Frame>) -> Frame {
         let empty = Frame {
             x0: 0,
             y0: 0,
             x1: 0,
             y1: 0,
         };
-        let all = (0..clip.frames)
-            .flat_map(|f| self.solids(clip, f, view).1)
-            .filter_map(|s| s.reach(self.camera))
-            .map(|r| Frame::of(r, self.camera.px))
-            .reduce(Frame::with)
-            .unwrap_or(empty);
+        let all = all.unwrap_or(empty);
         // One pixel for the outline and one that stays empty.
         Frame {
             x0: all.x0 - 2,
@@ -175,6 +190,20 @@ impl<'a> Baker<'a> {
             },
             |c| room(&self.frame(c, self.view(view))),
         )
+    }
+
+    /// The same bit by bit: looks at one drawing more, and has it once all were looked at.
+    pub fn room_soon(&self, clip: &str, view: Dir8, so_far: &mut Measured) -> Option<Room> {
+        let Some(c) = self.clip(clip) else {
+            return Some(self.room(clip, view));
+        };
+        let i = so_far.drawings;
+        if i < c.frames {
+            let more = self.reach(c, self.view(view), i..i + 1);
+            so_far.all = so_far.all.into_iter().chain(more).reduce(Frame::with);
+            so_far.drawings += 1;
+        }
+        (so_far.drawings >= c.frames).then(|| room(&Self::framed(so_far.all)))
     }
 
     pub fn bake(&self, clip: &str, frame: u16, view: Dir8) -> Bitmap {

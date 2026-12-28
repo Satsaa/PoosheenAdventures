@@ -25,6 +25,7 @@ use crate::settings::{self, Graphics, Pace, What};
 use crate::shade::Shades;
 use crate::sky;
 use crate::snow::{Ask, Sky, Snow};
+use crate::work::{self, Part};
 use content::mood::{Flashes, Over};
 use content::{Content, Kind, Mood, Particle, Recipe, Ref, Thing};
 use core_::{AreaKind, Dir8, Placed, Point, World};
@@ -1851,6 +1852,7 @@ impl Viewer {
         if let Some(o) = self.studio.as_ref().and_then(|s| s.orders.as_ref()) {
             o.turn();
         }
+        let watch = work::watch(Part::Stage);
         self.perform();
         let t = self.time();
         if let Some(s) = &mut self.scene {
@@ -1858,6 +1860,7 @@ impl Viewer {
             s.wake(t, &self.events);
         }
         self.look_up();
+        drop(watch);
         let stage = self.asked + started.elapsed();
         let mut switches = self.graphics().switches();
         if self.on_map() {
@@ -1931,6 +1934,7 @@ impl Viewer {
         let shaded = lit && there && knobs[Knob::LampShadowStrength] > 0.0 && far.is_none();
         let reach = knobs[Knob::LampReach];
         if lit && far.is_none() {
+            let _watch = work::watch(Part::Lamps);
             let scene = self.scene.as_mut()?;
             // Those that would not get here by themselves.
             let more = (scene.farthest() as f32 * (reach - 1.0).max(0.0)).ceil() as i32;
@@ -1955,11 +1959,13 @@ impl Viewer {
         }
         // Lit, so that what is only seen by its glow or its shadow has the snow it has when one looks there.
         light.white = if knobs[Knob::SnowAmount] > 0.0 {
+            let _watch = work::watch(Part::Snow);
             self.snows(lit_from, lit_to, px, far)
         } else {
             0.0
         };
         if far.is_none() {
+            let _watch = work::watch(Part::Air);
             self.drift(&light, &room, &knobs);
         }
         let still = match knobs.choice(Knob::LampShadowOf) {

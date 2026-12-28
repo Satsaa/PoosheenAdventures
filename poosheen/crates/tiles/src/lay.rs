@@ -1027,9 +1027,16 @@ fn gap((x, y): (i32, i32), t: Tri) -> (i32, Dir8) {
         .fold((-1, Dir8::N), |b, c| if c.0 > b.0 { c } else { b })
 }
 
-/// The part of an area one chunk draws.
-pub fn chunk(area: &Area, a: &Around, chunk: Point, size: i32, out: &mut Vec<Laid>) {
-    for y in chunk.y * size..((chunk.y + 1) * size).min(area.h) {
+/// The part of an area that some rows of the tiles of a chunk draw.
+pub fn rows(
+    area: &Area,
+    a: &Around,
+    chunk: Point,
+    size: i32,
+    rows: std::ops::Range<i32>,
+    out: &mut Vec<Laid>,
+) {
+    for y in chunk.y * size + rows.start..(chunk.y * size + rows.end).min(area.h) {
         for x in chunk.x * size..((chunk.x + 1) * size).min(area.w) {
             tile(a, Point::new(x, y), out);
         }
