@@ -34,6 +34,7 @@ pub mod script;
 pub mod settle;
 mod stood;
 pub mod tale;
+mod tier;
 mod veil;
 pub mod ways;
 mod words;
@@ -55,6 +56,7 @@ pub use nature::{Guise, Nature, Realm, Way};
 pub use outdoors::*;
 pub use scene::*;
 pub use stood::Stood;
+pub use tier::Tier;
 pub use veil::hidden;
 pub use words::Words;
 
@@ -635,6 +637,7 @@ kinds! {
     rewards: tale::Reward,
     places: Place,
     themes: Theme,
+    tiers: Tier,
     rooms: Purpose,
     clusters: Cluster,
     ideas: Idea,

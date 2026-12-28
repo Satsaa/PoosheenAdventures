@@ -1,0 +1,24 @@
+// Something goes through it. One can hear where it hesitates.
+(
+    front: 0.5,
+    kinds: 3,
+    flip: "who % 2",
+    skins: [
+        (ramp: "copper", shine: 0.9, polish: 0.6),
+        (ramp: "gunmetal", shine: 0.7, polish: 0.5),
+        (ramp: "crimson", shine: 0.5, polish: 0.4),
+    ],
+    parts: [
+        (skin: 0, shape: Limb(to: (0, 0, 0.96), from_r: 0.085, to_r: 0.085), at: (-0.14, -0.04, 0)),
+        (skin: 0, shape: Limb(to: (0, 0, 0.62), from_r: 0.07, to_r: 0.07), at: (0.14, 0.04, 0)),
+        (skin: 0, shape: Limb(to: (-0.28, -0.08, 0.02), from_r: 0.07, to_r: 0.07), at: (0.14, 0.04, 0.62)),
+        (skin: 1, shape: Drum(r: 0.115, half: 0.03, round: 0.01), at: (-0.14, -0.04, 0.05)),
+        (skin: 1, shape: Drum(r: 0.1, half: 0.03, round: 0.01), at: (0.14, 0.04, 0.05)),
+        (skin: 1, shape: Drum(r: 0.115, half: 0.03, round: 0.01), at: (-0.14, -0.04, 0.96)),
+        (skin: 1, shape: Drum(r: 0.1, half: 0.025, round: 0.01), at: (0.14, 0.04, "0.24 + 0.06 * who")),
+        (skin: 2, shape: Ring(r: 0.08, tube: 0.022), at: (0.14, 0.15, 0.44), turn: (90, 0, 0)),
+        (skin: 1, shape: Limb(to: (0, 0.1, 0), from_r: 0.022, to_r: 0.03), at: (0.14, 0.05, 0.44)),
+        (skin: 2, shape: Box((0.075, 0.012, 0.014), 0), at: (0.14, 0.15, 0.44), turn: (0, "30 * who", 0)),
+    ],
+    views: 1,
+)

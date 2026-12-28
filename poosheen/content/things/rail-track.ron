@@ -1,0 +1,6 @@
+(
+    name: "Rails",
+    about: "They go where the next cart was to come from.",
+    tags: ["metal", "machine", "mine"],
+    models: [("rail-track", 1)],
+)

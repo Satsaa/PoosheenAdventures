@@ -1033,6 +1033,36 @@ impl<'c> Plan<'c> {
         self.said[z as usize].clone()
     }
 
+    /// How far along the way something behind one of these doors is, 0 at the start to 1 at the very end: by the ground
+    /// that is reached first, and by what its door asks for. Ground open since the first day may well have a door on it
+    /// that opens on the last.
+    pub fn along(&self, d: &Delve) -> f32 {
+        if d.end {
+            return 1.0;
+        }
+        let found = |a: &Can| {
+            let key = self.keys.iter().position(|k| k.0 == *a)?;
+            let items: BTreeSet<_> = self.keys[..=key].iter().map(|k| k.1).collect();
+            Some(items.len() as u16)
+        };
+        let late = d.sites.iter().filter_map(|s| {
+            let ground = self.stage[s.zone as usize]?;
+            Some(s.needs.iter().filter_map(found).fold(ground, u16::max))
+        });
+        self.share(late.min().unwrap_or(0))
+    }
+
+    /// The same of what is reached in a stage.
+    pub fn share(&self, stage: u16) -> f32 {
+        (f32::from(stage) / f32::from(self.stages.max(2) - 1)).min(1.0)
+    }
+
+    /// How hard a place below is, 0 to 1. Where people live there is no such thing.
+    pub fn hard(&self, d: &Delve) -> Option<f32> {
+        let lived = matches!(d.why, Why::Home | Why::Trade);
+        (!lived).then(|| self.along(d))
+    }
+
     pub fn place_for(&self, role: &str, words: &[String], rng: &mut Rng) -> Option<Ref<Place>> {
         let weights = self.content.places.iter().map(|(_, _, p)| {
             let own = p.found.iter().find(|f| f.0 == role).map_or(0.0, |f| f.1);

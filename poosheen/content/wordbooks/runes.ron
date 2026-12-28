@@ -1,0 +1,9 @@
+(
+    about: "Written down so that nobody would have to say it.",
+    of: ["arcane"],
+    words: {
+        "lore": ["Lectern", "Library of One Page", "Scriptorium", "Circle House", "Grammar"],
+        "writer": ["Scribe", "Unspoken One", "Seventh Pupil", "Mute Professor"],
+    },
+    forms: {"dungeon": [("The {writer}'s {lore}", 7), ("{like} {lore}", 7), ("{lore} of {given}", 3)]},
+)

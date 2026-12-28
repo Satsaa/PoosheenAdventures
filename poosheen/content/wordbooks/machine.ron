@@ -1,0 +1,9 @@
+(
+    about: "Works that nobody is paid to look after any more.",
+    of: ["machine"],
+    words: {
+        "engine": ["Works", "Engine", "Boilerhouse", "Clockwork", "Mill Without Grain", "Pumphouse"],
+        "maker": ["Tinker", "Clockmaker", "Last Engineer", "Night Shift", "Boiler Aunt"],
+    },
+    forms: {"dungeon": [("The {maker}'s {engine}", 8), ("{like} {engine}", 8), ("{given}'s {engine}", 3)]},
+)

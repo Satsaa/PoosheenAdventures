@@ -1,0 +1,16 @@
+// The same from above, on the edge of the wall.
+(
+    skins: [
+        (ramp: "gunmetal", shine: 0.7, polish: 0.5),
+        (ramp: "copper", shine: 0.9, polish: 0.6),
+        (ramp: "sun", glow: 1),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.17, 0.07, 0.04), 0.02), at: (0, 0.13, 0.03)),
+        (skin: 1, shape: Limb(to: (0, 0.14, 0), from_r: 0.045, to_r: 0.045), at: (0, 0.16, 0.05)),
+        (skin: 2, shape: Egg((0.11, 0.11, 0.1)), at: (0, 0.36, 0.07)),
+        (skin: 3, shape: Ball(0.055), at: (0, 0.38, 0.13)),
+        (skin: 0, shape: Ring(r: 0.12, tube: 0.018), at: (0, 0.36, 0.07)),
+    ],
+)

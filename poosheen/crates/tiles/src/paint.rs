@@ -6,7 +6,7 @@ use crate::afloat;
 use crate::key::GROUND_PERIOD;
 use crate::lines;
 use crate::noise::{between, cells, hash, noise, unit, wave};
-use content::{Layer, Look, Material, Pattern};
+use content::{Inlay, Layer, Look, Material, Pattern};
 use core::f32::consts::TAU;
 use core_::Dir8;
 
@@ -58,10 +58,14 @@ impl Trait {
                     [1, 1]
                 }
                 // Rows that are set off need another one beside them.
-                Pattern::Slabs { w, h, stagger, .. } if stagger > 0.0 && cells(1.0, h) == 1 => {
+                Pattern::Slabs { w, h, stagger, .. } | Pattern::Inlay { w, h, stagger, .. }
+                    if stagger > 0.0 && cells(1.0, h) == 1 =>
+                {
                     [whole(w), 2]
                 }
-                Pattern::Slabs { w, h, .. } | Pattern::Scales { w, h } => [whole(w), whole(h)],
+                Pattern::Slabs { w, h, .. }
+                | Pattern::Inlay { w, h, .. }
+                | Pattern::Scales { w, h } => [whole(w), whole(h)],
                 _ => [1, 1],
             };
             fitted = true;
@@ -219,6 +223,9 @@ pub fn look_with(
         }
         if m.solid {
             ink.lean = [0.0; 2];
+        }
+        if m.solid || layer.ramp.is_some() {
+            ink.glow = layer.glow;
         }
         let relief = (layer.relief * 8.0).min(1.5);
         ink.lean[0] += m.lean[0] * relief;
@@ -437,6 +444,17 @@ fn mark(layer: &Layer, s: &Spot, seed: u32) -> Option<Mark> {
             boulder(d, r * s.px[0], id, s.px[0], s.time, false)
         }),
         Pattern::Slabs { w, h, gap, stagger } => Some(slab(s, w, h, gap, stagger, seed)),
+        Pattern::Inlay {
+            w,
+            h,
+            stagger,
+            what,
+        } => {
+            let slab = Slab::at(s, w, h, stagger, seed);
+            (unit(slab.id, 5) < layer.cover)
+                .then(|| slab.inlay(what, s.px))
+                .flatten()
+        }
         Pattern::Planks { w, length } => Some(plank(s, w, length, seed)),
         Pattern::Furrows { w } => Some(furrow(s, w, seed)),
         Pattern::Strata { size, wobble } => {
@@ -660,19 +678,112 @@ fn boulder(d: [f32; 2], r: f32, id: u32, px: f32, time: f32, liquid: bool) -> Op
     })
 }
 
+/// One slab of a floor or wall, and where on it a point lies.
+struct Slab {
+    id: u32,
+    /// Pixels from its left, right, upper and lower side.
+    left: f32,
+    right: f32,
+    top: f32,
+    low: f32,
+}
+
+impl Slab {
+    fn at(s: &Spot, w: f32, h: f32, stagger: f32, seed: u32) -> Self {
+        let (n, c) = s.grid([w, h], 1);
+        let y = s.v / c[1];
+        let row = y.floor() as i32;
+        let set_off = stagger * row.rem_euclid(n[1]) as f32;
+        let x = s.u / c[0] - set_off;
+        let col = x.floor() as i32;
+        let from = [(col as f32 + set_off) * c[0], row as f32 * c[1]];
+        let own = s.dice.map_or(0, |d| d.under(from, c));
+        let (fx, fy) = (x - x.floor(), y - y.floor());
+        Self {
+            id: hash(col.rem_euclid(n[0]), row.rem_euclid(n[1]), seed ^ own),
+            left: fx * c[0] * s.px[0],
+            right: (1.0 - fx) * c[0] * s.px[0],
+            top: fy * c[1] * s.px[1],
+            low: (1.0 - fy) * c[1] * s.px[1],
+        }
+    }
+
+    fn inlay(&self, what: Inlay, px: [f32; 2]) -> Option<Mark> {
+        // Joints lie right and below, and count as the slab's.
+        let (right, low) = (self.right - 1.0, self.low - 1.0);
+        let px = px[0].min(px[1]);
+        let middle = [(self.left - right) / 2.0, (self.top - low) / 2.0];
+        match what {
+            Inlay::Studs { size, from } => {
+                let away = (from * px).round() + size * px / 2.0;
+                let side = |less: f32, more: f32| {
+                    if less < more {
+                        less - away
+                    } else {
+                        away - more
+                    }
+                };
+                round(
+                    [side(self.left, right), side(self.top, low)],
+                    size * px / 2.0,
+                )
+            }
+            Inlay::Rim { wide, from } => {
+                let from = (from * px).round().max(1.0);
+                let wide = (wide * px).round().max(1.0);
+                let near = self.left.min(right).min(self.top.min(low));
+                (from..from + wide).contains(&near).then(|| Mark {
+                    // Its lower and right side lie in the light from above.
+                    shade: f32::from(u8::from(near == right || near == low)),
+                    ..Mark::default()
+                })
+            }
+            Inlay::Boss { size } => round(middle, size * px / 2.0),
+            Inlay::Rune { size } => {
+                rune(middle.map(|d| (d + 0.01).floor()), size * px, self.id).then(Mark::default)
+            }
+        }
+    }
+}
+
+/// Whether a whole pixel is on a sign so tall: a stem, with arms to its sides or slanting up and down from it.
+fn rune([x, y]: [f32; 2], tall: f32, id: u32) -> bool {
+    let step = (tall / 4.0).round().max(1.0);
+    let pick = |of: f32, k: u32| (unit(id, k) * of).floor();
+    let stem = (pick(3.0, 6) - 1.0) * step;
+    if x == stem && y.abs() <= 2.0 * step {
+        return true;
+    }
+    (0..3).any(|k| {
+        let side = if stem != 0.0 {
+            -stem.signum()
+        } else if unit(id, 10 + k) < 0.5 {
+            -1.0
+        } else {
+            1.0
+        };
+        // Its foot on the stem, and how it goes on from there.
+        let foot = (pick(5.0, 20 + k) - 2.0) * step;
+        let slant = if foot > 0.0 {
+            -pick(2.0, 30 + k)
+        } else if foot < 0.0 {
+            pick(2.0, 30 + k)
+        } else {
+            pick(3.0, 30 + k) - 1.0
+        };
+        let out = (x - stem) * side;
+        (0.0..=step).contains(&out) && y == foot + slant * out
+    })
+}
+
 fn slab(s: &Spot, w: f32, h: f32, gap: f32, stagger: f32, seed: u32) -> Mark {
-    let (n, c) = s.grid([w, h], 1);
-    let y = s.v / c[1];
-    let row = y.floor() as i32;
-    let set_off = stagger * row.rem_euclid(n[1]) as f32;
-    let x = s.u / c[0] - set_off;
-    let col = x.floor() as i32;
-    let from = [(col as f32 + set_off) * c[0], row as f32 * c[1]];
-    let own = s.dice.map_or(0, |d| d.under(from, c));
-    let id = hash(col.rem_euclid(n[0]), row.rem_euclid(n[1]), seed ^ own);
-    let (fx, fy) = (x - x.floor(), y - y.floor());
-    let (l, r) = (fx * c[0] * s.px[0], (1.0 - fx) * c[0] * s.px[0]);
-    let (t, b) = (fy * c[1] * s.px[1], (1.0 - fy) * c[1] * s.px[1]);
+    let Slab {
+        id,
+        left: l,
+        right: r,
+        top: t,
+        low: b,
+    } = Slab::at(s, w, h, stagger, seed);
     // At least one whole pixel of joint, and joints lie right and below so they are never doubled.
     let joint = (gap * s.px[0].min(s.px[1])).round().max(1.0);
     let (r, b) = (r - joint, b - joint);
@@ -1034,7 +1145,7 @@ pub fn thing(
         step: step + m.shade,
         lean: m.lean.map(|l| l * relief),
         rise: rise * px,
-        glow: 0.0,
+        glow: layer.glow,
     })
 }
 

@@ -1,0 +1,6 @@
+// Grey and brown, like the stone it was born under.
+(
+    names: ["Dun", "Grey", "Cave", "Common"],
+    fit: (weight: 0.8, needs: ["foe"], suits: [("tame", 6), ("uneasy", 1.2), ("savage", 0.2), ("abyssal", 0.2), ("boss", 0.3)], never: ["mineral", "ghostly", "plantlike", "jelly"]),
+    ramps: [("main", ["umber", "wolf", "mushroom", "dry-bark"]), ("pale", ["ash-white", "stone-warm"]), ("dark", ["wood-dark"]), ("accent", ["clay", "rust"]), ("horn", ["bone"]), ("cloth", ["clay", "moss", "bark"]), ("cloth2", ["cloth"]), ("iris", ["petal-yellow"]), ("glare", ["petal-yellow", "ember"])],
+)

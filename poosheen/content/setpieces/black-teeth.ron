@@ -1,0 +1,19 @@
+(
+    name: "Black teeth",
+    about: "They lean toward the middle. It is best to walk around.",
+    serves: ["room", "passage", "treasure", "key", "switch", "hub", "chamber", "secret"],
+    only: ["black"],
+    weight: 1.2,
+    lay: [
+        " s.s ",
+        "s.b.s",
+        "..p..",
+        "s.b.s",
+        " . . ",
+    ],
+    key: {
+        's': Things([("black-spire", 2), ("black-shards", 1)]),
+        'b': Things([("black-shards", 1)]),
+        'p': Things([("pale-fire", 1)]),
+    },
+)

@@ -32,7 +32,7 @@ fn seen(book: &mut Book, id: &str) -> Option<Value> {
 
 /// Folders of what cannot be seen by itself or on anybody. A new folder is either here, with a line on what it is in
 /// `book/words.rs`, or every entry of it has a picture.
-const TEXT: [&str; 8] = [
+const TEXT: [&str; 9] = [
     "dials",
     "lines",
     "means",
@@ -40,6 +40,7 @@ const TEXT: [&str; 8] = [
     "quests",
     "rewards",
     "rules",
+    "tiers",
     "wordbooks",
 ];
 

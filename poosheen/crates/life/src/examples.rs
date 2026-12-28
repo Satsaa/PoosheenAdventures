@@ -20,7 +20,7 @@ use std::collections::BTreeSet;
 pub type Entry = (&'static str, u16);
 
 /// Words of countries that are unlike each other.
-pub const COUNTRIES: [&[&str]; 7] = [
+pub const COUNTRIES: [&[&str]; 8] = [
     &["forest", "trees"],
     &["bog", "wet"],
     &["dry", "sand"],
@@ -28,6 +28,7 @@ pub const COUNTRIES: [&[&str]; 7] = [
     &["cold", "high"],
     &["shore", "water"],
     &["open", "settled"],
+    &["dungeon", "dark", "machine"],
 ];
 
 const RANKS: [Role; 5] = [
@@ -422,7 +423,9 @@ fn attempt(
     let shuns = |t: &str| fits.iter().any(|f| f.never.iter().any(|w| w.text == t));
     let country = COUNTRIES[round % COUNTRIES.len()].iter().copied();
     let mut tags: Vec<&str> = country.filter(|t| !shuns(t)).collect();
-    for f in &fits {
+    // What the body itself wants of a country it has to find there as well.
+    let body = breed.is_none().then_some(&content.plans[plan].fit);
+    for f in fits.iter().copied().chain(body) {
         let hint = |w: &&Word| given.wild(w) && !shuns(&w.text);
         tags.extend(f.needs.iter().filter(hint).map(|w| &w.text[..]));
         let some: Vec<&Word> = f.only.iter().filter(hint).collect();

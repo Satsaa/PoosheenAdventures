@@ -1,0 +1,6 @@
+// Violet as ink, and written on from the inside.
+(
+    names: ["Runed", "Spoken", "Inkblue"],
+    fit: (weight: 3, needs: ["foe"], only: ["arcane"], suits: [("mineral", 5), ("ghostly", 4), ("plantlike", 4), ("abyssal", 1.5)], never: ["dragon"]),
+    ramps: [("main", ["wilt-violet", "midnight", "navy"]), ("pale", ["mushroom"]), ("dark", ["soot"]), ("accent", ["indigo-glow"]), ("horn", ["pale_stone"]), ("cloth", ["violet", "navy"]), ("cloth2", ["midnight"]), ("iris", ["indigo-glow"]), ("glare", ["indigo-glow", "petal-violet"]), ("trim", ["indigo-glow"])],
+)

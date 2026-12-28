@@ -1,0 +1,9 @@
+(
+    name: "Pipe rail",
+    about: "The upper one is warm. The lower one is wet. Nobody asks.",
+    tags: ["fence", "metal", "machine"],
+    models: [("pipe-rail", 1)],
+    lives: [(at: "machine", weight: 1)],
+    solid: true,
+    low: true,
+)

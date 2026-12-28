@@ -1,0 +1,9 @@
+(
+    name: "Gold rail",
+    about: "To keep hands off. It is gold itself, which was not thought through.",
+    tags: ["fence", "gold"],
+    models: [("gilded-rail", 1)],
+    lives: [(at: "gold", weight: 1)],
+    solid: true,
+    low: true,
+)

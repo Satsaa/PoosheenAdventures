@@ -1,0 +1,19 @@
+// One glass as large as it could be made, and a small one that was left over.
+(
+    slot: "visor",
+    fit: (weight: 6, only: ["machine-made"]),
+    words: ["one-eyed"],
+    sketch: (
+        skins: [("glass", (like: "glare", glow: 1.0))],
+        dials: [("eyes", (0.9, 1.2))],
+        lets: [("ez", "hz * 0.12"), ("ey", "on(hx * 0.2, ez, hx, hy, hz) - 0.01")],
+        parts: [
+            (bone: "@", skin: "trim", shape: Drum(r: "min(0.105, hx * 0.62) * eyes", half: 0.035, round: 0.01), at: ("-hx * 0.18", "ey", "ez"), turn: (90, 0, 0)),
+        ],
+        marks: [
+            (on: "@", skin: "eye", shape: Egg(("min(0.088, hx * 0.52) * eyes", 0.10, "min(0.088, hx * 0.52) * eyes")), at: ("-hx * 0.18", "ey + 0.03", "ez"), keep: true),
+            (on: "@", skin: "glare", shape: Egg(("min(0.060, hx * 0.36) * eyes", 0.10, "min(0.060, hx * 0.36) * eyes")), at: ("-hx * 0.18", "ey + 0.03", "ez"), keep: true, glint: "glare"),
+            (on: "@", skin: "glare", shape: Egg((0.022, 0.05, 0.022)), at: ("hx * 0.62", "ey - 0.02", "ez + 0.01"), keep: true),
+        ],
+    ),
+)

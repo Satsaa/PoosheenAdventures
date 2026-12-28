@@ -3,7 +3,7 @@
     about: "It glitters before one has lit anything.",
     tags: ["crystal", "magic"],
     of: ["cave"],
-    at: [("magic", 4), ("high", 2)],
+    at: [("magic", 4), ("high", 2), ("tame", 0.4), ("dreaded", 1.4), ("abyssal", 0.4)],
     weight: 0.7,
     floor: [("cave_floor", 1)],
     wall: [("rock", 2), ("crystal", 1)],

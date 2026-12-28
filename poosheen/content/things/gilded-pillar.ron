@@ -1,0 +1,7 @@
+(
+    name: "Ringed pillar",
+    about: "The gold was to hold the stone. By now it is the other way round, or neither.",
+    tags: ["pillar", "stone", "gold"],
+    models: [("gilded-pillar", 1)],
+    solid: true,
+)

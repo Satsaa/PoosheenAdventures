@@ -1,0 +1,23 @@
+// A glass with a wire in it, on a pipe. It hums, and is on whether anybody is there or not.
+(
+    front: 0.6,
+    skins: [
+        (ramp: "gunmetal", shine: 0.7, polish: 0.5),
+        (ramp: "copper", shine: 0.9, polish: 0.6),
+        (ramp: "sun", glow: 1),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    parts: [
+        (skin: 0, shape: Drum(r: 0.2, half: 0.045, round: 0.015), at: (0, 0, 0.045)),
+        (skin: 1, times: 6, shape: Ball(0.028), at: ("0.155 * sin(60 * i)", "0.155 * cos(60 * i)", 0.095)),
+        (skin: 0, shape: Limb(to: (0, 0, 0.42), from_r: 0.045, to_r: 0.045), at: (0, 0, 0.08)),
+        (skin: 1, shape: Drum(r: 0.075, half: 0.03, round: 0.01), at: (0, 0, 0.3)),
+        (skin: 1, shape: Cone(base: 0.06, tip: 0.13, height: 0.08), at: (0, 0, 0.5)),
+        (skin: 2, shape: Egg((0.125, 0.125, 0.15)), at: (0, 0, 0.72)),
+        (skin: 3, shape: Ball(0.06), at: (0, 0.08, 0.72)),
+        (skin: 0, shape: Ring(r: 0.14, tube: 0.018), at: (0, 0, 0.72)),
+        (skin: 0, shape: Ring(r: 0.155, tube: 0.018), at: (0, 0, 0.73), turn: (0, 90, 0)),
+        (skin: 1, shape: Drum(r: 0.06, half: 0.03, round: 0.01), at: (0, 0, 0.9)),
+    ],
+    views: 1,
+)

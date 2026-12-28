@@ -3,7 +3,7 @@
     about: "Ice crept in and stayed.",
     tags: ["cold", "ice", "stone"],
     of: ["dungeon"],
-    at: [("cold", 6), ("hot", 0.02), ("dry", 0.5)],
+    at: [("cold", 6), ("hot", 0.02), ("dry", 0.5), ("abyssal", 0.4)],
     weight: 1,
     floor: [("calm_tiles", 2), ("ice", 1), ("castle", 1)],
     wall: [("ice", 2), ("castle", 1)],

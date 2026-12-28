@@ -1,0 +1,7 @@
+(
+    name: "Idle piston",
+    about: "It goes down, thinks about it, and comes up again. Nobody has found out what for.",
+    tags: ["pillar", "metal", "machine"],
+    models: [("piston", 1)],
+    solid: true,
+)

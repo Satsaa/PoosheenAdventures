@@ -271,6 +271,12 @@ What `grants` carries no tag by which things are sold or given away.
   `over: Within`, which lays only what it says over that of all caves, and `brings` its own particles), other ground
   that lies about (`patches`), things for every room (`puts`), and how wide and winding it is (`hollow`, which a room
   may overrule). A theme that glows lights its cave through what grows there, not through lamps.
+- **How hard a place is shows, as a likelihood.** Each file in `tiers` is a point on the way from easy to hard: `at` some
+  share of what one must have found before one gets there at all. Its name is a word like any other, and `themes` and
+  `moods` have factors for it in `at`, coats, hides and plans in `suits`. Between two points the odds of one pass into those
+  of the other. So early places are mostly grey and brown, then green, then graves and webs, then fire, and late ones mostly
+  black, but each may be otherwise: no factor is 0. The looks of a place, each sort of its enemies and each of its lords
+  are drawn by themselves. Outdoors the country gives the look, and only its enemies lean.
 - **What gathered there** is a file in `clusters`: things in a group, thickest in the middle, maybe on ground or in
   a pool of their own (`bed`), by a wall (`Edge`) or in the clear (`Open`). `only` and `at` say to which themes,
   rooms and countries it belongs, `littered` of place and room how much of it there is. The ways between the doors stay

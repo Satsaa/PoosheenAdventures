@@ -1,0 +1,7 @@
+(
+    name: "Iron bridge",
+    about: "It rings under every step, so that they know below.",
+    tags: ["bridge", "metal"],
+    stands: Across,
+    span: "iron_bridge",
+)

@@ -107,11 +107,11 @@ fn the_small_map_leads_where_it_shows() {
     v.mini_tap(0, 0);
     assert_eq!(v.tile_under(320.0, 200.0), to);
     // A place of two floors: the second plate is the other one, and one is back where it was bright.
-    v.visit_at((12, Point::new(13, 38)), None);
+    v.visit_at((13, Point::new(13, 38)), None);
     inside(&mut v);
     v.mini_tap(5, 17);
-    assert_eq!(v.areas().1, 13);
+    assert_eq!(v.areas().1, 14);
     inside(&mut v);
     v.mini_tap(5, 7);
-    assert_eq!(v.areas().1, 12);
+    assert_eq!(v.areas().1, 13);
 }

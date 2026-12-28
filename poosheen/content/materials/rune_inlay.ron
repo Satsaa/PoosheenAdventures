@@ -1,0 +1,9 @@
+// Lines of cold light around every slab.
+(
+    name: "Lined slabs", ramp: "midnight", tags: ["hard", "laid", "indoors", "magic"], covers: 17, verge: (build: Kerb, wide: 0.14),
+    ground: (layers: [
+        (pattern: Slabs(w: 1, h: 1, gap: 0.03, stagger: 0), relief: 0.03, shade: 1),
+        (pattern: Inlay(w: 1, h: 1, stagger: 0, what: Rim(wide: 0.03, from: 0.12)), ramp: "indigo-glow", shade: -1, glow: 0.45),
+    ]),
+    wall: (layers: [(pattern: Slabs(w: 0.67, h: 0.5, gap: 0.03, stagger: 0.5), ramp: "midnight", relief: 0.08)]),
+)

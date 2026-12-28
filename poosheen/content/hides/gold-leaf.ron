@@ -1,0 +1,5 @@
+(
+    fit: (weight: 9, needs: ["foe"], only: ["gold"], suits: [("mineral", 2)], never: ["dragon", "ghostly", "jelly"]),
+    words: ["riveted"],
+    skins: [("main", (shine: 0.8, polish: 0.6)), ("horn", (shine: 0.8, polish: 0.6))],
+)

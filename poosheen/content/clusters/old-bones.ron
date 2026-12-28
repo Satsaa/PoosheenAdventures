@@ -1,0 +1,11 @@
+(
+    name: "What was left over",
+    about: "It took a long time to eat, and more than one of them to eat it.",
+    only: ["bone"],
+    weight: 2.2,
+    by: [(Edge, 2), (Open, 1)],
+    things: [
+        (what: Things([("great-ribs", 2), ("giant-skull", 1), ("great-tooth", 2)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("bones", 3), ("bone-heap", 1)]), many: (2, 4), far: (1, 2)),
+    ],
+)

@@ -3,7 +3,7 @@
     about: "The mountain is awake.",
     tags: ["hot", "fire"],
     of: ["cave"],
-    at: [("hot", 8), ("cold", 0.02), ("wet", 0.2)],
+    at: [("tame", 0.2), ("uneasy", 0.5), ("dreaded", 1.5), ("savage", 6), ("abyssal", 3.5), ("hot", 8), ("cold", 0.02), ("wet", 0.2)],
     weight: 0.4,
     floor: [("basalt", 3), ("cave_floor", 1)],
     wall: [("basalt", 1)],

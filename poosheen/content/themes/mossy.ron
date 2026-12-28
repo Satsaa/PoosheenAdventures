@@ -3,7 +3,7 @@
     about: "Old halls the forest is taking back.",
     tags: ["wooded", "old", "stone"],
     of: ["dungeon"],
-    at: [("wooded", 4), ("grass", 2), ("wet", 1.5), ("hot", 0.1), ("cold", 0.4), ("dry", 0.4)],
+    at: [("wooded", 4), ("grass", 2), ("wet", 1.5), ("hot", 0.1), ("cold", 0.4), ("dry", 0.4), ("tame", 0.8), ("uneasy", 2.5), ("savage", 0.4), ("abyssal", 0.2)],
     weight: 1,
     floor: [("old_tiles", 3), ("cobble", 1)],
     wall: [("mossy_rock", 3), ("old_tiles", 1)],

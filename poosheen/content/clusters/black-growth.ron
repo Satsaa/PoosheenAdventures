@@ -1,0 +1,11 @@
+(
+    name: "Black growth",
+    about: "Stone does not grow. This has been explained to it.",
+    only: ["black"],
+    weight: 2.6,
+    by: [(Edge, 2), (Open, 1), (Corners, 1)],
+    things: [
+        (what: Things([("black-spire", 1)]), many: (1, 2), far: (0, 1)),
+        (what: Things([("black-shards", 1)]), many: (2, 5), far: (1, 2)),
+    ],
+)

@@ -1,0 +1,20 @@
+// Parts left over. There are always some, and it always worked.
+(
+    front: 0.4,
+    kinds: 5,
+    flip: "who % 2",
+    skins: [
+        (ramp: "gunmetal", shine: 0.6, polish: 0.4),
+        (ramp: "copper", shine: 0.8, polish: 0.5),
+    ],
+    dyes: [(0, ["gunmetal", "copper", "rust"]), (1, ["copper", "brass", "iron"])],
+    parts: [
+        (skin: 0, shape: Ring(r: 0.12, tube: 0.035), at: (-0.12, -0.04, 0.05), turn: ("roll(-12, 12, 1)", 8, 0)),
+        (skin: 0, times: 8, shape: Box((0.025, 0.025, 0.025), 0), at: ("-0.12 + 0.165 * sin(45 * i)", "-0.04 + 0.165 * cos(45 * i)", 0.05), turn: (0, 0, "-45 * i")),
+        (skin: 1, shape: Ring(r: 0.08, tube: 0.03), at: (0.16, 0.1, 0.05)),
+        (skin: 1, times: 6, shape: Box((0.022, 0.022, 0.025), 0), at: ("0.16 + 0.12 * sin(60 * i)", "0.1 + 0.12 * cos(60 * i)", 0.05), turn: (0, 0, "-60 * i")),
+        (skin: 1, when: "who % 2", shape: Limb(to: (0.24, -0.1, 0.02), from_r: 0.03, to_r: 0.03), at: (0.02, -0.18, 0.04)),
+        (skin: 1, times: 3, shape: Ball(0.03), at: ("roll(-0.3, 0.3, i + 5)", "roll(0.12, 0.28, i + 9)", 0.02)),
+    ],
+    views: 1,
+)

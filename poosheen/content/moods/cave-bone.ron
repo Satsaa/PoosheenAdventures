@@ -1,0 +1,9 @@
+(
+    name: "Old white",
+    about: "Bones hold on to the light for a while, out of habit.",
+    over: Within,
+    keys: [
+        (at: 0, sky: 0xa89c94, sky_power: 0.6, lamps: 1.25, haze: 1.0, own: 0.25, deep: 0.76),
+    ],
+    brings: [("cave-dust", 0.8)],
+)

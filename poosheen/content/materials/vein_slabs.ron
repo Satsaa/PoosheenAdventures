@@ -1,0 +1,9 @@
+// Something red goes through the stone, and it is warm there.
+(
+    name: "Veined slabs", ramp: "obsidian", tags: ["hard", "laid", "indoors", "dark"], covers: 25, shine: 0.4, verge: (build: Kerb, wide: 0.14),
+    ground: (layers: [
+        (pattern: Slabs(w: 1, h: 1, gap: 0.03, stagger: 0), relief: 0.04),
+        (pattern: Inlay(w: 1, h: 1, stagger: 0, what: Rim(wide: 0.03, from: 0.14)), ramp: "crimson", cover: 0.6, shade: -1, glow: 0.3),
+    ]),
+    wall: (layers: [(pattern: Slabs(w: 0.67, h: 0.5, gap: 0.03, stagger: 0.5), ramp: "obsidian", relief: 0.1)]),
+)

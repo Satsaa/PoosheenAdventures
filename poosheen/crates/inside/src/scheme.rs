@@ -599,3 +599,57 @@ mod tests {
         assert_eq!(flaws(&plan, &story), Vec::<String>::new());
     }
 }
+
+#[cfg(test)]
+mod odds {
+    use super::*;
+
+    /// How hard a place is shifts the odds of what it is built of, evenly and without ever settling them.
+    #[test]
+    fn harder_places_are_darker_more_often_and_never_always() {
+        const MANY: usize = 1500;
+        let c = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
+        for name in ["dungeon", "cave"] {
+            let (place, ..) = c.places.iter().find(|p| p.1 == name).expect("a place");
+            let shares = [0.0, 0.25, 0.5, 0.75, 1.0].map(|hard| {
+                let mut of = [0; 3];
+                for seed in 0..MANY {
+                    let mut rng = Rng::new(seed as u64);
+                    let mut b = Brief::new(place, content::Why::Quest);
+                    b.tier = c.tier(hard, &mut rng);
+                    let theme = &c.themes[theme(&b, &c, &mut rng)];
+                    let is = |tag: &str| theme.tags.iter().any(|t| t.0 == tag);
+                    let sort = if is("black") {
+                        0
+                    } else {
+                        1 + usize::from(!is("fire"))
+                    };
+                    of[sort] += 1;
+                }
+                of.map(|n| n as f32 / MANY as f32)
+            });
+            let [black, fire, other] = [0, 1, 2].map(|i| shares.map(|s| s[i]));
+            println!("{name}: black {black:?}, fire {fire:?}, other {other:?}");
+            assert!(black.is_sorted(), "{name}: black {black:?}");
+            assert!(
+                black[4] > 0.25 && black[4] < 0.75,
+                "{name}: black {black:?}"
+            );
+            assert!(black[0] > 0.0 && black[0] < 0.05, "{name}: black {black:?}");
+            assert!(
+                fire[3] > 2.0 * fire[0] && fire[0] > 0.0,
+                "{name}: fire {fire:?}"
+            );
+            assert!(other[4] > 0.1, "{name}: neither {other:?}");
+        }
+        // No odds are nothing: whatever is found late may be found early once, and the other way around.
+        let tier = |w: &str| c.tiers.iter().any(|t| t.1 == w);
+        for (_, name, t) in c.themes.iter() {
+            let never = t.at.iter().any(|(w, f)| tier(w) && *f <= 0.0);
+            assert!(
+                !never,
+                "themes/{name} is ruled out somewhere by how hard it is"
+            );
+        }
+    }
+}

@@ -301,12 +301,15 @@ pub struct Work<'c> {
 }
 
 impl<'c> Work<'c> {
+    /// Whether the place or what it is made of is that.
+    fn has_word(&self, word: &str) -> bool {
+        self.brief.has_word(self.content, word) || self.theme.tags.iter().any(|t| t.0 == word)
+    }
+
     /// One of the things carrying a tag, by how well they suit the place. What lives elsewhere is only for when there is
     /// nothing else.
     pub fn tagged(&self, tag: &str, rng: &mut Rng) -> Option<Ref<Thing>> {
-        let suits = |w: &str| {
-            self.brief.has_word(self.content, w) || self.theme.tags.iter().any(|t| t.0 == w)
-        };
+        let suits = |w: &str| self.has_word(w);
         let weights: Vec<f64> = self
             .content
             .things
@@ -326,12 +329,9 @@ impl<'c> Work<'c> {
 
     /// How well a thing fits here by where it lives. What lives elsewhere is only for when there is nothing else.
     pub fn at_home(&self, t: &Thing) -> f32 {
-        let here = |w: &str| self.brief.has_word(self.content, w);
-        if t.lives.is_empty() || t.lives.iter().any(|l| here(&l.at.0)) {
-            1.0
-        } else {
-            LOST as f32
-        }
+        let here = t.lives.iter().filter(|l| self.has_word(&l.at.0));
+        let most = here.map(|l| l.weight).fold(LOST as f32, f32::max);
+        if t.lives.is_empty() { 1.0 } else { most }
     }
 
     pub fn choose(&self, of: &[(Ref<Thing>, f32)], rng: &mut Rng) -> Option<Ref<Thing>> {

@@ -103,3 +103,26 @@ fn nothing_is_built_over_a_way_in() {
         }
     }
 }
+
+/// What is hard to get to is black more often than what is not. Where the odds come from is tested where themes are drawn.
+#[test]
+fn black_places_are_mostly_far_along_the_way() {
+    // Of the easier half and the harder one: black ones, and all.
+    let mut half = [(0, 0); 2];
+    for made in WORLDS.iter() {
+        for b in &made.deep.built {
+            let Some(hard) = made.plan.hard(&made.plan.delves[b.delve]) else {
+                continue;
+            };
+            let tags = &CONTENT.themes[b.theme].tags;
+            let of = &mut half[usize::from(hard >= 0.5)];
+            of.0 += i32::from(tags.iter().any(|t| t.0 == "black"));
+            of.1 += 1;
+        }
+    }
+    let [easy, late] = half;
+    assert!(
+        late.0 * easy.1 > 3 * easy.0 * late.1 && late.0 < late.1,
+        "black: {easy:?} of the easy ones, {late:?} of the hard ones"
+    );
+}

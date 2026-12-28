@@ -1,0 +1,22 @@
+// A hand of black stone that came out of the wall, with a cold flame in it.
+(
+    front: 0.7,
+    skins: [
+        (ramp: "obsidian", shine: 0.8, polish: 0.6),
+        (ramp: "ice", glow: 1, bare: true),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [(name: "fire", at: (0, 0.14, 0.7)), (name: "lick", parent: Some("fire"), at: (0, 0, 0.08))],
+    parts: [
+        (skin: 0, shape: Limb(to: (0, 0.14, 0.16), from_r: 0.09, to_r: 0.06), at: (0, 0, 0.42)),
+        (skin: 0, times: 5, shape: Limb(to: ("0.05 * sin(72 * i)", "0.05 * cos(72 * i)", 0.16), from_r: 0.03, to_r: 0.012), at: ("0.08 * sin(72 * i)", "0.14 + 0.08 * cos(72 * i)", 0.6)),
+        (bone: "fire", skin: 1, shape: Egg((0.08, 0.08, 0.09))),
+        (bone: "lick", skin: 1, shape: Limb(to: (0, 0, 0.2), from_r: 0.06, to_r: 0.01), join: Soft(0.05)),
+        (bone: "fire", skin: 2, shape: Egg((0.035, 0.035, 0.05)), at: (0, 0.06, -0.01)),
+    ],
+    clips: {"idle": (seconds: 1.6, frames: 8, tracks: [
+        (bone: "lick", of: Turn, waves: [(amount: (0, 14, 0))]),
+        (bone: "lick", of: Swell, waves: [(amount: (0, 0, 0.25), turns: 2, phase: 0.1)]),
+    ])},
+    views: 1,
+)

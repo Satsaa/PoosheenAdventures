@@ -1,0 +1,8 @@
+(
+    name: "Pale fire",
+    about: "It gives light and takes the warmth for it. That was the arrangement.",
+    tags: ["lamp", "dark"],
+    models: [("pale-fire", 1)],
+    solid: true,
+    light: (color: 0x9cc8f0, reach: 4, height: 0.8, power: 0.95, flicker: 0.12),
+)

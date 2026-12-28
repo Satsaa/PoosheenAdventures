@@ -3,7 +3,7 @@
     about: "Dry, warm and full of tracks.",
     tags: ["sand", "dry"],
     of: ["cave"],
-    at: [("sand", 6), ("dry", 3), ("wet", 0.2), ("cold", 0.1)],
+    at: [("sand", 6), ("dry", 3), ("wet", 0.2), ("cold", 0.1), ("tame", 1.6), ("abyssal", 0.2)],
     weight: 0.5,
     floor: [("sand", 3), ("dirt", 1)],
     wall: [("badlands", 1)],

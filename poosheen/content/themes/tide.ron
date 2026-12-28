@@ -3,7 +3,7 @@
     about: "Cool tiles, and water behind every wall.",
     tags: ["water", "calm", "stone"],
     of: ["dungeon"],
-    at: [("water", 4), ("shore", 3), ("wet", 2), ("hot", 0.2), ("dry", 0.2)],
+    at: [("water", 4), ("shore", 3), ("wet", 2), ("hot", 0.2), ("dry", 0.2), ("uneasy", 1.6), ("abyssal", 0.2)],
     weight: 1,
     floor: [("calm_tiles", 1)],
     wall: [("calm_tiles", 3), ("castle", 1)],
