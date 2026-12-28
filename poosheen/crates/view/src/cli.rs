@@ -808,8 +808,8 @@ fn bench(mut c: Choices) -> Result<(), String> {
         c.size.0, c.size.1, s.pixels
     );
     println!(
-        "anew       {} pixels of the mask of shadows in the last frame",
-        s.anew
+        "anew       {} pixels of the mask of shadows in the last frame, {} of the shadows of land",
+        s.anew, s.fallen
     );
     println!(
         "instances  {} pieces in {} chunks, {} sprites, {} lamps, {} dots, {} atlas pages",

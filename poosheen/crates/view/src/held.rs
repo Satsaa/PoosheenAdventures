@@ -7,11 +7,15 @@ use crate::room::Rect;
 
 /// Side of a square in pixels. Less than what is drawn around what is lit, or those at the edge would be drawn again and
 /// again.
-const SQUARE: i32 = 16;
+pub const SQUARE: i32 = 16;
 /// So many squares that need it not are drawn anew as well where that makes one rectangle of two.
 const SPARE: i32 = 3;
 /// Of all layers.
 pub const ALL: u8 = u8::MAX;
+/// In place of a layer: the shadows of land, which are kept as well, in a picture of their own. See [`Held::land`].
+pub const LAND: u8 = 1 << 7;
+/// The highest layer of the mask leaves that one free.
+const _: () = assert!(crate::throw::MOST_LAYERS < 7);
 
 /// Left, top, right and bottom in pixels of the world, the latter two excluded.
 pub type Span = [i32; 4];
@@ -57,6 +61,10 @@ pub struct Held {
     shapes: Map<u64, Box<[(Span, i32)]>>,
     /// The way to the sun that its shadows were laid for.
     way: Option<[f32; 3]>,
+    /// What the shadows of land are kept for, if they are.
+    land: Option<u64>,
+    /// What was lit when they were found.
+    lit: Span,
 }
 
 /// Size of the mask for a picture: larger, as squares may lie half in it. Where the card's largest, `most`, leaves no room
@@ -130,6 +138,42 @@ impl Held {
         }
     }
 
+    /// What the shadows of land are kept for in this picture, but for all that shows in what `land.wgsl` finds, or `None`
+    /// if they are not. For something else than before all of them are lost.
+    pub fn lies(&mut self, of: Option<u64>) {
+        if self.land != of {
+            self.land = of;
+            for s in &mut self.stale {
+                *s |= LAND;
+            }
+        }
+    }
+
+    /// The squares of the mask, line by line, in which pixels changed, or came into what is `lit`, that shadows of land may
+    /// fall on, 255 for each, and takes them for done. Comes after [`Held::anew`]. Where only what throws them changed
+    /// `soft.wgsl` finds out.
+    pub fn land(&mut self, lit: Rect) -> Vec<u8> {
+        let mut out = vec![0; self.stale.len()];
+        if self.land.is_none() {
+            return out;
+        }
+        let now = [lit.from.x, lit.from.y, lit.to.x, lit.to.y];
+        let was = std::mem::replace(&mut self.lit, now);
+        let [left, up, right, down] = self.holds;
+        for (x, y) in (up..down).flat_map(|y| (left..right).map(move |x| (x, y))) {
+            let i = self.slot(x, y);
+            let [a, b, c, d] = [x, y, x + 1, y + 1].map(|v| v * SQUARE);
+            let [a, b, c, d] = [a.max(now[0]), b.max(now[1]), c.min(now[2]), d.min(now[3])];
+            // Where only a part of it was lit the rest is still to come.
+            let known = a >= was[0] && b >= was[1] && c <= was[2] && d <= was[3];
+            if a < c && b < d && (self.stale[i] & LAND != 0 || !known) {
+                out[i] = u8::MAX;
+            }
+            self.stale[i] &= !LAND;
+        }
+        out
+    }
+
     /// The slots of all squares that something touches.
     fn under(&self, span: Span) -> impl Iterator<Item = usize> + use<> {
         let [left, up, right, down] = self.holds;
@@ -183,7 +227,8 @@ impl Held {
         }
         for c in changed {
             for i in self.under(c.span) {
-                self.stale[i] |= c.layers & if c.below { shaded[i] } else { ALL };
+                // Whether land throws a shadow there is not known here.
+                self.stale[i] |= c.layers & if c.below { shaded[i] | LAND } else { !LAND };
             }
         }
         self.items = items;
@@ -227,7 +272,7 @@ impl Held {
             let [a, b, c, d] = [x, y, x + 1, y + 1].map(|v| v * SQUARE);
             if a >= edge[0] && b >= edge[1] && c <= edge[2] && d <= edge[3] {
                 let i = self.slot(x, y);
-                self.stale[i] &= ALL << layers;
+                self.stale[i] &= LAND | ALL << layers;
             }
         }
         out
@@ -417,6 +462,43 @@ mod tests {
                 assert_eq!(mask[place(px, py)], Some((px, py)), "seen from {x},{y}");
             }
         }
+    }
+
+    #[test]
+    fn shadows_of_land_are_kept_where_nothing_changes() {
+        let mut held = Held::default();
+        let (w, h) = size(DRAWN, 8192);
+        let mut next = |of: Option<u64>, items: &[Item], at: i32| {
+            held.begin(1, (w, h), true);
+            held.lies(of);
+            let (lit, drawn) = room(at, 0);
+            held.anew(items.to_vec(), (lit, drawn), 1);
+            held.land(lit)
+        };
+        let many = |marks: &[u8]| marks.iter().filter(|m| **m > 0).count();
+        let is_in = |marks: &[u8], x: i32, y: i32| marks[(y * (w as i32 / 16) + x) as usize] > 0;
+        let folk = |name, x| Item {
+            below: true,
+            ..item(name, [x, 100, x + 10, 110])
+        };
+        let all = many(&next(Some(1), &[folk(2, 200)], 0));
+        assert_eq!(all, 256 * 176 / 256);
+        assert_eq!(many(&next(Some(1), &[folk(2, 200)], 0)), 0);
+        // Whoever walks, where they were and where they are, and no shadow of a thing.
+        let some = next(Some(1), &[folk(3, 220), item(4, [90, 90, 99, 99])], 0);
+        assert!(is_in(&some, 200 / 16, 6) && is_in(&some, 220 / 16, 6));
+        assert_eq!(many(&some), 3);
+        // A strip that comes into view.
+        let there = [folk(3, 220), item(4, [90, 90, 99, 99])];
+        let strip = many(&next(Some(1), &there, 8));
+        assert_eq!(strip, 176 / 16);
+        assert_eq!(many(&next(Some(1), &there, 16)), 176 / 16);
+        assert_eq!(many(&next(Some(1), &there, 16)), 0);
+        // For something else, and when they are asked for again.
+        assert_eq!(many(&next(Some(2), &there, 16)), all);
+        assert_eq!(many(&next(None, &there, 16)), 0);
+        assert_eq!(many(&next(Some(2), &there, 16)), all);
+        assert_eq!(many(&next(Some(2), &there, 16)), 0);
     }
 
     #[test]
