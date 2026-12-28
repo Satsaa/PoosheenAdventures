@@ -119,6 +119,12 @@ impl Room {
         .held()
     }
 
+    /// Whether not all of it could be drawn.
+    pub const fn is_cut(&self) -> bool {
+        self.drawn.to.x - self.drawn.from.x >= self.size.0 as i32
+            || self.drawn.to.y - self.drawn.from.y >= self.size.1 as i32
+    }
+
     /// Where shadows are asked for: around what is lit too, or they would be blurred with what is not there.
     pub fn shaded(&self) -> Rect {
         let (l, d) = (self.lit.wider([BLUR; 4]), self.drawn);

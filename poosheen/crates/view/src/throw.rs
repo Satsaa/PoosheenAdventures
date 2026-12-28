@@ -114,6 +114,55 @@ impl Lows {
         }
     }
 
+    /// Where on the map another one may say something else than this, in parts, or `None` where it may do so anywhere.
+    pub fn news(&self, old: &Self) -> Option<Vec<Span>> {
+        if self == old {
+            return Some(Vec::new());
+        }
+        if self.all != old.all {
+            return None;
+        }
+        let at = |l: &Self, x: i32, y: i32| {
+            let (x, y) = (x - l.from[0], y - l.from[1]);
+            let there = (0..l.wide).contains(&x) && (0..l.high()).contains(&y);
+            if there {
+                l.spots[(y * l.wide + x) as usize]
+            } else {
+                NOWHERE
+            }
+        };
+        let known = [self, old].into_iter().filter(|l| l.wide > 0);
+        let sides = known.map(|l| {
+            let [x, y] = l.from;
+            [x, y, x + l.wide, y + l.high()]
+        });
+        let both = sides.reduce(|a, b| {
+            [
+                a[0].min(b[0]),
+                a[1].min(b[1]),
+                a[2].max(b[2]),
+                a[3].max(b[3]),
+            ]
+        });
+        let [left, up, right, down] = both.unwrap_or_default();
+        let mut out = Vec::new();
+        for y in up..down {
+            let new = |x: &i32| at(self, *x, y) != at(old, *x, y);
+            let (first, last) = ((left..right).find(new), (left..right).rev().find(new));
+            if let (Some(a), Some(b)) = (first, last) {
+                // From as far as `under` asks for it.
+                let more = AROUND + 1;
+                out.push([
+                    a * LOW - more,
+                    y * LOW - more,
+                    (b + 1) * LOW + more,
+                    (y + 1) * LOW + more,
+                ]);
+            }
+        }
+        Some(out)
+    }
+
     fn all(&self) -> i32 {
         self.all.unwrap_or(LOWEST)
     }
@@ -250,7 +299,13 @@ impl Pair {
                 ]
             },
         );
-        let own = [self.shape(c).look, self.color as u64, bits(self.long)];
+        let shape = self.shape(c);
+        let own = [
+            shape.look,
+            shape.heads.len() as u64,
+            self.color as u64,
+            bits(self.long),
+        ];
         key(c.at.map(|v| v as u64).into_iter().chain(own).chain(light))
     }
 
@@ -268,7 +323,8 @@ impl Pair {
         }
     }
 
-    /// Where the shadow of each of its shapes may lie, and the lowest ground there.
+    /// Where the shadow of each of its shapes may lie, and the lowest ground there. Then all of the map that this was
+    /// asked of.
     pub fn spans(
         &self,
         c: &Caster,
@@ -276,7 +332,8 @@ impl Pair {
         sun: Sun,
         lamps: &[Lamp],
         lows: &Lows,
-    ) -> Box<[(Span, i32)]> {
+    ) -> (Box<[(Span, i32)]>, Span) {
+        let mut asked = [i32::MAX, i32::MAX, i32::MIN, i32::MIN];
         let of = |h: &u32| {
             let p = parts.at(*h);
             let span = |low: i32| self.span(c, &p, sun, lamps, low as f32);
@@ -284,6 +341,9 @@ impl Pair {
             let mut low = lows.all();
             let mut reaches = span(low);
             for _ in 0..2 {
+                let [a, b, c, d] = reaches;
+                let [e, f, g, h] = asked;
+                asked = [a.min(e), b.min(f), c.max(g), d.max(h)];
                 let under = lows.under(reaches);
                 if under == low {
                     break;
@@ -293,7 +353,8 @@ impl Pair {
             }
             (reaches, low)
         };
-        self.shape(c).heads.iter().map(of).collect()
+        let all = self.shape(c).heads.iter().map(of).collect();
+        (all, asked)
     }
 
     /// Where on the map the shadow of one of its shapes may lie: all that `mask.wgsl` covers,
@@ -393,13 +454,23 @@ fn reach(p: &Part, way: [f32; 3]) -> f32 {
     }
 }
 
+/// How many programs there are for shadows: see [`Pair::sort`].
+pub const SORTS: usize = 3;
+
+/// One number to order casts by, for a shape so high: what is low lies near its shadow, which is darker there, and comes
+/// last. Then by where they are and what they are.
+pub fn order_of(high: i32, c: &Cast) -> u128 {
+    let up = |v: i32| u128::from(v as u32 ^ 1 << 31);
+    up(-high) << 96 | up(c.at[0]) << 64 | up(c.at[1]) << 32 | u128::from(c.part)
+}
+
 /// A part of a layer of the mask to draw anew, and its shapes among all of them.
 pub struct Anew {
     pub layer: usize,
     /// Left, top, width and height in the mask.
     pub at: [u32; 4],
     /// By [`Pair::sort`].
-    pub casts: [Range<u32>; 3],
+    pub casts: [Range<u32>; SORTS],
 }
 
 /// All shadows of a picture.
@@ -561,6 +632,67 @@ mod tests {
             girth: 5.0,
             sun: shape.clone(),
             lamps: shape,
+        }
+    }
+
+    #[test]
+    fn news_are_wherever_the_lowest_ground_may_be_another() {
+        let mut rng = core_::Rng::new(3);
+        let mut kept = 0;
+        for _ in 0..300 {
+            let mut any = |from: i32, to: i32| from + rng.below((to - from) as usize) as i32;
+            let mut old = Lows::default();
+            old.add([0, 0, 64, 64], -40);
+            let mut new = Lows::default();
+            new.add([0, 0, 64, 64], -40);
+            for i in 0..14 {
+                let (x, y) = (any(-900, 900), any(-900, 900));
+                let ground = [x, y, x + any(1, 300), y + any(1, 300)];
+                let z = any(-39, 90);
+                if i != 0 {
+                    old.add(ground, z);
+                }
+                if i != 1 {
+                    new.add(ground, z);
+                }
+            }
+            let news = new.news(&old).expect("as low at the lowest");
+            for _ in 0..200 {
+                let (x, y) = (any(-1300, 1300), any(-1300, 1300));
+                let span = [x, y, x + any(1, 200), y + any(1, 200)];
+                if !news.iter().any(|n| crate::held::meet(*n, span)) {
+                    assert_eq!(new.under(span), old.under(span), "{span:?}");
+                    kept += 1;
+                }
+            }
+            new.add([500, 500, 510, 510], -41);
+            assert!(new.news(&old).is_none());
+        }
+        assert!(kept > 10_000, "{kept}");
+    }
+
+    #[test]
+    fn casts_are_ordered_from_above() {
+        let cast = |x, y, part| Cast {
+            at: [x, y],
+            what: [0, -1],
+            part,
+            long: [0; 2],
+            shift: [0; 2],
+        };
+        let mut all = Vec::new();
+        for high in [-70, -1, 0, 5, 300] {
+            for x in [-9, 0, 4000] {
+                for y in [-2000, -1, 8] {
+                    all.extend([0, 7, 70_000].map(|part| (high, cast(x, y, part))));
+                }
+            }
+        }
+        for (high, a) in &all {
+            for (low, b) in &all {
+                let known = (-high, a.at, a.part).cmp(&(-low, b.at, b.part));
+                assert_eq!(order_of(*high, a).cmp(&order_of(*low, b)), known);
+            }
         }
     }
 
