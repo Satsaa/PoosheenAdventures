@@ -1,0 +1,8 @@
+(
+    name: "Unhung star",
+    about: "Nobody put it up. It was asked to stay, and has not been asked anything since.",
+    tags: ["lamp", "magic"],
+    models: [("arcane-lamp", 1)],
+    solid: true,
+    light: (color: 0xa8a0ff, reach: 4.5, height: 0.9, power: 1, flicker: 0.05),
+)

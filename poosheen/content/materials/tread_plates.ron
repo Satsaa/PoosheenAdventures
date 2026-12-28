@@ -1,0 +1,8 @@
+(
+    name: "Tread plates", ramp: "copper", tags: ["hard", "laid", "indoors", "metal"], covers: 21, shine: 0.35, verge: (build: Kerb, wide: 0.14),
+    ground: (layers: [
+        (pattern: Slabs(w: 0.5, h: 0.5, gap: 0.03, stagger: 0), relief: 0.04, shade: -1),
+        (pattern: Inlay(w: 0.25, h: 0.25, stagger: 0, what: Boss(size: 0.1)), relief: 0.05),
+    ]),
+    wall: (layers: [(pattern: Slabs(w: 1, h: 0.5, gap: 0.03, stagger: 0.5), ramp: "copper", shade: -1, relief: 0.08)]),
+)

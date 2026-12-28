@@ -1,0 +1,11 @@
+// A few that got away.
+(
+    front: 0.4,
+    kinds: 4,
+    flip: "who % 2",
+    skins: [(ramp: "gold", shine: 1, polish: 0.7)],
+    parts: [
+        (skin: 0, times: "4 + who % 3", shape: Drum(r: 0.06, half: 0.014, round: 0.004), at: ("roll(-0.32, 0.32, i)", "roll(-0.3, 0.3, i + 20)", 0.014), turn: ("roll(-12, 12, i + 40)", "roll(-12, 12, i + 60)", 0)),
+    ],
+    views: 1,
+)

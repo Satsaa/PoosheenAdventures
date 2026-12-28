@@ -1,0 +1,27 @@
+// It goes down, and thinks, and comes up. The floor has got used to it.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "gunmetal", shine: 0.7, polish: 0.5),
+        (ramp: "copper", shine: 0.9, polish: 0.6),
+        (ramp: "iron", shine: 1, polish: 0.7),
+        (ramp: "soot"),
+    ],
+    bones: [(name: "rod", at: (0, 0, 0.62))],
+    parts: [
+        (skin: 0, shape: Box((0.32, 0.32, 0.06), 0.01), at: (0, 0, 0.06)),
+        (skin: 1, shape: Ball(0.035), at: (0.25, 0.25, 0.13), mirror: true),
+        (skin: 0, shape: Drum(r: 0.24, half: 0.24, round: 0.02), at: (0, 0, 0.34)),
+        (skin: 1, shape: Ring(r: 0.23, tube: 0.035), at: (0, 0, 0.2)),
+        (skin: 1, shape: Ring(r: 0.23, tube: 0.035), at: (0, 0, 0.54)),
+        (skin: 1, shape: Limb(to: (0, 0, 0.42), from_r: 0.05, to_r: 0.05), at: (0.28, -0.08, 0.1)),
+        (bone: "rod", skin: 2, shape: Limb(to: (0, 0, 0.36), from_r: 0.085, to_r: 0.085), at: (0, 0, -0.2)),
+        (bone: "rod", skin: 0, shape: Drum(r: 0.2, half: 0.06, round: 0.02), at: (0, 0, 0.24)),
+        (bone: "rod", skin: 1, shape: Drum(r: 0.08, half: 0.04, round: 0.01), at: (0, 0, 0.32)),
+    ],
+    marks: [(skin: 3, shape: Box((0.08, 0.1, 0.012), 0), at: (0, 0.24, 0.38), keep: true), (skin: 3, shape: Box((0.08, 0.1, 0.012), 0), at: (0, 0.24, 0.33), keep: true)],
+    clips: {"idle": (seconds: 2.4, frames: 10, tracks: [
+        (bone: "rod", of: Move, keys: [(0, (0, 0, 0.12)), (0.35, (0, 0, 0.12)), (0.5, (0, 0, -0.02)), (0.65, (0, 0, -0.02)), (1, (0, 0, 0.12))]),
+    ])},
+    views: 1,
+)

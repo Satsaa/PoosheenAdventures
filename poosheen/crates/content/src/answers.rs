@@ -70,6 +70,7 @@ impl Content {
         self.places.iter().for_each(|(.., e)| tags(&e.tags));
         out.extend(self.themes.iter().flat_map(|(.., e)| e.foes.clone()));
         out.extend(self.ideas.iter().flat_map(|(.., e)| e.foes.clone()));
+        out.extend(self.tiers.iter().map(|t| t.1.to_owned()));
         if !self.magics.is_empty() {
             out.insert("spellbound".to_owned());
         }

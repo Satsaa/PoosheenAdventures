@@ -1,0 +1,9 @@
+(
+    about: "Where it was all brought, and counted, and brought again.",
+    of: ["gold"],
+    words: {
+        "vault": ["Vault", "Treasury", "Counting House", "Strongroom", "Mint"],
+        "miser": ["Miser", "Tax Collector", "King Who Kept It", "Magpie Queen", "Uninvited Heir"],
+    },
+    forms: {"dungeon": [("The {miser}'s {vault}", 8), ("{like} {vault}", 8), ("{family} {vault}", 3)]},
+)

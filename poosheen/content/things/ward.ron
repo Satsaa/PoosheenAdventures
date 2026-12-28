@@ -1,0 +1,10 @@
+(
+    name: "Ward",
+    about: "A sentence without an end. Who sees what is missing in it can walk through.",
+    tags: ["magic"],
+    models: [("ward", 1)],
+    lives: [(at: "arcane", weight: 5)],
+    solid: true,
+    light: (color: 0x8c7cf4, reach: 2.4, height: 0.5, power: 0.6),
+    gate: (needs: Can("reveal")),
+)

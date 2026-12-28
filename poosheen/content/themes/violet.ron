@@ -3,7 +3,7 @@
     about: "Whoever built this dug toward the light in the stone.",
     tags: ["crystal", "magic", "stone"],
     of: ["dungeon"],
-    at: [("magic", 5), ("high", 1.5)],
+    at: [("magic", 5), ("high", 1.5), ("tame", 0.4), ("abyssal", 0.4)],
     weight: 0.6,
     floor: [("plaza", 2), ("castle", 1)],
     wall: [("crystal", 2), ("castle", 2)],

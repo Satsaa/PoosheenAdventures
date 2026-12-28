@@ -1,0 +1,28 @@
+// A foot of dark stone, and over it a light that nobody hung there. It hangs there, and turns a little either way.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "midnight", grain: Some(Rock(0.2))),
+        (ramp: "indigo-glow", glow: 0.7),
+        (ramp: "light", glow: 1, bare: true, sheds: Some("crystal")),
+        (ramp: "brass", shine: 0.8, polish: 0.5),
+    ],
+    bones: [(name: "star", at: (0, 0, 0.86))],
+    parts: [
+        (skin: 0, shape: Box((0.24, 0.24, 0.06), 0.02), at: (0, 0, 0.06)),
+        (skin: 0, shape: Crystal(sides: 4, foot: 0.17, wide: 0.12, at: 1, height: 0.42), at: (0, 0, 0.1), turn: (0, 0, 45)),
+        (skin: 3, shape: Ring(r: 0.13, tube: 0.03), at: (0, 0, 0.54)),
+        (skin: 3, shape: Limb(to: (0.07, 0, 0.14), from_r: 0.025, to_r: 0.012), at: (0.12, 0, 0.54), mirror: true),
+        (bone: "star", skin: 1, shape: Crystal(sides: 4, foot: 0.01, wide: 0.12, at: 0.45, height: 0.36), at: (0, 0, -0.16)),
+        (bone: "star", skin: 2, shape: Ball(0.075), at: (0, 0.05, 0)),
+    ],
+    marks: [
+        (skin: 1, shape: Box((0.014, 0.1, 0.07), 0), at: (0, 0.16, 0.3), keep: true),
+        (skin: 1, shape: Box((0.04, 0.1, 0.012), 0), at: (0.02, 0.16, 0.32), turn: (0, 35, 0), keep: true),
+    ],
+    clips: {"idle": (seconds: 3, frames: 10, tracks: [
+        (bone: "star", of: Move, waves: [(amount: (0, 0, 0.035))]),
+        (bone: "star", of: Turn, waves: [(amount: (0, 0, 40))]),
+    ])},
+    views: 1,
+)

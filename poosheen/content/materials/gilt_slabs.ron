@@ -1,0 +1,11 @@
+// Whoever had it laid counted the slabs with gold in them, and then the masons.
+(
+    name: "Gilt slabs", ramp: "umber", tags: ["hard", "laid", "indoors", "gold"], covers: 18, shine: 0.2,
+    ground: (layers: [
+        (pattern: Slabs(w: 1, h: 1, gap: 0.03, stagger: 0), relief: 0.03),
+        (pattern: Inlay(w: 1, h: 1, stagger: 0, what: Rim(wide: 0.06, from: 0.1)), ramp: "gold", cover: 0.3, shade: -2),
+        (pattern: Cracks(size: 1), cover: 0.12),
+    ]),
+    wall: (layers: [(pattern: Slabs(w: 0.67, h: 0.5, gap: 0.03, stagger: 0.5), ramp: "umber", relief: 0.08)]),
+    dress: Some((ramp: "gold", foot: 0.07, beam: 0.07, painted: Some(("brass", 0.52)))),
+)

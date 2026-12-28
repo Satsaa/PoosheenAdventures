@@ -1,0 +1,26 @@
+// It has been told to go up, and nobody has told it to stop.
+(
+    front: 0.5,
+    kinds: 4,
+    dials: [("wide", (0.85, 1.1)), ("high", (0.8, 1.15))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
+    skins: [
+        (ramp: "midnight", grain: Some(Rock(0.24))),
+        (ramp: "indigo-glow", glow: 0.7),
+    ],
+    bones: [(name: "stone", at: (0, 0, 0.6)), (name: "bit", at: (0.32, 0.18, 0.34)), (name: "bit-2", at: (-0.3, 0.14, 0.5))],
+    parts: [
+        (bone: "stone", skin: 0, shape: Crystal(sides: 5, foot: 0.05, wide: 0.32, at: 0.7, height: 0.6, uneven: 0.4, cut: 0.18), at: (0, 0, -0.32)),
+        (bone: "stone", skin: 1, shape: Box((0.02, 0.03, 0.08), 0), at: (0, 0.25, 0.02), turn: (0, 20, 0)),
+        (bone: "stone", skin: 1, shape: Box((0.05, 0.03, 0.02), 0), at: (0.02, 0.26, 0.05), turn: (0, -20, 0)),
+        (bone: "bit", skin: 0, shape: Crystal(sides: 5, foot: 0.03, wide: 0.08, at: 0.6, height: 0.16, uneven: 0.4)),
+        (bone: "bit-2", skin: 0, shape: Crystal(sides: 5, foot: 0.02, wide: 0.06, at: 0.6, height: 0.12, uneven: 0.4)),
+    ],
+    clips: {"idle": (seconds: 3, frames: 10, tracks: [
+        (bone: "stone", of: Move, waves: [(amount: (0, 0, 0.06))]),
+        (bone: "bit", of: Move, waves: [(amount: (0, 0, 0.08), phase: 0.3)]),
+        (bone: "bit-2", of: Move, waves: [(amount: (0, 0, 0.08), phase: 0.6)]),
+    ])},
+    views: 1,
+)

@@ -1,0 +1,14 @@
+// It takes light in and gives back only the edges.
+(
+    name: "Obsidian", ramp: "obsidian", tags: ["hard", "stony", "dark"], covers: 29, ragged: 0.07, shine: 0.45, passes: ["underground"],
+    ground: (layers: [
+        (pattern: Flat, shade: 0),
+        (pattern: Mottle(size: 1.2), cover: 0.4, shade: 1),
+        (pattern: Cracks(size: 0.9), cover: 0.35),
+        (pattern: Pebbles(size: 0.3), cover: 0.12, shade: 1),
+    ]),
+    wall: (layers: [
+        (pattern: Crags(w: 0.5, h: 0.6), ramp: "obsidian", relief: 0.14, shade: 0.5),
+        (pattern: Cracks(size: 0.8), cover: 0.16),
+    ], form: Some(Slabs(w: 0.5, h: 0.3))),
+)

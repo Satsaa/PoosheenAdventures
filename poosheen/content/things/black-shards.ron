@@ -1,0 +1,7 @@
+(
+    name: "Black splinters",
+    about: "So sharp that one only notices later, by the footprints.",
+    tags: ["stone", "dark", "cave"],
+    models: [("black-shards", 1)],
+    strays: 0.2,
+)

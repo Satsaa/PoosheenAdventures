@@ -1,0 +1,7 @@
+(
+    name: "Left-over parts",
+    about: "There are always some. It always worked without them, and always for a while.",
+    tags: ["metal", "machine"],
+    models: [("gear-heap", 1)],
+    strays: 0.2,
+)

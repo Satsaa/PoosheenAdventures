@@ -1,0 +1,6 @@
+// Nearly black, and red where it is open. What rules a place like that wears it best.
+(
+    names: ["Black", "Dread", "Bloodlit"],
+    fit: (weight: 0.5, needs: ["foe"], suits: [("tame", 0.05), ("uneasy", 0.15), ("dreaded", 0.6), ("savage", 3.5), ("abyssal", 10), ("black", 3), ("boss", 2), ("miniboss", 1.6)], never: ["dragon"]),
+    ramps: [("main", ["obsidian"]), ("pale", ["gunmetal", "wilt-red"]), ("dark", ["obsidian"]), ("accent", ["crimson"]), ("horn", ["soot"]), ("cloth", ["wilt-red", "maw"]), ("cloth2", ["obsidian"]), ("iris", ["petal-red"]), ("glare", ["petal-red", "ember"]), ("metal", ["gunmetal"]), ("trim", ["crimson"])],
+)

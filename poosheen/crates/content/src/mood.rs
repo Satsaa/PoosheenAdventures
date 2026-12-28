@@ -39,6 +39,9 @@ pub struct Mood {
     /// Light that is there for a moment.
     #[serde(default)]
     pub flashes: Option<Flashes>,
+    /// Factors on how often a place that may have it does, by what holds there. The rest is as likely as the place says.
+    #[serde(default)]
+    pub at: Vec<(String, f32)>,
 }
 
 /// Bands of light that wind over the land, one after the other, and wander. They have a sharp edge to the south and

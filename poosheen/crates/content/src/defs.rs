@@ -299,6 +299,16 @@ impl Kind for Material {
             out.push("only dry ground passes into other ground".into());
         }
         let layers = &self.ground.layers;
+        let walls = self.wall.iter().flat_map(|w| &w.layers);
+        if walls
+            .clone()
+            .any(|l| matches!(l.pattern, Pattern::Inlay { .. }))
+        {
+            out.push("only a ground has an `Inlay`: a wall has `dress`".into());
+        }
+        if walls.chain(layers).any(|l| !(0.0..=1.0).contains(&l.glow)) {
+            out.push("a layer's `glow` goes from 0 to 1".into());
+        }
         if self.liquid.is_some() {
             let plain = |l: &Layer| matches!(l.pattern, Pattern::Flat);
             if !layers.first().is_some_and(plain) || !layers[1..].iter().all(|l| l.loose(true)) {
@@ -513,6 +523,9 @@ pub struct Layer {
     /// Moves on its own: sways, drifts or shimmers this many times per loop. 0 stands still.
     #[serde(default)]
     pub stirs: u8,
+    /// How much it shines by itself, 0 to 1.
+    #[serde(default)]
+    pub glow: f32,
 }
 
 /// General patterns. Sizes are in tiles. On walls and roofs all of them repeat without a seam. Ground never repeats: what
@@ -536,6 +549,14 @@ pub enum Pattern {
         h: f32,
         gap: f32,
         stagger: f32,
+    },
+    /// What is set into slabs of this size, laid as those of a layer below: in as many of them as the layer covers, and
+    /// each all of it or nothing.
+    Inlay {
+        w: f32,
+        h: f32,
+        stagger: f32,
+        what: Inlay,
     },
     Planks {
         w: f32,
@@ -589,6 +610,19 @@ pub enum Pattern {
     Bubbles {
         size: f32,
     },
+}
+
+/// Sizes are in tiles, and `from` is how far it keeps off the sides of its slab.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+pub enum Inlay {
+    /// Round heads in the four corners.
+    Studs { size: f32, from: f32 },
+    /// A line along all four sides.
+    Rim { wide: f32, from: f32 },
+    /// A round plate in the middle.
+    Boss { size: f32 },
+    /// A sign of a few strokes in the middle, another in every slab.
+    Rune { size: f32 },
 }
 
 /// Something that reaches across a gap or up a wall, put together for any length, width and direction.

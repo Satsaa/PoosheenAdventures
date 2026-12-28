@@ -987,3 +987,63 @@ fn the_best_of_a_handful_is_the_best() {
         assert_eq!((best.seed, score(&look)), *first, "{name}");
     }
 }
+
+/// Foes and bosses are darker the harder it is to get to them: mostly, and some are not.
+#[test]
+fn what_lives_far_along_is_darker_more_often() {
+    let c = &*CONTENT;
+    let light = |r: content::Ref<content::Ramp>| {
+        let steps = &c.ramps[r].steps;
+        let l = steps[steps.len() / 2];
+        0.299 * (l >> 16 & 255) as f32 + 0.587 * (l >> 8 & 255) as f32 + 0.114 * (l & 255) as f32
+    };
+    // Coats of bodies that are near black.
+    let dark: Vec<u16> = (c.coats.iter())
+        .filter(|(.., t)| {
+            let main = t.ramps.iter().find(|r| r.0.text == "main");
+            main.is_some_and(|(_, of)| {
+                of.iter().map(|r| light(*r)).sum::<f32>() < 62.0 * of.len() as f32
+            })
+        })
+        .map(|t| t.0.index)
+        .collect();
+    for rank in [Role::Enemy, Role::Boss] {
+        let shares = [0.0_f32, 0.5, 1.0].map(|hard| {
+            let seen: Vec<bool> = (0..240_u64)
+                .into_par_iter()
+                .flat_map_iter(|seed| {
+                    let mut tags = vec!["cave".to_owned(), "dungeon".to_owned()];
+                    let tier = c.tier(hard, &mut Rng::new(seed));
+                    tags.extend(tier.map(|t| c.tiers.name(t).to_owned()));
+                    let around = Circumstances {
+                        tags,
+                        rank,
+                        threat: 0.5,
+                        ..Circumstances::default()
+                    };
+                    let all = region(&around, 1.0, seed, c).into_iter();
+                    all.map(|s| {
+                        let one = s.member(0, c);
+                        let mut coats = one.from.iter().filter(|f| f.folder == "coats");
+                        coats.any(|f| dark.contains(&f.entry))
+                    })
+                })
+                .collect();
+            seen.iter().filter(|d| **d).count() as f32 / seen.len() as f32
+        });
+        println!("{rank:?}: {shares:?} dark");
+        assert!(
+            shares.is_sorted() && shares[2] > shares[0] + 0.25,
+            "{rank:?}: {shares:?} dark"
+        );
+        assert!(shares[0] > 0.0 && shares[2] < 0.95, "{rank:?}: {shares:?}");
+    }
+    let tier = |w: &str| c.tiers.iter().any(|t| t.1 == w);
+    for (_, name, t) in c.coats.iter() {
+        let never = t.fit.suits.iter().any(|(w, f)| tier(&w.text) && *f <= 0.0);
+        assert!(
+            !never,
+            "coats/{name} is ruled out somewhere by how hard it is"
+        );
+    }
+}

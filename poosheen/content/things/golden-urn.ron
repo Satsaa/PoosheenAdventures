@@ -1,0 +1,15 @@
+(
+    name: "Golden urn",
+    about: "It has two handles, so that nobody has to be alone with it.",
+    tags: ["container", "gold"],
+    models: [("golden-urn", 1)],
+    solid: true,
+    holds: (
+        takes: [("jewel", 3), ("treasure", 3), ("money", 4), ("antique", 2)],
+        worth: (Plain, Fine),
+        top: 0.72,
+        at: [("gold", 4)],
+        only: ["gold"],
+        usual: (any: ["money", "jewel", "treasure"], chance: 0.8, many: (1, 2)),
+    ),
+)

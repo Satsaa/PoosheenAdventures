@@ -1,0 +1,18 @@
+// Two stones, and between them something written on nothing at all.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "midnight", grain: Some(Rock(0.2))),
+        (ramp: "indigo-glow", glow: 0.35),
+        (ramp: "light", glow: 1),
+    ],
+    parts: [
+        (skin: 0, shape: Crystal(sides: 4, foot: 0.11, wide: 0.09, at: 0.9, height: 0.95), at: (0.37, 0, 0), turn: (0, 0, 45), mirror: true),
+        (skin: 1, shape: Box((0.3, 0.02, 0.36), 0), at: (0, 0, 0.46)),
+    ],
+    marks: [
+        (skin: 2, times: 5, shape: Box((0.012, 0.1, 0.055), 0), at: ("0.11 * (i - 3)", 0.02, "0.46 + 0.14 * (i % 2)"), keep: true),
+        (skin: 2, times: 5, shape: Box((0.035, 0.1, 0.011), 0), at: ("0.11 * (i - 3) + 0.015", 0.02, "0.48 + 0.14 * (i % 2)"), turn: (0, "35 - 70 * (i % 2)", 0), keep: true),
+    ],
+    views: 8,
+)

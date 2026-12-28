@@ -39,6 +39,8 @@ const LOOKS: usize = 36;
 const MOST: usize = 150;
 /// Share of the most a room can be worth from which on it is simply good.
 const GOOD: f64 = 0.6;
+/// How much of a wish for a plain thing is left where it does not live.
+const ELSEWHERE: f64 = 0.01;
 /// States looked at for one room. One with more is not used, for nothing is known about it.
 const STATES: usize = 400;
 
@@ -258,9 +260,12 @@ impl<'c> Kit<'c> {
         if let Some(p) = d.parts.iter().find(|p| of.contains(&p.thing)) {
             return Some(p.thing);
         }
-        let themes = of
-            .iter()
-            .map(|t| Self::theme(ask, &self.content.things[*t].tags));
+        let themes = of.iter().map(|t| {
+            let thing = &self.content.things[*t];
+            let here = |l: &content::Lives| ask.theme.iter().any(|(t, _)| *t == l.at.0);
+            let home = thing.lives.is_empty() || thing.lives.iter().any(here);
+            Self::theme(ask, &thing.tags) * if home { 1.0 } else { ELSEWHERE }
+        });
         Some(of[rng.weighted(themes)?])
     }
 

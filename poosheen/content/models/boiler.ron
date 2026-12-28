@@ -1,0 +1,25 @@
+// It has not been lit for a long time. It is warm.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "copper", shine: 0.8, polish: 0.5),
+        (ramp: "gunmetal", shine: 0.7, polish: 0.5),
+        (ramp: "ember", glow: 0.9),
+        (ramp: "cream"),
+        (ramp: "soot"),
+    ],
+    parts: [
+        (skin: 1, shape: Box((0.33, 0.3, 0.05), 0.01), at: (0, 0, 0.05)),
+        (skin: 0, shape: Drum(r: 0.3, half: 0.36, round: 0.1), at: (0, 0, 0.48)),
+        (skin: 1, shape: Ring(r: 0.29, tube: 0.035), at: (0, 0, 0.24)),
+        (skin: 1, shape: Ring(r: 0.29, tube: 0.035), at: (0, 0, 0.68)),
+        (skin: 1, shape: Limb(to: (0, 0, 0.3), from_r: 0.07, to_r: 0.07), at: (0.12, -0.08, 0.82)),
+        (skin: 1, shape: Ring(r: 0.08, tube: 0.025), at: (0.12, -0.08, 1.12)),
+        (skin: 1, shape: Box((0.13, 0.03, 0.09), 0.01), at: (0, 0.29, 0.38)),
+        (skin: 2, times: 3, shape: Box((0.02, 0.03, 0.06), 0), at: ("0.07 * (i - 2)", 0.31, 0.38)),
+        (skin: 1, shape: Drum(r: 0.08, half: 0.03, round: 0.01), at: (-0.04, 0.27, 0.8), turn: (70, 0, 0)),
+        (skin: 3, shape: Drum(r: 0.06, half: 0.03, round: 0.005), at: (-0.04, 0.29, 0.81), turn: (70, 0, 0)),
+    ],
+    marks: [(skin: 4, shape: Box((0.01, 0.1, 0.03), 0), at: (-0.03, 0.3, 0.82), turn: (0, 40, 0), keep: true)],
+    views: 1,
+)

@@ -3,7 +3,7 @@
 use crate::check::Verdict;
 use crate::make::{Chamber, NOBODY, Plane, Work, finished_rooms, finished_ways};
 use crate::{Inside, Threshold};
-use content::{Content, Idea, Ref, Theme};
+use content::{Content, Idea, Mood, Ref, Theme};
 use core_::{Dir8, Form, Link, Tile};
 use graph::grammar::{Item, NodeId};
 use graph::plan::{self, Bar, Gift, Plan, Worked};
@@ -84,15 +84,20 @@ pub fn finish(
     let (rooms, ways) = (finished_rooms(&w), finished_ways(&w));
     let mut areas = Vec::new();
     let many = w.planes.len();
-    let dim = rng.range(f64::from(w.theme.dim.0), f64::from(w.theme.dim.1)) as f32;
+    let light = w.brief.tier.map_or(1.0, |t| w.content.tiers[t].light);
+    let dim = rng.range(f64::from(w.theme.dim.0), f64::from(w.theme.dim.1)) as f32 * light;
     // What the place is says more about its light than what it is made of.
     let own = if w.place.moods.is_empty() {
         &w.theme.moods
     } else {
         &w.place.moods
     };
+    let suits = |m: Ref<Mood>| {
+        let has = |t: &str| w.brief.has_word(w.content, t);
+        crate::scheme::liked(&w.content.moods[m].at, has)
+    };
     let mood = rng
-        .weighted(own.iter().map(|m| f64::from(m.1)))
+        .weighted(own.iter().map(|m| f64::from(m.1) * suits(m.0)))
         .map(|i| own[i].0.index);
     let dark: Vec<_> = w.rooms.values().filter(|c| c.dark).collect();
     // Doors on both sides of a wall lead to each other.

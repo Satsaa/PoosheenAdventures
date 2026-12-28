@@ -1,0 +1,10 @@
+// Laid with great care, for feet that were never to hesitate.
+(
+    name: "Black slabs", ramp: "obsidian", tags: ["hard", "laid", "indoors", "dark"], covers: 23, shine: 0.4,
+    ground: (layers: [
+        (pattern: Slabs(w: 1, h: 0.5, gap: 0.03, stagger: 0.5), relief: 0.04, shade: 0.5),
+        (pattern: Cracks(size: 1), cover: 0.18),
+    ]),
+    wall: (layers: [(pattern: Slabs(w: 0.67, h: 0.5, gap: 0.03, stagger: 0.5), ramp: "obsidian", relief: 0.1, shade: 0.5)]),
+    dress: Some((ramp: "obsidian", foot: 0.1, beam: 0.08, posts: Some((4, 0.16)))),
+)

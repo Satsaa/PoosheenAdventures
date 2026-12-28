@@ -1,0 +1,22 @@
+// A lamp screwed to a pipe that goes on into the wall.
+(
+    front: 0.7,
+    skins: [
+        (ramp: "gunmetal", shine: 0.7, polish: 0.5),
+        (ramp: "copper", shine: 0.9, polish: 0.6),
+        (ramp: "sun", glow: 1),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.13, 0.03, 0.2), 0.02), at: (0, 0, 0.7)),
+        (skin: 1, shape: Limb(to: (0, 0, 0.5), from_r: 0.04, to_r: 0.04), at: (0.19, 0.02, 0.36)),
+        (skin: 1, shape: Drum(r: 0.06, half: 0.025, round: 0.01), at: (0.19, 0.02, 0.5)),
+        (skin: 1, shape: Limb(to: (-0.16, 0.08, 0), from_r: 0.035, to_r: 0.035), at: (0.19, 0.03, 0.62)),
+        (skin: 1, shape: Drum(r: 0.09, half: 0.025, round: 0.01), at: (0, 0.12, 0.62)),
+        (skin: 2, shape: Egg((0.1, 0.1, 0.12)), at: (0, 0.12, 0.75)),
+        (skin: 3, shape: Ball(0.05), at: (0, 0.18, 0.75)),
+        (skin: 0, shape: Ring(r: 0.115, tube: 0.016), at: (0, 0.12, 0.75)),
+        (skin: 0, shape: Drum(r: 0.05, half: 0.02, round: 0.01), at: (0, 0.12, 0.89)),
+    ],
+    views: 1,
+)

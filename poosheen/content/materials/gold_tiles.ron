@@ -1,0 +1,8 @@
+(
+    name: "Gold tiles", ramp: "gold", tags: ["hard", "laid", "indoors", "gold"], covers: 19, shine: 0.7, verge: (build: Kerb, wide: 0.14),
+    ground: (layers: [
+        (pattern: Slabs(w: 0.5, h: 0.5, gap: 0.03, stagger: 0), relief: 0.04, shade: -2),
+        (pattern: Inlay(w: 0.5, h: 0.5, stagger: 0, what: Boss(size: 0.2)), ramp: "umber", cover: 0.35),
+    ]),
+    wall: (layers: [(pattern: Slabs(w: 0.5, h: 0.33, gap: 0.03, stagger: 0.5), ramp: "gold", shade: -1, relief: 0.08)]),
+)

@@ -1,0 +1,20 @@
+// The same from above, on the edge of the wall.
+(
+    skins: [
+        (ramp: "gold", shine: 1, polish: 0.7),
+        (ramp: "white"),
+        (ramp: "flame", glow: 1, bare: true, sheds: Some("candle")),
+    ],
+    bones: [(name: "a", at: (0.12, 0.34, 0.12)), (name: "b", at: (-0.12, 0.34, 0.12))],
+    parts: [
+        (skin: 0, shape: Box((0.18, 0.06, 0.04), 0.02), at: (0, 0.13, 0.03)),
+        (skin: 0, shape: Limb(to: (0.12, 0.18, 0), from_r: 0.025, to_r: 0.025), at: (0, 0.15, 0.03), mirror: true),
+        (skin: 1, shape: Drum(r: 0.05, half: 0.04, round: 0.01), at: (0.12, 0.34, 0.06), mirror: true),
+        (bone: "a", skin: 2, shape: Limb(to: (0, 0, 0.14), from_r: 0.055, to_r: 0.01)),
+        (bone: "b", skin: 2, shape: Limb(to: (0, 0, 0.14), from_r: 0.055, to_r: 0.01)),
+    ],
+    clips: {"idle": (seconds: 1, frames: 8, tracks: [
+        (bone: "a", of: Turn, waves: [(amount: (0, 18, 0))]),
+        (bone: "b", of: Turn, waves: [(amount: (0, 18, 0), phase: 0.4)]),
+    ])},
+)

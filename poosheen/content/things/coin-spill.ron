@@ -1,0 +1,7 @@
+(
+    name: "Spilled coins",
+    about: "The face on them has been scratched out on every one.",
+    tags: ["gold", "metal"],
+    models: [("coin-spill", 1)],
+    strays: 0.25,
+)

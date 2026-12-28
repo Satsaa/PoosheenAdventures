@@ -1,0 +1,8 @@
+(
+    name: "Humming lamp",
+    about: "It is on whether somebody is there or not. One hopes it is the same with the dark.",
+    tags: ["lamp", "metal", "machine"],
+    models: [("bulb-lamp", 1)],
+    solid: true,
+    light: (color: 0xffd890, reach: 4.5, height: 0.8, power: 1, flicker: 0.03),
+)

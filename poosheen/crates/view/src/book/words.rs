@@ -398,6 +398,9 @@ const FIELDS: &[(&str, &str, How)] = &[
     ("moods.kindles", "", How::Hidden),
     ("moods.veils", "", How::Hidden),
     ("moods.flashes", "", How::Hidden),
+    ("moods.at", "Mostly in", How::Above(1.0)),
+    ("tiers.at", "Most of all so far along the way", How::Percent),
+    ("tiers.light", "Of its light, left", How::Percent),
     ("signs.shape", "", How::Hidden),
     ("magics.at", "Mostly in", How::Above(1.0)),
     ("magics.hums", "One hears", How::Plain),
@@ -747,6 +750,10 @@ const MEANS: &[(&str, &str)] = &[
         "A sort of place to go into, and how it is laid out.",
     ),
     ("themes", "What a place below is built of and lit by."),
+    (
+        "tiers",
+        "How hard places are, by how late one can get there. The harder, the darker, mostly: what they are built of, their light and who lives there lean that way, and any of them may be otherwise.",
+    ),
     ("rooms", "A sort of room in places below and houses."),
     ("clusters", "Things that lie together in caves and rooms."),
     (

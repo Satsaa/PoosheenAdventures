@@ -1,0 +1,8 @@
+(
+    name: "Boiler",
+    about: "The needle stands in the red. It has stood there for so long that the red has faded.",
+    tags: ["metal", "machine", "hot"],
+    models: [("boiler", 1)],
+    solid: true,
+    light: (color: 0xff8040, reach: 2, height: 0.4, power: 0.5, flicker: 0.1),
+)

@@ -1,0 +1,8 @@
+(
+    name: "Written pillar",
+    about: "All four sides say the same. They do not agree on it.",
+    tags: ["pillar", "stone", "magic"],
+    models: [("rune-pillar", 1)],
+    solid: true,
+    light: (color: 0x8c7cf4, reach: 1.8, height: 0.6, power: 0.45),
+)

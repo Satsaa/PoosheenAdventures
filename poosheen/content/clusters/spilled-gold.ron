@@ -1,0 +1,11 @@
+(
+    name: "Spilled gold",
+    about: "It got too much to carry. It still is.",
+    only: ["gold"],
+    weight: 2.4,
+    by: [(Corners, 2), (Edge, 1)],
+    things: [
+        (what: Things([("coin-heap", 1)]), many: (1, 1), far: (0, 0)),
+        (what: Things([("coin-spill", 3), ("golden-urn", 1)]), many: (2, 4), far: (1, 2)),
+    ],
+)

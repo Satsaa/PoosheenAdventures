@@ -1,0 +1,17 @@
+// A sign on a plate, and it is still being read.
+(
+    front: 0.7,
+    skins: [
+        (ramp: "midnight", grain: Some(Rock(0.2))),
+        (ramp: "brass", shine: 0.8, polish: 0.5),
+        (ramp: "indigo-glow", glow: 0.9),
+        (ramp: "light", glow: 1, bare: true, sheds: Some("crystal")),
+    ],
+    parts: [
+        (skin: 1, shape: Drum(r: 0.22, half: 0.03, round: 0.01), at: (0, 0, 0.68), turn: (90, 0, 0)),
+        (skin: 0, shape: Drum(r: 0.18, half: 0.04, round: 0.01), at: (0, 0.01, 0.68), turn: (90, 0, 0)),
+        (skin: 2, shape: Ring(r: 0.13, tube: 0.02), at: (0, 0.05, 0.68), turn: (90, 0, 0)),
+        (skin: 3, shape: Crystal(sides: 4, foot: 0.01, wide: 0.06, at: 0.5, height: 0.2), at: (0, 0.07, 0.58)),
+    ],
+    views: 1,
+)

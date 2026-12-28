@@ -1,0 +1,6 @@
+// Nearly black, with the light of something far away in it.
+(
+    names: ["Lightless", "Starless", "Hollow"],
+    fit: (weight: 0.5, needs: ["foe"], suits: [("tame", 0.05), ("uneasy", 0.15), ("dreaded", 0.6), ("savage", 2.5), ("abyssal", 10), ("black", 3), ("cold", 2), ("fire", 0.2), ("boss", 2), ("miniboss", 1.6)], never: ["dragon"]),
+    ramps: [("main", ["obsidian", "crow"]), ("pale", ["midnight"]), ("dark", ["obsidian"]), ("accent", ["petal-blue"]), ("horn", ["gunmetal"]), ("cloth", ["midnight", "navy"]), ("cloth2", ["obsidian"]), ("iris", ["ice"]), ("glare", ["ice"]), ("metal", ["gunmetal"]), ("trim", ["petal-blue"])],
+)

@@ -1,0 +1,19 @@
+// The same from above, on the edge of the wall.
+(
+    skins: [
+        (ramp: "obsidian", shine: 0.8, polish: 0.6),
+        (ramp: "ice", glow: 1, bare: true),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [(name: "fire", at: (0, 0.36, 0.1))],
+    parts: [
+        (skin: 0, shape: Limb(to: (0, 0.2, 0.03), from_r: 0.1, to_r: 0.06), at: (0, 0.12, 0.03)),
+        (skin: 0, times: 5, shape: Limb(to: ("0.05 * sin(72 * i)", "0.05 * cos(72 * i)", 0.1), from_r: 0.03, to_r: 0.012), at: ("0.08 * sin(72 * i)", "0.36 + 0.08 * cos(72 * i)", 0.03)),
+        (bone: "fire", skin: 1, shape: Egg((0.075, 0.075, 0.07))),
+        (bone: "fire", skin: 1, shape: Limb(to: (0, 0, 0.22), from_r: 0.06, to_r: 0.01), join: Soft(0.05)),
+        (bone: "fire", skin: 2, shape: Ball(0.035), at: (0, 0.05, 0.03)),
+    ],
+    clips: {"idle": (seconds: 1.6, frames: 8, tracks: [
+        (bone: "fire", of: Turn, waves: [(amount: (6, 10, 0))]),
+    ])},
+)
