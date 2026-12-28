@@ -7,6 +7,10 @@ struct Rays {
     way: vec4<f32>,
     // Height of the highest pixel of the land, and what land.wgsl knows.
     high: vec4<f32>,
+    // Where the square at the corner of the picture is in what tops.wgsl knows, which holds the world modulo its size, and
+    // that size. Then how many squares are drawn.
+    turn: vec4<i32>,
+    there: vec4<i32>,
 };
 @group(0) @binding(0) var<uniform> r: Rays;
 @group(0) @binding(1) var tops: texture_2d<u32>;
@@ -26,6 +30,12 @@ const NEAR = 0.4;
 @vertex
 fn vs(@builtin(vertex_index) v: u32) -> @builtin(position) vec4<f32> {
     return vec4<f32>(f32(v & 1u) * 4.0 - 1.0, f32(v >> 1u) * 4.0 - 1.0, 0.0, 1.0);
+}
+
+// Where tops.wgsl keeps a square of the picture.
+fn slot(q: vec2<i32>) -> vec2<i32> {
+    let at = q + r.turn.xy;
+    return select(at, at - r.turn.zw, at >= r.turn.zw);
 }
 
 struct Span {
@@ -59,11 +69,11 @@ fn known(own: vec4<u32>, way: u32, highs: vec4<u32>) -> Known {
 @fragment
 fn fs(@builtin(position) pos: vec4<f32>) -> Known {
     let at = vec2<i32>(floor(pos.xy));
-    let own = textureLoad(tops, at, 0);
+    let own = textureLoad(tops, slot(at), 0);
     if own.x < own.y {
         return known(own, 0u, vec4<u32>(0u));
     }
-    let up = textureLoad(highs, at, 0);
+    let up = textureLoad(highs, slot(at), 0);
     let low = f32(own.y) - 8192.0;
     let d = vec2<f32>(r.way.x, r.way.y - r.way.z);
     let corner = vec2<f32>(at * SQUARE);
@@ -85,13 +95,13 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Known {
         }
         for (var i = j; i <= far; i += STRIDE) {
             let end = min(i + STRIDE - 1, far);
-            let own_way = between(corner, d, i, end, SQUARE, textureDimensions(tops));
+            let own_way = between(corner, d, i, end, SQUARE, vec2<u32>(r.there.xy));
             // The lowest that a ray of this square is there.
             let z = low + min(r.way.z * f32(i), r.way.z * f32(end));
             var high = 0u;
             for (var y = own_way.start.y; y <= own_way.stop.y; y++) {
                 for (var x = own_way.start.x; x <= own_way.stop.x; x++) {
-                    high = max(high, textureLoad(tops, vec2<i32>(x, y), 0).w);
+                    high = max(high, textureLoad(tops, slot(vec2<i32>(x, y)), 0).w);
                 }
             }
             if f32(high) - 8192.0 - z > 0.99 {

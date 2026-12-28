@@ -151,6 +151,8 @@ struct MaskData {
 struct RaysData {
     way: [f32; 4],
     high: [f32; 4],
+    turn: [i32; 4],
+    there: [i32; 4],
 }
 
 /// See `spots.wgsl`.
@@ -161,6 +163,7 @@ struct NearData {
     around: [i32; 4],
     more: [f32; 4],
     soft: [f32; 4],
+    turn: [i32; 4],
     corners: [u32; 256],
 }
 
@@ -567,6 +570,7 @@ pub struct Renderer {
     rays: wgpu::RenderPipeline,
     land_shade: wgpu::RenderPipeline,
     spots: wgpu::RenderPipeline,
+    gather: wgpu::RenderPipeline,
     near: wgpu::RenderPipeline,
     mask: [wgpu::RenderPipeline; 3],
     wipe: wgpu::RenderPipeline,
@@ -593,6 +597,8 @@ pub struct Renderer {
     steps_know: Option<Knobs>,
     sprites: owned::Buffer,
     casts: owned::Buffer,
+    /// Parts of the picture that changed, see [`Held::boxes`].
+    boxes: owned::Buffer,
     casters: Vec<Caster>,
     /// What of the mask is still true.
     held: Held,
@@ -676,6 +682,7 @@ struct Groups {
     rays: wgpu::BindGroup,
     land: wgpu::BindGroup,
     spots: wgpu::BindGroup,
+    gather: wgpu::BindGroup,
     near: wgpu::BindGroup,
     mask: [wgpu::BindGroup; 3],
     stirred: wgpu::BindGroup,
@@ -947,6 +954,11 @@ fn growing_buffer(device: &wgpu::Device, label: &str, size: u64) -> owned::Buffe
     made.into()
 }
 
+/// Size of what `tops.wgsl` knows, in its squares. It holds the world by its pixels, modulo that, as the mask does.
+fn turning(size: (u32, u32), most: u32) -> (u32, u32) {
+    in_spots(held::size(size, most), SQUARE)
+}
+
 fn fill_buffer(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
@@ -1186,6 +1198,7 @@ pub fn shaders() -> Vec<(&'static str, String)> {
         plain("rays.wgsl", include_str!("rays.wgsl")),
         plain("land.wgsl", include_str!("land.wgsl")),
         plain("spots.wgsl", include_str!("spots.wgsl")),
+        plain("gather.wgsl", include_str!("gather.wgsl")),
         plain("near.wgsl", include_str!("near.wgsl")),
         plain("dots.wgsl", include_str!("dots.wgsl")),
         plain("form.wgsl", include_str!("form.wgsl")),
@@ -1313,16 +1326,26 @@ impl Renderer {
                 },
             )
         });
-        let [tops, blocks, rays, spots, near] = [
-            (
-                "tops",
-                shader("tops.wgsl", include_str!("tops.wgsl")),
-                &[plain(TOPS), plain(TOPS), plain(TOPS)][..],
-            ),
+        let tops = pipeline(
+            &device,
+            &PipelineSpec {
+                label: "tops",
+                source: &shader("tops.wgsl", include_str!("tops.wgsl")),
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: 8,
+                    step_mode: wgpu::VertexStepMode::Instance,
+                    attributes: &wgpu::vertex_attr_array![0 => Sint32x2],
+                })],
+                targets: &[plain(TOPS), plain(TOPS), plain(TOPS)],
+                depth: None,
+                strip: true,
+            },
+        );
+        let [blocks, rays, spots, gather, near] = [
             (
                 "blocks",
                 shader("blocks.wgsl", include_str!("blocks.wgsl")),
-                &[plain(TOPS)],
+                &[plain(TOPS)][..],
             ),
             (
                 "rays",
@@ -1333,6 +1356,16 @@ impl Renderer {
                 "spots",
                 shader("spots.wgsl", include_str!("spots.wgsl")),
                 &[plain(TOPS)],
+            ),
+            (
+                "gather",
+                shader("gather.wgsl", include_str!("gather.wgsl")),
+                &[Some(wgpu::ColorTargetState {
+                    format: RAYS,
+                    blend: None,
+                    // All else in it is what `rays.wgsl` told.
+                    write_mask: wgpu::ColorWrites::ALPHA,
+                })],
             ),
             (
                 "near",
@@ -1488,6 +1521,7 @@ impl Renderer {
             steps_know: None,
             sprites: growing_buffer(&device, "sprites", 1 << 16),
             casts: growing_buffer(&device, "casts", 1 << 16),
+            boxes: growing_buffer(&device, "boxes", 1 << 16),
             casters: Vec::new(),
             held: Held::default(),
             lows: Default::default(),
@@ -1544,6 +1578,7 @@ impl Renderer {
             rays,
             land_shade,
             spots,
+            gather,
             near,
             mask,
             wipe,
@@ -1718,6 +1753,7 @@ impl Renderer {
         self.targets = None;
         let quarter = (size.0.div_ceil(4), size.1.div_ceil(4));
         let squares = (size.0.div_ceil(SQUARE), size.1.div_ceil(SQUARE));
+        let turning = turning(size, most);
         let make = |label, format, size: (u32, u32)| {
             self.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some(label),
@@ -1761,9 +1797,9 @@ impl Renderer {
             .map(|(l, format)| view(make(l, format, size))),
             depth: view(make("depth", DEPTH, size)),
             lowest: view(make("lowest", DEPTH, size)),
-            tops: view(make("tops", TOPS, squares)),
-            highs: view(make("highs", TOPS, squares)),
-            lows: view(make("lows", TOPS, squares)),
+            tops: view(make("tops", TOPS, turning)),
+            highs: view(make("highs", TOPS, turning)),
+            lows: view(make("lows", TOPS, turning)),
             corners: view(make("corners", RAYS, (squares.0, squares.1 * 2))),
             blocks: view(make("blocks", TOPS, in_spots(squares, BLOCK))),
             // As high as `rays`, which it is drawn with. The lower half stays empty.
@@ -2466,15 +2502,19 @@ impl Renderer {
                 let look = |d: &Drawing| key([u64::from(strip.1.0), u64::from(d.number)]);
                 let (z, sort) = (s.z as u64, s.sort as u64);
                 let [x, y] = [s.at.x, s.at.y].map(|v| v as u64);
+                let how = u64::from(stands) | u64::from(s.out) << 1;
                 let on = |d: &Drawing, layers: u8| Item {
-                    key: key([look(d), x, y, z, sort, u64::from(stands), layers.into()]),
+                    key: key([look(d), x, y, z, sort, how, layers.into()]),
                     span: shown_at(s.at, d.reach),
                     layers,
                     below: true,
                 };
                 match &first {
                     Some(f) if sun.is_some() => self.fall_on.extend([on(&d, NOW), on(f, !NOW)]),
-                    Some(f) => self.fall_on.push(on(f, held::ALL)),
+                    Some(f) => {
+                        let now = [on(&d, held::LAND), on(f, !held::LAND)];
+                        self.fall_on.extend(now);
+                    }
                     None => self.fall_on.push(on(&d, held::ALL)),
                 }
                 let shape = |d: &Drawing| Shape {
@@ -2561,6 +2601,46 @@ impl Renderer {
         plan
     }
 
+    /// Whether all squares of `tops.wgsl` have a place of their own there, wherever the view is.
+    fn turns(&self, room: &Room) -> bool {
+        let most = self.largest() as i32;
+        let d = room.drawn;
+        let more = 2 * held::SQUARE;
+        (d.to.x - d.from.x + more).max(d.to.y - d.from.y + more) <= most
+    }
+
+    /// Where among those the corner of the picture is, and how many they are.
+    fn turn(&self, room: &Room) -> [i32; 4] {
+        let size = turning(room.size, self.largest());
+        let (w, h) = (size.0 as i32, size.1 as i32);
+        let at = |v: i32, size: i32| v.div_euclid(SQUARE as i32).rem_euclid(size);
+        if self.turns(room) {
+            [at(room.drawn.from.x, w), at(room.drawn.from.y, h), w, h]
+        } else {
+            [0, 0, w, h]
+        }
+    }
+
+    /// Tells the card in which parts of the picture `tops.wgsl` has to look anew, and says how many they are.
+    fn boxes(&mut self, room: &Room) -> u32 {
+        let [_, _, w, h] = self.turn(room).map(|v| v * SQUARE as i32 / held::SQUARE);
+        let boxes: Vec<[i32; 2]> = if self.turns(room) {
+            let all = self.held.boxes(room.drawn);
+            all.iter()
+                .map(|b| [b[0].rem_euclid(w), b[1].rem_euclid(h)])
+                .collect()
+        } else {
+            (0..h).flat_map(|y| (0..w).map(move |x| [x, y])).collect()
+        };
+        fill_buffer(
+            &self.device,
+            &self.queue,
+            &mut self.boxes,
+            bytemuck::cast_slice(&boxes),
+        );
+        boxes.len() as u32
+    }
+
     /// Finds out which parts of the mask are no longer true, and which shadows lie there. Where nothing moves these are
     /// none, whatever the lamps do: how brightly they burn is a matter of the light.
     fn anew(
@@ -2601,10 +2681,9 @@ impl Renderer {
         let layers = match (frame.switches.kept, plan.sun) {
             (false, _) => held::ALL,
             (true, true) => NOW,
-            (true, false) if toward.is_some() => held::LAND,
-            (true, false) => 0,
+            (true, false) => held::LAND,
         };
-        for k in seen.iter().filter(|_| layers > 0) {
+        for k in seen {
             let Some(c) = self.chunks.get(k) else {
                 continue;
             };
@@ -3249,6 +3328,9 @@ impl Renderer {
                 .floor()
         });
         let [east, south, up] = toward.map_or([0.0, 0.0, 1.0], room::ray);
+        let turn = self.turn(room);
+        let [_, _, w, h] = room.drawn.within(room.drawn.from);
+        let drawn = in_spots((w, h), SQUARE);
         let rays = RaysData {
             way: [east, south, up, most],
             high: [
@@ -3257,6 +3339,8 @@ impl Renderer {
                 grain as f32,
                 0.0,
             ],
+            turn,
+            there: [drawn.0 as i32, drawn.1 as i32, 0, 0],
         };
         self.queue
             .write_buffer(&self.rays_data, 0, bytemuck::bytes_of(&rays));
@@ -3274,7 +3358,12 @@ impl Renderer {
             ],
             around: [
                 blur,
-                (corners.ceil() / SPOT as f32).ceil() as i32,
+                // Who does without the shade in corners asks for none.
+                if knobs[Knob::FineContact] > 0.0 {
+                    (corners.ceil() / SPOT as f32).ceil() as i32
+                } else {
+                    -1
+                },
                 ((17 + grain / 2).max(bends) + SQUARE as i32 - 1) / SQUARE as i32,
                 frame.supply.px(),
             ],
@@ -3290,6 +3379,7 @@ impl Renderer {
                 0.0,
                 knobs[Knob::ShadowLength].min(knobs[Knob::ShadowLand]),
             ],
+            turn,
             corners: corner_asks(knobs[Knob::FineWidth] * frame.supply.px() as f32 / 32.0),
         };
         self.queue
@@ -3445,24 +3535,8 @@ impl Renderer {
                 let views = [*pages, *table, *swaps, &t.layers[0], &t.layers[2]];
                 bind(p, &self.mirror_data, &views)
             }),
-            tops: self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: None,
-                layout: &self.tops.get_bind_group_layout(0),
-                entries: &[(0, &t.layers[0]), (1, &t.layers[2])].map(|(binding, v)| {
-                    wgpu::BindGroupEntry {
-                        binding,
-                        resource: wgpu::BindingResource::TextureView(v),
-                    }
-                }),
-            }),
-            blocks: self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: None,
-                layout: &self.blocks.get_bind_group_layout(0),
-                entries: &[wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&t.tops),
-                }],
-            }),
+            tops: bind(&self.tops, &self.rays_data, &[&t.layers[0], &t.layers[2]]),
+            blocks: bind(&self.blocks, &self.rays_data, &[&t.tops]),
             rays: bind(&self.rays, &self.rays_data, &[&t.tops, &t.highs, &t.blocks]),
             land: bind(
                 &self.land_shade,
@@ -3475,6 +3549,14 @@ impl Renderer {
                     &t.rays,
                 ],
             ),
+            gather: self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: None,
+                layout: &self.gather.get_bind_group_layout(0),
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&t.spots),
+                }],
+            }),
             spots: bind(
                 &self.spots,
                 &self.near_data,
@@ -3621,10 +3703,11 @@ impl Renderer {
         // Where nothing spills over nobody needs what lies around the window.
         let lit = if keeps { room.lit } else { room.seen };
         // A picture that nobody will see has none.
-        let (anew, fallen) = if self.covered && waiting > 0 {
-            (Vec::new(), None)
+        let (anew, fallen, boxes) = if self.covered && waiting > 0 {
+            (Vec::new(), None, 0)
         } else {
-            self.anew(frame, &room, &plan, &seen, lit)
+            let (anew, fallen) = self.anew(frame, &room, &plan, &seen, lit);
+            (anew, fallen, self.boxes(&room))
         };
         let mut stats = Stats {
             ground,
@@ -3806,18 +3889,15 @@ impl Renderer {
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("tops"),
-                color_attachments: &[
-                    attachment(&t.tops),
-                    attachment(&t.highs),
-                    attachment(&t.lows),
-                ],
+                color_attachments: &[onto(&t.tops), onto(&t.highs), onto(&t.lows)],
                 timestamp_writes: time(Pass::Land, true, false),
                 ..Default::default()
             });
-            only(&mut pass, squares);
+            // Where nothing changed they are what they were.
             pass.set_pipeline(&self.tops);
             pass.set_bind_group(0, &g.tops, &[]);
-            pass.draw(0..3, 0..1);
+            pass.set_vertex_buffer(0, self.boxes.slice(..));
+            pass.draw(0..4, 0..boxes);
         }
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -3864,6 +3944,17 @@ impl Renderer {
             only(&mut pass, in_boxes(shaded, SPOT));
             pass.set_pipeline(&self.spots);
             pass.set_bind_group(0, &g.spots, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("gather"),
+                color_attachments: &[onto(&t.told)],
+                ..Default::default()
+            });
+            only(&mut pass, in_boxes(shaded, SQUARE));
+            pass.set_pipeline(&self.gather);
+            pass.set_bind_group(0, &g.gather, &[]);
             pass.draw(0..3, 0..1);
         }
         {

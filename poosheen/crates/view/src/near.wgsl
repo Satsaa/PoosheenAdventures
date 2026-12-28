@@ -8,12 +8,14 @@ struct Near {
     around: vec4<i32>,
     more: vec4<f32>,
     soft: vec4<f32>,
+    // As in rays.wgsl.
+    turn: vec4<i32>,
     // For each spot around another, line by line, which of the 32 that `contact` in light.wgsl asks may lie in it, by bits.
     corners: array<vec4<u32>, 64>,
 };
 @group(0) @binding(0) var<uniform> n: Near;
 @group(0) @binding(1) var spots: texture_2d<u32>;
-// The second picture of rays.wgsl, and the second and third of tops.wgsl.
+// The second picture of rays.wgsl with what gather.wgsl added, and the second and third of tops.wgsl.
 @group(0) @binding(2) var told: texture_2d<u32>;
 @group(0) @binding(3) var highs: texture_2d<u32>;
 @group(0) @binding(4) var lows: texture_2d<u32>;
@@ -29,6 +31,12 @@ const FAR = 5;
 @vertex
 fn vs(@builtin(vertex_index) v: u32) -> @builtin(position) vec4<f32> {
     return vec4<f32>(f32(v & 1u) * 4.0 - 1.0, f32(v >> 1u) * 4.0 - 1.0, 0.0, 1.0);
+}
+
+// Where tops.wgsl keeps a square of the picture.
+fn slot(q: vec2<i32>) -> vec2<i32> {
+    let at = q + n.turn.xy;
+    return select(at, at - n.turn.zw, at >= n.turn.zw);
 }
 
 // How far around a pixel light.wgsl looks for shadows that are blurred so wide: `reach_of` there.
@@ -88,10 +96,10 @@ fn bits_of(v: vec4<bool>) -> u32 {
 fn fs(@builtin(position) pos: vec4<f32>) -> Known {
     let at = vec2<i32>(floor(pos.xy)) - vec2<i32>(0, i32(n.more.z));
     let most = vec2<i32>(textureDimensions(spots));
-    let squares = vec2<i32>(textureDimensions(highs));
+    let squares = vec2<i32>(textureDimensions(told)) / vec2<i32>(1, 2);
     var some = 0u;
     // Cobbles and the like are part of the ground: see `much` in `contact`.
-    let grounds = vec4<f32>(textureLoad(lows, at, 0)) + 3.0 * f32(n.around.w) / 32.0;
+    let grounds = vec4<f32>(textureLoad(lows, slot(at), 0)) + 3.0 * f32(n.around.w) / 32.0;
     let ground = min(min(grounds.x, grounds.y), min(grounds.z, grounds.w));
     var asks = vec4<u32>(0u);
     // How wide the shadows of the sun are that get here, and how far off the nearest of each sort is.
@@ -102,28 +110,15 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Known {
     var fars = vec4<f32>(1000.0);
     var fars_lit = vec4<f32>(1000.0);
     var fars_things = vec4<f32>(1000.0);
-    // Of things only the spots right about it count.
-    for (var y = -n.around.x; y < SPOTS + n.around.x; y++) {
-        for (var x = -n.around.x; x < SPOTS + n.around.x; x++) {
-            let q = at * SPOTS + vec2<i32>(x, y);
-            if any(q < vec2<i32>(0)) || any(q >= most) {
-                continue;
-            }
-            let s = textureLoad(spots, q, 0).x;
-            some |= s;
-            if n.more.y > 0.0 && (s & 1u) != 0u {
-                things = min(things, far_of(off_of(x, y)));
-                fars_things = min(fars_things, fars_of(vec2<i32>(x, y), vec2<i32>(x, y)));
-            }
-        }
-    }
     var top = 0u;
     var land_top = 0u;
     var low = 65535u;
     var sorts = 0u;
     var close = 0u;
     // All else is asked by squares, and by their spots only where something may be in one of them.
-    let wide = max(n.around.z, (max(FAR, n.around.y) + 1) / 2);
+    let wide = max(n.around.z, (max(FAR, max(n.around.x, n.around.y)) + 1) / 2);
+    // So far off things in the sun are of no matter: see `spots_of` below.
+    let beside = select(0.0, 1.5 * f32(n.mask.z), n.mask.z > 1);
     for (var y = -wide; y <= wide; y++) {
         for (var x = -wide; x <= wide; x++) {
             let q = at + vec2<i32>(x, y);
@@ -139,9 +134,31 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Known {
                 sorts |= t.y & 0xffffu;
                 close |= select(0u, t.y & 0xffffu, away <= 1);
             }
-            // How many spots off the nearest in that square is.
+            // How many spots off the nearest in that square is, and the farthest.
             let nearest = max(2 * away - 1, 0);
-            let shaded = nearest <= FAR && (t.z & 0xffffu) != 0u;
+            // Of things only the spots right about it count.
+            let colors = t.w & 0xffffu;
+            if nearest <= n.around.x && colors != 0u {
+                let thrown = n.more.y > 0.0 && (colors & 1u) != 0u && far_of(nearest) <= beside;
+                if 2 * away <= n.around.x && !thrown {
+                    some |= colors;
+                } else if thrown || (colors & ~some) != 0u {
+                    for (var i = 0; i < 4; i++) {
+                        let o = vec2<i32>(x, y) * SPOTS + vec2<i32>(i & 1, i >> 1u);
+                        if off_of(o.x, o.y) > n.around.x || any(at * SPOTS + o >= most) {
+                            continue;
+                        }
+                        let s = textureLoad(spots, at * SPOTS + o, 0).x;
+                        some |= s;
+                        if thrown && (s & 1u) != 0u {
+                            things = min(things, far_of(off_of(o.x, o.y)));
+                            fars_things = min(fars_things, fars_of(o, o));
+                        }
+                    }
+                }
+            }
+            // Where there is none in any of its spots it is as if land had not been looked for.
+            let shaded = nearest <= FAR && (t.z & 0xffffu) != 0u && ((t.w >> 16u) & 3u) != 2u;
             if nearest <= FAR && !shaded {
                 // No land throws a shadow there.
                 lit = min(lit, far_of(nearest));
@@ -153,7 +170,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Known {
             }
             var tall = vec4<u32>(0u);
             if higher {
-                tall = textureLoad(highs, q, 0);
+                tall = textureLoad(highs, slot(q), 0);
             }
             for (var i = 0; i < 4; i++) {
                 let o = vec2<i32>(x, y) * SPOTS + vec2<i32>(i & 1, i >> 1u);
@@ -182,15 +199,14 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Known {
     // As far as `fallen_shade` in light.wgsl looks for either, and what rounding adds. Between the spots of coarse shadows it
     // asks the four about it.
     let looks = max(select(0.0, min(reach_of(soft), n.more.w), soft >= 0.0), 1.5 * f32(n.mask.z)) + 1.0;
-    let about = select(0.0, 1.5 * f32(n.mask.z), n.mask.z > 1);
-    let spots_of = bits_of(fars_things <= vec4<f32>(about)) | (bits_of(fars <= vec4<f32>(looks)) << 4u) | (bits_of(fars_lit <= vec4<f32>(looks)) << 8u);
+    let spots_of = bits_of(fars_things <= vec4<f32>(beside)) | (bits_of(fars <= vec4<f32>(looks)) << 4u) | (bits_of(fars_lit <= vec4<f32>(looks)) << 8u);
     if soft >= 0.0 {
         let reach = reach_of(soft);
         sun = 1u | 4u | select(0u, 2u, lit <= reach);
         sun |= u32(soft * 4.0) << 16u;
     }
     // Of things it asks only the pixel itself, or the spots about it.
-    if things <= select(0.0, 1.5 * f32(n.mask.z), n.mask.z > 1) {
+    if things <= beside {
         sun |= 1u | 8u;
     }
     // See `together` in light.wgsl.

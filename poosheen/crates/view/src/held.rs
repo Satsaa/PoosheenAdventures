@@ -65,6 +65,9 @@ pub struct Held {
     land: Option<u64>,
     /// What was lit when they were found.
     lit: Span,
+    /// Where the picture itself changed since [`Held::boxes`] was asked, and what of it had been drawn then.
+    news: Vec<Span>,
+    drawn: Span,
 }
 
 /// Size of the mask for a picture: larger, as squares may lie half in it. Where the card's largest, `most`, leaves no room
@@ -86,6 +89,7 @@ impl Held {
             self.items.clear();
             self.shapes.clear();
             self.way = None;
+            self.drawn = [0; 4];
             self.stale.clear();
             self.stale.resize((size[0] * size[1]) as usize, ALL);
         }
@@ -133,6 +137,9 @@ impl Held {
 
     /// Says that something changed there.
     pub fn stain(&mut self, span: Span, layers: u8) {
+        if layers & LAND != 0 {
+            self.news.push(span);
+        }
         for i in self.under(span) {
             self.stale[i] |= layers;
         }
@@ -172,6 +179,37 @@ impl Held {
             self.stale[i] &= !LAND;
         }
         out
+    }
+
+    /// The squares of what is `drawn`, by their numbers in the world, in which the picture is another one than when this
+    /// was asked before, or was not drawn whole. Comes after [`Held::anew`].
+    pub fn boxes(&mut self, drawn: Rect) -> Vec<[i32; 2]> {
+        let now = [drawn.from.x, drawn.from.y, drawn.to.x, drawn.to.y];
+        let was = std::mem::replace(&mut self.drawn, now);
+        let first = [now[0], now[1]].map(|v| v.div_euclid(SQUARE));
+        let last = [now[2], now[3]].map(|v| -(-v).div_euclid(SQUARE));
+        let wide = (last[0] - first[0]).max(0);
+        let mut news = vec![false; (wide * (last[1] - first[1]).max(0)) as usize];
+        for s in self.news.drain(..) {
+            let from = |k: usize| s[k].div_euclid(SQUARE).max(first[k]);
+            let to = |k: usize| (-(-s[k + 2]).div_euclid(SQUARE)).min(last[k]);
+            for y in from(1)..to(1) {
+                for x in from(0)..to(0) {
+                    news[((y - first[1]) * wide + x - first[0]) as usize] = true;
+                }
+            }
+        }
+        let all = (first[1]..last[1]).flat_map(|y| (first[0]..last[0]).map(move |x| [x, y]));
+        all.zip(news)
+            .filter(|([x, y], new)| {
+                let [a, b] = [x * SQUARE, y * SQUARE];
+                *new || a.max(now[0]) < was[0]
+                    || b.max(now[1]) < was[1]
+                    || (a + SQUARE).min(now[2]) > was[2]
+                    || (b + SQUARE).min(now[3]) > was[3]
+            })
+            .map(|b| b.0)
+            .collect()
     }
 
     /// The slots of all squares that something touches.
@@ -226,6 +264,9 @@ impl Held {
             }
         }
         for c in changed {
+            if c.below && c.layers & LAND != 0 {
+                self.news.push(c.span);
+            }
             for i in self.under(c.span) {
                 // Whether land throws a shadow there is not known here.
                 self.stale[i] |= c.layers & if c.below { shaded[i] | LAND } else { !LAND };
@@ -499,6 +540,44 @@ mod tests {
         assert_eq!(many(&next(None, &there, 16)), 0);
         assert_eq!(many(&next(Some(2), &there, 16)), all);
         assert_eq!(many(&next(Some(2), &there, 16)), 0);
+    }
+
+    #[test]
+    fn only_what_changed_of_the_picture_is_looked_at_anew() {
+        let mut held = Held::default();
+        let (w, h) = size(DRAWN, 8192);
+        let mut next = |of: u64, items: &[Item], at: i32| {
+            held.begin(of, (w, h), true);
+            let (lit, drawn) = room(at, 0);
+            held.anew(items.to_vec(), (lit, drawn), 1);
+            let boxes = held.boxes(drawn);
+            // Each has a place of its own.
+            let (w, h) = (w as i32 / SQUARE, h as i32 / SQUARE);
+            let mut places: Vec<_> = boxes
+                .iter()
+                .map(|b| (b[0].rem_euclid(w), b[1].rem_euclid(h)))
+                .collect();
+            places.sort_unstable();
+            places.dedup();
+            assert_eq!(places.len(), boxes.len());
+            boxes
+        };
+        let folk = |name, x| Item {
+            below: true,
+            layers: LAND,
+            ..item(name, [x, 100, x + 10, 110])
+        };
+        let there = [folk(3, 220), item(4, [90, 90, 99, 99])];
+        let all = next(1, &[folk(2, 200)], 0).len();
+        assert!(all > 100);
+        assert_eq!(next(1, &[folk(2, 200)], 0).len(), 0);
+        // Where it was and where it is, but not the shadow of a thing.
+        assert_eq!(next(1, &there, 0), [[12, 6], [13, 6], [14, 6]]);
+        // What was half in view and all that is new.
+        let strip = next(1, &there, 24);
+        assert!(!strip.is_empty() && strip.len() < all / 4);
+        assert_eq!(next(1, &there, 24).len(), 0);
+        assert!(next(2, &there, 24).len() >= all);
     }
 
     #[test]
