@@ -1,0 +1,22 @@
+// They used to be further up.
+(
+    slot: "dragon-back",
+    fit: (only: ["star-wyrm"], weight: 150),
+    words: ["magic"],
+    names: ["Orbited"],
+    breaks: false,
+    light: (color: 0xe070d0, reach: 3.0, power: 0.8),
+    sketch: (
+        dials: [("horns", (0.9, 1.2))],
+        skins: [("sheen", (ramp: "sun", glow: 0.8)), ("orb", (ramp: "magenta", glow: 1.0)), ("dust", (ramp: "magenta", sheds: Some("star-dust"))), ("sign", (ramp: "magenta", sheds: Some("runes")))],
+        bones: [
+            (name: "star{i}", role: "orbit", times: 5, at: ("hx * 1.9 * cos(i * 72 + 20)", "hy * 1.25 * sin(i * 72 + 20)", "hz * (1.35 + 0.35 * (i % 2))")),
+        ],
+        parts: [
+            (bone: "star{i}", times: 5, skin: "orb", shape: Ball("0.042 + 0.012 * (i % 2)")),
+            (bone: "star{i}", times: 5, skin: "dust", shape: Ball(0.09)),
+            (bone: "star{i}", times: 5, skin: "sheen", shape: Box((0.018, 0.018, 0.07), 0), turn: ("i * 36", 0, 45)),
+            (times: 8, skin: "sheen", shape: Ball("0.016 + 0.006 * (i % 2)"), at: ("hx * 0.97 * cos(i * 77)", "hy * (0.9 - 0.2 * i)", "hz * (0.35 + 0.55 * abs(sin(i * 77)))")),
+        ],
+    ),
+)

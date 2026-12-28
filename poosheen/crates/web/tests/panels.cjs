@@ -92,6 +92,17 @@ const holds = (what, yes) => {
     return !seen;
   }));
 
+  holds("the picture of what something holds is beside its name", await p.evaluate(() => {
+    const [card, list] = [document.getElementById("card"), document.querySelector("#card ol")];
+    const was = [card.hidden, document.getElementById("holds").hidden];
+    card.hidden = document.getElementById("holds").hidden = false;
+    list.innerHTML = "<li><button><span><canvas width=18 height=18></canvas></span><b>Odd trinket</b><small>Treasure</small></button></li>";
+    const [row, pic, name] = ["button", "canvas", "b"].map((n) => list.querySelector(n).getBoundingClientRect());
+    list.replaceChildren();
+    [card.hidden, document.getElementById("holds").hidden] = was;
+    return pic.width === 18 && pic.left >= row.left && pic.right <= name.left && pic.top >= row.top && pic.bottom <= row.bottom;
+  }));
+
   // The graph.
   await p.tap("#graph");
   await p.waitForSelector("#net-hand button");

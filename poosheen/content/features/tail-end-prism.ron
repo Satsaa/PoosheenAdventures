@@ -1,0 +1,14 @@
+// Colors come out on the other side of it.
+(
+    slot: "tail-end",
+    fit: (only: ["crystal-wyrm"], weight: 150),
+    breaks: false,
+    sketch: (
+        dials: [("horns", (0.9, 1.2))],
+        skins: [("prism", (ramp: "petal-violet", shine: 0.95, polish: 0.5, glow: 0.3)), ("pane", (ramp: "crystal", shine: 0.95, polish: 0.5, glow: 0.45)), ("glint", (ramp: "crystal", sheds: Some("crystal-glint")))],
+        parts: [
+            (skin: "prism", shape: Crystal(sides: 6, foot: 0.045, wide: "0.092 * horns", at: 0.6, height: "0.34 * horns", cut: 0, uneven: 0.3), at: (0, 0.03, 0), turn: (90, 0, 0)),
+            (times: 4, skin: "pane", shape: Crystal(sides: 6, foot: 0.026, wide: 0.038, at: 0.65, height: "0.18 * horns", cut: 0, uneven: 0.6), at: (0, "-0.08 * horns", 0), turn: ("72 - 20 * (i % 2)", "i * 90 + 45", 0)),
+        ],
+    ),
+)

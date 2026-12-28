@@ -9,14 +9,15 @@
 //! relatives), `ranks` (critter to boss at their own size), `views` (from all sides), `clips` (strips),
 //! `attacks` (whole attacks), `sleep` (eyes open and shut), `breeds`, `folk`, `bosses` and `minibosses` (each phase),
 //! `lineup` (many of them side by side), `bare` (great ones with the largest smooth patches, ringed), `blows` (three
-//! drawings of each attack of a great one), `speed`, `costs` (what a drawing of a boss of each plan takes).
+//! drawings of each attack of a great one), `asked` (each entry of `--with attacks/bite,coats/snow` on whatever plans can
+//! have it: an attack as every other drawing from windup to recovery, all else as fronts of `--many`), `speed`, `costs` (what a drawing of a boss of each plan takes).
 
 use art::preview::{Canvas, Lamp, Rgb, Sky};
 use art::{Baker, Bitmap, Palette};
-use content::{Content, Hour, Model, Role};
+use content::{Content, Hour, Kind, Model, Role, Set};
 use core_::Rng;
 use core_::geom::Dir8;
-use pa_life::{Circumstances, Creature, Species, judge, region};
+use pa_life::{Asks, Circumstances, Creature, Species, judge, region};
 use std::fs::File;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
@@ -35,6 +36,8 @@ struct Args {
     clip: Option<String>,
     /// Of `views` and `clips`.
     rank: Role,
+    /// Of `asked`: folder and name.
+    with: Vec<String>,
 }
 
 fn args() -> Args {
@@ -51,6 +54,7 @@ fn args() -> Args {
         night: false,
         clip: None,
         rank: Role::Enemy,
+        with: Vec::new(),
     };
     let list = |s: String| s.split(',').map(str::to_owned).collect();
     while let Some(w) = words.next() {
@@ -62,6 +66,7 @@ fn args() -> Args {
             "--many" => a.many = next().parse().expect("a whole number"),
             "--only" => a.only = list(next()),
             "--tags" => a.tags = list(next()),
+            "--with" => a.with = list(next()),
             "--clip" => a.clip = Some(next()),
             "--rank" => {
                 a.rank = match next().as_str() {
@@ -194,6 +199,23 @@ fn circumstances(tags: &[&str], rank: Role, threat: f32) -> Circumstances {
         threat,
         ..Circumstances::default()
     }
+}
+
+/// An entry somebody wants to see, by folder and name.
+fn entry(of: &str, content: &Content) -> (&'static str, u16) {
+    fn among<T: Kind>(set: &Set<T>, name: &str) -> Option<(&'static str, u16)> {
+        let one = set.iter().find(|(_, n, _)| *n == name)?;
+        Some((T::FOLDER, one.0.index))
+    }
+    let (folder, name) = of.split_once('/').expect("a folder and a name");
+    match folder {
+        "attacks" => among(&content.attacks, name),
+        "coats" => among(&content.coats, name),
+        "features" => among(&content.features, name),
+        "showdowns" => among(&content.showdowns, name),
+        _ => panic!("nothing to ask for in {folder}"),
+    }
+    .unwrap_or_else(|| panic!("no {of}"))
 }
 
 fn main() {
@@ -362,6 +384,47 @@ fn main() {
                     let clips = [&s.windup, &s.clip, &s.recover];
                     let row = clips.iter().flat_map(|c| baker.strip(c, Dir8::SE));
                     sheet.row(row.collect(), l.1);
+                }
+            }
+        }
+        "asked" => {
+            for of in &a.with {
+                let ask = entry(of, &content);
+                for (r, n, p) in plans() {
+                    let mut row = Vec::new();
+                    let mut ground = LANDS[0].2;
+                    for i in 0..a.many * 6 {
+                        let mut rng = rng.fork(n).nth(i);
+                        let l = land(&mut rng);
+                        let mut c = circumstances(l.0, a.rank, 0.6);
+                        if c.words().weigh(&p.fit) <= 0.0 {
+                            continue;
+                        }
+                        c.asks = Asks([Some(ask), None]);
+                        let m = Species::new(r, &c, rng.next_u64(), &content).member(0, &content);
+                        let had = m.from.iter().any(|f| (f.folder, f.entry) == ask);
+                        let name = of.split_once('/').map(|x| x.1);
+                        let blow = m.strikes.iter().find(|s| {
+                            let known = content.attacks.iter().find(|x| Some(x.1) == name);
+                            ask.0 == "attacks" && known.is_some_and(|x| x.2.name == s.name)
+                        });
+                        if let Some(s) = blow {
+                            println!("{of}, {n}: {} ({:.1} tall)", m.name, m.tall);
+                            let baker = Baker::new(&m.model, a.px);
+                            let clips = [&s.windup, &s.clip, &s.recover];
+                            let all = clips.iter().flat_map(|c| baker.strip(c, Dir8::SE));
+                            sheet.row(all.step_by(2).collect(), l.1);
+                            break;
+                        }
+                        if had && (row.len() as u64) < a.many {
+                            println!("{of}, {n}: {}", m.name);
+                            row.push(front(&m.model, a.px));
+                            ground = l.1;
+                        }
+                    }
+                    if !row.is_empty() {
+                        sheet.row(row, ground);
+                    }
                 }
             }
         }

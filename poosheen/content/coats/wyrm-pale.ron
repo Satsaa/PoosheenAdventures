@@ -1,6 +1,7 @@
 // White as something that has been under the snow since before there were names for it.
 (
     names: ["White", "Rime", "Winter", "Hoar"],
-    fit: (weight: 60, needs: ["foe", "dragon", "cold"], never: ["fire"]),
-    ramps: [("main", ["pale_stone", "storm", "slate"]), ("pale", ["ash-white"]), ("dark", ["midnight"]), ("accent", ["brick_blue", "navy", "wilt-violet"]), ("horn", ["basalt", "ice"]), ("iris", ["ice"]), ("glare", ["ice", "indigo-glow"])],
+    fit: (weight: 1, needs: ["foe", "dragon"], suits: [("cold", 40), ("ice", 1.5), ("fire", 0.1)]),
+    words: ["frost-wyrm", "ice"],
+    ramps: [("main", ["pale_stone", "ash-white", "sky"]), ("pale", ["ash-white"]), ("dark", ["midnight"]), ("accent", ["ice", "brick_blue"]), ("horn", ["ice"]), ("iris", ["ice"]), ("glare", ["ice"])],
 )

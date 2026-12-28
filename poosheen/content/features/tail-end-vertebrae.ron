@@ -1,0 +1,15 @@
+// It counts them, evenings.
+(
+    slot: "tail-end",
+    fit: (only: ["bone-wyrm"], weight: 150),
+    breaks: false,
+    sketch: (
+        dials: [("horns", (0.9, 1.2))],
+        skins: [("bare", (ramp: "bone", grain: Rock(0.05))), ("old", (ramp: "shell")), ("soul", (ramp: "ghost", glow: 1.0, sheds: Some("soul-fire"))), ("hollow", (ramp: "soot"))],
+        parts: [
+            (skin: "bare", shape: Limb(to: (0, "-0.24 * horns", 0.03), from_r: 0.03, to_r: 0.01)),
+            (times: 4, skin: "bare", shape: Egg(("0.052 - 0.008 * i", 0.026, "0.046 - 0.006 * i")), at: (0, "-0.075 * i * horns", "0.008 * i")),
+            (times: 2, skin: "old", shape: Limb(to: ("0.1 * horns", "-0.05 * horns", 0.03), from_r: 0.022, to_r: 0.004), at: (0, "-0.09 * i * horns", 0.01), mirror: true),
+        ],
+    ),
+)

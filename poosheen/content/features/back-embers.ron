@@ -1,0 +1,18 @@
+// It smoulders along the seams.
+(
+    slot: "dragon-back",
+    fit: (only: ["fire-wyrm"], weight: 150),
+    words: ["burning"],
+    names: ["Smouldering"],
+    breaks: false,
+    light: (color: 0xff8030, reach: 3.5, power: 0.9, flicker: 0.4),
+    sketch: (
+        dials: [("horns", (0.9, 1.2))],
+        skins: [("coal", (ramp: "lava", glow: 1.0)), ("licks", (ramp: "ember", glow: 0.9, bare: true, sheds: Some("fire")))],
+        parts: [
+            (times: 4, skin: "coal", shape: Limb(to: (0, -0.05, "0.10 * (1 - 0.12 * abs(i - 2.5))"), from_r: 0.05, to_r: 0.01), at: (0, "hy * (0.90 - 0.36 * i)", "hz * (1.02 - 0.05 * abs(i - 2.5))")),
+            (times: 4, skin: "licks", shape: Ball("0.115 - 0.012 * abs(i - 2.5)"), at: (0, "hy * (0.88 - 0.36 * i) - 0.03", "hz * 1.10 + 0.05")),
+            (times: 3, skin: "coal", shape: Limb(to: ("-hx * 0.16", "-hy * 0.10", "hz * 0.30"), from_r: 0.004, to_r: 0.017), at: ("hx * 0.99", "hy * (0.95 - 0.45 * i)", "hz * 0.10"), mirror: true),
+        ],
+    ),
+)

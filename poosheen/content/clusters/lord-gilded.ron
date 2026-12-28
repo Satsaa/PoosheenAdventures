@@ -1,0 +1,11 @@
+(
+    name: "What it counts",
+    about: "It knows if one is missing. One is always missing.",
+    traces: Some((only: ["gilding", "gold-wyrm"], weight: 6)),
+    weight: 1,
+    by: [(Corners, 2), (Edge, 2), (Open, 1)],
+    things: [
+        (what: Things([("coin-heap", 1)]), many: (1, 2), far: (0, 1)),
+        (what: Things([("coin-heap", 1), ("urn", 0.6), ("fallen-statue", 0.4)]), many: (1, 2), far: (1, 2)),
+    ],
+)

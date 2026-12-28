@@ -1,9 +1,9 @@
 (
-    name: "Heap of coins",
-    about: "Nobody ever counted it. Several lay down in it to begin.",
-    tags: ["gold", "metal"],
+    name: "Heap of gold",
+    about: "All of it is counted. It is better not to touch any.",
+    tags: ["gold", "metal", "ruin"],
     models: [("coin-heap", 1)],
     solid: true,
-    strays: 0.12,
     company: [(of: [("coin-spill", 1)], many: 0.8, within: 1)],
+    light: Some((color: 0xffd060, reach: 1.8, height: 0.3, power: 0.45)),
 )

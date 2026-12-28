@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 pub struct Lord {
     pub grown: Grown,
     pub arena: Arena,
-    /// All that is said of it: its kind, its way of life, the idea of its fight.
+    /// All that is said of it: its kind, its way of life, the idea of its fight, what it strikes with.
     words: Words,
     /// In tiles: how high it is drawn, and half the ground it takes.
     pub tall: f32,
@@ -76,7 +76,7 @@ pub fn choose(
         let lord = Lord {
             grown: species.grown(0),
             arena: one.stage?.arena,
-            words: species.words,
+            words: one.words,
             tall: one.tall,
             girth: one.girth,
         };

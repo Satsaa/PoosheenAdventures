@@ -94,6 +94,7 @@ impl Content {
         self.kits.iter().for_each(|(.., e)| words(&e.words));
         self.breeds.iter().for_each(|(.., e)| words(&e.words));
         self.showdowns.iter().for_each(|(.., e)| words(&e.words));
+        self.attacks.iter().for_each(|(.., e)| words(&e.words));
         out
     }
 

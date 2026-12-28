@@ -95,7 +95,8 @@ of `settlements` instead. `built` is a tag of `shells`, `yard` names `plots`.
 
 A person's day is a file in `trades`, somebody in particular one in `figures`. Creatures are drawn from parts that fit
 each other, so a new one is a new part: `features` (horns, ears, fins), `coats`, `hides`, `habits`, `attacks`, `ways`, or
-a whole body in `plans`. `fit` says whom it suits.
+a whole body in `plans`. `fit` says whom it suits. `words` of an attack say what it does (`smashing`, `hurling`): the
+phases of `showdowns` ask for it by them, and `clusters` with `traces` for them put what it leaves into the arena.
 
 ```ron
 // habits/listen.ron

@@ -110,6 +110,35 @@ fn lords_stand_clear_of_walls_and_of_what_lies_about() {
     assert!(met > 10, "only {met} lords");
 }
 
+/// Rooms show who fights in them: most of what lies in groups there is what their lord left behind.
+#[test]
+fn a_lord_leaves_traces() {
+    let (mut met, mut traces) = (0, 0);
+    for name in PLACES {
+        for seed in 0..core_::trials(3) {
+            let x = build(&briefs::brief(&CONTENT, name, seed), &CONTENT, seed);
+            for slot in &x.foes {
+                if slot.rank != Role::Boss {
+                    continue;
+                }
+                let Some(room) = x.rooms.iter().find(|r| r.node == slot.node) else {
+                    continue;
+                };
+                met += 1;
+                traces += x
+                    .stood
+                    .iter()
+                    .filter(|s| s.folder == "clusters" && s.at.0 == slot.area)
+                    .filter(|s| room.tiles.contains(&s.at.1))
+                    .filter(|s| CONTENT.clusters[Ref::new(s.entry)].traces.is_some())
+                    .count();
+            }
+        }
+    }
+    assert!(met > 5, "only {met} lords");
+    assert!(traces >= met * 2, "{met} lords left {traces} traces");
+}
+
 /// What a fight asks for is there: water, an edge, pillars, an emblem.
 #[test]
 fn a_room_is_made_for_its_fight() {
