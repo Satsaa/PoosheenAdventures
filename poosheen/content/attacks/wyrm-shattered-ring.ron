@@ -1,0 +1,36 @@
+// It lets them grow. It only does it for the sound afterwards.
+(
+    name: "Shattered ring",
+    fit: (needs: ["foe"], only: ["crystal-wyrm"], weight: 10, suits: [("dragon", 4)]),
+    words: ["wyrm-art", "crystallising"],
+    strikes: Ring(far: 2.5),
+    seconds: (1.1, 1.0, 0.7),
+    frames: (9, 10, 6),
+    rests: 3,
+    hurts: 3,
+    adds: (
+        bones: [
+            (name: "prism{i}", role: "prism", times: 8, at: ("wide * 0.66 * cos(i * 45 + 22)", "wide * 0.48 * sin(i * 45 + 22)", 0), turn: ("-12 * sin(i * 45 + 22)", "14 * cos(i * 45 + 22)", "i * 30"), swell: (-3, -3, -3)),
+            (name: "burst{i}", role: "shiver", times: 8, at: ("wide * 0.66 * cos(i * 45 + 22)", "wide * 0.48 * sin(i * 45 + 22)", 0.25), swell: (-3, -3, -3)),
+        ],
+        parts: [
+            (bone: "prism{i}", times: 8, skin: "prism", shape: Crystal(sides: 6, foot: 0.075, wide: 0.10, at: 0.68, height: "0.44 + 0.10 * (i % 2)", uneven: 0.6)),
+            (bone: "prism{i}", times: 8, skin: "pane", shape: Crystal(sides: 6, foot: 0.045, wide: 0.06, at: 0.68, height: 0.26, uneven: 0.6), at: (0.09, 0.02, 0), turn: (0, 26, 0)),
+            (bone: "burst{i}", times: 8, skin: "bits", shape: Ball(0.17)),
+        ],
+        skins: [("prism", (ramp: "petal-violet", shine: 0.95, polish: 0.5, glow: 0.3)), ("pane", (ramp: "crystal", shine: 0.95, polish: 0.5, glow: 0.45)), ("bits", (ramp: "crystal", glow: 1.0, sheds: Some("shard-breath")))],
+    ),
+    tracks: [
+        (role: "prism", of: Swell, keys: [(0.25, (0, 0, 0)), (0.55, (2.8, 2.8, 2.0)), (0.95, (3, 3, 3)), (1.2, (3.2, 3.2, 3.2)), (1.23, (0, 0, 0))], late: "0.05 * (i - 1)"),
+        (role: "shiver", of: Swell, keys: [(1.2, (0, 0, 0)), (1.24, (3.4, 3.4, 3.4)), (1.5, (3, 3, 3)), (1.58, (0, 0, 0))], late: "0.05 * (i - 1)"),
+        (role: "body", of: Turn, keys: [(0, (0, 0, 0)), (0.3, (-6, 0, 0)), (1, (14.3, 0, 0)), (1.25, (-9, 0, 0)), (2.0, (-7, 0, 0)), (3, (0, 0, 0))]),
+        (role: "body", of: Move, keys: [(0, (0, 0, 0)), (0.3, (0, 0.02, -0.05)), (1, (0, -0.08, 0.13)), (1.25, (0, 0.06, -0.08)), (2.0, (0, 0.05, -0.06)), (3, (0, 0, 0))]),
+        (role: "body", of: Swell, keys: [(0, (0, 0, 0)), (1, (0.09, 0.04, 0.09)), (1.25, (-0.03, 0, -0.03)), (3, (0, 0, 0))]),
+        (role: "neck", of: Turn, keys: [(0, (0, 0, 0)), (1, (8, 0, 0)), (1.25, (-9, 0, 0)), (2.0, (-7, 0, 0)), (3, (0, 0, 0))]),
+        (role: "head", of: Turn, keys: [(0, (0, 0, 0)), (1, (10, 0, 0)), (1.25, (-4, 0, 0)), (2.0, (-2, 0, 0)), (3, (0, 0, 0))]),
+        (role: "jaw", of: Turn, keys: [(0.4, (0, 0, 0)), (1, (-16, 0, 0)), (1.25, (-32, 0, 0)), (2.0, (-22, 0, 0)), (2.4, (0, 0, 0))]),
+        (role: "foot", of: Move, when: "abs(phase - 0.5 * (side < 0)) < 0.1", keys: [(0.3, (0, 0, 0)), (1, (0, 0.04, 0.24)), (1.25, (0, 0.05, 0)), (2.4, (0, 0.05, 0)), (3, (0, 0, 0))]),
+        (role: "wing", of: Turn, keys: [(0, (0, 0, 0)), (1, (0, -34, 0)), (1.25, (0, 16, 0)), (2.0, (0, 8, 0)), (3, (0, 0, 0))]),
+        (role: "lash", of: Turn, keys: [(0, (0, 0, 0)), (1, (0, 0, -4)), (1.3, (0, 0, 5)), (3, (0, 0, 0))], late: "0.03 * i"),
+    ],
+)

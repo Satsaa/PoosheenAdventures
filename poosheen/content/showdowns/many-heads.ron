@@ -6,9 +6,9 @@
     leans: [("heads", 0.5), ("neck", 0.4)],
     wears: [("weakspot", ["weak-boil", "weak-eye", "weak-ember", "weak-bud"]), ("belly", [])],
     phases: [
-        (name: "All together", about: "They strike in turn. The one that sleeps can be hit.", weak: ["head"], opens: ["cut", "strike"], hearts: 0.35, attacks: ["breath", "bite"]),
+        (name: "All together", about: "They strike in turn. The one that sleeps can be hit.", weak: ["head"], opens: ["cut", "strike"], hearts: 0.35, attacks: ["breath", "bite", "quaking"]),
         (name: "One less", about: "The others blame each other.", loses: ["neck1"], weak: ["head"], opens: ["cut", "burn"], hearts: 0.3, speed: 1.15, attacks: ["spit", "bite"]),
-        (name: "Two less", about: "What fed them all lies open.", loses: ["neck2"], bares: ["weakspot"], weak: ["weakspot", "head"], hearts: 0.35, speed: 1.3, attacks: ["slam", "breath"]),
+        (name: "Two less", about: "What fed them all lies open.", loses: ["neck2"], bares: ["weakspot"], weak: ["weakspot", "head"], hearts: 0.35, speed: 1.3, attacks: ["slam", "breath", "smashing"]),
     ],
     arena: (size: (17, 14), pillars: 2, water: 0.15),
 )

@@ -1,0 +1,15 @@
+// Follow it, and one arrives somewhere else.
+(
+    slot: "tail-end",
+    fit: (only: ["star-wyrm"], weight: 150),
+    breaks: false,
+    sketch: (
+        dials: [("horns", (0.9, 1.2))],
+        skins: [("sheen", (ramp: "sun", glow: 0.8)), ("orb", (ramp: "magenta", glow: 1.0)), ("dust", (ramp: "magenta", sheds: Some("star-dust"))), ("sign", (ramp: "magenta", sheds: Some("runes")))],
+        parts: [
+            (times: 5, skin: "sheen", shape: Limb(to: ("0.15 * horns * cos(i * 72 + 90)", "-0.15 * horns * sin(i * 72 + 90)", 0), from_r: 0.034, to_r: 0.004), at: (0, "-0.13 * horns", 0)),
+            (skin: "orb", shape: Ball(0.045), at: (0, "-0.13 * horns", 0.01)),
+            (skin: "dust", shape: Ball(0.12), at: (0, "-0.13 * horns", 0)),
+        ],
+    ),
+)

@@ -1,0 +1,19 @@
+// It had it made. It ate whom it had it made by.
+(
+    slot: "dragon-horns",
+    fit: (only: ["gold-wyrm"], weight: 150),
+    words: ["horned"],
+    names: ["Crowned"],
+    breaks: false,
+    sketch: (
+        dials: [("horns", (0.9, 1.2))],
+        skins: [("gilt", (ramp: "gold", shine: 1.0, polish: 0.7)), ("jewel", (ramp: "crimson", grain: Facets(0.05), shine: 0.9, polish: 0.6, glow: 0.25)), ("gleam", (ramp: "sun", sheds: Some("gold-glint")))],
+        parts: [
+            (skin: "gilt", shape: Ring(r: "hx * 0.62", tube: 0.030), at: (0, "-hy * 0.22", "hz * 0.80"), turn: (14, 0, 0)),
+            (times: 5, skin: "gilt", shape: Cone(base: 0.036, tip: 0.006, height: "(0.17 - 0.022 * abs(i - 3)) * horns"), at: ("hx * 0.62 * cos(i * 45 + 0)", "-hy * 0.22 + hx * 0.62 * sin(i * 45)", "hz * 0.82"), turn: (10, "(i - 3) * -9", 0)),
+            (skin: "jewel", shape: Ball(0.036), at: (0, "hy * 0.12", "hz * 0.86")),
+            (skin: "horn", shape: Limb(to: ("0.16 * horns", "-0.08 * horns", "-0.04 * horns"), from_r: "0.055 * horns", to_r: "0.044 * horns"), at: ("hx * 0.7", "-hy * 0.35", "hz * 0.25"), mirror: true),
+            (skin: "horn", shape: Limb(to: ("0.05 * horns", "0.08 * horns", "0.14 * horns"), from_r: "0.044 * horns", to_r: 0.006), at: ("hx * 0.7 + 0.16 * horns", "-hy * 0.35 + -0.08 * horns", "hz * 0.25 + -0.04 * horns"), mirror: true, join: Soft(0.02)),
+        ],
+    ),
+)

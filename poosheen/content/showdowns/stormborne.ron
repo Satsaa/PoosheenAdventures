@@ -7,8 +7,8 @@
     leans: [("tail", 0.2), ("neck", 0.2), ("long", 0.3)],
     wears: [("weakspot", ["weak-crystal", "weak-eye", "weak-ember", "weak-frozen", "weak-boil"])],
     phases: [
-        (name: "Out of reach", about: "It comes down only to strike. Be where it lands, or bring it down yourself.", opens: ["shoot", "grapple", "throw"], weak: ["head"], hearts: 0.5, attacks: ["dive", "breath-dragon-storm", "breath-dragon-fire", "breath-dragon-frost"]),
-        (name: "Struck", about: "Something under its throat has come open, and it flies lower than it wants to.", bares: ["weakspot"], weak: ["weakspot", "head"], opens: ["shoot", "strike"], hearts: 0.5, speed: 1.3, attacks: ["snap", "wing-gust", "breath-dragon-light", "breath-dragon-venom"]),
+        (name: "Out of reach", about: "It comes down only to strike. Be where it lands, or bring it down yourself.", opens: ["shoot", "grapple", "throw"], weak: ["head"], hearts: 0.5, attacks: ["dive", "breath"]),
+        (name: "Struck", about: "Something under its throat has come open, and it flies lower than it wants to.", bares: ["weakspot"], weak: ["weakspot", "head"], opens: ["shoot", "strike"], hearts: 0.5, speed: 1.3, attacks: ["wyrm-art", "snap", "wing-gust"]),
     ],
     arena: (size: (19, 15), round: true, pillars: 3),
 )

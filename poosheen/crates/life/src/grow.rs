@@ -304,6 +304,12 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
     for f in from.iter().filter(|c| c.folder == Feature::FOLDER) {
         words.all(&content.features[Ref::new(f.entry)].words);
     }
+    if let Some(c) = coat {
+        words.all(&c.words);
+    }
+    for a in &attacks {
+        words.all(&content.attacks[*a].words);
+    }
     words.add(going.moves.word());
     words.add(way.temper.word());
     let Body {
@@ -443,7 +449,7 @@ fn attacks(
     let (lo, hi) = content.ways[of.way].attacks;
     let more = match of.rank {
         Role::Miniboss => 1,
-        Role::Boss => 2,
+        Role::Boss => 3,
         _ => 0,
     };
     let many = usize::from(lo) + rng.below(usize::from(hi.saturating_sub(lo)) + 1) + more;
@@ -481,7 +487,10 @@ fn attacks(
 /// Whether a phase is about an attack.
 fn names(p: &Phase, a: Ref<Attack>, content: &Content) -> bool {
     let name = Word::key(content.attacks.name(a));
-    p.attacks.iter().any(|w| w.key == name)
+    let own = &content.attacks[a].words;
+    p.attacks
+        .iter()
+        .any(|w| w.key == name || own.iter().any(|o| o.key == w.key))
 }
 
 fn sized(s: Strikes, by: f32) -> Strikes {

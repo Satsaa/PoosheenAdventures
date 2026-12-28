@@ -1,0 +1,22 @@
+// Coins as they slid, and what lay among them.
+(
+    front: 0.4,
+    kinds: 6,
+    lets: [("big", "roll(0.8, 1.1, 1)")],
+    skins: [
+        (ramp: "brass", shine: 0.7, polish: 0.5, grain: Some(Rock(0.05))),
+        (ramp: "gold", shine: 1, polish: 0.7),
+        (ramp: "crimson", shine: 0.9, polish: 0.6, glow: 0.2),
+        (ramp: "gold", glow: 1, sheds: Some("gold-glint")),
+    ],
+    parts: [
+        (skin: 0, shape: Egg(("0.36 * big", "0.26 * big", "0.20 * big"))),
+        (skin: 0, shape: Egg(("0.20 * big", "0.16 * big", "0.12 * big")), at: ("if(lot(0, 2) < 0.5, -0.24, 0.24) * big", 0.07, 0), join: Soft(0.05)),
+        (skin: 1, times: 26, shape: Drum(r: 0.046, half: 0.009, round: 0.004), at: ("0.35 * big * sqrt(i / 27) * cos(i * 137.5)", "0.26 * big * sqrt(i / 27) * sin(i * 137.5)", "0.205 * big * sqrt(max(0.004, 1 - i / 27))"), turn: ("-52 * sqrt(i / 27) * sin(i * 137.5)", "52 * sqrt(i / 27) * cos(i * 137.5)", 0)),
+        (skin: 1, times: 5, shape: Drum(r: 0.046, half: 0.009, round: 0.004), at: ("roll(-0.44, 0.44, 3)", "roll(0.18, 0.34, 4)", 0.012)),
+        (skin: 1, when: "lot(0, 5) < 0.6", shape: Cone(base: 0.035, tip: 0.07, height: 0.13), at: ("roll(-0.12, 0.12, 6)", 0.06, "0.17 * big"), turn: ("roll(-30, 10, 7)", "roll(-40, 40, 8)", 0)),
+        (skin: 2, times: 3, shape: Crystal(sides: 6, foot: 0.026, wide: 0.042, at: 0.45, height: 0.08, cut: 0.02), at: ("roll(-0.2, 0.2, 9)", "roll(0.06, 0.18, 10)", "0.12 * big"), turn: ("roll(-30, 30, 11)", "roll(-30, 30, 12)", 0)),
+        (skin: 3, shape: Egg(("0.3 * big", "0.2 * big", "0.12 * big")), at: (0, 0, "0.13 * big")),
+    ],
+    views: 1,
+)

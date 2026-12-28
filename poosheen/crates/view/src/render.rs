@@ -16,6 +16,7 @@ use crate::shore;
 use crate::snow::Sheet;
 use crate::throw::{self, Anew, Cast, Caster, Lows, Plan, SORTS, Shape, Sun, order_of};
 use crate::views::{self, Stage};
+use crate::work::{self, Many, Part};
 use art::Palette;
 use bytemuck::{Pod, Zeroable};
 use core_::Point;
@@ -27,7 +28,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use web_time::Instant;
-use wgpu::util::DeviceExt as _;
 
 /// Lamps in one picture; the table on the card has two texels for each.
 pub const MAX_LAMPS: usize = LAMPS_ACROSS * LAMP_ROWS as usize;
@@ -43,6 +43,13 @@ const OVERHANG: i32 = 4;
 /// Tiles around what is drawn whose ground is made ahead, so that a walk finds it there. More would fill the card
 /// with what nobody may ever see: a chunk is much larger than a window.
 const LOOKOUT: i32 = 10;
+/// Tiles around what is drawn whose ground is laid ahead, a little in each frame. So wide that there is time to lay a
+/// row of chunks in while one walks along the one before it.
+const SOON: i32 = 28;
+/// Rows of tiles to lay at once.
+const ROWS: i32 = 4;
+/// How many tiles beside the view what stands there may be seen already, for all one knows before it is measured.
+const NEAR: i32 = 3;
 /// Frames in which nothing is made ahead after there was no room for it.
 const REST: u64 = 300;
 /// Strip clocks turn over at this many seconds, to keep their fractions exact.
@@ -244,6 +251,7 @@ struct Chunk {
     /// The pieces in it whose outline or height changes with the time.
     stirs: Vec<Stirs>,
     used_at: u64,
+    bounds: Bounds,
     highest: i32,
     lowest: i32,
     lows: Lows,
@@ -255,12 +263,50 @@ struct Chunk {
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Choice {
     realm: u64,
-    /// The tiles in view.
+    /// The tiles in view, see [`Bounds::clip`].
     low: (i32, i32),
     high: (i32, i32),
     /// Pictures around them are wished for too.
     ahead: bool,
     homes: u64,
+}
+
+/// Between which pixels the left ends of a chunk's pieces lie, and the upper, right and lower ones.
+#[derive(Clone, Copy)]
+struct Bounds([(i32, i32); 4]);
+
+impl Bounds {
+    fn of(pieces: &[Piece], rooms: &[Option<[i32; 4]>]) -> Self {
+        let mut out = [(i32::MAX, i32::MIN); 4];
+        for (p, r) in pieces.iter().zip(rooms) {
+            let Some(r) = r else { continue };
+            for (b, v) in out.iter_mut().zip(shown_at(p.at, *r)) {
+                *b = (b.0.min(v), b.1.max(v));
+            }
+        }
+        Self(out)
+    }
+
+    /// The tiles in view as far as they matter to the chunk. While one walks along most chunks are in view as a whole, and
+    /// nothing changes for them with the tile that comes in on the other side of the window.
+    fn clip(&self, low: (i32, i32), high: (i32, i32), px: i32) -> ((i32, i32), (i32, i32)) {
+        let [left, top, right, bottom] = self.0;
+        if left.0 > left.1 {
+            return ((0, 0), (0, 0));
+        }
+        // From where on all of it is there, and from where on nothing is, not even for who looks ahead.
+        let from = |v: i32, (least, most): (i32, i32)| {
+            let last = |v: i32| (v - 1).div_euclid(px);
+            v.clamp(last(least), last(most) + 1 + LOOKOUT)
+        };
+        let to = |v: i32, (least, most): (i32, i32)| {
+            v.clamp(least.div_euclid(px) - LOOKOUT, most.div_euclid(px) + 1)
+        };
+        (
+            (from(low.0, right), from(low.1, bottom)),
+            (to(high.0, left), to(high.1, top)),
+        )
+    }
 }
 
 /// What was found out about a chunk, which holds until something moves.
@@ -300,7 +346,12 @@ const fn shown_at(at: Point, r: [i32; 4]) -> Span {
 
 impl Chunk {
     fn new(supply: &dyn Supply, at: Point) -> Self {
-        let mut pieces = supply.pieces(at);
+        let _watch = work::watch(Part::Lay);
+        work::add(Many::Laid, 1);
+        Self::of(supply, at, supply.pieces(at))
+    }
+
+    fn of(supply: &dyn Supply, at: Point, mut pieces: Vec<Piece>) -> Self {
         pieces.sort_by_key(shelf);
         let low = [supply.reach() * supply.px(); 4];
         // Parts of bridges and houses may hang far from their spot.
@@ -312,10 +363,12 @@ impl Chunk {
                 Some(low)
             }
         };
+        let rooms: Vec<_> = pieces.iter().map(room).collect();
         Self {
             buffer: None,
             ends: [0; LAYERS + 1],
-            rooms: pieces.iter().map(room).collect(),
+            bounds: Bounds::of(&pieces, &rooms),
+            rooms,
             shore: mirror::Shore::new(supply, at, &pieces),
             pieces,
             shown: None,
@@ -485,12 +538,15 @@ pub struct Times {
 
 struct Timer {
     set: wgpu::QuerySet,
-    resolve: wgpu::Buffer,
-    read: wgpu::Buffer,
+    resolve: owned::Buffer,
+    read: owned::Buffer,
     /// Those the picture had whose times were taken last. Only what was written may be read.
     parts: Vec<Pass>,
     /// Times are on their way, and whether they are there. No others are taken until they were read.
     asked: Option<Arc<AtomicBool>>,
+    runs: bool,
+    /// Those on their way are from before the clock last stopped.
+    stale: bool,
 }
 
 impl Timer {
@@ -500,12 +556,12 @@ impl Timer {
             return None;
         }
         let buffer = |usage| {
-            device.create_buffer(&wgpu::BufferDescriptor {
+            owned::Buffer::from(device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("times"),
                 size: TIMES,
                 usage: usage | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
-            })
+            }))
         };
         Some(Self {
             set: device.create_query_set(&wgpu::QuerySetDescriptor {
@@ -517,7 +573,14 @@ impl Timer {
             read: buffer(wgpu::BufferUsages::MAP_READ),
             parts: Vec::new(),
             asked: None,
+            runs: true,
+            stale: false,
         })
+    }
+
+    /// Whether the next picture's times are to be taken.
+    fn free(&self) -> bool {
+        self.runs && self.asked.is_none()
     }
 
     fn ask(&mut self) {
@@ -550,6 +613,13 @@ pub struct Renderer {
     /// Whether the card had no room for something in this frame, or, before one, in the last.
     full: bool,
     chunks: BTreeMap<(u64, Point), Chunk>,
+    /// Those that nobody has seen yet, and the pieces of one that will be the next of them.
+    soon: BTreeMap<(u64, Point), Chunk>,
+    laid: Option<((u64, Point), Vec<Piece>)>,
+    /// The one that is being laid.
+    begun: Option<Point>,
+    /// Whether this frame had to lay a chunk all at once.
+    hurried: bool,
     showing: Option<Showing>,
     /// What lies over the ground, its pictures, and how much of it there is.
     tide: owned::Buffer,
@@ -794,6 +864,7 @@ fn write_from(queue: &wgpu::Queue, to: &wgpu::Texture, row: u32, data: &[u8], w:
     if h == 0 {
         return;
     }
+    work::add(Many::Bytes, data.len() as u64);
     queue.write_texture(
         wgpu::TexelCopyTextureInfo {
             origin: wgpu::Origin3d { x: 0, y: row, z: 0 },
@@ -971,6 +1042,7 @@ fn fill_buffer(
         *buffer = growing_buffer(device, "instances", (data.len() as u64).next_power_of_two());
     }
     if !data.is_empty() {
+        work::add(Many::Bytes, data.len() as u64);
         queue.write_buffer(buffer, 0, data);
     }
 }
@@ -1563,6 +1635,10 @@ impl Renderer {
             atlas,
             full: false,
             chunks: BTreeMap::new(),
+            soon: BTreeMap::new(),
+            laid: None,
+            begun: None,
+            hurried: false,
             showing: None,
             tide: growing_buffer(&device, "tide", 1 << 12),
             tide_of: Vec::new(),
@@ -1630,6 +1706,8 @@ impl Renderer {
     pub fn hold(&mut self, pages: usize) {
         self.atlas = Atlas::new(&self.device, pages);
         self.chunks.clear();
+        self.soon.clear();
+        self.laid = None;
         self.showing = None;
         self.groups = None;
         self.tight = false;
@@ -2202,7 +2280,7 @@ impl Renderer {
         for at in spots(supply, room) {
             let key = (supply.land(), at);
             // Laying a chunk takes a while too, so of several new ones each gets its own frame.
-            if !self.chunks.contains_key(&key) {
+            if !self.chunks.contains_key(&key) && !self.soon.contains_key(&key) {
                 if laid && self.patience.is_some() {
                     *unlaid += 1;
                     continue;
@@ -2212,6 +2290,11 @@ impl Renderer {
             let mut chunk = self
                 .chunks
                 .remove(&key)
+                .or_else(|| self.soon.remove(&key))
+                .or_else(|| {
+                    let (_, pieces) = self.laid.take_if(|l| l.0 == key)?;
+                    Some(Chunk::of(supply, at, pieces))
+                })
                 .unwrap_or_else(|| Chunk::new(supply, key.1));
             chunk.used_at = self.now;
             let mut waiting = 0;
@@ -2234,10 +2317,11 @@ impl Renderer {
             let inside = |p: &crate::Piece| around(p, [edge; 4], 0);
             let ahead = self.looks_ahead();
             let (homes, awake) = supply.homes();
+            let clip = chunk.bounds.clip(low, high, edge);
             let by = Choice {
                 realm: supply.realm(),
-                low,
-                high,
+                low: clip.0,
+                high: clip.1,
                 ahead,
                 homes,
             };
@@ -2257,6 +2341,8 @@ impl Renderer {
                     continue;
                 }
             }
+            let _watch = work::watch(Part::List);
+            work::add(Many::Lists, 1);
             let mut lost = false;
             let mut lacks = Vec::new();
             // Asking for each also keeps its page from being dropped while it is in view.
@@ -2342,14 +2428,20 @@ impl Renderer {
                     .max()
                     .unwrap_or(0);
                 chunk.lowest = chunk.pieces.iter().map(|p| p.z).min().unwrap_or(0);
-                chunk.buffer = (!list.is_empty()).then(|| {
-                    let what = wgpu::util::BufferInitDescriptor {
-                        label: Some("chunk"),
-                        contents: bytemuck::cast_slice(&list),
-                        usage: wgpu::BufferUsages::VERTEX,
-                    };
-                    self.device.create_buffer_init(&what).into()
-                });
+                if !list.is_empty() {
+                    // With room for all of its pieces from the start. More of them show with each step.
+                    let buffer = chunk.buffer.get_or_insert_with(|| {
+                        work::add(Many::Buffers, 1);
+                        let all = chunk.pieces.len() * size_of::<Inst>();
+                        growing_buffer(&self.device, "chunk", all as u64)
+                    });
+                    fill_buffer(
+                        &self.device,
+                        &self.queue,
+                        buffer,
+                        bytemuck::cast_slice(&list),
+                    );
+                }
                 // Shadows on what came, went or is another picture now are drawn anew.
                 let laid: Vec<Option<(u32, Span)>> = chunk
                     .pieces
@@ -2402,12 +2494,54 @@ impl Renderer {
             seen.push(key);
         }
         self.pressed = pressed;
+        self.hurried = laid;
         // Buffers are small, but a long walk leaves many behind.
         if self.chunks.len() > seen.len() + 256 {
             let old = self.now.saturating_sub(600);
             self.chunks.retain(|_, c| c.used_at >= old);
         }
         seen
+    }
+
+    /// Lays a little of the ground that comes into view soon. All of a chunk at once would hold a phone up.
+    fn lay_ahead(&mut self, supply: &dyn Supply, room: Rect) {
+        let _watch = work::watch(Part::Lay);
+        let begun = Instant::now();
+        let wide = |tiles: i32| room.wider([tiles * supply.px(); 4]);
+        let mut spots = spots(supply, wide(SOON));
+        let land = supply.land();
+        let side = supply.chunk() * supply.px();
+        // How far it is out of view.
+        let off = |p: &Point| {
+            let off = |at: i32, from: i32, to: i32| (from - (at + 1) * side).max(at * side - to);
+            off(p.x, room.from.x, room.to.x).max(off(p.y, room.from.y, room.to.y))
+        };
+        if !self.soon.is_empty() {
+            let near = self::spots(supply, wide(2 * SOON));
+            self.soon.retain(|k, _| k.0 == land && near.contains(&k.1));
+        }
+        if let Some((key, pieces)) = self.laid.take() {
+            if key.0 == land && !self.chunks.contains_key(&key) {
+                work::add(Many::Laid, 1);
+                self.soon.insert(key, Chunk::of(supply, key.1, pieces));
+            }
+            return;
+        }
+        spots.retain(|p| {
+            let key = (land, *p);
+            !self.chunks.contains_key(&key) && !self.soon.contains_key(&key)
+        });
+        // One that is begun is brought to its end, or a turn here and there would leave all of them half done.
+        let next = self.begun.filter(|b| spots.contains(b));
+        let next = next.or_else(|| spots.into_iter().min_by_key(|p| (off(p), *p)));
+        self.begun = next;
+        let Some(next) = next else { return };
+        while begun.elapsed() < AHEAD {
+            if let Some(pieces) = supply.some_pieces(next, ROWS) {
+                self.laid = Some(((land, next), pieces));
+                break;
+            }
+        }
     }
 
     /// Takes a chunk that is in view back among the others.
@@ -2420,6 +2554,7 @@ impl Renderer {
     }
 
     fn sprites(&mut self, frame: &Frame, room: Rect, started: Instant, waiting: &mut usize) -> u32 {
+        let _watch = work::watch(Part::Things);
         let corner = room.from;
         let [_, _, w, h] = room.within(corner);
         let size = (w, h);
@@ -2437,6 +2572,8 @@ impl Renderer {
         let sun = frame.light.casts(frame.switches.shadows).map(room::ray);
         let longest = frame.switches.knobs[Knob::ShadowLength].floor();
         let low = self.land.1.clamp(-8192, 8192);
+        // What is left of the time to find out how far those reach that are not there yet.
+        let mut measuring = AHEAD;
         for (_, _, i) in order {
             let s: &Sprite = &frame.sprites[i as usize];
             let far = room.far(s.at);
@@ -2462,23 +2599,41 @@ impl Renderer {
                     || x - r[0] + dx.min(0) >= size.0 as i32 + more
                     || y - r[1] + dy.min(0) >= size.1 as i32 + more
             };
-            // What nobody will see is not worth making yet, and where it is one knows before.
-            if self
-                .atlas
-                .find((frame.supply.realm(), s.strip), self.now)
-                .is_none()
-                && frame.supply.room(s.strip).is_some_and(outside)
-            {
+            // What nobody will see is not worth making yet, and where it is one knows before. To find that out may take
+            // some frames, but not for whoever stands where they may be seen already.
+            let realm = frame.supply.realm();
+            let there = |by: i32| {
+                (-by..size.0 as i32 + by).contains(&x) && (-by..size.1 as i32 + by).contains(&y)
+            };
+            let known = there(0) || self.atlas.find((realm, s.strip), self.now).is_some();
+            let room = if known {
+                Some(None)
+            } else if self.patience.is_none() || there(NEAR * frame.supply.px()) {
+                Some(frame.supply.room(s.strip))
+            } else {
+                let begun = Instant::now();
+                let room = frame.supply.room_soon(s.strip, measuring);
+                measuring = measuring.saturating_sub(begun.elapsed());
+                room
+            };
+            if room.is_some_and(|r| r.is_some_and(outside)) {
                 if self.looks_ahead() {
                     // They may walk into view, and the ground does not.
                     self.later.push((far / 2, s.strip));
                 }
                 continue;
             }
+            // Until that is known, whoever did something else before is still seen doing it.
+            let before = s
+                .before
+                .filter(|&b| room.is_some() || self.atlas.find((realm, b), self.now).is_some());
             let mut hold = s.hold;
             let mut shows = s.strip;
-            let mut place = self.get(frame.supply, s.strip, far, started, waiting);
-            if let (None, Some(b)) = (place, s.before) {
+            let mut place = match room {
+                Some(_) => self.get(frame.supply, s.strip, far, started, waiting),
+                None => None,
+            };
+            if let (None, Some(b)) = (place, before) {
                 (hold, shows) = (None, b);
                 place = self.get(frame.supply, b, far, started, waiting);
             }
@@ -3460,6 +3615,8 @@ impl Renderer {
             return;
         }
         let Some(t) = &self.targets else { return };
+        let _watch = work::watch(Part::Bind);
+        work::add(Many::Binds, 1);
         let tex = |t: &wgpu::Texture| t.create_view(&Default::default());
         let pages = self
             .atlas
@@ -3668,12 +3825,17 @@ impl Renderer {
         self.land = (i32::MIN, i32::MAX);
         self.lows.1 = std::mem::take(&mut self.lows.0);
         let begun = Instant::now();
+        let watch = work::watch(Part::Ground);
         let seen = self.all_ground(frame, room.drawn, started, &mut waiting);
+        drop(watch);
         let ground = begun.elapsed();
         if !things_first {
             sprites = self.sprites(frame, room.drawn, started, &mut waiting);
         }
+        let watch = work::watch(Part::Water);
         let images = self.mirrors(frame, &room, &seen, started, &mut waiting);
+        drop(watch);
+        let watch = work::watch(Part::Ahead);
         let begun = Instant::now();
         let mut ahead = std::mem::take(&mut self.later);
         ahead.sort_unstable();
@@ -3695,8 +3857,15 @@ impl Renderer {
         }
         ahead.clear();
         self.later = ahead;
+        drop(watch);
+        // Not beside one that had to be laid all at once.
+        if self.patience.is_some() && !self.hurried {
+            self.lay_ahead(frame.supply, room.drawn);
+        }
         let begun = Instant::now();
+        let watch = work::watch(Part::Shadows);
         let plan = self.plan(frame);
+        drop(watch);
         let planned = begun.elapsed();
         let lamps = self.lamps(frame, &plan, room.drawn.from, room.size);
         let dots = self.dots(frame.dots);
@@ -3718,6 +3887,7 @@ impl Renderer {
         let (anew, fallen, boxes) = if self.covered && waiting > 0 {
             (Vec::new(), None, 0)
         } else {
+            let _watch = work::watch(Part::Shadows);
             let (anew, fallen) = self.anew(frame, &room, &plan, &seen, lit);
             (anew, fallen, self.boxes(&room))
         };
@@ -3763,10 +3933,10 @@ impl Renderer {
             Pass::Bloom => bloom,
             _ => true,
         });
-        if let Some(t) = self.timer.as_mut().filter(|t| t.asked.is_none()) {
+        if let Some(t) = self.timer.as_mut().filter(|t| t.free()) {
             t.parts.clone_from(&parts);
         }
-        let timer = self.timer.as_ref().filter(|t| t.asked.is_none());
+        let timer = self.timer.as_ref().filter(|t| t.free());
         let (Some(t), Some(g)) = (&self.targets, &self.groups) else {
             return stats;
         };
@@ -4170,9 +4340,10 @@ impl Renderer {
             encoder.copy_buffer_to_buffer(&t.resolve, 0, &t.read, 0, u64::from(n) * 16);
         }
         let begun = Instant::now();
+        let _watch = work::watch(Part::Submit);
         self.queue.submit([encoder.finish()]);
         stats.submit = begun.elapsed();
-        if let Some(t) = self.timer.as_mut().filter(|t| t.asked.is_none()) {
+        if let Some(t) = self.timer.as_mut().filter(|t| t.free()) {
             t.ask();
         }
         stats.cpu = started.elapsed();
@@ -4238,8 +4409,11 @@ impl Renderer {
 
     /// Whether the card's clock runs from now on. While it does not, it costs nothing.
     pub fn take_time(&mut self, yes: bool) {
-        if yes != self.timer.is_some() {
-            self.timer = yes.then(|| Timer::new(&self.device)).flatten();
+        // Made once: a browser would keep every one there ever was.
+        match &mut self.timer {
+            Some(t) if t.runs != yes => (t.runs, t.stale) = (yes, t.asked.is_some()),
+            None if yes => self.timer = Timer::new(&self.device),
+            _ => {}
         }
     }
 
@@ -4262,6 +4436,9 @@ impl Renderer {
             bytemuck::pod_collect_to_vec(&t.read.slice(..bytes).get_mapped_range().ok()?);
         t.read.unmap();
         t.asked = None;
+        if std::mem::take(&mut t.stale) {
+            return None;
+        }
         let tick = f64::from(self.queue.get_timestamp_period());
         let long = |from: u64, to: u64| {
             Duration::from_nanos((to.saturating_sub(from) as f64 * tick) as u64)
@@ -4282,8 +4459,53 @@ impl Renderer {
 
 #[cfg(test)]
 mod tests {
-    use super::{Choice, Settled};
+    use super::{Bounds, Choice, LOOKOUT, Settled};
     use crate::StripId;
+    use core_::Rng;
+
+    /// Whatever lies in a chunk is found in view or not by the tiles that matter to it as by all of them.
+    #[test]
+    fn a_chunk_need_not_know_the_whole_view() {
+        const PX: i32 = 32;
+        let mut rng = Rng::new(5);
+        let mut any = |from: i32, to: i32| from + (rng.next_u64() % (to - from) as u64) as i32;
+        let mut rested = 0;
+        for _ in 0..200 {
+            let spans: Vec<[i32; 4]> = (0..6)
+                .map(|_| {
+                    let (x, y) = (any(-900, 900), any(-900, 900));
+                    [x, y, x + any(1, 300), y + any(1, 300)]
+                })
+                .collect();
+            let side = |k: usize| {
+                let all = spans.iter().map(|s| s[k]);
+                (all.clone().min().unwrap(), all.max().unwrap())
+            };
+            let bounds = Bounds([0, 1, 2, 3].map(side));
+            let mut last = None;
+            let low = (any(-90, 60), any(-90, 60));
+            let size = (any(1, 60), any(1, 60));
+            for step in 0..30 {
+                let low = (low.0 + step, low.1);
+                let high = (low.0 + size.0, low.1 + size.1);
+                let clip = bounds.clip(low, high, PX);
+                for s in &spans {
+                    for by in [0, LOOKOUT] {
+                        let seen = |(low, high): ((i32, i32), (i32, i32))| {
+                            s[2] > (low.0 - by) * PX
+                                && s[3] > (low.1 - by) * PX
+                                && s[0] < (high.0 + by) * PX
+                                && s[1] < (high.1 + by) * PX
+                        };
+                        assert_eq!(seen(clip), seen((low, high)), "{s:?} {low:?} {high:?} {by}");
+                    }
+                }
+                rested += usize::from(last == Some(clip));
+                last = Some(clip);
+            }
+        }
+        assert!(rested > 500, "only {rested} steps changed nothing");
+    }
 
     #[test]
     fn a_chunk_rests_until_the_view_or_a_picture_moves() {

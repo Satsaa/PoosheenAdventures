@@ -8,6 +8,7 @@ use crate::viewer::{Switch, Took, Viewer};
 use crate::watch::{Next, Rescue, Watch, tried};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use web_time::{Duration, Instant};
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalPosition;
@@ -67,6 +68,44 @@ struct Card {
     context: Option<u32>,
     /// When it was got.
     since: Instant,
+    way: UnderWay,
+}
+
+/// The pictures a card was given and has not finished. A page is called for every picture of the screen, however far
+/// behind the card is, and each one that waits keeps all it needs: without an end to it a slow card falls minutes behind
+/// and runs out of memory.
+struct UnderWay {
+    many: Arc<AtomicU32>,
+    /// When the last one was given.
+    last: Instant,
+}
+
+impl UnderWay {
+    /// One that is drawn and one that is ready, so that the card never waits.
+    const MOST: u32 = 2;
+    /// A card that says nothing for so long is given another all the same.
+    const SILENT: Duration = Duration::from_secs(5);
+
+    fn new() -> Self {
+        Self {
+            many: Arc::default(),
+            last: Instant::now(),
+        }
+    }
+
+    fn full(&self) -> bool {
+        self.many.load(Ordering::Relaxed) >= Self::MOST && self.last.elapsed() < Self::SILENT
+    }
+
+    /// Everything given to the card so far belongs to one more picture.
+    fn add(&mut self, queue: &wgpu::Queue) {
+        self.last = Instant::now();
+        self.many.fetch_add(1, Ordering::Relaxed);
+        let many = self.many.clone();
+        queue.on_submitted_work_done(move || {
+            many.fetch_sub(1, Ordering::Relaxed);
+        });
+    }
 }
 
 enum News {
@@ -188,6 +227,7 @@ async fn card(window: Arc<Window>, context: Option<u32>) -> Result<Card, String>
         watch,
         context,
         since: Instant::now(),
+        way: UnderWay::new(),
     })
 }
 
@@ -455,6 +495,15 @@ impl<H: Host> App<H> {
             std::thread::sleep(left.min(Duration::from_millis(15)));
             return;
         }
+        if let Some(c) = &self.card {
+            // Only a browser with a card of its own tells by itself.
+            let _ = c.renderer.device().poll(wgpu::PollType::Poll);
+            if c.way.full() {
+                #[cfg(not(target_arch = "wasm32"))]
+                std::thread::sleep(Duration::from_millis(1));
+                return;
+            }
+        }
         let seconds = (now - self.last).as_secs_f64();
         self.last = now;
         self.host.turn(&mut self.viewer);
@@ -484,6 +533,7 @@ impl<H: Host> App<H> {
         }
         let begun = Instant::now();
         c.renderer.queue().present(target);
+        c.way.add(c.renderer.queue());
         wait += begun.elapsed();
         if let Some(took) = &mut took {
             took.wait = wait;

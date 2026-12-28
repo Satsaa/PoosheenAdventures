@@ -1,6 +1,7 @@
 (
     name: "Tail sweep",
     fit: (only: ["tail-club"], weight: 6),
+    words: ["sweeping"],
     strikes: Ring(far: 1.2),
     seconds: (0.55, 0.4, 0.5),
     frames: (6, 8, 5),

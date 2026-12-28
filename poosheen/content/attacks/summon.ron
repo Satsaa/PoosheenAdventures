@@ -1,6 +1,7 @@
 (
     name: "Call",
     fit: (only: ["summoner"], weight: 5),
+    words: ["calling"],
     strikes: Call(count: 3),
     rests: 6,
     hurts: 0,

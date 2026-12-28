@@ -94,6 +94,23 @@ pub struct Tileset {
     pieces: Vec<Option<Piece>>,
 }
 
+/// A chunk that is being laid, see [`Tileset::begin`].
+pub struct Laying {
+    chunk: Point,
+    /// Rows of tiles that are done.
+    rows: i32,
+    trod: Vec<Point>,
+    stood: Vec<Point>,
+    caps: caps::Caps,
+    laid: Vec<lay::Laid>,
+}
+
+impl Laying {
+    pub const fn is_over(&self) -> bool {
+        self.rows == CHUNK
+    }
+}
+
 impl Tileset {
     /// `px` is 16 or 32 pixels to a tile.
     pub fn new(content: &Content, px: u16) -> Self {
@@ -171,7 +188,14 @@ impl Tileset {
     /// The instances of a chunk of [`CHUNK`] tiles, sorted by layer and order. Pieces may reach past the
     /// chunk's sides by up to half a tile, spans by more. Bakes nothing.
     pub fn lay(&mut self, area: &Area, chunk: Point) -> Vec<Instance> {
-        let mut laid = Vec::with_capacity((CHUNK * CHUNK) as usize * 3 / 2);
+        let mut laying = self.begin(area, chunk);
+        self.go_on(area, &mut laying, CHUNK);
+        self.finish(area, laying)
+    }
+
+    /// The first part of [`Self::lay`], for whoever has no time to do all of it at once: then comes [`Self::go_on`]
+    /// until it is over, and last [`Self::finish`], all with the same area.
+    pub fn begin(&self, area: &Area, chunk: Point) -> Laying {
         let (from, to) = (
             Point::new(chunk.x * CHUNK - 2, chunk.y * CHUNK - 2),
             Point::new((chunk.x + 1) * CHUNK + 2, (chunk.y + 1) * CHUNK + 2),
@@ -203,22 +227,52 @@ impl Tileset {
         }
         trod.sort_unstable_by_key(|p| (p.y, p.x));
         trod.dedup();
-        let around = Around {
+        Laying {
+            chunk,
+            rows: 0,
             trod,
             stood,
+            caps: caps::Caps::of(
+                area,
+                (chunk.x * CHUNK, chunk.y * CHUNK),
+                ((chunk.x + 1) * CHUNK, (chunk.y + 1) * CHUNK),
+            ),
+            laid: Vec::with_capacity((CHUNK * CHUNK) as usize * 3 / 2),
+        }
+    }
+
+    /// Lays so many rows of tiles more. Whether that was the last of them.
+    pub fn go_on(&self, area: &Area, laying: &mut Laying, rows: i32) -> bool {
+        let (from, chunk) = (laying.rows, laying.chunk);
+        laying.rows = (from + rows).min(CHUNK);
+        let to = laying.rows;
+        let mut laid = std::mem::take(&mut laying.laid);
+        let around = self.around(area, laying);
+        lay::rows(area, &around, chunk, CHUNK, from..to, &mut laid);
+        (laying.trod, laying.stood, laying.caps) = (around.trod, around.stood, around.caps);
+        laying.laid = laid;
+        to == CHUNK
+    }
+
+    fn around<'a>(&'a self, area: &'a Area, laying: &mut Laying) -> Around<'a> {
+        Around {
+            trod: std::mem::take(&mut laying.trod),
+            stood: std::mem::take(&mut laying.stood),
+            caps: std::mem::take(&mut laying.caps),
             area,
             materials: &self.stock.materials,
             traits: &self.traits,
             strewn: &self.stock.strewn,
             passes: &self.passes,
             px: self.stock.px,
-            caps: caps::Caps::of(
-                area,
-                (chunk.x * CHUNK, chunk.y * CHUNK),
-                ((chunk.x + 1) * CHUNK, (chunk.y + 1) * CHUNK),
-            ),
-        };
-        lay::chunk(area, &around, chunk, CHUNK, &mut laid);
+        }
+    }
+
+    /// Adds what stands on those tiles, and gives everything its number.
+    pub fn finish(&mut self, area: &Area, mut laying: Laying) -> Vec<Instance> {
+        let chunk = laying.chunk;
+        let mut laid = std::mem::take(&mut laying.laid);
+        let around = self.around(area, &mut laying);
         for thing in &area.things {
             let tile = |v: i32| v.div_euclid(CHUNK);
             if let Some(Some((m, far))) = self.litter.get(usize::from(thing.thing))

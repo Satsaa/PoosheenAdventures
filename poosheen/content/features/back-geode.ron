@@ -1,0 +1,17 @@
+// It was cracked open once, and this is what was inside.
+(
+    slot: "dragon-back",
+    fit: (only: ["crystal-wyrm"], weight: 150),
+    names: ["Geode"],
+    breaks: false,
+    light: (color: 0xb080ff, reach: 2.8, power: 0.7),
+    sketch: (
+        dials: [("horns", (0.9, 1.2))],
+        skins: [("prism", (ramp: "petal-violet", shine: 0.95, polish: 0.5, glow: 0.3)), ("pane", (ramp: "crystal", shine: 0.95, polish: 0.5, glow: 0.45)), ("glint", (ramp: "crystal", sheds: Some("crystal-glint")))],
+        parts: [
+            (times: 3, skin: "prism", shape: Crystal(sides: 6, foot: 0.068, wide: 0.094, at: 0.68, height: "(0.42 - 0.07 * abs(i - 2)) * horns", cut: 0, uneven: 0.6), at: ("0.03 * (1 - 2 * (i % 2))", "hy * (0.95 - 0.52 * i)", "hz * 0.72"), turn: ("10 + 8 * i", "10 * (1 - 2 * (i % 2))", "i * 25")),
+            (times: 3, skin: "pane", shape: Crystal(sides: 6, foot: 0.044, wide: 0.062, at: 0.68, height: "(0.29 - 0.03 * i) * horns", cut: 0, uneven: 0.6), at: ("hx * 0.56", "hy * (1.0 - 0.5 * i)", "hz * 0.62"), turn: ("6 + 8 * i", "36 + 5 * (i % 2)", "i * 40"), mirror: true),
+            (skin: "glint", shape: Egg(("hx", "hy", 0.14)), at: (0, 0, "hz * 1.1")),
+        ],
+    ),
+)

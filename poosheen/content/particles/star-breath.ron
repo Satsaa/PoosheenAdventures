@@ -1,0 +1,3 @@
+// It writes itself into the air, and is gone before it can be read.
+(name: "Star breath", from: Mark("star-breath"), many: 440, life: 0.75, starts: (-0.8, 0.8), spread: 1.1, moves: (0, 0.5, 0.3), varies: 1, gathers: -1.0, strays: (0.4, 1.8), shape: Fleck(3, 1),
+ colors: [0xffffff, 0xffd0f4, 0xf090dc, 0xc858c8, 0x8048c0, 0x503098], glows: 1)

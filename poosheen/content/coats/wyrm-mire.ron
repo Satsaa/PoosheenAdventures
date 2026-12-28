@@ -1,6 +1,7 @@
 // It has lain in still water long enough for things to grow on it.
 (
     names: ["Mire", "Rot", "Green", "Fen"],
-    fit: (weight: 50, needs: ["foe", "dragon"], only: ["bog", "wet", "forest", "trees"], never: ["fire", "cold"]),
-    ramps: [("main", ["needle", "undergrowth", "swamp"]), ("pale", ["wilt-yellow", "mushroom"]), ("dark", ["soot"]), ("accent", ["wilt-violet", "maw", "bog"]), ("horn", ["bone"]), ("iris", ["toxic"]), ("glare", ["toxic", "petal-yellow"])],
+    fit: (weight: 1, needs: ["foe", "dragon"], suits: [("bog", 12), ("wet", 6), ("forest", 12), ("trees", 2), ("fire", 0.1), ("cold", 0.2)]),
+    words: ["mire-wyrm", "slimy"],
+    ramps: [("main", ["undergrowth", "swamp", "olive"]), ("pale", ["wilt-yellow", "mushroom"]), ("dark", ["soot"]), ("accent", ["bog", "maw"]), ("horn", ["bark", "bone"]), ("iris", ["toxic"]), ("glare", ["toxic"])],
 )

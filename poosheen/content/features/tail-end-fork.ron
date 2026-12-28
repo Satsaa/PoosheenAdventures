@@ -1,0 +1,16 @@
+// The other end of the bolt.
+(
+    slot: "tail-end",
+    fit: (only: ["storm-wyrm"], weight: 150),
+    breaks: false,
+    sketch: (
+        dials: [("horns", (0.9, 1.2))],
+        skins: [("rod", (ramp: "brass", shine: 0.9, polish: 0.6)), ("charge", (ramp: "ice", glow: 1.0, sheds: Some("item-storm"))), ("arc", (ramp: "window-light", glow: 1.0))],
+        parts: [
+            (skin: "rod", shape: Limb(to: ("0.11 * horns", "-0.1 * horns", 0.02), from_r: 0.036, to_r: 0.026), mirror: true),
+            (skin: "rod", shape: Limb(to: ("-0.05 * horns", "-0.09 * horns", 0), from_r: 0.026, to_r: 0.018), at: ("0.11 * horns", "-0.1 * horns", 0.02), mirror: true),
+            (skin: "rod", shape: Limb(to: ("0.06 * horns", "-0.13 * horns", 0.01), from_r: 0.018, to_r: 0.005), at: ("0.06 * horns", "-0.19 * horns", 0.02), mirror: true),
+            (skin: "charge", shape: Ball(0.10), at: (0, "-0.26 * horns", 0.03)),
+        ],
+    ),
+)

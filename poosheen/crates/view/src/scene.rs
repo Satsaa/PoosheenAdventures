@@ -22,6 +22,7 @@ use pact::stage::{Act, Actor, Time};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::time::Duration;
 
 mod alive;
 mod doors;
@@ -145,8 +146,17 @@ pub trait Art: Send + Sync {
     fn room(&self, _id: StripId) -> Option<[i32; 4]> {
         None
     }
+    /// The same for who has only so much time, and may ask again: `None` when that was not enough.
+    fn room_soon(&self, id: StripId, _patience: Duration) -> Option<Option<[i32; 4]>> {
+        Some(self.room(id))
+    }
     /// The ground of a chunk of [`CHUNK`] tiles, placed in pixels of the area.
     fn pieces(&self, area: &Area, chunk: Point) -> Vec<Piece>;
+    /// The same bit by bit: does a little of it, about so many rows of tiles, and has it all once nothing is left to do.
+    /// With the number of the area's ground, which is another one whenever anything of that is.
+    fn some_pieces(&self, area: &Area, _land: u64, chunk: Point, _rows: i32) -> Option<Vec<Piece>> {
+        Some(self.pieces(area, chunk))
+    }
     /// A thing, or `None` for one that is not seen. `beside` says on which sides another of its kind stands,
     /// `signs` which signs it shows.
     fn body(&self, area: &Area, thing: &Placed, beside: &[Dir8], signs: &[u8]) -> Option<Body>;
@@ -2068,6 +2078,10 @@ impl Supply for Scene {
         self.studio.art.room(id)
     }
 
+    fn room_soon(&self, id: StripId, patience: Duration) -> Option<Option<[i32; 4]>> {
+        self.studio.art.room_soon(id, patience)
+    }
+
     fn strip(&self, id: StripId) -> Fetch {
         self.wanted(id, 0)
     }
@@ -2088,13 +2102,18 @@ impl Supply for Scene {
     }
 
     fn pieces(&self, chunk: Point) -> Vec<Piece> {
+        self.some_pieces(chunk, CHUNK).unwrap_or_default()
+    }
+
+    fn some_pieces(&self, chunk: Point, rows: i32) -> Option<Vec<Piece>> {
         let area = self.area();
         let some =
             chunk.x >= 0 && chunk.y >= 0 && chunk.x * CHUNK < area.w && chunk.y * CHUNK < area.h;
         if some {
-            self.studio.art.pieces(area, chunk)
+            let art = &self.studio.art;
+            art.some_pieces(area, self.land, chunk, rows)
         } else {
-            Vec::new()
+            Some(Vec::new())
         }
     }
 

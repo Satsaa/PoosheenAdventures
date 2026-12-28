@@ -1,0 +1,20 @@
+// A block with fresh faces and earth still on one of them, in the dent it made.
+(
+    front: 0.4,
+    kinds: 6,
+    lets: [("big", "roll(0.85, 1.1, 1)")],
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.2))),
+        (ramp: "soil_dusk", grain: Some(Rock(0.15))),
+        (ramp: "soot", bare: true),
+    ],
+    local: [0],
+    parts: [
+        (skin: 2, shape: Egg(("0.40 * big", "0.26 * big", 0.012))),
+        (skin: 2, times: 5, shape: Limb(to: ("0.16 * cos(i * 72 + 30)", "0.11 * sin(i * 72 + 30)", 0), from_r: 0.03, to_r: 0.005), at: ("0.34 * big * cos(i * 72 + 30)", "0.22 * big * sin(i * 72 + 30)", 0.004)),
+        (skin: 0, shape: Crystal(sides: 7, foot: "0.24 * big", wide: "0.32 * big", at: 0.5, height: "0.56 * big", cut: 0.26, uneven: 0.9), at: (0, 0, -0.03), turn: ("roll(-14, 6, 2)", "roll(-18, 18, 3)", "roll(0, 90, 4)")),
+        (skin: 1, shape: Egg(("0.15 * big", 0.05, "0.10 * big")), at: ("roll(-0.12, 0.12, 5)", "0.25 * big", "0.2 * big"), join: Soft(0.02)),
+        (skin: 0, times: 4, shape: Box(("roll(0.04, 0.075, 6)", "roll(0.035, 0.06, 7)", "roll(0.03, 0.05, 8)"), 0.015), at: ("0.42 * big * cos(i * 80 + 30)", "0.28 * big * sin(i * 80 + 30)", 0.04), turn: ("i * 30", "roll(-20, 20, 9)", "i * 55")),
+    ],
+    views: 1,
+)

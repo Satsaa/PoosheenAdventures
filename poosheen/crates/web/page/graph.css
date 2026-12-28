@@ -2,7 +2,7 @@
 #net { position: fixed; inset: 0; background: #0b0916; z-index: 5; }
 #net[hidden] { display: none; }
 #net:focus, #net-side:focus { outline: none; }
-#net canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#net canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; outline: none; }
 #net canvas:focus-visible { outline: 1px solid var(--line); outline-offset: -1px; }
 #net-top { position: absolute; top: calc(8px + env(safe-area-inset-top)); left: 8px; right: 8px; display: flex; gap: 8px; justify-content: space-between; pointer-events: none; }
 #net-top > div { display: flex; align-items: center; background: var(--back); border-radius: 10px; pointer-events: auto; min-width: 0; }

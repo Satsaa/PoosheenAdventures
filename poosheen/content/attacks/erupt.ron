@@ -2,6 +2,7 @@
 (
     name: "Burrow",
     fit: (only: ["burrower"], weight: 9),
+    words: ["quaking"],
     strikes: Surface(far: 5),
     seconds: (0.7, 0.4, 0.5),
     frames: (8, 7, 5),

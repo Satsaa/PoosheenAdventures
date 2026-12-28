@@ -3,7 +3,7 @@
 use content::model::{Join, Part, Shape};
 use content::{Content, Model, Stands, Thing};
 use core_::geom::Dir8;
-use pa_art::{Baked, Baker, Baking, Bitmap, Cover, Line, Palette, Texel, bake_model};
+use pa_art::{Baked, Baker, Baking, Bitmap, Cover, Line, Measured, Palette, Texel, bake_model};
 use std::sync::LazyLock;
 
 static CONTENT: LazyLock<Content> =
@@ -66,6 +66,23 @@ fn models() -> Vec<(String, Model)> {
         })
         .chain(put_together())
         .collect()
+}
+
+/// Who measures a clip one drawing at a time finds what who measures it at once does.
+#[test]
+fn room_may_be_measured_bit_by_bit() {
+    for (_, name, m) in CONTENT.models.iter() {
+        let baker = Baker::new(m, 32);
+        for clip in m.clips.keys() {
+            let mut so_far = Measured::default();
+            let room = loop {
+                if let Some(r) = baker.room_soon(clip, Dir8::E, &mut so_far) {
+                    break r;
+                }
+            };
+            assert_eq!(room, baker.room(clip, Dir8::E), "{name} {clip}");
+        }
+    }
 }
 
 /// Two neighbours drawn side by side: no line and no gap runs across what links them.

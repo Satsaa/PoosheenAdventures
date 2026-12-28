@@ -1,6 +1,7 @@
 // The colour of the sky right before one ought to have gone inside.
 (
     names: ["Storm", "Thunder", "Gale", "Tempest"],
-    fit: (weight: 40, needs: ["foe", "dragon"], only: ["high", "shore", "open", "winding"], suits: [("winding", 2)], never: ["fire", "bog", "cave", "dungeon"]),
-    ramps: [("main", ["storm", "midnight", "brick_blue"]), ("pale", ["mushroom", "wolf"]), ("dark", ["soot", "crow"]), ("accent", ["wilt-violet", "slate"]), ("horn", ["bone"]), ("iris", ["petal-yellow"]), ("glare", ["petal-yellow", "ice"])],
+    fit: (weight: 2, needs: ["foe", "dragon"], suits: [("high", 8), ("shore", 12), ("open", 6), ("winding", 12), ("fire", 0.2), ("bog", 0.3), ("cave", 0.2), ("dungeon", 0.2)]),
+    words: ["storm-wyrm"],
+    ramps: [("main", ["navy", "storm", "brick_blue"]), ("pale", ["wolf"]), ("dark", ["midnight"]), ("accent", ["brass", "petal-yellow"]), ("horn", ["brass"]), ("iris", ["petal-yellow"]), ("glare", ["petal-yellow"])],
 )

@@ -1,0 +1,15 @@
+// It has flowers in spring. Nobody has stayed to see.
+(
+    slot: "tail-end",
+    fit: (only: ["mire-wyrm"], weight: 150),
+    breaks: false,
+    sketch: (
+        dials: [("horns", (0.9, 1.2))],
+        skins: [("moss", (ramp: "moss", grain: Fur(0.06))), ("cap", (ramp: "toxic", glow: 0.35)), ("stem", (ramp: "mushroom")), ("weed", (ramp: "swamp")), ("drip", (ramp: "toxic", sheds: Some("item-venom")))],
+        parts: [
+            (skin: "weed", shape: Egg(("0.085 * horns", "0.12 * horns", "0.08 * horns")), at: (0, -0.08, 0), join: Soft(0.03)),
+            (times: 6, skin: "cap", shape: Ball(0.026), at: ("0.07 * cos(i * 137)", "-0.17 + 0.025 * i", "0.07 * sin(i * 137)")),
+            (times: 3, skin: "weed", shape: Limb(to: ("0.09 * (i - 2)", -0.14, -0.04), from_r: 0.026, to_r: 0.006), at: (0, -0.14, 0)),
+        ],
+    ),
+)

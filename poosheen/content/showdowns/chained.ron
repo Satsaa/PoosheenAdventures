@@ -7,9 +7,9 @@
     leans: [("bulk", 0.3), ("arms", 0.3)],
     wears: [("shroud", ["shroud-chains"]), ("plating", ["plating-iron", "plating-breast", "plating-ribs"]), ("weakspot", ["weak-key", "weak-rune", "weak-stitch", "weak-eye"]), ("back", []), ("growth", [])],
     phases: [
-        (name: "In chains", about: "It reaches only as far as they do. Hook a chain round a post, and it holds still.", opens: ["grapple"], hearts: 0.3, speed: 0.6, attacks: ["sweep", "swing", "spin"]),
-        (name: "Loose", about: "It has waited a long time for this.", loses: ["shroud"], opens: ["strike", "break"], hearts: 0.35, speed: 1.2, attacks: ["charge", "slam"]),
-        (name: "Unarmored", about: "What they locked away was mostly afraid.", loses: ["plating"], bares: ["weakspot"], weak: ["weakspot"], hearts: 0.35, speed: 1.35, attacks: ["pounce", "slam", "bite"]),
+        (name: "In chains", about: "It reaches only as far as they do. Hook a chain round a post, and it holds still.", opens: ["grapple"], hearts: 0.3, speed: 0.6, attacks: ["sweep", "swing", "spin", "sweeping", "seizing"]),
+        (name: "Loose", about: "It has waited a long time for this.", loses: ["shroud"], opens: ["strike", "break"], hearts: 0.35, speed: 1.2, attacks: ["charge", "slam", "smashing"]),
+        (name: "Unarmored", about: "What they locked away was mostly afraid.", loses: ["plating"], bares: ["weakspot"], weak: ["weakspot"], hearts: 0.35, speed: 1.35, attacks: ["pounce", "slam", "bite", "quaking", "hurling"]),
     ],
     arena: (size: (15, 13), pillars: 4, dark: true, holds: ["hookable", "lamp"]),
 )

@@ -1,0 +1,3 @@
+// Cold, green and old, with ash in it.
+(name: "Grave breath", from: Mark("grave-breath"), many: 460, life: 0.9, starts: (-0.8, 0.8), spread: 1.2, moves: (0, 0.5, 0.7), varies: 1, gathers: -0.7, strays: (0.4, 0.9), shape: Fleck(3, 1),
+ colors: [0xf4fff0, 0xb8f4d8, 0x70d4b8, 0x409c98, 0x2c6470, 0x203848], glows: 0.9)

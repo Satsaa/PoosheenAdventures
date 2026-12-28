@@ -1,0 +1,11 @@
+(
+    name: "What held the roof",
+    about: "It holds it differently now.",
+    traces: Some((only: ["pillar-breaking"], weight: 4.4)),
+    weight: 1,
+    by: [(Edge, 2), (Corners, 1)],
+    things: [
+        (what: Things([("broken-pillar", 1)]), many: (1, 2), far: (0, 1)),
+        (what: Things([("rubble", 2), ("fallen-statue", 0.5), ("gravel", 1)]), many: (1, 3), far: (1, 2)),
+    ],
+)

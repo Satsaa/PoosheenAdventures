@@ -68,7 +68,9 @@ fn make(device: &wgpu::Device, rows: u32) -> owned::Texture {
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format: wgpu::TextureFormat::Rgba16Sint,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_DST
+            | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
         texture_binding_view_dimension: None,
     });
@@ -86,7 +88,7 @@ impl Parts {
     }
 
     /// Puts some on the card and says where they begin, and whether the texture is another one now. `None` when there
-    /// is no more room.
+    /// is no more room. Must be called outside of recording, see [`crate::atlas::Atlas::add`].
     pub fn add(
         &mut self,
         device: &wgpu::Device,
@@ -104,18 +106,24 @@ impl Parts {
                 return None;
             }
             let rows = (had * 2).min(self.most);
-            self.texture = make(device, rows);
+            let texture = make(device, rows);
+            // The card has what is there already, and many thousands of them take long to get there again.
+            let mut encoder = device.create_command_encoder(&Default::default());
+            encoder.copy_texture_to_texture(
+                self.texture.as_image_copy(),
+                texture.as_image_copy(),
+                self.texture.size(),
+            );
+            // Before the old one goes.
+            queue.submit([encoder.finish()]);
+            self.texture = texture;
             self.free.give(had * ACROSS, (rows - had) * ACROSS);
             self.all.resize((rows * ACROSS) as usize, Part::default());
             grown = true;
         };
         let to = (at + n) as usize;
         self.all[at as usize..to].copy_from_slice(parts);
-        let rows = if grown {
-            0..self.texture.height()
-        } else {
-            at / ACROSS..(at + n).div_ceil(ACROSS)
-        };
+        let rows = at / ACROSS..(at + n).div_ceil(ACROSS);
         let part = |row: u32| (row * ACROSS) as usize;
         let list: Vec<[i16; 16]> = self.all[part(rows.start)..part(rows.end)]
             .iter()

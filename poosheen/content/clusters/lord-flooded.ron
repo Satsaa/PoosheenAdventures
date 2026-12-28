@@ -1,0 +1,10 @@
+(
+    name: "What came up",
+    about: "The floor was dry when one last looked.",
+    traces: Some((only: ["flooding", "mire-wyrm"], weight: 3.2)),
+    weight: 1,
+    by: [(Open, 3), (Edge, 1)],
+    bed: Some((of: Liquid, wide: (3, 6), deep: (3, 4))),
+    things: [
+    ],
+)

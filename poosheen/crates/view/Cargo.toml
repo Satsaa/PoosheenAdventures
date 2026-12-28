@@ -36,5 +36,9 @@ pollster = "0.4"
 wgpu = { version = "31", features = ["webgl"] }
 wasm-bindgen-futures = "0.4"
 
+[dev-dependencies]
+# A card that draws nothing, for what is only to measure this side of it.
+wgpu = { version = "31", features = ["noop"] }
+
 [lints]
 workspace = true

@@ -1,0 +1,3 @@
+// It loses a little with each step, and knows exactly how much.
+(name: "Glint of gold", from: Mark("gold-glint"), many: 26, life: 1.4, starts: (-0.4, 1.0), spread: 1.05, moves: (0, 0, -0.3), varies: 1, blinks: 0.9, shape: Spark,
+ colors: [0xfffce8, 0xffe880, 0xf0b038], glows: 0.9)

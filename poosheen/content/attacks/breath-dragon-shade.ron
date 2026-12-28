@@ -1,7 +1,8 @@
-// Lamps go out where it has been, and some do not light again.
+// It does not go out where this has been. It was never lit.
 (
-    name: "Breath of the dark",
-    fit: (needs: ["dragon", "foe"], weight: 4, only: ["dark", "dungeon", "night", "cave"], suits: [("dungeon", 2)], never: ["fire", "ice"]),
+    name: "Dragon shade",
+    fit: (needs: ["dragon", "foe"], only: ["shade-wyrm"], weight: 40),
+    words: ["breath", "darkening"],
     strikes: Reach(far: 2.4, wide: 1.8),
     seconds: (1.0, 1.1, 0.7),
     frames: (9, 12, 7),

@@ -6,7 +6,8 @@ use crate::recipe::{Look, Recipe};
 use crate::scene::{Acts, Body, Once};
 use crate::shade::girth;
 use crate::snow::crown;
-use art::{Baker, Bitmap};
+use crate::work;
+use art::{Baker, Bitmap, Measured};
 use content::ways::{Face, Opening, Seen};
 use content::{Biome, Content, Model, Ref, Stands, Thing};
 use core_::geom::Dir8;
@@ -14,6 +15,8 @@ use core_::wire::write;
 use core_::{Grown, Placed, Point, Rng};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+use web_time::Instant;
 
 /// Clips one model can have.
 const CLIPS: u32 = 64;
@@ -92,6 +95,8 @@ pub struct Things {
     made: Mutex<Wardrobe>,
     fires: Mutex<HashMap<StripId, Option<Arc<Fires>>>>,
     rooms: Mutex<HashMap<StripId, Option<[i32; 4]>>>,
+    /// Of those that are not known yet, how far that got.
+    measured: Mutex<HashMap<StripId, Measured>>,
 }
 
 impl Things {
@@ -137,6 +142,7 @@ impl Things {
             made: Mutex::new(made),
             fires: Mutex::default(),
             rooms: Mutex::default(),
+            measured: Mutex::default(),
         }
     }
 
@@ -456,6 +462,7 @@ impl Things {
         if let Some(r) = known().get(&id) {
             return *r;
         }
+        let _watch = work::watch(work::Part::Room);
         let found = self.with(id, |m| {
             let name = m.clips.keys().nth(clip_of(id))?;
             let view = view_of(id);
@@ -468,6 +475,47 @@ impl Things {
         found
     }
 
+    /// The same for who has only so much time. `None` when that was not enough: then it is known sooner the next time.
+    pub fn room_soon(&self, id: StripId, patience: Duration) -> Option<Option<[i32; 4]>> {
+        if id.0 >= Self::IDS {
+            return Some(None);
+        }
+        let known = || self.rooms.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(r) = known().get(&id) {
+            return Some(*r);
+        }
+        let _watch = work::watch(work::Part::Room);
+        let started = Instant::now();
+        if patience.is_zero() {
+            return None;
+        }
+        let mut under_way = self.measured.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut so_far = under_way.remove(&id).unwrap_or_default();
+        let found = self.with(id, |m| {
+            let Some(name) = m.clips.keys().nth(clip_of(id)) else {
+                return Some(None);
+            };
+            let baker = Baker::new(m, self.px as u16);
+            while started.elapsed() < patience {
+                if let Some(r) = baker.room_soon(name, view_of(id), &mut so_far) {
+                    let (x, y) = (r.pivot.x, r.pivot.y);
+                    return Some(Some([x, y, i32::from(r.w) - x, i32::from(r.h) - y]));
+                }
+            }
+            None
+        });
+        let found = found.unwrap_or(Some(None));
+        match found {
+            Some(r) => {
+                known().insert(id, r);
+            }
+            None => {
+                under_way.insert(id, so_far);
+            }
+        }
+        found
+    }
+
     /// What burns on a picture. It follows from the bones alone, so it is there at once.
     pub fn fires(&self, id: StripId) -> Option<Arc<Fires>> {
         if id.0 >= Self::IDS {
@@ -477,6 +525,7 @@ impl Things {
         if let Some(f) = known().get(&id) {
             return f.clone();
         }
+        let _watch = work::watch(work::Part::Room);
         let found = self.with(id, |m| {
             let (name, clip) = m.clips.iter().nth(clip_of(id))?;
             let view = view_of(id);

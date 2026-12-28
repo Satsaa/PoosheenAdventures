@@ -1414,6 +1414,25 @@ fn ground_stays_near_its_spot() {
     }
 }
 
+/// Who lays a chunk bit by bit has the same in the end.
+#[test]
+fn a_chunk_may_be_laid_in_turns() {
+    let c = content();
+    let (mut one, mut other) = (Tileset::new(&c, 32), Tileset::new(&c, 32));
+    for a in &areas(&c) {
+        for y in 0..=(a.h - 1) / CHUNK {
+            for x in 0..=(a.w - 1) / CHUNK {
+                let at = Point::new(x, y);
+                let mut laying = other.begin(a, at);
+                while !other.go_on(a, &mut laying, 5) {}
+                assert!(laying.is_over());
+                let turns = other.finish(a, laying);
+                assert_eq!(format!("{:?}", one.lay(a, at)), format!("{turns:?}"));
+            }
+        }
+    }
+}
+
 /// Where bands of one sort meet at a corner, they neither overlap nor leave a gap: beside every shore pixel
 /// the first pixel of liquid is drawn by exactly one of them.
 #[test]
