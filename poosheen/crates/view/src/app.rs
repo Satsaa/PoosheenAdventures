@@ -4,8 +4,10 @@
 use crate::frame::Overlay;
 use crate::render::{Renderer, features, limits};
 use crate::settings::{Level, What};
+use crate::trail::Trail;
 use crate::viewer::{Switch, Took, Viewer};
 use crate::watch::{Next, Rescue, Watch, tried};
+use crate::work;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -69,6 +71,10 @@ struct Card {
     /// When it was got.
     since: Instant,
     way: UnderWay,
+    trail: Trail,
+    /// Whether its times were taken in the last picture, and which area that showed.
+    timed: bool,
+    area: Option<usize>,
 }
 
 /// The pictures a card was given and has not finished. A page is called for every picture of the screen, however far
@@ -98,12 +104,13 @@ impl UnderWay {
     }
 
     /// Everything given to the card so far belongs to one more picture.
-    fn add(&mut self, queue: &wgpu::Queue) {
+    fn add(&mut self, queue: &wgpu::Queue, done: impl FnOnce() + Send + 'static) {
         self.last = Instant::now();
         self.many.fetch_add(1, Ordering::Relaxed);
         let many = self.many.clone();
         queue.on_submitted_work_done(move || {
             many.fetch_sub(1, Ordering::Relaxed);
+            done();
         });
     }
 }
@@ -228,6 +235,9 @@ async fn card(window: Arc<Window>, context: Option<u32>) -> Result<Card, String>
         context,
         since: Instant::now(),
         way: UnderWay::new(),
+        trail: Trail::default(),
+        timed: false,
+        area: None,
     })
 }
 
@@ -249,6 +259,7 @@ impl<H: Host> App<H> {
         if w > 0 && h > 0 {
             (c.config.width, c.config.height) = (w, h);
             c.surface.configure(c.renderer.device(), &c.config);
+            c.trail.event(format!("window {w}x{h}"));
         }
     }
 
@@ -277,20 +288,26 @@ impl<H: Host> App<H> {
             let taken = context != c.context;
             let lost = said
                 .lost
-                .or_else(|| taken.then(|| "the browser took it away".into()));
-            if let Some(why) = lost {
+                .or_else(|| taken.then(|| ("the browser took it away".into(), Instant::now())));
+            if let Some((why, end)) = lost {
                 // The card's own words are long and cut short, and tell little.
                 let (held, most) = crate::owned::held();
                 let long = c.since.elapsed().as_secs();
-                let why = format!("after {long} s with {held} MB on it, {most} at most: {why}");
+                let trail = c.trail.tell(end);
+                let place = self.viewer.whereabouts();
+                let why = format!(
+                    "after {long} s with {held} MB on it, {most} at most: {why}).\n\n{}\n{place}\n{trail}",
+                    c.name
+                );
+                self.viewer.lost = Some(why.clone());
                 self.card = None;
                 if self.rescue.lose() {
                     self.host.trouble(Some(&format!(
-                        "The graphics card was lost ({why}). The picture begins again by itself."
+                        "The graphics card was lost, and the picture begins again by itself. A picture of this helps to find out why.\n\nLost {why}"
                     )));
                 } else {
                     self.host
-                        .failed(&format!("the graphics card was lost again ({why})"));
+                        .failed(&format!("the graphics card was lost again {why}"));
                     events.exit();
                 }
                 return;
@@ -533,7 +550,22 @@ impl<H: Host> App<H> {
         }
         let begun = Instant::now();
         c.renderer.queue().present(target);
-        c.way.add(c.renderer.queue());
+        let shadows = took.as_ref().map_or(0, |t| t.stats.anew);
+        c.way
+            .add(c.renderer.queue(), c.trail.give(&work::take(), shadows));
+        if timed != c.timed {
+            c.timed = timed;
+            c.trail.event(if timed {
+                "begins to take times"
+            } else {
+                "takes no more times"
+            });
+        }
+        let area = self.viewer.area_shown();
+        if area != c.area {
+            c.area = area;
+            c.trail.event(format!("goes to {area:?}"));
+        }
         wait += begun.elapsed();
         if let Some(took) = &mut took {
             took.wait = wait;

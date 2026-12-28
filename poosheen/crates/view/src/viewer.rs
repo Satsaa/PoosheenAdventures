@@ -262,6 +262,8 @@ pub struct Viewer {
     pace: Pace,
     smooth: Smooth,
     pub gauge: Gauge,
+    /// What was known when the card was last lost, for the next report.
+    pub lost: Option<String>,
     /// See [`Renderer::covered`].
     pub covered: bool,
     /// Something else is looked at in front of the world, which then only needs to be drawn now and then.
@@ -416,6 +418,7 @@ impl Viewer {
             share: 0.0,
             stop: false,
             gauge: Gauge::default(),
+            lost: None,
             sprites: Vec::new(),
             soon: Vec::new(),
             lamps: Vec::new(),
@@ -1351,6 +1354,30 @@ impl Viewer {
         }
     }
 
+    /// The area that is shown.
+    pub fn area_shown(&self) -> Option<usize> {
+        self.scene.as_ref().map(|s| s.index)
+    }
+
+    /// Where one is and with which settings, in a line.
+    pub fn whereabouts(&self) -> String {
+        let (area, seed, at, _, window, hour) = self.spot();
+        let g = &self.settings.graphics;
+        let zoom = match self.zoom() {
+            Zoom::Near(n) => format!("zoom {n}"),
+            Zoom::Far(..) => "map".into(),
+        };
+        format!(
+            "seed {seed}, area {area} at {:.0},{:.0}, hour {hour:.1}, {zoom}, {}x{}, {} ({})",
+            at.0,
+            at.1,
+            window.0,
+            window.1,
+            g.preset(),
+            g.level().name()
+        )
+    }
+
     fn spot(&self) -> gauge::Spot {
         let s = &self.settings;
         let area = self.scene.as_ref().map_or(0, |s| s.index);
@@ -1419,6 +1446,8 @@ impl Viewer {
                 ),
             ),
         ];
+        let lost = self.lost.iter().map(|l| ("lost before", l.clone()));
+        let about: Vec<_> = about.into_iter().chain(lost).collect();
         self.gauge.end(&about);
     }
 

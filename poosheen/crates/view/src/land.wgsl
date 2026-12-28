@@ -123,6 +123,16 @@ fn blocked(p: vec2<i32>, z: i32, way: vec3<f32>, most: i32, where_to: u32, own_r
     return much;
 }
 
+// What light.wgsl asks of the pixel in the middle of a spot to tell whether it lies on the same surface as another: its
+// height, and whether it is a thing or nothing at all. With the shadow that is all of a spot that a blurred one follows from:
+// see `fs_stirred` in soft.wgsl.
+fn seen_of(k: i32, c: vec4<f32>) -> vec2<f32> {
+    if k == 0 {
+        return vec2<f32>(1.0);
+    }
+    return vec2<f32>(c.x, c.y + select(0.0, 128.0 / 255.0, (k & 32) != 0));
+}
+
 @fragment
 fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let grain = i32(r.high.z);
@@ -131,13 +141,15 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         return vec4<f32>(0.0);
     }
     let where_to = square(p).x;
-    // Most squares have nothing in the way, and need not be asked what they are.
-    if where_to == 0u {
+    // Most squares have nothing in the way, and need not be asked what they are, unless somebody keeps what is found.
+    if where_to == 0u && grain == 1 {
         return vec4<f32>(0.0);
     }
     let k = kind(p);
-    if k == 0 {
-        return vec4<f32>(0.0);
+    let c = textureLoad(rest, p, 0);
+    let seen = seen_of(k, c);
+    if where_to == 0u || k == 0 {
+        return vec4<f32>(0.0, 0.0, seen);
     }
     let n = normalize(textureLoad(normals, p, 0).xyz * 255.0 - 128.0);
     let what = select(k & 31, 0, (k & 32) != 0);
@@ -145,8 +157,8 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let craggy = (what >= 1 && what <= 8) || (what == EDGE && n.z < 0.9);
     if craggy && dot(n, r.way.xyz) < -0.4 {
         // It looks far enough away from the sun to have none of it, however round its corners are.
-        return vec4<f32>(0.0);
+        return vec4<f32>(0.0, 0.0, seen);
     }
-    let far = blocked(p, height_of(textureLoad(rest, p, 0)), r.way.xyz, i32(r.way.w), where_to, craggy);
-    return vec4<f32>(far.x, select(0.0, 1.0 - sqrt(far.y), far.x > 0.0), 0.0, 1.0);
+    let far = blocked(p, height_of(c), r.way.xyz, i32(r.way.w), where_to, craggy);
+    return vec4<f32>(far.x, select(0.0, 1.0 - sqrt(far.y), far.x > 0.0), seen);
 }

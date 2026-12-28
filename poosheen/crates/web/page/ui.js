@@ -344,8 +344,9 @@ function show() {
   const wrong = trouble();
   if (wrong !== told) {
     told = wrong;
-    $("failed").hidden = true;
+    // Once the picture is back, what was said stays until it is closed: there is more of it than is read in a moment.
     if (wrong) {
+      $("failed").hidden = true;
       const [says, end] = JSON.parse(wrong);
       over = end;
       failed(says, !end);

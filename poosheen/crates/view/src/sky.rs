@@ -217,6 +217,7 @@ pub fn bolt(
         color: [r, g, b],
         power: 0.9 * now.bright.sqrt(),
         moves: true,
+        before: 0,
     });
 }
 

@@ -884,7 +884,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
                 free -= shade(before - spot.xy, id, more.y) * l.k.lamp_shadow_strength;
             }
             // The mask does not know that a flame that flickers reaches less far.
-            if filled && more.z > 0.0 && far < spot.w && free > 0.0 {
+            if filled && more.z >= 1.0 && far < spot.w && free > 0.0 {
                 free *= 1.0 - in_steps(p, 0.8 * thrown_shade(p, z, thing, i32(more.z) - 1, near_by)) * l.k.lamp_shadow_strength;
             }
             if filled && (k & 63) == OUTSIDE {
@@ -905,7 +905,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> Seen {
                 continue;
             }
             if mirrors && l.k.reflection_lamps > 0.0 {
-                shimmer += what.xyz * power * free * flame_in_water(vec2<f32>(world), z, spot);
+                shimmer += what.xyz * power * free * flame_in_water(vec2<f32>(world), z, spot, fract(more.z) * 64.0);
             }
             // Falls off fast at first and runs out gently.
             let left = 1.0 - far / spot.w;

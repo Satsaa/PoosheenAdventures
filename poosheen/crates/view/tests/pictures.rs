@@ -631,6 +631,7 @@ fn shadows_that_are_kept_are_not_drawn_again() {
     }];
     let lamp = Lamp {
         moves: false,
+        before: 0,
         at: Point::new(150, 110),
         z: 0,
         up: 12,
@@ -1312,6 +1313,7 @@ fn only_shadows_that_change_are_drawn_again() {
     set.sprites = vec![tree(100), tree(230)];
     set.lamps = vec![Lamp {
         moves: false,
+        before: 0,
         at: Point::new(150, 110),
         z: 0,
         up: 12,
@@ -1373,6 +1375,70 @@ fn only_shadows_that_change_are_drawn_again() {
     change(&set, "shadows are shorter");
 }
 
+/// What land keeps from the sun is found once and then kept, whoever walks by and wherever one looks, and what is kept
+/// looks as if it were found anew.
+#[test]
+fn shadows_of_land_are_kept_and_true() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut keeps = Offscreen::new().expect("something to draw with");
+    let mut fresh = Offscreen::new().expect("something to draw with");
+    let size = (400, 280);
+    let drawn = |off: &mut Offscreen, v: &mut Viewer| {
+        let canvas = off.canvas(size.0, size.1);
+        let view = canvas.create_view(&Default::default());
+        // Until every picture is there.
+        let took = (0..50).find_map(|_| {
+            let t = v.draw(&mut off.renderer, &view, None).expect("a world");
+            (t.stats.waiting == 0).then_some(t.stats)
+        });
+        let took = took.expect("all pictures");
+        (pixels(&off.read(&canvas).expect("a picture")), took)
+    };
+    let mut shaded = 0;
+    let steps = core_::trials(12) as i32;
+    for quality in ["medium", "best"] {
+        for (hour, area, at) in [
+            (17.5, 0, (30, 38)),
+            (8.0, 0, (56, 66)),
+            (22.0, 0, (56, 66)),
+            (9.0, 3, (18, 9)),
+        ] {
+            let mut v = viewer(hour, Zoom::Near(1), size);
+            v.draw_by(|g| g.choose(quality)).expect("a preset");
+            v.go(area, Some(Point::new(at.0, at.1)));
+            let (first, all) = drawn(&mut keeps, &mut v);
+            let (again, still) = drawn(&mut keeps, &mut v);
+            assert!(first == again, "what stands still looks different");
+            assert_eq!(still.fallen, 0, "of {} some are found again", all.fallen);
+            shaded += all.fallen;
+            for step in 0..steps {
+                // First only the folk move, then the view does as well.
+                v.advance(0.15);
+                if step > steps / 3 {
+                    let far = f64::from(step % 5 * 7 + 1);
+                    v.drag(far, 5.0 - far);
+                }
+                let (kept, some) = drawn(&mut keeps, &mut v);
+                assert!(
+                    all.fallen == 0 || some.fallen < all.fallen,
+                    "step {step}: all are found again"
+                );
+                // Under another sun all is lost.
+                v.settings.hour = hour + 1.0;
+                drawn(&mut fresh, &mut v);
+                v.settings.hour = hour;
+                let anew = drawn(&mut fresh, &mut v).0;
+                let wrong = kept.iter().zip(&anew).filter(|(a, b)| a != b).count();
+                assert_eq!(
+                    wrong, 0,
+                    "pixels are wrong at step {step}, {quality}, {hour} in area {area}"
+                );
+            }
+        }
+    }
+    assert!(shaded > 0, "no land throws a shadow");
+}
+
 #[test]
 fn light_stays_where_it_belongs() {
     let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1401,6 +1467,7 @@ fn light_stays_where_it_belongs() {
     let (at, reach) = (Point::new(190, 90), 40.0);
     set.lamps = vec![Lamp {
         moves: false,
+        before: 0,
         at,
         z: 0,
         up: 12,

@@ -477,6 +477,7 @@ fn a_lamp_throws_shadows_away_from_itself() {
                 up: 30.0,
                 lamp: Some(Lamp {
                     moves: false,
+                    before: 0,
                     at: Point::new(FOOT.x + x, FOOT.y + y),
                     z: 0,
                     up: 24,
@@ -510,6 +511,7 @@ fn shadows_do_what_the_settings_say() {
         knobs.set(knob, value);
         let lamp = Lamp {
             moves: false,
+            before: 0,
             at: Point::new(FOOT.x - 40, FOOT.y),
             z: 0,
             up: 24,
@@ -600,6 +602,7 @@ fn no_shadow_lies_on_the_top_of_a_wall_indoors() {
     let mut on_ground = |land: bool, top: bool, up: f32, lamp: Option<(i32, i32)>| {
         let lamp = lamp.map(|(x, y)| Lamp {
             moves: false,
+            before: 0,
             at: Point::new(FOOT.x + x, FOOT.y + y),
             z: 0,
             up: 24,
