@@ -1,0 +1,19 @@
+// It has handles so that two can carry it, and neither can let go first.
+(
+    front: 0.5,
+    skins: [
+        (ramp: "gold", shine: 1, polish: 0.7),
+        (ramp: "umber"),
+        (ramp: "crimson", shine: 0.9, polish: 0.7),
+    ],
+    parts: [
+        (skin: 0, shape: Cone(base: 0.16, tip: 0.08, height: 0.1)),
+        (skin: 0, shape: Egg((0.24, 0.24, 0.26)), at: (0, 0, 0.36)),
+        (skin: 1, shape: Drum(r: 0.245, half: 0.03, round: 0.01), at: (0, 0, 0.4)),
+        (skin: 0, shape: Drum(r: 0.11, half: 0.09, round: 0.01), at: (0, 0, 0.62)),
+        (skin: 0, shape: Ring(r: 0.13, tube: 0.03), at: (0, 0, 0.72)),
+        (skin: 0, shape: Ring(r: 0.08, tube: 0.025), at: (0.24, 0, 0.56), mirror: true, turn: (90, 0, 0)),
+        (skin: 2, shape: Ball(0.045), at: (0, 0.24, 0.4)),
+    ],
+    views: 1,
+)

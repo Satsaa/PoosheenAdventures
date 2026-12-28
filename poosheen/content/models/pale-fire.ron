@@ -1,0 +1,22 @@
+// Black claws around a flame that is cold.
+(
+    front: 0.6,
+    skins: [
+        (ramp: "obsidian", shine: 0.8, polish: 0.6),
+        (ramp: "ice", glow: 1, bare: true),
+        (ramp: "light", glow: 1, bare: true),
+    ],
+    bones: [(name: "fire", at: (0, 0, 0.62)), (name: "lick", parent: Some("fire"), at: (0, 0, 0.1))],
+    parts: [
+        (skin: 0, shape: Crystal(sides: 5, foot: 0.22, wide: 0.07, at: 1, height: 0.44, uneven: 0.3)),
+        (skin: 0, times: 5, shape: Limb(to: ("0.1 * sin(72 * i)", "0.1 * cos(72 * i)", 0.24), from_r: 0.045, to_r: 0.015), at: ("0.06 * sin(72 * i)", "0.06 * cos(72 * i)", 0.42)),
+        (bone: "fire", skin: 1, shape: Egg((0.09, 0.09, 0.1))),
+        (bone: "lick", skin: 1, shape: Limb(to: (0, 0, 0.24), from_r: 0.065, to_r: 0.01), join: Soft(0.05)),
+        (bone: "fire", skin: 2, shape: Egg((0.04, 0.04, 0.06)), at: (0, 0.07, -0.01)),
+    ],
+    clips: {"idle": (seconds: 1.6, frames: 8, tracks: [
+        (bone: "lick", of: Turn, waves: [(amount: (0, 14, 0))]),
+        (bone: "lick", of: Swell, waves: [(amount: (0, 0, 0.25), turns: 2, phase: 0.1)]),
+    ])},
+    views: 1,
+)

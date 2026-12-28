@@ -1,0 +1,9 @@
+(
+    name: "Unfallen stone",
+    about: "It was told to go up. Nobody remembers the word for down.",
+    tags: ["stone", "magic", "wrong"],
+    models: [("hover-stone", 1)],
+    solid: true,
+    light: (color: 0x8c7cf4, reach: 1.8, height: 0.5, power: 0.4),
+    company: [(of: [("hover-stone", 1), ("pebbles", 1)], many: 0.5, within: 2)],
+)

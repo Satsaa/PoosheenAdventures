@@ -1,0 +1,9 @@
+(
+    about: "Something large lay down here, and people moved around it.",
+    of: ["bone"],
+    words: {
+        "rib": ["Rib", "Jaw", "Spine", "Knuckle", "Skull", "Collarbone"],
+        "giant": ["Giant", "Grandmother Wyrm", "First Beast", "Sleeper"],
+    },
+    forms: {"cave": [("The {giant}'s {rib}", 8), ("{like} {rib}", 6), ("{rib} Hollow", 4)]},
+)

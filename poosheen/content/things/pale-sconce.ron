@@ -1,0 +1,10 @@
+(
+    name: "Pale hand",
+    about: "It came out of the wall to hold this. One does not thank it.",
+    tags: ["wall-lamp", "dark"],
+    models: [("pale-sconce", 1)],
+    lives: [(at: "black", weight: 10)],
+    aside: Some("pale-sconce-aside"),
+    stands: Wall,
+    light: (color: 0x9cc8f0, reach: 4, height: 1.1, power: 0.95, flicker: 0.1),
+)

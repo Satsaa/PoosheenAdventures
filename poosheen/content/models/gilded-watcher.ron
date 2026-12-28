@@ -1,0 +1,23 @@
+// A statue in gold leaf. Under it is a person, they say, or was.
+(
+    front: 0.6,
+    skins: [
+        (ramp: "gold", shine: 1, polish: 0.7),
+        (ramp: "umber", grain: Some(Rock(0.2))),
+        (ramp: "soot"),
+    ],
+    parts: [
+        (skin: 1, shape: Box((0.3, 0.3, 0.09), 0.01), at: (0, 0, 0.09)),
+        (skin: 0, shape: Cone(base: 0.24, tip: 0.15, height: 0.5), at: (0, 0, 0.18)),
+        (skin: 0, shape: Egg((0.22, 0.17, 0.16)), at: (0, 0, 0.68), join: Soft(0.05)),
+        (skin: 0, shape: Egg((0.17, 0.16, 0.18)), at: (0, 0.02, 0.94)),
+        (skin: 0, shape: Cone(base: 0.055, tip: 0.01, height: 0.16), at: (0.1, 0, 1.06), turn: (0, 14, 0), mirror: true),
+        (skin: 0, shape: Limb(to: (-0.14, 0.14, -0.1), from_r: 0.06, to_r: 0.05), at: (0.2, 0.04, 0.68), mirror: true),
+        (skin: 1, shape: Limb(to: (0, 0, 0.62), from_r: 0.022, to_r: 0.022), at: (0, 0.24, 0.18)),
+        (skin: 0, shape: Crystal(sides: 4, foot: 0.02, wide: 0.05, at: 0.3, height: 0.18), at: (0, 0.24, 0.78)),
+    ],
+    marks: [
+        (skin: 2, shape: Egg((0.03, 0.1, 0.045)), at: (0.07, 0.17, 0.95), mirror: true, keep: true),
+    ],
+    views: 1,
+)

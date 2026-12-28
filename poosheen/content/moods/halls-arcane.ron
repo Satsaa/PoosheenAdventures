@@ -1,0 +1,9 @@
+(
+    name: "Unread light",
+    about: "Blue at the edges, as if somebody had just stopped talking.",
+    over: Within,
+    keys: [
+        (at: 0, sky: 0x7c78d8, sky_power: 0.6, lamps: 1.3, haze: 1.0, own: 0.3, deep: 0.74),
+    ],
+    brings: [("crystal-motes", 0.5)],
+)

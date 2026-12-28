@@ -1,0 +1,6 @@
+// Somebody had it dipped. It has not complained, as far as anybody knows.
+(
+    names: ["Gilded", "Golden", "Minted"],
+    fit: (weight: 5, needs: ["foe"], only: ["gold"], suits: [("mineral", 9), ("ghostly", 1.5), ("mimic", 3), ("boss", 2), ("miniboss", 1.6)], never: ["dragon"]),
+    ramps: [("main", ["gold", "brass"]), ("pale", ["cream"]), ("dark", ["plum"]), ("accent", ["crimson", "petal-violet"]), ("horn", ["brass"]), ("cloth", ["crimson", "plum"]), ("cloth2", ["cream"]), ("iris", ["petal-red"]), ("glare", ["petal-red", "ice"]), ("metal", ["gold"]), ("trim", ["crimson"]), ("stone", ["gold"])],
+)

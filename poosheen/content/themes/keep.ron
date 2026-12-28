@@ -3,7 +3,7 @@
     about: "Grey halls with banners.",
     tags: ["court", "stone"],
     of: ["dungeon"],
-    at: [("grass", 1.5), ("path", 1.5), ("court", 2)],
+    at: [("grass", 1.5), ("path", 1.5), ("court", 2), ("tame", 2), ("uneasy", 1.2), ("savage", 0.5), ("abyssal", 0.2)],
     weight: 1,
     floor: [("castle", 3), ("plaza", 1)],
     wall: [("castle", 1)],

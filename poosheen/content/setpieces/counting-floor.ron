@@ -1,0 +1,20 @@
+(
+    name: "Counting floor",
+    about: "The heaps were level once. Somebody started again from the beginning.",
+    serves: ["room", "treasure", "treasure-room", "key", "switch", "hub", "hoard", "prize"],
+    only: ["gold"],
+    weight: 1.4,
+    lay: [
+        " c.h ",
+        "haaac",
+        ".a.a.",
+        "caaah",
+        " u.c ",
+    ],
+    key: {
+        'c': Things([("coin-spill", 1)]),
+        'h': Things([("coin-heap", 1)]),
+        'u': Things([("golden-urn", 1)]),
+        'a': Accent,
+    },
+)

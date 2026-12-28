@@ -118,7 +118,8 @@ a whole body in `plans`. `fit` says whom it suits.
 | `rules`, `twists` | a step in the plan of a dungeon, and what makes a puzzle odd | the pattern they `find` |
 | `crossings` | how one gets over something | what it is `over` |
 | `scenes`, `clusters`, `growths` | what lies together or grows outdoors | the tags of the country in `only`, `at` |
-| `themes`, `places` | the look of an inside, and a sort of inside | tags |
+| `themes`, `places` | the look of an inside, and a sort of inside | tags, and odds by how hard it is |
+| `tiers` | a point on the way from easy to hard, `at` which the odds others give for it hold | `at` of `themes` and `moods`, `suits` of coats |
 
 ```ron
 // setpieces/tea-for-one.ron
@@ -163,7 +164,8 @@ A particle comes with a `mood`, a biome (`air`), or a clip of a model that has i
 
 One file in `biomes`. A test wants each to be known at a glance: its own ground, tint and first `air`, and at least five
 sorts of growth. Growth comes by itself where `only` of a `growths` entry fits its tags. New ground is an entry of
-`materials`, with the colors of a `ramps`.
+`materials`, with the colors of a `ramps`. What was let into laid slabs (rivets, frames, runes) is a layer `Inlay` of the same
+size as the slabs, and `glow` lets a layer shine.
 
 ## Words
 

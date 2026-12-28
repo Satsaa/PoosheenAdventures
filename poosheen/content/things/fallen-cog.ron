@@ -1,0 +1,9 @@
+(
+    name: "Fallen cog",
+    about: "It rolled this far and lay down in the way. Strong hands could set it aside.",
+    tags: ["stone", "machine", "metal"],
+    models: [("great-gear", 1)],
+    lives: [(at: "machine", weight: 5)],
+    solid: true,
+    gate: (needs: Can("lift")),
+)

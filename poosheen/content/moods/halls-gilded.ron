@@ -1,0 +1,9 @@
+(
+    name: "Lamplight on gold",
+    about: "Warm, and not quite friendly. It comes back from every wall.",
+    over: Within,
+    keys: [
+        (at: 0, sky: 0xb08c78, sky_power: 0.6, lamps: 1.4, haze: 1.0, own: 0.3, deep: 0.74),
+    ],
+    brings: [("gilt-motes", 0.5)],
+)

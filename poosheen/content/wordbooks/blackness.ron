@@ -1,0 +1,12 @@
+(
+    about: "Names given by people who came back and would not talk about it.",
+    of: ["black"],
+    words: {
+        "night": ["Night", "Hush", "Nothing", "Dark", "Undoing"],
+        "maw": ["Maw", "Throat", "Threshold", "Heart", "Floor"],
+    },
+    forms: {
+        "dungeon": [("{maw} of the {night}", 7), ("{like} {maw}", 7), ("The Last {maw}", 2)],
+        "cave": [("{maw} of the {night}", 7), ("{like} {maw}", 7)],
+    },
+)

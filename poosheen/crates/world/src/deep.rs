@@ -99,24 +99,17 @@ fn brief(plan: &Plan, i: usize, sure: &[Vec<Ref<Ability>>]) -> Brief {
     have.sort_unstable();
     have.dedup();
     let all = plan.keys.iter().map(|k| k.0);
-    let stage = d
-        .sites
-        .iter()
-        .filter_map(|s| plan.stage[s.zone as usize])
-        .max()
-        .unwrap_or(0);
-    let along = f32::from(stage + 1) / f32::from(plan.stages.max(1));
+    let along = plan.along(d);
     Brief {
         why: d.why,
         entrances,
         tags: d.tags.clone(),
-        threat: (plan.settings.threat
-            * if d.end {
-                1.0
-            } else {
-                (0.1 + 0.75 * along).min(0.9)
-            })
-        .min(1.0),
+        hard: plan.hard(d),
+        tier: plan.hard(d).and_then(|h| {
+            plan.content
+                .tier(h, &mut plan.rng.fork("tier").nth(i as u64))
+        }),
+        threat: (plan.settings.threat * if d.end { 1.0 } else { 0.15 + 0.7 * along }).min(1.0),
         maybe: all.filter(|a| !have.contains(a)).collect(),
         have,
         holds: d.holds.clone(),
@@ -124,7 +117,7 @@ fn brief(plan: &Plan, i: usize, sure: &[Vec<Ref<Ability>>]) -> Brief {
         size: if home { 1.0 } else { plan.settings.depths }
             * if d.end {
                 1.5
-            } else if stage == 0 {
+            } else if along <= 0.0 {
                 0.6
             } else {
                 0.8 + 0.4 * along

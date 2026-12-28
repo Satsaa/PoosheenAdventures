@@ -1,0 +1,20 @@
+// Four sides, and something written on each that wants to be said aloud.
+(
+    kinds: 3,
+    skins: [
+        (ramp: "midnight", grain: Some(Rock(0.22))),
+        (ramp: "slate"),
+        (ramp: "indigo-glow", glow: 0.7),
+    ],
+    parts: [
+        (skin: 1, shape: Box((0.34, 0.34, 0.07), 0), at: (0, 0, 0.07)),
+        (skin: 0, shape: Box((0.24, 0.24, 0.44), 0.02), at: (0, 0, 0.56)),
+        (skin: 1, shape: Box((0.3, 0.3, 0.05), 0), at: (0, 0, 1.03)),
+        (skin: 0, shape: Crystal(sides: 4, foot: 0.3, wide: 0.3, at: 0.05, height: 0.2), at: (0, 0, 1.07), turn: (0, 0, 45)),
+    ],
+    marks: [
+        (skin: 2, times: 3, shape: Box((0.012, 0.1, 0.075), 0), at: ("roll(-0.05, 0.05, i)", 0.24, "0.22 + 0.24 * i"), keep: true),
+        (skin: 2, times: 3, shape: Box((0.055, 0.1, 0.012), 0), at: ("roll(-0.05, 0.05, i + 10)", 0.24, "0.22 + 0.24 * i + roll(-0.04, 0.05, i + 20)"), turn: (0, "roll(-50, 50, i + 30)", 0), keep: true),
+    ],
+    views: 1,
+)

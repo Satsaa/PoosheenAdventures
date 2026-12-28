@@ -1,0 +1,22 @@
+// Nobody ever counted it. Somebody meant to.
+(
+    front: 0.5,
+    kinds: 4,
+    dials: [("wide", (0.8, 1.1)), ("high", (0.75, 1.15))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
+    skins: [
+        (ramp: "gold", shine: 1, polish: 0.6, grain: Some(Scales(0.09))),
+        (ramp: "gold", shine: 1, polish: 0.7),
+        (ramp: "crimson", shine: 0.9, polish: 0.7),
+    ],
+    dyes: [(2, ["crimson", "teal", "violet"])],
+    parts: [
+        (skin: 0, shape: Egg((0.38, 0.32, 0.22)), at: (0, 0, 0.02)),
+        (skin: 0, shape: Egg((0.2, 0.18, 0.18)), at: ("roll(-0.1, 0.1, 1)", -0.04, 0.16), join: Soft(0.08)),
+        (skin: 1, times: 9, shape: Drum(r: 0.055, half: 0.014, round: 0.004), at: ("0.4 * sin(i * 137)", "0.34 * cos(i * 137)", "0.02 + 0.02 * lot(i, 3)"), turn: ("roll(-25, 25, i + 40)", "roll(-25, 25, i + 60)", 0)),
+        (skin: 1, times: 4, shape: Drum(r: 0.055, half: 0.014, round: 0.004), at: ("roll(-0.2, 0.2, i + 5)", "roll(0.08, 0.22, i + 9)", "roll(0.16, 0.24, i + 14)"), turn: ("roll(-70, -20, i + 80)", "roll(-30, 30, i + 90)", 0)),
+        (skin: 2, shape: Crystal(sides: 6, foot: 0.05, wide: 0.06, at: 0.4, height: 0.11), at: (0.12, 0.2, 0.18), turn: (-30, 20, 0)),
+    ],
+    views: 1,
+)

@@ -3,7 +3,7 @@
     about: "It is all one mushroom, some say, and we are walking about on it.",
     tags: ["mushrooms", "plant", "glow"],
     of: ["cave"],
-    at: [("mushrooms", 60), ("wooded", 1.5), ("bog", 3), ("cold", 0.1), ("dry", 0.05), ("hot", 0.1)],
+    at: [("mushrooms", 60), ("wooded", 1.5), ("bog", 3), ("cold", 0.1), ("dry", 0.05), ("hot", 0.1), ("tame", 0.7), ("uneasy", 3), ("abyssal", 0.2)],
     weight: 0.2,
     floor: [("forest_floor", 1), ("dirt", 1), ("mud", 1)],
     wall: [("mossy_rock", 2), ("dirt", 1)],

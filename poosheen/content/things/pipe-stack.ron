@@ -1,0 +1,7 @@
+(
+    name: "Pipes",
+    about: "Something goes through them, and hesitates at the bend.",
+    tags: ["metal", "machine"],
+    models: [("pipe-stack", 1)],
+    solid: true,
+)

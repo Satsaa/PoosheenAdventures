@@ -1,0 +1,9 @@
+(
+    name: "Hardly any light",
+    about: "What there is of it is cold, and stays close to where it was lit.",
+    over: Within,
+    keys: [
+        (at: 0, sky: 0x6c80b4, sky_power: 0.55, lamps: 1.35, haze: 0.8, own: 0.25, deep: 0.8),
+    ],
+    brings: [("night-motes", 0.6)],
+)

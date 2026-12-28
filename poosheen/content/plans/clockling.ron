@@ -1,0 +1,57 @@
+// Small, round and full of springs. The key is out of its own reach.
+(
+    about: "Somebody wound them all up once, a long time ago, and went out for a moment.",
+    nouns: ["Wind-up", "Ticker", "Cog Mouse", "Spring Beetle", "Clatterling"],
+    fit: (weight: 14, needs: ["foe", "machine"], suits: [("critter", 2), ("miniboss", 0.4), ("boss", 0.1)], never: ["water"]),
+    words: ["mineral", "machine-made", "legged"],
+    ways: [("swarmer", 1.4), ("ambusher", 0.7), ("charger", 0.8)],
+    gaits: [("scuttle", 1)],
+    size: (0.9, 1.05),
+    sketch: (
+        dials: [("bulk", (0, 1)), ("legs", (0.05, 0.14)), ("head", (0, 1)), ("reach", (0, 1)), ("tall", (0, 1))],
+        lets: [
+            ("aw", "0.22 + 0.09 * bulk"),
+            ("al", "0.23 + 0.09 * bulk"),
+            ("ah", "0.15 + 0.08 * tall"),
+            ("hw", "0.12 + 0.04 * head"),
+            ("hd", "0.11 + 0.03 * head"),
+            ("hh", "0.10 + 0.03 * head"),
+            ("bz", "legs + 0.10"),
+            ("fx", "aw + 0.10 + 0.08 * reach"),
+        ],
+        skins: [
+            ("pipe", (like: "trim", shine: 0.8, polish: 0.5)),
+            ("joint", (like: "dark", shine: 0.4, polish: 0.4)),
+        ],
+        bones: [
+            (name: "body", at: (0, 0, "bz")),
+            (name: "head", parent: "body", at: (0, "al * 0.86 + hd * 0.4", 0.03), cheat: 35),
+            (name: "hip{i}", role: "hip", parent: "body", times: 3, both: true, at: ("aw * 0.7", "al * 0.55 * (2 - i)", 0)),
+            (name: "foot{i}", role: "foot", times: 3, both: true, at: ("fx * (1 - 0.10 * abs(i - 2))", "0.26 * (2 - i)", 0.025), phase: "0.5 * ((i + (side < 0)) % 2)"),
+            (name: "knee{i}", role: "knee", times: 3, both: true, at: ("fx * 0.86", "0.21 * (2 - i)", "bz + 0.05"), follows: [("foot{i}", 0.5), ("body", 0.5)]),
+        ],
+        parts: [
+            (bone: "foot{i}", times: 3, skin: "joint", shape: Limb(to: (0, 0, 0.1), from_r: 0.022, to_r: 0.030), toward: "knee{i}"),
+            (bone: "knee{i}", times: 3, skin: "pipe", shape: Limb(to: (0, 0, 0.1), from_r: 0.034, to_r: 0.036), toward: "hip{i}"),
+            // A tin lid over a drum.
+            (bone: "body", skin: "dark", shape: Drum(r: "aw * 0.96", half: "ah * 0.35", round: 0.03), at: (0, 0, "-ah * 0.1")),
+            (bone: "body", skin: "main", shape: Egg(("aw", "al", "ah")), at: (0, 0, "ah * 0.25")),
+            (bone: "body", skin: "pipe", shape: Ring(r: "aw * 0.98", tube: 0.020), at: (0, 0, "ah * 0.15")),
+            (bone: "body", skin: "horn", times: 6, shape: Ball(0.018), at: ("aw * 0.72 * cos(i * 60)", "al * 0.72 * sin(i * 60)", "ah * 0.95")),
+            // The key.
+            (bone: "body", skin: "pipe", shape: Limb(to: (0, -0.03, 0.15), from_r: 0.028, to_r: 0.028), at: (0, "-al * 0.25", "ah * 1.15")),
+            (bone: "body", skin: "pipe", shape: Ring(r: 0.060, tube: 0.024), at: (0.066, "-al * 0.25 - 0.04", "ah * 1.15 + 0.19"), turn: (82, 0, 0), mirror: true),
+            (bone: "head", skin: "main", shape: Egg(("hw", "hd", "hh"))),
+            (bone: "head", skin: "pipe", shape: Limb(to: (0.03, 0.05, 0.10), from_r: 0.012, to_r: 0.012), at: ("hw * 0.45", 0, "hh * 0.8"), mirror: true),
+            (bone: "head", skin: "accent", shape: Ball(0.026), at: ("hw * 0.45 + 0.03", 0.05, "hh * 0.8 + 0.10"), mirror: true),
+        ],
+        sockets: [
+            (name: "eyes", bone: "head", takes: ["visor"], dims: ("hw", "hd", "hh")),
+            // For great ones.
+            (name: "regalia", bone: "body", takes: ["regalia"], dims: ("aw", "al", "ah"), chance: "(rank > 1) * 0.5"),
+            (name: "weakspot", bone: "body", at: (0, "al * 0.4", "ah * 1.2"), turn: (-10, 0, 0), takes: ["weakspot"], dims: ("aw", "al", "ah"), chance: 0),
+            (name: "plating", bone: "body", takes: ["plating"], dims: ("aw", "al", "ah"), chance: 0),
+            (name: "shroud", bone: "body", at: (0, 0, "-(bz)"), takes: ["shroud"], dims: ("aw * 1.3 + 0.10", "al * 1.25 + 0.10", "bz + ah"), chance: 0),
+        ],
+    ),
+)

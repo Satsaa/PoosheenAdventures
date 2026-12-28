@@ -1,0 +1,16 @@
+// Eight sides, and one finds oneself counting them again.
+(
+    skins: [
+        (ramp: "obsidian", shine: 0.8, polish: 0.6),
+        (ramp: "crimson", glow: 0.6),
+        (ramp: "gunmetal"),
+    ],
+    parts: [
+        (skin: 2, shape: Box((0.35, 0.35, 0.05), 0), at: (0, 0, 0.05)),
+        (skin: 0, shape: Crystal(sides: 8, foot: 0.29, wide: 0.2, at: 1, height: 0.5), at: (0, 0, 0.1)),
+        (skin: 0, shape: Crystal(sides: 8, foot: 0.2, wide: 0.29, at: 1, height: 0.4), at: (0, 0, 0.58)),
+        (skin: 1, shape: Drum(r: 0.205, half: 0.02, round: 0), at: (0, 0, 0.59)),
+        (skin: 2, shape: Box((0.33, 0.33, 0.05), 0), at: (0, 0, 1.03)),
+    ],
+    views: 1,
+)

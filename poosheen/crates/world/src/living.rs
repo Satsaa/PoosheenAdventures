@@ -82,7 +82,7 @@ pub fn settle(plan: &Plan, staged: &[Staged], towns: &[Town], cast: &mut Cast, w
     let mut regions: BTreeMap<(usize, u16), (Point, f32, usize)> = BTreeMap::new();
     for (z, zone) in plan.zones.iter().enumerate() {
         let Some(stage) = plan.stage[z] else { continue };
-        let along = f32::from(stage) / f32::from(plan.stages.max(2) - 1);
+        let along = plan.share(stage);
         for p in &zone.tiles {
             if let Some(r) = plan.fields[zone.field].region(*p) {
                 let e = regions.entry((zone.field, r)).or_insert((*p, along, 0));
@@ -111,7 +111,11 @@ pub fn settle(plan: &Plan, staged: &[Staged], towns: &[Town], cast: &mut Cast, w
         };
         let mut wet = tags.clone();
         wet.push("water".into());
-        let mut foes = of(Role::Enemy, tags.clone(), 2.4, rng.next_u64());
+        // Animals are the same everywhere. Those one has to fight show how far from the start they live.
+        let tier = content.tier(along, &mut rng.fork("tier"));
+        let hard = tier.map(|t| content.tiers.name(t).to_owned());
+        let grim = tags.iter().cloned().chain(hard).collect();
+        let mut foes = of(Role::Enemy, grim, 2.4, rng.next_u64());
         let more: Vec<Species> = foes
             .iter()
             .filter_map(|s| s.relative(&mut rng, content))
@@ -312,6 +316,10 @@ pub fn haunt(plan: &Plan, deep: &Deep, cast: &mut Cast, world: &mut World) {
         let mut tags = wants.clone();
         tags.extend(content.places[d.place].tags.iter().map(|t| t.0.clone()));
         tags.extend(d.tags.iter().filter(|t| *t != "open").cloned());
+        // Each kind by its own chance: not all in a black hall are black.
+        let mut chance = root.fork("tier").nth(n as u64);
+        let tier = plan.hard(d).and_then(|h| content.tier(h, &mut chance));
+        tags.extend(tier.map(|t| content.tiers.name(t).to_owned()));
         let strong = slots.iter().map(|s| s.strength).fold(0.0, f32::max);
         let c = Circumstances {
             tags,

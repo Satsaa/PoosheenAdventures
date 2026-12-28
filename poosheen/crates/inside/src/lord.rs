@@ -61,8 +61,11 @@ pub fn choose(
     tags.extend(brief.tags.iter().filter(|t| *t != "open").cloned());
     let ruled = |(n, part): (&NodeId, &crate::cast::Part)| {
         let rank = content.rooms[part.purpose].lord?;
+        let mut chance = rng.fork("tier").nth(u64::from(n.0));
+        let tier = brief.hard.and_then(|h| content.tier(h, &mut chance));
+        let hard = tier.map(|t| content.tiers.name(t).to_owned());
         let of = Circumstances {
-            tags: tags.clone(),
+            tags: tags.iter().cloned().chain(hard).collect(),
             rank,
             threat: strength(brief.threat, part.depth, true),
             ..Circumstances::default()

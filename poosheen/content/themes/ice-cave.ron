@@ -3,7 +3,7 @@
     about: "Blue all the way down.",
     tags: ["cold", "ice"],
     of: ["cave"],
-    at: [("cold", 8), ("hot", 0.02)],
+    at: [("cold", 8), ("hot", 0.02), ("abyssal", 0.4)],
     weight: 0.4,
     floor: [("snow", 2), ("ice", 1)],
     wall: [("ice", 2), ("rock", 1)],

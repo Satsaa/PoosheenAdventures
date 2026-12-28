@@ -1,0 +1,17 @@
+(
+    name: "Under pressure",
+    about: "Two boilers, and between them the place where somebody stood and hoped.",
+    serves: ["room", "passage", "treasure", "key", "switch", "hub", "lookout"],
+    only: ["machine"],
+    weight: 1.2,
+    lay: [
+        "b.p.b",
+        ".aaa.",
+        " a.a ",
+    ],
+    key: {
+        'b': Things([("boiler", 1)]),
+        'p': Things([("great-gear", 2), ("piston", 1)]),
+        'a': Accent,
+    },
+)

@@ -339,7 +339,7 @@ impl Studio {
             Role::Enemy,
             Role::Boss,
         ];
-        const FROM: [&[&str]; 7] = life::COUNTRIES;
+        const FROM: [&[&str]; 8] = life::COUNTRIES;
         let c = &self.content;
         let fits = |ranks: &[Role]| -> Vec<life::Creature> {
             let all = (0..ranks.len() * FROM.len()).map(|i| life::Circumstances {

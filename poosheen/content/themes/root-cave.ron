@@ -3,7 +3,7 @@
     about: "The trees above drink here.",
     tags: ["wooded", "plant"],
     of: ["cave"],
-    at: [("wooded", 6), ("grass", 2), ("cold", 0.2), ("dry", 0.2), ("hot", 0.1)],
+    at: [("wooded", 6), ("grass", 2), ("cold", 0.2), ("dry", 0.2), ("hot", 0.1), ("tame", 1.8), ("uneasy", 1.6), ("savage", 0.4), ("abyssal", 0.2)],
     weight: 1,
     floor: [("dirt", 2), ("forest_floor", 2)],
     wall: [("dirt", 2), ("mossy_rock", 2)],

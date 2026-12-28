@@ -1,0 +1,11 @@
+// Riveted by somebody who did not want it to come up again. Or anything below it.
+(
+    name: "Iron plates", ramp: "gunmetal", tags: ["hard", "laid", "indoors", "metal"], covers: 20, shine: 0.3,
+    ground: (layers: [
+        (pattern: Slabs(w: 1, h: 1, gap: 0.03, stagger: 0), relief: 0.04),
+        (pattern: Inlay(w: 1, h: 1, stagger: 0, what: Rim(wide: 0.05, from: 0.02)), ramp: "rust", cover: 0.16, shade: -2),
+        (pattern: Inlay(w: 1, h: 1, stagger: 0, what: Studs(size: 0.1, from: 0.07)), shade: 1, relief: 0.05),
+    ]),
+    wall: (layers: [(pattern: Slabs(w: 1, h: 0.5, gap: 0.03, stagger: 0.5), ramp: "gunmetal", relief: 0.08)]),
+    dress: Some((ramp: "copper", foot: 0.08, beam: 0.08, posts: Some((2, 0.12)))),
+)

@@ -1,0 +1,14 @@
+// One stops asking what kind after the first few steps.
+(
+    name: "Bone bed", ramp: "marrow", tags: ["hard", "stony", "bone"], covers: 30, ragged: 0.08, passes: ["underground"],
+    ground: (layers: [
+        (pattern: Flat, shade: -1),
+        (pattern: Mottle(size: 1), cover: 0.35, shade: 1),
+        (pattern: Pebbles(size: 0.24), ramp: "bone", cover: 0.2, shade: -1),
+        (pattern: Cracks(size: 0.8), cover: 0.25),
+    ]),
+    wall: (layers: [
+        (pattern: Crags(w: 0.34, h: 0.7), ramp: "marrow", relief: 0.12, shade: -0.5),
+        (pattern: Cracks(size: 0.8), cover: 0.16),
+    ], form: Some(Boulders(w: 0.36, h: 0.4))),
+)

@@ -1,0 +1,81 @@
+// A boiler that was taught to walk. It was a good idea at the time.
+(
+    about: "Boiler, pistons and a lamp to see by. It has its orders, and nobody left to take them back.",
+    nouns: ["Automaton", "Stoker", "Servitor", "Walking Boiler", "Overseer"],
+    fit: (weight: 14, needs: ["foe", "machine"], suits: [("critter", 0.3), ("boss", 2), ("miniboss", 2)], never: ["water"]),
+    words: ["mineral", "machine-made", "heavy", "legged", "upright"],
+    ways: [("brute", 1.6), ("charger", 1)],
+    gaits: [("stomp", 1)],
+    size: (1.0, 1.15),
+    weight: 3,
+    sketch: (
+        dials: [("bulk", (0, 1)), ("arms", (0, 1)), ("tall", (0, 1)), ("legs", (0.10, 0.20)), ("head", (0, 1)), ("lop", (-1, 1)), ("jaw", (0, 1))],
+        lets: [
+            ("grim", "rank > 0"),
+            ("bw", "0.25 + 0.09 * bulk + 0.05 * grim"),
+            ("bd", "bw * 0.92"),
+            ("bh", "0.25 + 0.08 * tall + 0.03 * grim"),
+            ("bz", "legs + 0.10 + bh"),
+            ("hw", "0.15 + 0.05 * head"),
+            ("hd", "hw * 0.95"),
+            ("hh", "0.13 + 0.03 * head"),
+            ("al", "bh * 0.7 + bz * 0.38"),
+            ("fr", "0.085 + 0.035 * arms + 0.03 * grim"),
+        ],
+        skins: [
+            ("pipe", (like: "trim", shine: 0.8, polish: 0.5)),
+            ("joint", (like: "dark", shine: 0.4, polish: 0.4)),
+            ("lit", (like: "glare", glow: 1.0)),
+            ("smoke", (like: "dark", sheds: Some("smolder"))),
+        ],
+        bones: [
+            (name: "foot", both: true, at: ("bw * 0.60", 0.05, 0.05), phase: "0.5 * (side < 0)"),
+            (name: "body", at: (0, 0, "bz")),
+            (name: "head", parent: "body", at: (0, "bd * 0.30", "bh * 0.96 + hh * 0.7"), cheat: 35),
+            (name: "arm", parent: "body", both: true, at: ("bw * 1.12 + 0.03", 0.02, "bh * 0.52")),
+            (name: "hand", parent: "arm", at: (0.04, 0.10, "-al")),
+        ],
+        parts: [
+            // Feet like flat irons, and a rod up into the boiler.
+            (bone: "foot", skin: "dark", shape: Box((0.085, 0.13, 0.05), 0.02), at: (0, 0.02, 0)),
+            (bone: "foot", skin: "joint", shape: Limb(to: ("-bw * 0.10", -0.04, "legs + 0.10"), from_r: 0.040, to_r: 0.052), at: (0, -0.02, 0.03)),
+            // The boiler, its hoops and their rivets.
+            (bone: "body", skin: "main", shape: Drum(r: "bw", half: "bh * 0.86", round: 0.07)),
+            (bone: "body", skin: "main", shape: Egg(("bw * 0.86", "bd * 0.86", "bh * 0.34")), at: (0, 0, "bh * 0.80"), join: Soft(0.03)),
+            (bone: "body", skin: "pipe", times: 2, shape: Ring(r: "bw * 0.99", tube: 0.024), at: (0, 0, "bh * (1.15 * i - 1.72)")),
+            (bone: "body", skin: "horn", times: 7, shape: Ball(0.020), at: ("bw * 1.04 * cos(i * 30 - 30)", "bw * 1.04 * sin(i * 30 - 30)", "bh * 0.58")),
+            // Pipes over the shoulders, and one that was put on later.
+            (bone: "body", skin: "pipe", shape: Limb(to: (0, "-bd * 0.1", "bh * 0.75"), from_r: 0.040, to_r: 0.040), at: ("bw * 0.62", "-bd * 0.80", "bh * 0.35"), mirror: true),
+            (bone: "body", when: "grim < 1", skin: "pipe", shape: Ring(r: 0.045, tube: 0.018), at: ("bw * 0.62", "-bd * 0.90", "bh * 1.12"), mirror: true),
+            // A great one has a chimney on each side, and is under steam.
+            (bone: "body", when: "grim", skin: "dark", shape: Limb(to: ("0.05 + 0.03 * lop * side", -0.06, "bh * 1.2"), from_r: 0.075, to_r: 0.095), at: ("bw * 0.60", "-bd * 0.72", "bh * 0.55"), mirror: true),
+            (bone: "body", when: "grim", skin: "pipe", shape: Ring(r: 0.092, tube: 0.026), at: ("bw * 0.60 + 0.05", "-bd * 0.72 - 0.06", "bh * 1.75"), mirror: true),
+            (bone: "body", when: "grim", skin: "smoke", shape: Ball(0.05), at: ("bw * 0.60 + 0.05", "-bd * 0.72 - 0.06", "bh * 1.76"), mirror: true),
+            // Arms are pistons: a ball, a sleeve, a rod, a fist.
+            (bone: "arm", skin: "pipe", shape: Ball("0.085 + 0.03 * grim")),
+            (bone: "arm", skin: "main", shape: Limb(to: (0.02, 0.05, "-al * 0.55"), from_r: "0.062 + 0.015 * grim", to_r: "0.068 + 0.015 * grim")),
+            (bone: "hand", skin: "joint", shape: Limb(to: (-0.02, -0.05, "al * 0.5"), from_r: 0.036, to_r: 0.036)),
+            (bone: "hand", skin: "main", shape: Drum(r: "fr * 1.1", half: "fr * 0.7", round: 0.02), at: (0, 0, "fr * 0.3")),
+            (bone: "hand", skin: "dark", times: 3, shape: Limb(to: ("fr * 0.25 * (i - 2)", "fr * 0.3", "-fr * 1.1"), from_r: "fr * 0.36", to_r: "fr * 0.22"), at: ("fr * 0.62 * (i - 2)", "fr * 0.3", "-fr * 0.3")),
+            // A head like a kettle.
+            (bone: "body", skin: "joint", shape: Drum(r: "hw * 0.62", half: 0.05, round: 0.01), at: (0, "bd * 0.26", "bh * 1.02")),
+            (bone: "head", skin: "main", shape: Egg(("hw", "hd", "hh"))),
+            (bone: "head", skin: "dark", shape: Drum(r: "hw * 0.95", half: "hh * 0.30", round: 0.02), at: (0, "hd * 0.06", "-hh * 0.52")),
+            (bone: "head", skin: "pipe", shape: Ring(r: "hw * 0.97", tube: 0.016), at: (0, 0, "-hh * 0.16")),
+        ],
+        marks: [
+            // The grate of its fire.
+            (bone: "body", skin: "dark", shape: Box(("bw * 0.46", 0.3, "bh * 0.30"), 0.02), at: (0, "bd", "-bh * 0.12"), keep: true),
+            (bone: "body", skin: "lit", times: 4, shape: Box((0.016, 0.3, "bh * 0.20"), 0), at: ("bw * 0.22 * (i - 2.5)", "bd", "-bh * 0.12"), keep: true),
+            (bone: "body", skin: "accent", shape: Box((0.09, 0.3, 0.03), 0), at: ("bw * 0.42", "bd * 0.8", "bh * 0.36")),
+        ],
+        sockets: [
+            (name: "eyes", bone: "head", takes: ["visor"], dims: ("hw", "hd * 1.02", "hh * 1.2")),
+            // For great ones.
+            (name: "regalia", bone: "body", takes: ["regalia"], dims: ("bw", "bd", "bh * 0.8"), chance: "(rank > 1) * 0.5"),
+            (name: "weakspot", bone: "body", at: (0, "bd * 1.0", 0), turn: (-80, 0, 0), takes: ["weakspot"], dims: ("bw", "bd", "bh"), chance: 0),
+            (name: "plating", bone: "body", takes: ["plating"], dims: ("bw", "bd", "bh"), chance: 0),
+            (name: "shroud", bone: "body", at: (0, 0, "-(bz)"), takes: ["shroud"], dims: ("bw * 1.3 + 0.10", "bd * 1.25 + 0.10", "bz + bh + hh"), chance: 0),
+        ],
+    ),
+)

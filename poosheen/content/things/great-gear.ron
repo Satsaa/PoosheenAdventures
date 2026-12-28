@@ -1,0 +1,7 @@
+(
+    name: "Great gear",
+    about: "It belonged to something. That is somewhere, and slower now.",
+    tags: ["metal", "machine"],
+    models: [("great-gear", 1)],
+    solid: true,
+)

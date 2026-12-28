@@ -1,0 +1,9 @@
+(
+    name: "Lamps and steam",
+    about: "Yellow where the lamps are, and grey where the steam goes.",
+    over: Within,
+    keys: [
+        (at: 0, sky: 0x8c94a4, sky_power: 0.6, lamps: 1.35, haze: 1.2, own: 0.25, deep: 0.74),
+    ],
+    brings: [("lamp-steam", 0.7)],
+)

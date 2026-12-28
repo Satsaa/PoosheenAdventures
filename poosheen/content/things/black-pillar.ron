@@ -1,0 +1,8 @@
+(
+    name: "Black pillar",
+    about: "It has eight sides. Then one counts again.",
+    tags: ["pillar", "stone", "dark"],
+    models: [("black-pillar", 1)],
+    solid: true,
+    light: (color: 0xd24c4c, reach: 1.7, height: 0.6, power: 0.45),
+)

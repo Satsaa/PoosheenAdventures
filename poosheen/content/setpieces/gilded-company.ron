@@ -1,0 +1,16 @@
+(
+    name: "Good company",
+    about: "They were gilded one after the other. The last one looks worried.",
+    serves: ["room", "passage", "treasure", "key", "hub", "lookout"],
+    only: ["gold"],
+    weight: 0.8,
+    lay: [
+        "w.a.w",
+        "..a..",
+        "w.a.w",
+    ],
+    key: {
+        'w': Things([("gilded-watcher", 1)]),
+        'a': Accent,
+    },
+)

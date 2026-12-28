@@ -1,0 +1,9 @@
+(
+    name: "Under everything",
+    about: "Whatever is still bright down here wants to be seen.",
+    over: Within,
+    keys: [
+        (at: 0, sky: 0x7080b0, sky_power: 0.6, lamps: 1.35, haze: 0.8, own: 0.25, deep: 0.8),
+    ],
+    brings: [("night-motes", 0.6)],
+)

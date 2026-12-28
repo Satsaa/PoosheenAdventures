@@ -1,0 +1,10 @@
+(
+    name: "Gold sun",
+    about: "Two candles, and a sun behind them that takes the credit.",
+    tags: ["wall-lamp", "gold"],
+    models: [("gilded-sconce", 1)],
+    lives: [(at: "gold", weight: 10)],
+    aside: Some("gilded-sconce-aside"),
+    stands: Wall,
+    light: (color: 0xffc468, reach: 4.5, height: 1.1, flicker: 0.2),
+)

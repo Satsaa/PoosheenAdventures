@@ -1,0 +1,6 @@
+(
+    name: "Abyssal",
+    about: "Light comes here to end. What little there is belongs to somebody.",
+    at: 1,
+    light: 0.8,
+)

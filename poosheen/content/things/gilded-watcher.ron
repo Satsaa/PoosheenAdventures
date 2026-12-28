@@ -1,0 +1,7 @@
+(
+    name: "Gilded watcher",
+    about: "The gold leaf is thin at the eyes, as if it had been rubbed from inside.",
+    tags: ["ruin", "gold", "wrong"],
+    models: [("gilded-watcher", 1)],
+    solid: true,
+)

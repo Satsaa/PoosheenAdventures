@@ -1,0 +1,20 @@
+// It grew upward, like something that had been told there was a sky.
+(
+    front: 0.4,
+    kinds: 5,
+    dials: [("wide", (0.85, 1.15)), ("high", (0.8, 1.2)), ("lean", (-9, 9))],
+    stretch: ("wide", "wide", "high"),
+    skins: [
+        (ramp: "obsidian", shine: 0.9, polish: 0.6),
+        (ramp: "crimson", glow: 0.6),
+    ],
+    parts: [
+        (skin: 0, shape: Crystal(sides: 5, foot: 0.24, wide: 0.19, at: 0.4, height: 1.2, uneven: 0.5), turn: (0, "lean", "roll(0, 60, 1)")),
+        (skin: 0, times: "2 + who % 3", shape: Crystal(sides: 5, foot: 0.13, wide: 0.1, at: 0.4, height: "roll(0.35, 0.7, i)", uneven: 0.5), at: ("0.2 * sin(110 * i + 40 * who)", "0.16 * cos(110 * i + 40 * who)", 0), turn: ("-14 * cos(110 * i + 40 * who)", "22 * sin(110 * i + 40 * who)", "40 * i")),
+    ],
+    marks: [
+        (skin: 1, when: "who % 2", shape: Box((0.012, 0.1, 0.16), 0), at: (0.02, 0.17, 0.34), turn: (0, 12, 0), keep: true),
+        (skin: 1, when: "who % 2", shape: Box((0.012, 0.1, 0.08), 0), at: (0.0, 0.17, 0.55), turn: (0, -24, 0), keep: true),
+    ],
+    views: 1,
+)

@@ -1,0 +1,8 @@
+(
+    name: "Gold bowl",
+    about: "The oil is worth more than the light, and the bowl more than the house one came from.",
+    tags: ["lamp", "gold"],
+    models: [("gilded-lamp", 1)],
+    solid: true,
+    light: (color: 0xffc060, reach: 4.5, height: 0.9, flicker: 0.25),
+)

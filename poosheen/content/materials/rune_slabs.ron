@@ -1,0 +1,11 @@
+// Here and there a sign in one of the slabs is still lit.
+(
+    name: "Rune slabs", ramp: "midnight", tags: ["hard", "laid", "indoors", "magic"], covers: 16,
+    ground: (layers: [
+        (pattern: Slabs(w: 1, h: 1, gap: 0.03, stagger: 0), relief: 0.03),
+        (pattern: Inlay(w: 1, h: 1, stagger: 0, what: Rune(size: 0.5)), ramp: "indigo-glow", cover: 0.14, shade: -1, glow: 0.55),
+        (pattern: Cracks(size: 1), cover: 0.15),
+    ]),
+    wall: (layers: [(pattern: Slabs(w: 0.67, h: 0.5, gap: 0.03, stagger: 0.5), ramp: "midnight", relief: 0.08)]),
+    dress: Some((ramp: "slate", foot: 0.08, beam: 0.06, painted: Some(("indigo-glow", 0.5)))),
+)

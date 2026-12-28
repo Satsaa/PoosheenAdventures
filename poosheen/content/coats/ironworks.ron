@@ -1,0 +1,6 @@
+// The cheaper sort. There are more of them.
+(
+    names: ["Iron", "Riveted", "Sooty"],
+    fit: (weight: 60, needs: ["foe", "machine-made"], suits: [("savage", 1.6), ("abyssal", 1)]),
+    ramps: [("main", ["gunmetal", "iron", "slate"]), ("pale", ["iron"]), ("dark", ["soot"]), ("accent", ["rust", "copper"]), ("horn", ["iron"]), ("iris", ["ember"]), ("glare", ["ember", "mint"]), ("metal", ["iron"]), ("trim", ["brass", "copper"])],
+)

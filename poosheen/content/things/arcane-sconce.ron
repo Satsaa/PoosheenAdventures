@@ -1,0 +1,10 @@
+(
+    name: "Read sign",
+    about: "One should not read it aloud. It is already doing that.",
+    tags: ["wall-lamp", "magic"],
+    models: [("arcane-sconce", 1)],
+    lives: [(at: "arcane", weight: 10), (at: "wizardry", weight: 2)],
+    aside: Some("arcane-sconce-aside"),
+    stands: Wall,
+    light: (color: 0xa8a0ff, reach: 4.5, height: 1.1, power: 1, flicker: 0.04),
+)

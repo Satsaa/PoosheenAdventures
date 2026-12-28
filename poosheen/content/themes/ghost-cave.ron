@@ -3,7 +3,7 @@
     about: "The lights go out when one asks them something.",
     tags: ["haunted", "grave", "old"],
     of: ["cave"],
-    at: [("bog", 3), ("heath", 3), ("grave", 5), ("wooded", 1.2), ("shore", 0.4), ("hot", 0.2)],
+    at: [("bog", 3), ("heath", 3), ("grave", 5), ("wooded", 1.2), ("shore", 0.4), ("hot", 0.2), ("tame", 0.2), ("uneasy", 0.6), ("dreaded", 4), ("abyssal", 0.6)],
     weight: 0.35,
     floor: [("dirt", 2), ("cave_floor", 1)],
     wall: [("rock", 2), ("mossy_rock", 1)],

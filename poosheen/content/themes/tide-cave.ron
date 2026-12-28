@@ -3,7 +3,7 @@
     about: "The sea comes and goes here.",
     tags: ["water", "sand"],
     of: ["cave"],
-    at: [("shore", 6), ("water", 3), ("flooded", 4)],
+    at: [("shore", 6), ("water", 3), ("flooded", 4), ("uneasy", 1.6), ("abyssal", 0.3)],
     weight: 0.6,
     floor: [("wet_sand", 2), ("sand", 1), ("cave_floor", 1)],
     wall: [("rock", 1)],

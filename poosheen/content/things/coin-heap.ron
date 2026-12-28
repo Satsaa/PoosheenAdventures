@@ -1,0 +1,9 @@
+(
+    name: "Heap of coins",
+    about: "Nobody ever counted it. Several lay down in it to begin.",
+    tags: ["gold", "metal"],
+    models: [("coin-heap", 1)],
+    solid: true,
+    strays: 0.12,
+    company: [(of: [("coin-spill", 1)], many: 0.8, within: 1)],
+)

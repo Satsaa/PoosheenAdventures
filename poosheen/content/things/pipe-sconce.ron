@@ -1,0 +1,10 @@
+(
+    name: "Pipe lamp",
+    about: "The pipe goes on into the wall. So does the humming.",
+    tags: ["wall-lamp", "metal", "machine"],
+    models: [("pipe-sconce", 1)],
+    lives: [(at: "machine", weight: 10)],
+    aside: Some("pipe-sconce-aside"),
+    stands: Wall,
+    light: (color: 0xffd890, reach: 4.5, height: 1.1, power: 1, flicker: 0.03),
+)

@@ -3,7 +3,7 @@
     about: "Red brick over a sea of fire.",
     tags: ["hot", "fire", "stone"],
     of: ["dungeon"],
-    at: [("hot", 5), ("dry", 2), ("cold", 0.1), ("wet", 0.3)],
+    at: [("tame", 0.2), ("uneasy", 0.5), ("dreaded", 1.5), ("savage", 5), ("abyssal", 3.5), ("hot", 5), ("dry", 2), ("cold", 0.1), ("wet", 0.3)],
     weight: 1,
     floor: [("fierce_tiles", 3), ("basalt", 1)],
     wall: [("basalt", 2), ("fierce_tiles", 2)],

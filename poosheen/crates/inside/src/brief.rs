@@ -1,6 +1,6 @@
 //! What is asked for.
 
-use content::{Ability, Content, Place, Ref, Theme, Thing, Why};
+use content::{Ability, Content, Place, Ref, Theme, Thing, Tier, Why};
 use core_::{Building, Dir8, Point};
 
 /// Everything the world knows of a place before it exists.
@@ -14,6 +14,10 @@ pub struct Brief {
     pub tags: Vec<String>,
     /// Drawn to suit place and biome when not given.
     pub theme: Option<Ref<Theme>>,
+    /// How hard it is to get to, 0 to 1. Its looks and its lords lean on that.
+    pub hard: Option<f32>,
+    /// What came of that for its looks, whose word counts among the tags.
+    pub tier: Option<Ref<Tier>>,
     /// 0 harmless to 1 deadly.
     pub threat: f32,
     /// What the player surely has on arriving for the first time.
@@ -37,6 +41,8 @@ impl Brief {
             entrances: vec![Entrance::door(Point::default())],
             tags: Vec::new(),
             theme: None,
+            hard: None,
+            tier: None,
             threat: 0.4,
             have: Vec::new(),
             maybe: Vec::new(),
@@ -48,6 +54,7 @@ impl Brief {
 
     pub(crate) fn has_word(&self, content: &Content, word: &str) -> bool {
         self.tags.iter().any(|t| t == word)
+            || self.tier.is_some_and(|t| content.tiers.name(t) == word)
             || content.places[self.place].tags.iter().any(|t| t.0 == word)
     }
 }

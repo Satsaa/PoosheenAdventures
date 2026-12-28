@@ -1,0 +1,6 @@
+// Nearly black, and it glows where one should not touch it.
+(
+    names: ["Bile", "Blighted", "Unwell"],
+    fit: (weight: 0.35, needs: ["foe"], suits: [("tame", 0.05), ("uneasy", 0.15), ("dreaded", 0.6), ("savage", 2.5), ("abyssal", 10), ("black", 3), ("bog", 2), ("poison", 2), ("boss", 2), ("miniboss", 1.6)], never: ["dragon"]),
+    ramps: [("main", ["obsidian"]), ("pale", ["needle"]), ("dark", ["obsidian"]), ("accent", ["toxic"]), ("horn", ["soot"]), ("cloth", ["needle"]), ("cloth2", ["obsidian"]), ("iris", ["toxic"]), ("glare", ["toxic"]), ("metal", ["gunmetal"]), ("trim", ["toxic"])],
+)

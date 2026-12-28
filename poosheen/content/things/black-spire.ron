@@ -1,0 +1,7 @@
+(
+    name: "Black spire",
+    about: "It heard that there is a sky.",
+    tags: ["stone", "dark", "cave"],
+    models: [("black-spire", 1)],
+    solid: true,
+)
