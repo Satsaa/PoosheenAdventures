@@ -11,6 +11,7 @@ use crate::snow::Sheet;
 use art::{Bitmap, Palette};
 use core_::Point;
 use std::sync::Arc;
+use std::time::Duration;
 
 /// Usual side of a chunk in tiles.
 pub const CHUNK: i32 = 32;
@@ -129,6 +130,10 @@ pub trait Supply {
     fn room(&self, _id: StripId) -> Option<[i32; 4]> {
         None
     }
+    /// The same for who has only so much time, and may ask again: `None` when that was not enough.
+    fn room_soon(&self, id: StripId, _patience: Duration) -> Option<Option<[i32; 4]>> {
+        Some(self.room(id))
+    }
     /// The picture that still water at the foot of something shows of it: a pixel is as high above the water as it says,
     /// and in the row where the water shows it if it lies level with the foot. `None` where the usual one upside down
     /// will do. `deep`: much of it is far behind its foot, so that would be wrong.
@@ -145,6 +150,11 @@ pub trait Supply {
     }
     /// The ground, walls and water whose north-west corner lies in a chunk, in any order.
     fn pieces(&self, chunk: Point) -> Vec<Piece>;
+    /// The same bit by bit, before anybody sees it: does a little of it, about so many rows of tiles, and has it all once
+    /// nothing is left to do.
+    fn some_pieces(&self, chunk: Point, _rows: i32) -> Option<Vec<Piece>> {
+        Some(self.pieces(chunk))
+    }
     /// How much of each house of the area is awake, 0 to [`tiles::Pane::LAST`], by its number, with a number that
     /// changes when any of it does. All are up in houses that are not named.
     fn homes(&self) -> (u64, &[u8]) {

@@ -5,6 +5,7 @@ use crate::frame::{Strip, StripId};
 use crate::owned;
 use crate::parts::{Parts, Runs};
 use crate::quick::Map;
+use crate::work::{self, Many, Part as Of};
 use art::{Bitmap, Cover, Part, Texel};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -506,6 +507,7 @@ impl Atlas {
             texture.as_image_copy(),
             self.texture.size(),
         );
+        work::add(Many::Moved, owned::Kept::bytes(&*self.texture) >> 20);
         // Before the old one goes.
         queue.submit([encoder.finish()]);
         self.texture = texture;
@@ -540,6 +542,7 @@ impl Atlas {
         strip: &Strip,
         (now, ahead): (u64, bool),
     ) -> Option<Place> {
+        let _watch = work::watch(Of::Pictures);
         let frames = (strip.frames.len() as u32).min(TABLE_SLOTS);
         if frames == 0 {
             return None;
@@ -586,7 +589,6 @@ impl Atlas {
                     ..e.spots[k]
                 };
                 e.spots.push(again);
-                self.note(queue, &self.entries[&key], i);
                 continue;
             }
             let (w, h) = (u32::from(b.w).min(PAGE), u32::from(b.h).min(PAGE));
@@ -647,9 +649,9 @@ impl Atlas {
                 e.reach = place.reach;
                 e.spots.push(spot);
             }
-            if let Some(e) = self.entries.get(&key) {
-                self.note(queue, e, i);
-            }
+        }
+        if let Some(e) = self.entries.get(&key) {
+            self.note(queue, e);
         }
         Some(place)
     }
@@ -679,10 +681,11 @@ impl Atlas {
         );
     }
 
-    /// Tells the table where a drawing of a strip is.
-    fn note(&self, queue: &wgpu::Queue, e: &Entry, i: usize) {
-        let row = e.row(i);
-        let s = e.slot + i as u32;
+    /// Tells the table where the drawings of a strip are, all at once: they lie side by side there, and each word to the
+    /// card takes its time however short it is.
+    fn note(&self, queue: &wgpu::Queue, e: &Entry) {
+        let all: Vec<[i32; 8]> = (0..e.spots.len()).map(|i| e.row(i)).collect();
+        let s = e.slot;
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 origin: wgpu::Origin3d {
@@ -692,13 +695,13 @@ impl Atlas {
                 },
                 ..self.table.as_image_copy()
             },
-            bytemuck::cast_slice(&row),
+            bytemuck::cast_slice(&all),
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(32),
+                bytes_per_row: Some(32 * all.len() as u32),
                 rows_per_image: None,
             },
-            layer_size(2, 1),
+            layer_size(2 * all.len() as u32, 1),
         );
     }
 
@@ -752,6 +755,8 @@ impl Atlas {
                 encoder.copy_texture_to_texture(corner(from, s.x, s.y), corner(*p, *x, *y), size);
             }
         }
+        let bytes: u64 = moves.iter().map(|m| u64::from(m.2.w * m.2.h * 12)).sum();
+        work::add(Many::Moved, (bytes >> 20).max(1));
         queue.submit([encoder.finish()]);
         // Few go one by one.
         let apart = moves.len() < 200;
@@ -764,12 +769,12 @@ impl Atlas {
             let all: Vec<usize> = (0..e.spots.len())
                 .filter(|k| *k == i || same(&e.spots[*k]))
                 .collect();
-            for k in &all {
-                let s = &mut e.spots[*k];
+            for k in all {
+                let s = &mut e.spots[k];
                 (s.page, s.x, s.y) = (page, x, y);
             }
-            for k in all.into_iter().filter(|_| apart) {
-                self.note(queue, &self.entries[&key], k);
+            if apart {
+                self.note(queue, &self.entries[&key]);
             }
         }
         if !apart {
@@ -820,6 +825,14 @@ impl Atlas {
                 );
             }
         }
+        work::add(
+            Many::Moved,
+            sizes
+                .iter()
+                .map(|(w, h)| u64::from(w * h * 12))
+                .sum::<u64>()
+                >> 20,
+        );
         queue.submit([encoder.finish()]);
         for s in self.entries.values_mut().flat_map(|e| &mut e.spots) {
             if let Some(to) = goes.get(&(s.page, s.x, s.y, s.w, s.h)) {
@@ -844,41 +857,40 @@ impl Atlas {
         if w == 0 || h == 0 {
             return;
         }
-        let layer = |of: fn(&Texel) -> [u8; 4]| -> Vec<u8> {
-            let mut out = Vec::with_capacity((w * h * 4) as usize);
+        // All layers in one go, as each word to the card takes its time however short it is.
+        let mut all = Vec::with_capacity((w * h * 4 * LAYERS) as usize);
+        let mut layer = |of: fn(&Texel) -> [u8; 4]| {
             for row in b.texels.chunks(b.w as usize).take(h as usize) {
-                for t in &row[..w as usize] {
-                    out.extend_from_slice(&of(t));
-                }
+                all.extend(row[..w as usize].iter().flat_map(of));
             }
-            out
         };
-        let layers = [
-            layer(|t| [t.ramp[0], t.ramp[1], t.tone, t.cover as u8]),
-            layer(|t| [t.normal[0], t.normal[1], t.normal[2], t.height]),
-            layer(|t| [t.shine, t.polish, t.glow, t.deep]),
-        ];
-        for (i, data) in layers.iter().enumerate() {
-            queue.write_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &self.texture,
-                    mip_level: 0,
-                    origin: wgpu::Origin3d {
-                        x,
-                        y,
-                        z: page * LAYERS + i as u32,
-                    },
-                    aspect: wgpu::TextureAspect::All,
+        layer(|t| [t.ramp[0], t.ramp[1], t.tone, t.cover as u8]);
+        layer(|t| [t.normal[0], t.normal[1], t.normal[2], t.height]);
+        layer(|t| [t.shine, t.polish, t.glow, t.deep]);
+        work::add(Many::Drawings, 1);
+        work::add(Many::Bytes, u64::from(w * h * 12));
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &self.texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d {
+                    x,
+                    y,
+                    z: page * LAYERS,
                 },
-                data,
-                wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(w * 4),
-                    rows_per_image: None,
-                },
-                layer_size(w, h),
-            );
-        }
+                aspect: wgpu::TextureAspect::All,
+            },
+            &all,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(w * 4),
+                rows_per_image: Some(h),
+            },
+            wgpu::Extent3d {
+                depth_or_array_layers: LAYERS,
+                ..layer_size(w, h)
+            },
+        );
     }
 }
 

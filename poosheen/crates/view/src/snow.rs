@@ -6,6 +6,7 @@
 
 use crate::scene::cuts;
 use crate::shore::chance;
+use crate::work::{self, Many};
 use content::{Content, Material, Model, Ref, Snowy, model::Shape};
 use core_::{Area, Cell, Form, Point, Tri};
 use std::collections::BTreeMap;
@@ -412,6 +413,7 @@ impl Snow {
         };
         if self.made != Some(made) {
             self.made = Some(made);
+            work::add(Many::Sheets, 1);
             self.make(
                 made,
                 wide,
@@ -497,6 +499,7 @@ impl Snow {
     ) -> [f32; 2] {
         let at = Point::new(i.div_euclid(ACROSS), j.div_euclid(ACROSS));
         let lies = self.squares.entry((at.x, at.y)).or_insert_with(|| {
+            work::add(Many::Squares, 1);
             // Fires and great trees reach this far out of their own square.
             const REACH: i32 = 5;
             let from = Point::new(at.x * SQUARE - REACH, at.y * SQUARE - REACH);
