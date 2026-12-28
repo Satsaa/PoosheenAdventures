@@ -5,6 +5,7 @@
 
 use crate::frame::Fetch;
 use crate::looks::Looks;
+use crate::tempo::Pace;
 use crate::things::Outfit;
 use content::{Content, Model, Ref};
 use core_::wire::read;
@@ -26,6 +27,8 @@ pub enum Recipe {
     },
     /// What water shows of any of them.
     Mirrored(Box<Recipe>),
+    /// Any of them with other than the usual number of drawings.
+    Paced { pace: Pace, of: Box<Recipe> },
 }
 
 /// How to come by a model.
@@ -55,6 +58,7 @@ wire_choices! {
         1 House { like, row, part },
         2 Model { look, clip, view },
         3 Mirrored(of),
+        4 Paced { pace, of },
     }
     Look {
         0 Plain(model),

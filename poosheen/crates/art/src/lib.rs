@@ -29,6 +29,7 @@ mod whole;
 pub use bake::{Baker, Drawing, Fire, Measured, Room, measure, measure_way};
 pub use cast::Part;
 pub use line::Line;
+pub use pose::drawings;
 pub use sheet::{Bitmap, Cover, Palette, Texel};
 pub use whole::{Baked, Baking, bake_model};
 

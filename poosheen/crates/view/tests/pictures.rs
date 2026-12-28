@@ -366,6 +366,65 @@ fn nothing_is_missing_while_the_ground_changes() {
     assert!(moved > 100, "nothing moves");
 }
 
+/// Who asks for more drawings of a motion, or fewer, sees those there are until the others are made.
+#[test]
+fn nothing_is_missing_while_motion_gets_smoother() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut off = Offscreen::new().expect("something to draw with");
+    let mut oven = Oven::new(content());
+    let size = (512, 384);
+    let mut v = viewer(12.0, Zoom::Near(1), size);
+    v.leave_pictures(true);
+    v.go(0, Some(Point::new(47, 34)));
+    v.set_seconds(3.0);
+    let mut settle = |off: &mut Offscreen, v: &mut Viewer| {
+        let mut quiet = 0;
+        while quiet < 10 {
+            look(off, v);
+            let studio = v.studio().expect("a world").clone();
+            let left = studio.orders.expect("someone else");
+            let ids = left.take(1);
+            quiet = if ids.is_empty() { quiet + 1 } else { 0 };
+            for id in ids {
+                let recipe = studio.art.recipe(id).expect("a recipe");
+                left.done(id, oven.bake(32, &recipe));
+            }
+        }
+        look(off, v)
+    };
+    let usual = settle(&mut off, &mut v);
+    let choose = |v: &mut Viewer, to: &str| {
+        let set = v.draw_by(|g| g.say(&format!("animation={to}")).map(|_| ()));
+        set.expect("a setting");
+    };
+    let mut seen = vec![usual.clone()];
+    for to in ["3x", "half", "off", "usual"] {
+        choose(&mut v, to);
+        let before = seen.last().expect("a picture");
+        let now = look(&mut off, &mut v);
+        // Those of earlier choices are there as well, and what has more drawings goes first.
+        let same = now == *before || !matches!(to, "3x" | "half");
+        assert!(same, "{to}: something is gone");
+        let after = settle(&mut off, &mut v);
+        seen.push(after);
+    }
+    assert!(seen[1..4].iter().all(|p| *p != usual), "nothing changes");
+    assert!(seen[4] == usual, "what is usual looks different");
+    // With no motion wanted nothing of it is left but what is alight, falls or flies.
+    choose(&mut v, "off");
+    let one = settle(&mut off, &mut v);
+    v.set_seconds(3.4);
+    let two = look(&mut off, &mut v);
+    let moved = |a: &Rgba, b: &Rgba| a.iter().zip(b).filter(|(a, b)| a != b).count();
+    let still = moved(&one, &two);
+    choose(&mut v, "usual");
+    settle(&mut off, &mut v);
+    let one = look(&mut off, &mut v);
+    v.set_seconds(3.0);
+    let more = moved(&one, &look(&mut off, &mut v));
+    assert!(still * 2 < more, "{still} pixels move of {more}");
+}
+
 /// The window's way: threads make the pictures and keep them, and the next time none has to be made.
 #[test]
 fn pictures_made_away_and_kept_are_the_same() {
@@ -440,7 +499,17 @@ fn every_graphics_setting_and_knob_is_seen_somewhere() {
         let lamp = halls.things.iter().find(|t| t.at == Point::new(6, 4));
         let lamp = lamp.expect("a lamp").clone();
         let of = |i| {
-            let c = life::Circumstances::default();
+            // Of the folk, of who fights, and of the great.
+            let rank = [
+                content::Role::Folk,
+                content::Role::Enemy,
+                content::Role::Folk,
+                content::Role::Boss,
+            ][i as usize];
+            let c = life::Circumstances {
+                rank,
+                ..Default::default()
+            };
             life::Species::new(content::Ref::new(i), &c, 1, &content()).grown(0)
         };
         w.grown = (0..4).map(of).collect();
@@ -450,10 +519,18 @@ fn every_graphics_setting_and_knob_is_seen_somewhere() {
         for (thing, (x, y)) in wild.chain([(lamp.thing, (10, 6))]) {
             halls.things.push(Placed {
                 thing,
+                seed: x as u64,
                 at: Point::new(x, y),
                 ..lamp.clone()
             });
         }
+        // And one that only hangs in the wind.
+        let banner = content().things.find("banner").expect("a banner").index;
+        halls.things.push(Placed {
+            thing: banner,
+            at: Point::new(11, 8),
+            ..lamp.clone()
+        });
         halls.things.sort_by_key(|t| (t.at.y, t.at.x));
     });
     // By day, at the shore, in the cave, beside a pool among lamps, at night, in the rain and in the snow.

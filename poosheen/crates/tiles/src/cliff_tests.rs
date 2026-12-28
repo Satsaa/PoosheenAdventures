@@ -143,7 +143,7 @@ fn water_shows_no_wall_sheared() {
                 if w.face != face {
                     continue;
                 }
-                let below = set.mirrored(k).unwrap();
+                let below = set.mirrored(k, 1.0).unwrap();
                 let below = &below.frames[0];
                 let at = |b: &Bitmap, x: i32, y: i32| {
                     b.get(x + b.pivot.x, y + b.pivot.y)

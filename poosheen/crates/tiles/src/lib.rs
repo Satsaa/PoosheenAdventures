@@ -32,7 +32,7 @@ mod span;
 #[cfg(test)]
 mod tests;
 
-pub use bake::Piece;
+pub use bake::{Piece, Stirs};
 pub use key::{Instance, Key, Layer};
 pub use north::{LOST, TALL};
 pub use shell::{Pane, Plan, WindowLight};
@@ -370,10 +370,20 @@ impl Tileset {
         self.stock.bake(key)
     }
 
+    /// The same with so many times the drawings to its motion.
+    pub fn paced(&self, key: &Key, pace: f32) -> Piece {
+        self.stock.bake_paced(key, pace)
+    }
+
+    /// What of a piece moves, if anything does.
+    pub fn stirs(&self, i: u32) -> Option<Stirs> {
+        self.key(i).and_then(|k| self.stock.stirs(k))
+    }
+
     /// The same as water shows them: what stands at it turned over, and what spans it from below. Heights count from
     /// the water, and rows from where the piece is if the water lies level with what that belongs to.
-    pub fn mirrored(&self, key: &Key) -> Option<Piece> {
-        self.stock.bake_mirrored(key)
+    pub fn mirrored(&self, key: &Key, pace: f32) -> Option<Piece> {
+        self.stock.bake_mirrored(key, pace)
     }
 
     /// Whether [`Self::mirrored`] has anything to show of a laid piece.

@@ -3,7 +3,6 @@
 //! glows, and beside it stand the floors.
 
 use crate::book::Image;
-use crate::frame::Supply;
 use crate::guide::{Guide, Sort};
 use crate::overview::{POINTED, ROUND};
 use crate::scene::Scene;
@@ -311,7 +310,7 @@ impl Mini {
         let area = scene.area();
         let inside = area.dim.is_some();
         let mut m = Self {
-            land: scene.land(),
+            land: scene.soil(),
             index: scene.index,
             inside,
             times: PER,
@@ -331,7 +330,7 @@ impl Mini {
             corner: (0, 0),
             made: None,
             seen: Image::default(),
-            version: scene.land() << 32,
+            version: scene.soil() << 32,
         };
         if inside {
             m.rooms(area, world);

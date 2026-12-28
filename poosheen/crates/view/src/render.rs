@@ -208,6 +208,9 @@ struct StepData {
 }
 
 /// What a frame took.
+/// After so many frames it is counted how full the atlas is, of what was in use in them.
+const COUNTS: u64 = 16;
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Stats {
     pub chunks: usize,
@@ -227,6 +230,10 @@ pub struct Stats {
     /// Strips that were asked for and are not there yet.
     pub waiting: usize,
     pub pages: usize,
+    /// Bytes that the pictures in use take there, and how many there are at most.
+    pub filled: [u64; 2],
+    /// Not everything has found room there.
+    pub tight: bool,
     /// Preparing and recording, without waiting for the card.
     pub cpu: Duration,
     /// Parts of that: finding out what of the ground is there, who throws which shadows where, and handing it over.
@@ -721,6 +728,8 @@ pub struct Renderer {
     pressed: bool,
     /// Whether a frame has needed more pictures than there is room for.
     tight: bool,
+    /// See [`Stats::filled`]. Counted now and then.
+    filled: [u64; 2],
     /// Until which frame nothing is made ahead.
     rests: u64,
     /// Pictures that found no room: how often, and when last.
@@ -1680,6 +1689,7 @@ impl Renderer {
             spend: None,
             pressed: false,
             tight: false,
+            filled: [0; 2],
             rests: 0,
             failed: BTreeMap::new(),
             never: BTreeSet::new(),
@@ -1724,6 +1734,12 @@ impl Renderer {
         self.chunks.retain(|k, _| lands.contains(&k.0));
         self.atlas.keep_realms(realms);
         self.never.retain(|k| realms.contains(&k.0));
+    }
+
+    /// Less will be asked for from now on, so what found no room may find some.
+    pub fn loosen(&mut self) {
+        self.tight = false;
+        self.failed.clear();
     }
 
     const fn looks_ahead(&self) -> bool {
@@ -2641,6 +2657,12 @@ impl Renderer {
                 (hold, shows) = (None, b);
                 place = self.get(frame.supply, b, far, started, waiting);
             }
+            if place.is_none()
+                && let Some((other, held)) = self.in_another_pace(frame.supply, s.strip, s.hold)
+            {
+                (hold, shows) = (held, other);
+                place = self.atlas.find((realm, other), self.now);
+            }
             let Some(place) = place else { continue };
             if outside(place.reach) {
                 continue;
@@ -2715,6 +2737,23 @@ impl Renderer {
             bytemuck::cast_slice(&list),
         );
         list.len() as u32
+    }
+
+    /// The same motion with as many drawings as it had before, until those it is to have now are there: which picture
+    /// that is, and which of its drawings, where only one is wanted.
+    fn in_another_pace(
+        &self,
+        supply: &dyn Supply,
+        id: crate::StripId,
+        hold: Option<u16>,
+    ) -> Option<(crate::StripId, Option<u16>)> {
+        let mut all = id.pace().others().map(|p| id.paced(p));
+        let other = all.find(|o| self.atlas.look((supply.realm(), *o)).is_some())?;
+        let held = hold.map(|h| {
+            let last = |id| f32::from(supply.drawings(id).unwrap_or(1).saturating_sub(1));
+            (f32::from(h) / last(id).max(1.0) * last(other)).round() as u16
+        });
+        Some((other, held))
     }
 
     /// Finds out who throws which shadows, and makes room for them.
@@ -3103,6 +3142,10 @@ impl Renderer {
             let known = |id| self.atlas.look((supply.realm(), id)).map(|p| (id, p));
             let place = known(s.strip).map(|p| (p, s.hold));
             let place = place.or_else(|| Some((known(s.before?)?, None)));
+            let place = place.or_else(|| {
+                let (other, held) = self.in_another_pace(supply, s.strip, s.hold)?;
+                Some((known(other)?, held))
+            });
             let Some(((id, p), hold)) = place else {
                 continue;
             };
@@ -3900,6 +3943,9 @@ impl Renderer {
             let (anew, fallen) = self.anew(frame, &room, &plan, &seen, lit);
             (anew, fallen, self.boxes(&room))
         };
+        if self.now.is_multiple_of(COUNTS) {
+            self.filled = self.atlas.use_of(self.now, COUNTS);
+        }
         let mut stats = Stats {
             ground,
             shadows: planned + begun.elapsed(),
@@ -3912,6 +3958,8 @@ impl Renderer {
             fallen: fallen.unwrap_or_default() as u32,
             waiting,
             pages: self.atlas.page_count(),
+            filled: self.filled,
+            tight: self.tight,
             ..Default::default()
         };
         let chunks: Vec<&Chunk> = seen.iter().filter_map(|k| self.chunks.get(k)).collect();

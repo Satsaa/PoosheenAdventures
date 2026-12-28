@@ -293,7 +293,11 @@ impl Scene {
                 }
             }
             let art = &self.studio.art;
-            tide.lay(self.area(), &high, art.px(), |a, c| art.pieces(a, c));
+            tide.lay(self.area(), &high, art.px(), |a, c| {
+                let mut all = art.pieces(a, c);
+                art.pace(&mut all, &self.paces);
+                all
+            });
         }
         self.tide = tide;
     }

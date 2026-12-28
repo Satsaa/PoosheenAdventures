@@ -17,6 +17,8 @@ pub enum Unit {
     Tiles,
     /// Things that are counted.
     Number,
+    /// So many times as much as usual.
+    Times,
 }
 
 impl Unit {
@@ -26,6 +28,7 @@ impl Unit {
             Self::Pixels => " px",
             Self::Tiles => " tiles",
             Self::Number => "",
+            Self::Times => "x",
         }
     }
 }
@@ -41,6 +44,9 @@ pub enum Kind {
 const fn share(least: f32, most: f32) -> Kind {
     Kind::Amount(least, most, 0.01, Unit::Share)
 }
+
+/// How many drawings a motion has: see [`crate::Pace`].
+const PACE: Kind = Kind::Amount(0.0, 3.0, 0.5, Unit::Times);
 
 /// One thing that can be set about a look.
 #[derive(Debug)]
@@ -444,6 +450,63 @@ knobs! {
         hint: "How much the borders between light and dark wander. 0 are smooth rings",
         kind: share(0.0, 2.0),
         at: &[1.0],
+    }
+
+    MotionAll {
+        id: "motion-all",
+        of: What::Motion,
+        name: "Everything",
+        hint: "How many times as many drawings all that moves has: more is smoother, and as fast. Works together with those below, which it is multiplied by",
+        kind: PACE,
+        at: &[0.0, 0.5, 1.0, 1.0, 1.5, 2.0, 3.0],
+    }
+    MotionBosses {
+        id: "motion-bosses",
+        of: What::Motion,
+        name: "Bosses",
+        hint: "Great enemies",
+        kind: PACE,
+        at: &[1.0],
+    }
+    MotionEnemies {
+        id: "motion-enemies",
+        of: What::Motion,
+        name: "Enemies",
+        hint: "All others that fight",
+        kind: PACE,
+        at: &[1.0],
+    }
+    MotionFolk {
+        id: "motion-folk",
+        of: What::Motion,
+        name: "People and animals",
+        hint: "The hero as well",
+        kind: PACE,
+        at: &[1.0],
+    }
+    MotionPlants {
+        id: "motion-plants",
+        of: What::Motion,
+        name: "Plants",
+        hint: "Trees, bushes, flowers, and the grass on the ground",
+        kind: PACE,
+        at: &[1.0],
+    }
+    MotionWorks {
+        id: "motion-works",
+        of: What::Motion,
+        name: "Water and whatever works",
+        hint: "Lamps and fires, doors, levers, items, water and falls",
+        kind: PACE,
+        at: &[1.0],
+    }
+    MotionClutter {
+        id: "motion-clutter",
+        of: What::Motion,
+        name: "Clutter",
+        hint: "All the rest, such as banners, cobwebs and washing. At 0 it stands still, which saves time and room on the card",
+        kind: PACE,
+        at: &[1.0, 1.0, 0.0, 1.0],
     }
 
     NightLight {
