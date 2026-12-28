@@ -140,6 +140,8 @@ pub struct MarkSketch {
     #[serde(default)]
     pub glint: Option<Word>,
     #[serde(default)]
+    pub pupil: Option<Word>,
+    #[serde(default)]
     pub times: Option<Num>,
     #[serde(default)]
     pub when: Option<Num>,

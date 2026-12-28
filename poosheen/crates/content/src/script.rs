@@ -249,6 +249,7 @@ pub(crate) fn engrave(model: &mut Model, magics: &Set<Magic>) {
                     on: Some(r.bone.clone()),
                     from: 0,
                     glint: None,
+                    pupil: None,
                 });
             } else {
                 model.parts.push(Part {

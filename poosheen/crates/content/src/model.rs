@@ -323,6 +323,7 @@ impl Model {
             on: m.on.as_ref().map(|b| named(b)),
             skin: m.skin + skins,
             glint: m.glint.map(|g| g + skins),
+            pupil: m.pupil.map(|g| g + skins),
             shape: m.shape.times(size),
             at: far(m.at),
             ..m.clone()
@@ -470,6 +471,7 @@ impl Model {
                 bone: name.clone(),
                 skin: m.skin + first,
                 glint: m.glint.map(|g| g + first),
+                pupil: m.pupil.map(|g| g + first),
                 ..m.clone()
             }));
             for (clip, own) in &self.clips {
@@ -590,6 +592,7 @@ impl Model {
             .map(|p| (&p.bone, p.skin))
             .chain(self.marks.iter().map(|m| (&m.bone, m.skin)))
             .chain(self.marks.iter().filter_map(|m| Some((&m.bone, m.glint?))))
+            .chain(self.marks.iter().filter_map(|m| Some((&m.bone, m.pupil?))))
         {
             if !bone(on) {
                 out.push(format!("no bone {on}"));
@@ -1127,8 +1130,11 @@ pub struct Mark {
     /// Left out below this many pixels a tile: a mouth that would crowd a face at 16.
     pub from: u16,
     /// For one that is kept: a single pixel of this skin at its upper left, where it is big enough to have
-    /// one. The light in an eye.
+    /// one. The light in an eye. In the skin it is on, a brighter spot of that.
     pub glint: Option<usize>,
+    /// For one that is kept: it is an eye that looks out of a dark place, and this is the dark. Whole pixels of it
+    /// are a pupil wherever there is room for one, and a lid over it. Two eyes with one never run into each other.
+    pub pupil: Option<usize>,
 }
 
 #[derive(Debug, Clone)]

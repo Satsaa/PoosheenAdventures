@@ -6,6 +6,7 @@
 //! there it is laid onto the joined surface anew. What the baker draws is so what one sees here, and a new shape or
 //! grain needs nothing more.
 
+use crate::face::LIGHT;
 use crate::grain::{relief, stands_out};
 use crate::net::{Grid, Net, slope};
 use crate::pose::{Camera, Joint, bone, free, moment};
@@ -101,8 +102,11 @@ struct Tile {
     is: bool,
 }
 
-/// Of a mark that must stay readable: which solid it is on, its middle, and a glint with the middle and size of that.
-type Kept = (usize, V3, Option<(usize, V3, f32)>);
+/// Of a mark that must stay readable: which solid it is on, its middle, and what else is in it.
+type Kept = (usize, V3, Vec<Speck>);
+
+/// A glint or a pupil: its skin, its tone, its middle, and how far it reaches along and up.
+type Speck = (usize, u8, V3, [f32; 2]);
 
 /// A mark where it is, in the space of the bone it is on.
 struct Laid {
@@ -598,13 +602,18 @@ impl Form {
                     let r = placed.reach(camera);
                     let (w, h) = (r[2] - r[0], r[3] - r[1]);
                     let big = |v: f32| (v * camera.px).round();
-                    let glint = m.glint.filter(|_| big(w) >= 2.0 && big(h) >= 3.0);
-                    let glint = glint.map(|skin| {
+                    let mut specks = Vec::new();
+                    if let Some(skin) = m.pupil.filter(|_| big(w) >= 3.0 && big(h) >= 2.0) {
+                        let slit = [(w * 0.1).max(0.5 / camera.px), h * 0.36];
+                        specks.push((skin, 128, middle, slit));
+                    }
+                    if let Some(skin) = m.glint.filter(|_| big(w) >= 2.0 && big(h) >= 3.0) {
                         let at = add(middle, [-w * 0.2, 0.0, h * 0.22]);
-                        (skin, at, w.min(h) * 0.17)
-                    });
+                        let tone = if skin == m.skin { LIGHT } else { 128 };
+                        specks.push((skin, tone, at, [w.min(h) * 0.17; 2]));
+                    }
                     let sits = self.sits.get(&(i, mirrored)).copied();
-                    (sits.unwrap_or(usize::MAX), middle, glint)
+                    (sits.unwrap_or(usize::MAX), middle, specks)
                 });
                 out.push(Laid {
                     mark: i,
@@ -829,7 +838,7 @@ impl Form {
             }
         }
         for l in marks {
-            let Some((solid, middle, glint)) = &l.keep else {
+            let Some((solid, middle, specks)) = &l.keep else {
                 continue;
             };
             let out = outward(*middle);
@@ -841,14 +850,16 @@ impl Form {
             let flat = add(p, mul(out, along));
             if l.placed.distance(l.placed.inside(flat)) <= 0.0 {
                 skin = self.model.marks[l.mark].skin;
-                if let Some((shines, at, r)) = glint {
+                let mut tone = 128;
+                for (other, its, at, [along, up]) in specks {
                     let off = sub(flat, *at);
-                    if off[0].abs().max(off[2].abs()) < 2.0 * r && len([off[0], 0.0, off[2]]) < *r {
-                        skin = *shines;
+                    if len([off[0] / along, 0.0, off[2] / up]) < 1.0 {
+                        (skin, tone) = (*other, *its);
+                        break;
                     }
                 }
                 // Plain paint, whatever it is on.
-                return (skin as u8, [128; 4]);
+                return (skin as u8, [tone; 4]);
             }
         }
         let skin_of = &self.model.skins[skin];

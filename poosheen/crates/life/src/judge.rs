@@ -112,6 +112,7 @@ pub fn bare(model: &Model, px: u16, view: Dir8, spared: &[&str]) -> Bare {
         plain.skins.push(painted(m.skin, PAINT + i));
         m.skin = plain.skins.len() - 1;
         m.glint = None;
+        m.pupil = None;
     }
     let b = Baker::new(&plain, px).bake("idle", 0, view);
     let of = |t: &Texel| usize::from(u16::from_le_bytes(t.ramp));

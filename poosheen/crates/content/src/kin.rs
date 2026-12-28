@@ -199,6 +199,8 @@ drafts! {
         from: u16,
         #[serde(default)]
         glint: Option<usize>,
+        #[serde(default)]
+        pupil: Option<usize>,
     }
     TrackDraft {
         bone: Name,
@@ -476,6 +478,7 @@ impl Growing<'_> {
                     on,
                     from: m.from,
                     glint: m.glint,
+                    pupil: m.pupil,
                 });
             });
         }

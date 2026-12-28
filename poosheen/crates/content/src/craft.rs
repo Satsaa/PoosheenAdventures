@@ -652,6 +652,7 @@ impl<'a> Bench<'a> {
             on: m.on.as_ref().map(|t| self.bone(t, p)),
             from: m.from,
             glint: m.glint.as_ref().map(|g| self.skin(sketch, g)),
+            pupil: m.pupil.as_ref().map(|g| self.skin(sketch, g)),
         };
         self.model.marks.push(made);
     }

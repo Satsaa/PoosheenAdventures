@@ -217,6 +217,7 @@ impl<'a> Body<'a> {
             on: m.on.as_deref().map(named),
             skin: m.skin + skins,
             glint: m.glint.map(|g| g + skins),
+            pupil: m.pupil.map(|g| g + skins),
             ..m.clone()
         }));
     }
@@ -583,6 +584,7 @@ impl<'a> Body<'a> {
                 let flip = p.flip ^ (side < 0.0);
                 let skin = self.skin(sketch, &m.skin);
                 let glint = m.glint.as_ref().map(|g| self.skin(sketch, g));
+                let pupil = m.pupil.as_ref().map(|g| self.skin(sketch, g));
                 let bone = self.find(&m.bone, p, side);
                 let mut at = times(three(&m.at, &self.scope), p.scale);
                 let turn = three(&m.turn, &self.scope);
@@ -605,6 +607,7 @@ impl<'a> Body<'a> {
                     on: m.on.as_ref().map(|t| self.name(self.find(t, p, side))),
                     from: m.from,
                     glint,
+                    pupil,
                 };
                 self.model.marks.push(made);
             }

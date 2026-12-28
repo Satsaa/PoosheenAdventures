@@ -9,9 +9,8 @@
         lets: [("ex", "hx * 0.42"), ("ez", "hz * 0.10"), ("ey", "on(ex, ez, hx, hy, hz) - 0.01")],
         marks: [
             (on: "@", skin: "eye", shape: Egg(("hx * 0.42", 0.05, "hz * 0.46")), at: ("ex", "ey", "ez + 0.02")),
-            (on: "@", skin: "glare", shape: Egg(("0.070 * eyes", 0.05, "0.076 * eyes")), at: ("ex", "ey", "ez + 0.02"), keep: true, glint: "glare"),
-            (on: "@", skin: "eye", shape: Box((0.010, 0.05, "0.055 * eyes"), 0), at: ("ex - 0.01", "ey", "ez + 0.02")),
-            (on: "@", skin: "glare", shape: Limb(to: ("-0.10 * eyes", 0, 0.03), from_r: 0.020, to_r: 0.010), at: ("-ex + 0.05", "ey", "ez - 0.02"), keep: true),
+            (on: "@", skin: "glare", shape: Egg(("min(hx * 0.32, hz * 0.38) * eyes", 0.03, "min(hx * 0.32, hz * 0.38) * eyes")), at: ("ex", "ey", "ez + 0.02"), keep: true, glint: "white", pupil: "eye"),
+            (on: "@", skin: "glare", shape: Egg(("min(hx * 0.16, hz * 0.20) * eyes", 0.03, "min(hx * 0.16, hz * 0.20) * eyes")), at: ("-ex", "ey", "ez - 0.02"), keep: true, glint: "white", pupil: "eye"),
         ],
     ),
     shut: (marks: [(on: "@", skin: "eye", shape: Limb(to: (0.12, 0, 0.02), from_r: 0.014, to_r: 0.010), at: ("ex - 0.05", "ey", "ez - 0.02"), mirror: true, keep: true)]),

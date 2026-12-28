@@ -424,11 +424,18 @@ impl<'a> Baker<'a> {
             // An eye that touches the outline is lost in it, so a pixel of face beside it counts too.
             let fits = |shift: i32| {
                 let on = |x: i32, y: i32| solid(x, y).is_some_and(|(_, u)| u == t);
-                let whole = s.pixels.iter().filter(|p| on(p.0 + shift, p.1)).count();
+                let whole = s
+                    .pixels
+                    .iter()
+                    .filter(|p| on(p.at.0 + shift, p.at.1))
+                    .count();
                 let free = s
                     .pixels
                     .iter()
-                    .filter(|p| on(p.0 + shift - 1, p.1) && on(p.0 + shift + 1, p.1))
+                    .filter(|p| {
+                        let (x, y) = (p.at.0 + shift, p.at.1);
+                        on(x - 1, y) && on(x + 1, y)
+                    })
                     .count();
                 whole * 2 + free
             };
@@ -441,20 +448,16 @@ impl<'a> Baker<'a> {
             let here: Vec<_> = s
                 .pixels
                 .iter()
-                .filter_map(|p| Some((*p, solid(p.0 + shift, p.1)?)))
+                .filter_map(|p| Some((*p, solid(p.at.0 + shift, p.at.1)?)))
                 .filter(|(_, (_, u))| *u == t)
                 .map(|(p, (i, _))| (p, i))
                 .collect();
             for (p, i) in here {
-                let skin = match s.glint {
-                    Some((glint, at)) if at == p => glint,
-                    _ => s.skin,
-                };
-                let skin = &self.model.skins[skin];
+                let skin = &self.model.skins[p.skin];
                 lines[i] = None;
                 let texel = &mut bitmap.texels[i];
                 texel.ramp = skin.ramp.index.to_le_bytes();
-                texel.tone = 128;
+                texel.tone = p.tone;
                 texel.cover = Cover::Full;
                 texel.shine = byte(skin.shine);
                 texel.polish = byte(skin.polish);

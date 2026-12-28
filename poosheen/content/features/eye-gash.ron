@@ -9,8 +9,7 @@
         lets: [("ex", "hx * 0.2"), ("ez", "hz * 0.14"), ("ey", "on(0, ez, hx, hy, hz) - 0.01")],
         marks: [
             (on: "@", skin: "eye", shape: Egg(("hx * 0.40", 0.08, "hz * 0.52")), at: (0, "ey", "ez")),
-            (on: "@", skin: "glare", shape: Egg(("0.074 * eyes", 0.06, "hz * 0.38 * eyes")), at: (0, "ey", "ez"), keep: true, glint: "glare"),
-            (on: "@", skin: "eye", shape: Egg((0.016, 0.06, "hz * 0.28 * eyes")), at: (0, "ey", "ez"), keep: true),
+            (on: "@", skin: "glare", shape: Egg(("min(hx * 0.36, hz * 0.44) * eyes", 0.03, "min(hx * 0.36, hz * 0.44) * eyes")), at: (0, "ey", "ez"), keep: true, glint: "white", pupil: "eye"),
         ],
     ),
     shut: (marks: [(on: "@", skin: "eye", shape: Limb(to: (0, 0, "hz * 0.5"), from_r: 0.016, to_r: 0.012), at: (0, "ey", "ez - hz * 0.25"), keep: true)]),
