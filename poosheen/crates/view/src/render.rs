@@ -2758,7 +2758,7 @@ impl Renderer {
             self.held.begin(
                 key(place.into_iter().chain(own)),
                 t.mask_size(),
-                self.lows.0 == self.lows.1,
+                self.lows.0.news(&self.lows.1).as_deref(),
             );
         }
         plan

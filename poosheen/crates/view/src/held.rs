@@ -50,6 +50,8 @@ pub struct Laid {
     pub shapes: Box<[(Span, i32)]>,
     /// All of them together.
     pub span: Span,
+    /// Of where the ground was asked for it.
+    of: Span,
     /// When it was last asked for, by [`Held::sweeps`].
     asked: u32,
 }
@@ -134,9 +136,9 @@ fn differ(old: &[Item], new: &[Item], out: &mut Vec<Item>) {
 }
 
 impl Held {
-    /// Begins a picture. All that is held is lost where `of` is another one than before. `level` says that the ground is as
-    /// low everywhere as in the last one.
-    pub fn begin(&mut self, of: u64, (w, h): (u32, u32), level: bool) {
+    /// Begins a picture. All that is held is lost where `of` is another one than before. `lows` is where
+    /// the ground may not be as low as in the last one, or `None` for anywhere.
+    pub fn begin(&mut self, of: u64, (w, h): (u32, u32), lows: Option<&[Span]>) {
         let size = [w as i32 / SQUARE, h as i32 / SQUARE];
         if self.of != Some(of) || self.size != size {
             self.of = Some(of);
@@ -150,8 +152,14 @@ impl Held {
             self.stale.clear();
             self.stale.resize((size[0] * size[1]) as usize, ALL);
         }
-        if !level {
-            self.lay_none();
+        match lows {
+            Some([]) => {}
+            Some(lows) => {
+                self.shapes
+                    .retain(|_, l| !lows.iter().any(|s| meet(l.of, *s)));
+                self.many = self.shapes.values().map(|l| l.shapes.len()).sum();
+            }
+            None => self.lay_none(),
         }
     }
 
@@ -177,10 +185,10 @@ impl Held {
     }
 
     /// Where a shadow lies, reckoned only once by `make`.
-    pub fn laid(&mut self, key: u64, make: impl FnOnce() -> Box<[(Span, i32)]>) -> &Laid {
+    pub fn laid(&mut self, key: u64, make: impl FnOnce() -> (Box<[(Span, i32)]>, Span)) -> &Laid {
         let many = &mut self.many;
         let laid = self.shapes.entry(key).or_insert_with(|| {
-            let shapes = make();
+            let (shapes, of) = make();
             *many += shapes.len();
             let both = |a: Span, b: Span| {
                 [
@@ -193,6 +201,7 @@ impl Held {
             Laid {
                 span: shapes.iter().map(|s| s.0).reduce(both).unwrap_or_default(),
                 shapes,
+                of,
                 asked: 0,
             }
         });
@@ -493,7 +502,7 @@ mod tests {
     fn what_stands_still_is_not_drawn_again() {
         let mut held = Held::default();
         let mut next = |items: &[Item], at: (i32, i32)| {
-            held.begin(1, size(DRAWN, 8192), true);
+            held.begin(1, size(DRAWN, 8192), Some(&[]));
             held.anew(items.to_vec(), Vec::new(), room(at.0, at.1), 2)
         };
         let [tree, folk] = [item(1, [80, 80, 100, 120]), item(2, [200, 100, 210, 110])];
@@ -518,7 +527,7 @@ mod tests {
     fn who_walks_where_no_shadow_lies_changes_none() {
         let mut held = Held::default();
         let mut next = |items: &[Item]| {
-            held.begin(1, size(DRAWN, 8192), true);
+            held.begin(1, size(DRAWN, 8192), Some(&[]));
             held.anew(items.to_vec(), Vec::new(), room(0, 0), 2)
         };
         let shadow = Item {
@@ -541,7 +550,7 @@ mod tests {
     fn what_stirs_changes_only_its_own_place() {
         let mut held = Held::default();
         let mut next = |stirs: &[(u64, u64, i32)]| {
-            held.begin(1, size(DRAWN, 8192), true);
+            held.begin(1, size(DRAWN, 8192), Some(&[]));
             let all = stirs.iter().map(|(piece, now, x)| {
                 let below = Item {
                     below: true,
@@ -566,16 +575,39 @@ mod tests {
     }
 
     #[test]
+    fn only_shadows_near_new_ground_are_reckoned_again() {
+        let mut held = Held::default();
+        let mut made = |lows: Option<&[Span]>| {
+            held.begin(1, size(DRAWN, 8192), lows);
+            let mut made = Vec::new();
+            for x in [0, 100, 200] {
+                held.laid(x as u64, || {
+                    made.push(x);
+                    let span = [x, 0, x + 20, 20];
+                    (vec![(span, 0)].into(), span)
+                });
+            }
+            assert_eq!(held.many, 3);
+            made
+        };
+        assert_eq!(made(Some(&[])), [0, 100, 200]);
+        assert_eq!(made(Some(&[])), [0; 0]);
+        assert_eq!(made(Some(&[[110, 5, 210, 9], [0, 50, 99, 60]])), [100, 200]);
+        assert_eq!(made(None), [0, 100, 200]);
+    }
+
+    #[test]
     fn where_shadows_lie_is_forgotten_when_nobody_asks() {
         let mut held = Held::default();
         let shapes = 64;
         let mut made = 0;
         for i in 0..5000 {
-            held.begin(1, size(DRAWN, 8192), true);
+            held.begin(1, size(DRAWN, 8192), Some(&[]));
             for k in [0, i] {
                 let laid = held.laid(k, || {
                     made += 1;
-                    vec![([k as i32, 0, 9, 9], 0); shapes].into()
+                    let span = [k as i32, 0, 9, 9];
+                    (vec![(span, 0); shapes].into(), span)
                 });
                 assert_eq!(laid.span, [k as i32, 0, 9, 9]);
             }
@@ -615,7 +647,7 @@ mod tests {
         let (w, h) = size(DRAWN, 8192);
         for (x, y) in [(0, 0), (-333, 77), (5000, -1234)] {
             let mut held = Held::default();
-            held.begin(1, (w, h), true);
+            held.begin(1, (w, h), Some(&[]));
             let (lit, drawn) = room(x, y);
             let all = held.anew(Vec::new(), Vec::new(), (lit, drawn), 1);
             let mut seen = vec![false; (w * h) as usize];
@@ -652,7 +684,7 @@ mod tests {
                 from: Point::new(x, y),
                 to: Point::new(x + side, y + side),
             };
-            held.begin(1, (w, h), true);
+            held.begin(1, (w, h), Some(&[]));
             for s in &held.anew(Vec::new(), Vec::new(), (all, all), 1)[0] {
                 for (px, py) in (s[1]..s[3]).flat_map(|y| (s[0]..s[2]).map(move |x| (x, y))) {
                     mask[place(px, py)] = Some((px, py));
@@ -669,7 +701,7 @@ mod tests {
         let mut held = Held::default();
         let (w, h) = size(DRAWN, 8192);
         let mut next = |of: Option<u64>, items: &[Item], at: i32| {
-            held.begin(1, (w, h), true);
+            held.begin(1, (w, h), Some(&[]));
             held.lies(of);
             let (lit, drawn) = room(at, 0);
             held.anew(items.to_vec(), Vec::new(), (lit, drawn), 1);
@@ -706,7 +738,7 @@ mod tests {
         let mut held = Held::default();
         let (w, h) = size(DRAWN, 8192);
         let mut next = |of: u64, items: &[Item], at: i32| {
-            held.begin(of, (w, h), true);
+            held.begin(of, (w, h), Some(&[]));
             let (lit, drawn) = room(at, 0);
             held.anew(items.to_vec(), Vec::new(), (lit, drawn), 1);
             let boxes = held.boxes(drawn);
