@@ -758,10 +758,16 @@ fn fences_are_closed_but_for_their_gates() {
 /// The check above finds a gap wherever no recipe asks for one: far from such a scene, and in any other scene.
 #[test]
 fn a_gap_in_a_fence_is_found() {
-    let gaps = |s: &(Ref<content::Scene>, &str, &content::Scene)| !gapped(s.2, fence()).is_empty();
-    let camp = CONTENT.scenes.iter().find(gaps);
-    let camp = camp.expect("some scene has a fence with gaps").0;
-    let other = CONTENT.scenes.iter().find(|s| !gaps(s));
+    // Whatever it is made of: stones around a fire will do.
+    let kinds = 0..u16::try_from(CONTENT.things.len()).expect("few");
+    let camp = kinds.into_iter().find_map(|post| {
+        let mut all = CONTENT.scenes.iter();
+        all.find(|s| !gapped(s.2, post).is_empty())
+            .map(|s| (s.0, post))
+    });
+    let (camp, post) = camp.expect("some scene has a ring with gaps");
+    let mut others = CONTENT.scenes.iter();
+    let other = others.find(|s| gapped(s.2, post).is_empty());
     let other = other.expect("not all scenes have").0;
     let rim = |i: &i32| [0, 6].contains(&(i % 7)) || [0, 4].contains(&(i / 7));
     let ring = (0..35).filter(rim).map(|i| Point::new(i % 7, i / 7));
@@ -774,7 +780,7 @@ fn a_gap_in_a_fence_is_found() {
     let mut broken = gate;
     broken.remove(&Point::new(2, 4));
     assert_eq!(ends(&broken, |_| false).len(), 2);
-    let at = |scene, middle| ends(&broken, |p| is_gapped(scene, middle, fence(), p)).len();
+    let at = |scene, middle| ends(&broken, |p| is_gapped(scene, middle, post, p)).len();
     assert_eq!(at(camp, middle), 0, "the scene asks for it");
     assert_eq!(at(other, middle), 2, "nobody asked for it");
     assert_eq!(at(camp, Point::new(30, 2)), 2, "the scene is elsewhere");
