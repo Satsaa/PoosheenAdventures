@@ -61,6 +61,9 @@ const FIELDS: &[(&str, &str, How)] = &[
     ("light.dusk", "", How::Hidden),
     ("light.ends", "", How::Hidden),
     ("posts", "", How::Hidden),
+    ("turns", "", How::Hidden),
+    ("backed", "", How::Hidden),
+    ("gathers", "", How::Hidden),
     ("dress", "", How::Hidden),
     // What it does and costs is told by the page: see `of_item`.
     ("item.grants", "", How::Hidden),

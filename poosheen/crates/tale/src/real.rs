@@ -221,16 +221,18 @@ impl<'a> Ground<'a> {
         !self.kept.contains(&p) && Dir8::ALL.iter().all(|d| !self.kept.contains(&p.step(*d)))
     }
 
-    /// Keeps a tile for somebody at a thing, if there is one. `seat`: it is on the thing, and one gets on it from there.
-    pub(crate) fn takes(&mut self, p: Point, seat: Option<Dir8>) -> bool {
-        let fits = match seat {
-            _ if self.kept.contains(&p) || self.doors.contains(&p) => false,
-            None => self.leaves_way(p),
-            Some(front) => {
-                let whole = self.area.tile(p).and_then(core_::Tile::whole);
-                let floor = whole.filter(|c| c.form == Form::Floor).map(|c| c.level);
-                floor.is_some() && self.level(p.step(front)) == floor
-            }
+    /// Keeps a tile for somebody at a thing, if there is one. `seat`: it is on the thing, and one gets on it from
+    /// whichever side is free: before a chair stands its table.
+    pub(crate) fn takes(&mut self, p: Point, seat: bool) -> bool {
+        let fits = if self.kept.contains(&p) || self.doors.contains(&p) {
+            false
+        } else if seat {
+            let whole = self.area.tile(p).and_then(core_::Tile::whole);
+            let floor = whole.filter(|c| c.form == Form::Floor).map(|c| c.level);
+            let beside = |d: &Dir8| self.level(p.step(*d)) == floor;
+            floor.is_some() && Dir8::CARDINAL.iter().any(beside)
+        } else {
+            self.leaves_way(p)
         };
         fits && self.kept.insert(p)
     }
@@ -868,7 +870,7 @@ impl<'a> Reading<'a> {
             .find(|p| {
                 ground.level(*p) == ground.level(front)
                     && ground.suits(*p)
-                    && ground.takes(*p, None)
+                    && ground.takes(*p, false)
             })?;
         Some(Spot { area: 0, at })
     }

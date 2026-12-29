@@ -1,7 +1,7 @@
 //! What must hold in every world, looked for in finished ones.
 
 use content::{Content, Lay, Ref, Setting, Stands};
-use core_::{Area, Form, Point};
+use core_::{Area, Dir8, Form, Point};
 use pa_world::{Made, Neighbours, Settings, lay_out, make};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
@@ -51,6 +51,43 @@ fn all(check: impl Fn(u64, &Made, &mut Vec<String>) + Sync) {
         );
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A chair right beside a table looks at one, never past it or away.
+#[test]
+fn seats_look_at_what_they_stand_at() {
+    let sideways = std::sync::atomic::AtomicUsize::new(0);
+    all(|_, made, wrong| {
+        for (k, a) in made.world.areas.iter().enumerate() {
+            let known = |t: &&core_::Placed| CONTENT.grown_of(t.thing).is_none();
+            let mut tables = BTreeSet::new();
+            for t in a.things.iter().filter(known) {
+                if CONTENT.things[Ref::new(t.thing)].gathers > 0 {
+                    for y in 0..i32::from(t.span.1.max(1)) {
+                        for x in 0..i32::from(t.span.0.max(1)) {
+                            tables.insert((t.level, Point::new(t.at.x + x, t.at.y + y)));
+                        }
+                    }
+                }
+            }
+            for t in a.things.iter().filter(known) {
+                let turns = CONTENT.things[Ref::new(t.thing)].turns && t.span == (1, 1);
+                let has = |d: &Dir8| tables.contains(&(t.level, t.at.step(*d)));
+                if !turns || !Dir8::CARDINAL.iter().any(has) {
+                    continue;
+                }
+                if !has(&t.facing) {
+                    wrong.push(format!("area {k}: {:?} at {:?}", t.facing, t.at));
+                }
+                if matches!(t.facing, Dir8::E | Dir8::W) {
+                    sideways.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
+        }
+    });
+    let n = sideways.into_inner();
+    println!("{n} seats look sideways");
+    assert!(n > 0, "none at the side of a table, so this shows nothing");
 }
 
 #[test]

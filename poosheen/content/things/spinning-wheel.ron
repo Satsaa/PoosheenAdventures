@@ -4,4 +4,5 @@
     tags: ["furniture", "cosy", "weaver"],
     models: [("spinning-wheel", 1)],
     solid: true,
+    gathers: 1,
 )

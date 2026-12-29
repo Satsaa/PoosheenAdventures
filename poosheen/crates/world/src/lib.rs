@@ -284,6 +284,11 @@ pub fn make<'c>(
             back: true,
         });
     }
+    // Now that all of them stand where they stay.
+    let areas = plan.fields.iter_mut().map(|f| &mut f.area);
+    areas
+        .chain(&mut world.areas)
+        .for_each(|a| content::turn_seats(a, &content.things));
     naming::name(&mut plan, &mut world, &mut towns, &mut deep, &mut staged);
     prizes(&plan, &staged, &mut deep);
     if !progress("Walking every way", 0.72) {

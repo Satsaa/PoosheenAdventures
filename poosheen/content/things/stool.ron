@@ -6,4 +6,5 @@
     solid: true,
     low: true,
     posts: [(at: (0, 0), acts: "sit")],
+    turns: true,
 )

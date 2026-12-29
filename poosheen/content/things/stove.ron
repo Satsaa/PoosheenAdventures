@@ -5,4 +5,5 @@
     models: [("stove", 1)],
     solid: true,
     light: (color: 0xff8a40, reach: 2, height: 0.3, flicker: 0.3),
+    gathers: 1,
 )

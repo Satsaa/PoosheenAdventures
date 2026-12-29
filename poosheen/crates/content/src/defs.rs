@@ -1255,6 +1255,16 @@ pub struct Thing {
     /// Where people can be at it, and what they do there: sit on it, look over what is for sale.
     #[serde(default)]
     pub posts: Vec<Post>,
+    /// It stands turned to the nearest thing that gathers seats: a chair to its table, an armchair to the fire. With none
+    /// about, its back is to the wall it stands at. Give its model `views: 8`, unless it looks alike from all sides.
+    #[serde(default)]
+    pub turns: bool,
+    /// It has a back to lean on, which hides whoever sits on it when it looks away.
+    #[serde(default)]
+    pub backed: bool,
+    /// How many tiles from it seats still turn to it: 1 at a table, more round a fire.
+    #[serde(default)]
+    pub gathers: u8,
     /// Items that lie on it to be seen. Its model has the bones they lie on.
     #[serde(default)]
     pub shows: Vec<Shows>,

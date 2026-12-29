@@ -694,6 +694,7 @@ impl Things {
             sort: match thing.stands {
                 Stands::Wall => 1,
                 _ if before || laid => 2,
+                _ if thing.backed && matches!(placed.facing, Dir8::N | Dir8::NE | Dir8::NW) => 1,
                 _ => 0,
             },
             pose: if lies { Pose::Lies } else { Pose::Stands },

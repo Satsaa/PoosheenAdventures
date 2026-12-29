@@ -58,10 +58,12 @@ pub(crate) fn lay(
                 continue;
             }
             let q = Point::new(t.at.x + i32::from(p.at.0), t.at.y + i32::from(p.at.1));
-            let facing = Dir8::ALL[usize::from(p.looks) % 8];
+            // Whoever sits on what is turned looks where it does.
+            let turned = if thing.turns { t.facing as i32 - 4 } else { 0 };
+            let facing = Dir8::ALL[usize::from(p.looks) % 8].turn(turned);
             let own = (0..i32::from(thing.size.0)).contains(&i32::from(p.at.0))
                 && (0..i32::from(thing.size.1)).contains(&i32::from(p.at.1));
-            if ground.takes(q, own.then_some(facing)) {
+            if ground.takes(q, own) {
                 posts.insert(
                     spots.len() as u16,
                     Post {

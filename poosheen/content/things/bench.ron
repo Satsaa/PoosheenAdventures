@@ -5,4 +5,5 @@
     models: [("bench", 1)],
     solid: true,
     posts: [(at: (0, 0), acts: "sit")],
+    turns: true,
 )

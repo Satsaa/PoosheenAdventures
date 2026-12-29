@@ -4,4 +4,5 @@
     tags: ["furniture", "cosy"],
     models: [("cradle", 1)],
     solid: true,
+    gathers: 1,
 )
