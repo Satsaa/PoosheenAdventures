@@ -1,5 +1,6 @@
 // A pine that bows. Nobody has come by for a long time.
 (
+    gnarl: 0.04,
     front: 0.5,
     kinds: 6,
     dials: [("wide", (0.8, 1.2)), ("high", (0.78, 1.25))],

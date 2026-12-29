@@ -1,5 +1,6 @@
 // Its cousin. They are not on speaking terms.
 (
+    gnarl: 0.06,
     front: 0.5,
     skins: [
         (ramp: "mushroom"),

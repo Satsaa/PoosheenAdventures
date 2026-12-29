@@ -1,0 +1,7 @@
+(
+    name: "Winding stairs up",
+    about: "Whoever climbs them sees each wall of the room twice.",
+    tags: ["spiral-up", "wood"],
+    models: [("spiral-up", 1)],
+    light: (color: 0xffd9a0, reach: 2, height: 1.4, power: 0.35),
+)

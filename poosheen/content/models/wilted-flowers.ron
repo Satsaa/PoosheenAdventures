@@ -1,5 +1,6 @@
 // They have let their heads hang since before anybody came. They are still flowers.
 (
+    gnarl: 0.08,
     front: 0.7,
     kinds: 8,
     dials: [("tall", (0.65, 1.2)), ("many", (1, 4.4))],

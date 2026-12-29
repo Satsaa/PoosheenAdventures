@@ -6,13 +6,14 @@
         (ramp: "gold", shine: 0.9, polish: 0.5),
         (ramp: "soot"),
         (ramp: "stone", grain: Some(Rock(0.24))),
+        (ramp: "depth"),
     ],
     bones: [
         (name: "door", at: (0, 0, 0)),
         (name: "lock", parent: Some("door"), at: (0, 0.0, 0.12)),
     ],
     parts: [
-        (skin: 3, shape: Box((0.36, 0.42, 0.012), 0), at: (0, 0.06, 0.01)),
+        (skin: 5, shape: Box((0.36, 0.42, 0.012), 0), at: (0, 0.06, 0.01)),
         (skin: 4, shape: Box((0.075, 0.44, 0.05), 0.02), at: (0.42, 0.06, 0.05), mirror: true),
         (skin: 4, shape: Box((0.5, 0.09, 0.08), 0.03), at: (0, -0.41, 0.08)),
         (bone: "door", skin: 0, shape: Box((0.33, 0.36, 0.025), 0.01), at: (0, 0.06, 0.04)),

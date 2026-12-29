@@ -17,9 +17,9 @@
         ("y3", "y2 + 0.21 * sin(a2)"),
     ],
     skins: [
-        (ramp: "soot"),
+        (ramp: "soot", pressed: true),
         (ramp: "basalt", grain: Some(Rock(0.12))),
-        (ramp: "lava", glow: 1),
+        (ramp: "lava", glow: 1, pressed: true),
         (ramp: "flame", glow: 1, bare: true, sheds: Some("coals")),
     ],
     bones: [(name: "hot", at: (0, 0, 0))],

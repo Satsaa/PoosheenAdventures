@@ -1,0 +1,32 @@
+// A straight flight of boards along the north wall of a room, two tiles long. One steps on it at its west end, and at its
+// east end it goes on through an opening to the floor above.
+(
+    front: 0.7,
+    snow: 0,
+    skins: [
+        (ramp: "wood", grain: Some(Planks(0.18))),
+        (ramp: "timber", grain: Some(Wood(0.1))),
+        (ramp: "wood-dark", grain: Some(Planks(0.14))),
+        (ramp: "depth", bare: true),
+        (ramp: "brass", shine: 0.6),
+        (ramp: "timber"),
+    ],
+    parts: [
+        // The opening it goes on through, against the wall, with a frame around it.
+        (skin: 3, shape: Box((0.3, 0.01, 0.27), 0), at: (0.6, -0.47, 1.17)),
+        (skin: 1, shape: Box((0.035, 0.04, 0.3), 0.01), at: (0.27, -0.45, 1.17)),
+        (skin: 1, shape: Box((0.035, 0.04, 0.3), 0.01), at: (0.93, -0.45, 1.17)),
+        (skin: 1, shape: Box((0.39, 0.05, 0.04), 0.01), at: (0.6, -0.45, 1.46)),
+        // Boards under it, and on them the steps, each higher than the one before.
+        (skin: 2, times: 7, shape: Box((0.115, 0.2, "0.06 * i"), 0), at: ("-0.94 + 0.23 * i", -0.22, "0.06 * i")),
+        (skin: 5, times: 7, shape: Box((0.13, 0.24, 0.025), 0.01), at: ("-0.94 + 0.23 * i", -0.2, "0.12 * i")),
+        // A post at each end and a rail between them.
+        (skin: 1, shape: Box((0.035, 0.035, 0.26), 0.01), at: (-0.84, 0.03, 0.26)),
+        (skin: 1, shape: Box((0.035, 0.035, 0.62), 0.01), at: (0.8, 0.03, 0.62)),
+        (skin: 1, shape: Limb(to: (1.6, 0, 0.72), from_r: 0.03, to_r: 0.03), at: (-0.82, 0.03, 0.46)),
+        (skin: 1, times: 3, shape: Box((0.015, 0.015, 0.17), 0), at: ("-0.84 + 0.41 * i", 0.03, "0.23 + 0.185 * i")),
+        (skin: 4, shape: Ball(0.045), at: (-0.84, 0.03, 0.55)),
+        (skin: 4, shape: Ball(0.045), at: (0.8, 0.03, 1.27)),
+    ],
+    views: 1,
+)

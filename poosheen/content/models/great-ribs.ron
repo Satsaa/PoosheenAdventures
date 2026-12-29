@@ -3,7 +3,7 @@
     front: 0.5,
     skins: [
         (ramp: "bone"),
-        (ramp: "moss"),
+        (ramp: "moss", bare: true),
         (ramp: "rope"),
         (ramp: "ember", glow: 1, bare: true),
         (ramp: "soot"),

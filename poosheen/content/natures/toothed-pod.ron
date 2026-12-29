@@ -25,6 +25,7 @@
         habitat: Some((never: ["cold", "sand", "stony", "aloft"])),
     ),
     model: (
+        gnarl: 0.08,
         front: 0.5,
         kinds: 4,
         flip: "who % 2",

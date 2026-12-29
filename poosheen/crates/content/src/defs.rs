@@ -97,6 +97,10 @@ pub struct Ramp {
     pub steps: Vec<u32>,
     /// The line drawn around it.
     pub ink: u32,
+    /// Of the dark in doorways: how many flat bands a way to the next room fades in, from the threshold in. Below 0 it
+    /// is darkest at the threshold.
+    #[serde(default)]
+    pub bands: i8,
 }
 impl Kind for Ramp {
     const FOLDER: &'static str = "ramps";
@@ -1220,6 +1224,9 @@ pub struct Thing {
     /// model has to reach both edges of its tile.
     #[serde(default)]
     pub flanked: bool,
+    /// Whether it is part of the ground, with no line around it. Unsaid, what it is decides: see [`Self::is_ground`].
+    #[serde(default)]
+    pub ground: Option<bool>,
     #[serde(default)]
     pub stands: Stands,
     /// One sees the outside through it, so it is only set into walls with nothing else of the building behind them.

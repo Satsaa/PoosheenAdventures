@@ -1,5 +1,6 @@
 // What a wood lets fall: twigs, a cone, leaves.
 (
+    gnarl: 0.1,
     front: 0.2,
     kinds: 8,
     skins: [(ramp: "bark"), (ramp: "leaf_litter"), (ramp: "clay"), (ramp: "dry-bark")],

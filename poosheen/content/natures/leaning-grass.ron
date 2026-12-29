@@ -1,10 +1,11 @@
-// Blades that all lean one way. Nothing moves them: that is what is wrong with it.
+// Blades that all lean one way. Nothing moves them: that is what is wrong with it. The sedge (its `fan`) hangs over to
+// both sides, a little more to the one.
 (
     name: "Leaning grass",
     about: "It leans away from something. In a whole meadow of it every blade leans the same way, wind or none, and nobody has walked there to see from what.",
     sort: Plant,
     many: 6,
-    dials: [("tall", (0.3, 0.72)), ("bend", (24, 62)), ("many", (9, 16)), ("broad", (0.03, 0.055))],
+    dials: [("tall", (0.3, 0.72)), ("bend", (24, 62)), ("many", (13, 21)), ("broad", (0.022, 0.04))],
     choices: [
         [
             {"how": "Shy", "leaf": "wilt-yellow", "own": []},
@@ -13,7 +14,7 @@
             {"how": "Frightened", "leaf": "grass", "own": [0]},
             {"how": "Blue", "leaf": "wolf", "own": []},
         ],
-        [{"kind": "grass", "ear": "straw"}, {"kind": "sedge", "ear": "mushroom"}, {"kind": "bents", "ear": "bone"}],
+        [{"kind": "grass", "ear": "straw", "fan": 0}, {"kind": "sedge", "ear": "mushroom", "fan": 1}, {"kind": "bents", "ear": "bone", "fan": 0}],
     ],
     called: "$how $kind",
     thing: (
@@ -27,18 +28,19 @@
         habitat: Some((never: ["aloft"])),
     ),
     model: (
+        gnarl: 0.06,
         front: 0.45,
         kinds: 5,
         dials: [("own", (0.7, 1.15))],
         skins: [(ramp: "$leaf"), (ramp: "$ear")],
         local: $own,
         bones: [
-            (name: "g{i}", times: "round(many)", at: ("0.34 * (2 * (i - 0.5) / n - 1) + roll(-0.05, 0.05, 1)", "roll(-0.2, 0.22, 2)", 0.01), turn: (0, "bend * roll(0.3, 0.8, 3)", 0)),
+            (name: "g{i}", times: "round(many)", at: ("0.24 * (2 * (i - 0.5) / n - 1) + roll(-0.05, 0.05, 1)", "roll(-0.2, 0.22, 2)", 0.01), turn: (0, "roll(-5, 5, 3)", 0)),
         ],
         parts: [
-            (bone: "g{i}", times: "round(many)", skin: 0, shape: Limb(to: (0, 0, "tall * own * roll(0.4, 0.6, 4)"), from_r: "broad", to_r: "broad * 0.75")),
-            (bone: "g{i}", times: "round(many)", skin: 0, shape: Limb(to: ("tall * own * 0.45 * sin(bend * 0.6)", 0, "tall * own * 0.45 * cos(bend * 0.6)"), from_r: "broad * 0.75", to_r: 0.008), at: (0, 0, "tall * own * roll(0.4, 0.6, 4)"), join: Soft(0.02)),
-            (bone: "g{i}", times: "round(many)", when: "roll(0, 1, 5) > 0.72", skin: 1, shape: Egg((0.03, 0.03, 0.07)), at: ("tall * own * 0.45 * sin(bend * 0.6)", 0.01, "tall * own * (roll(0.4, 0.6, 4) + 0.45 * cos(bend * 0.6))"), turn: (0, "bend * 0.7", 0)),
+            // Up from the foot, over, and down again toward the tip.
+            (bone: "g{i}", times: "round(many)", skin: 0, shape: Bough(to: ("tall * own * roll(0.7, 1.5, 4) * (if($fan > 0, if((2 * (i - 0.5) / n - 1 + roll(-0.35, 0.35, 6) + 0.12) < 0, -1, 1) * (0.22 + 0.5 * abs(2 * (i - 0.5) / n - 1 + roll(-0.35, 0.35, 6) + 0.12)), 0.3 + bend * roll(0.004, 0.013, 6)))", 0, "tall * own * roll(0.7, 1.5, 4) * roll(0.45, 0.92, 7)"), bow: ("tall * own * roll(0.7, 1.5, 4) * (if($fan > 0, if((2 * (i - 0.5) / n - 1 + roll(-0.35, 0.35, 6) + 0.12) < 0, -1, 1) * (0.22 + 0.5 * abs(2 * (i - 0.5) / n - 1 + roll(-0.35, 0.35, 6) + 0.12)), 0.3 + bend * roll(0.004, 0.013, 6))) * -0.13", 0, "tall * own * roll(0.7, 1.5, 4) * (0.5 - 0.25 * roll(0.45, 0.92, 7))"), from_r: "broad * roll(0.7, 1.15, 8)", to_r: 0.007)),
+            (bone: "g{i}", times: "round(many)", when: "roll(0, 1, 5) > 0.72", skin: 1, shape: Egg((0.03, 0.03, 0.06)), at: ("tall * own * roll(0.7, 1.5, 4) * (if($fan > 0, if((2 * (i - 0.5) / n - 1 + roll(-0.35, 0.35, 6) + 0.12) < 0, -1, 1) * (0.22 + 0.5 * abs(2 * (i - 0.5) / n - 1 + roll(-0.35, 0.35, 6) + 0.12)), 0.3 + bend * roll(0.004, 0.013, 6)))", 0.01, "tall * own * roll(0.7, 1.5, 4) * roll(0.45, 0.92, 7)"), turn: (0, "if(tall * own * roll(0.7, 1.5, 4) * (if($fan > 0, if((2 * (i - 0.5) / n - 1 + roll(-0.35, 0.35, 6) + 0.12) < 0, -1, 1) * (0.22 + 0.5 * abs(2 * (i - 0.5) / n - 1 + roll(-0.35, 0.35, 6) + 0.12)), 0.3 + bend * roll(0.004, 0.013, 6))) < 0, -125, 125)", 0)),
         ],
         views: 1,
     ),

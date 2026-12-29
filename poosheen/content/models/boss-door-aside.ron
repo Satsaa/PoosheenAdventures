@@ -6,13 +6,14 @@
         (ramp: "soot"),
         (ramp: "petal-red", glow: 1),
         (ramp: "stone", grain: Some(Rock(0.3))),
+        (ramp: "depth"),
     ],
     bones: [
         (name: "door", at: (0, 0, 0)),
         (name: "eyes", parent: Some("door"), at: (0, 0.02, 0.19)),
     ],
     parts: [
-        (skin: 2, shape: Box((0.84, 0.42, 0.012), 0), at: (0, 0.06, 0.01)),
+        (skin: 5, shape: Box((0.84, 0.42, 0.012), 0), at: (0, 0.06, 0.01)),
         (skin: 4, shape: Box((0.09, 0.44, 0.06), 0.02), at: (0.91, 0.06, 0.06), mirror: true),
         (skin: 4, shape: Box((1.0, 0.1, 0.09), 0.03), at: (0, -0.4, 0.09)),
         (bone: "door", skin: 0, shape: Box((0.8, 0.36, 0.03), 0.01), at: (0, 0.06, 0.05)),

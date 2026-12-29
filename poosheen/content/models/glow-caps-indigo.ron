@@ -1,5 +1,6 @@
 // The same, further from the door.
 (
+    gnarl: 0.1,
     front: 0.5,
     skins: [
         (ramp: "shell"),

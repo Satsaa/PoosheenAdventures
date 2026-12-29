@@ -1,5 +1,6 @@
 // A box of flowers.
 (
+    gnarl: 0.06,
     front: 0.45,
     skins: [
         (ramp: "wood", grain: Some(Planks(0.16))),

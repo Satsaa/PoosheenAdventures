@@ -1,5 +1,6 @@
 // A pine under snow, no two of them bearing the same.
 (
+    gnarl: 0.04,
     front: 0.55,
     kinds: 8,
     dials: [("tall", (0.62, 1.42)), ("broad", (0.82, 1.15)), ("bare", (0, 1)), ("lean", (-1, 1))],

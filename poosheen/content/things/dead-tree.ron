@@ -2,7 +2,7 @@
     name: "Dead tree",
     about: "It has not noticed yet.",
     tags: ["plant", "tree", "withering"],
-    models: [("dead-tree", 3), ("grasping-tree", 2)],
+    models: [("dead-tree", 1)],
     strays: 0.32,
     litter: Some(("trail", 0.9)),
     solid: true,

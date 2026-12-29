@@ -81,6 +81,12 @@ earned by what is there (outline, overlap, seam, fold) and stay unbroken; small 
 16 px. Light is live: each pixel has a normal, height and shine; light is banded, never a smooth
 gradient. Point lights and cast shadows can each be switched off.
 
+A line says that something can be met, used or picked up. What is merely part of the ground (litter, stones one walks over,
+tracks, runes, drifts) has none around it, only those within: `Thing::is_ground` tells from what a thing is, and
+`ground: Some(true)` or `Some(false)` in its file overrules that. Prints, cracks and runes have a `pressed` skin: they are
+made as if they lay on the ground and baked as the hollow they would leave. What is flat on the ground has no shadow.
+No model brings a patch of ground of its own.
+
 Shadows of things and creatures come from their models and not from their pictures: each drawing carries the simple
 shapes it was baked from (`art::Part`), and the card lays the shadow of each shape in the light of the sun, the moon or
 a lamp onto the pixels of the world (`view/src/throw.rs`, `mask.wgsl`). So they stand at the foot, move with the drawing

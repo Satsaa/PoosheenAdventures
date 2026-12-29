@@ -1,0 +1,34 @@
+// The same from the floor above: a round opening in which steps wind down around the top of their post, each shorter and
+// darker. A rail runs around it, open toward the room.
+(
+    front: 0.2,
+    snow: 0,
+    skins: [
+        (ramp: "timber", grain: Some(Wood(0.12))),
+        (ramp: "depth", bare: true),
+        (ramp: "brass", shine: 0.7),
+        (ramp: "wood-dark"),
+    ],
+    parts: [
+        (skin: 0, shape: Drum(r: 0.48, half: 0.015, round: 0.01), at: (0, 0, 0.015)),
+        (skin: 1, shape: Drum(r: 0.41, half: 0.01, round: 0), at: (0, 0, 0.03)),
+        (skin: 3, shape: Drum(r: 0.055, half: 0.12, round: 0.02), at: (0, 0, 0.12)),
+        (skin: 2, shape: Ball(0.05), at: (0, 0, 0.27)),
+        (skin: 2, shape: Limb(to: (-0.130, -0.190, 0), from_r: 0.024, to_r: 0.024), at: (-0.276, 0.329, 0.36)),
+        (skin: 3, shape: Box((0.016, 0.016, 0.16), 0), at: (-0.276, 0.329, 0.2)),
+        (skin: 2, shape: Limb(to: (-0.013, -0.230, 0), from_r: 0.024, to_r: 0.024), at: (-0.407, 0.139, 0.36)),
+        (skin: 2, shape: Limb(to: (0.107, -0.204, 0), from_r: 0.024, to_r: 0.024), at: (-0.420, -0.091, 0.36)),
+        (skin: 3, shape: Box((0.016, 0.016, 0.16), 0), at: (-0.420, -0.091, 0.2)),
+        (skin: 2, shape: Limb(to: (0.197, -0.119, 0), from_r: 0.024, to_r: 0.024), at: (-0.313, -0.295, 0.36)),
+        (skin: 2, shape: Limb(to: (0.231, 0.000, 0), from_r: 0.024, to_r: 0.024), at: (-0.115, -0.414, 0.36)),
+        (skin: 3, shape: Box((0.016, 0.016, 0.16), 0), at: (-0.115, -0.414, 0.2)),
+        (skin: 2, shape: Limb(to: (0.197, 0.119, 0), from_r: 0.024, to_r: 0.024), at: (0.115, -0.414, 0.36)),
+        (skin: 2, shape: Limb(to: (0.107, 0.204, 0), from_r: 0.024, to_r: 0.024), at: (0.313, -0.295, 0.36)),
+        (skin: 3, shape: Box((0.016, 0.016, 0.16), 0), at: (0.313, -0.295, 0.2)),
+        (skin: 2, shape: Limb(to: (-0.013, 0.230, 0), from_r: 0.024, to_r: 0.024), at: (0.420, -0.091, 0.36)),
+        (skin: 2, shape: Limb(to: (-0.130, 0.190, 0), from_r: 0.024, to_r: 0.024), at: (0.407, 0.139, 0.36)),
+        (skin: 3, shape: Box((0.016, 0.016, 0.16), 0), at: (0.407, 0.139, 0.2)),
+        (skin: 3, shape: Box((0.016, 0.016, 0.16), 0), at: (0.276, 0.329, 0.2)),
+    ],
+    views: 1,
+)

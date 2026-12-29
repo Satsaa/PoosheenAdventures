@@ -1,5 +1,6 @@
 // A cactus: a post, a candlestick, or a heap of barrels. Some are in flower.
 (
+    gnarl: 0.04,
     front: 0.6,
     kinds: 10,
     dials: [("tall", (0.45, 1.35)), ("thick", (0.8, 1.2)), ("arms", (0, 3.4))],

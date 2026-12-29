@@ -3,5 +3,6 @@
     about: "They hum when they are stepped on. Not in pain, one hopes.",
     tags: ["cave", "crystal"],
     models: [("crystal-shards", 2), ("crystal-shards-blue", 1)],
+    ground: Some(true),
     strays: 0.25,
 )

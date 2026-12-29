@@ -1,5 +1,6 @@
 // An umbrella of a tree: all its shade at noon, on one spot.
 (
+    gnarl: 0.08,
     front: 0.5,
     kinds: 6,
     dials: [("wide", (0.8, 1.2)), ("high", (0.78, 1.25))],

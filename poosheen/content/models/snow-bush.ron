@@ -1,5 +1,6 @@
 // A bush under snow, berries still on some.
 (
+    gnarl: 0.1,
     front: 0.5,
     kinds: 6,
     dials: [("big", (0.72, 1.25)), ("tall", (0, 1)), ("rich", (0, 1))],

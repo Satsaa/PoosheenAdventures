@@ -3,6 +3,7 @@
     about: "It shines out of there at night. It is not the crystals that are looking for company.",
     tags: ["cave-mouth", "crystal", "stone"],
     models: [("crystal-mouth", 1)],
+    aside: Some("crystal-mouth-aside"),
     stands: Wall,
     light: Some((color: 0xb088f0, reach: 5, height: 1.7, power: 0.8)),
 )

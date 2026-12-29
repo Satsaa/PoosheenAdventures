@@ -23,11 +23,13 @@
         about: "Step over it. It is only being polite if you do the same.",
         tags: ["plant", "low", "fungus", "threads", "glow"],
         models: [("~", 1)],
+        ground: Some(true),
         strays: 0.5,
         light: Some((color: $color, reach: 1.8, height: 0.15, power: 0.5)),
         habitat: Some((never: ["cold", "sand", "dry", "aloft"])),
     ),
     model: (
+        gnarl: 0.1,
         kinds: 4,
         dials: [("own", (0.75, 1.15))],
         lets: [("n", "floor(arms)"), ("l", "far * own"), ("from", "lot(1, 1) * 360")],

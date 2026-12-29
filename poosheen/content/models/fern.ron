@@ -1,5 +1,6 @@
 // A fern: fronds that lean out from one point, curled at the tip where they are young.
 (
+    gnarl: 0.08,
     front: 0.6,
     kinds: 6,
     dials: [("big", (0.7, 1.2)), ("many", (4, 8.4))],

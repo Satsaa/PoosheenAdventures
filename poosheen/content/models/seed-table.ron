@@ -1,5 +1,6 @@
 // A low table with pots and a tray of seedlings, a can and spilled earth.
 (
+    gnarl: 0.04,
     front: 0.35,
     kinds: 5,
     dials: [("grown", (0.06, 0.16))],

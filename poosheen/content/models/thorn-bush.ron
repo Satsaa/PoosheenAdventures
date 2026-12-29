@@ -1,5 +1,6 @@
 // Canes that arch over and look for a way back into the ground. Or a sleeve.
 (
+    gnarl: 0.13,
     front: 0.5,
     kinds: 8,
     dials: [("tall", (0.7, 1.2)), ("wild", (0, 1)), ("leafy", (0, 1))],

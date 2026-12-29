@@ -1,5 +1,6 @@
 // A round bush: low and wide or grown up, some full of berries and some with none.
 (
+    gnarl: 0.1,
     front: 0.5,
     kinds: 8,
     dials: [("big", (0.72, 1.3)), ("tall", (0, 1)), ("rich", (0, 1))],
