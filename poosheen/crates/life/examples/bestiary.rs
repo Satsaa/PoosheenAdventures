@@ -11,9 +11,17 @@
 //! `lineup` (many of them side by side), `bare` (great ones with the largest smooth patches, ringed), `blows` (three
 //! drawings of each attack of a great one), `asked` (each entry of `--with attacks/bite,coats/snow` on whatever plans can
 //! have it: an attack as every other drawing from windup to recovery, all else as fronts of `--many`), `speed`, `costs` (what a drawing of a boss of each plan takes),
+//! `rigs` (limbs and grips over the drawings: green holds, yellow is 3 % off its length, red 8 %, and a thin red line goes
+//! from a hand to what it should hold; `--with features/maul,attacks/smash` asks for those), `numbers` (how well they hold),
+//! `prints` (a number for each creature and each thing that is another one as soon as any pose or drawing of it is: what a
+//! change that should not be seen has to leave as it was),
 //! `compare` (`--with name:plan:rank:number:folder/feature,...`, which `views` knows as well: each one's head enlarged and the whole of it, named
 //! after `--name`; a later run with other content cuts out the same place).
 
+#[path = "../tests/measure/mod.rs"]
+mod measure;
+
+use art::pose::{Camera, pose, time};
 use art::preview::{Canvas, Lamp, Rgb, Sky};
 use art::{Baker, Bitmap, Palette};
 use content::{Content, Hour, Kind, Model, Role, Set};
@@ -135,10 +143,12 @@ impl Sheet {
         self.rows.push((of, ground));
     }
 
-    fn draw(&self, palette: &Palette, px: u16, night: bool) -> Canvas {
-        let gap = 6;
-        let sizes: Vec<(i32, i32, i32)> = self
-            .rows
+    const GAP: i32 = 6;
+
+    /// Of each row: how wide it is, and how far it goes up and down from where its drawings stand.
+    fn sizes(&self, px: u16) -> Vec<(i32, i32, i32)> {
+        let gap = Self::GAP;
+        self.rows
             .iter()
             .map(|(r, _)| {
                 let w =
@@ -151,7 +161,29 @@ impl Sheet {
                     .unwrap_or(0);
                 (w, up, down)
             })
-            .collect();
+            .collect()
+    }
+
+    /// Where the pivot of each drawing is on the picture, row by row.
+    fn places(&self, px: u16) -> Vec<Vec<(i32, i32)>> {
+        let mut y = 0;
+        let rows = self.rows.iter().zip(self.sizes(px));
+        rows.map(|((row, _), (_, up, down))| {
+            let mut x = Self::GAP;
+            let at = row.iter().map(|b| {
+                let own = (x + b.pivot.x, y + up + Self::GAP / 2);
+                x += i32::from(b.w) + Self::GAP;
+                own
+            });
+            let at = at.collect();
+            y += up + down + Self::GAP;
+            at
+        })
+        .collect()
+    }
+
+    fn draw(&self, palette: &Palette, px: u16, night: bool) -> Canvas {
+        let (gap, sizes) = (Self::GAP, self.sizes(px));
         let w = sizes.iter().map(|s| s.0).max().unwrap_or(1);
         let h: i32 = sizes.iter().map(|s| s.1 + s.2 + gap).sum();
         let mut c = Canvas::new(w as usize, h as usize, [0.0; 3]);
@@ -534,6 +566,9 @@ fn main() {
             }
         }
         "compare" => return compare(&a, &content, &palette),
+        "rigs" => return rigs(&a, &content, &palette),
+        "numbers" => return println!("{}", measure::survey(&content, a.many as usize)),
+        "prints" => return prints(&a, &content),
         "speed" => return speed(&content, &palette),
         "costs" => {
             for (r, n, _) in plans() {
@@ -667,6 +702,150 @@ fn one(asked: &str, a: &Args, content: &Content) -> (Creature, bool, Rgb) {
         .iter()
         .any(|f| Some((f.folder, f.entry)) == c.asks.0[0]);
     (m, had, l.2)
+}
+
+const GREEN: Rgb = [0.35, 1.0, 0.45];
+const YELLOW: Rgb = [1.0, 0.9, 0.2];
+const RED: Rgb = [1.0, 0.15, 0.15];
+const WHITE: Rgb = [1.0; 3];
+
+/// The walk of each plan seen from the side with its limbs over it, and the blows that are done with hands.
+fn rigs(a: &Args, content: &Content, palette: &Palette) {
+    let asks = Asks(std::array::from_fn(|i| {
+        a.with.get(i).map(|w| entry(w, content))
+    }));
+    let mut sheet = Sheet::new();
+    let mut over: Vec<Vec<Vec<Stroke>>> = Vec::new();
+    for (r, n, p) in content.plans.iter() {
+        if !a.only.is_empty() && !a.only.iter().any(|o| o == n) {
+            continue;
+        }
+        // The first that can live there, and has what was asked for.
+        let found = (0..a.many * 6).find_map(|i| {
+            let mut rng = Rng::new(a.seed).fork(n).nth(i);
+            let l = LANDS[rng.below(LANDS.len())];
+            let mut c = circumstances(l.1, a.rank, 0.6);
+            if c.words().weigh(&p.fit) <= 0.0 {
+                return None;
+            }
+            c.asks = asks;
+            let m = Species::new(r, &c, rng.next_u64(), content).member(0, content);
+            let has =
+                |ask: &(&'static str, u16)| m.from.iter().any(|f| (f.folder, f.entry) == *ask);
+            asks.0.iter().flatten().all(has).then_some((m, l.2))
+        });
+        let Some((m, ground)) = found else {
+            continue;
+        };
+        let rig = measure::Rig::new(&m, content);
+        if rig.limbs.is_empty() && rig.shaft.is_none() && a.with.is_empty() {
+            continue;
+        }
+        println!("{n}: {} ({:.1} tall)", m.name, m.tall);
+        let baker = Baker::new(&m.model, a.px);
+        let mut row = |clips: &[&String], view: Dir8, step: usize| {
+            let (mut drawings, mut strokes) = (Vec::new(), Vec::new());
+            for name in clips {
+                let clip = &m.model.clips[*name];
+                drawings.extend(baker.strip(name, view));
+                strokes
+                    .extend((0..clip.frames).map(|f| bones(&m.model, &rig, clip, f, view, a.px)));
+            }
+            sheet.row(drawings.into_iter().step_by(step).collect(), ground);
+            over.push(strokes.into_iter().step_by(step).collect());
+        };
+        if a.with.is_empty() {
+            row(&[&"walk".to_owned()], Dir8::E, 1);
+        }
+        let blows = m.strikes.iter().filter(|s| {
+            let asked = |ask: &(&'static str, u16)| {
+                ask.0 != "attacks" || (ask.0, ask.1) == ("attacks", s.of.index)
+            };
+            let hands = content.attacks[s.of].with.iter().any(|w| w.text == "held");
+            !a.with.is_empty()
+                && asks.0.iter().flatten().all(asked)
+                && (hands || asks.0.iter().flatten().any(|k| k.0 == "attacks"))
+        });
+        for s in blows.take(1) {
+            println!("  {}", s.name);
+            row(&[&s.windup, &s.clip, &s.recover], Dir8::SE, 2);
+        }
+    }
+    // Lines finer than a pixel of the drawings, as they lie closer together than those.
+    let small = sheet.draw(palette, a.px, a.night);
+    let k = a.times.max(2);
+    let mut large = Canvas::new(small.w * k, small.h * k, WHITE);
+    for (i, p) in large.pixels.iter_mut().enumerate() {
+        let (x, y) = (i % (small.w * k) / k, i / (small.w * k) / k);
+        *p = small.pixels[y * small.w + x].map(|v| v * 0.75);
+    }
+    for (row, places) in over.iter().zip(sheet.places(a.px)) {
+        for (strokes, (x, y)) in row.iter().zip(places) {
+            let put = |p: [f32; 2]| [(p[0] + x as f32) * k as f32, (p[1] + y as f32) * k as f32];
+            for (from, to, color, thick) in strokes {
+                stroke(&mut large, put(*from), put(*to), *color, *thick);
+            }
+        }
+    }
+    save(&large, 1, &a.out.join(format!("{}-{}.png", a.name, a.px)));
+}
+
+/// From where to where, in pixels from the pivot of a drawing, its color and how thick it is.
+type Stroke = ([f32; 2], [f32; 2], Rgb, i32);
+
+fn stroke(c: &mut Canvas, from: [f32; 2], to: [f32; 2], color: Rgb, thick: i32) {
+    let way = [to[0] - from[0], to[1] - from[1]];
+    let steps = way[0].abs().max(way[1].abs()).ceil().max(1.0) as i32;
+    for s in 0..=steps {
+        let t = s as f32 / steps as f32;
+        let [x, y] = [0, 1].map(|i| (from[i] + way[i] * t).floor() as i32);
+        for (i, j) in (0..thick * thick).map(|v| (v % thick, v / thick)) {
+            let (x, y) = (x + i - thick / 2, y + j - thick / 2);
+            if x >= 0 && y >= 0 && (x as usize) < c.w && (y as usize) < c.h {
+                c.pixels[y as usize * c.w + x as usize] = color;
+            }
+        }
+    }
+}
+
+/// The limbs of a drawing, and lines from hands to what they should hold.
+fn bones(
+    model: &Model,
+    rig: &measure::Rig,
+    clip: &content::model::Clip,
+    frame: u16,
+    view: Dir8,
+    px: u16,
+) -> Vec<Stroke> {
+    let camera = Camera::new(model, px);
+    let at = time(clip.once, clip.frames, frame);
+    let now = pose(model, clip, at, view, camera);
+    // Their lengths before they went to whole pixels.
+    let exact = pose(model, clip, at, view, measure::plain(model, 8192));
+    let flat = |p| camera.flat(p).map(|v| v * camera.px);
+    let mut out = Vec::new();
+    for limb in &rig.limbs {
+        let off = measure::Rig::off(limb, &exact);
+        for (w, off) in limb.joints.windows(2).zip(off) {
+            let color = match off.abs() {
+                o if o > 0.08 => RED,
+                o if o > 0.03 => YELLOW,
+                _ => GREEN,
+            };
+            out.push((flat(now[w[0]].at), flat(now[w[1]].at), color, 2));
+        }
+        for j in &limb.joints {
+            out.push((flat(now[*j].at), flat(now[*j].at), WHITE, 3));
+        }
+    }
+    let shaft = rig.grip(&now).into_iter();
+    let load = measure::load(model, rig, &now).into_iter();
+    for (hand, there) in shaft.chain(load.map(|l| (l.0, l.1))) {
+        out.push((flat(hand), flat(there), RED, 1));
+        out.push((flat(hand), flat(hand), YELLOW, 4));
+        out.push((flat(there), flat(there), WHITE, 4));
+    }
+    out
 }
 
 /// Some creatures one by one: all of it as large as in the game, and its head enlarged, for the same picture to be made
@@ -858,4 +1037,79 @@ fn strips(sheet: &mut Sheet, m: &Creature, a: &Args, ground: Rgb) {
     for s in m.strikes.iter().filter_map(|s| s.shot.as_ref()) {
         sheet.row(Baker::new(s, px).strip("idle", Dir8::S), ground);
     }
+}
+
+/// FNV-1a.
+fn mix(h: &mut u64, bytes: impl IntoIterator<Item = u8>) {
+    for b in bytes {
+        *h = (*h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+    }
+}
+
+/// All poses from all sides, and of creatures the drawings of each clip from one.
+fn print(model: &Model, px: u16, drawn: bool) -> (u64, usize) {
+    let (mut h, mut seen) = (0xcbf2_9ce4_8422_2325_u64, 0);
+    let camera = Camera::new(model, px);
+    let baker = Baker::new(model, px);
+    for (word, clip) in &model.clips {
+        for f in 0..clip.frames {
+            let t = time(clip.once, clip.frames, f);
+            for view in Dir8::ALL {
+                for j in pose(model, clip, t, view, camera) {
+                    let ends = j.ends.unwrap_or(-1.0);
+                    let all = j.turn.0.iter().chain([&j.at, &j.scale]).flatten();
+                    all.chain([&ends])
+                        .for_each(|v| mix(&mut h, v.to_bits().to_le_bytes()));
+                }
+                seen += 1;
+            }
+        }
+        for b in baker.strip(word, Dir8::SE).iter().filter(|_| drawn) {
+            mix(&mut h, format!("{:?} {} {}", b.pivot, b.w, b.h).bytes());
+            for t in &b.texels {
+                let cover = t.cover as u8;
+                let more = [t.tone, cover, t.height, t.shine, t.polish, t.glow, t.deep];
+                mix(&mut h, t.ramp.into_iter().chain(t.normal).chain(more));
+            }
+        }
+    }
+    (h, seen)
+}
+
+fn prints(a: &Args, content: &Content) {
+    let rng = Rng::new(a.seed);
+    let (mut all, mut poses) = (0, 0);
+    let mut say = |name: String, (h, seen): (u64, usize)| {
+        println!("{h:016x} {name}");
+        all += 1;
+        poses += seen;
+    };
+    for (_, name, family) in content.models.iter() {
+        for (i, m) in family.family().enumerate() {
+            say(format!("{name} {i}"), print(m, a.px, false));
+        }
+    }
+    for (r, name, plan) in content.plans.iter() {
+        for rank in [Role::Critter, Role::Enemy, Role::Miniboss, Role::Boss] {
+            let mut rng = rng.fork(name).nth(rank as u64);
+            let mut land = || LANDS[rng.below(LANDS.len())].1;
+            let fits =
+                |tags: &[&str]| circumstances(tags, rank, 0.6).words().weigh(&plan.fit) > 0.0;
+            let tags = (0..40).map(|_| land()).find(|t| fits(t));
+            let c = circumstances(tags.unwrap_or(LANDS[0].1), rank, 0.6);
+            for seed in 0..a.many {
+                let m = Species::new(r, &c, seed, content).member(0, content);
+                // Drawings of the great take long.
+                let drawn = seed == 0 && rank != Role::Boss;
+                say(
+                    format!("{name} {rank:?} {seed}"),
+                    print(&m.model, a.px, drawn),
+                );
+                for s in m.strikes.iter().filter_map(|s| s.shot.as_ref()) {
+                    say(format!("{name} {rank:?} {seed} shot"), print(s, a.px, true));
+                }
+            }
+        }
+    }
+    println!("{all} models, {poses} poses");
 }
