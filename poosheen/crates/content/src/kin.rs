@@ -657,6 +657,7 @@ impl Draft {
                     above: c.above,
                     tracks,
                     goals: c.goals.clone(),
+                    loose: false,
                 },
             );
         }

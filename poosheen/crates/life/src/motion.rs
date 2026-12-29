@@ -8,6 +8,8 @@ use content::limb::Goal;
 use content::model::{Clip, Motion, Track, V3};
 use std::f32::consts::TAU;
 
+/// Tiles from the ankle of a foot to its toes.
+const TOES: f32 = 0.08;
 const FOOT: u64 = Word::key("foot");
 /// All of it at once, as one piece.
 const ROOT: u64 = Word::key("root");
@@ -62,6 +64,7 @@ pub struct Stride {
     pub length: f32,
     pub stands: f32,
     pub lift: f32,
+    pub rolls: f32,
 }
 
 pub struct Clips {
@@ -192,21 +195,33 @@ impl Clips {
     /// Feet, set down and drawn back under the body as fast as the ground passes, then swung ahead.
     pub fn walk(&mut self, body: &Body<'_>, stride: Stride, shape: Shape) {
         let on_ground = stride.length * stride.stands;
+        let ends = body.ends();
         for (b, j) in body.joints.iter().enumerate() {
             let (FOOT, Some(phase)) = (j.role, j.phase) else {
                 continue;
             };
-            let step = |f: u16| (shape.time(f) + phase).rem_euclid(1.0);
-            self.add(b, Motion::Tread, shape.frames, |f| {
-                [0.0, foot(step(f), stride.stands, on_ground).0, 0.0]
-            });
+            let jointed = ends.contains(&b);
+            let step = |f: u16| {
+                let p = (shape.time(f) + phase).rem_euclid(1.0);
+                if jointed {
+                    swung(p, stride.stands, on_ground)
+                } else {
+                    foot(p, stride.stands, on_ground)
+                }
+            };
+            self.add(b, Motion::Tread, shape.frames, |f| [0.0, step(f).ahead, 0.0]);
             self.add(b, Motion::Move, shape.frames, |f| {
-                [
-                    0.0,
-                    0.0,
-                    foot(step(f), stride.stands, on_ground).1 * stride.lift,
-                ]
+                let step = step(f);
+                // It tips over its toes, which stay on the ground: the rest of the foot goes up.
+                let down = if jointed { -step.tips * stride.rolls } else { 0.0 };
+                let heel = TOES * libm::sinf(down.max(0.0).to_radians());
+                [0.0, 0.0, step.up * stride.lift + heel]
             });
+            if jointed && stride.rolls != 0.0 {
+                self.add(b, Motion::Turn, shape.frames, |f| {
+                    [step(f).tips * stride.rolls, 0.0, 0.0]
+                });
+            }
         }
     }
 
@@ -251,18 +266,60 @@ impl Clips {
             above: shape.sunk.then_some(0.0),
             tracks,
             goals: self.goals,
+            loose: false,
         }
     }
 }
 
-/// Where a foot is in its step: how far ahead, and its share of the lift.
-fn foot(p: f32, stands: f32, on_ground: f32) -> (f32, f32) {
+/// Where a foot is in its step.
+#[derive(Clone, Copy)]
+struct Step {
+    ahead: f32,
+    /// Shares of the lift, and of the degrees it tips: more than 0 is toes up.
+    up: f32,
+    tips: f32,
+}
+
+fn foot(p: f32, stands: f32, on_ground: f32) -> Step {
     if p < stands {
-        return (on_ground * (0.5 - p / stands), 0.0);
+        return Step {
+            ahead: on_ground * (0.5 - p / stands),
+            up: 0.0,
+            tips: 0.0,
+        };
     }
     let s = (p - stands) / (1.0 - stands).max(1e-3);
     let along = s * s * (3.0 - 2.0 * s);
-    (on_ground * (along - 0.5), libm::sinf(s * TAU * 0.5))
+    Step {
+        ahead: on_ground * (along - 0.5),
+        up: libm::sinf(s * TAU * 0.5),
+        tips: 0.0,
+    }
+}
+
+/// The same at the end of a leg with joints. It leaves the ground and comes down on it as fast as the ground passes, so
+/// it reaches a little ahead of where it lands; it is highest early, when the knee has just been drawn up.
+fn swung(p: f32, stands: f32, on_ground: f32) -> Step {
+    if p < stands {
+        let late = ((p / stands - 0.7) / 0.3).max(0.0);
+        return Step {
+            tips: -0.4 * late,
+            ..foot(p, stands, on_ground)
+        };
+    }
+    let s = (p - stands) / (1.0 - stands).max(1e-3);
+    let passes = -on_ground * (1.0 - stands) / stands;
+    let along = s * s * (3.0 - 2.0 * s) - 0.5;
+    let kept = s * (1.0 - s) * (1.0 - 2.0 * s);
+    Step {
+        ahead: on_ground * along + passes * kept,
+        up: libm::sinf(libm::powf(s, 0.8) * TAU * 0.5),
+        tips: if s < 0.6 {
+            -libm::cosf((s / 0.6 - 0.35) * TAU * 0.25 / 0.65).max(0.0)
+        } else {
+            0.5 * libm::sinf((s - 0.6) / 0.4 * TAU * 0.5)
+        },
+    }
 }
 
 /// The gait as numbers.
@@ -271,6 +328,7 @@ pub fn stride(gait: &Gait, scope: &Scope) -> Stride {
         length: gait.stride.of(scope),
         stands: gait.stands.clamp(0.05, 0.95),
         lift: gait.lift.of(scope),
+        rolls: gait.rolls.of(scope),
     }
 }
 

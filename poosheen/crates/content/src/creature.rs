@@ -756,6 +756,9 @@ pub struct Gait {
     /// How high feet are lifted.
     #[serde(default)]
     pub lift: Num,
+    /// Degrees a foot tips on its way, at the end of a leg with joints: toes down as it leaves, up before it lands.
+    #[serde(default)]
+    pub rolls: Num,
     /// How fast it goes at `t` of a round, for those that go by leaps. Even when not said.
     #[serde(default)]
     pub pace: Option<Num>,
@@ -868,6 +871,9 @@ pub struct Attack {
     pub tracks: Vec<TrackSketch>,
     #[serde(default)]
     pub goals: Vec<GoalSketch>,
+    /// For those with one of these words the joints of limbs are only where its tracks put them.
+    #[serde(default)]
+    pub loose: Vec<Word>,
 }
 impl Kind for Attack {
     const FOLDER: &'static str = "attacks";

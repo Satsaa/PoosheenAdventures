@@ -37,6 +37,10 @@
             (name: "tail0", role: "tail", parent: "body", at: (0, "-bl * 0.80", "bh * 0.06"), turn: (0, 0, -6)),
             (name: "tail{i}", role: "lash", times: "tn", parent: "tail{i-1}", at: (0, "-tg", "-min(0.045, 0.012 * i) + 0.030 * max(0, i - 4)"), turn: (0, 0, "9 + 3 * tail")),
         ],
+        limbs: [
+            (bones: ["hip", "stifle", "hock", "hind"], bends: (-0.3, 1, 0.1), gives: ("body", 0.10)),
+            (bones: ["shoulder", "elbow", "fore"], bends: (0.1, -1, -0.5), gives: ("body", 0.10)),
+        ],
         parts: [
             (bone: "hind", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: "lr * 0.72", to_r: "lr * 0.72"), toward: "hock"),
             (bone: "hind", skin: "main", shape: Egg(("lr * 1.25", "lr * 1.6", 0.045)), at: (0, 0.03, 0), join: Soft(0.02)),

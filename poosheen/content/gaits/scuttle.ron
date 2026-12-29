@@ -5,7 +5,7 @@
     frames: 6,
     stride: "0.30 + legs * 0.4",
     stands: 0.5,
-    lift: 0.09,
+    lift: "0.09 + 0.08 * knees",
     tracks: [
         (role: "body", of: Move, waves: [(amount: (0, 0, 0.012), turns: 2)]),
         (role: "body", of: Turn, waves: [(amount: (0, 0, 2.5))]),

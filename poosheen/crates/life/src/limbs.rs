@@ -83,9 +83,28 @@ impl<'a> Body<'a> {
     }
 
     /// The ends of all limbs.
-    fn ends(&self) -> Vec<usize> {
+    pub(crate) fn ends(&self) -> Vec<usize> {
         let ends = self.model.limbs.iter().filter_map(|l| l.bones.last());
         ends.filter_map(|n| self.numbered(n)).collect()
+    }
+
+    /// Whether it goes on legs with joints: what lifts feet higher, or puts weight on them, is for these.
+    pub(crate) fn kneed(&self) -> bool {
+        (self.ends().iter()).any(|b| self.joints[*b].phase.is_some())
+    }
+
+    /// Of two bones that are next to each other in a limb the upper one, which turns as the way between them does.
+    pub(crate) fn upper(&self, a: usize, b: usize) -> Option<usize> {
+        let [a_, b_] = [a, b].map(|i| self.model.bones[i].name.as_str());
+        let mut limbs = self.model.limbs.iter();
+        limbs.find_map(|l| {
+            let mut pairs = l.bones.windows(2);
+            pairs.find_map(|w| match (w[0].as_str(), w[1].as_str()) {
+                (x, y) if x == a_ && y == b_ => Some(a),
+                (x, y) if x == b_ && y == a_ => Some(b),
+                _ => None,
+            })
+        })
     }
 
     /// The hand that something hangs on.

@@ -16,7 +16,8 @@
 //! `prints` (a number for each creature and each thing that is another one as soon as any pose or drawing of it is: what a
 //! change that should not be seen has to leave as it was),
 //! `compare` (`--with name:plan:rank:number:folder/feature,...`, which `views` knows as well: each one's head enlarged and the whole of it, named
-//! after `--name`; a later run with other content cuts out the same place).
+//! after `--name`; `reel` knows them too: its walk, how it stands and that attack, each drawing in a cell of its own, as it
+//! was with the content of `--before` above and as it is below, over ground that passes); a later run with other content cuts out the same place).
 
 #[path = "../tests/measure/mod.rs"]
 mod measure;
@@ -50,6 +51,8 @@ struct Args {
     with: Vec<String>,
     /// Of `compare`: which of the pictures these are.
     name: String,
+    /// Of `reel`: the folder of the content as it was.
+    before: Option<PathBuf>,
 }
 
 fn args() -> Args {
@@ -68,6 +71,7 @@ fn args() -> Args {
         rank: Role::Enemy,
         with: Vec::new(),
         name: "now".into(),
+        before: None,
     };
     let list = |s: String| s.split(',').map(str::to_owned).collect();
     while let Some(w) = words.next() {
@@ -91,6 +95,7 @@ fn args() -> Args {
                 }
             }
             "--name" => a.name = next(),
+            "--before" => a.before = Some(next().into()),
             "--night" => a.night = true,
             _ => a.out = w.into(),
         }
@@ -566,6 +571,7 @@ fn main() {
             }
         }
         "compare" => return compare(&a, &content, &palette),
+        "reel" => return reel(&a, &content, &palette),
         "rigs" => return rigs(&a, &content, &palette),
         "numbers" => return println!("{}", measure::survey(&content, a.many as usize)),
         "prints" => return prints(&a, &content),
@@ -804,6 +810,125 @@ fn stroke(c: &mut Canvas, from: [f32; 2], to: [f32; 2], color: Rgb, thick: i32) 
             if x >= 0 && y >= 0 && (x as usize) < c.w && (y as usize) < c.h {
                 c.pixels[y as usize * c.w + x as usize] = color;
             }
+        }
+    }
+}
+
+/// What creatures do, drawing by drawing, as it was above as it is: for strips and for moving pictures.
+fn reel(a: &Args, content: &Content, palette: &Palette) {
+    let before = a.before.as_ref().expect("--before with a folder");
+    let before = Content::folder(before).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    for asked in &a.with {
+        let of: Vec<&str> = asked.split(':').collect();
+        let both = [&before, content].map(|c| {
+            let (m, _, ground) = one(asked, a, c);
+            let rig = measure::Rig::new(&m, c);
+            (m, rig, ground)
+        });
+        println!("{}: {} | {}", of[0], both[0].0.name, both[1].0.name);
+        let blow = |m: &Creature| -> Vec<String> {
+            let wanted = of.get(4).map(|f| entry(f, content));
+            let own = |s: &&pa_life::Strike| wanted == Some(("attacks", s.of.index));
+            let s = m.strikes.iter().find(own).or_else(|| m.strikes.first());
+            s.map_or_else(Vec::new, |s| {
+                vec![s.windup.clone(), s.clip.clone(), s.recover.clone()]
+            })
+        };
+        let walk = |_: &Creature| vec!["walk".to_owned()];
+        let idle = |_: &Creature| vec!["idle".to_owned()];
+        type Clips<'a> = &'a dyn Fn(&Creature) -> Vec<String>;
+        let all: [(&str, Clips<'_>, Dir8); 7] = [
+            ("walk-e", &walk, Dir8::E),
+            ("walk-s", &walk, Dir8::S),
+            ("walk-se", &walk, Dir8::SE),
+            ("idle-se", &idle, Dir8::SE),
+            ("blow-e", &blow, Dir8::E),
+            ("blow-se", &blow, Dir8::SE),
+            ("blow-w", &blow, Dir8::W),
+        ];
+        for (what, clips, view) in all {
+            if a.clip.as_ref().is_some_and(|c| !what.starts_with(c.as_str())) {
+                continue;
+            }
+            let rows: Vec<Vec<(Bitmap, Vec<Stroke>, u32)>> = (both.iter())
+                .map(|(m, rig, _)| {
+                    let baker = Baker::new(&m.model, a.px);
+                    let mut row = Vec::new();
+                    for name in clips(m) {
+                        let clip = &m.model.clips[&name];
+                        let lasts = clip.seconds * 100.0 / f32::from(clip.frames);
+                        for (f, b) in baker.strip(&name, view).into_iter().enumerate() {
+                            let over = bones(&m.model, rig, clip, f as u16, view, a.px);
+                            row.push((b, over, lasts.round() as u32));
+                        }
+                    }
+                    row
+                })
+                .collect();
+            let far = |of: &dyn Fn(&Bitmap) -> i32| {
+                let each = rows.iter().flatten().map(|d| of(&d.0));
+                each.max().unwrap_or(0) + 5
+            };
+            let left = far(&|b| b.pivot.x).max(far(&|b| i32::from(b.w) - b.pivot.x));
+            let up = far(&|b| b.pivot.y);
+            let down = far(&|b| i32::from(b.h) - b.pivot.y);
+            let (w, h) = ((left * 2) as usize, (up + down) as usize);
+            let n = rows.iter().map(Vec::len).max().unwrap_or(0);
+            let k = a.times.max(1);
+            let mut plain = Canvas::new(w * n * k, h * 2 * k, WHITE);
+            let mut boned = plain.clone();
+            for (y, (row, (m, _, ground))) in rows.iter().zip(&both).enumerate() {
+                let ground: Rgb = std::array::from_fn(|c| ground[c] * DUSK[c]);
+                let (sx, sy) = view.delta();
+                let round = m.going.stride * f32::from(a.px);
+                let mut gone = 0.0;
+                for (x, (b, over, _)) in row.iter().enumerate() {
+                    let mut c = Canvas::new(w, h, ground);
+                    // Pebbles that come again after each round of the clip, on ground that goes as fast as feet should.
+                    let went = if what.starts_with("walk") { gone } else { 0.0 };
+                    gone += m.going.pace.get(x).copied().unwrap_or(0.0) * round;
+                    let slant = if sx != 0 && sy != 0 { 0.5f32.sqrt() } else { 1.0 };
+                    let way = [sx, sy].map(|s| s as f32 * slant);
+                    for (i, p) in c.pixels.iter_mut().enumerate() {
+                        let at = [(i % w) as i32 - left, (i / w) as i32 - up];
+                        let on = [0, 1].map(|d| at[d] as f32 + 0.5 + (way[d] * went).round());
+                        let along = on[0] * way[0] + on[1] * way[1];
+                        let across = (on[0] * way[1] - on[1] * way[0]).floor() as i32;
+                        let part = (along.rem_euclid(round) / round * 4.0).floor() as i32;
+                        let off = along.rem_euclid(round / 4.0);
+                        let lane = across.div_euclid(5);
+                        let there = (lane * 7 + part * 3).rem_euclid(5) == 0
+                            && off < 3.0
+                            && across.rem_euclid(5) < 2;
+                        if there {
+                            *p = p.map(|v| v * 0.72);
+                        }
+                    }
+                    let sky = if a.night { Sky::NIGHT } else { Sky::DAY };
+                    c.light(&sky, &[]);
+                    c.put(b, left, up, palette, &sky, &[]);
+                    let (x0, y0) = (x * w * k, y * h * k);
+                    for (i, j) in (0..w * k * h * k).map(|v| (v % (w * k), v / (w * k))) {
+                        let v = c.pixels[j / k * w + i / k];
+                        let to = (y0 + j) * plain.w + x0 + i;
+                        plain.pixels[to] = v;
+                        boned.pixels[to] = v.map(|v| v * 0.7);
+                    }
+                    let put = |p: [f32; 2]| {
+                        [
+                            (p[0] + left as f32) * k as f32 + x0 as f32,
+                            (p[1] + up as f32) * k as f32 + y0 as f32,
+                        ]
+                    };
+                    for (from, to, color, thick) in over {
+                        stroke(&mut boned, put(*from), put(*to), *color, *thick);
+                    }
+                }
+            }
+            let lasts: Vec<String> = (rows[1].iter()).map(|d| d.2.to_string()).collect();
+            println!("REEL {}-{what} {} {} {}", of[0], w * k, h * k, lasts.join(","));
+            save(&plain, 1, &a.out.join(format!("{}-{what}.png", of[0])));
+            save(&boned, 1, &a.out.join(format!("{}-{what}-bones.png", of[0])));
         }
     }
 }

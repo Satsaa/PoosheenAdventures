@@ -26,6 +26,9 @@
             (name: "foot{i}", role: "foot", times: "segs", both: true, at: ("side * bow * 0.24 * sin(i * 48) + r * (1.6 - 0.10 * i) + 0.15", "0.15 - i * gap - 0.02 * i", 0.005), phase: "((i * 2 + 3 * (side < 0)) % 6) / 6"),
             (name: "knee{i}", role: "knee", times: "segs", both: true, at: ("side * bow * 0.24 * sin(i * 48) + r * (1.4 - 0.10 * i) + 0.06", "0.07 - i * gap - 0.01 * i", "legs + r * 0.62 + 0.08"), follows: [("foot{i}", 0.5)]),
         ],
+        limbs: [
+            (bones: ["seg{i}", "knee{i}", "foot{i}"], times: "segs", bends: (0, 0, 1)),
+        ],
         parts: [
             (bone: "foot{i}", times: "segs", skin: "horn", shape: Limb(to: (0, 0, 0.1), from_r: 0.010, to_r: 0.028), toward: "knee{i}"),
             (bone: "knee{i}", times: "segs", skin: "horn", shape: Limb(to: (0, 0, 0.1), from_r: 0.028, to_r: 0.040), toward: "seg{i}", join: Soft(0.01)),

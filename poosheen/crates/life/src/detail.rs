@@ -959,12 +959,15 @@ impl<'a> Body<'a> {
         between: &mut Option<usize>,
     ) -> bool {
         // What stretches between two bones moves with the nearer one, or halfway between them.
+        // Along a limb it is fixed to the bone it is on.
+        let along = spot.other.and_then(|o| self.upper(spot.bone, o));
         let bone = match spot.other {
+            _ if along.is_some() => along.unwrap_or(spot.bone),
             Some(o) if up < -0.4 => o,
             Some(_) if up < 0.4 => between.unwrap_or(spot.bone),
             _ => spot.bone,
         };
-        let halfway = spot.other.is_some() && (-0.4..0.4).contains(&up);
+        let halfway = along.is_none() && spot.other.is_some() && (-0.4..0.4).contains(&up);
         let on = if halfway {
             Rest(ground.rests[spot.bone].0, spot.middle)
         } else {

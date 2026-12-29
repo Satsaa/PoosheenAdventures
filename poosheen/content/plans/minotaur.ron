@@ -23,7 +23,7 @@
             ("hw", "0.120 + 0.022 * head"),
             ("hd", "0.135 + 0.020 * head"),
             ("hh", "0.120 + 0.018 * head"),
-            ("bz", "legs + bh * 0.80"),
+            ("bz", "legs * 1.12 + bh * 0.80"),
             ("ua", "0.22 + 0.04 * arms"),
             ("la", "0.20 + 0.05 * arms"),
             ("ar", "0.064 + 0.016 * bulk"),
@@ -41,6 +41,10 @@
             (name: "hand", parent: "elbow", at: (-0.01, 0.12, "-la")),
             (name: "tail", role: "tail", parent: "body", at: (0, "-bd * 0.72", "-bh * 0.52"), turn: (14, 0, 0)),
             (name: "tail2", role: "tail", parent: "tail", at: ("0.05 * lop", -0.10, -0.12)),
+        ],
+        limbs: [
+            (bones: ["hip", "knee", "hock", "foot"], bends: (0.15, 1, 0.2), gives: ("body", 0.14)),
+            (bones: ["arm", "elbow", "hand"], bends: (0.4, -1, -0.4)),
         ],
         skins: [("ruff", (like: "dark", grain: Leaves(0.085)))],
         parts: [

@@ -150,6 +150,7 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
     }
 
     // How it moves.
+    body.scope.set("knees", f32::from(u8::from(body.kneed())));
     let layers = |clip: &str| -> Vec<&Act> {
         let key = Word::key(clip);
         acts.iter()
@@ -239,7 +240,9 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
                 c.lay(&mut body, &l.tracks, shape, For::Fighting);
                 c.want(&mut body, &l.goals, shape);
             }
-            clips.push((name.clone(), c.finish(&body, shape)));
+            let mut clip = c.finish(&body, shape);
+            clip.loose = a.loose.iter().any(|w| body.design.words.has(w));
+            clips.push((name.clone(), clip));
         }
         let [windup, clip, recover] = names;
         seen.push(Chosen::within(*r, &clip));

@@ -43,6 +43,10 @@
             (name: "elbow", role: "elbow", parent: "arm", at: ("0.11", "-0.05", "-ua")),
             (name: "hand", parent: "elbow", at: ("0.01", "0.15", "-la * (1 + 0.12 * lop * side)")),
         ],
+        limbs: [
+            (bones: ["hip", "knee", "foot"], bends: (0.25, 1, 0), gives: ("body", 0.12)),
+            (bones: ["arm", "elbow", "hand"], bends: (0.4, -1, -0.4)),
+        ],
         parts: [
             (bone: "foot", skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: 0.034, to_r: 0.046), toward: "knee"),
             (bone: "foot", skin: "main", shape: Limb(to: (0.01, 0.10, -0.01), from_r: 0.040, to_r: 0.024), join: Soft(0.02)),

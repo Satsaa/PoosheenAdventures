@@ -36,6 +36,8 @@ struct Known {
     long: Vec<f32>,
     bends: V3,
     opens: Opens,
+    /// Nothing else starts where it does, so that turns with it.
+    alone: bool,
 }
 
 impl Known {
@@ -96,9 +98,21 @@ impl<'a> Posed<'a> {
                     return None;
                 }
                 let gives = l.gives.as_ref().map(|(b, most)| (names.of(b), *most));
-                Some((self.known(bones, l.bends, l.opens), gives))
+                let starts = |o: &&content::limb::Limb| o.bones[0] == l.bones[0];
+                let alone = model.limbs.iter().filter(starts).count() == 1;
+                Some((
+                    Known {
+                        alone,
+                        ..self.known(bones, l.bends, l.opens)
+                    },
+                    gives,
+                ))
             })
             .collect();
+        if clip.loose {
+            limbs.iter().for_each(|l| self.trail(&l.0));
+            return;
+        }
         let mut down: BTreeMap<usize, (f32, Vec<Leg>)> = BTreeMap::new();
         for (l, gives) in &limbs {
             if let Some((bone, most)) = gives.filter(|g| g.0 > 0 && self.shown(l)) {
@@ -217,6 +231,7 @@ impl<'a> Posed<'a> {
             bones,
             bends,
             opens: Opens { least, most },
+            alone: false,
         }
     }
 
@@ -282,12 +297,30 @@ impl<'a> Posed<'a> {
             }
             // A hip may have two legs, and is part of a body.
             let next = places.get(k + 1);
-            if let Some(next) = next.filter(|_| k > 0 || self.hangs(l.bones[1], start)) {
+            if let Some(next) = next.filter(|_| k > 0 || l.alone || self.hangs(l.bones[1], start)) {
                 let is = self.now[b].turn.times(l.ways[k]);
                 let turn = between(is, sub(*next, places[k]));
                 self.now[b].turn = turn.then(&self.now[b].turn);
             }
             self.follow(b);
+        }
+    }
+
+    /// Leaves the joints where they are: only what is on the limb turns the way it goes.
+    fn trail(&mut self, l: &Known) {
+        if !self.shown(l) {
+            return;
+        }
+        for &b in &l.bones[1..] {
+            self.set[b] = true;
+        }
+        for (k, w) in l.bones.windows(2).enumerate() {
+            if k > 0 || l.alone {
+                let is = self.now[w[0]].turn.times(l.ways[k]);
+                let turn = between(is, sub(self.now[w[1]].at, self.now[w[0]].at));
+                self.now[w[0]].turn = turn.then(&self.now[w[0]].turn);
+                self.follow(w[0]);
+            }
         }
     }
 

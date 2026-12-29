@@ -9,6 +9,7 @@
     frames: (9, 6, 6),
     rests: 3,
     hurts: 3,
+    loose: ["dragon"],
     adds: (
         bones: [
             (name: "chunk{i}", role: "chunk", times: 8, at: ("wide * 0.30 * cos(i * 45 + 12)", "wide * 0.36 + 0.62 * wide * 0.30 * sin(i * 45 + 12)", 0.04), swell: (-3, -3, -3)),

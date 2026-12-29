@@ -1223,6 +1223,8 @@ pub struct Clip {
     pub tracks: Vec<Track>,
     /// Where it wants hands, blades and heads, over what the tracks do.
     pub goals: Vec<Goal>,
+    /// Joints stay where tracks have put them, and limbs are as long as that makes them.
+    pub loose: bool,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -1248,6 +1250,7 @@ impl Clip {
             above: None,
             tracks: Vec::new(),
             goals: Vec::new(),
+            loose: false,
         }
     }
 
