@@ -1,4 +1,4 @@
-// Steps that wind up around a post, from the floor of a room out of sight, in the light that falls down between them.
+// Steps that wind up around a post, from the floor of a room out of sight.
 (
     front: 0.5,
     snow: 0,
@@ -7,9 +7,7 @@
         (ramp: "wood-dark"),
         (ramp: "timber", grain: Some(Wood(0.12))),
         (ramp: "brass", shine: 0.7),
-        (ramp: "glass", glow: 1, bare: true, beams: true),
     ],
-    bones: [(name: "beam", at: (0, -0.16, 0))],
     parts: [
         (skin: 1, shape: Drum(r: 0.42, half: 0.02, round: 0.01), at: (0, -0.06, 0.02)),
         (skin: 1, shape: Drum(r: 0.055, half: 0.76, round: 0.02), at: (0, -0.06, 0.76)),
@@ -40,7 +38,6 @@
         (skin: 3, shape: Limb(to: (-0.041, 0.231, 0.125), from_r: 0.02, to_r: 0.02), at: (-0.336, -0.238, 1.235)),
         (skin: 3, shape: Limb(to: (0.103, 0.211, 0.125), from_r: 0.02, to_r: 0.02), at: (-0.376, -0.007, 1.360)),
         (skin: 3, shape: Limb(to: (0.207, 0.110, 0.125), from_r: 0.02, to_r: 0.02), at: (-0.273, 0.204, 1.485)),
-        (bone: "beam", skin: 4, shape: Box((0.3, 0.01, 0.8), 0), at: (0, 0, 0.8)),
     ],
     views: 1,
 )
