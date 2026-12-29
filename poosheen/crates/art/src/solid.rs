@@ -393,10 +393,20 @@ impl Plan {
                 return None;
             };
             let r = if l.far { to_r } else { from_r } * own.placed.scale;
+            // A stub that lies on what it comes out of, such as a short arm on a round belly, is one with that only where it
+            // comes out: its paw is still to be told from what is behind it.
+            let long = len(sub(own.placed.end(true), own.placed.end(false)));
+            let both = |o: &&Link| o.piece == l.piece && o.solids == l.solids;
+            let stub = long < r * 2.0 && self.links.iter().filter(both).count() > 1;
+            if stub && l.far {
+                return None;
+            }
+            let around = if stub { long * 0.4 } else { r * 1.4 };
             Some(Joined {
                 solids: l.solids,
                 at: camera.flat(own.placed.end(l.far)).map(|v| v * camera.px),
-                around: r * camera.px * 1.4 + 1.0,
+                around: around * camera.px + 1.0,
+                stub,
             })
         };
         self.links.iter().filter_map(one).collect()

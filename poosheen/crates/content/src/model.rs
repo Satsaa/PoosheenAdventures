@@ -222,9 +222,132 @@ impl Model {
     /// This model with another on one of its bones, as one model: it moves, overlaps and gets its lines like
     /// a part of the body. The other is worn in its form `worn` if it has one, grows with the bone, and
     /// goes on with its idle in every clip. Hiding the bone hides it too.
+    ///
+    /// What has a shaft, or a ring it hangs by, is held by that: it goes through a paw that closes around it.
     pub fn wearing(&self, bone: &str, other: &Self) -> Self {
         let other = other.formed("worn").unwrap_or_else(|| other.clone());
-        self.with(bone, &other.upright())
+        let other = other.upright();
+        let mut model = self.with(bone, &other);
+        self.clasp(bone, &other, &mut model);
+        model
+    }
+
+    /// Where a thing is held, how thick it is there, and whether that is a ring it hangs by and not a shaft.
+    fn shaft(&self) -> Option<(V3, f32, bool)> {
+        const NEAR: f32 = 0.09;
+        let from = self.grip.at;
+        let rests = |name: &str| {
+            let of = |n: &str| self.bones.iter().find(|b| b.name == n);
+            let up = |b: &&Bone| b.parent.as_deref().and_then(of);
+            std::iter::successors(of(name), up).fold([0.0; 3], |sum: V3, b| {
+                std::array::from_fn(|i| sum[i] + b.at[i])
+            })
+        };
+        let near = self.parts.iter().filter(|p| p.toward.is_none()).filter_map(|p| {
+            let on = rests(&p.bone);
+            let at: V3 = std::array::from_fn(|i| on[i] + p.at[i]);
+            let off = |v: V3| -> f32 {
+                let all = (0..3).map(|i| (v[i] - from[i]).powi(2));
+                all.sum::<f32>().sqrt()
+            };
+            match p.shape {
+                Shape::Limb { to, from_r, to_r } if p.turn == [0.0; 3] => {
+                    if to[0].abs().max(to[1].abs()) > to[2] * 0.2 || self.grip.upright {
+                        return None;
+                    }
+                    let along = ((from[2] - at[2]) / to[2]).clamp(0.0, 1.0);
+                    let at = std::array::from_fn(|i| at[i] + to[i] * along);
+                    Some((off(at), at, from_r + (to_r - from_r) * along, false))
+                }
+                Shape::Ring { r, tube } if self.grip.upright && p.turn == [90.0, 0.0, 0.0] => {
+                    Some((off(at), [at[0], at[1], at[2] + r], tube, true))
+                }
+                _ => None,
+            }
+        });
+        let (off, at, thick, hangs) = near.min_by(|a, b| a.0.total_cmp(&b.0))?;
+        (off < NEAR).then_some((at, thick, hangs))
+    }
+
+    /// Closes a paw at the end of an arm around what `with` has put in the middle of it.
+    fn clasp(&self, bone: &str, other: &Self, model: &mut Self) {
+        let Some(hand) = self.bones.iter().find(|b| b.name == bone) else {
+            return;
+        };
+        let paw = self.parts.iter().enumerate().find_map(|(i, p)| {
+            let Shape::Limb { to, to_r, .. } = p.shape else {
+                return None;
+            };
+            let tip: V3 = std::array::from_fn(|k| p.at[k] + to[k]);
+            let off: f32 = (0..3).map(|k| (tip[k] - hand.at[k]).powi(2)).sum();
+            let ends = Some(&p.bone) == hand.parent.as_ref() && off.sqrt() < to_r;
+            ends.then_some((i, tip, to, to_r))
+        });
+        let (Some((i, tip, along, r)), Some((at, thick, hangs))) = (paw, other.shaft()) else {
+            return;
+        };
+        let size = other.size / self.size;
+        let thick = thick * size;
+        let up = if hangs {
+            [1.0, 0.0, 0.0]
+        } else {
+            crate::kin::turned([0.0, 0.0, 1.0], other.grip.turn)
+        };
+        let unit = |v: V3| {
+            let long = v.iter().map(|c| c * c).sum::<f32>().sqrt().max(1e-4);
+            v.map(|c| c / long)
+        };
+        let square = |v: V3| -> V3 {
+            let on: f32 = (0..3).map(|k| v[k] * up[k]).sum();
+            std::array::from_fn(|k| v[k] - up[k] * on)
+        };
+        // On the far side of the paw from its arm, and before it.
+        let (far, front) = (square(unit(along)), square([0.0, 1.0, 0.0]));
+        let ahead = if hangs { 1.0 } else { 0.25 };
+        let way = unit(std::array::from_fn(|k| far[k] + front[k] * ahead));
+        let deep = r * 0.75 + thick * 0.5;
+        let mine = format!("{bone}-{}-", self.bones.len());
+        for b in &mut model.bones {
+            if b.name == format!("{mine}hold") {
+                b.at = std::array::from_fn(|k| tip[k] + way[k] * deep - hand.at[k]);
+            } else if b.name == format!("{mine}origin") {
+                b.at = at.map(|c| -c * size);
+            }
+        }
+        let tube = r * 0.42;
+        let arm = &self.parts[i];
+        model.parts.push(Part {
+            bone: format!("{mine}hold"),
+            skin: arm.skin,
+            shape: Shape::Ring {
+                r: thick + tube * 0.4,
+                tube,
+            },
+            at: [0.0; 3],
+            turn: [0.0, if hangs { 90.0 } else { 0.0 }, 0.0],
+            mirror: false,
+            join: Join::Soft(0.02),
+            toward: None,
+            and: None,
+            link: false,
+        });
+        if !hangs {
+            return;
+        }
+        // What hangs is held out, or it would drag along the ground. Not where it is put away.
+        for clip in model.clips.values_mut() {
+            let away = |t: &Track| {
+                t.bone == bone && t.of == Motion::Swell && t.keys.iter().any(|k| k.1[0] <= -1.0)
+            };
+            if !clip.tracks.iter().any(away) {
+                clip.tracks.push(Track {
+                    bone: arm.bone.clone(),
+                    of: Motion::Turn,
+                    waves: Vec::new(),
+                    keys: vec![(0.0, [38.0, 0.0, 0.0])],
+                });
+            }
+        }
     }
 
     /// Half as wide, half as deep and as high as what stands of it, in tiles: without what turns or moves on it.

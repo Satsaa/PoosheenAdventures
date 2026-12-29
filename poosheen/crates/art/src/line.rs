@@ -54,6 +54,8 @@ pub struct Joined {
     /// Where on the picture, in pixels, and how far around it.
     pub at: [f32; 2],
     pub around: f32,
+    /// Elsewhere than there the two have the lines of any two solids.
+    pub stub: bool,
 }
 
 impl Scene<'_> {
@@ -61,7 +63,7 @@ impl Scene<'_> {
     fn joined(&self, a: usize, b: usize, x: i32, y: i32) -> (bool, bool) {
         let own = |j: &&Joined| j.solids == [a, b] || j.solids == [b, a];
         let mut all = self.joints.iter().filter(own).peekable();
-        let one = all.peek().is_some();
+        let one = all.peek().is_some_and(|j| !j.stub);
         let near = all.any(|j| {
             let (dx, dy) = (x as f32 + 0.5 - j.at[0], y as f32 + 0.5 - j.at[1]);
             dx * dx + dy * dy < j.around * j.around
