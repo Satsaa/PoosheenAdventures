@@ -22,6 +22,8 @@ const LONG: f32 = 64.0;
 const FLAT: f32 = 0.3;
 /// Half of the thinnest that throws a shadow, in pixels.
 const LEAST: f32 = 0.55;
+/// What lies on the ground and is no higher throws none, in pixels: paint, a rune, a rug.
+const LOW: f32 = 2.0;
 /// Pieces a ring is made of.
 const BEADS: usize = 10;
 /// Pieces a web is made of whose edge hangs in.
@@ -82,6 +84,12 @@ impl Part {
         self.axis(3)
     }
 
+    /// How high it reaches.
+    fn top(&self) -> f32 {
+        let all = self.corners().into_iter().map(|p| p[2]);
+        all.fold(f32::MIN, f32::max)
+    }
+
     /// Places all around it. What holds them all holds nearly all of it.
     fn corners(&self) -> Vec<V3> {
         let (p, q, long) = self.form();
@@ -133,11 +141,14 @@ impl Part {
     }
 }
 
-/// The shapes of a drawing. Thin glass and ghosts let light through.
+/// The shapes of a drawing. Thin glass and ghosts let light through, and what is pressed into the ground or flat on it
+/// stands in nobody's light.
 pub fn parts(model: &Model, solids: &[Solid], camera: Camera) -> Vec<Part> {
     let mut out = Vec::new();
+    let on_ground = model.ground || model.front <= 0.0;
     for m in solids.iter().flat_map(|s| &s.pieces) {
-        if model.skins[model.parts[m.part].skin].sheer >= 0.5 {
+        let skin = &model.skins[model.parts[m.part].skin];
+        if skin.sheer >= 0.5 || skin.pressed {
             continue;
         }
         let mut taken = Vec::new();
@@ -150,6 +161,9 @@ pub fn parts(model: &Model, solids: &[Solid], camera: Camera) -> Vec<Part> {
         let more = (p.grown + stands_out(m.grain) * 0.5).max(least) / p.scale;
         let mut own = Vec::new();
         simple(p, more, camera, &mut own);
+        if on_ground && own.iter().all(|p| p.top() <= LOW) {
+            continue;
+        }
         for mut part in own {
             part.0[12] |= (taken.len() as i16) << 4;
             out.push(part);
@@ -507,7 +521,9 @@ mod tests {
             let b = baker.bake("idle", 0, Dir8::S);
             let drawn = b.texels.iter().filter(|t| t.cover == crate::Cover::Full);
             let ghost = model.skins.iter().any(|s| s.sheer >= 0.5);
-            if drawn.count() < 4 || ghost {
+            // What lies flat on the ground has none.
+            let flat = model.ground || model.front <= 0.0;
+            if drawn.count() < 4 || ghost || flat {
                 continue;
             }
             assert!(!b.parts.is_empty(), "{name} throws none");

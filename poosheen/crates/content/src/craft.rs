@@ -806,6 +806,7 @@ impl<'a> Bench<'a> {
             glow: more(mine.glow, cover.glow),
             grain: mine.grain.or(cover.grain),
             bare: mine.bare || cover.bare,
+            pressed: false,
             sheds: mine.sheds.clone().or_else(|| cover.sheds.clone()),
             beams: false,
             sheer: more(mine.sheer, cover.sheer),

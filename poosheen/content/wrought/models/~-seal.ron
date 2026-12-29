@@ -1,8 +1,8 @@
 // A great sign drawn on the ground, three tiles across. What is inside turns.
 (
     skins: [
-        (ramp: "~-glow", glow: 0.8, bare: true),
-        (ramp: "~-dim", glow: 0.5, bare: true),
+        (ramp: "~-glow", glow: 0.8, pressed: true),
+        (ramp: "~-dim", glow: 0.5, pressed: true),
         (ramp: "~-glow", glow: 1, bare: true, sheds: Some("~-motes")),
     ],
     bones: [

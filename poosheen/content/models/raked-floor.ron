@@ -2,7 +2,7 @@
 (
     kinds: 5,
     skins: [
-        (ramp: "soot"),
+        (ramp: "soot", pressed: true),
         (ramp: "rock_light", grain: Some(Rock(0.12))),
     ],
     turn: (0, 0, "roll(-50, 50, 1)"),

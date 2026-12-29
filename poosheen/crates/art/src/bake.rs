@@ -299,7 +299,7 @@ impl<'a> Baker<'a> {
         });
         let bare: Vec<bool> = solids
             .iter()
-            .map(|s| skin(s).is_some_and(|k| k.bare || k.sheer > 0.0))
+            .map(|s| skin(s).is_some_and(|k| k.bare || k.pressed || k.sheer > 0.0))
             .collect();
         let tufted: Vec<bool> = solids
             .iter()
@@ -313,6 +313,7 @@ impl<'a> Baker<'a> {
             layers: &layers,
             top: &top,
             bare: &bare,
+            ground: self.model.ground,
             tufted: &tufted,
         }
         .lines();
@@ -321,6 +322,8 @@ impl<'a> Baker<'a> {
             baker: self,
             solids: &solids,
             layers: &layers,
+            frame,
+            top: &top,
             behind: Behind::new(&solids, &layers, frame, self.camera),
             marks: self.marks(&joints),
             time: self.time(clip, number),
@@ -549,6 +552,9 @@ struct Paint<'a> {
     baker: &'a Baker<'a>,
     solids: &'a [Solid],
     layers: &'a [Layer],
+    frame: Frame,
+    /// The nearest solid of each pixel.
+    top: &'a [Option<u16>],
     behind: Behind,
     marks: Vec<(usize, usize, Placed)>,
     /// Of the clip, 0 to 1.
@@ -566,6 +572,28 @@ fn ramp(skin: &Skin, world: V3, time: f32) -> [u8; 2] {
 }
 
 impl Paint<'_> {
+    /// Whether what a pixel shows is pressed into the ground.
+    fn pressed(&self, x: i32, y: i32) -> bool {
+        let model = self.baker.model;
+        let top = self.frame.index(x, y).and_then(|i| self.top[i]);
+        let first = top.and_then(|s| self.solids[usize::from(s)].pieces.first());
+        first.is_some_and(|m| model.skins[model.parts[m.part].skin].pressed)
+    }
+
+    /// How the ground of a hollow lies, whose shape would lie like this if it were laid there instead. The sides of most
+    /// are narrower than a pixel, so whatever is at the rim slopes down from it.
+    fn hollow(&self, x: i32, y: i32, normal: V3) -> V3 {
+        const RIM: f32 = 0.3;
+        let mut lies = [-normal[0], -normal[1], normal[2].max(0.2)];
+        for (dx, dy) in (-1..=1).flat_map(|a| (-1..=1).map(move |b| (a, b))) {
+            if !self.pressed(x + dx, y + dy) {
+                lies[0] -= RIM * dx as f32;
+                lies[1] -= RIM * dy as f32;
+            }
+        }
+        unit(lies)
+    }
+
     /// A line: the ink of what it is the rim of, or, where things merely touch or fold, the surface itself
     /// some steps darker. So lines grow fainter toward where two things become one.
     fn line(&self, d: Drawn, here: Option<(usize, i32, i32)>) -> Texel {
@@ -637,6 +665,13 @@ impl Paint<'_> {
         }
         let skin = &self.baker.model.skins[skin];
         let mut tone = 128.0;
+        if skin.pressed {
+            normal = self.hollow(x, y, normal);
+            // Less light finds its way down there.
+            if skin.glow <= 0.0 {
+                tone -= STEP;
+            }
+        }
         if camera.under {
             // No light finds its way to what looks down.
             tone -= (-normal[2]).max(0.0) * 1.5 * STEP;
@@ -676,7 +711,11 @@ impl Paint<'_> {
             tone: tone.clamp(0.0, 255.0) as u8,
             cover: Cover::Full,
             normal: normal.map(|v| (128.0 + v * 127.0).round() as u8),
-            height: (world[2] * camera.px).round().clamp(0.0, 255.0) as u8,
+            height: if skin.pressed {
+                0
+            } else {
+                (world[2] * camera.px).round().clamp(0.0, 255.0) as u8
+            },
             shine: byte(skin.shine),
             polish: byte(skin.polish),
             glow: byte(skin.glow),

@@ -1212,6 +1212,9 @@ pub struct Thing {
     /// Knee-high: it stops feet, but nothing that flies or shines.
     #[serde(default)]
     pub low: bool,
+    /// Whether it is part of the ground, with no line around it. Unsaid, what it is decides: see [`Self::is_ground`].
+    #[serde(default)]
+    pub ground: Option<bool>,
     #[serde(default)]
     pub stands: Stands,
     /// Where it is found and how readily, by tags of biomes, parts, themes or events.

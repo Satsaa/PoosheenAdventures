@@ -36,7 +36,7 @@
             (ramp: "basalt", shine: 0.4, polish: 0.5, grain: Some(Hammered(0.1))),
             (ramp: "$in", glow: 1),
             (ramp: "soot"),
-            (ramp: "soil"),
+            (ramp: "soil", bare: true),
         ],
         local: [3],
         bones: [(name: "it", at: (0, 0, "b * (1.5 - sunk)"), turn: (0, "roll(-20, 20, 1)", 0))],

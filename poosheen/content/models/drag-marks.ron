@@ -2,7 +2,7 @@
 (
     kinds: 5,
     lets: [("w", "roll(0.08, 0.13, 1)")],
-    skins: [(ramp: "soot", bare: true, sheer: 0.15)],
+    skins: [(ramp: "trodden_dusk", pressed: true)],
     parts: [
         (skin: 0, shape: Limb(to: ("roll(-0.04, 0.04, 2)", 0.5, 0), from_r: 0.03, to_r: 0.024), at: ("-w", -0.5, -0.012)),
         (skin: 0, shape: Limb(to: ("roll(-0.04, 0.04, 2)", 0.5, 0), from_r: 0.024, to_r: 0.03), at: ("-w", 0, -0.012)),

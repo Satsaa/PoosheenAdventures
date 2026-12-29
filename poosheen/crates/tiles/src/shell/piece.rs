@@ -202,6 +202,7 @@ fn skin(ramp: u16, grain: Option<Grain>) -> Skin {
         glow: 0.0,
         grain,
         bare: false,
+        pressed: false,
         sheds: None,
         beams: false,
         sheer: 0.0,

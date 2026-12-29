@@ -1,8 +1,8 @@
 // A crack in the ground with embers below.
 (
     skins: [
-        (ramp: "crust"),
-        (ramp: "lava", glow: 1),
+        (ramp: "crust", pressed: true),
+        (ramp: "lava", glow: 1, pressed: true),
         (ramp: "flame", glow: 1, bare: true, sheds: Some("coals")),
     ],
     bones: [

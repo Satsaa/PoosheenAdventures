@@ -1,8 +1,8 @@
 // Signs in the ground, in a ring. They take turns.
 (
     skins: [
-        (ramp: "indigo-glow", glow: 0.55, bare: true),
-        (ramp: "indigo-glow", glow: 1, bare: true),
+        (ramp: "indigo-glow", glow: 0.55, pressed: true),
+        (ramp: "indigo-glow", glow: 1, pressed: true),
         (ramp: "indigo-glow", glow: 1, bare: true, sheds: Some("runes")),
     ],
     bones: [
