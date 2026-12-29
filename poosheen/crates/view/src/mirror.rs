@@ -69,6 +69,8 @@ struct Shown {
     ahead: f32,
     house: Option<Home>,
     span: bool,
+    /// Whether it stands in the water, if that lies level with it.
+    wades: bool,
     /// Too low to be seen in a puddle.
     low: bool,
 }
@@ -152,6 +154,7 @@ impl Shore {
                 ahead: p.ahead,
                 house: p.house,
                 span,
+                wades: p.surface & 31 == Surface::BUILT && supply.wades(p.strip),
                 low,
             });
         }
@@ -459,6 +462,7 @@ impl Shore {
                 rise: sight.rise(s.z - water)
                     + match (s.span, s.z == water) {
                         (true, _) => sight.above.bridges,
+                        (false, true) if s.wades => sight.above.afloat - DRAUGHT,
                         (false, true) if plunges => sight.above.afloat,
                         (false, true) => sight.above.houses,
                         (false, false) => 0,

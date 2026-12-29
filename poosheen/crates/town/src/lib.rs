@@ -18,6 +18,7 @@ pub mod pen;
 mod pieces;
 mod plots;
 mod put;
+mod rise;
 mod roads;
 mod route;
 mod shapes;

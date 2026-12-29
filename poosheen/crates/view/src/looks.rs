@@ -137,7 +137,7 @@ impl Looks {
                             x,
                             y,
                             order: i.order + b.at.y * self.px,
-                            level: b.level,
+                            level: b.level + i.level,
                             ..*i
                         });
                     }
@@ -588,6 +588,17 @@ impl Art for Looks {
         let plan = lots.get(&plan)?.clone();
         drop(lots);
         Some(self.baker.building_room(&plan, part))
+    }
+
+    fn wades(&self, id: StripId) -> bool {
+        let set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
+        let key = piece_of(id).and_then(|p| set.key(p)).cloned();
+        drop(set);
+        let Some(Key::Shell { plan, row, part }) = key else {
+            return false;
+        };
+        let lots = self.lots.lock().unwrap_or_else(PoisonError::into_inner);
+        lots.get(&plan).is_some_and(|p| p.wades(row, part))
     }
 
     fn fires(&self, id: StripId) -> Option<Arc<Fires>> {

@@ -437,6 +437,7 @@ mod tests {
                 family: 1,
                 seed,
                 ruin: 35,
+                stands: Vec::new(),
             };
             let blocks = House::masses(&set.stock, &b);
             let left = Left::of(&House::new(&set.stock, &b, blocks.clone()));

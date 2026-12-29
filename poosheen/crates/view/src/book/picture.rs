@@ -570,6 +570,7 @@ fn house(shell: u16, n: u32) -> Source {
         family: n * 7 + 1,
         seed: n * 13 + 1,
         ruin: 0,
+        stands: Vec::new(),
     });
     Source::Ground {
         tiles: (area.w, area.h),

@@ -1,4 +1,4 @@
-//! Tells what a world is: `cargo run -p pa_world --example tell -- seeds=1,2 w=480 h=360 [ways=1] [facts=1]`.
+//! Tells what a world is: `cargo run -p pa_world --example tell -- seeds=1,2 w=480 h=360 [ways=1] [facts=1] [walls=1]`.
 
 use content::{Content, Ref};
 use core_::{Form, Point, World};
@@ -60,6 +60,9 @@ fn main() {
             for w in steps.windows(2) {
                 println!("{:9} ms {}", (w[1].1 - w[0].1).as_millis(), w[0].0);
             }
+        }
+        if number("walls", 0) != 0 {
+            walls(&made.world.areas[0]);
         }
         let mut kinds: BTreeMap<String, usize> = BTreeMap::new();
         for w in &p.ways {
@@ -538,4 +541,38 @@ fn walk(q: &graph::solve::Problem, known: u32, hand: &[u32]) -> Vec<Option<u32>>
         i += 1;
     }
     from
+}
+
+/// Where town walls do something other than go straight on over level land.
+fn walls(area: &core_::Area) {
+    let mut all: BTreeMap<&str, Vec<(i32, i32)>> = BTreeMap::new();
+    for b in area.buildings.iter().filter(|b| !b.stands.is_empty()) {
+        for y in 0..i32::from(b.h) {
+            for x in 0..i32::from(b.w) {
+                let (s, at) = (b.stand(x, y), (b.at.x + x, b.at.y + y));
+                if b.cell(x, y) == 0 {
+                    continue;
+                }
+                let what = [
+                    (s.arch, "in water"),
+                    (s.steps != 0, "steps"),
+                    (s.foot > 0, "foot up"),
+                    (s.foot < 0, "foot down"),
+                    (b.w == 2 && s.up > 0, "tower over two tiers"),
+                    (b.w.min(b.h) == 1 && s.joins.count_ones() < 2, "ends"),
+                    (true, "tiles in all"),
+                ];
+                for (_, what) in what.into_iter().filter(|w| w.0) {
+                    all.entry(what).or_default().push(at);
+                }
+            }
+        }
+    }
+    for (what, at) in all {
+        println!(
+            "  walls, {what}: {} {:?}",
+            at.len(),
+            &at[..at.len().min(40)]
+        );
+    }
 }

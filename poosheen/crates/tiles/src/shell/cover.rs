@@ -1079,6 +1079,7 @@ mod tests {
             family: 3,
             seed: 4,
             ruin: 0,
+            stands: Vec::new(),
         }
     }
 

@@ -200,6 +200,8 @@ pub struct Held<'a> {
     pub kept: &'a [bool],
     /// Whether a house may stand where it does.
     pub may: Option<&'a (dyn Fn(&Building) -> bool + Sync)>,
+    /// Whether it hides nothing that has to be seen.
+    pub clear: Option<&'a (dyn Fn(&Building) -> bool + Sync)>,
 }
 
 /// Ground that belongs to no country, where nothing is built.
