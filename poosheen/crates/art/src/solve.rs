@@ -47,9 +47,6 @@ impl Known {
 
     /// The nearest and the farthest its end can be.
     fn reach(&self) -> [f32; 2] {
-        if let [long] = self.long[..] {
-            return [long; 2];
-        }
         let [near, most] = reach([self.long[0], self.long[1]], self.opens);
         let low = self.long.get(2).copied().unwrap_or(0.0);
         [(near - low).max(0.0), most + low]
@@ -97,7 +94,7 @@ impl<'a> Posed<'a> {
             .filter_map(|l| {
                 let bones: Vec<usize> = l.bones.iter().map(|b| names.of(b)).collect();
                 // One of a drawing that was left out, such as a form without arms.
-                if !(2..=4).contains(&bones.len()) || bones.contains(&0) {
+                if !(3..=4).contains(&bones.len()) || bones.contains(&0) {
                     return None;
                 }
                 let gives = l.gives.as_ref().map(|(b, most)| (names.of(b), *most));
@@ -185,12 +182,6 @@ impl<'a> Posed<'a> {
                 let way = unit(self.now[on].turn.times(value));
                 self.lean(bone, way, share);
             }
-            Aim::Toward => {
-                let way = sub(self.now[on].at, own.at);
-                if len(way) > 1e-3 {
-                    self.lean(bone, unit(way), share);
-                }
-            }
             Aim::Edge => {
                 let up = unit(own.turn.times(UP));
                 let side = own.turn.times([1.0, 0.0, 0.0]);
@@ -205,6 +196,10 @@ impl<'a> Posed<'a> {
             Aim::Hold { at, to } => {
                 // What is not to be seen cannot be held.
                 if self.now[on].scale.iter().all(|s| *s < 0.02) {
+                    return;
+                }
+                // Nor is there anything to go to while it only hangs on this hand.
+                if self.hangs(on, bone) && !self.set[on] {
                     return;
                 }
                 let Some(l) = limb else { return };
@@ -293,11 +288,7 @@ impl<'a> Posed<'a> {
                 side = mix(unit(off), side, share);
             }
         }
-        let places = if let [a] = l.long[..] {
-            let way = sub(goal, from);
-            let way = if len(way) > 1e-6 { unit(way) } else { sub(self.now[l.end()].at, from) };
-            vec![from, add(from, mul(unit(way), a))]
-        } else if let [a, b, c] = l.long[..] {
+        let places = if let [a, b, c] = l.long[..] {
             let [ankle, foot] = [l.bones[2], l.bones[3]];
             let was = sub(self.rest[ankle].at, self.rest[foot].at);
             let lean = self.rest[foot].turn.flipped().times(was);

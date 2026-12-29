@@ -217,6 +217,15 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
         let seconds = [a.seconds.0, a.seconds.1, a.seconds.2];
         let frames = [a.frames.0, a.frames.1, a.frames.2];
         let names = ["windup", "attack", "recover"].map(|w| format!("{w}{end}"));
+        let own = Word::key(content.attacks.name(*r));
+        let is = |w: &Word| w.key == own || a.words.iter().any(|o| o.key == w.key);
+        let over = content.acts.iter().filter(|(.., l)| l.over.iter().any(is));
+        let over = over.filter(|(_, name, l)| {
+            let p = body.design.words.weigh(&l.fit);
+            species.fork("layer").fork(name).chance(p)
+        });
+        let over: Vec<(Ref<Act>, &Act)> = over.map(|(r, _, l)| (r, l)).collect();
+        seen.extend(over.iter().map(|(r, _)| Chosen::within(*r, &names[1])));
         for (k, name) in names.iter().enumerate() {
             // The last drawing of one is not the first of the next: that would be a moment of standing still.
             let from = if k == 0 {
@@ -229,14 +238,19 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
                 seconds: seconds[k] * (1.0 + 0.18 * (rank - 1.0).max(0.0)),
                 frames: frames[k],
                 once: true,
-                sunk: false,
+                sunk: over.iter().any(|(_, l)| l.sunk),
                 from: k as f32 + from,
                 to: k as f32 + 1.0,
             };
             let mut c = Clips::new(body.joints.len());
             c.lay(&mut body, &a.tracks, shape, For::Fighting);
-            c.want(&mut body, &a.goals, shape);
+            // Of two that want something of one hand the later has it.
             for l in layers("attack") {
+                c.lay(&mut body, &l.tracks, shape, For::Fighting);
+                c.want(&mut body, &l.goals, shape);
+            }
+            c.want(&mut body, &a.goals, shape);
+            for (_, l) in &over {
                 c.lay(&mut body, &l.tracks, shape, For::Fighting);
                 c.want(&mut body, &l.goals, shape);
             }

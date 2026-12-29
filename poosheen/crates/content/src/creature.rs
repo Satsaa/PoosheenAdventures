@@ -723,8 +723,6 @@ pub enum Wish {
     Reach,
     At,
     Way,
-    /// From one bone to that on the other side with the role in `on`.
-    Toward,
     Edge,
     Hold,
     Level,
@@ -812,7 +810,12 @@ impl Moves {
 pub struct Act {
     /// Clips it is, or lies over. `attack` lies over all attacks, in their time from 0 to 3, and `shot` over
     /// what they send flying.
+    #[serde(default)]
     pub clips: Vec<Word>,
+    /// Attacks a layer lies over, by their names or words, in the same time. What it wants of hands and weapons counts
+    /// more than what `attack` layers and the attacks themselves want. When it is `sunk`, so are they.
+    #[serde(default)]
+    pub over: Vec<Word>,
     #[serde(default)]
     pub fit: Fit,
     /// Laid over the clip rather than being it. Its weight is how likely.
@@ -838,6 +841,12 @@ impl Kind for Act {
     const FOLDER: &'static str = "acts";
     fn problems(&self, out: &mut Vec<String>) {
         self.adds.problems(out);
+        if self.clips.is_empty() && self.over.is_empty() {
+            out.push("an act is a clip, or lies over something".into());
+        }
+        if !self.over.is_empty() && !(self.layer && self.adds.bones.is_empty()) {
+            out.push("what lies over single attacks is a layer and adds nothing".into());
+        }
     }
 }
 

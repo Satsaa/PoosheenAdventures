@@ -8,7 +8,7 @@ use serde::Deserialize;
 #[derive(Deserialize, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Limb {
-    /// From where it hangs to its end, two to four: an arm without an elbow and its hand; hip, knee and foot; or hip, knee, ankle and foot, of which the last
+    /// From where it hangs to its end, three or four: hip, knee and foot; or hip, knee, ankle and foot, of which the last
     /// two lean together as they do at rest as long as they can.
     pub bones: Vec<String>,
     /// The side its first joint goes to, as seen by what it hangs on.
@@ -51,8 +51,6 @@ pub enum Aim {
     At,
     /// The up of the bone points as `keys` say: a blade.
     Way,
-    /// The up of the bone points to the other: a shaft in two hands, whose places are both said.
-    Toward,
     /// The bone turns about its own up until its side, x, points as near to `keys` as it gets: the edge of an axe.
     Edge,
     /// The end of a limb holds the other bone at this place on it, or as near to it as it can reach on the way `to` there.
@@ -66,7 +64,7 @@ impl Aim {
     pub const fn turn(&self) -> u8 {
         match self {
             Self::Reach | Self::At => 0,
-            Self::Way | Self::Toward => 1,
+            Self::Way => 1,
             Self::Edge => 2,
             Self::Hold { .. } => 3,
             Self::Level => 4,
@@ -124,8 +122,8 @@ pub(crate) fn unsound(limbs: &[Limb], bone: impl Fn(&str) -> bool, out: &mut Vec
             }
         }
         let twice = (l.bones.iter().enumerate()).any(|(i, b)| l.bones[..i].contains(b));
-        if !(2..=4).contains(&l.bones.len()) || twice || l.bones.iter().any(|b| b == "root") {
-            out.push("a limb has 2 to 4 bones, and the root is none of them".into());
+        if !(3..=4).contains(&l.bones.len()) || twice || l.bones.iter().any(|b| b == "root") {
+            out.push("a limb has 3 or 4 bones, and the root is none of them".into());
         }
         if l.gives.as_ref().is_some_and(|g| g.0 == "root") {
             out.push("limb: feet would go down with the root".into());

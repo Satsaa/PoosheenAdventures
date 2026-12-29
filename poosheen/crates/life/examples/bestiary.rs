@@ -849,6 +849,9 @@ fn reel(a: &Args, content: &Content, palette: &Palette) {
                 wanted.0.iter().flatten().any(is)
             };
             let blow = m.strikes.iter().find(own).or_else(|| m.strikes.first());
+            if let Some(s) = blow {
+                println!("  {}: {}", of[0], c.attacks.name(s.of));
+            }
             let blow = blow.map_or_else(Vec::new, |s| {
                 vec![s.windup.clone(), s.clip.clone(), s.recover.clone()]
             });

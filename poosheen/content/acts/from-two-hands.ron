@@ -1,0 +1,12 @@
+// Whatever it does next begins with the weapon before its chest and ends there. What it does with the weapon itself is said
+// by the attack, or by what lies over that.
+(
+    clips: ["attack"],
+    layer: true,
+    fit: (needs: ["two-handed"], never: ["person"]),
+    tracks: [],
+    goals: [
+        (role: "hand", aim: Reach, on: "body", when: "side < 0", keys: [(0, (-0.36, 0.70, -0.38))], share: [(0, 1), (0.5, 0), (2.3, 0), (3, 1)]),
+        (role: "held", aim: Way, on: "body", keys: [(0, (0.70, 0.30, 0.60))], share: [(0, 1), (0.5, 0), (2.3, 0), (3, 1)]),
+    ],
+)

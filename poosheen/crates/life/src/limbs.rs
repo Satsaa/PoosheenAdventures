@@ -4,8 +4,11 @@
 use crate::body::{Body, Joint, Place, across, three, times};
 use crate::motion::{Clips, Shape, at_keys};
 use content::creature::{GoalSketch, GripSketch, LimbSketch, Sketch, Wish};
+use content::formula::Word;
 use content::limb::{Aim, Goal, Limb};
 use content::model::V3;
+
+const HAND: u64 = Word::key("hand");
 
 /// Where hands go on a bone.
 #[derive(Clone, Copy, Debug)]
@@ -125,13 +128,14 @@ impl<'a> Body<'a> {
         is(true).or_else(|| is(false))
     }
 
-    /// Where a hand holds a bone.
+    /// Where a hand holds a bone. The one it hangs on goes to where it is, for when it stands by itself.
     fn held(&self, hand: usize, on: usize) -> Option<Aim> {
-        let g = self.grips.iter().find(|g| g.bone == on)?;
         let holder = self.holder(on, &self.ends());
         if holder == Some(hand) {
-            return None;
+            let at = [0.0; 3];
+            return Some(Aim::Hold { at, to: at });
         }
+        let g = self.grips.iter().find(|g| g.bone == on)?;
         let (at, to) = if holder.is_none() && self.joints[hand].side >= 0.0 {
             (g.first, g.first)
         } else {
@@ -158,13 +162,6 @@ impl Clips {
         let (flip, side, i, n) = (j.flip, j.side, j.i, j.n);
         let on = match &g.on {
             None => None,
-            Some(w) if g.aim == Wish::Toward => {
-                let mut all = body.joints.iter();
-                match all.position(|o| o.role == w.key && o.side == -j.side) {
-                    None => return,
-                    on => on,
-                }
-            }
             Some(w) => match body.seen(w.key, j) {
                 // Nothing to see it from, or to hold.
                 None => return,
@@ -174,9 +171,9 @@ impl Clips {
         let end = body.ends().contains(&b);
         let aim = match (g.aim, on) {
             (Wish::Reach, _) if end => Aim::Reach,
-            (Wish::At, _) => Aim::At,
+            // A hand without an elbow would leave its arm.
+            (Wish::At, _) if end || j.role != HAND => Aim::At,
             (Wish::Way, _) => Aim::Way,
-            (Wish::Toward, Some(_)) => Aim::Toward,
             (Wish::Edge, _) => Aim::Edge,
             (Wish::Level, _) => Aim::Level,
             (Wish::Hold, Some(on)) if end => match body.held(b, on) {
