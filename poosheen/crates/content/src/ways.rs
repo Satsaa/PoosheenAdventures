@@ -31,6 +31,22 @@ impl Thing {
         self.stands == Stands::Wall && WAYS.iter().any(|w| self.tagged(w))
     }
 
+    /// Whether its opening shows where it leads. Lids, and holes one climbs down into, show their ladders instead.
+    pub fn shows_way(&self) -> bool {
+        let tagged = |word: &&str| self.tagged(word);
+        self.bars()
+            || WAYS.iter().any(tagged)
+            || [
+                "steps-out",
+                "flight-up",
+                "flight-down",
+                "spiral-down",
+                "house-ladder-down",
+            ]
+            .iter()
+            .any(tagged)
+    }
+
     /// Shuts whatever way it stands in: until something is done about it, or for good, as what one only sees through does.
     pub fn bars(&self) -> bool {
         let opens = |m: &crate::Mechanism| m.on.is_empty() && m.does.contains(&Effect::Opens);

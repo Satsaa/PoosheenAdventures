@@ -1,0 +1,6 @@
+(
+    name: "Tied ladder down",
+    about: "The rope is for the way back.",
+    tags: ["house-ladder-down", "wood"],
+    models: [("house-ladder-down", 1)],
+)

@@ -10,8 +10,9 @@ use crate::snow::crown;
 use crate::tempo::Pace;
 use crate::work;
 use art::{Baker, Bitmap, Measured, drawings};
+use content::storeys::Leads;
 use content::ways::{Face, Opening, Seen};
-use content::{Biome, Content, Model, Ref, Stands, Thing};
+use content::{Biome, Content, Model, Ramp, Ref, Stands, Thing};
 use core_::geom::Dir8;
 use core_::wire::write;
 use core_::{Grown, Placed, Point, Rng};
@@ -45,6 +46,8 @@ pub struct Outfit {
     /// The wall it goes through or stands in the doorway of: how high that is in hundredths of a tile and how many
     /// hundredths of it are open, how wide it may be in tenths, and how it is seen there.
     pub set: Option<((u8, u8), (u8, Seen))>,
+    /// Where its opening leads, and what is seen in it is of.
+    pub way: Option<(Leads, Option<Ref<Ramp>>)>,
     /// Left for right.
     pub flipped: bool,
 }
@@ -173,6 +176,7 @@ impl Things {
             && outfit.signs.is_empty()
             && !base.joins()
             && outfit.set.is_none()
+            && outfit.way.is_none()
             && !outfit.flipped
         {
             return self.id(outfit.model, clip, facing);
@@ -214,6 +218,9 @@ impl Things {
                 other = other.upright();
             }
             m = m.showing(bone, &other, f32::from(*size) / 100.0);
+        }
+        if let Some((leads, of)) = outfit.way {
+            m = self.content.filled(&m, leads, of);
         }
         if let Some(((wall, reach), (wide, view))) = outfit.set {
             let o = Opening {
@@ -426,6 +433,7 @@ impl Things {
                 shows: Vec::new(),
                 signs: Vec::new(),
                 set: None,
+                way: None,
                 flipped: false,
             },
             Some(i) => {
@@ -602,14 +610,16 @@ impl Things {
 
     /// `beside` says on which sides another of its kind stands.
     pub fn body(&self, placed: &Placed, beside: &[Dir8]) -> Option<Body> {
-        self.body_in(placed, None, beside, None, Vec::new(), &[], "idle")
+        self.body_in(placed, None, None, beside, None, Vec::new(), &[], "idle")
     }
 
     /// The same in a country, wearing something. `wall`: the one that its tile is part of, or whose doorway it stands in.
+    /// `way`: where its opening leads, and what is seen in it is of.
     pub fn body_in(
         &self,
         placed: &Placed,
         wall: Option<Face>,
+        way: Option<(Leads, Option<Ref<Ramp>>)>,
         beside: &[Dir8],
         home: Option<Ref<Biome>>,
         wears: Vec<(String, Ref<Model>)>,
@@ -686,13 +696,17 @@ impl Things {
                 None => Vec::new(),
             },
             set,
+            way,
             flipped: !walled && thing.turns_over(look, placed.facing, placed.seed),
         };
         // A wall whose foot has come nearer has what is on it that much nearer too. And the stones of a wild one stand out
         // from it, or lie before it: a doorway there stands before them, or they would hide its posts.
         const OUT: f32 = 0.125;
+        // Some stand out by more than that, and lay across its opening. It is taken to be so much nearer than it is seen.
+        const CLEAR: f32 = 0.25;
+        let wild = set.is_some() && before && wall.is_some_and(|w| w.reach >= 1.0);
+        let clear = if wild { (CLEAR * px as f32) as i16 } else { 0 };
         let nearer = wall.map_or(0, |w| {
-            let wild = set.is_some() && before && w.reach >= 1.0;
             let out = if wild { OUT } else { 0.0 };
             ((w.foot + out) * px as f32).round() as i32
         });
@@ -713,12 +727,15 @@ impl Things {
             up,
             // What is set into a wall shows before it, though both stand on the same line. So does what bars a doorway
             // before its frame.
-            sort: match thing.stands {
-                Stands::Wall => 1,
-                _ if before || laid => 2,
-                _ if thing.backed && matches!(placed.facing, Dir8::N | Dir8::NE | Dir8::NW) => 1,
-                _ => 0,
-            },
+            sort: clear
+                + match thing.stands {
+                    Stands::Wall => 1,
+                    _ if before || laid => 2,
+                    _ if thing.backed && matches!(placed.facing, Dir8::N | Dir8::NE | Dir8::NW) => {
+                        1
+                    }
+                    _ => 0,
+                },
             pose: if lies { Pose::Lies } else { Pose::Stands },
             swap: 0,
             light: thing.light.or_else(|| shown.iter().find_map(|s| s.1)),

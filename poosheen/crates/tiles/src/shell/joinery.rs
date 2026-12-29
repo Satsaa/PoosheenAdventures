@@ -1015,7 +1015,18 @@ fn door(kit: &mut Kit, hole: &Hole, broken: bool) -> Keep {
     let up = [-p, tall + p];
     let across = [-half - 2.0, half + 2.0];
     if broken {
+        // It stands open, and the floor inside fades into the dark in flat bands.
         leaf(kit, (WOOD, 0), across, up);
+        let bands = [(BODY, 3), (BODY, 2), (BODY, 1), (BODY, 0), (WOOD, 0)];
+        let high = tall / bands.len() as f32;
+        for (i, skin) in bands.into_iter().enumerate() {
+            let from = if i == 0 {
+                -p
+            } else {
+                (high * i as f32).round()
+            };
+            leaf(kit, skin, across, [from, (high * (i + 1) as f32).round()]);
+        }
         return Keep::Out(Some(*hole));
     }
     leaf(kit, (DOOR, 3), across, up);

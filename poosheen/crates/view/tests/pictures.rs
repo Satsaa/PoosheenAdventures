@@ -1840,7 +1840,7 @@ fn one_thing_is_many_and_each_country_has_its_own() {
             role: None,
         };
         let home = home.and_then(|h| content.biomes.find(h));
-        let body = things.body_in(&placed, None, &[], home, Vec::new(), &[], "idle");
+        let body = things.body_in(&placed, None, None, &[], home, Vec::new(), &[], "idle");
         let body = body.expect("a rock");
         let Fetch::Ready(strip) = things.strip(body.strip) else {
             panic!("no picture")
@@ -1887,7 +1887,16 @@ fn a_doorway_stands_before_the_stones_of_a_wild_wall() {
             reach,
             foot: 0.0,
         };
-        let body = things.body_in(&placed, Some(wall), &[], None, Vec::new(), &[], "idle");
+        let body = things.body_in(
+            &placed,
+            Some(wall),
+            None,
+            &[],
+            None,
+            Vec::new(),
+            &[],
+            "idle",
+        );
         body.expect("stairs in a wall").at.y
     };
     assert_eq!(foot(REACH), 32, "at the foot of a wall in a house");

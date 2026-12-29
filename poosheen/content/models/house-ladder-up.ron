@@ -1,0 +1,26 @@
+// Two rough poles with rungs tied on, that lean on the wall of a room and go up through a hole in its ceiling. No rung is
+// quite level.
+(
+    front: 0.6,
+    snow: 0,
+    skins: [
+        (ramp: "timber", grain: Some(Wood(0.08))),
+        (ramp: "wood"),
+        (ramp: "rope"),
+    ],
+    bones: [(name: "end", at: (0.23, -0.17, 0.98))],
+    parts: [
+        (skin: 0, shape: Limb(to: (0.03, -0.42, 1.52), from_r: 0.05, to_r: 0.036), at: (-0.26, 0.06, 0.02)),
+        (skin: 0, shape: Limb(to: (-0.02, -0.42, 1.44), from_r: 0.046, to_r: 0.038), at: (0.25, 0.06, 0.02)),
+        (skin: 1, times: 5, shape: Limb(to: (0.62, 0, "roll(-0.05, 0.05, 1)"), from_r: 0.03, to_r: 0.026), at: ("-0.31 + 0.005 * i", "0.12 - 0.075 * i", "0.27 * i - 0.03")),
+        // What the rungs are tied with.
+        (skin: 2, times: 5, shape: Ball(0.052), at: ("-0.262 + 0.005 * i", "0.13 - 0.075 * i", "0.27 * i - 0.03")),
+        (skin: 2, times: 5, shape: Ball(0.05), at: ("0.252 - 0.004 * i", "0.13 - 0.075 * i", "0.27 * i - 0.03")),
+        (bone: "end", skin: 2, shape: Limb(to: (0.03, 0.03, -0.3), from_r: 0.02, to_r: 0.016)),
+        (bone: "end", skin: 2, shape: Ball(0.03), at: (0.03, 0.03, -0.32)),
+    ],
+    clips: {"idle": (seconds: 3.2, frames: 8, tracks: [
+        (bone: "end", of: Turn, waves: [(amount: (0, 7, 0))]),
+    ])},
+    views: 1,
+)

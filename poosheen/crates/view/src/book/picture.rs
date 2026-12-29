@@ -806,7 +806,7 @@ impl Show {
                         }
                     }
                 }
-                for (i, t, body) in bodies(area, &*looks, &Parts::new()) {
+                for (i, t, body) in bodies(area, &*looks, &Parts::new(), &HashMap::new()) {
                     let lies = body.pose == crate::frame::Pose::Lies;
                     let at = Point::new(t.at.x * px + body.at.x, t.at.y * px + body.at.y);
                     let known = studio.content.things.iter().nth(usize::from(t.thing));

@@ -100,11 +100,7 @@ pub fn set(w: &mut Work, e: EdgeId, a: NodeId, b: NodeId, up: bool, rng: &mut Rn
         let ends = [(a, up), (b, !up)].map(|(n, up)| {
             let k = w.rooms[&n].plane;
             let leads = if up { Leads::Up } else { Leads::Down };
-            // Until a kind has a thing of its own to show, a plain ladder or hatch does.
-            let plain = if up { "ladder-up" } else { "hatch" };
-            let tags = kind.tag(leads).into_iter().chain([plain]);
-            let mut things = tags.filter_map(|t| w.tagged(t, rng));
-            let thing = things.next();
+            let thing = kind.tag(leads).and_then(|t| w.tagged(t, rng));
             let seed = rng.next_u64();
             if let Some(t) = thing {
                 w.planes[k].put(w.content, t, p, Dir8::S, seed, None);

@@ -15,6 +15,7 @@ pub mod creature;
 mod defs;
 pub mod dial;
 mod doubts;
+mod filling;
 pub mod formula;
 pub mod habit;
 
@@ -586,6 +587,7 @@ macro_rules! kinds {
                     let mut content = content;
                     let magics = &content.magics;
                     content.models.entries.iter_mut().for_each(|m| script::engrave(m, magics));
+                    content.dim();
                     return Ok((content, reading.trace.unwrap_or_default()));
                 }
                 // What is wrong with something made from a pattern is wrong with the pattern.
