@@ -159,6 +159,27 @@ fn links_go_on_into_the_neighbour() {
     }
 }
 
+/// A gate has something at both edges of its tile, where the fence it stands in ends.
+#[test]
+fn gates_reach_what_they_stand_in() {
+    for (_, name, t) in CONTENT.things.iter().filter(|(.., t)| t.flanked) {
+        for (px, (model, _)) in SIZES
+            .iter()
+            .flat_map(|px| t.models.iter().map(move |m| (*px, m)))
+        {
+            let p = i32::from(px);
+            let b = Baker::new(&CONTENT.models[*model], px).bake("idle", 0, Dir8::S);
+            for x in [-p / 2, p / 2 - 1] {
+                let seen = (-p..p).any(|y| {
+                    let t = b.get(b.pivot.x + x, b.pivot.y + y);
+                    t.is_some_and(|t| t.cover != Cover::None)
+                });
+                assert!(seen, "{name} at {px} leaves a gap at {x}");
+            }
+        }
+    }
+}
+
 /// A state can be told from the idle and moves by itself, and what leads there ends where it goes on. So it is with
 /// each of a family that has the state: a barrel without a lid cannot be opened.
 #[test]

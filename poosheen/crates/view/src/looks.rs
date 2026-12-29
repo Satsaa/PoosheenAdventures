@@ -9,7 +9,7 @@ use crate::tempo::{Pace, Paces};
 use crate::things::{How, Things};
 use art::{Bitmap, Palette};
 use content::ways::{Face, REACH};
-use content::{Content, Effect, Model, Ref, Role, Stands};
+use content::{Content, Effect, Model, Ref, Role, Stands, Thing};
 use core_::geom::Dir8;
 use core_::wire::write;
 use core_::{Area, AreaKind, Building, Form, Grown, Placed, Point, Rng, Tri};
@@ -604,6 +604,21 @@ impl Art for Looks {
             let stirs = piece_of(p.strip).and_then(|i| set.stirs(i));
             paces.give(p, stirs);
         }
+    }
+
+    fn meets(&self, thing: &Placed, way: Dir8, other: &Placed) -> bool {
+        let kind = |t: &Placed| {
+            let known = usize::from(t.thing) < self.content.things.len();
+            known.then(|| &self.content.things[Ref::new(t.thing)])
+        };
+        // What one goes through has its sides left and right of the way it looks.
+        let side = || {
+            let ((x, y), (dx, dy)) = (way.delta(), other.facing.delta());
+            x * dx + y * dy == 0
+        };
+        let joins = |t: &Thing| t.models.iter().any(|m| self.content.models[m.0].joins());
+        thing.thing == other.thing
+            || kind(other).is_some_and(|o| o.flanked) && side() && kind(thing).is_some_and(joins)
     }
 
     fn body(&self, area: &Area, thing: &Placed, beside: &[Dir8], signs: &[u8]) -> Option<Body> {
