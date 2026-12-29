@@ -1,6 +1,7 @@
 //! Pictures of the content's things, baked from their models. An [`Art`](crate::Art) hands its things on to this and
 //! only has to know the ground.
 
+use crate::about::capital;
 use crate::frame::{Fetch, Fires, Pose, Strip, StripId};
 use crate::recipe::{Look, Recipe};
 use crate::scene::{Acts, Body, Once};
@@ -251,6 +252,27 @@ impl Things {
             clip,
             view: view_of(id),
         })
+    }
+
+    /// See [`Supply::told`](crate::Supply::told).
+    pub fn told(&self, id: StripId) -> (String, Vec<(&'static str, String)>) {
+        let Some(Recipe::Model { look, clip, view }) = self.recipe(id.bare()) else {
+            return Default::default();
+        };
+        let c = &self.content;
+        let spoken = |name: &str| capital(&name.replace('-', " "));
+        let (name, kind) = match look {
+            Look::Plain(m) => (spoken(c.models.name(m)), "Thing"),
+            Look::Dressed(o) => (spoken(c.models.name(o.model)), "Thing or somebody"),
+            Look::Beam { model, .. } => (spoken(c.models.name(model)), "Light"),
+            Look::Grown { who, .. } => (spoken(c.plans.name(Ref::new(who.plan))), "Creature"),
+        };
+        let facts = vec![
+            ("Kind", kind.to_owned()),
+            ("Motion", spoken(&clip)),
+            ("Looks", toward(view).to_owned()),
+        ];
+        (name, facts)
     }
 
     /// The picture of a recipe. It is the same as the one whose recipe it is.
@@ -815,6 +837,19 @@ const fn clip_of(id: StripId) -> usize {
 
 const fn view_of(id: StripId) -> Dir8 {
     Dir8::ALL[(id.0 % VIEWS) as usize]
+}
+
+const fn toward(d: Dir8) -> &'static str {
+    match d {
+        Dir8::N => "North",
+        Dir8::NE => "North-east",
+        Dir8::E => "East",
+        Dir8::SE => "South-east",
+        Dir8::S => "South",
+        Dir8::SW => "South-west",
+        Dir8::W => "West",
+        Dir8::NW => "North-west",
+    }
 }
 
 /// Ways, from a bit for each.

@@ -8,6 +8,7 @@ import { tabs } from "./tabs.js";
 import { share } from "./share.js";
 import { measure } from "./measure.js";
 import { notes } from "./notes.js";
+import { atlas } from "./atlas.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("world");
@@ -300,6 +301,7 @@ function drawCard(s) {
 
 let drawSettings;
 const drawNotes = notes(wish, canvas, () => open(false));
+const drawAtlas = atlas(wish, canvas, () => open(false));
 let drawCreate;
 
 // The book of everything is only fetched when somebody opens it.
@@ -372,7 +374,8 @@ function show() {
   const s = JSON.parse(text);
   press("playing", s.playing);
   drawSettings(s.graphics);
-  drawLegend(s.legend);
+  // The atlas says that in its own panel.
+  drawLegend(s.sheets ? null : s.legend);
   drawCreate(s);
   press("follow", s.following);
   $("back").hidden = !s.back;
@@ -386,6 +389,7 @@ function show() {
   drawMaking(s);
   drawCard(s);
   drawNotes(s);
+  drawAtlas(s);
   if (s.made !== made) {
     made = s.made;
     known = JSON.parse(places() || "null") ?? known;
@@ -423,7 +427,8 @@ addEventListener("keydown", (e) => {
   if (sheet.classList.contains("open")) {
     open(false);
     ["places", "look", "create"].map($).find((b) => "last" in b.dataset).focus();
-  } else if (!$("noting").hidden) $("notes").click();
+  } else if (!$("sheets").hidden) wish("set", "debug=off");
+  else if (!$("noting").hidden) $("notes").click();
   else if (!$("card").hidden) $("unpick").click();
 });
 

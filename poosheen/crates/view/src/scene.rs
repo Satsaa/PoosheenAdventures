@@ -139,6 +139,10 @@ pub trait Art: Send + Sync {
     fn recipe(&self, _id: StripId) -> Option<Vec<u8>> {
         None
     }
+    /// See [`Supply::told`].
+    fn told(&self, _id: StripId) -> (String, Vec<(&'static str, String)>) {
+        Default::default()
+    }
     /// A number that pictures share which are best made together.
     fn kin(&self, _id: StripId) -> Option<u64> {
         None
@@ -2080,6 +2084,10 @@ impl Scene {
 impl Supply for Scene {
     fn realm(&self) -> u64 {
         self.studio.realm
+    }
+
+    fn told(&self, id: StripId) -> (String, Vec<(&'static str, String)>) {
+        self.studio.art.told(id)
     }
 
     fn land(&self) -> u64 {

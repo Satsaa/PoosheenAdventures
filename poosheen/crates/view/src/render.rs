@@ -12,6 +12,7 @@ use crate::mirror::{self, how};
 use crate::owned;
 use crate::room::{self, Rect, Room};
 use crate::shade::{self, Shades};
+use crate::sheets::{Drawn, Laid};
 use crate::shore;
 use crate::snow::Sheet;
 use crate::throw::{self, Anew, Cast, Caster, Lows, Plan, SORTS, Shape, Sun, order_of};
@@ -186,6 +187,19 @@ struct ShowData {
     plain: i32,
     pad: [i32; 2],
     knobs: Knobs,
+}
+
+/// See `sheets.wgsl`.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct SheetsData {
+    laid: Laid,
+    at: [i32; 2],
+    size: [i32; 2],
+    scale: i32,
+    linear: i32,
+    tile: i32,
+    pad: i32,
 }
 
 /// See `look.wgsl`.
@@ -534,6 +548,12 @@ struct Views {
     look_data: wgpu::Buffer,
 }
 
+/// What shows the atlas by itself. Only made when somebody first asks for that.
+struct Pages {
+    show: wgpu::RenderPipeline,
+    data: wgpu::Buffer,
+}
+
 /// How long the card took for a picture.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Times {
@@ -657,6 +677,9 @@ pub struct Renderer {
     spill: wgpu::RenderPipeline,
     show: wgpu::RenderPipeline,
     views: Option<Views>,
+    pages: Option<Pages>,
+    /// Of the window.
+    format: wgpu::TextureFormat,
     linear: bool,
 
     view_data: owned::Buffer,
@@ -778,6 +801,7 @@ struct Groups {
     show: wgpu::BindGroup,
     /// The light and what comes after it, for [`Views`].
     views: Option<[wgpu::BindGroup; 2]>,
+    pages: Option<wgpu::BindGroup>,
     atlas_remade: u64,
 }
 
@@ -1070,6 +1094,25 @@ fn attachment<'a>(view: &'a wgpu::TextureView) -> Option<wgpu::RenderPassColorAt
     })
 }
 
+/// Draws all of the window.
+fn fill(
+    encoder: &mut wgpu::CommandEncoder,
+    view: &wgpu::TextureView,
+    with: &wgpu::RenderPipeline,
+    group: &wgpu::BindGroup,
+    times: Option<wgpu::RenderPassTimestampWrites>,
+) {
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("show"),
+        color_attachments: &[attachment(view)],
+        timestamp_writes: times,
+        ..Default::default()
+    });
+    pass.set_pipeline(with);
+    pass.set_bind_group(0, group, &[]);
+    pass.draw(0..3, 0..1);
+}
+
 /// An attachment that keeps what is in it.
 fn onto<'a>(view: &'a wgpu::TextureView) -> Option<wgpu::RenderPassColorAttachment<'a>> {
     let mut a = attachment(view);
@@ -1274,6 +1317,7 @@ pub fn shaders() -> Vec<(&'static str, String)> {
         plain("sorts.wgsl", include_str!("sorts.wgsl")),
         plain("views.wgsl", include_str!("views.wgsl")),
         plain("look.wgsl", include_str!("look.wgsl")),
+        plain("sheets.wgsl", include_str!("sheets.wgsl")),
         plain("draw.wgsl", include_str!("draw.wgsl")),
         plain("mask.wgsl", include_str!("mask.wgsl")),
         plain("wipe.wgsl", include_str!("wipe.wgsl")),
@@ -1679,6 +1723,8 @@ impl Renderer {
             spill,
             show,
             views: None,
+            pages: None,
+            format,
             linear: format != format.remove_srgb_suffix(),
             targets: None,
             groups: None,
@@ -1957,6 +2003,62 @@ impl Renderer {
             }),
         });
         self.groups = None;
+    }
+
+    /// Makes what shows the atlas, if it is not there yet, and says how.
+    fn pages(&mut self, laid: Laid, tile: i32, overlay: Option<&Overlay>) {
+        if self.pages.is_none() {
+            let show = pipeline(
+                &self.device,
+                &PipelineSpec {
+                    label: "sheets",
+                    source: &shader("sheets.wgsl", include_str!("sheets.wgsl")),
+                    buffers: &[],
+                    targets: &[whole(self.format)],
+                    depth: None,
+                    strip: false,
+                },
+            );
+            let data = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("sheets"),
+                size: size_of::<SheetsData>() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            self.pages = Some(Pages { show, data });
+            self.groups = None;
+        }
+        let Some(p) = &self.pages else { return };
+        let data = SheetsData {
+            laid,
+            at: overlay.map_or([0; 2], |o| [o.at.0 as i32, o.at.1 as i32]),
+            size: overlay.map_or([0; 2], |o| [o.w as i32, o.h as i32]),
+            scale: overlay.map_or(0, |o| o.scale as i32),
+            linear: i32::from(self.linear),
+            tile,
+            pad: 0,
+        };
+        self.queue
+            .write_buffer(&p.data, 0, bytemuck::bytes_of(&data));
+    }
+
+    /// Pages of the atlas.
+    pub const fn page_count(&self) -> usize {
+        self.atlas.page_count()
+    }
+
+    /// How many pictures the atlas has, and how full each page is, in hundredths.
+    pub fn fullness(&self) -> (usize, Vec<u8>) {
+        self.atlas.fullness()
+    }
+
+    /// The picture on a page at a place, and which drawing of it.
+    pub fn picture_at(&self, page: usize, x: u32, y: u32) -> Option<(Key, usize)> {
+        self.atlas.picture_at(page, x, y)
+    }
+
+    pub fn drawn(&self, key: Key, i: usize) -> Option<Drawn> {
+        self.atlas.drawn(key, i, self.now)
     }
 
     /// How dark which rooms are.
@@ -3824,14 +3926,12 @@ impl Renderer {
                 &[&t.picture_view, &tex(&self.overlay)],
             ),
             views: self.views.as_ref().map(|v| {
-                let after = [
-                    &t.depth,
-                    &t.shines,
-                    &t.bloom[0],
-                    &pages,
-                    &tex(&self.palette),
-                ];
+                let after = [&t.depth, &t.shines, &t.bloom[0]];
                 [light(&v.light), bind(&v.look, &v.look_data, &after)]
+            }),
+            pages: self.pages.as_ref().map(|p| {
+                let views = [&pages, &tex(&self.palette), &tex(&self.overlay)];
+                bind(&p.show, &p.data, &views)
             }),
             atlas_remade: self.atlas.remade,
         });
@@ -3924,8 +4024,11 @@ impl Renderer {
         let lamps = self.lamps(frame, &plan, room.drawn.from, room.size);
         let dots = self.dots(frame.dots);
         let stage = views::view(frame.switches.view).map(|v| v.stage);
-        if stage.is_some() {
+        if matches!(stage, Some(Stage::Light | Stage::After)) {
             self.views();
+        }
+        if let Some(laid) = frame.sheets {
+            self.pages(laid, frame.supply.px(), frame.overlay);
         }
         self.uniforms(frame, &room, &plan);
         self.group();
@@ -3978,7 +4081,8 @@ impl Renderer {
         // Over a view only guides are drawn. What is shown after the light still needs all that shines first.
         let world = dots - (frame.guides as u32).min(dots);
         let (early, late) = match stage {
-            None => (0..dots, 0..0),
+            // Of a picture that nobody sees nothing matters.
+            None | Some(Stage::Sheets) => (0..dots, 0..0),
             Some(Stage::Light) => (world..dots, 0..0),
             Some(Stage::After) => (0..world, world..dots),
         };
@@ -4392,7 +4496,18 @@ impl Renderer {
         if !late.is_empty() {
             lay_dots(&mut encoder, late, None);
         }
-        self.show(&mut encoder, view, g, times(Pass::Enlarge));
+        let sheets = self.pages.as_ref().zip(g.pages.as_ref());
+        if let Some((p, group)) = sheets.filter(|_| frame.sheets.is_some()) {
+            fill(&mut encoder, view, &p.show, group, times(Pass::Enlarge));
+        } else {
+            fill(
+                &mut encoder,
+                view,
+                &self.show,
+                &g.show,
+                times(Pass::Enlarge),
+            );
+        }
         if let Some(t) = timer {
             let n = t.parts.len() as u32;
             encoder.resolve_query_set(&t.set, 0..n * 2, &t.resolve, 0);
@@ -4423,26 +4538,8 @@ impl Renderer {
             color_attachments: &[attachment(&t.picture_view)],
             ..Default::default()
         });
-        self.show(&mut encoder, view, g, None);
+        fill(&mut encoder, view, &self.show, &g.show, None);
         self.queue.submit([encoder.finish()]);
-    }
-
-    fn show(
-        &self,
-        encoder: &mut wgpu::CommandEncoder,
-        view: &wgpu::TextureView,
-        groups: &Groups,
-        times: Option<wgpu::RenderPassTimestampWrites>,
-    ) {
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("show"),
-            color_attachments: &[attachment(view)],
-            timestamp_writes: times,
-            ..Default::default()
-        });
-        pass.set_pipeline(&self.show);
-        pass.set_bind_group(0, &groups.show, &[]);
-        pass.draw(0..3, 0..1);
     }
 
     /// What has to be drawn and lit for a frame whose window shows so many world pixels.

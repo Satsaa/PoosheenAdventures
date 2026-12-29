@@ -1,5 +1,6 @@
 //! The looks of a world as its content says: ground from [`tiles`], things from their models.
 
+use crate::about::capital;
 use crate::drift::Source;
 use crate::frame::{Fetch, Fires, Home, Lamp, Piece, Strip, StripId, dusk};
 use crate::guide::Part;
@@ -524,6 +525,36 @@ impl Art for Looks {
         } else {
             recipe
         }))
+    }
+
+    fn told(&self, id: StripId) -> (String, Vec<(&'static str, String)>) {
+        let mirrored = id.is_mirrored().then(|| ("Seen", "In water".into()));
+        let Some(piece) = piece_of(id) else {
+            let (name, mut facts) = self.things.told(id);
+            facts.extend(mirrored);
+            return (name, facts);
+        };
+        let c = &self.content;
+        let of = |i: u16| capital(&c.materials.name(Ref::new(i)).replace(['-', '_'], " "));
+        let (name, what) = match self.key(piece) {
+            None => return Default::default(),
+            Some(Key::Ground { material, .. }) => (of(material), "Ground"),
+            Some(Key::Strew { material, .. }) => (of(material), "Loose things on the ground"),
+            Some(Key::Scrap { material, .. }) => (of(material), "Patch of ground"),
+            Some(Key::Liquid { material, .. }) => (of(material), "Liquid"),
+            Some(Key::Fall { material, .. }) => (of(material), "Waterfall"),
+            Some(Key::Wall(w)) => (of(w.material), "Wall"),
+            Some(Key::Cap { material, .. }) => (of(material), "Top of rock"),
+            Some(Key::Skirt(s)) => (of(s.material), "Below an edge"),
+            Some(Key::Hang(_)) => ("Edge".into(), "Below an edge"),
+            Some(Key::Band(_)) => ("Edge".into(), "Where two grounds meet"),
+            Some(Key::Stair(s)) => (of(s.material), "Stairs"),
+            Some(Key::Span(_)) => ("Bridge or stairs".into(), "Part of it"),
+            Some(Key::Shell { .. }) => ("Building".into(), "One strip of it"),
+        };
+        let mut facts = vec![("Kind", what.to_owned())];
+        facts.extend(mirrored);
+        (name, facts)
     }
 
     fn kin(&self, id: StripId) -> Option<u64> {

@@ -6,6 +6,7 @@
 
 use crate::knobs::{Knob, Knobs};
 use crate::shade::Shades;
+use crate::sheets::Laid;
 pub use crate::shore::Shore;
 use crate::snow::Sheet;
 use crate::tempo::Pace;
@@ -102,6 +103,10 @@ pub enum Fetch {
 pub trait Supply {
     /// Different for any two suppliers whose strips or palettes differ.
     fn realm(&self) -> u64;
+    /// What a picture shows, for whoever looks at the atlas, with a few facts. No name if that is not known.
+    fn told(&self, _id: StripId) -> (String, Vec<(&'static str, String)>) {
+        Default::default()
+    }
     /// Different for any two whose ground differs.
     fn land(&self) -> u64;
     /// The same for as long as one ground may follow on another before one's eyes. Then the old one is shown until all
@@ -570,4 +575,6 @@ pub struct Frame<'a> {
     /// Where there is no ground one sees the sky, else darkness.
     pub open: bool,
     pub overlay: Option<&'a Overlay>,
+    /// The pages of the atlas, where they are looked at instead of all this.
+    pub sheets: Option<Laid>,
 }

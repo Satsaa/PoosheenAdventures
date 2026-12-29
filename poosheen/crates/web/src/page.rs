@@ -140,6 +140,8 @@ struct State<'a> {
     graphics: Chosen,
     /// What is shown in place of the picture: its name, and what the colors mean.
     legend: Option<(&'a str, &'a str)>,
+    /// The atlas, while it is looked at.
+    sheets: Option<pa_view::sheets::Panel<'a>>,
     density: i32,
     seed: String,
     /// What was chosen of [`dials`] for the world that is shown.
@@ -444,6 +446,23 @@ fn grant(v: &mut Viewer, what: &str, value: &str) {
                 v.see_note(note);
             }
         }
+        // Of the atlas: all pages without a number.
+        "sheet-page" => v.sheets.turn_to(value.parse().ok()),
+        "sheet-fit" => v.sheets.fit(),
+        "sheet-zoom" => v.sheets.step_here(number().unwrap_or(0.0) as i32),
+        "sheet-layer" => {
+            if let Ok(i) = value.parse() {
+                v.sheets.choose(i);
+            }
+        }
+        "sheet-let-go" => v.sheets.let_go(),
+        // What the page lays over the picture, in pixels of that: left, top, right, bottom.
+        "sheet-under" => {
+            let at: Vec<u32> = value.split(',').filter_map(|n| n.parse().ok()).collect();
+            if let [l, t, r, b] = at[..] {
+                v.sheets.covered([l, t, r, b]);
+            }
+        }
         "follow" => {
             if v.following().is_some() {
                 v.follow(None);
@@ -599,6 +618,7 @@ impl Host for Page {
             playing: s.playing,
             graphics: Chosen::of(&s.graphics),
             legend: s.graphics.view().map(|v| (v.name, v.says)),
+            sheets: v.on_sheets().then(|| v.sheets.panel()),
             density: s.density(),
             seed: s.seed.to_string(),
             dials: Some(&s.dials),

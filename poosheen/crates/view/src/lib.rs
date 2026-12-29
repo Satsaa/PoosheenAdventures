@@ -48,6 +48,7 @@ mod rule;
 mod scene;
 pub mod settings;
 mod shade;
+pub mod sheets;
 mod shore;
 mod sky;
 mod snow;
