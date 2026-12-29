@@ -8,8 +8,8 @@ use crate::design::Asks;
 use crate::species::{Circumstances, Species};
 use crate::{Creature, rank_word};
 use content::creature::{
-    Attack, Breed, Coat, Detail, Feature, Fit, Gait, Hide, Kit, Moves, Plan, Showdown, Sketch,
-    Temper, Variant, Way, Zone,
+    Attack, Breed, Coat, Detail, Feature, Fit, Form, Gait, Hide, Kit, Moves, Plan, Showdown,
+    Sketch, Temper, Variant, Way, Zone,
 };
 use content::formula::Word;
 use content::habit::Habit;
@@ -251,7 +251,14 @@ impl Reach {
         let p = &c.plans[plan];
         let mut out = Self::default();
         out.sketch(&p.sketch);
-        p.things.iter().for_each(|t| out.sketch(&t.sketch));
+        for t in &p.things {
+            out.sketch(&t.sketch);
+            // The bones of what it looks like are its own.
+            let model = &c.models[t.thing];
+            let named = |b: &str| Word::key(b.trim_end_matches(|c: char| c.is_ascii_digit()));
+            out.roles.insert(Word::key("body"));
+            out.roles.extend(model.bones.iter().map(|b| named(&b.name)));
+        }
         if let Some(j) = &p.joined {
             out.sketch(&c.plans[j.lower.plan].sketch);
             for (.., upper) in c.plans.iter() {
@@ -332,6 +339,16 @@ fn ranks(entry: Entry, fit: Option<&Fit>) -> Vec<Role> {
     some.collect()
 }
 
+/// Whether an entry goes on what is flat, and on nothing else.
+fn on_boards((folder, index): Entry, c: &Content) -> bool {
+    let flat = |z: Ref<Zone>| c.zones[z].form == Some(Form::Flat);
+    match folder {
+        Zone::FOLDER => flat(Ref::new(index)),
+        Detail::FOLDER => c.details[Ref::new(index)].on.iter().all(|z| flat(*z)),
+        _ => false,
+    }
+}
+
 /// Up to so many creatures that have an entry, of different plans as far as there are any. Those of `with` are
 /// entries that speak of it, and may bring it along. No more than `tries` are grown to find them; the same question
 /// always has the same answer.
@@ -353,10 +370,12 @@ pub fn examples(
     let breeds = content.breeds.iter().map(|b| (Some(b.0), b.2.plan));
     let mut bodies: Vec<Bodied> = breeds.collect();
     bodies.extend(content.plans.iter().map(|p| (None, p.0)));
-    // Those that name it first.
+    // Those that name it first, and of what lies on boards those that look like things: few others have any.
+    let boards = on_boards(entry, content);
     bodies.sort_by_key(|(breed, plan)| {
         let named = breed.map_or((Plan::FOLDER, plan.index), |b| (Breed::FOLDER, b.index));
-        !with.contains(&named)
+        let alive = content.plans[*plan].things.is_empty();
+        (!with.contains(&named), boards && alive)
     });
     // Each with what may be asked for on it, and how often it was grown in vain.
     let mut bodies: Vec<(Bodied, Vec<Option<Entry>>, usize)> = bodies
@@ -521,6 +540,23 @@ mod tests {
         for entry in entries {
             let found = examples(entry, &[], 1, 200, &c);
             assert!(!found.is_empty(), "nobody has {entry:?}");
+        }
+    }
+
+    /// Mostly it is a chest that bites, or the like, that has boards. One is found whatever else is asked for with it.
+    #[test]
+    fn what_lies_on_boards_is_soon_found() {
+        let c = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
+        let zones = c.zones.iter().map(|z| (Zone::FOLDER, z.0.index));
+        let details = c.details.iter().map(|d| (Detail::FOLDER, d.0.index));
+        let all: Vec<Entry> = zones.chain(details).collect();
+        let boards: Vec<_> = all.into_iter().filter(|e| on_boards(*e, &c)).collect();
+        assert!(boards.len() > 1, "nothing lies on boards");
+        for entry in &boards {
+            for with in [&[][..], &boards] {
+                let found = examples(*entry, with, 1, 60, &c);
+                assert!(!found.is_empty(), "nobody has {entry:?}");
+            }
         }
     }
 
