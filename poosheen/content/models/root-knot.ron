@@ -1,5 +1,6 @@
 // A root that comes out of the ground, thinks better of it, and goes back.
 (
+    gnarl: 0.1,
     front: 0.5,
     skins: [
         (ramp: "bark", grain: Some(Wood(0.06))),

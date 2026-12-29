@@ -1,6 +1,7 @@
 // A living tree. It leans a little, and its crown has a good side and a windy side. Some are young, some have boughs
 // that broke.
 (
+    gnarl: 0.05,
     front: 0.5,
     kinds: 10,
     dials: [("tall", (0.7, 1.3)), ("wide", (0.75, 1.25)), ("lean", (-1, 1)), ("full", (0, 1))],

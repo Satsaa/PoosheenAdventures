@@ -3,10 +3,10 @@
     about: "Nobody has seen one with leaves. The boughs are bare and all of them curl the same way, as if something under the ground had just missed what it reached for.",
     way: Shape,
     apart: true,
-    tags: ["clawed", "eerie-tree"],
+    tags: ["clawed"],
     many: 5,
     called: "Grasping $kind",
-    dials: [("curl", (0.05, 1)), ("bare", (1, 1)), ("lean", (0, 0.5)), ("stout", (0.1, 0.6))],
+    dials: [("curl", (0.3, 1)), ("bare", (1, 1)), ("lean", (0.2, 0.7)), ("bend", (0.4, 0.9)), ("stout", (0, 0.5)), ("tall", (1.1, 1.6))],
     choices: [[
         {"bark": "soot", "other": "bone"},
         {"bark": "ash-white", "other": "soot"},

@@ -28,6 +28,7 @@
         habitat: Some((never: ["cold", "sand", "dry", "aloft"])),
     ),
     model: (
+        gnarl: 0.1,
         kinds: 4,
         dials: [("own", (0.75, 1.15))],
         lets: [("n", "floor(arms)"), ("l", "far * own"), ("from", "lot(1, 1) * 360")],

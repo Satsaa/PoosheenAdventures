@@ -1,5 +1,6 @@
 // What was left of a tree: sawn or snapped, old ones mossy, some with a shoot that will not give up.
 (
+    gnarl: 0.04,
     front: 0.45,
     kinds: 8,
     dials: [("wide", (0.15, 0.27)), ("high", (0.12, 0.42)), ("old", (0, 1))],

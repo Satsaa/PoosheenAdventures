@@ -1,5 +1,6 @@
 // One that has had the room to itself for a hundred years. It breathes.
 (
+    gnarl: 0.06,
     front: 0.5,
     skins: [
         (ramp: "mushroom"),

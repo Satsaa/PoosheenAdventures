@@ -1,5 +1,6 @@
 // Reeds and cattails, bending in turn as the wind goes through.
 (
+    gnarl: 0.06,
     front: 0.6,
     kinds: 6,
     dials: [("wide", (0.8, 1.15)), ("high", (0.72, 1.25))],
@@ -17,19 +18,19 @@
     parts: [
         (bone: "a", skin: 0, shape: Limb(to: (0, 0, 0.74), from_r: 0.02, to_r: 0.016)),
         (bone: "a", skin: 1, shape: Limb(to: (0, 0, 0.17), from_r: 0.05, to_r: 0.045), at: (0, 0, 0.50)),
-        (bone: "a", skin: 0, shape: Blade(half: 0.05, length: 0.43, thick: 0.03, bend: 0.1), at: (0.05, 0.03, 0), turn: (0, 14, 0)),
+        (bone: "a", skin: 0, shape: Bough(to: ("0.48 * 0.85 * sin(roll(30, 64, 21))", 0, "0.48 * (0.98 - 0.42 * abs(sin(roll(30, 64, 21))))"), bow: ("0.48 * -0.17 * sin(roll(30, 64, 21))", 0, "0.48 * 0.17 * abs(sin(roll(30, 64, 21)))"), from_r: 0.034, to_r: 0.007), at: (0.05, 0.03, 0), turn: (0, 6, 0)),
         (bone: "b", skin: 0, shape: Limb(to: (0, 0, 0.98), from_r: 0.02, to_r: 0.016)),
         (bone: "b", skin: 1, shape: Limb(to: (0, 0, 0.17), from_r: 0.05, to_r: 0.045), at: (0, 0, 0.74)),
-        (bone: "b", skin: 0, shape: Blade(half: 0.05, length: 0.60, thick: 0.03, bend: 0.1), at: (0.05, 0.03, 0), turn: (0, 14, 0)),
-        (bone: "c", skin: 0, shape: Blade(half: 0.055, length: 0.72, thick: 0.03, bend: 0.12)),
-        (bone: "c", skin: 0, shape: Blade(half: 0.05, length: 0.50, thick: 0.03, bend: 0.1), at: (0.05, 0.03, 0), turn: (0, 14, 0)),
+        (bone: "b", skin: 0, shape: Bough(to: ("0.67 * 0.85 * sin(roll(-30, -64, 22))", 0, "0.67 * (0.98 - 0.42 * abs(sin(roll(-30, -64, 22))))"), bow: ("0.67 * -0.17 * sin(roll(-30, -64, 22))", 0, "0.67 * 0.17 * abs(sin(roll(-30, -64, 22)))"), from_r: 0.034, to_r: 0.007), at: (0.05, 0.03, 0), turn: (0, 6, 0)),
+        (bone: "c", skin: 0, shape: Bough(to: ("0.81 * 0.85 * sin(roll(30, 64, 23))", 0, "0.81 * (0.98 - 0.42 * abs(sin(roll(30, 64, 23))))"), bow: ("0.81 * -0.17 * sin(roll(30, 64, 23))", 0, "0.81 * 0.17 * abs(sin(roll(30, 64, 23)))"), from_r: 0.037, to_r: 0.007)),
+        (bone: "c", skin: 0, shape: Bough(to: ("0.56 * 0.85 * sin(roll(-30, -64, 24))", 0, "0.56 * (0.98 - 0.42 * abs(sin(roll(-30, -64, 24))))"), bow: ("0.56 * -0.17 * sin(roll(-30, -64, 24))", 0, "0.56 * 0.17 * abs(sin(roll(-30, -64, 24)))"), from_r: 0.034, to_r: 0.007), at: (0.05, 0.03, 0), turn: (0, 6, 0)),
         (bone: "d", skin: 0, shape: Limb(to: (0, 0, 0.92), from_r: 0.02, to_r: 0.016)),
         (bone: "d", skin: 1, shape: Limb(to: (0, 0, 0.17), from_r: 0.05, to_r: 0.045), at: (0, 0, 0.68)),
-        (bone: "d", skin: 0, shape: Blade(half: 0.05, length: 0.56, thick: 0.03, bend: 0.1), at: (0.05, 0.03, 0), turn: (0, 14, 0)),
-        (bone: "e", skin: 0, shape: Blade(half: 0.055, length: 0.56, thick: 0.03, bend: 0.12)),
-        (bone: "e", skin: 0, shape: Blade(half: 0.05, length: 0.39, thick: 0.03, bend: 0.1), at: (0.05, 0.03, 0), turn: (0, 14, 0)),
-        (bone: "f", skin: 0, shape: Blade(half: 0.055, length: 0.46, thick: 0.03, bend: 0.12)),
-        (bone: "f", skin: 0, shape: Blade(half: 0.05, length: 0.32, thick: 0.03, bend: 0.1), at: (0.05, 0.03, 0), turn: (0, 14, 0)),
+        (bone: "d", skin: 0, shape: Bough(to: ("0.63 * 0.85 * sin(roll(30, 64, 25))", 0, "0.63 * (0.98 - 0.42 * abs(sin(roll(30, 64, 25))))"), bow: ("0.63 * -0.17 * sin(roll(30, 64, 25))", 0, "0.63 * 0.17 * abs(sin(roll(30, 64, 25)))"), from_r: 0.034, to_r: 0.007), at: (0.05, 0.03, 0), turn: (0, 6, 0)),
+        (bone: "e", skin: 0, shape: Bough(to: ("0.63 * 0.85 * sin(roll(-30, -64, 26))", 0, "0.63 * (0.98 - 0.42 * abs(sin(roll(-30, -64, 26))))"), bow: ("0.63 * -0.17 * sin(roll(-30, -64, 26))", 0, "0.63 * 0.17 * abs(sin(roll(-30, -64, 26)))"), from_r: 0.037, to_r: 0.007)),
+        (bone: "e", skin: 0, shape: Bough(to: ("0.44 * 0.85 * sin(roll(30, 64, 27))", 0, "0.44 * (0.98 - 0.42 * abs(sin(roll(30, 64, 27))))"), bow: ("0.44 * -0.17 * sin(roll(30, 64, 27))", 0, "0.44 * 0.17 * abs(sin(roll(30, 64, 27)))"), from_r: 0.034, to_r: 0.007), at: (0.05, 0.03, 0), turn: (0, 6, 0)),
+        (bone: "f", skin: 0, shape: Bough(to: ("0.52 * 0.85 * sin(roll(-30, -64, 28))", 0, "0.52 * (0.98 - 0.42 * abs(sin(roll(-30, -64, 28))))"), bow: ("0.52 * -0.17 * sin(roll(-30, -64, 28))", 0, "0.52 * 0.17 * abs(sin(roll(-30, -64, 28)))"), from_r: 0.037, to_r: 0.007)),
+        (bone: "f", skin: 0, shape: Bough(to: ("0.36 * 0.85 * sin(roll(30, 64, 29))", 0, "0.36 * (0.98 - 0.42 * abs(sin(roll(30, 64, 29))))"), bow: ("0.36 * -0.17 * sin(roll(30, 64, 29))", 0, "0.36 * 0.17 * abs(sin(roll(30, 64, 29)))"), from_r: 0.034, to_r: 0.007), at: (0.05, 0.03, 0), turn: (0, 6, 0)),
     ],
     clips: {
         "idle": (seconds: 2.4, frames: 8, tracks: [

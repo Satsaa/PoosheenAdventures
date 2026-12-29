@@ -33,6 +33,7 @@
         company: [(of: [("twigs", 1), ("fern", 1)], many: 0.5)],
     ),
     model: (
+        gnarl: 0.06,
         front: 0.5,
         kinds: 5,
         dials: [("sway", (-1, 1)), ("own", (0.8, 1.12))],

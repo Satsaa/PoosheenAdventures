@@ -24,6 +24,7 @@
         habitat: Some((never: ["cold", "sand", "dry", "aloft"])),
     ),
     model: (
+        gnarl: 0.06,
         kinds: 4,
         flip: "who % 2",
         lets: [("n", "floor(caps)"), ("from", "lot(1, 1) * 360"), ("r", "0.4 + 0.05 * lot(1, 2)")],

@@ -1,5 +1,6 @@
 // Throws twice as far. More petals in two colors, and a brighter heart.
 (
+    gnarl: 0.08,
     front: 0.2,
     skins: [
         (ramp: "moss"),

@@ -1,5 +1,6 @@
 // A leaf large enough to glide on.
 (
+    gnarl: 0.06,
     front: 0.7,
     size: 1.25,
     skins: [

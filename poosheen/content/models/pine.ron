@@ -1,5 +1,6 @@
 // A pine: skirts of needles over each other, some of them torn. Young, broad, or old and thin at the foot.
 (
+    gnarl: 0.04,
     front: 0.55,
     kinds: 8,
     dials: [("tall", (0.62, 1.42)), ("broad", (0.82, 1.15)), ("bare", (0, 1)), ("lean", (-1, 1))],

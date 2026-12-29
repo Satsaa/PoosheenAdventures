@@ -1,5 +1,6 @@
 // A pad on the water, with a flower.
 (
+    gnarl: 0.06,
     kinds: 4,
     dials: [("wide", (0.85, 1.12)), ("high", (0.78, 1.18))],
     stretch: ("wide", "wide", "high"),

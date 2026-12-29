@@ -1,5 +1,6 @@
 // Roots hanging down the rock. There is no wind down here, and they do move.
 (
+    gnarl: 0.1,
     front: 0.7,
     skins: [
         (ramp: "bark", grain: Some(Wood(0.06))),

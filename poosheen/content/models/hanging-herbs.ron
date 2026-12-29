@@ -1,5 +1,6 @@
 // Bundles of herbs on a rail, heads down.
 (
+    gnarl: 0.1,
     front: 0.85,
     kinds: 5,
     dials: [("many", (3, 5))],

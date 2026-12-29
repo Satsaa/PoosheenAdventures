@@ -1,5 +1,6 @@
 // A young tree that may become one yet.
 (
+    gnarl: 0.08,
     front: 0.5,
     kinds: 6,
     dials: [("tall", (0.5, 1.1)), ("lean", (-1, 1))],

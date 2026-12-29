@@ -1,5 +1,6 @@
 // Heather, more flower than leaf. Here in cushions, there in a drift.
 (
+    gnarl: 0.1,
     front: 0.5,
     kinds: 8,
     dials: [("big", (0.5, 1.35)), ("tall", (0, 1)), ("rich", (0, 1))],
