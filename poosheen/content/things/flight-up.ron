@@ -4,7 +4,4 @@
     tags: ["flight-up", "wood"],
     models: [("flight-up", 1)],
     size: (2, 1),
-    // One steps on at its west end, whichever it is.
-    flips: Some(false),
-    light: (color: 0xffd9a0, reach: 2, height: 1.4, power: 0.35),
 )

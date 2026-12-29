@@ -1,26 +1,45 @@
-// A doorway behind which steps climb to the floor above. They are painted in its opening: see where a way leads. A small
-// flame beside it.
+// Steps behind a doorway that climb to the floor above and are lost in the dark. A small flame beside it.
 (
     front: 0.8,
     skins: [
         (ramp: "stone", grain: Some(Rock(0.24))),
-        (ramp: "depth", bare: true),
+        (ramp: "soot", grain: Some(Rock(0.16))),
         (ramp: "stone", grain: Some(Rock(0.2))),
+        (ramp: "slate", grain: Some(Rock(0.16))),
         (ramp: "flame", glow: 1, bare: true, sheds: Some("candle")),
+        (ramp: "petal-yellow", glow: 1, bare: true),
         (ramp: "iron"),
         (ramp: "stone", glow: 1, bare: true, sheds: Some("draught")),
+        (ramp: "depth", bare: true),
+        (ramp: "night-rock"),
     ],
     bones: [
-        (name: "flame", at: (0.43, 0.12, 0.66)),
+        (name: "up"),
+        (name: "flame", at: (0.43, 0.08, 0.66)),
     ],
     parts: [
-        (skin: 1, shape: Box((0.4, 0.02, 0.5), 0), at: (0, -0.16, 0.5)),
-        (skin: 0, shape: Box((0.07, 0.12, 0.5), 0.02), at: (0.43, -0.02, 0.5), mirror: true),
-        (skin: 0, shape: Box((0.5, 0.14, 0.08), 0.03), at: (0, -0.02, 1.03)),
-        (skin: 2, shape: Box((0.37, 0.08, 0.02), 0.01), at: (0, 0.1, 0.02)),
-        (bone: "flame", skin: 3, shape: Limb(to: (0, 0, 0.13), from_r: 0.045, to_r: 0.01), at: (0, 0.02, 0.02)),
-        (skin: 4, shape: Box((0.05, 0.05, 0.03), 0.01), at: (0.43, 0.12, 0.62)),
-        (skin: 5, shape: Egg((0.26, 0.05, 0.2)), at: (0, 0.1, 0.42)),
+        // The dark, and what the wall is as thick as.
+        (skin: 8, shape: Box((0.4, 0.02, 0.5), 0), at: (0, -0.16, 0.5)),
+        (bone: "up", skin: 3, shape: Box((0.03, 0.05, 0.47), 0), at: (0.33, -0.1, 0.47), mirror: true),
+        (bone: "up", skin: 1, shape: Box((0.32, 0.03, 0.03), 0), at: (0, -0.1, 0.92)),
+        // Each step lies farther back and gets less of the light, until the last one is hardly there.
+        (bone: "up", skin: 3, shape: Box((0.33, 0.03, 0.045), 0), at: (0, 0.03, 0.050)),
+        (bone: "up", skin: 2, shape: Box((0.33, 0.045, 0.026), 0.01), at: (0, 0.05, 0.112)),
+        (bone: "up", skin: 3, shape: Box((0.32, 0.03, 0.045), 0), at: (0, 0.00, 0.180)),
+        (bone: "up", skin: 2, shape: Box((0.32, 0.045, 0.026), 0.01), at: (0, 0.02, 0.242)),
+        (bone: "up", skin: 1, shape: Box((0.31, 0.03, 0.045), 0), at: (0, -0.03, 0.300)),
+        (bone: "up", skin: 3, shape: Box((0.31, 0.045, 0.026), 0.01), at: (0, -0.01, 0.362)),
+        (bone: "up", skin: 9, shape: Box((0.3, 0.03, 0.045), 0), at: (0, -0.06, 0.410)),
+        (bone: "up", skin: 1, shape: Box((0.3, 0.045, 0.026), 0.01), at: (0, -0.04, 0.472)),
+        (bone: "up", skin: 8, shape: Box((0.29, 0.03, 0.045), 0), at: (0, -0.09, 0.510)),
+        (bone: "up", skin: 9, shape: Box((0.29, 0.045, 0.026), 0.01), at: (0, -0.07, 0.572)),
+        // Posts, and a lintel with a stone in its middle.
+        (skin: 0, shape: Box((0.075, 0.12, 0.5), 0.02), at: (0.425, -0.02, 0.5), mirror: true),
+        (skin: 0, shape: Box((0.1, 0.15, 0.08), 0.02), at: (0.41, -0.02, 0.08), mirror: true),
+        (skin: 0, shape: Box((0.5, 0.14, 0.1), 0.03), at: (0, -0.02, 1.04)),
+        (bone: "flame", skin: 4, shape: Limb(to: (0, 0, 0.13), from_r: 0.045, to_r: 0.01), at: (0, 0.02, 0.02)),
+        (skin: 6, shape: Box((0.05, 0.05, 0.03), 0.01), at: (0.43, 0.08, 0.62)),
+        (skin: 7, shape: Egg((0.26, 0.05, 0.2)), at: (0, 0.1, 0.42)),
     ],
     clips: {
         "idle": (seconds: 0.9, frames: 8, tracks: [

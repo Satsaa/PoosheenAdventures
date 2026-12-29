@@ -3,4 +3,5 @@
     about: "They are steepest on the inside, where the short ones walk.",
     tags: ["spiral-down", "wood"],
     models: [("spiral-down", 1)],
+    size: (2, 2),
 )

@@ -11,7 +11,7 @@ use pa_view::{Found, Maker, Say, Settings, Viewer, ZOOMS, Zoom};
 use std::sync::Arc;
 use tiles::sketch::{cell, fill, octagon, raise};
 
-const WIDE: i32 = 22;
+const WIDE: i32 = 24;
 const HIGH: i32 = 8;
 const ALL: [Leads; 3] = [Leads::Level, Leads::Up, Leads::Down];
 
@@ -85,7 +85,7 @@ fn rooms(content: &Content, old: bool) -> World {
                     _ => climb.tag(leads).expect("a way up or down"),
                 };
                 put(&mut a, tag, Point::new(x, y), Dir8::S);
-                x += if climb == Climb::Flight { 3 } else { 2 };
+                x += if climb == Climb::Ladder { 2 } else { 3 };
             }
         }
     }
