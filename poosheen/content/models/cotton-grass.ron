@@ -1,5 +1,6 @@
 // White tufts on thin stalks, over ground that will not bear one.
 (
+    gnarl: 0.06,
     front: 0.6,
     kinds: 6,
     dials: [("tall", (0.7, 1.2)), ("many", (4, 11.4)), ("wide", (0.35, 0.75))],
@@ -10,7 +11,7 @@
     ],
     parts: [
         (bone: "b{i}", times: "n", skin: 0, shape: Limb(to: (0, 0, "tall * roll(0.2, 0.52, 4)"), from_r: 0.02, to_r: 0.016)),
-        (bone: "b{i}", times: "n", skin: 0, shape: Blade(half: 0.035, length: "tall * roll(0.16, 0.3, 5)", thick: 0.028, bend: 0.06), at: (0.03, 0.02, 0), turn: (0, "roll(-30, 30, 6)", 0)),
+        (bone: "b{i}", times: "n", skin: 0, shape: Bough(to: ("tall * roll(0.2, 0.36, 5) * 0.85 * sin((if(roll(0, 1, 6) < 0.5, -1, 1) * roll(35, 68, 10)))", 0, "tall * roll(0.2, 0.36, 5) * (0.98 - 0.42 * abs(sin((if(roll(0, 1, 6) < 0.5, -1, 1) * roll(35, 68, 10)))))"), bow: ("tall * roll(0.2, 0.36, 5) * -0.17 * sin((if(roll(0, 1, 6) < 0.5, -1, 1) * roll(35, 68, 10)))", 0, "tall * roll(0.2, 0.36, 5) * 0.17 * abs(sin((if(roll(0, 1, 6) < 0.5, -1, 1) * roll(35, 68, 10))))"), from_r: 0.024, to_r: 0.007), at: (0.03, 0.02, 0)),
         (bone: "b{i}", times: "n", skin: 1, shape: Egg(("roll(0.028, 0.055, 7)", 0.04, "roll(0.045, 0.08, 8)")), at: ("roll(-0.025, 0.035, 9)", 0.01, "tall * roll(0.2, 0.52, 4) + 0.04")),
     ],
     clips: {

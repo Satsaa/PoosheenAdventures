@@ -1,5 +1,6 @@
 // Mushrooms have pushed the rock apart, and stand around the hole like people at a well.
 (
+    gnarl: 0.06,
     front: 0.8,
     kinds: 6,
     dials: [("wide", (0.46, 0.6)), ("high", (0.85, 1.05))],

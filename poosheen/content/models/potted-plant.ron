@@ -1,5 +1,6 @@
 // A plant in a pot: a bushy one, one with long leaves, or one in flower.
 (
+    gnarl: 0.08,
     front: 0.5,
     kinds: 9,
     dials: [("tall", (0.2, 0.42)), ("fat", (0.17, 0.23))],

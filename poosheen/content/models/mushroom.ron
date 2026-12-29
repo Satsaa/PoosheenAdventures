@@ -1,5 +1,6 @@
 // Mushrooms that come up together: round caps, tall hats, flat plates, and always some that are only starting.
 (
+    gnarl: 0.06,
     front: 0.5,
     kinds: 10,
     dials: [("big", (0.6, 1.2)), ("hat", (0, 1)), ("many", (1, 5.4))],

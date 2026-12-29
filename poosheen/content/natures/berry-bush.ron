@@ -32,6 +32,7 @@
         habitat: Some((never: ["sand", "aloft", "stony"])),
     ),
     model: (
+        gnarl: 0.1,
         front: 0.5,
         kinds: 5,
         dials: [("own", (0.7, 1.1))],

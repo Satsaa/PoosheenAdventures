@@ -1,5 +1,6 @@
 // Many small ones, no higher than a thumb, all of them awake.
 (
+    gnarl: 0.1,
     front: 0.5,
     skins: [
         (ramp: "shell"),

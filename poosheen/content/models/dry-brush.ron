@@ -1,5 +1,6 @@
 // Gray twigs with a few gray leaves. Rain would change everything.
 (
+    gnarl: 0.1,
     front: 0.5,
     kinds: 8,
     dials: [("big", (0.65, 1.2)), ("many", (4, 8.4)), ("leafy", (0, 0.9))],

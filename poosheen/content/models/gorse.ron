@@ -1,5 +1,6 @@
 // Gorse: all thorns, and flowers to make up for it.
 (
+    gnarl: 0.1,
     front: 0.5,
     kinds: 6,
     dials: [("big", (0.7, 1.25)), ("tall", (0, 1)), ("rich", (0, 1))],

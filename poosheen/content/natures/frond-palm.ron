@@ -31,6 +31,7 @@
         company: [(of: [("tussock", 1), ("twigs", 1)], many: 0.4)],
     ),
     model: (
+        gnarl: 0.06,
         front: 0.5,
         kinds: 4,
         dials: [("own", (0.8, 1.12))],

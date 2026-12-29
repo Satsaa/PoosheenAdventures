@@ -1,0 +1,10 @@
+// How seldom one meets a tree that gropes about: this is the only place that says so.
+(
+    about: "One, where the ground is bad. Nobody goes to see whether there is another.",
+    at: [("bog", 2)],
+    only: ["bog", "forest", "heath"],
+    never: ["path", "sand", "aloft"],
+    thick: 0.0008,
+    near: [(Way, 0.5), (Home, 0)],
+    kin: [("clawed", 1)],
+)

@@ -1,5 +1,6 @@
 // What a beaver leaves of a tree: a point with the marks of teeth all round it, and chips where he stood.
 (
+    gnarl: 0.04,
     front: 0.45,
     kinds: 5,
     dials: [("wide", (0.11, 0.18)), ("high", (0.16, 0.3))],

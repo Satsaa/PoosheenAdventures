@@ -44,6 +44,10 @@ A bridge is a thing that has a `span` and is like another bridge. How it is buil
 Whole families of plants and stones, each with another look, are one file in `natures`; a new way for all plants to grow
 is one in `guises`.
 
+Branches, stems and blades are never straight. Draw them as a `Limb` or two and give the model `gnarl: 0.08`: limbs that go
+on from one another become one smooth line, bent and thickened otherwise in every member. For an arch that is meant, draw a
+`Bough(to: (0.5, 0, 0.4), bow: (0, 0, 0.2), from_r: 0.06, to_r: 0.015)`, whose middle is `bow` off the straight way.
+
 ## An item or weapon
 
 Its picture is made from its name and tags: `Pear pie` is a pie with pears in it. Tags say who has it: `ware` is sold,
