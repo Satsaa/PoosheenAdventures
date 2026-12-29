@@ -1013,7 +1013,19 @@ fn door(kit: &mut Kit, hole: &Hole, broken: bool) -> Keep {
     let up = [-p, tall + p];
     let across = [-half - 2.0, half + 2.0];
     if broken {
-        leaf(kit, (WOOD, 0), across, up);
+        // It stands open, and one sees some way in: more of the floor than of the roof, and each stretch darker.
+        leaf(kit, (BODY, 2), across, up);
+        for (skin, less) in [((BODY, 1), 0.82), ((BODY, 0), 0.62), ((WOOD, 0), 0.4)] {
+            let far = Hole {
+                half: (half * less).round(),
+                tall: (tall * less).round(),
+                ..*hole
+            };
+            let up = ((1.0 - less) * 0.36 * tall).round();
+            for (shape, [x, y, z], turn) in far.filled([0.0; 2], -deep - 0.4, 0.4 - deep) {
+                kit.mark(skin, shape, [x, y, z + up], turn);
+            }
+        }
         return Keep::Out(Some(*hole));
     }
     leaf(kit, (DOOR, 3), across, up);

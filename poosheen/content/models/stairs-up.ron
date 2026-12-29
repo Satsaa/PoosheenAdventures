@@ -1,31 +1,26 @@
-// Steps behind a doorway that climb to the floor above. A small flame beside it.
+// A doorway behind which steps climb to the floor above. They are painted in its opening: see where a way leads. A small
+// flame beside it.
 (
     front: 0.8,
     skins: [
         (ramp: "stone", grain: Some(Rock(0.24))),
-        (ramp: "soot"),
+        (ramp: "depth", bare: true),
         (ramp: "stone", grain: Some(Rock(0.2))),
-        (ramp: "slate"),
         (ramp: "flame", glow: 1, bare: true, sheds: Some("candle")),
-        (ramp: "petal-yellow", glow: 1, bare: true),
         (ramp: "iron"),
         (ramp: "stone", glow: 1, bare: true, sheds: Some("draught")),
     ],
     bones: [
-        (name: "flame", at: (0.43, 0.08, 0.66)),
+        (name: "flame", at: (0.43, 0.12, 0.66)),
     ],
     parts: [
-        (skin: 0, shape: Box((0.5, 0.1, 0.56), 0.03), at: (0, -0.04, 0.56)),
-        (skin: 1, shape: Box((0.38, 0.4, 0.5), 0.06), at: (0, 0, 0.44), join: Cut),
         (skin: 1, shape: Box((0.4, 0.02, 0.5), 0), at: (0, -0.16, 0.5)),
-        (skin: 2, shape: Box((0.38, 0.03, 0.065), 0.01), at: (0, 0.12, 0.07)),
-        (skin: 2, shape: Box((0.38, 0.03, 0.065), 0.01), at: (0, 0.07, 0.20)),
-        (skin: 2, shape: Box((0.38, 0.03, 0.065), 0.01), at: (0, 0.02, 0.33)),
-        (skin: 3, shape: Box((0.38, 0.03, 0.065), 0.01), at: (0, -0.03, 0.46)),
-        (skin: 3, shape: Box((0.38, 0.03, 0.065), 0.01), at: (0, -0.08, 0.59)),
-        (bone: "flame", skin: 4, shape: Limb(to: (0, 0, 0.13), from_r: 0.045, to_r: 0.01), at: (0, 0.02, 0.02)),
-        (skin: 6, shape: Box((0.05, 0.05, 0.03), 0.01), at: (0.43, 0.08, 0.62)),
-        (skin: 7, shape: Egg((0.26, 0.05, 0.2)), at: (0, 0.1, 0.42)),
+        (skin: 0, shape: Box((0.07, 0.12, 0.5), 0.02), at: (0.43, -0.02, 0.5), mirror: true),
+        (skin: 0, shape: Box((0.5, 0.14, 0.08), 0.03), at: (0, -0.02, 1.03)),
+        (skin: 2, shape: Box((0.37, 0.08, 0.02), 0.01), at: (0, 0.1, 0.02)),
+        (bone: "flame", skin: 3, shape: Limb(to: (0, 0, 0.13), from_r: 0.045, to_r: 0.01), at: (0, 0.02, 0.02)),
+        (skin: 4, shape: Box((0.05, 0.05, 0.03), 0.01), at: (0.43, 0.12, 0.62)),
+        (skin: 5, shape: Egg((0.26, 0.05, 0.2)), at: (0, 0.1, 0.42)),
     ],
     clips: {
         "idle": (seconds: 0.9, frames: 8, tracks: [
