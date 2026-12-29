@@ -283,10 +283,11 @@ impl Looks {
         let known = usize::from(thing.thing) < self.content.things.len();
         let kind = known.then(|| &self.content.things[Ref::new(thing.thing)])?;
         let leads = leads.or_else(|| storeys::told(kind)).unwrap_or_default();
-        // Down a ladder there are no steps, but the sides of its shaft, that go into the dark.
-        let ladder = Climb::Ladder.tag(Leads::Down);
-        let shaft = kind.tags.iter().any(|t| Some(t.0.as_str()) == ladder);
-        let leads = if shaft { Leads::Level } else { leads };
+        // What one climbs in a house is drawn as a whole.
+        let climb = |t: &str| Climb::ALL.iter().any(|c| c.tag(leads) == Some(t));
+        if kind.tags.iter().any(|t| climb(&t.0)) {
+            return None;
+        }
         let cell = area.tile(thing.at).and_then(Tile::whole);
         // A hole in the floor is of what the floor is. Under the sky a mouth is of its own stuff, or it would be of the turf
         // that hangs over it, and so is what stands free.

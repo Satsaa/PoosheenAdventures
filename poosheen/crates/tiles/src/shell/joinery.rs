@@ -1015,18 +1015,28 @@ fn door(kit: &mut Kit, hole: &Hole, broken: bool) -> Keep {
     let up = [-p, tall + p];
     let across = [-half - 2.0, half + 2.0];
     if broken {
-        // It stands open, and the floor inside fades into the dark in flat bands.
+        // It stands open: the floor goes in over a worn sill, rough stone shows at its sides and over it, and then there
+        // is nothing but the dark. A light wall has nothing dark of its own, so that is of the beams.
         leaf(kit, (WOOD, 0), across, up);
-        let bands = [(BODY, 3), (BODY, 2), (BODY, 1), (BODY, 0), (WOOD, 0)];
-        let high = tall / bands.len() as f32;
-        for (i, skin) in bands.into_iter().enumerate() {
-            let from = if i == 0 {
-                -p
-            } else {
-                (high * i as f32).round()
-            };
-            leaf(kit, skin, across, [from, (high * (i + 1) as f32).round()]);
+        // How far the stones come in, as shares of its width, and how high they go.
+        for (side, stones) in [
+            (-1.0, [(0.2, 0.3), (0.12, 0.56), (0.17, 0.8), (0.1, 1.1)]),
+            (1.0, [(0.13, 0.24), (0.19, 0.5), (0.1, 0.74), (0.16, 1.1)]),
+        ] {
+            let mut from = -p;
+            for (i, (wide, to)) in stones.into_iter().enumerate() {
+                let to = (tall * to).round();
+                let inner = side * (half - (2.0 * half * wide).round());
+                let outer = side * (half + 2.0);
+                let x = [inner.min(outer), inner.max(outer)];
+                leaf(kit, (BODY, 0), x, [from, to]);
+                leaf(kit, (WOOD, u8::from(i % 2 == 0)), x, [to - 1.0, to]);
+                from = to;
+            }
         }
+        let sill = (0.09 * tall).round().max(1.0);
+        leaf(kit, (BODY, 0), across, [-p, 2.0 * sill]);
+        leaf(kit, (BODY, 3), across, [-p, sill]);
         return Keep::Out(Some(*hole));
     }
     leaf(kit, (DOOR, 3), across, up);

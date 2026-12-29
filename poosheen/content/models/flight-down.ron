@@ -1,34 +1,34 @@
-// The same flight from the floor above: an opening along the north wall with steps in it, that go down to the east. A rail
-// keeps those who walk behind the wall side of it from falling in.
+// The same flight from the floor above: a broad well in the boards by the north wall, with steps in it that go down to the
+// north and into the dark. A rail runs around it, open toward the room.
 (
     front: 0.3,
     snow: 0,
     skins: [
-        (ramp: "depth", bare: true),
-        (ramp: "timber", grain: Some(Wood(0.1))),
         (ramp: "wood", grain: Some(Planks(0.18))),
+        (ramp: "timber", grain: Some(Wood(0.1))),
+        (ramp: "wood-dark", grain: Some(Planks(0.14))),
+        (ramp: "depth", bare: true),
         (ramp: "brass", shine: 0.6),
-    ],
-    bones: [
-        // Its steps go away from where one gets on, and that is to the west.
-        (name: "well", at: (0, -0.04, 0), turn: (0, 0, 90)),
+        (ramp: "soot", grain: Some(Planks(0.14))),
+        (ramp: "night-rock"),
     ],
     parts: [
-        (bone: "well", skin: 0, shape: Box((0.4, 0.92, 0.01), 0), at: (0, 0, 0.01)),
-        // Its rim, open where one gets on: at its west end, from the south.
-        (skin: 1, shape: Box((0.98, 0.035, 0.03), 0.01), at: (0, -0.45, 0.03)),
-        (skin: 1, shape: Box((0.72, 0.035, 0.03), 0.01), at: (0.26, 0.4, 0.03)),
-        (skin: 2, shape: Box((0.26, 0.035, 0.015), 0.01), at: (-0.72, 0.4, 0.015)),
-        (skin: 1, shape: Box((0.035, 0.45, 0.03), 0.01), at: (0.95, -0.03, 0.03)),
-        (skin: 2, shape: Box((0.035, 0.38, 0.015), 0.01), at: (-0.95, -0.03, 0.015)),
-        // The rail along the wall and around its far end.
-        (skin: 1, times: 5, shape: Box((0.02, 0.02, 0.17), 0), at: ("-1.3 + 0.45 * i", -0.45, 0.2)),
-        (skin: 1, shape: Box((0.94, 0.03, 0.025), 0.01), at: (0.01, -0.45, 0.38)),
-        (skin: 1, shape: Box((0.03, 0.44, 0.025), 0.01), at: (0.95, -0.03, 0.38)),
-        (skin: 1, shape: Box((0.035, 0.035, 0.22), 0.01), at: (0.95, 0.4, 0.22)),
-        (skin: 1, shape: Box((0.035, 0.035, 0.22), 0.01), at: (-0.93, -0.45, 0.22)),
-        (skin: 3, shape: Ball(0.045), at: (0.95, 0.4, 0.46)),
-        (skin: 3, shape: Ball(0.045), at: (-0.93, -0.45, 0.46)),
+        (skin: 3, shape: Box((0.82, 0.44, 0.01), 0), at: (0, 0, 0.01)),
+        // The steps, each less wide and darker than the one before.
+        (skin: 0, shape: Box((0.8, 0.085, 0.02), 0.01), at: (0, 0.35, 0.02)),
+        (skin: 2, shape: Box((0.75, 0.075, 0.016), 0.01), at: (0, 0.165, 0.018)),
+        (skin: 5, shape: Box((0.69, 0.065, 0.014), 0), at: (0, 0.0, 0.016)),
+        (skin: 6, shape: Box((0.62, 0.055, 0.012), 0), at: (0, -0.15, 0.014)),
+        // Its rim, and the worn board one steps off from.
+        (skin: 1, shape: Box((0.93, 0.04, 0.03), 0.01), at: (0, -0.46, 0.03)),
+        (skin: 1, shape: Box((0.045, 0.48, 0.03), 0.01), at: (0.87, 0, 0.03), mirror: true),
+        (skin: 0, shape: Box((0.83, 0.035, 0.015), 0.01), at: (0, 0.46, 0.015)),
+        // The rail.
+        (skin: 1, times: 5, shape: Box((0.02, 0.02, 0.17), 0), at: ("0.435 * (i - 3)", -0.46, 0.2)),
+        (skin: 1, shape: Box((0.9, 0.035, 0.028), 0.01), at: (0, -0.46, 0.38)),
+        (skin: 1, shape: Box((0.032, 0.46, 0.028), 0.01), at: (0.87, 0, 0.38), mirror: true),
+        (skin: 1, shape: Box((0.045, 0.045, 0.22), 0.01), at: (0.87, 0.45, 0.22), mirror: true),
+        (skin: 4, shape: Ball(0.055), at: (0.87, 0.45, 0.48), mirror: true),
     ],
     views: 1,
 )

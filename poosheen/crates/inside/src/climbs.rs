@@ -2,6 +2,7 @@
 //! stands at the same tile on both floors, by the north wall where it can, away from the doors.
 
 use crate::make::{NOBODY, Work, from_doors};
+use content::Content;
 use content::storeys::{Climb, Leads};
 use core_::{Dir8, Link, Point, Rng};
 use graph::grammar::{EdgeId, NodeId};
@@ -9,36 +10,53 @@ use graph::grammar::{EdgeId, NodeId};
 /// How far a stair keeps from the doors of its room, in steps.
 pub const CLEAR: i32 = 3;
 
-/// The tiles of the floor it takes.
-fn takes(kind: Climb, p: Point) -> Vec<Point> {
-    match kind {
-        Climb::Flight => vec![p, p.step(Dir8::E)],
-        _ => vec![p],
+/// The tiles of the floor it takes: as many as the larger of the things that stand at its ends, from `p` to the east and
+/// the south.
+struct Lot {
+    own: Vec<Point>,
+    /// Those to its north, where it leans on the wall.
+    behind: Vec<Point>,
+    /// Those to its south, where one gets on and off. The first is where one does.
+    before: Vec<Point>,
+}
+
+fn lot(content: &Content, kind: Climb, p: Point) -> Lot {
+    let sizes = [Leads::Up, Leads::Down].into_iter().filter_map(|l| {
+        let tag = kind.tag(l)?;
+        let mut all = content.things.iter().map(|(.., t)| t);
+        let thing = all.find(|t| t.tags.iter().any(|x| x.0 == tag))?;
+        Some((i32::from(thing.size.0), i32::from(thing.size.1)))
+    });
+    let (w, h) = sizes.fold((1, 1), |a, b| (a.0.max(b.0), a.1.max(b.1)));
+    let row = |y: i32| (0..w).map(move |x| Point::new(p.x + x, p.y + y));
+    Lot {
+        own: (0..h).flat_map(row).collect(),
+        behind: row(-1).collect(),
+        before: row(h).collect(),
     }
 }
 
 /// Whether it can stand on a tile of a room, and whether that is by the north wall. Everything before a door stays free,
 /// and so does the way there.
-fn stands(w: &mut Work, n: NodeId, kind: Climb, p: Point) -> Option<bool> {
+fn stands(w: &mut Work, n: NodeId, lot: &Lot) -> Option<bool> {
     let c = &w.rooms[&n];
     let plane = &mut w.planes[c.plane];
-    let own = takes(kind, p);
     let free = |q: Point| c.has(q) && plane.walk(q) && !plane.is_kept(q);
-    let before = p.step(Dir8::S);
-    let clear = own.iter().all(|q| {
-        free(*q) && plane.loose(*q) && from_doors(c, *q) >= CLEAR && free(q.step(Dir8::S))
-    });
-    if !clear || !free(before.step(Dir8::S)) {
+    let good = |q: &Point| free(*q) && plane.loose(*q) && from_doors(c, *q) >= CLEAR;
+    let before = lot.before[0];
+    if !lot.own.iter().all(good)
+        || !lot.before.iter().all(|q| free(*q))
+        || !free(before.step(Dir8::S))
+    {
         return None;
     }
     let area = &plane.area;
-    let wall = own.iter().map(|q| q.step(Dir8::N)).all(|q| {
-        crate::laws::whole_wall(area, q) == Some(Dir8::S)
-            && plane.owner(q) == NOBODY
-            && !plane.is_kept(q)
+    let wall = lot.behind.iter().all(|q| {
+        crate::laws::whole_wall(area, *q) == Some(Dir8::S)
+            && plane.owner(*q) == NOBODY
+            && !plane.is_kept(*q)
     });
-    let gone = |q: Point| own.contains(&q);
-    plane.flood(before, n.0, |q| !gone(q));
+    plane.flood(before, n.0, |q| !lot.own.contains(&q));
     let all = c.fronts.iter().all(|f| plane.reached(f.0));
     all.then_some(wall)
 }
@@ -81,7 +99,8 @@ pub fn set(w: &mut Work, e: EdgeId, a: NodeId, b: NodeId, up: bool, rng: &mut Rn
     for (kind, strict) in tries {
         let mut good = Vec::new();
         for p in &both {
-            let (Some(x), Some(y)) = (stands(w, a, kind, *p), stands(w, b, kind, *p)) else {
+            let lot = lot(w.content, kind, *p);
+            let (Some(x), Some(y)) = (stands(w, a, &lot), stands(w, b, &lot)) else {
                 continue;
             };
             if strict && !(x && y) {
@@ -97,6 +116,7 @@ pub fn set(w: &mut Work, e: EdgeId, a: NodeId, b: NodeId, up: bool, rng: &mut Rn
             continue;
         };
         let p = good[i].0;
+        let lot = lot(w.content, kind, p);
         let ends = [(a, up), (b, !up)].map(|(n, up)| {
             let k = w.rooms[&n].plane;
             let leads = if up { Leads::Up } else { Leads::Down };
@@ -105,17 +125,20 @@ pub fn set(w: &mut Work, e: EdgeId, a: NodeId, b: NodeId, up: bool, rng: &mut Rn
             if let Some(t) = thing {
                 w.planes[k].put(w.content, t, p, Dir8::S, seed, None);
             }
-            for q in takes(kind, p) {
-                w.planes[k].keep(q);
-                w.planes[k].keep(q.step(Dir8::N));
-                w.planes[k].keep(q.step(Dir8::S));
+            let plane = &mut w.planes[k];
+            for q in &lot.own {
+                plane.keep(*q);
                 // What stands in the room leaves a way around it, though one steps on it.
-                w.planes[k].block(q);
+                plane.block(*q);
             }
-            w.planes[k].keep(p.step(Dir8::S).step(Dir8::S));
+            for q in lot.behind.iter().chain(&lot.before) {
+                plane.keep(*q);
+            }
+            let before = lot.before[0];
+            plane.keep(before.step(Dir8::S));
             if let Some(c) = w.rooms.get_mut(&n) {
                 let i = if n == a { c.fronts.len() } else { 0 };
-                c.fronts.insert(i, (p.step(Dir8::S), Dir8::N));
+                c.fronts.insert(i, (before, Dir8::N));
             }
             (k as u32, p)
         });

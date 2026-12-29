@@ -1417,7 +1417,14 @@ fn climbs_of_a_house_leave_its_doors_free() {
                 let tags = &CONTENT.things[Ref::new(t.thing)].tags;
                 tags.iter().any(|t| t.0.starts_with("hidden"))
             });
-            let first = if hidden { *p } else { p.step(Dir8::S) };
+            let deep = (area.things.iter().filter(here))
+                .map(|t| i32::from(t.span.1))
+                .max();
+            let first = if hidden {
+                *p
+            } else {
+                Point::new(p.x, p.y + deep.unwrap_or(1))
+            };
             assert!(hidden || free(first), "{at}: one cannot step off");
             let mut seen = BTreeSet::from([first]);
             let mut open = vec![first];
@@ -1461,9 +1468,13 @@ fn better_houses_have_better_stairs() {
     let files: Vec<(String, String)> = ways
         .map(|(c, l)| {
             let tag = c.tag(l).expect("it leads somewhere");
-            let size = if c == Climb::Flight { 2 } else { 1 };
+            let size = match c {
+                Climb::Flight => "2, 1",
+                Climb::Spiral => "2, 2",
+                Climb::Ladder => "1, 1",
+            };
             let text = format!(
-                "(name: \"{tag}\", about: \"For a test.\", tags: [\"{tag}\"], size: ({size}, 1), models: [(\"hatch\", 1)])"
+                "(name: \"{tag}\", about: \"For a test.\", tags: [\"{tag}\"], size: ({size}), models: [(\"hatch\", 1)])"
             );
             (format!("things/{tag}.ron"), text)
         })
