@@ -7,8 +7,7 @@
     sketch: (
         dials: [("horns", (0.8, 1.35))],
         parts: [
-            (skin: "horn", shape: Limb(to: ("0.08 * horns", -0.03, "0.17 * horns"), from_r: "0.058 * horns", to_r: "0.044 * horns"), at: ("hx * 0.42", -0.02, "hz * 0.72"), mirror: true),
-            (skin: "horn", shape: Limb(to: ("-0.05 * horns", -0.02, "0.26 * horns"), from_r: "0.044 * horns", to_r: 0.006), at: ("hx * 0.42 + 0.08 * horns", -0.05, "hz * 0.72 + 0.17 * horns"), mirror: true, join: Soft(0.02)),
+            (skin: "horn", horn: 1, shape: Bough(to: ("0.05 * horns", "-0.05 * horns", "0.44 * horns"), bow: ("0.07 * horns", 0, 0), sway: ("0.012 * horns", 0, 0), from_r: "0.062 * horns", to_r: "0.006 * horns"), at: ("hx * 0.42", "-0.02", "hz * 0.72"), mirror: true),
         ],
     ),
 )

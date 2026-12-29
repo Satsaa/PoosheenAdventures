@@ -8,11 +8,10 @@
         skins: [("twig", (ramp: "dry-bark"))],
         dials: [("horns", (0.8, 1.35))],
         parts: [
-            (skin: "twig", shape: Limb(to: ("0.13 * horns", -0.02, "0.16 * horns"), from_r: 0.040, to_r: 0.028), at: ("hx * 0.42", -0.02, "hz * 0.76"), mirror: true),
-            (skin: "twig", shape: Limb(to: ("0.03 * horns", -0.02, "0.22 * horns"), from_r: 0.026, to_r: 0.006), at: ("hx * 0.42 + 0.13 * horns", -0.04, "hz * 0.76 + 0.16 * horns"), mirror: true, join: Soft(0.01)),
-            (skin: "twig", shape: Limb(to: ("0.19 * horns", 0, "0.03 * horns"), from_r: 0.026, to_r: 0.006), at: ("hx * 0.42 + 0.12 * horns", -0.04, "hz * 0.76 + 0.14 * horns"), mirror: true, join: Soft(0.01)),
-            (skin: "twig", shape: Limb(to: ("-0.08 * horns", 0, "0.17 * horns"), from_r: 0.026, to_r: 0.006), at: ("hx * 0.42 + 0.06 * horns", -0.03, "hz * 0.76 + 0.08 * horns"), join: Soft(0.01)),
-            (skin: "twig", shape: Limb(to: ("-0.07 * horns", 0.04, "-0.15 * horns"), from_r: 0.022, to_r: 0.005), at: ("-hx * 0.42 - 0.18 * horns", -0.04, "hz * 0.76 + 0.15 * horns"), join: Soft(0.01)),
+            (skin: "twig", shape: Bough(to: ("0.17 * horns", "-0.04 * horns", "0.38 * horns"), bow: ("0.03 * horns", 0, 0), sway: ("0.03 * horns", 0, "-0.01 * horns"), from_r: "0.04 * horns", to_r: "0.006 * horns"), at: ("hx * 0.42", "-0.02", "hz * 0.76"), mirror: true),
+            (skin: "twig", shape: Bough(to: ("0.19 * horns", 0, "0.06 * horns"), bow: ("0.01 * horns", 0, "-0.03 * horns"), from_r: "0.026 * horns", to_r: "0.005 * horns"), at: ("hx * 0.42 + 0.115 * horns", "-0.02 - 0.02 * horns", "hz * 0.76 + 0.19 * horns"), mirror: true, join: Soft(0.01)),
+            (skin: "twig", shape: Bough(to: ("-0.08 * horns", 0, "0.17 * horns"), bow: ("-0.025 * horns", 0, "-0.02 * horns"), from_r: "0.024 * horns", to_r: "0.005 * horns"), at: ("hx * 0.42 + 0.0942 * horns", "-0.02 - 0.01 * horns", "hz * 0.76 + 0.0853 * horns"), join: Soft(0.01)),
+            (skin: "twig", shape: Bough(to: ("-0.08 * horns", "0.04 * horns", "-0.15 * horns"), bow: ("-0.035 * horns", 0, "0.035 * horns"), from_r: "0.02 * horns", to_r: "0.005 * horns"), at: ("-hx * 0.42 - 0.1208 * horns", "-0.02 - 0.03 * horns", "hz * 0.76 + 0.2947 * horns"), join: Soft(0.01)),
         ],
     ),
 )

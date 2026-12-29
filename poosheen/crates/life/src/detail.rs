@@ -24,10 +24,10 @@ const ONE: Mat = Mat::ONE;
 
 /// Where something is at rest: a turn, and then a shift.
 #[derive(Clone, Copy)]
-struct Rest(Mat, V3);
+pub(crate) struct Rest(Mat, V3);
 
 impl Rest {
-    fn out(&self, p: V3) -> V3 {
+    pub(crate) fn out(&self, p: V3) -> V3 {
         add(self.0.times(p), self.1)
     }
     fn back(&self, p: V3) -> V3 {
@@ -36,7 +36,7 @@ impl Rest {
 }
 
 /// A shape of the body where it is at rest.
-struct Lump {
+pub(crate) struct Lump {
     shape: Shape,
     /// The number of its bone, and of the one it stretches toward.
     bone: usize,
@@ -44,25 +44,28 @@ struct Lump {
     skin: usize,
     /// It is of the plan, and always there.
     own: bool,
-    rest: Rest,
+    pub(crate) rest: Rest,
 }
 
 impl Lump {
-    fn far(&self, world: V3) -> f32 {
+    pub(crate) fn far(&self, world: V3) -> f32 {
         distance(&self.shape, self.rest.back(world))
     }
 
     /// Half of what it measures across, for one that is long: of its thickness.
     fn thick(&self) -> f32 {
         match self.shape {
-            Shape::Limb { from_r, to_r, .. } => (from_r + to_r) * 0.5,
+            Shape::Limb { from_r, to_r, .. } | Shape::Bough { from_r, to_r, .. } => {
+                (from_r + to_r) * 0.5
+            }
             ref s => art::shape::thinnest(s),
         }
     }
 
     /// Whether it has a length, which a stump has not.
     fn is_long(&self) -> bool {
-        matches!(self.shape, Shape::Limb { to, from_r, to_r } if len(to) >= from_r.max(to_r))
+        matches!(self.shape, Shape::Limb { to, from_r, to_r } | Shape::Bough { to, from_r, to_r, .. }
+            if len(to) >= from_r.max(to_r))
     }
 
     /// Whether it is a board, at least so wide from its middle.
@@ -156,7 +159,7 @@ fn beside(v: V3, n: V3) -> V3 {
 }
 
 /// Degrees about x, then y, then z, that make this turn.
-fn degrees(m: &Mat) -> V3 {
+pub(crate) fn degrees(m: &Mat) -> V3 {
     let m = &m.0;
     let y = libm::asinf((-m[2][0]).clamp(-1.0, 1.0));
     let (x, z) = if m[2][0].abs() < 0.9999 {
@@ -175,7 +178,7 @@ fn across(v: V3) -> V3 {
 }
 
 /// The number of the bone each bone is on.
-fn parents(bones: &[Bone]) -> Vec<Option<usize>> {
+pub(crate) fn parents(bones: &[Bone]) -> Vec<Option<usize>> {
     let on = |(i, b): (usize, &Bone)| {
         let p = b.parent.as_ref()?;
         bones[..i].iter().position(|q| q.name == *p)
@@ -184,7 +187,7 @@ fn parents(bones: &[Bone]) -> Vec<Option<usize>> {
 }
 
 /// Where all bones are at rest, hidden or not.
-fn rests(bones: &[Bone], parents: &[Option<usize>]) -> Vec<Rest> {
+pub(crate) fn rests(bones: &[Bone], parents: &[Option<usize>]) -> Vec<Rest> {
     let mut out: Vec<Rest> = Vec::with_capacity(bones.len());
     for (b, on) in bones.iter().zip(parents) {
         let on = on.map_or(Rest(ONE, [0.0; 3]), |p| out[p]);
@@ -194,7 +197,7 @@ fn rests(bones: &[Bone], parents: &[Option<usize>]) -> Vec<Rest> {
 }
 
 /// None of skin between bones: that is thin, and folds.
-fn lump(p: &Part, mirrored: bool, bones: &[Bone], rests: &[Rest]) -> Option<Lump> {
+pub(crate) fn lump(p: &Part, mirrored: bool, bones: &[Bone], rests: &[Rest]) -> Option<Lump> {
     if matches!(p.shape, Shape::Web { .. }) {
         return None;
     }
@@ -211,7 +214,7 @@ fn lump(p: &Part, mirrored: bool, bones: &[Bone], rests: &[Rest]) -> Option<Lump
     }
     let on = rests[bone];
     let rest = Rest(on.0.then(&turn), on.out(at));
-    if let (Some(t), Shape::Limb { to, .. }) = (toward, &mut shape) {
+    if let (Some(t), Shape::Limb { to, .. } | Shape::Bough { to, .. }) = (toward, &mut shape) {
         *to = rest.back(rests[t].1);
     }
     Some(Lump {
@@ -307,7 +310,7 @@ impl Ground<'_> {
             .collect()
     }
 
-    /// A long shape by itself, with its up toward the trunk.
+    /// A long shape by itself, with its up toward the trunk. None of a bent one: horns get what is theirs elsewhere.
     fn long(&self, l: usize) -> Option<Spot> {
         let lump = &self.lumps[l];
         let Shape::Limb { to, .. } = lump.shape else {

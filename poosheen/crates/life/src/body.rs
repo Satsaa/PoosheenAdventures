@@ -2,6 +2,7 @@
 
 use crate::creature::Chosen;
 use crate::design::Design;
+use crate::horn::Horn;
 use content::creature::{
     Above, Joined, MarkSketch, PartSketch, Plan, Sham, Side, Sketch, SkinSketch, Socket,
 };
@@ -100,8 +101,12 @@ pub struct Body<'a> {
     skins: Vec<(usize, u64, usize)>,
     /// It passes for a thing, and has nothing on it by which it could be told from one until it wakes.
     pub feigns: bool,
+    /// What is a horn, and gets what goes with one.
+    pub(crate) horns: Vec<Horn>,
 }
 
+/// The skin of what is inside a horn, seen where it broke.
+const CORE: &str = "core";
 const ZERO: V3 = [0.0; 3];
 /// Before the names of the upper half of a joined body, and before its numbers.
 pub const UPPER: &str = "upper.";
@@ -148,6 +153,7 @@ impl<'a> Body<'a> {
             names: Vec::new(),
             skins: Vec::new(),
             feigns: false,
+            horns: Vec::new(),
         }
     }
 
@@ -569,6 +575,15 @@ impl<'a> Body<'a> {
                     and: part.and.as_ref().map(|t| self.name(self.find(t, p, side))),
                     link: false,
                 };
+                if let Some(whole) = part.horn.as_ref().map(|h| h.of(&self.scope)) {
+                    let inside = sketch.skins.iter().any(|k| k.0.text == CORE);
+                    let core = match inside && whole < 1.0 {
+                        true => self.skin(sketch, &Word::new(CORE)),
+                        false => skin,
+                    };
+                    let part = self.model.parts.len();
+                    self.horns.push(Horn { part, whole, core });
+                }
                 self.model.parts.push(made);
             }
             self.scope.back(mark);

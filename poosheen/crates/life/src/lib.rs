@@ -15,6 +15,7 @@ mod design;
 mod detail;
 mod examples;
 mod grow;
+mod horn;
 pub mod judge;
 mod motion;
 mod species;

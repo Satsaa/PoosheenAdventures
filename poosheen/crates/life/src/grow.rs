@@ -70,7 +70,9 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
         size * own_size
     };
     body.model.size = size;
+    let grown = body.horns(size);
     refine(&mut body, 0, size);
+    body.model.parts.extend(grown);
 
     // What it does.
     let mut rng = species.fork("gait");

@@ -116,6 +116,10 @@ pub struct PartSketch {
     /// Left out unless more than 0.
     #[serde(default)]
     pub when: Option<Num>,
+    /// It is a horn of a creature, and grown: with a rough collar where it leaves the head and rings along it, as far as
+    /// its size has room for them. Broken off so far along; 1 is whole.
+    #[serde(default)]
+    pub horn: Option<Num>,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -1065,7 +1069,7 @@ impl Sketch {
         }
         for p in &self.parts {
             p.at.iter().chain(&p.turn).for_each(&mut *each);
-            p.times.iter().chain(&p.when).for_each(&mut *each);
+            (p.times.iter().chain(&p.when).chain(&p.horn)).for_each(&mut *each);
             p.shape.each(each);
         }
         for m in &self.marks {
