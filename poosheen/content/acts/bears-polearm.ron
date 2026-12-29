@@ -1,0 +1,14 @@
+// Arms without elbows only point: each hand goes to its own place before the belly, and the shaft lies in both.
+(
+    clips: ["idle", "walk", "alert", "talk"],
+    layer: true,
+    fit: (needs: ["two-handed", "person"]),
+    tracks: [],
+    goals: [
+        (role: "hand", aim: Reach, on: "body", when: "side < 0", keys: [(0, (-0.46, 0.58, -0.74)), (0.5, (-0.46, 0.58, -0.70))]),
+        (role: "hand", aim: Reach, on: "body", when: "side > 0", keys: [(0, (-0.40, 0.84, 0.18)), (0.5, (-0.40, 0.84, 0.22))]),
+        (role: "held", aim: Toward, on: "hand"),
+        // The blade looks up.
+        (role: "held", aim: Edge, on: "body", keys: [(0, (0, 0, -1))]),
+    ],
+)

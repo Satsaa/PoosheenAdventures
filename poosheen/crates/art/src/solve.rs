@@ -47,6 +47,9 @@ impl Known {
 
     /// The nearest and the farthest its end can be.
     fn reach(&self) -> [f32; 2] {
+        if let [long] = self.long[..] {
+            return [long; 2];
+        }
         let [near, most] = reach([self.long[0], self.long[1]], self.opens);
         let low = self.long.get(2).copied().unwrap_or(0.0);
         [(near - low).max(0.0), most + low]
@@ -94,7 +97,7 @@ impl<'a> Posed<'a> {
             .filter_map(|l| {
                 let bones: Vec<usize> = l.bones.iter().map(|b| names.of(b)).collect();
                 // One of a drawing that was left out, such as a form without arms.
-                if !(3..=4).contains(&bones.len()) || bones.contains(&0) {
+                if !(2..=4).contains(&bones.len()) || bones.contains(&0) {
                     return None;
                 }
                 let gives = l.gives.as_ref().map(|(b, most)| (names.of(b), *most));
@@ -182,6 +185,23 @@ impl<'a> Posed<'a> {
                 let way = unit(self.now[on].turn.times(value));
                 self.lean(bone, way, share);
             }
+            Aim::Toward => {
+                let way = sub(self.now[on].at, own.at);
+                if len(way) > 1e-3 {
+                    self.lean(bone, unit(way), share);
+                }
+            }
+            Aim::Edge => {
+                let up = unit(own.turn.times(UP));
+                let side = own.turn.times([1.0, 0.0, 0.0]);
+                let square = |v: V3| sub(v, mul(up, dot(v, up)));
+                let (side, to) = (square(side), square(self.now[on].turn.times(value)));
+                if len(side) > 1e-3 && len(to) > 1e-2 {
+                    let turn = between(side, mix(unit(side), unit(to), share));
+                    self.now[bone].turn = turn.then(&own.turn);
+                    self.follow(bone);
+                }
+            }
             Aim::Hold { at, to } => {
                 // What is not to be seen cannot be held.
                 if self.now[on].scale.iter().all(|s| *s < 0.02) {
@@ -189,8 +209,14 @@ impl<'a> Posed<'a> {
                 }
                 let Some(l) = limb else { return };
                 let (at, to) = (self.place(on, at), self.place(on, to));
-                let goal = nearest(self.now[l.bones[0]].at, l.reach()[1], at, to);
-                self.bend(l, mix(own.at, goal, share), share);
+                let (from, [_, most]) = (self.now[l.bones[0]].at, l.reach());
+                let goal = nearest(from, most, at, to);
+                // What is much too far away is let go of, and not reached after.
+                let over = (len(sub(goal, from)) - most) / (0.25 * most).max(1e-6);
+                let share = share * (1.0 - over).clamp(0.0, 1.0);
+                if share > 0.0 {
+                    self.bend(l, mix(own.at, goal, share), share);
+                }
             }
             Aim::Level => {
                 let Some(parent) = self.locals[bone].parent else {
@@ -267,7 +293,11 @@ impl<'a> Posed<'a> {
                 side = mix(unit(off), side, share);
             }
         }
-        let places = if let [a, b, c] = l.long[..] {
+        let places = if let [a] = l.long[..] {
+            let way = sub(goal, from);
+            let way = if len(way) > 1e-6 { unit(way) } else { sub(self.now[l.end()].at, from) };
+            vec![from, add(from, mul(unit(way), a))]
+        } else if let [a, b, c] = l.long[..] {
             let [ankle, foot] = [l.bones[2], l.bones[3]];
             let was = sub(self.rest[ankle].at, self.rest[foot].at);
             let lean = self.rest[foot].turn.flipped().times(was);

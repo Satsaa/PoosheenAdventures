@@ -255,6 +255,7 @@ fn entry(of: &str, content: &Content) -> (&'static str, u16) {
         "attacks" => among(&content.attacks, name),
         "coats" => among(&content.coats, name),
         "features" => among(&content.features, name),
+        "kits" => among(&content.kits, name),
         "showdowns" => among(&content.showdowns, name),
         _ => panic!("nothing to ask for in {folder}"),
     }
@@ -374,7 +375,7 @@ fn main() {
         "views" => {
             // One asked for: from all sides, then asleep, hurt, dazed and on its way.
             for asked in &a.with {
-                let (m, _, ground) = one(asked, &a, &content);
+                let (m, _, ground) = one(asked, &a, &content, false);
                 let baker = Baker::new(&m.model, a.px);
                 let sides = (0..8).map(|v| baker.bake("idle", 0, Dir8::S.turn(-v)));
                 sheet.row(sides.collect(), ground);
@@ -685,23 +686,42 @@ fn main() {
 }
 
 /// A creature asked for as name:plan:rank:number:feature, whether it has that feature, and the color of its ground.
-fn one(asked: &str, a: &Args, content: &Content) -> (Creature, bool, Rgb) {
+/// What the last part of a name asks for, `a/b+c/d`. Where it is another entry than it was, both are said: `a/old>a/new`.
+fn asks(of: &str, content: &Content, old: bool) -> Asks {
+    let mut all = of.split('+').map(|w| {
+        let mut both = w.split('>');
+        let first = both.next().expect("an entry");
+        entry(if old { first } else { both.next().unwrap_or(first) }, content)
+    });
+    Asks([all.next(), all.next()])
+}
+
+/// `old` where it is asked of what was before.
+fn one(asked: &str, a: &Args, content: &Content, old: bool) -> (Creature, bool, Rgb) {
     let of: Vec<&str> = asked.split(':').collect();
     let rank = match of[2] {
         "boss" => Role::Boss,
         "miniboss" => Role::Miniboss,
         "critter" => Role::Critter,
+        "folk" => Role::Folk,
         _ => Role::Enemy,
     };
+    let asked = of.get(4).map_or(Asks::default(), |w| asks(w, content, old));
+    if rank == Role::Folk {
+        let breed = content.breeds.iter().find(|b| b.1 == of[1]);
+        let mut c = circumstances(&["open", "settled"], rank, 0.0);
+        c.asks = asked;
+        let mut rng = Rng::new(a.seed).fork(of[1]).nth(of[3].parse().expect("a number"));
+        let s = Species::of_breed(breed.expect("a breed").0, &c, rng.next_u64(), content);
+        return (s.member(0, content), true, LANDS[0].2);
+    }
     let plan = content.plans.iter().find(|p| p.1 == of[1]).expect("a plan");
     let mut rng = Rng::new(a.seed)
         .fork(of[1])
         .nth(of[3].parse().expect("a number"));
     let l = LANDS[rng.below(LANDS.len())];
     let mut c = circumstances(l.1, rank, 0.6);
-    if let Some(feature) = of.get(4) {
-        c.asks = Asks([Some(entry(feature, content)), None]);
-    }
+    c.asks = asked;
     let m = Species::new(plan.0, &c, rng.next_u64(), content).member(0, content);
     let had = m
         .from
@@ -820,24 +840,29 @@ fn reel(a: &Args, content: &Content, palette: &Palette) {
     let before = Content::folder(before).unwrap_or_else(|e| panic!("{}", e.join("\n")));
     for asked in &a.with {
         let of: Vec<&str> = asked.split(':').collect();
-        let both = [&before, content].map(|c| {
-            let (m, _, ground) = one(asked, a, c);
+        let both = [(&before, true), (content, false)].map(|(c, old)| {
+            let (m, _, ground) = one(asked, a, c, old);
             let rig = measure::Rig::new(&m, c);
-            (m, rig, ground)
+            let wanted = of.get(4).map_or(Asks::default(), |w| asks(w, c, old));
+            let own = |s: &&pa_life::Strike| {
+                let is = |w: &(&'static str, u16)| *w == ("attacks", s.of.index);
+                wanted.0.iter().flatten().any(is)
+            };
+            let blow = m.strikes.iter().find(own).or_else(|| m.strikes.first());
+            let blow = blow.map_or_else(Vec::new, |s| {
+                vec![s.windup.clone(), s.clip.clone(), s.recover.clone()]
+            });
+            (m, rig, ground, blow)
         });
         println!("{}: {} | {}", of[0], both[0].0.name, both[1].0.name);
-        let blow = |m: &Creature| -> Vec<String> {
-            let wanted = of.get(4).map(|f| entry(f, content));
-            let own = |s: &&pa_life::Strike| wanted == Some(("attacks", s.of.index));
-            let s = m.strikes.iter().find(own).or_else(|| m.strikes.first());
-            s.map_or_else(Vec::new, |s| {
-                vec![s.windup.clone(), s.clip.clone(), s.recover.clone()]
-            })
-        };
-        let walk = |_: &Creature| vec!["walk".to_owned()];
-        let idle = |_: &Creature| vec!["idle".to_owned()];
-        type Clips<'a> = &'a dyn Fn(&Creature) -> Vec<String>;
-        let all: [(&str, Clips<'_>, Dir8); 7] = [
+        let blow = |b: &[String]| b.to_vec();
+        let walk = |_: &[String]| vec!["walk".to_owned()];
+        let idle = |_: &[String]| vec!["idle".to_owned()];
+        type Clips<'a> = &'a dyn Fn(&[String]) -> Vec<String>;
+        let all: [(&str, Clips<'_>, Dir8); 10] = [
+            ("walk-sw", &walk, Dir8::SW),
+            ("idle-s", &idle, Dir8::S),
+            ("blow-s", &blow, Dir8::S),
             ("walk-e", &walk, Dir8::E),
             ("walk-s", &walk, Dir8::S),
             ("walk-se", &walk, Dir8::SE),
@@ -851,10 +876,10 @@ fn reel(a: &Args, content: &Content, palette: &Palette) {
                 continue;
             }
             let rows: Vec<Vec<(Bitmap, Vec<Stroke>, u32)>> = (both.iter())
-                .map(|(m, rig, _)| {
+                .map(|(m, rig, _, blow)| {
                     let baker = Baker::new(&m.model, a.px);
                     let mut row = Vec::new();
-                    for name in clips(m) {
+                    for name in clips(blow) {
                         let clip = &m.model.clips[&name];
                         let lasts = clip.seconds * 100.0 / f32::from(clip.frames);
                         for (f, b) in baker.strip(&name, view).into_iter().enumerate() {
@@ -874,10 +899,14 @@ fn reel(a: &Args, content: &Content, palette: &Palette) {
             let down = far(&|b| i32::from(b.h) - b.pivot.y);
             let (w, h) = ((left * 2) as usize, (up + down) as usize);
             let n = rows.iter().map(Vec::len).max().unwrap_or(0);
+            // Folk have no blows.
+            if n == 0 {
+                continue;
+            }
             let k = a.times.max(1);
             let mut plain = Canvas::new(w * n * k, h * 2 * k, WHITE);
             let mut boned = plain.clone();
-            for (y, (row, (m, _, ground))) in rows.iter().zip(&both).enumerate() {
+            for (y, (row, (m, _, ground, _))) in rows.iter().zip(&both).enumerate() {
                 let ground: Rgb = std::array::from_fn(|c| ground[c] * DUSK[c]);
                 let (sx, sy) = view.delta();
                 let round = m.going.stride * f32::from(a.px);
@@ -984,7 +1013,7 @@ fn compare(a: &Args, content: &Content, palette: &Palette) {
     };
     for asked in &a.with {
         let name = asked.split(':').next().expect("a name");
-        let (m, had, ground) = one(asked, a, content);
+        let (m, had, ground) = one(asked, a, content, false);
         let b = front(&m.model, a.px);
         // Where its head was in the first of these pictures.
         let kept = a.out.join(format!("{}.at", name));

@@ -1,6 +1,7 @@
 (
     slot: "tool",
     fit: (weight: 1),
+    words: ["two-handed"],
     sketch: (
         bones: [(name: "tool", role: "held", turn: (4, 3, 0))],
         parts: [

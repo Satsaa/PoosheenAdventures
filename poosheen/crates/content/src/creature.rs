@@ -723,6 +723,9 @@ pub enum Wish {
     Reach,
     At,
     Way,
+    /// From one bone to that on the other side with the role in `on`.
+    Toward,
+    Edge,
     Hold,
     Level,
 }

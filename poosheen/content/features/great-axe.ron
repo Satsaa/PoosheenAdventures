@@ -2,11 +2,12 @@
 (
     slot: "heavy-weapon",
     fit: (weight: 3, suits: [("brute", 1.6), ("guard", 1.5)]),
-    words: ["great-axe", "swings"],
+    words: ["great-axe", "swings", "two-handed"],
     names: ["Axe"],
     sketch: (
         dials: [("edge", (0.85, 1.25))],
         bones: [(name: "weapon", role: "held", turn: (0, -74, -88))],
+        grips: [(bone: "weapon", first: (0, 0.03, 0), second: Some((0, 0.03, -0.24)), to: Some((0, 0.03, 0.25)))],
         parts: [
             (bone: "weapon", skin: "wood", shape: Limb(to: (0, 0, 0.92), from_r: 0.027, to_r: 0.027), at: (0, 0.03, -0.30)),
             (bone: "weapon", skin: "metal", shape: Box(("0.055 * edge", 0.020, "0.060 * edge"), 0.012), at: ("0.055 * edge", 0.03, 0.48), mirror: true),

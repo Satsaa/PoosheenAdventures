@@ -158,6 +158,13 @@ impl Clips {
         let (flip, side, i, n) = (j.flip, j.side, j.i, j.n);
         let on = match &g.on {
             None => None,
+            Some(w) if g.aim == Wish::Toward => {
+                let mut all = body.joints.iter();
+                match all.position(|o| o.role == w.key && o.side == -j.side) {
+                    None => return,
+                    on => on,
+                }
+            }
             Some(w) => match body.seen(w.key, j) {
                 // Nothing to see it from, or to hold.
                 None => return,
@@ -169,6 +176,8 @@ impl Clips {
             (Wish::Reach, _) if end => Aim::Reach,
             (Wish::At, _) => Aim::At,
             (Wish::Way, _) => Aim::Way,
+            (Wish::Toward, Some(_)) => Aim::Toward,
+            (Wish::Edge, _) => Aim::Edge,
             (Wish::Level, _) => Aim::Level,
             (Wish::Hold, Some(on)) if end => match body.held(b, on) {
                 Some(aim) => aim,
@@ -224,7 +233,7 @@ impl Clips {
                 *b != first && j.role == own.role && j.own == own.own && j.side == -own.side
             });
             let Some(other) = other else { continue };
-            let busy = |g: &Goal| g.bone == *name(other) && g.aim != Aim::Way;
+            let busy = |g: &Goal| g.bone == *name(other) && !matches!(g.aim, Aim::Way | Aim::Edge);
             if self.goals.iter().any(busy) {
                 continue;
             }

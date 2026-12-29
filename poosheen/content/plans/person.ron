@@ -26,6 +26,8 @@
             (name: "arm", parent: "body", both: true, at: ("bw * 0.90", "0.10 + 0.04 * stoop", "bh * 0.34")),
             (name: "hand", parent: "arm", at: (0.05, 0.10, "-al")),
         ],
+        // Too short for an elbow: it points.
+        limbs: [(bones: ["arm", "hand"], bends: (0, -1, 0))],
         parts: [
             (bone: "foot", skin: "main", shape: Egg(("0.105 + 0.03 * bulk", "0.145 + 0.03 * bulk", 0.075)), at: (0, 0.02, 0)),
             (bone: "foot", skin: "main", shape: Limb(to: (0, "-0.10", "legs + 0.05"), from_r: 0.075, to_r: 0.10), at: (0, -0.02, 0.02), join: Soft(0.03)),
