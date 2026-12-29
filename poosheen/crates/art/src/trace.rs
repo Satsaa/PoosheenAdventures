@@ -4,7 +4,7 @@ use crate::grain::stands_out;
 use crate::pose::Camera;
 use crate::shape::{Faces, around};
 use crate::solid::{Member, Solid};
-use crate::vec::{add, dot, each, mul, sub, unit};
+use crate::vec::{add, dot, each, len, mul, sub, unit};
 use content::model::{Grain, Shape, V3};
 
 pub const NOTHING: f32 = f32::INFINITY;
@@ -258,6 +258,16 @@ impl<'a> Hull<'a> {
                 Shape::Egg(half) => egg(half),
                 Shape::Limb { to, from_r, to_r } if to != [0.0; 3] => {
                     Round::Rod(unit(to), from_r.max(to_r) + more)
+                }
+                Shape::Bough {
+                    to,
+                    bow,
+                    sway,
+                    from_r,
+                    to_r,
+                } if to != [0.0; 3] => {
+                    let off = |v: V3| len(sub(v, mul(unit(to), dot(v, unit(to)))));
+                    Round::Rod(unit(to), from_r.max(to_r) + off(bow) + off(sway) + more)
                 }
                 _ => Round::No,
             },

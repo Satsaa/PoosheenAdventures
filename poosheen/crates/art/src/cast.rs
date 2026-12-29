@@ -258,6 +258,15 @@ fn simple(p: &Placed, more: f32, camera: Camera, out: &mut Vec<Part>) {
         Shape::Limb { to, from_r, to_r } => {
             limb([0.0; 3], to, [from_r + more, to_r + more], &mut put)
         }
+        Shape::Bough { .. } => {
+            let Some(bend) = &p.bend else { return };
+            let mut last = 0.0;
+            for t in bend.stretches(0.02).skip(1) {
+                let ends = [last, t].map(|t| bend.radius(t) + more);
+                limb(bend.at(last), bend.at(t), ends, &mut put);
+                last = t;
+            }
+        }
         Shape::Ring { r, tube } => {
             let on = |i: usize| {
                 let turn = std::f32::consts::TAU * i as f32 / BEADS as f32;
@@ -412,7 +421,7 @@ mod tests {
         .expect("it is large enough")
     }
 
-    fn shapes() -> [Shape; 10] {
+    fn shapes() -> [Shape; 11] {
         [
             Shape::Ball(0.4),
             Shape::Egg([0.5, 0.3, 0.2]),
@@ -431,6 +440,13 @@ mod tests {
                 to: [0.3, -0.2, 0.6],
                 from_r: 0.2,
                 to_r: 0.08,
+            },
+            Shape::Bough {
+                to: [0.3, -0.2, 0.6],
+                bow: [0.2, 0.1, 0.0],
+                sway: [0.0, 0.05, 0.05],
+                from_r: 0.15,
+                to_r: 0.06,
             },
             Shape::Ring { r: 0.4, tube: 0.1 },
             Shape::Blade {

@@ -8,6 +8,7 @@
 
 mod answers;
 mod arms;
+pub mod bend;
 mod cluster;
 mod craft;
 pub mod creature;
@@ -18,6 +19,7 @@ pub mod formula;
 pub mod habit;
 
 mod flip;
+mod gnarl;
 mod holder;
 mod inside;
 pub mod item;

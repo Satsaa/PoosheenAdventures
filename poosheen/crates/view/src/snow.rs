@@ -75,7 +75,10 @@ pub fn crown(model: &Model) -> f32 {
         let (r, top, far) = match p.shape {
             Shape::Ball(r) => (r, 0.0, 0.0),
             Shape::Egg(h) | Shape::Box(h, _) => (h[0], 0.0, 0.0),
-            Shape::Limb { to, from_r, to_r } => (from_r.min(to_r), to[2], to[0]),
+            Shape::Limb { to, from_r, to_r }
+            | Shape::Bough {
+                to, from_r, to_r, ..
+            } => (from_r.min(to_r), to[2], to[0]),
             Shape::Drum { r, .. } => (r, 0.0, 0.0),
             Shape::Cone { base, height, .. } => (base, height * 0.3, 0.0),
             Shape::Ring { r, tube } => (r + tube, 0.0, 0.0),

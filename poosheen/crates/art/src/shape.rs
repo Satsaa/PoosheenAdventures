@@ -1,6 +1,7 @@
 //! Distances to the solid shapes, and the boxes they fit in.
 
 use crate::vec::{cross, dot, len, mul, sub};
+use content::bend::Bend;
 use content::model::{Shape, V3};
 
 /// The flat faces a crystal is cut into, made ready for many looks at it.
@@ -188,6 +189,7 @@ pub fn distance(shape: &Shape, p: V3) -> f32 {
             len(q.map(|v| v.max(0.0))) + q[0].max(q[1]).max(q[2]).min(0.0) - round
         }
         Shape::Limb { to, from_r, to_r } => limb(p, to, from_r, to_r),
+        Shape::Bough { .. } => Bend::of(shape).map_or(f32::MAX, |b| b.distance(p)),
         Shape::Drum { r, half, round } => {
             let round = round.min(r).min(half);
             let (a, b) = (length2(p[0], p[1]) - r + round, p[2].abs() - half + round);
@@ -296,6 +298,17 @@ pub fn around(shape: &Shape) -> (V3, V3) {
             to.map(|v| (-from_r).min(v - to_r)),
             to.map(|v| from_r.max(v + to_r)),
         ),
+        Shape::Bough { .. } => {
+            let far = |k: usize, way: f32| {
+                let mut side = [0.0; 3];
+                side[k] = way;
+                way * shape.reach(side)
+            };
+            (
+                std::array::from_fn(|k| far(k, -1.0)),
+                std::array::from_fn(|k| far(k, 1.0)),
+            )
+        }
         Shape::Drum { r, half, .. } => even([r, r, half]),
         Shape::Cone { base, tip, height } => {
             let r = base.max(tip);
@@ -336,7 +349,7 @@ pub fn thinnest(shape: &Shape) -> f32 {
     match *shape {
         Shape::Ball(r) => r,
         Shape::Egg(h) | Shape::Box(h, _) => h[0].min(h[1]).min(h[2]),
-        Shape::Limb { from_r, to_r, .. } => from_r.min(to_r),
+        Shape::Limb { from_r, to_r, .. } | Shape::Bough { from_r, to_r, .. } => from_r.min(to_r),
         Shape::Drum { r, half, .. } => r.min(half),
         Shape::Cone { base, tip, height } => base.max(tip).min(height * 0.5),
         Shape::Ring { tube, .. } => tube,

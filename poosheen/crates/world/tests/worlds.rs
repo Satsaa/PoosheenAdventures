@@ -1105,6 +1105,29 @@ fn boats_go_only_where_their_water_does() {
     assert!(seen > 0, "no boat anywhere, so this shows nothing");
 }
 
+/// A tree that gropes about like a hand is a fright only while it is seldom met.
+#[test]
+fn trees_seldom_grope_about() {
+    let seen = std::sync::Mutex::new((0, 0));
+    all(|_, made, _| {
+        let (mut groping, mut trees) = (0, 0);
+        for t in made.world.areas.iter().flat_map(|a| &a.things) {
+            if CONTENT.grown_of(t.thing).is_some() {
+                continue;
+            }
+            let tags = &CONTENT.things[Ref::new(t.thing)].tags;
+            let has = |tag: &str| tags.iter().any(|t| t.0 == tag);
+            trees += usize::from(has("tree"));
+            groping += usize::from(has("tree") && has("clawed"));
+        }
+        let mut seen = seen.lock().expect("no other check fell over");
+        *seen = (seen.0 + groping, seen.1 + trees);
+    });
+    let (groping, trees) = *seen.lock().expect("no other check fell over");
+    assert!(groping > 0, "none among {trees} trees");
+    assert!(groping * 150 < trees, "{groping} of {trees} trees");
+}
+
 #[test]
 fn what_grows_keeps_company() {
     all(|_, made, wrong| {

@@ -4,6 +4,7 @@
 //! Units are tiles. +x is east, +y south toward the viewer, +z up. A model faces south and stands on
 //! z = 0 with its footprint centred on the origin.
 
+use crate::bend::Bend;
 use crate::{Kind, Ramp, Ref, Shed, Sign};
 use core_::geom::Dir8;
 use serde::Deserialize;
@@ -624,7 +625,7 @@ impl Model {
         out.extend(shapes.filter_map(Shape::wrong).map(str::to_owned));
         for p in &self.parts {
             let (limb, web) = match p.shape {
-                Shape::Limb { .. } => (true, false),
+                Shape::Limb { .. } | Shape::Bough { .. } => (true, false),
                 Shape::Web { .. } => (true, true),
                 _ => (false, false),
             };
@@ -892,6 +893,18 @@ pub enum Shape<N = f32> {
         from_r: N,
         to_r: N,
     },
+    /// A limb that bends, as branches, stems and fingers do: one smooth line, thinner toward its end.
+    Bough {
+        to: [N; 3],
+        /// How far its middle is off the straight way there.
+        #[serde(default)]
+        bow: [N; 3],
+        /// How far it swings aside in its first half, and to the other side in its second.
+        #[serde(default)]
+        sway: [N; 3],
+        from_r: N,
+        to_r: N,
+    },
     /// Along z from its middle: radius, half height, rounding.
     Drum {
         r: N,
@@ -973,6 +986,7 @@ impl Shape {
                 from_r,
                 to_r,
             } => (from_r * long).max(to(end) + to_r * long),
+            Self::Bough { .. } => Bend::of(self).map_or(0.0, |b| b.reach(way)),
             Self::Drum { r, half, .. } => r * flat + half * way[2].abs(),
             Self::Cone { base, tip, height } => (base * flat).max(tip * flat + height * way[2]),
             Self::Ring { r, tube } => r * flat + tube * long,
@@ -1034,6 +1048,11 @@ impl Shape {
     pub fn across(mut self) -> Self {
         match &mut self {
             Self::Limb { to, .. } => to[0] = -to[0],
+            Self::Bough { to, bow, sway, .. } => {
+                for v in [to, bow, sway] {
+                    v[0] = -v[0];
+                }
+            }
             Self::Web { a, b, .. } => {
                 a[0] = -a[0];
                 b[0] = -b[0];
@@ -1056,6 +1075,19 @@ impl Shape {
             Self::Box(half, round) => Self::Box(all(half), round * by),
             Self::Limb { to, from_r, to_r } => Self::Limb {
                 to: all(to),
+                from_r: from_r * by,
+                to_r: to_r * by,
+            },
+            Self::Bough {
+                to,
+                bow,
+                sway,
+                from_r,
+                to_r,
+            } => Self::Bough {
+                to: all(to),
+                bow: all(bow),
+                sway: all(sway),
                 from_r: from_r * by,
                 to_r: to_r * by,
             },
