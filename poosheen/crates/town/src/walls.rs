@@ -395,7 +395,7 @@ impl Work<'_> {
         // further up for each tier, and nowhere else. Over one it goes straight.
         let aside = |main: usize, q: i32| {
             let fits = (0..=TIERS).contains(&q);
-            fits.then_some(1 + main * (TIERS as usize + 1) + q as usize)
+            fits.then(|| 1 + main * (TIERS as usize + 1) + q as usize)
         };
         const KINDS: usize = 2 * (TIERS as usize + 1) + 1;
         const EACH: usize = 8 * KINDS;
