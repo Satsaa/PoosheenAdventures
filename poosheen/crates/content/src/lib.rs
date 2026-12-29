@@ -20,6 +20,7 @@ pub mod habit;
 
 mod flip;
 mod gnarl;
+mod ground;
 mod holder;
 mod inside;
 pub mod item;
@@ -570,6 +571,7 @@ macro_rules! kinds {
                 }
                 if problems.is_empty() {
                     content.settle();
+                    content.lay();
                     content.arm(&mut problems);
                     content.craft(&mut problems);
                 }

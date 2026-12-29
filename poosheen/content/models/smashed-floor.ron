@@ -4,7 +4,7 @@
     kinds: 4,
     lets: [("big", "roll(1.9, 2.5, 1)")],
     skins: [
-        (ramp: "soot", bare: true),
+        (ramp: "soot", pressed: true),
         (ramp: "stone", grain: Some(Rock(0.22))),
         (ramp: "basalt", grain: Some(Rock(0.2))),
     ],

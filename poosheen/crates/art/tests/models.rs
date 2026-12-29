@@ -615,6 +615,90 @@ fn no_shadow_is_painted() {
     assert!(painted.is_empty(), "a shadow painted under {painted:?}");
 }
 
+/// What is part of the ground has no line around it, whoever else has one, and one that is used is no part of it.
+#[test]
+fn the_ground_has_no_outline() {
+    let mut many = 0;
+    for (_, name, t) in CONTENT.things.iter() {
+        let models = t.models.iter().map(|m| &CONTENT.models[m.0]);
+        for m in models.filter(|m| t.is_ground(m.front)) {
+            many += 1;
+            for member in std::iter::once(m).chain(m.kin.iter()) {
+                let d = Baker::new(member, 32).draw("idle", 0, Dir8::S);
+                assert!(!d.lines.contains(&Some(Line::Outline)), "{name} has one");
+            }
+        }
+    }
+    assert!(many > 40, "only {many} are part of the ground");
+    let ground = |name: &str| {
+        let (_, _, t) = CONTENT.things.iter().find(|t| t.1 == name).expect(name);
+        t.is_ground(CONTENT.models[t.models[0].0].front)
+    };
+    for name in [
+        "pebbles",
+        "footprints",
+        "leaf-heap",
+        "warm-eggstones",
+        "snowdrift",
+    ] {
+        assert!(ground(name), "{name} is none of it");
+    }
+    for name in ["hatch", "sinkhole", "rug", "stag-beetle", "tall-grass"] {
+        assert!(!ground(name), "{name} is part of it");
+    }
+}
+
+/// A print, a crack or a rune is a hollow: the pixels at its rim face its middle, whichever side they are on. It has no
+/// height, and nothing of it throws a shadow.
+#[test]
+fn what_is_pressed_in_faces_inward() {
+    let mut many = 0;
+    for (_, name, m) in CONTENT.models.iter() {
+        let drawn = |p: &Part| !m.skins[p.skin].is_mark();
+        let mut parts = m.parts.iter().filter(|p| drawn(p)).peekable();
+        if parts.peek().is_none() || !parts.all(|p| m.skins[p.skin].pressed) {
+            continue;
+        }
+        many += 1;
+        let b = Baker::new(m, 32).bake("idle", 0, Dir8::S);
+        assert!(b.parts.is_empty(), "{name} throws a shadow");
+        let here = |x: i32, y: i32| b.get(x, y).filter(|t| t.cover == Cover::Full);
+        let (mut inward, mut outward) = (0, 0);
+        for (x, y) in (0..i32::from(b.h)).flat_map(|y| (0..i32::from(b.w)).map(move |x| (x, y))) {
+            let Some(t) = here(x, y) else { continue };
+            assert_eq!(t.height, 0, "{name} rises at {x}, {y}");
+            for (axis, (dx, dy)) in [(0, (1, 0)), (1, (0, 1))] {
+                let (before, after) = (here(x - dx, y - dy), here(x + dx, y + dy));
+                let lean = i32::from(t.normal[axis]) - 128;
+                let into = match (before, after) {
+                    (None, Some(_)) => lean,
+                    (Some(_), None) => -lean,
+                    _ => continue,
+                };
+                inward += usize::from(into > 0);
+                outward += usize::from(into < 0);
+            }
+        }
+        assert!(inward > outward * 20, "{name}: {inward} in, {outward} out");
+    }
+    assert!(many > 5, "only {many} are pressed in");
+}
+
+/// Paint, rugs and runes lie in nobody's light, and what stands on such ground still does.
+#[test]
+fn what_lies_flat_throws_no_shadow() {
+    let of = |name: &str| {
+        let (_, _, m) = CONTENT.models.iter().find(|m| m.1 == name).expect(name);
+        Baker::new(m, 32).bake("idle", 0, Dir8::S).parts.len()
+    };
+    for name in ["bloom-ley", "bloom-seal", "rune-ring", "footprints", "rug"] {
+        assert_eq!(of(name), 0, "{name} throws one");
+    }
+    for name in ["snowdrift", "bones", "stump", "low-wall"] {
+        assert!(of(name) > 0, "{name} throws none");
+    }
+}
+
 /// Whatever leads down or in, and stands open.
 fn leads_on(t: &Thing) -> bool {
     const LEADS: [&str; 5] = [

@@ -17,10 +17,6 @@
         (name: "c", at: (0, 0, 0.02)),
     ],
     parts: [
-        // What fell off it, in heaps and not all round.
-        (skin: 2, shape: Egg((0.17, 0.12, 0.09)), at: (-0.2, 0.05, 0.02)),
-        (skin: 2, shape: Egg((0.11, 0.08, 0.06)), at: (0.05, 0.12, 0.01)),
-        (skin: 2, shape: Egg((0.08, 0.06, 0.04)), at: (0.3, 0.02, 0.01)),
         (bone: "a", skin: 0, shape: Limb(to: (-0.28, 0, 0.42), from_r: 0.1, to_r: 0.085), at: (-0.06, 0, 0)),
         (bone: "a", skin: 0, shape: Limb(to: (-0.28, 0.06, -0.16), from_r: 0.085, to_r: 0.03), at: (-0.34, 0, 0.42), join: Soft(0.03)),
         (bone: "a", skin: 1, shape: Cone(base: 0.055, tip: 0, height: 0.17), at: (-0.466, 0.027, 0.348), turn: (0, -20, 0)),

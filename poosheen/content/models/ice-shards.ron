@@ -6,7 +6,7 @@
     lets: [("n", "round(many)")],
     skins: [
         (ramp: "ice", shine: 0.9, polish: 0.5),
-        (ramp: "snowfield"),
+        (ramp: "snowfield", bare: true),
     ],
     parts: [
         (skin: 1, shape: Egg((0.36, 0.25, 0.06)), at: (0, 0.03, 0)),

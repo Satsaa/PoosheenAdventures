@@ -8,7 +8,7 @@
     skins: [
         (ramp: "ice", shine: 0.9, polish: 0.7, glow: 0.25),
         (ramp: "ice", glow: 1, bare: true, sheds: Some("crystal")),
-        (ramp: "snowfield"),
+        (ramp: "snowfield", bare: true),
         (ramp: "foam", shine: 0.9, polish: 0.7, glow: 0.4),
     ],
     bones: [

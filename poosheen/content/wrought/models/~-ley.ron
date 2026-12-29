@@ -2,8 +2,8 @@
 (
     kinds: 4,
     skins: [
-        (ramp: "~-glow", glow: 0.75, bare: true),
-        (ramp: "~-dim", glow: 0.45, bare: true),
+        (ramp: "~-glow", glow: 0.75, pressed: true),
+        (ramp: "~-dim", glow: 0.45, pressed: true),
         (ramp: "~-glow", glow: 1, bare: true, sheds: Some("~-motes")),
     ],
     bones: [(name: "a", at: (0.38, 0.05, 0.02)), (name: "b", at: (-0.36, -0.1, 0.02)), (name: "c", at: (0.1, 0.4, 0.02))],

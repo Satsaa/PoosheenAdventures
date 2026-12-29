@@ -7,7 +7,7 @@
     flip: "who % 2",
     skins: [
         (ramp: "stone", grain: Some(Rock(0.3))),
-        (ramp: "soil"),
+        (ramp: "soil", bare: true),
         (ramp: "soot"),
         (ramp: "petal-white"),
         (ramp: "petal-blue", glow: 1, bare: true, sheds: Some("cold-light")),

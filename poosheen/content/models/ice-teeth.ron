@@ -5,7 +5,7 @@
     dials: [("tall", (0.8, 1.15)), ("many", (5, 8.4))],
     skins: [
         (ramp: "ice", shine: 0.95, polish: 0.4, glow: 0.2),
-        (ramp: "snowfield"),
+        (ramp: "snowfield", bare: true),
         (ramp: "light", glow: 1, bare: true),
     ],
     bones: [

@@ -28,7 +28,7 @@
         lets: [("own", "mine * (1 + 0.5 * great)"), ("t", "thin * (1 + 0.7 * great)"), ("n", "floor(points)"), ("h", "tall * own")],
         skins: [
             (ramp: "$ramp", grain: Some(Rock(0.36))),
-            (ramp: "moss"),
+            (ramp: "moss", bare: true),
         ],
         local: $own,
         bones: [

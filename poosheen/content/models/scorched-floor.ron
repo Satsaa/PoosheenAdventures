@@ -2,9 +2,9 @@
 (
     kinds: 5,
     skins: [
-        (ramp: "soot", grain: Some(Rock(0.12))),
-        (ramp: "basalt", grain: Some(Rock(0.12))),
-        (ramp: "ember", glow: 0.9),
+        (ramp: "soot", grain: Some(Rock(0.12)), pressed: true),
+        (ramp: "basalt", grain: Some(Rock(0.12)), pressed: true),
+        (ramp: "ember", glow: 0.9, pressed: true),
     ],
     bones: [(name: "glow", at: (0, 0, 0.01))],
     parts: [

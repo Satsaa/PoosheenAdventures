@@ -389,6 +389,7 @@ const fn skin(ramp: u16) -> Skin {
         glow: 0.0,
         grain: None,
         bare: false,
+        pressed: false,
         sheds: None,
         beams: false,
         sheer: 0.0,
