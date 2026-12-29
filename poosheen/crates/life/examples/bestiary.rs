@@ -10,7 +10,9 @@
 //! `attacks` (whole attacks), `sleep` (eyes open and shut), `breeds`, `folk`, `bosses` and `minibosses` (each phase),
 //! `lineup` (many of them side by side), `bare` (great ones with the largest smooth patches, ringed), `blows` (three
 //! drawings of each attack of a great one), `asked` (each entry of `--with attacks/bite,coats/snow` on whatever plans can
-//! have it: an attack as every other drawing from windup to recovery, all else as fronts of `--many`), `speed`, `costs` (what a drawing of a boss of each plan takes).
+//! have it: an attack as every other drawing from windup to recovery, all else as fronts of `--many`), `speed`, `costs` (what a drawing of a boss of each plan takes),
+//! `compare` (`--with name:plan:rank:number:folder/feature,...`, which `views` knows as well: each one's head enlarged and the whole of it, named
+//! after `--name`; a later run with other content cuts out the same place).
 
 use art::preview::{Canvas, Lamp, Rgb, Sky};
 use art::{Baker, Bitmap, Palette};
@@ -38,6 +40,8 @@ struct Args {
     rank: Role,
     /// Of `asked`: folder and name.
     with: Vec<String>,
+    /// Of `compare`: which of the pictures these are.
+    name: String,
 }
 
 fn args() -> Args {
@@ -55,6 +59,7 @@ fn args() -> Args {
         clip: None,
         rank: Role::Enemy,
         with: Vec::new(),
+        name: "now".into(),
     };
     let list = |s: String| s.split(',').map(str::to_owned).collect();
     while let Some(w) = words.next() {
@@ -77,6 +82,7 @@ fn args() -> Args {
                     what => panic!("no rank called {what}"),
                 }
             }
+            "--name" => a.name = next(),
             "--night" => a.night = true,
             _ => a.out = w.into(),
         }
@@ -329,7 +335,20 @@ fn main() {
             }
         }
         "views" => {
-            for (r, n, _) in plans() {
+            // One asked for: from all sides, then asleep, hurt, dazed and on its way.
+            for asked in &a.with {
+                let (m, _, ground) = one(asked, &a, &content);
+                let baker = Baker::new(&m.model, a.px);
+                let sides = (0..8).map(|v| baker.bake("idle", 0, Dir8::S.turn(-v)));
+                sheet.row(sides.collect(), ground);
+                let some = [("sleep", 0), ("hurt", 1), ("stunned", 0), ("walk", 0)];
+                let some = some.into_iter().chain((1..5).map(|i| ("walk", i)));
+                sheet.row(
+                    some.map(|(c, f)| baker.bake(c, f, Dir8::S)).collect(),
+                    ground,
+                );
+            }
+            for (r, n, _) in plans().filter(|_| a.with.is_empty()) {
                 let mut rng = rng.fork(n);
                 let l = land(&mut rng);
                 let c = circumstances(l.0, a.rank, 0.4);
@@ -514,6 +533,7 @@ fn main() {
                 }
             }
         }
+        "compare" => return compare(&a, &content, &palette),
         "speed" => return speed(&content, &palette),
         "costs" => {
             for (r, n, _) in plans() {
@@ -621,6 +641,118 @@ fn main() {
         a.times,
         &a.out.join(format!("{name}-{}.png", a.px)),
     );
+}
+
+/// A creature asked for as name:plan:rank:number:feature, whether it has that feature, and the color of its ground.
+fn one(asked: &str, a: &Args, content: &Content) -> (Creature, bool, Rgb) {
+    let of: Vec<&str> = asked.split(':').collect();
+    let rank = match of[2] {
+        "boss" => Role::Boss,
+        "miniboss" => Role::Miniboss,
+        "critter" => Role::Critter,
+        _ => Role::Enemy,
+    };
+    let plan = content.plans.iter().find(|p| p.1 == of[1]).expect("a plan");
+    let mut rng = Rng::new(a.seed)
+        .fork(of[1])
+        .nth(of[3].parse().expect("a number"));
+    let l = LANDS[rng.below(LANDS.len())];
+    let mut c = circumstances(l.1, rank, 0.6);
+    if let Some(feature) = of.get(4) {
+        c.asks = Asks([Some(entry(feature, content)), None]);
+    }
+    let m = Species::new(plan.0, &c, rng.next_u64(), content).member(0, content);
+    let had = m
+        .from
+        .iter()
+        .any(|f| Some((f.folder, f.entry)) == c.asks.0[0]);
+    (m, had, l.2)
+}
+
+/// Some creatures one by one: all of it as large as in the game, and its head enlarged, for the same picture to be made
+/// with other content. Asked for as name:plan:rank:number:feature.
+fn compare(a: &Args, content: &Content, palette: &Palette) {
+    let how = &a.name;
+    let bare = |m: &Model| {
+        let mut m = m.clone();
+        m.marks.retain(|k| k.glint.is_none() && k.look.is_none());
+        m
+    };
+    for asked in &a.with {
+        let name = asked.split(':').next().expect("a name");
+        let (m, had, ground) = one(asked, a, content);
+        let b = front(&m.model, a.px);
+        // Where its head was in the first of these pictures.
+        let kept = a.out.join(format!("{}.at", name));
+        let spot = std::fs::read_to_string(&kept).unwrap_or_else(|_| {
+            let blind = front(&bare(&m.model), a.px);
+            let [mut x, mut y] = [[i32::MAX, i32::MIN]; 2];
+            for j in 0..i32::from(b.h) {
+                for i in 0..i32::from(b.w) {
+                    let at = (i - b.pivot.x, j - b.pivot.y);
+                    let old = blind.get(at.0 + blind.pivot.x, at.1 + blind.pivot.y);
+                    if b.get(i, j) != old {
+                        x = [x[0].min(at.0), x[1].max(at.0)];
+                        y = [y[0].min(at.1), y[1].max(at.1)];
+                    }
+                }
+            }
+            let eyes = m
+                .model
+                .marks
+                .iter()
+                .filter(|k| k.keep && (k.glint.is_some() || k.look.is_some()));
+            let bones: Vec<&String> = eyes.map(|k| k.on.as_ref().unwrap_or(&k.bone)).collect();
+            let wide = m.model.parts.iter().filter(|p| bones.contains(&&p.bone));
+            let wide = wide.map(|p| match p.shape {
+                content::model::Shape::Ball(r) => r,
+                content::model::Shape::Egg(h) | content::model::Shape::Box(h, _) => h[0],
+                _ => 0.0,
+            });
+            let wide = wide.fold(0.0, f32::max) * 2.0 * f32::from(a.px) * m.model.size;
+            let s = format!(
+                "{} {} {}",
+                (x[0] + x[1]) / 2,
+                (y[0] + y[1]) / 2,
+                wide.round()
+            );
+            std::fs::write(&kept, &s).expect("a file to write");
+            s
+        });
+        let n: Vec<i32> = spot
+            .split(' ')
+            .map(|v| v.parse().expect("a number"))
+            .collect();
+        println!("{}|{}|{}|{had}|{}x{}", name, m.name, n[2], b.w, b.h);
+        let side = (n[2] * 3 / 2).max(24);
+        let gap = side / 2 + 4;
+        let (px, py) = (b.pivot.x + gap, b.pivot.y + gap);
+        let mut sheet = Canvas::new(
+            (i32::from(b.w) + gap * 2) as usize,
+            (i32::from(b.h) + gap * 2) as usize,
+            std::array::from_fn(|k| ground[k] * DUSK[k]),
+        );
+        let sky = if a.night { Sky::NIGHT } else { Sky::DAY };
+        sheet.light(&sky, &[]);
+        sheet.put(&b, px, py, palette, &sky, &[]);
+        let cut = |x: i32, y: i32, w: i32, h: i32| {
+            let mut c = Canvas::new(w as usize, h as usize, [0.0; 3]);
+            for j in 0..h {
+                for i in 0..w {
+                    let (x, y) = ((x + i).max(0) as usize, (y + j).max(0) as usize);
+                    let from = x.min(sheet.w - 1) + y.min(sheet.h - 1) * sheet.w;
+                    c.pixels[(i + j * w) as usize] = sheet.pixels[from];
+                }
+            }
+            c
+        };
+        let file = |what: &str| a.out.join(format!("{}-{how}-{what}.png", name));
+        let head = cut(px + n[0] - side / 2, py + n[1] - side / 2, side, side);
+        save(&head, (480 / side).max(1) as usize, &file("head"));
+        let edge = gap - 6;
+        let (w, h) = (i32::from(b.w) + 12, i32::from(b.h) + 12);
+        save(&cut(edge, edge, w, h), 1, &file("whole"));
+    }
 }
 
 /// How long things take, on one thread.

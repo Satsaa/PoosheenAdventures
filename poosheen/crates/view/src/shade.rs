@@ -90,7 +90,10 @@ pub fn girth(model: &Model) -> f32 {
         let (r, low) = match p.shape {
             Shape::Ball(r) => (r, -r),
             Shape::Egg(h) | Shape::Box(h, _) => (h[0].max(h[1]), -h[2]),
-            Shape::Limb { to, from_r, to_r } => (
+            Shape::Limb { to, from_r, to_r }
+            | Shape::Bough {
+                to, from_r, to_r, ..
+            } => (
                 from_r.max(to_r) + to[0].abs() * 0.5,
                 (-from_r).min(to[2] - to_r),
             ),

@@ -4,6 +4,7 @@
 //! Units are tiles. +x is east, +y south toward the viewer, +z up. A model faces south and stands on
 //! z = 0 with its footprint centred on the origin.
 
+use crate::bend::Bend;
 use crate::{Kind, Ramp, Ref, Shed, Sign};
 use core_::geom::Dir8;
 use serde::Deserialize;
@@ -26,7 +27,7 @@ pub struct Model {
     pub marks: Vec<Mark>,
     /// By name. What does not move by itself says so by leaving out the `idle`: then it has a [`Clip::still`].
     pub clips: BTreeMap<String, Clip>,
-    /// Views that differ: 1 when it looks the same from everywhere, else 8.
+    /// Views that differ: 1 when it looks the same from everywhere or is only ever shown from its front, else 8.
     pub views: u8,
     /// How far it is drawn from the front rather than from high above, 0 to 1. What lies on or fills the
     /// ground is 0. Figures and trees look right near 0.5: the ground they cover is foreshortened, as in
@@ -323,6 +324,7 @@ impl Model {
             on: m.on.as_ref().map(|b| named(b)),
             skin: m.skin + skins,
             glint: m.glint.map(|g| g + skins),
+            look: m.look.map(|(l, s)| (l, s + skins)),
             shape: m.shape.times(size),
             at: far(m.at),
             ..m.clone()
@@ -470,6 +472,7 @@ impl Model {
                 bone: name.clone(),
                 skin: m.skin + first,
                 glint: m.glint.map(|g| g + first),
+                look: m.look.map(|(l, s)| (l, s + first)),
                 ..m.clone()
             }));
             for (clip, own) in &self.clips {
@@ -590,6 +593,7 @@ impl Model {
             .map(|p| (&p.bone, p.skin))
             .chain(self.marks.iter().map(|m| (&m.bone, m.skin)))
             .chain(self.marks.iter().filter_map(|m| Some((&m.bone, m.glint?))))
+            .chain(self.marks.iter().filter_map(|m| Some((&m.bone, m.look?.1))))
         {
             if !bone(on) {
                 out.push(format!("no bone {on}"));
@@ -621,7 +625,7 @@ impl Model {
         out.extend(shapes.filter_map(Shape::wrong).map(str::to_owned));
         for p in &self.parts {
             let (limb, web) = match p.shape {
-                Shape::Limb { .. } => (true, false),
+                Shape::Limb { .. } | Shape::Bough { .. } => (true, false),
                 Shape::Web { .. } => (true, true),
                 _ => (false, false),
             };
@@ -889,6 +893,18 @@ pub enum Shape<N = f32> {
         from_r: N,
         to_r: N,
     },
+    /// A limb that bends, as branches, stems and fingers do: one smooth line, thinner toward its end.
+    Bough {
+        to: [N; 3],
+        /// How far its middle is off the straight way there.
+        #[serde(default)]
+        bow: [N; 3],
+        /// How far it swings aside in its first half, and to the other side in its second.
+        #[serde(default)]
+        sway: [N; 3],
+        from_r: N,
+        to_r: N,
+    },
     /// Along z from its middle: radius, half height, rounding.
     Drum {
         r: N,
@@ -970,6 +986,7 @@ impl Shape {
                 from_r,
                 to_r,
             } => (from_r * long).max(to(end) + to_r * long),
+            Self::Bough { .. } => Bend::of(self).map_or(0.0, |b| b.reach(way)),
             Self::Drum { r, half, .. } => r * flat + half * way[2].abs(),
             Self::Cone { base, tip, height } => (base * flat).max(tip * flat + height * way[2]),
             Self::Ring { r, tube } => r * flat + tube * long,
@@ -1031,6 +1048,11 @@ impl Shape {
     pub fn across(mut self) -> Self {
         match &mut self {
             Self::Limb { to, .. } => to[0] = -to[0],
+            Self::Bough { to, bow, sway, .. } => {
+                for v in [to, bow, sway] {
+                    v[0] = -v[0];
+                }
+            }
             Self::Web { a, b, .. } => {
                 a[0] = -a[0];
                 b[0] = -b[0];
@@ -1053,6 +1075,19 @@ impl Shape {
             Self::Box(half, round) => Self::Box(all(half), round * by),
             Self::Limb { to, from_r, to_r } => Self::Limb {
                 to: all(to),
+                from_r: from_r * by,
+                to_r: to_r * by,
+            },
+            Self::Bough {
+                to,
+                bow,
+                sway,
+                from_r,
+                to_r,
+            } => Self::Bough {
+                to: all(to),
+                bow: all(bow),
+                sway: all(sway),
                 from_r: from_r * by,
                 to_r: to_r * by,
             },
@@ -1129,6 +1164,22 @@ pub struct Mark {
     /// For one that is kept: a single pixel of this skin at its upper left, where it is big enough to have
     /// one. The light in an eye.
     pub glint: Option<usize>,
+    /// For one that is kept: it is an eye that looks out of a dark place. How it looks, and the skin of the dark, which
+    /// is its lid, its rim and its pupil. Two such eyes never run into each other.
+    pub look: Option<(Gaze, usize)>,
+}
+
+/// The ways an eye can look out of the dark. Each is drawn for the pixels it has, from a single one to a large eye.
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Gaze {
+    /// A small light in a dark hollow.
+    Ember,
+    /// All its color, with an upright pupil. Only where it is three pixels wide: at any other size it is a slit.
+    Cat,
+    /// Its color under a heavy brow.
+    Scowl,
+    /// A narrow cut of light, slanting down to the middle.
+    Slit,
 }
 
 #[derive(Debug, Clone)]

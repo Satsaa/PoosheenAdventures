@@ -5,6 +5,7 @@ use crate::pose::{Camera, Joint, Names, rest};
 use crate::shape::{Faces, around, distance, thinnest};
 use crate::vec::{Mat, add, dot, each, len, mul, sub};
 use content::Model;
+use content::bend::Bend;
 use content::model::{Join, Shape, V3};
 use std::cell::OnceCell;
 
@@ -33,6 +34,8 @@ pub struct Placed {
     pub shape: Shape,
     /// Of what is cut flat.
     pub faces: Option<Box<Faces>>,
+    /// Of what is bent.
+    pub bend: Option<Box<Bend>>,
     /// World to shape.
     into: Mat,
     shift: V3,
@@ -69,6 +72,7 @@ impl Placed {
         let mut placed = Self {
             shape,
             faces: Faces::of(&shape).map(Box::new),
+            bend: Bend::of(&shape).map(Box::new),
             into,
             shift: [0.0; 3],
             out: sized.then(&own),
@@ -85,6 +89,10 @@ impl Placed {
         let (end, and) = (end.map(|e| self.inside(e)), and.map(|e| self.inside(e)));
         match &mut self.shape {
             Shape::Limb { to, .. } => *to = end.unwrap_or(*to),
+            Shape::Bough { to, .. } => {
+                *to = end.unwrap_or(*to);
+                self.bend = Bend::of(&self.shape).map(Box::new);
+            }
             Shape::Web { a, b, .. } => (*a, *b) = (end.unwrap_or(*a), and.unwrap_or(*b)),
             _ => {}
         }
@@ -105,9 +113,10 @@ impl Placed {
     }
 
     pub fn distance(&self, inside: V3) -> f32 {
-        let far = match &self.faces {
-            Some(f) => f.distance(inside),
-            None => distance(&self.shape, inside),
+        let far = match (&self.faces, &self.bend) {
+            (Some(f), _) => f.distance(inside),
+            (_, Some(b)) => b.distance(inside),
+            _ => distance(&self.shape, inside),
         };
         far * self.scale - self.grown
     }
@@ -171,7 +180,7 @@ impl Placed {
                     let e = disc(r) + tube * len(row);
                     (-e, e)
                 }
-                Shape::Crystal { .. } | Shape::Web { .. } => {
+                Shape::Crystal { .. } | Shape::Web { .. } | Shape::Bough { .. } => {
                     (-self.shape.reach(row.map(|v| -v)), self.shape.reach(row))
                 }
                 Shape::Box(..) | Shape::Blade { .. } => {

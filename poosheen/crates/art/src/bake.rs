@@ -1,7 +1,7 @@
 //! One drawing of a model.
 
 use crate::depth::Behind;
-use crate::face::stamps;
+use crate::face::{Dot, Stamp, near, stamps};
 use crate::grain::relief;
 use crate::line::{Drawn, Line, Scene};
 use crate::pose::{Camera, Joint, Names, drawings, pose, rest, time};
@@ -12,6 +12,9 @@ use crate::vec::{add, dot, mul, unit};
 use content::model::{Clip, Grain, Skin, V3};
 use content::{Model, Ramp, Ref, Shed};
 use core_::geom::{Dir8, Point};
+
+/// How far a mark may be moved along the picture to stay on the face, nearest first.
+const SHIFTS: [i32; 5] = [0, -1, 1, -2, 2];
 
 /// A step of the ramp, as a share of a texel's tone.
 pub const STEP: f32 = 255.0 / 6.0;
@@ -394,23 +397,26 @@ impl<'a> Baker<'a> {
         bitmap: &mut Bitmap,
         lines: &mut [Option<Line>],
     ) {
-        for s in stamps(self.model, joints, self.camera, self.px) {
-            let solid = |x: i32, y: i32| {
-                let i = frame.index(x, y)?;
-                let t = usize::from(top[i]?);
-                let hidden = matches!(lines[i], Some(Line::Outline | Line::Overlap));
-                (!hidden && solids[t].pieces.iter().any(|m| m.bone == s.on)).then_some((i, t))
-            };
+        let stamps = stamps(self.model, joints, self.camera, self.px);
+        let solid = |s: &Stamp, lines: &[Option<Line>], x: i32, y: i32| {
+            let i = frame.index(x, y)?;
+            let t = usize::from(top[i]?);
+            let hidden = matches!(lines[i], Some(Line::Outline | Line::Overlap));
+            (!hidden && solids[t].pieces.iter().any(|m| m.bone == s.on)).then_some((i, t))
+        };
+        // The solid each is on, and how well it fits there moved so many pixels along.
+        let place = |s: &Stamp| {
+            let solid = |x: i32, y: i32| solid(s, lines, x, y);
             // Only on the side that is turned this way.
             if dot(s.out, self.camera.away()) > -0.02 {
-                continue;
+                return None;
             }
             let from = start(s.at.0, s.at.1, self.camera);
             let to_middle: V3 = std::array::from_fn(|i| s.middle[i] - from[i]);
             let depth = dot(to_middle, self.camera.away());
             // At the rim the middle itself may be just outside: then a pixel nearer the bone decides.
             let mut found = None;
-            for shift in [0, -1, 1, -2, 2] {
+            for shift in SHIFTS {
                 let Some((_, t)) = solid(s.at.0 + shift, s.at.1) else {
                     continue;
                 };
@@ -420,41 +426,70 @@ impl<'a> Baker<'a> {
                     break;
                 }
             }
-            let Some(t) = found else { continue };
+            let t = found?;
             // An eye that touches the outline is lost in it, so a pixel of face beside it counts too.
             let fits = |shift: i32| {
                 let on = |x: i32, y: i32| solid(x, y).is_some_and(|(_, u)| u == t);
-                let whole = s.pixels.iter().filter(|p| on(p.0 + shift, p.1)).count();
-                let free = s
-                    .pixels
-                    .iter()
-                    .filter(|p| on(p.0 + shift - 1, p.1) && on(p.0 + shift + 1, p.1))
-                    .count();
+                let at = || s.pixels.iter().map(|p| (p.at.0 + shift, p.at.1));
+                let whole = at().filter(|&(x, y)| on(x, y)).count();
+                let free = at().filter(|&(x, y)| on(x - 1, y) && on(x + 1, y)).count();
                 whole * 2 + free
             };
-            let Some(shift) = [0, -1, 1, -2, 2]
-                .into_iter()
-                .max_by_key(|&k: &i32| (fits(k), -k.abs()))
-            else {
-                continue;
+            Some((t, SHIFTS.map(fits)))
+        };
+        let places: Vec<Option<(usize, [usize; 5])>> = stamps.iter().map(place).collect();
+        let best = |fits: [usize; 5]| {
+            let all = SHIFTS.into_iter().zip(fits);
+            all.max_by_key(|&(k, n)| (n, -k.abs())).map_or(0, |b| b.0)
+        };
+        let mut shifts: Vec<i32> = places.iter().map(|p| p.map_or(0, |p| best(p.1))).collect();
+        // Two eyes that would each be moved into the other keep their distance, and are moved as one.
+        for i in 1..stamps.len() {
+            if let (Some(a), Some(b)) = (places[i - 1], places[i])
+                && stamps[i].paired
+                && stamps[i].meets(shifts[i], &stamps[i - 1], shifts[i - 1])
+            {
+                let both = best(std::array::from_fn(|k| a.1[k] + b.1[k]));
+                (shifts[i - 1], shifts[i]) = (both, both);
+            }
+        }
+        let ramp = |skin: usize| self.model.skins[skin].ramp.index;
+        let placed = || stamps.iter().zip(&places).zip(&shifts);
+        let lights: Vec<_> = placed()
+            .filter(|((_, place), _)| place.is_some())
+            .flat_map(|((s, _), shift)| {
+                let lit = s.pixels.iter().find(|p| Some(p.skin) != s.dark);
+                let ramp = lit.map(|p| ramp(p.skin));
+                s.lit(*shift).into_iter().map(move |at| (at, ramp, s))
+            })
+            .collect();
+        for ((s, place), &shift) in placed() {
+            let Some((t, _)) = *place else { continue };
+            // A tooth right under an eye of its own color would be part of the eye.
+            let lost = |p: &Dot| {
+                let at = (p.at.0 + shift, p.at.1);
+                let gives_way = |to: &Stamp| {
+                    let above = to.own != s.own && to.at.1 < s.at.1;
+                    to.dark.is_some() || above && to.pixels.len() > s.pixels.len()
+                };
+                s.dark.is_none()
+                    && (lights.iter())
+                        .any(|l| near(l.0, at) && l.1 == Some(ramp(p.skin)) && gives_way(l.2))
             };
             let here: Vec<_> = s
                 .pixels
                 .iter()
-                .filter_map(|p| Some((*p, solid(p.0 + shift, p.1)?)))
+                .filter(|p| !lost(p))
+                .filter_map(|p| Some((*p, solid(s, lines, p.at.0 + shift, p.at.1)?)))
                 .filter(|(_, (_, u))| *u == t)
                 .map(|(p, (i, _))| (p, i))
                 .collect();
             for (p, i) in here {
-                let skin = match s.glint {
-                    Some((glint, at)) if at == p => glint,
-                    _ => s.skin,
-                };
-                let skin = &self.model.skins[skin];
+                let skin = &self.model.skins[p.skin];
                 lines[i] = None;
                 let texel = &mut bitmap.texels[i];
                 texel.ramp = skin.ramp.index.to_le_bytes();
-                texel.tone = 128;
+                texel.tone = p.tone;
                 texel.cover = Cover::Full;
                 texel.shine = byte(skin.shine);
                 texel.polish = byte(skin.polish);

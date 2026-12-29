@@ -5,6 +5,8 @@
     breaks: true,
     sketch: (
         dials: [("horns", (0.8, 1.3))],
-        parts: [(skin: "horn", shape: Limb(to: ("0.02 * horns", 0, "0.13 * horns"), from_r: "0.05 * horns", to_r: 0.01), at: ("hx * 0.42", "hy * 0.2", "hz * 0.82"), mirror: true)],
+        parts: [
+            (skin: "horn", horn: 1, shape: Bough(to: ("0.04 * horns", "-0.02 * horns", "0.14 * horns"), bow: ("0.02 * horns", 0, 0), from_r: "0.05 * horns", to_r: "0.009 * horns"), at: ("hx * 0.42", "hy * 0.2", "hz * 0.82"), mirror: true),
+        ],
     ),
 )

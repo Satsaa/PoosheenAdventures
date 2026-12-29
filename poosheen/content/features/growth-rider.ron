@@ -10,7 +10,7 @@
             (bone: "rider", skin: "main", shape: Egg(("rr", "rr * 0.92", "rr * 0.80")), at: (0, 0, "rr * 0.66"), join: Soft(0.05)),
         ],
         marks: [
-            (bone: "rider", skin: "glare", shape: Egg((0.042, 0.03, 0.026)), at: ("rr * 0.42", "rr * 0.80", "rr * 0.76"), mirror: true, keep: true, glint: "glare"),
+            (bone: "rider", skin: "glare", shape: Egg(("rr * 0.24", 0.03, "rr * 0.24")), at: ("rr * 0.42", "rr * 0.80", "rr * 0.76"), mirror: true, keep: true, look: (Scowl, "eye")),
         ],
     ),
 )

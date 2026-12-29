@@ -45,11 +45,11 @@ fn eyes(seen: &Bitmap, blind: &Model, px: u16, view: Dir8) -> usize {
 
 /// The same without its eyes, if it has any.
 fn blind(model: &Model) -> Option<Model> {
-    // Eyes are what glints, what is on the same bone, and marks with the same skins.
+    // Eyes are what looks or glints, what is on the same bone, and marks with the same skins.
     let eyes: Vec<String> = model
         .marks
         .iter()
-        .filter(|m| m.glint.is_some())
+        .filter(|m| m.glint.is_some() || m.look.is_some())
         .map(|m| m.bone.clone())
         .collect();
     if eyes.is_empty() {
@@ -112,6 +112,7 @@ pub fn bare(model: &Model, px: u16, view: Dir8, spared: &[&str]) -> Bare {
         plain.skins.push(painted(m.skin, PAINT + i));
         m.skin = plain.skins.len() - 1;
         m.glint = None;
+        m.look = None;
     }
     let b = Baker::new(&plain, px).bake("idle", 0, view);
     let of = |t: &Texel| usize::from(u16::from_le_bytes(t.ramp));

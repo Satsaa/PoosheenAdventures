@@ -1,7 +1,7 @@
 // All that is seen under the ridge is a glint.
 (
     slot: "eyes",
-    fit: (weight: 2, needs: ["foe"], suits: [("boss", 3), ("miniboss", 2), ("brute", 2), ("charger", 2), ("heavy", 1.5)], never: ["visored", "ghostly", "armored-head", "chitin"]),
+    fit: (weight: 3.5, needs: ["foe"], suits: [("boss", 3), ("miniboss", 2), ("brute", 2), ("charger", 2), ("heavy", 1.5)], never: ["visored", "ghostly", "armored-head", "chitin", "dragon"]),
     words: ["glaring"],
     names: ["Scowling"],
     sketch: (
@@ -13,7 +13,7 @@
         ],
         marks: [
             (on: "@", skin: "eye", shape: Egg(("hx * 0.36", 0.03, "hz * 0.26")), at: ("ex", "ey", "ez"), mirror: true),
-            (on: "@", skin: "glare", shape: Limb(to: ("0.10 * eyes", 0, 0.03), from_r: 0.028, to_r: 0.014), at: ("ex - 0.05 * eyes", "ey", "ez - 0.02"), mirror: true, keep: true, glint: "glare"),
+            (on: "@", skin: "glare", shape: Egg(("min(hx * 0.21, hz * 0.26) * eyes", 0.03, "min(hx * 0.21, hz * 0.26) * eyes")), at: ("ex", "ey", "ez - 0.01"), mirror: true, keep: true, look: (Scowl, "eye")),
         ],
     ),
     shut: (marks: [(on: "@", skin: "eye", shape: Limb(to: (0.12, 0, 0.02), from_r: 0.014, to_r: 0.010), at: ("ex - 0.05", "ey", "ez - 0.02"), mirror: true, keep: true)]),

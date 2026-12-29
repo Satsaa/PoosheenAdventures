@@ -246,6 +246,19 @@ impl Shape {
                 from_r: from_r * all,
                 to_r: to_r * all,
             },
+            Self::Bough {
+                to,
+                bow,
+                sway,
+                from_r,
+                to_r,
+            } => Self::Bough {
+                to: times(to, by),
+                bow: times(bow, by),
+                sway: times(sway, by),
+                from_r: from_r * all,
+                to_r: to_r * all,
+            },
             Self::Drum { r, half, round: e } => Self::Drum {
                 r: r * round(0, 1),
                 half: half * by[2],
