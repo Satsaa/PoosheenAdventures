@@ -1,6 +1,6 @@
 (
     about: "Not a graveyard. They just lie close together.",
-    at: [("bog", 2), ("wooded", 1.5), ("settled", 0.3), ("dry", 0.6)],
+    at: [("bog", 2), ("wooded", 1.5), ("settled", 0.3), ("dry", 0.2)],
     only: ["grass", "wooded", "bog", "cold", "dry"],
     never: ["sky", "aloft"],
     thick: 0.16,

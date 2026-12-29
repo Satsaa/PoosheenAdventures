@@ -5,5 +5,7 @@
     models: [("crooked-grave", 1)],
     strays: 0.32,
     solid: true,
+    // Blue goes with green, grey and black, and seldom with orange.
+    fits: Some((at: [("dry", 0.2), ("hot", 0.5), ("sand", 0.6), ("beach", 0.5), ("sun", 0.15), ("clouds", 0.5)], apart: 3, instead: [("gravestone", 1)])),
     light: Some((color: 0x4ea4f4, reach: 2.4, height: 0.35, power: 0.6, flicker: 0.3)),
 )

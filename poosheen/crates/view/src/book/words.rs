@@ -53,6 +53,13 @@ const FIELDS: &[(&str, &str, How)] = &[
     ("dressings.room", "Water for each", How::Unit("tiles")),
     ("habitat.on", "Grows on", How::Plain),
     ("habitat.never", "Never on", How::Plain),
+    ("fits.at", "Stays", How::Percent),
+    (
+        "fits.apart",
+        "From one to the next, at least",
+        How::Unit("tiles"),
+    ),
+    ("fits.instead", "Elsewhere", How::Plain),
     ("light.color", "Light", How::Plain),
     ("light.reach", "Light reaches", How::Unit("tiles")),
     ("light.height", "", How::Hidden),

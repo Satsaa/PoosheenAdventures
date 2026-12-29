@@ -1,15 +1,18 @@
 (
-    name: "Cages",
-    about: "Two are empty. The third only seems so.",
+    name: "Cage",
+    about: "The straw under it is fresh.",
     serves: ["room", "passage", "treasure", "key", "switch", "lookout"],
-    only: ["castle", "dungeon", "tower"],
+    at: [(at: "castle", weight: 2), (at: "temple", weight: 0.2), (at: "home", weight: 0)],
+    only: ["dungeon"],
+    weight: 0.2,
     place: Head,
     lay: [
-        "gg.g",
-        ".b..",
+        "sgb",
+        "...",
     ],
     key: {
         'g': Things([("hanging-cage", 1)]),
         'b': Things([("bones", 1)]),
+        's': Things([("haystack", 1)]),
     },
 )

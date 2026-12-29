@@ -1227,6 +1227,9 @@ pub struct Thing {
     /// Where it can live at all, for what grows.
     #[serde(default)]
     pub habitat: Option<Habitat>,
+    /// Where it looks at home, whoever put it there.
+    #[serde(default)]
+    pub fits: Option<Fits>,
     /// What comes with it where it grows or lies by itself: ferns under a tree, splinters round a boulder.
     #[serde(default)]
     pub company: Vec<Company>,
@@ -1311,12 +1314,42 @@ impl Thing {
 }
 impl Kind for Thing {
     const FOLDER: &'static str = "things";
+    fn together(all: &crate::Set<Self>, out: &mut Vec<(String, String)>) {
+        // Nothing may count on what it is, and ways stay as they are.
+        let plain = |t: &Self| {
+            t.gate.is_none()
+                && t.mechanism.is_none()
+                && t.actor.is_none()
+                && t.item.is_none()
+                && t.span.is_none()
+        };
+        for (_, name, t) in all.iter() {
+            let Some(fits) = &t.fits else { continue };
+            if !plain(t) {
+                out.push((name.into(), "only what nobody counts on `fits`".into()));
+            }
+            for (i, _) in &fits.instead {
+                let o = &all[*i];
+                let alike = (o.size, o.solid, o.stands) == (t.size, t.solid, t.stands);
+                if !alike || !plain(o) || o.fits.is_some() {
+                    let why = format!(
+                        "{} cannot stand there instead: it has to be as wide, as solid and as plain, and fit anywhere",
+                        all.name(*i)
+                    );
+                    out.push((name.into(), why));
+                }
+            }
+        }
+    }
     fn problems(&self, out: &mut Vec<String>) {
         if self.posts.iter().any(|p| p.looks > 7) {
             out.push("one looks one of eight ways, 0 to 7".into());
         }
         if let Some(h) = &self.holds {
             h.problems(self.solid, out);
+        }
+        if self.fits.as_ref().is_some_and(|f| f.instead.is_empty()) {
+            out.push("something has to stand where it does not fit".into());
         }
     }
 }
@@ -1384,6 +1417,22 @@ pub struct Company {
 }
 const fn beside() -> u8 {
     1
+}
+
+/// How well something goes with where it was put. One that does not is made another, so that rooms, scenes and streets
+/// may name it freely.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Fits {
+    /// How likely it stays, by tags of the country, the ground, the place and its theme, `"inside"` and `"home"`:
+    /// all that hold count, 1 is for sure, and so is anywhere that none is said of.
+    #[serde(default)]
+    pub at: crate::Factors,
+    /// Tiles from one to the next at least.
+    #[serde(default)]
+    pub apart: u8,
+    /// What stands there otherwise: as wide and as solid.
+    pub instead: Vec<(Ref<Thing>, f32)>,
 }
 
 /// What a plant needs. Warmth and wetness go from 0 to 1, as the land has them.

@@ -1,0 +1,18 @@
+(
+    name: "Wall of urns",
+    about: "All facing out, so that nobody misses anything.",
+    serves: ["passage", "room", "treasure", "secret", "antechamber"],
+    at: [(at: "grave", weight: 2)],
+    only: ["crypt", "grave"],
+    tension: 0.35,
+    cells: (1, 2),
+    outlines: [(Long, 3), (Rect, 1)],
+    symmetric: 0.9,
+    lit: 0.7,
+    puts: [
+        (what: Things([("urn", 3), ("wax-candles", 2), ("bone-reliquary", 0.3)]), at: Sides, many: 0.4),
+        (what: Things([("weeping-statue", 2), ("bone-reliquary", 1), ("soul-pillar", 1)]), at: Head, many: 0.8),
+        (what: Things([("candle-stand", 1)]), at: Doors, many: 0.5),
+    ],
+    foes: 0.7,
+)

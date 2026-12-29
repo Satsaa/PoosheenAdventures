@@ -5,5 +5,5 @@
     at: [("end", 0.2), ("dry", 0.2)],
     build: House(shells: [("chapel", 1)], wide: (7, 9), deep: (6, 8), floors: (1, 2)),
     beside: [("statue", 3), ("wax-candles", 1), ("fire-bowl", 1)],
-    court: [("pool-court", 1), ("grave-court", 1)],
+    court: [("pool-court", 1), ("crypt-yard", 2), ("grave-court", 0.5)],
 )

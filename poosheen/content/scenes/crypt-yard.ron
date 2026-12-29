@@ -1,0 +1,23 @@
+(
+    name: "Crypt yard",
+    about: "Those who could not pay to lie inside.",
+    often: 0,
+    foes: ["night", "ghostly"],
+    decay: (0.1, 0.8),
+    lays: [
+        ["rc.......cr", "r.........r", "rg.g...g.gr", "r.........r", "rg.g...g.gr", "rp.......pr", "rrrrrGrrrrr", "    ...    "],
+        ["wt.......tw", "w.g.....g.w", "w.........w", "wg.g...g.gw", "w.p.......w", "wg.g...g.gw", "wc..F....cw", "wwwwwGwwwww", "    ...    "],
+        ["rt.s...s.tr", "r.........r", "rg.g...g.gr", "r.........r", "rrrrrGrrrrr", "    ...    "],
+    ],
+    key: {
+        'r': Worn([("iron-railing", 1)], [("iron-railing", 5), ("thorn-bush", 1)]),
+        'w': Worn([("low-wall", 1)], [("low-wall", 5), ("rubble", 1)]),
+        'G': Any([("grave-gate", 1)]),
+        'g': Worn([("gravestone", 5), ("fresh-grave", 0.5)], [("crooked-grave", 3), ("gravestone", 2), ("open-grave", 1)]),
+        't': Any([("dead-tree", 2), ("twisted-tree", 1)]),
+        's': Any([("weeping-statue", 1)]),
+        'p': Any([("grave-poppies", 3), ("wilted-flowers", 1)], 0.8),
+        'c': Worn([("candle-stand", 1), ("torch", 1)], [("dead-lamp", 1), ("cold-lamp", 2)]),
+        'F': Foe,
+    },
+)

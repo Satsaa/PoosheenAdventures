@@ -823,10 +823,12 @@ impl Plan<'_> {
             };
             let mut gate = before;
             if let Some((r, sketch)) = kept {
-                let at = Point::new(before.x - sketch.w / 2, before.y);
+                // Before a hole too: nothing lies on the hole itself.
+                let top = door.y + 1;
+                let at = Point::new(door.x - sketch.w / 2, top);
                 let staged = crate::scenes::lay_out(self, *r, z, at, sketch, &words, rng);
                 self.courts.push(staged);
-                gate = Point::new(before.x, before.y + sketch.h - 1);
+                gate = Point::new(door.x, top + sketch.h - 1);
             }
             let f = &mut self.fields[field];
             for y in 0..=2 {
@@ -962,7 +964,7 @@ impl Plan<'_> {
                 self.raise(z, shells, (at, size), floors, ruin, rng)
                     .map(|p| (p, None))
             }
-            Setting::Hole(t, lift) => self.hole_site(z, *t, rng).map(|p| (p, Some(*lift))),
+            Setting::Hole(t, lift) => self.hole_site(z, *t, court, rng).map(|p| (p, Some(*lift))),
             Setting::Body(t) => {
                 let content = self.content;
                 let kind = &content.things[*t];
@@ -1127,14 +1129,23 @@ impl Plan<'_> {
         Some(Point::new(at.x + w / 2, at.y + h - 1))
     }
 
-    fn hole_site(&mut self, z: u32, t: Ref<Thing>, rng: &mut Rng) -> Option<Point> {
+    fn hole_site(
+        &mut self,
+        z: u32,
+        t: Ref<Thing>,
+        court: Option<&(Ref<Scene>, Sketch)>,
+        rng: &mut Rng,
+    ) -> Option<Point> {
         let zone = &self.zones[z as usize];
         let field = zone.field;
         let f = &self.fields[field];
         let mut spots = Vec::new();
         for _ in 0..60 {
             let p = zone.tiles[rng.below(zone.tiles.len())];
-            if f.room_at(p) >= 2 && f.use_at(p) == Use::Free {
+            if f.room_at(p) >= 2
+                && f.use_at(p) == Use::Free
+                && self.court_fits(z, court, p.step(Dir8::S))
+            {
                 spots.push((p, self.lonely(z, p)));
             }
         }

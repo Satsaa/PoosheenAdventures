@@ -106,12 +106,20 @@ fn the_small_map_leads_where_it_shows() {
     // Its corners are no land.
     v.mini_tap(0, 0);
     assert_eq!(v.tile_under(320.0, 200.0), to);
-    // A place of two floors: the second plate is the other one, and one is back where it was bright.
-    v.visit_at((13, Point::new(13, 38)), None);
-    inside(&mut v);
-    v.mini_tap(5, 17);
-    assert_eq!(v.areas().1, 14);
-    inside(&mut v);
-    v.mini_tap(5, 7);
-    assert_eq!(v.areas().1, 13);
+    // The first place of two floors: a plate leads to the other one, and there one leads back.
+    let plate = |v: &mut Viewer, to: &dyn Fn(usize) -> bool| {
+        inside(v);
+        (0..7).any(|n| {
+            v.mini_tap(5, 7 + 10 * n);
+            to(v.areas().1)
+        })
+    };
+    let two = (1..v.areas().0.len()).any(|k| {
+        v.go(k, None);
+        plate(&mut v, &|now| now != k) && {
+            assert!(plate(&mut v, &|now| now == k), "no way back to {k}");
+            true
+        }
+    });
+    assert!(two, "no place has two floors");
 }
