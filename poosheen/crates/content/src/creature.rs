@@ -1120,6 +1120,15 @@ impl<N> Shape<N> {
             Self::Egg(h) => h.iter().for_each(each),
             Self::Box(h, r) => h.iter().chain([r]).for_each(each),
             Self::Limb { to, from_r, to_r } => to.iter().chain([from_r, to_r]).for_each(each),
+            Self::Bough {
+                to,
+                bow,
+                sway,
+                from_r,
+                to_r,
+            } => (to.iter().chain(bow).chain(sway))
+                .chain([from_r, to_r])
+                .for_each(each),
             Self::Drum { r, half, round } => [r, half, round].into_iter().for_each(each),
             Self::Cone { base, tip, height } => [base, tip, height].into_iter().for_each(each),
             Self::Ring { r, tube } => [r, tube].into_iter().for_each(each),
@@ -1162,6 +1171,22 @@ impl<N> Shape<N> {
                 let to = three(to);
                 Shape::Limb {
                     to,
+                    from_r: f(from_r),
+                    to_r: f(to_r),
+                }
+            }
+            Self::Bough {
+                to,
+                bow,
+                sway,
+                from_r,
+                to_r,
+            } => {
+                let (to, bow, sway) = (three(to), three(bow), three(sway));
+                Shape::Bough {
+                    to,
+                    bow,
+                    sway,
                     from_r: f(from_r),
                     to_r: f(to_r),
                 }

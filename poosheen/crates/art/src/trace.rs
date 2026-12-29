@@ -4,7 +4,8 @@ use crate::grain::stands_out;
 use crate::pose::Camera;
 use crate::shape::{Faces, around};
 use crate::solid::{Member, Solid};
-use crate::vec::{add, dot, each, mul, sub, unit};
+use crate::vec::{add, dot, each, len, mul, sub, unit};
+use content::bend::Bend;
 use content::model::{Grain, Shape, V3};
 
 pub const NOTHING: f32 = f32::INFINITY;
@@ -129,14 +130,20 @@ impl Layer {
             ends: solid.ends,
         };
         let away = camera.away();
-        let boxes: Vec<Hull> = solid
-            .pieces
-            .iter()
-            .map(|m| Hull::new(m, solid.softest, away, camera))
-            .collect();
+        let mut boxes: Vec<(usize, Hull)> = Vec::with_capacity(solid.pieces.len());
+        for (n, m) in solid.pieces.iter().enumerate() {
+            match &m.placed.bend {
+                // A bent limb leaves most of its box empty: one for each stretch of it.
+                Some(b) => {
+                    boxes.extend(Hull::along(b, m, solid.softest, away, camera).map(|h| (n, h)))
+                }
+                None => boxes.push((n, Hull::new(m, solid.softest, away, camera))),
+            }
+        }
         // Each member is looked for only where its box is on the picture: great creatures have many small ones.
         let mut sights = vec![Sight::NOTHING; layer.away.len()];
-        for (n, (m, hull)) in solid.pieces.iter().zip(&boxes).enumerate() {
+        for (n, hull) in boxes {
+            let m = &solid.pieces[n];
             let f = hull.seen(m, camera, frame);
             for y in f.y0..f.y1 {
                 for x in f.x0..f.x1 {
@@ -228,15 +235,48 @@ enum Round<'a> {
     Faces(&'a Faces, f32),
     /// One over half its size.
     Egg(V3),
-    /// Direction of its axis and its thickness.
-    Rod(V3, f32),
+    /// A place on its axis, the direction of that and its thickness.
+    Rod(V3, V3, f32),
 }
 
 impl<'a> Hull<'a> {
+    /// What a member is larger by than its shape.
+    fn more(m: &Member, soft: f32, camera: Camera) -> f32 {
+        (soft * 0.5 + stands_out(m.grain) + m.placed.grown + 0.02 / camera.px) / m.placed.scale
+    }
+
+    /// Those of the stretches of a bent limb.
+    fn along(
+        bend: &Bend,
+        m: &Member,
+        soft: f32,
+        away: V3,
+        camera: Camera,
+    ) -> impl Iterator<Item = Self> {
+        let way = m.placed.way_in(away);
+        let all = bend.stretches(0.02).count() - 1;
+        let more = Self::more(m, soft, camera) + bend.off(all);
+        let part = move |i: usize| i as f32 / all as f32;
+        (0..all).map(move |i| {
+            let (a, b) = (bend.at(part(i)), bend.at(part(i + 1)));
+            let r = bend.radius(part(i)).max(bend.radius(part(i + 1))) + more;
+            let to = sub(b, a);
+            Self {
+                lo: std::array::from_fn(|k| a[k].min(b[k]) - r),
+                hi: std::array::from_fn(|k| a[k].max(b[k]) + r),
+                way,
+                round: if len(to) > 1e-6 {
+                    Round::Rod(a, unit(to), r)
+                } else {
+                    Round::No
+                },
+            }
+        })
+    }
+
     fn new(m: &'a Member, soft: f32, away: V3, camera: Camera) -> Self {
         let (lo, hi) = around(&m.placed.shape);
-        let more =
-            (soft * 0.5 + stands_out(m.grain) + m.placed.grown + 0.02 / camera.px) / m.placed.scale;
+        let more = Self::more(m, soft, camera);
         let egg = |half: V3| {
             // An egg made larger on every side is not quite an egg: the more uneven, the more it needs.
             let (a, b) = (
@@ -257,7 +297,7 @@ impl<'a> Hull<'a> {
                 Shape::Ball(r) => egg([r; 3]),
                 Shape::Egg(half) => egg(half),
                 Shape::Limb { to, from_r, to_r } if to != [0.0; 3] => {
-                    Round::Rod(unit(to), from_r.max(to_r) + more)
+                    Round::Rod([0.0; 3], unit(to), from_r.max(to_r) + more)
                 }
                 _ => Round::No,
             },
@@ -293,9 +333,9 @@ impl<'a> Hull<'a> {
             Round::No => (f32::MIN, f32::MAX),
             Round::Faces(faces, more) => return faces.crossed(from, self.way, more),
             Round::Egg(scale) => through(each(from, scale), each(self.way, scale), 1.0)?,
-            Round::Rod(axis, r) => {
+            Round::Rod(foot, axis, r) => {
                 let off = |v: V3| sub(v, mul(axis, dot(v, axis)));
-                through(off(from), off(self.way), r)?
+                through(off(sub(from, foot)), off(self.way), r)?
             }
         };
         let (mut near, mut far) = round;

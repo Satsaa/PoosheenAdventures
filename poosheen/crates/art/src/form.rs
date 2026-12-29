@@ -245,18 +245,29 @@ fn sheets(web: Web, at: &Spread, placed: &Placed) -> Net {
 fn grid(m: &Member, fine: f32) -> Grid {
     let shape = &m.placed.shape;
     let more = stands_out(m.grain) + m.placed.grown;
+    let along = |to: V3| {
+        let way = unit(to);
+        let least = (0..3).fold(0, |a, i| if way[i].abs() < way[a].abs() { i } else { a });
+        let aside = unit(cross(
+            way,
+            std::array::from_fn(|i| f32::from(u8::from(i == least))),
+        ));
+        [aside, cross(way, aside), way]
+    };
     let (axes, lo, hi) = match *shape {
+        Shape::Bough { to, .. } if len(to) > 1e-6 => {
+            let axes = along(to);
+            (
+                axes,
+                axes.map(|a| -shape.reach(mul(a, -1.0))),
+                axes.map(|a| shape.reach(a)),
+            )
+        }
         Shape::Limb { to, from_r, to_r } if len(to) > 1e-6 => {
-            let way = unit(to);
-            let least = (0..3).fold(0, |a, i| if way[i].abs() < way[a].abs() { i } else { a });
-            let aside = unit(cross(
-                way,
-                std::array::from_fn(|i| f32::from(u8::from(i == least))),
-            ));
             let r = from_r.max(to_r);
             let long = len(to);
             (
-                [aside, cross(way, aside), way],
+                along(to),
                 [-r, -r, (-from_r).min(long - to_r)],
                 [r, r, from_r.max(long + to_r)],
             )
@@ -267,7 +278,11 @@ fn grid(m: &Member, fine: f32) -> Grid {
         }
     };
     let mut cell: V3 = std::array::from_fn(|i| {
-        let long = hi[i] - lo[i] + 2.0 * more;
+        // What is bent is not as thick as the room it takes.
+        let long = match *shape {
+            Shape::Bough { from_r, to_r, .. } if i < 2 => from_r.max(to_r) * 2.0,
+            _ => hi[i] - lo[i],
+        } + 2.0 * more;
         // Walls that are left by a cut are thinner than the part.
         let least = if m.cuts.is_empty() {
             LEAST
@@ -1065,6 +1080,7 @@ impl Form {
             let m = &solid.pieces[me];
             let leads = match (s.own.pieces[0].placed.shape, m.placed.shape) {
                 (Shape::Limb { to: was, .. }, Shape::Limb { to, .. })
+                | (Shape::Bough { to: was, .. }, Shape::Bough { to, .. })
                     if self.model.parts[m.part].toward.is_some() =>
                 {
                     Some((was, to))
