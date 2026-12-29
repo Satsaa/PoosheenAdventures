@@ -1118,6 +1118,9 @@ fn drops_lead_down_and_secrets_are_hidden() {
             if !l.back {
                 drops.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let up = [
+                    "flight-up",
+                    "spiral-up",
+                    "house-ladder-up",
                     "stairs-up",
                     "stairs-down",
                     "steps-out",
@@ -1256,4 +1259,237 @@ fn large_halls_have_more_than_one_scene() {
         }
     });
     assert!(most.into_inner() > 1);
+}
+
+/// Links that are no door in a wall: stairs, ladders, hatches and what one climbs in a house.
+fn between(x: &Inside) -> impl Iterator<Item = &core_::Link> {
+    let door = |l: &&core_::Link| {
+        let mut ways = x.ways.iter();
+        ways.any(|w| w.area == l.from.0 && w.tiles.contains(&l.from.1))
+    };
+    x.links.iter().filter(move |l| !door(l))
+}
+
+/// One comes out where one went in, on the next floor: right there by a ladder or a hatch, and behind the wall by
+/// stairs that go through it. There are two floors below the ground, three above it and none between.
+#[test]
+fn stairs_come_out_where_they_go_in() {
+    let wrong = std::sync::Mutex::new(Vec::new());
+    let many = std::sync::atomic::AtomicUsize::new(0);
+    each(0..core_::trials(60), |name, seed, _, x| {
+        let mut bad = Vec::new();
+        for a in &x.areas {
+            if ![-2, -1, 1, 2, 3].contains(&a.floor) {
+                bad.push(format!("a floor {}", a.floor));
+            }
+        }
+        let numbers: BTreeSet<i8> = x.areas.iter().map(|a| a.floor).collect();
+        if numbers.len() != x.areas.len() {
+            bad.push("two floors of one number".into());
+        }
+        for l in between(x) {
+            many.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let floor = |e: (u32, Point)| x.areas[e.0 as usize].floor;
+            if core_::rise(floor(l.from), floor(l.to)).abs() != 1 {
+                bad.push(format!("from {} to {}", floor(l.from), floor(l.to)));
+            }
+            let (p, q) = (l.from.1, l.to.1);
+            let far = (p.x - q.x).abs().max((p.y - q.y).abs());
+            // Stairs of stone go into a wall, whatever else goes straight up or down.
+            let through = [(l.from.0, p), (l.to.0, q)].iter().all(|(k, p)| {
+                let tile = x.areas[*k as usize].tile(*p);
+                !tile.is_some_and(|t| t.cells.iter().all(|c| c.form == Form::Floor))
+            });
+            if far > if through { 3 } else { 0 } {
+                bad.push(format!("{far} tiles from {:?} to {:?}", l.from, l.to));
+            }
+        }
+        let mut all = wrong.lock().expect("no panic");
+        all.extend(bad.into_iter().map(|b| format!("{name} {seed}: {b}")));
+    });
+    let wrong = wrong.into_inner().expect("no panic");
+    assert!(many.into_inner() > 200);
+    assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
+}
+
+/// Whoever goes in at one mouth and east below the ground does not come out in the west.
+#[test]
+fn mouths_lie_to_each_other_as_they_do_outside() {
+    let turned = std::sync::Mutex::new((0, Vec::new()));
+    each(0..core_::trials(60), |name, seed, brief, x| {
+        for i in 0..x.doors.len() {
+            for j in i + 1..x.doors.len() {
+                let (a, b) = (&brief.entrances[i], &brief.entrances[j]);
+                if a.field != b.field {
+                    continue;
+                }
+                let way = |a: Point, b: Point| (f64::from(b.x - a.x), f64::from(b.y - a.y));
+                let (o, n) = (way(a.at, b.at), way(x.doors[i].at, x.doors[j].at));
+                let long = o.0.hypot(o.1) * n.0.hypot(n.1);
+                let mut all = turned.lock().expect("no panic");
+                all.0 += 1;
+                if o.0 * n.0 + o.1 * n.1 < 0.5 * long {
+                    all.1.push(format!("{name} {seed}: {o:?} became {n:?}"));
+                }
+            }
+        }
+    });
+    let (many, wrong) = turned.into_inner().expect("no panic");
+    assert!(many > 30, "only {many}");
+    assert!(wrong.is_empty(), "{} of {many}: {wrong:#?}", wrong.len());
+}
+
+/// What one climbs in a house is never in the way to a door, nor anything in the way to it, and mostly stands by the
+/// north wall.
+#[test]
+fn climbs_of_a_house_leave_its_doors_free() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let (all, north) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    each(0..core_::trials(60), |name, seed, brief, x| {
+        if brief.plot.is_empty() {
+            return;
+        }
+        let ends: Vec<(u32, Point)> = between(x).flat_map(|l| [l.from, l.to]).collect();
+        for l in between(x) {
+            assert_eq!(l.from.1, l.to.1, "{name} {seed}: its ends lie apart");
+        }
+        for (k, p) in &ends {
+            let at = format!("{name} {seed}: floor {k}, {p:?}");
+            let area = &x.areas[*k as usize];
+            let here = |t: &&Placed| usize::from(t.thing) < CONTENT.things.len() && t.at == *p;
+            let mut own = area.things.iter().filter(here);
+            assert!(
+                own.any(|t| !CONTENT.things[Ref::new(t.thing)].solid),
+                "{at}: there is nothing to climb"
+            );
+            let mut doors: Vec<Point> = x
+                .doors
+                .iter()
+                .filter(|d| d.area == *k)
+                .map(|d| d.at)
+                .collect();
+            let ways = x.ways.iter().filter(|w| w.area == *k && !w.sight);
+            doors.extend(ways.flat_map(|w| w.tiles.clone()));
+            let near = |d: &Point| (d.x - p.x).abs() + (d.y - p.y).abs() < 3;
+            assert!(!doors.iter().any(near), "{at}: it stands before a door");
+            all.fetch_add(1, Ordering::Relaxed);
+            let wall = laws::whole_wall(area, p.step(Dir8::N));
+            north.fetch_add(usize::from(wall == Some(Dir8::S)), Ordering::Relaxed);
+            // From where one steps off, one gets to every door of the room past what stands there.
+            let Some(room) = x.rooms.iter().find(|r| r.area == *k && r.tiles.contains(p)) else {
+                panic!("{at}: it is in no room");
+            };
+            let free = |q: Point| {
+                room.tiles.contains(&q)
+                    && solids(area, q).is_empty()
+                    && !ends.iter().any(|e| e == &(*k, q))
+            };
+            // One steps off to the south, but from under what hides it wherever there is space.
+            let hidden = area.things.iter().filter(here).any(|t| {
+                let tags = &CONTENT.things[Ref::new(t.thing)].tags;
+                tags.iter().any(|t| t.0.starts_with("hidden"))
+            });
+            let first = if hidden { *p } else { p.step(Dir8::S) };
+            assert!(hidden || free(first), "{at}: one cannot step off");
+            let mut seen = BTreeSet::from([first]);
+            let mut open = vec![first];
+            while let Some(q) = open.pop() {
+                for d in [Dir8::N, Dir8::E, Dir8::S, Dir8::W] {
+                    if free(q.step(d)) && seen.insert(q.step(d)) {
+                        open.push(q.step(d));
+                    }
+                }
+            }
+            // Of a door only the tile right before it is in the room, unless something stands there that opens.
+            for d in &doors {
+                let front = [Dir8::N, Dir8::E, Dir8::S, Dir8::W].map(|s| d.step(s));
+                let mut own = front
+                    .into_iter()
+                    .chain([*d])
+                    .filter(|q| room.tiles.contains(q))
+                    .peekable();
+                if own.peek().is_some() {
+                    assert!(
+                        own.any(|q| seen.contains(&q)),
+                        "{at}: no way to the door at {d:?}"
+                    );
+                }
+            }
+        }
+    });
+    let (all, north) = (all.into_inner(), north.into_inner());
+    assert!(all > 30, "only {all}");
+    assert!(north * 10 >= all * 8, "{north} of {all} by the north wall");
+}
+
+/// A hut has a ladder where a castle has stairs. A thing of their own stands at both ends, up at one and down at the
+/// other.
+#[test]
+fn better_houses_have_better_stairs() {
+    use content::storeys::{Climb, Leads};
+    let ways = Climb::ALL
+        .into_iter()
+        .flat_map(|c| [Leads::Up, Leads::Down].map(|l| (c, l)));
+    let files: Vec<(String, String)> = ways
+        .map(|(c, l)| {
+            let tag = c.tag(l).expect("it leads somewhere");
+            let size = if c == Climb::Flight { 2 } else { 1 };
+            let text = format!(
+                "(name: \"{tag}\", about: \"For a test.\", tags: [\"{tag}\"], size: ({size}, 1), models: [(\"hatch\", 1)])"
+            );
+            (format!("things/{tag}.ron"), text)
+        })
+        .collect();
+    let files: Vec<(&str, &str)> = files.iter().map(|f| (f.0.as_str(), f.1.as_str())).collect();
+    let more = Content::embedded_with(&files).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    // How many there are of each kind.
+    let count = |shell: &str| -> [u32; 3] {
+        let shell = &more.shells[more.shells.find(shell).expect("it is there")];
+        let mut all = [0; 3];
+        for seed in 0..core_::trials(160) {
+            let mut brief = briefs::brief(
+                &more,
+                ["house", "family", "inn", "shop"][seed as usize % 4],
+                seed,
+            );
+            brief.climbs.clone_from(&shell.climbs);
+            let x = build(&brief, &more, seed);
+            assert!(
+                x.verdict.troubles.is_empty(),
+                "{seed}: {:?}",
+                x.verdict.troubles
+            );
+            for l in between(&x) {
+                let kind = |(k, p): (u32, Point), leads: Leads| {
+                    let things = &x.areas[k as usize].things;
+                    let known = things
+                        .iter()
+                        .filter(|t| t.at == p && usize::from(t.thing) < more.things.len());
+                    let tags: Vec<&content::Tag> = known
+                        .flat_map(|t| &more.things[Ref::new(t.thing)].tags)
+                        .collect();
+                    let is = |c: &Climb| tags.iter().any(|t| Some(t.0.as_str()) == c.tag(leads));
+                    Climb::ALL.iter().position(is)
+                };
+                let floor = |e: (u32, Point)| x.areas[e.0 as usize].floor;
+                let leads = if floor(l.to) > floor(l.from) {
+                    Leads::Up
+                } else {
+                    Leads::Down
+                };
+                let (a, b) = (kind(l.from, leads), kind(l.to, leads.back()));
+                assert_eq!(a, b, "{seed}: two ends of two sorts");
+                // What is hidden is none of them.
+                if let Some(k) = a {
+                    all[k] += 1;
+                }
+            }
+        }
+        all
+    };
+    let [poor, rich] = ["hut", "castle"].map(count);
+    println!("flights, spirals and ladders in huts {poor:?}, in castles {rich:?}");
+    let ladders = |of: [u32; 3]| f64::from(of[2]) / f64::from(of.iter().sum::<u32>());
+    assert!(ladders(poor) > 0.6, "{poor:?}");
+    assert!(ladders(rich) < 0.35, "{rich:?}");
 }

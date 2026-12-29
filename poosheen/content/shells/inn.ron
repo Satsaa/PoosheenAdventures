@@ -11,4 +11,5 @@
     chimney: ("fieldstone", 1),
     climbers: [("leaf", 0.2)],
     night: 0.4,
+    climbs: [(Ladder, 1), (Spiral, 2), (Flight, 6)],
 )

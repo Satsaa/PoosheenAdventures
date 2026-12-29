@@ -82,7 +82,7 @@ wire! {
     Placed { thing, at, level, facing, span, seed, role }
     Link { from, to, back }
     RegionInfo { name, biome, parent, label }
-    Area { name, kind, w, h, tiles, things, buildings, owner, regions, flow, dim, shade, mood, home }
+    Area { name, kind, w, h, tiles, things, buildings, owner, regions, flow, dim, shade, mood, home, floor }
     Building { shell, at, w, h, cells, floors, doors, level, family, seed, ruin }
     Grown { seed, member, plan, way, breed, variant, showdown, rank, threat, words }
     World { seed, areas, links, start, sight, grown, notes }

@@ -9,4 +9,5 @@
     windows: (size: (0.36, 0.36), head: Round, glass: "glass", bars: (1, 1), share: 0.7, lit: (ramp: "window-light", share: 0.7)),
     door: (ramp: "brick_blue", knob: "iron", head: Arched, size: (0.66, 0.92)),
     chimney: ("fieldstone", 1),
+    climbs: [(Ladder, 3), (Spiral, 1), (Flight, 3)],
 )

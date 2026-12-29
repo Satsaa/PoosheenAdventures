@@ -10,4 +10,5 @@
     awning: (cloths: [("roof-red", 1), ("brick_blue", 1)], likely: 1, wide: 3),
     // So that nobody tries the goods at night.
     night: 0.12,
+    climbs: [(Ladder, 3), (Spiral, 1), (Flight, 3)],
 )

@@ -1,6 +1,7 @@
 //! What dungeons, temples, caves and houses are made from: sorts of places, themes, what rooms are for,
 //! and the ideas whole places are built around.
 
+use crate::storeys::Climb;
 use crate::{
     Ability, Do, Find, Hollow, Kind, Lives, Material, Mood, Ref, Role, Rule, Tag, Thing, Wanted,
 };
@@ -51,6 +52,16 @@ pub struct Place {
     /// Its own light, one of these by weight, whatever its theme is.
     #[serde(default)]
     pub moods: Vec<(Ref<Mood>, f32)>,
+    /// How likely the way goes up where it has to leave a floor. Else it goes down.
+    #[serde(default = "half")]
+    pub up: f32,
+    /// How likely a room is reached from the floor above or below, though there is space beside the one before it.
+    #[serde(default)]
+    pub stairs: f32,
+    /// What joins its floors within the rooms, by weight, unless the shell of the house says so. Where nothing is given it is
+    /// stairs behind a wall, or a hatch and a ladder.
+    #[serde(default)]
+    pub climbs: Vec<(Climb, f32)>,
 }
 impl Kind for Place {
     const FOLDER: &'static str = "places";
@@ -221,6 +232,9 @@ pub struct Purpose {
     /// How it is cut out of the rock, if that matters to it: a fight needs a hall.
     #[serde(default)]
     pub hollow: Option<Hollow>,
+    /// Factors on what leads up or down to it from the next floor: an attic has a ladder.
+    #[serde(default)]
+    pub climbs: Vec<(Climb, f32)>,
 }
 impl Kind for Purpose {
     const FOLDER: &'static str = "rooms";

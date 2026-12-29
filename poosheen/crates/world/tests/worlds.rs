@@ -437,6 +437,12 @@ fn every_hatch_and_every_stair_leads_somewhere_else() {
                 "hidden-ladder",
                 "stairs-down",
                 "stairs-up",
+                "flight-down",
+                "flight-up",
+                "spiral-down",
+                "spiral-up",
+                "house-ladder-down",
+                "house-ladder-up",
             ];
             t.tags.iter().any(|x| tags.contains(&x.0.as_str()))
         })
@@ -456,6 +462,30 @@ fn every_hatch_and_every_stair_leads_somewhere_else() {
                     let name = &CONTENT.things[Ref::new(t.thing)].name;
                     wrong.push(format!("{name} at {:?} of area {k}", t.at));
                 }
+            }
+        }
+    });
+}
+
+/// Every link of a whole world goes to the floor next to its own, which its name tells, and nowhere is there a floor 0.
+#[test]
+fn floors_are_numbered_and_none_is_left_out() {
+    all(|_, made, wrong| {
+        let w = &made.world;
+        let floor = |k: u32| w.areas[k as usize].floor;
+        for l in &w.links {
+            let up = core_::rise(floor(l.from.0), floor(l.to.0));
+            if up.abs() > 1 {
+                wrong.push(format!("{up} floors by {l:?}"));
+            }
+        }
+        for a in &w.areas {
+            if ![-2, -1, 1, 2, 3].contains(&a.floor) || a.dim.is_none() && a.floor != 1 {
+                wrong.push(format!("{} is floor {}", a.name, a.floor));
+            }
+            let own = a.name.rsplit_once(", floor ").map(|n| n.1.to_owned());
+            if own.is_some_and(|n| n != a.floor.to_string()) {
+                wrong.push(format!("{} is floor {}", a.name, a.floor));
             }
         }
     });
