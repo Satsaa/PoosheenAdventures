@@ -636,7 +636,8 @@ fn worlds_come_out_the_same_on_every_machine() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// Whether of this town, of another, or older than the towns. Only large worlds have towns with walls.
+/// Whether of this town, of another, or older than the towns. Nor is one torn at a corner. Only large worlds have towns
+/// with walls.
 #[test]
 fn no_town_wall_hides_a_window_or_a_door() {
     let is_wall = |b: &core_::Building| {
@@ -651,6 +652,21 @@ fn no_town_wall_hides_a_window_or_a_door() {
         let all = made.world.areas[0].buildings.iter().filter(known);
         let (walls, houses): (Vec<_>, Vec<_>) = all.partition(|b| is_wall(b));
         assert!(!walls.is_empty(), "no town of seed {seed} has a wall");
+        let on: BTreeSet<(i32, i32)> = (walls.iter())
+            .flat_map(|b| {
+                let w = i32::from(b.w);
+                let cells = (0..).zip(&b.cells).filter(|(_, c)| **c != 0);
+                cells.map(move |(k, _)| (b.at.x + k % w, b.at.y + k / w))
+            })
+            .collect();
+        for (x, y) in &on {
+            for dx in [-1, 1] {
+                let has = |dx: i32, dy: i32| on.contains(&(x + dx, y + dy));
+                if has(dx, 1) && !has(dx, 0) && !has(0, 1) {
+                    wrong.push(format!("seed {seed}: the wall is torn at {x},{y}"));
+                }
+            }
+        }
         for b in walls {
             if let Some(h) = houses.iter().find(|h| CONTENT.hides(b, h)) {
                 let (b, h) = (b.at, h.at);

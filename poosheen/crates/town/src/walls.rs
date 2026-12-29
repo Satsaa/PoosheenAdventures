@@ -3,16 +3,17 @@
 //! the way is told by [`crate::rise`].
 
 use crate::House;
-use crate::rise::{PARTS, Rise, rises};
+use crate::rise::{PARTS, rises};
 use crate::work::{
     ALIEN, BUILT, DOCK, DOOR, GOAL, KEPT, PATH, PLOT, SPAN, SQUARE, STREET, THING, VEIL, WALLED,
     WAY, Work,
 };
 use content::hidden;
+use content::settle::Walls;
 use content::{Ref, Shell, Stands, Thing};
 use core_::{Building, Form, Placed, Stand};
 use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use std::collections::{BTreeSet, BinaryHeap};
 
 /// Tiles between what is built and the wall, at least.
 const ROOM: i32 = 2;
@@ -28,6 +29,8 @@ const TURN: f32 = 2.5;
 /// How dear the line around a town may be for each tile that it would have at least. Broad water is, though no wall is
 /// built there as a rule.
 const DEAR: f32 = 4.0;
+/// How many lines are looked at for one without a hole at a corner.
+const TRIES: usize = 6;
 /// How much of a tower there is over the walk that leads to it, at least, in tiles.
 const DOORWAY: f32 = 0.95;
 
@@ -78,10 +81,30 @@ impl Work<'_> {
         // Around everything if that can be, or what lies far out stays outside, as suburbs do.
         let found = [1.9, 1.5, 1.2, 0.9].into_iter().find_map(|far| {
             let core = self.core_of(far * self.core)?;
-            let lies = self.lies(&core, walls.wall, wall_high);
-            Some((self.ring(&core, &lies)?, lies))
+            let mut lies = self.lies(&core, walls.wall, wall_high);
+            // Beside a slope a wall is higher than elsewhere and hides more. How high only a whole line tells, and
+            // where that makes a hole at a corner another line is looked for.
+            for left in (0..TRIES).rev() {
+                let line = self.ring(&core, &lies)?;
+                let stands = self.stands(&line, &walls);
+                let n = line.len();
+                let mut torn = false;
+                for (k, (x, y)) in line.iter().enumerate() {
+                    let i = (y * self.g.w + x) as usize;
+                    let one = || self.building(walls.wall, [*x, *y, x + 1, y + 1], 1, &stands, 0);
+                    if lies[i] == Lies::Ground && !self.shows(&one()) {
+                        lies[i] = Lies::Kept;
+                        let (a, b) = (line[(k + n - 1) % n], line[(k + 1) % n]);
+                        torn |= a.0 != b.0 && a.1 != b.1;
+                    }
+                }
+                if !torn || left == 0 {
+                    return Some((line, stands, lies));
+                }
+            }
+            None
         });
-        let Some((line, mut lies)) = found else {
+        let Some((line, stands, mut lies)) = found else {
             return;
         };
         let w = self.g.w;
@@ -97,11 +120,6 @@ impl Work<'_> {
                 over.iter().for_each(|p| lies[of(p)] = Lies::Lake);
             }
         }
-        let shell = &self.content.shells[walls.wall];
-        let tall = (shell.storey_of(1, 1, 1) * PARTS as f32).round() as i32;
-        let tiles: Vec<_> = line.iter().map(|p| (*p, self.tier(p.0, p.1))).collect();
-        let rises = rises(&tiles, tall, i32::from(walls.rise));
-        let stands = self.stands(&line, &rises, &lies);
         let first = self.houses.len();
         let before = self.reach();
         let seed = r.next_u64() as u32;
@@ -187,9 +205,13 @@ impl Work<'_> {
     }
 
     /// How each tile of the line stands, by tile of the window.
-    fn stands(&self, line: &[(i32, i32)], rises: &[Rise], lies: &[Lies]) -> Vec<Stand> {
+    fn stands(&self, line: &[(i32, i32)], walls: &Walls) -> Vec<Stand> {
+        let shell = &self.content.shells[walls.wall];
+        let tall = (shell.storey_of(1, 1, 1) * PARTS as f32).round() as i32;
+        let tiles: Vec<_> = line.iter().map(|p| (*p, self.tier(p.0, p.1))).collect();
+        let rises = rises(&tiles, tall, i32::from(walls.rise));
         let n = line.len();
-        let mut out = vec![Stand::default(); lies.len()];
+        let mut out = vec![Stand::default(); self.marks.len()];
         for (k, (r, (x, y))) in rises.iter().zip(line).enumerate() {
             let i = (y * self.g.w + x) as usize;
             let (a, b) = (line[(k + n - 1) % n], line[(k + 1) % n]);
@@ -526,6 +548,7 @@ impl Work<'_> {
                             && self.marks[i] & taken == 0
                     })
                 }) && self.unseen(*a, *b, 2, high)
+                    && self.passes(*a, *b, stands)
                     && {
                         let b = self.building(shell, [*a, *b, a + 2, b + 2], floors, stands, seed);
                         self.spares(&b) && self.shows(&b)
@@ -536,6 +559,48 @@ impl Work<'_> {
                 since = 0;
             }
         }
+    }
+
+    /// Whether one still gets by a tower two by two wherever one gets by the wall alone. Where a cliff is near it might
+    /// fill all that is left, and the world would take it down again, with the wall in its place.
+    fn passes(&self, x: i32, y: i32, stands: &[Stand]) -> bool {
+        const NEAR: i32 = 12;
+        let own = self.tile(x, y).map(|i| self.g.level[i]);
+        let foot = |a: i32, b: i32| (x..x + 2).contains(&a) && (y..y + 2).contains(&b);
+        let open = |a: i32, b: i32| {
+            (a - x).abs() <= NEAR
+                && (b - y).abs() <= NEAR
+                && self.tile(a, b).is_some_and(|i| {
+                    self.g.free[i] == 15
+                        && Some(self.g.level[i]) == own
+                        && self.marks[i] & BUILT == 0
+                        && stands[i] == Stand::default()
+                })
+        };
+        let flood = |from: (i32, i32), tower: bool| {
+            let mut seen = BTreeSet::from([from]);
+            let mut stack = vec![from];
+            while let Some((a, b)) = stack.pop() {
+                for (dx, dy) in WAYS {
+                    let to = (a + dx, b + dy);
+                    if open(to.0, to.1) && !(tower && foot(to.0, to.1)) && seen.insert(to) {
+                        stack.push(to);
+                    }
+                }
+            }
+            seen
+        };
+        let spare = [(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)];
+        spare.into_iter().filter(|p| open(p.0, p.1)).all(|p| {
+            let beside = |q: &(i32, i32)| {
+                !foot(q.0, q.1) && WAYS.iter().any(|(dx, dy)| foot(q.0 + dx, q.1 + dy))
+            };
+            let about: Vec<_> = flood(p, false).into_iter().filter(beside).collect();
+            about.first().is_none_or(|a| {
+                let still = flood(*a, true);
+                about.iter().all(|q| still.contains(q))
+            })
+        })
     }
 
     /// Straight pieces that cover some tiles: the long ones along rows first.
