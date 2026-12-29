@@ -7,7 +7,7 @@
     gaits: [("scuttle", 1)],
     size: (0.9, 1.05),
     sketch: (
-        dials: [("bulk", (0, 1)), ("legs", (0.07, 0.24)), ("head", (0, 1)), ("pairs", (1.6, 4.4)), ("reach", (0, 1)), ("lean", (0, 1))],
+        dials: [("bulk", (0, 1)), ("legs", (0.07, 0.24)), ("head", (0, 1)), ("pairs", (1.6, 4.4)), ("reach", (0, 1)), ("lean", (0, 1)), ("stout", (0.9, 1.1))],
         lets: [
             ("pairs", "min(4, max(2, round(pairs)))"),
             ("aw", "0.21 + 0.15 * bulk"),
@@ -17,19 +17,27 @@
             ("hd", "0.16 + 0.05 * head"),
             ("hh", "0.15 + 0.06 * head"),
             ("bz", "legs + 0.12"),
-            ("fx", "0.36 + 0.14 * reach + 0.04 * bulk"),
+            // How far from its hip a leg stands, and how high its knee is over the body. They spread like the ribs of a
+            // fan, from well before the body to well behind it.
+            ("fx", "0.37 + 0.13 * reach + 0.05 * bulk"),
+            ("up", "0.15 + 0.06 * reach + 0.05 * bulk"),
         ],
         bones: [
             (name: "body", at: (0, 0, "bz")),
             (name: "abdomen", parent: "body", at: (0, "-0.10 - al * 0.62", "ah * (0.35 + 0.35 * lean)"), turn: ("-14 * lean", 0, 0)),
             (name: "head", parent: "body", at: (0, "0.18 + hd * 0.5", "0.01 + hh * 0.2"), cheat: 35),
-            (name: "hip{i}", role: "hip", parent: "body", times: "pairs", both: true, at: (0.12, "0.16 - (i - 1) * 0.30 / max(1, pairs - 1)", 0)),
-            (name: "foot{i}", role: "foot", times: "pairs", both: true, at: ("fx * (1 - 0.10 * abs(i - 0.5 - pairs * 0.5))", "0.32 - (i - 1) * 0.72 / max(1, pairs - 1)", 0.03), phase: "0.5 * ((i + (side < 0)) % 2)"),
-            (name: "knee{i}", role: "knee", times: "pairs", both: true, at: ("0.10 + fx * 0.56", "0.24 - (i - 1) * 0.52 / max(1, pairs - 1)", "bz + 0.10 + 0.06 * reach"), follows: [("foot{i}", 0.5), ("body", 0.5)]),
+            (name: "hip{i}", role: "hip", parent: "body", times: "pairs", both: true, at: (0.12, "0.13 - (i - 1) * 0.26 / max(1, pairs - 1)", 0)),
+            (name: "foot{i}", role: "foot", times: "pairs", both: true, at: ("0.12 + fx * cos((54 - (i - 1) * 104 / max(1, pairs - 1)))", "0.13 - (i - 1) * 0.26 / max(1, pairs - 1) + fx * sin((54 - (i - 1) * 104 / max(1, pairs - 1)))", 0.015), phase: "0.5 * ((i + (side < 0)) % 2)"),
+            (name: "knee{i}", role: "knee", times: "pairs", both: true, at: ("0.12 + fx * 0.46 * cos((54 - (i - 1) * 104 / max(1, pairs - 1)))", "0.13 - (i - 1) * 0.26 / max(1, pairs - 1) + fx * 0.46 * sin((54 - (i - 1) * 104 / max(1, pairs - 1)))", "bz + up"), follows: [("foot{i}", 0.4), ("body", 0.6)]),
+            (name: "shin{i}", role: "shin", times: "pairs", both: true, at: ("0.12 + fx * 0.88 * cos((54 - (i - 1) * 104 / max(1, pairs - 1)))", "0.13 - (i - 1) * 0.26 / max(1, pairs - 1) + fx * 0.88 * sin((54 - (i - 1) * 104 / max(1, pairs - 1)))", "(bz + up) * 0.48"), follows: [("foot{i}", 0.8), ("body", 0.2)]),
         ],
         parts: [
-            (bone: "foot{i}", times: "pairs", skin: "dark", shape: Limb(to: (0, 0, 0.1), from_r: 0.024, to_r: 0.044), toward: "knee{i}"),
-            (bone: "knee{i}", times: "pairs", skin: "dark", shape: Limb(to: (0, 0, 0.1), from_r: 0.046, to_r: 0.05), toward: "hip{i}", join: Soft(0.02)),
+            (bone: "foot{i}", times: "pairs", skin: "dark", shape: Limb(to: (0, 0, 0.1), from_r: "0.010 * stout", to_r: "0.026 * stout"), toward: "shin{i}"),
+            (bone: "shin{i}", times: "pairs", skin: "dark", shape: Limb(to: (0, 0, 0.1), from_r: "0.027 * stout", to_r: "0.036 * stout"), toward: "knee{i}", join: Soft(0.01)),
+            (bone: "knee{i}", times: "pairs", skin: "dark", shape: Limb(to: (0, 0, 0.1), from_r: "0.036 * stout", to_r: "0.050 * stout"), toward: "hip{i}", join: Soft(0.02)),
+            // Great ones have spurs on their knees and shins.
+            (bone: "knee{i}", when: "rank > 1", times: "pairs", skin: "horn", shape: Limb(to: ("0.03 * side", 0, 0.11), from_r: "0.030 * stout", to_r: 0.004)),
+            (bone: "shin{i}", when: "rank > 1", times: "pairs", skin: "horn", shape: Limb(to: ("0.06 * side", 0, 0.045), from_r: "0.022 * stout", to_r: 0.004)),
             (bone: "body", skin: "main", shape: Egg((0.17, 0.19, 0.13))),
             (bone: "abdomen", skin: "main", shape: Egg(("aw", "al", "ah"))),
             (bone: "body", skin: "main", shape: Limb(to: (0, 0.1, 0), from_r: 0.085, to_r: "hh * 0.55"), at: (0, 0.08, 0), toward: "head", join: Soft(0.03)),

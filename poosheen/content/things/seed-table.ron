@@ -5,4 +5,5 @@
     models: [("seed-table", 1)],
     size: (2, 1),
     solid: true,
+    gathers: 1,
 )

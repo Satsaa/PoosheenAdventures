@@ -8,7 +8,7 @@
     size: (1.0, 1.15),
     joined: Some((
         // Its soft spot is on its chest: on top of the abdomen the rest of it would stand before it.
-        lower: (plan: "insect", without: ["head", "claws", "tail", "weakspot"], dials: [("bulk", (0.45, 1.1)), ("pairs", (3.6, 4.4)), ("legs", (0.18, 0.28)), ("reach", (1.0, 1.9)), ("lean", (0.7, 1.4))]),
+        lower: (plan: "insect", without: ["head", "claws", "tail", "weakspot"], dials: [("bulk", (0.45, 1.1)), ("pairs", (3.6, 4.4)), ("legs", (0.18, 0.28)), ("reach", (1.0, 1.9)), ("lean", (0.7, 1.4)), ("stout", (1.1, 1.3))]),
         bars: ["bane", "regalia", "plating"],
         at: (0, 0.13, 0.05),
         turn: (4, 0, 0),
@@ -19,8 +19,8 @@
     sketch: (
         lets: [("waist_y", 0.13), ("waist_z", "bz")],
         parts: [
-            // Legs as thick as they have to be now.
-            (bone: "knee{i}", times: "pairs", skin: "dark", shape: Egg((0.058, 0.058, 0.066)), join: Soft(0.02)),
+            // Knees that carry more than they were made for.
+            (bone: "knee{i}", times: "pairs", skin: "dark", shape: Ball(0.050), join: Soft(0.01)),
         ],
     ),
 )

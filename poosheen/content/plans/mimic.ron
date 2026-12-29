@@ -133,12 +133,12 @@
         dials: [("reach", (0.9, 1.15))],
         lets: [("stand", "0.17 * reach"), ("legs", "stand")],
         bones: [
-            (name: "foot{i}", role: "foot", times: 3, both: true, at: ("thing_x + 0.11", "thing_y * 0.86 * (2 - i) * 0.95", 0.02), phase: "0.33 * i + 0.5 * (side > 0)"),
-            (name: "knee{i}", role: "knee", times: 3, both: true, at: ("thing_x + 0.10", "thing_y * 0.86 * (2 - i) * 0.90", "stand + 0.15"), follows: [("foot{i}", 0.5), ("body", 0.5)]),
+            (name: "foot{i}", role: "foot", times: 3, both: true, at: ("thing_x + 0.27 * reach - 0.05 * abs(i - 2)", "(thing_y * 0.62 + 0.20) * (2 - i)", 0.015), phase: "0.33 * i + 0.5 * (side > 0)"),
+            (name: "knee{i}", role: "knee", times: 3, both: true, at: ("thing_x + 0.11", "(thing_y * 0.60 + 0.09) * (2 - i)", "stand + 0.21"), follows: [("foot{i}", 0.5), ("body", 0.5)]),
             (name: "hip{i}", role: "hip", times: 3, both: true, parent: "body", at: ("thing_x * 0.74", "thing_y * 0.55 * (2 - i)", 0.05)),
         ],
         parts: [
-            (bone: "foot{i}", times: 3, skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: 0.014, to_r: 0.040), toward: "knee{i}"),
+            (bone: "foot{i}", times: 3, skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: 0.012, to_r: 0.036), toward: "knee{i}"),
             (bone: "knee{i}", times: 3, skin: "main", shape: Limb(to: (0, 0, 0.1), from_r: 0.042, to_r: 0.052), toward: "hip{i}", join: Soft(0.01)),
         ],
         sockets: [

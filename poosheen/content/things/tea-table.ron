@@ -5,4 +5,5 @@
     models: [("tea-table", 1)],
     shows: [(bone: "bite", any: ["sweet"], chance: 0.35, size: 0.55)],
     solid: true,
+    gathers: 2,
 )

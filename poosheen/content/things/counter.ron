@@ -5,4 +5,5 @@
     models: [("counter", 1)],
     solid: true,
     shows: [(bone: "ware", any: ["ware", "brew"], chance: 0.6, size: 0.95)],
+    gathers: 1,
 )

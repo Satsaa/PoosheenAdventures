@@ -5,4 +5,5 @@
     models: [("brew-kettle", 1)],
     light: (color: 0xff8a40, reach: 2.2, height: 0.2, flicker: 0.3),
     solid: true,
+    gathers: 1,
 )

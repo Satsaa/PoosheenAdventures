@@ -5,4 +5,5 @@
     models: [("work-bench", 1)],
     size: (2, 1),
     solid: true,
+    gathers: 1,
 )

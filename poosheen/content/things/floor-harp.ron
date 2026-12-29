@@ -4,4 +4,5 @@
     tags: ["furniture", "tuneful"],
     models: [("floor-harp", 1)],
     solid: true,
+    gathers: 2,
 )

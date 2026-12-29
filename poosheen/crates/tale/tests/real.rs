@@ -3,7 +3,7 @@
 use content::creature::Moves;
 use content::formula::Word;
 use content::{Content, Ref};
-use core_::{Form, Point, World};
+use core_::{Dir8, Form, Point, World};
 use pa_tale as tale;
 use pact::stage::{Clock, Pose, Stage as _, Whose};
 use pact::{TaleAsk, TaleGive};
@@ -345,6 +345,30 @@ fn is_lively(seed: u64, world: &World, play: &Play) -> (BTreeSet<String>, Lights
     (clips, lights)
 }
 
+/// Whoever sits on something that stands turned looks where it does, at whatever hour. Answers the ways they look.
+fn sits_as_the_seat_stands(seed: u64, world: &World, play: &Play, c: &Content) -> BTreeSet<Dir8> {
+    let mut ways = BTreeSet::new();
+    for (i, area) in world.areas.iter().enumerate() {
+        let known = |t: &&core_::Placed| usize::from(t.thing) < c.things.len();
+        let turned = |t: &&core_::Placed| c.things[Ref::new(t.thing)].turns;
+        let seats = area.things.iter().filter(known).filter(turned);
+        let seats: BTreeMap<Point, Dir8> = seats.map(|t| (t.at, t.facing)).collect();
+        if seats.is_empty() {
+            continue;
+        }
+        for hour in 6..24 {
+            for a in play.act(i as u32, f64::from(hour)).actors {
+                let sits = a.walk.is_none() && a.clip.as_deref() == Some("sit");
+                if let Some(own) = seats.get(&a.placed.at).filter(|_| sits) {
+                    assert_eq!(a.placed.facing, *own, "seed {seed}: at {:?}", a.placed.at);
+                    ways.insert(*own);
+                }
+            }
+        }
+    }
+    ways
+}
+
 /// Watches the wild for a while: everybody is on ground of one kind and height, goes without a jump, and is in the same
 /// place whenever one asks for the same moment. Answers the clips that were seen, and how many got anywhere.
 fn lives_well(
@@ -472,6 +496,7 @@ fn tales_fit_real_worlds() {
     let done = std::sync::Mutex::new(BTreeSet::new());
     let lights = std::sync::Mutex::new(Lights::default());
     let swimmers = std::sync::Mutex::new(0);
+    let sat = std::sync::Mutex::new(BTreeSet::new());
     over(0..core_::trials(8), |seed| {
         let (made, facts, give) = real(seed, &c);
         assert_eq!(facts.flaws(), Vec::<String>::new(), "seed {seed}");
@@ -512,6 +537,8 @@ fn tales_fit_real_worlds() {
                 assert_eq!(told.home, (bed.area, bed.at), "seed {seed}: {}", told.name);
             }
         }
+        let ways = sits_as_the_seat_stands(seed, &world, &play, &c);
+        sat.lock().unwrap().extend(ways);
         let (clips, moved) = lives_well(seed, &world, &play, &c);
         assert!(moved > 500, "seed {seed}: nobody moves");
         done.lock().unwrap().extend(clips);
@@ -553,6 +580,8 @@ fn tales_fit_real_worlds() {
         n.3 += t.facts.places.iter().filter(|p| p.within.is_some()).count();
     });
     assert!(*swimmers.lock().unwrap() > 0, "nobody lives in water");
+    let sat = sat.into_inner().unwrap();
+    assert!(sat.len() > 2, "all sit alike: {sat:?}");
     // One small town may be up all together; the towns of the world are not.
     let lights = lights.into_inner().unwrap();
     println!("{lights:?}");
