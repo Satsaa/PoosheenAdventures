@@ -23,6 +23,7 @@ pub mod preview;
 pub mod shape;
 pub mod sheet;
 mod solid;
+mod solve;
 mod trace;
 pub mod vec;
 mod web;

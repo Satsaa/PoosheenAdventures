@@ -4,6 +4,7 @@
 use crate::body::{Body, Joint};
 use content::creature::{Gait, TrackSketch, WaveSketch};
 use content::formula::{Scope, Word};
+use content::limb::Goal;
 use content::model::{Clip, Motion, Track, V3};
 use std::f32::consts::TAU;
 
@@ -27,13 +28,23 @@ pub struct Shape {
 }
 
 impl Shape {
-    fn time(&self, frame: u16) -> f32 {
+    pub(crate) fn time(&self, frame: u16) -> f32 {
+        self.from + (self.to - self.from) * f32::from(frame) / f32::from(self.last())
+    }
+
+    /// Where a drawing is in the clip, 0 to 1.
+    pub(crate) fn along(&self, frame: u16) -> f32 {
+        f32::from(frame) / f32::from(self.last())
+    }
+
+    /// The drawing at the end of it: its last, or its first again.
+    fn last(&self) -> u16 {
         let last = if self.once {
             self.frames - 1
         } else {
             self.frames
         };
-        self.from + (self.to - self.from) * f32::from(frame) / f32::from(last.max(1))
+        last.max(1)
     }
 }
 
@@ -56,9 +67,10 @@ pub struct Stride {
 pub struct Clips {
     /// By bone, kind and drawing. The last is the root.
     poses: Vec<[Option<Vec<V3>>; 4]>,
+    pub(crate) goals: Vec<Goal>,
 }
 
-fn at_keys(keys: &[(f32, V3)], t: f32, once: bool) -> V3 {
+pub(crate) fn at_keys(keys: &[(f32, V3)], t: f32, once: bool) -> V3 {
     let (Some(&first), Some(&last)) = (keys.first(), keys.last()) else {
         return [0.0; 3];
     };
@@ -87,6 +99,7 @@ impl Clips {
     pub fn new(bones: usize) -> Self {
         Self {
             poses: vec![[None, None, None, None]; bones + 1],
+            goals: Vec::new(),
         }
     }
 
@@ -198,6 +211,7 @@ impl Clips {
     }
 
     pub fn finish(mut self, body: &Body<'_>, shape: Shape) -> Clip {
+        self.grasp(body);
         for (b, j) in body.joints.iter().enumerate() {
             for &(other, share) in &j.follows {
                 for of in [Motion::Move, Motion::Tread] {
@@ -218,11 +232,6 @@ impl Clips {
                 let Some(own) = own.as_ref().filter(|p| !still(p)) else {
                     continue;
                 };
-                let last = if shape.once {
-                    shape.frames - 1
-                } else {
-                    shape.frames
-                };
                 tracks.push(Track {
                     bone: bone.to_owned(),
                     of,
@@ -230,7 +239,7 @@ impl Clips {
                     keys: own
                         .iter()
                         .enumerate()
-                        .map(|(f, v)| (f as f32 / f32::from(last.max(1)), *v))
+                        .map(|(f, v)| (shape.along(f as u16), *v))
                         .collect(),
                 });
             }
@@ -241,6 +250,7 @@ impl Clips {
             once: shape.once,
             above: shape.sunk.then_some(0.0),
             tracks,
+            goals: self.goals,
         }
     }
 }

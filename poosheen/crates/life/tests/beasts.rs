@@ -31,6 +31,7 @@ const STILL: Clip = Clip {
     once: false,
     above: None,
     tracks: Vec::new(),
+    goals: Vec::new(),
 };
 
 fn at(land: usize, rank: Role) -> Circumstances {

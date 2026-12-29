@@ -448,6 +448,7 @@ impl<'a> Bench<'a> {
             once: false,
             above: None,
             tracks: std::mem::take(&mut self.tracks),
+            goals: Vec::new(),
         };
         self.model.clips.insert("idle".into(), idle);
     }

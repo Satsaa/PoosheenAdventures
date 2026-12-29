@@ -12,6 +12,7 @@
 
 use crate::creature::N3;
 use crate::formula::{Name, Num, Scope, Word};
+use crate::limb::{Goal, Limb};
 use crate::model::{
     Bone, Clip, Form, Gaze, Grain, Grip, Join, LINK, Mark, Model, Motion, Part, Shape, Signs, Skin,
     State, Track, V3, Wave,
@@ -57,6 +58,8 @@ pub struct Draft {
     local: Vec<usize>,
     #[serde(default)]
     bones: Vec<BoneDraft>,
+    #[serde(default)]
+    limbs: Vec<Limb>,
     parts: Vec<PartDraft>,
     #[serde(default)]
     marks: Vec<MarkDraft>,
@@ -286,6 +289,8 @@ struct ClipDraft {
     #[serde(default)]
     above: Option<f32>,
     tracks: Vec<TrackDraft>,
+    #[serde(default)]
+    goals: Vec<Goal>,
 }
 
 impl From<Draft> for Model {
@@ -636,7 +641,11 @@ impl Draft {
                 });
             }
             // One that has none of what a clip moves has no such clip: it stands still, or has no lid to open.
-            if tracks.is_empty() && !c.tracks.is_empty() && (name == "idle" || !flows) {
+            if tracks.is_empty()
+                && c.goals.is_empty()
+                && !c.tracks.is_empty()
+                && (name == "idle" || !flows)
+            {
                 continue;
             }
             clips.insert(
@@ -647,6 +656,7 @@ impl Draft {
                     once: c.once,
                     above: c.above,
                     tracks,
+                    goals: c.goals.clone(),
                 },
             );
         }
@@ -669,6 +679,7 @@ impl Draft {
             skins,
             local,
             bones: g.bones,
+            limbs: self.limbs.clone(),
             parts,
             marks,
             clips,
@@ -743,7 +754,7 @@ impl Model {
 
     /// Whether it stands still, and one drawing of it is enough.
     pub fn is_still(&self) -> bool {
-        let still = |c: &Clip| c.tracks.is_empty();
+        let still = |c: &Clip| !c.moves();
         self.clips.get("idle").is_none_or(still) && self.skins.iter().all(|s| s.flow.is_none())
     }
 
@@ -770,6 +781,9 @@ impl Model {
             far(&mut m.at);
             m.shape = m.shape.stretched(own(m.turn));
         }
+        for g in self.clips.values_mut().flat_map(|c| &mut c.goals) {
+            g.places().for_each(far);
+        }
         for t in self.clips.values_mut().flat_map(|c| &mut c.tracks) {
             if t.of == Motion::Move {
                 t.waves.iter_mut().for_each(|w| far(&mut w.amount));
@@ -794,6 +808,10 @@ impl Model {
             across(&mut m.at);
             turn(&mut m.turn);
             m.shape = m.shape.across();
+        }
+        self.limbs.iter_mut().for_each(Limb::mirror);
+        for g in self.clips.values_mut().flat_map(|c| &mut c.goals) {
+            g.mirror();
         }
         for t in self.clips.values_mut().flat_map(|c| &mut c.tracks) {
             // Waves stay as they are: the wind comes from the same side for all.
@@ -821,6 +839,9 @@ impl Model {
         self.marks.iter_mut().for_each(|m| below(&mut m.bone));
         for t in self.clips.values_mut().flat_map(|c| &mut c.tracks) {
             below(&mut t.bone);
+        }
+        for g in self.clips.values_mut().flat_map(|c| &mut c.goals) {
+            g.names().for_each(below);
         }
         self.bones.insert(
             0,

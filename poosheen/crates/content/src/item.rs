@@ -162,6 +162,9 @@ fn plain(s: &Sketch, out: &mut Vec<String>) {
     s.problems(out);
     let bone =
         |b: &crate::creature::BoneSketch| b.both || b.phase.is_some() || !b.follows.is_empty();
+    if !(s.limbs.is_empty() && s.grips.is_empty()) {
+        out.push("an item has no limbs, and who holds it knows where".into());
+    }
     if s.bones.iter().any(bone) || s.sockets.iter().any(|s| s.both || s.side.is_some()) {
         out.push("an item has no sides: mirror its parts instead".into());
     }

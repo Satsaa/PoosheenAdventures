@@ -220,6 +220,10 @@ impl Model {
             on(&mut m.bone);
             m.on.as_mut().map(on);
         }
+        for g in model.clips.values_mut().flat_map(|c| &mut c.goals) {
+            g.places().for_each(|p| *p = times(*p, by));
+            g.names().for_each(on);
+        }
         for t in model.clips.values_mut().flat_map(|c| &mut c.tracks) {
             if matches!(t.of, Motion::Move | Motion::Tread) {
                 let parent = parents.iter().find(|p| p.0 == t.bone);

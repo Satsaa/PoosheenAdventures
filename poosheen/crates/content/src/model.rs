@@ -5,6 +5,7 @@
 //! z = 0 with its footprint centred on the origin.
 
 use crate::bend::Bend;
+use crate::limb::{self, Goal, Limb};
 use crate::{Kind, Ramp, Ref, Shed, Sign};
 use core_::geom::Dir8;
 use serde::Deserialize;
@@ -22,6 +23,8 @@ pub struct Model {
     pub local: Vec<usize>,
     /// Parents come before children. Bone 0 is the root; a model without bones gets one named `root`.
     pub bones: Vec<Bone>,
+    /// Bones that keep their length however they are bent.
+    pub limbs: Vec<Limb>,
     pub parts: Vec<Part>,
     /// Painted on the parts, later over earlier.
     pub marks: Vec<Mark>,
@@ -144,6 +147,7 @@ impl Default for Model {
             skins: Vec::new(),
             local: Vec::new(),
             bones: Vec::new(),
+            limbs: Vec::new(),
             parts: Vec::new(),
             marks: Vec::new(),
             clips: BTreeMap::new(),
@@ -309,6 +313,14 @@ impl Model {
                 ..b.clone()
             }
         }));
+        model.limbs.extend(other.limbs.iter().map(|l| {
+            let mut l = l.clone();
+            l.names().for_each(|n| *n = named(n));
+            if let Some((_, most)) = &mut l.gives {
+                *most *= size;
+            }
+            l
+        }));
         model.skins.extend(other.skins.iter().cloned());
         model.parts.extend(other.parts.iter().map(|p| Part {
             bone: named(&p.bone),
@@ -358,6 +370,13 @@ impl Model {
             let own = idle
                 .flat_map(|c| &c.tracks)
                 .filter(|t| other.grip.floats.as_ref() != Some(&t.bone));
+            let goals = other.clips.get("idle").into_iter().flat_map(|c| &c.goals);
+            clip.goals.extend(goals.map(|g| {
+                let mut g = g.clone();
+                g.names().for_each(|n| *n = named(n));
+                g.places().for_each(|p| *p = far(*p));
+                g
+            }));
             clip.tracks.extend(own.map(|t| {
                 let mut t = t.clone();
                 t.bone = named(&t.bone);
@@ -674,15 +693,17 @@ impl Model {
         if let Some(i) = self.local.iter().find(|i| **i >= self.skins.len()) {
             out.push(format!("local: no skin {i}"));
         }
+        limb::unsound(&self.limbs, bone, out);
         let flows = self.skins.iter().any(|s| s.flow.is_some());
         for (name, clip) in &self.clips {
+            limb::astray(name, &clip.goals, &self.limbs, bone, out);
             if name == "idle" && clip.is_still() {
                 if flows {
                     out.push("a flow needs an idle of several frames, tracks or none".into());
                 }
                 continue;
             }
-            if clip.tracks.is_empty() && !flows {
+            if !clip.moves() && !flows {
                 out.push(format!(
                     "clip {name}: moves nothing. Leave out the idle of what stands still"
                 ));
@@ -1200,6 +1221,8 @@ pub struct Clip {
     /// Nothing below this height is drawn, for what is in water.
     pub above: Option<f32>,
     pub tracks: Vec<Track>,
+    /// Where it wants hands, blades and heads, over what the tracks do.
+    pub goals: Vec<Goal>,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -1224,11 +1247,17 @@ impl Clip {
             once: false,
             above: None,
             tracks: Vec::new(),
+            goals: Vec::new(),
         }
     }
 
     const fn is_still(&self) -> bool {
-        self.frames == 1 && self.tracks.is_empty()
+        self.frames == 1 && !self.moves()
+    }
+
+    /// Whether any bone does something in it.
+    pub const fn moves(&self) -> bool {
+        !(self.tracks.is_empty() && self.goals.is_empty())
     }
 }
 

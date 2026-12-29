@@ -180,8 +180,10 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
         let mut c = Clips::new(body.joints.len());
         c.walk(&body, steps, walk);
         c.lay(&mut body, &gait.tracks, walk, For::Going);
+        c.want(&mut body, &gait.goals, walk);
         for a in layers("walk") {
             c.lay(&mut body, &a.tracks, walk, For::Going);
+            c.want(&mut body, &a.goals, walk);
         }
         clips.push(("walk".into(), c.finish(&body, walk)));
     }
@@ -196,8 +198,10 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
         };
         let mut c = Clips::new(body.joints.len());
         c.lay(&mut body, &a.tracks, shape, For::Going);
+        c.want(&mut body, &a.goals, shape);
         for a in layers(&clip.text) {
             c.lay(&mut body, &a.tracks, shape, For::Going);
+            c.want(&mut body, &a.goals, shape);
         }
         clips.push((clip.text.clone(), c.finish(&body, shape)));
     }
@@ -230,8 +234,10 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
             };
             let mut c = Clips::new(body.joints.len());
             c.lay(&mut body, &a.tracks, shape, For::Fighting);
+            c.want(&mut body, &a.goals, shape);
             for l in layers("attack") {
                 c.lay(&mut body, &l.tracks, shape, For::Fighting);
+                c.want(&mut body, &l.goals, shape);
             }
             clips.push((name.clone(), c.finish(&body, shape)));
         }
@@ -403,6 +409,7 @@ fn shot<'a>(
         .filter(|(.., a)| a.clips.iter().any(|w| w.key == key))
     {
         c.lay(&mut body, &a.tracks, shape, For::Going);
+        c.want(&mut body, &a.goals, shape);
     }
     let clip = c.finish(&body, shape);
     body.model.clips.insert("idle".into(), clip);
