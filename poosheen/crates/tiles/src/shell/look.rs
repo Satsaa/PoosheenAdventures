@@ -8,7 +8,7 @@ use crate::bake::{FLAT, Frame, Stock, facing};
 use crate::noise::{hash, noise, unit};
 use crate::paint::{Ink, MIDDLE, Spot};
 use content::{RoofForm, Shell};
-use core_::{Building, Dir8, Point};
+use core_::{Building, Dir8, Point, Stand, Tri};
 
 /// What a family and a building chose where their shell leaves a choice.
 pub struct Choice {
@@ -419,10 +419,8 @@ impl House<'_> {
     }
 
     pub fn has_window(&self, bay: i32, floor: u8, run: (f32, f32)) -> bool {
-        // The higher ground at a cliff may hide any part of what a tower there has low down.
-        let stands = &self.b.stands;
-        let cliff = stands.iter().any(|s| s.steps != 0 || s.up != stands[0].up);
-        if floor == 0 && cliff {
+        // Where the walk of a wall leads to a tower there is a door.
+        if self.gangway(bay).is_some() {
             return false;
         }
         let Some(w) = &self.shell.windows else {
@@ -439,6 +437,17 @@ impl House<'_> {
         let column = unit(hash(k, 0, self.b.seed ^ 0x71d), 1) < w.share;
         let odd = unit(hash(k, i32::from(floor), self.b.seed ^ 0x72d), 1) < 0.12;
         column != odd
+    }
+
+    /// Pixels from the ground to where the walk of a wall comes to a tower in this bay of its front.
+    pub fn gangway(&self, bay: i32) -> Option<i32> {
+        if self.b.stands.is_empty() || self.b.w.min(self.b.h) < 2 {
+            return None;
+        }
+        let s = self.b.stand(bay, i32::from(self.b.h) - 1);
+        let leads = (0..i32::from(self.b.w)).contains(&bay) && s.joins & 1 << Tri::S as u8 != 0;
+        let up = f32::from(s.walk[1] - s.ground[1]) * self.px / Stand::PARTS as f32;
+        (leads && up > 0.0).then_some(up.round() as i32)
     }
 
     /// A number for each window.
@@ -565,10 +574,13 @@ impl House<'_> {
                 );
             }
             let mut ink = stock.built_ink(material, &self.spot(fx, fy));
-            if h.edge && h.under > 0 {
-                ink.step -= 2.0;
+            if let Some((step, front)) = self.stair(fx, fy, h.under) {
+                let frame = if front { facing(Dir8::S) } else { FLAT };
+                return (plain(ink.ramp, step.max(0.0)), frame, material);
             }
-            ink.step = (ink.step + self.tread(fx, fy)).max(0.0);
+            if h.edge && h.under > 0 {
+                ink.step = (ink.step - 2.0).max(0.0);
+            }
             return (ink, FLAT, material);
         }
         let (side, _, ridge) = k.slope(fx, fy);

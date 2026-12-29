@@ -227,12 +227,39 @@ pub enum Shape {
 pub struct Walls {
     pub wall: Ref<Shell>,
     pub tower: Ref<Shell>,
-    /// How many tiles along the wall ground has to stay higher or lower for its top to go up or down with it.
-    /// Where it is less, the top goes on level and only the foot follows the ground.
+    /// How many tiles along the wall ground has to stay higher than all about for its top to be as high over it as
+    /// elsewhere. Where it is less, the wall is lower there.
     #[serde(default = "rise")]
     pub rise: u8,
+    #[serde(default)]
+    pub water: Wade,
     #[serde(default = "one")]
     pub likely: f32,
+}
+
+/// How far walls go over water, under which they have arches. Where one does not, it ends at the shore with a tower,
+/// and the water keeps that side.
+#[derive(Deserialize, Debug, Clone, Copy)]
+#[serde(deny_unknown_fields, default)]
+pub struct Wade {
+    /// So many tiles in a row are always built, as over a stream or a river.
+    pub free: u8,
+    /// With every so many tiles more it is half as likely.
+    pub half: f32,
+}
+
+impl Default for Wade {
+    fn default() -> Self {
+        Self { free: 5, half: 2.5 }
+    }
+}
+
+impl Wade {
+    /// How likely a wall goes on over so many tiles of water.
+    pub fn likely(&self, tiles: usize) -> f64 {
+        let more = tiles.saturating_sub(usize::from(self.free)) as f64;
+        libm::exp2(-more / f64::from(self.half.max(0.1)))
+    }
 }
 
 const fn rise() -> u8 {
@@ -536,4 +563,18 @@ const fn each() -> (u8, u8) {
 }
 fn plain() -> Vec<(Plan, f32)> {
     vec![(Plan::Rectangle, 1.0)]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Wade;
+
+    #[test]
+    fn a_wall_seldom_goes_on_over_a_lake() {
+        let wade = Wade::default();
+        assert!((wade.likely(4) - 1.0).abs() < 1e-9, "a river");
+        assert!((0.1..0.5).contains(&wade.likely(10)), "a pond");
+        assert!(wade.likely(25) < 0.01, "a lake");
+        assert!((5..40).all(|n| wade.likely(n + 1) < wade.likely(n)));
+    }
 }

@@ -67,6 +67,8 @@ struct Face {
     /// Pixels above the ground: above the first and up to the second.
     low: i32,
     high: i32,
+    /// How far below its foot the first course of all lies.
+    sunk: i32,
     /// Whether it is seen in water, where heights go down the picture.
     under: bool,
 }
@@ -348,7 +350,7 @@ impl Site<'_> {
         seed: u32,
     ) {
         // Above a plinth or the floor below a new course begins.
-        let base = f.low.max(0);
+        let base = f.low.max(0) - f.sunk;
         for n in (low - base).div_euclid(c.high)..=(top - base).div_euclid(c.high) {
             let dice = hash(n, 0, seed);
             let shift = match c.sort {
@@ -461,7 +463,7 @@ impl Site<'_> {
                 let (x, z) = (k * each + aside, n * each + up);
                 let (u, v) = (x as f32 * slant(f.side) / p, z as f32 / p);
                 let at = |size, dice| noise(u, v, size, [64.0; 2], dice);
-                let joint = (z - f.low.max(0)).rem_euclid(high) >= high - 2;
+                let joint = (z - f.low.max(0) + f.sunk).rem_euclid(high) >= high - 2;
                 let more = if joint { 0.06 } else { -0.04 };
                 let within =
                     at(size, seed) + 0.2 * at(0.12, seed ^ 0x55) + more - (0.95 - 0.9 * share);
@@ -636,6 +638,7 @@ impl House<'_> {
                 lead: i32::from(h.y),
                 low: i32::MIN / 2,
                 high: i32::MAX / 2,
+                sunk: 0,
                 under: room.under,
             };
             let walls = self.choice.walls;
@@ -654,6 +657,7 @@ impl House<'_> {
             let k = &self.blocks[usize::from(h.block)];
             f.side = usize::from((own - 1) % 8);
             let ring = 0.2 * self.px;
+            f.sunk = self.courses_below(&h);
             f.lead = match own {
                 ..FOOT => Self::lead(k, f.side, 0.0),
                 FOOT..LOW => Self::lead(k, f.side, (0.05 * self.px).round()),
@@ -663,7 +667,7 @@ impl House<'_> {
             };
             match own {
                 ..FOOT => self.dress(&mut site, &f, usize::from(h.block)),
-                FOOT..LOW => site.lay(&f, self.rubble(), seed),
+                FOOT..LOW => site.lay(&Face { sunk: 0, ..f }, self.rubble(), seed),
                 _ => site.lay(&f, walls, seed),
             }
         }
@@ -717,6 +721,7 @@ impl House<'_> {
             site.lay(&f.between(low, high), material, seed ^ n as u32);
         }
         if let Some((m, high)) = plinth {
+            let f = &Face { sunk: 0, ..*f };
             site.lay(&f.between(f.low, high), m.index, seed ^ 0x71);
             let edge = Cast {
                 own: 2,
@@ -851,7 +856,12 @@ impl House<'_> {
             return;
         }
         for bay in bays.filter(|b| self.door_at(f.lead, *b, 0)) {
-            self.door(site, f, middle(bay));
+            self.door(site, f, (middle(bay), 0));
+        }
+        for bay in 0..i32::from(self.b.w) {
+            if let Some(z) = self.gangway(bay) {
+                self.door(site, f, (middle(bay), z));
+            }
         }
         self.sign(site, f, run);
     }
@@ -949,7 +959,7 @@ impl House<'_> {
         self.window(site, f, at, self.pane(d.id, 1), false);
     }
 
-    fn door(&self, site: &mut Site, f: &Face, x: i32) {
+    fn door(&self, site: &mut Site, f: &Face, at: (i32, i32)) {
         let d = &self.shell.door;
         let p = self.px;
         let mut half = (d.size.0 * p / 2.0).round();
@@ -975,7 +985,7 @@ impl House<'_> {
             line: Some((trim, 0)),
             ..self.cast(trim)
         };
-        site.put(f, what, (x, 0), &cast);
+        site.put(f, what, at, &cast);
     }
 
     /// A board that hangs beside the first door.

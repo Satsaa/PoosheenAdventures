@@ -190,42 +190,68 @@ impl Seen<'_> {
         }
     }
 
-    /// A town wall ends nowhere but where a gate is, with the wall going on behind that.
+    /// A town wall ends nowhere but where a gate is, with the wall going on behind that, or at a shore.
     fn ring(&mut self, t: &town::Town) {
         let walls = t.houses.iter().map(|h| &h.building);
-        let mut on: BTreeMap<(i32, i32), u8> = BTreeMap::new();
+        let mut on: BTreeMap<(i32, i32), core_::Stand> = BTreeMap::new();
         for b in walls.filter(|b| !b.stands.is_empty()) {
             for y in 0..i32::from(b.h) {
                 for x in 0..i32::from(b.w) {
-                    on.insert((b.at.x + x, b.at.y + y), b.stand(x, y).joins);
+                    on.insert((b.at.x + x, b.at.y + y), b.stand(x, y));
                 }
             }
         }
-        for ((x, y), joins) in &on {
+        let wet = |x: i32, y: i32| {
+            let tile = self.before.tile(Point::new(x, y));
+            tile.is_some_and(|t| (t.cells.iter()).all(|c| matches!(c.form, Form::Liquid { .. })))
+        };
+        let mut faults = Vec::new();
+        for ((x, y), stand) in &on {
             let mut next = 0;
             for side in Tri::ALL {
                 let (dx, dy) = side.side().delta();
-                let there = on.contains_key(&(x + dx, y + dy));
-                if there != (joins & (1 << side as u8) != 0) {
-                    self.say(format!("the wall at {x},{y} joins wrongly {side:?}"));
+                let near = on.contains_key(&(x + dx, y + dy));
+                // On the side of a cliff a row goes on in another, and not up or down the picture.
+                let there = match stand.turns() {
+                    Some((t, by)) if t == side => on.contains_key(&(*x, y + by)),
+                    Some(_) if dy != 0 => false,
+                    _ => near,
+                };
+                if there != (stand.joins & (1 << side as u8) != 0) {
+                    faults.push(format!("the wall at {x},{y} joins wrongly {side:?}"));
                 }
-                let beyond = |k: i32| on.contains_key(&(x + k * dx, y + k * dy));
-                next += u8::from(there || (2..12).any(beyond));
+                let beyond = |k: i32| {
+                    // A tower there may stand a little to the side.
+                    (-2..=2).any(|a| on.contains_key(&(x + k * dx + a * dy, y + k * dy + a * dx)))
+                };
+                let shore = !stand.arch && (1..=3).any(|k| wet(x + k * dx, y + k * dy));
+                next += u8::from(there || near || shore || (2..12).any(beyond));
             }
             if next < 2 {
-                for b in -5..=5 {
-                    let row = (-9..=9).map(|a| {
-                        if on.contains_key(&(x + a, y + b)) {
+                println!("around {x},{y}");
+                for b in -7..=7 {
+                    let row = (-16..=16).map(|a| {
+                        let at = Point::new(x + a, y + b);
+                        let has = |f: fn(Form) -> bool| {
+                            let tile = self.before.tile(at);
+                            tile.is_some_and(|t| t.cells.iter().any(|c| f(c.form)))
+                        };
+                        if on.contains_key(&(at.x, at.y)) {
                             '#'
+                        } else if has(|f| matches!(f, Form::Liquid { .. })) {
+                            '~'
+                        } else if has(|f| f != Form::Floor) {
+                            '^'
                         } else {
                             '.'
                         }
                     });
                     println!("{}", row.collect::<String>());
                 }
-                self.say(format!("the wall ends at {x},{y}"));
+                faults.push(format!("the wall ends at {x},{y}"));
             }
         }
+        faults.into_iter().for_each(|f| self.say(f));
     }
 
     fn buildings(&mut self) {
@@ -705,6 +731,22 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
             s.say(format!("people live in the ruins of {name}"));
         }
     }
+    // Windows and doors no town wall hides, nor a tower of one.
+    for t in &towns.towns {
+        let (walls, houses): (Vec<_>, Vec<_>) = t.houses.iter().partition(|h| h.purpose.is_none());
+        for (b, h) in walls
+            .iter()
+            .flat_map(|b| houses.iter().map(move |h| (b, h)))
+        {
+            let (b, h) = (&b.building, &h.building);
+            if b.w.min(b.h) > 1 && content.hides(b, h) {
+                s.say(format!(
+                    "the tower at {:?} hides a window at {:?}",
+                    b.at, h.at
+                ));
+            }
+        }
+    }
     // Doors no building in front of them hides.
     for t in &towns.towns {
         for h in &t.houses {
@@ -958,6 +1000,132 @@ fn every_kind_can_grow_anywhere() {
         assert!(houses > 0, "no house in any {name}");
     }
     report(&faults);
+}
+
+/// A tile of a wall between towers, with the height of its shell and heights from tier 0.
+struct Piece {
+    stand: core_::Stand,
+    high: i32,
+    ground: [i32; 2],
+    walk: [i32; 2],
+}
+
+/// Whichever way a wall runs, its walk rises and falls with the ground and without a leap, and towers stand in line with
+/// it on level ground.
+#[test]
+fn a_wall_has_one_height_all_along() {
+    const PARTS: i32 = core_::Stand::PARTS;
+    let content = content();
+    let mut wrong = Vec::new();
+    // Rises along rows and along columns, and towers.
+    let mut seen = [0; 3];
+    let wide = [(480, 360), (400, 400), (480, 400)];
+    for seed in 0..seeds().div_ceil(2) {
+        let (w, h) = wide[(seed % 3) as usize];
+        let land = land::make(seed, land::Settings::sized(w, h), &content, &mut |_, _| {
+            true
+        });
+        let land = land.expect("nobody stopped it");
+        let towns = town::plan(seed, &land, &content, &Settings::default(), &[]);
+        for t in &towns.towns {
+            let walls = || {
+                let all = t.houses.iter().map(|h| &h.building);
+                all.filter(|b| !b.stands.is_empty())
+            };
+            let mut on: BTreeMap<(i32, i32), Piece> = BTreeMap::new();
+            for b in walls().filter(|b| b.w.min(b.h) == 1) {
+                let high = content.shells[Ref::new(b.shell)].storey_of(1, 1, 1) * PARTS as f32;
+                let tiles =
+                    (0..i32::from(b.h)).flat_map(|y| (0..i32::from(b.w)).map(move |x| (x, y)));
+                for (x, y) in tiles {
+                    let stand = b.stand(x, y);
+                    let from = i32::from(b.level_at(x, y)) * PARTS;
+                    let of = |v: [i16; 2]| v.map(|v| from + i32::from(v));
+                    let bit = Piece {
+                        stand,
+                        high: high.round() as i32,
+                        ground: of(stand.ground),
+                        walk: of(stand.walk),
+                    };
+                    on.insert((b.at.x + x, b.at.y + y), bit);
+                }
+            }
+            let mut say = |what: &str, x: i32, y: i32| {
+                wrong.push(format!("seed {seed}: the wall {what} at {x},{y}"));
+            };
+            for ((x, y), b) in &on {
+                let (x, y) = (*x, *y);
+                if (b.walk[0] - b.walk[1]).abs() > 2 * PARTS / 3 {
+                    say("is too steep", x, y);
+                }
+                let row = b.stand.joins & 0b1010 != 0;
+                let low = b.ground[0].min(b.ground[1]);
+                let least = if row { [low; 2] } else { b.ground };
+                if (0..2).any(|i| {
+                    b.walk[i]
+                        < least[i] + b.high
+                            - if b.stand.jog == 0 {
+                                PARTS / 2
+                            } else {
+                                2 * PARTS / 3
+                            }
+                }) {
+                    say("is too low", x, y);
+                }
+                if b.walk[0] != b.walk[1] {
+                    seen[usize::from(!row)] += 1;
+                }
+                for (dx, dy) in [(1, 0), (0, 1)] {
+                    let bit = 1 << if dx == 1 { Tri::E } else { Tri::S } as u8;
+                    let joined = b.stand.joins & bit != 0
+                        && b.stand
+                            .turns()
+                            .is_none_or(|t| t.0 as u8 != bit.trailing_zeros() as u8);
+                    if let Some(next) = on.get(&(x + dx, y + dy)).filter(|_| joined)
+                        && next.walk[0] != b.walk[1]
+                    {
+                        say("leaps", x, y);
+                    }
+                    // Where the ground has long been level the walk is as high over it as anywhere.
+                    let level = |k: i32| {
+                        on.get(&(x + k * dx, y + k * dy))
+                            .is_some_and(|n| n.stand.jog == 0 && n.ground == [b.ground[0]; 2])
+                    };
+                    if (-7..=7).all(level) && b.walk != [b.ground[0] + b.high; 2] {
+                        say("does not follow its ground", x, y);
+                    }
+                }
+                // Two tiles of a column that are the same bit of the wall.
+                if let Some((_, by)) = b.stand.turns()
+                    && let Some(twin) = on.get(&(x, y + by))
+                    && twin.walk != b.walk
+                {
+                    say("is torn", x, y);
+                }
+            }
+            for b in walls().filter(|b| b.w.min(b.h) > 1) {
+                seen[2] += 1;
+                let (x, y) = (b.at.x, b.at.y);
+                let sides = |y: i32| on.contains_key(&(x - 1, y)) || on.contains_key(&(x + 2, y));
+                if sides(y) && !sides(y + 1) {
+                    say("has a tower off its line", x, y);
+                }
+                let even = (0..4).all(|k| {
+                    let tile = land.area.tile(Point::new(x + k % 2, y + k / 2));
+                    tile.is_some_and(|t| {
+                        (t.cells.iter()).all(|c| c.form == Form::Floor && c.level == b.level)
+                    })
+                });
+                if !even {
+                    say("has a tower on uneven ground", x, y);
+                }
+            }
+        }
+    }
+    let [rows, columns, towers] = seen;
+    println!("rising along rows {rows}, along columns {columns}, towers {towers}");
+    assert!(rows > 10 && columns > 10 && towers > 50, "{seen:?}");
+    report(&wrong);
 }
 
 /// A street leads over water, out onto a jetty, or stops well before the bank. Only one that was taken back to its

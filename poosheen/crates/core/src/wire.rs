@@ -26,7 +26,7 @@ macro_rules! numbers {
         }
     )*};
 }
-numbers!(u8, i8, u16, u32, i32, u64, f32, f64);
+numbers!(u8, i8, u16, i16, u32, i32, u64, f32, f64);
 
 /// Structs, field by field. Naming every field here means that a new one does not compile until it is added.
 #[macro_export]
@@ -84,7 +84,7 @@ wire! {
     RegionInfo { name, biome, parent, label }
     Area { name, kind, w, h, tiles, things, buildings, owner, regions, flow, dim, shade, mood, home, floor }
     Building { shell, at, w, h, cells, floors, doors, level, family, seed, ruin, stands }
-    Stand { up, foot, joins, steps, arch }
+    Stand { up, ground, walk, joins, jog, next, arch }
     Grown { seed, member, plan, way, breed, variant, showdown, rank, threat, words }
     World { seed, areas, links, start, sight, grown, notes }
 }

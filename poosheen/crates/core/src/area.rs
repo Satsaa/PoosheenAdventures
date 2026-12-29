@@ -3,7 +3,7 @@
 //! Content is referred to by number; the numbers are those of the loaded content.
 
 use crate::geom::{Dir8, Point, Tri};
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 /// What a triangle of a tile is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
@@ -130,20 +130,40 @@ pub struct Building {
     pub stands: Vec<Stand>,
 }
 
-/// How a tile of a long wall stands.
+/// How a tile of a wall that goes on over land and water stands.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub struct Stand {
-    /// Tiers its ground is above the building's level.
+    /// Tiers its ground is above the building's level. On the side of a cliff, those of the lower end.
     pub up: i8,
-    /// How far up the ground before it comes, in sixteenths of a tile: the wall is that much lower, and its top is
-    /// where it would be without. Below 0 it goes further down.
-    pub foot: i8,
+    /// How far the ground at its north and its south side is above that, in [`Stand::PARTS`].
+    pub ground: [i16; 2],
+    /// The same for the walk on top: at its west and its east side where the wall runs along a row, and else at its
+    /// north and its south side. The next tile has the same height there.
+    pub walk: [i16; 2],
     /// Sides where the wall goes on, a bit each as in [`Tri`].
     pub joins: u8,
-    /// Steps on its top: 1 up toward the north, -1 down.
-    pub steps: i8,
+    /// Where a wall along a row leads up a cliff it goes on in the next row, and both tiles there are the same bit of it.
+    /// 1 or 2: it goes on in the row to the north, toward the east or the west. -1 or -2: in the row to the south.
+    pub jog: i8,
+    /// By side, as in [`Tri`]: the height of the walk and that of the ground at the far side of the next tile there.
+    pub next: [[i16; 2]; 4],
     /// Water runs through below it.
     pub arch: bool,
+}
+
+impl Stand {
+    /// Parts of a tile in which heights are counted.
+    pub const PARTS: i32 = 120;
+
+    /// The side on which it goes on in another row, and how many rows further down that is.
+    pub const fn turns(&self) -> Option<(Tri, i32)> {
+        let side = match self.jog {
+            0 => return None,
+            1 | -1 => Tri::E,
+            _ => Tri::W,
+        };
+        Some((side, if self.jog > 0 { -1 } else { 1 }))
+    }
 }
 
 impl Building {
@@ -171,28 +191,46 @@ impl Building {
     }
 }
 
-/// Finds out for all long walls among some buildings on which sides each tile goes on in the next one.
+/// Finds out for all long walls among some buildings on which sides each tile goes on in the next one, and how high that
+/// one is.
 pub fn join(all: &mut [Building]) {
-    let on = |b: &Building| {
-        let at = b.at;
-        let tiles = (0..i32::from(b.h)).flat_map(|y| (0..i32::from(b.w)).map(move |x| (x, y)));
-        let there: Vec<Point> = tiles
-            .filter(|(x, y)| b.cell(*x, *y) != 0)
-            .map(|(x, y)| Point::new(at.x + x, at.y + y))
-            .collect();
-        there
-    };
     let walls = all.iter().filter(|b| !b.stands.is_empty());
-    let there: BTreeSet<Point> = walls.flat_map(on).collect();
+    let there: BTreeMap<Point, (i32, Stand)> = walls
+        .flat_map(|b| {
+            let tiles = (0..i32::from(b.h)).flat_map(|y| (0..i32::from(b.w)).map(move |x| (x, y)));
+            let on = tiles.filter(|(x, y)| b.cell(*x, *y) != 0);
+            on.map(|(x, y)| {
+                let p = Point::new(b.at.x + x, b.at.y + y);
+                (p, (i32::from(b.level_at(x, y)), b.stand(x, y)))
+            })
+        })
+        .collect();
     for b in all {
-        for i in 0..b.stands.len() {
+        for (i, s) in b.stands.iter_mut().enumerate() {
             let w = i32::from(b.w).max(1);
             let p = Point::new(b.at.x + i as i32 % w, b.at.y + i as i32 / w);
-            let mut joins = 0;
+            let own = i32::from(b.level) + i32::from(s.up);
+            (s.joins, s.next) = (0, [[0; 2]; 4]);
             for t in Tri::ALL {
-                joins |= u8::from(there.contains(&p.step(t.side()))) << t as u8;
+                let to = match s.turns() {
+                    // The tile that is the same bit of wall, and rather the one after it.
+                    Some((side, by)) if side == t => {
+                        let twin = Point::new(p.x, p.y + by);
+                        let after = there.get(&twin.step(t.side()));
+                        there.get(&twin).map(|twin| after.unwrap_or(twin))
+                    }
+                    Some(_) if matches!(t, Tri::N | Tri::S) => None,
+                    _ => there.get(&p.step(t.side())),
+                };
+                let Some((level, far)) = to else {
+                    continue;
+                };
+                s.joins |= 1 << t as u8;
+                let end = usize::from(matches!(t, Tri::E | Tri::S));
+                let up = (level - own) * Stand::PARTS;
+                let of = |v: i16| (i32::from(v) + up) as i16;
+                s.next[t as usize] = [of(far.walk[end]), of(far.ground[end])];
             }
-            b.stands[i].joins = joins;
         }
     }
 }

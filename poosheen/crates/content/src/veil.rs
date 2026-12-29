@@ -1,7 +1,7 @@
 //! How much a building hides of what is behind it.
 
 use crate::{Content, Ref, RoofForm, Shell, Thing};
-use core_::{Building, Point};
+use core_::{Building, Point, Stand};
 
 /// Tiles before a front that are looked after. Nothing that stands farther off rises as high as a window.
 const FRONT: i32 = 4;
@@ -28,6 +28,11 @@ impl Shell {
 
 /// Rows of tiles north of a building that its walls and roof stand before.
 pub fn hidden(shell: &Shell, w: u8, h: u8, floors: u8) -> u8 {
+    libm::ceilf(over(shell, w, h, floors) - 0.12) as u8
+}
+
+/// How far a building goes up the picture beyond the north side of its ground, in tiles.
+fn over(shell: &Shell, w: u8, h: u8, floors: u8) -> f32 {
     let walls = shell.storey_of(w, h, floors) * f32::from(floors);
     let roof = |form: &RoofForm| match form {
         RoofForm::Flat { parapet, .. } => *parapet,
@@ -54,7 +59,7 @@ pub fn hidden(shell: &Shell, w: u8, h: u8, floors: u8) -> u8 {
         .as_ref()
         .map_or(0.0, |t| t.over + 0.2 * f32::from(t.wide));
     let lift = shell.roof.overhang * (2.0 + shell.roof.pitch);
-    libm::ceilf(walls + (top + lift).max(towers) - 0.12) as u8
+    walls + (top + lift).max(towers)
 }
 
 impl Content {
@@ -72,6 +77,49 @@ impl Content {
             .flat_map(|(x, top)| (top - rows..top).map(move |y| (x, y)))
             .map(|(x, y)| Point::new(b.at.x + x, b.at.y + y))
             .collect()
+    }
+
+    /// Whether a building stands before a window or a door of a house. What reaches over no more than a sill does not.
+    pub fn hides(&self, b: &Building, house: &Building) -> bool {
+        /// Of a window or a door, what may be covered.
+        const LITTLE: f32 = 0.15;
+        let known = |b: &Building| usize::from(b.shell) < self.shells.len();
+        let foot = house.at.y + i32::from(house.h);
+        let apart = b.at.x >= house.at.x + i32::from(house.w)
+            || house.at.x >= b.at.x + i32::from(b.w)
+            || b.at.y + i32::from(b.h) <= house.at.y;
+        if apart || !known(b) || !known(house) {
+            return false;
+        }
+        let own = &self.shells[Ref::new(b.shell)];
+        let usual = own.storey_of(b.w, b.h, b.floors) * f32::from(b.floors);
+        // A wall is higher where it is on its way up a cliff.
+        let walk = |s: &Stand| s.walk[0].max(s.walk[1]) - s.ground[0].min(s.ground[1]);
+        let walk = b.stands.iter().map(walk).max().unwrap_or(0);
+        let more = (f32::from(walk) / Stand::PARTS as f32 - usual).max(0.0);
+        let more = if b.w.min(b.h) == 1 { more } else { 0.0 };
+        let high = over(own, b.w, b.h, b.floors) + more;
+        if (b.at.y - foot) as f32 >= high {
+            return false;
+        }
+        let shell = &self.shells[Ref::new(house.shell)];
+        let storey = shell.storey_of(house.w, house.h, house.floors);
+        let sill = shell.windows.as_ref().map(|w| 0.5 * (storey - w.size.1));
+        (0..i32::from(b.w)).any(|x| {
+            let Some(top) = (0..i32::from(b.h)).find(|y| b.cell(x, *y) != 0) else {
+                return false;
+            };
+            let (hx, top) = (b.at.x + x - house.at.x, b.at.y + top - house.at.y);
+            // The fronts in this column, of which a house with wings may have several.
+            (0..i32::from(house.h).min(top)).any(|y| {
+                if house.cell(hx, y) == 0 || house.cell(hx, y + 1) != 0 {
+                    return false;
+                }
+                let door = house.doors.contains(&(hx as u8, y as u8));
+                let sill = if door { Some(0.0) } else { sill };
+                sill.is_some_and(|sill| high > (top - y - 1) as f32 + sill + LITTLE)
+            })
+        })
     }
 
     /// How high a thing goes on the picture above the middle of its tiles, in tiles, whichever of its looks it has.

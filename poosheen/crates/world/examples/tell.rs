@@ -63,6 +63,10 @@ fn main() {
         }
         if number("walls", 0) != 0 {
             walls(&made.world.areas[0]);
+            let around = args.get("around").and_then(|a| a.split_once(','));
+            if let Some((Ok(x), Ok(y))) = around.map(|(x, y)| (x.parse(), y.parse())) {
+                wall_map(&made.world.areas[0], Point::new(x, y));
+            }
         }
         let mut kinds: BTreeMap<String, usize> = BTreeMap::new();
         for w in &p.ways {
@@ -555,10 +559,15 @@ fn walls(area: &core_::Area) {
                 }
                 let what = [
                     (s.arch, "in water"),
-                    (s.steps != 0, "steps"),
-                    (s.foot > 0, "foot up"),
-                    (s.foot < 0, "foot down"),
-                    (b.w == 2 && s.up > 0, "tower over two tiers"),
+                    (s.jog != 0, "on in the next row"),
+                    (
+                        s.walk[0] != s.walk[1] && s.jog == 0 && s.joins & 5 == 0,
+                        "rising along a row",
+                    ),
+                    (
+                        s.walk[0] != s.walk[1] && s.joins & 5 != 0,
+                        "rising along a column",
+                    ),
                     (b.w.min(b.h) == 1 && s.joins.count_ones() < 2, "ends"),
                     (true, "tiles in all"),
                 ];
@@ -568,6 +577,7 @@ fn walls(area: &core_::Area) {
             }
         }
     }
+    wall_marks(area);
     for (what, at) in all {
         println!(
             "  walls, {what}: {} {:?}",
@@ -575,4 +585,113 @@ fn walls(area: &core_::Area) {
             &at[..at.len().min(40)]
         );
     }
+}
+
+/// The walls around a tile: `H` a tower, `#` a level bit, `/` one that rises, `%` one that goes on in the next row, and
+/// what else is there: `~` water, `^` a cliff, `B` a house.
+fn wall_map(area: &core_::Area, at: Point) {
+    for y in at.y - 12..=at.y + 12 {
+        let row = (at.x - 30..=at.x + 30).map(|x| {
+            let of = |b: &&core_::Building| b.cell(x - b.at.x, y - b.at.y) != 0;
+            if let Some(b) = area.buildings.iter().find(of) {
+                let s = b.stand(x - b.at.x, y - b.at.y);
+                return match () {
+                    () if b.stands.is_empty() => 'B',
+                    () if b.w.min(b.h) > 1 => 'H',
+                    () if s.jog != 0 => '%',
+                    () if s.walk[0] != s.walk[1] => '/',
+                    () => '#',
+                };
+            }
+            let Some(t) = area.tile(Point::new(x, y)) else {
+                return ' ';
+            };
+            let has = |f: fn(core_::Form) -> bool| t.cells.iter().any(|c| f(c.form));
+            if has(|f| matches!(f, core_::Form::Liquid { .. })) {
+                '~'
+            } else if has(|f| f != core_::Form::Floor) {
+                '^'
+            } else {
+                '.'
+            }
+        });
+        println!("    {y:4} {}", row.collect::<String>());
+    }
+}
+
+/// How well towers stand by their walls, and how long walls run over water.
+fn wall_marks(area: &core_::Area) {
+    let walls = || area.buildings.iter().filter(|b| !b.stands.is_empty());
+    let mut thin: BTreeMap<(i32, i32), bool> = BTreeMap::new();
+    for b in walls().filter(|b| b.w.min(b.h) == 1) {
+        for (x, y) in (0..i32::from(b.h)).flat_map(|y| (0..i32::from(b.w)).map(move |x| (x, y))) {
+            if b.cell(x, y) != 0 {
+                thin.insert((b.at.x + x, b.at.y + y), b.stand(x, y).arch);
+            }
+        }
+    }
+    let (mut towers, mut low, mut uneven) = (0, Vec::new(), Vec::new());
+    for b in walls().filter(|b| b.w == 2 && b.h == 2) {
+        towers += 1;
+        let (x, y) = (b.at.x, b.at.y);
+        let side = |x: i32| thin.contains_key(&(x, y)) && !thin.contains_key(&(x, y + 1));
+        if side(x - 1) || side(x + 2) {
+            low.push((x, y));
+        }
+        let tiles = [(0, 0), (1, 0), (0, 1), (1, 1)];
+        let mut levels = tiles.iter().filter_map(|(a, c)| {
+            let t = area.tile(Point::new(x + a, y + c))?;
+            let flat = t.cells.iter().all(|c| c.form == core_::Form::Floor);
+            Some(flat.then_some(t.cells[0].level))
+        });
+        let first = levels.next().flatten();
+        if first.is_none() || levels.any(|l| l != first) {
+            uneven.push((x, y));
+        }
+    }
+    let mut left: Vec<(i32, i32)> = thin.iter().filter(|t| *t.1).map(|t| *t.0).collect();
+    let mut long = Vec::new();
+    while let Some(p) = left.pop() {
+        let (mut stack, mut n) = (vec![p], 0);
+        while let Some((x, y)) = stack.pop() {
+            n += 1;
+            for q in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] {
+                if let Some(i) = left.iter().position(|l| *l == q) {
+                    stack.push(left.swap_remove(i));
+                }
+            }
+        }
+        long.push(n);
+    }
+    long.sort_unstable();
+    // One tile less in a column does not show.
+    let gone = |x: i32, y: i32| {
+        !walls().any(|b| {
+            let (dx, dy) = (x - b.at.x, y - b.at.y);
+            (0..i32::from(b.w)).contains(&dx)
+                && (0..i32::from(b.h)).contains(&dy)
+                && b.cells[(dy * i32::from(b.w) + dx) as usize] != 0
+        })
+    };
+    let narrow: Vec<_> = (thin.keys())
+        .filter(|(x, y)| thin.contains_key(&(*x, y + 2)) && gone(*x, y + 1))
+        .filter(|(x, y)| !thin.contains_key(&(x - 1, *y)) && !thin.contains_key(&(x + 1, *y)))
+        .map(|(x, y)| (*x, y + 1))
+        .collect();
+    println!(
+        "  marks, narrow holes in columns: {} {narrow:?}",
+        narrow.len()
+    );
+    println!(
+        "  marks, towers: {towers}, foot off the wall's line: {} {low:?}",
+        low.len()
+    );
+    println!(
+        "  marks, towers on uneven ground: {} {uneven:?}",
+        uneven.len()
+    );
+    println!(
+        "  marks, tiles of wall: {}, over water in a row: {long:?}",
+        thin.len()
+    );
 }
