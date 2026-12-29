@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use tiles::{CHUNK, Instance, Key, Layer, Laying, Plan, Tileset, span_height};
 
-/// Where an opening leads, and what the wall around it is of, if it is in one.
+/// Where an opening leads, and of what that is which is seen in it: the wall around it, or the floor before it.
 type Way = (Leads, Option<Ref<Ramp>>);
 
 pub struct Looks {
@@ -277,7 +277,7 @@ impl Looks {
         (house || body()).then_some(HOUSE)
     }
 
-    /// Where the opening of a thing leads, if it has one that shows it, and what the wall around it is of. `leads` is
+    /// Where the opening of a thing leads, if it has one that shows it, and what is seen in it is of. `leads` is
     /// what is known of that: what nobody has joined to anything tells by itself, or goes to the next room.
     fn way(&self, area: &Area, thing: &Placed, leads: Option<Leads>) -> Option<Way> {
         let known = usize::from(thing.thing) < self.content.things.len();
@@ -288,8 +288,19 @@ impl Looks {
         let shaft = kind.tags.iter().any(|t| Some(t.0.as_str()) == ladder);
         let leads = if shaft { Leads::Level } else { leads };
         let cell = area.tile(thing.at).and_then(Tile::whole);
-        // What stands before a wall or free is of its own stuff, whatever it stands on.
-        let of = cell.filter(|c| matches!(c.form, Form::Wall { .. }));
+        // A hole in the floor is of what the floor is. Under the sky a mouth is of its own stuff, or it would be of the turf
+        // that hangs over it, and so is what stands free.
+        let hole = kind.stands == Stands::Floor && kind.shows_way() && !kind.bars();
+        let walled =
+            |form: Form| matches!(form, Form::Wall { .. }) && area.kind != AreaKind::Surface;
+        let of = cell.filter(|c| walled(c.form) || hole && !kind.solid && c.form == Form::Floor);
+        // To the next room runs the floor one stands on before the door.
+        let of = of.map(|c| {
+            let before = area.tile(thing.at.step(thing.facing));
+            let floor = before.and_then(Tile::whole);
+            let floor = floor.filter(|f| leads == Leads::Level && f.form == Form::Floor);
+            floor.unwrap_or(c)
+        });
         let of = of.filter(|c| usize::from(c.material) < self.content.materials.len());
         let of = of.map(|c| self.content.materials[Ref::new(c.material)].ramp);
         kind.shows_way().then_some((leads, of))

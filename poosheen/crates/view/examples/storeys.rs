@@ -1,6 +1,6 @@
 //! Entrances that lead to the next room, up and down, in walls that look each way, and what one climbs in the rooms of a
-//! house: `cargo run --release -p pa_view --example storeys -- OUT.png [hour] [old]`. With `old` the rooms have the
-//! ladders and hatches in them that caves have.
+//! house: `cargo run --release -p pa_view --example storeys -- OUT.png [hour] [old] [small]`. With `old` the rooms have the
+//! ladders and hatches in them that caves have. `small` is for tiles of 16 pixels.
 
 use content::storeys::{Climb, Leads};
 use content::{Content, Thing};
@@ -39,14 +39,15 @@ fn rooms(content: &Content, old: bool) -> World {
             role: None,
         });
     };
-    // Where the ways go: what stands there tells whether that is up or down.
-    let mut there = Area::new("Elsewhere", AreaKind::Built, 3, 1);
-    put(&mut there, "stairs-down", Point::new(1, 0), Dir8::S);
-    put(&mut there, "stairs-up", Point::new(2, 0), Dir8::S);
+    // Where the ways go: to a room on this floor, on the next and on the one below.
+    let there = [1, 2, -1].map(|floor| Area {
+        floor,
+        ..Area::new("Elsewhere", AreaKind::Built, 1, 1)
+    });
 
     let looks = [
         ("framed-plaster", "planks", "archway"),
-        ("brick-wall", "brick", "locked-door"),
+        ("brick-wall", "brick", "archway"),
         ("rock", "cave_floor", "cave-mouth"),
     ];
     let step = HIGH + 3;
@@ -70,7 +71,7 @@ fn rooms(content: &Content, old: bool) -> World {
                 put(&mut a, door, at, face);
                 links.push(Link {
                     from: (0, at),
-                    to: (1, Point::new(leads as i32, 0)),
+                    to: (1 + leads as u32, Point::new(0, 0)),
                     back: true,
                 });
             }
@@ -90,7 +91,7 @@ fn rooms(content: &Content, old: bool) -> World {
     }
     World {
         start: Point::new(12, 12),
-        areas: vec![a, there],
+        areas: [a].into_iter().chain(there).collect(),
         links,
         ..World::default()
     }
@@ -133,13 +134,20 @@ fn main() {
         ..Settings::default()
     };
     settings.graphics.choose("best").expect("it");
+    let px = if args.iter().any(|a| a == "small") {
+        16
+    } else {
+        32
+    };
+    let density = format!("density={px}");
+    settings.graphics.say(&density).expect("it");
     let mut off = Offscreen::new().expect("something to draw with");
     let mut v = Viewer::new(content, maker.clone(), settings);
     v.patient = true;
     v.still = true;
     let found = maker.make(1, &|_, _| true).expect("a world");
     let (w, h) = (found.world.areas[0].w, found.world.areas[0].h);
-    let (wide, high) = (w as u32 * 32, h as u32 * 32);
+    let (wide, high) = (w as u32 * px, h as u32 * px);
     v.resize(wide, high);
     v.wanted();
     v.made(Some(found));

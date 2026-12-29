@@ -1,16 +1,24 @@
 //! What is seen in the opening of a way: a passage to the next room, steps up or steps down. It is painted on the dark
-//! that models have in their openings, in the color of the wall they are in, so that any opening can show any of them.
+//! that models have in their openings, in the color of the wall or floor there, so that any opening can show any of them.
 
-use crate::model::{Bone, Mark, Model, Shape, Skin, V3};
+use crate::model::{Bone, Join, Mark, Model, Part, Shape, Skin, V3};
 use crate::storeys::Leads;
 use crate::{Content, Ramp, Ref};
 
 /// Of what the dark is that models have in their openings.
 const DARK: &str = "depth";
-/// How much is left of a wall's color, from where the light gets in to where it does not. It never gets to nothing.
-const SHADES: [f32; 6] = [1.0, 0.8, 0.62, 0.46, 0.34, 0.25];
+/// How much is left of a color, from where light falls from above to where none gets. It never gets to nothing.
+const SHADES: [f32; 8] = [1.2, 1.0, 0.8, 0.62, 0.46, 0.34, 0.25, 0.18];
+/// The shade at a threshold, where all is as it is outside.
+const PLAIN: usize = 1;
+/// Where one sees next to nothing.
+const FAR: usize = 6;
 /// Steps that are seen, up or down.
-const STEPS: u8 = 5;
+const STEPS: usize = 5;
+/// Bands of a way to the next room, where the ramp of the dark does not say.
+const BANDS: i8 = 6;
+/// From side to side, and beyond what one sees of it: rocks may hide where it ends.
+const WHOLE: f32 = 3.0;
 /// The bone the opening goes to, and all that is painted on it.
 const WAY: &str = "the-way";
 
@@ -37,6 +45,7 @@ fn dimmed(of: &Ramp, share: f32) -> Ramp {
     Ramp {
         steps: of.steps.iter().map(|c| dim(*c)).collect(),
         ink: joined(parts(of.ink).map(|v| v * (0.4 + 0.6 * share))),
+        bands: 0,
     }
 }
 
@@ -60,17 +69,30 @@ impl Content {
         }
     }
 
-    /// This model with what is seen in its openings of where they lead. `wall` is what the wall around it is of; without
-    /// one that is what the model itself is of. One without an opening stays as it is.
-    pub fn filled(&self, model: &Model, leads: Leads, wall: Option<Ref<Ramp>>) -> Model {
+    /// This model with what is seen in its openings of where they lead. `of` is what is seen
+    /// in it: the wall for steps, the floor for a way to the next room. Without it that is what the model itself is of. One without an opening stays as it is.
+    pub fn filled(&self, model: &Model, leads: Leads, of: Option<Ref<Ramp>>) -> Model {
         let first = |r: Ref<Ramp>| self.ramps.find(&named(self.ramps.name(r), 0));
         let made = || {
             let dark = self.ramps.find(DARK)?;
             let own = || first(model.stuff(dark)?);
-            model.leading(dark, leads, wall.and_then(first).or_else(own)?)
+            let bands = match self.ramps[dark].bands {
+                0 => BANDS,
+                own => own,
+            };
+            model.leading(dark, leads, bands, of.and_then(first).or_else(own)?)
         };
         made().unwrap_or_else(|| model.clone())
     }
+}
+
+/// The edges of an opening.
+#[derive(Clone, Copy)]
+struct Room {
+    left: f32,
+    right: f32,
+    foot: f32,
+    top: f32,
 }
 
 /// Where an opening is: along it, and from its foot to its top. What stands is higher, what lies is farther from the
@@ -116,65 +138,50 @@ impl Hole<'_> {
         self.paint(shade, Shape::Box(shape, 0.0), at, [0.0; 3]);
     }
 
-    /// Down: each step is less wide and darker than the one before, between walls that close in on it.
+    /// Down: a wide step at the threshold, and each after it less wide, less high and darker, in the middle of the dark.
     fn down(&mut self) {
-        const HIGH: [f32; STEPS as usize] = [0.2, 0.17, 0.15, 0.13, 0.11];
-        self.band(5, 0.0, 1.0, 1.1);
+        const HIGH: [f32; STEPS] = [0.2, 0.17, 0.15, 0.13, 0.11];
+        /// How much less wide each is.
+        const LESS: f32 = 0.17;
+        /// The edge of a step, beyond which the next one lies lower.
+        const EDGE: f32 = 0.045;
+        self.band(FAR, -1.0, 2.0, WHOLE);
         let mut from = 0.0;
         for (i, high) in HIGH.into_iter().enumerate() {
             let to = from + high;
-            let wide = 1.0 - 0.17 * i as f32;
-            self.band(i, from, to, wide);
-            // Beyond its edge the next one lies lower.
-            self.band(5, to - 0.045, to, wide);
+            self.band(PLAIN + i, from, to - EDGE, 1.0 - LESS * i as f32);
             from = to;
         }
     }
 
-    /// Up: each step stands on the one before and has more light, and at their top is the light of the floor above.
+    /// Up: from post to post and up to the lintel, a riser and a tread with light on it, and again. None is less wide
+    /// than the one below or darker, as the light comes from above.
     fn up(&mut self) {
-        const HIGH: f32 = 0.17;
-        self.band(0, 0.0, 1.0, 1.1);
-        for i in 0..STEPS as usize {
-            let from = HIGH * i as f32;
-            let wide = 1.0 - 0.05 * i as f32;
-            self.band(5 - i, from, from + HIGH, 1.1);
-            self.band(4 - i.min(3), from, from + HIGH * 0.62, wide);
-            self.band(
-                2_usize.saturating_sub(i),
-                from + HIGH * 0.62,
-                from + HIGH,
-                wide,
-            );
+        /// How much of a step is its riser.
+        const RISER: f32 = 0.6;
+        const TREADS: [usize; STEPS] = [2, 1, 1, 0, 0];
+        self.band(TREADS[0] + 2, -1.0, 0.0, WHOLE);
+        for (i, tread) in TREADS.into_iter().enumerate() {
+            let at = |part: f32| (i as f32 + part) / STEPS as f32;
+            self.band(tread + 2, at(0.0), at(RISER), WHOLE);
+            // Above the last one there is light.
+            let top = if i + 1 == STEPS { 2.0 } else { at(1.0) };
+            self.band(tread, at(RISER), top, WHOLE);
         }
     }
 
-    /// To the next room: bands that go in, each darker.
-    fn level(&mut self, holes: &[(Shape, V3, V3)]) {
-        if self.lies {
-            let bands = SHADES.len() - 1;
-            for i in 0..bands {
-                let part = |i: usize| i as f32 / bands as f32;
-                self.band(i + 1, part(i), part(i + 1), 1.1);
-            }
-            return;
-        }
-        // One looks along it from above, and sees more of its floor than of its roof.
-        const SEEN: f32 = 0.36;
-        self.band(1, -0.1, 1.1, 1.1);
-        let to = [self.middle, 0.0, self.foot + SEEN * self.long];
-        for shade in 2..SHADES.len() {
-            let less = 1.0 - 0.18 * (shade - 1) as f32;
-            for (shape, at, turn) in holes {
-                let at = std::array::from_fn(|i| {
-                    if i == 1 {
-                        at[i]
-                    } else {
-                        to[i] + (at[i] - to[i]) * less
-                    }
-                });
-                self.paint(shade, shape.shared([less, 3.0, less]), at, *turn);
-            }
+    /// To the next room: so many flat bands from the threshold in, each darker. Below 0 the darkest is at the threshold.
+    fn level(&mut self, bands: i8) {
+        let many = usize::from(bands.unsigned_abs()).clamp(2, SHADES.len() - PLAIN);
+        for i in 0..many {
+            let part = |i: usize| match i {
+                0 => -1.0,
+                i if i == many => 2.0,
+                i => i as f32 / many as f32,
+            };
+            let shade = PLAIN + (i * (FAR - PLAIN) + (many - 1) / 2) / (many - 1);
+            let i = if bands < 0 { many - 1 - i } else { i };
+            self.band(shade, part(i), part(i + 1), WHOLE);
         }
     }
 
@@ -182,12 +189,14 @@ impl Hole<'_> {
     fn winding(&mut self) {
         const ROUND: usize = 11;
         let middle = self.foot + self.long * 0.5;
-        self.band(5, -0.1, 1.1, 1.1);
+        self.band(FAR, -1.0, 2.0, WHOLE);
         for i in 0..ROUND {
             let turn = 90.0 - i as f32 * 300.0 / ROUND as f32;
             let long = self.half * (1.0 - 0.045 * i as f32);
             let (sin, cos) = (libm::sinf(turn.to_radians()), libm::cosf(turn.to_radians()));
-            for (shade, wide, ahead) in [(i / 2 + 2, 0.19, 0.0), (i / 2, 0.15, 0.05)] {
+            for (shade, wide, ahead) in
+                [(PLAIN + i / 2 + 2, 0.19, 0.0), (PLAIN + i / 2, 0.15, 0.05)]
+            {
                 let (x, y) = (long * 0.5, ahead * self.half);
                 let at = [
                     self.middle + x * cos - y * sin,
@@ -212,15 +221,72 @@ impl Model {
             .max_by_key(|r| (ramps().filter(|o| o == r).count(), std::cmp::Reverse(*r)))
     }
 
-    /// With its openings painted in six shades, of which `first` is the lightest.
-    fn leading(&self, dark: Ref<Ramp>, leads: Leads, first: Ref<Ramp>) -> Option<Self> {
+    /// What is left to see of an opening one looks into, as rocks and posts stand before its edges. `front` is how far
+    /// forward it is, and `within` the bone it is on.
+    fn free(&self, all: &Room, front: f32, within: &str, dark: Ref<Ramp>) -> Room {
+        const STEP: f32 = 0.01;
+        /// Where its width is measured, as shares of its height.
+        const ROWS: [f32; 4] = [0.3, 0.4, 0.5, 0.6];
+        let before = self.parts.iter().filter(|p| {
+            let skin = &self.skins[p.skin];
+            let seen = skin.ramp != dark && skin.sheds.is_none() && !skin.beams;
+            let near = p.at[1] + p.shape.reach([0.0, 1.0, 0.0]) > front;
+            seen && near && p.bone == within && p.join != Join::Cut
+        });
+        let before: Vec<&Part> = before.collect();
+        let hidden = |x: f32, z: f32| {
+            let by = |p: &Part, x: f32| {
+                let (x, z) = ((x - p.at[0]).abs(), (z - p.at[2]).abs());
+                match p.shape {
+                    Shape::Egg([wide, _, high]) => (x / wide).powi(2) + (z / high).powi(2) < 1.0,
+                    Shape::Box([wide, _, high], _) => x < wide && z < high,
+                    _ => false,
+                }
+            };
+            (before.iter()).any(|p| by(p, x) || p.mirror && by(p, -x))
+        };
+        let (middle, high) = ((all.left + all.right) * 0.5, all.top - all.foot);
+        let heart = all.foot + high * 0.5;
+        if hidden(middle, heart) {
+            return *all;
+        }
+        // From the middle on, as far as nothing is before it.
+        let reach = |far: f32, hidden: &dyn Fn(f32) -> bool| {
+            let steps = (far / STEP) as usize;
+            let free = (1..=steps).take_while(|i| !hidden(*i as f32 * STEP));
+            free.count() as f32 * STEP
+        };
+        let side = |way: f32| {
+            let row = |share: f32| {
+                let z = all.foot + high * share;
+                reach((all.right - all.left) * 0.5, &|x| {
+                    hidden(middle + way * x, z)
+                })
+            };
+            ROWS.into_iter().map(row).sum::<f32>() / ROWS.len() as f32
+        };
+        Room {
+            left: middle - side(-1.0),
+            right: middle + side(1.0),
+            foot: heart - reach(high * 0.5, &|z| hidden(middle, heart - z)),
+            top: heart + reach(high * 0.5, &|z| hidden(middle, heart + z)),
+        }
+    }
+
+    /// With its openings painted in the shades of which `first` is the lightest.
+    fn leading(&self, dark: Ref<Ramp>, leads: Leads, bands: i8, first: Ref<Ramp>) -> Option<Self> {
         // As much from the front as this, it is an opening one looks into and not one in the ground.
         const STANDS: f32 = 0.5;
         let lies = self.front < STANDS;
-        let open: Vec<usize> = (self.parts.iter().enumerate())
+        let mut open: Vec<usize> = (self.parts.iter().enumerate())
             .filter(|(_, p)| self.skins[p.skin].ramp == dark)
             .map(|(i, _)| i)
             .collect();
+        // What is cut out besides, such as the eyes of a skull, leads nowhere.
+        let cut = |i: &usize| self.parts[*i].join == Join::Cut;
+        if !open.iter().all(cut) {
+            open.retain(|i| !cut(i));
+        }
         let within = self.parts[*open.first()?].bone.clone();
         let up: V3 = if lies {
             [0.0, -1.0, 0.0]
@@ -234,8 +300,23 @@ impl Model {
             });
             far.fold(f32::MIN, f32::max)
         };
-        let (right, left) = (ends([1.0, 0.0, 0.0]), ends([-1.0, 0.0, 0.0]));
-        let (top, foot) = (ends(up), -ends(up.map(|v| -v)));
+        let whole = Room {
+            left: -ends([-1.0, 0.0, 0.0]),
+            right: ends([1.0, 0.0, 0.0]),
+            foot: -ends(up.map(|v| -v)),
+            top: ends(up),
+        };
+        let front = ends([0.0, 1.0, 0.0]);
+        let Room {
+            left,
+            right,
+            foot,
+            top,
+        } = if lies {
+            whole
+        } else {
+            self.free(&whole, front, &within, dark)
+        };
         let round = lies
             && open
                 .iter()
@@ -254,23 +335,20 @@ impl Model {
             parent: Some(within),
             ..Bone::default()
         });
-        let mut holes = Vec::new();
         for i in &open {
-            let p = &mut model.parts[*i];
-            p.bone = WAY.into();
-            holes.push((p.shape, p.at, p.turn));
+            model.parts[*i].bone = WAY.into();
         }
         let mut hole = Hole {
             lies,
-            middle: (right - left) * 0.5,
-            half: (right + left) * 0.5,
+            middle: (right + left) * 0.5,
+            half: (right - left) * 0.5,
             foot,
             long: top - foot,
             skin,
             marks: &mut model.marks,
         };
         match leads {
-            Leads::Level => hole.level(&holes),
+            Leads::Level => hole.level(bands),
             Leads::Up => hole.up(),
             Leads::Down if round => hole.winding(),
             Leads::Down => hole.down(),
@@ -292,7 +370,7 @@ mod tests {
             many += 1;
             let steps: Vec<u32> = r.steps.iter().map(|c| light(*c)).collect();
             assert!(steps.is_sorted(), "{name}: {steps:?}");
-            assert!(steps[steps.len() / 2] > 9_000, "{name} is black: {steps:?}");
+            assert!(steps[steps.len() / 2] > 6_000, "{name} is black: {steps:?}");
         }
         assert!(many > 100, "only {many}");
         for (r, name, _) in all.ramps.iter() {
@@ -310,6 +388,16 @@ mod tests {
             assert!(many.iter().all(|m| *m > 4), "{name}: {many:?}");
             assert!(many[0] != many[1] && many[1] != many[2], "{name}: {many:?}");
         }
+        // The steps of a cave are as wide as what its rocks leave free.
+        let cave = &all.models[all.models.find("cave-mouth").expect("a cave")];
+        let steps = all.filled(cave, Leads::Down, None);
+        let wide = |m: &Mark| m.shape.reach([1.0, 0.0, 0.0]);
+        let dark = cave.parts[2].shape.reach([1.0, 0.0, 0.0]);
+        let first = wide(&steps.marks[steps.marks.len() - STEPS]);
+        assert!(
+            first > dark * 0.4 && first < dark * 0.98,
+            "{first} of {dark}"
+        );
         let table = &all.models[all.models.find("table").expect("a table")];
         assert_eq!(
             all.filled(table, Leads::Up, None).skins.len(),

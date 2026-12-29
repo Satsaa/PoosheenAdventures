@@ -250,7 +250,7 @@ fn times(v: V3, by: V3) -> V3 {
 
 impl Shape {
     /// The same shape in other measures along its own axes. What is round about an axis stays so.
-    pub(crate) fn shared(self, by: V3) -> Self {
+    fn shared(self, by: V3) -> Self {
         let round = |a: usize, b: usize| (by[a] * by[b]).sqrt();
         let all = libm::cbrtf(by[0] * by[1] * by[2]);
         match self {
