@@ -120,6 +120,7 @@ impl Hole<'_> {
             on: None,
             from: 0,
             glint: None,
+            look: None,
         });
     }
 
