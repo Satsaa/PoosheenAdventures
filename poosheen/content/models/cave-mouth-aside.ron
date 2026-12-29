@@ -1,0 +1,24 @@
+// Boulders around a hole, and a brow of rock over it, in a wall that looks any way but at the viewer: see archway-aside.
+(
+    kinds: 5,
+    skins: [
+        (ramp: "depth"),
+        (ramp: "stone", grain: Some(Rock(0.3))),
+        (ramp: "moss"),
+        (ramp: "slate", grain: Some(Rock(0.24))),
+    ],
+    local: [1, 2],
+    parts: [
+        (skin: 0, shape: Box((0.4, 0.42, 0.012), 0), at: (0, 0.06, 0.01)),
+        (skin: 3, shape: Egg((0.38, 0.06, 0.02)), at: (0, 0.46, 0.012)),
+        (skin: 1, times: 6, shape: Egg(("roll(0.09, 0.17, 1)", "roll(0.13, 0.24, 2)", "roll(0.07, 0.16, 3)")), at: ("(0.38 + roll(0.09, 0.17, 1)) * ((i % 2) * 2 - 1)", "0.33 * floor((i - 1) / 2) - 0.27 + roll(-0.07, 0.07, 27)", 0.05), turn: (0, 0, "roll(-25, 25, 28)")),
+        (skin: 1, times: 4, shape: Egg(("roll(0.05, 0.08, 29)", "roll(0.05, 0.09, 30)", 0.08)), at: ("roll(0.46, 0.62, 31) * ((i % 2) * 2 - 1)", "roll(-0.3, 0.5, 32)", 0.14)),
+        (skin: 1, times: 4, shape: Egg(("roll(0.15, 0.29, 5)", "roll(0.09, 0.16, 6)", "roll(0.13, 0.18, 7)")), at: ("0.29 * (i - 2.5) + roll(-0.05, 0.05, 33)", "-0.38 - roll(0.09, 0.16, 6)", 0.1), turn: (0, 0, "roll(-12, 12, 9)")),
+        (skin: 1, times: 4, shape: Box(("roll(0.05, 0.09, 10)", "roll(0.04, 0.07, 11)", 0.05), 0.03), at: ("roll(0.5, 0.7, 12) * ((i % 2) * 2 - 1)", "roll(0.5, 0.58, 13)", 0.03), turn: (0, 0, "roll(0, 90, 14)")),
+        (skin: 2, times: 4, shape: Limb(to: ("roll(-0.04, 0.04, 15)", "roll(0.08, 0.15, 16)", -0.04), from_r: 0.03, to_r: 0.01), at: ("roll(0.1, 0.36, 17) * ((i % 2) * 2 - 1)", -0.4, 0.2)),
+    ],
+    marks: [
+        (skin: 2, times: "floor(roll(1, 6, 20))", shape: Egg(("roll(0.07, 0.18, 21)", "roll(0.05, 0.1, 22)", 1)), at: ("roll(-0.6, 0.6, 23)", "roll(-0.56, -0.44, 24)", 0.1)),
+        (skin: 2, times: 3, shape: Egg((0.07, "roll(0.06, 0.14, 25)", 1)), at: ("0.58 * ((i % 2) * 2 - 1)", "roll(-0.3, 0.4, 26)", 0.1)),
+    ],
+)

@@ -3,6 +3,7 @@
     about: "Mind your head. Somebody has written that at a height where it is of no use.",
     tags: ["cave-mouth", "wood", "mine"],
     models: [("mine-mouth", 1)],
+    aside: Some("mine-mouth-aside"),
     stands: Wall,
     light: Some((color: 0xffb860, reach: 5, height: 1.6, power: 0.95, flicker: 0.2)),
 )
