@@ -17,7 +17,7 @@
             ("hd", "0.11 + 0.03 * head"),
             ("hh", "0.10 + 0.03 * head"),
             ("bz", "legs + 0.10"),
-            ("fx", "aw + 0.10 + 0.08 * reach"),
+            ("fx", "0.24 + 0.08 * reach + 0.3 * aw"),
         ],
         skins: [
             ("pipe", (like: "trim", shine: 0.8, polish: 0.5)),
@@ -26,12 +26,12 @@
         bones: [
             (name: "body", at: (0, 0, "bz")),
             (name: "head", parent: "body", at: (0, "al * 0.86 + hd * 0.4", 0.03), cheat: 35),
-            (name: "hip{i}", role: "hip", parent: "body", times: 3, both: true, at: ("aw * 0.7", "al * 0.55 * (2 - i)", 0)),
-            (name: "foot{i}", role: "foot", times: 3, both: true, at: ("fx * (1 - 0.10 * abs(i - 2))", "0.26 * (2 - i)", 0.025), phase: "0.5 * ((i + (side < 0)) % 2)"),
-            (name: "knee{i}", role: "knee", times: 3, both: true, at: ("fx * 0.86", "0.21 * (2 - i)", "bz + 0.05"), follows: [("foot{i}", 0.5), ("body", 0.5)]),
+            (name: "hip{i}", role: "hip", parent: "body", times: 3, both: true, at: ("aw * 0.7", "al * 0.45 * (2 - i)", 0)),
+            (name: "foot{i}", role: "foot", times: 3, both: true, at: ("aw * 0.7 + fx * cos((44 * (2 - i)))", "al * 0.45 * (2 - i) + fx * sin((44 * (2 - i)))", 0.015), phase: "0.5 * ((i + (side < 0)) % 2)"),
+            (name: "knee{i}", role: "knee", times: 3, both: true, at: ("aw * 0.7 + fx * 0.60 * cos((44 * (2 - i)))", "al * 0.45 * (2 - i) + fx * 0.60 * sin((44 * (2 - i)))", "bz + 0.13 + 0.05 * reach"), follows: [("foot{i}", 0.5), ("body", 0.5)]),
         ],
         parts: [
-            (bone: "foot{i}", times: 3, skin: "joint", shape: Limb(to: (0, 0, 0.1), from_r: 0.022, to_r: 0.030), toward: "knee{i}"),
+            (bone: "foot{i}", times: 3, skin: "joint", shape: Limb(to: (0, 0, 0.1), from_r: 0.013, to_r: 0.030), toward: "knee{i}"),
             (bone: "knee{i}", times: 3, skin: "pipe", shape: Limb(to: (0, 0, 0.1), from_r: 0.034, to_r: 0.036), toward: "hip{i}"),
             // A tin lid over a drum.
             (bone: "body", skin: "dark", shape: Drum(r: "aw * 0.96", half: "ah * 0.35", round: 0.03), at: (0, 0, "-ah * 0.1")),
