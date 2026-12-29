@@ -1238,6 +1238,33 @@ fn nothing_hides_a_window() {
     assert!(before * 5 <= lamps, "{before} of {lamps} lamps hide things");
 }
 
+/// Behind a window lies the outside: nothing of the building is north of it, however far off or a little to the side.
+#[test]
+fn windows_look_out() {
+    let of = |t: &Placed| &CONTENT.things[Ref::<content::Thing>::new(t.thing)];
+    let many = std::sync::atomic::AtomicUsize::new(0);
+    each(0..core_::trials(24), |name, seed, _, x| {
+        for a in &x.areas {
+            for t in a.things.iter().filter(|t| of(t).looks_out) {
+                many.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let beside = |y| (-3..=3).map(move |x| (x, y));
+                for (x, y) in (0..t.at.y).flat_map(beside) {
+                    let p = Point::new(t.at.x + x, y);
+                    let shut = |c: &Cell| matches!(c.form, Form::Void | Form::Wall { .. });
+                    let tile = a.tile(p).copied().unwrap_or_default();
+                    assert!(
+                        tile.cells.iter().all(shut),
+                        "{name} {seed}: the window at {:?} looks into the room at {p:?}",
+                        t.at
+                    );
+                }
+            }
+        }
+    });
+    let many = many.into_inner();
+    assert!(many > 30, "only {many} windows");
+}
+
 /// A large hall is no empty floor: some have several scenes.
 #[test]
 fn large_halls_have_more_than_one_scene() {

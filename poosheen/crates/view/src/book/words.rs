@@ -546,6 +546,7 @@ const FIELDS: &[(&str, &str, How)] = &[
     ("drops", "Drops", How::Plain),
     ("solid", "In the way", How::Plain),
     ("low", "Knee-high", How::Plain),
+    ("looks_out", "Looks outside", How::Plain),
     ("holds", "Holds something", How::Plain),
     ("span", "Built as", How::Plain),
     ("size", "Size", How::Plain),

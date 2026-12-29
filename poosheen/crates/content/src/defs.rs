@@ -1214,6 +1214,9 @@ pub struct Thing {
     pub low: bool,
     #[serde(default)]
     pub stands: Stands,
+    /// One sees the outside through it, so it is only set into walls with nothing else of the building behind them.
+    #[serde(default)]
+    pub looks_out: bool,
     /// Where it is found and how readily, by tags of biomes, parts, themes or events.
     #[serde(default)]
     pub lives: Vec<Lives>,
