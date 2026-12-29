@@ -7,7 +7,7 @@ use crate::field::{Field, NONE};
 use crate::plan::Plan;
 use crate::sketch::Sketch;
 use crate::spread::Feet;
-use content::{Bit, Content, Ref, Scene, Seat, Thing, weigh};
+use content::{Bit, Content, Ref, Scene, Seat, Stands, Thing, weigh};
 use core_::{Building, Cell, Form, Point, Rng, Tri};
 use pact::Use;
 use std::collections::{BTreeMap, BTreeSet};
@@ -259,6 +259,15 @@ pub fn lay_out(
             .and_then(|o| f.area.regions.get(usize::from(o[2])));
         pool(content, biome.map(|r| r.biome))
     };
+    // What stands in water has it under itself too.
+    let wet = |x: i32, y: i32| {
+        let inside = (0..w).contains(&x) && (0..h).contains(&y);
+        let afloat = |t: &Ref<Thing>| content.things[*t].stands == Stands::Liquid;
+        inside
+            && bit(x, y).is_some_and(|b| {
+                matches!(b, Bit::Pool) || b.things(&s.keepsakes).iter().any(afloat)
+            })
+    };
     let mut free = Vec::new();
     let mut feet = Feet::default();
     for y in 0..h {
@@ -300,6 +309,9 @@ pub fn lay_out(
                 f.area.things[n].facing = sketch.face(x, y);
                 n as u32
             };
+            if wet(x, y) {
+                fill(f, p, water, (x, y), wet);
+            }
             let stands = match bit(x, y) {
                 None => {
                     if f.use_at(p) != Use::Taken {
@@ -336,14 +348,7 @@ pub fn lay_out(
                     out.critters.push(p);
                     None
                 }
-                Some(Bit::Pool) => {
-                    let wet = |x: i32, y: i32| {
-                        let inside = (0..w).contains(&x) && (0..h).contains(&y);
-                        inside && matches!(bit(x, y), Some(Bit::Pool))
-                    };
-                    fill(f, p, water, (x, y), wet);
-                    continue;
-                }
+                Some(Bit::Pool) => continue,
                 // `here` never gives one of these.
                 Some(Bit::By(_)) => None,
             };

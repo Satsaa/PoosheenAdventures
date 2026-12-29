@@ -249,6 +249,37 @@ fn what_grows_on_walls_and_water_stays_there() {
     assert!(walls > 0 && water > 0, "{walls} on walls, {water} on water");
 }
 
+/// What needs water has it under all of its tiles, in houses, caves and puzzles as well: no bell hangs over a dry floor.
+#[test]
+fn what_belongs_in_water_is_in_it() {
+    let met = std::sync::atomic::AtomicUsize::new(0);
+    // What bars a stream reaches onto both of its banks.
+    let bars = |t: Ref<content::Thing>| {
+        let mut all = CONTENT.blockages.iter();
+        all.any(|b| b.2.of.iter().any(|o| o.0 == t))
+    };
+    all(|_, made, wrong| {
+        for (k, a) in made.world.areas.iter().enumerate() {
+            for t in &a.things {
+                if usize::from(t.thing) >= CONTENT.things.len() {
+                    continue;
+                }
+                let kind = &CONTENT.things[Ref::new(t.thing)];
+                if kind.stands != Stands::Liquid || bars(Ref::new(t.thing)) {
+                    continue;
+                }
+                met.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let (w, h) = (i32::from(t.span.0), i32::from(t.span.1));
+                let dry = (0..w * h)
+                    .map(|i| Point::new(t.at.x + i % w, t.at.y + i / w))
+                    .find(|p| !matches!(whole(a, *p), Some((Form::Liquid { .. }, _))));
+                wrong.extend(dry.map(|p| format!("{} dry at {p:?} in area {k}", kind.name)));
+            }
+        }
+    });
+    assert!(met.into_inner() > 0, "nothing is in the water");
+}
+
 #[test]
 fn nothing_grows_between_hook_posts_or_before_open_necks() {
     all(|_, made, wrong| {

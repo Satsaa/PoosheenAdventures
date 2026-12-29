@@ -756,9 +756,13 @@ impl<'c> Draft<'c> {
                 }
             }
             Stands::Liquid => {
-                let wet = self.room.all(Ground::Liquid).less(&self.taken);
-                let wet = wet.and(&self.zone(zone).or(&self.zones[zone].band));
-                good.extend(wet.iter().map(|s| (s, 1.0)));
+                let wet_all = self.room.all(Ground::Liquid);
+                let wet = wet_all
+                    .less(&self.taken)
+                    .and(&self.zone(zone).or(&self.zones[zone].band));
+                // One sees best what has water before it too, and no bank.
+                let open = |s: Spot| beside(s, Dir8::S).is_some_and(|q| wet_all.has(q));
+                good.extend(wet.iter().map(|s| (s, if open(s) { 1.0 } else { 0.2 })));
             }
             _ => {
                 let pushed = does(|e| matches!(e, Effect::Slides(_) | Effect::Glides(_)));

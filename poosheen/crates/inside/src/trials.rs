@@ -6,7 +6,7 @@ use crate::laws::whole_wall;
 use crate::lord::strength;
 use crate::make::{Chamber, NOBODY, Work, nook, state_thing};
 use crate::{Riddle, Slot, Treasure};
-use content::{Built, Effect, Holds, Ref, Role, Seat, Thing, Trigger, Uses};
+use content::{Built, Effect, Holds, Ref, Role, Seat, Stands, Thing, Trigger, Uses};
 use core_::{Area, AreaKind, Cell, Dir8, Form, Point, Rng, Tile, Tri};
 use graph::grammar::NodeId;
 use graph::plan::{Bar, Gift};
@@ -688,7 +688,8 @@ pub fn source(w: &Work, n: NodeId, rng: &mut Rng) -> Option<Ref<Thing>> {
         .things
         .iter()
         .filter_map(|(r, _, t)| {
-            let m = t.mechanism.as_ref()?;
+            // It is set down on dry floor, where nothing hangs that needs water or a wall.
+            let m = t.mechanism.as_ref().filter(|_| t.stands == Stands::Floor)?;
             let good = m.does.contains(&Effect::Signal) && !m.ordered && m.on.iter().any(can);
             let stays = if m.holds == Holds::Stays { 1.0 } else { 0.0 };
             let theme = |tag: &str| t.tags.iter().any(|x| x.0 == tag);

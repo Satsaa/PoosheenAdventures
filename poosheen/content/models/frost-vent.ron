@@ -1,19 +1,28 @@
-// Biting frost from a ring of stone.
+// Biting frost from a hole in the ground, between stones it has pushed up.
 (
     front: 0.3,
-    sunk: true,
+    flip: "who % 2",
     skins: [
         (ramp: "slate", grain: Some(Rock(0.2))),
         (ramp: "soot"),
         (ramp: "ice", glow: 1, bare: true, sheds: Some("vent-frost")),
+        (ramp: "ice", shine: 0.6, polish: 0.4),
     ],
     bones: [
-        (name: "mouth", at: (0, 0, 0.17)),
+        (name: "mouth", at: (0, 0, 0.12)),
     ],
     parts: [
-        (skin: 0, shape: Drum(r: 0.42, half: 0.08, round: 0.04), at: (0, 0, 0.08)),
-        (skin: 1, shape: Drum(r: 0.24, half: 0.1, round: 0.02), at: (0, 0, 0.14), join: Cut),
-        (bone: "mouth", skin: 2, shape: Box((0.22, 0.01, 0.01), 0), at: (0, 0, 0)),
+        (skin: 1, shape: Limb(to: (0.26, 0.04, 0), from_r: 0.13, to_r: 0.1), at: (-0.13, 0, -0.06)),
+        (skin: 0, shape: Crystal(sides: 5, foot: 0.143, wide: 0.130, at: 0.55, height: 0.287, tip: (0.03, 0.02), cut: 0.3, uneven: 0.5), at: (0.30, -0.1, -0.02), turn: (0, 0, 0)),
+        (skin: 0, shape: Crystal(sides: 6, foot: 0.154, wide: 0.140, at: 0.55, height: 0.255, tip: (-0.03, 0.02), cut: 0.3, uneven: 0.5), at: (0.13, -0.24, -0.02), turn: (0, 0, 47)),
+        (skin: 0, shape: Crystal(sides: 5, foot: 0.132, wide: 0.120, at: 0.55, height: 0.304, tip: (0.03, 0.02), cut: 0.3, uneven: 0.5), at: (-0.12, -0.22, -0.02), turn: (0, 0, 94)),
+        (skin: 0, shape: Crystal(sides: 6, foot: 0.132, wide: 0.120, at: 0.55, height: 0.304, tip: (-0.03, 0.02), cut: 0.3, uneven: 0.5), at: (-0.31, -0.05, -0.02), turn: (0, 0, 141)),
+        (skin: 0, shape: Crystal(sides: 5, foot: 0.154, wide: 0.140, at: 0.55, height: 0.158, tip: (0.03, 0.02), cut: 0.3, uneven: 0.5), at: (-0.27, 0.17, -0.02), turn: (0, 0, 188)),
+        (skin: 0, shape: Crystal(sides: 6, foot: 0.143, wide: 0.130, at: 0.55, height: 0.109, tip: (-0.03, 0.02), cut: 0.3, uneven: 0.5), at: (0.02, 0.24, -0.02), turn: (0, 0, 235)),
+        (skin: 0, shape: Crystal(sides: 5, foot: 0.143, wide: 0.130, at: 0.55, height: 0.203, tip: (0.03, 0.02), cut: 0.3, uneven: 0.5), at: (0.27, 0.14, -0.02), turn: (0, 0, 282)),
+        (skin: 3, shape: Crystal(sides: 5, foot: 0.05, wide: 0.06, at: 0.4, height: 0.3, tip: (0.02, 0)), at: (0.36, -0.14, 0), turn: (0, 14, 0)),
+        (skin: 3, shape: Crystal(sides: 5, foot: 0.04, wide: 0.05, at: 0.4, height: 0.2, tip: (0, 0)), at: (-0.38, 0.06, 0), turn: (0, -16, 0)),
+        (bone: "mouth", skin: 2, shape: Box((0.16, 0.01, 0.01), 0), at: (0, 0, 0)),
     ],
     clips: {
         "idle": (seconds: 1.6, frames: 8, tracks: [
