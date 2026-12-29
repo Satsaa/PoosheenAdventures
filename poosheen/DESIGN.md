@@ -540,11 +540,15 @@ scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is 
 - **Boats** lie at docks with water all around them, one for every `room` tiles of it, and a dock is only built on water
   that has room for one. A use keeps `bank` tiles off any water. What was sown on a plot with a `ground` stands in line, and
   the plot's border is whole but for the gate its path leads to.
-- **Town walls** are one closed line, open only at gates and posterns. `town::rise` tells, tile by tile, on what tier the
-  wall stands and how far its foot is up or down: ground that stays higher or lower for `walls.rise` tiles along the wall
-  takes the top along by a whole tile, with steps or a tower there; anything shorter only moves the foot, half a tile
-  up or down, below a level top. In water a wall has arches with bars. `Building::stands` holds this for each tile, and
-  `core_::join` which sides go on into the next piece, so that no piece shows an end where the wall has none.
+- **Town walls** are one line around a town, open at gates and posterns. `town::rise` gives the whole ring one profile: at
+  both ends of every tile a height of the ground and one of the walk on top, which never rises by more than a third of a
+  tile over a tile of wall, whichever way that runs. Crown, battlements, steps, shadows and the floors of towers all come
+  from it. As the picture shows a tier higher a tile further up, a wall along a row goes on in the next row where it leads
+  up a cliff (`Stand::jog`); one along a column goes straight over. Ground higher than all about for less than `walls.rise`
+  tiles takes the walk only half way up. Towers stand on level ground with their front in line with the wall. In water a
+  wall has arches with bars, but each stretch over `walls.water.free` tiles is half as likely with every `half` more; if
+  it is not built the wall ends at the shore with a tower. `Building::stands` holds all this for each tile, and
+  `core_::join` which sides go on into the next piece.
 - **What sets a town apart** is a file in `characters`: gardeners, lamplighters, a crooked place. It adds ways to build,
   plots, squares, uses and dressings of its own (`dress`) to the kind of settlement it is drawn for, and its tags become
   words of the town, which dressings, `households` and `themes` can ask for.

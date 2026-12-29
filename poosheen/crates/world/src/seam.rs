@@ -914,8 +914,10 @@ fn wall_in(f: &mut Field, mut walls: Vec<core_::Building>) {
             }
         }
     }
-    // Holes in walls first: single tiles with wall going straight on at both sides, then any, then longer ones where a
-    // bend leaves no single tile that joins both sides. A whole tower less only where that is not enough.
+    // Holes in walls first. Rather in a level wall along a row, where one sees through a single tile; along a column the
+    // wall hides that, so three are needed. Then single tiles with wall going straight on at both sides, then any, then
+    // longer ones where a bend leaves no single tile that joins both sides. A whole tower less only where that is not
+    // enough.
     let mut parts: Vec<(bool, Vec<Part>)> = Vec::new();
     let (thin, thick): (Vec<usize>, Vec<usize>) =
         (0..walls.len()).partition(|b| walls[*b].w.min(walls[*b].h) == 1);
@@ -928,6 +930,27 @@ fn wall_in(f: &mut Field, mut walls: Vec<core_::Building>) {
     };
     let mut runs: Vec<Vec<_>> = thin.iter().flat_map(tiles).map(|t| vec![t]).collect();
     let at: std::collections::BTreeMap<Point, _> = runs.iter().map(|r| (r[0].2, r[0])).collect();
+    let stand = |(b, _, p): &Part| {
+        let own: &core_::Building = &walls[*b];
+        own.stand(p.x - own.at.x, p.y - own.at.y)
+    };
+    let level = |p: Point| {
+        let own = at.get(&p).map(stand);
+        own.is_some_and(|s| s.walk[0] == s.walk[1] && s.jog == 0 && !s.arch)
+    };
+    let gate = |from: Point, d: Dir8, wide: i32| -> Option<Vec<Part>> {
+        let on = |k: i32| {
+            let (dx, dy) = d.delta();
+            Point::new(from.x + k * dx, from.y + k * dy)
+        };
+        let whole = (-1..=wide).all(|k| level(on(k)));
+        (whole && at.contains_key(&on(-2)) && at.contains_key(&on(wide + 1)))
+            .then(|| (0..wide).filter_map(|k| at.get(&on(k)).copied()).collect())
+    };
+    for (d, wide) in [(Dir8::E, 1), (Dir8::S, 3)] {
+        let gates = runs.iter().filter_map(|r| gate(r[0].2, d, wide));
+        parts.extend(gates.map(|g| (false, g)));
+    }
     parts.extend(runs.iter().map(|r| (true, r.clone())));
     for _ in 0..3 {
         parts.extend(runs.iter().map(|r| (false, r.clone())));
@@ -958,7 +981,7 @@ fn wall_in(f: &mut Field, mut walls: Vec<core_::Building>) {
             let straight = [Dir8::N, Dir8::E]
                 .iter()
                 .any(|d| whole(p.step(*d)) && whole(p.step(d.opposite())));
-            straight && stand.steps == 0 && stand.foot == 0 && !stand.arch
+            straight && stand.walk[0] == stand.walk[1] && stand.jog == 0 && !stand.arch
         };
         if neat && !part.iter().all(clean) {
             continue;

@@ -61,7 +61,8 @@ impl Plan {
     pub fn of(b: &Building) -> Building {
         Building {
             at: Point::default(),
-            level: 0,
+            // The stones of a wall that goes on over many tiers lie in the same courses on all of them.
+            level: if b.stands.is_empty() { 0 } else { b.level },
             ..b.clone()
         }
     }
@@ -135,7 +136,11 @@ impl Plan {
             let built = house.build(stock, &hits, &frame);
             (hits, laid, built)
         });
-        (row < self.building.h).then(|| paint(stock, &house, strip, &frame, i32::from(row)))
+        let tiles = i32::from(part) * Self::STRIP..(i32::from(part) + 1) * Self::STRIP;
+        let ups = tiles.filter(|x| *x < i32::from(self.building.w));
+        let up = ups.map(|x| self.building.stand(x, i32::from(row)).up).min();
+        let low = i32::from(up.unwrap_or(0)) * stock.px;
+        (row < self.building.h).then(|| paint(stock, &house, strip, &frame, (i32::from(row), low)))
     }
 }
 
@@ -338,7 +343,11 @@ impl Frame {
         let towers = house.shell.towers.as_ref();
         let towers = towers.map_or(0.0, |t| t.over + 1.6 * f32::from(t.wide));
         let roof = f32::from(b.w.max(b.h)) / 2.0 * house.shell.roof.pitch;
-        let high = (house.tall + house.px * (1.0 + towers + roof)) as i32;
+        // Where a wall is on its way up a cliff it is higher than elsewhere.
+        let walk = |s: &core_::Stand| s.walk[0].max(s.walk[1]) - s.ground[0].min(s.ground[1]);
+        let walk = b.stands.iter().map(walk).max().unwrap_or(0);
+        let walk = f32::from(walk) * house.px / core_::Stand::PARTS as f32;
+        let high = (house.tall.max(walk) + house.px * (1.0 + towers + roof)) as i32;
         Self {
             x0,
             y0: -edge - high,
@@ -696,6 +705,8 @@ impl<'a> House<'a> {
             };
             let k = &self.blocks[over];
             let within = inside.1 > 0.0;
+            let run = self.walk_over(fx, fy);
+            let height = run.unwrap_or(height);
             // How far in from its outer side, and whether that looks east or west.
             let rim = self.rim(fx, fy).unwrap_or_else(|| {
                 let (side, _) = self.blocks[inside.0].nearest(fx, fy);
@@ -719,7 +730,7 @@ impl<'a> House<'a> {
                             high: if left >= 1.0 {
                                 top
                             } else {
-                                (k.walls * left).min(top)
+                                (height * left).min(top)
                             } as i32,
                         });
                     }
@@ -742,7 +753,10 @@ impl<'a> House<'a> {
                     let ring = (0.2 * self.px).round();
                     if roofed {
                         // Holes show how thick it is. Over the walls that would be a band around the house.
-                        let thick = if ruin && rim.0 >= ring {
+                        let thick = if run.is_some() {
+                            // As deep as a step down to the next stone.
+                            0.3 * self.px
+                        } else if ruin && rim.0 >= ring {
                             2.0 * thick
                         } else {
                             thick
@@ -760,13 +774,15 @@ impl<'a> House<'a> {
                         let along = if rim.1 { y } else { x };
                         // Half a tile from one crenel to the next, counted so that corners are high.
                         let quarter = (self.px / 4.0) as i32;
-                        let gap = crenels && (along + quarter / 2).div_euclid(quarter) % 2 != 0;
+                        let gap = (along + quarter / 2).div_euclid(quarter) % 2 != 0;
+                        let (gap, from) = self.crenel(fx, fy, rim.1).unwrap_or((gap, height));
+                        let gap = crenels && gap;
                         let up = parapet * self.px * if gap { 0.45 } else { 1.0 };
                         out.push(Slab {
                             kind: Kind::Parapet,
                             block: inside.0 as u8,
                             low: height as i32,
-                            high: (height + up).round() as i32,
+                            high: (from + up).round() as i32,
                         });
                     }
                 }
@@ -983,8 +999,15 @@ fn row_of(house: &House, hit: &Hit) -> i32 {
     line.map_or(row, |l| row.min((l / house.px).ceil() as i32 - 1).max(0))
 }
 
-/// Paints those pixels of a strip that stand on one row of tiles.
-fn paint(stock: &Stock, house: &House, (hits, laid, built): &Strip, f: &Frame, row: i32) -> Bitmap {
+/// Paints those pixels of a strip that stand on one row of tiles. `low` is how far the ground there that heights are
+/// counted from is above the building's.
+fn paint(
+    stock: &Stock,
+    house: &House,
+    (hits, laid, built): &Strip,
+    f: &Frame,
+    (row, low): (i32, i32),
+) -> Bitmap {
     let mut out = Bitmap::new(f.w as u16, f.h as u16, Point::new(-f.x0, -f.y0));
     let at = |x: i32, y: i32| {
         if y < 0 || y >= f.h {
@@ -1021,7 +1044,9 @@ fn paint(stock: &Stock, house: &House, (hits, laid, built): &Strip, f: &Frame, r
             if hit.below {
                 ink = house.underside(&hit, ink);
             }
-            let up = hit.z.max(0);
+            let ground = house.ground(f32::from(hit.x) + 0.5, f32::from(hit.y) + 0.5);
+            let more = if f.under { 0 } else { (ground - low).max(0) };
+            let up = i32::from(hit.z.max(0)) + more;
             out.texels[(y * f.w + x) as usize] =
                 if (outer || inner) && hit.kind != Kind::Floor && !fine {
                     let line = line(ink.ramp, &face);
@@ -1038,7 +1063,7 @@ fn paint(stock: &Stock, house: &House, (hits, laid, built): &Strip, f: &Frame, r
                     if before && !fine {
                         ink.step = 0.0;
                     }
-                    crate::bake::texel(&ink, &face, f32::from(up), stock.material(material))
+                    crate::bake::texel(&ink, &face, up as f32, stock.material(material))
                 };
         }
     }

@@ -1,7 +1,7 @@
 //! How much a building hides of what is behind it.
 
 use crate::{Content, Ref, RoofForm, Shell, Thing};
-use core_::{Building, Point};
+use core_::{Building, Point, Stand};
 
 /// Tiles before a front that are looked after. Nothing that stands farther off rises as high as a window.
 const FRONT: i32 = 4;
@@ -91,7 +91,14 @@ impl Content {
         if apart || !known(b) || !known(house) {
             return false;
         }
-        let high = over(&self.shells[Ref::new(b.shell)], b.w, b.h, b.floors);
+        let own = &self.shells[Ref::new(b.shell)];
+        let usual = own.storey_of(b.w, b.h, b.floors) * f32::from(b.floors);
+        // A wall is higher where it is on its way up a cliff.
+        let walk = |s: &Stand| s.walk[0].max(s.walk[1]) - s.ground[0].min(s.ground[1]);
+        let walk = b.stands.iter().map(walk).max().unwrap_or(0);
+        let more = (f32::from(walk) / Stand::PARTS as f32 - usual).max(0.0);
+        let more = if b.w.min(b.h) == 1 { more } else { 0.0 };
+        let high = over(own, b.w, b.h, b.floors) + more;
         if (b.at.y - foot) as f32 >= high {
             return false;
         }
