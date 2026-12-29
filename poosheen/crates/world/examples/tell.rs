@@ -664,6 +664,24 @@ fn wall_marks(area: &core_::Area) {
         long.push(n);
     }
     long.sort_unstable();
+    // One tile less in a column does not show.
+    let gone = |x: i32, y: i32| {
+        !walls().any(|b| {
+            let (dx, dy) = (x - b.at.x, y - b.at.y);
+            (0..i32::from(b.w)).contains(&dx)
+                && (0..i32::from(b.h)).contains(&dy)
+                && b.cells[(dy * i32::from(b.w) + dx) as usize] != 0
+        })
+    };
+    let narrow: Vec<_> = (thin.keys())
+        .filter(|(x, y)| thin.contains_key(&(*x, y + 2)) && gone(*x, y + 1))
+        .filter(|(x, y)| !thin.contains_key(&(x - 1, *y)) && !thin.contains_key(&(x + 1, *y)))
+        .map(|(x, y)| (*x, y + 1))
+        .collect();
+    println!(
+        "  marks, narrow holes in columns: {} {narrow:?}",
+        narrow.len()
+    );
     println!(
         "  marks, towers: {towers}, foot off the wall's line: {} {low:?}",
         low.len()

@@ -1006,6 +1006,34 @@ fn wall_in(f: &mut Field, mut walls: Vec<core_::Building>) {
             of[a as usize] = to;
         }
     }
+    // A single tile less in a column is filled by the end of the wall behind it, and looks like a wall across the walk.
+    let on = |walls: &[core_::Building], p: Point| {
+        walls.iter().enumerate().find_map(|(n, b)| {
+            let (x, y, w) = (p.x - b.at.x, p.y - b.at.y, i32::from(b.w));
+            let within = (0..w).contains(&x) && (0..i32::from(b.h)).contains(&y);
+            let k = (y * w + x) as usize;
+            (within && b.cells[k] != 0).then(|| (n, k, b.stand(x, y)))
+        })
+    };
+    let plain = |walls: &[core_::Building], p: Point| {
+        let (b, k, s) = on(walls, p)?;
+        let sides = [Dir8::E, Dir8::W].map(|d| on(walls, p.step(d)));
+        let level = s.walk[0] == s.walk[1] && s.jog == 0 && !s.arch;
+        (walls[b].w == 1 && level && sides.iter().all(Option::is_none)).then_some((b, k))
+    };
+    for p in at.into_keys().map(|p| p.step(Dir8::S)) {
+        let by = |dy: i32| Point::new(p.x, p.y + dy);
+        if on(&walls, p).is_some() || on(&walls, by(-1)).is_none() || on(&walls, by(1)).is_none() {
+            continue;
+        }
+        let two = [[-1, 1], [1, 2], [-2, -1]].into_iter().find_map(|two| {
+            let two = two.map(|dy| plain(&walls, by(dy)));
+            two[0].zip(two[1])
+        });
+        for (b, k) in two.into_iter().flat_map(|(a, b)| [a, b]) {
+            walls[b].cells[k] = 0;
+        }
+    }
     core_::join(&mut walls);
     for b in walls {
         let all = cells(&b);

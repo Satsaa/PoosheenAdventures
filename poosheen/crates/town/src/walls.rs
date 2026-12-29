@@ -131,21 +131,25 @@ impl Work<'_> {
             left[i] = !matches!(lies[i], Lies::Street | Lies::Lake | Lies::Kept)
                 && self.marks[i] & (BUILT | WALLED) == 0;
         }
-        // In a column a single tile less would be hidden behind the wall that goes on before it.
-        for (k, p) in line
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| lies[of(p)] == Lies::Kept)
-        {
-            let near = [
-                &line[(k + line.len() - 1) % line.len()],
-                &line[(k + 1) % line.len()],
-            ];
-            if near
+        // In a column a single tile less would be hidden behind the wall that goes on before it, so it is three: one more
+        // at each side, or two at one where the other is no ground.
+        let n = line.len();
+        for k in (0..n).filter(|k| lies[of(&line[*k])] == Lies::Kept) {
+            let ground = |by: usize| {
+                let q = &line[(k + by) % n];
+                (q.0 == line[k].0 && lies[of(q)] == Lies::Ground).then(|| of(q))
+            };
+            let (before, after) = (ground(n - 1), ground(1));
+            let more = match (before, after) {
+                (Some(_), None) => ground(n - 2),
+                (None, Some(_)) => ground(2),
+                _ => None,
+            };
+            let column = [n - 1, 1]
                 .iter()
-                .all(|q| q.0 == p.0 && lies[of(q)] == Lies::Ground)
-            {
-                near.iter().for_each(|q| left[of(q)] = false);
+                .all(|by| line[(k + by) % n].0 == line[k].0);
+            if column {
+                (before.into_iter().chain(after).chain(more)).for_each(|i| left[i] = false);
             }
         }
         for i in 0..left.len() {
