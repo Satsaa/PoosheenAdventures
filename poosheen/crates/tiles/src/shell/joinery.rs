@@ -1017,7 +1017,15 @@ fn door(kit: &mut Kit, hole: &Hole, broken: bool) -> Keep {
     if broken {
         // It stands open, and the floor inside fades into the dark in flat bands.
         leaf(kit, (WOOD, 0), across, up);
-        let bands = [(BODY, 3), (BODY, 2), (BODY, 1), (BODY, 0), (WOOD, 0)];
+        // A light wall has nothing dark of its own, so the last ones are of the beams.
+        let bands = [
+            (BODY, 3),
+            (BODY, 1),
+            (BODY, 0),
+            (WOOD, 1),
+            (WOOD, 0),
+            (WOOD, 0),
+        ];
         let high = tall / bands.len() as f32;
         for (i, skin) in bands.into_iter().enumerate() {
             let from = if i == 0 {
