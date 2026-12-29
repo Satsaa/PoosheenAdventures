@@ -1,6 +1,6 @@
 //! Who lives where, whose kin they are, what they do, and where they are at any hour.
 
-use crate::calendar::{Happening, Story, Time, day, hour};
+use crate::calendar::{Happening, Story, Time, day};
 use crate::facts::{Facts, Known, PlaceId};
 use crate::quests::Held;
 use crate::{Quest, Scope, posts};
@@ -114,9 +114,10 @@ impl Person {
         sells.iter().any(|w| what.tags.iter().any(|t| t.0 == w.0))
     }
 
-    /// Where the usual round has them.
-    pub fn usual(&self, hour: f32) -> &Stay {
-        let i = self.round.iter().rposition(|s| s.from <= hour);
+    /// Where the usual round has them at an hour of the day. It is taken as exactly as [`Moment::turns`] does: rounded,
+    /// one would be somewhere else a moment before one set out.
+    pub fn usual(&self, hour: Time) -> &Stay {
+        let i = self.round.iter().rposition(|s| f64::from(s.from) <= hour);
         &self.round[i.unwrap_or(self.round.len() - 1)]
     }
 }
@@ -845,7 +846,7 @@ impl Moment<'_> {
                 acts: None,
             };
         }
-        let usual = me.usual(hour(t));
+        let usual = me.usual(t - f64::from(day(t)) * 24.0);
         let town = self.facts.top(me.home);
         let home = |does: &str| Stay {
             from: usual.from,
