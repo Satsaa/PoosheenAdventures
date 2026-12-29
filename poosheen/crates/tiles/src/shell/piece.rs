@@ -157,7 +157,7 @@ impl Kit {
                 on: None,
                 from: 0,
                 glint: None,
-                pupil: None,
+                look: None,
             });
         }
     }
@@ -257,7 +257,7 @@ fn tuft(kit: &mut Kit, size: u8, kind: u8) -> f32 {
             on: None,
             from: 0,
             glint: None,
-            pupil: None,
+            look: None,
         });
     }
     // Nothing of them is under the slope.

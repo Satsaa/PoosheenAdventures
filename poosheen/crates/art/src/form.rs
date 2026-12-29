@@ -14,7 +14,7 @@ use crate::shape::{around, thinnest};
 use crate::solid::{Member, Placed, Plan, Solid};
 use crate::vec::{Mat, add, cross, dot, each, len, mul, sub, unit};
 use crate::web::{Spread, Web};
-use content::model::{Clip, Grain, Shape, V3};
+use content::model::{Clip, Gaze, Grain, Shape, V3};
 use content::{Model, Ramp, Ref, Shed};
 use std::collections::BTreeMap;
 use std::ops::Range;
@@ -107,6 +107,40 @@ type Kept = (usize, V3, Vec<Speck>);
 
 /// A glint or a pupil: its skin, its tone, its middle, and how far it reaches along and up.
 type Speck = (usize, u8, V3, [f32; 2]);
+
+/// What is in an eye so wide and high, the topmost first. The skins are its own and that of the dark.
+fn gaze(
+    look: Gaze,
+    (own, dark): (usize, usize),
+    at: V3,
+    [w, h]: [f32; 2],
+    great: bool,
+) -> Vec<Speck> {
+    let to = |x: f32, z: f32| add(at, [w * x * at[0].signum(), 0.0, h * z]);
+    let all = (dark, 128, at, [w, h]);
+    match look {
+        Gaze::Ember => vec![
+            (own, LIGHT, at, [w * 0.14, h * 0.14]),
+            (own, 128, at, [w * 0.27, h * 0.27]),
+            all,
+        ],
+        Gaze::Scowl => {
+            let mut out = vec![(dark, 128, to(-0.15, 0.55), [w * 0.62, h * 0.42])];
+            if great {
+                out.push((dark, 128, to(0.0, -0.14), [w * 0.08, h * 0.16]));
+            }
+            out.push((own, LIGHT, to(0.25, -0.05), [w * 0.1, h * 0.1]));
+            out
+        }
+        // Two short cuts, the outer one higher.
+        Gaze::Slit | Gaze::Cat => vec![
+            (own, LIGHT, at, [w * 0.2, h * 0.08]),
+            (own, 128, to(0.18, 0.07), [w * 0.28, h * 0.13]),
+            (own, 128, to(-0.18, -0.07), [w * 0.28, h * 0.13]),
+            all,
+        ],
+    }
+}
 
 /// A mark where it is, in the space of the bone it is on.
 struct Laid {
@@ -603,14 +637,12 @@ impl Form {
                     let (w, h) = (r[2] - r[0], r[3] - r[1]);
                     let big = |v: f32| (v * camera.px).round();
                     let mut specks = Vec::new();
-                    if let Some(skin) = m.pupil.filter(|_| big(w) >= 3.0 && big(h) >= 2.0) {
-                        let slit = [(w * 0.1).max(0.5 / camera.px), h * 0.36];
-                        specks.push((skin, 128, middle, slit));
+                    if let Some((look, dark)) = m.look {
+                        specks = gaze(look, (m.skin, dark), middle, [w, h], big(w) >= 8.0);
                     }
                     if let Some(skin) = m.glint.filter(|_| big(w) >= 2.0 && big(h) >= 3.0) {
                         let at = add(middle, [-w * 0.2, 0.0, h * 0.22]);
-                        let tone = if skin == m.skin { LIGHT } else { 128 };
-                        specks.push((skin, tone, at, [w.min(h) * 0.17; 2]));
+                        specks.push((skin, 128, at, [w.min(h) * 0.17; 2]));
                     }
                     let sits = self.sits.get(&(i, mirrored)).copied();
                     (sits.unwrap_or(usize::MAX), middle, specks)

@@ -7,7 +7,7 @@
         lets: [("ey", "hy - 0.02")],
         marks: [
             (bone: "@", skin: "eye", shape: Box(("hx * 0.80", 0.05, "hz * 0.24"), 0.01), at: (0, "ey", "hz * 0.10")),
-            (skin: "glare", on: "@", shape: Egg(("min(hx * 0.21, hz * 0.26)", 0.03, "min(hx * 0.21, hz * 0.26)")), at: ("hx * 0.42", "ey", "hz * 0.10"), mirror: true, keep: true, glint: "white", pupil: "eye"),
+            (skin: "glare", on: "@", shape: Egg(("min(hx * 0.21, hz * 0.26)", 0.03, "min(hx * 0.21, hz * 0.26)")), at: ("hx * 0.42", "ey", "hz * 0.10"), mirror: true, keep: true, look: (Ember, "eye")),
         ],
     ),
 )

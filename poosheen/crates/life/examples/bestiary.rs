@@ -11,8 +11,8 @@
 //! `lineup` (many of them side by side), `bare` (great ones with the largest smooth patches, ringed), `blows` (three
 //! drawings of each attack of a great one), `asked` (each entry of `--with attacks/bite,coats/snow` on whatever plans can
 //! have it: an attack as every other drawing from windup to recovery, all else as fronts of `--many`), `speed`, `costs` (what a drawing of a boss of each plan takes),
-//! `compare` (`--with name:plan:rank:number:folder/feature,...`: each one's head enlarged and the whole of it, named after
-//! the look that `EYES` picks; the run with `now` goes first, as the later ones cut out the same place).
+//! `compare` (`--with name:plan:rank:number:folder/feature,...`, which `views` knows as well: each one's head enlarged and the whole of it, named
+//! after `--name`; a later run with other content cuts out the same place).
 
 use art::preview::{Canvas, Lamp, Rgb, Sky};
 use art::{Baker, Bitmap, Palette};
@@ -40,6 +40,8 @@ struct Args {
     rank: Role,
     /// Of `asked`: folder and name.
     with: Vec<String>,
+    /// Of `compare`: which of the pictures these are.
+    name: String,
 }
 
 fn args() -> Args {
@@ -57,6 +59,7 @@ fn args() -> Args {
         clip: None,
         rank: Role::Enemy,
         with: Vec::new(),
+        name: "now".into(),
     };
     let list = |s: String| s.split(',').map(str::to_owned).collect();
     while let Some(w) = words.next() {
@@ -79,6 +82,7 @@ fn args() -> Args {
                     what => panic!("no rank called {what}"),
                 }
             }
+            "--name" => a.name = next(),
             "--night" => a.night = true,
             _ => a.out = w.into(),
         }
@@ -331,7 +335,20 @@ fn main() {
             }
         }
         "views" => {
-            for (r, n, _) in plans() {
+            // One asked for: from all sides, then asleep, hurt, dazed and on its way.
+            for asked in &a.with {
+                let (m, _, ground) = one(asked, &a, &content);
+                let baker = Baker::new(&m.model, a.px);
+                let sides = (0..8).map(|v| baker.bake("idle", 0, Dir8::S.turn(-v)));
+                sheet.row(sides.collect(), ground);
+                let some = [("sleep", 0), ("hurt", 1), ("stunned", 0), ("walk", 0)];
+                let some = some.into_iter().chain((1..5).map(|i| ("walk", i)));
+                sheet.row(
+                    some.map(|(c, f)| baker.bake(c, f, Dir8::S)).collect(),
+                    ground,
+                );
+            }
+            for (r, n, _) in plans().filter(|_| a.with.is_empty()) {
                 let mut rng = rng.fork(n);
                 let l = land(&mut rng);
                 let c = circumstances(l.0, a.rank, 0.4);
@@ -626,37 +643,47 @@ fn main() {
     );
 }
 
+/// A creature asked for as name:plan:rank:number:feature, whether it has that feature, and the color of its ground.
+fn one(asked: &str, a: &Args, content: &Content) -> (Creature, bool, Rgb) {
+    let of: Vec<&str> = asked.split(':').collect();
+    let rank = match of[2] {
+        "boss" => Role::Boss,
+        "miniboss" => Role::Miniboss,
+        "critter" => Role::Critter,
+        _ => Role::Enemy,
+    };
+    let plan = content.plans.iter().find(|p| p.1 == of[1]).expect("a plan");
+    let mut rng = Rng::new(a.seed)
+        .fork(of[1])
+        .nth(of[3].parse().expect("a number"));
+    let l = LANDS[rng.below(LANDS.len())];
+    let mut c = circumstances(l.1, rank, 0.6);
+    if let Some(feature) = of.get(4) {
+        c.asks = Asks([Some(entry(feature, content)), None]);
+    }
+    let m = Species::new(plan.0, &c, rng.next_u64(), content).member(0, content);
+    let had = m
+        .from
+        .iter()
+        .any(|f| Some((f.folder, f.entry)) == c.asks.0[0]);
+    (m, had, l.2)
+}
+
 /// Some creatures one by one: all of it as large as in the game, and its head enlarged, for the same picture to be made
-/// with other content or another `EYES`. Asked for as name:plan:rank:number:feature.
+/// with other content. Asked for as name:plan:rank:number:feature.
 fn compare(a: &Args, content: &Content, palette: &Palette) {
-    let how = std::env::var("EYES").unwrap_or_else(|_| "cat".into());
+    let how = &a.name;
     let bare = |m: &Model| {
         let mut m = m.clone();
-        m.marks.retain(|k| k.glint.is_none() && k.pupil.is_none());
+        m.marks.retain(|k| k.glint.is_none() && k.look.is_none());
         m
     };
     for asked in &a.with {
-        let of: Vec<&str> = asked.split(':').collect();
-        let rank = match of[2] {
-            "boss" => Role::Boss,
-            "miniboss" => Role::Miniboss,
-            _ => Role::Enemy,
-        };
-        let plan = content.plans.iter().find(|p| p.1 == of[1]).expect("a plan");
-        let mut rng = Rng::new(a.seed)
-            .fork(of[1])
-            .nth(of[3].parse().expect("a number"));
-        let l = LANDS[rng.below(LANDS.len())];
-        let mut c = circumstances(l.1, rank, 0.6);
-        c.asks = Asks([Some(entry(of[4], content)), None]);
-        let m = Species::new(plan.0, &c, rng.next_u64(), content).member(0, content);
-        let had = m
-            .from
-            .iter()
-            .any(|f| Some((f.folder, f.entry)) == c.asks.0[0]);
+        let name = asked.split(':').next().expect("a name");
+        let (m, had, ground) = one(asked, a, content);
         let b = front(&m.model, a.px);
         // Where its head was in the first of these pictures.
-        let kept = a.out.join(format!("{}.at", of[0]));
+        let kept = a.out.join(format!("{}.at", name));
         let spot = std::fs::read_to_string(&kept).unwrap_or_else(|_| {
             let blind = front(&bare(&m.model), a.px);
             let [mut x, mut y] = [[i32::MAX, i32::MIN]; 2];
@@ -670,7 +697,11 @@ fn compare(a: &Args, content: &Content, palette: &Palette) {
                     }
                 }
             }
-            let eyes = m.model.marks.iter().filter(|k| k.keep && k.glint.is_some());
+            let eyes = m
+                .model
+                .marks
+                .iter()
+                .filter(|k| k.keep && (k.glint.is_some() || k.look.is_some()));
             let bones: Vec<&String> = eyes.map(|k| k.on.as_ref().unwrap_or(&k.bone)).collect();
             let wide = m.model.parts.iter().filter(|p| bones.contains(&&p.bone));
             let wide = wide.map(|p| match p.shape {
@@ -692,14 +723,14 @@ fn compare(a: &Args, content: &Content, palette: &Palette) {
             .split(' ')
             .map(|v| v.parse().expect("a number"))
             .collect();
-        println!("{}|{}|{}|{had}|{}x{}", of[0], m.name, n[2], b.w, b.h);
+        println!("{}|{}|{}|{had}|{}x{}", name, m.name, n[2], b.w, b.h);
         let side = (n[2] * 3 / 2).max(24);
         let gap = side / 2 + 4;
         let (px, py) = (b.pivot.x + gap, b.pivot.y + gap);
         let mut sheet = Canvas::new(
             (i32::from(b.w) + gap * 2) as usize,
             (i32::from(b.h) + gap * 2) as usize,
-            std::array::from_fn(|k| l.2[k] * DUSK[k]),
+            std::array::from_fn(|k| ground[k] * DUSK[k]),
         );
         let sky = if a.night { Sky::NIGHT } else { Sky::DAY };
         sheet.light(&sky, &[]);
@@ -715,7 +746,7 @@ fn compare(a: &Args, content: &Content, palette: &Palette) {
             }
             c
         };
-        let file = |what: &str| a.out.join(format!("{}-{how}-{what}.png", of[0]));
+        let file = |what: &str| a.out.join(format!("{}-{how}-{what}.png", name));
         let head = cut(px + n[0] - side / 2, py + n[1] - side / 2, side, side);
         save(&head, (480 / side).max(1) as usize, &file("head"));
         let edge = gap - 6;

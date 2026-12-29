@@ -405,6 +405,57 @@ fn nothing_floats_or_sinks() {
     });
 }
 
+/// How many patches of light its eyes make from the front. Only they glow.
+fn lights(m: &content::Model, px: u16) -> usize {
+    let mut m = m.clone();
+    for s in &mut m.skins {
+        s.glow = 0.0;
+    }
+    let eyes: Vec<_> = m.marks.iter().filter_map(|k| Some(k.look?.1)).collect();
+    for k in &mut m.marks {
+        if k.look.is_some() && !eyes.contains(&k.skin) {
+            m.skins[k.skin].glow = 1.0;
+        }
+    }
+    let b = Baker::new(&m, px).bake("idle", 0, Dir8::S);
+    let all = (0..i32::from(b.h)).flat_map(|y| (0..i32::from(b.w)).map(move |x| (x, y)));
+    let mut left: BTreeSet<_> = all
+        .filter(|&(x, y)| b.get(x, y).is_some_and(|t| t.glow > 0))
+        .collect();
+    let mut patches = 0;
+    while let Some(first) = left.pop_first() {
+        patches += 1;
+        let mut next = vec![first];
+        while let Some((x, y)) = next.pop() {
+            for (a, b) in (-1..=1).flat_map(|a| (-1..=1).map(move |b| (x + a, y + b))) {
+                if left.remove(&(a, b)) {
+                    next.push((a, b));
+                }
+            }
+        }
+    }
+    patches
+}
+
+/// Two eyes are two lights, however small and close they are.
+#[test]
+fn eyes_do_not_run_into_each_other() {
+    let one: Vec<String> = SOME
+        .par_iter()
+        .filter(|(_, m)| m.model.marks.iter().any(|k| k.look.is_some() && k.mirror))
+        .flat_map_iter(|(who, m)| {
+            let sizes = [16, 32].into_iter();
+            let of = sizes.map(|px| (px, lights(&m.model, px)));
+            of.filter(|(_, n)| *n < 2)
+                .map(move |(px, n)| format!("{who} at {px}: {n} {}", m.name))
+        })
+        .collect();
+    let share = one.len() as f32 / (SOME.len() * 2) as f32;
+    println!("{share} run together: {one:#?}");
+    // Horns, brows and hair may hide one.
+    assert!(share < 0.03, "{share}: {one:#?}");
+}
+
 #[test]
 fn faces_are_seen_from_the_front_and_the_sides() {
     let views = [Dir8::S, Dir8::SE, Dir8::SW, Dir8::E, Dir8::W];

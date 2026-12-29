@@ -13,7 +13,7 @@
 use crate::creature::N3;
 use crate::formula::{Name, Num, Scope, Word};
 use crate::model::{
-    Bone, Clip, Form, Grain, Grip, Join, LINK, Mark, Model, Motion, Part, Shape, Signs, Skin,
+    Bone, Clip, Form, Gaze, Grain, Grip, Join, LINK, Mark, Model, Motion, Part, Shape, Signs, Skin,
     State, Track, V3, Wave,
 };
 use crate::{Ramp, Ref};
@@ -200,7 +200,7 @@ drafts! {
         #[serde(default)]
         glint: Option<usize>,
         #[serde(default)]
-        pupil: Option<usize>,
+        look: Option<(Gaze, usize)>,
     }
     TrackDraft {
         bone: Name,
@@ -478,7 +478,7 @@ impl Growing<'_> {
                     on,
                     from: m.from,
                     glint: m.glint,
-                    pupil: m.pupil,
+                    look: m.look,
                 });
             });
         }

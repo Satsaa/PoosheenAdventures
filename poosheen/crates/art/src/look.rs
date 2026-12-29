@@ -1,9 +1,9 @@
 //! How an eye is drawn, pixel by pixel, at the size it has. A small one is a pixel or two, a middling one a few, and
 //! only a big one has all there is to an eye. Nothing is drawn large and made smaller.
 
-use std::sync::OnceLock;
+use content::model::Gaze;
 
-/// What a pixel of an eye is painted with: a skin of the mark, and how light.
+/// What a pixel of an eye is painted with.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Ink {
     /// The dark around it and in its pupil.
@@ -12,227 +12,145 @@ pub enum Ink {
     Low,
     Lit,
     Bright,
-    /// The white of it, plain and in shade.
-    Pale,
-    Shade,
 }
 
-/// The ways to draw one. `EYES` in the environment picks one of them by name.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Look {
-    /// A dark hollow with a small light in it.
-    Ember,
-    /// All its color, with an upright pupil.
-    Cat,
-    /// White, with an iris and a pupil.
-    Pale,
-    /// Its color under a heavy brow.
-    Scowl,
-    /// A narrow cut of light.
-    Slit,
+/// The pixel in this column and row of an eye so many wide and high. The first columns are those away from the
+/// other eye. What lies one outside is its rim.
+pub fn ink(look: Gaze, x: i32, y: i32, wide: i32, high: i32) -> Option<Ink> {
+    let size = high.max(wide);
+    match (look, size) {
+        (Gaze::Cat, 3) if wide == 3 => cat(x, y),
+        (Gaze::Cat, _) => ink(Gaze::Slit, x, y, wide, high),
+        (_, ..=2) => small(look, x, y, wide),
+        (_, 3..=4) => middling(look, x, y, wide, size),
+        _ => big(look, x, y, wide, size),
+    }
 }
 
-impl Look {
-    pub fn chosen() -> Self {
-        static CHOSEN: OnceLock<Look> = OnceLock::new();
-        *CHOSEN.get_or_init(|| match std::env::var("EYES").as_deref() {
-            Ok("ember") => Self::Ember,
-            Ok("pale") => Self::Pale,
-            Ok("scowl") => Self::Scowl,
-            Ok("slit") => Self::Slit,
-            _ => Self::Cat,
-        })
+/// Three by three, under a lid.
+fn cat(x: i32, y: i32) -> Option<Ink> {
+    match (x, y) {
+        (0..=2, 0) | (1, 1) => Some(Ink::Dark),
+        (0 | 2, 1) => Some(Ink::Lit),
+        (0..=2, 2) => Some(Ink::Low),
+        _ => None,
     }
+}
 
-    /// The pixel in this column and row of an eye so many wide and high. The first columns are those away from the
-    /// other eye. What lies one outside is its rim.
-    pub fn ink(self, x: i32, y: i32, wide: i32, high: i32) -> Option<Ink> {
-        let size = high.max(wide);
-        match size {
-            ..=2 => self.small(x, y, wide),
-            3..=4 => self.middling(x, y, wide, size),
-            _ => self.big(x, y, wide, size),
-        }
+/// One or two pixels, and dark over them.
+fn small(look: Gaze, x: i32, y: i32, wide: i32) -> Option<Ink> {
+    let last = wide - 1;
+    if !(0..=last).contains(&x) {
+        return None;
     }
-
-    /// One or two pixels, and dark over them.
-    fn small(self, x: i32, y: i32, wide: i32) -> Option<Ink> {
-        let last = wide - 1;
-        if !(0..=last).contains(&x) {
-            return None;
-        }
-        match (self, y) {
-            (Self::Ember, 1) if x == last => Some(Ink::Lit),
-            (Self::Cat, 0 | 1) if x == last => Some(Ink::Lit),
-            (Self::Pale, 1) if x == last && wide > 1 => Some(Ink::Dark),
-            (Self::Pale, 1) => Some(Ink::Pale),
-            (Self::Scowl, 0) if x == 0 && wide > 1 => Some(Ink::Lit),
-            (Self::Scowl, 1) if x == last => Some(Ink::Lit),
-            (Self::Slit, 1) => Some(Ink::Lit),
-            (Self::Ember | Self::Pale | Self::Scowl | Self::Slit, 0) | (Self::Cat, -1) => {
-                Some(Ink::Dark)
-            }
-            _ => None,
-        }
+    match (look, y) {
+        (Gaze::Ember, 1) if x == last => Some(Ink::Lit),
+        (Gaze::Scowl, 0) if x == 0 && wide > 1 => Some(Ink::Lit),
+        (Gaze::Scowl, 1) if x == last => Some(Ink::Lit),
+        (Gaze::Slit, 1) => Some(Ink::Lit),
+        (_, 0) => Some(Ink::Dark),
+        _ => None,
     }
+}
 
-    /// Three or four across: a shape of its own, with one thing in it.
-    fn middling(self, x: i32, y: i32, wide: i32, size: i32) -> Option<Ink> {
-        let last = wide - 1;
-        if !(0..=last).contains(&x) {
-            return None;
+/// Three or four across: a shape of its own.
+fn middling(look: Gaze, x: i32, y: i32, wide: i32, size: i32) -> Option<Ink> {
+    let last = wide - 1;
+    if !(0..=last).contains(&x) {
+        return None;
+    }
+    match look {
+        Gaze::Ember => {
+            let corner = (x == 0 || x == last) && (y == 0 || y == size - 1) && size > 3;
+            let within = (0..size).contains(&y) && !corner;
+            // Nearer the other eye.
+            let middle = wide / 2;
+            let lit = (x == middle || wide > 3 && x == middle - 1) && (1..=size / 2).contains(&y);
+            within.then_some(if lit { Ink::Lit } else { Ink::Dark })
         }
-        // The pupil's column, nearer the other eye.
-        let pupil = wide / 2;
-        match self {
-            Self::Ember => {
-                let corner = (x == 0 || x == last) && (y == 0 || y == size - 1) && size > 3;
-                let within = (0..size).contains(&y) && !corner;
-                let lit = (x == pupil || size > 3 && x == pupil - 1) && (1..=size / 2).contains(&y);
-                within.then_some(if lit { Ink::Lit } else { Ink::Dark })
+        Gaze::Scowl => {
+            // One row lower for every two columns to the middle.
+            let brow = if wide < 3 { x } else { x / 2 };
+            match y - brow {
+                0 => Some(Ink::Dark),
+                _ if y < brow || y >= size => None,
+                _ => Some(Ink::Lit),
             }
-            Self::Cat | Self::Pale => {
-                let four = size > 3;
-                let corner = four && (x == 0 || x == last) && (y == size - 1 || y == 0) && wide > 3;
-                let dark = if four { -1 } else { 0 };
-                let white = self == Self::Pale;
-                match y {
-                    _ if y == dark || white && four && y == 0 => Some(Ink::Dark),
-                    _ if y < dark || y >= size || corner => None,
-                    // Two columns have no room for a pupil: only a white eye has a dark pixel in it.
-                    _ if wide < 3 && white && x == last && y == size / 2 => Some(Ink::Dark),
-                    _ if wide < 3 => Some(if white { Ink::Pale } else { Ink::Lit }),
-                    _ if x == pupil && y < size - 1 && y > dark + i32::from(four) => {
-                        Some(Ink::Dark)
-                    }
-                    _ if white && wide > 3 && x == pupil - 1 && y < size - 1 => Some(Ink::Lit),
-                    _ if !four && y == size - 1 => Some(if white { Ink::Shade } else { Ink::Low }),
-                    _ => Some(if white { Ink::Pale } else { Ink::Lit }),
-                }
-            }
-            Self::Scowl => {
-                // One row lower for every two columns to the middle.
-                let brow = if wide < 3 { x } else { x / 2 };
-                match y - brow {
-                    0 => Some(Ink::Dark),
-                    _ if y < brow || y >= size => None,
-                    _ => Some(Ink::Lit),
-                }
-            }
-            Self::Slit => {
-                let cut = size / 2 - i32::from(x == 0) + i32::from(size > 3 && x == last);
-                match y - cut {
-                    -1 => Some(Ink::Dark),
-                    0 => Some(Ink::Lit),
-                    _ => None,
-                }
+        }
+        Gaze::Slit | Gaze::Cat => {
+            let cut = size / 2 - i32::from(x == 0) + i32::from(size > 3 && x == last);
+            match y - cut {
+                -1 => Some(Ink::Dark),
+                0 => Some(Ink::Lit),
+                _ => None,
             }
         }
     }
+}
 
-    /// Five and more: round, with all that belongs to an eye. From eight on it also has a rim all around, a ring in
-    /// its iris and a larger light.
-    fn big(self, x: i32, y: i32, wide: i32, size: i32) -> Option<Ink> {
-        let great = size >= 8;
-        let (u, v) = (part(x, wide), part(y, size));
-        let within = |x: i32, y: i32| {
-            let (u, v) = (part(x, wide), part(y, size));
-            self.within(u, v)
-        };
-        if !within(x, y) {
-            let below = within(x, y + 1);
-            let beside = within(x - 1, y) || within(x + 1, y);
-            let above = within(x, y - 1);
-            let rim = below || beside || great && above;
-            return rim.then_some(Ink::Dark);
+/// Five and more: round, with all that belongs to an eye. From eight on it also has a rim all around, and more in it.
+fn big(look: Gaze, x: i32, y: i32, wide: i32, size: i32) -> Option<Ink> {
+    let great = size >= 8;
+    let (u, v) = (part(x, wide), part(y, size));
+    let within = |x: i32, y: i32| inside(look, part(x, wide), part(y, size));
+    if !within(x, y) {
+        let below = within(x, y + 1);
+        let beside = within(x - 1, y) || within(x + 1, y);
+        let above = within(x, y - 1);
+        return (below || beside || great && above).then_some(Ink::Dark);
+    }
+    Some(match look {
+        Gaze::Ember => {
+            let step = 2.0 / size as f32;
+            let off = (u - 0.1).hypot(v - 0.05);
+            if off < 0.24_f32.max(step * 0.75) {
+                Ink::Bright
+            } else if off < 0.46 {
+                Ink::Lit
+            } else if great && off < 0.62 {
+                Ink::Low
+            } else {
+                Ink::Dark
+            }
         }
-        let step = 2.0 / size as f32;
-        let near = |a: f32, b: f32, r: f32| (u - a).hypot(v - b) < r;
-        // Pixels of a light, counted so that it is as large as it should be and never cut.
-        let light = |from: (f32, f32)| {
+        Gaze::Scowl => {
+            // A pupil in the very middle, whichever number of columns there is.
+            let slit = match wide {
+                13.. if wide % 2 == 1 => 3,
+                _ => 2 - wide % 2,
+            };
+            let upright = (2 * x + 1 - wide).abs() < slit;
+            // Pixels of a light, counted so that it is as large as it should be and never cut.
             let at = |v: f32, n: i32| ((v + 1.0) * 0.5 * n as f32) as i32;
-            let (a, b) = (at(from.0, wide), at(from.1, size));
+            let (a, b) = (at(-0.6, wide), at(0.0, size));
             let far = i32::from(size >= 12);
-            (a..=a + far).contains(&x) && (b..=b + far).contains(&y)
-        };
-        let bottom = !within(x, y + 1);
-        // A pupil in the very middle, whichever number of columns there is.
-        let slit = if wide % 2 == 0 {
-            2
-        } else {
-            1 + 2 * i32::from(wide >= 13)
-        };
-        let upright = (2 * x + 1 - wide).abs() < slit;
-        Some(match self {
-            Self::Ember => {
-                if near(0.1, 0.05, 0.24_f32.max(step * 0.75)) {
-                    Ink::Bright
-                } else if near(0.1, 0.05, 0.46) {
-                    Ink::Lit
-                } else if great && near(0.1, 0.05, 0.62) {
-                    Ink::Low
-                } else {
-                    Ink::Dark
-                }
+            if great && upright && (0.05..0.6).contains(&v) {
+                Ink::Dark
+            } else if (a..=a + far).contains(&x) && (b..=b + far).contains(&y) {
+                Ink::Bright
+            } else if !within(x, y + 1) {
+                Ink::Low
+            } else {
+                Ink::Lit
             }
-            Self::Cat => {
-                if upright && v.abs() < 0.74 {
-                    Ink::Dark
-                } else if light((-0.5, -0.5)) {
-                    Ink::Bright
-                } else if bottom || great && u.hypot(v) > 0.80 {
-                    Ink::Low
-                } else {
-                    Ink::Lit
-                }
-            }
-            Self::Pale => {
-                if light((-0.2, -0.4)) {
-                    Ink::Pale
-                } else if near(0.15, 0.05, 0.28_f32.max(step * 0.6)) {
-                    Ink::Dark
-                } else if near(0.15, 0.05, 0.62) {
-                    if great && !near(0.15, 0.05, 0.62 - step) {
-                        Ink::Low
-                    } else {
-                        Ink::Lit
-                    }
-                } else if bottom || great && v > 0.55 {
-                    Ink::Shade
-                } else {
-                    Ink::Pale
-                }
-            }
-            Self::Scowl => {
-                if great && upright && (0.05..0.6).contains(&v) {
-                    Ink::Dark
-                } else if light((-0.6, 0.0)) {
-                    Ink::Bright
-                } else if bottom {
-                    Ink::Low
-                } else {
-                    Ink::Lit
-                }
-            }
-            Self::Slit => {
-                let off = (v - tilt(u)).abs();
-                if off < 0.12 && u.abs() < 0.6 {
-                    Ink::Bright
-                } else {
-                    Ink::Lit
-                }
-            }
-        })
-    }
-
-    fn within(self, u: f32, v: f32) -> bool {
-        let round = u * u + v * v <= 1.06;
-        match self {
-            Self::Ember | Self::Cat => round,
-            Self::Pale => (u * u + v * v * 1.35) <= 1.06,
-            Self::Scowl => round && v > -0.30 + 0.45 * u,
-            Self::Slit => u.abs() < 1.0 && (v - tilt(u)).abs() < 0.34 * (1.0 - u * u * 0.8),
         }
+        Gaze::Slit | Gaze::Cat => {
+            if (v - tilt(u)).abs() < 0.12 && u.abs() < 0.6 {
+                Ink::Bright
+            } else {
+                Ink::Lit
+            }
+        }
+    })
+}
+
+/// Whether a place from -1 to 1 is in a big eye.
+fn inside(look: Gaze, u: f32, v: f32) -> bool {
+    let round = u * u + v * v <= 1.06;
+    match look {
+        Gaze::Ember => round,
+        Gaze::Scowl => round && v > -0.30 + 0.45 * u,
+        Gaze::Slit | Gaze::Cat => u.abs() < 1.0 && (v - tilt(u)).abs() < 0.34 * (1.0 - u * u * 0.8),
     }
 }
 
@@ -244,4 +162,39 @@ fn tilt(u: f32) -> f32 {
 /// Where the middle of a pixel is, from -1 to 1.
 fn part(at: i32, of: i32) -> f32 {
     (at as f32 + 0.5) / of as f32 * 2.0 - 1.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lit(look: Gaze, wide: i32, high: i32) -> Vec<(i32, i32)> {
+        let all = (-1..=high).flat_map(|y| (-1..=wide).map(move |x| (x, y)));
+        all.filter(|&(x, y)| ink(look, x, y, wide, high).is_some_and(|i| i != Ink::Dark))
+            .collect()
+    }
+
+    #[test]
+    fn an_eye_has_light_at_every_size_and_never_fills_it() {
+        for look in [Gaze::Ember, Gaze::Cat, Gaze::Scowl, Gaze::Slit] {
+            for wide in 1..24 {
+                for high in [wide, wide + 1, (wide - 1).max(1)] {
+                    let n = lit(look, wide, high).len();
+                    assert!(n > 0, "{look:?} is dark at {wide}x{high}");
+                    assert!(
+                        wide.max(high) < 3 || n < (wide * high) as usize,
+                        "{look:?} is a flat patch at {wide}x{high}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_cat_s_eye_is_three_wide_or_a_slit() {
+        assert_ne!(lit(Gaze::Cat, 3, 3), lit(Gaze::Slit, 3, 3));
+        for n in (1..24).filter(|&n| n != 3) {
+            assert_eq!(lit(Gaze::Cat, n, n), lit(Gaze::Slit, n, n));
+        }
+    }
 }

@@ -1,16 +1,21 @@
 // One of them has grown, and the other has not.
 (
     slot: "eyes",
-    fit: (weight: 1.8, needs: ["foe"], suits: [("swarmer", 1.5), ("bog", 1.6), ("magic", 1.5), ("handed", 1.3)], never: ["visored"]),
+    fit: (weight: 1.8, needs: ["foe"], suits: [("swarmer", 1.5), ("bog", 1.6), ("magic", 1.5), ("handed", 1.3)], never: ["visored", "dragon"]),
     words: ["lopsided"],
     names: ["Lopsided", "Leering"],
     sketch: (
         dials: [("eyes", (0.9, 1.2))],
         lets: [("ex", "hx * 0.42"), ("ez", "hz * 0.10"), ("ey", "on(ex, ez, hx, hy, hz) - 0.01")],
+        // The skin over the large one had to come along.
+        bones: [(name: "brow", role: "brow", at: ("ex", "ey", "ez"))],
+        parts: [
+            (bone: "brow", skin: "main", shape: Limb(to: ("hx * 0.74", "-hy * 0.16", "hz * 0.16"), from_r: "hz * 0.13", to_r: "hz * 0.10"), at: ("-hx * 0.40", "-hy * 0.02", "hz * 0.42")),
+        ],
         marks: [
             (on: "@", skin: "eye", shape: Egg(("hx * 0.42", 0.05, "hz * 0.46")), at: ("ex", "ey", "ez + 0.02")),
-            (on: "@", skin: "glare", shape: Egg(("min(hx * 0.32, hz * 0.38) * eyes", 0.03, "min(hx * 0.32, hz * 0.38) * eyes")), at: ("ex", "ey", "ez + 0.02"), keep: true, glint: "white", pupil: "eye"),
-            (on: "@", skin: "glare", shape: Egg(("min(hx * 0.16, hz * 0.20) * eyes", 0.03, "min(hx * 0.16, hz * 0.20) * eyes")), at: ("-ex", "ey", "ez - 0.02"), keep: true, glint: "white", pupil: "eye"),
+            (on: "@", skin: "glare", shape: Egg(("min(hx * 0.32, hz * 0.38) * eyes", 0.03, "min(hx * 0.32, hz * 0.38) * eyes")), at: ("ex", "ey", "ez + 0.02"), keep: true, look: (Scowl, "eye")),
+            (on: "@", skin: "glare", shape: Egg(("min(hx * 0.16, hz * 0.20) * eyes", 0.03, "min(hx * 0.16, hz * 0.20) * eyes")), at: ("-ex", "ey", "ez - 0.02"), keep: true, look: (Scowl, "eye")),
         ],
     ),
     shut: (marks: [(on: "@", skin: "eye", shape: Limb(to: (0.12, 0, 0.02), from_r: 0.014, to_r: 0.010), at: ("ex - 0.05", "ey", "ez - 0.02"), mirror: true, keep: true)]),

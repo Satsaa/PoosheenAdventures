@@ -8,7 +8,7 @@
         lets: [("ex", "hx * 0.30"), ("ez", "hz * 0.12")],
         marks: [
             (on: "@", skin: "eye", shape: Egg(("hx * 0.28", 0.03, "hz * 0.28")), at: ("ex", "on(ex, ez, hx, hy, hz) - 0.01", "ez"), mirror: true),
-            (on: "@", skin: "glare", shape: Egg(("min(hx * 0.20, hz * 0.24) * eyes", 0.03, "min(hx * 0.20, hz * 0.24) * eyes")), at: ("ex", "on(ex, ez, hx, hy, hz) - 0.01", "ez"), mirror: true, keep: true, glint: "white", pupil: "eye"),
+            (on: "@", skin: "glare", shape: Egg(("min(hx * 0.20, hz * 0.24) * eyes", 0.03, "min(hx * 0.20, hz * 0.24) * eyes")), at: ("ex", "on(ex, ez, hx, hy, hz) - 0.01", "ez"), mirror: true, keep: true, look: (Ember, "eye")),
             (on: "@", skin: "glare", shape: Box((0.024, 0.03, 0.024), 0), at: ("hx * 0.68", "on(hx * 0.68, hz * 0.26, hx, hy, hz) - 0.01", "hz * 0.26"), mirror: true, keep: true),
             (on: "@", skin: "glare", shape: Box((0.018, 0.03, 0.018), 0), at: ("hx * 0.36", "on(hx * 0.36, hz * 0.62, hx, hy, hz) - 0.01", "hz * 0.62"), mirror: true, keep: true),
         ],

@@ -1,12 +1,12 @@
 //! Marks that must stay readable, such as eyes: drawn in whole pixels on top of the finished surface. They
 //! keep their places to each other and move with their bone as one, and never leave the solid they are on.
 
-use crate::look::{Ink, Look};
+use crate::look::{Ink, ink};
 use crate::pose::{Camera, Joint, bone};
 use crate::solid::Placed;
 use crate::vec::{dot, sub};
 use content::Model;
-use content::model::{Mark, Shape, V3};
+use content::model::{Gaze, Mark, Shape, V3};
 
 /// One of the whole pixels of a mark.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -23,6 +23,8 @@ const LOW: u8 = 92;
 
 /// Whole pixels to paint, if the surface there is what the mark is on.
 pub struct Stamp {
+    /// The bone that holds it, and the one it is painted on.
+    pub own: usize,
     pub on: usize,
     /// Which way it looks out from its bone.
     pub out: V3,
@@ -33,17 +35,44 @@ pub struct Stamp {
     pub at: (i32, i32),
     /// How far the surface may be from `middle`, in tiles.
     pub within: f32,
+    /// The skin of the dark, if it is an eye that looks out of one.
+    pub dark: Option<usize>,
+    /// It and the one before it are a pair, both of them seen.
+    pub paired: bool,
+}
+
+impl Stamp {
+    /// Its pixels that are not dark, moved so far along the picture.
+    pub fn lit(&self, by: i32) -> Vec<(i32, i32)> {
+        let dots = self.pixels.iter().filter(|d| Some(d.skin) != self.dark);
+        dots.map(|d| (d.at.0 + by, d.at.1)).collect()
+    }
+
+    /// Whether light of one touches light of the other, each moved so far.
+    pub fn meets(&self, by: i32, other: &Self, its: i32) -> bool {
+        let its = other.lit(its);
+        self.lit(by)
+            .iter()
+            .any(|a| its.iter().any(|b| near(*a, *b)))
+    }
 }
 
 /// The pixels a mark covers, before they are painted.
 struct Spot<'a> {
     mark: &'a Mark,
+    own: usize,
     on: usize,
     out: V3,
     middle: V3,
     pixels: Vec<(i32, i32)>,
     /// Which way along the picture it looks: ahead, or at the viewer and so to the other of a pair.
     way: i32,
+    paired: bool,
+}
+
+/// Whether two pixels touch, if only at a corner.
+pub const fn near(a: (i32, i32), b: (i32, i32)) -> bool {
+    (a.0 - b.0).abs() <= 1 && (a.1 - b.1).abs() <= 1
 }
 
 /// The first and last column of some pixels.
@@ -54,10 +83,8 @@ fn sides(pixels: &[(i32, i32)]) -> (i32, i32) {
 
 impl Spot<'_> {
     fn meets(&self, other: &Self) -> bool {
-        self.pixels.iter().any(|a| {
-            let near = |b: &(i32, i32)| (a.0 - b.0).abs() <= 1 && (a.1 - b.1).abs() <= 1;
-            other.pixels.iter().any(near)
-        })
+        let its = &other.pixels;
+        self.pixels.iter().any(|a| its.iter().any(|b| near(*a, *b)))
     }
 
     const fn is_stroke(&self) -> bool {
@@ -65,7 +92,7 @@ impl Spot<'_> {
     }
 
     const fn is_eye(&self) -> bool {
-        self.mark.pupil.is_some()
+        self.mark.look.is_some()
     }
 
     /// Seen from the front, the two of a pair on a narrow head give way to each other, so that a pixel of face is
@@ -100,8 +127,7 @@ impl Spot<'_> {
     }
 
     /// An eye as big as these pixels are, and its rim.
-    fn eye(&self, dark: usize) -> Vec<Dot> {
-        let look = Look::chosen();
+    fn eye(&self, look: Gaze, dark: usize) -> Vec<Dot> {
         let (left, right) = sides(&self.pixels);
         let of = |s: (i32, i32), p: &(i32, i32)| (s.0.min(p.1), s.1.max(p.1));
         let (top, bottom) = self.pixels.iter().fold((i32::MAX, i32::MIN), of);
@@ -109,17 +135,14 @@ impl Spot<'_> {
         let mut dots = Vec::new();
         for y in -1..=high {
             for x in -1..=wide {
-                let Some(ink) = look.ink(x, y, wide, high) else {
+                let Some(ink) = ink(look, x, y, wide, high) else {
                     continue;
                 };
-                let white = self.mark.glint.unwrap_or(self.mark.skin);
                 let (skin, tone) = match ink {
                     Ink::Dark => (dark, PLAIN),
                     Ink::Low => (self.mark.skin, LOW),
                     Ink::Lit => (self.mark.skin, PLAIN),
                     Ink::Bright => (self.mark.skin, LIGHT),
-                    Ink::Pale => (white, PLAIN),
-                    Ink::Shade => (white, LOW),
                 };
                 let x = if self.way > 0 { left + x } else { right - x };
                 dots.push(Dot {
@@ -138,8 +161,8 @@ impl Spot<'_> {
             skin: self.mark.skin,
             tone: PLAIN,
         };
-        let dots: Vec<Dot> = if let Some(dark) = self.mark.pupil {
-            self.eye(dark)
+        let dots: Vec<Dot> = if let Some((look, dark)) = self.mark.look {
+            self.eye(look, dark)
         } else {
             let (left, right) = sides(&self.pixels);
             let top = self.pixels.iter().map(|p| p.1).min().unwrap_or(0);
@@ -162,12 +185,15 @@ impl Spot<'_> {
             self.pixels.iter().map(|p| p.1).sum::<i32>().div_euclid(n),
         );
         Stamp {
+            own: self.own,
             on: self.on,
             out: self.out,
             middle: self.middle,
             pixels: dots,
             at,
             within: 0.14,
+            dark: self.mark.look.map(|l| l.1),
+            paired: self.paired,
         }
     }
 }
@@ -202,15 +228,16 @@ pub fn stamps(model: &Model, joints: &[Joint], camera: Camera, px: u16) -> Vec<S
                 let apart = sub(s.out, twin.out);
                 let turned = depth(&s) - depth(&twin);
                 // From the side the two of a pair run into each other: then only the nearer is drawn.
-                if std::env::var("EYES").is_ok_and(|e| e == "now")
-                    || turned.abs() > 0.4 * dot(apart, apart).sqrt()
-                {
+                if turned.abs() > 0.4 * dot(apart, apart).sqrt() {
                     out.push(if turned > 0.0 { twin } else { s });
                 } else {
                     twin.part(&mut s);
+                    s.paired = true;
                     out.extend([twin, s]);
                 }
             } else {
+                // Apart here, they may still be moved together when they are fitted to the face.
+                s.paired = mirrored && s.is_eye() && out.len() > first;
                 out.push(s);
             }
         }
@@ -228,8 +255,8 @@ fn spot<'a>(
 ) -> Option<Spot<'a>> {
     // How deep it goes is not to be seen as how high or wide it is.
     let shape = match mark.shape {
-        Shape::Egg([x, y, z]) if mark.pupil.is_some() => Shape::Egg([x, y.min(x).min(z), z]),
-        Shape::Box([x, y, z], r) if mark.pupil.is_some() => Shape::Box([x, y.min(x).min(z), z], r),
+        Shape::Egg([x, y, z]) if mark.look.is_some() => Shape::Egg([x, y.min(x).min(z), z]),
+        Shape::Box([x, y, z], r) if mark.look.is_some() => Shape::Box([x, y.min(x).min(z), z], r),
         shape => shape,
     };
     let placed = Placed::new(shape, mark.at, mark.turn, mirrored, &joints[own], camera)?;
@@ -267,7 +294,7 @@ fn spot<'a>(
             for x in 0..w {
                 let from_middle = |v: i32, n: i32| (v as f32 + 0.5) / n as f32 * 2.0 - 1.0;
                 let (u, v) = (from_middle(x, w), from_middle(y, h));
-                if round && mark.pupil.is_none() && w > 2 && h > 2 && u * u + v * v > 1.12 {
+                if round && mark.look.is_none() && w > 2 && h > 2 && u * u + v * v > 1.12 {
                     continue;
                 }
                 pixels.push((
@@ -284,10 +311,12 @@ fn spot<'a>(
     let way = if ahead.abs() > 0.3 { ahead } else { -out[0] };
     Some(Spot {
         mark,
+        own,
         on,
         out,
         middle: placed.at,
         pixels,
         way: if way > 0.0 { 1 } else { -1 },
+        paired: false,
     })
 }

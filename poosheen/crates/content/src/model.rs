@@ -323,7 +323,7 @@ impl Model {
             on: m.on.as_ref().map(|b| named(b)),
             skin: m.skin + skins,
             glint: m.glint.map(|g| g + skins),
-            pupil: m.pupil.map(|g| g + skins),
+            look: m.look.map(|(l, s)| (l, s + skins)),
             shape: m.shape.times(size),
             at: far(m.at),
             ..m.clone()
@@ -471,7 +471,7 @@ impl Model {
                 bone: name.clone(),
                 skin: m.skin + first,
                 glint: m.glint.map(|g| g + first),
-                pupil: m.pupil.map(|g| g + first),
+                look: m.look.map(|(l, s)| (l, s + first)),
                 ..m.clone()
             }));
             for (clip, own) in &self.clips {
@@ -592,7 +592,7 @@ impl Model {
             .map(|p| (&p.bone, p.skin))
             .chain(self.marks.iter().map(|m| (&m.bone, m.skin)))
             .chain(self.marks.iter().filter_map(|m| Some((&m.bone, m.glint?))))
-            .chain(self.marks.iter().filter_map(|m| Some((&m.bone, m.pupil?))))
+            .chain(self.marks.iter().filter_map(|m| Some((&m.bone, m.look?.1))))
         {
             if !bone(on) {
                 out.push(format!("no bone {on}"));
@@ -1130,11 +1130,24 @@ pub struct Mark {
     /// Left out below this many pixels a tile: a mouth that would crowd a face at 16.
     pub from: u16,
     /// For one that is kept: a single pixel of this skin at its upper left, where it is big enough to have
-    /// one. The light in an eye. In the skin it is on, a brighter spot of that.
+    /// one. The light in an eye.
     pub glint: Option<usize>,
-    /// For one that is kept: it is an eye that looks out of a dark place, and this is the dark. Whole pixels of it
-    /// are a pupil wherever there is room for one, and a lid over it. Two eyes with one never run into each other.
-    pub pupil: Option<usize>,
+    /// For one that is kept: it is an eye that looks out of a dark place. How it looks, and the skin of the dark, which
+    /// is its lid, its rim and its pupil. Two such eyes never run into each other.
+    pub look: Option<(Gaze, usize)>,
+}
+
+/// The ways an eye can look out of the dark. Each is drawn for the pixels it has, from a single one to a large eye.
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Gaze {
+    /// A small light in a dark hollow.
+    Ember,
+    /// All its color, with an upright pupil. Only where it is three pixels wide: at any other size it is a slit.
+    Cat,
+    /// Its color under a heavy brow.
+    Scowl,
+    /// A narrow cut of light, slanting down to the middle.
+    Slit,
 }
 
 #[derive(Debug, Clone)]

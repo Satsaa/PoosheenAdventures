@@ -332,7 +332,7 @@ impl Kit {
             on: None,
             from: 0,
             glint: None,
-            pupil: None,
+            look: None,
         });
     }
 

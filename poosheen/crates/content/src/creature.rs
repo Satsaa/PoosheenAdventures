@@ -7,7 +7,7 @@
 //! other files: a [`Breed`] is a design someone thought out, in the same terms.
 
 use crate::formula::{Name, Num, Word};
-use crate::model::{Grain, Join, Model, Motion, Shape};
+use crate::model::{Gaze, Grain, Join, Model, Motion, Shape};
 use crate::{Ability, Kind, Light, Ramp, Ref, Role, Shed, Tag, Wanted};
 use serde::Deserialize;
 
@@ -140,7 +140,7 @@ pub struct MarkSketch {
     #[serde(default)]
     pub glint: Option<Word>,
     #[serde(default)]
-    pub pupil: Option<Word>,
+    pub look: Option<(Gaze, Word)>,
     #[serde(default)]
     pub times: Option<Num>,
     #[serde(default)]
