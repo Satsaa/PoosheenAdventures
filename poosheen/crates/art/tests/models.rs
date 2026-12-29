@@ -743,7 +743,7 @@ fn a_cave_mouth_stands_on_both_feet() {
 fn the_dark_of_a_cave_begins_behind_dim_rock() {
     let palette = Palette::new(&CONTENT.ramps);
     let row = |t: &Texel| usize::from(u16::from_le_bytes(t.ramp));
-    let mut many = 0;
+    let (mut many, mut bright) = (0, Vec::new());
     for (name, t, m) in cave_mouths() {
         if t.stands != Stands::Wall || !m.parts.iter().any(|p| dark_part(m, p)) {
             continue;
@@ -761,11 +761,14 @@ fn the_dark_of_a_cave_begins_behind_dim_rock() {
         let beside =
             |two: &&[Texel]| dark(&two[0]) && dim(&two[1]) || dim(&two[0]) && dark(&two[1]);
         let edge = b.texels.windows(2).filter(beside).count();
-        assert!(
-            edge > 20,
-            "{name}: the dark meets dim rock at {edge} pixels"
-        );
+        if edge <= 20 {
+            bright.push((name, edge));
+        }
     }
+    assert!(
+        bright.is_empty(),
+        "at how many pixels the dark meets dim rock: {bright:?}"
+    );
     assert!(many > 10, "only {many} mouths");
 }
 

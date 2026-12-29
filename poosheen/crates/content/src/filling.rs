@@ -8,11 +8,12 @@ use crate::{Content, Ramp, Ref};
 /// Of what the dark is that models have in their openings.
 const DARK: &str = "depth";
 /// How much is left of a color, from where light falls from above to where none gets. It never gets to nothing.
-const SHADES: [f32; 8] = [1.2, 1.0, 0.8, 0.62, 0.46, 0.34, 0.25, 0.18];
+/// Lamps hang beside doors, and make much of what little is left: the last ones are very low, so that they stay dark.
+const SHADES: [f32; 9] = [1.2, 1.0, 0.72, 0.52, 0.37, 0.27, 0.19, 0.14, 0.1];
 /// The shade at a threshold, where all is as it is outside.
 const PLAIN: usize = 1;
 /// Where one sees next to nothing.
-const FAR: usize = 6;
+const FAR: usize = 8;
 /// Steps that are seen, up or down.
 const STEPS: usize = 5;
 /// Bands of a way to the next room, where the ramp of the dark does not say.
@@ -69,8 +70,9 @@ impl Content {
         }
     }
 
-    /// This model with what is seen in its openings of where they lead. `of` is what is seen
-    /// in it: the wall for steps, the floor for a way to the next room. Without it that is what the model itself is of. One without an opening stays as it is.
+    /// This model with what is seen in its openings of where they lead. `of` is what is seen in them: the wall for
+    /// steps, the floor for a way to the next room. Without it that is what the model itself is of. One without an
+    /// opening stays as it is.
     pub fn filled(&self, model: &Model, leads: Leads, of: Option<Ref<Ramp>>) -> Model {
         let first = |r: Ref<Ramp>| self.ramps.find(&named(self.ramps.name(r), 0));
         let made = || {
@@ -371,7 +373,7 @@ mod tests {
             many += 1;
             let steps: Vec<u32> = r.steps.iter().map(|c| light(*c)).collect();
             assert!(steps.is_sorted(), "{name}: {steps:?}");
-            assert!(steps[steps.len() / 2] > 6_000, "{name} is black: {steps:?}");
+            assert!(steps[steps.len() / 2] > 3_000, "{name} is black: {steps:?}");
         }
         assert!(many > 100, "only {many}");
         for (r, name, _) in all.ramps.iter() {
