@@ -104,3 +104,26 @@ body.noting :is(#sheet, #card) { display: none; }
 @media (max-width: 799px) { body.noting #mini { display: none; } }
 @media (min-width: 800px) { #noting { left: auto; right: 12px; top: 12px; bottom: auto; width: 340px; max-height: calc(100dvh - 24px); border-radius: 14px; } }
 @media (pointer: coarse) { #noting :is(.tags, .hands, ul) button { min-height: 44px; } }
+
+/* The atlas. */
+#sheets { position: fixed; z-index: 1; left: 0; right: 0; bottom: 0; max-height: 46dvh; overflow-y: auto; overscroll-behavior: contain; padding: 4px 4px calc(12px + env(safe-area-inset-bottom)) 14px; background: var(--back); border-radius: 14px 14px 0 0; }
+#sheets > *:not(.top) { margin: 0 10px 8px 0; }
+#sheets .top { display: flex; align-items: center; justify-content: space-between; }
+#sheets h2 { margin: 0; font-size: 16px; font-weight: 600; }
+#sheets .quiet { color: var(--quiet); }
+#sheets .pages { display: flex; gap: 6px; overflow-x: auto; }
+#sheets .hands { display: flex; align-items: center; gap: 6px; }
+#sheets output { min-width: 48px; text-align: center; font-variant-numeric: tabular-nums; }
+#sheets :is(.pages, .hands) button { flex: none; min-width: 44px; min-height: 44px; padding: 0 10px; background: #ffffff14; }
+#sheets .hands button.icon { padding: 0; }
+#sheets .pages small { display: block; font-size: 11px; opacity: .7; }
+#sheets button[aria-pressed="true"] { background: var(--on); color: #241b05; }
+#sheets select { flex: 1; min-width: 0; height: 44px; padding: 0 8px; font: inherit; font-size: 16px; color: inherit; background: #17142a; border: 1px solid var(--line); border-radius: 8px; }
+#sheets .picked { display: flex; align-items: flex-start; justify-content: space-between; padding-top: 8px; border-top: 1px solid var(--line); }
+#sheets .picked p { margin: 2px 0 0; }
+#sheets [hidden] { display: none; }
+body.sheets :is(#sheet, #card, #mini, #signs, #countries, #lands, #tip) { display: none; }
+@media (min-width: 800px) {
+  #sheets { left: auto; right: 12px; top: 12px; bottom: auto; width: 340px; max-height: calc(100dvh - 24px); border-radius: 14px; }
+  #sheets .pages { flex-wrap: wrap; }
+}

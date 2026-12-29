@@ -10,7 +10,7 @@
     ],
     key: {
         'f': Worn([("torch", 1)], [("cold-lamp", 2), ("dead-lamp", 1)]),
-        'g': Worn([("gravestone", 1)], [("crooked-grave", 3), ("open-grave", 1)]),
+        'g': Worn([("gravestone", 1)], [("crooked-grave", 3), ("gravestone", 1), ("open-grave", 1)]),
         't': Any([("dead-tree", 1)]),
     },
 )

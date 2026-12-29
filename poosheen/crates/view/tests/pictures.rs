@@ -1041,6 +1041,7 @@ impl<'a> Set<'a> {
                 switches,
                 open: false,
                 overlay: None,
+                sheets: None,
             },
             &canvas.create_view(&Default::default()),
             SIZE,

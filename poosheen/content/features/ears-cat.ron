@@ -1,6 +1,6 @@
 (
     slot: "ears",
-    fit: (weight: 0.4, only: ["folk", "poosheen"]),
+    fit: (weight: 0.4, only: ["folk", "poosheen", "cat-eyed"], suits: [("cat-eyed", 30)]),
     sketch: (
         dials: [("ears", (0.9, 1.15))],
         bones: [(name: "ear", both: true, at: ("hx * 0.60", 0, "hz * 0.66"))],

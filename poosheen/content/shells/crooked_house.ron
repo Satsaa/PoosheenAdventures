@@ -11,4 +11,5 @@
     door: (ramp: "wood-dark", knob: "iron", head: Arched, size: (0.62, 0.98)),
     chimney: ("fieldstone", 1),
     climbers: [("olive", 0.5)],
+    climbs: [(Ladder, 8), (Spiral, 0.5), (Flight, 1)],
 )

@@ -397,7 +397,11 @@ impl<H: Host> App<H> {
             KeyCode::KeyN => v.set_hour(v.settings.hour + 24.0),
             KeyCode::KeyV => v.set_hour(v.settings.hour - 24.0),
             KeyCode::Digit0 => v.turn_page(),
-            KeyCode::Escape => v.give_up(),
+            KeyCode::Escape => {
+                if !v.leave_sheets() {
+                    v.give_up();
+                }
+            }
             _ => {
                 let digits = [
                     KeyCode::Digit1,

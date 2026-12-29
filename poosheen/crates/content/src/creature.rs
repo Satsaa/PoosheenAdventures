@@ -7,7 +7,7 @@
 //! other files: a [`Breed`] is a design someone thought out, in the same terms.
 
 use crate::formula::{Name, Num, Word};
-use crate::model::{Grain, Join, Model, Motion, Shape};
+use crate::model::{Gaze, Grain, Join, Model, Motion, Shape};
 use crate::{Ability, Kind, Light, Ramp, Ref, Role, Shed, Tag, Wanted};
 use serde::Deserialize;
 
@@ -116,6 +116,10 @@ pub struct PartSketch {
     /// Left out unless more than 0.
     #[serde(default)]
     pub when: Option<Num>,
+    /// It is a horn of a creature, and grown: with a rough collar where it leaves the head and rings along it, as far as
+    /// its size has room for them. Broken off so far along; 1 is whole.
+    #[serde(default)]
+    pub horn: Option<Num>,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -139,6 +143,8 @@ pub struct MarkSketch {
     pub from: u16,
     #[serde(default)]
     pub glint: Option<Word>,
+    #[serde(default)]
+    pub look: Option<(Gaze, Word)>,
     #[serde(default)]
     pub times: Option<Num>,
     #[serde(default)]
@@ -1063,7 +1069,7 @@ impl Sketch {
         }
         for p in &self.parts {
             p.at.iter().chain(&p.turn).for_each(&mut *each);
-            p.times.iter().chain(&p.when).for_each(&mut *each);
+            (p.times.iter().chain(&p.when).chain(&p.horn)).for_each(&mut *each);
             p.shape.each(each);
         }
         for m in &self.marks {
@@ -1120,6 +1126,15 @@ impl<N> Shape<N> {
             Self::Egg(h) => h.iter().for_each(each),
             Self::Box(h, r) => h.iter().chain([r]).for_each(each),
             Self::Limb { to, from_r, to_r } => to.iter().chain([from_r, to_r]).for_each(each),
+            Self::Bough {
+                to,
+                bow,
+                sway,
+                from_r,
+                to_r,
+            } => (to.iter().chain(bow).chain(sway))
+                .chain([from_r, to_r])
+                .for_each(each),
             Self::Drum { r, half, round } => [r, half, round].into_iter().for_each(each),
             Self::Cone { base, tip, height } => [base, tip, height].into_iter().for_each(each),
             Self::Ring { r, tube } => [r, tube].into_iter().for_each(each),
@@ -1162,6 +1177,22 @@ impl<N> Shape<N> {
                 let to = three(to);
                 Shape::Limb {
                     to,
+                    from_r: f(from_r),
+                    to_r: f(to_r),
+                }
+            }
+            Self::Bough {
+                to,
+                bow,
+                sway,
+                from_r,
+                to_r,
+            } => {
+                let (to, bow, sway) = (three(to), three(bow), three(sway));
+                Shape::Bough {
+                    to,
+                    bow,
+                    sway,
                     from_r: f(from_r),
                     to_r: f(to_r),
                 }

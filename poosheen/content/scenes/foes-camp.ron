@@ -12,8 +12,8 @@
     key: {
         'F': Foe,
         'f': Any([("campfire", 1)]),
-        'w': Any([("fence", 3), ("bone-totem", 1)], 0.95),
-        'b': Any([("barrel", 1), ("crate", 1), ("bones", 1), ("bone-totem", 1.4), ("hanging-cage", 1), ("knoblin-spoils", 0.6)]),
+        'w': Any([("thorn-bush", 3), ("bone-totem", 1)], 0.95),
+        'b': Any([("barrel", 1), ("crate", 1), ("bones", 1), ("bone-totem", 1.4), ("hanging-cage", 0.35), ("knoblin-spoils", 0.6)]),
         'c': Prize([("chest", 1)]),
     },
 )

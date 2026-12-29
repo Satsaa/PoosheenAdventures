@@ -334,6 +334,7 @@ fn with_and_without_at(off: &mut Offscreen, scene: &Scene, foot: Point, z: i32) 
                 },
                 open: false,
                 overlay: None,
+                sheets: None,
             },
             &canvas.create_view(&Default::default()),
             SIZE,

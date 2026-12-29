@@ -174,6 +174,7 @@ impl<'c> Draft<'c> {
         self.room.free.iter().all(|f| main.has(spot(*f)))
             && left.less(&main).is_empty()
             && self.drains_well()
+            && !self.bars_a_step()
     }
 
     pub fn part(&mut self, thing: Ref<Thing>, at: Spot, role: Role) -> usize {
@@ -756,15 +757,24 @@ impl<'c> Draft<'c> {
                 }
             }
             Stands::Liquid => {
-                let wet = self.room.all(Ground::Liquid).less(&self.taken);
-                let wet = wet.and(&self.zone(zone).or(&self.zones[zone].band));
-                good.extend(wet.iter().map(|s| (s, 1.0)));
+                let wet_all = self.room.all(Ground::Liquid);
+                let wet = wet_all
+                    .less(&self.taken)
+                    .and(&self.zone(zone).or(&self.zones[zone].band));
+                // One sees best what has water before it too, and no bank.
+                let open = |s: Spot| beside(s, Dir8::S).is_some_and(|q| wet_all.has(q));
+                good.extend(wet.iter().map(|s| (s, if open(s) { 1.0 } else { 0.2 })));
             }
             _ => {
                 let pushed = does(|e| matches!(e, Effect::Slides(_) | Effect::Glides(_)));
                 let solid = self.fixed();
                 let floor = whole.or(&solid.and(&whole)).less(&solid);
-                for s in whole.less(&self.taken).less(&solid).iter() {
+                let step = if thing.bars() {
+                    self.doorstep()
+                } else {
+                    Mask::NONE
+                };
+                for s in whole.less(&self.taken).less(&solid).less(&step).iter() {
                     let mut w = self.grace(s, frame);
                     if thing.solid && self.cuts(&floor, s) {
                         continue;
@@ -795,6 +805,24 @@ impl<'c> Draft<'c> {
         }
         good.get(rng.weighted(good.iter().map(|g| g.1))?)
             .map(|g| g.0)
+    }
+
+    /// What lies before a goal that is a doorway. What bars that stands in it, never before it.
+    fn doorstep(&self) -> Mask {
+        if !self.room.prizes.is_empty() {
+            return Mask::NONE;
+        }
+        let goal = Mask::one(spot(self.room.goal));
+        goal.grown().less(&goal).and(&self.room.floor())
+    }
+
+    /// Whether something that bars stands right before any doorway, however it got there.
+    pub fn bars_a_step(&self) -> bool {
+        let mut steps: Mask = self.room.free.iter().map(|p| spot(*p)).collect();
+        steps.add(spot(self.room.entrance));
+        let steps = steps.or(&self.doorstep());
+        let mut parts = self.parts.iter();
+        parts.any(|p| steps.has(spot(p.at)) && self.thing(p.thing).bars())
     }
 
     /// Whether floor falls apart without a tile.
@@ -876,6 +904,7 @@ impl<'c> Draft<'c> {
             let within = if stop { floor.and(&next) } else { floor };
             let spots: Vec<(Spot, f64)> = within
                 .less(&self.taken)
+                .less(&self.doorstep())
                 .less(&self.room.cut)
                 .iter()
                 .map(|s| {

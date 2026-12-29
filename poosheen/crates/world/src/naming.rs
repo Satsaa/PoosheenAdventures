@@ -99,8 +99,9 @@ pub fn name(
         };
         b.name = namer.name(&of, &mut rng.fork("place").nth(i as u64));
         for k in 0..b.areas {
-            world.areas[(b.area + k) as usize].name = if b.areas > 1 {
-                format!("{}, floor {}", b.name, k + 1)
+            let area = &mut world.areas[(b.area + k) as usize];
+            area.name = if b.areas > 1 {
+                format!("{}, floor {}", b.name, area.floor)
             } else {
                 b.name.clone()
             };

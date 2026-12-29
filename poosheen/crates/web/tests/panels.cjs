@@ -159,6 +159,50 @@ const holds = (what, yes) => {
   await p.waitForFunction(() => document.getElementById("notes").onclick);
   holds("and are there after a reload", (await p.evaluate(kept)).length === 2);
 
+  // The atlas.
+  const act = (...of) => p.evaluate(async (of) => (await import(new URL("view.js", document.querySelector("script[src]").src))).act(...of), of);
+  const told = () => p.evaluate(async () => JSON.parse((await import(new URL("view.js", document.querySelector("script[src]").src))).state() || "{}")).catch(() => ({}));
+  const comes = async (test) => {
+    for (let i = 0; i < 100; i++) {
+      if (test(await told())) return true;
+      await p.waitForTimeout(200);
+    }
+    return false;
+  };
+  await comes((s) => s.time);
+  await p.keyboard.press("Escape");
+  await act("set", "debug=atlas");
+  holds("the atlas has a panel", await is(() => !document.getElementById("sheets").hidden));
+  holds("which stays in the window", await p.evaluate(() => {
+    const r = document.getElementById("sheets").getBoundingClientRect();
+    return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth;
+  }));
+  holds("and is large enough for a finger", await p.evaluate(() => [...document.querySelectorAll("#sheets button, #sheets select")]
+    .filter((b) => b.checkVisibility()).map((b) => b.getBoundingClientRect()).every((r) => r.width >= 39.5 && r.height >= 39.5)));
+  holds("there are pictures on its pages", await comes((s) => s.sheets?.pictures > 0));
+  const first = await told();
+  await p.getByRole("button", { name: "Larger" }).tap();
+  holds("the atlas gets larger", await comes((s) => s.sheets?.zoom > first.sheets.zoom));
+  await p.mouse.move(195, 200);
+  await p.mouse.wheel(0, -300);
+  await p.waitForTimeout(600);
+  const second = await told();
+  holds("and the game does not", second.zoom === first.zoom);
+  await p.locator("#sheets .pages button").nth(1).tap();
+  holds("a page is shown alone", await comes((s) => s.sheets?.page === 0));
+  await p.getByRole("button", { name: "Fit" }).tap();
+  holds("and fits the window", await comes((s) => s.sheets?.fits));
+  await p.selectOption("#sheets select", "2");
+  holds("another layer is shown", await comes((s) => s.sheets?.layer === 2));
+  // The first picture lies in the first corner of the page: tap from there on.
+  for (let y = 70; y < 420 && !(await told()).sheets.picked; y += 14) {
+    for (const x of [30, 90, 150]) await p.touchscreen.tap(x, y);
+    await p.waitForTimeout(150);
+  }
+  holds("a tap says what a picture is", await is(() => document.querySelector("#sheets .picked b")?.checkVisibility() && document.querySelector("#sheets .picked b").textContent));
+  await p.locator("#sheets").getByRole("button", { name: "Close" }).tap();
+  holds("Close goes back to the world", await is(() => document.getElementById("sheets").hidden));
+
   await browser.close();
   console.log(faults ? `${faults} faults` : "all holds");
   process.exit(faults ? 1 : 0);

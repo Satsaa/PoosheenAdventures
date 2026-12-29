@@ -7,4 +7,5 @@
     windows: (size: (0.42, 0.42), head: Square, glass: "glass", bars: (1, 1), share: 0.65, shutters: [("roof-red", 1), ("brick_green", 1), ("brick_blue", 1)], lit: (ramp: "window-light", share: 0.5)),
     door: (ramp: "roof-red", knob: "iron", head: Square, size: (0.66, 0.95)),
     chimney: ("fieldstone", 1),
+    climbs: [(Ladder, 3), (Spiral, 1), (Flight, 3)],
 )

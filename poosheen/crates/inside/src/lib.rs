@@ -14,6 +14,7 @@ mod brief;
 mod cast;
 mod cave;
 mod check;
+mod climbs;
 mod cluster;
 mod furnish;
 mod gates;

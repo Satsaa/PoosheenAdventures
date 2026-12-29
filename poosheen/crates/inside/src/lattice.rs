@@ -2,16 +2,16 @@
 //! cell or several in a shape of its own. Rooms that lead to each other touch, so between them is one wall.
 //!
 //! Every room is laid next to the one it is reached from, on any free cells there, drawn by how well it
-//! sits. When a room is walled in, or the plan says so, the way goes by stairs to a new floor instead: that
-//! always works, so nothing is ever thrown away.
+//! sits. When a room is walled in, or the plan says so, the way goes by stairs to the floor above or below instead,
+//! right over or under the room it comes from: all floors share one sheet. There are five of them at most. Where even
+//! that finds no room, the plan has a cost, and another is drawn.
 
-use crate::cast::{Cast, Part};
+use crate::cast::Cast;
 use crate::lord::Lord;
-use crate::scheme::Scheme;
 use content::{Built, Content, Outline, Place, Purpose};
-use core_::Rng;
+use core_::{FLOORS, Rng, floor_above, rise};
 use graph::grammar::{EdgeId, NodeId};
-use graph::plan::Path;
+use graph::plan::{Path, Plan};
 use std::collections::BTreeMap;
 
 pub type Cell = (i32, i32);
@@ -41,6 +41,8 @@ pub struct Floor {
     mirrored: bool,
     /// Widths given by a ground plan.
     fixed: Option<(Vec<i32>, Vec<i32>)>,
+    /// Its number, as of [`core_::Area::floor`]. All floors have the same cells over each other.
+    pub storey: i8,
 }
 
 impl Floor {
@@ -77,6 +79,8 @@ pub struct Lattice {
     pub floors: Vec<Floor>,
     pub lots: BTreeMap<NodeId, Lot>,
     pub joins: BTreeMap<EdgeId, Join>,
+    /// 0 where everything lies as it should.
+    pub cost: u32,
 }
 
 /// Tiles from floor to floor of two rooms side by side, whatever the place: the wall of each, one tile across, and one
@@ -85,7 +89,7 @@ pub const WALL: i32 = 3;
 
 const AROUND: [Cell; 4] = [(0, -1), (1, 0), (0, 1), (-1, 0)];
 
-fn floor(place: &Place, plot: &[(i32, i32, i32, i32)], rng: Rng) -> Floor {
+fn floor(place: &Place, plot: &[(i32, i32, i32, i32)], rng: Rng, storey: i8) -> Floor {
     let mut f = Floor {
         taken: BTreeMap::new(),
         within: None,
@@ -93,6 +97,7 @@ fn floor(place: &Place, plot: &[(i32, i32, i32, i32)], rng: Rng) -> Floor {
         size: place.cells,
         mirrored: rng.fork("mirror").chance(f64::from(place.symmetric)),
         fixed: None,
+        storey,
     };
     if place.build == Built::Home && !plot.is_empty() {
         let w = plot.iter().map(|r| r.0 + r.2).max().unwrap_or(0);
@@ -258,21 +263,89 @@ pub struct Layout<'a> {
     pub content: &'a Content,
     pub place: &'a Place,
     pub plot: &'a [(i32, i32, i32, i32)],
-    pub scheme: &'a Scheme,
+    pub plan: &'a Plan,
     pub cast: &'a Cast,
     /// Rooms made for a fight, which have to have its measures.
     pub lords: &'a BTreeMap<NodeId, Lord>,
     pub wish: Wish<'a>,
-    /// Places with a door to the outside in their south wall.
-    pub south: &'a [NodeId],
+    /// Rooms one comes into from outside, and whether that is by falling or diving. All others have a door in their
+    /// south wall.
+    pub mouths: &'a [(NodeId, bool)],
+    /// Rooms on the way to a mouth, with the way that one lies from the first of them outside.
+    pub leans: &'a BTreeMap<NodeId, (f64, f64)>,
+}
+
+impl Layout<'_> {
+    fn south(&self, n: NodeId) -> bool {
+        self.mouths.contains(&(n, false))
+    }
+}
+
+/// What it costs a plan when it had to break a rule. One that costs nothing keeps all of them.
+pub const BROKEN: u32 = 100;
+
+/// Height of a floor over the ground: 0 for the first one.
+pub fn height(floor: i8) -> i32 {
+    rise(1, floor)
+}
+
+/// Whether a way in from outside comes out at a floor it can: through a door at the height of the ground, or one off.
+/// Whoever falls in or dives lands below.
+fn mouth_cost(l: &Layout, n: NodeId, storey: i8) -> u32 {
+    let mut cost = 0;
+    for (_, falls) in l.mouths.iter().filter(|m| m.0 == n) {
+        let off = height(storey) + i32::from(*falls);
+        cost += match (off, falls) {
+            (0, _) => 0,
+            (1, true) | (-1 | 1, false) => 2,
+            _ => BROKEN,
+        };
+    }
+    cost
+}
+
+/// One floor up or down from a room, the likelier first, as its purpose and what is dropped down ask for.
+fn turns(
+    l: &Layout,
+    storey: i8,
+    before: NodeId,
+    edge: EdgeId,
+    n: NodeId,
+    rng: &mut Rng,
+) -> Vec<i32> {
+    let plan = l.plan;
+    let word = |of: &str| {
+        let s = plan.get(n);
+        s.is_some_and(|s| s.words.iter().any(|w| w == of))
+    };
+    let drop = plan.edge(edge).filter(|e| e.data.drop);
+    let mouth = l.mouths.iter().find(|m| m.0 == n);
+    let mut out = match (drop, mouth) {
+        (Some(e), _) if e.from == before => vec![-1],
+        (Some(_), _) => vec![1],
+        _ if word("below") => vec![-1],
+        _ if word("above") => vec![1],
+        (_, Some((_, falls))) if height(storey) != -i32::from(*falls) => {
+            let up = (-i32::from(*falls) - height(storey)).signum();
+            vec![up, -up]
+        }
+        _ if rng.chance(f64::from(l.place.up)) => vec![1, -1],
+        _ => vec![-1, 1],
+    };
+    let low = height(FLOORS.0)..=height(FLOORS.1);
+    out.retain(|up| low.contains(&(height(storey) + up)));
+    out
 }
 
 pub fn lay(l: &Layout, rng: &Rng) -> Lattice {
-    let plan = &l.scheme.plan;
+    let plan = l.plan;
+    let new = |storey: i8| floor(l.place, l.plot, rng.fork("floor").nth(0), storey);
+    let falls = l.mouths.first().is_some_and(|m| m.1);
     let mut out = Lattice {
-        floors: vec![floor(l.place, l.plot, rng.fork("floor").nth(0))],
+        floors: vec![new(if falls { -1 } else { 1 })],
         lots: BTreeMap::new(),
         joins: BTreeMap::new(),
+        cost: 0,
     };
     let story = |n: NodeId| {
         plan.get(n)
@@ -280,64 +353,102 @@ pub fn lay(l: &Layout, rng: &Rng) -> Lattice {
     };
     for (n, before) in &l.cast.order {
         let mut rng = rng.fork("lot").nth(u64::from(n.0));
-        let part = &l.cast.part[n];
-        let purpose = &l.content.rooms[part.purpose];
-        let before = before.filter(|b| out.lots.contains_key(b));
-        let edge = before.and_then(|b| {
+        let purpose = &l.content.rooms[l.cast.part[n].purpose];
+        let edge = before.filter(|b| out.lots.contains_key(b)).and_then(|b| {
             let e = plan
                 .at(*n)
                 .find(|(_, e)| !e.data.sight && (e.from == b || e.to == b));
             Some((b, e?.0))
         });
-        // Those that share a storey, when a stair has led there already.
-        let lot = match edge {
-            Some((b, e)) if !(story(*n) && !story(b)) => {
-                let at = beside(l, &out, *n, b, e, part, purpose, &mut rng);
-                if at.is_some() {
-                    out.joins.insert(e, Join::Wall);
+        let mut lot = None;
+        if let Some((b, e)) = edge {
+            let storey = out.floors[out.lots[&b].floor].storey;
+            // Those that share a storey, when a stair has led there already.
+            let mut leaves = story(*n) && !story(b);
+            leaves |= rng.chance(f64::from(l.place.stairs));
+            // Whoever comes in here does so at the height of the ground.
+            leaves |= mouth_cost(l, *n, storey) > 0;
+            let mut ways = vec![0];
+            let at = if leaves { 0 } else { 1 };
+            ways.splice(at..at, turns(l, storey, b, e, *n, &mut rng));
+            for up in ways {
+                let k = if up == 0 {
+                    out.lots[&b].floor
+                } else {
+                    let to = floor_above(storey, up);
+                    let known = out.floors.iter().position(|f| f.storey == to);
+                    known.unwrap_or_else(|| {
+                        out.floors.push(new(to));
+                        out.floors.len() - 1
+                    })
+                };
+                lot = beside(l, &out, *n, (b, e), k, purpose, &mut rng);
+                if lot.is_some() {
+                    let join = if up == 0 { Join::Wall } else { Join::Stairs };
+                    out.joins.insert(e, join);
+                    break;
                 }
-                at
             }
-            _ => None,
-        };
+        }
         let lot = lot.unwrap_or_else(|| {
-            if let Some((_, e)) = edge {
-                out.joins.insert(e, Join::Stairs);
-            }
-            let f = if out.lots.is_empty() {
-                0
-            } else {
-                out.floors.len()
-            };
-            if f > 0 {
-                let new = floor(l.place, l.plot, rng.fork("floor").nth(f as u64));
-                out.floors.push(new);
+            let mut f = 0;
+            if !out.lots.is_empty() {
+                // There is no room for it anywhere near. It gets a floor of its own, which no place should need.
+                out.cost += BROKEN;
+                let mut storey = 1;
+                if let Some((b, e)) = edge {
+                    out.joins.insert(e, Join::Stairs);
+                    let from = out.floors[out.lots[&b].floor].storey;
+                    let up = turns(l, from, b, e, *n, &mut rng);
+                    storey = floor_above(from, up.first().copied().unwrap_or(1));
+                }
+                f = out.floors.len();
+                out.floors.push(new(storey.clamp(FLOORS.0, FLOORS.1)));
             }
             alone(l, &out.floors[f], f, *n, purpose, &mut rng)
         });
         for c in &lot.cells {
             out.floors[lot.floor].taken.insert(*c, Taken::Room(*n));
         }
-        let arrives = !matches!(edge, Some((_, e)) if out.joins[&e] == Join::Wall);
-        if l.south.contains(n) || arrives {
+        if l.south(*n) {
             clear_south(&mut out.floors[lot.floor], &lot);
         }
+        out.cost += mouth_cost(l, *n, out.floors[lot.floor].storey);
         out.lots.insert(*n, lot);
     }
     // Ways besides the ones the rooms were laid along.
     for (e, x) in plan.edges() {
-        if out.joins.contains_key(&e) {
+        if out.joins.contains_key(&e) || x.data.sight {
             continue;
         }
         let (a, b) = (&out.lots[&x.from], &out.lots[&x.to]);
+        let up = rise(out.floors[a.floor].storey, out.floors[b.floor].storey);
         if a.floor == b.floor && touch(a, b) {
             out.joins.insert(e, Join::Wall);
+        } else if (up == -1 || up == 1 && !x.data.drop) && over(a, b) {
+            out.joins.insert(e, Join::Stairs);
         }
     }
+    // A floor nobody found room on.
+    let used = |k: usize| out.lots.values().any(|x| x.floor == k);
+    let kept: Vec<usize> = (0..out.floors.len()).filter(|k| used(*k)).collect();
+    for lot in out.lots.values_mut() {
+        lot.floor = kept.iter().position(|k| *k == lot.floor).unwrap_or(0);
+    }
+    let mut k = 0;
+    out.floors.retain(|_| {
+        k += 1;
+        kept.contains(&(k - 1))
+    });
     if l.place.build == Built::Home {
         fill_up(l, &mut out);
     }
     out
+}
+
+/// Whether one room lies over the other, somewhere.
+fn over(a: &Lot, b: &Lot) -> bool {
+    a.cells.iter().any(|c| b.cells.contains(c))
 }
 
 /// A room on a floor of its own.
@@ -409,8 +520,7 @@ fn touch(a: &Lot, b: &Lot) -> bool {
 
 /// Ways of a place still to be laid out.
 fn pending(l: &Layout, out: &Lattice, n: NodeId) -> usize {
-    l.scheme
-        .plan
+    l.plan
         .at(n)
         .filter(|(_, e)| {
             let m = if e.from == n { e.to } else { e.from };
@@ -423,27 +533,28 @@ fn beside(
     l: &Layout,
     out: &Lattice,
     n: NodeId,
-    before: NodeId,
-    edge: EdgeId,
-    _part: &Part,
+    (before, edge): (NodeId, EdgeId),
+    // The floor it is to be on: next to the room before, or over or under it.
+    k: usize,
     purpose: &Purpose,
     rng: &mut Rng,
 ) -> Option<Lot> {
-    let plan = &l.scheme.plan;
+    let plan = l.plan;
     let from = &out.lots[&before];
-    let f = &out.floors[from.floor];
+    let f = &out.floors[k];
+    let level = k == from.floor;
     let path = &plan.edge(edge)?.data;
-    let north = (l.wish.north)(path) && plan.edge(edge)?.to == n;
-    let south = l.south.contains(&n);
+    let north = (l.wish.north)(path) && plan.edge(edge)?.to == n && level;
+    let drop = path.drop;
+    let south = l.south(n);
     let partners: Vec<&Lot> = plan
         .at(n)
         .filter_map(|(_, e)| out.lots.get(if e.from == n { &e.to } else { &e.from }))
-        .filter(|p| p.floor == from.floor)
         .collect();
     let crowd: Vec<(NodeId, usize)> = out
         .lots
         .iter()
-        .filter(|(_, x)| x.floor == from.floor)
+        .filter(|(_, x)| x.floor == k)
         .map(|(m, _)| (*m, pending(l, out, *m) - usize::from(*m == before)))
         .filter(|(_, k)| *k > 0)
         .collect();
@@ -452,13 +563,29 @@ fn beside(
         let mut s: Vec<Cell> = from
             .cells
             .iter()
-            .flat_map(|c| AROUND.map(|d| (c.0 + d.0, c.1 + d.1)))
+            .flat_map(|c| {
+                if level {
+                    AROUND.map(|d| (c.0 + d.0, c.1 + d.1)).to_vec()
+                } else if drop {
+                    vec![*c]
+                } else {
+                    // Over it, or forward from its north wall.
+                    vec![*c, (c.0, c.1 - 1)]
+                }
+            })
             .filter(|c| f.free(*c))
             .collect();
         s.sort_unstable();
         s.dedup();
         s
     };
+    let middle = |of: &[Cell]| {
+        let sum = |f: fn(&Cell) -> i32| of.iter().map(f).sum::<i32>();
+        let n = of.len().max(1) as f64;
+        (f64::from(sum(|c| c.0)) / n, f64::from(sum(|c| c.1)) / n)
+    };
+    let first = l.mouths.first().and_then(|m| out.lots.get(&m.0));
+    let lean = l.leans.get(&n).zip(first.map(|f| middle(&f.cells)));
     let consider = |all: &mut Vec<(Lot, f64)>, o: Outline, w: f64, shapes: &[Vec<Cell>]| {
         for s in shapes {
             let mut seen: Vec<Cell> = Vec::new();
@@ -488,6 +615,28 @@ fn beside(
                         continue;
                     }
                     let mut score = 0.0;
+                    if !level {
+                        let open =
+                            |of: &[Cell], c: &Cell| of.contains(c) && !of.contains(&(c.0, c.1 - 1));
+                        let same = |c: &&Cell| open(&from.cells, c) && open(&cells, c);
+                        let ahead =
+                            |c: &&Cell| open(&from.cells, c) && has(&(c.0, c.1 - 1)) && !has(c);
+                        // Stairs behind the north walls of both, or from that of one to the south wall of the next.
+                        if from.cells.iter().any(|c| same(&c)) {
+                            score += 1.5;
+                        } else if !drop && from.cells.iter().any(|c| ahead(&c)) {
+                            score += 0.5;
+                        } else if !from.cells.iter().any(has) {
+                            continue;
+                        }
+                    }
+                    if let Some((way, first)) = lean {
+                        let (x, y) = middle(&cells);
+                        let by = (x - first.0, y - first.1);
+                        let along = by.0 * way.0 + by.1 * way.1;
+                        let aside = (by.0 * way.1 - by.1 * way.0).abs();
+                        score += 1.2 * along.clamp(-3.0, 3.0) - 0.6 * aside;
+                    }
                     let round: Vec<Cell> = {
                         let mut r: Vec<Cell> = cells
                             .iter()
@@ -521,11 +670,18 @@ fn beside(
                     }
                     // Next to everything it leads to.
                     let lot = Lot {
-                        floor: from.floor,
+                        floor: k,
                         cells: cells.clone(),
                         outline: o,
                     };
-                    score += 3.0 * partners.iter().filter(|p| touch(&lot, p)).count() as f64;
+                    score += 3.0
+                        * partners
+                            .iter()
+                            .filter(|p| {
+                                let up = rise(f.storey, out.floors[p.floor].storey);
+                                p.floor == k && touch(&lot, p) || up.abs() == 1 && over(&lot, p)
+                            })
+                            .count() as f64;
                     // A side room left for one right.
                     if f.mirrored {
                         let wide = cells.iter().map(|c| c.0).max().unwrap_or(0)

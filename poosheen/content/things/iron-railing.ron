@@ -1,0 +1,8 @@
+(
+    name: "Iron railing",
+    about: "The points are on the outside. Mostly.",
+    tags: ["fence", "metal", "grave"],
+    models: [("iron-railing", 1)],
+    solid: true,
+    low: true,
+)

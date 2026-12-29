@@ -13,7 +13,7 @@
 use crate::creature::N3;
 use crate::formula::{Name, Num, Scope, Word};
 use crate::model::{
-    Bone, Clip, Form, Grain, Grip, Join, LINK, Mark, Model, Motion, Part, Shape, Signs, Skin,
+    Bone, Clip, Form, Gaze, Grain, Grip, Join, LINK, Mark, Model, Motion, Part, Shape, Signs, Skin,
     State, Track, V3, Wave,
 };
 use crate::{Ramp, Ref};
@@ -68,6 +68,10 @@ pub struct Draft {
     front: f32,
     #[serde(default = "whole")]
     size: Num,
+    /// How crooked what grows is. Its limbs are no straight pieces then but smooth boughs, each bent in its own way, that
+    /// stray about so far from the straight one, as a share of their length: see `gnarl`.
+    #[serde(default)]
+    gnarl: Num,
     /// All of it turned about its foot, in degrees.
     #[serde(default)]
     turn: N3,
@@ -199,6 +203,8 @@ drafts! {
         from: u16,
         #[serde(default)]
         glint: Option<usize>,
+        #[serde(default)]
+        look: Option<(Gaze, usize)>,
     }
     TrackDraft {
         bone: Name,
@@ -476,6 +482,7 @@ impl Growing<'_> {
                     on,
                     from: m.from,
                     glint: m.glint,
+                    look: m.look,
                 });
             });
         }
@@ -557,6 +564,10 @@ impl Draft {
                     .faults
                     .push(format!("dyes: no skin {skin}, or nothing to dye it")),
             }
+        }
+        let crooked = g.num(&self.gnarl);
+        if crooked > 0.0 {
+            crate::gnarl::gnarl(&g.bones, &skins, &mut parts, &mut marks, crooked, luck);
         }
         let mut local = self.local.clone();
         let (mut size, mut sways) = (g.num(&self.size), 1.0);
@@ -701,7 +712,7 @@ fn spread(name: &str, strain: f32, who: u8, of: u8) -> f32 {
 }
 
 /// Degrees about x, then y, then z.
-fn turned(v: V3, by: V3) -> V3 {
+pub(crate) fn turned(v: V3, by: V3) -> V3 {
     let round = |a: f32, b: f32, d: f32| {
         let (s, c) = (libm::sinf(d.to_radians()), libm::cosf(d.to_radians()));
         (a * c - b * s, a * s + b * c)
@@ -851,6 +862,22 @@ impl Shape {
                 },
                 from_r.min(to_r) * 0.5,
             ),
+            Self::Bough {
+                to,
+                bow,
+                sway,
+                from_r,
+                to_r,
+            } => (
+                Self::Bough {
+                    to,
+                    bow,
+                    sway,
+                    from_r: from_r * 0.8,
+                    to_r: to_r * 0.8,
+                },
+                from_r.min(to_r) * 0.5,
+            ),
             _ => return None,
         })
     }
@@ -860,20 +887,38 @@ impl Shape {
         let round = (by[0] + by[1]) * 0.5;
         let least = by[0].min(by[1]).min(by[2]);
         let far = |v: V3| std::array::from_fn(|k| v[k] * by[k]);
+        // By the sides that a limb does not run along.
+        let thicker = |to: V3| {
+            let long = to.iter().map(|c| c * c).sum::<f32>().max(1e-9);
+            let sides = (0..3).map(|k| by[k] * (1.0 - to[k] * to[k] / long));
+            sides.sum::<f32>() * 0.5
+        };
         match self {
             Self::Ball(r) => Self::Egg(far([r; 3])),
             Self::Egg(half) => Self::Egg(far(half)),
             Self::Box(half, r) => Self::Box(far(half), r * least),
             Self::Limb { to, from_r, to_r } => {
                 let to = far(to);
-                // Thicker by the sides it does not run along.
-                let long = to.iter().map(|c| c * c).sum::<f32>().max(1e-9);
-                let thick: f32 = (0..3)
-                    .map(|k| by[k] * (1.0 - to[k] * to[k] / long))
-                    .sum::<f32>()
-                    * 0.5;
+                let thick = thicker(to);
                 Self::Limb {
                     to,
+                    from_r: from_r * thick,
+                    to_r: to_r * thick,
+                }
+            }
+            Self::Bough {
+                to,
+                bow,
+                sway,
+                from_r,
+                to_r,
+            } => {
+                let to = far(to);
+                let thick = thicker(to);
+                Self::Bough {
+                    to,
+                    bow: far(bow),
+                    sway: far(sway),
                     from_r: from_r * thick,
                     to_r: to_r * thick,
                 }

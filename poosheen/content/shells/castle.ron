@@ -13,4 +13,5 @@
     door: (ramp: "wood-dark", knob: "brass", head: Arched, size: (0.84, 1.2)),
     towers: (share: 1, wide: 2, over: 1.1, roof: Hip, materials: [("blue_tiles", 2), ("red_tiles", 1), ("slate_roof", 1)]),
     night: 0.25,
+    climbs: [(Ladder, 0.1), (Spiral, 3), (Flight, 5)],
 )

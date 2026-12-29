@@ -52,6 +52,10 @@ pub struct Scene {
     /// its houses has fallen in.
     #[serde(default)]
     pub decay: (f32, f32),
+    /// Words its foes go by beside those of the country, as those of a theme. With none they are such as
+    /// live around it.
+    #[serde(default)]
+    pub foes: Vec<String>,
     /// Ground under all of it but the spaces.
     #[serde(default)]
     pub ground: Option<Ref<Material>>,

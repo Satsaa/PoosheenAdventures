@@ -55,6 +55,8 @@ struct Folk {
     animals: Vec<(Species, (u8, u8))>,
     swimmers: Vec<Species>,
     threat: f32,
+    /// What its foes were asked for by.
+    grim: Vec<String>,
 }
 
 /// How far foes keep from the outermost houses of a town. They stray from home, and are not to end up in a street.
@@ -114,8 +116,8 @@ pub fn settle(plan: &Plan, staged: &[Staged], towns: &[Town], cast: &mut Cast, w
         // Animals are the same everywhere. Those one has to fight show how far from the start they live.
         let tier = content.tier(along, &mut rng.fork("tier"));
         let hard = tier.map(|t| content.tiers.name(t).to_owned());
-        let grim = tags.iter().cloned().chain(hard).collect();
-        let mut foes = of(Role::Enemy, grim, 2.4, rng.next_u64());
+        let grim: Vec<String> = tags.iter().cloned().chain(hard).collect();
+        let mut foes = of(Role::Enemy, Vec::clone(&grim), 2.4, rng.next_u64());
         let more: Vec<Species> = foes
             .iter()
             .filter_map(|s| s.relative(&mut rng, content))
@@ -134,6 +136,7 @@ pub fn settle(plan: &Plan, staged: &[Staged], towns: &[Town], cast: &mut Cast, w
             animals: packs(of(Role::Critter, tags, 2.0, rng.next_u64())),
             swimmers: of(Role::Critter, wet, 1.2, rng.next_u64()),
             threat,
+            grim,
         }
     });
     let at: BTreeMap<(usize, u16), usize> =
@@ -211,7 +214,18 @@ pub fn settle(plan: &Plan, staged: &[Staged], towns: &[Town], cast: &mut Cast, w
             continue;
         };
         let level = plan.zones[s.zone as usize].level;
+        let words = &content.scenes[s.scene].foes;
+        let own = (!words.is_empty() && !s.foes.is_empty()).then(|| {
+            let c = Circumstances {
+                tags: folk.grim.iter().chain(words).cloned().collect(),
+                rank: Role::Enemy,
+                threat: folk.threat,
+                ..Circumstances::default()
+            };
+            life::region(&c, 1.0, rng.fork("own").next_u64(), content)
+        });
         let foe = rng.pick(&folk.foes).map(|f| &f.0);
+        let foe = own.as_ref().and_then(|o| o.first()).or(foe);
         let lord = foe.map(|f| f.champion(content));
         let foes = s.foes.iter();
         for (p, champion) in foes.filter(|f| !peaceful(towns, s.field, f.0)) {

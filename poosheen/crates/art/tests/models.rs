@@ -323,6 +323,28 @@ fn a_family_is_no_row_of_twins() {
     assert!(twins.is_empty(), "the same twice: {twins:#?}");
 }
 
+/// A small one looks like a mop.
+#[test]
+fn whatever_weeps_is_large() {
+    let tree = |t: &Thing| t.tags.iter().any(|t| t.0 == "tree");
+    let species = CONTENT.species("drooping").map(|t| &CONTENT.things[t]);
+    let models = species
+        .filter(|t| tree(t))
+        .flat_map(|t| t.models.iter().map(|m| m.0));
+    let known = CONTENT.models.find("weeping-tree").expect("the willow");
+    let mut seen = 0;
+    for m in models.chain([known]) {
+        for one in CONTENT.models[m].family() {
+            let [left, top, right, _] = pa_art::measure(one);
+            let name = CONTENT.models.name(m);
+            assert!(-top > 2.3, "{name} is only {} high", -top);
+            assert!(right - left > 1.6, "{name} is only {} wide", right - left);
+            seen += 1;
+        }
+    }
+    assert!(seen > 8, "{seen}");
+}
+
 #[test]
 fn nothing_reaches_the_border() {
     for (name, m) in models() {

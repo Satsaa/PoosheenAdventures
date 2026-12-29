@@ -9,6 +9,7 @@ use graph::grammar::NodeId;
 use graph::plan::{Bar, Gift, Site, Story};
 use std::collections::BTreeMap;
 
+#[derive(Clone)]
 pub struct Cast {
     pub part: BTreeMap<NodeId, Part>,
     /// From the start outward, each place after the one it is reached from.

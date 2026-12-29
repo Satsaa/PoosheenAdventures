@@ -453,6 +453,34 @@ fn nobody_is_in_two_places_or_on_anothers_tile() {
     });
 }
 
+/// Up to the last moment before somebody sets out they are where they were, or on a way that began there.
+#[test]
+fn nobody_is_gone_before_they_set_out() {
+    let met = std::sync::atomic::AtomicUsize::new(0);
+    over(0..core_::trials(24), |seed| {
+        let t = told(seed, 4);
+        let story = Story::default();
+        for (p, me) in t.people.iter().enumerate() {
+            for s in &me.round {
+                let sets_out = 48.0 + f64::from(s.from);
+                let on = t.around(sets_out, &story);
+                let m = t.moment(&on, &story);
+                let before = m.whereabouts(p as u32, sets_out - 1e-3);
+                let last = m.whereabouts(p as u32, sets_out.next_down());
+                if (before.place, before.stand) != (last.place, last.stand) {
+                    let from = last.coming.map(|c| (c.0, c.1));
+                    assert!(
+                        from == Some((before.place, before.stand)),
+                        "seed {seed}, hour {sets_out}: {p} is gone too early, {before:?} {last:?}"
+                    );
+                }
+                met.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+    });
+    assert!(met.into_inner() > 0, "nobody has a round");
+}
+
 /// What is said of the world is so, looked up again in plain ways.
 #[test]
 fn what_people_claim_is_true() {

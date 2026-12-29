@@ -13,4 +13,5 @@
         (what: Things([("crate", 3), ("barrel", 3), ("pot", 2), ("shelf", 1)]), at: North, many: 0.7),
         (what: Things([("crate", 2), ("barrel", 2), ("haystack", 1)]), at: Sides, many: 0.35),
     ],
+    climbs: [(Ladder, 2)],
 )

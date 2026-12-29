@@ -336,13 +336,31 @@ pub fn covered(t: &Thing, p: Point) -> impl Iterator<Item = Point> + use<> {
     (0..w * h).map(move |i| Point::new(p.x + i % w, p.y + i / w))
 }
 
+/// How far to both sides of a window nothing of the building may lie behind its wall.
+const VIEW: i32 = 3;
+
+/// Whether the outside lies behind a wall north of a room: nothing more of the building does, however far off or a few
+/// tiles to the side, and the room is not under the ground.
+fn outer(w: &Work, n: NodeId, p: Point) -> bool {
+    let area = &w.planes[w.rooms[&n].plane].area;
+    let below = |x: &String| x == "below";
+    !w.plan.get(n).is_some_and(|s| s.words.iter().any(below))
+        && (0..p.y)
+            .flat_map(|y| (-VIEW..=VIEW).map(move |x| (x, y)))
+            .all(|(x, y)| {
+                let tile = area.tile(Point::new(p.x + x, y));
+                let shut = |c: &core_::Cell| matches!(c.form, Form::Void | Form::Wall { .. });
+                tile.is_none_or(|t| t.cells.iter().all(shut))
+            })
+}
+
 pub fn fits(w: &Work, n: NodeId, t: Ref<Thing>, p: Point) -> bool {
     let c = &w.rooms[&n];
     let plane = &w.planes[c.plane];
     let thing = &w.content.things[t];
     if thing.stands == Stands::Wall {
         let q = p.step(Dir8::S);
-        return c.has(q) && !c.has(p) && !plane.is_kept(p);
+        return c.has(q) && !c.has(p) && !plane.is_kept(p) && (!thing.looks_out || outer(w, n, p));
     }
     covered(thing, p).all(|q| {
         c.has(q)

@@ -1,0 +1,21 @@
+(
+    name: "Graves under a roof",
+    about: "Somebody built the hall later, round all of them, and nobody was asked to move.",
+    serves: ["key", "treasure", "room", "switch", "hub", "lookout"],
+    at: [(at: "grave", weight: 3)],
+    only: ["crypt", "grave"],
+    weight: 1.2,
+    tension: 0.45,
+    cells: (2, 4),
+    outlines: [(Rect, 3), (Octagon, 1), (Cross, 1)],
+    symmetric: 0.7,
+    lit: 0.7,
+    guard: (0.5, 1.4, 0.7),
+    puts: [
+        (what: Things([("mausoleum", 1)]), at: Head, many: 0.8),
+        (what: Things([("gravestone", 4), ("crooked-grave", 1.4), ("open-grave", 0.6)]), at: Rows(2, 3), many: 0.7),
+        (what: Things([("weeping-statue", 2), ("candle-stand", 1), ("dead-tree", 1)]), at: Corners, many: 0.8),
+        (what: Things([("grave-poppies", 2), ("wax-candles", 1), ("bones", 1)]), at: Strewn, many: 0.05),
+    ],
+    foes: 1.1,
+)

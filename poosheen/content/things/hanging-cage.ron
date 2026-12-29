@@ -4,4 +4,6 @@
     tags: ["road", "wrong", "flyblown", "windblown"],
     models: [("hanging-cage", 1)],
     solid: true,
+    // One is a question. Two are a shop.
+    fits: Some((at: [("inside", 0.35), ("home", 0.1), ("settled", 0.5)], apart: 14, instead: [("barrel", 2), ("crate", 1)])),
 )

@@ -12,7 +12,7 @@
         ],
         marks: [
             (bone: "@", skin: "hole", shape: Egg(("hx * 0.26", "hy * 0.7", "hz * 0.25")), at: ("hx * 0.56", "hy * 0.96", "hz * 0.26"), turn: (0, -16, 0), mirror: true),
-            (bone: "@", skin: "glare", shape: Ball(0.028), at: ("hx * 0.52", "hy * 0.94", "hz * 0.24"), mirror: true, keep: true, glint: "glare"),
+            (bone: "@", skin: "glare", shape: Egg(("min(hx * 0.21, hz * 0.26)", 0.03, "min(hx * 0.21, hz * 0.26)")), at: ("hx * 0.52", "hy * 0.94", "hz * 0.24"), mirror: true, keep: true, look: (Ember, "eye")),
             (bone: "@", skin: "hole", shape: Limb(to: (0.012, 0, "-hz * 0.16"), from_r: 0.018, to_r: 0.012), at: (0.026, "hy * 1.40", "-hz * 0.26"), mirror: true),
             (bone: "@", skin: "hole", shape: Limb(to: ("hx * 0.14", 0, "-hz * 0.40"), from_r: 0.012, to_r: 0.004), at: ("-hx * 0.30", "hy * 0.7", "hz * 1.02")),
         ],

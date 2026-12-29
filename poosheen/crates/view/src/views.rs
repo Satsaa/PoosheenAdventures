@@ -1,7 +1,8 @@
 //! What a picture is made of, shown as it is: the layers the renderer keeps and what the light works out from them, for
 //! whoever looks for a fault. One at a time takes the place of the picture. Each is an entry in the list below, from
 //! which come its choice in the settings and the words that stand on the screen meanwhile, and a case with its number,
-//! which counts from 1: in views.wgsl if it is there while the light is made, in look.wgsl if only later.
+//! which counts from 1: in views.wgsl if it is there while the light is made, in look.wgsl if only later. The atlas has
+//! neither, but is a sight of its own: see sheets.rs.
 
 use crate::settings::{Choice, to};
 
@@ -12,6 +13,8 @@ pub enum Stage {
     Light,
     /// They lie in a texture that the light cannot see, or is not done by then (look.wgsl).
     After,
+    /// Nothing of the picture, but the pages of the atlas, at a scale of their own (sheets.wgsl).
+    Sheets,
 }
 
 #[derive(PartialEq, Eq, Debug)]
@@ -167,11 +170,14 @@ pub const VIEWS: &[View] = &[
         "Glow in the air",
         "The same light once it is spread, in its own picture of a quarter of the size, or black if that setting is off.",
     ),
-    after(
-        "atlas",
-        "Pictures on the card",
-        "The sheets that hold every picture drawn so far, side by side and in plain colors, with dark squares where there is room.",
-    ),
+    View {
+        stage: Stage::Sheets,
+        ..lit(
+            "atlas",
+            "Pictures on the card",
+            "The pages that hold every picture drawn so far, to be moved and enlarged by themselves, with dark squares where nothing is.",
+        )
+    },
 ];
 
 /// The choices of the setting: none of them, then each.
@@ -207,10 +213,10 @@ mod tests {
             assert_eq!(v.says.find('.'), Some(v.says.len() - 1), "{}", v.id);
             let case = format!("case {}: ", i + 1);
             let has = [light, after].map(|s| s.matches(&case).count());
-            let should = if v.stage == Stage::Light {
-                [1, 0]
-            } else {
-                [0, 1]
+            let should = match v.stage {
+                Stage::Light => [1, 0],
+                Stage::After => [0, 1],
+                Stage::Sheets => [0, 0],
             };
             assert_eq!(has, should, "{} is number {}", v.id, i + 1);
         }

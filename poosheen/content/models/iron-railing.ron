@@ -1,0 +1,28 @@
+// Spears of black iron on two rails, a stone under every one that carries. Some are bent, and from inside, too.
+(
+    kinds: 6,
+    skins: [
+        (ramp: "iron", shine: 0.5, polish: 0.35),
+        (ramp: "stone", grain: Some(Rock(0.2))),
+        (ramp: "moss"),
+        (ramp: "rust"),
+    ],
+    lets: [("bent", "if(lot(0, 1) < 0.2, roll(-3, 3, 2), 0)")],
+    parts: [
+        (skin: 1, shape: Box((0.1, 0.1, 0.07), 0.025), at: (0, 0, 0.07)),
+        (skin: 0, shape: Limb(to: (0, 0, 0.72), from_r: 0.05, to_r: 0.045), at: (0, 0, 0.1)),
+        (skin: 0, shape: Ball(0.07), at: (0, 0, 0.84)),
+        (skin: 0, shape: Cone(base: 0.055, tip: 0, height: 0.16), at: (0, 0, 0.86)),
+        (skin: 0, shape: Box((0.25, 0.03, 0.026), 0), at: (0.25, 0, 0.2), link: true),
+        (skin: 0, shape: Box((0.25, 0.03, 0.026), 0), at: (0.25, 0, 0.6), link: true),
+        (skin: 0, shape: Limb(to: (0, 0, 0.6), from_r: 0.03, to_r: 0.028), at: (0.3, 0, 0.1), turn: (0, "bent", 0), link: true),
+        (skin: 0, shape: Cone(base: 0.05, tip: 0, height: 0.13), at: (0.3, 0, 0.68), turn: (0, "bent", 0), link: true),
+        (skin: 2, when: "lot(0, 5) < 0.4", times: "1 + floor(lot(0, 6) * 4)", shape: Blade(half: 0.042, length: "roll(0.12, 0.26, 7)", thick: 0.03, bend: 0.04), at: ("0.055 * (i - n / 2) + lot(0, 8) * 0.36 - 0.18", 0.11, 0), turn: (0, "(i - n / 2 - 0.5) * 15", 0)),
+    ],
+    local: [2],
+    marks: [
+        (skin: 3, when: "lot(0, 9) < 0.35", shape: Egg((0.06, 0.1, 0.045)), at: (0.03, 0.03, 0.16)),
+        (skin: 2, when: "lot(0, 11) < 0.5", shape: Egg((0.08, 0.1, 0.04)), at: (0.04, 0.05, 0.13)),
+    ],
+    views: 1,
+)

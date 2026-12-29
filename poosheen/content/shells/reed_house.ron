@@ -9,4 +9,5 @@
     windows: (size: (0.4, 0.36), head: Square, glass: "soot", bars: (1, 0), share: 0.55, shutters: [("teal", 1)], lit: (ramp: "window-light", share: 0.5)),
     door: (ramp: "teal", knob: "rope", head: Square, size: (0.62, 0.9)),
     chimney: ("mudbrick", 0.4),
+    climbs: [(Ladder, 8), (Spiral, 0.5), (Flight, 1)],
 )

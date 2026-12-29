@@ -8,4 +8,5 @@
     door: (ramp: "wood-dark", knob: "iron", head: Square, size: (0.6, 0.88)),
     chimney: ("fieldstone", 0.25),
     climbers: [("leaf", 0.2)],
+    climbs: [(Ladder, 8), (Spiral, 0.5), (Flight, 1)],
 )

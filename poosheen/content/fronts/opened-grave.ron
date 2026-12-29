@@ -4,5 +4,6 @@
     at: [("end", 0), ("key", 0.3)],
     weight: 0.7,
     build: Hole("opened-grave", true),
+    court: [("crypt-yard", 1)],
     beside: [("gravestone", 1), ("crooked-grave", 2), ("open-grave", 1), ("dead-tree", 1)],
 )

@@ -5,6 +5,7 @@ use crate::frame::{Strip, StripId};
 use crate::owned;
 use crate::parts::{Parts, Runs};
 use crate::quick::Map;
+use crate::sheets::Drawn;
 use crate::work::{self, Many, Part as Of};
 use art::{Bitmap, Cover, Part, Texel};
 use std::collections::BTreeMap;
@@ -398,6 +399,40 @@ impl Atlas {
         let texels: u64 = own.map(|s| u64::from(s.w * s.h)).sum();
         let all = self.max_pages as u64 * u64::from(PAGE * PAGE);
         [texels, all].map(|t| t * u64::from(LAYERS) * 4)
+    }
+
+    /// How many strips there are, and how full each page is, in hundredths.
+    pub fn fullness(&self) -> (usize, Vec<u8>) {
+        let mut taken = vec![0; self.pages.len()];
+        let own = self.entries.values().flat_map(|e| &e.spots);
+        for s in own.filter(|s| !s.again) {
+            taken[s.page] += s.w * s.h;
+        }
+        let share = |t: u32| (u64::from(t) * 100).div_ceil(u64::from(PAGE * PAGE)) as u8;
+        (self.entries.len(), taken.into_iter().map(share).collect())
+    }
+
+    /// The strip that has a drawing at this place, and which one.
+    pub fn picture_at(&self, page: usize, x: u32, y: u32) -> Option<(Key, usize)> {
+        let there = |s: &Spot| {
+            s.page == page && (s.x..s.x + s.w).contains(&x) && (s.y..s.y + s.h).contains(&y)
+        };
+        let mut all = self.entries.iter();
+        all.find_map(|(k, e)| Some((*k, e.spots.iter().position(there)?)))
+    }
+
+    /// Where a drawing of a strip lies.
+    pub fn drawn(&self, key: Key, i: usize, now: u64) -> Option<Drawn> {
+        let e = self.entries.get(&key)?;
+        let s = e.spots.get(i)?;
+        Some(Drawn {
+            page: s.page,
+            at: (s.x, s.y),
+            size: (s.w, s.h),
+            drawings: e.spots.len(),
+            rate: e.rate as f32 / 256.0,
+            seen: e.used_at + 1 >= now,
+        })
     }
 
     /// Where a strip is, if it is here. Notes that it is in use, so it stays for this frame.

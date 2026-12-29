@@ -15,6 +15,7 @@ mod face;
 pub mod form;
 mod grain;
 mod line;
+mod look;
 mod net;
 mod pose;
 pub mod preview;

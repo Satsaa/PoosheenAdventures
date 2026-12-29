@@ -9,4 +9,5 @@
     awning: (cloths: [("crimson", 2), ("gold", 1), ("mint", 1), ("plum", 1)], likely: 1, wide: 4),
     // So that nobody tries the goods at night.
     night: 0.15,
+    climbs: [(Ladder, 1), (Spiral, 2), (Flight, 6)],
 )

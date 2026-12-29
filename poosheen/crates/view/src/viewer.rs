@@ -24,9 +24,11 @@ use crate::rule;
 use crate::scene::{Base, Clip, Scene, Studio, Who};
 use crate::settings::{self, Graphics, Pace, What};
 use crate::shade::Shades;
+use crate::sheets::Sheets;
 use crate::sky;
 use crate::snow::{Ask, Sky, Snow};
 use crate::tempo::{Paces, Smooth};
+use crate::views::Stage as Shown;
 use crate::work::{self, Part};
 use content::mood::{Flashes, Over};
 use content::{Content, Kind, Mood, Particle, Recipe, Ref, Thing};
@@ -354,6 +356,7 @@ pub struct Viewer {
     /// What there is to be told of.
     picked: Option<Hit>,
     pub notes: Notes,
+    pub sheets: Sheets,
     /// What was switched, in which areas.
     switched: Vec<(usize, u32)>,
     /// Cards told so far, for a quarter of an hour of the world. Growing a creature takes a while.
@@ -441,6 +444,7 @@ impl Viewer {
             pointed: None,
             picked: None,
             notes: Notes::default(),
+            sheets: Sheets::default(),
             switched: Vec::new(),
             told: HashMap::new(),
             told_at: (0, 0),
@@ -728,7 +732,26 @@ impl Viewer {
         )
     }
 
+    /// Whether the atlas is looked at. Then moving and enlarging is for that, and the world stays as it is.
+    pub fn on_sheets(&self) -> bool {
+        let view = self.graphics().view();
+        view.is_some_and(|v| v.stage == Shown::Sheets)
+    }
+
+    /// Goes back from the atlas to the world. Whether it was looked at.
+    pub fn leave_sheets(&mut self) -> bool {
+        let on = self.on_sheets();
+        if on {
+            self.draw_by(|g| g.set(What::Debug, 0));
+        }
+        on
+    }
+
     pub fn drag(&mut self, dx: f64, dy: f64) {
+        if self.on_sheets() {
+            self.sheets.drag(dx, dy);
+            return;
+        }
         let s = self.scale();
         self.follow = None;
         self.look_around();
@@ -746,6 +769,10 @@ impl Viewer {
 
     /// Whole steps in or out, keeping what is under a window pixel where it is.
     pub fn step_zoom(&mut self, steps: i32, x: f64, y: f64) {
+        if self.on_sheets() {
+            self.sheets.step(steps, x, y);
+            return;
+        }
         let before = self.tile_under(x, y);
         let from = self.near.take().unwrap_or(self.settings.zoom);
         self.look_around();
@@ -971,6 +998,10 @@ impl Viewer {
 
     /// Goes through a door or hole, or follows a thing, or stops following. On the map, goes where it points.
     pub fn click(&mut self, x: f64, y: f64) {
+        if self.on_sheets() {
+            self.sheets.tap(x, y);
+            return;
+        }
         if self.on_map() {
             let to = self.tile_under(x, y);
             self.look_close();
@@ -1150,6 +1181,10 @@ impl Viewer {
 
     /// Taps pick what is noted from now on, or no longer.
     pub fn note(&mut self, on: bool) {
+        if on {
+            // What is noted is in the world.
+            self.leave_sheets();
+        }
         self.notes.on = on;
         self.notes.picks.clear();
         self.picked = None;
@@ -1404,6 +1439,7 @@ impl Viewer {
         // Nobody points out plain ground.
         self.pointed = self
             .pointer
+            .filter(|_| !self.on_sheets())
             .and_then(|(x, y)| self.hit(x, y))
             .filter(|h| !matches!(h, Hit::Ground(_)));
         let Some(scene) = &self.scene else {
@@ -2151,6 +2187,7 @@ impl Viewer {
         self.look_up();
         drop(watch);
         let stage = self.asked + started.elapsed();
+        let on_sheets = self.on_sheets();
         let mut switches = self.graphics().switches();
         if self.on_map() {
             // Which is no cave, though it has no sky.
@@ -2324,6 +2361,7 @@ impl Viewer {
             guides = self.dots.len() - world_dots;
             scene
         };
+        let sheets = on_sheets.then(|| self.sheets.lay(renderer, supply, self.window, from));
         let stats = renderer.render(
             &Frame {
                 supply,
@@ -2349,6 +2387,7 @@ impl Viewer {
                 switches,
                 open: self.scene.as_ref().is_some_and(Scene::floats),
                 overlay,
+                sheets,
             },
             view,
             window,
