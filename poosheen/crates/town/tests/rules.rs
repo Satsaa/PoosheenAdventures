@@ -705,6 +705,22 @@ fn check(seed: u64, land: &Land, towns: &Towns, goals: &[Goal], content: &Conten
             s.say(format!("people live in the ruins of {name}"));
         }
     }
+    // Windows and doors no town wall hides, nor a tower of one.
+    for t in &towns.towns {
+        let (walls, houses): (Vec<_>, Vec<_>) = t.houses.iter().partition(|h| h.purpose.is_none());
+        for (b, h) in walls
+            .iter()
+            .flat_map(|b| houses.iter().map(move |h| (b, h)))
+        {
+            let (b, h) = (&b.building, &h.building);
+            if b.w.min(b.h) > 1 && content.hides(b, h) {
+                s.say(format!(
+                    "the tower at {:?} hides a window at {:?}",
+                    b.at, h.at
+                ));
+            }
+        }
+    }
     // Doors no building in front of them hides.
     for t in &towns.towns {
         for h in &t.houses {

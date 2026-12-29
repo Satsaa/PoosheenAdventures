@@ -319,10 +319,14 @@ fn settle(plan: &mut Plan, land: &mut Land) -> Towns {
             let (w, h) = (i32::from(b.w), i32::from(b.h));
             clear(b) && crate::dress::stays_whole(f, b.at, w, h, |x, y| b.cell(x, y) != 0)
         };
+        // Walls and towers stand before no house that was there before the towns.
+        let bare = |b: &core_::Building| {
+            clear(b) && !f.area.buildings.iter().any(|house| content.hides(b, house))
+        };
         let held = town::Held {
             kept: &kept,
             may: Some(&stands),
-            clear: Some(&clear),
+            clear: Some(&bare),
         };
         town::plan_in(
             seed,
@@ -478,6 +482,35 @@ fn unveil(content: &content::Content, b: &mut core_::Building, there: &BTreeSet<
         };
         b.cells[top] = 0;
     }
+}
+
+/// Takes from a thin town wall what of it stands before a window or a door of a house. Tells whether anything is left:
+/// a tower stands whole or not at all.
+fn lay_bare(
+    content: &content::Content,
+    b: &mut core_::Building,
+    houses: &[core_::Building],
+) -> bool {
+    let hides = |b: &core_::Building| houses.iter().any(|house| content.hides(b, house));
+    if !hides(b) {
+        return true;
+    }
+    if b.w.min(b.h) > 1 {
+        return false;
+    }
+    let w = usize::from(b.w);
+    for x in 0..w {
+        // Each column on its own, from the north down.
+        while let Some(top) = (0..usize::from(b.h)).find(|y| b.cells[y * w + x] != 0) {
+            let mut column = b.clone();
+            (column.cells.iter_mut().enumerate()).for_each(|(k, c)| *c *= u8::from(k % w == x));
+            if !hides(&column) {
+                break;
+            }
+            b.cells[top * w + x] = 0;
+        }
+    }
+    b.cells.iter().any(|c| *c != 0)
 }
 
 /// Whether what stands there already would hide a window or a door of a building, or be half under its eaves.
@@ -737,6 +770,8 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
         });
         out.doors.extend(doors.into_iter().map(|d| (n as u32, d)));
     }
+    // Nor does a wall stand before the houses of another town, which its own does not know of.
+    walls.retain_mut(|b| lay_bare(content, b, &f.area.buildings));
     wall_in(f, walls);
     // Nothing is put where a building would hide it.
     let behind = f.behind(content);

@@ -166,9 +166,13 @@ impl Work<'_> {
                 if a == b && t != u && end != k {
                     let (high, back) = if t > u { (before, true) } else { (end, false) };
                     let (low, forth) = if t > u { (end, false) } else { (before, true) };
-                    let moved = self
-                        .moved(&line, &rises, lies, high, back, -1)
-                        .or_else(|| self.moved(&line, &rises, lies, low, forth, 1));
+                    // Rather the other way than onto ground the world keeps free, where holes would be cut.
+                    let ways = [(high, back, -1), (low, forth, 1)];
+                    let moved = [false, true].into_iter().find_map(|holes| {
+                        ways.into_iter().find_map(|(from, back, by)| {
+                            self.moved(&line, &rises, lies, (from, back, by), holes)
+                        })
+                    });
                     if let Some(l) = moved {
                         line = l;
                     }
@@ -180,14 +184,14 @@ impl Work<'_> {
     }
 
     /// The line with a stretch of a row moved up or down by a tile: all of one tier from `from` on, back or forth.
+    /// `holes` is whether it may come to lie on ground that is kept free.
     fn moved(
         &self,
         line: &Line,
         rises: &[Rise],
         lies: &[Lies],
-        from: usize,
-        back: bool,
-        by: i32,
+        (from, back, by): (usize, bool, i32),
+        holes: bool,
     ) -> Option<Line> {
         let n = line.len();
         let next = |k: usize| if back { (k + n - 1) % n } else { (k + 1) % n };
@@ -230,7 +234,11 @@ impl Work<'_> {
         }
         let solid = |p: &(i32, i32)| {
             line.contains(p)
-                || of(p.0, p.1).is_some_and(|l| !matches!(l, Lies::Shut | Lies::Street))
+                || of(p.0, p.1).is_some_and(|l| match l {
+                    Lies::Shut | Lies::Street => false,
+                    Lies::Kept => holes,
+                    _ => true,
+                })
                 || of(p.0, p.1 - by) == Some(Lies::Street) && of(p.0, p.1) == Some(Lies::Street)
         };
         let mut once = out.clone();
@@ -344,7 +352,7 @@ impl Work<'_> {
         let flat = vec![Stand::default(); core.len()];
         let kept = |x: i32, y: i32| {
             let one = || self.building(wall, [x, y, x + 1, y + 1], 1, &flat, 0);
-            self.has(x, y, KEPT) || self.g.held.clear.is_some_and(|clear| !clear(&one()))
+            self.has(x, y, KEPT) || !self.shows(&one())
         };
         let of = |k: i32| self.lie(core, high, k);
         let free = |l: Lies| !matches!(l, Lies::Shut | Lies::Street);
@@ -524,7 +532,7 @@ impl Work<'_> {
                 }) && self.unseen(*a, *b, 2, high)
                     && {
                         let b = self.building(shell, [*a, *b, a + 2, b + 2], 2, stands, seed);
-                        self.spares(&b) && self.g.held.clear.is_none_or(|clear| clear(&b))
+                        self.spares(&b) && self.shows(&b)
                     }
             });
             if let Some((a, b)) = free {
@@ -628,6 +636,13 @@ impl Work<'_> {
             ruin,
             stands,
         }
+    }
+
+    /// Whether a wall or a tower hides nothing that has to be seen, nor a window or a door of a house.
+    fn shows(&self, b: &Building) -> bool {
+        let mut houses = self.houses.iter().filter(|h| h.purpose.is_some());
+        !houses.any(|h| self.content.hides(b, &h.building))
+            && self.g.held.clear.is_none_or(|clear| clear(b))
     }
 
     /// Whether what grows in the gardens, which are there before the walls, may stand as near to a building as it
