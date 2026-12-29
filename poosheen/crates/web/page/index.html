@@ -28,6 +28,7 @@
   <button id="map" class="icon" aria-label="Map" title="Map"><svg viewBox="0 0 24 24"><path d="M9 4L3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20"/></svg></button>
   <button id="places" class="icon" aria-label="Places" title="Places"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" stroke-width="2.2"/></svg></button>
   <button id="graph" class="icon" aria-label="How it hangs together" title="How it hangs together"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M7.3 11L15.7 7M7.3 13l8.4 4"/></svg></button>
+  <button id="notes" class="icon" aria-label="Notes" title="Notes" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 4h14v11l-5 5H5zM14 20v-5h5M8.5 8.5h7M8.5 12h4"/></svg></button>
   <button id="look" class="icon" aria-label="Graphics" title="Graphics" aria-controls="graphics"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
   <button id="create" class="icon" aria-label="Make a world" title="Make a world" aria-controls="making-of"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c-5 5-5 12 0 17M12 3.5c5 5 5 12 0 17"/></svg></button>
 </header>
@@ -60,6 +61,9 @@
   <dl></dl>
   <ul></ul>
 </section>
+
+<div id="note-area" hidden><i hidden></i></div>
+<section id="noting" aria-label="Notes" hidden></section>
 
 <section id="sheet" aria-label="Choices">
   <button id="more" aria-label="More choices" aria-expanded="false"><i></i></button>

@@ -3,7 +3,7 @@
 
 use crate::frame::{Dot, DotShape};
 use core_::{Area, Point};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tiles::outline::{Edge, Line, outlines};
 
 /// Above all that stands.
@@ -53,6 +53,25 @@ pub fn grid(area: &Area, px: i32, from: Point, to: Point, out: &mut Vec<Dot>) {
     };
     lines(true, (from.x, to.x), (from.y, to.y));
     lines(false, (from.y, to.y), (from.x, to.x));
+}
+
+/// A line round some tiles, within all of them.
+pub fn round(tiles: &HashSet<Point>, px: i32, color: [u8; 3], out: &mut Vec<Dot>) {
+    let free = |x: i32, y: i32| !tiles.contains(&Point::new(x, y));
+    let long = px as u8;
+    for t in tiles {
+        let at = |x: i32, y: i32| Point::new(t.x * px + x, t.y * px + y);
+        for (open, spot, down) in [
+            (free(t.x, t.y - 1), at(0, 0), false),
+            (free(t.x, t.y + 1), at(0, px - 1), false),
+            (free(t.x - 1, t.y), at(0, 0), true),
+            (free(t.x + 1, t.y), at(px - 1, 0), true),
+        ] {
+            if open {
+                out.push(line(spot, long, down, color, 1.0));
+            }
+        }
+    }
 }
 
 /// The outlines of walls that have been looked at so far.

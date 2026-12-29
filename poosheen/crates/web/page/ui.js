@@ -7,11 +7,14 @@ import { create } from "./create.js";
 import { tabs } from "./tabs.js";
 import { share } from "./share.js";
 import { measure } from "./measure.js";
+import { notes } from "./notes.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("world");
 
-const wish = (what, value = "") => act(what, String(value));
+// Nothing can be asked of the program before it is there.
+let loaded = false;
+const wish = (what, value = "") => { if (loaded) act(what, String(value)); };
 
 // The keys of the world are only heard by it. So it has them again after a click, and when a button goes away.
 const does = (b, what, value) => {
@@ -296,6 +299,7 @@ function drawCard(s) {
 }
 
 let drawSettings;
+const drawNotes = notes(wish, canvas, () => open(false));
 let drawCreate;
 
 // The book of everything is only fetched when somebody opens it.
@@ -381,6 +385,7 @@ function show() {
   covering(s);
   drawMaking(s);
   drawCard(s);
+  drawNotes(s);
   if (s.made !== made) {
     made = s.made;
     known = JSON.parse(places() || "null") ?? known;
@@ -418,7 +423,8 @@ addEventListener("keydown", (e) => {
   if (sheet.classList.contains("open")) {
     open(false);
     ["places", "look", "create"].map($).find((b) => "last" in b.dataset).focus();
-  } else if (!$("card").hidden) $("unpick").click();
+  } else if (!$("noting").hidden) $("notes").click();
+  else if (!$("card").hidden) $("unpick").click();
 });
 
 // Over all of the picture, or as a bar while there still is one.
@@ -446,6 +452,7 @@ try {
   const hired = workers(compiled);
   program = await compiled;
   await init({ module_or_path: program });
+  loaded = true;
   drawSettings = settings(wish);
   measure($("measure"), $("times"), wish);
   drawCreate = create(wish);

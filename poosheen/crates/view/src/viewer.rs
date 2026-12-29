@@ -15,6 +15,7 @@ use crate::knobs::{Knob, Knobs};
 use crate::maker::{Found, Maker};
 use crate::mini::{self, Mini};
 use crate::mood;
+use crate::notes::{self, Note, Notes, Pick, Spot, What as Meant};
 use crate::overview::Overview;
 use crate::render::{Renderer, Stats, Times};
 use crate::rig::Rig;
@@ -41,6 +42,8 @@ use web_time::Instant;
 const DAY: f64 = 240.0;
 /// Seconds an event takes to come or go.
 const EVENT: f32 = 3.0;
+/// The line round what is noted, as round people and things.
+const PICKED: [u8; 3] = [255, 226, 150];
 /// Areas whose [`Base`] is kept, so that a house, its cellar and the surface are gone between without a wait.
 const BASES: usize = 4;
 
@@ -350,6 +353,9 @@ pub struct Viewer {
     pointed: Option<Hit>,
     /// What there is to be told of.
     picked: Option<Hit>,
+    pub notes: Notes,
+    /// What was switched, in which areas.
+    switched: Vec<(usize, u32)>,
     /// Cards told so far, for a quarter of an hour of the world. Growing a creature takes a while.
     told: HashMap<Hit, Card>,
     told_at: (usize, i64),
@@ -434,6 +440,8 @@ impl Viewer {
             pointer: None,
             pointed: None,
             picked: None,
+            notes: Notes::default(),
+            switched: Vec::new(),
             told: HashMap::new(),
             told_at: (0, 0),
         }
@@ -474,6 +482,7 @@ impl Viewer {
         self.guide = Arc::new(guide);
         self.scene = None;
         self.rigs.clear();
+        self.switched.clear();
         self.settings.seed = world.seed;
         if let Some(r) = asked {
             self.settings.dials = r.dials;
@@ -497,6 +506,10 @@ impl Viewer {
         self.left = None;
         self.paint_again();
         self.enter(0);
+        if let Some(note) = self.notes.next.take() {
+            self.see_note(note);
+            return;
+        }
         if let Some((area, at)) = self.going.take() {
             self.go(area, at);
             return;
@@ -549,6 +562,7 @@ impl Viewer {
     }
 
     pub fn remake(&mut self, recipe: Recipe) {
+        self.notes.picks.clear();
         self.wish = Some(recipe.sound(&self.content));
     }
 
@@ -965,6 +979,15 @@ impl Viewer {
             self.stay_inside();
             return;
         }
+        if self.notes.on {
+            if let Some(pick) = self
+                .hit_most(x, y)
+                .and_then(|h| self.pick_of(Meant::One(h)))
+            {
+                self.notes.flip(pick);
+            }
+            return;
+        }
         let (Some(world), Some(scene)) = (&self.world, &self.scene) else {
             return;
         };
@@ -1004,6 +1027,7 @@ impl Viewer {
             let now = if self.patient { f64::MIN } else { self.seconds };
             if let Some(s) = &mut self.scene {
                 s.switch(thing, now);
+                self.switched.push((s.index, thing));
             }
             self.picked = Some(Hit::Who(Who::Thing(thing as usize)));
             return;
@@ -1075,7 +1099,7 @@ impl Viewer {
     }
 
     /// What is seen at a window pixel.
-    fn hit(&self, x: f64, y: f64) -> Option<Hit> {
+    pub fn hit(&self, x: f64, y: f64) -> Option<Hit> {
         if self.on_map() {
             return None;
         }
@@ -1113,6 +1137,210 @@ impl Viewer {
                 .any(|k| b.cell(tile.x - b.at.x, tile.y + k + i32::from(b.level) - b.at.y) != 0)
         });
         Some(house.map_or(Hit::Ground(tile), Hit::Building))
+    }
+
+    /// The same, but whoever is seen there comes before the way they stand in.
+    fn hit_most(&self, x: f64, y: f64) -> Option<Hit> {
+        let scene = self.scene.as_ref().filter(|_| !self.on_map())?;
+        let who = scene.under(self.pixel_under(x, y), self.seconds);
+        who.map(|w| Hit::Who(w.0)).or_else(|| self.hit(x, y))
+    }
+
+    // Notes on what is seen.
+
+    /// Taps pick what is noted from now on, or no longer.
+    pub fn note(&mut self, on: bool) {
+        self.notes.on = on;
+        self.notes.picks.clear();
+        self.picked = None;
+    }
+
+    /// Picks all between two window pixels.
+    pub fn pick_box(&mut self, a: (f64, f64), b: (f64, f64)) {
+        if self.on_map() || !self.notes.on {
+            return;
+        }
+        let tile = |x: f64, y: f64| {
+            let t = self.tile_under(x, y);
+            Point::new(t.0.floor() as i32, t.1.floor() as i32)
+        };
+        let from = tile(a.0.min(b.0), a.1.min(b.1));
+        let to = tile(a.0.max(b.0), a.1.max(b.1));
+        if let Some(pick) = self.pick_of(Meant::Within(from, to)) {
+            self.notes.flip(pick);
+        }
+    }
+
+    /// Something here, with all that says how it was made.
+    fn pick_of(&self, what: Meant) -> Option<Pick> {
+        let scene = self.scene.as_ref()?;
+        let area = scene.area();
+        let card = match what {
+            Meant::One(hit) => self.card(hit).unwrap_or_default(),
+            Meant::Within(..) => Card::default(),
+        };
+        let made = match what {
+            Meant::One(Hit::Who(Who::Thing(i))) => {
+                let p = area.things.get(i)?;
+                let role = p.role.map_or_else(String::new, |r| format!(" role {r}"));
+                format!(
+                    "at {},{} level {} facing {:?} span {}x{} seed {}{role}",
+                    p.at.x, p.at.y, p.level, p.facing, p.span.0, p.span.1, p.seed
+                )
+            }
+            Meant::One(Hit::Who(who)) => {
+                let (at, known) = (scene.spot(who)?, scene.known_as(who)?);
+                let px = self.settings.density();
+                let (x, y) = (at.x.div_euclid(px), at.y.div_euclid(px));
+                format!("at {x},{y} seed {}", known.1)
+            }
+            Meant::One(Hit::Building(i)) => {
+                let b = area.buildings.get(i)?;
+                format!(
+                    "at {},{} level {} size {}x{} floors {} seed {} family {} ruin {}",
+                    b.at.x, b.at.y, b.level, b.w, b.h, b.floors, b.seed, b.family, b.ruin
+                )
+            }
+            Meant::One(Hit::Ground(p)) => {
+                // Its four triangles are mostly the same.
+                let mut cells: Vec<String> = Vec::new();
+                for c in area.tile(p)?.cells {
+                    let name = &self.content.materials[Ref::new(c.material)].name;
+                    let cell = format!("{:?} level {} of {name}", c.form, c.level);
+                    if !cells.contains(&cell) {
+                        cells.push(cell);
+                    }
+                }
+                cells.join(" and ")
+            }
+            Meant::One(Hit::Way(..)) | Meant::Within(..) => String::new(),
+        };
+        Some(Pick {
+            what,
+            area: scene.index,
+            name: match what {
+                Meant::One(Hit::Ground(_)) if card.name.is_empty() => "Ground".into(),
+                Meant::Within(..) => "Marked area".into(),
+                Meant::One(_) => card.name,
+            },
+            entry: card.entry,
+            made,
+            alike: false,
+        })
+    }
+
+    /// Where one is and what one sees, so that somebody else can see the same.
+    pub fn seen_from(&self) -> Option<Spot> {
+        let scene = self.scene.as_ref().filter(|_| !self.on_map())?;
+        let mut settings = self.settings.clone();
+        // It may be seen from further away than was chosen.
+        settings.zoom = self.near.unwrap_or(settings.zoom);
+        Some(Spot {
+            name: scene.area().name.clone(),
+            area: scene.index,
+            at: self.centre,
+            window: self.window,
+            seconds: self.seconds,
+            switched: self
+                .switched
+                .iter()
+                .filter(|s| s.0 == scene.index)
+                .map(|s| s.1)
+                .collect(),
+            settings,
+        })
+    }
+
+    /// Writes down what is picked under a name, and is ready for more. Whether there was anything.
+    pub fn take_note(&mut self, name: &str) -> bool {
+        let Some(spot) = self.seen_from().filter(|_| !self.notes.picks.is_empty()) else {
+            return false;
+        };
+        let picks = std::mem::take(&mut self.notes.picks);
+        self.notes.taken = Some((name.into(), notes::write(&spot, &picks)));
+        true
+    }
+
+    /// Goes to where a note was taken, with what was picked. Its world is made first if it is another.
+    pub fn see_note(&mut self, note: Note) {
+        let spot = &note.spot;
+        if self.world.is_none() || spot.settings.recipe() != self.settings.recipe() {
+            self.remake(spot.settings.recipe());
+            self.notes.next = Some(note);
+            return;
+        }
+        self.left = None;
+        self.look_around();
+        self.zoom_to(spot.settings.zoom);
+        self.go(spot.area, None);
+        self.centre = spot.at;
+        self.settings.day = spot.settings.day;
+        self.set_hour(spot.settings.hour);
+        self.notes.picks = note.picks;
+    }
+
+    /// What there is now where something was picked, a line each. Another program may have made another world.
+    pub fn now_of(&self, pick: &Pick) -> Vec<String> {
+        let Some(scene) = self.scene.as_ref().filter(|s| s.index == pick.area) else {
+            return Vec::new();
+        };
+        let area = scene.area();
+        let mut out = Vec::new();
+        let told = |hit: Hit| self.pick_of(Meant::One(hit));
+        match pick.what {
+            Meant::One(hit) => {
+                let now = told(hit).filter(|n| n.entry == pick.entry);
+                if now.as_ref().is_some_and(|n| n.made == pick.made) {
+                    out.push("is still the same".into());
+                } else {
+                    out.push(now.map_or_else(
+                        || "is no longer there under its number".into(),
+                        |n| format!("is now {}", n.made),
+                    ));
+                }
+                if let Some(card) = self
+                    .card(hit)
+                    .filter(|_| !out[0].starts_with("is no longer"))
+                {
+                    let facts = card
+                        .facts
+                        .iter()
+                        .map(|(what, that)| format!("{what}: {that}"));
+                    out.extend(facts);
+                    out.extend(card.holds.is_some().then(|| card.held()).flatten());
+                }
+            }
+            Meant::Within(..) => {}
+        }
+        // Whatever stands there tells most of why something is odd.
+        let tiles = pick.tiles(area);
+        for (i, t) in area.things.iter().enumerate() {
+            if tiles.contains(&t.at)
+                && let Some(n) = told(Hit::Who(Who::Thing(i)))
+            {
+                out.push(format!("has thing {i}: {} {}", n.entry, n.made));
+            }
+        }
+        for (i, b) in area.buildings.iter().enumerate() {
+            if matches!(pick.what, Meant::Within(..))
+                && tiles
+                    .iter()
+                    .any(|t| b.cell(t.x - b.at.x, t.y - b.at.y) != 0)
+                && let Some(n) = told(Hit::Building(i))
+            {
+                out.push(format!("has building {i}: {} {}", n.entry, n.made));
+            }
+        }
+        out
+    }
+
+    /// Switches all that was switched where a note was taken. Only as good as the world is new.
+    pub fn switch_all(&mut self, spot: &Spot) {
+        if let Some(s) = self.scene.as_mut().filter(|s| s.index == spot.area) {
+            for thing in &spot.switched {
+                s.switch(*thing, f64::MIN);
+            }
+        }
     }
 
     /// Tells of something, and no more when it is asked again. The plain ground only ends it.
@@ -1178,7 +1406,7 @@ impl Viewer {
             .pointer
             .and_then(|(x, y)| self.hit(x, y))
             .filter(|h| !matches!(h, Hit::Ground(_)));
-        let (Some(world), Some(scene)) = (&self.world, &self.scene) else {
+        let Some(scene) = &self.scene else {
             return;
         };
         let now = (scene.index, (self.time() * 4.0) as i64);
@@ -1190,25 +1418,33 @@ impl Viewer {
             if self.told.contains_key(&hit) {
                 continue;
             }
-            let telling = Telling {
-                content: &self.content,
-                world,
-                guide: &self.guide,
-                stage: self.stage.as_deref(),
-                area: scene.index,
-                time: self.time(),
-            };
-            let who = match hit {
-                Hit::Who(w) => scene.known_as(w),
-                _ => None,
-            };
-            let holds = match hit {
-                Hit::Who(w) => scene.contents(w),
-                _ => None,
-            };
-            let card = telling.card(hit, who, holds);
-            self.told.insert(hit, card);
+            if let Some(card) = self.card(hit) {
+                self.told.insert(hit, card);
+            }
         }
+    }
+
+    /// The world that is looked at.
+    pub fn world(&self) -> Option<&World> {
+        self.world.as_deref()
+    }
+
+    /// What there is to tell of something here now.
+    pub fn card(&self, hit: Hit) -> Option<Card> {
+        let (world, scene) = (self.world.as_ref()?, self.scene.as_ref()?);
+        let telling = Telling {
+            content: &self.content,
+            world,
+            guide: &self.guide,
+            stage: self.stage.as_deref(),
+            area: scene.index,
+            time: self.time(),
+        };
+        let (who, holds) = match hit {
+            Hit::Who(w) => (scene.known_as(w), scene.contents(w)),
+            _ => (None, None),
+        };
+        Some(telling.card(hit, who, holds))
     }
 
     /// The same as [`Viewer::click`] on a tile, wherever one looks. Whether there was anything to switch.
@@ -1225,6 +1461,7 @@ impl Viewer {
         let part = s.part_near(Point::new(at.x * px + px / 2, at.y * px));
         if let Some((thing, _)) = part {
             s.switch(thing, now);
+            self.switched.push((s.index, thing));
         }
         part.is_some()
     }
@@ -2072,6 +2309,16 @@ impl Viewer {
             for h in [self.pointed, self.picked] {
                 if let Some(Hit::Who(w)) = h {
                     scene.outline(w, self.seconds, &mut self.dots);
+                }
+            }
+            for p in self.notes.picks.iter().filter(|p| p.area == scene.index) {
+                rule::round(&p.tiles(scene.area()), px, PICKED, &mut self.dots);
+                if let Meant::One(Hit::Who(w)) = p.what {
+                    let sort = scene.known_as(w).filter(|_| p.alike);
+                    let all = sort.map_or_else(|| vec![w], |k| scene.alike(k.0, corner, end));
+                    for w in all {
+                        scene.outline(w, self.seconds, &mut self.dots);
+                    }
                 }
             }
             guides = self.dots.len() - world_dots;

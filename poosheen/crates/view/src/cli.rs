@@ -6,9 +6,10 @@ use pa_view::demo;
 use pa_view::desktop::{self, Desktop, names};
 use pa_view::export::{self, Category};
 use pa_view::knobs;
+use pa_view::notes;
 use pa_view::offscreen::{Offscreen, save};
 use pa_view::settings::{self, Graphics, What};
-use pa_view::{Maker, PATIENCE, Pass, Settings, Stats, Viewer, Worlds, ZOOMS, Zoom};
+use pa_view::{Found, Maker, PATIENCE, Pass, Settings, Stats, Viewer, Worlds, ZOOMS, Zoom};
 use std::io::Read as _;
 use std::path::Path;
 use std::sync::Arc;
@@ -19,6 +20,8 @@ view                          open a window
 view shot [choices] out.png   write a picture
 view bench [choices]          measure
 view places [choices]         where towns, dungeons, bosses and puzzles are
+view notes FILE [FOLDER]      go to where each note was taken that the page wrote: what was picked, how it was made and
+                              what it is now, and with a folder a picture of each, plain and with lines round it
 view check                    what is wrong with the entries, and what is perhaps not as it was meant
 view knobs                    all that can be set about the look, one by one
 view export [choices] [FILE]  write settings as text, of graphics unless --of says world or view
@@ -257,16 +260,21 @@ fn read(args: &[String]) -> Result<Choices, String> {
     Ok(c)
 }
 
-/// Takes in a file of exported settings, and says what of it could not be.
-fn taken(file: &str, s: &mut Settings) -> Result<export::Taken, String> {
+/// What a file says, or the input.
+fn text_of(file: &str) -> Result<String, String> {
     let bytes = if file == "-" {
         let mut all = Vec::new();
         std::io::stdin().read_to_end(&mut all).map(|_| all)
     } else {
         std::fs::read(file)
     };
-    let text = bytes.map_err(|e| format!("{file}: {e}"))?;
-    let got = export::read(&String::from_utf8_lossy(&text), s, &*content()?);
+    let bytes = bytes.map_err(|e| format!("{file}: {e}"))?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Takes in a file of exported settings, and says what of it could not be.
+fn taken(file: &str, s: &mut Settings) -> Result<export::Taken, String> {
+    let got = export::read(&text_of(file)?, s, &*content()?);
     eprintln!("{file}: {}", got.sum());
     for r in &got.remarks {
         eprintln!("  {r}");
@@ -452,6 +460,103 @@ fn paint(
         "{out}: {} sprites, {} pieces, {} lamps, {} dots, drawn by {}",
         s.sprites, s.pieces, s.lamps, s.dots, off.adapter.name
     );
+    Ok(())
+}
+
+/// Sees again what others noted.
+fn noted(args: &[String]) -> Result<(), String> {
+    let file = args
+        .first()
+        .ok_or("which notes? Name a file, or - for the input")?;
+    let (notes, wrong) = notes::read(&text_of(file)?);
+    for w in &wrong {
+        println!("cannot be read: {w}");
+    }
+    if notes.is_empty() {
+        return Err("no notes in this".into());
+    }
+    let mut off = args.get(1).map(|_| Offscreen::new()).transpose()?;
+    let content = content()?;
+    let maker: Arc<dyn Maker> = Arc::new(Worlds::new(content.clone()));
+    let mut world = None;
+    for (i, n) in notes.iter().enumerate() {
+        let s = &n.spot;
+        println!("\n{}", if n.says.is_empty() { "a note" } else { &n.says });
+        println!(
+            "  seen with: view shot --seed {} --area {} --at {},{} --hour {:.2} --day {} --size {}x{}",
+            s.settings.seed,
+            s.area,
+            s.at.0.floor(),
+            s.at.1.floor(),
+            s.settings.hour,
+            s.settings.day,
+            s.window.0,
+            s.window.1
+        );
+        // The same world is not made twice, but whatever was switched in it is as it was at first.
+        let recipe = s.settings.recipe();
+        let found = match &world {
+            Some((r, f)) if *r == recipe => Found::clone(f),
+            _ => {
+                let f = maker.follow(&recipe, &|_, _| true).ok_or("no world")?;
+                world = Some((recipe.clone(), f.clone()));
+                f
+            }
+        };
+        let mut v = Viewer::new(content.clone(), maker.clone(), s.settings.clone());
+        v.patient = true;
+        v.resize(s.window.0, s.window.1);
+        v.wanted();
+        v.made(Some(found));
+        if s.area >= v.areas().0.len() {
+            println!("  there is no area {} any more", s.area);
+            continue;
+        }
+        v.see_note(n.clone());
+        v.switch_all(s);
+        v.set_seconds(s.seconds);
+        if let (Some(off), Some(to)) = (&mut off, args.get(1)) {
+            std::fs::create_dir_all(to).map_err(|e| format!("{to}: {e}"))?;
+            let picks = std::mem::take(&mut v.notes.picks);
+            let out = |what: &str| format!("{to}/{}{what}.png", i + 1);
+            paint(
+                &mut v,
+                off,
+                s.window,
+                PART.next_multiple_of(8),
+                None,
+                &out(""),
+            )?;
+            v.notes.picks = picks;
+            paint(
+                &mut v,
+                off,
+                s.window,
+                PART.next_multiple_of(8),
+                None,
+                &out("-picked"),
+            )?;
+        }
+        for p in &n.picks {
+            println!(
+                "  {}{}",
+                if p.name.is_empty() {
+                    format!("{:?}", p.what)
+                } else {
+                    p.name.clone()
+                },
+                if p.alike { ", and all alike" } else { "" }
+            );
+            println!("    was    {} {}", p.entry, p.made);
+            if p.area != s.area {
+                println!("    in area {}, not in the picture", p.area);
+                continue;
+            }
+            for line in v.now_of(p) {
+                println!("    {line}");
+            }
+        }
+    }
     Ok(())
 }
 
@@ -888,6 +993,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         Some("bench") => bench(turned(read(&args[1..])?)?),
         Some("places") => places(&turned(read(&args[1..])?)?),
         Some("export") => told(&turned(read(&args[1..])?)?),
+        Some("notes") => noted(&args[1..]),
         Some("check") => check(),
         Some("knobs") => {
             print!("{}", knobs::list());

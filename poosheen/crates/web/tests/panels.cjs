@@ -35,6 +35,11 @@ const holds = (what, yes) => {
 
   // Before there is a world.
   await p.goto(`http://127.0.0.1:${port}/`);
+  const thrown = [];
+  p.on("pageerror", (e) => thrown.push(e.message));
+  await p.waitForFunction(() => document.getElementById("notes").onclick);
+  await p.evaluate(() => document.getElementById("notes").click());
+  holds("a button does no harm before the program is there", !thrown.length);
   await p.waitForFunction(() => document.getElementById("graph").onclick && document.getElementById("book-open").onclick);
   await p.tap("#graph");
   holds("the graph says that there is no world yet", await is(() => /still being made/.test(document.getElementById("notice")?.innerText)));
@@ -115,6 +120,44 @@ const holds = (what, yes) => {
   holds("Escape shuts what the graph tells", await p.waitForSelector("#net-side", { state: "hidden", timeout: 3000 }).then(() => true, () => false));
   await p.keyboard.press("Escape");
   holds("and then the graph", await is(() => document.getElementById("net").hidden && !document.querySelector("header").inert));
+
+  // Notes.
+  await p.waitForFunction(() => !document.getElementById("notes").disabled);
+  await p.tap("#notes");
+  holds("notes open their panel", await is(() => !document.getElementById("noting").hidden));
+  holds("which stays in the window", await p.evaluate(() => {
+    const r = document.getElementById("noting").getBoundingClientRect();
+    return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth;
+  }));
+  const save = "#noting .hands .main";
+  holds("nothing picked is nothing to save", await p.isDisabled(save));
+  await p.touchscreen.tap(195, 260);
+  holds("a tap picks", await is(() => document.querySelectorAll("#noting > ul > li").length === 1));
+  holds("and does nothing else", await p.isHidden("#card"));
+  await p.tap("#noting .tags button");
+  await p.fill("#noting textarea", 'Odd "hay" <b>');
+  await p.tap(save);
+  const kept = () => JSON.parse(localStorage.getItem("poosheen.notes.1") ?? "[]");
+  holds("it is kept with where it was seen", await is(() => {
+    const [n] = JSON.parse(localStorage.getItem("poosheen.notes.1") ?? "[]");
+    return n?.text.startsWith("spot: area ") && n.text.includes("\nlook: ") && n.text.includes("\n- ") && n.words === 'Odd "hay" <b>' && n.tags.length === 1 && n.names.length === 1;
+  }));
+  await p.getByRole("button", { name: "Mark an area" }).tap();
+  await p.mouse.move(60, 160);
+  await p.mouse.down();
+  await p.mouse.move(200, 300, { steps: 4 });
+  await p.mouse.up();
+  holds("a drawn area is picked", await is(() => document.querySelectorAll("#noting > ul > li").length === 1));
+  await p.tap(save);
+  await is(() => document.querySelectorAll("#noting ol > li").length === 2);
+  holds("as a box", / box |^- box /m.test((await p.evaluate(kept))[1]?.text));
+  await p.tap("#noting ol li button");
+  holds("a saved note shows again what it picked", await is(() => document.querySelectorAll("#noting > ul > li").length === 1));
+  await p.getByRole("button", { name: "Copy for Claude" }).tap();
+  holds("all notes are one text", await is(() => /^poosheen notes[^]*\nnote 1: [^]*\nnote 2: /.test(document.querySelector("#noting .saved textarea").value)));
+  await p.reload();
+  await p.waitForFunction(() => document.getElementById("notes").onclick);
+  holds("and are there after a reload", (await p.evaluate(kept)).length === 2);
 
   await browser.close();
   console.log(faults ? `${faults} faults` : "all holds");

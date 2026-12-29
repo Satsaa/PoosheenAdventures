@@ -1327,6 +1327,12 @@ impl Scene {
         }
     }
 
+    /// Everybody of a sort that is seen within a box of pixels.
+    pub fn alike(&self, thing: u16, from: Point, to: Point) -> Vec<Who> {
+        let all = self.near(from, to).filter(|t| t.thing == thing);
+        all.map(|t| t.who).collect()
+    }
+
     /// Whoever's spot is nearest to a pixel, within about so many tiles.
     pub fn thing_near(&self, p: Point, tiles: i32) -> Option<Who> {
         let px = self.studio.art.px();

@@ -32,6 +32,7 @@ mod maker;
 mod mini;
 mod mirror;
 pub mod mood;
+pub mod notes;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod offscreen;
 mod orders;

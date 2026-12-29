@@ -11,6 +11,7 @@ use pa_view::about::Card;
 use pa_view::app::{self, Host};
 use pa_view::export::{self, Category};
 use pa_view::knobs::Knob;
+use pa_view::notes::{self, Pick};
 use pa_view::settings::{self, Graphics};
 use pa_view::{
     Found, Lettering, Maker, Settings, Side, Sort, Switch, Took, Viewer, Who, Worlds, ZOOMS, kept,
@@ -169,6 +170,10 @@ struct State<'a> {
     /// What is pointed at, and what was picked.
     pointed: Option<(&'a str, &'a str, String)>,
     picked: Option<&'a Card>,
+    /// What is picked for a note, while one is being taken.
+    noting: Option<&'a [Pick]>,
+    /// The last note that was taken: the name it was asked for with, and its text.
+    noted: Option<&'a (String, String)>,
 }
 
 /// A worker at work, and the ears that must live as long as it does.
@@ -409,6 +414,36 @@ fn grant(v: &mut Viewer, what: &str, value: &str) {
                 v.visit_at((area, Point::new(x, y)), who);
             }
         }
+        "note" => v.note(!value.is_empty()),
+        // From one corner to the other, in pixels of the picture.
+        "note-box" => {
+            let at: Vec<f64> = value.split(',').filter_map(|n| n.parse().ok()).collect();
+            if let [x, y, to_x, to_y] = at[..] {
+                v.pick_box((x, y), (to_x, to_y));
+            }
+        }
+        "note-alike" => {
+            if let Some(p) = value
+                .parse()
+                .ok()
+                .and_then(|i: usize| v.notes.picks.get_mut(i))
+            {
+                p.alike = !p.alike;
+            }
+        }
+        "note-drop" => {
+            if let Ok(i) = value.parse()
+                && i < v.notes.picks.len()
+            {
+                v.notes.picks.remove(i);
+            }
+        }
+        "note-take" => _ = v.take_note(value),
+        "note-see" => {
+            if let Some(note) = notes::read(value).0.pop() {
+                v.see_note(note);
+            }
+        }
         "follow" => {
             if v.following().is_some() {
                 v.follow(None);
@@ -594,6 +629,8 @@ impl Host for Page {
                 (c.name.as_str(), c.kind.as_str(), holds)
             }),
             picked: v.picked(),
+            noting: v.notes.on.then_some(v.notes.picks.as_slice()),
+            noted: v.notes.taken.as_ref(),
         };
         let text = serde_json::to_string(&state).unwrap_or_default();
         let items = v.picked().and_then(|c| c.holds.as_ref());
