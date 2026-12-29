@@ -1,6 +1,7 @@
 //! The parts of a model gathered into solids: what flows together is one, and lines run between them.
 
 use crate::grain::{lift, stands_out};
+use crate::line::Joined;
 use crate::pose::{Camera, Joint, Names, rest};
 use crate::shape::{Faces, around, distance, thinnest};
 use crate::vec::{Mat, add, dot, each, len, mul, sub};
@@ -13,6 +14,17 @@ use std::cell::OnceCell;
 pub struct Plan {
     pub pieces: Vec<Piece>,
     pub solids: usize,
+    /// Where limbs go on from one solid to another.
+    pub links: Vec<Link>,
+}
+
+/// An end of a limb that is in another solid of the same body.
+#[derive(Clone, Copy, Debug)]
+pub struct Link {
+    pub piece: usize,
+    /// Its far end.
+    pub far: bool,
+    pub solids: [usize; 2],
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -101,6 +113,14 @@ impl Placed {
 
     pub fn inside(&self, world: V3) -> V3 {
         add(self.into.times(world), self.shift)
+    }
+
+    /// In the world, where a limb starts or ends.
+    pub fn end(&self, far: bool) -> V3 {
+        match self.shape {
+            Shape::Limb { to, .. } | Shape::Bough { to, .. } if far => self.world(to),
+            _ => self.at,
+        }
     }
 
     pub fn way_in(&self, world: V3) -> V3 {
@@ -293,7 +313,93 @@ impl Plan {
                 resting.push(OnceCell::new());
             }
         }
-        Self { pieces, solids }
+        let links = Self::links(model, &pieces, &joints, |i| {
+            resting[i].get_or_init(|| place(&pieces[i])).as_ref()
+        });
+        Self {
+            pieces,
+            solids,
+            links,
+        }
+    }
+
+    /// Limbs that move by themselves and come out of another part of their body, which at rest one of their ends is in.
+    /// Not heads, which stand before what is behind them; not armor; and nothing that only tapers off, as horns do.
+    fn links<'p>(
+        model: &Model,
+        pieces: &[Piece],
+        joints: &[Joint],
+        placed: impl Fn(usize) -> Option<&'p Placed>,
+    ) -> Vec<Link> {
+        let names = Names::new(model);
+        let bone = |b: usize| b.checked_sub(1).map(|b| &model.bones[b]);
+        let above = |b: usize| bone(b).and_then(|b| b.parent.as_deref()).map(|p| names.of(p));
+        let head = |b: usize| bone(b).is_some_and(|b| b.cheat != 0.0);
+        let skin = |p: &Piece| &model.skins[model.parts[p.part].skin];
+        let mut out: Vec<Link> = Vec::new();
+        for (i, p) in pieces.iter().enumerate() {
+            let (Shape::Limb { from_r, to_r, .. } | Shape::Bough { from_r, to_r, .. }) =
+                model.parts[p.part].shape
+            else {
+                continue;
+            };
+            let (Some(own), false) = (p.solid, head(p.bone)) else {
+                continue;
+            };
+            let Some(limb) = placed(i) else { continue };
+            for (far, r) in [(false, from_r), (true, to_r)] {
+                if r < from_r.max(to_r) * 0.45 {
+                    continue;
+                }
+                let end = limb.end(far);
+                for (k, q) in pieces.iter().enumerate() {
+                    let Some(other) = q.solid else { continue };
+                    if other == own || q.bone == p.bone || head(q.bone) {
+                        continue;
+                    }
+                    let solids = [own, other];
+                    if out.iter().any(|l| l.piece == i && l.far == far && l.solids == solids) {
+                        continue;
+                    }
+                    let same = skin(p).ramp == skin(q).ramp;
+                    // Of another color only what the limb itself ends in: a hand in a sleeve.
+                    let next = above(p.bone) == Some(q.bone) || above(q.bone) == Some(p.bone);
+                    let near = len(sub(end, joints[q.bone].at)) < r.max(0.03) * 1.5
+                        || len(sub(end, joints[p.bone].at)) < r.max(0.03) * 1.5;
+                    let soft = |p: &Piece| skin(p).shine < 0.4 && !skin(p).bare;
+                    if !same && !(next && near && soft(p) && soft(q)) {
+                        continue;
+                    }
+                    if placed(k).is_some_and(|o| o.distance(o.inside(end)) < r * 0.6) {
+                        out.push(Link {
+                            piece: i,
+                            far,
+                            solids,
+                        });
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Where on a picture the limbs of a drawing are one with something else.
+    pub fn joined(&self, solids: &[Solid], camera: Camera) -> Vec<Joined> {
+        let one = |l: &Link| {
+            let own = solids[l.solids[0]].pieces.iter().find(|m| m.piece == l.piece)?;
+            let (Shape::Limb { from_r, to_r, .. } | Shape::Bough { from_r, to_r, .. }) =
+                own.placed.shape
+            else {
+                return None;
+            };
+            let r = if l.far { to_r } else { from_r } * own.placed.scale;
+            Some(Joined {
+                solids: l.solids,
+                at: camera.flat(own.placed.end(l.far)).map(|v| v * camera.px),
+                around: r * camera.px * 1.4 + 1.0,
+            })
+        };
+        self.links.iter().filter_map(one).collect()
     }
 }
 
@@ -308,6 +414,8 @@ pub struct Solid {
 pub struct Member {
     pub placed: Placed,
     pub part: usize,
+    /// Its number in the plan.
+    pub piece: usize,
     pub bone: usize,
     /// All of it is so near this place in the world.
     within: (V3, f32),
@@ -378,6 +486,7 @@ impl Solid {
                 within,
                 placed,
                 part: piece.part,
+                piece: i,
                 bone: piece.bone,
                 soft: piece.soft,
                 grain: model.skins[model.parts[piece.part].skin].grain,

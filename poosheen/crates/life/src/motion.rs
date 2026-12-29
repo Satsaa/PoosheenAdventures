@@ -34,6 +34,15 @@ impl Shape {
         self.from + (self.to - self.from) * f32::from(frame) / f32::from(self.last())
     }
 
+    /// The clip that has a moment, and where in it the first drawing from then on is, 0 to 1. Between drawings nothing is
+    /// where it is ever seen.
+    pub(crate) fn moment(t: f32, all: &[(String, f32, f32, u16)]) -> Option<(String, f32)> {
+        let (name, from, to, frames) = all.iter().find(|c| t <= c.2)?;
+        let along = ((t - from) / (to - from)).clamp(0.0, 1.0);
+        let last = f32::from(frames.saturating_sub(1).max(1));
+        Some((name.clone(), libm::ceilf(along * last - 0.01) / last))
+    }
+
     /// Where a drawing is in the clip, 0 to 1.
     pub(crate) fn along(&self, frame: u16) -> f32 {
         f32::from(frame) / f32::from(self.last())

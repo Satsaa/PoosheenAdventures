@@ -5,10 +5,13 @@ use crate::body::{Body, Joint, Place, across, three, times};
 use crate::motion::{Clips, Shape, at_keys};
 use content::creature::{GoalSketch, GripSketch, LimbSketch, Sketch, Wish};
 use content::formula::Word;
-use content::limb::{Aim, Goal, Limb};
-use content::model::V3;
+use content::limb::{Aim, Goal, Landing, Limb};
+use content::model::{Join, Part, Shape as Solid, V3};
 
 const HAND: u64 = Word::key("hand");
+const ARM: u64 = Word::key("arm");
+const ELBOW: u64 = Word::key("elbow");
+const HELD: u64 = Word::key("held");
 
 /// Where hands go on a bone.
 #[derive(Clone, Copy, Debug)]
@@ -18,7 +21,140 @@ pub struct Grip {
     second: Option<(V3, V3)>,
 }
 
+/// Something with a shaft in a hand.
+#[derive(Clone, Copy, Debug)]
+pub struct Fist {
+    held: usize,
+    hand: usize,
+    /// On what is held, in the middle of its shaft.
+    at: V3,
+    /// Of the hand, from its middle.
+    palm: V3,
+}
+
 impl<'a> Body<'a> {
+    /// Closes hands around what they have: every one that something with a shaft hangs on, and the other one where that
+    /// takes two.
+    pub(crate) fn fists(&mut self) {
+        let hands: Vec<usize> = (0..self.joints.len())
+            .filter(|b| self.joints[*b].role == HAND)
+            .collect();
+        for held in 0..self.joints.len() {
+            if self.joints[held].role != HELD {
+                continue;
+            }
+            let Some(hand) = self.holder(held, &hands) else {
+                continue;
+            };
+            let grip = self.grips.iter().find(|g| g.bone == held).copied();
+            let Some((at, thick)) = self.shaft(held, grip.map(|g| g.first)) else {
+                continue;
+            };
+            let other = grip.and_then(|g| g.second).and_then(|_| {
+                let own = &self.joints[hand];
+                hands.iter().copied().find(|b| {
+                    let j = &self.joints[*b];
+                    j.own == own.own && j.side == -own.side && *b != hand
+                })
+            });
+            for hand in [Some(hand), other].into_iter().flatten() {
+                let palm = self.fingers(hand, thick);
+                self.fists.push(Fist {
+                    held,
+                    hand,
+                    at,
+                    palm,
+                });
+            }
+        }
+    }
+
+    /// Where on a thing a hand goes, and how thick it is there. What has no shaft there is not held by one.
+    fn shaft(&self, held: usize, first: Option<V3>) -> Option<(V3, f32)> {
+        const NEAR: f32 = 0.09;
+        let name = &self.model.bones[held].name;
+        let from = first.unwrap_or([0.0; 3]);
+        let near = self.model.parts.iter().filter_map(|p| {
+            let Solid::Limb { to, from_r, to_r } = p.shape else {
+                return None;
+            };
+            if p.bone != *name || p.toward.is_some() || p.turn != [0.0; 3] {
+                return None;
+            }
+            let long: f32 = to.iter().map(|v| v * v).sum();
+            let along: f32 = (0..3).map(|i| (from[i] - p.at[i]) * to[i]).sum();
+            let along = (along / long.max(1e-6)).clamp(0.0, 1.0);
+            let at: V3 = std::array::from_fn(|i| p.at[i] + to[i] * along);
+            let off: f32 = (0..3).map(|i| (at[i] - from[i]).powi(2)).sum();
+            Some((off.sqrt(), at, from_r + (to_r - from_r) * along))
+        });
+        let (off, at, thick) = near.min_by(|a, b| a.0.total_cmp(&b.0))?;
+        match first {
+            Some(first) => Some((first, thick)),
+            None => (off < NEAR).then_some((at, thick)),
+        }
+    }
+
+    /// Fingers around something so thick, and where they are. The hand is behind it and they are before it, so that it goes
+    /// through a fist, and is seen to.
+    fn fingers(&mut self, hand: usize, thick: f32) -> V3 {
+        let bone = &self.model.bones[hand];
+        let parent = bone.parent.as_deref().and_then(|p| self.numbered(p));
+        let arm = parent.is_some_and(|p| self.joints[p].role == ARM || self.joints[p].role == ELBOW);
+        let way = if arm { bone.at } else { [0.0, 0.5, -0.8] };
+        let long = way.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-3);
+        let name = bone.name.clone();
+        let own = |p: &&Part| p.bone == name && !self.model.skins[p.skin].is_mark();
+        let first = self.model.parts.iter().find(own);
+        let wide = |p: &Part| match p.shape {
+            Solid::Ball(r) => r,
+            Solid::Egg(h) => (h[1] + h[2]) * 0.5,
+            Solid::Box(h, _) => h[1].min(h[2]),
+            Solid::Drum { r, .. } => r,
+            Solid::Limb { from_r, .. } => from_r,
+            _ => 0.03,
+        };
+        let first = first.map(|p| (p.skin, wide(p)));
+        let far = first.map_or(0.0, |f| f.1 * 0.75 + thick * 0.5).max(0.035);
+        let palm = way.map(|v| v / long * far);
+        if let Some((skin, wide)) = first {
+            let tube = (wide * 0.5).max(0.024);
+            // Claws are the ends of the fingers, on the far side of it.
+            let out = palm.map(|v| v / far * (far + thick + tube));
+            for p in self.model.parts.iter_mut().filter(|p| p.bone == name && p.skin != skin) {
+                if let Solid::Limb { to, from_r, .. } = &mut p.shape
+                    && *from_r < tube
+                {
+                    let long = to.iter().map(|v| v * v).sum::<f32>().sqrt();
+                    p.at = [p.at[0], out[1] + long * 0.4, out[2]];
+                    *to = [0.0, -long * 0.8, 0.0];
+                }
+            }
+            self.model.parts.push(Part {
+                bone: name,
+                skin,
+                shape: Solid::Ring {
+                    r: thick + tube * 0.4,
+                    tube,
+                },
+                at: palm,
+                turn: [0.0, 90.0, 0.0],
+                mirror: false,
+                join: Join::Soft(0.01),
+                toward: None,
+                and: None,
+                link: false,
+            });
+        }
+        palm
+    }
+
+    /// In its palm: where a hand has what it holds.
+    fn palm(&self, hand: usize, held: usize) -> V3 {
+        let own = |f: &&Fist| f.hand == hand && f.held == held;
+        self.fists.iter().find(own).map_or([0.0; 3], |f| f.palm)
+    }
+
     pub(crate) fn limbs(&mut self, sketch: &'a Sketch, p: Place<'_>) {
         for l in &sketch.limbs {
             if l.bones.iter().any(|b| p.lacks(b)) {
@@ -132,8 +268,9 @@ impl<'a> Body<'a> {
     fn held(&self, hand: usize, on: usize) -> Option<Aim> {
         let holder = self.holder(on, &self.ends());
         if holder == Some(hand) {
-            let at = [0.0; 3];
-            return Some(Aim::Hold { at, to: at });
+            let own = self.fists.iter().find(|f| f.hand == hand && f.held == on);
+            let (at, palm) = own.map_or(([0.0; 3], [0.0; 3]), |f| (f.at, f.palm));
+            return Some(Aim::Hold { at, to: at, palm });
         }
         let g = self.grips.iter().find(|g| g.bone == on)?;
         let (at, to) = if holder.is_none() && self.joints[hand].side >= 0.0 {
@@ -141,7 +278,8 @@ impl<'a> Body<'a> {
         } else {
             g.second?
         };
-        Some(Aim::Hold { at, to })
+        let palm = self.palm(hand, on);
+        Some(Aim::Hold { at, to, palm })
     }
 }
 
@@ -160,6 +298,10 @@ impl Clips {
     fn wants(&mut self, body: &mut Body<'_>, g: &GoalSketch, b: usize, shape: Shape) {
         let j = &body.joints[b];
         let (flip, side, i, n) = (j.flip, j.side, j.i, j.n);
+        if g.aim == Wish::Lands {
+            self.lands(body, g, b);
+            return;
+        }
         let on = match &g.on {
             None => None,
             Some(w) => match body.seen(w.key, j) {
@@ -218,13 +360,71 @@ impl Clips {
                 on: on.map_or_else(|| "root".into(), |on| body.model.bones[on].name.clone()),
                 keys: held(&keys),
                 share: held(&share).into_iter().map(|(t, s)| (t, s[0])).collect(),
+                lands: None,
             });
         }
         body.scope.back(mark);
     }
 
+    /// What a clip wants to be where something comes down: in this clip or in one before it.
+    fn lands(&mut self, body: &mut Body<'_>, g: &GoalSketch, b: usize) {
+        let (Some(on), Some((time, made))) = (&g.on, g.keys.first()) else {
+            return;
+        };
+        let Some((clip, along)) = Shape::moment(*time, &body.moments) else {
+            return;
+        };
+        let mark = body.scope.mark();
+        let mut of = Vec::new();
+        for (j, bone) in body.joints.iter().zip(&body.model.bones) {
+            if j.role != on.key || j.brought {
+                continue;
+            }
+            body.scope.set("side", j.side);
+            body.scope.set("i", j.i);
+            body.scope.set("n", j.n);
+            body.scope.set("phase", j.phase.unwrap_or(0.0));
+            if g.which.as_ref().is_none_or(|w| w.of(&body.scope) > 0.0) {
+                of.push(bone.name.clone());
+            }
+        }
+        body.scope.back(mark);
+        if !of.is_empty() {
+            self.goals.push(Goal {
+                bone: body.model.bones[b].name.clone(),
+                aim: Aim::Lands,
+                on: "root".into(),
+                keys: vec![(0.0, three(made, &body.scope))],
+                share: Vec::new(),
+                lands: Some(Landing {
+                    clip,
+                    time: along,
+                    of,
+                }),
+            });
+        }
+    }
+
     /// The other hand on what takes two, in every clip that does not say what else it does.
     pub fn grasp(&mut self, body: &Body<'_>) {
+        for f in &body.fists {
+            // The other hand of two is for later.
+            if body.holder(f.held, &[f.hand]) != Some(f.hand) {
+                continue;
+            }
+            let name = |b: usize| body.model.bones[b].name.clone();
+            self.goals.push(Goal {
+                bone: name(f.held),
+                aim: Aim::Grip {
+                    at: f.at,
+                    palm: f.palm,
+                },
+                on: name(f.hand),
+                keys: Vec::new(),
+                share: Vec::new(),
+                lands: None,
+            });
+        }
         let ends = body.ends();
         for g in &body.grips {
             let Some(first) = body.holder(g.bone, &ends) else {
@@ -247,6 +447,7 @@ impl Clips {
                     on: name(g.bone).clone(),
                     keys: Vec::new(),
                     share: Vec::new(),
+                    lands: None,
                 });
             }
         }

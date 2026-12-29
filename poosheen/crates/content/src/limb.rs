@@ -41,6 +41,20 @@ pub struct Goal {
     /// How much of it: time, and 0 to 1 from where the bone would be anyway to all of it. All of it when not said.
     #[serde(default)]
     pub share: Vec<(f32, f32)>,
+    /// For what lands: when that is.
+    #[serde(default)]
+    pub lands: Option<Landing>,
+}
+
+/// A moment something comes down on the ground.
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Landing {
+    pub clip: String,
+    /// Of that clip, 0 to 1.
+    pub time: f32,
+    /// What comes down, with all that hangs on it: the lowest of it is what meets the ground.
+    pub of: Vec<String>,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
@@ -54,7 +68,19 @@ pub enum Aim {
     /// The bone turns about its own up until its side, x, points as near to `keys` as it gets: the edge of an axe.
     Edge,
     /// The end of a limb holds the other bone at this place on it, or as near to it as it can reach on the way `to` there.
-    Hold { at: V3, to: V3 },
+    /// The middle of the hand is as far from there as the place in its palm is, `palm` as the hand sees it.
+    Hold {
+        at: V3,
+        to: V3,
+        #[serde(default)]
+        palm: V3,
+    },
+    /// The bone lies in the palm of the hand it hangs on, there where it is held, and the hand closes around it: its x goes
+    /// along the up of what it holds.
+    Grip { at: V3, palm: V3 },
+    /// Stays, all through the clip, where something else comes down on the ground: see [`Landing`]. `keys` say what place on
+    /// the ground it was made around.
+    Lands,
     /// The bone does not lean along with what it is on: a head.
     Level,
     /// What is its front as it rests looks at `keys`, a place in tiles as seen from the other: a head, or a neck. It turns
@@ -71,8 +97,9 @@ impl Aim {
             Self::Reach | Self::At => 0,
             Self::Way => 1,
             Self::Edge => 2,
-            Self::Hold { .. } => 3,
-            Self::Level | Self::Look | Self::Point(_) => 4,
+            Self::Grip { .. } => 3,
+            Self::Hold { .. } => 4,
+            Self::Level | Self::Look | Self::Point(_) | Self::Lands => 5,
         }
     }
 }
@@ -91,14 +118,16 @@ impl Limb {
 
 impl Goal {
     pub(crate) fn names(&mut self) -> impl Iterator<Item = &mut String> {
-        [&mut self.bone, &mut self.on].into_iter()
+        let of = self.lands.iter_mut().flat_map(|l| &mut l.of);
+        [&mut self.bone, &mut self.on].into_iter().chain(of)
     }
 
     /// Every place in it that is in tiles.
     pub(crate) fn places(&mut self) -> impl Iterator<Item = &mut V3> {
-        let all = matches!(self.aim, Aim::At | Aim::Look | Aim::Point(_));
+        let all = matches!(self.aim, Aim::At | Aim::Look | Aim::Point(_) | Aim::Lands);
         let held = match &mut self.aim {
-            Aim::Hold { at, to } => vec![at, to],
+            Aim::Hold { at, to, palm } => vec![at, to, palm],
+            Aim::Grip { at, palm } => vec![at, palm],
             Aim::Point(at) => vec![at],
             _ => Vec::new(),
         };
@@ -108,11 +137,11 @@ impl Goal {
 
     /// Left for right.
     pub(crate) fn mirror(&mut self) {
-        if let Aim::Hold { at, to } = &mut self.aim {
-            (at[0], to[0]) = (-at[0], -to[0]);
-        }
-        if let Aim::Point(at) = &mut self.aim {
-            at[0] = -at[0];
+        match &mut self.aim {
+            Aim::Hold { at, to, palm } => [at, to, palm].into_iter().for_each(|v| v[0] = -v[0]),
+            Aim::Grip { at, palm } => [at, palm].into_iter().for_each(|v| v[0] = -v[0]),
+            Aim::Point(at) => at[0] = -at[0],
+            _ => {}
         }
         self.keys.iter_mut().for_each(|k| k.1[0] = -k.1[0]);
     }
@@ -162,7 +191,15 @@ pub(crate) fn astray(
         if matches!(g.aim, Aim::Reach | Aim::Hold { .. }) && !ends {
             out.push(format!("clip {clip}: {} is the end of no limb", g.bone));
         }
-        let placed = !matches!(g.aim, Aim::Hold { .. } | Aim::Level);
+        if (g.aim == Aim::Lands) != g.lands.is_some() {
+            out.push(format!("clip {clip}: {} lands, or it does not", g.bone));
+        }
+        for b in g.lands.iter().flat_map(|l| &l.of) {
+            if !bone(b) {
+                out.push(format!("clip {clip}: goal: no bone {b}"));
+            }
+        }
+        let placed = !matches!(g.aim, Aim::Hold { .. } | Aim::Grip { .. } | Aim::Level);
         if placed && g.keys.is_empty() {
             out.push(format!("clip {clip}: a goal for {} has no keys", g.bone));
         }

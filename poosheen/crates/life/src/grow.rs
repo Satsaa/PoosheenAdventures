@@ -150,6 +150,7 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
     }
 
     // How it moves.
+    body.fists();
     body.scope.set("knees", f32::from(u8::from(body.kneed())));
     let layers = |clip: &str| -> Vec<&Act> {
         let key = Word::key(clip);
@@ -226,6 +227,12 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
         });
         let over: Vec<(Ref<Act>, &Act)> = over.map(|(r, _, l)| (r, l)).collect();
         seen.extend(over.iter().map(|(r, _)| Chosen::within(*r, &names[1])));
+        let start = |k: usize| match k {
+            0 => 0.0,
+            _ => k as f32 + 1.0 / f32::from(frames[k]),
+        };
+        let moments = names.iter().enumerate();
+        body.moments = moments.map(|(k, n)| (n.clone(), start(k), k as f32 + 1.0, frames[k])).collect();
         for (k, name) in names.iter().enumerate() {
             // The last drawing of one is not the first of the next: that would be a moment of standing still.
             let from = if k == 0 {

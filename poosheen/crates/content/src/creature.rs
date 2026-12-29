@@ -715,6 +715,9 @@ pub struct GoalSketch {
     pub share: Vec<(f32, Num)>,
     #[serde(default)]
     pub when: Option<Num>,
+    /// Of what comes down only the bones for which this is more than 0.
+    #[serde(default)]
+    pub which: Option<Num>,
 }
 
 /// The kinds of [`crate::limb::Aim`]. Where something is held is said by what is held: see [`GripSketch`].
@@ -726,6 +729,9 @@ pub enum Wish {
     Edge,
     Hold,
     Level,
+    /// It is where all the bones `on` come down at the time of the one key, which also has the place on the ground it was
+    /// made around: what flies up is where the hammer hits.
+    Lands,
     /// Its front looks there. An arm that has its hand right on it points there with that.
     Look,
 }

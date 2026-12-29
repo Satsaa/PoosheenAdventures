@@ -3,7 +3,7 @@
 use crate::creature::Chosen;
 use crate::design::Design;
 use crate::horn::Horn;
-use crate::limbs::Grip;
+use crate::limbs::{Fist, Grip};
 use content::creature::{
     Above, Joined, MarkSketch, PartSketch, Plan, Sham, Side, Sketch, SkinSketch, Socket,
 };
@@ -97,6 +97,10 @@ pub struct Body<'a> {
     pub joints: Vec<Joint>,
     /// Where hands go on what is held.
     pub(crate) grips: Vec<Grip>,
+    /// Hands that are closed around something.
+    pub(crate) fists: Vec<Fist>,
+    /// The clips of an attack that is being worked out, by name, and which of its times each is.
+    pub(crate) moments: Vec<(String, f32, f32, u16)>,
     pub scope: Scope,
     pub lights: Vec<Light>,
     /// Names its features give it.
@@ -152,6 +156,8 @@ impl<'a> Body<'a> {
             },
             joints: Vec::new(),
             grips: Vec::new(),
+            fists: Vec::new(),
+            moments: Vec::new(),
             scope,
             lights: Vec::new(),
             names: Vec::new(),

@@ -25,6 +25,8 @@ pub struct Posed<'a> {
     more: Vec<f32>,
     /// Put where it is by itself, so that it no longer goes along with its parent.
     set: Vec<bool>,
+    /// How much of the way a clip has taken each from where it hangs.
+    apart: Vec<f32>,
 }
 
 /// From where a leg hangs to where its foot wants to be, and how far it reaches.
@@ -75,6 +77,7 @@ impl<'a> Posed<'a> {
         }
         Self {
             set: vec![false; now.len()],
+            apart: vec![0.0; now.len()],
             locals,
             rest,
             facing,
@@ -177,6 +180,7 @@ impl<'a> Posed<'a> {
                     self.now[bone].at = goal;
                     self.more[bone] += (self.more[on] - self.more[bone]) * share;
                     self.set[bone] = true;
+                    self.apart[bone] = share;
                     self.follow(bone);
                 }
             }
@@ -195,7 +199,21 @@ impl<'a> Posed<'a> {
                     self.follow(bone);
                 }
             }
-            Aim::Hold { at, to } => {
+            Aim::Grip { at, palm } => {
+                if self.now[bone].scale.iter().all(|s| *s < 0.02) {
+                    return;
+                }
+                let deep = self.palm(on, bone, palm);
+                let share = 1.0 - self.apart[bone];
+                let off = sub(add(self.now[on].at, deep), self.place(bone, at));
+                self.now[bone].at = add(own.at, mul(off, share));
+                self.set[bone] = true;
+                self.follow(bone);
+                if share > 0.5 {
+                    self.close(on, bone, palm, deep);
+                }
+            }
+            Aim::Hold { at, to, palm } => {
                 // What is not to be seen cannot be held.
                 if self.now[on].scale.iter().all(|s| *s < 0.02) {
                     return;
@@ -211,8 +229,18 @@ impl<'a> Posed<'a> {
                 // What is much too far away is let go of, and not reached after.
                 let over = (len(sub(goal, from)) - most) / (0.25 * most).max(1e-6);
                 let share = share * (1.0 - over).clamp(0.0, 1.0);
-                if share > 0.0 {
+                if share <= 0.0 {
+                    return;
+                }
+                self.bend(l, mix(own.at, goal, share), share);
+                if len(palm) > 0.0 {
+                    // Which side of it the hand is on depends on where the arm comes from.
+                    let deep = self.palm(bone, on, palm);
+                    let goal = sub(goal, deep);
                     self.bend(l, mix(own.at, goal, share), share);
+                    if share > 0.5 {
+                        self.close(bone, on, palm, deep);
+                    }
                 }
             }
             Aim::Level => {
@@ -229,8 +257,38 @@ impl<'a> Posed<'a> {
                 let front = self.rest[bone].turn.flipped().times(front);
                 self.face(bone, front, self.place(on, value), share, LOOKS);
             }
+            // Not before all is where it is: see `pose`.
+            Aim::Lands => {}
             Aim::Point(at) => self.face(bone, at, self.place(on, value), share, 180.0),
         }
+    }
+
+    /// From the middle of a hand to what it holds: on the far side of it from its arm, and square to what is held. Along an
+    /// arm that goes the same way as that it is before the hand.
+    fn palm(&self, hand: usize, held: usize, palm: V3) -> V3 {
+        let (h, up) = (&self.now[hand], unit(self.now[held].turn.times(UP)));
+        let far = h.turn.times(each(h.scale, palm));
+        let square = |v: V3| sub(v, mul(up, dot(v, up)));
+        let front = self.facing.times([0.0, 1.0, 0.0]);
+        let way = add(square(far), mul(square(front), 0.25 * len(far)));
+        mul(unit(way), len(far))
+    }
+
+    /// Turns a hand until what it holds lies along its x and in its palm. What it holds stays as it is.
+    fn close(&mut self, hand: usize, held: usize, palm: V3, deep: V3) {
+        if len(palm) < 1e-4 {
+            return;
+        }
+        let up = unit(self.now[held].turn.times(UP));
+        let turn = self.now[hand].turn;
+        let turn = between(turn.times(palm), deep).then(&turn);
+        let way = unit(palm);
+        let side = sub([1.0, 0.0, 0.0], mul(way, way[0]));
+        let side = turn.times(side);
+        let up = if dot(side, up) < 0.0 { mul(up, -1.0) } else { up };
+        let turn = between(side, up).then(&turn);
+        self.now[hand].turn = turn;
+        self.follow(hand);
     }
 
     /// Turns a bone until something on it is on the way to a place, by so many degrees at most.
@@ -444,6 +502,7 @@ mod tests {
             on: on.into(),
             keys: vec![(0.0, value)],
             share: vec![(0.0, 0.0), (1.0, 1.0)],
+            lands: None,
         }
     }
 
@@ -512,6 +571,7 @@ mod tests {
         let hold = Aim::Hold {
             at: [0.0, 0.0, 0.1],
             to: [0.0, 0.0, -0.4],
+            palm: [0.0; 3],
         };
         let c = clip(
             vec![
@@ -578,6 +638,7 @@ mod tests {
         let hold = |x: f32| Aim::Hold {
             at: [x, 0.0, 0.0],
             to: [x, 0.0, 0.0],
+            palm: [0.0; 3],
         };
         let c = clip(
             Vec::new(),

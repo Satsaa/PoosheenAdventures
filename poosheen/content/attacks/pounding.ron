@@ -46,4 +46,11 @@
         (role: "head", of: Turn, keys: [(0, (0, 0, 0)), (1, (-8, 0, -8)), (1.46, (-8, 0, 8)), (1.7, (14, 0, 0)), (1.9, (-12, 0, 0)), (3, (0, 0, 0))]),
         (role: "root", of: Move, keys: [(1.18, (0, 0, 0)), (1.24, (0, 0, 0.04)), (1.32, (0, 0, 0)), (1.46, (0, 0, 0)), (1.52, (0, 0, 0.04)), (1.6, (0, 0, 0)), (1.9, (0, 0, 0)), (1.98, (0, 0, 0.07)), (2.1, (0, 0, 0))]),
     ],
+    goals: [
+        // Where it comes down is where the ground breaks.
+        (role: "chunka", aim: Lands, on: "arm", keys: [(1.22, (0.26, 0.3, 0))], which: "side > 0"),
+        (role: "chunkb", aim: Lands, on: "arm", keys: [(1.5, (-0.26, 0.3, 0))], which: "side < 0"),
+        (role: "chunk", aim: Lands, on: "arm", keys: [(1.94, (0, 0.32, 0))]),
+        (role: "crack", aim: Lands, on: "arm", keys: [(1.94, (0, 0.32, 0))]),
+    ],
 )

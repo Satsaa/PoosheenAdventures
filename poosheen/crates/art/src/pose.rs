@@ -3,7 +3,8 @@
 use crate::solve::Posed;
 use crate::vec::{Mat, add, each, sub};
 use content::Model;
-use content::model::{Clip, Motion, Track, V3};
+use content::limb::Landing;
+use content::model::{Clip, Motion, Shape, Track, V3};
 use core_::geom::Dir8;
 use std::collections::HashMap;
 use std::f32::consts::TAU;
@@ -245,7 +246,13 @@ fn locals(model: &Model, names: &Names<'_>, clip: Option<(&Clip, f32)>, view: Di
     (0..=model.bones.len()).map(one).collect()
 }
 
-fn joints(model: &Model, clip: Option<(&Clip, f32, Camera)>, view: Dir8) -> Vec<Joint> {
+/// Where all bones are. `lands` is whether what lies where something comes down is taken there.
+fn joints(
+    model: &Model,
+    clip: Option<(&Clip, f32, Camera)>,
+    view: Dir8,
+    lands: bool,
+) -> Vec<Joint> {
     let names = Names::new(model);
     let facing = facing(view);
     let ground = ground(facing);
@@ -270,15 +277,105 @@ fn joints(model: &Model, clip: Option<(&Clip, f32, Camera)>, view: Dir8) -> Vec<
     let rest = chain(&locals(model, &names, None, view), 1.0);
     let mut posed = Posed::new(&own, plain, &rest, facing, depth);
     posed.solve(model, &names, clip, t);
-    posed.done()
+    let mut out = posed.done();
+    if lands {
+        land(model, &names, clip, view, camera, &mut out);
+    }
+    out
+}
+
+/// Takes what lies where something came down to that place, which is the same all through a clip.
+fn land(
+    model: &Model,
+    names: &Names<'_>,
+    clip: &Clip,
+    view: Dir8,
+    camera: Camera,
+    out: &mut [Joint],
+) {
+    let mut known: Vec<(&Landing, Option<V3>)> = Vec::new();
+    for (i, g) in clip.goals.iter().enumerate() {
+        let (Some(l), Some((_, made))) = (&g.lands, g.keys.first()) else {
+            continue;
+        };
+        // The last wish is the one that counts.
+        if clip.goals[i + 1..].iter().any(|o| o.lands.is_some() && o.bone == g.bone) {
+            continue;
+        }
+        let there = known.iter().find(|k| k.0 == l).map(|k| k.1);
+        let there = there.unwrap_or_else(|| {
+            let hits = model.clips.get(&l.clip).and_then(|c| {
+                let then = joints(model, Some((c, l.time, camera)), view, false);
+                let of: Vec<usize> = l.of.iter().map(|b| names.of(b)).collect();
+                lowest(model, names, &then, &of)
+            });
+            known.push((l, hits));
+            hits
+        });
+        let bone = names.of(&g.bone);
+        if let (Some(there), true) = (there, bone > 0) {
+            let made = add(out[0].at, facing(view).times(*made));
+            let mut by = sub(there, made);
+            // What is driven into the ground breaks it there, and not above.
+            by[2] = there[2] - out[0].at[2];
+            out[bone].at = add(out[bone].at, by);
+        }
+    }
+}
+
+/// The lowest place of what is on some bones or hangs on them. Of places about as low as each other, the middle. How high
+/// it is only counts below the ground.
+fn lowest(model: &Model, names: &Names<'_>, joints: &[Joint], of: &[usize]) -> Option<V3> {
+    const AS_LOW: f32 = 0.05;
+    let up = |b: &usize| {
+        let parent = b.checked_sub(1).map(|b| model.bones[b].parent.as_deref());
+        parent.map(|p| p.map_or(0, |p| names.of(p)))
+    };
+    let on = |b: usize| std::iter::successors(Some(b), up).any(|b| of.contains(&b));
+    // How low each comes, and where its middle is.
+    let mut all: Vec<(f32, V3)> = Vec::new();
+    for p in model.parts.iter().filter(|p| !model.skins[p.skin].is_mark()) {
+        let b = names.of(&p.bone);
+        let j = &joints[b];
+        if j.scale.iter().any(|s| *s < 0.02) || !on(b) {
+            continue;
+        }
+        let own = Mat::turn(p.turn);
+        for x in if p.mirror { vec![1.0, -1.0] } else { vec![1.0] } {
+            let place = |v: V3| {
+                let v = each(j.scale, [v[0] * x, v[1], v[2]]);
+                add(j.at, j.turn.times(v))
+            };
+            let mut push = |at: V3, deep: f32| all.push((at[2] - deep, at));
+            match p.shape {
+                Shape::Limb { to, from_r, to_r } | Shape::Bough { to, from_r, to_r, .. } => {
+                    push(place(p.at), from_r * j.scale[2]);
+                    if p.toward.is_none() {
+                        push(place(add(p.at, own.times(to))), to_r * j.scale[2]);
+                    }
+                }
+                shape => {
+                    let down = j.turn.flipped().times([0.0, 0.0, -1.0]);
+                    let down = each(j.scale, down);
+                    let down = own.flipped().times([down[0] * x, down[1], down[2]]);
+                    push(place(p.at), shape.reach(down));
+                }
+            }
+        }
+    }
+    let low = all.iter().map(|v| v.0).reduce(f32::min)?;
+    all.retain(|v| v.0 < low + AS_LOW);
+    let n = all.len() as f32;
+    let [x, y, _] = all.iter().fold([0.0; 3], |a, v| add(a, v.1)).map(|v| v / n);
+    Some([x, y, low.min(0.0)])
 }
 
 /// The joints at a time of a clip. They travel by whole pixels from where they rest: a drawing that moves
 /// as a whole is then the same drawing moved, and its lines do not crawl.
 pub fn pose(model: &Model, clip: &Clip, t: f32, view: Dir8, camera: Camera) -> Vec<Joint> {
     let camera = camera.upright();
-    let rest = joints(model, None, view);
-    let mut now = joints(model, Some((clip, t, camera)), view);
+    let rest = joints(model, None, view, false);
+    let mut now = joints(model, Some((clip, t, camera)), view, true);
     for (j, r) in now.iter_mut().zip(&rest) {
         let went = camera.flat(sub(j.at, r.at));
         // Halves go up, on both sides of 0: three steps of a pixel around it must not come out as 1, 2 and 0.
@@ -294,7 +391,7 @@ pub fn pose(model: &Model, clip: &Clip, t: f32, view: Dir8, camera: Camera) -> V
 
 /// The same between the drawings and not held to pixels: for what is not drawn in them. It faces south.
 pub fn free(model: &Model, clip: &Clip, t: f32, camera: Camera) -> Vec<Joint> {
-    joints(model, Some((clip, t, camera)), Dir8::S)
+    joints(model, Some((clip, t, camera)), Dir8::S, true)
 }
 
 /// The time of a clip, 0 to 1, so many seconds after it began. At the moment a drawing comes up it is the [`time`] of
@@ -310,7 +407,7 @@ pub fn moment(clip: &Clip, seconds: f64) -> f32 {
 }
 
 pub fn rest(model: &Model) -> Vec<Joint> {
-    joints(model, None, Dir8::S)
+    joints(model, None, Dir8::S, false)
 }
 
 #[cfg(test)]

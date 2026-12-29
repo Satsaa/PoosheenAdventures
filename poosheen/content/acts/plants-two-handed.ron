@@ -1,4 +1,4 @@
-// Both hands are needed, so the weapon goes into the ground beside it and is pulled out again after.
+// Both hands are needed, so the weapon is stood on its end beside it, head up, and taken again after. It does not turn over for that.
 (
     over: ["hurling"],
     layer: true,
@@ -6,8 +6,9 @@
     fit: (needs: ["two-handed"], never: ["person"]),
     tracks: [],
     goals: [
-        (role: "held", aim: At, keys: [(0, ("wide * 0.46", 0.10, 0.62))], share: [(0.04, 0), (0.2, 1), (2.45, 1), (2.8, 0)]),
-        (role: "held", aim: Way, keys: [(0, (0.10, 0.06, -1))], share: [(0, 0), (0.18, 1), (2.45, 1), (2.85, 0)]),
+        (role: "held", aim: At, keys: [(0, ("wide * 0.46", 0.10, 0.26))], share: [(0.04, 0), (0.2, 1), (2.45, 1), (2.8, 0)]),
+        (role: "held", aim: Way, keys: [(0, (0.08, 0.05, 1))], share: [(0, 0), (0.18, 1), (2.45, 1), (2.85, 0)]),
+        (role: "held", aim: Edge, keys: [(0, (0, 1, 0))], share: [(0, 0), (0.18, 1), (2.45, 1), (2.85, 0)]),
         // Both hands are on what is thrown until it goes.
         (role: "hand", aim: At, on: "load", keys: [(0, (0.17, 0, -0.04))], share: [(0.28, 0), (0.42, 1), (1.16, 1), (1.3, 0)]),
         (role: "hand", aim: Hold, on: "held", share: [(0, 1), (0.2, 1), (0.32, 0), (2.2, 0), (2.45, 1), (3, 1)]),

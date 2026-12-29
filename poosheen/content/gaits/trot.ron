@@ -3,7 +3,7 @@
     moves: Walks,
     seconds: "0.46 + legs * 0.5",
     frames: 8,
-    stride: "0.44 + legs * 0.9",
+    stride: "0.34 + legs * 0.9",
     stands: 0.5,
     lift: "0.08 + 0.05 * knees",
     rolls: 30,
