@@ -1,0 +1,19 @@
+(
+    name: "Those who stayed",
+    about: "They were asked to wait here until it was over.",
+    serves: ["room", "passage", "treasure", "key", "switch", "lookout", "hub"],
+    at: [(at: "grave", weight: 3), (at: "temple", weight: 0.5), (at: "home", weight: 0)],
+    only: ["crypt", "ruin"],
+    lay: [
+        "s.l.s",
+        "..k..",
+        "s...s",
+        " .p. ",
+    ],
+    key: {
+        's': Things([("weeping-statue", 1)]),
+        'k': Things([("coffin", 2), ("open-grave", 1)]),
+        'l': Things([("soul-pillar", 1), ("candle-stand", 2)]),
+        'p': Things([("grave-poppies", 2), ("wax-candles", 1)]),
+    },
+)

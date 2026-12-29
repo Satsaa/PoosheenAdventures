@@ -5,5 +5,5 @@
     weight: 3,
     build: Body("barrow"),
     beside: [("gravestone", 2), ("torch", 1), ("wax-candles", 1.5)],
-    court: [("grave-court", 1)],
+    court: [("crypt-yard", 3), ("grave-court", 1)],
 )

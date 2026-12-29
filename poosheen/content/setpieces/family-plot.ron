@@ -1,0 +1,19 @@
+(
+    name: "Family plot",
+    about: "The railing is to keep them together.",
+    serves: ["room", "passage", "treasure", "key", "switch", "lookout"],
+    at: [(at: "grave", weight: 3), (at: "home", weight: 0)],
+    only: ["crypt", "grave"],
+    lay: [
+        "rrrrr",
+        "rgcgr",
+        "r...r",
+        "rr.rr",
+        "  .  ",
+    ],
+    key: {
+        'r': Things([("iron-railing", 1)]),
+        'g': Things([("gravestone", 2), ("crooked-grave", 1)]),
+        'c': Things([("wax-candles", 2), ("grave-light", 1)]),
+    },
+)

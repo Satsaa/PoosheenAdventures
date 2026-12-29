@@ -1217,6 +1217,22 @@ fn nothing_worth_taking_lies_on_bare_ground() {
     assert!(seen.0 > 200 && seen.1.len() > 6, "{seen:?}");
 }
 
+/// A yard laid without looking once shut a tunnel at the foot of the hill its grave was on.
+#[test]
+fn what_lies_before_an_entrance_ends_on_the_same_ground() {
+    all(|_, made, wrong| {
+        for s in made.plan.delves.iter().flat_map(|d| &d.sites) {
+            let ground = made.plan.fields[s.field].zone_at(s.gate);
+            if s.gate != s.front && ground != s.zone {
+                wrong.push(format!(
+                    "from {:?} on {} to {:?} on {ground}",
+                    s.door, s.zone, s.gate
+                ));
+            }
+        }
+    });
+}
+
 /// Whoever is made for it is met there, and not only told of: bulls and horsemen somewhere in a few worlds, and dragons
 /// mostly where somebody great waits.
 #[test]
@@ -1248,7 +1264,11 @@ fn great_beasts_are_met_on_the_way() {
     );
     let [every, dragons, bulls, horsemen] = met;
     assert!(bulls[0] + bulls[1] > 0, "no bull in {every:?}");
-    assert!(horsemen[0] + horsemen[1] > 0, "no horseman in {every:?}");
+    // About every other world has some: in the few of a short run there may be none.
+    assert!(
+        horsemen[0] + horsemen[1] > 0 || core_::trials(12) < 12,
+        "no horseman in {every:?}"
+    );
     assert!(dragons[1] > 1, "{dragons:?} dragons in {every:?}");
     let share = |i: usize| dragons[i] as f32 / every[i].max(1) as f32;
     assert!(

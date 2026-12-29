@@ -16,6 +16,7 @@ pub mod build;
 pub mod deep;
 pub mod dress;
 pub mod field;
+mod fits;
 mod flatten;
 pub mod living;
 pub mod magic;
@@ -286,6 +287,13 @@ pub fn make<'c>(
     }
     naming::name(&mut plan, &mut world, &mut towns, &mut deep, &mut staged);
     prizes(&plan, &staged, &mut deep);
+    let finds = staged.iter().flat_map(|s| {
+        let of = s.prizes.iter().chain(s.finds.iter().map(|f| &f.0));
+        of.map(|n| (s.field as u32, *n))
+    });
+    let spoken = deep.treasures.iter().map(|t| (t.area, t.inside));
+    let spoken = spoken.chain(finds).collect();
+    fits::settle(&plan, &deep, &spoken, &mut world);
     if !progress("Walking every way", 0.72) {
         return None;
     }

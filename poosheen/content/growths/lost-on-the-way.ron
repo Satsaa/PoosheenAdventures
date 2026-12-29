@@ -4,5 +4,5 @@
     never: ["sky", "aloft", "path"],
     thick: 0.0012,
     near: [(Way, 14), (Home, 0)],
-    of: [("cold-lamp", 2.4), ("dead-lamp", 1.4), ("broken-cart", 1.6), ("hanging-cage", 1), ("charm-rope", 1), ("torn-banner", 1)],
+    of: [("cold-lamp", 2.4), ("dead-lamp", 1.4), ("broken-cart", 1.6), ("hanging-cage", 0.15), ("charm-rope", 1), ("torn-banner", 1)],
 )

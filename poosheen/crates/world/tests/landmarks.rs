@@ -126,3 +126,38 @@ fn black_places_are_mostly_far_along_the_way() {
         "black: {easy:?} of the easy ones, {late:?} of the hard ones"
     );
 }
+
+#[test]
+fn what_keeps_apart_has_nobody_of_its_kind_near() {
+    for made in WORLDS.iter() {
+        let spoken: BTreeSet<_> = made
+            .deep
+            .treasures
+            .iter()
+            .map(|t| (t.area, t.inside))
+            .collect();
+        for (a, area) in (0u32..).zip(&made.world.areas) {
+            let mut seen: BTreeMap<u16, Vec<core_::Point>> = BTreeMap::new();
+            for (n, t) in (0u32..).zip(&area.things) {
+                if usize::from(t.thing) >= CONTENT.things.len() || spoken.contains(&(a, n)) {
+                    continue;
+                }
+                let kind = &CONTENT.things[Ref::new(t.thing)];
+                let Some(fits) = kind.fits.as_ref().filter(|_| t.role.is_none()) else {
+                    continue;
+                };
+                let near = seen.entry(t.thing).or_default();
+                for p in near.iter() {
+                    let far = (p.x - t.at.x).abs().max((p.y - t.at.y).abs());
+                    assert!(
+                        far >= i32::from(fits.apart),
+                        "two of \"{}\" at {p:?} in {}",
+                        kind.name,
+                        area.name
+                    );
+                }
+                near.push(t.at);
+            }
+        }
+    }
+}

@@ -880,7 +880,7 @@ mod tests {
     #[test]
     fn a_word_no_creature_has_or_heeds_is_an_error() {
         let grave = include_str!("../../../content/themes/grave.ron")
-            .replace("foes: [\"night\"]", "foes: [\"undead\"]");
+            .replace("foes: [\"night\", \"ghostly\"]", "foes: [\"undead\"]");
         for (path, text, why) in [
             (
                 "habits/hum.ron",
