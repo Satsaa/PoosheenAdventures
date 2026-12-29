@@ -1,6 +1,7 @@
 // What is left of a great tree, hollow all the way down. One side of it still stands, as high as a house door, and
 // a fern grows on its rim.
 (
+    gnarl: 0.04,
     front: 0.5,
     kinds: 8,
     snow: 0,

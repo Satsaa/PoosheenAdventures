@@ -1,5 +1,6 @@
 // A root that came through the ceiling, turned round, and put out fruit that shines.
 (
+    gnarl: 0.06,
     front: 0.55,
     skins: [
         (ramp: "bark", grain: Some(Wood(0.06))),

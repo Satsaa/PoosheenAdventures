@@ -38,6 +38,8 @@ pub struct Scene<'a> {
     pub top: &'a [Option<u16>],
     /// Solids without lines.
     pub bare: &'a [bool],
+    /// Whether it is part of the ground, and so has no line around the whole of it.
+    pub ground: bool,
     /// Solids whose folds are left to their grain.
     pub tufted: &'a [bool],
 }
@@ -68,6 +70,9 @@ impl Scene<'_> {
     }
 
     fn outline(&self, x: i32, y: i32) -> Option<Drawn> {
+        if self.ground {
+            return None;
+        }
         BESIDE
             .iter()
             .filter_map(|&(dx, dy)| {

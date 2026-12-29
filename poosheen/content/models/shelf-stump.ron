@@ -1,5 +1,6 @@
 // What is left of a tree, and what has moved in. The shelves are lit in the evening.
 (
+    gnarl: 0.08,
     front: 0.5,
     kinds: 6,
     dials: [("wide", (0.8, 1.15)), ("high", (0.72, 1.25))],

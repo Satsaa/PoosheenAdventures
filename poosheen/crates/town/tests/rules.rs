@@ -146,25 +146,84 @@ impl Seen<'_> {
         for y in p.at.y..p.at.y + i32::from(thing.size.1) {
             for x in p.at.x..p.at.x + i32::from(thing.size.0) {
                 let wet = thing.stands == Stands::Liquid;
-                // Bars reach from bank to bank, also where one is slanted.
-                let bars = thing.tags.iter().any(|t| t.0 == "town-wall");
-                let mixed = self.before.tile(Point::new(x, y)).is_some_and(|t| {
-                    let wet = |c: &core_::Cell| matches!(c.form, Form::Liquid { .. });
-                    let fit = |c: &core_::Cell| c.form == Form::Floor || wet(c);
-                    t.cells.iter().all(fit) && t.cells.iter().any(wet)
+                let good = self.whole(x, y).is_some_and(|c| {
+                    if wet {
+                        matches!(c.form, Form::Liquid { .. })
+                    } else {
+                        c.form == Form::Floor && c.level == p.level
+                    }
                 });
-                let good = bars && mixed
-                    || self.whole(x, y).is_some_and(|c| {
-                        if wet {
-                            matches!(c.form, Form::Liquid { .. })
-                        } else {
-                            c.form == Form::Floor && c.level == p.level
-                        }
-                    });
                 if !good {
                     self.say(format!("{name} at {x},{y} stands on nothing fit for it"));
                 }
                 self.put(x, y, name);
+            }
+        }
+    }
+
+    /// A town wall may stand on any ground there is, and in water it has an arch.
+    fn runs(&mut self, x: i32, y: i32, level: i8, arch: bool, name: &str) {
+        let Some(t) = self.before.tile(Point::new(x, y)).cloned() else {
+            self.say(format!("{name} at {x},{y} is beyond the world"));
+            return;
+        };
+        if t.cells
+            .iter()
+            .any(|c| matches!(c.form, Form::Void | Form::Fall { .. }))
+        {
+            self.say(format!("{name} at {x},{y} has nothing below it"));
+        }
+        let wet = t
+            .cells
+            .iter()
+            .all(|c| matches!(c.form, Form::Liquid { .. }));
+        if wet != arch {
+            self.say(format!(
+                "{name} at {x},{y} has an arch {arch}, over water {wet}"
+            ));
+        }
+        let floor = t.cells.iter().all(|c| c.form == Form::Floor);
+        if floor && t.cells[0].level != level {
+            self.say(format!(
+                "{name} at {x},{y} is at {level}, not on its ground"
+            ));
+        }
+    }
+
+    /// A town wall ends nowhere but where a gate is, with the wall going on behind that.
+    fn ring(&mut self, t: &town::Town) {
+        let walls = t.houses.iter().map(|h| &h.building);
+        let mut on: BTreeMap<(i32, i32), u8> = BTreeMap::new();
+        for b in walls.filter(|b| !b.stands.is_empty()) {
+            for y in 0..i32::from(b.h) {
+                for x in 0..i32::from(b.w) {
+                    on.insert((b.at.x + x, b.at.y + y), b.stand(x, y).joins);
+                }
+            }
+        }
+        for ((x, y), joins) in &on {
+            let mut next = 0;
+            for side in Tri::ALL {
+                let (dx, dy) = side.side().delta();
+                let there = on.contains_key(&(x + dx, y + dy));
+                if there != (joins & (1 << side as u8) != 0) {
+                    self.say(format!("the wall at {x},{y} joins wrongly {side:?}"));
+                }
+                let beyond = |k: i32| on.contains_key(&(x + k * dx, y + k * dy));
+                next += u8::from(there || (2..12).any(beyond));
+            }
+            if next < 2 {
+                for b in -5..=5 {
+                    let row = (-9..=9).map(|a| {
+                        if on.contains_key(&(x + a, y + b)) {
+                            '#'
+                        } else {
+                            '.'
+                        }
+                    });
+                    println!("{}", row.collect::<String>());
+                }
+                self.say(format!("the wall ends at {x},{y}"));
             }
         }
     }
@@ -179,7 +238,13 @@ impl Seen<'_> {
                         if b.cell(x, y) == 0 {
                             continue;
                         }
+                        let (stand, own) = (b.stand(x, y), b.level_at(x, y));
                         let (x, y) = (b.at.x + x, b.at.y + y);
+                        if !b.stands.is_empty() {
+                            self.runs(x, y, own, stand.arch, &name);
+                            self.put(x, y, &name);
+                            continue;
+                        }
                         let level = self
                             .whole(x, y)
                             .filter(|c| c.form == Form::Floor)
@@ -194,6 +259,7 @@ impl Seen<'_> {
                     self.say(format!("{name} has no door"));
                 }
             }
+            self.ring(t);
         }
     }
 }
@@ -319,7 +385,7 @@ fn placing(s: &mut Seen, land: &Land, towns: &Towns) {
             let r = Ref::new(p.thing);
             let (name, thing) = (content.things.name(r), &content.things[r]);
             let has = |tag: &str| thing.tags.iter().any(|t| t.0 == tag);
-            if thing.stands == Stands::Wall || has("town-wall") {
+            if thing.stands == Stands::Wall {
                 continue;
             }
             let lot = inside(p);
@@ -961,7 +1027,10 @@ fn settings_mean_something() {
             let land = country(4 * seed + 2, &content);
             let all = town::plan(seed, &land, &content, &s, &[]);
             towns += all.towns.len();
-            houses += all.towns.iter().map(|t| t.houses.len()).sum::<usize>();
+            houses += (all.towns.iter())
+                .flat_map(|t| &t.houses)
+                .filter(|h| h.purpose.is_some())
+                .count();
             ruins += all.towns.iter().filter(|t| t.site.ruin > 0).count();
         }
         (towns, houses, ruins)

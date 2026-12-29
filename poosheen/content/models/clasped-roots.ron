@@ -1,5 +1,6 @@
 // Roots that came up out of the ground around something and closed over it, like the fingers of a buried hand.
 (
+    gnarl: 0.1,
     front: 0.35,
     snow: 0.3,
     skins: [

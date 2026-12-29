@@ -1,13 +1,17 @@
-// Leaves blown together, year upon year.
+// Leaves blown together: single ones, close in the middle and one here and there around it.
 (
     front: 0.3,
     kinds: 6,
-    dials: [("wide", (0.22, 0.4)), ("high", (0.06, 0.17))],
-    skins: [(ramp: "leaf_litter", grain: Some(Leaves(0.09))), (ramp: "clay"), (ramp: "straw")],
+    dials: [("wide", (0.24, 0.34)), ("high", (0.04, 0.09))],
+    // Without lines: they are too small for them, and each has another color than its neighbour.
+    skins: [(ramp: "clay", bare: true), (ramp: "rust", bare: true), (ramp: "ginger", bare: true), (ramp: "wilt-red", bare: true), (ramp: "umber", bare: true)],
     parts: [
-        (skin: 0, shape: Egg(("wide", "wide * 0.7", "high")), at: (0, 0, 0.02)),
-        (skin: 0, shape: Egg(("wide * 0.55", "wide * 0.42", "high * 0.7")), at: ("wide * roll(-0.8, 0.8, 1)", "wide * 0.35", 0.02), join: Soft(0.06)),
-        (skin: "1 + (roll(0, 1, 2) < 0.4)", times: 7, shape: Egg((0.055, 0.035, 0.018)), at: ("wide * roll(-1.2, 1.2, 3)", "wide * roll(-0.4, 0.9, 4)", "0.03 + high * roll(0, 0.7, 5)"), turn: (0, 0, "roll(0, 180, 6)")),
+        // The dark of what lies below shows between them.
+        (skin: 4, times: 7, shape: Egg((0.1, 0.06, 0.014)), at: ("wide * 0.8 * sqrt(i / n) * cos(137.5 * i + 60 * who)", "wide * 0.55 * sqrt(i / n) * sin(137.5 * i + 60 * who)", 0.012), turn: (0, 0, "roll(0, 180, 1)")),
+        // Those that lie on others lean on them.
+        (skin: "(i + floor(roll(0, 1.99, 2))) % 4", times: 13, shape: Egg(("roll(0.085, 0.11, 3)", "roll(0.045, 0.06, 4)", 0.014)), at: ("wide * 1.05 * sqrt((i - 0.5) / n) * cos(137.5 * i + 60 * who + 40)", "wide * 0.75 * sqrt((i - 0.5) / n) * sin(137.5 * i + 60 * who + 40)", "0.03 + high * (1 - (i - 0.5) / n)"), turn: ("roll(-30, 30, 5)", "roll(-30, 30, 6)", "roll(0, 180, 7)")),
+        // The wind has not brought these all the way, or is already taking them along.
+        (skin: "i % 4", times: "4 + who % 3", shape: Egg((0.075, 0.042, 0.01)), at: ("wide * roll(1.3, 1.7, 9) * cos(360 * i / n + roll(-25, 25, 10))", "wide * 0.72 * roll(1.3, 1.6, 9) * sin(360 * i / n + roll(-25, 25, 10))", 0.01), turn: (0, 0, "roll(0, 180, 11)")),
     ],
     views: 1,
 )

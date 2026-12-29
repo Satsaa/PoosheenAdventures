@@ -4,7 +4,7 @@
     skins: [
         (ramp: "stone-warm", grain: Some(Rock(0.16))),
         (ramp: "pale_stone", grain: Some(Rock(0.3))),
-        (ramp: "moss"),
+        (ramp: "moss", bare: true),
     ],
     parts: [
         (skin: 0, shape: Box((0.8, 0.19, 0.13), 0.04), at: (0, 0, 0.13)),

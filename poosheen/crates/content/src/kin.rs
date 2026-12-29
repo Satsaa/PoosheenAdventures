@@ -99,6 +99,8 @@ pub struct Draft {
     #[serde(default)]
     sunk: bool,
     #[serde(default)]
+    ground: bool,
+    #[serde(default)]
     snow: Option<f32>,
     #[serde(default)]
     underside: Option<bool>,
@@ -343,6 +345,7 @@ impl Wear {
             glow: 0.0,
             grain: None,
             bare: false,
+            pressed: false,
             sheds: None,
             beams: false,
             sheer: 0.0,
@@ -680,6 +683,7 @@ impl Draft {
             square: self.square,
             runs: self.runs,
             sunk: self.sunk,
+            ground: self.ground,
             snow: self.snow,
             underside: self.underside,
             kin: Arc::default(),

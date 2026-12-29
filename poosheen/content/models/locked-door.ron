@@ -7,6 +7,7 @@
         (ramp: "gold", shine: 0.9, polish: 0.5),
         (ramp: "soot"),
         (ramp: "stone", grain: Some(Rock(0.24))),
+        (ramp: "depth"),
     ],
     bones: [
         (name: "door", at: (0, 0, 0)),
@@ -18,7 +19,7 @@
     parts: [
         (skin: 4, shape: Box((0.5, 0.1, 0.56), 0.03), at: (0, -0.04, 0.56)),
         (skin: 3, shape: Box((0.38, 0.4, 0.56), 0.1), at: (0, 0, 0.42), join: Cut),
-        (skin: 3, shape: Box((0.4, 0.02, 0.5), 0), at: (0, -0.16, 0.5)),
+        (skin: 5, shape: Box((0.4, 0.02, 0.5), 0), at: (0, -0.16, 0.5)),
         (bone: "door", skin: 0, shape: Box((0.37, 0.05, 0.48), 0.02), at: (0, 0, 0.48)),
         (bone: "door", skin: 1, shape: Box((0.38, 0.07, 0.035), 0.01), at: (0, 0, 0.8)),
         (bone: "door", skin: 1, shape: Box((0.38, 0.07, 0.035), 0.01), at: (0, 0, 0.17)),

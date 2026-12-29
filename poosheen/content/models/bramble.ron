@@ -1,5 +1,6 @@
 // Thorns grown shut. A blade opens the way.
 (
+    gnarl: 0.13,
     skins: [
         (ramp: "undergrowth"),
         (ramp: "fur-pale"),

@@ -1,5 +1,6 @@
 // An oak so old that there is room for a stair in it.
 (
+    gnarl: 0.06,
     front: 0.5,
     skins: [
         (ramp: "bark", grain: Some(Wood(0.09))),

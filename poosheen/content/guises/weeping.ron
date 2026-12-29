@@ -5,5 +5,5 @@
     tags: ["drooping", "waterside"],
     many: 4,
     called: "Weeping $it",
-    dials: [("droop", (0.68, 1)), ("flat", (0.55, 0.75)), ("tall", (1, 1.45))],
+    dials: [("droop", (0.75, 1)), ("flat", (0.6, 0.8)), ("tall", (1.35, 1.75)), ("wide", (1.15, 1.5))],
 )

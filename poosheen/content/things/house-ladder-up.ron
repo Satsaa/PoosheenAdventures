@@ -1,0 +1,7 @@
+(
+    name: "Tied ladder up",
+    about: "No two of its rungs are from the same tree.",
+    tags: ["house-ladder-up", "wood"],
+    models: [("house-ladder-up", 1)],
+    light: (color: 0xffd9a0, reach: 2, height: 1.4, power: 0.35),
+)

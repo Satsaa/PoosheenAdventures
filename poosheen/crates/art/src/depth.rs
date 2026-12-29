@@ -17,10 +17,15 @@ const MOST: usize = 64;
 /// Pixels along the side of a cell.
 const CELL: i32 = 8;
 
+/// A stretch of a bent limb: from where, how far it goes and how thick it is at its ends.
+type Rod = (V3, V3, [f32; 2]);
+
 /// All that may lie behind a pixel, made ready for many.
 pub struct Behind {
     /// For each solid its members: the direction of sight in the member's own space, and what it is larger by there.
     ways: Vec<Vec<(V3, f32)>>,
+    /// The straight stretches of those that bend, in the same order. None for the others.
+    bent: Vec<Vec<Vec<Rod>>>,
     /// The solids that may be met in each cell of the picture, in their order: great creatures have hundreds.
     cells: Vec<Vec<usize>>,
     /// Of the picture.
@@ -38,8 +43,15 @@ impl Behind {
             };
             s.pieces.iter().map(one).collect()
         };
+        let bent = |s: &Solid| {
+            let one = |m: &crate::solid::Member| {
+                (m.placed.bend.as_deref()).map_or_else(Vec::new, |b| rods(b).collect())
+            };
+            s.pieces.iter().map(one).collect()
+        };
         let mut out = Self {
             ways: solids.iter().map(ways).collect(),
+            bent: solids.iter().map(bent).collect(),
             cells: Vec::new(),
             frame,
             camera,
@@ -97,6 +109,9 @@ impl Behind {
                 let from = placed.inside(from);
                 let within = match &placed.faces {
                     Some(f) => f.crossed(from, way, more),
+                    None if placed.bend.is_some() => {
+                        along(self.bent[s][i].iter().copied(), from, way, more)
+                    }
                     None => crossed(&placed.shape, from, way, more),
                 };
                 if let Some((near, far)) = within
@@ -139,14 +154,7 @@ fn crossed(shape: &Shape, from: V3, way: V3, more: f32) -> Option<(f32, f32)> {
         Shape::Limb { to, from_r, to_r } => limb(from, way, to, [from_r + more, to_r + more]),
         Shape::Bough { .. } => {
             let bend = Bend::of(shape)?;
-            let mut last = 0.0;
-            let each = bend.stretches(0.01).skip(1).filter_map(|t| {
-                let start = bend.at(last);
-                let ends = [last, t].map(|t| bend.radius(t) + more);
-                last = t;
-                limb(sub(from, start), way, sub(bend.at(t), start), ends)
-            });
-            each.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+            along(rods(&bend), from, way, more)
         }
         Shape::Crystal { .. } => Faces::of(shape)?.crossed(from, way, more),
         Shape::Box(..) | Shape::Ring { .. } | Shape::Blade { .. } | Shape::Web { .. } => {
@@ -158,6 +166,24 @@ fn crossed(shape: &Shape, from: V3, way: V3, more: f32) -> Option<(f32, f32)> {
             Some(out)
         }
     }
+}
+
+/// The stretches a bent limb is taken for.
+fn rods(bend: &Bend) -> impl Iterator<Item = Rod> {
+    let mut last = 0.0;
+    bend.stretches(0.01).skip(1).map(move |t| {
+        let start = bend.at(last);
+        let ends = [last, t].map(|t| bend.radius(t));
+        last = t;
+        (start, sub(bend.at(t), start), ends)
+    })
+}
+
+/// Between which distances a line is inside any of them.
+fn along(rods: impl Iterator<Item = Rod>, from: V3, way: V3, more: f32) -> Option<(f32, f32)> {
+    let each = rods
+        .filter_map(|(start, to, ends)| limb(sub(from, start), way, to, ends.map(|r| r + more)));
+    each.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
 }
 
 /// The same for a straight limb, with its radius at each end.
@@ -286,7 +312,7 @@ mod tests {
                 bow: [0.02, 0.03, 0.0],
                 sway: [0.0, 0.01, 0.01],
                 from_r: 0.2,
-                to_r: 0.12,
+                to_r: 0.16,
             },
         ];
         let mut met = 0;

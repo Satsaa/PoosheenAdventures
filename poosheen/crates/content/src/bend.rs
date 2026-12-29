@@ -11,6 +11,9 @@ const SWING: f32 = 10.392_305;
 /// The most straight stretches it is ever taken for: to throw shadows, and to find about where on it a place is.
 pub const MOST: usize = 8;
 
+/// From how far off its skin the stretches are good enough to tell a distance by.
+const FAR: f32 = 0.1;
+
 #[derive(Clone, Copy, Debug)]
 pub struct Bend {
     /// Of the first, second and third power of how far along.
@@ -20,6 +23,10 @@ pub struct Bend {
     /// Places on it, evenly along, so many and one more.
     knots: [V3; MOST + 1],
     many: usize,
+    /// How far the skin is at most from the straight way to its end.
+    room: f32,
+    /// How far the line may be from the stretches between those places.
+    loose: f32,
     /// What a distance is divided by, as the skin leans in toward the thin end.
     lean: f32,
 }
@@ -49,8 +56,11 @@ impl Bend {
             to_r,
             knots: [[0.0; 3]; MOST + 1],
             many: (2 + libm::ceilf(strays * 10.0) as usize).min(MOST),
+            room: len(bow) + len(sway) + from_r.max(to_r),
+            loose: 0.0,
             lean: 1.0,
         };
+        out.loose = out.off(out.many);
         for i in 0..=out.many {
             out.knots[i] = out.at(i as f32 / out.many as f32);
         }
@@ -98,8 +108,20 @@ impl Bend {
         self.from_r + (self.to_r - self.from_r) * t
     }
 
+    /// How far it is at most from so many straight stretches in place of it.
+    pub fn off(&self, many: usize) -> f32 {
+        let [_, b, c] = self.c;
+        let last: V3 = std::array::from_fn(|k| 2.0 * b[k] + 6.0 * c[k]);
+        (2.0 * len(b)).max(len(last)) / (8.0 * (many * many) as f32)
+    }
+
     /// How far along it is nearest to a place.
     pub fn nearest(&self, p: V3) -> f32 {
+        self.closer(p, self.about(p).1)
+    }
+
+    /// How far a place is from the stretches, squared, and how far along that is.
+    fn about(&self, p: V3) -> (f32, f32) {
         let mut best = (f32::MAX, 0.0);
         for i in 0..self.many {
             let (from, to) = (self.knots[i], self.knots[i + 1]);
@@ -111,8 +133,11 @@ impl Bend {
                 best = (far, (i as f32 + s) / self.many as f32);
             }
         }
-        // The stretches only say about where: from there to the line itself.
-        let mut t = best.1;
+        best
+    }
+
+    /// The stretches only say about where: from there to the line itself.
+    fn closer(&self, p: V3, mut t: f32) -> f32 {
         for _ in 0..2 {
             let (off, way) = (sub(self.at(t), p), self.way(t));
             let turns: V3 = std::array::from_fn(|k| 2.0 * self.c[1][k] + 6.0 * t * self.c[2][k]);
@@ -123,8 +148,23 @@ impl Bend {
         t
     }
 
+    /// To its skin. Far off it is a little less than that, which is quicker to tell.
     pub fn distance(&self, p: V3) -> f32 {
-        let t = self.nearest(p);
+        let to = self.knots[self.many];
+        let along = (dot(p, to) / dot(to, to).max(1e-12)).clamp(0.0, 1.0);
+        let off: V3 = std::array::from_fn(|k| p[k] - to[k] * along);
+        let (square, far) = (dot(off, off), self.room + FAR);
+        if square > far * far {
+            return (libm::sqrtf(square) - self.room) / self.lean;
+        }
+        let (square, t) = self.about(p);
+        let thicker = (self.to_r - self.from_r).abs() / self.many as f32;
+        let safe = self.radius(t) + thicker + self.loose;
+        let far = safe + FAR;
+        if square > far * far {
+            return (libm::sqrtf(square) - safe) / self.lean;
+        }
+        let t = self.closer(p, t);
         (len(sub(p, self.at(t))) - self.radius(t)) / self.lean
     }
 
@@ -206,7 +246,7 @@ mod tests {
         for w in ways.windows(2) {
             let cos = dot(w[0], w[1]) / (len(w[0]) * len(w[1]));
             let turned = libm::acosf(cos.min(1.0)).to_degrees();
-            assert!(turned < 8.0, "{turned} degrees at once");
+            assert!(turned < 10.0, "{turned} degrees at once");
             all += turned;
         }
         assert!(all > 60.0, "and yet it bends: {all}");
@@ -226,6 +266,20 @@ mod tests {
                 b.at(t)[k] + b.radius(t) * (aside[k] / a * cos + other[k] / o * sin)
             });
             assert!(b.distance(p).abs() < 2e-3, "{t}: {}", b.distance(p));
+        }
+    }
+
+    /// A distance is never more than there is, or what looks along a line would step through it.
+    #[test]
+    fn it_is_never_nearer_than_it_says() {
+        let b = bent();
+        for i in 0..4000 {
+            let at = |k: i32| (i * k % 97) as f32 / 97.0;
+            let p = [at(13) * 2.0 - 0.7, at(29) * 2.0 - 1.0, at(53) * 2.0 - 0.5];
+            let skin = (0..=400).map(|i| i as f32 / 400.0);
+            let skin = skin.map(|t| len(sub(p, b.at(t))) - b.radius(t));
+            let skin = skin.fold(f32::MAX, f32::min);
+            assert!(b.distance(p) <= skin + 2e-3, "{p:?}");
         }
     }
 

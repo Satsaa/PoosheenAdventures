@@ -4,5 +4,6 @@
     tags: ["stone", "wood"],
     models: [("hung-gate", 1)],
     solid: true,
+    flanked: true,
     gate: (needs: Can("shoot")),
 )

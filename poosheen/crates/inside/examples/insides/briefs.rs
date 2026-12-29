@@ -31,6 +31,7 @@ pub fn brief(content: &Content, name: &str, seed: u64) -> Brief {
     };
     let exit = |x: i32, mouth: Mouth, first: bool| Entrance {
         at: Point::new(x, 0),
+        field: 0,
         facing: Dir8::S,
         mouth,
         first,

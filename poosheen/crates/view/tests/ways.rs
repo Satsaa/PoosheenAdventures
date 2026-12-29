@@ -7,7 +7,13 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// What is seen as a way down or up.
-const WAYS: [&str; 6] = [
+const WAYS: [&str; 12] = [
+    "flight-down",
+    "flight-up",
+    "house-ladder-down",
+    "house-ladder-up",
+    "spiral-down",
+    "spiral-up",
     "hatch",
     "hidden-hatch",
     "ladder-up",
@@ -35,7 +41,7 @@ fn a_click_on_a_hatch_or_stairs_goes_there() {
         .map(|(i, ..)| i.index)
         .collect();
     let mut left: Vec<usize> = vec![EACH; content.things.len()];
-    let (mut tried, mut within, mut wrong) = (0, 0, Vec::new());
+    let (mut tried, mut wrong) = (0, Vec::new());
     for (k, a) in world.areas.iter().enumerate() {
         for t in a.things.iter().filter(|t| ways.contains(&t.thing)) {
             let own = (k as u32, t.at);
@@ -44,13 +50,11 @@ fn a_click_on_a_hatch_or_stairs_goes_there() {
                 .filter(|(from, _)| *from == own)
                 .map(|(_, to)| to)
                 .collect();
-            // Those that come up again on the floor they go down from are few, and were what failed.
-            let same = ends.iter().any(|e| e.0 == own.0);
             let many = &mut left[usize::from(t.thing)];
-            if *many == 0 && !(same && within < EACH) {
+            if *many == 0 {
                 continue;
             }
-            *many = many.saturating_sub(1);
+            *many -= 1;
             v.visit_at(own, None);
             // What bars it is opened first.
             let mut there = false;
@@ -69,14 +73,13 @@ fn a_click_on_a_hatch_or_stairs_goes_there() {
                 }
             }
             tried += 1;
-            within += usize::from(same);
             if !there {
                 let name = &content.things[Ref::new(t.thing)].name;
                 wrong.push(format!("{name} at {:?} of area {k}", t.at));
             }
         }
     }
-    assert!(tried > 8 && within > 0, "{tried} tried, {within} within");
+    assert!(tried > 8, "{tried} tried");
     assert!(wrong.is_empty(), "{tried} tried\n{}", wrong.join("\n"));
 }
 
@@ -106,20 +109,24 @@ fn the_small_map_leads_where_it_shows() {
     // Its corners are no land.
     v.mini_tap(0, 0);
     assert_eq!(v.tile_under(320.0, 200.0), to);
-    // The first place of two floors: a plate leads to the other one, and there one leads back.
-    let plate = |v: &mut Viewer, to: &dyn Fn(usize) -> bool| {
-        inside(v);
-        (0..7).any(|n| {
-            v.mini_tap(5, 7 + 10 * n);
-            to(v.areas().1)
-        })
+    // A place of two floors: the plates are over each other as those are, and one is back where it was bright.
+    let world = maker.make(1, &|_, _| true).expect("a world").world.clone();
+    let base = |k: usize| world.areas[k].name.rsplit_once(", floor ").map(|n| n.0);
+    let place = |k: usize| (0..world.areas.len()).filter(move |o| base(k) == base(*o));
+    let two = |k: &usize| base(*k).is_some() && place(*k).count() == 2;
+    let first = (0..world.areas.len()).find(two).expect("two floors");
+    let mut both: Vec<usize> = place(first).collect();
+    both.sort_by_key(|k| -world.areas[*k].floor);
+    let [upper, lower] = both[..] else {
+        panic!("{both:?}")
     };
-    let two = (1..v.areas().0.len()).any(|k| {
-        v.go(k, None);
-        plate(&mut v, &|now| now != k) && {
-            assert!(plate(&mut v, &|now| now == k), "no way back to {k}");
-            true
-        }
-    });
-    assert!(two, "no place has two floors");
+    let ends = world.links.iter().flat_map(|l| [l.from, l.to]);
+    let mut ends = ends.filter(|e| e.0 as usize == upper);
+    v.visit_at(ends.next().expect("a way there"), None);
+    inside(&mut v);
+    v.mini_tap(5, 17);
+    assert_eq!(v.areas().1, lower);
+    inside(&mut v);
+    v.mini_tap(5, 7);
+    assert_eq!(v.areas().1, upper);
 }

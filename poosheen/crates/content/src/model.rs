@@ -59,6 +59,9 @@ pub struct Model {
     /// Let into the floor: a grille, a vent, a well. In a doorway it is part of the floor there, and not made as high as
     /// what fills one.
     pub sunk: bool,
+    /// Part of the ground it lies on, like grass and puddles: no line goes around it, only those within stay. Nobody has to
+    /// say so of what a thing that [`crate::Thing::is_ground`] looks like.
+    pub ground: bool,
     /// How well fallen snow stays on it, 0 to 1. Unsaid it is all for things and little for whoever is warm.
     pub snow: Option<f32>,
     /// Whether water at its foot shows a picture of it made from below, or its usual one upside down. Unsaid its shape
@@ -155,6 +158,7 @@ impl Default for Model {
             square: false,
             runs: false,
             sunk: false,
+            ground: false,
             snow: None,
             underside: None,
             kin: Arc::default(),
@@ -763,6 +767,10 @@ pub struct Skin {
     /// Has no line around it: flame, light, mist.
     #[serde(default)]
     pub bare: bool,
+    /// Pressed into the ground or cut into it, not laid on it: a footprint, a crack, a rune. It is made as if it lay there,
+    /// and baked as the hollow it would leave, its sides facing inward. It has no line, no height and no shadow.
+    #[serde(default)]
+    pub pressed: bool,
     /// What is covered in it is never drawn: it is a mark that says where something is made of particles, how wide
     /// that is and in which colors, and the particles that come from [`crate::mood::Origin::Mark`] with the same
     /// word are all one sees of it: `Some("fire")`.

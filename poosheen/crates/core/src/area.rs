@@ -3,6 +3,7 @@
 //! Content is referred to by number; the numbers are those of the loaded content.
 
 use crate::geom::{Dir8, Point, Tri};
+use std::collections::BTreeSet;
 
 /// What a triangle of a tile is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
@@ -124,9 +125,41 @@ pub struct Building {
     pub seed: u32,
     /// How much of it has fallen in, in percent.
     pub ruin: u8,
+    /// For a wall that goes on over land and water, how each tile of the footprint stands, row by row. Empty for
+    /// every other building.
+    pub stands: Vec<Stand>,
+}
+
+/// How a tile of a long wall stands.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub struct Stand {
+    /// Tiers its ground is above the building's level.
+    pub up: i8,
+    /// How far up the ground before it comes, in sixteenths of a tile: the wall is that much lower, and its top is
+    /// where it would be without. Below 0 it goes further down.
+    pub foot: i8,
+    /// Sides where the wall goes on, a bit each as in [`Tri`].
+    pub joins: u8,
+    /// Steps on its top: 1 up toward the north, -1 down.
+    pub steps: i8,
+    /// Water runs through below it.
+    pub arch: bool,
 }
 
 impl Building {
+    /// How a tile counted from the footprint's corner stands.
+    pub fn stand(&self, x: i32, y: i32) -> Stand {
+        let i = y * i32::from(self.w) + x;
+        let within = (0..i32::from(self.w)).contains(&x) && y >= 0;
+        let of = self.stands.get(i as usize).filter(|_| within);
+        of.copied().unwrap_or_default()
+    }
+
+    /// The level of the ground under such a tile.
+    pub fn level_at(&self, x: i32, y: i32) -> i8 {
+        self.level + self.stand(x, y).up
+    }
+
     /// The triangles of a tile, counted from the footprint's corner, that it covers.
     pub fn cell(&self, x: i32, y: i32) -> u8 {
         if (0..i32::from(self.w)).contains(&x) && (0..i32::from(self.h)).contains(&y) {
@@ -134,6 +167,32 @@ impl Building {
             self.cells.get(i as usize).copied().unwrap_or(0)
         } else {
             0
+        }
+    }
+}
+
+/// Finds out for all long walls among some buildings on which sides each tile goes on in the next one.
+pub fn join(all: &mut [Building]) {
+    let on = |b: &Building| {
+        let at = b.at;
+        let tiles = (0..i32::from(b.h)).flat_map(|y| (0..i32::from(b.w)).map(move |x| (x, y)));
+        let there: Vec<Point> = tiles
+            .filter(|(x, y)| b.cell(*x, *y) != 0)
+            .map(|(x, y)| Point::new(at.x + x, at.y + y))
+            .collect();
+        there
+    };
+    let walls = all.iter().filter(|b| !b.stands.is_empty());
+    let there: BTreeSet<Point> = walls.flat_map(on).collect();
+    for b in all {
+        for i in 0..b.stands.len() {
+            let w = i32::from(b.w).max(1);
+            let p = Point::new(b.at.x + i as i32 % w, b.at.y + i as i32 / w);
+            let mut joins = 0;
+            for t in Tri::ALL {
+                joins |= u8::from(there.contains(&p.step(t.side()))) << t as u8;
+            }
+            b.stands[i].joins = joins;
         }
     }
 }
@@ -168,6 +227,26 @@ pub struct Area {
     pub mood: Option<u16>,
     /// Whether it is the inside of a house.
     pub home: bool,
+    /// Which floor of its place it is: -2, -1, 1, 2 or 3. The open has 1, as has whatever one enters at the height of
+    /// its door. All floors of a place have the same tiles over each other.
+    pub floor: i8,
+}
+
+/// The lowest and the highest floor there is. None has the number 0.
+pub const FLOORS: (i8, i8) = (-2, 3);
+
+/// How many floors one goes up from one to the other: from 1 to -1 it is one down.
+pub const fn rise(from: i8, to: i8) -> i32 {
+    const fn height(floor: i8) -> i32 {
+        floor as i32 - (floor > 0) as i32
+    }
+    height(to) - height(from)
+}
+
+/// The floor that many above.
+pub const fn floor_above(from: i8, up: i32) -> i8 {
+    let height = from as i32 - (from > 0) as i32 + up;
+    (height + (height >= 0) as i32) as i8
 }
 
 #[derive(Clone, Debug)]
@@ -197,6 +276,7 @@ impl Area {
             shade: Vec::new(),
             mood: None,
             home: false,
+            floor: 1,
         }
     }
 

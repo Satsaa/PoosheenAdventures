@@ -8,4 +8,5 @@
     door: (ramp: "soot", knob: "iron", head: Arched, size: (0.9, 1.1)),
     chimney: ("castle", 1),
     climbers: [("leaf", 0.12)],
+    climbs: [(Ladder, 3), (Spiral, 1), (Flight, 3)],
 )

@@ -25,6 +25,7 @@
         habitat: Some((never: ["cold", "wet", "bog", "aloft"])),
     ),
     model: (
+        gnarl: 0.08,
         front: 0.4,
         kinds: 4,
         dials: [("own", (0.68, 1.1))],

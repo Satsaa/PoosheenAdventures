@@ -10,4 +10,5 @@
     chimney: ("castle", 0.9),
     climbers: [("leaf", 0.45)],
     night: 0.2,
+    climbs: [(Ladder, 0.1), (Spiral, 3), (Flight, 5)],
 )

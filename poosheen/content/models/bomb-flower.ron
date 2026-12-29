@@ -1,5 +1,6 @@
 // A flower that grows a bomb.
 (
+    gnarl: 0.08,
     front: 0.5,
     skins: [
         (ramp: "leaf"),

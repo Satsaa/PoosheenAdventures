@@ -8,4 +8,5 @@
     trim: [("white", 2), ("roof-red", 1)],
     windows: (size: (0.4, 0.4), head: Square, glass: "soot", bars: (1, 1), share: 0.35, lit: (ramp: "window-light", share: 0.2)),
     door: (ramp: "roof-red", knob: "iron", head: Square, size: (0.96, 1.35)),
+    climbs: [(Ladder, 8), (Spiral, 0.5), (Flight, 1)],
 )

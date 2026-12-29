@@ -81,6 +81,12 @@ earned by what is there (outline, overlap, seam, fold) and stay unbroken; small 
 16 px. Light is live: each pixel has a normal, height and shine; light is banded, never a smooth
 gradient. Point lights and cast shadows can each be switched off.
 
+A line says that something can be met, used or picked up. What is merely part of the ground (litter, stones one walks over,
+tracks, runes, drifts) has none around it, only those within: `Thing::is_ground` tells from what a thing is, and
+`ground: Some(true)` or `Some(false)` in its file overrules that. Prints, cracks and runes have a `pressed` skin: they are
+made as if they lay on the ground and baked as the hollow they would leave. What is flat on the ground has no shadow.
+No model brings a patch of ground of its own.
+
 Shadows of things and creatures come from their models and not from their pictures: each drawing carries the simple
 shapes it was baked from (`art::Part`), and the card lays the shadow of each shape in the light of the sun, the moon or
 a lamp onto the pixels of the world (`view/src/throw.rs`, `mask.wgsl`). So they stand at the foot, move with the drawing
@@ -534,6 +540,11 @@ scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is 
 - **Boats** lie at docks with water all around them, one for every `room` tiles of it, and a dock is only built on water
   that has room for one. A use keeps `bank` tiles off any water. What was sown on a plot with a `ground` stands in line, and
   the plot's border is whole but for the gate its path leads to.
+- **Town walls** are one closed line, open only at gates and posterns. `town::rise` tells, tile by tile, on what tier the
+  wall stands and how far its foot is up or down: ground that stays higher or lower for `walls.rise` tiles along the wall
+  takes the top along by a whole tile, with steps or a tower there; anything shorter only moves the foot, half a tile
+  up or down, below a level top. In water a wall has arches with bars. `Building::stands` holds this for each tile, and
+  `core_::join` which sides go on into the next piece, so that no piece shows an end where the wall has none.
 - **What sets a town apart** is a file in `characters`: gardeners, lamplighters, a crooked place. It adds ways to build,
   plots, squares, uses and dressings of its own (`dress`) to the kind of settlement it is drawn for, and its tags become
   words of the town, which dressings, `households` and `themes` can ask for.

@@ -1,5 +1,6 @@
 // A root that came through the roof. Its ends feel about.
 (
+    gnarl: 0.1,
     front: 0.55,
     skins: [
         (ramp: "bark", grain: Some(Wood(0.06))),

@@ -9,15 +9,19 @@ use crate::scene::{Acts, Art, Body, Clip, Ember};
 use crate::tempo::{Pace, Paces};
 use crate::things::{How, Things};
 use art::{Bitmap, Palette};
+use content::storeys::{self, Climb, Leads};
 use content::ways::{Face, REACH};
-use content::{Content, Effect, Model, Ref, Role, Stands};
+use content::{Content, Effect, Model, Ramp, Ref, Role, Stands, Thing};
 use core_::geom::Dir8;
 use core_::wire::write;
-use core_::{Area, AreaKind, Building, Form, Grown, Placed, Point, Rng, Tri};
+use core_::{Area, AreaKind, Building, Form, Grown, Placed, Point, Rng, Tile, Tri};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use tiles::{CHUNK, Instance, Key, Layer, Laying, Plan, Tileset, span_height};
+
+/// Where an opening leads, and of what that is which is seen in it: the wall around it, or the floor before it.
+type Way = (Leads, Option<Ref<Ramp>>);
 
 pub struct Looks {
     content: Arc<Content>,
@@ -137,7 +141,7 @@ impl Looks {
                             x,
                             y,
                             order: i.order + b.at.y * self.px,
-                            level: b.level,
+                            level: b.level + i.level,
                             ..*i
                         });
                     }
@@ -273,11 +277,41 @@ impl Looks {
         (house || body()).then_some(HOUSE)
     }
 
+    /// Where the opening of a thing leads, if it has one that shows it, and what is seen in it is of. `leads` is
+    /// what is known of that: what nobody has joined to anything tells by itself, or goes to the next room.
+    fn way(&self, area: &Area, thing: &Placed, leads: Option<Leads>) -> Option<Way> {
+        let known = usize::from(thing.thing) < self.content.things.len();
+        let kind = known.then(|| &self.content.things[Ref::new(thing.thing)])?;
+        let leads = leads.or_else(|| storeys::told(kind)).unwrap_or_default();
+        // Down a ladder there are no steps, but the sides of its shaft, that go into the dark.
+        let ladder = Climb::Ladder.tag(Leads::Down);
+        let shaft = kind.tags.iter().any(|t| Some(t.0.as_str()) == ladder);
+        let leads = if shaft { Leads::Level } else { leads };
+        let cell = area.tile(thing.at).and_then(Tile::whole);
+        // A hole in the floor is of what the floor is. Under the sky a mouth is of its own stuff, or it would be of the turf
+        // that hangs over it, and so is what stands free.
+        let hole = kind.stands == Stands::Floor && kind.shows_way() && !kind.bars();
+        let walled =
+            |form: Form| matches!(form, Form::Wall { .. }) && area.kind != AreaKind::Surface;
+        let of = cell.filter(|c| walled(c.form) || hole && !kind.solid && c.form == Form::Floor);
+        // To the next room runs the floor one stands on before the door.
+        let of = of.map(|c| {
+            let before = area.tile(thing.at.step(thing.facing));
+            let floor = before.and_then(Tile::whole);
+            let floor = floor.filter(|f| leads == Leads::Level && f.form == Form::Floor);
+            floor.unwrap_or(c)
+        });
+        let of = of.filter(|c| usize::from(c.material) < self.content.materials.len());
+        let of = of.map(|c| self.content.materials[Ref::new(c.material)].ramp);
+        kind.shows_way().then_some((leads, of))
+    }
+
     /// A thing by itself, on a wall or anywhere else.
     fn seen(
         &self,
         thing: &Placed,
         wall: Option<Face>,
+        way: Option<Way>,
         beside: &[Dir8],
         home: Option<Ref<content::Biome>>,
         signs: &[u8],
@@ -298,7 +332,7 @@ impl Looks {
             Vec::new()
         };
         self.things
-            .body_in(thing, wall, beside, home, wears, signs, clip)
+            .body_in(thing, wall, way, beside, home, wears, signs, clip)
     }
 
     /// Rows of a building that show in a chunk. A picture may reach over several, and is then laid with each.
@@ -590,6 +624,17 @@ impl Art for Looks {
         Some(self.baker.building_room(&plan, part))
     }
 
+    fn wades(&self, id: StripId) -> bool {
+        let set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
+        let key = piece_of(id).and_then(|p| set.key(p)).cloned();
+        drop(set);
+        let Some(Key::Shell { plan, row, part }) = key else {
+            return false;
+        };
+        let lots = self.lots.lock().unwrap_or_else(PoisonError::into_inner);
+        lots.get(&plan).is_some_and(|p| p.wades(row, part))
+    }
+
     fn fires(&self, id: StripId) -> Option<Arc<Fires>> {
         self.things.fires(id)
     }
@@ -637,7 +682,30 @@ impl Art for Looks {
         }
     }
 
-    fn body(&self, area: &Area, thing: &Placed, beside: &[Dir8], signs: &[u8]) -> Option<Body> {
+    fn meets(&self, thing: &Placed, way: Dir8, other: &Placed) -> bool {
+        let kind = |t: &Placed| {
+            let known = usize::from(t.thing) < self.content.things.len();
+            known.then(|| &self.content.things[Ref::new(t.thing)])
+        };
+        // What one goes through has its sides left and right of the way it looks.
+        let side = || {
+            let ((x, y), (dx, dy)) = (way.delta(), other.facing.delta());
+            x * dx + y * dy == 0
+        };
+        let joins = |t: &Thing| t.models.iter().any(|m| self.content.models[m.0].joins());
+        thing.thing == other.thing
+            || kind(other).is_some_and(|o| o.flanked) && side() && kind(thing).is_some_and(joins)
+    }
+
+    fn body(
+        &self,
+        area: &Area,
+        thing: &Placed,
+        beside: &[Dir8],
+        signs: &[u8],
+        leads: Option<Leads>,
+    ) -> Option<Body> {
+        let way = self.way(area, thing, leads);
         let wall = self.wall_at(area, thing);
         // In a doorway it goes from side to side of it, whichever way that looks.
         let turned = match wall {
@@ -655,7 +723,7 @@ impl Art for Looks {
         self.raised(
             area,
             thing,
-            self.seen(thing, wall, beside, home, signs, "idle")?,
+            self.seen(thing, wall, way, beside, home, signs, "idle")?,
         )
     }
 
@@ -705,7 +773,7 @@ impl Art for Looks {
     }
 
     fn actor(&self, thing: &Placed, clip: Clip) -> Option<Body> {
-        self.seen(thing, None, &[], None, &[], clip.name())
+        self.seen(thing, None, None, &[], None, &[], clip.name())
     }
 
     fn lift(&self, area: &Area, at: Point) -> i32 {

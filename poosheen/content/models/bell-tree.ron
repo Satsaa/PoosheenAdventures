@@ -1,5 +1,6 @@
 // A dead tree with a bell for everybody who did not come home. They ring by turns, and never all.
 (
+    gnarl: 0.08,
     front: 0.5,
     kinds: 4,
     lets: [("n", "6")],

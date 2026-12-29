@@ -1,5 +1,6 @@
 // Old, bare and hollow. Something at the bottom of it is awake.
 (
+    gnarl: 0.08,
     front: 0.55,
     kinds: 6,
     dials: [("wide", (0.8, 1.2)), ("high", (0.78, 1.25))],

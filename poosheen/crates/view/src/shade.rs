@@ -161,7 +161,11 @@ impl Land<'_> {
 
     fn built(&self, x: f32, row: f32) -> bool {
         let (p, t) = self.tile(x, row);
-        let on = |b: &&Building| b.cell(p.x - b.at.x, p.y - b.at.y) >> t as u8 & 1 != 0;
+        let on = |b: &&Building| {
+            let (x, y) = (p.x - b.at.x, p.y - b.at.y);
+            // A wall that climbs is on the lamp's level only here and there.
+            b.cell(x, y) >> t as u8 & 1 != 0 && i32::from(b.level_at(x, y)) == self.level
+        };
         self.buildings.iter().any(on)
     }
 
@@ -265,7 +269,8 @@ fn land(area: &Area, px: i32, spot: Spot, far: f32, scale: f32) -> Row {
     let tile = Point::new(spot.at.x.div_euclid(px), spot.at.y.div_euclid(px));
     let tiles = (far / px as f32) as i32 + 2;
     let near = |b: &&Building| {
-        i32::from(b.level) == level
+        let most = b.stands.iter().map(|s| s.up).max().unwrap_or(0);
+        (i32::from(b.level)..=i32::from(b.level + most)).contains(&level)
             && b.at.x <= tile.x + tiles
             && b.at.y <= tile.y + tiles
             && b.at.x + i32::from(b.w) >= tile.x - tiles

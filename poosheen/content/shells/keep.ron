@@ -13,4 +13,5 @@
     towers: (share: 0.7, wide: 2, over: 0.9, roof: Flat(parapet: 0.3, crenels: true)),
     climbers: [("leaf", 0.5)],
     night: 0.2,
+    climbs: [(Ladder, 0.1), (Spiral, 3), (Flight, 5)],
 )

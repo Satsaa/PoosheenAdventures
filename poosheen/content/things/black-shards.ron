@@ -3,5 +3,6 @@
     about: "So sharp that one only notices later, by the footprints.",
     tags: ["stone", "dark", "cave"],
     models: [("black-shards", 1)],
+    ground: Some(true),
     strays: 0.2,
 )

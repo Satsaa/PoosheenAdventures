@@ -1,5 +1,6 @@
 // A pine bowed down by snow, and by something before that.
 (
+    gnarl: 0.04,
     front: 0.5,
     kinds: 6,
     dials: [("wide", (0.8, 1.2)), ("high", (0.78, 1.25))],

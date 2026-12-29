@@ -1,0 +1,23 @@
+// Wet rocks around a hole, with weed on them, in a wall that looks any way but at the viewer: see archway-aside.
+(
+    kinds: 5,
+    skins: [
+        (ramp: "depth"),
+        (ramp: "stone", grain: Some(Rock(0.3))),
+        (ramp: "teal", grain: Some(Rock(0.2))),
+        (ramp: "swamp"),
+        (ramp: "coral"),
+        (ramp: "white"),
+    ],
+    local: [1],
+    parts: [
+        (skin: 0, shape: Box((0.4, 0.42, 0.012), 0), at: (0, 0.06, 0.01)),
+        (skin: 1, times: 6, shape: Egg(("roll(0.09, 0.17, 1)", "roll(0.13, 0.24, 2)", "roll(0.07, 0.16, 3)")), at: ("(0.38 + roll(0.09, 0.17, 1)) * ((i % 2) * 2 - 1)", "0.33 * floor((i - 1) / 2) - 0.27 + roll(-0.07, 0.07, 27)", 0.05), turn: (0, 0, "roll(-25, 25, 28)")),
+        (skin: 1, times: 4, shape: Egg(("roll(0.05, 0.08, 29)", "roll(0.05, 0.09, 30)", 0.08)), at: ("roll(0.46, 0.62, 31) * ((i % 2) * 2 - 1)", "roll(-0.3, 0.5, 32)", 0.14)),
+        (skin: 1, times: 4, shape: Egg(("roll(0.15, 0.29, 5)", "roll(0.09, 0.16, 6)", "roll(0.13, 0.18, 7)")), at: ("0.29 * (i - 2.5) + roll(-0.05, 0.05, 33)", "-0.38 - roll(0.09, 0.16, 6)", 0.1), turn: (0, 0, "roll(-12, 12, 9)")),
+        (skin: 2, shape: Egg((0.16, 0.18, 0.13)), at: (0.56, 0.38, 0.05), mirror: true),
+        (skin: 3, times: 5, shape: Limb(to: ("roll(-0.05, 0.05, 15)", "roll(0.1, 0.2, 16)", -0.04), from_r: 0.036, to_r: 0.012), at: ("0.16 * (i - 3)", -0.4, 0.2)),
+        (skin: 4, times: 3, shape: Limb(to: ("0.1 * (i - 2)", 0.11, 0.04), from_r: 0.03, to_r: 0.02), at: (0.58, 0.46, 0.1)),
+        (skin: 5, times: 6, shape: Ball("roll(0.025, 0.04, 17)"), at: ("roll(0.5, 0.64, 18) * ((i % 2) * 2 - 1)", "roll(-0.2, 0.5, 19)", 0.17)),
+    ],
+)

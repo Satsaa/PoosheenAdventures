@@ -1,5 +1,6 @@
 // Tall, thin and half bare. What boughs it has left carry the snow.
 (
+    gnarl: 0.1,
     front: 0.5,
     kinds: 8,
     dials: [("tall", (0.78, 1.3)), ("bend", (0.04, 0.15)), ("reach", (0.2, 0.36)), ("thin", (0, 1))],

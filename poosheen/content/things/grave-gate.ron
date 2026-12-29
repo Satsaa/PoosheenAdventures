@@ -3,5 +3,6 @@
     about: "It creaks when somebody goes in. It does not when somebody comes out.",
     tags: ["grave"],
     models: [("grave-gate", 1)],
+    flanked: true,
     light: (color: 0xffb060, reach: 3, height: 1.1, power: 0.75, flicker: 0.25),
 )

@@ -184,10 +184,11 @@ impl Work<'_> {
         }
     }
 
-    /// Learns what may stand about the buildings there are.
+    /// Learns what may stand about the buildings there are, its own and those that were here before.
     pub fn heed(&mut self) {
-        for h in &self.houses {
-            for (p, high) in self.content.bounds(&h.building) {
+        let own = self.houses.iter().map(|h| &h.building);
+        for b in own.chain(&self.g.area.buildings) {
+            for (p, high) in self.content.bounds(b) {
                 if let Some(i) = self.g.index(p) {
                     self.most[i] = self.most[i].min(high);
                 }

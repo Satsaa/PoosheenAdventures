@@ -781,6 +781,7 @@ impl<'a> Body<'a> {
             glow: c.glow,
             grain: c.grain,
             bare: c.bare,
+            pressed: false,
             sheds: c.sheds,
             beams: false,
             sheer: c.sheer,

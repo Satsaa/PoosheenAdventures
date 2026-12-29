@@ -496,6 +496,7 @@ fn tales_fit_real_worlds() {
     let done = std::sync::Mutex::new(BTreeSet::new());
     let lights = std::sync::Mutex::new(Lights::default());
     let swimmers = std::sync::Mutex::new(0);
+    let bakers = std::sync::Mutex::new(0);
     let sat = std::sync::Mutex::new(BTreeSet::new());
     over(0..core_::trials(8), |seed| {
         let (made, facts, give) = real(seed, &c);
@@ -528,6 +529,9 @@ fn tales_fit_real_worlds() {
             all.night += own.night;
         }
         done.lock().unwrap().extend(acts);
+        let trades = t.people.iter().filter_map(|p| p.trade);
+        let bakes = trades.filter(|r| c.trades.name(*r) == "baker").count();
+        *bakers.lock().unwrap() += bakes;
         let (acted, walked) = plays_well(seed, &world, &play);
         nobody_is_lost(seed, &world, &play);
         *swimmers.lock().unwrap() += swims_well(seed, &world, &c);
@@ -595,6 +599,7 @@ fn tales_fit_real_worlds() {
         "up at night: {lights:?}"
     );
     let done = done.into_inner().unwrap();
+    let bakers = bakers.into_inner().unwrap();
     for clip in [
         "walk",
         "talk",
@@ -613,7 +618,12 @@ fn tales_fit_real_worlds() {
         "carry-bread",
         "fetch-water",
     ] {
-        assert!(done.contains(clip), "nobody is seen to {clip}: {done:?}");
+        // In a few small worlds there may be no baker.
+        let nobody = clip == "carry-bread" && bakers == 0;
+        assert!(
+            nobody || done.contains(clip),
+            "nobody is seen to {clip}: {done:?}"
+        );
     }
     let n = seen.into_inner().unwrap();
     println!(

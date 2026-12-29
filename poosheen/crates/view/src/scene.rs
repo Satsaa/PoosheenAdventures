@@ -17,6 +17,7 @@ use crate::snow::Stander;
 use crate::tempo::{Mover, Pace, Paces};
 use art::Palette;
 use content::mood::{Mood, Origin};
+use content::storeys::Leads;
 use content::{Content, Kind, Ref, Role, Snowy, Thing};
 use core_::{Area, Cell, Dir8, Form, Placed, Point, Rng, Tile, Tri, World};
 use pact::stage::{Act, Actor, Time};
@@ -155,6 +156,10 @@ pub trait Art: Send + Sync {
     fn room_soon(&self, id: StripId, _patience: Duration) -> Option<Option<[i32; 4]>> {
         Some(self.room(id))
     }
+    /// Whether it is part of a building that stands in water.
+    fn wades(&self, _id: StripId) -> bool {
+        false
+    }
     /// The ground of a chunk of [`CHUNK`] tiles, placed in pixels of the area.
     fn pieces(&self, area: &Area, chunk: Point) -> Vec<Piece>;
     /// The same bit by bit: does a little of it, about so many rows of tiles, and has it all once nothing is left to do.
@@ -164,9 +169,20 @@ pub trait Art: Send + Sync {
     }
     /// Gives pieces of the ground as many drawings as what moves of them is to have.
     fn pace(&self, _pieces: &mut [Piece], _paces: &Paces) {}
-    /// A thing, or `None` for one that is not seen. `beside` says on which sides another of its kind stands,
-    /// `signs` which signs it shows.
-    fn body(&self, area: &Area, thing: &Placed, beside: &[Dir8], signs: &[u8]) -> Option<Body>;
+    /// Whether a thing goes on to its neighbour that way, if it is one that joins: to another of its kind.
+    fn meets(&self, thing: &Placed, _way: Dir8, other: &Placed) -> bool {
+        thing.thing == other.thing
+    }
+    /// A thing, or `None` for one that is not seen. `beside` says on which sides something stands that it [meets](
+    /// Self::meets), `signs` which signs it shows, `leads` where one gets by it if it is joined to something.
+    fn body(
+        &self,
+        area: &Area,
+        thing: &Placed,
+        beside: &[Dir8],
+        signs: &[u8],
+        leads: Option<Leads>,
+    ) -> Option<Body>;
     /// The tiles a thing is seen at. One that spans several may have its picture on each.
     fn spread(&self, thing: &Placed, part: Option<&Part>) -> Vec<Point> {
         vec![part.and_then(|p| p.at).unwrap_or(thing.at)]
@@ -437,11 +453,13 @@ fn turned(area: &Area, tiles: &[(Point, Tile)], gone: &[u32]) -> Area {
     out
 }
 
-/// Everything that is seen of an area's things, with its index there, once for each tile it is seen at.
+/// Everything that is seen of an area's things, with its index there, once for each tile it is seen at. `ways`: see
+/// [`content::storeys::ways`].
 pub fn bodies<'a>(
     area: &'a Area,
     art: &'a dyn Art,
     parts: &'a Parts,
+    ways: &'a HashMap<Point, Leads>,
 ) -> impl Iterator<Item = (usize, Placed, Body)> {
     let all: Vec<(usize, Point)> = area
         .things
@@ -452,9 +470,9 @@ pub fn bodies<'a>(
             tiles.into_iter().map(move |p| (i, p))
         })
         .collect();
-    let spots: HashMap<(Point, i8), u16> = all
+    let spots: HashMap<(Point, i8), &Placed> = all
         .iter()
-        .map(|(i, p)| ((*p, area.things[*i].level), area.things[*i].thing))
+        .map(|(i, p)| ((*p, area.things[*i].level), &area.things[*i]))
         .collect();
     all.into_iter().filter_map(move |(i, at)| {
         let t = Placed {
@@ -463,10 +481,17 @@ pub fn bodies<'a>(
         };
         let beside: Vec<Dir8> = Dir8::ALL
             .into_iter()
-            .filter(|d| !d.diagonal() && spots.get(&(at.step(*d), t.level)) == Some(&t.thing))
+            .filter(|d| {
+                let other = spots.get(&(at.step(*d), t.level));
+                !d.diagonal() && other.is_some_and(|o| art.meets(&t, *d, o))
+            })
             .collect();
         let signs = parts.get(&(i as u32)).map_or(&[][..], |p| &p.signs);
-        let body = art.body(area, &t, &beside, signs)?;
+        // One goes in anywhere along what is wider than a tile.
+        let (w, h) = (i32::from(t.span.0.max(1)), i32::from(t.span.1.max(1)));
+        let mut tiles = (0..w * h).map(|i| Point::new(at.x + i % w, at.y + i / w));
+        let leads = tiles.find_map(|p| ways.get(&p)).copied();
+        let body = art.body(area, &t, &beside, signs, leads)?;
         Some((i, t, body))
     })
 }
@@ -584,7 +609,8 @@ impl Base {
                 own.push(Ref::new(s.entry));
             }
         }
-        for (i, t, body) in bodies(area, &*studio.art, guide.parts(index)) {
+        let ways = content::storeys::ways(world, content, index);
+        for (i, t, body) in bodies(area, &*studio.art, guide.parts(index), &ways) {
             let at = Point::new(t.at.x * px + body.at.x, t.at.y * px + body.at.y - body.up);
             let chunk = (at.y.div_euclid(px * CHUNK) * across + at.x.div_euclid(px * CHUNK))
                 .clamp(0, grid.len() as i32 - 1);
@@ -2150,6 +2176,10 @@ impl Supply for Scene {
 
     fn room_soon(&self, id: StripId, patience: Duration) -> Option<Option<[i32; 4]>> {
         self.studio.art.room_soon(id, patience)
+    }
+
+    fn wades(&self, id: StripId) -> bool {
+        self.studio.art.wades(id)
     }
 
     fn strip(&self, id: StripId) -> Fetch {

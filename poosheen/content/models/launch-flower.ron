@@ -1,5 +1,6 @@
 // A broad flower on a springy stem that throws who steps on it.
 (
+    gnarl: 0.08,
     front: 0.2,
     skins: [
         (ramp: "moss"),

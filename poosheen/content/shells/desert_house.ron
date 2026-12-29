@@ -11,4 +11,5 @@
     windows: (size: (0.36, 0.44), head: Arched, glass: "soot", share: 0.6, lit: (ramp: "window-light", share: 0.5)),
     door: (ramp: "brick_blue", knob: "brass", head: Arched),
     awning: (cloths: [("roof-red", 1), ("gold", 1), ("mint", 1)], likely: 0.6, wide: 2),
+    climbs: [(Ladder, 3), (Spiral, 1), (Flight, 3)],
 )

@@ -1,9 +1,9 @@
 // Where a spell hit the ground. It has cooled at the rim, and not at all in the middle.
 (
     skins: [
-        (ramp: "soot", grain: Some(Rock(0.12)), bare: true),
-        (ramp: "~-dim", glow: 0.5, bare: true),
-        (ramp: "~-glow", glow: 0.9, bare: true),
+        (ramp: "soot", grain: Some(Rock(0.12)), pressed: true),
+        (ramp: "~-dim", glow: 0.5, pressed: true),
+        (ramp: "~-glow", glow: 0.9, pressed: true),
         (ramp: "~-glow", glow: 1, bare: true, sheds: Some("~-motes")),
     ],
     bones: [(name: "hot", at: (0, 0, 0.03))],

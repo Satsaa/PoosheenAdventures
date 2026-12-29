@@ -1,5 +1,6 @@
 // Thick leaves full of water, with thorns to say whose it is. Once in its life it flowers, and that takes all it has.
 (
+    gnarl: 0.08,
     front: 0.5,
     kinds: 6,
     dials: [("big", (0.65, 1.2)), ("many", (5, 9.4))],

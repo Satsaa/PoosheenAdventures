@@ -5,4 +5,5 @@
     models: [("bolted-gate", 1)],
     aside: Some("bolted-gate-aside"),
     solid: true,
+    flanked: true,
 )

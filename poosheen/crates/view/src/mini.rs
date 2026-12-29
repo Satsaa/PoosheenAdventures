@@ -6,6 +6,7 @@ use crate::book::Image;
 use crate::guide::{Guide, Sort};
 use crate::overview::{POINTED, ROUND};
 use crate::scene::Scene;
+use content::storeys::{Leads, leads};
 use content::{Content, Ref, Thing};
 use core_::{Area, AreaKind, Cell, Form, Point, World};
 use std::collections::{BTreeMap, BTreeSet};
@@ -119,8 +120,8 @@ fn letter(c: char) -> [u8; 5] {
         '8' => [7, 5, 7, 5, 7],
         '9' => [7, 5, 7, 1, 6],
         '0' => [7, 5, 5, 5, 7],
-        'B' => [6, 5, 6, 5, 6],
-        _ => [7, 4, 6, 4, 4],
+        '-' => [0, 0, 7, 0, 0],
+        _ => [0; 5],
     }
 }
 
@@ -144,8 +145,8 @@ enum Part {
 
 struct Floor {
     area: usize,
-    /// From the one that is entered first, up or down.
-    storey: i32,
+    /// Its number, as of [`Area::floor`].
+    storey: i8,
     boss: bool,
 }
 
@@ -334,7 +335,7 @@ impl Mini {
         };
         if inside {
             m.rooms(area, world);
-            m.floors = floors(world, guide, content, scene.index);
+            m.floors = floors(world, guide, scene.index);
         } else {
             m.country(area, scene, content);
         }
@@ -707,7 +708,7 @@ impl Mini {
                     let outside = world.areas.get(other.0 as usize);
                     let sign = if outside.is_some_and(|a| a.dim.is_none()) {
                         OUT
-                    } else if rises(world, content, own) == Some(true) {
+                    } else if leads(world, content, own, other) == Leads::Up {
                         UP
                     } else {
                         DOWN
@@ -938,11 +939,7 @@ impl Mini {
                     out.put(x, top + y - k as i32, c);
                 }
             }
-            let name = if f.storey < 0 {
-                format!("B{}", -f.storey)
-            } else {
-                format!("{}F", f.storey + 1)
-            };
+            let name = format!("{:>2}", f.storey);
             for (n, c) in name.chars().take(2).enumerate() {
                 for (y, row) in letter(c).into_iter().enumerate() {
                     for x in (0..3).filter(|x| row >> (2 - x) & 1 == 1) {
@@ -1005,49 +1002,17 @@ fn fill(open: &mut [bool], w: i32, h: i32) {
     }
 }
 
-/// Whether what leads on from a tile leads up, where it says so.
-fn rises(world: &World, content: &Content, at: (u32, Point)) -> Option<bool> {
-    let things = &world.areas.get(at.0 as usize)?.things;
-    let own = things
-        .iter()
-        .filter(|t| t.at == at.1 && usize::from(t.thing) < content.things.len());
-    own.flat_map(|t| &content.things[Ref::new(t.thing)].tags)
-        .find_map(|t| match t.0.as_str() {
-            "stairs-up" | "ladder-up" | "hidden-ladder" => Some(true),
-            "stairs-down" | "hatch" | "hidden-hatch" => Some(false),
-            _ => None,
-        })
-}
-
 /// The floors of the place an area is part of, the highest first.
-fn floors(world: &World, guide: &Guide, content: &Content, area: usize) -> Vec<Floor> {
+fn floors(world: &World, guide: &Guide, area: usize) -> Vec<Floor> {
     let own = guide.marks.iter().find_map(|m| {
         let all = m.inside.0 as usize..(m.inside.0 + m.inside.1) as usize;
         all.contains(&area).then_some(all)
     });
     let Some(all) = own else { return Vec::new() };
-    let mut storeys = BTreeMap::from([(all.start, 0)]);
-    let mut todo = vec![all.start];
-    while let Some(a) = todo.pop() {
-        let from = storeys[&a];
-        for l in &world.links {
-            for (own, other) in [(l.from, l.to), (l.to, l.from)] {
-                let to = other.0 as usize;
-                if own.0 as usize != a || !all.contains(&to) || storeys.contains_key(&to) {
-                    continue;
-                }
-                // Either end may tell.
-                let up = rises(world, content, own)
-                    .or_else(|| rises(world, content, other).map(|up| !up));
-                storeys.insert(to, from + if up == Some(true) { 1 } else { -1 });
-                todo.push(to);
-            }
-        }
-    }
     let mut out: Vec<Floor> = all
         .map(|a| Floor {
             area: a,
-            storey: storeys.get(&a).copied().unwrap_or(-1),
+            storey: world.areas[a].floor,
             boss: guide
                 .marks
                 .iter()

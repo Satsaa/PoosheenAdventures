@@ -1,2 +1,2 @@
-(grown: "tree", number: 7, dials: [("droop", 0.9), ("tall", 1.3), ("wide", 1.05), ("flat", 0.6), ("loose", 0.6)],
+(grown: "tree", number: 7, dials: [("droop", 0.9), ("tall", 1.5), ("wide", 1.3), ("flat", 0.6), ("loose", 0.6)],
     words: {"leaf": "leaf", "bark": "bark", "hung": 0, "own": [1, 4]}, model: (kinds: 8))

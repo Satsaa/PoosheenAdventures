@@ -1,0 +1,9 @@
+(
+    name: "Stairs down",
+    about: "The rail is worn where everybody turns.",
+    tags: ["flight-down", "wood"],
+    models: [("flight-down", 1)],
+    size: (2, 1),
+    // One steps on at its west end, whichever it is.
+    flips: Some(false),
+)

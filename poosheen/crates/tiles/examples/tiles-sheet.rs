@@ -814,6 +814,7 @@ fn building(
         family,
         seed,
         ruin,
+        stands: Vec::new(),
     }
 }
 

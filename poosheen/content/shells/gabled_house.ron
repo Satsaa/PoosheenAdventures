@@ -15,4 +15,5 @@
     chimney: ("brick", 0.9),
     sign: 0.5,
     climbers: [("wilt-red", 0.18)],
+    climbs: [(Ladder, 1), (Spiral, 2), (Flight, 6)],
 )

@@ -19,4 +19,5 @@
         (what: Things([("shelf-fungus", 1)]), at: Wall, many: 0.5),
     ],
     moods: [("cave-spores", 1)],
+    up: 0.35,
 )

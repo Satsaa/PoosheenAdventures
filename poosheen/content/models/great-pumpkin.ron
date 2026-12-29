@@ -1,5 +1,6 @@
 // A great pumpkin. Somebody has been talking to it, and it has begun to listen.
 (
+    gnarl: 0.04,
     front: 0.45,
     size: 1.15,
     skins: [

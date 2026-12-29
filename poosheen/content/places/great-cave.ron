@@ -12,4 +12,6 @@
     found: [("key", 0.5), ("reward", 1), ("rocky", 1.6)],
     littered: 1,
     hollow: (roomy: (0.5, 0.95), chambers: (0.5, 1.6), ways: (3, 6), winds: 0.35),
+    up: 0.35,
+    stairs: 0.06,
 )
