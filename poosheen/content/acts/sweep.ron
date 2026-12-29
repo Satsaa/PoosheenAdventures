@@ -7,13 +7,13 @@
     adds: (
         skins: [("stick", (ramp: "wood", grain: Wood(0.05))), ("straw", (ramp: "straw", grain: Wood(0.04))), ("band", (ramp: "crimson")), ("dust", (ramp: "trodden"))],
         bones: [
-            (name: "broom", role: "broom", at: (0.06, "wide * 0.42 + 0.2", "tall * 0.3"), turn: (0, -20, 0), swell: (-3, -3, -3)),
+            (name: "broom", role: "broom", at: (0, "wide * 0.42 + 0.06", "tall * 0.36"), turn: (16, 0, 0), swell: (-3, -3, -3)),
             (name: "dust", role: "dust", at: (0.1, "wide * 0.42 + 0.42", 0.05), swell: (-3, -3, -3)),
         ],
         parts: [
-            (bone: "broom", skin: "stick", shape: Limb(to: (0, 0, "tall * 0.4"), from_r: 0.032, to_r: 0.03), at: (0, 0, "tall * -0.14")),
-            (bone: "broom", skin: "band", shape: Drum(r: 0.085, half: 0.03, round: 0.01), at: (0, 0, "tall * -0.14 + 0.02")),
-            (bone: "broom", skin: "straw", shape: Cone(base: 0.2, tip: 0.085, height: 0.2), at: (0, 0, "tall * -0.14 - 0.18")),
+            (bone: "broom", skin: "stick", shape: Limb(to: (0, 0, "tall * 0.42"), from_r: 0.032, to_r: 0.03), at: (0, 0, "tall * -0.2")),
+            (bone: "broom", skin: "band", shape: Drum(r: 0.085, half: 0.03, round: 0.01), at: (0, 0, "tall * -0.2 + 0.02")),
+            (bone: "broom", skin: "straw", shape: Cone(base: 0.2, tip: 0.085, height: 0.2), at: (0, 0, "tall * -0.2 - 0.18")),
             (bone: "dust", skin: "dust", shape: Ball(0.045), at: (0, 0, 0)),
             (bone: "dust", skin: "dust", shape: Ball(0.035), at: (0.12, 0.03, 0.04)),
             (bone: "dust", skin: "dust", shape: Ball(0.03), at: (-0.1, 0.04, 0.07)),
@@ -21,13 +21,18 @@
     ),
     tracks: [
         (role: "broom", of: Swell, keys: [(0, (3, 3, 3))]),
-        (role: "broom", of: Move, keys: [(0, (-0.22, 0, 0)), (0.42, (0.24, 0, 0)), (0.55, (0.2, -0.02, 0.07)), (0.85, (-0.2, -0.02, 0.07)), (1, (-0.22, 0, 0))]),
-        (role: "broom", of: Turn, keys: [(0, (0, 14, 0)), (0.42, (0, -14, 0)), (0.85, (0, 12, 0)), (1, (0, 14, 0))]),
+        (role: "broom", of: Move, keys: [(0, (-0.07, 0, 0)), (0.42, (0.07, 0, 0)), (0.55, (0.06, -0.02, 0.06)), (0.85, (-0.06, -0.02, 0.06)), (1, (-0.07, 0, 0))]),
+        (role: "broom", of: Turn, keys: [(0, (0, 26, 0)), (0.42, (0, -30, 0)), (0.85, (0, 22, 0)), (1, (0, 26, 0))]),
         (role: "dust", of: Swell, keys: [(0, (0, 0, 0)), (0.2, (3, 3, 3)), (0.5, (2.6, 2.6, 2.6)), (0.62, (0, 0, 0)), (1, (0, 0, 0))]),
         (role: "dust", of: Move, keys: [(0, (-0.1, 0, 0)), (0.2, (0.02, 0, 0)), (0.6, (0.34, 0.06, 0.1)), (1, (-0.1, 0, 0))]),
-        (role: "arm", of: Turn, when: "side < 0", keys: [(0, (58, 26, 0)), (0.42, (66, -4, 0)), (0.9, (62, 22, 0)), (1, (58, 26, 0))]),
-        (role: "arm", of: Turn, when: "side > 0", keys: [(0, (76, -4, 0)), (0.42, (70, 26, 0)), (0.9, (76, 0, 0)), (1, (76, -4, 0))]),
+        (role: "arm", of: Move, keys: [(0, (-0.10, 0.12, 0))]),
         (role: "body", of: Turn, keys: [(0, (-7, 0, -12)), (0.42, (-7, 0, 14)), (0.9, (-4, 0, -10)), (1, (-7, 0, -12))]),
-        (role: "head", of: Turn, keys: [(0, (-8, 0, 6)), (0.42, (-8, 0, -6)), (1, (-8, 0, 6))]),
+        (role: "body", of: Move, keys: [(0, (-0.03, 0, 0)), (0.42, (0.03, 0, 0)), (0.9, (-0.02, 0, 0)), (1, (-0.03, 0, 0))]),
+    ],
+    goals: [
+        // One hand at the top, one below it, and the eyes on the straw.
+        (role: "arm", aim: Look, on: "broom", when: "side > 0", keys: [(0, (0, 0, "tall * 0.11"))]),
+        (role: "arm", aim: Look, on: "broom", when: "side < 0", keys: [(0, (0, 0, "tall * -0.03"))]),
+        (role: "head", aim: Look, on: "broom", keys: [(0, (0, 0.5, "tall * -0.05"))], share: [(0, 0.6)]),
     ],
 )

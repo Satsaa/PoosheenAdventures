@@ -176,6 +176,12 @@ impl Clips {
             (Wish::Way, _) => Aim::Way,
             (Wish::Edge, _) => Aim::Edge,
             (Wish::Level, _) => Aim::Level,
+            (Wish::Look, _) => {
+                let own = Some(body.model.bones[b].name.as_str());
+                let mut all = body.joints.iter().zip(&body.model.bones);
+                let hand = all.find(|(j, m)| j.role == HAND && m.parent.as_deref() == own);
+                hand.map_or(Aim::Look, |(_, m)| Aim::Point(m.at))
+            }
             (Wish::Hold, Some(on)) if end => match body.held(b, on) {
                 Some(aim) => aim,
                 None => return,

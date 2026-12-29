@@ -57,6 +57,11 @@ pub enum Aim {
     Hold { at: V3, to: V3 },
     /// The bone does not lean along with what it is on: a head.
     Level,
+    /// What is its front as it rests looks at `keys`, a place in tiles as seen from the other: a head, or a neck. It turns
+    /// no farther for that than necks do.
+    Look,
+    /// The same for what is at this place on it: an arm without an elbow and its hand.
+    Point(V3),
 }
 
 impl Aim {
@@ -67,7 +72,7 @@ impl Aim {
             Self::Way => 1,
             Self::Edge => 2,
             Self::Hold { .. } => 3,
-            Self::Level => 4,
+            Self::Level | Self::Look | Self::Point(_) => 4,
         }
     }
 }
@@ -91,9 +96,10 @@ impl Goal {
 
     /// Every place in it that is in tiles.
     pub(crate) fn places(&mut self) -> impl Iterator<Item = &mut V3> {
-        let all = self.aim == Aim::At;
+        let all = matches!(self.aim, Aim::At | Aim::Look | Aim::Point(_));
         let held = match &mut self.aim {
             Aim::Hold { at, to } => vec![at, to],
+            Aim::Point(at) => vec![at],
             _ => Vec::new(),
         };
         let keys = self.keys.iter_mut().filter(move |_| all).map(|k| &mut k.1);
@@ -104,6 +110,9 @@ impl Goal {
     pub(crate) fn mirror(&mut self) {
         if let Aim::Hold { at, to } = &mut self.aim {
             (at[0], to[0]) = (-at[0], -to[0]);
+        }
+        if let Aim::Point(at) = &mut self.aim {
+            at[0] = -at[0];
         }
         self.keys.iter_mut().for_each(|k| k.1[0] = -k.1[0]);
     }
@@ -153,7 +162,8 @@ pub(crate) fn astray(
         if matches!(g.aim, Aim::Reach | Aim::Hold { .. }) && !ends {
             out.push(format!("clip {clip}: {} is the end of no limb", g.bone));
         }
-        if matches!(g.aim, Aim::Reach | Aim::At | Aim::Way | Aim::Edge) && g.keys.is_empty() {
+        let placed = !matches!(g.aim, Aim::Hold { .. } | Aim::Level);
+        if placed && g.keys.is_empty() {
             out.push(format!("clip {clip}: a goal for {} has no keys", g.bone));
         }
         let late = |a: &f32, b: &f32| a >= b;

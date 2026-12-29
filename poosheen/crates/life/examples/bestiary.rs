@@ -17,7 +17,8 @@
 //! change that should not be seen has to leave as it was),
 //! `compare` (`--with name:plan:rank:number:folder/feature,...`, which `views` knows as well: each one's head enlarged and the whole of it, named
 //! after `--name`; `reel` knows them too: its walk, how it stands and that attack, each drawing in a cell of its own, as it
-//! was with the content of `--before` above and as it is below, over ground that passes); a later run with other content cuts out the same place).
+//! was with the content of `--before` above and as it is below, over ground that passes; `--clip act:sweep` draws that act of it, and `name:model:poosheen:0.5:lantern` is a model made
+//! by hand that goes half a tile in one round of its walk, with that item in its hand); a later run with other content cuts out the same place).
 
 #[path = "../tests/measure/mod.rs"]
 mod measure;
@@ -699,6 +700,23 @@ fn asks(of: &str, content: &Content, old: bool) -> Asks {
 /// `old` where it is asked of what was before.
 fn one(asked: &str, a: &Args, content: &Content, old: bool) -> (Creature, bool, Rgb) {
     let of: Vec<&str> = asked.split(':').collect();
+    if of[1] == "model" {
+        // One made by hand, in the place of somebody, on ground that goes as fast as its feet do on it.
+        let (mut c, had, ground) = one("somebody:bear:folk:1", a, content, old);
+        let own = content.models.find(of[2]).expect("a model");
+        c.model = content.models[own].member(0).clone();
+        // What is in its hand.
+        if let Some(held) = of.get(4) {
+            let held = content.models.find(held).expect("a model");
+            c.model = c.model.wearing("hand", &content.models[held]);
+        }
+        c.name = of[2].to_owned();
+        c.strikes.clear();
+        c.going.stride = of.get(3).map_or(0.5, |s| s.parse().expect("tiles"));
+        let n = c.model.clips.get("walk").map_or(8, |w| usize::from(w.frames));
+        c.going.pace = vec![1.0 / n as f32; n];
+        return (c, had, ground);
+    }
     let rank = match of[2] {
         "boss" => Role::Boss,
         "miniboss" => Role::Miniboss,
@@ -843,7 +861,8 @@ fn reel(a: &Args, content: &Content, palette: &Palette) {
         let both = [(&before, true), (content, false)].map(|(c, old)| {
             let (m, _, ground) = one(asked, a, c, old);
             let rig = measure::Rig::new(&m, c);
-            let wanted = of.get(4).map_or(Asks::default(), |w| asks(w, c, old));
+            let asked = of.get(4).filter(|_| of[1] != "model");
+            let wanted = asked.map_or(Asks::default(), |w| asks(w, c, old));
             let own = |s: &&pa_life::Strike| {
                 let is = |w: &(&'static str, u16)| *w == ("attacks", s.of.index);
                 wanted.0.iter().flatten().any(is)
@@ -862,7 +881,16 @@ fn reel(a: &Args, content: &Content, palette: &Palette) {
         let walk = |_: &[String]| vec!["walk".to_owned()];
         let idle = |_: &[String]| vec!["idle".to_owned()];
         type Clips<'a> = &'a dyn Fn(&[String]) -> Vec<String>;
-        let all: [(&str, Clips<'_>, Dir8); 10] = [
+        // Any other clip by its name: `--clip act:sweep`.
+        let act = a.clip.as_deref().and_then(|c| c.strip_prefix("act:"));
+        let acted = |_: &[String]| -> Vec<String> { act.iter().map(|c| (*c).to_owned()).collect() };
+        let named = ["s", "se", "e", "sw", "n"].map(|v| format!("act:{}-{v}", act.unwrap_or("none")));
+        let all: [(&str, Clips<'_>, Dir8); 15] = [
+            (&named[0], &acted, Dir8::S),
+            (&named[1], &acted, Dir8::SE),
+            (&named[2], &acted, Dir8::E),
+            (&named[3], &acted, Dir8::SW),
+            (&named[4], &acted, Dir8::N),
             ("walk-sw", &walk, Dir8::SW),
             ("idle-s", &idle, Dir8::S),
             ("blow-s", &blow, Dir8::S),
@@ -875,9 +903,12 @@ fn reel(a: &Args, content: &Content, palette: &Palette) {
             ("blow-w", &blow, Dir8::W),
         ];
         for (what, clips, view) in all {
-            if a.clip.as_ref().is_some_and(|c| !what.starts_with(c.as_str())) {
+            let other = a.clip.as_ref().is_some_and(|c| !what.starts_with(c.as_str()));
+            if other || (act.is_none() && what.starts_with("act:")) {
                 continue;
             }
+            let walks = what.starts_with("walk") || matches!(act, Some("walk" | "carry"));
+            let what = what.trim_start_matches("act:");
             let rows: Vec<Vec<(Bitmap, Vec<Stroke>, u32)>> = (both.iter())
                 .map(|(m, rig, _, blow)| {
                     let baker = Baker::new(&m.model, a.px);
@@ -917,7 +948,7 @@ fn reel(a: &Args, content: &Content, palette: &Palette) {
                 for (x, (b, over, _)) in row.iter().enumerate() {
                     let mut c = Canvas::new(w, h, ground);
                     // Pebbles that come again after each round of the clip, on ground that goes as fast as feet should.
-                    let went = if what.starts_with("walk") { gone } else { 0.0 };
+                    let went = if walks { gone } else { 0.0 };
                     gone += m.going.pace.get(x).copied().unwrap_or(0.0) * round;
                     let slant = if sx != 0 && sy != 0 { 0.5f32.sqrt() } else { 1.0 };
                     let way = [sx, sy].map(|s| s as f32 * slant);

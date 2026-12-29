@@ -726,6 +726,8 @@ pub enum Wish {
     Edge,
     Hold,
     Level,
+    /// Its front looks there. An arm that has its hand right on it points there with that.
+    Look,
 }
 
 #[derive(Deserialize, Debug, Clone)]

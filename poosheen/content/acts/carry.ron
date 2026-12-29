@@ -6,7 +6,7 @@
     frames: 12,
     adds: (
         skins: [("board", (ramp: "straw", grain: Planks(0.09))), ("batten", (ramp: "timber"))],
-        bones: [(name: "crate", role: "crate", at: (0, "wide * 0.42 + 0.14", "tall * 0.36"), swell: (-3, -3, -3))],
+        bones: [(name: "crate", role: "crate", at: (0, "wide * 0.42 + 0.06", "tall * 0.36"), swell: (-3, -3, -3))],
         parts: [
             (bone: "crate", skin: "board", shape: Box((0.23, 0.15, 0.17), 0.012)),
             (bone: "crate", skin: "batten", shape: Box((0.245, 0.165, 0.026), 0.006), at: (0, 0, 0.145)),
@@ -14,11 +14,15 @@
         ],
     ),
     tracks: [
+        // What they had in hand is put away: both hands are needed here.
+        (role: "held", of: Swell, keys: [(0, (-3, -3, -3))]),
         (role: "crate", of: Swell, keys: [(0, (3, 3, 3))]),
         (role: "crate", of: Move, waves: [(amount: (0, 0, 0.018), turns: 2)]),
-        (role: "arm", of: Turn, keys: [(0, (62, 12, 0))], waves: [(amount: (4, 0, 0), turns: 2)]),
+        (role: "arm", of: Move, keys: [(0, (-0.04, 0.12, -0.02))]),
         (role: "body", of: Turn, keys: [(0, (7, 0, 0))]),
         (role: "body", of: Swell, waves: [(amount: (0.02, 0.02, -0.03), turns: 2)]),
         (role: "head", of: Turn, keys: [(0, (0, 0, 0)), (0.3, (0, 9, 10)), (0.55, (0, 9, 10)), (0.7, (0, 0, 0)), (1, (0, 0, 0))]),
     ],
+    // A hand on either side of it.
+    goals: [(role: "arm", aim: Look, on: "crate", keys: [(0, (0.24, -0.04, -0.10))])],
 )

@@ -10,6 +10,8 @@ use content::model::{Clip, V3};
 use std::collections::BTreeMap;
 
 const UP: V3 = [0.0, 0.0, 1.0];
+/// So many degrees a neck turns, of its own, to look at something.
+const LOOKS: f32 = 55.0;
 
 /// A pose on its way.
 pub struct Posed<'a> {
@@ -222,7 +224,27 @@ impl<'a> Posed<'a> {
                 let level = self.rest[parent].turn.then(&own).times(UP);
                 self.lean(bone, level, share);
             }
+            Aim::Look => {
+                let front = self.facing.times([0.0, 1.0, 0.0]);
+                let front = self.rest[bone].turn.flipped().times(front);
+                self.face(bone, front, self.place(on, value), share, LOOKS);
+            }
+            Aim::Point(at) => self.face(bone, at, self.place(on, value), share, 180.0),
         }
+    }
+
+    /// Turns a bone until something on it is on the way to a place, by so many degrees at most.
+    fn face(&mut self, bone: usize, front: V3, to: V3, share: f32, most: f32) {
+        let own = self.now[bone];
+        let to = sub(to, own.at);
+        if len(to) < 1e-3 || len(front) < 1e-3 {
+            return;
+        }
+        let (from, to) = (unit(own.turn.times(front)), unit(to));
+        let off = dot(from, to).clamp(-1.0, 1.0).acos().to_degrees();
+        let turn = between(from, mix(from, to, share * (most / off.max(most))));
+        self.now[bone].turn = turn.then(&own.turn);
+        self.follow(bone);
     }
 
     /// Turns the up of a bone toward a way.
@@ -602,6 +624,25 @@ mod tests {
         for (a, b) in own[1..].iter().zip(&on[last..]) {
             let want = add(mul(a.at, 0.5), [0.0, 0.0, 1.0]);
             assert!(len(sub(want, b.at)) < 1e-3, "{want:?} {:?}", b.at);
+        }
+    }
+
+    /// Whatever the body does, the head and an arm without an elbow are turned to what they want.
+    #[test]
+    fn heads_look_and_arms_point() {
+        let mut m = somebody();
+        m.bones.push(bone("fin", Some("body"), [0.3, 0.0, 0.5]));
+        let to = [0.4, 3.0, 1.2];
+        let point = Aim::Point([0.0, 0.1, -0.3]);
+        let c = clip(
+            vec![track("body", Motion::Turn, [-25.0, 0.0, 20.0])],
+            vec![goal("head", Aim::Look, "root", to), goal("fin", point, "root", to)],
+        );
+        let end = free(&m, &c, 1.0, PLAIN);
+        for (name, on) in [("head", [0.0, 1.0, 0.0]), ("fin", [0.0, 0.1, -0.3])] {
+            let j = end[at(&m, name)];
+            let way = unit(sub(to, j.at));
+            assert!(dot(unit(j.turn.times(on)), way) > 0.999, "{name}");
         }
     }
 

@@ -502,6 +502,11 @@ impl<'a> Body<'a> {
                         .role
                         .as_ref()
                         .map_or_else(|| Word::key(b.name.text.trim_end_matches('-')), |r| r.key);
+                    // The next in a row counts on from the one it hangs on, so that it can come after it.
+                    let after = parent.map(|q| &self.joints[q]).filter(|q| q.role == role);
+                    if let Some(q) = after.filter(|_| b.times.is_none()) {
+                        (own, of) = (q.i + 1.0, q.n.max(q.i + 1.0));
+                    }
                     for (on, share) in &b.follows {
                         follows.push((self.joints.len(), on, side, *share, self.scope.get(I)));
                     }
