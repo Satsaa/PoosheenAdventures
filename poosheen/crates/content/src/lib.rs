@@ -36,6 +36,7 @@ pub mod script;
 mod seats;
 pub mod settle;
 mod stood;
+pub mod storeys;
 pub mod tale;
 mod tier;
 mod veil;

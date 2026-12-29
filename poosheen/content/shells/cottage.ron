@@ -14,4 +14,5 @@
     chimney: ("fieldstone", 0.8),
     sign: 0.1,
     climbers: [("leaf", 0.25)],
+    climbs: [(Ladder, 3), (Spiral, 1), (Flight, 3)],
 )

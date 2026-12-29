@@ -118,7 +118,7 @@ pub fn finish(
         let shade = shade(&p, dark.iter().copied().filter(|c| c.plane == k));
         let mut a = p.area;
         a.name = if many > 1 {
-            format!("{name}, floor {}", k + 1)
+            format!("{name}, floor {}", a.floor)
         } else {
             name.clone()
         };
@@ -169,7 +169,7 @@ impl Inside {
                 "{mark}{:2} {} (floor {}, depth {:.2}, tension {:.1}{})\n",
                 r.node,
                 name(r.node),
-                r.area + 1,
+                self.areas[r.area as usize].floor,
                 r.depth,
                 r.tension,
                 if r.dark { ", dark" } else { "" }

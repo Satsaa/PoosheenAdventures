@@ -63,6 +63,18 @@ pub struct Deep {
     pub within: Vec<Within>,
 }
 
+/// What the house around a home says about its stairs.
+fn climbs(plan: &Plan, d: &Delve) -> Vec<(content::storeys::Climb, f32)> {
+    let Some(s) = d.sites.first().filter(|_| !d.plot.is_empty()) else {
+        return Vec::new();
+    };
+    let mut all = plan.fields[s.field].area.buildings.iter();
+    let own = all.find(|b| b.cell(s.door.x - b.at.x, s.door.y - b.at.y) != 0);
+    own.map_or(Vec::new(), |b| {
+        plan.content.shells[Ref::new(b.shell)].climbs.clone()
+    })
+}
+
 fn brief(plan: &Plan, i: usize, sure: &[Vec<Ref<Ability>>]) -> Brief {
     let d = &plan.delves[i];
     let home = plan.homes.iter().any(|h| h.0 == i);
@@ -81,6 +93,7 @@ fn brief(plan: &Plan, i: usize, sure: &[Vec<Ref<Ability>>]) -> Brief {
         .enumerate()
         .map(|(k, s)| Entrance {
             at: s.front,
+            field: s.field as u32,
             facing: Dir8::S,
             mouth: s.hole.map_or(Mouth::Door, |lift| Mouth::Hole { lift }),
             first: first[k] || none && k == 0,
@@ -123,6 +136,7 @@ fn brief(plan: &Plan, i: usize, sure: &[Vec<Ref<Ability>>]) -> Brief {
                 0.8 + 0.4 * along
             },
         plot: d.plot.clone(),
+        climbs: climbs(plan, d),
         ..Brief::new(d.place, d.why)
     }
 }

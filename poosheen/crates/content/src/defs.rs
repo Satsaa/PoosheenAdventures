@@ -1,5 +1,6 @@
 //! The kinds of entries that several parts of the program share.
 
+use crate::storeys::Climb;
 use crate::{Kind, Make, Model, Ref, Tag, Wanted};
 use serde::Deserialize;
 
@@ -793,6 +794,9 @@ pub struct Shell {
     /// Beams that show in the walls of the upper floors, or of all.
     #[serde(default)]
     pub frame: Option<Frame>,
+    /// What joins the floors within, by weight: a ladder in a hut, stairs in a manor. As the place says where empty.
+    #[serde(default)]
+    pub climbs: Vec<(Climb, f32)>,
     /// Height of a floor.
     #[serde(default = "storey")]
     pub storey: f32,

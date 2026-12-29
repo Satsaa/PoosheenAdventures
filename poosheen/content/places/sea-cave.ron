@@ -11,4 +11,5 @@
     shortcuts: 0,
     found: [("secret", 1), ("reward", 0.6), ("shore", 2)],
     littered: 1,
+    up: 0.5,
 )

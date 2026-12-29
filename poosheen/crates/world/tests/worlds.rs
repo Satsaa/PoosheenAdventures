@@ -1,6 +1,6 @@
 //! What must hold in every world, looked for in finished ones.
 
-use content::{Content, Lay, Ref, Setting, Stands};
+use content::{Bit, Content, Lay, Ref, Setting, Stands, Stroke};
 use core_::{Area, Dir8, Form, Point};
 use pa_world::{Made, Neighbours, Settings, lay_out, make};
 use std::collections::{BTreeMap, BTreeSet};
@@ -248,41 +248,60 @@ fn floors_lie_on_the_ground_alone() {
     });
 }
 
+/// The tiles a stair, a bridge or a dock really covers. One that runs diagonally counts its span in tile diagonals.
+fn under(t: &core_::Placed) -> BTreeSet<Point> {
+    if t.facing.diagonal() {
+        let tiles = town::Strip::of(t).tiles();
+        return tiles.iter().map(|(x, y, _)| Point::new(*x, *y)).collect();
+    }
+    let (w, h) = (i32::from(t.span.0), i32::from(t.span.1));
+    let all = (0..h).flat_map(|y| (0..w).map(move |x| (x, y)));
+    all.map(|(x, y)| Point::new(t.at.x + x, t.at.y + y))
+        .collect()
+}
+
+/// What grows on walls or on water but is not there, or is on a way over it, and how many grow on each.
+fn astray(a: &Area) -> (Vec<String>, [usize; 2]) {
+    let known = |t: &&core_::Placed| usize::from(t.thing) < CONTENT.things.len();
+    let kind = |t: &core_::Placed| &CONTENT.things[Ref::new(t.thing)];
+    let ways: BTreeSet<Point> = (a.things.iter().filter(known))
+        .filter(|t| matches!(kind(t).stands, Stands::Across | Stands::Up))
+        .flat_map(under)
+        .collect();
+    let (mut wrong, mut met) = (Vec::new(), [0; 2]);
+    for t in a.things.iter().filter(known) {
+        let k = kind(t);
+        let at_home = match (k.nature.is_some(), k.stands) {
+            (true, Stands::Wall) => {
+                met[0] += 1;
+                matches!(whole(a, t.at), Some((Form::Wall { .. }, _)))
+            }
+            (true, Stands::Liquid) => {
+                met[1] += 1;
+                matches!(whole(a, t.at), Some((Form::Liquid { .. }, _)))
+            }
+            _ => continue,
+        };
+        if !at_home || ways.contains(&t.at) {
+            wrong.push(format!("{} at {:?}", k.name, t.at));
+        }
+    }
+    (wrong, met)
+}
+
 /// Climbers keep to walls and water plants to water, and neither is on a stair, a bridge or a dock.
 #[test]
 fn what_grows_on_walls_and_water_stays_there() {
-    let met = std::sync::Mutex::new((0, 0));
+    let met = std::sync::Mutex::new([0; 2]);
     all(|_, made, wrong| {
         for a in made.world.areas.iter().take(made.plan.fields.len()) {
-            let known = |t: &&core_::Placed| usize::from(t.thing) < CONTENT.things.len();
-            let kind = |t: &core_::Placed| &CONTENT.things[Ref::new(t.thing)];
-            let covers = |t: &core_::Placed, p: Point| {
-                (t.at.x..t.at.x + i32::from(t.span.0)).contains(&p.x)
-                    && (t.at.y..t.at.y + i32::from(t.span.1)).contains(&p.y)
-            };
-            let ways: Vec<_> = (a.things.iter().filter(known))
-                .filter(|t| matches!(kind(t).stands, Stands::Across | Stands::Up))
-                .collect();
-            for t in a.things.iter().filter(known) {
-                let k = kind(t);
-                let at_home = match (k.nature.is_some(), k.stands) {
-                    (true, Stands::Wall) => {
-                        met.lock().expect("nobody fell").0 += 1;
-                        matches!(whole(a, t.at), Some((Form::Wall { .. }, _)))
-                    }
-                    (true, Stands::Liquid) => {
-                        met.lock().expect("nobody fell").1 += 1;
-                        matches!(whole(a, t.at), Some((Form::Liquid { .. }, _)))
-                    }
-                    _ => continue,
-                };
-                if !at_home || ways.iter().any(|w| covers(w, t.at)) {
-                    wrong.push(format!("{} at {:?}", k.name, t.at));
-                }
-            }
+            let (here, many) = astray(a);
+            wrong.extend(here);
+            let mut met = met.lock().expect("nobody fell");
+            (met[0], met[1]) = (met[0] + many[0], met[1] + many[1]);
         }
     });
-    let (walls, water) = *met.lock().expect("nobody fell");
+    let [walls, water] = *met.lock().expect("nobody fell");
     assert!(walls > 0 && water > 0, "{walls} on walls, {water} on water");
 }
 
@@ -315,6 +334,52 @@ fn what_belongs_in_water_is_in_it() {
         }
     });
     assert!(met.into_inner() > 0, "nothing is in the water");
+}
+
+/// The check above finds a plant on any tile of a bridge, straight or diagonal, and none beside it.
+#[test]
+fn a_plant_on_a_bridge_is_found() {
+    let mut things = CONTENT.things.iter();
+    let leaf = things
+        .find(|t| t.2.nature.is_some() && t.2.stands == Stands::Liquid)
+        .expect("something grows on water")
+        .0;
+    let mut things = CONTENT.things.iter();
+    let bridge = things
+        .find(|t| t.2.stands == Stands::Across)
+        .expect("there are bridges")
+        .0;
+    let placed = |thing: Ref<content::Thing>, at, facing, span| core_::Placed {
+        thing: thing.index,
+        at,
+        level: 0,
+        facing,
+        span,
+        seed: 0,
+        role: None,
+    };
+    let mut lake = Area::new("lake", core_::AreaKind::Surface, 24, 24);
+    let water = core_::Cell {
+        form: Form::Liquid { depth: 1 },
+        level: 0,
+        material: 0,
+    };
+    lake.tiles.fill(core_::Tile::all(water));
+    for facing in [Dir8::E, Dir8::S, Dir8::SE, Dir8::SW] {
+        let span = if facing == Dir8::S { (2, 7) } else { (7, 2) };
+        let way = placed(bridge, Point::new(12, 10), facing, span);
+        let on = under(&way);
+        assert!(on.len() >= 7, "{facing:?} covers {on:?}");
+        for i in 0..24 * 24 {
+            let p = Point::new(i % 24, i / 24);
+            lake.things = vec![way.clone(), placed(leaf, p, Dir8::S, (1, 1))];
+            let found = !astray(&lake).0.is_empty();
+            assert_eq!(found, on.contains(&p), "{facing:?}, a leaf at {p:?}");
+        }
+        let (w, h) = (i32::from(span.0), i32::from(span.1));
+        let upright = |p: &Point| (12..12 + w).contains(&p.x) && (10..10 + h).contains(&p.y);
+        assert_eq!(on.iter().all(upright), !facing.diagonal(), "{facing:?}");
+    }
 }
 
 #[test]
@@ -468,6 +533,12 @@ fn every_hatch_and_every_stair_leads_somewhere_else() {
                 "hidden-ladder",
                 "stairs-down",
                 "stairs-up",
+                "flight-down",
+                "flight-up",
+                "spiral-down",
+                "spiral-up",
+                "house-ladder-down",
+                "house-ladder-up",
             ];
             t.tags.iter().any(|x| tags.contains(&x.0.as_str()))
         })
@@ -487,6 +558,30 @@ fn every_hatch_and_every_stair_leads_somewhere_else() {
                     let name = &CONTENT.things[Ref::new(t.thing)].name;
                     wrong.push(format!("{name} at {:?} of area {k}", t.at));
                 }
+            }
+        }
+    });
+}
+
+/// Every link of a whole world goes to the floor next to its own, which its name tells, and nowhere is there a floor 0.
+#[test]
+fn floors_are_numbered_and_none_is_left_out() {
+    all(|_, made, wrong| {
+        let w = &made.world;
+        let floor = |k: u32| w.areas[k as usize].floor;
+        for l in &w.links {
+            let up = core_::rise(floor(l.from.0), floor(l.to.0));
+            if up.abs() > 1 {
+                wrong.push(format!("{up} floors by {l:?}"));
+            }
+        }
+        for a in &w.areas {
+            if ![-2, -1, 1, 2, 3].contains(&a.floor) || a.dim.is_none() && a.floor != 1 {
+                wrong.push(format!("{} is floor {}", a.name, a.floor));
+            }
+            let own = a.name.rsplit_once(", floor ").map(|n| n.1.to_owned());
+            if own.is_some_and(|n| n != a.floor.to_string()) {
+                wrong.push(format!("{} is floor {}", a.name, a.floor));
             }
         }
     });
@@ -568,34 +663,121 @@ fn what_grows_hides_no_window() {
     });
 }
 
-/// Where a fence ends there is a gate a tile wide, and it goes on behind that. Only ruins have other gaps.
+/// Half as wide and half as deep as the rows and rings of fence are that a scene's recipe draws with some missing.
+fn gapped(s: &content::Scene, fence: u16) -> Vec<(f32, f32)> {
+    let fenced = |c: &char| {
+        let bits = s.key.get(c).into_iter().flat_map(Bit::each);
+        let mut of = bits.flat_map(|b| match b {
+            Bit::Any(of, _) => of.clone(),
+            Bit::Worn(a, b) => [&a[..], &b[..]].concat(),
+            _ => Vec::new(),
+        });
+        of.any(|o| o.0.index == fence)
+    };
+    let steps = s.grown.iter().flat_map(|g| &g.1).map(|mut step| {
+        while let Stroke::Maybe(_, of) = step {
+            step = of;
+        }
+        step
+    });
+    let half = |many: u8, every: u8| f32::from(many.saturating_sub(1)) * f32::from(every) / 2.0;
+    steps
+        .filter_map(|step| match step {
+            Stroke::Ring {
+                of,
+                far,
+                flat,
+                gaps,
+                ..
+            } if *gaps > 0.0 && fenced(of) => Some((far.1, far.1 * flat)),
+            Stroke::Rows {
+                of,
+                many,
+                rows,
+                every,
+                gaps,
+                ..
+            } if *gaps > 0.0 && fenced(of) => Some((half(many.1, every.0), half(rows.1, every.1))),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Where a fence ends without a gate a tile wide behind which it goes on.
+fn ends(posts: &BTreeSet<Point>, may: impl Fn(Point) -> bool) -> Vec<Point> {
+    let next = |p: Point| {
+        let all = Dir8::CARDINAL.into_iter().map(move |d| p.step(d));
+        all.filter(|q| posts.contains(q)).count()
+    };
+    let over = |p: Point| {
+        let on = |d: Dir8| !posts.contains(&p.step(d)) && posts.contains(&p.step(d).step(d));
+        Dir8::CARDINAL.into_iter().any(on)
+    };
+    let all = posts.iter().copied();
+    all.filter(|p| next(*p) < 2 && !over(*p) && !may(*p))
+        .collect()
+}
+
+/// Whether a tile belongs to a scene there that is to have a fence with gaps.
+fn is_gapped(scene: Ref<content::Scene>, middle: Point, fence: u16, p: Point) -> bool {
+    // Its middle is told as the nearest tile of it that is free, and what it draws is rounded to tiles.
+    const NEAR: f32 = 2.0;
+    let (x, y) = ((p.x - middle.x).abs() as f32, (p.y - middle.y).abs() as f32);
+    let reach = gapped(&CONTENT.scenes[scene], fence);
+    reach.iter().any(|(w, h)| x <= w + NEAR && y <= h + NEAR)
+}
+
+fn fence() -> u16 {
+    let of = CONTENT.things.find("fence");
+    of.expect("there are fences").index
+}
+
+/// Where a fence ends there is a gate a tile wide, and it goes on behind that. Only ruins have other gaps, and scenes
+/// whose recipe asks for them.
 #[test]
 fn fences_are_closed_but_for_their_gates() {
     all(|_, made, wrong| {
         let area = &made.world.areas[0];
-        let of = CONTENT
-            .things
-            .find("fence")
-            .expect("there are fences")
-            .index;
-        let fence = |t: &&core_::Placed| t.thing == of;
-        let posts: BTreeSet<Point> = area.things.iter().filter(fence).map(|t| t.at).collect();
-        let next = |p: Point| {
-            let all = core_::Dir8::CARDINAL.into_iter().map(move |d| p.step(d));
-            all.filter(|q| posts.contains(q)).count()
-        };
+        let of = |t: &&core_::Placed| t.thing == fence();
+        let posts: BTreeSet<Point> = area.things.iter().filter(of).map(|t| t.at).collect();
         let ruined = |p: Point| {
             area.buildings
                 .iter()
                 .any(|b| b.ruin > 0 && (b.at.x - p.x).abs().max((b.at.y - p.y).abs()) < 40)
         };
-        for p in posts.iter().filter(|p| next(**p) < 2 && !ruined(**p)) {
-            let mut over = core_::Dir8::CARDINAL.into_iter().map(|d| p.step(d).step(d));
-            if !over.any(|q| posts.contains(&q)) {
-                wrong.push(format!("the fence ends at {p:?}"));
-            }
+        let staged = |p: Point| {
+            let mut here = made.staged.iter().filter(|s| s.field == 0);
+            here.any(|s| is_gapped(s.scene, s.at, fence(), p))
+        };
+        for p in ends(&posts, |p| ruined(p) || staged(p)) {
+            wrong.push(format!("the fence ends at {p:?}"));
         }
     });
+}
+
+/// The check above finds a gap wherever no recipe asks for one: far from such a scene, and in any other scene.
+#[test]
+fn a_gap_in_a_fence_is_found() {
+    let gaps = |s: &(Ref<content::Scene>, &str, &content::Scene)| !gapped(s.2, fence()).is_empty();
+    let camp = CONTENT.scenes.iter().find(gaps);
+    let camp = camp.expect("some scene has a fence with gaps").0;
+    let other = CONTENT.scenes.iter().find(|s| !gaps(s));
+    let other = other.expect("not all scenes have").0;
+    let rim = |i: &i32| [0, 6].contains(&(i % 7)) || [0, 4].contains(&(i / 7));
+    let ring = (0..35).filter(rim).map(|i| Point::new(i % 7, i / 7));
+    let ring: BTreeSet<Point> = ring.collect();
+    let middle = Point::new(3, 2);
+    assert!(ends(&ring, |_| false).is_empty(), "a closed one has no end");
+    let mut gate = ring.clone();
+    gate.remove(&Point::new(3, 4));
+    assert!(ends(&gate, |_| false).is_empty(), "a gate is no end");
+    let mut broken = gate;
+    broken.remove(&Point::new(2, 4));
+    assert_eq!(ends(&broken, |_| false).len(), 2);
+    let at = |scene, middle| ends(&broken, |p| is_gapped(scene, middle, fence(), p)).len();
+    assert_eq!(at(camp, middle), 0, "the scene asks for it");
+    assert_eq!(at(other, middle), 2, "nobody asked for it");
+    assert_eq!(at(camp, Point::new(30, 2)), 2, "the scene is elsewhere");
 }
 
 #[test]

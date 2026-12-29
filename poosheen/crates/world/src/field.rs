@@ -106,6 +106,32 @@ fn covers(content: &Content, t: &Placed, banks: bool) -> Vec<Point> {
         .collect()
 }
 
+/// How high something on the ground goes on the picture above each of its tiles: what may hide a window, a door or be
+/// under the eaves. Fences, town walls and gates may run before a house.
+pub fn rises(content: &Content, t: &Placed) -> Vec<(Point, f32)> {
+    if usize::from(t.thing) >= content.things.len() {
+        return Vec::new();
+    }
+    let kind = Ref::new(t.thing);
+    let thing = &content.things[kind];
+    let has = |w: &str| thing.tags.iter().any(|t| t.0 == w);
+    if thing.stands != Stands::Floor || thing.gate.is_some() || has("fence") || has("town-wall") {
+        return Vec::new();
+    }
+    let long = |a: u16, b: u8| i32::from(a.max(u16::from(b)).max(1));
+    let (w, h) = (long(t.span.0, thing.size.0), long(t.span.1, thing.size.1));
+    let (rise, plant) = (content.rise(kind), has("plant"));
+    (0..h)
+        .flat_map(|y| (0..w).map(move |x| (x, y)))
+        .map(|(x, y)| {
+            // What is deeper than a tile stands with its middle nearer to the wall than its last row. What grows
+            // is as high all over.
+            let more = if plant { 0.0 } else { (h - 1 - y) as f32 / 2.0 };
+            (Point::new(t.at.x + x, t.at.y + y), rise - more)
+        })
+        .collect()
+}
+
 impl Field {
     pub fn new(area: Area, sky: bool) -> Self {
         let n = area.tiles.len();
@@ -161,6 +187,26 @@ impl Field {
     pub fn shown(&self, content: &Content) -> BTreeSet<Point> {
         let all = self.area.things.iter();
         all.flat_map(|t| covers(content, t, true)).collect()
+    }
+
+    /// How high what stands here goes, by tile: see [`rises`].
+    pub fn tall(&self, content: &Content) -> BTreeMap<Point, f32> {
+        let mut tall: BTreeMap<Point, f32> = BTreeMap::new();
+        for (p, high) in self.area.things.iter().flat_map(|t| rises(content, t)) {
+            let of = tall.entry(p).or_insert(high);
+            *of = of.max(high);
+        }
+        tall
+    }
+
+    /// How high something may go before its buildings, by tile: see [`Content::bounds`].
+    pub fn most(&self, content: &Content) -> BTreeMap<Point, f32> {
+        let mut most: BTreeMap<Point, f32> = BTreeMap::new();
+        for (p, high) in self.area.buildings.iter().flat_map(|b| content.bounds(b)) {
+            let of = most.entry(p).or_insert(high);
+            *of = of.min(high);
+        }
+        most
     }
 
     /// Where no bridge can go over: another does, or a dock, a boat lies there, or a hook pulls one across.

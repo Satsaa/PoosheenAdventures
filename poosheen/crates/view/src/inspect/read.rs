@@ -294,7 +294,10 @@ fn inner(made: &Made, content: &Content, marks: &[Mark], i: usize) -> Net {
         have,
         groups: (0..built.areas)
             .map(|n| Group {
-                name: format!("Floor {}", n + 1),
+                name: format!(
+                    "Floor {}",
+                    made.world.areas[(built.area + n) as usize].floor
+                ),
                 words: Vec::new(),
             })
             .collect(),

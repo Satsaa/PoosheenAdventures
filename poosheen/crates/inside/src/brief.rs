@@ -1,5 +1,6 @@
 //! What is asked for.
 
+use content::storeys::Climb;
 use content::{Ability, Content, Place, Ref, Theme, Thing, Tier, Why};
 use core_::{Building, Dir8, Point};
 
@@ -30,6 +31,8 @@ pub struct Brief {
     pub size: f32,
     /// The ground plan of a home, as rectangles of tiles (x, y, w, h) that touch.
     pub plot: Vec<(i32, i32, i32, i32)>,
+    /// What joins its floors, by weight, where the house has a say in it.
+    pub climbs: Vec<(Climb, f32)>,
 }
 
 impl Brief {
@@ -49,6 +52,7 @@ impl Brief {
             holds: Vec::new(),
             size: 1.0,
             plot: Vec::new(),
+            climbs: Vec::new(),
         }
     }
 
@@ -62,8 +66,10 @@ impl Brief {
 /// A way in from outside.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Entrance {
-    /// Where it is on the surface.
+    /// Where it is on the surface, or on the island of the sky.
     pub at: Point,
+    /// Which of those it is on. Only ways in from the same one lie in some direction from each other.
+    pub field: u32,
     /// The way it looks there. Doors look south.
     pub facing: Dir8,
     pub mouth: Mouth,
@@ -76,6 +82,7 @@ impl Entrance {
     pub const fn door(at: Point) -> Self {
         Self {
             at,
+            field: 0,
             facing: Dir8::S,
             mouth: Mouth::Door,
             first: true,

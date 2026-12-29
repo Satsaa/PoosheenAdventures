@@ -14,4 +14,5 @@
         (what: Things([("bones", 4), ("bone-heap", 1)]), at: Edge, many: 0.16),
     ],
     foes: 1.2,
+    climbs: [(Ladder, 4)],
 )

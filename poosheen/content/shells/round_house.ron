@@ -14,4 +14,5 @@
     chimney: ("fieldstone", 1),
     plans: [(Round, 1)],
     climbers: [("leaf", 0.3)],
+    climbs: [(Ladder, 3), (Spiral, 1), (Flight, 3)],
 )

@@ -16,4 +16,5 @@
     awning: (cloths: [("roof-red", 2), ("brick_blue", 2), ("mint", 1)], likely: 0.5, wide: 3),
     sign: 0.6,
     climbers: [("leaf", 0.2)],
+    climbs: [(Ladder, 1), (Spiral, 2), (Flight, 6)],
 )

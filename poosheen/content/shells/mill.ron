@@ -7,4 +7,5 @@
     trim: [("wood", 1), ("wood-dark", 1)],
     windows: (size: (0.36, 0.42), head: Square, glass: "soot", bars: (1, 1), share: 0.4, lit: (ramp: "window-light", share: 0.4)),
     door: (ramp: "wood", knob: "iron", head: Square, size: (0.76, 1.05)),
+    climbs: [(Ladder, 8), (Spiral, 0.5), (Flight, 1)],
 )

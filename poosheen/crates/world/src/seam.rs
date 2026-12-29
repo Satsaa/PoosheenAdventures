@@ -1,7 +1,7 @@
 //! Where `town` and `tale` come in: what they are told, and how what they give becomes part of the world.
 
 use crate::deep::{Deep, purpose};
-use crate::field::{Field, NONE};
+use crate::field::{Field, NONE, rises};
 use crate::plan::{Delve, Plan, Site};
 use crate::prove::Proof;
 use crate::scenes::Staged;
@@ -12,7 +12,7 @@ use pact::{
     Fact, Made, Pass, Settlement, Spot, Stop, TaleAsk, TaleGive, Town, TownAsk, TownGive, Use, Way,
     What,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use town::NOBODYS;
 
 /// Somebody else to build towns or tell tales, to try them out against. Where there is none, `town` and `tale` do.
@@ -309,10 +309,11 @@ fn settle(plan: &mut Plan, land: &mut Land) -> Towns {
             may: &may,
         };
         let f = &plan.fields[0];
-        let (kept, there) = (kept(f), f.shown(content));
+        let (kept, there, tall) = (kept(f), f.shown(content), f.tall(content));
         let stands = |b: &core_::Building| {
             let (w, h) = (i32::from(b.w), i32::from(b.h));
             !content.veiled(b).iter().any(|p| there.contains(p))
+                && !is_hidden_by(content, b, &tall)
                 && crate::dress::stays_whole(f, b.at, w, h, |x, y| b.cell(x, y) != 0)
         };
         let held = town::Held {
@@ -475,6 +476,16 @@ fn unveil(content: &content::Content, b: &mut core_::Building, there: &BTreeSet<
     }
 }
 
+/// Whether what stands there already would hide a window or a door of a building, or be half under its eaves.
+fn is_hidden_by(
+    content: &content::Content,
+    b: &core_::Building,
+    tall: &BTreeMap<Point, f32>,
+) -> bool {
+    let most = content.bounds(b);
+    (most.iter()).any(|(p, high)| tall.get(p).is_some_and(|t| t > high))
+}
+
 /// Puts what `town` planned into the plan, as far as it leaves everybody their way.
 fn build(plan: &mut Plan, made: town::Towns) -> Towns {
     let content = plan.content;
@@ -593,7 +604,7 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
     let mut spare = spare.into_iter();
     f.area.things.retain(|_| !spare.next().unwrap_or(false));
     f.area.things.extend(new.iter().map(|c| c.placed.clone()));
-    let there = f.shown(content);
+    let (there, tall) = (f.shown(content), f.tall(content));
     // Houses that found no place after all, and so nothing of theirs does.
     let mut gone: Vec<(usize, &core_::Building)> = Vec::new();
     let mut walls = Vec::new();
@@ -611,8 +622,9 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
             // Town walls are there to part the ground, and leave gates in it: only a hole is made for a way,
             // or where one would hide something.
             let wall = h.purpose.is_none();
+            let thin = wall && w.min(d) == 1;
             let mut b = b.clone();
-            if wall && w.min(d) == 1 {
+            if thin {
                 for (k, c) in b.cells.iter_mut().enumerate() {
                     let k = k as i32;
                     if on(Point::new(b.at.x + k % w, b.at.y + k / w)) {
@@ -622,7 +634,10 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
                 unveil(content, &mut b, &there);
                 in_way = b.cells.iter().all(|c| *c == 0);
             }
-            if in_way || content.veiled(&b).iter().any(|p| there.contains(p)) {
+            if in_way
+                || content.veiled(&b).iter().any(|p| there.contains(p))
+                || !thin && is_hidden_by(content, &b, &tall)
+            {
                 gone.extend((!wall).then_some((n, &h.building)));
                 continue;
             }
@@ -721,6 +736,8 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
     wall_in(f, walls);
     // Nothing is put where a building would hide it.
     let behind = f.behind(content);
+    // Nor before a house, whosever it is: each town knows only its own and those that were there before.
+    let most = f.most(content);
     for b in f.area.buildings.clone() {
         f.shun_behind(content, &b);
     }
@@ -741,7 +758,7 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
         t.things.iter().filter(left)
     });
     for t in own.chain(&made.things) {
-        put(f, content, &kept, &behind, t);
+        put(f, content, &kept, &behind, &most, t);
     }
     let there: BTreeSet<Point> = f.area.things.iter().map(|t| t.at).collect();
     let dressed = made.dressed.iter().filter(|d| there.contains(&d.1));
@@ -1013,10 +1030,15 @@ fn put(
     content: &content::Content,
     kept: &[bool],
     behind: &BTreeSet<Point>,
+    most: &BTreeMap<Point, f32>,
     t: &core_::Placed,
 ) {
     let thing = &content.things[Ref::new(t.thing)];
     if f.suits(content, thing, t.at) <= 0.0 {
+        return;
+    }
+    let hides = |(p, high): &(Point, f32)| most.get(p).is_some_and(|m| high > m);
+    if rises(content, t).iter().any(hides) {
         return;
     }
     // Towns leave the size of what is large to its file.

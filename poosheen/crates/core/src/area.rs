@@ -168,6 +168,26 @@ pub struct Area {
     pub mood: Option<u16>,
     /// Whether it is the inside of a house.
     pub home: bool,
+    /// Which floor of its place it is: -2, -1, 1, 2 or 3. The open has 1, as has whatever one enters at the height of
+    /// its door. All floors of a place have the same tiles over each other.
+    pub floor: i8,
+}
+
+/// The lowest and the highest floor there is. None has the number 0.
+pub const FLOORS: (i8, i8) = (-2, 3);
+
+/// How many floors one goes up from one to the other: from 1 to -1 it is one down.
+pub const fn rise(from: i8, to: i8) -> i32 {
+    const fn height(floor: i8) -> i32 {
+        floor as i32 - (floor > 0) as i32
+    }
+    height(to) - height(from)
+}
+
+/// The floor that many above.
+pub const fn floor_above(from: i8, up: i32) -> i8 {
+    let height = from as i32 - (from > 0) as i32 + up;
+    (height + (height >= 0) as i32) as i8
 }
 
 #[derive(Clone, Debug)]
@@ -197,6 +217,7 @@ impl Area {
             shade: Vec::new(),
             mood: None,
             home: false,
+            floor: 1,
         }
     }
 

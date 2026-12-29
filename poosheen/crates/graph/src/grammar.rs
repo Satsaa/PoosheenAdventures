@@ -27,6 +27,7 @@ pub enum Item {
     Edge(EdgeId),
 }
 
+#[derive(Clone)]
 enum Undo<N, E> {
     AddedNode,
     AddedEdge,
@@ -38,6 +39,7 @@ enum Undo<N, E> {
 }
 
 /// Ids stay valid for good; removed ones are never given out again.
+#[derive(Clone)]
 pub struct Graph<N, E> {
     nodes: Vec<Option<N>>,
     edges: Vec<Option<Edge<E>>>,

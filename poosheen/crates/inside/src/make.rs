@@ -2,17 +2,17 @@
 
 use crate::brief::{Brief, Mouth};
 use crate::cast::{Cast, asks, cast};
-use crate::lattice::{self, Join, Lattice, Layout, Taken, WALL, Wish};
+use crate::lattice::{self, BROKEN, Join, Lattice, Layout, Taken, WALL, Wish};
 use crate::laws::whole_wall;
 use crate::lord::{self, Lord};
 use crate::scheme::{self, Scheme, lives, stoppers};
 use crate::walls::{Shape, enclose, octagon};
 use crate::{Inside, Riddle, Room, Signal, Slot, Threshold, Treasure, Way};
-use crate::{cave, check, furnish, gates, tell, trials};
+use crate::{cave, check, climbs, furnish, gates, tell, trials};
 use content::{
     Built, Content, Hinge, Idea, Need, Outline, Place, Purpose, Ref, Stood, Theme, Thing,
 };
-use core_::{Area, AreaKind, Cell, Dir8, Form, Link, Placed, Point, Rng, Tri};
+use core_::{Area, AreaKind, Cell, Dir8, Form, Link, Placed, Point, Rng, Tri, rise};
 use graph::grammar::{EdgeId, NodeId};
 use graph::plan::{Bar, Path, Plan, Story, Worked, flaws};
 use std::collections::{BTreeMap, BTreeSet};
@@ -24,6 +24,15 @@ const NIGHT: f32 = 0.15;
 const DUSK: f32 = 0.5;
 /// How likely what lives elsewhere is where something at home would do as well.
 const LOST: f64 = 1e-6;
+/// How often a place is laid out anew when its floors do not come to lie right over each other.
+const TRIES: u64 = 200;
+/// How far apart, in tiles either way, the two ends of a stair may lie on the plan its floors share: from the door in
+/// the north wall of one room to that in the south wall of the room ahead of it.
+pub const NEAR: i32 = 3;
+/// The cosine of how far the way from one mouth to another may turn on the way in: 60 degrees.
+const TURN: f64 = 0.5;
+/// What one that turns farther costs a plan. Below this it is good enough.
+const TURNED: u32 = 5;
 
 /// A floor being made, with what is known of each tile.
 #[derive(Clone)]
@@ -428,8 +437,19 @@ impl<'c> Work<'c> {
     }
 }
 
+/// Few plans cannot be laid out by the rules however often it is tried. Then another is drawn.
+const PLANS: u64 = 12;
+
 pub fn build(brief: &Brief, content: &Content, seed: u64) -> (Inside, Plan) {
     let rng = Rng::new(seed).fork("inside");
+    let again = (1..PLANS).map(|k| rng.fork("again").nth(k));
+    let mut all = std::iter::once(rng).chain(again);
+    let found = all.find_map(|r| attempt(brief, content, &r, false));
+    found.unwrap_or_else(|| attempt(brief, content, &rng, true).expect("it takes any layout"))
+}
+
+/// Builds it from one plan. `None` where that has no layout that keeps all rules, unless `anyhow`.
+fn attempt(brief: &Brief, content: &Content, rng: &Rng, anyhow: bool) -> Option<(Inside, Plan)> {
     let scheme = scheme::draw(brief, content, &rng.fork("scheme"));
     let mut story = Story::new(content);
     story.have.clone_from(&brief.have);
@@ -437,31 +457,11 @@ pub fn build(brief: &Brief, content: &Content, seed: u64) -> (Inside, Plan) {
     let lords = lord::choose(brief, content, &scheme, &cast, &rng.fork("lords"));
     let theme = &content.themes[scheme.theme];
     let place = &content.places[brief.place];
-    let south: Vec<NodeId> = scheme
-        .mouths
-        .iter()
-        .zip(&brief.entrances)
-        .filter(|(_, e)| e.mouth == Mouth::Door)
-        .map(|(n, _)| *n)
-        .collect();
     let great = |p: &Path| match &p.bar {
         Bar::Spend(_) => stoppers(content, |n| matches!(n, Need::Spend(_)))
             .any(|(_, t)| t.size.0 > 1 && asks(t.gate.as_ref(), &p.bar)),
         _ => false,
     };
-    let lattice = lattice::lay(
-        &Layout {
-            content,
-            place,
-            plot: &brief.plot,
-            scheme: &scheme,
-            cast: &cast,
-            lords: &lords,
-            wish: Wish { north: &great },
-            south: &south,
-        },
-        &rng.fork("lattice"),
-    );
     let mut pick = rng.fork("materials");
     let mut material = |of: &[(Ref<content::Material>, f32)]| {
         let i = pick
@@ -518,7 +518,10 @@ pub fn build(brief: &Brief, content: &Content, seed: u64) -> (Inside, Plan) {
         water,
         rng: rng.fork("work"),
     };
-    let doors = carve(&mut w, &lattice, &mouths);
+    let (doors, cost) = lay_out(&mut w, &mouths, &great, &rng.fork("lattice"));
+    if cost >= TURNED && !anyhow {
+        return None;
+    }
     gates::shortcuts(&mut w);
     gates::views(&mut w);
     w.settle(&mouths);
@@ -579,7 +582,89 @@ pub fn build(brief: &Brief, content: &Content, seed: u64) -> (Inside, Plan) {
     for n in all {
         trials::slivers(&mut w, n);
     }
-    tell::finish(w, idea, theme_ref, doors, verdict)
+    Some(tell::finish(w, idea, theme_ref, doors, verdict))
+}
+
+/// Draws where the rooms lie and cuts them out, anew until every floor lies right over the next. What comes nearest to
+/// that is kept.
+fn lay_out(
+    w: &mut Work,
+    mouths: &[NodeId],
+    great: &dyn Fn(&Path) -> bool,
+    rng: &Rng,
+) -> (Vec<Threshold>, u32) {
+    let falls = |m: Mouth| m != Mouth::Door;
+    let entrances = &w.brief.entrances;
+    let ins: Vec<(NodeId, bool)> = mouths
+        .iter()
+        .zip(entrances)
+        .map(|(n, e)| (*n, falls(e.mouth)))
+        .collect();
+    let mut leans = BTreeMap::new();
+    for (n, e) in mouths.iter().zip(entrances).skip(1) {
+        let from = entrances[0];
+        let by = (f64::from(e.at.x - from.at.x), f64::from(e.at.y - from.at.y));
+        let long = libm::sqrt(by.0 * by.0 + by.1 * by.1);
+        if e.field != from.field || long == 0.0 {
+            continue;
+        }
+        let mut at = Some(*n);
+        while let Some(n) = at {
+            leans.entry(n).or_insert((by.0 / long, by.1 / long));
+            at = w.cast.order.iter().find(|o| o.0 == n).and_then(|o| o.1);
+        }
+    }
+    let plan = w.plan.clone();
+    let draw = |w: &mut Work, k: u64, most: u32| {
+        w.plan = plan.clone();
+        w.planes.clear();
+        w.rooms.clear();
+        w.holes.clear();
+        w.links.clear();
+        let lattice = lattice::lay(
+            &Layout {
+                content: w.content,
+                place: w.place,
+                plot: &w.brief.plot,
+                plan: &plan,
+                cast: &w.cast,
+                lords: &w.lords,
+                wish: Wish { north: great },
+                mouths: &ins,
+                leans: &leans,
+            },
+            &rng.nth(k),
+        );
+        if lattice.cost >= most {
+            return None;
+        }
+        let (doors, cost) = carve(w, &lattice, mouths);
+        Some((doors, lattice.cost + cost))
+    };
+    let mut best = (0, u32::MAX);
+    for k in 0..TRIES {
+        match draw(w, k, best.1) {
+            Some((doors, 0)) => return (doors, 0),
+            Some((_, cost)) if cost < best.1 => best = (k, cost),
+            _ => {}
+        }
+    }
+    draw(w, best.0, u32::MAX).unwrap_or_default()
+}
+
+/// How far the ways between mouths turn on the way in, as a cost.
+fn turned(w: &Work, doors: &[Threshold]) -> u32 {
+    let all: Vec<_> = w.brief.entrances.iter().zip(doors).collect();
+    let mut cost = 0;
+    for (i, (a, x)) in all.iter().enumerate() {
+        for (b, y) in all[i + 1..].iter().filter(|o| o.0.field == a.field) {
+            let way = |a: Point, b: Point| (f64::from(b.x - a.x), f64::from(b.y - a.y));
+            let (o, n) = (way(a.at, b.at), way(x.at, y.at));
+            let long = libm::sqrt((o.0 * o.0 + o.1 * o.1) * (n.0 * n.0 + n.1 * n.1));
+            cost += TURNED * u32::from(o.0 * n.0 + o.1 * n.1 < TURN * long || long == 0.0);
+        }
+    }
+    cost
 }
 
 /// What bars each way.
@@ -597,14 +682,17 @@ struct Sheet {
     h: i32,
 }
 
-fn sheet(f: &lattice::Floor, gap: i32) -> Sheet {
+/// The same for all floors, so that they have the same tiles over each other.
+fn sheet(l: &Lattice, gap: i32) -> Sheet {
+    let f = &l.floors[0];
     let span = |v: Vec<i32>| {
         (
             v.iter().min().copied().unwrap_or(0),
             v.iter().max().copied().unwrap_or(0),
         )
     };
-    let rooms = f.taken.iter().filter(|(_, t)| matches!(t, Taken::Room(_)));
+    let rooms = l.floors.iter().flat_map(|f| &f.taken);
+    let rooms = rooms.filter(|(_, t)| matches!(t, Taken::Room(_)));
     let cells: Vec<_> = rooms.map(|(c, _)| *c).collect();
     let ((i0, i1), (j0, j1)) = (
         span(cells.iter().map(|c| c.0).collect()),
@@ -630,8 +718,23 @@ fn sheet(f: &lattice::Floor, gap: i32) -> Sheet {
     }
 }
 
-/// Cuts rooms and ways out of the dark and walls them in. Gives where each entrance comes out.
-fn carve(w: &mut Work, l: &Lattice, mouths: &[NodeId]) -> Vec<Threshold> {
+/// Cuts a way, if one still gets everywhere and the plan holds.
+fn do_without(plan: &mut Plan, e: EdgeId, story: &Story) -> bool {
+    plan.change_edge(e, |p| p.sight = true);
+    let far = plan.distances(scheme::start(plan), |x| !x.data.sight);
+    // A room behind a secret that is gone is no flaw to the plan.
+    let whole = plan.nodes().all(|(n, _)| far[n.0 as usize] != u32::MAX);
+    let good = whole && flaws(plan, story).is_empty();
+    if good {
+        plan.cut(e);
+    } else {
+        plan.change_edge(e, |p| p.sight = false);
+    }
+    good
+}
+
+/// Cuts rooms and ways out of the dark and walls them in. Gives where each entrance comes out, and what it cost.
+fn carve(w: &mut Work, l: &Lattice, mouths: &[NodeId]) -> (Vec<Threshold>, u32) {
     let grown = w.place.build == Built::Cavern;
     let gap = WALL;
     let kind = if grown {
@@ -639,8 +742,8 @@ fn carve(w: &mut Work, l: &Lattice, mouths: &[NodeId]) -> Vec<Threshold> {
     } else {
         AreaKind::Built
     };
+    let s = sheet(l, gap);
     for (k, f) in l.floors.iter().enumerate() {
-        let s = sheet(f, gap);
         let mut shape = Shape::new(s.w, s.h);
         // Which room's box a tile lies in, for finding where two run along each other.
         let mut boxes = vec![NOBODY; (s.w * s.h) as usize];
@@ -717,6 +820,7 @@ fn carve(w: &mut Work, l: &Lattice, mouths: &[NodeId]) -> Vec<Threshold> {
         }
         let mut area = Area::new(format!("{}", k + 1), kind, s.w, s.h);
         area.home = w.place.build == Built::Home;
+        area.floor = f.storey;
         let (floor, wall) = (w.floor, w.wall);
         enclose(&mut area, &shape, |_| floor, |_| wall);
         let mut plane = Plane::new(area);
@@ -733,47 +837,45 @@ fn carve(w: &mut Work, l: &Lattice, mouths: &[NodeId]) -> Vec<Threshold> {
         w.planes.push(plane);
     }
     chambers(w, l);
-    let mut lost = lost(w, l);
+    // Rooms that were to have a way between them for which there is no place: too far from each other, or no wall is
+    // long enough. Nobody goes there if the plan can do without.
     let story = w.story();
-    let apart: Vec<(EdgeId, bool)> = w
+    let lost: Vec<EdgeId> = w
         .plan
         .edges()
         .filter(|(e, x)| {
             l.joins.get(e) != Some(&Join::Stairs)
-                && !lost.contains(e)
                 && !x.data.sight
-                && w.holes.iter().all(|h| h.edge != *e)
-        })
-        .map(|(e, x)| (e, l.lots[&x.from].floor != l.lots[&x.to].floor))
-        .collect();
-    for (e, floors) in apart {
-        // Between floors there is always a way. Between rooms far from each other only if it is needed.
-        let mut needed = || {
-            w.plan.change_edge(e, |p| p.sight = true);
-            let bad = !flaws(&w.plan, &story).is_empty();
-            w.plan.change_edge(e, |p| p.sight = false);
-            bad
-        };
-        if floors || needed() {
-            lost.push(e);
-        }
-    }
-    stairs(w, l, &lost);
-    // Rooms that were to have a second way between them but do not lie side by side have none.
-    let gone: Vec<EdgeId> = w
-        .plan
-        .edges()
-        .filter(|(e, _)| {
-            l.joins.get(e) != Some(&Join::Stairs)
-                && !lost.contains(e)
                 && w.holes.iter().all(|h| h.edge != *e)
         })
         .map(|(e, _)| e)
         .collect();
-    gone.into_iter().for_each(|e| w.plan.cut(e));
-    let doors = (0..mouths.len())
+    let mut far = Vec::new();
+    for e in lost {
+        if !do_without(&mut w.plan, e, &story) {
+            far.push(e);
+        }
+    }
+    let mut cost = BROKEN * far.len() as u32;
+    let stairs: Vec<EdgeId> = w
+        .plan
+        .edges()
+        .filter(|(e, x)| l.joins.get(e) == Some(&Join::Stairs) && !x.data.sight)
+        .map(|(e, _)| e)
+        .collect();
+    for e in stairs {
+        if !stair(w, e, false) && !do_without(&mut w.plan, e, &story) {
+            cost += BROKEN;
+            stair(w, e, true);
+        }
+    }
+    for e in far {
+        stair(w, e, true);
+    }
+    let doors: Vec<Threshold> = (0..mouths.len())
         .map(|i| threshold(w, mouths[i], i))
         .collect();
+    cost += turned(w, &doors);
     for c in w.rooms.values_mut() {
         if let Some((p, _)) = c.fronts.first() {
             c.entry = *p;
@@ -783,7 +885,7 @@ fn carve(w: &mut Work, l: &Lattice, mouths: &[NodeId]) -> Vec<Threshold> {
     for n in nodes {
         aim(w, n);
     }
-    doors
+    (doors, cost)
 }
 
 fn hole(
@@ -1147,8 +1249,8 @@ fn chambers(w: &mut Work, l: &Lattice) {
     }
 }
 
-/// A tile by the south wall of a room with nothing beyond, as near the middle as can be.
-fn south_wall(w: &Work, n: NodeId) -> Option<Point> {
+/// Tiles by the south wall of a room with nothing beyond.
+fn south_walls(w: &Work, n: NodeId) -> Vec<Point> {
     let c = &w.rooms[&n];
     let plane = &w.planes[c.plane];
     let level = |p: Point| {
@@ -1159,20 +1261,27 @@ fn south_wall(w: &Work, n: NodeId) -> Option<Point> {
                 .into_iter()
                 .all(|q| plane.owner(q) == NOBODY && !plane.is_kept(q))
     };
-    c.tiles
-        .iter()
-        .copied()
-        .filter(|p| (-1..=1).all(|k| level(Point::new(p.x + k, p.y))))
-        .filter(|p| {
-            c.fronts
-                .iter()
-                .all(|f| (f.0.x - p.x).abs() + (f.0.y - p.y).abs() > 2)
-        })
-        .min_by_key(|p| ((2 * p.x - c.axis()).abs(), -p.y))
+    let own = c.tiles.iter().copied();
+    own.filter(|p| (-1..=1).all(|k| level(Point::new(p.x + k, p.y))))
+        .filter(|p| from_doors(c, *p) > 2)
+        .collect()
 }
 
-/// A tile by a north wall of a room, away from its doors.
-fn north_wall(w: &Work, n: NodeId) -> Option<Point> {
+/// Steps from a tile to the nearest door of its room.
+pub fn from_doors(c: &Chamber, p: Point) -> i32 {
+    let steps = |f: &(Point, Dir8)| (f.0.x - p.x).abs() + (f.0.y - p.y).abs();
+    c.fronts.iter().map(steps).min().unwrap_or(9)
+}
+
+/// The one of them nearest the middle.
+fn south_wall(w: &Work, n: NodeId) -> Option<Point> {
+    let axis = w.rooms[&n].axis();
+    let all = south_walls(w, n).into_iter();
+    all.min_by_key(|p| ((2 * p.x - axis).abs(), -p.y))
+}
+
+/// Tiles by a north wall of a room, away from its doors.
+fn north_walls(w: &Work, n: NodeId) -> Vec<Point> {
     let c = &w.rooms[&n];
     let plane = &w.planes[c.plane];
     let level = |p: Point| {
@@ -1180,20 +1289,10 @@ fn north_wall(w: &Work, n: NodeId) -> Option<Point> {
             && c.has(p.step(Dir8::S))
             && whole_wall(&plane.area, p.step(Dir8::N)) == Some(Dir8::S)
     };
-    c.tiles
-        .iter()
-        .copied()
-        .filter(|p| (-1..=1).all(|k| level(Point::new(p.x + k, p.y))))
-        .filter(|p| {
-            c.fronts
-                .iter()
-                .all(|f| (f.0.x - p.x).abs() + (f.0.y - p.y).abs() > 2)
-        })
-        .min_by_key(|p| {
-            let side = (2 * p.x - c.axis()).abs();
-            // To the side, where stairs do not take the head of the room.
-            (-side.min(6), p.y, p.x)
-        })
+    let own = c.tiles.iter().copied();
+    own.filter(|p| (-1..=1).all(|k| level(Point::new(p.x + k, p.y))))
+        .filter(|p| from_doors(c, *p) > 2 && !plane.is_kept(p.step(Dir8::N)))
+        .collect()
 }
 
 /// Sets a door on the wall south of a tile of a room, for a way that leads elsewhere, with what shows of that or what
@@ -1249,90 +1348,166 @@ pub fn nook(w: &Work, n: NodeId) -> Point {
     found.or_else(|| c.tiles.first()).copied().unwrap_or(c.at)
 }
 
-/// Ways rooms were laid along for which there was no place in the wall after all.
-fn lost(w: &Work, l: &Lattice) -> Vec<EdgeId> {
-    let laid = |a: NodeId, b: NodeId| w.cast.order.iter().any(|o| o.0 == a && o.1 == Some(b));
-    w.plan
-        .edges()
-        .filter(|(e, x)| {
-            l.joins.get(e) == Some(&Join::Wall)
-                && !x.data.sight
-                && (laid(x.from, x.to) || laid(x.to, x.from))
-                && w.holes.iter().all(|h| h.edge != *e)
-        })
-        .map(|(e, _)| e)
-        .collect()
+/// One end of a way between floors: what one stands on before it, and what leads on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum End {
+    /// Behind the wall north of the tile.
+    North(Point),
+    /// Behind the wall south of it.
+    South(Point),
+    /// The tile itself.
+    Floor(Point),
 }
 
-/// Joins floors: up from a door in a north wall to a door in the south wall of the room above or below, or
-/// by a hatch or a ladder where there is no such wall. Where one drops, there is a hatch above and nothing below.
-fn stairs(w: &mut Work, l: &Lattice, lost: &[EdgeId]) {
-    let edges: Vec<(EdgeId, NodeId, NodeId)> = w
-        .plan
-        .edges()
-        .filter(|(e, x)| {
-            (l.joins.get(e) == Some(&Join::Stairs) || lost.contains(e)) && !x.data.sight
-        })
-        .map(|(e, x)| (e, x.from, x.to))
-        .collect();
-    for (e, a, b) in edges {
-        // From the room laid first.
-        let first = |n: NodeId| w.cast.order.iter().position(|o| o.0 == n);
-        let path = w.plan.edge(e).map(|x| x.data.clone()).unwrap_or_default();
-        let ahead = first(a) <= first(b);
-        let (a, b) = if path.drop || ahead { (a, b) } else { (b, a) };
-        let mut rng = w.rng.fork("stairs").nth(u64::from(e.0));
-        let seed = rng.next_u64();
-        // On one floor it is a tunnel under what lies between: down at both ends.
-        let tunnel = w.rooms[&a].plane == w.rooms[&b].plane;
-        let lower = tunnel || {
-            let words = |n: NodeId| w.plan.get(n).map(|s| s.words.clone()).unwrap_or_default();
-            words(b).iter().any(|x| x == "below")
-                || !words(b).iter().any(|x| x == "above") && rng.chance(0.5)
-        };
-        let here = w.rooms[&a].plane;
-        let there = w.rooms[&b].plane;
-        if path.drop {
-            let (from, to) = (nook(w, a), nook(w, b));
-            lid(w, here, from, path.secret, seed, &mut rng);
-            w.planes[there].keep(to);
-            if let Some(c) = w.rooms.get_mut(&a) {
-                c.fronts.push((from, Dir8::N));
-            }
-            if let Some(c) = w.rooms.get_mut(&b) {
-                // Whoever comes to it another way first does not come in here.
-                let i = if ahead { 0 } else { c.fronts.len() };
-                c.fronts.insert(i, (to, Dir8::N));
-            }
-            let link = Link {
-                from: (here as u32, from),
-                to: (there as u32, to),
-                back: false,
-            };
-            w.links.push((e, link));
-            continue;
+impl End {
+    fn at(self) -> Point {
+        match self {
+            Self::North(p) => p.step(Dir8::N),
+            Self::South(p) => p.step(Dir8::S),
+            Self::Floor(p) => p,
         }
-        let (from, front) = climb(w, a, lower, path.secret, seed, &mut rng);
-        if let Some(c) = w.rooms.get_mut(&a) {
-            c.fronts.push(front);
+    }
+}
+
+const fn apart(a: Point, b: Point) -> i32 {
+    let (x, y) = ((a.x - b.x).abs(), (a.y - b.y).abs());
+    if x > y { x } else { y }
+}
+
+/// Leads from one room to another on the next floor, so that one comes out where one went in, or a room ahead: stairs
+/// behind the walls of both, or a hatch over a ladder. With `anyhow` it leads there wherever they are. Where one drops,
+/// there is a hatch above and nothing below.
+fn stair(w: &mut Work, e: EdgeId, anyhow: bool) -> bool {
+    let Some((a, b, path)) = w.plan.edge(e).map(|x| (x.from, x.to, x.data.clone())) else {
+        return false;
+    };
+    // From the room laid first.
+    let first = |n: NodeId| w.cast.order.iter().position(|o| o.0 == n);
+    let ahead = first(a) <= first(b);
+    let (a, b) = if path.drop || ahead { (a, b) } else { (b, a) };
+    let mut rng = w.rng.fork("stairs").nth(u64::from(e.0));
+    let seed = rng.next_u64();
+    let (here, there) = (w.rooms[&a].plane, w.rooms[&b].plane);
+    let up = rise(w.planes[here].area.floor, w.planes[there].area.floor);
+    if !anyhow && (up.abs() != 1 || path.drop && up > 0) {
+        return false;
+    }
+    // In a house one climbs within the room, and nothing goes through its walls.
+    let house = climbs::has(w);
+    if house && !path.drop && !path.secret && !anyhow {
+        return climbs::set(w, e, a, b, up > 0, &mut rng);
+    }
+    let floors = |n: NodeId| {
+        let c = &w.rooms[&n];
+        let plane = &w.planes[c.plane];
+        let free = |p: &Point| plane.walk(*p) && !plane.is_kept(*p) && plane.loose(*p);
+        let own = c.tiles.iter().copied().filter(free);
+        own.filter(|p| from_doors(c, *p) > 1)
+            .collect::<Vec<Point>>()
+    };
+    let ends = |n: NodeId| {
+        let mut out: Vec<End> = floors(n).into_iter().map(End::Floor).collect();
+        if !path.drop && !house {
+            out.extend(north_walls(w, n).into_iter().map(End::North));
+            out.extend(south_walls(w, n).into_iter().map(End::South));
         }
-        let south = if tunnel { None } else { south_wall(w, b) };
-        let to = match south {
-            Some(p) => door_south(w, b, p, "steps-out", path.secret, seed, &mut rng),
-            None => {
-                let (door, front) = climb(w, b, tunnel, path.secret, seed, &mut rng);
-                if let Some(c) = w.rooms.get_mut(&b) {
-                    c.fronts.insert(0, front);
+        out
+    };
+    // How badly one end suits its room: in a corner is best for a hatch, to the side for stairs, which then do not take
+    // the head of the room.
+    let ill = |n: NodeId, x: End| {
+        let c = &w.rooms[&n];
+        match x {
+            End::North(p) => 6 - (2 * p.x - c.axis()).abs().min(6) + 2 * (p.y - c.at.y).min(6),
+            End::South(p) => 6 + (2 * p.x - c.axis()).abs().min(6),
+            End::Floor(p) => {
+                let walls = Dir8::CARDINAL.iter().filter(|d| !c.has(p.step(**d)));
+                30 - from_doors(c, p).min(6) - 2 * walls.count() as i32
+            }
+        }
+    };
+    let (of_a, of_b) = (ends(a), ends(b));
+    let mut best: Option<(i32, End, End)> = None;
+    for x in &of_a {
+        for y in &of_b {
+            let far = apart(x.at(), y.at());
+            let fits = match (x, y) {
+                (End::North(_), End::North(_) | End::South(_)) | (End::South(_), End::North(_)) => {
+                    far <= NEAR
                 }
-                door
+                (End::Floor(_), End::Floor(_)) => far == 0,
+                _ => false,
+            };
+            if !fits {
+                continue;
             }
-        };
-        let link = Link {
-            from: (here as u32, from),
-            to: (there as u32, to),
-            back: true,
-        };
-        w.links.push((e, link));
+            let score = ill(a, *x) + ill(b, *y) + 4 * far;
+            if best.is_none_or(|b| score < b.0) {
+                best = Some((score, *x, *y));
+            }
+        }
+    }
+    let (x, y) = match best {
+        Some((_, x, y)) => (x, y),
+        None if anyhow => (End::Floor(nook(w, a)), End::Floor(nook(w, b))),
+        None => return false,
+    };
+    end(w, a, x, up > 0, &path, seed, &mut rng, true);
+    end(w, b, y, up < 0, &path, seed, &mut rng, path.drop && !ahead);
+    let link = Link {
+        from: (here as u32, x.at()),
+        to: (there as u32, y.at()),
+        back: !path.drop,
+    };
+    w.links.push((e, link));
+    true
+}
+
+/// Sets what leads on to one end of a way between floors. The first of its doors is the one a room is entered by, unless
+/// it is only `left` by this one.
+fn end(
+    w: &mut Work,
+    n: NodeId,
+    x: End,
+    upward: bool,
+    path: &Path,
+    seed: u64,
+    rng: &mut Rng,
+    left: bool,
+) {
+    let k = w.rooms[&n].plane;
+    let front = match x {
+        End::South(p) => {
+            door_south(w, n, p, "steps-out", path.secret, seed, rng);
+            // It is the first by now.
+            if let Some(c) = w.rooms.get_mut(&n)
+                && left
+            {
+                c.fronts.rotate_left(1);
+            }
+            return;
+        }
+        End::North(p) => {
+            let tag = match (path.secret, upward) {
+                (true, _) => "hidden",
+                (_, true) => "stairs-up",
+                _ => "stairs-down",
+            };
+            set(w, tag, k, x.at(), seed, rng);
+            p
+        }
+        // Nothing shows where one lands.
+        End::Floor(p) if path.drop && upward => p,
+        End::Floor(p) => {
+            let set = if upward { ladder } else { lid };
+            set(w, k, p, path.secret, seed, rng);
+            p
+        }
+    };
+    w.planes[k].keep(front);
+    if let Some(c) = w.rooms.get_mut(&n) {
+        let i = if left { c.fronts.len() } else { 0 };
+        c.fronts.insert(i, (front, Dir8::N));
     }
 }
 
@@ -1353,37 +1528,6 @@ fn set(w: &mut Work, tag: &str, k: usize, at: Point, seed: u64, rng: &mut Rng) {
         w.planes[k].put(w.content, t, at, Dir8::S, seed, None);
     }
     w.planes[k].keep(at);
-}
-
-/// Stairs in a north wall of a room, or a hatch or a ladder where it has none. Gives the tile that leads on, and the one
-/// before it with the way it looks.
-fn climb(
-    w: &mut Work,
-    n: NodeId,
-    lower: bool,
-    secret: bool,
-    seed: u64,
-    rng: &mut Rng,
-) -> (Point, (Point, Dir8)) {
-    let k = w.rooms[&n].plane;
-    let Some(before) = north_wall(w, n) else {
-        let p = nook(w, n);
-        let set = if lower { lid } else { ladder };
-        set(w, k, p, secret, seed, rng);
-        return (p, (p, Dir8::N));
-    };
-    let at = before.step(Dir8::N);
-    let tag = match (secret, lower) {
-        (true, _) => "hidden",
-        (_, true) => "stairs-down",
-        _ => "stairs-up",
-    };
-    if let Some(t) = w.tagged(tag, rng) {
-        w.planes[k].put(w.content, t, at, Dir8::S, seed, None);
-    }
-    w.planes[k].keep(before);
-    w.planes[k].keep(at);
-    (at, (before, Dir8::N))
 }
 
 /// Where an entrance of the brief comes out.

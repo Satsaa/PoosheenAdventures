@@ -590,6 +590,9 @@ impl<'c> Kit<'c> {
     /// is not needed.
     /// Nothing either when it is not worth more than `least`.
     fn judge(&self, d: &Draft, ask: &Ask, least: f64) -> Option<(Proof, f64)> {
+        if d.bars_a_step() {
+            return None;
+        }
         let m = Machine::new(self.content, &d.room, &d.parts, &ask.have)?;
         let mut proof = prove::prove(&m, STATES).ok()?;
         let active = d.active();
@@ -959,6 +962,16 @@ mod tests {
                 s = out.iter().find(|o| o.1 == *act).and_then(|o| o.0).unwrap();
             }
             assert!(m.next(&s, &mut Vec::new()).goal, "seed {seed}");
+            // What bars a doorway stands in it, never on the tile before it.
+            let ways = p.room.free.iter().chain([&p.room.entrance]);
+            let mut steps: Mask = ways.map(|p| spot(*p)).collect();
+            if p.room.prizes.is_empty() {
+                let goal = Mask::one(spot(p.room.goal));
+                steps = steps.or(&goal.grown().less(&goal).and(&p.room.floor()));
+            }
+            let bars = |q: &&Part| content.things[q.thing].bars() && steps.has(spot(q.at));
+            let there = p.parts.iter().find(bars);
+            assert!(there.is_none(), "seed {seed}: {there:?} before a doorway");
             // Other ways out are as open as before.
             let walls: Mask = p
                 .parts

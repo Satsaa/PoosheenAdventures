@@ -143,17 +143,15 @@ fn a_new_cave_is_a_few_small_files() {
         ),
     ];
     let more = Content::embedded_with(&files).unwrap_or_else(|e| panic!("{}", e.join("\n")));
-    let x = cave(
-        &more,
-        more.places.find("cave").expect("it is there"),
-        &[],
-        3,
-    );
+    let statue = more.things.find("statue").expect("it is there").index;
+    let place = more.places.find("cave").expect("it is there");
+    let mut all = (0..8).map(|seed| cave(&more, place, &[], seed));
+    // Not every cave has the space for it.
+    let with = |x: &Inside| x.areas[0].things.iter().any(|t| t.thing == statue);
+    let x = all.find(with).expect("a cave with a statue");
     assert_eq!(more.themes.name(x.theme), "test");
     let area = &x.areas[0];
     assert_eq!(more.moods.name(Ref::new(area.mood.expect("one"))), "test");
-    let statue = more.things.find("statue").expect("it is there").index;
-    assert!(area.things.iter().any(|t| t.thing == statue));
     let mud = more.materials.find("mud").expect("it is there").index;
     let is_mud = |c: &Cell| c.form == Form::Floor && c.material == mud;
     assert!(area.tiles.iter().any(|t| t.cells.iter().any(is_mud)));
