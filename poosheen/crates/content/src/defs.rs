@@ -1216,6 +1216,10 @@ pub struct Thing {
     /// Knee-high: it stops feet, but nothing that flies or shines.
     #[serde(default)]
     pub low: bool,
+    /// A gate in a fence, a hedge or a wall: whatever joins its own kind goes on to the sides of this as well, so its
+    /// model has to reach both edges of its tile.
+    #[serde(default)]
+    pub flanked: bool,
     #[serde(default)]
     pub stands: Stands,
     /// One sees the outside through it, so it is only set into walls with nothing else of the building behind them.

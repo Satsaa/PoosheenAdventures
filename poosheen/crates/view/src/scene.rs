@@ -168,8 +168,12 @@ pub trait Art: Send + Sync {
     }
     /// Gives pieces of the ground as many drawings as what moves of them is to have.
     fn pace(&self, _pieces: &mut [Piece], _paces: &Paces) {}
-    /// A thing, or `None` for one that is not seen. `beside` says on which sides another of its kind stands,
-    /// `signs` which signs it shows.
+    /// Whether a thing goes on to its neighbour that way, if it is one that joins: to another of its kind.
+    fn meets(&self, thing: &Placed, _way: Dir8, other: &Placed) -> bool {
+        thing.thing == other.thing
+    }
+    /// A thing, or `None` for one that is not seen. `beside` says on which sides something stands that it [meets](
+    /// Self::meets), `signs` which signs it shows.
     fn body(&self, area: &Area, thing: &Placed, beside: &[Dir8], signs: &[u8]) -> Option<Body>;
     /// The tiles a thing is seen at. One that spans several may have its picture on each.
     fn spread(&self, thing: &Placed, part: Option<&Part>) -> Vec<Point> {
@@ -456,9 +460,9 @@ pub fn bodies<'a>(
             tiles.into_iter().map(move |p| (i, p))
         })
         .collect();
-    let spots: HashMap<(Point, i8), u16> = all
+    let spots: HashMap<(Point, i8), &Placed> = all
         .iter()
-        .map(|(i, p)| ((*p, area.things[*i].level), area.things[*i].thing))
+        .map(|(i, p)| ((*p, area.things[*i].level), &area.things[*i]))
         .collect();
     all.into_iter().filter_map(move |(i, at)| {
         let t = Placed {
@@ -467,7 +471,10 @@ pub fn bodies<'a>(
         };
         let beside: Vec<Dir8> = Dir8::ALL
             .into_iter()
-            .filter(|d| !d.diagonal() && spots.get(&(at.step(*d), t.level)) == Some(&t.thing))
+            .filter(|d| {
+                let other = spots.get(&(at.step(*d), t.level));
+                !d.diagonal() && other.is_some_and(|o| art.meets(&t, *d, o))
+            })
             .collect();
         let signs = parts.get(&(i as u32)).map_or(&[][..], |p| &p.signs);
         let body = art.body(area, &t, &beside, signs)?;

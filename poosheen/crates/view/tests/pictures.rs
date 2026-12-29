@@ -1592,6 +1592,32 @@ fn a_railing_hides_and_is_hidden_like_the_folk_beside_it() {
     );
 }
 
+/// Every fence, hedge and wall goes on to the sides of every gate, and not to its front, nor to what is no gate.
+#[test]
+fn fences_join_the_gates_they_stand_beside() {
+    let content = content();
+    let art = Looks::new(content.clone(), PX);
+    let one = |t: content::Ref<content::Thing>| pa_view::demo::thing(t.index, 2, 2, 0, 0);
+    let joins = |t: &content::Thing| t.models.iter().any(|m| content.models[m.0].joins());
+    let chest = one(content.things.find("chest").expect("a chest"));
+    let mut tried = 0;
+    for (f, name, _) in content.things.iter().filter(|(.., t)| joins(t)) {
+        assert!(!art.meets(&one(f), Dir8::E, &chest), "{name} joins a chest");
+        for (g, gate, _) in content.things.iter().filter(|(.., t)| t.flanked) {
+            let mut gate_ = one(g);
+            for (faces, sides) in [(Dir8::S, [Dir8::E, Dir8::W]), (Dir8::E, [Dir8::N, Dir8::S])] {
+                gate_.facing = faces;
+                for way in [Dir8::N, Dir8::E, Dir8::S, Dir8::W] {
+                    let met = art.meets(&one(f), way, &gate_);
+                    assert_eq!(met, sides.contains(&way), "{name} {way:?} of {gate}");
+                    tried += 1;
+                }
+            }
+        }
+    }
+    assert!(tried > 0, "no gate stands in anything");
+}
+
 /// Whoever is north of a house is behind it, and whoever is south of it or in the arm of its L in front.
 #[test]
 fn a_house_hides_who_is_behind_it_and_nobody_else() {
