@@ -126,7 +126,7 @@ impl Lay<'_> {
         });
         let (tx, ty) = (x.floor() as i32, y.floor() as i32);
         land || self.area.buildings.iter().any(|b| {
-            b.level == level
+            b.level_at(tx - b.at.x, ty - b.at.y) == level
                 && b.cell(tx - b.at.x, ty - b.at.y) >> Tri::at(x - x.floor(), y - y.floor()) as u8
                     & 1
                     != 0

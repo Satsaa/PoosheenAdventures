@@ -271,6 +271,7 @@ fn homes_fit_their_building() {
             family: 0,
             seed: 0,
             ruin: 0,
+            stands: Vec::new(),
         };
         let plot = plot_of(&b, 5);
         // Two tiles outside are five inside, whichever way one goes.

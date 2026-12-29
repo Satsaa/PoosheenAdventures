@@ -190,6 +190,7 @@ impl<'a> Sketch<'a> {
             family: 1,
             seed: self.rng.next_u64() as u32,
             ruin: 0,
+            stands: Vec::new(),
         });
     }
 }

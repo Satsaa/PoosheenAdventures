@@ -154,6 +154,10 @@ pub trait Supply {
     fn room_soon(&self, id: StripId, _patience: Duration) -> Option<Option<[i32; 4]>> {
         Some(self.room(id))
     }
+    /// Whether it is part of a building that stands in water.
+    fn wades(&self, _id: StripId) -> bool {
+        false
+    }
     /// How many drawings a picture has, before it is made.
     fn drawings(&self, _id: StripId) -> Option<u16> {
         None

@@ -156,6 +156,7 @@ impl Work<'_> {
                 family: self.family,
                 seed: 0,
                 ruin: 0,
+                stands: Vec::new(),
             };
             if self.g.held.may.is_none_or(|may| may(&building)) && self.settle(p.x, p.y, s, *veil) {
                 let front = self.world(p.x + s.door.0, p.y + s.door.1 + 1);

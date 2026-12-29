@@ -151,6 +151,10 @@ pub trait Art: Send + Sync {
     fn room_soon(&self, id: StripId, _patience: Duration) -> Option<Option<[i32; 4]>> {
         Some(self.room(id))
     }
+    /// Whether it is part of a building that stands in water.
+    fn wades(&self, _id: StripId) -> bool {
+        false
+    }
     /// The ground of a chunk of [`CHUNK`] tiles, placed in pixels of the area.
     fn pieces(&self, area: &Area, chunk: Point) -> Vec<Piece>;
     /// The same bit by bit: does a little of it, about so many rows of tiles, and has it all once nothing is left to do.
@@ -2136,6 +2140,10 @@ impl Supply for Scene {
 
     fn room_soon(&self, id: StripId, patience: Duration) -> Option<Option<[i32; 4]>> {
         self.studio.art.room_soon(id, patience)
+    }
+
+    fn wades(&self, id: StripId) -> bool {
+        self.studio.art.wades(id)
     }
 
     fn strip(&self, id: StripId) -> Fetch {

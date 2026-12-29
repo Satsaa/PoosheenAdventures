@@ -1745,6 +1745,7 @@ fn footprint(rng: &mut Rng, shell: u16, seed: u32) -> Building {
         family: seed % 3,
         seed,
         ruin: if seed.is_multiple_of(4) { 50 } else { 0 },
+        stands: Vec::new(),
     }
 }
 
@@ -1989,6 +1990,7 @@ fn roofs_fill_with_their_size() {
                         family: 0,
                         seed,
                         ruin: 0,
+                        stands: Vec::new(),
                     };
                     let on = crate::shell::on_roof(&set.stock, &b);
                     for (i, [x0, y0, x1, y1]) in on.iter().enumerate() {

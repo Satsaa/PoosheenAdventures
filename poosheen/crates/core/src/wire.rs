@@ -3,7 +3,7 @@
 
 use crate::area::RegionInfo;
 use crate::{
-    Area, AreaKind, Building, Cell, Dir8, Form, Grown, Link, Placed, Point, Tile, Tri, World,
+    Area, AreaKind, Building, Cell, Dir8, Form, Grown, Link, Placed, Point, Stand, Tile, Tri, World,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -83,7 +83,8 @@ wire! {
     Link { from, to, back }
     RegionInfo { name, biome, parent, label }
     Area { name, kind, w, h, tiles, things, buildings, owner, regions, flow, dim, shade, mood, home }
-    Building { shell, at, w, h, cells, floors, doors, level, family, seed, ruin }
+    Building { shell, at, w, h, cells, floors, doors, level, family, seed, ruin, stands }
+    Stand { up, foot, joins, steps, arch }
     Grown { seed, member, plan, way, breed, variant, showdown, rank, threat, words }
     World { seed, areas, links, start, sight, grown, notes }
 }
@@ -292,6 +293,7 @@ mod tests {
             family: 70_000,
             seed: 9,
             ruin: 40,
+            stands: Vec::new(),
         }];
         let forms = [
             Form::Floor,

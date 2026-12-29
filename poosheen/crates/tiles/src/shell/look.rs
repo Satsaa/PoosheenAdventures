@@ -175,6 +175,7 @@ impl House<'_> {
         laid: Option<Laid>,
         built: Option<Built>,
     ) -> (Ink, Frame, u16) {
+        let hit = h;
         let h = &At::from(h);
         match h.kind {
             Kind::Wall => {
@@ -238,6 +239,7 @@ impl House<'_> {
             Kind::Thing => self.thing(stock, h, built),
             Kind::Dormer => self.dormer_wall(stock, h, built),
             Kind::Hood => self.hood(stock, h, laid),
+            Kind::Bars | Kind::Gloom => (self.arch_look(hit), facing(Dir8::S), self.choice.walls),
             Kind::Rafter => (
                 plain(self.beam(), MIDDLE - if h.under > 0 { 2.0 } else { 0.0 }),
                 FLAT,
@@ -307,7 +309,13 @@ impl House<'_> {
             ink.step = (ink.step - 1.0 - 2.0 * self.gloom(k.tower, h.x, h.y)).max(0.0);
             return (ink, frame, material);
         }
-        if z < 1.0 && ink.glow == 0.0 {
+        let base = self.base(fx, fy);
+        if z > base as f32
+            && let Some(step) = self.arch_stone(fx, fy, z)
+        {
+            return (plain(ink.ramp, step), frame, material);
+        }
+        if z < base as f32 + 1.0 && ink.glow == 0.0 {
             ink.step = 0.0;
         }
         if built.is_some_and(|b| !b.bare) {
@@ -411,6 +419,12 @@ impl House<'_> {
     }
 
     pub fn has_window(&self, bay: i32, floor: u8, run: (f32, f32)) -> bool {
+        // The higher ground at a cliff may hide any part of what a tower there has low down.
+        let stands = &self.b.stands;
+        let cliff = stands.iter().any(|s| s.steps != 0 || s.up != stands[0].up);
+        if floor == 0 && cliff {
+            return false;
+        }
         let Some(w) = &self.shell.windows else {
             return false;
         };
@@ -554,6 +568,7 @@ impl House<'_> {
             if h.edge && h.under > 0 {
                 ink.step -= 2.0;
             }
+            ink.step = (ink.step + self.tread(fx, fy)).max(0.0);
             return (ink, FLAT, material);
         }
         let (side, _, ridge) = k.slope(fx, fy);

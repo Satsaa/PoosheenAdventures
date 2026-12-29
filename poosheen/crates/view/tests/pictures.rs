@@ -1616,6 +1616,7 @@ fn a_house_hides_who_is_behind_it_and_nobody_else() {
             family: 0,
             seed: 3,
             ruin: 0,
+            stands: Vec::new(),
         });
         let mut look_at = |things: &[Placed]| {
             area.things = things.to_vec();

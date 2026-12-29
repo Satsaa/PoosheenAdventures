@@ -1115,6 +1115,7 @@ impl Plan<'_> {
             family: rng.next_u64() as u32,
             seed: rng.next_u64() as u32,
             ruin,
+            stands: Vec::new(),
         };
         let f = &mut self.fields[field];
         for y in 0..h {

@@ -421,6 +421,7 @@ fn houses(f: &mut Field, content: &Content, s: &Scene, at: Point, rng: &mut Rng)
             family: rng.next_u64() as u32,
             seed: rng.next_u64() as u32,
             ruin: r.ruin.0 + rng.below(usize::from(r.ruin.1 - r.ruin.0) + 1) as u8,
+            stands: Vec::new(),
         };
         f.shun_behind(content, &b);
         f.area.buildings.push(b);

@@ -15,6 +15,8 @@ pub fn trials(most: u64) -> u64 {
     }
 }
 
-pub use area::{Area, AreaKind, Building, Cell, Form, Grown, Link, Placed, Tile, World};
+pub use area::{
+    Area, AreaKind, Building, Cell, Form, Grown, Link, Placed, Stand, Tile, World, join,
+};
 pub use geom::{Dir8, Point, Tri};
 pub use rng::Rng;

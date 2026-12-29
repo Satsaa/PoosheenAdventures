@@ -1109,8 +1109,15 @@ impl Viewer {
         }
         // Houses are drawn as much further up as they are high.
         let house = area.buildings.iter().rposition(|b| {
-            (0..=i32::from(b.floors) * 2)
-                .any(|k| b.cell(tile.x - b.at.x, tile.y + k + i32::from(b.level) - b.at.y) != 0)
+            (0..=i32::from(b.floors) * 2).any(|k| {
+                // One that climbs is on each of its levels only where it is that high.
+                let levels = b.stands.iter().map(|s| b.level + s.up);
+                let mut levels = levels.chain([b.level]);
+                levels.any(|l| {
+                    let (x, y) = (tile.x - b.at.x, tile.y + k + i32::from(l) - b.at.y);
+                    b.cell(x, y) != 0 && b.level_at(x, y) == l
+                })
+            })
         });
         Some(house.map_or(Hit::Ground(tile), Hit::Building))
     }

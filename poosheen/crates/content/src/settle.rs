@@ -227,10 +227,16 @@ pub enum Shape {
 pub struct Walls {
     pub wall: Ref<Shell>,
     pub tower: Ref<Shell>,
-    /// Shuts a tile of a stream that runs through below.
-    pub water: Ref<Thing>,
+    /// How many tiles along the wall ground has to stay higher or lower for its top to go up or down with it.
+    /// Where it is less, the top goes on level and only the foot follows the ground.
+    #[serde(default = "rise")]
+    pub rise: u8,
     #[serde(default = "one")]
     pub likely: f32,
+}
+
+const fn rise() -> u8 {
+    5
 }
 
 /// What a building is for.

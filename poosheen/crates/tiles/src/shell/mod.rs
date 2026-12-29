@@ -15,6 +15,7 @@ pub(crate) mod joinery;
 mod look;
 mod piece;
 mod ruin;
+mod run;
 mod top;
 mod wall;
 
@@ -81,6 +82,12 @@ impl Plan {
         b.w.div_ceil(Self::STRIP as u8).max(1)
     }
 
+    /// Whether what a strip has on a row of tiles stands in water.
+    pub fn wades(&self, row: u8, part: u8) -> bool {
+        let from = i32::from(part) * Self::STRIP;
+        (from..from + Self::STRIP).any(|x| self.building.stand(x, i32::from(row)).arch)
+    }
+
     /// How far any row of a strip may reach from where the building is: left, up, right, down.
     /// It is asked of every row, and to work out how the building stands takes a while, so that is done once.
     pub(crate) fn room(&self, stock: &Stock, part: u8) -> [i32; 4] {
@@ -137,13 +144,17 @@ pub fn lay(b: &Building, plan: u32, px: i32, out: &mut Vec<Laid>) {
     for row in 0..b.h {
         let y = b.at.y + i32::from(row);
         for part in 0..Plan::parts(b) {
+            // Of a wall that goes up and down, as high as the lowest ground the strip stands on.
+            let from = i32::from(part) * Plan::STRIP;
+            let tiles = from..(from + Plan::STRIP).min(i32::from(b.w));
+            let level = tiles.map(|x| b.level_at(x, i32::from(row))).min();
             out.push(Laid {
                 key: Key::Shell { plan, row, part },
                 at: b.at,
                 by: Point::default(),
                 layer: Layer::Front,
                 order: (y + 1) * px,
-                level: b.level,
+                level: level.unwrap_or(b.level),
             });
         }
     }
@@ -259,6 +270,9 @@ enum Kind {
     /// The walls and the roof of a window that stands in a slope. `block` counts those.
     Dormer,
     Hood,
+    /// Bars in an arch that water runs through, and the dark behind them.
+    Bars,
+    Gloom,
 }
 
 /// Matter over one pixel of ground.
@@ -389,7 +403,9 @@ impl<'a> House<'a> {
             let board = if over > 0.0 { 0.1 * px } else { 0.0 };
             (over * (1.0 + shell.roof.pitch) + 0.06 * px + board).round()
         };
-        blocks(b, shell, px, roof, Self::height(shell, b, px) + lift)
+        let mut out = blocks(b, shell, px, roof, Self::height(shell, b, px) + lift);
+        run::extend(b, px, &mut out);
+        out
     }
 
     /// Most houses of a town have the roofs of that town, and now and then one does not.
@@ -603,7 +619,12 @@ impl<'a> House<'a> {
         if inside > 0.0 || inside < -(0.05 * p).round() {
             return None;
         }
+        let base = self.base(x, y);
         let high = (self.shell.plinth.map_or(0.13, |p| p.1) * p).round();
+        // An arch goes down to the water, and a lifted foot is over its ledge.
+        if self.arch(x, y - 0.06 * p - 1.0).is_some() || base >= high as i32 {
+            return None;
+        }
         if self.b.ruin > 0 && self.stands(block, x, y) * self.blocks[block].walls < 2.0 * high {
             return None;
         }
@@ -616,7 +637,7 @@ impl<'a> House<'a> {
         Some(Slab {
             kind: Kind::Foot,
             block: block as u8,
-            low: 0,
+            low: base,
             high: if door { 1 } else { high as i32 },
         })
     }
@@ -675,6 +696,13 @@ impl<'a> House<'a> {
             };
             let k = &self.blocks[over];
             let within = inside.1 > 0.0;
+            // How far in from its outer side, and whether that looks east or west.
+            let rim = self.rim(fx, fy).unwrap_or_else(|| {
+                let (side, _) = self.blocks[inside.0].nearest(fx, fy);
+                (inside.1, side % 4 == 2)
+            });
+            let arch = self.arch(fx, fy).filter(|_| within);
+            let low = arch.map_or_else(|| self.base(fx, fy), |a| a.0 as i32);
             let roofed = self.roofed(tower, x, y);
             let thick = (0.1 * self.px).round();
             if within {
@@ -682,12 +710,12 @@ impl<'a> House<'a> {
                 let top = height - if roofed { thick } else { 0.0 };
                 if ruin {
                     let ring = 0.2 * self.px;
-                    if inside.1 < ring {
+                    if rim.0 < ring {
                         let left = self.stands(inside.0, fx, fy);
                         out.push(Slab {
                             kind: Kind::Wall,
                             block: inside.0 as u8,
-                            low: 0,
+                            low,
                             high: if left >= 1.0 {
                                 top
                             } else {
@@ -701,9 +729,12 @@ impl<'a> House<'a> {
                     out.push(Slab {
                         kind: Kind::Wall,
                         block: inside.0 as u8,
-                        low: 0,
+                        low,
                         high: top as i32,
                     });
+                }
+                if let Some(a) = arch {
+                    self.arch_slabs(a, fx, out);
                 }
             }
             match k.roof {
@@ -711,7 +742,7 @@ impl<'a> House<'a> {
                     let ring = (0.2 * self.px).round();
                     if roofed {
                         // Holes show how thick it is. Over the walls that would be a band around the house.
-                        let thick = if ruin && inside.1 >= ring {
+                        let thick = if ruin && rim.0 >= ring {
                             2.0 * thick
                         } else {
                             thick
@@ -725,9 +756,8 @@ impl<'a> House<'a> {
                             high: height as i32 + (step * self.px).round() as i32,
                         });
                     }
-                    if inside.1 < ring && (!ruin || self.stands(inside.0, fx, fy) >= 1.0) {
-                        let (side, _) = self.blocks[inside.0].nearest(fx, fy);
-                        let along = if side % 4 == 2 { y } else { x };
+                    if rim.0 < ring && (!ruin || self.stands(inside.0, fx, fy) >= 1.0) {
+                        let along = if rim.1 { y } else { x };
                         // Half a tile from one crenel to the next, counted so that corners are high.
                         let quarter = (self.px / 4.0) as i32;
                         let gap = crenels && (along + quarter / 2).div_euclid(quarter) % 2 != 0;
@@ -965,12 +995,15 @@ fn paint(stock: &Stock, house: &House, (hits, laid, built): &Strip, f: &Frame, r
     };
     for y in 0..f.h {
         for x in 0..f.w {
-            let Some(hit) = at(x, y).filter(|h| row_of(house, h) == row) else {
+            let own = |h: &Hit| row_of(house, h) == row && !house.beyond(h);
+            let Some(hit) = at(x, y).filter(own) else {
                 continue;
             };
             // Outlined against the world and against the parts of itself it stands before. What only stands before
             // more of the same part is dark there.
             let sides = [(-1, 0), (1, 0), (0, -1), (0, 1)].map(|(dx, dy)| at(x + dx, y + dy));
+            // What is in an arch is too thin for a line of its own.
+            let fine = matches!(hit.kind, Kind::Bars | Kind::Gloom);
             let outer = sides.iter().any(Option::is_none);
             // Beside it and toward its foot.
             let foot = if f.under { 2 } else { 3 };
@@ -989,23 +1022,24 @@ fn paint(stock: &Stock, house: &House, (hits, laid, built): &Strip, f: &Frame, r
                 ink = house.underside(&hit, ink);
             }
             let up = hit.z.max(0);
-            out.texels[(y * f.w + x) as usize] = if (outer || inner) && hit.kind != Kind::Floor {
-                let line = line(ink.ramp, &face);
-                Texel {
-                    // Water shows by that where it is. Within the house it is as high as what it goes around.
-                    height: if f.under || !outer {
-                        up.min(255) as u8
-                    } else {
-                        line.height
-                    },
-                    ..line
-                }
-            } else {
-                if before {
-                    ink.step = 0.0;
-                }
-                crate::bake::texel(&ink, &face, f32::from(up), stock.material(material))
-            };
+            out.texels[(y * f.w + x) as usize] =
+                if (outer || inner) && hit.kind != Kind::Floor && !fine {
+                    let line = line(ink.ramp, &face);
+                    Texel {
+                        // Water shows by that where it is. Within the house it is as high as what it goes around.
+                        height: if f.under || !outer {
+                            up.min(255) as u8
+                        } else {
+                            line.height
+                        },
+                        ..line
+                    }
+                } else {
+                    if before && !fine {
+                        ink.step = 0.0;
+                    }
+                    crate::bake::texel(&ink, &face, f32::from(up), stock.material(material))
+                };
         }
     }
     crop(core::slice::from_mut(&mut out));
@@ -1084,6 +1118,7 @@ mod tests {
                 family: 1,
                 seed: 7,
                 ruin: 0,
+                stands: Vec::new(),
             };
             let house = House::new(&set.stock, &b, House::masses(&set.stock, &b));
             for part in 0..Plan::parts(&b) {
@@ -1138,6 +1173,7 @@ mod tests {
                 family: 1,
                 seed: 7,
                 ruin: 0,
+                stands: Vec::new(),
             };
             let house = House::new(&set.stock, &b, House::masses(&set.stock, &b));
             let tower = |h: &Hit| house.blocks[usize::from(h.block)].tower;

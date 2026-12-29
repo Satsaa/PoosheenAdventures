@@ -310,14 +310,15 @@ fn settle(plan: &mut Plan, land: &mut Land) -> Towns {
         };
         let f = &plan.fields[0];
         let (kept, there) = (kept(f), f.shown(content));
+        let clear = |b: &core_::Building| !content.veiled(b).iter().any(|p| there.contains(p));
         let stands = |b: &core_::Building| {
             let (w, h) = (i32::from(b.w), i32::from(b.h));
-            !content.veiled(b).iter().any(|p| there.contains(p))
-                && crate::dress::stays_whole(f, b.at, w, h, |x, y| b.cell(x, y) != 0)
+            clear(b) && crate::dress::stays_whole(f, b.at, w, h, |x, y| b.cell(x, y) != 0)
         };
         let held = town::Held {
             kept: &kept,
             may: Some(&stands),
+            clear: Some(&clear),
         };
         town::plan_in(
             seed,
@@ -797,6 +798,8 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
 fn wall_in(f: &mut Field, mut walls: Vec<core_::Building>) {
     /// Smaller corners behind a wall are left shut, and nothing is put there.
     const SCRAP: usize = 12;
+    /// Which wall, which of its tiles, and where that is.
+    type Part = (usize, usize, Point);
     fn root(of: &mut [u32], mut i: u32) -> u32 {
         while of[i as usize] != i {
             of[i as usize] = of[of[i as usize] as usize];
@@ -856,9 +859,9 @@ fn wall_in(f: &mut Field, mut walls: Vec<core_::Building>) {
             }
         }
     }
-    // Holes in walls first, longer ones where a bend leaves no single tile that joins both sides, and a whole tower
-    // less only where that is not enough.
-    let mut parts: Vec<Vec<(usize, usize, Point)>> = Vec::new();
+    // Holes in walls first: single tiles with wall going straight on at both sides, then any, then longer ones where a
+    // bend leaves no single tile that joins both sides. A whole tower less only where that is not enough.
+    let mut parts: Vec<(bool, Vec<Part>)> = Vec::new();
     let (thin, thick): (Vec<usize>, Vec<usize>) =
         (0..walls.len()).partition(|b| walls[*b].w.min(walls[*b].h) == 1);
     let tiles = |b: &usize| {
@@ -870,9 +873,10 @@ fn wall_in(f: &mut Field, mut walls: Vec<core_::Building>) {
     };
     let mut runs: Vec<Vec<_>> = thin.iter().flat_map(tiles).map(|t| vec![t]).collect();
     let at: std::collections::BTreeMap<Point, _> = runs.iter().map(|r| (r[0].2, r[0])).collect();
+    parts.extend(runs.iter().map(|r| (true, r.clone())));
     for _ in 0..3 {
-        parts.extend(runs.iter().cloned());
-        let longer = |r: &Vec<(usize, usize, Point)>| {
+        parts.extend(runs.iter().map(|r| (false, r.clone())));
+        let longer = |r: &Vec<Part>| {
             let end = r[r.len() - 1].2;
             let on = Dir8::CARDINAL.map(|d| at.get(&end.step(d)).copied());
             let r = r.clone();
@@ -890,8 +894,20 @@ fn wall_in(f: &mut Field, mut walls: Vec<core_::Building>) {
             })
             .collect();
     }
-    parts.extend(thick.iter().map(tiles));
-    for part in parts {
+    parts.extend(thick.iter().map(|b| (false, tiles(b))));
+    for (neat, part) in parts {
+        let whole = |p: Point| at.contains_key(&p) && shut[f.area.index(p)];
+        let clean = |(b, _, p): &Part| {
+            let own: &core_::Building = &walls[*b];
+            let stand = own.stand(p.x - own.at.x, p.y - own.at.y);
+            let straight = [Dir8::N, Dir8::E]
+                .iter()
+                .any(|d| whole(p.step(*d)) && whole(p.step(d.opposite())));
+            straight && stand.steps == 0 && stand.foot == 0 && !stand.arch
+        };
+        if neat && !part.iter().all(clean) {
+            continue;
+        }
         let open = |p: &Point| f.area.has(*p) && !shut[f.area.index(*p)];
         let mut about: Vec<u32> = Vec::new();
         for q in part.iter().flat_map(|c| near(f, c.2)).filter(open) {
@@ -912,6 +928,7 @@ fn wall_in(f: &mut Field, mut walls: Vec<core_::Building>) {
             of[a as usize] = to;
         }
     }
+    core_::join(&mut walls);
     for b in walls {
         let all = cells(&b);
         for (_, p) in &all {
@@ -1485,6 +1502,7 @@ mod tests {
             family: 0,
             seed: 0,
             ruin: 0,
+            stands: Vec::new(),
         };
         let there = BTreeSet::from([Point::new(12, 9), Point::new(13, 9)]);
         let mut along = wall(6, 1);
