@@ -140,7 +140,8 @@ pub fn set(w: &mut Work, e: EdgeId, a: NodeId, b: NodeId, up: bool, rng: &mut Rn
                 let i = if n == a { c.fronts.len() } else { 0 };
                 c.fronts.insert(i, (before, Dir8::N));
             }
-            (k as u32, p)
+            // One goes by the tile that one steps on, however deep the stairs are behind it.
+            (k as u32, before.step(Dir8::N))
         });
         let link = Link {
             from: ends[0],

@@ -1384,7 +1384,12 @@ fn climbs_of_a_house_leave_its_doors_free() {
         for (k, p) in &ends {
             let at = format!("{name} {seed}: floor {k}, {p:?}");
             let area = &x.areas[*k as usize];
-            let here = |t: &&Placed| usize::from(t.thing) < CONTENT.things.len() && t.at == *p;
+            let here = |t: &&Placed| {
+                let on = (t.at.x..t.at.x + i32::from(t.span.0)).contains(&p.x)
+                    && (t.at.y..t.at.y + i32::from(t.span.1)).contains(&p.y);
+                let own = usize::from(t.thing) < CONTENT.things.len() && on;
+                own && content::storeys::told(&CONTENT.things[Ref::new(t.thing)]).is_some()
+            };
             let mut own = area.things.iter().filter(here);
             assert!(
                 own.any(|t| !CONTENT.things[Ref::new(t.thing)].solid),
@@ -1401,7 +1406,8 @@ fn climbs_of_a_house_leave_its_doors_free() {
             let near = |d: &Point| (d.x - p.x).abs() + (d.y - p.y).abs() < 3;
             assert!(!doors.iter().any(near), "{at}: it stands before a door");
             all.fetch_add(1, Ordering::Relaxed);
-            let wall = laws::whole_wall(area, p.step(Dir8::N));
+            let top = (area.things.iter().filter(here)).map(|t| t.at.y).min();
+            let wall = laws::whole_wall(area, Point::new(p.x, top.unwrap_or(p.y) - 1));
             north.fetch_add(usize::from(wall == Some(Dir8::S)), Ordering::Relaxed);
             // From where one steps off, one gets to every door of the room past what stands there.
             let Some(room) = x.rooms.iter().find(|r| r.area == *k && r.tiles.contains(p)) else {
@@ -1417,14 +1423,7 @@ fn climbs_of_a_house_leave_its_doors_free() {
                 let tags = &CONTENT.things[Ref::new(t.thing)].tags;
                 tags.iter().any(|t| t.0.starts_with("hidden"))
             });
-            let deep = (area.things.iter().filter(here))
-                .map(|t| i32::from(t.span.1))
-                .max();
-            let first = if hidden {
-                *p
-            } else {
-                Point::new(p.x, p.y + deep.unwrap_or(1))
-            };
+            let first = if hidden { *p } else { p.step(Dir8::S) };
             assert!(hidden || free(first), "{at}: one cannot step off");
             let mut seen = BTreeSet::from([first]);
             let mut open = vec![first];
