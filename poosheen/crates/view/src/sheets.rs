@@ -143,12 +143,12 @@ impl Sheets {
             self.full.len().max(1) as u32
         };
         let (w, h) = self.free();
-        // As large as they can be.
+        // As large as they can be, and of layouts just as large the narrowest.
         let large = |across: &u32| {
             let size = self.extent(n, *across);
             (w / size.0).min(h / size.1)
         };
-        let best = (1..=n).max_by(|a, b| large(a).total_cmp(&large(b)));
+        let best = (1..=n).rev().max_by(|a, b| large(a).total_cmp(&large(b)));
         (n, best.unwrap_or(1))
     }
 
