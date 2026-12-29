@@ -26,7 +26,7 @@ pub struct Model {
     pub marks: Vec<Mark>,
     /// By name. What does not move by itself says so by leaving out the `idle`: then it has a [`Clip::still`].
     pub clips: BTreeMap<String, Clip>,
-    /// Views that differ: 1 when it looks the same from everywhere, else 8.
+    /// Views that differ: 1 when it looks the same from everywhere or is only ever shown from its front, else 8.
     pub views: u8,
     /// How far it is drawn from the front rather than from high above, 0 to 1. What lies on or fills the
     /// ground is 0. Figures and trees look right near 0.5: the ground they cover is foreshortened, as in
