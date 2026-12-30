@@ -1,0 +1,15 @@
+(
+    slot: "mask",
+    fit: (weight: 0.095, needs: ["shambling"], suits: [("aproned", 5)]),
+    sketch: (
+        dials: [("tilt", (-24, 21))],
+        parts: [
+            (skin: "dark", shape: Egg(("hx * 0.26", 0.077, "hz * 0.52")), at: ("-hx * 0.87", 0.018, "hz * 0.11"), turn: (0, 14, 0)),
+            (skin: "main", shape: Egg((0.060, 0.044, 0.076)), at: ("hx * 0.98", 0, 0)),
+        ],
+        marks: [
+            (bone: "@", skin: "dark", shape: Limb(to: ("hx * 0.50", 0, "hz * 0.47"), from_r: 0.029, to_r: 0.012), at: ("hx * 0.08", "hy * 0.88", "hz * 0.34"), keep: true),
+        ],
+        sockets: [(name: "crown", bone: "@", takes: ["hat"], dims: ("hx", "hy", "hz"), turn: (5, "tilt", 0))],
+    ),
+)

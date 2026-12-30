@@ -1,0 +1,19 @@
+(
+    slot: "garb",
+    fit: (weight: 1.7, needs: ["shambling"]),
+    words: ["dressed", "sleeved", "dungarees"],
+    sketch: (
+        skins: [("denim", (any: ["navy", "olive", "mud"], grain: Weave(0.05)))],
+        dials: [("loose", (0.18, 0.39))],
+        parts: [
+            (skin: "denim", shape: Egg(("hx * 1.06", "hy * 1.08", "hz * 0.60")), at: (0, 0, "-hz * 0.39")),
+            (skin: "denim", shape: Box(("hx * 0.55", 0.06, "hz * 0.30"), 0.023), at: (0, "hy * 0.85", "hz * 0.08"), turn: (0, 12, 0)),
+            (skin: "denim", shape: Blade(half: 0.05, length: "hz * (0.54 + loose)", thick: 0.029, bend: 0.03), at: ("hx * 0.45", "hy", "hz * 0.19"), turn: (0, 141, 0)),
+            (skin: "trim", shape: Ball(0.033), at: ("-hx * 0.39", "hy * 1.04", "hz * 0.32")),
+        ],
+        marks: [
+            (bone: "@", skin: "denim", shape: Box((0.045, 1, 1), 0), at: ("-hx * 0.47", 0, "hz * 0.55"), turn: (0, -17, 0)),
+            (bone: "@", skin: "cloth2", shape: Box((0.049, 0.10, 0.060), 0), at: ("hx * 0.47", "-hy * 0.91", "-hz * 0.40"), turn: (0, 21, 0)),
+        ],
+    ),
+)

@@ -1,0 +1,19 @@
+(
+    slot: "mask",
+    fit: (needs: ["shambling"], suits: [("bog", 2)]),
+    sketch: (
+        skins: [("cap", (any: ["rust", "wilt-red", "clay"]))],
+        dials: [("stem", (0.09, 0.19)), ("lean", (12, 46))],
+        bones: [(name: "sprout", at: ("hx * 0.54", 0, "hz * 0.73"), turn: (0, "lean", 0))],
+        parts: [
+            (bone: "sprout", skin: "pale", shape: Limb(to: (0, 0, "stem"), from_r: 0.052, to_r: 0.035)),
+            (bone: "sprout", skin: "cap", shape: Egg((0.146, 0.141, 0.079)), at: (0, 0, "stem")),
+            (bone: "sprout", skin: "pale", shape: Egg((0.116, 0.115, 0.026)), at: (0, 0, "stem - 0.048")),
+            (skin: "cap", shape: Egg((0.092, 0.087, 0.063)), at: ("hx * 0.15", 0, "hz"), turn: (0, -12, 0)),
+            (skin: "cap", shape: Egg((0.065, 0.075, 0.040)), at: ("hx * 0.91", 0, "hz * 0.40"), turn: (0, 62, 0)),
+        ],
+        marks: [
+            (bone: "@", skin: "dark", shape: Egg(("hx * 0.51", "hy", "hz * 0.39")), at: ("hx * 0.68", 0, "hz * 0.71")),
+        ],
+    ),
+)

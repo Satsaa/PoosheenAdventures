@@ -1,0 +1,16 @@
+(
+    slot: "mask",
+    fit: (weight: 1.3, needs: ["shambling"], suits: [("dungarees", 5)]),
+    sketch: (
+        dials: [("tilt", (-13, 14)), ("drop", (0.18, 0.47))],
+        parts: [
+            (skin: "main", shape: Egg((0.068, 0.047, 0.086)), at: ("-hx * 0.97", 0, 0), turn: (0, -26, 0)),
+            (skin: "trim", shape: Ring(r: 0.043, tube: 0.014), at: ("-hx * 1.07", 0, -0.094), turn: (90, 0, 0)),
+            (skin: "dark", shape: Bough(to: (0.056, 0.018, "-hz * (0.64 + drop)"), sway: (0.08, 0, 0), from_r: 0.065, to_r: 0.024), at: ("hx * 0.81", 0, "hz * 0.48")),
+        ],
+        marks: [
+            (bone: "@", skin: "dark", shape: Box((0.022, 1, "hz * 0.49"), 0), at: ("-hx * 0.71", 0, "-hz * 0.32"), turn: (0, -21, 0)),
+        ],
+        sockets: [(name: "hat", bone: "@", takes: ["hat"], dims: ("hx", "hy", "hz"), turn: (0, "tilt", -9))],
+    ),
+)

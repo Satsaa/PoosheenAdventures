@@ -1,0 +1,13 @@
+(
+    slot: "mask",
+    fit: (needs: ["blood-drinker", "handed"]),
+    sketch: (
+        dials: [("spread", (0.14, 0.27)), ("rise", (0.10, 0.30)), ("tuft", (0, 1))],
+        parts: [
+            (skin: "main", shape: Bough(to: ("spread", -0.06, "rise"), bow: (0.055, 0, -0.02), from_r: 0.115, to_r: 0.009), at: ("hx * 0.81", 0, "hz * 0.32"), mirror: true),
+            (skin: "cloth2", shape: Limb(to: ("spread * 0.75", -0.096, "rise * 0.76"), from_r: 0.061, to_r: 0.006), at: ("hx * 0.91", 0.065, "hz * 0.34"), mirror: true),
+            (skin: "trim", shape: Ring(r: 0.047, tube: 0.015), at: ("hx * 0.97 + 0.05", 0.044, "hz * 0.06"), turn: (90, 0, 0)),
+            (when: "tuft > 0.45", skin: "dark", shape: Bough(to: (0, -0.19, 0.15), bow: (0, 0.07, 0.06), from_r: 0.12, to_r: 0.009), at: (0, 0.05, "hz * 0.80")),
+        ],
+    ),
+)

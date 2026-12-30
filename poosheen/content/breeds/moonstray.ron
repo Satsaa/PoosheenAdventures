@@ -11,10 +11,10 @@
     coats: ["tabby", "gray-fur", "tabby-brown"],
     hides: ["fur"],
     mixed: true,
-    leans: [("bulk", 0.34), ("stoop", 0.38), ("ears", 0.9)],
-    wears: [("ear", ["ears-cat", "ears-torn"]), ("muzzle", ["nose-cat"]), ("tail", ["tail-thin"]),
+    leans: [("stoop", 0.38), ("ears", 0.9)],
+    wears: [("ear", ["ears-cat", "ears-torn"]), ("muzzle", ["nose-cat"]), ("tail", ["tail-thin", "tail-stub", "tail-bushy"]),
             ("eyes", ["eyes-cat", "eyes-sleepy"]), ("clothes", ["torn-shirt"]), ("hat", []), ("carried", []),
-            ("neck", ["moon-knot"]), ("pack", []), ("sleeve", []), ("beard", []), ("glasses", [])],
+            ("neck", ["moon-knot"]), ("pack", []), ("sleeve", ["sleeves-rolled", "sleeves-cloth"]), ("beard", []), ("glasses", [])],
     ramps: [("cloth", ["mud", "wilt-red", "bark"]), ("cloth2", ["storm"]), ("accent", ["sky"])],
     attacks: ["rake"],
 )

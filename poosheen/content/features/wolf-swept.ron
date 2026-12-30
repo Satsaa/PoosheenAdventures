@@ -1,0 +1,12 @@
+(
+    slot: "ears",
+    fit: (weight: 2, needs: ["wolf"]),
+    sketch: (
+        dials: [("sweep", (0.13, 0.27))],
+        bones: [(name: "ear", both: true, at: ("hx * 0.67", -0.02, "hz * 0.56"))],
+        parts: [
+            (bone: "ear", skin: "dark", shape: Limb(to: ("sweep", -0.15, "0.29 - sweep * 0.76"), from_r: 0.113, to_r: 0.008), join: Soft(0.03)),
+            (bone: "ear", skin: "pale", shape: Limb(to: ("sweep * 0.68", -0.14, "0.20 - sweep * 0.52"), from_r: 0.064, to_r: 0.006), at: (0.036, 0.058, 0.016)),
+        ],
+    ),
+)

@@ -12,6 +12,8 @@
             (when: "diadem > 0.50", skin: "trim", shape: Egg((0.063, 0.052, 0.082)), at: (0, "hy * 0.93", "hz * 0.64")),
             (when: "diadem > 0.50", skin: "accent", shape: Egg((0.040, 0.029, 0.055)), at: (0, "hy * 0.93 + 0.041", "hz * 0.64")),
         ],
+        // Some went to the tomb in their regalia. Leave a bare band for the socket.
+        sockets: [(name: "regalia", times: "diadem < 0.40", bone: "@", takes: ["crown", "hat", "helmet"], dims: ("hx", "hy", "hz"), turn: (0, "wind * 0.55", 0))],
         marks: [
             // A narrow slit in the winding cloth, from temple to temple.
             (bone: "@", skin: "eye", shape: Box(("hx * 0.95", "hy", "hz * 0.26"), 0.04), at: (0, "hy * 1.16", "hz * 0.07")),

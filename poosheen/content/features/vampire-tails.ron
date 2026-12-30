@@ -1,0 +1,20 @@
+(
+    slot: "garb",
+    fit: (needs: ["blood-drinker", "handed"]),
+    words: ["dressed"],
+    sketch: (
+        dials: [("train", (0.35, 0.56)), ("angle", (18, 46))],
+        bones: [(name: "tails", role: "dangle", at: (0, "-hy * 0.66", 0))],
+        parts: [
+            (bone: "tails", skin: "cloth", shape: Blade(half: "hx * 0.68", length: "train", thick: 0.053, bend: 0.04), at: ("hx * 0.48", 0, 0), turn: (-29, "180 - angle", 0), mirror: true),
+            (skin: "cloth2", shape: Egg(("hx * 0.61", "hy * 0.78", 0.095)), at: ("hx * 0.89", 0, "hz * 0.51"), mirror: true),
+            (skin: "cloth", shape: Blade(half: 0.095, length: 0.27, thick: 0.045, bend: 0.02), at: ("hx * 0.94", -0.035, "hz * 0.54"), turn: (18, 26, 0), mirror: true),
+            (skin: "cloth2", shape: Egg((0.073, 0.044, 0.054)), at: (0.058, "hy", "hz * 0.43"), turn: (0, -19, 0), mirror: true),
+            (skin: "trim", shape: Ball(0.041), at: (0, "hy + 0.025", "hz * 0.43")),
+        ],
+        marks: [
+            (bone: "@", skin: "white", shape: Limb(to: (0, 0, "hz * 0.72"), from_r: 0.034, to_r: "hx * 0.65"), at: (0, "hy", "-hz * 0.19")),
+            (bone: "@", skin: "trim", times: 3, shape: Ball(0.021), at: (0, "hy", "hz * (0.19 - i * 0.18)"), keep: true),
+        ],
+    ),
+)

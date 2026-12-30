@@ -1,0 +1,13 @@
+(
+    slot: "tail",
+    fit: (weight: 3, needs: ["wolf"]),
+    sketch: (
+        dials: [("tail", (0.78, 1.28))],
+        bones: [(name: "tail"), (name: "tip", role: "tail", parent: "tail", at: ("0.24 * tail", "0.12 * tail", "0.32 * tail"))],
+        parts: [
+            (bone: "tail", skin: "main", shape: Limb(to: ("0.24 * tail", "0.12 * tail", "0.32 * tail"), from_r: 0.07, to_r: "0.14 * tail")),
+            (bone: "tip", skin: "main", shape: Bough(to: ("0.12 * tail", "0.38 * tail", "0.14 * tail"), bow: (0.04, 0, 0.13), from_r: "0.14 * tail", to_r: 0.021)),
+            (bone: "tip", skin: "pale", times: 3, shape: Limb(to: (0.055, "0.16 * tail", "0.19 - i * 0.029"), from_r: 0.082, to_r: 0.005), at: ("0.045 * i * tail", "0.083 * i * tail", "0.072 * i * tail")),
+        ],
+    ),
+)

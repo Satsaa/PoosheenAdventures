@@ -1,6 +1,6 @@
 (
     name: "Zombie",
-    about: "The tailor did a surprisingly neat job. The left arm is still the wrong length.",
+    about: "The tailor did a surprisingly neat job. One arm is still the wrong length.",
     tags: ["undead"],
     fit: (weight: 0.045, never: ["water"], suits: [("grave", 190), ("crypt", 20), ("vampiric", 20), ("bog", 8), ("ruin", 9)]),
     ranks: [Enemy],
@@ -12,11 +12,15 @@
     gait: "amble",
     mixed: true,
     leans: [
-        ("lop", 0.94), ("stoop", 0.99), ("arms", 0.94), ("legs", 0.35), ("reach", 0.97),
-        ("bulk", 0.59), ("head", 0.77), ("armed", 0.23),
+        ("stoop", 0.94), ("reach", 0.89),
+        ("head", 0.73), ("armed", 0.18),
     ],
     wears: [
-        ("garb", ["torn-shirt"]), ("mask", ["grave-stitches"]), ("muzzle", ["crooked-grin"]),
+        ("garb", ["torn-shirt", "apron", "coat-long", "zombie-overalls", "zombie-apron"]),
+        ("mask", ["grave-stitches", "zombie-fieldhand", "zombie-cook", "zombie-sprouts"]),
+        ("hat", ["hat-straw", "hat-cap", "hat-kerchief", "hat-wool"]),
+        ("crown", ["hat-chef"]),
+        ("muzzle", ["crooked-grin", "zombie-slack-jaw"]),
         ("eyes", ["eyes-uneven", "eyes-sunken"]), ("shield", []),
     ],
     ramps: [
@@ -24,5 +28,5 @@
         ("cloth", ["plum", "wilt-red", "navy", "clay"]), ("cloth2", ["bone", "straw"]),
         ("glare", ["petal-yellow", "toxic"]),
     ],
-    size: (0.81, 0.91),
+    size: (0.74, 0.98),
 )

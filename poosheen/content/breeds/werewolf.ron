@@ -10,9 +10,9 @@
     coats: ["gray-fur", "brown-fur", "ashen"],
     hides: ["fur"],
     mixed: true,
-    wears: [("ear", ["ears-pointed", "ears-torn"]), ("muzzle", ["wolf-jaw"]), ("neck", ["moon-knot"]),
-            ("eyes", ["eyes-angry", "eyes-slit"]), ("tail", ["tail-bushy"])],
-    ramps: [("main", ["storm", "wolf", "slate"]), ("dark", ["midnight"]), ("pale", ["cat-pale"]), ("horn", ["bone"]), ("glare", ["petal-yellow"]), ("iris", ["petal-yellow"]), ("cloth", ["mud", "wilt-red", "bark"])],
+    wears: [("ear", ["ears-pointed", "ears-torn", "wolf-swept"]), ("muzzle", ["wolf-jaw", "wolf-sabre"]), ("neck", ["moon-knot"]),
+            ("eyes", ["eyes-angry", "eyes-slit"]), ("tail", ["tail-bushy", "tail-stub", "wolf-plume"])],
+    ramps: [("main", ["storm", "wolf", "slate", "chocolate", "rust", "fur-pale"]), ("dark", ["midnight", "soot", "chocolate"]), ("pale", ["cat-pale", "cream", "mushroom"]), ("horn", ["bone"]), ("glare", ["petal-yellow"]), ("iris", ["petal-yellow"]), ("cloth", ["mud", "wilt-red", "bark"])],
     attacks: ["rake", "pounce"],
     size: (1.07, 1.26),
 )

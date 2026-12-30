@@ -16,17 +16,39 @@ use std::collections::BTreeMap;
 #[derive(Default)]
 pub struct Cast {
     pub grown: Vec<Grown>,
-    known: BTreeMap<(u64, u16, u64, Option<u16>, u8), u16>,
+    known: BTreeMap<(u64, u16, Option<u16>, u64, Option<u16>, u8), u16>,
+    recent: BTreeMap<(u64, u16), [u8; 3]>,
 }
 
-/// How many differ among those of a kind. More would only fill the memory for pictures.
+/// Bound the number of pictures needed per species.
 const FACES: usize = 3;
 
 impl Cast {
+    /// Mixed packs share a larger wardrobe. Discourage repeats among neighbours
+    /// without ruling out matching outfits or generating art for every spawn.
+    fn member(&mut self, s: &Species, rng: &mut Rng, content: &Content) -> u64 {
+        let Some(breed) = s
+            .breed
+            .filter(|&b| s.rank == Role::Enemy && content.breeds[b].mixed)
+        else {
+            return rng.below(FACES) as u64;
+        };
+        let last = self
+            .recent
+            .entry((s.seed, breed.index))
+            .or_insert([u8::MAX; 3]);
+        let id = rng
+            .weighted((0..6u8).map(|id| if last.contains(&id) { 0.045 } else { 1.0 }))
+            .unwrap_or(0) as u8;
+        last.rotate_right(1);
+        last[0] = id;
+        u64::from(id)
+    }
+
     /// The number of one of a species in the map.
     fn one(&mut self, s: &Species, member: u64, content: &Content) -> u16 {
         let g = s.grown(member);
-        let key = (g.seed, g.plan, member, g.variant, g.rank);
+        let key = (g.seed, g.plan, g.breed, member, g.variant, g.rank);
         let i = *self.known.entry(key).or_insert_with(|| {
             self.grown.push(g);
             self.grown.len() as u16 - 1
@@ -234,11 +256,9 @@ pub fn settle(plan: &Plan, staged: &[Staged], towns: &[Town], cast: &mut Cast, w
                         taken.push(q);
                         let mut own = root.fork("touched").at(q.x, q.y);
                         let other = magic[zone.field].on(s, q, &mut own, content);
-                        let t = cast.one(
-                            other.as_ref().unwrap_or(s),
-                            rng.below(FACES) as u64,
-                            content,
-                        );
+                        let who = other.as_ref().unwrap_or(s);
+                        let member = cast.member(who, &mut rng, content);
+                        let t = cast.one(who, member, content);
                         world.areas[zone.field]
                             .things
                             .push(placed(t, q, zone.level, &mut rng));
@@ -271,14 +291,15 @@ pub fn settle(plan: &Plan, staged: &[Staged], towns: &[Town], cast: &mut Cast, w
         for (p, champion) in foes.filter(|f| !peaceful(towns, s.field, f.0)) {
             let who = if *champion { lord.as_ref() } else { foe };
             if let Some(who) = who {
+                let mut own = root.fork("touched").at(p.x, p.y);
+                let other = magic[s.field].on(who, *p, &mut own, content);
+                let who = other.as_ref().unwrap_or(who);
                 let member = if *champion {
                     0
                 } else {
-                    rng.below(FACES) as u64
+                    cast.member(who, &mut rng, content)
                 };
-                let mut own = root.fork("touched").at(p.x, p.y);
-                let other = magic[s.field].on(who, *p, &mut own, content);
-                let t = cast.one(other.as_ref().unwrap_or(who), member, content);
+                let t = cast.one(who, member, content);
                 world.areas[s.field]
                     .things
                     .push(placed(t, *p, level, &mut rng));
@@ -398,7 +419,11 @@ pub fn haunt(plan: &Plan, deep: &Deep, cast: &mut Cast, world: &mut World) {
                 continue;
             };
             let lord = matches!(rank, Role::Boss | Role::Miniboss);
-            let member = if lord { 0 } else { rng.below(FACES) as u64 };
+            let member = if lord {
+                0
+            } else {
+                cast.member(who, &mut rng, content)
+            };
             let t = cast.one(who, member, content);
             wait(t, s, world, &mut rng);
         }

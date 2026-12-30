@@ -12,18 +12,20 @@
     gait: "amble",
     mixed: true,
     leans: [
-        ("bulk", 0.36), ("tall", 0.78), ("arms", 0.80), ("legs", 0.50),
-        ("lop", 0.48), ("stoop", 0.35), ("reach", 0.42), ("armed", 0.66),
+        ("arms", 0.80),
+        ("stoop", 0.35), ("armed", 0.66),
     ],
     wears: [
-        ("garb", ["winding-sheet"]), ("boot", ["linen-anklet"]),
-        ("mask", ["burial-linen"]), ("eyes", ["eyes-hollow"]), ("muzzle", []),
+        ("garb", ["winding-sheet", "shawl"]), ("boot", ["linen-anklet"]),
+        ("mask", ["burial-linen"]),
+        ("regalia", ["crown", "helmet-pot", "hat-kerchief"]),
+        ("eyes", ["eyes-hollow"]), ("muzzle", []),
     ],
     ramps: [
         ("main", ["bone", "cloth"]), ("dark", ["bone"]), ("pale", ["cream"]),
-        ("cloth", ["cream", "bone"]), ("cloth2", ["straw", "wilt-yellow"]),
-        ("accent", ["teal", "petal-blue"]), ("glare", ["petal-yellow", "mint"]),
-        ("trim", ["gold"]), ("metal", ["brass"]),
+        ("cloth", ["cream", "bone", "mushroom", "straw"]), ("cloth2", ["straw", "wilt-yellow", "teal", "clay"]),
+        ("accent", ["teal", "petal-blue", "crimson"]), ("glare", ["petal-yellow", "mint"]),
+        ("trim", ["gold", "brass"]), ("metal", ["brass"]),
     ],
-    size: (0.94, 1.04),
+    size: (0.82, 1.12),
 )
