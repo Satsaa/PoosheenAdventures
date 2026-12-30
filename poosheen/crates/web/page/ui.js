@@ -181,7 +181,8 @@ const press = (id, on) => $(id).setAttribute("aria-pressed", on);
 let scene = "";
 let cover = null;
 function covering(s) {
-  const now = `${s.made} ${s.area} ${s.density}`;
+  // Changing the rig replaces the atlas, even at the same place and density.
+  const now = `${s.made} ${s.area} ${s.density} ${s.studio}`;
   if (now !== scene && s.made > 0 && s.progress === null && !s.map) {
     scene = now;
     cover = covers(performance.now());

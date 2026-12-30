@@ -143,6 +143,8 @@ struct State<'a> {
     playing: bool,
     /// Of the settings in the order of [`graphics`].
     graphics: Chosen,
+    /// A fresh atlas must finish drawing the ground before it is revealed.
+    studio: u64,
     animation: u32,
     /// What is shown in place of the picture: its name, and what the colors mean.
     legend: Option<(&'a str, &'a str)>,
@@ -626,6 +628,7 @@ impl Host for Page {
             date: v.date(),
             playing: s.playing,
             graphics: Chosen::of(&s.graphics),
+            studio: v.studio().map_or(0, |studio| studio.realm),
             animation: SHARED.with_borrow_mut(|shared| {
                 let previous = &shared.now.graphics;
                 let changed = *previous != s.graphics
