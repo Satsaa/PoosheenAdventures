@@ -47,7 +47,11 @@ fn a_click_on_a_hatch_or_stairs_goes_there() {
             let own = (k as u32, t.at);
             let ends: Vec<(u32, Point)> = (world.links.iter())
                 .flat_map(|l| [(l.from, l.to), (l.to, l.from)])
-                .filter(|(from, _)| *from == own)
+                .filter(|((o, p), _)| {
+                    let (x, y) = (p.x - t.at.x, p.y - t.at.y);
+                    let (w, h) = (i32::from(t.span.0), i32::from(t.span.1));
+                    *o == own.0 && (0..w).contains(&x) && (0..h).contains(&y)
+                })
                 .map(|(_, to)| to)
                 .collect();
             let many = &mut left[usize::from(t.thing)];
@@ -59,7 +63,9 @@ fn a_click_on_a_hatch_or_stairs_goes_there() {
             // What bars it is opened first.
             let mut there = false;
             for _ in 0..3 {
-                let (x, y) = v.tile_at(t.at);
+                // Any of its tiles will do, so also the one furthest from where one steps on.
+                let far = Point::new(t.at.x + i32::from(t.span.0) - 1, t.at.y);
+                let (x, y) = v.tile_at(far);
                 v.click(x, y);
                 let (x, y) = v.tile_under(320.0, 200.0);
                 let area = v.areas().1 as u32;

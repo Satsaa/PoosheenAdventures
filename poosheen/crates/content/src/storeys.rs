@@ -1,6 +1,6 @@
 //! From floor to floor: where a way leads, seen from one of its ends, and what one climbs in the rooms of a house.
 
-use crate::{Content, Thing};
+use crate::{Content, Ref, Thing};
 use core_::{Point, World, rise};
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -76,6 +76,24 @@ fn said(tag: &str) -> Option<Leads> {
 /// Where a thing says it leads, whatever it is joined to.
 pub fn told(thing: &Thing) -> Option<Leads> {
     thing.tags.iter().find_map(|t| said(&t.0))
+}
+
+/// The tiles of what one goes by at a tile, from the north-west one to the south-east one: a wide stair is all of a stair.
+pub fn spread(area: &core_::Area, content: &Content, p: Point) -> (Point, Point) {
+    let far = |t: &core_::Placed| {
+        let (w, h) = (i32::from(t.span.0), i32::from(t.span.1));
+        Point::new(t.at.x + w - 1, t.at.y + h - 1)
+    };
+    let on = |t: &&core_::Placed| {
+        let e = far(t);
+        (t.at.x..=e.x).contains(&p.x) && (t.at.y..=e.y).contains(&p.y)
+    };
+    let leads = |t: &&core_::Placed| {
+        let i = usize::from(t.thing);
+        i < content.things.len() && told(&content.things[Ref::new(t.thing)]).is_some()
+    };
+    let stair = area.things.iter().filter(on).find(leads);
+    stair.map_or((p, p), |t| (t.at, far(t)))
 }
 
 /// Where one gets from each tile of an area that a link begins or ends on.
