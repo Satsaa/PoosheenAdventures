@@ -44,6 +44,14 @@ pub fn extend(b: &Building, px: f32, blocks: &mut Vec<Block>) {
                 if b.cell(x + dx, y + dy) != 0 {
                     continue;
                 }
+                // Extending a solid wall into the other half of a side gate would hide the doors before
+                // the overlap is cropped. The arch ribs themselves meet at the edge.
+                let split = |g: core_::Gate| {
+                    !g.row && (t == Tri::N && g.at > 0 || t == Tri::S && g.at + 1 < g.wide)
+                };
+                if b.stand(x, y).gate.is_some_and(split) {
+                    continue;
+                }
                 let Some(k) = (blocks.iter()).position(|k| level(k) && k.nearest(fx, fy).1 > 0.0)
                 else {
                     continue;
@@ -597,6 +605,86 @@ mod tests {
                 let name = c.shells.name(r);
                 assert!(odd.is_empty(), "{name} at {px}: {} {some:?}", odd.len());
             }
+        }
+    }
+
+    #[test]
+    fn an_opening_crosses_pieces_without_blocking_the_street() {
+        let c = Content::embedded().unwrap();
+        let set = crate::Tileset::new(&c, 16);
+        for r in walls(&c) {
+            let stand = Stand {
+                walk: [(c.shells[r].storey * Stand::PARTS as f32).round() as i16; 2],
+                ..Stand::default()
+            };
+            for row in [true, false] {
+                let piece = |at, k| {
+                    let pos = if row {
+                        Point::new(at, 0)
+                    } else {
+                        Point::new(0, at)
+                    };
+                    let size = if row { (2, 1) } else { (1, 2) };
+                    let mut b = wall(r.index, pos, size, vec![stand; 2]);
+                    b.cells[k] = 0;
+                    b.stands[k].gate = Some(core_::Gate {
+                        row,
+                        kind: core_::Opening::Doors,
+                        ..core_::Gate::default()
+                    });
+                    b
+                };
+                let mut pieces = [piece(0, 1usize), piece(2, 0usize)];
+                core_::join(&mut pieces);
+                for (i, b) in pieces.iter().enumerate() {
+                    let g = b.stands[1 - i].gate.unwrap();
+                    assert_eq!((g.at, g.wide), (i as u8, 2));
+                    assert_eq!(b.cells[1 - i], 0);
+                    let plan = Plan::of(b);
+                    assert_eq!(plan.cells, [15, 15]);
+                    let house = House::new(&set.stock, &plan, House::masses(&set.stock, &plan));
+                    let hits = raster(&house, &Frame::of(&house, 0));
+                    // On the side the southern leaf is behind its own jamb.
+                    if row || i == 0 {
+                        assert!(hits.iter().flatten().any(|h| h.kind == Kind::Leaf));
+                    }
+                    assert!(
+                        !hits
+                            .iter()
+                            .flatten()
+                            .any(|h| matches!(h.kind, Kind::Bars | Kind::Gloom))
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_breach_keeps_masonry_over_walkable_ground_even_in_ruins() {
+        let c = Content::embedded().unwrap();
+        let set = crate::Tileset::new(&c, 32);
+        for r in walls(&c) {
+            let stand = Stand {
+                walk: [(c.shells[r].storey * Stand::PARTS as f32).round() as i16; 2],
+                ..Stand::default()
+            };
+            let mut wall = wall(r.index, Point::default(), (3, 1), vec![stand; 3]);
+            wall.cells[1] = 0;
+            wall.ruin = 65;
+            wall.stands[1].gate = Some(core_::Gate {
+                row: true,
+                kind: core_::Opening::Breach,
+                ..core_::Gate::default()
+            });
+            core_::join(std::slice::from_mut(&mut wall));
+            let plan = Plan::of(&wall);
+            let house = House::new(&set.stock, &plan, House::masses(&set.stock, &plan));
+            let mut slabs = Vec::new();
+            for y in 0..34 {
+                house.slabs(48, y, &mut slabs);
+            }
+            assert!(slabs.iter().any(|s| s.kind == Kind::Wall && s.high > s.low));
+            assert!(slabs.iter().all(|s| s.low > 0));
         }
     }
 

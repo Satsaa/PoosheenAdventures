@@ -554,6 +554,15 @@ fn walls(area: &core_::Area) {
         for y in 0..i32::from(b.h) {
             for x in 0..i32::from(b.w) {
                 let (s, at) = (b.stand(x, y), (b.at.x + x, b.at.y + y));
+                if let Some(gate) = s.gate.filter(|g| g.at == 0) {
+                    let what = match gate.kind {
+                        core_::Opening::Doors if gate.row => "street doors along a row",
+                        core_::Opening::Doors => "street doors along a column",
+                        core_::Opening::Breach => "breaches",
+                        core_::Opening::Postern => "posterns",
+                    };
+                    all.entry(what).or_default().push(at);
+                }
                 if b.cell(x, y) == 0 {
                     continue;
                 }

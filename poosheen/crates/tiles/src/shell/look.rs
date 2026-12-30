@@ -239,6 +239,11 @@ impl House<'_> {
             Kind::Thing => self.thing(stock, h, built),
             Kind::Dormer => self.dormer_wall(stock, h, built),
             Kind::Hood => self.hood(stock, h, laid),
+            Kind::Leaf => (
+                self.door_leaf(h.x as f32 + 0.5, h.y as f32 + 0.5, h.z),
+                facing(Dir8::S),
+                self.choice.walls,
+            ),
             Kind::Bars | Kind::Gloom => (self.arch_look(hit), facing(Dir8::S), self.choice.walls),
             Kind::Rafter => (
                 plain(self.beam(), MIDDLE - if h.under > 0 { 2.0 } else { 0.0 }),
@@ -299,6 +304,13 @@ impl House<'_> {
         let p = self.px;
         let k = &self.blocks[h.block as usize];
         let (fx, fy, z) = (h.x as f32 + 0.5, h.y as f32 + 0.5, h.z as f32 - 0.5);
+        if let Some(step) = self.portal(fx, fy).and_then(|g| g.surround(z)) {
+            return (
+                plain(self.choice.trim, step),
+                facing(Dir8::S),
+                self.choice.walls,
+            );
+        }
         if self.broken_top(h) {
             let ink = plain(stock.wall_ramp(self.choice.walls), MIDDLE + 2.0);
             return (ink, FLAT, self.choice.walls);

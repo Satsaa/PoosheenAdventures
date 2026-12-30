@@ -669,7 +669,8 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
                     }
                 }
                 unveil(content, &mut b, &there);
-                in_way = b.cells.iter().all(|c| *c == 0);
+                in_way =
+                    b.cells.iter().all(|c| *c == 0) && b.stands.iter().all(|s| s.gate.is_none());
             }
             if in_way
                 || content.veiled(&b).iter().any(|p| there.contains(p))
@@ -868,6 +869,21 @@ fn wall_in(f: &mut Field, mut walls: Vec<core_::Building>) {
         on.map(|k| (k, Point::new(b.at.x + k as i32 % w, b.at.y + k as i32 / w)))
             .collect::<Vec<_>>()
     };
+    // A gate may be the only tile of a small patch of open ground. Keep its threshold free of later dressing.
+    for b in &walls {
+        for (k, _) in b
+            .stands
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.gate.is_some())
+        {
+            let w = i32::from(b.w);
+            let p = Point::new(b.at.x + k as i32 % w, b.at.y + k as i32 / w);
+            if f.use_at(p) == Use::Free {
+                f.set(p, Use::Keep);
+            }
+        }
+    }
     let mut shut = vec![false; f.uses.len()];
     for (_, p) in walls.iter().flat_map(cells).filter(|c| f.area.has(c.1)) {
         shut[f.area.index(p)] = true;
@@ -1034,6 +1050,26 @@ fn wall_in(f: &mut Field, mut walls: Vec<core_::Building>) {
             walls[b].cells[k] = 0;
         }
     }
+    // Where a last connection has been cut through the wall, leave masonry overhead as at the town's posterns.
+    // Towers taken down, water, and cliffs keep their own shapes.
+    for i in thin {
+        let b = &mut walls[i];
+        let w = i32::from(b.w);
+        for (k, s) in b.stands.iter_mut().enumerate() {
+            if b.cells[k] != 0 || s.gate.is_some() || s.arch || s.jog != 0 {
+                continue;
+            }
+            let p = Point::new(b.at.x + k as i32 % w, b.at.y + k as i32 / w);
+            let ground = f.area.tile(p).and_then(crate::field::whole);
+            if ground.is_some_and(|c| c.form == core_::Form::Floor) && f.use_at(p) != Use::Taken {
+                s.gate = Some(core_::Gate {
+                    row: s.joins & ((1 << core_::Tri::W as u8) | (1 << core_::Tri::E as u8)) != 0,
+                    ..core_::Gate::default()
+                });
+                f.set(p, Use::Keep);
+            }
+        }
+    }
     core_::join(&mut walls);
     core_::feet(&mut walls, &f.area);
     for b in walls {
@@ -1041,7 +1077,7 @@ fn wall_in(f: &mut Field, mut walls: Vec<core_::Building>) {
         for (_, p) in &all {
             f.set(*p, Use::Taken);
         }
-        if !all.is_empty() {
+        if !all.is_empty() || b.stands.iter().any(|s| s.gate.is_some()) {
             f.area.buildings.push(b);
         }
     }

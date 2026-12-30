@@ -1,0 +1,9 @@
+(
+    name: "Mossy watchtower", tags: ["wall"],
+    walls: [("mossy_rock", 1)], plinth: ("fieldstone", 0.32),
+    storey: 1.2,
+    roof: (forms: [(Flat(parapet: 0.35, crenels: true), 1)], materials: [("old_tiles", 1)], overhang: 0),
+    trim: [("masonry", 1)],
+    windows: (size: (0.2, 0.5), head: Square, glass: "soot", share: 0.65),
+    door: (ramp: "wood-dark", knob: "iron", head: Square),
+)

@@ -11,7 +11,7 @@ use crate::work::{
 use content::hidden;
 use content::settle::Walls;
 use content::{Ref, Shell, Stands, Thing};
-use core_::{Building, Form, Placed, Stand};
+use core_::{Building, Form, Gate, Opening, Placed, Stand};
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, BinaryHeap};
 
@@ -104,7 +104,7 @@ impl Work<'_> {
             }
             None
         });
-        let Some((line, stands, mut lies)) = found else {
+        let Some((line, mut stands, mut lies)) = found else {
             return;
         };
         let w = self.g.w;
@@ -158,6 +158,60 @@ impl Work<'_> {
             }
         }
         self.posterns(&before, &lies, &stands, &mut left);
+        // The ground stays free through a gate, but the walk above it runs on. A broken opening belongs only
+        // where one can cross on level ground with intact masonry to either side.
+        let breach = if r.chance(f64::from(walls.breach)) {
+            let sound = |x, y| {
+                self.tile(x, y).is_some_and(|i| {
+                    let s = stands[i];
+                    left[i]
+                        && lies[i] == Lies::Ground
+                        && s.walk[0] == s.walk[1]
+                        && s.ground == [0; 2]
+                })
+            };
+            let fits = |&&(x, y): &&(i32, i32)| {
+                let level = self.g.level[of(&(x, y))];
+                (-2..=2).all(|dx| sound(x + dx, y))
+                    && [-1, 1].iter().all(|dy| {
+                        self.tile(x, y + dy).is_some_and(|i| {
+                            self.g.free[i] == 15
+                                && self.g.level[i] == level
+                                && self.marks[i] & (BUILT | THING | SPAN | KEPT | ALIEN | WAY) == 0
+                        })
+                    })
+            };
+            let options: Vec<_> = line.iter().filter(fits).map(of).collect();
+            (!options.is_empty()).then(|| options[r.below(options.len())])
+        } else {
+            None
+        };
+        for (k, p) in line.iter().enumerate() {
+            let i = of(p);
+            if self.marks[i] & WALLED != 0 {
+                continue;
+            }
+            let kind = match lies[i] {
+                Lies::Street => Opening::Doors,
+                Lies::Ground if breach == Some(i) => Opening::Breach,
+                Lies::Ground if !left[i] => Opening::Postern,
+                Lies::Kept if self.g.free[i] == 15 && !stands[i].arch => Opening::Postern,
+                _ => continue,
+            };
+            stands[i].gate = Some(Gate {
+                kind,
+                row: line[(k + n - 1) % n].1 == p.1 && line[(k + 1) % n].1 == p.1,
+                ..Gate::default()
+            });
+            if kind == Opening::Breach {
+                for dy in [-1, 1] {
+                    if let Some(j) = self.tile(p.0, p.1 + dy) {
+                        self.marks[j] |= KEPT;
+                    }
+                }
+            }
+            left[i] = true;
+        }
         for p in self.pieces(&left, &stands) {
             self.stand_up(walls.wall, p, 1, &stands, seed);
         }
@@ -646,6 +700,14 @@ impl Work<'_> {
     ) {
         let building = self.building(shell, [x, y, x1, y1], floors, stands, seed);
         self.mark([x, y, x1, y1], BUILT | WALLED);
+        for (k, stand) in building.stands.iter().enumerate() {
+            if stand.gate.is_some() {
+                let a = x + k as i32 % (x1 - x);
+                let b = y + k as i32 / (x1 - x);
+                let i = (b * self.g.w + a) as usize;
+                self.marks[i] = (self.marks[i] & !BUILT) | KEPT;
+            }
+        }
         self.houses.push(House {
             building,
             purpose: None,
@@ -690,7 +752,10 @@ impl Work<'_> {
             at: self.world(x, y),
             w: bw as u8,
             h: bh as u8,
-            cells: vec![15; (bw * bh) as usize],
+            cells: stands
+                .iter()
+                .map(|s| if s.gate.is_some() { 0 } else { 15 })
+                .collect(),
             floors,
             doors: Vec::new(),
             level,

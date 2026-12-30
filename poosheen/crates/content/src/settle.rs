@@ -96,6 +96,9 @@ impl Kind for Settlement {
         if self.homes.0 <= 0.0 {
             out.push("a settlement has homes".into());
         }
+        if self.walls.is_some_and(|w| !(0.0..=1.0).contains(&w.breach)) {
+            out.push("walls.breach is a chance from 0 to 1".into());
+        }
         if self.ruin.is_some_and(|(a, b)| a > b || b > 95) {
             out.push("ruin goes from less to more, up to 95 percent".into());
         }
@@ -227,6 +230,9 @@ pub enum Shape {
 pub struct Walls {
     pub wall: Ref<Shell>,
     pub tower: Ref<Shell>,
+    /// Chance of a single walkable breach in a straight stretch, per walled settlement.
+    #[serde(default)]
+    pub breach: f32,
     /// How many tiles along the wall ground has to stay higher than all about for its top to be as high over it as
     /// elsewhere. Where it is less, the wall is lower there.
     #[serde(default = "rise")]
