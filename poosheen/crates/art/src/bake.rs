@@ -98,6 +98,15 @@ impl<'a> Baker<'a> {
         self
     }
 
+    /// Interpolate within the nearest mip only. Resolve halfway cases
+    /// towards the coarser texture, matching the preview's bias control.
+    #[must_use]
+    pub fn bilinear(self, bias: f32) -> Self {
+        let mut baker = self.trilinear(bias);
+        baker.grain_lod = baker.grain_lod.map(f32::round);
+        baker
+    }
+
     /// Sample a pair of mip levels, using a coarser one for each positive
     /// step of bias. Only the baked relief changes with the filter.
     #[must_use]
