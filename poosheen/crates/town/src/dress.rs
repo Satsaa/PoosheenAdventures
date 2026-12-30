@@ -55,28 +55,37 @@ impl Work<'_> {
         but: u16,
         alike: u8,
     ) -> bool {
+        if !self.room(thing, (x, y), but, alike) {
+            return false;
+        }
+        self.commit(r, thing, (x, y));
+        true
+    }
+
+    fn room(&self, thing: Ref<Thing>, (x, y): (i32, i32), but: u16, alike: u8) -> bool {
         let (w, h) = self.size(thing);
         let solid = self.content.things[thing].solid;
         let wet = self.content.things[thing].stands == Stands::Liquid;
         let mut tiles = (y..y + h).flat_map(|y| (x..x + w).map(move |x| (x, y)));
-        if !tiles.all(|(x, y)| {
+        tiles.all(|(x, y)| {
             if wet {
                 self.wet_free(x, y)
             } else {
                 self.open(x, y, but) && !(solid && self.has(x, y, KEPT))
             }
-        }) || !self.clears(thing, x, y)
-            || self.about_here(thing, x, y) >= usize::from(alike)
-        {
-            return false;
-        }
+        }) && self.clears(thing, x, y)
+            && self.about_here(thing, x, y) < usize::from(alike)
+    }
+
+    fn commit(&mut self, r: &mut Rng, thing: Ref<Thing>, (x, y): (i32, i32)) {
+        let (w, h) = self.size(thing);
+        let wet = self.content.things[thing].stands == Stands::Liquid;
         let seed = self.seed(r, thing, x, y);
         self.mark([x, y, x + w, y + h], THING);
         let level = self.g.level[self.tile(x, y).unwrap_or(0)];
         let level = if wet { self.site.level } else { level };
         let at = self.world(x, y);
         self.things.push(placed(thing, at, level, seed));
-        true
     }
 
     /// Whether something would hide no window and no door there, and no eaves would hide it.
@@ -152,21 +161,80 @@ impl Work<'_> {
             .map(|i| d.things[i].0)
     }
 
-    /// One, or several side by side, each further to the east, or to the west if `west`.
-    fn group(&mut self, r: &mut Rng, d: &Dressing, (x, y): (i32, i32), west: bool, but: u16) {
+    // Roll the row once, then compare whole positions for that same row.
+    fn row(d: &Dressing, r: &mut Rng) -> Vec<Ref<Thing>> {
         let n = d.group.0 + r.below(usize::from(d.group.1 - d.group.0) + 1) as u8;
-        let mut x = x;
-        for _ in 0..n {
-            let Some(thing) = Self::pick(d, r) else {
-                return;
-            };
+        (0..n).filter_map(|_| Self::pick(d, r)).collect()
+    }
+
+    fn members<'b>(
+        &'b self,
+        row: &'b [Ref<Thing>],
+        mut x: i32,
+        west: bool,
+    ) -> impl Iterator<Item = (Ref<Thing>, i32)> + 'b {
+        row.iter().map(move |&thing| {
             let w = self.size(thing).0;
             let at = if west { x + 1 - w } else { x };
-            if !self.put(r, thing, (at, y), but, d.alike) {
-                return;
-            }
             x += if west { -w } else { w };
+            (thing, at)
+        })
+    }
+
+    fn prefer(
+        &self,
+        sight: &mut content::Sightlines,
+        row: &[Ref<Thing>],
+        x: i32,
+        y: i32,
+        west: bool,
+        rng: &Rng,
+    ) -> bool {
+        sight.include(self.content, &self.things);
+        let weight = self
+            .members(row, x, west)
+            .map(|(thing, a)| {
+                let level = self.tile(a, y).map_or(self.site.level, |i| self.g.level[i]);
+                sight.placement(self.content, thing, self.world(a, y), level)
+            })
+            .fold(1_f64, f64::min);
+        rng.fork("clear view").at(x, y).chance(weight)
+    }
+
+    fn group(
+        &mut self,
+        r: &mut Rng,
+        d: &Dressing,
+        row: &[Ref<Thing>],
+        (x, y): (i32, i32),
+        west: bool,
+        but: u16,
+    ) -> bool {
+        let members: Vec<_> = self.members(row, x, west).collect();
+        // Preflight even the far end of the row. A failed trial must not
+        // leave half a formation behind when the next anchor is tried.
+        for (i, &(thing, a)) in members.iter().enumerate() {
+            if !self.room(thing, (a, y), but, d.alike) {
+                return false;
+            }
+            if !self.content.things[thing]
+                .tags
+                .iter()
+                .any(|t| t.0 == "plant")
+            {
+                let extra = members[..i]
+                    .iter()
+                    .filter(|(t, b)| *t == thing && (a - b).abs() <= 5)
+                    .count();
+                if extra > 0 && self.about_here(thing, a, y) + extra >= usize::from(d.alike) {
+                    return false;
+                }
+            }
         }
+        for (thing, a) in members {
+            self.commit(r, thing, (a, y));
+        }
+        !row.is_empty()
     }
 
     pub fn dress(&mut self, gates: &[Point]) {
@@ -201,13 +269,16 @@ impl Work<'_> {
                     .map(|(r, name, d)| (name, d, Some(r))),
             )
             .collect();
+        let mut sight = content::Sightlines::default();
         for spot in ORDER {
             for (name, d, which) in all.iter().filter(|d| d.1.at == spot) {
                 let mut r = rng.fork(name);
                 let before = self.things.len();
                 match spot {
-                    Spot::Door | Spot::Front | Spot::Side | Spot::Back => self.at_houses(&mut r, d),
-                    Spot::Square => self.about(&mut r, d),
+                    Spot::Door | Spot::Front | Spot::Side | Spot::Back => {
+                        self.at_houses(&mut r, d, &mut sight)
+                    }
+                    Spot::Square => self.about(&mut r, d, &mut sight),
                     Spot::Corner => self.corners(&mut r, d),
                     Spot::Avenue => self.avenue(&mut r, d),
                     Spot::Gate => {
@@ -215,9 +286,9 @@ impl Work<'_> {
                             self.at_gate(&mut r, d, *g);
                         }
                     }
-                    Spot::Dock => self.at_docks(&mut r, d),
+                    Spot::Dock => self.at_docks(&mut r, d, &mut sight),
                     Spot::Heart | Spot::Road => {}
-                    _ => self.along(&mut r, d),
+                    _ => self.along(&mut r, d, &mut sight),
                 }
                 if let (Some(r), Some(t)) = (which, self.things.get(before)) {
                     self.dressed.push((*r, t.at));
@@ -396,7 +467,7 @@ impl Work<'_> {
     }
 
     /// About the square, each with free ground all around it.
-    fn about(&mut self, r: &mut Rng, d: &Dressing) {
+    fn about(&mut self, r: &mut Rng, d: &Dressing, sight: &mut content::Sightlines) {
         let Some([x0, y0, x1, y1]) = self.square else {
             return;
         };
@@ -423,14 +494,19 @@ impl Work<'_> {
                     }
                 }
             }
-            let Some((x, y)) = r.pick(&spots).copied() else {
-                return;
-            };
-            self.put(r, thing, (x, y), SQUARE, d.alike);
+            sight.include(self.content, &self.things);
+            let weights: Vec<_> = spots
+                .iter()
+                .map(|&(x, y)| {
+                    sight.placement(self.content, thing, self.world(x, y), self.site.level)
+                })
+                .collect();
+            let Some(i) = r.weighted(weights) else { return };
+            self.put(r, thing, spots[i], SQUARE, d.alike);
         }
     }
 
-    fn at_houses(&mut self, r: &mut Rng, d: &Dressing) {
+    fn at_houses(&mut self, r: &mut Rng, d: &Dressing, sight: &mut content::Sightlines) {
         for k in 0..self.houses.len() {
             let h = &self.houses[k];
             let Some(what) = h.purpose.map(|p| &self.content.uses[p]) else {
@@ -506,10 +582,10 @@ impl Work<'_> {
                 spots.extend([(x - 1, front), (x + w, front)]);
             }
             let left = x;
+            let row = Self::row(d, &mut r);
+            spots.sort_by_cached_key(|&(x, y)| !self.prefer(sight, &row, x, y, x < left, &r));
             for (x, y) in spots {
-                let before = self.things.len();
-                self.group(&mut r, d, (x, y), x < left, but);
-                if self.things.len() > before {
+                if self.group(&mut r, d, &row, (x, y), x < left, but) {
                     break;
                 }
             }
@@ -546,7 +622,7 @@ impl Work<'_> {
 
     /// Boats beside each dock, with water all around them, as many as there is water for, and goods where one
     /// steps ashore.
-    fn at_docks(&mut self, r: &mut Rng, d: &Dressing) {
+    fn at_docks(&mut self, r: &mut Rng, d: &Dressing, sight: &mut content::Sightlines) {
         const ASHORE: i32 = 2;
         let much = share(d, self.site.wealth, self.site.care, &self.words);
         for k in 0..self.landings.len() {
@@ -563,11 +639,12 @@ impl Work<'_> {
                     .filter(|(a, b)| !wet || self.moors(d, thing, *a, *b))
                     .map(|(a, b)| (r.at(a, b).next_u64(), a, b))
                     .collect();
-                spots.sort_unstable();
+                let row = Self::row(d, &mut r);
+                spots.sort_by_cached_key(|&(order, a, b)| {
+                    (!self.prefer(sight, &row, a, b, false, &r), order)
+                });
                 for (_, a, b) in spots {
-                    let before = self.things.len();
-                    self.group(&mut r, d, (a, b), false, 0);
-                    if self.things.len() > before {
+                    if self.group(&mut r, d, &row, (a, b), false, 0) {
                         break;
                     }
                 }
@@ -602,7 +679,7 @@ impl Work<'_> {
     }
 
     /// Everything that goes by how many tiles there are for it.
-    fn along(&mut self, r: &mut Rng, d: &Dressing) {
+    fn along(&mut self, r: &mut Rng, d: &Dressing, sight: &mut content::Sightlines) {
         let much = share(d, self.site.wealth, self.site.care, &self.words);
         if much <= 0.0 {
             return;
@@ -654,19 +731,29 @@ impl Work<'_> {
         spots.sort_unstable();
         let apart = (0.55 * d.every.min(12.0)) as i32;
         let mut done: Vec<(i32, i32)> = Vec::new();
-        for (_, x, y) in spots {
-            if done.len() >= n {
-                break;
+        let mut deferred = Vec::new();
+        let mut row = Self::row(d, r);
+        // Keep the existing random order within each pass. A crowded
+        // street reuses the deferred anchors once the clear ones run out.
+        for pass in 0..2 {
+            for (_, x, y) in spots.drain(..) {
+                if done.len() >= n {
+                    break;
+                }
+                let bright = d.at == Spot::Street && self.is_bright(d.things[0].0, x, y);
+                if near(&done, x, y, apart) || bright {
+                    continue;
+                }
+                if pass == 0 && !self.prefer(sight, &row, x, y, false, r) {
+                    deferred.push((0, x, y));
+                    continue;
+                }
+                if self.group(r, d, &row, (x, y), false, 0) {
+                    done.push((x, y));
+                    row = Self::row(d, r);
+                }
             }
-            let bright = d.at == Spot::Street && self.is_bright(d.things[0].0, x, y);
-            if near(&done, x, y, apart) || bright {
-                continue;
-            }
-            let before = self.things.len();
-            self.group(r, d, (x, y), false, 0);
-            if self.things.len() > before {
-                done.push((x, y));
-            }
+            std::mem::swap(&mut spots, &mut deferred);
         }
     }
 }

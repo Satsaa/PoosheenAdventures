@@ -1255,3 +1255,33 @@ fn towns_of_a_kind_are_unlike_each_other() {
         assert!(any, "nothing shows that a place is one of: {name}");
     }
 }
+
+#[test]
+fn visibility_keeps_street_groups_together() {
+    // Use a marker absent from the town palette so each occurrence belongs
+    // to this dressing. Even a trial facing a blocked third tile is atomic.
+    let mut c = Content::embedded().unwrap();
+    let marker = c.things.find("jewel-leaf").unwrap();
+    let key = c.dressings.find("benches").unwrap();
+    let d = &mut c.dressings[key];
+    d.things = vec![(marker, 1.)];
+    d.group = (3, 3);
+    d.every = 6.;
+    d.alike = 3;
+    let land = country(1, &c);
+    let towns = town::plan(1, &land, &c, &Settings::default(), &[]);
+    let mut count = 0;
+    for town in towns.towns {
+        let mut tiles: BTreeSet<_> = town
+            .things
+            .iter()
+            .filter(|t| t.thing == marker.index)
+            .map(|t| (t.at.y, t.at.x))
+            .collect();
+        while let Some((y, x)) = tiles.pop_first() {
+            assert!(tiles.remove(&(y, x + 1)) && tiles.remove(&(y, x + 2)));
+            count += 1;
+        }
+    }
+    assert!(count > 0, "no street group was placed");
+}

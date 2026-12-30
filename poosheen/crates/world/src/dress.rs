@@ -342,7 +342,53 @@ pub fn grow(
     };
     let mut stood = Vec::new();
     let mut many = vec![0_u32; content.growths.len()];
-    for (p, t, growth) in rows.into_iter().flatten() {
+    let mut sight = content::Sightlines::default();
+    for (origin, t, growth) in rows.into_iter().flatten() {
+        let rng = rng.at(origin.x, origin.y);
+        let kind = Ref::new(t);
+        let thing = &content.things[kind];
+        let mut p = origin;
+        if thing.stands == Stands::Floor && f.use_at(origin) == Use::Free {
+            // A tall tree can obscure an earlier find just as easily as a
+            // later find can land behind a tree. Try a nearby equivalent
+            // patch first. The original spot always remains the fallback.
+            sight.include(content, &f.area.things);
+            let level = f.level(origin);
+            let weight = sight.placement(content, kind, origin, level);
+            let mut alternate = rng.fork("clear view");
+            if weight < 1. && !alternate.chance(weight) {
+                let i = f.area.index(origin);
+                let from = alternate.below(8);
+                for k in 0..8 {
+                    let q = origin.step(Dir8::ALL[(from + k) % 8]);
+                    if f.use_at(q) != Use::Free || f.zone_at(q) != f.zone_at(origin) {
+                        continue;
+                    }
+                    let j = f.area.index(q);
+                    let ground = f.area.tiles[j].cells[2];
+                    if ground.level != level
+                        || ground.material != f.area.tiles[i].cells[2].material
+                        || f.area.owner.get(i) != f.area.owner.get(j)
+                        || growths[usize::from(growth)]
+                            .0
+                            .near
+                            .iter()
+                            .any(|(what, by)| {
+                                near.factor(*what, j, f64::from(*by))
+                                    < near.factor(*what, i, f64::from(*by))
+                            })
+                        || f.suits(content, thing, q) < f.suits(content, thing, origin)
+                        || sight.placement(content, kind, q, level) <= weight
+                        || !room_for(f, thing, q)
+                        || !clears(kind, q)
+                    {
+                        continue;
+                    }
+                    p = q;
+                    break;
+                }
+            }
+        }
         let mut came = || {
             // The first, the second, the fourth and so on: a few, from all over.
             let n = &mut many[usize::from(growth)];
@@ -351,8 +397,6 @@ pub fn grow(
                 stood.push((Ref::new(growth), p));
             }
         };
-        let rng = rng.at(p.x, p.y);
-        let thing = &content.things[Ref::new(t)];
         if thing.stands != Stands::Floor {
             let (w, h) = (i32::from(thing.size.0), i32::from(thing.size.1));
             let mut tiles = (0..h).flat_map(|y| (0..w).map(move |x| Point::new(p.x + x, p.y + y)));
@@ -409,6 +453,12 @@ fn open_water(f: &Field, p: Point, w: i32, h: i32) -> bool {
     })
 }
 
+fn room_for(f: &Field, thing: &Thing, p: Point) -> bool {
+    let (w, h) = (i32::from(thing.size.0), i32::from(thing.size.1));
+    let fits = (0..h).all(|y| (0..w).all(|x| f.use_at(Point::new(p.x + x, p.y + y)) == Use::Free));
+    fits && !(thing.solid && parts(f, p, w, h))
+}
+
 /// Puts something that grows where there is room for it. Between the trees there is always a way on: nothing solid
 /// may part the free ground around it.
 fn put(
@@ -421,9 +471,7 @@ fn put(
     rng: &Rng,
 ) -> bool {
     let thing = &content.things[t];
-    let (w, h) = (i32::from(thing.size.0), i32::from(thing.size.1));
-    let fits = (0..h).all(|y| (0..w).all(|x| f.use_at(Point::new(p.x + x, p.y + y)) == Use::Free));
-    let puts = fits && clears(t, p) && !(thing.solid && parts(f, p, w, h));
+    let puts = clears(t, p) && room_for(f, thing, p);
     if puts {
         let seed = feet.seed(f, thing, p, rng);
         place(f, content, t, p, seed);

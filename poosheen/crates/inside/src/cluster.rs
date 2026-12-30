@@ -78,6 +78,7 @@ pub fn strew(w: &mut Work, n: NodeId, told: &mut Vec<Ref<Cluster>>) {
     let mut middles: Vec<Point> = Vec::new();
     let owed = if lord.is_some() { OWED } else { 0 };
     let many = rng.poisson(much * floor / ROOM);
+    let mut sight = content::Sightlines::default();
     for turn in 0..many.max(owed * TRIES) {
         // The turns beyond are for what is owed: not every place has room for every group.
         if turn >= many && middles.len() >= owed {
@@ -108,9 +109,15 @@ pub fn strew(w: &mut Work, n: NodeId, told: &mut Vec<Ref<Cluster>>) {
                 .all(|m| (m.x - p.x).abs().max((m.y - p.y).abs()) >= 3)
         };
         let at: Vec<Point> = at.iter().copied().filter(apart).collect();
-        let Some(p) = rng.pick(&at).copied() else {
+        let area = &w.planes[w.rooms[&n].plane].area;
+        sight.include(w.content, &area.things);
+        let weights = at
+            .iter()
+            .map(|p| sight.center(*p, area.tile(*p).map_or(0, |t| t.cells[2].level)));
+        let Some(i) = rng.weighted(weights) else {
             continue;
         };
+        let p = at[i];
         if gather(w, n, cluster, spot, p, &ways, &mut rng) {
             middles.push(p);
             let plane = w.rooms[&n].plane as u32;

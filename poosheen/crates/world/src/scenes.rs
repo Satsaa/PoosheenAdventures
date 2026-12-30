@@ -70,6 +70,11 @@ pub fn scenes(plan: &mut Plan, reached: &[bool]) -> Vec<Staged> {
         .collect();
     let mix = plan.rng.fork("scene order");
     order.sort_by_key(|z| mix.nth(u64::from(*z)).next_u64());
+    let mut sight: Vec<_> = plan
+        .fields
+        .iter()
+        .map(|_| content::Sightlines::default())
+        .collect();
     for z in order {
         let mut rng = plan.rng.fork("scenes").nth(u64::from(z));
         let mut words = plan.words(z);
@@ -146,7 +151,15 @@ pub fn scenes(plan: &mut Plan, reached: &[bool]) -> Vec<Staged> {
                 }
                 while let Some(i) = rng.weighted(left.iter().copied()) {
                     left[i] = 0.0;
-                    if let Some(s) = stage(plan, Ref::new(i as u16), z, &tiles, &words, &mut rng) {
+                    if let Some(s) = stage(
+                        plan,
+                        Ref::new(i as u16),
+                        z,
+                        &tiles,
+                        &words,
+                        &mut rng,
+                        &mut sight,
+                    ) {
                         out.push(s);
                         seen[i] += 1;
                         break;
@@ -169,6 +182,7 @@ fn stage(
     tiles: &[Point],
     words: &[String],
     rng: &mut Rng,
+    sight: &mut [content::Sightlines],
 ) -> Option<Staged> {
     /// Drawings made, and places looked at for each.
     const DRAWN: usize = 4;
@@ -177,6 +191,8 @@ fn stage(
     let s = &content.scenes[r];
     let zone = &plan.zones[z as usize];
     let f = &plan.fields[zone.field];
+    let sight = &mut sight[zone.field];
+    sight.include(content, &f.area.things);
     let mut sketches: Vec<Sketch> = (0..DRAWN).map(|_| Sketch::draw(s, content, rng)).collect();
     let mut spots = Vec::new();
     for (k, sketch) in sketches.iter().enumerate() {
@@ -192,7 +208,24 @@ fn stage(
             if (near >= least || zone.tiles.len() < 200) && sketch.fits(f, content, s, z, at) {
                 // A large one that fits is worth more, for the small ones fit anywhere.
                 let size = libm::sqrt(f64::from(sketch.w * sketch.h));
-                spots.push((k, at, (0.2 + f64::from(near.min(30)) / 30.0) * size));
+                // Score the sketch in place. Its members never compete with each other.
+                let mut visible = 1_f64;
+                for y in 0..sketch.h {
+                    for x in 0..sketch.w {
+                        let Some(bit) = s.key.get(&sketch.letter(x, y)) else {
+                            continue;
+                        };
+                        let q = Point::new(at.x + x, at.y + y);
+                        for t in bit.things(&s.keepsakes) {
+                            visible = visible.min(sight.placement(content, t, q, f.level(q)));
+                        }
+                    }
+                }
+                spots.push((
+                    k,
+                    at,
+                    (0.2 + f64::from(near.min(30)) / 30.0) * size * visible,
+                ));
             }
         }
     }
