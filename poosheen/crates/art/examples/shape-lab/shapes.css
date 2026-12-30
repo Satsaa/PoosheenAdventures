@@ -53,3 +53,9 @@ footer{border-block:1px solid var(--line);font-size:11px}
 }
 @media(max-width:355px){svg{display:none}.switches input{width:13px}header span{letter-spacing:0}}
 #screen{image-rendering:pixelated}
+
+#examples{display:flex;gap:18px;font-size:14px;margin:6px 0}
+#examples a{text-decoration:underline;text-underline-offset:3px}
+#errors em{color:#75ed9e;font-weight:650;font-style:normal}
+.switches label:has(:disabled){opacity:.5}
+@media(max-width:720px){.switches label{justify-content:center}.switches{justify-content:flex-start;column-gap:13px}}

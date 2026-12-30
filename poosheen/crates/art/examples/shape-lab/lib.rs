@@ -40,6 +40,7 @@ pub extern "C" fn bake(
     x: f32,
     y: f32,
     ink: u32,
+    continuous: u32,
 ) -> *const u8 {
     let len = size.clamp(2., 48.) / PX;
     let r = len / 2.;
@@ -160,7 +161,9 @@ pub extern "C" fn bake(
         }],
         ..Default::default()
     };
-    let b = Baker::new(&model, PX as u16).bake("idle", 0, Dir8::S);
+    let b = Baker::new(&model, PX as u16)
+        .continuous(continuous != 0)
+        .bake("idle", 0, Dir8::S);
     let palette = Palette {
         rows: vec![[
             [47, 40, 82, 255],
@@ -205,4 +208,48 @@ pub extern "C" fn bake(
         }
         out.as_ptr()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    fn fill() -> BTreeSet<usize> {
+        OUTPUT.with_borrow(|buf| {
+            buf[..N * N * 4]
+                .chunks_exact(4)
+                .enumerate()
+                .filter_map(|(i, rgba)| (rgba[3] == 255).then_some(i))
+                .collect()
+        })
+    }
+
+    #[test]
+    fn exact_edges() {
+        bake(0, 346.2, 31.1, 0., 18., 1., 5, 0., 0., 0, 1);
+        assert_eq!(fill().len(), 236);
+        // Pixel centres lie on both sides of this blade. Only one side owns them.
+        bake(3, 0., 0., 0., 18., 1., 5, 0., 0., 0, 1);
+        assert_eq!(fill().len(), 18);
+    }
+
+    #[test]
+    fn thin_blade_stays_connected() {
+        for spin in 0..360 {
+            bake(3, spin as f32, 0., 68., 18., 1., 5, 0.25, 0.4, 0, 1);
+            let mut cells = fill();
+            let mut stack = vec![cells.pop_first().expect("visible blade")];
+            while let Some(p) = stack.pop() {
+                for row in [p - N, p, p + N] {
+                    for q in row - 1..=row + 1 {
+                        if cells.remove(&q) {
+                            stack.push(q)
+                        }
+                    }
+                }
+            }
+            assert!(cells.is_empty(), "gap at {spin} degrees");
+        }
+    }
 }

@@ -28,6 +28,7 @@ pub struct Baker<'a> {
     grain_lod: Option<f32>,
     eye_snap: crate::face::EyeSnap,
     rig_snap: RigSnap,
+    continuous: bool,
 }
 
 /// The room a clip needs in one view, the same for all its drawings.
@@ -117,6 +118,7 @@ impl<'a> Baker<'a> {
             grain_lod: None,
             eye_snap: Default::default(),
             rig_snap: RigSnap::default(),
+            continuous: true,
         }
     }
 
@@ -131,6 +133,13 @@ impl<'a> Baker<'a> {
     #[must_use]
     pub const fn rig_snap(mut self, snap: RigSnap) -> Self {
         self.rig_snap = snap;
+        self
+    }
+
+    /// Keep a one-pixel path through thin solids. Disable for coverage diagnostics.
+    #[must_use]
+    pub const fn continuous(mut self, enabled: bool) -> Self {
+        self.continuous = enabled;
         self
     }
 
@@ -452,9 +461,14 @@ impl<'a> Baker<'a> {
                 .first()
                 .map(|m| &self.model.skins[self.model.parts[m.part].skin])
         };
-        let layers = Layer::all(&solids, self.camera, clip.above, frame, |s| {
-            skin(&solids[s]).is_none_or(|k| k.sheer <= 0.0)
-        });
+        let layers = Layer::all(
+            &solids,
+            self.camera,
+            clip.above,
+            frame,
+            self.continuous,
+            |s| skin(&solids[s]).is_none_or(|k| k.sheer <= 0.0),
+        );
         let bare: Vec<bool> = solids
             .iter()
             .map(|s| skin(s).is_some_and(|k| k.bare || k.pressed || k.sheer > 0.0))

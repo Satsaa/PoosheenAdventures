@@ -87,6 +87,7 @@ impl Layer {
         camera: Camera,
         above: Option<f32>,
         frame: Frame,
+        continuous: bool,
         opaque: impl Fn(usize) -> bool,
     ) -> Vec<Self> {
         let mut order: Vec<(f32, usize)> = solids
@@ -98,7 +99,7 @@ impl Layer {
         let mut veil = Veil::new(frame);
         let mut out: Vec<Option<Self>> = solids.iter().map(|_| None).collect();
         for (_, i) in order {
-            let layer = Self::new(&solids[i], camera, above, &veil);
+            let layer = Self::new(&solids[i], camera, above, &veil, continuous);
             if opaque(i) {
                 veil.draw_before(&layer);
             }
@@ -108,7 +109,14 @@ impl Layer {
     }
 
     /// Where the veil hides the solid for certain, nothing is found.
-    fn new(solid: &Solid, camera: Camera, above: Option<f32>, veil: &Veil) -> Self {
+    fn new(
+        solid: &Solid,
+        camera: Camera,
+        above: Option<f32>,
+        veil: &Veil,
+        continuous: bool,
+    ) -> Self {
+        let exact = matches!(&solid.pieces[..], [m] if Hull::exact(m));
         let Some(reach) = solid.reach(camera) else {
             return Self {
                 frame: Frame {
@@ -130,6 +138,9 @@ impl Layer {
             ends: solid.ends,
         };
         let away = camera.away();
+        // A single unmodified convex primitive has an exact ray interval.
+        // Its first intersection is already the depth. Neither the safety
+        // margin used to find candidates nor edge cleanup belongs in its mask.
         let mut boxes: Vec<(usize, Hull)> = Vec::with_capacity(solid.pieces.len());
         for (n, m) in solid.pieces.iter().enumerate() {
             match &m.placed.bend {
@@ -137,7 +148,7 @@ impl Layer {
                 Some(b) => {
                     boxes.extend(Hull::along(b, m, solid.softest, away, camera).map(|h| (n, h)))
                 }
-                None => boxes.push((n, Hull::new(m, solid.softest, away, camera))),
+                None => boxes.push((n, Hull::new(m, solid.softest, away, camera, exact))),
             }
         }
         // Each member is looked for only where its box is on the picture: great creatures have many small ones.
@@ -145,13 +156,25 @@ impl Layer {
         for (n, hull) in boxes {
             let m = &solid.pieces[n];
             let f = hull.seen(m, camera, frame);
+            // Give an edge lying exactly through pixel centres to just one
+            // side. Otherwise a 1 px strip at an integer centre can hit two
+            // columns (or miss both after a roundoff in its face planes).
+            let bias = if exact && matches!(m.placed.shape, Shape::Crystal { .. } | Shape::Box(..))
+            {
+                [0.00002 / camera.px, 0., camera.rise() * 0.00001 / camera.px]
+            } else {
+                [0.; 3]
+            };
             for y in f.y0..f.y1 {
                 for x in f.x0..f.x1 {
-                    let met = hull.crossed(m.placed.inside(start(x, y, camera)));
+                    let met = hull.crossed(m.placed.inside(add(start(x, y, camera), bias)));
                     if let (Some((near, far)), Some(i)) = (met, frame.index(x, y)) {
                         sights[i].meets(n, near, far);
                     }
                 }
+            }
+            if continuous && exact {
+                hull.connect(m, camera, frame, &mut sights);
             }
         }
         let hidden = veil.hides(frame, &sights);
@@ -160,7 +183,9 @@ impl Layer {
             for x in frame.x0..frame.x1 {
                 let from = start(x, y, camera);
                 let seen = sights[i].among != 0 && !hidden.as_ref().is_some_and(|h| h[i]);
-                let d = if seen {
+                let d = if seen && exact {
+                    sights[i].near
+                } else if seen {
                     follow(solid, &sights[i], from, away, camera.px)
                 } else {
                     NOTHING
@@ -172,7 +197,9 @@ impl Layer {
             }
         }
         layer.sights = sights;
-        layer.tidy(solid, camera);
+        if !exact {
+            layer.tidy(solid, camera);
+        }
         layer
     }
 
@@ -274,9 +301,24 @@ impl<'a> Hull<'a> {
         })
     }
 
-    fn new(m: &'a Member, soft: f32, away: V3, camera: Camera) -> Self {
+    fn exact(m: &Member) -> bool {
+        m.cuts.is_empty()
+            && stands_out(m.grain) == 0.
+            && match m.placed.shape {
+                Shape::Box(_, round) | Shape::Drum { round, .. } => round == 0.,
+                Shape::Crystal { .. } => m.placed.faces.is_some(),
+                Shape::Ball(_) | Shape::Egg(_) => m.placed.grown == 0.,
+                _ => false,
+            }
+    }
+
+    fn new(m: &'a Member, soft: f32, away: V3, camera: Camera, exact: bool) -> Self {
         let (lo, hi) = around(&m.placed.shape);
-        let more = Self::more(m, soft, camera);
+        let more = if exact {
+            0.
+        } else {
+            Self::more(m, soft, camera)
+        };
         let egg = |half: V3| {
             // An egg made larger on every side is not quite an egg: the more uneven, the more it needs.
             let (a, b) = (
@@ -294,6 +336,8 @@ impl<'a> Hull<'a> {
                 Shape::Crystal { .. } => {
                     (m.placed.faces.as_ref()).map_or(Round::No, |f| Round::Faces(f, more))
                 }
+                // The two slabs perpendicular to z provide the end caps.
+                Shape::Drum { r, .. } if exact => Round::Rod([0.; 3], [0., 0., 1.], r),
                 Shape::Ball(r) => egg([r; 3]),
                 Shape::Egg(half) => egg(half),
                 Shape::Limb { to, from_r, to_r } if to != [0.0; 3] => {
@@ -325,6 +369,74 @@ impl<'a> Hull<'a> {
             y0: frame.y0.max(at(middle[1] - half[1]) - 1),
             x1: frame.x1.min(at(middle[0] + half[0]) + 2),
             y1: frame.y1.min(at(middle[1] + half[1]) + 2),
+        }
+    }
+
+    /// Keep a projected centre line through a thin solid. Take one sample
+    /// per row (or column on a shallow slope), so successive cells touch.
+    /// This happens before the depth test, never across occluders or cuts.
+    fn connect(&self, member: &Member, camera: Camera, frame: Frame, sights: &mut [Sight]) {
+        let placed = &member.placed;
+        let endpoints = match placed.shape {
+            Shape::Crystal {
+                height,
+                tip,
+                cut,
+                foot,
+                wide,
+                ..
+            } if cut == 0. && tip == [0.; 2] && height > foot.max(wide) => {
+                [[0.; 3], [0., 0., height]]
+            }
+            Shape::Box(_, _) | Shape::Crystal { .. } | Shape::Drum { .. } if placed.grown > 0. => {
+                // Pick the longest projected axis, including edge-on discs.
+                let middle = mul(add(self.lo, self.hi), 0.5);
+                let mut best = 0.;
+                let mut axis = [0.; 3];
+                for k in 0..3 {
+                    let mut v = [0.; 3];
+                    v[k] = (self.hi[k] - self.lo[k]) * 0.5;
+                    let [x, y] = camera.flat(placed.way_to_world(v));
+                    if x * x + y * y > best {
+                        axis = v;
+                        best = x * x + y * y;
+                    }
+                }
+                [sub(middle, axis), add(middle, axis)]
+            }
+            _ => return,
+        };
+        let [a, b] = endpoints.map(|v| camera.flat(placed.world(v)).map(|d| d * camera.px));
+        let major = usize::from((b[1] - a[1]).abs() > (b[0] - a[0]).abs());
+        let delta = b[major] - a[major];
+        let first = a[major].min(b[major]);
+        let last = a[major].max(b[major]);
+        let lo = (first - 0.5).ceil() as i32;
+        let hi = (last - 0.5).ceil() as i32;
+        for i in lo..hi.max(lo + 1) {
+            let t = if hi <= lo {
+                0.5
+            } else {
+                ((i as f32 + 0.5 - first) / delta.abs()).clamp(0., 1.)
+            };
+            let t = if delta < 0. { 1. - t } else { t };
+            let pos = add(endpoints[0], mul(sub(endpoints[1], endpoints[0]), t));
+            let [x, y] = camera
+                .flat(placed.world(pos))
+                .map(|v| (v * camera.px - 0.00002).floor() as i32);
+            let Some(ix) = frame.index(x, y) else {
+                continue;
+            };
+            if sights[ix].among != 0 {
+                continue;
+            }
+            // Use the surface depth at the subpixel sample, so the repair
+            // can still be hidden by a closer piece of the model.
+            let world = placed.world(pos);
+            let depth = world[1] / camera.away()[1];
+            if let Some((near, far)) = self.crossed(pos) {
+                sights[ix].meets(0, depth + near, depth + far);
+            }
         }
     }
 

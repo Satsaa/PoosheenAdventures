@@ -4,6 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shape inspector · Poosheen</title>
 <link rel="stylesheet" href="shapes.css">
+<body>
 <header><a href="../#rig">← World review</a><span>Poosheen / Renderer</span></header>
 <main>
 <h1>Shape inspector</h1>
@@ -26,9 +27,12 @@
 <label><input type="checkbox" id="edge" checked> Geometry</label>
 <label><input type="checkbox" id="ink" checked> Ink</label>
 <label><input type="checkbox" id="diff"> Errors</label>
+<label><input type="checkbox" id="join" checked> Continuous lines</label>
+<label hidden><input type="checkbox" id="earlier"> Earlier bake</label>
 </div>
+<div id="examples"><a href="?kind=3&amp;turn=165&amp;yaw=68&amp;size=18&amp;width=1&amp;ink=0&amp;diff=1">Thin blade</a><a href="?kind=0&amp;turn=346.2&amp;tilt=31.1&amp;size=18&amp;ink=0&amp;diff=1">Tilted circle</a></div>
 <p id="info">Drag sideways to rotate and vertically to tilt. The gold line follows the original geometry. The inset shows the bake at game resolution.</p>
-<p id="errors" hidden><b>Pink</b> marks extra fill. <strong>Yellow</strong> marks missing fill. The test compares each pixel centre with the projected solid, excluding ink. Thin shapes may gain coverage intentionally.</p>
+<p id="errors" hidden><b>Pink</b> marks extra fill. <strong>Yellow</strong> marks missing fill. The test compares each pixel centre with the projected solid, excluding ink. <em>Green</em> shows pixels added to keep a line connected. Flat edges on pixel centres use a top-left tie break.</p>
 </section>
 <aside>
 <div class="row"><h2>Rotation</h2><button id="play">▶ Spin</button><button id="reset">Reset</button></div>
@@ -45,4 +49,5 @@
 <footer>Live Rust bake · 32 pixels per tile · Orthographic front view</footer>
 </main>
 <script src="shapes.js"></script>
+</body>
 </html>
