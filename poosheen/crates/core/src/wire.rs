@@ -84,7 +84,7 @@ wire! {
     RegionInfo { name, biome, parent, label }
     Area { name, kind, w, h, tiles, things, buildings, owner, regions, flow, dim, shade, mood, home, floor }
     Building { shell, at, w, h, cells, floors, doors, level, family, seed, ruin, stands }
-    Stand { up, ground, walk, joins, jog, next, arch }
+    Stand { up, ground, walk, joins, jog, next, arch, foot }
     Grown { seed, member, plan, way, breed, variant, showdown, rank, threat, words }
     World { seed, areas, links, start, sight, grown, notes }
 }

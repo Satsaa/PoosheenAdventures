@@ -3,6 +3,7 @@
 
 use super::form::{Block, E, N, S, W};
 use super::{Hit, House, Kind, Slab};
+use crate::noise::{hash, unit};
 use crate::paint::{Ink, MIDDLE};
 use content::RoofForm;
 use core_::{Building, Stand, Tri};
@@ -75,7 +76,7 @@ pub fn extend(b: &Building, px: f32, blocks: &mut Vec<Block>) {
 
 impl House<'_> {
     /// Whether it is a wall that goes on, and its top a walk.
-    fn runs(&self) -> bool {
+    pub fn runs(&self) -> bool {
         thin(self.b)
             && (self.blocks.first()).is_some_and(|k| matches!(k.roof, RoofForm::Flat { .. }))
     }
@@ -87,7 +88,7 @@ impl House<'_> {
     }
 
     /// The tile of the wall that a point belongs to, or the one it goes on from there.
-    fn stand_at(&self, x: f32, y: f32) -> (Stand, (i32, i32), Option<Tri>) {
+    pub fn stand_at(&self, x: f32, y: f32) -> (Stand, (i32, i32), Option<Tri>) {
         let (tx, ty) = self.tile(x, y);
         let on = |x: i32, y: i32| self.b.cell(x, y) != 0;
         if !on(tx, ty) {
@@ -104,18 +105,73 @@ impl House<'_> {
         (self.b.stand(tx, ty), (tx, ty), None)
     }
 
-    /// Pixels its foot is up there: beside a cliff the higher ground buries it.
+    /// Pixels its foot is up there: less than 0 where the land falls away before it. Whatever lies over it there has no
+    /// straight edge.
     pub fn base(&self, x: f32, y: f32) -> i32 {
         if self.b.stands.is_empty() {
             return 0;
         }
-        let (s, _, beyond) = self.stand_at(x, y);
-        let rises = beyond.is_some() && s.turns().is_some_and(|t| Some(t.0) == beyond && t.1 < 0);
-        if rises { self.px as i32 } else { 0 }
+        let (s, (tx, _), _) = self.stand_at(x, y);
+        // Beyond a piece it goes on as it ends there.
+        let at = ((x / self.px - tx as f32) * 8.0).clamp(0.0, 8.0);
+        let k = (at as usize).min(7);
+        let [a, b] = [s.foot[k], s.foot[k + 1]].map(f32::from);
+        let part = self.px / Stand::PARTS as f32;
+        let up = (a + (b - a) * (at - k as f32)) * part;
+        if a == b {
+            return up.round() as i32;
+        }
+        // Lumps of rock, each a few pixels wide, that lie over it by more or less.
+        let lump = ((x - tx as f32 * self.px) / (0.09 * self.px)) as i32;
+        // The same in both rows of a wall that goes on in the next one.
+        let more = unit(hash(lump, i32::from(b > a), 0xf007), 0) - 0.4;
+        (up + more * 0.12 * self.px).round() as i32
+    }
+
+    /// Whether a hit is seen only where the wall goes on in the row before it, which draws that itself. What is
+    /// left inside of a ruin lies in both.
+    pub fn twice(&self, h: &Hit) -> bool {
+        h.z <= 0 && h.kind != Kind::Floor && !self.b.stands.is_empty() && {
+            let (s, _, beyond) = self.stand_at(f32::from(h.x) + 0.5, f32::from(h.y) + 0.5);
+            beyond.is_none() && s.jog < 0
+        }
+    }
+
+    /// For what is left inside of a wall that goes on over a slope: how far the land may come up through it, which it
+    /// has to lie over. None where that lies before the wall as well, over its foot.
+    pub fn filling(&self, h: &Hit) -> Option<i32> {
+        if h.kind != Kind::Floor || self.b.stands.is_empty() {
+            return Some(0);
+        }
+        let (x, y) = (f32::from(h.x) + 0.5, f32::from(h.y) + 0.5);
+        let (s, (_, ty), _) = self.stand_at(x, y);
+        let front = ((ty + 1) as f32 * self.px) as i32 - self.base(x, y).max(0);
+        if s.joins & bit(Tri::S) == 0 && i32::from(h.y) - i32::from(h.z) >= front {
+            return None;
+        }
+        let level = s.jog == 0 && s.ground == [0; 2] && s.foot == [0; 9];
+        Some(if level { 0 } else { self.px as i32 })
+    }
+
+    /// How high the course it stands on comes there, which rises by whole stones.
+    pub fn ledge(&self, x: f32, y: f32) -> i32 {
+        let high = self.shell.plinth.map_or(0.13, |p| p.1) * self.px;
+        let high = high.round().max(1.0) as i32;
+        // Each stone of it lies over the highest rock there is below it.
+        let wide = (0.25 * self.px).round().max(1.0);
+        let from = (x / wide).floor() * wide;
+        let base = (0..wide as i32).map(|i| self.base(from + i as f32 + 0.5, y));
+        let base = base.max().unwrap_or(0);
+        ((base + high - 1).div_euclid(high) + 1) * high
+    }
+
+    /// Whether the wall goes on over a point that is not over the building.
+    pub fn goes_on(&self, x: f32, y: f32) -> bool {
+        self.stand_at(x, y).2.is_some()
     }
 
     /// Whether a tile of the wall runs along a row.
-    fn lengthwise(&self, s: &Stand) -> bool {
+    pub fn lengthwise(&self, s: &Stand) -> bool {
         let ends = s.joins & (bit(Tri::N) | bit(Tri::S));
         s.joins & (bit(Tri::E) | bit(Tri::W)) != 0 || ends == 0 && self.b.w >= self.b.h
     }
@@ -169,10 +225,37 @@ impl House<'_> {
         ((self.heights(x, y).1 - usual) / STEP as f32 + 0.5).floor() as i32
     }
 
+    /// Which crenel or gap between two is at a column. The crenels are even, and there is one in the middle of a tile and
+    /// one at its side.
+    fn tooth(&self, x: f32) -> i32 {
+        let quarter = self.px / 4.0;
+        ((x - 0.5 + quarter / 2.0) / quarter).floor() as i32
+    }
+
+    /// Pixels the walk is above the building's level where the wall runs along a row. There it rises by steps as wide as
+    /// a crenel and a gap, so that each crenel stands level on its own.
+    fn tread(&self, x: f32, y: f32) -> f32 {
+        let part = self.px / Stand::PARTS as f32;
+        let usual = self.storey / self.px * Stand::PARTS as f32;
+        let of = |tooth: i32| {
+            let middle = tooth as f32 * self.px / 4.0;
+            self.storey.round() + ((self.heights(middle, y).1 - usual) * part).round()
+        };
+        let own = self.tooth(x);
+        if own.rem_euclid(2) == 0 {
+            of(own)
+        } else {
+            of(own - 1).min(of(own + 1))
+        }
+    }
+
     /// Pixels the walk is above the ground of a point, for a wall that goes on.
     pub fn walk_over(&self, x: f32, y: f32) -> Option<f32> {
         self.runs().then(|| {
             let part = self.px / Stand::PARTS as f32;
+            if self.lengthwise(&self.stand_at(x, y).0) {
+                return self.tread(x, y) - (self.heights(x, y).0 * part).round();
+            }
             let step = (self.step(x, y) * STEP) as f32;
             (self.storey + step * part).round() - (self.heights(x, y).0 * part).round()
         })
@@ -186,6 +269,10 @@ impl House<'_> {
         }
         let part = self.px / Stand::PARTS as f32;
         let ground = self.heights(x, y).0 * part;
+        if !aside && self.lengthwise(&self.stand_at(x, y).0) {
+            let gap = self.tooth(x).rem_euclid(2) != 0;
+            return Some((gap, self.tread(x, y) - ground.round()));
+        }
         let quarter = self.px / 4.0;
         // Half a tile from one to the next, counted so that corners are high. Where the wall runs up the picture that is
         // a length of the wall, of which the picture shows less or more over a cliff.
@@ -361,16 +448,28 @@ impl House<'_> {
             return None;
         }
         let row = self.lengthwise(&self.stand_at(x, y).0);
-        let own = self.step(x, y);
-        let to = |d: i32| {
-            let d = d as f32;
-            let at = if row {
-                self.step(x + d, y)
+        if row {
+            // The front of a step looks along the row, so all there is of it is a line, and its edge in the light.
+            let own = self.tread(x, y);
+            let up = |d: i32| self.tread(x + d as f32, y) - own;
+            let dark = (self.px / 16.0) as i32;
+            return if under > 0 {
+                None
+            } else if (1..=dark).any(|d| up(d) > 0.0 || up(-d) > 0.0) {
+                Some((MIDDLE - 5.0, false))
+            } else if up(1) < 0.0 || up(-1) < 0.0 {
+                Some((MIDDLE + 3.0, false))
+            } else if [-1, 1]
+                .iter()
+                .any(|d| up(d * (self.px / 2.0) as i32) != 0.0)
+            {
+                Some((MIDDLE + 1.0, false))
             } else {
-                self.step(x, y + d)
+                None
             };
-            at - own
-        };
+        }
+        let own = self.step(x, y);
+        let to = |d: i32| self.step(x, y + d as f32) - own;
         let high = (STEP as f32 * self.px / Stand::PARTS as f32).round() as i32;
         // Level ground before the first step and behind the last is no stair.
         let deep = (self.px / 4.0) as i32;
@@ -378,15 +477,15 @@ impl House<'_> {
         if !(1..=deep).any(near) {
             return None;
         }
-        if !row && under > 0 && to(1) < 0 {
+        if under > 0 && to(1) < 0 {
             return Some((MIDDLE - if under >= high { 6.0 } else { 5.0 }, true));
         }
         let light = if to(1) < 0 || to(-1) < 0 {
             // The edge one steps on.
             2.0
-        } else if to(-1) > 0 || row && to(1) > 0 {
+        } else if to(-1) > 0 {
             -2.0
-        } else if !row && (1..=high + 1).any(|k| to(k) > 0) {
+        } else if (1..=high + 1).any(|k| to(k) > 0) {
             // Behind a step that leads down away from the viewer.
             -5.0
         } else {
@@ -565,7 +664,9 @@ mod tests {
                         .map(|w| (w[0] - w[1]).abs())
                         .fold(0.0, f32::max);
                     let name = c.shells.name(r);
-                    assert!(most <= p / 16.0 + 0.01, "{name} at {px} leaps by {most}");
+                    // Along a row a step is as wide as from one crenel to the next, half a tile, and else a small one.
+                    let step = if row { (p / 6.0).ceil() } else { p / 16.0 };
+                    assert!(most <= step + 0.01, "{name} at {px} leaps by {most}");
                     let rise = (all[0] - all[all.len() - 1]).abs();
                     assert_eq!(rise, p, "{name} at {px}");
                 }

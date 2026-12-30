@@ -693,9 +693,11 @@ impl House<'_> {
         };
         let (stock, p, k) = (site.stock, self.px, &self.blocks[block]);
         let seed = self.b.seed;
+        // What a wall that goes on stands on follows the land, and is a course of its own before it.
         let plinth = self
             .shell
             .plinth
+            .filter(|_| self.b.stands.is_empty())
             .map(|(m, high)| (m, (high * p).round() as i32));
         let foot = plinth.map_or(0, |p| p.1);
         let floors = i32::from(if k.tower { 1 } else { self.b.floors.max(1) });

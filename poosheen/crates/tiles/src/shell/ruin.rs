@@ -5,6 +5,7 @@ use super::form::{Block, SIDES};
 use super::{House, Kind, Slab};
 use crate::noise::{hash, noise, unit};
 use content::RoofForm;
+use core_::Tri;
 
 /// Tiles across a slab of a level roof.
 const SLAB: f32 = 0.5;
@@ -13,27 +14,32 @@ const SLAB: f32 = 0.5;
 /// a hole is as jagged as they are large.
 struct Slabs {
     wide: i32,
+    /// Slabs beyond each side that are known too, where a wall goes on there.
+    more: i32,
     fell: Vec<bool>,
 }
 
 impl Slabs {
     fn of(house: &House, tower: bool) -> Self {
         let count = |tiles: u8| (f32::from(tiles) / SLAB).ceil() as i32;
-        let (wide, high) = (count(house.b.w), count(house.b.h));
+        let more = if house.goes() { 2 } else { 0 };
+        let (wide, high) = (count(house.b.w) + 2 * more, count(house.b.h) + 2 * more);
         let loose = |x: i32, y: i32| house.loose(tower, x, y);
         let fell = (0..high)
-            .flat_map(|y| (0..wide).map(move |x| (x, y)))
+            .flat_map(|y| (0..wide).map(move |x| (x - more, y - more)))
             .map(|(x, y)| {
                 // One between two that fell has nothing left to lie on.
-                loose(x, y)
-                    || (loose(x - 1, y) && loose(x + 1, y))
-                    || (loose(x, y - 1) && loose(x, y + 1))
+                !house.rests(x, y)
+                    && (loose(x, y)
+                        || (loose(x - 1, y) && loose(x + 1, y))
+                        || (!house.in_row(x, y) && loose(x, y - 1) && loose(x, y + 1)))
             })
             .collect();
-        Self { wide, fell }
+        Self { wide, more, fell }
     }
 
     fn fell(&self, x: i32, y: i32) -> bool {
+        let (x, y) = (x + self.more, y + self.more);
         (0..self.wide).contains(&x)
             && y >= 0
             && self.fell.get((y * self.wide + x) as usize) == Some(&true)
@@ -48,7 +54,101 @@ impl House<'_> {
     /// Noise over the ground, 0 to 1. `size` is in tiles.
     fn grain(&self, x: f32, y: f32, size: f32, seed: u32) -> f32 {
         let (u, v) = (x / self.px, y / self.px);
-        noise(u, v, size, [64.0; 2], self.b.seed ^ seed)
+        let own = if self.goes() {
+            self.b.family
+        } else {
+            self.b.seed
+        };
+        noise(u, v, size, [64.0; 2], own ^ seed)
+    }
+
+    /// Whether it is a wall that goes on from piece to piece, which falls down as one.
+    fn goes(&self) -> bool {
+        !self.b.stands.is_empty() && self.runs()
+    }
+
+    /// Whether a slab lies where such a wall climbs a cliff. See [`Self::held`].
+    fn rests(&self, sx: i32, sy: i32) -> bool {
+        let at = |v: i32| (v as f32 + 0.5) * SLAB * self.px;
+        self.held(at(sx), at(sy)) >= 1.0
+    }
+
+    /// Share of such a wall that stands at least. Where it climbs a cliff it is filled up with rock below its stair, so
+    /// it does not break there. Beside that it falls off by and by.
+    fn held(&self, x: f32, y: f32) -> f32 {
+        if !self.goes() {
+            return 0.0;
+        }
+        let (s, (tx, ty), beyond) = self.stand_at(x, y);
+        let climbs = s.jog != 0 || s.ground[0] != s.ground[1] || s.walk[0] != s.walk[1];
+        let (lx, ly) = (x / self.px - tx as f32, y / self.px - ty as f32);
+        // How far off that is, in tiles.
+        let near = |t: Tri| {
+            let (end, off) = match t {
+                Tri::N => (0, ly),
+                Tri::W => (0, lx),
+                Tri::S => (1, 1.0 - ly),
+                Tri::E => (1, 1.0 - lx),
+            };
+            let next = s.next[t as usize][0] != s.walk[end];
+            (s.joins & (1 << t as u8) != 0 && next).then_some(off.max(0.0))
+        };
+        let far = match beyond {
+            Some(t) if near(t).is_some() => Some(0.0),
+            Some(t) if climbs => Some(match t {
+                Tri::N => -ly,
+                Tri::W => -lx,
+                Tri::S => ly - 1.0,
+                Tri::E => lx - 1.0,
+            }),
+            Some(_) => None,
+            None if climbs => Some(0.0),
+            None if self.lengthwise(&s) => near(Tri::W)
+                .into_iter()
+                .chain(near(Tri::E))
+                .reduce(f32::min),
+            None => near(Tri::N)
+                .into_iter()
+                .chain(near(Tri::S))
+                .reduce(f32::min),
+        };
+        far.map_or(0.0, |d| (1.02 - 0.9 * d).clamp(0.0, 1.0))
+    }
+
+    /// Whether a slab lies on such a wall where that runs along a row, so that those behind and before it are another's.
+    fn in_row(&self, sx: i32, sy: i32) -> bool {
+        let at = |v: i32| (v as f32 + 0.5) * SLAB * self.px;
+        self.goes() && self.lengthwise(&self.stand_at(at(sx), at(sy)).0)
+    }
+
+    /// How far a point is from where the noise has it. All pieces of a wall that goes on share theirs, and so do both
+    /// tiles of a bit of it that is in two rows.
+    fn drift(&self, x: f32, y: f32) -> (f32, f32) {
+        if !self.goes() {
+            return (0.0, 0.0);
+        }
+        let (s, ..) = self.stand_at(x, y);
+        let up = if self.lengthwise(&s) {
+            f32::from(s.up) * self.px
+        } else {
+            self.ground(x, y) as f32
+        };
+        let from = (self.b.at.y + i32::from(self.b.level)) as f32;
+        (self.b.at.x as f32 * self.px, from * self.px + up)
+    }
+
+    /// What the dice of a slab are thrown with.
+    fn slab(&self, sx: i32, sy: i32) -> (i32, i32, u32) {
+        if !self.goes() {
+            return (sx, sy, self.b.seed);
+        }
+        let each = (1.0 / SLAB) as i32;
+        let y = if self.in_row(sx, sy) {
+            sy.rem_euclid(each)
+        } else {
+            sy + self.b.at.y * each
+        };
+        (sx + self.b.at.x * each, y, self.b.family)
     }
 
     /// Whether a tower still has its top. They stand or fall one by one.
@@ -63,9 +163,14 @@ impl House<'_> {
             return 1.0;
         }
         let k = &self.blocks[block];
+        let held = if k.tower { 0.0 } else { self.held(x, y) };
+        if held >= 1.0 {
+            return 1.0;
+        }
         // As it is on the wall's outer face, so that its broken top is level across its thickness.
         let (side, d) = k.nearest(x, y);
         let (dx, dy) = SIDES[side];
+        let (off, down) = self.drift(x, y);
         let (x, y) = (x + dx * d, y + dy * d);
         if k.tower {
             if self.whole(block) {
@@ -73,8 +178,11 @@ impl House<'_> {
             }
             return (1.0 - self.lost(block, x, y)).max(0.1);
         }
+        let (x, y) = (x + off, y + down);
         let n = 1.2 * self.grain(x, y, 1.4, 1) + 0.25 * self.grain(x, y, 0.3, 2);
-        (1.62 - self.gone() * (0.5 + n)).clamp(0.12, 1.0)
+        // What is held up breaks by whole stones too.
+        let held = held - 0.3 * self.grain(x, y, 0.3, 2) * f32::from(u8::from(held > 0.0));
+        (1.62 - self.gone() * (0.5 + n)).clamp(0.12, 1.0).max(held)
     }
 
     /// Share of a broken tower's height that is gone at a place on its walls. It broke along a slant, high on one
@@ -122,6 +230,8 @@ impl House<'_> {
             (0.75 - 0.3 * d / s).max(0.0)
         };
         let deep = (d / (2.5 * self.px)).clamp(0.0, 1.0);
+        let (off, down) = self.drift(x, y);
+        let (x, y) = (x + off, y + down);
         let n = self.grain(x, y, 1.3, 3) * 0.8 + self.grain(x, y, 0.25, 4) * 0.2;
         n < self.gone() * (0.6 + 0.5 * deep) + pull
     }
@@ -143,14 +253,18 @@ impl House<'_> {
         // The nearer neighbour to each side, and how far it is from there, in slabs.
         let (beside, across) = if u < 0.5 { (-1, u) } else { (1, 1.0 - u) };
         let (behind, down) = if v < 0.5 { (-1, v) } else { (1, 1.0 - v) };
-        let open = [slabs.fell(sx + beside, sy), slabs.fell(sx, sy + behind)];
+        let open = [
+            slabs.fell(sx + beside, sy),
+            slabs.fell(sx, sy + behind) && !self.in_row(sx, sy),
+        ];
         // Each side broke off by some of its own, in teeth.
+        let (ix, iy, seed) = self.slab(sx, sy);
         let broke = |way: i32, along: f32| {
-            let id = hash(sx, sy, self.b.seed ^ (0x51ab + way as u32));
+            let id = hash(ix, iy, seed ^ (0x51ab + way as u32));
             let back = unit(id, 0);
             0.3 * back * back + 0.13 * unit(id, 1 + (along * 5.0) as u32)
         };
-        let corner = hash(2 * sx + beside, 2 * sy + behind, self.b.seed ^ 0xc0);
+        let corner = hash(2 * ix + beside, 2 * iy + behind, seed ^ 0xc0);
         !(open[0] && across < broke(1 + beside, v)
             || open[1] && down < broke(6 + behind, u)
             || open[0] && open[1] && across + down < 0.25 + 0.45 * unit(corner, 0))
@@ -272,7 +386,9 @@ impl Left {
             return Self::default();
         }
         let px = house.px as i32;
-        let edge = house.over as i32 + px / 8 + 2;
+        // And over what the next pieces draw, which hides some of this one.
+        let more = if house.goes() { px } else { 0 };
+        let edge = house.over as i32 + px / 8 + 2 + more;
         let w = i32::from(house.b.w) * px + 2 * edge;
         let h = i32::from(house.b.h) * px + 2 * edge;
         let mut left = Self {
@@ -290,6 +406,8 @@ impl Left {
     fn layer(&mut self, house: &House, tower: bool) {
         let w = self.w as usize;
         let slabs = Slabs::of(house, tower);
+        // Of a wall that goes on no piece sees all of a hole or of what lies there, so each spot has to tell by itself.
+        let goes = house.goes();
         let mut there = vec![0u8; self.over.len()];
         // Where it rests on a wall that still has its full height.
         let mut held: Vec<usize> = Vec::new();
@@ -309,10 +427,17 @@ impl Left {
             } else {
                 continue;
             }
+            if goes {
+                self.over[i] |= Self::ROOF;
+                continue;
+            }
             let (_, d) = house.blocks[block].nearest(fx, fy);
             if (0.0..2.0).contains(&d) && house.stands(block, fx, fy) >= 1.0 {
                 held.push(i);
             }
+        }
+        if goes {
+            return;
         }
         // Scraps are not worth a look, even where they hold.
         let least = (house.px * house.px * 0.3) as usize;
