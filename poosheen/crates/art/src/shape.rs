@@ -48,7 +48,11 @@ impl Faces {
             let way = [if uneven < 0.0 { sin } else { -sin }, cos];
             let near = libm::cosf(step * 0.5) * (1.0 - uneven.abs() * NEARER[k]);
             let (foot, wide) = (foot * near, wide * near);
-            if low > 1e-5 {
+            // The inspector can supply one planar polygon. Constrain its
+            // in-plane perimeter even though both z bounds coincide.
+            if height == 0. {
+                out.add([way[0], way[1], 0.], [0.; 3], foot);
+            } else if low > 1e-5 {
                 out.add([way[0], way[1], (foot - wide) / low], [0.0; 3], foot);
             }
             if high > 1e-5 {

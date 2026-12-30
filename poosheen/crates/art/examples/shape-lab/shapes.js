@@ -47,15 +47,20 @@ function select(k) {
   shapes.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===k)))
   inputs.width.row.hidden = k!==3
   inputs.sides.row.hidden = k!==2 && k<4
-  el('earlier').disabled = k>=4 || el('area').checked
-  if(k>=4 && el('earlier').checked){el('earlier').checked=false;load();return}
+  el('earlier').disabled = k===0 || k===2 || k>=4 || el('area').checked
+  if((k===0 || k===2 || k>=4) && el('earlier').checked){el('earlier').checked=false;load();return}
   draw()
 }
 shapes.forEach((b,i)=>b.onclick=()=>select(i))
 for(const id of toggles){
   if(params.has(id))el(id).checked=params.get(id)==='1'
-  el(id).onchange=draw
+  el(id).onchange=()=>{
+    if(id==='area'&&el(id).checked)el('join').checked=false
+    if(id==='join'&&el(id).checked)el('area').checked=false
+    draw()
+  }
 }
+if(el('area').checked)el('join').checked=false
 const cross = (a,b,c) => (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
 function hull(points) {
   const half = ps => {
@@ -70,20 +75,17 @@ function hull(points) {
   points.sort((a,b)=>a[0]-b[0]||a[1]-b[1])
   return half(points).concat(half(points.reverse()))
 }
-// Each end of a tilted disc projects to an ellipse. Between the two
-// centres the silhouette has straight sides. Use the actual curve for the
-// centre test, even when the path on the canvas is drawn as short chords.
+// A tilted circle projects to an ellipse, with no side wall.
 function discTest(turn,tilt,yaw,size,x,y){
   const [a,t,z]=[turn,tilt,yaw].map(deg=>deg*Math.PI/180)
   const nx=-Math.sin(z)*Math.cos(a)+Math.cos(z)*Math.sin(t)*Math.sin(a)
   const ny=-Math.sin(z)*Math.sin(a)-Math.cos(z)*Math.sin(t)*Math.cos(a)
   const length=Math.hypot(nx,ny),r=size/2
   const ux=length>1e-10?nx/length:1,uy=length>1e-10?ny/length:0
-  const cap=length*Math.max(0.65,r*0.12)
   const depth=Math.abs(Math.cos(t)*Math.cos(z))
   return (i,j)=>{
     const across=(i-x)*uy-(j-y)*ux
-    const along=Math.max(0,Math.abs((i-x)*ux+(j-y)*uy)-cap)
+    const along=(i-x)*ux+(j-y)*uy
     return Math.hypot(across,along/Math.max(depth,1e-12))<=r
   }
 }
@@ -146,7 +148,7 @@ function draw() {
   }
   const {turn,tilt,yaw,size,width,sides,x,y}=state
   const area=el('area').checked
-  el('earlier').disabled=kind>=4 || area
+  el('earlier').disabled=kind===0 || kind===2 || kind>=4 || area
   el('area').disabled=el('earlier').checked
   const stride=engine.stride()
   const bake = (connect,mask=area)=>engine.bake(kind,turn,tilt,yaw,size,width,sides,x,y,+el('ink').checked,+connect,+mask)
@@ -164,12 +166,12 @@ function draw() {
   if(area)new Uint8Array(engine.memory.buffer,engine.mask(),mask.length).set(mask)
   const read=ptr=>new Uint8Array(engine.memory.buffer,ptr,stride*stride*4)
   const join=el('join').checked&&!el('earlier').checked
-  const raw=el('diff').checked&&join?read(area?bake(false):base).slice():null
+  const raw=el('diff').checked&&join?read(base).slice():null
   const data=read(join||area?bake(join):base)
   const half = Math.ceil(size*(kind===1?0.88:kind===3?0.5*Math.hypot(1,Math.min(width/size,1)*1.06):0.52))+4
   inspect=()=>{
     if(!chosen){
-      el('probe').textContent=area?'Over 50% per shape. Ties stay empty.'+(join?' Lines may add pixels.':''):'Centre sample · Tap a pixel to measure coverage.'
+      el('probe').textContent=area?'Over 50% per shape · Tap to measure.':'Centre sample · Tap a pixel to measure coverage.'
       return
     }
     const [i,j]=chosen.map(v=>Math.floor(2*half*v))
@@ -197,9 +199,11 @@ function draw() {
       if(cover===255)full++
       else lines++
     }
+    const added=raw&&raw[p+3]!==255&&cover===255
+    if(added)links++
     if(el('diff').checked){
       const inside=area?mask[p/4]!==0:tests.some(test=>test(i+.5,j+.5))
-      if(raw&&raw[p+3]!==255&&cover===255){links++;color='#75ed9e'}
+      if(added){color='#75ed9e'}
       else if(!inside&&cover===255){extra++;color='#ff668b'}
       if(inside&&cover!==255){missing++;color='#ffdf69'}
     }
@@ -232,9 +236,11 @@ function draw() {
     ctx.stroke()
   }
   el('rule').textContent=area?'Each polygon must cover over half a pixel.':'The reference checks pixel centres with a top-left tie break.'
+  el('overrides').hidden=!area
+  el('overrides').textContent='Strict coverage excludes ties and turns off Continuous lines.'
   el('errors').hidden=!el('diff').checked
   el('info').hidden=el('diff').checked
-  el('label').textContent=turn+'°'
+  el('label').textContent=turn+'°'+(kind===0||kind===2||kind>=4?' · 2D':'')
   el('measure').textContent=el('diff').checked?extra+' extra · '+missing+' missing'+(links?' · '+links+' joined':''):full+' fill · '+lines+' ink'
 }
 function pause(){
@@ -311,7 +317,7 @@ el('copy').onclick=async()=>{
 select(shapes[Number(params.get('kind')??3)]?Number(params.get('kind')??3):3)
 window.addEventListener('resize',draw)
 async function load(){
-  const url=el('earlier').checked?'earlier.wasm':'shape_lab.wasm'
+  const url=el('earlier').checked?'earlier.wasm':'shape_lab.wasm?v=flat2'
   const response=await fetch(url)
   if(!response.ok)throw Error('Missing baker')
   const result=await WebAssembly.instantiate(await response.arrayBuffer())

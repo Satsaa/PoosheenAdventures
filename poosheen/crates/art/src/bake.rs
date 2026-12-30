@@ -9,7 +9,7 @@ use crate::sheet::{Bitmap, Cover, Texel};
 use crate::solid::{Placed, Plan, Solid};
 use crate::trace::{Frame, Layer, NOTHING, start};
 use crate::vec::{add, dot, mul, unit};
-use content::model::{Clip, Grain, Skin, V3};
+use content::model::{Clip, Grain, Shape, Skin, V3};
 use content::{Model, Ramp, Ref, Shed};
 use core_::geom::{Dir8, Point};
 
@@ -877,6 +877,22 @@ impl Paint<'_> {
             normal = add(normal, mul(k, d));
         }
         let mut normal = unit(normal);
+        // An unrounded cylinder has a sharp crease. Sampling a neighbourhood
+        // across the crease mixes the cap and wall into a spurious highlight.
+        if let Shape::Drum { r, half, round: 0. } = placed.shape
+            && touch.cut.is_none()
+            && m.cuts.is_empty()
+            && (solid.pieces.len() == 1 || solid.softest == 0.)
+            && crate::grain::stands_out(m.grain) == 0.
+        {
+            let [x, y, z] = placed.inside(world);
+            let facing = if half == 0. || half - z.abs() <= r - x.hypot(y) {
+                [0., 0., -placed.way_in(away)[2].signum()]
+            } else {
+                [x, y, 0.]
+            };
+            normal = unit(placed.way_out(facing));
+        }
         let toward = dot(normal, away);
         if toward > 0.0 {
             // Sampled at a filled notch or a skimmed rim: it cannot face away and be seen.
@@ -910,7 +926,10 @@ impl Paint<'_> {
             // No light finds its way to what looks down.
             tone -= (-normal[2]).max(0.0) * 1.5 * STEP;
         }
-        if let Some(faces) = placed.faces.as_ref().filter(|_| touch.cut.is_none()) {
+        if let Shape::Crystal { height: 0., .. } = placed.shape {
+            // A two-sided planar face has no bevel or rim of its own.
+            normal = unit(placed.way_out([0., 0., -placed.way_in(away)[2].signum()]));
+        } else if let Some(faces) = placed.faces.as_ref().filter(|_| touch.cut.is_none()) {
             // A face is flat up to its edge, and the edge catches the light: the more, the smoother it is.
             let inside = placed.inside(world);
             if solid.softest <= 0.0 {

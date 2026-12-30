@@ -93,6 +93,16 @@ fn walk(p: &Placed, camera: Camera, sample: &mut impl FnMut(V3)) {
         }
     };
     let thin = |radius: f32| radius * p.scale * camera.px <= 0.71;
+    // A broad blade ending in a point is not a hairline. Measure the
+    // shaft perpendicular to its projected length, so it can still be
+    // protected when seen edge-on. A half diagonal reaches any pixel.
+    let slender = |rx: f32, ry: f32| {
+        let [dx, dy] = project([0., 0., 1.]);
+        let [xx, xy] = project([rx, 0., 0.]);
+        let [yx, yy] = project([0., ry, 0.]);
+        let width = (dx * xy - dy * xx).hypot(dx * yy - dy * yx);
+        width <= 0.71 * dx.hypot(dy)
+    };
     let origin = [0.; 3];
     match p.shape {
         Shape::Crystal {
@@ -104,6 +114,9 @@ fn walk(p: &Placed, camera: Camera, sample: &mut impl FnMut(V3)) {
             wide,
             ..
         } if height > foot.max(wide) => {
+            if !slender(wide, wide) {
+                return;
+            }
             let left = 1. - cut;
             let shoulder = [0., 0., height * at.min(left)];
             let along = ((left - at) / (1. - at).max(1e-6)).max(0.);
@@ -130,7 +143,12 @@ fn walk(p: &Placed, camera: Camera, sample: &mut impl FnMut(V3)) {
                 curve(bound, &|t| bend.at(t), sample);
             }
         }
-        Shape::Blade { length, bend, .. } => {
+        Shape::Blade {
+            length,
+            bend,
+            half,
+            thick,
+        } if slender(half, thick) => {
             let tip = [0., bend, length];
             if bend == 0. {
                 line(origin, tip, sample);

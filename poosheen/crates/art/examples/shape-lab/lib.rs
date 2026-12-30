@@ -72,17 +72,14 @@ pub extern "C" fn bake(
         cut: 0.,
         uneven: 0.,
     };
-    let thick = (0.12 * r).max(0.65 / PX);
     let mut scale = [1.; 3];
     let (shape, at, turn) = match kind {
         0 => {
-            for z in [-thick, thick] {
-                ring(512, r, z);
-            }
+            ring(1024, r, 0.);
             (
                 Shape::Drum {
                     r,
-                    half: thick,
+                    half: 0.,
                     round: 0.,
                 },
                 [0.; 3],
@@ -100,14 +97,9 @@ pub extern "C" fn bake(
             (Shape::Box([r; 3], 0.), [0.; 3], [0.; 3])
         }
         2 | 4 | 5 => {
-            for z in [0., 2. * thick] {
-                ring(sides, r, z);
-            }
-            (
-                prism(sides, r, 2. * thick, 1.),
-                [0., -thick, 0.],
-                [-90., 0., 0.],
-            )
+            // A single plane, with one vertex per corner and no side walls.
+            ring(sides, r, 0.);
+            (prism(sides, r, 0., 1.), [0.; 3], [-90., 0., 0.])
         }
         _ => {
             // A single closed solid, straight from the heel to the shoulders.
@@ -171,7 +163,7 @@ pub extern "C" fn bake(
         ..Default::default()
     };
     if pair {
-        // The two regular prisms face one another. Their centres are one
+        // The two coplanar polygons face one another. Their centres are one
         // apothem from the shared edge, or one radius from the shared vertex.
         let angle = if kind == 4 { 0. } else { 180. / sides as f32 };
         let gap = if kind == 4 {
@@ -186,7 +178,7 @@ pub extern "C" fn bake(
         for i in 0..2 {
             let part = Part {
                 skin: i,
-                at: [0., -thick, if i == 0 { gap } else { -gap }],
+                at: [0., 0., if i == 0 { gap } else { -gap }],
                 turn: [-90., angle + 180. * i as f32, 0.],
                 ..model.parts[0].clone()
             };
@@ -212,7 +204,7 @@ pub extern "C" fn bake(
             })
         })
         .collect();
-    let baker = Baker::new(&model, PX as u16).continuous(continuous != 0);
+    let baker = Baker::new(&model, PX as u16).continuous(continuous != 0 && area == 0);
     let b = if area != 0 {
         MASK.with_borrow(|mask| {
             let keep = |s: usize, x: i32, y: i32| {
@@ -298,10 +290,41 @@ mod tests {
     #[test]
     fn exact_edges() {
         bake(0, 346.2, 31.1, 0., 18., 1., 5, 0., 0., 0, 1, 0);
-        assert_eq!(fill().len(), 236);
+        assert_eq!(fill().len(), 222);
         // Pixel centres lie on both sides of this blade. Only one side owns them.
         bake(3, 0., 0., 0., 18., 1., 5, 0., 0., 0, 1, 0);
         assert_eq!(fill().len(), 18);
+    }
+
+    #[test]
+    fn polygons_have_no_side_walls() {
+        for kind in [0, 2, 4, 5] {
+            for sides in 3..=8 {
+                bake(kind, 27., 90., 0., 28., 1., sides, 0., 0., 0, 0, 0);
+                assert!(fill().is_empty(), "edge-on {kind} with {sides} sides");
+                bake(kind, 27., 0., 0., 28., 1., sides, 0., 0., 0, 0, 0);
+                assert!(!fill().is_empty());
+                bake(kind, 27., 55., 12., 28., 1., sides, 0., 0., 0, 1, 0);
+                let colors = OUTPUT.with_borrow(|buf| {
+                    buf[..N * N * 4]
+                        .chunks_exact(4)
+                        .filter(|t| t[3] == 255)
+                        .map(|t| [t[0], t[1], t[2]])
+                        .collect::<BTreeSet<_>>()
+                });
+                assert_eq!(colors.len(), if kind >= 4 { 2 } else { 1 });
+            }
+        }
+    }
+
+    #[test]
+    fn broad_blades_keep_their_own_tips() {
+        for spin in 0..180 {
+            bake(3, spin as f32, 0., 27., 48., 10., 5, 0.25, 0.4, 0, 0, 0);
+            let edges = fill();
+            bake(3, spin as f32, 0., 27., 48., 10., 5, 0.25, 0.4, 0, 1, 0);
+            assert_eq!(fill(), edges);
+        }
     }
 
     #[test]
