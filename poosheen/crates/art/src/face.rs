@@ -35,6 +35,8 @@ pub struct Stamp {
     pub within: f32,
     /// The skin of the dark, if it is an eye that looks out of one.
     pub dark: Option<usize>,
+    /// Least visible iris area, in pixels, to read as an eye after occlusion.
+    pub min_lit: usize,
 }
 
 /// Whether two pixels touch, if only at a corner.
@@ -154,19 +156,34 @@ pub fn stamps(model: &Model, joints: &[Joint], camera: Camera, px: u16) -> Vec<S
             let at = camera
                 .flat(placed.at)
                 .map(|v| (v * camera.px).floor() as i32);
-            let (pixels, within) = if socket {
+            let (pixels, within, min_lit) = if socket {
                 let size = [0, 2].map(|i| {
                     let mut axis = [0.0; 3];
                     axis[i] = 1.0;
                     2.0 * mark.shape.reach(axis) * joints[own].scale[i] * camera.px
                 });
                 let reach = (0.65 * size[0].max(size[1]) + 1.0) / camera.px;
-                (eye(mark, head, out, size, camera), reach + 0.02)
+                // Count against the unturned design. A nearly hidden eye
+                // should not leave a bright streak without a pupil.
+                let min_lit = mark.look.map_or(0, |(look, _)| {
+                    let [w, h] = size.map(|v| v.round().max(1.0) as i32);
+                    let area = (0..h)
+                        .flat_map(|y| (0..w).map(move |x| (x, y)))
+                        .filter(|&(x, y)| {
+                            matches!(
+                                ink(look, x, y, w, h),
+                                Some(Ink::Low | Ink::Lit | Ink::Bright)
+                            )
+                        })
+                        .count();
+                    area.div_ceil(3)
+                });
+                (eye(mark, head, out, size, camera), reach + 0.02, min_lit)
             } else {
                 if dot(out, camera.away()) > -0.02 {
                     continue;
                 }
-                (plain(mark, &placed, head, camera), 0.14)
+                (plain(mark, &placed, head, camera), 0.14, 0)
             };
             if !pixels.is_empty() {
                 stamps.push(Stamp {
@@ -176,6 +193,7 @@ pub fn stamps(model: &Model, joints: &[Joint], camera: Camera, px: u16) -> Vec<S
                     pixels,
                     at: (at[0], at[1]),
                     within,
+                    min_lit,
                     dark: mark.look.map(|l| l.1),
                 });
             }

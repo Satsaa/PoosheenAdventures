@@ -420,6 +420,10 @@ impl<'a> Baker<'a> {
                 (layers[t].at(x, y) - dot(delta, self.camera.away())).abs() < s.within
             });
         }
+        stamps.retain(|s| {
+            s.min_lit == 0
+                || s.pixels.iter().filter(|p| Some(p.skin) != s.dark).count() >= s.min_lit
+        });
         let ramp = |skin: usize| self.model.skins[skin].ramp.index;
         for s in &stamps {
             // A tooth right under an eye of its own color would be part of the eye.
