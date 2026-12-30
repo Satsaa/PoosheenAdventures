@@ -8,7 +8,7 @@ use art::{Baker, Bitmap, Cover};
 use content::model::{Bone, Clip, Gaze, Mark, Part, Shape, Skin};
 use content::{Model, Ref};
 use core_::geom::Dir8;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 type Pixel = (i32, i32);
 type Mask = BTreeSet<Pixel>;
@@ -208,6 +208,7 @@ fn proportions_through_turn_and_roll() {
                         for &(x, y) in &aperture {
                             observed.add(x as f64 + 0.5, y as f64 + 0.5)
                         }
+                        let mut bins = BTreeMap::<Pixel, u32>::new();
                         const N: i32 = 96;
                         for j in 0..N {
                             for i in 0..N {
@@ -226,11 +227,34 @@ fn proportions_through_turn_and_roll() {
                                 };
                                 if inside {
                                     let (x, y) = (u * f64::from(w) * 0.5, v * f64::from(h) * 0.5);
-                                    reference.add(ox + a * x + b * y, oy + c * x + d * y)
+                                    let (px, py) = (ox + a * x + b * y, oy + c * x + d * y);
+                                    reference.add(px, py);
+                                    if gaze == Gaze::Slit {
+                                        *bins
+                                            .entry((px.floor() as i32, py.floor() as i32))
+                                            .or_default() += 1;
+                                    }
                                 }
                             }
                         }
-                        let area = reference.n * f64::from(w * h) * det / f64::from(N * N);
+                        let sample_area = f64::from(w * h) * det / f64::from(N * N);
+                        let area = reference.n * sample_area;
+                        // A filled corner of a staircase has two edge neighbours,
+                        // so neither the tip nor the connectivity check catches it.
+                        // Allow 10 percentage points for sampling near half coverage.
+                        let weak_corner = gaze == Gaze::Slit
+                            && aperture.iter().any(|&(x, y)| {
+                                let hits = bins.get(&(x, y)).copied().unwrap_or(0);
+                                if f64::from(hits) * sample_area >= 0.40 {
+                                    return false;
+                                }
+                                let neighbours: Vec<_> = near((x, y))
+                                    .into_iter()
+                                    .filter(|q| aperture.contains(q))
+                                    .collect();
+                                matches!(neighbours.as_slice(),[(a,b),(c,d)]
+                                if a!=c && b!=d && aperture.contains(&(a+c-x,b+d-y)))
+                            });
                         let [x, y] = reference.center();
                         let [xx, yy] = observed.center();
                         let shift = (xx - x).hypot(yy - y);
@@ -265,6 +289,7 @@ fn proportions_through_turn_and_roll() {
                             (px - ox - b * down).hypot(py - oy - d * down) > 0.7
                         };
                         let bad = lit.is_empty()
+                            || weak_corner
                             || moved
                             || tips(&pupil) > 2
                             || (gaze != Gaze::Slit && aperture.len() > 4 && tips(&aperture) > 2)
@@ -470,5 +495,21 @@ fn reported_eyes_on_animated_heads() {
                 ),
             );
         }
+    }
+}
+
+// A sixth pixel at the upper left turns a diagonal into a solid
+// triangle. Both versions have two tips and pass the area check.
+#[test]
+fn short_slit_follows_the_diagonal_without_filling_the_corner() {
+    for (offset, x, y) in [(0.375, -4, 0), (0., -3, 1)] {
+        let model = plate(Gaze::Slit, 6., 6., 52., -15., offset);
+        let bitmap = Baker::new(&model, 32).bake("idle", 0, Dir8::S);
+        let lit = pixels(&bitmap, 1);
+        let dark = pixels(&bitmap, 2);
+        // Keep the outside corner dark, with the original taper intact.
+        assert!(!lit.contains(&(x, y)), "{offset}: {lit:?}");
+        assert!(dark.contains(&(x, y)), "{offset}: {dark:?}");
+        assert_eq!(lit.len(), 5);
     }
 }
