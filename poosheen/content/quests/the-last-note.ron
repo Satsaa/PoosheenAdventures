@@ -1,0 +1,71 @@
+(
+    name: "The last note",
+    about: "An explorer came out of the jungle a little quieter than when the expedition went in.",
+    weight: 2.6,
+    find: [
+        Person("scout", (any: ["traveller", "sailor", "post", "woodcutter", "watch-keeper"], likes: [("traveller", 5)])),
+        Place("camp", (all: ["jungle"], any: ["wild"], near: "scout", likes: [("trees", 3), ("water", 2)])),
+        Person("mate", (any: ["music", "old", "bold", "outdoorsy"], never: ["monke", "bober", "young"], stranger: "scout")),
+    ],
+    asks: ["{mate} and I were mapping {camp.region} when I lost the end of my whistle. Two short notes, then one long one. I can still do the short ones. Would you listen at {camp} in the morning? That's where I last had all three."],
+    questions: [(
+        who: "scout", question: "Have you tried another whistle?",
+        answer: "It's the one I do with my mouth. Look. ... See how long my face goes on after the noise stops?",
+    )],
+    rumours: [
+        "{scout} has drawn a map of the jungle. There's a little ear in the corner where the compass ought to be.",
+        "{mate} came back from {camp} with a boot full of rain and a very odd story about {scout}.",
+    ],
+    steps: [(
+        act: Go("camp"), hours: (5, 10),
+        objective: "Listen for the long note at {camp}",
+        log: "In the morning, whistle twice and wait under the leaves in {camp.region}.",
+        reminder: "Give it time. Everything in that jungle has to wait till something else has finished making a noise.",
+        optional: [
+            (
+                act: Talk("mate"),
+                objective: "Ask {mate} what the signal meant",
+                says: ["It meant 'Here I am.' We whistled it to each other in the thick bits. Coming home I heard the long note behind us all the way. I kept turning round to count heads."],
+            ),
+            (
+                act: Go("camp"), hours: (18, 22),
+                objective: "Listen at {camp} before the jungle goes to sleep",
+                says: ["The big leaves drip on the little leaves. The little leaves drip into the red cups of the flowers. One cup squeaks and pulls a leaf over itself."],
+            ),
+        ],
+        says: ["You whistle twice. A frog the size of a pea stands up in a red flower and whistles one long, clear note. From all over the jungle, smaller frogs come hurrying home."],
+    )],
+    decision: "A whole family living on the end of my whistle? I can't very well ask for it back. What shall we do when we get separated?",
+    ends: [
+        (
+            choice: "Keep the two short notes. Let the frogs answer.",
+            steps: [
+                (act: Talk("scout"), says: ["Then if we lose each other we both go where the long note is. Let's try it."]),
+                (
+                    act: Go("camp"), hours: (5, 10),
+                    objective: "Try the shared signal at {camp}",
+                    log: "Take one path in the morning and let {scout} take another.",
+                    says: ["Two short notes to the left. Two to the right. One long note overhead. You and {scout} meet nose to nose under a flower, to the great satisfaction of a small green face."],
+                ),
+            ],
+            says: ["I've put a meeting place on the map. In pencil. It hops."],
+            callback: "I got lost again. They sent the little ones out for me.",
+            later: ["There's a new sign on {scout}'s maps. Four little feet mean 'You are here, more or less.'"],
+        ),
+        (
+            choice: "Make up a new signal with {mate}. Leave the frogs in peace.",
+            steps: [
+                (act: Talk("scout"), says: ["Ask {mate} to pick something I can do with my mouth full. We always seem to get separated at lunch."]),
+                (
+                    act: Talk("mate"),
+                    objective: "Agree on a new signal with {mate}",
+                    says: ["Get separated? I go and sit behind a tree for ten minutes to eat my lunch in peace. Here, listen to what I can do with a spoon."],
+                ),
+            ],
+            thanks: "mate",
+            says: ["Two taps on a tin cup mean 'Here I am.' Three mean 'Give me another ten minutes.' Do make sure {scout} gets that bit."],
+            callback: "We tried it yesterday. Three taps came back from behind the very next tree. We sat there for an hour. Best lunch we've had in years.",
+            later: ["{scout} and {mate} have taken to exploring with a great many spoons. They lend them to people who get lost."],
+        ),
+    ],
+)

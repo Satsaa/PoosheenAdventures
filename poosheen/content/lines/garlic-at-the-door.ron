@@ -1,0 +1,12 @@
+(
+    about: "Ways of being a good neighbour in the vampire marches.",
+    who: (any: ["farmer", "gardener", "cook", "post", "gossip", "old"]),
+    weight: 1.4,
+    find: [Place("spot", (all: ["vampiric"], any: ["wild"], near: "me"))],
+    says: [
+        "In {spot.region} they hang garlic by the door. If you see a little empty string, knock first. Somebody's gone in to borrow a clove.",
+        "I took a letter to {spot} once. The vampire who signed for it took the cap off my pen with one tooth. I've tried and tried.",
+        "If you pull garlic in {spot.region}, plant a clove. My grandmother used to say a vampire can count and a gardener had better.",
+    ],
+    plain: ["{spot} lies {spot.way}, in the vampire marches of {spot.region}."],
+)
