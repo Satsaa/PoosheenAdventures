@@ -367,6 +367,9 @@ free tiles. `real::facts` reads them out of a finished world; `sketch::world` ma
 - **People** live in families that share a name and a sort, in homes with a bed each. A trade needs a place to
   do it at. Each has a tile to themselves wherever they are; that is given out once, for the whole day. Whoever
   goes somewhere else walks there. Events and quests move people about, but never two to one tile.
+- **Pets** have a tile by the owner's bed and may have one near each of the owner's usual stops. A companion
+  leaves a pace behind and uses the same paths as people. With no outing it stays at home. `World.notes`
+  keeps the owner, name, animal and stops together. Their tiles are reserved before wildlife and floods.
 - **Quests** are shapes bound to this world: the first that is found is who asks. `Get` steps grow through `means`,
   so one errand can become a chain of trades. Each is walked through hour by hour, with people where they are by
   then and events when they come; what cannot be walked is not offered. Rewards go by the way walked and

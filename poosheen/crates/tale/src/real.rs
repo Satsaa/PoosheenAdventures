@@ -3,7 +3,7 @@
 use crate::Tale;
 use crate::calendar::{Story, Time};
 use crate::facts::{Facts, Lies, Place, PlaceId, Proven, Region, Spot, Way};
-use crate::notes::{self, Notes};
+use crate::notes::{self, Notes, Pet};
 use crate::people::Person;
 use crate::posts;
 use content::naming::{Namer, Unnamed};
@@ -36,7 +36,8 @@ const FOUND: usize = 6;
 
 /// Everybody at their place on the first morning.
 pub fn tell(ask: &TaleAsk) -> TaleGive {
-    let tale = Tale::tell(facts(ask), ask.content);
+    let mut reading = Reading::new(ask);
+    let tale = Tale::tell(reading.read(), ask.content);
     let story = Story::default();
     let on = tale.around(MORNING, &story);
     let moment = tale.moment(&on, &story);
@@ -78,11 +79,13 @@ pub fn tell(ask: &TaleAsk) -> TaleGive {
             },
         ));
     }
+    let pets = reading.pets(&tale, &cast, &mut out);
     let guests = (ask.world.grown.len() + out.grown.len()) as u32;
     out.grown.extend(notes::guests(ask.seed, ask.content));
     out.notes = write(&Notes {
         facts: tale.facts,
         cast,
+        pets,
         guests,
     });
     out
@@ -361,7 +364,7 @@ impl<'a> Reading<'a> {
         }
     }
 
-    fn read(mut self) -> Facts {
+    fn read(&mut self) -> Facts {
         let ask = self.ask;
         self.flood();
         let start = ask.facts.iter().find(|f| f.what == What::Start);
@@ -424,8 +427,93 @@ impl<'a> Reading<'a> {
                 open.min_by_key(near)
             })
             .map_or(0, |p| self.out.top(p));
-        self.out.proven = Some(self.proven);
-        self.out
+        self.out.proven = Some(std::mem::take(&mut self.proven));
+        std::mem::take(&mut self.out)
+    }
+
+    /// Reserve a spare tile within a few steps. These grounds already know every person, post, doorway
+    /// and tile for events, including the seats on which somebody may stand only part of the day.
+    fn beside(&mut self, spot: Spot) -> Option<Spot> {
+        let start = self.ask.world.start;
+        let ground = self.ground(spot.area);
+        let near = ground.around(spot.at, 3);
+        let (at, _) = near.into_iter().skip(1).find(|(p, _)| {
+            (spot.area != 0 || *p != start) && !ground.kept.contains(p) && ground.suits(*p)
+        })?;
+        ground.kept.insert(at);
+        Some(Spot { at, ..spot })
+    }
+
+    /// Companions use the same bodies and coats as wild animals. Only plans with a weight for pets take part.
+    fn pets(&mut self, tale: &Tale, cast: &[Option<(u32, u32)>], out: &mut TaleGive) -> Vec<Pet> {
+        let content = tale.content;
+        let plans: Vec<_> = content
+            .plans
+            .iter()
+            .filter(|(_, _, p)| p.fit.suits.iter().any(|(word, _)| word.text == "pet"))
+            .collect();
+        let mut pets = Vec::new();
+        let mut homes = BTreeSet::new();
+        let facts = &tale.facts;
+        for (i, person) in tale.people.iter().enumerate() {
+            let mut rng = Rng::new(person.seed).fork("pet");
+            if cast[i].is_none() || homes.contains(&person.home) || !rng.chance(0.23) {
+                continue;
+            }
+            let Some(bed) = facts.spot(person.home, person.bed) else {
+                continue;
+            };
+            let region = facts.places[person.home as usize].region;
+            let mut tags = facts.regions[region as usize].words.clone();
+            tags.push("pet".into());
+            let c = Circumstances {
+                rank: Role::Critter,
+                threat: 0.0,
+                tags,
+                ..Circumstances::default()
+            };
+            let words = c.words();
+            let Some(k) = rng.weighted(plans.iter().map(|p| words.weigh(&p.2.fit))) else {
+                continue;
+            };
+            let Some(home) = self.beside(bed) else {
+                continue;
+            };
+            homes.insert(person.home);
+            let mut visits = Vec::new();
+            if rng.chance(0.65) {
+                let mut seen = BTreeSet::from([bed]);
+                for stop in &person.round {
+                    let Some(spot) = facts.spot(stop.place, stop.stand) else {
+                        continue;
+                    };
+                    if !stop.asleep
+                        && (stop.place != person.home || spot.area != home.area)
+                        && seen.insert(spot)
+                        && let Some(place) = self.beside(spot)
+                    {
+                        visits.push((spot, place));
+                    }
+                }
+            }
+            let species = Species::new(plans[k].0, &c, rng.next_u64(), content);
+            let grown = (self.ask.world.grown.len() + out.grown.len()) as u32;
+            out.grown.push(species.grown(0));
+            let of = Unnamed {
+                sort: "Pet",
+                kinds: vec!["pet"],
+                ..Unnamed::default()
+            };
+            let name = self.names.name(&of, &mut rng);
+            pets.push(Pet {
+                owner: i as u32,
+                grown,
+                name,
+                home,
+                visits,
+            });
+        }
+        pets
     }
 
     /// The ground of an area, with doors and ways out left alone.

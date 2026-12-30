@@ -1,0 +1,10 @@
+(
+    about: "Names called from the doorstep.",
+    of: ["pet"],
+    forms: {"pet": [("{pet-name}", 3), ("{pet-first}{pet-last}", 2)]},
+    words: {
+        "pet-name": ["Biscuit", "Bean", "Clover", "Cricket", "Dumpling", "Fig", "Ginger", "Hazel", "Honey", "Juniper", "Marmalade", "Miso", "Mittens", "Mochi", "Moss", "Nettle", "Nutmeg", "Olive", "Otter", "Pebble", "Pepper", "Pickle", "Pip", "Plum", "Poppy", "Pumpkin", "Raisin", "Rusty", "Sage", "Scout", "Soot", "Sprout", "Sunny", "Thimble", "Toffee", "Truffle", "Waffle", "Willow", "Wren"],
+        "pet-first": ["Apple", "Brandy", "Butter", "Cherry", "Chestnut", "Cotton", "Dew", "Dust", "Honey", "Maple", "Milk", "Moon", "Peach", "Silver", "Snow", "Sugar", "Sun", "Velvet", "Whisker", "Woolly"],
+        "pet-last": ["bell", "berry", "bud", "bump", "button", "cake", "chip", "drop", "dust", "foot", "nose", "nut", "puff", "seed", "tail", "tip", "toes"],
+    },
+)

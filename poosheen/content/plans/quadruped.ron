@@ -1,7 +1,7 @@
 (
     about: "On four legs, head first: boars, wolves, bears, rams, moles.",
     nouns: ["Boar", "Prowler", "Hound", "Ram", "Mauler", "Snout"],
-    fit: (weight: 1.6, suits: [("open", 1.4), ("forest", 1.4), ("critter", 1.5)], never: ["water"]),
+    fit: (weight: 1.6, suits: [("pet", 3.5), ("open", 1.4), ("forest", 1.4), ("critter", 1.5)], never: ["water"]),
     words: ["warmblood", "legged", "quadruped", "jawed"],
     ways: [("charger", 1.4), ("ambusher", 1), ("grazer", 1), ("burrower", 0.8), ("swarmer", 0.6), ("spitter", 0.2)],
     gaits: [("trot", 1), ("stomp", 0.05)],

@@ -3,7 +3,7 @@
 use crate::calendar::{Scope, Story, day, place_weight};
 use crate::facts::{PlaceId, Spot};
 use crate::homes::Homes;
-use crate::notes::{Notes, guest};
+use crate::notes::{Notes, Pet, guest};
 use crate::path::{Leg, Paths};
 use crate::people::{Stand, Whereabouts};
 use crate::posts::{TALK, has_posts};
@@ -24,6 +24,9 @@ const FAR: f64 = 34.0;
 
 /// Days that an event is looked for around here before it may be anywhere.
 const SOON: u32 = 14;
+
+/// One animal per owner, numbered separately from people and event actors.
+const PET: u64 = 6 << 32;
 
 type Wet = Arc<Vec<(Point, Tile)>>;
 
@@ -57,6 +60,7 @@ pub struct Play {
     /// By person, their own number among things, and the thing on the map they play instead of.
     cast: Vec<Option<(u32, u32)>>,
     guests: u32,
+    pets: Vec<Pet>,
     paths: Paths,
     homes: Homes,
     wild: Wild,
@@ -83,11 +87,18 @@ impl Play {
         let surface = world.areas.first()?;
         let (region, _) = countries(surface);
         let places = &tale.facts.places;
-        let taken = || places.iter().flat_map(crate::Place::tiles);
+        let pet_tiles = || notes.pets.iter().flat_map(Pet::tiles);
+        let taken = || {
+            places
+                .iter()
+                .flat_map(crate::Place::tiles)
+                .chain(pet_tiles())
+        };
         let ways = tale.facts.ways.iter().zip(&tale.harmless.shuts);
         let low = ways.filter_map(|(w, shuts)| Some((w.at?.0.area, w.span.filter(|_| *shuts)?)));
         let paths = Paths::new(world.clone(), taken().copied(), low);
-        let (kept, solid) = kept(&tale, world);
+        let (mut kept, solid) = kept(&tale, world);
+        kept.extend(pet_tiles().filter(|s| s.area == 0).map(|s| s.at));
         let rises = content.events.iter().flat_map(|e| &e.2.changes);
         let rises: BTreeSet<u8> = rises
             .filter_map(|c| match c {
@@ -142,6 +153,7 @@ impl Play {
         turns.dedup();
         Some(Self {
             cast: notes.cast,
+            pets: notes.pets,
             guests: notes.guests,
             world: world.clone(),
             story: Story::default(),
@@ -310,19 +322,67 @@ impl Play {
                 }
                 continue;
             };
-            for (n, (leg, leaves, comes)) in timed(&legs, start, end).enumerate() {
-                if leg.area == area {
-                    let walk = Walk {
-                        from: leaves,
-                        to: comes,
-                        tiles: leg.tiles.clone(),
-                        passes: n + 1 < legs.len(),
-                    };
-                    add(to, Some(walk));
-                }
+            for walk in walks(area, &legs, start, end) {
+                add(to, Some(walk));
             }
         }
+        for pet in &self.pets {
+            let w = &folk[pet.owner as usize];
+            let next = self.pet(pet, w, area, t, out);
+            until = until.min(next);
+        }
         until
+    }
+
+    /// A pet has a tile of its own beside the owner at selected stops. Its journey starts a pace later, using
+    /// the same doors, stairs and bridges as everyone else. Between two stops it skips, it stays put at home.
+    fn pet(&self, pet: &Pet, w: &Whereabouts, area: u32, t: Time, out: &mut Vec<Actor>) -> Time {
+        let facts = &self.tale.facts;
+        let to = pet.beside(facts.spot(w.place, w.stand));
+        let mut add = |spot: Spot, walk: Option<Walk>| {
+            let born = &self.world.grown[pet.grown as usize];
+            let thing = self.tale.content.grown(pet.grown as usize);
+            let mut placed = self.placed(thing, spot, born.seed);
+            if let Some(owner) = facts.spot(w.place, w.stand).filter(|s| s.area == spot.area) {
+                let delta = (
+                    (owner.at.x - spot.at.x).signum(),
+                    (owner.at.y - spot.at.y).signum(),
+                );
+                if let Some(dir) = Dir8::ALL.into_iter().find(|d| d.delta() == delta) {
+                    placed.facing = dir;
+                }
+            }
+            out.push(Actor {
+                id: PET | u64::from(pet.owner),
+                placed,
+                holds: Vec::new(),
+                asleep: walk.is_none() && w.asleep,
+                walk,
+                clip: None,
+            });
+        };
+        let from = w.coming.map(|(p, s, _)| pet.beside(facts.spot(p, s)));
+        if let Some((from, (start, end))) = from.zip(w.walks).filter(|(s, _)| *s != to) {
+            let leaves = start + (1.0 / crate::people::STROLL).min((end - start) * 0.25);
+            if t < leaves {
+                if from.area == area {
+                    add(from, None);
+                }
+                return leaves;
+            }
+            if let Some(legs) = self.paths.between(from, to, self.tale.content) {
+                for walk in walks(area, &legs, leaves, end) {
+                    add(to, Some(walk));
+                }
+            } else if from.area == area {
+                add(from, None);
+            }
+            return end;
+        }
+        if to.area == area {
+            add(to, None);
+        }
+        f64::MAX
     }
 
     /// When what goes on next changes after a time, by any of its edges.
@@ -565,14 +625,23 @@ impl Play {
     }
 }
 
-/// Each part of a way with when one is on it, at an even pace over all of them.
-fn timed(legs: &[Leg], from: Time, to: Time) -> impl Iterator<Item = (&Leg, Time, Time)> {
+/// The parts of a journey visible here, timed at an even pace over the whole route.
+fn walks(area: u32, legs: &[Leg], from: Time, to: Time) -> impl Iterator<Item = Walk> + '_ {
     let all: usize = legs.iter().map(|l| l.tiles.len()).sum();
     let pace = (to - from) / all.max(1) as f64;
-    legs.iter().scan(0, move |gone, l| {
-        let start = *gone;
-        *gone += l.tiles.len();
-        Some((l, from + pace * start as f64, from + pace * *gone as f64))
+    let mut gone = 0usize;
+    legs.iter().enumerate().filter_map(move |(n, leg)| {
+        let start = gone;
+        gone += leg.tiles.len();
+        if leg.area != area {
+            return None;
+        }
+        Some(Walk {
+            from: from + pace * start as f64,
+            to: from + pace * gone as f64,
+            tiles: leg.tiles.clone(),
+            passes: n + 1 < legs.len(),
+        })
     })
 }
 
@@ -730,7 +799,9 @@ impl Stage for Play {
     }
 
     fn person(&self, actor: u64, t: Time) -> Option<Person> {
-        let i = u32::try_from(actor ^ 1 << 32).ok()?;
+        let animal = actor >> 32 == PET >> 32;
+        let group = if animal { PET } else { 1 << 32 };
+        let i = u32::try_from(actor ^ group).ok()?;
         let p = self.tale.people.get(i as usize)?;
         let c = self.tale.content;
         let all = self.days(t);
@@ -741,6 +812,52 @@ impl Stage for Play {
             _ => "",
         };
         let facts = &self.tale.facts;
+        let pet = self
+            .pets
+            .binary_search_by_key(&i, |p| p.owner)
+            .ok()
+            .map(|n| &self.pets[n]);
+        let mut about = about.to_owned();
+        if let Some(pet) = pet {
+            if animal {
+                let to = pet.beside(facts.spot(w.place, w.stand));
+                let follows = to != pet.home;
+                let leaving = w.coming.map(|(p, s, _)| pet.beside(facts.spot(p, s)));
+                let does = if w.asleep {
+                    "sleeps".into()
+                } else if leaving.is_some_and(|s| s != to) {
+                    if follows {
+                        format!("follows {}", p.given)
+                    } else {
+                        "heads home".into()
+                    }
+                } else if follows {
+                    format!("keeps {} company", p.given)
+                } else {
+                    "rests at home".into()
+                };
+                let place = if follows { w.place } else { p.home };
+                return Some(Person {
+                    name: pet.name.clone(),
+                    calling: "Pet".into(),
+                    about: format!("Belongs to {}.", p.full()),
+                    does,
+                    at: facts.name(c, place).into(),
+                    home: (pet.home.area, pet.home.at),
+                    says: Vec::new(),
+                });
+            }
+            let habit = if pet.visits.is_empty() {
+                "stays at home"
+            } else {
+                "often comes along"
+            };
+            about = format!("{about} Their pet {} {habit}.", pet.name)
+                .trim_start()
+                .to_owned();
+        } else if animal {
+            return None;
+        }
         let home = facts.spot(p.home, p.bed);
         let home = home.map_or((0, facts.places[p.home as usize].at), |s| (s.area, s.at));
         let calling = self.tale.calling(i);
@@ -750,7 +867,7 @@ impl Stage for Play {
             calling: letters
                 .next()
                 .map_or_else(String::new, |l| l.to_uppercase().chain(letters).collect()),
-            about: about.into(),
+            about,
             does: if w.asleep { "sleeps".into() } else { w.does },
             at: facts.name(c, w.place).into(),
             home,
