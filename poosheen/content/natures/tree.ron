@@ -1,10 +1,10 @@
-// A trunk that is a chain of joints, boughs, and a heap of leafy balls round a middle one. Everything that is only another
+// A trunk that is a chain of joints, boughs, and leaf sprays carried by the forks. Everything that is only another
 // shape of this is a dial from 0 to 1, which the guises turn: `bend` zigzags the joints, `split` parts two stems, `braid`
 // winds several round each other, `droop` hangs strands from the rim, `curl` gives boughs that all grope one way, `stilts`
 // lifts it all on roots, `bare` takes the leaves, `stout` and `great` thicken and enlarge it.
 (
     name: "Crowned tree",
-    about: "A trunk, boughs that part, and a heap of leaves on top. Some stay low and wide, some shoot up and keep their crown together. Young ones, old ones and dead ones stand among each other, and hardly one of them has grown up without something happening to it.",
+    about: "A trunk, boughs that part, and sprays of leaves at the tips. Some stay low and wide, some shoot up and keep their crown together. Young ones, old ones and dead ones stand among each other, and hardly one of them has grown up without something happening to it.",
     sort: Plant,
     many: 10,
     dials: [
@@ -55,7 +55,8 @@
             ("claws", "curl > 0.1"),
             ("wound", "braid > 0.1"),
             ("parted", "split > 0.1"),
-            ("veiled", "droop > 0.2"),
+            ("old", "great > 0.65"),
+            ("veiled", "(droop > 0.2) * (1 - old)"),
             ("lifted", "stilts > 0.1"),
             ("b", "if(who > 3, 1, bare)"),
             ("leafy", "(b < 0.5) * (1 - claws)"),
@@ -68,10 +69,16 @@
             ("s", "if(wound, 2 + floor(2.9 * braid), 1 + parted)"),
             ("q", "if(wound, 7, 5)"),
             ("wind", "wound * 0.12 * size"),
-            ("thick", "(0.09 + 0.08 * wide) * size * (1 + 0.9 * stout) * if(wound, 0.62, if(parted, 0.78, 1))"),
+            ("thick", "(1 - 0.2 * old) * (0.09 + 0.08 * wide) * size * (1 + 0.9 * stout) * if(wound, 0.62, if(parted, 0.78, 1))"),
             ("side", "0.1 * sway + 0.5 * lean * size"),
             ("apart", "0.42 * split * size"),
-            ("n", "if(who < 1, 3 + 3 * veiled, 5 + round(2 * lot(0, 1) + 3 * great))"),
+            ("n", "if(old, 6, if(who < 1, 3 + 3 * veiled, 5 + round(2 * lot(0, 1) + 3 * great)))"),
+            // Old trees fork into a low spreading pair, two shoulders and uneven leaders.
+            ("span", "big * (1.07 + 0.26 * loose) + apart * 0.68"),
+            ("rise", "big * (0.23 + 0.56 * flat)"),
+            ("tuft", "big * (0.97 + 0.24 * lot(5, 1))"),
+            ("spread", "0.65 + 0.55 * lot(4, 3)"),
+            ("tilt", "lot(2, 4) * 0.60 - 0.30"),
             ("from", "lot(0, 2) * 360"),
             ("reach", "0.72 + 0.4 * loose"),
             ("rim", "big * 1.25"),
@@ -99,10 +106,16 @@
                 "0.07 + lift + top * ((i - 1) % q) / (q - 1) * (1 - 0.14 * parted * floor((i - 1) / q))",
             )),
             (name: "crown", at: ("side", 0, "top + lift")),
+            // The six elbows are rooted in the stationary wood. The tips share the crown's sway.
+            (name: "fork{i}", times: "old * n", at: (
+                "side * 0.9 + (2 * (i % 2) - 1) * (span * if(i < 3, 0.64, if(i < 5, 0.49, 0.12)) * roll(0.65, 1.24, 43) + apart * 0.5)",
+                "big * roll(-0.15, 0.12, 44)",
+                "lift + top * 0.89 + rise * (floor((i - 1) / 2) * 0.29 + roll(-0.22, 0.21, 45))",
+            )),
             (name: "b{i}", parent: Some("crown"), times: "n", at: (
-                "big * reach * roll(0.8, 1.15, 1) * cos(from + 360 * i / n) + parted * apart * if(cos(from + 360 * i / n) > 0, 1, -1)",
-                "0.1 * sin(from + 200 * i)",
-                "big * flat * (0.4 + 0.85 * sin(from + 360 * i / n) * roll(0.75, 1, 2))",
+                "if(old, (2 * (i % 2) - 1) * span * if(i < 3, 1, if(i < 5, 0.89, 0.31)) * roll(0.70, 1.24, 1) + big * tilt, big * reach * roll(0.8, 1.15, 1) * cos(from + 360 * i / n) + parted * apart * if(cos(from + 360 * i / n) > 0, 1, -1))",
+                "if(old, big * roll(-0.34, 0.46, 46), 0.1 * sin(from + 200 * i))",
+                "if(old, rise * (0.23 + 0.56 * floor((i - 1) / 2) + roll(-0.28, 0.32, 2) + (2 * (i % 2) - 1) * if(i < 5, tilt, -tilt)), big * flat * (0.4 + 0.85 * sin(from + 360 * i / n) * roll(0.75, 1, 2)))",
             )),
             // Round the front of the rim, from left to right.
             (name: "s{i}", parent: Some("crown"), times: "strands", at: ("-rim * cos(180 * (i - 0.5) / n)", "0.36 * rim * sin(180 * (i - 0.5) / n) + 0.05", "big * (0.25 + roll(-0.12, 0.2, 10))")),
@@ -126,17 +139,30 @@
             (skin: 0, times: "legs", shape: Limb(to: (0, 0, 0.1), from_r: 0.055, to_r: 0.042), at: (0, 0, "lift + 0.06 + 0.06 * (i % 3)"), toward: Some("k{i}"), join: Soft(0.03)),
             (bone: "k{i}", skin: 0, times: "legs", shape: Limb(to: ("stride * 0.34 * cos(360 * i / n + 12)", "stride * 0.24 * sin(360 * i / n + 12)", "-lift - 0.05"), from_r: 0.042, to_r: 0.026), join: Soft(0.02)),
             // Boughs.
-            (skin: 0, times: "n", when: "1 - claws", shape: Limb(to: (0, 0, 0.1), from_r: "thick * 0.42", to_r: 0.025), at: ("side * 0.85 + parted * apart * 0.8 * if(cos(from + 360 * i / n) > 0, 1, -1)", 0, "lift + top * roll(0.72, 0.9, 3)"), toward: Some("b{i}")),
+            (skin: 0, times: "n", when: "(1 - claws) * (1 - old)", shape: Limb(to: (0, 0, 0.1), from_r: "thick * 0.42", to_r: 0.025), at: ("side * 0.85 + parted * apart * 0.8 * if(cos(from + 360 * i / n) > 0, 1, -1)", 0, "lift + top * roll(0.72, 0.9, 3)"), toward: Some("b{i}")),
+            (bone: "j{if(i < 3, 3, if(i < 5, 4, 5)) + q * parted * (i % 2)}", times: "old * n", skin: 0, shape: Limb(to: (0, 0, 0.1), from_r: "thick * 0.47", to_r: "thick * 0.26"), toward: Some("fork{i}"), join: Soft(0.035)),
+            (bone: "fork{i}", times: "old * n", skin: 0, shape: Limb(to: (0, 0, 0.1), from_r: "thick * 0.27", to_r: "0.028 * size"), toward: Some("b{i}"), join: Soft(0.03)),
+            (bone: "fork{i}", times: "old * n", skin: 0, shape: Limb(to: ("(2 * (i % 2) - 1) * tuft * 0.32", 0.04, "tuft * 0.12"), from_r: "0.041 * size", to_r: 0.012), join: Soft(0.02)),
             // Twigs where there are no leaves.
             (bone: "b{i}", times: "n", when: "(1 - claws) * (roll(0, 1, 30) < b)", skin: 0, shape: Limb(to: ("0.16 * size * cos(from + 360 * i / n)", 0, "roll(0.08, 0.24, 4) * size"), from_r: 0.03, to_r: 0.012)),
             (bone: "b{i}", times: "n", when: "(1 - claws) * (roll(0, 1, 30) < b)", skin: 0, shape: Limb(to: ("roll(-0.14, 0.14, 5) * size", 0, "roll(0.1, 0.2, 6) * size"), from_r: 0.024, to_r: 0.012)),
             // The strands behind the trunk, short and dark.
             (bone: "crown", times: "veiled * leafy * 5", skin: 4, shape: Limb(to: (0, 0, "-hang * roll(0.5, 0.8, 17)"), from_r: "0.1 * size", to_r: 0.03), at: ("rim * (i - 3) * 0.36", "-0.3 * rim", "big * 0.3")),
             // The crown.
-            (bone: "crown", times: "leafy * (1 + parted)", skin: 1, shape: Egg(("big * if(parted, 0.7, 0.86)", "big * 0.8", "big * 0.72 * flat")), at: ("parted * apart * (i * 2 - 3)", -0.05, "big * 0.4 * flat")),
+            (bone: "crown", times: "leafy * (1 + parted) * (1 - old)", skin: 1, shape: Egg(("big * if(parted, 0.7, 0.86)", "big * 0.8", "big * 0.72 * flat")), at: ("parted * apart * (i * 2 - 3)", -0.05, "big * 0.4 * flat")),
             (bone: "crown", when: "veiled * leafy", skin: 1, shape: Egg(("rim", "rim * 0.7", "big * 0.42")), at: (0, -0.06, "big * 0.38")),
-            (bone: "b{i}", times: "n", when: "(1 - claws) * (1 - (roll(0, 1, 30) < b))", skin: 1, shape: Egg(("big * roll(0.42, 0.68, 7)", "big * 0.55", "big * flat * roll(0.38, 0.58, 8)"))),
-            (bone: "b{i}", times: "n", when: "(1 - claws) * (1 - (roll(0, 1, 30) < b)) * (roll(0, 1, 9) > 0.4)", skin: 1, shape: Egg(("big * 0.32", "big * 0.32", "big * 0.24 * flat")), at: ("big * 0.42 * cos(from + 360 * i / n)", 0.04, "-big * 0.2"), join: Soft(0.02)),
+            (bone: "b{i}", times: "n", when: "(1 - old) * (1 - claws) * (1 - (roll(0, 1, 30) < b))", skin: 1, shape: Egg(("big * roll(0.42, 0.68, 7)", "big * 0.55", "big * flat * roll(0.38, 0.58, 8)"))),
+            (bone: "b{i}", times: "n", when: "(1 - old) * (1 - claws) * (1 - (roll(0, 1, 30) < b)) * (roll(0, 1, 9) > 0.4)", skin: 1, shape: Egg(("big * 0.32", "big * 0.32", "big * 0.24 * flat")), at: ("big * 0.42 * cos(from + 360 * i / n)", 0.04, "-big * 0.2"), join: Soft(0.02)),
+            // A fan of leaves on each fork. Offset tiers expose the undersides and leave light between branches.
+            (bone: "b{i}", times: "old * n", when: "leafy", skin: 4, shape: Egg(("tuft * roll(0.36, 0.52, 50)", "tuft * 0.37", "tuft * 0.185")), turn: (0, "roll(-20, 19, 51)", 0)),
+            (bone: "b{i}", times: "old * n", when: "leafy", skin: 1, shape: Egg(("tuft * roll(0.26, 0.38, 55)", "tuft * 0.30", "tuft * spread * roll(0.13, 0.24, 52)")), at: ("tuft * roll(-0.25, 0.25, 53)", "-tuft * 0.06", "tuft * spread * roll(0.11, 0.18, 56)"), join: Soft(0.04)),
+            (bone: "b{i}", times: "old * n", when: "leafy", skin: 4, shape: Egg(("tuft * roll(0.21, 0.35, 61)", "tuft * 0.21", "tuft * 0.14")), at: ("tuft * (2 * (i % 2) - 1) * 0.32", "tuft * 0.10", "tuft * roll(-0.09, 0.025, 62)"), turn: (0, "(2 * (i % 2) - 1) * roll(-6, 21, 63)", 0), join: Soft(0.03)),
+            (bone: "b{i}", times: "old * n", when: "leafy", skin: 1, shape: Egg(("tuft * 0.21", "tuft * 0.17", "tuft * 0.15")), at: ("-tuft * (2 * (i % 2) - 1) * 0.23", "tuft * 0.21", "-tuft * 0.1")),
+            (bone: "b{i}", times: "old * n", when: "leafy", skin: 4, shape: Egg(("tuft * 0.17", "tuft * 0.15", "tuft * 0.11")), at: ("tuft * (2 * (i % 2) - 1) * 0.49", "tuft * 0.12", "tuft * roll(-0.16, -0.02, 64)"), join: Soft(0.04)),
+            (bone: "fork{i}", times: "old * n", when: "leafy * (roll(0, 1, 54) > 0.34)", skin: 4, shape: Egg(("tuft * 0.21", "tuft * 0.14", "tuft * 0.12")), at: ("(2 * (i % 2) - 1) * tuft * 0.32", 0.05, "tuft * 0.13")),
+            // Short trailing shoots under the outer sprays of the weeping kinds.
+            (bone: "b{i}", times: "old * n", when: "leafy * (droop > 0.2) * (roll(0, 1, 57) > 0.25)", skin: 4, shape: Bough(to: ("tuft * roll(-0.09, 0.09, 58)", 0.04, "-tuft * droop * roll(0.55, 1.33, 59)"), bow: ("tuft * roll(-0.06, 0.06, 60)", 0, 0), sway: (0.03, 0, 0), from_r: "tuft * 0.085", to_r: 0.014), at: ("tuft * (2 * (i % 2) - 1) * 0.41", "tuft * 0.13", "-tuft * 0.05")),
+            (bone: "b{i}", times: "old * n", when: "leafy * ($hung > 0) * (who > 0)", skin: 2, shape: Egg((0.058, 0.06, 0.065)), at: ("tuft * roll(-0.22, 0.22, 65)", "tuft * 0.29", "-tuft * 0.14")),
             // What hangs down from it.
             (bone: "s{i}", times: "strands", when: "roll(0, 1, 18) > 0.24 * (1 - loose)", skin: 4, shape: Bough(to: ("-0.07 * cos(180 * (i - 0.5) / n)", 0.02, "-hang * roll(0.55, 1, 19)"), bow: ("roll(-0.05, 0.05, 20) * size", 0.03, 0), sway: ("roll(-0.02, 0.02, 34) * size", 0, 0), from_r: "0.1 * size + 0.02", to_r: 0.026), join: Soft(0.03)),
             // Fingers, bent further and further, and thin twigs that bend along with them.
@@ -147,7 +173,7 @@
             (bone: "g{i}", times: "fingers", when: "roll(0, 1, 29) > 0.25", skin: 0, shape: Limb(to: ("a * roll(0.12, 0.3, 32)", 0, "a * roll(0.15, 0.4, 33)"), from_r: "thick * 0.13", to_r: 0.008), at: (0, 0, "a * 0.3"), join: Soft(0.02)),
         ],
         marks: [
-            (bone: "crown", times: "$hung * leafy * (who > 0) * (1 - veiled) * (1 - parted)", skin: 2, shape: Egg((0.05, "big", 0.05)), at: ("big * 1.1 * (2 * (i - 0.5) / n - 1)", "big * 0.9", "big * flat * roll(-0.1, 1, 23)")),
+            (bone: "crown", times: "$hung * (1 - old) * leafy * (who > 0) * (1 - veiled) * (1 - parted)", skin: 2, shape: Egg((0.05, "big", 0.05)), at: ("big * 1.1 * (2 * (i - 0.5) / n - 1)", "big * 0.9", "big * flat * roll(-0.1, 1, 23)")),
         ],
         clips: {
             "idle": (seconds: 3.2, frames: 8, tracks: [
