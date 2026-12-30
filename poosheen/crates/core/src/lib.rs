@@ -16,7 +16,7 @@ pub fn trials(most: u64) -> u64 {
 }
 
 pub use area::{
-    Area, AreaKind, Building, Cell, FLOORS, Form, Grown, Link, Placed, Stand, Tile, World,
+    Area, AreaKind, Building, Cell, FLOORS, Form, Grown, Link, Placed, Stand, Tile, World, feet,
     floor_above, join, rise,
 };
 pub use geom::{Dir8, Point, Tri};

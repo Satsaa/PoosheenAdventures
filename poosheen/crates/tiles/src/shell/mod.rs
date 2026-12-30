@@ -60,7 +60,12 @@ impl Plan {
     /// The same for all buildings that look the same.
     pub fn of(b: &Building) -> Building {
         Building {
-            at: Point::default(),
+            // A wall that has fallen in goes on doing so from piece to piece.
+            at: if b.ruin > 0 && !b.stands.is_empty() {
+                Point::new(b.at.x.rem_euclid(64), b.at.y.rem_euclid(64))
+            } else {
+                Point::default()
+            },
             // The stones of a wall that goes on over many tiers lie in the same courses on all of them.
             level: if b.stands.is_empty() { 0 } else { b.level },
             ..b.clone()
@@ -347,12 +352,16 @@ impl Frame {
         let walk = |s: &core_::Stand| s.walk[0].max(s.walk[1]) - s.ground[0].min(s.ground[1]);
         let walk = b.stands.iter().map(walk).max().unwrap_or(0);
         let walk = f32::from(walk) * house.px / core_::Stand::PARTS as f32;
+        // And where the land falls away before it, it goes on down.
+        let foot = b.stands.iter().flat_map(|s| s.foot).min().unwrap_or(0);
+        let deep = -(i32::from(foot.min(0)) * px).div_euclid(core_::Stand::PARTS);
+        let deep = if deep > 0 { deep + px / 8 } else { 0 };
         let high = (house.tall.max(walk) + house.px * (1.0 + towers + roof)) as i32;
         Self {
             x0,
             y0: -edge - high,
             w: x1 - x0,
-            h: i32::from(b.h) * px + 2 * edge + high + px / 2,
+            h: i32::from(b.h) * px + 2 * edge + high + px / 2 + deep,
             under: false,
         }
     }
@@ -629,9 +638,13 @@ impl<'a> House<'a> {
             return None;
         }
         let base = self.base(x, y);
+        // Beside the end of a wall that stands on a slope there is no room for one.
+        if base != 0 && !(0.0..f32::from(self.b.w) * p).contains(&x) && !self.goes_on(x, y) {
+            return None;
+        }
         let high = (self.shell.plinth.map_or(0.13, |p| p.1) * p).round();
-        // An arch goes down to the water, and a lifted foot is over its ledge.
-        if self.arch(x, y - 0.06 * p - 1.0).is_some() || base >= high as i32 {
+        // An arch goes down to the water.
+        if self.arch(x, y - 0.06 * p - 1.0).is_some() {
             return None;
         }
         if self.b.ruin > 0 && self.stands(block, x, y) * self.blocks[block].walls < 2.0 * high {
@@ -647,7 +660,7 @@ impl<'a> House<'a> {
             kind: Kind::Foot,
             block: block as u8,
             low: base,
-            high: if door { 1 } else { high as i32 },
+            high: if door { 1 } else { self.ledge(x, y) },
         })
     }
 
@@ -730,7 +743,9 @@ impl<'a> House<'a> {
                             high: if left >= 1.0 {
                                 top
                             } else {
-                                (height * left).min(top)
+                                // Of a wall that goes on over a slope as much is gone from the top at both its rows.
+                                let gone = run.map_or(height, |_| self.storey) * (1.0 - left);
+                                (height - gone).min(top)
                             } as i32,
                         });
                     }
@@ -958,7 +973,7 @@ fn raster_under(house: &House, frame: &Frame) -> Vec<Option<Hit>> {
                     Some(a) if s.kind == Kind::Roof => s.low.min(a),
                     _ => s.low,
                 };
-                for z in low + 1..=s.high {
+                for z in low.max(0) + 1..=s.high {
                     let row = y + z - frame.y0;
                     if y + z <= ground || !(0..frame.h).contains(&row) {
                         continue;
@@ -1018,8 +1033,11 @@ fn paint(
     };
     for y in 0..f.h {
         for x in 0..f.w {
-            let own = |h: &Hit| row_of(house, h) == row && !house.beyond(h);
+            let own = |h: &Hit| row_of(house, h) == row && !house.beyond(h) && !house.twice(h);
             let Some(hit) = at(x, y).filter(own) else {
+                continue;
+            };
+            let Some(more) = house.filling(&hit) else {
                 continue;
             };
             // Outlined against the world and against the parts of itself it stands before. What only stands before
@@ -1045,8 +1063,12 @@ fn paint(
                 ink = house.underside(&hit, ink);
             }
             let ground = house.ground(f32::from(hit.x) + 0.5, f32::from(hit.y) + 0.5);
-            let more = if f.under { 0 } else { (ground - low).max(0) };
-            let up = i32::from(hit.z.max(0)) + more;
+            let up = if f.under {
+                i32::from(hit.z)
+            } else {
+                i32::from(hit.z) + (ground - low).max(0)
+            };
+            let up = up.max(0) + if f.under { 0 } else { more };
             out.texels[(y * f.w + x) as usize] =
                 if (outer || inner) && hit.kind != Kind::Floor && !fine {
                     let line = line(ink.ramp, &face);

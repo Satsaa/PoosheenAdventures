@@ -395,8 +395,14 @@ impl House<'_> {
             return (plain(stock.wall_ramp(m), step), FLAT, m);
         }
         let (mut ink, frame, m) = self.made(stock, built, m);
-        if h.z == 1 {
+        let (fx, fy) = (h.x as f32 + 0.5, h.y as f32 + 0.5);
+        let high = h.z + h.under;
+        let next = |d: f32| self.ledge(fx + d, fy);
+        if h.z == self.base(fx, fy) + 1 {
             ink.step = 0.0;
+        } else if next(-1.0) < high || next(1.0) < high {
+            // The end of a course, before the next one down begins.
+            ink.step = MIDDLE - 2.0;
         }
         (ink, frame, m)
     }

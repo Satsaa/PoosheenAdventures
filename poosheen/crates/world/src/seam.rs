@@ -1035,6 +1035,7 @@ fn wall_in(f: &mut Field, mut walls: Vec<core_::Building>) {
         }
     }
     core_::join(&mut walls);
+    core_::feet(&mut walls, &f.area);
     for b in walls {
         let all = cells(&b);
         for (_, p) in &all {

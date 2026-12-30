@@ -149,6 +149,10 @@ pub struct Stand {
     pub next: [[i16; 2]; 4],
     /// Water runs through below it.
     pub arch: bool,
+    /// From west to east at each eighth of the tile, how far above its ground the wall comes out of the land on the
+    /// picture, in [`Stand::PARTS`]: less than 0 where the land falls away before its front, and more where that lies
+    /// over its foot. See [`feet`].
+    pub foot: [i16; 9],
 }
 
 impl Stand {
@@ -231,6 +235,41 @@ pub fn join(all: &mut [Building]) {
                 let of = |v: i16| (i32::from(v) + up) as i16;
                 s.next[t as usize] = [of(far.walk[end]), of(far.ground[end])];
             }
+        }
+    }
+}
+
+/// Finds out for all long walls where their fronts come out of the land. A picture shows what is higher further up, so
+/// where a cliff passes under a wall this line climbs as steeply as the cliff itself does behind its own edge.
+pub fn feet(all: &mut [Building], area: &Area) {
+    /// How finely, and how far down and up, in tiles.
+    const FINE: i32 = 32;
+    const FAR: i32 = 2 * FINE;
+    let parts = |k: i32| (k * Stand::PARTS / FINE) as i16;
+    for b in all {
+        for k in 0..b.stands.len() {
+            let w = i32::from(b.w).max(1);
+            let (x, y) = (k as i32 % w, k as i32 / w);
+            b.stands[k].foot = [0; 9];
+            // Only a front has one, or the tile that goes on in the row below it.
+            if b.cell(x, y) == 0 || b.cell(x, y + 1) != 0 || b.stands[k].joins & 4 != 0 {
+                continue;
+            }
+            let own = f32::from(b.level_at(x, y));
+            let line = (b.at.y + y + 1) as f32;
+            let at = |x: f32, down: f32| area.surface(x, line + down).map(|h| h - own);
+            b.stands[k].foot = core::array::from_fn(|i| {
+                let x = (b.at.x + x) as f32 + (i as f32 / 8.0).clamp(0.01, 0.99);
+                let far = |k: i32| (k as f32 + 0.5) / FINE as f32;
+                // Of land that lies behind the front one sees the wall instead.
+                let behind = |k: &i32| at(x, far(*k)).is_some_and(|h| h < -far(*k) - 0.001);
+                let down = (0..FAR).take_while(behind).count() as i32;
+                if down > 0 {
+                    return if down == FAR { 0 } else { -parts(down) };
+                }
+                let before = |k: &i32| at(x, -far(*k)).is_some_and(|h| h > far(*k) + 0.001);
+                parts((0..FINE).take_while(before).count() as i32)
+            });
         }
     }
 }
@@ -382,6 +421,33 @@ impl Area {
             }
         }
         out
+    }
+
+    /// The height of the land at a point of the map, in tiers. None where there is none.
+    pub fn surface(&self, x: f32, y: f32) -> Option<f32> {
+        let p = Point::new(x.floor() as i32, y.floor() as i32);
+        let (x, y) = (x - p.x as f32, y - p.y as f32);
+        let t = match (x > y, x + y > 1.0) {
+            (true, false) => Tri::N,
+            (true, true) => Tri::E,
+            (false, true) => Tri::S,
+            (false, false) => Tri::W,
+        };
+        let c = self.tile(p)?.cells[t as usize];
+        let up = match c.form {
+            Form::Void => return None,
+            // On the land these are drawn lower, and the ground before them goes on.
+            Form::Wall { face: Dir8::N, .. } if self.kind == AreaKind::Surface => (y - 0.25) / 0.75,
+            Form::Wall { face, row } => {
+                let (dx, dy) = face.delta();
+                // The half of a slanted one that lies toward its foot begins there.
+                let near = i32::from(face.diagonal() && !Tri::toward(face).contains(&t));
+                let foot = i32::from(row) - near + dx.max(0) + dy.max(0);
+                (foot as f32 - dx as f32 * x - dy as f32 * y) / f32::from(self.wall_depth(face))
+            }
+            _ => 0.0,
+        };
+        Some(f32::from(c.level) + up.clamp(0.0, 1.0))
     }
 
     /// Tiles a wall of this area is deep per tier when it looks `face`.
