@@ -31,6 +31,7 @@ use crate::tempo::{Paces, Smooth};
 use crate::views::Stage as Shown;
 use crate::work::{self, Part};
 use content::mood::{Flashes, Over};
+use content::storeys;
 use content::{Content, Kind, Mood, Particle, Recipe, Ref, Thing};
 use core_::{AreaKind, Dir8, Placed, Point, World};
 use pact::stage::{Act, Clock, Stage, Time};
@@ -1026,7 +1027,9 @@ impl Viewer {
         let area = scene.index as u32;
         // A door is drawn above its tile, so clicks up to two tiles higher mean it too.
         let far = |p: Point| {
-            let (dx, dy) = (f64::from(p.x) + 0.5 - here.0, f64::from(p.y) + 0.5 - here.1);
+            let (a, b) = storeys::spread(&world.areas[scene.index], &self.content, p);
+            let off = |a: i32, b: i32, x: f64| x.clamp(f64::from(a) + 0.5, f64::from(b) + 0.5) - x;
+            let (dx, dy) = (off(a.x, b.x, here.0), off(a.y, b.y, here.1));
             let dy = if dy > 0.0 { dy / 2.0 } else { dy };
             dx * dx + dy * dy
         };
@@ -1152,9 +1155,12 @@ impl Viewer {
             .flat_map(|l| [(l.from, l.to), (l.to, l.from)])
             .find(|(from, _)| {
                 // Doors are drawn above their tile.
-                from.0 == scene.index as u32
-                    && (from.1.x - tile.x).abs() <= i32::from(who.is_some())
-                    && (0..=2).contains(&(from.1.y - tile.y))
+                if from.0 != scene.index as u32 {
+                    return false;
+                }
+                let (a, b) = storeys::spread(&world.areas[scene.index], &self.content, from.1);
+                let beside = i32::from(who.is_some());
+                (a.x - beside..=b.x + beside).contains(&tile.x) && (a.y - 2..=b.y).contains(&tile.y)
             });
         if let Some((from, to)) = way {
             return Some(Hit::Way(from.1, to));

@@ -554,7 +554,10 @@ fn every_hatch_and_every_stair_leads_somewhere_else() {
             .collect();
         for (k, a) in w.areas.iter().enumerate() {
             for t in a.things.iter().filter(|t| ways.contains(&t.thing)) {
-                if !ends.contains(&(k, t.at)) {
+                let (w, h) = (i32::from(t.span.0), i32::from(t.span.1));
+                let own = (0..h).flat_map(|y| (0..w).map(move |x| (x, y)));
+                let mut own = own.map(|(x, y)| Point::new(t.at.x + x, t.at.y + y));
+                if !own.any(|p| ends.contains(&(k, p))) {
                     let name = &CONTENT.things[Ref::new(t.thing)].name;
                     wrong.push(format!("{name} at {:?} of area {k}", t.at));
                 }
