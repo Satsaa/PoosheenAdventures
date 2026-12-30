@@ -339,6 +339,27 @@ impl Rock {
             && (-64..=64).any(|k| self.strike(id, [off, far * k as f32 / 64.0, 0.0]).is_some())
     }
 
+    /// Does the visible silhouette of a loose stone fit across the strip? Its centre is
+    /// on the picture already, but the top projects north and the base can reach farther
+    /// south than the stone is wide. Probe both margins and leave room for the outline.
+    fn fits_strip(&self, stone: &Stone, way: [i32; 2], off: f32, px: f32) -> bool {
+        let [dx, dy] = way.map(|d| d as f32);
+        let slant = (dx * dx + dy * dy).sqrt();
+        let radius = (self.cell[0] + self.cell[2]) * px;
+        let steps = radius.ceil() as i32;
+        let touches = |edge: f32| {
+            let across = (edge * slant - off) / (slant * slant);
+            (-steps..=steps).any(|k| {
+                let along = k as f32 / (slant * px);
+                let x = dx * across - dy * along;
+                let y = dy * across + dx * along;
+                self.strike(stone.id, [x, y, 0.0])
+                    .is_some_and(|(z, _)| stone.middle[2] + z > 0.0)
+            })
+        };
+        !touches(0.0) && !touches(super::band::WIDTH - 1.0 / px)
+    }
+
     /// A broken stone that water has rolled about: its corners are gone, and its sides swell.
     fn pebble(&self, id: u32, from: V3) -> Option<(f32, V3)> {
         let broken = Self {
@@ -626,6 +647,8 @@ pub struct Afoot {
     seen: RefCell<HashMap<(i32, i32), Hit, Quickly>>,
     /// Where they stand over the ground.
     held: RefCell<HashMap<(i32, i32), bool, Quickly>>,
+    /// Each loose stone must be kept or dropped as a whole.
+    fits: RefCell<HashMap<u32, bool, Quickly>>,
 }
 
 /// A place on a wall near its foot, or on the ground before that.
@@ -1013,6 +1036,7 @@ impl Stock {
             body: self.body(material).lying(i32::from(lies)),
             seen: RefCell::default(),
             held: RefCell::default(),
+            fits: RefCell::default(),
         }
     }
 
@@ -1124,7 +1148,7 @@ impl Stock {
             }
             return Some(texel(&ink, &frame, up.min(1.0) * p, m));
         }
-        if let Some(t) = self.scree(material, [dx, dy], at, far, b.keeps) {
+        if let Some(t) = self.scree(b) {
             return Some(t);
         }
         // Where the ground meets the stone it is as dark as a line. Along rock that is seen from before, that lies in the
@@ -1278,20 +1302,14 @@ impl Stock {
     }
 
     /// Broken pieces that lie before a wall's foot: in heaps here and there, the larger the nearer.
-    fn scree(
-        &self,
-        material: u16,
-        [dx, dy]: [i32; 2],
-        at: [f32; 2],
-        far: f32,
-        keeps: &dyn Fn([f32; 2], f32) -> bool,
-    ) -> Option<Texel> {
+    fn scree(&self, b: &Before) -> Option<Texel> {
+        let (material, [dx, dy], at, far) = (b.material, b.way, b.at, b.far);
         let p = self.px as f32;
         let own = super::surface::seed(material);
         let rock = if dy < 0 {
             Rock::new(0.3, 0.32, own ^ 0x5c4)
         } else {
-            Rock::new(0.22, 0.22, own ^ 0x5c4)
+            Rock::new(0.19, 0.16, own ^ 0x5c4)
         };
         let period = ROCK_PERIOD.map(f32::from);
         let slant = ((dx * dx + dy * dy) as f32).sqrt();
@@ -1310,14 +1328,18 @@ impl Stock {
                 // It fits between the wall and the end of the strip, or it is cut off straight.
                 let fits = if dy < 0 {
                     let round = 0.5 * rock.cell[0] * slant;
-                    let end = if dx == 0 { 0.97 } else { 0.47 * slant };
+                    let end = if dx == 0 {
+                        0.97
+                    } else {
+                        super::band::WIDTH * slant
+                    };
                     off > 0.8 * round && off + s.middle[2] + 1.1 * round < end
                 } else {
                     let round = (0.62 * rock.cell[0] + 1.0 / p) * slant;
-                    off > round && off + round < 0.47 * slant
+                    off > round && off + round < super::band::WIDTH * slant
                 };
                 (0.0..rock.cell[2]).contains(&s.middle[2])
-                    && keeps([x, y], 0.62 * rock.cell[0])
+                    && (b.keeps)([x, y], 0.62 * rock.cell[0])
                     && (dy < 0
                         || [-0.5, 0.5].iter().all(|k| {
                             let (i, j) = if dy == 0 { (0.0, *k) } else { (*k, 0.0) };
@@ -1334,6 +1356,8 @@ impl Stock {
                         } else {
                             (heap - 0.36) * 2.6 - off / slant * 1.4
                         }
+                    && (dy < 0 || *b.afoot.fits.borrow_mut().entry(s.id)
+                        .or_insert_with(|| rock.fits_strip(s, b.way, off, p)))
             })
         });
         let near = |x: i32, y: i32| {

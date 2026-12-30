@@ -652,7 +652,13 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
                 (Style::Foot { .. } | Style::Rise { .. }, Form::Wall { .. }, _) => {
                     lies(upper.level)
                 }
-                (Style::Crest { .. }, _, Form::Wall { .. }) if style.rocky() => lies(lower.level),
+                // Climb covers the wall side of the very same stones Foot draws on the ground.
+                // Looking at level zero here would bury a different silhouette on raised ground.
+                (Style::Climb { .. } | Style::Crest { .. }, _, Form::Wall { .. })
+                    if style.rocky() =>
+                {
+                    lies(lower.level)
+                }
                 _ => 0,
             },
             turns: match style {
