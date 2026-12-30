@@ -1,0 +1,45 @@
+// The stairwell is seen straight down so it stays circular on the tile grid.
+(
+    front: 0,
+    snow: 0,
+    views: 1,
+    skins: [
+        (ramp: "stone", grain: Some(Rock(0.18))),
+        (ramp: "pale_stone", grain: Some(Rock(0.2))),
+        (ramp: "stone-warm"),
+        (ramp: "banister", shine: 0.4),
+        (ramp: "iron", shine: 0.35),
+        (ramp: "depth", bare: true),
+        (ramp: "night-rock"),
+        (ramp: "stone-warm"),
+        (ramp: "window-light", glow: 0.84, bare: true),
+        (ramp: "soot"),
+        (ramp: "well-stone-0"),
+        (ramp: "well-stone-1"),
+        (ramp: "well-stone-2"),
+        (ramp: "well-stone-3"),
+        (ramp: "well-stone-4"),
+    ],
+    bones: [
+        (name: "tread{i}", times: 11, at: (0, 0, "0.073 - 0.010 * (i - 1)"), turn: (0, 0, "14 - 25.7143 * (i - 1)")),
+    ],
+    parts: [
+        // A flush opening in the floor. Only the guard rises at its edge.
+        (skin: 5, shape: Drum(r: 0.947, half: 0.009, round: 0.006), at: (0, 0, -0.009)),
+        (bone: "tread{i}", times: 9, skin: "if(i - 1 < 1, 1, if(i - 1 < 2, 10, if(i - 1 < 4, 11, if(i - 1 < 5, 12, if(i - 1 < 7, 13, 14)))))", shape: Web(a: (-0.2, 0.877, 0), b: (0.2, 0.877, 0), thick: 0.028), at: (0, 0, 0)),
+        (bone: "tread{i}", times: 9, skin: "if(i - 1 < 1, 1, if(i - 1 < 2, 10, if(i - 1 < 4, 11, if(i - 1 < 5, 12, if(i - 1 < 7, 13, 14)))))", shape: Box((0.2, 0.033, 0.029), 0.012), at: (0, 0.877, 0)),
+        (bone: "tread{i}", times: 9, skin: "if(i - 1 < 1, 1, if(i - 1 < 2, 10, if(i - 1 < 4, 11, if(i - 1 < 5, 12, if(i - 1 < 7, 13, 14)))))", shape: Box((0.375, 0.019, 0.021), 0.006), at: (-0.114, 0.494, 0.017), turn: (0, 0, 102.86)),
+
+        // Turned central newel with a collar and finial.
+        (skin: 0, shape: Drum(r: 0.148, half: 0.223, round: 0.012), at: (0, 0, 0.223)),
+        (skin: 3, shape: Drum(r: 0.141, half: 0.038, round: 0.014), at: (0, 0, 0.410)),
+        (skin: 4, shape: Drum(r: 0.105, half: 0.03, round: 0.01), at: (0, 0, 0.474)),
+        (skin: 8, shape: Drum(r: 0.074, half: 0.083, round: 0.01), at: (0, 0, 0.566)),
+        (skin: 3, shape: Cone(base: 0.126, tip: 0.026, height: 0.094), at: (0, 0, 0.643)),
+        // The guard stops either side of the lower landing.
+        (skin: 1, times: 7, shape: Drum(r: 0.072, half: 0.230, round: 0.014), at: ("0.937 * cos(140 + 43.33 * (i - 1))", "0.937 * sin(140 + 43.33 * (i - 1))", 0.23)),
+        (skin: 3, times: 7, shape: Ball(0.06), at: ("0.937 * cos(140 + 43.33 * (i - 1))", "0.937 * sin(140 + 43.33 * (i - 1))", 0.46)),
+        (skin: 0, times: 12, shape: Bough(to: (-0.346, -0.0662, 0), bow: (-0.004, 0.018, 0), from_r: 0.038, to_r: 0.038), at: ("0.937 * cos(140 + 21.665 * (i - 1))", "0.937 * sin(140 + 21.665 * (i - 1))", 0.41), turn: (0, 0, "50 + 21.665 * (i - 1)")),
+        (skin: 3, times: 12, shape: Bough(to: (-0.346, -0.0662, 0), bow: (-0.004, 0.018, 0), from_r: 0.038, to_r: 0.038), at: ("0.937 * cos(140 + 21.665 * (i - 1))", "0.937 * sin(140 + 21.665 * (i - 1))", 0.46), turn: (0, 0, "50 + 21.665 * (i - 1)")),
+    ],
+)
