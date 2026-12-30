@@ -397,13 +397,30 @@ fn main() {
                 let baker = || Baker::new(&m.model, a.px).paced(2.0).grain_density(density);
                 let mut rows = vec![baker(), baker().filtered()];
                 if mips {
-                    // LOD zero is identical to bilinear. Reuse that row.
-                    for half in -2..=4 {
-                        let bias = half as f32 * 0.5;
-                        if (f32::from(density) / f32::from(a.px)).log2() + bias > 0.0 {
+                    // Keep the trilinear rows in their original order. At
+                    // fractional zoom the nearest mip may never occur as
+                    // an exact level in that sequence. Bake it just once.
+                    let zoom = (f32::from(density) / f32::from(a.px)).log2();
+                    let biases = (-2..=4).map(|half| half as f32 * 0.5);
+                    let mut levels = vec![0.0];
+                    for bias in biases.clone() {
+                        let lod = (zoom + bias).clamp(0.0, 3.0);
+                        if lod > 0.0 {
                             rows.push(baker().trilinear(bias));
+                            levels.push(lod);
                         }
                     }
+                    let mut indices = Vec::new();
+                    for bias in biases {
+                        let level = (zoom + bias).round().clamp(0.0, 3.0);
+                        let index = levels.iter().position(|&l| l == level).unwrap_or_else(|| {
+                            levels.push(level);
+                            rows.push(baker().bilinear(bias));
+                            levels.len() - 1
+                        });
+                        indices.push((index + 1).to_string());
+                    }
+                    println!("BILINEAR {name} {}", indices.join(" "));
                 }
                 let row_count = rows.len();
                 let mut stats = Vec::new();
