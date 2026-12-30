@@ -60,15 +60,15 @@ impl Frame {
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Sampling<'a> {
     pub keep: Option<&'a (dyn Fn(usize, i32, i32) -> bool + Sync)>,
-    pub offset: Option<&'a (dyn Fn(i32, i32) -> [f32; 2] + Sync)>,
+    pub offset: Option<&'a (dyn Fn(usize, i32, i32) -> [f32; 2] + Sync)>,
 }
 
 impl Sampling<'_> {
     #[inline]
-    pub fn origin(&self, x: i32, y: i32, camera: Camera) -> V3 {
+    pub fn origin(&self, solid: usize, x: i32, y: i32, camera: Camera) -> V3 {
         let mut ray = start(x, y, camera);
         if let Some(offset) = self.offset {
-            let [dx, dy] = offset(x, y);
+            let [dx, dy] = offset(solid, x, y);
             ray[0] += dx / camera.px;
             ray[2] += camera.rise() * dy / camera.px;
         }
@@ -82,6 +82,7 @@ pub struct Layer {
     pub away: Vec<f32>,
     sights: Vec<Sight>,
     pub ridge: Option<Box<Ridge>>,
+    pub planar: bool,
     ends: Option<(V3, f32)>,
 }
 
@@ -155,6 +156,7 @@ impl Layer {
                 away: Vec::new(),
                 sights: Vec::new(),
                 ridge: None,
+                planar: false,
                 ends: None,
             };
         };
@@ -164,6 +166,11 @@ impl Layer {
             away: vec![NOTHING; frame.wide() * frame.high()],
             sights: Vec::new(),
             ends: solid.ends,
+            planar: solid.pieces.len() == 1
+                && matches!(
+                    solid.pieces[0].placed.shape,
+                    Shape::Crystal { height: 0., .. } | Shape::Drum { half: 0., .. }
+                ),
             ridge: None,
         };
         let away = camera.away();
@@ -196,8 +203,10 @@ impl Layer {
             let bias = bias(m, camera);
             for y in f.y0..f.y1 {
                 for x in f.x0..f.x1 {
-                    let met =
-                        hull.crossed(m.placed.inside(add(sampling.origin(x, y, camera), bias)));
+                    let met = hull.crossed(
+                        m.placed
+                            .inside(add(sampling.origin(index, x, y, camera), bias)),
+                    );
                     if let (Some((near, far)), Some(i)) = (met, frame.index(x, y)) {
                         sights[i].meets(n, near, far);
                     }
@@ -208,7 +217,7 @@ impl Layer {
         let mut i = 0;
         for y in frame.y0..frame.y1 {
             for x in frame.x0..frame.x1 {
-                let from = sampling.origin(x, y, camera);
+                let from = sampling.origin(index, x, y, camera);
                 let seen = sights[i].among != 0 && !hidden.as_ref().is_some_and(|h| h[i]);
                 let sight = &sights[i];
                 let d = if !seen {

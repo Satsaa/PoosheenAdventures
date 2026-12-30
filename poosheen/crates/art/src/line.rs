@@ -40,8 +40,8 @@ pub struct Scene<'a> {
     pub bare: &'a [bool],
     /// Whether it is part of the ground, and so has no line around the whole of it.
     pub ground: bool,
-    /// Solids whose folds are left to their grain.
-    pub tufted: &'a [bool],
+    /// Solids without surface folds, or whose folds are left to their grain.
+    pub skip_fold: &'a [bool],
     /// Solids that are one body.
     pub joints: &'a [Joined],
 }
@@ -158,6 +158,19 @@ impl Scene<'_> {
                     v > 0 || (v == 0 && a > b)
                 };
                 let (one, near) = self.joined(a, b, x, y);
+                // Two planar tips can be neighbours without sharing an
+                // edge. A seam requires another contact along that edge.
+                if self.layers[a].planar
+                    && self.layers[b].planar
+                    && gap.abs() <= CLEAR
+                    && ![-1, 1].into_iter().any(|side| {
+                        let p = self.top(x + dy * side, y + dx * side);
+                        let q = self.top(qx + dy * side, qy + dx * side);
+                        p == Some(a) || q == Some(b) || (p == Some(b) && q == Some(a))
+                    })
+                {
+                    return None;
+                }
                 let line = match gap {
                     _ if near && gap < CLEAR * 2.0 => return None,
                     _ if gap > CLEAR => Line::Overlap,
@@ -173,7 +186,7 @@ impl Scene<'_> {
 
     /// Whether the same solid jumps toward the viewer beside this pixel, more than its slope explains.
     fn fold(&self, x: i32, y: i32, b: usize) -> Option<Drawn> {
-        if self.bare[b] || self.tufted[b] {
+        if self.bare[b] || self.skip_fold[b] {
             return None;
         }
         let layer = &self.layers[b];

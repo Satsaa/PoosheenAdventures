@@ -59,8 +59,8 @@ footer{border-block:1px solid var(--line);font-size:11px}
 #errors em{color:#75ed9e;font-weight:650;font-style:normal}
 .switches label:has(:disabled){opacity:.5}
 @media(max-width:720px){.switches label{justify-content:center}.switches{justify-content:flex-start;column-gap:13px}}
-nav{grid-template-columns:repeat(6,1fr)}
+nav{grid-template-columns:repeat(5,1fr)}
 .main-rule{border-block:1px solid var(--line);font-size:15px;justify-content:flex-start;column-gap:24px;padding:3px 0}
 #probe{display:block;color:var(--mint);font:13px/1.5 ui-monospace,monospace;margin:7px 0}
 #examples{flex-wrap:wrap;gap:4px 14px}
-@media(max-width:850px){nav{grid-template-columns:repeat(3,1fr)}.main-rule{font-size:13px;column-gap:12px}#probe,#examples{font-size:12px}}
+@media(max-width:850px){nav button{flex-direction:column;gap:2px;font-size:clamp(10px,2.7vw,13px);padding:3px 0;height:44px}.main-rule{font-size:13px;column-gap:12px}#probe,#examples{font-size:12px}}

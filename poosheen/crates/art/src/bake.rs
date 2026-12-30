@@ -152,10 +152,13 @@ impl<'a> Baker<'a> {
         self
     }
 
-    /// Inspector only. Shift a ray within its cell in pixel units. Use the
+    /// Inspector only. Shift each solid’s ray within its cell in pixel units. Use the
     /// same hit position for occlusion and surface lighting.
     #[must_use]
-    pub fn sample_offsets(mut self, offset: &'a (dyn Fn(i32, i32) -> [f32; 2] + Sync)) -> Self {
+    pub fn sample_offsets(
+        mut self,
+        offset: &'a (dyn Fn(usize, i32, i32) -> [f32; 2] + Sync),
+    ) -> Self {
         self.sampling.offset = Some(offset);
         self
     }
@@ -491,9 +494,15 @@ impl<'a> Baker<'a> {
             .iter()
             .map(|s| skin(s).is_some_and(|k| k.bare || k.pressed || k.sheer > 0.0))
             .collect();
-        let tufted: Vec<bool> = solids
+        let skip_fold: Vec<bool> = solids
             .iter()
-            .map(|s| skin(s).is_some_and(|k| matches!(k.grain, Some(Grain::Leaves(_)))))
+            .map(|s| {
+                // A steep flat face can jump in depth at its silhouette,
+                // but an uncut convex polyhedron cannot fold over itself.
+                skin(s).is_some_and(|k| matches!(k.grain, Some(Grain::Leaves(_))))
+                    || matches!(s.pieces.as_slice(), [m] if m.cuts.is_empty() && m.grain.is_none()
+                        && matches!(m.placed.shape,Shape::Box(_,0.)|Shape::Crystal{..}))
+            })
             .collect();
         let top = nearest(&layers, frame, |s, x, y| {
             skin(&solids[s]).is_none_or(|k| k.sheer <= sieve(x, y))
@@ -504,7 +513,7 @@ impl<'a> Baker<'a> {
             top: &top,
             bare: &bare,
             ground: self.model.ground,
-            tufted: &tufted,
+            skip_fold: &skip_fold,
             joints: &self.plan.joined(&solids, self.camera),
         }
         .lines();
@@ -859,7 +868,7 @@ impl Paint<'_> {
         let solid = &self.solids[s];
         let away = camera.away();
         let first = self.layers[s].at(x, y);
-        let from = self.baker.sampling.origin(x, y, camera);
+        let from = self.baker.sampling.origin(s, x, y, camera);
         let world = add(from, mul(away, first));
         let through = self
             .behind
@@ -886,6 +895,25 @@ impl Paint<'_> {
             normal = add(normal, mul(k, d));
         }
         let mut normal = unit(normal);
+        // Sharp box faces have a constant normal up to the crease. A
+        // finite difference spanning that crease varies with subpixel phase.
+        if let Shape::Box(half, 0.) = placed.shape
+            && m.cuts.is_empty()
+            && solid.pieces.len() == 1
+            && m.grain.is_none()
+        {
+            let point = placed.inside(world);
+            let view = placed.way_in(away);
+            let distance = |i: usize| (point[i] + half[i] * view[i].signum()).abs();
+            if let Some(i) = (0..3)
+                .filter(|&i| view[i].abs() > 1e-6)
+                .min_by(|&a, &b| distance(a).total_cmp(&distance(b)))
+            {
+                let mut face = [0.; 3];
+                face[i] = -view[i].signum();
+                normal = unit(placed.way_out(face));
+            }
+        }
         // An unrounded cylinder has a sharp crease. Sampling a neighbourhood
         // across the crease mixes the cap and wall into a spurious highlight.
         if let Shape::Drum { r, half, round: 0. } = placed.shape
@@ -958,10 +986,10 @@ impl Paint<'_> {
         // Change only the light on the winning surface. Cuts, strict
         // area coverage, outlines and nearer pieces still own their pixels.
         if let Some(ridge) = &self.layers[s].ridge
-            && ridge.contains(self.layers[s].frame, x, y)
+            && let Some(direction) = ridge.normal(self.layers[s].frame, x, y)
             && skin_id == self.baker.model.parts[m.part].skin
         {
-            normal = ridge.normal;
+            normal = direction;
             tone = 255.;
         }
         let base = Texel {

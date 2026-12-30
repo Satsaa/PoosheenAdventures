@@ -6,7 +6,7 @@ const image = el('native'), nativeCtx = image.getContext('2d')
 const params = new URLSearchParams(location.search)
 const revision = new URL(document.currentScript.src).searchParams.get('v') || 'local'
 const state = {}, inputs = {}
-const toggles = ['ink','diff','edge','grid','join','area','trim','balance']
+const toggles = ['ink','diff','edge','grid','join','area','trim','balance','local','directions']
 let engine, drag, playing = false, previous, kind = 3
 const number = (v,min,max) => Math.min(max,Math.max(min,v))
 function control(group,id,label,unit,min,max,step,initial) {
@@ -41,13 +41,17 @@ control('three','yaw','Yaw','°',-180,180,0.1,0)
 control('dims','size','Size','px',2,48,0.25,18)
 control('dims','width','Width','px',1,18,0.25,4)
 control('dims','sides','Sides','',3,8,1,5)
+control('dims','span','Guard','px',1,48,0.25,14)
+control('dims','thick','Thickness','px',1,12,0.25,2)
+control('dims','depth','Depth','px',-8,8,0.25,0)
 control('shift','x','X','px',-1,1,0.01,0)
 control('shift','y','Y','px',-1,1,0.01,0)
 function select(k) {
   kind = k
   shapes.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===k)))
-  inputs.width.row.hidden = k!==3
-  inputs.sides.row.hidden = k!==2 && k<4
+  inputs.width.row.hidden = k!==3 && k!==6
+  for(const id of ['span','thick','depth'])inputs[id].row.hidden=k!==6
+  inputs.sides.row.hidden = ![2,4,5].includes(k)
   el('earlier').disabled = k===0 || k===2 || k>=4 || el('area').checked
   if((k===0 || k===2 || k>=4) && el('earlier').checked){el('earlier').checked=false;load();return}
   draw()
@@ -62,7 +66,13 @@ function hull(points) {
   const half = ps => {
     const stack = []
     for(const p of ps) {
-      while(stack.length>=2 && cross(stack.at(-2),stack.at(-1),p)<=0)stack.pop()
+      // A projected 3D edge can contain several coplanar vertices. A
+      // float-sized deviation from the line is not a second corner.
+      while(stack.length>=2){
+        const a=stack.at(-2),b=stack.at(-1)
+        if(cross(a,b,p)>1e-5*Math.hypot(p[0]-a[0],p[1]-a[1]))break
+        stack.pop()
+      }
       stack.push(p)
     }
     stack.pop()
@@ -232,11 +242,11 @@ function balanceSpans(f,n,across,polygon){
 }
 // Read the original mask throughout. Only trim a lone lateral overhang
 // off a solid 2×2 patch. Protect diagonals, narrow lines and colour joins.
-function supportedMask(raw,n,across){
+function supportedMask(raw,n,across,f){
   const kept=raw.slice(),side=across===1?n:1
   for(let k=0;k<raw.length;k++){
     const bit=raw[k]
-    if(!bit||(bit&(bit-1))||raw[k-side]||raw[k+side])continue
+    if(!bit||f?.[k]>=1-1e-6||(bit&(bit-1))||raw[k-side]||raw[k+side])continue
     for(const d of [across,-across]){
       if(raw[k+d]!==bit||raw[k+2*d]!==bit||raw[k-d]||raw[k-d-side]||raw[k-d+side])continue
       const upper=raw[k+d-side],lower=raw[k+d+side]
@@ -248,8 +258,8 @@ function supportedMask(raw,n,across){
 }
 // The middle of a selected cell can miss the solid. Trace a ray through
 // the centroid of its actual covered portion, before lighting and ink.
-function spanOffsets(mask,coverage,polygon,n){
-  const offsets=new Float32Array(2*n*n)
+function spanOffsets(mask,coverage,polygon,n,offsets){
+  offsets.fill(0)
   mask.forEach((v,k)=>{
     // A half-covered cell can put the centre within the ray tracer's
     // top-left bias. Use an interior sample there too.
@@ -268,7 +278,123 @@ function spanOffsets(mask,coverage,polygon,n){
       offsets[2*k+1]=cy/(3*weight)-y-.5
     }
   })
-  return offsets
+}
+// Vertex ranges and projected local axes come from the same posed solids
+// that the baker traces. Never take a single hull around a concave assembly.
+function partsFrom(buffer,start,earlier){
+  const view=new DataView(buffer,start)
+  const count=view.getUint32(0,true)
+  const table=4+count*8
+  const many=earlier?1:view.getUint32(table,true)
+  const parts=[]
+  let cursor=4
+  for(let s=0;s<many;s++){
+    const p=table+4+12*s
+    const length=earlier?count:view.getUint32(p,true)
+    const points=[]
+    for(let i=0;i<length;i++,cursor+=8){
+      points.push([view.getFloat32(cursor,true),view.getFloat32(cursor+4,true)])
+    }
+    const axis=earlier?[0,0]:[view.getFloat32(p+4,true),view.getFloat32(p+8,true)]
+    parts.push({polygon:hull(points),axis})
+  }
+  return parts
+}
+function spanDirection({polygon,axis},n){
+  const extent=k=>{
+    const values=polygon.map(v=>v[k])
+    return Math.max(...values)-Math.min(...values)
+  }
+  const [x,y]=axis.map(Math.abs)
+  if(Math.max(x,y)<1e-5)return extent(1)>=extent(0)?1:n
+  return y>=x?1:n
+}
+// The analytic baker has no mesh diagonals. At each silhouette vertex
+// the previous and next projected vertices define its local triangle.
+// The median points from that corner through the middle of the far edge.
+function cornerDirections(polygon,n,fallback){
+  return polygon.map(([x,y],i)=>{
+    const a=polygon[(i+polygon.length-1)%polygon.length],b=polygon[(i+1)%polygon.length]
+    const dx=(a[0]+b[0])/2-x,dy=(a[1]+b[1])/2-y
+    const length=Math.hypot(dx,dy)
+    const across=Math.abs(Math.abs(dy)-Math.abs(dx))<1e-6?fallback:Math.abs(dy)>Math.abs(dx)?1:n
+    return {x,y,dx:dx/(length||1),dy:dy/(length||1),across}
+  })
+}
+function closestCorner(corners,x,y){
+  let nearest,dist=Infinity
+  for(const p of corners){
+    const d=(p.x-x)**2+(p.y-y)**2
+    if(d<dist){dist=d;nearest=p}
+  }
+  return nearest
+}
+// Resolve disagreements between row and column sampling locally. Only
+// move the ends of spans. A convex feature cannot split on either axis.
+function vertexSpans(part,f,n,local){
+  const {across,polygon,corners}=part
+  const main=balanceSpans(f,n,across,polygon)
+  if(!local||corners.every(c=>c.across===across))return main
+  const other=balanceSpans(f,n,across===1?n:1,polygon)
+  const rows=new Uint16Array(n),cols=new Uint16Array(n)
+  for(let k=0;k<main.length;k++)if(main[k]){rows[Math.floor(k/n)]++;cols[k%n]++}
+  for(let k=0;k<main.length;k++){
+    if(main[k]===other[k])continue
+    const i=k%n,j=Math.floor(k/n)
+    if(closestCorner(corners,i+.5-n/2,j+.5-n/2).across===across)continue
+    if(other[k]){
+      if(rows[j]&&!main[k-1]&&!main[k+1]||cols[i]&&!main[k-n]&&!main[k+n])continue
+      rows[j]++;cols[i]++
+    }else{
+      if(main[k-1]&&main[k+1]||main[k-n]&&main[k+n])continue
+      rows[j]--;cols[i]--
+    }
+    main[k]=other[k]
+  }
+  return main
+}
+function sampleParts(parts,n,balance,trim,offsets,local,shared){
+  const strict=new Uint16Array(n*n),spans=new Uint16Array(n*n),mask=new Uint16Array(n*n)
+  parts.forEach(({polygon},s)=>{
+    const bit=1<<s
+    const across=spanDirection(parts[s],n)
+    const f=areas(polygon,n)
+    parts[s].across=across
+    parts[s].fraction=f
+    parts[s].corners=cornerDirections(polygon,n,across)
+    const selected=balance?vertexSpans(parts[s],f,n,local):new Uint8Array(n*n)
+    for(let k=0;k<f.length;k++){
+      if(f[k]>.5000001){
+        strict[k]|=bit
+        if(!balance)selected[k]=1
+      }
+      if(selected[k])spans[k]|=bit
+    }
+    parts[s].selected=selected
+  })
+  // Coplanar parts that share a side have one owner along the cut.
+  // True depth intersections keep both samples for the Rust depth test.
+  if(balance&&shared){
+    const [a,b]=parts
+    for(let k=0;k<mask.length;k++){
+      const left=a.fraction[k],right=b.fraction[k]
+      if(left<=1e-6||right<=1e-6)continue
+      const owner=left+right>.5000001?(left>=right?1:2):0
+      spans[k]=owner
+      a.selected[k]=+(owner===1)
+      b.selected[k]=+(owner===2)
+    }
+  }
+  parts.forEach(({selected,across,fraction,polygon},s)=>{
+    const bit=1<<s
+    const kept=trim?supportedMask(selected,n,across,fraction):selected
+    for(let k=0;k<kept.length;k++){
+      if(shared&&selected[k]&&parts[1-s].fraction[k]>1e-6)kept[k]=1
+      if(kept[k])mask[k]|=bit
+    }
+    if(balance)spanOffsets(kept,fraction,polygon,n,offsets.subarray(s*2*n*n,(s+1)*2*n*n))
+  })
+  return {strict,spans,mask}
 }
 let inspect, chosen
 function probe(e){
@@ -278,57 +404,63 @@ function probe(e){
 }
 function draw() {
   if(!engine)return
-  if(kind===3){
+  if(kind===3||kind===6){
     inputs.width.max=Math.min(18,state.size)
     for(const input of inputs.width.pair)input.max=inputs.width.max
     if(state.width>inputs.width.max)set('width',inputs.width.max)
   }
   const {turn,tilt,yaw,size,width,sides,x,y}=state
   const area=el('area').checked
-  const balance=area&&kind<4&&el('balance').checked
+  const balance=area&&el('balance').checked
+  const local=balance&&el('local').checked
+  el('corners').hidden=!balance
+  el('directions').disabled=!local
+  if(kind===6)engine.guard(state.span,state.thick,state.depth)
   el('refine').hidden=!area&&playing!=='rock'
   for(const id of ['trim','balance'])el(id).parentElement.hidden=!area
-  el('balance').disabled=kind>=4
   el('earlier').disabled=kind===0 || kind===2 || kind>=4 || area
   el('area').disabled=el('earlier').checked
   const stride=engine.stride()
-  const bake = (connect,mask=area)=>engine.bake(kind,turn,tilt,yaw,size,width,sides,x,y,+el('ink').checked,+connect,mask?(balance?2:1):0)
+  const ink=el('ink').checked
+  const bake = (connect,mask=area,outline=ink)=>engine.bake(kind,turn,tilt,yaw,size,width,sides,x,y,+outline,+connect,mask?(balance?2:1):0)
   const base=bake(false,false)
   const start=base+stride*stride*4
-  const count=new Uint32Array(engine.memory.buffer,start,1)[0]
-  const verts=new Float32Array(engine.memory.buffer,start+4,2*count)
-  const vertices=Array.from({length:count},(_,i)=>[verts[2*i],verts[2*i+1]])
-  const polygons=kind<4?[hull(vertices)]:[hull(vertices.slice(0,count/2)),hull(vertices.slice(count/2))]
+  const parts=partsFrom(engine.memory.buffer,start,el('earlier').checked)
+  const polygons=parts.map(p=>p.polygon)
   const tests=polygons.map(poly=>coverage(kind,poly,turn,tilt,yaw,size,x,y))
-  const fractions=polygons.map(poly=>areas(poly,stride))
-  const strict=new Uint8Array(stride*stride)
-  // Discard floating point noise at an exact half-pixel tie.
-  fractions.forEach((f,s)=>f.forEach((v,i)=>{if(v>0.5000001)strict[i]|=1<<s}))
-  const extent=axis=>{
-    const values=vertices.map(v=>v[axis])
-    return Math.max(...values)-Math.min(...values)
-  }
-  const across=extent(1)>=extent(0)?1:stride
-  const spans=balance?balanceSpans(fractions[0],stride,across,polygons[0]):strict
-  const mask=area&&el('trim').checked?supportedMask(spans,stride,across):spans
-  if(area)new Uint8Array(engine.memory.buffer,engine.mask(),mask.length).set(mask)
-  if(balance){
-    const offsets=spanOffsets(mask,fractions[0],polygons[0],stride)
-    new Float32Array(engine.memory.buffer,engine.offsets(),offsets.length).set(offsets)
-  }
+  const offsets=balance?new Float32Array(engine.memory.buffer,engine.offsets(),parts.length*stride*stride*2):null
+  const {strict,spans,mask}=sampleParts(parts,stride,balance,area&&el('trim').checked,offsets,local,kind===4)
+  if(area)new Uint16Array(engine.memory.buffer,engine.mask(),mask.length).set(mask)
+  const name=s=>kind===6?['Blade','Guard'][s]:kind===4||kind===5?['Blue','Coral'][s]:'Part '+(s+1)
+  const direction=p=>p.across===1?'rows':'columns'
+  const rowCount=parts.reduce((sum,p)=>sum+p.corners.filter(v=>v.across===1).length,0)
+  const axes=local?'Corners by scan direction · '+rowCount+' horizontal · '+(parts.reduce((sum,p)=>sum+p.corners.length,0)-rowCount)+' vertical':parts.length<=2?parts.map((p,s)=>(parts.length>1?name(s)+' ':'Balanced ')+direction(p)).join(' · '):
+    parts.filter(p=>p.across===1).length+' along rows · '+parts.filter(p=>p.across!==1).length+' along columns'
   const read=ptr=>new Uint8Array(engine.memory.buffer,ptr,stride*stride*4)
   const join=el('join').checked&&!el('earlier').checked
-  const raw=el('diff').checked&&join?read(area?bake(false):base).slice():null
-  const data=read(join||area?bake(join):base)
-  const half = Math.ceil(size*(kind===1?0.88:kind===3?0.5*Math.hypot(1,Math.min(width/size,1)*1.06):0.52))+4
+  // An overlap outline can hide a filled cell. Test the actual uninked
+  // depth result, independently of the visible outline and the PNG.
+  const check=el('diff').checked
+  const raw=check&&join?read(bake(false,area,false)).slice():null
+  const clean=check&&ink?read(bake(join,area,false)).slice():null
+  const data=read(join||area||clean?bake(join):base)
+  const bladeRadius=Math.hypot(size,width*1.06)/2
+  const guardRadius=Math.hypot(state.span/2,Math.abs(state.depth)+width*.175+.4,size*.24+state.thick/2)
+  const radius=kind===6?Math.max(bladeRadius,guardRadius):kind===3?bladeRadius:size*(kind===1?.88:kind>=7?.62:.52)
+  const half=Math.ceil(radius)+4
   inspect=()=>{
     if(!chosen){
-      el('probe').textContent=balance?'Balanced '+(across===1?'rows':'columns')+' · Tap a pixel to measure.':area?'Over 50% per shape · Tap to measure.':'Centre sample · Tap a pixel to measure coverage.'
+      el('probe').textContent=balance?axes+' · Tap a pixel.':area?'Over 50% per shape · Tap to measure.':'Centre sample · Tap a pixel to measure coverage.'
       return
     }
     const [i,j]=chosen.map(v=>Math.floor(2*half*v))
     const k=(j+stride/2)*stride+i+stride/2
-    const values=fractions.map((f,s)=>(fractions.length>1?(s?'Coral ':'Blue '):'')+(100*f[k]).toFixed(2)+'%')
+    const values=parts.flatMap(({fraction,corners},s)=>{
+      if(parts.length>2&&!fraction[k])return []
+      const dir=local&&fraction[k]?' '+direction(closestCorner(corners,i+.5,j+.5)):''
+      return [(parts.length>1?name(s)+' ':'')+(100*fraction[k]).toFixed(2)+'%'+dir]
+    })
+    if(!values.length)values.push('0%')
     el('probe').textContent='('+i+', '+j+')  '+values.join(' · ')+(mask[k]!==spans[k]?' · trimmed':strict[k]!==spans[k]?(spans[k]?' · span added':' · span removed'):'')
   }
   inspect()
@@ -357,13 +489,14 @@ function draw() {
         bottom=Math.max(j,bottom)
       }else lines++
     }
-    const added=raw&&raw[p+3]!==255&&cover===255
+    const fill=(clean||data)[p+3]===255
+    const added=raw&&raw[p+3]!==255&&fill
     if(added)links++
     if(el('diff').checked){
       const inside=area?mask[p/4]!==0:tests.some(test=>test(i+.5,j+.5))
       if(added){color='#75ed9e'}
-      else if(!inside&&cover===255){extra++;color='#ff668b'}
-      if(inside&&cover!==255){missing++;color='#ffdf69'}
+      else if(!inside&&fill){extra++;color='#ff668b'}
+      if(inside&&!fill){missing++;color='#ffdf69'}
     }
     if(color){
       ctx.fillStyle=color
@@ -393,16 +526,33 @@ function draw() {
     ctx.strokeStyle='#ffce85'
     ctx.stroke()
   }
+  if(local&&el('directions').checked){
+    // Show the actual projected median. Colour encodes the scan direction.
+    for(const {corners} of parts)for(let i=0;i<corners.length;i+=Math.ceil(corners.length/32)){
+      const {x,y,dx,dy,across}=corners[i]
+      const u=centre+x*cell,v=centre+y*cell
+      const len=Math.min(1.7*cell,22*devicePixelRatio)
+      ctx.beginPath()
+      ctx.moveTo(u,v)
+      ctx.lineTo(u+dx*len,v+dy*len)
+      ctx.lineCap='round'
+      const tint=across===1?'#99e3c2':'#ff8299'
+      for(const [w,color] of [[4,'#191a32'],[2,tint]]){
+        ctx.lineWidth=w*devicePixelRatio
+        ctx.strokeStyle=color
+        ctx.stroke()
+      }
+    }
+  }
   el('rule').textContent=balance?'The reference balances coverage per span and preserves flat ends.':area?'Each polygon must cover over half a pixel.':'The reference checks pixel centres with a top-left tie break.'
   el('overrides').hidden=!area
-  const removed=mask===spans?0:mask.reduce((count,m,k)=>count+(m!==spans[k]),0)
-  el('overrides').textContent=(balance?'Balance each '+(across===1?'row':'column')+' and keep flat ends straight.':'Count a pixel only above half coverage.')+
-    (kind>=4?' Span balancing needs a single solid.':'')+
+  const removed=mask.reduce((count,m,k)=>count+(!m&&!!spans[k]),0)
+  el('overrides').textContent=(local?'Each corner uses its projected triangle.'+(el('directions').checked?' Mint marks rows, pink marks columns.':''):balance?(parts.length>1?'Balance each part separately, then resolve depth and ink.':'Balance each '+(parts[0].across===1?'row':'column')+' and keep flat ends straight.'):'Count a pixel only above half coverage.')+
     (removed?' Trimmed '+removed+(removed===1?' pixel.':' pixels.'):'')+
     (join?' Thin strokes can still be joined.':'')
   el('errors').hidden=!el('diff').checked
   el('info').hidden=el('diff').checked
-  el('label').textContent=turn+'°'+(kind===0||kind===2||kind>=4?' · 2D':'')
+  el('label').textContent=turn+'°'+([0,2,4,5].includes(kind)?' · 2D':kind>=6?' · '+parts.length+' parts':'')
   const bounds=full?(right-left+1)+'×'+(bottom-top+1)+' px · ':''
   el('measure').textContent=el('diff').checked?extra+' extra · '+missing+' missing'+(links?' · '+links+' joined':''):bounds+full+' fill · '+lines+' ink'
 }
@@ -466,7 +616,7 @@ for(const button of document.querySelectorAll('.stops button')){
 el('reset').onclick=()=>{
   pause()
   for(const [id,item] of Object.entries(inputs))set(id,id==='turn'?0:item.initial)
-  for(const id of toggles)el(id).checked=!['diff','area','balance'].includes(id)
+  for(const id of toggles)el(id).checked=!['diff','area','balance','directions'].includes(id)
   draw()
 }
 el('save').onclick=()=>{

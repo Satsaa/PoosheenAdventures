@@ -13,6 +13,8 @@ use pa_art::{
 };
 use std::cell::RefCell;
 
+mod fixtures;
+
 const PX: f32 = 32.;
 // Half the longest projected diagonal of a 48 px cube, plus offset and ink.
 const N: usize = 96;
@@ -23,8 +25,8 @@ pub extern "C" fn stride() -> usize {
 }
 
 thread_local! {
-    static OFFSETS: RefCell<[[f32; 2]; N * N]> = const { RefCell::new([[0.; 2]; N * N]) };
-    static MASK: RefCell<[u8;N*N]> = const {RefCell::new([0;N*N])};
+    static OFFSETS: RefCell<Vec<[f32; 2]>> = const { RefCell::new(Vec::new()) };
+    static MASK: RefCell<[u16;N*N]> = const {RefCell::new([0;N*N])};
     #[cfg(test)]
     static RIDGE: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
     static OUTPUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
@@ -32,7 +34,7 @@ thread_local! {
 
 /// One bit per solid, computed from the projected vertices by the inspector.
 #[unsafe(no_mangle)]
-pub extern "C" fn mask() -> *mut u8 {
+pub extern "C" fn mask() -> *mut u16 {
     MASK.with_borrow_mut(|m| m.as_mut_ptr())
 }
 
@@ -50,7 +52,8 @@ fn pixel(x: i32, y: i32) -> Option<usize> {
 }
 
 /// RGB and coverage per game pixel, then the projected vertices of the
-/// ideal solid in pixel units, as pairs of floats. The next bake replaces it.
+/// solids in pixel units, as pairs of floats. Followed by part count and
+/// (vertex count, projected axis x, y) per part. The next bake replaces it.
 #[unsafe(no_mangle)]
 pub extern "C" fn bake(
     kind: u32,
@@ -71,13 +74,6 @@ pub extern "C" fn bake(
     let r = if pair { len / 4. } else { len / 2. };
     let half = width.clamp(1., size.max(1.).min(48.)) / (2. * PX);
     let sides = sides.clamp(3, 8);
-    let mut points = Vec::new();
-    let mut ring = |count: u32, radius: f32, z: f32| {
-        for k in 0..count {
-            let t = std::f32::consts::TAU * (k as f32 + 0.5) / count as f32;
-            points.push([radius * t.sin(), radius * t.cos(), z]);
-        }
-    };
     let prism = |sides: u32, radius: f32, height: f32, at: f32| Shape::Crystal {
         sides: sides as f32,
         foot: radius,
@@ -90,42 +86,22 @@ pub extern "C" fn bake(
     };
     let mut scale = [1.; 3];
     let (shape, at, turn) = match kind {
-        0 => {
-            ring(1024, r, 0.);
-            (
-                Shape::Drum {
-                    r,
-                    half: 0.,
-                    round: 0.,
-                },
-                [0.; 3],
-                [-90., 0., 0.],
-            )
-        }
-        1 => {
-            for a in [-r, r] {
-                for b in [-r, r] {
-                    for c in [-r, r] {
-                        points.push([a, b, c])
-                    }
-                }
-            }
-            (Shape::Box([r; 3], 0.), [0.; 3], [0.; 3])
-        }
-        2 | 4 | 5 => {
-            // A single plane, with one vertex per corner and no side walls.
-            ring(sides, r, 0.);
-            (prism(sides, r, 0., 1.), [0.; 3], [-90., 0., 0.])
-        }
+        0 => (
+            Shape::Drum {
+                r,
+                half: 0.,
+                round: 0.,
+            },
+            [0.; 3],
+            [-90., 0., 0.],
+        ),
+        1 => (Shape::Box([r; 3], 0.), [0.; 3], [0.; 3]),
+        2 | 4 | 5 => (prism(sides, r, 0., 1.), [0.; 3], [-90., 0., 0.]),
         _ => {
             // A single closed solid, straight from the heel to the shoulders.
             // Only the last fifth narrows. No internal seam at the point.
             let radius = half * std::f32::consts::SQRT_2;
             let shoulder = 0.8;
-            for z in [0., len * shoulder] {
-                ring(4, radius, z);
-            }
-            points.push([0., 0., len]);
             scale[1] = 0.35;
             (prism(4, radius, len, shoulder), [0., 0., -r], [0.; 3])
         }
@@ -205,21 +181,27 @@ pub extern "C" fn bake(
             }
         }
     }
+    if kind >= 6 {
+        fixtures::append(&mut model, kind, len, half, &mut scale);
+    }
     let orient = Mat::turn(base).then(&Mat::turn(local));
-    let vertices: Vec<_> = model
-        .parts
-        .iter()
-        .flat_map(|part| {
-            let rotation = Mat::turn(part.turn);
-            points.iter().map(move |&v| {
-                let p = add(
-                    offset,
-                    orient.times(each(scale, add(part.at, rotation.times(v)))),
-                );
-                [p[0] * PX, -p[2] * PX]
-            })
-        })
-        .collect();
+    let mut vertices = Vec::new();
+    let mut ranges = Vec::new();
+    assert!(model.parts.len() <= u16::BITS as usize);
+    for part in &model.parts {
+        let rotation = Mat::turn(part.turn);
+        let (points, axis) = fixtures::geometry(part.shape);
+        let dir = orient.times(each(scale, rotation.times(axis)));
+        ranges.push((points.len() as u32, dir[0], -dir[2]));
+        for v in points {
+            let p = add(
+                offset,
+                orient.times(each(scale, add(part.at, rotation.times(v)))),
+            );
+            vertices.push([p[0] * PX, -p[2] * PX]);
+        }
+    }
+    OFFSETS.with_borrow_mut(|samples| samples.resize(model.parts.len() * N * N, [0.; 2]));
     let baker = Baker::new(&model, PX as u16).continuous(continuous != 0);
     let b = if area != 0 {
         MASK.with_borrow(|mask| {
@@ -228,7 +210,8 @@ pub extern "C" fn bake(
             let baker = baker.coverage(&keep);
             if area == 2 {
                 OFFSETS.with_borrow(|samples| {
-                    let offset = |x, y| pixel(x, y).map_or([0.; 2], |i| samples[i]);
+                    let offset =
+                        |s: usize, x, y| pixel(x, y).map_or([0.; 2], |i| samples[s * N * N + i]);
                     baker.sample_offsets(&offset).bake("idle", 0, Dir8::S)
                 })
             } else {
@@ -293,6 +276,12 @@ pub extern "C" fn bake(
                 out.extend(d.to_le_bytes());
             }
         }
+        out.extend((ranges.len() as u32).to_le_bytes());
+        for (count, x, y) in ranges {
+            out.extend(count.to_le_bytes());
+            out.extend(x.to_le_bytes());
+            out.extend(y.to_le_bytes());
+        }
         out.as_ptr()
     })
 }
@@ -321,6 +310,47 @@ mod tests {
         assert_eq!(fill().len(), 18);
     }
 
+    fn filled_colors() -> BTreeSet<[u8; 3]> {
+        OUTPUT.with_borrow(|buf| {
+            buf[..N * N * 4]
+                .chunks_exact(4)
+                .filter(|p| p[3] == 255)
+                .map(|p| [p[0], p[1], p[2]])
+                .collect()
+        })
+    }
+
+    #[test]
+    fn point_contact_has_no_third_color() {
+        bake(5, 78., 0., 0., 28., 4., 5, 0.19, 0.38, 1, 1, 0);
+        assert_eq!(filled_colors().len(), 2);
+    }
+
+    #[test]
+    fn sharp_box_has_one_continuous_bevel_between_two_flat_colors() {
+        for ink in [0, 1] {
+            bake(1, 49.1, 0., -10.9, 28., 4., 5, 0.19, 0.38, ink, 1, 0);
+            let line = RIDGE.with_borrow(|cells| cells.iter().copied().collect::<BTreeSet<_>>());
+            assert!(line.len() >= 20);
+            connected(line, 49);
+            assert_eq!(filled_colors().len(), 3);
+        }
+    }
+
+    #[test]
+    fn nearer_guard_wins_the_crossing() {
+        let color = |depth| {
+            fixtures::guard(20., 4., depth);
+            bake(6, 0., 0., 0., 32., 4., 5, 0., 0., 0, 1, 0);
+            let i = 4 * ((N / 2 + 7) * N + N / 2);
+            OUTPUT.with_borrow(|buf| [buf[i], buf[i + 2]])
+        };
+        let [red, blue] = color(2.);
+        assert!(red > blue);
+        let [red, blue] = color(-2.);
+        assert!(blue > red);
+    }
+
     #[test]
     fn polygons_have_no_side_walls() {
         for kind in [0, 2, 4, 5] {
@@ -330,13 +360,7 @@ mod tests {
                 bake(kind, 27., 0., 0., 28., 1., sides, 0., 0., 0, 0, 0);
                 assert!(!fill().is_empty());
                 bake(kind, 27., 55., 12., 28., 1., sides, 0., 0., 0, 1, 0);
-                let colors = OUTPUT.with_borrow(|buf| {
-                    buf[..N * N * 4]
-                        .chunks_exact(4)
-                        .filter(|t| t[3] == 255)
-                        .map(|t| [t[0], t[1], t[2]])
-                        .collect::<BTreeSet<_>>()
-                });
+                let colors = filled_colors();
                 assert_eq!(colors.len(), if kind >= 4 { 2 } else { 1 });
             }
         }

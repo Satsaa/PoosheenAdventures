@@ -6,8 +6,8 @@ use crate::vec::{add, dot, mul, unit};
 use content::model::{Shape, V3};
 
 pub(crate) struct Ridge {
-    pixels: Vec<bool>,
-    pub normal: V3,
+    pixels: Vec<u8>,
+    normals: [V3; 3],
 }
 
 impl Ridge {
@@ -17,6 +17,44 @@ impl Ridge {
         let p = &m.placed;
         if !m.cuts.is_empty() {
             return None;
+        }
+        // Each pair of visible box faces meets in one straight edge.
+        // Project it once, with one normal for its entire run. Ignore
+        // rounded, textured or cut surfaces and nearly edge-on faces.
+        if let Shape::Box(half, 0.) = p.shape
+            && solid.pieces.len() == 1
+            && m.grain.is_none()
+        {
+            let view = p.way_in(sight);
+            let corner: V3 = std::array::from_fn(|i| -view[i].signum() * half[i]);
+            let axis = |i: usize| {
+                let mut n = [0.; 3];
+                n[i] = -view[i].signum();
+                unit(p.way_out(n))
+            };
+            let mut out = None;
+            let root = camera.flat(p.world(corner)).map(|d| d * camera.px);
+            let sides: [_; 3] = std::array::from_fn(|i| {
+                let mut far = corner;
+                far[i] = -far[i];
+                camera.flat(p.world(far)).map(|d| d * camera.px)
+            });
+            for k in 0..3 {
+                let (i, j) = ((k + 1) % 3, (k + 2) % 3);
+                let end = sides[k];
+                let dx = end[0] - root[0];
+                let dy = end[1] - root[1];
+                let length = dx.hypot(dy);
+                let breadth =
+                    |s: usize| (dx * (sides[s][1] - root[1]) - dy * (sides[s][0] - root[0])).abs();
+                if length < 1. || breadth(i).min(breadth(j)) < length {
+                    continue;
+                }
+                let ridge = out.get_or_insert_with(|| Self::empty(layer));
+                ridge.normals[k] = unit(add(axis(i), axis(j)));
+                ridge.trace(layer, [root, end, end], k as u8);
+            }
+            return out;
         }
         let (points, normal) = match p.shape {
             // The common corner of the two visible faces of a four-sided
@@ -81,7 +119,20 @@ impl Ridge {
             _ => return None,
         };
         let points = points.map(|v| camera.flat(v).map(|d| d * camera.px));
-        let mut pixels = vec![false; layer.away.len()];
+        let mut ridge = Self::empty(layer);
+        ridge.normals[0] = normal;
+        ridge.trace(layer, points, 0);
+        Some(ridge)
+    }
+
+    fn empty(layer: &super::Layer) -> Box<Self> {
+        Box::new(Self {
+            pixels: vec![u8::MAX; layer.away.len()],
+            normals: [[0.; 3]; 3],
+        })
+    }
+
+    fn trace(&mut self, layer: &super::Layer, points: [[f32; 2]; 3], edge: u8) {
         // Follow the same shoulder into the tip. If a centre falls outside
         // a clipped edge, choose the next nearest covered cell in this row.
         // Never paint a new silhouette pixel or resume beyond a gap.
@@ -128,17 +179,17 @@ impl Ridge {
                         (layer.away[i] < super::NOTHING).then_some(i)
                     });
                 if let Some(i) = found {
-                    pixels[i] = true;
+                    self.pixels[i] = edge;
                     last = Some(at);
                 } else if last.is_some() {
                     break 'ridge;
                 }
             }
         }
-        Some(Box::new(Self { pixels, normal }))
     }
 
-    pub fn contains(&self, frame: super::Frame, x: i32, y: i32) -> bool {
-        frame.index(x, y).is_some_and(|i| self.pixels[i])
+    pub fn normal(&self, frame: super::Frame, x: i32, y: i32) -> Option<V3> {
+        let i = frame.index(x, y)?;
+        self.normals.get(self.pixels[i] as usize).copied()
     }
 }

@@ -6,7 +6,7 @@ import {test} from 'node:test'
 // Load only the projection math, without the inspector's browser controls.
 const source=readFileSync(new URL('./shapes.js',import.meta.url),'utf8')
 const math=source.slice(source.indexOf('const cross ='),source.indexOf('let inspect'))
-const {areas,balanceSpans,supportedMask}=new Function(math+';return {areas,balanceSpans,supportedMask}')()
+const {areas,balanceSpans,supportedMask,sampleParts}=new Function(math+';return {areas,balanceSpans,supportedMask,sampleParts}')()
 const n=24
 function blade(angle,tilt=0){
   const c=Math.cos(angle*Math.PI/180),s=Math.sin(angle*Math.PI/180)
@@ -16,7 +16,8 @@ function blade(angle,tilt=0){
     .map(([x,y])=>[x*c-y*s,x*s+y*c])
   const across=Math.abs(c)>=Math.abs(s)?1:n
   const raw=balanceSpans(areas(polygon,n),n,across,polygon)
-  return [raw,supportedMask(raw,n,across)]
+  const {spans,mask}=sampleParts([{polygon,axis:[s,-c]}],n,true,true,new Float32Array(2*n*n),true,false)
+  return [raw,supportedMask(raw,n,across),spans,mask]
 }
 function strips(mask,step){
   return Array.from({length:n},(_,i)=>
@@ -65,5 +66,32 @@ test('a partially covered straight end retains both corners as it turns',()=>{
       assert.equal(end.replaceAll('0','').length,4,'flat end at '+angle+'°')
       assert.match(end,/1111/)
     }
+  }
+})
+
+test('blade and guard cover the crossing independently and leave four open corners',()=>{
+  const parts=[
+    {polygon:[[-2,-6],[0,-10],[2,-6],[2,9],[-2,9]],axis:[0,-1]},
+    {polygon:[[-8,2],[8,2],[8,4],[-8,4]],axis:[1,0]}
+  ]
+  const {mask}=sampleParts(parts,n,true,true,new Float32Array(4*n*n),true,false)
+  const at=(x,y)=>mask[(n/2+y)*n+n/2+x]
+  assert.deepEqual(parts.map(p=>p.across),[1,n])
+  assert.equal(at(0,3),3)
+  assert.equal(at(0,-3),1)
+  assert.equal(at(-5,3),2)
+  for(const x of [-4,3])for(const y of [0,5])assert.equal(at(x,y),0)
+})
+
+test('triangle corners follow their medians and a shared diagonal has a single owner',()=>{
+  const parts=[
+    {polygon:[[-6,-6],[6,-6],[6,6]],axis:[0,0]},
+    {polygon:[[-6,-6],[6,6],[-6,6]],axis:[0,0]}
+  ]
+  const {mask}=sampleParts(parts,n,true,true,new Float32Array(4*n*n),true,true)
+  assert.deepEqual(parts[0].corners.map(v=>v.across),[n,1,1])
+  for(let y=-6;y<6;y++)for(let x=-6;x<6;x++){
+    const bit=mask[(n/2+y)*n+n/2+x]
+    assert.ok(bit===1||bit===2)
   }
 })
