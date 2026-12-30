@@ -1,0 +1,19 @@
+(
+    name: "The noon fine",
+    about: "At noon the keeper checks both clocks against the sun. Whichever is slow owes a penny.",
+    serves: ["room", "passage", "treasure", "treasure-room", "key", "switch", "hub", "hoard"],
+    at: [(at: "solar", weight: 96), (at: "castle", weight: 1.4)],
+    weight: 0.0219,
+    place: Head,
+    lay: [
+        "t.W.t",
+        " cUc ",
+        " ... ",
+    ],
+    key: {
+        't': Things([("tall-clock", 1)]),
+        'W': Things([("noon-wheel", 1)]),
+        'U': Things([("golden-urn", 1)]),
+        'c': Things([("coin-spill", 1)]),
+    },
+)

@@ -1,0 +1,8 @@
+(
+    name: "Daykeeper",
+    about: "The little blue sphere has a single painted window. Once a year the sun shines straight through it.",
+    tags: ["solar", "sun", "glow", "pillar"],
+    models: [("daykeeper", 1)],
+    solid: true,
+    light: (color: 0xffb443, reach: 3.8, height: 0.78, power: 0.7, flicker: 0.10),
+)

@@ -448,6 +448,58 @@ pub fn build(brief: &Brief, content: &Content, seed: u64) -> (Inside, Plan) {
     found.unwrap_or_else(|| attempt(brief, content, &rng, true).expect("it takes any layout"))
 }
 
+/// A place can have been occupied by somebody else before its current keepers.
+/// Choose that influence once per building. All rooms draw independently from
+/// the two styles, keeping one recognizable local palette across floors.
+fn furnishings(brief: &Brief, content: &Content, own: Ref<Theme>, rng: &mut Rng) -> Theme {
+    let local = &content.themes[own];
+    let mut result = local.clone();
+    let here = |word: &str| brief.has_word(content, word);
+    let common = |word: &str| local.tags.iter().any(|tag| tag.0 == word);
+    let choices = content.themes.iter().map(|(r, _, other)| {
+        if own == r {
+            return 0.;
+        }
+        let affinity = other
+            .tags
+            .iter()
+            .filter(|t| common(&t.0) || here(&t.0))
+            .count();
+        let same_use = other.of.iter().any(|t| here(&t.0));
+        let local_fit = scheme::liked(&other.at, here).clamp(0.06, 16.).sqrt();
+        let overlap = (1 + affinity * affinity) as f64;
+        overlap * local_fit * if same_use { 1. } else { 0.14 }
+    });
+    let Some(i) = rng.weighted(choices.collect::<Vec<_>>()) else {
+        return result;
+    };
+    let other = &content.themes[Ref::new(i as u16)];
+    // Preserve each list's internal proportions, independently of its length.
+    fn borrow<T: Clone>(local: &mut Vec<(T, f32)>, foreign: &[(T, f32)], proportion: f32) {
+        let total = |list: &[(T, f32)]| list.iter().map(|e| e.1).sum::<f32>();
+        let weight = total(foreign);
+        if weight <= 0. || local.is_empty() {
+            return;
+        }
+        let scale = proportion * total(local) / weight;
+        local.extend(foreign.iter().map(|(entry, w)| (entry.clone(), w * scale)));
+    }
+    let share = rng.range(0.05, 0.36) as f32;
+    borrow(&mut result.clutter, &other.clutter, share);
+    borrow(&mut result.pillars, &other.pillars, share * 0.66);
+    borrow(&mut result.lamps, &other.lamps, share * 0.54);
+    borrow(&mut result.glow, &other.glow, share * 0.8);
+    borrow(&mut result.accent, &other.accent, share * 0.48);
+    // Foes use words as preferences. Nothing here changes the traversal
+    // requirements, structural materials or solvability of a puzzle.
+    if rng.chance(f64::from(share))
+        && let Some(hint) = rng.pick(&other.foes)
+    {
+        result.foes.push(hint.clone());
+    }
+    result
+}
+
 /// Builds it from one plan. `None` where that has no layout that keeps all rules, unless `anyhow`.
 fn attempt(brief: &Brief, content: &Content, rng: &Rng, anyhow: bool) -> Option<(Inside, Plan)> {
     let scheme = scheme::draw(brief, content, &rng.fork("scheme"));
@@ -455,7 +507,12 @@ fn attempt(brief: &Brief, content: &Content, rng: &Rng, anyhow: bool) -> Option<
     story.have.clone_from(&brief.have);
     let cast = cast(brief, content, &scheme, &story, &rng.fork("cast"));
     let lords = lord::choose(brief, content, &scheme, &cast, &rng.fork("lords"));
-    let theme = &content.themes[scheme.theme];
+    let theme = &furnishings(
+        brief,
+        content,
+        scheme.theme,
+        &mut rng.fork("previous keepers"),
+    );
     let place = &content.places[brief.place];
     let great = |p: &Path| match &p.bar {
         Bar::Spend(_) => stoppers(content, |n| matches!(n, Need::Spend(_)))

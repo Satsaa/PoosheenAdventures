@@ -12,7 +12,7 @@
     chasms: 0.83,
     lamps: [("choir-lamp", 5), ("candle-stand", 1)],
     glow: [("choir-lamp", 3), ("wax-candles", 1)],
-    pillars: [("choir-lamp", 3), ("gilded-pillar", 2), ("weeping-statue", 0.4)],
+    pillars: [("choir-chimes", 2.6), ("choir-lamp", 3), ("gilded-pillar", 2), ("weeping-statue", 0.4)],
     clutter: [("wax-candles", 2), ("book-pile", 1), ("floating-stone", 0.8), ("star-lily", 2), ("golden-urn", 0.3)],
     divider: "gilded-rail",
     bridge: "stone-bridge",

@@ -1,0 +1,8 @@
+(
+    name: "Rain thief",
+    about: "The first drop is for the roots. After that it snaps at anything that moves.",
+    tags: ["jungle", "plant", "glow", "curio"],
+    models: [("rain-thief", 1)],
+    refills: 1,
+    light: (color: 0xb4e742, reach: 1.8, height: 0.78, power: 0.7, flicker: 0.10),
+)

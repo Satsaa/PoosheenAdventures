@@ -1,0 +1,19 @@
+(
+    name: "The bailiffs",
+    about: "The guards are chained down. Judging by the marks, the coffer gets about.",
+    serves: ["room", "treasure", "treasure-room", "key", "secret", "hub", "hoard", "prize"],
+    at: [(at: "infernal", weight: 96), (at: "fire-temple", weight: 1.5)],
+    weight: 0.0229,
+    lay: [
+        "s.H.s",
+        " bCb ",
+        " .d. ",
+    ],
+    key: {
+        's': Things([("chained-statue", 1)]),
+        'H': Things([("hell-seal", 1)]),
+        'C': Things([("iron-coffer", 1)]),
+        'b': Things([("bones", 3), ("black-shards", 2), ("ember-crack", 1)]),
+        'd': Things([("drag-marks", 1)]),
+    },
+)

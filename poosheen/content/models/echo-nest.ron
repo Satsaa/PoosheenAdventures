@@ -1,0 +1,15 @@
+(
+    skins: [(ramp: "night-rock"), (ramp: "violet"), (ramp: "mint", glow: 0.8), (ramp: "sky", glow: 0.7)],
+    bones: [(name: "glow", at: (0, 0, 0.12))],
+    parts: [
+        (skin: 0, times: 7, shape: Crystal(sides: 5, foot: 0.133, wide: 0.088, at: 0.55, height: "0.14+0.04*(i%3)"), at: ("0.24*cos(51*i)", "0.24*sin(51*i)", 0)),
+        (skin: 1, times: 5, shape: Bough(to: ("0.36*sin(72*i)", "0.36*cos(72*i)", "0.49+0.074*(i%3)"), bow: ("0.27*cos(72*i)", "-0.27*sin(72*i)", 0.1), from_r: 0.076, to_r: 0.005), at: (0, 0, 0.06)),
+        (bone: "glow", skin: 2, times: 3, shape: Egg((0.093, 0.087, 0.154)), at: ("0.105*cos(120*i)", "0.105*sin(120*i)", "0.18+0.06*(i%2)")),
+        (bone: "glow", skin: 3, times: 4, shape: Ball(0.029), at: ("0.19*sin(i*147)", "0.19*cos(i*147)", "0.36+0.08*i")),
+    ],
+    clips: {"idle": (seconds: 3.2, frames: 12, tracks: [
+        (bone: "glow", of: Move, waves: [(amount: (0, 0, 0.08))]),
+        (bone: "glow", of: Turn, waves: [(amount: (0, 0, 32))]),
+    ])},
+    views: 1,
+)

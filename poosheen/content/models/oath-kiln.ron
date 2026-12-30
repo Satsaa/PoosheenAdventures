@@ -1,0 +1,22 @@
+(
+    skins: [(ramp: "obsidian", shine: 0.4), (ramp: "rust"), (ramp: "ember", glow: 1), (ramp: "sun", glow: 1, bare: true), (ramp: "bone")],
+    bones: [(name: "breath", at: (0, 0.156, 0.46)), (name: "spark", at: (0, 0, 1.02))],
+    parts: [
+        (skin: 1, shape: Drum(r: 0.38, half: 0.08, round: 0.015), at: (0, 0, 0.09)),
+        (skin: 0, shape: Egg((0.387, 0.332, 0.47)), at: (0, 0, 0.54)),
+        (skin: 1, shape: Ring(r: 0.24, tube: 0.06), turn: (90, 0, 0), at: (0, 0.248, 0.458)),
+        (bone: "breath", skin: 2, shape: Egg((0.225, 0.212, 0.20))),
+        (bone: "breath", skin: 3, shape: Egg((0.125, 0.08, 0.135)), at: (0, 0.149, -0.026)),
+        (skin: 0, times: 3, shape: Limb(to: (0, 0, 0.4), from_r: 0.033, to_r: 0.029), at: ("0.115*(i-2)", 0.398, 0.26)),
+        (skin: 4, mirror: true, shape: Bough(to: (0.126, 0.12, 0.44), bow: (0.17, 0.03, -0.06), from_r: 0.112, to_r: 0.009), at: (0.237, 0, 0.67)),
+        (skin: 1, shape: Ring(r: 0.193, tube: 0.063), at: (0, 0, 0.96)),
+        (skin: 2, shape: Drum(r: 0.152, half: 0.04, round: 0.012), at: (0, 0, 0.971)),
+        (bone: "spark", skin: 3, times: 4, shape: Egg((0.023, 0.023, 0.039)), at: ("0.12*cos(i*139)", "0.12*sin(i*139)", "0.074*i")),
+    ],
+    clips: {"idle": (seconds: 1.35, frames: 10, tracks: [
+        (bone: "breath", of: Swell, waves: [(amount: (0.09, 0.06, 0.12))]),
+        (bone: "spark", of: Move, waves: [(amount: (0.043, 0.012, 0.09))]),
+        (bone: "spark", of: Swell, waves: [(amount: (0.50, 0.50, 0.50), phase: 0.3)]),
+    ])},
+    views: 1,
+)

@@ -1,0 +1,8 @@
+(
+    name: "Bell of the last verse",
+    about: "It rings twice. The second peal comes from somewhere above the ceiling.",
+    tags: ["angelic", "holy", "glow", "pillar"],
+    models: [("choir-chimes", 1)],
+    solid: true,
+    light: (color: 0xb5e7ff, reach: 3.8, height: 0.78, power: 0.7, flicker: 0.10),
+)

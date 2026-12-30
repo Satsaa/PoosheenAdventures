@@ -11,7 +11,7 @@
     liquid: [("deep_water", 1)],
     chasms: 0.8,
     lamps: [("pale-fire", 1)],
-    glow: [("pale-fire", 1)],
+    glow: [("echo-nest", 2.6), ("pale-fire", 1)],
     pillars: [("black-spire", 3), ("rubble", 0.4)],
     clutter: [("black-shards", 3), ("gravel", 1), ("bones", 0.8), ("red-eyes", 0.5), ("ground-eye", 0.4)],
     divider: "rock",

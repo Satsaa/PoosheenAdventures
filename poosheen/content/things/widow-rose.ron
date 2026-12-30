@@ -1,0 +1,8 @@
+(
+    name: "The widow’s rose",
+    about: "A fresh drop at midnight, even in a sealed room. The floor beneath the bloom is worn smooth.",
+    tags: ["vampiric", "grave", "glow", "curio"],
+    models: [("widow-rose", 1)],
+    solid: true,
+    light: (color: 0xfc4774, reach: 1.8, height: 0.78, power: 0.7, flicker: 0.10),
+)

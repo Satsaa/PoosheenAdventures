@@ -1,0 +1,19 @@
+(
+    name: "The third voice",
+    about: "The two harpists go home at dusk. The lamp keeps singing their parts.",
+    serves: ["room", "treasure", "key", "secret", "lookout", "hub", "prize"],
+    at: [(at: "angelic", weight: 96), (at: "temple", weight: 1.5)],
+    weight: 0.025,
+    place: Head,
+    lay: [
+        "hLh",
+        "s.s",
+        ".f.",
+    ],
+    key: {
+        'h': Things([("floor-harp", 1)]),
+        'L': Things([("choir-lamp", 1)]),
+        's': Things([("floor-cushion", 3), ("stool", 1)]),
+        'f': Things([("star-lily", 4), ("glow-bells", 1)]),
+    },
+)

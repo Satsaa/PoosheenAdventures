@@ -1,0 +1,24 @@
+(
+    skins: [(ramp: "midnight", shine: 0.6), (ramp: "gold", shine: 0.82), (ramp: "briar"), (ramp: "crimson"), (ramp: "petal-red", glow: 0.48)],
+    bones: [(name: "rose", at: (0, 0, 0.29)), (name: "dew", parent: "rose", at: (0.079, 0.14, 0.5))],
+    parts: [
+        (skin: 0, shape: Box((0.31, 0.26, 0.086), 0.04), at: (0, 0, 0.085)),
+        (skin: 1, shape: Drum(r: 0.233, half: 0.046, round: 0.018), at: (0, 0, 0.185)),
+        (skin: 0, shape: Drum(r: 0.172, half: 0.067, round: 0.014), at: (0, 0, 0.27)),
+        (skin: 1, mirror: true, shape: Bough(to: (-0.21, 0, 0.92), bow: (0.36, 0, 0.18), from_r: 0.036, to_r: 0.021), at: (0.21, -0.024, 0.21)),
+        (skin: 0, mirror: true, shape: Bough(to: (0.2, 0, 0.33), bow: (0.06, 0, -0.08), from_r: 0.072, to_r: 0.006), at: (0.25, 0, 0.14)),
+        (skin: 1, shape: Ring(r: 0.073, tube: 0.022), at: (0, 0, 1.22), turn: (90, 0, 0)),
+        (bone: "rose", skin: 2, shape: Bough(to: (0, 0, 0.56), bow: (-0.12, 0, -0.044), from_r: 0.045, to_r: 0.024)),
+        (bone: "rose", skin: 2, shape: Egg((0.14, 0.062, 0.041)), at: (-0.16, 0, 0.28), turn: (0, 26, 0)),
+        (bone: "rose", skin: 2, shape: Egg((0.119, 0.063, 0.044)), at: (0.04, 0, 0.21), turn: (0, -34, 0)),
+        (bone: "rose", skin: 3, times: 7, shape: Egg((0.115, 0.049, 0.109)), at: ("0.107*sin(i*51)", "0.107*cos(i*51)", "0.57+0.03*(i%2)"), turn: (-32, 0, "-51*i")),
+        (bone: "rose", skin: 4, times: 4, shape: Egg((0.08, 0.06, 0.087)), at: ("0.054*sin(i*90)", "0.054*cos(i*90)", 0.65), turn: (0, 0, "90*i+24")),
+        (bone: "dew", skin: 4, shape: Egg((0.034, 0.034, 0.057))),
+    ],
+    clips: {"idle": (seconds: 3, frames: 14, tracks: [
+        (bone: "rose", of: Turn, waves: [(amount: (0, 6, 0))]),
+        (bone: "dew", of: Move, keys: [(0,(0,0,0)),(0.56,(0,0,-0.01)),(0.84,(0,0,-0.48))]),
+        (bone: "dew", of: Swell, keys: [(0,(-1,-1,-1)),(0.5,(0,0,0)),(0.8,(0,0,0)),(0.85,(-1,-1,-1))]),
+    ])},
+    views: 1,
+)

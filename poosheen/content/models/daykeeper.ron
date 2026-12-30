@@ -1,0 +1,21 @@
+(
+    skins: [(ramp: "copper", shine: 0.75), (ramp: "gold", shine: 1), (ramp: "teal"), (ramp: "sun", glow: 0.9), (ramp: "petal-blue", shine: 1)],
+    bones: [(name: "orbit", at: (0, 0, 0.82)), (name: "satellite", parent: "orbit")],
+    parts: [
+        (skin: 0, shape: Drum(r: 0.34, half: 0.06, round: 0.01), at: (0, 0, 0.07)),
+        (skin: 2, shape: Cone(base: 0.25, tip: 0.08, height: 0.30), at: (0, 0, 0.13)),
+        (skin: 1, shape: Ring(r: 0.173, tube: 0.036), at: (0, 0, 0.26)),
+        (skin: 0, shape: Ring(r: 0.448, tube: 0.046), at: (0, 0, 0.82), turn: (86, 0, 0)),
+        (skin: 1, times: 12, shape: Limb(to: ("0.081*sin(i*30)", 0, "0.081*cos(i*30)"), from_r: 0.042, to_r: 0.008), at: ("0.47*sin(i*30)", 0, "0.82+0.47*cos(i*30)")),
+        (skin: 3, shape: Ball(0.144), at: (0, 0, 0.82)),
+        (bone: "orbit", skin: 1, shape: Ring(r: 0.38, tube: 0.026), turn: (54, 0, 0)),
+        (bone: "orbit", skin: 2, shape: Ball(0.085), at: (0.38, 0, 0)),
+        (bone: "satellite", skin: 0, shape: Ring(r: 0.256, tube: 0.024), turn: (0, 62, 0)),
+        (bone: "satellite", skin: 4, shape: Ball(0.065), at: (0, 0.256, 0)),
+    ],
+    clips: {"idle": (seconds: 6, frames: 32, tracks: [
+        (bone: "orbit", of: Turn, keys: [(0,(0,0,0)),(0.25,(0,0,90)),(0.5,(0,0,180)),(0.75,(0,0,270)),(1,(0,0,360))]),
+        (bone: "satellite", of: Turn, waves: [(amount: (0, 64, 0))]),
+    ])},
+    views: 1,
+)

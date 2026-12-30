@@ -1,0 +1,20 @@
+(
+    skins: [(ramp: "moss"), (ramp: "leaf"), (ramp: "petal-red"), (ramp: "petal-yellow"), (ramp: "plum"), (ramp: "sky", glow: 0.6)],
+    bones: [(name: "neck", at: (0, 0, 0.19)), (name: "lid", parent: "neck", at: (-0.045, -0.16, 0.54))],
+    parts: [
+        (skin: 0, times: 7, shape: Bough(to: ("0.48*cos(i*51)", "0.48*sin(i*51)", 0.04), bow: (0, 0, "0.30+0.06*(i%3)"), from_r: 0.109, to_r: 0.006), at: (0, 0, 0.058)),
+        (skin: 1, times: 6, shape: Bough(to: ("0.37*cos(i*60+17)", "0.37*sin(i*60+17)", "0.12+0.2*(i%2)"), bow: (0, 0, 0.3), from_r: 0.089, to_r: 0.006), at: (0, 0, 0.1)),
+        (bone: "neck", skin: 1, shape: Egg((0.208, 0.218, 0.34)), at: (0, 0, 0.235), turn: (-9,0,0)),
+        (bone: "neck", skin: 2, shape: Cone(base: 0.135, tip: 0.231, height: 0.24), at: (0, 0.046, 0.30), turn: (-18, 0, 0)),
+        (bone: "neck", skin: 3, shape: Ring(r: 0.223, tube: 0.047), at: (0, 0.108, 0.53), turn: (-22,0,0)),
+        (bone: "neck", skin: 4, shape: Drum(r: 0.19, half: 0.04, round: 0.02), at: (0, 0.118, 0.502), turn: (-22,0,0)),
+        (bone: "neck", skin: 5, shape: Egg((0.071, 0.067, 0.043)), at: (0, 0.189, 0.532)),
+        (bone: "lid", skin: 2, shape: Egg((0.204, 0.061, 0.221)), at: (0.04, 0.052, 0.16), turn: (-16,0,0)),
+        (bone: "lid", skin: 3, times: 5, shape: Ball(0.031), at: ("0.04+0.12*sin(72*i)", 0.128, "0.16+0.094*cos(72*i)")),
+    ],
+    clips: {"idle": (seconds: 2.8, frames: 14, tracks: [
+        (bone: "neck", of: Turn, waves: [(amount: (0, 8, 0))]),
+        (bone: "lid", of: Turn, keys: [(0,(0,0,0)),(0.5,(-8,0,0)),(0.62,(-89,0,0)),(0.72,(-84,0,0)),(1,(0,0,0))]),
+    ])},
+    views: 1,
+)

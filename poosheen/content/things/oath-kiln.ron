@@ -1,0 +1,8 @@
+(
+    name: "Oath kiln",
+    about: "Promises go in as folded paper. The ones that come out still legible have teeth marks.",
+    tags: ["infernal", "fire", "glow", "pillar"],
+    models: [("oath-kiln", 1)],
+    solid: true,
+    light: (color: 0xfa592b, reach: 3.8, height: 0.78, power: 0.7, flicker: 0.10),
+)

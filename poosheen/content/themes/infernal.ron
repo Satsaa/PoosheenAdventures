@@ -11,7 +11,7 @@
     liquid: [("lava", 1)],
     chasms: 0.18,
     fractured: 0.14,
-    lamps: [("hell-seal", 5), ("fire-chimney", 1), ("fire-bowl", 1)],
+    lamps: [("oath-kiln", 2.6), ("hell-seal", 5), ("fire-chimney", 1), ("fire-bowl", 1)],
     glow: [("ember-crack", 3), ("ember-pit", 1)],
     pillars: [("chained-statue", 3), ("hell-seal", 3), ("black-spire", 2)],
     clutter: [("bones", 3), ("black-shards", 2), ("ember-pit", 1), ("ground-eye", 0.6), ("bone-totem", 1), ("red-eyes", 0.25)],

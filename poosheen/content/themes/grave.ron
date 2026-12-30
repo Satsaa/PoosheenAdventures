@@ -13,7 +13,7 @@
     lamps: [("wax-candles", 3), ("candle-stand", 2), ("torch", 1), ("grave-light", 1.5), ("soul-pillar", 0.3)],
     glow: [("wax-candles", 2), ("glow-mushroom", 1)],
     pillars: [("broken-pillar", 2), ("weeping-statue", 1.5), ("chained-statue", 1), ("pillar", 1)],
-    clutter: [("pebbles", 1), ("bones", 3), ("crooked-grave", 0.6), ("gravestone", 0.8), ("urn", 1.2), ("grave-poppies", 0.8), ("bone-totem", 0.3), ("cobweb", 2), ("rubble", 2), ("pot", 1)],
+    clutter: [("widow-rose", 0.7), ("pebbles", 1), ("bones", 3), ("crooked-grave", 0.6), ("gravestone", 0.8), ("urn", 1.2), ("grave-poppies", 0.8), ("bone-totem", 0.3), ("cobweb", 2), ("rubble", 2), ("pot", 1)],
     divider: "low-wall",
     bridge: "stone-bridge",
     stairs: "stairs",

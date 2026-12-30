@@ -1,0 +1,8 @@
+(
+    name: "Echo nest",
+    about: "These eggs tremble a moment before you make a sound.",
+    tags: ["deep", "dark", "glow", "curio"],
+    models: [("echo-nest", 1)],
+    refills: 1,
+    light: (color: 0x66e1e9, reach: 1.8, height: 0.78, power: 0.7, flicker: 0.10),
+)

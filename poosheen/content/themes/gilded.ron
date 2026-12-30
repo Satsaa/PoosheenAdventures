@@ -12,7 +12,7 @@
     chasms: 0.4,
     lamps: [("gilded-lamp", 3), ("candle-stand", 1)],
     glow: [("wax-candles", 1)],
-    pillars: [("gilded-pillar", 4), ("gilded-watcher", 1)],
+    pillars: [("daykeeper", 0.55), ("gilded-pillar", 4), ("gilded-watcher", 1)],
     clutter: [("coin-spill", 3), ("coin-heap", 0.8), ("golden-urn", 2), ("pot", 0.6), ("torn-banner", 0.4), ("bones", 0.4)],
     divider: "gilded-rail",
     bridge: "stone-bridge",

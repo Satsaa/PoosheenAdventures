@@ -1,0 +1,21 @@
+(
+    name: "Tea at dusk",
+    about: "The guest has the chair. The host takes tea in bed.",
+    serves: ["room", "treasure", "key", "passage", "secret", "lookout", "hub"],
+    at: [(at: "vampiric", weight: 96), (at: "crypt", weight: 1.5)],
+    weight: 0.0271,
+    place: Anywhere,
+    // The coffin takes two rows. Leave the right side clear for its lid.
+    lay: [
+        " Vk.",
+        "cT .",
+        "..p ",
+    ],
+    key: {
+        'k': Things([("coffin", 1)]),
+        'V': Things([("vesper-cup", 1)]),
+        'T': Things([("tea-table", 1)]),
+        'c': Things([("armchair", 3), ("chair", 1)]),
+        'p': Things([("grave-poppies", 1)]),
+    },
+)
