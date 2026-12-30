@@ -1,5 +1,7 @@
 // The story supplies the available replies and all progress. The page only keeps reading position and preferences.
 import { el, svg } from "./dial.js";
+import { itemIcon } from "./item-icon.js";
+import { ink, plain } from "./ink.js";
 import { tell } from "./late.js";
 
 const $ = (id) => document.getElementById(id);
@@ -14,16 +16,22 @@ const clock = (t) => {
 const KEPT = "poosheen.handholding.1";
 
 function pages(line) {
-  const parts = [""];
+  const parts = [];
+  let start = 0, end = 0;
   for (const sentence of line.match(/.+?(?:[.!?](?= +)|$)/gs) ?? []) {
-    if (parts.at(-1) && parts.at(-1).length + sentence.length > 230) parts.push("");
-    parts[parts.length - 1] += parts.at(-1) ? sentence : sentence.trimStart();
+    if (end > start && end - start + sentence.length > 230) {
+      parts.push([start, end]);
+      start = end;
+    }
+    if (start === end) start += sentence.length - sentence.trimStart().length;
+    end += sentence.length;
   }
+  parts.push([start, end]);
   return parts;
 }
 
 // Checkmarks report observations. Only the corresponding simulated action can change them.
-function task(o) {
+function task(o, visit) {
   const finished = o.done >= o.total;
   const row = el("span", { className: finished ? "task finished" : "task" });
   if (o.total === 1) {
@@ -33,18 +41,22 @@ function task(o) {
     if (finished) box.append(svg("M4 13l5 5L20 6"));
     row.append(box);
   }
-  const words = el("span", {}, o.label);
+  const words = el("span", {}, ink(o.label));
   if (o.total > 1) words.append(el("strong", {}, ` [${o.done}/${o.total}]`));
   if (o.optional) words.append(el("em", {}, "Optional"));
-  if (o.clue) words.append(el("small", {}, o.clue));
-  if (o.location) {
-    words.append(el("small", { className: "bearing" }, svg("M12 21C6 14 5 13 5 10a7 7 0 1 1 14 0c0 3-1 4-7 11ZM12 8a2 2 0 1 1 0 4 2 2 0 1 1 0-4"), o.location));
+  if (plain(o.clue)) words.append(el("small", {}, ink(o.clue)));
+  if (o.visit || plain(o.location)) {
+    const pin = svg("M12 21C6 14 5 13 5 10a7 7 0 1 1 14 0c0 3-1 4-7 11ZM12 8a2 2 0 1 1 0 4 2 2 0 1 1 0-4");
+    const where = o.visit ? button(pin, () => visit(o.visit), "bearing") : el("small", { className: "bearing" }, pin);
+    if (o.visit) where.append(plain(o.location) ? "View · " : "View in world");
+    where.append(ink(o.location));
+    words.append(where);
   }
   row.append(words);
   return row;
 }
 
-export function quests(wish, journal) {
+export function quests(wish, journal, openInventory) {
   const dialog = $("journal");
   const errands = $("errands");
   const people = $("villagers");
@@ -57,7 +69,7 @@ export function quests(wish, journal) {
   // Do not let a second tap choose a reply that just appeared in the same spot.
   let last;
   dialog.addEventListener("click", (e) => {
-    if (!e.detail || !e.target.closest(".replies button, .entry")) return;
+    if (!e.detail || !e.target.closest(".replies button, .entry, button.bearing")) return;
     if (last && e.timeStamp - last.timeStamp < 350 && Math.hypot(last.clientX - e.clientX, last.clientY - e.clientY) < 20) {
       e.stopPropagation();
     } else last = e;
@@ -107,6 +119,27 @@ export function quests(wish, journal) {
   }
   search.oninput = () => { drawPeople(); people.scrollTop = 0; };
 
+  function visit(spot) {
+    wish("goto", spot.join(","));
+    dialog.close();
+    $("world").focus();
+  }
+
+  function questItems(entry, q) {
+    if (!q.items.length) return;
+    const items = el("div", { className: "quest-items" });
+    for (const { id, status } of q.items) {
+      const item = snapshot.inventory.items.find((i) => i.id === id);
+      if (!item) continue;
+      const b = button(itemIcon(id, 36), () => openInventory(id), "quest-item");
+      b.append(el("span", {}, item.name, el("small", {}, status)));
+      b.setAttribute("aria-haspopup", "dialog");
+      b.title = "Inspect in inventory";
+      items.append(b);
+    }
+    if (items.childElementCount) entry.append(items);
+  }
+
   function drawQuests() {
     const names = new Map(snapshot.people.map((p) => [p.id, p.name]));
     const all = [];
@@ -118,15 +151,17 @@ export function quests(wish, journal) {
         ? "Talk to someone below to take on a quest." : "No active quests. Try talking to a neighbour or changing the hour."));
       for (const q of entries) {
         const key = `quest:${q.id}`;
-        const b = button(el("b", {}, q.title), () => choose("quests", key), "entry");
+        const b = button(el("b", {}, ink(q.title)), () => choose("quests", key), "entry");
+        const entry = el("div", { className: "quest" }, b);
         b.dataset.key = key;
         if (snapshot.turn?.quest === q.id) b.setAttribute("aria-current", "true");
         if (names.has(q.giver)) b.append(el("small", {}, names.get(q.giver)));
         if (status === "active") {
-          if (q.note) b.append(el("small", {}, q.note));
-          b.append(...q.objectives.map(task));
+          if (plain(q.note)) b.append(el("small", {}, ink(q.note)));
+          for (const o of q.objectives) entry.append(task(o, visit));
+          questItems(entry, q);
         }
-        all.push(b);
+        all.push(entry);
       }
     }
     errands.replaceChildren(...all);
@@ -141,27 +176,25 @@ export function quests(wish, journal) {
       talk.append(button("Back to conversation", back, "link"));
       for (const h of t.history) {
         const when = `Day ${day(h.time) + 1} · ${clock(h.time)}`;
-        talk.append(el("h4", {}, h.speaker, el("small", {}, when)), el("p", {}, h.line));
+        talk.append(el("h4", {}, h.speaker, el("small", {}, when)), el("p", {}, ink(h.line)));
       }
       return;
     }
     const q = snapshot.quests.find((q) => q.id === t.quest);
     const p = snapshot.people.find((p) => p.id === t.person && p.name === t.speaker);
-    if (q) talk.append(el("h3", {}, q.title));
-    const steps = q && q.status !== "offer" && (q.note || q.objectives.length);
+    if (q) talk.append(el("h3", {}, ink(q.title)));
+    const steps = q && q.status !== "offer" && (plain(q.note) || q.objectives.length);
     // The journal itself sometimes supplies the current objective as the whole turn.
-    const repeat = steps && (q.note === t.line || q.objectives.some((o) => o.label === t.line));
-    const lines = pages(repeat ? "" : t.line);
+    const text = plain(t.line);
+    const repeat = steps && (plain(q.note) === text || q.objectives.some((o) => plain(o.label) === text));
+    const lines = pages(repeat ? "" : text);
+    page = Math.min(page, lines.length - 1);
     if (!repeat) {
       const name = el("h4", {}, t.speaker);
       if (p?.calling) name.append(el("small", {}, p.calling));
-      talk.append(name, el("p", { className: "line" }, lines[page]));
+      talk.append(name, el("p", { className: "line" }, ink(t.line, ...lines[page])));
     }
-    if (steps && page + 1 === lines.length) {
-      talk.append(el("h3", {}, q.status === "done" ? "Completed" : "Next steps"));
-      if (q.note) talk.append(el("p", { className: "note" }, q.note));
-      talk.append(...q.objectives.map(task));
-    }
+    const actions = el("div", { className: "replies actions" });
     const replies = el("div", { className: "replies" });
     const more = page + 1 < lines.length;
     if (more) {
@@ -169,12 +202,23 @@ export function quests(wish, journal) {
     }
     for (const r of t.replies) {
       if (more && r.kind !== "leave") continue;
-      const label = r.kind === "perform" ? `Simulate · ${r.label}` : r.label;
-      const b = button(label, () => send(r.id));
+      const b = button(ink(r.label), () => send(r.id));
+      if (r.kind === "perform") b.prepend("Simulate · ");
       b.dataset.kind = r.kind;
-      replies.append(b);
+      const simulation = ["perform", "optional", "retry"].includes(r.kind);
+      if (r.kind === "optional") b.prepend("Simulate · ");
+      (simulation ? actions : replies).append(b);
     }
-    talk.append(replies);
+    if (replies.childElementCount) talk.append(replies);
+    if (steps && !more) {
+      const notes = el("section", { className: "quest-notes" });
+      notes.append(el("h3", {}, q.status === "done" ? "Completed" : "Next steps"));
+      if (plain(q.note)) notes.append(el("p", { className: "note" }, ink(q.note)));
+      for (const o of q.objectives) notes.append(task(o, visit));
+      questItems(notes, q);
+      if (actions.childElementCount) notes.append(actions);
+      talk.append(notes);
+    }
     if (t.history.length) talk.append(button("Conversation history", () => {
       reading = true;
       drawTurn();
@@ -191,8 +235,10 @@ export function quests(wish, journal) {
       return;
     }
     snapshot = JSON.parse(raw);
-    page = 0;
-    reading = false;
+    if (action || !snapshot.turn) {
+      page = 0;
+      reading = false;
+    }
     $("journal-message").textContent = snapshot.message;
     $("sim-day").textContent = `Day ${day(snapshot.time) + 1}`;
     $("earlier").disabled = day(snapshot.time) <= 0;
@@ -317,6 +363,11 @@ function listen(dialog, back, time, guidance) {
     catch { return; } // The browser may forbid sharing controllers with a frame.
     if (pad) {
       const now = pad.buttons.map((b) => b.pressed);
+      if ($("inventory").open) {
+        before = now;
+        requestAnimationFrame(poll);
+        return;
+      }
       const down = (i) => now[i] && !before[i];
       if (now.some(Boolean)) dialog.classList.add("gamepad");
       const focus = document.activeElement;

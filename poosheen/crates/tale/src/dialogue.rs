@@ -1,8 +1,10 @@
 //! A rehearsal of a tale, separate from the clock, the map and the story on stage.
 //! Only the actions in the freshly projected conversation can change this copy.
 
+mod inventory;
+
 use crate::{Claim, Deed, Done, PersonId, PlaceId, Quest, Story, Tale, Time, day, guidance};
-use content::tale::{Kin, Question, Text};
+use content::tale::{Phrase, Question, Text};
 use core_::Rng;
 use pact::stage::{Journal, JournalRequest, Objective, QuestRow, Quote, Reply, Speaker, Turn};
 use std::collections::BTreeMap;
@@ -20,30 +22,6 @@ struct Focus {
     person: Option<PersonId>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Topic {
-    Where,
-    When,
-    Barrier,
-}
-
-impl Topic {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Where => "where",
-            Self::When => "when",
-            Self::Barrier => "barrier",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct Hint {
-    step: usize,
-    optional: Option<usize>,
-    topic: Topic,
-}
-
 /// Completed times address the expanded path, common steps followed by the chosen branch.
 #[derive(Clone, Debug)]
 struct Entry {
@@ -51,7 +29,6 @@ struct Entry {
     times: Vec<Time>,
     branch: Option<usize>,
     counts: BTreeMap<Option<usize>, u32>,
-    hints: BTreeMap<Hint, u8>,
     pending: bool,
 }
 
@@ -93,7 +70,6 @@ impl Entry {
 enum Answer {
     Line(Option<PersonId>, Quote),
     Question(PersonId, Quote),
-    Hint(Hint, u8),
 }
 
 #[derive(Clone, Debug)]
@@ -106,7 +82,6 @@ enum Action {
     Perform(Option<usize>),
     Choose(usize),
     Retry,
-    Help(Hint, u8),
     Thanks,
 }
 
@@ -114,6 +89,7 @@ enum Action {
 #[derive(Clone, Debug, Default)]
 pub struct Preview {
     initial: Story,
+    loadout: inventory::Loadout,
     story: Story,
     entries: BTreeMap<u32, Entry>,
     focus: Option<Focus>,
@@ -131,7 +107,7 @@ struct Menu {
 }
 
 impl Menu {
-    fn add(&mut self, key: &str, kind: &str, label: impl Into<String>, action: Action) {
+    fn add(&mut self, key: &str, kind: &str, label: impl Into<Phrase>, action: Action) {
         let id = format!("{}-{key}", self.prefix);
         self.turn.replies.push(Reply {
             id: id.clone(),
@@ -161,7 +137,7 @@ fn listener(q: &Quest) -> Option<PersonId> {
     first.all(|p| p == Some(person)).then_some(person)
 }
 
-fn scene(line: impl Into<String>, time: Time) -> Quote {
+fn scene(line: impl Into<Phrase>, time: Time) -> Quote {
     Quote {
         speaker: "Journal".into(),
         line: line.into(),
@@ -215,8 +191,8 @@ impl View<'_, '_> {
         Ok(())
     }
 
-    fn fill(&self, q: &Quest, frame: usize, here: PlaceId, text: &Text) -> String {
-        self.tale.fill(
+    fn fill(&self, q: &Quest, frame: usize, here: PlaceId, text: &Text) -> Phrase {
+        self.tale.phrase(
             text,
             &q.frames[frame],
             here,
@@ -225,7 +201,7 @@ impl View<'_, '_> {
         )
     }
 
-    fn title(&self, q: &Quest) -> String {
+    fn title(&self, q: &Quest) -> Phrase {
         self.fill(
             q,
             0,
@@ -234,10 +210,10 @@ impl View<'_, '_> {
         )
     }
 
-    fn quote(&self, p: PersonId, line: String) -> Quote {
+    fn quote(&self, p: PersonId, line: impl Into<Phrase>) -> Quote {
         Quote {
             speaker: self.name(p),
-            line,
+            line: line.into(),
             time: self.req.time,
         }
     }
@@ -246,7 +222,7 @@ impl View<'_, '_> {
         self.quote(p, self.fill(q, frame, self.place(p), text))
     }
 
-    fn reward(&self, q: &Quest, end: usize) -> String {
+    fn reward(&self, q: &Quest, end: usize) -> Phrase {
         let e = &q.ends[end];
         let mut gifts = Vec::new();
         if e.coins > 0 {
@@ -258,7 +234,7 @@ impl View<'_, '_> {
         if gifts.is_empty() {
             "Completed.".into()
         } else {
-            format!("Received {}.", gifts.join(" and "))
+            marked!("Received ", gifts.join(" and "), ".")
         }
     }
 
@@ -313,25 +289,31 @@ impl View<'_, '_> {
                 }
                 if e.expired(d, self.req.time) {
                     row.note = "Time ran out. Start the timed part again.".into();
+                } else if let Err(why) = self.preview.can_pay(self.tale, d.what) {
+                    row.note = why.into();
                 } else if let Some(hours) = d.within
                     && self.req.time >= e.previous()
                 {
                     let left = e.previous() + f64::from(hours) - self.req.time;
-                    row.note = format!("{} minutes left.", (left * 60.0).ceil() as u32);
+                    row.note = marked!(
+                        "",
+                        format!("{} minutes", (left * 60.0).ceil() as u32),
+                        " left."
+                    );
                 }
             } else {
                 row.note = self.decision(q);
             }
         } else {
             row.status = "offer".into();
-            row.note = format!("Speak to {}.", self.name(q.giver));
+            row.note = marked!("Speak to ", self.name(q.giver), ".");
         }
         row
     }
 
-    fn decision(&self, q: &Quest) -> String {
+    fn decision(&self, q: &Quest) -> Phrase {
         match listener(q) {
-            Some(p) => format!("Decide what to tell {}.", self.name(p)),
+            Some(p) => marked!("Decide what to tell ", self.name(p), "."),
             None => "Choose what to do next.".into(),
         }
     }
@@ -409,7 +391,9 @@ impl View<'_, '_> {
             let label = if menu.turn.person == Some(p) {
                 question
             } else {
-                format!("Ask {} — {question}", self.name(p))
+                let mut line = marked!("Ask ", self.name(p), " — ");
+                line.append(&question);
+                line
             };
             menu.add(
                 &format!("ask-{i}"),
@@ -464,26 +448,34 @@ impl View<'_, '_> {
             let name = &pet.name;
             let nearby = pet.beside(self.tale.facts.spot(at.place, at.stand)) != pet.home;
             let line = if pet.visits.is_empty() {
-                format!(
-                    "{name} stays home. I leave a little hollow in the quilt when I get up. By bedtime it’s a good deal wider."
+                marked!(
+                    "",
+                    name,
+                    " stays home. I leave a little hollow in the quilt when I get up. By bedtime it’s a good deal wider."
                 )
             } else if nearby {
-                format!(
-                    "See who’s come along? I used to call for {name} when I went out. Now I get called if I’m late."
+                marked!(
+                    "See who’s come along? I used to call for ",
+                    name,
+                    " when I went out. Now I get called if I’m late."
                 )
             } else if at.place == me.home {
-                format!(
-                    "{name} watches my shoes. Slippers mean we stay in. The minute I touch a lace, there’s a little face at the door."
+                marked!(
+                    "",
+                    name,
+                    " watches my shoes. Slippers mean we stay in. The minute I touch a lace, there’s a little face at the door."
                 )
             } else {
-                format!(
-                    "{name} is home today. Some days we go together. It takes twice as long. We have to stop and look at everything."
+                marked!(
+                    "",
+                    name,
+                    " is home today. Some days we go together. It takes twice as long. We have to stop and look at everything."
                 )
             };
             menu.add(
                 "pet",
                 "ask",
-                format!("Tell me about {name}."),
+                marked!("Tell me about ", name, "."),
                 Action::Ask(p, self.quote(p, line)),
             );
         }
@@ -493,26 +485,31 @@ impl View<'_, '_> {
                 "work",
                 "ask",
                 "Where do you work?",
-                Action::Ask(p, self.quote(p, format!("I work at {at}."))),
+                Action::Ask(p, self.quote(p, marked!("I work at ", at, "."))),
             );
         }
-        if let Some(&(kin, other)) = me.kin.first() {
-            let relation = match kin {
-                Kin::Parent => "parent",
-                Kin::Child => "child",
-                Kin::Partner => "partner",
-                Kin::Sibling => "sibling",
-                Kin::Grandparent => "grandparent",
-                Kin::Grandchild => "grandchild",
-            };
+        if !me.kin.is_empty() {
+            let mut family = Phrase::default();
+            for (i, &(kin, other)) in me.kin.iter().enumerate() {
+                let relative = &self.tale.people[other as usize];
+                let relation = crate::people::relation(kin, relative);
+                family.push_str(if i == 0 {
+                    "My "
+                } else if i + 1 == me.kin.len() {
+                    " and my "
+                } else {
+                    ", my "
+                });
+                family.push_str(relation);
+                family.push_str(" ");
+                family.append(&Phrase::important(&relative.given));
+            }
+            family.push_str(".");
             menu.add(
                 "kin",
                 "ask",
-                "Who’s in your family?",
-                Action::Ask(
-                    p,
-                    self.quote(p, format!("{} is my {relation}.", self.name(other))),
-                ),
+                "Who do you live with?",
+                Action::Ask(p, self.quote(p, family)),
             );
         }
         let town = self
@@ -523,7 +520,7 @@ impl View<'_, '_> {
             "home",
             "ask",
             "Where are you from?",
-            Action::Ask(p, self.quote(p, format!("I live in {town}."))),
+            Action::Ask(p, self.quote(p, marked!("I live in ", town, "."))),
         );
     }
 
@@ -578,7 +575,7 @@ impl View<'_, '_> {
                 .choice
                 .as_ref()
                 .map(|t| self.fill(q, 0, here, t))
-                .unwrap_or_else(|| format!("Option {}", n + 1));
+                .unwrap_or_else(|| format!("Option {}", n + 1).into());
             if let Some(Deed {
                 what: Done::Pay(_, coins),
                 ..
@@ -590,49 +587,37 @@ impl View<'_, '_> {
         }
     }
 
-    fn label(&self, d: &Deed) -> String {
+    fn label(&self, d: &Deed) -> Phrase {
         let c = self.tale.content;
         match d.what {
-            Done::Talk(p) => format!("Talk to {}", self.name(p)),
-            Done::Take(t, ..) => format!("Collect {}", c.things[t].name),
-            Done::Give(t, p, Some(g)) => format!(
-                "Trade {} for {} with {}",
-                c.things[t].name,
-                c.things[g].name,
-                self.name(p)
+            Done::Talk(p) => marked!("Talk to ", self.name(p), ""),
+            Done::Take(t, ..) => marked!("Collect ", &c.things[t].name, ""),
+            Done::Give(t, p, Some(g)) => marked!(
+                "Trade ",
+                &c.things[t].name,
+                " for ",
+                &c.things[g].name,
+                " with ",
+                self.name(p),
+                ""
             ),
-            Done::Give(t, p, None) => format!("Give {} to {}", c.things[t].name, self.name(p)),
-            Done::Pay(p, n) => format!("Pay {} {n} coins", self.name(p)),
-            Done::Buy(t, p, 0) => format!("Take {} from {}", c.things[t].name, self.name(p)),
-            Done::Buy(t, p, n) => format!(
-                "Buy {} from {} for {n} coins",
-                c.things[t].name,
-                self.name(p)
+            Done::Give(t, p, None) => marked!("Give ", &c.things[t].name, " to ", self.name(p), ""),
+            Done::Pay(p, n) => marked!("Pay ", self.name(p), " ", format!("{n} coins"), ""),
+            Done::Buy(t, p, 0) => marked!("Take ", &c.things[t].name, " from ", self.name(p), ""),
+            Done::Buy(t, p, n) => marked!(
+                "Buy ",
+                &c.things[t].name,
+                " from ",
+                self.name(p),
+                " for ",
+                format!("{n} coins"),
+                ""
             ),
             Done::Go(_) => "Visit and look around".into(),
-            Done::Lead(p, _) => format!("Lead {} there", self.name(p)),
-            Done::Beat(b, ..) => format!("Defeat {}", c.breeds[b].name),
+            Done::Lead(p, _) => marked!("Lead ", self.name(p), " there"),
+            Done::Beat(b, ..) => marked!("Defeat ", &c.breeds[b].name, ""),
             Done::Mend(_) => "Mend the crossing".into(),
         }
-    }
-
-    fn help(&self, q: &Quest, d: &Deed, topic: Topic, depth: u8) -> String {
-        // The general forecast does not know this errand's deadline. On a
-        // timed leg report current conditions and the countdown in the book.
-        let depth = if topic == Topic::When && d.within.is_some() {
-            0
-        } else {
-            depth
-        };
-        guidance::help(
-            self.tale,
-            q,
-            d,
-            &self.preview.story,
-            self.req,
-            topic.name(),
-            depth,
-        )
     }
 
     fn step(&self, menu: &mut Menu, q: &Quest, e: &Entry, d: &Deed, optional: Option<usize>) {
@@ -641,9 +626,12 @@ impl View<'_, '_> {
         }
         let key = optional.map_or_else(|| "main".into(), |n| format!("extra-{n}"));
         let prefix = optional.map_or_else(String::new, |n| format!("Optional {} · ", n + 1));
-        match guidance::ready(self.tale, q, d, &self.preview.story, self.req) {
+        let ready = guidance::ready(self.tale, q, d, &self.preview.story, self.req)
+            .and_then(|()| self.preview.can_pay(self.tale, d.what));
+        match ready {
             Ok(()) => {
-                let mut label = self.label(d);
+                let mut label = Phrase::from(prefix.as_str());
+                label.append(&self.label(d));
                 if optional.is_none()
                     && let Some(hours) = e.deed(q, e.times.len() + 1).and_then(|next| next.within)
                 {
@@ -659,7 +647,7 @@ impl View<'_, '_> {
                     } else {
                         "perform"
                     },
-                    format!("{prefix}{label}"),
+                    label,
                     Action::Perform(optional),
                 );
             }
@@ -667,30 +655,6 @@ impl View<'_, '_> {
                 menu.turn.line.push_str(&format!(" {why}"));
             }
             Err(_) => {}
-        }
-        for (topic, label) in [
-            (Topic::Where, "Where?"),
-            (Topic::When, "When?"),
-            (Topic::Barrier, "What’s in the way?"),
-        ] {
-            if topic == Topic::Where && d.handholding.is_none() {
-                continue;
-            }
-            let hint = Hint {
-                step: e.times.len(),
-                optional,
-                topic,
-            };
-            let depth = e.hints.get(&hint).copied().unwrap_or_default();
-            if self.help(q, d, topic, depth).is_empty() {
-                continue;
-            }
-            menu.add(
-                &format!("help-{key}-{}", topic.name()),
-                "help",
-                format!("{prefix}{label}"),
-                Action::Help(hint, depth),
-            );
         }
     }
 
@@ -718,8 +682,10 @@ impl View<'_, '_> {
             return;
         };
         menu.turn.person = person.or_else(|| actor(d));
-        let objective = self.objective(q, d, e, None);
-        menu.say(scene(objective.label, self.req.time));
+        menu.say(scene(
+            guidance::label(self.tale, q, d, &self.preview.story, self.req.time),
+            self.req.time,
+        ));
         if e.expired(d, self.req.time) {
             menu.say(scene(
                 "Time ran out. You can try the timed part again.",
@@ -781,74 +747,24 @@ impl View<'_, '_> {
         }
     }
 
-    fn answer(&self, menu: &mut Menu, focus: Focus) {
+    fn answer(&self, menu: &mut Menu) {
         let Some(answer) = &self.preview.answer else {
             return;
         };
-        match answer {
-            Answer::Line(_, quote) | Answer::Question(_, quote) => {
-                if quote.time != self.req.time {
-                    return;
-                }
-                menu.say(quote.clone());
-                if let Answer::Line(person, _) = answer {
-                    menu.turn.person = *person;
-                    return;
-                }
-                if let Answer::Question(person, _) = answer {
-                    menu.turn.person = Some(*person);
-                }
-                menu.turn.replies.clear();
-                menu.actions.clear();
-            }
-            Answer::Hint(hint, depth) => {
-                let Subject::Quest(id) = focus.subject else {
-                    return;
-                };
-                let q = &self.tale.quests[id as usize];
-                let e = &self.preview.entries[&id];
-                let Some(current) = e.current(q) else { return };
-                if self.req.time < e.previous() || e.expired(current, self.req.time) {
-                    return;
-                }
-                let d = hint.optional.map_or(current, |n| &current.optional[n]);
-                menu.turn.person = None;
-                menu.turn.replies.clear();
-                menu.actions.clear();
-                let line = self.help(q, d, hint.topic, *depth);
-                let more = if *depth < 2 {
-                    self.help(q, d, hint.topic, depth + 1)
-                } else {
-                    String::new()
-                };
-                let can_say_more = !more.is_empty() && more != line;
-                menu.say(scene(
-                    if line.is_empty() {
-                        "No more details are known.".into()
-                    } else {
-                        line
-                    },
-                    self.req.time,
-                ));
-                if can_say_more {
-                    let label = if *depth == 0 {
-                        "A little more"
-                    } else {
-                        "Show me"
-                    };
-                    menu.add("more", "help", label, Action::Help(*hint, depth + 1));
-                }
-                if *depth > 0 {
-                    menu.add(
-                        "review",
-                        "help",
-                        "Review the earlier clue",
-                        Action::Help(*hint, depth - 1),
-                    );
-                }
-            }
+        let (person, quote) = match answer {
+            Answer::Line(p, line) => (*p, line),
+            Answer::Question(p, line) => (Some(*p), line),
+        };
+        if quote.time != self.req.time {
+            return;
         }
-        menu.add("back", "back", "Back", Action::Back);
+        menu.say(quote.clone());
+        menu.turn.person = person;
+        if matches!(answer, Answer::Question(..)) {
+            menu.turn.replies.clear();
+            menu.actions.clear();
+            menu.add("back", "back", "Back", Action::Back);
+        }
     }
 
     fn menu(&self) -> Option<Menu> {
@@ -861,12 +777,11 @@ impl View<'_, '_> {
         let actor = focus.person.unwrap_or(u32::MAX);
         let mut menu = Menu {
             prefix: format!(
-                "{:x}-{:x}-{}-{:x}-{}-{area}-{}-{}-{subject}-{actor}",
+                "{:x}-{:x}-{}-{:x}-{area}-{}-{}-{subject}-{actor}",
                 self.tale.content.mark,
                 self.tale.facts.seed,
                 self.preview.revision,
                 self.req.time.to_bits(),
-                self.req.guidance,
                 at.x,
                 at.y
             ),
@@ -879,7 +794,7 @@ impl View<'_, '_> {
             }
             Subject::Quest(id) => self.errand(&mut menu, id, focus.person),
         }
-        self.answer(&mut menu, focus);
+        self.answer(&mut menu);
         if let Some(person) = focus.person {
             for id in self.subjects(person) {
                 let subject = Subject::Quest(id);
@@ -937,7 +852,7 @@ impl View<'_, '_> {
     }
 
     fn projected(&self, message: String) -> Journal {
-        let quests = self
+        let mut quests: Vec<_> = self
             .tale
             .quests
             .iter()
@@ -970,7 +885,12 @@ impl View<'_, '_> {
             let at = moment.whereabouts(p.id, self.req.time);
             at.asleep || at.walks.is_some()
         });
+        let action = self.req.action.as_str();
+        let catalogue =
+            action == "bag" || action.starts_with("equip:") || action.starts_with("favorite:");
+        let inventory = self.preview.inventory(self.tale, &mut quests, catalogue);
         Journal {
+            inventory,
             quests,
             people,
             turn: self.menu().map(|m| m.turn),
@@ -1030,7 +950,7 @@ impl Preview {
                     .filter(|line| line.speaker == thanks.speaker)
                 {
                     line.line.push_str("\n\n");
-                    line.line.push_str(&thanks.line);
+                    line.line.append(&thanks.line);
                 } else {
                     response = Some(thanks);
                 }
@@ -1057,6 +977,7 @@ impl Preview {
             return;
         }
         if optional.is_none() {
+            self.loadout.remember(d.what);
             e.times.push(req.time);
             e.counts.clear();
         }
@@ -1112,7 +1033,6 @@ impl Preview {
                                 times: Vec::new(),
                                 branch: None,
                                 counts: BTreeMap::new(),
-                                hints: BTreeMap::new(),
                                 pending: false,
                             },
                         );
@@ -1124,10 +1044,6 @@ impl Preview {
                     }
                     Action::Retry => self.entries.get_mut(&id).unwrap().retry(q),
                     Action::Perform(optional) => self.perform(tale, req, id, optional),
-                    Action::Help(hint, depth) => {
-                        self.entries.get_mut(&id).unwrap().hints.insert(hint, depth);
-                        self.answer = Some(Answer::Hint(hint, depth));
-                    }
                     Action::Thanks => {
                         self.entries.get_mut(&id).unwrap().pending = false;
                         let quote = View {
@@ -1155,7 +1071,11 @@ impl Preview {
             preview: self,
         };
         match req.action.as_str() {
-            "" => return Some(()),
+            "" | "bag" => return Some(()),
+            action if action.starts_with("equip:") || action.starts_with("favorite:") => {
+                // A bag opened over a conversation must leave its replies valid.
+                return self.pack_action(tale, action);
+            }
             "reset" => *self = Self::new(self.initial.clone()),
             "back" => {
                 self.focus = None;
@@ -1337,6 +1257,7 @@ mod tests {
         let morning = midnight + 5.0;
         let now = ask(&tale, &mut preview, morning, "");
         // A more explicit destination is opt-in on this step.
+        let mut same_turn = None;
         for guidance in 0..=3 {
             let book = preview.clone().journal(
                 &tale,
@@ -1347,9 +1268,19 @@ mod tests {
                     ..JournalRequest::default()
                 },
             );
+            let turn = book.turn.unwrap();
+            let words = (
+                turn.line,
+                turn.replies
+                    .into_iter()
+                    .map(|r| (r.id, r.label))
+                    .collect::<Vec<_>>(),
+            );
+            assert_eq!(same_turn.get_or_insert_with(|| words.clone()), &words);
             let step = &book.quests[i].objectives[0];
             assert_eq!(step.clue.is_empty(), guidance == 0);
             assert_eq!(step.location.is_empty(), guidance < 3);
+            assert_eq!(step.visit.is_some(), guidance == 3);
         }
         let visit = reply(&now, "perform");
         assert!(

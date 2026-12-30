@@ -5,6 +5,19 @@
 //! [`Tale::whereabouts`] where somebody is, [`Tale::says`] what they say. No answer depends on what was asked
 //! before. What a player has done is a [`Story`], which the asker keeps.
 
+// Small generated sentences alternate plain text and important values.
+// Authored sentences get the same treatment from their template slots.
+macro_rules! marked {
+    ($head:expr, $($value:expr, $tail:expr),+ $(,)?) => {{
+        let mut words = content::tale::Phrase::from($head);
+        $(
+            words.append(&content::tale::Phrase::important($value));
+            words.push_str($tail);
+        )+
+        words
+    }};
+}
+
 mod bind;
 pub mod calendar;
 mod dialogue;

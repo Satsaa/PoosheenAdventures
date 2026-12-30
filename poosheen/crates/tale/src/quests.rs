@@ -529,40 +529,54 @@ impl Tale<'_> {
         if let Some(t) = &d.log {
             return self.fill(t, &q.frames[d.frame], here, now, &mut Vec::new());
         }
-        self.action_text(d, true)
+        self.action_text(d, true).to_string()
     }
 
-    pub(crate) fn action_text(&self, d: &Deed, named_site: bool) -> String {
+    pub(crate) fn action_text(&self, d: &Deed, named_site: bool) -> content::tale::Phrase {
         let c = self.content;
-        let who = |p: PersonId| self.people[p as usize].given.clone();
+        let who = |p: PersonId| &self.people[p as usize].given;
         let thing = |t: Ref<Thing>| c.things[t].name.to_lowercase();
-        let at = |p: PlaceId| self.facts.name(c, p).to_owned();
+        let at = |p: PlaceId| self.facts.name(c, p);
         match d.what {
-            Done::Talk(p) => format!("Talk to {}.", who(p)),
-            Done::Take(t, ..) if !named_site => format!("Find the {}.", thing(t)),
+            Done::Talk(p) => marked!("Talk to ", who(p), "."),
+            Done::Take(t, ..) if !named_site => marked!("Find the ", thing(t), "."),
             Done::Beat(b, ..) if !named_site => {
-                format!("Beat the {}.", c.breeds[b].name.to_lowercase())
+                marked!("Beat the ", c.breeds[b].name.to_lowercase(), ".")
             }
-            Done::Take(t, p, _) => format!("Find the {} at {}.", thing(t), at(p)),
-            Done::Give(t, p, None) => format!("Bring the {} to {}.", thing(t), who(p)),
-            Done::Give(t, p, Some(g)) => {
-                format!(
-                    "Bring the {} to {}, for the {}.",
-                    thing(t),
-                    who(p),
-                    thing(g)
-                )
-            }
-            Done::Go(p) => format!("Go to {}.", at(p)),
-            Done::Beat(b, p, _) => {
-                format!("Beat the {} at {}.", c.breeds[b].name.to_lowercase(), at(p))
-            }
-            Done::Lead(p, to) => format!("Bring {} to {}.", who(p), at(to)),
-            Done::Pay(p, n) => format!("Give {} {n} coins.", who(p)),
-            Done::Buy(t, p, n) => format!("Buy the {} from {} for {n} coins.", thing(t), who(p)),
+            Done::Take(t, p, _) => marked!("Find the ", thing(t), " at ", at(p), "."),
+            Done::Give(t, p, None) => marked!("Bring the ", thing(t), " to ", who(p), "."),
+            Done::Give(t, p, Some(g)) => marked!(
+                "Bring the ",
+                thing(t),
+                " to ",
+                who(p),
+                ", for the ",
+                thing(g),
+                "."
+            ),
+            Done::Go(p) => marked!("Go to ", at(p), "."),
+            Done::Beat(b, p, _) => marked!(
+                "Beat the ",
+                c.breeds[b].name.to_lowercase(),
+                " at ",
+                at(p),
+                "."
+            ),
+            Done::Lead(p, to) => marked!("Bring ", who(p), " to ", at(to), "."),
+            Done::Pay(p, n) => marked!("Give ", who(p), " ", format!("{n} coins"), "."),
+            Done::Buy(t, p, 0) => marked!("Take the ", thing(t), " from ", who(p), "."),
+            Done::Buy(t, p, n) => marked!(
+                "Buy the ",
+                thing(t),
+                " from ",
+                who(p),
+                " for ",
+                format!("{n} coins"),
+                "."
+            ),
             Done::Mend(w) => {
                 let w = &self.facts.ways[w];
-                format!("Mend the way from {} to {}.", at(w.from), at(w.to))
+                marked!("Mend the way from ", at(w.from), " to ", at(w.to), ".")
             }
         }
     }

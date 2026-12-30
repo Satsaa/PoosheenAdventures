@@ -202,7 +202,7 @@ struct Told {
     /// The name by which the viewer goes to when it is next.
     event: Option<String>,
     facts: Vec<(String, Vec<Value>)>,
-    says: Vec<String>,
+    says: Vec<content::tale::Phrase>,
     /// What this kind of entry is, and where it applies.
     means: &'static str,
     /// So many of its looks are to be seen side by side.
@@ -797,8 +797,7 @@ impl Book {
         told.means = words::means(page.folder);
         let said = words::tell(&page.node, page.folder, self);
         told.facts = said.rows;
-        told.says = said.says;
-        told.says.truncate(6);
+        told.says = said.says.into_iter().take(6).map(Into::into).collect();
         if page.folder == "things" {
             let thing = &self.content.things[Ref::new(page.index)];
             let sort = sort_of(thing);
@@ -969,7 +968,7 @@ impl Book {
         told.title = card.kind;
         told.name = capital(&c.name);
         told.about = card.about;
-        told.says.clone_from(&c.says);
+        told.says = c.says.iter().cloned().map(Into::into).collect();
         let word = |s: String| vec![vec![(s, String::new())]];
         for (label, text) in card.facts {
             if label == "What helps" {

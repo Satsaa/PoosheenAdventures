@@ -19,6 +19,14 @@
             objective: "Beat Knoblins and cheer them back up",
             log: "Win three fights with Knoblins. Cheer each one back to their feet.",
             reminder: "Wait till they're getting up. Otherwise you're just cheering for yourself.",
+            questions: [
+                (who: "child", question: "Got a good spot to watch from?",
+                    answer: "I watch at {camp}, {camp.way}. You can have my spot. I've worn the grass down to just the shape of my knees."),
+                (who: "child", question: "Do fights on the road count?",
+                    answer: "Especially those! You get up, and the only person for miles is the one who knocked you down. And they're cheering for you!"),
+                (who: "child", question: "What if I lose?",
+                    answer: "Well, then it's my turn. You'd better get up slowly. I've got a very long cheer for you."),
+            ],
             optional: [
                 (
                     act: Go("camp"), target: Site("camp-site"),

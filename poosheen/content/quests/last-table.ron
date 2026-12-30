@@ -11,8 +11,21 @@
     ],
     asks: ["On every market day I put {the dear} on my table, to sell it. It is only standing about at home. And every time I ask for so much that nobody buys it. I notice that. Come to {square} on the day of {market}, would you? And buy it, before I can think of a number."],
     steps: [
-        (act: Go("square"), during: "market", says: ["Between the cheeses and the hats is a very small table with one thing on it. It has been dusted this morning. One can see that it is dusted every morning."], log: "Find the smallest table at {square}, when {market} is there."),
-        (act: Buy("dear", "seller", 15), says: ["Fifteen. ...Yes. No! Yes. It likes to stand where it can see out. I mean, one could put it there."], log: "Buy {the dear} from {seller}."),
+        (
+            act: Go("square"), during: "market",
+            questions: [(
+                who: "seller", question: "Has anyone ever met your price?",
+                answer: "Once. A fellow stood there counting out every last coin. By the time he'd finished I'd thought of a tax.",
+            )],
+            says: ["Between the cheeses and the hats is a very small table with one thing on it. It has been dusted this morning. One can see that it is dusted every morning."],
+            log: "Find the smallest table at {square}, when {market} is there.",
+        ),
+        (
+            act: Buy("dear", "seller", 15),
+            reminder: "Fifteen. Put it all down in one go, there's a dear.",
+            says: ["Fifteen. ...Yes. No! Yes. It likes to stand where it can see out. I mean, one could put it there."],
+            log: "Buy {the dear} from {seller}.",
+        ),
     ],
     ends: [
         (

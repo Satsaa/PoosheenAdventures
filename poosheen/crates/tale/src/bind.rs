@@ -3,7 +3,7 @@
 use crate::Tale;
 use crate::calendar::{Awaited, Scope, Story, Time, place_weight};
 use crate::facts::{PlaceId, carries};
-use crate::people::PersonId;
+use crate::people::{PersonId, relation};
 use content::creature::Breed;
 use content::tale::{Event, Find, Kin, Spot, Suits, Text, Who};
 use content::{Ref, Thing};
@@ -129,7 +129,12 @@ impl Tale<'_> {
         {
             return 0.0;
         }
-        if w.single && me.kin.iter().any(|k| k.0 == Kin::Partner) {
+        if w.single
+            && me
+                .kin
+                .iter()
+                .any(|k| matches!(k.0, Kin::Partner | Kin::Sweetheart))
+        {
             return 0.0;
         }
         if let Some((kin, n)) = &w.kin {
@@ -387,7 +392,21 @@ impl Tale<'_> {
         claims: &mut Vec<Claim>,
     ) -> String {
         t.fill(|name, field| match f.get(name) {
-            Some(b) => self.word(b, field, here, (now, story), claims),
+            Some(b) => self.word(f, b, field, here, (now, story), claims),
+            None => format!("<{name}>"),
+        })
+    }
+
+    pub(crate) fn phrase(
+        &self,
+        t: &Text,
+        f: &Frame,
+        here: PlaceId,
+        now: (Time, &Story),
+        claims: &mut Vec<Claim>,
+    ) -> content::tale::Phrase {
+        t.phrase(|name, field| match f.get(name) {
+            Some(b) => self.word(f, b, field, here, now, claims),
             None => format!("<{name}>"),
         })
     }
@@ -425,6 +444,7 @@ impl Tale<'_> {
 
     fn word(
         &self,
+        frame: &Frame,
         b: Bound,
         field: &str,
         here: PlaceId,
@@ -441,6 +461,12 @@ impl Tale<'_> {
                     "" => me.given.clone(),
                     "full" => me.full(),
                     "family" => me.family.clone(),
+                    "relation" => frame
+                        .person("me")
+                        .and_then(|speaker| {
+                            self.people[speaker as usize].kin.iter().find(|k| k.1 == p)
+                        })
+                        .map_or_else(|| me.given.clone(), |&(k, _)| relation(k, me).to_owned()),
                     "they" => by(["she", "he", "they"]),
                     "them" => by(["her", "him", "them"]),
                     "their" => by(["her", "his", "their"]),

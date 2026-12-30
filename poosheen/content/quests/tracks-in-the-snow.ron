@@ -10,8 +10,31 @@
     ],
     asks: ["Whenever {snow} come{snow.s}, there are tracks to my door in the morning, and wood on the step. To the door. None away from it! Nobody in this house went out, and I have looked under the beds. I do not need the wood explained. I need the FEET explained."],
     steps: [
-        (act: Go("woods"), during: "snow", says: ["Somebody comes along with an armful of wood, walking backward, very carefully, and humming so as not to laugh. It is {friend}."], log: "Wait at {woods}, {woods.way}, when {snow} come{snow.s}, and see who walks there."),
-        (act: Talk("friend"), says: ["You SAW? It has to be backward. If they led to my door, I would be thanked, and then there would be soup, and then it would be an arrangement. This way it is only a wonder. Everybody ought to have a wonder."], log: "Speak to {friend}."),
+        (
+            act: Go("woods"), during: "snow",
+            reminder: "I've swept the step. I want a good clear print this time.",
+            questions: [
+                (
+                    who: "asker", question: "How far did you follow the tracks?",
+                    answer: "All the way to {woods}, {woods.way}. Then I made the mistake of turning round. Do you know how many feet it looks like you've got when you do that?",
+                ),
+                (
+                    who: "asker", question: "Any point keeping watch in fair weather?",
+                    answer: "I tried. Got through a whole pair of socks. Wait till {snow} come{snow.s}. That's the only time anybody brings me wood.",
+                ),
+            ],
+            says: ["Somebody comes along with an armful of wood, walking backward, very carefully, and humming so as not to laugh. It is {friend}."],
+            log: "Wait at {woods}, {woods.way}, when {snow} come{snow.s}, and see who walks there.",
+        ),
+        (
+            act: Talk("friend"),
+            questions: [(
+                who: "asker", question: "Has anyone offered to bring you wood before?",
+                answer: "Oh, half of {friend.town}. I told them I could manage. I do wish people wouldn't take my word for absolutely everything.",
+            )],
+            says: ["You SAW? It has to be backward. If they led to my door, I would be thanked, and then there would be soup, and then it would be an arrangement. This way it is only a wonder. Everybody ought to have a wonder."],
+            log: "Speak to {friend}.",
+        ),
     ],
     ends: [
         (

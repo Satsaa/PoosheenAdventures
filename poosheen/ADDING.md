@@ -210,3 +210,19 @@ For a particular person, foe or place, leave out `target`.
 The step's `handholding` ranges from `0` for no assistance through `1` for notes, `2` for places (the default)
 and `3` for precise help. Use `None` to keep a destination hidden even with full help. Keep the answer out of
 the title and objective too. See [the riddle](content/means/lent-for-an-answer.ron).
+
+
+The journal hint level changes notes and destination buttons. It leaves speech and reply choices alone.
+A destination button moves the camera to the person, site or hunting ground without advancing a quest.
+Use template slots for names, objects and clues that should stand out in conversation and the journal.
+For a family member found with `kin` relative to `me`, `{other.relation}` gives the speaker's term for them.
+See [a household conversation](content/lines/kin-sweetheart.ron).
+
+### Inventory and discoveries
+
+A thing with `item` gets a collection entry and uses its encyclopedia model in both inventory layouts.
+The journal can show a requested item before the player owns it. Completing a `Take` or `Buy` adds it to
+the bag. A `Give` removes the quest copy and adds any item received in exchange. A reward enters the bag
+on settlement. Giving something away or retrying a timed delivery keeps its collection entry unlocked.
+Resetting the simulation starts a new bag and collection. The starter supplies live in
+[dialogue/inventory.rs](crates/tale/src/dialogue/inventory.rs).

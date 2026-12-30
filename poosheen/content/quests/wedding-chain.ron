@@ -12,8 +12,24 @@
     steps: [
         (act: Get("old")),
         (act: Get("new")),
-        (act: Give(what: "old", to: "betrothed"), says: ["It is older than the two of us together. Perfect. Like {love.their} mother."]),
-        (act: Give(what: "new", to: "love"), says: ["For me? What have I forgotten? ...We are doing WHAT? Again? ...Yes. Obviously, yes. I say yes again."]),
+        (
+            act: Give(what: "old", to: "betrothed"),
+            reminder: "Let me see. Oh, that's a lovely bit of wear on it.",
+            questions: [(
+                who: "betrothed", question: "Which of you gets the old thing?",
+                answer: "I'll take {the old}. I know how to look pleased about something I've had for years. ...Don't you DARE repeat that.",
+            )],
+            says: ["It is older than the two of us together. Perfect. Like {love.their} mother."],
+        ),
+        (
+            act: Give(what: "new", to: "love"),
+            reminder: "I had a whole speech ready. Now I can't get past 'Dear'.",
+            questions: [(
+                who: "betrothed", question: "Does {love} know about the wedding?",
+                answer: "Well, I was hoping you'd give {love.them} {the new} first. It's much easier to propose to somebody who already has a present.",
+            )],
+            says: ["For me? What have I forgotten? ...We are doing WHAT? Again? ...Yes. Obviously, yes. I say yes again."],
+        ),
     ],
     ends: [(says: ["We did it in the kitchen, with the cat as a witness. {love} cried. I cried. The cat left. It counts."], later: ["The two of them got married again. To each other! I asked."])],
 )

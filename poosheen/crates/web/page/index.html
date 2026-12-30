@@ -10,6 +10,8 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="settings.css">
 <link rel="stylesheet" href="journal.css">
+<link rel="stylesheet" href="inventory.css">
+<link rel="stylesheet" href="fieldbook.css">
 </head>
 <body>
 <svg hidden>
@@ -26,6 +28,12 @@
 <header>
   <button id="back" class="icon" aria-label="Back" title="Back" hidden><svg viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7"/></svg></button>
   <span id="place"></span>
+  <button id="quests" class="icon" aria-label="Quests" aria-haspopup="dialog" title="Quest journal" disabled>
+    <svg viewBox="0 0 24 24"><path d="M5 21V4m0 1c5-5 9 4 15-1v10c-6 5-10-4-15 1"/></svg><span>Quests</span>
+  </button>
+  <button id="bag" class="icon" aria-label="Inventory" aria-haspopup="dialog" aria-keyshortcuts="I" title="Inventory (I)" disabled>
+    <svg viewBox="0 0 24 24"><path d="M9 5V4a3 2 0 0 1 6 0v1M4 13V9a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v4l-6 2m-4 0-6-2M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5M10 13h4v4h-4z"/></svg><span>Bag</span>
+  </button>
   <button id="book-open" class="icon" aria-label="Encyclopedia" title="Encyclopedia"><svg viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 4 5v13.5c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5V20"/></svg></button>
   <button id="map" class="icon" aria-label="Map" title="Map"><svg viewBox="0 0 24 24"><path d="M9 4L3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20"/></svg></button>
   <button id="places" class="icon" aria-label="Places" title="Places"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" stroke-width="2.2"/></svg></button>
@@ -76,9 +84,6 @@
       <svg viewBox="0 0 24 24"><path class="off" d="M8 5l11 7-11 7z"/><path class="on" d="M8 5v14M16 5v14"/></svg></button>
     <input id="hour" type="range" min="0" max="23.99" step="0.01" aria-label="Hour">
     <output id="clock" for="hour"></output>
-    <button id="quests" class="icon" aria-label="Quests" aria-haspopup="dialog" title="Quest journal" disabled>
-      <svg viewBox="0 0 24 24"><path d="M5 21V4m0 1c5-5 9 4 15-1v10c-6 5-10-4-15 1"/></svg><span>Quests</span>
-    </button>
     <button data-act="zoom" data-value="-1" class="icon" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
     <button data-act="zoom" data-value="1" class="icon" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
   </div>
@@ -124,11 +129,61 @@
   </div>
 </section>
 
+<dialog id="inventory" aria-labelledby="bag-title">
+  <div class="bag-top">
+    <svg viewBox="0 0 32 32" class="satchel" aria-hidden="true" shape-rendering="crispEdges">
+      <path fill="#160f1f" d="M11 3h10v2h2v3h5v2h2v10h-2v8h-2v2H6v-2H4v-8H2V10h2V8h5V5h2zM13 6v2h6V6z" fill-rule="evenodd"/>
+      <path fill="#ae5a3c" d="M6 17h20v11H6zM11 5h2V4h6v1h2v3h-1V6h-8v2h-1z"/>
+      <path fill="#77343a" d="M6 18h20v9h-2v-6h-4v3h-8v-3H6z"/>
+      <path fill="#d78347" d="M4 10h24v8H18v2h-4v-2H4z"/>
+      <path fill="#eea556" d="M4 10h24v2H6v5H4zM6 21h2v5H6z"/>
+      <path fill="#84383b" d="M8 10h3v7H8zM21 10h3v7h-3z"/>
+      <path fill="#ffe38a" d="M8 13h3v2H8zM21 13h3v2h-3zM15 15h2v2h2v3h-2v2h-2v-2h-2v-3h2z"/>
+      <path fill="#65c7bb" d="M15 17h2v3h-2z"/>
+    </svg>
+    <h2 id="bag-title">Satchel</h2>
+    <button id="bag-layout" title="Switch inventory layout"></button>
+    <div class="purse" title="Coins">
+      <svg viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges">
+        <path fill="#a95430" d="M5 1h6v1h2v2h1v8h-1v2h-2v1H5v-1H3v-2H2V4h1V2h2z"/>
+        <path fill="#ffc352" d="M5 1h5v1h2v2h1v7h-1v2h-2v1H5v-1H3v-2H2V4h1V2h2z"/>
+        <path fill="#fff49c" d="M5 1h5v1H5zM3 2h2v2H3zM2 4h1v6H2zM8 4h1v6H8z"/>
+        <path fill="#d47927" d="M6 4h2v7H6z"/>
+      </svg>
+      <output id="bag-coins" aria-label="Coins"></output>
+    </div>
+    <button id="bag-close" class="icon" aria-label="Close inventory" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div id="bag-sections" role="group" aria-label="Inventory sections">
+    <button id="bag-owned" aria-pressed="true">Inventory</button>
+    <button id="bag-unlocks" aria-pressed="false">Unlockables <span id="bag-progress"></span></button>
+  </div>
+  <div id="bag-tabs" role="tablist" aria-label="Categories"></div>
+  <div class="bag-body">
+    <div class="bag-pages">
+      <div id="bag-grid" role="tabpanel"></div>
+      <div id="bag-pager" hidden>
+        <button id="bag-prev" aria-label="Previous page"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <span id="bag-page" aria-live="polite"></span>
+        <button id="bag-next" aria-label="Next page"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+    </div>
+    <article id="bag-info" aria-label="Item details">
+      <div id="bag-description" aria-live="polite"></div>
+      <div class="bag-actions">
+        <button id="bag-equip"></button>
+        <button id="bag-favorite"></button>
+      </div>
+    </article>
+  </div>
+  <div id="bag-book" hidden></div>
+  <div class="bag-help" aria-hidden="true"></div>
+</dialog>
 <dialog id="journal" aria-label="Quest journal">
   <div class="top">
     <button id="journal-back" class="icon" aria-label="Back" title="Back" hidden><svg viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7"/></svg></button>
     <h2>Quest journal</h2>
-    <label>Handholding
+    <label>Journal hints
       <select id="guidance">
         <option value="0">None</option>
         <option value="1">Minimal</option>

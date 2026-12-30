@@ -1,8 +1,8 @@
-//! Information the player can ask for about one expanded objective.
-//! A bearing is never a route. A hunting ground is not a sighting.
+//! Journal information about one expanded objective. Dialogue has no guidance levels.
+//! A visit moves the camera to a known spot. A hunting ground is not a sighting.
 use crate::calendar::{between, hour};
 use crate::{Deed, Done, PersonId, PlaceId, Quest, Shows, Spot, Story, Tale, Time};
-use content::tale::{Piece, Target};
+use content::tale::{Phrase, Piece, Target};
 use content::{Content, Role};
 use core_::{Point, World};
 use pact::stage::{JournalRequest, Objective};
@@ -42,30 +42,6 @@ fn range(a: Point, b: Point) -> f64 {
     libm::hypot(
         f64::from(b.x) - f64::from(a.x),
         f64::from(b.y) - f64::from(a.y),
-    )
-}
-
-fn bearing(a: Point, b: Point) -> String {
-    if a == b {
-        return "at the centre of the view".into();
-    }
-    let eighth = libm::round(
-        libm::atan2(f64::from(b.x - a.x), f64::from(a.y - b.y)) / std::f64::consts::FRAC_PI_4,
-    ) as i32;
-    let way = [
-        "north",
-        "north-east",
-        "east",
-        "south-east",
-        "south",
-        "south-west",
-        "west",
-        "north-west",
-    ][eighth.rem_euclid(8) as usize];
-    let n = range(a, b).round() as u32;
-    format!(
-        "{n} {} {way} of the view centre",
-        if n == 1 { "tile" } else { "tiles" }
     )
 }
 
@@ -170,12 +146,15 @@ fn goal(t: &Tale, d: &Deed, story: &Story, r: &JournalRequest) -> Goal {
     }
 }
 
-fn where_to(t: &Tale, d: &Deed, story: &Story, r: &JournalRequest, depth: u8) -> String {
-    let Some(level) = d.handholding else {
-        return String::new();
-    };
-    if r.guidance == 0 || r.guidance < level {
-        return String::new();
+#[derive(Default)]
+struct Destination {
+    name: String,
+    visit: Option<(u32, i32, i32)>,
+}
+
+fn where_to(t: &Tale, d: &Deed, story: &Story, r: &JournalRequest) -> Destination {
+    if r.guidance == 0 || d.handholding.is_none_or(|level| r.guidance < level) {
+        return Destination::default();
     }
     let g = goal(t, d, story, r);
     let f = &t.facts;
@@ -188,9 +167,6 @@ fn where_to(t: &Tale, d: &Deed, story: &Story, r: &JournalRequest, depth: u8) ->
         f.name(t.content, top)
     };
     let name = f.name(t.content, g.place);
-    if depth == 0 && !context.is_empty() {
-        return format!("Look around {context}.");
-    }
     let mut parts = Vec::new();
     if g.nearest {
         parts.push(if matches!(d.target, Some(Target::Enemy)) {
@@ -211,14 +187,15 @@ fn where_to(t: &Tale, d: &Deed, story: &Story, r: &JournalRequest, depth: u8) ->
     if !g.status.is_empty() {
         parts.push(g.status);
     }
-    if depth >= 2 || g.nearest {
-        if let Some(s) = g.spot.filter(|s| s.area == r.origin.0) {
-            parts.push(bearing(r.origin.1, s.at));
-        } else if r.origin.0 == 0 {
-            parts.push(format!("entrance {}", bearing(r.origin.1, p.at)));
-        }
+    // Actual stands and reserved spawns take priority over the site's surface entrance.
+    let s = g.spot.unwrap_or(Spot { area: 0, at: p.at });
+    if parts.is_empty() {
+        parts.push("View destination".to_owned());
     }
-    parts.join(" · ")
+    Destination {
+        name: parts.join(" · "),
+        visit: Some((s.area, s.at.x, s.at.y)),
+    }
 }
 
 /// The action button simulates being at the destination, never moving the
@@ -272,6 +249,21 @@ pub(crate) fn ready(
     Ok(())
 }
 
+pub(crate) fn label(t: &Tale, q: &Quest, d: &Deed, story: &Story, time: Time) -> Phrase {
+    let here = t.people[q.giver as usize].home;
+    if let Some(text) = &d.objective {
+        t.phrase(
+            text,
+            &q.frames[d.frame],
+            here,
+            (time, story),
+            &mut Vec::new(),
+        )
+    } else {
+        t.action_text(d, false)
+    }
+}
+
 pub(crate) fn objective(
     t: &Tale,
     q: &Quest,
@@ -283,135 +275,67 @@ pub(crate) fn objective(
 ) -> Objective {
     let here = t.people[q.giver as usize].home;
     let now = (r.time, story);
-    let label = if let Some(label) = &d.objective {
-        t.fill(label, &q.frames[d.frame], here, now, &mut Vec::new())
-    } else {
-        // The text of the checklist never embeds a live hint.
-        t.action_text(d, false)
-    };
+    let label = label(t, q, d, story, r.time);
     let mut clues = Vec::new();
     if r.guidance > 0 {
         if let Some(log) = &d.log {
-            let text = t.note(q, d, now);
+            let text = t.phrase(log, &q.frames[d.frame], here, now, &mut Vec::new());
             let relative = log
                 .0
                 .iter()
                 .any(|p| matches!(p,Piece::Slot{field,..} if field=="way"));
             if relative {
-                clues.push(format!("From {} — {text}", t.facts.name(t.content, here)));
+                let mut from = marked!("From ", t.facts.name(t.content, here), " — ");
+                from.append(&text);
+                clues.push(from);
             } else if text != label {
                 clues.push(text);
             }
         }
         if let Some(h) = d.hours {
-            clues.push(hours(h));
+            clues.push(Phrase::important(hours(h)));
         }
         if let Some(e) = d.during {
-            clues.push(format!("During {}", t.content.events[e].name));
+            clues.push(marked!("During ", &t.content.events[e].name, ""));
         }
     }
-    let location = if r.guidance >= 2 && done < u32::from(d.count) {
-        where_to(t, d, story, r, r.guidance - 1)
+    let active = done < u32::from(d.count);
+    if active
+        && r.guidance >= 2
+        && let Err(why) = ready(t, q, d, story, r)
+    {
+        if d.hours.is_none_or(|h| between(hour(r.time), h)) && d.during.is_none() {
+            clues.push(why.into());
+        }
+    }
+    if active && r.guidance == 3 && !d.needs.is_empty() {
+        let tools = d
+            .needs
+            .iter()
+            .map(|a| t.content.abilities[*a].name.as_str())
+            .collect::<Vec<_>>();
+        clues.push(marked!("Use ", tools.join(" or "), "."));
+    }
+    let location = if r.guidance >= 2 && active {
+        where_to(t, d, story, r)
     } else {
-        String::new()
+        Destination::default()
     };
+    let mut clue = Phrase::default();
+    for piece in clues {
+        if !clue.is_empty() {
+            clue.push_str(" · ");
+        }
+        clue.append(&piece);
+    }
     Objective {
         label,
         optional,
         done,
         total: d.count.into(),
-        clue: clues.join(" · "),
-        location,
-    }
-}
-
-fn when(t: &Tale, q: &Quest, d: &Deed, story: &Story, r: &JournalRequest, depth: u8) -> String {
-    let mut notes = Vec::new();
-    if let Some(h) = d.hours {
-        notes.push(format!("The window is {}.", hours(h)));
-    }
-    if let Some(e) = d.during {
-        notes.push(format!("Watch for {}.", t.content.events[e].name));
-    }
-    if ready(t, q, d, story, r).is_ok() {
-        notes.push("Now is a good time.".into());
-    } else if depth > 0 {
-        // Only name a time that actually satisfies every guard. No date at
-        // all is better than a prediction for the other end of the world.
-        let mut next = r.clone();
-        let limit = r.time + 24.0 * 14.0;
-        next.time = (r.time * 4.0).floor() / 4.0 + 0.25;
-        for _ in 0..192 {
-            if next.time > limit {
-                break;
-            }
-            if let Some(e) = d.during {
-                let p = goal(t, d, story, &next).place;
-                let Some(event) = t
-                    .calendar
-                    .next(e, p, next.time, 14, &t.facts, story, t.content)
-                else {
-                    break;
-                };
-                next.time = next.time.max((event.from * 60.0).ceil() / 60.0);
-                if next.time > limit {
-                    break;
-                }
-            }
-            if ready(t, q, d, story, &next).is_ok() {
-                notes.push(format!(
-                    "Try day {} at {}.",
-                    crate::day(next.time) + 1,
-                    clock(next.time)
-                ));
-                break;
-            }
-            next.time += 0.25;
-        }
-    }
-    if notes.is_empty() {
-        return ready(t, q, d, story, r).err().unwrap_or_default();
-    }
-    notes.join(" ")
-}
-
-pub(crate) fn help(
-    t: &Tale,
-    q: &Quest,
-    d: &Deed,
-    story: &Story,
-    r: &JournalRequest,
-    topic: &str,
-    depth: u8,
-) -> String {
-    match topic {
-        "where" => where_to(t, d, story, r, depth),
-        "when" => when(t, q, d, story, r, depth),
-        "barrier" => {
-            let mut advice = Vec::new();
-            if !d.needs.is_empty() {
-                let options: Vec<_> = d
-                    .needs
-                    .iter()
-                    .map(|a| t.content.abilities[*a].name.as_str())
-                    .collect();
-                advice.push(format!("You can use {}.", options.join(" or ")));
-            }
-            if let Done::Mend(i) = d.what {
-                let w = &t.facts.ways[i];
-                if !w.quiet && !w.secret && !t.open(i, &t.now(r.time, story), story) {
-                    advice.push("The crossing is closed right now.".to_owned());
-                }
-            }
-            if let Some(h) = d.within {
-                advice.push(format!(
-                    "You have {} minutes from the previous step.",
-                    (h * 60.).round() as u32
-                ));
-            }
-            advice.join(" ")
-        }
-        _ => String::new(),
+        clue,
+        location: location.name,
+        visit: location.visit,
     }
 }
 
@@ -419,12 +343,7 @@ pub(crate) fn help(
 mod tests {
     use super::*;
     #[test]
-    fn bearings_and_midnight() {
-        assert_eq!(
-            bearing(Point::new(1, 1), Point::new(2, 1)),
-            "1 tile east of the view centre"
-        );
-        assert!(bearing(Point::new(1, 2), Point::new(0, 1)).contains("north-west"));
+    fn hours_across_midnight() {
         assert_eq!(hours((21., 2.)), "21:00 to before 02:00 overnight");
         assert_eq!(clock(24. + 10. + 59. / 60.), "10:59");
     }

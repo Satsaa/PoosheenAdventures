@@ -927,7 +927,9 @@ pub fn journal(action: &str, time: f64, guidance: u8) -> String {
     SHARED.with_borrow_mut(|s| {
         // Opening the journal captures the point of reference, even while
         // the viewer keeps following somebody in the background.
-        if time < 0.0 || s.journal_origin.is_none() {
+        if (time < 0.0 && matches!(action, "back" | "reset") || action.starts_with("speak:"))
+            || s.journal_origin.is_none()
+        {
             s.journal_origin = s.place.map(|(area, at)| (area as u32, at));
         }
         let time = if time.is_finite() && (0.0..=24_000_000.0).contains(&time) {

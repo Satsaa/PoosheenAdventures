@@ -9,7 +9,10 @@ import { share } from "./share.js";
 import { measure } from "./measure.js";
 import { notes } from "./notes.js";
 import { atlas } from "./atlas.js";
+import { itemArt } from "./item-icon.js";
+import { inventory } from "./inventory.js";
 import { quests } from "./journal.js";
+import { quote } from "./ink.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("world");
@@ -293,17 +296,14 @@ function drawCard(s) {
     li.append(row);
     return li;
   });
-  list(card.querySelector("ul"), c.says, (text) => {
-    const li = document.createElement("li");
-    li.textContent = `“${text}”`;
-    return li;
-  });
+  list(card.querySelector("ul"), c.says, quote);
 }
 
 let drawSettings;
 const drawNotes = notes(wish, canvas, () => open(false));
 const drawAtlas = atlas(wish, canvas, () => open(false));
-const drawQuests = quests(wish, journal);
+const bag = inventory(wish, journal);
+const drawQuests = quests(wish, journal, bag.open);
 let drawCreate;
 
 // The book of everything is only fetched when somebody opens it.
@@ -313,16 +313,19 @@ let program;
 // It needs the program as well, which may still be on its way.
 let begun;
 const ready = new Promise((done) => { begun = done; });
-async function read(entry = "") {
-  $("book-open").setAttribute("aria-busy", "true");
-  book ??= Promise.all([import("./book.js"), ready]).then(([m]) => m.make({
+function getBook() {
+  return book ??= Promise.all([import("./book.js"), ready]).then(([m]) => m.make({
     hire, program, world, wish,
     made: () => made,
     time: () => JSON.parse(state()).time,
     broke: lose,
   }));
+}
+itemArt(getBook);
+async function read(entry = "") {
+  $("book-open").setAttribute("aria-busy", "true");
   try {
-    await (await book).open(entry);
+    await (await getBook()).open(entry);
   } catch (e) {
     lose(e);
   }
@@ -392,6 +395,7 @@ function show() {
   drawCard(s);
   drawNotes(s);
   drawAtlas(s);
+  bag.update(s);
   drawQuests(s);
   if (s.made !== made) {
     made = s.made;
@@ -426,7 +430,7 @@ function show() {
 
 // Escape shuts what is open, wherever in it one is. In the world the program hears it itself.
 addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || e.defaultPrevented || e.target === canvas || $("journal").open) return;
+  if (e.key !== "Escape" || e.defaultPrevented || e.target === canvas || $("journal").open || $("inventory").open) return;
   if (sheet.classList.contains("open")) {
     open(false);
     ["places", "look", "create"].map($).find((b) => "last" in b.dataset).focus();
@@ -443,6 +447,7 @@ function failed(why, bar = false) {
   // Nothing may lie over it.
   if (!bar) {
     $("book")?.close();
+    $("inventory")?.close();
     $("journal")?.close();
   }
   f.classList.toggle("bar", bar);

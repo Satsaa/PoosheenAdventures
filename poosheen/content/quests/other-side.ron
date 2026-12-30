@@ -15,10 +15,16 @@
         act: Go("top"), hours: (5, 11), handholding: 3,
         objective: "Look over the hill in the morning",
         log: "Look down the far side from {top} in the clear light of the morning.",
-        reminder: "How's the other side?",
+        reminder: "A step to the left, please. All I can see at the moment is your ankle.",
         questions: [
-            (who: "asker", question: "Which hill?", answer: "{top}, in {top.region}. I know every inch of this half."),
-            (who: "asker", question: "When should I look?", answer: "Between five and eleven in the morning. I'd like to know who's there before lunch."),
+            (
+                who: "asker", question: "Can you point it out from down there?",
+                answer: "Lie beside me a moment. Look along my left foot. There's {top}, in {top.region}, just past the big toe.",
+            ),
+            (
+                who: "asker", question: "Shall I wave from the top?",
+                answer: "Please do. I'm awake by five in the morning and at eleven I roll over.",
+            ),
         ],
         says: ["On the other side there is a dip in the grass. In the dip, on their back, lies a toad, and looks at the hill with great interest."],
     )],

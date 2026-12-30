@@ -11,7 +11,18 @@
     ],
     asks: ["Most of them burn up. But on {stars}, if one stands at {crater} and does not blink, one lands. I have worked it out. I have also worked out that I am afraid of the dark. Would you?"],
     steps: [
-        (act: Take("star", "crater"), during: "stars", says: ["It is the size of a plum, and hums a note that you have known all your life."], log: "Be at {crater}, {crater.way}, on {stars}, and catch one."),
+        (
+            act: Take("star", "crater"), during: "stars",
+            reminder: "I've checked my sums. It's still {crater}. I tried closing my eyes to practise. That was quite bad enough.",
+            questions: [
+                (who: "asker", question: "How close was your last guess?",
+                    answer: "I was out by a whole hill. Then I turned the map round. See? {crater}, {crater.way}."),
+                (who: "asker", question: "What does this little star in the almanac mean?",
+                    answer: "That's {stars}. Start watching after nine at night. The question mark is mine. I had a very small doubt about the arithmetic."),
+            ],
+            says: ["It is the size of a plum, and hums a note that you have known all your life."],
+            log: "Be at {crater}, {crater.way}, on {stars}, and catch one.",
+        ),
     ],
     ends: [
         (

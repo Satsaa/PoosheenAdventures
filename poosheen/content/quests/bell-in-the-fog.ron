@@ -10,8 +10,27 @@
     ],
     asks: ["When {fog} come{fog.s}, a bell rings, out at {spot}. I was lost there twice, and walked after it, and there was my own gate. There is no bell at {spot}. I have looked. I would like to say thank you to something, and I do not know what."],
     steps: [
-        (act: Go("spot"), during: "fog", says: ["Ding. A gray goat steps out of the gray, looks you over, counts you, and walks ahead. It wears a bell as old as itself, and it is very old."], log: "Listen at {spot}, {spot.way}, when {fog} come{fog.s}."),
-        (act: Talk("elder"), says: ["A goat? With one bent horn? That was old Marta's. She was lost out there one night, when I was small. The goat went back out to look for her. ...It must have thought that anybody will do."], log: "Ask {elder}, who remembers all the animals there ever were."),
+        (
+            act: Go("spot"), during: "fog",
+            reminder: "Do listen for a bit at {spot}. The first time I thought it was my keys.",
+            questions: [
+                (who: "asker", question: "Could you point out the way you went?",
+                    answer: "As far as {spot}, yes. It's {spot.way}. After that I walked past the same stump four times."),
+                (who: "asker", question: "Was it dark both times?",
+                    answer: "Early morning. There'd been no wind the evening before, and the grass was soaking. By breakfast I could barely see my boots for {fog}."),
+            ],
+            says: ["Ding. A gray goat steps out of the gray, looks you over, counts you, and walks ahead. It wears a bell as old as itself, and it is very old."],
+            log: "Listen at {spot}, {spot.way}, when {fog} come{fog.s}.",
+        ),
+        (
+            act: Talk("elder"),
+            questions: [
+                (who: "asker", question: "Who'd remember a bell that old?",
+                    answer: "Try {elder} in {elder.town}. I once asked about a cart and got the names of all six horses."),
+            ],
+            says: ["A goat? With one bent horn? That was old Marta's. She was lost out there one night, when I was small. The goat went back out to look for her. ...It must have thought that anybody will do."],
+            log: "Ask {elder}, who remembers all the animals there ever were.",
+        ),
     ],
     ends: [
         (

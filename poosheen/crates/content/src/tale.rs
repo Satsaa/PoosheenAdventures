@@ -6,7 +6,10 @@
 
 use crate::creature::{Breed, Kit, Variant};
 use crate::{Ability, Kind, Mood, Ref, Role, Set, Tag, Thing, Wanted};
-use serde::{Deserialize, Deserializer, de::Error as _};
+use serde::{
+    Deserialize, Deserializer, Serialize, Serializer, de::Error as _, ser::SerializeStruct,
+};
+use std::{fmt, ops::Deref};
 
 /// How well something goes, by the words it carries.
 #[derive(Deserialize, Debug, Clone, Default)]
@@ -564,7 +567,7 @@ pub struct Who {
     pub elsewhere: Option<String>,
     /// Is no kin of theirs and lives in another house.
     pub stranger: Option<String>,
-    /// Is married to nobody.
+    /// Neither married nor seeing anyone.
     pub single: bool,
 }
 
@@ -616,10 +619,13 @@ suits!(Who, Spot, What);
 pub enum Kin {
     Parent,
     Child,
+    /// Married.
     Partner,
     Sibling,
     Grandparent,
     Grandchild,
+    /// Seeing each other.
+    Sweetheart,
 }
 
 // Quests.
@@ -863,6 +869,8 @@ pub struct Lines {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Sort {
     Person,
+    /// A person explicitly bound as kin of the speaker.
+    Relative,
     Place,
     Thing,
     Event,
@@ -882,6 +890,7 @@ impl Names {
     fn want(&self, name: &str, sorts: &[Sort], out: &mut Vec<String>) {
         match self.sort(name) {
             None => out.push(format!("\"{name}\" is used before anything is called that")),
+            Some(Sort::Relative) if sorts.contains(&Sort::Person) => {}
             Some(s) if !sorts.contains(&s) => {
                 out.push(format!("\"{name}\" is a {s:?}, which does not go here").to_lowercase());
             }
@@ -901,7 +910,8 @@ impl Names {
                 continue;
             };
             let fields: &[&str] = match s {
-                Sort::Person => &[
+                Sort::Relative if field == "relation" => continue,
+                Sort::Person | Sort::Relative => &[
                     "", "full", "family", "they", "them", "their", "are", "have", "s", "trade",
                     "town", "home", "wants", "way",
                 ],
@@ -930,7 +940,8 @@ impl Names {
                     if let Some(t) = &w.sells {
                         self.want(t, &[Thing], out);
                     }
-                    (n, Person)
+                    let relative = w.kin.as_ref().is_some_and(|(_, of)| of == "me");
+                    (n, if relative { Sort::Relative } else { Person })
                 }
                 Find::Place(n, s) | Find::Way(n, s) | Find::Hurdle(n, s) => {
                     for o in [&s.town, &s.work, &s.home].into_iter().flatten() {
@@ -1217,6 +1228,78 @@ impl Kind for Inscription {
 
 // Text.
 
+/// Words ready to show, with the names and details worth picking out.
+#[derive(Default, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Phrase {
+    text: String,
+    /// Half-open ranges in UTF-16 code units, for slicing the text in JavaScript.
+    marks: Vec<[usize; 2]>,
+}
+
+impl Phrase {
+    pub fn important(value: impl AsRef<str>) -> Self {
+        let mut phrase = Self::from(value.as_ref());
+        if !phrase.is_empty() {
+            phrase.marks.push([0, phrase.text.encode_utf16().count()]);
+        }
+        phrase
+    }
+
+    pub fn push_str(&mut self, text: &str) {
+        self.text.push_str(text);
+    }
+
+    pub fn append(&mut self, other: &Self) {
+        if !other.marks.is_empty() {
+            let at = self.text.encode_utf16().count();
+            self.marks
+                .extend(other.marks.iter().map(|[a, b]| [at + a, at + b]));
+        }
+        self.push_str(other);
+    }
+}
+
+impl From<String> for Phrase {
+    fn from(text: String) -> Self {
+        Self {
+            text,
+            marks: Vec::new(),
+        }
+    }
+}
+
+impl From<&str> for Phrase {
+    fn from(text: &str) -> Self {
+        Self::from(text.to_owned())
+    }
+}
+
+impl Deref for Phrase {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.text
+    }
+}
+
+impl fmt::Display for Phrase {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.text, f)
+    }
+}
+
+impl Serialize for Phrase {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if self.marks.is_empty() {
+            return serializer.serialize_str(&self.text);
+        }
+        let mut phrase = serializer.serialize_struct("Phrase", 2)?;
+        phrase.serialize_field("text", &self.text)?;
+        phrase.serialize_field("marks", &self.marks)?;
+        phrase.end()
+    }
+}
+
 /// Words with slots: `{child}`, `{the doll}`, `{glade.way}`. See [`Names::check`] for what can be told of what.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Text(pub Vec<Piece>);
@@ -1275,28 +1358,70 @@ impl Text {
     }
 
     /// Filled in by `tell`, and with a capital wherever a sentence begins.
-    pub fn fill(&self, mut tell: impl FnMut(&str, &str) -> String) -> String {
-        let mut out = String::new();
+    pub fn fill(&self, tell: impl FnMut(&str, &str) -> String) -> String {
+        self.render(tell, false).text
+    }
+
+    /// Like [`Self::fill`], marking the values of slots but leaving grammar plain.
+    pub fn phrase(&self, tell: impl FnMut(&str, &str) -> String) -> Phrase {
+        self.render(tell, true)
+    }
+
+    fn render(&self, mut tell: impl FnMut(&str, &str) -> String, highlight: bool) -> Phrase {
+        let mut out = Phrase::default();
+        let mut begins = true;
+        let mut ended = false;
+        let mut offset = 0;
+        let mut write = |text: &str, mark: bool| {
+            let start = out.text.len();
+            for c in text.chars() {
+                if begins && c.is_alphanumeric() {
+                    out.text.extend(c.to_uppercase());
+                    begins = false;
+                } else {
+                    out.text.push(c);
+                }
+                if ended && c.is_whitespace() {
+                    begins = true;
+                }
+                ended = matches!(c, '.' | '!' | '?') && !out.text.ends_with("..");
+            }
+            if highlight {
+                // Count after capitalization, which may turn one letter into several.
+                let end = offset + out.text[start..].encode_utf16().count();
+                if mark && end > offset {
+                    out.marks.push([offset, end]);
+                }
+                offset = end;
+            }
+        };
         for p in &self.0 {
             match p {
-                Piece::Say(s) => out.push_str(s),
+                Piece::Say(s) => write(s, false),
                 Piece::Slot {
                     name,
                     field,
                     article,
                 } => {
                     let word = tell(name, field);
-                    out.push_str(match article {
-                        Article::None => "",
-                        Article::The => "the ",
-                        Article::A if vowel(&word) => "an ",
-                        Article::A => "a ",
-                    });
-                    out.push_str(&word);
+                    match article {
+                        Article::None => {}
+                        Article::The => write("the ", false),
+                        Article::A if vowel(&word) => write("an ", false),
+                        Article::A => write("a ", false),
+                    }
+                    let mark = highlight
+                        && !matches!(
+                            field.as_str(),
+                            "they" | "them" | "their" | "are" | "have" | "s"
+                        )
+                        && word.strip_prefix('<').and_then(|s| s.strip_suffix('>'))
+                            != Some(name.as_str());
+                    write(&word, mark);
                 }
             }
         }
-        capitals(&out)
+        out
     }
 }
 
@@ -1304,25 +1429,6 @@ impl Text {
 pub fn vowel(word: &str) -> bool {
     let silent = ["honest", "hour", "heir", "honor"];
     word.starts_with(['a', 'e', 'i', 'o', 'u']) || silent.iter().any(|s| word.starts_with(s))
-}
-
-fn capitals(text: &str) -> String {
-    let mut begins = true;
-    let mut ended = false;
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        if begins && c.is_alphanumeric() {
-            out.extend(c.to_uppercase());
-            begins = false;
-        } else {
-            out.push(c);
-        }
-        if ended && c.is_whitespace() {
-            begins = true;
-        }
-        ended = matches!(c, '.' | '!' | '?') && !out.ends_with("..");
-    }
-    out
 }
 
 impl<'de> Deserialize<'de> for Text {
@@ -1354,5 +1460,33 @@ mod tests {
         assert!(Text::read("{oh").is_err());
         assert!(Text::read("oh}").is_err());
         assert!(Text::read("{some x}").is_err());
+    }
+
+    #[test]
+    fn only_slot_values_are_marked_after_capitalization() {
+        let t =
+            Text::read("{x.they} {x.are} 🐈. {a owl} saw {the cat}. {ßeta}{empty}{who}").unwrap();
+        let tell = |name: &str, field: &str| match (name, field) {
+            ("empty", _) => String::new(),
+            ("who", _) => "<who>".into(),
+            (_, "") => name.into(),
+            _ => field.into(),
+        };
+        let phrase = t.phrase(tell);
+        assert_eq!(&*phrase, "They are 🐈. An owl saw the cat. SSeta<who>");
+        assert_eq!(&*phrase, t.fill(tell));
+        assert_eq!(phrase.marks, [[16, 19], [28, 31], [33, 38]]);
+    }
+
+    #[test]
+    fn appending_shifts_marks_in_utf16_units() {
+        let mut line = Phrase::from("See ");
+        line.append(&Phrase::important(""));
+        assert_eq!(ron::to_string(&line).unwrap(), r#""See ""#);
+        line.append(&Phrase::important("🐈"));
+        line.push_str(" at ");
+        line.append(&Phrase::important("café"));
+        assert_eq!(&*line, "See 🐈 at café");
+        assert_eq!(line.marks, [[4, 6], [10, 14]]);
     }
 }

@@ -15,7 +15,18 @@
             choice: "Play it something soft.",
             steps: [
                 (act: Get("music")),
-                (act: Go("den"), hours: (21, 4), says: ["At the third verse it sits down. At the fourth it puts its chin on your foot. It is asleep before the end, and you have to stand there until dawn."], log: "Go to {den}, {den.way}, at night, with {the music}."),
+                (
+                    act: Go("den"), hours: (21, 4),
+                    reminder: "If you forget the tune, hum. It listened to me sigh for half an hour.",
+                    questions: [
+                        (who: "neighbor", question: "Does it have a bedtime?",
+                            answer: "Nine at night. That's when the pacing starts at {den}. By four in the morning it's my turn."),
+                        (who: "neighbor", question: "How do you know it's just the one?",
+                            answer: "I went out to {den}, {den.way}, and counted the feet. Took a while. It kept turning round."),
+                    ],
+                    says: ["At the third verse it sits down. At the fourth it puts its chin on your foot. It is asleep before the end, and you have to stand there until dawn."],
+                    log: "Go to {den}, {den.way}, at night, with {the music}.",
+                ),
                 (act: Give(what: "music", to: "neighbor"), says: ["In case it wakes up again? ...Show me how it goes. Slowly. I have large thumbs."]),
             ],
             says: ["I play every evening now. The Knoblin snores in tune. I have not slept, for I do not want to miss it."],
@@ -24,7 +35,16 @@
         ),
         (
             choice: "Chase it off, for good.",
-            steps: [(act: Beat("big", "den"), needs: ["cut", "shoot", "break", "strike"], says: ["It looks at you for a while, tired to the bone. Then it goes, and at the edge of the trees it sighs."], log: "Drive the Knoblin away from {den}, {den.way}.")],
+            steps: [(
+                act: Beat("big", "den"), needs: ["cut", "shoot", "break", "strike"],
+                reminder: "It's at {den}, {den.way}. If it goes quietly, let it.",
+                questions: [
+                    (who: "neighbor", question: "Has it ever hurt anyone?",
+                        answer: "It stepped on my bucket once. Next morning there were three buckets on my step. All a bit flat."),
+                ],
+                says: ["It looks at you for a while, tired to the bone. Then it goes, and at the edge of the trees it sighs."],
+                log: "Drive the Knoblin away from {den}, {den.way}.",
+            )],
             says: ["It is quiet. ...It is very quiet. Did it look well, when it left?"],
         ),
     ],

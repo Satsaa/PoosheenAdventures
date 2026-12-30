@@ -11,7 +11,16 @@
     asks: ["I have every sign there is, from every stone there is. Four hundred and eleven. I cannot read ONE. But there is a stone at {stones} that I never dared to go round, and it has a back. Would you look at the back?"],
     rumours: ["{copier} has papered the bedroom with those signs. {copier.they} say{copier.s} it is like sleeping in a letter to somebody else."],
     steps: [
-        (act: Go("stones"), says: ["On the back is one sign, small and low down, as if whoever wrote it had been sitting in the grass. It is still warm."], log: "Look at the back of the stone at {stones}, {stones.way}."),
+        (
+            act: Go("stones"),
+            reminder: "Make sure you copy it the way up you find it. I've had trouble with that.",
+            questions: [(
+                who: "copier", question: "What stopped you going round the back?",
+                answer: "I was out at {stones}, {stones.way}, making a rubbing. Halfway through, I heard a pencil scratching away on the other side. I put mine down. It kept going.",
+            )],
+            says: ["On the back is one sign, small and low down, as if whoever wrote it had been sitting in the grass. It is still warm."],
+            log: "Look at the back of the stone at {stones}, {stones.way}.",
+        ),
         (
             act: Go("others"), handholding: None,
             objective: "Find the sign on another stone",
@@ -22,7 +31,16 @@
             )],
             says: ["Here it is again. Low down, on the back, at the height of somebody sitting. Somebody went from stone to stone with this."],
         ),
-        (act: Talk("child"), says: ["That? That is easy. It says 'this way up'. No, wait. Turn it round. It says 'I was bored here too'."], log: "Everybody learned is at a loss. Ask {child}."),
+        (
+            act: Talk("child"),
+            reminder: "I've tried reading it sideways. I think I need to lie down.",
+            questions: [(
+                who: "copier", question: "Has anybody seen you copying these?",
+                answer: "{child}, from {child.town}. Once I caught {child.them} correcting my work. In jam.",
+            )],
+            says: ["That? That is easy. It says 'this way up'. No, wait. Turn it round. It says 'I was bored here too'."],
+            log: "Everybody learned is at a loss. Ask {child}.",
+        ),
     ],
     ends: [
         (

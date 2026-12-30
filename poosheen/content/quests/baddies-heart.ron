@@ -15,7 +15,18 @@
     ends: [
         (
             choice: "Wait for him in the store, and throw him out.",
-            steps: [(act: Beat("baddie", "store"), during: "raid", needs: ["cut", "shoot", "break", "strike"], says: ["He rolls out of the door, stops, rolls back, takes one last sausage, and rolls away."], log: "Be at {store} when {raid} come{raid.s}, and see him off.")],
+            steps: [(
+                act: Beat("baddie", "store"), during: "raid", needs: ["cut", "shoot", "break", "strike"],
+                reminder: "If you can, get him out before he starts on the floorboards. We're running out of things to stand on.",
+                questions: [
+                    (who: "keeper", question: "Does he always come in the same way?",
+                        answer: "Straight through the front door at {store}. I used to lock it. That got expensive."),
+                    (who: "keeper", question: "How much warning do we get?",
+                        answer: "Look for great round footprints full of crumbs. If you see those, be there by ten at night. He likes a late supper."),
+                ],
+                says: ["He rolls out of the door, stops, rolls back, takes one last sausage, and rolls away."],
+                log: "Be at {store} when {raid} come{raid.s}, and see him off.",
+            )],
             says: ["He is gone! For now. He waved, did you see? With a sausage. I almost felt sorry."],
             later: ["Somebody threw Baddie out of the store. One could hear it two hills away."],
         ),
@@ -23,7 +34,18 @@
             choice: "Bring something sweet, sit down beside him, and ask.",
             steps: [
                 (act: Get("cake")),
-                (act: Go("store"), during: "raid", says: ["He stops chewing. Nobody has ever brought him anything. 'For... me?' He eats it in small bites. He did not know there were small bites."], log: "Sit down beside him with {the cake} when {raid} come{raid.s}."),
+                (
+                    act: Go("store"), during: "raid",
+                    reminder: "Take {the cake} to {store} after dark. You'll hear him chewing well before you see him.",
+                    questions: [
+                        (who: "keeper", question: "Should I leave it out for him?",
+                            answer: "Oh, stay and give it to him yourself. Last time I left him a little something he ate the plate first."),
+                        (who: "keeper", question: "Think he'll come tonight?",
+                            answer: "Any crumbs in the footprints outside {store}? That's how I know to put the good plates away. He comes after ten."),
+                    ],
+                    says: ["He stops chewing. Nobody has ever brought him anything. 'For... me?' He eats it in small bites. He did not know there were small bites."],
+                    log: "Sit down beside him with {the cake} when {raid} come{raid.s}.",
+                ),
                 (act: Give(what: "cake", to: "keeper"), says: ["He left half of it? For US? ...He asks whether he may learn how it is made. In writing. With a drawing."], log: "Bring {keeper} the half he left, and his question."),
             ],
             says: ["He begins on the last day of the week. Heaven help the kitchen."],
