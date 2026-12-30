@@ -19,6 +19,7 @@ mod horn;
 pub mod judge;
 mod limbs;
 mod motion;
+pub mod shift;
 mod species;
 
 pub use content::Words;

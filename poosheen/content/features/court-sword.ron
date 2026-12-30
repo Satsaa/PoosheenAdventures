@@ -1,0 +1,15 @@
+(
+    slot: "weapon",
+    fit: (weight: 18, needs: ["blood-drinker", "handed"]),
+    words: ["blade", "swings"],
+    sketch: (
+        bones: [(name: "weapon", role: "held", turn: (0, -56, -88))],
+        parts: [
+            (bone: "weapon", skin: "wood", shape: Limb(to: (0, 0, 0.20), from_r: 0.029, to_r: 0.029), at: (0, 0.03, -0.10)),
+            (bone: "weapon", skin: "trim", shape: Ball(0.042), at: (0, 0.03, -0.10)),
+            (bone: "weapon", skin: "trim", shape: Ring(r: 0.077, tube: 0.021), at: (0.035, 0.03, 0.014), turn: (90, 0, 0)),
+            (bone: "weapon", skin: "trim", shape: Egg((0.115, 0.075, 0.035)), at: (0, 0.03, 0.092)),
+            (bone: "weapon", skin: "metal", shape: Blade(half: 0.045, length: 0.52, thick: 0.023, bend: 0), at: (0, 0.03, 0.10)),
+        ],
+    ),
+)

@@ -1,0 +1,15 @@
+(
+    slot: "weapon",
+    fit: (weight: 6, needs: ["swathed", "handed"]),
+    words: ["blade", "swings"],
+    sketch: (
+        bones: [(name: "weapon", role: "held", turn: (0, -66, -88))],
+        parts: [
+            (bone: "weapon", skin: "accent", shape: Limb(to: (0, 0, 0.23), from_r: 0.032, to_r: 0.032), at: (0, 0.03, -0.10)),
+            (bone: "weapon", skin: "trim", shape: Ball(0.048), at: (0, 0.03, -0.11)),
+            (bone: "weapon", skin: "trim", shape: Egg((0.08, 0.066, 0.028)), at: (0, 0.03, 0.12)),
+            (bone: "weapon", skin: "metal", shape: Limb(to: (0.11, 0, 0.13), from_r: 0.028, to_r: 0.052), at: (0, 0.03, 0.12)),
+            (bone: "weapon", skin: "metal", shape: Bough(to: (-0.15, 0, 0.28), bow: (0.064, 0, 0.046), from_r: 0.056, to_r: 0.006), at: (0.11, 0.03, 0.25)),
+        ],
+    ),
+)

@@ -1,0 +1,14 @@
+(
+    slot: "neckwear",
+    fit: (needs: ["ragged"]),
+    sketch: (
+        skins: [("silk", (any: ["sky"], grain: Weave(0.06)))],
+        bones: [(name: "lace", role: "dangle", at: ("-hx * 0.47", "hy * 0.82", 0))],
+        parts: [
+            (skin: "silk", shape: Ring(r: "hx * 0.86", tube: 0.052), turn: (-17, 0, 0)),
+            (bone: "lace", skin: "silk", shape: Egg((0.06, 0.058, 0.05))),
+            (bone: "lace", skin: "silk", shape: Bough(to: (-0.09, 0.065, -0.21), bow: (-0.04, 0.02, 0), from_r: 0.052, to_r: 0.012)),
+            (bone: "lace", skin: "silk", shape: Limb(to: (0.055, 0.105, -0.12), from_r: 0.046, to_r: 0.016)),
+        ],
+    ),
+)

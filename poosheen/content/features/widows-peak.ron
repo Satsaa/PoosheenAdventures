@@ -1,0 +1,14 @@
+(
+    slot: "mask",
+    fit: (needs: ["blood-drinker"]),
+    sketch: (
+        dials: [("silver", (0, 1)), ("quiff", (0.25, 0.53))],
+        parts: [
+            (skin: "dark", shape: Egg(("hx * 1.05", "hy * 0.92", "hz * 0.94")), at: (0, "-hy * 0.34", "hz * 0.15")),
+            (skin: "dark", shape: Egg(("hx * 0.95", "hy * 0.89", "hz * 0.55")), at: (0, "-hy * 0.05", "hz * 0.66"), turn: (8, 0, 0)),
+            (skin: "dark", shape: Limb(to: ("hx * 0.14", "-hy * 0.30", "-hz * 0.69"), from_r: 0.088, to_r: 0.015), at: ("hx * 0.77", "hy * 0.37", "hz * 0.52"), mirror: true),
+            (skin: "dark", shape: Bough(to: (0, "hy * 0.66", "-hz * (1.09 - quiff)"), bow: (0, 0.036, 0.028), from_r: 0.116, to_r: 0.009), at: (0, "hy * 0.29", "hz * 0.99")),
+            (when: "silver > 0.68", skin: "pale", shape: Limb(to: ("hx * 0.20", "-hy * 0.57", "-hz * 0.28"), from_r: 0.028, to_r: 0.013), at: ("hx * 0.74", "hy * 0.61", "hz * 0.48"), mirror: true),
+        ],
+    ),
+)

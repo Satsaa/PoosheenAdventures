@@ -2,11 +2,15 @@
     slot: "mask",
     fit: (needs: ["shambling"]),
     sketch: (
+        dials: [("tuft", (0, 1))],
         parts: [
-            (skin: "dark", shape: Limb(to: ("hx * 0.82", 0.01, "hz * 0.09"), from_r: 0.018, to_r: 0.012), at: ("-hx * 0.63", "hy * 0.80", "hz * 0.54")),
-            (skin: "pale", times: 3, shape: Limb(to: (0.012, -0.02, 0.072), from_r: 0.012, to_r: 0.008), at: ("hx * (-0.71 + i * 0.24)", "hy * 0.83", "hz * 0.42")),
-            (skin: "cloth2", shape: Egg(("hx * 0.31", "hy * 0.34", "hz * 0.31")), at: ("hx * 0.51", "hy * 0.03", "hz * 0.65")),
-            (skin: "pale", shape: Limb(to: (0.056, 0.006, 0.09), from_r: 0.037, to_r: 0.023), at: ("hx * 0.51", "hy * 0.12", "hz * 0.73")),
+            (when: "tuft > 0.31", skin: "dark", times: 3, shape: Limb(to: (-0.083, -0.05, "0.025 + 0.04 * (i % 2)"), from_r: 0.042, to_r: 0.006), at: ("hx * (0.24 * i - 0.96)", 0, "hz * (0.58 + 0.12 * i)")),
+            (skin: "main", shape: Egg((0.049, 0.034, 0.063)), at: ("hx * 0.98", 0, "-hz * 0.06"), mirror: true),
+        ],
+        marks: [
+            (bone: "@", skin: "dark", shape: Limb(to: ("hx * 1.18", 0, "hz * 0.25"), from_r: 0.025, to_r: 0.018), at: ("-hx * 0.63", "hy * 0.72", "hz * 0.49"), keep: true),
+            (bone: "@", skin: "pale", times: 3, shape: Limb(to: (0.012, 0, 0.085), from_r: 0.013, to_r: 0.013), at: ("hx * (-0.75 + i * 0.31)", "hy * 0.76", "hz * (0.38 + 0.06 * i)"), keep: true),
+            (bone: "@", skin: "dark", times: 3, shape: Ball("0.018 + 0.012 * (i % 2)"), at: ("-hx * 0.71", "hy * (0.90 - i * 0.18)", "hz * (-0.62 + i * 0.13)")),
         ],
     ),
 )

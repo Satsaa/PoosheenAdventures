@@ -1,0 +1,10 @@
+(
+    slot: "cuff",
+    fit: (needs: ["swathed"]),
+    sketch: (
+        marks: [
+            (bone: "@", skin: "cloth2", times: 2, shape: Box((1, 1, 0.022), 0), at: (0, 0, "-hz * (0.56 * i - 0.46)"), turn: (25, "14 * side", 0)),
+            (bone: "@", skin: "trim", shape: Box((1, 1, 0.025), 0), at: (0, 0, "-hz * 0.91"), turn: (22, 0, 0)),
+        ],
+    ),
+)

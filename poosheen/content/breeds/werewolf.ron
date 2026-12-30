@@ -1,0 +1,18 @@
+(
+    name: "Werewolf",
+    about: "The ears are new. The blue knot at its throat is just the same.",
+    tags: ["moon", "beast"],
+    fit: (weight: 0.012, never: ["water"], suits: [("night", 9), ("cold", 3), ("forest", 3)]),
+    ranks: [Enemy],
+    plan: "wolfkin",
+    way: Some("ambusher"),
+    words: ["wolf", "ragged", "furry"],
+    coats: ["gray-fur", "brown-fur", "ashen"],
+    hides: ["fur"],
+    mixed: true,
+    wears: [("ear", ["ears-pointed", "ears-torn"]), ("muzzle", ["wolf-jaw"]), ("neck", ["moon-knot"]),
+            ("eyes", ["eyes-angry", "eyes-slit"]), ("tail", ["tail-bushy"])],
+    ramps: [("main", ["storm", "wolf", "slate"]), ("dark", ["midnight"]), ("pale", ["cat-pale"]), ("horn", ["bone"]), ("glare", ["petal-yellow"]), ("iris", ["petal-yellow"]), ("cloth", ["mud", "wilt-red", "bark"])],
+    attacks: ["rake", "pounce"],
+    size: (1.07, 1.26),
+)

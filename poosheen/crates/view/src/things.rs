@@ -321,6 +321,30 @@ impl Things {
         let guest = had.unwrap_or_else(|| {
             // Growing takes a moment, and others want their pictures meanwhile.
             let who = self.grown.get(i)?;
+            // Resolve the form before making the recipe so a background baker
+            // receives exactly the same design as the foreground renderer.
+            if form == "mist" {
+                let model = life::shift::rule(who, &self.content)?.mist;
+                let mut made = lock();
+                if let Some(g) = known(&made) {
+                    return g;
+                }
+                made.push(self.content.models[model].clone(), Look::Plain(model));
+                let guest = Guest {
+                    model: (made.models.len() - 1) as u32,
+                    light: None,
+                    front: 0,
+                    girth: 0.0,
+                    snow: 0.0,
+                };
+                made.grown.insert(key.clone(), Some(guest));
+                return Some(guest);
+            }
+            let other = (form == "other")
+                .then(|| life::shift::other(who, &self.content))
+                .flatten();
+            let who = other.as_ref().unwrap_or(who);
+            let form = if form == "other" { "" } else { form };
             let creature = life::creature(who, &self.content);
             // What flies off it leaves its lantern behind.
             let light = creature.as_ref().and_then(|c| c.light);

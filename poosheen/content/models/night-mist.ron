@@ -1,0 +1,21 @@
+// A dark eddy rolls up around the two points of light and comes apart in sparks.
+(
+    skins: [(ramp: "midnight"), (ramp: "violet"), (ramp: "night-rock"), (ramp: "sky", glow: 1.0, bare: true)],
+    bones: [(name: "eddy", at: (0, 0, 0.53)), (name: "wisps", at: (0, 0, 0.55)), (name: "sparks", at: (0, 0, 0.67))],
+    parts: [
+        (bone: "eddy", skin: 0, shape: Egg((0.3, 0.26, 0.42))),
+        (bone: "eddy", skin: 2, times: 7, shape: Ball("0.13+0.035*(i%3)"), at: ("0.24*cos(i*110)", "0.19*sin(i*110)", "0.096*(i-4)"), join: Soft(0.06)),
+        (bone: "wisps", skin: 1, times: 6, shape: Bough(to: ("0.19*cos(i*147+77)", "0.19*sin(i*147+77)", 0.23), bow: ("0.10*cos(i*147)", "0.10*sin(i*147)", -0.02), from_r: 0.095, to_r: 0.005), at: ("0.29*cos(i*147)", "0.24*sin(i*147)", "0.12*(i-4)")),
+        (bone: "sparks", skin: 3, times: 11, shape: Egg((0.025, 0.025, "0.028+0.016*(i%3)")), at: ("0.46*cos(i*137)", "0.44*sin(i*137)", "0.11*(i-6)")),
+        (skin: 3, shape: Egg((0.043, 0.031, 0.057)), at: (0.13, 0.45, 0.74), mirror: true),
+    ],
+    clips: {"idle": (seconds: 0.48, frames: 8, once: true, tracks: [
+        (bone: "eddy", of: Turn, keys: [(0, (0, 0, 0)), (1, (0, 0, 166))]),
+        (bone: "eddy", of: Swell, keys: [(0, (0.08, 0.06, 0.15)), (0.42, (0.32, 0.3, 0.24)), (1, (-0.36, -0.36, -0.4))]),
+        (bone: "wisps", of: Turn, keys: [(0, (0, 0, 0)), (1, (0, 0, -160))]),
+        (bone: "wisps", of: Move, keys: [(0, (0, 0, -0.11)), (1, (0, 0, 0.31))]),
+        (bone: "sparks", of: Turn, keys: [(0, (0, 0, 0)), (1, (0, 0, 145))]),
+        (bone: "sparks", of: Swell, keys: [(0, (-0.5,-0.5,-0.4)), (0.45, (0.42,0.42,0.18)), (1, (-0.34,-0.34,-0.24))]),
+    ])},
+    views: 1,
+)

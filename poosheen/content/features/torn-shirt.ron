@@ -1,0 +1,21 @@
+(
+    slot: "clothes",
+    fit: (only: ["ragged", "shambling"]),
+    words: ["dressed", "sleeved"],
+    sketch: (
+        dials: [("rip", (0.12, 0.30)), ("patch", (0, 1))],
+        parts: [
+            // The shirt tails are still caught in a crooked belt.
+            (times: 5, skin: "cloth", shape: Blade(half: "hx * 0.27", length: "hz * (0.44 + rip * (i % 2))", thick: 0.035, bend: 0.024), at: ("hx * 0.37 * (i - 3)", "hy * (0.97 - 0.09 * (i - 3) * (i - 3))", "-hz * 0.36"), turn: (0, "180 + 8 * (i - 3)", 0)),
+            (skin: "cloth2", shape: Blade(half: "hx * 0.23", length: "hz * 0.43", thick: 0.032, bend: 0.016), at: ("hx * 0.43", "hy * 0.65", "hz * 0.56"), turn: (-15, 174, 0), mirror: true),
+        ],
+        marks: [
+            (bone: "@", skin: "cloth", shape: Box((1, 1, "hz"), 0), at: (0, 0, "hz * 0.41")),
+            (bone: "@", skin: "cloth2", shape: Limb(to: ("hx * 0.24", 0, "hz * 0.80"), from_r: 0.012, to_r: "hx * 0.40"), at: ("-hx * 0.24", "hy", "-hz * 0.27")),
+            (bone: "@", skin: "dark", shape: Box((1, 1, "hz * 0.10"), 0), at: (0, 0, "-hz * 0.37"), turn: (0, 9, 0)),
+            (bone: "@", skin: "trim", shape: Box((0.049, 0.10, 0.039), 0), at: ("hx * 0.13", "hy", "-hz * 0.40")),
+            (bone: "@", when: "patch > 0.4", skin: "cloth2", shape: Box((0.051, 0.09, 0.058), 0), at: ("hx * 0.59", "hy * 0.80", 0), turn: (0, -17, 0)),
+            (bone: "@", skin: "cloth2", shape: Box((0.078, 0.12, 0.083), 0), at: ("-hx * 0.41", "-hy * 0.82", 0), turn: (0, 19, 0)),
+        ],
+    ),
+)

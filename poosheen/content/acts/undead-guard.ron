@@ -1,0 +1,11 @@
+// Keep the blade clear of the cloak and the hand that reaches ahead.
+(
+    clips: ["idle", "walk", "alert", "threat"],
+    layer: true,
+    fit: (needs: ["undead", "swings"], never: ["two-handed", "folk"]),
+    tracks: [],
+    goals: [
+        (role: "held", aim: Way, on: "body", keys: [(0, (0.53, 0.47, 0.71)), (0.5, (0.46, 0.42, 0.78))]),
+        (role: "held", aim: Edge, on: "body", keys: [(0, (0.76, 0.15, -0.65))]),
+    ],
+)

@@ -2,7 +2,7 @@
 (
     clips: ["idle", "walk", "alert", "threat"],
     layer: true,
-    fit: (needs: ["swings"], never: ["two-handed", "folk"]),
+    fit: (needs: ["swings"], never: ["two-handed", "folk", "undead"]),
     tracks: [],
     goals: [(role: "held", aim: Way, on: "body", keys: [(0, (0, 0.96, 0.28)), (0.5, (0, 0.95, 0.34))])],
 )

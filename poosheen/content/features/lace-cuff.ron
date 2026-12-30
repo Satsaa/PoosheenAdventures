@@ -1,0 +1,10 @@
+(
+    slot: "cuff",
+    fit: (needs: ["blood-drinker"]),
+    sketch: (
+        marks: [
+            (bone: "@", skin: "cloth", shape: Box((1, 1, "hz"), 0)),
+            (bone: "@", skin: "pale", shape: Box((1, 1, 0.031), 0), at: (0, 0, "-hz * 0.83"), turn: (25, 0, 0)),
+        ],
+    ),
+)

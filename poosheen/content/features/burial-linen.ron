@@ -2,15 +2,22 @@
     slot: "mask",
     fit: (needs: ["swathed"]),
     sketch: (
+        dials: [("diadem", (0, 1)), ("wind", (-10, 10))],
+        bones: [(name: "end", role: "dangle", at: ("-hx * 0.96", 0, "hz * 0.28"))],
         parts: [
-            (skin: "pale", shape: Egg(("hx * 0.75", "hy * 0.75", "hz * 0.19")), at: (0, 0, "hz * -0.69"), turn: (-4, -7, 0)),
-            (skin: "cloth", shape: Egg(("hx * 0.92", "hy * 0.92", "hz * 0.19")), at: (0, 0, "hz * -0.49"), turn: (4, 9, 0)),
-            (skin: "main", shape: Egg(("hx * 1.05", "hy * 1.05", "hz * 0.19")), at: (0, 0, "hz * -0.3"), turn: (2, 4, 0)),
-            (skin: "pale", shape: Egg(("hx * 0.96", "hy * 0.96", "hz * 0.19")), at: (0, 0, "hz * 0.45"), turn: (-5, -9, 0)),
-            (skin: "pale", shape: Egg(("hx * 0.83", "hy * 0.83", "hz * 0.19")), at: (0, 0, "hz * 0.66"), turn: (3, 6, 0)),
-            (skin: "cloth", shape: Egg(("hx * 0.59", "hy * 0.59", "hz * 0.19")), at: (0, 0, "hz * 0.84"), turn: (6, 12, 0)),
-            (skin: "cloth2", shape: Limb(to: (-0.08, 0.02, "-hz * 1.24"), from_r: 0.054, to_r: 0.031), at: ("-hx * 0.92", "-hy * 0.20", "hz * 0.33")),
-            (skin: "accent", shape: Egg((0.055, 0.035, 0.068)), at: (0, "hy * 0.95", "hz * 0.54")),
+            (bone: "end", skin: "cloth2", shape: Bough(to: (-0.066, -0.19, -0.30), sway: (-0.048, 0, 0.034), from_r: 0.049, to_r: 0.023)),
+            (skin: "pale", shape: Egg(("hx * 0.98", "hy * 0.98", "hz * 0.41")), at: (0, 0, "hz * 0.47"), turn: (4, "wind", 0)),
+            (skin: "cloth", shape: Egg(("hx * 0.85", "hy * 0.85", "hz * 0.31")), at: (0, 0, "hz * 0.73"), turn: (6, "-wind", 0)),
+            (when: "diadem > 0.50", skin: "trim", shape: Ring(r: "hx * 0.80", tube: 0.028), at: (0, 0, "hz * 0.73"), turn: (-6, 0, 0)),
+            (when: "diadem > 0.50", skin: "trim", shape: Egg((0.063, 0.052, 0.082)), at: (0, "hy * 0.93", "hz * 0.64")),
+            (when: "diadem > 0.50", skin: "accent", shape: Egg((0.040, 0.029, 0.055)), at: (0, "hy * 0.93 + 0.041", "hz * 0.64")),
+        ],
+        marks: [
+            // A narrow slit in the winding cloth, from temple to temple.
+            (bone: "@", skin: "eye", shape: Box(("hx * 0.95", "hy", "hz * 0.26"), 0.04), at: (0, "hy * 1.16", "hz * 0.07")),
+            (bone: "@", skin: "cloth2", shape: Box((1, 1, "hz * 0.115"), 0), at: (0, 0, "-hz * 0.28"), turn: (2, 8, 0)),
+            (bone: "@", skin: "pale", shape: Box((1, 1, "hz * 0.125"), 0), at: (0, 0, "-hz * 0.51"), turn: (-4, -10, 0)),
+            (bone: "@", skin: "cloth2", shape: Box((1, 1, "hz * 0.05"), 0), at: (0, 0, "-hz * 0.69"), turn: (2, -10, 0)),
         ],
     ),
 )

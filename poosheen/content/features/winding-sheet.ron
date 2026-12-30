@@ -1,18 +1,20 @@
 (
     slot: "garb",
     fit: (needs: ["swathed"]),
+    words: ["dressed"],
     sketch: (
-        bones: [(name: "strip", role: "dangle", at: ("hx * 0.86", "hy * 0.4", "-hz * 0.12"))],
+        dials: [("fray", (0.18, 0.35)), ("sash", (-15, 15))],
+        bones: [(name: "strip", role: "dangle", at: ("hx * 0.92", "-hy * 0.27", "-hz * 0.26"))],
         parts: [
-            (skin: "pale", shape: Egg(("hx * 0.88", "hy * 0.88", "hz * 0.19")), at: (0, 0, "hz * -0.67"), turn: (3, 7, 0)),
-            (skin: "cloth", shape: Egg(("hx * 1.02", "hy * 1.02", "hz * 0.19")), at: (0, 0, "hz * -0.44"), turn: (-4, -8, 0)),
-            (skin: "main", shape: Egg(("hx * 1.08", "hy * 1.08", "hz * 0.19")), at: (0, 0, "hz * -0.2"), turn: (-6, -11, 0)),
-            (skin: "pale", shape: Egg(("hx * 1.09", "hy * 1.09", "hz * 0.19")), at: (0, 0, "hz * 0.04"), turn: (4, 8, 0)),
-            (skin: "pale", shape: Egg(("hx * 1.1", "hy * 1.1", "hz * 0.19")), at: (0, 0, "hz * 0.29"), turn: (7, 14, 0)),
-            (skin: "cloth", shape: Egg(("hx * 1.04", "hy * 1.04", "hz * 0.19")), at: (0, 0, "hz * 0.52"), turn: (-4, -7, 0)),
-            (skin: "main", shape: Egg(("hx * 0.86", "hy * 0.86", "hz * 0.19")), at: (0, 0, "hz * 0.72"), turn: (0, 0, 0)),
-            (bone: "strip", skin: "pale", shape: Bough(to: (0.25, -0.07, -0.30), sway: (0.11, 0, 0.03), from_r: 0.062, to_r: 0.025)),
-            (skin: "accent", shape: Egg(("hx * 0.26", 0.053, "hz * 0.22")), at: (0, "hy * 1.03", "hz * 0.15")),
+            (bone: "strip", skin: "pale", shape: Bough(to: (0.16, -0.21, "-fray"), sway: (0.06, 0, 0.03), from_r: 0.048, to_r: 0.026)),
+            // A broad collar of gold and faience.
+            (skin: "trim", shape: Egg(("hx * 1.09", "hy * 1.27", "hz * 0.28")), at: (0, 0, "hz * 0.49"), turn: (-16, 0, 0)),
+            (skin: "accent", shape: Egg(("hx * 1.12", "hy * 1.36", "hz * 0.17")), at: (0, 0, "hz * 0.50"), turn: (-16, 0, 0)),
+            (skin: "trim", shape: Egg((0.048, 0.033, 0.070)), at: (0, "hy * 1.34", "hz * 0.19")),
+        ],
+        marks: [
+            (bone: "@", skin: "cloth2", times: 3, shape: Box((1, 1, "hz * 0.084"), 0), at: (0, 0, "hz * (0.31 - 0.34 * i)"), turn: (0, "sash + 15 * (i % 2)", 0)),
+            (bone: "@", skin: "pale", shape: Box((1, 1, "hz * 0.085"), 0), at: (0, 0, "-hz * 0.24"), turn: (-4, -19, 0)),
         ],
     ),
 )

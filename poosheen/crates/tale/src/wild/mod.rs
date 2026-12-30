@@ -382,7 +382,45 @@ impl Wild {
             for (p, tracks) in c.packs.iter().zip(&now.tracks) {
                 let many = many(p.region);
                 for (m, track) in p.members.iter().zip(tracks) {
-                    let s = track.at(t);
+                    let mut s = track.at(t);
+                    // The path belongs to the individual, not to the skin it is wearing.
+                    if let Some(rule) = life::shift::rule(&self.world.grown[m.grown], &self.content)
+                    {
+                        use life::shift::Shape;
+                        match life::shift::at(rule, m.seed, clock.hour) {
+                            Shape::Usual => {}
+                            Shape::Changing(portion) => {
+                                s.clip = Arc::from("idle@mist");
+                                s.part = Some(portion);
+                            }
+                            Shape::Other => {
+                                // Only the first strike is shared across plans. A flier
+                                // has its own wingbeat and keeps flying while at rest.
+                                let base = s.clip.split(['-', '@']).next().unwrap_or("idle");
+                                let index = match base {
+                                    "walk" => 1,
+                                    "alert" => 2,
+                                    "hurt" => 3,
+                                    "windup" => 4,
+                                    "attack" => 5,
+                                    "recover" => 6,
+                                    _ => 0,
+                                };
+                                static CLIPS: std::sync::LazyLock<[Arc<str>; 7]> =
+                                    std::sync::LazyLock::new(|| {
+                                        [
+                                            "idle", "walk", "alert", "hurt", "windup", "attack",
+                                            "recover",
+                                        ]
+                                        .map(|name| Arc::from(format!("{name}@other")))
+                                    });
+                                if index < 2 {
+                                    s.part = None;
+                                }
+                                s.clip = CLIPS[index].clone();
+                            }
+                        }
+                    }
                     out.push(Pose {
                         whose: m.whose,
                         thing: m.thing,

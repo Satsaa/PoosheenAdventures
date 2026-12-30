@@ -996,6 +996,18 @@ impl Kind for Kit {
     const FOLDER: &'static str = "kits";
 }
 
+/// A second body used for one or more outings in a window of the day.
+/// The source is still the same individual, even while the clock is scrubbed.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Shift {
+    pub into: Ref<Breed>,
+    pub mist: Ref<Model>,
+    pub chance: f32,
+    pub hours: (f32, f32),
+    pub outings: u8,
+}
+
 /// A creature someone thought out: a plan with some of the choices made. What is not said is still drawn.
 #[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields)]
@@ -1008,6 +1020,8 @@ pub struct Breed {
     #[serde(default)]
     pub fit: Fit,
     pub ranks: Vec<Role>,
+    #[serde(default)]
+    pub shift: Option<Shift>,
     pub plan: Ref<Plan>,
     #[serde(default)]
     pub way: Option<Ref<Way>>,
@@ -1047,6 +1061,19 @@ pub struct Breed {
 }
 impl Kind for Breed {
     const FOLDER: &'static str = "breeds";
+    fn problems(&self, out: &mut Vec<String>) {
+        if let Some(s) = &self.shift {
+            let (start, end) = s.hours;
+            if !(0.0..=1.0).contains(&s.chance)
+                || s.outings == 0
+                || !(0.0..24.0).contains(&start)
+                || !(0.0..24.0).contains(&end)
+                || start == end
+            {
+                out.push("A change of shape needs a probability, distinct hours and at least one outing.".into());
+            }
+        }
+    }
 }
 
 /// The one idea a miniboss or boss is about, and the place it needs for it.

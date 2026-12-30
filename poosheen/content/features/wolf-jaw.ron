@@ -1,0 +1,15 @@
+(
+    slot: "muzzle",
+    fit: (needs: ["wolf"]),
+    sketch: (
+        bones: [(name: "jaw", at: (0, "hy * 0.60", "-hz * 0.54"))],
+        parts: [
+            (skin: "pale", bone: "jaw", shape: Limb(to: (0, 0.22, -0.035), from_r: "hx * 0.45", to_r: 0.068), join: Soft(0.04)),
+            (skin: "mouth", bone: "jaw", shape: Egg((0.095, 0.148, 0.033)), at: (0, 0.14, 0.029)),
+            (skin: "main", shape: Limb(to: (0, 0.26, -0.045), from_r: "hx * 0.55", to_r: 0.082), at: (0, "hy * 0.65", "-hz * 0.04"), join: Soft(0.045)),
+            (skin: "eye", shape: Egg((0.075, 0.064, 0.055)), at: (0, "hy * 0.65 + 0.32", -0.031)),
+            (skin: "white", shape: Limb(to: (0, 0.011, -0.088), from_r: 0.026, to_r: 0.003), at: (0.073, "hy * 0.65 + 0.2", -0.073), mirror: true),
+            (skin: "pale", times: 3, shape: Limb(to: ("0.10 - 0.016 * i", -0.075, "-0.012 - 0.042 * i"), from_r: 0.071, to_r: 0.005), at: ("hx * 0.79", 0.04, "hz * (0.18 - 0.25 * i)"), mirror: true),
+        ],
+    ),
+)

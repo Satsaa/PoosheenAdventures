@@ -2,9 +2,11 @@
     slot: "muzzle",
     fit: (needs: ["shambling"]),
     sketch: (
+        dials: [("gap", (0, 1))],
         parts: [
-            (skin: "mouth", shape: Egg(("hx * 0.5", 0.046, "hz * 0.16")), at: ("hx * 0.08", "hy * 0.88", "-hz * 0.40"), turn: (0, -13, 0)),
-            (skin: "white", times: 3, shape: Box((0.021, 0.023, 0.027), 0.007), at: ("hx * (-0.51 + 0.21 * i)", "hy * 1.02", "hz * (-0.46 + 0.06 * i)")),
+            (skin: "mouth", shape: Egg(("hx * 0.47", 0.055, "hz * 0.19")), at: ("hx * 0.06", "hy * 0.85", "-hz * 0.40"), turn: (0, -10, 0)),
+            (skin: "white", shape: Box((0.029, 0.023, 0.032), 0.008), at: ("-hx * 0.16", "hy * 0.98", "-hz * 0.34"), turn: (0, -10, 0)),
+            (when: "gap < 0.58", skin: "pale", shape: Box((0.020, 0.021, 0.026), 0.008), at: ("hx * 0.26", "hy * 0.96", "-hz * 0.44"), turn: (0, 12, 0)),
         ],
     ),
 )

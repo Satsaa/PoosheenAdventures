@@ -230,6 +230,8 @@ impl Scene {
         }
         let catching = step.is_some();
         let (clip, facing) = match step {
+            Some(facing) if p.clip.ends_with("@other") => (Clip::Named("walk@other"), facing),
+            Some(facing) if p.clip.ends_with("@mist") => (self.named(&p.clip), facing),
             Some(facing) => (Clip::Walk, facing),
             None => (self.named(&p.clip), p.facing),
         };
