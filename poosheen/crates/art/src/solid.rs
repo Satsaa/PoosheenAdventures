@@ -22,6 +22,7 @@ pub struct Plan {
 #[derive(Clone, Copy, Debug)]
 pub struct Link {
     pub piece: usize,
+    pub other: usize,
     /// Its far end.
     pub far: bool,
     pub solids: [usize; 2],
@@ -362,12 +363,6 @@ impl Plan {
                         continue;
                     }
                     let solids = [own, other];
-                    if out
-                        .iter()
-                        .any(|l| l.piece == i && l.far == far && l.solids == solids)
-                    {
-                        continue;
-                    }
                     let same = skin(p).ramp == skin(q).ramp;
                     // Of another color only what the limb itself ends in: a hand in a sleeve.
                     let next = above(p.bone) == Some(q.bone) || above(q.bone) == Some(p.bone);
@@ -380,6 +375,7 @@ impl Plan {
                     if placed(k).is_some_and(|o| o.distance(o.inside(end)) < r * 0.6) {
                         out.push(Link {
                             piece: i,
+                            other: k,
                             far,
                             solids,
                         });
@@ -392,6 +388,14 @@ impl Plan {
 
     /// Where on a picture the limbs of a drawing are one with something else.
     pub fn joined(&self, solids: &[Solid], camera: Camera) -> Vec<Joined> {
+        // An entire limb or a detail on a shared solid can disappear during
+        // a clip. Only the two actual pieces that touched can erase a seam.
+        let visible = |l: &&Link| {
+            solids[l.solids[1]]
+                .pieces
+                .iter()
+                .any(|m| m.piece == l.other)
+        };
         let one = |l: &Link| {
             let own = solids[l.solids[0]]
                 .pieces
@@ -407,7 +411,13 @@ impl Plan {
             // comes out: its paw is still to be told from what is behind it.
             let long = len(sub(own.placed.end(true), own.placed.end(false)));
             let both = |o: &&Link| o.piece == l.piece && o.solids == l.solids;
-            let stub = long < r * 2.0 && self.links.iter().filter(both).count() > 1;
+            let stub = long < r * 2.0
+                && self
+                    .links
+                    .iter()
+                    .filter(visible)
+                    .filter(both)
+                    .any(|o| o.far != l.far);
             if stub && l.far {
                 return None;
             }
@@ -419,7 +429,7 @@ impl Plan {
                 stub,
             })
         };
-        self.links.iter().filter_map(one).collect()
+        self.links.iter().filter(visible).filter_map(one).collect()
     }
 }
 
