@@ -129,10 +129,46 @@ function areas(poly,n){
   }
   return out
 }
+// A flat end can partly cover a whole row of cells. Rounding that area
+// as a width tapers the end. When both corners are within one pixel in
+// depth, round the depth of the edge as a unit and retain its width.
+// The hull and the per-cell areas still determine which rays can hit.
+function endCorrections(polygon,n,across){
+  const depth=across===1?1:0,side=1-depth
+  const delta=new Float64Array(n),inward=new Int8Array(n)
+  let min=Infinity,max=-Infinity
+  for(const p of polygon){
+    min=Math.min(min,p[depth])
+    max=Math.max(max,p[depth])
+  }
+  for(let i=0;i<polygon.length;i++){
+    const a=polygon[i],b=polygon[(i+1)%polygon.length]
+    const width=Math.abs(a[side]-b[side])
+    const lo=Math.min(a[depth],b[depth]),hi=Math.max(a[depth],b[depth])
+    if(width<1.5||hi-lo>=1||max-min<2)continue
+    const sign=lo===min?-1:hi===max?1:0
+    if(!sign)continue
+    // Integrate the signed distance to the chosen pixel boundary. If the
+    // edge straddles it, the two triangular areas belong to different strips.
+    const mid=(lo+hi)/2,edge=Math.round(mid)
+    // Rank competing runs at the continuing face, where the edge
+    // has full support instead of favouring the more exposed corner.
+    inward[n/2+edge-(sign>0?1:0)]=-sign
+    if(lo<edge&&hi>edge){
+      const scale=sign*width/(2*(hi-lo))
+      delta[n/2+edge-1]+=scale*(edge-lo)**2
+      delta[n/2+edge]-=scale*(hi-edge)**2
+    }else{
+      delta[n/2+Math.floor(mid)]+=sign*width*(edge-mid)
+    }
+  }
+  return {delta,inward}
+}
 // A convex face cuts a single span in each strip. Round its integrated
 // area once, then choose the contiguous run with the greatest overlap.
 // All decisions use this pose alone, including ties on a grid boundary.
-function balanceSpans(f,n,across){
+function balanceSpans(f,n,across,polygon){
+  const {delta,inward}=endCorrections(polygon,n,across)
   const mask=new Uint8Array(n*n)
   const along=across===1?n:1
   for(let row=0;row<n;row++){
@@ -144,13 +180,14 @@ function balanceSpans(f,n,across){
       hi=i+1
       total+=f[k]
     }
-    const count=Math.ceil(total-.5000001)
+    const count=Math.min(hi-lo,Math.ceil(total+delta[row]-.5000001))
     if(count<=0)continue
+    const support=start+inward[row]*along
     let first=lo,sum=0
-    for(let j=lo;j<lo+count;j++)sum+=f[start+j*across]
+    for(let j=lo;j<lo+count;j++)sum+=f[support+j*across]
     let best=sum
     for(let j=lo+count;j<hi;j++){
-      sum+=f[start+j*across]-f[start+(j-count)*across]
+      sum+=f[support+j*across]-f[support+(j-count)*across]
       if(sum>best+1e-6){best=sum;first=j+1-count}
     }
     for(let j=first;j<first+count;j++)mask[start+j*across]=1
@@ -272,7 +309,7 @@ function draw() {
     return Math.max(...values)-Math.min(...values)
   }
   const across=extent(1)>=extent(0)?1:stride
-  const spans=balance?balanceSpans(fractions[0],stride,across):strict
+  const spans=balance?balanceSpans(fractions[0],stride,across,polygons[0]):strict
   const mask=area&&el('trim').checked?supportedMask(spans,stride,across):spans
   if(area)new Uint8Array(engine.memory.buffer,engine.mask(),mask.length).set(mask)
   if(balance){
@@ -356,10 +393,10 @@ function draw() {
     ctx.strokeStyle='#ffce85'
     ctx.stroke()
   }
-  el('rule').textContent=balance?'The reference rounds the total covered area per span.':area?'Each polygon must cover over half a pixel.':'The reference checks pixel centres with a top-left tie break.'
+  el('rule').textContent=balance?'The reference balances coverage per span and preserves flat ends.':area?'Each polygon must cover over half a pixel.':'The reference checks pixel centres with a top-left tie break.'
   el('overrides').hidden=!area
   const removed=mask===spans?0:mask.reduce((count,m,k)=>count+(m!==spans[k]),0)
-  el('overrides').textContent=(balance?'Round the total area in each '+(across===1?'row':'column')+' to the nearest pixel.':'Count a pixel only above half coverage.')+
+  el('overrides').textContent=(balance?'Balance each '+(across===1?'row':'column')+' and keep flat ends straight.':'Count a pixel only above half coverage.')+
     (kind>=4?' Span balancing needs a single solid.':'')+
     (removed?' Trimmed '+removed+(removed===1?' pixel.':' pixels.'):'')+
     (join?' Thin strokes can still be joined.':'')
