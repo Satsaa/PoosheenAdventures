@@ -1,0 +1,111 @@
+#quests, #talk-picked { display: flex; align-items: center; justify-content: center; gap: 5px; font-weight: 600; color: var(--on); }
+#quests:disabled { color: var(--quiet); cursor: wait; }
+#talk-picked { margin-top: 6px; min-height: 40px; padding: 0 14px; background: #ffc86018; }
+#talk-picked svg, #journal svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 349px) { #quests span { display: none; } }
+
+#journal {
+  width: min(940px, 100vw);
+  height: min(740px, 100dvh);
+  max-width: none;
+  max-height: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border: 0;
+  background: #14111f;
+  color: var(--text);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+#journal[open] { display: flex; flex-direction: column; }
+#journal::backdrop { background: #060512ad; }
+#journal :is(button,input,select) { min-height: 44px; touch-action: manipulation; }
+#journal button { min-width: 40px; }
+#journal :is(input,select) { background: #ffffff10; padding: 0 10px; }
+#journal button:disabled { opacity: .35; cursor: default; }
+#journal :is(.top,.simulation,#confirm-reset) { flex: none; display: flex; align-items: center; padding: 4px 6px; gap: 2px; }
+#journal .top { border-bottom: 1px solid var(--line); }
+#journal h2 { flex: 1; margin: 0 6px; font-size: 17px; font-weight: 600; line-height: 1.15; }
+#journal .top label { color: var(--quiet); font-size: 12px; }
+#journal select { display: block; border-radius: 8px; border: 0; color: var(--on); font: 500 14px system-ui, sans-serif; }
+#journal select:focus-visible { outline: 2px solid var(--on); }
+#journal.gamepad :focus { outline: 2px solid var(--on); outline-offset: -2px; }
+#journal option { color: var(--text); background: #221e31; }
+#journal nav { flex: none; display: flex; gap: 6px; padding: 6px 10px; }
+#journal nav button { flex: 1; font-weight: 600; }
+#journal [aria-pressed=true] { background: #ffffff14; }
+#journal #journal-message { max-height: 18dvh; overflow-y: auto; margin: 0; padding: 8px 14px; color: var(--on); background: #ffc8600c; }
+#journal #journal-message:empty { display: none; }
+
+#journal .pages { flex: 1; min-height: 0; display: flex; }
+#journal :is(article,section) { flex: 1; min-width: 0; padding: 4px 10px 24px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+#journal [hidden], #journal[data-view=talk] :is(nav,#villagers), #journal:not([data-view=talk]) article { display: none; }
+#journal :is(h3,h4,p) { margin: 0; }
+#journal h3 { margin: 18px 8px 6px; font-size: 13px; font-weight: 600; color: var(--on); }
+#journal h3:first-child { margin-top: 8px; }
+#journal h3 span { color: var(--quiet); margin-left: 6px; font-variant-numeric: tabular-nums; }
+#journal .entry { display: block; width: 100%; text-align: left; padding: 10px 8px; }
+#journal .entry + .entry { border-top: 1px solid var(--line); border-top-left-radius: 0; border-top-right-radius: 0; }
+#journal .entry[aria-current] { background: #ffc86014; color: var(--on); border-radius: 8px; }
+#journal b { font-size: 15px; font-weight: 600; }
+#journal small, #journal .quiet { display: block; color: #b4aec6; font-size: 13px; font-weight: 400; }
+#journal .quiet { margin: 6px 8px; }
+#journal .entry small { margin-top: 2px; }
+#journal #find-person { position: sticky; top: 0; margin-top: 6px; width: 100%; font-size: 16px; background: #23202d; }
+#find-person::placeholder { color: #b4aec6; }
+
+#journal article { padding: 8px 18px 28px; outline: none; }
+#journal article:focus-visible { box-shadow: inset 0 0 0 2px #ffc86055; }
+#journal article h3 { margin-left: 0; }
+#journal article h3:first-child { font-size: 16px; }
+#journal article h4 { margin: 12px 0 4px; font-size: 17px; font-weight: 600; }
+#journal h4 small { display: inline-block; margin-left: 8px; }
+#journal .line { font: 18px/1.48 Georgia, "Times New Roman", serif; white-space: pre-line; }
+#journal .replies { display: grid; grid-template-columns: minmax(0,1fr); gap: 5px; margin: 14px 0; }
+#journal .replies button { text-align: left; padding: 9px 12px; background: #ffffff0f; }
+#journal .replies :is(.primary,[data-kind=accept],[data-kind=choose],[data-kind=perform]) { color: var(--on); background: #ffc86017; font-weight: 600; }
+#journal .replies :is([data-kind=back],[data-kind=leave]) { background: none; color: #b4aec6; }
+#journal .link { margin: 10px 0 0 -8px; padding: 0 8px; color: #a9cdff; }
+#journal .note { margin-bottom: 12px; color: #d3cde3; }
+#journal .task { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; color: var(--text); }
+#journal .entry .task { margin-top: 6px; font-size: 13px; }
+#journal .task strong { font-weight: 600; color: var(--on); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#journal .task em { font-size: 12px; margin-left: 7px; color: #b4aec6; }
+#journal .task .check { flex: none; display: grid; place-items: center; width: 15px; height: 15px; margin-top: 2px; border: 1.5px solid var(--quiet); border-radius: 3px; }
+#journal .check svg { width: 13px; height: 13px; stroke-width: 3; }
+#journal .finished, #journal .finished strong { color: #aadc96; }
+#journal .finished .check { border-color: currentColor; }
+#journal .task small { margin-top: 5px; }
+#journal .bearing { color: #a9cdff; }
+#journal .bearing svg { width: 16px; height: 16px; vertical-align: -3px; margin-right: 3px; }
+
+#journal :is(.simulation,#confirm-reset) { border-top: 1px solid var(--line); justify-content: center; flex-wrap: wrap; }
+#journal .simulation span { font-size: 12px; color: #b4aec6; }
+#journal .simulation output { font-variant-numeric: tabular-nums; }
+#journal #sim-time { min-width: 0; width: 120px; padding: 0 5px; font-variant-numeric: tabular-nums; }
+#reset-preview, #clear-preview { color: var(--on); }
+#confirm-reset span { margin-right: 8px; }
+@media (hover: hover) {
+  #journal .replies button:hover, #journal .entry:hover, #talk-picked:hover { background: #ffffff21; }
+}
+@media (max-width: 389px) {
+  #journal .simulation span { flex-basis: 100%; text-align: center; }
+}
+@media (max-width: 759px) {
+  #journal[data-view=quests] #villagers, #journal:not([data-view=quests]) #errands { display: none; }
+}
+@media (min-width: 500px), (max-height: 520px) {
+  #journal select { display: inline-block; margin-left: 4px; }
+}
+@media (min-width: 760px) {
+  #journal { width: min(940px, 100vw - 24px); height: min(740px, 100dvh - 24px); border-radius: 14px; }
+  #journal nav { display: none; }
+  #journal .top { padding: 6px 8px; gap: 8px; }
+  #journal h2 { font-size: 19px; }
+  #journal #errands { flex: none; width: 39%; border-right: 1px solid var(--line); }
+  #journal section { padding: 12px 14px 24px; }
+  #journal article { padding: 16px 26px 28px; }
+  #journal .line { font-size: 20px; }
+  #journal .simulation { gap: 6px; }
+  #journal .simulation span, #reset-preview { font-size: 14px; }
+}

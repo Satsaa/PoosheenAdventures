@@ -25,6 +25,8 @@ pub enum Hit {
 
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize)]
 pub struct Card {
+    /// A resident with a conversation in the current world.
+    pub speaker: Option<u32>,
     pub name: String,
     /// "Boss", "baker".
     pub kind: String,
@@ -384,6 +386,7 @@ impl Telling<'_> {
             && let Some(p) = stage.person(id, self.time)
         {
             return Card {
+                speaker: u32::try_from(id ^ (1 << 32)).ok(),
                 name: p.name,
                 kind: p.calling,
                 about: p.about,

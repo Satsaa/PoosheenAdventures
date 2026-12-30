@@ -7,7 +7,9 @@
 
 mod bind;
 pub mod calendar;
+mod dialogue;
 pub mod facts;
+mod guidance;
 mod homes;
 mod notes;
 mod path;
@@ -27,6 +29,7 @@ mod written;
 
 pub use bind::{Bound, Claim, Frame};
 pub use calendar::{Awaited, Calendar, Happening, Scope, Story, Time, day, hour};
+pub use dialogue::Preview;
 pub use facts::{Facts, Lies, Place, PlaceId, Post, Region, Spot, Way};
 pub use path::Paths;
 pub use people::{Person, PersonId, Stand, Stay, Whereabouts};
@@ -50,6 +53,7 @@ pub struct Tale<'c> {
     pub calendar: Calendar,
     pub people: Vec<Person>,
     pub quests: Vec<Quest>,
+    pub(crate) hunts: Vec<(u16, Spot)>,
     voices: voices::Voices<'c>,
     /// Who lives where.
     towns: BTreeMap<PlaceId, Vec<PersonId>>,
@@ -110,6 +114,7 @@ impl<'c> Tale<'c> {
             calendar,
             people,
             quests: Vec::new(),
+            hunts: Vec::new(),
             voices: voices::Voices::default(),
             towns: BTreeMap::new(),
         };

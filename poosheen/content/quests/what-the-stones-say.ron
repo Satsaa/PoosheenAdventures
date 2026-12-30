@@ -12,7 +12,16 @@
     rumours: ["{copier} has papered the bedroom with those signs. {copier.they} say{copier.s} it is like sleeping in a letter to somebody else."],
     steps: [
         (act: Go("stones"), says: ["On the back is one sign, small and low down, as if whoever wrote it had been sitting in the grass. It is still warm."], log: "Look at the back of the stone at {stones}, {stones.way}."),
-        (act: Go("others"), says: ["Here it is again. Low down, on the back, at the height of somebody sitting. Somebody went from stone to stone with this."], log: "See whether it is on the stones at {others}, {others.way}, as well."),
+        (
+            act: Go("others"), handholding: None,
+            objective: "Find the sign on another stone",
+            log: "Search the backs of old stones in {others.region}. Look low down.",
+            questions: [(
+                who: "copier", question: "Which page should I look at?",
+                answer: "The map of {others.region}. See that thumbprint? There's a name under there. I was eating a plum.",
+            )],
+            says: ["Here it is again. Low down, on the back, at the height of somebody sitting. Somebody went from stone to stone with this."],
+        ),
         (act: Talk("child"), says: ["That? That is easy. It says 'this way up'. No, wait. Turn it round. It says 'I was bored here too'."], log: "Everybody learned is at a loss. Ask {child}."),
     ],
     ends: [

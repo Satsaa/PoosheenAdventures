@@ -5,7 +5,15 @@
     find: [Person("sage", (all: ["riddler"])), Place("answer", (any: ["pond", "glade", "hilltop", "cave", "field", "falls", "beachside", "graves", "orchard", "mine", "shrine"]))],
     steps: [
         (act: Talk("sage"), says: ["{the it}? Certainly, I am lying on it. But first go and stand in my riddle. {answer.riddle} Look for it in {answer.region}."], log: "{sage} asks: {answer.riddle} It lies in {answer.region}."),
-        (act: Go("answer"), log: "Stand where the riddle means."),
+        (
+            act: Go("answer"), handholding: None,
+            objective: "Stand where the riddle means",
+            log: "{answer.riddle} Look for it in {answer.region}.",
+            questions: [(
+                who: "sage", question: "Say the riddle again?",
+                answer: "{answer.riddle} Look in {answer.region}. I'll be here, keeping {the it} warm.",
+            )],
+        ),
         (act: Buy("it", "sage", 0), says: ["Did you see it? No, do not describe it. I should only want to go.", "You have wet feet and a clever face. Here."], log: "Tell {sage} where you stood."),
     ],
 )

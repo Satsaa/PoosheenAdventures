@@ -9,7 +9,7 @@ use crate::facts::{PlaceId, Spot};
 use crate::people::{PersonId, Stand};
 use crate::prove::Walk;
 use content::creature::Breed;
-use content::tale::{Act, Before, Event, Means, Step, Text};
+use content::tale::{Act, Before, Event, Means, Question, Step, Target, Text};
 use content::{Ability, Ref, Thing};
 use core_::Rng;
 
@@ -72,6 +72,14 @@ pub struct Deed {
     pub needs: Vec<Ref<Ability>>,
     pub says: Option<Text>,
     pub log: Option<Text>,
+    pub questions: Vec<Question>,
+    pub reminder: Option<Text>,
+    pub handholding: Option<u8>,
+    pub objective: Option<Text>,
+    pub count: u16,
+    pub target: Option<Target>,
+    /// Available alongside this deed. Never part of the required walk.
+    pub optional: Vec<Deed>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -303,7 +311,15 @@ impl Tale<'_> {
                     };
                     Done::Give(f.thing(what)?, f.person(to)?, gets)
                 }
-                Act::Go(at) => Done::Go(f.place(at)?),
+                Act::Go(at) => {
+                    let place = f.place(at)?;
+                    if let Some(Target::Site(tag)) = &s.target
+                        && !self.facts.has(self.content, place, &tag.0)
+                    {
+                        return None;
+                    }
+                    Done::Go(place)
+                }
                 Act::Beat(b, at) => {
                     let Some(Bound::Foe(b)) = f.get(b) else {
                         return None;
@@ -347,6 +363,13 @@ impl Tale<'_> {
                 needs: s.needs.clone(),
                 says: fresh(&s.says, &mut d.used.said, &mut r),
                 log: s.log.clone(),
+                questions: s.questions.clone(),
+                reminder: s.reminder.clone(),
+                handholding: s.handholding,
+                objective: s.objective.clone(),
+                count: s.count,
+                target: s.target.clone(),
+                optional: self.steps(&s.optional, frame, who, depth, d, &rng.fork("optional"))?,
             });
         }
         Some(out)
@@ -452,10 +475,11 @@ impl Tale<'_> {
     /// How much is asked: ways walked, things done, fights, and nights waited for.
     fn effort(&self, q: &Quest, end: usize, walk: &Walk) -> f64 {
         let deeds: Vec<&Deed> = q.way(end).collect();
-        let fights = deeds
+        let fights: usize = deeds
             .iter()
             .filter(|d| matches!(d.what, Done::Beat(..)))
-            .count();
+            .map(|d| usize::from(d.count))
+            .sum();
         let rare = deeds.iter().filter(|d| d.during.is_some()).count().min(2);
         let skills = deeds.iter().filter(|d| !d.needs.is_empty()).count();
         walk.walked * 0.4
@@ -505,12 +529,20 @@ impl Tale<'_> {
         if let Some(t) = &d.log {
             return self.fill(t, &q.frames[d.frame], here, now, &mut Vec::new());
         }
+        self.action_text(d, true)
+    }
+
+    pub(crate) fn action_text(&self, d: &Deed, named_site: bool) -> String {
         let c = self.content;
         let who = |p: PersonId| self.people[p as usize].given.clone();
         let thing = |t: Ref<Thing>| c.things[t].name.to_lowercase();
         let at = |p: PlaceId| self.facts.name(c, p).to_owned();
         match d.what {
             Done::Talk(p) => format!("Talk to {}.", who(p)),
+            Done::Take(t, ..) if !named_site => format!("Find the {}.", thing(t)),
+            Done::Beat(b, ..) if !named_site => {
+                format!("Beat the {}.", c.breeds[b].name.to_lowercase())
+            }
             Done::Take(t, p, _) => format!("Find the {} at {}.", thing(t), at(p)),
             Done::Give(t, p, None) => format!("Bring the {} to {}.", thing(t), who(p)),
             Done::Give(t, p, Some(g)) => {

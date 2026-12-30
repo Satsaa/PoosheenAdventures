@@ -9,6 +9,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="settings.css">
+<link rel="stylesheet" href="journal.css">
 </head>
 <body>
 <svg hidden>
@@ -53,6 +54,7 @@
     <button id="unpick" class="icon" aria-label="Close" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
   <p></p>
+  <button id="talk-picked" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24"><path d="M5 4h14q2 0 2 2v9q0 2-2 2h-8l-6 4v-4q-2 0-2-2V6q0-2 2-2Z M8 10.5h.01M12 10.5h.01M16 10.5h.01"/></svg>Talk</button>
   <div id="holds" hidden>
     <h3>Holds</h3>
     <span id="empty">Empty</span>
@@ -73,6 +75,9 @@
       <svg viewBox="0 0 24 24"><path class="off" d="M8 5l11 7-11 7z"/><path class="on" d="M8 5v14M16 5v14"/></svg></button>
     <input id="hour" type="range" min="0" max="23.99" step="0.01" aria-label="Hour">
     <output id="clock" for="hour"></output>
+    <button id="quests" class="icon" aria-label="Quests" aria-haspopup="dialog" title="Quest journal" disabled>
+      <svg viewBox="0 0 24 24"><path d="M5 21V4m0 1c5-5 9 4 15-1v10c-6 5-10-4-15 1"/></svg><span>Quests</span>
+    </button>
     <button data-act="zoom" data-value="-1" class="icon" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
     <button data-act="zoom" data-value="1" class="icon" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
   </div>
@@ -118,6 +123,47 @@
   </div>
 </section>
 
+<dialog id="journal" aria-label="Quest journal">
+  <div class="top">
+    <button id="journal-back" class="icon" aria-label="Back" title="Back" hidden><svg viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7"/></svg></button>
+    <h2>Quest journal</h2>
+    <label>Handholding
+      <select id="guidance">
+        <option value="0">None</option>
+        <option value="1">Minimal</option>
+        <option value="2" selected>Normal</option>
+        <option value="3">I am retarded</option>
+      </select>
+    </label>
+    <button id="journal-close" class="icon" aria-label="Close quest journal" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <nav aria-label="Journal sections">
+    <button id="quest-list" aria-controls="errands">Quests</button>
+    <button id="people-list" aria-controls="villagers">People</button>
+  </nav>
+  <p id="journal-message" role="status"></p>
+  <div class="pages">
+    <section id="errands" aria-label="Quests"></section>
+    <section id="villagers" aria-label="People">
+      <input id="find-person" type="search" placeholder="Find a name or calling" aria-label="Find a name or calling" autocomplete="off">
+      <div></div>
+    </section>
+    <article id="conversation" aria-label="Conversation" tabindex="-1"></article>
+  </div>
+  <div class="simulation">
+    <span>Simulation</span>
+    <button id="earlier" class="icon" aria-label="Previous day" title="Previous day"><svg viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7"/></svg></button>
+    <output id="sim-day"></output>
+    <button id="later" class="icon" aria-label="Next day" title="Next day"><svg viewBox="0 0 24 24"><path d="M10 5l7 7-7 7"/></svg></button>
+    <input id="sim-time" type="time" aria-label="Simulated time" required>
+    <button id="reset-preview">Reset</button>
+  </div>
+  <div id="confirm-reset" hidden>
+    <span>Clear all simulated quests and conversations?</span>
+    <button id="keep-preview">Cancel</button>
+    <button id="clear-preview">Reset</button>
+  </div>
+</dialog>
 <p id="notice" role="status" hidden></p>
 <div id="failed" role="alert" hidden><p></p><button type="button" id="again">Load again</button><button type="button" id="dismiss">Close</button></div>
 <script>

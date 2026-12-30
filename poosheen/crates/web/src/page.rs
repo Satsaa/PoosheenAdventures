@@ -71,6 +71,9 @@ enum Word {
 
 #[derive(Default)]
 struct Shared {
+    stage: Option<Arc<dyn pact::stage::Stage>>,
+    generation: u64,
+    journal_origin: Option<(u32, Point)>,
     wishes: Vec<(String, String)>,
     state: String,
     /// What is wrong, and whether that is the end of the picture.
@@ -327,6 +330,9 @@ impl Page {
         let text = serde_json::json!({ "marks": marks, "sorts": sorts, "lands": v.lands() });
         SHARED.with_borrow_mut(|s| {
             s.places = text.to_string();
+            s.stage = v.known().1;
+            s.journal_origin = None;
+            s.generation = s.generation.wrapping_add(1);
             s.world = self.world.clone();
         });
         crate::graph::keep(v);
@@ -904,4 +910,49 @@ pub fn make(recipe: &str, say: &js_sys::Function) -> Result<Vec<u8>, JsError> {
     Ok(maker(content()?)
         .follow(&Recipe::read(recipe).unwrap_or(Recipe::of(1)), &tell)
         .map_or_else(Vec::new, |w| wire::write(&w)))
+}
+
+/// Snapshot or advance the conversation in this world's preview. Neither the
+/// live viewer clock nor the actor schedules depend on this simulated time.
+#[wasm_bindgen]
+pub fn journal(action: &str, time: f64, guidance: u8) -> String {
+    use pact::stage::{Journal, JournalRequest};
+    #[derive(Serialize)]
+    struct Snapshot {
+        #[serde(flatten)]
+        book: Journal,
+        time: f64,
+        world: String,
+    }
+    SHARED.with_borrow_mut(|s| {
+        // Opening the journal captures the point of reference, even while
+        // the viewer keeps following somebody in the background.
+        if time < 0.0 || s.journal_origin.is_none() {
+            s.journal_origin = s.place.map(|(area, at)| (area as u32, at));
+        }
+        let time = if time.is_finite() && (0.0..=24_000_000.0).contains(&time) {
+            time
+        } else {
+            f64::from(s.now.day) * 24.0 + f64::from(s.now.hour)
+        };
+        let request = JournalRequest {
+            action: action.to_owned(),
+            origin: s.journal_origin.unwrap_or_default(),
+            time,
+            guidance: guidance.min(3),
+        };
+        let book = s.stage.as_ref().map_or_else(
+            || Journal {
+                message: "There is no one to speak with here yet.".into(),
+                ..Journal::default()
+            },
+            |stage| stage.journal(&request),
+        );
+        serde_json::to_string(&Snapshot {
+            book,
+            time,
+            world: format!("{}-{}", s.now.seed, s.generation),
+        })
+        .expect("journal contains only finite times")
+    })
 }

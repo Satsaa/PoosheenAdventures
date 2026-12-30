@@ -70,6 +70,13 @@ impl Tale<'_> {
             needs: Vec::new(),
             says: None,
             log: None,
+            questions: Vec::new(),
+            reminder: None,
+            handholding: None,
+            objective: None,
+            count: 1,
+            target: None,
+            optional: Vec::new(),
         };
         let start = self.people[q.giver as usize].home;
         let deeds: Vec<&Deed> = std::iter::once(&asks).chain(q.way(end)).collect();

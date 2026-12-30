@@ -1,6 +1,7 @@
 //! The tale on its stage: what is to be seen of it where and when, for a viewer that knows only [`pact::stage`].
 
 use crate::calendar::{Scope, Story, day, place_weight};
+use crate::dialogue::Preview;
 use crate::facts::{PlaceId, Spot};
 use crate::homes::Homes;
 use crate::notes::{Notes, guest};
@@ -54,6 +55,7 @@ pub struct Play {
     tale: Tale<'static>,
     world: Arc<World>,
     story: Story,
+    preview: Mutex<Preview>,
     /// By person, their own number among things, and the thing on the map they play instead of.
     cast: Vec<Option<(u32, u32)>>,
     guests: u32,
@@ -79,7 +81,8 @@ impl Play {
         // for good costs nothing but this pointer.
         let shared = content.clone();
         let content: &'static Content = Box::leak(Box::new(content.clone()));
-        let tale = Tale::tell(notes.facts, content);
+        let mut tale = Tale::tell(notes.facts, content);
+        tale.hunts = crate::guidance::hunts(world, content);
         let surface = world.areas.first()?;
         let (region, _) = countries(surface);
         let places = &tale.facts.places;
@@ -140,11 +143,13 @@ impl Play {
             .collect();
         turns.sort_by(f32::total_cmp);
         turns.dedup();
+        let story = Story::default();
         Some(Self {
             cast: notes.cast,
             guests: notes.guests,
             world: world.clone(),
-            story: Story::default(),
+            preview: Mutex::new(Preview::new(story.clone())),
+            story,
             homes: Homes::new(world, &tale.facts, &tale.people),
             paths,
             wild,
@@ -829,6 +834,11 @@ impl Stage for Play {
         }
         let h = other?;
         Some((when(&h), 0, self.sight(&h)))
+    }
+
+    fn journal(&self, req: &pact::stage::JournalRequest) -> pact::stage::Journal {
+        let mut preview = self.preview.lock().unwrap_or_else(PoisonError::into_inner);
+        preview.journal(&self.tale, req)
     }
 
     fn errands(&self) -> Vec<pact::stage::Errand> {
