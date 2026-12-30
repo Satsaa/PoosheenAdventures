@@ -114,10 +114,10 @@ pub fn strew(w: &mut Work, n: NodeId, told: &mut Vec<Ref<Cluster>>) {
         let weights = at
             .iter()
             .map(|p| sight.center(*p, area.tile(*p).map_or(0, |t| t.cells[2].level)));
-        let Some(i) = rng.weighted(weights) else {
+        let Some(anchor) = rng.weighted(weights) else {
             continue;
         };
-        let p = at[i];
+        let p = at[anchor];
         if gather(w, n, cluster, spot, p, &ways, &mut rng) {
             middles.push(p);
             let plane = w.rooms[&n].plane as u32;
