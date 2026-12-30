@@ -94,7 +94,18 @@ pub struct PreviewPixel {
 }
 
 impl<'a> Baker<'a> {
+    /// Shared by world sprites, reflections, the book and background baking.
+    /// Use the same material grid at every resolution. A 16 px tile sees
+    /// mip 1 of the 32 px source, and a 32 px tile sees mip 0.
     pub fn new(model: &'a Model, px: u16) -> Self {
+        Self::reference(model, px)
+            .eye_snap(15., true)
+            .grain_density(32)
+            .bilinear(0.)
+    }
+
+    /// Continuous eye placement and point sampling for reference comparisons.
+    pub fn reference(model: &'a Model, px: u16) -> Self {
         Self {
             model,
             plan: Plan::new(model, false),
@@ -477,6 +488,7 @@ impl<'a> Baker<'a> {
                         usize::from(s),
                         x,
                         y,
+                        self.grain_lod,
                         quads.as_deref_mut().map(|q| &mut q[i]),
                         preview.as_deref_mut().map(|v| (i, v)),
                     ),
@@ -493,10 +505,7 @@ impl<'a> Baker<'a> {
         let mut stamp = |snap: crate::face::EyeSnap, ink: Option<&mut Vec<(usize, Texel)>>| {
             self.stamp(
                 &joints,
-                &solids,
-                &layers,
-                &top,
-                frame,
+                &paint,
                 &mut bitmap,
                 &mut lines,
                 quads.as_deref_mut(),
@@ -540,16 +549,14 @@ impl<'a> Baker<'a> {
     fn stamp(
         &self,
         joints: &[Joint],
-        solids: &[Solid],
-        layers: &[Layer],
-        top: &[Option<u16>],
-        frame: Frame,
+        paint: &Paint<'_>,
         bitmap: &mut Bitmap,
         lines: &mut [Option<Line>],
         mut quads: Option<&mut [Option<TextureQuad>]>,
         snap: crate::face::EyeSnap,
         mut ink: Option<&mut Vec<(usize, Texel)>>,
     ) {
+        let (solids, layers, top, frame) = (paint.solids, paint.layers, paint.top, paint.frame);
         // Clip at the actual surface under each pixel. A muzzle may belong to
         // the same solid as the skull, yet be well in front of an eye.
         let mut stamps = stamps(self.model, joints, self.camera, self.px, snap);
@@ -594,6 +601,17 @@ impl<'a> Baker<'a> {
                 }
                 let i = frame.index(p.at.0, p.at.1).expect("clipped mark");
                 let skin = &self.model.skins[p.skin];
+                // Ink inherits the original surface normal. Sampling the grain
+                // underneath it must not change the shading of a pupil or tooth.
+                let mut texel = bitmap.texels[i];
+                if self.grain_lod.is_some()
+                    && lines[i].is_none()
+                    && let Some(s) = top[i]
+                {
+                    texel.normal = paint
+                        .surface(usize::from(s), p.at.0, p.at.1, None, None, None)
+                        .normal;
+                }
                 if ink.is_none() {
                     lines[i] = None;
                 }
@@ -601,7 +619,6 @@ impl<'a> Baker<'a> {
                 if let Some(q) = &mut quads {
                     q[i] = None;
                 }
-                let mut texel = bitmap.texels[i];
                 texel.ramp = skin.ramp.index.to_le_bytes();
                 texel.tone = p.tone;
                 texel.cover = Cover::Full;
@@ -751,7 +768,7 @@ impl Paint<'_> {
         if let Line::Seam | Line::Fold = d.line {
             // Nothing is behind a pinhole: it is closed with what is around it.
             let (s, x, y) = here.unwrap_or((d.solid, d.x, d.y));
-            let mut t = self.surface(s, x, y, None, None);
+            let mut t = self.surface(s, x, y, None, None, None);
             let down = if d.line == Line::Seam { 2.0 } else { 1.5 };
             t.tone = (f32::from(t.tone) - down * STEP).max(0.0) as u8;
             t.shine = 0;
@@ -763,7 +780,7 @@ impl Paint<'_> {
             shine: 0,
             polish: 0,
             glow: 0,
-            ..self.surface(d.solid, d.x, d.y, None, None)
+            ..self.surface(d.solid, d.x, d.y, None, None, None)
         }
     }
 
@@ -772,6 +789,7 @@ impl Paint<'_> {
         s: usize,
         x: i32,
         y: i32,
+        mut lod: Option<f32>,
         mut quad: Option<&mut Option<TextureQuad>>,
         mut preview: Option<(usize, &mut PreviewLayers)>,
     ) -> Texel {
@@ -818,6 +836,7 @@ impl Paint<'_> {
             for (on, painted, mark) in &self.marks {
                 if *on == m.bone && mark.distance(mark.inside(world)) <= 0.0 {
                     skin = *painted;
+                    lod = None;
                     quad = None;
                     preview = None;
                 }
@@ -908,7 +927,7 @@ impl Paint<'_> {
                 *dst = Some(TextureQuad {
                     piece: m.piece,
                     skin: skin_id,
-                    taps: taps.map(|p| textured(p, self.baker.grain_lod)),
+                    taps: taps.map(|p| textured(p, lod)),
                 });
             }
             if let Some((index, out)) = preview {
@@ -929,6 +948,6 @@ impl Paint<'_> {
                 });
             }
         }
-        textured(position, self.baker.grain_lod)
+        textured(position, lod)
     }
 }

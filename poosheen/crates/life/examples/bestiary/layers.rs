@@ -13,7 +13,7 @@ fn index(out: &mut Vec<u8>, n: usize) {
 }
 
 pub(super) fn write(model: &content::Model, clip: &str, px: u16, palette: &Palette, path: &Path) {
-    let baker = Baker::new(model, px).paced(2.).grain_density(32);
+    let baker = Baker::reference(model, px).paced(2.).grain_density(32);
     let at = Dir8::SE;
     let room = baker.room(clip, at);
     let track = &model.clips[clip];

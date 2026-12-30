@@ -404,7 +404,7 @@ fn main() {
             for asked in &a.with {
                 let (m, _, _) = one(asked, &a, &content, false);
                 let name = asked.split(':').next().unwrap();
-                let baker = Baker::new(&m.model, a.px).paced(2.).grain_density(32);
+                let baker = Baker::reference(&m.model, a.px).paced(2.).grain_density(32);
                 history::render(
                     &baker,
                     clip,
@@ -433,7 +433,7 @@ fn main() {
                 let clip = a.clip.as_deref().unwrap_or("walk");
                 let mips = a.what == "mips";
                 let density = if mips { 32 } else { a.px };
-                let baker = || Baker::new(&m.model, a.px).paced(2.0).grain_density(density);
+                let baker = || Baker::reference(&m.model, a.px).paced(2.0).grain_density(density);
                 let mut rows = vec![baker(), baker().filtered()];
                 if mips {
                     // Keep the trilinear rows in their original order. At
@@ -575,7 +575,7 @@ fn main() {
                     (0..8).map(|o| (Dir8::S.turn(-o), 0, false)).collect()
                 };
                 for (view, step, snap) in variants {
-                    let baker = Baker::new(&m.model, a.px).eye_snap(step as f32, snap);
+                    let baker = Baker::reference(&m.model, a.px).eye_snap(step as f32, snap);
                     let mut strip =
                         Canvas::new(size * usize::from(track.frames), size, [0.14, 0.135, 0.22]);
                     for f in 0..track.frames {

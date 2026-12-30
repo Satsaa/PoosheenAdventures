@@ -186,7 +186,7 @@ fn proportions_through_turn_and_roll() {
                 for roll in [-30., -15., 0., 15., 30.] {
                     for offset in [0., 0.375] {
                         let model = plate(gaze, w, h, yaw, roll, offset);
-                        let bitmap = Baker::new(&model, 32).bake("idle", 0, Dir8::S);
+                        let bitmap = Baker::reference(&model, 32).bake("idle", 0, Dir8::S);
                         let lit = pixels(&bitmap, 1);
                         let dark = pixels(&bitmap, 2);
                         let pupil = holes(&lit);
@@ -504,7 +504,7 @@ fn reported_eyes_on_animated_heads() {
 fn short_slit_follows_the_diagonal_without_filling_the_corner() {
     for (offset, x, y) in [(0.375, -4, 0), (0., -3, 1)] {
         let model = plate(Gaze::Slit, 6., 6., 52., -15., offset);
-        let bitmap = Baker::new(&model, 32).bake("idle", 0, Dir8::S);
+        let bitmap = Baker::reference(&model, 32).bake("idle", 0, Dir8::S);
         let lit = pixels(&bitmap, 1);
         let dark = pixels(&bitmap, 2);
         // Keep the outside corner dark, with the original taper intact.
@@ -596,7 +596,7 @@ fn interactive_layers_match_direct_bakes_with_contours_held_fixed() {
         eyes: vec![(0., 0.), (15., 1.), (28., 0.)],
         ..Default::default()
     };
-    let bake = || Baker::new(&m, 32);
+    let bake = || Baker::reference(&m, 32);
     let mut seen = 0;
     bake().preview_layers("idle", Dir8::S, &mut layers, |f, base, layers| {
         seen += 1;
@@ -618,16 +618,40 @@ fn interactive_layers_match_direct_bakes_with_contours_held_fixed() {
                 let direct = drawing.bitmap;
                 assert_eq!(texels.len(), direct.texels.len());
                 for (at, (a, b)) in texels.iter().zip(&direct.texels).enumerate() {
-                    // The comparison varies only grain on the visible surface.
-                    // Ink, including shaded folds, stays at the original sampling.
-                    if drawing.lines[at].is_some() {
-                        assert_eq!(a, &base.texels[at], "contour {at}");
-                    } else {
-                        assert_eq!(a, b, "stamp {i}, filter {j}");
-                    }
+                    assert_eq!(a, b, "pixel {at}, stamp {i}, filter {j}");
                 }
             }
         }
     });
     assert!(seen > 0);
+}
+
+#[test]
+fn game_sprites_match_the_selected_lab_layers() {
+    for px in [16, 24, 32] {
+        let mut m = plate(Gaze::Scowl, 14., 12., 22., 14., 0.4);
+        m.skins[0].grain = Some(content::model::Grain::Scales(0.13));
+        let mut layers = art::PreviewLayers {
+            filters: vec![Some(if px == 16 { 1. } else { 0. })],
+            eyes: vec![(15., 1.)],
+            ..Default::default()
+        };
+        let reference = Baker::reference(&m, px).grain_density(32);
+        reference.preview_layers("idle", Dir8::S, &mut layers, |f, base, layers| {
+            let mut selected = base.texels.clone();
+            assert!(!layers.ink[0].is_empty());
+            assert!(!layers.texture.is_empty());
+            for p in &layers.texture {
+                selected[p.index] = p.samples[0][0];
+            }
+            for &(i, mark) in &layers.ink[0] {
+                selected[i] = mark;
+            }
+            let game = Baker::new(&m, px).bake("idle", f, Dir8::S);
+            assert_eq!(selected.len(), game.texels.len());
+            for (i, (actual, expected)) in game.texels.iter().zip(selected).enumerate() {
+                assert_eq!(*actual, expected, "sprite size {px}, pixel {i}");
+            }
+        });
+    }
 }
