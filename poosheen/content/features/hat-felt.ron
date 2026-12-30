@@ -1,0 +1,19 @@
+// A thick rolled brim and a soft point that has folded over at the very top.
+(
+    slot: "hat",
+    fit: (needs: ["gnome"]),
+    words: ["hatted"],
+    sketch: (
+        skins: [("felt", (any: ["crimson", "petal-red", "ginger"], grain: Weave(0.035)))],
+        dials: [("flop", (-0.12, 0.12)), ("peak", (0.32, 0.48))],
+        bones: [(name: "peak", role: "loose", at: (0, -0.035, "hz * 0.72 + peak"))],
+        parts: [
+            (skin: "felt", shape: Cone(base: "hx * 0.93", tip: 0.102, height: "peak"), at: (0, -0.035, "hz * 0.65")),
+            (skin: "felt", shape: Ring(r: "hx * 0.84", tube: 0.065), at: (0, -0.035, "hz * 0.65"), turn: (4, -4, 0), join: Soft(0.02)),
+            (bone: "peak", skin: "felt", shape: Limb(to: ("flop", -0.09, 0.14), from_r: 0.108, to_r: 0.055), join: Soft(0.025)),
+            (bone: "peak", skin: "felt", shape: Limb(to: ("flop * 0.64", -0.08, -0.014), from_r: 0.055, to_r: 0.012), at: ("flop", -0.09, 0.14), join: Soft(0.02)),
+            (skin: "trim", shape: Ball(0.046), at: ("hx * 0.66", "hx * 0.57", "hz * 0.69")),
+            (skin: "leaf", shape: Egg((0.045, 0.034, 0.11)), at: ("hx * 0.76", "hx * 0.41", "hz * 0.94"), turn: (19, 21, 0)),
+        ],
+    ),
+)

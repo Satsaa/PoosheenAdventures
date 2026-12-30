@@ -1,0 +1,26 @@
+(
+    name: "Gnome",
+    about: "The cap is measured from the ground up. So is the gnome. This settles very little.",
+    tags: ["folk", "gnome"],
+    fit: (weight: 0.18),
+    ranks: [Folk],
+    plan: "person",
+    way: Some("neighbor"),
+    words: ["gnome"],
+    coats: ["pink-skin"],
+    hides: ["plain"],
+    size: (0.75, 0.81),
+    leans: [("bulk", 0.52), ("tall", 0.06), ("head", 0.53), ("legs", 0.15), ("stoop", 0.32), ("arms", 0.32)],
+    // The family keeps its own clothes. A trade's kit would replace the cap.
+    mixed: true,
+    wears: [
+        ("hat", ["hat-felt"]), ("muzzle", ["nose-rosy"]), ("ears", []), ("tail", []),
+        ("eyes", ["eyes-round", "eyes-content"]), ("belly", []), ("beard", []),
+        ("clothes", ["tunic", "waistcoat"]), ("neckwear", []),
+    ],
+    ramps: [
+        ("main", ["pig", "clay", "sand"]), ("cloth", ["navy", "teal", "moss", "plum"]),
+        ("cloth2", ["cream", "straw", "mint-cream"]),
+    ],
+    says: ["You can tell how old a cap is by the rings inside it.", "I have a whole garden on the windowsill."],
+)

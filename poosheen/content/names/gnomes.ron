@@ -1,0 +1,8 @@
+(
+    about: "Names that fit on a single stitch of a cap.",
+    breeds: [("gnome", 5)],
+    she: ["Effie", "Ada", "Mette", "Ida", "Cilla", "Grete", "Lotte", "Nel"],
+    he: ["Otto", "Alf", "Fritz", "Wilf", "Nils", "Bruno", "Ivo", "Pim"],
+    any: ["Titch", "Burr", "Nib", "Button", "Pip", "Thimble"],
+    family: (["Thistle", "Apple", "Briar", "Moss", "Cobble", "Root", "Hedge", "Turnip"], ["wick", "foot", "pot", "kettle", "pin", "cap", "beard", "buckle"]),
+)

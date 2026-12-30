@@ -1,0 +1,8 @@
+(
+    clips: ["idle"], layer: true, fit: (needs: ["sunbather"]),
+    tracks: [
+        (role: "throat", of: Swell, waves: [(amount: (0.08, 0.12, 0.28), turns: 2)]),
+        (role: "head", of: Turn, keys: [(0, (0, 0, 0)), (0.2, (0, 0, 0)), (0.28, (7, 0, 24)), (0.56, (7, 0, 24)), (0.66, (0, 0, 0)), (1, (0, 0, 0))]),
+        (role: "tongue", of: Swell, keys: [(0.3, (0, 0, 0)), (0.34, (3, 3.2, 3)), (0.42, (3, 2.5, 3)), (0.49, (3, 3, 3)), (0.55, (0, 0, 0))]),
+    ],
+)
