@@ -8,8 +8,8 @@
     sketch: (
         dials: [("horns", (0.85, 1.25))],
         parts: [
-            (skin: "accent", times: 3, shape: Web(a: ("(0.20 - 0.01 * i) * horns", -0.10, "0.14 - 0.10 * i"), b: ("(0.19 - 0.01 * i) * horns", -0.10, "0.04 - 0.10 * i"), thick: 0.014, sag: 0.2), at: ("hx * 0.72", "-hy * 0.35", "hz * (0.25 - 0.20 * i)"), mirror: true),
-            (skin: "horn", times: 4, shape: Limb(to: ("(0.21 - 0.01 * i) * horns", -0.10, "0.14 - 0.10 * i"), from_r: 0.022, to_r: 0.005), at: ("hx * 0.72", "-hy * 0.35", "hz * (0.25 - 0.20 * i)"), mirror: true),
+            (skin: "accent", times: 3, shape: Web(a: ("(0.20 - 0.01 * i) * horns", -0.10, "0.14 - 0.10 * i"), b: ("(0.19 - 0.01 * i) * horns", -0.10, "0.04 - 0.10 * i - hz * 0.20"), thick: 0.014, sag: 0.34), at: ("hx * 0.72", "-hy * 0.35", "hz * (0.25 - 0.20 * i)"), mirror: true),
+            (skin: "horn", times: 4, shape: Bough(bow: (0.014, 0.003, "0.018 - 0.007 * i"), to: ("(0.21 - 0.01 * i) * horns", -0.10, "0.14 - 0.10 * i"), from_r: 0.022, to_r: 0.005), at: ("hx * 0.72", "-hy * 0.35", "hz * (0.25 - 0.20 * i)"), mirror: true),
         ],
     ),
 )
