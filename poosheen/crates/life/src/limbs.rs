@@ -100,7 +100,8 @@ impl<'a> Body<'a> {
     fn fingers(&mut self, hand: usize, thick: f32) -> V3 {
         let bone = &self.model.bones[hand];
         let parent = bone.parent.as_deref().and_then(|p| self.numbered(p));
-        let arm = parent.is_some_and(|p| self.joints[p].role == ARM || self.joints[p].role == ELBOW);
+        let arm =
+            parent.is_some_and(|p| self.joints[p].role == ARM || self.joints[p].role == ELBOW);
         let way = if arm { bone.at } else { [0.0, 0.5, -0.8] };
         let long = way.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-3);
         let name = bone.name.clone();
@@ -121,7 +122,12 @@ impl<'a> Body<'a> {
             let tube = (wide * 0.5).max(0.024);
             // Claws are the ends of the fingers, on the far side of it.
             let out = palm.map(|v| v / far * (far + thick + tube));
-            for p in self.model.parts.iter_mut().filter(|p| p.bone == name && p.skin != skin) {
+            for p in self
+                .model
+                .parts
+                .iter_mut()
+                .filter(|p| p.bone == name && p.skin != skin)
+            {
                 if let Solid::Limb { to, from_r, .. } = &mut p.shape
                     && *from_r < tube
                 {

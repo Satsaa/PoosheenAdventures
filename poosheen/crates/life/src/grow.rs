@@ -232,7 +232,9 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
             _ => k as f32 + 1.0 / f32::from(frames[k]),
         };
         let moments = names.iter().enumerate();
-        body.moments = moments.map(|(k, n)| (n.clone(), start(k), k as f32 + 1.0, frames[k])).collect();
+        body.moments = moments
+            .map(|(k, n)| (n.clone(), start(k), k as f32 + 1.0, frames[k]))
+            .collect();
         for (k, name) in names.iter().enumerate() {
             // The last drawing of one is not the first of the next: that would be a moment of standing still.
             let from = if k == 0 {

@@ -285,7 +285,11 @@ impl<'a> Posed<'a> {
         let way = unit(palm);
         let side = sub([1.0, 0.0, 0.0], mul(way, way[0]));
         let side = turn.times(side);
-        let up = if dot(side, up) < 0.0 { mul(up, -1.0) } else { up };
+        let up = if dot(side, up) < 0.0 {
+            mul(up, -1.0)
+        } else {
+            up
+        };
         let turn = between(side, up).then(&turn);
         self.now[hand].turn = turn;
         self.follow(hand);
@@ -697,7 +701,10 @@ mod tests {
         let point = Aim::Point([0.0, 0.1, -0.3]);
         let c = clip(
             vec![track("body", Motion::Turn, [-25.0, 0.0, 20.0])],
-            vec![goal("head", Aim::Look, "root", to), goal("fin", point, "root", to)],
+            vec![
+                goal("head", Aim::Look, "root", to),
+                goal("fin", point, "root", to),
+            ],
         );
         let end = free(&m, &c, 1.0, PLAIN);
         for (name, on) in [("head", [0.0, 1.0, 0.0]), ("fin", [0.0, 0.1, -0.3])] {

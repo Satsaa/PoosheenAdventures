@@ -6,7 +6,7 @@
 
 mod measure;
 
-use art::vec::{len, sub};
+use art::vec::{add, dot, each, len, mul, sub};
 use content::limb::Aim;
 use content::{Content, Role};
 use measure::{PX, Rig, Survey, poses, some, survey};
@@ -95,41 +95,15 @@ fn micros(model: &content::Model) -> f64 {
 /// A minotaur whose files say what its limbs are and where its axe is held: it keeps its bones, and both hands their hold.
 #[test]
 fn files_can_say_what_limbs_do() {
-    let mut files = Content::embedded_files();
-    let mut say = |file: &str, before: &str, more: &str| {
-        let own = files.iter_mut().find(|f| f.0.ends_with(file));
-        let text = &mut own.unwrap_or_else(|| panic!("no {file}")).1;
-        assert!(text.contains(before), "{file} has no {before}");
-        *text = text.replacen(before, &format!("{more}\n{before}"), 1);
-    };
-    say(
-        "plans/minotaur.ron",
-        "        skins: [(\"ruff\"",
-        "        limbs: [
-            (bones: [\"hip\", \"knee\", \"hock\", \"foot\"], bends: (0, 1, 0.2), gives: (\"body\", 0.3)),
-            (bones: [\"arm\", \"elbow\", \"hand\"], bends: (0.4, -1, -0.4)),
-        ],",
-    );
-    say(
-        "features/great-axe.ron",
-        "        parts: [",
-        "        grips: [(bone: \"weapon\", first: (0, 0.03, 0), second: (0, 0.03, -0.24), to: (0, 0.03, 0.3))],",
-    );
-    say(
-        "attacks/swing.ron",
-        "    tracks: [",
-        "    goals: [
-            (role: \"hand\", when: \"side < 0\", aim: Reach, on: \"body\",
-                keys: [(0.7, (-0.6, 0.6, 0.2)), (1.35, (-0.5, 0.7, 0)), (1.7, (-0.5, 0.6, -0.4))],
-                share: [(0, 0), (0.7, 1), (2.4, 1), (3, 0)]),
-            (role: \"held\", aim: Way, on: \"body\", keys: [(0, (1, 0.3, 0.3))], share: [(0, 0), (0.7, 1), (2.4, 1), (3, 0)]),
-            (role: \"head\", aim: Level),
-        ],",
-    );
-    let content = Content::from_files(&files).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    // Exercise the shipped rig, grips and two-handed attack together.
+    let content = Content::embedded().unwrap_or_else(|e| panic!("{}", e.join("\n")));
     let axe = content.features.find("great-axe").expect("an axe").index;
-    let swing = content.attacks.find("swing").expect("a swing").index;
-    let asks = Asks([Some(("features", axe)), Some(("attacks", swing))]);
+    let hew = content
+        .attacks
+        .find("hew")
+        .expect("a two-handed swing")
+        .index;
+    let asks = Asks([Some(("features", axe)), Some(("attacks", hew))]);
     let (mut kept, mut held, mut free, mut led) = (0, 0, 0, 0);
     for rank in [Role::Enemy, Role::Boss] {
         for m in some(&content, "minotaur", rank, asks, 4) {
@@ -158,6 +132,19 @@ fn files_can_say_what_limbs_do() {
                     let (Some((hand, grip)), Some(shaft)) = (rig.grip(&joints), rig.shaft) else {
                         continue;
                     };
+                    let names = art::pose::Names::new(&m.model);
+                    let Some((at, to, palm)) = clip.goals.iter().find_map(|g| match g.aim {
+                        Aim::Hold { at, to, palm }
+                            if names.of(&g.on) == shaft.0
+                                && names.of(&g.bone) == shaft.3
+                                && g.share.is_empty() =>
+                        {
+                            Some((at, to, palm))
+                        }
+                        _ => None,
+                    }) else {
+                        continue;
+                    };
                     let arm = rig.limbs.iter().find(|l| l.joints[0] == shaft.3);
                     let arm = arm.expect("the arm of the other hand");
                     if arm.joints.iter().chain([&shaft.0]).any(gone) {
@@ -167,7 +154,8 @@ fn files_can_say_what_limbs_do() {
                         held += 1;
                         continue;
                     }
-                    // Too far away: then the arm is out as far as an elbow opens.
+                    // If the whole grip is out of reach, the second hand can let go.
+                    // Otherwise the wrist has to reach as far as the joint allows.
                     free += 1;
                     let [a, b] = [arm.long[0], arm.long[1]];
                     let open = art::limb::reach(
@@ -177,10 +165,17 @@ fn files_can_say_what_limbs_do() {
                             most: 172.0,
                         },
                     )[1];
-                    let out = len(sub(hand, joints[arm.joints[2]].at));
+                    let out = len(sub(joints[shaft.3].at, joints[arm.joints[2]].at));
+                    let j = &joints[shaft.0];
+                    let place = |v| add(j.at, j.turn.times(each(j.scale, v)));
+                    let start = joints[arm.joints[2]].at;
+                    let bar = sub(place(to), place(at));
+                    let along = dot(sub(start, place(at)), bar) / dot(bar, bar).max(1e-9);
+                    let closest = add(place(at), mul(bar, along.clamp(0.0, 1.0)));
+                    let far = len(sub(start, closest));
                     assert!(
-                        out > open * 0.995,
-                        "{name}: it could reach, {out} of {open}"
+                        far > open || out > open * 0.995,
+                        "{name}: it could reach, {out} of {open}, {far}, {palm:?}"
                     );
                 }
             }

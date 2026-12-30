@@ -333,7 +333,11 @@ impl Plan {
     ) -> Vec<Link> {
         let names = Names::new(model);
         let bone = |b: usize| b.checked_sub(1).map(|b| &model.bones[b]);
-        let above = |b: usize| bone(b).and_then(|b| b.parent.as_deref()).map(|p| names.of(p));
+        let above = |b: usize| {
+            bone(b)
+                .and_then(|b| b.parent.as_deref())
+                .map(|p| names.of(p))
+        };
         let head = |b: usize| bone(b).is_some_and(|b| b.cheat != 0.0);
         let skin = |p: &Piece| &model.skins[model.parts[p.part].skin];
         let mut out: Vec<Link> = Vec::new();
@@ -358,7 +362,10 @@ impl Plan {
                         continue;
                     }
                     let solids = [own, other];
-                    if out.iter().any(|l| l.piece == i && l.far == far && l.solids == solids) {
+                    if out
+                        .iter()
+                        .any(|l| l.piece == i && l.far == far && l.solids == solids)
+                    {
                         continue;
                     }
                     let same = skin(p).ramp == skin(q).ramp;
@@ -386,7 +393,10 @@ impl Plan {
     /// Where on a picture the limbs of a drawing are one with something else.
     pub fn joined(&self, solids: &[Solid], camera: Camera) -> Vec<Joined> {
         let one = |l: &Link| {
-            let own = solids[l.solids[0]].pieces.iter().find(|m| m.piece == l.piece)?;
+            let own = solids[l.solids[0]]
+                .pieces
+                .iter()
+                .find(|m| m.piece == l.piece)?;
             let (Shape::Limb { from_r, to_r, .. } | Shape::Bough { from_r, to_r, .. }) =
                 own.placed.shape
             else {

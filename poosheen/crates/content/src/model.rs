@@ -243,28 +243,32 @@ impl Model {
                 std::array::from_fn(|i| sum[i] + b.at[i])
             })
         };
-        let near = self.parts.iter().filter(|p| p.toward.is_none()).filter_map(|p| {
-            let on = rests(&p.bone);
-            let at: V3 = std::array::from_fn(|i| on[i] + p.at[i]);
-            let off = |v: V3| -> f32 {
-                let all = (0..3).map(|i| (v[i] - from[i]).powi(2));
-                all.sum::<f32>().sqrt()
-            };
-            match p.shape {
-                Shape::Limb { to, from_r, to_r } if p.turn == [0.0; 3] => {
-                    if to[0].abs().max(to[1].abs()) > to[2] * 0.2 || self.grip.upright {
-                        return None;
+        let near = self
+            .parts
+            .iter()
+            .filter(|p| p.toward.is_none())
+            .filter_map(|p| {
+                let on = rests(&p.bone);
+                let at: V3 = std::array::from_fn(|i| on[i] + p.at[i]);
+                let off = |v: V3| -> f32 {
+                    let all = (0..3).map(|i| (v[i] - from[i]).powi(2));
+                    all.sum::<f32>().sqrt()
+                };
+                match p.shape {
+                    Shape::Limb { to, from_r, to_r } if p.turn == [0.0; 3] => {
+                        if to[0].abs().max(to[1].abs()) > to[2] * 0.2 || self.grip.upright {
+                            return None;
+                        }
+                        let along = ((from[2] - at[2]) / to[2]).clamp(0.0, 1.0);
+                        let at = std::array::from_fn(|i| at[i] + to[i] * along);
+                        Some((off(at), at, from_r + (to_r - from_r) * along, false))
                     }
-                    let along = ((from[2] - at[2]) / to[2]).clamp(0.0, 1.0);
-                    let at = std::array::from_fn(|i| at[i] + to[i] * along);
-                    Some((off(at), at, from_r + (to_r - from_r) * along, false))
+                    Shape::Ring { r, tube } if self.grip.upright && p.turn == [90.0, 0.0, 0.0] => {
+                        Some((off(at), [at[0], at[1], at[2] + r], tube, true))
+                    }
+                    _ => None,
                 }
-                Shape::Ring { r, tube } if self.grip.upright && p.turn == [90.0, 0.0, 0.0] => {
-                    Some((off(at), [at[0], at[1], at[2] + r], tube, true))
-                }
-                _ => None,
-            }
-        });
+            });
         let (off, at, thick, hangs) = near.min_by(|a, b| a.0.total_cmp(&b.0))?;
         (off < NEAR).then_some((at, thick, hangs))
     }
