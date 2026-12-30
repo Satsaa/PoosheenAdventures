@@ -24,7 +24,7 @@
             reminder: "If you see a great big pot, would you mind measuring it? I'm about this far across.",
             optional: [(
                 act: Go("table"), hours: (19, 5),
-                objective: "Watch the table being laid after dark",
+                objective: "Watch the vampire set the table at {table} after dark",
                 says: ["A vampire sets out two bowls. It sits in one chair, then in the other. It tries them both again and puts a cushion on the one facing the view."],
             )],
             says: ["A bulb of garlic holds down a slip of paper. 'For the soup. Two onions. One whole head of' ... The rest is tucked into the papery skin of the bulb. You take both."],

@@ -666,3 +666,62 @@ fn items_of_events_are_laid_out_on_something() {
     });
     assert!(*many.lock().unwrap() > 0, "events bring nothing");
 }
+
+#[test]
+fn owners_talk_about_named_pets() {
+    use pact::stage::JournalRequest;
+    let c = Arc::new(Content::embedded().unwrap());
+    let mut home = false;
+    let mut outing = false;
+    for seed in 0..6 {
+        let world = Arc::new(real(seed, &c).0.world);
+        let play = Play::of(&world, &c).unwrap();
+        let tale = play.tale();
+        let mut preview = tale::Preview::default();
+        let people = preview.journal(tale, &JournalRequest::default()).people;
+        for owner in people {
+            let Some((_, name)) = owner.calling.split_once("Owner of ") else {
+                continue;
+            };
+            for hour in 6..24 {
+                let time = f64::from(hour);
+                let at = tale.whereabouts(owner.id, time, &Story::default());
+                if at.asleep || at.walks.is_some() {
+                    continue;
+                }
+                let mut ask = |action| {
+                    let req = JournalRequest {
+                        time,
+                        action,
+                        ..JournalRequest::default()
+                    };
+                    preview.journal(tale, &req).turn.unwrap()
+                };
+                let mut turn = ask(format!("speak:{}", owner.id));
+                if let Some(chat) = turn.replies.iter().find(|r| r.id.ends_with("-chat")) {
+                    turn = ask(chat.id.clone());
+                }
+                let pet = turn.replies.iter().find(|r| r.id.ends_with("-pet")).unwrap();
+                assert_eq!(&*pet.label, format!("Tell me about {name}."));
+                let answer = ask(pet.id.clone());
+                assert_eq!(answer.speaker, owner.name);
+                assert!(answer.line.contains(name));
+                let stays = answer.line.contains("stays home");
+                let joins = answer.line.contains("come along");
+                if (stays && !home) || (joins && !outing) {
+                    println!("Seed {seed}, {hour}:00 — {}", pet.label);
+                    println!("{} — {}", owner.name, answer.line);
+                }
+                home |= stays;
+                outing |= joins;
+                if home && outing {
+                    return;
+                }
+                if stays || joins {
+                    break;
+                }
+            }
+        }
+    }
+    panic!("Missing pet conversations (home={home}, outing={outing})");
+}

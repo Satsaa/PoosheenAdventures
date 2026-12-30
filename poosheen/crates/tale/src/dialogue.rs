@@ -469,7 +469,7 @@ impl View<'_, '_> {
                 marked!(
                     "",
                     name,
-                    " is home today. Some days we go together. It takes twice as long. We have to stop and look at everything."
+                    " is home just now. When we go together it takes twice as long. We have to stop and look at everything."
                 )
             };
             menu.add(
@@ -587,7 +587,7 @@ impl View<'_, '_> {
         }
     }
 
-    fn label(&self, d: &Deed) -> Phrase {
+    fn label(&self, q: &Quest, d: &Deed) -> Phrase {
         let c = self.tale.content;
         match d.what {
             Done::Talk(p) => marked!("Talk to ", self.name(p), ""),
@@ -613,6 +613,9 @@ impl View<'_, '_> {
                 format!("{n} coins"),
                 ""
             ),
+            Done::Go(_) if d.objective.is_some() => {
+                guidance::label(self.tale, q, d, &self.preview.story, self.req.time)
+            }
             Done::Go(_) => "Visit and look around".into(),
             Done::Lead(p, _) => marked!("Lead ", self.name(p), " there"),
             Done::Beat(b, ..) => marked!("Defeat ", &c.breeds[b].name, ""),
@@ -631,7 +634,7 @@ impl View<'_, '_> {
         match ready {
             Ok(()) => {
                 let mut label = Phrase::from(prefix.as_str());
-                label.append(&self.label(d));
+                label.append(&self.label(q, d));
                 if optional.is_none()
                     && let Some(hours) = e.deed(q, e.times.len() + 1).and_then(|next| next.within)
                 {
@@ -1324,7 +1327,14 @@ mod tests {
         let offer = ask(&tale, &mut counted, start, &open);
         ask(&tale, &mut counted, start, &reply(&offer, "accept"));
         let menu = ask(&tale, &mut counted, morning, &open);
-        let side = ask(&tale, &mut counted, morning, &reply(&menu, "optional"));
+        let optional = reply(&menu, "optional");
+        let turn = menu.turn.as_ref().unwrap();
+        let action = turn.replies.iter().find(|r| r.id == optional).unwrap();
+        assert_eq!(
+            action.label.to_string(),
+            format!("Optional 1 · {}", menu.quests[i].objectives[1].label)
+        );
+        let side = ask(&tale, &mut counted, morning, &optional);
         let steps = &side.quests[i].objectives;
         assert!(steps[1].optional);
         assert_eq!((steps[0].done, steps[1].done), (0, 1));

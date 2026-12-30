@@ -18,8 +18,8 @@
     ],
     steps: [(
         act: Go("camp"), hours: (5, 10),
-        objective: "Listen for the long note at {camp}",
-        log: "In the morning, whistle twice and wait under the leaves in {camp.region}.",
+        objective: "Whistle twice at {camp} in the morning",
+        log: "Listen for the long note under the leaves in {camp.region}.",
         reminder: "Give it time. Everything in that jungle has to wait till something else has finished making a noise.",
         optional: [
             (
@@ -29,7 +29,7 @@
             ),
             (
                 act: Go("camp"), hours: (18, 22),
-                objective: "Listen at {camp} before the jungle goes to sleep",
+                objective: "Listen at {camp} in the evening",
                 says: ["The big leaves drip on the little leaves. The little leaves drip into the red cups of the flowers. One cup squeaks and pulls a leaf over itself."],
             ),
         ],
