@@ -18,6 +18,7 @@
 //! `mips` (fixed 32-pixel source grain at --px, with half-step biases through +2),
 //! `history` (four texture taps with and without a previous colour match),
 //! `filter` (two rows of the same walk, point vs bilinear relief, with brightness reversals),
+//! `snap` (the same SE clip for several eye angle steps with position snapping on and off),
 //! `turn` (one strip per direction, centred on the head, with `--many` pixels per cell and `--with` as below),
 //! `compare` (`--with name:plan:rank:number:folder/feature,...`, which `views` knows as well: each one's head enlarged and the whole of it, named
 //! after `--name`; `reel` knows them too: its walk, how it stands and that attack, each drawing in a cell of its own, as it
@@ -525,13 +526,12 @@ fn main() {
             }
             return;
         }
-        "turn" => {
+        "turn" | "snap" => {
             // Centre each view on the same joint, even while the head turns or bobs.
             let sky = if a.night { Sky::NIGHT } else { Sky::DAY };
             for asked in &a.with {
                 let (m, _, _) = one(asked, &a, &content, false);
                 let name = asked.split(':').next().expect("name");
-                let baker = Baker::new(&m.model, a.px);
                 let clip = a.clip.as_deref().unwrap_or("idle");
                 let track = &m.model.clips[clip];
                 let camera = Camera::new(&m.model, a.px);
@@ -548,8 +548,16 @@ fn main() {
                     eye.map(|e| (e.at, e.look))
                 );
                 let size = a.many as usize;
-                for o in 0..8 {
-                    let view = Dir8::S.turn(-o);
+                let variants: Vec<_> = if a.what == "snap" {
+                    [0, 5, 10, 15, 20, 25, 30, 35, 40, 45]
+                        .into_iter()
+                        .flat_map(|step| [false, true].map(|snap| (Dir8::SE, step, snap)))
+                        .collect()
+                } else {
+                    (0..8).map(|o| (Dir8::S.turn(-o), 0, false)).collect()
+                };
+                for (view, step, snap) in variants {
+                    let baker = Baker::new(&m.model, a.px).eye_snap(step as f32, snap);
                     let mut strip =
                         Canvas::new(size * usize::from(track.frames), size, [0.14, 0.135, 0.22]);
                     for f in 0..track.frames {
@@ -579,7 +587,12 @@ fn main() {
                                 .copy_from_slice(&cell.pixels[row * size..row * size + size]);
                         }
                     }
-                    save(&strip, a.times, &a.out.join(format!("{name}-{view:?}.png")));
+                    let file = if a.what == "snap" {
+                        format!("{name}-{step}-{}.png", u8::from(snap))
+                    } else {
+                        format!("{name}-{view:?}.png")
+                    };
+                    save(&strip, a.times, &a.out.join(file));
                 }
             }
             return;

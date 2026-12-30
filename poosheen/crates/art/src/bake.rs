@@ -26,6 +26,7 @@ pub struct Baker<'a> {
     pace: f32,
     grain_px: u16,
     grain_lod: Option<f32>,
+    eye_snap: crate::face::EyeSnap,
 }
 
 /// The room a clip needs in one view, the same for all its drawings.
@@ -83,6 +84,7 @@ impl<'a> Baker<'a> {
             pace: 1.0,
             grain_px: px,
             grain_lod: None,
+            eye_snap: Default::default(),
         }
     }
 
@@ -90,6 +92,17 @@ impl<'a> Baker<'a> {
     #[must_use]
     pub const fn paced(mut self, pace: f32) -> Self {
         self.pace = pace;
+        self
+    }
+
+    /// Optional eye controls. Zero degrees preserves continuous
+    /// rotation. Position snapping applies to the screen-space centre.
+    #[must_use]
+    pub fn eye_snap(mut self, degrees: f32, pixels: bool) -> Self {
+        self.eye_snap = crate::face::EyeSnap {
+            degrees: degrees.clamp(0., 45.),
+            pixels,
+        };
         self
     }
 
@@ -483,7 +496,7 @@ impl<'a> Baker<'a> {
     ) {
         // Clip at the actual surface under each pixel. A muzzle may belong to
         // the same solid as the skull, yet be well in front of an eye.
-        let mut stamps = stamps(self.model, joints, self.camera, self.px);
+        let mut stamps = stamps(self.model, joints, self.camera, self.px, self.eye_snap);
         for s in &mut stamps {
             let (on, middle, within) = (s.on, s.middle, s.within);
             s.clip(|(x, y)| {
