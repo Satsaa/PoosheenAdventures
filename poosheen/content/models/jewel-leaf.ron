@@ -1,0 +1,31 @@
+// Little velvet paddles with a pale herringbone down the middle.
+(
+    front: 0.53,
+    kinds: 5,
+    dials: [("wide", (0.78, 1.15)), ("high", (0.74, 1.19)), ("spread", (23, 34))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
+    skins: [
+        (ramp: "rain-leaf", grain: Some(Wood(0.045)), shine: 0.18),
+        (ramp: "canopy", grain: Some(Wood(0.048)), shine: 0.2),
+        (ramp: "mint"),
+    ],
+    bones: [
+        (name: "paddle{i}", times: 5, at: (0, "0.145 * (i % 2) - 0.056", 0.025),
+            turn: ("roll(-29, -7, 1)", "(i - 3) * spread + roll(-9, 9, 2)", "roll(-8, 8, 3)")),
+    ],
+    parts: [
+        (bone: "paddle{i}", times: 5, skin: 0, shape: Limb(to: (0, 0, 0.21), from_r: 0.033, to_r: 0.022)),
+        (bone: "paddle{i}", times: 5, skin: "i % 2", shape: Egg((0.135, 0.055, 0.197)), at: (0, 0, 0.29)),
+        (bone: "paddle{i}", times: 5, skin: "i % 2", shape: Blade(half: 0.085, length: 0.174, thick: 0.031, bend: 0.07), at: (0, 0, 0.376), join: Soft(0.02)),
+    ],
+    marks: [
+        (bone: "paddle{i}", times: 5, skin: 2, shape: Egg((0.015, 0.073, 0.166)), at: (0, 0.04, 0.288)),
+        (bone: "paddle{i}", times: 5, skin: 2, shape: Egg((0.022, 0.071, 0.077)), at: (0.048, 0.048, 0.252), turn: (0, 51, 0), mirror: true),
+        (bone: "paddle{i}", times: 5, skin: 2, shape: Egg((0.018, 0.071, 0.066)), at: (0.04, 0.048, 0.337), turn: (0, 45, 0), mirror: true),
+    ],
+    clips: {"idle": (seconds: 2.7, frames: 6, tracks: [
+        (bone: "paddle{i}", times: 5, of: Turn, waves: [(amount: (3, 3, 0), phase: "-0.094 * i")]),
+    ])},
+    views: 1,
+)

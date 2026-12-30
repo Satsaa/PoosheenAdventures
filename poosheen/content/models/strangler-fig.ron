@@ -1,0 +1,48 @@
+// A hollow cage of roots. Some still hang a little short of the ground.
+(
+    gnarl: 0.057,
+    front: 0.5,
+    kinds: 5,
+    dials: [("wide", (0.99, 1.35)), ("high", (0.85, 1.23)), ("lean", (-0.17, 0.19))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
+    skins: [
+        (ramp: "kapok-bark", grain: Some(Wood(0.048))),
+        (ramp: "rain-shadow", grain: Some(Leaves(0.12))),
+        (ramp: "canopy", grain: Some(Leaves(0.21))),
+        (ramp: "sun-leaf", grain: Some(Leaves(0.18))),
+        (ramp: "petal-red", shine: 0.31),
+    ],
+    bones: [
+        (name: "hub", at: ("lean", 0, 1.22)),
+        (name: "tier{i}", times: 3, parent: Some("hub"), at: ("0.53*sin(i*120)", "0.13*cos(i*120)", "0.29*i + roll(-0.09,0.09,1)")),
+        (name: "tassel{i}", times: 3, parent: Some("tier{i}"), at: ("0.32*sin(i*120)", 0.14, 0)),
+    ],
+    parts: [
+        (bone: "hub", skin: 0, times: 5, shape: Bough(to: ("0.37*cos(i*72+24)-lean", "0.25*sin(i*72+24)", -1.17), bow: ("0.17*sin(i*72)", "0.13*cos(i*72)", 0.09), sway: ("0.079*cos(i*72)", "0.06*sin(i*72)", 0), from_r: 0.108, to_r: 0.062), join: Soft(0.048)),
+        (bone: "hub", skin: 0, times: 3, shape: Bough(to: (0, 0, 1), bow: ("-0.09*sin(i*120)", 0, 0.095), from_r: 0.113, to_r: 0.059), toward: Some("tier{i}")),
+        (bone: "tier{i}", skin: 0, times: 2, shape: Bough(to: ("0.24*sin(i*120)-lean", 0, "-1.17-0.29*i-roll(-0.09,0.09,1)"), bow: ("0.1*sin(i*120)", 0, 0.14), sway: (0.048, 0, 0), from_r: 0.061, to_r: 0.043)),
+        (bone: "tassel{i}", skin: 0, times: 3, shape: Bough(to: (0.05, 0, "roll(-1.12,-0.65,2)"), bow: (0.04, 0.04, 0), sway: (-0.037, 0, 0), from_r: 0.028, to_r: 0.015)),
+        (bone: "tassel{i}", skin: 1, times: 3, shape: Bough(to: (-0.09, 0, "roll(-0.88,-0.51,3)"), bow: (-0.053, 0, 0), from_r: 0.04, to_r: 0.021)),
+        (bone: "tassel{i}", skin: 2, times: 3, shape: Blade(half: 0.095, length: 0.24, thick: 0.031, bend: 0.18), at: (-0.09, 0, -0.37), turn: (-106, 0, 57)),
+        // Low fans shade two climbing layers of smaller leaves.
+        (bone: "tier{i}", times: 3, skin: 1, shape: Egg((0.54, 0.47, 0.227)), turn: (0, "13*sin(i*120)", 0)),
+        (bone: "tier{i}", times: 3, skin: 2, shape: Egg((0.44, 0.39, 0.229)), at: (0.04, -0.03, 0.147)),
+        (bone: "tier{i}", times: 3, skin: 1, shape: Blade(half: 0.213, length: 0.54, thick: 0.062, bend: 0.31), at: (0.17, 0.09, 0), turn: (-82, 9, -64)),
+        (bone: "tier{i}", times: 3, skin: 2, shape: Blade(half: 0.235, length: 0.62, thick: 0.067, bend: 0.42), at: (-0.11, 0.08, 0.073), turn: (-72, -12, 42)),
+        (bone: "tier{i}", times: 3, skin: 2, shape: Blade(half: 0.21, length: 0.57, thick: 0.052, bend: 0.43), at: (0.07, 0.09, 0.16), turn: (-76, 15, -21)),
+        (bone: "tier{i}", times: 3, skin: 2, shape: Blade(half: 0.19, length: 0.56, thick: 0.05, bend: 0.32), at: (-0.12, 0, 0.17), turn: (-64, 18, 83)),
+        (bone: "tier{i}", times: 3, skin: 3, shape: Blade(half: 0.146, length: 0.497, thick: 0.045, bend: 0.25), at: (0, 0, 0.27), turn: (-54, -13, -62)),
+        (bone: "tier{i}", times: 3, skin: 2, shape: Blade(half: 0.157, length: 0.46, thick: 0.052, bend: 0.21), at: (0.054, 0, 0.23), turn: (-49, 8, 24)),
+        (bone: "tier{i}", times: 3, skin: 3, shape: Blade(half: 0.125, length: 0.41, thick: 0.042, bend: 0.29), at: (-0.063, 0, 0.28), turn: (-53, -8, 57)),
+        (bone: "hub", times: 6, skin: "1+i%3", shape: Blade(half: 0.083, length: "roll(0.26,0.41,7)", thick: 0.034, bend: 0.21), at: (0.07, 0.15, -0.44), turn: ("roll(-65,-23,8)", 0, "60*i")),
+        (bone: "hub", times: 5, skin: 4, shape: Ball("roll(0.041,0.063,10)"), at: ("0.099*sin(i*137)", 0.136, "-0.09-0.051*i")),
+    ],
+    clips: {
+        "idle": (seconds: 3.8, frames: 8, tracks: [
+            (bone: "tier{i}", times: 3, of: Move, waves: [(amount: (0.025, 0, 0.018), phase: "-0.14*i")]),
+            (bone: "tassel{i}", times: 3, of: Turn, waves: [(amount: (0, 6, 0), phase: "-0.19*i")]),
+        ]),
+    },
+    views: 1,
+)

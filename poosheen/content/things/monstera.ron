@@ -1,0 +1,7 @@
+(
+    name: "Monstera",
+    about: "The rain falls through it in little stripes.",
+    tags: ["plant", "jungle", "cuttable", "firefly-haunt"],
+    models: [("monstera", 1)],
+    strays: 0.32,
+)

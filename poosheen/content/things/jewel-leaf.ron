@@ -1,0 +1,7 @@
+(
+    name: "Jewel leaf",
+    about: "Silver fishbones on a green velvet coat.",
+    tags: ["plant", "jungle", "cuttable"],
+    models: [("jewel-leaf", 1)],
+    strays: 0.46,
+)

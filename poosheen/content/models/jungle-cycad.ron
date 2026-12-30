@@ -1,0 +1,30 @@
+// The oldest fronds lean nearly to the ground. Each pair of pinnae is shorter than the last.
+(
+    front: 0.55,
+    kinds: 4,
+    dials: [("wide", (0.85, 1.16)), ("high", (0.8, 1.22)), ("fan", (27, 35))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
+    skins: [
+        (ramp: "canopy", grain: Some(Wood(0.055)), shine: 0.22),
+        (ramp: "rain-leaf", grain: Some(Wood(0.07)), shine: 0.25),
+        (ramp: "frond", shine: 0.22),
+        (ramp: "bark", grain: Some(Scales(0.07))),
+    ],
+    bones: [
+        (name: "frond{i}", times: 5, at: (0, "0.12 * (i % 2) - 0.06", 0.16),
+            turn: ("roll(-29, -7, 1)", "(i - 3) * fan + roll(-7, 7, 2)", "roll(-8, 8, 3)")),
+    ],
+    parts: [
+        (skin: 3, shape: Egg((0.16, 0.15, 0.186)), at: (0, 0, 0.124)),
+        (bone: "frond{i}", times: 5, skin: 2, shape: Bough(to: (0, 0.2, 0.82), bow: (0, -0.05, 0), from_r: 0.036, to_r: 0.014)),
+        (bone: "frond{i}", times: 5, skin: "i % 2", shape: Blade(half: 0.066, length: 0.322, thick: 0.031, bend: 0.095), at: (0, 0.012, 0.19), turn: (-8, 55, 0), mirror: true),
+        (bone: "frond{i}", times: 5, skin: "i % 2", shape: Blade(half: 0.073, length: 0.298, thick: 0.032, bend: 0.078), at: (0, 0.039, 0.361), turn: (-12, 49, 0), mirror: true),
+        (bone: "frond{i}", times: 5, skin: "if(abs(i - 3) < 1, 2, i % 2)", shape: Blade(half: 0.062, length: 0.245, thick: 0.03, bend: 0.068), at: (0, 0.087, 0.542), turn: (-14, 43, 0), mirror: true),
+        (bone: "frond{i}", times: 5, skin: "if(abs(i - 3) < 1, 2, i % 2)", shape: Blade(half: 0.078, length: 0.25, thick: 0.035, bend: 0.08), at: (0, 0.133, 0.67), turn: (-22, 0, 0)),
+    ],
+    clips: {"idle": (seconds: 3.3, frames: 6, tracks: [
+        (bone: "frond{i}", times: 5, of: Turn, waves: [(amount: (3, 3.5, 0), phase: "-0.093 * i")]),
+    ])},
+    views: 1,
+)

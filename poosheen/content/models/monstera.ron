@@ -1,0 +1,38 @@
+// The blades hang from the tops of the petioles. Two low leaves face the path.
+(
+    front: 0.5,
+    kinds: 5,
+    dials: [("wide", (0.82, 1.16)), ("high", (0.86, 1.17))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
+    skins: [
+        (ramp: "rain-leaf", shine: 0.35, polish: 0.46, grain: Some(Wood(0.06))),
+        (ramp: "canopy", shine: 0.32, polish: 0.42, grain: Some(Wood(0.08))),
+        (ramp: "frond"),
+    ],
+    bones: [
+        (name: "crown", at: (0, 0, 0.03)),
+        (name: "leaf{i}", parent: Some("crown"), times: 5,
+            at: ("if(i < 4, (i - 2) * 0.45, (i - 4.5) * 0.42) + roll(-0.08, 0.08, 1)",
+                 "if(i < 4, -0.12, 0.26)", "if(i < 4, 1.14 - 0.29 * abs(i - 2), 0.55) + roll(-0.09, 0.09, 2)"),
+            turn: ("roll(-153, -126, 3)", "if(i < 4, (2 - i) * 32, (4.5 - i) * 32) + roll(-11, 11, 4)", "roll(-14, 14, 5)")),
+    ],
+    parts: [
+        (bone: "crown", times: 5, skin: 1, shape: Bough(
+            to: (0, 0, 1),
+            bow: ("roll(-0.08, 0.08, 6)", -0.05, 0.06), from_r: 0.052, to_r: 0.025), toward: Some("leaf{i}")),
+        (bone: "leaf{i}", times: 5, skin: "i % 2", shape: Blade(half: 0.285, length: 0.61, thick: 0.04, bend: 0.125)),
+        (bone: "leaf{i}", times: 5, skin: "i % 2", shape: Egg((0.139, 0.052, 0.161)), at: (0.143, 0, 0.045), mirror: true, join: Soft(0.028)),
+        (bone: "leaf{i}", times: 5, skin: 0, shape: Egg((0.037, 0.12, 0.152)), at: (0.216, 0, 0.158), turn: (0, 60, 0), mirror: true, join: Cut),
+        (bone: "leaf{i}", times: 5, skin: 0, shape: Egg((0.036, 0.13, 0.137)), at: (0.18, 0.035, 0.321), turn: (0, 49, 0), mirror: true, join: Cut),
+        (bone: "leaf{i}", times: 5, skin: 0, shape: Egg((0.03, 0.1, 0.051)), at: (-0.083, 0, 0.136), turn: (0, -30, 0), join: Cut),
+    ],
+    marks: [
+        (bone: "leaf{i}", times: 5, skin: 2, shape: Blade(half: 0.019, length: 0.51, thick: 0.038, bend: 0.087), at: (0, -0.039, 0)),
+    ],
+    clips: {"idle": (seconds: 3.8, frames: 8, tracks: [
+        (bone: "crown", of: Turn, waves: [(amount: (0, 2, 0))]),
+        (bone: "leaf{i}", times: 5, of: Turn, waves: [(amount: (4, 2, 0), phase: "-0.08 * i")]),
+    ])},
+    views: 1,
+)

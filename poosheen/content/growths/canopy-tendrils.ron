@@ -1,0 +1,10 @@
+(
+    about: "The exposed roots of the canopy follow water down the rock face.",
+    only: ["jungle"],
+    at: [],
+    thick: 0.68,
+    stands: (0.82, 5),
+    near: [(Water, 1.45)],
+    of: [("root-curtain", 2.4)],
+    kin: [("climbing", 3)],
+)

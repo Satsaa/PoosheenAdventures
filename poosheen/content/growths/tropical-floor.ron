@@ -1,0 +1,12 @@
+(
+    about: "Fans of leaves spread through the gaps between trunks and close in around the foot of a cliff.",
+    only: ["jungle"],
+    never: ["path"],
+    at: [],
+    thick: 0.54,
+    stands: (0.91, 6),
+    gaps: 0.12,
+    near: [(Way, 0.42), (Home, 0.4), (Foot, 1.45)],
+    of: [("monstera", 5), ("jungle-cycad", 4), ("jewel-leaf", 4), ("fern", 1.5), ("torch-bromeliad", 0.75), ("lobster-claw", 0.42), ("rain-thief", 0.08)],
+    kin: [("ferny", 1.2), ("threads", 0.3)],
+)

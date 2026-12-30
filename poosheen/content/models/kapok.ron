@@ -1,0 +1,50 @@
+// The sun reaches five shelves of leaves. Ropes run from the outer limbs back to the fork.
+(
+    gnarl: 0.065,
+    front: 0.5,
+    kinds: 4,
+    dials: [("wide", (1.14, 1.46)), ("high", (1.09, 1.42)), ("slant", (-0.19, 0.19))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
+    skins: [
+        (ramp: "kapok-bark", grain: Some(Wood(0.075))),
+        (ramp: "rain-shadow", grain: Some(Leaves(0.17))),
+        (ramp: "canopy", grain: Some(Leaves(0.24))),
+        (ramp: "sun-leaf", shine: 0.17, grain: Some(Leaves(0.21))),
+        (ramp: "petal-red"),
+    ],
+    bones: [
+        (name: "fork", at: ("slant", 0, 1.61)),
+        (name: "fan{i}", parent: Some("fork"), times: 5, at: ("0.52*(i-3) + roll(-0.09,0.09,1)", "0.23*cos(i*180)", "1.48 - 0.31*abs(i-3) + roll(-0.15,0.15,2)")),
+        (name: "rope{i}", parent: Some("fan{i}"), times: 5, at: ("0.1*(i-3)", 0.14, 0)),
+    ],
+    parts: [
+        (skin: 0, shape: Bough(to: ("slant", 0, 1.59), bow: (-0.11, 0, 0), sway: (0.045, 0, 0), from_r: 0.35, to_r: 0.17), at: (0, 0, 0.08)),
+        // Fluted trunk with spreading buttresses.
+        (skin: 0, times: 6, shape: Bough(to: ("0.72*cos(i*60+9)", "0.51*sin(i*60+9)", "-0.91 + 0.17*cos(i*120)"), bow: ("-0.18*cos(i*60+9)", "-0.1*sin(i*60+9)", -0.13), from_r: 0.15, to_r: 0.067), at: ("-0.11 + 0.12*cos(i*60+9) + 0.5*slant", "0.13*sin(i*60+9)", "0.98 - 0.17*cos(i*120)"), join: Soft(0.11)),
+        (bone: "fork", times: 5, skin: 0, shape: Bough(to: (0, 0, 1), bow: ("0.08*(i-3)", 0, -0.1), sway: (0.054, 0, 0), from_r: "0.15 - 0.029*abs(i-3)", to_r: 0.048), toward: Some("fan{i}")),
+        // Long, sagging loops and trailing leafy ends.
+        (bone: "fork", times: 5, when: "abs(i-3) > 1", skin: 1, shape: Bough(to: (0, 0, 1), bow: ("0.11*(i-3)", 0.21, "roll(-0.91,-0.56,6)"), from_r: 0.029, to_r: 0.036), at: (0, 0.1, 0.21), toward: Some("fan{i}")),
+        (bone: "rope{i}", times: 5, skin: 1, shape: Bough(to: (0.035, 0, "roll(-1.57,-0.79,7)"), bow: (-0.065, 0, 0), sway: (0.049, 0, 0), from_r: 0.041, to_r: 0.017)),
+        (bone: "rope{i}", times: 5, skin: 2, shape: Blade(half: 0.083, length: 0.21, thick: 0.033, bend: 0.084), at: (-0.052, 0, "0.5*roll(-1.57,-0.79,7)"), turn: (-125, 0, 62)),
+        (bone: "rope{i}", times: 5, skin: 2, shape: Blade(half: 0.071, length: 0.18, thick: 0.03, bend: 0.064), at: (0.035, 0, "roll(-1.57,-0.79,7)"), turn: (-114, 0, -56)),
+        // Each spray has a dark skirt, a raised sunlit ridge and loose leaves at its edges.
+        (bone: "fan{i}", times: 5, skin: 1, shape: Egg((0.55, 0.51, 0.22)), turn: (0, "6*(i-3)", 0)),
+        (bone: "fan{i}", times: 5, skin: 2, shape: Egg(("roll(0.36,0.53,9)", 0.41, 0.23)), at: (-0.06, 0, 0.13), turn: (0, "roll(-16,16,10)", 0)),
+        (bone: "fan{i}", times: 5, skin: 2, shape: Blade(half: 0.23, length: 0.61, thick: 0.072, bend: 0.32), at: (0.12, 0.1, 0.055), turn: (-76, 8, -49)),
+        (bone: "fan{i}", times: 5, skin: 2, shape: Blade(half: 0.21, length: 0.59, thick: 0.07, bend: 0.35), at: (-0.14, 0.09, 0.08), turn: (-66, -13, 61)),
+        (bone: "fan{i}", times: 5, skin: 2, shape: Blade(half: 0.19, length: 0.55, thick: 0.06, bend: 0.39), at: (0, 0.22, 0.09), turn: (-82, -5, 11)),
+        (bone: "fan{i}", times: 5, skin: "2 + i%2", shape: Blade(half: 0.15, length: 0.47, thick: 0.047, bend: 0.28), at: (0, 0.07, 0.285), turn: (-62, 9, -67)),
+        (bone: "fan{i}", times: 5, skin: 3, shape: Blade(half: 0.123, length: 0.39, thick: 0.043, bend: 0.2), at: (-0.09, 0.07, 0.3), turn: (-61, 0, 40)),
+        // A bromeliad in the fork.
+        (bone: "fork", times: 7, skin: "2 + i%2", shape: Blade(half: 0.094, length: "roll(0.29,0.48,12)", thick: 0.031, bend: 0.24), at: (0, 0.17, -0.08), turn: ("roll(-61,-26,13)", 0, "i*51")),
+        (bone: "fork", times: 3, skin: 4, shape: Blade(half: 0.067, length: 0.34, thick: 0.042, bend: 0.07), at: (0, 0.18, 0), turn: (-14, 0, "120*i")),
+    ],
+    clips: {
+        "idle": (seconds: 4.2, frames: 8, tracks: [
+            (bone: "fan{i}", times: 5, of: Move, waves: [(amount: (0.045, 0, 0.024), phase: "-0.12*i")]),
+            (bone: "rope{i}", times: 5, of: Turn, waves: [(amount: (0, 5, 0), phase: "-0.16*i")]),
+        ]),
+    },
+    views: 1,
+)

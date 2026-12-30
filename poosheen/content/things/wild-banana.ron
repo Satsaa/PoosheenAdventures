@@ -1,0 +1,12 @@
+(
+    name: "Wild banana",
+    about: "Each leaf holds enough rain to soak a passing cat.",
+    tags: ["plant", "tree", "jungle", "leafy"],
+    models: [("wild-banana", 1)],
+    strays: 0.3,
+    solid: true,
+    habitat: Some((never: ["cold", "sand", "dry"])),
+    company: [
+        (of: [("monstera", 3), ("jungle-cycad", 2.3), ("jewel-leaf", 3), ("fern", 1), ("torch-bromeliad", 0.55), ("leaf-heap", 0.4)], many: 1.05),
+    ],
+)

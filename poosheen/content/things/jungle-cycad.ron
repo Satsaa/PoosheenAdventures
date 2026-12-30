@@ -1,0 +1,7 @@
+(
+    name: "Jungle cycad",
+    about: "One new crown of feathers every rainy season.",
+    tags: ["plant", "jungle", "cuttable", "firefly-haunt"],
+    models: [("jungle-cycad", 1)],
+    strays: 0.34,
+)

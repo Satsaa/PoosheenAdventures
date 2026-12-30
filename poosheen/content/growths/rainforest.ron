@@ -1,11 +1,12 @@
 (
-    about: "Palms in the gaps between towering crowns. The river gets through under the roots.",
+    about: "The old kapoks rise above a lower roof of figs. Light reaches the ground in ragged pools.",
     only: ["jungle"],
     never: ["path"],
     at: [],
-    thick: 0.45,
-    stands: (0.66, 12),
-    near: [(Way, 0.35), (Water, 1.15)],
-    of: [("palm", 4), ("stilt-tree", 1.6), ("fern", 1), ("lobster-claw", 0.8), ("hollow-tree", 0.15)],
-    kin: [("palmy", 6), ("broadleaf", 5), ("braided", 2), ("drooping", 2), ("old-growth", 0.72), ("cathedral-tree", 0.18)],
+    thick: 0.72,
+    stands: (0.93, 14),
+    gaps: 0.14,
+    near: [(Way, 0.24), (Home, 0.32), (Water, 0.9)],
+    of: [("strangler-fig", 7), ("kapok", 3.2), ("wild-banana", 5), ("palm", 1.2), ("stilt-tree", 1.3), ("hollow-tree", 0.1)],
+    kin: [("palmy", 0.85), ("broadleaf", 1.2), ("braided", 0.7), ("drooping", 0.6), ("old-growth", 0.55), ("cathedral-tree", 0.1)],
 )

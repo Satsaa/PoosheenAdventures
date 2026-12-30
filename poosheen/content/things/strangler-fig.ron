@@ -1,0 +1,13 @@
+(
+    name: "Strangler fig",
+    about: "The tree it climbed is gone. Its roots remember the shape.",
+    tags: ["plant", "tree", "jungle", "leafy"],
+    models: [("strangler-fig", 1)],
+    strays: 0.26,
+    litter: Some(("leaf_litter", 1.15)),
+    solid: true,
+    habitat: Some((never: ["cold", "sand", "dry"])),
+    company: [
+        (of: [("monstera", 3), ("jungle-cycad", 2.3), ("jewel-leaf", 3), ("fern", 1), ("torch-bromeliad", 0.55), ("leaf-heap", 0.4)], many: 1.7),
+    ],
+)

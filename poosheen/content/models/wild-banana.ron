@@ -1,0 +1,52 @@
+// A rolled spear above broad leaves, with an old flower still hanging below the fruit.
+(
+    gnarl: 0.035,
+    front: 0.5,
+    kinds: 6,
+    dials: [("wide", (0.98, 1.43)), ("high", (0.97, 1.4)), ("twist", (-24, 24))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
+    skins: [
+        (ramp: "frond", grain: Some(Wood(0.055))),
+        (ramp: "rain-shadow", shine: 0.12),
+        (ramp: "canopy", shine: 0.19, polish: 0.34),
+        (ramp: "sun-leaf", shine: 0.22, polish: 0.36),
+        (ramp: "petal-yellow"),
+        (ramp: "plum"),
+        (ramp: "petal-red"),
+    ],
+    bones: [
+        (name: "heart", at: (-0.098, 0, 0.81)),
+        (name: "skirt{i}", times: 5, parent: Some("heart"), at: (0, 0, -0.07)),
+        (name: "leaf{i}", times: 4, parent: Some("heart"), at: (0, 0, 0.037)),
+        (name: "bud", parent: Some("heart"), at: (0.33, 0.32, -0.21)),
+    ],
+    parts: [
+        (skin: 0, shape: Bough(to: (-0.098, 0, 0.77), bow: (0.058, -0.026, 0), from_r: 0.144, to_r: 0.093), at: (0, 0, 0.06)),
+        (skin: 3, times: 3, shape: Bough(to: ("-0.09-0.053*sin(i*120)", "-0.04*cos(i*120)", 0.73), bow: (0.055, 0, 0), from_r: 0.059, to_r: 0.041), at: ("0.112*sin(i*120)", "0.092*cos(i*120)", 0.11)),
+        // Rib and blade share their angle and bend.
+        (bone: "skirt{i}", times: 5, skin: "1+i%2", shape: Blade(half: 0.197, length: "roll(0.69,0.89,1)", thick: 0.041, bend: 0.55), turn: ("roll(-83,-64,2)", "roll(-15,15,3)", "72*i+twist")),
+        (bone: "skirt{i}", times: 5, skin: 2, shape: Blade(half: 0.032, length: "roll(0.69,0.89,1)", thick: 0.058, bend: 0.55), turn: ("roll(-83,-64,2)", "roll(-15,15,3)", "72*i+twist")),
+        (bone: "leaf{i}", times: 4, skin: 2, shape: Blade(half: 0.207, length: "roll(0.74,0.98,4)", thick: 0.042, bend: 0.38), turn: ("roll(-55,-27,5)", "roll(-14,14,6)", "90*i+24-twist")),
+        (bone: "leaf{i}", times: 4, skin: 3, shape: Blade(half: 0.037, length: "roll(0.74,0.98,4)", thick: 0.056, bend: 0.38), turn: ("roll(-55,-27,5)", "roll(-14,14,6)", "90*i+24-twist")),
+        (bone: "heart", skin: 3, shape: Blade(half: 0.112, length: 0.78, thick: 0.057, bend: 0.21), turn: (-13, -7, 86)),
+        (bone: "heart", skin: 3, shape: Blade(half: 0.129, length: 0.68, thick: 0.054, bend: 0.32), turn: (-26, 13, -63)),
+        // A sucker opening at the foot.
+        (skin: "2+i%2", times: 5, shape: Blade(half: 0.109, length: "roll(0.32,0.58,7)", thick: 0.036, bend: 0.23), at: (-0.175, 0.06, 0.055), turn: ("roll(-47,-12,8)", 0, "72*i")),
+        (bone: "heart", skin: 0, shape: Bough(to: (0.33, 0.32, -0.21), bow: (0.09, 0.076, 0.08), from_r: 0.045, to_r: 0.03)),
+        (bone: "bud", skin: 0, shape: Limb(to: (0, 0, -0.214), from_r: 0.037, to_r: 0.026)),
+        (bone: "bud", times: 5, skin: 4, shape: Bough(to: ("0.133*cos(i*72)", "0.106*sin(i*72)", 0.106), bow: ("0.024*cos(i*72)", "0.019*sin(i*72)", -0.041), from_r: 0.044, to_r: 0.025), at: (0, 0, -0.048)),
+        (bone: "bud", times: 4, skin: 4, shape: Bough(to: ("0.104*cos(i*90+16)", "0.095*sin(i*90+16)", 0.071), bow: (0, 0, -0.039), from_r: 0.039, to_r: 0.022), at: (0, 0, -0.125)),
+        (bone: "bud", skin: 5, shape: Egg((0.08, 0.073, 0.13)), at: (0, 0, -0.273)),
+        (bone: "bud", skin: 6, shape: Blade(half: 0.081, length: 0.181, thick: 0.048, bend: 0.063), at: (0, 0.041, -0.207), turn: (-154, 0, 0)),
+    ],
+    clips: {
+        "idle": (seconds: 3.2, frames: 8, tracks: [
+            (bone: "heart", of: Turn, waves: [(amount: (0, 3, 0))]),
+            (bone: "leaf{i}", times: 4, of: Turn, waves: [(amount: (4, 3, 0), phase: "-0.21*i")]),
+            (bone: "skirt{i}", times: 5, of: Turn, waves: [(amount: (2, 4, 0), phase: "-0.15*i")]),
+            (bone: "bud", of: Turn, waves: [(amount: (0, 6, 0), phase: -0.18)]),
+        ]),
+    },
+    views: 1,
+)

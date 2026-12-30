@@ -1,0 +1,7 @@
+(
+    name: "Torch bromeliad",
+    about: "A violet flame that burns through the wettest night.",
+    tags: ["plant", "jungle", "cuttable", "flower"],
+    models: [("torch-bromeliad", 1)],
+    strays: 0.42,
+)

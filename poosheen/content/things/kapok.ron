@@ -1,0 +1,13 @@
+(
+    name: "Kapok",
+    about: "A whole garden grows up in its forks. Down here, a cat can sleep between two roots.",
+    tags: ["plant", "tree", "jungle", "leafy"],
+    models: [("kapok", 1)],
+    litter: Some(("leaf_litter", 1.8)),
+    size: (2, 2),
+    solid: true,
+    habitat: Some((never: ["cold", "sand", "dry"])),
+    company: [
+        (of: [("monstera", 3), ("jungle-cycad", 2.3), ("jewel-leaf", 3), ("fern", 1), ("torch-bromeliad", 0.55), ("leaf-heap", 0.4)], many: 3.3),
+    ],
+)

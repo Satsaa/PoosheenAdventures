@@ -1,0 +1,34 @@
+// A funnel of waxy straps. The inner bracts redden before the tiny flowers open.
+(
+    front: 0.53,
+    kinds: 4,
+    dials: [("wide", (0.84, 1.14)), ("high", (0.76, 1.18)), ("lean", (-14, 17))],
+    stretch: ("wide", "wide", "high"),
+    skins: [
+        (ramp: "rain-leaf", grain: Some(Wood(0.048)), shine: 0.3),
+        (ramp: "canopy", grain: Some(Wood(0.06)), shine: 0.32),
+        (ramp: "torch-pink", shine: 0.38, polish: 0.4),
+        (ramp: "petal-violet", shine: 0.3),
+        (ramp: "petal-yellow"),
+    ],
+    bones: [
+        (name: "cup", at: (0, 0, 0.068)),
+        (name: "torch", parent: Some("cup"), at: (0, 0, 0.14), turn: (0, "lean", 0)),
+    ],
+    parts: [
+        (bone: "cup", times: 7, skin: "i % 2", shape: Blade(half: 0.094, length: "roll(0.42, 0.57, 1)", thick: 0.037, bend: 0.236),
+            turn: ("roll(-53, -38, 2)", 0, "i * 51 + roll(-7, 7, 3)")),
+        (bone: "cup", times: 5, skin: 1, shape: Blade(half: 0.085, length: "roll(0.38, 0.52, 4)", thick: 0.031, bend: 0.14),
+            turn: ("roll(-26, -14, 5)", 0, "i * 72 + 27")),
+        (bone: "torch", skin: 2, shape: Bough(to: (0, 0, 0.55), bow: (0.035, 0, 0), from_r: 0.045, to_r: 0.062)),
+        (bone: "torch", skin: 2, times: 8, shape: Blade(half: "0.104 - 0.005 * i", length: "0.245 - 0.011 * i", thick: 0.053, bend: 0.031),
+            at: (0.02, 0, "0.136 + i * 0.046"), turn: ("-48 + i * 4", 0, "i * 137")),
+        (bone: "torch", skin: 3, times: 4, shape: Egg((0.05, 0.046, 0.1)), at: ("0.05 * cos(i * 90)", "0.05 * sin(i * 90)", "0.601 + 0.018 * i"), turn: (-23, 0, "i * 90 - 90")),
+        (bone: "torch", skin: 4, shape: Ball(0.049), at: (0, 0, 0.716)),
+    ],
+    clips: {"idle": (seconds: 2.8, frames: 6, tracks: [
+        (bone: "cup", of: Turn, waves: [(amount: (1, 2, 0))]),
+        (bone: "torch", of: Turn, waves: [(amount: (2, 3, 0), phase: -0.15)]),
+    ])},
+    views: 1,
+)
