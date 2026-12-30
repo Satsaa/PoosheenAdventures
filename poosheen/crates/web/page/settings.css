@@ -5,6 +5,15 @@
 #presets [aria-pressed="true"] { background: #ffffff14; }
 #presets .found { color: var(--text); }
 
+#singles details { border-top: 1px solid var(--line); }
+#singles summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 12px 0 8px; font-size: 15px; font-weight: 600; cursor: pointer; list-style: none; }
+#singles summary::-webkit-details-marker { display: none; }
+#singles summary::after { content: ""; width: 7px; height: 7px; border: solid var(--quiet); border-width: 0 2px 2px 0; transform: rotate(45deg); margin-bottom: 4px; }
+#singles details[open] > summary { color: var(--on); }
+#singles details[open] > summary::after { transform: rotate(-135deg); margin: 4px 0 0; border-color: currentColor; }
+#singles details[open] { padding-bottom: 6px; }
+#singles summary:focus-visible { outline: 2px solid var(--on); outline-offset: -2px; }
+
 .dial { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px 0 8px; }
 .dial svg, #presets svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .dial svg { width: 20px; height: 20px; color: var(--quiet); }

@@ -189,7 +189,7 @@ settings! {
     }
     Motion {
         id: "animation",
-        name: "Smoothness of motion",
+        name: "Animation smoothness",
         icon: "M4 8h9M2 12h9M4 16h9M17 6l4 6-4 6",
         // Times as many drawings as usual. More is a matter of taste, so no level has it.
         choices: &[
@@ -315,6 +315,19 @@ settings! {
 }
 
 impl What {
+    /// Display order is independent of the indices used in saved state and
+    /// in the live values sent to the browser. Shared by both panels.
+    const fn section(self) -> (u8, &'static str) {
+        use What::*;
+        match self {
+            Motion | Density | RigRotation | RigPixels => (0, "Baking options"),
+            Lamps | Bloom | Fine | Darkness | Haze | Color => (1, "Lighting and color"),
+            Sun | LampShadows | Soft | Grain | Zoomed | Clouds => (2, "Shadows"),
+            Particles | Reflections | Shores | Weather | Float => (3, "World effects"),
+            Rate | MiniMap | Grid | Outlines | Debug => (4, "Display and overlays"),
+        }
+    }
+
     pub const fn setting(self) -> &'static Setting {
         &ALL[self as usize]
     }
@@ -843,6 +856,7 @@ pub fn told() -> serde_json::Value {
         let names: Vec<&str> = s.names().collect();
         serde_json::json!({
             "id": s.id, "name": s.name, "icon": s.icon, "cost": s.cost, "choices": names, "steps": s.steps(),
+            "section": s.what.section(),
             "knobs": serde_json::Value::from_iter(knobs),
         })
     });
@@ -967,7 +981,9 @@ impl Panel {
     /// The knobs of a setting are only listed while it has values of its own.
     fn rows(g: &Graphics) -> Vec<Row> {
         let mut out = vec![Row::All];
-        for s in ALL {
+        let mut settings: Vec<_> = ALL.iter().collect();
+        settings.sort_by_key(|s| s.what.section().0);
+        for s in settings {
             out.push(Row::One(s));
             if g.is_custom(s.what) {
                 out.extend(s.knobs().map(Row::Knob));
@@ -978,6 +994,7 @@ impl Panel {
 
     pub fn lines(&self, g: &Graphics) -> Vec<String> {
         let mut out = Vec::new();
+        let mut section = "";
         for (i, row) in Self::rows(g).into_iter().enumerate() {
             let text = match row {
                 Row::All if g.adapts() => {
@@ -985,6 +1002,11 @@ impl Panel {
                 }
                 Row::All => format!("all  {}", g.preset()),
                 Row::One(s) => {
+                    let heading = s.what.section().1;
+                    if section != heading {
+                        section = heading;
+                        out.push(heading.to_uppercase());
+                    }
                     let own = if g.is_own(s.what) { "!" } else { "" };
                     let name = s.names().nth(g.at(s.what)).unwrap_or_default();
                     format!("{}  {name}{own}", s.name)
@@ -1342,8 +1364,12 @@ mod tests {
     #[test]
     fn all_can_be_reached_by_keys() {
         let (mut p, mut g) = (Panel::default(), Graphics::default());
-        for row in 0..=ALL.len() {
+        for _ in 0..=ALL.len() {
             let before = p.lines(&g);
+            let row = before
+                .iter()
+                .position(|line| line.starts_with('['))
+                .unwrap();
             p.press(Press::More, &mut g);
             assert_ne!(before[row], p.lines(&g)[row]);
             p.press(Press::Less, &mut g);

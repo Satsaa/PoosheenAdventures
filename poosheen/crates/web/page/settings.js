@@ -134,7 +134,7 @@ export function settings(wish) {
     const line = dial(s.icon, s.name, s.cost >= DEAR ? `up to ${s.cost}% of the work` : "", all);
     // So many do not fit beside a name.
     line.classList.toggle("many", s.choices.length > MANY || s.id === "rig-pixels");
-    line.classList.toggle("long", s.choices.length > ROW || s.id === "rig-rotation");
+    line.classList.toggle("long", s.choices.length > ROW || s.id === "rig-rotation" || s.id === "animation");
     row.append(line, ...(knobs ? [knobs.all] : []));
     const draw = ([at, own, values]) => {
       choices.forEach((b, k) => b.setAttribute("aria-pressed", k === at));
@@ -148,7 +148,17 @@ export function settings(wish) {
     };
     return { row, draw };
   });
-  $("singles").append(...singles.map((s) => s.row));
+  // Group only the visible rows. State updates still use the original indices.
+  const groups = new Map();
+  known.settings.forEach(({ section: [order, name] }, i) => {
+    if (!groups.has(order)) {
+      const title = el("summary", {}, name);
+      groups.set(order, el("details", { open: order === 0 }, title));
+    }
+    groups.get(order).append(singles[i].row);
+  });
+  const ordered = [...groups].sort(([a], [b]) => a - b);
+  $("singles").append(...ordered.map(([, group]) => group));
 
   let last = "";
   return (state) => {
