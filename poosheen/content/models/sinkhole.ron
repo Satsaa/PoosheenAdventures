@@ -2,6 +2,7 @@
 (
     front: 0.2,
     snow: 0,
+    ground_skins: [0, 2],
     skins: [
         (ramp: "stone", grain: Some(Rock(0.2))),
         (ramp: "depth"),

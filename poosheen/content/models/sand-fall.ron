@@ -1,6 +1,7 @@
 // Sand running down from somewhere, as if somebody up there had turned the glass.
 (
     front: 0.5,
+    ground_skins: [0],
     skins: [
         (ramp: "sand", grain: Some(Rock(0.05))),
         (ramp: "sand_light", bare: true, sheer: 0.3),

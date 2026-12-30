@@ -65,6 +65,8 @@ pub struct Model {
     /// Part of the ground it lies on, like grass and puddles: no line goes around it, only those within stay. Nobody has to
     /// say so of what a thing that [`crate::Thing::is_ground`] looks like.
     pub ground: bool,
+    /// Skins that merge into the terrain at their foot. Higher edges and interior lines stay visible.
+    pub ground_skins: Vec<usize>,
     /// How well fallen snow stays on it, 0 to 1. Unsaid it is all for things and little for whoever is warm.
     pub snow: Option<f32>,
     /// Whether water at its foot shows a picture of it made from below, or its usual one upside down. Unsaid its shape
@@ -163,6 +165,7 @@ impl Default for Model {
             runs: false,
             sunk: false,
             ground: false,
+            ground_skins: Vec::new(),
             snow: None,
             underside: None,
             kin: Arc::default(),
@@ -819,6 +822,9 @@ impl Model {
         }
         if let Some(i) = self.local.iter().find(|i| **i >= self.skins.len()) {
             out.push(format!("local: no skin {i}"));
+        }
+        if let Some(i) = self.ground_skins.iter().find(|i| **i >= self.skins.len()) {
+            out.push(format!("ground_skins: no skin {i}"));
         }
         limb::unsound(&self.limbs, bone, out);
         let flows = self.skins.iter().any(|s| s.flow.is_some());

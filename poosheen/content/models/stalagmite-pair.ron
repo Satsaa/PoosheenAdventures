@@ -1,6 +1,7 @@
 // Two that have grown side by side, and what will be a third.
 (
     front: 0.5,
+    ground_skins: [0],
     skins: [
         (ramp: "stone-warm", shine: 0.2, polish: 0.1),
         (ramp: "petal-blue", shine: 0.9, polish: 0.6),

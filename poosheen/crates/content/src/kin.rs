@@ -104,6 +104,8 @@ pub struct Draft {
     #[serde(default)]
     ground: bool,
     #[serde(default)]
+    ground_skins: Vec<usize>,
+    #[serde(default)]
     snow: Option<f32>,
     #[serde(default)]
     underside: Option<bool>,
@@ -696,6 +698,7 @@ impl Draft {
             runs: self.runs,
             sunk: self.sunk,
             ground: self.ground,
+            ground_skins: self.ground_skins.clone(),
             snow: self.snow,
             underside: self.underside,
             kin: Arc::default(),

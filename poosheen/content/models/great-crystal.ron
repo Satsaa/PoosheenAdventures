@@ -5,6 +5,7 @@
     dials: [("high", (0.92, 1.04)), ("many", (3.5, 5.5))],
     lets: [("n", "round(many)")],
     flip: "who % 2",
+    ground_skins: [1],
     skins: [
         (ramp: "petal-violet", shine: 0.95, polish: 0.6, glow: 0.35),
         (ramp: "rock", grain: Some(Rock(0.22))),

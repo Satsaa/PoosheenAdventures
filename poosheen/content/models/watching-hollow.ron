@@ -1,6 +1,7 @@
 // A hollow under a mound. It has more eyes than it needs.
 (
     front: 0.55,
+    ground_skins: [0],
     skins: [
         (ramp: "soil", grain: Some(Rock(0.26))),
         (ramp: "moss", grain: Some(Leaves(0.18))),

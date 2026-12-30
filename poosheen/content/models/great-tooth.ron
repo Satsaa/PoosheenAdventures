@@ -4,6 +4,7 @@
     kinds: 8,
     dials: [("tall", (0.6, 1.25)), ("wide", (0.8, 1.15)), ("lean", (-10, 10))],
     lets: [("h", "0.95 * tall"), ("broken", "lot(0, 1) < 0.25")],
+    ground_skins: [1],
     skins: [(ramp: "bone", grain: Some(Rock(0.4))), (ramp: "soil", grain: Some(Rock(0.2))), (ramp: "soot"), (ramp: "straw")],
     bones: [(name: "tooth", at: (0, 0, 0), turn: (0, "lean", 0))],
     parts: [

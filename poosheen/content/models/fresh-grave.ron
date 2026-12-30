@@ -4,6 +4,7 @@
     kinds: 8,
     dials: [("long", (0.85, 1.1))],
     lets: [("hat", "lot(0, 1) < 0.5"), ("lean", "roll(-10, 10, 2)")],
+    ground_skins: [0],
     skins: [
         (ramp: "soil", grain: Some(Rock(0.12))), (ramp: "wood", grain: Some(Wood(0.06))), (ramp: "rope"), (ramp: "navy"),
         (ramp: "petal-white"), (ramp: "grass"), (ramp: "crimson"),

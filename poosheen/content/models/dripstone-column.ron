@@ -1,6 +1,7 @@
 // What grew up has met what grew down. It took them longer than anybody has waited.
 (
     front: 0.5,
+    ground_skins: [0],
     skins: [
         (ramp: "stone-warm", shine: 0.2, polish: 0.1),
         (ramp: "petal-blue", shine: 0.9, polish: 0.6),

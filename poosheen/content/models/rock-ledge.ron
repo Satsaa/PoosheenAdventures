@@ -1,6 +1,7 @@
 // A ledge where the wall comes down in steps. Things end up on it.
 (
     front: 0.4,
+    ground_skins: [0],
     skins: [
         (ramp: "rock", grain: Some(Rock(0.22))),
         (ramp: "stone-warm", shine: 0.3, polish: 0.4, grain: Some(Rock(0.2))),

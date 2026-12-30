@@ -3,7 +3,7 @@
 
 use crate::limb::{Opens, between, reach, sinks, three, two};
 use crate::pose::{Joint, Local, Names, ground, keyed};
-use crate::vec::{Mat, add, dot, each, len, mul, sub, unit};
+use crate::vec::{Mat, add, cross, dot, each, len, mul, sub, unit};
 use content::Model;
 use content::limb::{Aim, Goal};
 use content::model::{Clip, V3};
@@ -271,27 +271,43 @@ impl<'a> Posed<'a> {
         let square = |v: V3| sub(v, mul(up, dot(v, up)));
         let front = self.facing.times([0.0, 1.0, 0.0]);
         let way = add(square(far), mul(square(front), 0.25 * len(far)));
-        mul(unit(way), len(far))
+        let way = if len(way) < 1e-5 * len(far) {
+            self.now[held].turn.times([1.0, 0.0, 0.0])
+        } else {
+            unit(way)
+        };
+        mul(way, len(far))
     }
 
     /// Turns a hand until what it holds lies along its x and in its palm. What it holds stays as it is.
     fn close(&mut self, hand: usize, held: usize, palm: V3, deep: V3) {
-        if len(palm) < 1e-4 {
+        if len(deep) < 1e-4 {
             return;
         }
-        let up = unit(self.now[held].turn.times(UP));
-        let turn = self.now[hand].turn;
-        let turn = between(turn.times(palm), deep).then(&turn);
+        // Choose which end of the shaft the fingers point toward at rest. Choosing the nearer end anew in each
+        // drawing turns the wrist half around when the shaft swings past a right angle.
+        let x = [1.0, 0.0, 0.0];
         let way = unit(palm);
-        let side = sub([1.0, 0.0, 0.0], mul(way, way[0]));
-        let side = turn.times(side);
-        let up = if dot(side, up) < 0.0 {
-            mul(up, -1.0)
-        } else {
-            up
+        let side = sub(x, mul(way, way[0]));
+        let along = dot(
+            self.rest[hand].turn.times(side),
+            self.rest[held].turn.times(UP),
+        );
+        // At right angles, use opposite grips for the two hands.
+        let reverse = along < -1e-4
+            || (along.abs() <= 1e-4 && dot(self.rest[hand].at, self.facing.times(x)) > 1e-4);
+        let shaft = self.now[held]
+            .turn
+            .times(if reverse { mul(UP, -1.0) } else { UP });
+
+        // Match both directions together, even when the shaft points exactly opposite the hand's x.
+        let axes = |out: V3, along: V3| {
+            let z = unit(out);
+            let y = unit(cross(z, along));
+            Mat([cross(y, z), y, z])
         };
-        let turn = between(side, up).then(&turn);
-        self.now[hand].turn = turn;
+        let local = axes(each(self.now[hand].scale, palm), x);
+        self.now[hand].turn = axes(deep, shaft).flipped().then(&local);
         self.follow(hand);
     }
 
@@ -680,6 +696,35 @@ mod tests {
             for foot in ["foot-l", "foot-r"] {
                 let i = at(&m, foot);
                 assert!(len(sub(a[i].at, b[i].at)) < 1e-3, "{view:?} {foot}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_hand_keeps_the_same_grip_through_a_swing() {
+        let palm = [0.0, 0.1, 0.0];
+        let mut staff = bone("staff", Some("hand"), [0.0; 3]);
+        staff.turn = [0.0, -90.0, 0.0];
+        let mut m = Model {
+            bones: vec![bone("hand", None, [-0.3, 0.0, 0.0]), staff],
+            ..Model::default()
+        };
+        let mut grip = goal("staff", Aim::Grip { at: [0.0; 3], palm }, "hand", [0.0; 3]);
+        grip.share.clear();
+        let swing = track("staff", Motion::Turn, [0.0, 180.0, 0.0]);
+        m.clips
+            .insert("swing".into(), clip(vec![swing], vec![grip]));
+        for m in [&m, &m.mirrored()] {
+            let mut last = None;
+            for i in 0..=32 {
+                let j = free(m, &m.clips["swing"], i as f32 / 32.0, PLAIN);
+                let (h, s) = (j[at(m, "hand")], j[at(m, "staff")]);
+                assert!(len(sub(add(h.at, h.turn.times(palm)), s.at)) < 1e-4);
+                let side = h.turn.times([1.0, 0.0, 0.0]);
+                assert!(dot(side, s.turn.times(UP)).abs() > 0.999);
+                if let Some(was) = last.replace(side) {
+                    assert!(dot(was, side) > 0.95, "wrist flipped at drawing {i}");
+                }
             }
         }
     }

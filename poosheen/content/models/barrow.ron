@@ -1,6 +1,7 @@
 // A mound with grass on it and a door in it. Whoever lies there wanted to be visited.
 (
     front: 0.5,
+    ground_skins: [0],
     skins: [
         (ramp: "moss", grain: Some(Leaves(0.12))),
         (ramp: "depth"),

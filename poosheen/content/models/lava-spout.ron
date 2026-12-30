@@ -1,6 +1,7 @@
 // A chimney the lava built for itself, a spit at a time.
 (
     front: 0.5,
+    ground_skins: [0],
     skins: [
         (ramp: "crust", grain: Some(Rock(0.2))),
         (ramp: "lava", glow: 1),

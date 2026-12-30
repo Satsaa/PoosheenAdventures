@@ -516,14 +516,18 @@ impl<'a> Baker<'a> {
                 bitmap.texels[i] = match (lines[i], top[i]) {
                     (_, Some(s)) if beyond(usize::from(s), x, y) => Texel::default(),
                     (Some(d), here) => paint.line(d, here.map(|h| (usize::from(h), x, y))),
-                    (None, Some(s)) => paint.surface(
-                        usize::from(s),
-                        x,
-                        y,
-                        self.grain_lod,
-                        quads.as_deref_mut().map(|q| &mut q[i]),
-                        preview.as_deref_mut().map(|v| (i, v)),
-                    ),
+                    (None, Some(s)) => {
+                        paint
+                            .surface(
+                                usize::from(s),
+                                x,
+                                y,
+                                self.grain_lod,
+                                quads.as_deref_mut().map(|q| &mut q[i]),
+                                preview.as_deref_mut().map(|v| (i, v)),
+                            )
+                            .0
+                    }
                     (None, None) => Texel::default(),
                 };
                 i += 1;
@@ -642,6 +646,7 @@ impl<'a> Baker<'a> {
                 {
                     texel.normal = paint
                         .surface(usize::from(s), p.at.0, p.at.1, None, None, None)
+                        .0
                         .normal;
                 }
                 if ink.is_none() {
@@ -800,22 +805,29 @@ impl Paint<'_> {
         if let Line::Seam | Line::Fold = d.line {
             // Nothing is behind a pinhole: it is closed with what is around it.
             let (s, x, y) = here.unwrap_or((d.solid, d.x, d.y));
-            let mut t = self.surface(s, x, y, None, None, None);
+            let (mut t, _) = self.surface(s, x, y, None, None, None);
             let down = if d.line == Line::Seam { 2.0 } else { 1.5 };
             t.tone = (f32::from(t.tone) - down * STEP).max(0.0) as u8;
             t.shine = 0;
             return t;
         }
+        let (surface, skin) = self.surface(d.solid, d.x, d.y, None, None, None);
+        // Keep the entire silhouette. At the foot of an embedded base use a
+        // dark shade of the actual material instead of the palette's ink.
+        let contact = d.line == Line::Outline
+            && f32::from(surface.height) <= (self.baker.camera.px * 0.1).round()
+            && self.baker.model.ground_skins.contains(&skin);
         Texel {
-            cover: Cover::Line,
-            tone: 0,
+            cover: if contact { Cover::Full } else { Cover::Line },
+            tone: if contact { STEP as u8 } else { 0 },
             shine: 0,
             polish: 0,
             glow: 0,
-            ..self.surface(d.solid, d.x, d.y, None, None, None)
+            ..surface
         }
     }
 
+    /// The sample and its visible skin after cuts and painted markings.
     fn surface(
         &self,
         s: usize,
@@ -824,7 +836,7 @@ impl Paint<'_> {
         mut lod: Option<f32>,
         mut quad: Option<&mut Option<TextureQuad>>,
         mut preview: Option<(usize, &mut PreviewLayers)>,
-    ) -> Texel {
+    ) -> (Texel, usize) {
         let camera = self.baker.camera;
         let solid = &self.solids[s];
         let away = camera.away();
@@ -922,7 +934,7 @@ impl Paint<'_> {
             deep: (through * -away[1] * camera.px).round().clamp(1.0, 255.0) as u8,
         };
         let Some(grain) = skin.grain else {
-            return base;
+            return (base, skin_id);
         };
         let position = placed.inside(world);
         let facing = placed.way_in(normal);
@@ -980,6 +992,6 @@ impl Paint<'_> {
                 });
             }
         }
-        textured(position, lod)
+        (textured(position, lod), skin_id)
     }
 }

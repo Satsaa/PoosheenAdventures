@@ -5,6 +5,7 @@
     dials: [("wide", (0.85, 1.12)), ("high", (0.78, 1.18))],
     stretch: ("wide", "wide", "high"),
     flip: "who % 2",
+    ground_skins: [0],
     skins: [
         (ramp: "soil", grain: Some(Rock(0.14))),
         (ramp: "leaf"),

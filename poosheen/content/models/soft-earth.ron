@@ -1,5 +1,6 @@
 // Loose earth heaped in the way. A worm lives in it.
 (
+    ground_skins: [0, 1],
     skins: [
         (ramp: "soil", grain: Some(Rock(0.16))),
         (ramp: "mud"),

@@ -4,6 +4,7 @@
     kinds: 8,
     dials: [("tall", (0.45, 1.15)), ("many", (1.5, 5))],
     lets: [("side", "if(lot(0, 1) < 0.5, -1, 1)"), ("stump", "lot(0, 2) < 0.25"), ("foot", "0.2 + 0.06 * tall")],
+    ground_skins: [0],
     skins: [
         (ramp: "stone-warm", shine: 0.2, polish: 0.1),
         (ramp: "shell"),

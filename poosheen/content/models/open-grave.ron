@@ -1,6 +1,7 @@
 // A stone, broken, and a hole before it. From inside.
 (
     front: 0.45,
+    ground_skins: [1],
     skins: [
         (ramp: "stone", grain: Some(Rock(0.3))),
         (ramp: "soil", grain: Some(Rock(0.2))),

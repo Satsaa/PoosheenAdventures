@@ -3,6 +3,7 @@
     front: 0.5,
     kinds: 4,
     dials: [("tilt", (-14, 14)), ("moss", (0.3, 1))],
+    ground_skins: [5],
     skins: [
         (ramp: "pale_stone", grain: Some(Rock(0.4))), (ramp: "pale_stone"), (ramp: "moss"), (ramp: "soot"), (ramp: "grass"),
         (ramp: "stone", grain: Some(Rock(0.3))),

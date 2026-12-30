@@ -4,6 +4,7 @@
     kinds: 8,
     dials: [("tall", (0.7, 1.7)), ("thick", (0.17, 0.3)), ("lean", (-1, 1))],
     lets: [("n", "round(2 + 2.4 * tall)"), ("step", "tall / n")],
+    ground_skins: [0, 1],
     skins: [
         (ramp: "badland", grain: Some(Rock(0.3))),
         (ramp: "badland_dusk", grain: Some(Rock(0.24))),

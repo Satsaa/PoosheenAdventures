@@ -2,6 +2,7 @@
 (
     front: 0.3,
     flip: "who % 2",
+    ground_skins: [0],
     skins: [
         (ramp: "slate", grain: Some(Rock(0.2))),
         (ramp: "soot"),

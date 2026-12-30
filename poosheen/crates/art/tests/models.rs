@@ -467,9 +467,14 @@ fn lines_are_whole_and_one_pixel_wide() {
             for view in [Dir8::S, Dir8::SE, Dir8::E, Dir8::N] {
                 let d = baker.draw("idle", 0, view);
                 let (w, h) = (i32::from(d.bitmap.w), i32::from(d.bitmap.h));
-                let ink =
-                    |x: i32, y: i32| d.bitmap.get(x, y).is_some_and(|t| t.cover == Cover::Line);
                 let line = |x: i32, y: i32| d.lines[(y * w + x) as usize];
+                // A light ground-contact outline uses the material palette and
+                // still links the ink on either side of it.
+                let ink = |x: i32, y: i32| {
+                    d.bitmap.get(x, y).is_some_and(|t| {
+                        t.cover == Cover::Line || line(x, y) == Some(Line::Outline)
+                    })
+                };
                 for (x, y) in (0..h).flat_map(|y| (0..w).map(move |x| (x, y))) {
                     if ink(x, y) {
                         let near = (-1..=1)
@@ -693,6 +698,44 @@ fn the_ground_has_no_outline() {
     }
     for name in ["hatch", "sinkhole", "rug", "stag-beetle", "tall-grass"] {
         assert!(!ground(name), "{name} is part of it");
+    }
+}
+
+#[test]
+fn crystal_bases_have_lighter_ground_outlines_and_keep_their_ink_and_shine() {
+    for name in ["crystal-cluster", "great-crystal", "great-crystal-blue"] {
+        let model = &CONTENT.models[CONTENT.models.find(name).expect(name)];
+        for px in SIZES {
+            let mut lighter = 0;
+            let mut highlights = 0;
+            let mut upper = 0;
+            for m in std::iter::once(model).chain(model.kin.iter()) {
+                let mut outlined = m.clone();
+                outlined.ground_skins.clear();
+                let before = Baker::new(&outlined, px).draw("idle", 0, Dir8::S);
+                let after = Baker::new(m, px).draw("idle", 0, Dir8::S);
+                assert_eq!(before.lines, after.lines);
+                for (i, t) in before.bitmap.texels.iter().enumerate() {
+                    let now = after.bitmap.texels[i];
+                    if before.lines[i] == Some(Line::Outline) {
+                        if t.height > (px / 4) as u8 {
+                            assert_eq!(*t, now, "{name} at {px}");
+                            upper += 1;
+                        } else if now != *t {
+                            assert_eq!(after.lines[i], Some(Line::Outline));
+                            assert_eq!(now.cover, Cover::Full);
+                            assert_eq!(now.ramp, t.ramp);
+                            assert!(now.tone > t.tone);
+                            lighter += 1;
+                        }
+                    } else if t.shine > 0 {
+                        assert_eq!(*t, now, "{name} at {px}");
+                        highlights += 1;
+                    }
+                }
+            }
+            assert!(lighter > 0 && upper > 0 && highlights > 0, "{name} at {px}");
+        }
     }
 }
 
