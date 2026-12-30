@@ -1,0 +1,18 @@
+(
+    about: "Footsteps and voices on the heights.",
+    who: (never: ["monke", "odd-knoblin", "ghostly-folk", "toud", "tutel"]),
+    local: (all: ["high", "cold"]),
+    weight: 1.0,
+    says: [
+        "I take the climb in mouthfuls. A crust at the first bend, cheese at the second. Sometimes I have to put in an extra bend.",
+        "Look up on a clear day and you can see the snow blowing off the top like steam off a pie.",
+        "I heard someone calling across the rocks once and answered. We kept it up for ages before I worked out it was a goat.",
+        "I like to sit with my back against a sunlit rock. You can have summer behind you and winter between your toes.",
+        "That little trickle of stones always makes me look up. My ears go on listening long after it's stopped.",
+    ],
+    plain: [
+        "You lose your breath quickly up here. Take your time.",
+        "Loose stone slides away under your feet on these slopes.",
+        "The wind lifts the snow clean off the ridges.",
+    ],
+)

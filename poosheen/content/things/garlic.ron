@@ -4,7 +4,5 @@
     tags: ["garlic", "plant", "crop", "harvest", "ware", "savoury", "food"],
     models: [("garlic", 1)],
     item: (),
-    strays: 0.33,
-    // Escaped cloves spread across country borders as well as within a stand.
-    company: [(of: [("garlic", 1)], many: 1.8, within: 7)],
+    lives: [(at: "near-marches", weight: 9), (at: "vampiric", weight: 2.8)],
 )

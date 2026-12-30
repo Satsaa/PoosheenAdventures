@@ -1,0 +1,18 @@
+(
+    about: "Under the leaves.",
+    who: (never: ["monke", "odd-knoblin", "ghostly-folk", "toud", "tutel"]),
+    local: (all: ["forest"], never: ["cold", "jungle"]),
+    weight: 1.0,
+    says: [
+        "I can find my way home by the roots in the path. I know every one of them by the toe.",
+        "I once caught a falling leaf without looking. Spent the rest of the walk trying to do it again.",
+        "There's a place under the trees where the light comes down in one long shaft. I used to hold things up in it to see if they were precious.",
+        "I went looking for a woodpecker once. Walked round and round the same tree with the tapping always on the other side.",
+        "What I miss out in the open is that soft sound the leaves make overhead just before the wind gets to you.",
+    ],
+    plain: [
+        "The light goes early down under the trees.",
+        "There's a lovely earthy smell when you stir up the old leaves.",
+        "The ground's soft enough here to walk almost silently.",
+    ],
+)

@@ -1,0 +1,19 @@
+(
+    about: "The sounds and footing of the marsh.",
+    who: (never: ["monke", "odd-knoblin", "ghostly-folk", "toud", "tutel"]),
+    local: (all: ["bog"]),
+    weight: 1.0,
+    says: [
+        "When the frogs start up I can pick out one with a bit of a cough. I've been listening for him all week.",
+        "See that lovely bit of green? I stood on one like it once and went on standing till the water came up to my chin.",
+        "I put my best shoes on to go courting. I arrived with one. Got the other back in a parcel three days later.",
+        "Sometimes the mist's so low the tops of the reeds stick out. Looks like a great white cat in need of a brush.",
+        "I know where to put my feet here. It's going about on hard ground all day that tires me out.",
+        "I used to sit on the roots of those trees and trail my toes in the water. Something once took hold very politely.",
+    ],
+    plain: [
+        "Stick to the hummocks where you can. It gets soft between them.",
+        "That smell comes up out of the mud when you tread on it.",
+        "The trees here stand with their feet in the water.",
+    ],
+)

@@ -1,0 +1,18 @@
+(
+    about: "Wind in the grass.",
+    who: (never: ["monke", "odd-knoblin", "ghostly-folk", "toud", "tutel"]),
+    local: (all: ["steppe"]),
+    weight: 1.0,
+    says: [
+        "I know a patch of grass tall enough to hide in standing up. I go there when I've promised to be useful.",
+        "Sometimes you see a visitor coming while there's still time to bake something.",
+        "I've never seen the sea. I'm told it moves just like our grass, only you can't walk home through it.",
+        "I get bits of straw in my pockets walking into the wind. I've nearly enough for a nest.",
+        "I like watching a shower go by miles off. You can sit in the dry and see who gets it.",
+    ],
+    plain: [
+        "The wind runs through the grass in long waves.",
+        "There's little shade out on the steppe.",
+        "Distances are tricky here. You can see a place for ages before you reach it.",
+    ],
+)

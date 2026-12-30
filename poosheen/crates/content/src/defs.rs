@@ -1061,6 +1061,9 @@ pub struct Biome {
     pub name: String,
     #[serde(default)]
     pub tags: Vec<Tag>,
+    /// Customs of settlements in or close to this country, even across a border.
+    #[serde(default)]
+    pub neighbours: Vec<Tag>,
     /// Ground, with weights. The first is what one knows it by and lies all over; each other has patches in it.
     pub ground: Vec<(Ref<Material>, f32)>,
     pub cliff: Ref<Material>,

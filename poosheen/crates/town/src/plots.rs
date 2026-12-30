@@ -1,6 +1,7 @@
 //! Gardens, fields, graveyards and pens: ground with a border, a way in, and rows of what is grown or kept.
 
 use crate::Lot;
+use crate::sites::factor;
 use crate::work::{DOOR, FAR, PLOT, Work};
 use content::Ref;
 use content::settle::{Plot, Sense};
@@ -22,6 +23,7 @@ impl Work<'_> {
             let what = &self.content.uses[purpose];
             for (n, (plot, likely)) in what.yard.iter().enumerate() {
                 let mut dice = r.nth((k * 8 + n) as u64);
+                let likely = likely * factor(&self.content.plots[*plot].country, self.words.iter());
                 // Those who care have gardens.
                 if dice.chance(f64::from(likely * (0.6 + 0.8 * self.site.care))) {
                     self.plant(&mut dice, *plot, Some(k));
@@ -36,6 +38,7 @@ impl Work<'_> {
         let r = self.rng.fork("fields");
         for (k, (plot, per)) in self.kind.plots.iter().enumerate() {
             let mut dice = r.nth(k as u64);
+            let per = per * factor(&self.content.plots[*plot].country, self.words.iter());
             for n in 0..dice.poisson(f64::from(per * self.site.homes / 10.0)) {
                 self.plant(&mut dice.nth(n as u64), *plot, None);
             }
@@ -222,8 +225,19 @@ impl Work<'_> {
         }
         let mut used: Vec<(i32, i32)> = vec![gate];
         for row in &p.rows {
-            let of = || row.things.iter().map(|t| f64::from(t.1));
-            let one = |r: &mut Rng| r.weighted(of()).map(|i| row.things[i].0);
+            // The local preference changes the crop choice, never the spacing of a row.
+            let crops: Vec<_> = row
+                .things
+                .iter()
+                .map(|(thing, weight)| {
+                    let lives = &self.content.things[*thing].lives;
+                    let local = lives
+                        .iter()
+                        .filter(|l| self.words.iter().any(|t| t.0 == l.at.0));
+                    local.fold(f64::from(*weight), |w, l| w * f64::from(l.weight))
+                })
+                .collect();
+            let one = |r: &mut Rng| r.weighted(crops.iter().copied()).map(|i| row.things[i].0);
             for y in (inner[1]..inner[3]).step_by(usize::from(row.every.1)) {
                 let alike = one(r);
                 for x in (inner[0]..inner[2]).step_by(usize::from(row.every.0)) {

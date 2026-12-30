@@ -1,0 +1,18 @@
+(
+    about: "Through the gorse and heather.",
+    who: (never: ["monke", "odd-knoblin", "ghostly-folk", "toud", "tutel"]),
+    local: (all: ["heath"]),
+    weight: 1.0,
+    says: [
+        "I sat down behind a gorse bush out of the wind. There was a little bird there already, leaning the same way.",
+        "My coat's got a purple patch the very colour of the heather. I know because I dropped it out there once.",
+        "When the gorse is in flower I take the long way round to get a good sniff. Reminds me of something sweet I had at a fair.",
+        "If you lie down in the heather the whole heath hums. Get up again and all you hear is wind.",
+        "I picked a sprig of heather for someone once. Carried it about so long working up courage that all the bells fell off.",
+    ],
+    plain: [
+        "Watch your sleeves going past the gorse.",
+        "The heath looks flat from a distance. There's a dip behind every tuft.",
+        "The wind brings the little heather bells right up to our doors.",
+    ],
+)

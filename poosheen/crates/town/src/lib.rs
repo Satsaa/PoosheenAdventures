@@ -128,6 +128,8 @@ pub struct Town {
     pub site: Site,
     /// What sets it apart.
     pub character: Option<Ref<Character>>,
+    /// Habits shared with the surrounding country, including across a border.
+    pub customs: Vec<content::Tag>,
     pub houses: Vec<House>,
     pub folk: Vec<Folk>,
     pub lots: Vec<Lot>,

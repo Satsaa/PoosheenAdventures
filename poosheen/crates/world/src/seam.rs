@@ -711,7 +711,11 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
         }
         let kind = &content.settlements[t.site.kind];
         let own = t.character.map(|c| &content.characters[c].tags);
-        let tags = kind.tags.iter().chain(own.into_iter().flatten());
+        let tags = kind
+            .tags
+            .iter()
+            .chain(own.into_iter().flatten())
+            .chain(&t.customs);
         let mut tags: Vec<String> = tags.map(|t| t.0.clone()).collect();
         if t.site.ruin > 0 {
             tags.push("ruined".into());

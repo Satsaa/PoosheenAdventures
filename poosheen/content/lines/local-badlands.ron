@@ -1,0 +1,19 @@
+(
+    about: "Dust and stone pillars.",
+    who: (never: ["monke", "odd-knoblin", "ghostly-folk", "toud", "tutel"]),
+    local: (all: ["dry", "rocky"]),
+    weight: 1.0,
+    says: [
+        "I've stopped wiping the red dust off the windowsill. I draw in it while I wait for the kettle.",
+        "Those pillars used to be one great hill, they say. I wonder which end my house fell off.",
+        "I've got a favourite stone out there. About the size of a cottage, balanced on one about the size of a bun.",
+        "When I came here I was wearing a white coat. You'd never guess which one it was now.",
+        "My best thinking gets done in the shadow of a rock. I have to get up and move every little while.",
+        "Once I heard a little stone fall all the way down a pillar. Twelve knocks and a puff of red.",
+    ],
+    plain: [
+        "That red dust works its way into everything.",
+        "The shade's lovely between the stone pillars.",
+        "It's dry here. Even the bushes rattle in the wind.",
+    ],
+)

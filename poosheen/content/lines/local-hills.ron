@@ -1,0 +1,18 @@
+(
+    about: "Between the chalk hills.",
+    who: (never: ["monke", "odd-knoblin", "ghostly-folk", "toud", "tutel"]),
+    local: (all: ["hills"]),
+    weight: 1.0,
+    says: [
+        "I keep a bit of chalk in my pocket for marking turns. I generally end up drawing faces on the stones.",
+        "You know how a hill looks smaller on the way home? I've a theory it's because you can smell supper.",
+        "I love seeing the top of somebody's hat coming over a rise. Gives you a moment to remember the name.",
+        "I used to race my shadow down these slopes. You have to pick the right time of day to stand a chance.",
+        "I dropped an apple at the top once. By the time I caught it I'd been invited in for tea twice.",
+    ],
+    plain: [
+        "See the white showing through the grass? That's chalk.",
+        "The path dips out of sight quite often round here.",
+        "There's usually a bit of sun on one side of the hill.",
+    ],
+)

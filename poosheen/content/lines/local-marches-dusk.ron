@@ -1,0 +1,17 @@
+(
+    about: "Evening precautions along the border.",
+    local: (any: ["vampiric", "near-marches"]),
+    who: (never: ["monke", "odd-knoblin", "ghostly-folk", "toud", "tutel"]),
+    hours: (18, 5),
+    weight: 1.2,
+    says: [
+        "If there's a knock while we're talking, let me answer. You don't know yet which of the neighbours to invite in.",
+        "Hear that? One bat against the shutter, then two. He's trying to get his mother to open the window.",
+        "I used to take the long way home to avoid the graveyard. Then I found out who takes the long way home.",
+    ],
+    plain: [
+        "Best get the washing in now. The bats get tangled in the sleeves.",
+        "See that light moving between the graves? Don't wave back.",
+        "Make sure you know who's outside before you say come in.",
+    ],
+)

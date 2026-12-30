@@ -218,6 +218,20 @@ Use template slots for names, objects and clues that should stand out in convers
 For a family member found with `kin` relative to `me`, `{other.relation}` gives the speaker's term for them.
 See [a household conversation](content/lines/kin-sweetheart.ron).
 
+### Local customs and stories
+
+A biome can give nearby settlements tags through `neighbours`. Towns within 32 tiles
+of the [vampire marches](content/biomes/vampiric.ron) pick up `near-marches`.
+Use these tags to weight plots, crops and furnishings independently. For example,
+[garlic](content/things/garlic.ron) competes for rows in existing gardens, and
+[braids](content/setpieces/garlic-braid.ron) compete for space inside homes.
+A trade can use a [site](content/sites/garlic-bed.ron) identified by the crops actually planted.
+
+A [conversation](content/lines/local-marches-dusk.ron) with `local` checks the speaker’s
+home region and town customs. The usual speaker and hour conditions still apply.
+Use `local: (likes: [("jungle", 32)])` on a quest’s `Person` to favour a local giver.
+Put the required terrain on the destination, as in [The smallest post office](content/quests/ant-post.ron).
+
 ### Inventory and discoveries
 
 A thing with `item` gets a collection entry and uses its encyclopedia model in both inventory layouts.

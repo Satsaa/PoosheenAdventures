@@ -1,0 +1,41 @@
+(
+    name: "The smallest post office",
+    about: "A letter has gone into the jungle in several hundred pairs of hands.",
+    weight: 2.2,
+    find: [
+        Person("writer", (any: ["grown", "old", "young"], local: (likes: [("jungle", 32)]))),
+        Place("trail", (all: ["jungle"], any: ["wild"], never: ["in-town", "dark"], near: "writer", likes: [("trees", 4)])),
+        Person("reader", (any: ["grown", "old"], stranger: "writer", town: "writer")),
+        Thing("letter", (all: ["letter"])),
+    ],
+    asks: ["I put a letter down at {trail} while I peeled a mango. When I looked again it was going up a tree. Ants. Hundreds of them. I wouldn't mind, only I'd finally got the first sentence right. It was for {reader}. We had words about a sign."],
+    rumours: ["{writer} went out to {trail} with a letter and came back with a bit of mango peel. I suppose the ants thought it was a fair swap."],
+    steps: [
+        (
+            act: Take("letter", "trail"),
+            objective: "Retrieve {the letter} at {trail}",
+            log: "Follow the ants at {trail}, {trail.way}, in the jungle of {trail.region}. Pick up {the letter}.",
+            reminder: "Look for a paw print in the wax. I pressed so hard my toes came through on the other side.",
+            questions: [(
+                who: "writer", question: "What was so hard about the first sentence?",
+                answer: "It starts 'I'm sorry'. I kept putting 'but' in the middle and having to get another sheet.",
+            )],
+            optional: [(
+                act: Talk("reader"), objective: "Ask {reader} about the quarrel",
+                says: ["We were meant to be painting a sign together. I painted my half. {writer} painted over it. In fairness, I had used up all the sign."],
+            )],
+            says: ["A white square sails along a branch on a tide of little red backs. You lift it free. The ants march on with a perfect triangle of mango peel. The address reads '{reader}, by hand'."],
+        ),
+        (
+            act: Give(what: "letter", to: "reader"),
+            objective: "Deliver {the letter} to {reader}",
+            log: "Hand {the letter} to {reader} in {reader.town}.",
+            says: ["'I'm sorry.' There's a full stop! Oh, that must have cost a fortune in paper. Tell {writer} I've got a longer board now. Room for both our names."],
+        ),
+    ],
+    ends: [(
+        says: ["Both names? I'll fetch my brushes. ...Do you think we ought to put the ants on as well? In very small writing, along the bottom."],
+        pays: 1.1,
+        later: ["There's a new sign in {writer.town}. Two names at the top and a long line of tiny red footprints underneath."],
+    )],
+)

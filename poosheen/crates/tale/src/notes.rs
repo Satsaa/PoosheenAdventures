@@ -47,7 +47,7 @@ impl Pet {
 wire! {
     Notes { facts, cast, pets, guests }
     Pet { owner, grown, name, home, visits }
-    Facts { seed, regions, places, ways, gifts, start, have, proven, events }
+    Facts { seed, regions, customs, places, ways, gifts, start, have, proven, events }
     Region { name, words }
     Place { name, sorts, region, ground, within, at, beds, spots, free, posts, step }
     Post { acts, facing, mate }

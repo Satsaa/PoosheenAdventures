@@ -553,6 +553,8 @@ pub enum Find {
 #[derive(Deserialize, Debug, Clone, Default)]
 #[serde(deny_unknown_fields, default)]
 pub struct Who {
+    /// Where this person lives, separate from their own traits.
+    pub local: Suits,
     pub any: Vec<Wanted>,
     pub all: Vec<Wanted>,
     pub never: Vec<Wanted>,
@@ -848,6 +850,9 @@ pub struct Lines {
     pub about: String,
     #[serde(default)]
     pub who: Suits,
+    /// When specified, a local topic, weighted by the speaker's home and town.
+    #[serde(default)]
+    pub local: Option<Suits>,
     #[serde(default)]
     pub when: Vec<When>,
     /// Between these hours.

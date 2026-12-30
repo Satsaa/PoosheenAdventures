@@ -43,6 +43,41 @@ fn country(land: &Land, content: &Content, p: Point) -> Vec<Tag> {
     })
 }
 
+/// A settlement can see into the next country without sharing its ground or climate.
+/// Check the actual map around the square, so even small enclaves have a catchment.
+fn customs(area: &core_::Area, content: &Content, p: Point) -> Vec<Tag> {
+    const REACH: i32 = 32;
+    let mut found = BTreeSet::new();
+    if area
+        .regions
+        .iter()
+        .all(|r| content.biomes[Ref::new(r.biome)].neighbours.is_empty())
+    {
+        return Vec::new();
+    }
+    for y in -REACH..=REACH {
+        for x in -REACH..=REACH {
+            let at = Point::new(p.x + x, p.y + y);
+            if x * x + y * y > REACH * REACH || !area.has(at) {
+                continue;
+            }
+            if let Some(owners) = area.owner.get(area.index(at)) {
+                for &owner in owners {
+                    if let Some(region) = area.regions.get(usize::from(owner)) {
+                        let tags = &content.biomes[Ref::new(region.biome)].neighbours;
+                        for tag in tags {
+                            if !found.contains(tag) {
+                                found.insert(tag.clone());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    found.into_iter().collect()
+}
+
 /// How a road is made: the best that its travel is worth, of those that suit the country.
 fn made(r: &mut Rng, content: &Content, words: &[Tag], travel: f32) -> Option<Ref<Road>> {
     let of: Vec<_> = content
@@ -264,7 +299,9 @@ fn grow(
     let core = 6.0 + 4.0 * libm::sqrtf(site.homes);
     let half = (16.0 + 2.1 * core).min(96.0) as i32;
     let at = Point::new(site.at.x - half, site.at.y - half);
+    let customs = customs(&land.area, content, site.at);
     let mut words = country(land, content, site.at);
+    words.extend(customs.iter().cloned());
     words.extend(kind.tags.iter().cloned());
     let window = g.window(at, 2 * half, 2 * half);
     let r = Rng::new(site.seed);
@@ -402,6 +439,7 @@ fn grow(
     Grown {
         town: Town {
             site: site.clone(),
+            customs,
             character,
             houses: w.houses,
             folk,

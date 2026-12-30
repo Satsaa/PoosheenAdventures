@@ -62,8 +62,28 @@ pub fn world(seed: u64, across: i32, content: &Content) -> Facts {
                     y * SIDE + r.below(SIDE as usize) as i32,
                 )
             };
-            for _ in 0..1 + r.poisson(3.2) {
-                let Some(s) = choose(&mut r, &wild, &words) else {
+            // Some landscapes only occur inside another. Give them one of the
+            // wild sites while keeping the parent region and its town.
+            let mut neighbours = Vec::new();
+            let enclave = content.biomes.iter().find_map(|(_, key, inner)| {
+                let (hosts, chance) = inner.within.as_ref()?;
+                let mut draw = r.fork("within").fork(key);
+                if !hosts.iter().any(|w| words.contains(&w.0)) || !draw.chance(f64::from(*chance)) {
+                    return None;
+                }
+                let name = draw.pick(&inner.words)?;
+                let part = draw.pick(&draw.fork("part").pick(&inner.parts)?.names)?;
+                let index = f.regions.len() as u32;
+                f.regions.push(Region {
+                    name: format!("{name} {part}"),
+                    words: inner.tags.iter().map(|t| t.0.clone()).collect(),
+                });
+                neighbours.extend(inner.neighbours.iter().map(|t| t.0.clone()));
+                Some(index)
+            });
+            for i in 0..1 + r.poisson(3.2) {
+                let region = enclave.filter(|_| i == 0).unwrap_or(region);
+                let Some(s) = choose(&mut r, &wild, &f.regions[region as usize].words) else {
                     break;
                 };
                 let bare = content.sites[s].name.trim_start_matches("the ");
@@ -93,6 +113,9 @@ pub fn world(seed: u64, across: i32, content: &Content) -> Facts {
                 let name = word(&mut r).replace(' ', "") + r.pick(&ends).copied().unwrap_or("");
                 let point = at(&mut r);
                 let town = place(&mut f, name, s, region, None, point, (0, 4, 4));
+                if !neighbours.is_empty() {
+                    f.customs.insert(town, neighbours);
+                }
                 if first {
                     f.start = town;
                 }

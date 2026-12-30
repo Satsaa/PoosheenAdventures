@@ -1,4 +1,5 @@
 (name: "Vegetable field", tags: ["field"], wide: (7, 12), deep: (6, 9), ground: "tilled",
+    country: [("near-marches", 1.23)],
     border: [("fence", 2), ("hedge", 1), ("low-wall", 1)],
-    rows: [(things: [("scarecrow", 1)], every: (6, 5), share: 0.3), (things: [("cabbage", 1), ("garlic", 0.55), ("pumpkin", 1)], every: (1, 2), share: 0.9, alike: true)],
+    rows: [(things: [("scarecrow", 1)], every: (6, 5), share: 0.3), (things: [("cabbage", 1), ("garlic", 0.16), ("pumpkin", 1)], every: (1, 2), share: 0.9, alike: true)],
     likes: [(Middle, -0.6), (Room, 0.5)])

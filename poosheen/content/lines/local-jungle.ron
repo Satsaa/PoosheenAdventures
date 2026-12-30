@@ -1,0 +1,19 @@
+(
+    about: "Under the canopy.",
+    who: (never: ["monke", "odd-knoblin", "ghostly-folk", "toud", "tutel"]),
+    local: (all: ["jungle"]),
+    weight: 1.0,
+    says: [
+        "I've been trying to find the bird that does my laugh. It seems to have found me.",
+        "We had a patch of sun on the floor the other day. Everybody stood in it for a bit.",
+        "I took a cutting from a vine outside my window. Now they meet in the middle and I can hardly open the thing.",
+        "Put your hand on the ground under those big leaves. Warm, isn't it? Like bread just tucked up to rise.",
+        "I can sleep through the whole jungle shouting. It's that little hush all at once that gets me up.",
+        "When I was little I thought the sky was green with a few blue holes in it.",
+    ],
+    plain: [
+        "It's close under the leaves, even in the shade.",
+        "The tree roots come right up out of the mud here.",
+        "You can hear the rain up in the treetops a good while before you feel it.",
+    ],
+)

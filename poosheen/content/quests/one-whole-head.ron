@@ -3,7 +3,7 @@
     about: "An invitation to supper from a vampire. There is a fold in the menu.",
     weight: 2.8,
     find: [
-        Person("guest", (any: ["cook", "innkeeper", "farmer", "gardener", "old"])),
+        Person("guest", (local: (likes: [("near-marches", 9), ("vampiric", 6)]), any: ["cook", "innkeeper", "farmer", "gardener", "old"])),
         Place("table", (all: ["vampiric"], any: ["wild"], near: "guest")),
         Thing("bulb", (all: ["garlic"])),
     ],

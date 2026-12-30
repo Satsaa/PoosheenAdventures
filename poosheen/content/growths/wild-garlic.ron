@@ -1,9 +1,0 @@
-(
-    about: "White bulbs along the paths into the vampire marches, thickest near a door.",
-    only: ["vampiric"],
-    never: ["path", "aloft"],
-    at: [],
-    thick: 0.024,
-    near: [(Way, 2.4), (Home, 2.8)],
-    of: [("garlic", 1)],
-)

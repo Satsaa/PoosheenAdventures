@@ -1008,3 +1008,93 @@ fn stories_do_not_repeat() {
         assert!(seen.contains_key(name), "{name} is never asked for");
     }
 }
+
+#[test]
+fn regional_chat_follows_the_house_and_preserves_other_topics() {
+    let c = content();
+    let mut facts = sketch::world(33, 3, c);
+    let home = facts.start;
+    let here = facts.places[home as usize].region as usize;
+    facts.regions[here].words = vec!["vampiric".into()];
+    facts.customs.insert(home, vec!["near-marches".into()]);
+    facts.events = Some(0.0);
+    let t = Tale::tell(facts, c);
+    let mut local = BTreeMap::new();
+    for (_, _, x) in c.lines.iter() {
+        let Some(when) = &x.local else { continue };
+        for s in x.says.iter().chain(&x.plain) {
+            local.insert(s.fill(|_, _| String::new()), when);
+        }
+    }
+    let mut chats = 0;
+    let mut heard = 0;
+    let story = Story::default();
+    for (p, me) in t.people.iter().enumerate() {
+        for hour in [8., 13., 18., 34., 39.] {
+            let talk = t.says(p as u32, hour, &story);
+            let mut count = 0;
+            for said in &talk {
+                if let Some(when) = local.get(&*said.text) {
+                    count += 1;
+                    assert!(
+                        when.weigh(|w| t.facts.local(me.home, w)) > 0.,
+                        "{}",
+                        said.text
+                    );
+                }
+            }
+            assert!(count <= 1);
+            if t.facts.top(me.home) == home && !talk.is_empty() {
+                chats += 1;
+                heard += count;
+            }
+        }
+    }
+    println!("{heard} of {chats} conversations in the marches included a local subject");
+    assert!(heard * 3 > chats && heard < chats);
+}
+
+#[test]
+fn regional_quests_bind_to_the_land_and_can_be_finished() {
+    let c = content();
+    let cases = [
+        ("ant-post", "trail", "jungle"),
+        ("bog-bell", "pool", "bog"),
+        ("shade-for-two", "rest", "dry"),
+        ("winter-washing", "line", "cold"),
+        ("one-whole-head", "table", "vampiric"),
+    ];
+    let mut seen = BTreeSet::new();
+    for seed in 0..8 {
+        let mut f = sketch::world(seed, 4, c);
+        // Include enclaves, which have zero weight as entire countries.
+        for (i, region) in f.regions.iter_mut().enumerate() {
+            let biome = ["jungle", "marsh", "desert", "tundra", "vampiric"][i % 5];
+            let b = &c.biomes[c.biomes.find(biome).unwrap()];
+            region.words = b.tags.iter().map(|t| t.0.clone()).collect();
+        }
+        let t = Tale::tell(f, c);
+        for q in &t.quests {
+            let name = c.quests.name(q.shape);
+            let Some(&(_, target, tag)) = cases.iter().find(|case| case.0 == name) else {
+                continue;
+            };
+            let at = q.frames[0].place(target).unwrap();
+            assert!(
+                t.facts.region_has(t.facts.places[at as usize].region, tag),
+                "{name}"
+            );
+            for end in 0..q.ends.len() {
+                let walk = t
+                    .walk(q, end, 13.25)
+                    .unwrap_or_else(|e| panic!("{name} {e}"));
+                check_walk(&t, q, end, 13.25, &walk);
+            }
+            seen.insert(name);
+        }
+        if seen.len() == cases.len() {
+            break;
+        }
+    }
+    assert_eq!(seen.len(), cases.len(), "{seen:?}");
+}

@@ -1,0 +1,15 @@
+(
+    about: "After sunset in the reeds.",
+    local: (all: ["bog"]),
+    who: (never: ["monke", "odd-knoblin", "ghostly-folk", "toud", "tutel"]),
+    hours: (18, 5),
+    weight: 0.9,
+    says: [
+        "I told the little ones those lights out in the reeds were frogs carrying lanterns. Now they want to go and help.",
+        "You have to wait for the chorus to stop before you can finish a sentence. I asked someone to marry me once and had to wait till dawn.",
+    ],
+    plain: [
+        "Keep to the path. Those little lights out there move about.",
+        "It's the frogs that make that racket. You get so used to it you can't sleep anywhere else.",
+    ],
+)

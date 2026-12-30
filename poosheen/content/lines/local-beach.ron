@@ -1,0 +1,18 @@
+(
+    about: "On the pale sand.",
+    who: (never: ["monke", "odd-knoblin", "ghostly-folk", "toud", "tutel"]),
+    local: (all: ["beach"]),
+    weight: 1.0,
+    says: [
+        "See how bright that sand is? I used to walk along with my eyes half shut. That's how I met a palm tree.",
+        "I found a shell with a little hole in it and wore it on a string. Then everybody started bringing me shells with holes in.",
+        "There's a lovely moment when you dig down into the hot sand and your fingers reach the cool bit.",
+        "I've been practising walking backwards in my own footprints. It's harder than you'd think, especially when people stop to watch.",
+        "I do like a palm for shade. You can lie there and put a patch of sun just where you want it.",
+    ],
+    plain: [
+        "That pale sand throws the sunlight right back at you.",
+        "There's a little breeze down by the water.",
+        "Look along the wet sand for shells.",
+    ],
+)

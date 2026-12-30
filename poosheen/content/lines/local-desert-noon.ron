@@ -1,0 +1,15 @@
+(
+    about: "The hottest hours on the sand.",
+    local: (all: ["hot", "dry"]),
+    who: (never: ["monke", "odd-knoblin", "ghostly-folk", "toud", "tutel"]),
+    hours: (11, 15),
+    weight: 0.9,
+    says: [
+        "Wait a bit, will you? I'm standing in the shade of your hat.",
+        "Hold this jug. Feels cool, doesn't it? My mother taught me to wrap it in a wet cloth before the sun gets high.",
+    ],
+    plain: [
+        "Nobody's in a hurry at this hour. Even the lizards are under the stones.",
+        "Fill your bottle before you set off. It's a long walk in the midday sun.",
+    ],
+)

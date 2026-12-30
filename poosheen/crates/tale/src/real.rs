@@ -390,6 +390,9 @@ impl<'a> Reading<'a> {
                     self.place(f, &["ruined"], None);
                 } else if let Some(p) = self.place(f, &["town"], None) {
                     towns.insert(n, p);
+                    if !f.tags.is_empty() {
+                        self.out.customs.insert(p, f.tags.clone());
+                    }
                     self.town(f, n, p);
                 }
             }

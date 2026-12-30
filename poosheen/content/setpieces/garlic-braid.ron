@@ -1,0 +1,14 @@
+(
+    name: "A winter's garlic",
+    about: "Bulbs from the garden, plaited together by their stems and hung to dry.",
+    serves: ["living", "cook", "sleep", "guest"],
+    only: ["home"],
+    weight: 0.018,
+    at: [(at: "near-marches", weight: 56), (at: "vampiric", weight: 2.6), (at: "gardening", weight: 2.2)],
+    place: Head,
+    lay: ["g ", ".p"],
+    key: {
+        'g': Things([("garlic-braid", 1)]),
+        'p': Things([("pot", 3), ("stool", 2), ("grain-sacks", 1)]),
+    },
+)

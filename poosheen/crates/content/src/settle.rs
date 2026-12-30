@@ -399,6 +399,9 @@ pub struct Plot {
     pub border: Vec<(Ref<Thing>, f32)>,
     #[serde(default)]
     pub rows: Vec<Row>,
+    /// Local factors on how often a household or town plants this kind of plot.
+    #[serde(default)]
+    pub country: Vec<(Wanted, f32)>,
     #[serde(default)]
     pub likes: Vec<(Sense, f32)>,
 }

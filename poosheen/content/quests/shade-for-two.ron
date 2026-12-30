@@ -1,0 +1,54 @@
+(
+    name: "A yard of shade",
+    about: "The little shelter on the desert trail has room for two. Somebody has been taking the roof.",
+    weight: 2.4,
+    find: [
+        Person("maker", (any: ["grown", "old"], likes: [("crafts", 4), ("traveller", 3)], local: (likes: [("dry", 5), ("hot", 5), ("open", 2)]))),
+        Place("rest", (all: ["dry", "hot", "open"], any: ["wild"], never: ["in-town", "dark"], near: "maker")),
+        Person("walker", (any: ["grown", "old"], stranger: "maker", town: "maker")),
+        Thing("cloth", (all: ["cloth"])),
+    ],
+    asks: ["I stretched a bit of canvas over two poles at {rest}, out in {rest.region}. A place to eat your lunch in the shade. Three times I've nailed it up. Three times I've come by at noon and had to eat my lunch under my hat. Will you see who's taking it?"],
+    rumours: ["{maker} came through with another armful of tent pegs this morning. Whatever's happening out at {rest}, it's costing a fortune."],
+    steps: [(
+        act: Go("rest"), hours: (11, 14),
+        objective: "Watch the shade at {rest} around noon",
+        log: "Visit the desert shelter at {rest}, {rest.way}, between 11 in the morning and 2 in the afternoon.",
+        reminder: "The pegs are still there. I stubbed my toe on every one.",
+        questions: [(
+            who: "maker", question: "How will I know the canvas?",
+            answer: "Blue stripes. It used to be my bathing suit. I had a very generous aunt.",
+        )],
+        says: ["Two bare poles. A blue stripe slips over the sand. {walker} is dragging the canvas a few feet at a time, keeping a line of tiny tortoises in the shade."],
+    )],
+    decision: "The last tortoise stops for a rest. {walker} looks at the long way still to go.",
+    ends: [
+        (
+            choice: "Find enough cloth for a second roof.",
+            steps: [
+                (act: Get("cloth")),
+                (
+                    act: Give(what: "cloth", to: "maker"),
+                    objective: "Give {maker} material for the shelter",
+                    log: "Take {the cloth} to {maker} in {maker.town} and explain where the stripes went.",
+                    says: ["Tortoises! I did wonder how a thief could leave so many little footprints and never once put a heel down."],
+                ),
+            ],
+            says: ["I'll make the new one wide enough for three. If {walker} ever gets a lunch break, I'd like the company."],
+            pays: 1.3,
+            callback: "We had lunch out there yesterday. By the time we got to the pears, the whole procession had passed under the table.",
+        ),
+        (
+            choice: "Ask {walker} to share the shade on the move.",
+            steps: [(
+                act: Talk("walker"),
+                objective: "Arrange a walking lunch with {walker}",
+                log: "Speak with {walker} in {walker.town} about carrying the two ends together.",
+                says: ["Would {maker} take the back end? Lovely. It's hard to pull and count at the same time. There are nine, unless the little one is riding on somebody."],
+            )],
+            says: ["I've packed sandwiches. How far do we walk? ...In an entire hour? I'll bring a folding chair."],
+            pays: 1.0,
+            later: ["Two people carry a striped roof across {rest.region} every lunchtime. The smallest tortoise sets the pace."],
+        ),
+    ],
+)

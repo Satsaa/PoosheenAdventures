@@ -4,7 +4,7 @@
     age: Grown,
     weight: 2.2,
     wears: [("farmer", [She, He, They])],
-    works: ["field", "orchard"],
+    works: ["field", "orchard", "garlic-bed"],
     round: [
         (from: 5, at: Work, does: "talks to the turnips"),
         (from: 11.5, at: Work, does: "eats under a hedge"),

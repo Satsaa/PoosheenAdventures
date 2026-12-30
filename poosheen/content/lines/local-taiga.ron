@@ -1,0 +1,18 @@
+(
+    about: "Snow in the evergreens.",
+    who: (never: ["monke", "odd-knoblin", "ghostly-folk", "toud", "tutel"]),
+    local: (all: ["cold", "forest"]),
+    weight: 1.0,
+    says: [
+        "I know a pine that holds its snow till somebody walks under it. We've had words.",
+        "Sometimes I open the door just to get that first breath of cold and pine together.",
+        "I've a pillow stuffed with dry needles. Smells lovely. Took me a while to find a thick enough case.",
+        "There's a little bare circle under each big tree. I used to imagine a stove down there with somebody feeding it cones.",
+        "Have you heard a branch spring back when the snow slips off? Once I clapped and a dozen more went.",
+    ],
+    plain: [
+        "The snow stays a long time in the shade of these trees.",
+        "There's a thick bed of needles underfoot here.",
+        "The wood gets very quiet after a fall of snow.",
+    ],
+)

@@ -1,0 +1,18 @@
+(
+    about: "Still water and mayflies.",
+    who: (never: ["monke", "odd-knoblin", "ghostly-folk", "toud", "tutel"]),
+    local: (all: ["lakeside"]),
+    weight: 1.0,
+    says: [
+        "I've heard a spoon fall in a boat right across the water. Makes you think twice about what you say on the bank.",
+        "Sometimes the lake's so still I can watch the birds go by with my chin on my knees and my eyes on the water.",
+        "I can make a stone skip seven times. Six with a witness.",
+        "The mayflies get in my hair and dance about over my head when I walk away. I feel quite grand with my own little cloud.",
+        "I like to sit down by the water when I've had a cross word with someone. Watch the rings get bigger and fainter.",
+    ],
+    plain: [
+        "Sound carries a long way over the lake.",
+        "The ground gets muddy close to the water.",
+        "The mayflies gather in great clouds along the bank.",
+    ],
+)

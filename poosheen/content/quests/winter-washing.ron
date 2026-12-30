@@ -1,0 +1,42 @@
+(
+    name: "The stiffest trousers in the world",
+    about: "Someone has been standing out in the cold for two days, waving both arms.",
+    weight: 2.0,
+    find: [
+        Person("friend", (any: ["grown", "old"], local: (likes: [("cold", 32)]))),
+        Place("line", (all: ["cold"], any: ["wild"], never: ["in-town", "dark"], near: "friend", likes: [("view", 4), ("trees", 2)])),
+        Person("washer", (any: ["grown", "old"], stranger: "friend", town: "friend")),
+        Place("door", (home: "washer", town: "washer")),
+    ],
+    before: [Away(who: "washer", at: "line", does: "tries to fold a pair of trousers")],
+    asks: ["Would you go out to {line} and check on {washer}? I can just make out a red shirt with both arms up. It's been waving for two days. I waved back the first day. I feel dreadful about that now."],
+    rumours: ["{friend} keeps stopping in the middle of a sentence to wave at something over by {line}. I can't see a thing from down here."],
+    steps: [
+        (
+            act: Talk("washer"),
+            objective: "Check on {washer} at {line}",
+            log: "Find {washer} by the washing at {line} in {line.region}, {line.way}.",
+            reminder: "Red shirt, white buttons. I sewed the bottom one on myself.",
+            questions: [(
+                who: "friend", question: "Why take the washing all that way?",
+                answer: "The wind at {line} dries a sheet before you've got the second peg in. In summer, anyway.",
+            )],
+            says: ["That's my shirt waving. I've been down here trying to get my trousers to bend at the knee. Look, if you'll take the ankles, I can steer from the waist."],
+        ),
+        (
+            act: Lead("washer", "door"),
+            objective: "Walk {washer} home with the frozen washing",
+            log: "Lead {washer} to {door} in {washer.town}.",
+            questions: [(
+                who: "washer", question: "What do we do at corners?",
+                answer: "Shout 'trousers' very clearly. Give anybody coming the other way a chance to duck.",
+            )],
+            says: ["The trousers go through the door sideways. The shirt gets one last wave in before the warmth takes it."],
+        ),
+    ],
+    ends: [(
+        says: ["{washer} came round in a blanket to say thank you. I waved. Oh, why do I do that?"],
+        pays: 1.2,
+        callback: "I heard the trousers fall over in the night. Quite a thump. I slept beautifully after that.",
+    )],
+)

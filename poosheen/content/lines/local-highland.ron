@@ -1,0 +1,18 @@
+(
+    about: "Out on the fells.",
+    who: (never: ["monke", "odd-knoblin", "ghostly-folk", "toud", "tutel"]),
+    local: (all: ["fells"]),
+    weight: 1.0,
+    says: [
+        "See how the trees lean? That's how I used to draw them. Somebody once turned my paper round to help.",
+        "I've learnt to say the important bit of a sentence first up here. A gust can take the rest.",
+        "I like to watch a cloud's shadow run over the fell. It goes up the steep bits just as fast.",
+        "I climbed to the top with a pocket full of crumbs once. Held my hand out and fed the birds behind me.",
+        "There's a rock I sit behind when I want a quiet think. You should hear the wind trying to get round it.",
+    ],
+    plain: [
+        "The wind's keen out on the open fell.",
+        "You can see a long way from the high ground here.",
+        "There's a little shelter on the lower slopes.",
+    ],
+)

@@ -1,0 +1,19 @@
+(
+    about: "Household habits among the dunes.",
+    who: (never: ["monke", "odd-knoblin", "ghostly-folk", "toud", "tutel"]),
+    local: (all: ["dry", "hot", "open"]),
+    weight: 1.0,
+    says: [
+        "I shake my shoes out over the same spot every evening. I've got a little dune of my own coming along.",
+        "When the sun gets low, go and look at the sand. All those little tracks! You'd think there'd been a fair.",
+        "The first time I saw rain I brought out a cup. Everybody else had pots and pans and one fellow had a bath.",
+        "I like to get out early while the sand's still cool underneath. I can go a long way then.",
+        "There's a bend in the dunes where you can hear the wind humming. I took a flute out once to find the note.",
+        "See this little bit of blue cloth? I tie it round my water jug. Everyone brings the same brown one.",
+    ],
+    plain: [
+        "Fine sand gets through a shut door here.",
+        "The dunes cast long blue shadows towards evening.",
+        "It's lovely and cool in the shade after a walk in that sun.",
+    ],
+)

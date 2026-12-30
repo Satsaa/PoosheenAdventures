@@ -1,0 +1,7 @@
+(
+    name: "the garlic beds",
+    tags: ["in-town", "garlic-bed", "garden", "outdoors", "workplace"],
+    seen: ["garlic"],
+    weight: 0.18,
+    suits: (likes: [("vampiric", 6)]),
+)

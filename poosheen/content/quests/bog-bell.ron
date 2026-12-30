@@ -1,0 +1,37 @@
+(
+    name: "The seventh frog",
+    about: "Six frogs sing in the marsh. The seventh goes ding.",
+    weight: 2.2,
+    find: [
+        Person("counter", (any: ["young", "fisher", "music"], local: (likes: [("bog", 32)]))),
+        Place("pool", (all: ["bog"], any: ["wild"], never: ["in-town", "dark"], likes: [("mire", 6), ("water", 3)], near: "counter")),
+        Thing("bell", (all: ["bell"])),
+    ],
+    asks: ["I've learnt all the frogs at {pool} by ear. Six kinds. Then last night one went ding. I wrote it down in ink and now {counter.town} wants to see a ringing frog. Would you have a look in the reeds?"],
+    rumours: ["Go and see {counter} if you can tell one frog from another. There's a sound in the reeds at {pool} that nobody can put a name to."],
+    steps: [
+        (
+            act: Take("bell", "pool"), hours: (18, 5),
+            objective: "Find the ringing in the reeds at {pool}",
+            log: "Search {pool} in the marshes of {pool.region}, {pool.way}, between 6 in the evening and 5 in the morning. Pick up {the bell}.",
+            reminder: "You'll hear it best when the others stop to swallow.",
+            questions: [(
+                who: "counter", question: "Where did you sit to listen?",
+                answer: "At {pool}, {pool.way}. Keep to the edge. That lovely green carpet is about as thick as a coat of paint.",
+            )],
+            says: ["A reed bends under a fat green frog. Ding. You untie {the bell} from the tip. The frog inspects the knot and hops onto the next reed."],
+        ),
+        (
+            act: Give(what: "bell", to: "counter"),
+            objective: "Show {counter} how the frog made the noise",
+            log: "Bring {the bell} to {counter} in {counter.town}.",
+            says: ["Oh dear. There goes a whole page. ...Hang on. You saw it jump up there on purpose?"],
+        ),
+    ],
+    ends: [(
+        says: ["Then I can keep the picture! Pass the ink. I'll put a little bell in, just under its bottom."],
+        pays: 1.1,
+        callback: "I've put it back on the reed. You should see the queue.",
+        later: ["{counter} has a new book out. Six kinds of frog and a chapter on what they do for fun."],
+    )],
+)

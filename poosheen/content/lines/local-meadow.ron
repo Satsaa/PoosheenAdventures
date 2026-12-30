@@ -1,0 +1,18 @@
+(
+    about: "Living among the flowers.",
+    who: (never: ["monke", "odd-knoblin", "ghostly-folk", "toud", "tutel"]),
+    local: (all: ["settled"]),
+    weight: 0.75,
+    says: [
+        "I know when the flowers are out before I open my eyes. I sneeze.",
+        "I lay in the grass once for so long that a bee went to sleep on my sleeve. I was late for supper over it.",
+        "The pollen gets all over my washing. I've a fine set of golden sheets for a few weeks of the year.",
+        "I used to make chains of flowers all the way home. By the door I'd have enough for a crown and a belt.",
+        "When I'm away I miss the smell of the meadow after rain. I've tried bringing a bit of hay along.",
+    ],
+    plain: [
+        "The grass gets quite deep among the flowers.",
+        "That's pollen, that gold dust on your clothes.",
+        "You can hear the bees from a fair way off.",
+    ],
+)

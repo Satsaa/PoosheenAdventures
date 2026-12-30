@@ -1,0 +1,26 @@
+// The bulbs overlap in two staggered files down a plait. A loose clove at the foot.
+(
+    front: 0.64,
+    gnarl: 0.035,
+    kinds: 4,
+    flip: "who % 2",
+    skins: [(ramp: "wood-dark"), (ramp: "straw"), (ramp: "cream"), (ramp: "ash-white"), (ramp: "rose"), (ramp: "crimson")],
+    bones: [(name: "plait", at: (0, 0.10, 0.88))],
+    parts: [
+        (skin: 0, shape: Limb(to: (0, 0.19, 0.04), from_r: 0.05, to_r: 0.043), at: (0, 0, 0.86)),
+        (bone: "plait", skin: 1, shape: Limb(to: (0.055, 0, 0.11), from_r: 0.027, to_r: 0.017), at: (-0.055, 0, -0.07), mirror: true),
+        (bone: "plait", skin: 1, shape: Limb(to: (0.01, 0, -0.57), from_r: 0.049, to_r: 0.025), at: (0, 0, -0.07)),
+        (bone: "plait", skin: 5, shape: Drum(r: 0.065, half: 0.026, round: 0.012), at: (0, 0, -0.10)),
+        (bone: "plait", skin: 5, shape: Blade(half: 0.031, length: 0.20, thick: 0.018, bend: 0.035), at: (0, 0, -0.10), turn: (0, 128, 0), mirror: true),
+        (bone: "plait", skin: 1, times: "6", shape: Limb(to: ("0.10 * (1 - 2 * (i % 2))", 0.03, -0.075), from_r: 0.029, to_r: 0.044), at: (0, 0, "-0.04 - 0.083 * i")),
+        (bone: "plait", skin: 2, times: "6", shape: Egg((0.106, 0.082, 0.098)), at: ("0.10 * (1 - 2 * (i % 2))", 0.03, "-0.19 - 0.083 * i")),
+        (bone: "plait", skin: 3, times: "6", shape: Egg((0.052, 0.054, 0.089)), at: ("0.10 * (1 - 2 * (i % 2)) + 0.024", 0.080, "-0.19 - 0.083 * i"), turn: (0, -14, 0)),
+        (bone: "plait", skin: 2, times: "6", shape: Egg((0.046, 0.056, 0.079)), at: ("0.10 * (1 - 2 * (i % 2)) - 0.045", 0.074, "-0.20 - 0.083 * i"), turn: (0, 16, 0)),
+        (bone: "plait", skin: 4, times: "6", shape: Egg((0.051, 0.044, 0.025)), at: ("0.10 * (1 - 2 * (i % 2))", 0.052, "-0.28 - 0.083 * i")),
+        (bone: "plait", skin: 2, shape: Egg((0.072, 0.075, 0.102)), at: (0.008, 0.018, -0.699), turn: (0, -18, 0)),
+    ],
+    clips: {"idle": (seconds: 4.2, frames: 6, tracks: [
+        (bone: "plait", of: Turn, waves: [(amount: (0, 2.6, 0))]),
+    ])},
+    views: 1,
+)

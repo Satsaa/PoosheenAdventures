@@ -1,0 +1,18 @@
+(
+    about: "Living within a short walk of the vampire marches.",
+    who: (never: ["monke", "odd-knoblin", "ghostly-folk", "toud", "tutel"]),
+    local: (all: ["near-marches"], never: ["vampiric"]),
+    weight: 0.55,
+    says: [
+        "The first time I took a basket of our garden garlic over to the marches I came home with six pies. Word gets round when the crop's poor.",
+        "Once in a while a red petal blows over from the marches. I press them in a book. There was a whole page of them last year.",
+        "I like to walk as far as the first white trees and watch the bats come out. I like company on the way back.",
+        "I can always tell who's been over to the marches. They shut the door very gently and go straight to see if the garlic's still hanging in the kitchen.",
+        "I've a friend across the border who sleeps all day. We have breakfast together sometimes. It's my supper.",
+    ],
+    plain: [
+        "The vampire marches are close enough for a visit.",
+        "People grow garlic in their gardens over in the marches. They keep it indoors once it's dry.",
+        "You'll know the marches by the dark ground and the briars.",
+    ],
+)

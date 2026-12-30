@@ -90,21 +90,27 @@ impl<'c> Tale<'c> {
         if let Some((x, f)) = rng.pick(&news) {
             add(x, f, None);
         }
-        if let Some((x, f, i)) = rng.pick(&heard) {
+        let rumour = rng.pick(&heard);
+        if let Some((x, f, i)) = rumour {
             add(x, f, Some(*i));
         }
         // Their own, and what everybody might say.
         let own = Frame(vec![("me".into(), Bound::Person(p))]);
-        if let Some(x) = rng.pick(&self.voices.own[p as usize]) {
+        let trade = rng.pick(&self.voices.own[p as usize]);
+        if let Some(x) = trade {
             add(x, &own, None);
         }
+        // The resident can lead with local life, after their request and any current news.
+        // Leave the rumour and their own topic available even when that happens.
+        let opening = out.len() - usize::from(rumour.is_some()) - usize::from(trade.is_some());
         let mine = &self.voices.lines[p as usize];
+        let mut local = Vec::new();
         // A few, for not every line finds something to speak of here.
         let mut tries: Vec<(f64, content::Ref<Lines>, &Text, bool)> = Vec::new();
         for (l, _, x) in c.lines.iter() {
             let time =
                 x.hours.is_none_or(|h| between(hour(t), h)) && suits_day(&x.when, day(t), t, story);
-            let who = x.who.weigh(|w| me.has(c, w)) * f64::from(x.weight);
+            let who = self.voice_weight(x, me) * f64::from(x.weight);
             if !time || who <= 0.0 {
                 continue;
             }
@@ -113,6 +119,19 @@ impl<'c> Tale<'c> {
                 .filter(|m| m.0 == l)
                 .map(|m| &x.says[m.1])
                 .collect();
+            // The same subject should not come up on every visit to the same person.
+            if x.local.is_some() {
+                let plain = jokes.is_empty() || (!x.plain.is_empty() && rng.chance(0.3));
+                let text = if plain {
+                    rng.pick(&x.plain)
+                } else {
+                    rng.pick(&jokes).copied()
+                };
+                if let Some(text) = text {
+                    local.push((who, l, text, plain));
+                }
+                continue;
+            }
             // Whoever has a joke would rather tell it.
             let (text, keen) = match rng.pick(&jokes) {
                 Some(x) => (Some(*x), 8.0),
@@ -124,6 +143,13 @@ impl<'c> Tale<'c> {
             }
         }
         tries.sort_by(|a, b| b.0.total_cmp(&a.0));
+        // One typical local subject has about two chances in three to open a quiet chat.
+        // Border towns can draw from both sides, but only one such subject per turn.
+        if let Some(i) = rng.weighted(local.iter().map(|x| x.0).chain([0.55]))
+            && let Some(topic) = local.get(i)
+        {
+            tries.insert(0, *topic);
+        }
         let used = Used {
             soon: Some((t, here, story.clone())),
             ..Used::default()
@@ -155,7 +181,11 @@ impl<'c> Tale<'c> {
                 })
             });
             if let Some(s) = got {
-                out.push(s);
+                if l.local.is_some() {
+                    out.insert(opening, s);
+                } else {
+                    out.push(s);
+                }
                 many += 1;
                 if many == 2 {
                     break;

@@ -1,0 +1,19 @@
+(
+    about: "Salt in the air.",
+    who: (never: ["monke", "odd-knoblin", "ghostly-folk", "toud", "tutel"]),
+    local: (all: ["seaside"]),
+    weight: 1.0,
+    says: [
+        "I can tell how rough the sea's been by licking my lips on the way to breakfast.",
+        "Go inland for a night and I lie awake waiting for the next wave. Here I sleep through a gale.",
+        "I've worn a hollow in a bit of driftwood with my thumb. Picked it up the day I decided to stay.",
+        "We tried eating out on the turf once. Lovely view. Had to keep a hand on the bread and an eye on the gulls.",
+        "I had a window facing the sea scrubbed so clean a neighbour came to admire it. By the time they got here it was salt again.",
+        "I like the sound the little stones make when the water draws back. Like somebody sorting through a box of buttons.",
+    ],
+    plain: [
+        "You can taste the spray a good way back from the water.",
+        "The grass grows short and tough along this shore.",
+        "There's always something washed up after a blow.",
+    ],
+)

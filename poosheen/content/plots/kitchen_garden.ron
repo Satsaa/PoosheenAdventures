@@ -1,3 +1,4 @@
 (name: "Kitchen garden", tags: ["garden"], wide: (4, 7), deep: (4, 5), ground: "tilled",
+    country: [("near-marches", 1.8)],
     border: [("fence", 3), ("hedge", 1)],
-    rows: [(things: [("cabbage", 2), ("garlic", 1), ("pumpkin", 1), ("wheat", 0.6)], every: (1, 1), share: 0.8, alike: true)])
+    rows: [(things: [("cabbage", 2), ("garlic", 0.32), ("pumpkin", 1), ("wheat", 0.6)], every: (1, 1), share: 0.8, alike: true)])

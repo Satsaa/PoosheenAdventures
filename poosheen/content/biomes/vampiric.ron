@@ -1,6 +1,7 @@
 (
     name: "Vampire marches",
     tags: ["vampiric", "grave", "dark"],
+    neighbours: ["near-marches"],
     ground: [("night_heath", 7), ("leaf_litter", 1), ("moor", 0.7)],
     cliff: "night_heath",
     tint: 0xe7cdff,

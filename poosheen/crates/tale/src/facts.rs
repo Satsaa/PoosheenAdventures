@@ -21,6 +21,8 @@ pub struct Spot {
 pub struct Facts {
     pub seed: u64,
     pub regions: Vec<Region>,
+    /// Influences at individual towns. A border town does not change its entire region.
+    pub customs: BTreeMap<PlaceId, Vec<String>>,
     pub places: Vec<Place>,
     pub ways: Vec<Way>,
     /// What lies where, or is sold there, as far as getting on depends on it or people may speak of it.
@@ -173,6 +175,14 @@ impl Facts {
     /// By its sorts, and by the words of its region.
     pub fn suits(&self, content: &Content, p: PlaceId, word: &str) -> bool {
         self.has(content, p, word) || self.region_has(self.places[p as usize].region, word)
+    }
+
+    pub fn local(&self, home: PlaceId, word: &str) -> bool {
+        self.region_has(self.places[home as usize].region, word)
+            || self
+                .customs
+                .get(&self.top(home))
+                .is_some_and(|tags| tags.iter().any(|t| t == word))
     }
 
     pub fn region_has(&self, region: u32, word: &str) -> bool {

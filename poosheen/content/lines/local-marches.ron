@@ -1,0 +1,23 @@
+(
+    about: "What it takes to feel at home in the vampire marches.",
+    who: (never: ["monke", "odd-knoblin", "ghostly-folk", "toud", "tutel"]),
+    local: (all: ["vampiric"]),
+    weight: 1.0,
+    says: [
+        "I grow two rows of garlic in the garden. One for the house and one for the people who remember, about sundown, that they meant to plant some.",
+        "Smell my hands. I've been plaiting garlic for the kitchen all morning. You can sit by me if you like.",
+        "I miss the bats when I'm away. Here I can tell when it's time to put the kettle on by the first little flick past the window.",
+        "There's a hollow tree I used to tell my troubles to. Then one evening it blinked at me. I still go.",
+        "I used to mind all those white trunks in the dark. Now when I see the first one I think, good, nearly home.",
+        "Have you seen the poppies on the graves? I wish somebody could tell me how they get that red.",
+        "I'd swear I shut the shutters last night. This morning there was a single red petal on my pillow.",
+        "Someone was whistling my tune in the fog. I left out a bit on purpose and they filled it in.",
+        "Do you ever get that feeling in the briars, like somebody's just stepped back to let you by?",
+        "The first time a vampire came calling I kept them on the step for an hour. We got talking about roses.",
+    ],
+    plain: [
+        "We grow garlic in our gardens here and hang it up indoors.",
+        "Mind the thorns. Even the bare branches catch at you.",
+        "The mist gets in among the graves and you can hardly see the stones.",
+    ],
+)

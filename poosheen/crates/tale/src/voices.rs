@@ -22,6 +22,14 @@ pub struct Voices<'c> {
 }
 
 impl<'c> Tale<'c> {
+    /// Check geography both when assigning personal stories and when drawing shared remarks.
+    pub(crate) fn voice_weight(&self, x: &Lines, p: &Person) -> f64 {
+        x.who.weigh(|w| p.has(self.content, w))
+            * x.local
+                .as_ref()
+                .map_or(1.0, |s| s.weigh(|w| self.facts.local(p.home, w)))
+    }
+
     pub(crate) fn deal(&self) -> Voices<'c> {
         let c: &'c Content = self.content;
         let rng = Rng::new(self.facts.seed).fork("voices");
@@ -51,7 +59,7 @@ impl<'c> Tale<'c> {
             let suits: Vec<f64> = self
                 .people
                 .iter()
-                .map(|p| x.who.weigh(|w| p.has(c, w)))
+                .map(|p| self.voice_weight(x, p))
                 .collect();
             for i in 0..x.says.len() {
                 let mut r = rng.fork("lines").fork(name).nth(i as u64);

@@ -1,0 +1,18 @@
+(
+    about: "Looking close on the open snow.",
+    who: (never: ["monke", "odd-knoblin", "ghostly-folk", "toud", "tutel"]),
+    local: (all: ["cold", "open"], never: ["heath"]),
+    weight: 1.0,
+    says: [
+        "Come down a bit. See all the colours in that lichen? People go by up there saying how white everything is.",
+        "I once followed a set of tracks all the way home. I'd been out in the dark that morning and forgotten.",
+        "I keep a spare pair of mittens under my coat. The nicest part of going out is changing halfway.",
+        "When the ice makes that great cracking sound, I still say 'Who's there?' We used to do it to make the little ones laugh.",
+        "I like a day when you can see your shadow blue on the snow. Makes me want to walk all the way to the edge of it.",
+    ],
+    plain: [
+        "The wind wears the snow away in strips. That's where you see the lichen.",
+        "There's very little here to break the wind.",
+        "The air's so cold it catches in your nose.",
+    ],
+)

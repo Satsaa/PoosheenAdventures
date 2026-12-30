@@ -158,7 +158,9 @@ impl Tale<'_> {
             Bound::Person(o) => Some(self.people[*o as usize].home),
             _ => None,
         });
-        suits.weigh(|w| me.has(self.content, w)) * near.map_or(1.0, |n| self.near(n, me.home))
+        suits.weigh(|w| me.has(self.content, w))
+            * w.local.weigh(|tag| self.facts.local(me.home, tag))
+            * near.map_or(1.0, |n| self.near(n, me.home))
     }
 
     /// Closer is likelier, and so is what can be got to as early.

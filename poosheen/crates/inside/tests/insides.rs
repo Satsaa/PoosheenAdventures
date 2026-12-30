@@ -1531,3 +1531,26 @@ fn better_houses_have_better_stairs() {
     assert!(ladders(poor) > 0.6, "{poor:?}");
     assert!(ladders(rich) < 0.35, "{rich:?}");
 }
+
+#[test]
+fn regional_households_dry_garlic_inside() {
+    let braid = CONTENT.things.find("garlic-braid").unwrap();
+    let count = |tags: &[&str]| {
+        (0..20)
+            .filter(|seed| {
+                let mut brief = briefs::brief(&CONTENT, "family", *seed);
+                brief.tags.extend(tags.iter().map(|w| w.to_string()));
+                let house = build(&brief, &CONTENT, *seed);
+                house
+                    .areas
+                    .iter()
+                    .any(|a| a.things.iter().any(|t| t.thing == braid.index))
+            })
+            .count()
+    };
+    let ordinary = count(&[]);
+    let border = count(&["near-marches"]);
+    let marches = count(&["near-marches", "vampiric"]);
+    println!("Braids in 20 homes each, ordinary {ordinary}, border {border}, marches {marches}");
+    assert!(marches > ordinary && border > ordinary);
+}

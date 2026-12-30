@@ -1,0 +1,7 @@
+(
+    name: "Garlic braid",
+    about: "The stalks have been plaited tight. The lowest bulb is missing a clove.",
+    tags: ["house", "herbal"],
+    models: [("garlic-braid", 1)],
+    stands: Wall,
+)

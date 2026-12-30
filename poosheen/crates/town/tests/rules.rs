@@ -1285,3 +1285,46 @@ fn visibility_keeps_street_groups_together() {
     }
     assert!(count > 0, "no street group was placed");
 }
+
+#[test]
+fn regional_crops_stay_in_plots() {
+    let c = content();
+    let mut land = country(1, &c);
+    let s = Settings::default();
+    let sites = town::sites(1, &land, &c, &s);
+    let garlic = c.things.find("garlic").unwrap();
+    // Keep exactly the same terrain and towns and change only their cultural surroundings.
+    let count = |land: &Land, border: bool| {
+        let towns = town::plan_at(1, land, &c, &s, &[], sites.clone());
+        let mut count = 0;
+        for town in towns.towns {
+            assert_eq!(town.customs.iter().any(|t| t.0 == "near-marches"), border);
+            for t in town.things.iter().filter(|t| t.thing == garlic.index) {
+                assert!(town.lots.iter().any(|l| {
+                    (0..i32::from(l.w)).contains(&(t.at.x - l.at.x))
+                        && (0..i32::from(l.h)).contains(&(t.at.y - l.at.y))
+                }));
+                count += 1;
+            }
+        }
+        count
+    };
+    for r in &mut land.area.regions {
+        r.biome = c.biomes.find("meadow").unwrap().index;
+    }
+    let plain = count(&land, false);
+    // A small enclave within walking distance of each town, outside the centre.
+    let enclave = land.area.regions.len() as u16;
+    let mut region = land.area.regions[0].clone();
+    region.biome = c.biomes.find("vampiric").unwrap().index;
+    region.parent = Some(0);
+    land.area.regions.push(region);
+    for site in &sites {
+        let at = Point::new(site.at.x + if site.at.x > 16 { -16 } else { 16 }, site.at.y);
+        let i = land.area.index(at);
+        land.area.owner[i] = [enclave; 4];
+    }
+    let border = count(&land, true);
+    println!("Garlic plants in the same towns, ordinary {plain}, border {border}");
+    assert!(border > plain);
+}

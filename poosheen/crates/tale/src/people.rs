@@ -584,8 +584,7 @@ fn employ(
 ) {
     let mut had: BTreeMap<Ref<Trade>, u32> = BTreeMap::new();
     let suits = |t: &Trade, p: PlaceId| {
-        let (region, town) = (facts.places[p as usize].region, facts.top(p));
-        let has = |w: &str| facts.region_has(region, w) || facts.has(content, town, w);
+        let has = |w: &str| facts.local(p, w) || facts.has(content, facts.top(p), w);
         f64::from(t.weight) * t.suits.weigh(has)
     };
     let dressed = |p: &mut Person, t: Ref<Trade>, r: &mut Rng| {

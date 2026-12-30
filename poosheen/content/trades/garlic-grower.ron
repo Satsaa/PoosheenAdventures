@@ -1,0 +1,23 @@
+(
+    name: "garlic grower",
+    tags: ["grown", "gardener", "works", "sells", "outdoorsy"],
+    age: Grown,
+    weight: 0.42,
+    suits: (likes: [("near-marches", 6), ("vampiric", 2)]),
+    wears: [("gardener", [She, He, They])],
+    works: ["garlic-bed"],
+    round: [
+        (from: 6, at: Work, does: "weeds between the garlic rows", acts: "work"),
+        (from: 10, at: Work, does: "ties the stalks into bunches"),
+        (from: 13, at: Near(["square", "gathering"]), does: "sets aside garlic for the neighbours", acts: "sell"),
+        (from: 17, at: Home, does: "plaits garlic for the kitchen"),
+        (from: 21, at: Home, does: "sleeps", asleep: true),
+    ],
+    sells: ["garlic"],
+    wants: ["a dry week to get the bulbs in"],
+    says: [
+        "Keep the big cloves for planting. Yes, I know. They're the ones I want to eat too.",
+        "I can do a three-strand plait with my eyes shut. Four takes a neighbour and the back of a chair.",
+        "The trick is to stop watering while the tips are still green. Here, try one of these.",
+    ],
+)
