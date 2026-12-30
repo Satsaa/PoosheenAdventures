@@ -26,6 +26,15 @@ pub fn shape(w: &mut Work, n: NodeId) {
     if w.rooms[&n].worked || w.plain.contains(&n) {
         return;
     }
+    // Give fractured floors a chance to use the usual connectivity-checked
+    // gap carver, leaving authored puzzles and stream rooms alone.
+    if w.theme.fractured > 0.0
+        && !purpose.lay.iter().any(|(f, _)| *f == Feature::Stream)
+        && rng.fork("pits").chance(f64::from(w.theme.fractured))
+        && lay(w, n, Feature::Broken, &mut rng.fork("fracture"))
+    {
+        return;
+    }
     let mut left: Vec<(Feature, f64)> = purpose
         .lay
         .iter()
@@ -211,7 +220,8 @@ fn lay(w: &mut Work, n: NodeId, f: Feature, rng: &mut Rng) -> bool {
         }
         Feature::Broken => {
             let mut g = Vec::new();
-            for _ in 0..rng.poisson(c.tiles.len() as f64 / 45.0).max(1) {
+            let density = 1.0 + f64::from(w.theme.fractured) * 0.8;
+            for _ in 0..rng.poisson(c.tiles.len() as f64 * density / 45.0).max(1) {
                 let (pw, ph) = (2 + rng.below(4) as i32, 2 + rng.below(3) as i32);
                 if let Some(p) = rng.pick(&c.tiles) {
                     g.extend(block(

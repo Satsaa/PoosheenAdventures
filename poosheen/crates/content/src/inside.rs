@@ -108,6 +108,12 @@ pub struct Theme {
     /// Share of gaps in the floor that have no bottom rather than something in them.
     #[serde(default = "half")]
     pub chasms: f32,
+    /// Chance of trying a scattering of pits before a room's usual ground.
+    #[serde(default)]
+    pub fractured: f32,
+    /// Chance that the entire interior lies in deep shade, apart from the mouth.
+    #[serde(default)]
+    pub blackout: f32,
     #[serde(deserialize_with = "crate::picks")]
     pub lamps: Vec<(Ref<Thing>, f32)>,
     /// What glows by itself in dark corners.
@@ -166,6 +172,11 @@ impl Kind for Theme {
         ] {
             if none {
                 out.push(format!("{what} is empty"));
+            }
+        }
+        for (name, p) in [("fractured", self.fractured), ("blackout", self.blackout)] {
+            if !(0.0..=1.0).contains(&p) {
+                out.push(format!("{name} must be a probability"));
             }
         }
         self.hollow.iter().for_each(|h| h.problems(out));

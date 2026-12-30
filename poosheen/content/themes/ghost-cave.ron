@@ -17,6 +17,7 @@
     divider: "rock",
     bridge: "rock-bridge",
     stairs: "stairs",
+    blackout: 0.23,
     dim: (0.62, 0.78),
     likes: [("light", 1.6)],
     foes: ["night", "ghostly"],

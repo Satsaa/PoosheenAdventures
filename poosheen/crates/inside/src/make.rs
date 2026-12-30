@@ -1200,6 +1200,8 @@ fn claim(plane: &mut Plane, shape: &Shape, boxes: &[u32], holes: &[Hole]) {
 }
 
 fn chambers(w: &mut Work, l: &Lattice) {
+    // Roll once per place. The normal shade map still admits local light.
+    let blackout = w.rng.fork("blackout").chance(f64::from(w.theme.blackout));
     for (n, lot) in &l.lots {
         let plane = &w.planes[lot.floor];
         let area = &plane.area;
@@ -1228,6 +1230,8 @@ fn chambers(w: &mut Work, l: &Lattice) {
                 fronts.push((h.front_b, h.dir.opposite()));
             }
         }
+        let unlit = blackout
+            && (!w.plan.get(*n).is_some_and(|s| s.start) || rng.fork("mouth").chance(0.28));
         let c = Chamber {
             plane: lot.floor,
             purpose: part.purpose,
@@ -1239,10 +1243,16 @@ fn chambers(w: &mut Work, l: &Lattice) {
             fronts,
             worked: false,
             accent: rng.chance(f64::from(purpose.accent)),
-            dark: rng.chance(f64::from(purpose.dark))
+            dark: unlit
+                || rng.chance(f64::from(purpose.dark))
                 || w.lords.get(n).is_some_and(|l| l.arena.dark),
             // Whoever is to be fought has to be seen, if only as a shape.
-            gloom: if w.lords.contains_key(n) { DUSK } else { NIGHT },
+            gloom: match (unlit, w.lords.contains_key(n)) {
+                (true, false) => 0.045,
+                (true, true) => NIGHT,
+                (false, true) => DUSK,
+                (false, false) => NIGHT,
+            },
             tiles,
         };
         w.rooms.insert(*n, c);

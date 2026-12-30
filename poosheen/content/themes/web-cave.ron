@@ -17,6 +17,7 @@
     divider: "rock",
     bridge: "rope-bridge",
     stairs: "stairs",
+    blackout: 0.12,
     dim: (0.66, 0.8),
     likes: [("foes", 1.4)],
     foes: ["cave"],
