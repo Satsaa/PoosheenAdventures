@@ -15,6 +15,7 @@
 //! from a hand to what it should hold; `--with features/maul,attacks/smash` asks for those), `numbers` (how well they hold),
 //! `prints` (a number for each creature and each thing that is another one as soon as any pose or drawing of it is: what a
 //! change that should not be seen has to leave as it was),
+//! `mips` (fixed 32-pixel source grain at --px, with half-step biases through +2),
 //! `filter` (two rows of the same walk, point vs bilinear relief, with brightness reversals),
 //! `turn` (one strip per direction, centred on the head, with `--many` pixels per cell and `--with` as below),
 //! `compare` (`--with name:plan:rank:number:folder/feature,...`, which `views` knows as well: each one's head enlarged and the whole of it, named
@@ -376,7 +377,7 @@ fn main() {
                 sheet.row(row, l.1);
             }
         }
-        "filter" => {
+        "filter" | "mips" => {
             // Same material and pose in each pair. A brief brightness reversal
             // on a solid pixel is a proxy for shimmer, not motion compensation.
             for asked in &a.with {
@@ -391,17 +392,31 @@ fn main() {
                         .collect::<Vec<_>>()
                 );
                 let clip = a.clip.as_deref().unwrap_or("walk");
-                let baker = || Baker::new(&m.model, a.px).paced(2.0);
+                let mips = a.what == "mips";
+                let density = if mips { 32 } else { a.px };
+                let baker = || Baker::new(&m.model, a.px).paced(2.0).grain_density(density);
+                let mut rows = vec![baker(), baker().filtered()];
+                if mips {
+                    // LOD zero is identical to bilinear. Reuse that row.
+                    for half in -2..=4 {
+                        let bias = half as f32 * 0.5;
+                        if (f32::from(density) / f32::from(a.px)).log2() + bias > 0.0 {
+                            rows.push(baker().trilinear(bias));
+                        }
+                    }
+                }
+                let row_count = rows.len();
                 let mut stats = Vec::new();
                 let mut both = None;
                 let mut reference = Vec::new();
-                for (i, b) in [baker(), baker().filtered()].into_iter().enumerate() {
+                for (i, b) in rows.into_iter().enumerate() {
                     let start = std::time::Instant::now();
                     let frames = b.strip(clip, Dir8::SE);
                     let ms = start.elapsed().as_millis();
                     let (w, h, n) = (frames[0].w as usize, frames[0].h as usize, frames.len());
-                    let c =
-                        both.get_or_insert_with(|| Canvas::new(w * n, h * 2, [0.14, 0.135, 0.22]));
+                    let c = both.get_or_insert_with(|| {
+                        Canvas::new(w * n, h * row_count, [0.14, 0.135, 0.22])
+                    });
                     for (f, bmp) in frames.iter().enumerate() {
                         assert_eq!((bmp.w as usize, bmp.h as usize), (w, h));
                         c.put(
@@ -447,16 +462,26 @@ fn main() {
                         assert!(reference == ids, "changed material or coverage");
                     }
                     stats.push((jumps, eligible, ms));
-                    if i == 1 {
-                        println!(
-                            "FILTER {name} {w} {h} {n} {} {} {} {} {} {}",
-                            m.model.clips[clip].seconds,
-                            stats[0].0,
-                            jumps,
-                            eligible,
-                            stats[0].2,
-                            ms
-                        );
+                    if i + 1 == row_count {
+                        if mips {
+                            let seconds = m.model.clips[clip].seconds;
+                            let counts = stats
+                                .iter()
+                                .map(|(j, _, t)| format!("{j} {t}"))
+                                .collect::<Vec<_>>()
+                                .join(" ");
+                            println!("MIPS {name} {w} {h} {n} {seconds} {eligible} {counts}");
+                        } else {
+                            println!(
+                                "FILTER {name} {w} {h} {n} {} {} {} {} {} {}",
+                                m.model.clips[clip].seconds,
+                                stats[0].0,
+                                jumps,
+                                eligible,
+                                stats[0].2,
+                                ms
+                            );
+                        }
                         save(c, a.times, &a.out.join(format!("{name}.png")));
                     }
                 }
