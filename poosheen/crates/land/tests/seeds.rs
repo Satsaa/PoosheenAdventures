@@ -257,3 +257,28 @@ fn waters_meet_along_no_straight_line() {
     }
     assert!(met > 0, "no two waters met");
 }
+
+#[test]
+fn rivers_can_descend_diagonal_cliffs() {
+    let c = content();
+    let mut s = Settings::sized(300, 240);
+    s.rivers = 2.0;
+    for seed in 0..10 {
+        let made = make(seed, s.clone(), &c);
+        if let Some(fall) = made
+            .rivers
+            .iter()
+            .flat_map(|r| &r.falls)
+            .find(|d| d.flow.diagonal())
+        {
+            println!("seed {seed}, {fall:?}");
+            assert!(
+                made.area.tiles.iter().flat_map(|t| t.cells.iter()).any(
+                    |cell| matches!(cell.form, core_::Form::Fall {flow,..} if flow == fall.flow)
+                )
+            );
+            return;
+        }
+    }
+    panic!("no diagonal waterfall reached the tile baker");
+}

@@ -352,21 +352,35 @@ fn river(s: &mut Studio) {
     );
     let (water, rough) = (s.m("water"), s.m("rough_water"));
     a.flow = vec![None; (a.w * a.h) as usize];
-    // Down over a straight wall, and over a slanted one.
-    for (x0, dir) in [(3, Dir8::S), (13, Dir8::S), (22, Dir8::S)] {
-        for y in 0..a.h {
-            for x in x0..x0 + 3 {
-                let p = Point::new(x, y);
-                let i = a.index(p);
+    // The middle channel turns southeast across the slanted wall. Its two
+    // banks follow x-y=1 and x-y=5, cutting their tiles in half.
+    for y in 0..a.h {
+        let start = 1 + y.clamp(6, 15);
+        let diagonal = (6..15).contains(&y);
+        for (xs, m) in [
+            (3..6, water),
+            (start..start + 4 + i32::from(diagonal), water),
+            (22..25, rough),
+        ] {
+            let slant = diagonal && xs.start == start;
+            for x in xs {
+                let i = a.index(Point::new(x, y));
                 for t in Tri::ALL {
+                    if slant {
+                        let (dx, dy) = t.side().delta();
+                        if !(2..10).contains(&(2 * (x - y) + dx - dy)) {
+                            continue;
+                        }
+                    }
                     let c = &mut a.tiles[i].cells[t as usize];
-                    let m = if x0 == 22 { rough } else { water };
                     *c = match c.form {
-                        Form::Wall { row, .. } => cell(Form::Fall { flow: dir, row }, c.level, m),
+                        Form::Wall { row, face } => {
+                            cell(Form::Fall { flow: face, row }, c.level, m)
+                        }
                         _ => cell(Form::Liquid { depth: 1 }, c.level, m),
                     };
                 }
-                a.flow[i] = Some(dir);
+                a.flow[i] = Some(if slant { Dir8::SE } else { Dir8::S });
             }
         }
     }
@@ -407,7 +421,7 @@ fn river(s: &mut Studio) {
         }
     }
     s.span(&mut a, "plank_bridge", (3, 16), Dir8::E, (3, 1));
-    s.span(&mut a, "log_bridge", (13, 19), Dir8::E, (3, 1));
+    s.span(&mut a, "log_bridge", (16, 19), Dir8::E, (4, 1));
     s.save("river", &a);
 }
 

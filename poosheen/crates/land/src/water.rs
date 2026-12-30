@@ -53,6 +53,22 @@ const fn pen(width: i32) -> Pen {
     }
 }
 
+impl Pen {
+    /// Sample the channel between parallel banks at a triangle's centroid, in sixths.
+    /// On a diagonal each bank cuts tiles in half, just as in Bits::tile.
+    fn covers(&self, flow: Dir8, x: i32, y: i32, side: Tri) -> bool {
+        let (sx, sy) = side.side().delta();
+        let (x, y) = (6 * x + 3 + 2 * sx, 6 * y + 3 + 2 * sy);
+        let (at, (lo, hi)) = match flow {
+            Dir8::NE | Dir8::SW => (x + y, self.sum),
+            Dir8::NW | Dir8::SE => (x - y, self.diff),
+            Dir8::N | Dir8::S => (x, (-self.low, self.high)),
+            Dir8::E | Dir8::W => (y, (-self.low, self.high)),
+        };
+        (6 * lo..6 * hi).contains(&at)
+    }
+}
+
 fn pen_points(width: i32) -> Vec<(i32, i32)> {
     let p = pen(width);
     let mut out = Vec::new();
@@ -220,7 +236,6 @@ struct Gate {
     foot: Point,
     flow: Dir8,
     widest: u8,
-    slanted: bool,
 }
 
 /// The corners before and after the walls for a river of `width` whose line passes `at` along `flow`,
@@ -246,9 +261,17 @@ fn passage(area: &Area, open: &Open, at: Point, flow: Dir8, width: i32) -> Optio
     {
         return None;
     }
+    let margin = pen(width + 2 * BESIDE);
     let pen = pen(width);
-    let (low, high) = (-pen.low - BESIDE, pen.high + BESIDE);
-    let (x0, x1, y0, y1) = if flow.delta().0 == 0 {
+    let (low, high) = (-margin.low, margin.high);
+    let (x0, x1, y0, y1) = if flow.diagonal() {
+        (
+            top.x.min(foot.x) + low,
+            top.x.max(foot.x) + high,
+            top.y.min(foot.y) + low,
+            top.y.max(foot.y) + high,
+        )
+    } else if flow.delta().0 == 0 {
         (
             at.x + low,
             at.x + high,
@@ -263,17 +286,24 @@ fn passage(area: &Area, open: &Open, at: Point, flow: Dir8, width: i32) -> Optio
             at.y + high,
         )
     };
-    // One facing for each level that falls.
-    let mut faces = [None; 128];
+    // Every level must face the same way across the channel and both banks.
+    let mut faces = [false; 128];
     for y in y0..y1 {
         for x in x0..x1 {
+            if flow.diagonal()
+                && !Tri::ALL
+                    .into_iter()
+                    .any(|t| margin.covers(flow, x - at.x, y - at.y, t))
+            {
+                continue;
+            }
             for cell in area.tile(Point::new(x, y))?.cells {
                 if let Form::Wall { face, .. } = cell.form {
                     let seen = &mut faces[(i32::from(cell.level) + 1) as usize];
-                    if face.apart(flow) > 1 || seen.is_some_and(|f| f != face) {
+                    if face != flow {
                         return None;
                     }
-                    *seen = Some(face);
+                    *seen = true;
                 } else if !(to..=from).contains(&cell.level) {
                     return None;
                 }
@@ -282,7 +312,7 @@ fn passage(area: &Area, open: &Open, at: Point, flow: Dir8, width: i32) -> Optio
     }
     let all = (0..128).all(|k| {
         let falls = (i32::from(to)..i32::from(from)).contains(&(k as i32 - 1));
-        faces[k].is_some() == falls
+        faces[k] == falls
     });
     all.then_some((top, foot))
 }
@@ -298,41 +328,33 @@ fn gates(area: &Area, open: &Open, r: &Relief) -> Vec<Gate> {
             (run.to.x - run.from.x).signum(),
             (run.to.y - run.from.y).signum(),
         );
-        for flow in Dir8::CARDINAL {
-            if flow.apart(run.face) > 1 {
+        // A drop follows the local outward normal, including on diagonal runs.
+        let flow = run.face;
+        for k in 0..=n {
+            // On the crest, or as near to it as corners get.
+            let deep = if flow == Dir8::S { 2 } else { 1 };
+            let mut at = Point::new(run.from.x + dx * k, run.from.y + dy * k);
+            for _ in 0..deep {
+                at = at.step(flow.opposite());
+            }
+            let Some((top, foot)) = passage(area, open, at, flow, 1) else {
+                continue;
+            };
+            // A wall further up has this passage already.
+            let first = i32::from(open.level(top)) - 1 == i32::from(run.level);
+            if !first {
                 continue;
             }
-            for k in 0..=n {
-                // On the crest, or as near to it as corners get.
-                let deep = if run.face.southward() && matches!(flow, Dir8::S) {
-                    2
-                } else {
-                    1
-                };
-                let mut at = Point::new(run.from.x + dx * k, run.from.y + dy * k);
-                for _ in 0..deep {
-                    at = at.step(flow.opposite());
-                }
-                let Some((top, foot)) = passage(area, open, at, flow, 1) else {
-                    continue;
-                };
-                // A wall further up has this passage already.
-                let first = i32::from(open.level(top)) - 1 == i32::from(run.level);
-                if !first {
-                    continue;
-                }
-                let mut widest = 1;
-                while widest < 16 && passage(area, open, at, flow, widest + 1).is_some() {
-                    widest += 1;
-                }
-                out.push(Gate {
-                    top,
-                    foot,
-                    flow,
-                    widest: widest as u8,
-                    slanted: flow != run.face,
-                });
+            let mut widest = 1;
+            while widest < 16 && passage(area, open, at, flow, widest + 1).is_some() {
+                widest += 1;
             }
+            out.push(Gate {
+                top,
+                foot,
+                flow,
+                widest: widest as u8,
+            });
         }
     })
 }
@@ -353,6 +375,17 @@ struct Drains {
     gate: HashMap<u32, u32>,
 }
 
+// One candidate of each parity for the coarse grid. Two diagonal steps alone
+// cannot reach the grid from a corner with one odd and one even coordinate.
+fn near_gate(p: Point, way: Dir8) -> [Point; 4] {
+    if way.diagonal() {
+        [p, p.step(way), p.step(way.turn(-1)), p.step(way.turn(1))]
+    } else {
+        let left = way.turn(6);
+        [p, p.step(way), p.step(left), p.step(way).step(left)]
+    }
+}
+
 impl Drains {
     fn k(&self, p: Point) -> usize {
         (p.y / PITCH) as usize * self.w + (p.x / PITCH) as usize
@@ -365,8 +398,7 @@ impl Drains {
     /// The place nearest to a corner on the same ground, looking along `way` first.
     fn beside(&self, open: &Open, p: Point, way: Dir8) -> Option<usize> {
         let level = open.level(p);
-        let left = way.turn(6);
-        [p, p.step(way), p.step(left), p.step(way).step(left)]
+        near_gate(p, way)
             .into_iter()
             .find(|q| {
                 q.x % PITCH == 0
@@ -534,7 +566,7 @@ fn drains(
                             .get(gate.widest as usize)
                             .copied()
                             .unwrap_or(0);
-                        let cost = 10 * long as u32 + tight + if gate.slanted { 25 } else { 5 };
+                        let cost = 10 * long as u32 + tight + 5;
                         if d.offer(*top as usize, now, cost, 8) {
                             ring[d.paid[*top as usize] as usize % RING].push(*top);
                             waiting += 1;
@@ -581,9 +613,7 @@ fn follow(
                 let gate = &gates[g as usize];
                 reaches.push(vec![gate.foot]);
                 // The place its foot counts for lies within a step.
-                let near = [gate.foot, gate.foot.step(gate.flow)]
-                    .into_iter()
-                    .flat_map(|p| [p, p.step(gate.flow.turn(6))]);
+                let near = near_gate(gate.foot, gate.flow);
                 match near
                     .into_iter()
                     .find(|p| p.x % PITCH == 0 && p.y % PITCH == 0)
@@ -1905,24 +1935,27 @@ pub(crate) fn make(
         for f in &r.falls {
             let (a, b) = (r.line[f.from as usize], r.line[f.to as usize]);
             let p = pen(i32::from(r.width[f.from as usize]));
-            let along = f.flow.delta().0 == 0;
+            let (dx, dy) = f.flow.delta();
             let (x0, x1) = (
-                a.x.min(b.x) - p.low * i32::from(along),
-                a.x.max(b.x) + p.high * i32::from(along),
+                a.x.min(b.x) - p.low * i32::from(dy != 0),
+                a.x.max(b.x) + p.high * i32::from(dy != 0),
             );
             let (y0, y1) = (
-                a.y.min(b.y) - p.low * i32::from(!along),
-                a.y.max(b.y) + p.high * i32::from(!along),
+                a.y.min(b.y) - p.low * i32::from(dx != 0),
+                a.y.max(b.y) + p.high * i32::from(dx != 0),
             );
             for y in y0..y1 {
                 for x in x0..x1 {
                     for t in Tri::ALL {
+                        if f.flow.diagonal() && !p.covers(f.flow, x - a.x, y - a.y, t) {
+                            continue;
+                        }
                         if let Some(Cell { form, .. }) = area
                             .tile_mut(Point::new(x, y))
                             .map(|c| &mut c.cells[t as usize])
-                            && let Form::Wall { row, .. } = *form
+                            && let Form::Wall { face, row } = *form
                         {
-                            *form = Form::Fall { flow: f.flow, row };
+                            *form = Form::Fall { flow: face, row };
                         }
                     }
                 }
@@ -1956,6 +1989,33 @@ pub(crate) fn make(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diagonal_drops_match_the_river_on_both_banks() {
+        for flow in Dir8::ALL.into_iter().filter(|d| d.diagonal()) {
+            let (dx, dy) = flow.delta();
+            for w in 1..=16 {
+                let mut bed = Bits::new(64, 64);
+                for (x, y) in pen_points(w) {
+                    for i in -20..=20 {
+                        bed.set(32 + x + dx * i, 32 + y + dy * i);
+                    }
+                }
+                for y in -12..=12 {
+                    for x in -12..=12 {
+                        let bits = bed.tile(32 + x, 32 + y);
+                        for t in Tri::ALL {
+                            assert_eq!(
+                                pen(w).covers(flow, x, y, t),
+                                bits & (1 << t as u8) != 0,
+                                "{flow:?} width {w} at {x},{y} {t:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn pens_nest_and_measure_their_width() {
