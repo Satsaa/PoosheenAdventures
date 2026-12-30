@@ -1299,6 +1299,21 @@ mod tests {
         }
         let morning = midnight + 5.0;
         let now = ask(&tale, &mut preview, morning, "");
+        // A more explicit destination is opt-in on this step.
+        for guidance in 0..=3 {
+            let book = preview.clone().journal(
+                &tale,
+                &JournalRequest {
+                    action: open.clone(),
+                    guidance,
+                    time: morning,
+                    ..JournalRequest::default()
+                },
+            );
+            let step = &book.quests[i].objectives[0];
+            assert_eq!(step.clue.is_empty(), guidance == 0);
+            assert_eq!(step.location.is_empty(), guidance < 3);
+        }
         let visit = reply(&now, "perform");
         assert!(
             !ask(&tale, &mut preview, midnight + 11.0, &visit)
@@ -1331,21 +1346,6 @@ mod tests {
                 .turn
                 .unwrap();
             assert_eq!(callback.line.contains("ships"), end == 1);
-        }
-        // A more explicit destination is opt-in on this step.
-        for guidance in 0..=3 {
-            let book = preview.clone().journal(
-                &tale,
-                &JournalRequest {
-                    action: open.clone(),
-                    guidance,
-                    time: morning,
-                    ..JournalRequest::default()
-                },
-            );
-            let step = &book.quests[i].objectives[0];
-            assert_eq!(step.clue.is_empty(), guidance == 0);
-            assert_eq!(step.location.is_empty(), guidance < 3);
         }
         // Repeat the visit with a counted objective and an optional diversion.
         let mut counted = Preview::default();
