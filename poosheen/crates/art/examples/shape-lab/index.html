@@ -13,6 +13,8 @@
 <button aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10"/></svg>Box</button>
 <button aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 2l10 8-4 11H6L2 10z"/></svg>Polygon</button>
 <button aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M6 15L17 4l5-2-2 5L9 18zm-3-2 8 8m-4-4-5 5"/></svg>Sword</button>
+<button aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 5h10v14H2zM12 5h10v14H12z"/></svg>Shared side</button>
+<button aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 12l5-6 5 6-5 6zM12 12l5-6 5 6-5 6z"/></svg>Vertex</button>
 </nav>
 <div class="lab">
 <section>
@@ -22,17 +24,21 @@
 <span id="label">Loading baker…</span>
 </div>
 <div class="stats"><output id="measure"></output><button id="save">Save 1× PNG ↓</button></div>
+<div class="switches main-rule">
+<label><input type="checkbox" id="area"> Fill over 50%</label>
+<label><input type="checkbox" id="join" checked> Continuous lines</label>
+</div>
+<output id="probe">Tap a pixel to measure coverage.</output>
 <div class="switches">
 <label><input type="checkbox" id="grid" checked> Grid</label>
 <label><input type="checkbox" id="edge" checked> Geometry</label>
 <label><input type="checkbox" id="ink" checked> Ink</label>
 <label><input type="checkbox" id="diff"> Errors</label>
-<label><input type="checkbox" id="join" checked> Continuous lines</label>
 <label hidden><input type="checkbox" id="earlier"> Earlier bake</label>
 </div>
-<div id="examples"><a href="?kind=3&amp;turn=165&amp;yaw=68&amp;size=18&amp;width=1&amp;ink=0&amp;diff=1">Thin blade</a><a href="?kind=0&amp;turn=346.2&amp;tilt=31.1&amp;size=18&amp;ink=0&amp;diff=1">Tilted circle</a></div>
+<div id="examples"><a href="?kind=4&amp;turn=22&amp;size=28&amp;area=1&amp;join=0&amp;ink=0">Side join</a><a href="?kind=5&amp;turn=22&amp;size=28&amp;area=1&amp;join=0&amp;ink=0">Vertex join</a><a href="?kind=3&amp;turn=165&amp;yaw=68&amp;size=18&amp;width=1&amp;ink=0&amp;diff=1">Thin blade</a><a href="?kind=0&amp;turn=346.2&amp;tilt=31.1&amp;size=18&amp;ink=0&amp;diff=1">Tilted circle</a></div>
 <p id="info">Drag sideways to rotate and vertically to tilt. The gold line follows the original geometry. The inset shows the bake at game resolution.</p>
-<p id="errors" hidden><b>Pink</b> marks extra fill. <strong>Yellow</strong> marks missing fill. The test compares each pixel centre with the projected solid, excluding ink. <em>Green</em> shows pixels added to keep a line connected. Flat edges on pixel centres use a top-left tie break.</p>
+<p id="errors" hidden><b>Pink</b> marks extra fill. <strong>Yellow</strong> marks missing fill. <span id="rule"></span> <em>Green</em> shows pixels added to keep a line connected. </p>
 </section>
 <aside>
 <div class="row"><h2>Rotation</h2><button id="play">▶ Spin</button><button id="reset">Reset</button></div>

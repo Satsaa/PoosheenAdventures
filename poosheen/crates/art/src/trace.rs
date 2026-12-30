@@ -1,12 +1,14 @@
 //! Looks at each solid by itself: how far away it is at every pixel, whether or not something is in front.
 
+mod path;
+
 use crate::grain::stands_out;
 use crate::pose::Camera;
 use crate::shape::{Faces, around};
 use crate::solid::{Member, Solid};
 use crate::vec::{add, dot, each, len, mul, sub, unit};
 use content::bend::Bend;
-use content::model::{Grain, Shape, V3};
+use content::model::{Shape, V3};
 
 pub const NOTHING: f32 = f32::INFINITY;
 
@@ -88,6 +90,7 @@ impl Layer {
         above: Option<f32>,
         frame: Frame,
         continuous: bool,
+        coverage: Option<&(dyn Fn(usize, i32, i32) -> bool + Sync)>,
         opaque: impl Fn(usize) -> bool,
     ) -> Vec<Self> {
         let mut order: Vec<(f32, usize)> = solids
@@ -99,7 +102,14 @@ impl Layer {
         let mut veil = Veil::new(frame);
         let mut out: Vec<Option<Self>> = solids.iter().map(|_| None).collect();
         for (_, i) in order {
-            let layer = Self::new(&solids[i], camera, above, &veil, continuous);
+            let layer = Self::new(
+                &solids[i],
+                camera,
+                above,
+                &veil,
+                continuous,
+                coverage.map(|keep| move |x, y| keep(i, x, y)),
+            );
             if opaque(i) {
                 veil.draw_before(&layer);
             }
@@ -115,8 +125,8 @@ impl Layer {
         above: Option<f32>,
         veil: &Veil,
         continuous: bool,
+        coverage: Option<impl Fn(i32, i32) -> bool>,
     ) -> Self {
-        let exact = matches!(&solid.pieces[..], [m] if Hull::exact(m));
         let Some(reach) = solid.reach(camera) else {
             return Self {
                 frame: Frame {
@@ -138,17 +148,25 @@ impl Layer {
             ends: solid.ends,
         };
         let away = camera.away();
-        // A single unmodified convex primitive has an exact ray interval.
-        // Its first intersection is already the depth. Neither the safety
-        // margin used to find candidates nor edge cleanup belongs in its mask.
+        // A compound part can contain both exact and sculpted pieces. Only
+        // use the padded search hull where we need to trace a blend or cut.
+        let blend = solid.pieces.len() > 1 && solid.softest > 0.;
+        let mut exact = 0u64;
         let mut boxes: Vec<(usize, Hull)> = Vec::with_capacity(solid.pieces.len());
         for (n, m) in solid.pieces.iter().enumerate() {
+            let analytic = Hull::exact(m);
+            if analytic {
+                exact |= 1 << n;
+            }
             match &m.placed.bend {
                 // A bent limb leaves most of its box empty: one for each stretch of it.
                 Some(b) => {
                     boxes.extend(Hull::along(b, m, solid.softest, away, camera).map(|h| (n, h)))
                 }
-                None => boxes.push((n, Hull::new(m, solid.softest, away, camera, exact))),
+                None => boxes.push((
+                    n,
+                    Hull::new(m, solid.softest, away, camera, analytic && !blend),
+                )),
             }
         }
         // Each member is looked for only where its box is on the picture: great creatures have many small ones.
@@ -156,15 +174,7 @@ impl Layer {
         for (n, hull) in boxes {
             let m = &solid.pieces[n];
             let f = hull.seen(m, camera, frame);
-            // Give an edge lying exactly through pixel centres to just one
-            // side. Otherwise a 1 px strip at an integer centre can hit two
-            // columns (or miss both after a roundoff in its face planes).
-            let bias = if exact && matches!(m.placed.shape, Shape::Crystal { .. } | Shape::Box(..))
-            {
-                [0.00002 / camera.px, 0., camera.rise() * 0.00001 / camera.px]
-            } else {
-                [0.; 3]
-            };
+            let bias = bias(m, camera);
             for y in f.y0..f.y1 {
                 for x in f.x0..f.x1 {
                     let met = hull.crossed(m.placed.inside(add(start(x, y, camera), bias)));
@@ -173,9 +183,6 @@ impl Layer {
                     }
                 }
             }
-            if continuous && exact {
-                hull.connect(m, camera, frame, &mut sights);
-            }
         }
         let hidden = veil.hides(frame, &sights);
         let mut i = 0;
@@ -183,57 +190,45 @@ impl Layer {
             for x in frame.x0..frame.x1 {
                 let from = start(x, y, camera);
                 let seen = sights[i].among != 0 && !hidden.as_ref().is_some_and(|h| h[i]);
-                let d = if seen && exact {
-                    sights[i].near
-                } else if seen {
-                    follow(solid, &sights[i], from, away, camera.px)
-                } else {
+                let sight = &sights[i];
+                let d = if !seen {
                     NOTHING
+                } else if sight.among & !exact == 0 && !blend {
+                    sight.near
+                } else if sight.among & !exact == 0 && sight.among.is_power_of_two() {
+                    // A soft join elsewhere cannot grow this exposed edge.
+                    let m = &solid.pieces[sight.among.trailing_zeros() as usize];
+                    let hull = Hull::new(m, 0., away, camera, true);
+                    hull.crossed(m.placed.inside(add(from, bias(m, camera))))
+                        .map_or(NOTHING, |hit| hit.0)
+                } else {
+                    follow(solid, sight, from, away, camera.px)
                 };
-                if d < NOTHING && above.is_none_or(|a| add(from, mul(away, d))[2] >= a) {
+                if d < NOTHING
+                    && coverage.as_ref().is_none_or(|keep| keep(x, y))
+                    && above.is_none_or(|a| add(from, mul(away, d))[2] >= a)
+                {
                     layer.away[i] = d;
                 }
                 i += 1;
             }
         }
         layer.sights = sights;
-        if !exact {
-            layer.tidy(solid, camera);
+        // Never edit the silhouette with a screen-space notch filter. It
+        // cannot tell a missed thin feature from a real gap or a cut.
+        if continuous {
+            path::connect(&mut layer, solid, camera, above, exact);
         }
         layer
     }
+}
 
-    /// Takes single pixels off flat edges and fills single notches in them: what sampling leaves on a
-    /// smooth edge, and a hand would not draw. Tips, teeth and thin things are left alone.
-    fn tidy(&mut self, solid: &Solid, camera: Camera) {
-        let thin = |m: &Member| m.placed.grown > 0.0 || matches!(m.grain, Some(Grain::Leaves(_)));
-        if solid.pieces.iter().any(thin) || camera.px < 8.0 {
-            return;
-        }
-        let before = self.away.clone();
-        let f = self.frame;
-        let at = |x: i32, y: i32| f.index(x, y).map_or(NOTHING, |i| before[i]);
-        let mut i = 0;
-        for y in f.y0..f.y1 {
-            for x in f.x0..f.x1 {
-                let full = before[i] < NOTHING;
-                for (ux, uy) in [(0, -1), (1, 0), (0, 1), (-1, 0)] {
-                    // `u` is out of the edge, `s` along it.
-                    let (sx, sy) = (uy, ux);
-                    let is =
-                        |a: i32, b: i32| at(x + ux * a + sx * b, y + uy * a + sy * b) < NOTHING;
-                    if full {
-                        let lone = !is(1, 0) && !is(0, 1) && !is(0, -1);
-                        if lone && (-2..=2).all(|b| is(-1, b)) {
-                            self.away[i] = NOTHING;
-                        }
-                    } else if !is(1, 0) && (-2..=2).all(|b| b == 0 || is(0, b)) && is(-1, 0) {
-                        self.away[i] = at(x - ux, y - uy);
-                    }
-                }
-                i += 1;
-            }
-        }
+// Assign pixel centres on shared planes to just one side.
+fn bias(m: &Member, camera: Camera) -> V3 {
+    if matches!(m.placed.shape, Shape::Crystal { .. } | Shape::Box(..)) {
+        [0.00002 / camera.px, 0., camera.rise() * 0.00001 / camera.px]
+    } else {
+        [0.; 3]
     }
 }
 
@@ -264,6 +259,7 @@ enum Round<'a> {
     Egg(V3),
     /// A place on its axis, the direction of that and its thickness.
     Rod(V3, V3, f32),
+    Taper(Shape),
 }
 
 impl<'a> Hull<'a> {
@@ -307,7 +303,7 @@ impl<'a> Hull<'a> {
             && match m.placed.shape {
                 Shape::Box(_, round) | Shape::Drum { round, .. } => round == 0.,
                 Shape::Crystal { .. } => m.placed.faces.is_some(),
-                Shape::Ball(_) | Shape::Egg(_) => m.placed.grown == 0.,
+                Shape::Ball(_) | Shape::Egg(_) | Shape::Cone { .. } | Shape::Limb { .. } => true,
                 _ => false,
             }
     }
@@ -338,6 +334,7 @@ impl<'a> Hull<'a> {
                 }
                 // The two slabs perpendicular to z provide the end caps.
                 Shape::Drum { r, .. } if exact => Round::Rod([0.; 3], [0., 0., 1.], r),
+                Shape::Cone { .. } | Shape::Limb { .. } if exact => Round::Taper(m.placed.shape),
                 Shape::Ball(r) => egg([r; 3]),
                 Shape::Egg(half) => egg(half),
                 Shape::Limb { to, from_r, to_r } if to != [0.0; 3] => {
@@ -372,78 +369,11 @@ impl<'a> Hull<'a> {
         }
     }
 
-    /// Keep a projected centre line through a thin solid. Take one sample
-    /// per row (or column on a shallow slope), so successive cells touch.
-    /// This happens before the depth test, never across occluders or cuts.
-    fn connect(&self, member: &Member, camera: Camera, frame: Frame, sights: &mut [Sight]) {
-        let placed = &member.placed;
-        let endpoints = match placed.shape {
-            Shape::Crystal {
-                height,
-                tip,
-                cut,
-                foot,
-                wide,
-                ..
-            } if cut == 0. && tip == [0.; 2] && height > foot.max(wide) => {
-                [[0.; 3], [0., 0., height]]
-            }
-            Shape::Box(_, _) | Shape::Crystal { .. } | Shape::Drum { .. } if placed.grown > 0. => {
-                // Pick the longest projected axis, including edge-on discs.
-                let middle = mul(add(self.lo, self.hi), 0.5);
-                let mut best = 0.;
-                let mut axis = [0.; 3];
-                for k in 0..3 {
-                    let mut v = [0.; 3];
-                    v[k] = (self.hi[k] - self.lo[k]) * 0.5;
-                    let [x, y] = camera.flat(placed.way_to_world(v));
-                    if x * x + y * y > best {
-                        axis = v;
-                        best = x * x + y * y;
-                    }
-                }
-                [sub(middle, axis), add(middle, axis)]
-            }
-            _ => return,
-        };
-        let [a, b] = endpoints.map(|v| camera.flat(placed.world(v)).map(|d| d * camera.px));
-        let major = usize::from((b[1] - a[1]).abs() > (b[0] - a[0]).abs());
-        let delta = b[major] - a[major];
-        let first = a[major].min(b[major]);
-        let last = a[major].max(b[major]);
-        let lo = (first - 0.5).ceil() as i32;
-        let hi = (last - 0.5).ceil() as i32;
-        for i in lo..hi.max(lo + 1) {
-            let t = if hi <= lo {
-                0.5
-            } else {
-                ((i as f32 + 0.5 - first) / delta.abs()).clamp(0., 1.)
-            };
-            let t = if delta < 0. { 1. - t } else { t };
-            let pos = add(endpoints[0], mul(sub(endpoints[1], endpoints[0]), t));
-            let [x, y] = camera
-                .flat(placed.world(pos))
-                .map(|v| (v * camera.px - 0.00002).floor() as i32);
-            let Some(ix) = frame.index(x, y) else {
-                continue;
-            };
-            if sights[ix].among != 0 {
-                continue;
-            }
-            // Use the surface depth at the subpixel sample, so the repair
-            // can still be hidden by a closer piece of the model.
-            let world = placed.world(pos);
-            let depth = world[1] / camera.away()[1];
-            if let Some((near, far)) = self.crossed(pos) {
-                sights[ix].meets(0, depth + near, depth + far);
-            }
-        }
-    }
-
     fn crossed(&self, from: V3) -> Option<(f32, f32)> {
         let round = match self.round {
             Round::No => (f32::MIN, f32::MAX),
             Round::Faces(faces, more) => return faces.crossed(from, self.way, more),
+            Round::Taper(shape) => return crate::depth::crossed(&shape, from, self.way, 0.),
             Round::Egg(scale) => through(each(from, scale), each(self.way, scale), 1.0)?,
             Round::Rod(foot, axis, r) => {
                 let off = |v: V3| sub(v, mul(axis, dot(v, axis)));
@@ -538,7 +468,7 @@ impl Veil {
             k.map_or(NOTHING, |k| self.away[k])
         };
         let mut behind = false;
-        // A filled notch is as near as what is beside it.
+        // Keep the neighbours of exposed edges available for shading.
         let across = spread(sights.iter().map(|s| s.near).collect(), w, 1, f32::min);
         let mut open = Vec::with_capacity(across.len());
         for (i, near) in across.into_iter().enumerate() {
@@ -578,7 +508,7 @@ fn spread<T: Copy>(cells: Vec<T>, wide: usize, far: usize, join: impl Fn(T, T) -
 
 fn follow(solid: &Solid, sight: &Sight, from: V3, way: V3, px: f32) -> f32 {
     let Sight { near, far, among } = *sight;
-    let close = 0.02 / px;
+    let close = 0.001 / px;
     let mut t = near;
     let mut last = (f32::MAX, 1.0);
     for _ in 0..64 {
@@ -589,7 +519,11 @@ fn follow(solid: &Solid, sight: &Sight, from: V3, way: V3, px: f32) -> f32 {
         // Close to a surface met fairly squarely, the last step tells where it is.
         let slope = (last.0 - d) / last.1;
         if d < 0.4 / px && slope > 0.25 && slope <= 1.01 {
-            return t + d / slope;
+            // An extrapolated step may pass the rim without touching it.
+            let hit = t + d / slope;
+            if hit <= far && solid.distance(add(from, mul(way, hit)), among).0 < close {
+                return hit;
+            }
         }
         last = (d, d.max(close));
         t += last.1;
@@ -597,7 +531,6 @@ fn follow(solid: &Solid, sight: &Sight, from: V3, way: V3, px: f32) -> f32 {
             return NOTHING;
         }
     }
-    // Skimming along a surface: it is as good as touched.
     let (d, _) = solid.distance(add(from, mul(way, t)), among);
-    if d < 0.2 / px { t } else { NOTHING }
+    if d < close { t } else { NOTHING }
 }

@@ -23,7 +23,14 @@ pub extern "C" fn stride() -> usize {
 }
 
 thread_local! {
+    static MASK: RefCell<[u8;N*N]> = const {RefCell::new([0;N*N])};
     static OUTPUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+/// One bit per solid, computed from the projected vertices by the inspector.
+#[unsafe(no_mangle)]
+pub extern "C" fn mask() -> *mut u8 {
+    MASK.with_borrow_mut(|m| m.as_mut_ptr())
 }
 
 /// RGB and coverage per game pixel, then the projected vertices of the
@@ -41,9 +48,11 @@ pub extern "C" fn bake(
     y: f32,
     ink: u32,
     continuous: u32,
+    area: u32,
 ) -> *const u8 {
     let len = size.clamp(2., 48.) / PX;
-    let r = len / 2.;
+    let pair = kind == 4 || kind == 5;
+    let r = if pair { len / 4. } else { len / 2. };
     let half = width.clamp(1., size.max(1.).min(48.)) / (2. * PX);
     let sides = sides.clamp(3, 8);
     let mut points = Vec::new();
@@ -68,7 +77,7 @@ pub extern "C" fn bake(
     let (shape, at, turn) = match kind {
         0 => {
             for z in [-thick, thick] {
-                ring(160, r, z);
+                ring(512, r, z);
             }
             (
                 Shape::Drum {
@@ -90,7 +99,7 @@ pub extern "C" fn bake(
             }
             (Shape::Box([r; 3], 0.), [0.; 3], [0.; 3])
         }
-        2 => {
+        2 | 4 | 5 => {
             for z in [0., 2. * thick] {
                 ring(sides, r, z);
             }
@@ -116,7 +125,7 @@ pub extern "C" fn bake(
     let offset = [x.clamp(-1., 1.) / PX, 0., -y.clamp(-1., 1.) / PX];
     let base = [tilt, spin, 0.];
     let local = [0., 0., yaw];
-    let model = Model {
+    let mut model = Model {
         front: 1.,
         clips: [("idle".into(), Clip::still())].into(),
         skins: vec![Skin {
@@ -161,20 +170,86 @@ pub extern "C" fn bake(
         }],
         ..Default::default()
     };
-    let b = Baker::new(&model, PX as u16)
-        .continuous(continuous != 0)
-        .bake("idle", 0, Dir8::S);
+    if pair {
+        // The two regular prisms face one another. Their centres are one
+        // apothem from the shared edge, or one radius from the shared vertex.
+        let angle = if kind == 4 { 0. } else { 180. / sides as f32 };
+        let gap = if kind == 4 {
+            r * (std::f32::consts::PI / sides as f32).cos()
+        } else {
+            r
+        };
+        model.skins.push(Skin {
+            ramp: Ref::new(1),
+            ..model.skins[0].clone()
+        });
+        for i in 0..2 {
+            let part = Part {
+                skin: i,
+                at: [0., -thick, if i == 0 { gap } else { -gap }],
+                turn: [-90., angle + 180. * i as f32, 0.],
+                ..model.parts[0].clone()
+            };
+            if i == 0 {
+                model.parts[0] = part;
+            } else {
+                model.parts.push(part);
+            }
+        }
+    }
+    let orient = Mat::turn(base).then(&Mat::turn(local));
+    let vertices: Vec<_> = model
+        .parts
+        .iter()
+        .flat_map(|part| {
+            let rotation = Mat::turn(part.turn);
+            points.iter().map(move |&v| {
+                let p = add(
+                    offset,
+                    orient.times(each(scale, add(part.at, rotation.times(v)))),
+                );
+                [p[0] * PX, -p[2] * PX]
+            })
+        })
+        .collect();
+    let baker = Baker::new(&model, PX as u16).continuous(continuous != 0);
+    let b = if area != 0 {
+        MASK.with_borrow(|mask| {
+            let keep = |s: usize, x: i32, y: i32| {
+                let col = x + N as i32 / 2;
+                let row = y + N as i32 / 2;
+                (0..N as i32).contains(&col)
+                    && (0..N as i32).contains(&row)
+                    && mask[row as usize * N + col as usize] & (1 << s) != 0
+            };
+            baker.coverage(&keep).bake("idle", 0, Dir8::S)
+        })
+    } else {
+        baker.bake("idle", 0, Dir8::S)
+    };
     let palette = Palette {
-        rows: vec![[
-            [47, 40, 82, 255],
-            [52, 68, 124, 255],
-            [55, 107, 158, 255],
-            [75, 158, 188, 255],
-            [110, 204, 217, 255],
-            [165, 234, 225, 255],
-            [229, 255, 234, 255],
-            [19, 15, 37, 255],
-        ]],
+        rows: vec![
+            [
+                [47, 40, 82, 255],
+                [52, 68, 124, 255],
+                [55, 107, 158, 255],
+                [75, 158, 188, 255],
+                [110, 204, 217, 255],
+                [165, 234, 225, 255],
+                [229, 255, 234, 255],
+                [19, 15, 37, 255],
+            ],
+            [
+                [80, 37, 78, 255],
+                [132, 48, 84, 255],
+                [181, 63, 90, 255],
+                [216, 94, 98, 255],
+                [248, 139, 112, 255],
+                [255, 182, 134, 255],
+                [255, 224, 177, 255],
+                [36, 17, 45, 255],
+            ],
+        ],
         scum: vec![],
     };
     OUTPUT.with_borrow_mut(|out| {
@@ -195,15 +270,10 @@ pub extern "C" fn bake(
             out[j + 3] = t.cover as u8;
         }
         // Keep this independent of tracing, minimum thickness and the ink pass.
-        let orient = Mat::turn(base).then(&Mat::turn(local));
-        out.extend((points.len() as u32).to_le_bytes());
-        for v in points {
-            let p = add(
-                offset,
-                orient.times(each(scale, add(at, Mat::turn(turn).times(v)))),
-            );
-            for d in [p[0], -p[2]] {
-                out.extend((d * PX).to_le_bytes());
+        out.extend((vertices.len() as u32).to_le_bytes());
+        for v in vertices {
+            for d in v {
+                out.extend(d.to_le_bytes());
             }
         }
         out.as_ptr()
@@ -227,17 +297,17 @@ mod tests {
 
     #[test]
     fn exact_edges() {
-        bake(0, 346.2, 31.1, 0., 18., 1., 5, 0., 0., 0, 1);
+        bake(0, 346.2, 31.1, 0., 18., 1., 5, 0., 0., 0, 1, 0);
         assert_eq!(fill().len(), 236);
         // Pixel centres lie on both sides of this blade. Only one side owns them.
-        bake(3, 0., 0., 0., 18., 1., 5, 0., 0., 0, 1);
+        bake(3, 0., 0., 0., 18., 1., 5, 0., 0., 0, 1, 0);
         assert_eq!(fill().len(), 18);
     }
 
     #[test]
     fn thin_blade_stays_connected() {
         for spin in 0..360 {
-            bake(3, spin as f32, 0., 68., 18., 1., 5, 0.25, 0.4, 0, 1);
+            bake(3, spin as f32, 0., 68., 18., 1., 5, 0.25, 0.4, 0, 1, 0);
             let mut cells = fill();
             let mut stack = vec![cells.pop_first().expect("visible blade")];
             while let Some(p) = stack.pop() {

@@ -620,7 +620,13 @@ impl Solid {
             left &= left - 1;
             let m = &self.pieces[i];
             let inside = m.placed.inside(world);
+            // The search bounds allow half a pixel of slack. The visible
+            // surface keeps its authored dimensions. Membranes need the
+            // minimum thickness over the entire sheet, not just its edges.
             let mut d = m.placed.distance(inside);
+            if !matches!(m.placed.shape, Shape::Web { .. }) {
+                d += m.placed.grown;
+            }
             if m.grain.is_some() {
                 let most = stands_out(m.grain);
                 if most > 0.0 {

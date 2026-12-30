@@ -138,7 +138,7 @@ impl Behind {
 
 /// Between which distances a line is inside a shape. None of the shapes that matter here has a hollow, so it is one
 /// stretch; rings and bent blades are taken as the slabs they fit in.
-fn crossed(shape: &Shape, from: V3, way: V3, more: f32) -> Option<(f32, f32)> {
+pub(super) fn crossed(shape: &Shape, from: V3, way: V3, more: f32) -> Option<(f32, f32)> {
     let egg = |half: V3| {
         let scale = half.map(|h| 1.0 / (h + more));
         through(each(from, scale), each(way, scale), 1.0)
@@ -190,8 +190,19 @@ fn along(rods: impl Iterator<Item = Rod>, from: V3, way: V3, more: f32) -> Optio
 fn limb(from: V3, way: V3, to: V3, [start, end]: [f32; 2]) -> Option<(f32, f32)> {
     let long = len(to);
     let ends = [through(from, way, start), through(sub(from, to), way, end)];
-    let middle =
-        (long > 1e-6).then(|| frustum(from, way, mul(to, 1.0 / long), (0.0, start), (long, end)));
+    // The side is tangent to the two spheres. Joining their equators
+    // pinches a tapered limb and drops pixels near its narrower end.
+    let middle = (long > (start - end).abs().max(1e-6)).then(|| {
+        let sin = (start - end) / long;
+        let cos = (1. - sin * sin).sqrt();
+        frustum(
+            from,
+            way,
+            mul(to, 1. / long),
+            (start * sin, start * cos),
+            (long + end * sin, end * cos),
+        )
+    });
     let all = ends.into_iter().chain(middle).flatten();
     all.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
 }

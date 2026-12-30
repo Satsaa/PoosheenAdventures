@@ -29,6 +29,7 @@ pub struct Baker<'a> {
     eye_snap: crate::face::EyeSnap,
     rig_snap: RigSnap,
     continuous: bool,
+    coverage: Option<&'a (dyn Fn(usize, i32, i32) -> bool + Sync)>,
 }
 
 /// The room a clip needs in one view, the same for all its drawings.
@@ -119,6 +120,7 @@ impl<'a> Baker<'a> {
             eye_snap: Default::default(),
             rig_snap: RigSnap::default(),
             continuous: true,
+            coverage: None,
         }
     }
 
@@ -140,6 +142,13 @@ impl<'a> Baker<'a> {
     #[must_use]
     pub const fn continuous(mut self, enabled: bool) -> Self {
         self.continuous = enabled;
+        self
+    }
+
+    /// Inspector only. Reject centre hits before continuity, occlusion and ink.
+    #[must_use]
+    pub fn coverage(mut self, accept: &'a (dyn Fn(usize, i32, i32) -> bool + Sync)) -> Self {
+        self.coverage = Some(accept);
         self
     }
 
@@ -467,6 +476,7 @@ impl<'a> Baker<'a> {
             clip.above,
             frame,
             self.continuous,
+            self.coverage,
             |s| skin(&solids[s]).is_none_or(|k| k.sheer <= 0.0),
         );
         let bare: Vec<bool> = solids

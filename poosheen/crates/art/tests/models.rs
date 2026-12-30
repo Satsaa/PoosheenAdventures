@@ -991,3 +991,132 @@ fn the_water_of_a_well_lies_deep() {
     }
     assert!(many > 0, "no wells");
 }
+
+/// Check the coloured interior itself. A dark outline can hide a broken shaft.
+fn interior(b: &Bitmap) -> std::collections::BTreeSet<(i32, i32)> {
+    let w = i32::from(b.w);
+    b.texels
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| t.cover == Cover::Full)
+        .map(|(i, _)| (i as i32 % w - b.pivot.x, i as i32 / w - b.pivot.y))
+        .collect()
+}
+
+fn contiguous(b: &Bitmap) -> bool {
+    let mut left = interior(b);
+    let Some(start) = left.pop_first() else {
+        return false;
+    };
+    let mut next = vec![start];
+    while let Some((x, y)) = next.pop() {
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                if left.remove(&(x + dx, y + dy)) {
+                    next.push((x + dx, y + dy));
+                }
+            }
+        }
+    }
+    left.is_empty()
+}
+
+#[test]
+fn thin_features_survive_assembly_rotation_and_reflection() {
+    let mut m = CONTENT.models[CONTENT.models.find("sword").unwrap()].clone();
+    // The actual sword has a rounded blade and a tapered tip on the same solid.
+    m.parts.truncate(2);
+    m.skins[1].bare = true;
+    for px in SIZES {
+        for angle in 0..180 {
+            m.bones[0].turn = [0., angle as f32, 72.];
+            let b = Baker::new(&m, px).bake("idle", 0, Dir8::S);
+            assert!(contiguous(&b), "sword at {px}, {angle} degrees");
+        }
+    }
+    m.size = 1.;
+    m.front = 1.;
+    m.bones[0].at = [0.25 / 32., 0., -0.4 / 32.];
+    let length = 18. / 32.;
+    let r = 0.5 / 32.;
+    let shard = Shape::Crystal {
+        sides: 4.,
+        foot: r * 2f32.sqrt(),
+        wide: r * 2f32.sqrt(),
+        at: 0.8,
+        height: length,
+        tip: [0.; 2],
+        cut: 0.,
+        uneven: 0.,
+    };
+    let to = [0., 0., length];
+    for shape in [
+        shard,
+        Shape::Blade {
+            half: r,
+            length,
+            thick: 0.004,
+            bend: 0.,
+        },
+        Shape::Bough {
+            to,
+            bow: [0.05, 0., 0.],
+            sway: [-0.04, 0., 0.],
+            from_r: r,
+            to_r: 0.002,
+        },
+        Shape::Limb {
+            to,
+            from_r: r,
+            to_r: 0.002,
+        },
+        Shape::Cone {
+            height: length,
+            base: r,
+            tip: 0.002,
+        },
+    ] {
+        m.parts[0].shape = shape;
+        m.parts[0].at = [0.; 3];
+        m.parts[1].shape = Shape::Ball(0.026);
+        m.parts[1].at = [0.; 3];
+        for angle in 0..180 {
+            m.bones[0].turn = [0., angle as f32, 78.];
+            for baker in [Baker::new(&m, 32), Baker::mirrored(&m, 32)] {
+                let b = baker.bake("idle", 0, Dir8::S);
+                assert!(
+                    contiguous(&b),
+                    "{shape:?} at {angle} degrees {:?}",
+                    interior(&b)
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn continuity_respects_cuts_and_foreground_depth() {
+    let mut m = CONTENT.models[CONTENT.models.find("sword").unwrap()].clone();
+    m.bones[0].turn = [0.; 3];
+    m.size = 1.;
+    m.front = 1.;
+    m.parts.truncate(2);
+    m.skins[1].bare = true;
+    m.parts[0].shape = Shape::Box([0.004, 0.004, 0.25], 0.);
+    m.parts[0].at = [0.; 3];
+    m.parts[1].shape = Shape::Box([0.1, 0.1, 0.0625], 0.);
+    m.parts[1].at = [0.; 3];
+    m.parts[1].join = Join::Cut;
+    let b = Baker::new(&m, 32).bake("idle", 0, Dir8::S);
+    let cells = interior(&b);
+    assert_eq!(cells.len(), 12);
+    assert!(cells.iter().all(|&(_, y)| !(-2..2).contains(&y)));
+    m.parts[1].join = Join::Hard;
+    m.parts[1].skin = 0;
+    m.skins[0].bare = true;
+    m.parts[1].at[1] = 0.5;
+    let b = Baker::new(&m, 32).bake("idle", 0, Dir8::S);
+    let at = |y| b.get(b.pivot.x - 1, b.pivot.y + y).unwrap().ramp;
+    assert_eq!(at(0), at(1));
+    assert_ne!(at(0), at(4));
+}

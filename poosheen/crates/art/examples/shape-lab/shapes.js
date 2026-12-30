@@ -5,7 +5,7 @@ const screenCanvas = el('screen'), ctx = screenCanvas.getContext('2d')
 const image = el('native'), nativeCtx = image.getContext('2d')
 const params = new URLSearchParams(location.search)
 const state = {}, inputs = {}
-const toggles = ['ink','diff','edge','grid','join']
+const toggles = ['ink','diff','edge','grid','join','area']
 let engine, drag, playing = false, previous, kind = 3
 const number = (v,min,max) => Math.min(max,Math.max(min,v))
 function control(group,id,label,unit,min,max,step,initial) {
@@ -46,7 +46,9 @@ function select(k) {
   kind = k
   shapes.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===k)))
   inputs.width.row.hidden = k!==3
-  inputs.sides.row.hidden = k!==2
+  inputs.sides.row.hidden = k!==2 && k<4
+  el('earlier').disabled = k>=4 || el('area').checked
+  if(k>=4 && el('earlier').checked){el('earlier').checked=false;load();return}
   draw()
 }
 shapes.forEach((b,i)=>b.onclick=()=>select(i))
@@ -94,6 +96,47 @@ function coverage(kind,polygon,turn,tilt,yaw,size,x,y){
     return polygon.every((a,k)=>cross(a,polygon[(k+1)%polygon.length],point)>=0)
   }
 }
+// Clip the convex projected face against the four sides of a pixel.
+// Row clipping is shared across the scanline. No colour averaging.
+function clip(poly,axis,at,sign){
+  const out=[]
+  let a=poly.at(-1)
+  for(const b of poly){
+    const u=(a[axis]-at)*sign,v=(b[axis]-at)*sign
+    if((u>=0)!==(v>=0)){
+      const t=u/(u-v)
+      out.push([a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])])
+    }
+    if(v>=0)out.push(b)
+    a=b
+  }
+  return out
+}
+function strip(poly,axis,at){
+  return clip(clip(poly,axis,at,1),axis,at+1,-1)
+}
+function areaOf(poly){
+  let twice=0
+  for(let k=2;k<poly.length;k++)twice+=cross(poly[0],poly[k-1],poly[k])
+  return Math.abs(twice)/2
+}
+function areas(poly,n){
+  const out=new Float64Array(n*n)
+  const bounds=(ps,a)=>[Math.floor(Math.min(...ps.map(p=>p[a]))),Math.ceil(Math.max(...ps.map(p=>p[a])))]
+  const [y0,y1]=bounds(poly,1)
+  for(let j=y0;j<y1;j++){
+    const row=strip(poly,1,j)
+    const [x0,x1]=bounds(row,0)
+    for(let i=x0;i<x1;i++)out[(j+n/2)*n+i+n/2]=areaOf(strip(row,0,i))
+  }
+  return out
+}
+let inspect, chosen
+function probe(e){
+  const box=screenCanvas.getBoundingClientRect()
+  chosen=[(e.clientX-box.x)/box.width-.5,(e.clientY-box.y)/box.height-.5]
+  inspect?.()
+}
 function draw() {
   if(!engine)return
   if(kind===3){
@@ -102,22 +145,39 @@ function draw() {
     if(state.width>inputs.width.max)set('width',inputs.width.max)
   }
   const {turn,tilt,yaw,size,width,sides,x,y}=state
-  const bake = connect=>engine.bake(kind,turn,tilt,yaw,size,width,sides,x,y,+el('ink').checked,+connect)
-  // The comparison renders the very same pose without continuity. Copy
-  // before the next bake reuses the WebAssembly output buffer.
-  let raw
-  if(el('diff').checked && el('join').checked && !el('earlier').checked){
-    const ref=bake(false)
-    raw=new Uint8Array(engine.memory.buffer,ref,engine.stride()**2*4).slice()
-  }
-  const offset=bake(el('join').checked)
-  const buffer = engine.memory.buffer, stride = engine.stride()
-  const data = new Uint8Array(buffer,offset,stride*stride*4)
-  const count = new Uint32Array(buffer,offset+data.length,1)[0]
-  const verts = new Float32Array(buffer,offset+data.length+4,2*count)
-  const polygon = hull(Array.from({length:count},(_,i)=>[verts[2*i],verts[2*i+1]]))
-  const test = coverage(kind,polygon,turn,tilt,yaw,size,x,y)
+  const area=el('area').checked
+  el('earlier').disabled=kind>=4 || area
+  el('area').disabled=el('earlier').checked
+  const stride=engine.stride()
+  const bake = (connect,mask=area)=>engine.bake(kind,turn,tilt,yaw,size,width,sides,x,y,+el('ink').checked,+connect,+mask)
+  const base=bake(false,false)
+  const start=base+stride*stride*4
+  const count=new Uint32Array(engine.memory.buffer,start,1)[0]
+  const verts=new Float32Array(engine.memory.buffer,start+4,2*count)
+  const vertices=Array.from({length:count},(_,i)=>[verts[2*i],verts[2*i+1]])
+  const polygons=kind<4?[hull(vertices)]:[hull(vertices.slice(0,count/2)),hull(vertices.slice(count/2))]
+  const tests=polygons.map(poly=>coverage(kind,poly,turn,tilt,yaw,size,x,y))
+  const fractions=polygons.map(poly=>areas(poly,stride))
+  const mask=new Uint8Array(stride*stride)
+  // Discard floating point noise at an exact half-pixel tie.
+  fractions.forEach((f,s)=>f.forEach((v,i)=>{if(v>0.5000001)mask[i]|=1<<s}))
+  if(area)new Uint8Array(engine.memory.buffer,engine.mask(),mask.length).set(mask)
+  const read=ptr=>new Uint8Array(engine.memory.buffer,ptr,stride*stride*4)
+  const join=el('join').checked&&!el('earlier').checked
+  const raw=el('diff').checked&&join?read(area?bake(false):base).slice():null
+  const data=read(join||area?bake(join):base)
   const half = Math.ceil(size*(kind===1?0.88:kind===3?0.5*Math.hypot(1,Math.min(width/size,1)*1.06):0.52))+4
+  inspect=()=>{
+    if(!chosen){
+      el('probe').textContent=area?'Over 50% per shape. Ties stay empty.'+(join?' Lines may add pixels.':''):'Centre sample · Tap a pixel to measure coverage.'
+      return
+    }
+    const [i,j]=chosen.map(v=>Math.floor(2*half*v))
+    const k=(j+stride/2)*stride+i+stride/2
+    const values=fractions.map((f,s)=>(fractions.length>1?(s?'Coral ':'Blue '):'')+(100*f[k]).toFixed(2)+'%')
+    el('probe').textContent='('+i+', '+j+')  '+values.join(' · ')
+  }
+  inspect()
   const cell = Math.max(1,Math.floor(screenCanvas.clientWidth*devicePixelRatio/(2*half)))
   const dim = 2*half*cell, centre=dim/2
   if(screenCanvas.width!==dim) screenCanvas.width=screenCanvas.height=dim
@@ -138,7 +198,7 @@ function draw() {
       else lines++
     }
     if(el('diff').checked){
-      const inside=test(i+.5,j+.5)
+      const inside=area?mask[p/4]!==0:tests.some(test=>test(i+.5,j+.5))
       if(raw&&raw[p+3]!==255&&cover===255){links++;color='#75ed9e'}
       else if(!inside&&cover===255){extra++;color='#ff668b'}
       if(inside&&cover!==255){missing++;color='#ffdf69'}
@@ -159,8 +219,10 @@ function draw() {
   }
   if(el('edge').checked){
     ctx.beginPath()
-    for(const [u,v] of polygon)ctx.lineTo(centre+u*cell,centre+v*cell)
-    ctx.closePath()
+    for(const polygon of polygons){
+      polygon.forEach(([u,v],k)=>k?ctx.lineTo(centre+u*cell,centre+v*cell):ctx.moveTo(centre+u*cell,centre+v*cell))
+      ctx.closePath()
+    }
     ctx.lineJoin='round'
     ctx.lineWidth=3*devicePixelRatio
     ctx.strokeStyle='#321e3999'
@@ -169,6 +231,7 @@ function draw() {
     ctx.strokeStyle='#ffce85'
     ctx.stroke()
   }
+  el('rule').textContent=area?'Each polygon must cover over half a pixel.':'The reference checks pixel centres with a top-left tie break.'
   el('errors').hidden=!el('diff').checked
   el('info').hidden=el('diff').checked
   el('label').textContent=turn+'°'
@@ -199,11 +262,13 @@ function move(value){
 }
 screenCanvas.onpointerdown=e=>{
   pause()
+  probe(e)
   screenCanvas.setPointerCapture(e.pointerId)
   drag={id:e.pointerId,x:e.clientX,y:e.clientY,turn:state.turn,tilt:state.tilt}
 }
 screenCanvas.onlostpointercapture=()=>{drag=undefined}
 screenCanvas.onpointermove=e=>{
+  probe(e)
   if(drag?.id!==e.pointerId)return
   const factor=180/screenCanvas.clientWidth
   set('tilt',drag.tilt+(e.clientY-drag.y)*factor)
@@ -222,7 +287,7 @@ for(const button of document.querySelectorAll('.stops button')){
 el('reset').onclick=()=>{
   pause()
   for(const [id,item] of Object.entries(inputs))set(id,id==='turn'?0:item.initial)
-  for(const id of toggles)el(id).checked=id!=='diff'
+  for(const id of toggles)el(id).checked=id!=='diff'&&id!=='area'
   draw()
 }
 el('save').onclick=()=>{
