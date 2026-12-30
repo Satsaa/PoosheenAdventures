@@ -99,11 +99,10 @@ pub fn append(model: &mut Model, kind: u32, length: f32, half: f32, scale: &mut 
     model.bones[1].swell = scale.map(|v| v - 1.);
 }
 
-// Return local vertices and a local direction for balancing the feature.
-// A zero direction lets a non-directional primitive use its screen bounds.
-pub fn geometry(shape: Shape) -> (Vec<[f32; 3]>, [f32; 3]) {
+// Supply the actual unprojected vertices only. The coverage algorithm
+// derives directions from geometry after the pose and projection.
+pub fn geometry(shape: Shape) -> Vec<[f32; 3]> {
     let mut points = Vec::new();
-    let mut axis = [0.; 3];
     let mut ring = |count: u32, r: f32, z: f32| {
         for k in 0..count {
             let a = std::f32::consts::TAU * (k as f32 + 0.5) / count as f32;
@@ -119,9 +118,6 @@ pub fn geometry(shape: Shape) -> (Vec<[f32; 3]>, [f32; 3]) {
                     }
                 }
             }
-            if x != z {
-                axis[0] = 1.
-            }
         }
         Shape::Drum { r, .. } => ring(1024, r, 0.),
         Shape::Crystal {
@@ -134,7 +130,6 @@ pub fn geometry(shape: Shape) -> (Vec<[f32; 3]>, [f32; 3]) {
         } => {
             ring(sides as u32, foot, 0.);
             if height > 0. {
-                axis[2] = 1.;
                 ring(sides as u32, wide, height * at);
                 if at < 1. {
                     points.push([0., 0., height]);
@@ -143,5 +138,5 @@ pub fn geometry(shape: Shape) -> (Vec<[f32; 3]>, [f32; 3]) {
         }
         _ => unreachable!(),
     }
-    (points, axis)
+    points
 }

@@ -53,7 +53,7 @@ fn pixel(x: i32, y: i32) -> Option<usize> {
 
 /// RGB and coverage per game pixel, then the projected vertices of the
 /// solids in pixel units, as pairs of floats. Followed by part count and
-/// (vertex count, projected axis x, y) per part. The next bake replaces it.
+/// the vertex count per part. The next bake replaces it.
 #[unsafe(no_mangle)]
 pub extern "C" fn bake(
     kind: u32,
@@ -190,9 +190,8 @@ pub extern "C" fn bake(
     assert!(model.parts.len() <= u16::BITS as usize);
     for part in &model.parts {
         let rotation = Mat::turn(part.turn);
-        let (points, axis) = fixtures::geometry(part.shape);
-        let dir = orient.times(each(scale, rotation.times(axis)));
-        ranges.push((points.len() as u32, dir[0], -dir[2]));
+        let points = fixtures::geometry(part.shape);
+        ranges.push(points.len() as u32);
         for v in points {
             let p = add(
                 offset,
@@ -277,10 +276,8 @@ pub extern "C" fn bake(
             }
         }
         out.extend((ranges.len() as u32).to_le_bytes());
-        for (count, x, y) in ranges {
+        for count in ranges {
             out.extend(count.to_le_bytes());
-            out.extend(x.to_le_bytes());
-            out.extend(y.to_le_bytes());
         }
         out.as_ptr()
     })

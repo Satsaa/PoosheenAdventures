@@ -16,7 +16,7 @@ function blade(angle,tilt=0){
     .map(([x,y])=>[x*c-y*s,x*s+y*c])
   const across=Math.abs(c)>=Math.abs(s)?1:n
   const raw=balanceSpans(areas(polygon,n),n,across,polygon)
-  const {spans,mask}=sampleParts([{polygon,axis:[s,-c]}],n,true,true,new Float32Array(2*n*n),true,false)
+  const {spans,mask}=sampleParts([{polygon}],n,true,true,new Float32Array(2*n*n),true)
   return [raw,supportedMask(raw,n,across),spans,mask]
 }
 function strips(mask,step){
@@ -73,10 +73,10 @@ test('a partially covered straight end retains both corners as it turns',()=>{
 
 test('blade and guard cover the crossing independently and leave four open corners',()=>{
   const parts=[
-    {polygon:[[-2,-6],[0,-10],[2,-6],[2,9],[-2,9]],axis:[0,-1]},
-    {polygon:[[-8,2],[8,2],[8,4],[-8,4]],axis:[1,0]}
+    {polygon:[[-2,-6],[0,-10],[2,-6],[2,9],[-2,9]]},
+    {polygon:[[-8,2],[8,2],[8,4],[-8,4]]}
   ]
-  const {mask}=sampleParts(parts,n,true,true,new Float32Array(4*n*n),true,false)
+  const {mask}=sampleParts(parts,n,true,true,new Float32Array(4*n*n),true)
   const at=(x,y)=>mask[(n/2+y)*n+n/2+x]
   assert.deepEqual(parts.map(p=>p.across),[1,n])
   assert.equal(at(0,3),3)
@@ -87,10 +87,10 @@ test('blade and guard cover the crossing independently and leave four open corne
 
 test('triangle corners follow their medians and a shared diagonal has a single owner',()=>{
   const parts=[
-    {polygon:[[-6,-6],[6,-6],[6,6]],axis:[0,0]},
-    {polygon:[[-6,-6],[6,6],[-6,6]],axis:[0,0]}
+    {polygon:[[-6,-6],[6,-6],[6,6]]},
+    {polygon:[[-6,-6],[6,6],[-6,6]]}
   ]
-  const {mask}=sampleParts(parts,n,true,true,new Float32Array(4*n*n),true,true)
+  const {mask}=sampleParts(parts,n,true,true,new Float32Array(4*n*n),true)
   assert.deepEqual(parts[0].corners.map(v=>v.across),[n,1,1])
   for(let y=-6;y<6;y++)for(let x=-6;x<6;x++){
     const bit=mask[(n/2+y)*n+n/2+x]
@@ -107,11 +107,54 @@ test('straight sides of the 44.7° box stay independent of the opposite edge',()
     const polygon=box.map(([x,y])=>[x>0?x+shift:x,y])
     const f=areas(polygon,size)
     for(const local of [false,true]){
-      const {mask}=sampleParts([{polygon,axis:[0,0]}],size,true,true,new Float32Array(2*size*size),local,false)
+      const {mask}=sampleParts([{polygon}],size,true,true,new Float32Array(2*size*size),local)
       for(let y=-15;y<=18;y++)for(let x=-25;x<-5;x++){
         const k=(y+size/2)*size+x+size/2
         assert.equal(mask[k],+(f[k]>.5),'left edge at '+[x,y,shift,local])
       }
     }
   }
+})
+
+test('broad oblique corners keep their own coverage through a full turn',()=>{
+  const shape=[[0,0],[.792,-4.828],[6.010,-5.594],[8.444,-1.239],[4.729,2.218]]
+  const offsets=new Float32Array(4*n*n)
+  for(let turn=0;turn<360;turn++){
+    const c=Math.cos(turn*Math.PI/180),s=Math.sin(turn*Math.PI/180)
+    for(const [u,v] of [[0,0],[.19,.38]]){
+      const parts=[1,-1].map(sign=>({polygon:shape.map(([x,y])=>[
+        u+sign*(x*c-y*s),v+sign*(x*s+y*c)
+      ])}))
+      for(const local of [false,true]){
+        const {spans,strict}=sampleParts(parts,n,true,false,offsets,local)
+        assert.deepEqual(spans,strict,'turn '+[turn,u,v,local])
+      }
+    }
+  }
+})
+
+test('subpixel strips stay connected when split evenly across a grid line',()=>{
+  for(const swap of [false,true]){
+    const polygon=[[-.36,-7],[.36,-7],[.36,7],[-.36,7]].map(([x,y])=>swap?[y,-x]:[x,y])
+    const {mask,strict}=sampleParts([{polygon}],n,true,true,new Float32Array(2*n*n),true)
+    assert.equal(strict.some(Boolean),false)
+    const runs=strips(mask,swap?n:1).filter(row=>row.includes('1'))
+    assert.equal(runs.length,14)
+    assert.equal(new Set(runs).size,1)
+    assert.equal(runs[0].replaceAll('0','').length,1)
+  }
+})
+
+test('only shared edges pool coverage, preserving independent overlapping layers',()=>{
+  const rect=(l,t,r,b)=>({polygon:[[l,t],[r,t],[r,b],[l,b]]})
+  const parts=[rect(-4,-4,.4,4),rect(.4,0,4,.4),rect(.4,.4,4,4),
+               rect(-2,-2,2,2),rect(4,4,6,6)]
+  const {mask}=sampleParts(parts,n,true,true,new Float32Array(10*n*n),true)
+  const k=n/2*(n+1)
+  // Three adjoining pieces cover 40%, 24% and 36%. The independent
+  // layer underneath still participates in the depth test.
+  assert.equal(mask[k],1|8)
+  for(const part of parts.slice(0,3))assert.ok(part.seam.has(k))
+  assert.equal(parts[3].seam,null)
+  assert.equal(parts[4].seam,null)
 })

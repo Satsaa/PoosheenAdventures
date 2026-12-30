@@ -139,6 +139,16 @@ function areas(poly,n){
   }
   return out
 }
+// A cap terminates a constant-width strip. Its two adjoining edges
+// extend into the part in parallel. A shallow slope alone says nothing
+// about that topology. Compare directions in projected pixel space.
+function capsStrip(poly,i){
+  const a=poly[i],b=poly[(i+1)%poly.length]
+  const p=poly[(i+poly.length-1)%poly.length],q=poly[(i+2)%poly.length]
+  const ux=p[0]-a[0],uy=p[1]-a[1],vx=q[0]-b[0],vy=q[1]-b[1]
+  const length=Math.hypot(ux,uy)*Math.hypot(vx,vy)
+  return ux*vx+uy*vy>0&&Math.abs(ux*vy-uy*vx)<=1e-5*length
+}
 // A flat end can partly cover a whole row of cells. Rounding that area
 // as a width tapers the end. When both corners are within one pixel in
 // depth, round the depth of the edge as a unit and retain its width.
@@ -155,7 +165,7 @@ function endCorrections(polygon,n,across){
     const a=polygon[i],b=polygon[(i+1)%polygon.length]
     const width=Math.abs(a[side]-b[side])
     const lo=Math.min(a[depth],b[depth]),hi=Math.max(a[depth],b[depth])
-    if(width<1.5||hi-lo>=1||max-min<2)continue
+    if(width<1.5||hi-lo>=1||max-min<2||!capsStrip(polygon,i))continue
     const sign=lo===min?-1:hi===max?1:0
     if(!sign)continue
     // Integrate the signed distance to the chosen pixel boundary. If the
@@ -172,7 +182,7 @@ function endCorrections(polygon,n,across){
       delta[n/2+Math.floor(mid)]+=sign*width*(edge-mid)
     }
   }
-  return {delta,inward}
+  return {delta,inward,min,max}
 }
 // Two distant straight boundaries must not trade pixels as the other
 // edge moves across the grid. Pool across a taper only where both edges
@@ -196,7 +206,7 @@ function taperStrips(polygon,n,across){
 // area once, then choose the contiguous run with the greatest overlap.
 // All decisions use this pose alone, including ties on a grid boundary.
 function balanceSpans(f,n,across,polygon){
-  const {delta,inward}=endCorrections(polygon,n,across)
+  const {delta,inward,min,max}=endCorrections(polygon,n,across)
   const taper=taperStrips(polygon,n,across)
   const mask=new Uint8Array(n*n)
   const along=across===1?n:1
@@ -212,7 +222,9 @@ function balanceSpans(f,n,across,polygon){
     }
     // Distinct, already-covered cells are independent edge samples.
     // Balance a split subpixel stroke, a taper or the depth of a flat end.
-    const split=!covered&&hi-lo===2
+    // A stroke continues through the strip. Two fragments at an extremal
+    // vertex alone do not constitute a stroke.
+    const split=!covered&&hi-lo===2&&row-n/2>=min&&row-n/2+1<=max
     if(!split&&!taper[row]&&!inward[row]&&!delta[row]){
       for(let j=lo,k=start+j*across;j<hi;j++,k+=across)mask[k]=+(f[k]>.5000001)
       continue
@@ -306,7 +318,7 @@ function spanOffsets(mask,coverage,polygon,n,offsets){
     }
   })
 }
-// Vertex ranges and projected local axes come from the same posed solids
+// Vertex ranges come from the same posed solids
 // that the baker traces. Never take a single hull around a concave assembly.
 function partsFrom(buffer,start,earlier){
   const view=new DataView(buffer,start)
@@ -316,25 +328,33 @@ function partsFrom(buffer,start,earlier){
   const parts=[]
   let cursor=4
   for(let s=0;s<many;s++){
-    const p=table+4+12*s
+    const p=table+4+4*s
     const length=earlier?count:view.getUint32(p,true)
     const points=[]
     for(let i=0;i<length;i++,cursor+=8){
       points.push([view.getFloat32(cursor,true),view.getFloat32(cursor+4,true)])
     }
-    const axis=earlier?[0,0]:[view.getFloat32(p+4,true),view.getFloat32(p+8,true)]
-    parts.push({polygon:hull(points),axis})
+    parts.push({polygon:hull(points)})
   }
   return parts
 }
-function spanDirection({polygon,axis},n){
-  const extent=k=>{
-    const values=polygon.map(v=>v[k])
-    return Math.max(...values)-Math.min(...values)
+// Compare projected second moments about the centroid. This is the
+// dominant screen axis of the face, independent of vertex count/order.
+function spanDirection({polygon},n){
+  let area=0,mx=0,my=0,xx=0,yy=0
+  for(let i=0;i<polygon.length;i++){
+    const [x,y]=polygon[i],[u,v]=polygon[(i+1)%polygon.length]
+    const w=x*v-y*u
+    area+=w
+    mx+=(x+u)*w
+    my+=(y+v)*w
+    xx+=(x*x+x*u+u*u)*w
+    yy+=(y*y+y*v+v*v)*w
   }
-  const [x,y]=axis.map(Math.abs)
-  if(Math.max(x,y)<1e-5)return extent(1)>=extent(0)?1:n
-  return y>=x?1:n
+  if(Math.abs(area)<1e-8)return 1
+  const varianceX=xx/(6*area)-(mx/(3*area))**2
+  const varianceY=yy/(6*area)-(my/(3*area))**2
+  return varianceY>=varianceX-1e-7?1:n
 }
 // The analytic baker has no mesh diagonals. At each silhouette vertex
 // the previous and next projected vertices define its local triangle.
@@ -380,7 +400,61 @@ function vertexSpans(part,f,n,local){
   }
   return main
 }
-function sampleParts(parts,n,balance,trim,offsets,local,shared){
+// Neighbouring convex pieces traverse a common edge in opposite directions.
+// Require positive length: a point contact or depth overlap is not a seam.
+function sharesSide(a,b){
+  const eps=1e-5
+  return a.some((p,i)=>{
+    const q=a[(i+1)%a.length],dx=q[0]-p[0],dy=q[1]-p[1]
+    const len=Math.hypot(dx,dy)
+    if(len<=eps)return false
+    const along=v=>((v[0]-p[0])*dx+(v[1]-p[1])*dy)/len
+    return b.some((u,j)=>{
+      const v=b[(j+1)%b.length]
+      return Math.abs(cross(p,q,u))<=eps*len&&Math.abs(cross(p,q,v))<=eps*len&&
+        Math.min(len,along(u))-Math.max(0,along(v))>eps
+    })
+  })
+}
+// Collect coverage only among neighbours touching the same cell. The
+// depth test still sees every independent layer at a crossing.
+function resolveSeams(parts,spans,balance){
+  const adjacent=parts.map(()=>0)
+  for(let i=0;i<parts.length;i++)for(let j=0;j<i;j++){
+    if(!sharesSide(parts[i].polygon,parts[j].polygon))continue
+    adjacent[i]|=1<<j
+    adjacent[j]|=1<<i
+  }
+  if(!adjacent.some(Boolean))return
+  const contacts=new Uint16Array(spans.length)
+  parts.forEach(({fraction},s)=>{
+    if(!adjacent[s])return
+    for(let k=0;k<contacts.length;k++)if(fraction[k]>1e-6&&fraction[k]<1)contacts[k]|=1<<s
+  })
+  for(let k=0;k<contacts.length;k++){
+    let left=contacts[k]
+    while(left&(left-1)){
+      let pending=left&-left,group=0,total=0,largest=0,owner=0
+      while(pending){
+        const bit=pending&-pending,s=31-Math.clz32(bit)
+        left&=~bit
+        group|=bit
+        pending=(pending&~bit)|(left&adjacent[s])
+        const amount=parts[s].fraction[k]
+        total+=amount
+        if(amount>largest){largest=amount;owner=bit}
+      }
+      if(!(group&(group-1)))continue
+      if(balance)spans[k]=(spans[k]&~group)|(total>.5000001?owner:0)
+      for(let s=0;s<parts.length;s++)if(group&(1<<s)){
+        parts[s].selected[k]=+(!!(spans[k]&(1<<s)))
+        parts[s].seam??=new Set()
+        parts[s].seam.add(k)
+      }
+    }
+  }
+}
+function sampleParts(parts,n,balance,trim,offsets,local){
   const strict=new Uint16Array(n*n),spans=new Uint16Array(n*n),mask=new Uint16Array(n*n)
   parts.forEach(({polygon},s)=>{
     const bit=1<<s
@@ -398,27 +472,14 @@ function sampleParts(parts,n,balance,trim,offsets,local,shared){
       if(selected[k])spans[k]|=bit
     }
     parts[s].selected=selected
+    parts[s].seam=null
   })
-  // Coplanar parts that share a side have one owner along the cut.
-  // True depth intersections keep both samples for the Rust depth test.
-  if(balance&&shared){
-    const [a,b]=parts
-    for(let k=0;k<mask.length;k++){
-      const left=a.fraction[k],right=b.fraction[k]
-      if(left<=1e-6||right<=1e-6)continue
-      const owner=left+right>.5000001?(left>=right?1:2):0
-      spans[k]=owner
-      a.selected[k]=+(owner===1)
-      b.selected[k]=+(owner===2)
-    }
-  }
-  parts.forEach(({selected,across,fraction,polygon},s)=>{
+  resolveSeams(parts,spans,balance)
+  parts.forEach(({selected,across,fraction,polygon,seam},s)=>{
     const bit=1<<s
     const kept=trim?supportedMask(selected,n,across,fraction):selected
-    for(let k=0;k<kept.length;k++){
-      if(shared&&selected[k]&&parts[1-s].fraction[k]>1e-6)kept[k]=1
-      if(kept[k])mask[k]|=bit
-    }
+    if(seam)for(const k of seam)kept[k]=selected[k]
+    for(let k=0;k<kept.length;k++)if(kept[k])mask[k]|=bit
     if(balance)spanOffsets(kept,fraction,polygon,n,offsets.subarray(s*2*n*n,(s+1)*2*n*n))
   })
   return {strict,spans,mask}
@@ -456,7 +517,7 @@ function draw() {
   const polygons=parts.map(p=>p.polygon)
   const tests=polygons.map(poly=>coverage(kind,poly,turn,tilt,yaw,size,x,y))
   const offsets=balance?new Float32Array(engine.memory.buffer,engine.offsets(),parts.length*stride*stride*2):null
-  const {strict,spans,mask}=sampleParts(parts,stride,balance,area&&el('trim').checked,offsets,local,kind===4)
+  const {strict,spans,mask}=sampleParts(parts,stride,balance,area&&el('trim').checked,offsets,local)
   if(area)new Uint16Array(engine.memory.buffer,engine.mask(),mask.length).set(mask)
   const name=s=>kind===6?['Blade','Guard'][s]:kind===4||kind===5?['Blue','Coral'][s]:'Part '+(s+1)
   const direction=p=>p.across===1?'rows':'columns'
