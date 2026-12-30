@@ -168,12 +168,7 @@ impl Scene<'_> {
                 owns.then_some((there, a, qx, qy, line))
             })
             .min_by(|p, q| p.0.total_cmp(&q.0))
-            .map(|(_, solid, x, y, line)| Drawn {
-                line,
-                solid,
-                x,
-                y,
-            })
+            .map(|(_, solid, x, y, line)| Drawn { line, solid, x, y })
     }
 
     /// Whether the same solid jumps toward the viewer beside this pixel, more than its slope explains.
@@ -245,7 +240,8 @@ impl Scene<'_> {
                 if found.len() < 3 {
                     for k in found {
                         let one = |d: &Drawn| {
-                            self.top[k].is_some_and(|b| self.joined(d.solid, usize::from(b), 0, 0).0)
+                            self.top[k]
+                                .is_some_and(|b| self.joined(d.solid, usize::from(b), 0, 0).0)
                         };
                         out[k] = match out[k] {
                             Some(d) if ink && !one(&d) => Some(Drawn {

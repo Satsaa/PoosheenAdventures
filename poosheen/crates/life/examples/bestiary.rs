@@ -692,7 +692,14 @@ fn asks(of: &str, content: &Content, old: bool) -> Asks {
     let mut all = of.split('+').map(|w| {
         let mut both = w.split('>');
         let first = both.next().expect("an entry");
-        entry(if old { first } else { both.next().unwrap_or(first) }, content)
+        entry(
+            if old {
+                first
+            } else {
+                both.next().unwrap_or(first)
+            },
+            content,
+        )
     });
     Asks([all.next(), all.next()])
 }
@@ -713,7 +720,11 @@ fn one(asked: &str, a: &Args, content: &Content, old: bool) -> (Creature, bool, 
         c.name = of[2].to_owned();
         c.strikes.clear();
         c.going.stride = of.get(3).map_or(0.5, |s| s.parse().expect("tiles"));
-        let n = c.model.clips.get("walk").map_or(8, |w| usize::from(w.frames));
+        let n = c
+            .model
+            .clips
+            .get("walk")
+            .map_or(8, |w| usize::from(w.frames));
         c.going.pace = vec![1.0 / n as f32; n];
         return (c, had, ground);
     }
@@ -729,7 +740,9 @@ fn one(asked: &str, a: &Args, content: &Content, old: bool) -> (Creature, bool, 
         let breed = content.breeds.iter().find(|b| b.1 == of[1]);
         let mut c = circumstances(&["open", "settled"], rank, 0.0);
         c.asks = asked;
-        let mut rng = Rng::new(a.seed).fork(of[1]).nth(of[3].parse().expect("a number"));
+        let mut rng = Rng::new(a.seed)
+            .fork(of[1])
+            .nth(of[3].parse().expect("a number"));
         let s = Species::of_breed(breed.expect("a breed").0, &c, rng.next_u64(), content);
         return (s.member(0, content), true, LANDS[0].2);
     }
@@ -884,7 +897,8 @@ fn reel(a: &Args, content: &Content, palette: &Palette) {
         // Any other clip by its name: `--clip act:sweep`.
         let act = a.clip.as_deref().and_then(|c| c.strip_prefix("act:"));
         let acted = |_: &[String]| -> Vec<String> { act.iter().map(|c| (*c).to_owned()).collect() };
-        let named = ["s", "se", "e", "sw", "n"].map(|v| format!("act:{}-{v}", act.unwrap_or("none")));
+        let named =
+            ["s", "se", "e", "sw", "n"].map(|v| format!("act:{}-{v}", act.unwrap_or("none")));
         let all: [(&str, Clips<'_>, Dir8); 15] = [
             (&named[0], &acted, Dir8::S),
             (&named[1], &acted, Dir8::SE),
@@ -903,7 +917,10 @@ fn reel(a: &Args, content: &Content, palette: &Palette) {
             ("blow-w", &blow, Dir8::W),
         ];
         for (what, clips, view) in all {
-            let other = a.clip.as_ref().is_some_and(|c| !what.starts_with(c.as_str()));
+            let other = a
+                .clip
+                .as_ref()
+                .is_some_and(|c| !what.starts_with(c.as_str()));
             if other || (act.is_none() && what.starts_with("act:")) {
                 continue;
             }
@@ -950,7 +967,11 @@ fn reel(a: &Args, content: &Content, palette: &Palette) {
                     // Pebbles that come again after each round of the clip, on ground that goes as fast as feet should.
                     let went = if walks { gone } else { 0.0 };
                     gone += m.going.pace.get(x).copied().unwrap_or(0.0) * round;
-                    let slant = if sx != 0 && sy != 0 { 0.5f32.sqrt() } else { 1.0 };
+                    let slant = if sx != 0 && sy != 0 {
+                        0.5f32.sqrt()
+                    } else {
+                        1.0
+                    };
                     let way = [sx, sy].map(|s| s as f32 * slant);
                     for (i, p) in c.pixels.iter_mut().enumerate() {
                         let at = [(i % w) as i32 - left, (i / w) as i32 - up];
@@ -989,9 +1010,19 @@ fn reel(a: &Args, content: &Content, palette: &Palette) {
                 }
             }
             let lasts: Vec<String> = (rows[1].iter()).map(|d| d.2.to_string()).collect();
-            println!("REEL {}-{what} {} {} {}", of[0], w * k, h * k, lasts.join(","));
+            println!(
+                "REEL {}-{what} {} {} {}",
+                of[0],
+                w * k,
+                h * k,
+                lasts.join(",")
+            );
             save(&plain, 1, &a.out.join(format!("{}-{what}.png", of[0])));
-            save(&boned, 1, &a.out.join(format!("{}-{what}-bones.png", of[0])));
+            save(
+                &boned,
+                1,
+                &a.out.join(format!("{}-{what}-bones.png", of[0])),
+            );
         }
     }
 }

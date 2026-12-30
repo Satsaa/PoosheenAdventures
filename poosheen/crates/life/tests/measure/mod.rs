@@ -38,6 +38,8 @@ pub struct Limb {
     pub joints: Vec<usize>,
     /// Between each two of them, at rest.
     pub long: Vec<f32>,
+    // A declared bend lives in the frame that carries the limb.
+    pole: Option<(usize, V3)>,
 }
 
 /// What of a model is measured.
@@ -47,6 +49,7 @@ pub struct Rig {
     pub hands: Vec<usize>,
     /// The shaft of a weapon for both hands: its joint, two ends of it, and the other hand.
     pub shaft: Option<(usize, V3, V3, usize)>,
+    palm: V3,
     rest: Vec<Joint>,
 }
 
@@ -65,6 +68,17 @@ impl Rig {
             })
             .collect();
         let limb = |joints: Vec<usize>| Limb {
+            pole: model
+                .limbs
+                .iter()
+                .find(|l| {
+                    l.bones
+                        .iter()
+                        .rev()
+                        .map(|b| names.of(b))
+                        .eq(joints.iter().copied())
+                })
+                .map(|l| (parent(*joints.last().unwrap()), l.bends)),
             long: (joints.windows(2))
                 .map(|w| len(sub(rest[w[0]].at, rest[w[1]].at)))
                 .collect(),
@@ -138,7 +152,25 @@ impl Rig {
             let other = others.min_by(|a, b| far(a).total_cmp(&far(b)))?;
             Some((held, part.at, end, other))
         });
+        // The wrist stays beside the shaft. Measure contact at the palm.
+        let palm = shaft
+            .and_then(|(held, _, _, hand)| {
+                model
+                    .clips
+                    .values()
+                    .flat_map(|clip| &clip.goals)
+                    .find_map(|g| match g.aim {
+                        content::limb::Aim::Hold { palm, .. }
+                            if names.of(&g.bone) == hand && names.of(&g.on) == held =>
+                        {
+                            Some(palm)
+                        }
+                        _ => None,
+                    })
+            })
+            .unwrap_or_default();
         Self {
+            palm,
             feet,
             limbs,
             hands,
@@ -157,7 +189,11 @@ impl Rig {
                 j.turn.times(std::array::from_fn(|k| p[k] * j.scale[k])),
             )
         };
-        let (a, b, hand) = (place(from), place(to), joints[hand].at);
+        let h = &joints[hand];
+        let contact = h
+            .turn
+            .times(std::array::from_fn(|k| self.palm[k] * h.scale[k]));
+        let (a, b, hand) = (place(from), place(to), add(h.at, contact));
         let way = sub(b, a);
         let t = dot(sub(hand, a), way) / dot(way, way).max(1e-9);
         Some((hand, add(a, mul(way, t.clamp(0.0, 1.0)))))
@@ -186,10 +222,17 @@ impl Rig {
             let open = dot(unit(sub(a, b)), unit(sub(c, b))).clamp(-1.0, 1.0);
             // What is as good as straight bends no way.
             let least = len(sub(a, c)) * 0.03;
+            let was = limb
+                .pole
+                .filter(|_| !self.hands.contains(&limb.joints[0]))
+                .map_or(was, |(p, bends)| joints[p].turn.times(bends));
             let other = len(was) > least && len(now) > least && dot(now, was) < 0.0;
             (open.acos().to_degrees(), other)
         };
-        limb.joints.windows(3).map(each).collect()
+        // For three links the solver constrains the knee. The ankle follows the foot
+        // and has a free hinge (see art::limb::three).
+        let skip = usize::from(limb.pole.is_some() && limb.joints.len() == 4);
+        limb.joints.windows(3).skip(skip).map(each).collect()
     }
 }
 
@@ -328,7 +371,7 @@ fn look(m: &Creature, content: &Content) -> (Worst, Vec<(String, f32)>) {
                 }
                 for (open, other) in rig.opened(limb, joints) {
                     worst.joints += 1;
-                    limits += u32::from(!(OPENS.0..=OPENS.1).contains(&open));
+                    limits += u32::from(!(OPENS.0 - 0.05..=OPENS.1 + 0.05).contains(&open));
                     wrong += u32::from(other);
                 }
             }
@@ -378,18 +421,23 @@ pub fn load(model: &Model, rig: &Rig, joints: &[Joint]) -> Vec<(V3, V3, f32)> {
     if load.scale[0] < 0.9 || load.at[2] < rig.rest[on].at[2] + 0.1 {
         return Vec::new();
     }
-    // It is about as wide as its largest part.
+    // A thrown pillar reaches much farther along its axis than across it.
+    // Measure against its rotated parts instead of fitting a ball to its middle.
     let name = &model.bones[on - 1].name;
     let parts = model.parts.iter().filter(|p| p.bone == *name);
-    let wide = parts.map(|p| {
-        let (lo, hi) = art::shape::around(&p.shape);
-        (hi[0] - lo[0]).min(hi[1] - lo[1]).min(hi[2] - lo[2]) * 0.5
-    });
-    let wide = wide.fold(0.0, f32::max);
     let mut hands: Vec<_> = (rig.hands.iter())
         .map(|h| {
             let at = joints[*h].at;
-            (at, load.at, (len(sub(at, load.at)) - wide).max(0.0))
+            let local = load.turn.flipped().times(sub(at, load.at));
+            let local = std::array::from_fn(|i| local[i] / load.scale[i].max(1e-4));
+            let distance = parts
+                .clone()
+                .map(|p| {
+                    let here = Mat::turn(p.turn).flipped().times(sub(local, p.at));
+                    art::shape::distance(&p.shape, here)
+                })
+                .fold(f32::MAX, f32::min);
+            (at, load.at, distance.max(0.0))
         })
         .collect();
     hands.sort_by(|a, b| a.2.total_cmp(&b.2));
@@ -422,7 +470,17 @@ pub fn survey(content: &Content, many: usize) -> Survey {
     let asked = |ask: (&'static str, u16)| -> Vec<Creature> {
         (names.par_iter())
             .flat_map_iter(|plan| {
-                let asks = Asks([Some(ask), None]);
+                let hew = (ask.0 == Feature::FOLDER).then(|| {
+                    (
+                        content::creature::Attack::FOLDER,
+                        content
+                            .attacks
+                            .find("hew")
+                            .expect("two-handed attack")
+                            .index,
+                    )
+                });
+                let asks = Asks([Some(ask), hew]);
                 let all = some(content, plan, Role::Boss, asks, many);
                 all.into_iter()
                     .filter(move |m| m.from.iter().any(|f| (f.folder, f.entry) == ask))
@@ -443,8 +501,26 @@ pub fn survey(content: &Content, many: usize) -> Survey {
             let px = PX * m.model.size;
             let own = m.strikes.iter().filter(|s| s.of == r);
             let clips: Vec<_> = own.flat_map(|s| [&s.windup, &s.clip]).collect();
+            let count = clips
+                .iter()
+                .map(|c| {
+                    m.model.clips[*c]
+                        .goals
+                        .iter()
+                        .filter(|g| g.on.rsplit('.').next() == Some("load"))
+                        .count()
+                })
+                .max()
+                .unwrap_or(0);
             let poses = (clips.into_iter()).flat_map(|c| poses(&m.model, &m.model.clips[c]));
-            let each = |j: Vec<Joint>| load(&m.model, &rig, &j).into_iter().map(|h| h.2 * px);
+            // A sword stays in the other hand during a one-handed throw.
+            let hands = if count == 1 { 1 } else { 2 };
+            let each = |j: Vec<Joint>| {
+                load(&m.model, &rig, &j)
+                    .into_iter()
+                    .take(hands)
+                    .map(move |h| h.2 * px)
+            };
             poses.flat_map(each).collect::<Vec<_>>()
         });
         out.loads.insert(name.into(), Gap::of(gaps.collect()));

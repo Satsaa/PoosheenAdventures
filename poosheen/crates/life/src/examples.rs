@@ -8,7 +8,7 @@ use crate::design::Asks;
 use crate::species::{Circumstances, Species};
 use crate::{Creature, rank_word};
 use content::creature::{
-    Attack, Breed, Coat, Detail, Feature, Fit, Form, Gait, Hide, Kit, Moves, Plan, Showdown,
+    Act, Attack, Breed, Coat, Detail, Feature, Fit, Form, Gait, Hide, Kit, Moves, Plan, Showdown,
     Sketch, Temper, Variant, Way, Zone,
 };
 use content::formula::Word;
@@ -386,6 +386,22 @@ pub fn examples(
             (b, asks.iter().filter(can).copied().collect(), 0)
         })
         .collect();
+    // A layer on an attack is chosen only once the attack exists. Ask for
+    // the attack and its equipment together, then check the layer actually
+    // showed up. Otherwise rare pairings depend on a lucky random loadout.
+    let mut attacks = Vec::new();
+    if entry.0 == Act::FOLDER {
+        let over = &content.acts[Ref::new(entry.1)].over;
+        for (r, name, attack) in content.attacks.iter() {
+            if over
+                .iter()
+                .any(|w| w.text == name || attack.words.iter().any(|a| a.key == w.key))
+            {
+                let key = (Attack::FOLDER, r.index);
+                attacks.push((key, ranks(key, Some(&attack.fit))));
+            }
+        }
+    }
     let ranks = ranks(entry, fit);
     let mut out: Vec<Creature> = Vec::new();
     let mut had: Vec<Ref<Plan>> = Vec::new();
@@ -406,7 +422,19 @@ pub fn examples(
                     break;
                 }
                 let rank = ranks[round % ranks.len()];
-                let asks = Asks([Some(entry), *ask]);
+                let mut primary = entry;
+                if !attacks.is_empty() {
+                    let suitable = |(a, rs): &&(Entry, Vec<Role>)| {
+                        rs.contains(&rank) && given.can(*a, *of, content)
+                    };
+                    let mut choices = attacks.iter().filter(suitable);
+                    let count = choices.clone().count();
+                    if count == 0 {
+                        break;
+                    }
+                    primary = choices.nth((round / ranks.len() + n) % count).unwrap().0;
+                }
+                let asks = Asks([Some(primary), *ask]);
                 let Some(s) = attempt(asks, *of, rank, (round, n), &given, content) else {
                     left -= 1;
                     continue;
@@ -487,7 +515,6 @@ fn attempt(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use content::creature::Act;
 
     /// Whatever a creature can be made of or do can be seen on one.
     #[test]

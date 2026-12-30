@@ -218,11 +218,17 @@ impl Clips {
                     foot(p, stride.stands, on_ground)
                 }
             };
-            self.add(b, Motion::Tread, shape.frames, |f| [0.0, step(f).ahead, 0.0]);
+            self.add(b, Motion::Tread, shape.frames, |f| {
+                [0.0, step(f).ahead, 0.0]
+            });
             self.add(b, Motion::Move, shape.frames, |f| {
                 let step = step(f);
                 // It tips over its toes, which stay on the ground: the rest of the foot goes up.
-                let down = if jointed { -step.tips * stride.rolls } else { 0.0 };
+                let down = if jointed {
+                    -step.tips * stride.rolls
+                } else {
+                    0.0
+                };
                 let heel = TOES * libm::sinf(down.max(0.0).to_radians());
                 [0.0, 0.0, step.up * stride.lift + heel]
             });

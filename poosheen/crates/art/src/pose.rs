@@ -299,7 +299,10 @@ fn land(
             continue;
         };
         // The last wish is the one that counts.
-        if clip.goals[i + 1..].iter().any(|o| o.lands.is_some() && o.bone == g.bone) {
+        if clip.goals[i + 1..]
+            .iter()
+            .any(|o| o.lands.is_some() && o.bone == g.bone)
+        {
             continue;
         }
         let there = known.iter().find(|k| k.0 == l).map(|k| k.1);
@@ -334,7 +337,11 @@ fn lowest(model: &Model, names: &Names<'_>, joints: &[Joint], of: &[usize]) -> O
     let on = |b: usize| std::iter::successors(Some(b), up).any(|b| of.contains(&b));
     // How low each comes, and where its middle is.
     let mut all: Vec<(f32, V3)> = Vec::new();
-    for p in model.parts.iter().filter(|p| !model.skins[p.skin].is_mark()) {
+    for p in model
+        .parts
+        .iter()
+        .filter(|p| !model.skins[p.skin].is_mark())
+    {
         let b = names.of(&p.bone);
         let j = &joints[b];
         if j.scale.iter().any(|s| *s < 0.02) || !on(b) {
@@ -348,7 +355,10 @@ fn lowest(model: &Model, names: &Names<'_>, joints: &[Joint], of: &[usize]) -> O
             };
             let mut push = |at: V3, deep: f32| all.push((at[2] - deep, at));
             match p.shape {
-                Shape::Limb { to, from_r, to_r } | Shape::Bough { to, from_r, to_r, .. } => {
+                Shape::Limb { to, from_r, to_r }
+                | Shape::Bough {
+                    to, from_r, to_r, ..
+                } => {
                     push(place(p.at), from_r * j.scale[2]);
                     if p.toward.is_none() {
                         push(place(add(p.at, own.times(to))), to_r * j.scale[2]);
