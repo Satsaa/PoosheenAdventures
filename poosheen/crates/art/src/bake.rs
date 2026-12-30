@@ -24,7 +24,8 @@ pub struct Baker<'a> {
     px: u16,
     /// See [`Baker::paced`].
     pace: f32,
-    filter_grain: bool,
+    grain_px: u16,
+    grain_lod: Option<f32>,
 }
 
 /// The room a clip needs in one view, the same for all its drawings.
@@ -71,7 +72,8 @@ impl<'a> Baker<'a> {
             camera: Camera::new(model, px),
             px,
             pace: 1.0,
-            filter_grain: false,
+            grain_px: px,
+            grain_lod: None,
         }
     }
 
@@ -85,7 +87,23 @@ impl<'a> Baker<'a> {
     /// Interpolate relief within each material before shading. Does not resample outlines or colors.
     #[must_use]
     pub const fn filtered(mut self) -> Self {
-        self.filter_grain = true;
+        self.grain_lod = Some(0.0);
+        self
+    }
+
+    /// Keep a fixed source material density across different output resolutions.
+    #[must_use]
+    pub fn grain_density(mut self, px: u16) -> Self {
+        self.grain_px = px.max(1);
+        self
+    }
+
+    /// Sample a pair of mip levels, using a coarser one for each positive
+    /// step of bias. Only the baked relief changes with the filter.
+    #[must_use]
+    pub fn trilinear(mut self, bias: f32) -> Self {
+        let footprint = f32::from(self.grain_px) / f32::from(self.px);
+        self.grain_lod = Some(footprint.log2() + bias);
         self
     }
 
@@ -691,18 +709,16 @@ impl Paint<'_> {
             }
         }
         if let Some(grain) = skin.grain {
-            let sample = if self.baker.filter_grain {
-                crate::grain::filtered
-            } else {
-                relief
+            let position = placed.inside(world);
+            let facing = placed.way_in(normal);
+            let pixel = 1.0 / (camera.px * placed.scale)
+                * (f32::from(self.baker.px) / f32::from(self.baker.grain_px));
+            let r = match self.baker.grain_lod {
+                None => relief(grain, &placed.shape, position, facing, pixel),
+                Some(lod) => {
+                    crate::grain::trilinear(grain, &placed.shape, position, facing, pixel, lod)
+                }
             };
-            let r = sample(
-                grain,
-                &placed.shape,
-                placed.inside(world),
-                placed.way_in(normal),
-                1.0 / (camera.px * placed.scale),
-            );
             tone += r.tone * STEP;
             if r.lean != [0.0; 3] {
                 normal = unit(add(normal, placed.way_out(r.lean)));

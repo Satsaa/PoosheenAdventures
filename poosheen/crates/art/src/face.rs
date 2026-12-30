@@ -78,6 +78,101 @@ pub const fn near(a: (i32, i32), b: (i32, i32)) -> bool {
     (a.0 - b.0).abs() <= 1 && (a.1 - b.1).abs() <= 1
 }
 
+/// Sample the continuous lid and iris in the final pixel grid. Resampling an
+/// already stepped lid gives it teeth when the head rolls. The pupil and
+/// reflection each occupy a single run of connected pixels in their own axis.
+fn scowl(mark: &Mark, dark: usize, center: [f32; 2], axes: [f32; 4], size: [i32; 2]) -> Vec<Dot> {
+    let [a, b, c, d] = axes;
+    let [cx, cy] = center;
+    let [w, h] = size.map(|n| n as f32);
+    let det = a * d - b * c;
+    let (rx, ry) = (0.5 * (a * w).hypot(b * h), 0.5 * (c * w).hypot(d * h));
+    let mut dots = Vec::new();
+    for y in (cy - ry).floor() as i32..(cy + ry).ceil() as i32 {
+        for x in (cx - rx).floor() as i32..(cx + rx).ceil() as i32 {
+            let (dx, dy) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+            let u = (d * dx - b * dy) * 2.0 / (det * w);
+            let v = (a * dy - c * dx) * 2.0 / (det * h);
+            if u * u + v * v <= 1.0 && v > -0.30 + 0.45 * u {
+                let tone = if v > 0.0 && u * u + (v + 1.6 / h).powi(2) > 1.0 {
+                    LOW
+                } else {
+                    PLAIN
+                };
+                dots.push(Dot {
+                    at: (x, y),
+                    skin: mark.skin,
+                    tone,
+                });
+            }
+        }
+    }
+    // Trim isolated points at the two intersections of lid and iris. A
+    // narrow eye in profile may only be two pixels across, so leave it alone.
+    if dots.len() >= 16 {
+        let mask: std::collections::HashSet<_> = dots.iter().map(|p| p.at).collect();
+        dots.retain(|p| {
+            let (x, y) = p.at;
+            [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
+                .iter()
+                .filter(|at| mask.contains(*at))
+                .count()
+                >= 2
+        });
+    }
+    let project = |u: f32, v: f32| {
+        (
+            cx + 0.5 * (u * w * a + v * h * b),
+            cy + 0.5 * (u * w * c + v * h * d),
+        )
+    };
+    if w >= 8.0 {
+        let (mx, my) = project(0.0, 0.31);
+        let upright = d.abs() >= b.abs();
+        let (major, minor, tilt) = if upright {
+            (my, mx, b / d)
+        } else {
+            (mx, my, d / b)
+        };
+        let length = (0.30 * h * d.abs().max(b.abs())).round().max(1.0) as i32;
+        let width = (0.19 * w * det.abs() / b.hypot(d)).round().max(1.0) as i32;
+        let start = (major - 0.5 * length as f32).round() as i32;
+        let origin = (minor - 0.5 * width as f32).round() as i32;
+        let mut last = None;
+        for i in 0..length {
+            // Snap the pupil centre once. Otherwise a fractional translation
+            // can turn even a tiny tilt into a zigzag across three rows.
+            let shift = tilt * (i as f32 - 0.5 * (length - 1) as f32);
+            let from = origin + shift.round() as i32;
+            let prior = last.unwrap_or(from);
+            for j in from.min(prior + width - 1)..=prior.max(from + width - 1) {
+                let at = if upright {
+                    (j, start + i)
+                } else {
+                    (start + i, j)
+                };
+                if let Some(dot) = dots.iter_mut().find(|p| p.at == at) {
+                    dot.skin = dark;
+                    dot.tone = PLAIN;
+                }
+            }
+            last = Some(from);
+        }
+    }
+    let (lx, ly) = project(-0.54, 0.02);
+    let r = if w >= 12.0 { 1.0 } else { 0.5 };
+    let (x, y) = ((lx - r).round() as i32, (ly - r).round() as i32);
+    for dot in &mut dots {
+        if dot.skin != dark
+            && (x..x + (2.0 * r) as i32).contains(&dot.at.0)
+            && (y..y + (2.0 * r) as i32).contains(&dot.at.1)
+        {
+            dot.tone = LIGHT;
+        }
+    }
+    dots
+}
+
 /// Read the design in the plane of the socket. Both axes turn with the head.
 /// The outer corner is column zero on either cheek. A turn foreshortens the
 /// whole design, including the pupil, lid and highlight, in the same pass.
@@ -127,6 +222,11 @@ fn eye(mark: &Mark, head: &Joint, out: V3, size: [f32; 2], camera: Camera) -> Ve
     // Place relative to the same snapped joint as the head. Inverse mapping
     // visits each destination pixel once, even when the head rolls.
     let [cx, cy] = camera.flat(add(head.at, out)).map(|p| p * camera.px);
+    if let Some((Gaze::Scowl, dark)) = mark.look
+        && w.min(h) >= RIM
+    {
+        return scowl(mark, dark, [cx, cy], [a, b, c, d], [w, h]);
+    }
     let extent =
         |u: f32, v: f32| u.abs() * (w as f32 * 0.5 + 1.0) + v.abs() * (h as f32 * 0.5 + 1.0);
     let (rx, ry) = (extent(a, b), extent(c, d));
@@ -141,14 +241,10 @@ fn eye(mark: &Mark, head: &Joint, out: V3, size: [f32; 2], camera: Camera) -> Ve
             let across = (d * dx - b * dy) / det;
             let u = (across + w as f32 * 0.5).floor() as i32;
             let v = ((a * dy - c * dx) / det + h as f32 * 0.5).floor() as i32;
-            let pupil = (-half_step..half_step).contains(&across)
-                && match mark.look {
-                    Some((Gaze::Scowl, _)) if w >= 8 => {
-                        ink(Gaze::Scowl, w / 2, v, w, h) == Some(Ink::Dark)
-                    }
-                    None => w < h && matches!(mark.shape, Shape::Box(..)),
-                    _ => false,
-                };
+            let pupil = mark.look.is_none()
+                && w < h
+                && matches!(mark.shape, Shape::Box(..))
+                && (-half_step..half_step).contains(&across);
             if let Some((skin, tone)) = sample(if pupil { w / 2 } else { u }, v) {
                 dots.push(Dot {
                     at: (x, y),

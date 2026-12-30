@@ -253,10 +253,11 @@ pub fn relief(grain: Grain, shape: &Shape, p: V3, facing: V3, pixel: f32) -> Rel
     out
 }
 
-/// Sample a texel grid fixed to the shape. Project the four taps back onto the
-/// local tangent plane along the dominant normal, avoiding grazing-angle blowup.
-/// Only the current skin participates, even beside a painted mark or open air.
-pub fn filtered(grain: Grain, shape: &Shape, p: V3, facing: V3, pixel: f32) -> Relief {
+/// Bilinear taps on a material-space grid, box filtered to the requested
+/// mip level. A block of N samples has its centre at (N-1)/2 in base texels.
+/// Project every tap onto the tangent plane of the current skin so adjacent
+/// materials, painted details and empty space never leak into a sample.
+fn level(grain: Grain, shape: &Shape, p: V3, facing: V3, pixel: f32, mip: u32) -> Relief {
     let w = (0..3).fold(0, |a, b| {
         if facing[b].abs() > facing[a].abs() {
             b
@@ -268,20 +269,47 @@ pub fn filtered(grain: Grain, shape: &Shape, p: V3, facing: V3, pixel: f32) -> R
         return relief(grain, shape, p, facing, pixel);
     }
     let (u, v) = ((w + 1) % 3, (w + 2) % 3);
-    let [x, y] = [u, v].map(|i| (p[i] / pixel).rem_euclid(1.0));
+    let count = 1u32 << mip;
+    let width = count as f32;
+    let center = 0.5 * (width - 1.0);
+    let [x, y] = [u, v].map(|i| ((p[i] / pixel - center) / width).rem_euclid(1.0));
     let mut out = Relief::default();
-    for (dx, wx) in [(-x, 1.0 - x), (1.0 - x, x)] {
-        for (dy, wy) in [(-y, 1.0 - y), (1.0 - y, y)] {
-            let mut at = p;
-            at[u] += pixel * dx;
-            at[v] += pixel * dy;
-            at[w] -= pixel * (dx * facing[u] + dy * facing[v]) / facing[w];
-            let r = relief(grain, shape, at, facing, pixel);
-            out.tone += wx * wy * r.tone;
-            for k in 0..3 {
-                out.lean[k] += wx * wy * r.lean[k];
+    for (du, wx) in [(-x, 1.0 - x), (1.0 - x, x)] {
+        for (dv, wy) in [(-y, 1.0 - y), (1.0 - y, y)] {
+            let weight = wx * wy / (width * width);
+            for j in 0..count {
+                let dy = dv * width + (j as f32 - center);
+                for i in 0..count {
+                    let dx = du * width + (i as f32 - center);
+                    let mut at = p;
+                    at[u] += pixel * dx;
+                    at[v] += pixel * dy;
+                    at[w] -= pixel * (dx * facing[u] + dy * facing[v]) / facing[w];
+                    let r = relief(grain, shape, at, facing, pixel);
+                    out.tone += weight * r.tone;
+                    for k in 0..3 {
+                        out.lean[k] += weight * r.lean[k];
+                    }
+                }
             }
         }
     }
     out
+}
+
+/// Blend neighbouring mip levels before light and palette selection. The
+/// preview uses a four-level chain, from single samples to 8x8 patches.
+pub fn trilinear(grain: Grain, shape: &Shape, p: V3, facing: V3, pixel: f32, lod: f32) -> Relief {
+    let lod = lod.clamp(0.0, 3.0);
+    let lower = lod as u32;
+    let mix = lod - lower as f32;
+    let a = level(grain, shape, p, facing, pixel, lower);
+    if mix == 0.0 {
+        return a;
+    }
+    let b = level(grain, shape, p, facing, pixel, lower + 1);
+    Relief {
+        tone: a.tone + (b.tone - a.tone) * mix,
+        lean: std::array::from_fn(|i| a.lean[i] + (b.lean[i] - a.lean[i]) * mix),
+    }
 }
