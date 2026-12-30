@@ -1,0 +1,25 @@
+// Five pale cloves, pink at the root, and a tuft of green spears.
+(
+    front: 0.45,
+    gnarl: 0.05,
+    kinds: 4,
+    dials: [("wide", (0.88, 1.1)), ("high", (0.85, 1.12))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
+    skins: [(ramp: "rose"), (ramp: "cream"), (ramp: "ash-white"), (ramp: "leaf"), (ramp: "frond")],
+    bones: [(name: "tops", at: (0, 0, 0.31))],
+    parts: [
+        (skin: 0, shape: Egg((0.15, 0.14, 0.05)), at: (0, 0, 0.05)),
+        (skin: 1, shape: Egg((0.095, 0.12, 0.13)), at: (0.115, -0.04, 0.15), turn: (0, -24, 0), mirror: true),
+        (skin: 2, shape: Egg((0.082, 0.09, 0.135)), at: (0.09, 0.067, 0.157), turn: (0, -23, 0), mirror: true),
+        (skin: 1, shape: Egg((0.076, 0.085, 0.14)), at: (0, 0.1, 0.168)),
+        (skin: 2, shape: Limb(to: (0, 0, 0.18), from_r: 0.105, to_r: 0.035), at: (0, 0, 0.2)),
+        (bone: "tops", skin: 3, shape: Blade(half: 0.045, length: 0.31, thick: 0.028, bend: 0.045), turn: (0, -36, 0)),
+        (bone: "tops", skin: 4, shape: Blade(half: 0.037, length: 0.37, thick: 0.025, bend: 0.04), turn: (0, 9, 0)),
+        (bone: "tops", skin: 3, shape: Blade(half: 0.047, length: 0.24, thick: 0.028, bend: 0.05), turn: (0, 51, 0)),
+    ],
+    clips: {"idle": (seconds: 2.8, frames: 8, tracks: [
+        (bone: "tops", of: Turn, waves: [(amount: (0, 7, 0))]),
+    ])},
+    views: 1,
+)

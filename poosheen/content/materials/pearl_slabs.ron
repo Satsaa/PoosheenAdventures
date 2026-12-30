@@ -1,0 +1,10 @@
+(
+    name: "Pearl paving", ramp: "pale_stone", tags: ["hard", "laid", "indoors", "angelic"], covers: 17, shine: 0.28,
+    ground: (layers: [
+        (pattern: Slabs(w: 1, h: 1, gap: 0.03, stagger: 0), relief: 0.04),
+        (pattern: Inlay(w: 1, h: 1, stagger: 0, what: Rim(wide: 0.04, from: 0.1)), ramp: "cloud", glow: 0.18),
+        (pattern: Inlay(w: 1, h: 1, stagger: 0, what: Studs(size: 0.08, from: 0.12)), ramp: "gold", relief: 0.03),
+    ]),
+    wall: (layers: [(pattern: Slabs(w: 0.75, h: 0.45, gap: 0.03, stagger: 0.5), ramp: "pale_stone", relief: 0.075)]),
+    dress: Some((ramp: "gold", foot: 0.06, beam: 0.065, painted: Some(("cloud", 0.5)))),
+)

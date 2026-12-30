@@ -1,0 +1,7 @@
+(
+    name: "Lobster claw",
+    about: "Each red cup holds just enough rain for a frog to bathe in.",
+    tags: ["plant", "jungle", "flower", "cuttable"],
+    models: [("lobster-claw", 1)],
+    strays: 0.38,
+)

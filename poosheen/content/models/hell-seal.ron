@@ -1,0 +1,17 @@
+// Five chords of a circle, each skipping a vertex. One point faces down.
+(
+    skins: [
+        (ramp: "obsidian", shine: 0.65),
+        (ramp: "rust", shine: 0.55),
+        (ramp: "ember", glow: 1),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.34, 0.34, 0.07), 0.01), at: (0, 0, 0.07)),
+        (skin: 1, shape: Box((0.28, 0.28, 0.04), 0.01), at: (0, 0, 0.17)),
+        (skin: 0, shape: Crystal(sides: 6, foot: 0.26, wide: 0.14, at: 1, height: 0.48), at: (0, 0, 0.2)),
+        (skin: 0, mirror: true, shape: Bough(to: (0.31, 0, 0.97), bow: (0.18, 0, 0), from_r: 0.125, to_r: 0.006), at: (0.095, 0, 0.48)),
+        (skin: 1, shape: Ring(r: 0.37, tube: 0.048), at: (0, 0.015, 0.97), turn: (90, 0, 0)),
+        (skin: 2, times: 5, shape: Limb(to: ("0.34*(sin(i*72+144)-sin(i*72))", 0, "0.34*(cos(i*72)-cos(i*72+144))"), from_r: 0.033, to_r: 0.033), at: ("0.34*sin(i*72)", 0.05, "0.97-0.34*cos(i*72)")),
+    ],
+    views: 1,
+)

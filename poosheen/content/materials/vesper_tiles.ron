@@ -1,0 +1,10 @@
+(
+    name: "Claret tiles", ramp: "briar", tags: ["hard", "laid", "indoors", "vampiric"], covers: 22, shine: 0.46,
+    ground: (layers: [
+        (pattern: Slabs(w: 1, h: 1, gap: 0.035, stagger: 0), relief: 0.035),
+        (pattern: Inlay(w: 1, h: 1, stagger: 0, what: Rim(wide: 0.08, from: 0.075)), ramp: "obsidian", shade: -1),
+        (pattern: Inlay(w: 1, h: 1, stagger: 0, what: Rune(size: 0.44)), ramp: "crimson", glow: 0.3, cover: 0.13),
+    ]),
+    wall: (layers: [(pattern: Slabs(w: 0.66, h: 0.33, gap: 0.04, stagger: 0.5), ramp: "night-rock", relief: 0.08)]),
+    dress: Some((ramp: "obsidian", foot: 0.09, beam: 0.09, painted: Some(("briar", 0.55)))),
+)

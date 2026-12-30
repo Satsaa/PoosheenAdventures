@@ -1,0 +1,7 @@
+(
+    name: "Green rain",
+    about: "The sun reaches the floor only after passing through a hundred leaves.",
+    over: Within,
+    keys: [(at: 0, sky: 0x7ecfbd, sky_power: 0.6, lamps: 1.16, haze: 1.06, own: 0.2, deep: 0.65)],
+    brings: [("drifting-spores", 0.4), ("cave-mist", 0.55)],
+)

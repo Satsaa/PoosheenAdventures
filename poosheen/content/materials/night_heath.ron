@@ -1,0 +1,17 @@
+(
+    name: "Night heath", ramp: "briar", tags: ["soft", "grass", "wild", "vampiric"],
+    puddles: 0.4, covers: 59, ragged: 0.19, passes: ["wild"], treads: Some("trail"),
+    bares: [("leaf_litter", 0.045), ("moor", 0.03)],
+    brow: Some((thick: 0.14, over: 0.12, clump: 0.25, blades: 0.18, under: Some("night-rock"), roots: Some("dry-bark"))),
+    ground: (layers: [
+        (pattern: Flat),
+        (pattern: Mottle(size: 1.55), ramp: "night-rock", cover: 0.33),
+        (pattern: Tufts(size: 0.25, lean: 0.09), ramp: "plum", cover: 0.21, stirs: 1),
+        (pattern: Pebbles(size: 0.22), ramp: "obsidian", cover: 0.045),
+        (pattern: Flowers(size: 0.13), ramp: "crimson", cover: 0.026),
+    ]),
+    wall: (layers: [
+        (pattern: Flat, ramp: "night-rock"),
+        (pattern: Mottle(size: 0.9), ramp: "plum", cover: 0.23),
+    ], form: Some(Beds(of: ["night-rock", "midnight", "night-rock"], h: 0.38, ledge: 0.1, lumps: 0.11, gullies: 0.08, stones: Some(("obsidian", 0.2)), roots: Some(("dry-bark", 0.45))))),
+)

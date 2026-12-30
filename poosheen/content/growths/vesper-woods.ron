@@ -1,0 +1,11 @@
+(
+    about: "Twisted briars and white trunks. At dusk the hollows open their eyes.",
+    only: ["vampiric"],
+    never: ["path"],
+    at: [],
+    thick: 0.32,
+    stands: (0.46, 9),
+    near: [(Way, 0.25), (Home, 0.4)],
+    of: [("dead-tree", 4), ("hollow-tree", 1), ("twisted-tree", 4), ("thorn-bush", 2), ("watching-hollow", 0.5), ("eyed-bush", 0.4)],
+    kin: [("eerie-tree", 4), ("clawed", 0.35), ("drooping", 2)],
+)

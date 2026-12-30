@@ -1,0 +1,22 @@
+// A black stem, a lip of ruby glass and two long white fangs.
+(
+    skins: [
+        (ramp: "obsidian", shine: 0.7, polish: 0.55),
+        (ramp: "brass", shine: 0.8),
+        (ramp: "crimson", glow: 0.9),
+        (ramp: "bone"),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.31, 0.31, 0.06), 0.02), at: (0, 0, 0.06)),
+        (skin: 1, shape: Drum(r: 0.23, half: 0.05, round: 0), at: (0, 0, 0.16)),
+        (skin: 0, shape: Cone(base: 0.18, tip: 0.09, height: 0.5), at: (0, 0, 0.21)),
+        (skin: 1, shape: Ring(r: 0.12, tube: 0.04), at: (0, 0, 0.59)),
+        (skin: 0, shape: Cone(base: 0.1, tip: 0.34, height: 0.32), at: (0, 0, 0.66)),
+        (skin: 1, shape: Ring(r: 0.32, tube: 0.035), at: (0, 0, 0.99)),
+        (skin: 2, shape: Egg((0.3, 0.3, 0.06)), at: (0, 0, 1)),
+        (skin: 3, shape: Limb(to: (-0.04, 0, -0.29), from_r: 0.067, to_r: 0.008), at: (0.155, 0.26, 0.98), mirror: true),
+        (skin: 2, shape: Egg((0.053, 0.055, 0.098)), at: (0, 0.31, 0.85)),
+        (skin: 0, shape: Bough(to: (0.18, 0, 0.36), bow: (0.07, 0, -0.06), from_r: 0.093, to_r: 0.009), at: (0.23, 0, 0.86), mirror: true),
+    ],
+    views: 1,
+)

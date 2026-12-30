@@ -1,0 +1,21 @@
+(
+    name: "Jungle",
+    tags: ["jungle", "forest", "trees", "wet", "hot"],
+    ground: [("jungle_loam", 6), ("forest_floor", 1), ("mud", 0.6)],
+    cliff: "jungle_loam",
+    tint: 0xcdfbe5,
+    air: [("canopy-rain", 1), ("falling-leaves", 0.35)],
+    dyes: [("grass", "frond"), ("leaf", "canopy"), ("moss", "canopy"), ("stone", "mire"), ("blossom", "ginger")],
+    likes: (warm: 0.8, wet: 0.85, high: -0.15),
+    shapes: (hilliness: 1.15, water: 1.3, rivers: 1.8, winding: 1.4),
+    weight: 0.74,
+    words: ["Toucan", "Orchid", "Drumming", "Howler", "Tiger", "Little Rain", "Lime", "Vine", "Emerald", "Feather", "Thunder", "Papaya"],
+    parts: [
+        (names: ["Canopy", "Rainforest", "Wilds"], weight: 1.5),
+        (names: ["Orchid Banks", "Green Maze", "Mangroves"], likes: (shore: 0.8, wet: 0.5)),
+        (names: ["Mist Garden", "Cloud Forest", "Hanging Woods"], likes: (high: 0.55)),
+        (names: ["Tangle", "Hollow", "Gully"], likes: (high: -0.5)),
+        (names: ["Hundred Falls", "Steaming Steps"], likes: (rough: 0.6), shapes: (rivers: 1.8), weight: 0.25),
+    ],
+    snow: (keeps: 1.5),
+)

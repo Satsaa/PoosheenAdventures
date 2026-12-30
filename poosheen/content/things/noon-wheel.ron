@@ -1,0 +1,8 @@
+(
+    name: "Noon wheel",
+    about: "The twelve rays turn once a day. Somebody has filed off the mark for midnight.",
+    tags: ["solar", "sun", "glow", "pillar"],
+    models: [("noon-wheel", 1)],
+    solid: true,
+    light: (color: 0xffd26c, reach: 4.4, height: 1, power: 1.05),
+)

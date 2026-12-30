@@ -1,0 +1,18 @@
+// Raised sun disk and twelve beaten-gold rays on a turquoise plinth.
+(
+    skins: [
+        (ramp: "teal", grain: Some(Rock(0.16))),
+        (ramp: "gold", shine: 1, polish: 0.6),
+        (ramp: "sun", glow: 1),
+    ],
+    parts: [
+        (skin: 0, shape: Box((0.33, 0.33, 0.085), 0.025), at: (0, 0, 0.085)),
+        (skin: 1, shape: Drum(r: 0.255, half: 0.04, round: 0), at: (0, 0, 0.2)),
+        (skin: 0, shape: Cone(base: 0.21, tip: 0.12, height: 0.46), at: (0, 0, 0.23)),
+        (skin: 1, shape: Ring(r: 0.15, tube: 0.03), at: (0, 0, 0.51)),
+        (skin: 1, shape: Ring(r: 0.235, tube: 0.045), at: (0, 0, 0.98), turn: (90, 0, 0)),
+        (skin: 2, shape: Egg((0.2, 0.12, 0.2)), at: (0, 0, 0.98)),
+        (skin: 1, times: 12, shape: Limb(to: ("0.19*sin(i*30)", 0, "0.19*cos(i*30)"), from_r: 0.048, to_r: 0.008), at: ("0.26*sin(i*30)", 0, "0.98+0.26*cos(i*30)")),
+    ],
+    views: 1,
+)

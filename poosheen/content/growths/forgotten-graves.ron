@@ -1,0 +1,10 @@
+(
+    about: "The servants lie in the open. Their masters sleep behind stone doors.",
+    only: ["vampiric"],
+    never: ["path"],
+    at: [],
+    thick: 0.26,
+    stands: (0.18, 5),
+    near: [(Home, 0), (Foot, 1.4)],
+    of: [("crooked-grave", 3), ("open-grave", 1), ("gravestone", 2), ("grave-poppies", 5), ("grave-light", 0.5), ("vesper-cup", 0.14)],
+)

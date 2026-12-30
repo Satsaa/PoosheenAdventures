@@ -1,0 +1,8 @@
+(
+    name: "Seal of the pit",
+    about: "A five-pointed star hangs upside down between two horns. The iron is always hot.",
+    tags: ["infernal", "fire", "glow", "pillar"],
+    models: [("hell-seal", 1)],
+    solid: true,
+    light: (color: 0xff4a17, reach: 3.9, height: 0.95, power: 1.05, flicker: 0.23),
+)

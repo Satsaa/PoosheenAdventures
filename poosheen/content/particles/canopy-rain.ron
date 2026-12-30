@@ -1,0 +1,3 @@
+// The leaves keep a little rain for later.
+(name: "Canopy drips", from: Air, many: 0.13, life: 2, starts: (1.7, 3.2), moves: (0.03, 0, -1.6), varies: 0.24, strays: (0.06, 0.04),
+ colors: [0x50a584, 0x95ffe1, 0xf2ffb5, 0x4ab299], glows: 0.55, place: Sky, brought: true)

@@ -1,0 +1,8 @@
+(
+    name: "Vesper cup",
+    about: "The cup is empty at sunrise. A single drop still hangs between its teeth.",
+    tags: ["vampiric", "grave", "glow", "pillar"],
+    models: [("vesper-cup", 1)],
+    solid: true,
+    light: (color: 0xff315f, reach: 3.2, height: 1.1, power: 0.79, flicker: 0.12),
+)

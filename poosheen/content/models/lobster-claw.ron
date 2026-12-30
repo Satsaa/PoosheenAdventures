@@ -1,0 +1,26 @@
+// Upright heliconia with alternating waxy red bracts and yellow tips.
+(
+    gnarl: 0.06,
+    front: 0.56,
+    kinds: 6,
+    dials: [("high", (0.77, 1.15)), ("wide", (0.8, 1.1))],
+    stretch: ("wide", "wide", "high"),
+    flip: "who % 2",
+    skins: [(ramp: "canopy"), (ramp: "frond"), (ramp: "petal-red", shine: 0.45), (ramp: "petal-yellow")],
+    bones: [(name: "stem", at: (0, 0, 0))],
+    parts: [
+        (skin: 0, shape: Blade(half: 0.13, length: 0.62, thick: 0.04, bend: 0.1), at: (0, -0.07, 0), turn: (0, 43, 0), mirror: true),
+        (skin: 1, shape: Blade(half: 0.1, length: 0.42, thick: 0.04, bend: 0.1), at: (0, 0.08, 0), turn: (-20, 58, 0), mirror: true),
+        (bone: "stem", skin: 1, shape: Limb(to: (0, 0, 0.76), from_r: 0.04, to_r: 0.02)),
+        (bone: "stem", skin: 2, shape: Blade(half: 0.105, length: 0.31, thick: 0.07, bend: 0.05), at: (0, 0.04, 0.36), turn: (0, 57, 0)),
+        (bone: "stem", skin: 3, shape: Egg((0.035, 0.035, 0.075)), at: (0.2, 0.04, 0.55), turn: (0, 42, 0)),
+        (bone: "stem", skin: 2, shape: Blade(half: 0.095, length: 0.26, thick: 0.07, bend: 0.04), at: (0, 0.04, 0.5), turn: (0, -48, 0)),
+        (bone: "stem", skin: 3, shape: Egg((0.033, 0.033, 0.07)), at: (-0.15, 0.04, 0.71), turn: (0, -36, 0)),
+        (bone: "stem", skin: 2, shape: Blade(half: 0.08, length: 0.22, thick: 0.065, bend: 0.04), at: (0, 0.03, 0.65), turn: (0, 32, 0)),
+        (bone: "stem", skin: 3, shape: Egg((0.03, 0.03, 0.075)), at: (0.08, 0.03, 0.83), turn: (0, 20, 0)),
+    ],
+    clips: {"idle": (seconds: 3.2, frames: 8, tracks: [
+        (bone: "stem", of: Turn, waves: [(amount: (0, 5, 0))]),
+    ])},
+    views: 1,
+)
