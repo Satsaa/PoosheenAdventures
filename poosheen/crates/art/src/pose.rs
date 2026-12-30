@@ -455,19 +455,41 @@ impl RigSnap {
     ) -> Vec<Joint> {
         let camera = camera.upright();
         let mut now = joints(model, Some((clip, t, camera)), view, true, self);
-        if self != Self::default() {
-            return now;
+        if self == Self::default() {
+            let rest = joints(model, None, view, false, self);
+            for (j, r) in now.iter_mut().zip(&rest) {
+                let went = camera.flat(sub(j.at, r.at));
+                // Halves go up, on both sides of 0: three steps of a pixel around it must not come out as 1, 2 and 0.
+                let [dx, dy] = went.map(|d| (d * camera.px + 0.501).floor() / camera.px - d);
+                j.at[0] += dx;
+                j.at[2] -= dy;
+                j.at = grid(j.at);
+                j.scale = grid(j.scale);
+                j.turn = Mat(j.turn.0.map(grid));
+            }
         }
-        let rest = joints(model, None, view, false, self);
-        for (j, r) in now.iter_mut().zip(&rest) {
-            let went = camera.flat(sub(j.at, r.at));
-            // Halves go up, on both sides of 0: three steps of a pixel around it must not come out as 1, 2 and 0.
-            let [dx, dy] = went.map(|d| (d * camera.px + 0.501).floor() / camera.px - d);
-            j.at[0] += dx;
-            j.at[2] -= dy;
-            j.at = grid(j.at);
-            j.scale = grid(j.scale);
-            j.turn = Mat(j.turn.0.map(grid));
+        // A rigid eye pivot is a point on the finished head. Independent
+        // travel rounding above can otherwise move it a pixel when the head
+        // turns. Preserve authored gaze motion and the aperture's own scale.
+        for mark in model.marks.iter().filter(|m| m.keep) {
+            let Some(parent) = mark.on.as_deref() else {
+                continue;
+            };
+            let own = bone(model, &mark.bone);
+            if own == 0 || !crate::face::socket(model, mark) {
+                continue;
+            }
+            let socket = &model.bones[own - 1];
+            if socket.parent.as_deref().unwrap_or("root") != parent
+                || clip
+                    .tracks
+                    .iter()
+                    .any(|k| k.bone == mark.bone && matches!(k.of, Motion::Move | Motion::Tread))
+            {
+                continue;
+            }
+            let head = now[bone(model, parent)];
+            now[own].at = add(head.at, head.turn.times(each(head.scale, socket.at)));
         }
         now
     }

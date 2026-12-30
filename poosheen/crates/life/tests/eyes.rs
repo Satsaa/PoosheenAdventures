@@ -655,3 +655,69 @@ fn game_sprites_match_the_selected_lab_layers() {
         });
     }
 }
+
+/// A child driving a blink must render in the same place as a mark painted
+/// directly on the finished head, with only the aperture made smaller.
+#[test]
+fn eye_socket_follows_the_final_head_before_its_own_snapping() {
+    use art::pose::RigSnap;
+    use content::model::{Motion, Track};
+    let movement = |bone: &str, of, value| Track {
+        bone: bone.into(),
+        of,
+        waves: vec![],
+        keys: vec![(0., value)],
+    };
+    for gaze in [Gaze::Scowl, Gaze::Slit] {
+        let mut m = plate(gaze, 8., 8., 0., 0., 0.2);
+        m.bones.push(Bone {
+            name: "eyes".into(),
+            parent: Some("head".into()),
+            at: [0.0625, 0., 0.0625],
+            ..Default::default()
+        });
+        let mark = &mut m.marks[0];
+        mark.bone = "eyes".into();
+        mark.on = Some("head".into());
+        mark.at = [0.03125, 0.125, 0.125];
+        let clip = m.clips.get_mut("idle").unwrap();
+        clip.tracks = vec![
+            movement("head", Motion::Turn, [0., 24., 0.]),
+            movement("head", Motion::Move, [0.079, 0., -0.02]),
+            movement("eyes", Motion::Swell, [0., 0., -0.5]),
+        ];
+        let mut painted = m.clone();
+        let mark = &mut painted.marks[0];
+        mark.bone = "head".into();
+        mark.on = None;
+        mark.at = [0.09375, 0.125, 0.1875];
+        mark.shape = Shape::Egg([0.125, 0.02, 0.0625]);
+        for (degrees, pixels_on) in [
+            (0., None),
+            (0., Some(false)),
+            (15., Some(true)),
+            (45., Some(true)),
+            (30., Some(false)),
+        ] {
+            for (step, grid) in [(0., false), (15., true), (15., false), (0., true)] {
+                let draw = |model: &Model| {
+                    let b = Baker::new(model, 32)
+                        .rig_snap(RigSnap {
+                            degrees,
+                            pixels: pixels_on,
+                        })
+                        .eye_snap(step, grid)
+                        .bake("idle", 0, Dir8::S);
+                    (pixels(&b, 1), pixels(&b, 2))
+                };
+                let eye = draw(&m);
+                assert!(!eye.0.is_empty());
+                assert_eq!(
+                    eye,
+                    draw(&painted),
+                    "{gaze:?}, rig {degrees} {pixels_on:?}, eyes {step} {grid}"
+                );
+            }
+        }
+    }
+}

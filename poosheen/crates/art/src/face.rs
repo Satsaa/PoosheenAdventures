@@ -548,6 +548,39 @@ fn eye(
     dots
 }
 
+// Whites and pupils can be separate marks on the same socket.
+pub(crate) fn socket(model: &Model, mark: &Mark) -> bool {
+    !matches!(mark.shape, Shape::Limb { .. })
+        && (mark.look.is_some()
+            || model
+                .marks
+                .iter()
+                .any(|m| m.bone == mark.bone && m.glint.is_some()))
+}
+
+/// The offset belongs to the skull. The eye bone can blink or widen
+/// without pulling the socket towards its pivot. Placed::new scales the
+/// whole local offset, so undo just the eye's stretch on that offset.
+pub(crate) fn socket_offset(
+    model: &Model,
+    mark: &Mark,
+    joints: &[Joint],
+    own: usize,
+    on: usize,
+) -> V3 {
+    if own == on || own == 0 {
+        return mark.at;
+    }
+    let rest = model.bones[own - 1].swell;
+    std::array::from_fn(|k| {
+        let scale = joints[own].scale[k];
+        if scale < 0.02 {
+            return mark.at[k];
+        }
+        mark.at[k] * joints[on].scale[k] * (1.0 + rest[k]).max(0.0) / scale
+    })
+}
+
 pub fn stamps(
     model: &Model,
     joints: &[Joint],
@@ -562,20 +595,19 @@ pub fn stamps(
         }
         let own = bone(model, &mark.bone);
         let on = mark.on.as_ref().map_or(own, |b| bone(model, b));
-        // Whites and pupils can be separate marks on the same socket.
-        let socket = !matches!(mark.shape, Shape::Limb { .. })
-            && (mark.look.is_some()
-                || model
-                    .marks
-                    .iter()
-                    .any(|m| m.bone == mark.bone && m.glint.is_some()));
+        let socket = socket(model, mark);
+        let offset = if socket {
+            socket_offset(model, mark, joints, own, on)
+        } else {
+            mark.at
+        };
         for mirrored in [false, true] {
             if mirrored && !mark.mirror {
                 continue;
             }
             let Some(placed) = Placed::new(
                 mark.shape,
-                mark.at,
+                offset,
                 mark.turn,
                 mirrored,
                 &joints[own],

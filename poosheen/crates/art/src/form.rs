@@ -9,7 +9,7 @@
 use crate::face::LIGHT;
 use crate::grain::{relief, stands_out};
 use crate::net::{Grid, Net, slope};
-use crate::pose::{Camera, Joint, bone, free, moment};
+use crate::pose::{Camera, Joint, RigSnap, bone, free, moment};
 use crate::shape::{around, thinnest};
 use crate::solid::{Member, Placed, Plan, Solid};
 use crate::vec::{Mat, add, cross, dot, each, len, mul, sub, unit};
@@ -153,6 +153,7 @@ struct Laid {
 }
 
 pub struct Form {
+    snap: Option<(RigSnap, Camera)>,
     model: Arc<Model>,
     plan: Plan,
     burns: Option<Plan>,
@@ -367,6 +368,7 @@ impl Form {
         let plan = Plan::new(&model, false);
         let marks = model.skins.iter().any(|s| s.is_mark());
         let mut form = Self {
+            snap: None,
             burns: marks.then(|| Plan::new(&model, true)),
             camera,
             extent,
@@ -638,11 +640,16 @@ impl Form {
             } else {
                 self.camera
             };
+            let offset = if m.keep && crate::face::socket(&self.model, m) {
+                crate::face::socket_offset(&self.model, m, joints, own, on)
+            } else {
+                m.at
+            };
             for mirrored in [false, true] {
                 if mirrored && !m.mirror {
                     continue;
                 }
-                let Some(placed) = Placed::new(m.shape, m.at, m.turn, mirrored, &joint, camera)
+                let Some(placed) = Placed::new(m.shape, offset, m.turn, mirrored, &joint, camera)
                 else {
                     continue;
                 };
@@ -970,6 +977,22 @@ impl Form {
         moment(&self.clip(clip), seconds)
     }
 
+    /// Keep mesh tessellation independent of the chosen game pixel grid.
+    /// Both framing and playback must use the same poses.
+    #[must_use]
+    pub fn rig_snap(mut self, snap: RigSnap, px: u16) -> Self {
+        self.snap = (snap != RigSnap::default()).then(|| (snap, Camera::new(&self.model, px)));
+        self.pose("idle", 0.0);
+        self
+    }
+
+    fn posed(&self, clip: &Clip, t: f32) -> Vec<Joint> {
+        match self.snap {
+            Some((snap, camera)) => snap.pose(&self.model, clip, t, core_::Dir8::S, camera),
+            None => free(&self.model, clip, t, self.camera),
+        }
+    }
+
     /// Left, back, low and right, front, high of all it does in a clip, in its own tiles.
     pub fn reach(&self, clip: &str) -> (V3, V3) {
         const TIMES: u8 = 8;
@@ -977,7 +1000,7 @@ impl Form {
         let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
         for k in 0..TIMES {
             let t = f32::from(k) / f32::from(TIMES - u8::from(clip.once));
-            let joints = free(&self.model, &clip, t, self.camera);
+            let joints = self.posed(&clip, t);
             for s in self.skins.iter().filter(|s| !hidden(&joints[s.bone])) {
                 let j = &joints[s.bone];
                 let ends = self.ends(self.plan.pieces[s.piece].part);
@@ -1048,7 +1071,7 @@ impl Form {
     /// Takes the pose of a moment, so many seconds into a clip. Of the corners only the [`Form::loose`] ones change.
     pub fn pose(&mut self, clip: &str, seconds: f64) {
         let clip = self.clip(clip);
-        let joints = free(&self.model, &clip, moment(&clip, seconds), self.camera);
+        let joints = self.posed(&clip, moment(&clip, seconds));
         self.above = clip.above;
         self.bones = joints.iter().map(row).collect();
         self.flames = self.burning(&joints);
