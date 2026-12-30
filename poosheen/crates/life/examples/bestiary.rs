@@ -15,6 +15,7 @@
 //! from a hand to what it should hold; `--with features/maul,attacks/smash` asks for those), `numbers` (how well they hold),
 //! `prints` (a number for each creature and each thing that is another one as soon as any pose or drawing of it is: what a
 //! change that should not be seen has to leave as it was),
+//! `filter` (two rows of the same walk, point vs bilinear relief, with brightness reversals),
 //! `turn` (one strip per direction, centred on the head, with `--many` pixels per cell and `--with` as below),
 //! `compare` (`--with name:plan:rank:number:folder/feature,...`, which `views` knows as well: each one's head enlarged and the whole of it, named
 //! after `--name`; `reel` knows them too: its walk, how it stands and that attack, each drawing in a cell of its own, as it
@@ -256,6 +257,7 @@ fn entry(of: &str, content: &Content) -> (&'static str, u16) {
     match folder {
         "attacks" => among(&content.attacks, name),
         "coats" => among(&content.coats, name),
+        "hides" => among(&content.hides, name),
         "features" => among(&content.features, name),
         "kits" => among(&content.kits, name),
         "showdowns" => among(&content.showdowns, name),
@@ -373,6 +375,93 @@ fn main() {
                     .collect();
                 sheet.row(row, l.1);
             }
+        }
+        "filter" => {
+            // Same material and pose in each pair. A brief brightness reversal
+            // on a solid pixel is a proxy for shimmer, not motion compensation.
+            for asked in &a.with {
+                let (m, matched, _) = one(asked, &a, &content, false);
+                let name = asked.split(':').next().unwrap();
+                eprintln!(
+                    "{name} matched={matched}, grains {:?}",
+                    m.model
+                        .skins
+                        .iter()
+                        .filter_map(|s| s.grain)
+                        .collect::<Vec<_>>()
+                );
+                let clip = a.clip.as_deref().unwrap_or("walk");
+                let baker = || Baker::new(&m.model, a.px).paced(2.0);
+                let mut stats = Vec::new();
+                let mut both = None;
+                let mut reference = Vec::new();
+                for (i, b) in [baker(), baker().filtered()].into_iter().enumerate() {
+                    let start = std::time::Instant::now();
+                    let frames = b.strip(clip, Dir8::SE);
+                    let ms = start.elapsed().as_millis();
+                    let (w, h, n) = (frames[0].w as usize, frames[0].h as usize, frames.len());
+                    let c =
+                        both.get_or_insert_with(|| Canvas::new(w * n, h * 2, [0.14, 0.135, 0.22]));
+                    for (f, bmp) in frames.iter().enumerate() {
+                        assert_eq!((bmp.w as usize, bmp.h as usize), (w, h));
+                        c.put(
+                            bmp,
+                            (f * w) as i32 + bmp.pivot.x,
+                            (i * h) as i32 + bmp.pivot.y,
+                            &palette,
+                            &Sky::DAY,
+                            &[],
+                        );
+                    }
+                    let (mut jumps, mut eligible) = (0, 0);
+                    for f in 1..n - 1 {
+                        for p in 0..w * h {
+                            let t = frames[f].texels[p];
+                            if t.cover != art::Cover::Full
+                                || [f - 1, f + 1].iter().any(|&j| {
+                                    let other = frames[j].texels[p];
+                                    other.cover != t.cover || other.ramp != t.ramp
+                                })
+                            {
+                                continue;
+                            }
+                            eligible += 1;
+                            let light = |j| {
+                                let [r, g, b] = c.pixels[(i * h + p / w) * c.w + j * w + p % w];
+                                0.213 * r + 0.715 * g + 0.072 * b
+                            };
+                            let here = light(f);
+                            let (a, b) = (here - light(f - 1), here - light(f + 1));
+                            if a * b > 0.0 && a.abs().min(b.abs()) >= 0.08 {
+                                jumps += 1;
+                            }
+                        }
+                    }
+                    let ids = frames
+                        .iter()
+                        .flat_map(|b| b.texels.iter().map(|t| (t.ramp, t.cover)))
+                        .collect::<Vec<_>>();
+                    if i == 0 {
+                        reference = ids;
+                    } else {
+                        assert!(reference == ids, "changed material or coverage");
+                    }
+                    stats.push((jumps, eligible, ms));
+                    if i == 1 {
+                        println!(
+                            "FILTER {name} {w} {h} {n} {} {} {} {} {} {}",
+                            m.model.clips[clip].seconds,
+                            stats[0].0,
+                            jumps,
+                            eligible,
+                            stats[0].2,
+                            ms
+                        );
+                        save(c, a.times, &a.out.join(format!("{name}.png")));
+                    }
+                }
+            }
+            return;
         }
         "turn" => {
             // Centre each view on the same joint, even while the head turns or bobs.

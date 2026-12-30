@@ -14,16 +14,19 @@ pub enum Ink {
     Bright,
 }
 
+/// From this many pixels across, draw a full rim on the projected eye.
+pub const RIM: i32 = 5;
+
 /// The pixel in this column and row of an eye so many wide and high. The first columns are those away from the
-/// other eye. What lies one outside is its rim.
+/// other eye. Large eyes get their rim once the design is projected.
 pub fn ink(look: Gaze, x: i32, y: i32, wide: i32, high: i32) -> Option<Ink> {
     let size = high.max(wide);
     match (look, size) {
         (Gaze::Cat, 3) if wide == 3 => cat(x, y),
         (Gaze::Cat, _) => ink(Gaze::Slit, x, y, wide, high),
         (_, ..=2) => small(look, x, y, wide),
-        (_, 3..=4) => middling(look, x, y, wide, size),
-        _ => big(look, x, y, wide, size),
+        (_, RIM..) => big(look, x, y, wide, size),
+        _ => middling(look, x, y, wide, size),
     }
 }
 
@@ -88,16 +91,13 @@ fn middling(look: Gaze, x: i32, y: i32, wide: i32, size: i32) -> Option<Ink> {
     }
 }
 
-/// Five and more: round, with all that belongs to an eye. From eight on it also has a rim all around, and more in it.
+/// Five and more. From eight on there is room for a pupil and a larger highlight.
 fn big(look: Gaze, x: i32, y: i32, wide: i32, size: i32) -> Option<Ink> {
     let great = size >= 8;
     let (u, v) = (part(x, wide), part(y, size));
     let within = |x: i32, y: i32| inside(look, part(x, wide), part(y, size));
     if !within(x, y) {
-        let below = within(x, y + 1);
-        let beside = within(x - 1, y) || within(x + 1, y);
-        let above = within(x, y - 1);
-        return (below || beside || great && above).then_some(Ink::Dark);
+        return None;
     }
     Some(match look {
         Gaze::Ember => {

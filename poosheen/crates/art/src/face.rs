@@ -1,12 +1,12 @@
 //! Marks that must stay readable, such as eyes: drawn in whole pixels on top of the finished surface. They
 //! keep their places to each other and move with their bone as one, and never leave the solid they are on.
 
-use crate::look::{Ink, ink};
+use crate::look::{Ink, RIM, ink};
 use crate::pose::{Camera, Joint, bone};
 use crate::solid::Placed;
 use crate::vec::{add, dot, sub, unit};
 use content::Model;
-use content::model::{Mark, Shape, V3};
+use content::model::{Gaze, Mark, Shape, V3};
 
 /// One of the whole pixels of a mark.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -36,7 +36,41 @@ pub struct Stamp {
     /// The skin of the dark, if it is an eye that looks out of one.
     pub dark: Option<usize>,
     /// Least visible iris area, in pixels, to read as an eye after occlusion.
-    pub min_lit: usize,
+    min_lit: usize,
+    /// Full-size eyes get a one-pixel outline on the visible surface.
+    rim: bool,
+}
+
+impl Stamp {
+    pub fn clip(&mut self, visible: impl Fn((i32, i32)) -> bool) {
+        self.pixels.retain(|p| visible(p.at));
+        let Some(skin) = self.dark else { return };
+        let lit = self.pixels.iter().filter(|p| p.skin != skin).count();
+        if lit < self.min_lit {
+            self.pixels.clear();
+            return;
+        }
+        if !self.rim {
+            return;
+        }
+
+        // A rim one pixel thick in the socket goes to less than a pixel
+        // as the head turns. Trace the visible shape instead, testing each
+        // new pixel against the same muzzle, brow and silhouette.
+        let mut seen: std::collections::HashSet<_> = self.pixels.iter().map(|p| p.at).collect();
+        for i in 0..self.pixels.len() {
+            let (x, y) = self.pixels[i].at;
+            for at in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] {
+                if seen.insert(at) && visible(at) {
+                    self.pixels.push(Dot {
+                        at,
+                        skin,
+                        tone: PLAIN,
+                    });
+                }
+            }
+        }
+    }
 }
 
 /// Whether two pixels touch, if only at a corner.
@@ -96,13 +130,26 @@ fn eye(mark: &Mark, head: &Joint, out: V3, size: [f32; 2], camera: Camera) -> Ve
     let extent =
         |u: f32, v: f32| u.abs() * (w as f32 * 0.5 + 1.0) + v.abs() * (h as f32 * 0.5 + 1.0);
     let (rx, ry) = (extent(a, b), extent(c, d));
+    // Width of one pixel across the pupil in socket coordinates. A
+    // foreshortened pupil still meets one pixel per row (or column as
+    // the head rolls), exactly along the projected axis of the eye.
+    let half_step = 0.5 * d.abs().max(b.abs()) / det.abs();
     let mut dots = Vec::new();
     for y in (cy - ry).floor() as i32..(cy + ry).ceil() as i32 {
         for x in (cx - rx).floor() as i32..(cx + rx).ceil() as i32 {
             let (dx, dy) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
-            let u = (d * dx - b * dy) / det + w as f32 * 0.5;
-            let v = (a * dy - c * dx) / det + h as f32 * 0.5;
-            if let Some((skin, tone)) = sample(u.floor() as i32, v.floor() as i32) {
+            let across = (d * dx - b * dy) / det;
+            let u = (across + w as f32 * 0.5).floor() as i32;
+            let v = ((a * dy - c * dx) / det + h as f32 * 0.5).floor() as i32;
+            let pupil = (-half_step..half_step).contains(&across)
+                && match mark.look {
+                    Some((Gaze::Scowl, _)) if w >= 8 => {
+                        ink(Gaze::Scowl, w / 2, v, w, h) == Some(Ink::Dark)
+                    }
+                    None => w < h && matches!(mark.shape, Shape::Box(..)),
+                    _ => false,
+                };
+            if let Some((skin, tone)) = sample(if pupil { w / 2 } else { u }, v) {
                 dots.push(Dot {
                     at: (x, y),
                     skin,
@@ -156,7 +203,7 @@ pub fn stamps(model: &Model, joints: &[Joint], camera: Camera, px: u16) -> Vec<S
             let at = camera
                 .flat(placed.at)
                 .map(|v| (v * camera.px).floor() as i32);
-            let (pixels, within, min_lit) = if socket {
+            let (pixels, within, min_lit, rim) = if socket {
                 let size = [0, 2].map(|i| {
                     let mut axis = [0.0; 3];
                     axis[i] = 1.0;
@@ -165,8 +212,8 @@ pub fn stamps(model: &Model, joints: &[Joint], camera: Camera, px: u16) -> Vec<S
                 let reach = (0.65 * size[0].max(size[1]) + 1.0) / camera.px;
                 // Count against the unturned design. A nearly hidden eye
                 // should not leave a bright streak without a pupil.
+                let [w, h] = size.map(|v| v.round().max(1.0) as i32);
                 let min_lit = mark.look.map_or(0, |(look, _)| {
-                    let [w, h] = size.map(|v| v.round().max(1.0) as i32);
                     let area = (0..h)
                         .flat_map(|y| (0..w).map(move |x| (x, y)))
                         .filter(|&(x, y)| {
@@ -178,12 +225,18 @@ pub fn stamps(model: &Model, joints: &[Joint], camera: Camera, px: u16) -> Vec<S
                         .count();
                     area.div_ceil(3)
                 });
-                (eye(mark, head, out, size, camera), reach + 0.02, min_lit)
+                let rim = w.max(h) >= RIM;
+                (
+                    eye(mark, head, out, size, camera),
+                    reach + 0.02,
+                    min_lit,
+                    rim,
+                )
             } else {
                 if dot(out, camera.away()) > -0.02 {
                     continue;
                 }
-                (plain(mark, &placed, head, camera), 0.14, 0)
+                (plain(mark, &placed, head, camera), 0.14, 0, false)
             };
             if !pixels.is_empty() {
                 stamps.push(Stamp {
@@ -194,6 +247,7 @@ pub fn stamps(model: &Model, joints: &[Joint], camera: Camera, px: u16) -> Vec<S
                     at: (at[0], at[1]),
                     within,
                     min_lit,
+                    rim,
                     dark: mark.look.map(|l| l.1),
                 });
             }

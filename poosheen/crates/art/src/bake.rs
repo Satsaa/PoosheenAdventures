@@ -24,6 +24,7 @@ pub struct Baker<'a> {
     px: u16,
     /// See [`Baker::paced`].
     pace: f32,
+    filter_grain: bool,
 }
 
 /// The room a clip needs in one view, the same for all its drawings.
@@ -70,6 +71,7 @@ impl<'a> Baker<'a> {
             camera: Camera::new(model, px),
             px,
             pace: 1.0,
+            filter_grain: false,
         }
     }
 
@@ -77,6 +79,13 @@ impl<'a> Baker<'a> {
     #[must_use]
     pub const fn paced(mut self, pace: f32) -> Self {
         self.pace = pace;
+        self
+    }
+
+    /// Interpolate relief within each material before shading. Does not resample outlines or colors.
+    #[must_use]
+    pub const fn filtered(mut self) -> Self {
+        self.filter_grain = true;
         self
     }
 
@@ -402,8 +411,8 @@ impl<'a> Baker<'a> {
         // the same solid as the skull, yet be well in front of an eye.
         let mut stamps = stamps(self.model, joints, self.camera, self.px);
         for s in &mut stamps {
-            s.pixels.retain(|p| {
-                let (x, y) = p.at;
+            let (on, middle, within) = (s.on, s.middle, s.within);
+            s.clip(|(x, y)| {
                 let Some(i) = frame.index(x, y) else {
                     return false;
                 };
@@ -411,19 +420,16 @@ impl<'a> Baker<'a> {
                     return false;
                 };
                 if matches!(lines[i], Some(Line::Outline | Line::Overlap))
-                    || !solids[t].pieces.iter().any(|m| m.bone == s.on)
+                    || !solids[t].pieces.iter().any(|m| m.bone == on)
                 {
                     return false;
                 }
                 let from = start(x, y, self.camera);
-                let delta: V3 = std::array::from_fn(|i| s.middle[i] - from[i]);
-                (layers[t].at(x, y) - dot(delta, self.camera.away())).abs() < s.within
+                let delta: V3 = std::array::from_fn(|i| middle[i] - from[i]);
+                (layers[t].at(x, y) - dot(delta, self.camera.away())).abs() < within
             });
         }
-        stamps.retain(|s| {
-            s.min_lit == 0
-                || s.pixels.iter().filter(|p| Some(p.skin) != s.dark).count() >= s.min_lit
-        });
+        stamps.retain(|s| !s.pixels.is_empty());
         let ramp = |skin: usize| self.model.skins[skin].ramp.index;
         for s in &stamps {
             // A tooth right under an eye of its own color would be part of the eye.
@@ -685,7 +691,12 @@ impl Paint<'_> {
             }
         }
         if let Some(grain) = skin.grain {
-            let r = relief(
+            let sample = if self.baker.filter_grain {
+                crate::grain::filtered
+            } else {
+                relief
+            };
+            let r = sample(
                 grain,
                 &placed.shape,
                 placed.inside(world),
