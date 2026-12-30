@@ -109,6 +109,22 @@ fn contiguous(cells: &mut [Cell], count: usize) -> usize {
     count
 }
 
+/// A tip or the outside corner of a filled 2×2 block can be
+/// removed without breaking the stroke. Bridges must stay.
+fn removable(p: &Cell, kept: &[Cell], allow_tip: bool) -> bool {
+    let (x, y) = p.at;
+    let (mut dx, mut dy, mut degree) = (0, 0, 0);
+    for q in kept {
+        if edge(p.at, q.at) {
+            dx += q.at.0 - x;
+            dy += q.at.1 - y;
+            degree += 1;
+        }
+    }
+    (allow_tip && degree == 1)
+        || (degree == 2 && dx != 0 && dy != 0 && kept.iter().any(|q| q.at == (x + dx, y + dy)))
+}
+
 /// A short diagonal may need an extra pixel to bridge two rows. Choose
 /// between adjacent whole-pixel areas by comparing centre and spread
 /// against the subpixel coverage. Spread keeps both tips of the cut.
@@ -155,23 +171,7 @@ fn slit_len(cells: &mut [Cell], n_max: usize, target: usize) -> usize {
     let mut result = (target, target);
     for n in target..=n_max {
         for (i, p) in cells[..n].iter().enumerate() {
-            // Removing a corner with both neighbours joined through
-            // the opposite corner cannot split a diagonal into two.
-            let (x, y) = p.at;
-            let (mut dx, mut dy, mut degree) = (0, 0, 0);
-            for q in &cells[..n] {
-                if edge(p.at, q.at) {
-                    dx += q.at.0 - x;
-                    dy += q.at.1 - y;
-                    degree += 1;
-                }
-            }
-            if degree != 1
-                && !(degree == 2
-                    && dx != 0
-                    && dy != 0
-                    && cells[..n].iter().any(|q| q.at == (x + dx, y + dy)))
-            {
+            if !removable(p, &cells[..n], true) {
                 continue;
             }
             let score = cost(n, i) + 0.005 * (p.cover as f32 - cells[n - 1].cover as f32).max(0.);
@@ -311,6 +311,21 @@ fn projected(
         smooth(&mut cells, count, false);
     }
     cells.truncate(count);
+    if cut && count >= target && count >= 4 {
+        // Rounding up the area can fill an outside corner of a stair
+        // step. Keep the two tips of the taper and drop the weakest
+        // redundant corner when most of it lies outside the slit.
+        let corner = cells
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| 2 * usize::from(p.cover) < S * S)
+            .filter(|(_, p)| removable(p, &cells, false))
+            .min_by_key(|(_, p)| p.cover)
+            .map(|(i, _)| i);
+        if let Some(i) = corner {
+            cells.swap_remove(i);
+        }
+    }
     let mut dots: Vec<_> = cells
         .iter()
         .map(|p| {
