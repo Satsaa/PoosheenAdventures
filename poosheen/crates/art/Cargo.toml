@@ -19,3 +19,8 @@ png = "0.18"
 
 [lints]
 workspace = true
+
+[[example]]
+name = "shape-lab"
+path = "examples/shape-lab/lib.rs"
+crate-type = ["cdylib"]

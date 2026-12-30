@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shape inspector · Poosheen</title>
+<link rel="stylesheet" href="shapes.css">
+<header><a href="../#rig">← World review</a><span>Poosheen / Renderer</span></header>
+<main>
+<h1>Shape inspector</h1>
+<nav aria-label="Shape">
+<button aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg>Circle</button>
+<button aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10"/></svg>Box</button>
+<button aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 2l10 8-4 11H6L2 10z"/></svg>Polygon</button>
+<button aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M6 15L17 4l5-2-2 5L9 18zm-3-2 8 8m-4-4-5 5"/></svg>Sword</button>
+</nav>
+<div class="lab">
+<section>
+<div class="stage">
+<canvas id="screen" width="640" height="640" tabindex="0" aria-label="Drag to turn the shape, or use the arrow keys"></canvas>
+<figure><canvas id="native" width="80" height="80"></canvas><figcaption>1×</figcaption></figure>
+<span id="label">Loading baker…</span>
+</div>
+<div class="stats"><output id="measure"></output><button id="save">Save 1× PNG ↓</button></div>
+<div class="switches">
+<label><input type="checkbox" id="grid" checked> Grid</label>
+<label><input type="checkbox" id="edge" checked> Geometry</label>
+<label><input type="checkbox" id="ink" checked> Ink</label>
+<label><input type="checkbox" id="diff"> Errors</label>
+</div>
+<p id="info">Drag sideways to rotate and vertically to tilt. The gold line follows the original geometry. The inset shows the bake at game resolution.</p>
+<p id="errors" hidden><b>Pink</b> marks extra fill. <strong>Yellow</strong> marks missing fill. The test compares each pixel centre with the projected solid, excluding ink. Thin shapes may gain coverage intentionally.</p>
+</section>
+<aside>
+<div class="row"><h2>Rotation</h2><button id="play">▶ Spin</button><button id="reset">Reset</button></div>
+<div id="spin" class="adjust"></div>
+<div class="stops"><button data-d="-1">−1°</button><button data-a="0">0°</button><button data-a="45">45°</button><button data-a="90">90°</button><button data-d="1">+1°</button></div>
+<div id="three" class="adjust"></div>
+<h2>Dimensions</h2>
+<div id="dims" class="adjust"></div>
+<h2>Pixel alignment</h2>
+<div id="shift" class="adjust"></div>
+<button id="copy">Copy link to this pose</button>
+</aside>
+</div>
+<footer>Live Rust bake · 32 pixels per tile · Orthographic front view</footer>
+</main>
+<script src="shapes.js"></script>
+</html>
