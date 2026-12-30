@@ -10,6 +10,16 @@
         Foe("shimmer", (all: ["rare"])),
     ],
     asks: ["They all go after it with sticks. But it is SCARED. I saw it, it looks behind it all the time. If you bring it {a treat}, and lie down, it comes. I read it. I did not read it. I just know it."],
+    questions: [
+        (
+            who: "child", question: "Have you tried lying down?",
+            answer: "Once. I was so still it came and sniffed my ear. Then somebody shouted and we both ran.",
+        ),
+        (
+            who: "child", question: "How did you find it?",
+            answer: "I saw bits of paper caught in the hedge at {meadow}. If you see any, stay there. I picked a blue one to show you. It's orange now.",
+        ),
+    ],
     steps: [(act: Get("treat"))],
     ends: [
         (

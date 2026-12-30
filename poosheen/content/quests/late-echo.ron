@@ -9,11 +9,20 @@
     ],
     asks: ["There is an echo at {cave}. I called 'Hello', and it said 'Yes?' I called 'Who is there?', and it said: 'Nobody. Go on, it was nice.' Is that normal? For an echo? I have been telling it things ever since. Things I tell nobody."],
     steps: [
-        (act: Go("cave"), says: ["You call. For a while there is only dripping. Then, politely: 'Are you the other one? The other one has a better voice.' And steps, going away."], log: "Call out at {cave}, {cave.way}."),
+        (
+            act: Go("cave"),
+            questions: [(
+                who: "asker", question: "What do I say to it?",
+                answer: "Hello will do. Give it a bit. Just as you start to feel a fool standing there, that's usually when it answers.",
+            )],
+            says: ["You call. For a while there is only dripping. Then, politely: 'Are you the other one? The other one has a better voice.' And steps, going away."],
+            log: "Call out at {cave}, {cave.way}.",
+        ),
         (
             act: Talk("echo"), handholding: 0,
             objective: "Find the owner of the wet footprints",
             log: "The wet footprints lead to {echo}. Ask about the voice.",
+            reminder: "Did it say anything about me?",
             questions: [(
                 who: "asker", question: "Have you heard that voice before?",
                 answer: "Once. I said 'Good morning' to {echo} and got it straight back. Exactly the same good morning, down to the cough.",

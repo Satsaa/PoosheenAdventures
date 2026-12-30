@@ -11,8 +11,26 @@
     asks: ["You may tell {other} that I am not speaking to {other.them}. {other.they} borrowed {the cause} and never brought it back. Nine years! Tell {other.them} I have not even noticed."],
     rumours: ["{one} and {other} have not said a word to each other for nine years. It is the loudest silence in town."],
     steps: [
-        (act: Talk("other"), says: ["I gave {the cause} back! I laid it on the step, the same night, with a note. A nice note. And {one} never even said thank you. Nine years!"], log: "Hear what {other} says to that."),
-        (act: Talk("witness"), says: ["On the step? The night of the great wind? Child, that wind took my chimney. What do you think it did with {a cause}?"], log: "Somebody must have seen something. {witness}, perhaps."),
+        (
+            act: Talk("other"),
+            reminder: "If you see {other}, don't say I asked after {other.them}. I didn't.",
+            questions: [(
+                who: "one", question: "Shall I knock for you?",
+                answer: "Next door. Give it two knocks, a little gap, then one. That's how we used to... Oh, knock any way you like.",
+            )],
+            says: ["I gave {the cause} back! I laid it on the step, the same night, with a note. A nice note. And {one} never even said thank you. Nine years!"],
+            log: "Hear what {other} says to that.",
+        ),
+        (
+            act: Talk("witness"),
+            reminder: "You were over there quite a while. Did you get tea?",
+            questions: [(
+                who: "other", question: "Could anybody have seen you leave it there?",
+                answer: "Try {witness}. That evening I distinctly heard {witness.them} shout, 'Come back here!' I thought it was meant for me, so I did. Nobody there.",
+            )],
+            says: ["On the step? The night of the great wind? Child, that wind took my chimney. What do you think it did with {a cause}?"],
+            log: "Somebody must have seen something. {witness}, perhaps.",
+        ),
         (act: Get("cause")),
     ],
     ends: [

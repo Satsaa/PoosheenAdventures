@@ -9,9 +9,34 @@
     ],
     asks: ["I am invited to a wedding, at {bride}'s, in {bride.town}. I set out as soon as I heard. One hears that the cake was very good. I have here {the gift}. You are quick. Would you go ahead, and say that I am nearly there?"],
     steps: [
-        (act: Buy("gift", "tutel", 0), says: ["Do not run with it. Or do. I have never seen what happens."], log: "Take {the gift} from {tutel}."),
-        (act: Give(what: "gift", to: "bride"), says: ["The TURTLE? We kept a chair free! All evening. My husband said: give it time. ...He would have been so pleased to be right. Is it raining in here?"], log: "Bring {the gift} to {bride} in {bride.town}, with regards, forty years late."),
-        (act: Talk("tutel"), says: ["Kept a chair free? How thoughtful. Then there is no hurry."], log: "Tell {tutel} about the chair."),
+        (
+            act: Buy("gift", "tutel", 0),
+            reminder: "Would you mind taking it? My arm has gone to sleep.",
+            questions: [(
+                who: "tutel", question: "How long have you been carrying it?",
+                answer: "The ribbon was the same colour as that bit under the knot. Go on. Lift it.",
+            )],
+            says: ["Do not run with it. Or do. I have never seen what happens."],
+            log: "Take {the gift} from {tutel}.",
+        ),
+        (
+            act: Give(what: "gift", to: "bride"),
+            questions: [(
+                who: "tutel", question: "May I see the invitation?",
+                answer: "Mind the fold. '{bride.full}, {bride.town}.' There's a little drawing of me on the back. They've done the feet beautifully.",
+            )],
+            says: ["The TURTLE? We kept a chair free! All evening. My husband said: give it time. ...He would have been so pleased to be right. Is it raining in here?"],
+            log: "Bring {the gift} to {bride} in {bride.town}, with regards, forty years late.",
+        ),
+        (
+            act: Talk("tutel"),
+            questions: [(
+                who: "bride", question: "What shall I tell {tutel}?",
+                answer: "Tell {tutel.them} about the chair. My husband got up and moved it three times so there'd be a good view of the cake.",
+            )],
+            says: ["Kept a chair free? How thoughtful. Then there is no hurry."],
+            log: "Tell {tutel} about the chair.",
+        ),
     ],
     ends: [(says: ["I shall arrive by spring. I do not say which. Take this, it was for the journey, and I find that I am not hungry yet."], pays: 1.2, later: ["{bride} has put a chair out by the door. It is for a turtle. Nobody may sit on it."])],
 )

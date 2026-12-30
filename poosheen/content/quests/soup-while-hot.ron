@@ -7,8 +7,21 @@
         Thing("soup", (all: ["hot-meal"])),
     ],
     asks: ["{eater} forgot to eat again. It is always the same: out all day, and then faints into something. Take {eater.them} this. But run! Cold soup is an insult, and I have only this one pot to insult people with."],
+    questions: [(
+        who: "cook", question: "Couldn't you pack {eater.them} a lunch?",
+        answer: "I did. It came home in {eater.their} pocket, still wrapped in the note that said 'Eat your lunch.'",
+    )],
     steps: [
-        (act: Buy("soup", "cook", 0), says: ["Both hands. Do not slosh. Go, go, go!"], log: "Take the soup from {cook}."),
+        (
+            act: Buy("soup", "cook", 0),
+            reminder: "Do up your laces now, while you've got hands.",
+            questions: [(
+                who: "cook", question: "How long have I got before it goes cold?",
+                answer: "Two and a half hours from the minute I lift it off the stove. Take your time now. I'll keep stirring.",
+            )],
+            says: ["Both hands. Do not slosh. Go, go, go!"],
+            log: "Take the soup from {cook}.",
+        ),
         (act: Give(what: "soup", to: "eater"), within: Some(2.5), says: ["Is that... it STEAMS. All this way! ...Do not look, I have something in my eye. It is a carrot."], log: "Bring it to {eater} within two and a half hours."),
     ],
     ends: [(says: ["The pot came back licked. That is what I call a letter of thanks. The next one is for you."], pays: 1.2)],

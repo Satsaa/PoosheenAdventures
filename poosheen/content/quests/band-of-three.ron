@@ -12,12 +12,51 @@
     ],
     asks: ["I have a tune in three parts, and I am one person. {shy} used to play, and stopped. {proud} plays, and will tell you so. Get me those two, and there will be such an evening that people will be late for work."],
     steps: [
-        (act: Talk("shy"), says: ["I sold mine, the winter my mother was ill. I tell people that I lost the taste for it. ...If I had {a whistle}. But I have not."], log: "Ask {shy} why {shy.they} stopped playing."),
+        (
+            act: Talk("shy"),
+            reminder: "If {shy} asks, I still have the music. All three pages.",
+            questions: [
+                (who: "bard", question: "How do I bring it up?",
+                    answer: "Try humming a bit of the tune. Get a note wrong. {shy} can't bear to leave a wrong note alone."),
+                (who: "bard", question: "Do you two still see each other?",
+                    answer: "Sometimes I walk past {shy.home} and whistle our old part. I slow down a bit at the rests."),
+            ],
+            says: ["I sold mine, the winter my mother was ill. I tell people that I lost the taste for it. ...If I had {a whistle}. But I have not."],
+            log: "Ask {shy} why {shy.they} stopped playing.",
+        ),
         (act: Get("whistle")),
         (act: Give(what: "whistle", to: "shy"), says: ["Do not listen. I have not... oh. Oh, my fingers remember. They never told me."], log: "Bring {the whistle} to {shy}."),
-        (act: Talk("proud"), says: ["Play with THEM? I play where it echoes, my friend. Come to {stage} at sundown. If you still stand there when I am through, we shall see."], log: "Win over {proud} in {proud.town}."),
-        (act: Go("stage"), hours: (18, 21), says: ["It is very long. It is very loud. Toward the end it is, for a moment, so beautiful that a bird stops to listen."], log: "Listen to {proud} at {stage}, {stage.way}, at sundown. All of it."),
-        (act: Go("square"), hours: (18, 22), says: ["One, two, and... It is not good. It is much better than good."], log: "Be at {square} in the evening. They are going to try it."),
+        (
+            act: Talk("proud"),
+            reminder: "You may have to interrupt {proud}. Try it when {proud.they} take{proud.s} a breath.",
+            questions: [
+                (who: "bard", question: "How do I get {proud} to listen?",
+                    answer: "Go to {proud.town} and say you're looking for the finest player in the place. That ought to do it."),
+            ],
+            says: ["Play with THEM? I play where it echoes, my friend. Come to {stage} at sundown. If you still stand there when I am through, we shall see."],
+            log: "Win over {proud} in {proud.town}.",
+        ),
+        (
+            act: Go("stage"), hours: (18, 21),
+            questions: [
+                (who: "proud", question: "Would you mind if I came a little late?",
+                    answer: "And miss my entrance? Six in the evening, at {stage}. By nine even the echo's gone home."),
+                (who: "proud", question: "Will I be able to hear you from here?",
+                    answer: "Of course. But at {stage}, {stage.way}, you get to hear me twice."),
+            ],
+            says: ["It is very long. It is very loud. Toward the end it is, for a moment, so beautiful that a bird stops to listen."],
+            log: "Listen to {proud} at {stage}, {stage.way}, at sundown. All of it.",
+        ),
+        (
+            act: Go("square"), hours: (18, 22),
+            reminder: "We're playing at {square} this evening. Well, every evening, till we all start together.",
+            questions: [
+                (who: "bard", question: "Will there be dancing?",
+                    answer: "I hope so. We start at six and pack up at ten. If your feet can find the beat, would you stamp it out for us?"),
+            ],
+            says: ["One, two, and... It is not good. It is much better than good."],
+            log: "Be at {square} in the evening. They are going to try it.",
+        ),
     ],
     ends: [(says: ["Did you hear it? In the middle, where we all got lost, and came out at the same place? I have waited for that all my life."], pays: 1.1, leaves: ["band-plays"], later: ["The band plays again tonight. Bring something for your ears, or for your heart. It depends on the night."])],
 )

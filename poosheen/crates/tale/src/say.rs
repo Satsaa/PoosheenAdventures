@@ -10,7 +10,7 @@ use core_::Rng;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Said {
-    pub text: String,
+    pub text: content::tale::Phrase,
     pub claims: Vec<Claim>,
     /// The quest it is about.
     pub quest: Option<u32>,
@@ -33,7 +33,7 @@ impl<'c> Tale<'c> {
         let on = self.now(t, story);
         let mut add = |text: &Text, f: &Frame, quest: Option<u32>| {
             let mut claims = Vec::new();
-            let text = self.fill(text, f, here, (t, story), &mut claims);
+            let text = self.phrase(text, f, here, (t, story), &mut claims);
             out.push(Said {
                 text,
                 claims,
@@ -145,7 +145,7 @@ impl<'c> Tale<'c> {
             };
             let got = self.bind(&l.find, &mut f, &used, &r, &mut budget, &mut |f| {
                 let mut claims = Vec::new();
-                let text = self.fill(x, f, here, (t, story), &mut claims);
+                let text = self.phrase(x, f, here, (t, story), &mut claims);
                 claims.extend(self.found(&l.find, f));
                 Some(Said {
                     text,

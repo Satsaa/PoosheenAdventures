@@ -3,6 +3,7 @@
 
 import { style } from "./late.js";
 import { whole } from "./pixels.js";
+import { quote } from "./ink.js";
 
 const ROW = 56;
 // So many looks are side by side below the stage. The arrows go through all.
@@ -449,7 +450,7 @@ export async function make(page) {
       if (g.all > g.of.length) all.append(make_("small", { textContent: `+${g.all - g.of.length}` }));
       return make_("section", {}, make_("h3", {}, g.title, make_("small", { textContent: g.all })), all);
     });
-    const said = t.says.map((s) => make_("li", { textContent: `“${s}”` }));
+    const said = t.says.map(quote);
     article.replaceChildren(
       make_("div", { className: "stage" }, stage), looks, row(t.id, t.row),
       make_("p", { className: "note" }),
@@ -788,7 +789,11 @@ export async function make(page) {
     }
     e.preventDefault();
   };
-  dialog.onclose = () => page.wish("behind", "");
+  dialog.onclose = () => {
+    // A stage closed before its first frame must not hold up the inventory.
+    turns.hold(false);
+    page.wish("behind", "");
+  };
   dialog.oncancel = (e) => {
     if (told && !WIDE.matches) {
       e.preventDefault();
@@ -824,6 +829,13 @@ export async function make(page) {
     drawThumbs();
   }
   return {
+    // Item models come from the files. They need neither an open world nor a stage.
+    async item(id, still = () => true) {
+      const cached = thumbs.get(id);
+      if (cached) return cached.data;
+      const rank = dialog.open ? LIST : STAGE;
+      return picture(await turns.ask(rank, () => dialog.isConnected && still(), "thumb", id))?.data;
+    },
     open(entry) {
       if (!dialog.open) dialog.showModal();
       page.wish("behind", "yes");

@@ -22,7 +22,15 @@
     )],
     rumours: ["The {parent.family} child is still asleep. They hold a mirror to {child.their} nose, morning and evening.", "Poor {parent}. I brought soup. {parent.they} thanked the soup."],
     steps: [
-        (act: Talk("healer"), says: ["Moon sleep. It is in my oldest book, beside a drawing of a flower: {the bloom}. It opens under {moon} and at no other time. People do not go out then. That is why there is a drawing and no flower."], log: "Ask {healer}, the {healer.trade} in {healer.town}, what ails {child}."),
+        (
+            act: Talk("healer"),
+            questions: [(
+                who: "parent", question: "Is there someone you trust?",
+                answer: "{healer}, in {healer.town}. Last time {child} had a fever, {healer.they} sat up with us till dawn. I found {healer.them} asleep on the stairs.",
+            )],
+            says: ["Moon sleep. It is in my oldest book, beside a drawing of a flower: {the bloom}. It opens under {moon} and at no other time. People do not go out then. That is why there is a drawing and no flower."],
+            log: "Ask {healer}, the {healer.trade} in {healer.town}, what ails {child}.",
+        ),
         (
             act: Take("bloom", "bed"), during: "moon",
             objective: "Pick {the bloom}",

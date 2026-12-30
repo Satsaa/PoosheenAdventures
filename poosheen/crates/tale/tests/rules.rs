@@ -240,7 +240,11 @@ fn nobody_has_three_parents() {
         let t = told(seed, 5);
         for p in &t.people {
             let many = |kin: Kin| p.kin.iter().filter(|k| k.0 == kin).count();
-            assert!(many(Kin::Partner) <= 1, "seed {seed}: {}", p.full());
+            assert!(
+                many(Kin::Partner) + many(Kin::Sweetheart) <= 1,
+                "seed {seed}: {}",
+                p.full()
+            );
             assert!(many(Kin::Parent) <= 2, "seed {seed}: {}", p.full());
             let mut most = most.lock().unwrap();
             *most = many(Kin::Parent).max(*most);
@@ -576,6 +580,7 @@ fn check_claim(t: &Tale, story: &Story, c: &Claim, text: &str) {
                 Kin::Parent => Kin::Child,
                 Kin::Child => Kin::Parent,
                 Kin::Partner => Kin::Partner,
+                Kin::Sweetheart => Kin::Sweetheart,
                 Kin::Sibling => Kin::Sibling,
                 Kin::Grandparent => Kin::Grandchild,
                 Kin::Grandchild => Kin::Grandparent,
@@ -961,7 +966,7 @@ fn a_joke_is_told_once() {
                 let town = t.facts.top(t.people[p as usize].home);
                 for s in says.into_iter().filter(|s| !s.plain) {
                     jokes += 1;
-                    let first = *by.entry((town, s.text.clone())).or_insert(p);
+                    let first = *by.entry((town, s.text.to_string())).or_insert(p);
                     assert_eq!(first, p, "seed {seed}: \"{}\"", s.text);
                 }
             }

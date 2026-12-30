@@ -9,7 +9,18 @@
         Thing("bribe", (any: ["harvest", "savoury", "sweet"])),
     ],
     asks: ["I have sat on that bench at {bench} for thirty years. Now a duck sits on it. I sit down, it sits down. I say 'Shoo', and it says the same. I am not a small person, and I have been stared off my own bench. By a DUCK. Settle it. I do not want to know how."],
-    steps: [(act: Go("bench"), hours: (8, 18), says: ["The duck sits on the left. It has left exactly enough room on the right, and looks at that room, and at you, and sighs."], log: "Take a look at the matter at {bench}, by day.")],
+    steps: [(
+        act: Go("bench"), hours: (8, 18),
+        reminder: "Go and see for yourself at {bench}. Try not to look impressed.",
+        questions: [
+            (who: "sitter", question: "Could you get there before the duck?",
+                answer: "I tried eight in the morning. There it was. I tried six in the evening. Just leaving. It tipped its head at me. I nearly tipped my hat back."),
+            (who: "sitter", question: "Which bench am I looking for?",
+                answer: "At {bench}, {bench.way}. There's a little hollow in the seat that took me thirty years to make. Fits a duck perfectly."),
+        ],
+        says: ["The duck sits on the left. It has left exactly enough room on the right, and looks at that room, and at you, and sighs."],
+        log: "Take a look at the matter at {bench}, by day.",
+    )],
     ends: [
         (
             choice: "Bring {sitter} {a bribe}, to share with the duck.",

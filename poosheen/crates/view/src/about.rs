@@ -33,7 +33,7 @@ pub struct Card {
     pub about: String,
     /// What is told, and what there is to tell.
     pub facts: Vec<(&'static str, String)>,
-    pub says: Vec<String>,
+    pub says: Vec<content::tale::Phrase>,
     /// What is in it or on it. None for what is not made for that.
     pub holds: Option<Vec<Held>>,
     /// Whether it gets about, so that one may want to follow it.
@@ -300,7 +300,7 @@ pub fn of_creature(c: &life::Creature, content: &Content) -> Card {
         kind: kind.into(),
         about: c.about.clone(),
         facts,
-        says: c.says.iter().take(1).cloned().collect(),
+        says: c.says.iter().take(1).cloned().map(Into::into).collect(),
         roams: true,
         ..Card::default()
     }

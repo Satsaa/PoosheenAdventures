@@ -12,8 +12,21 @@
     during: "moon",
     asks: ["Red light. Then you can hear me. Good. I hid a ring at {place}, for someone, and then I died, which was careless. {heir} in {heir.town} has {heir.their} great-grandmother's eyes. Those were the eyes it was for."],
     steps: [
-        (act: Take("ring", "place"), needs: [], says: ["So cold that it burns. There is a name inside it, worn away but for one letter."], log: "Look for the ring at {place}, {place.way}."),
-        (act: Talk("heir"), says: ["My great-grandmother? She used to set a second plate, every night until the end. We thought she was counting wrong."], log: "Find {heir} in {heir.town}."),
+        (
+            act: Take("ring", "place"), needs: [],
+            questions: [(
+                who: "ghost", question: "Why hide it all the way out there?",
+                answer: "We used to walk out to {place} together. I couldn't very well carry it. She'd put her hands in my pockets to keep them warm.",
+            )],
+            says: ["So cold that it burns. There is a name inside it, worn away but for one letter."],
+            log: "Look for the ring at {place}, {place.way}.",
+        ),
+        (
+            act: Talk("heir"),
+            reminder: "Ask {heir} about the old days first, will you? I'd like to know how she got on.",
+            says: ["My great-grandmother? She used to set a second plate, every night until the end. We thought she was counting wrong."],
+            log: "Find {heir} in {heir.town}.",
+        ),
     ],
     ends: [
         (

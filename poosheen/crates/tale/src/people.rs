@@ -35,6 +35,20 @@ pub struct Person {
     pub round: Vec<Stay>,
 }
 
+/// What the speaker calls the other person.
+pub(crate) fn relation(kin: Kin, other: &Person) -> &'static str {
+    let names = match kin {
+        Kin::Partner => ["wife", "husband", "spouse"],
+        Kin::Sweetheart => ["girlfriend", "boyfriend", "sweetheart"],
+        Kin::Parent => ["mother", "father", "parent"],
+        Kin::Child => ["daughter", "son", "child"],
+        Kin::Sibling => ["sister", "brother", "sibling"],
+        Kin::Grandparent => ["grandmother", "grandfather", "grandparent"],
+        Kin::Grandchild => ["granddaughter", "grandson", "grandchild"],
+    };
+    names[other.pronoun as usize]
+}
+
 /// Where somebody stands from an hour on, and what they do there.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stay {
@@ -397,11 +411,18 @@ fn household(
         };
         roles.push(role);
     }
+    // Decide after the whole family is known. A couple raising children here stays married.
+    if roles.get(1).is_some_and(|r| r.0 == Some(Kin::Partner))
+        && !roles.iter().any(|r| r.0 == Some(Kin::Child))
+        && r.fork("dating").chance(0.35)
+    {
+        roles[1].0 = Some(Kin::Sweetheart);
+    }
     let kin = kinships(&roles);
     for (i, (role, age)) in roles.iter().enumerate() {
         let looks = match role {
             // Love does not mind the ears.
-            Some(Kin::Partner) if r.chance(0.3) => breed(&mut r).unwrap_or(own),
+            Some(Kin::Partner | Kin::Sweetheart) if r.chance(0.3) => breed(&mut r).unwrap_or(own),
             _ => own,
         };
         let Some(bed) = seats.take(facts, home, 0.0, 24.0, None) else {
@@ -413,15 +434,20 @@ fn household(
             _ => Pronoun::They,
         };
         let (given, named) = name_for(Some(looks), pronoun, content, &mut r, called);
-        if named.is_some() && family.is_none() {
-            family = named;
-        }
+        let surname = if *role == Some(Kin::Sweetheart) {
+            named
+        } else {
+            if family.is_none() {
+                family = named;
+            }
+            family.clone()
+        };
         if given.is_none() {
             pronoun = Pronoun::They;
         }
         out.push(Person {
             given: given.unwrap_or_else(|| content.breeds[looks].name.clone()),
-            family: family.clone().unwrap_or_default(),
+            family: surname.unwrap_or_default(),
             pronoun,
             age: *age,
             looks: Looks::Breed(looks),
@@ -461,12 +487,13 @@ fn household(
 fn kinships(roles: &[(Option<Kin>, Age)]) -> Vec<Vec<(Kin, usize)>> {
     // What `b` is to `a`.
     let to = |a: Option<Kin>, b: Option<Kin>| -> Option<Kin> {
-        use Kin::{Child, Grandchild, Grandparent, Parent, Partner, Sibling};
+        use Kin::{Child, Grandchild, Grandparent, Parent, Partner, Sibling, Sweetheart};
         Some(match (a, b) {
             (None, Some(k)) => k,
             (Some(Child), None | Some(Partner)) => Parent,
             (Some(Parent), None | Some(Sibling)) => Child,
             (Some(Partner), None) | (Some(Parent), Some(Parent)) => Partner,
+            (Some(Sweetheart), None) => Sweetheart,
             (Some(Sibling), None | Some(Sibling)) | (Some(Child), Some(Child)) => Sibling,
             (Some(Sibling), Some(Parent)) => Parent,
             (Some(Partner), Some(Child)) => Child,

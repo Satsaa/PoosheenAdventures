@@ -16,7 +16,18 @@
         (act: Get("rope")),
         (act: Give(what: "cloth", to: "child"), says: ["That is the best tail in the world. It is longer than the cat's. I have measured the cat."]),
         (act: Give(what: "rope", to: "child"), says: ["And I tie it to YOU. That is safest. Now we only need some weather."]),
-        (act: Go("hill"), during: "gale", says: ["It goes up like a door kicked open. For three whole breaths, so do you."], log: "Be at {hill}, {hill.way}, in {gale}, and hold on."),
+        (
+            act: Go("hill"), during: "gale",
+            reminder: "Remember, up at {hill}, I'm the pilot. You're the bit that stays down.",
+            questions: [
+                (who: "child", question: "Isn't it windy enough yet?",
+                    answer: "Can you still keep your hat on? Wait for {gale}. First the clouds go all wispy, like somebody's brushed them."),
+                (who: "child", question: "Can we try it here first?",
+                    answer: "No. I tried. See that window? Let's go to {hill}, {hill.way}."),
+            ],
+            says: ["It goes up like a door kicked open. For three whole breaths, so do you."],
+            log: "Be at {hill}, {hill.way}, in {gale}, and hold on.",
+        ),
     ],
     ends: [(says: ["We were HIGHER THAN THE BIRDS. One of the birds was cross. Next time I make one with seats."], pays: 1.1, later: ["Did you see that thing in the sky during the gale? It had our curtains on it."])],
 )

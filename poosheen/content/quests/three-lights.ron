@@ -11,9 +11,41 @@
     asks: ["When I was small there were three fires, at {first}, {second} and {third}, and one could see each from the one before. My father lit them so that my uncle would find the way home. I have the names. I do not have the knees."],
     rumours: ["There used to be lights out there. When they went out, nobody said anything. That is how one knew."],
     steps: [
-        (act: Go("first"), hours: (19, 24), needs: ["light", "burn"], says: ["It takes at once, as though it had only been waiting to be asked."], log: "Light the first fire at {first}, {first.way}, after dark."),
-        (act: Go("second"), hours: (19, 5), within: Some(5), needs: ["light", "burn"], says: ["Behind you, small and steady: the first."], log: "Light the second at {second}, {second.way}, before the first burns down."),
-        (act: Go("third"), hours: (19, 6), within: Some(5), needs: ["light", "burn"], says: ["Three. And far out, where there is nothing, a fourth, that answers and goes out."], log: "And the third at {third}, {third.way}, in the same night."),
+        (
+            act: Go("first"), hours: (19, 24), needs: ["light", "burn"],
+            reminder: "Have you something to strike a light with? Father always checked his pockets at the door.",
+            questions: [
+                (
+                    who: "keeper", question: "Did you ever go with him?",
+                    answer: "Only as far as {first}, {first.way}. He'd let me light it at seven in the evening. Once I fell asleep on his shoulders and we only just made it before midnight.",
+                ),
+                (
+                    who: "keeper", question: "Could I do one each night?",
+                    answer: "Suppose you were out there in the dark and saw the first light. You'd go looking for the next, wouldn't you? I couldn't bear to leave you looking.",
+                ),
+            ],
+            says: ["It takes at once, as though it had only been waiting to be asked."],
+            log: "Light the first fire at {first}, {first.way}, after dark.",
+        ),
+        (
+            act: Go("second"), hours: (19, 5), within: Some(5), needs: ["light", "burn"],
+            reminder: "There's a trick to keeping a flame alive. Cup your paw round it and walk sideways.",
+            questions: [(
+                who: "keeper", question: "How long will that first fire hold?",
+                answer: "Five hours on a good night. Make straight for {second}, {second.way}. Father used to say if you stopped for supper you'd be eating in the dark.",
+            )],
+            says: ["Behind you, small and steady: the first."],
+            log: "Light the second at {second}, {second.way}, before the first burns down.",
+        ),
+        (
+            act: Go("third"), hours: (19, 6), within: Some(5), needs: ["light", "burn"],
+            questions: [(
+                who: "keeper", question: "Is there time to catch my breath?",
+                answer: "A little. The second burns five hours too. But get the last one going at {third} before six in the morning or the sky'll do it for you.",
+            )],
+            says: ["Three. And far out, where there is nothing, a fourth, that answers and goes out."],
+            log: "And the third at {third}, {third.way}, in the same night.",
+        ),
     ],
     ends: [(says: ["I saw them. From my bed, through the wrong glasses, but I saw them. And there was a fourth. Do not tell me that there was not."], pays: 1.2, leaves: ["lights-lit"], later: ["The three fires burn again. {keeper} sits at the window, and no longer says what for."])],
 )

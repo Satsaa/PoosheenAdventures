@@ -13,14 +13,34 @@
     ends: [
         (
             choice: "Bring {a bell}, to hang where the wind can get at it.",
-            steps: [(act: Get("bell")), (act: Give(what: "bell", to: "alone"), says: ["Ding. ...Ding. Oh, that is company. It says one thing, and it is right."])],
+            steps: [
+                (act: Get("bell")),
+                (
+                    act: Give(what: "bell", to: "alone"),
+                    reminder: "Hold it still a moment. I'd like to hear the difference.",
+                    questions: [(
+                        who: "alone", question: "Shall I hang it by the door?",
+                        answer: "Right by my window, please. That way, if I wake up in the night, I can put a paw out and see if it's awake too.",
+                    )],
+                    says: ["Ding. ...Ding. Oh, that is company. It says one thing, and it is right."],
+                ),
+            ],
             says: ["When the wind comes round to the west it nearly plays a tune. I have started humming the rest."],
             pays: 1.1,
             later: ["You can hear a bell from out there, when the wind is right. We always answer with a spoon on a pot."],
         ),
         (
             choice: "Send {talker} over, who has never been listened to for a whole sentence.",
-            steps: [(act: Talk("talker"), says: ["Somebody who wants to hear me TALK? For how long? Have they any idea? Let me get my coat. I shall begin on the way."], log: "Ask {talker} in {talker.town} to pay a visit.")],
+            steps: [(
+                act: Talk("talker"),
+                reminder: "I've got two cups. One came with the other one.",
+                questions: [(
+                    who: "alone", question: "Have you met {talker}?",
+                    answer: "I heard {talker.them} once, passing through {talker.town}. Something about a duck and a wedding. I've been wondering ever since who the duck married.",
+                )],
+                says: ["Somebody who wants to hear me TALK? For how long? Have they any idea? Let me get my coat. I shall begin on the way."],
+                log: "Ask {talker} in {talker.town} to pay a visit.",
+            )],
             says: ["{talker} came, and spoke for six hours. I know everything about everybody. It was awful. {talker.they} {talker.are} coming again on Friday, and I have baked."],
             later: ["{talker} has somebody to visit now, out there. The town is so peaceful on Fridays."],
         ),

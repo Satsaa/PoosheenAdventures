@@ -128,7 +128,7 @@ pub struct Person {
     /// The tile they come home to, and its area.
     pub home: (u32, Point),
     /// What they would say, first what matters most.
-    pub says: Vec<String>,
+    pub says: Vec<content::tale::Phrase>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

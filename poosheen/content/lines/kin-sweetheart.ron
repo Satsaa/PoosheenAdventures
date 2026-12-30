@@ -1,0 +1,12 @@
+(
+    about: "Going steady.",
+    who: (any: ["grown", "old"]),
+    weight: 1,
+    find: [Person("other", (kin: Some((Sweetheart, "me"))))],
+    says: [
+        "I asked {other} out for a walk. We went round the house eleven times. I was still working up to asking if we could hold hands.",
+        "My {other.relation} keeps bringing me pretty stones. I've got a whole pocketful. If you see {other}, tell {other.them} I've still got another pocket.",
+        "I wrote '{other}' in the flour with my finger. Then my {other.relation} came in and wrote my name beside it. We had to start the bread all over again.",
+    ],
+    plain: ["I'm seeing {other}. I still get a little flutter when I say 'my {other.relation}'."],
+)

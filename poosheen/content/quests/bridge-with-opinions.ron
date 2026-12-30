@@ -15,7 +15,18 @@
         (act: Get("nails")),
         (act: Give(what: "rope", to: "builder"), says: ["Good. It pulls back. I like that in a rope."]),
         (act: Give(what: "nails", to: "builder"), says: ["Now come, and hold things, and do not help."]),
-        (act: Mend("bridge"), hours: (6, 20), says: ["Now jump on it. Harder. ...It did not even look at you. THAT is a bridge."], log: "Go to {bridge} by day, and lend a hand."),
+        (
+            act: Mend("bridge"), hours: (6, 20),
+            reminder: "Meet me at {bridge}. Bring both hands. I'll find a job for each.",
+            questions: [
+                (who: "builder", question: "How early do you start?",
+                    answer: "Six in the morning. I put the hammer down at eight in the evening. After that all thumbs look like nails."),
+                (who: "builder", question: "What am I holding, exactly?",
+                    answer: "One end of a rope. If I ask you for the other end, something has gone very wrong."),
+            ],
+            says: ["Now jump on it. Harder. ...It did not even look at you. THAT is a bridge."],
+            log: "Go to {bridge} by day, and lend a hand.",
+        ),
     ],
     ends: [(
         says: ["People walk over it, and they do not even look down. It is the finest thing anyone can say to a bridge."],

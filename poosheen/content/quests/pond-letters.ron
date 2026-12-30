@@ -10,11 +10,31 @@
         Thing("letter", (all: ["letter"])),
     ],
     asks: ["Do not laugh. Whenever {glimmer} come{glimmer.s}, I throw a letter into {pond}. And there comes an answer, dry as a bone. For three years now! But the last one said only: 'Is it you?' I do not know what to write. I do not even know to WHOM."],
+    questions: [(
+        who: "writer", question: "How do you start a letter without a name?",
+        answer: "Just 'Dear' at first. There's a dreadful gap after it. We've got as far as 'Dearest' now, which can stand quite well on its own.",
+    )],
     steps: [
-        (act: Go("pond"), during: "glimmer", says: ["The water lights up from below. Somebody's face looks up at you, not your own. It is as startled as you are."], log: "Look into {pond}, {pond.way}, when {glimmer} come{glimmer.s}."),
+        (
+            act: Go("pond"), during: "glimmer",
+            questions: [(
+                who: "writer", question: "How do you know it's a good night to write?",
+                answer: "The frogs at {pond} all go quiet at once. I used to wait till then to start. Now I've got six drafts in my pocket.",
+            )],
+            says: ["The water lights up from below. Somebody's face looks up at you, not your own. It is as startled as you are."],
+            log: "Look into {pond}, {pond.way}, when {glimmer} come{glimmer.s}.",
+        ),
         (act: Talk("reader"), says: ["Then it WAS a face! I have dropped the ink. You know who writes them? No, do not say. ...Yes, do. No! Take this. I wrote it a year ago, and never dared."], log: "Find whoever that was. It looked like {reader}, in {reader.town}."),
         (act: Buy("letter", "reader", 0), says: ["The seal is a little crooked. So am I."], log: "Take the letter from {reader}."),
-        (act: Give(what: "letter", to: "writer"), says: ["...Oh. It is only three words. They are the right ones."], log: "Bring {the letter} to {writer}."),
+        (
+            act: Give(what: "letter", to: "writer"),
+            questions: [(
+                who: "reader", question: "Shall I wait for a reply?",
+                answer: "Oh, don't stand over anybody while they read it. Go for a little walk. ...Just round the house would do.",
+            )],
+            says: ["...Oh. It is only three words. They are the right ones."],
+            log: "Bring {the letter} to {writer}.",
+        ),
     ],
     ends: [(says: ["We are to meet by daylight. By road! With feet! I have bought a hat. I have taken it back. I have bought it again."], pays: 1.1, leaves: ["pond-lovers"], later: ["{writer} and {reader} walk by the pond every evening now. They still write. They hand it to each other."])],
 )

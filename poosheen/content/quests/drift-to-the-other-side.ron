@@ -11,7 +11,18 @@
     ],
     asks: ["Every time the river comes up it brings back what I have thrown into it. I have thrown {the box} in twice. It always comes ashore at {bank}, and I always pretend that I do not see it. Next time, would you? I am too old to be followed by {a box}."],
     steps: [
-        (act: Take("box", "bank"), during: "flood", says: ["There it bobs, none the worse for it. On a label it says, in small letters: 'For {kept}, when I dare.'"], log: "Fish {the box} out at {bank}, {bank.way}, when {flood} come{flood.s}."),
+        (
+            act: Take("box", "bank"), during: "flood",
+            reminder: "Look at {bank} when the river comes up. If it gets there before you, it'll wait. It always does.",
+            questions: [
+                (who: "asker", question: "Which way does it drift?",
+                    answer: "Towards {bank}, {bank.way}. I once walked the other way for a mile before I threw it in. Made no difference."),
+                (who: "asker", question: "Do you go down there every time it rains?",
+                    answer: "Only when the brook turns brown and starts talking over me. Then I know {flood} is coming. ...And sometimes when it rains."),
+            ],
+            says: ["There it bobs, none the worse for it. On a label it says, in small letters: 'For {kept}, when I dare.'"],
+            log: "Fish {the box} out at {bank}, {bank.way}, when {flood} come{flood.s}.",
+        ),
     ],
     ends: [
         (
