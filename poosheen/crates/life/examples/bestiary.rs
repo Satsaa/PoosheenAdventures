@@ -16,6 +16,7 @@
 //! `prints` (a number for each creature and each thing that is another one as soon as any pose or drawing of it is: what a
 //! change that should not be seen has to leave as it was),
 //! `mips` (fixed 32-pixel source grain at --px, with half-step biases through +2),
+//! `layers` (material taps and eye stamps for the interactive comparison, one clip per file),
 //! `history` (four texture taps with and without a previous colour match),
 //! `filter` (two rows of the same walk, point vs bilinear relief, with brightness reversals),
 //! `snap` (the same SE clip for several eye angle steps with position snapping on and off),
@@ -27,6 +28,8 @@
 
 #[path = "bestiary/history.rs"]
 mod history;
+#[path = "bestiary/layers.rs"]
+mod layers;
 #[path = "../tests/measure/mod.rs"]
 mod measure;
 
@@ -380,6 +383,21 @@ fn main() {
                     .collect();
                 sheet.row(row, l.1);
             }
+        }
+        "layers" => {
+            let clip = a.clip.as_deref().unwrap_or("idle");
+            for asked in &a.with {
+                let (m, _, _) = one(asked, &a, &content, false);
+                let name = asked.split(':').next().unwrap();
+                layers::write(
+                    &m.model,
+                    clip,
+                    a.px,
+                    &palette,
+                    &a.out.join(format!("{name}.bin")),
+                );
+            }
+            return;
         }
         "history" => {
             let clip = a.clip.as_deref().unwrap_or("walk");

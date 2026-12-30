@@ -413,7 +413,7 @@ fn projected(
 #[derive(Clone, Copy, Default)]
 pub(crate) struct EyeSnap {
     pub degrees: f32,
-    pub pixels: bool,
+    pub grid: f32,
 }
 
 impl EyeSnap {
@@ -499,7 +499,11 @@ fn eye(
     // visits each destination pixel once, even when the head rolls.
     let [cx, cy] = camera.flat(add(head.at, out)).map(|p| {
         let v = p * camera.px;
-        if snap.pixels { (v + 0.5).floor() } else { v }
+        if snap.grid > 0. {
+            (v / snap.grid + 0.5).floor() * snap.grid
+        } else {
+            v
+        }
     });
     if let Some((look, dark)) = mark.look
         && w.min(h) >= RIM

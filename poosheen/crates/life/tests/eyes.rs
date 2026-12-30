@@ -586,3 +586,48 @@ fn export_eye_motion() {
         }
     }
 }
+
+#[test]
+fn interactive_layers_match_direct_bakes_with_contours_held_fixed() {
+    let mut m = plate(Gaze::Scowl, 12., 10., 21., 13., 0.4);
+    m.skins[0].grain = Some(content::model::Grain::Scales(0.13));
+    let mut layers = art::PreviewLayers {
+        filters: vec![None, Some(1.), Some(0.5)],
+        eyes: vec![(0., 0.), (15., 1.), (28., 0.)],
+        ..Default::default()
+    };
+    let bake = || Baker::new(&m, 32);
+    let mut seen = 0;
+    bake().preview_layers("idle", Dir8::S, &mut layers, |f, base, layers| {
+        seen += 1;
+        assert!(!layers.texture.is_empty());
+        for (i, &(angle, grid)) in layers.eyes.iter().enumerate() {
+            assert!(!layers.ink[i].is_empty());
+            for (j, baker) in [bake(), bake().bilinear(0.5), bake().trilinear(0.5)]
+                .into_iter()
+                .enumerate()
+            {
+                let mut texels = base.texels.clone();
+                for p in &layers.texture {
+                    texels[p.index] = p.samples[j][0];
+                }
+                for &(at, mark) in &layers.ink[i] {
+                    texels[at] = mark;
+                }
+                let drawing = baker.eye_snap(angle, grid == 1.).draw("idle", f, Dir8::S);
+                let direct = drawing.bitmap;
+                assert_eq!(texels.len(), direct.texels.len());
+                for (at, (a, b)) in texels.iter().zip(&direct.texels).enumerate() {
+                    // The comparison varies only grain on the visible surface.
+                    // Ink, including shaded folds, stays at the original sampling.
+                    if drawing.lines[at].is_some() {
+                        assert_eq!(a, &base.texels[at], "contour {at}");
+                    } else {
+                        assert_eq!(a, b, "stamp {i}, filter {j}");
+                    }
+                }
+            }
+        }
+    });
+    assert!(seen > 0);
+}
