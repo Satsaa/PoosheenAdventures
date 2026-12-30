@@ -16,6 +16,7 @@
 //! `prints` (a number for each creature and each thing that is another one as soon as any pose or drawing of it is: what a
 //! change that should not be seen has to leave as it was),
 //! `mips` (fixed 32-pixel source grain at --px, with half-step biases through +2),
+//! `history` (four texture taps with and without a previous colour match),
 //! `filter` (two rows of the same walk, point vs bilinear relief, with brightness reversals),
 //! `turn` (one strip per direction, centred on the head, with `--many` pixels per cell and `--with` as below),
 //! `compare` (`--with name:plan:rank:number:folder/feature,...`, which `views` knows as well: each one's head enlarged and the whole of it, named
@@ -23,6 +24,8 @@
 //! was with the content of `--before` above and as it is below, over ground that passes; `--clip act:sweep` draws that act of it, and `name:model:poosheen:0.5:lantern` is a model made
 //! by hand that goes half a tile in one round of its walk, with that item in its hand); a later run with other content cuts out the same place).
 
+#[path = "bestiary/history.rs"]
+mod history;
 #[path = "../tests/measure/mod.rs"]
 mod measure;
 
@@ -376,6 +379,23 @@ fn main() {
                     .collect();
                 sheet.row(row, l.1);
             }
+        }
+        "history" => {
+            let clip = a.clip.as_deref().unwrap_or("walk");
+            for asked in &a.with {
+                let (m, _, _) = one(asked, &a, &content, false);
+                let name = asked.split(':').next().unwrap();
+                let baker = Baker::new(&m.model, a.px).paced(2.).grain_density(32);
+                history::render(
+                    &baker,
+                    clip,
+                    &palette,
+                    name,
+                    m.model.clips[clip].seconds,
+                    &a.out,
+                );
+            }
+            return;
         }
         "filter" | "mips" => {
             // Same material and pose in each pair. A brief brightness reversal
