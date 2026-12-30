@@ -15,6 +15,7 @@
 //! from a hand to what it should hold; `--with features/maul,attacks/smash` asks for those), `numbers` (how well they hold),
 //! `prints` (a number for each creature and each thing that is another one as soon as any pose or drawing of it is: what a
 //! change that should not be seen has to leave as it was),
+//! `turn` (one strip per direction, centred on the head, with `--many` pixels per cell and `--with` as below),
 //! `compare` (`--with name:plan:rank:number:folder/feature,...`, which `views` knows as well: each one's head enlarged and the whole of it, named
 //! after `--name`; `reel` knows them too: its walk, how it stands and that attack, each drawing in a cell of its own, as it
 //! was with the content of `--before` above and as it is below, over ground that passes; `--clip act:sweep` draws that act of it, and `name:model:poosheen:0.5:lantern` is a model made
@@ -372,6 +373,65 @@ fn main() {
                     .collect();
                 sheet.row(row, l.1);
             }
+        }
+        "turn" => {
+            // Centre each view on the same joint, even while the head turns or bobs.
+            let sky = if a.night { Sky::NIGHT } else { Sky::DAY };
+            for asked in &a.with {
+                let (m, _, _) = one(asked, &a, &content, false);
+                let name = asked.split(':').next().expect("name");
+                let baker = Baker::new(&m.model, a.px);
+                let clip = a.clip.as_deref().unwrap_or("idle");
+                let track = &m.model.clips[clip];
+                let camera = Camera::new(&m.model, a.px);
+                let eye = m
+                    .model
+                    .marks
+                    .iter()
+                    .find(|m| m.look.is_some() || m.glint.is_some());
+                let on = eye.map_or("head", |e| e.on.as_ref().unwrap_or(&e.bone).as_str());
+                let bone = art::pose::bone(&m.model, on);
+                println!(
+                    "{name}: {} on {on}, {:?}",
+                    m.name,
+                    eye.map(|e| (e.at, e.look))
+                );
+                let size = a.many as usize;
+                for o in 0..8 {
+                    let view = Dir8::S.turn(-o);
+                    let mut strip =
+                        Canvas::new(size * usize::from(track.frames), size, [0.14, 0.135, 0.22]);
+                    for f in 0..track.frames {
+                        let j = pose(
+                            &m.model,
+                            track,
+                            time(track.once, track.frames, f),
+                            view,
+                            camera,
+                        );
+                        let [x, y] = camera
+                            .flat(j[bone].at)
+                            .map(|p| (p * camera.px).round() as i32);
+                        let mut cell = Canvas::new(size, size, [0.14, 0.135, 0.22]);
+                        let half = size as i32 / 2;
+                        cell.put(
+                            &baker.bake(clip, f, view),
+                            half - x,
+                            half - y,
+                            &palette,
+                            &sky,
+                            &[],
+                        );
+                        for row in 0..size {
+                            let at = row * strip.w + usize::from(f) * size;
+                            strip.pixels[at..at + size]
+                                .copy_from_slice(&cell.pixels[row * size..row * size + size]);
+                        }
+                    }
+                    save(&strip, a.times, &a.out.join(format!("{name}-{view:?}.png")));
+                }
+            }
+            return;
         }
         "views" => {
             // One asked for: from all sides, then asleep, hurt, dazed and on its way.
