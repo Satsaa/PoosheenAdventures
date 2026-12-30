@@ -37,6 +37,13 @@ pub(crate) fn magic_weight(rank: Role, threat: f32, words: &[content::formula::W
     }
 }
 
+/// A worm lives in the ground. Other bodies can dig as their way of hunting.
+pub fn burrows(words: &[u64]) -> bool {
+    ["burrowing", "burrower"]
+        .iter()
+        .any(|word| words.contains(&content::formula::Word::key(word)))
+}
+
 /// What a creature is grown for.
 #[derive(Clone, Debug)]
 pub struct Circumstances {
@@ -468,6 +475,29 @@ fn regional(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hard_floors_rule_out_worms_and_other_burrowers() {
+        let c = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
+        let worm = c.plans.find("worm").unwrap();
+        let crawler = c.plans.find("crawler").unwrap();
+        let way = c.ways.find("burrower").unwrap();
+        for rank in [Role::Enemy, Role::Miniboss, Role::Boss] {
+            let mut here = Circumstances {
+                rank,
+                asks: Asks([Some(("plans", worm.index)), Some(("ways", way.index))]),
+                ..Default::default()
+            };
+            let picks = |here: &Circumstances| plan_for(here, &mut Rng::new(1), &c);
+            let digs =
+                |here: &Circumstances| burrows(Species::new(crawler, here, 1, &c).words.keys());
+            assert_eq!(picks(&here), Some(worm));
+            assert!(digs(&here));
+            here.tags.push("hard".into());
+            assert_ne!(picks(&here).unwrap(), worm);
+            assert!(!digs(&here));
+        }
+    }
 
     #[test]
     fn stronger_packs_are_rarer_and_smaller() {

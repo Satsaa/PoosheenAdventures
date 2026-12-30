@@ -123,11 +123,14 @@ impl Wild {
                 Some(matches!(cell.form, core_::Form::Liquid { .. }))
             };
             let own = wet(t.at);
+            let burrows = life::burrows(&g.words);
             let near = land.near(t.at, t.level, HOP, |p| {
-                !taken.contains(&p) && (own.is_none() || own == wet(p))
+                !taken.contains(&p)
+                    && (own.is_none() || own == wet(p))
+                    && (!burrows || land.soil(p))
             });
             let home = near.unwrap_or(t.at);
-            if !taken.insert(home) {
+            if burrows && !land.soil(home) || !taken.insert(home) {
                 continue;
             }
             let wet = wet(home) == Some(true);
@@ -150,6 +153,7 @@ impl Wild {
                 sort: Sort {
                     wet,
                     level: t.level,
+                    burrows,
                 },
                 key: (g.seed, great),
             });
@@ -167,7 +171,7 @@ impl Wild {
                     Point::new(at.x + x * r, at.y + y * r)
                 })
             });
-            let free = around.filter(|p| land.open(*p) == Some(f.sort) && !taken.contains(p));
+            let free = around.filter(|p| land.allows(*p, f.sort, false) && !taken.contains(p));
             let one = free.min_by_key(|p| Rng::new(f.member.seed).at(p.x, p.y).next_u64());
             let (Some(home), Whose::Thing(thing)) = (one, f.member.whose) else {
                 continue;
@@ -188,7 +192,7 @@ impl Wild {
         let mut claims = Claims::new(&land);
         let packs = self.gather(area, &land, &mut claims, found, |_| false);
         Field {
-            companies: self.accompany(packs),
+            companies: self.accompany(packs, &land),
             land,
             claims,
         }
@@ -251,7 +255,7 @@ impl Wild {
                 steps: {
                     let f = &found[g[0]];
                     let home = f.member.home;
-                    let goes = land.open(home) == Some(f.sort) || also(home);
+                    let goes = land.allows(home, f.sort, also(home));
                     if goes { range(g[0]) } else { 0 }
                 },
             })
@@ -294,7 +298,7 @@ impl Wild {
     }
 
     /// Brings those who hunt together with those they hunt.
-    fn accompany(&self, packs: Vec<Pack>) -> Vec<Company> {
+    fn accompany(&self, packs: Vec<Pack>, land: &Land) -> Vec<Company> {
         let mut packs: Vec<Option<Pack>> = packs.into_iter().map(Some).collect();
         let mut out = Vec::new();
         for i in 0..packs.len() {
@@ -308,7 +312,14 @@ impl Wild {
                 // A shore ends every hunt.
                 let wades = |p: &Pack| p.words.keys().contains(&Word::key("wades"));
                 let near = far(p) <= HUNT && p.level == own.level && wades(p) == wades(&own);
+                // A hunt pools the two ranges. A tunneller must be able to
+                // use the other pack's ground as well as its own.
+                let can_share = |a: &Pack, b: &Pack| {
+                    !life::burrows(a.words.keys()) || b.range.tiles.iter().all(|q| land.soil(*q))
+                };
                 let one = near
+                    && can_share(&own, p)
+                    && can_share(p, &own)
                     && (pack::hunts(&own.words, &p.words, &self.content)
                         || pack::hunts(&p.words, &own.words, &self.content))
                     && pack::touch(&own.range, &p.range);
@@ -340,22 +351,29 @@ impl Wild {
         while let Some(place) = left.first().map(|g| g.place) {
             let (own, rest): (Vec<_>, Vec<_>) = left.into_iter().partition(|g| g.place == place);
             left = rest;
-            let found = own.into_iter().map(|g| Found {
-                sort: Sort {
-                    wet: false,
-                    level: g.placed.level,
-                },
-                // All of one place are together, whatever they are.
-                key: (u64::from(place), false),
-                member: Member {
-                    whose: Whose::Actor(g.id),
-                    thing: g.placed.thing,
-                    grown: g.grown,
-                    seed: g.placed.seed,
-                    home: g.placed.at,
-                    facing: g.placed.facing,
-                    lot: Lot::Always,
-                },
+            let found = own.into_iter().filter_map(|g| {
+                let burrows = life::burrows(&self.world.grown.get(g.grown)?.words);
+                if burrows && !field.land.soil(g.placed.at) {
+                    return None;
+                }
+                Some(Found {
+                    sort: Sort {
+                        wet: false,
+                        level: g.placed.level,
+                        burrows,
+                    },
+                    // All of one place are together, whatever they are.
+                    key: (u64::from(place), false),
+                    member: Member {
+                        whose: Whose::Actor(g.id),
+                        thing: g.placed.thing,
+                        grown: g.grown,
+                        seed: g.placed.seed,
+                        home: g.placed.at,
+                        facing: g.placed.facing,
+                        lot: Lot::Always,
+                    },
+                })
             });
             let found = found.collect();
             packs.extend(self.gather(area, &field.land, &mut claims, found, |p| free.contains(&p)));

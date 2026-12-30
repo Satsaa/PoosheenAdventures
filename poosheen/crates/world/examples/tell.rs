@@ -556,8 +556,10 @@ fn walls(area: &core_::Area) {
                 let (s, at) = (b.stand(x, y), (b.at.x + x, b.at.y + y));
                 if let Some(gate) = s.gate.filter(|g| g.at == 0) {
                     let what = match gate.kind {
-                        core_::Opening::Doors if gate.row => "street doors along a row",
-                        core_::Opening::Doors => "street doors along a column",
+                        core_::Opening::Doors | core_::Opening::Closed => "street doors",
+                        core_::Opening::Freestanding | core_::Opening::FreestandingClosed => {
+                            "freestanding gates"
+                        }
                         core_::Opening::Breach => "breaches",
                         core_::Opening::Postern => "posterns",
                     };

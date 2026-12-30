@@ -1,6 +1,6 @@
 //! Town walls: the cheapest closed line around what is built. It goes straight up and down cliffs and through water,
-//! where that runs through below arches with bars, and is closed but for the gates of streets. How high it stands on
-//! the way is told by [`crate::rise`].
+//! where that runs through below arches with bars. Streets pass through gates along rows and between wall ends
+//! on the sides. How high the wall stands on the way is told by [`crate::rise`].
 
 use crate::House;
 use crate::rise::{PARTS, rises};
@@ -27,7 +27,7 @@ const TURN: f32 = 2.5;
 /// How dear the line around a town may be for each tile that it would have at least. Broad water is, though no wall is
 /// built there as a rule.
 const DEAR: f32 = 4.0;
-/// How many lines are looked at for one without a hole at a corner.
+/// How many lines to try when a slope would force an opening away from a straight row.
 const TRIES: usize = 6;
 /// How much of a tower there is over the walk that leads to it, at least, in tiles.
 const DOORWAY: f32 = 0.95;
@@ -62,6 +62,13 @@ impl Lies {
 }
 
 type Line = Vec<(i32, i32)>;
+
+/// Only a straight east-west stretch can carry a gate.
+fn along_row(line: &[(i32, i32)], k: usize) -> bool {
+    let n = line.len();
+    let y = line[k].1;
+    line[(k + n - 1) % n].1 == y && line[(k + 1) % n].1 == y
+}
 
 /// North, east, south, west.
 const WAYS: [(i32, i32); 4] = [(0, -1), (1, 0), (0, 1), (-1, 0)];
@@ -107,22 +114,20 @@ impl Work<'_> {
             let core = self.core_of(far * self.core)?;
             let mut lies = self.lies(&core, walls.wall, wall_high);
             // Beside a slope a wall is higher than elsewhere and hides more. How high only a whole line tells, and
-            // where that makes a hole at a corner another line is looked for.
-            for left in (0..TRIES).rev() {
+            // where an opening would break a column or corner we try another line.
+            for _ in 0..TRIES {
                 let line = self.ring(&core, &lies)?;
                 let stands = self.stands(&line, &walls);
-                let n = line.len();
                 let mut torn = false;
                 for (k, (x, y)) in line.iter().enumerate() {
                     let i = (y * self.g.w + x) as usize;
                     let one = || self.building(walls.wall, [*x, *y, x + 1, y + 1], 1, &stands, 0);
                     if lies[i] == Lies::Ground && !self.shows(&one()) {
                         lies[i] = Lies::Kept;
-                        let (a, b) = (line[(k + n - 1) % n], line[(k + 1) % n]);
-                        torn |= a.0 != b.0 && a.1 != b.1;
+                        torn |= !along_row(&line, k);
                     }
                 }
-                if !torn || left == 0 {
+                if !torn {
                     return Some((line, stands, lies));
                 }
             }
@@ -150,40 +155,26 @@ impl Work<'_> {
         self.towers(&line, &lies, &stands, (walls.tower, tower_high), seed);
         // What is left between towers, as straight pieces.
         let mut left = vec![false; lies.len()];
-        for p in &line {
+        let mut row = vec![false; lies.len()];
+        for (k, p) in line.iter().enumerate() {
             let i = of(p);
             left[i] = !matches!(lies[i], Lies::Street | Lies::Lake | Lies::Kept)
                 && self.marks[i] & (BUILT | WALLED) == 0;
-        }
-        // In a column a single tile less would be hidden behind the wall that goes on before it, so it is three: one more
-        // at each side, or two at one where the other is no ground.
-        let n = line.len();
-        for k in (0..n).filter(|k| lies[of(&line[*k])] == Lies::Kept) {
-            let ground = |by: usize| {
-                let q = &line[(k + by) % n];
-                (q.0 == line[k].0 && lies[of(q)] == Lies::Ground).then(|| of(q))
-            };
-            let (before, after) = (ground(n - 1), ground(1));
-            let more = match (before, after) {
-                (Some(_), None) => ground(n - 2),
-                (None, Some(_)) => ground(2),
-                _ => None,
-            };
-            let column = [n - 1, 1]
-                .iter()
-                .all(|by| line[(k + by) % n].0 == line[k].0);
-            if column {
-                (before.into_iter().chain(after).chain(more)).for_each(|i| left[i] = false);
-            }
-        }
-        for i in 0..left.len() {
+            row[i] = along_row(&line, k)
+                && self.marks[i] & WALLED == 0
+                && stands[i].jog == 0
+                && !stands[i].arch
+                && [-1, 1].iter().all(|dy| {
+                    self.tile(p.0, p.1 + dy).is_none_or(|j| {
+                        self.marks[j] & WALLED == 0 && stands[j] == Stand::default()
+                    })
+                });
             if left[i] {
                 self.marks[i] |= BUILT;
             }
         }
-        self.posterns(&before, &lies, &stands, &mut left);
-        // The ground stays free through a gate, but the walk above it runs on. A broken opening belongs only
-        // where one can cross on level ground with intact masonry to either side.
+        self.posterns(&before, &lies, &stands, &row, &mut left);
+        // A breach needs level ground and intact masonry to either side.
         let breach = if r.chance(f64::from(walls.breach)) {
             let sound = |x, y| {
                 self.tile(x, y).is_some_and(|i| {
@@ -195,8 +186,10 @@ impl Work<'_> {
                 })
             };
             let fits = |&&(x, y): &&(i32, i32)| {
-                let level = self.g.level[of(&(x, y))];
-                (-2..=2).all(|dx| sound(x + dx, y))
+                let i = of(&(x, y));
+                let level = self.g.level[i];
+                row[i]
+                    && (-2..=2).all(|dx| sound(x + dx, y))
                     && [-1, 1].iter().all(|dy| {
                         self.tile(x, y + dy).is_some_and(|i| {
                             self.g.free[i] == 15
@@ -210,26 +203,32 @@ impl Work<'_> {
         } else {
             None
         };
-        for (k, p) in line.iter().enumerate() {
-            let i = of(p);
-            if self.marks[i] & WALLED != 0 {
+        // Walk west to east so the same choice covers a whole street, even across wall pieces.
+        // On side streets the wall stops at the road and starts again on the far side.
+        let mut doors = r.fork("doors");
+        for i in 0..row.len() {
+            if !row[i] {
                 continue;
             }
             let kind = match lies[i] {
-                Lies::Street => Opening::Doors,
+                Lies::Street => match stands[i - 1].gate {
+                    Some(g) if lies[i - 1] == Lies::Street => g.kind,
+                    _ if doors.chance(0.25) => Opening::Freestanding,
+                    _ => Opening::Doors,
+                },
                 Lies::Ground if breach == Some(i) => Opening::Breach,
                 Lies::Ground if !left[i] => Opening::Postern,
-                Lies::Kept if self.g.free[i] == 15 && !stands[i].arch => Opening::Postern,
+                Lies::Kept if self.g.free[i] == 15 => Opening::Postern,
                 _ => continue,
             };
             stands[i].gate = Some(Gate {
                 kind,
-                row: line[(k + n - 1) % n].1 == p.1 && line[(k + 1) % n].1 == p.1,
+                row: true,
                 ..Gate::default()
             });
             if kind == Opening::Breach {
                 for dy in [-1, 1] {
-                    if let Some(j) = self.tile(p.0, p.1 + dy) {
+                    if let Some(j) = self.tile(i as i32 % w, i as i32 / w + dy) {
                         self.marks[j] |= KEPT;
                     }
                 }
@@ -521,6 +520,13 @@ impl Work<'_> {
                     let i = (ny * w + nx) as usize;
                     let Some(price) = lies[i].price() else {
                         continue;
+                    };
+                    // Route around reserved tiles on the sides. A road may have to cross
+                    // there, but give a detour to an east-west gate the first chance.
+                    let price = match lies[i] {
+                        Lies::Kept if to % 2 == 0 => continue,
+                        Lies::Street if to % 2 == 0 && here != Lies::Street => price + 20.0,
+                        _ => price,
                     };
                     let price = price + DEEPER * f32::from(shore[i].saturating_sub(1));
                     let next = match (tier, tiers[i]) {
@@ -860,54 +866,36 @@ impl Work<'_> {
     }
 
     /// Ground that the wall would shut in between itself and a cliff gets a little gate.
-    fn posterns(&mut self, before: &[bool], lies: &[Lies], stands: &[Stand], left: &mut [bool]) {
+    fn posterns(
+        &mut self,
+        before: &[bool],
+        lies: &[Lies],
+        stands: &[Stand],
+        row: &[bool],
+        left: &mut [bool],
+    ) {
         for _ in 0..12 {
             let now = self.reach();
-            let w = self.g.w;
+            let w = self.g.w as usize;
             let lost = |i: usize| before[i] && !now[i] && self.marks[i] & BUILT == 0;
-            let doors = (0..left.len())
-                .filter(|i| left[*i] && lies[*i] == Lies::Ground)
-                .filter(|i| self.g.free[*i] == 15)
-                .filter(|i| {
-                    let (x, y) = (*i as i32 % w, *i as i32 / w);
-                    let side = |k: usize| self.tile(x + WAYS[k].0, y + WAYS[k].1);
-                    (0..4).any(|k| {
-                        side(k).is_some_and(lost) && side((k + 2) % 4).is_some_and(|j| now[j])
+            let doors = (w..left.len() - w)
+                .filter(|&i| row[i] && left[i] && lies[i] == Lies::Ground)
+                .filter(|&i| lost(i - w) && now[i + w] || lost(i + w) && now[i - w]);
+            // Prefer a long, level stretch clear of towers and other openings.
+            let level = |&i: &usize| {
+                let (x, y) = (i as i32 % self.g.w, i as i32 / self.g.w);
+                (-2..=2).all(|dx| {
+                    self.tile(x + dx, y).is_some_and(|j| {
+                        let s = stands[j];
+                        left[j] && s.walk[0] == s.walk[1] && s.jog == 0 && !s.arch
                     })
-                });
-            // Rather in a level wall along a row, where one sees through a single tile. Along a column the wall hides that, so it is three. A single one with wall going straight on at both
-            // sides is better than one at a corner or a tower.
-            let at = |i: usize, k: usize, far: i32| {
-                let (x, y) = (i as i32 % w, i as i32 / w);
-                self.tile(x + far * WAYS[k].0, y + far * WAYS[k].1)
-            };
-            let on = |i: usize, k: usize, far: i32| at(i, k, far).filter(|i| left[*i]);
-            let level = |i: usize, k: usize, far: i32| {
-                on(i, k, far).is_some_and(|i| {
-                    let s = &stands[i];
-                    s.walk[0] == s.walk[1] && s.jog == 0 && !s.arch
                 })
             };
-            let wide = |i: usize| {
-                if (-2..=2).all(|far| level(i, 1, far)) {
-                    1
-                } else if (-3..=3).all(|far| level(i, 2, far)) {
-                    3
-                } else if (0..2).any(|k| on(i, k, 1).is_some() && on(i, k, -1).is_some()) {
-                    4
-                } else {
-                    5
-                }
-            };
-            let Some(i) = doors.min_by_key(|i| wide(*i)) else {
+            let Some(i) = doors.max_by_key(level) else {
                 return;
             };
-            let all = if wide(i) == 3 { -1..=1 } else { 0..=0 };
-            let hole: Vec<usize> = all.filter_map(|far| at(i, 2, far)).collect();
-            for i in hole {
-                left[i] = false;
-                self.marks[i] &= !BUILT;
-            }
+            left[i] = false;
+            self.marks[i] &= !BUILT;
         }
     }
 
@@ -921,5 +909,26 @@ impl Work<'_> {
         };
         // The topmost row is hidden by half at most, which does not matter for something as broad as a street.
         !over(high, false, DOOR | PATH) && !over(high - 1, true, STREET | SQUARE)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_straight_row_can_carry_a_gate() {
+        let ring = [
+            (1, 0),
+            (2, 0),
+            (2, 1),
+            (2, 2),
+            (1, 2),
+            (0, 2),
+            (0, 1),
+            (0, 0),
+        ];
+        let rows: Vec<_> = (0..ring.len()).filter(|&k| along_row(&ring, k)).collect();
+        assert_eq!(rows, [0, 4]);
     }
 }

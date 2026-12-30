@@ -628,9 +628,17 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
     let joins: Vec<[BTreeSet<u32>; 2]> = new.iter().map(|c| sides(f, &c.placed)).collect();
     let spare: Vec<bool> = (f.area.things.iter())
         .map(|t| {
-            let of = match content.things[Ref::new(t.thing)].stands {
+            let thing = &content.things[Ref::new(t.thing)];
+            let of = match thing.stands {
                 Stands::Up => town::Over::Wall,
                 Stands::Across => town::Over::Water,
+                // Court and doorstep flowers were planted before the streets were paved.
+                Stands::Floor => {
+                    return f
+                        .area
+                        .tile(t.at)
+                        .is_some_and(|tile| !content.supports_growth(thing, tile));
+                }
                 _ => return false,
             };
             let own = new.iter().zip(&joins).filter(|(c, _)| c.over == of);
@@ -638,8 +646,27 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
             spare(t, &sides(f, t), &ways, &own)
         })
         .collect();
+    // Prizes in the courts still refer to the original positions in the list.
+    let mut next = 0u32;
+    let mut index = Vec::with_capacity(spare.len());
     let mut spare = spare.into_iter();
-    f.area.things.retain(|_| !spare.next().unwrap_or(false));
+    f.area.things.retain(|_| {
+        let keep = !spare.next().unwrap_or(false);
+        index.push(keep.then_some(next));
+        next += u32::from(keep);
+        keep
+    });
+    let remap = |n: &mut u32| {
+        let Some(&Some(i)) = index.get(*n as usize) else {
+            return false;
+        };
+        *n = i;
+        true
+    };
+    for court in plan.courts.iter_mut().filter(|c| c.field == 0) {
+        court.prizes.retain_mut(remap);
+        court.finds.retain_mut(|(n, _)| remap(n));
+    }
     f.area.things.extend(new.iter().map(|c| c.placed.clone()));
     let (there, tall) = (f.shown(content), f.tall(content));
     // Houses that found no place after all, and so nothing of theirs does.
@@ -853,8 +880,37 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
     out
 }
 
-/// Stands up the walls of towns, with holes wherever they would part ground that hangs together without them.
-/// The gates `town` left may have been lost to what the plan put there.
+/// A street through the side of a town leaves two independent wall ends. Omit empty
+/// stretches entirely so neither a wall nor a walk above it spans the street.
+fn wall_pieces(b: core_::Building) -> Vec<core_::Building> {
+    let absent = |k: usize| b.cells[k] == 0 && b.stands.get(k).is_none_or(|s| s.gate.is_none());
+    if b.w.min(b.h) != 1 || !(0..b.cells.len()).any(absent) {
+        return vec![b];
+    }
+    let mut pieces = Vec::new();
+    let mut start = 0;
+    while let Some(from) = (start..b.cells.len()).find(|&k| !absent(k)) {
+        let to = (from + 1..b.cells.len())
+            .find(|&k| absent(k))
+            .unwrap_or(b.cells.len());
+        let mut piece = b.clone();
+        if b.h == 1 {
+            piece.at.x += from as i32;
+            piece.w = (to - from) as u8;
+        } else {
+            piece.at.y += from as i32;
+            piece.h = (to - from) as u8;
+        }
+        piece.cells = b.cells[from..to].to_vec();
+        piece.stands = b.stands.get(from..to).unwrap_or_default().to_vec();
+        pieces.push(piece);
+        start = to + 1;
+    }
+    pieces
+}
+
+/// Reconnect ground separated by town walls. The gates the town left may
+/// have been lost to what the plan put there.
 fn wall_in(f: &mut Field, mut walls: Vec<core_::Building>) {
     /// Smaller corners behind a wall are left shut, and nothing is put there.
     const SCRAP: usize = 12;
@@ -934,11 +990,12 @@ fn wall_in(f: &mut Field, mut walls: Vec<core_::Building>) {
             }
         }
     }
-    // Holes in walls first. Rather in a level wall along a row, where one sees through a single tile; along a column the
-    // wall hides that, so three are needed. Then single tiles with wall going straight on at both sides, then any, then
-    // longer ones where a bend leaves no single tile that joins both sides. A whole tower less only where that is not
-    // enough.
-    let mut parts: Vec<(bool, Vec<Part>)> = Vec::new();
+    // First try posterns across a straight row, preferring level stretches.
+    // Only if none connects the two sides do we have to end a wall or remove a tower.
+    let row = |s: &core_::Stand| {
+        let across = (1 << core_::Tri::W as u8) | (1 << core_::Tri::E as u8);
+        s.joins == across && s.jog == 0 && !s.arch
+    };
     let (thin, thick): (Vec<usize>, Vec<usize>) =
         (0..walls.len()).partition(|b| walls[*b].w.min(walls[*b].h) == 1);
     let tiles = |b: &usize| {
@@ -948,32 +1005,19 @@ fn wall_in(f: &mut Field, mut walls: Vec<core_::Building>) {
             .map(move |(k, p)| (b, k, p))
             .collect::<Vec<_>>()
     };
-    let mut runs: Vec<Vec<_>> = thin.iter().flat_map(tiles).map(|t| vec![t]).collect();
-    let at: std::collections::BTreeMap<Point, _> = runs.iter().map(|r| (r[0].2, r[0])).collect();
-    let stand = |(b, _, p): &Part| {
-        let own: &core_::Building = &walls[*b];
-        own.stand(p.x - own.at.x, p.y - own.at.y)
-    };
-    let level = |p: Point| {
-        let own = at.get(&p).map(stand);
-        own.is_some_and(|s| s.walk[0] == s.walk[1] && s.jog == 0 && !s.arch)
-    };
-    let gate = |from: Point, d: Dir8, wide: i32| -> Option<Vec<Part>> {
-        let on = |k: i32| {
-            let (dx, dy) = d.delta();
-            Point::new(from.x + k * dx, from.y + k * dy)
-        };
-        let whole = (-1..=wide).all(|k| level(on(k)));
-        (whole && at.contains_key(&on(-2)) && at.contains_key(&on(wide + 1)))
-            .then(|| (0..wide).filter_map(|k| at.get(&on(k)).copied()).collect())
-    };
-    for (d, wide) in [(Dir8::E, 1), (Dir8::S, 3)] {
-        let gates = runs.iter().filter_map(|r| gate(r[0].2, d, wide));
-        parts.extend(gates.map(|g| (false, g)));
-    }
-    parts.extend(runs.iter().map(|r| (true, r.clone())));
+    let mut runs: Vec<Vec<Part>> = thin.iter().flat_map(tiles).map(|t| vec![t]).collect();
+    let at: BTreeMap<Point, _> = runs.iter().map(|r| (r[0].2, r[0])).collect();
+    runs.sort_by_key(|r| {
+        let (b, k, _) = r[0];
+        match walls[b].stands.get(k) {
+            Some(s) if row(s) && s.walk[0] == s.walk[1] => 0,
+            Some(s) if row(s) => 1,
+            _ => 2,
+        }
+    });
+    let mut parts = Vec::new();
     for _ in 0..3 {
-        parts.extend(runs.iter().map(|r| (false, r.clone())));
+        parts.extend(runs.iter().cloned());
         let longer = |r: &Vec<Part>| {
             let end = r[r.len() - 1].2;
             let on = Dir8::CARDINAL.map(|d| at.get(&end.step(d)).copied());
@@ -992,20 +1036,8 @@ fn wall_in(f: &mut Field, mut walls: Vec<core_::Building>) {
             })
             .collect();
     }
-    parts.extend(thick.iter().map(|b| (false, tiles(b))));
-    for (neat, part) in parts {
-        let whole = |p: Point| at.contains_key(&p) && shut[f.area.index(p)];
-        let clean = |(b, _, p): &Part| {
-            let own: &core_::Building = &walls[*b];
-            let stand = own.stand(p.x - own.at.x, p.y - own.at.y);
-            let straight = [Dir8::N, Dir8::E]
-                .iter()
-                .any(|d| whole(p.step(*d)) && whole(p.step(d.opposite())));
-            straight && stand.walk[0] == stand.walk[1] && stand.jog == 0 && !stand.arch
-        };
-        if neat && !part.iter().all(clean) {
-            continue;
-        }
+    parts.extend(thick.iter().map(tiles));
+    for part in parts {
         let open = |p: &Point| f.area.has(*p) && !shut[f.area.index(*p)];
         let mut about: Vec<u32> = Vec::new();
         for q in part.iter().flat_map(|c| near(f, c.2)).filter(open) {
@@ -1018,6 +1050,9 @@ fn wall_in(f: &mut Field, mut walls: Vec<core_::Building>) {
         }
         for (b, k, p) in part {
             walls[b].cells[k] = 0;
+            if f.use_at(p) == Use::Free {
+                f.set(p, Use::Keep);
+            }
             shut[f.area.index(p)] = false;
             about.push(f.area.index(p) as u32);
         }
@@ -1026,54 +1061,27 @@ fn wall_in(f: &mut Field, mut walls: Vec<core_::Building>) {
             of[a as usize] = to;
         }
     }
-    // A single tile less in a column is filled by the end of the wall behind it, and looks like a wall across the walk.
-    let on = |walls: &[core_::Building], p: Point| {
-        walls.iter().enumerate().find_map(|(n, b)| {
-            let (x, y, w) = (p.x - b.at.x, p.y - b.at.y, i32::from(b.w));
-            let within = (0..w).contains(&x) && (0..i32::from(b.h)).contains(&y);
-            let k = (y * w + x) as usize;
-            (within && b.cells[k] != 0).then(|| (n, k, b.stand(x, y)))
-        })
-    };
-    let plain = |walls: &[core_::Building], p: Point| {
-        let (b, k, s) = on(walls, p)?;
-        let sides = [Dir8::E, Dir8::W].map(|d| on(walls, p.step(d)));
-        let level = s.walk[0] == s.walk[1] && s.jog == 0 && !s.arch;
-        (walls[b].w == 1 && level && sides.iter().all(Option::is_none)).then_some((b, k))
-    };
-    for p in at.into_keys().map(|p| p.step(Dir8::S)) {
-        let by = |dy: i32| Point::new(p.x, p.y + dy);
-        if on(&walls, p).is_some() || on(&walls, by(-1)).is_none() || on(&walls, by(1)).is_none() {
-            continue;
-        }
-        let two = [[-1, 1], [1, 2], [-2, -1]].into_iter().find_map(|two| {
-            let two = two.map(|dy| plain(&walls, by(dy)));
-            two[0].zip(two[1])
-        });
-        for (b, k) in two.into_iter().flat_map(|(a, b)| [a, b]) {
-            walls[b].cells[k] = 0;
-        }
-    }
-    // Where a last connection has been cut through the wall, leave masonry overhead as at the town's posterns.
-    // Towers taken down, water, and cliffs keep their own shapes.
+    // This also covers cuts made earlier for reserved paths and visibility.
+    // A corner or column cannot carry an arch.
     for i in thin {
         let b = &mut walls[i];
         let w = i32::from(b.w);
         for (k, s) in b.stands.iter_mut().enumerate() {
-            if b.cells[k] != 0 || s.gate.is_some() || s.arch || s.jog != 0 {
+            if b.cells[k] != 0 || s.gate.is_some() || !row(s) {
                 continue;
             }
             let p = Point::new(b.at.x + k as i32 % w, b.at.y + k as i32 / w);
             let ground = f.area.tile(p).and_then(crate::field::whole);
             if ground.is_some_and(|c| c.form == core_::Form::Floor) && f.use_at(p) != Use::Taken {
                 s.gate = Some(core_::Gate {
-                    row: s.joins & ((1 << core_::Tri::W as u8) | (1 << core_::Tri::E as u8)) != 0,
+                    row: true,
                     ..core_::Gate::default()
                 });
                 f.set(p, Use::Keep);
             }
         }
     }
+    let mut walls: Vec<_> = walls.into_iter().flat_map(wall_pieces).collect();
     core_::join(&mut walls);
     core_::feet(&mut walls, &f.area);
     for b in walls {
@@ -1209,6 +1217,9 @@ fn put(
             return;
         }
         tiles().for_each(|p| f.set(p, Use::Taken));
+    } else if thing.needs_soil() && f.use_at(t.at) == Use::Free {
+        // Keep later scenes from laying a new floor over the planting.
+        f.set(t.at, Use::Keep);
     }
     f.area.things.push(t);
 }
@@ -1639,12 +1650,10 @@ mod tests {
         assert!(!spare(&old, &ends, &ways, &new));
     }
 
-    #[test]
-    fn a_town_wall_has_a_hole_before_the_end_of_a_bridge() {
-        let content = content::Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
-        let wall = |w: u8, h: u8| core_::Building {
-            shell: content.shells.find("town_wall").expect("it is there").index,
-            at: Point::new(10, 10),
+    fn wall(at: Point, w: u8, h: u8) -> core_::Building {
+        core_::Building {
+            shell: 0,
+            at,
             w,
             h,
             cells: vec![15; usize::from(w) * usize::from(h)],
@@ -1654,7 +1663,72 @@ mod tests {
             family: 0,
             seed: 0,
             ruin: 0,
+            stands: vec![core_::Stand::default(); usize::from(w) * usize::from(h)],
+        }
+    }
+
+    fn flat_field() -> Field {
+        let mut area = core_::Area::new("town", core_::AreaKind::Surface, 12, 12);
+        area.tiles.fill(core_::Tile::all(core_::Cell {
+            form: core_::Form::Floor,
+            ..core_::Cell::default()
+        }));
+        let mut f = Field::new(area, false);
+        f.zone.fill(0);
+        f
+    }
+
+    #[test]
+    fn reconnect_across_a_row_even_when_the_sides_come_first() {
+        let mut f = flat_field();
+        let mut walls = vec![
+            wall(Point::new(2, 3), 1, 6),
+            wall(Point::new(9, 3), 1, 6),
+            wall(Point::new(2, 2), 8, 1),
+            wall(Point::new(2, 9), 8, 1),
+        ];
+        core_::join(&mut walls);
+        wall_in(&mut f, walls);
+        let mut gates = 0;
+        for b in &f.area.buildings {
+            for (k, s) in b.stands.iter().enumerate() {
+                if let Some(gate) = s.gate {
+                    assert!(gate.row && b.h == 1 && k > 0 && k + 1 < b.cells.len());
+                    assert_eq!(b.cells[k], 0);
+                    gates += 1;
+                } else {
+                    assert_eq!(b.cells[k], 15);
+                }
+            }
+        }
+        assert_eq!(gates, 1);
+    }
+
+    #[test]
+    fn a_reserved_side_street_leaves_two_ends_without_widening() {
+        let mut f = flat_field();
+        let mut side = wall(Point::new(5, 0), 1, 12);
+        core_::join(std::slice::from_mut(&mut side));
+        side.cells[5] = 0;
+        f.set(Point::new(5, 5), Use::Keep);
+        wall_in(&mut f, vec![side]);
+        let pieces = &f.area.buildings;
+        assert_eq!(pieces.len(), 2);
+        assert_eq!((pieces[0].at.y, pieces[0].h), (0, 5));
+        assert_eq!((pieces[1].at.y, pieces[1].h), (6, 6));
+        for b in pieces {
+            assert!(b.cells.iter().all(|&c| c == 15));
+            assert!(b.stands.iter().all(|s| s.gate.is_none()));
+        }
+    }
+
+    #[test]
+    fn a_town_wall_has_a_hole_before_the_end_of_a_bridge() {
+        let content = content::Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
+        let wall = |w, h| core_::Building {
+            shell: content.shells.find("town_wall").expect("it is there").index,
             stands: Vec::new(),
+            ..wall(Point::new(10, 10), w, h)
         };
         let there = BTreeSet::from([Point::new(12, 9), Point::new(13, 9)]);
         let mut along = wall(6, 1);

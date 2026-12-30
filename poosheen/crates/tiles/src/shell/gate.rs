@@ -1,4 +1,4 @@
-//! Walkable openings in curtain walls. A pair of timber leaves stands ajar in the depth of a street gate.
+//! Walkable openings in curtain walls. Street gates have a pair of hinged timber leaves.
 //! The smaller posterns have only their stone surrounds. In a breach whole stones have fallen from the courses.
 
 use super::look::plain;
@@ -13,7 +13,6 @@ use core_::{Opening, Stand};
 pub(super) struct Portal {
     kind: Opening,
     seed: u32,
-    row: bool,
     px: f32,
     off: f32,
     deep: f32,
@@ -31,21 +30,21 @@ impl House<'_> {
         let p = self.px;
         let tile = |v: f32| (v / p).floor() as i32;
         let s = self.b.stand(tile(x), tile(y));
-        let g = s.gate?;
-        let (along, across) = if g.row { (x, y) } else { (y, x) };
+        let g = s.gate.filter(|gate| gate.row)?;
         let local = |v: f32| v - tile(v) as f32 * p;
-        let deep = p - local(across);
+        let deep = p - local(y);
         let span = f32::from(g.wide.max(1)) * p;
-        let off = local(along) + f32::from(g.at) * p - 0.5 * span;
-        let half = span * 0.5 - (0.16 * p).round();
+        let off = local(x) + f32::from(g.at) * p - 0.5 * span;
+        let pier = if g.kind.freestanding() { 0.22 } else { 0.16 };
+        let half = span * 0.5 - (pier * p).round();
         // Below the lowest tread where stairs happen to pass overhead.
         let walk = s.walk[0].min(s.walk[1]) - s.ground[0].max(s.ground[1]);
         let ceiling = self.storey.min(f32::from(walk) * p / Stand::PARTS as f32);
         let top = (ceiling - 0.18 * p).round().max(1.0);
         let bend = match self.choice.gate.head {
             Head::Square => 0.0,
-            Head::Arched => 0.28,
-            Head::Round => 0.42,
+            Head::Arched => 0.37,
+            Head::Round => 0.52,
         };
         let bend = (p * bend).round().min(half).min(top * 0.5);
         let spring = top - bend;
@@ -62,7 +61,6 @@ impl House<'_> {
         Some(Portal {
             kind: g.kind,
             seed,
-            row: g.row,
             px: p,
             off,
             deep,
@@ -85,6 +83,9 @@ impl House<'_> {
         let board = (0.15 * p).round().max(3.0);
         let edge = u.rem_euclid(board).floor() as i32;
         let end = u < 1.5 || u >= length - 1.5;
+        if u >= length - 1.0 {
+            return plain(wood, if g.off < 0.0 { 0.0 } else { 4.0 });
+        }
         let thick = (0.08 * p).round().max(2.0) as i32;
         for at in [0.19, 0.70] {
             let from = z - (at * g.spring).round() as i32;
@@ -102,9 +103,16 @@ impl House<'_> {
                 );
             }
         }
-        let stud = (length - u - 0.09 * p).hypot(z as f32 - 0.43 * g.spring);
-        if stud < (0.065 * p).max(1.0) {
-            return plain(metal, if stud < 0.04 * p { 5.0 } else { 2.0 });
+        let stud = (length - u - 0.15 * p).hypot(z as f32 - 0.43 * g.spring);
+        if stud < (0.092 * p).max(1.0) {
+            let ring = if stud < 0.035 * p {
+                0.0
+            } else if stud < 0.07 * p {
+                5.0
+            } else {
+                1.0
+            };
+            return plain(metal, ring);
         }
         let grain = unit(hash((u / board) as i32, 0, self.b.seed), 0);
         let step = match edge {
@@ -136,10 +144,9 @@ fn breach(off: f32, px: f32, seed: u32) -> f32 {
 }
 
 impl Portal {
-    /// A side entrance is seen from above. Leave both outer arch ribs, cutting away the paving between them
-    /// so the street and doors below can still be seen.
-    pub fn cut(self) -> bool {
-        !self.row && self.high > 0 && self.deep.min(self.px - self.deep) > (0.1 * self.px).round()
+    /// The two masonry piers end the walk. Between them only the doors stand.
+    pub fn open_above(self) -> bool {
+        self.kind.freestanding() && self.off.abs() < self.half
     }
 
     /// Loose stones at the two feet of a breach. Leave the centre entirely open.
@@ -161,30 +168,42 @@ impl Portal {
     }
 
     fn leaf(self) -> (f32, f32) {
-        if self.row {
-            (self.half - self.off.abs(), (0.57 * self.half).min(self.px))
+        let width = if self.kind.closed() {
+            self.half
         } else {
-            (self.deep, self.px)
-        }
+            (0.52 * self.half).min(0.95 * self.px)
+        };
+        (self.half - self.off.abs(), width)
     }
 
     pub fn doors(self, block: u8, out: &mut Vec<Slab>) {
-        if self.kind != Opening::Doors || self.high <= 0 {
+        if self.kind.toggled().is_none() || self.high <= 0 {
             return;
         }
         let (u, length) = self.leaf();
-        let from = if self.row {
-            // Hinges tucked under the arch, the free ends swinging toward the street.
-            self.deep - (0.10 * self.px + 0.55 * (length - u))
+        if u >= length {
+            return;
+        }
+        // Both positions share their hinge. The outside edge recedes into
+        // the passage as the door swings open. Sample the curve along the
+        // leaf, so the high tips of the arch travel with the wood.
+        let t = u / length;
+        let hinge = 0.13 * self.px;
+        let depth = if self.kind.closed() {
+            hinge
         } else {
-            self.half - self.off.abs() - 0.12 * u
+            hinge
+                + t * (self.half * self.half - length * length)
+                    .sqrt()
+                    .min(0.59 * self.px)
         };
-        if u < length && from.abs() < (0.05 * self.px).max(1.0) {
+        if (self.deep - depth).abs() <= (0.055 * self.px).max(1.0) {
+            let crown = self.spring + self.bend * (t * (2.0 - t)).sqrt();
             out.push(Slab {
                 kind: Kind::Leaf,
                 block,
                 low: 0,
-                high: self.high - 1,
+                high: crown.round() as i32,
             });
         }
     }
@@ -194,6 +213,20 @@ impl Portal {
         let p = self.px;
         let d = self.off.abs() - self.half;
         let up = z - self.spring;
+        if self.kind.freestanding() {
+            // Alternating dressed stones and a moulded cap over the hinge post.
+            let cap = self.spring + self.bend;
+            let course = (z / (0.22 * p).round()).fract();
+            return Some(if d < 1.0 || course < 0.14 {
+                1.0
+            } else if d < 2.0 || z > cap {
+                5.0
+            } else if course < 0.32 {
+                3.0
+            } else {
+                4.0
+            });
+        }
         if self.kind == Opening::Breach {
             // Colour only the freshly exposed ends of the stones. A nearby column
             // of air can lie below us or beside us on one of the broken shoulders.

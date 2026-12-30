@@ -746,7 +746,7 @@ impl<'a> House<'a> {
             if let Some(gate) = gate {
                 gate.doors(inside.0 as u8, out);
                 gate.rubble(inside.0 as u8, out);
-                if gate.cut() {
+                if gate.open_above() {
                     continue;
                 }
             }
@@ -828,7 +828,13 @@ impl<'a> House<'a> {
                                 height,
                             )
                         });
-                        let up = parapet * self.px * self.battlement.rise(crenels && gap);
+                        let mut up = parapet * self.px * self.battlement.rise(crenels && gap);
+                        if rim.1 && run.is_some() && crenels && !gap {
+                            // Looking down the length of a wall, a tall merlon can
+                            // hide the next notch completely. Leave a visible reveal.
+                            let low = parapet * self.px * self.battlement.rise(true);
+                            up = up.min(low + self.battlement.side_rise());
+                        }
                         out.push(Slab {
                             kind: Kind::Parapet,
                             block: inside.0 as u8,

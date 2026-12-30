@@ -119,7 +119,7 @@ fn emblem(w: &mut Work, n: NodeId, lord: &Lord, at: Point, rng: &mut Rng) {
             continue;
         };
         let k = w.rooms[&n].plane;
-        if w.place.build != Built::Cavern {
+        if w.place.build != Built::Cavern && lord.allows_accent(w.content, w.accent) {
             let accent = Cell {
                 material: w.accent,
                 ..w.ground()

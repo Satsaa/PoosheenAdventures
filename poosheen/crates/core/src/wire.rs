@@ -75,7 +75,7 @@ macro_rules! wire_choices {
 }
 wire_choices! {
     Tri { 0 N, 1 E, 2 S, 3 W }
-    Opening { 0 Doors, 1 Postern, 2 Breach }
+    Opening { 0 Doors, 1 Postern, 2 Breach, 3 Closed, 4 Freestanding, 5 FreestandingClosed }
 }
 wire! {
     Point { x, y }

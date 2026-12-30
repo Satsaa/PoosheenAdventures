@@ -1,7 +1,7 @@
 // What stands out of the ground is not the half of it.
 (
     nouns: ["Worm", "Devourer", "Undermaw", "Delver"],
-    fit: (weight: 0.5, only: ["foe"], suits: [("miniboss", 3), ("boss", 4), ("dry", 5), ("cave", 1.6), ("rocky", 1.3), ("open", 1.2), ("cold", 0.7)], never: ["water", "settled"]),
+    fit: (weight: 0.5, only: ["foe"], suits: [("miniboss", 3), ("boss", 4), ("dry", 5), ("cave", 1.6), ("rocky", 1.3), ("open", 1.2), ("cold", 0.7)], never: ["water", "settled", "hard"]),
     words: ["coldblood", "jawed", "burrowing", "long-body"],
     ways: [("burrower", 1)],
     gaits: [("heave", 1)],

@@ -137,9 +137,33 @@ pub enum Opening {
     #[default]
     Postern,
     Breach,
+    Closed,
+    Freestanding,
+    FreestandingClosed,
 }
 
-/// A walkable passage in a town wall. The tile is empty at street level. Its arch belongs to the wall above.
+impl Opening {
+    /// Only street gates have moving leaves. The construction stays the same.
+    pub const fn toggled(self) -> Option<Self> {
+        match self {
+            Self::Doors => Some(Self::Closed),
+            Self::Closed => Some(Self::Doors),
+            Self::Freestanding => Some(Self::FreestandingClosed),
+            Self::FreestandingClosed => Some(Self::Freestanding),
+            Self::Breach | Self::Postern => None,
+        }
+    }
+
+    pub const fn closed(self) -> bool {
+        matches!(self, Self::Closed | Self::FreestandingClosed)
+    }
+
+    pub const fn freestanding(self) -> bool {
+        matches!(self, Self::Freestanding | Self::FreestandingClosed)
+    }
+}
+
+/// A passage in a town wall. Open gates have empty cells at street level.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub struct Gate {
     pub kind: Opening,

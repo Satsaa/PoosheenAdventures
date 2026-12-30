@@ -62,6 +62,10 @@ pub fn shape(w: &mut Work, n: NodeId) {
 pub fn paint(w: &mut Work, n: NodeId, p: Point) {
     let (k, accent) = (w.rooms[&n].plane, w.accent);
     if w.planes[k].owner(p) == n.0
+        && w.planes[k].can_paint(w.content, p, accent)
+        && w.lords
+            .get(&n)
+            .is_none_or(|l| l.allows_accent(w.content, accent))
         && let Some(t) = w.planes[k].area.tile_mut(p)
     {
         for c in &mut t.cells {

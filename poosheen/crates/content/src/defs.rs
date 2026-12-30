@@ -216,6 +216,28 @@ pub enum CoverForm {
     Turf,
 }
 impl Material {
+    /// Loose soil, sand and soft turf, including the moss on floating islands.
+    pub fn growable(&self) -> bool {
+        self.liquid.is_none()
+            && self
+                .tags
+                .iter()
+                .any(|t| matches!(t.0.as_str(), "soft" | "sand" | "soil"))
+            && !self
+                .tags
+                .iter()
+                .any(|t| matches!(t.0.as_str(), "hard" | "laid" | "built"))
+    }
+
+    /// The floating islands have no earth beneath their moss.
+    pub fn burrowable(&self) -> bool {
+        self.growable()
+            && !self
+                .tags
+                .iter()
+                .any(|t| matches!(t.0.as_str(), "aloft" | "sky"))
+    }
+
     /// Whether walls of it were made by somebody, in courses, boards or plaster, rather than grown as rock.
     pub fn laid(&self) -> bool {
         let first = self.wall.as_ref().unwrap_or(&self.ground).layers.first();
@@ -229,6 +251,18 @@ impl Material {
     pub fn passes_into(&self, other: &Self) -> bool {
         let says = |a: &Self, b: &Self| a.passes.iter().any(|w| b.tags.iter().any(|t| t.0 == w.0));
         says(self, other) || says(other, self)
+    }
+}
+
+impl crate::Content {
+    /// A tunnel needs level ground through the whole tile, including the edge of a path.
+    pub fn burrowable(&self, tile: &core_::Tile) -> bool {
+        tile.cells.iter().all(|c| {
+            c.form == core_::Form::Floor
+                && c.level == tile.cells[0].level
+                && usize::from(c.material) < self.materials.len()
+                && self.materials[Ref::new(c.material)].burrowable()
+        })
     }
 }
 

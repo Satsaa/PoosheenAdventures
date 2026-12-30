@@ -1,5 +1,5 @@
 (
-    name: "Mud", ramp: "mud", tags: ["wet", "path", "wild"], puddles: 1, covers: 18, snow: 0.45, verge: (build: Trodden, wide: 0.12), ragged: 0.16, bank: 0.08, shine: 0.3,
+    name: "Mud", ramp: "mud", tags: ["wet", "path", "wild", "soil"], puddles: 1, covers: 18, snow: 0.45, verge: (build: Trodden, wide: 0.12), ragged: 0.16, bank: 0.08, shine: 0.3,
     passes: ["wild"], bares: [("marsh", 0.03)],
     brow: Some((thick: 0.1, over: 0.09, clump: 0.27, under: Some("mud_dusk"), roots: Some("bark"))),
     ground: (layers: [

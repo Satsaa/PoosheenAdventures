@@ -70,6 +70,10 @@ fn placed(thing: u16, at: Point, level: i8, rng: &mut Rng) -> Placed {
     }
 }
 
+fn soil(content: &Content, area: &core_::Area, at: Point) -> bool {
+    area.tile(at).is_some_and(|t| content.burrowable(t))
+}
+
 /// Species of one country.
 struct Folk {
     /// With how many of them go together.
@@ -256,6 +260,7 @@ pub fn settle(plan: &Plan, staged: &[Staged], towns: &[Town], cast: &mut Cast, w
                     let chance = life::pack_density(s.threat) / life::pack_density(0.);
                     n = 1 + (1..n).filter(|_| size.chance(chance)).count();
                 }
+                let digs = life::burrows(s.words.keys());
                 for _ in 0..n {
                     let q =
                         Point::new(p.x + rng.below(7) as i32 - 3, p.y + rng.below(7) as i32 - 3);
@@ -263,7 +268,8 @@ pub fn settle(plan: &Plan, staged: &[Staged], towns: &[Town], cast: &mut Cast, w
                         && f.use_at(q) != Use::Taken
                         && anchors.iter().all(|a| apart(*a, q) > 2)
                         && !(foe && peaceful(towns, zone.field, q))
-                        && taken.iter().all(|t| apart(*t, q) > 1);
+                        && taken.iter().all(|t| apart(*t, q) > 1)
+                        && (!digs || soil(content, &world.areas[zone.field], q));
                     if free {
                         taken.push(q);
                         let mut own = root.fork("touched").at(q.x, q.y);
@@ -287,17 +293,31 @@ pub fn settle(plan: &Plan, staged: &[Staged], towns: &[Town], cast: &mut Cast, w
         };
         let level = plan.zones[s.zone as usize].level;
         let words = &content.scenes[s.scene].foes;
-        let own = (!words.is_empty() && !s.foes.is_empty()).then(|| {
+        // The champion and its followers share a species. If one stands on paving,
+        // select a whole group that can fight there.
+        let hard = s
+            .foes
+            .iter()
+            .any(|(p, _)| !soil(content, &world.areas[s.field], *p));
+        let foe = rng.pick(&folk.foes).map(|f| &f.0);
+        let replace = hard && foe.is_some_and(|f| life::burrows(f.words.keys()));
+        let own = (replace || !words.is_empty() && !s.foes.is_empty()).then(|| {
+            let mut tags: Vec<_> = folk.grim.iter().chain(words).cloned().collect();
+            if hard {
+                tags.push("hard".into());
+            }
             let c = Circumstances {
-                tags: folk.grim.iter().chain(words).cloned().collect(),
+                tags,
                 rank: Role::Enemy,
                 threat: folk.threat,
                 ..Circumstances::default()
             };
             life::region(&c, 1.0, rng.fork("own").next_u64(), content)
         });
-        let foe = rng.pick(&folk.foes).map(|f| &f.0);
-        let foe = own.as_ref().and_then(|o| o.first()).or(foe);
+        let foe = own
+            .as_ref()
+            .and_then(|o| o.first())
+            .or(foe.filter(|_| !replace));
         let lord = foe.map(|f| f.champion(content));
         let foes = s.foes.iter();
         for (p, champion) in foes.filter(|f| !peaceful(towns, s.field, f.0)) {
@@ -318,7 +338,9 @@ pub fn settle(plan: &Plan, staged: &[Staged], towns: &[Town], cast: &mut Cast, w
             }
         }
         for p in &s.critters {
-            if let Some((who, _)) = rng.pick(&folk.animals) {
+            if let Some((who, _)) = rng.pick(&folk.animals)
+                && (!life::burrows(who.words.keys()) || soil(content, &world.areas[s.field], *p))
+            {
                 let t = cast.one(who, rng.below(FACES) as u64, content);
                 world.areas[s.field]
                     .things
@@ -373,6 +395,7 @@ fn waters<'a>(
                         || !(t.at.y - 1..t.at.y + h + 1).contains(&y)
                 };
                 if let Some(s) = rng.pick(&folk.swimmers)
+                    && !life::burrows(s.words.keys())
                     && f.area.things.iter().all(bare)
                 {
                     let t = cast.one(s, rng.below(FACES) as u64, plan.content);
@@ -391,10 +414,23 @@ pub fn haunt(plan: &Plan, deep: &Deep, cast: &mut Cast, world: &mut World) {
     // Share designs between rooms of similar strength. A deep room must
     // never raise every encounter of the same theme to its own strength.
     let mut groups: BTreeMap<(usize, Role, Vec<String>, u8), Vec<&Slot>> = BTreeMap::new();
-    // Those a room was made for are known already.
-    for (i, s) in deep.slots.iter().filter(|(_, s)| s.who.is_none()) {
+    // Check the finished floor. A paved accent or a path may differ from
+    // the room's main material. Keep every encounter and its signal.
+    let mut known = Vec::new();
+    for (index, (i, s)) in deep.slots.iter().enumerate() {
+        let dig = soil(content, &world.areas[s.area as usize], s.at);
+        if let Some(g) = &s.who
+            && (dig || !life::burrows(&g.words))
+        {
+            known.push((index, s, g));
+            continue;
+        }
+        let mut wants = s.wants.clone();
+        if !dig {
+            wants.push("hard".into());
+        }
         groups
-            .entry((*i, s.rank, s.wants.clone(), (s.strength * 5.).round() as u8))
+            .entry((*i, s.rank, wants, (s.strength * 5.).round() as u8))
             .or_default()
             .push(s);
     }
@@ -442,8 +478,8 @@ pub fn haunt(plan: &Plan, deep: &Deep, cast: &mut Cast, world: &mut World) {
             wait(t, s, world, &mut rng);
         }
     }
-    for (i, (_, s)) in deep.slots.iter().enumerate() {
-        if let Some(who) = s.who.as_ref().and_then(|g| Species::of(g, content)) {
+    for (i, s, g) in known {
+        if let Some(who) = Species::of(g, content) {
             let t = cast.one(&who, 0, content);
             wait(t, s, world, &mut root.fork("lord").nth(i as u64));
         }

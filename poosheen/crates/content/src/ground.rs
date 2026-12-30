@@ -22,6 +22,17 @@ const NOTICED: [&str; 10] = [
 ];
 
 impl Thing {
+    /// Flowers and wild ground cover root in the floor. Planters, gathered
+    /// produce, fungi and devices shaped like plants bring their own support.
+    pub fn needs_soil(&self) -> bool {
+        let has = |word: &str| self.tags.iter().any(|tag| tag.0 == word);
+        self.stands == Stands::Floor
+            && !self.solid
+            && (has("flower") || self.habitat.is_some() && has("plant"))
+            && !has("mushroom")
+            && !has("fungus")
+    }
+
     /// Whether it is scenery that belongs to the ground, given how far its model is drawn from the front: it lies there,
     /// one walks over it, and there is nothing to do about it.
     pub fn is_ground(&self, front: f32) -> bool {
@@ -44,6 +55,16 @@ impl Thing {
 }
 
 impl Content {
+    /// A patch of flowers can spread to any corner of its tile.
+    pub fn supports_growth(&self, thing: &Thing, tile: &core_::Tile) -> bool {
+        !thing.needs_soil()
+            || tile.cells.iter().all(|c| {
+                c.form == core_::Form::Floor
+                    && usize::from(c.material) < self.materials.len()
+                    && self.materials[crate::Ref::new(c.material)].growable()
+            })
+    }
+
     /// Tells the models of what is part of the ground that they are. A thing that hides among such things shares their
     /// model, and so looks no different.
     pub(crate) fn lay(&mut self) {

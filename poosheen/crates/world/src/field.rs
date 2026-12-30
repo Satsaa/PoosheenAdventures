@@ -320,10 +320,13 @@ impl Field {
 
     /// How well something does on a tile, by its habitat: 1 for what does not care.
     pub fn suits(&self, content: &Content, thing: &content::Thing, p: Point) -> f64 {
-        let Some(h) = &thing.habitat else { return 1.0 };
         let Some(t) = self.area.tile(p) else {
             return 0.0;
         };
+        if !content.supports_growth(thing, t) {
+            return 0.0;
+        }
+        let Some(h) = &thing.habitat else { return 1.0 };
         let c = t.cells[2];
         h.fit(
             &content.materials[Ref::new(c.material)].tags,

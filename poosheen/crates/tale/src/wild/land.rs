@@ -10,6 +10,7 @@ use std::collections::{BinaryHeap, VecDeque};
 pub struct Sort {
     pub wet: bool,
     pub level: i8,
+    pub burrows: bool,
 }
 
 /// An area, tile by tile.
@@ -17,7 +18,9 @@ pub struct Land {
     w: i32,
     h: i32,
     /// Where nothing stands and nobody else has business.
-    open: Vec<Option<Sort>>,
+    open: Vec<Option<(bool, i8)>>,
+    /// Independent of reservations so even a guest's reserved path needs suitable ground.
+    soil: Vec<bool>,
     /// Where something can fly over at the height of a head.
     clear: Vec<bool>,
 }
@@ -40,10 +43,7 @@ impl Land {
                 }
                 _ => return None,
             };
-            Some(Sort {
-                wet,
-                level: c.level,
-            })
+            Some((wet, c.level))
         };
         let over = |t: &core_::Tile| {
             let form = |c: &core_::Cell| matches!(c.form, Form::Floor | Form::Liquid { .. });
@@ -53,6 +53,7 @@ impl Land {
             w: area.w,
             h: area.h,
             open: area.tiles.iter().map(sort).collect(),
+            soil: area.tiles.iter().map(|t| content.burrowable(t)).collect(),
             clear: area.tiles.iter().map(over).collect(),
         };
         for b in &area.buildings {
@@ -125,8 +126,15 @@ impl Land {
         }
     }
 
-    pub fn open(&self, p: Point) -> Option<Sort> {
-        self.open[self.index(p)?]
+    pub fn soil(&self, p: Point) -> bool {
+        self.index(p).is_some_and(|i| self.soil[i])
+    }
+
+    pub fn allows(&self, p: Point, sort: Sort, reserved: bool) -> bool {
+        self.index(p).is_some_and(|i| {
+            (reserved || self.open[i] == Some((sort.wet, sort.level)))
+                && (!sort.burrows || self.soil[i])
+        })
     }
 
     /// The open tile of a level that is nearest to a spot and will do.
@@ -139,8 +147,12 @@ impl Land {
     ) -> Option<Point> {
         let all = (-most..=most).flat_map(|y| (-most..=most).map(move |x| (y, x)));
         let all = all.map(|(y, x)| (x * x + y * y, Point::new(p.x + x, p.y + y)));
-        let good =
-            all.filter(|(_, q)| self.open(*q).is_some_and(|s| s.level == level) && will_do(*q));
+        let good = all.filter(|(_, q)| {
+            self.index(*q)
+                .and_then(|i| self.open[i])
+                .is_some_and(|(_, z)| z == level)
+                && will_do(*q)
+        });
         good.min_by_key(|(far, q)| (*far, q.y, q.x)).map(|q| q.1)
     }
 
@@ -162,7 +174,7 @@ impl Land {
                 continue;
             }
             for q in SIDES.map(|d| p.step(d)) {
-                if self.open(q) == Some(sort) && !std::mem::replace(&mut seen[at(q)], true) {
+                if self.allows(q, sort, false) && !std::mem::replace(&mut seen[at(q)], true) {
                     next.push_back((q, n + 1));
                 }
             }
@@ -216,7 +228,7 @@ impl Claims {
             }
             for q in SIDES.map(|d| p.step(d)) {
                 let Some(i) = land.index(q) else { continue };
-                if self.of[i] == NOBODY && (land.open[i] == Some(c.sort) || also(q)) {
+                if self.of[i] == NOBODY && land.allows(q, c.sort, also(q)) {
                     self.of[i] = first + n as u32;
                     next.push_back((q, n, far + 1));
                 }
@@ -374,5 +386,50 @@ impl Range {
         }
         out.reverse();
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core_::{AreaKind, Cell, Tile};
+
+    #[test]
+    fn a_tunnel_goes_round_paving_even_on_a_reserved_path() {
+        let c = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
+        let floor = |name| Cell {
+            material: c.materials.find(name).unwrap().index,
+            form: Form::Floor,
+            level: 0,
+        };
+        let mut area = Area::new("yard", AreaKind::Surface, 5, 3);
+        area.tiles.fill(Tile::all(floor("dirt")));
+        let road = Point::new(2, 1);
+        let edge = Point::new(2, 0);
+        *area.tile_mut(road).unwrap() = Tile::all(floor("calm_tiles"));
+        area.tile_mut(edge).unwrap().cells[0] = floor("cobble");
+        let land = Land::new(&area, &c, [road]);
+        assert!(!land.soil(edge));
+        assert!(!land.soil(road));
+        let (start, end) = (Point::new(0, 1), Point::new(4, 1));
+        let path = |burrows| {
+            let mut claims = Claims::new(&land);
+            let ask = Claim {
+                homes: vec![start],
+                sort: Sort {
+                    wet: false,
+                    level: 0,
+                    burrows,
+                },
+                steps: 8,
+            };
+            claims.stake(&land, &[ask], |p| p == road);
+            Range::new(claims.piece(&land, start)).way(start, end, |_| false)
+        };
+        assert!(path(false).contains(&road));
+        let tunnel = path(true);
+        assert_eq!(tunnel.last(), Some(&end));
+        assert!(tunnel.iter().all(|p| land.soil(*p)));
+        assert!(tunnel.contains(&Point::new(2, 2)));
     }
 }

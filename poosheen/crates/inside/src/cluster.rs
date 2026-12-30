@@ -312,7 +312,9 @@ fn spread(
         if !w.rooms[&n].has(p) && (w.planes[k].area.tile(p).is_none() || !beside()) {
             continue;
         }
-        if let Some(t) = w.planes[k].area.tile_mut(p) {
+        if w.planes[k].can_paint(w.content, p, material)
+            && let Some(t) = w.planes[k].area.tile_mut(p)
+        {
             for (i, c) in t.cells.iter_mut().enumerate() {
                 if c.form == Form::Floor && b & 1 << i != 0 {
                     c.material = material;

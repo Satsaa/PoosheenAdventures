@@ -29,6 +29,12 @@ impl Lord {
         self.words.weigh(fit)
     }
 
+    /// Keep a digging boss's ground clear of paving, including the inlay beneath its feet.
+    pub fn allows_accent(&self, content: &Content, accent: u16) -> bool {
+        !life::burrows(&self.grown.words)
+            || content.materials[content::Ref::new(accent)].burrowable()
+    }
+
     /// Whole tiles from its middle to its side.
     pub fn reach(&self) -> i32 {
         libm::ceilf(self.girth - 0.5).max(1.0) as i32
@@ -53,9 +59,14 @@ pub fn choose(
     content: &Content,
     scheme: &Scheme,
     cast: &Cast,
+    floor: u16,
     rng: &Rng,
 ) -> BTreeMap<NodeId, Lord> {
     let mut tags = wants(content, scheme, true);
+    // Choose a fight that suits the floor before it determines the room's layout.
+    if !content.materials[content::Ref::new(floor)].burrowable() {
+        tags.push("hard".into());
+    }
     tags.extend(content.places[brief.place].tags.iter().map(|t| t.0.clone()));
     // The open country is not in here.
     tags.extend(brief.tags.iter().filter(|t| *t != "open").cloned());

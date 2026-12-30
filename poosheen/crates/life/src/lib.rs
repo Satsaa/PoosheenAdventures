@@ -27,8 +27,8 @@ pub use creature::{Chosen, Creature, Going, Stage, Strike};
 pub use design::Asks;
 pub use examples::{COUNTRIES, Entry, examples};
 pub use species::{
-    Circumstances, Species, best_of, local_enemy, pack_density, pack_threat, packs, plan_for,
-    rank_word, region,
+    Circumstances, Species, best_of, burrows, local_enemy, pack_density, pack_threat, packs,
+    plan_for, rank_word, region,
 };
 
 use content::creature::Plan;

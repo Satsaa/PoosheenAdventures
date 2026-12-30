@@ -97,7 +97,10 @@ impl Choice {
         let stone = if local.is_some() { style } else { family(1) };
         let walls = index(pick(&craft(10, 0.42).walls, stone));
         let gate = DoorLook {
-            head: craft(12, 0.52).door.head,
+            head: match craft(12, 0.52).door.head {
+                content::Head::Square if unit(style, 19) < 0.55 => content::Head::Arched,
+                head => head,
+            },
             ..craft(14, 0.4).door
         };
         let maybe = |of: &[(content::Ref<content::Ramp>, f32)], n: i32| {
@@ -625,6 +628,20 @@ impl House<'_> {
                 let frame = if front { facing(Dir8::S) } else { FLAT };
                 return (plain(ink.ramp, step.max(0.0)), frame, material);
             }
+            if self.runs()
+                && h.under == 0
+                && let Some((inset, true)) = self.rim(fx, fy)
+            {
+                // The raised coping casts a narrow shadow on the paving.
+                let distance = inset - (0.2 * p).round();
+                if distance < 1.0 {
+                    ink.step = (ink.step - 2.0).max(0.0);
+                } else if distance < 0.12 * p
+                    && self.crenel(fx, fy, true).is_some_and(|(gap, _)| !gap)
+                {
+                    ink.step = (ink.step - 1.0).max(0.0);
+                }
+            }
             if h.edge && h.under > 0 {
                 ink.step = (ink.step - 2.0).max(0.0);
             }
@@ -708,6 +725,32 @@ impl House<'_> {
         } else {
             stock.wall_ramp(self.choice.walls)
         };
+        if self.runs() {
+            let (x, y) = (h.x as f32 + 0.5, h.y as f32 + 0.5);
+            if let Some((inset, true)) = self.rim(x, y) {
+                // In this view the near end of each raised block faces the
+                // camera. Shade even short risers, which normally merge into
+                // the next slab. Keep both edges of the walk readable.
+                let inner = inset >= (0.2 * self.px).round() - 1.0;
+                let notch = matches!(
+                    self.blocks[h.block as usize].roof,
+                    RoofForm::Flat { crenels: true, .. }
+                ) && self.crenel(x, y, true).is_some_and(|(gap, _)| gap);
+                let step = if h.under > 0 {
+                    if h.under == 1 { MIDDLE } else { MIDDLE - 1.0 }
+                } else if inner {
+                    MIDDLE - 0.5
+                } else if notch {
+                    MIDDLE
+                } else if inset < 1.0 {
+                    MIDDLE + 3.0
+                } else {
+                    MIDDLE + 2.0
+                };
+                let normal = if h.under > 0 { facing(Dir8::S) } else { FLAT };
+                return (plain(ramp, step), normal, self.choice.walls);
+            }
+        }
         if h.under == 0 || !h.edge {
             return (plain(ramp, MIDDLE + 2.0), FLAT, self.choice.walls);
         }

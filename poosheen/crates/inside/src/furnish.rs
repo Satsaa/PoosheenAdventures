@@ -373,6 +373,10 @@ pub fn fits(w: &Work, n: NodeId, t: Ref<Thing>, p: Point) -> bool {
                     .is_some_and(|c| matches!(c.form, Form::Liquid { .. }))
             } else {
                 plane.walk(q)
+                    && plane
+                        .area
+                        .tile(q)
+                        .is_some_and(|tile| w.content.supports_growth(thing, tile))
             }
     })
 }

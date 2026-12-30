@@ -13,7 +13,7 @@
     ],
     key: {
         'a': Things([("armchair", 1)]),
-        'v': Things([("wilted-flowers", 1)]),
+        'v': Things([("potted-plant", 1)]),
         'r': Things([("great-rug", 1)]),
     },
 )

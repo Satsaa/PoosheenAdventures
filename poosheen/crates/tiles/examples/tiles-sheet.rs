@@ -1599,6 +1599,57 @@ fn gates(s: &mut Studio) {
         s.save(shell, &a);
     }
 
+    let mut a = blank("leaves", AreaKind::Surface, 16, 22, s.floor("grass", 0));
+    fill(&mut a, &octagon(4, 0, 3, 22, 0), s.floor("cobble", 0));
+    for (n, kind) in [
+        core_::Opening::Doors,
+        core_::Opening::Closed,
+        core_::Opening::Freestanding,
+        core_::Opening::FreestandingClosed,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut b = curtain(s, "town_wall", (1, 4 + 5 * n as i32), 12);
+        for k in 3..6 {
+            b.stands[k].gate.as_mut().unwrap().kind = kind;
+            b.cells[k] = if kind.closed() { 15 } else { 0 };
+        }
+        a.buildings.push(b);
+    }
+    core_::join(&mut a.buildings);
+    s.save("gate-leaves", &a);
+
+    for closed in [false, true] {
+        let mut a = blank("gate-pair", AreaKind::Surface, 16, 8, s.floor("grass", 0));
+        for x in [3, 10] {
+            fill(&mut a, &octagon(x, 0, 3, 8, 0), s.floor("cobble", 0));
+        }
+        let mut b = curtain(s, "town_wall", (1, 4), 12);
+        for (start, kind) in [
+            (2, core_::Opening::Doors),
+            (9, core_::Opening::Freestanding),
+        ] {
+            for k in start..start + 3 {
+                b.stands[k].gate = Some(core_::Gate {
+                    kind: if closed {
+                        kind.toggled().unwrap()
+                    } else {
+                        kind
+                    },
+                    row: true,
+                    ..Default::default()
+                });
+                b.cells[k] = if closed { 15 } else { 0 };
+            }
+        }
+        b.stands[5].gate = None;
+        b.cells[5] = 15;
+        a.buildings.push(b);
+        core_::join(&mut a.buildings);
+        s.save(if closed { "gates-closed" } else { "gates-open" }, &a);
+    }
+
     // Same family, ground and shells in every row. Only the town seed changes.
     let mut a = blank("gates", AreaKind::Surface, 20, 26, s.floor("grass", 0));
     fill(&mut a, &octagon(6, 0, 3, 26, 0), s.floor("cobble", 0));
@@ -1615,4 +1666,29 @@ fn gates(s: &mut Studio) {
     }
     core_::join(&mut a.buildings);
     s.save("gate-variants", &a);
+    // The turns belong to the horizontal pieces. Split the long sides too,
+    // so the walkway and its coping must agree across independent bakes.
+    let mut a = blank("turns", AreaKind::Surface, 20, 13, s.floor("grass", 0));
+    for (x, shell, seed) in [(1, "town_wall", 12), (11, "mud_wall", 31)] {
+        for (at, shape) in [
+            ((x, 3), vec!["########"]),
+            ((x, 11), vec!["########"]),
+            ((x, 4), vec!["#"; 7]),
+            ((x + 7, 4), vec!["#"; 4]),
+            ((x + 7, 8), vec!["#"; 3]),
+        ] {
+            let mut wall = building(s, shell, at, &shape, 1, 1, seed, 0);
+            let height = s.content.shells[content::Ref::new(wall.shell)].storey_of(1, 1, 1);
+            wall.stands = vec![
+                core_::Stand {
+                    walk: [(height * core_::Stand::PARTS as f32).round() as i16; 2],
+                    ..Default::default()
+                };
+                wall.cells.len()
+            ];
+            a.buildings.push(wall);
+        }
+    }
+    core_::join(&mut a.buildings);
+    s.save("wall-turns", &a);
 }

@@ -134,6 +134,17 @@ impl Plane {
         self.area.has(p) && self.seen[self.area.index(p)] == self.round
     }
 
+    /// Accents and patches can be painted after a room has been planted.
+    pub fn can_paint(&self, content: &Content, p: Point, material: u16) -> bool {
+        !self.is_kept(p)
+            || content.materials[Ref::new(material)].growable()
+            || !self.area.things.iter().any(|t| {
+                t.at == p
+                    && usize::from(t.thing) < content.things.len()
+                    && content.things[Ref::new(t.thing)].needs_soil()
+            })
+    }
+
     /// Changes the floor of a tile, leaving what is wall of it.
     pub fn pour(&mut self, p: Point, bits: u8, cell: Cell) {
         if let Some(t) = self.area.tile_mut(p) {
@@ -506,7 +517,6 @@ fn attempt(brief: &Brief, content: &Content, rng: &Rng, anyhow: bool) -> Option<
     let mut story = Story::new(content);
     story.have.clone_from(&brief.have);
     let cast = cast(brief, content, &scheme, &story, &rng.fork("cast"));
-    let lords = lord::choose(brief, content, &scheme, &cast, &rng.fork("lords"));
     let theme = &furnishings(
         brief,
         content,
@@ -532,6 +542,7 @@ fn attempt(brief: &Brief, content: &Content, rng: &Rng, anyhow: bool) -> Option<
         material(&theme.accent),
         material(&theme.liquid),
     );
+    let lords = lord::choose(brief, content, &scheme, &cast, floor, &rng.fork("lords"));
     let swims = |m: &content::Material| m.liquid.is_some_and(|l| l.swimmable);
     let water = if swims(&content.materials[Ref::new(liquid)]) {
         liquid

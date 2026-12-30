@@ -682,6 +682,67 @@ fn no_town_wall_hides_a_window_or_a_door() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+#[test]
+fn flowers_need_soil_but_planters_bring_their_own() {
+    let floor = |name: &str| core_::Cell {
+        form: Form::Floor,
+        level: 0,
+        material: CONTENT.materials.find(name).unwrap().index,
+    };
+    let kind = |name: &str| &CONTENT.things[CONTENT.things.find(name).unwrap()];
+    let mut tile = core_::Tile::all(floor("dirt"));
+    assert!(CONTENT.supports_growth(kind("flowers"), &tile));
+    tile.cells[0] = floor("plaza");
+    assert!(!CONTENT.supports_growth(kind("flowers"), &tile));
+    for name in ["plaza", "planks", "calm_tiles"] {
+        let tile = core_::Tile::all(floor(name));
+        for flower in [
+            "flowers",
+            "grave-poppies",
+            "torch-bromeliad",
+            "wilted-flowers",
+        ] {
+            assert!(
+                !CONTENT.supports_growth(kind(flower), &tile),
+                "{flower} on {name}"
+            );
+        }
+        for display in ["potted-plant", "flower-bed"] {
+            assert!(
+                CONTENT.supports_growth(kind(display), &tile),
+                "{display} on {name}"
+            );
+        }
+    }
+}
+
+#[test]
+fn ground_flowers_still_have_soil_after_paving_and_furnishing() {
+    all(|_, made, wrong| {
+        for (i, area) in made.world.areas.iter().enumerate() {
+            for t in area
+                .things
+                .iter()
+                .filter(|t| usize::from(t.thing) < CONTENT.things.len())
+            {
+                let r = Ref::new(t.thing);
+                let kind = &CONTENT.things[r];
+                if kind.needs_soil()
+                    && !area
+                        .tile(t.at)
+                        .is_some_and(|tile| CONTENT.supports_growth(kind, tile))
+                {
+                    wrong.push(format!(
+                        "{} on unsuitable ground in area {i} at {:?}",
+                        CONTENT.things.name(r),
+                        t.at
+                    ));
+                }
+            }
+        }
+    });
+}
+
 /// Before windows and doors, and beside a wall under the eaves.
 #[test]
 fn what_grows_hides_no_window() {
@@ -1553,6 +1614,31 @@ fn what_lies_before_an_entrance_ends_on_the_same_ground() {
                     "from {:?} on {} to {:?} on {ground}",
                     s.door, s.zone, s.gate
                 ));
+            }
+        }
+    });
+}
+
+#[test]
+fn burrowing_enemies_and_bosses_have_soil_underfoot() {
+    use content::Role;
+    let foes = [Role::Enemy, Role::Miniboss, Role::Boss].map(|r| r as u8);
+    all(|_, made, wrong| {
+        for (i, area) in made.world.areas.iter().enumerate() {
+            for t in &area.things {
+                let Some(k) = CONTENT.grown_of(t.thing) else {
+                    continue;
+                };
+                let g = &made.world.grown[k];
+                if foes.contains(&g.rank)
+                    && life::burrows(&g.words)
+                    && !area.tile(t.at).is_some_and(|tile| CONTENT.burrowable(tile))
+                {
+                    wrong.push(format!(
+                        "burrower on unsuitable ground in area {i} at {:?}",
+                        t.at
+                    ));
+                }
             }
         }
     });

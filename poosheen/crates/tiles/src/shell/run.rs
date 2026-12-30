@@ -68,6 +68,10 @@ impl Battlement {
         if gap { self.low } else { self.high }
     }
 
+    pub fn side_rise(&self) -> f32 {
+        (self.pitch * (1.0 - self.width) * 0.6).floor().max(1.0)
+    }
+
     /// Even numbers are merlons, odd numbers the gaps between them.
     pub fn tooth(&self, x: f32) -> i32 {
         let at = x / self.pitch;
@@ -92,14 +96,6 @@ pub fn extend(b: &Building, px: f32, blocks: &mut Vec<Block>) {
                 let (dx, dy) = t.side().delta();
                 // Into the tile beside it within the footprint it goes on anyway.
                 if b.cell(x + dx, y + dy) != 0 {
-                    continue;
-                }
-                // Extending a solid wall into the other half of a side gate would hide the doors before
-                // the overlap is cropped. The arch ribs themselves meet at the edge.
-                let split = |g: core_::Gate| {
-                    !g.row && (t == Tri::N && g.at > 0 || t == Tri::S && g.at + 1 < g.wide)
-                };
-                if b.stand(x, y).gate.is_some_and(split) {
                     continue;
                 }
                 let Some(k) = (blocks.iter()).position(|k| level(k) && k.nearest(fx, fy).1 > 0.0)
@@ -659,7 +655,7 @@ mod tests {
                 ..Stand::default()
             };
             for row in [true, false] {
-                let piece = |at, k| {
+                let piece = |at, k: usize| {
                     let pos = if row {
                         Point::new(at, 0)
                     } else {
@@ -685,9 +681,10 @@ mod tests {
                     assert_eq!(plan.cells, [15, 15]);
                     let house = House::new(&set.stock, &plan, House::masses(&set.stock, &plan));
                     let hits = raster(&house, &Frame::of(&house, 0));
-                    // On the side the southern leaf is behind its own jamb.
-                    if row || i == 0 {
-                        assert!(hits.iter().flatten().any(|h| h.kind == Kind::Leaf));
+                    // Even legacy side gates must leave the top intact.
+                    assert_eq!(hits.iter().flatten().any(|h| h.kind == Kind::Leaf), row);
+                    if !row {
+                        assert!(house.portal(8., 8. + 16. * (1 - i) as f32).is_none());
                     }
                     assert!(
                         !hits
