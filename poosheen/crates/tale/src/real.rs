@@ -285,15 +285,27 @@ pub fn facts(ask: &TaleAsk) -> Facts {
     Reading::new(ask).read()
 }
 
-/// The country that each region of an area is a part of, by our numbers, and which regions those are.
+/// Group places for stories and local events. A part with a distinct biome
+/// keeps its own name and tags so a vampire supper cannot bind to an ordinary
+/// forest clearing elsewhere in the same country.
 pub(crate) fn countries(surface: &Area) -> (Vec<u32>, Vec<usize>) {
     let (mut own, mut tops) = (Vec::new(), Vec::new());
     for i in 0..surface.regions.len() {
         // Nobody makes a circle of them, but if so it ends.
         let mut top = i;
         for _ in 0..8 {
-            let up = surface.regions[top].parent.map(usize::from);
-            top = up.filter(|p| *p < surface.regions.len()).unwrap_or(top);
+            let here = &surface.regions[top];
+            let Some(up) = here.parent.map(usize::from) else {
+                break;
+            };
+            if surface
+                .regions
+                .get(up)
+                .is_none_or(|parent| parent.biome != here.biome)
+            {
+                break;
+            }
+            top = up;
         }
         let n = tops.iter().position(|t| *t == top).unwrap_or_else(|| {
             tops.push(top);
@@ -607,7 +619,8 @@ impl<'a> Reading<'a> {
             .filter(|q| surface.has(*q))
             .find_map(|q| {
                 let own = surface.owner.get(surface.index(q))?;
-                self.region.get(usize::from(own[0])).copied()
+                own.iter()
+                    .find_map(|r| self.region.get(usize::from(*r)).copied())
             })
             .unwrap_or(0)
     }
