@@ -28,8 +28,8 @@ fn free(r: &mut Rng, plain: &[&str], words: &[String], namer: &mut Namer, plainl
     namer.name(&of, r)
 }
 
-/// `kinds` is the biome of each region, `places` the region of each part and what it is like.
-pub fn make(rng: &Rng, content: &Content, kinds: &[u16], places: &[(usize, Place)]) -> Named {
+/// `kinds` is the biome of each region, `places` the biome and climate of each part.
+pub fn make(rng: &Rng, content: &Content, kinds: &[u16], places: &[(u16, Place)]) -> Named {
     let biomes: Vec<&content::Biome> = content.biomes.iter().map(|(_, _, b)| b).collect();
     // No name is in a world twice, whether of a country or of a part of one.
     let mut namer = Namer::new(content);
@@ -47,9 +47,9 @@ pub fn make(rng: &Rng, content: &Content, kinds: &[u16], places: &[(usize, Place
     let parts = places
         .iter()
         .enumerate()
-        .map(|(i, (home, place))| {
+        .map(|(i, (kind, place))| {
             let mut r = rng.fork("part").nth(i as u64);
-            let b = kinds.get(*home).and_then(|k| biomes.get(*k as usize));
+            let b = biomes.get(usize::from(*kind));
             let (words, sort) = match b {
                 Some(b) => {
                     let weights = b

@@ -1083,8 +1083,12 @@ pub struct Biome {
     /// What it does to the land, as factors on the world's settings. 1 changes nothing.
     #[serde(default)]
     pub shapes: Shapes,
+    /// Weight as a whole country. Zero for a biome found only in parts or in the sky.
     #[serde(default = "one")]
     pub weight: f32,
+    /// Tags of countries that may contain one part of this biome, and the chance per such country.
+    #[serde(default)]
+    pub within: Option<(Vec<Wanted>, f32)>,
     /// Words its places are named with.
     pub words: Vec<String>,
     #[serde(default)]
@@ -1098,6 +1102,11 @@ const fn white() -> u32 {
 impl Kind for Biome {
     const FOLDER: &'static str = "biomes";
     fn problems(&self, out: &mut Vec<String>) {
+        if let Some((hosts, chance)) = &self.within
+            && (hosts.is_empty() || !(0.0..=1.0).contains(chance))
+        {
+            out.push("within needs a country tag and a chance from 0 to 1".into());
+        }
         if !(0.0..=1.0).contains(&self.snow.lies) || self.snow.keeps <= 0.0 {
             out.push("snow `lies` from 0 to 1 and `keeps` for more than 0 hours".into());
         }

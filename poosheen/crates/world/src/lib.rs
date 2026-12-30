@@ -670,6 +670,7 @@ fn secrets(plan: &mut Plan) {
             let holds = rng
                 .weighted(treats.iter().map(|t| t.1))
                 .map(|i| treats[i].0);
+            let tags = plan.door_words(z, s.front);
             plan.delves.push(Delve {
                 place,
                 why: if secret {
@@ -681,7 +682,7 @@ fn secrets(plan: &mut Plan) {
                 holds: holds.into_iter().collect(),
                 secret,
                 end: false,
-                tags: words,
+                tags,
                 plot: Vec::new(),
             });
         }

@@ -86,7 +86,7 @@ pub fn settle(plan: &Plan, staged: &[Staged], towns: &[Town], cast: &mut Cast, w
         let Some(stage) = plan.stage[z] else { continue };
         let along = plan.share(stage);
         for p in &zone.tiles {
-            if let Some(r) = plan.fields[zone.field].region(*p) {
+            if let Some(r) = plan.fields[zone.field].habitat(*p) {
                 let e = regions.entry((zone.field, r)).or_insert((*p, along, 0));
                 e.1 = e.1.min(along);
                 e.2 += 1;
@@ -169,7 +169,7 @@ pub fn settle(plan: &Plan, staged: &[Staged], towns: &[Town], cast: &mut Cast, w
         list.iter().enumerate().map(|(i, r)| (r.0, i)).collect();
     let home = |field: usize, p: Point| {
         plan.fields[field]
-            .region(p)
+            .habitat(p)
             .and_then(|r| at.get(&(field, r)))
             .map(|i| &folk[*i])
     };

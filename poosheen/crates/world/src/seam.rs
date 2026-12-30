@@ -822,7 +822,7 @@ fn build(plan: &mut Plan, made: town::Towns) -> Towns {
             continue;
         };
         plan.anchor(zone, front);
-        let mut tags = plan.words(zone);
+        let mut tags = plan.door_words(zone, front);
         tags.extend(words);
         tags.extend(out.towns[town as usize].tags.iter().cloned());
         plan.delves.push(Delve {
@@ -1253,7 +1253,7 @@ fn take_in(plan: &mut Plan, field: usize, give: TownGive) -> Towns {
         }
         plan.fields[field].set(front, Use::Keep);
         plan.anchor(zone, front);
-        let mut tags = plan.words(zone);
+        let mut tags = plan.door_words(zone, front);
         tags.extend(
             give.towns
                 .get(d.town as usize)

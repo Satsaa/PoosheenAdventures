@@ -614,7 +614,7 @@ impl Plan<'_> {
             a.needs = asks(self.content, &[], Some(b));
         }
         let at = a.front;
-        let words = self.words(from);
+        let words = self.door_words(from, at);
         self.delves.push(Delve {
             place,
             why: Why::Passage,

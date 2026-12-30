@@ -8,7 +8,8 @@
     dyes: [("stone", "night-rock"), ("moss", "plum"), ("leaf", "crimson"), ("grass", "briar"), ("needle", "midnight")],
     likes: (warm: -0.2, wet: 0.25, rough: 0.4),
     shapes: (hilliness: 1.3, water: 0.8, winding: 1.2),
-    weight: 0.26,
+    weight: 0,
+    within: (["forest", "heath", "hills", "fells", "bog"], 0.26),
     words: ["Thorn", "Widow's", "Blackthorn", "Hollow", "Gloaming", "Bat", "Silent", "Red", "Vesper", "Pale", "Briar", "Bloodrose"],
     parts: [
         (names: ["March", "Barrows", "Hunting Grounds"], weight: 1.5),

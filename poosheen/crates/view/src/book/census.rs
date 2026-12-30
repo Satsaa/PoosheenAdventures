@@ -68,15 +68,20 @@ pub fn count(world: &World, numbers: &Numbers, entries: usize) -> Vec<Found> {
     let mut out = vec![Found::default(); entries];
     for (a, area) in world.areas.iter().enumerate() {
         let a = a as u32;
-        // Every region is asked for once, as there are as many tiles as things.
+        // A part can have its own biome while still belonging to its country.
         let homes: Vec<[Option<usize>; 2]> = (0..area.regions.len() as u16)
             .map(|r| {
-                let r = country(area, r);
-                let biome = r.map(|r| usize::from(area.regions[usize::from(r)].biome));
-                [
-                    r.and_then(|r| (numbers.region)(a, r)),
-                    biome.and_then(|b| numbers.biomes.get(b).copied()),
-                ]
+                let part = &area.regions[usize::from(r)];
+                let biome = numbers.biomes.get(usize::from(part.biome)).copied();
+                if let Some(b) = biome
+                    && let Some(parent) = part.parent.and_then(|p| area.regions.get(usize::from(p)))
+                    && parent.biome != part.biome
+                {
+                    // Country pages count the ordinary biomes separately.
+                    out[b].count += 1;
+                    out[b].spots.push((a, part.label, None));
+                }
+                [country(area, r).and_then(|r| (numbers.region)(a, r)), biome]
             })
             .collect();
         let mut add = |entry: usize, at: Point, thing: Option<u32>| {

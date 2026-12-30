@@ -275,11 +275,10 @@ impl Field {
         let Some(t) = self.area.tile(p) else {
             return Vec::new();
         };
-        let region = self.area.owner.get(self.area.index(p)).and_then(|o| {
-            let r = o.iter().find(|r| **r != u16::MAX)?;
-            self.area.regions.get(usize::from(*r))
-        });
-        let mut out = self.words_of(content, region.map(|r| r.biome), t.cells[2]);
+        let biome = self
+            .part(p)
+            .map(|r| self.area.regions[usize::from(r)].biome);
+        let mut out = self.words_of(content, biome, t.cells[2]);
         if let Some(m) = self.magic_at(p) {
             out.push(content::magic::land_word(content, m));
             out.push("spellbound".into());
@@ -332,10 +331,29 @@ impl Field {
         )
     }
 
-    pub fn region(&self, p: Point) -> Option<u16> {
+    fn part(&self, p: Point) -> Option<u16> {
         let i = self.area.has(p).then(|| self.area.index(p))?;
-        let part = *self.area.owner.get(i)?.iter().find(|o| **o != u16::MAX)?;
+        self.area
+            .owner
+            .get(i)?
+            .iter()
+            .copied()
+            .find(|o| usize::from(*o) < self.area.regions.len())
+    }
+
+    pub fn region(&self, p: Point) -> Option<u16> {
+        let part = self.part(p)?;
         Some(self.area.regions[usize::from(part)].parent.unwrap_or(part))
+    }
+
+    /// Parts share their country's wildlife unless they have a biome of their own.
+    pub fn habitat(&self, p: Point) -> Option<u16> {
+        let part = self.part(p)?;
+        let here = &self.area.regions[usize::from(part)];
+        let same = here
+            .parent
+            .filter(|r| self.area.regions[usize::from(*r)].biome == here.biome);
+        Some(same.unwrap_or(part))
     }
 }
 

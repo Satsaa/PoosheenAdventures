@@ -957,6 +957,7 @@ impl<'c> Plan<'c> {
                 } else {
                     Why::Lair
                 };
+                let tags = self.door_words(z, s.front);
                 self.delves.push(Delve {
                     place,
                     why,
@@ -964,7 +965,7 @@ impl<'c> Plan<'c> {
                     holds: what.into_iter().collect(),
                     secret: false,
                     end: what.is_none(),
-                    tags: words,
+                    tags,
                     plot: Vec::new(),
                 });
                 return true;
@@ -1031,6 +1032,22 @@ impl<'c> Plan<'c> {
 
     pub fn words(&self, z: u32) -> Vec<String> {
         self.said[z as usize].clone()
+    }
+
+    /// One stretch of level ground can cross into a different habitat. The
+    /// theme and inhabitants below take their cue from the actual entrance.
+    pub(crate) fn door_words(&self, z: u32, at: Point) -> Vec<String> {
+        let zone = &self.zones[z as usize];
+        let f = &self.fields[zone.field];
+        let local = |p| {
+            f.habitat(p)
+                .filter(|r| f.area.regions[usize::from(*r)].parent.is_some())
+        };
+        if local(at) == local(zone.heart) {
+            self.words(z)
+        } else {
+            f.words(self.content, at)
+        }
     }
 
     /// How far along the way something behind one of these doors is, 0 at the start to 1 at the very end: by the ground

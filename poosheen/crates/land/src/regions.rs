@@ -1368,26 +1368,63 @@ pub fn make(
     let mut roots: Vec<u32> = of.clone();
     roots.sort_unstable();
     roots.dedup();
-    let mut size = vec![0u32; roots.len()];
-    let mut label_at = vec![(0u32, Point::default()); roots.len()];
+    let mut members = vec![Vec::new(); roots.len()];
     let home: Vec<usize> = of
         .iter()
         .map(|r| roots.binary_search(r).unwrap_or(0))
         .collect();
-    for (i, l) in lands.iter().enumerate() {
-        size[home[i]] += l.size;
-        if l.size > label_at[home[i]].0 {
-            label_at[home[i]] = (l.size, l.middle);
+    for (i, h) in home.iter().enumerate() {
+        members[*h].push(i);
+    }
+    // Keep the largest part and the name of the country together. Once the borders
+    // are final, one of the smaller parts may have a character of its own.
+    let mut kind = Vec::new();
+    let mut label_at = Vec::new();
+    for (r, parts) in members.iter().enumerate() {
+        let main = parts
+            .iter()
+            .copied()
+            .rev()
+            .max_by_key(|&i| lands[i].size)
+            .unwrap();
+        let parent = kinds[main];
+        kind.push(parent);
+        label_at.push(lands[main].middle);
+        if parts.len() == 1 || g.content.biomes.is_empty() {
+            continue;
+        }
+        let country = &g.content.biomes[content::Ref::new(parent)];
+        for (b, name, biome) in g.content.biomes.iter() {
+            let Some((hosts, chance)) = &biome.within else {
+                continue;
+            };
+            let mut draw = rng.fork("within").fork(name).nth(r as u64);
+            if unlike(&country.likes, &biome.likes) > crate::measure::UNLIKELY
+                || !hosts
+                    .iter()
+                    .any(|w| country.tags.iter().any(|t| t.0 == w.0))
+                || !draw.chance(f64::from(*chance))
+            {
+                continue;
+            }
+            let weights = parts.iter().map(|&i| {
+                let part = &lands[i];
+                if i == main {
+                    0.0
+                } else {
+                    f64::from(part.size) * part.place.suits(&biome.likes)
+                }
+            });
+            if let Some(i) = draw.weighted(weights) {
+                kinds[parts[i]] = b.index;
+                break;
+            }
         }
     }
-    let mut kind = vec![0; roots.len()];
-    for (h, k) in home.iter().zip(&kinds) {
-        kind[*h] = *k;
-    }
-    let places: Vec<(usize, Place)> = lands
+    let places: Vec<(u16, Place)> = lands
         .iter()
         .enumerate()
-        .map(|(i, l)| (home[i], l.place))
+        .map(|(i, l)| (kinds[i], l.place))
         .collect();
     let named = names::make(&rng.fork("names"), g.content, &kind, &places);
     area.regions = lands
@@ -1395,7 +1432,7 @@ pub fn make(
         .enumerate()
         .map(|(i, l)| RegionInfo {
             name: named.parts[i].clone(),
-            biome: kind[home[i]],
+            biome: kinds[i],
             parent: Some((n + home[i]) as u16),
             label: l.middle,
         })
@@ -1408,7 +1445,7 @@ pub fn make(
                     name: name.clone(),
                     biome: kind[i],
                     parent: None,
-                    label: label_at[i].1,
+                    label: label_at[i],
                 }),
         )
         .collect();
