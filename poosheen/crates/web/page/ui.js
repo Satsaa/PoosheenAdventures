@@ -1,5 +1,5 @@
 import { workers } from "./hire.js";
-import init, { start, act, state, trouble, turns, places, portrait, mini, world } from "./view.js";
+import init, { start, act, state, trouble, turns, places, portrait, mini, world, journal } from "./view.js";
 import { alive } from "./alive.js";
 import { cover as covers } from "./cover.js";
 import { settings } from "./settings.js";
@@ -9,6 +9,7 @@ import { share } from "./share.js";
 import { measure } from "./measure.js";
 import { notes } from "./notes.js";
 import { atlas } from "./atlas.js";
+import { quests } from "./journal.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("world");
@@ -302,6 +303,7 @@ function drawCard(s) {
 let drawSettings;
 const drawNotes = notes(wish, canvas, () => open(false));
 const drawAtlas = atlas(wish, canvas, () => open(false));
+const drawQuests = quests(wish, journal);
 let drawCreate;
 
 // The book of everything is only fetched when somebody opens it.
@@ -390,6 +392,7 @@ function show() {
   drawCard(s);
   drawNotes(s);
   drawAtlas(s);
+  drawQuests(s);
   if (s.made !== made) {
     made = s.made;
     known = JSON.parse(places() || "null") ?? known;
@@ -423,7 +426,7 @@ function show() {
 
 // Escape shuts what is open, wherever in it one is. In the world the program hears it itself.
 addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || e.defaultPrevented || e.target === canvas) return;
+  if (e.key !== "Escape" || e.defaultPrevented || e.target === canvas || $("journal").open) return;
   if (sheet.classList.contains("open")) {
     open(false);
     ["places", "look", "create"].map($).find((b) => "last" in b.dataset).focus();
@@ -438,7 +441,10 @@ function failed(why, bar = false) {
   // What ended the picture is not hidden by less.
   if (bar && !f.hidden && !f.classList.contains("bar")) return;
   // Nothing may lie over it.
-  if (!bar) $("book")?.close();
+  if (!bar) {
+    $("book")?.close();
+    $("journal")?.close();
+  }
   f.classList.toggle("bar", bar);
   f.firstChild.textContent = why;
   f.hidden = false;

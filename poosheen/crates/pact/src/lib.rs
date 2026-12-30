@@ -11,6 +11,7 @@
 //! Both must give the same for the same ask, on any number of threads, and both may give nothing: a world
 //! without them is still whole. What they give is checked by `world`'s own rules like everything else.
 
+mod journal;
 pub mod stage;
 mod tale;
 mod town;

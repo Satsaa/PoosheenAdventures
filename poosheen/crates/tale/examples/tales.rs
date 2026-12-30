@@ -1,5 +1,6 @@
 //! Prints a made-up world's year, a village with everybody's day, and all quests:
 //! `cargo run -p pa_tale --example tales -- [seed] [regions across] [calendar|people|quests|talk|sorts|places|ways]`.
+//! `transcript [quest name] [ending, from 0]` follows one preview, preferring other-side if present.
 //! With 0 regions across it is a real world.
 
 use content::Content;
@@ -75,6 +76,10 @@ fn main() {
     let watch = Instant::now();
     let t = Tale::tell(facts, &content);
     let told = watch.elapsed();
+    if what == "transcript" {
+        transcript(&t, args.get(3).map(String::as_str), number(4, 0) as usize);
+        return;
+    }
     if show("calendar") {
         calendar(&t);
     }
@@ -404,6 +409,117 @@ fn talk(t: &Tale) {
             for s in t.says(p, d * 24.0 + 12.0, &none) {
                 println!("    \"{}\"", wrap(&s.text, 6));
             }
+        }
+    }
+}
+
+/// The proof suggests visit times only. Every action must still be offered by the preview.
+fn transcript(t: &Tale, name: Option<&str>, end: usize) {
+    use pact::stage::{JournalRequest, Turn};
+    let mut preview = tale::Preview::default();
+    let mut visit = |time, action| {
+        let req = JournalRequest {
+            time,
+            action,
+            guidance: 3,
+            ..JournalRequest::default()
+        };
+        preview.journal(t, &req).turn.unwrap_or_default()
+    };
+    let reply = |turn: &Turn, kind: &str, n: usize| {
+        turn.replies
+            .iter()
+            .filter(|r| r.kind == kind)
+            .nth(n)
+            .map(|r| r.id.clone())
+    };
+    let print = |turn: Turn| {
+        for h in turn.history {
+            println!(
+                "  Day {} {}  {}  {}",
+                tale::day(h.time) + 1,
+                clock(h.time),
+                h.speaker,
+                wrap(&h.line, 6)
+            );
+        }
+        println!("  {}  {}", turn.speaker, wrap(&turn.line, 6));
+    };
+    println!("== Neighbour");
+    if let Some(p) = (0..t.people.len() as u32).find(|p| {
+        let w = t.whereabouts(*p, 12.0, &Story::default());
+        !w.asleep && w.walks.is_none() && !t.quests.iter().any(|q| q.giver == *p)
+    }) {
+        let mut turn = visit(12.0, format!("speak:{p}"));
+        if let Some(ask) = reply(&turn, "ask", 0) {
+            turn = visit(12.0, ask);
+        }
+        print(turn);
+    }
+    let id = t
+        .quests
+        .iter()
+        .position(|q| t.content.quests.name(q.shape) == name.unwrap_or("other-side"))
+        .or_else(|| (name.is_none() && !t.quests.is_empty()).then_some(0));
+    let Some((id, q)) = id.map(|id| (id, &t.quests[id])) else {
+        println!("No matching quest in this world.");
+        return;
+    };
+    let Some(ending) = q.ends.get(end) else {
+        println!("Choose an ending from 0 to {}.", q.ends.len() - 1);
+        return;
+    };
+    println!("== {} · ending {end}", t.content.quests.name(q.shape));
+    let visits = &ending.proof.visits;
+    let (time, _) = visits[0];
+    let mut turn = visit(time, format!("quest:{id}"));
+    if let Some(ask) = reply(&turn, "ask", 0) {
+        turn = visit(time, ask);
+        if let Some(back) = reply(&turn, "back", 0) {
+            turn = visit(time, back);
+        }
+    }
+    let Some(accept) = reply(&turn, "accept", 0) else {
+        return print(turn);
+    };
+    turn = visit(time, accept);
+    for step in 0..visits.len() {
+        let when = visits.get(step + 1).unwrap_or(&visits[step]).0;
+        if step == q.deeds.len() && q.ends.len() > 1 {
+            turn = visit(when, String::new());
+            let Some(choice) = reply(&turn, "choose", end) else {
+                break;
+            };
+            turn = visit(when, choice);
+        }
+        let Some(deed) = q.way(end).nth(step) else {
+            break;
+        };
+        for _ in 0..deed.count {
+            turn = visit(when, String::new());
+            let Some(perform) = reply(&turn, "perform", 0) else {
+                return print(turn);
+            };
+            turn = visit(when, perform);
+        }
+    }
+    let last = visits.last().unwrap().0;
+    if let Some(thanks) = reply(&turn, "thanks", 0) {
+        turn = visit(last, thanks);
+    }
+    print(turn);
+    let mut req = JournalRequest {
+        time: last,
+        ..JournalRequest::default()
+    };
+    let book = preview.journal(t, &req);
+    let row = &book.quests[id];
+    println!("  {}", row.note);
+    if row.status == "done" && t.content.quests[q.shape].ends[end].callback.is_some() {
+        req.action = format!("quest:{id}");
+        req.time = last + 24.0;
+        if let Some(later) = preview.journal(t, &req).turn {
+            println!("  Next day · {}  {}", later.speaker, wrap(&later.line, 6));
         }
     }
 }

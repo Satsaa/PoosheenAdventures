@@ -1402,6 +1402,7 @@ version = "0.1.0"
 dependencies = [
  "pa_content",
  "pa_core",
+ "serde",
 ]
 
 [[package]]

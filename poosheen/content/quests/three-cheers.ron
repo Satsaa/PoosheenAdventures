@@ -1,0 +1,43 @@
+(
+    name: "Three cheers",
+    about: "A child has been watching the Knoblins fight. Somebody ought to cheer for the loser.",
+    weight: 1.8,
+    find: [
+        Person("child", (all: ["young"])),
+        Place("camp", (all: ["camp-site"], near: "child")),
+        Foe("rival", (all: ["knoblin"])),
+    ],
+    asks: ["When a Knoblin wins a fight, everybody cheers. When one loses, everybody goes home. I have a plan. Beat three of them, and each time, when the loser gets up, give a great big cheer."],
+    questions: [(
+        who: "child", question: "Why three?",
+        answer: "The first one will think you're laughing. The second one will know. By the third you ought to have a crowd.",
+    )],
+    steps: [
+        (
+            act: Beat("rival", "camp"), target: Enemy, count: 3,
+            needs: ["cut", "shoot", "break", "strike"],
+            objective: "Beat Knoblins and cheer them back up",
+            log: "Win three fights with Knoblins. Cheer each one back to their feet.",
+            reminder: "Wait till they're getting up. Otherwise you're just cheering for yourself.",
+            optional: [
+                (
+                    act: Go("camp"), target: Site("camp-site"),
+                    objective: "Listen to the cheering at a Knoblin camp",
+                    says: ["They stamp twice and shout once. Even the one doing the fighting stamps."],
+                ),
+                (
+                    act: Talk("child"), handholding: 1,
+                    objective: "Try a cheer on {child}",
+                    says: ["I felt that in my teeth! Do it just like that."],
+                ),
+            ],
+            says: ["The third one gets up, very slowly, to make the cheering last. When it stops, the Knoblin bows and falls over again."],
+        ),
+        (act: Talk("child"), says: ["Again? On purpose? ...Oh, I wish I'd seen that."]),
+    ],
+    ends: [(
+        says: ["I tried it at home. Somebody dropped a plate and I cheered. That needs a bit more work."],
+        callback: "I dropped a plate yesterday. Everybody stood up.",
+        later: ["You can hear Knoblins cheering after a fight now. Twice. It takes ages to find out who won."],
+    )],
+)

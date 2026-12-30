@@ -10,7 +10,16 @@
     asks: ["There is an echo at {cave}. I called 'Hello', and it said 'Yes?' I called 'Who is there?', and it said: 'Nobody. Go on, it was nice.' Is that normal? For an echo? I have been telling it things ever since. Things I tell nobody."],
     steps: [
         (act: Go("cave"), says: ["You call. For a while there is only dripping. Then, politely: 'Are you the other one? The other one has a better voice.' And steps, going away."], log: "Call out at {cave}, {cave.way}."),
-        (act: Talk("echo"), says: ["Ah. You have found me out. I only went in out of the rain. And then somebody called, so sadly, and I thought: one cannot let that go unanswered. And then I could not very well stop."], log: "Follow the wet footprints. They lead to {echo}."),
+        (
+            act: Talk("echo"), handholding: 0,
+            objective: "Find the owner of the wet footprints",
+            log: "The wet footprints lead to {echo}. Ask about the voice.",
+            questions: [(
+                who: "asker", question: "Have you heard that voice before?",
+                answer: "Once. I said 'Good morning' to {echo} and got it straight back. Exactly the same good morning, down to the cough.",
+            )],
+            says: ["Ah. You have found me out. I only went in out of the rain. And then somebody called, so sadly, and I thought: one cannot let that go unanswered. And then I could not very well stop."],
+        ),
     ],
     ends: [
         (

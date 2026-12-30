@@ -16,10 +16,28 @@
         "{child} laughed at the moon, and has slept ever since. Four days. {child.they} smile{child.s} in {child.their} sleep, and that is what frightens me.",
         "Speak softly. No, do not. I would give anything for {child} to be woken by noise.",
     ],
+    questions: [(
+        who: "parent", question: "Has {child} said anything?",
+        answer: "Yesterday I thought I heard my name. It was me saying it, to see if I still sounded like myself.",
+    )],
     rumours: ["The {parent.family} child is still asleep. They hold a mirror to {child.their} nose, morning and evening.", "Poor {parent}. I brought soup. {parent.they} thanked the soup."],
     steps: [
         (act: Talk("healer"), says: ["Moon sleep. It is in my oldest book, beside a drawing of a flower: {the bloom}. It opens under {moon} and at no other time. People do not go out then. That is why there is a drawing and no flower."], log: "Ask {healer}, the {healer.trade} in {healer.town}, what ails {child}."),
-        (act: Take("bloom", "bed"), during: "moon", says: ["It turns toward you as it opens. It is warm."], log: "Pick {the bloom} at {bed}, {bed.way}, while {moon} {moon.are} up."),
+        (
+            act: Take("bloom", "bed"), during: "moon",
+            objective: "Pick {the bloom}",
+            log: "Pick {the bloom} at {bed} while {moon} {moon.are} up.",
+            reminder: "If you go out tonight, take a coat. Oh, listen to me. I can't seem to stop.",
+            questions: [(
+                who: "healer", question: "Have you ever picked one?",
+                answer: "No. You'll be the first person who can tell me if the picture's right.",
+            )],
+            optional: [(
+                act: Talk("parent"), objective: "Tell {parent} there may be a cure",
+                says: ["A flower? I'll find a glass. A clean one. I can do that."],
+            )],
+            says: ["It turns toward you as it opens. It is warm."],
+        ),
         (act: Give(what: "bloom", to: "healer", gets: "draught"), says: ["So the drawing was wrong. It is much more beautiful. ...Forgive me. The kettle!"], log: "Bring {the bloom} to {healer}."),
         (act: Give(what: "draught", to: "child"), says: ["...I dreamed I was a fish on the moon. Why is everybody looking at me? I am hungry."], log: "Give {the draught} to {child}."),
     ],
@@ -27,5 +45,6 @@
         says: ["{child.they} asked for pancakes. Eleven of them. I have never been so glad to burn anything.", "I have no words. I had some, but I said them all to that bed."],
         pays: 1.3,
         later: ["{child} is up, and running about, and has broken a window. {parent} kissed the glazier."],
+        callback: "Last night I heard my name. Twice, very distinctly. The blanket was on upside down.",
     )],
 )

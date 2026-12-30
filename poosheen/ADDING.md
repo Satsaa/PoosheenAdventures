@@ -179,3 +179,34 @@ size as the slabs, and `glow` lets a layer shine.
 
 `quests`, `lines`, `names`, `means`, `rewards` and what else people say: see "What one file can say" in
 [DESIGN.md](DESIGN.md). The encyclopedia writes its pages from the entries by itself.
+
+### Questions and objectives
+
+Put `questions` on a quest for the offer, or on a step for the time it is open. At the offer, `who` is the
+giver. On a step it can be any person found in that file. In [Red petals](content/quests/red-petals.ron) the
+healer answers the following question while the player is looking for the flower, after explaining the cure.
+
+```ron
+questions: [(
+    who: "healer", question: "Have you ever picked one?",
+    answer: "No. You'll be the first person who can tell me if the picture's right.",
+)],
+```
+
+The giver can have a `reminder` on a step and a `decision` on the quest before the choice of endings. Each end
+can have a private `callback` for whoever gave thanks. Keep town gossip in `later`. For a trade, put the words
+on the actual step in `means`, where `it`, `who` and that file's own names are available. See
+[swapped](content/means/swapped.ron). A `Get` just expands to those steps.
+
+Give each step a short `objective` and use `log` for details. Both are optional. A `Go` or `Beat` can set
+`count` above one. The `optional` list holds independent `Go` or `Talk` steps that can be done in any order
+until the main step is finished. They may have hours or an event, but no deadline, required ability, questions,
+reminder or further steps. See [Three cheers](content/quests/three-cheers.ron).
+
+Use `target: Enemy` on a `Beat` if any foe of the same breed will do. Use `target: Site("camp-site")` on a
+`Go` if any place with that tag will do. Find a matching place as the example for the walk in both cases.
+For a particular person, foe or place, leave out `target`.
+
+The step's `handholding` ranges from `0` for no assistance through `1` for notes, `2` for places (the default)
+and `3` for precise help. Use `None` to keep a destination hidden even with full help. Keep the answer out of
+the title and objective too. See [the riddle](content/means/lent-for-an-answer.ron).

@@ -1,6 +1,7 @@
 //! What happens in a world as time goes by, for whoever shows it. They ask for an hour and an area, and need not
 //! know who tells it.
 
+pub use crate::journal::*;
 use content::{Mood, Ref};
 use core_::{Dir8, Placed, Point, Tile};
 use std::sync::Arc;
@@ -10,6 +11,10 @@ pub type Time = f64;
 
 /// Tells what is to be seen. The same question always has the same answer.
 pub trait Stage: Send + Sync {
+    /// An isolated dialogue preview, queried only when the journal is in use.
+    fn journal(&self, _req: &JournalRequest) -> Journal {
+        Journal::default()
+    }
     /// What is seen in an area from a time on.
     fn act(&self, area: u32, t: Time) -> Act;
     /// Animals and foes: where each of those that may be seen in a box of tiles is, and what it does. Asked for every

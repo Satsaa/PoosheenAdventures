@@ -642,12 +642,36 @@ pub struct Quest {
     #[serde(default)]
     pub before: Vec<Before>,
     pub asks: Vec<Text>,
+    /// What can be asked before accepting.
+    #[serde(default)]
+    pub questions: Vec<Question>,
+    /// The giver's words when it is time to choose an end.
+    #[serde(default)]
+    pub decision: Option<Text>,
     /// What others in town say about it, until it is settled.
     #[serde(default)]
     pub rumours: Vec<Text>,
     pub steps: Vec<Step>,
     /// One, or several to choose from.
     pub ends: Vec<End>,
+}
+
+/// An exchange with one person in this frame. Neither line advances the quest.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Question {
+    pub who: String,
+    pub question: Text,
+    pub answer: Text,
+}
+
+/// Other instances also fit. The bound place remains one possible destination.
+#[derive(Deserialize, Debug, Clone, PartialEq, Eq)]
+pub enum Target {
+    /// Any enemy of the breed named in Beat.
+    Enemy,
+    /// Any place carrying this tag.
+    Site(Wanted),
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -666,6 +690,25 @@ pub enum Before {
 #[serde(deny_unknown_fields)]
 pub struct Step {
     pub act: Act,
+    /// While this step is active.
+    #[serde(default)]
+    pub questions: Vec<Question>,
+    /// What the giver says if asked again during this step.
+    #[serde(default)]
+    pub reminder: Option<Text>,
+    /// Short label for a checklist, independent of the longer log.
+    #[serde(default)]
+    pub objective: Option<Text>,
+    #[serde(default = "once")]
+    pub count: u16,
+    /// Independent visits or conversations while this step is open.
+    #[serde(default)]
+    pub optional: Vec<Step>,
+    #[serde(default)]
+    pub target: Option<Target>,
+    /// How much help to offer, from 0 to 3. None keeps a location secret.
+    #[serde(default = "usual_help")]
+    pub handholding: Option<u8>,
     /// Only while this event goes on.
     #[serde(default)]
     pub during: Option<String>,
@@ -684,6 +727,14 @@ pub struct Step {
     /// How it is noted down. Most acts have words of their own.
     #[serde(default)]
     pub log: Option<Text>,
+}
+
+const fn once() -> u16 {
+    1
+}
+
+const fn usual_help() -> Option<u8> {
+    Some(2)
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -736,6 +787,9 @@ pub struct End {
     /// Said in town from then on.
     #[serde(default)]
     pub later: Vec<Text>,
+    /// What the person who thanked you says on a later visit.
+    #[serde(default)]
+    pub callback: Option<Text>,
     /// Where people are from then on, if there is room: who, at which place, and what they do there.
     #[serde(default)]
     pub stays: Vec<(String, String, String)>,
@@ -911,6 +965,17 @@ impl Names {
         }
     }
 
+    fn questions(&self, questions: &[Question], out: &mut Vec<String>) {
+        for q in questions {
+            self.want(&q.who, &[Sort::Person], out);
+            self.check(&q.question, out);
+            self.check(&q.answer, out);
+            if q.question.0.is_empty() || q.answer.0.is_empty() {
+                out.push("a question needs both words to ask and an answer".into());
+            }
+        }
+    }
+
     fn steps(&self, steps: &[Step], out: &mut Vec<String>) {
         use Sort::{Event, Foe, Person, Place, Thing, Way};
         for s in steps {
@@ -941,12 +1006,61 @@ impl Names {
                     self.want(at, &[Place], out);
                 }
                 Act::Mend(w) => self.want(w, &[Way], out),
-                Act::Get(t) => self.want(t, &[Thing], out),
+                Act::Get(t) => {
+                    self.want(t, &[Thing], out);
+                    if !s.questions.is_empty()
+                        || s.reminder.is_some()
+                        || s.objective.is_some()
+                        || !s.optional.is_empty()
+                        || s.handholding != usual_help()
+                        || s.during.is_some()
+                        || s.hours.is_some()
+                        || s.within.is_some()
+                        || !s.needs.is_empty()
+                        || !s.says.is_empty()
+                        || s.log.is_some()
+                    {
+                        out.push("put the details of Get on the steps in means".into());
+                    }
+                }
             }
+            if s.handholding.is_some_and(|level| level > 3) {
+                out.push("handholding is 0 to 3 or None".into());
+            }
+            if s.count == 0 || (s.count > 1 && !matches!(s.act, Act::Go(_) | Act::Beat(..))) {
+                out.push("count starts at one, and only Go and Beat may repeat".into());
+            }
+            match (&s.target, &s.act) {
+                (None, _)
+                | (Some(Target::Enemy), Act::Beat(..))
+                | (Some(Target::Site(_)), Act::Go(_)) => {}
+                _ => out.push("an Enemy target goes with Beat and a Site with Go".into()),
+            }
+            for other in &s.optional {
+                if !matches!(other.act, Act::Go(_) | Act::Talk(_))
+                    || !other.optional.is_empty()
+                    || other.within.is_some()
+                    || !other.questions.is_empty()
+                    || other.reminder.is_some()
+                    || !other.needs.is_empty()
+                {
+                    out.push("an optional step is an independent visit or talk, without a deadline, ability, questions, reminder or steps of its own".into());
+                }
+            }
+            self.steps(&s.optional, out);
+            self.questions(&s.questions, out);
             if let Some(e) = &s.during {
                 self.want(e, &[Event], out);
             }
-            s.says.iter().chain(&s.log).for_each(|t| self.check(t, out));
+            for t in s
+                .says
+                .iter()
+                .chain(&s.log)
+                .chain(&s.objective)
+                .chain(&s.reminder)
+            {
+                self.check(t, out);
+            }
         }
     }
 }
@@ -998,11 +1112,17 @@ impl Kind for Quest {
                 Before::Abed { who, .. } => names.want(who, &[Sort::Person], out),
             }
         }
+        names.questions(&self.questions, out);
+        if let Some(Find::Person(giver, _)) = self.find.first()
+            && self.questions.iter().any(|q| &q.who != giver)
+        {
+            out.push("only the giver answers questions at the offer".into());
+        }
         names.steps(&self.steps, out);
         let mut have = Vec::new();
         check_hands(self.steps.iter(), &mut have, out);
         names.check(&self.name, out);
-        for t in self.asks.iter().chain(&self.rumours) {
+        for t in self.asks.iter().chain(&self.rumours).chain(&self.decision) {
             names.check(t, out);
         }
         for e in &self.ends {
@@ -1011,7 +1131,13 @@ impl Kind for Quest {
             if let Some(p) = &e.thanks {
                 names.want(p, &[Sort::Person], out);
             }
-            for t in e.says.iter().chain(&e.later).chain(&e.choice) {
+            for t in e
+                .says
+                .iter()
+                .chain(&e.later)
+                .chain(&e.choice)
+                .chain(&e.callback)
+            {
                 names.check(t, out);
             }
             for (who, at, _) in &e.stays {
