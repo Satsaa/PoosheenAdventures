@@ -7,9 +7,9 @@ use crate::{Content, Kind, Set, Tag, magic};
 use std::collections::BTreeSet;
 
 /// What the program says of a creature by itself: its rank, how strong it is, and where it is.
-const SAID: [&str; 14] = [
+const SAID: [&str; 15] = [
     "hero", "folk", "critter", "enemy", "miniboss", "boss", "champion", "foe", "dire", "water",
-    "high", "sky", "wades", "below",
+    "high", "sky", "wades", "below", "pet",
 ];
 
 /// Who asks for a word, as the file it is in.
@@ -69,6 +69,7 @@ impl Content {
         self.materials.iter().for_each(|(.., e)| tags(&e.tags));
         self.places.iter().for_each(|(.., e)| tags(&e.tags));
         out.extend(self.themes.iter().flat_map(|(.., e)| e.foes.clone()));
+        out.extend(self.scenes.iter().flat_map(|(.., e)| e.foes.clone()));
         out.extend(self.ideas.iter().flat_map(|(.., e)| e.foes.clone()));
         out.extend(self.tiers.iter().map(|t| t.1.to_owned()));
         if !self.magics.is_empty() {

@@ -361,11 +361,11 @@ pub fn grow(
             if !tiles.all(|q| q == p || holds(q)) {
                 continue;
             }
-            // A floating rosette can stray beyond its anchor in any direction.
+            // A rosette, kelp frond or sunken trunk can stray beyond its anchor in any direction.
             // Check every triangle around it, including diagonal banks and drops.
             // Shore distance alone ignores cut tiles and changes of level.
             if thing.stands == Stands::Liquid
-                && thing.tags.iter().any(|tag| tag.0 == "floating")
+                && thing.tags.iter().any(|tag| tag.0 == "in-water")
                 && !open_water(f, p, w, h)
             {
                 continue;

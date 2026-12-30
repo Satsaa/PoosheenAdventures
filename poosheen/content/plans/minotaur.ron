@@ -1,7 +1,7 @@
 // A man as far as the ribs, and a bull where it counts: all neck and shoulders, on hooves.
 (
     nouns: ["Minotaur", "Bullman", "Taur", "Gorer"],
-    fit: (weight: 0.8, only: ["foe"], suits: [("ruin", 3), ("dungeon", 4), ("rocky", 1.6), ("dry", 1.5), ("open", 1.2), ("cave", 1.5), ("miniboss", 2), ("boss", 2)], never: ["water"]),
+    fit: (weight: 0.8, only: ["foe"], suits: [("infernal", 3.4), ("ruin", 3), ("dungeon", 4), ("rocky", 1.6), ("dry", 1.5), ("open", 1.2), ("cave", 1.5), ("miniboss", 2), ("boss", 2)], never: ["water"]),
     words: ["warmblood", "legged", "upright", "handed", "heavy", "bullish", "hooved"],
     ways: [("brute", 2.2), ("charger", 1.8), ("guard", 0.4)],
     gaits: [("stomp", 1), ("stalk", 0.1)],

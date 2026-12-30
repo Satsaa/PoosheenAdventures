@@ -2,7 +2,7 @@
     name: "Mummy",
     about: "There is still a little sand in the folds of its winding sheet.",
     tags: ["undead"],
-    fit: (weight: 1, never: ["water"], only: ["grave", "crypt", "ruin", "tomb"], suits: [("grave", 7), ("dry", 3), ("crypt", 4)]),
+    fit: (weight: 1, never: ["water"], only: ["grave", "crypt", "ruin"], suits: [("grave", 7), ("dry", 3), ("crypt", 4)]),
     ranks: [Enemy],
     plan: "squat",
     way: Some("guard"),

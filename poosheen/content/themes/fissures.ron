@@ -7,7 +7,7 @@
     weight: 0.52,
     fractured: 0.86,
     blackout: 0.14,
-    hollow: (roomy: (0.62, 0.86), chambers: (1.1, 1.6), ways: (2, 4), winds: 0.6),
+    hollow: (roomy: (0.62, 0.86), chambers: (1.1, 1.6), ways: (3, 4), winds: 0.6),
     floor: [("cave_floor", 3), ("dirt", 1)],
     wall: [("rock", 1)],
     accent: [("dirt", 1)],

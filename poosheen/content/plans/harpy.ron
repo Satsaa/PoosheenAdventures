@@ -1,7 +1,7 @@
 // A body too thin to need such wings, and hands it gave up for them.
 (
     nouns: ["Harpy", "Carrionwife", "Screecher", "Nightwing"],
-    fit: (weight: 0.9, only: ["foe"], suits: [("high", 3), ("shore", 2), ("ruin", 1.8), ("night", 2), ("cave", 1.5), ("rocky", 1.5), ("settled", 0.3)], never: ["water"]),
+    fit: (weight: 0.9, only: ["foe"], suits: [("angelic", 3.2), ("high", 3), ("shore", 2), ("ruin", 1.8), ("night", 2), ("cave", 1.5), ("rocky", 1.5), ("settled", 0.3)], never: ["water"]),
     words: ["flyer", "airborne", "warmblood", "upright", "gaunt"],
     ways: [("swooper", 3), ("spitter", 0.3)],
     gaits: [("fly", 1)],

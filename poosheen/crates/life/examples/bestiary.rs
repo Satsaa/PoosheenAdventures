@@ -736,14 +736,17 @@ fn one(asked: &str, a: &Args, content: &Content, old: bool) -> (Creature, bool, 
         _ => Role::Enemy,
     };
     let asked = of.get(4).map_or(Asks::default(), |w| asks(w, content, old));
-    if rank == Role::Folk {
-        let breed = content.breeds.iter().find(|b| b.1 == of[1]);
+    if let Some((breed, _, _)) = content
+        .breeds
+        .iter()
+        .find(|(_, n, b)| *n == of[1] && b.ranks.contains(&rank))
+    {
         let mut c = circumstances(&["open", "settled"], rank, 0.0);
         c.asks = asked;
         let mut rng = Rng::new(a.seed)
             .fork(of[1])
             .nth(of[3].parse().expect("a number"));
-        let s = Species::of_breed(breed.expect("a breed").0, &c, rng.next_u64(), content);
+        let s = Species::of_breed(breed, &c, rng.next_u64(), content);
         return (s.member(0, content), true, LANDS[0].2);
     }
     let plan = content.plans.iter().find(|p| p.1 == of[1]).expect("a plan");

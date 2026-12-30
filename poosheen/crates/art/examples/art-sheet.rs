@@ -1,6 +1,6 @@
 //! Pictures of the models, to be looked at.
 //!
-//! `art-sheet [folder] [--px 32] [--times 3] [--only a,b] [--form fat] [--wear lantern@hand,...] [--dye mint=rose] [--day] [--clips]`
+//! `art-sheet [folder] [--px 32] [--times 3] [--only a,b,tag:old-growth] [--form fat] [--wear lantern@hand,...] [--dye mint=rose] [--day] [--clips]`
 //! and `--joins` for a field of what links to its neighbours (with `--only` of anything, `--wet` on water), `--states` for each state beside the idle, at both
 //! sizes, `--signs 2,0,1` for the signs shown, `--family` for all that one file makes, a row each, and `--home forest`
 //! for how they look in a country
@@ -277,10 +277,19 @@ fn field(models: &[(&str, Model)], palette: &Palette, px: u16, wet: bool) -> Can
 }
 
 fn main() {
-    let a = args();
+    let mut a = args();
     let own = || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
     let root = std::env::var_os("CONTENT").map_or_else(own, PathBuf::from);
     let content = Content::folder(&root).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    for key in a.only.clone() {
+        if let Some(tag) = key.strip_prefix("tag:") {
+            for thing in content.species(tag) {
+                for &(m, _) in &content.things[thing].models {
+                    a.only.push(content.models.name(m).to_owned());
+                }
+            }
+        }
+    }
     let palette = Palette::new(&content.ramps);
     std::fs::create_dir_all(&a.out).expect("a folder to write to");
     let mut models: Vec<(&str, Model)> = content
