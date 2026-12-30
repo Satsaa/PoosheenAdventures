@@ -3,7 +3,8 @@
 
 use crate::area::RegionInfo;
 use crate::{
-    Area, AreaKind, Building, Cell, Dir8, Form, Grown, Link, Placed, Point, Stand, Tile, Tri, World,
+    Area, AreaKind, Building, Cell, Dir8, Form, Gate, Grown, Link, Opening, Placed, Point, Stand,
+    Tile, Tri, World,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -74,6 +75,7 @@ macro_rules! wire_choices {
 }
 wire_choices! {
     Tri { 0 N, 1 E, 2 S, 3 W }
+    Opening { 0 Doors, 1 Postern, 2 Breach }
 }
 wire! {
     Point { x, y }
@@ -84,7 +86,8 @@ wire! {
     RegionInfo { name, biome, parent, label }
     Area { name, kind, w, h, tiles, things, buildings, owner, regions, flow, dim, shade, mood, home, floor }
     Building { shell, at, w, h, cells, floors, doors, level, family, seed, ruin, stands }
-    Stand { up, ground, walk, joins, jog, next, arch, foot }
+    Stand { up, ground, walk, joins, jog, next, arch, gate, foot }
+    Gate { kind, row, at, wide }
     Grown { seed, member, plan, way, breed, variant, showdown, rank, threat, words }
     World { seed, areas, links, start, sight, grown, notes }
 }

@@ -548,7 +548,10 @@ scenes and growth, places below, the proof, creatures, tales. `view::Worlds` is 
   tiles takes the walk only half way up. Towers stand on level ground with their front in line with the wall. In water a
   wall has arches with bars, but each stretch over `walls.water.free` tiles is half as likely with every `half` more; if
   it is not built the wall ends at the shore with a tower. `Building::stands` holds all this for each tile, and
-  `core_::join` which sides go on into the next piece.
+  `core_::join` which sides go on into the next piece. Gates keep their ground cells empty. Their `Stand::gate`
+  tells the picture how wide to make the opening even across pieces. Street gates have paired doors, posterns
+  have a plain surround, and `walls.breach` is the chance per ring of one ragged opening on clear, level ground.
+  The side view cuts away paving between the ribs of the arch to show the street underneath.
 - **What sets a town apart** is a file in `characters`: gardeners, lamplighters, a crooked place. It adds ways to build,
   plots, squares, uses and dressings of its own (`dress`) to the kind of settlement it is drawn for, and its tags become
   words of the town, which dressings, `households` and `themes` can ask for.

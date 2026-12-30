@@ -1,0 +1,9 @@
+(
+    name: "Brick watchtower", tags: ["wall"],
+    walls: [("brick", 1)], plinth: ("fieldstone", 0.32),
+    storey: 1.2,
+    roof: (forms: [(Hip, 1)], materials: [("green_tiles", 1)], lines: [(Hat, 1)], pitch: 0.9, overhang: 0.2),
+    trim: [("pale_stone", 1)],
+    windows: (size: (0.32, 0.55), head: Arched, glass: "soot", share: 0.75, lit: (ramp: "window-light", share: 0.55)),
+    door: (ramp: "timber", knob: "iron", head: Arched),
+)

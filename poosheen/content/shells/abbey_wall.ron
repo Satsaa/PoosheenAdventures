@@ -1,0 +1,8 @@
+(
+    name: "Abbey close", tags: ["wall"],
+    walls: [("plaza", 1)], plinth: ("castle", 0.24),
+    storey: 1.2,
+    roof: (forms: [(Flat(parapet: 0.14, crenels: false), 1)], materials: [("plaza", 1)], overhang: 0),
+    trim: [("stone-warm", 1)],
+    door: (ramp: "wood", knob: "brass", head: Round),
+)

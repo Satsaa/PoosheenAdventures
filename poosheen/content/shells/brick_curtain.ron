@@ -1,0 +1,8 @@
+(
+    name: "Brick town wall", tags: ["wall"],
+    walls: [("brick", 1)], plinth: ("fieldstone", 0.22),
+    storey: 1.2,
+    roof: (forms: [(Flat(parapet: 0.24, crenels: true), 1)], materials: [("castle", 1)], overhang: 0),
+    trim: [("pale_stone", 1)],
+    door: (ramp: "timber", knob: "iron", head: Arched),
+)

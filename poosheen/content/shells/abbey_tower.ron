@@ -1,0 +1,9 @@
+(
+    name: "Abbey watchtower", tags: ["wall"],
+    walls: [("plaza", 1)], plinth: ("castle", 0.3),
+    storey: 1.2,
+    roof: (forms: [(Hip, 1)], materials: [("slate_roof", 1)], lines: [(Straight, 1)], pitch: 1.35, overhang: 0.14),
+    trim: [("stone-warm", 1)],
+    windows: (size: (0.3, 0.67), head: Arched, glass: "petal-violet", share: 1, lit: (ramp: "window-light", share: 0.4)),
+    door: (ramp: "wood", knob: "brass", head: Round),
+)

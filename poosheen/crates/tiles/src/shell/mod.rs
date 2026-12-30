@@ -11,6 +11,7 @@
 mod cover;
 mod dormer;
 mod form;
+mod gate;
 pub(crate) mod joinery;
 mod look;
 mod piece;
@@ -59,6 +60,13 @@ impl Plan {
 
     /// The same for all buildings that look the same.
     pub fn of(b: &Building) -> Building {
+        // The picture needs the full parapet. Collision and routes use the empty cells underneath it.
+        let mut plan = b.clone();
+        for (cell, stand) in plan.cells.iter_mut().zip(&plan.stands) {
+            if stand.gate.is_some() {
+                *cell = 15;
+            }
+        }
         Building {
             // A wall that has fallen in goes on doing so from piece to piece.
             at: if b.ruin > 0 && !b.stands.is_empty() {
@@ -68,7 +76,7 @@ impl Plan {
             },
             // The stones of a wall that goes on over many tiers lie in the same courses on all of them.
             level: if b.stands.is_empty() { 0 } else { b.level },
-            ..b.clone()
+            ..plan
         }
     }
 
@@ -283,6 +291,8 @@ enum Kind {
     /// Bars in an arch that water runs through, and the dark behind them.
     Bars,
     Gloom,
+    /// A hinged leaf of a street gate.
+    Leaf,
 }
 
 /// Matter over one pixel of ground.
@@ -643,8 +653,12 @@ impl<'a> House<'a> {
             return None;
         }
         let high = (self.shell.plinth.map_or(0.13, |p| p.1) * p).round();
-        // An arch goes down to the water.
-        if self.arch(x, y - 0.06 * p - 1.0).is_some() {
+        // An arch goes down to the water or to the street. Test the nearest point behind the ledge, including
+        // the two side faces where a street runs from west to east.
+        let back = y - 0.06 * p - 1.0;
+        let gate = |x, y| self.portal(x, y).is_some_and(|g| g.high > 0);
+        let edge = |v: f32, n: u8| v.clamp(0.5, f32::from(n) * p - 0.5);
+        if self.arch(x, back).is_some() || gate(edge(x, self.b.w), edge(y, self.b.h)) {
             return None;
         }
         if self.b.ruin > 0 && self.stands(block, x, y) * self.blocks[block].walls < 2.0 * high {
@@ -726,11 +740,25 @@ impl<'a> House<'a> {
                 (inside.1, side % 4 == 2)
             });
             let arch = self.arch(fx, fy).filter(|_| within);
-            let low = arch.map_or_else(|| self.base(fx, fy), |a| a.0 as i32);
+            let gate = self.portal(fx, fy).filter(|_| within);
+            if let Some(gate) = gate {
+                gate.doors(inside.0 as u8, out);
+                if gate.cut() {
+                    continue;
+                }
+            }
+            let low = if let Some(gate) = gate.filter(|g| g.high > 0) {
+                gate.high
+            } else {
+                arch.map_or_else(|| self.base(fx, fy), |a| a.0 as i32)
+            };
+            // The ring of stone still stands over the hole even in a ruin. No rubble beneath the opening.
+            let ruin = ruin && gate.is_none();
             // The walk is thick enough to close the risers, but ends at the parapet.
             // At the outer face its paving would repeat down the wall in dark stripes.
             let ring = (0.2 * self.px).round();
-            let roofed = self.roofed(tower, x, y) && (run.is_none() || rim.0 >= ring);
+            let roofed =
+                (gate.is_some() || self.roofed(tower, x, y)) && (run.is_none() || rim.0 >= ring);
             let thick = (0.1 * self.px).round();
             if within {
                 // The roof lies on it.
@@ -783,7 +811,9 @@ impl<'a> House<'a> {
                         out.push(Slab {
                             kind: Kind::Roof,
                             block: over as u8,
-                            low: (height - thick) as i32,
+                            low: gate.map_or((height - thick) as i32, |g| {
+                                g.high.max((height - thick) as i32)
+                            }),
                             high: height as i32 + (step * self.px).round() as i32,
                         });
                     }
@@ -793,7 +823,7 @@ impl<'a> House<'a> {
                         let quarter = (self.px / 4.0) as i32;
                         let gap = (along + quarter / 2).div_euclid(quarter) % 2 != 0;
                         let (gap, from) = self.crenel(fx, fy, rim.1).unwrap_or((gap, height));
-                        let gap = crenels && gap;
+                        let gap = crenels && (gap || gate.is_some_and(|g| g.broken_crown()));
                         let up = parapet * self.px * if gap { 0.45 } else { 1.0 };
                         out.push(Slab {
                             kind: Kind::Parapet,

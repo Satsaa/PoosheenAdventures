@@ -130,6 +130,26 @@ pub struct Building {
     pub stands: Vec<Stand>,
 }
 
+/// What passes through a town wall on land.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub enum Opening {
+    Doors,
+    #[default]
+    Postern,
+    Breach,
+}
+
+/// A walkable passage in a town wall. The tile is empty at street level. Its arch belongs to the wall above.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub struct Gate {
+    pub kind: Opening,
+    /// Whether the wall runs from west to east.
+    pub row: bool,
+    /// Tile number from the west or north and length of the opening, including across pieces. Set by [`join`].
+    pub at: u8,
+    pub wide: u8,
+}
+
 /// How a tile of a wall that goes on over land and water stands.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub struct Stand {
@@ -149,6 +169,7 @@ pub struct Stand {
     pub next: [[i16; 2]; 4],
     /// Water runs through below it.
     pub arch: bool,
+    pub gate: Option<Gate>,
     /// From west to east at each eighth of the tile, how far above its ground the wall comes out of the land on the
     /// picture, in [`Stand::PARTS`]: less than 0 where the land falls away before its front, and more where that lies
     /// over its foot. See [`feet`].
@@ -202,7 +223,7 @@ pub fn join(all: &mut [Building]) {
     let there: BTreeMap<Point, (i32, Stand)> = walls
         .flat_map(|b| {
             let tiles = (0..i32::from(b.h)).flat_map(|y| (0..i32::from(b.w)).map(move |x| (x, y)));
-            let on = tiles.filter(|(x, y)| b.cell(*x, *y) != 0);
+            let on = tiles.filter(|(x, y)| b.cell(*x, *y) != 0 || b.stand(*x, *y).gate.is_some());
             on.map(|(x, y)| {
                 let p = Point::new(b.at.x + x, b.at.y + y);
                 (p, (i32::from(b.level_at(x, y)), b.stand(x, y)))
@@ -214,6 +235,32 @@ pub fn join(all: &mut [Building]) {
             let w = i32::from(b.w).max(1);
             let p = Point::new(b.at.x + i as i32 % w, b.at.y + i as i32 / w);
             let own = i32::from(b.level) + i32::from(s.up);
+            if let Some(gate) = &mut s.gate {
+                // A gate can straddle two pieces. Count the adjoining tiles before the picture is split into strips.
+                let along = |way: i32| {
+                    let mut q = p;
+                    let mut count = 0u8;
+                    while count < u8::MAX {
+                        if gate.row {
+                            q.x += way;
+                        } else {
+                            q.y += way;
+                        }
+                        let Some((level, other)) = there.get(&q) else {
+                            break;
+                        };
+                        let same = |g: Gate| g.row == gate.row && g.kind == gate.kind;
+                        if *level != own || !other.gate.is_some_and(same) {
+                            break;
+                        }
+                        count += 1;
+                    }
+                    count
+                };
+                let (before, after) = (along(-1), along(1));
+                gate.at = before;
+                gate.wide = before.saturating_add(after).saturating_add(1);
+            }
             (s.joins, s.next) = (0, [[0; 2]; 4]);
             for t in Tri::ALL {
                 let to = match s.turns() {
