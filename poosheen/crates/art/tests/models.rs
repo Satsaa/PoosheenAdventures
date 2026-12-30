@@ -344,6 +344,54 @@ fn a_family_is_no_row_of_twins() {
     assert!(twins.is_empty(), "the same twice: {twins:#?}");
 }
 
+/// Catch a return to the same fork or a row of branches in the picture plane.
+/// Measure the posed tips so rotations inherited from their parents count.
+#[test]
+fn old_trees_branch_in_depth() {
+    use pa_art::pose::{Camera, pose};
+    use std::collections::BTreeSet;
+
+    for tag in ["old-growth", "cathedral-tree"] {
+        let mut stems = BTreeSet::new();
+        let mut branches = BTreeSet::new();
+        let mut deep = 0;
+        let mut seen = 0;
+        let models = CONTENT.species(tag).flat_map(|t| &CONTENT.things[t].models);
+        for &(model, _) in models {
+            for m in CONTENT.models[model].family() {
+                let joints = pose(m, &m.clips["idle"], 0.0, Dir8::S, Camera::new(m, 32));
+                stems.insert(
+                    m.bones
+                        .iter()
+                        .filter(|b| b.name.starts_with("leader"))
+                        .count(),
+                );
+                let tips = m.bones.iter().zip(&joints[1..]).filter(|(b, _)| {
+                    b.name
+                        .strip_prefix('b')
+                        .is_some_and(|s| s.parse::<usize>().is_ok())
+                });
+                let (mut front, mut back) = (0.0_f32, 0.0_f32);
+                let mut count = 0;
+                for (_, joint) in tips {
+                    count += 1;
+                    front = front.max(joint.at[1]);
+                    back = back.min(joint.at[1]);
+                }
+                branches.insert(count);
+                if front > 0.35 && back < -0.35 {
+                    deep += 1;
+                }
+                seen += 1;
+            }
+        }
+        println!("{tag} stems {stems:?}, boughs {branches:?}, front and back {deep}/{seen}");
+        assert!(stems.contains(&1) && stems.iter().any(|&s| s > 2));
+        assert!(branches.len() > 1);
+        assert!(deep * 2 > seen);
+    }
+}
+
 /// A small one looks like a mop.
 #[test]
 fn whatever_weeps_is_large() {

@@ -1,2 +1,2 @@
 (grown: "tree", number: 11, dials: [("great", 1), ("tall", 1.1), ("wide", 1.2), ("flat", 0.9), ("loose", 0.6), ("stout", 0.4)],
-    words: {"leaf": "leaf", "bark": "bark", "hung": 0, "own": [1, 4]}, model: (kinds: 3, dials: [("sway", (-1, 1)), ("own", (0.95, 1.1))]))
+    words: {"leaf": "leaf", "bark": "bark", "hung": 0, "own": [1, 4]}, model: (kinds: 3, dials: [("sway", (-1, 1)), ("own", (0.95, 1.1)), ("branching", (0, 1)), ("density", (0, 1))]))
