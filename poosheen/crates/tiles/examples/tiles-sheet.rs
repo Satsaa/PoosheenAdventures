@@ -1509,16 +1509,30 @@ fn mouths(s: &mut Studio) {
     fill(&mut a, &octagon(6, 4, 3, 6, 0), wet);
     fill(&mut a, &octagon(12, 4, 2, 4, 0), wet);
     fill(&mut a, &octagon(8, 6, 8, 2, 0), wet);
-    for x in 6..9 {
-        *a.tile_mut(Point::new(x, 3)).unwrap() = core_::Tile::all(Cell {
-            form: Form::Fall {
-                flow: Dir8::S,
-                row: 0,
-            },
-            ..wet
-        });
-    }
+    let fall = Cell {
+        form: Form::Fall {
+            flow: Dir8::S,
+            row: 0,
+        },
+        ..wet
+    };
+    fill(&mut a, &octagon(6, 3, 3, 1, 0), fall);
     s.save("mouths", &a);
+
+    // From one tile to five, including a spring across a texture wrap.
+    let mut b = Area::new("streams", AreaKind::Cave, 22, 14);
+    room(
+        &mut b,
+        &octagon(3, 4, 16, 7, 1),
+        s.m("rock"),
+        s.m("cave_floor"),
+    );
+    for (x, width) in [(5, 1), (7, 2), (11, 5)] {
+        fill(&mut b, &octagon(x, 4, width, 7, 0), wet);
+        fill(&mut b, &octagon(x, 3, width, 1, 0), fall);
+    }
+    fill(&mut b, &octagon(3, 6, 16, 3, 0), wet);
+    s.save("streams", &b);
 }
 
 fn high_bank(s: &mut Studio) {
@@ -1534,11 +1548,9 @@ fn high_bank(s: &mut Studio) {
 }
 
 fn gates(s: &mut Studio) {
-    for shell in ["town_wall", "abbey_wall", "brick_curtain", "old_curtain"] {
-        let mut a = blank("gate", AreaKind::Surface, 16, 8, s.floor("grass", 0));
-        fill(&mut a, &octagon(4, 0, 3, 8, 0), s.floor("cobble", 0));
-        let mut b = building(s, shell, (1, 4), &["###   #### ###"], 2, 1, 12, 0);
-        let height = s.content.shells[content::Ref::new(b.shell)].storey_of(2, 2, 2);
+    fn curtain(s: &Studio, shell: &str, at: (i32, i32), seed: u32) -> Building {
+        let mut b = building(s, shell, at, &["###   #### ###"], 1, 1, seed, 0);
+        let height = s.content.shells[content::Ref::new(b.shell)].storey_of(1, 1, 1);
         b.stands = vec![
             core_::Stand {
                 walk: [(height * core_::Stand::PARTS as f32).round() as i16; 2],
@@ -1557,8 +1569,36 @@ fn gates(s: &mut Studio) {
                 ..Default::default()
             });
         }
-        a.buildings.push(b);
+        b
+    }
+    for shell in [
+        "town_wall",
+        "abbey_wall",
+        "brick_curtain",
+        "old_curtain",
+        "mud_wall",
+    ] {
+        let mut a = blank("gate", AreaKind::Surface, 16, 8, s.floor("grass", 0));
+        fill(&mut a, &octagon(4, 0, 3, 8, 0), s.floor("cobble", 0));
+        a.buildings.push(curtain(s, shell, (1, 4), 12));
         core_::join(&mut a.buildings);
         s.save(shell, &a);
     }
+
+    // Same family, ground and shells in every row. Only the town seed changes.
+    let mut a = blank("gates", AreaKind::Surface, 20, 26, s.floor("grass", 0));
+    fill(&mut a, &octagon(6, 0, 3, 26, 0), s.floor("cobble", 0));
+    for (row, seed) in [12, 31, 57, 82].into_iter().enumerate() {
+        let y = 5 + row as i32 * 6;
+        let wall = curtain(s, "town_wall", (3, y), seed);
+        for x in [1, 17] {
+            let mut tower = building(s, "wall_tower", (x, y - 1), &["##", "##"], 2, 1, seed, 0);
+            tower.stands = vec![core_::Stand::default(); 4];
+            tower.stands[2..].fill(wall.stands[0]);
+            a.buildings.push(tower);
+        }
+        a.buildings.push(wall);
+    }
+    core_::join(&mut a.buildings);
+    s.save("gate-variants", &a);
 }

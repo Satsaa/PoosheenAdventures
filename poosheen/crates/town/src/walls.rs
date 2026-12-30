@@ -23,8 +23,6 @@ const FAR: i32 = 14;
 const DEEPER: f32 = 0.6;
 /// Tiers a cliff may lead over at a time.
 const TIERS: i32 = 7;
-/// Tiles from one tower to the next, along a straight wall.
-const TOWERS: usize = 15;
 const TURN: f32 = 2.5;
 /// How dear the line around a town may be for each tile that it would have at least. Broad water is, though no wall is
 /// built there as a rule.
@@ -71,9 +69,35 @@ const WAYS: [(i32, i32); 4] = [(0, -1), (1, 0), (0, 1), (-1, 0)];
 impl Work<'_> {
     pub fn fortify(&mut self) {
         let mut r = self.rng.fork("walls");
-        let Some(walls) = self.kind.walls.filter(|w| r.chance(f64::from(w.likely))) else {
+        let Some(mut walls) = self.kind.walls.filter(|w| r.chance(f64::from(w.likely))) else {
             return;
         };
+        // A settlement favours its own construction and what is common in
+        // similar places. Its chances of a breach or a water crossing stay local.
+        let mut design = r.fork("masons");
+        let choices: Vec<_> = self
+            .content
+            .settlements
+            .iter()
+            .filter_map(|(_, _, kind)| {
+                let other = kind.walls?;
+                let shared = kind.tags.iter().filter(|t| self.words.contains(t)).count();
+                let local = other.wall == walls.wall;
+                let fit = self.content.shells[other.wall]
+                    .tags
+                    .iter()
+                    .any(|t| self.words.contains(t));
+                let weight = 1.0
+                    + shared as f64
+                    + if local { 8.0 } else { 0.0 }
+                    + if fit { 3.0 } else { 0.0 };
+                Some((other, weight))
+            })
+            .collect();
+        if let Some(i) = design.weighted(choices.iter().map(|(_, weight)| *weight)) {
+            let chosen = choices[i].0;
+            (walls.wall, walls.tower) = (chosen.wall, chosen.tower);
+        }
         let high = |s: Ref<Shell>, wide: u8, floors: u8| {
             i32::from(hidden(&self.content.shells[s], wide, wide, floors))
         };
@@ -566,7 +590,9 @@ impl Work<'_> {
         seed: u32,
     ) {
         let n = line.len();
-        let mut since = TOWERS / 2;
+        // Towns differ in how closely they space the watchtowers.
+        let spacing = 11 + self.rng.fork("watchtowers").below(10);
+        let mut since = spacing / 2;
         for k in 0..n {
             let at = |k: usize| line[k % n];
             let of = |k: usize| (at(k).1 * self.g.w + at(k).0) as usize;
@@ -579,7 +605,7 @@ impl Work<'_> {
             let straight = (x - a.0, y - a.1) == (b.0 - x, b.1 - y);
             let ends = |k: usize| matches!(is(k), Lies::Street | Lies::Lake);
             let end = ends(k + n - 1) || ends(k + 1);
-            if !end && since < if straight { TOWERS } else { 5 } {
+            if !end && since < if straight { spacing } else { 5 } {
                 continue;
             }
             // As high as the walk that leads to it asks for.

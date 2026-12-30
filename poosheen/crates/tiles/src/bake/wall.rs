@@ -207,7 +207,7 @@ impl Stock {
         // Far enough on that no row is less than 0.
         let south = (2 * period - (i32::from(w.drift) + lower).rem_euclid(period)) * p;
         let slants = w.face.diagonal();
-        let own = (!slants).then(|| self.picture(&Key::Wall(*w), 0.0));
+        let own = (!slants).then(|| self.picture(&Key::Wall(*w), 0.0, &mut None));
         let rock = (slants && !self.coursed(w.material)).then(|| self.rock_turned(w, south));
         // No water shows more of anything than this.
         let most = (4 * p).min(255);

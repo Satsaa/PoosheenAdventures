@@ -27,6 +27,56 @@ fn thin(b: &Building) -> bool {
     !b.stands.is_empty() && b.w.min(b.h) == 1
 }
 
+/// A ruin uses a different seed for the damage to each piece. Its builders still
+/// belong to one family, so their work meets where the pieces join.
+pub(super) fn style(b: &Building) -> u32 {
+    let seed = if b.ruin > 0 { 0 } else { b.seed };
+    hash(b.family as i32, seed as i32, 0x7ee7)
+}
+
+/// An integral number of merlons per tile keeps corners and adjoining pieces in phase.
+pub(super) struct Battlement {
+    pitch: f32,
+    width: f32,
+    high: f32,
+    low: f32,
+    pub coping: bool,
+}
+
+impl Battlement {
+    pub fn of(b: &Building, px: f32) -> Self {
+        if b.stands.is_empty() {
+            return Self {
+                pitch: px / 2.0,
+                width: 0.5,
+                high: 1.0,
+                low: 0.45,
+                coping: false,
+            };
+        }
+        let dice = style(b);
+        Self {
+            pitch: px / if unit(dice, 0) < 0.32 { 3.0 } else { 2.0 },
+            width: 0.4 + 0.25 * unit(dice, 1),
+            high: 0.82 + 0.18 * unit(dice, 2),
+            low: 0.26 + 0.23 * unit(dice, 3),
+            coping: unit(dice, 4) < 0.45,
+        }
+    }
+
+    pub fn rise(&self, gap: bool) -> f32 {
+        if gap { self.low } else { self.high }
+    }
+
+    /// Even numbers are merlons, odd numbers the gaps between them.
+    pub fn tooth(&self, x: f32) -> i32 {
+        let at = x / self.pitch;
+        let part = at - at.floor();
+        let half = 0.5 * self.width;
+        2 * at.floor() as i32 + i32::from(part >= half) + i32::from(part >= 1.0 - half)
+    }
+}
+
 /// Lets blocks go on under their neighbours, so that nothing ends where a wall does not.
 pub fn extend(b: &Building, px: f32, blocks: &mut Vec<Block>) {
     if !thin(b) {
@@ -233,23 +283,16 @@ impl House<'_> {
         ((self.heights(x, y).1 - usual) / STEP as f32 + 0.5).floor() as i32
     }
 
-    /// Which crenel or gap between two is at a column. The crenels are even, and there is one in the middle of a tile and
-    /// one at its side.
-    fn tooth(&self, x: f32) -> i32 {
-        let quarter = self.px / 4.0;
-        ((x - 0.5 + quarter / 2.0) / quarter).floor() as i32
-    }
-
     /// Pixels the walk is above the building's level where the wall runs along a row. There it rises by steps as wide as
     /// a crenel and a gap, so that each crenel stands level on its own.
     fn tread(&self, x: f32, y: f32) -> f32 {
         let part = self.px / Stand::PARTS as f32;
         let usual = self.storey / self.px * Stand::PARTS as f32;
         let of = |tooth: i32| {
-            let middle = tooth as f32 * self.px / 4.0;
+            let middle = tooth as f32 * self.battlement.pitch / 2.0;
             self.storey.round() + ((self.heights(middle, y).1 - usual) * part).round()
         };
-        let own = self.tooth(x);
+        let own = self.battlement.tooth(x);
         if own.rem_euclid(2) == 0 {
             of(own)
         } else {
@@ -278,24 +321,22 @@ impl House<'_> {
         let part = self.px / Stand::PARTS as f32;
         let ground = self.heights(x, y).0 * part;
         if !aside && self.lengthwise(&self.stand_at(x, y).0) {
-            let gap = self.tooth(x).rem_euclid(2) != 0;
+            let gap = self.battlement.tooth(x).rem_euclid(2) != 0;
             return Some((gap, self.tread(x, y) - ground.round()));
         }
-        let quarter = self.px / 4.0;
-        // Half a tile from one to the next, counted so that corners are high. Where the wall runs up the picture that is
-        // a length of the wall, of which the picture shows less or more over a cliff.
+        // Measure along the land where the wall runs up or down a cliff.
         let of = |x: f32, y: f32| {
             let v = if aside {
                 y + self.heights(x, y).0 * part
             } else {
                 x
             };
-            ((v - 0.5 + quarter / 2.0) / quarter).floor() as i32
+            self.battlement.tooth(v)
         };
         let own = of(x, y);
         // The height at its middle, as told by its two ends.
         let end = |way: f32| {
-            let far = (1..=quarter as i32).take_while(|k| {
+            let far = (1..=self.battlement.pitch as i32).take_while(|k| {
                 let d = way * *k as f32;
                 own == if aside { of(x, y + d) } else { of(x + d, y) }
             });
@@ -469,7 +510,7 @@ impl House<'_> {
                 Some((MIDDLE + 3.0, false))
             } else if [-1, 1]
                 .iter()
-                .any(|d| up(d * (self.px / 2.0) as i32) != 0.0)
+                .any(|d| up(d * self.battlement.pitch.round() as i32) != 0.0)
             {
                 Some((MIDDLE + 1.0, false))
             } else {
@@ -662,29 +703,55 @@ mod tests {
     #[test]
     fn a_breach_keeps_masonry_over_walkable_ground_even_in_ruins() {
         let c = Content::embedded().unwrap();
-        let set = crate::Tileset::new(&c, 32);
-        for r in walls(&c) {
-            let stand = Stand {
-                walk: [(c.shells[r].storey * Stand::PARTS as f32).round() as i16; 2],
-                ..Stand::default()
-            };
-            let mut wall = wall(r.index, Point::default(), (3, 1), vec![stand; 3]);
-            wall.cells[1] = 0;
-            wall.ruin = 65;
-            wall.stands[1].gate = Some(core_::Gate {
-                row: true,
-                kind: core_::Opening::Breach,
-                ..core_::Gate::default()
-            });
-            core_::join(std::slice::from_mut(&mut wall));
-            let plan = Plan::of(&wall);
-            let house = House::new(&set.stock, &plan, House::masses(&set.stock, &plan));
-            let mut slabs = Vec::new();
-            for y in 0..34 {
-                house.slabs(48, y, &mut slabs);
+        for px in [16u16, 32] {
+            let set = crate::Tileset::new(&c, px);
+            let p = i32::from(px);
+            for r in walls(&c) {
+                let stand = Stand {
+                    walk: [(c.shells[r].storey * Stand::PARTS as f32).round() as i16; 2],
+                    ..Stand::default()
+                };
+                let mut wall = wall(r.index, Point::default(), (3, 1), vec![stand; 3]);
+                wall.cells[1] = 0;
+                wall.stands[1].gate = Some(core_::Gate {
+                    row: true,
+                    kind: core_::Opening::Breach,
+                    ..core_::Gate::default()
+                });
+                core_::join(std::slice::from_mut(&mut wall));
+                for ruin in [0, 65] {
+                    wall.ruin = ruin;
+                    let plan = Plan::of(&wall);
+                    assert_eq!(wall.cell(1, 0), 0);
+                    let house = House::new(&set.stock, &plan, House::masses(&set.stock, &plan));
+                    let mut slabs = Vec::new();
+                    for y in 0..p + 2 {
+                        house.slabs(p + p / 2, y, &mut slabs);
+                    }
+                    assert!(slabs.iter().all(|s| s.low > 0));
+                    let lintel = slabs.iter().find(|s| s.kind == Kind::Wall).unwrap();
+                    assert!(lintel.high > lintel.low);
+                    assert!((0.4..=0.65).contains(&(lintel.low as f32 / p as f32)));
+                    if ruin == 0 {
+                        // Both parapets repeat the full profile of the unbroken tile.
+                        let mut top = |x, y| {
+                            slabs.clear();
+                            house.slabs(x, y, &mut slabs);
+                            slabs.iter().find(|s| s.kind == Kind::Parapet).unwrap().high
+                        };
+                        for y in [0, p - 1] {
+                            for x in 0..p {
+                                assert_eq!(
+                                    top(x, y),
+                                    top(x + p, y),
+                                    "{} at {x},{y}",
+                                    c.shells.name(r)
+                                );
+                            }
+                        }
+                    }
+                }
             }
-            assert!(slabs.iter().any(|s| s.kind == Kind::Wall && s.high > s.low));
-            assert!(slabs.iter().all(|s| s.low > 0));
         }
     }
 

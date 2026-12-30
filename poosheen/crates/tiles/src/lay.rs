@@ -169,6 +169,10 @@ fn corners(a: &Around, p: Point, c: Cell, amid: bool) -> u8 {
     out
 }
 
+fn spring(a: &Around, mask: Mask, flow: Dir8) -> bool {
+    a.area.kind != AreaKind::Surface && mask == WHOLE && flow == Dir8::S
+}
+
 /// The piece of level ground, liquid or fall on a tile.
 fn level_key(a: &Around, p: Point, c: Cell, mask: Mask, corners: u8) -> Key {
     let kind = a.traits[c.material as usize];
@@ -178,17 +182,19 @@ fn level_key(a: &Around, p: Point, c: Cell, mask: Mask, corners: u8) -> Key {
             mask,
         },
         Form::Fall { flow, .. } => Key::Fall {
-            spring: (a.area.kind != AreaKind::Surface && mask == WHOLE && flow == Dir8::S).then(
-                || {
-                    (
-                        a.caps.material,
-                        run_width(p, flow, |q| a.area.tile(q).and_then(Tile::whole) == Some(c)),
-                    )
-                },
-            ),
+            spring: spring(a, mask, flow).then(|| {
+                (
+                    a.caps.material,
+                    run_width(p, flow, |q| a.area.tile(q).and_then(Tile::whole) == Some(c)),
+                )
+            }),
             material: c.material,
             flow,
-            phase: phase(p),
+            phase: if spring(a, mask, flow) {
+                on_wall(a, p, flow, a.caps.material)
+            } else {
+                phase(p)
+            },
             north: a.north(p, c.level),
             mask,
         },
@@ -632,6 +638,15 @@ fn band(a: &Around, p: Point, t: Tri, edge: u8, out: &mut Vec<Laid>) {
     let Some(style) = a.style(upper, lower, way) else {
         return;
     };
+    // A spring draws its own wet edges inside the arch. The ordinary strips
+    // of white along a fall would climb straight over the rock above it.
+    if matches!(style, Style::Spill(_) | Style::Spray(_))
+        && let Form::Fall { flow, .. } = lower.form
+        && spring(a, WHOLE, flow)
+        && a.area.tile(p).and_then(Tile::whole).is_some()
+    {
+        return;
+    }
     // Over a pit it is the wall's foot that ends there.
     if matches!(style, Style::Rise { face, .. } if way != face.opposite()) {
         return;

@@ -228,6 +228,15 @@ impl<'a> Around<'a> {
                     face,
                 })
             }
+            // The crest continues over an underground spring.
+            (Fall { flow: Dir8::S, .. }, Void)
+                if self.area.kind != AreaKind::Surface && self.is_rock(self.caps.material) =>
+            {
+                Some(Style::Rise {
+                    rock: self.caps.material,
+                    face: Dir8::S,
+                })
+            }
             (Fall { .. }, Liquid { .. }) if level => Some(Style::Froth(lower.material)),
             (Liquid { .. }, Fall { .. }) if level => Some(Style::Mist(lower.material)),
             (Wall { .. }, Fall { .. }) if level => Some(Style::Spill(lower.material)),

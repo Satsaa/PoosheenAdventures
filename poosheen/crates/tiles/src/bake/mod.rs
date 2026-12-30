@@ -8,6 +8,7 @@ mod hang;
 mod rock;
 pub mod stair;
 mod surface;
+mod vault;
 mod wall;
 
 pub use rock::Hit as Struck;
@@ -38,6 +39,7 @@ pub struct Stock {
     pub built: Vec<Look>,
     pub spans: Vec<Span>,
     pub shells: Vec<Shell>,
+    pub fortifications: Vec<content::settle::Walls>,
     /// Buildings laid so far, each sort once.
     pub plans: Vec<Plan>,
     /// Tiles and the like that lie on their roofs.
@@ -95,6 +97,7 @@ impl Stock {
                 }
             }
             Key::Fall { .. } => FLOW_FRAMES,
+            Key::Wall(w) if w.mouth.is_some() => FLOW_FRAMES,
             Key::Hang(h) => {
                 if [false, true]
                     .iter()
@@ -145,6 +148,10 @@ impl Stock {
         let liquid = match *key {
             Key::Strew { material, .. } if self.afloat(key) => material,
             Key::Fall { material, .. } => material,
+            Key::Wall(w) => match w.mouth {
+                Some((water, _)) => water,
+                None => return SWAY,
+            },
             Key::Band(b) => match b.style {
                 Style::Shore { liquid, .. } => liquid,
                 Style::Shoal(m)
@@ -185,8 +192,10 @@ impl Stock {
     /// The same with so many times the drawings to its motion, which takes as long as before.
     pub fn bake_paced(&self, key: &Key, pace: f32) -> Piece {
         let n = self.many(key, pace);
+        // A stream moves under the same stones in every frame.
+        let mut rock = None;
         let mut frames: Vec<Bitmap> = (0..n)
-            .map(|f| self.picture(key, f32::from(f) / f32::from(n)))
+            .map(|f| self.picture(key, f32::from(f) / f32::from(n), &mut rock))
             .collect();
         crop(&mut frames);
         Piece {
@@ -195,7 +204,7 @@ impl Stock {
         }
     }
 
-    fn picture(&self, key: &Key, time: f32) -> Bitmap {
+    fn picture(&self, key: &Key, time: f32, rock: &mut Option<Bitmap>) -> Bitmap {
         match key {
             Key::Ground {
                 material,
@@ -221,7 +230,17 @@ impl Stock {
                 self.tile(*mask, |x, y| self.liquid_texel(*material, x, y))
             }
             Key::Fall {
-                spring,
+                spring: Some((stone, run)),
+                material,
+                phase,
+                ..
+            } => {
+                let w = vault::spring(*stone, *phase);
+                let cliff = rock.get_or_insert_with(|| self.cliff(&w));
+                self.vault(&w, cliff, *material, *run, true, time)
+            }
+            Key::Fall {
+                spring: None,
                 material,
                 flow,
                 phase,
@@ -234,38 +253,15 @@ impl Stock {
                 {
                     return Texel::default();
                 }
-                let water = self.fall_texel(*material, *flow, *phase, x, y, time);
-                if let Some((rock, run)) = spring {
-                    let stone = self.built_ink(*rock, &self.spot(*phase, x, y, 0.0));
-                    let lip = texel(&stone, &facing(*flow), 0.0, self.material(*rock));
-                    self.vault(x, y, *run, true, lip, water)
-                } else {
-                    water
-                }
+                self.fall_texel(*material, *flow, *phase, x, y, time)
             }),
-            Key::Wall(w) => {
-                let mut b = if self.coursed(w.material) {
-                    self.tile(w.mask, |x, y| self.wall_texel(w, x, y))
-                } else {
-                    self.rock_wall(w)
-                };
-                if let Some((water, run)) = w.mouth {
-                    for y in 0..self.px {
-                        for x in 0..self.px {
-                            let back = self.px - 1;
-                            let (u, v) = match w.face {
-                                Dir8::S => (x, y),
-                                Dir8::N => (back - x, back - y),
-                                Dir8::W => (y, back - x),
-                                _ => (back - y, x),
-                            };
-                            let t = &mut b.texels[(y * self.px + x) as usize];
-                            *t = self.vault(u, v, run, false, *t, self.liquid_texel(water, x, y));
-                        }
-                    }
+            Key::Wall(w) => match w.mouth {
+                Some((water, run)) => {
+                    let cliff = rock.get_or_insert_with(|| self.cliff(w));
+                    self.vault(w, cliff, water, run, false, time)
                 }
-                b
-            }
+                None => self.cliff(w),
+            },
             Key::Cap {
                 material,
                 phase,

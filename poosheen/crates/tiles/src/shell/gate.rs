@@ -12,6 +12,7 @@ use core_::{Opening, Stand};
 #[derive(Clone, Copy)]
 pub(super) struct Portal {
     kind: Opening,
+    seed: u32,
     row: bool,
     px: f32,
     off: f32,
@@ -41,7 +42,7 @@ impl House<'_> {
         let walk = s.walk[0].min(s.walk[1]) - s.ground[0].max(s.ground[1]);
         let ceiling = self.storey.min(f32::from(walk) * p / Stand::PARTS as f32);
         let top = (ceiling - 0.18 * p).round().max(1.0);
-        let bend = match self.shell.door.head {
+        let bend = match self.choice.gate.head {
             Head::Square => 0.0,
             Head::Arched => 0.28,
             Head::Round => 0.42,
@@ -49,19 +50,10 @@ impl House<'_> {
         let bend = (p * bend).round().min(half).min(top * 0.5);
         let spring = top - bend;
         let inside = off.abs() < half;
+        let seed = self.b.seed;
         let high = if g.kind == Opening::Breach {
-            // Different courses broke back different distances. Keep a shoulder on each side and a cap above.
-            let k = (off * 7.0 / p).floor() as i32;
-            let dice = hash(k, 0, self.b.seed);
-            let d = (off.abs() - half + p * 0.06) / p;
-            let left = if d < -0.07 {
-                1.0
-            } else if d < 0.05 {
-                0.65
-            } else {
-                0.0
-            };
-            (top - p * 0.12 * (unit(dice, 1) * 3.0).floor()) * left
+            // A crawl space beneath several sound courses, even on a low walk.
+            breach(off, p, seed).min(top)
         } else if inside {
             spring + bend * (1.0 - (off / half).powi(2)).sqrt()
         } else {
@@ -69,6 +61,7 @@ impl House<'_> {
         };
         Some(Portal {
             kind: g.kind,
+            seed,
             row: g.row,
             px: p,
             off,
@@ -82,8 +75,8 @@ impl House<'_> {
 
     /// The pair has matching boards, two forged straps apiece and bright rivets.
     pub(super) fn door_leaf(&self, x: f32, y: f32, z: i32) -> Ink {
-        let wood = self.shell.door.ramp.index;
-        let metal = self.shell.door.knob.index;
+        let wood = self.choice.gate.ramp.index;
+        let metal = self.choice.gate.knob.index;
         let Some(g) = self.portal(x, y) else {
             return plain(wood, MIDDLE);
         };
@@ -125,6 +118,23 @@ impl House<'_> {
     }
 }
 
+/// The same broken profile all the way through the masonry. The shoulders recede by
+/// different amounts on each side and a few small chips are missing from the soffit.
+fn breach(off: f32, px: f32, seed: u32) -> f32 {
+    let x = off / px - (unit(seed, 0) - 0.5) * 0.08;
+    let side = hash(x.signum() as i32, 0, seed);
+    let radius = x.abs();
+    let high = 0.54 + 0.07 * unit(seed, 1);
+    let shoulders = [(0.11, 0.0), (0.22, 0.07), (0.29, 0.17), (0.36, 0.32)];
+    for (n, (edge, drop)) in shoulders.into_iter().enumerate() {
+        if radius < edge + (unit(side, n as u32) - 0.5) * 0.06 {
+            let chip = hash((x * 15.0).floor() as i32, 1, seed);
+            return ((high - drop) * px - (unit(chip, 0) * px * 0.07).floor()).round();
+        }
+    }
+    0.0
+}
+
 impl Portal {
     /// A side entrance is seen from above. Leave both outer arch ribs, cutting away the paving between them
     /// so the street and doors below can still be seen.
@@ -132,9 +142,22 @@ impl Portal {
         !self.row && self.high > 0 && self.deep.min(self.px - self.deep) > (0.1 * self.px).round()
     }
 
-    /// One merlon has gone with the stones below.
-    pub fn broken_crown(self) -> bool {
-        self.kind == Opening::Breach && self.off.abs() < 0.20 * self.px
+    /// Loose stones at the two feet of a breach. Leave the centre entirely open.
+    pub fn rubble(self, block: u8, out: &mut Vec<Slab>) {
+        if self.kind != Opening::Breach || self.high == 0 || self.deep > self.px * 0.15 {
+            return;
+        }
+        let edge = self.off.abs() / self.px - 0.19;
+        let stone = hash((self.off * 11.0 / self.px).floor() as i32, 2, self.seed);
+        let high = (edge * (0.4 + unit(stone, 0) * 0.6) * self.px).round() as i32;
+        if high > 0 && self.deep < self.px * (0.06 + unit(stone, 1) * 0.09) {
+            out.push(Slab {
+                kind: Kind::Foot,
+                block,
+                low: 0,
+                high,
+            });
+        }
     }
 
     fn leaf(self) -> (f32, f32) {
@@ -172,21 +195,16 @@ impl Portal {
         let d = self.off.abs() - self.half;
         let up = z - self.spring;
         if self.kind == Opening::Breach {
+            // Colour only the freshly exposed ends of the stones. A nearby column
+            // of air can lie below us or beside us on one of the broken shoulders.
+            let course = (z * 7.0 / p).floor() as i32;
+            let dice = hash(course, self.off.signum() as i32, self.seed);
+            let chip = (p * (0.045 + 0.07 * unit(dice, 0))).round();
             let lip = z - self.high as f32;
-            let course = (z * 6.0 / p).floor() as i32;
-            let dice = hash(course, self.off.signum() as i32, 0x70ca);
-            let chip = (0.03 + 0.09 * unit(dice, 0)) * p;
-            if self.high > 0 && lip < chip || self.high == 0 && d < chip {
-                return Some(if lip < 1.0 || d > chip - 1.0 {
-                    1.0
-                } else {
-                    4.0
-                });
-            }
-            // A thin split runs up the shoulder, stepping at the joints.
-            let crack = (d - unit(dice, 2) * 0.09 * p).abs();
-            if crack < 0.6 && z > 0.45 * p {
-                return Some(1.0);
+            let toward = self.off - self.off.signum() * chip;
+            let beside = breach(toward, p, self.seed) > z;
+            if self.high > 0 && lip <= chip || beside {
+                return Some(if beside && self.off > 0.0 { 4.0 } else { 2.0 });
             }
             return None;
         }

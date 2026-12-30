@@ -115,6 +115,9 @@ struct Site<'a> {
     x0: i32,
     y0: i32,
     w: i32,
+    /// Stone courses continue in world coordinates across pieces of a town wall.
+    west: i32,
+    stone_size: [f32; 2],
     /// The face at each pixel. 0 is none.
     own: Vec<u16>,
     built: Vec<Option<Built>>,
@@ -149,7 +152,13 @@ enum Sort {
 
 impl Courses {
     /// Whatever the size of a stone, there is room for a joint and for enough of it to be told on any side.
-    fn of(pattern: Pattern, relief: f32, px: f32, side: usize) -> Option<Self> {
+    fn of(
+        pattern: Pattern,
+        relief: f32,
+        px: f32,
+        side: usize,
+        stone_size: [f32; 2],
+    ) -> Option<Self> {
         let (w, h, sort) = match pattern {
             Pattern::Slabs { w, h, .. } => (w, h, Sort::Cut),
             Pattern::Pebbles { size } => (1.3 * size, 0.9 * size, Sort::Rough),
@@ -159,6 +168,10 @@ impl Courses {
                 (length, w, if log { Sort::Log } else { Sort::Board })
             }
             _ => return None,
+        };
+        let [w, h] = match sort {
+            Sort::Cut | Sort::Rough => [w * stone_size[0], h * stone_size[1]],
+            Sort::Board | Sort::Log => [w, h],
         };
         let [wide, high] = match (sort, px < 24.0) {
             (Sort::Rough, true) => [5.0, 5.0],
@@ -275,7 +288,8 @@ impl Site<'_> {
         let p = self.px();
         let laid = look.layers.iter().find_map(|l| {
             let whole = l.cover >= 1.0;
-            let c = Courses::of(l.pattern, l.relief, p, f.side).filter(|_| whole)?;
+            let c =
+                Courses::of(l.pattern, l.relief, p, f.side, self.stone_size).filter(|_| whole)?;
             Some((c, l.ramp.map_or(main, |r| r.index), l.shade))
         });
         let ground = Built {
@@ -356,7 +370,7 @@ impl Site<'_> {
             let shift = match c.sort {
                 Sort::Cut => n.rem_euclid(2) * (c.wide / 2),
                 _ => (unit(dice, 0) * c.wide as f32) as i32,
-            };
+            } - self.west;
             // Stones come in pairs, of which one may be the longer.
             let pair = 2 * c.wide;
             for k in (west - shift).div_euclid(pair)..=(east - shift).div_euclid(pair) {
@@ -621,8 +635,17 @@ impl House<'_> {
                 }
             }
         }
+        // Quantised sizes let the baker reuse the same cut stones elsewhere.
+        let stone_size = if self.b.stands.is_empty() {
+            [1.0; 2]
+        } else {
+            let dice = super::run::style(self.b);
+            [5, 6].map(|n| 0.8 + (unit(dice, n) * 3.0).floor() * 0.2)
+        };
         let mut site = Site {
             stock,
+            stone_size,
+            west: self.b.at.x * stock.px,
             x0: room.x0 - 1,
             y0: room.y0,
             w: room.w + 2,

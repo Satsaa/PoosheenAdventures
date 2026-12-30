@@ -7,7 +7,7 @@ use super::{Hit, House, Kind, Pane, WindowLight, index, pick};
 use crate::bake::{FLAT, Frame, Stock, facing};
 use crate::noise::{hash, noise, unit};
 use crate::paint::{Ink, MIDDLE, Spot};
-use content::{RoofForm, Shell};
+use content::{DoorLook, RoofForm};
 use core_::{Building, Dir8, Point, Stand, Tri};
 
 /// What a family and a building chose where their shell leaves a choice.
@@ -17,6 +17,7 @@ pub struct Choice {
     pub roof: u16,
     tower: u16,
     pub trim: u16,
+    pub gate: DoorLook,
     shutters: Option<u16>,
     boxes: Option<u16>,
     cloth: u16,
@@ -60,7 +61,8 @@ impl Choice {
         (self.walls, self.upper)
     }
 
-    pub fn of(shell: &Shell, b: &Building) -> Self {
+    pub fn of(stock: &Stock, b: &Building) -> Self {
+        let shell = &stock.shells[usize::from(b.shell)];
         let family = |n: i32| hash(b.family as i32, n, 0xfa);
         let own = |n: i32| hash(b.seed as i32, n, 0x09);
         // A few in a town do it their own way.
@@ -71,7 +73,33 @@ impl Choice {
                 family(n)
             }
         };
-        let walls = index(pick(&shell.walls, family(1)));
+        // The curtain and all its towers hire the same masons. Each craft can
+        // borrow separately from another town, with a bias toward local work.
+        let local = if b.stands.is_empty() {
+            None
+        } else {
+            stock
+                .fortifications
+                .iter()
+                .find(|f| f.wall.index == b.shell || f.tower.index == b.shell)
+        };
+        let style = super::run::style(b);
+        let craft = |n: u32, borrow: f32| {
+            let Some(local) = local else { return shell };
+            let of = &stock.fortifications;
+            let source = if unit(style, n) < borrow {
+                &of[(unit(style, n + 1) * of.len() as f32) as usize]
+            } else {
+                local
+            };
+            &stock.shells[usize::from(source.wall.index)]
+        };
+        let stone = if local.is_some() { style } else { family(1) };
+        let walls = index(pick(&craft(10, 0.42).walls, stone));
+        let gate = DoorLook {
+            head: craft(12, 0.52).door.head,
+            ..craft(14, 0.4).door
+        };
         let maybe = |of: &[(content::Ref<content::Ramp>, f32)], n: i32| {
             let some: f32 = of.iter().map(|b| b.1).sum();
             (unit(own(n), 3) < some.min(1.0)).then(|| index(pick(of, own(n))))
@@ -94,7 +122,8 @@ impl Choice {
                 .and_then(|t| pick(&t.materials, family(9)))
                 .map_or(roof, |m| m.index),
             upper: pick(&shell.upper, family(2)).map_or(walls, |m| m.index),
-            trim: index(pick(&shell.trim, family(4))),
+            trim: index(pick(&craft(16, 0.45).trim, family(4))),
+            gate,
             shutters: shell
                 .windows
                 .as_ref()
@@ -674,7 +703,11 @@ impl House<'_> {
     }
 
     fn parapet(&self, stock: &Stock, h: &At, built: Option<Built>) -> (Ink, Frame, u16) {
-        let ramp = stock.wall_ramp(self.choice.walls);
+        let ramp = if self.battlement.coping {
+            self.choice.trim
+        } else {
+            stock.wall_ramp(self.choice.walls)
+        };
         if h.under == 0 || !h.edge {
             return (plain(ramp, MIDDLE + 2.0), FLAT, self.choice.walls);
         }

@@ -68,11 +68,11 @@ impl Plan {
             }
         }
         Building {
-            // A wall that has fallen in goes on doing so from piece to piece.
-            at: if b.ruin > 0 && !b.stands.is_empty() {
-                Point::new(b.at.x.rem_euclid(64), b.at.y.rem_euclid(64))
-            } else {
+            // Stone courses and damage both carry across the joins of a wall.
+            at: if b.stands.is_empty() {
                 Point::default()
+            } else {
+                Point::new(b.at.x, if b.ruin > 0 { b.at.y.rem_euclid(64) } else { 0 })
             },
             // The stones of a wall that goes on over many tiers lie in the same courses on all of them.
             level: if b.stands.is_empty() { 0 } else { b.level },
@@ -386,6 +386,7 @@ struct House<'a> {
     shell: &'a Shell,
     blocks: Vec<Block>,
     choice: Choice,
+    battlement: run::Battlement,
     /// Ramp of the beams in its walls.
     beams: u16,
     px: f32,
@@ -458,7 +459,8 @@ impl<'a> House<'a> {
             b,
             shell,
             blocks,
-            choice: Choice::of(shell, b),
+            choice: Choice::of(stock, b),
+            battlement: run::Battlement::of(b, px),
             beams: shell
                 .frame
                 .map_or(0, |f| stock.material(f.material.index).ramp.index),
@@ -743,6 +745,7 @@ impl<'a> House<'a> {
             let gate = self.portal(fx, fy).filter(|_| within);
             if let Some(gate) = gate {
                 gate.doors(inside.0 as u8, out);
+                gate.rubble(inside.0 as u8, out);
                 if gate.cut() {
                     continue;
                 }
@@ -819,12 +822,13 @@ impl<'a> House<'a> {
                     }
                     if rim.0 < ring && (!ruin || self.stands(inside.0, fx, fy) >= 1.0) {
                         let along = if rim.1 { y } else { x };
-                        // Half a tile from one crenel to the next, counted so that corners are high.
-                        let quarter = (self.px / 4.0) as i32;
-                        let gap = (along + quarter / 2).div_euclid(quarter) % 2 != 0;
-                        let (gap, from) = self.crenel(fx, fy, rim.1).unwrap_or((gap, height));
-                        let gap = crenels && (gap || gate.is_some_and(|g| g.broken_crown()));
-                        let up = parapet * self.px * if gap { 0.45 } else { 1.0 };
+                        let (gap, from) = self.crenel(fx, fy, rim.1).unwrap_or_else(|| {
+                            (
+                                self.battlement.tooth(along as f32 + 0.5).rem_euclid(2) != 0,
+                                height,
+                            )
+                        });
+                        let up = parapet * self.px * self.battlement.rise(crenels && gap);
                         out.push(Slab {
                             kind: Kind::Parapet,
                             block: inside.0 as u8,
@@ -1147,7 +1151,7 @@ pub fn filled(stock: &Stock, b: &Building) -> Vec<u8> {
 
 #[cfg(test)]
 pub fn walls(stock: &Stock, b: &Building) -> (u16, u16) {
-    Choice::of(&stock.shells[b.shell as usize], b).walls()
+    Choice::of(stock, b).walls()
 }
 
 /// Ground that the things on its roof take, in pixels: west, north, east, south.
@@ -1162,7 +1166,7 @@ pub fn on_roof(stock: &Stock, b: &Building) -> Vec<[i32; 4]> {
 
 #[cfg(test)]
 pub fn roof(stock: &Stock, b: &Building) -> u16 {
-    Choice::of(&stock.shells[b.shell as usize], b).roof
+    Choice::of(stock, b).roof
 }
 
 fn index<T>(r: Option<Ref<T>>) -> u16 {

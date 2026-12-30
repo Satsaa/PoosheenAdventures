@@ -154,6 +154,11 @@ impl Tileset {
                 built,
                 spans: content.spans.iter().map(|(_, _, s)| s.clone()).collect(),
                 shells: content.shells.iter().map(|(_, _, s)| s.clone()).collect(),
+                fortifications: content
+                    .settlements
+                    .iter()
+                    .filter_map(|(_, _, s)| s.walls)
+                    .collect(),
                 plans: Vec::new(),
                 pieces: shell::Pieces::default(),
             },
