@@ -53,6 +53,7 @@ pub struct Tale<'c> {
     pub calendar: Calendar,
     pub people: Vec<Person>,
     pub quests: Vec<Quest>,
+    pets: Vec<notes::Pet>,
     pub(crate) hunts: Vec<(u16, Spot)>,
     voices: voices::Voices<'c>,
     /// Who lives where.
@@ -102,6 +103,13 @@ pub struct Shop {
 }
 
 impl<'c> Tale<'c> {
+    fn pet_of(&self, owner: PersonId) -> Option<&notes::Pet> {
+        self.pets
+            .binary_search_by_key(&owner, |pet| pet.owner)
+            .ok()
+            .map(|n| &self.pets[n])
+    }
+
     /// Works out who lives in the world and what they ask for.
     pub fn tell(facts: Facts, content: &'c Content) -> Self {
         let harmless = Harmless::new(&facts, content, &Asked::new(content));
@@ -114,6 +122,7 @@ impl<'c> Tale<'c> {
             calendar,
             people,
             quests: Vec::new(),
+            pets: Vec::new(),
             hunts: Vec::new(),
             voices: voices::Voices::default(),
             towns: BTreeMap::new(),

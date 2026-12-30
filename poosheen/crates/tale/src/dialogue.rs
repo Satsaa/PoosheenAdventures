@@ -459,6 +459,34 @@ impl View<'_, '_> {
                 Action::Ask(p, self.quote(p, said.text)),
             );
         }
+        if let Some(pet) = self.tale.pet_of(p) {
+            let at = self.tale.whereabouts(p, self.req.time, &self.preview.story);
+            let name = &pet.name;
+            let nearby = pet.beside(self.tale.facts.spot(at.place, at.stand)) != pet.home;
+            let line = if pet.visits.is_empty() {
+                format!(
+                    "{name} stays home. I leave a little hollow in the quilt when I get up. By bedtime it’s a good deal wider."
+                )
+            } else if nearby {
+                format!(
+                    "See who’s come along? I used to call for {name} when I went out. Now I get called if I’m late."
+                )
+            } else if at.place == me.home {
+                format!(
+                    "{name} watches my shoes. Slippers mean we stay in. The minute I touch a lace, there’s a little face at the door."
+                )
+            } else {
+                format!(
+                    "{name} is home today. Some days we go together. It takes twice as long. We have to stop and look at everything."
+                )
+            };
+            menu.add(
+                "pet",
+                "ask",
+                format!("Tell me about {name}."),
+                Action::Ask(p, self.quote(p, line)),
+            );
+        }
         if let Some(work) = me.work {
             let at = self.tale.facts.name(self.tale.content, work);
             menu.add(
@@ -929,6 +957,15 @@ impl View<'_, '_> {
                 calling: self.tale.calling(i as u32),
             })
             .collect();
+        // A pet's name is searchable in People alongside its owner's trade.
+        for pet in &self.tale.pets {
+            if let Some(owner) = people.get_mut(pet.owner as usize) {
+                if !owner.calling.is_empty() {
+                    owner.calling.push_str(" · ");
+                }
+                owner.calling.push_str(&format!("Owner of {}", pet.name));
+            }
+        }
         people.sort_by_cached_key(|p| {
             let at = moment.whereabouts(p.id, self.req.time);
             at.asleep || at.walks.is_some()

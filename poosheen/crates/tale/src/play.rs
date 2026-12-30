@@ -62,7 +62,6 @@ pub struct Play {
     /// By person, their own number among things, and the thing on the map they play instead of.
     cast: Vec<Option<(u32, u32)>>,
     guests: u32,
-    pets: Vec<Pet>,
     paths: Paths,
     homes: Homes,
     wild: Wild,
@@ -154,10 +153,10 @@ impl Play {
             .collect();
         turns.sort_by(f32::total_cmp);
         turns.dedup();
+        tale.pets = notes.pets;
         let story = Story::default();
         Some(Self {
             cast: notes.cast,
-            pets: notes.pets,
             guests: notes.guests,
             world: world.clone(),
             preview: Mutex::new(Preview::new(story.clone())),
@@ -331,7 +330,7 @@ impl Play {
                 add(to, Some(walk));
             }
         }
-        for pet in &self.pets {
+        for pet in &self.tale.pets {
             let w = &folk[pet.owner as usize];
             let next = self.pet(pet, w, area, t, out);
             until = until.min(next);
@@ -817,11 +816,7 @@ impl Stage for Play {
             _ => "",
         };
         let facts = &self.tale.facts;
-        let pet = self
-            .pets
-            .binary_search_by_key(&i, |p| p.owner)
-            .ok()
-            .map(|n| &self.pets[n]);
+        let pet = self.tale.pet_of(i);
         let mut about = about.to_owned();
         if let Some(pet) = pet {
             if animal {
