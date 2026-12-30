@@ -115,6 +115,9 @@ fn slant(a: &mut Area, rising: bool, lo: i32, hi: i32, c: Cell) {
 type Sheet = (&'static str, fn(&mut Studio));
 
 const SHEETS: &[Sheet] = &[
+    ("mouths", mouths),
+    ("bank", high_bank),
+    ("gates", gates),
     ("grounds", grounds),
     ("meadows", meadows),
     ("meetings", meetings),
@@ -147,7 +150,9 @@ fn main() {
     let out = PathBuf::from(args.next().unwrap_or_else(|| "out/tiles".into()));
     let px = args.next().map_or(32, |s| s.parse().unwrap());
     std::fs::create_dir_all(&out).unwrap();
-    let content = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
+    let content = std::env::var_os("CONTENT")
+        .map_or_else(Content::embedded, |root| Content::folder(Path::new(&root)))
+        .unwrap_or_else(|p| panic!("{}", p.join("\n")));
     let mut s = Studio {
         set: Tileset::new(&content, px),
         palette: art::Palette::new(&content.ramps),
@@ -1161,7 +1166,9 @@ fn roofed(
     line: content::RoofLine,
 ) -> (Studio, &'static str) {
     let name = "shop";
-    let mut content = Content::embedded().unwrap_or_else(|p| panic!("{}", p.join("\n")));
+    let mut content = std::env::var_os("CONTENT")
+        .map_or_else(Content::embedded, |root| Content::folder(Path::new(&root)))
+        .unwrap_or_else(|p| panic!("{}", p.join("\n")));
     let shell = content.shells.find(name).unwrap();
     let m = content.materials.find(material).unwrap();
     let roof = &mut content.shells[shell].roof;
@@ -1486,5 +1493,72 @@ fn timings(s: &mut Studio) {
             "{}: {n} instances laid in {middle:?} (best {best:?}); {new} pieces baked in {all:?}, on one thread in {sum:?} and the longest in {longest:?}",
             a.name,
         );
+    }
+}
+
+/// A river entering the back and side of a chamber, with and without a fall.
+fn mouths(s: &mut Studio) {
+    let mut a = Area::new("mouths", AreaKind::Cave, 19, 13);
+    room(
+        &mut a,
+        &octagon(3, 4, 13, 6, 1),
+        s.m("rock"),
+        s.m("cave_floor"),
+    );
+    let wet = s.liquid("water", 1, 0);
+    fill(&mut a, &octagon(6, 4, 3, 6, 0), wet);
+    fill(&mut a, &octagon(12, 4, 2, 4, 0), wet);
+    fill(&mut a, &octagon(8, 6, 8, 2, 0), wet);
+    for x in 6..9 {
+        *a.tile_mut(Point::new(x, 3)).unwrap() = core_::Tile::all(Cell {
+            form: Form::Fall {
+                flow: Dir8::S,
+                row: 0,
+            },
+            ..wet
+        });
+    }
+    s.save("mouths", &a);
+}
+
+fn high_bank(s: &mut Studio) {
+    let mut a = blank("bank", AreaKind::Surface, 22, 14, s.floor("meadow", 3));
+    raise(
+        &mut a,
+        &octagon(1, 1, 20, 7, 2),
+        3,
+        s.m("rock"),
+        s.m("grass"),
+    );
+    s.save("bank", &a);
+}
+
+fn gates(s: &mut Studio) {
+    for shell in ["town_wall", "abbey_wall", "brick_curtain", "old_curtain"] {
+        let mut a = blank("gate", AreaKind::Surface, 16, 8, s.floor("grass", 0));
+        fill(&mut a, &octagon(4, 0, 3, 8, 0), s.floor("cobble", 0));
+        let mut b = building(s, shell, (1, 4), &["###   #### ###"], 2, 1, 12, 0);
+        let height = s.content.shells[content::Ref::new(b.shell)].storey_of(2, 2, 2);
+        b.stands = vec![
+            core_::Stand {
+                walk: [(height * core_::Stand::PARTS as f32).round() as i16; 2],
+                ..Default::default()
+            };
+            b.cells.len()
+        ];
+        for x in [3, 4, 5, 10] {
+            b.stands[x].gate = Some(core_::Gate {
+                kind: if x == 10 {
+                    core_::Opening::Breach
+                } else {
+                    core_::Opening::Doors
+                },
+                row: true,
+                ..Default::default()
+            });
+        }
+        a.buildings.push(b);
+        core_::join(&mut a.buildings);
+        s.save(shell, &a);
     }
 }

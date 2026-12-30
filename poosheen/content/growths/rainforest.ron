@@ -7,5 +7,5 @@
     stands: (0.66, 12),
     near: [(Way, 0.35), (Water, 1.15)],
     of: [("palm", 4), ("stilt-tree", 1.6), ("fern", 1), ("lobster-claw", 0.8), ("hollow-tree", 0.15)],
-    kin: [("palmy", 6), ("broadleaf", 5), ("braided", 2), ("drooping", 2), ("great-one", 0.23)],
+    kin: [("palmy", 6), ("broadleaf", 5), ("braided", 2), ("drooping", 2), ("old-growth", 0.72), ("cathedral-tree", 0.18)],
 )
