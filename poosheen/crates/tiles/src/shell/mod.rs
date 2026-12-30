@@ -727,7 +727,10 @@ impl<'a> House<'a> {
             });
             let arch = self.arch(fx, fy).filter(|_| within);
             let low = arch.map_or_else(|| self.base(fx, fy), |a| a.0 as i32);
-            let roofed = self.roofed(tower, x, y);
+            // The walk is thick enough to close the risers, but ends at the parapet.
+            // At the outer face its paving would repeat down the wall in dark stripes.
+            let ring = (0.2 * self.px).round();
+            let roofed = self.roofed(tower, x, y) && (run.is_none() || rim.0 >= ring);
             let thick = (0.1 * self.px).round();
             if within {
                 // The roof lies on it.
@@ -765,7 +768,6 @@ impl<'a> House<'a> {
             }
             match k.roof {
                 RoofForm::Flat { parapet, crenels } if within => {
-                    let ring = (0.2 * self.px).round();
                     if roofed {
                         // Holes show how thick it is. Over the walls that would be a band around the house.
                         let thick = if run.is_some() {

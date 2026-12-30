@@ -321,7 +321,7 @@ impl House<'_> {
         if built.is_some_and(|b| !b.bare) {
             return (ink, frame, material);
         }
-        if self.over <= 0.0 && h.under < (p * 0.09) as i32 {
+        if !self.runs() && self.over <= 0.0 && h.under < (p * 0.09) as i32 {
             ink.step -= 2.0;
         } else if self.b.ruin > 0 {
             // Green creeps up what nobody mends.
