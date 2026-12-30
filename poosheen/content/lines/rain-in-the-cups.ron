@@ -1,0 +1,12 @@
+(
+    about: "Travellers remember the rain even on a dry walk home.",
+    who: (any: ["traveller", "outdoorsy", "sailor", "post", "young"], never: ["monke"]),
+    weight: 1.4,
+    find: [Place("spot", (all: ["jungle"], any: ["wild"], near: "me"))],
+    says: [
+        "It takes the rain a day to come down through the leaves at {spot}. We had lovely weather overhead and yesterday down the back of my neck.",
+        "If you drink out of a red flower in {spot.region}, look first. I got as far as lifting one to my lips before a little foot pushed me away.",
+        "The trees by {spot} stand about on their toes. I thought they were trying to see over one another. Then the river came up.",
+    ],
+    plain: ["{spot} lies {spot.way}, in the jungle of {spot.region}."],
+)

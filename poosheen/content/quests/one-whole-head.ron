@@ -1,0 +1,74 @@
+(
+    name: "One whole head",
+    about: "An invitation to supper from a vampire. There is a fold in the menu.",
+    weight: 2.8,
+    find: [
+        Person("guest", (any: ["cook", "innkeeper", "farmer", "gardener", "old"])),
+        Place("table", (all: ["vampiric"], any: ["wild"], near: "guest")),
+        Thing("bulb", (all: ["garlic"])),
+    ],
+    asks: ["A vampire has asked me to supper at {table}. I asked what we were having. It sent back a drawing of a knife and fork. Would you go and see? I should like to know which side of the plate I'm on."],
+    questions: [(
+        who: "guest", question: "How did you get the invitation?",
+        answer: "By hand. A very cold hand, feeling about for the letter box. I put my hand through from the inside and we shook.",
+    )],
+    rumours: [
+        "{guest} has had a letter from the vampire marches. Good thick paper. Two little holes where the seal ought to be.",
+        "I caught {guest} reading a book on table manners. Upside down. That's how they read them in {table.region}, apparently.",
+    ],
+    steps: [
+        (
+            act: Take("bulb", "table"),
+            objective: "Take the garlic holding down the menu at {table}",
+            log: "Look for a folded slip of paper under a white bulb in {table.region}.",
+            reminder: "If you see a great big pot, would you mind measuring it? I'm about this far across.",
+            optional: [(
+                act: Go("table"), hours: (19, 5),
+                objective: "Watch the table being laid after dark",
+                says: ["A vampire sets out two bowls. It sits in one chair, then in the other. It tries them both again and puts a cushion on the one facing the view."],
+            )],
+            says: ["A bulb of garlic holds down a slip of paper. 'For the soup. Two onions. One whole head of' ... The rest is tucked into the papery skin of the bulb. You take both."],
+        ),
+        (
+            act: Give(what: "bulb", to: "guest"),
+            objective: "Bring {guest} the garlic with the folded menu",
+            questions: [(
+                who: "guest", question: "Why would a vampire keep garlic?",
+                answer: "I keep a jar of mustard for visitors. I can hardly bear to look at the stuff myself.",
+            )],
+            says: ["One whole head of ... GARLIC. Oh, lovely little word. And here on the back, 'Please bring a story. I have eaten alone for a hundred years.' I do know a very good story about an onion."],
+        ),
+    ],
+    decision: "I've got a very good story about an onion. I'd like to tell it. I'm still a little afraid.",
+    ends: [
+        (
+            choice: "I'll come to supper with you.",
+            steps: [
+                (act: Talk("guest"), says: ["Oh, would you? You can do the voice of the onion."]),
+                (
+                    act: Lead("guest", "table"), hours: (19, 5),
+                    objective: "Walk {guest} to supper at {table}",
+                    log: "Arrive after dark with a story for the host.",
+                    says: ["At the sight of two guests the vampire looks stricken. Then it fetches a third bowl, puts its own cushion on an upturned pail and sits down to listen."],
+                ),
+            ],
+            says: ["You had to go and make the onion stammer. I got soup up my nose. Our host went quite pink. Says it hasn't done that in years."],
+            callback: "There's a pail outside my door with your name on it. Supper tomorrow, if you're free.",
+            later: ["{guest} goes to supper in {table.region} now. Ask {guest.them} for an impression of a vampire doing an impression of an onion."],
+        ),
+        (
+            choice: "Write it down. I'll deliver it with your regrets.",
+            steps: [
+                (act: Talk("guest"), says: ["There. I drew a little onion in the margin every time you're meant to cry."]),
+                (
+                    act: Go("table"),
+                    objective: "Leave the story at {table}",
+                    says: ["You tuck the pages under a bowl. From beneath the tablecloth a pale finger slides out to hold your place while you straighten the corners."],
+                ),
+            ],
+            says: ["A reply already! Eight pages on the childhood of a turnip. It's a serial. Oh, I hope it's a long one."],
+            callback: "The turnip has gone to sea. I've stayed up three nights waiting for the post.",
+            later: ["{guest} and a vampire are writing a book together. The post runner knows how it ends and won't say."],
+        ),
+    ],
+)
