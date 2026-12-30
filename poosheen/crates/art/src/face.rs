@@ -78,96 +78,315 @@ pub const fn near(a: (i32, i32), b: (i32, i32)) -> bool {
     (a.0 - b.0).abs() <= 1 && (a.1 - b.1).abs() <= 1
 }
 
-/// Sample the continuous lid and iris in the final pixel grid. Resampling an
-/// already stepped lid gives it teeth when the head rolls. The pupil and
-/// reflection each occupy a single run of connected pixels in their own axis.
-fn scowl(mark: &Mark, dark: usize, center: [f32; 2], axes: [f32; 4], size: [i32; 2]) -> Vec<Dot> {
+/// A sample of a socket, measured in the plane of the head. Coverage
+/// determines which pixels are kept, never the colour they are painted.
+struct Cell {
+    at: (i32, i32),
+    u: f32,
+    v: f32,
+    cover: u16,
+}
+
+fn edge(a: (i32, i32), b: (i32, i32)) -> bool {
+    (a.0 - b.0).abs() + (a.1 - b.1).abs() == 1
+}
+
+/// Keep the area of the projected design to the nearest pixel. In a thin
+/// diagonal cut two high-coverage cells can meet at a corner. Grow through
+/// the best shared edge first so a highlight cannot break off in motion.
+fn contiguous(cells: &mut [Cell], count: usize) -> usize {
+    let count = count.min(cells.len());
+    for i in 1..count {
+        let (kept, rest) = cells.split_at_mut(i);
+        let Some(next) = rest
+            .iter()
+            .position(|p| kept.iter().any(|q| edge(p.at, q.at)))
+        else {
+            return i;
+        };
+        rest[..=next].rotate_right(1);
+    }
+    count
+}
+
+/// A short diagonal may need an extra pixel to bridge two rows. Choose
+/// between adjacent whole-pixel areas by comparing centre and spread
+/// against the subpixel coverage. Spread keeps both tips of the cut.
+fn slit_len(cells: &mut [Cell], n_max: usize, target: usize) -> usize {
+    if target < 3 || n_max < target {
+        return n_max.min(target);
+    }
+    let mut total = 0.;
+    let mut x = 0.;
+    let mut y = 0.;
+    for p in cells.iter() {
+        let w = p.cover as f32;
+        total += w;
+        x += w * p.at.0 as f32;
+        y += w * p.at.1 as f32;
+    }
+    let offset = |p: &Cell| (p.at.0 as f32 - x / total, p.at.1 as f32 - y / total);
+    let radius = (cells
+        .iter()
+        .map(|p| {
+            let (x, y) = offset(p);
+            (x * x + y * y) * p.cover as f32
+        })
+        .sum::<f32>()
+        / total)
+        .sqrt();
+    let cost = |n: usize, omit: usize| {
+        let (mut x, mut y, mut r) = (0., 0., 0.);
+        for (i, p) in cells[..n].iter().enumerate() {
+            if i == omit {
+                continue;
+            }
+            let (dx, dy) = offset(p);
+            x += dx;
+            y += dy;
+            r += dx * dx + dy * dy;
+        }
+        let count = (n - usize::from(omit < n)) as f32;
+        (x * x + y * y) / (count * count)
+            + 2. * ((r / count).sqrt() - radius).powi(2)
+            + 0.06 * (count - target as f32).abs()
+    };
+    let mut best = cost(target, target);
+    let mut result = (target, target);
+    for n in target..=n_max {
+        for (i, p) in cells[..n].iter().enumerate() {
+            // Removing a corner with both neighbours joined through
+            // the opposite corner cannot split a diagonal into two.
+            let (x, y) = p.at;
+            let (mut dx, mut dy, mut degree) = (0, 0, 0);
+            for q in &cells[..n] {
+                if edge(p.at, q.at) {
+                    dx += q.at.0 - x;
+                    dy += q.at.1 - y;
+                    degree += 1;
+                }
+            }
+            if degree != 1
+                && !(degree == 2
+                    && dx != 0
+                    && dy != 0
+                    && cells[..n].iter().any(|q| q.at == (x + dx, y + dy)))
+            {
+                continue;
+            }
+            let score = cost(n, i) + 0.005 * (p.cover as f32 - cells[n - 1].cover as f32).max(0.);
+            if score < best {
+                best = score;
+                result = (n - 1, i);
+            }
+        }
+        let score = cost(n, n);
+        if score < best {
+            best = score;
+            result = (n, n);
+        }
+    }
+    let (n, i) = result;
+    if i < n {
+        cells.swap(i, n);
+    }
+    n
+}
+
+/// Equal area can still leave an isolated tooth on a long flat edge,
+/// or a plus sign where a pupil should be. Move a tip into a corner
+/// with two neighbours. Preserve the count and never remove a bridge.
+fn smooth(cells: &mut [Cell], n: usize, pupil: bool) {
+    if n < 4 || n >= cells.len() {
+        return;
+    }
+    let neighbours = |p: &Cell, kept: &[Cell]| kept.iter().filter(|q| edge(p.at, q.at)).count();
+    for _ in 0..3 {
+        let (kept, rest) = cells.split_at_mut(n);
+        let swap = kept.iter().enumerate().rev().take(24).find_map(|(i, tip)| {
+            if neighbours(tip, kept) != 1 {
+                return None;
+            }
+            let j = rest.iter().position(|p| {
+                (pupil || tip.cover <= p.cover + 8)
+                    && !edge(p.at, tip.at)
+                    && neighbours(p, kept) >= 2
+            })?;
+            Some((i, j))
+        });
+        let Some((tip, next)) = swap else {
+            break;
+        };
+        std::mem::swap(&mut kept[tip], &mut rest[next]);
+    }
+}
+
+/// Project the shape once, using the original (unrounded) socket radii.
+/// Classifying a second grid of already rounded eye pixels lets a rotating
+/// lid grow teeth, especially when the eye is wider than it is tall.
+fn projected(
+    mark: &Mark,
+    look: Gaze,
+    dark: usize,
+    center: [f32; 2],
+    axes: [f32; 4],
+    size: [f32; 2],
+) -> Vec<Dot> {
     let [a, b, c, d] = axes;
     let [cx, cy] = center;
-    let [w, h] = size.map(|n| n as f32);
+    let [w, h] = size;
     let det = a * d - b * c;
-    let (rx, ry) = (0.5 * (a * w).hypot(b * h), 0.5 * (c * w).hypot(d * h));
-    let mut dots = Vec::new();
+    let (rx, ry) = (
+        0.5 * (a.abs() * w + b.abs() * h),
+        0.5 * (c.abs() * w + d.abs() * h),
+    );
+    let large = w.round().max(h.round()) >= 8.;
+    let uv = |x: f32, y: f32| {
+        (
+            (d * x - b * y) * 2. / (det * w),
+            (a * y - c * x) * 2. / (det * h),
+        )
+    };
+    let aperture = |u: f32, v: f32| match look {
+        Gaze::Scowl => u * u + v * v <= 1. && v > -0.30 + 0.45 * u,
+        Gaze::Slit | Gaze::Cat => {
+            u.abs() < 1. && (v - 0.05 - 0.32 * u).abs() < 0.34 * (1. - 0.8 * u * u)
+        }
+        Gaze::Ember => {
+            (u - 0.1).powi(2) + (v - 0.05).powi(2) < if large { 0.62 * 0.62 } else { 0.46 * 0.46 }
+        }
+    };
+    const S: usize = 6;
+    let taps: [[(_, _); S]; S] = std::array::from_fn(|i| {
+        std::array::from_fn(|j| {
+            let sub = |n: usize| (n as f32 + 0.5) / S as f32 - 0.5;
+            uv(sub(i), sub(j))
+        })
+    });
+    let mut cells = Vec::new();
+    let mut socket = Vec::new();
+    let mut total = 0usize;
     for y in (cy - ry).floor() as i32..(cy + ry).ceil() as i32 {
         for x in (cx - rx).floor() as i32..(cx + rx).ceil() as i32 {
-            let (dx, dy) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
-            let u = (d * dx - b * dy) * 2.0 / (det * w);
-            let v = (a * dy - c * dx) * 2.0 / (det * h);
-            if u * u + v * v <= 1.0 && v > -0.30 + 0.45 * u {
-                let tone = if v > 0.0 && u * u + (v + 1.6 / h).powi(2) > 1.0 {
-                    LOW
-                } else {
-                    PLAIN
-                };
-                dots.push(Dot {
+            let (u, v) = uv(x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+            let cover = taps
+                .iter()
+                .flatten()
+                .filter(|&&(du, dv)| aperture(u + du, v + dv))
+                .count();
+            if look == Gaze::Ember && u * u + v * v <= 1. {
+                socket.push((x, y));
+            }
+            if cover > 0 {
+                cells.push(Cell {
                     at: (x, y),
-                    skin: mark.skin,
-                    tone,
+                    u,
+                    v,
+                    cover: cover as u16,
+                });
+                total += cover;
+            }
+        }
+    }
+    cells.sort_by(|p, q| {
+        q.cover.cmp(&p.cover).then_with(|| {
+            let dist = |p: &Cell| p.u * p.u + p.v * p.v;
+            dist(p).total_cmp(&dist(q))
+        })
+    });
+    let cut = matches!(look, Gaze::Slit | Gaze::Cat);
+    // Integrate the tapered cut over the full width before rounding.
+    let target = if cut {
+        (w * h * det.abs() * 0.34 * (1. - 0.8 / 3.)).round() as usize
+    } else {
+        (total + S * S / 2) / (S * S)
+    };
+    let count = if cut && target <= 32 {
+        let n = contiguous(&mut cells, target + 1);
+        slit_len(&mut cells, n, target)
+    } else {
+        contiguous(&mut cells, target)
+    };
+    if !cut {
+        smooth(&mut cells, count, false);
+    }
+    cells.truncate(count);
+    let mut dots: Vec<_> = cells
+        .iter()
+        .map(|p| {
+            let tone = match look {
+                Gaze::Scowl => {
+                    if p.v > 0. && p.u * p.u + (p.v + 1.6 / h).powi(2) > 1. {
+                        LOW
+                    } else {
+                        PLAIN
+                    }
+                }
+                Gaze::Ember => {
+                    let r = (p.u - 0.1).hypot(p.v - 0.05);
+                    if r < 0.24 {
+                        LIGHT
+                    } else if r < 0.46 {
+                        PLAIN
+                    } else {
+                        LOW
+                    }
+                }
+                Gaze::Cat | Gaze::Slit => {
+                    if (p.v - 0.05 - 0.32 * p.u).abs() < 0.12 && p.u.abs() < 0.6 {
+                        LIGHT
+                    } else {
+                        PLAIN
+                    }
+                }
+            };
+            Dot {
+                at: p.at,
+                skin: mark.skin,
+                tone,
+            }
+        })
+        .collect();
+    if look == Gaze::Ember {
+        // The glimmer sits inside a larger dark, round socket.
+        for at in socket {
+            if !cells.iter().any(|cell| cell.at == at) {
+                dots.push(Dot {
+                    at,
+                    skin: dark,
+                    tone: PLAIN,
                 });
             }
         }
     }
-    // Trim isolated points at the two intersections of lid and iris. A
-    // narrow eye in profile may only be two pixels across, so leave it alone.
-    if dots.len() >= 16 {
-        let mask: std::collections::HashSet<_> = dots.iter().map(|p| p.at).collect();
-        dots.retain(|p| {
-            let (x, y) = p.at;
-            [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
-                .iter()
-                .filter(|at| mask.contains(*at))
-                .count()
-                >= 2
-        });
-    }
-    let project = |u: f32, v: f32| {
-        (
-            cx + 0.5 * (u * w * a + v * h * b),
-            cy + 0.5 * (u * w * c + v * h * d),
-        )
-    };
-    if w >= 8.0 {
-        let (mx, my) = project(0.0, 0.31);
-        let upright = d.abs() >= b.abs();
-        let (major, minor, tilt) = if upright {
-            (my, mx, b / d)
-        } else {
-            (mx, my, d / b)
-        };
-        let length = (0.30 * h * d.abs().max(b.abs())).round().max(1.0) as i32;
-        let width = (0.19 * w * det.abs() / b.hypot(d)).round().max(1.0) as i32;
-        let start = (major - 0.5 * length as f32).round() as i32;
-        let origin = (minor - 0.5 * width as f32).round() as i32;
-        let mut last = None;
-        for i in 0..length {
-            // Snap the pupil centre once. Otherwise a fractional translation
-            // can turn even a tiny tilt into a zigzag across three rows.
-            let shift = tilt * (i as f32 - 0.5 * (length - 1) as f32);
-            let from = origin + shift.round() as i32;
-            let prior = last.unwrap_or(from);
-            for j in from.min(prior + width - 1)..=prior.max(from + width - 1) {
-                let at = if upright {
-                    (j, start + i)
-                } else {
-                    (start + i, j)
-                };
-                if let Some(dot) = dots.iter_mut().find(|p| p.at == at) {
+    if look == Gaze::Scowl {
+        if large {
+            // The dark pupil covers 19% by 30% of the socket. Allocate
+            // that area once, rather than rounding both axes independently.
+            // Leave one coloured pixel between pupil and eyelid.
+            let goal = (0.19 * 0.30 * w * h * det.abs()).round() as usize;
+            cells.retain(|p| dots.iter().filter(|q| edge(p.at, q.at)).count() == 4);
+            let score = |p: &Cell| (p.u / 0.19).powi(2) + ((p.v - 0.31) / 0.30).powi(2);
+            cells.sort_by(|p, q| score(p).total_cmp(&score(q)));
+            let n = contiguous(&mut cells, goal);
+            smooth(&mut cells, n, true);
+            for dot in &mut dots {
+                if cells[..n].iter().any(|p| dot.at == p.at) {
                     dot.skin = dark;
                     dot.tone = PLAIN;
                 }
             }
-            last = Some(from);
         }
-    }
-    let (lx, ly) = project(-0.54, 0.02);
-    let r = if w >= 12.0 { 1.0 } else { 0.5 };
-    let (x, y) = ((lx - r).round() as i32, (ly - r).round() as i32);
-    for dot in &mut dots {
-        if dot.skin != dark
-            && (x..x + (2.0 * r) as i32).contains(&dot.at.0)
-            && (y..y + (2.0 * r) as i32).contains(&dot.at.1)
-        {
-            dot.tone = LIGHT;
+        let r = if w >= 12. { 1.0 } else { 0.5 };
+        let x = (cx - 0.27 * w * a + 0.01 * h * b - r).round() as i32;
+        let y = (cy - 0.27 * w * c + 0.01 * h * d - r).round() as i32;
+        for dot in &mut dots {
+            if dot.skin != dark
+                && (x..x + (2. * r) as i32).contains(&dot.at.0)
+                && (y..y + (2. * r) as i32).contains(&dot.at.1)
+            {
+                dot.tone = LIGHT;
+            }
         }
     }
     dots
@@ -222,10 +441,10 @@ fn eye(mark: &Mark, head: &Joint, out: V3, size: [f32; 2], camera: Camera) -> Ve
     // Place relative to the same snapped joint as the head. Inverse mapping
     // visits each destination pixel once, even when the head rolls.
     let [cx, cy] = camera.flat(add(head.at, out)).map(|p| p * camera.px);
-    if let Some((Gaze::Scowl, dark)) = mark.look
+    if let Some((look, dark)) = mark.look
         && w.min(h) >= RIM
     {
-        return scowl(mark, dark, [cx, cy], [a, b, c, d], [w, h]);
+        return projected(mark, look, dark, [cx, cy], [a, b, c, d], size);
     }
     let extent =
         |u: f32, v: f32| u.abs() * (w as f32 * 0.5 + 1.0) + v.abs() * (h as f32 * 0.5 + 1.0);
@@ -306,11 +525,20 @@ pub fn stamps(model: &Model, joints: &[Joint], camera: Camera, px: u16) -> Vec<S
                     2.0 * mark.shape.reach(axis) * joints[own].scale[i] * camera.px
                 });
                 let reach = (0.65 * size[0].max(size[1]) + 1.0) / camera.px;
-                // Count against the unturned design. A nearly hidden eye
-                // should not leave a bright streak without a pupil.
                 let [w, h] = size.map(|v| v.round().max(1.0) as i32);
-                let min_lit = mark.look.map_or(0, |(look, _)| {
-                    let area = (0..h)
+                let pixels = eye(mark, head, out, size, camera);
+                let min_lit = mark.look.map_or(0, |(look, dark)| {
+                    // Occlusion is relative to the projected aperture. A
+                    // turned eye may already be much thinner than the design.
+                    if w.min(h) >= RIM {
+                        return pixels
+                            .iter()
+                            .filter(|p| p.skin != dark)
+                            .count()
+                            .div_ceil(3)
+                            .max(2);
+                    }
+                    (0..h)
                         .flat_map(|y| (0..w).map(move |x| (x, y)))
                         .filter(|&(x, y)| {
                             matches!(
@@ -318,16 +546,10 @@ pub fn stamps(model: &Model, joints: &[Joint], camera: Camera, px: u16) -> Vec<S
                                 Some(Ink::Low | Ink::Lit | Ink::Bright)
                             )
                         })
-                        .count();
-                    area.div_ceil(3)
+                        .count()
+                        .div_ceil(3)
                 });
-                let rim = w.max(h) >= RIM;
-                (
-                    eye(mark, head, out, size, camera),
-                    reach + 0.02,
-                    min_lit,
-                    rim,
-                )
+                (pixels, reach + 0.02, min_lit, w.max(h) >= RIM)
             } else {
                 if dot(out, camera.away()) > -0.02 {
                     continue;
