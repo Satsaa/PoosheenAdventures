@@ -48,8 +48,10 @@ test('the 244.6° pentagon keeps the last column together at 157.4° tilt',()=>{
     [5.990865,6.630779],[-3.803155,7.662022]]
   const raw=balanceSpans(areas(polygon,n),n,1,polygon)
   for(const mask of [raw,supportedMask(raw,n,1)]){
-    assert.equal(mask.reduce((a,b)=>a+b),178)
-    assert.equal(strips(mask,n)[n/2+6].slice(n/2+2,n/2+6),'1100')
+    // The following two cells are only 46% and 31% covered. Neither
+    // should borrow coverage from the opposite side of the pentagon.
+    assert.deepEqual(mask,Uint8Array.from(areas(polygon,n),v=>+(v>.5)))
+    assert.equal(strips(mask,n)[n/2+6].slice(n/2+1,n/2+6),'11000')
     for(const step of [1,n]){
       for(const row of strips(mask,step))assert.doesNotMatch(row,/10+1/)
     }
@@ -93,5 +95,23 @@ test('triangle corners follow their medians and a shared diagonal has a single o
   for(let y=-6;y<6;y++)for(let x=-6;x<6;x++){
     const bit=mask[(n/2+y)*n+n/2+x]
     assert.ok(bit===1||bit===2)
+  }
+})
+
+test('straight sides of the 44.7° box stay independent of the opposite edge',()=>{
+  const size=64
+  // Projected silhouette at 140.2° tilt, −13.1° yaw and offset (0.19, 0.38).
+  const box=[[-24.034124,.962481],[-8.90274,-14.328195],[7.887068,-22.272459],
+    [24.414125,-.202481],[9.28274,15.088195],[-7.507068,23.032457]]
+  for(const shift of [0,.15,-.15]){
+    const polygon=box.map(([x,y])=>[x>0?x+shift:x,y])
+    const f=areas(polygon,size)
+    for(const local of [false,true]){
+      const {mask}=sampleParts([{polygon,axis:[0,0]}],size,true,true,new Float32Array(2*size*size),local,false)
+      for(let y=-15;y<=18;y++)for(let x=-25;x<-5;x++){
+        const k=(y+size/2)*size+x+size/2
+        assert.equal(mask[k],+(f[k]>.5),'left edge at '+[x,y,shift,local])
+      }
+    }
   }
 })

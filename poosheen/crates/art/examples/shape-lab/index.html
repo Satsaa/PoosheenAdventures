@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shape inspector · Poosheen</title>
-<link rel="stylesheet" href="shapes.css?v=parts1">
+<link rel="stylesheet" href="shapes.css?v=parts2">
 <body>
 <header><a href="../#rig">← World review</a><span>Poosheen / Renderer</span></header>
 <main>
@@ -50,7 +50,7 @@
 <label><input type="checkbox" id="diff"> Errors</label>
 <label hidden><input type="checkbox" id="earlier"> Earlier bake</label>
 </div>
-<div id="examples"><a href="?kind=2&amp;size=26&amp;sides=3&amp;turn=15&amp;area=1&amp;balance=1&amp;directions=1">Triangle</a><a href="?kind=6&amp;size=32&amp;width=4&amp;turn=31&amp;span=22&amp;thick=3&amp;depth=1&amp;balance=1&amp;area=1&amp;edge=0">Crossing</a><a href="?kind=9&amp;size=42&amp;turn=12&amp;area=1&amp;balance=1&amp;edge=0">Branches</a><a href="?turn=49.1&amp;yaw=-10.9&amp;size=28&amp;x=0.19&amp;y=0.38&amp;kind=1&amp;edge=0&amp;area=1&amp;balance=0">Box bevel</a><a href="?turn=78&amp;size=28&amp;x=0.19&amp;y=0.38&amp;kind=5&amp;edge=0&amp;area=1&amp;balance=0">Point contact</a><a href="?kind=3&amp;turn=272.8&amp;tilt=157.4&amp;area=1&amp;balance=1&amp;join=1">Flat end</a><a href="?kind=2&amp;turn=244.6&amp;tilt=157.4&amp;area=1&amp;balance=1&amp;edge=0&amp;join=1">Tilted pentagon</a><a href="?kind=3&amp;turn=60.5&amp;area=1&amp;balance=1&amp;join=1">Shallow edge</a><a href="?kind=3&amp;turn=0&amp;area=1&amp;balance=1&amp;join=1">Tip shimmer</a><a href="?kind=3&amp;turn=30.3&amp;area=1&amp;join=1&amp;trim=1">Edge tip</a><a href="?kind=3&amp;turn=291&amp;size=48&amp;width=10&amp;yaw=45&amp;area=1&amp;edge=0&amp;grid=0">Blade ridge</a><a href="?kind=4&amp;turn=22&amp;size=28&amp;area=1&amp;join=0&amp;ink=0">Side join</a><a href="?kind=5&amp;turn=22&amp;size=28&amp;area=1&amp;join=0&amp;ink=0">Vertex join</a><a href="?kind=3&amp;turn=165&amp;yaw=68&amp;size=18&amp;width=1&amp;ink=0&amp;diff=1">Thin blade</a><a href="?kind=0&amp;turn=346.2&amp;tilt=31.1&amp;size=18&amp;ink=0&amp;diff=1">Tilted circle</a></div>
+<div id="examples"><a href="?turn=44.7&amp;tilt=140.2&amp;yaw=-13.1&amp;size=28&amp;x=0.19&amp;y=0.38&amp;kind=1&amp;ink=0&amp;edge=0&amp;area=1&amp;balance=1">Straight edges</a><a href="?kind=2&amp;size=26&amp;sides=3&amp;turn=15&amp;area=1&amp;balance=1&amp;directions=1">Triangle</a><a href="?kind=6&amp;size=32&amp;width=4&amp;turn=31&amp;span=22&amp;thick=3&amp;depth=1&amp;balance=1&amp;area=1&amp;edge=0">Crossing</a><a href="?kind=9&amp;size=42&amp;turn=12&amp;area=1&amp;balance=1&amp;edge=0">Branches</a><a href="?turn=49.1&amp;yaw=-10.9&amp;size=28&amp;x=0.19&amp;y=0.38&amp;kind=1&amp;edge=0&amp;area=1&amp;balance=0">Box bevel</a><a href="?turn=78&amp;size=28&amp;x=0.19&amp;y=0.38&amp;kind=5&amp;edge=0&amp;area=1&amp;balance=0">Point contact</a><a href="?kind=3&amp;turn=272.8&amp;tilt=157.4&amp;area=1&amp;balance=1&amp;join=1">Flat end</a><a href="?kind=2&amp;turn=244.6&amp;tilt=157.4&amp;area=1&amp;balance=1&amp;edge=0&amp;join=1">Tilted pentagon</a><a href="?kind=3&amp;turn=60.5&amp;area=1&amp;balance=1&amp;join=1">Shallow edge</a><a href="?kind=3&amp;turn=0&amp;area=1&amp;balance=1&amp;join=1">Tip shimmer</a><a href="?kind=3&amp;turn=30.3&amp;area=1&amp;join=1&amp;trim=1">Edge tip</a><a href="?kind=3&amp;turn=291&amp;size=48&amp;width=10&amp;yaw=45&amp;area=1&amp;edge=0&amp;grid=0">Blade ridge</a><a href="?kind=4&amp;turn=22&amp;size=28&amp;area=1&amp;join=0&amp;ink=0">Side join</a><a href="?kind=5&amp;turn=22&amp;size=28&amp;area=1&amp;join=0&amp;ink=0">Vertex join</a><a href="?kind=3&amp;turn=165&amp;yaw=68&amp;size=18&amp;width=1&amp;ink=0&amp;diff=1">Thin blade</a><a href="?kind=0&amp;turn=346.2&amp;tilt=31.1&amp;size=18&amp;ink=0&amp;diff=1">Tilted circle</a></div>
 <p id="info">Drag sideways to rotate and vertically to tilt. The gold line follows the original geometry. The inset shows the bake at game resolution. On the crossguard, positive depth brings the guard forward. The circle and polygons have zero thickness.</p>
 <p id="errors" hidden><b>Pink</b> marks extra fill before ink. <strong>Yellow</strong> marks missing fill. <span id="rule"></span> <em>Green</em> shows pixels added to keep a line connected. </p>
 </section>
@@ -68,6 +68,6 @@
 </div>
 <footer>Live Rust bake · 32 pixels per tile · Orthographic front view</footer>
 </main>
-<script src="shapes.js?v=parts1"></script>
+<script src="shapes.js?v=parts2"></script>
 </body>
 </html>

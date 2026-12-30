@@ -174,21 +174,48 @@ function endCorrections(polygon,n,across){
   }
   return {delta,inward}
 }
+// Two distant straight boundaries must not trade pixels as the other
+// edge moves across the grid. Pool across a taper only where both edges
+// trace back to the same acute corner. Stop at the first shoulder.
+function taperStrips(polygon,n,across){
+  const axis=across===1?1:0
+  const taper=new Uint8Array(n)
+  polygon.forEach((v,i)=>{
+    const a=polygon[(i+polygon.length-1)%polygon.length],b=polygon[(i+1)%polygon.length]
+    const dot=(a[0]-v[0])*(b[0]-v[0])+(a[1]-v[1])*(b[1]-v[1])
+    const da=a[axis]-v[axis],db=b[axis]-v[axis]
+    const scale=Math.hypot(a[0]-v[0],a[1]-v[1])*Math.hypot(b[0]-v[0],b[1]-v[1])
+    if(dot<=1e-6*scale||da*db<=0)return
+    const base=Math.abs(da)<Math.abs(db)?a[axis]:b[axis]
+    const lo=Math.floor(Math.min(v[axis],base)),hi=Math.ceil(Math.max(v[axis],base))
+    taper.fill(1,lo+n/2,hi+n/2)
+  })
+  return taper
+}
 // A convex face cuts a single span in each strip. Round its integrated
 // area once, then choose the contiguous run with the greatest overlap.
 // All decisions use this pose alone, including ties on a grid boundary.
 function balanceSpans(f,n,across,polygon){
   const {delta,inward}=endCorrections(polygon,n,across)
+  const taper=taperStrips(polygon,n,across)
   const mask=new Uint8Array(n*n)
   const along=across===1?n:1
   for(let row=0;row<n;row++){
     const start=row*along
-    let total=0,lo=n,hi=0
+    let total=0,lo=n,hi=0,covered=false
     for(let i=0,k=start;i<n;i++,k+=across){
       if(f[k]<=0)continue
       lo=Math.min(lo,i)
       hi=i+1
       total+=f[k]
+      if(f[k]>.5000001)covered=true
+    }
+    // Distinct, already-covered cells are independent edge samples.
+    // Balance a split subpixel stroke, a taper or the depth of a flat end.
+    const split=!covered&&hi-lo===2
+    if(!split&&!taper[row]&&!inward[row]&&!delta[row]){
+      for(let j=lo,k=start+j*across;j<hi;j++,k+=across)mask[k]=+(f[k]>.5000001)
+      continue
     }
     const count=Math.min(hi-lo,Math.ceil(total+delta[row]-.5000001))
     if(count<=0)continue
@@ -544,10 +571,10 @@ function draw() {
       }
     }
   }
-  el('rule').textContent=balance?'The reference balances coverage per span and preserves flat ends.':area?'Each polygon must cover over half a pixel.':'The reference checks pixel centres with a top-left tie break.'
+  el('rule').textContent=balance?'Balance spans combines coverage at tips, flat ends and split strokes.':area?'Each polygon must cover over half a pixel.':'The reference checks pixel centres with a top-left tie break.'
   el('overrides').hidden=!area
   const removed=mask.reduce((count,m,k)=>count+(!m&&!!spans[k]),0)
-  el('overrides').textContent=(local?'Each corner uses its projected triangle.'+(el('directions').checked?' Mint marks rows, pink marks columns.':''):balance?(parts.length>1?'Balance each part separately, then resolve depth and ink.':'Balance each '+(parts[0].across===1?'row':'column')+' and keep flat ends straight.'):'Count a pixel only above half coverage.')+
+  el('overrides').textContent=(local?'Balance corners locally. Straight sides keep their own coverage.'+(el('directions').checked?' Mint marks rows, pink marks columns.':''):balance?(parts.length>1?'Balance each part separately, then resolve depth and ink.':'Balance each '+(parts[0].across===1?'row':'column')+' and keep flat ends straight.'):'Count a pixel only above half coverage.')+
     (removed?' Trimmed '+removed+(removed===1?' pixel.':' pixels.'):'')+
     (join?' Thin strokes can still be joined.':'')
   el('errors').hidden=!el('diff').checked
