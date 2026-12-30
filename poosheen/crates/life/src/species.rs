@@ -351,6 +351,32 @@ pub fn best_of(
     (s, look)
 }
 
+/// A named local species competes with the ordinary regional fauna.
+/// The latter keeps a fixed share of the draw even in a haunted place.
+pub fn local_enemy(c: &Circumstances, rng: &mut Rng, content: &Content) -> Option<Species> {
+    if c.rank != Role::Enemy {
+        return None;
+    }
+    let words = c.words();
+    let choices = content
+        .breeds
+        .iter()
+        .filter(|(_, _, b)| b.ranks.contains(&Role::Enemy));
+    let choices: Vec<_> = choices
+        .filter_map(|(r, _, b)| {
+            let w = words.weigh(&b.fit);
+            (w > 0.0).then_some((r, w))
+        })
+        .collect();
+    let k = rng.weighted(choices.iter().map(|(_, w)| *w).chain([14.0]))?;
+    Some(Species::of_breed(
+        choices.get(k)?.0,
+        c,
+        rng.next_u64(),
+        content,
+    ))
+}
+
 /// The species of a region: `many` on average. Each differs from those before it in how it lives, moves and
 /// looks, as far as there are plans for that here.
 pub fn region(c: &Circumstances, many: f64, seed: u64, content: &Content) -> Vec<Species> {
@@ -363,6 +389,12 @@ pub fn region(c: &Circumstances, many: f64, seed: u64, content: &Content) -> Vec
     let mut looks = Vec::new();
     for i in 0..n as u64 {
         let mut rng = root.nth(i);
+        if let Some(s) = local_enemy(c, &mut rng.fork("local"), content)
+            && !out.iter().any(|other| other.breed == s.breed)
+        {
+            out.push(s);
+            continue;
+        }
         let plan = choose(c.asks, &content.plans, &words, &mut rng, |r, p| {
             // Seldom the same body twice.
             let had = out.iter().filter(|s| s.plan == r).count();

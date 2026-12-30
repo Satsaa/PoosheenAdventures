@@ -1,0 +1,12 @@
+(
+    slot: "mask",
+    fit: (needs: ["shambling"]),
+    sketch: (
+        parts: [
+            (skin: "dark", shape: Limb(to: ("hx * 0.82", 0.01, "hz * 0.09"), from_r: 0.018, to_r: 0.012), at: ("-hx * 0.63", "hy * 0.80", "hz * 0.54")),
+            (skin: "pale", times: 3, shape: Limb(to: (0.012, -0.02, 0.072), from_r: 0.012, to_r: 0.008), at: ("hx * (-0.71 + i * 0.24)", "hy * 0.83", "hz * 0.42")),
+            (skin: "cloth2", shape: Egg(("hx * 0.31", "hy * 0.34", "hz * 0.31")), at: ("hx * 0.51", "hy * 0.03", "hz * 0.65")),
+            (skin: "pale", shape: Limb(to: (0.056, 0.006, 0.09), from_r: 0.037, to_r: 0.023), at: ("hx * 0.51", "hy * 0.12", "hz * 0.73")),
+        ],
+    ),
+)

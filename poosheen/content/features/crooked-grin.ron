@@ -1,0 +1,10 @@
+(
+    slot: "muzzle",
+    fit: (needs: ["shambling"]),
+    sketch: (
+        parts: [
+            (skin: "mouth", shape: Egg(("hx * 0.5", 0.046, "hz * 0.16")), at: ("hx * 0.08", "hy * 0.88", "-hz * 0.40"), turn: (0, -13, 0)),
+            (skin: "white", times: 3, shape: Box((0.021, 0.023, 0.027), 0.007), at: ("hx * (-0.51 + 0.21 * i)", "hy * 1.02", "hz * (-0.46 + 0.06 * i)")),
+        ],
+    ),
+)

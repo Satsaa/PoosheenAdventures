@@ -25,7 +25,7 @@ pub use content::Words;
 pub use creature::{Chosen, Creature, Going, Stage, Strike};
 pub use design::Asks;
 pub use examples::{COUNTRIES, Entry, examples};
-pub use species::{Circumstances, Species, best_of, plan_for, rank_word, region};
+pub use species::{Circumstances, Species, best_of, local_enemy, plan_for, rank_word, region};
 
 use content::creature::Plan;
 use content::{Content, Ref};

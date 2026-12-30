@@ -1,0 +1,18 @@
+(
+    name: "Vampire",
+    about: "Never crosses a threshold without first straightening the clasp on its cloak.",
+    tags: ["undead"],
+    fit: (weight: 1, never: ["water"], only: ["grave", "vampiric", "crypt", "night"], suits: [("vampiric", 34), ("grave", 2), ("night", 0.4)]),
+    ranks: [Enemy],
+    plan: "squat",
+    way: Some("ambusher"),
+    words: ["undead", "blood-drinker", "clawed-hands"],
+    coats: ["gaunt"],
+    hides: ["plain"],
+    gait: "amble",
+    leans: [("bulk", 0.2), ("tall", 1.0), ("stoop", 0.05), ("legs", 0.88)],
+    wears: [("belly", []), ("pattern", []), ("mask", []), ("tail", []), ("garb", ["bat-mantle"]), ("neck", []), ("visage", []), ("muzzle", ["little-fangs"]), ("eyes", ["eyes-angry"]), ("ear", ["ears-pointed"]), ("horns", []), ("hat", []), ("wing", []), ("shield", []), ("weapon", []), ("bane", [])],
+    ramps: [("main", ["pale_stone"]), ("cloth", ["midnight"]), ("cloth2", ["wilt-red"]), ("glare", ["petal-red"]), ("accent", ["petal-yellow"])],
+    size: (0.96, 1.11),
+    attacks: ["rake"],
+)

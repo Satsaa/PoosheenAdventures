@@ -1,0 +1,18 @@
+(
+    slot: "garb",
+    fit: (needs: ["swathed"]),
+    sketch: (
+        bones: [(name: "strip", role: "dangle", at: ("hx * 0.86", "hy * 0.4", "-hz * 0.12"))],
+        parts: [
+            (skin: "pale", shape: Egg(("hx * 0.88", "hy * 0.88", "hz * 0.19")), at: (0, 0, "hz * -0.67"), turn: (3, 7, 0)),
+            (skin: "cloth", shape: Egg(("hx * 1.02", "hy * 1.02", "hz * 0.19")), at: (0, 0, "hz * -0.44"), turn: (-4, -8, 0)),
+            (skin: "main", shape: Egg(("hx * 1.08", "hy * 1.08", "hz * 0.19")), at: (0, 0, "hz * -0.2"), turn: (-6, -11, 0)),
+            (skin: "pale", shape: Egg(("hx * 1.09", "hy * 1.09", "hz * 0.19")), at: (0, 0, "hz * 0.04"), turn: (4, 8, 0)),
+            (skin: "pale", shape: Egg(("hx * 1.1", "hy * 1.1", "hz * 0.19")), at: (0, 0, "hz * 0.29"), turn: (7, 14, 0)),
+            (skin: "cloth", shape: Egg(("hx * 1.04", "hy * 1.04", "hz * 0.19")), at: (0, 0, "hz * 0.52"), turn: (-4, -7, 0)),
+            (skin: "main", shape: Egg(("hx * 0.86", "hy * 0.86", "hz * 0.19")), at: (0, 0, "hz * 0.72"), turn: (0, 0, 0)),
+            (bone: "strip", skin: "pale", shape: Bough(to: (0.25, -0.07, -0.30), sway: (0.11, 0, 0.03), from_r: 0.062, to_r: 0.025)),
+            (skin: "accent", shape: Egg(("hx * 0.26", 0.053, "hz * 0.22")), at: (0, "hy * 1.03", "hz * 0.15")),
+        ],
+    ),
+)

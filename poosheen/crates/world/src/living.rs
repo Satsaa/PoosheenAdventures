@@ -139,6 +139,32 @@ pub fn settle(plan: &Plan, staged: &[Staged], towns: &[Town], cast: &mut Cast, w
             grim,
         }
     });
+    // Index gravestones once. Only packs already allowed to spawn here
+    // change species, so graveyards in inhabited towns remain peaceful.
+    let graves: Vec<_> = plan
+        .fields
+        .iter()
+        .map(|f| {
+            let mut near = std::collections::BTreeSet::new();
+            for t in &f.area.things {
+                if usize::from(t.thing) < content.things.len()
+                    && content.things[content::Ref::new(t.thing)]
+                        .tags
+                        .iter()
+                        .any(|tag| tag.0 == "grave")
+                {
+                    for dy in -7..=7 {
+                        for dx in -7..=7 {
+                            if dx * dx + dy * dy <= 49 {
+                                near.insert(Point::new(t.at.x + dx, t.at.y + dy));
+                            }
+                        }
+                    }
+                }
+            }
+            near
+        })
+        .collect();
     let at: BTreeMap<(usize, u16), usize> =
         list.iter().enumerate().map(|(i, r)| (r.0, i)).collect();
     let home = |field: usize, p: Point| {
@@ -180,6 +206,20 @@ pub fn settle(plan: &Plan, staged: &[Staged], towns: &[Town], cast: &mut Cast, w
                 let Some((s, group)) = rng.pick(kinds) else {
                     continue;
                 };
+                let local = if foe && graves[zone.field].contains(&p) {
+                    let mut tags = folk.grim.clone();
+                    tags.push("grave".into());
+                    let c = Circumstances {
+                        tags,
+                        rank: Role::Enemy,
+                        threat: folk.threat,
+                        ..Default::default()
+                    };
+                    life::local_enemy(&c, &mut rng.fork("burial").at(p.x, p.y), content)
+                } else {
+                    None
+                };
+                let s = local.as_ref().unwrap_or(s);
                 let n = usize::from(group.0)
                     + rng.below(usize::from(group.1.saturating_sub(group.0)) + 1);
                 for _ in 0..n.clamp(1, 6) {
