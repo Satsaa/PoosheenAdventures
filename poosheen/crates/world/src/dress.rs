@@ -361,6 +361,15 @@ pub fn grow(
             if !tiles.all(|q| q == p || holds(q)) {
                 continue;
             }
+            // A floating rosette can stray beyond its anchor in any direction.
+            // Check every triangle around it, including diagonal banks and drops.
+            // Shore distance alone ignores cut tiles and changes of level.
+            if thing.stands == Stands::Liquid
+                && thing.tags.iter().any(|tag| tag.0 == "floating")
+                && !open_water(f, p, w, h)
+            {
+                continue;
+            }
             // Nothing is in the way there, and nobody walks there: the tile stays what it was.
             let seed = feet.seed(f, thing, p, &rng);
             let level = f.level(p);
@@ -384,6 +393,20 @@ pub fn grow(
         }
     }
     stood
+}
+
+fn open_water(f: &Field, p: Point, w: i32, h: i32) -> bool {
+    let level = f.level(p);
+    (-1..=h).all(|y| {
+        (-1..=w).all(|x| {
+            let q = Point::new(p.x + x, p.y + y);
+            f.area.tile(q).is_some_and(|tile| {
+                tile.cells
+                    .iter()
+                    .all(|c| c.level == level && matches!(c.form, Form::Liquid { .. }))
+            })
+        })
+    })
 }
 
 /// Puts something that grows where there is room for it. Between the trees there is always a way on: nothing solid

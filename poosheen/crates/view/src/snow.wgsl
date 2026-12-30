@@ -13,7 +13,7 @@ struct Fallen {
     n: vec3<f32>,
     // Steps to add to its tone.
     tone: f32,
-    // Ice on water rather than snow.
+    // Ice hanging from an eave.
     ice: bool,
     // How much darker bare ground is, right below the edge of a patch.
     under: f32,
@@ -69,7 +69,7 @@ fn needs(world: vec2<i32>, most: f32) -> f32 {
 // It changes by no more than this from a pixel to the one above, for one of 32 to a tile.
 const DRIFTS = 0.27;
 
-// What snow does on a pixel: the ground (0), a face of rock (1), a roof or the like (2), a thing (3), water (4),
+// What snow does on a pixel: the ground (0), a face of rock (1), a roof or the like (2), a thing (3),
 // or nothing (5).
 fn lie_of(k: i32, up: f32) -> i32 {
     let s = sort_of(k);
@@ -82,12 +82,9 @@ fn lie_of(k: i32, up: f32) -> i32 {
     if s >= 1 && s <= 8 {
         return 1;
     }
-    // Bog and molten rock are too warm.
-    if s == OUTSIDE || s == MELT || s == MIRE {
+    // The snow sheet is filtered across banks. Reject liquid pixels even inside a drift.
+    if s == OUTSIDE || s == MELT || is_water(s) || s == FALL {
         return 5;
-    }
-    if is_water(s) {
-        return 4;
     }
     // Turf that hangs over a cliff and stones before its foot are no roofs: on what is steep of them snow lies as on rock,
     // and no ice hangs there.
@@ -219,10 +216,7 @@ fn cover_of(p: vec2<i32>, much: vec2<f32>, exact: bool, near: u32) -> f32 {
     }
     var most = here * 1.15;
     var part = 1.0;
-    if lie == 4 {
-        part = 0.75;
-        most = (much.x * 1.2 - 0.15) / part;
-    } else if lie == 2 {
+    if lie == 2 {
         part = 0.72;
         most = (much.y * 1.3 - 0.1) / part;
     }
@@ -435,9 +429,6 @@ fn fallen(p: vec2<i32>, k: i32, z: i32, n: vec3<f32>, near: u32) -> Fallen {
         let soft = normalize(mix(n, vec3<f32>(0.0, 0.0, 1.0), 0.4));
         let own = select(0.0, -1.0, lie == 1);
         return Fallen(c, soft, select(own, -2.0, south <= 0.0), false, 0.0, 0.0);
-    }
-    if lie == 4 {
-        return Fallen(c, vec3<f32>(0.0, 0.0, 1.0), select(0.0, 1.0, south <= 0.0), true, 0.0, 0.0);
     }
     // Its surface: round at the edges, and low drifts within.
     let slope = vec2<f32>(c - east, c - south);
