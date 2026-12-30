@@ -32,7 +32,9 @@ impl Caps {
         for y in y0.max(0)..(y0 + h).min(area.h) {
             for x in x0.max(0)..(x0 + w).min(area.w) {
                 let cells = &area.tiles[area.index(Point::new(x, y))].cells;
-                let wall = cells.iter().any(|c| matches!(c.form, Form::Wall { .. }));
+                let wall = cells
+                    .iter()
+                    .any(|c| matches!(c.form, Form::Wall { .. } | Form::Fall { .. }));
                 walls[at(x - x0, y - y0)] = wall;
                 any |= wall;
                 dark |= cells.iter().any(|c| c.form == Form::Void);
@@ -205,8 +207,9 @@ fn behind(area: &Area, p: Point) -> bool {
                 continue;
             };
             for t in Tri::ALL {
-                let Form::Wall { face, .. } = tile.cells[t as usize].form else {
-                    continue;
+                let face = match tile.cells[t as usize].form {
+                    Form::Wall { face, .. } | Form::Fall { flow: face, .. } => face,
+                    _ => continue,
                 };
                 let ((dx, dy), (fx, fy)): ((i32, i32), (i32, i32)) =
                     (t.side().delta(), face.delta());

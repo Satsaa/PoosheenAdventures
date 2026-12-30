@@ -178,6 +178,14 @@ fn level_key(a: &Around, p: Point, c: Cell, mask: Mask, corners: u8) -> Key {
             mask,
         },
         Form::Fall { flow, .. } => Key::Fall {
+            spring: (a.area.kind != AreaKind::Surface && mask == WHOLE && flow == Dir8::S).then(
+                || {
+                    (
+                        a.caps.material,
+                        run_width(p, flow, |q| a.area.tile(q).and_then(Tile::whole) == Some(c)),
+                    )
+                },
+            ),
             material: c.material,
             flow,
             phase: phase(p),
@@ -440,6 +448,41 @@ const fn lies(level: i8) -> u8 {
     level.rem_euclid(ROCK_PERIOD[1] as i8) as u8
 }
 
+// Distances to both ends let adjacent tiles draw one vault. Stop looking
+// beyond the width of a stream so a reservoir never gets a room-wide arch.
+fn run_width(p: Point, face: Dir8, joins: impl Fn(Point) -> bool) -> Phase {
+    let count = |d: Dir8| {
+        let mut q = p;
+        (0..6)
+            .take_while(|_| {
+                q = q.step(d);
+                joins(q)
+            })
+            .count() as u8
+    };
+    (count(face.turn(2)), count(face.turn(-2)))
+}
+
+fn river_mouth(a: &Around, p: Point, face: Dir8, wall: Cell) -> Option<(u16, Phase)> {
+    let whole = |q| a.area.tile(q).and_then(Tile::whole);
+    let water =
+        |q| whole(q).filter(|c| c.level == wall.level && matches!(c.form, Form::Liquid { .. }));
+    let wet = water(p.step(face))?;
+    let (left, right) = run_width(p, face, |q| {
+        whole(q) == Some(wall) && water(q.step(face)).is_some()
+    });
+    let continues = water(p.step(face).step(face)).is_some();
+    // Require the water to continue somewhere along the run, so a single
+    // missing tile upstream cannot split the arch at a turn.
+    let along = face.turn(-2).delta();
+    let long = continues
+        || (-i32::from(left)..=i32::from(right)).any(|k| {
+            let q = Point::new(p.x + k * along.0, p.y + k * along.1);
+            water(q.step(face).step(face)).is_some()
+        });
+    (left + right < 5 && long).then_some((wet.material, (left, right)))
+}
+
 fn walls(a: &Around, p: Point, c: Cell, face: Dir8, row: u8, mask: Mask, out: &mut Vec<Laid>) {
     // The two halves of a diagonal wall's tile can end differently.
     let far = Tri::toward(face).iter().fold(0, |m, t| m | 1 << *t as u8);
@@ -466,6 +509,11 @@ fn walls(a: &Around, p: Point, c: Cell, face: Dir8, row: u8, mask: Mask, out: &m
             top: a.beyond(p, t, true),
             foot: a.beyond(p, t, false),
             mix: a.mix(p, c),
+            mouth: if a.area.kind != AreaKind::Surface && mask == WHOLE && !face.diagonal() {
+                river_mouth(a, p, face, c)
+            } else {
+                None
+            },
             mitre: mitres(a, p, c, face, mask),
             turns: if a.is_rock(c.material) {
                 a.turns(p, t)
@@ -971,6 +1019,9 @@ fn nearest(
                 };
                 let wall = match c.form {
                     Form::Wall { face, .. } => Some(before(face)),
+                    // A spring replaces the wall cell. It must still own the
+                    // rock behind it, or adjacent skirts leave a triangular gap.
+                    Form::Fall { flow, .. } if inside && caps && !before(flow) => Some(false),
                     _ => None,
                 };
                 let foot = wall == Some(true) && inside && d < 12;

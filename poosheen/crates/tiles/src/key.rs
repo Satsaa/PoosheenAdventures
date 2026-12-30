@@ -53,6 +53,8 @@ pub enum Key {
         mask: Mask,
     },
     Fall {
+        /// For an underground spring, the rock above it and run to each bank.
+        spring: Option<(u16, Phase)>,
         material: u16,
         flow: Dir8,
         phase: Phase,
@@ -114,6 +116,8 @@ pub struct Wall {
     pub mitre: u16,
     /// The walls it turns into.
     pub turns: Turns,
+    /// Liquid in a tunnel at the foot and distances to its two banks.
+    pub mouth: Option<(u16, Phase)>,
     pub mask: Mask,
 }
 
@@ -439,7 +443,7 @@ pub struct Instance {
 
 // A key is all it takes to bake a piece elsewhere, or to find it again later.
 wire! {
-    Wall { material, face, row, depth, units, phase, drift, lies, north, top, foot, mix, mitre, turns, mask }
+    Wall { material, face, row, depth, units, phase, drift, lies, north, top, foot, mix, mitre, turns, mouth, mask }
     Turn { face, foot, deep, inside }
     Mix { other, walls, others }
     North { tiles }
@@ -457,7 +461,7 @@ wire_choices! {
         1 Strew { material, layer, variant, lone, flow },
         2 Scrap { material, size, shape },
         3 Liquid { material, mask },
-        4 Fall { material, flow, phase, north, mask },
+        4 Fall { spring, material, flow, phase, north, mask },
         5 Wall(w),
         6 Cap { material, phase, open, mask },
         7 Skirt(s),

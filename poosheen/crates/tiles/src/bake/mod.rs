@@ -221,6 +221,7 @@ impl Stock {
                 self.tile(*mask, |x, y| self.liquid_texel(*material, x, y))
             }
             Key::Fall {
+                spring,
                 material,
                 flow,
                 phase,
@@ -233,10 +234,38 @@ impl Stock {
                 {
                     return Texel::default();
                 }
-                self.fall_texel(*material, *flow, *phase, x, y, time)
+                let water = self.fall_texel(*material, *flow, *phase, x, y, time);
+                if let Some((rock, run)) = spring {
+                    let stone = self.built_ink(*rock, &self.spot(*phase, x, y, 0.0));
+                    let lip = texel(&stone, &facing(*flow), 0.0, self.material(*rock));
+                    self.vault(x, y, *run, true, lip, water)
+                } else {
+                    water
+                }
             }),
-            Key::Wall(w) if !self.coursed(w.material) => self.rock_wall(w),
-            Key::Wall(w) => self.tile(w.mask, |x, y| self.wall_texel(w, x, y)),
+            Key::Wall(w) => {
+                let mut b = if self.coursed(w.material) {
+                    self.tile(w.mask, |x, y| self.wall_texel(w, x, y))
+                } else {
+                    self.rock_wall(w)
+                };
+                if let Some((water, run)) = w.mouth {
+                    for y in 0..self.px {
+                        for x in 0..self.px {
+                            let back = self.px - 1;
+                            let (u, v) = match w.face {
+                                Dir8::S => (x, y),
+                                Dir8::N => (back - x, back - y),
+                                Dir8::W => (y, back - x),
+                                _ => (back - y, x),
+                            };
+                            let t = &mut b.texels[(y * self.px + x) as usize];
+                            *t = self.vault(u, v, run, false, *t, self.liquid_texel(water, x, y));
+                        }
+                    }
+                }
+                b
+            }
             Key::Cap {
                 material,
                 phase,

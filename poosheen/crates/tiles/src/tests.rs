@@ -153,6 +153,7 @@ fn walls_go_on() {
                                 mix: None,
                                 mitre: 0,
                                 turns: Default::default(),
+                                mouth: None,
                                 mask: WHOLE,
                             };
                             let next = Wall {
