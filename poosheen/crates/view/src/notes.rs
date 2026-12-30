@@ -134,7 +134,7 @@ impl Pick {
         let what = match self.what {
             What::One(Hit::Who(Who::Thing(i))) => format!("thing {i}"),
             What::One(Hit::Who(Who::Actor(i))) => format!("actor {i}"),
-            What::One(Hit::Building(i)) => format!("building {i}"),
+            What::One(Hit::Building(i) | Hit::Gate { wall: i, .. }) => format!("building {i}"),
             What::One(Hit::Way(from, (area, to))) => {
                 format!("way {} {area} {}", spot(from), spot(to))
             }
@@ -220,17 +220,20 @@ impl Pick {
             // Doors are drawn above their tile.
             What::One(Hit::Way(p, _)) => within(Point::new(p.x, p.y - 1), p),
             What::Within(a, b) => within(a, b),
-            What::One(Hit::Building(i)) => area.buildings.get(i).map_or_else(HashSet::new, |b| {
-                let up = i32::from(b.floors) * 2;
-                let mut all = HashSet::new();
-                for y in 0..i32::from(b.h) {
-                    for x in (0..i32::from(b.w)).filter(|x| b.cell(*x, y) != 0) {
-                        let top = b.at.y + y - i32::from(b.level);
-                        all.extend((0..=up).map(|k| Point::new(b.at.x + x, top - k)));
+            What::One(Hit::Building(i) | Hit::Gate { wall: i, .. }) => {
+                area.buildings.get(i).map_or_else(HashSet::new, |b| {
+                    let up = i32::from(b.floors) * 2;
+                    let mut all = HashSet::new();
+                    for y in 0..i32::from(b.h) {
+                        let wall = |x: &i32| b.cell(*x, y) != 0 || b.stand(*x, y).gate.is_some();
+                        for x in (0..i32::from(b.w)).filter(wall) {
+                            let top = b.at.y + y - i32::from(b.level);
+                            all.extend((0..=up).map(|k| Point::new(b.at.x + x, top - k)));
+                        }
                     }
-                }
-                all
-            }),
+                    all
+                })
+            }
         }
     }
 }

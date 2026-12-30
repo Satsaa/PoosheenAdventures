@@ -5,6 +5,7 @@
 use super::census::Spot;
 use super::picture::Source;
 use super::{Book, Of, Page, capital, words};
+use crate::Mover;
 use content::pages::Node;
 use content::{Blockage, Content, Growth, Kind, Model, Ref};
 use core_::{Form, Tri};
@@ -154,8 +155,9 @@ fn texts<'a>(node: &'a Node, field: &str, out: &mut Vec<&'a str>) {
     }
 }
 
-fn model(m: Model, light: Option<content::Light>) -> Source {
+fn model(m: Model, light: Option<content::Light>, mover: Mover) -> Source {
     Source::Model {
+        mover,
         model: Arc::new(m),
         light,
         tags: Vec::new(),
@@ -166,8 +168,8 @@ fn model(m: Model, light: Option<content::Light>) -> Source {
 fn body(c: &life::Creature, clip: String, to: Option<usize>) -> Look {
     let shot = c.strikes.iter().find_map(|s| s.shot.as_ref());
     let (source, clip) = match shot.filter(|_| clip == "shot") {
-        Some(shot) => (model(shot.clone(), None), String::new()),
-        None => (model(c.model.clone(), c.light), clip),
+        Some(shot) => (model(shot.clone(), None, Mover::Works), String::new()),
+        None => (model(c.model.clone(), c.light, Mover::acts(c.rank)), clip),
     };
     Look {
         name: capital(&c.name),
@@ -562,7 +564,7 @@ impl Book {
         all.map(|(i, look)| Look {
             name: self.entries[i].name.clone(),
             to: Some(i),
-            source: model(self.content.models[look].clone(), None),
+            source: model(self.content.models[look].clone(), None, Mover::Works),
             clip: String::new(),
             at: Vec::new(),
         })
@@ -575,7 +577,7 @@ impl Book {
             .map(|(craft, m)| Look {
                 name: capital(&words::plain(self.content.crafts.name(craft))),
                 to: None,
-                source: model(m, None),
+                source: model(m, None, Mover::Works),
                 clip: String::new(),
                 at: Vec::new(),
             })

@@ -151,10 +151,17 @@ impl Orders {
         }
     }
 
+    /// Drop obsolete pictures, including requests already taken by workers.
+    pub(crate) fn retain(&self, keep: impl Fn(StripId) -> bool) {
+        self.lock().all.retain(|id, _| keep(*id));
+    }
+
     pub fn done(&self, id: StripId, picture: Fetch) {
         let mut list = self.lock();
-        let now = list.turn;
-        list.all.insert(id, State::Done(picture, now));
+        if matches!(list.all.get(&id), Some(State::Making)) {
+            let now = list.turn;
+            list.all.insert(id, State::Done(picture, now));
+        }
     }
 
     /// Whoever took it could not make it. If it is still wanted it will be asked for in the next frame.
@@ -162,9 +169,17 @@ impl Orders {
         self.lock().all.remove(&id);
     }
 
+    /// The studio is gone. A worker may still be making one of a whole batch of pictures.
     pub fn close(&self) {
-        self.lock().over = true;
+        let mut list = self.lock();
+        list.over = true;
+        list.all.clear();
         self.more.notify_all();
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn closed(&self) -> bool {
+        self.lock().over
     }
 }
 
@@ -206,6 +221,33 @@ mod tests {
             ask(&o, 2, 0);
         }
         assert_eq!(o.take(9), [StripId(2)]);
+    }
+
+    #[test]
+    fn closing_drops_finished_pictures_and_those_still_on_the_way() {
+        let o = Orders::default();
+        ask(&o, 1, 0);
+        ask(&o, 2, 0);
+        o.take(2);
+        o.done(StripId(1), Fetch::Never);
+        o.close();
+        o.done(StripId(2), Fetch::Never);
+        assert!(o.lock().all.is_empty());
+        assert!(matches!(o.wait(1, Duration::ZERO), Work::Over));
+    }
+
+    #[test]
+    fn obsolete_motion_cannot_come_back_with_a_late_answer() {
+        let o = Orders::default();
+        for id in 1..=4 {
+            ask(&o, id, id as i32);
+        }
+        o.take(2);
+        o.done(StripId(1), Fetch::Never);
+        o.retain(|id| id == StripId(4));
+        o.done(StripId(2), Fetch::Never);
+        assert_eq!(o.take(4), [StripId(4)]);
+        assert_eq!(o.lock().all.len(), 1);
     }
 
     #[test]

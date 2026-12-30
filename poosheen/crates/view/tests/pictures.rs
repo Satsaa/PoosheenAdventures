@@ -377,7 +377,9 @@ fn nothing_is_missing_while_motion_gets_smoother() {
     v.leave_pictures(true);
     v.go(0, Some(Point::new(47, 34)));
     v.set_seconds(3.0);
+    let mut previous = Vec::new();
     let mut settle = |off: &mut Offscreen, v: &mut Viewer| {
+        let mut made = Vec::new();
         let mut quiet = 0;
         while quiet < 10 {
             look(off, v);
@@ -386,11 +388,23 @@ fn nothing_is_missing_while_motion_gets_smoother() {
             let ids = left.take(1);
             quiet = if ids.is_empty() { quiet + 1 } else { 0 };
             for id in ids {
+                made.push(id);
                 let recipe = studio.art.recipe(id).expect("a recipe");
                 left.done(id, oven.bake(32, &recipe));
             }
         }
-        look(off, v)
+        let picture = look(off, v);
+        let studio = v.studio().expect("a world");
+        let paces = v.graphics().paces();
+        for id in std::mem::replace(&mut previous, made) {
+            if !studio.art.current(id, paces) {
+                assert!(
+                    off.renderer.drawn((studio.realm, id), 0).is_none(),
+                    "obsolete motion {id:?} stayed in the atlas"
+                );
+            }
+        }
+        picture
     };
     let usual = settle(&mut off, &mut v);
     let choose = |v: &mut Viewer, to: &str| {
@@ -402,7 +416,7 @@ fn nothing_is_missing_while_motion_gets_smoother() {
         choose(&mut v, to);
         let before = seen.last().expect("a picture");
         let now = look(&mut off, &mut v);
-        // Those of earlier choices are there as well, and what has more drawings goes first.
+        // The last choice remains visible until its replacement arrives.
         let same = now == *before || !matches!(to, "3x" | "half");
         assert!(same, "{to}: something is gone");
         let after = settle(&mut off, &mut v);

@@ -51,19 +51,37 @@ function schedule() {
 // Only one request reaches the book at a time, even when paging through a long catalogue.
 async function next(id) {
   loading = true;
+  const slots = waiting.get(id);
+  const still = () => waiting.get(id) === slots;
   try {
     const book = await getBook();
-    const data = await book.item(id, () => waiting.has(id));
-    if (!data) return;
+    const data = await book.item(id, still);
+    if (!data || !still()) return;
     pictures.set(id, data);
     if (pictures.size > 96) pictures.delete(pictures.keys().next().value);
-    for (const canvas of waiting.get(id) ?? []) draw(canvas, data);
+    for (const canvas of slots) draw(canvas, data);
   } catch {
     // A later draw may have a new worker.
   } finally {
-    waiting.delete(id);
+    if (still()) waiting.delete(id);
     loading = false;
     if (waiting.size) schedule();
+  }
+}
+
+function request(id, canvas) {
+  if (!waiting.has(id)) waiting.set(id, new Set());
+  waiting.get(id).add(canvas);
+  schedule();
+}
+
+// The Guide and the pack can be open while the viewer adjusts its graphics.
+export function redrawItems() {
+  pictures.clear();
+  waiting.clear();
+  for (const canvas of document.querySelectorAll("canvas[data-item-art]")) {
+    canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+    request(canvas.dataset.itemArt, canvas);
   }
 }
 
@@ -74,16 +92,13 @@ export function itemIcon(id, size) {
   canvas.style.width = canvas.style.height = `${size}px`;
   canvas.style.imageRendering = "pixelated";
   canvas.setAttribute("aria-hidden", "true");
+  canvas.dataset.itemArt = id;
 
   const picture = pictures.get(id);
   if (picture) {
     pictures.delete(id);
     pictures.set(id, picture);
     draw(canvas, picture);
-  } else {
-    if (!waiting.has(id)) waiting.set(id, new Set());
-    waiting.get(id).add(canvas);
-    schedule();
-  }
+  } else request(id, canvas);
   return canvas;
 }

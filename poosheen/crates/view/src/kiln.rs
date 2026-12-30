@@ -75,6 +75,9 @@ mod threads {
                 }
                 Work::Make(ids) => {
                     for id in ids {
+                        if orders.closed() {
+                            return;
+                        }
                         orders.done(id, picture(art, store, id));
                     }
                 }

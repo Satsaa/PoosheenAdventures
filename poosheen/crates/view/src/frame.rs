@@ -49,6 +49,21 @@ impl StripId {
         Pace::of(self.0 >> Self::PACE & 7)
     }
 
+    /// Reuse an available pace while loading, preserving the position within a held clip.
+    pub(crate) fn fallback(
+        self,
+        supply: &dyn Supply,
+        hold: Option<u16>,
+        known: impl Fn(&StripId) -> bool,
+    ) -> Option<(Self, Option<u16>)> {
+        let other = self.pace().others().map(|p| self.paced(p)).find(known)?;
+        let held = hold.map(|h| {
+            let last = |id| f32::from(supply.drawings(id).unwrap_or(1).saturating_sub(1));
+            (f32::from(h) / last(self).max(1.0) * last(other)).round() as u16
+        });
+        Some((other, held))
+    }
+
     /// The name it has in any pace and either way up.
     #[must_use]
     pub const fn bare(self) -> Self {
@@ -107,8 +122,12 @@ pub trait Supply {
     fn told(&self, _id: StripId) -> (String, Vec<(&'static str, String)>) {
         Default::default()
     }
-    /// Different for any two whose ground differs.
+    /// Different for any two whose ground differs before local changes in [`Supply::patches`].
     fn land(&self) -> u64;
+    /// Local changes to individual chunks of this ground. An unchanged chunk keeps its pictures.
+    fn patches(&self) -> Option<&Arc<std::collections::BTreeMap<Point, u64>>> {
+        None
+    }
     /// The same for as long as one ground may follow on another before one's eyes. Then the old one is shown until all
     /// of the new one in view is there.
     fn place(&self) -> u64 {
@@ -163,6 +182,8 @@ pub trait Supply {
     fn wades(&self, _id: StripId) -> bool {
         false
     }
+    /// Draw a highlight around the drawing that actually made it onto the card, including a temporary stand-in.
+    fn highlight(&self, _sprite: &Sprite, _strip: StripId, _drawing: u16, _out: &mut Vec<Dot>) {}
     /// How many drawings a picture has, before it is made.
     fn drawings(&self, _id: StripId) -> Option<u16> {
         None

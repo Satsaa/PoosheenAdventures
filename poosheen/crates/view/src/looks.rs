@@ -15,7 +15,7 @@ use content::{Content, Effect, Model, Ramp, Ref, Role, Stands, Thing};
 use core_::geom::Dir8;
 use core_::wire::write;
 use core_::{Area, AreaKind, Building, Form, Grown, Placed, Point, Rng, Tile, Tri};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use tiles::{CHUNK, Instance, Key, Layer, Laying, Plan, Tileset, span_height};
@@ -108,7 +108,14 @@ impl Looks {
     }
 
     /// All of a chunk whose tiles are laid.
-    fn finished(&self, set: &mut Tileset, area: &Area, chunk: Point, laying: Laying) -> Vec<Piece> {
+    fn finished(
+        &self,
+        set: &mut Tileset,
+        area: &Area,
+        chunk: Point,
+        laying: Laying,
+        walls: &BTreeMap<usize, Building>,
+    ) -> Vec<Piece> {
         let home = |i: &Instance| {
             let side = CHUNK * self.px;
             Point::new(i.x.div_euclid(side), i.y.div_euclid(side)) == chunk
@@ -118,6 +125,7 @@ impl Looks {
         all.retain(|i| !matches!(set.key(i.piece), Some(Key::Shell { .. })));
         let mut houses: HashMap<(u32, i32, i32), Home> = HashMap::new();
         for (index, b) in area.buildings.iter().enumerate() {
+            let b = walls.get(&index).unwrap_or(b);
             let rows = self.rows(b, chunk);
             let mut parts = Vec::new();
             for row in rows {
@@ -336,16 +344,21 @@ impl Looks {
             .body_in(thing, wall, way, beside, home, wears, signs, clip)
     }
 
-    /// Rows of a building that show in a chunk. A picture may reach over several, and is then laid with each.
-    fn rows(&self, b: &Building, chunk: Point) -> impl Iterator<Item = u8> + use<> {
-        let shell = self.content.shells.iter().nth(usize::from(b.shell));
+    /// How far above a row of tiles its picture may reach, in tiles.
+    pub(crate) fn height(content: &Content, b: &Building) -> i32 {
+        let shell = content.shells.iter().nth(usize::from(b.shell));
         let high = shell.map_or(0.0, |(_, _, s)| {
             let towers = s.towers.as_ref();
             let towers = towers.map_or(0.0, |t| t.over + 1.6 * f32::from(t.wide));
             let roof = f32::from(b.w.max(b.h)) / 2.0 * s.roof.pitch;
             s.storey_of(b.w, b.h, b.floors) * f32::from(b.floors.max(1)) + 1.0 + towers + roof
         });
-        let high = high.ceil() as i32;
+        high.ceil() as i32
+    }
+
+    /// Rows of a building that show in a chunk. A picture may reach over several, and is then laid with each.
+    fn rows(&self, b: &Building, chunk: Point) -> impl Iterator<Item = u8> + use<> {
+        let high = Self::height(&self.content, b);
         let (from, to) = (
             Point::new(chunk.x * CHUNK, chunk.y * CHUNK),
             Point::new((chunk.x + 1) * CHUNK, (chunk.y + 1) * CHUNK),
@@ -509,7 +522,7 @@ fn alone(b: &Building) -> Area {
 }
 
 impl Art for Looks {
-    fn rig_snap(&mut self, snap: art::pose::RigSnap) {
+    fn rig_snap(&mut self, snap: crate::settings::RigSnaps) {
         self.things.snap = snap;
     }
 
@@ -559,7 +572,7 @@ impl Art for Looks {
         let recipe = match piece_of(id) {
             None => {
                 let recipe = self.things.recipe(id)?;
-                let snap = self.things.snap;
+                let snap = self.things.snap_for(id);
                 if snap == art::pose::RigSnap::default() {
                     recipe
                 } else {
@@ -672,10 +685,21 @@ impl Art for Looks {
         let mut set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
         let mut laying = set.begin(area, chunk);
         set.go_on(area, &mut laying, CHUNK);
-        self.finished(&mut set, area, chunk, laying)
+        self.finished(&mut set, area, chunk, laying, &BTreeMap::new())
     }
 
     fn some_pieces(&self, area: &Area, land: u64, chunk: Point, rows: i32) -> Option<Vec<Piece>> {
+        self.with_walls(area, land, chunk, rows, &BTreeMap::new())
+    }
+
+    fn with_walls(
+        &self,
+        area: &Area,
+        land: u64,
+        chunk: Point,
+        rows: i32,
+        walls: &BTreeMap<usize, Building>,
+    ) -> Option<Vec<Piece>> {
         let mut under_way = self.laying.lock().unwrap_or_else(PoisonError::into_inner);
         let mut set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
         let all = rows >= CHUNK;
@@ -697,7 +721,7 @@ impl Art for Looks {
                 return None;
             }
         }
-        Some(self.finished(&mut set, area, chunk, laying))
+        Some(self.finished(&mut set, area, chunk, laying, walls))
     }
 
     fn pace(&self, pieces: &mut [Piece], paces: &Paces) {
@@ -709,6 +733,21 @@ impl Art for Looks {
             let stirs = piece_of(p.strip).and_then(|i| set.stirs(i));
             paces.give(p, stirs);
         }
+    }
+
+    fn current(&self, strip: StripId, paces: Paces) -> bool {
+        let pace = match piece_of(strip) {
+            Some(i) => {
+                let set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
+                paces.tile(set.stirs(i))
+            }
+            None => paces.at(self.things.mover(strip)),
+        };
+        strip.pace() == pace
+    }
+
+    fn retire(&self, paces: Paces) {
+        self.things.retain(|id| self.current(id, paces));
     }
 
     fn meets(&self, thing: &Placed, way: Dir8, other: &Placed) -> bool {

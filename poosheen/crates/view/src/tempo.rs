@@ -51,7 +51,7 @@ impl Pace {
 }
 
 /// Sorts of things that move, from the least to look at to the most.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub enum Mover {
     Clutter,
     /// Lamps, doors, water, items and all that does something.
@@ -64,7 +64,7 @@ pub enum Mover {
 }
 
 impl Mover {
-    fn acts(role: Role) -> Self {
+    pub(crate) fn acts(role: Role) -> Self {
         match role {
             Role::Hero | Role::Folk | Role::Critter => Self::Folk,
             Role::Enemy => Self::Enemies,
@@ -72,7 +72,7 @@ impl Mover {
         }
     }
 
-    fn of(t: &Thing) -> Self {
+    pub(crate) fn of(t: &Thing) -> Self {
         let works = t.light.is_some()
             || t.lit.is_some()
             || t.beam.is_some()
@@ -90,8 +90,7 @@ impl Mover {
         }
     }
 
-    /// What a thing of an area is, by its number: one of the content, or somebody grown for the world.
-    pub fn find(content: &Content, grown: &[core_::Grown], thing: u16) -> Self {
+    pub(crate) fn grown(who: &core_::Grown) -> Self {
         const RANKS: [Role; 6] = [
             Role::Hero,
             Role::Folk,
@@ -100,10 +99,16 @@ impl Mover {
             Role::Miniboss,
             Role::Boss,
         ];
+        RANKS
+            .get(usize::from(who.rank))
+            .copied()
+            .map_or(Self::Folk, Self::acts)
+    }
+
+    /// What a thing of an area is, by its number: one of the content, or somebody grown for the world.
+    pub fn find(content: &Content, grown: &[core_::Grown], thing: u16) -> Self {
         if let Some(i) = content.grown_of(thing) {
-            let rank = grown.get(i).map(|g| usize::from(g.rank));
-            let role = rank.and_then(|r| RANKS.get(r));
-            return role.map_or(Self::Folk, |r| Self::acts(*r));
+            return grown.get(i).map_or(Self::Folk, Self::grown);
         }
         if usize::from(thing) >= content.things.len() {
             return Self::Clutter;
@@ -152,13 +157,16 @@ impl Paces {
         all[0] | all[1] << 3
     }
 
+    pub(crate) fn tile(&self, stirs: Option<tiles::Stirs>) -> Pace {
+        match stirs {
+            Some(tiles::Stirs::Growth) => self.at(Mover::Plants),
+            Some(tiles::Stirs::Flow) => self.at(Mover::Works),
+            None => Pace::USUAL,
+        }
+    }
+
     pub(crate) fn give(&self, piece: &mut Piece, stirs: Option<tiles::Stirs>) {
-        let mover = match stirs {
-            Some(tiles::Stirs::Growth) => Mover::Plants,
-            Some(tiles::Stirs::Flow) => Mover::Works,
-            None => return,
-        };
-        piece.strip = piece.strip.paced(self.at(mover));
+        piece.strip = piece.strip.paced(self.tile(stirs));
     }
 }
 

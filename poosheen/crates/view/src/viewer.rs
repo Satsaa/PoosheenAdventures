@@ -1000,7 +1000,7 @@ impl Viewer {
         self.picked = who.map(Hit::Who);
     }
 
-    /// Goes through a door or hole, or follows a thing, or stops following. On the map, goes where it points.
+    /// Opens or closes a gate, goes through a door or hole, or changes what is followed. On the map, goes where it points.
     pub fn click(&mut self, x: f64, y: f64) {
         if self.on_sheets() {
             self.sheets.tap(x, y);
@@ -1028,6 +1028,13 @@ impl Viewer {
         };
         let here = self.tile_under(x, y);
         let area = scene.index as u32;
+        let hit = self.hit(x, y);
+        if let Some(Hit::Gate { at, .. }) = hit {
+            if let Some(s) = &mut self.scene {
+                s.toggle_gate(at);
+            }
+            return;
+        }
         // A door is drawn above its tile, so clicks up to two tiles higher mean it too.
         let far = |p: Point| {
             let (a, b) = storeys::spread(&world.areas[scene.index], &self.content, p);
@@ -1046,7 +1053,6 @@ impl Viewer {
             .min_by(|a, b| far(a.0.1).total_cmp(&far(b.0.1)));
         let px = f64::from(self.settings.density());
         let at = Point::new((here.0 * px) as i32, (here.1 * px) as i32);
-        let hit = self.hit(x, y);
         if let Some(Hit::Who(who)) = hit
             && scene
                 .known_as(who)
@@ -1171,6 +1177,13 @@ impl Viewer {
         if let Some((who, ..)) = who {
             return Some(Hit::Who(who));
         }
+        if let Some((wall, at, closed)) = scene.gate_under(at) {
+            return Some(if self.notes.on {
+                Hit::Building(wall)
+            } else {
+                Hit::Gate { wall, at, closed }
+            });
+        }
         // Houses are drawn as much further up as they are high.
         let house = area.buildings.iter().rposition(|b| {
             (0..=i32::from(b.floors) * 2).any(|k| {
@@ -1245,7 +1258,7 @@ impl Viewer {
                 let (x, y) = (at.x.div_euclid(px), at.y.div_euclid(px));
                 format!("at {x},{y} seed {}", known.1)
             }
-            Meant::One(Hit::Building(i)) => {
+            Meant::One(Hit::Building(i) | Hit::Gate { wall: i, .. }) => {
                 let b = area.buildings.get(i)?;
                 format!(
                     "at {},{} level {} size {}x{} floors {} seed {} family {} ruin {}",
@@ -1443,7 +1456,11 @@ impl Viewer {
             role: None,
         };
         let body = art.actor(&placed, Clip::Idle)?;
-        match art.strip(body.strip) {
+        let pace = self
+            .graphics()
+            .paces()
+            .at(crate::Mover::of(&self.content.things[thing]));
+        match art.strip(body.strip.paced(pace)) {
             Fetch::Ready(s) => Some(portrait(s.frames.first()?, art.palette())),
             _ => None,
         }
@@ -1510,6 +1527,9 @@ impl Viewer {
         let Some(s) = &mut self.scene else {
             return false;
         };
+        if s.toggle_gate(at) {
+            return true;
+        }
         let part = s.part_near(Point::new(at.x * px + px / 2, at.y * px));
         if let Some((thing, _)) = part {
             s.switch(thing, now);
@@ -1622,16 +1642,7 @@ impl Viewer {
 
     /// How many drawings everything that moves is to have now.
     fn paces(&mut self) -> Paces {
-        let knobs = self.graphics().knobs();
-        let each = [
-            knobs[Knob::MotionClutter],
-            knobs[Knob::MotionWorks],
-            knobs[Knob::MotionPlants],
-            knobs[Knob::MotionFolk],
-            knobs[Knob::MotionEnemies],
-            knobs[Knob::MotionBosses],
-        ];
-        let asked = Paces::new(knobs[Knob::MotionAll], each);
+        let asked = self.graphics().paces();
         let realm = self.studio.as_ref().map_or(0, |s| s.realm);
         self.smooth.now(asked, realm)
     }
@@ -2187,11 +2198,13 @@ impl Viewer {
         if self.patient {
             self.settle(1.0);
         }
-        if let Some(o) = self.studio.as_ref().and_then(|s| s.orders.as_ref()) {
+        let paces = self.paces();
+        let studio = self.studio.as_ref()?;
+        if let Some(o) = &studio.orders {
             o.turn();
         }
         let watch = work::watch(Part::Stage);
-        let paces = self.paces();
+        renderer.studio(studio, paces);
         if let Some(s) = &mut self.scene {
             s.set_paces(paces);
         }
@@ -2326,7 +2339,10 @@ impl Viewer {
         self.soon.clear();
         let world_dots = self.dots.len();
         let mut guides = 0;
-        let scene = self.scene.as_ref()?;
+        let grid = self.graphics().on(What::Grid);
+        let walls = self.graphics().on(What::Outlines);
+        let scene = self.scene.as_mut()?;
+        scene.highlights.clear();
         self.soon.extend(scene.soon());
         let supply: &dyn Supply = if let Some(tiles) = far {
             self.overviews.retain(|o| o.land == scene.soil());
@@ -2353,30 +2369,31 @@ impl Viewer {
             }
             map
         } else {
-            if self.graphics().on(What::Grid) {
+            if grid {
                 rule::grid(scene.area(), px, corner, end, &mut self.dots);
             }
-            if self.graphics().on(What::Outlines) {
+            if walls {
                 let land = (scene.area(), scene.land());
                 self.walls.show(land, px, (corner, end), &mut self.dots);
             }
             for h in [self.pointed, self.picked] {
                 if let Some(Hit::Who(w)) = h {
-                    scene.outline(w, self.seconds, &mut self.dots);
+                    scene.mark(w);
                 }
             }
-            for p in self.notes.picks.iter().filter(|p| p.area == scene.index) {
+            let index = scene.index;
+            for p in self.notes.picks.iter().filter(|p| p.area == index) {
                 rule::round(&p.tiles(scene.area()), px, PICKED, &mut self.dots);
                 if let Meant::One(Hit::Who(w)) = p.what {
                     let sort = scene.known_as(w).filter(|_| p.alike);
                     let all = sort.map_or_else(|| vec![w], |k| scene.alike(k.0, corner, end));
                     for w in all {
-                        scene.outline(w, self.seconds, &mut self.dots);
+                        scene.mark(w);
                     }
                 }
             }
             guides = self.dots.len() - world_dots;
-            scene
+            &*scene
         };
         let sheets = on_sheets.then(|| self.sheets.lay(renderer, supply, self.window, from));
         let stats = renderer.render(
@@ -2400,15 +2417,18 @@ impl Viewer {
                 snow: (light.white > 0.0).then(|| self.snow.known()),
                 dots: &self.dots,
                 guides,
-                spells: self.scene.as_ref().map_or(&[], Scene::spells),
+                spells: scene.spells(),
                 switches,
-                open: self.scene.as_ref().is_some_and(Scene::floats),
+                open: scene.floats(),
                 overlay,
                 sheets,
             },
             view,
             window,
         );
+        if far.is_none() && stats.waiting == 0 {
+            renderer.settled(&scene.studio);
+        }
         if self.smooth.hear(&stats) {
             renderer.loosen();
         }
@@ -2437,6 +2457,99 @@ mod tests {
         s.graphics.choose("low").expect("a preset");
         s.graphics.say("shadows=short").expect("a choice");
         s
+    }
+
+    #[test]
+    fn both_halves_of_a_town_gate_switch_across_a_chunk_boundary() {
+        use crate::frame::CHUNK;
+        use core_::{Area, Building, Cell, Form, Gate, Opening, Stand, Tile};
+
+        let content = Arc::new(Content::embedded().unwrap());
+        let maker = Arc::new(crate::demo::Demo {
+            content: content.clone(),
+        });
+        let mut v = Viewer::new(content.clone(), maker, Settings::default());
+        v.patient = true;
+        v.resize(640, 400);
+        let mut area = Area::new("town", AreaKind::Surface, CHUNK * 3, CHUNK);
+        area.tiles.fill(Tile::all(Cell {
+            form: Form::Floor,
+            ..Cell::default()
+        }));
+        let left = Point::new(CHUNK - 1, 16);
+        let right = left.step(Dir8::E);
+        let side = right.step(Dir8::E);
+        let shell = content.shells.find("town_wall").unwrap();
+        for (at, kind) in [
+            (left, Opening::Doors),
+            (right, Opening::Doors),
+            (side, Opening::Postern),
+        ] {
+            area.buildings.push(Building {
+                shell: shell.index,
+                at,
+                w: 1,
+                h: 1,
+                floors: 1,
+                cells: vec![0],
+                doors: vec![],
+                level: 0,
+                family: 1,
+                seed: 7,
+                ruin: 0,
+                stands: vec![Stand {
+                    gate: Some(Gate {
+                        kind,
+                        row: true,
+                        ..Gate::default()
+                    }),
+                    walk: [144; 2],
+                    ..Stand::default()
+                }],
+            });
+        }
+        core_::join(&mut area.buildings);
+        v.made(Some(
+            World {
+                areas: vec![area],
+                start: left,
+                ..World::default()
+            }
+            .into(),
+        ));
+        let strips = |v: &Viewer| {
+            let scene = v.scene.as_ref().unwrap();
+            [0, 1].map(|i| {
+                scene
+                    .pieces(Point::new(i, 0))
+                    .into_iter()
+                    .find(|p| p.house.is_some_and(|h| i32::from(h.index) == i))
+                    .unwrap()
+                    .strip
+            })
+        };
+        let open = strips(&v);
+        let (x, y) = v.tile_at(right.step(Dir8::N));
+        v.point(Some((x, y)));
+        v.look_up();
+        assert_eq!(v.pointed().unwrap().name, "Close gate");
+        v.click(x, y);
+        v.look_up();
+        assert_eq!(v.pointed().unwrap().name, "Open gate");
+        let closed = strips(&v);
+        assert!(open.iter().zip(closed).all(|(a, b)| *a != b));
+        let changed = v.scene.as_ref().unwrap().patches().unwrap().clone();
+        assert_eq!(changed.len(), 2);
+        v.go(0, Some(left));
+        assert_eq!(strips(&v), closed);
+        assert!(!v.tap(side));
+        assert!(v.tap(left));
+        assert!(v.scene.as_ref().unwrap().patches().is_none());
+        assert_eq!(strips(&v), open);
+        let (x, y) = v.tile_at(right);
+        v.click(x, y);
+        assert_eq!(v.scene.as_ref().unwrap().patches(), Some(&changed));
+        assert_eq!(strips(&v), closed);
     }
 
     #[test]

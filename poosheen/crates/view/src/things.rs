@@ -7,7 +7,7 @@ use crate::recipe::{Look, Recipe};
 use crate::scene::{Acts, Body, Once};
 use crate::shade::girth;
 use crate::snow::crown;
-use crate::tempo::Pace;
+use crate::tempo::{Mover, Pace};
 use crate::work;
 use art::{Baker, Bitmap, Measured, drawings};
 use content::storeys::Leads;
@@ -54,7 +54,8 @@ pub struct Outfit {
 
 #[derive(Default)]
 struct Wardrobe {
-    names: BTreeMap<Outfit, u32>,
+    names: BTreeMap<(Mover, Outfit), u32>,
+    movers: Vec<Mover>,
     /// By number among the grown creatures of the world: where its model is, and what else is seen of it.
     /// And in which form: see [`Clip::named`](crate::Clip::named).
     grown: BTreeMap<(usize, String), Option<Guest>>,
@@ -66,7 +67,8 @@ struct Wardrobe {
 }
 
 impl Wardrobe {
-    fn push(&mut self, model: Model, look: Look) {
+    fn push(&mut self, model: Model, look: Look, mover: Mover) {
+        self.movers.push(mover);
         self.models.push(Arc::new(model));
         self.looks.push(look);
     }
@@ -90,7 +92,8 @@ pub struct Things {
     content: Arc<Content>,
     grown: Vec<Grown>,
     px: i32,
-    pub(crate) snap: art::pose::RigSnap,
+    pub(crate) snap: crate::settings::RigSnaps,
+    movers: Vec<Mover>,
     /// How each model of the content stands in the light of lamps, for each of its family.
     girths: Vec<Vec<f32>>,
     /// How far what is over one's head reaches, of each of them, in tiles.
@@ -127,10 +130,18 @@ impl Things {
                 made.push(
                     content.models[model].joined(&all),
                     Look::Beam { model, ways },
+                    Mover::Works,
                 );
             }
         }
+        let mut movers = vec![Mover::Clutter; content.models.len()];
+        for (_, _, thing) in content.things.iter() {
+            for model in thing.models.iter().map(|m| m.0).chain(thing.aside) {
+                movers[usize::from(model.index)] = Mover::of(thing);
+            }
+        }
         Self {
+            movers,
             grown,
             beams,
             girths: content
@@ -170,10 +181,20 @@ impl Things {
 
     /// The same for a model with something on, or with neighbours.
     pub fn dressed(&self, outfit: &Outfit, clip: &str, facing: Dir8) -> StripId {
+        self.dressed_for(
+            outfit,
+            clip,
+            facing,
+            self.movers[usize::from(outfit.model.index)],
+        )
+    }
+
+    fn dressed_for(&self, outfit: &Outfit, clip: &str, facing: Dir8, mover: Mover) -> StripId {
         let base = self.content.models[outfit.model].member(usize::from(outfit.member));
         let plain = outfit.member == 0 && outfit.home.is_none();
         let bare = outfit.wears.is_empty() && outfit.shows.is_empty();
         if plain
+            && self.movers[usize::from(outfit.model.index)] == mover
             && bare
             && outfit.signs.is_empty()
             && !base.joins()
@@ -185,9 +206,12 @@ impl Things {
         }
         let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
         let next = made.models.len() as u32;
-        let i = made.names.get(outfit).copied().unwrap_or_else(|| {
-            made.push(self.put_on(outfit), Look::Dressed(outfit.clone()));
-            made.names.insert(outfit.clone(), next);
+        // An identical base model may be used for a prop and an actor.
+        // Never let one borrow the baked movement of another category.
+        let key = (mover, outfit.clone());
+        let i = made.names.get(&key).copied().unwrap_or_else(|| {
+            made.push(self.put_on(outfit), Look::Dressed(outfit.clone()), mover);
+            made.names.insert(key, next);
             next
         });
         let first = self.content.models.len() as u32;
@@ -331,7 +355,11 @@ impl Things {
                 if let Some(g) = known(&made) {
                     return g;
                 }
-                made.push(self.content.models[model].clone(), Look::Plain(model));
+                made.push(
+                    self.content.models[model].clone(),
+                    Look::Plain(model),
+                    Mover::grown(who),
+                );
                 let guest = Guest {
                     model: (made.models.len() - 1) as u32,
                     light: None,
@@ -368,7 +396,7 @@ impl Things {
                     who: who.clone(),
                     form: form.to_owned(),
                 };
-                made.push(formed(c, form), look);
+                made.push(formed(c, form), look, Mover::grown(who));
                 let model = made.models.len() - 1;
                 Guest {
                     model: model as u32,
@@ -472,7 +500,7 @@ impl Things {
         };
         let of = self.content.things[item].models.first()?.0;
         outfit.shows.push((INSIDE.into(), of, 70, true));
-        let filled = self.dressed(&outfit, "idle", view_of(id));
+        let filled = self.dressed_for(&outfit, "idle", view_of(id), self.mover(id));
         Some(filled.paced(id.pace()))
     }
 
@@ -500,9 +528,40 @@ impl Things {
         below.then(|| id.mirrored())
     }
 
+    pub(crate) fn mover(&self, id: StripId) -> Mover {
+        let model = model_of(id.upright()) as usize;
+        if let Some(mover) = self.movers.get(model) {
+            return *mover;
+        }
+        let made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
+        made.movers
+            .get(model - self.movers.len())
+            .copied()
+            .unwrap_or(Mover::Clutter)
+    }
+
+    pub(crate) fn retain(&self, keep: impl Fn(StripId) -> bool) {
+        self.rooms
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|id, _| keep(*id));
+        self.measured
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|id, _| keep(*id));
+        self.fires
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|id, _| keep(*id));
+    }
+
+    pub(crate) fn snap_for(&self, id: StripId) -> art::pose::RigSnap {
+        self.snap.at(self.mover(id))
+    }
+
     fn how(&self, id: StripId) -> How {
         How {
-            snap: self.snap,
+            snap: self.snap_for(id),
             ..How::of(id)
         }
     }
@@ -755,7 +814,7 @@ impl Things {
             Point::new(x, y)
         };
         Some(Body {
-            strip: self.dressed(&outfit, clip, placed.facing),
+            strip: self.dressed_for(&outfit, clip, placed.facing, Mover::of(thing)),
             at: Point::new(w * px / 2 + astray.x, south + up + astray.y + nearer),
             up,
             // What is set into a wall shows before it, though both stand on the same line. So does what bars a doorway

@@ -87,6 +87,8 @@ struct Shared {
     measured: (String, bool),
     /// The small map and its number.
     mini: (u64, Vec<u8>),
+    /// Changes only when the effective constraints of the book's pictures change.
+    animation: u32,
     /// Pictures of items that a card told of, by their entry.
     portraits: BTreeMap<String, Vec<u8>>,
 }
@@ -141,6 +143,7 @@ struct State<'a> {
     playing: bool,
     /// Of the settings in the order of [`graphics`].
     graphics: Chosen,
+    animation: u32,
     /// What is shown in place of the picture: its name, and what the colors mean.
     legend: Option<(&'a str, &'a str)>,
     /// The atlas, while it is looked at.
@@ -623,6 +626,19 @@ impl Host for Page {
             date: v.date(),
             playing: s.playing,
             graphics: Chosen::of(&s.graphics),
+            animation: SHARED.with_borrow_mut(|shared| {
+                let previous = &shared.now.graphics;
+                let changed = *previous != s.graphics
+                    && (previous.rig_snap() != s.graphics.rig_snap()
+                        || previous.paces() != s.graphics.paces());
+                if changed {
+                    shared.animation = shared.animation.wrapping_add(1);
+                }
+                if changed || shared.now.density() != s.density() {
+                    shared.portraits.clear();
+                }
+                shared.animation
+            }),
             legend: s.graphics.view().map(|v| (v.name, v.says)),
             sheets: v.on_sheets().then(|| v.sheets.panel()),
             density: s.density(),
@@ -842,6 +858,12 @@ pub fn dials() -> Result<String, JsError> {
 #[wasm_bindgen]
 pub fn act(what: String, value: String) {
     SHARED.with_borrow_mut(|s| s.wishes.push((what, value)));
+}
+
+/// Send the current choices to the book on first use and after animation settings change.
+#[wasm_bindgen]
+pub fn animation() -> String {
+    SHARED.with_borrow(|s| serde_json::to_string(&s.now.graphics).unwrap_or_default())
 }
 
 /// The picture of an item on the card, as the book gives pictures. None until it is made.

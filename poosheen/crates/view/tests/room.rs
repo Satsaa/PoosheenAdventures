@@ -38,6 +38,33 @@ fn a_view_gives_back_what_it_needs_no_more() {
             "{held} MB, {most} at most, after {first:?} in the first round"
         );
     }
+
+    // With room to grow, changing the same settings used to fill the card with copies of the same view.
+    off.renderer.hold(16);
+    v.go(0, None);
+    let canvas = off.canvas(200, 120);
+    let view = canvas.create_view(&Default::default());
+    let mut change = |text| {
+        v.draw_by(|g| g.say(text)).expect("a setting");
+        v.draw(&mut off.renderer, &view, None).expect("a world");
+        let (pictures, pages) = off.renderer.fullness();
+        assert!(pictures > 0);
+        (pictures, pages.len(), owned::held().0)
+    };
+    let mut switches = || {
+        [
+            change("rig-rotation=15"),
+            change("density=16"),
+            change("rig-rotation=0"),
+            change("density=32"),
+        ]
+    };
+    // First grow the atlas to the largest view.
+    switches();
+    let first = switches();
+    for _ in 0..2 {
+        assert_eq!(switches(), first, "old pictures or chunks stayed behind");
+    }
     drop((v, off));
     assert_eq!(owned::held().0, 0, "all goes with the view");
 }

@@ -157,6 +157,13 @@ impl Crew {
         }
     }
 
+    /// Answers arrive in order, even after the studio that asked for them is gone.
+    fn hear(&mut self, realm: u64, bytes: Uint8Array, fresh: bool) {
+        if self.client.as_ref().is_some_and(|c| c.realm == realm) {
+            self.heard.push_back((bytes, fresh));
+        }
+    }
+
     /// Takes in one answer.
     fn unpack(&mut self, bytes: Uint8Array, fresh: bool) {
         let all = bytes.to_vec();
@@ -217,9 +224,10 @@ impl Workers {
                     // It may not keep anything here.
                     ("names", None) => c.lose_keeper(),
                     ("found", Some(b)) => {
-                        c.heard.push_back((b, false));
-                        if let Some(k) = &mut c.keeper {
-                            k.holds.pop_front();
+                        if let Some((realm, _)) =
+                            c.keeper.as_mut().and_then(|k| k.holds.pop_front())
+                        {
+                            c.hear(realm, b, false);
                         }
                     }
                     ("world", Some(b)) => {
@@ -246,13 +254,12 @@ impl Workers {
             let to = crew.clone();
             let hears = Heard::new(move |e: MessageEvent| {
                 let c = &mut *to.borrow_mut();
-                let bytes = Uint8Array::new(&e.data());
-                if let Some(Some(h)) = c.makers.get_mut(i) {
-                    // Its first answer only says that it is there.
-                    if std::mem::replace(&mut h.ready, true) {
-                        h.holds.pop_front();
-                        c.heard.push_back((bytes, true));
-                    }
+                // Its first answer only says that it is there.
+                if let Some(Some(h)) = c.makers.get_mut(i)
+                    && std::mem::replace(&mut h.ready, true)
+                    && let Some((realm, _)) = h.holds.pop_front()
+                {
+                    c.hear(realm, e.data().unchecked_into(), true);
                 }
                 // At once, not in the next frame: where frames are slow it would have nothing to do for most of the time.
                 c.deal();
@@ -296,12 +303,14 @@ impl Workers {
         let mut c = self.crew.borrow_mut();
         if c.makers.iter().flatten().next().is_none() {
             c.client = None;
+            c.heard.clear();
             c.lose_keeper();
             drop(c);
             v.leave_pictures(false);
             return;
         }
         if c.client.as_ref().is_none_or(|c| c.realm != realm) {
+            c.heard.clear();
             c.client = Some(Client {
                 realm,
                 orders,

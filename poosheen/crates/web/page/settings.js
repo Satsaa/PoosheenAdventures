@@ -112,13 +112,17 @@ export function settings(wish) {
       return el("button", { type: "button", textContent: plain(name), onclick: choose });
     });
     if (knobs) {
-      // The last choice is that of one's own values. Choosing it only makes them hold; a press on it while they do shows
-      // and hides them.
+      // Show the controls on the first press too. Selecting Custom inherits
+      // the active values so the drawing stays put until a value changes.
       const own = choices.at(-1);
       knobs.all.id = `knobs-${s.id}`;
       own.setAttribute("aria-controls", knobs.all.id);
       own.onclick = () => {
-        if (own.getAttribute("aria-pressed") !== "true") return wish("set", `${s.id}=${s.choices.at(-1)}`);
+        if (own.getAttribute("aria-pressed") !== "true") {
+          knobs.all.hidden = false;
+          tell();
+          return wish("set", `${s.id}=${s.choices.at(-1)}`);
+        }
         knobs.all.hidden = !knobs.all.hidden;
         tell();
       };
@@ -129,8 +133,8 @@ export function settings(wish) {
     all.setAttribute("aria-label", s.name);
     const line = dial(s.icon, s.name, s.cost >= DEAR ? `up to ${s.cost}% of the work` : "", all);
     // So many do not fit beside a name.
-    line.classList.toggle("many", s.choices.length > MANY);
-    line.classList.toggle("long", s.choices.length > ROW);
+    line.classList.toggle("many", s.choices.length > MANY || s.id === "rig-pixels");
+    line.classList.toggle("long", s.choices.length > ROW || s.id === "rig-rotation");
     row.append(line, ...(knobs ? [knobs.all] : []));
     const draw = ([at, own, values]) => {
       choices.forEach((b, k) => b.setAttribute("aria-pressed", k === at));

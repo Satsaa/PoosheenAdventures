@@ -37,6 +37,12 @@ impl Book {
             .map_err(|p| JsError::new(&p.join("\n")))
     }
 
+    /// The worker and the page keep separate copies of the viewer's graphics settings.
+    pub fn animation(&mut self, settings: &str) -> Result<bool, JsError> {
+        let graphics = serde_json::from_str(settings).map_err(|e| JsError::new(&e.to_string()))?;
+        Ok(self.inner.animation(&graphics))
+    }
+
     /// Opens it for a world, as `page::world` gives it.
     pub fn open(&mut self, world: &[u8]) -> bool {
         let found = wire::read(world);

@@ -228,7 +228,7 @@ impl Desktop {
             String::new(),
             "wasd   move, or drag".into(),
             format!("+ -    zoom, or wheel: {zoom}"),
-            "click  door, switch, or follow".into(),
+            "click  gate, door, switch, or follow".into(),
             format!("f      follow {}", on(v.following().is_some())),
             "b      back".into(),
             "m      map; click to go there".into(),

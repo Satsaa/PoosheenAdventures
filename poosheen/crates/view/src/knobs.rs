@@ -452,6 +452,103 @@ knobs! {
         at: &[1.0],
     }
 
+    RigRotationBosses {
+        id: "rig-rotation-bosses",
+        of: What::RigRotation,
+        name: "Bosses",
+        hint: "Bosses and minibosses",
+        kind: Kind::Choice(&["0", "5", "10", "15", "30", "45"]),
+        at: &[0., 1., 2., 3., 4., 5.],
+    }
+    RigRotationEnemies {
+        id: "rig-rotation-enemies",
+        of: What::RigRotation,
+        name: "Enemies",
+        hint: "Regular enemies",
+        kind: Kind::Choice(&["0", "5", "10", "15", "30", "45"]),
+        at: &[0., 1., 2., 3., 4., 5.],
+    }
+    RigRotationFolk {
+        id: "rig-rotation-folk",
+        of: What::RigRotation,
+        name: "People and animals",
+        hint: "Travellers, townspeople and critters",
+        kind: Kind::Choice(&["0", "5", "10", "15", "30", "45"]),
+        at: &[0., 1., 2., 3., 4., 5.],
+    }
+    RigRotationPlants {
+        id: "rig-rotation-plants",
+        of: What::RigRotation,
+        name: "Vegetation",
+        hint: "Trees, shrubs, flowers and other plant models",
+        kind: Kind::Choice(&["0", "5", "10", "15", "30", "45"]),
+        at: &[0., 1., 2., 3., 4., 5.],
+    }
+    RigRotationWorks {
+        id: "rig-rotation-works",
+        of: What::RigRotation,
+        name: "Interactive objects",
+        hint: "Lamps, items, doors and mechanisms",
+        kind: Kind::Choice(&["0", "5", "10", "15", "30", "45"]),
+        at: &[0., 1., 2., 3., 4., 5.],
+    }
+    RigRotationClutter {
+        id: "rig-rotation-clutter",
+        of: What::RigRotation,
+        name: "Scenery",
+        hint: "Banners, decorations and other props",
+        kind: Kind::Choice(&["0", "5", "10", "15", "30", "45"]),
+        at: &[0., 1., 2., 3., 4., 5.],
+    }
+    RigPixelsBosses {
+        id: "rig-pixels-bosses",
+        of: What::RigPixels,
+        name: "Bosses",
+        hint: "Bosses and minibosses",
+        kind: Kind::Choice(&["usual", "off", "1-px"]),
+        at: &[0., 1., 2.],
+    }
+    RigPixelsEnemies {
+        id: "rig-pixels-enemies",
+        of: What::RigPixels,
+        name: "Enemies",
+        hint: "Regular enemies",
+        kind: Kind::Choice(&["usual", "off", "1-px"]),
+        at: &[0., 1., 2.],
+    }
+    RigPixelsFolk {
+        id: "rig-pixels-folk",
+        of: What::RigPixels,
+        name: "People and animals",
+        hint: "Travellers, townspeople and critters",
+        kind: Kind::Choice(&["usual", "off", "1-px"]),
+        at: &[0., 1., 2.],
+    }
+    RigPixelsPlants {
+        id: "rig-pixels-plants",
+        of: What::RigPixels,
+        name: "Vegetation",
+        hint: "Trees, shrubs, flowers and other plant models",
+        kind: Kind::Choice(&["usual", "off", "1-px"]),
+        at: &[0., 1., 2.],
+    }
+    RigPixelsWorks {
+        id: "rig-pixels-works",
+        of: What::RigPixels,
+        name: "Interactive objects",
+        hint: "Lamps, items, doors and mechanisms",
+        kind: Kind::Choice(&["usual", "off", "1-px"]),
+        at: &[0., 1., 2.],
+    }
+    RigPixelsClutter {
+        id: "rig-pixels-clutter",
+        of: What::RigPixels,
+        name: "Scenery",
+        hint: "Banners, decorations and other props",
+        kind: Kind::Choice(&["usual", "off", "1-px"]),
+        at: &[0., 1., 2.],
+    }
+
     MotionAll {
         id: "motion-all",
         of: What::Motion,
@@ -842,11 +939,16 @@ mod tests {
             include_str!("show.wgsl"),
         ]
         .concat();
-        let viewer = [include_str!("viewer.rs"), include_str!("render.rs")].concat();
+        let viewer = [
+            include_str!("viewer.rs"),
+            include_str!("render.rs"),
+            include_str!("settings.rs"),
+        ]
+        .concat();
         for e in KNOBS {
             let there = shaders.contains(&format!(".k.{}", e.id.replace('-', "_")));
             let here = viewer.contains(&format!("Knob::{:?}]", e.knob))
-                || ["choice", "over"]
+                || ["choice", "over", "knob"]
                     .map(|f| format!("{f}(Knob::{:?})", e.knob))
                     .iter()
                     .any(|w| viewer.contains(w));

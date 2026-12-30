@@ -182,6 +182,15 @@ export async function make(page) {
   const asks = await asker(page);
   const turns = inTurn(asks);
   const ask = (...of) => turns.ask(STAGE, () => true, ...of);
+  // This also configures a book first used for a single inventory icon.
+  try {
+    if (page.animation) await ask("animation", page.animation());
+  } catch (error) {
+    // The caller has no book to end yet.
+    dialog.remove();
+    asks.end?.();
+    throw error;
+  }
 
   // What there is.
   let kinds = [];
@@ -225,8 +234,8 @@ export async function make(page) {
     if (known === now) return true;
     known = now;
     entries = [];
-    thumbs.clear();
-    wanted.length = 0;
+    clearPictures();
+    resume = "";
     trail = [];
     // The same ids are something else there.
     goes.clear();
@@ -344,6 +353,15 @@ export async function make(page) {
   const thumbs = new Map();
   const wanted = [];
   let making = false;
+  let edition = 0;
+  function clearPictures() {
+    // Drop the actual canvases too. Rows with an unchanged id would otherwise keep their old image.
+    edition++;
+    thumbs.clear();
+    wanted.length = 0;
+    pool.clear();
+    inner.replaceChildren();
+  }
   function thumb(id, row) {
     if (thumbs.has(id)) {
       const p = thumbs.get(id);
@@ -359,9 +377,9 @@ export async function make(page) {
     while (wanted.length && dialog.open) {
       const id = wanted.pop();
       if (!pool.has(id) || thumbs.has(id)) continue;
-      const now = known;
-      const got = await turns.ask(LIST, () => now === known && pool.has(id), "thumb", id).catch(() => null);
-      if (now !== known || got === undefined) continue;
+      const now = edition;
+      const got = await turns.ask(LIST, () => now === edition && pool.has(id), "thumb", id).catch(() => null);
+      if (now !== edition || got === undefined) continue;
       thumbs.set(id, picture(got));
       const row = pool.get(id);
       if (row) thumb(id, row);
@@ -372,8 +390,11 @@ export async function make(page) {
   // A page.
   let run = 0;
   let show = null;
+  let target = "";
+  let resume = "";
   function leave() {
     run++;
+    target = "";
     show = null;
     told = null;
     dialog.classList.remove("reading");
@@ -392,6 +413,8 @@ export async function make(page) {
     }
   }
   async function open(id) {
+    target = id;
+    resume = "";
     const mine = ++run;
     turns.hold(true);
     const entry = () => turns.ask(STAGE, () => mine === run, "entry", id, page.time()).catch(() => null);
@@ -513,7 +536,7 @@ export async function make(page) {
       if (!pictured) return;
       const still = () => t === told && at === n;
       const p = picture(await turns.ask(PLACES, still, "place", ...spots[at].slice(0, 3)).catch(() => null));
-      if (p && at === n) paint(small, p, 48, 48, 3 * (devicePixelRatio || 1));
+      if (p && still()) paint(small, p, 48, 48, 3 * (devicePixelRatio || 1));
     };
     if (pictured) parts.push(small);
     const ways = [];
@@ -822,7 +845,8 @@ export async function make(page) {
     if (entry) {
       trail = [];
       await open(entry);
-    } else if (told && !playing) play();
+    } else if (resume) await open(resume);
+    else if (told && !playing) play();
     // Room for a page that would stand empty.
     if (!told && WIDE.matches && seen.length) await open(seen[0].id);
     drawRows();
@@ -842,6 +866,19 @@ export async function make(page) {
       if (WIDE.matches) search.focus();
       else rows.focus();
       return fill(entry);
+    },
+    // Change the drawing rules in the same queue as frames. Neither stale replies nor
+    // old canvases survive, while the entry, clip, direction, and search are kept.
+    async redraw() {
+      clearPictures();
+      resume = target || resume;
+      leave();
+      const mine = run;
+      await ask("animation", page.animation());
+      if (mine !== run || !dialog.open || known !== page.made()) return;
+      if (resume) await open(resume);
+      drawRows();
+      drawThumbs();
     },
     // There is another world than before.
     async remade() {

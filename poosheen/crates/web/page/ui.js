@@ -1,5 +1,5 @@
 import { workers } from "./hire.js";
-import init, { start, act, state, trouble, turns, places, portrait, mini, world, journal } from "./view.js";
+import init, { start, act, state, trouble, turns, places, portrait, mini, world, journal, animation } from "./view.js";
 import { alive } from "./alive.js";
 import { cover as covers } from "./cover.js";
 import { settings } from "./settings.js";
@@ -9,7 +9,7 @@ import { share } from "./share.js";
 import { measure } from "./measure.js";
 import { notes } from "./notes.js";
 import { atlas } from "./atlas.js";
-import { itemArt } from "./item-icon.js";
+import { itemArt, redrawItems } from "./item-icon.js";
 import { inventory } from "./inventory.js";
 import { quests } from "./journal.js";
 import { quote } from "./ink.js";
@@ -69,6 +69,8 @@ const icon = (name) => {
 };
 let known = { marks: [], sorts: [], lands: [] };
 let made = -1;
+let motion;
+let portraitDensity;
 let sort = "dungeon";
 const go = (what, value) => {
   wish(what, value);
@@ -315,7 +317,7 @@ let begun;
 const ready = new Promise((done) => { begun = done; });
 function getBook() {
   return book ??= Promise.all([import("./book.js"), ready]).then(([m]) => m.make({
-    hire, program, world, wish,
+    hire, program, world, wish, animation,
     made: () => made,
     time: () => JSON.parse(state()).time,
     broke: lose,
@@ -392,6 +394,15 @@ function show() {
   $("date").textContent = s.date ?? "";
   covering(s);
   drawMaking(s);
+  if (s.animation !== motion || s.density !== portraitDensity) {
+    delete $("card").querySelector("ol").dataset.key;
+    portraitDensity = s.density;
+  }
+  if (s.animation !== motion) {
+    motion = s.animation;
+    book?.then((b) => b.redraw()).catch(lose);
+    redrawItems();
+  }
   drawCard(s);
   drawNotes(s);
   drawAtlas(s);

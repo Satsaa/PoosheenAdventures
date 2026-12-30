@@ -1,6 +1,7 @@
 //! What there is to tell about whatever is pointed at. All of it is read from the content and from the world, so that
 //! whatever is added there has its card without another word here.
 
+use crate::atlas::Beat;
 use crate::book::hearts;
 use crate::frame::{Dot, DotShape, Strip, StripId};
 use crate::guide::Guide;
@@ -20,6 +21,12 @@ pub enum Hit {
     Way(Point, (u32, Point)),
     /// One of the area's buildings.
     Building(usize),
+    /// A gate in a town wall. Its state distinguishes the two cached hover labels.
+    Gate {
+        wall: usize,
+        at: Point,
+        closed: bool,
+    },
     Ground(Point),
 }
 
@@ -117,20 +124,23 @@ impl Mask {
     }
 
     /// The drawing seen at a moment, as the card picks it.
-    fn at(&self, seconds: f64, hold: Option<u16>) -> Option<&Bits> {
-        let last = self.frames.len().checked_sub(1)?;
-        let i = match hold {
-            Some(h) => usize::from(h).min(last),
-            None => (seconds * f64::from(self.rate)) as usize % (last + 1),
-        };
+    fn at(&self, seconds: f64, ahead: f32, hold: Option<u16>) -> Option<&Bits> {
+        if self.frames.is_empty() {
+            return None;
+        }
+        let i = Beat::index(self.frames.len(), self.rate, seconds, ahead, hold);
         self.frames.get(i)
     }
 
     /// Whether a pixel is seen, from the spot the picture stands on. A miss by a pixel or two still counts, as much is
     /// thin.
     pub fn covers(&self, p: Point, seconds: f64, hold: Option<u16>) -> bool {
+        self.covers_at(p, seconds, 0.0, hold)
+    }
+
+    pub(crate) fn covers_at(&self, p: Point, seconds: f64, ahead: f32, hold: Option<u16>) -> bool {
         const NEAR: [(i32, i32); 5] = [(0, 0), (-2, 0), (2, 0), (0, -2), (0, 2)];
-        self.at(seconds, hold).is_some_and(|b| {
+        self.at(seconds, ahead, hold).is_some_and(|b| {
             NEAR.iter()
                 .any(|(x, y)| b.has(p.x + b.pivot.x + x, p.y + b.pivot.y + y))
         })
@@ -138,7 +148,18 @@ impl Mask {
 
     /// A thin line round it, over everything.
     pub fn outline(&self, spot: Point, seconds: f64, hold: Option<u16>, out: &mut Vec<Dot>) {
-        let Some(b) = self.at(seconds, hold) else {
+        self.outline_at(spot, seconds, 0.0, hold, out);
+    }
+
+    pub(crate) fn outline_at(
+        &self,
+        spot: Point,
+        seconds: f64,
+        ahead: f32,
+        hold: Option<u16>,
+        out: &mut Vec<Dot>,
+    ) {
+        let Some(b) = self.at(seconds, ahead, hold) else {
             return;
         };
         for y in -1..=b.high {
@@ -344,6 +365,10 @@ impl Telling<'_> {
             (Hit::Who(w), Some((thing, _))) => self.who(w, thing),
             (Hit::Way(_, to), _) => self.way(to),
             (Hit::Building(i), _) => self.building(i),
+            (Hit::Gate { closed, .. }, _) => Card {
+                name: if closed { "Open gate" } else { "Close gate" }.into(),
+                ..Card::default()
+            },
             (Hit::Ground(p), _) => self.ground(p),
             _ => Card::default(),
         };
@@ -550,5 +575,32 @@ fn place(area: &Area, p: Point) -> String {
     match larger.filter(|l| !l.name.is_empty() && l.name != r.name) {
         Some(l) => format!("{}, {}", r.name, l.name),
         None => r.name.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    #[test]
+    fn outlines_and_hits_follow_the_rounded_strip_clock() {
+        let frame = |x| {
+            let mut b = art::Bitmap::new(9, 1, Point::new(0, 0));
+            b.texels[x as usize].cover = Cover::Full;
+            Arc::new(b)
+        };
+        let mask = Mask::of(&Strip {
+            frames: vec![frame(0), frame(8)],
+            // On the card this is exactly one drawing per second.
+            rate: 1.003,
+        });
+        let (seconds, ahead) = (3600.99, 0.012);
+        let origin = Point::new(0, 0);
+        let mut out = Vec::new();
+        mask.outline_at(origin, seconds, ahead, None, &mut out);
+        assert!(out.iter().any(|d| d.at == Point::new(-1, 0)));
+        assert!(mask.covers_at(origin, seconds, ahead, None));
+        assert!(!mask.covers_at(origin, seconds, ahead, Some(1)));
     }
 }

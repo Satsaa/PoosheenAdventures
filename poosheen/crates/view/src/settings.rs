@@ -451,6 +451,17 @@ pub struct Graphics {
 /// The choice of [`What::LampShadows`] whose shadows are drawn once.
 const STORED: usize = 3;
 
+/// Per-category choices for the sprite baker. Resolve before using as a
+/// cache key so changing to Custom alone never rebuilds an identical set.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub struct RigSnaps([art::pose::RigSnap; 6]);
+
+impl RigSnaps {
+    pub fn at(self, category: crate::Mover) -> art::pose::RigSnap {
+        self.0[category as usize]
+    }
+}
+
 impl Graphics {
     pub fn level(&self) -> Level {
         self.preset.or(self.level).unwrap_or(Level::Best)
@@ -491,15 +502,63 @@ impl Graphics {
         choices.get(self.at(what)).map_or(0.0, |c| c.value)
     }
 
-    pub fn rig_snap(&self) -> art::pose::RigSnap {
-        art::pose::RigSnap {
-            degrees: self.value(What::RigRotation),
-            pixels: match self.at(What::RigPixels) {
-                1 => Some(false),
-                2 => Some(true),
-                _ => None,
-            },
+    /// Requested frame counts, before any temporary reduction to fit the atlas.
+    pub fn paces(&self) -> crate::Paces {
+        let each = [
+            Knob::MotionClutter,
+            Knob::MotionWorks,
+            Knob::MotionPlants,
+            Knob::MotionFolk,
+            Knob::MotionEnemies,
+            Knob::MotionBosses,
+        ];
+        crate::Paces::new(self.knob(Knob::MotionAll), each.map(|k| self.knob(k)))
+    }
+
+    pub fn rig_snap(&self) -> RigSnaps {
+        let mut result = RigSnaps::default();
+        for (category, angle, pixels) in [
+            (
+                crate::Mover::Clutter,
+                self.knob(Knob::RigRotationClutter),
+                self.knob(Knob::RigPixelsClutter),
+            ),
+            (
+                crate::Mover::Works,
+                self.knob(Knob::RigRotationWorks),
+                self.knob(Knob::RigPixelsWorks),
+            ),
+            (
+                crate::Mover::Plants,
+                self.knob(Knob::RigRotationPlants),
+                self.knob(Knob::RigPixelsPlants),
+            ),
+            (
+                crate::Mover::Folk,
+                self.knob(Knob::RigRotationFolk),
+                self.knob(Knob::RigPixelsFolk),
+            ),
+            (
+                crate::Mover::Enemies,
+                self.knob(Knob::RigRotationEnemies),
+                self.knob(Knob::RigPixelsEnemies),
+            ),
+            (
+                crate::Mover::Bosses,
+                self.knob(Knob::RigRotationBosses),
+                self.knob(Knob::RigPixelsBosses),
+            ),
+        ] {
+            result.0[category as usize] = art::pose::RigSnap {
+                degrees: What::RigRotation.setting().choices[angle as usize].value,
+                pixels: match pixels as usize {
+                    1 => Some(false),
+                    2 => Some(true),
+                    _ => None,
+                },
+            };
         }
+        result
     }
 
     /// Whether it is more than its least.
@@ -1031,6 +1090,28 @@ mod tests {
         }
         assert_eq!(halvings(1.0), "1/2 at 4x, 1/4 at 2x, 1/8 at 1x");
         assert_eq!(halvings(0.0), "never");
+    }
+
+    #[test]
+    fn snapping_categories_inherit_then_vary_independently() {
+        use crate::Mover;
+        let mut g = Graphics::default();
+        g.say("rig-rotation=15").unwrap();
+        g.say("rig-pixels=1-px").unwrap();
+        let base = g.rig_snap();
+        g.say("rig-rotation=custom").unwrap();
+        g.say("rig-pixels=custom").unwrap();
+        assert_eq!(base, g.rig_snap());
+        g.say("rig-rotation-plants=5").unwrap();
+        g.say("rig-pixels-plants=off").unwrap();
+        g.say("rig-rotation-bosses=30").unwrap();
+        let snap = g.rig_snap();
+        assert_eq!(snap.at(Mover::Plants).degrees, 5.);
+        assert_eq!(snap.at(Mover::Plants).pixels, Some(false));
+        assert_eq!(snap.at(Mover::Bosses).degrees, 30.);
+        assert_eq!(snap.at(Mover::Bosses).pixels, Some(true));
+        assert_eq!(snap.at(Mover::Enemies), base.at(Mover::Enemies));
+        assert_eq!(snap.at(Mover::Folk).degrees, 15.);
     }
 
     #[test]

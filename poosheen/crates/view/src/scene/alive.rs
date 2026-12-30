@@ -1,6 +1,7 @@
 //! Animals and foes as the stage tells of them moment by moment: see [`Stage::roam`]. Only those near by are asked for.
 
 use super::{Body, Clip, Rng, Scene, Standing, Who, evening};
+use crate::atlas::Beat;
 use crate::coming::{Eyes, Way};
 use crate::frame::{Lamp, StripId};
 use content::Content;
@@ -56,6 +57,12 @@ impl Alive {
             asked: f64::MIN,
             ..Self::default()
         }
+    }
+
+    pub(super) fn forget_pace(&mut self) {
+        self.long.clear();
+        self.soon.clear();
+        self.asked = f64::MIN;
     }
 
     /// Where one can be found that is no thing.
@@ -434,11 +441,7 @@ impl Scene {
         let wild = t.flashes && t.light().is_none();
         let fires = self.studio.art.fires(t.body.strip).filter(|_| wild)?;
         let px = self.studio.art.px() as f32;
-        let many = fires.frames.len();
-        let i = match t.hold {
-            Some(h) => usize::from(h).min(many - 1),
-            None => ((seconds + f64::from(t.ahead)) * f64::from(fires.rate)) as usize % many,
-        };
+        let i = Beat::index(fires.frames.len(), fires.rate, seconds, t.ahead, t.hold);
         let bright = fires.frames[i].iter().filter(|f| {
             let sheds = f.sheds.as_ref();
             sheds.is_none_or(|s| s.0 == "fire" || self.alive.glowing.contains(s.0.as_str()))

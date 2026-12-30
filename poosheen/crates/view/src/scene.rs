@@ -2,6 +2,7 @@
 //! from the map alone (lamps, particles, what is in view) is worked out here.
 
 use crate::about::{Mask, has_mask};
+use crate::atlas::Beat;
 use crate::coming::{self, Eyes, Way};
 use crate::drift::{Around, Blaze, Flying, Ground, Source};
 use crate::frame::{
@@ -21,13 +22,14 @@ use content::storeys::Leads;
 use content::{Content, Kind, Ref, Role, Snowy, Thing};
 use core_::{Area, Cell, Dir8, Form, Placed, Point, Rng, Tile, Tri, World};
 use pact::stage::{Act, Actor, Time};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 mod alive;
 mod doors;
+mod gates;
 mod held;
 mod tide;
 use alive::Alive;
@@ -131,7 +133,7 @@ pub struct Acts {
 /// Called from several threads at once, and must answer the same question the same way.
 pub trait Art: Send + Sync {
     /// Set once on fresh art, before any rooms, fires or strips have been measured.
-    fn rig_snap(&mut self, _snap: art::pose::RigSnap) {}
+    fn rig_snap(&mut self, _snap: crate::settings::RigSnaps) {}
     /// Pixels per tile.
     fn px(&self) -> i32;
     fn palette(&self) -> &Palette;
@@ -169,8 +171,25 @@ pub trait Art: Send + Sync {
     fn some_pieces(&self, area: &Area, _land: u64, chunk: Point, _rows: i32) -> Option<Vec<Piece>> {
         Some(self.pieces(area, chunk))
     }
+    /// As above, with individual wall pieces replaced by their number in the area.
+    fn with_walls(
+        &self,
+        area: &Area,
+        land: u64,
+        chunk: Point,
+        rows: i32,
+        _walls: &BTreeMap<usize, core_::Building>,
+    ) -> Option<Vec<Piece>> {
+        self.some_pieces(area, land, chunk, rows)
+    }
     /// Gives pieces of the ground as many drawings as what moves of them is to have.
     fn pace(&self, _pieces: &mut [Piece], _paces: &Paces) {}
+    /// Does a cached picture still have the requested motion?
+    fn current(&self, _strip: StripId, _paces: Paces) -> bool {
+        true
+    }
+    /// Release cached measurements and fires for motion that has changed.
+    fn retire(&self, _paces: Paces) {}
     /// Whether a thing goes on to its neighbour that way, if it is one that joins: to another of its kind.
     fn meets(&self, thing: &Placed, _way: Dir8, other: &Placed) -> bool {
         thing.thing == other.thing
@@ -407,6 +426,11 @@ pub struct Studio {
 }
 
 impl Studio {
+    pub(crate) fn keep_masks(&self, keep: impl Fn(StripId) -> bool) {
+        let mut known = self.masks.lock().unwrap_or_else(PoisonError::into_inner);
+        known.retain(|id, _| keep(*id));
+    }
+
     /// Makes pictures on other threads, where there are threads, or finds them in a store.
     pub fn new(art: Arc<dyn Art>, store: Option<Store>) -> Self {
         let orders = Arc::default();
@@ -554,6 +578,8 @@ pub struct Scene {
     cast: Vec<Acting>,
     hides: Arc<Vec<u32>>,
     rig: Rig,
+    /// Chunks that show one of the changed walls, keyed by the states of their gates.
+    patches: Option<Arc<BTreeMap<Point, u64>>>,
     turning: Vec<Turning>,
     /// Tiles of beams, with the light on each.
     beams: Vec<(Point, i32, StripId)>,
@@ -583,6 +609,8 @@ pub struct Scene {
     show: Vec<Clip>,
     /// Items stay where they rest and do not float.
     pub calm: bool,
+    /// Sprites to outline, by the requested picture and where it stands.
+    pub(crate) highlights: BTreeSet<(StripId, Point)>,
     /// See [`Scene::set_paces`].
     paces: Paces,
 }
@@ -797,11 +825,11 @@ impl Scene {
             alive: Alive::new(&content),
             show: Vec::new(),
             calm: false,
+            highlights: BTreeSet::new(),
             paces: Paces::default(),
             index: base.index,
             spells: base.spells.clone(),
             studio,
-            content,
             land: base.land,
             things: base.things.clone(),
             grid: base.grid.clone(),
@@ -818,6 +846,8 @@ impl Scene {
             soon: Vec::new(),
             soon_at: None,
             blocked: None,
+            patches: gates::patches(&content, &rig.gates),
+            content,
             rig,
             turning: Vec::new(),
             beams: Vec::new(),
@@ -841,7 +871,9 @@ impl Scene {
         }
         self.paces = paces;
         self.known.clear();
+        self.soon.clear();
         self.soon_at = None;
+        self.alive.forget_pace();
         let mut things = std::mem::take(&mut self.things);
         let mut cast = std::mem::take(&mut self.cast);
         let mut others = std::mem::take(&mut self.alive.others);
@@ -850,6 +882,16 @@ impl Scene {
             self.pace(t);
         }
         (self.things, self.cast, self.alive.others) = (things, cast, others);
+        // The next turn uses these saved steps again, including their drawing counts.
+        for t in &mut self.turning {
+            let pace = self.things[t.who].idle.pace();
+            for (step, _) in &mut t.steps {
+                step.strip = step.strip.paced(pace);
+                if let Some((frames, _)) = self.studio.art.lasts(step.strip) {
+                    step.frames = frames;
+                }
+            }
+        }
         let turning: BTreeSet<usize> = self.turning.iter().map(|t| t.who).collect();
         for k in (0..self.things.len()).filter(|k| !turning.contains(k)) {
             self.rest(k);
@@ -1050,13 +1092,7 @@ impl Scene {
             let Some(fires) = self.studio.art.fires(strip) else {
                 continue;
             };
-            let many = fires.frames.len();
-            // As the card picks the drawing.
-            let now = (seconds + f64::from(ahead)) * f64::from(fires.rate);
-            let i = match hold {
-                Some(h) => usize::from(h).min(many - 1),
-                None => now as usize % many,
-            };
+            let i = Beat::index(fires.frames.len(), fires.rate, seconds, ahead, hold);
             for (n, f) in fires.frames[i].iter().enumerate() {
                 let Some(colors) = rows.get(usize::from(f.ramp.index)) else {
                     continue;
@@ -1304,13 +1340,25 @@ impl Scene {
         self.memory = memory;
     }
 
-    fn mask(&self, t: &Standing) -> Option<Arc<Mask>> {
-        let known = self.studio.masks.lock();
-        let known = known.unwrap_or_else(PoisonError::into_inner);
-        known
-            .get(&t.body.strip)
-            .or_else(|| known.get(&t.idle))
-            .cloned()
+    fn mask(
+        &self,
+        strip: StripId,
+        before: Option<StripId>,
+        hold: Option<u16>,
+    ) -> Option<(Arc<Mask>, Option<u16>)> {
+        let known = self
+            .studio
+            .masks
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(m) = known.get(&strip) {
+            return Some((m.clone(), hold));
+        }
+        if let Some(m) = before.and_then(|id| known.get(&id)) {
+            return Some((m.clone(), None));
+        }
+        let (other, held) = strip.fallback(self, hold, |id| known.contains_key(id))?;
+        Some((known.get(&other)?.clone(), held))
     }
 
     /// Who is seen at a pixel, in front of all others there, with what it is and its seed.
@@ -1321,19 +1369,16 @@ impl Scene {
             Point::new(p.x + 8 * px, p.y + 14 * px),
         );
         // An item is as good as what holds it.
-        let covers = |strip: StripId, at: Point| {
-            let known = self.studio.masks.lock();
-            let known = known.unwrap_or_else(PoisonError::into_inner);
-            known
-                .get(&strip)
-                .is_some_and(|m| m.covers(at, seconds, None))
+        let covers = |strip: StripId, at: Point, ahead: f32| {
+            self.mask(strip, None, None)
+                .is_some_and(|(m, _)| m.covers_at(at, seconds, ahead, None))
         };
         self.near(a, b)
             .filter(|t| {
                 let seen = t.seen_at();
                 let at = Point::new(p.x - seen.x, p.y - seen.y);
-                self.mask(t)
-                    .is_some_and(|m| m.covers(at, seconds + f64::from(t.ahead), t.hold))
+                self.mask(t.body.strip, Some(t.idle), t.hold)
+                    .is_some_and(|(m, hold)| m.covers_at(at, seconds, t.ahead, hold))
                     || t.held.is_some() && t.holds_up((px, seconds, self.calm), covers, p)
             })
             .max_by_key(|t| {
@@ -1345,18 +1390,29 @@ impl Scene {
             .map(|t| (t.who, t.thing, t.seed))
     }
 
-    /// Draws a line round somebody.
-    pub fn outline(&self, who: Who, seconds: f64, out: &mut Vec<Dot>) {
+    fn visible(&self, who: Who) -> impl Iterator<Item = &Standing> {
         let cast = self.cast.iter().map(|a| &a.now);
         let cast = cast.chain(self.alive.others.values());
-        for t in self.things.iter().chain(cast) {
-            if t.who == who
-                && !t.is_hidden()
-                && let Some(m) = self.mask(t)
-            {
-                m.outline(t.seen_at(), seconds + f64::from(t.ahead), t.hold, out);
+        self.things
+            .iter()
+            .chain(cast)
+            .filter(move |t| t.who == who && !t.is_hidden())
+    }
+
+    /// Draws a line round somebody using the pictures available so far.
+    pub fn outline(&self, who: Who, seconds: f64, out: &mut Vec<Dot>) {
+        for t in self.visible(who) {
+            if let Some((m, hold)) = self.mask(t.body.strip, Some(t.idle), t.hold) {
+                m.outline_at(t.seen_at(), seconds, t.ahead, hold, out);
             }
         }
+    }
+
+    /// Ask for an outline once the renderer knows the actual strip and drawing.
+    pub(crate) fn mark(&mut self, who: Who) {
+        let mut marks = std::mem::take(&mut self.highlights);
+        marks.extend(self.visible(who).map(|t| (t.body.strip, t.seen_at())));
+        self.highlights = marks;
     }
 
     /// Everybody of a sort that is seen within a box of pixels.
@@ -1791,7 +1847,8 @@ impl Scene {
                 }
             }
         }
-        for b in &area.buildings {
+        for (index, b) in area.buildings.iter().enumerate() {
+            let b = self.rig.gates.get(&index).unwrap_or(b);
             for (y, x) in (0..i32::from(b.h)).flat_map(|y| (0..i32::from(b.w)).map(move |x| (y, x)))
             {
                 if b.cell(x, y) != 0 {
@@ -2122,6 +2179,10 @@ impl Supply for Scene {
         self.land | self.paces.ground() << 40
     }
 
+    fn patches(&self) -> Option<&Arc<BTreeMap<Point, u64>>> {
+        self.patches.as_ref()
+    }
+
     fn place(&self) -> u64 {
         self.place
     }
@@ -2188,6 +2249,19 @@ impl Supply for Scene {
         self.wanted(id, 0)
     }
 
+    fn highlight(&self, sprite: &Sprite, strip: StripId, drawing: u16, out: &mut Vec<Dot>) {
+        if self.highlights.contains(&(sprite.strip, sprite.at)) {
+            let known = self
+                .studio
+                .masks
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if let Some(mask) = known.get(&strip) {
+                mask.outline(sprite.at, 0.0, Some(drawing), out);
+            }
+        }
+    }
+
     fn drawings(&self, id: StripId) -> Option<u16> {
         self.studio.art.lasts(id).map(|l| l.0)
     }
@@ -2217,7 +2291,7 @@ impl Supply for Scene {
             chunk.x >= 0 && chunk.y >= 0 && chunk.x * CHUNK < area.w && chunk.y * CHUNK < area.h;
         if some {
             let art = &self.studio.art;
-            let mut all = art.some_pieces(area, self.land, chunk, rows)?;
+            let mut all = art.with_walls(area, self.land, chunk, rows, &self.rig.gates)?;
             art.pace(&mut all, &self.paces);
             Some(all)
         } else {

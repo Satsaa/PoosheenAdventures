@@ -1,6 +1,6 @@
 //! Draws a [`Frame`]: pictures into layers, light on the layers, small lights, enlarged to the window.
 
-use crate::atlas::{Atlas, Beat, Drawing, Key, Place};
+use crate::atlas::{Atlas, Beat, CLOCK, Drawing, Key, Place};
 use crate::bins::{BIN, Bins};
 use crate::frame::{
     Dot, DotShape, Fetch, Frame, Lamp, MAX_SWAPS, Overlay, Piece, Pose, Raised, Spell, Sprite,
@@ -53,8 +53,6 @@ const ROWS: i32 = 4;
 const NEAR: i32 = 3;
 /// Frames in which nothing is made ahead after there was no room for it.
 const REST: u64 = 300;
-/// Strip clocks turn over at this many seconds, to keep their fractions exact.
-const CLOCK: f64 = 3600.0;
 const LAYER: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// What `soft.wgsl` tells.
 const SOFT: wgpu::TextureFormat = wgpu::TextureFormat::Rg8Unorm;
@@ -405,11 +403,28 @@ impl Chunk {
 }
 
 /// The ground that is seen, which stays until what follows on it is there.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 struct Showing {
     place: u64,
     realm: u64,
     land: u64,
+    patches: Option<Arc<BTreeMap<Point, u64>>>,
+}
+
+impl Showing {
+    fn of(supply: &dyn Supply) -> Self {
+        Self {
+            place: supply.place(),
+            realm: supply.realm(),
+            land: supply.land(),
+            patches: supply.patches().cloned(),
+        }
+    }
+
+    fn chunk(&self, at: Point) -> (u64, Point) {
+        let patch = self.patches.as_ref().and_then(|p| p.get(&at));
+        (patch.map_or(self.land, |v| key([self.land, *v])), at)
+    }
 }
 
 struct Targets {
@@ -637,6 +652,10 @@ pub struct Renderer {
     device: wgpu::Device,
     queue: wgpu::Queue,
     atlas: Atlas,
+    /// Which studio owns the scene and all its maps.
+    studio: Option<(u64, crate::Paces)>,
+    /// Older drawings may still be on screen until their replacements arrive.
+    repacing: bool,
     /// Whether the card had no room for something in this frame, or, before one, in the last.
     full: bool,
     chunks: BTreeMap<(u64, Point), Chunk>,
@@ -1689,6 +1708,8 @@ impl Renderer {
             list: data_texture(&device, "list", (LIST_WIDTH, 8), F::R32Uint),
             overlay: data_texture(&device, "overlay", (1, 1), F::Rgba8Unorm),
             atlas,
+            studio: None,
+            repacing: false,
             full: false,
             chunks: BTreeMap::new(),
             soon: BTreeMap::new(),
@@ -1764,14 +1785,65 @@ impl Renderer {
     /// Begins anew with room for no more than so many pages of pictures.
     pub fn hold(&mut self, pages: usize) {
         self.atlas = Atlas::new(&self.device, pages);
+        self.groups = None;
+        self.forget_ground();
+    }
+
+    /// A change of density or rig makes a new studio even in the same world. Reuse the pages before the first
+    /// pictures arrive, or the atlas would grow to hold all the old ones too.
+    pub(crate) fn studio(&mut self, studio: &crate::Studio, paces: crate::Paces) {
+        let realm = studio.realm;
+        let Some((old, before)) = self.studio.replace((realm, paces)) else {
+            return;
+        };
+        if old != realm {
+            self.atlas.keep_realms(&[]);
+            self.forget_ground();
+            self.repacing = false;
+        } else if before != paces {
+            if let Some(orders) = &studio.orders {
+                orders.retain(|id| studio.art.current(id, paces));
+            }
+            studio.art.retire(paces);
+            self.never
+                .retain(|&(r, id)| r != realm || studio.art.current(id, paces));
+            self.loosen();
+            // Keep only the old pictures that are still on screen as stand-ins.
+            self.retire_motion(studio, paces, true);
+            self.repacing = true;
+        }
+    }
+
+    /// Called once all pictures in view are ready. Keep the unchanged ones across settings changes.
+    pub(crate) fn settled(&mut self, studio: &crate::Studio) {
+        if !std::mem::take(&mut self.repacing) {
+            return;
+        }
+        if let Some((_, paces)) = self.studio {
+            self.retire_motion(studio, paces, false);
+        }
+    }
+
+    fn retire_motion(&mut self, studio: &crate::Studio, paces: crate::Paces, keep_used: bool) {
+        let realm = studio.realm;
+        self.atlas.retain(|(r, id), at| {
+            r != realm || keep_used && at == self.now || studio.art.current(id, paces)
+        });
+        studio.keep_masks(|id| self.atlas.look((realm, id)).is_some());
+        self.held.forget();
+    }
+
+    fn forget_ground(&mut self) {
         self.chunks.clear();
         self.soon.clear();
         self.laid = None;
+        self.begun = None;
         self.showing = None;
-        self.groups = None;
-        self.tight = false;
+        self.held.forget();
+        self.full = false;
+        self.filled = [0; 2];
         self.rests = 0;
-        self.failed.clear();
+        self.loosen();
         self.never.clear();
     }
 
@@ -2268,25 +2340,25 @@ impl Renderer {
     ) -> Vec<(u64, Point)> {
         let supply = frame.supply;
         let mut missing = 0;
-        let seen = self.ground(frame, room, started, &mut missing);
+        let next = Showing::of(supply);
+        let seen = self.ground(frame, room, started, &mut missing, &next);
         let (raised, on_tide) = self.raise(frame, room, started, &mut missing);
         *waiting += missing;
-        let next = Showing {
-            place: supply.place(),
-            realm: supply.realm(),
-            land: supply.land(),
-        };
-        let was = self.showing.filter(|w| w.place == next.place);
-        if let Some(old) = was.filter(|w| w.land != next.land && missing > 0) {
-            return self.still(old, supply, room);
+        let was = self.showing.as_ref().filter(|w| w.place == next.place);
+        if let Some(old) = was.filter(|w| **w != next && missing > 0) {
+            return self.still(old.clone(), &next, supply, room);
         }
+        if was.is_some_and(|w| w.patches != next.patches) {
+            self.held.forget();
+        }
+        let realm = next.realm;
         self.showing = Some(next);
         self.raised = raised.len() as u32;
         self.fall_on_tide = on_tide;
         self.tide_of = supply
             .tide()
             .iter()
-            .map(|r| (next.realm, r.piece.strip))
+            .map(|r| (realm, r.piece.strip))
             .collect();
         self.tide_of.sort_unstable();
         self.tide_of.dedup();
@@ -2307,10 +2379,16 @@ impl Renderer {
     }
 
     /// The chunks of the ground there was, as they were. Where one was never seen there is only the new one.
-    fn still(&mut self, old: Showing, supply: &dyn Supply, room: Rect) -> Vec<(u64, Point)> {
+    fn still(
+        &mut self,
+        old: Showing,
+        next: &Showing,
+        supply: &dyn Supply,
+        room: Rect,
+    ) -> Vec<(u64, Point)> {
         let mut seen = Vec::new();
         for at in spots(supply, room) {
-            let key = [old.land, supply.land()].map(|l| (l, at));
+            let key = [old.chunk(at), next.chunk(at)];
             let Some(key) = key.into_iter().find(|k| self.chunks.contains_key(k)) else {
                 continue;
             };
@@ -2389,6 +2467,7 @@ impl Renderer {
         room: Rect,
         started: Instant,
         unlaid: &mut usize,
+        next: &Showing,
     ) -> Vec<(u64, Point)> {
         let supply = frame.supply;
         let far = |p: Point| room.far(p);
@@ -2399,7 +2478,7 @@ impl Renderer {
         let mut pressed = false;
         let mut laid = false;
         for at in spots(supply, room) {
-            let key = (supply.land(), at);
+            let key = next.chunk(at);
             // Laying a chunk takes a while too, so of several new ones each gets its own frame.
             if !self.chunks.contains_key(&key) && !self.soon.contains_key(&key) {
                 if laid && self.patience.is_some() {
@@ -2630,7 +2709,7 @@ impl Renderer {
         let begun = Instant::now();
         let wide = |tiles: i32| room.wider([tiles * supply.px(); 4]);
         let mut spots = spots(supply, wide(SOON));
-        let land = supply.land();
+        let land = Showing::of(supply);
         let side = supply.chunk() * supply.px();
         // How far it is out of view.
         let off = |p: &Point| {
@@ -2639,17 +2718,18 @@ impl Renderer {
         };
         if !self.soon.is_empty() {
             let near = self::spots(supply, wide(2 * SOON));
-            self.soon.retain(|k, _| k.0 == land && near.contains(&k.1));
+            self.soon
+                .retain(|k, _| *k == land.chunk(k.1) && near.contains(&k.1));
         }
         if let Some((key, pieces)) = self.laid.take() {
-            if key.0 == land && !self.chunks.contains_key(&key) {
+            if key == land.chunk(key.1) && !self.chunks.contains_key(&key) {
                 work::add(Many::Laid, 1);
                 self.soon.insert(key, Chunk::of(supply, key.1, pieces));
             }
             return;
         }
         spots.retain(|p| {
-            let key = (land, *p);
+            let key = land.chunk(*p);
             !self.chunks.contains_key(&key) && !self.soon.contains_key(&key)
         });
         // One that is begun is brought to its end, or a turn here and there would leave all of them half done.
@@ -2659,7 +2739,7 @@ impl Renderer {
         let Some(next) = next else { return };
         while begun.elapsed() < AHEAD {
             if let Some(pieces) = supply.some_pieces(next, ROWS) {
-                self.laid = Some(((land, next), pieces));
+                self.laid = Some((land.chunk(next), pieces));
                 break;
             }
         }
@@ -2674,7 +2754,14 @@ impl Renderer {
         self.chunks.insert(key, chunk);
     }
 
-    fn sprites(&mut self, frame: &Frame, room: Rect, started: Instant, waiting: &mut usize) -> u32 {
+    fn sprites(
+        &mut self,
+        frame: &Frame,
+        room: Rect,
+        started: Instant,
+        waiting: &mut usize,
+        outlines: &mut Vec<Dot>,
+    ) -> u32 {
         let _watch = work::watch(Part::Things);
         let corner = room.from;
         let [_, _, w, h] = room.within(corner);
@@ -2773,7 +2860,7 @@ impl Renderer {
             self.highest = self.highest.max(s.z + place.top);
             let stands = u8::from(s.pose == Pose::Stands);
             // In 1/64 of a second. The highest bit says that it is out.
-            let ahead = (s.ahead.max(0.0) * 64.0) as u16 & 0x7fff;
+            let ahead = Beat::offset(s.ahead);
             let strip = (frame.supply.realm(), shows);
             let now = self
                 .atlas
@@ -2781,6 +2868,7 @@ impl Renderer {
             if let Some(d) = now {
                 // The card is told which one it is, so that its shadow is always that of what shows.
                 hold = Some(d.number);
+                frame.supply.highlight(s, shows, d.number, outlines);
                 // For lamps whose shadows are kept it is as in its first drawing for good, also for what falls on it.
                 let kept = frame.switches.kept && !s.alive;
                 let first = kept.then(|| self.atlas.drawing(strip, 0.0, 0.0, Some(0)));
@@ -2849,13 +2937,9 @@ impl Renderer {
         id: crate::StripId,
         hold: Option<u16>,
     ) -> Option<(crate::StripId, Option<u16>)> {
-        let mut all = id.pace().others().map(|p| id.paced(p));
-        let other = all.find(|o| self.atlas.look((supply.realm(), *o)).is_some())?;
-        let held = hold.map(|h| {
-            let last = |id| f32::from(supply.drawings(id).unwrap_or(1).saturating_sub(1));
-            (f32::from(h) / last(id).max(1.0) * last(other)).round() as u16
-        });
-        Some((other, held))
+        id.fallback(supply, hold, |o| {
+            self.atlas.look((supply.realm(), *o)).is_some()
+        })
     }
 
     /// Finds out who throws which shadows, and makes room for them.
@@ -2888,7 +2972,10 @@ impl Renderer {
                 self.groups = None;
             }
             let bits = |k: Knob| u64::from(knobs[k].to_bits());
-            let place = self.showing.map_or([0; 3], |s| [s.place, s.realm, s.land]);
+            let place = self
+                .showing
+                .as_ref()
+                .map_or([0; 3], |s| [s.place, s.realm, s.land]);
             let own = [
                 bits(Knob::ShadowLength),
                 bits(Knob::ShadowBlur),
@@ -3170,8 +3257,12 @@ impl Renderer {
         let view = [lit.from.x, lit.from.y, lit.to.x, lit.to.y];
         // The ground that is seen, which may still be the one before: see `all_ground`.
         let lands: BTreeMap<Point, u64> = seen.iter().map(|k| (k.1, k.0)).collect();
-        let rest = self.showing.map_or(supply.land(), |s| s.land);
-        let named = |p: Point| (lands.get(&p).copied().unwrap_or(rest), p);
+        let rest = self.showing.clone().unwrap_or_else(|| Showing::of(supply));
+        let named = |p: Point| {
+            lands
+                .get(&p)
+                .map_or_else(|| rest.chunk(p), |land| (*land, p))
+        };
         // What is near water changes only when a chunk comes or goes.
         let of = seen.iter().fold(
             1 ^ (sight.tall as u64) << 3 ^ u64::from(sight.wet) << 2 ^ u64::from(sight.foam),
@@ -3347,7 +3438,7 @@ impl Renderer {
         for (s, of, images) in found {
             let p = of.place;
             let play = [
-                (s.ahead.max(0.0) * 64.0) as u16 & 0x7fff | u16::from(s.out) << 15,
+                Beat::offset(s.ahead) | u16::from(s.out) << 15,
                 of.hold.unwrap_or(u16::MAX),
             ];
             let [left, up, right, down] = p.reach;
@@ -3510,11 +3601,12 @@ impl Renderer {
         lamps.len()
     }
 
-    fn dots(&mut self, dots: &[Dot]) -> u32 {
+    fn dots(&mut self, dots: &[Dot], outlines: &[Dot]) -> u32 {
         // How long a line is that way, and whether it goes back.
         let side = |v: i8| v.unsigned_abs().clamp(1, 127) | if v < 0 { 128 } else { 0 };
         let list: Vec<DotInst> = dots
             .iter()
+            .chain(outlines)
             .map(|d| {
                 let (w, h, shape) = match d.shape {
                     DotShape::Row(n) => (n, 1, 0),
@@ -3972,9 +4064,10 @@ impl Renderer {
         let things_first = std::mem::take(&mut self.full) || self.tight;
         self.misses = 0;
         let mut sprites = 0;
+        let mut outlines = Vec::new();
         if things_first {
             // How low the ground is they take from the last picture.
-            sprites = self.sprites(frame, room.drawn, started, &mut waiting);
+            sprites = self.sprites(frame, room.drawn, started, &mut waiting, &mut outlines);
         }
         self.land = (i32::MIN, i32::MAX);
         self.lows.1 = std::mem::take(&mut self.lows.0);
@@ -3984,7 +4077,7 @@ impl Renderer {
         drop(watch);
         let ground = begun.elapsed();
         if !things_first {
-            sprites = self.sprites(frame, room.drawn, started, &mut waiting);
+            sprites = self.sprites(frame, room.drawn, started, &mut waiting, &mut outlines);
         }
         let watch = work::watch(Part::Water);
         let images = self.mirrors(frame, &room, &seen, started, &mut waiting);
@@ -4022,7 +4115,7 @@ impl Renderer {
         drop(watch);
         let planned = begun.elapsed();
         let lamps = self.lamps(frame, &plan, room.drawn.from, room.size);
-        let dots = self.dots(frame.dots);
+        let dots = self.dots(frame.dots, &outlines);
         let stage = views::view(frame.switches.view).map(|v| v.stage);
         if matches!(stage, Some(Stage::Light | Stage::After)) {
             self.views();
@@ -4079,7 +4172,7 @@ impl Renderer {
         }
 
         // Over a view only guides are drawn. What is shown after the light still needs all that shines first.
-        let world = dots - (frame.guides as u32).min(dots);
+        let world = dots - ((frame.guides + outlines.len()) as u32).min(dots);
         let (early, late) = match stage {
             // Of a picture that nobody sees nothing matters.
             None | Some(Stage::Sheets) => (0..dots, 0..0),

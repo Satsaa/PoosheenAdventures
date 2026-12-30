@@ -1,7 +1,7 @@
 //! What is on the stage as a body rather than a picture: its pose of the moment, what burns on it, its lamp, and where
 //! one looks from.
 
-use super::picture::{LIGHT, Source};
+use super::picture::{LIGHT, NEAR, Source};
 use crate::drift::{Air, Around, Blaze, Ground, Moment, Source as Spring, drift};
 use crate::form::{Body, Easel, Eye, Sight, Speck};
 use crate::frame::DotShape;
@@ -88,12 +88,22 @@ fn rgb(c: [u8; 4]) -> [f32; 3] {
 
 impl Solid {
     /// Nothing for what is no model.
-    pub fn new(source: &Source, content: &Content) -> Option<Self> {
-        let Source::Model { model, light, tags } = source else {
+    pub fn new(
+        source: &Source,
+        content: &Content,
+        snap: crate::settings::RigSnaps,
+    ) -> Option<Self> {
+        let Source::Model {
+            model,
+            light,
+            tags,
+            mover,
+        } = source
+        else {
             return None;
         };
         Some(Self {
-            form: Form::new(Arc::clone(model)),
+            form: Form::new(Arc::clone(model)).rig_snap(snap.at(*mover), NEAR as u16),
             body: None,
             light: *light,
             tags: tags.clone(),
@@ -307,7 +317,10 @@ impl super::Book {
         let (key, show) = self.shown.as_ref()?;
         if self.solid.as_ref().is_none_or(|s| s.0 != *key) {
             self.solid = None;
-            self.solid = Some((*key, Solid::new(show.source(), &self.content)?));
+            self.solid = Some((
+                *key,
+                Solid::new(show.source(), &self.content, self.looks.snap)?,
+            ));
         }
         let (_, solid) = self.solid.as_mut()?;
         Some(solid.draw(show.clip(), &self.content, easel, to, size, how))

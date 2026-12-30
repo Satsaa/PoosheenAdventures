@@ -376,6 +376,17 @@ impl Book {
         }
     }
 
+    /// Keep the index and world, but discard drawings and poses made under other constraints.
+    pub fn animation(&mut self, graphics: &crate::settings::Graphics) -> bool {
+        if !self.looks.animation(graphics) {
+            return false;
+        }
+        self.kept.clear();
+        self.shown = None;
+        self.solid = None;
+        true
+    }
+
     /// Turns to another world. What the content says stays.
     pub fn open(&mut self, found: Found) {
         for e in self.entries.drain(self.pages.len()..) {
@@ -1196,7 +1207,7 @@ impl Book {
         let view = if view < 8 {
             view
         } else {
-            source.best() as usize
+            source.best(&self.looks) as usize
         };
         let show = Show::new(source, &clip, view, &mut self.looks);
         let (w, h) = show.size();

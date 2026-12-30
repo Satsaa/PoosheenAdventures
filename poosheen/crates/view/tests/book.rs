@@ -641,3 +641,31 @@ fn who_lives_here_is_shown_before_who_could() {
     }
     assert!(people > 0, "nobody is of a breed");
 }
+
+#[test]
+fn changing_animation_rebuilds_an_open_page() {
+    let mut book = book();
+    let mut graphics = pa_view::settings::Graphics::default();
+    graphics.say("animation=usual").unwrap();
+    book.animation(&graphics);
+    let walk = |book: &mut Book| {
+        book.show("things/monke", 0, "walk", 4).unwrap();
+        book.frame(0.16, f64::MAX).unwrap()
+    };
+    let before = walk(&mut book);
+    graphics.say("rig-rotation=custom").unwrap();
+    assert!(!book.animation(&graphics));
+    assert!(book.frame(0.16, f64::MAX).unwrap() == before);
+
+    graphics.say("rig-rotation-folk=45").unwrap();
+    assert!(book.animation(&graphics));
+    assert!(book.frame(0.16, f64::MAX).is_none());
+    let snapped = walk(&mut book);
+    assert!(snapped != before);
+
+    graphics.say("animation=off").unwrap();
+    assert!(book.animation(&graphics));
+    let still = walk(&mut book);
+    assert!(book.frame(0.0, f64::MAX).unwrap() == still);
+    book.animation(&pa_view::settings::Graphics::default());
+}

@@ -166,11 +166,16 @@ impl Standing {
     pub(super) fn holds_up(
         &self,
         when: (i32, f64, bool),
-        covers: impl Fn(StripId, Point) -> bool,
+        covers: impl Fn(StripId, Point, f32) -> bool,
         p: Point,
     ) -> bool {
-        self.aloft(when)
-            .any(|a| covers(a.of.strip, Point::new(p.x - a.at.x, p.y - a.at.y)))
+        self.aloft(when).any(|a| {
+            covers(
+                a.of.strip,
+                Point::new(p.x - a.at.x, p.y - a.at.y),
+                (a.of.seed % 16) as f32,
+            )
+        })
     }
 }
 

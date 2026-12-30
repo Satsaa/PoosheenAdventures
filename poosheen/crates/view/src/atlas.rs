@@ -179,6 +179,9 @@ struct Entry {
     stirs: bool,
 }
 
+/// Strip clocks turn over at this many seconds, to keep their fractions exact.
+pub(crate) const CLOCK: f64 = 3600.0;
+
 /// When a strip shows which of its drawings.
 #[derive(Clone, Copy)]
 pub struct Beat {
@@ -188,6 +191,35 @@ pub struct Beat {
 }
 
 impl Beat {
+    fn new(count: usize, rate: f32) -> Self {
+        Self {
+            frames: (count as u32).min(TABLE_SLOTS),
+            rate: (rate * 256.0) as i32,
+        }
+    }
+
+    pub(crate) fn offset(ahead: f32) -> u16 {
+        (ahead.max(0.0) * 64.0) as u16 & 0x7fff
+    }
+
+    /// Picking and fire use the same clock, phase and fixed-point rate as the picture.
+    pub(crate) fn index(
+        count: usize,
+        rate: f32,
+        seconds: f64,
+        ahead: f32,
+        hold: Option<u16>,
+    ) -> usize {
+        let beat = Self::new(count, rate);
+        match hold {
+            Some(h) => usize::from(h).min(beat.frames as usize - 1),
+            None => beat.at(
+                seconds.rem_euclid(CLOCK) as f32,
+                f32::from(Self::offset(ahead)) / 64.0,
+            ) as usize,
+        }
+    }
+
     /// The number of the drawing that shows at a time, as `draw.wgsl` chooses it.
     pub fn at(self, seconds: f32, ahead: f32) -> u32 {
         let on = (seconds + ahead) * (self.rate as f32 / 256.0);
@@ -533,8 +565,15 @@ impl Atlas {
 
     /// Drops everything of suppliers other than these.
     pub fn keep_realms(&mut self, realms: &[u64]) {
-        let all = self.entries.keys().filter(|k| !realms.contains(&k.0));
-        for key in all.copied().collect::<Vec<_>>() {
+        self.retain(|k, _| realms.contains(&k.0));
+    }
+
+    pub(crate) fn retain(&mut self, keep: impl Fn(Key, u64) -> bool) {
+        let all = self
+            .entries
+            .iter()
+            .filter_map(|(&k, e)| (!keep(k, e.used_at)).then_some(k));
+        for key in all.collect::<Vec<_>>() {
             self.drop_entry(key);
         }
     }
@@ -587,7 +626,7 @@ impl Atlas {
         (now, ahead): (u64, bool),
     ) -> Option<Place> {
         let _watch = work::watch(Of::Pictures);
-        let frames = (strip.frames.len() as u32).min(TABLE_SLOTS);
+        let Beat { frames, rate } = Beat::new(strip.frames.len(), strip.rate);
         if frames == 0 {
             return None;
         }
@@ -604,7 +643,7 @@ impl Atlas {
         let entry = Entry {
             slot,
             frames,
-            rate: (strip.rate * 256.0) as i32,
+            rate,
             spots: Vec::new(),
             used_at: now,
             reach: [0; 4],

@@ -6,6 +6,8 @@ use crate::frame::{Dot, DotShape, Fetch, Light, StripId, Veil};
 use crate::guide::Parts;
 use crate::looks::Looks;
 use crate::scene::{Art, bodies};
+use crate::settings::{Graphics, RigSnaps};
+use crate::{Mover, Paces};
 use art::preview::{Sky, lit};
 use art::{Baker, Bitmap, Cover, Fire, Palette};
 use content::mood::Origin;
@@ -19,7 +21,7 @@ use tiles::sketch::{octagon, raise};
 use web_time::Instant;
 
 /// Pixels to a tile of single things, and of whole scenes, which are many pictures.
-const NEAR: i32 = 32;
+pub(super) const NEAR: i32 = 32;
 const WIDE: i32 = 16;
 /// Looks of a plan that are shown, and things of a sort.
 const ROW: usize = 8;
@@ -99,6 +101,7 @@ pub(super) const LIGHT: Light = Light {
 #[derive(Clone)]
 pub enum Source {
     Model {
+        mover: Mover,
         model: Arc<Model>,
         light: Option<content::Light>,
         tags: Vec<String>,
@@ -119,8 +122,9 @@ pub enum Source {
 }
 
 impl Source {
-    fn model(model: Model) -> Self {
+    fn model(model: Model, mover: Mover) -> Self {
         Self::Model {
+            mover,
             model: Arc::new(model),
             light: None,
             tags: Vec::new(),
@@ -129,6 +133,7 @@ impl Source {
 
     fn grown(c: life::Creature) -> Self {
         Self::Model {
+            mover: Mover::acts(c.rank),
             model: Arc::new(c.model),
             light: c.light,
             tags: Vec::new(),
@@ -170,11 +175,11 @@ impl Source {
 
     /// The side it is first shown from. Most tell best what they are from the front. A body that is longer than
     /// it is wide would hide behind its own head there, so that is seen at an angle.
-    pub fn best(&self) -> Dir8 {
-        let Self::Model { model, .. } = self else {
+    pub fn best(&self, studio: &Studio) -> Dir8 {
+        let Self::Model { model, mover, .. } = self else {
             return Dir8::S;
         };
-        let baker = Baker::new(model, WIDE as u16);
+        let baker = studio.baker(model, *mover, WIDE);
         let wide = |view| i32::from(baker.room("idle", view).w);
         if model.views == 8 && wide(Dir8::E) > wide(Dir8::S) {
             Dir8::SE
@@ -189,6 +194,8 @@ pub struct Studio {
     content: Arc<Content>,
     palette: Palette,
     grown: Vec<Grown>,
+    pub(super) snap: RigSnaps,
+    paces: Paces,
     /// By pixels to a tile.
     looks: BTreeMap<i32, Arc<Looks>>,
 }
@@ -199,8 +206,26 @@ impl Studio {
             palette: Palette::new(&content.ramps),
             content,
             grown: Vec::new(),
+            snap: RigSnaps::default(),
+            paces: Paces::default(),
             looks: BTreeMap::new(),
         }
+    }
+
+    pub fn animation(&mut self, graphics: &Graphics) -> bool {
+        let (snap, paces) = (graphics.rig_snap(), graphics.paces());
+        if (snap, paces) == (self.snap, self.paces) {
+            return false;
+        }
+        (self.snap, self.paces) = (snap, paces);
+        self.looks.clear();
+        true
+    }
+
+    fn baker<'m>(&self, model: &'m Model, mover: Mover, px: i32) -> Baker<'m> {
+        Baker::new(model, px as u16)
+            .rig_snap(self.snap.at(mover))
+            .paced(self.paces.at(mover).times())
     }
 
     pub fn enter(&mut self, grown: Vec<Grown>) {
@@ -212,7 +237,11 @@ impl Studio {
         let (content, grown) = (&self.content, &self.grown);
         self.looks
             .entry(px)
-            .or_insert_with(|| Arc::new(Looks::of(content.clone(), grown.clone(), px)))
+            .or_insert_with(|| {
+                let mut looks = Looks::of(content.clone(), grown.clone(), px);
+                looks.rig_snap(self.snap);
+                Arc::new(looks)
+            })
             .clone()
     }
 
@@ -226,7 +255,16 @@ impl Studio {
             "models" => {
                 let r = Ref::new(index);
                 let all = c.models[r].family().flat_map(joined);
-                all.map(|(n, m)| (name(n), Source::model(m))).collect()
+                // As in Things::of, use the last owner when a model is shared.
+                let mover = c
+                    .things
+                    .iter()
+                    .filter(|(_, _, t)| t.models.iter().any(|m| m.0 == r) || t.aside == Some(r))
+                    .map(|(_, _, t)| Mover::of(t))
+                    .last()
+                    .unwrap_or(Mover::Clutter);
+                all.map(|(n, m)| (name(n), Source::model(m, mover)))
+                    .collect()
             }
             "breeds" => {
                 let breed = &c.breeds[Ref::new(index)];
@@ -236,7 +274,12 @@ impl Studio {
                 };
                 let s = life::Species::of_breed(Ref::new(index), &around, 1, c);
                 (0..3)
-                    .map(|i| (String::new(), Source::model(s.member(i, c).model)))
+                    .map(|i| {
+                        (
+                            String::new(),
+                            Source::model(s.member(i, c).model, Mover::acts(around.rank)),
+                        )
+                    })
                     .collect()
             }
             "plans" => {
@@ -317,6 +360,7 @@ impl Studio {
                 Some(sign) => {
                     let model = c.models[t.models.first()?.0].telling(&[sign]);
                     let source = Source::Model {
+                        mover: Mover::of(t),
                         model: Arc::new(model),
                         light: t.light.or(t.lit),
                         tags: Vec::new(),
@@ -380,6 +424,7 @@ impl Studio {
             // All its file makes, in all ways it stands.
             for (how, m) in self.content.models[r].family().flat_map(joined) {
                 let source = Source::Model {
+                    mover: Mover::of(t),
                     model: Arc::new(m),
                     light: t.light.or(t.lit),
                     tags: t.tags.iter().map(|t| t.0.clone()).collect(),
@@ -401,7 +446,8 @@ impl Studio {
         let all: Vec<life::Creature> = grown
             .filter_map(|g| life::creature(g, &self.content))
             .collect();
-        let source = |model: Model, light| Source::Model {
+        let source = |model: Model, light, role| Source::Model {
+            mover: Mover::acts(role),
             model: Arc::new(model),
             light,
             tags: Vec::new(),
@@ -411,12 +457,12 @@ impl Studio {
             for name in first.model.forms.keys() {
                 let formed = first.model.formed(name);
                 let title = super::words::plain(&name.replace('.', " "));
-                forms.extend(formed.map(|m| (title, source(m, first.light))));
+                forms.extend(formed.map(|m| (title, source(m, first.light, first.rank))));
             }
         }
         let own = all
             .into_iter()
-            .map(|c| (String::new(), source(c.model, c.light)));
+            .map(|c| (String::new(), source(c.model, c.light, c.rank)));
         own.chain(forms).collect()
     }
 
@@ -436,7 +482,7 @@ impl Studio {
                 model = model.wearing(&bone, &content.models[other]);
             }
         }
-        Some((String::new(), Source::model(model)))
+        Some((String::new(), Source::model(model, Mover::of(t))))
     }
 
     /// The ground of a material, with a cliff where it has one.
@@ -740,8 +786,13 @@ impl Show {
 
     fn arrange(&mut self, studio: &mut Studio) {
         match &self.source {
-            Source::Model { model, light, tags } => {
-                let baker = Baker::new(model, self.px as u16);
+            Source::Model {
+                model,
+                light,
+                tags,
+                mover,
+            } => {
+                let baker = studio.baker(model, *mover, self.px);
                 let room = baker.room(&self.clip, self.view);
                 let fires = baker.fires(&self.clip, self.view);
                 let mut from = Point::new(-room.pivot.x, -room.pivot.y);
@@ -788,7 +839,9 @@ impl Show {
                 let chunks = |v: i32| (v - 1) / tiles::CHUNK;
                 for y in 0..=chunks(area.h) {
                     for x in 0..=chunks(area.w) {
-                        for (i, p) in looks.pieces(area, Point::new(x, y)).into_iter().enumerate() {
+                        let mut pieces = looks.pieces(area, Point::new(x, y));
+                        looks.pace(&mut pieces, &studio.paces);
+                        for (i, p) in pieces.into_iter().enumerate() {
                             let key = match p.stands {
                                 Some(by) => (8, p.at.y + i32::from(by), 0),
                                 None => (p.layer, 0, i as i32),
@@ -811,8 +864,10 @@ impl Show {
                     let at = Point::new(t.at.x * px + body.at.x, t.at.y * px + body.at.y);
                     let known = studio.content.things.iter().nth(usize::from(t.thing));
                     let wall = known.is_some_and(|k| k.2.stands == Stands::Wall);
-                    if let Some(f) = looks.fires(body.strip) {
-                        self.fires.insert(body.strip, f.frames.clone());
+                    let mover = Mover::find(&studio.content, &studio.grown, t.thing);
+                    let strip = body.strip.paced(studio.paces.at(mover));
+                    if let Some(f) = looks.fires(strip) {
+                        self.fires.insert(strip, f.frames.clone());
                     }
                     let key = (
                         if lies { 7 } else { 8 },
@@ -820,7 +875,7 @@ impl Show {
                         i as i32,
                     );
                     let laid = Laid {
-                        strip: body.strip,
+                        strip,
                         at: Point::new(at.x, at.y - body.up),
                         ahead: Rng::new(t.seed).fork("clock").range(0.0, 16.0) as f32,
                         stands: !lies && !wall,
@@ -876,7 +931,7 @@ impl Show {
         };
         let palette = &studio.palette;
         match &self.source {
-            Source::Model { model, .. } => {
+            Source::Model { model, mover, .. } => {
                 let Some(clip) = model.clips.get(&self.clip) else {
                     self.wanted.pop();
                     return false;
@@ -885,7 +940,9 @@ impl Show {
                     Some(Reel {
                         seconds: clip.seconds,
                         once: clip.once,
-                        frames: (0..clip.frames).map(|_| None).collect(),
+                        frames: (0..art::drawings(clip, studio.paces.at(*mover).times()))
+                            .map(|_| None)
+                            .collect(),
                     })
                 });
                 let reel = reel.as_mut();
@@ -895,7 +952,9 @@ impl Show {
                     self.wanted.pop();
                     return false;
                 };
-                let b = Baker::new(model, self.px as u16).bake(&self.clip, i as u16, self.view);
+                let b = studio
+                    .baker(model, *mover, self.px)
+                    .bake(&self.clip, i as u16, self.view);
                 *slot = Some(Drawn::of(&b, palette, &Sky::DAY, false));
             }
             Source::Ground { .. } => {
@@ -1274,10 +1333,13 @@ impl Around for Near<'_> {
 
 /// One small picture: a single drawing of a thing, or a few tiles. In the midst of a clip, if one is given.
 pub fn thumb(source: Source, clip: &str, studio: &mut Studio) -> Image {
-    if let Source::Model { model, .. } = &source
+    if let Source::Model { model, mover, .. } = &source
         && let Some(c) = model.clips.get(clip).filter(|_| clip != "idle")
     {
-        let b = Baker::new(model, WIDE as u16).bake(clip, c.frames * 2 / 5, source.best());
+        let frames = art::drawings(c, studio.paces.at(*mover).times());
+        let b = studio
+            .baker(model, *mover, WIDE)
+            .bake(clip, frames * 2 / 5, source.best(studio));
         return portrait(&b, &studio.palette);
     }
     let clip = source.clips().into_iter().next().unwrap_or_default();
@@ -1303,7 +1365,7 @@ pub fn thumb(source: Source, clip: &str, studio: &mut Studio) -> Image {
         s => s,
     };
     let still = matches!(source, Source::Model { .. });
-    let view = source.best() as usize;
+    let view = source.best(studio) as usize;
     let mut show = Show::new(source, &clip, view, studio);
     if still {
         // Half as many pixels say enough at this size.

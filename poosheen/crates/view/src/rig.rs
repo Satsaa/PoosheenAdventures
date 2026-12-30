@@ -54,6 +54,8 @@ pub type Beam = BTreeMap<(i32, i32), u8>;
 
 #[derive(Clone, Default)]
 pub struct Rig {
+    /// Only the wall pieces whose gates were left in a different state.
+    pub(crate) gates: BTreeMap<usize, core_::Building>,
     devices: Vec<Device>,
     /// By number of the thing.
     names: BTreeMap<u32, usize>,
