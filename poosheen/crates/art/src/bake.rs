@@ -7,7 +7,7 @@ use crate::line::{Drawn, Line, Scene};
 use crate::pose::{Camera, Joint, Names, RigSnap, drawings, rest, time};
 use crate::sheet::{Bitmap, Cover, Texel};
 use crate::solid::{Placed, Plan, Solid};
-use crate::trace::{Frame, Layer, NOTHING, start};
+use crate::trace::{Frame, Layer, NOTHING, Sampling, start};
 use crate::vec::{add, dot, mul, unit};
 use content::model::{Clip, Grain, Shape, Skin, V3};
 use content::{Model, Ramp, Ref, Shed};
@@ -29,7 +29,7 @@ pub struct Baker<'a> {
     eye_snap: crate::face::EyeSnap,
     rig_snap: RigSnap,
     continuous: bool,
-    coverage: Option<&'a (dyn Fn(usize, i32, i32) -> bool + Sync)>,
+    sampling: Sampling<'a>,
 }
 
 /// The room a clip needs in one view, the same for all its drawings.
@@ -120,7 +120,7 @@ impl<'a> Baker<'a> {
             eye_snap: Default::default(),
             rig_snap: RigSnap::default(),
             continuous: true,
-            coverage: None,
+            sampling: Sampling::default(),
         }
     }
 
@@ -148,7 +148,15 @@ impl<'a> Baker<'a> {
     /// Inspector only. Reject centre hits before continuity, occlusion and ink.
     #[must_use]
     pub fn coverage(mut self, accept: &'a (dyn Fn(usize, i32, i32) -> bool + Sync)) -> Self {
-        self.coverage = Some(accept);
+        self.sampling.keep = Some(accept);
+        self
+    }
+
+    /// Inspector only. Shift a ray within its cell in pixel units. Use the
+    /// same hit position for occlusion and surface lighting.
+    #[must_use]
+    pub fn sample_offsets(mut self, offset: &'a (dyn Fn(i32, i32) -> [f32; 2] + Sync)) -> Self {
+        self.sampling.offset = Some(offset);
         self
     }
 
@@ -476,7 +484,7 @@ impl<'a> Baker<'a> {
             clip.above,
             frame,
             self.continuous,
-            self.coverage,
+            self.sampling,
             |s| skin(&solids[s]).is_none_or(|k| k.sheer <= 0.0),
         );
         let bare: Vec<bool> = solids
@@ -851,7 +859,8 @@ impl Paint<'_> {
         let solid = &self.solids[s];
         let away = camera.away();
         let first = self.layers[s].at(x, y);
-        let world = add(start(x, y, camera), mul(away, first));
+        let from = self.baker.sampling.origin(x, y, camera);
+        let world = add(from, mul(away, first));
         let through = self
             .behind
             .through_all(self.solids, self.layers, (x, y), first);

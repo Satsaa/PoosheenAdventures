@@ -5,7 +5,7 @@ const screenCanvas = el('screen'), ctx = screenCanvas.getContext('2d')
 const image = el('native'), nativeCtx = image.getContext('2d')
 const params = new URLSearchParams(location.search)
 const state = {}, inputs = {}
-const toggles = ['ink','diff','edge','grid','join','area']
+const toggles = ['ink','diff','edge','grid','join','area','trim','balance']
 let engine, drag, playing = false, previous, kind = 3
 const number = (v,min,max) => Math.min(max,Math.max(min,v))
 function control(group,id,label,unit,min,max,step,initial) {
@@ -54,13 +54,8 @@ function select(k) {
 shapes.forEach((b,i)=>b.onclick=()=>select(i))
 for(const id of toggles){
   if(params.has(id))el(id).checked=params.get(id)==='1'
-  el(id).onchange=()=>{
-    if(id==='area'&&el(id).checked)el('join').checked=false
-    if(id==='join'&&el(id).checked)el('area').checked=false
-    draw()
-  }
+  el(id).onchange=draw
 }
-if(el('area').checked)el('join').checked=false
 const cross = (a,b,c) => (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
 function hull(points) {
   const half = ps => {
@@ -133,6 +128,72 @@ function areas(poly,n){
   }
   return out
 }
+// A convex face cuts a single span in each strip. Round its integrated
+// area once, then choose the contiguous run with the greatest overlap.
+// All decisions use this pose alone, including ties on a grid boundary.
+function balanceSpans(f,n,across){
+  const mask=new Uint8Array(n*n)
+  const along=across===1?n:1
+  for(let row=0;row<n;row++){
+    const start=row*along
+    let total=0,lo=n,hi=0
+    for(let i=0,k=start;i<n;i++,k+=across){
+      if(f[k]<=0)continue
+      lo=Math.min(lo,i)
+      hi=i+1
+      total+=f[k]
+    }
+    const count=Math.ceil(total-.5000001)
+    if(count<=0)continue
+    let first=lo,sum=0
+    for(let j=lo;j<lo+count;j++)sum+=f[start+j*across]
+    let best=sum
+    for(let j=lo+count;j<hi;j++){
+      sum+=f[start+j*across]-f[start+(j-count)*across]
+      if(sum>best+1e-6){best=sum;first=j+1-count}
+    }
+    for(let j=first;j<first+count;j++)mask[start+j*across]=1
+  }
+  return mask
+}
+// Read the original mask throughout. Only trim a lone lateral overhang
+// off a solid 2×2 patch. Protect diagonals, narrow lines and colour joins.
+function supportedMask(raw,n,across){
+  const kept=raw.slice(),side=across===1?n:1
+  for(let k=0;k<raw.length;k++){
+    const bit=raw[k]
+    if(!bit||(bit&(bit-1))||raw[k-side]||raw[k+side])continue
+    for(const d of [across,-across]){
+      if(raw[k+d]!==bit||raw[k+2*d]!==bit||raw[k-d]||raw[k-d-side]||raw[k-d+side])continue
+      const upper=raw[k+d-side],lower=raw[k+d+side]
+      if((upper===bit&&raw[k+2*d-side]===bit&&!lower)||
+         (lower===bit&&raw[k+2*d+side]===bit&&!upper))kept[k]=0
+    }
+  }
+  return kept
+}
+// The middle of a selected cell can miss the solid. Trace a ray through
+// the centroid of its actual covered portion, before lighting and ink.
+function spanOffsets(mask,strict,polygon,n){
+  const offsets=new Float32Array(2*n*n)
+  mask.forEach((v,k)=>{
+    if(!v||strict[k])return
+    const x=k%n-n/2,y=Math.floor(k/n)-n/2
+    const face=strip(strip(polygon,1,y),0,x)
+    let weight=0,cx=0,cy=0
+    for(let i=2;i<face.length;i++){
+      const a=face[0],b=face[i-1],c=face[i],w=cross(a,b,c)
+      weight+=w
+      cx+=w*(a[0]+b[0]+c[0])
+      cy+=w*(a[1]+b[1]+c[1])
+    }
+    if(weight){
+      offsets[2*k]=cx/(3*weight)-x-.5
+      offsets[2*k+1]=cy/(3*weight)-y-.5
+    }
+  })
+  return offsets
+}
 let inspect, chosen
 function probe(e){
   const box=screenCanvas.getBoundingClientRect()
@@ -148,10 +209,14 @@ function draw() {
   }
   const {turn,tilt,yaw,size,width,sides,x,y}=state
   const area=el('area').checked
+  const balance=area&&kind<4&&el('balance').checked
+  el('refine').hidden=!area&&playing!=='rock'
+  for(const id of ['trim','balance'])el(id).parentElement.hidden=!area
+  el('balance').disabled=kind>=4
   el('earlier').disabled=kind===0 || kind===2 || kind>=4 || area
   el('area').disabled=el('earlier').checked
   const stride=engine.stride()
-  const bake = (connect,mask=area)=>engine.bake(kind,turn,tilt,yaw,size,width,sides,x,y,+el('ink').checked,+connect,+mask)
+  const bake = (connect,mask=area)=>engine.bake(kind,turn,tilt,yaw,size,width,sides,x,y,+el('ink').checked,+connect,mask?(balance?2:1):0)
   const base=bake(false,false)
   const start=base+stride*stride*4
   const count=new Uint32Array(engine.memory.buffer,start,1)[0]
@@ -160,24 +225,35 @@ function draw() {
   const polygons=kind<4?[hull(vertices)]:[hull(vertices.slice(0,count/2)),hull(vertices.slice(count/2))]
   const tests=polygons.map(poly=>coverage(kind,poly,turn,tilt,yaw,size,x,y))
   const fractions=polygons.map(poly=>areas(poly,stride))
-  const mask=new Uint8Array(stride*stride)
+  const strict=new Uint8Array(stride*stride)
   // Discard floating point noise at an exact half-pixel tie.
-  fractions.forEach((f,s)=>f.forEach((v,i)=>{if(v>0.5000001)mask[i]|=1<<s}))
+  fractions.forEach((f,s)=>f.forEach((v,i)=>{if(v>0.5000001)strict[i]|=1<<s}))
+  const extent=axis=>{
+    const values=vertices.map(v=>v[axis])
+    return Math.max(...values)-Math.min(...values)
+  }
+  const across=extent(1)>=extent(0)?1:stride
+  const spans=balance?balanceSpans(fractions[0],stride,across):strict
+  const mask=area&&el('trim').checked?supportedMask(spans,stride,across):spans
   if(area)new Uint8Array(engine.memory.buffer,engine.mask(),mask.length).set(mask)
+  if(balance){
+    const offsets=spanOffsets(mask,strict,polygons[0],stride)
+    new Float32Array(engine.memory.buffer,engine.offsets(),offsets.length).set(offsets)
+  }
   const read=ptr=>new Uint8Array(engine.memory.buffer,ptr,stride*stride*4)
   const join=el('join').checked&&!el('earlier').checked
-  const raw=el('diff').checked&&join?read(base).slice():null
+  const raw=el('diff').checked&&join?read(area?bake(false):base).slice():null
   const data=read(join||area?bake(join):base)
   const half = Math.ceil(size*(kind===1?0.88:kind===3?0.5*Math.hypot(1,Math.min(width/size,1)*1.06):0.52))+4
   inspect=()=>{
     if(!chosen){
-      el('probe').textContent=area?'Over 50% per shape · Tap to measure.':'Centre sample · Tap a pixel to measure coverage.'
+      el('probe').textContent=balance?'Balanced '+(across===1?'rows':'columns')+' · Tap a pixel to measure.':area?'Over 50% per shape · Tap to measure.':'Centre sample · Tap a pixel to measure coverage.'
       return
     }
     const [i,j]=chosen.map(v=>Math.floor(2*half*v))
     const k=(j+stride/2)*stride+i+stride/2
     const values=fractions.map((f,s)=>(fractions.length>1?(s?'Coral ':'Blue '):'')+(100*f[k]).toFixed(2)+'%')
-    el('probe').textContent='('+i+', '+j+')  '+values.join(' · ')
+    el('probe').textContent='('+i+', '+j+')  '+values.join(' · ')+(mask[k]!==spans[k]?' · trimmed':strict[k]!==spans[k]?(spans[k]?' · span added':' · span removed'):'')
   }
   inspect()
   const cell = Math.max(1,Math.floor(screenCanvas.clientWidth*devicePixelRatio/(2*half)))
@@ -187,6 +263,7 @@ function draw() {
   ctx.fillRect(0,0,dim,dim)
   const pixels=nativeCtx.createImageData(half*2,half*2)
   let full=0, lines=0, extra=0, missing=0, links=0
+  let left=half,right=-half,top=half,bottom=-half
   for(let j=-half;j<half;j++)for(let i=-half;i<half;i++){
     const p=((stride/2+j)*stride+i+stride/2)*4, cover=data[p+3]
     let color
@@ -196,8 +273,13 @@ function draw() {
       const t=((j+half)*half*2+i+half)*4
       pixels.data.set(rgb,t)
       pixels.data[t+3]=255
-      if(cover===255)full++
-      else lines++
+      if(cover===255){
+        full++
+        left=Math.min(i,left)
+        right=Math.max(i,right)
+        top=Math.min(j,top)
+        bottom=Math.max(j,bottom)
+      }else lines++
     }
     const added=raw&&raw[p+3]!==255&&cover===255
     if(added)links++
@@ -235,31 +317,46 @@ function draw() {
     ctx.strokeStyle='#ffce85'
     ctx.stroke()
   }
-  el('rule').textContent=area?'Each polygon must cover over half a pixel.':'The reference checks pixel centres with a top-left tie break.'
+  el('rule').textContent=balance?'The reference rounds the total covered area per span.':area?'Each polygon must cover over half a pixel.':'The reference checks pixel centres with a top-left tie break.'
   el('overrides').hidden=!area
-  el('overrides').textContent='Strict coverage excludes ties and turns off Continuous lines.'
+  const removed=mask===spans?0:mask.reduce((count,m,k)=>count+(m!==spans[k]),0)
+  el('overrides').textContent=(balance?'Round the total area in each '+(across===1?'row':'column')+' to the nearest pixel.':'Count a pixel only above half coverage.')+
+    (kind>=4?' Span balancing needs a single solid.':'')+
+    (removed?' Trimmed '+removed+(removed===1?' pixel.':' pixels.'):'')+
+    (join?' Thin strokes can still be joined.':'')
   el('errors').hidden=!el('diff').checked
   el('info').hidden=el('diff').checked
   el('label').textContent=turn+'°'+(kind===0||kind===2||kind>=4?' · 2D':'')
-  el('measure').textContent=el('diff').checked?extra+' extra · '+missing+' missing'+(links?' · '+links+' joined':''):full+' fill · '+lines+' ink'
+  const bounds=full?(right-left+1)+'×'+(bottom-top+1)+' px · ':''
+  el('measure').textContent=el('diff').checked?extra+' extra · '+missing+' missing'+(links?' · '+links+' joined':''):bounds+full+' fill · '+lines+' ink'
 }
 function pause(){
+  cancelAnimationFrame(animation)
   playing=false
   el('play').textContent='▶ Spin'
+  el('rock').textContent='Rock ±3°'
+  el('refine').hidden=!el('area').checked
 }
+let rockStart,axis,animation
 function tick(t){
   if(!playing)return
-  if(previous!==undefined)set('turn',(state.turn+Math.min(t-previous,80)*0.024)%360)
+  if(playing==='rock'){
+    rockStart??=t
+    set('turn',(360+axis+3*Math.sin((t-rockStart)*Math.PI/1200))%360)
+  }else if(previous!==undefined)set('turn',(state.turn+Math.min(t-previous,80)*0.024)%360)
   previous=t
   draw()
-  requestAnimationFrame(tick)
+  animation=requestAnimationFrame(tick)
 }
-el('play').onclick=()=>{
-  if(playing)return pause()
-  playing=true
-  previous=undefined
-  el('play').textContent='Pause'
-  requestAnimationFrame(tick)
+for(const mode of ['play','rock'])el(mode).onclick=()=>{
+  const active=playing
+  pause()
+  if(active===mode)return
+  playing=mode
+  previous=rockStart=undefined
+  axis=Math.round(state.turn/90)*90
+  el(mode).textContent='Pause'
+  animation=requestAnimationFrame(tick)
 }
 function move(value){
   pause()
@@ -293,7 +390,7 @@ for(const button of document.querySelectorAll('.stops button')){
 el('reset').onclick=()=>{
   pause()
   for(const [id,item] of Object.entries(inputs))set(id,id==='turn'?0:item.initial)
-  for(const id of toggles)el(id).checked=id!=='diff'&&id!=='area'
+  for(const id of toggles)el(id).checked=!['diff','area','balance'].includes(id)
   draw()
 }
 el('save').onclick=()=>{
@@ -317,7 +414,7 @@ el('copy').onclick=async()=>{
 select(shapes[Number(params.get('kind')??3)]?Number(params.get('kind')??3):3)
 window.addEventListener('resize',draw)
 async function load(){
-  const url=el('earlier').checked?'earlier.wasm':'shape_lab.wasm?v=ridge1'
+  const url=el('earlier').checked?'earlier.wasm':'shape_lab.wasm?v=spans1'
   const response=await fetch(url)
   if(!response.ok)throw Error('Missing baker')
   const result=await WebAssembly.instantiate(await response.arrayBuffer())

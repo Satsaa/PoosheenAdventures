@@ -56,6 +56,26 @@ impl Frame {
     }
 }
 
+/// Optional diagnostic raster rules. The normal bake samples pixel centres.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Sampling<'a> {
+    pub keep: Option<&'a (dyn Fn(usize, i32, i32) -> bool + Sync)>,
+    pub offset: Option<&'a (dyn Fn(i32, i32) -> [f32; 2] + Sync)>,
+}
+
+impl Sampling<'_> {
+    #[inline]
+    pub fn origin(&self, x: i32, y: i32, camera: Camera) -> V3 {
+        let mut ray = start(x, y, camera);
+        if let Some(offset) = self.offset {
+            let [dx, dy] = offset(x, y);
+            ray[0] += dx / camera.px;
+            ray[2] += camera.rise() * dy / camera.px;
+        }
+        ray
+    }
+}
+
 /// One solid seen alone. Distances are in tiles, away from the viewer.
 pub struct Layer {
     pub frame: Frame,
@@ -93,7 +113,7 @@ impl Layer {
         above: Option<f32>,
         frame: Frame,
         continuous: bool,
-        coverage: Option<&(dyn Fn(usize, i32, i32) -> bool + Sync)>,
+        sampling: Sampling<'_>,
         opaque: impl Fn(usize) -> bool,
     ) -> Vec<Self> {
         let mut order: Vec<(f32, usize)> = solids
@@ -105,14 +125,7 @@ impl Layer {
         let mut veil = Veil::new(frame);
         let mut out: Vec<Option<Self>> = solids.iter().map(|_| None).collect();
         for (_, i) in order {
-            let layer = Self::new(
-                &solids[i],
-                camera,
-                above,
-                &veil,
-                continuous,
-                coverage.map(|keep| move |x, y| keep(i, x, y)),
-            );
+            let layer = Self::new(&solids[i], camera, above, &veil, continuous, sampling, i);
             if opaque(i) {
                 veil.draw_before(&layer);
             }
@@ -128,7 +141,8 @@ impl Layer {
         above: Option<f32>,
         veil: &Veil,
         continuous: bool,
-        coverage: Option<impl Fn(i32, i32) -> bool>,
+        sampling: Sampling<'_>,
+        index: usize,
     ) -> Self {
         let Some(reach) = solid.reach(camera) else {
             return Self {
@@ -182,7 +196,8 @@ impl Layer {
             let bias = bias(m, camera);
             for y in f.y0..f.y1 {
                 for x in f.x0..f.x1 {
-                    let met = hull.crossed(m.placed.inside(add(start(x, y, camera), bias)));
+                    let met =
+                        hull.crossed(m.placed.inside(add(sampling.origin(x, y, camera), bias)));
                     if let (Some((near, far)), Some(i)) = (met, frame.index(x, y)) {
                         sights[i].meets(n, near, far);
                     }
@@ -193,7 +208,7 @@ impl Layer {
         let mut i = 0;
         for y in frame.y0..frame.y1 {
             for x in frame.x0..frame.x1 {
-                let from = start(x, y, camera);
+                let from = sampling.origin(x, y, camera);
                 let seen = sights[i].among != 0 && !hidden.as_ref().is_some_and(|h| h[i]);
                 let sight = &sights[i];
                 let d = if !seen {
@@ -210,7 +225,7 @@ impl Layer {
                     follow(solid, sight, from, away, camera.px)
                 };
                 if d < NOTHING
-                    && coverage.as_ref().is_none_or(|keep| keep(x, y))
+                    && sampling.keep.is_none_or(|keep| keep(index, x, y))
                     && above.is_none_or(|a| add(from, mul(away, d))[2] >= a)
                 {
                     layer.away[i] = d;

@@ -23,6 +23,7 @@ pub extern "C" fn stride() -> usize {
 }
 
 thread_local! {
+    static OFFSETS: RefCell<[[f32; 2]; N * N]> = const { RefCell::new([[0.; 2]; N * N]) };
     static MASK: RefCell<[u8;N*N]> = const {RefCell::new([0;N*N])};
     #[cfg(test)]
     static RIDGE: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
@@ -33,6 +34,19 @@ thread_local! {
 #[unsafe(no_mangle)]
 pub extern "C" fn mask() -> *mut u8 {
     MASK.with_borrow_mut(|m| m.as_mut_ptr())
+}
+
+/// Subpixel offsets for span samples whose centres miss the projected face.
+#[unsafe(no_mangle)]
+pub extern "C" fn offsets() -> *mut [f32; 2] {
+    OFFSETS.with_borrow_mut(|m| m.as_mut_ptr())
+}
+
+fn pixel(x: i32, y: i32) -> Option<usize> {
+    let col = x + N as i32 / 2;
+    let row = y + N as i32 / 2;
+    ((0..N as i32).contains(&col) && (0..N as i32).contains(&row))
+        .then(|| row as usize * N + col as usize)
 }
 
 /// RGB and coverage per game pixel, then the projected vertices of the
@@ -206,17 +220,20 @@ pub extern "C" fn bake(
             })
         })
         .collect();
-    let baker = Baker::new(&model, PX as u16).continuous(continuous != 0 && area == 0);
+    let baker = Baker::new(&model, PX as u16).continuous(continuous != 0);
     let b = if area != 0 {
         MASK.with_borrow(|mask| {
-            let keep = |s: usize, x: i32, y: i32| {
-                let col = x + N as i32 / 2;
-                let row = y + N as i32 / 2;
-                (0..N as i32).contains(&col)
-                    && (0..N as i32).contains(&row)
-                    && mask[row as usize * N + col as usize] & (1 << s) != 0
-            };
-            baker.coverage(&keep).bake("idle", 0, Dir8::S)
+            let keep =
+                |s: usize, x: i32, y: i32| pixel(x, y).is_some_and(|i| mask[i] & (1 << s) != 0);
+            let baker = baker.coverage(&keep);
+            if area == 2 {
+                OFFSETS.with_borrow(|samples| {
+                    let offset = |x, y| pixel(x, y).map_or([0.; 2], |i| samples[i]);
+                    baker.sample_offsets(&offset).bake("idle", 0, Dir8::S)
+                })
+            } else {
+                baker.bake("idle", 0, Dir8::S)
+            }
         })
     } else {
         baker.bake("idle", 0, Dir8::S)
@@ -348,6 +365,21 @@ mod tests {
                     ridge.len()
                 );
                 connected(ridge, spin);
+            }
+        }
+    }
+
+    #[test]
+    fn continuity_can_repair_a_strict_area_mask() {
+        // The entire edge-on projection is narrower than half a pixel.
+        MASK.with_borrow_mut(|m| m.fill(0));
+        for continuous in [0, 1] {
+            bake(3, 165., 0., 90., 18., 1., 5, 0., 0., 0, continuous, 1);
+            if continuous == 0 {
+                assert!(fill().is_empty());
+            } else {
+                assert!(fill().len() >= 17);
+                connected(fill(), 165);
             }
         }
     }
