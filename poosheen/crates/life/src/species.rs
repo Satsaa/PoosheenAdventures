@@ -289,10 +289,22 @@ impl Species {
     }
 }
 
+/// Tilt the mix of body weights, keeping every compatible body in the draw.
+/// Near either end the preferred extreme has about four times the odds of
+/// the other. The middle of the journey keeps the authored mix.
+fn size_bias(c: &Circumstances, p: &Plan) -> f64 {
+    if c.rank != Role::Enemy {
+        return 1.0;
+    }
+    let bulk = f64::from(p.weight.clamp(1, 3)) - 2.0;
+    let along = f64::from(c.threat.clamp(0.0, 1.0)) * 2.0 - 1.0;
+    1.0 + 0.62 * bulk * along
+}
+
 /// A plan that goes with the circumstances.
 pub fn plan_for(c: &Circumstances, rng: &mut Rng, content: &Content) -> Option<Ref<Plan>> {
     choose(c.asks, &content.plans, &c.words(), rng, |_, p| {
-        Some((&p.fit, 1.0))
+        Some((&p.fit, size_bias(c, p)))
     })
 }
 
@@ -354,7 +366,7 @@ pub fn region(c: &Circumstances, many: f64, seed: u64, content: &Content) -> Vec
         let plan = choose(c.asks, &content.plans, &words, &mut rng, |r, p| {
             // Seldom the same body twice.
             let had = out.iter().filter(|s| s.plan == r).count();
-            Some((&p.fit, [1.0, 0.04][had.min(1)]))
+            Some((&p.fit, size_bias(c, p) * [1.0, 0.04][had.min(1)]))
         });
         let Some(plan) = plan else { continue };
         let (s, look) = best_of(plan, c, rng.next_u64(), 4, &looks, content);

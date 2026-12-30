@@ -52,10 +52,10 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
         // Whoever passes for a thing is as large as that.
         (None, Some(s)) => content.models[s.thing].size,
         (None, None) => {
-            let ranked = if of.rank == Role::Critter {
-                0.62
-            } else {
-                0.94 + 0.16 * of.threat
+            let ranked = match of.rank {
+                Role::Critter => 0.62,
+                Role::Enemy => 0.85 + 0.34 * of.threat,
+                _ => 0.94 + 0.16 * of.threat,
             };
             let bred = breed.map_or(1.0, |b| between(b.size, "bred"));
             between(plan.size, "size") * between(way.size, "way-size") * ranked * bred
@@ -232,7 +232,9 @@ pub fn grow(of: &Species, member: u64, content: &Content) -> Creature {
             _ => k as f32 + 1.0 / f32::from(frames[k]),
         };
         let moments = names.iter().enumerate();
-        body.moments = moments.map(|(k, n)| (n.clone(), start(k), k as f32 + 1.0, frames[k])).collect();
+        body.moments = moments
+            .map(|(k, n)| (n.clone(), start(k), k as f32 + 1.0, frames[k]))
+            .collect();
         for (k, name) in names.iter().enumerate() {
             // The last drawing of one is not the first of the next: that would be a moment of standing still.
             let from = if k == 0 {
