@@ -102,6 +102,9 @@ each other, so a new one is a new part: `features` (horns, ears, fins), `coats`,
 a whole body in `plans`. `fit` says whom it suits. `words` of an attack say what it does (`smashing`, `hurling`): the
 phases of `showdowns` ask for it by them, and `clusters` with `traces` for them put what it leaves into the arena.
 
+To let a household keep an animal, include `("pet", 1)` in its plan's `fit.suits`. Raise the weight for a more
+common pet. It grows as a critter with the words of the family's region. Names come from `wordbooks/pets.ron`.
+
 ```ron
 // habits/listen.ron
 (

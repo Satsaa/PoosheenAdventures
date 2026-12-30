@@ -15,12 +15,38 @@ pub struct Notes {
     pub facts: Facts,
     /// By person, the area and the number there of what stands for them on the map.
     pub cast: Vec<Option<(u32, u32)>>,
+    /// By owner, animals with their own place at home and sometimes on their owner's round.
+    pub pets: Vec<Pet>,
     /// The first among the world's grown of those that events may bring.
     pub guests: u32,
 }
 
+#[derive(Clone, Debug)]
+pub struct Pet {
+    pub owner: u32,
+    pub grown: u32,
+    pub name: String,
+    pub home: Spot,
+    /// Pairs of the owner's spot and the animal's. At any other stop the animal stays home.
+    pub visits: Vec<(Spot, Spot)>,
+}
+
+impl Pet {
+    pub fn beside(&self, owner: Option<Spot>) -> Spot {
+        self.visits
+            .iter()
+            .find(|v| Some(v.0) == owner)
+            .map_or(self.home, |v| v.1)
+    }
+
+    pub fn tiles(&self) -> impl Iterator<Item = &Spot> {
+        std::iter::once(&self.home).chain(self.visits.iter().map(|v| &v.1))
+    }
+}
+
 wire! {
-    Notes { facts, cast, guests }
+    Notes { facts, cast, pets, guests }
+    Pet { owner, grown, name, home, visits }
     Facts { seed, regions, places, ways, gifts, start, have, proven, events }
     Region { name, words }
     Place { name, sorts, region, ground, within, at, beds, spots, free, posts, step }
